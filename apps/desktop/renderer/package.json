@@ -1,0 +1,36 @@
+{
+  "name": "@majarra/desktop-renderer",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Renderer UI: RTL shell, theme, i18n, dashboard.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview --strictPort --port 4173",
+    "test": "vitest run",
+    "smoke": "playwright test",
+    "lint": "eslint .",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@fontsource-variable/pixelify-sans": "5.3.1",
+    "@fontsource-variable/readex-pro": "5.3.1",
+    "@fontsource/ibm-plex-sans-arabic": "5.3.1",
+    "@fontsource/jersey-10": "5.3.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2",
+    "@testing-library/jest-dom": "8.0.0",
+    "@testing-library/react": "16.3.3",
+    "@testing-library/user-event": "14.6.14",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "jsdom": "31.0.1",
+    "vite": "8.4.2"
+  }
+}
