@@ -63,9 +63,10 @@
   margin-block-start: var(--s-2);
 }
 
-/* A long command wraps inside the card instead of widening it. */
+/* The command gets its own full line and the copy button drops to the next one.
+   It wraps between words; a single word splits only if it alone is wider than the card. */
 .engine-command code {
-  flex: 1 1 160px;
+  flex: 1 1 100%;
   min-inline-size: 0;
   padding: var(--s-2) var(--s-3);
   color: var(--canopus);
@@ -73,7 +74,7 @@
   border: 2px solid var(--line);
   font: 14px/1.5 ui-monospace, 'Cascadia Mono', Consolas, monospace;
   text-align: start;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   user-select: all;
 }
 

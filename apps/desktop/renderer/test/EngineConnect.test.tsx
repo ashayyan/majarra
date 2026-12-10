@@ -166,9 +166,19 @@ describe('EngineConnect layout at 360px', () => {
 
   it('wraps a long command instead of pushing the card wider', () => {
     const code = rule('.engine-command code');
-    expect(code).toMatch(/overflow-wrap:\s*anywhere/);
     expect(code).toMatch(/min-inline-size:\s*0/);
     expect(rule('.engine-command')).toMatch(/flex-wrap:\s*wrap/);
+  });
+
+  it('gives the command its own full line so the copy button sits on the next one', () => {
+    expect(rule('.engine-command code')).toMatch(/flex:\s*1 1 100%/);
+  });
+
+  it('breaks the command between words, splitting a word only when it alone is wider than the card', () => {
+    const code = rule('.engine-command code');
+    expect(code).toMatch(/overflow-wrap:\s*break-word/);
+    expect(code).not.toMatch(/overflow-wrap:\s*anywhere/);
+    expect(code).not.toMatch(/word-break:\s*break-all/);
   });
 
   it('lets the card shrink', () => {
