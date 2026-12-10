@@ -1,0 +1,111 @@
+/* P1-F1a message components. Logical properties only; colours come from tokens.css,
+   so dark and light both work. Nothing here may scroll the page sideways at 360px. */
+.msg {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  padding: var(--s-3);
+  padding-inline-end: var(--s-5);
+  border: 2px solid var(--line);
+  background: var(--surface);
+  color: var(--canopus);
+  overflow-wrap: anywhere;
+  line-height: 1.7;
+}
+
+.msg--user {
+  background: var(--raised);
+  align-self: flex-start;
+}
+
+.msg-paragraph,
+.msg-heading,
+.msg-list {
+  margin: 0;
+}
+
+.msg-line {
+  display: block;
+  text-align: start;
+}
+
+.msg-list {
+  padding-inline-start: var(--s-4);
+}
+
+.msg code {
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-size: 0.9em;
+}
+
+.msg :not(pre) > code {
+  padding-inline: var(--s-1);
+  background: var(--raised);
+}
+
+.msg a {
+  color: var(--gold);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.msg a:focus-visible {
+  outline: var(--focus-width) solid var(--gold);
+  outline-offset: 2px;
+}
+
+.msg-code {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.msg-code-lang {
+  align-self: flex-end;
+  font-size: 12px;
+  color: var(--sand);
+}
+
+.msg-code pre {
+  margin: 0;
+  padding: var(--s-3);
+  overflow-x: auto;
+  max-inline-size: 100%;
+  background: var(--night);
+  border: 2px solid var(--line);
+  text-align: start;
+  overflow-wrap: normal;
+  white-space: pre;
+}
+
+.msg-code pre:focus-visible {
+  outline: var(--focus-width) solid var(--gold);
+  outline-offset: 2px;
+}
+
+/* Out of flow, so showing or hiding it never moves a line. */
+.msg-caret {
+  position: absolute;
+  inset-block-end: var(--s-3);
+  inset-inline-end: var(--s-2);
+  inline-size: 8px;
+  block-size: 16px;
+  background: var(--gold);
+  animation: msg-blink 1s steps(2, start) infinite;
+}
+
+@keyframes msg-blink {
+  to {
+    visibility: hidden;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .msg-caret {
+    animation: none;
+  }
+}
