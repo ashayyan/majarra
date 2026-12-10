@@ -21,19 +21,19 @@ IDs: P<phase>-<owner letter><n>. B = Backend, F = Frontend, Q = QA, R = Reviewer
 
 ---
 
-## Current state (2026-12-10, 09:45 Riyadh)
+## Current state (2026-12-10, 12:40 Riyadh)
 
-Main is at P0-B3 + P0-Q1 (Windows CI on every PR). Open PRs, merge in this order:
+Main is at 7c2df34. All of Phase 0 except P0-B5, P0-B6, P0-B8, P0-Q3, P0-Q4 and P0-Q5 is merged, plus P1-B1, P1-F1a, P1-F2a, P1-Q0 and P1-Q3. No open PRs.
 
-| Order | PR | Task | Owner | State |
-|---|---|---|---|---|
-| 1 | #7 | P0-B4 SQLite store + thread persistence | Backend | review; Windows CI green (run 48486338721), 97 tests |
-| 2 | #5 | P0-F1 RTL shell | Frontend | review; rebased, Windows CI green; rebase again after #7 (lockfile) |
-| 3 | #6 | P0-Q2 Electron launch smoke | QA | review; green on Windows + Ubuntu (run 48484446915); switches to the real shell once #5 is in |
-| 4 | #8 | P0-F2 i18n + RTL lint | Frontend | review; stacked on #5 |
-| 5 | #9 | P0-F3 KPI number + thread list | Frontend | review; stacked on #8; switch its thread type to `packages/shared` once #7 merges |
+In progress (assigned 2026-12-10):
 
-Not verified anywhere yet: the real shell inside Electron (waits on #5 + #6), an installed build of main, real Windows 11 with a physical monitor and a screen reader.
+| Owner | Tasks, in order |
+|---|---|
+| Backend | P1-B2 → P1-B4 |
+| Frontend | P1-F2a-copy (ux-araby review) → P1-F4a |
+| QA | P0-Q3 → P0-Q5 |
+
+Not verified anywhere yet: an installed build of main (waits on P0-B8 + P0-Q4), real Windows 11 with a physical monitor and a screen reader, real Claude CLI streams end to end.
 
 ---
 
@@ -45,18 +45,18 @@ Not verified anywhere yet: the real shell inside Electron (waits on #5 + #6), an
 | P0-B2 | Backend | `packages/shared`: IPC allowlist + zod (v0: `app.ping`, `thread.list/create/get/send`) | Unit: invalid payload, extra field and unknown channel rejected; errors never echo input | P0-B1 | done: PR #2, d5128b4 |
 | P0-B3 | Backend | Electron main: contextIsolation, sandbox, no nodeIntegration, strict CSP, `app://majarra/`, preload exposes only allowlisted channels | Unit on preload surface and handler wiring; launch smoke: no Node in page | P0-B2 | done: PR #3, 080a86e |
 | P0-Q1 | QA | Windows CI job: frozen install, Electron binary check, lint, typecheck, test, build | Green on `windows-latest` for every PR | P0-B1 | done: PR #4, 9117548 (NSIS + installed-app smoke moved to P0-Q4) |
-| P0-B4 | Backend | SQLite (WAL, `node:sqlite`) + migrations + all §3 tables + thread persistence behind `thread.*` | Migration from empty DB creates every table; re-run no-op; corrupt DB → Arabic error and quit | P0-B1 | review: PR #7 |
-| P0-F1 | Frontend | Renderer shell: React + Vite, `dir="rtl"`, local fonts, light/dark tokens | Vitest render; Playwright: RTL, local fonts, no horizontal scroll at 360px, focus ring | P0-B3 | review: PR #5 |
-| P0-F2 | Frontend | i18n: `ar.json`/`en.json`; lint bans inline literals and physical left/right utilities | Lint fails on a seeded bad file, passes on the shell | P0-F1 | review: PR #8 |
-| P0-F3 | Frontend | KPI number display (Jersey 10: 36px main, ≥24px secondary, never 16px) + thread list on `thread.list` | Vitest render dark/light, RTL; size rule test | P0-F2 | review: PR #9 |
-| P0-Q2 | QA | Electron launch smoke: window visible, title "مجرة", `app://` + `dir=rtl`, `app.ping` round-trip, no Node, only 5 channels | Green on Windows + Ubuntu (xvfb) | P0-B3 | review: PR #6 |
+| P0-B4 | Backend | SQLite (WAL, `node:sqlite`) + migrations + all §3 tables + thread persistence behind `thread.*` | Migration from empty DB creates every table; re-run no-op; corrupt DB → Arabic error and quit | P0-B1 | done: PR #7, 7f51080 |
+| P0-F1 | Frontend | Renderer shell: React + Vite, `dir="rtl"`, local fonts, light/dark tokens | Vitest render; Playwright: RTL, local fonts, no horizontal scroll at 360px, focus ring | P0-B3 | done: PR #5, db0124a |
+| P0-F2 | Frontend | i18n: `ar.json`/`en.json`; lint bans inline literals and physical left/right utilities | Lint fails on a seeded bad file, passes on the shell | P0-F1 | done: PR #8, 5e20134 |
+| P0-F3 | Frontend | KPI number display (Jersey 10: 36px main, ≥24px secondary, never 16px) + thread list on `thread.list` | Vitest render dark/light, RTL; size rule test | P0-F2 | done: PR #9, 82470cb |
+| P0-Q2 | QA | Electron launch smoke: window visible, title "مجرة", `app://` + `dir=rtl`, `app.ping` round-trip, no Node, only 5 channels | Green on Windows + Ubuntu (xvfb) | P0-B3 | done: PR #6, 07ef93f |
 | P0-B5 | Backend | Secret store on `safeStorage`: put/get/delete by label; values never cross IPC | Unit round-trip; IPC schema has no field that can carry a value; DB `vault` row holds ciphertext only | P0-B3 | **ready** |
-| P0-B6 | Backend | OTLP/HTTP receiver on 127.0.0.1, random port, per-run token | Request without token → 401; valid metric lands in `usage_event` | P0-B4 | blocked on #7 |
-| P0-B7 | Backend | Failed page load handling in main (`main.ts:68`, flagged by Reviewer and QA): `did-fail-load` / missing `index.html` shows an Arabic error and logs, never a blank window | Unit on the handler; QA's smoke with the page removed expects the error, not a blank window | P0-B3 | **ready** |
+| P0-B6 | Backend | OTLP/HTTP receiver on 127.0.0.1, random port, per-run token | Request without token → 401; valid metric lands in `usage_event` | P0-B4 | **ready** (#7 merged) |
+| P0-B7 | Backend | Failed page load handling in main (`main.ts:68`, flagged by Reviewer and QA): `did-fail-load` / missing `index.html` shows an Arabic error and logs, never a blank window | Unit on the handler; QA's smoke with the page removed expects the error, not a blank window | P0-B3 | done: PR #10, 1ae3adb |
 | P0-B8 | Backend | Packaging config: electron-builder NSIS per-user, `productName` "Majarra" and install folder set on purpose (T4 finding), Electron fuses (RunAsNode off, cookie encryption on, ASAR integrity on, only load app from ASAR) | `pnpm --filter desktop package` builds an unsigned per-user NSIS exe on Windows CI; fuse check script passes | P0-B3 | **ready** |
-| P0-Q3 | QA | RTL visual snapshot baseline: dark/light at 1280 and 360, Windows runner, inside Electron | Snapshots committed under `e2e/`; suite green; 1px diff fails | P0-F1 (#5) | ready once #5 merges |
+| P0-Q3 | QA | RTL visual snapshot baseline: dark/light at 1280 and 360, Windows runner, inside Electron | Snapshots committed under `e2e/`; suite green; 1px diff fails | P0-F1 (#5) | doing: QA |
 | P0-Q4 | QA | Package job: build NSIS from main, install as standard user, launch installed app, run P0-Q2 smoke against it, uninstall | Green on `windows-latest`; install folder and HKCU-only keys asserted | P0-B8, P0-Q2 | blocked on P0-B8 |
-| P0-Q5 | QA | CI hardening: pin every GitHub Action to a full commit SHA (Reviewer follow-up on #4); delete `trial/f1-smoke` and `trial/q1-on-pr3` after #6 merges | `grep -E 'uses: .+@v[0-9]' .github/workflows` finds nothing; CI green | P0-Q1 | **ready** |
+| P0-Q5 | QA | CI hardening: pin every GitHub Action to a full commit SHA (Reviewer follow-up on #4); delete `trial/f1-smoke` and `trial/q1-on-pr3` after #6 merges | `grep -E 'uses: .+@v[0-9]' .github/workflows` finds nothing; CI green | P0-Q1 | next: QA, after P0-Q3 |
 
 Exit (Reviewer checks): app runs from the installer (P0-Q4), RTL verified (P0-Q3), CI green.
 
@@ -71,23 +71,24 @@ Rule for the "a" tasks below: component-level work against typed mocks, mergeabl
 
 | ID | Owner | Task | Acceptance (test that proves it) | Needs | Status |
 |---|---|---|---|---|---|
-| P1-B1 | Backend | Engine adapter interface (`start`, `send`, `cancel(abortSignal)`, `detect`) + `EngineEvent` zod schemas in `packages/shared` + `FakeEngine` + contract test suite run against recorded streams | Contract suite passes on FakeEngine; schema rejects unknown event types; FakeEngine scripts: plain reply, tool call, approval, error, slow stream | P0-B1 | **ready** |
-| P1-B2 | Backend | Claude adapter: `claude -p --output-format stream-json --verbose --strict-mcp-config --mcp-config <ours> --tools … --setting-sources …`; stream → `EngineEvent`; cancel | Contract suite on recorded Claude streams (fixtures from T1); cancel kills the child within 1 s (Windows CI) | P1-B1 | next |
-| P1-B3 | Backend | `detect()` for Claude: installed, version, signed in (via CLI status, never token files) + IPC channel `engine.detect` | Unit with fake PATH for all 4 states; audit test (P1-Q3) passes | P1-B1 | next |
-| P1-B4 | Backend | Orchestrator: user message → run → streamed `message` rows; IPC push channel `run.event` (allowlisted, zod) | Integration with FakeEngine: message, run and usage rows written in order; renderer receives events in `seq` order | P1-B1, P0-B4 | next |
+| P1-B1 | Backend | Engine adapter interface (`start`, `send`, `cancel(abortSignal)`, `detect`) + `EngineEvent` zod schemas in `packages/shared` + `FakeEngine` + contract test suite run against recorded streams | Contract suite passes on FakeEngine; schema rejects unknown event types; FakeEngine scripts: plain reply, tool call, approval, error, slow stream | P0-B1 | done: PR #11, 93b112b |
+| P1-B2 | Backend | Claude adapter: `claude -p --output-format stream-json --verbose --strict-mcp-config --mcp-config <ours> --tools … --setting-sources …`; stream → `EngineEvent`; cancel | Contract suite on recorded Claude streams (fixtures from T1); cancel kills the child within 1 s (Windows CI) | P1-B1 | doing: Backend |
+| P1-B3 | Backend | `detect()` for Claude: installed, version, signed in (via CLI status, never token files) + IPC channel `engine.detect` | Unit with fake PATH for all 4 states; audit test (P1-Q3) passes | P1-B1 | **ready** |
+| P1-B4 | Backend | Orchestrator: user message → run → streamed `message` rows; IPC push channel `run.event` (allowlisted, zod) | Integration with FakeEngine: message, run and usage rows written in order; renderer receives events in `seq` order | P1-B1, P0-B4 | next: Backend, after P1-B2 |
 | P1-B5 | Backend | Usage ledger: stream-json `result` usage + OTel cost into `usage_event` / `usage_daily` | AC3: ledger tokens equal recorded `result` usage exactly; OTel cost within ±2% | P1-B4, P0-B6 | later |
 | P1-B6 | Backend | Localhost MCP tool bridge + PolicyEngine v0 as Claude's permission handler; `tool_run` + `approval` rows; IPC `approval.decide` | Recorded shell tool call → pending approval; Deny → tool not run; approval times out to Deny | P1-B2 | later |
 | P1-B7 | Backend | Kill switch: global hotkey + IPC; aborts all runs and children | AC4: all children gone within 1 s | P1-B2 | later |
-| P1-F1a | Frontend | Message components: streaming text (append without reflow jump), markdown, code blocks `dir="ltr"`, bidi-safe paths and URLs (`<bdi>` / isolates), Arabic/English mixed lines | Vitest render on QA's bidi corpus (P1-Q0): every fixture matches expected DOM direction; dark/light; 360px no overflow | P0-F2 (#8) | **ready** |
-| P1-F2a | Frontend | Approval card component: tool, command (LTR block), risk class badge, approve / deny, keyboard first (Enter = nothing, explicit buttons), Arabic copy reviewed with ux-araby | Vitest: both callbacks fire once; focus lands on Deny; screen-reader names in Arabic; snapshot dark/light | P0-F2 (#8) | **ready** |
-| P1-F4a | Frontend | Engine connect screen for the 4 detect states: install link, "sign in in the terminal" step with copyable command, version warning, ready; never a password or token field | Vitest per state; lint/test fails if any `input[type=password]` exists | P0-F2 (#8) | **ready** |
-| P1-F1b | Frontend | Chat thread view wired to `thread.*` + `run.event` | Playwright with FakeEngine: Arabic prompt → streamed reply | P1-F1a, P1-B4 | next |
-| P1-F2b | Frontend | Approval card wired to `approval.decide` | Playwright: Deny blocks, Approve runs (FakeEngine) | P1-F2a, P1-B6 | later |
+| P1-F1a | Frontend | Message components: streaming text (append without reflow jump), markdown, code blocks `dir="ltr"`, bidi-safe paths and URLs (`<bdi>` / isolates), Arabic/English mixed lines | Vitest render on QA's bidi corpus (P1-Q0): every fixture matches expected DOM direction; dark/light; 360px no overflow | P0-F2 (#8) | done: PR #14, 735d037; bidi follow-up PR #15, 5ef356e |
+| P1-F2a | Frontend | Approval card component: tool, command (LTR block), risk class badge, approve / deny, keyboard first (Enter = nothing, explicit buttons), Arabic copy reviewed with ux-araby | Vitest: both callbacks fire once; focus lands on Deny; screen-reader names in Arabic; snapshot dark/light | P0-F2 (#8) | done: PR #16, 84a8e4d; Arabic copy review split out as P1-F2a-copy |
+| P1-F2a-copy | Frontend | ux-araby review of the approval card's Arabic copy (region name, اسمح / ارفض, الأمر, 5 risk-class labels and descriptions); apply fixes in `ar.json` only | Review notes in the PR body; updated strings; existing ApprovalCard tests and snapshots green | P1-F2a | doing: Frontend |
+| P1-F4a | Frontend | Engine connect screen for the 4 detect states: install link, "sign in in the terminal" step with copyable command, version warning, ready; never a password or token field | Vitest per state; lint/test fails if any `input[type=password]` exists | P0-F2 (#8) | next: Frontend, after P1-F2a-copy |
+| P1-F1b | Frontend | Chat thread view wired to `thread.*` + `run.event` | Playwright with FakeEngine: Arabic prompt → streamed reply | P1-F1a, P1-B4 | blocked on P1-B4 |
+| P1-F2b | Frontend | Approval card wired to `approval.decide`; ignore key events for the first ~300 ms after mount so a Space held from the prompt can't decide (Reviewer, PR #16) | Playwright: Deny blocks, Approve runs (FakeEngine); Space held through mount decides nothing | P1-F2a, P1-B6 | blocked on P1-B6 |
 | P1-F3 | Frontend | Usage screen v1: tokens and cost per run and per day (Jersey 10 36px main, ≥24px secondary, Plex tabular below) | Vitest on formatting; snapshot dark/light | P1-B5, P0-F3 | later |
-| P1-F4b | Frontend | Connect screen wired to `engine.detect`, deep link to vendor login | Playwright with stubbed detect states through IPC | P1-F4a, P1-B3 | next |
-| P1-Q0 | QA | AC7 bidi corpus in `e2e/fixtures/bidi/`: ≥30 cases (Gulf Arabic + English, URLs, Windows paths `C:\Users\…`, code, numbers, @mentions, emoji, neutral punctuation at line ends), each with expected base direction and isolate boundaries, as JSON Frontend can import | Schema-validated JSON; a Vitest in `e2e/` checks every case has expected values; Frontend's P1-F1a test consumes it | – | **ready** |
-| P1-Q3 | QA | AC5 token audit in CI: fail the build if source or bundles reference subscription token paths (`.claude/.credentials.json`, `.codex/auth.json`, keychain service names) or read `~/.claude` / `~/.codex` | Seeded bad file makes the job fail; main passes; runs on every PR | P0-Q1 | **ready** |
-| P1-Q2 | QA | FakeEngine E2E harness: launch Electron with a test-only FakeEngine script selector (env var, stripped from production build) | Smoke: scripted plain reply renders; production build ignores the env var | P1-B1, P1-B4 | next |
+| P1-F4b | Frontend | Connect screen wired to `engine.detect`, deep link to vendor login | Playwright with stubbed detect states through IPC | P1-F4a, P1-B3 | blocked on P1-B3 |
+| P1-Q0 | QA | AC7 bidi corpus in `e2e/fixtures/bidi/`: ≥30 cases (Gulf Arabic + English, URLs, Windows paths `C:\Users\…`, code, numbers, @mentions, emoji, neutral punctuation at line ends), each with expected base direction and isolate boundaries, as JSON Frontend can import | Schema-validated JSON; a Vitest in `e2e/` checks every case has expected values; Frontend's P1-F1a test consumes it | – | done: PR #13, 7c2df34 (43 cases) |
+| P1-Q3 | QA | AC5 token audit in CI: fail the build if source or bundles reference subscription token paths (`.claude/.credentials.json`, `.codex/auth.json`, keychain service names) or read `~/.claude` / `~/.codex` | Seeded bad file makes the job fail; main passes; runs on every PR | P0-Q1 | done: PR #12, e956ba9 |
+| P1-Q2 | QA | FakeEngine E2E harness: launch Electron with a test-only FakeEngine script selector (env var, stripped from production build) | Smoke: scripted plain reply renders; production build ignores the env var | P1-B1, P1-B4 | blocked on P1-B4 |
 | P1-Q1 | QA | E2E: Arabic prompt → streamed reply → usage row; shell call → approval card → Deny blocks | Green on Windows CI with FakeEngine; manual note with real Claude on Ahmad's PC | P1-F1b, P1-F2b, P1-Q2 | later |
 
 Exit: real conversation with accurate cost; Deny blocks a Claude shell command.
@@ -165,8 +166,8 @@ Exit: installer on a clean Windows VM; unsigned with SmartScreen note until Ahma
 
 ## Ready queue (pick in order, top first)
 
-- **Backend:** P0-B7 (small) → P1-B1 → P0-B5 → P0-B8. After #7 merges: P0-B6. After P1-B1: P1-B2, P1-B3, P1-B4.
-- **Frontend:** land #5 → #8 → #9 (rebase after #7), then P1-F1a → P1-F2a → P1-F4a.
-- **QA:** P1-Q3 → P1-Q0 → P0-Q5; P0-Q3 as soon as #5 merges; P0-Q4 after P0-B8; P1-Q2 after P1-B1 + P1-B4.
-- **Reviewer:** #7 → #5 → #6 → #8 → #9, then each new PR; Windows CI green required.
+- **Backend:** P1-B2 → P1-B4 (assigned). Then P1-B3 → P1-B6 → P0-B8 → P0-B5 → P0-B6 → P1-B7 → P1-B5.
+- **Frontend:** P1-F2a-copy → P1-F4a (assigned). Then P1-F1b after P1-B4, P1-F4b after P1-B3, P1-F2b after P1-B6.
+- **QA:** P0-Q3 → P0-Q5 (assigned). Then P1-Q2 after P1-B4, P0-Q4 after P0-B8.
+- **Reviewer:** each new PR; Windows CI green required.
 - **Parked:** T-B1 (Codex signed-in re-run), blocks only P3-B1.
