@@ -1,0 +1,24 @@
+{
+  "name": "majarra-t4",
+  "version": "0.0.1",
+  "private": true,
+  "description": "T4 trial: hello-world Electron app built and tested on Windows CI",
+  "author": "Majarra",
+  "main": "main.js",
+  "scripts": {
+    "dist": "electron-builder --win nsis --x64 --publish never",
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2",
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "dev.majarra.t4",
+    "productName": "MajarraT4",
+    "files": ["main.js", "index.html"],
+    "win": { "target": "nsis" },
+    "nsis": { "oneClick": true, "perMachine": false }
+  }
+}

@@ -1,0 +1,64 @@
+name: T4 Windows CI trial
+
+on:
+  push:
+    branches: [trial/t4]
+    paths: ['trial/t4/**', '.github/workflows/t4-windows.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: trial/t4
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Runner info
+        run: |
+          [System.Environment]::OSVersion.VersionString
+          (Get-CimInstance Win32_OperatingSystem).Caption
+          node -v
+          npm -v
+
+      - name: Install
+        run: npm install --no-audit --no-fund   # exact versions pinned in package.json; lockfile comes with the real repo
+
+      - name: Test from source
+        run: npx playwright test
+
+      - name: Build NSIS installer
+        run: npm run dist
+
+      - name: Install per-user, silently
+        run: |
+          $setup = Get-ChildItem dist -Filter '*Setup*.exe' | Select-Object -First 1
+          "installer: $($setup.Name) $([math]::Round($setup.Length / 1MB, 1)) MB"
+          $p = Start-Process $setup.FullName -ArgumentList '/S' -Wait -PassThru
+          "installer exit code: $($p.ExitCode)"
+          $exe = Join-Path $env:LOCALAPPDATA 'Programs\MajarraT4\MajarraT4.exe'
+          if (-not (Test-Path $exe)) { Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Depth 2 | Select-Object FullName; throw "not installed at $exe" }
+          "APP_EXE=$exe" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Test installed app
+        run: npx playwright test
+
+      - name: Upload report and screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: t4-results
+          path: |
+            trial/t4/playwright-report
+            trial/t4/test-results
+          retention-days: 7
