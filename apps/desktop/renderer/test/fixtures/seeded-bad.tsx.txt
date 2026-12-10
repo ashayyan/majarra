@@ -1,0 +1,16 @@
+// Seeded bad file for the P0-F2 lint test. Every marked line must be reported.
+// Kept as .txt so the normal lint and typecheck never see it.
+export function Bad({ count }: { count: number }) {
+  const side = 'mr-4';
+  return (
+    <div className="ml-2 flex">{/* physical-class: ml-2 */}
+      <span className={`pl-3 ${side}`}>{count}</span>{/* physical-class: pl-3 */}
+      <aside className="md:right-0 absolute" />{/* physical-class: right-0 */}
+      <p className="text-left">نص ثابت</p>{/* physical-class + literal text */}
+      <button type="button" aria-label="Close">x</button>{/* literal aria-label + literal text */}
+      <img src="a.png" alt="logo" />{/* literal alt */}
+      <b>{'inline string'}</b>{/* literal string child */}
+      <i style={{ marginLeft: 8 }} />{/* physical style */}
+    </div>
+  );
+}
