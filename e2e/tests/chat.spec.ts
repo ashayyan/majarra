@@ -7,8 +7,8 @@ import { isE2eBuild, launchApp, type LaunchedApp } from '../launch-app.js';
 // composer, the reply streams into the chat view (P1-F1b) from the real main process,
 // orchestrator and SQLite store, and the run leaves one usage_event row. Only the engine is
 // scripted: MAJARRA_FAKE_SCRIPT picks one of the 5 FakeEngine scripts (P1-Q2 harness).
-// Second half (shell call -> approval card -> Deny blocks) waits on P1-B6 + P1-F2b; its test is
-// written below and marked fixme until the card is wired.
+// Second half (shell call -> approval card -> Deny blocks) is approval.spec.ts, fixme until
+// P1-B6 + P1-F2b land.
 
 const ARABIC_PROMPT = 'مرحبا، كيف الحال؟ عندي سؤال عن C:\\Users\\Public';
 const DB_FILE_NAME = 'majarra.db';
@@ -20,7 +20,6 @@ const AR = {
   writing: 'البوت يكتب…',
   done: 'وصل الرد.',
   rateLimited: 'وصلت لحد الاستخدام في البرنامج. انتظر شوي وحاول مرة ثانية.',
-  approvalDeny: 'ارفض',
 } as const;
 
 // Replies as FAKE_SCRIPTS (packages/core/src/engines/fake-engine.ts) stream them.
@@ -30,7 +29,6 @@ const REPLY = {
   slow: Array.from({ length: 20 }, () => 'كلمة').join(' '),
   error: 'لحظة…',
   approval: 'أحتاج إلى تشغيل أمر.',
-  approvalDenied: 'أحتاج إلى تشغيل أمر.لم يُنفَّذ الأمر.',
 } as const;
 
 const APPROVED_ONLY_TEXT = 'تم تنفيذ الأمر.';
@@ -239,27 +237,4 @@ test('approval: the run stops at the approval gate; nothing past it streams and 
   const stored = await readStore(launched);
   expect(stored.usage).toEqual([]);
   expect(stored.messages.map((m) => m.text)).not.toContain(APPROVED_ONLY_TEXT);
-});
-
-// P1-Q1 second half. Needs P1-B6 (approval.decide + PolicyEngine) and P1-F2b (card wired into
-// the chat view). Remove fixme when both land.
-test.fixme('approval: shell call -> approval card -> Deny blocks the command', async () => {
-  launched = await launchApp({ fakeScript: 'approval' });
-  const { page } = launched;
-
-  await sendPrompt(page, ARABIC_PROMPT);
-  const card = page.locator('.approval-card');
-  await expect(card).toBeVisible();
-  await expect(card.locator('.approval-tool')).toHaveText('shell');
-  await expect(card.locator('.approval-command')).toHaveText('dir');
-  // P1-F2b ignores keys for ~300 ms after mount; a click is what a person does.
-  await card.getByRole('button', { name: AR.approvalDeny, exact: true }).click();
-
-  await expect(status(page)).toHaveText(AR.done);
-  await expect(botMessages(page).last()).toHaveText(REPLY.approvalDenied);
-
-  const stored = await readStore(launched);
-  expect(stored.runs).toMatchObject([{ status: 'done' }]);
-  expect(stored.messages.map((m) => m.text)).not.toContain(APPROVED_ONLY_TEXT);
-  expect(stored.usage).toEqual([]);
 });
