@@ -1,8 +1,9 @@
-import { ar } from './strings';
+import { useT } from './i18n';
 import { Suhail } from './Suhail';
 import { useTheme } from './theme';
 
 export function App() {
+  const t = useT();
   const [theme, toggleTheme] = useTheme();
 
   return (
@@ -11,9 +12,9 @@ export function App() {
         <div className="brand">
           <Suhail size={30} />
           <h1 className="brand-name">
-            {ar.appName}
+            {t('appName')}
             <span className="wordmark" lang="en" dir="ltr">
-              {ar.wordmark}
+              {t('wordmark')}
             </span>
           </h1>
         </div>
@@ -23,17 +24,17 @@ export function App() {
           aria-pressed={theme === 'light'}
           onClick={toggleTheme}
         >
-          {ar.lightMode}
+          {t('lightMode')}
         </button>
       </header>
 
       <aside className="sidebar">
-        <nav aria-label={ar.botsNav} className="card">
-          <h2 className="section-title">{ar.botsNav}</h2>
-          <p className="muted">{ar.noBotsYet}</p>
+        <nav aria-label={t('botsNav')} className="card">
+          <h2 className="section-title">{t('botsNav')}</h2>
+          <p className="muted">{t('noBotsYet')}</p>
         </nav>
-        <div role="group" aria-label={ar.messagesToday} className="card kpi">
-          <span className="kpi-label">{ar.messagesToday}</span>
+        <div role="group" aria-label={t('messagesToday')} className="card kpi">
+          <span className="kpi-label">{t('messagesToday')}</span>
           <span className="num-pixel">0</span>
         </div>
       </aside>
@@ -42,21 +43,21 @@ export function App() {
         <section className="card empty" aria-labelledby="empty-title">
           <Suhail size={60} />
           <h2 id="empty-title" className="title">
-            {ar.noBotsYet}
+            {t('noBotsYet')}
           </h2>
-          <p className="sand">{ar.noBotsHint}</p>
+          <p className="sand">{t('noBotsHint')}</p>
           <button
             type="button"
             className="btn btn-primary"
             aria-disabled="true"
             aria-describedby="add-bot-soon"
           >
-            {ar.addFirstBot}
+            {t('addFirstBot')}
           </button>
           <p id="add-bot-soon" className="muted small">
-            {ar.addBotSoon}
+            {t('addBotSoon')}
           </p>
-          <p className="muted small">{ar.suhailGreeting}</p>
+          <p className="muted small">{t('suhailGreeting')}</p>
         </section>
       </main>
     </div>
