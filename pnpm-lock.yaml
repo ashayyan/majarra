@@ -206,6 +206,9 @@ importers:
 
   apps/desktop/main:
     dependencies:
+      '@majarra/core':
+        specifier: workspace:*
+        version: link:../../../packages/core
       '@majarra/shared':
         specifier: workspace:*
         version: link:../../../packages/shared
@@ -269,7 +272,11 @@ importers:
         specifier: 8.4.2
         version: 8.4.2(@types/node@24.19.4)(esbuild@0.28.2)
 
-  packages/core: {}
+  packages/core:
+    dependencies:
+      '@majarra/shared':
+        specifier: workspace:*
+        version: link:../shared
 
   packages/shared:
     dependencies:

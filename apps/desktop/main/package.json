@@ -19,6 +19,7 @@
   },
   "main": "dist/main.cjs",
   "dependencies": {
+    "@majarra/core": "workspace:*",
     "@majarra/shared": "workspace:*"
   }
 }
