@@ -143,7 +143,20 @@ if (-not $area) {
   Write-Result $result
   exit 1
 }
-$result.text_control = @{ class = $area.Current.ClassName; type = $area.Current.ControlType.ProgrammaticName }
+$result.text_control = @{
+  class = $area.Current.ClassName
+  type = $area.Current.ControlType.ProgrammaticName
+  offscreen = $area.Current.IsOffscreen
+  enabled = $area.Current.IsEnabled
+  keyboard_focusable = $area.Current.IsKeyboardFocusable
+  framework = $area.Current.FrameworkId
+  patterns = @($area.GetSupportedPatterns() | ForEach-Object { $_.ProgrammaticName })
+}
+$result.session = @{
+  id = (Get-Process -Id $PID).SessionId
+  user_interactive = [Environment]::UserInteractive
+  notepad_path = (Get-Process notepad | Select-Object -First 1).Path
+}
 
 # A. ValuePattern.SetValue
 $m = [ordered]@{ name = 'ValuePattern.SetValue' }
@@ -167,6 +180,7 @@ $m = [ordered]@{ name = 'SendInput.Unicode' }
 try {
   $vp = $null
   if ($area.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$vp) -and -not $vp.Current.IsReadOnly) { $vp.SetValue('') }
+  elseif ($area.Current.NativeWindowHandle) { [UniInput]::SetText([IntPtr]$area.Current.NativeWindowHandle, '') | Out-Null }
   $hwnd = [IntPtr]$win.Current.NativeWindowHandle
   [UniInput]::SetForegroundWindow($hwnd) | Out-Null
   try { $area.SetFocus() } catch { $m.setfocus_error = $_.Exception.Message }
@@ -177,6 +191,12 @@ try {
   $r = Read-Text $area
   $m.ms = $sw.ElapsedMilliseconds - $t0
   $m.events_sent = $sent
+  $hEdit = [IntPtr]$area.Current.NativeWindowHandle
+  if ($hEdit -ne [IntPtr]::Zero) {
+    $w32 = [UniInput]::GetText($hEdit)
+    $m.win32_read_back_pass = ((Normalize $w32) -eq $Expected)
+    $m.win32_read_back_len = $w32.Length
+  }
   $m.read_via = $r.via
   $m.read_back = $r.text
   $m.pass = ((Normalize $r.text) -eq $Expected)
