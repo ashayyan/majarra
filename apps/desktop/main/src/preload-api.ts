@@ -1,10 +1,20 @@
 import type { IpcChannel, IpcRequest } from '@majarra/shared';
-import { IPC_CHANNEL_NAMES, RUN_EVENT_CHANNEL, isIpcChannelName } from '@majarra/shared/channels';
+import {
+  IPC_CHANNEL_NAMES,
+  MAX_CLIPBOARD_TEXT,
+  RUN_EVENT_CHANNEL,
+  isIpcChannelName,
+} from '@majarra/shared/channels';
 
 export type InvokeFn = (channel: IpcChannel, payload: unknown) => Promise<unknown>;
 
 /** Listen on a push channel; returns the unsubscribe. The handler gets the payload only. */
 export type SubscribeFn = (channel: typeof RUN_EVENT_CHANNEL, handler: (payload: unknown) => void) => () => void;
+
+/** Sends { text } on clipboard.writeText; main validates it again. */
+export type CopyFn = (payload: { text: string }) => Promise<unknown>;
+
+const refuseCopy: CopyFn = async () => ({ ok: false });
 
 export interface RendererApi {
   readonly channels: readonly IpcChannel[];
@@ -14,13 +24,18 @@ export interface RendererApi {
    * runEventPayloadSchema before sending. Returns an unsubscribe function.
    */
   onRunEvent(listener: (payload: unknown) => void): () => void;
+  /**
+   * Copy plain text to the system clipboard through main. Resolves true when it was copied,
+   * false otherwise (never rejects). Text must be 1..8192 characters.
+   */
+  copyText(text: string): Promise<boolean>;
 }
 
 /**
  * The only object the renderer sees (window.majarra). It refuses channels off the
  * allowlist locally; main validates again, since the renderer is never trusted.
  */
-export function createRendererApi(invoke: InvokeFn, subscribe: SubscribeFn): RendererApi {
+export function createRendererApi(invoke: InvokeFn, subscribe: SubscribeFn, copy: CopyFn = refuseCopy): RendererApi {
   return Object.freeze({
     channels: IPC_CHANNEL_NAMES,
     invoke: async (channel: IpcChannel, payload: unknown) => {
@@ -42,6 +57,15 @@ export function createRendererApi(invoke: InvokeFn, subscribe: SubscribeFn): Ren
         off?.();
         off = null;
       };
+    },
+    copyText: async (text: string): Promise<boolean> => {
+      if (typeof text !== 'string' || text.length === 0 || text.length > MAX_CLIPBOARD_TEXT) return false;
+      try {
+        const res = (await copy({ text })) as { ok?: unknown } | null;
+        return res?.ok === true;
+      } catch {
+        return false;
+      }
     },
   });
 }

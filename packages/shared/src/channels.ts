@@ -18,6 +18,15 @@ export function isIpcChannelName(value: unknown): value is IpcChannelName {
   return typeof value === 'string' && (IPC_CHANNEL_NAMES as readonly string[]).includes(value);
 }
 
+/**
+ * Copy text to the system clipboard. Not on the invoke allowlist: only the preload's
+ * copyText() uses it, and main handles it on its own with a sender check (#21/#31 MAJOR).
+ */
+export const CLIPBOARD_WRITE_CHANNEL = 'clipboard.writeText';
+
+/** Longest text copyText() accepts (install, sign-in and update commands are far shorter). */
+export const MAX_CLIPBOARD_TEXT = 8192;
+
 /** The one channel main pushes on (main to renderer). The renderer never invokes it. */
 export const RUN_EVENT_CHANNEL = 'run.event';
 

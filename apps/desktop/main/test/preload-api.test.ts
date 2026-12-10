@@ -21,9 +21,9 @@ describe('createRendererApi', () => {
     expect(invoke).not.toHaveBeenCalled();
   });
 
-  it('exposes only invoke, onRunEvent and a frozen channel list', () => {
+  it('exposes only invoke, onRunEvent, copyText and a frozen channel list', () => {
     const api = createRendererApi(vi.fn(), noSubscribe);
-    expect(Object.keys(api).sort()).toEqual(['channels', 'invoke', 'onRunEvent']);
+    expect(Object.keys(api).sort()).toEqual(['channels', 'copyText', 'invoke', 'onRunEvent']);
     expect(Object.isFrozen(api)).toBe(true);
     expect(Object.isFrozen(api.channels)).toBe(true);
   });
@@ -69,5 +69,32 @@ describe('onRunEvent', () => {
       throw new Error('ui bug');
     });
     expect(() => handler?.({})).not.toThrow();
+  });
+});
+
+describe('copyText', () => {
+  it('sends the text to main and reports whether it was copied', async () => {
+    const copy = vi.fn(async () => ({ ok: true, data: { copied: true } }));
+    const api = createRendererApi(vi.fn(), noSubscribe, copy);
+    await expect(api.copyText('claude login')).resolves.toBe(true);
+    expect(copy).toHaveBeenCalledWith({ text: 'claude login' });
+  });
+
+  it('reports false when main refuses or the call fails', async () => {
+    await expect(
+      createRendererApi(vi.fn(), noSubscribe, async () => ({ ok: false, error: { code: 'INTERNAL' } })).copyText('a'),
+    ).resolves.toBe(false);
+    await expect(
+      createRendererApi(vi.fn(), noSubscribe, () => Promise.reject(new Error('gone'))).copyText('a'),
+    ).resolves.toBe(false);
+  });
+
+  it('refuses empty, oversized or non-string text without calling main', async () => {
+    const copy = vi.fn();
+    const api = createRendererApi(vi.fn(), noSubscribe, copy);
+    await expect(api.copyText('')).resolves.toBe(false);
+    await expect(api.copyText('x'.repeat(8193))).resolves.toBe(false);
+    await expect(api.copyText(42 as never)).resolves.toBe(false);
+    expect(copy).not.toHaveBeenCalled();
   });
 });
