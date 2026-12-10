@@ -1,0 +1,11 @@
+// Seeded bad file for the token audit self-test. Every line below must be caught. Never ship this.
+const a = path.join(os.homedir(), '.claude', '.credentials.json');
+const b = 'C:\\Users\\someone\\.codex\\auth.json';
+const c = join(home, '.codex', 'auth.json');
+const d = await keytar.getPassword('Claude Code-credentials', user);
+const e = await keyring.get('Codex Auth');
+const f = readFileSync('~/.claude/settings.json');
+const g = '%USERPROFILE%\\.codex\\config.toml';
+const h = path.join(os.homedir(), '.claude');
+const i = path.join(os.homedir(), '.codex/sessions');
+const j = '$HOME/.codex';

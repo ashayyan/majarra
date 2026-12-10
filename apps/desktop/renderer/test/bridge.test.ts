@@ -1,0 +1,94 @@
+import { describe, expect, it, vi } from 'vitest';
+import { BRIDGE_CHANNELS, getBridge, listThreads, type MajarraBridge } from '../src/bridge';
+import { createMockBridge, SAMPLE_THREADS } from '../src/mockBridge';
+
+const bridgeReturning = (value: unknown): MajarraBridge => ({
+  channels: BRIDGE_CHANNELS,
+  invoke: vi.fn(async () => value),
+});
+
+describe('listThreads', () => {
+  it('asks thread.list with an empty payload and returns the threads', async () => {
+    const threads = [{ id: 'a', title: 'أ', createdAt: '2026-12-10T06:00:00Z', updatedAt: '2026-12-10T07:00:00Z' }];
+    const bridge = bridgeReturning({ ok: true, data: threads });
+    await expect(listThreads(bridge)).resolves.toEqual({ ok: true, threads });
+    expect(bridge.invoke).toHaveBeenCalledWith('thread.list', {});
+  });
+
+  it('sorts the newest update first', async () => {
+    const older = { id: 'o', title: 'old', createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z' };
+    const newer = { id: 'n', title: 'new', createdAt: '2026-12-02T00:00:00Z', updatedAt: '2026-12-09T00:00:00Z' };
+    const result = await listThreads(bridgeReturning({ ok: true, data: [older, newer] }));
+    expect(result.ok && result.threads.map((t) => t.id)).toEqual(['n', 'o']);
+  });
+
+  it('passes main-side error codes through', async () => {
+    const bridge = bridgeReturning({ ok: false, error: { code: 'NOT_IMPLEMENTED', message: 'Not implemented yet' } });
+    await expect(listThreads(bridge)).resolves.toEqual({ ok: false, code: 'NOT_IMPLEMENTED' });
+  });
+
+  it.each([
+    ['not an envelope', 'nope'],
+    ['data is not a list', { ok: true, data: {} }],
+    ['item without an id', { ok: true, data: [{ title: 'x', createdAt: 'a', updatedAt: 'b' }] }],
+    ['title is not text', { ok: true, data: [{ id: 'a', title: 7, createdAt: 'a', updatedAt: 'b' }] }],
+  ])('treats a malformed answer (%s) as BAD_RESPONSE', async (_name, value) => {
+    await expect(listThreads(bridgeReturning(value))).resolves.toEqual({ ok: false, code: 'BAD_RESPONSE' });
+  });
+
+  it('turns a rejected call into UNAVAILABLE without leaking the error', async () => {
+    const bridge: MajarraBridge = {
+      channels: BRIDGE_CHANNELS,
+      invoke: vi.fn(async () => {
+        throw new Error('secret-ish detail');
+      }),
+    };
+    await expect(listThreads(bridge)).resolves.toEqual({ ok: false, code: 'UNAVAILABLE' });
+  });
+});
+
+describe('getBridge', () => {
+  it('returns null when the preload bridge is missing', () => {
+    expect(getBridge({})).toBeNull();
+  });
+
+  it('returns window.majarra when it has invoke', () => {
+    const bridge = bridgeReturning(null);
+    expect(getBridge({ majarra: bridge })).toBe(bridge);
+  });
+});
+
+describe('mock bridge', () => {
+  it('exposes the same five channels as the preload', () => {
+    expect([...createMockBridge().channels]).toEqual([
+      'app.ping',
+      'thread.list',
+      'thread.create',
+      'thread.get',
+      'thread.send',
+    ]);
+  });
+
+  it('refuses channels off the allowlist, like the preload', async () => {
+    const bridge = createMockBridge();
+    // @ts-expect-error: deliberately off the typed list
+    await expect(bridge.invoke('shell.exec', {})).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'UNKNOWN_CHANNEL' },
+    });
+  });
+
+  it('answers thread.list with its threads, and ping with the nonce', async () => {
+    const bridge = createMockBridge({ threads: SAMPLE_THREADS });
+    await expect(bridge.invoke('thread.list', {})).resolves.toEqual({ ok: true, data: SAMPLE_THREADS });
+    await expect(bridge.invoke('app.ping', { nonce: 'n1' })).resolves.toMatchObject({
+      ok: true,
+      data: { pong: true, nonce: 'n1' },
+    });
+  });
+
+  it('can be told to fail a channel', async () => {
+    const bridge = createMockBridge({ fail: { 'thread.list': 'INTERNAL' } });
+    await expect(bridge.invoke('thread.list', {})).resolves.toMatchObject({ ok: false, error: { code: 'INTERNAL' } });
+  });
+});

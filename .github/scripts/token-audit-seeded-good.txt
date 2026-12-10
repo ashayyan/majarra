@@ -1,0 +1,9 @@
+// Code that is allowed and must NOT be flagged.
+const args = ['--strict-mcp-config', '--setting-sources', 'project'];
+spawn('claude', ['auth', 'status']);
+spawn('codex', ['login', 'status']);
+const key = safeStorage.encryptString(apiKey);
+const name = 'claude-code';
+const docs = 'Run `claude` in a terminal to sign in.';
+const label = 'Codex CLI';
+const cfg = 'majarra.config.json';
