@@ -62,6 +62,34 @@ describe('Message', () => {
     expect(bdi).toHaveTextContent('C:\\Users\\Ahmad\\notes.txt');
   });
 
+  it('keeps an English name in one isolate when only part of it is bold (#14)', () => {
+    const { container } = renderMsg({ role: 'assistant', text: 'قال **Visual** Studio ممتاز' });
+    const line = container.querySelector('[data-line]') as HTMLElement;
+    expect(line).toHaveAttribute('dir', 'rtl');
+    const bdis = [...line.querySelectorAll('bdi')];
+    expect(bdis.map((b) => [b.textContent, b.getAttribute('dir')])).toEqual([['Visual Studio', 'ltr']]);
+    expect(bdis[0]?.querySelector('strong')).toHaveTextContent('Visual');
+    expect(line.textContent).toBe('قال Visual Studio ممتاز');
+  });
+
+  it('isolates a link and plain English that form one phrase', () => {
+    const { container } = renderMsg({
+      role: 'assistant',
+      text: 'افتح [Visual](https://code.visualstudio.com) Studio الحين',
+    });
+    const bdis = [...container.querySelectorAll('[data-line] bdi')];
+    expect(bdis.map((b) => b.textContent)).toEqual(['Visual Studio']);
+    expect(bdis[0]?.querySelector('a')).toHaveAttribute('href', 'https://code.visualstudio.com');
+  });
+
+  it('keeps inline code as its own ltr token inside an English run', () => {
+    const { container } = renderMsg({ role: 'assistant', text: 'شغل run `pnpm test` now يا شيخ' });
+    const code = container.querySelector('[data-line] code') as HTMLElement;
+    expect(code).toHaveAttribute('dir', 'ltr');
+    expect(code).toHaveTextContent('pnpm test');
+    expect(container.querySelector('[data-line]')?.textContent).toBe('شغل run pnpm test now يا شيخ');
+  });
+
   it('keeps earlier blocks in place while streaming and marks busy', () => {
     const { container, rerender } = renderMsg({ role: 'assistant', text: 'فقرة أولى\n\nثا', streaming: true });
     const article = screen.getByRole('article');
