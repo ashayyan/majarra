@@ -20,6 +20,7 @@ function makeHandlers(): IpcHandlers {
       nonce: p.nonce ?? null,
       version: '0.0.0',
     })),
+    'engine.detect': vi.fn(async () => ({ state: 'ready' as const, version: '2.1.337' })),
     'thread.list': vi.fn(async () => []),
     'thread.create': vi.fn(async () => ({ id: THREAD, title: 't', createdAt: AT, updatedAt: AT })),
     'thread.get': vi.fn(async () => null),

@@ -1,4 +1,5 @@
 import { ThreadBusyError, ThreadNotFoundError, type Orchestrator, type ThreadStore } from '@majarra/core';
+import { engineDetectSchema, type EngineDetectResult } from '@majarra/shared';
 import { BusyError, NotFoundError, NotImplementedError, type IpcHandlers } from './ipc-router.js';
 
 export { BusyError, NotFoundError, NotImplementedError };
@@ -9,6 +10,14 @@ export interface HandlerContext {
   threads?: ThreadStore;
   /** When given, thread.send also starts a run whose events stream out on run.event. */
   orchestrator?: Orchestrator;
+  /** Probes the user's engine CLI (P1-B3). Without it, engine.detect answers NOT_IMPLEMENTED. */
+  detectEngine?: () => Promise<EngineDetectResult>;
+}
+
+/** Only state and version cross to the renderer, whatever the detector returned. */
+function safeDetectResult(raw: EngineDetectResult): EngineDetectResult {
+  const parsed = engineDetectSchema.safeParse({ state: raw.state, version: raw.version });
+  return parsed.success ? parsed.data : { state: 'not_installed' };
 }
 
 /** v0 handlers: app.ping always works; thread.* are backed by the local database when one is given. */
@@ -22,10 +31,22 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     version: ctx.appVersion,
   });
 
+  const detectEngine = ctx.detectEngine;
+  const detect: IpcHandlers['engine.detect'] = detectEngine
+    ? async () => {
+        try {
+          return safeDetectResult(await detectEngine());
+        } catch {
+          return { state: 'not_installed' };
+        }
+      }
+    : notYet('engine.detect');
+
   const threads = ctx.threads;
   if (!threads) {
     return {
       'app.ping': ping,
+      'engine.detect': detect,
       'thread.list': notYet('thread.list'),
       'thread.create': notYet('thread.create'),
       'thread.get': notYet('thread.get'),
@@ -36,6 +57,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   const orchestrator = ctx.orchestrator;
   return {
     'app.ping': ping,
+    'engine.detect': detect,
     'thread.list': async () => threads.list(),
     'thread.create': async ({ title }) => threads.create({ title }),
     'thread.get': async ({ threadId }) => threads.get(threadId),

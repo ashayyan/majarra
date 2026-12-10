@@ -22,6 +22,39 @@ describe('createDefaultHandlers without a store', () => {
   it('marks thread handlers as not implemented yet', async () => {
     await expect(handlers['thread.list']({})).rejects.toBeInstanceOf(NotImplementedError);
   });
+
+  it('marks engine.detect as not implemented without a detector', async () => {
+    await expect(handlers['engine.detect']({})).rejects.toBeInstanceOf(NotImplementedError);
+  });
+});
+
+describe('engine.detect', () => {
+  it('answers with the detector result', async () => {
+    const handlers = createDefaultHandlers({
+      appVersion: '0.0.0',
+      detectEngine: async () => ({ state: 'signed_out', version: '2.1.337' }),
+    });
+    await expect(handlers['engine.detect']({})).resolves.toEqual({ state: 'signed_out', version: '2.1.337' });
+  });
+
+  it('passes on only state and version, whatever else the detector returns', async () => {
+    const leaky = { state: 'ready', version: '2.1.337', email: 'huda@example.com', token: 'sk-ant-x' };
+    const handlers = createDefaultHandlers({
+      appVersion: '0.0.0',
+      detectEngine: async () => leaky as unknown as { state: 'ready'; version: string },
+    });
+    await expect(handlers['engine.detect']({})).resolves.toEqual({ state: 'ready', version: '2.1.337' });
+  });
+
+  it('reports not_installed when the detector fails', async () => {
+    const handlers = createDefaultHandlers({
+      appVersion: '0.0.0',
+      detectEngine: async () => {
+        throw new Error('spawn EPERM');
+      },
+    });
+    await expect(handlers['engine.detect']({})).resolves.toEqual({ state: 'not_installed' });
+  });
 });
 
 describe('createDefaultHandlers with a thread store', () => {
