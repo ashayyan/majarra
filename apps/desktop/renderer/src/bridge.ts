@@ -8,20 +8,24 @@
  */
 export const BRIDGE_CHANNELS = Object.freeze([
   'app.ping',
+  'engine.detect',
   'thread.list',
   'thread.create',
   'thread.get',
   'thread.send',
+  'approval.decide',
 ] as const);
 
 export type BridgeChannel = (typeof BRIDGE_CHANNELS)[number];
 
 export interface BridgeRequests {
   'app.ping': { nonce?: string };
+  'engine.detect': Record<string, never>;
   'thread.list': Record<string, never>;
   'thread.create': { title: string };
   'thread.get': { threadId: string };
   'thread.send': { threadId: string; text: string };
+  'approval.decide': { approvalId: string; decision: 'approve' | 'deny' };
 }
 
 export interface MajarraBridge {
@@ -33,6 +37,12 @@ export interface MajarraBridge {
    * Returns the unsubscribe function. Optional so an older preload still loads the shell.
    */
   onRunEvent?(listener: (payload: unknown) => void): () => void;
+  /**
+   * Optional preload hook to open an https vendor page in the default browser, resolving to the
+   * usual { ok } envelope. Today's preload (P1-B6) has none: main's window-open handler sends
+   * allowlisted target=_blank links to shell.openExternal instead, so the link works either way.
+   */
+  openExternal?(url: string): Promise<unknown>;
 }
 
 /** Same shape as ThreadSummary in @majarra/shared. Timestamps are ISO 8601 UTC. */

@@ -6,6 +6,7 @@ import type { MajarraBridge } from './bridge';
 import { KpiNumber } from './KpiNumber';
 import { ThreadList } from './ThreadList';
 import { ChatView } from './chat/ChatView';
+import { EngineGate } from './engines/EngineGate';
 
 interface OpenChat {
   /** Bumped when the person opens another thread or a new chat, so the view starts fresh. */
@@ -63,6 +64,7 @@ export function App({ bridge = null }: { bridge?: MajarraBridge | null }) {
       </aside>
 
       <main className="content">
+        {bridge && <EngineGate bridge={bridge} />}
         {bridge ? (
           <ChatView
             key={chat.view}

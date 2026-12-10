@@ -38,6 +38,9 @@ async function settle(theme: (typeof THEMES)[number], width: number): Promise<vo
   await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
   // The thread list asks main over IPC; shoot only once it has answered.
   await expect(page.locator('section.threads')).toHaveAttribute('aria-busy', 'false');
+  // P1-F4b: the engine gate asks main for engine.detect; shoot only once it has answered,
+  // so the connect card (not_installed on a clean runner) is in or out for good.
+  await expect(page.locator('[data-testid="engine-gate"]')).toHaveAttribute('aria-busy', 'false');
   await page.evaluate(async () => {
     await document.fonts.ready;
   });

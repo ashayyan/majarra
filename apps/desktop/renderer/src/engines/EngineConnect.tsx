@@ -1,5 +1,5 @@
-import { useId, useState } from 'react';
-import { useT } from '../i18n';
+import { useId, useState, type MouseEvent } from 'react';
+import { useT, type MessageKey } from '../i18n';
 import type { EngineDetectResult, EngineInfo } from './detect';
 
 export type ConnectStatus =
@@ -11,13 +11,19 @@ interface EngineConnectProps {
   engine: EngineInfo;
   status: ConnectStatus;
   onRecheck: () => void;
+  /**
+   * Opens the install page through a preload hook, when there is one. Resolves false when it
+   * could not; the card then shows the address to copy. Without it the link is a plain
+   * target=_blank link, which main's window-open handler sends to the default browser.
+   */
+  onOpenInstall?: (() => Promise<boolean>) | undefined;
 }
 
 /**
  * Connect screen card for one engine (P1-F4a). Sign-in always happens in the vendor's own CLI:
  * this card shows the command to type and never has a password or token field.
  */
-export function EngineConnect({ engine, status, onRecheck }: EngineConnectProps) {
+export function EngineConnect({ engine, status, onRecheck, onOpenInstall }: EngineConnectProps) {
   const titleId = useId();
   const tone =
     status.kind === 'detected'
@@ -37,13 +43,21 @@ export function EngineConnect({ engine, status, onRecheck }: EngineConnectProps)
           {engine.name}
         </span>
       </h3>
-      <EngineBody engine={engine} status={status} onRecheck={onRecheck} />
+      <EngineBody engine={engine} status={status} onRecheck={onRecheck} onOpenInstall={onOpenInstall} />
     </section>
   );
 }
 
-function EngineBody({ engine, status, onRecheck }: EngineConnectProps) {
+function EngineBody({ engine, status, onRecheck, onOpenInstall }: EngineConnectProps) {
   const t = useT();
+  const [openFailed, setOpenFailed] = useState(false);
+  const onInstallClick = onOpenInstall
+    ? (event: MouseEvent<HTMLAnchorElement>) => {
+        // The preload hook opens the browser, so the link itself opens no window.
+        event.preventDefault();
+        void onOpenInstall().then((opened) => setOpenFailed(!opened));
+      }
+    : undefined;
   const recheck = (
     <button type="button" className="btn btn-ghost" onClick={onRecheck}>
       {t('engineRecheck')}
@@ -83,11 +97,23 @@ function EngineBody({ engine, status, onRecheck }: EngineConnectProps) {
           <p className="engine-state">{t('engineNotInstalled')}</p>
           <p className="sand">{t('engineNotInstalledHint')}</p>
           <div className="engine-actions">
-            <a className="btn btn-primary engine-link" href={engine.installUrl} target="_blank" rel="noopener noreferrer">
+            <a
+              className="btn btn-primary engine-link"
+              href={engine.installUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={onInstallClick}
+            >
               {t('engineInstall')}
             </a>
             {recheck}
           </div>
+          {openFailed && (
+            <div role="alert" className="engine-open-failed">
+              <p className="sand">{t('engineOpenFailed')}</p>
+              <CopyCommand command={engine.installUrl} copyLabel="engineCopyLink" done="engineLinkCopied" failed="engineLinkCopyFailed" />
+            </div>
+          )}
         </>
       );
     case 'signed_out':
@@ -137,7 +163,19 @@ function Version({ version }: { version?: string | undefined }) {
   );
 }
 
-function CopyCommand({ command }: { command: string }) {
+interface CopyCommandProps {
+  command: string;
+  copyLabel?: MessageKey;
+  done?: MessageKey;
+  failed?: MessageKey;
+}
+
+function CopyCommand({
+  command,
+  copyLabel = 'engineCopy',
+  done = 'engineCopied',
+  failed = 'engineCopyFailed',
+}: CopyCommandProps) {
   const t = useT();
   const statusId = useId();
   const [copy, setCopy] = useState<'idle' | 'done' | 'failed'>('idle');
@@ -155,10 +193,10 @@ function CopyCommand({ command }: { command: string }) {
         {command}
       </code>
       <button type="button" className="btn btn-ghost" aria-describedby={statusId} onClick={onCopy}>
-        {t('engineCopy')}
+        {t(copyLabel)}
       </button>
       <span id={statusId} role="status" className="muted small engine-copy-status">
-        {copy === 'done' ? t('engineCopied') : copy === 'failed' ? t('engineCopyFailed') : null}
+        {copy === 'done' ? t(done) : copy === 'failed' ? t(failed) : null}
       </span>
     </div>
   );

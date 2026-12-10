@@ -98,6 +98,26 @@
   text-decoration: none;
 }
 
+/* P1-F4b: the card sits above the chat in the main area; empty once the engine is ready. */
+.engine-gate {
+  min-inline-size: 0;
+}
+
+.engine-gate:not(:empty) {
+  margin-block-end: var(--s-4);
+}
+
+.engine-open-failed {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  min-inline-size: 0;
+}
+
+.engine-open-failed p {
+  margin: 0;
+}
+
 .engine-link:focus-visible {
   outline: var(--focus-width) solid var(--gold);
   outline-offset: 2px;
