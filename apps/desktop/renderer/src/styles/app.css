@@ -211,3 +211,8 @@ body {
     transition: none !important;
   }
 }
+
+.btn[aria-disabled='true'] {
+  cursor: not-allowed;
+  box-shadow: none;
+}

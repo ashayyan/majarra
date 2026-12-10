@@ -11,6 +11,9 @@ export function Bad({ count }: { count: number }) {
       <img src="a.png" alt="logo" />{/* literal alt */}
       <b>{'inline string'}</b>{/* literal string child */}
       <i style={{ marginLeft: 8 }} />{/* physical style */}
+      <i style={{ textAlign: 'left' }} />{/* physical style value */}
+      <em>{count ? 'Loading' : 'Ready'}</em>{/* literal text in both branches */}
+      <img src="b.png" alt={count > 1 ? 'many' : 'one'} />{/* literal alt in both branches */}
     </div>
   );
 }

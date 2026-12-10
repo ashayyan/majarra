@@ -60,3 +60,13 @@ describe('App shell', () => {
     expect(value).toHaveClass('num-pixel');
   });
 });
+
+describe('Add first bot (bot editor not wired yet)', () => {
+  it('is marked unavailable and explains why, instead of doing nothing silently', () => {
+    render(<App />);
+    const btn = screen.getByRole('button', { name: 'أضف أول بوت' });
+    expect(btn).toHaveAttribute('aria-disabled', 'true');
+    expect(btn).toHaveAccessibleDescription('إضافة البوتات قريبًا.');
+    expect(screen.getByText('إضافة البوتات قريبًا.')).toBeVisible();
+  });
+});
