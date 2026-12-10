@@ -1,0 +1,71 @@
+import { describe, expect, it } from 'vitest';
+import { buildClaudeArgs } from '../../src/engines/claude/claude-args.js';
+
+const base = { mcpConfig: '{"mcpServers":{}}', tools: [] as string[] };
+
+const valueOf = (args: readonly string[], flag: string): string | undefined => {
+  const i = args.indexOf(flag);
+  return i === -1 ? undefined : args[i + 1];
+};
+
+describe('buildClaudeArgs', () => {
+  it('runs headless with stream-json in and out, verbose', () => {
+    const args = buildClaudeArgs(base);
+    expect(args[0]).toBe('-p');
+    expect(valueOf(args, '--input-format')).toBe('stream-json');
+    expect(valueOf(args, '--output-format')).toBe('stream-json');
+    expect(args).toContain('--verbose');
+  });
+
+  it('isolates the run from the user setup: strict MCP config, our config, no setting sources', () => {
+    const args = buildClaudeArgs(base);
+    expect(args).toContain('--strict-mcp-config');
+    expect(valueOf(args, '--mcp-config')).toBe('{"mcpServers":{}}');
+    expect(valueOf(args, '--setting-sources')).toBe('');
+    expect(args).toContain('--no-session-persistence');
+  });
+
+  it('always passes an explicit tool list, empty means no tools', () => {
+    expect(valueOf(buildClaudeArgs(base), '--tools')).toBe('');
+    expect(valueOf(buildClaudeArgs({ ...base, tools: ['Read', 'Bash'] }), '--tools')).toBe('Read,Bash');
+  });
+
+  it('routes every permission prompt to the host over stdio, in default mode', () => {
+    const args = buildClaudeArgs(base);
+    expect(valueOf(args, '--permission-prompt-tool')).toBe('stdio');
+    expect(valueOf(args, '--permission-mode')).toBe('default');
+  });
+
+  it('never bypasses permissions or forces API-key auth', () => {
+    const args = buildClaudeArgs({ ...base, model: 'haiku', maxBudgetUsd: 0.5 });
+    for (const banned of ['--bare', '--dangerously-skip-permissions', '--allow-dangerously-skip-permissions']) {
+      expect(args).not.toContain(banned);
+    }
+    expect(valueOf(args, '--permission-mode')).not.toBe('bypassPermissions');
+  });
+
+  it('adds model and budget cap only when given', () => {
+    expect(buildClaudeArgs(base)).not.toContain('--model');
+    expect(buildClaudeArgs(base)).not.toContain('--max-budget-usd');
+    const args = buildClaudeArgs({ ...base, model: 'haiku', maxBudgetUsd: 0.25 });
+    expect(valueOf(args, '--model')).toBe('haiku');
+    expect(valueOf(args, '--max-budget-usd')).toBe('0.25');
+  });
+
+  it('never puts the prompt on the command line: no positional argument after -p', () => {
+    const args = buildClaudeArgs({ ...base, model: 'haiku', maxBudgetUsd: 0.25 });
+    expect(args[1]?.startsWith('--')).toBe(true);
+    for (let i = 1; i < args.length; i++) {
+      // Every token is either a flag or the value right after a value-taking flag.
+      if (!args[i]?.startsWith('--')) expect(args[i - 1]?.startsWith('--')).toBe(true);
+    }
+  });
+
+  it.each([['Bash;rm'], ['Read Write'], ['']])('rejects a bad tool name %j', (tool) => {
+    expect(() => buildClaudeArgs({ ...base, tools: [tool] })).toThrow(/tool name/i);
+  });
+
+  it('rejects a model name that could smuggle a flag', () => {
+    expect(() => buildClaudeArgs({ ...base, model: '--bare' })).toThrow(/model/i);
+  });
+});
