@@ -20,15 +20,15 @@
   "retry": "حاول مرة ثانية",
   "msgFromBot": "رد البوت",
   "msgFromYou": "رسالتك",
-  "approvalTitle": "البوت يطلب موافقتك",
+  "approvalTitle": "البوت يستأذنك",
   "approvalTool": "الأداة",
-  "approvalRisk": "نوع الخطر",
-  "approvalCommand": "الأمر",
+  "approvalRisk": "السبب",
+  "approvalCommand": "الخطوة",
   "approvalApprove": "اسمح",
   "approvalDeny": "ارفض",
-  "riskShell": "أمر في الطرفية",
-  "riskFileWrite": "كتابة ملف خارج المجلدات المسموحة",
-  "riskPassword": "حقل كلمة مرور",
-  "riskPayment": "صفحة دفع",
-  "riskAppLaunch": "تشغيل برنامج"
+  "riskShell": "يشغّل أمرًا على جهازك",
+  "riskFileWrite": "يكتب في ملف خارج المجلدات المسموحة",
+  "riskPassword": "يكتب كلمة مرور",
+  "riskPayment": "يفتح صفحة دفع",
+  "riskAppLaunch": "يفتح برنامجًا"
 }
