@@ -1,5 +1,6 @@
 // Bundles Electron main and the sandboxed preload into CommonJS files under dist/.
 // A sandboxed preload cannot load workspace .ts sources or node_modules, so both are bundled.
+import process from 'node:process';
 import { build } from 'esbuild';
 
 // P1-Q2: MAJARRA_E2E_BUILD=1 keeps the test-only FakeEngine script selector (MAJARRA_FAKE_SCRIPT).
