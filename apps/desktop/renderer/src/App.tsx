@@ -1,8 +1,12 @@
 import { useT } from './i18n';
 import { Suhail } from './Suhail';
 import { useTheme } from './theme';
+import type { MajarraBridge } from './bridge';
+import { KpiNumber } from './KpiNumber';
+import { ThreadList } from './ThreadList';
 
-export function App() {
+/** bridge: window.majarra inside Electron; null on a plain Vite page. */
+export function App({ bridge = null }: { bridge?: MajarraBridge | null }) {
   const t = useT();
   const [theme, toggleTheme] = useTheme();
 
@@ -33,10 +37,8 @@ export function App() {
           <h2 className="section-title">{t('botsNav')}</h2>
           <p className="muted">{t('noBotsYet')}</p>
         </nav>
-        <div role="group" aria-label={t('messagesToday')} className="card kpi">
-          <span className="kpi-label">{t('messagesToday')}</span>
-          <span className="num-pixel">0</span>
-        </div>
+        <KpiNumber label={t('messagesToday')} value={0} />
+        <ThreadList bridge={bridge} />
       </aside>
 
       <main className="content">

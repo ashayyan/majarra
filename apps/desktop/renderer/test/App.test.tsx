@@ -3,6 +3,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App } from '../src/App';
 import { THEME_KEY } from '../src/theme';
+import { createMockBridge, SAMPLE_THREADS } from '../src/mockBridge';
 
 describe('App shell', () => {
   it('renders the Arabic shell landmarks', () => {
@@ -53,11 +54,24 @@ describe('App shell', () => {
     expect(document.documentElement).toHaveAttribute('data-theme', 'light');
   });
 
-  it('shows the KPI number in the pixel number style with its label', () => {
+  it('shows the KPI number in the main pixel number style with its label', () => {
     render(<App />);
     const kpi = screen.getByRole('group', { name: 'رسائل اليوم' });
     const value = within(kpi).getByText('0');
-    expect(value).toHaveClass('num-pixel');
+    expect(value).toHaveClass('num-pixel', 'num-pixel--main');
+  });
+
+  it('shows the thread list in the sidebar, read through the bridge', async () => {
+    render(<App bridge={createMockBridge({ threads: SAMPLE_THREADS })} />);
+    const region = screen.getByRole('region', { name: 'المحادثات' });
+    expect(region.closest('aside')).not.toBeNull();
+    const list = await within(region).findByRole('list', { name: 'المحادثات' });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(SAMPLE_THREADS.length);
+  });
+
+  it('runs without the app bridge (plain Vite page)', () => {
+    render(<App />);
+    expect(screen.getByText('المحادثات تظهر داخل التطبيق فقط.')).toBeInTheDocument();
   });
 });
 
