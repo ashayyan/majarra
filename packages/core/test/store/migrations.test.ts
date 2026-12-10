@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -54,6 +54,15 @@ describe('openDatabase', () => {
     expect(db.prepare('PRAGMA foreign_keys').get()).toEqual({ foreign_keys: 1 });
     expect((db.prepare('PRAGMA busy_timeout').get() as { timeout: number }).timeout).toBeGreaterThan(0);
     db.close();
+  });
+});
+
+describe('openDatabase on a corrupt file', () => {
+  it('throws and leaves the file free to move (Windows locks open handles)', () => {
+    const path = tempDbPath();
+    writeFileSync(path, 'not a sqlite database '.repeat(500));
+    expect(() => openDatabase(path)).toThrow();
+    expect(() => renameSync(path, `${path}.corrupt`)).not.toThrow();
   });
 });
 

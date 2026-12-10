@@ -10,8 +10,15 @@ const BUSY_TIMEOUT_MS = 5_000;
  */
 export function openDatabase(path: string): DatabaseSync {
   const db = new DatabaseSync(path, { enableForeignKeyConstraints: true, timeout: BUSY_TIMEOUT_MS });
-  db.exec('PRAGMA journal_mode = WAL;');
-  db.exec('PRAGMA synchronous = NORMAL;');
-  db.exec('PRAGMA foreign_keys = ON;');
+  try {
+    // The first real read happens here, so a corrupt file fails on this line.
+    db.exec('PRAGMA journal_mode = WAL;');
+    db.exec('PRAGMA synchronous = NORMAL;');
+    db.exec('PRAGMA foreign_keys = ON;');
+  } catch (error) {
+    // Release the handle, or Windows keeps the file locked and it cannot be moved or repaired.
+    db.close();
+    throw error;
+  }
   return db;
 }
