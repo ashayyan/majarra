@@ -17,6 +17,8 @@ const electronPath = createRequire(path.join(mainDir, 'package.json'))('electron
 
 /** Test-only FakeEngine script selector, honoured by E2E builds only (P1-Q2). */
 export const FAKE_SCRIPT_ENV = 'MAJARRA_FAKE_SCRIPT';
+/** Test-only approval timeout in ms, honoured by E2E builds only (P1-Q1). */
+export const APPROVAL_TIMEOUT_ENV = 'MAJARRA_APPROVAL_TIMEOUT_MS';
 
 export interface LaunchedApp {
   readonly app: ElectronApplication;
@@ -29,6 +31,8 @@ export interface LaunchedApp {
 export interface LaunchOptions {
   /** FakeEngine script every run plays (E2E builds only). Never inherited from the shell. */
   readonly fakeScript?: string;
+  /** Approval timeout in ms instead of 5 min (E2E builds only). Never inherited from the shell. */
+  readonly approvalTimeoutMs?: number;
 }
 
 export function assertBuilt(): void {
@@ -52,9 +56,10 @@ export async function launchApp(options: LaunchOptions = {}): Promise<LaunchedAp
   assertBuilt();
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(process.env)) {
-    if (value !== undefined && key !== FAKE_SCRIPT_ENV) env[key] = value;
+    if (value !== undefined && key !== FAKE_SCRIPT_ENV && key !== APPROVAL_TIMEOUT_ENV) env[key] = value;
   }
   if (options.fakeScript !== undefined) env[FAKE_SCRIPT_ENV] = options.fakeScript;
+  if (options.approvalTimeoutMs !== undefined) env[APPROVAL_TIMEOUT_ENV] = String(options.approvalTimeoutMs);
 
   const profileDir = mkdtempSync(path.join(os.tmpdir(), 'majarra-e2e-'));
   let app: ElectronApplication | undefined;

@@ -13,7 +13,7 @@ import path from 'node:path';
 import { FakeEngine, Orchestrator, detectInstalledClaude } from '@majarra/core';
 import { registerClipboardHandler } from './clipboard.js';
 import { createWindowOpenHandler } from './external-links.js';
-import { createE2eEngine } from './fake-script.js';
+import { createE2eEngine, e2eOrchestratorOptions } from './fake-script.js';
 import { createDefaultHandlers } from './handlers.js';
 import { createRunEventSender } from './run-events.js';
 import { createIpcDispatcher, registerIpcHandlers } from './ipc-router.js';
@@ -144,6 +144,8 @@ if (!app.requestSingleInstanceLock()) {
       db: store.db,
       threads: store.threads,
       engine: __MAJARRA_E2E__ ? createE2eEngine(process.env, log) : new FakeEngine(),
+      // E2E builds only: MAJARRA_APPROVAL_TIMEOUT_MS shortens the 5 min approval timeout (P1-Q1).
+      ...(__MAJARRA_E2E__ ? e2eOrchestratorOptions(process.env, log) : {}),
       onEvent: createRunEventSender(() => BrowserWindow.getAllWindows().map((w) => w.webContents), {
         onDrop: (issues) => log({ event: 'run-event-dropped', issues }),
       }),

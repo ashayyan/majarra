@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { EngineEvent } from '@majarra/shared';
-import type { FakeEngine } from '@majarra/core';
-import { FAKE_SCRIPT_ENV, createE2eEngine, isFakeScriptName } from '../src/fake-script.js';
+import { APPROVAL_TIMEOUT_MS, type FakeEngine } from '@majarra/core';
+import {
+  APPROVAL_TIMEOUT_ENV,
+  FAKE_SCRIPT_ENV,
+  createE2eEngine,
+  e2eOrchestratorOptions,
+  isFakeScriptName,
+} from '../src/fake-script.js';
 import type { LogEntry } from '../src/log.js';
 
 async function play(engine: FakeEngine, prompt: string): Promise<EngineEvent[]> {
@@ -52,5 +58,34 @@ describe('createE2eEngine (P1-Q2)', () => {
     expect(isFakeScriptName('plain')).toBe(true);
     expect(isFakeScriptName('toString')).toBe(false);
     expect(isFakeScriptName('__proto__')).toBe(false);
+  });
+});
+
+describe('e2eOrchestratorOptions (P1-Q1)', () => {
+  it('names the variable the E2E harness sets', () => {
+    expect(APPROVAL_TIMEOUT_ENV).toBe('MAJARRA_APPROVAL_TIMEOUT_MS');
+  });
+
+  it('passes a valid timeout through, bounds included', () => {
+    for (const ms of [100, 1500, APPROVAL_TIMEOUT_MS]) {
+      expect(e2eOrchestratorOptions({ [APPROVAL_TIMEOUT_ENV]: String(ms) })).toEqual({ approvalTimeoutMs: ms });
+    }
+  });
+
+  it('keeps the default, silently, when unset or empty', () => {
+    const logged: LogEntry[] = [];
+    for (const env of [{}, { [APPROVAL_TIMEOUT_ENV]: '' }]) {
+      expect(e2eOrchestratorOptions(env, (e) => logged.push(e))).toEqual({});
+    }
+    expect(logged).toEqual([]);
+  });
+
+  it('logs and keeps the default for a value that is not a sane whole number of ms', () => {
+    const bad = ['abc', '-5', '1.5', '1e3', ' 1500', '0', '99', String(APPROVAL_TIMEOUT_MS + 1), '9999999999'];
+    for (const raw of bad) {
+      const logged: LogEntry[] = [];
+      expect(e2eOrchestratorOptions({ [APPROVAL_TIMEOUT_ENV]: raw }, (e) => logged.push(e))).toEqual({});
+      expect(logged).toEqual([{ event: 'approval-timeout-invalid' }]);
+    }
   });
 });
