@@ -288,6 +288,17 @@ Total: ~6–7 weeks solo, one provider path proven before breadth.
 
 ---
 
+## 11. After v1 (roadmap)
+
+Researched and designed in docs/ROADMAP.md (2026-12-10), tasks in docs/TASKS.md Phases 6–8:
+R1 connections (own MCP client + native OAuth, tokens stay local, Composio opt-in only),
+R2 ideas from T3 Code (MIT; event-sourced runs, worktrees and diffs, permission presets, keyboard-first, fast UI),
+R3 Hermes Agent feature map (have / add / skip), R4 learning loop (memory, learned skills, prompt proposals; a learned
+skill never gives itself new permissions), R5 Engine efficiency (placeholder, Radar), R6 cloud tier for bots (placeholder, Market, v2).
+None of it starts before Phase 1 exits.
+
+---
+
 ## Appendix A. Repo layout and owners (disjoint files)
 ```
 packages/core/          Backend  engines, orchestrator, tools, policy, vault, store, scheduler, meter, OTLP receiver

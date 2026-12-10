@@ -162,6 +162,60 @@ Exit: P4-Q1 green and P4-Q2 signed. `packages/uia` is not done before P4-Q2.
 
 Exit: installer on a clean Windows VM; unsigned with SmartScreen note until Ahmad approves a code-signing certificate.
 
+
+---
+
+## Roadmap phases 6–8 (after v1; design and sources in docs/ROADMAP.md)
+
+Not started. None of these begins before Phase 1 exits; none changes a Phase 0–5 task. Status for all: later.
+
+### Phase 6 — Connections (ROADMAP R1)
+
+| ID | Owner | Task | Test that proves it | Needs |
+|---|---|---|---|---|
+| P6-B1 | Backend | MCP client in `packages/core` (stdio + Streamable HTTP), OAuth 2.1 + PKCE, RFC 9728/8414 discovery, dynamic registration when offered, loopback redirect on `127.0.0.1` via system browser (RFC 8252) | Integration against a local test MCP server with an OAuth stub: discovery, PKCE verifier checked, tool list returned; no embedded webview | P1-B6, P0-B5 |
+| P6-B2 | Backend | Connection store: tokens in `safeStorage` vault only, refresh/rotation, `connection.list/connect/revoke/revokeAll` IPC (no token field in any schema) | Unit: IPC schemas cannot carry a token; revokeAll clears vault rows; token never in logs (seeded) | P6-B1 |
+| P6-B3 | Backend | Connectors: GitHub (device flow or OAuth app, expiring tokens), Notion (`mcp.notion.com`), Google Calendar + Drive (`drive.file`), Slack (PKCE, user scopes) | Recorded-session tests per connector; scopes asserted to the minimal list in ROADMAP R1 | P6-B2 |
+| P6-B4 | Backend | PolicyEngine rules for connector tools: reads allow, writes/sends ask; connector output marked untrusted (feeds R4 S2) | Unit: Gmail/Slack send → approval card; web/connector read taints the run | P6-B1, P4-B2 |
+| P6-B5 | Backend | Gmail via "bring your own Google Cloud client" (user pastes client id; secret in vault) | Unit on config path; manual note on Ahmad's PC | P6-B3 |
+| P6-F1 | Frontend | Connections screen: connect card per app, status, "reconnect" when a token dies, revoke and revoke all, Arabic copy | Vitest per state; no token or secret ever in renderer state (test) | P6-B2 |
+| P6-Q1 | QA | E2E: connect GitHub against a stubbed OAuth server, list repos via a bot, revoke; AC5-style audit that no token reaches renderer, logs or DB plaintext | Green on Windows CI | P6-F1, P6-B3 |
+
+### Phase 7 — Workspace and agent UX (ROADMAP R2, ideas from T3 Code, MIT)
+
+| ID | Owner | Task | Test that proves it | Needs |
+|---|---|---|---|---|
+| P7-B1 | Backend | Event-sourced runs: append-only `run_event` table, thread rebuilt by replay; checkpoint + "edit from here" fork; queued and steering messages during a run | Unit: replay equals live state; fork from event N keeps 1..N; queued message sent after `result` | P1-B4 |
+| P7-B2 | Backend | Spike: Claude via Claude Agent SDK vs `claude -p` stream-json (cancel, approvals, usage accuracy, licence and bundle size) | docs/trials/T7-agent-sdk.md with a go/no-go | P1-B2 |
+| P7-B3 | Backend | ACP adapter for agents that speak Agent Client Protocol | Contract suite on a recorded ACP stream | P1-B1 |
+| P7-B4 | Backend | Git worktree per coding thread; per-turn diff; commit / push / open PR through the GitHub connector (ask before push) | Integration on a temp repo: worktree created, diff matches, push blocked until approved | P7-B1, P6-B3 |
+| P7-B5 | Backend | Permission presets per bot: Supervised (default), Auto-accept edits, Auto, Full (opt-in, warning) mapped onto PolicyEngine | Unit: each preset's allow/ask table; Full never set by default or by a skill | P1-B6 |
+| P7-B6 | Backend | Terminal panel backend (`node-pty`) for coding bots, behind PolicyEngine | Unit: spawn, resize, kill; kill switch ends it within 1 s | P1-B7 |
+| P7-F1 | Frontend | Diff view (unified/split, forced LTR inside RTL shell) + commit/PR buttons | Vitest snapshots dark/light; 360px no overflow | P7-B4 |
+| P7-F2 | Frontend | Permission preset picker, plan-mode card | Vitest per preset; Full shows a warning and needs a second click | P7-B5 |
+| P7-F3 | Frontend | Keyboard-first: configurable keymap, model/permission/effort pickers, jump to thread 1–9, composer queue/steer state; virtualized thread list and messages | Vitest keymap; perf test: 2,000 messages scroll without dropped frames budget | P7-B1 |
+| P7-Q1 | QA | UI performance budget in CI: thread switch and 3 concurrent FakeEngine streams under a fixed frame/latency budget | Green on Windows CI; regression fails the job | P7-F3 |
+
+### Phase 8 — Learning loop and reach (ROADMAP R3, R4)
+
+| ID | Owner | Task | Test that proves it | Needs |
+|---|---|---|---|---|
+| P8-B1 | Backend | Memory split: `user_profile` (≤1,500 chars) + `bot_memory` (≤2,500) pinned, archive in FTS5; `memory` and `session_search` bot tools | Unit: caps enforced, overflow asks the bot to consolidate; search returns top 5 | P2-B3 |
+| P8-B2 | Backend | Background review after each run on the cheapest model: proposes memory/skill adds and patches; approval required by default | Integration with FakeEngine: proposal row created, nothing applied until approved | P8-B1 |
+| P8-B3 | Backend | Skill store: `SKILL.md` folders, agentskills.io frontmatter + `origin/version/uses`, progressive loading, verify-before-keep replay | Unit: only name+description in context; a proposal that fails replay is dropped | P8-B2 |
+| P8-B4 | Backend | Safety S1–S5 from ROADMAP R4 + curator (stale 14 d, archive 30 d) | **S1 test:** learned skill with `allowed-tools: [shell]` still triggers an approval card; tainted proposals always ask; seeded secret rejected; undo restores | P8-B3 |
+| P8-B5 | Backend | `delegate` tool: up to 3 sub-runs in parallel, shared budget, structured result | Integration: 3 FakeEngine sub-runs, budget cap stops the 4th | P2-B2 |
+| P8-B6 | Backend | Messaging gateway v1: Telegram bot (token in vault), routed to a room; WhatsApp after | Integration with a stubbed Telegram API; unknown chat ids rejected | P2-B2, P0-B5 |
+| P8-B7 | Backend | Import from Claude Code: user-chosen folder of skills and CLAUDE.md into Majarra skills/memory, marked `origin: imported` (S1 stripping applies) | Unit on fixtures; `allowed-tools` stripped and logged | P8-B4 |
+| P8-F1 | Frontend | "Learned" cards (Keep / Edit / Discard), skills and memory manager with version history and undo, prompt-diff approval | Vitest per card state; Arabic copy reviewed | P8-B2 |
+| P8-F2 | Frontend | `/model` slash command, `todo` and `clarify` cards | Vitest | P3-F1 |
+| P8-Q1 | QA | E2E learning loop: repeated task → skill proposed → approved → used next time with fewer steps; poisoning test: instruction planted in a fetched page never becomes an un-approved memory or skill | Green on Windows CI | P8-F1, P8-B4 |
+
+### Placeholders
+
+- **Engine efficiency (ROADMAP R5):** waiting on Radar's survey. Tasks added when it lands.
+- **Cloud tier for bots, v2 (ROADMAP R6):** waiting on Market's sizing. Tasks added when it lands.
+
 ---
 
 ## Ready queue (pick in order, top first)
@@ -170,4 +224,5 @@ Exit: installer on a clean Windows VM; unsigned with SmartScreen note until Ahma
 - **Frontend:** P1-F2a-copy → P1-F4a (assigned). Then P1-F1b after P1-B4, P1-F4b after P1-B3, P1-F2b after P1-B6.
 - **QA:** P0-Q3 → P0-Q5 (assigned). Then P1-Q2 after P1-B4, P0-Q4 after P0-B8.
 - **Reviewer:** each new PR; Windows CI green required.
+- **After v1:** Phases 6–8 in docs/ROADMAP.md (connections, T3 Code ideas, Hermes-style learning loop); not before Phase 1 exits.
 - **Parked:** T-B1 (Codex signed-in re-run), blocks only P3-B1.
