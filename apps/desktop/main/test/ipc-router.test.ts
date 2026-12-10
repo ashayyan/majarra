@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { IPC_CHANNELS } from '@majarra/shared';
 import {
+  BusyError,
   NotFoundError,
   NotImplementedError,
   createIpcDispatcher,
@@ -88,6 +89,18 @@ describe('createIpcDispatcher', () => {
     const res = await createIpcDispatcher(handlers)('thread.send', { threadId: id, text: 'hi' });
     expect(res).toEqual({ ok: false, error: { code: 'NOT_FOUND', message: 'Not found' } });
     expect(JSON.stringify(res)).not.toContain(id);
+  });
+
+  it('reports BUSY when the thread already has a live run', async () => {
+    const handlers = makeHandlers();
+    handlers['thread.send'] = vi.fn(async () => {
+      throw new BusyError();
+    });
+    const res = await createIpcDispatcher(handlers)('thread.send', {
+      threadId: '0f8fad5b-d9cb-469f-a165-70867728950e',
+      text: 'hi',
+    });
+    expect(res).toEqual({ ok: false, error: { code: 'BUSY', message: 'A reply is still running' } });
   });
 
   it('requires a handler for every allowlisted channel', () => {

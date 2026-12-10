@@ -8,4 +8,11 @@ export {
   type EngineInputErrorCode,
   type EngineRunRequest,
 } from './engines/types.js';
+export {
+  Orchestrator,
+  ThreadBusyError,
+  type OrchestratorOptions,
+  type RunOutcome,
+  type StartedRun,
+} from './orchestrator/orchestrator.js';
 export * from './store/index.js';

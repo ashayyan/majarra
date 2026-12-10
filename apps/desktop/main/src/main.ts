@@ -1,6 +1,8 @@
 import { app, BrowserWindow, dialog, ipcMain, protocol, session, type IpcMainInvokeEvent } from 'electron';
 import path from 'node:path';
+import { FakeEngine, Orchestrator } from '@majarra/core';
 import { createDefaultHandlers } from './handlers.js';
+import { createRunEventSender } from './run-events.js';
 import { createIpcDispatcher, registerIpcHandlers } from './ipc-router.js';
 import {
   LOAD_ERROR_URL,
@@ -116,10 +118,31 @@ if (!app.requestSingleInstanceLock()) {
       app.exit(1);
       return;
     }
-    app.once('will-quit', () => store.close());
+    // FakeEngine until P1-B3 lands engine detection and sign-in; then this picks the bot's engine.
+    const orchestrator = new Orchestrator({
+      db: store.db,
+      threads: store.threads,
+      engine: new FakeEngine(),
+      onEvent: createRunEventSender(() => BrowserWindow.getAllWindows().map((w) => w.webContents), {
+        onDrop: (issues) => log({ event: 'run-event-dropped', issues }),
+      }),
+    });
+    // Let live runs record their cancelled status before the database closes.
+    let closing = false;
+    app.on('will-quit', (event) => {
+      if (closing) return;
+      closing = true;
+      event.preventDefault();
+      void orchestrator.cancelAll().finally(() => {
+        store.close();
+        app.quit();
+      });
+    });
     registerIpcHandlers(
       ipcMain,
-      createIpcDispatcher(createDefaultHandlers({ appVersion: app.getVersion(), threads: store.threads })),
+      createIpcDispatcher(
+        createDefaultHandlers({ appVersion: app.getVersion(), threads: store.threads, orchestrator }),
+      ),
       isTrustedSender,
     );
     await createMainWindow(root, log);
