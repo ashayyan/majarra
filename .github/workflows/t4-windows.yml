@@ -47,10 +47,19 @@ jobs:
         run: |
           $setup = Get-ChildItem dist -Filter '*Setup*.exe' | Select-Object -First 1
           "installer: $($setup.Name) $([math]::Round($setup.Length / 1MB, 1)) MB"
+          $sw = [Diagnostics.Stopwatch]::StartNew()
           $p = Start-Process $setup.FullName -ArgumentList '/S' -Wait -PassThru
-          "installer exit code: $($p.ExitCode)"
-          $exe = Join-Path $env:LOCALAPPDATA 'Programs\MajarraT4\MajarraT4.exe'
-          if (-not (Test-Path $exe)) { Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Depth 2 | Select-Object FullName; throw "not installed at $exe" }
+          "installer exit code: $($p.ExitCode) after $($sw.ElapsedMilliseconds) ms"
+          # The installer process may exit before files land; poll up to 60 s for the exe.
+          $exe = $null
+          for ($i = 0; $i -lt 60 -and -not $exe; $i++) {
+            $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter 'MajarraT4.exe' -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
+            if (-not $exe) { Start-Sleep -Seconds 1 }
+          }
+          "found after $($sw.ElapsedMilliseconds) ms: $exe"
+          Get-ChildItem "$env:LOCALAPPDATA\Programs" -ErrorAction SilentlyContinue | Format-Table FullName | Out-Host
+          Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall' -ErrorAction SilentlyContinue | ForEach-Object { Get-ItemProperty $_.PSPath } | Where-Object DisplayName -like '*Majarra*' | Format-List DisplayName, InstallLocation, UninstallString | Out-Host
+          if (-not $exe) { throw 'MajarraT4.exe not found under LOCALAPPDATA\Programs' }
           "APP_EXE=$exe" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
 
       - name: Test installed app
