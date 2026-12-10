@@ -61,6 +61,8 @@ export interface ApprovalEntry {
   failures: number;
   /** A later event of the run arrived, so the run is no longer stopped at this gate. */
   passed: boolean;
+  /** The prompt that started the run: where the card sits when the run wrote no reply. */
+  promptId: string | null;
 }
 
 export interface RunState {
@@ -70,6 +72,8 @@ export interface RunState {
   text: string;
   /** Events that arrived ahead of their turn, keyed by seq. */
   pending: ReadonlyMap<number, RunEvent>;
+  /** Id of the prompt message that started this run. */
+  promptId: string | null;
 }
 
 export type Notice = 'writing' | 'done' | 'cancelled' | null;
@@ -152,7 +156,18 @@ function applyEvent(state: ChatState, event: RunEvent): ChatState {
       const { approvalId, toolCallId, tool, summary, risk } = e;
       approvals = [
         ...approvals,
-        { runId, approvalId, toolCallId, tool, summary, risk, status: 'pending', failures: 0, passed: false },
+        {
+          runId,
+          approvalId,
+          toolCallId,
+          tool,
+          summary,
+          risk,
+          status: 'pending',
+          failures: 0,
+          passed: false,
+          promptId: next.promptId,
+        },
       ];
     }
     next = { ...next, nextSeq: next.nextSeq + 1, text: e.type === 'text_delta' ? next.text + e.text : next.text };
@@ -179,7 +194,7 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
       return {
         ...state,
         messages: [...state.messages, { id: action.localId, role: 'user', text: action.text }],
-        run: { runId: null, nextSeq: 0, text: '', pending: new Map() },
+        run: { runId: null, nextSeq: 0, text: '', pending: new Map(), promptId: action.localId },
         notice: 'writing',
         runError: null,
         sendError: null,
