@@ -1,11 +1,22 @@
 name: Release
 
-# P0-B8: pushing a tag like v0.1.0 builds the unsigned per-user NSIS installer from that commit and
-# attaches it to a DRAFT GitHub Release. Nothing is published until someone presses Publish on the
-# draft. The tag sets the app version, so package.json stays at 0.0.0 on main.
+# P0-B8: builds the unsigned per-user NSIS installer and attaches it to a DRAFT GitHub Release.
+# Nothing is published until someone presses Publish on the draft. The version comes from the tag
+# or the input, so package.json stays at 0.0.0 on main. Two ways to start it:
+#   - push a tag like v0.1.0: builds that commit;
+#   - Actions > Release > Run workflow on main, with a version like 0.1.0: builds main's head; the
+#     draft targets that commit and GitHub creates the tag when the draft is published.
+# Publishing such a draft creates the tag, which starts this workflow again; the check job then
+# sees the release already exists and skips the build.
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to release, like 0.1.0 (the tag becomes v0.1.0)'
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -15,8 +26,57 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  check:
+    name: version and existing release
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      version: ${{ steps.version.outputs.version }}
+      skip: ${{ steps.existing.outputs.skip }}
+    steps:
+      - name: Version
+        id: version
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [ "$EVENT" = workflow_dispatch ]; then
+            if [ "$REF" != refs/heads/main ]; then echo "::error::Run the release from main, not $REF"; exit 1; fi
+            tag="v$INPUT_VERSION"
+          else
+            tag="$REF_NAME"
+          fi
+          if ! [[ "$tag" =~ ^v([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?)$ ]]; then
+            echo "::error::$tag is not vMAJOR.MINOR.PATCH"; exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+
+      - name: Existing release or tag
+        id: existing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            if [ "$EVENT" = workflow_dispatch ]; then echo "::error::A release for $TAG already exists"; exit 1; fi
+            echo "::notice::A release for $TAG already exists (likely just published); nothing to build"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$EVENT" = workflow_dispatch ] && gh api "repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG" >/dev/null 2>&1; then
+            echo "::error::Tag $TAG already exists; push it again or pick a new version"; exit 1
+          fi
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+
   installer:
     name: windows-latest installer
+    needs: check
+    if: needs.check.outputs.skip != 'true'
     runs-on: windows-latest
     timeout-minutes: 20
     permissions:
@@ -33,14 +93,6 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-
-      - name: Version from tag
-        id: version
-        env:
-          TAG: ${{ github.ref_name }}
-        run: |
-          if ($env:TAG -notmatch '^v(\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?)$') { throw "tag $env:TAG is not vMAJOR.MINOR.PATCH" }
-          "version=$($Matches[1])" >> $env:GITHUB_OUTPUT
 
       - name: Cache Electron and electron-builder downloads
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
@@ -72,7 +124,7 @@ jobs:
       - name: Set app version
         working-directory: apps/desktop/main
         env:
-          VERSION: ${{ steps.version.outputs.version }}
+          VERSION: ${{ needs.check.outputs.version }}
         run: npm pkg set "version=$env:VERSION"
 
       - name: Package NSIS installer (unsigned)
@@ -84,21 +136,24 @@ jobs:
 
       - name: Install, launch, uninstall (per-user)
         env:
-          VERSION: ${{ steps.version.outputs.version }}
+          VERSION: ${{ needs.check.outputs.version }}
         run: ./.github/scripts/install-smoke.ps1 -Installer "apps/desktop/main/release/Majarra-Setup-$env:VERSION.exe"
 
       - name: Draft GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
-          VERSION: ${{ steps.version.outputs.version }}
+          TAG: ${{ needs.check.outputs.tag }}
+          VERSION: ${{ needs.check.outputs.version }}
+          EVENT: ${{ github.event_name }}
         run: |
           $notes = @"
           Majarra $env:VERSION for Windows 10/11 (x64). Per-user install, no admin rights needed.
 
           This installer is not code-signed yet, so Windows SmartScreen shows "Windows protected your PC" on first run: choose More info, then Run anyway.
           "@
-          $flags = @('--draft', '--verify-tag', '--title', "Majarra $env:VERSION", '--notes', $notes)
+          $flags = @('--draft', '--title', "Majarra $env:VERSION", '--notes', $notes)
+          # A pushed tag must exist; a manual run targets the commit it built, and GitHub creates the tag on publish.
+          if ($env:EVENT -eq 'workflow_dispatch') { $flags += @('--target', $env:GITHUB_SHA) } else { $flags += '--verify-tag' }
           if ($env:VERSION.Contains('-')) { $flags += '--prerelease' }
           gh release create $env:TAG "apps/desktop/main/release/Majarra-Setup-$env:VERSION.exe" @flags
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
