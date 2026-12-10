@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { useT, type MessageKey } from '../i18n';
 
 /** Risky action classes from PLAN.md §5; the PolicyEngine (P1-B6) decides which one a call is. */
@@ -12,46 +12,112 @@ const RISK_LABEL: Record<RiskClass, MessageKey> = {
   app_launch: 'riskAppLaunch',
 };
 
+/**
+ * Keys pressed in this window after the card appears decide nothing (P1-F2b, Reviewer on #16):
+ * a Space still held from typing the prompt must not deny or approve.
+ */
+export const KEY_GUARD_MS = 300;
+
+/** How a settled card ended. expired: the run went past it without a decision from this card. */
+export type ApprovalCardDecision = 'approved' | 'denied' | 'expired';
+
+const OUTCOME_COPY: Record<ApprovalCardDecision, MessageKey> = {
+  approved: 'approvalApproved',
+  denied: 'approvalDenied',
+  expired: 'approvalExpired',
+};
+
 interface ApprovalCardProps {
   /** Tool name as the engine reports it, e.g. "Bash". Shown left to right. */
   tool: string;
   /** The exact command or action, shown verbatim in a left-to-right block. */
   command: string;
-  risk: RiskClass;
+  /** null when the tool has no known class: the reason row is left out rather than guessed. */
+  risk: RiskClass | null;
   onApprove: () => void;
   onDeny: () => void;
+  /** Set once settled: the card stays in the thread, marked and locked (data-decision). */
+  decision?: ApprovalCardDecision | null | undefined;
+  /** The person's choice is on its way: both buttons locked, no outcome shown yet. */
+  busy?: boolean | undefined;
 }
 
 /**
  * Asks the person to allow or deny one risky tool call (P1-F2a).
  * Keyboard first: focus starts on Deny, Enter never decides, and only the first decision counts.
+ * Keys that started inside the guard window, or before the card existed, decide nothing.
  */
-export function ApprovalCard({ tool, command, risk, onApprove, onDeny }: ApprovalCardProps) {
+export function ApprovalCard({ tool, command, risk, onApprove, onDeny, decision = null, busy = false }: ApprovalCardProps) {
   const t = useT();
   const titleId = useId();
   const commandId = useId();
   const denyRef = useRef<HTMLButtonElement>(null);
   const decidedRef = useRef(false);
   const [decided, setDecided] = useState(false);
+  const locked = decided || busy || decision !== null;
+  // Read by the mount effect only: a card that is already settled never takes focus.
+  const lockedAtMount = useRef(locked);
+  const armedRef = useRef(false);
+  // Keys whose press began during the guard or before mount; their release must not click.
+  const heldRef = useRef(new Set<string>());
+  // Keys pressed fresh after the guard; their auto-repeat is a normal press.
+  const freshRef = useRef(new Set<string>());
+  const blockKeyClickRef = useRef(false);
 
   useEffect(() => {
-    denyRef.current?.focus();
+    if (!lockedAtMount.current) denyRef.current?.focus();
+    const timer = setTimeout(() => {
+      armedRef.current = true;
+    }, KEY_GUARD_MS);
+    return () => clearTimeout(timer);
   }, []);
 
-  const decide = (callback: () => void) => () => {
-    if (decidedRef.current) return;
+  const decide = (callback: () => void) => (e: MouseEvent) => {
+    // detail 0 is a click made by the keyboard; mouse and touch clicks always count.
+    if (e.detail === 0 && (!armedRef.current || blockKeyClickRef.current)) return;
+    if (decidedRef.current || locked) return;
     decidedRef.current = true;
     setDecided(true);
     callback();
   };
 
-  // An Enter still held from typing the prompt must not approve anything: only a click or Space decides.
-  const swallowEnter = (e: KeyboardEvent) => {
-    if (e.key === 'Enter') e.preventDefault();
+  const onKeyDown = (e: KeyboardEvent) => {
+    // An Enter still held from typing the prompt must not approve anything: only a click or Space decides.
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      return;
+    }
+    const held = heldRef.current;
+    const fresh = freshRef.current;
+    if (armedRef.current && !e.repeat) {
+      held.delete(e.key);
+      fresh.add(e.key);
+      return;
+    }
+    if (armedRef.current && fresh.has(e.key) && !held.has(e.key)) return;
+    held.add(e.key);
+    e.preventDefault();
+  };
+
+  const onKeyUp = (e: KeyboardEvent) => {
+    freshRef.current.delete(e.key);
+    if (!heldRef.current.delete(e.key)) return;
+    e.preventDefault();
+    // Some engines still fire the click after a prevented keyup; drop that one too.
+    blockKeyClickRef.current = true;
+    setTimeout(() => {
+      blockKeyClickRef.current = false;
+    }, 0);
   };
 
   return (
-    <section className="card approval-card" aria-labelledby={titleId} onKeyDown={swallowEnter}>
+    <section
+      className="card approval-card"
+      aria-labelledby={titleId}
+      data-decision={decision ?? undefined}
+      onKeyDown={onKeyDown}
+      onKeyUp={onKeyUp}
+    >
       <h3 id={titleId} className="approval-title">
         {t('approvalTitle')}
       </h3>
@@ -64,14 +130,16 @@ export function ApprovalCard({ tool, command, risk, onApprove, onDeny }: Approva
             </code>
           </dd>
         </div>
-        <div>
-          <dt>{t('approvalRisk')}</dt>
-          <dd>
-            <span className="approval-risk" data-risk={risk}>
-              {t(RISK_LABEL[risk])}
-            </span>
-          </dd>
-        </div>
+        {risk && (
+          <div>
+            <dt>{t('approvalRisk')}</dt>
+            <dd>
+              <span className="approval-risk" data-risk={risk}>
+                {t(RISK_LABEL[risk])}
+              </span>
+            </dd>
+          </div>
+        )}
       </dl>
       <p id={commandId} className="approval-label">
         {t('approvalCommand')}
@@ -80,17 +148,18 @@ export function ApprovalCard({ tool, command, risk, onApprove, onDeny }: Approva
       <pre className="approval-command" dir="ltr" role="region" aria-labelledby={commandId} tabIndex={0}>
         <code>{command}</code>
       </pre>
+      {decision && <p className="approval-outcome">{t(OUTCOME_COPY[decision])}</p>}
       <div className="approval-actions">
         <button
           ref={denyRef}
           type="button"
           className="btn btn-ghost"
-          aria-disabled={decided || undefined}
+          aria-disabled={locked || undefined}
           onClick={decide(onDeny)}
         >
           {t('approvalDeny')}
         </button>
-        <button type="button" className="btn btn-primary" aria-disabled={decided || undefined} onClick={decide(onApprove)}>
+        <button type="button" className="btn btn-primary" aria-disabled={locked || undefined} onClick={decide(onApprove)}>
           {t('approvalApprove')}
         </button>
       </div>

@@ -9,12 +9,15 @@ import {
   useState,
   type FormEvent,
   type KeyboardEvent,
+  type ReactNode,
 } from 'react';
 import type { MajarraBridge } from '../bridge';
 import { useT, type MessageKey } from '../i18n';
 import { Message } from '../messages/Message';
-import { createThread, getThread, readRunEvent, sendPrompt } from './api';
-import { chatReducer, initialChat, type EngineErrorCode } from './chatState';
+import { ApprovalCard } from '../approval/ApprovalCard';
+import { riskClassFor } from '../approval/riskClass';
+import { createThread, decideApproval, getThread, readRunEvent, sendPrompt, type ApprovalDecision } from './api';
+import { chatReducer, initialChat, type ApprovalEntry, type EngineErrorCode } from './chatState';
 
 const RUN_ERROR_COPY: Record<EngineErrorCode, MessageKey> = {
   AUTH_REQUIRED: 'runErrAuth',
@@ -139,6 +142,21 @@ export function ChatView({ bridge, threadId, title, onThreadCreated, onActivity,
     void submit();
   };
 
+  const decide = useCallback(
+    async (approvalId: string, decision: ApprovalDecision) => {
+      if (!bridge) return;
+      dispatch({ type: 'deciding', approvalId });
+      const r = await decideApproval(bridge, { approvalId, decision });
+      if (r.ok) {
+        dispatch({ type: 'decided', approvalId, outcome: r.outcome });
+        boxRef.current?.focus();
+      } else {
+        dispatch({ type: 'decideFailed', approvalId, code: r.code });
+      }
+    },
+    [bridge],
+  );
+
   const retry = () => {
     dispatch({ type: 'reload' });
     setAttempt((n) => n + 1);
@@ -160,12 +178,58 @@ export function ChatView({ bridge, threadId, title, onThreadCreated, onActivity,
     state.load === 'loading' ? t('chatLoading') : state.notice ? t(NOTICE_COPY[state.notice]) : '';
   const alert = state.runError
     ? t(RUN_ERROR_COPY[state.runError])
+    : state.approvals.some((a) => a.status === 'pending' && a.failures > 0)
+      ? t('approvalSendFailed')
     : state.sendError === 'BUSY'
       ? t('chatBusy')
       : state.sendError
         ? t('chatSendFailed')
         : null;
   const boxId = `${headingId}-box`;
+
+  const approvalRow = (a: ApprovalEntry) => {
+    const decision = a.status === 'approved' || a.status === 'denied' || a.status === 'expired' ? a.status : null;
+    return (
+      <li key={`approval-${a.approvalId}`} className="chat-row chat-row--approval">
+        <ApprovalCard
+          // A failed decision remounts the card: buttons live again, focus back on Deny.
+          key={a.failures}
+          tool={a.tool}
+          command={a.summary}
+          risk={riskClassFor(a.tool)}
+          decision={decision}
+          busy={a.status === 'sending'}
+          onApprove={() => void decide(a.approvalId, 'approve')}
+          onDeny={() => void decide(a.approvalId, 'deny')}
+        />
+      </li>
+    );
+  };
+  // Each card sits right after the reply of the run that asked; the reply id is its runId.
+  // One flat list of rows, so a card moving from the live reply to the stored one keeps its state.
+  const shown = new Set<string>();
+  const rows: ReactNode[] = [];
+  for (const m of state.messages) {
+    rows.push(
+      <li key={m.id} className={`chat-row chat-row--${m.role}`}>
+        <Message role={m.role} text={m.text} />
+      </li>,
+    );
+    if (m.role !== 'assistant') continue;
+    for (const a of state.approvals) {
+      if (a.runId !== m.id) continue;
+      shown.add(a.approvalId);
+      rows.push(approvalRow(a));
+    }
+  }
+  if (state.run?.text) {
+    rows.push(
+      <li key="streaming" className="chat-row chat-row--assistant">
+        <Message role="assistant" text={state.run.text} streaming />
+      </li>,
+    );
+  }
+  for (const a of state.approvals) if (!shown.has(a.approvalId)) rows.push(approvalRow(a));
   const hintId = `${headingId}-hint`;
 
   return (
@@ -190,22 +254,13 @@ export function ChatView({ bridge, threadId, title, onThreadCreated, onActivity,
         </div>
       )}
 
-      {state.load === 'ready' && state.messages.length === 0 && !state.run?.text && (
+      {state.load === 'ready' && rows.length === 0 && (
         <p className="muted chat-empty">{t('chatEmpty')}</p>
       )}
 
-      {(state.messages.length > 0 || Boolean(state.run?.text)) && (
+      {rows.length > 0 && (
         <ul className="chat-log" aria-label={t('chatMessages')}>
-          {state.messages.map((m) => (
-            <li key={m.id} className={`chat-row chat-row--${m.role}`}>
-              <Message role={m.role} text={m.text} />
-            </li>
-          ))}
-          {state.run?.text && (
-            <li className="chat-row chat-row--assistant">
-              <Message role="assistant" text={state.run.text} streaming />
-            </li>
-          )}
+          {rows}
         </ul>
       )}
 

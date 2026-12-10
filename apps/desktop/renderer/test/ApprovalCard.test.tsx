@@ -1,11 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { I18nProvider, type Locale } from '../src/i18n';
-import { ApprovalCard, type RiskClass } from '../src/approval/ApprovalCard';
+import { ApprovalCard, KEY_GUARD_MS, type RiskClass } from '../src/approval/ApprovalCard';
 
 const COMMAND = 'Remove-Item -Recurse -Force "C:\\Users\\Ahmad\\Downloads\\old"';
 
@@ -21,6 +21,14 @@ function renderCard(
     </I18nProvider>,
   );
   return { ...utils, onApprove, onDeny, user: userEvent.setup() };
+}
+
+// user-event schedules its own steps on timers; under fake timers the returned
+// promise only settles once those timers are flushed.
+async function pressUnderFakeTimers(user: ReturnType<typeof userEvent.setup>, keys: string) {
+  const done = user.keyboard(keys);
+  await vi.advanceTimersByTimeAsync(0);
+  await done;
 }
 
 describe('ApprovalCard (P1-F2a)', () => {
@@ -109,10 +117,24 @@ describe('ApprovalCard (P1-F2a)', () => {
     }
   });
 
-  it('Space still works from the keyboard', async () => {
-    const { user, onDeny } = renderCard();
-    await user.keyboard(' ');
-    expect(onDeny).toHaveBeenCalledTimes(1);
+  it('Space still works from the keyboard once the card has settled', async () => {
+    vi.useFakeTimers();
+    try {
+      const { onDeny } = renderCard();
+      const user = userEvent.setup({ delay: null, advanceTimers: (ms) => vi.advanceTimersByTime(ms) });
+      act(() => vi.advanceTimersByTime(KEY_GUARD_MS));
+      await pressUnderFakeTimers(user, ' ');
+      expect(onDeny).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('shows no reason row when the tool has no known risk class', () => {
+    renderCard({ risk: null });
+    expect(screen.queryByText('السبب')).toBeNull();
+    expect(document.querySelector('.approval-risk')).toBeNull();
+    expect(screen.getByRole('button', { name: 'ارفض' })).toHaveFocus();
   });
 
   it.each(['dark', 'light'])('matches the %s theme snapshot', (theme) => {
@@ -124,6 +146,111 @@ describe('ApprovalCard (P1-F2a)', () => {
       for (const attr of ['id', 'aria-labelledby']) if (el.hasAttribute(attr)) el.setAttribute(attr, 'ID');
     }
     expect(card).toMatchSnapshot();
+  });
+});
+
+describe('ApprovalCard after a decision (P1-F2b)', () => {
+  it.each([
+    ['denied', 'رفضت هذه الخطوة، فلم تُنفَّذ.'],
+    ['approved', 'سمحت بهذه الخطوة.'],
+    ['expired', 'انتهى انتظار هذه الخطوة ولم تُنفَّذ.'],
+  ] as const)('marks a %s card, says so, and locks both buttons', async (decision, text) => {
+    const { user, onApprove, onDeny, container } = renderCard({ decision });
+    const card = screen.getByRole('region', { name: 'البوت يستأذنك' });
+    expect(card).toHaveAttribute('data-decision', decision);
+    expect(within(card).getByText(text)).toBeInTheDocument();
+    for (const name of ['اسمح', 'ارفض']) {
+      expect(screen.getByRole('button', { name })).toHaveAttribute('aria-disabled', 'true');
+    }
+    // A card that is already settled never pulls focus away from the prompt.
+    expect(container.contains(document.activeElement)).toBe(false);
+    await user.click(screen.getByRole('button', { name: 'اسمح' }));
+    await user.click(screen.getByRole('button', { name: 'ارفض' }));
+    expect(onApprove).not.toHaveBeenCalled();
+    expect(onDeny).not.toHaveBeenCalled();
+  });
+
+  it('uses English outcome copy in the English locale', () => {
+    renderCard({ decision: 'denied' }, 'en');
+    expect(screen.getByText("You denied this step, so it didn't run.")).toBeInTheDocument();
+  });
+
+  it('locks both buttons while the decision is on its way, with no outcome shown yet', async () => {
+    const { user, onApprove } = renderCard({ busy: true });
+    const card = screen.getByRole('region', { name: 'البوت يستأذنك' });
+    expect(card).not.toHaveAttribute('data-decision');
+    expect(screen.getByRole('button', { name: 'اسمح' })).toHaveAttribute('aria-disabled', 'true');
+    await user.click(screen.getByRole('button', { name: 'اسمح' }));
+    expect(onApprove).not.toHaveBeenCalled();
+  });
+
+  it('leaves data-decision off while the card waits', () => {
+    renderCard();
+    expect(screen.getByRole('region', { name: 'البوت يستأذنك' })).not.toHaveAttribute('data-decision');
+    expect(screen.getByRole('button', { name: 'ارفض' })).not.toHaveAttribute('aria-disabled');
+  });
+});
+
+describe('ApprovalCard key guard (P1-F2b)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+  const setup = () => {
+    const utils = renderCard();
+    const user = userEvent.setup({ delay: null, advanceTimers: (ms) => vi.advanceTimersByTime(ms) });
+    const deny = screen.getByRole('button', { name: 'ارفض' });
+    return { ...utils, user, deny };
+  };
+
+  it('ignores keys for about 300 ms after it appears', () => {
+    expect(KEY_GUARD_MS).toBeGreaterThanOrEqual(250);
+    expect(KEY_GUARD_MS).toBeLessThanOrEqual(400);
+  });
+
+  it('a Space pressed and released right after mount decides nothing', async () => {
+    const { user, onApprove, onDeny } = setup();
+    await pressUnderFakeTimers(user, ' ');
+    expect(onDeny).not.toHaveBeenCalled();
+    expect(onApprove).not.toHaveBeenCalled();
+  });
+
+  it('a Space held from the prompt through mount decides nothing when released later', async () => {
+    const { user, onDeny, deny } = setup();
+    await pressUnderFakeTimers(user, '[Space>]');
+    act(() => vi.advanceTimersByTime(KEY_GUARD_MS + 200));
+    for (let i = 0; i < 5; i += 1) fireEvent.keyDown(deny, { key: ' ', code: 'Space', repeat: true });
+    await pressUnderFakeTimers(user, '[/Space]');
+    expect(onDeny).not.toHaveBeenCalled();
+    expect(deny).not.toHaveAttribute('aria-disabled');
+  });
+
+  it('auto-repeat from a key that went down before the card existed decides nothing', () => {
+    const { onDeny, deny } = setup();
+    act(() => vi.advanceTimersByTime(KEY_GUARD_MS + 50));
+    const down = fireEvent.keyDown(deny, { key: ' ', code: 'Space', repeat: true });
+    const up = fireEvent.keyUp(deny, { key: ' ', code: 'Space' });
+    expect(down).toBe(false);
+    expect(up).toBe(false);
+    fireEvent.click(deny, { detail: 0 });
+    expect(onDeny).not.toHaveBeenCalled();
+  });
+
+  it('a keyboard click during the guard decides nothing, a mouse click still does', () => {
+    const { onDeny, deny } = setup();
+    fireEvent.click(deny, { detail: 0 });
+    expect(onDeny).not.toHaveBeenCalled();
+    fireEvent.click(deny, { detail: 1 });
+    expect(onDeny).toHaveBeenCalledTimes(1);
+  });
+
+  it('a fresh Space after the guard decides once', async () => {
+    const { user, onDeny } = setup();
+    act(() => vi.advanceTimersByTime(KEY_GUARD_MS));
+    await pressUnderFakeTimers(user, ' ');
+    expect(onDeny).toHaveBeenCalledTimes(1);
   });
 });
 
