@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { IpcChannelName } from './channels.js';
 
 /** Upper bounds keep a misbehaving renderer from pushing huge payloads into main. */
 const MAX_TITLE = 200;
@@ -17,8 +18,16 @@ export const ipcRequestSchemas = {
   'thread.list': z.strictObject({}),
   'thread.create': z.strictObject({ title: z.string().trim().min(1).max(MAX_TITLE) }),
   'thread.get': z.strictObject({ threadId }),
-  'thread.send': z.strictObject({ threadId, text: z.string().min(1).max(MAX_TEXT) }),
-} as const;
+  'thread.send': z.strictObject({
+    threadId,
+    // Must contain something besides whitespace; the text itself is kept as typed.
+    text: z.string().max(MAX_TEXT).refine((t) => t.trim().length > 0, { message: 'Message is empty' }),
+  }),
+} as const satisfies Record<IpcChannelName, z.ZodType>;
+
+// Fails to compile if a schema exists for a name that channels.ts does not list.
+const _namesCoverSchemas: IpcChannelName = '' as keyof typeof ipcRequestSchemas;
+void _namesCoverSchemas;
 
 export type IpcChannel = keyof typeof ipcRequestSchemas;
 export type IpcRequest<C extends IpcChannel> = z.output<(typeof ipcRequestSchemas)[C]>;

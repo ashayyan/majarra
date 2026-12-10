@@ -57,6 +57,7 @@ describe('parseIpcRequest', () => {
       ['thread.create', { title: 'x'.repeat(201) }],
       ['thread.get', { threadId: 'not-a-uuid' }],
       ['thread.send', { threadId: THREAD_ID, text: '' }],
+      ['thread.send', { threadId: THREAD_ID, text: ' \n\t ' }],
       ['thread.send', { threadId: THREAD_ID, text: 'x'.repeat(32_001) }],
     ];
     for (const [channel, payload] of cases) {
@@ -79,5 +80,10 @@ describe('parseIpcRequest', () => {
     const result = parseIpcRequest('thread.get', { threadId: secret });
     expect(result.ok).toBe(false);
     expect(JSON.stringify(result)).not.toContain(secret);
+  });
+
+  it('keeps surrounding whitespace in a real message', () => {
+    const result = parseIpcRequest('thread.send', { threadId: THREAD_ID, text: '  مرحبا  ' });
+    expect(result).toMatchObject({ ok: true, payload: { text: '  مرحبا  ' } });
   });
 });

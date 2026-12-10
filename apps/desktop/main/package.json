@@ -8,11 +8,17 @@
     ".": "./src/index.ts"
   },
   "scripts": {
+    "build": "node scripts/build.mjs",
     "test": "vitest run",
     "lint": "eslint .",
     "typecheck": "tsc -p tsconfig.json"
   },
   "devDependencies": {
-    "electron": "45.7.0"
+    "electron": "45.7.0",
+    "esbuild": "0.28.2"
+  },
+  "main": "dist/main.cjs",
+  "dependencies": {
+    "@majarra/shared": "workspace:*"
   }
 }
