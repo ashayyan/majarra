@@ -65,6 +65,41 @@ jobs:
       - name: Test installed app
         run: npx playwright test
 
+      - name: Non-admin install (T-Q1)
+        run: |
+          New-Item -ItemType Directory C:\t4 -Force | Out-Null
+          $setup = Get-ChildItem dist -Filter '*Setup*.exe' | Select-Object -First 1
+          Copy-Item $setup.FullName C:\t4\setup.exe
+          Copy-Item ci\asuser.ps1 C:\t4\asuser.ps1
+          icacls C:\t4 /grant 'Users:(OI)(CI)M' | Out-Null
+          $pw = 'T4a!' + [guid]::NewGuid().ToString('N')
+          "::add-mask::$pw"
+          net user t4user $pw /add | Out-Null
+          $inAdmins = [bool](Get-LocalGroupMember Administrators | Where-Object Name -like '*t4user*')
+          "t4user in Administrators: $inAdmins"
+          if ($inAdmins) { throw 't4user must not be an administrator' }
+          # Task Scheduler password logon needs 'Log on as a batch job'. Granting it adds no admin rights.
+          secedit /export /cfg C:\t4\sec.inf /areas USER_RIGHTS | Out-Null
+          $inf = Get-Content C:\t4\sec.inf
+          if ($inf -match '^SeBatchLogonRight') { $inf = $inf -replace '^(SeBatchLogonRight = .*)$', '$1,t4user' } else { $inf = $inf -replace '^\[Privilege Rights\]$', "[Privilege Rights]`r`nSeBatchLogonRight = t4user" }
+          $inf | Set-Content C:\t4\sec.inf -Encoding Unicode
+          secedit /configure /db C:\t4\sec.sdb /cfg C:\t4\sec.inf /areas USER_RIGHTS | Out-Null
+          schtasks /Create /TN T4NonAdmin /TR "powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\t4\asuser.ps1" /SC ONCE /ST 23:59 /RU t4user /RP $pw /RL LIMITED /F
+          schtasks /Run /TN T4NonAdmin
+          for ($i = 0; $i -lt 180 -and -not (Test-Path C:\t4\result.json); $i++) { Start-Sleep 1 }
+          Start-Sleep 2
+          schtasks /Query /TN T4NonAdmin /V /FO LIST | Select-String 'Status|Last Result|Run As' | Out-Host
+          if (-not (Test-Path C:\t4\result.json)) { throw 'no result from the t4user task within 180 s' }
+          Copy-Item C:\t4\result.json nonadmin-result.json
+          Get-Content nonadmin-result.json | Out-Host
+          $r = Get-Content nonadmin-result.json -Raw | ConvertFrom-Json
+          if ($r.error) { throw "script error: $($r.error)" }
+          if ($r.isAdmin) { throw 't4user token is admin, test invalid' }
+          if (-not $r.exe) { throw 'not installed for the non-admin user' }
+          if ($r.hklmUninstall) { throw 'installer wrote a machine-wide uninstall key' }
+          if (-not ($r.appAliveAfter10s -or $r.userDataCreated)) { throw 'app did not start as the non-admin user' }
+          'NON-ADMIN INSTALL: PASS'
+
       - name: Upload report and screenshots
         if: always()
         uses: actions/upload-artifact@v4
@@ -73,4 +108,5 @@ jobs:
           path: |
             trial/t4/playwright-report
             trial/t4/test-results
+            trial/t4/nonadmin-result.json
           retention-days: 7
