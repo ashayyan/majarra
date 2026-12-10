@@ -1,4 +1,10 @@
-import { ThreadBusyError, ThreadNotFoundError, type Orchestrator, type ThreadStore } from '@majarra/core';
+import {
+  ApprovalNotFoundError,
+  ThreadBusyError,
+  ThreadNotFoundError,
+  type Orchestrator,
+  type ThreadStore,
+} from '@majarra/core';
 import { engineDetectSchema, type EngineDetectResult } from '@majarra/shared';
 import { BusyError, NotFoundError, NotImplementedError, type IpcHandlers } from './ipc-router.js';
 
@@ -51,10 +57,22 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       'thread.create': notYet('thread.create'),
       'thread.get': notYet('thread.get'),
       'thread.send': notYet('thread.send'),
+      'approval.decide': notYet('approval.decide'),
     };
   }
 
   const orchestrator = ctx.orchestrator;
+  const decide: IpcHandlers['approval.decide'] = orchestrator
+    ? async ({ approvalId, decision }) => {
+        try {
+          return { approvalId, decision: await orchestrator.decide(approvalId, decision) };
+        } catch (error) {
+          // Unknown, already decided or timed out: the card is stale.
+          if (error instanceof ApprovalNotFoundError) throw new NotFoundError();
+          throw error;
+        }
+      }
+    : notYet('approval.decide');
   return {
     'app.ping': ping,
     'engine.detect': detect,
@@ -71,5 +89,6 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
         throw error;
       }
     },
+    'approval.decide': decide,
   };
 }

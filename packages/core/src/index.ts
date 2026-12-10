@@ -31,4 +31,13 @@ export {
   type RunOutcome,
   type StartedRun,
 } from './orchestrator/orchestrator.js';
+export {
+  APPROVAL_TIMEOUT_MS,
+  ApprovalNotFoundError,
+  PolicyEngine,
+  type ApprovalChoice,
+  type ApprovalDecider,
+  type ApprovalOutcome,
+  type PolicyEngineOptions,
+} from './policy/policy-engine.js';
 export * from './store/index.js';

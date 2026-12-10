@@ -8,6 +8,7 @@ const MAX_TEXT = 32_000;
 const MAX_NONCE = 64;
 
 const threadId = z.uuid();
+const MAX_ID = 128;
 
 /**
  * Request schemas for every channel the renderer may invoke.
@@ -25,6 +26,11 @@ export const ipcRequestSchemas = {
     threadId,
     // Must contain something besides whitespace; the text itself is kept as typed.
     text: z.string().max(MAX_TEXT).refine((t) => t.trim().length > 0, { message: 'Message is empty' }),
+  }),
+  // The approval id comes from the approval_request event; main finds its run, so no runId here.
+  'approval.decide': z.strictObject({
+    approvalId: z.string().min(1).max(MAX_ID),
+    decision: z.enum(['approve', 'deny']),
   }),
 } as const satisfies Record<IpcChannelName, z.ZodType>;
 

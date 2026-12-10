@@ -9,6 +9,7 @@ import {
   type ThreadMessage,
 } from '@majarra/shared';
 import type { EngineAdapter } from '../engines/types.js';
+import { PolicyEngine, type ApprovalChoice, type ApprovalOutcome } from '../policy/policy-engine.js';
 import type { ThreadStore } from '../store/threads.js';
 
 /** Final state of a run, as stored in run.status. */
@@ -31,6 +32,8 @@ export interface OrchestratorOptions {
   model?: string | null;
   now?: () => Date;
   newId?: () => string;
+  /** How long an approval waits before it is denied. Default APPROVAL_TIMEOUT_MS (5 min). */
+  approvalTimeoutMs?: number;
 }
 
 export interface StartedRun {
@@ -62,6 +65,7 @@ export class Orchestrator {
   readonly #now: () => Date;
   readonly #newId: () => string;
   readonly #live = new Map<string, LiveRun>();
+  readonly #policy: PolicyEngine;
 
   constructor(options: OrchestratorOptions) {
     this.#db = options.db;
@@ -72,6 +76,13 @@ export class Orchestrator {
     this.#model = options.model ?? null;
     this.#now = options.now ?? (() => new Date());
     this.#newId = options.newId ?? (() => randomUUID());
+    this.#policy = new PolicyEngine({
+      db: this.#db,
+      send: (runId, input) => this.#engine.send(runId, input),
+      now: this.#now,
+      newId: this.#newId,
+      ...(options.approvalTimeoutMs !== undefined && { timeoutMs: options.approvalTimeoutMs }),
+    });
   }
 
   /** Store the user message and start a run. Throws ThreadNotFoundError or ThreadBusyError, writing nothing. */
@@ -90,6 +101,7 @@ export class Orchestrator {
     const controller = new AbortController();
     const done = this.#drive(runId, input.threadId, input.text, controller.signal).finally(() => {
       this.#live.delete(runId);
+      this.#policy.endRun(runId);
     });
     this.#live.set(runId, { threadId: input.threadId, controller, done });
     return { message, runId, done };
@@ -103,9 +115,21 @@ export class Orchestrator {
     return true;
   }
 
-  /** Forward an approval decision or follow-up into a live run. Engine errors propagate. */
-  respond(runId: string, input: EngineInput): Promise<void> {
-    return this.#engine.send(runId, input);
+  /**
+   * Forward input into a live run. Approval decisions go through the PolicyEngine so they are
+   * recorded; other input goes straight to the engine, whose errors propagate.
+   */
+  async respond(runId: string, input: EngineInput): Promise<void> {
+    if (input.type === 'approval_decision') {
+      await this.#policy.decide(input.approvalId, input.decision);
+      return;
+    }
+    await this.#engine.send(runId, input);
+  }
+
+  /** Settle a pending approval (IPC approval.decide). Throws ApprovalNotFoundError when none is pending. */
+  decide(approvalId: string, choice: ApprovalChoice): Promise<ApprovalOutcome> {
+    return this.#policy.decide(approvalId, choice);
   }
 
   /** Abort every live run and wait for their rows to settle (app quit). */
@@ -122,6 +146,7 @@ export class Orchestrator {
   abortAll(): void {
     for (const [runId, run] of this.#live) {
       run.controller.abort();
+      this.#policy.endRun(runId);
       try {
         this.#db
           .prepare("UPDATE run SET status = 'cancelled', ended_at = ? WHERE id = ? AND status = 'running'")
@@ -208,8 +233,12 @@ export class Orchestrator {
           case 'error':
             this.#finish(runId, 'error', event.code);
             break;
-          default:
-            // tool_call and approval_request are shown live; tool_run rows land with the tool layer.
+          case 'tool_call':
+            this.#policy.recordToolCall(runId, event);
+            break;
+          case 'approval_request':
+            // Registered before the renderer sees it, so an instant decision finds it pending.
+            this.#policy.requestApproval(runId, event);
             break;
         }
         seq += 1;
