@@ -2,7 +2,7 @@
 
 Owner: Architect. Status: proposed 2026-12-10, not started. v1 (PLAN.md §6, Phases 0–5) stays first:
 nothing here starts before Phase 1 exits, and nothing here changes a Phase 0–5 task.
-Tasks live in docs/TASKS.md under "Roadmap phases 6–8". Sources are listed under each section; facts we could
+Tasks live in docs/TASKS.md under "Roadmap phases 6–9". Sources are listed under each section; facts we could
 not confirm are marked *(unverified)*.
 
 Ground rules carried from PLAN.md: local-first, one owner per task, TDD, secrets only in main via `safeStorage`,
@@ -168,7 +168,7 @@ Sources: [30] https://github.com/NousResearch/hermes-agent · [31] https://porta
 4. **User approval:** every proposal shows as a card ("Suhail learned: …", Keep / Edit / Discard). Default: approval
    required. Setting "auto-keep memory" exists; skills always need approval in v1.x.
 5. **Retrieval:** only names + descriptions of the bot's skills in context; body loaded on demand; when > 30 skills,
-   pick top 5 by FTS5 match (embeddings later, behind Engine efficiency).
+   pick top 5 by FTS5 match (embeddings only if P9-Q3 shows they beat FTS5 on Arabic, see R5).
 6. **Prompt improvement:** a weekly reflection pass proposes edits to the bot's role prompt from thumbs-down and
    corrections, shown as a diff the user approves. Never auto-applied. Old versions kept for one-click rollback.
 7. **Curator:** unused 14 days → stale, 30 days → archived (never deleted without the user).
@@ -192,12 +192,58 @@ Sources: [50] https://www.anthropic.com/engineering/equipping-agents-for-the-rea
 
 ---
 
-## R5. Engine efficiency (placeholder)
+## R5. Engine efficiency
 
-Radar is surveying open-source projects for token and cost efficiency: prompt caching, memory, context compression.
-This section gets their findings and the tasks that follow. Until then PLAN.md §3a (memory and token efficiency) stands.
-Open questions for it: cache-friendly prompt layout per engine, summary model choice, embeddings vs FTS5 for skill and
-memory retrieval (R4 item 5), measured savings per technique on our own usage ledger.
+Input: Radar's survey (2026-12-10). Licences checked by Architect against each project's LICENSE file on 2026-12-10.
+Savings figures are the projects' own claims or Radar's estimates, **not measured by us**; Phase 9 measures first.
+
+### Where savings are possible
+
+- **Subscription mode (Claude Code, Codex CLI on the user's plan):** we cannot change the prompt the CLI builds, so
+  request compression (LLMLingua), per-request routing (RouteLLM) and server KV caches do not apply. What we control:
+  what the CLI loads (hooks, MCP servers, subagents, CLAUDE.md/AGENTS.md we pass through `--setting-sources` and
+  `--mcp-config`) and how much we inject (role prompt, pinned memory, tool lists, tool output). Savings show up as
+  **more usage-limit headroom**, not money.
+- **API-key and Ollama modes (P3-B2..B5):** we build the request, so prompt caching layout and routing apply directly.
+  Savings show up as money.
+
+### Candidates, licence and decision
+
+| # | Project | What it does | Licence (checked) | Applies to | Decision |
+|---|---|---|---|---|---|
+| 1 | ccusage [60] | Reports token use from Claude Code / Codex local logs | MIT | Both | **Dev tool only.** It reads `~/.claude` logs, which the app must never read (AC5, P1-Q3 audit). Used by QA on a test machine to cross-check our own ledger (P1-B5), never shipped or called by the app |
+| 2 | rtk [61] | Hook that trims shell command output before the model sees it; claims 60–90% less | Apache-2.0 | Subscription + API | **Bundle candidate, opt-in**, keep NOTICE. Off by default until P9-Q2 shows errors and exit codes survive trimming. Windows build *(unverified)* |
+| 3 | Native prompt caching + subagents [62] | Cache reads billed at 0.1x on Anthropic; subagents keep side work out of the main context | n/a (vendor feature) | Both | **Adopt (our side):** everything we inject is byte-stable per thread, volatile parts last; heavy side tasks go to subagents |
+| 4 | context-mode [63] | Sandboxes large tool output, indexes it, returns a summary; claims ~98.8% less tool output | **Elastic License 2.0** | Subscription + API | **Do not bundle.** ELv2 forbids offering it as a hosted or managed service, which clashes with the cloud tier (R6), and forbids touching its licence-key code. **Take the idea only**: our own tool-output store in our MCP server (P9-B4). Users may install it themselves |
+| 5 | Mem0 [64] / Hindsight [65] | Long-term memory layers | Mem0 Apache-2.0; Hindsight MIT | Both | **Spike, not default.** Both lean on a Python service; a Python sidecar adds installer size and a second runtime. P8-B1 FTS5 memory ships first; adopt one only if it beats our own on the P9-Q3 Arabic set (P9-B7) |
+| 6 | sqlite-vec [66] + transformers.js [67] | Vector search inside SQLite + local embeddings in Node, offline | sqlite-vec MIT or Apache-2.0 (dual); transformers.js Apache-2.0 | Both | **Bundle candidate** after the P9-B6 spike (extension loading under `node:sqlite` on Windows *(unverified)*, model size, cold start). Hybrid FTS5 + vector, never vector alone |
+| 6a | Embedding model | Arabic-capable embeddings | multilingual-e5-small: MIT; bge-m3: MIT (Hugging Face model card tags) [68]; EmbeddingGemma: Gemma terms, not OSI | Both | Compare e5-small (small, fast) vs bge-m3 (bigger, stronger) on Arabic in P9-Q3. EmbeddingGemma not bundled without a licence review |
+| 7 | repomix `--compress` [69] | Repo map via tree-sitter; claims ~70% fewer tokens than full files | MIT | Both | **Bundle candidate** as an on-demand tool for coding threads (called, never pinned, so the cached prefix stays stable) |
+| 8 | claude-code-router [70] | Routes Claude Code requests to other models/providers by task | MIT | **API-key / Ollama only** | **Ideas into P3-B7 router**, code may be vendored with the MIT notice. Never used to reroute a subscription CLI's traffic |
+| – | Serena [71] | LSP-based code tools for agents | **GPL-3.0-or-later** (app); its SolidLSP part is MIT | – | **Do not bundle** (GPL would cover our app). SolidLSP may be studied or reused separately under MIT |
+| – | LLMLingua [72] / RouteLLM [73] | Prompt compression / learned router | MIT / Apache-2.0 | API only | **Park.** Licences are fine, but they don't help subscription mode; revisit after P3 with data from P9-Q1 |
+
+### Estimates to test (Radar, not measured)
+
+- Long coding sessions: 30–50% fewer input tokens. Short tasks: 10–20%.
+- API mode with routing: 40–70% less money.
+- Targets are set only after the P9-Q1 baseline. A technique stays on only if P9-Q2 shows it saves tokens **and** the
+  task success rate does not drop.
+
+### Rules
+
+- Measure first: no technique ships on by default before the P9-Q1 baseline and its P9-Q2 A/B result.
+- Only bundle permissive licences (MIT, Apache-2.0, BSD). ELv2, GPL, AGPL and custom model licences need Reviewer and
+  Ahmad sign-off, and are not bundled by default. Keep every NOTICE in our third-party notices file.
+- Trimming or summarising output must never hide an error line, a non-zero exit code or an approval request.
+- Nothing here reads vendor token or log files from the app (AC5).
+
+Sources: [60] https://github.com/ryoppippi/ccusage · [61] https://github.com/rtk-ai/rtk ·
+[62] https://docs.anthropic.com/en/docs/build-with-claude/prompt-caching · [63] https://github.com/mksglu/context-mode (LICENSE: ELv2) ·
+[64] https://github.com/mem0ai/mem0 · [65] https://github.com/vectorize-io/hindsight · [66] https://github.com/asg017/sqlite-vec ·
+[67] https://github.com/huggingface/transformers.js · [68] https://huggingface.co/intfloat/multilingual-e5-small , https://huggingface.co/BAAI/bge-m3 ·
+[69] https://github.com/yamadashy/repomix · [70] https://github.com/musistudio/claude-code-router ·
+[71] https://github.com/oraios/serena (LICENSE: per-component) · [72] https://github.com/microsoft/LLMLingua · [73] https://github.com/lm-sys/RouteLLM
 
 ## R6. Cloud tier for bots (placeholder, v2)
 

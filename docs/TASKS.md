@@ -165,7 +165,7 @@ Exit: installer on a clean Windows VM; unsigned with SmartScreen note until Ahma
 
 ---
 
-## Roadmap phases 6–8 (after v1; design and sources in docs/ROADMAP.md)
+## Roadmap phases 6–9 (after v1; design and sources in docs/ROADMAP.md)
 
 Not started. None of these begins before Phase 1 exits; none changes a Phase 0–5 task. Status for all: later.
 
@@ -211,9 +211,27 @@ Not started. None of these begins before Phase 1 exits; none changes a Phase 0�
 | P8-F2 | Frontend | `/model` slash command, `todo` and `clarify` cards | Vitest | P3-F1 |
 | P8-Q1 | QA | E2E learning loop: repeated task → skill proposed → approved → used next time with fewer steps; poisoning test: instruction planted in a fetched page never becomes an un-approved memory or skill | Green on Windows CI | P8-F1, P8-B4 |
 
+### Phase 9 — Engine efficiency (ROADMAP R5; measure first)
+
+Bundling rule: only MIT / Apache-2.0 / BSD (checked in R5). context-mode (ELv2) and Serena (GPL) are ideas only.
+
+| ID | Owner | Task | Test that proves it | Needs |
+|---|---|---|---|---|
+| P9-B1 | Backend | Token bench harness on top of the usage ledger: fixed task list (10 tasks, 5 in Arabic), runs a real CLI on a test account, writes per-run input / output / cache-read / cache-write tokens to CSV; per-technique on/off flags | Unit: CSV totals equal the `usage` events of recorded streams; P1-Q3 token audit green (no read under `~/.claude`) | P1-B5 |
+| P9-Q1 | QA | **Baseline first.** Run P9-B1 on Claude and Codex; cross-check our totals against ccusage on a dev test machine only (never in CI, never shipped); write docs/trials/T9-baseline.md | Our ledger within ±5% of ccusage per run; baseline doc merged | P9-B1 |
+| P9-B2 | Backend | Cache-stable injection: role prompt, pinned memory, tool allowlist and MCP config byte-stable per thread, volatile parts last; side tasks to subagents where the engine has them | Unit: injected prefix hash identical across 3 turns; bench shows cache-read share up vs baseline | P9-Q1 |
+| P9-B3 | Backend | rtk output trimming as an opt-in hook (bundled with Apache NOTICE), off by default | Unit on fixtures: output trimmed; failing-test output keeps every error line and the exit code; Windows CI green | P9-Q1 |
+| P9-B4 | Backend | Own tool-output store in our MCP server (context-mode idea, no code): big outputs go to FTS5, the model gets a short summary plus a `search_output` tool | Unit: 200 KB output → under 2 KB in context; search returns the exact error line | P9-Q1, P8-B1 |
+| P9-B5 | Backend | Repo map tool via repomix `--compress` (MIT) for coding threads, on demand only | Unit: map of a fixture repo under the token budget; never injected unless the tool is called | P9-Q1 |
+| P9-B6 | Backend | Spike: sqlite-vec + transformers.js in Electron main on Windows (extension load under `node:sqlite`, model size, cold start); if go, hybrid FTS5 + vector search for memory and skills | docs/trials/T9-vectors.md go/no-go; if go, unit: hybrid ranks an exact keyword hit first | P8-B1 |
+| P9-Q3 | QA | **Arabic embedding quality** (Radar didn't check it): 100 labelled queries over a memory set (MSA, Gulf dialect, Arabic/English mixed, with and without diacritics, Arabic-Indic digits); compare FTS5 alone, multilingual-e5-small, bge-m3 | Recall@5 and MRR per method in the T9 doc; embeddings adopted only if they beat FTS5 by ≥10 points Recall@5 | P9-B6 |
+| P9-B7 | Backend | Spike: Mem0 (Apache-2.0) vs Hindsight (MIT) vs our own (P8-B1 + P9-B6) on the P9-Q3 set, incl. installer size and Python sidecar cost | Spike doc with a pick; nothing bundled unless it beats our own | P9-Q3 |
+| P9-B8 | Backend | Router rules for API-key / Ollama modes (claude-code-router ideas, MIT) folded into P3-B7; never reroutes subscription CLIs | Unit: routing table per task type; budget cap; subscription engines untouched | P3-B7, P9-Q1 |
+| P9-F1 | Frontend | Usage panel: tokens and cache share per bot / thread / day, limit headroom, toggles for output trimming and repo map | Vitest per state; dark/light; no overflow at 360px; Arabic copy reviewed | P9-B1 |
+| P9-Q2 | QA | Savings A/B: bench each technique on vs off; report saving per technique and keep a technique on only if success rate doesn't drop | T9 doc table; trimming never drops an error line or exit code (seeded check fails the job) | P9-Q1, P9-B2..B5 |
+
 ### Placeholders
 
-- **Engine efficiency (ROADMAP R5):** waiting on Radar's survey. Tasks added when it lands.
 - **Cloud tier for bots, v2 (ROADMAP R6):** waiting on Market's sizing. Tasks added when it lands.
 
 ---
@@ -224,5 +242,5 @@ Not started. None of these begins before Phase 1 exits; none changes a Phase 0�
 - **Frontend:** P1-F2a-copy → P1-F4a (assigned). Then P1-F1b after P1-B4, P1-F4b after P1-B3, P1-F2b after P1-B6.
 - **QA:** P0-Q3 → P0-Q5 (assigned). Then P1-Q2 after P1-B4, P0-Q4 after P0-B8.
 - **Reviewer:** each new PR; Windows CI green required.
-- **After v1:** Phases 6–8 in docs/ROADMAP.md (connections, T3 Code ideas, Hermes-style learning loop); not before Phase 1 exits.
+- **After v1:** Phases 6–9 in docs/ROADMAP.md (connections, T3 Code ideas, Hermes-style learning loop, engine efficiency with measurement first); not before Phase 1 exits.
 - **Parked:** T-B1 (Codex signed-in re-run), blocks only P3-B1.
