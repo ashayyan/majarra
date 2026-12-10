@@ -1,0 +1,65 @@
+import type { BrowserWindowConstructorOptions } from 'electron';
+import path from 'node:path';
+
+/** Origin the renderer is served from (custom protocol, never file:// or http://). */
+export const APP_SCHEME = 'app';
+export const APP_HOST = 'majarra';
+export const APP_ORIGIN = `${APP_SCHEME}://${APP_HOST}`;
+
+/**
+ * Strict CSP for every renderer response. Everything is bundled locally
+ * (fonts included, per BRAND.md), so nothing needs a remote origin.
+ */
+export const CONTENT_SECURITY_POLICY = [
+  "default-src 'none'",
+  "script-src 'self'",
+  "style-src 'self'",
+  "font-src 'self'",
+  "img-src 'self' data:",
+  "connect-src 'self'",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'none'",
+  "frame-ancestors 'none'",
+].join('; ');
+
+/** BrowserWindow options with the renderer locked down (PLAN section 3b). */
+export function buildWindowOptions(preloadPath: string): BrowserWindowConstructorOptions {
+  if (!path.isAbsolute(preloadPath)) {
+    throw new Error('Preload path must be absolute');
+  }
+  return {
+    width: 1280,
+    height: 800,
+    minWidth: 360,
+    minHeight: 480,
+    show: false,
+    title: 'مجرة',
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: preloadPath,
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+      nodeIntegrationInWorker: false,
+      nodeIntegrationInSubFrames: false,
+      webSecurity: true,
+      allowRunningInsecureContent: false,
+      webviewTag: false,
+      experimentalFeatures: false,
+      navigateOnDragDrop: false,
+      spellcheck: false,
+    },
+  };
+}
+
+/** Only pages on the app's own origin may be loaded in the window. */
+export function isAllowedNavigation(url: string): boolean {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return false;
+  }
+  return parsed.protocol === `${APP_SCHEME}:` && parsed.host === APP_HOST;
+}

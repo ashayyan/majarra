@@ -1,0 +1,91 @@
+import { describe, expect, it } from 'vitest';
+import {
+  APP_ORIGIN,
+  CONTENT_SECURITY_POLICY,
+  buildWindowOptions,
+  isAllowedNavigation,
+} from '../src/security.js';
+
+describe('buildWindowOptions', () => {
+  const opts = buildWindowOptions('/app/dist/preload.cjs');
+  const web = opts.webPreferences ?? {};
+
+  it('isolates and sandboxes the renderer', () => {
+    expect(web.contextIsolation).toBe(true);
+    expect(web.sandbox).toBe(true);
+    expect(web.nodeIntegration).toBe(false);
+    expect(web.nodeIntegrationInWorker).toBe(false);
+    expect(web.nodeIntegrationInSubFrames).toBe(false);
+  });
+
+  it('keeps web security on and blocks risky features', () => {
+    expect(web.webSecurity).toBe(true);
+    expect(web.allowRunningInsecureContent).toBe(false);
+    expect(web.webviewTag).toBe(false);
+    expect(web.experimentalFeatures).toBe(false);
+    expect(web.navigateOnDragDrop).toBe(false);
+    expect(web.spellcheck).toBe(false);
+  });
+
+  it('uses the given preload path and hides the window until ready', () => {
+    expect(web.preload).toBe('/app/dist/preload.cjs');
+    expect(opts.show).toBe(false);
+  });
+
+  it('rejects a relative preload path', () => {
+    expect(() => buildWindowOptions('dist/preload.cjs')).toThrow(/absolute/);
+  });
+});
+
+describe('CONTENT_SECURITY_POLICY', () => {
+  const directives = new Map(
+    CONTENT_SECURITY_POLICY.split(';')
+      .map((d) => d.trim())
+      .filter(Boolean)
+      .map((d) => {
+        const [name, ...values] = d.split(/\s+/);
+        return [name, values] as const;
+      }),
+  );
+
+  it('denies by default', () => {
+    expect(directives.get('default-src')).toEqual(["'none'"]);
+  });
+
+  it('allows scripts only from the app itself, never inline or eval', () => {
+    expect(directives.get('script-src')).toEqual(["'self'"]);
+    expect(CONTENT_SECURITY_POLICY).not.toMatch(/unsafe-inline|unsafe-eval|\*/);
+  });
+
+  it('loads fonts, styles and images only locally', () => {
+    expect(directives.get('font-src')).toEqual(["'self'"]);
+    expect(directives.get('style-src')).toEqual(["'self'"]);
+    expect(directives.get('img-src')).toEqual(["'self'", 'data:']);
+  });
+
+  it('blocks objects, framing, base and form targets', () => {
+    expect(directives.get('object-src')).toEqual(["'none'"]);
+    expect(directives.get('frame-ancestors')).toEqual(["'none'"]);
+    expect(directives.get('base-uri')).toEqual(["'none'"]);
+    expect(directives.get('form-action')).toEqual(["'none'"]);
+  });
+});
+
+describe('isAllowedNavigation', () => {
+  it('allows pages on the app origin', () => {
+    expect(isAllowedNavigation(`${APP_ORIGIN}/index.html`)).toBe(true);
+    expect(isAllowedNavigation(`${APP_ORIGIN}/index.html#/threads`)).toBe(true);
+  });
+
+  it.each([
+    'https://example.com/',
+    'http://localhost:5173/',
+    'file:///C:/Windows/System32/',
+    'app://evil/index.html',
+    'javascript:alert(1)',
+    'not a url',
+    '',
+  ])('blocks %s', (url) => {
+    expect(isAllowedNavigation(url)).toBe(false);
+  });
+});
