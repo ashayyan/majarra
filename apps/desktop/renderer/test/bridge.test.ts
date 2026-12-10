@@ -87,6 +87,35 @@ describe('mock bridge', () => {
     });
   });
 
+  it('streams the FakeEngine plain reply on run.event after thread.send, then stores it', async () => {
+    vi.useFakeTimers();
+    try {
+      const bridge = createMockBridge({ threads: SAMPLE_THREADS, stepMs: 10 });
+      const seen: unknown[] = [];
+      const stop = bridge.onRunEvent((p) => seen.push(p));
+      const id = SAMPLE_THREADS[0]?.id ?? '';
+      await bridge.invoke('thread.send', { threadId: id, text: 'مرحبا' });
+      await vi.advanceTimersByTimeAsync(100);
+      stop();
+      const events = seen.map((p) => (p as { event: { type: string; seq: number } }).event);
+      expect(events.map((e) => [e.type, e.seq])).toEqual([
+        ['text_delta', 0],
+        ['text_delta', 1],
+        ['usage', 2],
+        ['result', 3],
+      ]);
+      const got = (await bridge.invoke('thread.get', { threadId: id })) as {
+        data: { messages: { role: string; text: string }[] };
+      };
+      expect(got.data.messages.map((m) => [m.role, m.text])).toEqual([
+        ['user', 'مرحبا'],
+        ['assistant', 'أهلًا! أنا محرك تجريبي، وهذا ردّ قصير.'],
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('can be told to fail a channel', async () => {
     const bridge = createMockBridge({ fail: { 'thread.list': 'INTERNAL' } });
     await expect(bridge.invoke('thread.list', {})).resolves.toMatchObject({ ok: false, error: { code: 'INTERNAL' } });

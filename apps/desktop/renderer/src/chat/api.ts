@@ -1,0 +1,117 @@
+import type { MajarraBridge } from '../bridge';
+import type { ChatMessage, EngineErrorCode, RunEvent } from './chatState';
+
+/** Same limit main applies to a thread title (thread.create). */
+export const TITLE_MAX = 60;
+
+const ENGINE_ERROR_CODES: readonly EngineErrorCode[] = [
+  'AUTH_REQUIRED',
+  'RATE_LIMITED',
+  'NETWORK',
+  'ENGINE_CRASHED',
+  'INVALID_OUTPUT',
+  'UNKNOWN',
+];
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
+const isText = (v: unknown): v is string => typeof v === 'string';
+const isId = (v: unknown): v is string => typeof v === 'string' && v.length > 0;
+
+function hasEventFields(e: Record<string, unknown>): boolean {
+  switch (e.type) {
+    case 'text_delta':
+      return isText(e.text);
+    case 'tool_call':
+      return isId(e.toolCallId) && isText(e.name);
+    case 'approval_request':
+      return isId(e.approvalId) && isId(e.toolCallId) && isText(e.tool) && isText(e.summary) && isText(e.risk);
+    case 'usage':
+      return typeof e.inputTokens === 'number' && typeof e.outputTokens === 'number';
+    case 'result':
+      return e.status === 'completed' || e.status === 'cancelled';
+    case 'error':
+      return (
+        ENGINE_ERROR_CODES.includes(e.code as EngineErrorCode) && isText(e.message) && typeof e.retryable === 'boolean'
+      );
+    default:
+      return false;
+  }
+}
+
+/**
+ * Check one run.event payload ({ threadId, event }) from main. Anything that does not match
+ * the shared RunEvent shape is dropped (null), never half-rendered.
+ */
+export function readRunEvent(raw: unknown): { threadId: string; event: RunEvent } | null {
+  if (!isRecord(raw) || !isId(raw.threadId) || !isRecord(raw.event)) return null;
+  const e = raw.event;
+  if (!isId(e.runId) || !Number.isInteger(e.seq) || (e.seq as number) < 0) return null;
+  if (!hasEventFields(e)) return null;
+  return { threadId: raw.threadId, event: e as unknown as RunEvent };
+}
+
+type Called = { ok: true; data: unknown } | { ok: false; code: string };
+
+/** Never throws, and never passes main's error text on: the UI only gets a code. */
+async function call(run: () => Promise<unknown>): Promise<Called> {
+  let answer: unknown;
+  try {
+    answer = await run();
+  } catch {
+    return { ok: false, code: 'UNAVAILABLE' };
+  }
+  if (!isRecord(answer) || typeof answer.ok !== 'boolean') return { ok: false, code: 'BAD_RESPONSE' };
+  if (!answer.ok) {
+    const code = isRecord(answer.error) && isText(answer.error.code) ? answer.error.code : 'BAD_RESPONSE';
+    return { ok: false, code };
+  }
+  return { ok: true, data: answer.data };
+}
+
+export interface LoadedThread {
+  id: string;
+  title: string;
+  messages: ChatMessage[];
+}
+
+export async function getThread(
+  bridge: MajarraBridge,
+  threadId: string,
+): Promise<{ ok: true; thread: LoadedThread } | { ok: false; code: string }> {
+  const r = await call(() => bridge.invoke('thread.get', { threadId }));
+  if (!r.ok) return r;
+  if (r.data === null) return { ok: false, code: 'NOT_FOUND' };
+  const d = r.data;
+  if (!isRecord(d) || !isId(d.id) || !isText(d.title) || !Array.isArray(d.messages)) {
+    return { ok: false, code: 'BAD_RESPONSE' };
+  }
+  const messages: ChatMessage[] = [];
+  for (const m of d.messages as unknown[]) {
+    if (!isRecord(m) || !isId(m.id) || !isText(m.text)) return { ok: false, code: 'BAD_RESPONSE' };
+    // Tool and system rows belong to P1-F2b; the chat view shows the conversation only.
+    if (m.role === 'user' || m.role === 'assistant') messages.push({ id: m.id, role: m.role, text: m.text });
+  }
+  return { ok: true, thread: { id: d.id, title: d.title, messages } };
+}
+
+export async function createThread(
+  bridge: MajarraBridge,
+  prompt: string,
+): Promise<{ ok: true; threadId: string } | { ok: false; code: string }> {
+  // Array.from splits by code point, so a cut never lands inside a surrogate pair.
+  const title = Array.from(prompt.trim().replace(/\s+/g, ' ')).slice(0, TITLE_MAX).join('');
+  const r = await call(() => bridge.invoke('thread.create', { title }));
+  if (!r.ok) return r;
+  if (!isRecord(r.data) || !isId(r.data.id)) return { ok: false, code: 'BAD_RESPONSE' };
+  return { ok: true, threadId: r.data.id };
+}
+
+/** thread.send stores the prompt and starts the run; the reply arrives on run.event. */
+export async function sendPrompt(
+  bridge: MajarraBridge,
+  threadId: string,
+  text: string,
+): Promise<{ ok: true } | { ok: false; code: string }> {
+  const r = await call(() => bridge.invoke('thread.send', { threadId, text }));
+  return r.ok ? { ok: true } : r;
+}

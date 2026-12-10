@@ -27,6 +27,12 @@ export interface BridgeRequests {
 export interface MajarraBridge {
   readonly channels: readonly BridgeChannel[];
   invoke<C extends BridgeChannel>(channel: C, payload: BridgeRequests[C]): Promise<unknown>;
+  /**
+   * Subscribe to the allowlisted run.event push channel (RUN_EVENT_CHANNEL in shared).
+   * Payloads are { threadId, event } and are checked by chat/api.ts readRunEvent before use.
+   * Returns the unsubscribe function. Optional so an older preload still loads the shell.
+   */
+  onRunEvent?(listener: (payload: unknown) => void): () => void;
 }
 
 /** Same shape as ThreadSummary in @majarra/shared. Timestamps are ISO 8601 UTC. */

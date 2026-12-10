@@ -1,0 +1,85 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { MajarraBridge } from '../src/bridge';
+import { createThread, getThread, readRunEvent, sendPrompt } from '../src/chat/api';
+
+const TID = '3f1c2a8e-6b1d-4c1e-9f3a-1a2b3c4d5e01';
+
+function bridgeAnswering(answer: unknown, reject = false) {
+  const invoke = vi.fn(async () => {
+    if (reject) throw new Error('secret detail');
+    return answer;
+  });
+  return { bridge: { channels: [], invoke } as unknown as MajarraBridge, invoke };
+}
+
+describe('readRunEvent', () => {
+  it('accepts a run.event payload and returns its thread and event', () => {
+    const r = readRunEvent({ threadId: TID, event: { type: 'text_delta', runId: 'r', seq: 0, text: 'أ' } });
+    expect(r).toEqual({ threadId: TID, event: { type: 'text_delta', runId: 'r', seq: 0, text: 'أ' } });
+  });
+
+  it.each([
+    ['not an object', 'x'],
+    ['no thread', { event: { type: 'result', runId: 'r', seq: 0, status: 'completed' } }],
+    ['negative seq', { threadId: TID, event: { type: 'text_delta', runId: 'r', seq: -1, text: '' } }],
+    ['text that is not a string', { threadId: TID, event: { type: 'text_delta', runId: 'r', seq: 0, text: 1 } }],
+    ['unknown type', { threadId: TID, event: { type: 'shell', runId: 'r', seq: 0 } }],
+    ['error without a code', { threadId: TID, event: { type: 'error', runId: 'r', seq: 0 } }],
+  ])('drops a malformed payload: %s', (_name, raw) => {
+    expect(readRunEvent(raw)).toBeNull();
+  });
+});
+
+describe('thread calls', () => {
+  it('getThread returns the chat messages of a stored thread', async () => {
+    const data = {
+      id: TID,
+      title: 'خطة',
+      createdAt: '2026-12-10T10:00:00.000Z',
+      updatedAt: '2026-12-10T10:00:00.000Z',
+      messages: [
+        { id: 'm1', threadId: TID, role: 'user', text: 'مرحبا', createdAt: '2026-12-10T10:00:00.000Z' },
+        { id: 'm2', threadId: TID, role: 'tool', text: '{}', createdAt: '2026-12-10T10:00:00.000Z' },
+      ],
+    };
+    const { bridge, invoke } = bridgeAnswering({ ok: true, data });
+    expect(await getThread(bridge, TID)).toEqual({
+      ok: true,
+      thread: { id: TID, title: 'خطة', messages: [{ id: 'm1', role: 'user', text: 'مرحبا' }] },
+    });
+    expect(invoke).toHaveBeenCalledWith('thread.get', { threadId: TID });
+  });
+
+  it('getThread reports a missing thread, a main error, a broken answer and a rejected call by code only', async () => {
+    expect(await getThread(bridgeAnswering({ ok: true, data: null }).bridge, TID)).toEqual({
+      ok: false,
+      code: 'NOT_FOUND',
+    });
+    expect(await getThread(bridgeAnswering({ ok: false, error: { code: 'INTERNAL' } }).bridge, TID)).toEqual({
+      ok: false,
+      code: 'INTERNAL',
+    });
+    expect(await getThread(bridgeAnswering({ ok: true, data: { id: TID } }).bridge, TID)).toEqual({
+      ok: false,
+      code: 'BAD_RESPONSE',
+    });
+    expect(await getThread(bridgeAnswering(null, true).bridge, TID)).toEqual({ ok: false, code: 'UNAVAILABLE' });
+  });
+
+  it('createThread titles the thread with the start of the prompt', async () => {
+    const data = { id: TID, title: 'x', createdAt: 'a', updatedAt: 'a' };
+    const { bridge, invoke } = bridgeAnswering({ ok: true, data });
+    expect(await createThread(bridge, `  ${'ب'.repeat(300)}\n\nسطر`)).toEqual({ ok: true, threadId: TID });
+    expect(invoke).toHaveBeenCalledWith('thread.create', { title: 'ب'.repeat(60) });
+  });
+
+  it('sendPrompt passes BUSY through so the view can explain it', async () => {
+    expect(await sendPrompt(bridgeAnswering({ ok: false, error: { code: 'BUSY' } }).bridge, TID, 'مرحبا')).toEqual({
+      ok: false,
+      code: 'BUSY',
+    });
+    expect(await sendPrompt(bridgeAnswering({ ok: true, data: { id: 'm' } }).bridge, TID, 'مرحبا')).toEqual({
+      ok: true,
+    });
+  });
+});

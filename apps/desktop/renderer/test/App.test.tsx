@@ -84,3 +84,34 @@ describe('Add first bot (bot editor not wired yet)', () => {
     expect(screen.getByText('إضافة البوتات قريبًا.')).toBeVisible();
   });
 });
+
+describe('App chat (P1-F1b)', () => {
+  it('opens a new chat in the main area when the app bridge is there', () => {
+    render(<App bridge={createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual' })} />);
+    const main = screen.getByRole('main');
+    expect(within(main).getByRole('heading', { level: 2 })).toHaveTextContent('محادثة جديدة');
+    expect(within(main).getByRole('textbox', { name: 'رسالتك' })).toBeInTheDocument();
+  });
+
+  it('opens a thread picked in the sidebar and goes back to a new chat', async () => {
+    const user = userEvent.setup();
+    render(<App bridge={createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual' })} />);
+    const pick = await screen.findByRole('button', { name: /Fix CI on Windows runner/ });
+    await user.click(pick);
+    expect(pick).toHaveAttribute('aria-current', 'true');
+    const main = screen.getByRole('main');
+    expect(within(main).getByRole('heading', { level: 2 })).toHaveTextContent('Fix CI on Windows runner');
+    await user.click(within(main).getByRole('button', { name: 'محادثة جديدة' }));
+    expect(within(main).getByRole('heading', { level: 2 })).toHaveTextContent('محادثة جديدة');
+    expect(screen.getByRole('button', { name: /Fix CI on Windows runner/ })).not.toHaveAttribute('aria-current');
+  });
+
+  it('adds the thread its first prompt creates to the sidebar, marked as open', async () => {
+    const user = userEvent.setup();
+    render(<App bridge={createMockBridge({ reply: 'manual' })} />);
+    await user.click(screen.getByRole('textbox', { name: 'رسالتك' }));
+    await user.keyboard('خطة الأسبوع{Enter}');
+    const row = await screen.findByRole('button', { name: /خطة الأسبوع/ });
+    expect(row).toHaveAttribute('aria-current', 'true');
+  });
+});
