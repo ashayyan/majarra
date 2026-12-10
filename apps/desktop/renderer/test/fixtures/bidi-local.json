@@ -1,0 +1,242 @@
+{
+  "$comment": "A few cases copied from the QA bidi corpus (P1-Q0). Used only until e2e/fixtures/bidi/cases.json is on this branch; then the test reads the full corpus.",
+  "cases": [
+    {
+      "id": "url-mid",
+      "text": "افتح الرابط https://majarra.app/docs?lang=ar#start وقل لي وش رايك",
+      "baseDirection": "rtl",
+      "isolates": [
+        {
+          "start": 12,
+          "end": 50,
+          "text": "https://majarra.app/docs?lang=ar#start",
+          "dir": "ltr",
+          "kind": "url"
+        }
+      ],
+      "note": "URL inside Gulf Arabic; query and fragment must stay in order"
+    },
+    {
+      "id": "url-end-comma",
+      "text": "خلني أشوف https://example.com/a/b, وبعدين أرد",
+      "baseDirection": "rtl",
+      "isolates": [
+        {
+          "start": 10,
+          "end": 33,
+          "text": "https://example.com/a/b",
+          "dir": "ltr",
+          "kind": "url"
+        }
+      ],
+      "note": "Comma after the URL stays outside the isolate"
+    },
+    {
+      "id": "email",
+      "text": "راسلني على team@example.com أو واتساب",
+      "baseDirection": "rtl",
+      "isolates": [
+        {
+          "start": 11,
+          "end": 27,
+          "text": "team@example.com",
+          "dir": "ltr",
+          "kind": "url"
+        }
+      ],
+      "note": "Email address in Arabic"
+    },
+    {
+      "id": "path-two",
+      "text": "انسخ الملف من C:\\Users\\Ahmad\\Desktop\\notes.txt إلى D:\\Backup\\",
+      "baseDirection": "rtl",
+      "isolates": [
+        {
+          "start": 14,
+          "end": 46,
+          "text": "C:\\Users\\Ahmad\\Desktop\\notes.txt",
+          "dir": "ltr",
+          "kind": "path"
+        },
+        {
+          "start": 51,
+          "end": 61,
+          "text": "D:\\Backup\\",
+          "dir": "ltr",
+          "kind": "path"
+        }
+      ],
+      "note": "Two paths; trailing backslash at line end"
+    },
+    {
+      "id": "code-call",
+      "text": "الدالة formatKpi(value, 'ar') ترجع نص",
+      "baseDirection": "rtl",
+      "isolates": [
+        {
+          "start": 7,
+          "end": 29,
+          "text": "formatKpi(value, 'ar')",
+          "dir": "ltr",
+          "kind": "code"
+        }
+      ],
+      "note": "Brackets inside code must not mirror"
+    },
+    {
+      "id": "code-arabic-inside",
+      "text": "اكتب: git commit -m \"fix: إصلاح الخطأ\"",
+      "baseDirection": "rtl",
+      "isolates": [
+        {
+          "start": 6,
+          "end": 38,
+          "text": "git commit -m \"fix: إصلاح الخطأ\"",
+          "dir": "ltr",
+          "kind": "code"
+        }
+      ],
+      "note": "Code that itself contains Arabic"
+    },
+    {
+      "id": "version-q",
+      "text": "هل جربت Electron 45.7.0؟",
+      "baseDirection": "rtl",
+      "isolates": [
+        {
+          "start": 8,
+          "end": 23,
+          "text": "Electron 45.7.0",
+          "dir": "ltr",
+          "kind": "english"
+        }
+      ],
+      "note": "Arabic question mark after a version"
+    },
+    {
+      "id": "number-phone",
+      "text": "اتصل على +966 50 123 4567 الحين",
+      "baseDirection": "rtl",
+      "isolates": [
+        {
+          "start": 9,
+          "end": 25,
+          "text": "+966 50 123 4567",
+          "dir": "ltr",
+          "kind": "number"
+        }
+      ],
+      "note": "Phone number with spaces and plus sign"
+    },
+    {
+      "id": "number-datetime",
+      "text": "التاريخ 2026-12-10 الساعة 09:53",
+      "baseDirection": "rtl",
+      "isolates": [
+        {
+          "start": 8,
+          "end": 18,
+          "text": "2026-12-10",
+          "dir": "ltr",
+          "kind": "number"
+        },
+        {
+          "start": 26,
+          "end": 31,
+          "text": "09:53",
+          "dir": "ltr",
+          "kind": "number"
+        }
+      ],
+      "note": "ISO date and a time"
+    },
+    {
+      "id": "mention-two",
+      "text": "يا @QA و @Reviewer راجعوا الـ PR",
+      "baseDirection": "rtl",
+      "isolates": [
+        {
+          "start": 3,
+          "end": 6,
+          "text": "@QA",
+          "dir": "ltr",
+          "kind": "mention"
+        },
+        {
+          "start": 9,
+          "end": 18,
+          "text": "@Reviewer",
+          "dir": "ltr",
+          "kind": "mention"
+        },
+        {
+          "start": 30,
+          "end": 32,
+          "text": "PR",
+          "dir": "ltr",
+          "kind": "english"
+        }
+      ],
+      "note": "Two mentions and an English word at the end"
+    },
+    {
+      "id": "english-start",
+      "text": "Claude Code قال إن الاختبار نجح",
+      "baseDirection": "rtl",
+      "isolates": [
+        {
+          "start": 0,
+          "end": 11,
+          "text": "Claude Code",
+          "dir": "ltr",
+          "kind": "english"
+        }
+      ],
+      "note": "Starts with English but the sentence is Arabic"
+    },
+    {
+      "id": "english-sentence",
+      "text": "Can you check the Arabic text?",
+      "baseDirection": "ltr",
+      "isolates": [],
+      "note": "Plain English"
+    },
+    {
+      "id": "arabic-in-english",
+      "text": "Please review خطة الإطلاق before Thursday.",
+      "baseDirection": "ltr",
+      "isolates": [
+        {
+          "start": 14,
+          "end": 25,
+          "text": "خطة الإطلاق",
+          "dir": "rtl",
+          "kind": "arabic"
+        }
+      ],
+      "note": "Arabic phrase inside English; period stays at the English end"
+    },
+    {
+      "id": "hashtag-english",
+      "text": "Use #release-notes channel يا شباب",
+      "baseDirection": "ltr",
+      "isolates": [
+        {
+          "start": 4,
+          "end": 18,
+          "text": "#release-notes",
+          "dir": "ltr",
+          "kind": "code"
+        },
+        {
+          "start": 27,
+          "end": 34,
+          "text": "يا شباب",
+          "dir": "rtl",
+          "kind": "arabic"
+        }
+      ],
+      "note": "English line ending in Gulf Arabic"
+    }
+  ]
+}

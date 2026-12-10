@@ -1,0 +1,52 @@
+name: Token audit
+
+# P1-Q3 / AC5: fail the build if shipped source or built bundles reference CLI sign-in tokens
+# (.claude/.credentials.json, .codex/auth.json, keychain service names) or read ~/.claude / ~/.codex.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: token-audit-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    name: token-audit (windows-latest)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Self-test (every rule fires on the seeded bad file, none on the good one)
+        run: node .github/scripts/token-audit.mjs --self-test
+      - name: Seeded bad file in a source folder makes the audit fail
+        run: |
+          New-Item -ItemType Directory -Force packages/__token_audit_probe__/src | Out-Null
+          Copy-Item .github/scripts/token-audit-seeded-bad.txt packages/__token_audit_probe__/src/leak.ts
+          node .github/scripts/token-audit.mjs
+          $code = $LASTEXITCODE
+          Remove-Item -Recurse -Force packages/__token_audit_probe__
+          if ($code -eq 0) { throw 'audit passed with a seeded token reference: the audit is broken' }
+          "audit failed as expected (exit $code)"
+          exit 0
+      - name: Install (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      - name: Build bundles
+        run: pnpm -r --if-present build
+      - name: Audit source and bundles
+        run: node .github/scripts/token-audit.mjs

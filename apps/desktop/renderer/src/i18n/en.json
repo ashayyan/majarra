@@ -1,0 +1,23 @@
+{
+  "appName": "Majarra",
+  "wordmark": "MAJARRA",
+  "botsNav": "Bots",
+  "noBotsYet": "You don't have any bots yet.",
+  "noBotsHint": "Each bot is a planet that orbits you. Start with one, and add more later.",
+  "addFirstBot": "Add your first bot",
+  "addBotSoon": "Adding bots is coming soon.",
+  "lightMode": "Light mode",
+  "messagesToday": "Messages today",
+  "suhailGreeting": "I'm Suhail. I'll show you the way.",
+  "kpiNoValue": "No value",
+  "kpiNoValueMark": "?",
+  "threadsNav": "Conversations",
+  "threadsLoading": "Loading conversations…",
+  "threadsEmpty": "No conversations yet.",
+  "threadsError": "Couldn't load conversations.",
+  "threadsUnavailable": "Conversations only show inside the app.",
+  "threadsNotReady": "Conversations arrive in the next update.",
+  "retry": "Try again",
+  "msgFromBot": "Bot reply",
+  "msgFromYou": "Your message"
+}
