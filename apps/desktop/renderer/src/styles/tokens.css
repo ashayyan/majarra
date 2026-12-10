@@ -1,0 +1,54 @@
+/* Majarra design tokens. Source of truth: docs/brand/BRAND.md (§3 colour, §4 type, §7 components). */
+:root {
+  --f-body: 'IBM Plex Sans Arabic', system-ui, sans-serif;
+  --f-display: 'Readex Pro Variable', 'Readex Pro', 'IBM Plex Sans Arabic', system-ui, sans-serif;
+  --f-pixel: 'Pixelify Sans Variable', 'Pixelify Sans', ui-monospace, monospace;
+  --f-num: 'Jersey 10', ui-monospace, monospace;
+
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 24px;
+  --s-6: 32px;
+  --s-7: 48px;
+
+  --focus-width: 4px;
+  --border-card: 4px;
+  --shadow-card: 8px;
+}
+
+:root,
+[data-theme='dark'] {
+  color-scheme: dark;
+  --night: #0B0A1A;
+  --surface: #17142E;
+  --raised: #231E42;
+  --line: #3A3264;
+  --canopus: #FFF4D6;
+  --sand: #D9CBB0;
+  --muted: #A0927C;
+  --gold: #E8B04B;
+  --on-gold: #0B0A1A;
+  --oasis: #4FB89A;
+  --ember: #EE7A5F;
+  --sky: #79B2E6;
+  --rose: #D58AB0;
+}
+
+[data-theme='light'] {
+  color-scheme: light;
+  --night: #F7EFDF;
+  --surface: #FFF9EC;
+  --raised: #F1E5CC;
+  --line: #CDBE9E;
+  --canopus: #1A1633;
+  --sand: #4A4268;
+  --muted: #4A4268;
+  --gold: #8A5A00;
+  --on-gold: #FFF9EC;
+  --oasis: #1F6B55;
+  --ember: #B23A22;
+  --sky: #2A5F95;
+  --rose: #8E3D66;
+}
