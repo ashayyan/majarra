@@ -11,3 +11,5 @@ export {
   type IpcParseResult,
   type IpcRequest,
 } from './ipc.js';
+
+export { IPC_CHANNEL_NAMES, isIpcChannelName, type IpcChannelName } from './channels.js';

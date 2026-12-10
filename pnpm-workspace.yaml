@@ -7,6 +7,8 @@ packages:
 minimumReleaseAgeExclude:
   - electron@45.7.0
 
-# Only Electron may run an install script (it fetches its own binary).
-onlyBuiltDependencies:
-  - electron
+# Build scripts: pnpm 12 reads allowBuilds (onlyBuiltDependencies is no longer read).
+# Electron fetches its own binary; esbuild's script only re-checks the binary its platform package already ships.
+allowBuilds:
+  electron: true
+  esbuild: false
