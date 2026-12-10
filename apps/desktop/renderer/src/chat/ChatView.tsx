@@ -192,8 +192,8 @@ export function ChatView({ bridge, threadId, title, onThreadCreated, onActivity,
     return (
       <li key={`approval-${a.approvalId}`} className="chat-row chat-row--approval">
         <ApprovalCard
-          // A failed decision remounts the card: buttons live again, focus back on Deny.
-          key={a.failures}
+          // A failed decision unlocks the same card in place; focus stays where the person left it.
+          attempt={a.failures}
           tool={a.tool}
           command={a.summary}
           risk={riskClassFor(a.tool)}
@@ -206,7 +206,13 @@ export function ChatView({ bridge, threadId, title, onThreadCreated, onActivity,
     );
   };
   // Each card sits right after the reply of the run that asked; the reply id is its runId.
+  // A run that wrote no reply has no reply to follow, so its card follows the prompt that started
+  // it. Cards of the run still going sit at the end, after its streaming text.
   // One flat list of rows, so a card moving from the live reply to the stored one keeps its state.
+  const replies = new Set(state.messages.filter((m) => m.role === 'assistant').map((m) => m.id));
+  const liveRun = state.run ? (state.run.runId ?? '') : null;
+  const anchorOf = (a: ApprovalEntry) =>
+    replies.has(a.runId) ? a.runId : a.runId !== liveRun && a.promptId ? a.promptId : null;
   const shown = new Set<string>();
   const rows: ReactNode[] = [];
   for (const m of state.messages) {
@@ -215,9 +221,8 @@ export function ChatView({ bridge, threadId, title, onThreadCreated, onActivity,
         <Message role={m.role} text={m.text} />
       </li>,
     );
-    if (m.role !== 'assistant') continue;
     for (const a of state.approvals) {
-      if (a.runId !== m.id) continue;
+      if (anchorOf(a) !== m.id) continue;
       shown.add(a.approvalId);
       rows.push(approvalRow(a));
     }

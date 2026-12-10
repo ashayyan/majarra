@@ -40,6 +40,11 @@ interface ApprovalCardProps {
   decision?: ApprovalCardDecision | null | undefined;
   /** The person's choice is on its way: both buttons locked, no outcome shown yet. */
   busy?: boolean | undefined;
+  /**
+   * Bumped when a decision did not go through: the buttons unlock in place, with no remount,
+   * so focus stays wherever the person left it (P1-F2c).
+   */
+  attempt?: number | undefined;
 }
 
 /**
@@ -47,14 +52,27 @@ interface ApprovalCardProps {
  * Keyboard first: focus starts on Deny, Enter never decides, and only the first decision counts.
  * Keys that started inside the guard window, or before the card existed, decide nothing.
  */
-export function ApprovalCard({ tool, command, risk, onApprove, onDeny, decision = null, busy = false }: ApprovalCardProps) {
+export function ApprovalCard({
+  tool,
+  command,
+  risk,
+  onApprove,
+  onDeny,
+  decision = null,
+  busy = false,
+  attempt = 0,
+}: ApprovalCardProps) {
   const t = useT();
   const titleId = useId();
   const commandId = useId();
   const denyRef = useRef<HTMLButtonElement>(null);
+  // The attempt a choice was made in; a new attempt after a failed decision unlocks the card.
   const decidedRef = useRef(false);
-  const [decided, setDecided] = useState(false);
-  const locked = decided || busy || decision !== null;
+  const [decidedIn, setDecidedIn] = useState<number | null>(null);
+  const locked = decidedIn === attempt || busy || decision !== null;
+  useEffect(() => {
+    decidedRef.current = false;
+  }, [attempt]);
   // Read by the mount effect only: a card that is already settled never takes focus.
   const lockedAtMount = useRef(locked);
   const armedRef = useRef(false);
@@ -77,7 +95,7 @@ export function ApprovalCard({ tool, command, risk, onApprove, onDeny, decision 
     if (e.detail === 0 && (!armedRef.current || blockKeyClickRef.current)) return;
     if (decidedRef.current || locked) return;
     decidedRef.current = true;
-    setDecided(true);
+    setDecidedIn(attempt);
     callback();
   };
 
