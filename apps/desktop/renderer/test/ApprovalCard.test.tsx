@@ -26,10 +26,10 @@ function renderCard(
 describe('ApprovalCard (P1-F2a)', () => {
   it('is a region named in Arabic that shows the tool, the risk class and the command', () => {
     renderCard();
-    const card = screen.getByRole('region', { name: 'البوت يطلب موافقتك' });
+    const card = screen.getByRole('region', { name: 'البوت يستأذنك' });
     expect(within(card).getByText('Bash')).toHaveAttribute('dir', 'ltr');
-    expect(within(card).getByText('أمر في الطرفية')).toHaveAttribute('data-risk', 'shell');
-    const block = within(card).getByRole('region', { name: 'الأمر' });
+    expect(within(card).getByText('يشغّل أمرًا على جهازك')).toHaveAttribute('data-risk', 'shell');
+    const block = within(card).getByRole('region', { name: 'الخطوة' });
     expect(block.tagName).toBe('PRE');
     expect(block).toHaveAttribute('dir', 'ltr');
     expect(block).toHaveTextContent(COMMAND);
@@ -38,20 +38,26 @@ describe('ApprovalCard (P1-F2a)', () => {
   it('keeps the command text exactly as given, with no bidi markup inside it', () => {
     const command = 'echo "مرحبا world" > C:\\temp\\x.txt && del /q *.tmp';
     renderCard({ command });
-    const block = screen.getByRole('region', { name: 'الأمر' });
+    const block = screen.getByRole('region', { name: 'الخطوة' });
     expect(block.textContent).toBe(command);
     expect(block.querySelector('bdi')).toBeNull();
   });
 
   it.each<[RiskClass, string]>([
-    ['shell', 'أمر في الطرفية'],
-    ['file_write', 'كتابة ملف خارج المجلدات المسموحة'],
-    ['password', 'حقل كلمة مرور'],
-    ['payment', 'صفحة دفع'],
-    ['app_launch', 'تشغيل برنامج'],
+    ['shell', 'يشغّل أمرًا على جهازك'],
+    ['file_write', 'يكتب في ملف خارج المجلدات المسموحة'],
+    ['password', 'يكتب كلمة مرور'],
+    ['payment', 'يفتح صفحة دفع'],
+    ['app_launch', 'يفتح برنامجًا'],
   ])('names the %s risk class in Arabic', (risk, label) => {
     renderCard({ risk });
     expect(screen.getByText(label)).toHaveAttribute('data-risk', risk);
+  });
+
+  it('labels the risk row with the reason it asks, not a bare "risk type"', () => {
+    renderCard();
+    expect(screen.getByText('السبب').tagName).toBe('DT');
+    expect(screen.queryByText('نوع الخطر')).toBeNull();
   });
 
   it('gives the buttons Arabic screen-reader names', () => {

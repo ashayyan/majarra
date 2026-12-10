@@ -9,7 +9,7 @@ exports[`ApprovalCard (P1-F2a) > matches the dark theme snapshot 1`] = `
     class="approval-title"
     id="ID"
   >
-    البوت يطلب موافقتك
+    البوت يستأذنك
   </h3>
   <dl
     class="approval-meta"
@@ -29,14 +29,14 @@ exports[`ApprovalCard (P1-F2a) > matches the dark theme snapshot 1`] = `
     </div>
     <div>
       <dt>
-        نوع الخطر
+        السبب
       </dt>
       <dd>
         <span
           class="approval-risk"
           data-risk="shell"
         >
-          أمر في الطرفية
+          يشغّل أمرًا على جهازك
         </span>
       </dd>
     </div>
@@ -45,7 +45,7 @@ exports[`ApprovalCard (P1-F2a) > matches the dark theme snapshot 1`] = `
     class="approval-label"
     id="ID"
   >
-    الأمر
+    الخطوة
   </p>
   <pre
     aria-labelledby="ID"
@@ -86,7 +86,7 @@ exports[`ApprovalCard (P1-F2a) > matches the light theme snapshot 1`] = `
     class="approval-title"
     id="ID"
   >
-    البوت يطلب موافقتك
+    البوت يستأذنك
   </h3>
   <dl
     class="approval-meta"
@@ -106,14 +106,14 @@ exports[`ApprovalCard (P1-F2a) > matches the light theme snapshot 1`] = `
     </div>
     <div>
       <dt>
-        نوع الخطر
+        السبب
       </dt>
       <dd>
         <span
           class="approval-risk"
           data-risk="shell"
         >
-          أمر في الطرفية
+          يشغّل أمرًا على جهازك
         </span>
       </dd>
     </div>
@@ -122,7 +122,7 @@ exports[`ApprovalCard (P1-F2a) > matches the light theme snapshot 1`] = `
     class="approval-label"
     id="ID"
   >
-    الأمر
+    الخطوة
   </p>
   <pre
     aria-labelledby="ID"
