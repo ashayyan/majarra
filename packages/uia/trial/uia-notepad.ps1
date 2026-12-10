@@ -12,8 +12,13 @@
 #>
 param(
   [string]$OutFile = "t2-result.json",
-  [string]$Expected = "مرحبا من مجرة ١٢٣ - Majarra 123"
+  # Built from escapes: Windows PowerShell 5.1 reads a BOM-less .ps1 as ANSI.
+  [string]$Expected = ''
 )
+if (-not $Expected) {
+  $ar = [char[]](0x0645,0x0631,0x062D,0x0628,0x0627,0x20,0x0645,0x0646,0x20,0x0645,0x062C,0x0631,0x0629,0x20,0x0661,0x0662,0x0663)
+  $Expected = (-join $ar) + ' - Majarra 123'
+}
 
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
@@ -28,6 +33,16 @@ public static class UniInput {
   [StructLayout(LayoutKind.Sequential)] struct INPUT { public uint type; public UNION u; }
   [DllImport("user32.dll", SetLastError=true)] static extern uint SendInput(uint n, INPUT[] inputs, int size);
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr SendMessageW(IntPtr h, uint msg, IntPtr w, string l);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr SendMessageW(IntPtr h, uint msg, IntPtr w, System.Text.StringBuilder l);
+  [DllImport("user32.dll")] static extern IntPtr SendMessageW(IntPtr h, uint msg, IntPtr w, IntPtr l);
+  public static bool SetText(IntPtr h, string s) { return SendMessageW(h, 0x000C, IntPtr.Zero, s) != IntPtr.Zero; }
+  public static string GetText(IntPtr h) {
+    int n = (int)SendMessageW(h, 0x000E, IntPtr.Zero, IntPtr.Zero);
+    var sb = new System.Text.StringBuilder(n + 1);
+    SendMessageW(h, 0x000D, (IntPtr)(n + 1), sb);
+    return sb.ToString();
+  }
   const uint INPUT_KEYBOARD = 1, KEYEVENTF_UNICODE = 0x0004, KEYEVENTF_KEYUP = 0x0002;
   public static uint Type(string s) {
     var list = new INPUT[s.Length * 2];
@@ -109,6 +124,7 @@ function Normalize([string]$s) { if ($null -eq $s) { return $null }; return ($s 
 $result = [ordered]@{
   os = [System.Environment]::OSVersion.VersionString
   runner = $env:ImageOS
+  powershell = "$($PSVersionTable.PSEdition) $($PSVersionTable.PSVersion)"
   expected = $Expected
   methods = @()
 }
@@ -153,7 +169,7 @@ try {
   if ($area.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$vp) -and -not $vp.Current.IsReadOnly) { $vp.SetValue('') }
   $hwnd = [IntPtr]$win.Current.NativeWindowHandle
   [UniInput]::SetForegroundWindow($hwnd) | Out-Null
-  $area.SetFocus()
+  try { $area.SetFocus() } catch { $m.setfocus_error = $_.Exception.Message }
   Start-Sleep -Milliseconds 300
   $t0 = $sw.ElapsedMilliseconds
   $sent = [UniInput]::Type($Expected)
@@ -167,14 +183,32 @@ try {
 } catch { $m.pass = $false; $m.error = $_.Exception.Message }
 $result.methods += $m
 
+# C. Win32 WM_SETTEXT / WM_GETTEXT on the control's HWND (not UIA; for comparison only)
+$m = [ordered]@{ name = 'Win32.WM_SETTEXT'; uia = $false }
+try {
+  $h = [IntPtr]$area.Current.NativeWindowHandle
+  if ($h -eq [IntPtr]::Zero) { throw 'text control has no HWND' }
+  $t0 = $sw.ElapsedMilliseconds
+  [UniInput]::SetText($h, $Expected) | Out-Null
+  $txt = [UniInput]::GetText($h)
+  $m.ms = $sw.ElapsedMilliseconds - $t0
+  $m.read_back = $txt
+  $m.pass = ((Normalize $txt) -eq $Expected)
+  $r = Read-Text $area
+  $m.uia_read_via = $r.via
+  $m.uia_read_pass = ((Normalize $r.text) -eq $Expected)
+} catch { $m.pass = $false; $m.error = $_.Exception.Message }
+$result.methods += $m
+
 # Close without saving: kill every Notepad we may have started.
 Get-Process notepad -ErrorAction SilentlyContinue | Stop-Process -Force
 $result.total_ms = $sw.ElapsedMilliseconds
-$result.pass = [bool](@($result.methods | Where-Object { $_.pass }).Count -gt 0)
+# The trial is about UIA, so only methods A and B count toward pass.
+$result.pass = [bool](@($result.methods | Where-Object { $_.pass -and $_.uia -ne $false }).Count -gt 0)
 
 Write-Result $result
 if ($env:GITHUB_STEP_SUMMARY) {
-  $lines = @("### T2 UIA Notepad ($($result.runner))", "", "| Method | Pass | ms | Read via | Error |", "|---|---|---|---|---|")
+  $lines = @("### T2 UIA Notepad ($($result.runner), $($result.powershell))", "", "| Method | Pass | ms | Read via | Error |", "|---|---|---|---|---|")
   foreach ($x in $result.methods) { $lines += "| $($x.name) | $($x.pass) | $($x.ms) | $($x.read_via) | $($x.error) |" }
   $lines += "", "Control: $($result.text_control.class) / $($result.text_control.type). Launch $($result.launch_ms) ms."
   [System.IO.File]::AppendAllText($env:GITHUB_STEP_SUMMARY, ($lines -join "`n") + "`n", (New-Object System.Text.UTF8Encoding($false)))
