@@ -53,7 +53,7 @@ jobs:
 
       - name: Electron binary present
         working-directory: apps/desktop/main
-        run: node ../../.github/scripts/check-electron.cjs
+        run: node ../../../.github/scripts/check-electron.cjs
 
       - name: Lint
         run: pnpm -r lint
