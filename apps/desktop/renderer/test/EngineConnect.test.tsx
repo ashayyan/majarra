@@ -12,14 +12,25 @@ import ar from '../src/i18n/ar.json';
 
 const claude = ENGINES.claude;
 
-function renderConnect(status: ConnectStatus, locale: Locale = 'ar') {
+function renderConnect(
+  status: ConnectStatus,
+  locale: Locale = 'ar',
+  onCopy?: (text: string) => Promise<boolean>,
+) {
   const onRecheck = vi.fn();
   const utils = render(
     <I18nProvider locale={locale}>
-      <EngineConnect engine={claude} status={status} onRecheck={onRecheck} />
+      <EngineConnect engine={claude} status={status} onRecheck={onRecheck} onCopy={onCopy} />
     </I18nProvider>,
   );
   return { ...utils, onRecheck, user: userEvent.setup() };
+}
+
+/** navigator.clipboard is always refused in Electron; the card must never touch it. */
+function spyClipboard() {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+  return writeText;
 }
 
 const detected = (state: EngineDetectState, version?: string): ConnectStatus => ({
@@ -59,10 +70,10 @@ describe('EngineConnect (P1-F4a)', () => {
     expect(onRecheck).toHaveBeenCalledTimes(1);
   });
 
-  it('signed_out: shows the terminal sign-in steps with a copyable command', async () => {
-    const writeText = vi.fn().mockResolvedValue(undefined);
-    const { user } = renderConnect(detected('signed_out', '2.1.0'));
-    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+  it('signed_out: shows the terminal sign-in steps and copies through the preload', async () => {
+    const writeText = spyClipboard();
+    const onCopy = vi.fn(async () => true);
+    const { user } = renderConnect(detected('signed_out', '2.1.0'), 'ar', onCopy);
     expect(screen.getByText(ar.engineSignedOut)).toBeInTheDocument();
     const steps = screen.getByRole('list');
     expect(within(steps).getAllByRole('listitem')).toHaveLength(3);
@@ -70,17 +81,44 @@ describe('EngineConnect (P1-F4a)', () => {
     expect(command.tagName).toBe('CODE');
     expect(command).toHaveAttribute('dir', 'ltr');
     await user.click(screen.getByRole('button', { name: 'انسخ الأمر' }));
-    expect(writeText).toHaveBeenCalledWith(claude.signInCommand);
+    expect(onCopy).toHaveBeenCalledWith(claude.signInCommand);
+    expect(writeText).not.toHaveBeenCalled();
     expect(await screen.findByRole('status')).toHaveTextContent(ar.engineCopied);
     expect(screen.getByText(ar.engineNoPassword)).toBeInTheDocument();
   });
 
-  it('signed_out: says to copy by hand when the clipboard refuses', async () => {
-    const writeText = vi.fn().mockRejectedValue(new Error('denied'));
-    const { user } = renderConnect(detected('signed_out'));
-    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+  it('signed_out: says to copy by hand when the preload answers false', async () => {
+    const writeText = spyClipboard();
+    const onCopy = vi.fn(async () => false);
+    const { user } = renderConnect(detected('signed_out'), 'ar', onCopy);
     await user.click(screen.getByRole('button', { name: 'انسخ الأمر' }));
     expect(await screen.findByRole('status')).toHaveTextContent(ar.engineCopyFailed);
+    expect(writeText).not.toHaveBeenCalled();
+  });
+
+  it('signed_out: says to copy by hand when the preload hook rejects', async () => {
+    const onCopy = vi.fn(async () => {
+      throw new Error('gone');
+    });
+    const { user } = renderConnect(detected('signed_out'), 'ar', onCopy);
+    await user.click(screen.getByRole('button', { name: 'انسخ الأمر' }));
+    expect(await screen.findByRole('status')).toHaveTextContent(ar.engineCopyFailed);
+  });
+
+  it('signed_out: without a preload hook, says to copy by hand and never tries navigator.clipboard', async () => {
+    const writeText = spyClipboard();
+    const { user } = renderConnect(detected('signed_out'));
+    await user.click(screen.getByRole('button', { name: 'انسخ الأمر' }));
+    expect(await screen.findByRole('status')).toHaveTextContent(ar.engineCopyFailed);
+    expect(writeText).not.toHaveBeenCalled();
+  });
+
+  it('unsupported_version: the update command copies through the same hook', async () => {
+    const onCopy = vi.fn(async () => true);
+    const { user } = renderConnect(detected('unsupported_version', '0.9.3'), 'ar', onCopy);
+    await user.click(screen.getByRole('button', { name: 'انسخ الأمر' }));
+    expect(onCopy).toHaveBeenCalledWith(claude.updateCommand);
+    expect(await screen.findByRole('status')).toHaveTextContent(ar.engineCopied);
   });
 
   it('unsupported_version: warns, shows the installed version and the update command', () => {
