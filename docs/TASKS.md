@@ -162,6 +162,88 @@ Exit: P4-Q1 green and P4-Q2 signed. `packages/uia` is not done before P4-Q2.
 
 Exit: installer on a clean Windows VM; unsigned with SmartScreen note until Ahmad approves a code-signing certificate.
 
+
+---
+
+## Roadmap phases 6–10 (after v1; design and sources in docs/ROADMAP.md)
+
+Not started. None of these begins before Phase 1 exits; none changes a Phase 0–5 task. Status for all: later.
+
+### Phase 6 — Connections (ROADMAP R1)
+
+| ID | Owner | Task | Test that proves it | Needs |
+|---|---|---|---|---|
+| P6-B1 | Backend | MCP client in `packages/core` (stdio + Streamable HTTP), OAuth 2.1 + PKCE, RFC 9728/8414 discovery, dynamic registration when offered, loopback redirect on `127.0.0.1` via system browser (RFC 8252) | Integration against a local test MCP server with an OAuth stub: discovery, PKCE verifier checked, tool list returned; no embedded webview | P1-B6, P0-B5 |
+| P6-B2 | Backend | Connection store: tokens in `safeStorage` vault only, refresh/rotation, `connection.list/connect/revoke/revokeAll` IPC (no token field in any schema) | Unit: IPC schemas cannot carry a token; revokeAll clears vault rows; token never in logs (seeded) | P6-B1 |
+| P6-B3 | Backend | Connectors: GitHub (device flow or OAuth app, expiring tokens), Notion (`mcp.notion.com`), Google Calendar + Drive (`drive.file`), Slack (PKCE, user scopes) | Recorded-session tests per connector; scopes asserted to the minimal list in ROADMAP R1 | P6-B2 |
+| P6-B4 | Backend | PolicyEngine rules for connector tools: reads allow, writes/sends ask; connector output marked untrusted (feeds R4 S2) | Unit: Gmail/Slack send → approval card; web/connector read taints the run | P6-B1, P4-B2 |
+| P6-B5 | Backend | Gmail via "bring your own Google Cloud client" (user pastes client id; secret in vault) | Unit on config path; manual note on Ahmad's PC | P6-B3 |
+| P6-F1 | Frontend | Connections screen: connect card per app, status, "reconnect" when a token dies, revoke and revoke all, Arabic copy | Vitest per state; no token or secret ever in renderer state (test) | P6-B2 |
+| P6-Q1 | QA | E2E: connect GitHub against a stubbed OAuth server, list repos via a bot, revoke; AC5-style audit that no token reaches renderer, logs or DB plaintext | Green on Windows CI | P6-F1, P6-B3 |
+
+### Phase 7 — Workspace and agent UX (ROADMAP R2, ideas from T3 Code, MIT)
+
+| ID | Owner | Task | Test that proves it | Needs |
+|---|---|---|---|---|
+| P7-B1 | Backend | Event-sourced runs: append-only `run_event` table, thread rebuilt by replay; checkpoint + "edit from here" fork; queued and steering messages during a run | Unit: replay equals live state; fork from event N keeps 1..N; queued message sent after `result` | P1-B4 |
+| P7-B2 | Backend | Spike: Claude via Claude Agent SDK vs `claude -p` stream-json (cancel, approvals, usage accuracy, licence and bundle size) | docs/trials/T7-agent-sdk.md with a go/no-go | P1-B2 |
+| P7-B3 | Backend | ACP adapter for agents that speak Agent Client Protocol | Contract suite on a recorded ACP stream | P1-B1 |
+| P7-B4 | Backend | Git worktree per coding thread; per-turn diff; commit / push / open PR through the GitHub connector (ask before push) | Integration on a temp repo: worktree created, diff matches, push blocked until approved | P7-B1, P6-B3 |
+| P7-B5 | Backend | Permission presets per bot: Supervised (default), Auto-accept edits, Auto, Full (opt-in, warning) mapped onto PolicyEngine | Unit: each preset's allow/ask table; Full never set by default or by a skill | P1-B6 |
+| P7-B6 | Backend | Terminal panel backend (`node-pty`) for coding bots, behind PolicyEngine | Unit: spawn, resize, kill; kill switch ends it within 1 s | P1-B7 |
+| P7-F1 | Frontend | Diff view (unified/split, forced LTR inside RTL shell) + commit/PR buttons | Vitest snapshots dark/light; 360px no overflow | P7-B4 |
+| P7-F2 | Frontend | Permission preset picker, plan-mode card | Vitest per preset; Full shows a warning and needs a second click | P7-B5 |
+| P7-F3 | Frontend | Keyboard-first: configurable keymap, model/permission/effort pickers, jump to thread 1–9, composer queue/steer state; virtualized thread list and messages | Vitest keymap; perf test: 2,000 messages scroll without dropped frames budget | P7-B1 |
+| P7-Q1 | QA | UI performance budget in CI: thread switch and 3 concurrent FakeEngine streams under a fixed frame/latency budget | Green on Windows CI; regression fails the job | P7-F3 |
+
+### Phase 8 — Learning loop and reach (ROADMAP R3, R4)
+
+| ID | Owner | Task | Test that proves it | Needs |
+|---|---|---|---|---|
+| P8-B1 | Backend | Memory split: `user_profile` (≤1,500 chars) + `bot_memory` (≤2,500) pinned, archive in FTS5; `memory` and `session_search` bot tools | Unit: caps enforced, overflow asks the bot to consolidate; search returns top 5 | P2-B3 |
+| P8-B2 | Backend | Background review after each run on the cheapest model: proposes memory/skill adds and patches; approval required by default | Integration with FakeEngine: proposal row created, nothing applied until approved | P8-B1 |
+| P8-B3 | Backend | Skill store: `SKILL.md` folders, agentskills.io frontmatter + `origin/version/uses`, progressive loading, verify-before-keep replay | Unit: only name+description in context; a proposal that fails replay is dropped | P8-B2 |
+| P8-B4 | Backend | Safety S1–S5 from ROADMAP R4 + curator (stale 14 d, archive 30 d) | **S1 test:** learned skill with `allowed-tools: [shell]` still triggers an approval card; tainted proposals always ask; seeded secret rejected; undo restores | P8-B3 |
+| P8-B5 | Backend | `delegate` tool: up to 3 sub-runs in parallel, shared budget, structured result | Integration: 3 FakeEngine sub-runs, budget cap stops the 4th | P2-B2 |
+| P8-B6 | Backend | Messaging gateway v1: Telegram bot (token in vault), routed to a room; WhatsApp after | Integration with a stubbed Telegram API; unknown chat ids rejected | P2-B2, P0-B5 |
+| P8-B7 | Backend | Import from Claude Code: user-chosen folder of skills and CLAUDE.md into Majarra skills/memory, marked `origin: imported` (S1 stripping applies) | Unit on fixtures; `allowed-tools` stripped and logged | P8-B4 |
+| P8-F1 | Frontend | "Learned" cards (Keep / Edit / Discard), skills and memory manager with version history and undo, prompt-diff approval | Vitest per card state; Arabic copy reviewed | P8-B2 |
+| P8-F2 | Frontend | `/model` slash command, `todo` and `clarify` cards | Vitest | P3-F1 |
+| P8-Q1 | QA | E2E learning loop: repeated task → skill proposed → approved → used next time with fewer steps; poisoning test: instruction planted in a fetched page never becomes an un-approved memory or skill | Green on Windows CI | P8-F1, P8-B4 |
+
+### Phase 9 — Engine efficiency (ROADMAP R5; measure first)
+
+Bundling rule: only MIT / Apache-2.0 / BSD (checked in R5). context-mode (ELv2) and Serena (GPL) are ideas only.
+
+| ID | Owner | Task | Test that proves it | Needs |
+|---|---|---|---|---|
+| P9-B1 | Backend | Token bench harness on top of the usage ledger: fixed task list (10 tasks, 5 in Arabic), runs a real CLI on a test account, writes per-run input / output / cache-read / cache-write tokens to CSV; per-technique on/off flags | Unit: CSV totals equal the `usage` events of recorded streams; P1-Q3 token audit green (no read under `~/.claude`) | P1-B5 |
+| P9-Q1 | QA | **Baseline first.** Run P9-B1 on Claude and Codex; cross-check our totals against ccusage on a dev test machine only (never in CI, never shipped); write docs/trials/T9-baseline.md | Our ledger within ±5% of ccusage per run; baseline doc merged | P9-B1 |
+| P9-B2 | Backend | Cache-stable injection: role prompt, pinned memory, tool allowlist and MCP config byte-stable per thread, volatile parts last; side tasks to subagents where the engine has them | Unit: injected prefix hash identical across 3 turns; bench shows cache-read share up vs baseline | P9-Q1 |
+| P9-B3 | Backend | rtk output trimming as an opt-in hook (bundled with Apache NOTICE), off by default | Unit on fixtures: output trimmed; failing-test output keeps every error line and the exit code; Windows CI green | P9-Q1 |
+| P9-B4 | Backend | Own tool-output store in our MCP server (context-mode idea, no code): big outputs go to FTS5, the model gets a short summary plus a `search_output` tool | Unit: 200 KB output → under 2 KB in context; search returns the exact error line | P9-Q1, P8-B1 |
+| P9-B5 | Backend | Repo map tool via repomix `--compress` (MIT) for coding threads, on demand only | Unit: map of a fixture repo under the token budget; never injected unless the tool is called | P9-Q1 |
+| P9-B6 | Backend | Spike: sqlite-vec + transformers.js in Electron main on Windows (extension load under `node:sqlite`, model size, cold start); if go, hybrid FTS5 + vector search for memory and skills | docs/trials/T9-vectors.md go/no-go; if go, unit: hybrid ranks an exact keyword hit first | P8-B1 |
+| P9-Q3 | QA | **Arabic embedding quality** (Radar didn't check it): 100 labelled queries over a memory set (MSA, Gulf dialect, Arabic/English mixed, with and without diacritics, Arabic-Indic digits); compare FTS5 alone, multilingual-e5-small, bge-m3 | Recall@5 and MRR per method in the T9 doc; embeddings adopted only if they beat FTS5 by ≥10 points Recall@5 | P9-B6 |
+| P9-B7 | Backend | Spike: Mem0 (Apache-2.0) vs Hindsight (MIT) vs our own (P8-B1 + P9-B6) on the P9-Q3 set, incl. installer size and Python sidecar cost | Spike doc with a pick; nothing bundled unless it beats our own | P9-Q3 |
+| P9-B8 | Backend | Router rules for API-key / Ollama modes (claude-code-router ideas, MIT) folded into P3-B7; never reroutes subscription CLIs | Unit: routing table per task type; budget cap; subscription engines untouched | P3-B7, P9-Q1 |
+| P9-F1 | Frontend | Usage panel: tokens and cache share per bot / thread / day, limit headroom, toggles for output trimming and repo map | Vitest per state; dark/light; no overflow at 360px; Arabic copy reviewed | P9-B1 |
+| P9-Q2 | QA | Savings A/B: bench each technique on vs off; report saving per technique and keep a technique on only if success rate doesn't drop | T9 doc table; trimming never drops an error line or exit code (seeded check fails the job) | P9-Q1, P9-B2..B5 |
+
+### Phase 10 — Cloud tier for bots (ROADMAP R6; v2, after v1 ships)
+
+| ID | Owner | Task | Test that proves it | Needs |
+|---|---|---|---|---|
+| P10-B1 | Backend | Cloud host: per-user isolated runtime (container or microVM) on a shared host, CPU/RAM limits, same `packages/core` as desktop | Integration: two users on one host cannot read each other's files or processes; runtime killed at its RAM limit, others unaffected | v1 shipped |
+| P10-B2 | Backend | Desktop to cloud pairing: device key, encrypted channel; user-chosen API keys encrypted to their runtime only; vendor CLI tokens never leave the PC | Unit + integration: pairing, revoke, re-pair; audit shows no vendor token file read (AC5) | P10-B1 |
+| P10-B3 | Backend | Billing: mada and cards via Moyasar or Tap (pick after fee check), monthly plans, VAT invoice, webhook-driven state; failed payment pauses bots, data kept 30 days | Integration on the provider sandbox: pay, renew, fail, refund, cancel; invoice shows 15% VAT | P10-B1, P10-Q2 |
+| P10-B4 | Backend | Provider gate in the cloud: ChatGPT-plan engines disabled in Cloud/Pro; Claude Code subscription behind a flag, off until Anthropic's written OK; API keys and Ollama-compatible endpoints allowed | Unit: gate table per tier; flag off by default; a ChatGPT-plan engine cannot start in a managed runtime | P10-B1 |
+| P10-B5 | Backend | BYO VPS installer: one command sets up our runtime on a user's own Linux server and pairs it | Integration on a fresh VM: install, pair, run a scheduled bot, uninstall cleanly | P10-B2 |
+| P10-F1 | Frontend | Plan picker, billing and pairing screens in Arabic; shows which engines each tier allows and why | Vitest per state; dark/light; no overflow at 360px; Arabic copy reviewed | P10-B3, P10-B4 |
+| P10-Q1 | QA | Load test before any price is published: Claude Code and Codex sessions plus API-key bots on a 2 GB shared runtime vs a dedicated 4 GB; report RAM p50/p95, failures, users per host | T10 doc: users per host and cost per user; if p95 RAM per user is far above 2 GB, the 49 SAR tier is flagged | P10-B1 |
+| P10-Q2 | QA | PDPL review checklist with outside counsel: hosting region, cross-border transfer, consent, retention, export and delete, breach notice; also confirms the payment fees and STC Cloud option | Signed checklist in docs/; every item has an owner and a fix task or a "not needed" note | v1 shipped |
+| P10-Q3 | QA | E2E billing on the provider sandbox: subscribe, pay with mada test card, renew, fail, cancel, export and delete data | Green Playwright run; data gone after delete within the stated window | P10-B3, P10-F1 |
+
 ---
 
 ## Ready queue (pick in order, top first)
@@ -170,4 +252,5 @@ Exit: installer on a clean Windows VM; unsigned with SmartScreen note until Ahma
 - **Frontend:** P1-F2a-copy → P1-F4a (assigned). Then P1-F1b after P1-B4, P1-F4b after P1-B3, P1-F2b after P1-B6.
 - **QA:** P0-Q3 → P0-Q5 (assigned). Then P1-Q2 after P1-B4, P0-Q4 after P0-B8.
 - **Reviewer:** each new PR; Windows CI green required.
+- **After v1:** Phases 6–10 in docs/ROADMAP.md (connections, T3 Code ideas, Hermes-style learning loop, engine efficiency with measurement first, cloud tier after v1 ships); not before Phase 1 exits.
 - **Parked:** T-B1 (Codex signed-in re-run), blocks only P3-B1.

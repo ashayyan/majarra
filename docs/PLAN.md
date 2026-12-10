@@ -153,6 +153,15 @@ and multi-bot rooms default to API-key or local engines when configured; when th
 subscription CLI, the meter shows plan usage and warns before a routine would run more than
 the user's set daily cap.
 
+**OpenAI plan-usage terms (checked 2026-12-10, ROADMAP R6 [74]).** v1 drives the Codex CLI the user signed in to
+themselves, on their PC, and never reads its tokens. That fits the Sign in with ChatGPT terms ("the user's local
+runtime", tokens "local and under the user's control"), so v1 local use is **not blocked**. Two limits apply to v1:
+ChatGPT-plan use must work "without paying you or upgrading to a paid version of your application", so no paywall or
+upgrade gate in front of a Codex-on-ChatGPT engine; and no sharing one user's plan with another user or tool. Open
+risk: whether driving the official CLI counts as a SIWC integration at all; the terms let OpenAI suspend access (§7).
+No "apply to OpenAI" step was found in the terms. Counsel checks this before any paid tier (§10 item 3). The managed
+cloud tier cannot run ChatGPT plans (R6).
+
 ---
 
 ## 5. Arabic/RTL design system (build rules)
@@ -285,6 +294,17 @@ Total: ~6–7 weeks solo, one provider path proven before breadth.
 2. Scaffold Phase 0 repo layout per Appendix A.
 3. Counsel review of provider terms before any paid tier (Anthropic Commercial Terms acceptance, OpenAI plan-usage program, agy terms).
 4. Keep this plan and RESEARCH.md in sync; any provider change updates both.
+
+---
+
+## 11. After v1 (roadmap)
+
+Researched and designed in docs/ROADMAP.md (2026-12-10), tasks in docs/TASKS.md Phases 6–10:
+R1 connections (own MCP client + native OAuth, tokens stay local, Composio opt-in only),
+R2 ideas from T3 Code (MIT; event-sourced runs, worktrees and diffs, permission presets, keyboard-first, fast UI),
+R3 Hermes Agent feature map (have / add / skip), R4 learning loop (memory, learned skills, prompt proposals; a learned
+skill never gives itself new permissions), R5 Engine efficiency (measure first, permissive licences only; Phase 9), R6 cloud tier for bots (v2, Phase 10: BYO VPS free, Cloud 49 SAR shared, Pro 99 SAR; API keys only in the managed cloud, no ChatGPT plans there; load test and PDPL review before prices go out).
+None of it starts before Phase 1 exits.
 
 ---
 
