@@ -206,6 +206,9 @@ importers:
 
   apps/desktop/main:
     dependencies:
+      '@majarra/core':
+        specifier: workspace:*
+        version: link:../../../packages/core
       '@majarra/shared':
         specifier: workspace:*
         version: link:../../../packages/shared

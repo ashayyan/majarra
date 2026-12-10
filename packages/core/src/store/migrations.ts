@@ -1,0 +1,130 @@
+import type { DatabaseSync } from 'node:sqlite';
+import { SCHEMA_V1 } from './schema-v1.js';
+
+export interface Migration {
+  /** Strictly increasing, starting at 1. */
+  version: number;
+  name: string;
+  up: string;
+  /** Reverses `up` exactly. Used for rollback; it drops data, so callers back up first. */
+  down: string;
+}
+
+export const MIGRATIONS: readonly Migration[] = Object.freeze([SCHEMA_V1]);
+
+export class MigrationError extends Error {
+  constructor(
+    readonly version: number,
+    readonly migrationName: string,
+    options: { cause: unknown },
+  ) {
+    super(`Migration ${version} (${migrationName}) failed and was rolled back`, options);
+    this.name = 'MigrationError';
+  }
+}
+
+export class SchemaTooNewError extends Error {
+  constructor(
+    readonly databaseVersion: number,
+    readonly knownVersion: number,
+  ) {
+    super(`Database schema ${databaseVersion} is newer than this app supports (${knownVersion})`);
+    this.name = 'SchemaTooNewError';
+  }
+}
+
+function ensureLedger(db: DatabaseSync): void {
+  db.exec(`CREATE TABLE IF NOT EXISTS schema_migrations (
+    version INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    applied_at TEXT NOT NULL
+  ) STRICT;`);
+}
+
+function assertOrdered(migrations: readonly Migration[]): void {
+  migrations.forEach((m, i) => {
+    const prev = i === 0 ? 0 : (migrations[i - 1]?.version ?? 0);
+    if (!Number.isInteger(m.version) || m.version <= prev) {
+      throw new Error('Migration versions must be strictly increasing integers starting above 0');
+    }
+  });
+}
+
+export function currentVersion(db: DatabaseSync): number {
+  ensureLedger(db);
+  const row = db.prepare('SELECT MAX(version) AS v FROM schema_migrations').get() as { v: number | null };
+  return row.v ?? 0;
+}
+
+/** Run `fn` inside one write transaction; any error rolls everything in it back. */
+function inTransaction(db: DatabaseSync, fn: () => void): void {
+  db.exec('BEGIN IMMEDIATE;');
+  try {
+    fn();
+    db.exec('COMMIT;');
+  } catch (error) {
+    db.exec('ROLLBACK;');
+    throw error;
+  }
+}
+
+/**
+ * Apply every pending migration, each in its own transaction.
+ * Returns the versions applied; an up-to-date database returns [].
+ */
+export function runMigrations(
+  db: DatabaseSync,
+  migrations: readonly Migration[] = MIGRATIONS,
+  now: () => Date = () => new Date(),
+): number[] {
+  assertOrdered(migrations);
+  const from = currentVersion(db);
+  const known = migrations.at(-1)?.version ?? 0;
+  if (from > known) throw new SchemaTooNewError(from, known);
+
+  const applied: number[] = [];
+  for (const m of migrations) {
+    if (m.version <= from) continue;
+    try {
+      inTransaction(db, () => {
+        db.exec(m.up);
+        db.prepare('INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)').run(
+          m.version,
+          m.name,
+          now().toISOString(),
+        );
+      });
+    } catch (cause) {
+      throw new MigrationError(m.version, m.name, { cause });
+    }
+    applied.push(m.version);
+  }
+  return applied;
+}
+
+/** Roll back to `target` (0 = empty), newest first, each step in its own transaction. */
+export function migrateDown(
+  db: DatabaseSync,
+  target: number,
+  migrations: readonly Migration[] = MIGRATIONS,
+): number[] {
+  assertOrdered(migrations);
+  const from = currentVersion(db);
+  const known = migrations.at(-1)?.version ?? 0;
+  if (from > known) throw new SchemaTooNewError(from, known);
+
+  const reverted: number[] = [];
+  for (const m of [...migrations].reverse()) {
+    if (m.version > from || m.version <= target) continue;
+    try {
+      inTransaction(db, () => {
+        db.exec(m.down);
+        db.prepare('DELETE FROM schema_migrations WHERE version = ?').run(m.version);
+      });
+    } catch (cause) {
+      throw new MigrationError(m.version, m.name, { cause });
+    }
+    reverted.push(m.version);
+  }
+  return reverted;
+}
