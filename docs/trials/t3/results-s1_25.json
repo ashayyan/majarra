@@ -1,0 +1,54 @@
+{
+  "scale": "1.25",
+  "platform": "win32",
+  "osRelease": "10.0.26100",
+  "electron": "39.8.10",
+  "chrome": "142.0.7444.265",
+  "runs": {
+    "dark-1280": {
+      "dpr": 1.25,
+      "innerWidth": 808,
+      "fonts": {
+        "IBM Plex Sans Arabic": [
+          "loaded",
+          "loaded"
+        ],
+        "Readex Pro": [
+          "loaded"
+        ],
+        "Pixelify Sans": [
+          "loaded"
+        ]
+      },
+      "direction": "rtl",
+      "codeDirection": "ltr",
+      "horizontalOverflow": false,
+      "scrollWidth": 793,
+      "sidebarOnRight": true,
+      "titleFont": "\"Readex Pro\", \"IBM Plex Sans Arabic\", sans-serif",
+      "digits12": {
+        "devicePx": 15,
+        "minPair": "39",
+        "minDiffPixels": 2,
+        "emptyGlyphs": []
+      },
+      "digits14": {
+        "devicePx": 18,
+        "minPair": "39",
+        "minDiffPixels": 2,
+        "emptyGlyphs": []
+      },
+      "digitsRect": {
+        "x": 24,
+        "y": 661,
+        "width": 505,
+        "height": 112
+      },
+      "captured": {
+        "width": 1010,
+        "height": 683
+      }
+    }
+  },
+  "error": "Error: ERR_FAILED (-2) loading 'file:///D:\\a\\majarra\\majarra\\trials\\t3\\index.html?theme=dark'\n    at rejectAndCleanup (node:electron/js2c/browser_init:2:85757)\n    at finishListener (node:electron/js2c/browser_init:2:85919)\n    at WebContents.stopLoadingListener (node:electron/js2c/browser_init:2:86306)\n    at WebContents.emit (node:events:531:35)"
+}
