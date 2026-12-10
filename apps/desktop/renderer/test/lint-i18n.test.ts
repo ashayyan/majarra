@@ -52,6 +52,39 @@ describe('P0-F2 lint: no inline strings, no physical direction', () => {
     expect(await lintAs('src/__ok2__.tsx', code)).toEqual([]);
   });
 
+  it('flags physical classes reached by + or an inline lookup', async () => {
+    const code = [
+      "export const Bad = ({ extra, i }: { extra: string; i: number }) => (",
+      "  <p className={'ml-2 ' + extra}>",
+      "    <span className={['text-start', 'text-left'][i]} />",
+      "    <span className={{ a: 'ms-2', b: 'pr-3' }[extra]} />",
+      "  </p>",
+      ");",
+    ].join('\n');
+    const found = (await lintAs('src/__bad3__.tsx', code)).filter((m) => m.ruleId === 'majarra/no-physical-direction');
+    expect(found).toHaveLength(3);
+  });
+
+  it('resolves names in a constant where the constant was written', async () => {
+    const code = [
+      "const alignment = 'text-start';",
+      "const panelClass = alignment;",
+      "export const Ok = () => {",
+      "  const alignment = 'text-left';",
+      "  return <div data-alignment={alignment} className={panelClass} />;",
+      "};",
+    ].join('\n');
+    expect(await lintAs('src/__ok3__.tsx', code)).toEqual([]);
+  });
+
+  it('does not read the whole initializer of a destructured constant', async () => {
+    const code = [
+      "const [panelClass] = ['text-start', 'text-left'];",
+      "export const Ok = () => <div className={panelClass} />;",
+    ].join('\n');
+    expect(await lintAs('src/__ok4__.tsx', code)).toEqual([]);
+  });
+
   it('passes on the shell source', async () => {
     const eslint = new ESLint({ cwd: root });
     const results = await eslint.lintFiles(['src/**/*.{ts,tsx}']);

@@ -86,7 +86,10 @@ function collectStrings(node, out, scope, seen = new Set()) {
       out.push(node);
       return out;
     case 'BinaryExpression':
-      return out;
+      // `'ml-2 ' + extra` supplies class text; comparisons only pick one.
+      if (node.operator !== '+') return out;
+      collectStrings(node.left, out, scope, seen);
+      return collectStrings(node.right, out, scope, seen);
     case 'ConditionalExpression':
       collectStrings(node.consequent, out, scope, seen);
       return collectStrings(node.alternate, out, scope, seen);
@@ -94,11 +97,20 @@ function collectStrings(node, out, scope, seen = new Set()) {
       if (node.operator !== '&&') collectStrings(node.left, out, scope, seen);
       return collectStrings(node.right, out, scope, seen);
     case 'Identifier': {
-      const init = resolveConstInit(node, scope);
-      if (init) collectStrings(init, out, scope, seen);
+      const found = resolveConstInit(node, scope);
+      // Names inside the initializer resolve where it was written, not at the JSX.
+      if (found) collectStrings(found.init, out, found.scope, seen);
       return out;
     }
     case 'MemberExpression':
+      // An inline lookup (`['text-start', 'text-left'][i]`) can return any of its values;
+      // the key and any other object read are not class text.
+      if (node.object.type === 'ArrayExpression') return collectStrings(node.object, out, scope, seen);
+      if (node.object.type === 'ObjectExpression') {
+        for (const prop of node.object.properties) {
+          if (prop.type === 'Property') collectStrings(prop.value, out, scope, seen);
+        }
+      }
       return out;
     default:
       break;
@@ -113,16 +125,21 @@ function collectStrings(node, out, scope, seen = new Set()) {
 }
 
 /**
- * The initializer of a local const the identifier refers to, if any.
+ * The initializer of a plain `const name = ...` the identifier refers to, with the scope it
+ * was written in. Destructured constants are skipped: their initializer holds values the
+ * name never gets.
  * @param {any} id
  * @param {any} scope
+ * @returns {{ init: any, scope: any } | null}
  */
 function resolveConstInit(id, scope) {
   for (let s = scope; s; s = s.upper) {
     const variable = s.set?.get(id.name);
     if (!variable) continue;
     const def = variable.defs[0];
-    if (def?.type === 'Variable' && def.parent?.kind === 'const' && def.node.init) return def.node.init;
+    if (def?.type === 'Variable' && def.parent?.kind === 'const' && def.node.id.type === 'Identifier' && def.node.init) {
+      return { init: def.node.init, scope: variable.scope };
+    }
     return null;
   }
   return null;
