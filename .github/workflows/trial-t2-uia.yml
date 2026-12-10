@@ -21,9 +21,14 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - name: UIA Notepad Arabic round-trip
-        shell: ${{ matrix.shell }}
-        run: ./packages/uia/trial/uia-notepad.ps1 -OutFile "t2-result-${{ matrix.os }}-${{ matrix.shell }}.json"
+      - name: UIA Notepad Arabic round-trip (pwsh 7)
+        if: matrix.shell == 'pwsh'
+        shell: pwsh
+        run: ./packages/uia/trial/uia-notepad.ps1 -OutFile "t2-result-${{ matrix.os }}-pwsh.json"
+      - name: UIA Notepad Arabic round-trip (Windows PowerShell 5.1)
+        if: matrix.shell == 'powershell'
+        shell: powershell
+        run: ./packages/uia/trial/uia-notepad.ps1 -OutFile "t2-result-${{ matrix.os }}-powershell.json"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
