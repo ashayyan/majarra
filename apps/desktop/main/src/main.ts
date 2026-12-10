@@ -1,14 +1,18 @@
 import { app, BrowserWindow, dialog, ipcMain, protocol, session, type IpcMainInvokeEvent } from 'electron';
-import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { createDefaultHandlers } from './handlers.js';
 import { createIpcDispatcher, registerIpcHandlers } from './ipc-router.js';
-import { contentTypeFor, resolveAssetPath } from './protocol.js';
+import {
+  LOAD_ERROR_URL,
+  createLoadFailureHandler,
+  rendererEntryExists,
+  rendererResponse,
+} from './load-failure.js';
+import { createStartupLogger, type Logger } from './log.js';
 import { openAppStore, type AppStore } from './store.js';
 import {
   APP_ORIGIN,
   APP_SCHEME,
-  CONTENT_SECURITY_POLICY,
   buildWindowOptions,
   isAllowedNavigation,
 } from './security.js';
@@ -23,23 +27,8 @@ function rendererDir(): string {
     : path.resolve(app.getAppPath(), '..', 'renderer', 'dist');
 }
 
-function serveRenderer(root: string): void {
-  protocol.handle(APP_SCHEME, async (request) => {
-    const file = resolveAssetPath(root, request.url);
-    if (!file) return new Response('Not found', { status: 404 });
-    try {
-      const body = await readFile(file);
-      return new Response(new Uint8Array(body), {
-        headers: {
-          'content-type': contentTypeFor(file),
-          'content-security-policy': CONTENT_SECURITY_POLICY,
-          'x-content-type-options': 'nosniff',
-        },
-      });
-    } catch {
-      return new Response('Not found', { status: 404 });
-    }
-  });
+function serveRenderer(root: string, log: Logger): void {
+  protocol.handle(APP_SCHEME, (request) => rendererResponse(root, request.url, { log }));
 }
 
 function lockDownSessions(): void {
@@ -63,10 +52,43 @@ function isTrustedSender(event: IpcMainInvokeEvent): boolean {
   return frame !== null && frame.parent === null && isAllowedNavigation(frame.url);
 }
 
-async function createMainWindow(): Promise<void> {
+const FALLBACK_TITLE = 'مجرة';
+const FALLBACK_MESSAGE = 'تعذّر تحميل واجهة مجرة. أغلق التطبيق وافتحه من جديد، وإذا تكرر الخطأ فأعد تثبيت مجرة.';
+
+async function createMainWindow(root: string, log: Logger): Promise<void> {
   const win = new BrowserWindow(buildWindowOptions(path.join(app.getAppPath(), 'dist', 'preload.cjs')));
   win.once('ready-to-show', () => win.show());
-  await win.loadURL(`${APP_ORIGIN}/index.html`);
+
+  const showErrorPage = (): void => {
+    win
+      .loadURL(LOAD_ERROR_URL)
+      .then(() => win.show())
+      .catch(() => {
+        // did-fail-load for the error page routes to the fallback dialog.
+      });
+  };
+  const onLoadFailure = createLoadFailureHandler({
+    log,
+    showErrorPage,
+    showFallback: () => {
+      dialog.showErrorBox(FALLBACK_TITLE, FALLBACK_MESSAGE);
+      app.quit();
+    },
+  });
+  win.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
+    onLoadFailure({ errorCode, errorDescription, validatedURL, isMainFrame });
+  });
+
+  if (!(await rendererEntryExists(root))) {
+    log({ event: 'renderer-entry-missing', root });
+    showErrorPage();
+    return;
+  }
+  try {
+    await win.loadURL(`${APP_ORIGIN}/index.html`);
+  } catch {
+    // Already handled by did-fail-load above.
+  }
 }
 
 if (!app.requestSingleInstanceLock()) {
@@ -81,8 +103,10 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   void app.whenReady().then(async () => {
+    const log = createStartupLogger(() => app.getPath('logs'));
+    const root = rendererDir();
     lockDownSessions();
-    serveRenderer(rendererDir());
+    serveRenderer(root, log);
     let store: AppStore;
     try {
       store = openAppStore(app.getPath('userData'));
@@ -98,7 +122,7 @@ if (!app.requestSingleInstanceLock()) {
       createIpcDispatcher(createDefaultHandlers({ appVersion: app.getVersion(), threads: store.threads })),
       isTrustedSender,
     );
-    await createMainWindow();
+    await createMainWindow(root, log);
   });
 
   app.on('window-all-closed', () => app.quit());
