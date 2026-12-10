@@ -214,9 +214,9 @@ test.describe('approval card (P1-F2b + P1-B6)', () => {
     await expect(page.getByText(DENIED_TEXT)).toHaveCount(0);
 
     const stored = await readStore(launched);
-    // P1-B6 as merged records the decision on tool_run ('approved'); nothing in Phase 1 moves it to
-    // 'done' because the FakeEngine plays the result instead of running the command.
-    expect(stored.toolRuns).toMatchObject([{ tool: 'shell', status: 'approved' }]);
+    // The approval row keeps the decision ('approved'); since P1-B6b the tool_run moves on to
+    // 'done' once the engine reports the tool finished (the FakeEngine reports it after Approve).
+    expect(stored.toolRuns).toMatchObject([{ tool: 'shell', status: 'done' }]);
     expect(stored.approvals).toEqual([{ tool_run_id: stored.toolRuns[0]?.id, decision: 'approved' }]);
     expect(stored.usage).toMatchObject([{ run_id: stored.runs[0]?.id, input_tokens: 30, output_tokens: 10 }]);
   });

@@ -260,3 +260,50 @@ describe('PolicyEngine v0', () => {
     expect(sent.map((x) => x.input)).toEqual([{ type: 'approval_decision', approvalId: 'ap-shell', decision: 'deny' }]);
   });
 });
+
+describe('PolicyEngine completeToolCall (P1-B6b)', () => {
+  it('moves an approved tool_run to done once the tool finished; the approval row keeps the decision', async () => {
+    const policy = make();
+    policy.recordToolCall(RUN, shellCall);
+    const ap = policy.requestApproval(RUN, shellApproval);
+    await policy.decide(ap, 'approve');
+
+    expect(policy.completeToolCall(RUN, 'tc-shell', 'done')).toBe(true);
+    expect(all('SELECT status FROM tool_run')).toEqual([{ status: 'done' }]);
+    expect(all('SELECT decision FROM approval')).toEqual([{ decision: 'approved' }]);
+  });
+
+  it('records a tool that failed while running as error', async () => {
+    const policy = make();
+    const ap = policy.requestApproval(RUN, shellApproval);
+    await policy.decide(ap, 'approve');
+    expect(policy.completeToolCall(RUN, 'tc-shell', 'error')).toBe(true);
+    expect(all('SELECT status FROM tool_run')).toEqual([{ status: 'error' }]);
+  });
+
+  it('never moves a denied tool_run', async () => {
+    const policy = make();
+    const ap = policy.requestApproval(RUN, shellApproval);
+    await policy.decide(ap, 'deny');
+    // Claude reports the denial itself as an is_error tool_result.
+    expect(policy.completeToolCall(RUN, 'tc-shell', 'error')).toBe(false);
+    expect(all('SELECT status FROM tool_run')).toEqual([{ status: 'denied' }]);
+  });
+
+  it('never moves a tool still waiting on the user', () => {
+    const policy = make();
+    const ap = policy.requestApproval(RUN, shellApproval);
+    expect(policy.completeToolCall(RUN, 'tc-shell', 'done')).toBe(false);
+    expect(all('SELECT status FROM tool_run')).toEqual([{ status: 'pending' }]);
+    expect(policy.isPending(ap)).toBe(true);
+  });
+
+  it('ignores unknown tool calls and calls from another run', async () => {
+    const policy = make();
+    const ap = policy.requestApproval(RUN, shellApproval);
+    await policy.decide(ap, 'approve');
+    expect(policy.completeToolCall(RUN, 'tc-other', 'done')).toBe(false);
+    expect(policy.completeToolCall(RUN2, 'tc-shell', 'done')).toBe(false);
+    expect(all('SELECT status FROM tool_run')).toEqual([{ status: 'approved' }]);
+  });
+});

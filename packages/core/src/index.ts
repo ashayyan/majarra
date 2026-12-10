@@ -16,7 +16,9 @@ export {
   type ClaudeToolRisk,
   type MapResult,
   type PendingApproval,
+  type ToolResult,
 } from './engines/claude/stream-mapper.js';
+export { MCP_SERVER_NAME, startMcpBridge, type McpBridge, type McpBridgeOptions } from './mcp/mcp-bridge.js';
 export {
   CANCEL_DEADLINE_MS,
   EngineInputError,

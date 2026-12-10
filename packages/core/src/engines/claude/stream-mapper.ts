@@ -26,6 +26,12 @@ export interface PendingApproval {
   readonly input: unknown;
 }
 
+/** A tool the CLI finished running, read from a `user` line's tool_result block. */
+export interface ToolResult {
+  readonly toolCallId: string;
+  readonly status: 'done' | 'error';
+}
+
 export interface MapResult {
   readonly events: EngineEventBody[];
   /** True once the line ended the run (result line, or output we cannot read). */
@@ -33,6 +39,8 @@ export interface MapResult {
   readonly approval?: PendingApproval;
   /** request_id of a control request we do not handle; the adapter answers it with an error. */
   readonly unsupportedControl?: string;
+  /** Tools that finished on this line. Never an engine event: the run.event contract stays as it is. */
+  readonly toolResults?: readonly ToolResult[];
 }
 
 type Json = Record<string, unknown>;
@@ -88,8 +96,10 @@ export class ClaudeStreamMapper {
         return this.#control(msg);
       case 'result':
         return this.#result(msg);
+      case 'user':
+        return this.#toolResults(msg);
       default:
-        // system, rate_limit_event, user (tool results), stream_event and future types.
+        // system, rate_limit_event, stream_event and future types.
         return none;
     }
   }
@@ -118,6 +128,19 @@ export class ClaudeStreamMapper {
       }
     }
     return { events, terminal: false };
+  }
+
+  #toolResults(msg: Json): MapResult {
+    const message = msg['message'];
+    const content = isObject(message) ? message['content'] : undefined;
+    if (!Array.isArray(content)) return none;
+    const toolResults: ToolResult[] = [];
+    for (const block of content) {
+      if (!isObject(block) || block['type'] !== 'tool_result') continue;
+      const id = str(block['tool_use_id']);
+      if (id) toolResults.push({ toolCallId: id, status: block['is_error'] === true ? 'error' : 'done' });
+    }
+    return toolResults.length > 0 ? { events: [], terminal: false, toolResults } : none;
   }
 
   #control(msg: Json): MapResult {

@@ -249,6 +249,7 @@ export class ClaudeAdapter implements EngineAdapter {
             response: { subtype: 'error', request_id: mapped.unsupportedControl, error: 'Unsupported by Majarra' },
           });
         }
+        for (const r of mapped.toolResults ?? []) request.onToolResult?.(r.toolCallId, r.status);
         // Register the wait before yielding, so a consumer can answer as soon as it sees the request.
         if (mapped.approval) state.waiting = mapped.approval;
         for (const body of mapped.events) {

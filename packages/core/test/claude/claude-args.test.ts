@@ -69,3 +69,37 @@ describe('buildClaudeArgs', () => {
     expect(() => buildClaudeArgs({ ...base, model: '--bare' })).toThrow(/model/i);
   });
 });
+
+describe('nothing can skip the permission prompt tool (P1-B6b)', () => {
+  const count = (args: readonly string[], flag: string): number => args.filter((a) => a === flag).length;
+
+  it('ignores allow lists and permission modes smuggled in as options', () => {
+    const smuggled = {
+      ...base,
+      tools: ['Bash'],
+      allowedTools: ['Bash'],
+      allowed_tools: ['Bash'],
+      permissionMode: 'bypassPermissions',
+      dangerouslySkipPermissions: true,
+    } as unknown as Parameters<typeof buildClaudeArgs>[0];
+    const args = buildClaudeArgs(smuggled);
+    for (const flag of ['--allowedTools', '--allowed-tools', '--dangerously-skip-permissions']) {
+      expect(args).not.toContain(flag);
+    }
+    expect(valueOf(args, '--permission-mode')).toBe('default');
+    expect(valueOf(args, '--permission-prompt-tool')).toBe('stdio');
+  });
+
+  it('passes the prompt tool and the permission mode exactly once, so nothing later overrides them', () => {
+    const args = buildClaudeArgs({ ...base, tools: ['Read', 'Bash'], model: 'haiku', maxBudgetUsd: 1 });
+    expect(count(args, '--permission-prompt-tool')).toBe(1);
+    expect(count(args, '--permission-mode')).toBe(1);
+  });
+
+  it.each([['--allowedTools'], ['Bash(*)'], ['--permission-mode=bypassPermissions']])(
+    'refuses %j as a tool name, so the tool list cannot pre-approve anything',
+    (tool) => {
+      expect(() => buildClaudeArgs({ ...base, tools: [tool] })).toThrow(/tool name/i);
+    },
+  );
+});

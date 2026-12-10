@@ -7,6 +7,11 @@ export interface EngineRunRequest {
   /** Caller-chosen id, unique among live runs on this adapter. */
   readonly runId: string;
   readonly prompt: string;
+  /**
+   * Called when a tool the run announced has finished running (Claude reports this as a
+   * tool_result). Core-only: it never becomes an engine event, so the renderer stream is unchanged.
+   */
+  readonly onToolResult?: (toolCallId: string, status: 'done' | 'error') => void;
 }
 
 /**
