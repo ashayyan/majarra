@@ -1,0 +1,82 @@
+/* Approval card (P1-F2a). BRAND.md §7: square corners, card fill and shadow from .card. */
+.approval-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  color: var(--canopus);
+}
+
+.approval-title {
+  margin: 0;
+  font: 600 18px/1.4 var(--f-display);
+}
+
+.approval-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-3) var(--s-5);
+  margin: 0;
+}
+
+.approval-meta dt,
+.approval-label {
+  margin: 0;
+  font-size: 14px;
+  color: var(--sand);
+}
+
+.approval-meta dd {
+  margin: 0;
+}
+
+.approval-tool {
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+}
+
+.approval-risk {
+  display: inline-block;
+  padding-block: 2px;
+  padding-inline: var(--s-2);
+  color: var(--ember);
+  background: var(--surface);
+  border: 2px solid var(--ember);
+  font-weight: 600;
+}
+
+/* The whole command must stay visible: wrap long lines rather than hide them behind a scroll. */
+.approval-command {
+  margin: 0;
+  padding: var(--s-3);
+  color: var(--canopus);
+  background: var(--night);
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  border: 2px solid var(--line);
+  font-size: 14px;
+  line-height: 1.5;
+  text-align: start;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-block-size: 40vh;
+  overflow-y: auto;
+}
+
+.approval-command:focus-visible {
+  outline: var(--focus-width) solid var(--gold);
+  outline-offset: 2px;
+}
+
+.approval-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-3);
+}
+
+.approval-actions .btn {
+  flex: 1 1 120px;
+}
+
+.approval-actions .btn[aria-disabled='true'] {
+  opacity: 0.6;
+}

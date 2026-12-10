@@ -79,3 +79,49 @@ describe('segmentLine edge cases', () => {
     expect(segmentLine('hello', 'rtl').parts).toEqual([{ text: 'hello', start: 0, dir: 'ltr' }]);
   });
 });
+
+// Reviewer's MAJOR items on #14 (bidi.ts:140/153/169). The same four cases go into QA's corpus
+// via #13; mirrored here so they run whether or not the corpus is on the branch.
+describe('segmentLine: #14 review cases', () => {
+  const isolatesOf = (text: string) =>
+    segmentLine(text)
+      .parts.filter((p) => p.dir)
+      .map((p) => ({ text: p.text, start: p.start, dir: p.dir }));
+  const at = (text: string, piece: string, dir: 'ltr' | 'rtl') => ({
+    text: piece,
+    start: text.indexOf(piece),
+    dir,
+  });
+
+  it('keeps the final vowel mark inside an Arabic isolate in English prose', () => {
+    const text = 'Please review مُحَمَّدٌ before Thursday.';
+    expect(segmentLine(text).base).toBe('ltr');
+    expect(isolatesOf(text)).toEqual([at(text, 'مُحَمَّدٌ', 'rtl')]);
+  });
+
+  it.each(['-12.5', '+12.5', '-1.5%'])('isolates the signed decimal %s whole in Arabic prose', (n) => {
+    const text = `كانت النتيجة ${n} درجة`;
+    expect(isolatesOf(text)).toEqual([at(text, n, 'ltr')]);
+  });
+
+  it('still isolates a spaced phone number as one piece', () => {
+    const text = 'اتصل على +966 50 123 4567 الحين';
+    expect(isolatesOf(text)).toEqual([at(text, '+966 50 123 4567', 'ltr')]);
+  });
+
+  it('isolates the English on both sides of a URL in an Arabic line', () => {
+    const text = 'افتح Chrome https://example.org then click Settings ثم ارجع';
+    expect(isolatesOf(text)).toEqual([
+      at(text, 'Chrome', 'ltr'),
+      at(text, 'https://example.org', 'ltr'),
+      at(text, 'then click Settings', 'ltr'),
+    ]);
+  });
+
+  it('does not let a bracket close across a special token', () => {
+    const text = 'شف (see https://example.org) تمام';
+    const parts = segmentLine(text).parts;
+    expect(parts.map((p) => p.text).join('')).toBe(text);
+    expect(isolatesOf(text).map((p) => p.text)).toContain('https://example.org');
+  });
+});

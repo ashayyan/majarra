@@ -19,5 +19,16 @@
   "threadsNotReady": "Conversations arrive in the next update.",
   "retry": "Try again",
   "msgFromBot": "Bot reply",
-  "msgFromYou": "Your message"
+  "msgFromYou": "Your message",
+  "approvalTitle": "The bot is asking for your approval",
+  "approvalTool": "Tool",
+  "approvalRisk": "Risk",
+  "approvalCommand": "Command",
+  "approvalApprove": "Allow",
+  "approvalDeny": "Deny",
+  "riskShell": "Terminal command",
+  "riskFileWrite": "Writes a file outside allowed folders",
+  "riskPassword": "Password field",
+  "riskPayment": "Payment page",
+  "riskAppLaunch": "Opens an app"
 }

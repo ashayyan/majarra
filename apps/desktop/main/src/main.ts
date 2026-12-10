@@ -9,6 +9,7 @@ import {
   rendererResponse,
 } from './load-failure.js';
 import { createStartupLogger, type Logger } from './log.js';
+import { openAppStore, type AppStore } from './store.js';
 import {
   APP_ORIGIN,
   APP_SCHEME,
@@ -106,9 +107,19 @@ if (!app.requestSingleInstanceLock()) {
     const root = rendererDir();
     lockDownSessions();
     serveRenderer(root, log);
+    let store: AppStore;
+    try {
+      store = openAppStore(app.getPath('userData'));
+    } catch {
+      // Never start on an empty or half-migrated database: stop and say so.
+      dialog.showErrorBox('مجرة', 'تعذّر فتح قاعدة البيانات المحلية، لذا لن يعمل التطبيق الآن.');
+      app.exit(1);
+      return;
+    }
+    app.once('will-quit', () => store.close());
     registerIpcHandlers(
       ipcMain,
-      createIpcDispatcher(createDefaultHandlers({ appVersion: app.getVersion() })),
+      createIpcDispatcher(createDefaultHandlers({ appVersion: app.getVersion(), threads: store.threads })),
       isTrustedSender,
     );
     await createMainWindow(root, log);

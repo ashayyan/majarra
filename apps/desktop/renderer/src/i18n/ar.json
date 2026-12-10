@@ -19,5 +19,16 @@
   "threadsNotReady": "المحادثات تشتغل في التحديث الجاي.",
   "retry": "حاول مرة ثانية",
   "msgFromBot": "رد البوت",
-  "msgFromYou": "رسالتك"
+  "msgFromYou": "رسالتك",
+  "approvalTitle": "البوت يطلب موافقتك",
+  "approvalTool": "الأداة",
+  "approvalRisk": "نوع الخطر",
+  "approvalCommand": "الأمر",
+  "approvalApprove": "اسمح",
+  "approvalDeny": "ارفض",
+  "riskShell": "أمر في الطرفية",
+  "riskFileWrite": "كتابة ملف خارج المجلدات المسموحة",
+  "riskPassword": "حقل كلمة مرور",
+  "riskPayment": "صفحة دفع",
+  "riskAppLaunch": "تشغيل برنامج"
 }
