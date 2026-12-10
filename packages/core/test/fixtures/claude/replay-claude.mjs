@@ -93,7 +93,12 @@ switch (scenario) {
       process.stderr.write('replay-claude: allow must echo the tool input as updatedInput\n');
       process.exit(4);
     }
-    lines(behavior === 'allow' ? 'approval-approve.jsonl' : 'approval-deny.jsonl').forEach(out);
+    // The approve and deny recordings come from different CLI sessions than approval.jsonl, so
+    // their tool_result ids differ. Point them at the pending request's tool, as one live session would.
+    const toolUseId = request.request?.tool_use_id;
+    lines(behavior === 'allow' ? 'approval-approve.jsonl' : 'approval-deny.jsonl')
+      .map((l) => (toolUseId ? l.replace(/"tool_use_id":"toolu_[A-Za-z0-9]+"/g, `"tool_use_id":"${toolUseId}"`) : l))
+      .forEach(out);
     break;
   }
   case 'crash':

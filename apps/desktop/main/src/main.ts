@@ -9,8 +9,17 @@ import {
   shell,
   type IpcMainInvokeEvent,
 } from 'electron';
+import { mkdirSync } from 'node:fs';
 import path from 'node:path';
-import { FakeEngine, Orchestrator, detectInstalledClaude } from '@majarra/core';
+import {
+  Orchestrator,
+  detectInstalledClaude,
+  resolveClaudeCommand,
+  startMcpBridge,
+  systemResolveDeps,
+  type McpBridge,
+} from '@majarra/core';
+import { createClaudeEngine } from './claude-engine.js';
 import { registerClipboardHandler } from './clipboard.js';
 import { createWindowOpenHandler } from './external-links.js';
 import { createE2eEngine } from './fake-script.js';
@@ -138,12 +147,33 @@ if (!app.requestSingleInstanceLock()) {
       app.exit(1);
       return;
     }
-    // Runs stay on FakeEngine until ClaudeAdapter is wired in (P1-B6b); every approval already
-    // passes the PolicyEngine inside the orchestrator (P1-B6). engine.detect probes the real CLI (P1-B3).
+    // Shipped builds run the user's own Claude Code (P1-B6b); E2E builds keep the scripted
+    // FakeEngine. Either way every approval passes the PolicyEngine inside the orchestrator (P1-B6).
+    let bridge: McpBridge | null = null;
+    if (!__MAJARRA_E2E__) {
+      try {
+        bridge = await startMcpBridge({ version: app.getVersion() });
+      } catch {
+        log({ event: 'mcp-bridge-failed' });
+      }
+    }
+    const workDir = path.join(app.getPath('userData'), 'workspace');
+    try {
+      mkdirSync(workDir, { recursive: true });
+    } catch {
+      log({ event: 'workspace-dir-failed' });
+    }
     const orchestrator = new Orchestrator({
       db: store.db,
       threads: store.threads,
-      engine: __MAJARRA_E2E__ ? createE2eEngine(process.env, log) : new FakeEngine(),
+      engine: __MAJARRA_E2E__
+        ? createE2eEngine(process.env, log)
+        : createClaudeEngine({
+            resolve: () => resolveClaudeCommand(systemResolveDeps()),
+            // Without the bridge Claude still runs, just with no MCP servers at all.
+            mcpConfig: bridge?.mcpConfig() ?? '{"mcpServers":{}}',
+            cwd: workDir,
+          }),
       onEvent: createRunEventSender(() => BrowserWindow.getAllWindows().map((w) => w.webContents), {
         onDrop: (issues) => log({ event: 'run-event-dropped', issues }),
       }),
@@ -153,6 +183,7 @@ if (!app.requestSingleInstanceLock()) {
     app.on('will-quit', () => {
       orchestrator.abortAll();
       store.close();
+      void bridge?.close();
     });
     registerIpcHandlers(
       ipcMain,

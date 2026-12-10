@@ -185,7 +185,14 @@ export class Orchestrator {
       return 'error';
     };
 
-    const stream = this.#engine.start({ runId, prompt }, signal)[Symbol.asyncIterator]();
+    const onToolResult = (toolCallId: string, status: 'done' | 'error'): void => {
+      try {
+        this.#policy.completeToolCall(runId, toolCallId, status);
+      } catch {
+        // Store gone (app quit): the tool already ran, nothing left to record.
+      }
+    };
+    const stream = this.#engine.start({ runId, prompt, onToolResult }, signal)[Symbol.asyncIterator]();
     try {
       for (;;) {
         let next: IteratorResult<EngineEvent>;

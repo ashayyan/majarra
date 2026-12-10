@@ -131,8 +131,12 @@ test.describe('shipped build', () => {
     launched = await launchApp({ fakeScript: 'error' });
     const { events } = await converse(launched.page, ARABIC_PROMPT);
 
+    // Since P1-B6b the shipped build runs the user's own Claude Code, never a FakeEngine script.
+    // CI has no Claude CLI, so the run ends with a clean engine error; either way no script plays.
     expectOrderedRun(events);
-    expect(replyText(events)).toBe(PLAIN_REPLY);
-    expect(events.at(-1)).toMatchObject({ type: 'result', status: 'completed' });
+    expect(replyText(events)).not.toContain('لحظة…');
+    expect(replyText(events)).not.toContain(PLAIN_REPLY);
+    expect(events.at(-1)?.code).not.toBe('RATE_LIMITED');
+    expect(['result', 'error']).toContain(events.at(-1)?.type);
   });
 });

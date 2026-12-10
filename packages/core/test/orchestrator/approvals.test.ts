@@ -76,7 +76,8 @@ describe('Orchestrator approvals (P1-B6)', () => {
     await expect(orch.decide(approvalOf(started.runId), 'approve')).resolves.toBe('approved');
     await expect(started.done).resolves.toBe('done');
     expect(assistantText()).toBe('أحتاج إلى تشغيل أمر.تم تنفيذ الأمر.');
-    expect(all('SELECT status FROM tool_run')).toEqual([{ status: 'approved' }]);
+    // The FakeEngine reports the tool finished after Approve, so the row moves on to 'done' (P1-B6b).
+    expect(all('SELECT status FROM tool_run')).toEqual([{ status: 'done' }]);
   });
 
   it('an unanswered approval times out to Deny', async () => {

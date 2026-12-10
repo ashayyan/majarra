@@ -14,6 +14,8 @@ type ApprovalBody = Extract<EngineEventBody, { type: 'approval_request' }>;
 export type FakeStep =
   | { readonly kind: 'emit'; readonly event: EngineEventBody }
   | { readonly kind: 'delay'; readonly ms: number }
+  /** The tool finished running; reported through `onToolResult`, never as an event. */
+  | { readonly kind: 'tool_result'; readonly toolCallId: string; readonly status: 'done' | 'error' }
   | {
       readonly kind: 'approval';
       readonly request: ApprovalBody;
@@ -26,6 +28,11 @@ export type FakeScript = readonly FakeStep[];
 
 const emit = (event: EngineEventBody): FakeStep => ({ kind: 'emit', event });
 const delay = (ms: number): FakeStep => ({ kind: 'delay', ms });
+const toolResult = (toolCallId: string, status: 'done' | 'error' = 'done'): FakeStep => ({
+  kind: 'tool_result',
+  toolCallId,
+  status,
+});
 const done = emit({ type: 'result', status: 'completed' });
 
 export const FAKE_SCRIPTS = {
@@ -58,6 +65,7 @@ export const FAKE_SCRIPTS = {
         risk: 'high',
       },
       approved: [
+        toolResult('tc-shell'),
         emit({ type: 'text_delta', text: 'تم تنفيذ الأمر.' }),
         emit({ type: 'usage', inputTokens: 30, outputTokens: 10 }),
         done,
@@ -163,6 +171,10 @@ export class FakeEngine implements EngineAdapter {
         if (signal.aborted) return 'cancelled';
         if (step.kind === 'delay') {
           await sleep(step.ms, signal);
+          continue;
+        }
+        if (step.kind === 'tool_result') {
+          request.onToolResult?.(step.toolCallId, step.status);
           continue;
         }
         const event = stamp(step.kind === 'emit' ? step.event : step.request);

@@ -158,6 +158,23 @@ export class PolicyEngine {
     return outcome;
   }
 
+  /**
+   * The engine reports a tool finished running. Moves its tool_run from 'approved' (or
+   * 'pending', for a tool that needed no approval) to 'done' or 'error'. A denied tool, or one
+   * still waiting on the user, is never moved. Returns true when a row changed.
+   */
+  completeToolCall(runId: string, toolCallId: string, status: 'done' | 'error'): boolean {
+    const toolRunId = this.#toolRuns.get(runId)?.get(toolCallId);
+    if (toolRunId === undefined) return false;
+    for (const pending of this.#pending.values()) {
+      if (pending.toolRunId === toolRunId) return false;
+    }
+    const result = this.#db
+      .prepare("UPDATE tool_run SET status = ?, updated_at = ? WHERE id = ? AND status IN ('approved', 'pending')")
+      .run(status, this.#stamp(), toolRunId);
+    return Number(result.changes) > 0;
+  }
+
   /** The run is over: deny what is still open (the engine is already gone) and forget the run. */
   endRun(runId: string): void {
     for (const [approvalId, pending] of this.#pending) {
