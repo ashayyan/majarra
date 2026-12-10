@@ -3,5 +3,5 @@
   "compilerOptions": {
     "lib": ["ES2023", "DOM"]
   },
-  "include": ["playwright.config.ts", "tests"]
+  "include": ["*.ts", "tests"]
 }

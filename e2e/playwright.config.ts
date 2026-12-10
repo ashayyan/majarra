@@ -4,6 +4,8 @@ import { defineConfig } from '@playwright/test';
 // Build first: `pnpm -r --if-present build`. One worker: the app holds a single-instance lock.
 export default defineConfig({
   testDir: './tests',
+  globalSetup: './global-setup.ts',
+  globalTeardown: './global-teardown.ts',
   timeout: 60_000,
   expect: { timeout: 15_000 },
   fullyParallel: false,
