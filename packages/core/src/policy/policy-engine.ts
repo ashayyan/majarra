@@ -45,8 +45,14 @@ export interface ApprovalRecord {
 
 interface Pending {
   readonly runId: string;
+  /** The id the engine used; decisions go back to it under this id. */
+  readonly engineApprovalId: string;
   readonly toolRunId: string;
   readonly timer: ReturnType<typeof setTimeout>;
+}
+
+function engineKey(runId: string, engineApprovalId: string): string {
+  return `${runId}\u0000${engineApprovalId}`;
 }
 
 function inputJson(input: unknown): string | null {
@@ -75,7 +81,10 @@ export class PolicyEngine {
   readonly #newId: () => string;
   /** toolCallId → tool_run id, per run. */
   readonly #toolRuns = new Map<string, Map<string, string>>();
+  /** Our approval id (the one the renderer sees) → pending approval. */
   readonly #pending = new Map<string, Pending>();
+  /** runId + engine approval id → our approval id, so a repeated request is not held twice. */
+  readonly #byEngineId = new Map<string, string>();
 
   constructor(options: PolicyEngineOptions) {
     this.#db = options.db;
@@ -102,9 +111,16 @@ export class PolicyEngine {
     return id;
   }
 
-  /** Hold the tool until decide(), the timeout (deny) or endRun (deny). */
-  requestApproval(runId: string, request: ApprovalRecord): void {
-    if (this.#pending.has(request.approvalId)) return;
+  /**
+   * Hold the tool until decide(), the timeout (deny) or endRun (deny). Returns our own approval
+   * id: engines may reuse theirs across runs (FakeEngine always says ap-shell), so the renderer
+   * only ever sees ours.
+   */
+  requestApproval(runId: string, request: ApprovalRecord): string {
+    const key = engineKey(runId, request.approvalId);
+    const existing = this.#byEngineId.get(key);
+    if (existing !== undefined) return existing;
+    const approvalId = this.#newId();
     const at = this.#stamp();
     let toolRunId = this.#callsOf(runId).get(request.toolCallId);
     if (toolRunId === undefined) {
@@ -121,14 +137,22 @@ export class PolicyEngine {
         .run(request.risk, at, toolRunId);
     }
     const timer = setTimeout(() => {
-      void this.#settle(request.approvalId, 'deny', 'timeout');
+      void this.#settle(approvalId, 'deny', 'timeout');
     }, this.#timeoutMs);
     timer.unref?.();
-    this.#pending.set(request.approvalId, { runId, toolRunId, timer });
+    this.#pending.set(approvalId, { runId, engineApprovalId: request.approvalId, toolRunId, timer });
+    this.#byEngineId.set(key, approvalId);
+    return approvalId;
   }
 
-  /** The user's decision. Throws ApprovalNotFoundError when nothing with that id is pending. */
-  async decide(approvalId: string, choice: ApprovalChoice): Promise<ApprovalOutcome> {
+  /**
+   * The user's decision. With runId, only an approval of that run matches. Returns what the
+   * engine was told: an Approve that cannot be recorded is sent as Deny and returns 'denied'.
+   * Throws ApprovalNotFoundError when nothing with that id is pending.
+   */
+  async decide(approvalId: string, choice: ApprovalChoice, runId?: string): Promise<ApprovalOutcome> {
+    const pending = this.#pending.get(approvalId);
+    if (!pending || (runId !== undefined && pending.runId !== runId)) throw new ApprovalNotFoundError();
     const outcome = await this.#settle(approvalId, choice, 'user');
     if (outcome === null) throw new ApprovalNotFoundError();
     return outcome;
@@ -138,7 +162,7 @@ export class PolicyEngine {
   endRun(runId: string): void {
     for (const [approvalId, pending] of this.#pending) {
       if (pending.runId !== runId) continue;
-      this.#pending.delete(approvalId);
+      this.#forget(approvalId, pending);
       clearTimeout(pending.timer);
       try {
         this.#write(pending.toolRunId, 'denied', 'run_ended');
@@ -153,28 +177,58 @@ export class PolicyEngine {
     const pending = this.#pending.get(approvalId);
     if (!pending) return null;
     // Take it out first so a second decision, or the timer, cannot settle it again.
-    this.#pending.delete(approvalId);
-    clearTimeout(pending.timer);
-    const outcome: ApprovalOutcome = choice === 'approve' ? 'approved' : 'denied';
+    this.#forget(approvalId, pending);
+    let decision = choice;
     try {
-      this.#write(pending.toolRunId, outcome, by);
+      this.#write(pending.toolRunId, decision === 'approve' ? 'approved' : 'denied', by);
     } catch {
-      // Recording failed; the decision still reaches the run below.
+      // Nothing was recorded. A tool must never run unrecorded, so an Approve becomes a Deny.
+      if (decision === 'approve') {
+        decision = 'deny';
+        try {
+          this.#write(pending.toolRunId, 'denied', by);
+        } catch {
+          // Store unusable: the deny below still keeps the tool from running.
+        }
+      }
     }
+    const outcome: ApprovalOutcome = decision === 'approve' ? 'approved' : 'denied';
     try {
-      await this.#send(pending.runId, { type: 'approval_decision', approvalId, decision: choice });
+      await this.#send(pending.runId, {
+        type: 'approval_decision',
+        approvalId: pending.engineApprovalId,
+        decision,
+      });
     } catch {
       // The run already ended; its tool never ran.
     }
     return outcome;
   }
 
+  #forget(approvalId: string, pending: Pending): void {
+    this.#pending.delete(approvalId);
+    this.#byEngineId.delete(engineKey(pending.runId, pending.engineApprovalId));
+    clearTimeout(pending.timer);
+  }
+
+  /** Both rows or neither: a status without its approval row would be an unexplained decision. */
   #write(toolRunId: string, outcome: ApprovalOutcome, by: ApprovalDecider): void {
     const at = this.#stamp();
-    this.#db.prepare('UPDATE tool_run SET status = ?, updated_at = ? WHERE id = ?').run(outcome, at, toolRunId);
-    this.#db
-      .prepare('INSERT INTO approval (id, tool_run_id, decision, decided_by, decided_at) VALUES (?, ?, ?, ?, ?)')
-      .run(this.#newId(), toolRunId, outcome, by, at);
+    this.#db.exec('BEGIN');
+    try {
+      this.#db.prepare('UPDATE tool_run SET status = ?, updated_at = ? WHERE id = ?').run(outcome, at, toolRunId);
+      this.#db
+        .prepare('INSERT INTO approval (id, tool_run_id, decision, decided_by, decided_at) VALUES (?, ?, ?, ?, ?)')
+        .run(this.#newId(), toolRunId, outcome, by, at);
+      this.#db.exec('COMMIT');
+    } catch (err) {
+      try {
+        this.#db.exec('ROLLBACK');
+      } catch {
+        // No open transaction left to roll back.
+      }
+      throw err;
+    }
   }
 
   #callsOf(runId: string): Map<string, string> {

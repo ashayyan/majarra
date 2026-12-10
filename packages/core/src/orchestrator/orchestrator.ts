@@ -121,7 +121,7 @@ export class Orchestrator {
    */
   async respond(runId: string, input: EngineInput): Promise<void> {
     if (input.type === 'approval_decision') {
-      await this.#policy.decide(input.approvalId, input.decision);
+      await this.#policy.decide(input.approvalId, input.decision, runId);
       return;
     }
     await this.#engine.send(runId, input);
@@ -200,7 +200,7 @@ export class Orchestrator {
         if (!parsed.ok || parsed.event.runId !== runId || parsed.event.seq !== seq) {
           return fail('INVALID_OUTPUT', 'Engine sent an invalid event', false);
         }
-        const event = parsed.event;
+        let event = parsed.event;
 
         switch (event.type) {
           case 'text_delta':
@@ -238,7 +238,8 @@ export class Orchestrator {
             break;
           case 'approval_request':
             // Registered before the renderer sees it, so an instant decision finds it pending.
-            this.#policy.requestApproval(runId, event);
+            // The renderer gets our approval id, never the engine's (engines may reuse theirs).
+            event = { ...event, approvalId: this.#policy.requestApproval(runId, event) };
             break;
         }
         seq += 1;

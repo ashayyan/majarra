@@ -159,7 +159,9 @@ describe('Orchestrator with FakeEngine', () => {
     const orch = make();
     const started = orch.send({ threadId, text: 'approval' });
     await waitFor(() => pushed.some((p) => p.event.type === 'approval_request'));
-    await orch.respond(started.runId, { type: 'approval_decision', approvalId: 'ap-shell', decision: 'approve' });
+    const request = pushed.find((p) => p.event.type === 'approval_request')?.event;
+    const approvalId = request?.type === 'approval_request' ? request.approvalId : '';
+    await orch.respond(started.runId, { type: 'approval_decision', approvalId, decision: 'approve' });
     await expect(started.done).resolves.toBe('done');
     expect(all('SELECT text FROM message WHERE role = ?', 'assistant')).toEqual([
       { text: 'أحتاج إلى تشغيل أمر.تم تنفيذ الأمر.' },

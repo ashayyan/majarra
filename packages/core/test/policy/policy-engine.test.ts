@@ -13,6 +13,7 @@ let db: DatabaseSync;
 let sent: { runId: string; input: EngineInput }[];
 let ids: number;
 const RUN = 'run-1';
+const RUN2 = 'run-2';
 
 interface Row {
   [k: string]: unknown;
@@ -41,6 +42,9 @@ beforeEach(() => {
   db.prepare(
     "INSERT INTO run (id, thread_id, engine, status, started_at) VALUES (?, ?, 'claude', 'running', '2026-12-10T12:00:00.000Z')",
   ).run(RUN, threadId);
+  db.prepare(
+    "INSERT INTO run (id, thread_id, engine, status, started_at) VALUES (?, ?, 'claude', 'running', '2026-12-10T12:00:00.000Z')",
+  ).run(RUN2, threadId);
   sent = [];
   ids = 0;
 });
@@ -53,14 +57,14 @@ describe('PolicyEngine v0', () => {
   it('records a shell tool call and its approval request as a pending tool_run, with no decision yet', () => {
     const policy = make();
     policy.recordToolCall(RUN, shellCall);
-    policy.requestApproval(RUN, shellApproval);
+    const ap = policy.requestApproval(RUN, shellApproval);
 
     expect(all('SELECT run_id, tool, input_json, risk_class, status FROM tool_run')).toEqual([
       { run_id: RUN, tool: 'Bash', input_json: '{"command":"rm -rf build"}', risk_class: 'high', status: 'pending' },
     ]);
     expect(all('SELECT * FROM approval')).toEqual([]);
     expect(sent).toEqual([]);
-    expect(policy.isPending('ap-shell')).toBe(true);
+    expect(policy.isPending(ap)).toBe(true);
   });
 
   it('creates the tool_run when an approval request arrives without a tool call first', () => {
@@ -74,20 +78,20 @@ describe('PolicyEngine v0', () => {
   it('Deny records the decision and tells the engine to deny, so the tool never runs', async () => {
     const policy = make();
     policy.recordToolCall(RUN, shellCall);
-    policy.requestApproval(RUN, shellApproval);
+    const ap = policy.requestApproval(RUN, shellApproval);
 
-    await expect(policy.decide('ap-shell', 'deny')).resolves.toBe('denied');
+    await expect(policy.decide(ap, 'deny')).resolves.toBe('denied');
 
     expect(sent).toEqual([{ runId: RUN, input: { type: 'approval_decision', approvalId: 'ap-shell', decision: 'deny' } }]);
     expect(all('SELECT status FROM tool_run')).toEqual([{ status: 'denied' }]);
     expect(all('SELECT decision, decided_by FROM approval')).toEqual([{ decision: 'denied', decided_by: 'user' }]);
-    expect(policy.isPending('ap-shell')).toBe(false);
+    expect(policy.isPending(ap)).toBe(false);
   });
 
   it('Approve records the decision and lets the engine run the tool', async () => {
     const policy = make();
-    policy.requestApproval(RUN, shellApproval);
-    await expect(policy.decide('ap-shell', 'approve')).resolves.toBe('approved');
+    const ap = policy.requestApproval(RUN, shellApproval);
+    await expect(policy.decide(ap, 'approve')).resolves.toBe('approved');
     expect(sent.map((s) => s.input)).toEqual([{ type: 'approval_decision', approvalId: 'ap-shell', decision: 'approve' }]);
     expect(all('SELECT status FROM tool_run')).toEqual([{ status: 'approved' }]);
     expect(all('SELECT decision, decided_by FROM approval')).toEqual([{ decision: 'approved', decided_by: 'user' }]);
@@ -95,9 +99,9 @@ describe('PolicyEngine v0', () => {
 
   it('decides each approval once; unknown or already decided ids throw ApprovalNotFoundError', async () => {
     const policy = make();
-    policy.requestApproval(RUN, shellApproval);
-    await policy.decide('ap-shell', 'deny');
-    await expect(policy.decide('ap-shell', 'approve')).rejects.toBeInstanceOf(ApprovalNotFoundError);
+    const ap = policy.requestApproval(RUN, shellApproval);
+    await policy.decide(ap, 'deny');
+    await expect(policy.decide(ap, 'approve')).rejects.toBeInstanceOf(ApprovalNotFoundError);
     await expect(policy.decide('nope', 'approve')).rejects.toBeInstanceOf(ApprovalNotFoundError);
     expect(sent).toHaveLength(1);
     expect(all('SELECT COUNT(*) AS n FROM approval')).toEqual([{ n: 1 }]);
@@ -106,7 +110,7 @@ describe('PolicyEngine v0', () => {
   it('an unanswered approval times out to Deny', async () => {
     vi.useFakeTimers();
     const policy = make({ timeoutMs: 1_000 });
-    policy.requestApproval(RUN, shellApproval);
+    const ap = policy.requestApproval(RUN, shellApproval);
 
     await vi.advanceTimersByTimeAsync(999);
     expect(sent).toEqual([]);
@@ -116,14 +120,14 @@ describe('PolicyEngine v0', () => {
     expect(sent.map((s) => s.input)).toEqual([{ type: 'approval_decision', approvalId: 'ap-shell', decision: 'deny' }]);
     expect(all('SELECT status FROM tool_run')).toEqual([{ status: 'denied' }]);
     expect(all('SELECT decision, decided_by FROM approval')).toEqual([{ decision: 'denied', decided_by: 'timeout' }]);
-    await expect(policy.decide('ap-shell', 'approve')).rejects.toBeInstanceOf(ApprovalNotFoundError);
+    await expect(policy.decide(ap, 'approve')).rejects.toBeInstanceOf(ApprovalNotFoundError);
   });
 
   it('a decision in time cancels the timeout', async () => {
     vi.useFakeTimers();
     const policy = make({ timeoutMs: 1_000 });
-    policy.requestApproval(RUN, shellApproval);
-    await policy.decide('ap-shell', 'approve');
+    const ap = policy.requestApproval(RUN, shellApproval);
+    await policy.decide(ap, 'approve');
     await vi.advanceTimersByTimeAsync(5_000);
     expect(sent).toHaveLength(1);
     expect(all('SELECT decided_by FROM approval')).toEqual([{ decided_by: 'user' }]);
@@ -136,19 +140,19 @@ describe('PolicyEngine v0', () => {
   it('endRun denies what is still pending without calling the engine, and stops its timer', async () => {
     vi.useFakeTimers();
     const policy = make({ timeoutMs: 1_000 });
-    policy.requestApproval(RUN, shellApproval);
+    const ap = policy.requestApproval(RUN, shellApproval);
     policy.endRun(RUN);
     await vi.advanceTimersByTimeAsync(5_000);
     expect(sent).toEqual([]);
     expect(all('SELECT status FROM tool_run')).toEqual([{ status: 'denied' }]);
     expect(all('SELECT decision, decided_by FROM approval')).toEqual([{ decision: 'denied', decided_by: 'run_ended' }]);
-    expect(policy.isPending('ap-shell')).toBe(false);
+    expect(policy.isPending(ap)).toBe(false);
   });
 
   it('still records the decision when the engine no longer has the run', async () => {
     const policy = make({ send: () => Promise.reject(new Error('gone')) });
-    policy.requestApproval(RUN, shellApproval);
-    await expect(policy.decide('ap-shell', 'deny')).resolves.toBe('denied');
+    const ap = policy.requestApproval(RUN, shellApproval);
+    await expect(policy.decide(ap, 'deny')).resolves.toBe('denied');
     expect(all('SELECT status FROM tool_run')).toEqual([{ status: 'denied' }]);
   });
 
@@ -156,5 +160,72 @@ describe('PolicyEngine v0', () => {
     const policy = make();
     policy.recordToolCall(RUN, { toolCallId: 'tc-big', name: 'Write', input: { content: 'x'.repeat(20_000) } });
     expect(all('SELECT input_json FROM tool_run')).toEqual([{ input_json: '{"truncated":true}' }]);
+  });
+
+  it('gives each approval its own id and answers the engine with the engine\'s id', async () => {
+    const policy = make();
+    const ap = policy.requestApproval(RUN, shellApproval);
+    expect(ap).not.toBe('ap-shell');
+    expect(policy.isPending('ap-shell')).toBe(false);
+    await expect(policy.decide('ap-shell', 'deny')).rejects.toBeInstanceOf(ApprovalNotFoundError);
+    await policy.decide(ap, 'deny');
+    expect(sent).toEqual([{ runId: RUN, input: { type: 'approval_decision', approvalId: 'ap-shell', decision: 'deny' } }]);
+  });
+
+  it('keeps two runs that reuse the same engine approval id apart, each with its own timeout', async () => {
+    vi.useFakeTimers();
+    const policy = make({ timeoutMs: 1_000 });
+    const first = policy.requestApproval(RUN, shellApproval);
+    const second = policy.requestApproval(RUN2, shellApproval);
+    expect(second).not.toBe(first);
+    expect(policy.isPending(first)).toBe(true);
+    expect(policy.isPending(second)).toBe(true);
+
+    await policy.decide(first, 'approve');
+    await vi.advanceTimersByTimeAsync(1_000);
+
+    expect(sent).toEqual([
+      { runId: RUN, input: { type: 'approval_decision', approvalId: 'ap-shell', decision: 'approve' } },
+      { runId: RUN2, input: { type: 'approval_decision', approvalId: 'ap-shell', decision: 'deny' } },
+    ]);
+    expect(all('SELECT decision, decided_by FROM approval ORDER BY decided_by DESC')).toEqual([
+      { decision: 'approved', decided_by: 'user' },
+      { decision: 'denied', decided_by: 'timeout' },
+    ]);
+  });
+
+  it('ignores a repeated approval request from the same run', () => {
+    const policy = make();
+    const ap = policy.requestApproval(RUN, shellApproval);
+    expect(policy.requestApproval(RUN, shellApproval)).toBe(ap);
+    expect(all('SELECT COUNT(*) AS n FROM tool_run')).toEqual([{ n: 1 }]);
+  });
+
+  it('only decides for the run it belongs to when a run id is given', async () => {
+    const policy = make();
+    const ap = policy.requestApproval(RUN, shellApproval);
+    await expect(policy.decide(ap, 'approve', RUN2)).rejects.toBeInstanceOf(ApprovalNotFoundError);
+    expect(policy.isPending(ap)).toBe(true);
+    await expect(policy.decide(ap, 'approve', RUN)).resolves.toBe('approved');
+  });
+
+  it('an Approve that cannot be recorded is sent as Deny and reported as denied', async () => {
+    const policy = make();
+    const ap = policy.requestApproval(RUN, shellApproval);
+    db.exec('DROP TABLE approval');
+
+    await expect(policy.decide(ap, 'approve')).resolves.toBe('denied');
+
+    expect(sent.map((s) => s.input)).toEqual([{ type: 'approval_decision', approvalId: 'ap-shell', decision: 'deny' }]);
+    expect(all('SELECT status FROM tool_run')).not.toEqual([{ status: 'approved' }]);
+    expect(policy.isPending(ap)).toBe(false);
+  });
+
+  it('writes the tool_run status and the approval row together or not at all', async () => {
+    const policy = make();
+    const ap = policy.requestApproval(RUN, shellApproval);
+    db.exec('DROP TABLE approval');
+    await policy.decide(ap, 'approve');
+    expect(all('SELECT status FROM tool_run')).toEqual([{ status: 'pending' }]);
   });
 });
