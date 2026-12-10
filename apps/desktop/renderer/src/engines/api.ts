@@ -52,9 +52,9 @@ export function isAllowedVendorUrl(url: string): boolean {
 }
 
 /**
- * Open a vendor page in the default browser through the preload's openExternal.
- * Resolves false when the url is off the allowlist, the preload has no openExternal yet,
- * or main refused or failed; the caller then shows the address to copy.
+ * Open a vendor page in the default browser through a preload openExternal hook.
+ * Resolves false when the url is off the allowlist, there is no hook, or main refused or
+ * failed; the caller then shows the address to copy.
  */
 export async function openVendorPage(bridge: MajarraBridge, url: string): Promise<boolean> {
   if (!isAllowedVendorUrl(url) || typeof bridge.openExternal !== 'function') return false;

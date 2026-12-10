@@ -45,7 +45,11 @@ export function EngineGate({ bridge }: { bridge: MajarraBridge }) {
           engine={engine}
           status={status}
           onRecheck={check}
-          onOpenInstall={() => openVendorPage(bridge, engine.installUrl)}
+          // Without a preload hook the link stays a plain target=_blank link: main's window-open
+          // handler (P1-B6) opens allowlisted https pages in the browser and denies the window.
+          onOpenInstall={
+            typeof bridge.openExternal === 'function' ? () => openVendorPage(bridge, engine.installUrl) : undefined
+          }
         />
       )}
     </div>

@@ -13,6 +13,7 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'thread.create',
   'thread.get',
   'thread.send',
+  'approval.decide',
 ] as const);
 
 export type BridgeChannel = (typeof BRIDGE_CHANNELS)[number];
@@ -24,6 +25,7 @@ export interface BridgeRequests {
   'thread.create': { title: string };
   'thread.get': { threadId: string };
   'thread.send': { threadId: string; text: string };
+  'approval.decide': { approvalId: string; decision: 'approve' | 'deny' };
 }
 
 export interface MajarraBridge {
@@ -36,9 +38,9 @@ export interface MajarraBridge {
    */
   onRunEvent?(listener: (payload: unknown) => void): () => void;
   /**
-   * Open an https vendor page in the person's default browser (Backend's main-side
-   * shell.openExternal behind an https-only allowlist). Resolves to the usual { ok } envelope.
-   * Optional: until the preload has it, the connect screen shows the address to copy instead.
+   * Optional preload hook to open an https vendor page in the default browser, resolving to the
+   * usual { ok } envelope. Today's preload (P1-B6) has none: main's window-open handler sends
+   * allowlisted target=_blank links to shell.openExternal instead, so the link works either way.
    */
   openExternal?(url: string): Promise<unknown>;
 }

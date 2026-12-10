@@ -75,10 +75,31 @@ describe('EngineGate (P1-F4b)', () => {
     expect(screen.queryByText(claude.installUrl)).toBeNull();
   });
 
-  it('shows the address to copy when the preload cannot open it', async () => {
+  it('without a preload hook, leaves the install link to main (plain https target=_blank link)', async () => {
     const invoke = vi.fn(async () => ({ ok: true, data: { state: 'not_installed' } }));
     const { user } = renderGate({ channels: BRIDGE_CHANNELS, invoke });
+    const link = await screen.findByRole('link', { name: /افتح صفحة التثبيت/ });
+    expect(link).toHaveAttribute('href', claude.installUrl);
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    let prevented: boolean | undefined;
+    const record = (e: MouseEvent) => {
+      prevented = e.defaultPrevented;
+      e.preventDefault(); // jsdom opens no windows; only record what React did.
+    };
+    document.addEventListener('click', record);
+    await user.click(link);
+    document.removeEventListener('click', record);
+    expect(prevented).toBe(false);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('shows the address to copy when the preload hook refuses', async () => {
+    const invoke = vi.fn(async () => ({ ok: true, data: { state: 'not_installed' } }));
+    const openExternal = vi.fn(async () => ({ ok: false, error: { code: 'FORBIDDEN_URL', message: 'no' } }));
+    const { user } = renderGate({ channels: BRIDGE_CHANNELS, invoke, openExternal });
     await user.click(await screen.findByRole('link', { name: /افتح صفحة التثبيت/ }));
+    expect(openExternal).toHaveBeenCalledWith(claude.installUrl);
     expect(await screen.findByText('ما قدرنا نفتح المتصفح. انسخ الرابط وافتحه بنفسك:')).toBeInTheDocument();
     const url = screen.getByText(claude.installUrl);
     expect(url.tagName).toBe('CODE');

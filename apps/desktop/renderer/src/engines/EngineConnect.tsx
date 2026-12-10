@@ -12,9 +12,9 @@ interface EngineConnectProps {
   status: ConnectStatus;
   onRecheck: () => void;
   /**
-   * Opens the install page in the default browser (P1-F4b, through the preload).
-   * Resolves false when it could not; the card then shows the address to copy.
-   * Without it the link behaves as a plain link (the Vite page and tests).
+   * Opens the install page through a preload hook, when there is one. Resolves false when it
+   * could not; the card then shows the address to copy. Without it the link is a plain
+   * target=_blank link, which main's window-open handler sends to the default browser.
    */
   onOpenInstall?: (() => Promise<boolean>) | undefined;
 }
@@ -53,7 +53,7 @@ function EngineBody({ engine, status, onRecheck, onOpenInstall }: EngineConnectP
   const [openFailed, setOpenFailed] = useState(false);
   const onInstallClick = onOpenInstall
     ? (event: MouseEvent<HTMLAnchorElement>) => {
-        // Main denies new windows, so the link never navigates; the preload opens the browser.
+        // The preload hook opens the browser, so the link itself opens no window.
         event.preventDefault();
         void onOpenInstall().then((opened) => setOpenFailed(!opened));
       }

@@ -154,6 +154,9 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         if (reply !== 'manual') play(threadId, reply);
         return { ok: true, data: message };
       }
+      case 'approval.decide':
+        // The approval card (P1-F2b) brings its own mock answers.
+        return { ok: false, error: { code: 'NOT_IMPLEMENTED', message: 'Not in the mock yet' } };
     }
   };
 

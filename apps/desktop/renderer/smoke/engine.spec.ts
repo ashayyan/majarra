@@ -2,7 +2,9 @@ import { expect, test, type Page } from '@playwright/test';
 
 // P1-F4b: the connect screen against engine.detect, with the IPC stubbed at the preload
 // boundary. A fake window.majarra answers engine.detect with each state, so the real
-// renderer build runs its real code path: bridge, detect, card, openExternal.
+// renderer build runs its real code path: bridge, detect, card, install link. By default the
+// stub has no openExternal hook, like today's preload (P1-B6): the install link is then a plain
+// target=_blank link that main's window-open handler sends to the browser.
 
 const STATES = ['not_installed', 'signed_out', 'ready', 'unsupported_version'] as const;
 type State = (typeof STATES)[number];
@@ -11,8 +13,8 @@ const INSTALL_URL = 'https://docs.claude.com/en/docs/claude-code/setup';
 interface StubOptions {
   state: State;
   version?: string;
-  /** false: the preload predates openExternal. */
-  openExternal?: boolean;
+  /** A preload openExternal hook that opens ('ok') or refuses. Absent: no hook, as today. */
+  openExternal?: 'ok' | 'refuse';
 }
 
 async function stubPreload(page: Page, options: StubOptions): Promise<void> {
@@ -20,7 +22,7 @@ async function stubPreload(page: Page, options: StubOptions): Promise<void> {
     const calls: { channel: string; payload: unknown }[] = [];
     const opened: string[] = [];
     const api: Record<string, unknown> = {
-      channels: ['app.ping', 'engine.detect', 'thread.list', 'thread.create', 'thread.get', 'thread.send'],
+      channels: ['app.ping', 'engine.detect', 'thread.list', 'thread.create', 'thread.get', 'thread.send', 'approval.decide'],
       invoke: async (channel: string, payload: unknown) => {
         calls.push({ channel, payload });
         if (channel === 'engine.detect') {
@@ -31,10 +33,12 @@ async function stubPreload(page: Page, options: StubOptions): Promise<void> {
       },
       onRunEvent: () => () => {},
     };
-    if (o.openExternal !== false) {
+    if (o.openExternal) {
       api.openExternal = async (url: string) => {
         opened.push(url);
-        return url.startsWith('https://') ? { ok: true, data: null } : { ok: false, error: { code: 'FORBIDDEN_URL' } };
+        return o.openExternal === 'ok' && url.startsWith('https://')
+          ? { ok: true, data: null }
+          : { ok: false, error: { code: 'FORBIDDEN_URL', message: 'stub' } };
       };
     }
     Object.assign(window, { majarra: Object.freeze(api), __stub: { calls, opened } });
@@ -87,8 +91,24 @@ for (const theme of ['dark', 'light'] as const) {
   }
 }
 
-test('install link opens the vendor page through the preload, not a window', async ({ page }) => {
+test('install link without a preload hook opens the vendor page as a new window for main to route', async ({
+  page,
+  context,
+}) => {
+  // Main's window-open handler turns this into shell.openExternal; here the page is stubbed.
+  await context.route('https://docs.claude.com/**', (route) => route.fulfill({ status: 200, body: 'vendor page' }));
   await stubPreload(page, { state: 'not_installed' });
+  await page.goto('/');
+  const link = page.getByRole('link', { name: 'افتح صفحة التثبيت' });
+  await expect(link).toHaveAttribute('target', '_blank');
+  await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+  const [popup] = await Promise.all([page.waitForEvent('popup'), link.click()]);
+  expect(popup.url()).toBe(INSTALL_URL);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+test('install link with a preload hook opens the vendor page through it, not a window', async ({ page }) => {
+  await stubPreload(page, { state: 'not_installed', openExternal: 'ok' });
   await page.goto('/');
   const popups: string[] = [];
   page.on('popup', (p) => popups.push(p.url()));
@@ -100,8 +120,8 @@ test('install link opens the vendor page through the preload, not a window', asy
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
-test('without openExternal in the preload, the card shows the link to copy', async ({ page }) => {
-  await stubPreload(page, { state: 'not_installed', openExternal: false });
+test('when the preload hook refuses, the card shows the link to copy', async ({ page }) => {
+  await stubPreload(page, { state: 'not_installed', openExternal: 'refuse' });
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto('/');
   await page.getByRole('link', { name: 'افتح صفحة التثبيت' }).click();
@@ -116,7 +136,7 @@ test('check again asks main a second time and clears the card once ready', async
     const answers = [{ state: 'signed_out' }, { state: 'ready', version: '2.1.0' }];
     Object.assign(window, {
       majarra: {
-        channels: ['app.ping', 'engine.detect', 'thread.list', 'thread.create', 'thread.get', 'thread.send'],
+        channels: ['app.ping', 'engine.detect', 'thread.list', 'thread.create', 'thread.get', 'thread.send', 'approval.decide'],
         invoke: async (channel: string) =>
           channel === 'engine.detect'
             ? { ok: true, data: answers.shift() ?? { state: 'ready' } }
