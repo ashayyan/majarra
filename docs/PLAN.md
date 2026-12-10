@@ -109,6 +109,17 @@ Not a dusk/Manus clone: no hosted login, no resold credits, no hidden proxy.
 
 ## 3b. Security
 - Electron: contextIsolation on, sandboxed renderer, no nodeIntegration, strict CSP, typed IPC allowlist validated with zod.
+- IPC channels v0 (P0-B2, PR #2, merged d5128b4; defined in `packages/shared/src/ipc.ts`). Only these exist; anything else is rejected, as are bad payloads and extra fields, and errors never echo input:
+
+  | Channel | Purpose |
+  |---|---|
+  | `app.ping` | health check main ↔ renderer |
+  | `thread.list` | list threads (stub, returns `NOT_IMPLEMENTED` until Phase 1) |
+  | `thread.create` | create a thread; ids from `crypto.randomUUID()` (stub) |
+  | `thread.get` | get one thread by id (stub) |
+  | `thread.send` | send a message to a thread; whitespace-only text rejected (stub) |
+
+  New channels are added in `packages/shared` by Backend, reviewed by Reviewer, then used by the renderer.
 - Approval levels per bot: Ask every time / Ask for risky / Just do it. Risky classes: shell,
   file writes outside allowed folders, password fields, payment pages, app launches.
 - Prompt injection: web, file and screen content is tagged untrusted; any risky tool call in

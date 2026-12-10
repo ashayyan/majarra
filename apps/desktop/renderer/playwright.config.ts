@@ -7,7 +7,8 @@ export default defineConfig({
   reporter: 'list',
   use: { baseURL: 'http://127.0.0.1:4173', ...devices['Desktop Chrome'] },
   webServer: {
-    command: 'npx vite build && npx vite preview --strictPort --port 4173 --host 127.0.0.1',
+    // Use the package scripts: `npx vite` resolves the wrong bin path on Windows (found by QA on CI).
+    command: 'pnpm build && pnpm preview --host 127.0.0.1',
     url: 'http://127.0.0.1:4173',
     reuseExistingServer: false,
     timeout: 120_000,
