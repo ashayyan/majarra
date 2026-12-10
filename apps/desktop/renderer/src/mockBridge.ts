@@ -62,6 +62,9 @@ export interface MockBridge extends MajarraBridge {
   openExternal(url: string): Promise<unknown>;
   /** Every url handed to openExternal, in order. */
   readonly opened: readonly string[];
+  copyText(text: string): Promise<boolean>;
+  /** Every text copyText accepted, in order. */
+  readonly copied: readonly string[];
 }
 
 /** FakeEngine's approval script (packages/core engines/fake-engine.ts), as the mock plays it. */
@@ -115,6 +118,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   const sent: { threadId: string; text: string }[] = [];
   const opened: string[] = [];
   const decisions: MockDecision[] = [];
+  const copied: string[] = [];
   const stepMs = options.stepMs ?? 400;
   let runs = 0;
   /** Runs stopped at an approval gate, by runId. */
@@ -245,5 +249,12 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
       return { ok: true, data: null };
     },
     opened,
+    // Same limits as the preload: 1 to 8192 characters, false otherwise, never throws.
+    async copyText(text: string) {
+      if (typeof text !== 'string' || text.length === 0 || text.length > 8192) return false;
+      copied.push(text);
+      return true;
+    },
+    copied,
   });
 }

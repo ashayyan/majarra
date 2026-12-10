@@ -106,6 +106,26 @@ describe('EngineGate (P1-F4b)', () => {
     expect(url).toHaveAttribute('dir', 'ltr');
   });
 
+  it('copies the sign-in command through the preload copyText, not navigator.clipboard', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const mock = createMockBridge({ detect: { state: 'signed_out' } });
+    const { user } = renderGate(mock);
+    await user.click(await screen.findByRole('button', { name: 'انسخ الأمر' }));
+    expect(mock.copied).toEqual([claude.signInCommand]);
+    expect(writeText).not.toHaveBeenCalled();
+    expect(await screen.findByRole('status')).toHaveTextContent('نسخت الأمر.');
+  });
+
+  it('shows the copy-by-hand line when the preload copyText answers false', async () => {
+    const invoke = vi.fn(async () => ({ ok: true, data: { state: 'signed_out' } }));
+    const copyText = vi.fn(async () => false);
+    const { user } = renderGate({ channels: BRIDGE_CHANNELS, invoke, copyText });
+    await user.click(await screen.findByRole('button', { name: 'انسخ الأمر' }));
+    expect(copyText).toHaveBeenCalledWith(claude.signInCommand);
+    expect(await screen.findByRole('status')).toHaveTextContent('ما قدرنا ننسخ. حدّد الأمر وانسخه بنفسك.');
+  });
+
   it('never renders a password, token or text field in any state', async () => {
     for (const state of ['not_installed', 'signed_out', 'ready', 'unsupported_version'] as const) {
       const { container, unmount } = renderGate(createMockBridge({ detect: { state } }));

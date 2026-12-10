@@ -17,13 +17,19 @@ interface EngineConnectProps {
    * target=_blank link, which main's window-open handler sends to the default browser.
    */
   onOpenInstall?: (() => Promise<boolean>) | undefined;
+  /**
+   * Writes text to the clipboard through the preload's copyText. Resolves false when it could
+   * not; the card then says to copy by hand. navigator.clipboard is never used: Electron's
+   * session denies it. Without the hook, Copy shows the copy-by-hand line.
+   */
+  onCopy?: ((text: string) => Promise<boolean>) | undefined;
 }
 
 /**
  * Connect screen card for one engine (P1-F4a). Sign-in always happens in the vendor's own CLI:
  * this card shows the command to type and never has a password or token field.
  */
-export function EngineConnect({ engine, status, onRecheck, onOpenInstall }: EngineConnectProps) {
+export function EngineConnect({ engine, status, onRecheck, onOpenInstall, onCopy }: EngineConnectProps) {
   const titleId = useId();
   const tone =
     status.kind === 'detected'
@@ -43,12 +49,12 @@ export function EngineConnect({ engine, status, onRecheck, onOpenInstall }: Engi
           {engine.name}
         </span>
       </h3>
-      <EngineBody engine={engine} status={status} onRecheck={onRecheck} onOpenInstall={onOpenInstall} />
+      <EngineBody engine={engine} status={status} onRecheck={onRecheck} onOpenInstall={onOpenInstall} onCopy={onCopy} />
     </section>
   );
 }
 
-function EngineBody({ engine, status, onRecheck, onOpenInstall }: EngineConnectProps) {
+function EngineBody({ engine, status, onRecheck, onOpenInstall, onCopy }: EngineConnectProps) {
   const t = useT();
   const [openFailed, setOpenFailed] = useState(false);
   const onInstallClick = onOpenInstall
@@ -111,7 +117,7 @@ function EngineBody({ engine, status, onRecheck, onOpenInstall }: EngineConnectP
           {openFailed && (
             <div role="alert" className="engine-open-failed">
               <p className="sand">{t('engineOpenFailed')}</p>
-              <CopyCommand command={engine.installUrl} copyLabel="engineCopyLink" done="engineLinkCopied" failed="engineLinkCopyFailed" />
+              <CopyCommand command={engine.installUrl} onCopy={onCopy} copyLabel="engineCopyLink" done="engineLinkCopied" failed="engineLinkCopyFailed" />
             </div>
           )}
         </>
@@ -124,7 +130,7 @@ function EngineBody({ engine, status, onRecheck, onOpenInstall }: EngineConnectP
             <li>{t('engineStepOpenTerminal')}</li>
             <li>
               {t('engineStepRunCommand')}
-              <CopyCommand command={engine.signInCommand} />
+              <CopyCommand command={engine.signInCommand} onCopy={onCopy} />
             </li>
             <li>{t('engineStepSignIn')}</li>
           </ol>
@@ -138,7 +144,7 @@ function EngineBody({ engine, status, onRecheck, onOpenInstall }: EngineConnectP
           <p className="engine-state">{t('engineOldVersion')}</p>
           <Version version={version} />
           <p className="sand">{t('engineUpdateHint')}</p>
-          <CopyCommand command={engine.updateCommand} />
+          <CopyCommand command={engine.updateCommand} onCopy={onCopy} />
           <div className="engine-actions">{recheck}</div>
         </>
       );
@@ -168,10 +174,12 @@ interface CopyCommandProps {
   copyLabel?: MessageKey;
   done?: MessageKey;
   failed?: MessageKey;
+  onCopy?: ((text: string) => Promise<boolean>) | undefined;
 }
 
 function CopyCommand({
   command,
+  onCopy: copyText,
   copyLabel = 'engineCopy',
   done = 'engineCopied',
   failed = 'engineCopyFailed',
@@ -181,8 +189,12 @@ function CopyCommand({
   const [copy, setCopy] = useState<'idle' | 'done' | 'failed'>('idle');
 
   const onCopy = () => {
-    void navigator.clipboard.writeText(command).then(
-      () => setCopy('done'),
+    if (!copyText) {
+      setCopy('failed');
+      return;
+    }
+    void copyText(command).then(
+      (ok) => setCopy(ok === true ? 'done' : 'failed'),
       () => setCopy('failed'),
     );
   };
