@@ -211,21 +211,27 @@ export class PolicyEngine {
     clearTimeout(pending.timer);
   }
 
-  /** Both rows or neither: a status without its approval row would be an unexplained decision. */
+  /**
+   * Both rows or neither: a status without its approval row would be an unexplained decision.
+   * A SAVEPOINT, not BEGIN, so a caller's open transaction is joined rather than broken: BEGIN
+   * inside one throws, and a ROLLBACK here would undo the caller's work too.
+   */
   #write(toolRunId: string, outcome: ApprovalOutcome, by: ApprovalDecider): void {
     const at = this.#stamp();
-    this.#db.exec('BEGIN');
+    this.#db.exec('SAVEPOINT policy_write');
     try {
       this.#db.prepare('UPDATE tool_run SET status = ?, updated_at = ? WHERE id = ?').run(outcome, at, toolRunId);
       this.#db
         .prepare('INSERT INTO approval (id, tool_run_id, decision, decided_by, decided_at) VALUES (?, ?, ?, ?, ?)')
         .run(this.#newId(), toolRunId, outcome, by, at);
-      this.#db.exec('COMMIT');
+      this.#db.exec('RELEASE policy_write');
     } catch (err) {
       try {
-        this.#db.exec('ROLLBACK');
+        // Undo only this write, then close the savepoint; an outer transaction stays open.
+        this.#db.exec('ROLLBACK TO policy_write');
+        this.#db.exec('RELEASE policy_write');
       } catch {
-        // No open transaction left to roll back.
+        // Savepoint already gone: nothing of ours left to undo.
       }
       throw err;
     }

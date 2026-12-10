@@ -228,4 +228,35 @@ describe('PolicyEngine v0', () => {
     await policy.decide(ap, 'approve');
     expect(all('SELECT status FROM tool_run')).toEqual([{ status: 'pending' }]);
   });
+
+  it('joins a transaction the caller already has open instead of committing or rolling it back', async () => {
+    const policy = make();
+    const ap = policy.requestApproval(RUN, shellApproval);
+    db.exec('BEGIN');
+    db.prepare("UPDATE run SET status = 'done' WHERE id = ?").run(RUN2);
+
+    await expect(policy.decide(ap, 'approve')).resolves.toBe('approved');
+    expect(all('SELECT status FROM run WHERE id = ?', RUN2)).toEqual([{ status: 'done' }]);
+    db.exec('ROLLBACK');
+
+    // The caller's rollback undoes both its own work and the decision written inside it.
+    expect(all('SELECT status FROM run WHERE id = ?', RUN2)).toEqual([{ status: 'running' }]);
+    expect(all('SELECT status FROM tool_run')).toEqual([{ status: 'pending' }]);
+    expect(all('SELECT * FROM approval')).toEqual([]);
+  });
+
+  it('a failed write inside an open transaction undoes only its own rows and leaves the caller\'s work', async () => {
+    const policy = make();
+    const ap = policy.requestApproval(RUN, shellApproval);
+    db.exec('BEGIN');
+    db.prepare("UPDATE run SET status = 'done' WHERE id = ?").run(RUN2);
+    db.exec('DROP TABLE approval');
+
+    await expect(policy.decide(ap, 'approve')).resolves.toBe('denied');
+    expect(all('SELECT status FROM tool_run')).toEqual([{ status: 'pending' }]);
+    db.exec('COMMIT');
+
+    expect(all('SELECT status FROM run WHERE id = ?', RUN2)).toEqual([{ status: 'done' }]);
+    expect(sent.map((x) => x.input)).toEqual([{ type: 'approval_decision', approvalId: 'ap-shell', decision: 'deny' }]);
+  });
 });
