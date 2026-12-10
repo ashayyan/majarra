@@ -1,0 +1,147 @@
+<#
+  Trial T2: drive Notepad through Windows UI Automation, enter Arabic text,
+  read it back, and fail (exit 1) unless the read-back matches exactly.
+
+  Two input methods are tried independently so we learn which one Majarra
+  can rely on:
+    A. ValuePattern.SetValue        (no keyboard, no focus needed)
+    B. SendInput KEYEVENTF_UNICODE  (real typing, needs foreground focus)
+
+  Writes a JSON result file and prints a short summary. Read-only on disk
+  except for the result file; the Notepad window is closed without saving.
+#>
+param(
+  [string]$OutFile = "t2-result.json",
+  [string]$Expected = "مرحبا من مجرة ١٢٣ - Majarra 123"
+)
+
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+
+Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public static class UniInput {
+  [StructLayout(LayoutKind.Sequential)] struct KEYBDINPUT { public ushort wVk; public ushort wScan; public uint dwFlags; public uint time; public IntPtr dwExtraInfo; }
+  [StructLayout(LayoutKind.Sequential)] struct MOUSEINPUT { public int dx; public int dy; public uint mouseData; public uint dwFlags; public uint time; public IntPtr dwExtraInfo; }
+  [StructLayout(LayoutKind.Explicit)] struct UNION { [FieldOffset(0)] public MOUSEINPUT mi; [FieldOffset(0)] public KEYBDINPUT ki; }
+  [StructLayout(LayoutKind.Sequential)] struct INPUT { public uint type; public UNION u; }
+  [DllImport("user32.dll", SetLastError=true)] static extern uint SendInput(uint n, INPUT[] inputs, int size);
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+  const uint INPUT_KEYBOARD = 1, KEYEVENTF_UNICODE = 0x0004, KEYEVENTF_KEYUP = 0x0002;
+  public static uint Type(string s) {
+    var list = new INPUT[s.Length * 2];
+    for (int i = 0; i < s.Length; i++) {
+      list[2*i].type = INPUT_KEYBOARD;   list[2*i].u.ki.wScan = s[i];   list[2*i].u.ki.dwFlags = KEYEVENTF_UNICODE;
+      list[2*i+1].type = INPUT_KEYBOARD; list[2*i+1].u.ki.wScan = s[i]; list[2*i+1].u.ki.dwFlags = KEYEVENTF_UNICODE | KEYEVENTF_KEYUP;
+    }
+    return SendInput((uint)list.Length, list, Marshal.SizeOf(typeof(INPUT)));
+  }
+}
+"@
+
+$A = [System.Windows.Automation.AutomationElement]
+$CT = [System.Windows.Automation.ControlType]
+$Scope = [System.Windows.Automation.TreeScope]
+
+function Find-NotepadWindow([int]$timeoutSec = 30) {
+  $cond = New-Object System.Windows.Automation.PropertyCondition($A::ClassNameProperty, 'Notepad')
+  $deadline = (Get-Date).AddSeconds($timeoutSec)
+  while ((Get-Date) -lt $deadline) {
+    $w = $A::RootElement.FindFirst($Scope::Children, $cond)
+    if ($w) { return $w }
+    Start-Sleep -Milliseconds 250
+  }
+  throw "Notepad window not found within $timeoutSec s"
+}
+
+function Find-TextArea($win) {
+  foreach ($t in @($CT::Document, $CT::Edit)) {
+    $c = New-Object System.Windows.Automation.PropertyCondition($A::ControlTypeProperty, $t)
+    $e = $win.FindFirst($Scope::Descendants, $c)
+    if ($e) { return $e }
+  }
+  throw "No Document/Edit control inside Notepad"
+}
+
+function Read-Text($el) {
+  $p = $null
+  if ($el.TryGetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern, [ref]$p)) {
+    return @{ via = 'TextPattern'; text = $p.DocumentRange.GetText(-1) }
+  }
+  if ($el.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$p)) {
+    return @{ via = 'ValuePattern'; text = $p.Current.Value }
+  }
+  return @{ via = 'none'; text = $null }
+}
+
+function Normalize([string]$s) { if ($null -eq $s) { return $null }; return ($s -replace "`r", '' ).TrimEnd("`n") }
+
+$result = [ordered]@{
+  os = [System.Environment]::OSVersion.VersionString
+  runner = $env:ImageOS
+  expected = $Expected
+  methods = @()
+}
+
+$sw = [System.Diagnostics.Stopwatch]::StartNew()
+Start-Process notepad.exe | Out-Null
+$win = Find-NotepadWindow
+$area = Find-TextArea $win
+$result.launch_ms = $sw.ElapsedMilliseconds
+$result.window_name = $win.Current.Name
+$result.text_control = @{ class = $area.Current.ClassName; type = $area.Current.ControlType.ProgrammaticName }
+
+# A. ValuePattern.SetValue
+$m = [ordered]@{ name = 'ValuePattern.SetValue' }
+try {
+  $vp = $null
+  if ($area.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$vp) -and -not $vp.Current.IsReadOnly) {
+    $t0 = $sw.ElapsedMilliseconds
+    $vp.SetValue($Expected)
+    Start-Sleep -Milliseconds 300
+    $r = Read-Text $area
+    $m.ms = $sw.ElapsedMilliseconds - $t0
+    $m.read_via = $r.via
+    $m.read_back = $r.text
+    $m.pass = ((Normalize $r.text) -eq $Expected)
+  } else { $m.pass = $false; $m.error = 'ValuePattern missing or read-only' }
+} catch { $m.pass = $false; $m.error = $_.Exception.Message }
+$result.methods += $m
+
+# B. SendInput unicode typing (clear first)
+$m = [ordered]@{ name = 'SendInput.Unicode' }
+try {
+  $vp = $null
+  if ($area.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$vp) -and -not $vp.Current.IsReadOnly) { $vp.SetValue('') }
+  $hwnd = [IntPtr]$win.Current.NativeWindowHandle
+  [UniInput]::SetForegroundWindow($hwnd) | Out-Null
+  $area.SetFocus()
+  Start-Sleep -Milliseconds 300
+  $t0 = $sw.ElapsedMilliseconds
+  $sent = [UniInput]::Type($Expected)
+  Start-Sleep -Milliseconds 800
+  $r = Read-Text $area
+  $m.ms = $sw.ElapsedMilliseconds - $t0
+  $m.events_sent = $sent
+  $m.read_via = $r.via
+  $m.read_back = $r.text
+  $m.pass = ((Normalize $r.text) -eq $Expected)
+} catch { $m.pass = $false; $m.error = $_.Exception.Message }
+$result.methods += $m
+
+# Close without saving: kill every Notepad we may have started.
+Get-Process notepad -ErrorAction SilentlyContinue | Stop-Process -Force
+$result.total_ms = $sw.ElapsedMilliseconds
+$result.pass = [bool](@($result.methods | Where-Object { $_.pass }).Count -gt 0)
+
+$json = $result | ConvertTo-Json -Depth 6
+[System.IO.File]::WriteAllText((Join-Path (Get-Location) $OutFile), $json, (New-Object System.Text.UTF8Encoding($false)))
+Write-Output $json
+if ($env:GITHUB_STEP_SUMMARY) {
+  $lines = @("### T2 UIA Notepad ($($result.runner))", "", "| Method | Pass | ms | Read via | Error |", "|---|---|---|---|---|")
+  foreach ($x in $result.methods) { $lines += "| $($x.name) | $($x.pass) | $($x.ms) | $($x.read_via) | $($x.error) |" }
+  $lines += "", "Control: $($result.text_control.class) / $($result.text_control.type). Launch $($result.launch_ms) ms."
+  [System.IO.File]::AppendAllText($env:GITHUB_STEP_SUMMARY, ($lines -join "`n") + "`n", (New-Object System.Text.UTF8Encoding($false)))
+}
+if (-not $result.pass) { exit 1 }

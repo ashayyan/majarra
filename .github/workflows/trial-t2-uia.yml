@@ -1,0 +1,29 @@
+name: trial-t2-uia
+
+on:
+  push:
+    branches: ['trial/**']
+    paths: ['packages/uia/trial/**', '.github/workflows/trial-t2-uia.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  uia-notepad:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: UIA Notepad Arabic round-trip
+        shell: pwsh
+        run: ./packages/uia/trial/uia-notepad.ps1 -OutFile "t2-result-${{ matrix.os }}.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: t2-${{ matrix.os }}
+          path: t2-result-*.json
