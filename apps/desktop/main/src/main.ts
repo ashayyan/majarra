@@ -1,6 +1,17 @@
-import { app, BrowserWindow, dialog, ipcMain, protocol, session, shell, type IpcMainInvokeEvent } from 'electron';
+import {
+  app,
+  BrowserWindow,
+  clipboard,
+  dialog,
+  ipcMain,
+  protocol,
+  session,
+  shell,
+  type IpcMainInvokeEvent,
+} from 'electron';
 import path from 'node:path';
 import { FakeEngine, Orchestrator, detectInstalledClaude } from '@majarra/core';
+import { registerClipboardHandler } from './clipboard.js';
 import { createWindowOpenHandler } from './external-links.js';
 import { createE2eEngine } from './fake-script.js';
 import { createDefaultHandlers } from './handlers.js';
@@ -155,6 +166,8 @@ if (!app.requestSingleInstanceLock()) {
       ),
       isTrustedSender,
     );
+    // Copy buttons: plain text through main, since the session denies clipboard permissions.
+    registerClipboardHandler(ipcMain, (text) => clipboard.writeText(text), isTrustedSender);
     await createMainWindow(root, log);
   });
 

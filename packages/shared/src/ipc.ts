@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { IpcChannelName } from './channels.js';
+import { MAX_CLIPBOARD_TEXT, type IpcChannelName } from './channels.js';
 import type { IpcResponses } from './thread.js';
 
 /** Upper bounds keep a misbehaving renderer from pushing huge payloads into main. */
@@ -86,4 +86,26 @@ export function parseIpcRequest(channel: unknown, payload: unknown): IpcParseRes
     };
   }
   return { ok: true, channel, payload: result.data } as IpcParseResult;
+}
+
+const clipboardWriteSchema = z.strictObject({ text: z.string().min(1).max(MAX_CLIPBOARD_TEXT) });
+
+export type ClipboardWriteParseResult =
+  | { ok: true; text: string }
+  | { ok: false; error: { code: 'INVALID_PAYLOAD'; message: string; issues: IpcIssue[] } };
+
+/** Validate a clipboard.writeText request. Never throws; errors never carry the text. */
+export function parseClipboardWrite(payload: unknown): ClipboardWriteParseResult {
+  const result = clipboardWriteSchema.safeParse(payload);
+  if (!result.success) {
+    return {
+      ok: false,
+      error: {
+        code: 'INVALID_PAYLOAD',
+        message: 'Invalid payload for clipboard.writeText',
+        issues: result.error.issues.map((issue) => ({ path: issue.path.join('.'), code: issue.code })),
+      },
+    };
+  }
+  return { ok: true, text: result.data.text };
 }

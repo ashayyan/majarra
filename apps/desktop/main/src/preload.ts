@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
+import { CLIPBOARD_WRITE_CHANNEL } from '@majarra/shared/channels';
 import { createRendererApi } from './preload-api.js';
 
 contextBridge.exposeInMainWorld(
@@ -13,5 +14,6 @@ contextBridge.exposeInMainWorld(
         ipcRenderer.removeListener(channel, fn);
       };
     },
+    (payload) => ipcRenderer.invoke(CLIPBOARD_WRITE_CHANNEL, payload),
   ),
 );

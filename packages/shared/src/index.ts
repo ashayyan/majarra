@@ -4,7 +4,9 @@ export {
   IPC_CHANNELS,
   ipcRequestSchemas,
   isIpcChannel,
+  parseClipboardWrite,
   parseIpcRequest,
+  type ClipboardWriteParseResult,
   type IpcChannel,
   type IpcErrorCode,
   type IpcIssue,
@@ -14,8 +16,10 @@ export {
 } from './ipc.js';
 
 export {
+  CLIPBOARD_WRITE_CHANNEL,
   IPC_CHANNEL_NAMES,
   IPC_PUSH_CHANNEL_NAMES,
+  MAX_CLIPBOARD_TEXT,
   RUN_EVENT_CHANNEL,
   isIpcChannelName,
   isIpcPushChannelName,
