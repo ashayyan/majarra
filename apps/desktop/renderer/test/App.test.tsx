@@ -1,0 +1,72 @@
+import { describe, expect, it } from 'vitest';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { App } from '../src/App';
+import { THEME_KEY } from '../src/theme';
+
+describe('App shell', () => {
+  it('renders the Arabic shell landmarks', () => {
+    render(<App />);
+    expect(screen.getByRole('banner')).toBeInTheDocument();
+    expect(screen.getByRole('main')).toBeInTheDocument();
+    const nav = screen.getByRole('navigation', { name: 'البوتات' });
+    expect(nav).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: /مجرة/ })).toBeInTheDocument();
+  });
+
+  it('shows the empty state with one primary action', () => {
+    render(<App />);
+    const main = screen.getByRole('main');
+    expect(within(main).getByText('ما عندك بوتات بعد.')).toBeInTheDocument();
+    expect(within(main).getByRole('button', { name: 'أضف أول بوت' })).toBeInTheDocument();
+  });
+
+  it('sets dark theme on the root by default', () => {
+    render(<App />);
+    expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
+    expect(screen.getByRole('button', { name: 'الوضع الفاتح' })).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('switches to light theme and remembers it', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole('button', { name: 'الوضع الفاتح' }));
+    expect(document.documentElement).toHaveAttribute('data-theme', 'light');
+    expect(screen.getByRole('button', { name: 'الوضع الفاتح' })).toHaveAttribute('aria-pressed', 'true');
+    expect(localStorage.getItem(THEME_KEY)).toBe('light');
+  });
+
+  it('theme toggle works from the keyboard', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    const toggle = screen.getByRole('button', { name: 'الوضع الفاتح' });
+    toggle.focus();
+    await user.keyboard('{Enter}');
+    expect(document.documentElement).toHaveAttribute('data-theme', 'light');
+    await user.keyboard(' ');
+    expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
+  });
+
+  it('starts in the saved theme', () => {
+    localStorage.setItem(THEME_KEY, 'light');
+    render(<App />);
+    expect(document.documentElement).toHaveAttribute('data-theme', 'light');
+  });
+
+  it('shows the KPI number in the pixel number style with its label', () => {
+    render(<App />);
+    const kpi = screen.getByRole('group', { name: 'رسائل اليوم' });
+    const value = within(kpi).getByText('0');
+    expect(value).toHaveClass('num-pixel');
+  });
+});
+
+describe('Add first bot (bot editor not wired yet)', () => {
+  it('is marked unavailable and explains why, instead of doing nothing silently', () => {
+    render(<App />);
+    const btn = screen.getByRole('button', { name: 'أضف أول بوت' });
+    expect(btn).toHaveAttribute('aria-disabled', 'true');
+    expect(btn).toHaveAccessibleDescription('إضافة البوتات قريبًا.');
+    expect(screen.getByText('إضافة البوتات قريبًا.')).toBeVisible();
+  });
+});
