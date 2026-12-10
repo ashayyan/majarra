@@ -7,5 +7,13 @@
   "addFirstBot": "أضف أول بوت",
   "lightMode": "الوضع الفاتح",
   "messagesToday": "رسائل اليوم",
-  "suhailGreeting": "أنا سهيل. أدلّك على الطريق."
+  "suhailGreeting": "أنا سهيل. أدلّك على الطريق.",
+  "kpiNoValue": "لا توجد قيمة",
+  "kpiNoValueMark": "؟",
+  "threadsNav": "المحادثات",
+  "threadsLoading": "نجيب المحادثات…",
+  "threadsEmpty": "ما فيه محادثات بعد.",
+  "threadsError": "ما قدرنا نجيب المحادثات.",
+  "threadsUnavailable": "المحادثات تظهر داخل التطبيق فقط.",
+  "retry": "حاول مرة ثانية"
 }

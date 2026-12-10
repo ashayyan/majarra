@@ -1,0 +1,95 @@
+import { useCallback, useEffect, useId, useState } from 'react';
+import { listThreads, type MajarraBridge, type ThreadSummary } from './bridge';
+import { useLocale, useT, type Locale } from './i18n';
+
+type State =
+  | { kind: 'loading' }
+  | { kind: 'ready'; threads: ThreadSummary[] }
+  | { kind: 'error' }
+  | { kind: 'unavailable' };
+
+const DATE_FORMAT: Record<Locale, Intl.DateTimeFormat> = {
+  ar: new Intl.DateTimeFormat('ar-u-nu-latn', { dateStyle: 'medium', timeStyle: 'short' }),
+  en: new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' }),
+};
+
+function formatWhen(iso: string, locale: Locale): string {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? iso : DATE_FORMAT[locale].format(date);
+}
+
+export function ThreadList({ bridge }: { bridge: MajarraBridge | null }) {
+  const t = useT();
+  const locale = useLocale();
+  const headingId = useId();
+  const [attempt, setAttempt] = useState(0);
+  // The answer is stored with the request it belongs to, so a new bridge or a retry
+  // reads as loading until its own answer arrives (no setState inside the effect body).
+  const [answer, setAnswer] = useState<{ bridge: MajarraBridge; attempt: number; state: State } | null>(null);
+
+  useEffect(() => {
+    if (!bridge) return;
+    let live = true;
+    void listThreads(bridge).then((result) => {
+      if (!live) return;
+      setAnswer({
+        bridge,
+        attempt,
+        state: result.ok ? { kind: 'ready', threads: result.threads } : { kind: 'error' },
+      });
+    });
+    return () => {
+      live = false;
+    };
+  }, [bridge, attempt]);
+
+  const state: State = !bridge
+    ? { kind: 'unavailable' }
+    : answer && answer.bridge === bridge && answer.attempt === attempt
+      ? answer.state
+      : { kind: 'loading' };
+
+  const retry = useCallback(() => setAttempt((n) => n + 1), []);
+
+  return (
+    <section className="card threads" aria-labelledby={headingId} aria-busy={state.kind === 'loading'}>
+      <h2 id={headingId} className="section-title">
+        {t('threadsNav')}
+      </h2>
+
+      {state.kind === 'loading' && (
+        <p role="status" className="muted">
+          {t('threadsLoading')}
+        </p>
+      )}
+
+      {state.kind === 'unavailable' && <p className="muted">{t('threadsUnavailable')}</p>}
+
+      {state.kind === 'error' && (
+        <div role="alert" className="threads-error">
+          <p className="sand">{t('threadsError')}</p>
+          <button type="button" className="btn btn-ghost" onClick={retry}>
+            {t('retry')}
+          </button>
+        </div>
+      )}
+
+      {state.kind === 'ready' && state.threads.length === 0 && <p className="muted">{t('threadsEmpty')}</p>}
+
+      {state.kind === 'ready' && state.threads.length > 0 && (
+        <ul className="thread-list" aria-labelledby={headingId}>
+          {state.threads.map((thread) => (
+            <li key={thread.id} className="thread-item">
+              <span className="thread-title" dir="auto" data-testid="thread-title">
+                {thread.title}
+              </span>
+              <time className="thread-time muted small" dateTime={thread.updatedAt}>
+                {formatWhen(thread.updatedAt, locale)}
+              </time>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}

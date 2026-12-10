@@ -7,5 +7,13 @@
   "addFirstBot": "Add your first bot",
   "lightMode": "Light mode",
   "messagesToday": "Messages today",
-  "suhailGreeting": "I'm Suhail. I'll show you the way."
+  "suhailGreeting": "I'm Suhail. I'll show you the way.",
+  "kpiNoValue": "No value",
+  "kpiNoValueMark": "?",
+  "threadsNav": "Conversations",
+  "threadsLoading": "Loading conversations…",
+  "threadsEmpty": "No conversations yet.",
+  "threadsError": "Couldn't load conversations.",
+  "threadsUnavailable": "Conversations only show inside the app.",
+  "retry": "Try again"
 }

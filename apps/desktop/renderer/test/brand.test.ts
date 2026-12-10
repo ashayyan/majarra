@@ -38,10 +38,23 @@ describe('brand and RTL rules (BRAND.md §3, §4, §7)', () => {
     expect(app).not.toMatch(physical);
   });
 
+  it('sizes pixel numbers 36px main and 24px secondary (BRAND.md §4, CI run 48476064589)', () => {
+    const sizeOf = (selector: string) => {
+      const rule = app.match(new RegExp(`${selector.replace('.', '\\.')}\\s*{[^}]*}`))?.[0] ?? '';
+      return Number(rule.match(/font-size:\s*(\d+)px/)?.[1]);
+    };
+    expect(sizeOf('.num-pixel--main')).toBe(36);
+    expect(sizeOf('.num-pixel--secondary')).toBe(24);
+  });
+
   it('never sets digits under 24px in a pixel font', () => {
-    const rule = app.match(/\.num-pixel\s*{[^}]*}/)?.[0] ?? '';
-    const size = Number(rule.match(/font-size:\s*(\d+)px/)?.[1]);
-    expect(size).toBeGreaterThanOrEqual(24);
+    const rules = app.match(/\.num-pixel[\w-]*\s*{[^}]*}/g) ?? [];
+    expect(rules.length).toBeGreaterThan(0);
+    for (const rule of rules) {
+      for (const m of rule.matchAll(/font-size:\s*(\d+)px/g)) {
+        expect(Number(m[1]), rule).toBeGreaterThanOrEqual(24);
+      }
+    }
   });
 
   it('stops animation for reduced motion', () => {
