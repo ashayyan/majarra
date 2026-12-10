@@ -86,6 +86,9 @@ input{width:100%;font:16px var(--f-ui);padding:8px 12px;background:var(--night);
       <div style="font-size:12px"><span class="k">12px</span><span dir="ltr">0123456789 1,280 $0.84 17:05</span></div>
       <div style="font-size:14px"><span class="k">14px</span><span dir="ltr">0123456789 1,280 $0.84 17:05</span></div>
       <div style="font-size:16px"><span class="k">16px</span><span dir="ltr">0123456789 1,280 $0.84 17:05</span></div>
+      <div style="font-size:20px"><span class="k">20px</span><span dir="ltr">0123456789 1,280 $0.84 17:05</span></div>
+      <div style="font-size:24px"><span class="k">24px</span><span dir="ltr">0123456789 1,280 $0.84 17:05</span></div>
+      <div style="font:400 12px var(--f-ui);font-variant-numeric:tabular-nums"><span class="k">Plex 12</span><span dir="ltr">0123456789 1,280 $0.84 17:05</span></div>
     </section>
   </main>
 </div>
@@ -126,7 +129,7 @@ window.__t3=async function(){
     horizontalOverflow:root.scrollWidth>innerWidth, scrollWidth:root.scrollWidth,
     sidebarOnRight: innerWidth>600 ? ar.left>=mr.right-1 : null,
     titleFont:getComputedStyle(document.getElementById('title')).fontFamily,
-    digits12:digitDistances(12), digits14:digitDistances(14),
+    digits:Object.fromEntries([12,14,16,20,24,36].map(px=>[px,digitDistances(px)])),
     digitsRect:{x:Math.floor(r.x),y:Math.floor(r.y),width:Math.ceil(r.width),height:Math.ceil(r.height)}
   };
 };
