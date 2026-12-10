@@ -12,12 +12,12 @@ IDs: P<phase>-<owner letter><n>. B = Backend, F = Frontend, Q = QA, R = Reviewer
 
 ## Open trial follow-ups (before or alongside Phase 0)
 
-| ID | Owner | Task | Done when | Needs |
-|---|---|---|---|---|
-| T-B1 | Backend | Re-run Codex `app-server --stdio` on a signed-in machine | docs/trials/T1.md records a streamed turn with usage and one approval request | – |
-| T-B2 | Backend | One FlaUI UIA3 run against Notepad (Server 2022 runner) | T2.md says whether native COM reads/writes Notepad text | – |
-| T-Q1 | QA | Install the T4 NSIS build as a non-admin user | T4.md records a non-admin install result (clean VM or Ahmad's PC) | – |
-| T-R1 | Reviewer | Merge verdict on `trial/t1-t2`, `trial/t3`, `trial/t4` | Each branch: docs merged to main, trial workflows not merged | – |
+| ID | Owner | Task | Done when | Needs | Status |
+|---|---|---|---|---|---|
+| T-B1 | Backend | Re-run Codex `app-server --stdio` on a signed-in machine | docs/trials/T1.md records a streamed turn with usage and one approval request | – | parked: needs a machine where Codex is already signed in (we never read tokens); blocks only P3-B1 |
+| T-B2 | Backend | One FlaUI UIA3 run against Notepad (Server 2022 runner) | T2.md says whether native COM reads/writes Notepad text | – | done: FlaUI UIA3 read and wrote the Arabic test text 31/31 chars, PowerShell 7 and 5.1 (run 48473433208) |
+| T-Q1 | QA | Install the T4 NSIS build as a non-admin user | T4.md records a non-admin install result (clean VM or Ahmad's PC) | – | done: per-user install and launch as a standard user, no admin prompt, HKCU only (run 48474967772); window display and uninstall still need Ahmad's PC |
+| T-R1 | Reviewer | Merge verdict on `trial/t1-t2`, `trial/t3`, `trial/t4` | Each branch: docs merged to main, trial workflows not merged | – | done: docs merged in c43f0d2 |
 
 ---
 
@@ -131,7 +131,7 @@ Exit: installer on a clean Windows VM; unsigned with SmartScreen note until Ahma
 ---
 
 ## Start now (no blockers)
-- Backend: P0-B1, then P0-B2 → P0-B6; T-B1, T-B2 in parallel.
+- Backend: P0-B1, then P0-B2 → P0-B6; T-B2 done, T-B1 parked.
 - Frontend: P0-F1 once P0-B3 lands (can prototype the shell on a branch meanwhile).
-- QA: P0-Q1 as soon as P0-B1 merges; T-Q1.
-- Reviewer: T-R1.
+- QA: P0-Q1 as soon as P0-B1 merges; T-Q1 done.
+- Reviewer: T-R1 done; gates every PR.
