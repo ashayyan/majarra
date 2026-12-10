@@ -1,0 +1,134 @@
+import { expect, test, type Page } from '@playwright/test';
+
+// P1-F4b: the connect screen against engine.detect, with the IPC stubbed at the preload
+// boundary. A fake window.majarra answers engine.detect with each state, so the real
+// renderer build runs its real code path: bridge, detect, card, openExternal.
+
+const STATES = ['not_installed', 'signed_out', 'ready', 'unsupported_version'] as const;
+type State = (typeof STATES)[number];
+const INSTALL_URL = 'https://docs.claude.com/en/docs/claude-code/setup';
+
+interface StubOptions {
+  state: State;
+  version?: string;
+  /** false: the preload predates openExternal. */
+  openExternal?: boolean;
+}
+
+async function stubPreload(page: Page, options: StubOptions): Promise<void> {
+  await page.addInitScript((o: StubOptions) => {
+    const calls: { channel: string; payload: unknown }[] = [];
+    const opened: string[] = [];
+    const api: Record<string, unknown> = {
+      channels: ['app.ping', 'engine.detect', 'thread.list', 'thread.create', 'thread.get', 'thread.send'],
+      invoke: async (channel: string, payload: unknown) => {
+        calls.push({ channel, payload });
+        if (channel === 'engine.detect') {
+          return { ok: true, data: o.version ? { state: o.state, version: o.version } : { state: o.state } };
+        }
+        if (channel === 'thread.list') return { ok: true, data: [] };
+        return { ok: false, error: { code: 'NOT_IMPLEMENTED', message: 'stub' } };
+      },
+      onRunEvent: () => () => {},
+    };
+    if (o.openExternal !== false) {
+      api.openExternal = async (url: string) => {
+        opened.push(url);
+        return url.startsWith('https://') ? { ok: true, data: null } : { ok: false, error: { code: 'FORBIDDEN_URL' } };
+      };
+    }
+    Object.assign(window, { majarra: Object.freeze(api), __stub: { calls, opened } });
+  }, options);
+}
+
+const gate = (page: Page) => page.getByTestId('engine-gate');
+const card = (page: Page) => page.getByRole('region', { name: 'Claude Code' });
+
+for (const theme of ['dark', 'light'] as const) {
+  for (const width of [1280, 360]) {
+    for (const state of STATES) {
+      test(`connect ${state} ${theme} ${width}px: rtl, no sideways scroll, no secret field`, async ({ page }, info) => {
+        await page.addInitScript((t) => localStorage.setItem('majarra.theme', t), theme);
+        await stubPreload(page, { state, version: state === 'unsupported_version' ? '0.9.3' : '2.1.0' });
+        await page.setViewportSize({ width, height: 800 });
+        await page.goto('/');
+
+        await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+        await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+        await expect(gate(page)).toHaveAttribute('aria-busy', 'false');
+
+        const calls = await page.evaluate(() => (window as unknown as { __stub: { calls: { channel: string }[] } }).__stub.calls);
+        expect(calls.filter((c) => c.channel === 'engine.detect')).toHaveLength(1);
+
+        if (state === 'ready') {
+          await expect(card(page)).toHaveCount(0);
+        } else {
+          await expect(card(page)).toBeVisible();
+          // RTL: the card's start edge is its right edge.
+          const box = await card(page).boundingBox();
+          const main = await page.locator('main').boundingBox();
+          expect(box && main && Math.abs(box.x + box.width - (main.x + main.width)) < 2).toBe(true);
+        }
+
+        await page.evaluate(async () => {
+          await document.fonts.ready;
+        });
+        const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+        expect(overflow).toBeLessThanOrEqual(0);
+
+        // No password or token field anywhere; the only text field is the chat composer.
+        await expect(page.locator('input[type="password"]')).toHaveCount(0);
+        await expect(gate(page).locator('input, textarea, [contenteditable]')).toHaveCount(0);
+        await expect(page.locator('input, textarea, [contenteditable]')).toHaveCount(1);
+
+        await page.screenshot({ path: info.outputPath(`connect-${state}-${theme}-${width}.png`), fullPage: true });
+      });
+    }
+  }
+}
+
+test('install link opens the vendor page through the preload, not a window', async ({ page }) => {
+  await stubPreload(page, { state: 'not_installed' });
+  await page.goto('/');
+  const popups: string[] = [];
+  page.on('popup', (p) => popups.push(p.url()));
+  await page.getByRole('link', { name: 'افتح صفحة التثبيت' }).click();
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { __stub: { opened: string[] } }).__stub.opened))
+    .toEqual([INSTALL_URL]);
+  expect(popups).toEqual([]);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+test('without openExternal in the preload, the card shows the link to copy', async ({ page }) => {
+  await stubPreload(page, { state: 'not_installed', openExternal: false });
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto('/');
+  await page.getByRole('link', { name: 'افتح صفحة التثبيت' }).click();
+  await expect(page.getByRole('alert')).toContainText('انسخ الرابط');
+  await expect(page.getByText(INSTALL_URL)).toHaveAttribute('dir', 'ltr');
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+});
+
+test('check again asks main a second time and clears the card once ready', async ({ page }) => {
+  await page.addInitScript(() => {
+    const answers = [{ state: 'signed_out' }, { state: 'ready', version: '2.1.0' }];
+    Object.assign(window, {
+      majarra: {
+        channels: ['app.ping', 'engine.detect', 'thread.list', 'thread.create', 'thread.get', 'thread.send'],
+        invoke: async (channel: string) =>
+          channel === 'engine.detect'
+            ? { ok: true, data: answers.shift() ?? { state: 'ready' } }
+            : channel === 'thread.list'
+              ? { ok: true, data: [] }
+              : { ok: false, error: { code: 'NOT_IMPLEMENTED', message: 'stub' } },
+        onRunEvent: () => () => {},
+      },
+    });
+  });
+  await page.goto('/');
+  await expect(card(page)).toBeVisible();
+  await page.getByRole('button', { name: 'تحقّق مرة ثانية' }).click();
+  await expect(card(page)).toHaveCount(0);
+});

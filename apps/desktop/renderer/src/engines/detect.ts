@@ -1,7 +1,7 @@
 /**
  * Local typed stub for engine detection (P1-F4a). The names mirror packages/shared
  * (ENGINE_DETECT_STATES, EngineDetectResult from P1-B1); test/EngineConnect.test.tsx fails if
- * they drift. P1-F4b swaps this stub for engine.detect over IPC.
+ * they drift. P1-F4b reads the real answer over IPC in api.ts; stubDetect stays for previews.
  */
 export const ENGINE_DETECT_STATES = ['not_installed', 'signed_out', 'ready', 'unsupported_version'] as const;
 export type EngineDetectState = (typeof ENGINE_DETECT_STATES)[number];

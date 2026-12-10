@@ -69,5 +69,9 @@
   "runErrNetwork": "The connection dropped. Check the internet and try again.",
   "runErrCrashed": "The program stopped suddenly. Try again.",
   "runErrInvalidOutput": "We got a reply we can't read. Try again.",
-  "runErrUnknown": "Something unexpected went wrong. Try again."
+  "runErrUnknown": "Something unexpected went wrong. Try again.",
+  "engineOpenFailed": "We couldn't open your browser. Copy the link and open it yourself:",
+  "engineCopyLink": "Copy the link",
+  "engineLinkCopied": "Link copied.",
+  "engineLinkCopyFailed": "We couldn't copy. Select the link and copy it yourself."
 }

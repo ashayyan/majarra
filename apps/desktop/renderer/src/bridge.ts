@@ -8,6 +8,7 @@
  */
 export const BRIDGE_CHANNELS = Object.freeze([
   'app.ping',
+  'engine.detect',
   'thread.list',
   'thread.create',
   'thread.get',
@@ -18,6 +19,7 @@ export type BridgeChannel = (typeof BRIDGE_CHANNELS)[number];
 
 export interface BridgeRequests {
   'app.ping': { nonce?: string };
+  'engine.detect': Record<string, never>;
   'thread.list': Record<string, never>;
   'thread.create': { title: string };
   'thread.get': { threadId: string };
@@ -33,6 +35,12 @@ export interface MajarraBridge {
    * Returns the unsubscribe function. Optional so an older preload still loads the shell.
    */
   onRunEvent?(listener: (payload: unknown) => void): () => void;
+  /**
+   * Open an https vendor page in the person's default browser (Backend's main-side
+   * shell.openExternal behind an https-only allowlist). Resolves to the usual { ok } envelope.
+   * Optional: until the preload has it, the connect screen shows the address to copy instead.
+   */
+  openExternal?(url: string): Promise<unknown>;
 }
 
 /** Same shape as ThreadSummary in @majarra/shared. Timestamps are ISO 8601 UTC. */
