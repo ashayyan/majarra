@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="ar" dir="rtl" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>مجرة · لوحة الهوية</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600&family=Readex+Pro:wght@500;700&family=Pixelify+Sans:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --night:#0B0A1A; --surface:#17142E; --raised:#231E42; --line:#3A3264;
+  --canopus:#FFF4D6; --sand:#D9CBB0; --muted:#A0927C;
+  --gold:#E8B04B; --gold-hi:#F6D58A; --gold-lo:#9A6A1E;
+  --oasis:#4FB89A; --ember:#EE7A5F; --sky:#79B2E6; --rose:#D58AB0;
+  --on-accent:#0B0A1A;
+  --px:4px;
+  --f-ui:"IBM Plex Sans Arabic",system-ui,sans-serif;
+  --f-display:"Readex Pro","IBM Plex Sans Arabic",sans-serif;
+  --f-pixel:"Pixelify Sans",ui-monospace,monospace;
+}
+[data-theme="light"]{
+  --night:#F7EFDF; --surface:#FFF9EC; --raised:#F1E5CC; --line:#CDBE9E;
+  --canopus:#1A1633; --sand:#4A4268; --muted:#4A4268;
+  --gold:#8A5A00; --oasis:#1F6B55; --ember:#B23A22; --sky:#2A5F95; --rose:#8E3D66;
+  --on-accent:#FFF9EC;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--night);color:var(--canopus);font-family:var(--f-ui);font-size:16px;line-height:1.7;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' shape-rendering='crispEdges'%3E%3Crect x='7' y='3' width='1' height='1' fill='%23E8B04B' fill-opacity='.18'/%3E%3Crect x='2' y='11' width='1' height='1' fill='%23FFF4D6' fill-opacity='.12'/%3E%3C/svg%3E");
+  background-size:64px 64px;image-rendering:pixelated}
+.wrap{max-width:1120px;margin:0 auto;padding:32px 16px 48px}
+h1,h2,h3{font-family:var(--f-display);margin:0;line-height:1.3}
+h1{font-size:36px;font-weight:700;text-shadow:4px 4px 0 var(--raised)}
+h2{font-size:24px;font-weight:700;margin-bottom:16px;display:flex;gap:12px;align-items:center}
+h2::before{content:"";width:12px;height:12px;background:var(--gold);box-shadow:4px 4px 0 var(--gold-lo)}
+h3{font-size:16px;font-weight:500;color:var(--sand)}
+p{margin:0 0 8px;color:var(--sand)}
+.pix{font-family:var(--f-pixel);letter-spacing:.02em}
+section{background:var(--surface);border:4px solid var(--raised);padding:24px;margin-top:24px;
+  box-shadow:8px 8px 0 rgba(0,0,0,.35)}
+.grid{display:grid;gap:16px}
+@media(min-width:720px){.g2{grid-template-columns:1fr 1fr}.g3{grid-template-columns:repeat(3,1fr)}.g4{grid-template-columns:repeat(4,1fr)}}
+.g6{grid-template-columns:repeat(2,1fr)}@media(min-width:720px){.g6{grid-template-columns:repeat(6,1fr)}}
+.hero{display:flex;flex-wrap:wrap;gap:24px;align-items:center;justify-content:space-between}
+.mark{width:160px;height:160px}
+svg.sprite{image-rendering:pixelated;shape-rendering:crispEdges;display:block}
+.tag{display:inline-block;border:2px solid var(--line);padding:0 8px;font-size:12px;color:var(--muted)}
+.swatch{border:4px solid var(--raised)}
+.swatch .chip{height:56px}
+.swatch .meta{padding:8px;font-size:12px;background:var(--night)}
+.swatch b{display:block;font-size:14px;color:var(--canopus)}
+.ok{color:var(--oasis)}
+code,.mono{font-family:var(--f-pixel);font-size:14px;color:var(--gold)}
+.typerow{display:flex;gap:16px;align-items:baseline;border-bottom:2px dashed var(--raised);padding:8px 0;flex-wrap:wrap}
+.typerow span.k{width:120px;color:var(--muted);font-size:12px}
+.sprites{display:flex;flex-wrap:wrap;gap:24px;align-items:flex-end}
+.sprites figure{margin:0;text-align:center;font-size:12px;color:var(--muted)}
+/* UI sample */
+.btn{font:600 14px var(--f-ui);min-height:40px;padding:8px 16px;border:0;cursor:pointer;
+  background:var(--gold);color:var(--on-accent);box-shadow:inset -4px -4px 0 rgba(0,0,0,.25),4px 4px 0 var(--raised)}
+.btn:active{transform:translate(2px,2px);box-shadow:inset -4px -4px 0 rgba(0,0,0,.25),2px 2px 0 var(--raised)}
+.btn.ghost{background:transparent;color:var(--canopus);border:2px solid var(--muted);box-shadow:none}
+.btn.danger{background:var(--ember)}
+:focus-visible{outline:4px solid var(--gold);outline-offset:2px}
+.field label{display:block;font-size:14px;margin-bottom:4px}
+.field input{width:100%;font:16px var(--f-ui);padding:8px 12px;background:var(--night);color:var(--canopus);border:2px solid var(--muted)}
+.card{background:var(--raised);padding:16px;display:flex;gap:12px;align-items:center}
+.card .who{flex:1}
+.card .who b{display:block}
+.status{font-size:12px;display:inline-flex;gap:6px;align-items:center}
+.dot{width:8px;height:8px;display:inline-block}
+.kpi{background:var(--night);border:4px solid var(--raised);padding:12px 16px}
+.kpi .n{font-family:var(--f-pixel);font-size:36px;line-height:1.1;color:var(--canopus);font-variant-numeric:tabular-nums}
+.kpi .l{font-size:12px;color:var(--muted)}
+.kpi .d{font-size:12px}
+.bars{display:flex;gap:4px;align-items:flex-end;height:64px;margin-top:8px}
+.bars i{flex:1;background:var(--gold);display:block}
+.bars i.dim{background:var(--line)}
+/* motion */
+.orbit{transform-origin:center;animation:spin 24s steps(48) infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.think{animation:pulse 1.2s steps(4) infinite}
+@keyframes pulse{0%{opacity:.25}50%{opacity:1}100%{opacity:.25}}
+.twinkle{animation:tw 2.4s steps(2) infinite}
+@keyframes tw{50%{opacity:.55}}
+.comet{animation:fly 3s steps(12) infinite}
+@keyframes fly{from{transform:translateX(0)}to{transform:translateX(-160px)}}
+.lane{overflow:hidden;height:40px;position:relative;border:2px dashed var(--raised);width:220px;direction:ltr}
+.lane .comet{position:absolute;right:4px;top:8px}
+@media (prefers-reduced-motion:reduce){.orbit,.think,.twinkle,.comet{animation:none}}
+table{border-collapse:collapse;width:100%;font-size:14px}
+td,th{padding:6px 8px;border-bottom:2px solid var(--raised);text-align:start}
+.toggle{position:fixed;inset-inline-start:16px;bottom:16px}
+.sadu{height:48px;border:4px solid var(--raised)}
+footer{margin-top:24px;font-size:12px;color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="hero" data-name="hero">
+  <div>
+    <span class="tag pix">BRAND BOARD v0.1 · 2026-12-10</span>
+    <h1 style="margin-top:8px">مجرة <span class="pix" style="font-size:24px;color:var(--gold)">MAJARRA</span></h1>
+    <p>فريقك من البوتات، يدور حولك. أنت الشمس، وكل بوت كوكب له مداره.</p>
+    <p style="color:var(--muted);font-size:14px">ليل صحراوي دافئ، فن بكسل، وسهيل يدلّك على الطريق.</p>
+  </div>
+  <div id="mark" class="mark" role="img" aria-label="الشعار: شمس بكسل في المنتصف وكوكب ذهبي يدور في مدار منقّط"></div>
+</header>
+
+<section data-name="character">
+  <h2>الشخصية: سهيل</h2>
+  <div class="grid g2">
+    <div class="sprites">
+      <figure><div id="suhail"></div><figcaption>سهيل · ساكن</figcaption></figure>
+      <figure><div id="suhail-think" class="think"></div><figcaption>سهيل · يفكّر</figcaption></figure>
+    </div>
+    <div>
+      <p><b style="color:var(--canopus)">سهيل (Canopus)</b> نجم الجنوب الذي يهتدي به أهل الجزيرة. دليل هادئ وحكيم، مضيف خليجي، وليس تميمة تمزح.</p>
+      <p>يتكلم قليلاً وبوضوح: يعطي النتيجة أولاً، ثم ما تحتاجه لتثق بها. لا مبالغة ولا رموز تعبيرية.</p>
+      <table aria-label="أمثلة على صوت سهيل">
+        <tr><th>بدل</th><th>سهيل يقول</th></tr>
+        <tr><td>حدث خطأ غير متوقع!</td><td>ما قدرت أفتح الملف. جرّب تسحبه هنا.</td></tr>
+        <tr><td>مرحباً! كيف أقدر أساعدك اليوم؟</td><td>صباح الخير. عندك بوتان يشتغلون الآن.</td></tr>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section data-name="palette">
+  <h2>الألوان</h2>
+  <p>لوحة بكسل صغيرة: ١٢ لوناً فقط. الذهبي هو اللون الوحيد للفعل والأهمية. الأخضر والأحمر للحالة دائماً مع كلمة أو رمز.</p>
+  <div class="grid g6" id="swatches"></div>
+  <p style="margin-top:12px;font-size:12px;color:var(--muted)">النسب محسوبة (WCAG) على خلفية الليل <code>#0B0A1A</code>. كل نص ≥ 4.5:1. الخط الفاصل <code>line</code> زخرفي فقط؛ حدود الحقول تستخدم <code>muted</code>.</p>
+</section>
+
+<section data-name="type">
+  <h2>الخطوط</h2>
+  <div class="typerow"><span class="k">Display 36 · Readex Pro 700</span><span style="font:700 36px var(--f-display)">مداراتك اليوم</span></div>
+  <div class="typerow"><span class="k">Title 24 · Readex Pro 700</span><span style="font:700 24px var(--f-display)">بوت البحث أنهى المهمة</span></div>
+  <div class="typerow"><span class="k">Body 16 · Plex Arabic 400</span><span>جهّز سهيل تقرير الاستهلاك، وصرفت ٤٢٪ من ميزانية الأسبوع.</span></div>
+  <div class="typerow"><span class="k">Caption 12 · Plex Arabic</span><span style="font-size:12px;color:var(--muted)">آخر تحديث قبل ٣ دقائق</span></div>
+  <div class="typerow"><span class="k">Pixel · numbers &amp; Latin</span><span class="pix" style="font-size:36px;color:var(--gold)">128.4K</span><span class="pix" style="font-size:20px">TOKENS · $3.20</span></div>
+  <p style="margin-top:12px;font-size:14px">البكسل للأرقام والعناوين اللاتينية القصيرة فقط. النص العربي دائماً بخط مقروء. الأرقام الغربية افتراضياً (0-9)، والهندية (٠-٩) خيار في الإعدادات.</p>
+</section>
+
+<section data-name="sprites">
+  <h2>الرسوم: كواكب البوتات</h2>
+  <p>كل بوت كوكب ١٦×١٦ بكسل، يُكبَّر بمضاعفات صحيحة فقط (×٣، ×٤). ظل بنقاط متناوبة (dither)، لا تدرجات ناعمة.</p>
+  <div class="sprites" id="planets"></div>
+  <h3 style="margin-top:24px">النقش: سدو بكسل</h3>
+  <p style="font-size:14px">بلاطة ٨×٨ من نقش السدو، تُستخدم بشفافية منخفضة في الرؤوس والحالات الفارغة فقط.</p>
+  <div class="sadu" id="sadu" role="img" aria-label="شريط نقش سدو بكسل بالذهبي والجمري"></div>
+</section>
+
+<section data-name="motion">
+  <h2>الحركة</h2>
+  <div class="grid g3">
+    <div>
+      <h3>مدار ساكن</h3>
+      <div id="orbitdemo" role="img" aria-label="كوكب يدور ببطء حول الشمس"></div>
+      <p style="font-size:12px">٢٤ ثانية للدورة، ٤٨ خطوة. بوت ساكن.</p>
+    </div>
+    <div>
+      <h3>نبضة التفكير</h3>
+      <div id="thinkdemo" class="think" role="img" aria-label="هالة تنبض حول كوكب يفكر"></div>
+      <p style="font-size:12px">١٫٢ ثانية، ٤ إطارات. البوت يعمل.</p>
+    </div>
+    <div>
+      <h3>مذنّب التسليم</h3>
+      <div class="lane"><div id="comet" class="comet"></div></div>
+      <p style="font-size:12px">٣ ثوانٍ، ١٢ خطوة. مهمة تنتقل من بوت لآخر.</p>
+    </div>
+  </div>
+  <p style="margin-top:12px;font-size:14px">كل حركة بإطارات متقطعة (<code>steps()</code>) لا انسياب. ردّ الواجهة أقل من ٢٠٠ ملّي ثانية. مع «تقليل الحركة» يتوقف كل شيء ويبقى الإطار الأول.</p>
+</section>
+
+<section data-name="ui">
+  <h2>الواجهة: عيّنة</h2>
+  <div class="grid g2">
+    <div class="grid">
+      <div class="card"><div id="c1"></div><div class="who"><b>الباحث</b><span class="status"><i class="dot" style="background:var(--oasis)"></i>يعمل الآن · Claude</span></div><button class="btn ghost">افتح</button></div>
+      <div class="card"><div id="c2"></div><div class="who"><b>المطوّر</b><span class="status"><i class="dot" style="background:var(--muted)"></i>ساكن · Codex</span></div><button class="btn ghost">افتح</button></div>
+      <div class="field"><label for="ask">اطلب من فريقك</label><input id="ask" placeholder="مثلاً: لخّص بريد اليوم"></div>
+      <div style="display:flex;gap:12px;flex-wrap:wrap"><button class="btn">أرسل</button><button class="btn ghost">إلغاء</button><button class="btn danger">أوقف كل البوتات</button></div>
+    </div>
+    <div class="grid g2">
+      <div class="kpi"><div class="l">التوكنات هذا الأسبوع</div><div class="n">128.4K</div><div class="d ok">▼ ١٨٪ أقل من الأسبوع الماضي</div></div>
+      <div class="kpi"><div class="l">التكلفة التقديرية</div><div class="n">$3.20</div><div class="d" style="color:var(--muted)">من ميزانية $10</div></div>
+      <div class="kpi" style="grid-column:1/-1"><div class="l">الاستهلاك اليومي · آخر ١٤ يوم</div>
+        <div class="bars" role="img" aria-label="أعمدة الاستهلاك اليومي، أعلاها يوم أمس">
+          <i class="dim" style="height:30%"></i><i class="dim" style="height:45%"></i><i class="dim" style="height:25%"></i><i class="dim" style="height:60%"></i><i class="dim" style="height:40%"></i><i class="dim" style="height:35%"></i><i class="dim" style="height:50%"></i><i class="dim" style="height:20%"></i><i class="dim" style="height:55%"></i><i class="dim" style="height:65%"></i><i class="dim" style="height:40%"></i><i class="dim" style="height:70%"></i><i style="height:95%"></i><i class="dim" style="height:30%"></i>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer>مجرة · لوحة الهوية v0.1 · الخطوط: IBM Plex Sans Arabic، Readex Pro، Pixelify Sans (كلها OFL). الرسوم مرسومة من الصفر لهذا المشروع.</footer>
+</div>
+
+<button class="btn ghost toggle" id="themeBtn" aria-pressed="false">الوضع الفاتح</button>
+
+<script>
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+function svg(w,h,scale,label,rects){
+  const s=`<svg class="sprite" width="${w*scale}" height="${h*scale}" viewBox="0 0 ${w} ${h}" role="img" aria-label="${label}">${rects}</svg>`;
+  return s;
+}
+function r(x,y,c,o){return `<rect x="${x}" y="${y}" width="1" height="1" fill="${c}"${o?` fill-opacity="${o}"`:''}/>`}
+
+// Procedural dithered planet
+function planet(base,hi,lo,{size=16,ring=null}={}){
+  let out='';const c=(size-1)/2, R=size/2-1.5;
+  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+    const dx=x-c,dy=y-c,d=Math.hypot(dx,dy);
+    if(d<=R){
+      const light=(-dx-dy)/(R*1.4);           // light from top-right in RTL? keep top-left
+      let col=base;
+      if(light>0.45) col=hi;
+      else if(light>0.25) col=((x+y)%2?hi:base);
+      else if(light<-0.55) col=lo;
+      else if(light<-0.3) col=((x+y)%2?lo:base);
+      if(d>R-0.9 && light<0) col=lo;
+      out+=r(x,y,col);
+    }
+  }
+  if(ring){for(let x=0;x<size;x++){const y=Math.round(c+ (x-c)*0.35);if(Math.abs(x-c)>R-3)out+=r(x,y,ring);}}
+  return out;
+}
+// Suhail: 4-point star, 15x15
+function star(core,glow,hi){
+  const m=[
+".......#.......",
+".......#.......",
+"......###......",
+"......#o#......",
+".....##o##.....",
+"....##ooo##....",
+"..###ooHoo###..",
+"####ooHHHoo####",
+"..###ooHoo###..",
+"....##ooo##....",
+".....##o##.....",
+"......#o#......",
+"......###......",
+".......#.......",
+".......#......."];
+  let out='';m.forEach((row,y)=>[...row].forEach((ch,x)=>{
+    if(ch==='#')out+=r(x,y,glow);else if(ch==='o')out+=r(x,y,core);else if(ch==='H')out+=r(x,y,hi);}));
+  return out;
+}
+function pixelCircle(cx,cy,R,col,step=2){let o='';for(let a=0;a<360;a+=step){const x=Math.round(cx+R*Math.cos(a*Math.PI/180)),y=Math.round(cy+R*Math.sin(a*Math.PI/180));o+=r(x,y,col);}return o;}
+
+function draw(){
+  const G=css('--gold'),GH='#F6D58A',GL='#9A6A1E',C=css('--canopus'),L=css('--line');
+  // mark: 40x40
+  const sunRects=star('#F6D58A','#E8B04B','#FFF4D6').replace(/x="(\d+)" y="(\d+)"/g,(m,x,y)=>`x="${+x+12}" y="${+y+12}"`);
+  let ring='';for(let a=0;a<360;a+=10){const x=Math.round(19.5+17*Math.cos(a*Math.PI/180)),y=Math.round(19.5+17*Math.sin(a*Math.PI/180));ring+=r(x,y,L);}
+  const moon=`<g class="orbit" style="transform-origin:20px 20px">${planet('#79B2E6','#BFE0FF','#2F5F8F',{size:8}).replace(/x="(\d+)" y="(\d+)"/g,(m,x,y)=>`x="${+x+32}" y="${+y+16}"`)}</g>`;
+  document.getElementById('mark').innerHTML=svg(40,40,4,'شعار مجرة',ring+sunRects+moon);
+  document.getElementById('suhail').innerHTML=svg(15,15,8,'سهيل، نجمة بكسل ذهبية',star('#F6D58A','#E8B04B','#FFF4D6'));
+  document.getElementById('suhail-think').innerHTML=svg(21,21,6,'سهيل يفكر وحوله هالة',pixelCircle(10,10,10,G,15)+star('#F6D58A','#E8B04B','#FFF4D6').replace(/x="(\d+)" y="(\d+)"/g,(m,x,y)=>`x="${+x+3}" y="${+y+3}"`));
+
+  const P=[
+    ['الباحث','#79B2E6','#BFE0FF','#2F5F8F',null],
+    ['المطوّر','#4FB89A','#9BE3C9','#1F5E4D',null],
+    ['المصمم','#D58AB0','#F5C4DD','#7A3A5C','#F6D58A'],
+    ['المحلل','#E8B04B','#F6D58A','#9A6A1E',null],
+    ['المراجع','#EE7A5F','#FFB8A3','#8A3423','#D9CBB0'],
+  ];
+  document.getElementById('planets').innerHTML=P.map(([n,b,h,l,rg])=>`<figure>${svg(16,16,4,'كوكب '+n,planet(b,h,l,{ring:rg}))}<figcaption>${n}</figcaption></figure>`).join('');
+  document.getElementById('c1').innerHTML=svg(16,16,3,'كوكب الباحث',planet('#79B2E6','#BFE0FF','#2F5F8F'));
+  document.getElementById('c2').innerHTML=svg(16,16,3,'كوكب المطوّر',planet('#4FB89A','#9BE3C9','#1F5E4D'));
+
+  // orbit demo
+  const sun=planet('#F6D58A','#FFF4D6','#E8B04B',{size:10}).replace(/x="(\d+)" y="(\d+)"/g,(m,x,y)=>`x="${+x+19}" y="${+y+19}"`);
+  const op=`<g class="orbit" style="transform-origin:24px 24px">${planet('#D58AB0','#F5C4DD','#7A3A5C',{size:8}).replace(/x="(\d+)" y="(\d+)"/g,(m,x,y)=>`x="${+x+40}" y="${+y+20}"`)}</g>`;
+  document.getElementById('orbitdemo').innerHTML=svg(48,48,3,'مدار',pixelCircle(23.5,23.5,20,L,8)+sun+op);
+  document.getElementById('thinkdemo').innerHTML=svg(24,24,5,'تفكير',pixelCircle(11.5,11.5,11,G,12)+planet('#79B2E6','#BFE0FF','#2F5F8F').replace(/x="(\d+)" y="(\d+)"/g,(m,x,y)=>`x="${+x+4}" y="${+y+4}"`));
+  // comet 12x5, head on the right? travels right->left (RTL flow)
+  let cm='';const tail=[[0,2,.25],[1,2,.25],[2,2,.4],[3,1,.4],[3,2,.55],[3,3,.4],[4,2,.7],[5,1,.7],[5,2,.85],[5,3,.7],[6,2,1],[7,1,1],[7,2,1],[7,3,1]];
+  // head at left (x 0..), tail to the right since it flies leftwards
+  tail.forEach(([x,y,o])=>cm+=r(11-x,y,o===1?'#FFF4D6':G,o));
+  cm+=r(4,1,GH)+r(4,3,GH)+r(3,2,'#FFF4D6');
+  document.getElementById('comet').innerHTML=svg(12,5,4,'مذنب',cm);
+
+  // swatches
+  const sw=[['night','الليل','--night'],['surface','السطح','--surface'],['raised','المرتفع','--raised'],['canopus','سهيل · نص','--canopus'],['sand','رمل · نص ثانوي','--sand'],['muted','خافت','--muted'],['gold','ذهب · الفعل','--gold'],['oasis','واحة · نجاح','--oasis'],['ember','جمر · خطأ','--ember'],['sky','سماء · معلومة','--sky'],['rose','ورد · كوكب','--rose'],['line','خط · زخرفي','--line']];
+  const bg=css('--night');
+  document.getElementById('swatches').innerHTML=sw.map(([k,ar,v])=>{const hex=css(v);const ratio=contrast(hex,bg);
+    return `<div class="swatch"><div class="chip" style="background:${hex}"></div><div class="meta"><b>${ar}</b><span class="mono">${hex}</span><br>${k} · ${['night','surface','raised','line'].includes(k)?'خلفية':`<span class="${ratio>=4.5?'ok':''}">${ratio.toFixed(1)}:1</span>`}</div></div>`}).join('');
+
+  // sadu tile 8x8
+  const T=["g......g",".g....g.","..g..g..","...ee...","...ee...","..g..g..",".g....g.","g......g"];
+  let t='';T.forEach((row,y)=>[...row].forEach((ch,x)=>{if(ch==='g')t+=r(x,y,G,.55);if(ch==='e')t+=r(x,y,css('--ember'),.7)}));
+  const url='data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8" shape-rendering="crispEdges">${t}</svg>`);
+  const sd=document.getElementById('sadu');sd.style.backgroundImage=`url("${url}")`;sd.style.backgroundSize='32px 32px';sd.style.imageRendering='pixelated';
+}
+function lum(h){h=h.replace('#','');const c=[0,2,4].map(i=>parseInt(h.substr(i,2),16)/255).map(x=>x<=.03928?x/12.92:((x+.055)/1.055)**2.4);return .2126*c[0]+.7152*c[1]+.0722*c[2]}
+function contrast(a,b){const A=lum(a),B=lum(b);return (Math.max(A,B)+.05)/(Math.min(A,B)+.05)}
+draw();
+const tb=document.getElementById('themeBtn');
+const q=new URLSearchParams(location.search).get('theme');
+function setTheme(t){document.documentElement.dataset.theme=t;tb.textContent=t==='dark'?'الوضع الفاتح':'الوضع الداكن';tb.setAttribute('aria-pressed',t==='light');draw();}
+if(q)setTheme(q);
+tb.onclick=()=>setTheme(document.documentElement.dataset.theme==='dark'?'light':'dark');
+</script>
+</body>
+</html>
