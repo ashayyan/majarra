@@ -1,0 +1,85 @@
+import {
+  IPC_CHANNELS,
+  parseIpcRequest,
+  type IpcChannel,
+  type IpcIssue,
+  type IpcRequest,
+} from '@majarra/shared';
+
+export type IpcHandlers = {
+  [C in IpcChannel]: (payload: IpcRequest<C>) => Promise<unknown>;
+};
+
+export type IpcResponseErrorCode =
+  | 'UNKNOWN_CHANNEL'
+  | 'INVALID_PAYLOAD'
+  | 'FORBIDDEN_SENDER'
+  | 'NOT_IMPLEMENTED'
+  | 'INTERNAL';
+
+export type IpcResponse =
+  | { ok: true; data: unknown }
+  | { ok: false; error: { code: IpcResponseErrorCode; message: string; issues?: IpcIssue[] } };
+
+export type IpcDispatcher = (channel: unknown, payload: unknown) => Promise<IpcResponse>;
+
+/** Thrown by stub handlers whose feature has not landed yet. */
+export class NotImplementedError extends Error {
+  constructor(channel: string) {
+    super(`${channel} is not implemented yet`);
+    this.name = 'NotImplementedError';
+  }
+}
+
+export interface DispatcherOptions {
+  /** Main-side error sink. Receives the raw error; the renderer never does. */
+  onError?: (channel: IpcChannel, error: unknown) => void;
+}
+
+/**
+ * Single entry point for renderer requests: every call is validated by
+ * parseIpcRequest before a handler runs, and handler errors are reduced to a code.
+ */
+export function createIpcDispatcher(handlers: IpcHandlers, options: DispatcherOptions = {}): IpcDispatcher {
+  const missing = IPC_CHANNELS.filter((c) => typeof handlers[c] !== 'function');
+  if (missing.length > 0) {
+    throw new Error(`Missing IPC handlers: ${missing.join(', ')}`);
+  }
+
+  return async (channel, payload) => {
+    const parsed = parseIpcRequest(channel, payload);
+    if (!parsed.ok) return { ok: false, error: parsed.error };
+
+    const handler = handlers[parsed.channel] as (p: unknown) => Promise<unknown>;
+    try {
+      return { ok: true, data: await handler(parsed.payload) };
+    } catch (error) {
+      if (error instanceof NotImplementedError) {
+        return { ok: false, error: { code: 'NOT_IMPLEMENTED', message: 'Not implemented yet' } };
+      }
+      options.onError?.(parsed.channel, error);
+      return { ok: false, error: { code: 'INTERNAL', message: 'Request failed' } };
+    }
+  };
+}
+
+/** The slice of Electron's ipcMain this module needs, so it can be tested without Electron. */
+export interface IpcMainLike<E> {
+  handle(channel: string, listener: (event: E, payload: unknown) => Promise<IpcResponse>): void;
+}
+
+/** Register one ipcMain handler per allowlisted channel, gated on the sender. */
+export function registerIpcHandlers<E>(
+  ipcMain: IpcMainLike<E>,
+  dispatch: IpcDispatcher,
+  isTrustedSender: (event: E) => boolean,
+): void {
+  for (const channel of IPC_CHANNELS) {
+    ipcMain.handle(channel, async (event, payload) => {
+      if (!isTrustedSender(event)) {
+        return { ok: false, error: { code: 'FORBIDDEN_SENDER', message: 'Sender is not trusted' } };
+      }
+      return dispatch(channel, payload);
+    });
+  }
+}

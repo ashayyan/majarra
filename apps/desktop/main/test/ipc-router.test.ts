@@ -1,0 +1,119 @@
+import { describe, expect, it, vi } from 'vitest';
+import { IPC_CHANNELS } from '@majarra/shared';
+import {
+  NotImplementedError,
+  createIpcDispatcher,
+  registerIpcHandlers,
+  type IpcHandlers,
+} from '../src/ipc-router.js';
+
+const THREAD = '3f2504e0-4f89-41d3-9a0c-0305e82c3301';
+
+function makeHandlers(): IpcHandlers {
+  return {
+    'app.ping': vi.fn(async (p) => ({ pong: true as const, nonce: p.nonce ?? null })),
+    'thread.list': vi.fn(async () => []),
+    'thread.create': vi.fn(async () => ({ threadId: THREAD })),
+    'thread.get': vi.fn(async () => null),
+    'thread.send': vi.fn(async () => ({ accepted: true })),
+  };
+}
+
+describe('createIpcDispatcher', () => {
+  it('runs the handler with the validated payload', async () => {
+    const handlers = makeHandlers();
+    const dispatch = createIpcDispatcher(handlers);
+    await expect(dispatch('app.ping', { nonce: 'n1' })).resolves.toEqual({
+      ok: true,
+      data: { pong: true, nonce: 'n1' },
+    });
+    expect(handlers['app.ping']).toHaveBeenCalledWith({ nonce: 'n1' });
+  });
+
+  it('never reaches a handler for a channel off the allowlist', async () => {
+    const handlers = makeHandlers();
+    const dispatch = createIpcDispatcher(handlers);
+    for (const channel of ['shell.exec', '__proto__', 'constructor', 'toString', '']) {
+      const res = await dispatch(channel, {});
+      expect(res).toMatchObject({ ok: false, error: { code: 'UNKNOWN_CHANNEL' } });
+    }
+    for (const fn of Object.values(handlers)) expect(fn).not.toHaveBeenCalled();
+  });
+
+  it('never reaches a handler with an invalid payload', async () => {
+    const handlers = makeHandlers();
+    const dispatch = createIpcDispatcher(handlers);
+    const res = await dispatch('thread.send', { threadId: THREAD, text: 'hi', extra: 1 });
+    expect(res).toMatchObject({ ok: false, error: { code: 'INVALID_PAYLOAD' } });
+    expect(handlers['thread.send']).not.toHaveBeenCalled();
+  });
+
+  it('turns a handler crash into INTERNAL without leaking its message', async () => {
+    const handlers = makeHandlers();
+    handlers['thread.list'] = vi.fn(async () => {
+      throw new Error('db at C:/Users/secret/sk-live-123 failed');
+    });
+    const onError = vi.fn();
+    const dispatch = createIpcDispatcher(handlers, { onError });
+    const res = await dispatch('thread.list', {});
+    expect(res).toEqual({ ok: false, error: { code: 'INTERNAL', message: 'Request failed' } });
+    expect(JSON.stringify(res)).not.toContain('secret');
+    expect(onError).toHaveBeenCalledWith('thread.list', expect.any(Error));
+  });
+
+  it('reports NOT_IMPLEMENTED for stub handlers', async () => {
+    const handlers = makeHandlers();
+    handlers['thread.list'] = vi.fn(async () => {
+      throw new NotImplementedError('thread.list');
+    });
+    await expect(createIpcDispatcher(handlers)('thread.list', {})).resolves.toEqual({
+      ok: false,
+      error: { code: 'NOT_IMPLEMENTED', message: 'Not implemented yet' },
+    });
+  });
+
+  it('requires a handler for every allowlisted channel', () => {
+    const handlers = makeHandlers() as Partial<IpcHandlers>;
+    delete handlers['thread.get'];
+    expect(() => createIpcDispatcher(handlers as IpcHandlers)).toThrow(/thread\.get/);
+  });
+});
+
+describe('registerIpcHandlers', () => {
+  function fakeIpcMain() {
+    const registered = new Map<string, (event: unknown, payload: unknown) => Promise<unknown>>();
+    return {
+      registered,
+      handle: vi.fn((channel: string, fn: (event: unknown, payload: unknown) => Promise<unknown>) => {
+        registered.set(channel, fn);
+      }),
+    };
+  }
+
+  it('registers exactly the allowlisted channels', () => {
+    const ipc = fakeIpcMain();
+    registerIpcHandlers(ipc, createIpcDispatcher(makeHandlers()), () => true);
+    expect([...ipc.registered.keys()].sort()).toEqual([...IPC_CHANNELS].sort());
+  });
+
+  it('rejects calls from an untrusted sender before dispatching', async () => {
+    const ipc = fakeIpcMain();
+    const handlers = makeHandlers();
+    registerIpcHandlers(ipc, createIpcDispatcher(handlers), () => false);
+    const fn = ipc.registered.get('app.ping');
+    await expect(fn?.({}, {})).resolves.toEqual({
+      ok: false,
+      error: { code: 'FORBIDDEN_SENDER', message: 'Sender is not trusted' },
+    });
+    expect(handlers['app.ping']).not.toHaveBeenCalled();
+  });
+
+  it('dispatches calls from a trusted sender', async () => {
+    const ipc = fakeIpcMain();
+    registerIpcHandlers(ipc, createIpcDispatcher(makeHandlers()), () => true);
+    await expect(ipc.registered.get('app.ping')?.({}, {})).resolves.toEqual({
+      ok: true,
+      data: { pong: true, nonce: null },
+    });
+  });
+});

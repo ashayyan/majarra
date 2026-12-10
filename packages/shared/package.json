@@ -5,7 +5,8 @@
   "description": "IPC types and zod schemas shared by main and renderer.",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./channels": "./src/channels.ts"
   },
   "scripts": {
     "test": "vitest run",
