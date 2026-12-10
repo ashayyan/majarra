@@ -1,0 +1,8 @@
+{
+  "name": "majarra-trial-t3b",
+  "private": true,
+  "main": "main.js",
+  "devDependencies": {
+    "electron": "45.7.0"
+  }
+}

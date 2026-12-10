@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<title>T3b Jersey 10 glyphs</title>
+<style>
+  @font-face { font-family: "Jersey 10"; src: url("fonts/Jersey10-Regular.ttf") format("truetype"); font-display: block; }
+  html, body { margin: 0; background: #000; color: #fff; }
+  .row { display: flex; gap: 0; padding: 8px; }
+  .cell { font-family: "Jersey 10"; line-height: 1; display: block; overflow: hidden; white-space: pre; }
+  .kpi { background: #0B0A1A; padding: 16px; font-family: "Jersey 10"; color: #E8B04B; letter-spacing: .04em; }
+  .kpi div { line-height: 1.2; }
+</style>
+</head>
+<body>
+<div id="grid"></div>
+<div id="kpi" class="kpi">
+  <div style="font-size:24px">24px  128,450 · $3.25 · 5S 5S · 3 9 · 6 8 · 0 8 · 1 7</div>
+  <div style="font-size:36px">36px  128,450 · $3.25 · 5S 5S · 3 9 · 6 8</div>
+  <div style="font-size:16px;color:#A0927C">16px (below the 24px floor, reference only)  128,450 · 5S · 3 9 · 6 8</div>
+</div>
+<script>
+  const CHARS = '0123456789S$OBZ';
+  const SIZES = [16, 24, 36];
+  const grid = document.getElementById('grid');
+  for (const s of SIZES) {
+    const row = document.createElement('div');
+    row.className = 'row';
+    for (const c of CHARS) {
+      const el = document.createElement('span');
+      el.className = 'cell';
+      el.dataset.size = s; el.dataset.ch = c;
+      el.style.fontSize = s + 'px';
+      el.style.width = Math.ceil(s * 0.9) + 'px';
+      el.style.height = Math.ceil(s * 1.1) + 'px';
+      el.textContent = c;
+      row.appendChild(el);
+    }
+    grid.appendChild(row);
+  }
+  window.__cells = async () => {
+    await document.fonts.ready;
+    const ok = document.fonts.check('24px "Jersey 10"');
+    const cells = [...document.querySelectorAll('.cell')].map((el) => {
+      const r = el.getBoundingClientRect();
+      return { size: +el.dataset.size, ch: el.dataset.ch, rect: { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) } };
+    });
+    const k = document.getElementById('kpi').getBoundingClientRect();
+    return { fontLoaded: ok, cells, kpiRect: { x: 0, y: Math.round(k.y), width: Math.round(k.width), height: Math.round(k.height) } };
+  };
+</script>
+</body>
+</html>

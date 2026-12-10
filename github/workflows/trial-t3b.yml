@@ -1,0 +1,66 @@
+name: trial-t3b-jersey-windows
+on:
+  push:
+    branches: [trial/t3b-jersey]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  t3b:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      - name: Turn ClearType on for this user
+        shell: pwsh
+        run: |
+          Set-ItemProperty 'HKCU:\Control Panel\Desktop' -Name FontSmoothing -Value '2'
+          Set-ItemProperty 'HKCU:\Control Panel\Desktop' -Name FontSmoothingType -Value 2 -Type DWord
+          Add-Type -Namespace W -Name U -MemberDefinition '[DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint a, uint b, IntPtr c, uint d); [DllImport("user32.dll", EntryPoint="SystemParametersInfo")] public static extern bool Get(uint a, uint b, ref uint c, uint d);'
+          [W.U]::SystemParametersInfo(0x004B, 1, [IntPtr]::Zero, 3) | Out-Null
+          [W.U]::SystemParametersInfo(0x200B, 0, [IntPtr]2, 3) | Out-Null
+          $t = [uint32]0; [W.U]::Get(0x200A, 0, [ref]$t, 0) | Out-Null
+          "FontSmoothingType now: $t (2 = ClearType)"
+          if ($t -ne 2) { throw "ClearType not on" }
+      - name: Fetch Jersey 10 (SIL OFL, google/fonts pinned commit, sha256 checked)
+        shell: pwsh
+        working-directory: trials/t3b
+        run: |
+          New-Item -ItemType Directory -Force fonts | Out-Null
+          Invoke-WebRequest 'https://raw.githubusercontent.com/google/fonts/3c5464b4dc90bd091348526b68428650ece8e13e/ofl/jersey10/Jersey10-Regular.ttf' -OutFile fonts/Jersey10-Regular.ttf
+          $h = (Get-FileHash fonts/Jersey10-Regular.ttf -Algorithm SHA256).Hash.ToLower()
+          if ($h -ne 'db9cbd091617048a145d249daa2b815fe7083be6ab66ac26626e21a4e01c3e82') { throw "font hash mismatch $h" }
+      - name: Install Electron 45.7.0
+        working-directory: trials/t3b
+        run: npm install --no-audit --no-fund
+      - name: Capture at 100%, 125%, 150%
+        shell: pwsh
+        working-directory: trials/t3b
+        run: |
+          $env:T3B_BOARD = (Resolve-Path ../../docs/brand/brand-board.html).Path
+          foreach ($s in '1','1.25','1.5') {
+            $env:T3B_SCALE = $s
+            npx electron . 2>&1 | Out-Host
+            if ($LASTEXITCODE -ne 0) { throw "electron failed at scale $s" }
+          }
+          Get-ChildItem out
+      - name: Summary
+        shell: pwsh
+        working-directory: trials/t3b
+        run: |
+          foreach ($f in Get-ChildItem out/results-*.json) {
+            $r = Get-Content $f -Raw | ConvertFrom-Json
+            "### scale $($r.scale)  fontLoaded=$($r.fontLoaded)  fringe=$($r.colourFringePixels)  $($r.glyphError)" >> $env:GITHUB_STEP_SUMMARY
+            foreach ($p in $r.sizes.PSObject.Properties) {
+              $v = $p.Value
+              "- $($p.Name)px (dev $($v.devicePx)): minPair $($v.minPair)=$($v.minDiff); 5vsS=$($v.extra.'5vsS'); 8vsB=$($v.extra.'8vsB'); 0vsO=$($v.extra.'0vsO'); 8vs`$=$($v.extra.'8vs$'); empty=$($v.empty -join '')" >> $env:GITHUB_STEP_SUMMARY
+            }
+            foreach ($p in $r.board.PSObject.Properties) { "- board $($p.Name): $($p.Value | ConvertTo-Json -Compress)" >> $env:GITHUB_STEP_SUMMARY }
+          }
+          Get-Content $env:GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: t3b-out
+          path: trials/t3b/out/
