@@ -53,13 +53,7 @@ jobs:
 
       - name: Electron binary present
         working-directory: apps/desktop/main
-        run: |
-          $want = (Get-Content package.json | ConvertFrom-Json).devDependencies.electron
-          $exe = node -e "process.stdout.write(require('electron'))"
-          if ($LASTEXITCODE -ne 0 -or -not $exe -or -not (Test-Path $exe)) { throw "Electron binary missing after install (install script did not run?)" }
-          $got = (Get-Content (Join-Path (Split-Path $exe) 'version') -Raw).Trim().TrimStart('v')
-          "electron $got at $exe"
-          if ($got -ne $want) { throw "Electron $got installed, package.json pins $want" }
+        run: node ../../.github/scripts/check-electron.cjs
 
       - name: Lint
         run: pnpm -r lint
