@@ -17,5 +17,7 @@
   "threadsError": "Couldn't load conversations.",
   "threadsUnavailable": "Conversations only show inside the app.",
   "threadsNotReady": "Conversations arrive in the next update.",
-  "retry": "Try again"
+  "retry": "Try again",
+  "msgFromBot": "Bot reply",
+  "msgFromYou": "Your message"
 }

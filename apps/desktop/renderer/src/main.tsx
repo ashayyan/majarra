@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import './fonts';
 import './styles/tokens.css';
 import './styles/app.css';
+import './styles/messages.css';
 import { App } from './App';
 import { I18nProvider } from './i18n';
 import { getBridge, type MajarraBridge } from './bridge';
