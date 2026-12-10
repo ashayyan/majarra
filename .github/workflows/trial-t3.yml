@@ -1,0 +1,53 @@
+name: trial-t3-rtl-dpi
+on:
+  push:
+    branches: [trial/t3]
+    paths: ['trials/t3/**', '.github/workflows/trial-t3.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  t3:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Fetch brand fonts (SIL OFL, google/fonts)
+        shell: pwsh
+        working-directory: trials/t3
+        run: |
+          New-Item -ItemType Directory -Force fonts | Out-Null
+          $base = 'https://raw.githubusercontent.com/google/fonts/main/ofl'
+          $map = @{
+            'IBMPlexSansArabic-Regular.ttf'  = "$base/ibmplexsansarabic/IBMPlexSansArabic-Regular.ttf"
+            'IBMPlexSansArabic-SemiBold.ttf' = "$base/ibmplexsansarabic/IBMPlexSansArabic-SemiBold.ttf"
+            'ReadexPro.ttf'                  = "$base/readexpro/ReadexPro%5BHEXP%2Cwght%5D.ttf"
+            'PixelifySans.ttf'               = "$base/pixelifysans/PixelifySans%5Bwght%5D.ttf"
+          }
+          foreach ($k in $map.Keys) { Invoke-WebRequest $map[$k] -OutFile "fonts/$k"; if ((Get-Item "fonts/$k").Length -lt 20000) { throw "font $k too small" } }
+          Get-ChildItem fonts
+      - name: Install Electron
+        working-directory: trials/t3
+        run: npm install --no-audit --no-fund
+      - name: Capture at 100%, 125%, 150%
+        shell: pwsh
+        working-directory: trials/t3
+        run: |
+          foreach ($s in '1','1.25','1.5') {
+            $env:T3_SCALE = $s
+            npx electron . 2>&1 | Out-Host
+            if ($LASTEXITCODE -ne 0) { throw "electron failed at scale $s" }
+          }
+          Get-ChildItem out
+      - name: Commit results to docs/trials/t3
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force docs/trials/t3 | Out-Null
+          Copy-Item trials/t3/out/* docs/trials/t3/ -Force
+          git config user.name "t3-bot"
+          git config user.email "t3-bot@users.noreply.github.com"
+          git add docs/trials/t3
+          git commit -m "T3: Windows RTL/DPI captures [skip ci]"
+          git push
