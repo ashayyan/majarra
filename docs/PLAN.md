@@ -158,7 +158,7 @@ themselves, on their PC, and never reads its tokens. That fits the Sign in with 
 runtime", tokens "local and under the user's control"), so v1 local use is **not blocked**. Two limits apply to v1:
 ChatGPT-plan use must work "without paying you or upgrading to a paid version of your application", so no paywall or
 upgrade gate in front of a Codex-on-ChatGPT engine; and no sharing one user's plan with another user or tool. Open
-risk: whether driving the official CLI counts as a SIWC integration at all; the terms let OpenAI suspend access (§7).
+risk: whether driving the official CLI counts as a SIWC integration at all; the SIWC terms let OpenAI suspend access (SIWC terms §7).
 No "apply to OpenAI" step was found in the terms. Counsel checks this before any paid tier (§10 item 3). The managed
 cloud tier cannot run ChatGPT plans (R6).
 
