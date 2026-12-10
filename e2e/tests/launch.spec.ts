@@ -1,13 +1,7 @@
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
-import { existsSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import { existsSync, realpathSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-
-const here = path.dirname(fileURLToPath(import.meta.url));
-const mainDir = path.resolve(here, '..', '..', 'apps', 'desktop', 'main');
-// The pinned Electron from apps/desktop/main, not whatever Playwright would resolve.
-const electronPath = createRequire(path.join(mainDir, 'package.json'))('electron') as string;
+import { launchApp, type LaunchedApp } from '../launch-app.js';
 
 const APP_TITLE = 'مجرة';
 
@@ -16,21 +10,26 @@ interface BridgeLike {
   invoke(channel: string, payload: unknown): Promise<unknown>;
 }
 
+let launched: LaunchedApp;
 let app: ElectronApplication;
 let page: Page;
 
 test.describe.configure({ mode: 'serial' });
 
 test.beforeAll(async () => {
-  if (!existsSync(path.join(mainDir, 'dist', 'main.cjs'))) {
-    throw new Error('apps/desktop/main/dist/main.cjs missing: run `pnpm -r --if-present build` first');
-  }
-  app = await electron.launch({ executablePath: electronPath, args: [mainDir], timeout: 30_000 });
-  page = await app.firstWindow();
+  launched = await launchApp();
+  ({ app, page } = launched);
 });
 
 test.afterAll(async () => {
-  await app?.close();
+  await launched?.close();
+});
+
+test('the app runs on the temporary profile, not the real one', async () => {
+  const userData = await app.evaluate(({ app: electronApp }) => electronApp.getPath('userData'));
+  // realpath on both sides: Windows runners hand out 8.3 short temp paths (RUNNER~1).
+  expect(realpathSync.native(userData)).toBe(realpathSync.native(launched.profileDir));
+  await expect.poll(() => existsSync(path.join(launched.profileDir, 'majarra.db'))).toBe(true);
 });
 
 test('a first window opens and becomes visible', async () => {

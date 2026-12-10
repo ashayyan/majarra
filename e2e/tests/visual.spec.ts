@@ -1,42 +1,33 @@
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
-import { existsSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { expect, test, type Page } from '@playwright/test';
+import { launchApp, type LaunchedApp } from '../launch-app.js';
 
 // P0-Q3: RTL visual baseline of the real shell, rendered inside Electron.
 // Baselines are Windows-only (e2e/tests/__screenshots__/**-win32.png): fonts and
 // antialiasing differ per OS, and Windows is the ship target. Update them on purpose with
 // `pnpm --filter @majarra/e2e e2e --update-snapshots` on Windows, or from the CI artifact.
-
-const here = path.dirname(fileURLToPath(import.meta.url));
-const mainDir = path.resolve(here, '..', '..', 'apps', 'desktop', 'main');
-const electronPath = createRequire(path.join(mainDir, 'package.json'))('electron') as string;
+// P1-Q2: the app runs on a fresh temporary profile (launch-app.ts), so the baseline always
+// shows an empty store and the theme written below never reaches the real profile.
 
 const THEME_KEY = 'majarra.theme';
 const THEMES = ['dark', 'light'] as const;
 const WIDTHS = [1280, 360] as const;
 const HEIGHT = 800;
 
-let app: ElectronApplication;
+let launched: LaunchedApp;
 let page: Page;
 
 test.describe.configure({ mode: 'serial' });
 test.skip(process.platform !== 'win32', 'RTL snapshot baselines are recorded on Windows only');
 
 test.beforeAll(async () => {
-  if (!existsSync(path.join(mainDir, 'dist', 'main.cjs'))) {
-    throw new Error('apps/desktop/main/dist/main.cjs missing: run `pnpm -r --if-present build` first');
-  }
-  app = await electron.launch({ executablePath: electronPath, args: [mainDir], timeout: 30_000 });
-  page = await app.firstWindow();
+  launched = await launchApp();
+  page = launched.page;
   await page.waitForLoadState('load');
 });
 
 test.afterAll(async () => {
-  // Leave the brand default behind for whatever launches this profile next.
-  await page?.evaluate((key) => window.localStorage.setItem(key, 'dark'), THEME_KEY).catch(() => undefined);
-  await app?.close();
+  // Deletes the temporary profile, theme and all.
+  await launched?.close();
 });
 
 async function settle(theme: (typeof THEMES)[number], width: number): Promise<void> {

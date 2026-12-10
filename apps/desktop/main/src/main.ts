@@ -1,6 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain, protocol, session, type IpcMainInvokeEvent } from 'electron';
 import path from 'node:path';
 import { FakeEngine, Orchestrator } from '@majarra/core';
+import { createE2eEngine } from './fake-script.js';
 import { createDefaultHandlers } from './handlers.js';
 import { createRunEventSender } from './run-events.js';
 import { createIpcDispatcher, registerIpcHandlers } from './ipc-router.js';
@@ -18,6 +19,12 @@ import {
   buildWindowOptions,
   isAllowedNavigation,
 } from './security.js';
+
+/**
+ * Replaced at bundle time by scripts/build.mjs: true only in E2E builds (MAJARRA_E2E_BUILD=1).
+ * The shipped build gets false, so the test-only FakeEngine script selector is stripped (P1-Q2).
+ */
+declare const __MAJARRA_E2E__: boolean;
 
 protocol.registerSchemesAsPrivileged([
   { scheme: APP_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } },
@@ -122,7 +129,7 @@ if (!app.requestSingleInstanceLock()) {
     const orchestrator = new Orchestrator({
       db: store.db,
       threads: store.threads,
-      engine: new FakeEngine(),
+      engine: __MAJARRA_E2E__ ? createE2eEngine(process.env, log) : new FakeEngine(),
       onEvent: createRunEventSender(() => BrowserWindow.getAllWindows().map((w) => w.webContents), {
         onDrop: (issues) => log({ event: 'run-event-dropped', issues }),
       }),

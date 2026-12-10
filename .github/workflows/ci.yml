@@ -3,6 +3,8 @@ name: CI
 # P0-Q1: Windows CI for the pnpm workspace, rebuilt from trial T4 (docs/trials/T4.md).
 # P0-Q2: Electron launch smoke (e2e/) against the built main process on Windows and Ubuntu.
 # P0-Q3: RTL visual snapshots (e2e/tests/visual.spec.ts) run in the same e2e step, Windows only.
+# P1-Q2: FakeEngine harness. The shipped build is checked to strip the MAJARRA_FAKE_SCRIPT selector,
+#        then main is rebuilt with MAJARRA_E2E_BUILD=1 for the full e2e run.
 # Still to come with the packaging task: NSIS installer + the same smoke against the installed exe.
 on:
   push:
@@ -68,6 +70,18 @@ jobs:
       - name: Build
         run: pnpm -r --if-present build
 
+      - name: Shipped build strips the FakeEngine selector
+        run: node .github/scripts/check-shipped-bundle.mjs apps/desktop/main/dist/main.cjs
+
+      - name: Shipped build ignores MAJARRA_FAKE_SCRIPT (e2e)
+        run: pnpm --filter @majarra/e2e e2e tests/fake-engine.spec.ts
+
+      - name: E2E build of main
+        working-directory: apps/desktop/main
+        env:
+          MAJARRA_E2E_BUILD: '1'
+        run: pnpm build
+
       - name: Electron launch smoke (e2e)
         run: pnpm --filter @majarra/e2e e2e
 
@@ -112,6 +126,18 @@ jobs:
 
       - name: Build
         run: pnpm -r --if-present build
+
+      - name: Shipped build strips the FakeEngine selector
+        run: node .github/scripts/check-shipped-bundle.mjs apps/desktop/main/dist/main.cjs
+
+      - name: Shipped build ignores MAJARRA_FAKE_SCRIPT (e2e, xvfb)
+        run: xvfb-run -a pnpm --filter @majarra/e2e e2e tests/fake-engine.spec.ts
+
+      - name: E2E build of main
+        working-directory: apps/desktop/main
+        env:
+          MAJARRA_E2E_BUILD: '1'
+        run: pnpm build
 
       - name: Electron launch smoke (e2e, xvfb)
         run: xvfb-run -a pnpm --filter @majarra/e2e e2e
