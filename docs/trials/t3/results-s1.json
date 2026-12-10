@@ -1,0 +1,305 @@
+{
+  "scale": "1",
+  "platform": "win32",
+  "osRelease": "10.0.26100",
+  "electron": "39.8.10",
+  "chrome": "142.0.7444.265",
+  "runs": {
+    "dark-1280": {
+      "dpr": 1,
+      "innerWidth": 1280,
+      "fonts": {
+        "IBM Plex Sans Arabic": [
+          "loaded",
+          "loaded"
+        ],
+        "Readex Pro": [
+          "loaded"
+        ],
+        "Pixelify Sans": [
+          "loaded"
+        ]
+      },
+      "direction": "rtl",
+      "codeDirection": "ltr",
+      "horizontalOverflow": false,
+      "scrollWidth": 1280,
+      "sidebarOnRight": true,
+      "titleFont": "\"Readex Pro\", \"IBM Plex Sans Arabic\", sans-serif",
+      "digits": {
+        "12": {
+          "devicePx": 12,
+          "minPair": "39",
+          "minDiffPixels": 2,
+          "emptyGlyphs": []
+        },
+        "14": {
+          "devicePx": 14,
+          "minPair": "89",
+          "minDiffPixels": 2,
+          "emptyGlyphs": []
+        },
+        "16": {
+          "devicePx": 16,
+          "minPair": "39",
+          "minDiffPixels": 1,
+          "emptyGlyphs": []
+        },
+        "20": {
+          "devicePx": 20,
+          "minPair": "39",
+          "minDiffPixels": 4,
+          "emptyGlyphs": []
+        },
+        "24": {
+          "devicePx": 24,
+          "minPair": "68",
+          "minDiffPixels": 7,
+          "emptyGlyphs": []
+        },
+        "36": {
+          "devicePx": 36,
+          "minPair": "39",
+          "minDiffPixels": 14,
+          "emptyGlyphs": []
+        }
+      },
+      "digitsRect": {
+        "x": 24,
+        "y": 609,
+        "width": 992,
+        "height": 205
+      },
+      "captured": {
+        "width": 1280,
+        "height": 900
+      },
+      "contentSize": [
+        1280,
+        900
+      ]
+    },
+    "dark-360": {
+      "dpr": 1,
+      "innerWidth": 360,
+      "fonts": {
+        "IBM Plex Sans Arabic": [
+          "loaded",
+          "loaded"
+        ],
+        "Readex Pro": [
+          "loaded"
+        ],
+        "Pixelify Sans": [
+          "loaded"
+        ]
+      },
+      "direction": "rtl",
+      "codeDirection": "ltr",
+      "horizontalOverflow": false,
+      "scrollWidth": 345,
+      "sidebarOnRight": null,
+      "titleFont": "\"Readex Pro\", \"IBM Plex Sans Arabic\", sans-serif",
+      "digits": {
+        "12": {
+          "devicePx": 12,
+          "minPair": "39",
+          "minDiffPixels": 2,
+          "emptyGlyphs": []
+        },
+        "14": {
+          "devicePx": 14,
+          "minPair": "89",
+          "minDiffPixels": 2,
+          "emptyGlyphs": []
+        },
+        "16": {
+          "devicePx": 16,
+          "minPair": "39",
+          "minDiffPixels": 1,
+          "emptyGlyphs": []
+        },
+        "20": {
+          "devicePx": 20,
+          "minPair": "39",
+          "minDiffPixels": 4,
+          "emptyGlyphs": []
+        },
+        "24": {
+          "devicePx": 24,
+          "minPair": "68",
+          "minDiffPixels": 7,
+          "emptyGlyphs": []
+        },
+        "36": {
+          "devicePx": 36,
+          "minPair": "39",
+          "minDiffPixels": 14,
+          "emptyGlyphs": []
+        }
+      },
+      "digitsRect": {
+        "x": 24,
+        "y": 1277,
+        "width": 297,
+        "height": 330
+      },
+      "captured": {
+        "width": 360,
+        "height": 900
+      },
+      "contentSize": [
+        360,
+        900
+      ]
+    },
+    "light-1280": {
+      "dpr": 1,
+      "innerWidth": 1280,
+      "fonts": {
+        "IBM Plex Sans Arabic": [
+          "loaded",
+          "loaded"
+        ],
+        "Readex Pro": [
+          "loaded"
+        ],
+        "Pixelify Sans": [
+          "loaded"
+        ]
+      },
+      "direction": "rtl",
+      "codeDirection": "ltr",
+      "horizontalOverflow": false,
+      "scrollWidth": 1280,
+      "sidebarOnRight": true,
+      "titleFont": "\"Readex Pro\", \"IBM Plex Sans Arabic\", sans-serif",
+      "digits": {
+        "12": {
+          "devicePx": 12,
+          "minPair": "39",
+          "minDiffPixels": 2,
+          "emptyGlyphs": []
+        },
+        "14": {
+          "devicePx": 14,
+          "minPair": "89",
+          "minDiffPixels": 2,
+          "emptyGlyphs": []
+        },
+        "16": {
+          "devicePx": 16,
+          "minPair": "39",
+          "minDiffPixels": 1,
+          "emptyGlyphs": []
+        },
+        "20": {
+          "devicePx": 20,
+          "minPair": "39",
+          "minDiffPixels": 4,
+          "emptyGlyphs": []
+        },
+        "24": {
+          "devicePx": 24,
+          "minPair": "68",
+          "minDiffPixels": 7,
+          "emptyGlyphs": []
+        },
+        "36": {
+          "devicePx": 36,
+          "minPair": "39",
+          "minDiffPixels": 14,
+          "emptyGlyphs": []
+        }
+      },
+      "digitsRect": {
+        "x": 24,
+        "y": 609,
+        "width": 992,
+        "height": 205
+      },
+      "captured": {
+        "width": 1280,
+        "height": 900
+      },
+      "contentSize": [
+        1280,
+        900
+      ]
+    },
+    "light-360": {
+      "dpr": 1,
+      "innerWidth": 360,
+      "fonts": {
+        "IBM Plex Sans Arabic": [
+          "loaded",
+          "loaded"
+        ],
+        "Readex Pro": [
+          "loaded"
+        ],
+        "Pixelify Sans": [
+          "loaded"
+        ]
+      },
+      "direction": "rtl",
+      "codeDirection": "ltr",
+      "horizontalOverflow": false,
+      "scrollWidth": 345,
+      "sidebarOnRight": null,
+      "titleFont": "\"Readex Pro\", \"IBM Plex Sans Arabic\", sans-serif",
+      "digits": {
+        "12": {
+          "devicePx": 12,
+          "minPair": "39",
+          "minDiffPixels": 2,
+          "emptyGlyphs": []
+        },
+        "14": {
+          "devicePx": 14,
+          "minPair": "89",
+          "minDiffPixels": 2,
+          "emptyGlyphs": []
+        },
+        "16": {
+          "devicePx": 16,
+          "minPair": "39",
+          "minDiffPixels": 1,
+          "emptyGlyphs": []
+        },
+        "20": {
+          "devicePx": 20,
+          "minPair": "39",
+          "minDiffPixels": 4,
+          "emptyGlyphs": []
+        },
+        "24": {
+          "devicePx": 24,
+          "minPair": "68",
+          "minDiffPixels": 7,
+          "emptyGlyphs": []
+        },
+        "36": {
+          "devicePx": 36,
+          "minPair": "39",
+          "minDiffPixels": 14,
+          "emptyGlyphs": []
+        }
+      },
+      "digitsRect": {
+        "x": 24,
+        "y": 1277,
+        "width": 297,
+        "height": 330
+      },
+      "captured": {
+        "width": 360,
+        "height": 900
+      },
+      "contentSize": [
+        360,
+        900
+      ]
+    }
+  }
+}
