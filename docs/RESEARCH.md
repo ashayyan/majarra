@@ -1,0 +1,194 @@
+# RESEARCH.md — Majarra (مجرة) technical & legal research
+
+Status: v1, 2026-12-10. Every claim below is tied to a primary or dated source.
+Where a source is weak or conflicting, it is marked **[VERIFY]** — do not build on it
+until confirmed.
+
+Scope: (1) can we legally drive the user's own provider subscriptions, (2) how we
+get accurate usage/cost data for the dashboard, (3) Windows desktop automation,
+(4) Arabic/RTL implementation constraints.
+
+---
+
+## 1. Provider sign-in: what is allowed
+
+### 1.1 Anthropic / Claude Code — allowed, with conditions
+
+Source: <https://code.claude.com/docs/en/legal-and-compliance> (checked 2026-12-10)
+
+- Forbidden: a third-party product that offers "Claude.ai login" or routes requests
+  through Free/Pro/Max/Ultra credentials on the user's behalf.
+- Allowed: **an end user signing in to the unmodified Claude Code binary with their own
+  subscription**, including on a hosted product, provided:
+  - the platform accepts Anthropic's Commercial Terms,
+  - each user authenticates with their own credentials, billed directly by Anthropic,
+  - no resale or intermediation of the subscription.
+
+Implication for Majarra:
+- We must **invoke the official `claude` binary** (or official SDK) on the user's machine.
+  We never capture, proxy, or replay Claude OAuth tokens into our own HTTP calls.
+- UI copy must say "connect your installed Claude Code", never "Sign in with Claude".
+- We must not bundle, fork, or re-skin Claude Code, and must not charge for access to it.
+- Majarra's own paid features must be separable from "access to Claude".
+
+### 1.2 OpenAI / Codex — narrow allowance
+
+Source: <https://developers.openai.com/codex/auth> (checked 2026-12-10)
+
+- ChatGPT sign-in is supported in "participating apps".
+- Codex sign-in for **local / open-source apps is "never permitted for commercial or
+  hosted services"**.
+
+Implication: local-only, free/open-source Majarra desktop can offer Codex sign-in; any
+hosted or paid Majarra offering must default to API keys. This is a product-surface
+constraint, not just a settings toggle. **[VERIFY with counsel before launch.]**
+
+### 1.3 Google Gemini — the path changed in June 2026
+
+Sources:
+- <https://geminicli.com/docs/get-started/authentication>
+- <https://developers.googleblog.com/en/an-important-update-transitioning-gemini-cli-to-antigravity-cli>
+- <https://geminicli.com/docs/resources/quota-and-pricing>
+
+- Since **2026-06-18**, Gemini CLI no longer serves free personal Google accounts,
+  Google AI Pro, or AI Ultra, nor Code Assist for individuals. Those users were moved
+  to **Antigravity CLI (`agy`)**.
+- Gemini CLI still works with: paid Gemini API key, Vertex AI, Gemini Code Assist
+  Standard/Enterprise license, Code Assist for GitHub.
+
+Implication: our "Gemini via Google account" integration must target **Antigravity CLI**,
+not `gemini`. `agy` has a free plan with a weekly credit quota, plus `/usage` and
+`/credits` commands, and an SDK with its own Authentication and Observability docs
+(<https://antigravity.google/docs/sdk/authentication>,
+<https://antigravity.google/docs/sdk/observability>). Antigravity also reads workspace
+skills from `.agents/skills/` — the same convention Majarra uses, so skill folders are
+portable between us and Antigravity.
+
+### 1.4 OpenCode — supported multi-provider shell
+
+Source: <https://opencode.ai/docs/providers> (checked 2026-12-10)
+
+- Supports "Sign in with ChatGPT" and Claude Agent via `claude auth login`
+  (Claude Code 2.1.248+).
+
+Implication: OpenCode is a legitimate fallback runtime for providers we do not
+integrate natively, but the *same* Anthropic/OpenAI terms above still apply to what it
+does on our behalf. It does not launder the constraints.
+
+### 1.5 Integration matrix (v1 decision)
+
+| Provider | What we drive | Auth owner | Legal risk |
+|---|---|---|---|
+| Anthropic | official `claude` CLI | user, in CLI | Low if rules in 1.1 followed |
+| OpenAI | official Codex `codex` CLI | user, in CLI | Medium; local-only + FOSS only |
+| Google | official `agy` (Antigravity CLI) | user, in CLI | Low–Medium; consumer quota moved here |
+| DeepSeek / MiniMax / others | API key (user's own) | user key in OS keychain | Low |
+| OpenCode | `opencode` CLI | user | inherits 1.1/1.2 |
+
+Rule that keeps us safe: **Majarra orchestrates official binaries; it never becomes the
+credential holder for subscription auth.** Keys (API-key providers) live in the OS
+keychain, never in our logs or telemetry.
+
+---
+
+## 2. Usage & cost data for the stats dashboard
+
+This is the differentiator versus dusk/Manus-style clones: numbers they cannot show.
+
+### 2.1 Claude Code — first-party OpenTelemetry
+
+Source: <https://code.claude.com/docs/en/monitoring-usage> (checked 2026-12-10)
+
+- Enable with `CLAUDE_CODE_ENABLE_TELEMETRY=1`, `OTEL_METRICS_EXPORTER=otlp`,
+  `OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:<port>` (we run a local collector).
+- Metrics include token counters (`input_tokens`, `output_tokens`,
+  `cache_read_tokens`, `cache_creation_tokens` on `claude_code.llm_request` spans) and
+  cost counters, per model, per session.
+- Spans carry `model`, `duration_ms`, `request_id`, `stop_reason`, success/error class —
+  enough for a real per-turn ledger.
+- Content is redacted by default; we must **not** enable `OTEL_LOG_USER_PROMPTS` /
+  `OTEL_LOG_RAW_API_BODIES` in production (privacy + volume).
+
+Plan: ship a tiny in-app OTLP/HTTP receiver on loopback, ingest into SQLite, render
+charts (tokens, cost, cache-hit %, latency, failures by provider/model). No traffic
+interception, no MITM.
+
+### 2.2 Antigravity — quotas by command/SDK
+
+- `agy` exposes `/usage` and `/credits` (CLI) and an SDK observability surface
+  (<https://antigravity.google/docs/sdk/observability>). Parse these rather than guess.
+
+### 2.3 Codex — **[VERIFY]**
+
+OpenAI publishes usage on the account dashboard and Codex reports session usage in-app;
+we have **not** confirmed a stable local telemetry stream for the Codex CLI. Until we
+do: read `~/.codex/` session logs if present, otherwise mark Codex cost as "estimated"
+in the UI. Do not present estimates as exact.
+
+### 2.4 API-key providers
+
+Per-request metering is ours (we hold the key), so exact token counts and list-price
+cost are computable locally. Anthropic/OpenAI/Google usage admin APIs can reconcile
+monthly totals if the user supplies an admin key — optional, off by default.
+
+---
+
+## 3. Windows desktop automation
+
+Source: <https://learn.microsoft.com/en-us/windows/apps/dev-tools/winapp-cli/ui-automation>
+(checked 2026-12-10)
+
+- Microsoft ships `winapp ui`, a CLI over **Windows UI Automation (UIA)**.
+- Coverage: WPF, WinForms, Win32, WinUI3 good; **Electron marked partial** (Chromium
+  accessibility tree must be enabled in the target app).
+- Strategy:
+  1. UIA as the universal driver (`winapp ui` or UIA COM directly).
+  2. For our own windows and any Chromium target that exposes it, use CDP/Playwright
+     as an optional high-fidelity channel.
+  3. For apps with no accessibility tree, screenshot + vision fallback, last resort,
+     always behind an explicit approval and clearly slower/costlier.
+- Hard requirements: visible kill switch (global hotkey), per-app allow/deny lists,
+  session-scoped approvals, and an audit log of every action with target window/title.
+- No Docker/WSL VM in v1: run as a normal signed desktop app; sandboxing is policy +
+  process containment, not virtualization. **[VERIFY]** for enterprise ask later.
+
+---
+
+## 4. Arabic / RTL implementation
+
+Sources:
+- W3C Arabic Script Gap Analysis: <https://www.w3.org/TR/alreq-gap/> (2026-09-08)
+- W3C CSS Logical Properties L1: <https://w3.org/TR/css-logical-1>
+
+Key facts that change how we write CSS:
+- Arabic is RTL; numbers are LTR even in RTL text — bidirectional isolation is mandatory.
+- Use **logical properties** (`margin-inline-start`, `padding-inline-end`,
+  `border-inline-start`, `text-align: start`) everywhere; physical left/right is a bug.
+- `:dir()` is now interoperable across Gecko/Blink/WebKit (gap #256 marked FIXED), so
+  `:dir(rtl)` is safe for RTL-specific tweaks; `:root[dir=rtl]` remains a fine fallback.
+- Logical **shorthands** (`margin-inline`, `border-radius` logical variants, `float`)
+  are still uneven — avoid shorthands for direction-sensitive spacing.
+- Justification must not add gaps inside Arabic words (cursive script); do not use
+  `letter-spacing` on Arabic text, and avoid `text-align: justify` unless the engine
+  does tatweel/kashida properly.
+- Fonts: ship a bundled Arabic-capable family (candidates: IBM Plex Sans Arabic,
+  Noto Kufi Arabic, Tajawal) with a Latin companion so mixed AR/EN lines keep metrics.
+- Numerals: Arabic-Indic vs Western digits is a user setting; default Western in Gulf
+  B2B contexts, and never mix within one numeric run.
+- Mixed-direction strings (file paths, URLs, code) need `<bdi>` / `dir="auto"` wrappers.
+
+Design tokens must therefore be written direction-neutral from day one; retrofitting
+RTL into an LTR app is the #1 avoidable cost in this project.
+
+---
+
+## 5. Open questions / verification backlog
+
+1. Codex CLI local telemetry: does a stable usage stream exist? (blocks exact Codex cost)
+2. OpenAI "commercial or hosted" boundary for a free desktop app with paid add-ons —
+   counsel review before monetization.
+3. Antigravity CLI quota semantics (weekly credits) and whether programmatic invocation
+   is permitted for third-party orchestration — read `agy` terms, not just docs.
+4. `winapp ui` licensing/redistribution and whether UIA COM directly is simpler than
+   shelling out to the CLI.
+5. Electron accessibility: exact flags needed per target app; test against 3 real apps.
