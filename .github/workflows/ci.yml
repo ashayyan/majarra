@@ -1,8 +1,8 @@
 name: CI
 
 # P0-Q1: Windows CI for the pnpm workspace, rebuilt from trial T4 (docs/trials/T4.md).
-# Stages added later, once there is something to package: NSIS installer + Playwright smoke
-# against the installed exe (needs P0-B3 secure window and the packaging task).
+# P0-Q2: Electron launch smoke (e2e/) against the built main process on Windows and Ubuntu.
+# Still to come with the packaging task: NSIS installer + the same smoke against the installed exe.
 on:
   push:
     branches: [main]
@@ -66,3 +66,60 @@ jobs:
 
       - name: Build
         run: pnpm -r --if-present build
+
+      - name: Electron launch smoke (e2e)
+        run: pnpm --filter @majarra/e2e e2e
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-windows
+          path: |
+            e2e/playwright-report
+            e2e/test-results
+          retention-days: 7
+
+  linux-e2e:
+    name: ubuntu-latest e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Cache Electron download
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/electron
+          key: electron-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+
+      - name: Install (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+
+      # Ubuntu 24.04 blocks unprivileged user namespaces, which Chromium's sandbox needs.
+      # Lift that instead of launching with --no-sandbox, so the app runs sandboxed as shipped.
+      - name: Allow Chromium sandbox
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      - name: Build
+        run: pnpm -r --if-present build
+
+      - name: Electron launch smoke (e2e, xvfb)
+        run: xvfb-run -a pnpm --filter @majarra/e2e e2e
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-linux
+          path: |
+            e2e/playwright-report
+            e2e/test-results
+          retention-days: 7
