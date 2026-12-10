@@ -1,0 +1,11 @@
+packages:
+  - packages/*
+  - apps/desktop/main
+
+# Electron is pinned to the version proven green in trial T4.
+minimumReleaseAgeExclude:
+  - electron@45.7.0
+
+# Only Electron may run an install script (it fetches its own binary).
+onlyBuiltDependencies:
+  - electron

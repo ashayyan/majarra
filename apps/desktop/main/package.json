@@ -1,0 +1,18 @@
+{
+  "name": "@majarra/desktop-main",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Electron main process, IPC, tray, updater.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "lint": "eslint .",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "electron": "45.7.0"
+  }
+}
