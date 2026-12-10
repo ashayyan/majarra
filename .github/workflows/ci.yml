@@ -1,0 +1,74 @@
+name: CI
+
+# P0-Q1: Windows CI for the pnpm workspace, rebuilt from trial T4 (docs/trials/T4.md).
+# Stages added later, once there is something to package: NSIS installer + Playwright smoke
+# against the installed exe (needs P0-B3 secure window and the packaging task).
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    name: windows-latest
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4   # version comes from packageManager in package.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Runner info
+        run: |
+          (Get-CimInstance Win32_OperatingSystem).Caption
+          "node $(node -v)  pnpm $(pnpm -v)"
+
+      # T4 lesson: the first Electron launch downloaded the binary and blew the startup budget.
+      # Prefetch it during install and cache the download between runs.
+      - name: Cache Electron download
+        uses: actions/cache@v4
+        with:
+          path: ~\AppData\Local\electron\Cache
+          key: electron-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+
+      - name: Install (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+
+      - name: Electron binary present
+        working-directory: apps/desktop/main
+        run: |
+          $want = (Get-Content package.json | ConvertFrom-Json).devDependencies.electron
+          $exe = node -e "process.stdout.write(require('electron'))"
+          if ($LASTEXITCODE -ne 0 -or -not $exe -or -not (Test-Path $exe)) { throw "Electron binary missing after install (install script did not run?)" }
+          $got = (Get-Content (Join-Path (Split-Path $exe) 'version') -Raw).Trim().TrimStart('v')
+          "electron $got at $exe"
+          if ($got -ne $want) { throw "Electron $got installed, package.json pins $want" }
+
+      - name: Lint
+        run: pnpm -r lint
+
+      - name: Typecheck
+        run: pnpm -r typecheck
+
+      - name: Unit tests
+        run: pnpm -r test
+
+      - name: Build
+        run: pnpm -r --if-present build
