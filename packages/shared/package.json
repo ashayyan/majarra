@@ -1,0 +1,15 @@
+{
+  "name": "@majarra/shared",
+  "version": "0.0.0",
+  "private": true,
+  "description": "IPC types and zod schemas shared by main and renderer.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "lint": "eslint .",
+    "typecheck": "tsc -p tsconfig.json"
+  }
+}
