@@ -6,7 +6,7 @@
 <title>مجرة · لوحة الهوية</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600&family=Readex+Pro:wght@500;700&family=Pixelify+Sans:wght@500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600&family=Readex+Pro:wght@500;700&family=Pixelify+Sans:wght@500;700&family=Jersey+10&display=swap" rel="stylesheet">
 <style>
 :root{
   --night:#0B0A1A; --surface:#17142E; --raised:#231E42; --line:#3A3264;
@@ -18,6 +18,7 @@
   --f-ui:"IBM Plex Sans Arabic",system-ui,sans-serif;
   --f-display:"Readex Pro","IBM Plex Sans Arabic",sans-serif;
   --f-pixel:"Pixelify Sans",ui-monospace,monospace;
+  --f-num:"Jersey 10",ui-monospace,monospace;
 }
 [data-theme="light"]{
   --night:#F7EFDF; --surface:#FFF9EC; --raised:#F1E5CC; --line:#CDBE9E;
@@ -52,7 +53,7 @@ svg.sprite{image-rendering:pixelated;shape-rendering:crispEdges;display:block}
 .swatch .meta{padding:8px;font-size:12px;background:var(--night)}
 .swatch b{display:block;font-size:14px;color:var(--canopus)}
 .ok{color:var(--oasis)}
-code,.mono{font-family:var(--f-pixel);font-size:14px;color:var(--gold)}
+code,.mono{font-family:ui-monospace,Consolas,monospace;font-size:14px;color:var(--gold)}
 .typerow{display:flex;gap:16px;align-items:baseline;border-bottom:2px dashed var(--raised);padding:8px 0;flex-wrap:wrap}
 .typerow span.k{width:120px;color:var(--muted);font-size:12px}
 .sprites{display:flex;flex-wrap:wrap;gap:24px;align-items:flex-end}
@@ -72,7 +73,7 @@ code,.mono{font-family:var(--f-pixel);font-size:14px;color:var(--gold)}
 .status{font-size:12px;display:inline-flex;gap:6px;align-items:center}
 .dot{width:8px;height:8px;display:inline-block}
 .kpi{background:var(--night);border:4px solid var(--raised);padding:12px 16px}
-.kpi .n{font-family:var(--f-pixel);font-size:36px;line-height:1.1;color:var(--canopus);font-variant-numeric:tabular-nums}
+.kpi .n{font-family:var(--f-num);font-size:36px;line-height:1.1;letter-spacing:.04em;color:var(--canopus);font-variant-numeric:tabular-nums}
 .kpi .l{font-size:12px;color:var(--muted)}
 .kpi .d{font-size:12px}
 .bars{display:flex;gap:4px;align-items:flex-end;height:64px;margin-top:8px}
@@ -142,8 +143,10 @@ footer{margin-top:24px;font-size:12px;color:var(--muted)}
   <div class="typerow"><span class="k">Title 24 · Readex Pro 700</span><span style="font:700 24px var(--f-display)">بوت البحث أنهى المهمة</span></div>
   <div class="typerow"><span class="k">Body 16 · Plex Arabic 400</span><span>جهّز سهيل تقرير الاستهلاك، وصرفت ٤٢٪ من ميزانية الأسبوع.</span></div>
   <div class="typerow"><span class="k">Caption 12 · Plex Arabic</span><span style="font-size:12px;color:var(--muted)">آخر تحديث قبل ٣ دقائق</span></div>
-  <div class="typerow"><span class="k">Pixel · numbers &amp; Latin</span><span class="pix" style="font-size:36px;color:var(--gold)">128.4K</span><span class="pix" style="font-size:20px">TOKENS · $3.20</span></div>
-  <p style="margin-top:12px;font-size:14px">البكسل للأرقام والعناوين اللاتينية القصيرة فقط. النص العربي دائماً بخط مقروء. الأرقام الغربية افتراضياً (0-9)، والهندية (٠-٩) خيار في الإعدادات.</p>
+  <div class="typerow"><span class="k">Numbers 36 · Jersey 10</span><span style="font:36px var(--f-num);letter-spacing:.04em;color:var(--gold)">128,450 · $3.25</span></div>
+  <div class="typerow"><span class="k">Latin label · Pixelify Sans</span><span class="pix" style="font-size:20px">TOKENS · MAJARRA</span></div>
+  <div class="typerow"><span class="k">Small numbers · Plex Arabic</span><span style="font-size:12px;font-variant-numeric:tabular-nums">0123456789 · 1,280 · $0.84 · 17:05</span></div>
+  <p style="margin-top:12px;font-size:14px">أرقام البكسل بخط Jersey 10 من مقاس ٢٤ وأكبر فقط، وأي رقم أصغر بخط Plex. Pixelify للعناوين اللاتينية القصيرة فقط. النص العربي دائماً بخط مقروء. الأرقام الغربية افتراضياً (0-9)، والهندية (٠-٩) خيار في الإعدادات.</p>
 </section>
 
 <section data-name="sprites">
@@ -198,7 +201,7 @@ footer{margin-top:24px;font-size:12px;color:var(--muted)}
   </div>
 </section>
 
-<footer>مجرة · لوحة الهوية v0.1 · الخطوط: IBM Plex Sans Arabic، Readex Pro، Pixelify Sans (كلها OFL). الرسوم مرسومة من الصفر لهذا المشروع.</footer>
+<footer>مجرة · لوحة الهوية v0.1 · الخطوط: IBM Plex Sans Arabic، Readex Pro، Pixelify Sans، Jersey 10 (كلها OFL). الرسوم مرسومة من الصفر لهذا المشروع.</footer>
 </div>
 
 <button class="btn ghost toggle" id="themeBtn" aria-pressed="false">الوضع الفاتح</button>

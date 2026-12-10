@@ -54,11 +54,15 @@ Rules:
 | Title | Readex Pro | 24 / 700 |
 | Body | IBM Plex Sans Arabic | 16 / 400, line-height 1.7 |
 | Small | IBM Plex Sans Arabic | 14 and 12 |
-| Pixel | Pixelify Sans | numbers in the usage dashboard, short Latin labels, hex codes |
+| Pixel numbers | Jersey 10 | KPI tiles and big dashboard numbers, 24 px and up only |
+| Pixel labels | Pixelify Sans | short Latin labels and the "MAJARRA" wordmark, 16 px and up; never for digits |
+| Small numbers | IBM Plex Sans Arabic, `tabular-nums` | every number under 24 px: tables, chart axes, token counts in chat |
 
 - Arabic text is never set in a pixel font: Arabic pixel fonts are unreadable at small sizes. The pixel look comes from sprites, borders and shadows instead.
+- No pixel font below 24 px for numbers. Trial T3 showed Pixelify's 3 and 9 differ by 2 pixels at 12 px, and its 5 reads as an S at every size, so Pixelify never sets digits.
+- Jersey 10 was picked over Silkscreen, Tiny5 and Micro 5 (font test 2026-12-10): its 5 has a flat top and reads as a 5 at every size, it is compact enough for 36 px tiles at 360 px wide, and every digit pair stays distinct at 24 px and up. Silkscreen is too wide for tiles, Micro 5 draws 5 and S as the same glyph, Tiny5's 8 and $ break up at 36 px.
 - Western digits by default; Arabic-Indic (٠-٩) is a setting. Tabular numbers in tables and charts.
-- All three fonts are SIL OFL; bundle them in the app (no Google Fonts at runtime).
+- All four fonts are SIL OFL; bundle them in the app (no Google Fonts at runtime).
 
 ## 5. Pixel-art graphics
 
@@ -97,11 +101,13 @@ All motion is stepped (`steps()`), never smooth easing, to stay true to pixel ar
 
 ## 8. Stats and usage dashboard
 
-- KPI tiles: big number in Pixelify Sans 36, label above in 12 px, delta below with ▲/▼ and a word.
+- KPI tiles: big number in Jersey 10 36, label above in 12 px, delta below with ▲/▼ and a word.
 - Bars: pixel columns, one gold bar for the highlighted day, the rest `line`.
 - Every chart has a "show the numbers" table and an aria-label that states the takeaway.
 
 ## 9. Verified / not verified
 
 Verified (2026-12-10): contrast ratios above by script; brand board rendered in headless Chromium at 1280 px dark and light and at 390 px, fonts load, sprites render crisp.
-Not verified yet: Windows ClearType rendering of the three fonts at 125%/150% DPI (covered by risk trial T3), screen-reader pass on the board, Pixelify Sans digit legibility at 12 px.
+Verified (2026-12-10, trial T3 on Windows CI): RTL shell and all fonts at 100/125/150% scale; Pixelify digits fail under 24 px and its 5 reads as S.
+Verified (2026-12-10, font test): Jersey 10, Silkscreen, Tiny5 and Micro 5 rasterised at 12-36 px x 100/125/150% scale, digit-pair and 5-vs-S pixel distances measured, contact sheet reviewed by eye. Script and sheet in docs/brand/font-test/.
+Not verified yet: Jersey 10 on real Windows ClearType and physical 125%/150% monitors (the font test rasterised on Linux, not in the Windows CI run); screen-reader pass on the board.
