@@ -59,6 +59,16 @@ describe('getBridge', () => {
 });
 
 describe('mock bridge', () => {
+  it('copyText follows the preload rules: true for 1..8192 chars, false for empty or longer', async () => {
+    const bridge = createMockBridge();
+    expect(await bridge.copyText('claude login')).toBe(true);
+    expect(await bridge.copyText('x'.repeat(8192))).toBe(true);
+    expect(await bridge.copyText('')).toBe(false);
+    expect(await bridge.copyText('x'.repeat(8193))).toBe(false);
+    expect(bridge.copied).toEqual(['claude login', 'x'.repeat(8192)]);
+  });
+
+
   it('exposes the same seven channels as the preload', () => {
     expect([...createMockBridge().channels]).toEqual([
       'app.ping',

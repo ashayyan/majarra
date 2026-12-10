@@ -43,6 +43,13 @@ export interface MajarraBridge {
    * allowlisted target=_blank links to shell.openExternal instead, so the link works either way.
    */
   openExternal?(url: string): Promise<unknown>;
+  /**
+   * Preload hook that writes text to the system clipboard through main (PR #34). Resolves true
+   * once written; false for empty text, text over 8192 characters, or any failure. Never throws.
+   * navigator.clipboard is no substitute: the Electron session denies every permission.
+   * Optional so an older preload still loads the shell; without it the card says to copy by hand.
+   */
+  copyText?(text: string): Promise<boolean>;
 }
 
 /** Same shape as ThreadSummary in @majarra/shared. Timestamps are ISO 8601 UTC. */
