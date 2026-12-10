@@ -74,7 +74,10 @@ jobs:
           icacls C:\t4 /grant 'Users:(OI)(CI)M' | Out-Null
           $pw = 'T4a!' + [guid]::NewGuid().ToString('N')
           "::add-mask::$pw"
-          net user t4user $pw /add | Out-Null
+          # /Y: net user prompts (and fails non-interactively) for passwords over 14 chars.
+          net user t4user $pw /add /Y | Out-Null
+          if (-not (Get-LocalUser t4user -ErrorAction SilentlyContinue)) { throw 't4user was not created' }
+          "t4user groups: $((Get-LocalGroup | Where-Object { Get-LocalGroupMember $_ -ErrorAction SilentlyContinue | Where-Object Name -like '*\t4user' }).Name -join ', ')"
           $inAdmins = [bool](Get-LocalGroupMember Administrators | Where-Object Name -like '*t4user*')
           "t4user in Administrators: $inAdmins"
           if ($inAdmins) { throw 't4user must not be an administrator' }
