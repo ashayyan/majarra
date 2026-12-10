@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "majarra/e2e/fixtures/bidi/schema.json",
+  "title": "Majarra AC7 bidi corpus",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "rule",
+    "cases"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "version": {
+      "const": 1
+    },
+    "rule": {
+      "type": "string",
+      "minLength": 1
+    },
+    "cases": {
+      "type": "array",
+      "minItems": 30,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "text",
+          "baseDirection",
+          "isolates",
+          "note"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+$"
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1
+          },
+          "baseDirection": {
+            "enum": [
+              "rtl",
+              "ltr"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1
+          },
+          "isolates": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "start",
+                "end",
+                "text",
+                "dir",
+                "kind"
+              ],
+              "properties": {
+                "start": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "end": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "text": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "dir": {
+                  "enum": [
+                    "rtl",
+                    "ltr"
+                  ]
+                },
+                "kind": {
+                  "enum": [
+                    "url",
+                    "path",
+                    "code",
+                    "number",
+                    "mention",
+                    "english",
+                    "arabic"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
