@@ -1,6 +1,6 @@
 # PLAN.md — Majarra (مجرة) v1 build plan
 
-Owner: Ahmad Hayyan. Authors: Architect (v1 spec + reconciliation D1-D20) + dusk (research corrections), 2026-12-10.
+Owner: Ahmad Hayyan. Authors: Architect (v1 spec + reconciliation D1-D20 + trial results) + dusk (research corrections), 2026-12-10.
 Companion doc: [`RESEARCH.md`](./RESEARCH.md) — every correction below cites it.
 This plan supersedes the uncorrected v1 spec where they conflict; conflicts are listed
 in §9 so nothing is lost silently.
@@ -76,8 +76,10 @@ Not a dusk/Manus clone: no hosted login, no resold credits, no hidden proxy.
   Subscription tokens stay inside provider CLIs; we never read them.
 - **Telemetry in:** loopback OTLP/HTTP collector (`127.0.0.1`, random port, per-run token)
   feeding `usage_event`. Telemetry out: **none** by default.
-- **Automation:** UIA driver (`winapp ui` / UIA COM) + optional CDP channel; screenshot
-  vision fallback. All actions pass the approval gate.
+- **Automation:** native UIA COM (FlaUI UIA3 or windows-rs) first, then Win32 messages
+  (`WM_SETTEXT`/`WM_GETTEXT`), then simulated typing (`SendInput`); optional CDP channel;
+  screenshot vision last. Managed `System.Windows.Automation` is not used (failed T2).
+  All actions pass the approval gate.
 - **Scheduler:** in-app cron/interval engine with wake-lock and missed-run catch-up.
 - **Engine adapter:** every runtime implements one interface:
   `detect() -> {installed, version, signedIn}`, `signIn()` (opens the vendor's own login,
@@ -120,9 +122,9 @@ Not a dusk/Manus clone: no hosted login, no resold credits, no hidden proxy.
 
 | Provider | Runtime | Auth | Notes |
 |---|---|---|---|
-| Anthropic (subscription) | official `claude` binary, unmodified, `-p --output-format stream-json` | user signs in inside the CLI | Never read/store tokens; no resale; UI says "connect your installed Claude Code" (RESEARCH §1.1) |
-| OpenAI (subscription) | official `codex` binary, `codex exec --json` | user's saved CLI login | Never read `~/.codex/auth.json`; native Sign in with ChatGPT is v1.x |
-| Google (subscription) | `agy` (Antigravity CLI) | user signs in inside the CLI | Only if T1 confirms headless mode and terms allow it |
+| Anthropic (subscription) | official `claude` binary, unmodified, `-p --output-format stream-json --verbose`, always with `--strict-mcp-config --mcp-config <ours>`, an explicit `--tools` list and `--setting-sources` (T1) | user signs in inside the CLI | Never read/store tokens; no resale; UI says "connect your installed Claude Code" (RESEARCH §1.1). Strict config stops the user's other MCP servers and settings from loading and adding cost |
+| OpenAI (subscription) | official `codex` binary, `codex app-server --stdio` (T1) | user's saved CLI login | Never read `~/.codex/auth.json`; app-server gives approvals, token usage and rate limits; `codex exec --json` is fallback only; native Sign in with ChatGPT is v1.x |
+| Google (subscription) | `agy` (Antigravity CLI) | n/a | **No-go for v1 (T1).** Revisit in v1.x |
 | Google (API) | Gemini API via HTTP | user API key | Guaranteed Google path in v1 |
 | Anthropic API | HTTP | user API key | Prompt caching on |
 | OpenAI-compatible (OpenAI, DeepSeek, MiniMax, OpenRouter) | HTTP | user API key | One adapter, base URL per provider |
@@ -160,7 +162,8 @@ the user's set daily cap.
 Source of truth: docs/BRAND.md and docs/brand/brand-board.html (pixel-art desert night).
 - The user is the Sun; each bot is a pixel planet with its own orbit; rooms are constellations; Suhail is the guide.
 - Stepped sprite motion (orbit, thinking pulse, comet hand-off), off under prefers-reduced-motion.
-- Body text IBM Plex Sans Arabic / Readex Pro; Pixelify Sans only for dashboard numbers and short Latin labels.
+- Body text IBM Plex Sans Arabic / Readex Pro; Jersey 10 for KPI numbers at 24px and up; anything smaller uses
+  IBM Plex Sans Arabic with tabular digits; Pixelify Sans only for short Latin labels and the wordmark, never digits (T3).
 - All art, names and layouts are our own; nothing copied from other agent apps.
 
 ---
@@ -188,10 +191,11 @@ Codex, Gemini API key, Anthropic API, OpenAI-compatible, Ollama adapters; `agy` 
 health checks; fallback chains; model picker that shows real per-run cost. Exit: switching provider on one thread preserves context.
 
 ### Phase 4 — Computer control (1.5 weeks)
-UIA driver, approval gate, per-app allow list, kill switch, audit log, screenshot
-fallback.
+UIA driver (COM first, then Win32 messages, then SendInput, per §3), approval gate, per-app
+allow list, kill switch, audit log, screenshot fallback.
 Exit: CI: Computer operator opens Notepad, types Arabic, saves to Documents, with the save
 approved first and Deny stopping it. Manual on Ahmad's PC: "open Excel and fill this table" with every step approved.
+`packages/uia` is not done until it passes on a real Windows 11 PC: new Notepad, save to a file, and one Electron app.
 
 ### Phase 5 — Scheduler, dashboard polish, packaging (1 week)
 Routines (daily briefs, watch tasks), dashboard (tokens/cost/cache/failures over time),
@@ -249,16 +253,24 @@ Total: ~6–7 weeks solo, one provider path proven before breadth.
 |---|---|---|---|
 | 1 | Google via `gemini` CLI with Google account | Gemini API key is the guaranteed Google path; `agy` (Antigravity CLI) with Google account only if T1 passes | Google ended consumer Gemini CLI 2026-06-18 (RESEARCH §1.3); `agy` headless mode and third-party use unverified |
 | 2 | Drive official CLIs, never handle tokens | Unchanged, now backed by Anthropic's verbatim terms; plus: no Anthropic/Claude Code name or logo in our product name, never disable any auth method in the binary | RESEARCH §1.1 |
-| 3 | Tokens from engine events; cost "included in subscription" when unknown | Claude: OTel + stream-json `result` usage; Codex: exact tokens from `codex exec --json` `turn.completed.usage`; API keys: exact tokens and list-price cost; `agy`: `/usage` if T1 confirms, else "estimated" label | RESEARCH §2, learn.chatgpt.com/docs/non-interactive-mode |
+| 3 | Tokens from engine events; cost "included in subscription" when unknown | Claude: OTel + stream-json `result` usage; Codex: exact tokens and rate limits from `codex app-server` events; API keys: exact tokens and list-price cost; `agy`: `/usage` if T1 confirms, else "estimated" label | RESEARCH §2, learn.chatgpt.com/docs/non-interactive-mode |
 | 4 | UIA sidecar, Playwright/CDP for browsers | UIA primary (`winapp ui` or UIA COM/C#/PowerShell, decided in T2), CDP optional, vision last resort | Electron partial UIA coverage (RESEARCH §3) |
 | 5 | iPhone PWA in v1.1 | Unchanged | No $99 Apple cert; test on own device first |
-| 6 | Codex: official CLI, user's own login | Unchanged; "local-only/FOSS-only" removed as a constraint (not in current OpenAI docs); native Sign in with ChatGPT integration is v1.x | learn.chatgpt.com/docs/sign-in-with-chatgpt |
+| 6 | Codex: official CLI, user's own login | Unchanged, runtime now `codex app-server --stdio`; "local-only/FOSS-only" removed as a constraint (not in current OpenAI docs); native Sign in with ChatGPT integration is v1.x | learn.chatgpt.com/docs/sign-in-with-chatgpt |
 
 ---
 
+### Trial results (2026-12-10, write-ups in docs/trials/)
+| Trial | Result | Plan effect |
+|---|---|---|
+| T1 | claude go; codex go via app-server (needs one signed-in re-run); agy no-go; opencode fallback only | §4 rows |
+| T2 | Managed UIA fails on Notepad; Win32 messages and SendInput round-trip Arabic exactly | §3 Automation order; Phase 4 real Win11 gate |
+| T3 | RTL shell go at 100/125/150%; Pixelify digits no-go | §5a fonts (Jersey 10 at 24px+) |
+| T4 | Windows CI + per-user NSIS + Playwright go (3 min 14 s, window ready in 439 ms) | Phase 0 CI follows T4 |
+
 ## 10. Immediate next actions
 
-1. Execute T1 to T4 (owners in §8), record go/no-go in `docs/trials/`.
+1. T1 to T4 done (above). Still open: codex re-run signed in; one FlaUI UIA3 run; no-admin install as a normal user.
 2. Scaffold Phase 0 repo layout per Appendix A.
 3. Counsel review of provider terms before any paid tier (Anthropic Commercial Terms acceptance, OpenAI plan-usage program, agy terms).
 4. Keep this plan and RESEARCH.md in sync; any provider change updates both.
