@@ -54,10 +54,14 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Lint, typecheck, unit tests
+        # pwsh does not stop on a failing native command, so check each exit code.
         run: |
           pnpm -r lint
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           pnpm -r typecheck
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           pnpm -r test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Build (shipped)
         run: pnpm -r --if-present build
@@ -94,5 +98,7 @@ jobs:
 
           This installer is not code-signed yet, so Windows SmartScreen shows "Windows protected your PC" on first run: choose More info, then Run anyway.
           "@
-          gh release create $env:TAG "apps/desktop/main/release/Majarra-Setup-$env:VERSION.exe" `
-            --draft --verify-tag --title "Majarra $env:VERSION" --notes $notes
+          $flags = @('--draft', '--verify-tag', '--title', "Majarra $env:VERSION", '--notes', $notes)
+          if ($env:VERSION.Contains('-')) { $flags += '--prerelease' }
+          gh release create $env:TAG "apps/desktop/main/release/Majarra-Setup-$env:VERSION.exe" @flags
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

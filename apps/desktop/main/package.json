@@ -12,7 +12,7 @@
     "test": "vitest run",
     "lint": "eslint .",
     "typecheck": "tsc -p tsconfig.json",
-    "package": "electron-builder --config electron-builder.yml --win nsis --publish never"
+    "package": "electron-builder --config electron-builder.yml --win --publish never"
   },
   "devDependencies": {
     "@electron/fuses": "1.8.0",
