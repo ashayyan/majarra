@@ -169,8 +169,12 @@ describe('approval.decide', () => {
     await handlers['thread.send']({ threadId: thread.id, text: 'approval' });
     await vi.waitFor(() => expect(pushed.some((p) => p.event.type === 'approval_request')).toBe(true));
 
-    await expect(handlers['approval.decide']({ approvalId: 'ap-shell', decision: 'deny' })).resolves.toEqual({
-      approvalId: 'ap-shell',
+    const request = pushed.find((p) => p.event.type === 'approval_request')?.event;
+    const approvalId = request?.type === 'approval_request' ? request.approvalId : '';
+    expect(approvalId).not.toBe('ap-shell');
+
+    await expect(handlers['approval.decide']({ approvalId, decision: 'deny' })).resolves.toEqual({
+      approvalId,
       decision: 'denied',
     });
     await vi.waitFor(() => expect(pushed.at(-1)?.event.type).toBe('result'));

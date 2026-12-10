@@ -25,7 +25,14 @@ async function waitFor(check: () => boolean): Promise<void> {
   for (let i = 0; i < 200 && !check(); i += 1) await new Promise((r) => setTimeout(r, 5));
   expect(check()).toBe(true);
 }
-const sawApproval = (): boolean => pushed.some((p) => p.event.type === 'approval_request');
+const approvalIds = (): string[] =>
+  pushed.flatMap((p) => (p.event.type === 'approval_request' ? [p.event.approvalId] : []));
+const sawApproval = (): boolean => approvalIds().length > 0;
+const approvalOf = (runId: string): string => {
+  const ev = pushed.find((p) => p.event.runId === runId && p.event.type === 'approval_request');
+  if (ev?.event.type !== 'approval_request') throw new Error('no approval');
+  return ev.event.approvalId;
+};
 const assistantText = (): unknown => all("SELECT text FROM message WHERE role = 'assistant'")[0]?.['text'];
 
 beforeEach(() => {
@@ -54,7 +61,7 @@ describe('Orchestrator approvals (P1-B6)', () => {
     const started = orch.send({ threadId, text: 'approval' });
     await waitFor(sawApproval);
 
-    await expect(orch.decide('ap-shell', 'deny')).resolves.toBe('denied');
+    await expect(orch.decide(approvalOf(started.runId), 'deny')).resolves.toBe('denied');
     await expect(started.done).resolves.toBe('done');
 
     expect(assistantText()).toBe('أحتاج إلى تشغيل أمر.لم يُنفَّذ الأمر.');
@@ -66,7 +73,7 @@ describe('Orchestrator approvals (P1-B6)', () => {
     const orch = make();
     const started = orch.send({ threadId, text: 'approval' });
     await waitFor(sawApproval);
-    await expect(orch.decide('ap-shell', 'approve')).resolves.toBe('approved');
+    await expect(orch.decide(approvalOf(started.runId), 'approve')).resolves.toBe('approved');
     await expect(started.done).resolves.toBe('done');
     expect(assistantText()).toBe('أحتاج إلى تشغيل أمر.تم تنفيذ الأمر.');
     expect(all('SELECT status FROM tool_run')).toEqual([{ status: 'approved' }]);
@@ -84,7 +91,7 @@ describe('Orchestrator approvals (P1-B6)', () => {
     const orch = make();
     const started = orch.send({ threadId, text: 'approval' });
     await waitFor(sawApproval);
-    await orch.respond(started.runId, { type: 'approval_decision', approvalId: 'ap-shell', decision: 'deny' });
+    await orch.respond(started.runId, { type: 'approval_decision', approvalId: approvalOf(started.runId), decision: 'deny' });
     await started.done;
     expect(all('SELECT decision FROM approval')).toEqual([{ decision: 'denied' }]);
   });
@@ -97,12 +104,43 @@ describe('Orchestrator approvals (P1-B6)', () => {
     await expect(started.done).resolves.toBe('cancelled');
     expect(all('SELECT status FROM tool_run')).toEqual([{ status: 'denied' }]);
     expect(all('SELECT decided_by FROM approval')).toEqual([{ decided_by: 'run_ended' }]);
-    await expect(orch.decide('ap-shell', 'approve')).rejects.toBeInstanceOf(ApprovalNotFoundError);
+    await expect(orch.decide(approvalOf(started.runId), 'approve')).rejects.toBeInstanceOf(ApprovalNotFoundError);
   });
 
   it('records plain tool calls that need no approval', async () => {
     const orch = make();
     await orch.send({ threadId, text: 'tool_call' }).done;
     expect(all('SELECT tool, status FROM tool_run')).toEqual([{ tool: 'list_files', status: 'pending' }]);
+  });
+
+  it('two chats waiting on the same engine approval id are kept apart', async () => {
+    const orch = make({ approvalTimeoutMs: 60 });
+    const firstThread = threadId;
+    const secondThread = new ThreadStore(db).create({ title: 'ثانية' }).id;
+    const first = orch.send({ threadId: firstThread, text: 'approval' });
+    const second = orch.send({ threadId: secondThread, text: 'approval' });
+    await waitFor(() => approvalIds().length === 2);
+    expect(new Set(approvalIds()).size).toBe(2);
+
+    await orch.decide(approvalOf(first.runId), 'approve');
+    await expect(first.done).resolves.toBe('done');
+    await expect(second.done).resolves.toBe('done');
+    expect(all('SELECT decision, decided_by FROM approval ORDER BY decided_by DESC')).toEqual([
+      { decision: 'approved', decided_by: 'user' },
+      { decision: 'denied', decided_by: 'timeout' },
+    ]);
+    // The second chat is free again.
+    await expect(orch.send({ threadId: secondThread, text: 'hi' }).done).resolves.toBe('done');
+  });
+
+  it('respond() refuses an approval decision for another run', async () => {
+    const orch = make();
+    const started = orch.send({ threadId, text: 'approval' });
+    await waitFor(sawApproval);
+    await expect(
+      orch.respond('other-run', { type: 'approval_decision', approvalId: approvalOf(started.runId), decision: 'approve' }),
+    ).rejects.toBeInstanceOf(ApprovalNotFoundError);
+    orch.cancel(started.runId);
+    await started.done;
   });
 });
