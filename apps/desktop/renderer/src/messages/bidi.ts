@@ -21,7 +21,7 @@ export interface SegmentedLine {
   parts: LinePart[];
 }
 
-interface Span {
+export interface Span {
   start: number;
   end: number;
   dir?: Dir;
@@ -30,6 +30,8 @@ interface Span {
 // Script_Extensions, so the tatweel in "الـ" counts as Arabic.
 const ARABIC = /\p{Script_Extensions=Arabic}/u;
 const LETTER = /\p{L}/u;
+
+const MARK = /\p{M}/u;
 
 const isArabic = (ch: string) => LETTER.test(ch) && ARABIC.test(ch);
 const isLatin = (ch: string) => LETTER.test(ch) && !ARABIC.test(ch);
@@ -115,7 +117,7 @@ function closeOpeners(text: string, start: number, end: number): number {
 }
 
 /** Runs of letters against the base direction, with the neutrals between their words. */
-function oppositeRuns(text: string, masked: string, base: Dir): Span[] {
+function oppositeRuns(text: string, masked: string, base: Dir, specials: Span[]): Span[] {
   const opposite = base === 'rtl' ? isLatin : isArabic;
   const own = base === 'rtl' ? isArabic : isLatin;
   const runs: Span[] = [];
@@ -126,9 +128,11 @@ function oppositeRuns(text: string, masked: string, base: Dir): Span[] {
       continue;
     }
     const start = i;
+    // A run never crosses an always-isolated token (URL, path, code): it ends at the next one.
+    const limit = Math.min(masked.length, ...specials.filter((s) => s.start >= start).map((s) => s.start));
     let lastStrong = i;
     let j = i + 1;
-    for (; j < masked.length; j++) {
+    for (; j < limit; j++) {
       const ch = masked[j] ?? '';
       if (own(ch)) break;
       if (opposite(ch)) lastStrong = j;
@@ -136,13 +140,15 @@ function oppositeRuns(text: string, masked: string, base: Dir): Span[] {
     }
     // Stop at the last opposite letter, then take what is attached to it.
     let end = lastStrong + 1;
+    // Combining marks (harakat, shadda, tanween) belong to the letter before them.
+    while (end < limit && MARK.test(masked[end] ?? '')) end++;
     // Neutrals after the last letter are not part of the run unless more opposite text follows.
     if (base === 'rtl') {
       const tail = /^[\w.\-/:]*\w/u.exec(masked.slice(end));
       if (tail) end += tail[0].length;
       const version = /^ \d+(?:\.\d+)+/u.exec(masked.slice(end));
       if (version) end += version[0].length;
-      end = closeOpeners(text, start, end);
+      end = Math.min(closeOpeners(text, start, end), limit);
     }
     runs.push({ start, end, dir: base === 'rtl' ? 'ltr' : 'rtl' });
     i = Math.max(end, j);
@@ -150,21 +156,31 @@ function oppositeRuns(text: string, masked: string, base: Dir): Span[] {
   return runs;
 }
 
-const NUMBER = /(?<!\S)\+\d+(?:\s\d+)*|\d+(?:[.,:\-/]\d+)+%?|\d+%|(?<![\w-])[-+]\d+/gu;
+// Signed decimals first, so "-12.5" is one isolate and not "-12" plus ".5".
+const NUMBER =
+  /(?<![\w-])[-+]\d+(?:[.,]\d+)+%?|(?<!\S)\+\d+(?:\s\d+)*|\d+(?:[.,:\-/]\d+)+%?|(?<![\w-])[-+]\d+%?|\d+%/gu;
 
 function numberSpans(masked: string): Span[] {
   NUMBER.lastIndex = 0;
   return [...masked.matchAll(NUMBER)].map((m) => ({ start: m.index, end: m.index + m[0].length }));
 }
 
-/** `forcedBase` fixes the line's direction, for a piece of a line whose direction is already known. */
-export function segmentLine(text: string, forcedBase?: Dir): SegmentedLine {
+/**
+ * `forcedBase` fixes the line's direction, for a piece of a line whose direction is already known.
+ * `fixed` marks extra ranges that are always their own ltr token (inline code with its backticks
+ * already stripped by the Markdown parser).
+ */
+export function segmentLine(text: string, forcedBase?: Dir, fixed: Span[] = []): SegmentedLine {
   if (!text) return { base: forcedBase ?? 'rtl', parts: [] };
-  const specials = specialSpans(text);
+  const own = fixed.map(({ start, end }) => ({ start, end }));
+  const specials = [
+    ...own,
+    ...specialSpans(text).filter((s) => !own.some((f) => s.start < f.end && f.start < s.end)),
+  ].sort((a, b) => a.start - b.start);
   const masked = outside(text, specials);
   const base = forcedBase ?? baseDirection(masked);
   const isolates: Span[] = [...specials];
-  const runs = oppositeRuns(text, masked, base).filter(
+  const runs = oppositeRuns(text, masked, base, specials).filter(
     (r) => !isolates.some((s) => r.start < s.end && s.start < r.end),
   );
   isolates.push(...runs);
