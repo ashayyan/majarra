@@ -34,6 +34,9 @@ jobs:
       - name: Install
         run: npm install --no-audit --no-fund   # exact versions pinned in package.json; lockfile comes with the real repo
 
+      - name: Fetch Electron binary before timing anything
+        run: npx electron --version
+
       - name: Test from source
         run: npx playwright test
 
