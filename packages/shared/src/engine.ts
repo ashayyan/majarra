@@ -1,0 +1,134 @@
+import { z } from 'zod';
+
+/**
+ * Engine event contract (P1-B1). Every engine adapter (FakeEngine, Claude, Codex, API
+ * adapters) turns its native stream into these events. Objects are strict: unknown
+ * keys and unknown event types are rejected, never passed through to the renderer.
+ */
+const MAX_ID = 128;
+const MAX_TEXT = 64_000;
+const MAX_NAME = 200;
+const MAX_SUMMARY = 4_000;
+const MAX_ERROR = 2_000;
+
+const id = z.string().min(1).max(MAX_ID);
+const tokens = z.number().int().nonnegative();
+const envelope = { runId: id, seq: z.number().int().nonnegative() };
+
+export const ENGINE_EVENT_TYPES = [
+  'text_delta',
+  'tool_call',
+  'approval_request',
+  'usage',
+  'result',
+  'error',
+] as const;
+
+export const ENGINE_ERROR_CODES = [
+  'AUTH_REQUIRED',
+  'RATE_LIMITED',
+  'NETWORK',
+  'ENGINE_CRASHED',
+  'INVALID_OUTPUT',
+  'UNKNOWN',
+] as const;
+
+export const APPROVAL_RISKS = ['low', 'medium', 'high'] as const;
+
+export const textDeltaEventSchema = z.strictObject({
+  ...envelope,
+  type: z.literal('text_delta'),
+  text: z.string().max(MAX_TEXT),
+});
+
+export const toolCallEventSchema = z.strictObject({
+  ...envelope,
+  type: z.literal('tool_call'),
+  toolCallId: id,
+  name: z.string().min(1).max(MAX_NAME),
+  input: z.unknown(),
+});
+
+export const approvalRequestEventSchema = z.strictObject({
+  ...envelope,
+  type: z.literal('approval_request'),
+  approvalId: id,
+  toolCallId: id,
+  tool: z.string().min(1).max(MAX_NAME),
+  summary: z.string().max(MAX_SUMMARY),
+  risk: z.enum(APPROVAL_RISKS),
+});
+
+export const usageEventSchema = z.strictObject({
+  ...envelope,
+  type: z.literal('usage'),
+  inputTokens: tokens,
+  outputTokens: tokens,
+  cacheReadTokens: tokens.optional(),
+  cacheWriteTokens: tokens.optional(),
+  costUsd: z.number().nonnegative().optional(),
+});
+
+/** Terminal: the run finished, or was cancelled through its AbortSignal. */
+export const resultEventSchema = z.strictObject({
+  ...envelope,
+  type: z.literal('result'),
+  status: z.enum(['completed', 'cancelled']),
+});
+
+/** Terminal: the run failed. `message` is for logs; the UI maps `code` to Arabic copy. */
+export const errorEventSchema = z.strictObject({
+  ...envelope,
+  type: z.literal('error'),
+  code: z.enum(ENGINE_ERROR_CODES),
+  message: z.string().max(MAX_ERROR),
+  retryable: z.boolean(),
+});
+
+export const engineEventSchema = z.discriminatedUnion('type', [
+  textDeltaEventSchema,
+  toolCallEventSchema,
+  approvalRequestEventSchema,
+  usageEventSchema,
+  resultEventSchema,
+  errorEventSchema,
+]);
+
+export type EngineEvent = z.output<typeof engineEventSchema>;
+export type EngineEventType = EngineEvent['type'];
+export type EngineErrorCode = (typeof ENGINE_ERROR_CODES)[number];
+/** An event body before the adapter stamps runId and seq. */
+type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
+export type EngineEventBody = DistributiveOmit<EngineEvent, 'runId' | 'seq'>;
+
+export type EngineEventParseResult =
+  | { readonly ok: true; readonly event: EngineEvent }
+  | { readonly ok: false; readonly issues: readonly z.core.$ZodIssue[] };
+
+export function parseEngineEvent(value: unknown): EngineEventParseResult {
+  const r = engineEventSchema.safeParse(value);
+  return r.success ? { ok: true, event: r.data } : { ok: false, issues: r.error.issues };
+}
+
+export function isTerminalEvent(event: EngineEvent): boolean {
+  return event.type === 'result' || event.type === 'error';
+}
+
+export const ENGINE_DETECT_STATES = ['not_installed', 'signed_out', 'ready', 'unsupported_version'] as const;
+
+/** detect() result. Strict: no field can carry a token or credential. */
+export const engineDetectSchema = z.strictObject({
+  state: z.enum(ENGINE_DETECT_STATES),
+  version: z.string().min(1).max(64).optional(),
+});
+export type EngineDetectResult = z.output<typeof engineDetectSchema>;
+
+/** Input sent into a live run: an approval decision or a follow-up message. */
+export const engineInputSchema = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('approval_decision'), approvalId: id, decision: z.enum(['approve', 'deny']) }),
+  z.strictObject({
+    type: z.literal('user_text'),
+    text: z.string().max(MAX_TEXT).refine((t) => t.trim().length > 0, { message: 'Message is empty' }),
+  }),
+]);
+export type EngineInput = z.output<typeof engineInputSchema>;

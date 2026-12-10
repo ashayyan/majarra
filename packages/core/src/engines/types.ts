@@ -1,0 +1,44 @@
+import type { EngineDetectResult, EngineEvent, EngineInput } from '@majarra/shared';
+
+/** Every adapter must end a run within this long after its AbortSignal fires. */
+export const CANCEL_DEADLINE_MS = 1_000;
+
+export interface EngineRunRequest {
+  /** Caller-chosen id, unique among live runs on this adapter. */
+  readonly runId: string;
+  readonly prompt: string;
+}
+
+/**
+ * One interface for every runtime (PLAN §3, P1-B1).
+ *
+ * Stream rules, enforced by the shared contract suite:
+ * - every event passes `engineEventSchema`, carries the request's runId, and seq counts 0, 1, 2…
+ * - exactly one terminal event (`result` or `error`), and it is the last one
+ * - cancel = abort the signal given to `start`; the stream then ends with
+ *   `result { status: 'cancelled' }` within CANCEL_DEADLINE_MS
+ * - after `approval_request` the run waits until `send()` delivers the decision or it is cancelled
+ */
+export interface EngineAdapter {
+  readonly id: string;
+  detect(): Promise<EngineDetectResult>;
+  start(request: EngineRunRequest, signal: AbortSignal): AsyncIterable<EngineEvent>;
+  send(runId: string, input: EngineInput): Promise<void>;
+}
+
+export type EngineInputErrorCode =
+  | 'INVALID_INPUT'
+  | 'UNKNOWN_RUN'
+  | 'DUPLICATE_RUN'
+  | 'NOT_WAITING'
+  | 'UNSUPPORTED';
+
+export class EngineInputError extends Error {
+  override readonly name = 'EngineInputError';
+  constructor(
+    readonly code: EngineInputErrorCode,
+    message: string,
+  ) {
+    super(message);
+  }
+}

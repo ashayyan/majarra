@@ -15,6 +15,24 @@ export {
 
 export { IPC_CHANNEL_NAMES, isIpcChannelName, type IpcChannelName } from './channels.js';
 
+export {
+  APPROVAL_RISKS,
+  ENGINE_DETECT_STATES,
+  ENGINE_ERROR_CODES,
+  ENGINE_EVENT_TYPES,
+  engineDetectSchema,
+  engineEventSchema,
+  engineInputSchema,
+  isTerminalEvent,
+  parseEngineEvent,
+  type EngineDetectResult,
+  type EngineErrorCode,
+  type EngineEvent,
+  type EngineEventBody,
+  type EngineEventParseResult,
+  type EngineEventType,
+  type EngineInput,
+} from './engine.js';
 export type {
   AppPingResponse,
   IpcResponses,
