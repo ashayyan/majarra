@@ -1,0 +1,133 @@
+/* Chat view (P1-F1b). Logical properties only (BRAND.md §7): the user's prompt sits on the
+   inline-start side, which is the right in RTL; replies take the full width. */
+.chat {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+  min-inline-size: 0;
+}
+
+.chat-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--s-3);
+}
+
+.chat-title {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.chat-log {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  min-inline-size: 0;
+}
+
+.chat-row {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+
+.chat-row--user {
+  align-items: flex-start;
+}
+
+.chat-row--user .msg {
+  max-inline-size: min(100%, 36rem);
+}
+
+.chat-notice:empty {
+  display: none;
+}
+
+/* The problem is said in words; the ember edge only repeats it. */
+.chat-alert {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s-2);
+  margin: 0;
+  padding: var(--s-3);
+  border: 2px solid var(--ember);
+  border-inline-start-width: var(--border-card);
+}
+
+.chat-composer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+
+.chat-label {
+  font: 600 16px/1.4 var(--f-display);
+  color: var(--sand);
+}
+
+.chat-box {
+  inline-size: 100%;
+  min-block-size: 96px;
+  resize: vertical;
+  padding: var(--s-2) var(--s-3);
+  color: var(--canopus);
+  background: var(--night);
+  border: 2px solid var(--line);
+  border-radius: 0;
+  font: 400 16px/1.7 var(--f-body);
+}
+
+.chat-box:focus-visible {
+  outline: var(--focus-width) solid var(--gold);
+  outline-offset: 2px;
+}
+
+.chat-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+}
+
+.chat-actions .btn {
+  min-inline-size: 96px;
+}
+
+/* Thread rows become buttons when the chat view can open them. */
+.thread-pick {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  inline-size: 100%;
+  min-inline-size: 0;
+  padding: var(--s-2);
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  background: transparent;
+  border: 0;
+  border-inline-start: 4px solid transparent;
+  border-radius: 0;
+  cursor: pointer;
+}
+
+.thread-pick:hover,
+.thread-pick[aria-current='true'] {
+  background: var(--raised);
+}
+
+.thread-pick[aria-current='true'] {
+  border-inline-start-color: var(--gold);
+}
+
+.thread-pick:focus-visible {
+  outline: var(--focus-width) solid var(--gold);
+  outline-offset: -2px;
+}

@@ -19,7 +19,29 @@ function formatWhen(iso: string, locale: Locale): string {
   return Number.isNaN(date.getTime()) ? iso : DATE_FORMAT[locale].format(date);
 }
 
-export function ThreadList({ bridge }: { bridge: MajarraBridge | null }) {
+interface ThreadListProps {
+  bridge: MajarraBridge | null;
+  /** When given, each row is a button that opens the thread in the chat view. */
+  onSelect?: ((thread: ThreadSummary) => void) | undefined;
+  selectedId?: string | null;
+  /** Bump to read the list again (a thread was created or got a reply). */
+  reloadKey?: number;
+}
+
+function ThreadRow({ thread, locale }: { thread: ThreadSummary; locale: Locale }) {
+  return (
+    <>
+      <span className="thread-title" data-testid="thread-title">
+        <bdi>{thread.title}</bdi>
+      </span>
+      <time className="thread-time muted small" dateTime={thread.updatedAt}>
+        {formatWhen(thread.updatedAt, locale)}
+      </time>
+    </>
+  );
+}
+
+export function ThreadList({ bridge, onSelect, selectedId = null, reloadKey = 0 }: ThreadListProps) {
   const t = useT();
   const locale = useLocale();
   const headingId = useId();
@@ -47,7 +69,8 @@ export function ThreadList({ bridge }: { bridge: MajarraBridge | null }) {
     return () => {
       live = false;
     };
-  }, [bridge, attempt]);
+    // reloadKey only asks for a fresh read; the old list stays up until it answers.
+  }, [bridge, attempt, reloadKey]);
 
   const state: State = !bridge
     ? { kind: 'unavailable' }
@@ -88,12 +111,18 @@ export function ThreadList({ bridge }: { bridge: MajarraBridge | null }) {
         <ul className="thread-list" aria-labelledby={headingId}>
           {state.threads.map((thread) => (
             <li key={thread.id} className="thread-item">
-              <span className="thread-title" data-testid="thread-title">
-                <bdi>{thread.title}</bdi>
-              </span>
-              <time className="thread-time muted small" dateTime={thread.updatedAt}>
-                {formatWhen(thread.updatedAt, locale)}
-              </time>
+              {onSelect ? (
+                <button
+                  type="button"
+                  className="thread-pick"
+                  aria-current={thread.id === selectedId ? 'true' : undefined}
+                  onClick={() => onSelect(thread)}
+                >
+                  <ThreadRow thread={thread} locale={locale} />
+                </button>
+              ) : (
+                <ThreadRow thread={thread} locale={locale} />
+              )}
             </li>
           ))}
         </ul>
