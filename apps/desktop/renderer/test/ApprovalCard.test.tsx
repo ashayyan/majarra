@@ -1,0 +1,187 @@
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it, vi } from 'vitest';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { I18nProvider, type Locale } from '../src/i18n';
+import { ApprovalCard, type RiskClass } from '../src/approval/ApprovalCard';
+
+const COMMAND = 'Remove-Item -Recurse -Force "C:\\Users\\Ahmad\\Downloads\\old"';
+
+function renderCard(
+  props: Partial<Parameters<typeof ApprovalCard>[0]> = {},
+  locale: Locale = 'ar',
+) {
+  const onApprove = vi.fn();
+  const onDeny = vi.fn();
+  const utils = render(
+    <I18nProvider locale={locale}>
+      <ApprovalCard tool="Bash" command={COMMAND} risk="shell" onApprove={onApprove} onDeny={onDeny} {...props} />
+    </I18nProvider>,
+  );
+  return { ...utils, onApprove, onDeny, user: userEvent.setup() };
+}
+
+describe('ApprovalCard (P1-F2a)', () => {
+  it('is a region named in Arabic that shows the tool, the risk class and the command', () => {
+    renderCard();
+    const card = screen.getByRole('region', { name: 'البوت يطلب موافقتك' });
+    expect(within(card).getByText('Bash')).toHaveAttribute('dir', 'ltr');
+    expect(within(card).getByText('أمر في الطرفية')).toHaveAttribute('data-risk', 'shell');
+    const block = within(card).getByRole('region', { name: 'الأمر' });
+    expect(block.tagName).toBe('PRE');
+    expect(block).toHaveAttribute('dir', 'ltr');
+    expect(block).toHaveTextContent(COMMAND);
+  });
+
+  it('keeps the command text exactly as given, with no bidi markup inside it', () => {
+    const command = 'echo "مرحبا world" > C:\\temp\\x.txt && del /q *.tmp';
+    renderCard({ command });
+    const block = screen.getByRole('region', { name: 'الأمر' });
+    expect(block.textContent).toBe(command);
+    expect(block.querySelector('bdi')).toBeNull();
+  });
+
+  it.each<[RiskClass, string]>([
+    ['shell', 'أمر في الطرفية'],
+    ['file_write', 'كتابة ملف خارج المجلدات المسموحة'],
+    ['password', 'حقل كلمة مرور'],
+    ['payment', 'صفحة دفع'],
+    ['app_launch', 'تشغيل برنامج'],
+  ])('names the %s risk class in Arabic', (risk, label) => {
+    renderCard({ risk });
+    expect(screen.getByText(label)).toHaveAttribute('data-risk', risk);
+  });
+
+  it('gives the buttons Arabic screen-reader names', () => {
+    renderCard();
+    expect(screen.getByRole('button', { name: 'اسمح' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'ارفض' })).toBeInTheDocument();
+  });
+
+  it('uses English names in the English locale', () => {
+    renderCard({}, 'en');
+    expect(screen.getByRole('region', { name: 'The bot is asking for your approval' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Allow' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Deny' })).toBeInTheDocument();
+    expect(screen.getByText('Terminal command')).toBeInTheDocument();
+  });
+
+  it('puts focus on Deny when it appears', () => {
+    renderCard();
+    expect(screen.getByRole('button', { name: 'ارفض' })).toHaveFocus();
+  });
+
+  it('does nothing on Enter, on either button', async () => {
+    const { user, onApprove, onDeny } = renderCard();
+    await user.keyboard('{Enter}');
+    screen.getByRole('button', { name: 'اسمح' }).focus();
+    await user.keyboard('{Enter}');
+    expect(onApprove).not.toHaveBeenCalled();
+    expect(onDeny).not.toHaveBeenCalled();
+  });
+
+  it('Deny fires onDeny once, even when pressed twice', async () => {
+    const { user, onApprove, onDeny } = renderCard();
+    const deny = screen.getByRole('button', { name: 'ارفض' });
+    await user.click(deny);
+    await user.click(deny);
+    expect(onDeny).toHaveBeenCalledTimes(1);
+    expect(onApprove).not.toHaveBeenCalled();
+  });
+
+  it('Approve fires onApprove once, and Deny is ignored after a decision', async () => {
+    const { user, onApprove, onDeny } = renderCard();
+    await user.click(screen.getByRole('button', { name: 'اسمح' }));
+    await user.click(screen.getByRole('button', { name: 'اسمح' }));
+    await user.click(screen.getByRole('button', { name: 'ارفض' }));
+    expect(onApprove).toHaveBeenCalledTimes(1);
+    expect(onDeny).not.toHaveBeenCalled();
+    for (const name of ['اسمح', 'ارفض']) {
+      expect(screen.getByRole('button', { name })).toHaveAttribute('aria-disabled', 'true');
+    }
+  });
+
+  it('Space still works from the keyboard', async () => {
+    const { user, onDeny } = renderCard();
+    await user.keyboard(' ');
+    expect(onDeny).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['dark', 'light'])('matches the %s theme snapshot', (theme) => {
+    document.documentElement.setAttribute('data-theme', theme);
+    const { container } = renderCard();
+    // useId values depend on test order, so they are replaced before comparing.
+    const card = container.firstElementChild?.cloneNode(true) as Element;
+    for (const el of [card, ...card.querySelectorAll('*')]) {
+      for (const attr of ['id', 'aria-labelledby']) if (el.hasAttribute(attr)) el.setAttribute(attr, 'ID');
+    }
+    expect(card).toMatchSnapshot();
+  });
+});
+
+// jsdom does no layout, so the 360px and theme rules are checked on the CSS itself.
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const read = (path: string) => readFileSync(join(root, path), 'utf8');
+const css = read('src/styles/approval.css').replace(/\/\*[\s\S]*?\*\//g, '');
+const tokens = read('src/styles/tokens.css');
+const main = read('src/main.tsx');
+const rule = (selector: string) => {
+  const at = css.indexOf(`${selector} {`);
+  return at < 0 ? '' : css.slice(at, css.indexOf('}', at));
+};
+
+describe('ApprovalCard layout at 360px', () => {
+  it('is loaded by the app', () => {
+    expect(main).toContain("import './styles/approval.css'");
+  });
+
+  it('wraps a long command instead of pushing the card wider', () => {
+    const pre = rule('.approval-command');
+    expect(pre).toMatch(/white-space:\s*pre-wrap/);
+    expect(pre).toMatch(/overflow-wrap:\s*anywhere/);
+    expect(pre).toMatch(/text-align:\s*start/);
+  });
+
+  it('lets the card shrink and the buttons wrap', () => {
+    expect(rule('.approval-card')).toMatch(/min-inline-size:\s*0/);
+    expect(rule('.approval-card')).toMatch(/max-inline-size:\s*100%/);
+    expect(rule('.approval-actions')).toMatch(/flex-wrap:\s*wrap/);
+  });
+
+  it('sets no fixed width wider than 360px', () => {
+    for (const m of css.matchAll(/(?:inline-size|width):\s*(\d+)px/g)) {
+      expect(Number(m[1])).toBeLessThanOrEqual(360);
+    }
+  });
+});
+
+describe('ApprovalCard colours in both themes', () => {
+  const theme = (name: string) => tokens.slice(tokens.indexOf(`[data-theme='${name}']`));
+  const token = (block: string, name: string) => new RegExp(`--${name}:\\s*(#[0-9a-f]{6})`, 'i').exec(block)?.[1] ?? '';
+  const luminance = (hex: string) => {
+    const [r, g, b] = [1, 3, 5].map((i) => {
+      const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * (r ?? 0) + 0.7152 * (g ?? 0) + 0.0722 * (b ?? 0);
+  };
+  const contrast = (a: string, b: string) => {
+    const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+    return ((hi ?? 0) + 0.05) / ((lo ?? 0) + 0.05);
+  };
+  const pair = (selector: string) => {
+    const r = rule(selector);
+    return [/(?:^|[\s;{])color:\s*var\(--([\w-]+)\)/.exec(r)?.[1], /background:\s*var\(--([\w-]+)\)/.exec(r)?.[1]];
+  };
+
+  it.each(['dark', 'light'])('risk badge and command text pass 4.5:1 in %s', (name) => {
+    const block = theme(name);
+    for (const selector of ['.approval-risk', '.approval-command']) {
+      const [fg, bg] = pair(selector);
+      expect(fg && bg, selector).toBeTruthy();
+      expect(contrast(token(block, fg ?? ''), token(block, bg ?? '')), selector).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+});

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { IPC_CHANNELS } from '@majarra/shared';
 import {
+  NotFoundError,
   NotImplementedError,
   createIpcDispatcher,
   registerIpcHandlers,
@@ -9,13 +10,19 @@ import {
 
 const THREAD = '3f2504e0-4f89-41d3-9a0c-0305e82c3301';
 
+const AT = '2026-12-10T09:00:00.000Z';
+
 function makeHandlers(): IpcHandlers {
   return {
-    'app.ping': vi.fn(async (p) => ({ pong: true as const, nonce: p.nonce ?? null })),
+    'app.ping': vi.fn(async (p: { nonce?: string | undefined }) => ({
+      pong: true as const,
+      nonce: p.nonce ?? null,
+      version: '0.0.0',
+    })),
     'thread.list': vi.fn(async () => []),
-    'thread.create': vi.fn(async () => ({ threadId: THREAD })),
+    'thread.create': vi.fn(async () => ({ id: THREAD, title: 't', createdAt: AT, updatedAt: AT })),
     'thread.get': vi.fn(async () => null),
-    'thread.send': vi.fn(async () => ({ accepted: true })),
+    'thread.send': vi.fn(async () => ({ id: THREAD, threadId: THREAD, role: 'user' as const, text: 'x', createdAt: AT })),
   };
 }
 
@@ -25,7 +32,7 @@ describe('createIpcDispatcher', () => {
     const dispatch = createIpcDispatcher(handlers);
     await expect(dispatch('app.ping', { nonce: 'n1' })).resolves.toEqual({
       ok: true,
-      data: { pong: true, nonce: 'n1' },
+      data: { pong: true, nonce: 'n1', version: '0.0.0' },
     });
     expect(handlers['app.ping']).toHaveBeenCalledWith({ nonce: 'n1' });
   });
@@ -72,6 +79,17 @@ describe('createIpcDispatcher', () => {
     });
   });
 
+  it('reports NOT_FOUND without echoing the id', async () => {
+    const handlers = makeHandlers();
+    handlers['thread.send'] = vi.fn(async () => {
+      throw new NotFoundError();
+    });
+    const id = '0f8fad5b-d9cb-469f-a165-70867728950e';
+    const res = await createIpcDispatcher(handlers)('thread.send', { threadId: id, text: 'hi' });
+    expect(res).toEqual({ ok: false, error: { code: 'NOT_FOUND', message: 'Not found' } });
+    expect(JSON.stringify(res)).not.toContain(id);
+  });
+
   it('requires a handler for every allowlisted channel', () => {
     const handlers = makeHandlers() as Partial<IpcHandlers>;
     delete handlers['thread.get'];
@@ -113,7 +131,7 @@ describe('registerIpcHandlers', () => {
     registerIpcHandlers(ipc, createIpcDispatcher(makeHandlers()), () => true);
     await expect(ipc.registered.get('app.ping')?.({}, {})).resolves.toEqual({
       ok: true,
-      data: { pong: true, nonce: null },
+      data: { pong: true, nonce: null, version: '0.0.0' },
     });
   });
 });

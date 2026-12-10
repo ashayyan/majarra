@@ -4,10 +4,11 @@ import {
   type IpcChannel,
   type IpcIssue,
   type IpcRequest,
+  type IpcResponseData,
 } from '@majarra/shared';
 
 export type IpcHandlers = {
-  [C in IpcChannel]: (payload: IpcRequest<C>) => Promise<unknown>;
+  [C in IpcChannel]: (payload: IpcRequest<C>) => Promise<IpcResponseData<C>>;
 };
 
 export type IpcResponseErrorCode =
@@ -15,6 +16,7 @@ export type IpcResponseErrorCode =
   | 'INVALID_PAYLOAD'
   | 'FORBIDDEN_SENDER'
   | 'NOT_IMPLEMENTED'
+  | 'NOT_FOUND'
   | 'INTERNAL';
 
 export type IpcResponse =
@@ -22,6 +24,14 @@ export type IpcResponse =
   | { ok: false; error: { code: IpcResponseErrorCode; message: string; issues?: IpcIssue[] } };
 
 export type IpcDispatcher = (channel: unknown, payload: unknown) => Promise<IpcResponse>;
+
+/** Thrown by handlers when the record a request names does not exist. Carries no input. */
+export class NotFoundError extends Error {
+  constructor() {
+    super('Not found');
+    this.name = 'NotFoundError';
+  }
+}
 
 /** Thrown by stub handlers whose feature has not landed yet. */
 export class NotImplementedError extends Error {
@@ -56,6 +66,9 @@ export function createIpcDispatcher(handlers: IpcHandlers, options: DispatcherOp
     } catch (error) {
       if (error instanceof NotImplementedError) {
         return { ok: false, error: { code: 'NOT_IMPLEMENTED', message: 'Not implemented yet' } };
+      }
+      if (error instanceof NotFoundError) {
+        return { ok: false, error: { code: 'NOT_FOUND', message: 'Not found' } };
       }
       options.onError?.(parsed.channel, error);
       return { ok: false, error: { code: 'INTERNAL', message: 'Request failed' } };

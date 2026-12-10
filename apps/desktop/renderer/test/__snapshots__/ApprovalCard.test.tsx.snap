@@ -1,0 +1,155 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`ApprovalCard (P1-F2a) > matches the dark theme snapshot 1`] = `
+<section
+  aria-labelledby="ID"
+  class="card approval-card"
+>
+  <h3
+    class="approval-title"
+    id="ID"
+  >
+    البوت يطلب موافقتك
+  </h3>
+  <dl
+    class="approval-meta"
+  >
+    <div>
+      <dt>
+        الأداة
+      </dt>
+      <dd>
+        <code
+          class="approval-tool"
+          dir="ltr"
+        >
+          Bash
+        </code>
+      </dd>
+    </div>
+    <div>
+      <dt>
+        نوع الخطر
+      </dt>
+      <dd>
+        <span
+          class="approval-risk"
+          data-risk="shell"
+        >
+          أمر في الطرفية
+        </span>
+      </dd>
+    </div>
+  </dl>
+  <p
+    class="approval-label"
+    id="ID"
+  >
+    الأمر
+  </p>
+  <pre
+    aria-labelledby="ID"
+    class="approval-command"
+    dir="ltr"
+    role="region"
+    tabindex="0"
+  >
+    <code>
+      Remove-Item -Recurse -Force "C:\\Users\\Ahmad\\Downloads\\old"
+    </code>
+  </pre>
+  <div
+    class="approval-actions"
+  >
+    <button
+      class="btn btn-ghost"
+      type="button"
+    >
+      ارفض
+    </button>
+    <button
+      class="btn btn-primary"
+      type="button"
+    >
+      اسمح
+    </button>
+  </div>
+</section>
+`;
+
+exports[`ApprovalCard (P1-F2a) > matches the light theme snapshot 1`] = `
+<section
+  aria-labelledby="ID"
+  class="card approval-card"
+>
+  <h3
+    class="approval-title"
+    id="ID"
+  >
+    البوت يطلب موافقتك
+  </h3>
+  <dl
+    class="approval-meta"
+  >
+    <div>
+      <dt>
+        الأداة
+      </dt>
+      <dd>
+        <code
+          class="approval-tool"
+          dir="ltr"
+        >
+          Bash
+        </code>
+      </dd>
+    </div>
+    <div>
+      <dt>
+        نوع الخطر
+      </dt>
+      <dd>
+        <span
+          class="approval-risk"
+          data-risk="shell"
+        >
+          أمر في الطرفية
+        </span>
+      </dd>
+    </div>
+  </dl>
+  <p
+    class="approval-label"
+    id="ID"
+  >
+    الأمر
+  </p>
+  <pre
+    aria-labelledby="ID"
+    class="approval-command"
+    dir="ltr"
+    role="region"
+    tabindex="0"
+  >
+    <code>
+      Remove-Item -Recurse -Force "C:\\Users\\Ahmad\\Downloads\\old"
+    </code>
+  </pre>
+  <div
+    class="approval-actions"
+  >
+    <button
+      class="btn btn-ghost"
+      type="button"
+    >
+      ارفض
+    </button>
+    <button
+      class="btn btn-primary"
+      type="button"
+    >
+      اسمح
+    </button>
+  </div>
+</section>
+`;

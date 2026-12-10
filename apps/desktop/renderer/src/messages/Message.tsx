@@ -1,7 +1,7 @@
 import { memo, type ReactNode } from 'react';
 import { useT } from '../i18n';
-import { segmentLine, type Dir } from './bidi';
-import { parseInline, parseMarkdown, type Block } from './markdown';
+import { segmentLine } from './bidi';
+import { parseInline, parseMarkdown, type Block, type Inline } from './markdown';
 
 export type MessageRole = 'user' | 'assistant';
 
@@ -12,43 +12,65 @@ interface MessageProps {
   streaming?: boolean;
 }
 
-/** Text with <bdi> around every run that goes against the line's direction. */
-function isolated(text: string, base: Dir, key: string): ReactNode[] {
-  return segmentLine(text, base).parts.map((p) =>
-    p.dir ? (
-      <bdi key={`${key}-${p.start}`} dir={p.dir}>
-        {p.text}
-      </bdi>
-    ) : (
-      p.text
-    ),
-  );
+/** One inline Markdown piece with its offsets in the visible line (markup stripped). */
+interface Placed {
+  piece: Inline;
+  start: number;
+  end: number;
 }
 
+/** The formatting for the part of `p` between `from` and `to`. */
+function slice(p: Placed, from: number, to: number, key: string): ReactNode {
+  const text = p.piece.text.slice(from - p.start, to - p.start);
+  switch (p.piece.kind) {
+    case 'code':
+      return (
+        <code key={key} dir="ltr">
+          {text}
+        </code>
+      );
+    case 'strong':
+      return <strong key={key}>{text}</strong>;
+    case 'link':
+      return (
+        <a key={key} href={p.piece.href} target="_blank" rel="noreferrer noopener">
+          {text}
+        </a>
+      );
+    default:
+      return text;
+  }
+}
+
+/**
+ * Direction runs are found on the whole visible line, then the bold, link and code pieces are
+ * laid into them. A run that crosses a formatting edge ("**Visual** Studio") stays one isolate,
+ * so its words keep their order in an Arabic line.
+ */
 function Line({ text }: { text: string }) {
-  const { base } = segmentLine(text);
+  const placed: Placed[] = [];
+  let visible = '';
+  for (const piece of parseInline(text)) {
+    placed.push({ piece, start: visible.length, end: visible.length + piece.text.length });
+    visible += piece.text;
+  }
+  const code = placed.filter((p) => p.piece.kind === 'code');
+  const { base, parts } = segmentLine(visible, undefined, code);
   return (
     <span className="msg-line" dir={base} data-line="">
-      {parseInline(text).map((piece, i) => {
-        const key = String(i);
-        switch (piece.kind) {
-          case 'code':
-            return (
-              <code key={key} dir="ltr">
-                {piece.text}
-              </code>
-            );
-          case 'strong':
-            return <strong key={key}>{isolated(piece.text, base, key)}</strong>;
-          case 'link':
-            return (
-              <a key={key} href={piece.href} target="_blank" rel="noreferrer noopener">
-                {isolated(piece.text, base, key)}
-              </a>
-            );
-          default:
-            return isolated(piece.text, base, key);
-        }
+      {parts.map((part) => {
+        const from = part.start;
+        const to = part.start + part.text.length;
+        const inner = placed
+          .filter((p) => p.start < to && from < p.end)
+          .map((p) => slice(p, Math.max(from, p.start), Math.min(to, p.end), `${from}-${p.start}`));
+        const isCode = inner.length === 1 && code.some((c) => c.start === from && c.end === to);
+        if (!part.dir || isCode) return inner;
+        return (
+          <bdi key={`b${from}`} dir={part.dir}>
+            {inner}
+          </bdi>
+        );
       })}
     </span>
   );

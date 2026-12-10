@@ -4,6 +4,7 @@ import './fonts';
 import './styles/tokens.css';
 import './styles/app.css';
 import './styles/messages.css';
+import './styles/approval.css';
 import { App } from './App';
 import { I18nProvider } from './i18n';
 import { getBridge, type MajarraBridge } from './bridge';

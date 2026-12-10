@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { IpcChannelName } from './channels.js';
+import type { IpcResponses } from './thread.js';
 
 /** Upper bounds keep a misbehaving renderer from pushing huge payloads into main. */
 const MAX_TITLE = 200;
@@ -31,6 +32,11 @@ void _namesCoverSchemas;
 
 export type IpcChannel = keyof typeof ipcRequestSchemas;
 export type IpcRequest<C extends IpcChannel> = z.output<(typeof ipcRequestSchemas)[C]>;
+export type IpcResponseData<C extends IpcChannel> = IpcResponses[C];
+
+// Fails to compile if a channel has a request schema but no response type, or the reverse.
+const _responsesCoverChannels: [IpcChannel, keyof IpcResponses] = ['' as keyof IpcResponses, '' as IpcChannel];
+void _responsesCoverChannels;
 
 export const IPC_CHANNELS: readonly IpcChannel[] = Object.freeze(
   Object.keys(ipcRequestSchemas) as IpcChannel[],
