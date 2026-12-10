@@ -7,7 +7,7 @@
   "runs": {
     "dark-1280": {
       "dpr": 1.25,
-      "innerWidth": 808,
+      "innerWidth": 1280,
       "fonts": {
         "IBM Plex Sans Arabic": [
           "loaded",
@@ -23,32 +23,283 @@
       "direction": "rtl",
       "codeDirection": "ltr",
       "horizontalOverflow": false,
-      "scrollWidth": 793,
+      "scrollWidth": 1280,
       "sidebarOnRight": true,
       "titleFont": "\"Readex Pro\", \"IBM Plex Sans Arabic\", sans-serif",
-      "digits12": {
-        "devicePx": 15,
-        "minPair": "39",
-        "minDiffPixels": 2,
-        "emptyGlyphs": []
-      },
-      "digits14": {
-        "devicePx": 18,
-        "minPair": "39",
-        "minDiffPixels": 2,
-        "emptyGlyphs": []
+      "digits": {
+        "12": {
+          "devicePx": 15,
+          "minPair": "39",
+          "minDiffPixels": 2,
+          "emptyGlyphs": []
+        },
+        "14": {
+          "devicePx": 18,
+          "minPair": "39",
+          "minDiffPixels": 2,
+          "emptyGlyphs": []
+        },
+        "16": {
+          "devicePx": 20,
+          "minPair": "39",
+          "minDiffPixels": 4,
+          "emptyGlyphs": []
+        },
+        "20": {
+          "devicePx": 25,
+          "minPair": "39",
+          "minDiffPixels": 6,
+          "emptyGlyphs": []
+        },
+        "24": {
+          "devicePx": 30,
+          "minPair": "68",
+          "minDiffPixels": 10,
+          "emptyGlyphs": []
+        },
+        "36": {
+          "devicePx": 45,
+          "minPair": "89",
+          "minDiffPixels": 24,
+          "emptyGlyphs": []
+        }
       },
       "digitsRect": {
         "x": 24,
-        "y": 661,
-        "width": 505,
-        "height": 112
+        "y": 606,
+        "width": 992,
+        "height": 204
       },
       "captured": {
-        "width": 1010,
-        "height": 683
-      }
+        "width": 1600,
+        "height": 1127
+      },
+      "contentSize": [
+        1280,
+        901
+      ]
+    },
+    "dark-360": {
+      "dpr": 1.25,
+      "innerWidth": 360,
+      "fonts": {
+        "IBM Plex Sans Arabic": [
+          "loaded",
+          "loaded"
+        ],
+        "Readex Pro": [
+          "loaded"
+        ],
+        "Pixelify Sans": [
+          "loaded"
+        ]
+      },
+      "direction": "rtl",
+      "codeDirection": "ltr",
+      "horizontalOverflow": false,
+      "scrollWidth": 345,
+      "sidebarOnRight": null,
+      "titleFont": "\"Readex Pro\", \"IBM Plex Sans Arabic\", sans-serif",
+      "digits": {
+        "12": {
+          "devicePx": 15,
+          "minPair": "39",
+          "minDiffPixels": 2,
+          "emptyGlyphs": []
+        },
+        "14": {
+          "devicePx": 18,
+          "minPair": "39",
+          "minDiffPixels": 2,
+          "emptyGlyphs": []
+        },
+        "16": {
+          "devicePx": 20,
+          "minPair": "39",
+          "minDiffPixels": 4,
+          "emptyGlyphs": []
+        },
+        "20": {
+          "devicePx": 25,
+          "minPair": "39",
+          "minDiffPixels": 6,
+          "emptyGlyphs": []
+        },
+        "24": {
+          "devicePx": 30,
+          "minPair": "68",
+          "minDiffPixels": 10,
+          "emptyGlyphs": []
+        },
+        "36": {
+          "devicePx": 45,
+          "minPair": "89",
+          "minDiffPixels": 24,
+          "emptyGlyphs": []
+        }
+      },
+      "digitsRect": {
+        "x": 24,
+        "y": 1275,
+        "width": 297,
+        "height": 330
+      },
+      "captured": {
+        "width": 450,
+        "height": 1127
+      },
+      "contentSize": [
+        360,
+        901
+      ]
+    },
+    "light-1280": {
+      "dpr": 1.25,
+      "innerWidth": 1280,
+      "fonts": {
+        "IBM Plex Sans Arabic": [
+          "loaded",
+          "loaded"
+        ],
+        "Readex Pro": [
+          "loaded"
+        ],
+        "Pixelify Sans": [
+          "loaded"
+        ]
+      },
+      "direction": "rtl",
+      "codeDirection": "ltr",
+      "horizontalOverflow": false,
+      "scrollWidth": 1280,
+      "sidebarOnRight": true,
+      "titleFont": "\"Readex Pro\", \"IBM Plex Sans Arabic\", sans-serif",
+      "digits": {
+        "12": {
+          "devicePx": 15,
+          "minPair": "39",
+          "minDiffPixels": 2,
+          "emptyGlyphs": []
+        },
+        "14": {
+          "devicePx": 18,
+          "minPair": "39",
+          "minDiffPixels": 2,
+          "emptyGlyphs": []
+        },
+        "16": {
+          "devicePx": 20,
+          "minPair": "39",
+          "minDiffPixels": 4,
+          "emptyGlyphs": []
+        },
+        "20": {
+          "devicePx": 25,
+          "minPair": "39",
+          "minDiffPixels": 6,
+          "emptyGlyphs": []
+        },
+        "24": {
+          "devicePx": 30,
+          "minPair": "68",
+          "minDiffPixels": 10,
+          "emptyGlyphs": []
+        },
+        "36": {
+          "devicePx": 45,
+          "minPair": "89",
+          "minDiffPixels": 24,
+          "emptyGlyphs": []
+        }
+      },
+      "digitsRect": {
+        "x": 24,
+        "y": 606,
+        "width": 992,
+        "height": 204
+      },
+      "captured": {
+        "width": 1600,
+        "height": 1127
+      },
+      "contentSize": [
+        1280,
+        901
+      ]
+    },
+    "light-360": {
+      "dpr": 1.25,
+      "innerWidth": 360,
+      "fonts": {
+        "IBM Plex Sans Arabic": [
+          "loaded",
+          "loaded"
+        ],
+        "Readex Pro": [
+          "loaded"
+        ],
+        "Pixelify Sans": [
+          "loaded"
+        ]
+      },
+      "direction": "rtl",
+      "codeDirection": "ltr",
+      "horizontalOverflow": false,
+      "scrollWidth": 345,
+      "sidebarOnRight": null,
+      "titleFont": "\"Readex Pro\", \"IBM Plex Sans Arabic\", sans-serif",
+      "digits": {
+        "12": {
+          "devicePx": 15,
+          "minPair": "39",
+          "minDiffPixels": 2,
+          "emptyGlyphs": []
+        },
+        "14": {
+          "devicePx": 18,
+          "minPair": "39",
+          "minDiffPixels": 2,
+          "emptyGlyphs": []
+        },
+        "16": {
+          "devicePx": 20,
+          "minPair": "39",
+          "minDiffPixels": 4,
+          "emptyGlyphs": []
+        },
+        "20": {
+          "devicePx": 25,
+          "minPair": "39",
+          "minDiffPixels": 6,
+          "emptyGlyphs": []
+        },
+        "24": {
+          "devicePx": 30,
+          "minPair": "68",
+          "minDiffPixels": 10,
+          "emptyGlyphs": []
+        },
+        "36": {
+          "devicePx": 45,
+          "minPair": "89",
+          "minDiffPixels": 24,
+          "emptyGlyphs": []
+        }
+      },
+      "digitsRect": {
+        "x": 24,
+        "y": 1275,
+        "width": 297,
+        "height": 330
+      },
+      "captured": {
+        "width": 450,
+        "height": 1127
+      },
+      "contentSize": [
+        360,
+        901
+      ]
     }
-  },
-  "error": "Error: ERR_FAILED (-2) loading 'file:///D:\\a\\majarra\\majarra\\trials\\t3\\index.html?theme=dark'\n    at rejectAndCleanup (node:electron/js2c/browser_init:2:85757)\n    at finishListener (node:electron/js2c/browser_init:2:85919)\n    at WebContents.stopLoadingListener (node:electron/js2c/browser_init:2:86306)\n    at WebContents.emit (node:events:531:35)"
+  }
 }
