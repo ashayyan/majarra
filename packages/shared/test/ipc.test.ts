@@ -1,0 +1,83 @@
+import { describe, expect, it } from 'vitest';
+import { IPC_CHANNELS, isIpcChannel, parseIpcRequest } from '../src/ipc.js';
+
+const THREAD_ID = '6f1c2a4e-8b3d-4c5e-9f7a-1b2c3d4e5f60';
+
+describe('IPC allowlist', () => {
+  it('lists exactly the v0 channels', () => {
+    expect([...IPC_CHANNELS].sort()).toEqual(
+      ['app.ping', 'thread.create', 'thread.get', 'thread.list', 'thread.send'].sort(),
+    );
+  });
+
+  it('recognises allowlisted channels only', () => {
+    expect(isIpcChannel('app.ping')).toBe(true);
+    expect(isIpcChannel('fs.readFile')).toBe(false);
+    expect(isIpcChannel(42)).toBe(false);
+  });
+});
+
+describe('parseIpcRequest', () => {
+  it('accepts a valid app.ping', () => {
+    expect(parseIpcRequest('app.ping', {})).toEqual({ ok: true, channel: 'app.ping', payload: {} });
+    expect(parseIpcRequest('app.ping', { nonce: 'abc' })).toEqual({
+      ok: true,
+      channel: 'app.ping',
+      payload: { nonce: 'abc' },
+    });
+  });
+
+  it('accepts valid thread stubs', () => {
+    expect(parseIpcRequest('thread.list', {}).ok).toBe(true);
+    expect(parseIpcRequest('thread.create', { title: 'مرحبا' }).ok).toBe(true);
+    expect(parseIpcRequest('thread.get', { threadId: THREAD_ID }).ok).toBe(true);
+    expect(parseIpcRequest('thread.send', { threadId: THREAD_ID, text: 'hi' }).ok).toBe(true);
+  });
+
+  it('rejects an unknown channel', () => {
+    expect(parseIpcRequest('shell.exec', { cmd: 'calc' })).toEqual({
+      ok: false,
+      error: { code: 'UNKNOWN_CHANNEL', message: 'Channel is not allowlisted' },
+    });
+  });
+
+  it('rejects a non-string channel and prototype keys', () => {
+    expect(parseIpcRequest(undefined, {})).toMatchObject({ ok: false, error: { code: 'UNKNOWN_CHANNEL' } });
+    expect(parseIpcRequest('__proto__', {})).toMatchObject({ ok: false, error: { code: 'UNKNOWN_CHANNEL' } });
+    expect(parseIpcRequest('toString', {})).toMatchObject({ ok: false, error: { code: 'UNKNOWN_CHANNEL' } });
+  });
+
+  it('rejects an invalid payload', () => {
+    const cases: [string, unknown][] = [
+      ['app.ping', null],
+      ['app.ping', 'ping'],
+      ['app.ping', { nonce: 7 }],
+      ['thread.create', {}],
+      ['thread.create', { title: '' }],
+      ['thread.create', { title: 'x'.repeat(201) }],
+      ['thread.get', { threadId: 'not-a-uuid' }],
+      ['thread.send', { threadId: THREAD_ID, text: '' }],
+      ['thread.send', { threadId: THREAD_ID, text: 'x'.repeat(32_001) }],
+    ];
+    for (const [channel, payload] of cases) {
+      expect(parseIpcRequest(channel, payload), `${channel} ${JSON.stringify(payload)}`).toMatchObject({
+        ok: false,
+        error: { code: 'INVALID_PAYLOAD' },
+      });
+    }
+  });
+
+  it('rejects unexpected extra keys', () => {
+    expect(parseIpcRequest('thread.list', { admin: true })).toMatchObject({
+      ok: false,
+      error: { code: 'INVALID_PAYLOAD' },
+    });
+  });
+
+  it('does not echo payload values in the error message', () => {
+    const secret = 'sk-live-should-not-leak';
+    const result = parseIpcRequest('thread.get', { threadId: secret });
+    expect(result.ok).toBe(false);
+    expect(JSON.stringify(result)).not.toContain(secret);
+  });
+});
