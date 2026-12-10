@@ -193,6 +193,18 @@ describe('Orchestrator with FakeEngine', () => {
     await orch.cancelAll();
     await expect(Promise.all([a.done, b.done])).resolves.toEqual(['cancelled', 'cancelled']);
   });
+
+  it('abortAll marks live runs cancelled synchronously, so the store can close right after (app quit)', async () => {
+    const orch = make();
+    const a = orch.send({ threadId, text: 'slow' });
+    orch.abortAll();
+    expect(all('SELECT status, ended_at FROM run')).toEqual([{ status: 'cancelled', ended_at: expect.any(String) }]);
+    db.close();
+    db = openDatabase(':memory:'); // afterEach closes this one
+    // The drive loop may still wake up after the store closed; it must settle, never reject.
+    await expect(a.done).resolves.toMatch(/^(cancelled|error)$/);
+    orch.abortAll();
+  });
 });
 
 describe('Orchestrator guards against a misbehaving engine', () => {

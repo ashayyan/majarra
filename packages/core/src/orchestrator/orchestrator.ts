@@ -115,6 +115,24 @@ export class Orchestrator {
     await Promise.all(runs.map((r) => r.done));
   }
 
+  /**
+   * Abort every live run and mark it cancelled now, synchronously, so the caller can close the
+   * database right after (app quit). Drive loops that wake later settle without rejecting.
+   */
+  abortAll(): void {
+    for (const [runId, run] of this.#live) {
+      run.controller.abort();
+      try {
+        this.#db
+          .prepare("UPDATE run SET status = 'cancelled', ended_at = ? WHERE id = ? AND status = 'running'")
+          .run(this.#stamp(), runId);
+      } catch {
+        // Store already gone: nothing left to record.
+      }
+    }
+    this.#live.clear();
+  }
+
   #stamp(): string {
     return this.#now().toISOString();
   }

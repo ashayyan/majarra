@@ -127,16 +127,11 @@ if (!app.requestSingleInstanceLock()) {
         onDrop: (issues) => log({ event: 'run-event-dropped', issues }),
       }),
     });
-    // Let live runs record their cancelled status before the database closes.
-    let closing = false;
-    app.on('will-quit', (event) => {
-      if (closing) return;
-      closing = true;
-      event.preventDefault();
-      void orchestrator.cancelAll().finally(() => {
-        store.close();
-        app.quit();
-      });
+    // Record live runs as cancelled, then close the database. Synchronous on purpose:
+    // deferring quit from will-quit made shutdown hang in the CI e2e run.
+    app.on('will-quit', () => {
+      orchestrator.abortAll();
+      store.close();
     });
     registerIpcHandlers(
       ipcMain,
