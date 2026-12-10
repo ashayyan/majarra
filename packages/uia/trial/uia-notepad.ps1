@@ -55,13 +55,42 @@ function Find-NotepadWindow([int]$timeoutSec = 30) {
   throw "Notepad window not found within $timeoutSec s"
 }
 
-function Find-TextArea($win) {
-  foreach ($t in @($CT::Document, $CT::Edit)) {
-    $c = New-Object System.Windows.Automation.PropertyCondition($A::ControlTypeProperty, $t)
-    $e = $win.FindFirst($Scope::Descendants, $c)
-    if ($e) { return $e }
+function Find-TextArea($win, [int]$timeoutSec = 20) {
+  # The window appears before its text control is in the UIA tree, so poll.
+  $deadline = (Get-Date).AddSeconds($timeoutSec)
+  while ((Get-Date) -lt $deadline) {
+    foreach ($t in @($CT::Document, $CT::Edit)) {
+      $c = New-Object System.Windows.Automation.PropertyCondition($A::ControlTypeProperty, $t)
+      $e = $win.FindFirst($Scope::Descendants, $c)
+      if ($e) { return $e }
+    }
+    foreach ($cls in @('RichEditD2DPT', 'Edit')) {
+      $c = New-Object System.Windows.Automation.PropertyCondition($A::ClassNameProperty, $cls)
+      $e = $win.FindFirst($Scope::Descendants, $c)
+      if ($e) { return $e }
+    }
+    Start-Sleep -Milliseconds 300
   }
-  throw "No Document/Edit control inside Notepad"
+  return $null
+}
+
+function Dump-Tree($el, [int]$depth = 0, [int]$max = 6) {
+  $out = @()
+  if ($depth -gt $max) { return $out }
+  $w = [System.Windows.Automation.TreeWalker]::RawViewWalker
+  $ch = $w.GetFirstChild($el)
+  while ($ch) {
+    $out += ('  ' * $depth) + "$($ch.Current.ControlType.ProgrammaticName) class=$($ch.Current.ClassName) name=$($ch.Current.Name)"
+    $out += Dump-Tree $ch ($depth + 1) $max
+    $ch = $w.GetNextSibling($ch)
+  }
+  return $out
+}
+
+function Write-Result($result) {
+  $json = $result | ConvertTo-Json -Depth 6
+  [System.IO.File]::WriteAllText((Join-Path (Get-Location) $OutFile), $json, (New-Object System.Text.UTF8Encoding($false)))
+  Write-Output $json
 }
 
 function Read-Text($el) {
@@ -87,9 +116,17 @@ $result = [ordered]@{
 $sw = [System.Diagnostics.Stopwatch]::StartNew()
 Start-Process notepad.exe | Out-Null
 $win = Find-NotepadWindow
+$result.window_name = $win.Current.Name
 $area = Find-TextArea $win
 $result.launch_ms = $sw.ElapsedMilliseconds
-$result.window_name = $win.Current.Name
+if (-not $area) {
+  $result.pass = $false
+  $result.error = 'No text control found in Notepad UIA tree'
+  $result.tree = Dump-Tree $win
+  Get-Process notepad -ErrorAction SilentlyContinue | Stop-Process -Force
+  Write-Result $result
+  exit 1
+}
 $result.text_control = @{ class = $area.Current.ClassName; type = $area.Current.ControlType.ProgrammaticName }
 
 # A. ValuePattern.SetValue
@@ -135,9 +172,7 @@ Get-Process notepad -ErrorAction SilentlyContinue | Stop-Process -Force
 $result.total_ms = $sw.ElapsedMilliseconds
 $result.pass = [bool](@($result.methods | Where-Object { $_.pass }).Count -gt 0)
 
-$json = $result | ConvertTo-Json -Depth 6
-[System.IO.File]::WriteAllText((Join-Path (Get-Location) $OutFile), $json, (New-Object System.Text.UTF8Encoding($false)))
-Write-Output $json
+Write-Result $result
 if ($env:GITHUB_STEP_SUMMARY) {
   $lines = @("### T2 UIA Notepad ($($result.runner))", "", "| Method | Pass | ms | Read via | Error |", "|---|---|---|---|---|")
   foreach ($x in $result.methods) { $lines += "| $($x.name) | $($x.pass) | $($x.ms) | $($x.read_via) | $($x.error) |" }
