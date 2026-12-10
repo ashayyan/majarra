@@ -224,10 +224,37 @@ const noPhysicalDirection = {
   },
 };
 
+/** @type {import('eslint').Rule.RuleModule} */
+const noPasswordInput = {
+  meta: {
+    type: 'problem',
+    docs: { description: 'P1-F4a / AC5: Majarra never asks for a password or token. Sign-in happens in the vendor CLI.' },
+    messages: { password: 'Password field. Majarra never asks for a password or token; send the person to the official CLI sign-in.' },
+    schema: [],
+  },
+  create(context) {
+    return {
+      /** @param {any} node */
+      JSXAttribute(node) {
+        if (node.name.type !== 'JSXIdentifier') return;
+        const name = node.name.name;
+        if (name !== 'type' && name !== 'autoComplete' && name !== 'autocomplete') return;
+        const pieces = collectStrings(node.value, [], context.sourceCode.getScope(node));
+        const hit = pieces.some((piece) => {
+          const text = piece.type === 'TemplateElement' ? (piece.value.cooked ?? '') : piece.value;
+          return name === 'type' ? text.trim() === 'password' : /password/.test(text);
+        });
+        if (hit) context.report({ node, messageId: 'password' });
+      },
+    };
+  },
+};
+
 export default {
   meta: { name: 'majarra-i18n' },
   rules: {
     'no-inline-strings': noInlineStrings,
     'no-physical-direction': noPhysicalDirection,
+    'no-password-input': noPasswordInput,
   },
 };

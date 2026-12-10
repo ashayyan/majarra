@@ -13,11 +13,13 @@ export default [
   },
   {
     // P0-F2: UI source gets its copy from src/i18n and uses logical sides only. Tests may use literals.
+    // P1-F4a: and never renders a password field.
     files: ['src/**/*.tsx'],
     plugins: { majarra },
     rules: {
       'majarra/no-inline-strings': 'error',
       'majarra/no-physical-direction': 'error',
+      'majarra/no-password-input': 'error',
     },
   },
 ];
