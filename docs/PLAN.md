@@ -1,6 +1,6 @@
 # PLAN.md — Majarra (مجرة) v1 build plan
 
-Owner: Ahmad Hayyan. Authors: Architect (v1 spec) + dusk (research corrections, 2026-12-10).
+Owner: Ahmad Hayyan. Authors: Architect (v1 spec + reconciliation D1-D20) + dusk (research corrections), 2026-12-10.
 Companion doc: [`RESEARCH.md`](./RESEARCH.md) — every correction below cites it.
 This plan supersedes the uncorrected v1 spec where they conflict; conflicts are listed
 in §9 so nothing is lost silently.
@@ -14,6 +14,18 @@ through their **official** CLIs, wraps them in a bot/team/rooms workspace, meter
 token and dirham, and controls the user's PC safely on request.
 
 One line: *"مجرة — فريق وكلاء عربي على سطح مكتبك، بحسابك أنت."*
+
+### Primary flow v1 must nail
+1. Install, app opens in Arabic RTL.
+2. Connect one engine (detected CLI login, API key, or Ollama).
+3. App creates a starter team: the user (Sun) plus 3 planets: General, Researcher, Computer operator.
+4. User writes in Arabic: "رتب ملفات التنزيلات وارسل لي ملخص".
+5. Bot plans, asks approval for risky steps, does it, reports in Arabic with tokens and cost.
+6. User turns it into a routine in one sentence ("كل يوم الساعة 9").
+
+### Table stakes
+Streaming chat, markdown/code, file attach, model picker, history with search, web
+search/fetch, MCP client, light/dark theme.
 
 Not a dusk/Manus clone: no hosted login, no resold credits, no hidden proxy.
 
@@ -33,6 +45,10 @@ Not a dusk/Manus clone: no hosted login, no resold credits, no hidden proxy.
 - Primary: Gulf/MENA knowledge workers and small teams who already pay for Claude/ChatGPT/
   Gemini and want an Arabic workspace that uses those plans.
 - v1: Windows 10/11 desktop, single user per machine, Arabic + English UI.
+- v1 limits: up to 8 bots; DM and group rooms; Windows 10/11 per-user install, no admin.
+- Later (v1.x/v2): app-event triggers (Gmail/Telegram), Windows Sandbox mode, voice, skills
+  marketplace, native Sign in with ChatGPT, cloud sync, native iOS.
+- Out of v1: payments/billing, multi-user accounts, our own hosted models.
 - Explicitly out of v1: hosted multi-tenant cloud, iPhone native app (v1.1: paired web
   app via QR), team billing, Linux/macOS (v1.2).
 
@@ -48,33 +64,81 @@ Not a dusk/Manus clone: no hosted login, no resold credits, no hidden proxy.
 - **Provider runtimes:** spawn official binaries; stream stdout/stderr as structured
   events. Never inject tokens; never reimplement auth.
 - **Storage:** SQLite (WAL) for chats, bots, rooms, ledger, audit log. Files under
-  `%APPDATA%/Majarra`. Models of record: `thread`, `message`, `bot`, `room`, `run`,
-  `usage_event`, `approval`, `audit_entry`.
-- **Secrets:** Windows Credential Manager via `keytar`-class binding; API keys only.
-  Subscription tokens stay inside provider CLIs — we never read them.
+  `%APPDATA%/Majarra`.
+  Tables: `bot` (name, planet avatar, role prompt, engine, model, approval_level,
+  budget_daily, tone), `room`, `room_member`, `thread`, `message`, `run`, `tool_run`
+  (pending|approved|denied|done|error), `approval`, `usage_event`, `usage_daily`,
+  `memory` (scope user|bot, text, source, superseded_by, FTS5), `job` (schedule,
+  instructions, next_run_at), `vault_index` (label, kind, site; values only in encrypted
+  blobs), `audit_entry` (append-only, secrets redacted).
+- **Secrets:** Electron `safeStorage` (Windows DPAPI) encrypts API keys and saved site logins;
+  only the main process decrypts; values never reach the renderer, logs or telemetry.
+  Subscription tokens stay inside provider CLIs; we never read them.
 - **Telemetry in:** loopback OTLP/HTTP collector (`127.0.0.1`, random port, per-run token)
   feeding `usage_event`. Telemetry out: **none** by default.
 - **Automation:** UIA driver (`winapp ui` / UIA COM) + optional CDP channel; screenshot
   vision fallback. All actions pass the approval gate.
 - **Scheduler:** in-app cron/interval engine with wake-lock and missed-run catch-up.
+- **Engine adapter:** every runtime implements one interface:
+  `detect() -> {installed, version, signedIn}`, `signIn()` (opens the vendor's own login,
+  or stores an API key), `models()`, `run(req, abortSignal) -> stream of
+  text | tool_call | usage | error | done`, and `capabilities {tools, streaming, images, costKnown}`.
+  A scripted `FakeEngine` ships for tests; one shared contract test suite runs against every
+  adapter using recorded streams.
+- **Tool bridge:** core runs a localhost MCP server exposing our tools (computer, memory,
+  vault-backed logins, web) to every CLI engine, with the PolicyEngine inside it. CLI-native
+  tools are gated too: Claude Code runs with a restricted permission mode and our MCP tool as
+  its permission prompt handler; Codex runs with a read-only or workspace-write sandbox and an
+  approval policy. Exact flags are confirmed in T1. No engine runs a shell command or writes
+  outside allowed folders without passing the PolicyEngine.
+
+---
+
+## 3a. Memory and token efficiency
+- Memory: per-bot facts plus one shared user profile, editable in the UI, retrieved by FTS5 (top 5).
+- Context budget per turn: system + role prompt + top memories + recent messages within a
+  token cap; older turns rolled into a running summary by the cheapest configured model.
+- Tool output and UIA trees truncated with an "expand" handle; accessibility tree before screenshots.
+- Prompt caching on Anthropic/OpenAI APIs (stable prefix first).
+- Router: per bot, rules pick a light or heavy model; the user can pin one.
+- Budgets: daily cap per bot; at the cap the bot stops and says so in Arabic.
+
+---
+
+## 3b. Security
+- Electron: contextIsolation on, sandboxed renderer, no nodeIntegration, strict CSP, typed IPC allowlist validated with zod.
+- Approval levels per bot: Ask every time / Ask for risky / Just do it. Risky classes: shell,
+  file writes outside allowed folders, password fields, payment pages, app launches.
+- Prompt injection: web, file and screen content is tagged untrusted; any risky tool call in
+  a turn that read untrusted content is forced to "ask".
+- Kill switch aborts every run, kills CLI child processes and stops UIA actions.
+- Redaction filter on logs, audit and telemetry.
 
 ---
 
 ## 4. Provider integration (corrected)
 
-| Provider | Binary | Auth | Notes |
+| Provider | Runtime | Auth | Notes |
 |---|---|---|---|
-| Anthropic | `claude` | user signs in inside CLI | unmodified binary; Commercial Terms; no resale — RESEARCH §1.1 |
-| OpenAI | `codex` | user signs in inside CLI | **local-only / FOSS only**; commercial surface must use API keys — §1.2 **[VERIFY]** |
-| Google | `agy` (Antigravity CLI) | user signs in inside CLI | Gemini CLI is dead for consumer accounts since 2026-06-18 — §1.3 |
-| DeepSeek, MiniMax, others | — | user API key | keychain only |
-| OpenCode | `opencode` | user | fallback runtime; inherits §1.1/1.2 |
+| Anthropic (subscription) | official `claude` binary, unmodified, `-p --output-format stream-json` | user signs in inside the CLI | Never read/store tokens; no resale; UI says "connect your installed Claude Code" (RESEARCH §1.1) |
+| OpenAI (subscription) | official `codex` binary, `codex exec --json` | user's saved CLI login | Never read `~/.codex/auth.json`; native Sign in with ChatGPT is v1.x |
+| Google (subscription) | `agy` (Antigravity CLI) | user signs in inside the CLI | Only if T1 confirms headless mode and terms allow it |
+| Google (API) | Gemini API via HTTP | user API key | Guaranteed Google path in v1 |
+| Anthropic API | HTTP | user API key | Prompt caching on |
+| OpenAI-compatible (OpenAI, DeepSeek, MiniMax, OpenRouter) | HTTP | user API key | One adapter, base URL per provider |
+| Local | Ollama on localhost | none | Offline and zero-cost path |
+| OpenCode | `opencode run` | user, inside OpenCode | Fallback runtime; inherits the provider terms above |
 
-Correction vs v1 spec: **`gemini` → `agy`**, and Gemini's "free Google account" path is
-removed from the plan (moved to Antigravity, weekly quota).
+Correction vs v1 spec: **`gemini` CLI replaced by a Gemini API key (guaranteed) plus `agy`
+(only if T1 passes)**; the free Google account path in Gemini CLI is gone (RESEARCH §1.3).
 
 Discovery step at onboarding: detect installed CLIs, show version + signed-in state,
 deep-link to each vendor's official login. Majarra never shows a password field.
+
+Fair-use guard: Anthropic states plan limits "assume ordinary, individual usage". Routines
+and multi-bot rooms default to API-key or local engines when configured; when they run on a
+subscription CLI, the meter shows plan usage and warns before a routine would run more than
+the user's set daily cap.
 
 ---
 
@@ -87,6 +151,17 @@ deep-link to each vendor's official login. Majarra never shows a password field.
 - No `letter-spacing` on Arabic; no gap-y justification; `<bdi>` for paths/URLs/code.
 - Bot persona tone: formal Gulf Arabic default, per-bot override (فصحى / خليجي / مختصر).
 - Every UI string goes through `ar.json` from day one — no inline literals.
+- Hijri dates via `Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura')` as a toggle.
+- Lint rule bans physical utilities (`ml-`, `mr-`, `left-`, `right-`); code blocks and paths forced `dir="ltr"`.
+
+---
+
+## 5a. Visual identity
+Source of truth: docs/BRAND.md and docs/brand/brand-board.html (pixel-art desert night).
+- The user is the Sun; each bot is a pixel planet with its own orbit; rooms are constellations; Suhail is the guide.
+- Stepped sprite motion (orbit, thinking pulse, comet hand-off), off under prefers-reduced-motion.
+- Body text IBM Plex Sans Arabic / Readex Pro; Pixelify Sans only for dashboard numbers and short Latin labels.
+- All art, names and layouts are our own; nothing copied from other agent apps.
 
 ---
 
@@ -97,26 +172,32 @@ Repo scaffold, Electron+React+TS build, CI, SQLite migrations, secret store, RTL
 with one screen, OTLP collector skeleton. Exit: app runs, RTL verified, CI green.
 
 ### Phase 1 — One provider, end to end (1 week)
-Claude Code adapter (spawn, stream, cancel), thread model, markdown+code rendering in
-RTL, OTel ingest → ledger, usage screen v1. Exit: real conversation + accurate cost.
+Claude Code adapter (spawn, stream, cancel) behind the engine adapter interface, FakeEngine,
+thread model, markdown+code rendering in RTL, OTel ingest to ledger, usage screen v1,
+PolicyEngine v0 gating Claude Code's native tools through the MCP permission handler, kill switch.
+Exit: real conversation + accurate cost; a shell command from Claude Code shows an approval card and Deny blocks it.
 
 ### Phase 2 — Bots, teams, rooms (1 week)
 Bot definitions (name, avatar, tone, model, tools, permissions), rooms with multiple
 bots, @mentions, routing (cheapest capable model first), per-bot usage split.
+Memory store + context budgeter + per-bot daily budget (§3a).
 Exit: a 3-bot team answers a user task with a visible cost breakdown.
 
 ### Phase 3 — More providers + routing (1 week)
-Codex, `agy`, API-key providers; health checks; fallback chains; model picker that shows
-real per-run cost. Exit: switching provider on one thread preserves context.
+Codex, Gemini API key, Anthropic API, OpenAI-compatible, Ollama adapters; `agy` only if T1 passed;
+health checks; fallback chains; model picker that shows real per-run cost. Exit: switching provider on one thread preserves context.
 
 ### Phase 4 — Computer control (1.5 weeks)
 UIA driver, approval gate, per-app allow list, kill switch, audit log, screenshot
-fallback. Exit: "open Excel and fill this table" works with every step approved.
+fallback.
+Exit: CI: Computer operator opens Notepad, types Arabic, saves to Documents, with the save
+approved first and Deny stopping it. Manual on Ahmad's PC: "open Excel and fill this table" with every step approved.
 
 ### Phase 5 — Scheduler, dashboard polish, packaging (1 week)
 Routines (daily briefs, watch tasks), dashboard (tokens/cost/cache/failures over time),
-installer (signed), auto-update, first-run onboarding in Arabic. Exit: signed installer
-on a clean Windows VM.
+installer (NSIS, per-user, no admin; unsigned with a SmartScreen note until Ahmad approves a
+code-signing certificate), auto-update from GitHub Releases, first-run onboarding in Arabic.
+Exit: installer on a clean Windows VM (signed once a cert is approved).
 
 Total: ~6–7 weeks solo, one provider path proven before breadth.
 
@@ -126,7 +207,8 @@ Total: ~6–7 weeks solo, one provider path proven before breadth.
 
 1. Fresh Windows 11 install → Arabic onboarding → first real Claude reply in < 10 min.
 2. Every model call produces a `usage_event` row with provider, model, tokens, cost.
-3. Dashboard totals match provider-side usage within ±2% for Claude Code.
+3. Claude Code: ledger tokens match the run's own stream-json `result` usage exactly, and
+   OTel cost within ±2%. API-key engines: monthly totals within ±2% of the provider console.
 4. Kill switch stops any automation within 1 s, always reachable (global hotkey).
 5. No subscription token is ever read, stored, or logged by Majarra (auditable).
 6. All UI strings externalized; full Arabic + English; no clipped RTL text at 125–200% DPI.
@@ -134,7 +216,14 @@ Total: ~6–7 weeks solo, one provider path proven before breadth.
 8. Provider failure (expired login, quota) surfaces an actionable Arabic message, never a stack trace.
 9. Room with 3 bots produces a routed answer with per-bot cost shown.
 10. Scheduler runs a daily task unattended and reports via in-app notification.
-11. Uninstall leaves no credentials behind (Credential Manager entry removed).
+11. Uninstall offers to delete all app data; when chosen, no encrypted secrets or DB remain.
+12. Installer runs per-user without admin; app opens in Arabic RTL in under 5 s.
+13. Same Arabic prompt works on one API-key engine and on Ollama, with tokens in the ledger.
+14. In a 2-bot room, "@الباحث" routes only to Researcher; untagged goes to the room lead.
+15. Computer operator Notepad flow (Phase 4 exit) passes on the Windows CI runner.
+16. Per-bot daily budget reached: the bot stops and says so in Arabic.
+17. No secret in logs, DB plaintext or the renderer (Reviewer audit); E2E suite green on
+    Windows CI; core unit coverage at least 80%; RTL visual snapshots pass.
 
 ---
 
@@ -143,30 +232,51 @@ Total: ~6–7 weeks solo, one provider path proven before breadth.
 - **T1 — Provider terms in practice:** fresh machine, install each CLI, sign in with a
   personal account, confirm Majarra can drive it without touching tokens. Kill criterion:
   any provider requires our app to hold subscription credentials.
+  Also confirm: headless/JSON flags and permission-handler flags for claude, codex, agy,
+  opencode; agy third-party terms. Owner: Backend.
 - **T2 — Windows control:** UIA against Excel + one Electron app + one legacy Win32 app.
-  Kill criterion: < 70% success on the three target flows.
+  Kill criterion: < 70% success on the three target flows. Owner: Backend.
 - **T3 — Arabic/RTL + fonts:** real screens at 100/150/200% DPI with long Gulf strings.
-  Kill criterion: any layout requiring CSS rewrite.
+  Kill criterion: any layout requiring CSS rewrite. Owner: Frontend.
 - **T4 — Windows CI/test rig:** build + run tests on GitHub Actions Windows runner.
-  Kill criterion: no reliable CI within one day.
+  Kill criterion: no reliable CI within one day. Owner: QA.
 
 ---
 
 ## 9. Deltas from the v1 spec (explicit)
 
-| # | v1 spec said | Now | Why |
+| # | Original spec said | Now | Why |
 |---|---|---|---|
-| 1 | Gemini via Google account | Antigravity CLI `agy` | Google ended consumer Gemini CLI access 2026-06-18 (RESEARCH §1.3) |
-| 2 | "OAuth sign-in per provider" | user signs in inside official CLI only | Anthropic forbids third-party credential handling (§1.1) |
-| 3 | Usage dashboard = estimated | first-party OTel ledger for Claude; exact for API keys; estimated+labelled for Codex | (§2) |
-| 4 | Generic "Windows automation" | UIA primary, CDP optional, vision last resort | Electron partial coverage (§3) |
-| 5 | iPhone app in v1 | paired web app in v1.1 | no $100 cert; test on own device first |
+| 1 | Google via `gemini` CLI with Google account | Gemini API key is the guaranteed Google path; `agy` (Antigravity CLI) with Google account only if T1 passes | Google ended consumer Gemini CLI 2026-06-18 (RESEARCH §1.3); `agy` headless mode and third-party use unverified |
+| 2 | Drive official CLIs, never handle tokens | Unchanged, now backed by Anthropic's verbatim terms; plus: no Anthropic/Claude Code name or logo in our product name, never disable any auth method in the binary | RESEARCH §1.1 |
+| 3 | Tokens from engine events; cost "included in subscription" when unknown | Claude: OTel + stream-json `result` usage; Codex: exact tokens from `codex exec --json` `turn.completed.usage`; API keys: exact tokens and list-price cost; `agy`: `/usage` if T1 confirms, else "estimated" label | RESEARCH §2, learn.chatgpt.com/docs/non-interactive-mode |
+| 4 | UIA sidecar, Playwright/CDP for browsers | UIA primary (`winapp ui` or UIA COM/C#/PowerShell, decided in T2), CDP optional, vision last resort | Electron partial UIA coverage (RESEARCH §3) |
+| 5 | iPhone PWA in v1.1 | Unchanged | No $99 Apple cert; test on own device first |
+| 6 | Codex: official CLI, user's own login | Unchanged; "local-only/FOSS-only" removed as a constraint (not in current OpenAI docs); native Sign in with ChatGPT integration is v1.x | learn.chatgpt.com/docs/sign-in-with-chatgpt |
 
 ---
 
 ## 10. Immediate next actions
 
-1. Execute T1–T4 (owner: dusk + QA), record go/no-go in `docs/TRIALS.md`.
-2. Scaffold Phase 0 repo layout under `app/` (Electron) and `docs/`.
-3. Counsel review of RESEARCH §1.2 (OpenAI commercial boundary) before any pricing page.
+1. Execute T1 to T4 (owners in §8), record go/no-go in `docs/trials/`.
+2. Scaffold Phase 0 repo layout per Appendix A.
+3. Counsel review of provider terms before any paid tier (Anthropic Commercial Terms acceptance, OpenAI plan-usage program, agy terms).
 4. Keep this plan and RESEARCH.md in sync; any provider change updates both.
+
+---
+
+## Appendix A. Repo layout and owners (disjoint files)
+```
+packages/core/          Backend  engines, orchestrator, tools, policy, vault, store, scheduler, meter, OTLP receiver
+packages/shared/        Backend  IPC types + zod schemas (Frontend reads; changes need Backend review)
+packages/uia/           Backend  UIA driver (per T2)
+apps/desktop/main/      Backend  Electron main, IPC, tray, updater
+apps/desktop/renderer/  Frontend UI, i18n, theme, RTL, dashboard
+e2e/                    QA       Playwright Electron tests, FakeEngine fixtures
+docs/                   Architect spec, ADRs, plan
+.github/workflows/      QA (Reviewer approves)
+```
+pnpm workspaces, TS strict, Vitest, Playwright, ESLint, electron-builder (NSIS).
+
+## Appendix B. Task list
+The owned task list lives in docs/TASKS.md, mapped onto the phases above. Reviewer gates every PR.
