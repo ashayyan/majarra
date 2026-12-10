@@ -13,7 +13,22 @@ export {
   type IpcResponseData,
 } from './ipc.js';
 
-export { IPC_CHANNEL_NAMES, isIpcChannelName, type IpcChannelName } from './channels.js';
+export {
+  IPC_CHANNEL_NAMES,
+  IPC_PUSH_CHANNEL_NAMES,
+  RUN_EVENT_CHANNEL,
+  isIpcChannelName,
+  isIpcPushChannelName,
+  type IpcChannelName,
+  type IpcPushChannelName,
+} from './channels.js';
+
+export {
+  parseRunEventPayload,
+  runEventPayloadSchema,
+  type RunEventParseResult,
+  type RunEventPayload,
+} from './run-event.js';
 
 export {
   APPROVAL_RISKS,

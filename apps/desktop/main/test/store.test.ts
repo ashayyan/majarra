@@ -24,6 +24,8 @@ describe('openAppStore', () => {
 
     const again = openAppStore(dir);
     expect(again.threads.list()).toEqual([thread]);
+    // The orchestrator writes run and usage rows through the same connection.
+    expect(again.db.prepare('SELECT COUNT(*) AS n FROM run').get()).toEqual({ n: 0 });
     again.close();
   });
 

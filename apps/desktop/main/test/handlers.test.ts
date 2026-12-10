@@ -1,8 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DatabaseSync } from 'node:sqlite';
-import { IPC_CHANNELS } from '@majarra/shared';
-import { ThreadStore, openDatabase, runMigrations } from '@majarra/core';
-import { createDefaultHandlers, NotFoundError, NotImplementedError } from '../src/handlers.js';
+import { IPC_CHANNELS, type RunEventPayload } from '@majarra/shared';
+import { FakeEngine, Orchestrator, ThreadStore, openDatabase, runMigrations } from '@majarra/core';
+import { BusyError, createDefaultHandlers, NotFoundError, NotImplementedError } from '../src/handlers.js';
 
 describe('createDefaultHandlers without a store', () => {
   const handlers = createDefaultHandlers({ appVersion: '0.0.0' });
@@ -53,9 +53,59 @@ describe('createDefaultHandlers with a thread store', () => {
     await expect(handlers['thread.get']({ threadId: '0f8fad5b-d9cb-469f-a165-70867728950e' })).resolves.toBeNull();
   });
 
+  it('without an orchestrator, a send only stores the message', async () => {
+    const created = await handlers['thread.create']({ title: 't' });
+    await handlers['thread.send']({ threadId: created.id, text: 'plain' });
+    expect(db.prepare('SELECT COUNT(*) AS n FROM run').get()).toEqual({ n: 0 });
+  });
+
   it('reports a send to an unknown thread as not found', async () => {
     await expect(
       handlers['thread.send']({ threadId: '0f8fad5b-d9cb-469f-a165-70867728950e', text: 'x' }),
     ).rejects.toBeInstanceOf(NotFoundError);
+  });
+});
+
+describe('createDefaultHandlers with an orchestrator', () => {
+  let db: DatabaseSync;
+  let threads: ThreadStore;
+  let orchestrator: Orchestrator;
+  let pushed: RunEventPayload[];
+  let handlers: ReturnType<typeof createDefaultHandlers>;
+
+  beforeEach(() => {
+    db = openDatabase(':memory:');
+    runMigrations(db);
+    threads = new ThreadStore(db);
+    pushed = [];
+    orchestrator = new Orchestrator({ db, threads, engine: new FakeEngine(), onEvent: (p) => pushed.push(p) });
+    handlers = createDefaultHandlers({ appVersion: '0.0.0', threads, orchestrator });
+  });
+  afterEach(async () => {
+    await orchestrator.cancelAll();
+    db.close();
+  });
+
+  it('answers thread.send with the user message and streams the reply into the store', async () => {
+    const created = await handlers['thread.create']({ title: 't' });
+    const message = await handlers['thread.send']({ threadId: created.id, text: 'plain' });
+    expect(message).toMatchObject({ threadId: created.id, role: 'user', text: 'plain' });
+
+    await vi.waitFor(() => expect(pushed.at(-1)?.event.type).toBe('result'));
+    const detail = await handlers['thread.get']({ threadId: created.id });
+    expect(detail?.messages.map((m) => m.role)).toEqual(['user', 'assistant']);
+  });
+
+  it('reports a second send while a reply is running as busy', async () => {
+    const created = await handlers['thread.create']({ title: 't' });
+    await handlers['thread.send']({ threadId: created.id, text: 'slow' });
+    await expect(handlers['thread.send']({ threadId: created.id, text: 'again' })).rejects.toBeInstanceOf(BusyError);
+  });
+
+  it('reports a send to an unknown thread as not found', async () => {
+    await expect(
+      handlers['thread.send']({ threadId: '0f8fad5b-d9cb-469f-a165-70867728950e', text: 'x' }),
+    ).rejects.toBeInstanceOf(NotFoundError);
+    expect(pushed).toEqual([]);
   });
 });

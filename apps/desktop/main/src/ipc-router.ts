@@ -17,6 +17,7 @@ export type IpcResponseErrorCode =
   | 'FORBIDDEN_SENDER'
   | 'NOT_IMPLEMENTED'
   | 'NOT_FOUND'
+  | 'BUSY'
   | 'INTERNAL';
 
 export type IpcResponse =
@@ -30,6 +31,14 @@ export class NotFoundError extends Error {
   constructor() {
     super('Not found');
     this.name = 'NotFoundError';
+  }
+}
+
+/** Thrown when the thread already has a reply running. */
+export class BusyError extends Error {
+  constructor() {
+    super('Busy');
+    this.name = 'BusyError';
   }
 }
 
@@ -69,6 +78,9 @@ export function createIpcDispatcher(handlers: IpcHandlers, options: DispatcherOp
       }
       if (error instanceof NotFoundError) {
         return { ok: false, error: { code: 'NOT_FOUND', message: 'Not found' } };
+      }
+      if (error instanceof BusyError) {
+        return { ok: false, error: { code: 'BUSY', message: 'A reply is still running' } };
       }
       options.onError?.(parsed.channel, error);
       return { ok: false, error: { code: 'INTERNAL', message: 'Request failed' } };

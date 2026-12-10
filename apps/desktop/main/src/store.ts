@@ -1,10 +1,13 @@
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
+import type { DatabaseSync } from 'node:sqlite';
 import { ThreadStore, openDatabase, runMigrations } from '@majarra/core';
 
 export const DB_FILE_NAME = 'majarra.db';
 
 export interface AppStore {
+  /** The open connection, for the orchestrator's run and usage rows. */
+  db: DatabaseSync;
   threads: ThreadStore;
   close(): void;
 }
@@ -23,5 +26,5 @@ export function openAppStore(dataDir: string): AppStore {
     db.close();
     throw error;
   }
-  return { threads: new ThreadStore(db), close: () => db.close() };
+  return { db, threads: new ThreadStore(db), close: () => db.close() };
 }
