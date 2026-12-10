@@ -19,10 +19,12 @@ describe('P0-F2 lint: no inline strings, no physical direction', () => {
     const messages = await lintAs('src/__seeded__.tsx', code);
     const count = (rule: string) => messages.filter((m) => m.ruleId === rule).length;
 
-    // ml-2, pl-3, right-0, text-left, plus marginLeft in style.
-    expect(count('majarra/no-physical-direction')).toBe(5);
-    // "نص ثابت", aria-label="Close", "x", alt="logo", {'inline string'}.
-    expect(count('majarra/no-inline-strings')).toBe(5);
+    // ml-2, pl-3, mr-4 (through the local `side` constant), right-0, text-left,
+    // plus marginLeft and textAlign: 'left' in style.
+    expect(count('majarra/no-physical-direction')).toBe(7);
+    // "نص ثابت", aria-label="Close", "x", alt="logo", {'inline string'},
+    // both branches of the Loading/Ready conditional, both branches of the alt conditional.
+    expect(count('majarra/no-inline-strings')).toBe(9);
     expect(messages.every((m) => m.severity === 2)).toBe(true);
   });
 
@@ -35,6 +37,19 @@ describe('P0-F2 lint: no inline strings, no physical direction', () => {
       ');',
     ].join('\n');
     expect(await lintAs('src/__ok__.tsx', code)).toEqual([]);
+  });
+
+  it('does not flag strings that only pick a class or a translated key', async () => {
+    const code = [
+      "const t = (k: string) => k;",
+      "export const Ok = ({ side, busy }: { side: string; busy: boolean }) => (",
+      "  <p className={side === 'right' ? 'text-end' : 'text-start'} title={busy ? t('busy') : t('idle')}>",
+      "    {busy ? t('loading') : t('ready')}",
+      "    <span className={busy && 'ms-2'} style={{ textAlign: 'start' }} />",
+      "  </p>",
+      ");",
+    ].join('\n');
+    expect(await lintAs('src/__ok2__.tsx', code)).toEqual([]);
   });
 
   it('passes on the shell source', async () => {

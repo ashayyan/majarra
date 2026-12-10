@@ -5,6 +5,7 @@
   "noBotsYet": "You don't have any bots yet.",
   "noBotsHint": "Each bot is a planet that orbits you. Start with one, and add more later.",
   "addFirstBot": "Add your first bot",
+  "addBotSoon": "Adding bots is coming soon.",
   "lightMode": "Light mode",
   "messagesToday": "Messages today",
   "suhailGreeting": "I'm Suhail. I'll show you the way.",
@@ -15,5 +16,6 @@
   "threadsEmpty": "No conversations yet.",
   "threadsError": "Couldn't load conversations.",
   "threadsUnavailable": "Conversations only show inside the app.",
+  "threadsNotReady": "Conversations arrive in the next update.",
   "retry": "Try again"
 }

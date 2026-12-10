@@ -61,3 +61,17 @@ describe('brand and RTL rules (BRAND.md §3, §4, §7)', () => {
     expect(app).toMatch(/prefers-reduced-motion:\s*reduce/);
   });
 });
+
+describe('review fixes from QA screenshots on #9', () => {
+  const rule = (selector: string) => {
+    const at = app.indexOf(selector + ' {');
+    return at < 0 ? '' : app.slice(at, app.indexOf('}', at));
+  };
+  it('KPI label is at least 14px, readable in Arabic', () => {
+    const size = Number(/font-size:\s*(\d+)px/.exec(rule('.kpi-label'))?.[1] ?? 0);
+    expect(size).toBeGreaterThanOrEqual(14);
+  });
+  it('theme toggle looks different when it is on', () => {
+    expect(rule(".btn[aria-pressed='true']")).toMatch(/box-shadow:[^;]*var\(--gold\)/);
+  });
+});

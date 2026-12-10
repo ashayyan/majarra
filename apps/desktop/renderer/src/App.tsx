@@ -48,9 +48,17 @@ export function App({ bridge = null }: { bridge?: MajarraBridge | null }) {
             {t('noBotsYet')}
           </h2>
           <p className="sand">{t('noBotsHint')}</p>
-          <button type="button" className="btn btn-primary">
+          <button
+            type="button"
+            className="btn btn-primary"
+            aria-disabled="true"
+            aria-describedby="add-bot-soon"
+          >
             {t('addFirstBot')}
           </button>
+          <p id="add-bot-soon" className="muted small">
+            {t('addBotSoon')}
+          </p>
           <p className="muted small">{t('suhailGreeting')}</p>
         </section>
       </main>

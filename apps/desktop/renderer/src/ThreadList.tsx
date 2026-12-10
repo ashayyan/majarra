@@ -6,7 +6,8 @@ type State =
   | { kind: 'loading' }
   | { kind: 'ready'; threads: ThreadSummary[] }
   | { kind: 'error' }
-  | { kind: 'unavailable' };
+  | { kind: 'unavailable' }
+  | { kind: 'notReady' };
 
 const DATE_FORMAT: Record<Locale, Intl.DateTimeFormat> = {
   ar: new Intl.DateTimeFormat('ar-u-nu-latn', { dateStyle: 'medium', timeStyle: 'short' }),
@@ -35,7 +36,12 @@ export function ThreadList({ bridge }: { bridge: MajarraBridge | null }) {
       setAnswer({
         bridge,
         attempt,
-        state: result.ok ? { kind: 'ready', threads: result.threads } : { kind: 'error' },
+        state: result.ok
+          ? { kind: 'ready', threads: result.threads }
+          : // Main answers NOT_IMPLEMENTED until thread storage lands: a retry can never help.
+            result.code === 'NOT_IMPLEMENTED'
+            ? { kind: 'notReady' }
+            : { kind: 'error' },
       });
     });
     return () => {
@@ -65,6 +71,8 @@ export function ThreadList({ bridge }: { bridge: MajarraBridge | null }) {
 
       {state.kind === 'unavailable' && <p className="muted">{t('threadsUnavailable')}</p>}
 
+      {state.kind === 'notReady' && <p className="muted">{t('threadsNotReady')}</p>}
+
       {state.kind === 'error' && (
         <div role="alert" className="threads-error">
           <p className="sand">{t('threadsError')}</p>
@@ -80,8 +88,8 @@ export function ThreadList({ bridge }: { bridge: MajarraBridge | null }) {
         <ul className="thread-list" aria-labelledby={headingId}>
           {state.threads.map((thread) => (
             <li key={thread.id} className="thread-item">
-              <span className="thread-title" dir="auto" data-testid="thread-title">
-                {thread.title}
+              <span className="thread-title" data-testid="thread-title">
+                <bdi>{thread.title}</bdi>
               </span>
               <time className="thread-time muted small" dateTime={thread.updatedAt}>
                 {formatWhen(thread.updatedAt, locale)}

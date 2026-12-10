@@ -56,11 +56,14 @@ describe('ThreadList', () => {
     expect(first?.querySelector('time')).toHaveAttribute('datetime', newest?.updatedAt ?? 'missing');
   });
 
-  it('lets each title pick its own direction, for mixed Arabic and English titles', async () => {
+  it('lets each title pick its own direction inside <bdi>, while the row keeps the Arabic start edge', async () => {
     renderList(createMockBridge({ threads: SAMPLE_THREADS }));
     const list = await screen.findByRole('list', { name: 'المحادثات' });
     for (const title of within(list).getAllByTestId('thread-title')) {
-      expect(title).toHaveAttribute('dir', 'auto');
+      // No dir on the row: it inherits rtl, so English titles align right like the Arabic ones
+      // (QA screenshot review on #9). <bdi> still isolates the title's own direction.
+      expect(title).not.toHaveAttribute('dir');
+      expect(title.querySelector('bdi')).toHaveTextContent(title.textContent ?? '');
     }
   });
 
@@ -90,4 +93,17 @@ describe('ThreadList', () => {
     expect(note).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'حاول مرة ثانية' })).not.toBeInTheDocument();
   });
+});
+
+describe('ThreadList review fixes', () => {
+  it('does not offer a retry that can never work when main has no thread.list yet', async () => {
+    const invoke = vi
+      .fn<MajarraBridge['invoke']>()
+      .mockResolvedValue({ ok: false, error: { code: 'NOT_IMPLEMENTED', message: 'x' } });
+    renderList({ channels: BRIDGE_CHANNELS, invoke });
+    expect(await screen.findByText('المحادثات تشتغل في التحديث الجاي.')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'حاول مرة ثانية' })).not.toBeInTheDocument();
+  });
+
 });
