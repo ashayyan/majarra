@@ -2,6 +2,7 @@ name: CI
 
 # P0-Q1: Windows CI for the pnpm workspace, rebuilt from trial T4 (docs/trials/T4.md).
 # P0-Q2: Electron launch smoke (e2e/) against the built main process on Windows and Ubuntu.
+# P0-Q3: RTL visual snapshots (e2e/tests/visual.spec.ts) run in the same e2e step, Windows only.
 # Still to come with the packaging task: NSIS installer + the same smoke against the installed exe.
 on:
   push:
@@ -78,6 +79,7 @@ jobs:
           path: |
             e2e/playwright-report
             e2e/test-results
+            e2e/tests/__screenshots__
           retention-days: 7
 
   linux-e2e:

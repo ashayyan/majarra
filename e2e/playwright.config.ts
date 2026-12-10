@@ -7,7 +7,13 @@ export default defineConfig({
   globalSetup: './global-setup.ts',
   globalTeardown: './global-teardown.ts',
   timeout: 60_000,
-  expect: { timeout: 15_000 },
+  expect: {
+    timeout: 15_000,
+    // P0-Q3: zero differing pixels allowed. Per-pixel threshold 0.1 only absorbs colour
+    // rounding; any real change (one pixel included) fails.
+    toHaveScreenshot: { maxDiffPixels: 0, threshold: 0.1, animations: 'disabled', caret: 'hide', scale: 'css' },
+  },
+  snapshotPathTemplate: '{testDir}/__screenshots__/{testFileName}/{arg}-{platform}{ext}',
   fullyParallel: false,
   workers: 1,
   retries: 0,
