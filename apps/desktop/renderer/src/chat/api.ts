@@ -106,6 +106,28 @@ export async function createThread(
   return { ok: true, threadId: r.data.id };
 }
 
+export type ApprovalDecision = 'approve' | 'deny';
+export type ApprovalOutcome = 'approved' | 'denied';
+
+/**
+ * Answer an approval a run is waiting on (P1-F2b). Main finds the run from the approval id, so
+ * the request is just { approvalId, decision } (shared ipc.ts, strict). The answer is what main
+ * recorded, which is what the card then shows. Never throws; failures come back as a code.
+ */
+export async function decideApproval(
+  bridge: MajarraBridge,
+  request: { approvalId: string; decision: ApprovalDecision },
+): Promise<{ ok: true; outcome: ApprovalOutcome } | { ok: false; code: string }> {
+  const { approvalId, decision } = request;
+  const r = await call(() => bridge.invoke('approval.decide', { approvalId, decision }));
+  if (!r.ok) return r;
+  const d = r.data;
+  if (!isRecord(d) || d.approvalId !== approvalId || (d.decision !== 'approved' && d.decision !== 'denied')) {
+    return { ok: false, code: 'BAD_RESPONSE' };
+  }
+  return { ok: true, outcome: d.decision };
+}
+
 /** thread.send stores the prompt and starts the run; the reply arrives on run.event. */
 export async function sendPrompt(
   bridge: MajarraBridge,

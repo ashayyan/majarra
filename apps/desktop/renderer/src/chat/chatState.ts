@@ -41,6 +41,28 @@ export interface ChatMessage {
   text: string;
 }
 
+/**
+ * Where one approval card stands (P1-F2b). pending: waiting on the person. sending: their choice
+ * is on its way on approval.decide. approved/denied: what main recorded. expired: the run moved
+ * past the gate without a decision from this card (timed out, ended, or main no longer holds it).
+ */
+export type ApprovalStatus = 'pending' | 'sending' | 'approved' | 'denied' | 'expired';
+
+/** One approval_request, kept in the thread after it is settled so the outcome stays visible. */
+export interface ApprovalEntry {
+  runId: string;
+  approvalId: string;
+  toolCallId: string;
+  tool: string;
+  summary: string;
+  risk: string;
+  status: ApprovalStatus;
+  /** approval.decide calls that did not go through; each one gives the person a fresh card. */
+  failures: number;
+  /** A later event of the run arrived, so the run is no longer stopped at this gate. */
+  passed: boolean;
+}
+
 export interface RunState {
   /** Unknown until the first event arrives: thread.send answers before the run starts. */
   runId: string | null;
@@ -60,6 +82,8 @@ export interface ChatState {
   notice: Notice;
   runError: EngineErrorCode | null;
   sendError: string | null;
+  /** Approval cards in this thread, oldest first. */
+  approvals: readonly ApprovalEntry[];
 }
 
 export type ChatAction =
@@ -69,7 +93,10 @@ export type ChatAction =
   | { type: 'created'; threadId: string }
   | { type: 'submit'; localId: string; text: string }
   | { type: 'sendFailed'; localId: string; code: string }
-  | { type: 'event'; event: RunEvent };
+  | { type: 'event'; event: RunEvent }
+  | { type: 'deciding'; approvalId: string }
+  | { type: 'decided'; approvalId: string; outcome: 'approved' | 'denied' }
+  | { type: 'decideFailed'; approvalId: string; code: string };
 
 export function initialChat(threadId: string | null): ChatState {
   return {
@@ -80,15 +107,30 @@ export function initialChat(threadId: string | null): ChatState {
     notice: null,
     runError: null,
     sendError: null,
+    approvals: [],
   };
 }
 
-function finish(state: ChatState, run: RunState, end: RunEvent): ChatState {
+/**
+ * Mark the run's open gates as passed, except `keep`. A card still waiting on the person when
+ * its gate passes is expired; one whose decision is on its way waits for main's answer.
+ */
+function passGates(approvals: readonly ApprovalEntry[], runId: string, keep?: string): readonly ApprovalEntry[] {
+  if (!approvals.some((a) => a.runId === runId && !a.passed && a.approvalId !== keep)) return approvals;
+  return approvals.map((a) =>
+    a.runId !== runId || a.passed || a.approvalId === keep
+      ? a
+      : { ...a, passed: true, status: a.status === 'pending' ? 'expired' : a.status },
+  );
+}
+
+function finish(state: ChatState, run: RunState, end: RunEvent, approvals: readonly ApprovalEntry[]): ChatState {
   const id = run.runId ?? end.runId;
   const messages = run.text ? [...state.messages, { id, role: 'assistant' as const, text: run.text }] : state.messages;
-  if (end.type === 'error') return { ...state, messages, run: null, notice: null, runError: end.code };
+  const settled = passGates(approvals, end.runId);
+  if (end.type === 'error') return { ...state, messages, run: null, notice: null, runError: end.code, approvals: settled };
   const notice = end.type === 'result' && end.status === 'cancelled' ? 'cancelled' : 'done';
-  return { ...state, messages, run: null, notice };
+  return { ...state, messages, run: null, notice, approvals: settled };
 }
 
 function applyEvent(state: ChatState, event: RunEvent): ChatState {
@@ -100,12 +142,27 @@ function applyEvent(state: ChatState, event: RunEvent): ChatState {
   const pending = new Map(run.pending);
   pending.set(event.seq, event);
   let next: RunState = { ...run, runId, pending };
+  let approvals = state.approvals;
   for (let e = pending.get(next.nextSeq); e; e = pending.get(next.nextSeq)) {
     pending.delete(next.nextSeq);
-    if (e.type === 'result' || e.type === 'error') return finish(state, next, e);
+    if (e.type === 'result' || e.type === 'error') return finish(state, next, e, approvals);
+    // Any event after a gate means the run is past it.
+    approvals = passGates(approvals, runId, e.type === 'approval_request' ? e.approvalId : undefined);
+    if (e.type === 'approval_request' && !approvals.some((a) => a.approvalId === e.approvalId)) {
+      const { approvalId, toolCallId, tool, summary, risk } = e;
+      approvals = [
+        ...approvals,
+        { runId, approvalId, toolCallId, tool, summary, risk, status: 'pending', failures: 0, passed: false },
+      ];
+    }
     next = { ...next, nextSeq: next.nextSeq + 1, text: e.type === 'text_delta' ? next.text + e.text : next.text };
   }
-  return { ...state, run: next };
+  return { ...state, run: next, approvals };
+}
+
+function settle(state: ChatState, approvalId: string, change: (a: ApprovalEntry) => ApprovalEntry): ChatState {
+  if (!state.approvals.some((a) => a.approvalId === approvalId)) return state;
+  return { ...state, approvals: state.approvals.map((a) => (a.approvalId === approvalId ? change(a) : a)) };
 }
 
 export function chatReducer(state: ChatState, action: ChatAction): ChatState {
@@ -137,5 +194,16 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
       };
     case 'event':
       return applyEvent(state, action.event);
+    case 'deciding':
+      return settle(state, action.approvalId, (a) => (a.status === 'pending' ? { ...a, status: 'sending' } : a));
+    case 'decided':
+      return settle(state, action.approvalId, (a) => ({ ...a, status: action.outcome }));
+    case 'decideFailed':
+      return settle(state, action.approvalId, (a) => {
+        if (a.status !== 'sending') return a;
+        // Main no longer holds it, or the run already moved on: this card can't decide anything now.
+        if (action.code === 'NOT_FOUND' || a.passed) return { ...a, status: 'expired' };
+        return { ...a, status: 'pending', failures: a.failures + 1 };
+      });
   }
 }

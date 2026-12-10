@@ -36,12 +36,18 @@ export interface MockBridgeOptions {
   fail?: Partial<Record<BridgeChannel, string>>;
   /**
    * What thread.send plays back on run.event: text deltas (default SAMPLE_REPLY), then usage
-   * and a completed result, stepMs apart. 'manual' plays nothing; tests call emit() instead.
+   * and a completed result, stepMs apart. 'approval' plays the FakeEngine approval script and
+   * waits for approval.decide. 'manual' plays nothing; tests call emit() instead.
    */
-  reply?: 'manual' | readonly string[];
+  reply?: 'manual' | 'approval' | readonly string[];
   stepMs?: number;
   /** What engine.detect answers. Default: ready, version 2.1.0. */
   detect?: EngineDetectResult;
+}
+
+export interface MockDecision {
+  approvalId: string;
+  decision: 'approve' | 'deny';
 }
 
 export interface MockBridge extends MajarraBridge {
@@ -50,11 +56,38 @@ export interface MockBridge extends MajarraBridge {
   emit(payload: unknown): void;
   /** Every thread.send call, in order. */
   readonly sent: readonly { threadId: string; text: string }[];
+  /** Every approval.decide call that was accepted, in order. With reply 'manual' every call is. */
+  readonly decisions: readonly MockDecision[];
   listenerCount(): number;
   openExternal(url: string): Promise<unknown>;
   /** Every url handed to openExternal, in order. */
   readonly opened: readonly string[];
 }
+
+/** FakeEngine's approval script (packages/core engines/fake-engine.ts), as the mock plays it. */
+const APPROVAL_SCRIPT = {
+  before: [
+    { type: 'text_delta', text: 'أحتاج إلى تشغيل أمر.' },
+    { type: 'tool_call', toolCallId: 'tc-shell', name: 'shell', input: { command: 'dir' } },
+    {
+      type: 'approval_request',
+      approvalId: 'ap-shell',
+      toolCallId: 'tc-shell',
+      tool: 'shell',
+      summary: 'dir',
+      risk: 'high',
+    },
+  ],
+  approved: [
+    { type: 'text_delta', text: 'تم تنفيذ الأمر.' },
+    { type: 'usage', inputTokens: 30, outputTokens: 10 },
+    { type: 'result', status: 'completed' },
+  ],
+  denied: [
+    { type: 'text_delta', text: 'لم يُنفَّذ الأمر.' },
+    { type: 'result', status: 'completed' },
+  ],
+} as const;
 
 interface StoredMessage {
   id: string;
@@ -81,8 +114,11 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   const listeners = new Set<(payload: unknown) => void>();
   const sent: { threadId: string; text: string }[] = [];
   const opened: string[] = [];
+  const decisions: MockDecision[] = [];
   const stepMs = options.stepMs ?? 400;
   let runs = 0;
+  /** Runs stopped at an approval gate, by runId. */
+  const waiting = new Map<string, { threadId: string; approvalId: string; nextSeq: number; text: string }>();
 
   function now() {
     return new Date().toISOString();
@@ -100,23 +136,38 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     for (const listener of [...listeners]) listener(payload);
   }
 
-  function play(threadId: string, parts: readonly string[]) {
+  /** Emit events stepMs apart from seq `from`; the result stores the whole reply text. */
+  function schedule(threadId: string, runId: string, events: readonly Record<string, unknown>[], from: number, before: string) {
+    let text = before;
+    events.forEach((event, i) => {
+      if (event.type === 'text_delta') text += event.text as string;
+      const reply = text;
+      setTimeout(
+        () => {
+          if (event.type === 'result') store(threadId, 'assistant', reply);
+          emit({ threadId, event: { ...event, runId, seq: from + i } });
+        },
+        stepMs * (i + 1),
+      );
+    });
+    return text;
+  }
+
+  function play(threadId: string, reply: 'approval' | readonly string[]) {
     runs += 1;
     const runId = `mock-run-${runs}`;
+    if (reply === 'approval') {
+      const before = APPROVAL_SCRIPT.before;
+      const text = schedule(threadId, runId, before, 0, '');
+      waiting.set(runId, { threadId, approvalId: 'ap-shell', nextSeq: before.length, text });
+      return;
+    }
     const events: Record<string, unknown>[] = [
-      ...parts.map((text) => ({ type: 'text_delta', text })),
+      ...reply.map((text) => ({ type: 'text_delta', text })),
       { type: 'usage', inputTokens: 12, outputTokens: 9 },
       { type: 'result', status: 'completed' },
     ];
-    events.forEach((event, seq) => {
-      setTimeout(
-        () => {
-          if (event.type === 'result') store(threadId, 'assistant', parts.join(''));
-          emit({ threadId, event: { ...event, runId, seq } });
-        },
-        stepMs * (seq + 1),
-      );
-    });
+    schedule(threadId, runId, events, 0, '');
   }
 
   const invoke = async (channel: BridgeChannel, payload: unknown) => {
@@ -154,9 +205,23 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         if (reply !== 'manual') play(threadId, reply);
         return { ok: true, data: message };
       }
-      case 'approval.decide':
-        // The approval card (P1-F2b) brings its own mock answers.
-        return { ok: false, error: { code: 'NOT_IMPLEMENTED', message: 'Not in the mock yet' } };
+      case 'approval.decide': {
+        const d = payload as MockDecision;
+        const outcome = d.decision === 'approve' ? 'approved' : 'denied';
+        const found = [...waiting].find(([, w]) => w.approvalId === d.approvalId);
+        if (!found && options.reply !== 'manual') {
+          // Same code main gives for an approval it no longer holds (handlers.ts NotFoundError).
+          return { ok: false, error: { code: 'NOT_FOUND', message: 'Not found' } };
+        }
+        decisions.push({ approvalId: d.approvalId, decision: d.decision });
+        if (found) {
+          const [runId, run] = found;
+          waiting.delete(runId);
+          const rest = d.decision === 'approve' ? APPROVAL_SCRIPT.approved : APPROVAL_SCRIPT.denied;
+          schedule(run.threadId, runId, rest, run.nextSeq, run.text);
+        }
+        return { ok: true, data: { approvalId: d.approvalId, decision: outcome } };
+      }
     }
   };
 
@@ -171,6 +236,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     },
     emit,
     sent,
+    decisions,
     listenerCount: () => listeners.size,
     // Like main's https-only allowlist: anything but https is refused.
     async openExternal(url: string) {

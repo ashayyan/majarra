@@ -80,3 +80,10 @@
 .approval-actions .btn[aria-disabled='true'] {
   opacity: 0.6;
 }
+
+/* P1-F2b: a settled card stays in the thread and says how it ended. */
+.approval-outcome {
+  margin: 0;
+  font-weight: 600;
+  color: var(--canopus);
+}
