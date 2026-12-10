@@ -1,0 +1,103 @@
+/* Engine connect screen (P1-F4a). BRAND.md §7: square corners, card fill and shadow from .card. */
+.engine-connect {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  color: var(--canopus);
+  border-inline-start: var(--border-card) solid var(--line);
+}
+
+/* The state is said in words; the edge colour only repeats it. */
+.engine-connect[data-tone='ok'] {
+  border-inline-start-color: var(--oasis);
+}
+
+.engine-connect[data-tone='warn'] {
+  border-inline-start-color: var(--ember);
+}
+
+.engine-connect[data-tone='todo'] {
+  border-inline-start-color: var(--gold);
+}
+
+.engine-name {
+  margin: 0;
+  font: 600 18px/1.4 var(--f-display);
+}
+
+.engine-state {
+  margin: 0;
+  font-weight: 600;
+}
+
+.engine-steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  margin: 0;
+  padding-inline-start: var(--s-5);
+}
+
+.engine-version {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  margin: 0;
+}
+
+.engine-version dt {
+  color: var(--sand);
+}
+
+.engine-version dd {
+  margin: 0;
+}
+
+.engine-command {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+  margin-block-start: var(--s-2);
+}
+
+/* A long command wraps inside the card instead of widening it. */
+.engine-command code {
+  flex: 1 1 160px;
+  min-inline-size: 0;
+  padding: var(--s-2) var(--s-3);
+  color: var(--canopus);
+  background: var(--night);
+  border: 2px solid var(--line);
+  font: 14px/1.5 ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  text-align: start;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.engine-copy-status {
+  flex-basis: 100%;
+}
+
+.engine-copy-status:empty {
+  display: none;
+}
+
+.engine-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-3);
+}
+
+.engine-link {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
+.engine-link:focus-visible {
+  outline: var(--focus-width) solid var(--gold);
+  outline-offset: 2px;
+}
