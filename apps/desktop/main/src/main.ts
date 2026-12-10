@@ -1,8 +1,16 @@
-import { app, BrowserWindow, ipcMain, protocol, session, type IpcMainInvokeEvent } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, protocol, session, type IpcMainInvokeEvent } from 'electron';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { createDefaultHandlers } from './handlers.js';
 import { createIpcDispatcher, registerIpcHandlers } from './ipc-router.js';
+import {
+  LOAD_ERROR_URL,
+  createLoadFailureHandler,
+  isLoadErrorUrl,
+  loadErrorResponse,
+  rendererEntryExists,
+} from './load-failure.js';
+import { createFileLogger, type Logger } from './log.js';
 import { contentTypeFor, resolveAssetPath } from './protocol.js';
 import {
   APP_ORIGIN,
@@ -24,6 +32,7 @@ function rendererDir(): string {
 
 function serveRenderer(root: string): void {
   protocol.handle(APP_SCHEME, async (request) => {
+    if (isLoadErrorUrl(request.url)) return loadErrorResponse();
     const file = resolveAssetPath(root, request.url);
     if (!file) return new Response('Not found', { status: 404 });
     try {
@@ -62,10 +71,43 @@ function isTrustedSender(event: IpcMainInvokeEvent): boolean {
   return frame !== null && frame.parent === null && isAllowedNavigation(frame.url);
 }
 
-async function createMainWindow(): Promise<void> {
+const FALLBACK_TITLE = 'مجرة';
+const FALLBACK_MESSAGE = 'تعذّر تحميل واجهة مجرة. أغلق التطبيق وافتحه من جديد، وإذا تكرر الخطأ فأعد تثبيت مجرة.';
+
+async function createMainWindow(root: string, log: Logger): Promise<void> {
   const win = new BrowserWindow(buildWindowOptions(path.join(app.getAppPath(), 'dist', 'preload.cjs')));
   win.once('ready-to-show', () => win.show());
-  await win.loadURL(`${APP_ORIGIN}/index.html`);
+
+  const showErrorPage = (): void => {
+    win
+      .loadURL(LOAD_ERROR_URL)
+      .then(() => win.show())
+      .catch(() => {
+        // did-fail-load for the error page routes to the fallback dialog.
+      });
+  };
+  const onLoadFailure = createLoadFailureHandler({
+    log,
+    showErrorPage,
+    showFallback: () => {
+      dialog.showErrorBox(FALLBACK_TITLE, FALLBACK_MESSAGE);
+      app.quit();
+    },
+  });
+  win.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
+    onLoadFailure({ errorCode, errorDescription, validatedURL, isMainFrame });
+  });
+
+  if (!(await rendererEntryExists(root))) {
+    log({ event: 'renderer-entry-missing', root });
+    showErrorPage();
+    return;
+  }
+  try {
+    await win.loadURL(`${APP_ORIGIN}/index.html`);
+  } catch {
+    // Already handled by did-fail-load above.
+  }
 }
 
 if (!app.requestSingleInstanceLock()) {
@@ -80,14 +122,16 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   void app.whenReady().then(async () => {
+    const log = createFileLogger(path.join(app.getPath('logs'), 'main.log'));
+    const root = rendererDir();
     lockDownSessions();
-    serveRenderer(rendererDir());
+    serveRenderer(root);
     registerIpcHandlers(
       ipcMain,
       createIpcDispatcher(createDefaultHandlers({ appVersion: app.getVersion() })),
       isTrustedSender,
     );
-    await createMainWindow();
+    await createMainWindow(root, log);
   });
 
   app.on('window-all-closed', () => app.quit());
