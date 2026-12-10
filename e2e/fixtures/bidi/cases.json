@@ -1,0 +1,651 @@
+{
+  "$schema": "./schema.json",
+  "version": 1,
+  "rule": "Base direction = direction of the first strong character outside the isolates; no strong character falls back to rtl (the app's Arabic default). Every strong character of the opposite direction must sit inside an isolate. Offsets are UTF-16 code units, end exclusive, matching String.prototype.slice.",
+  "cases": [
+    {
+      "id": "url-mid",
+      "text": "افتح الرابط https://majarra.app/docs?lang=ar#start وقل لي وش رايك",
+      "baseDirection": "rtl",
+      "isolates": [
+        {
+          "start": 12,
+          "end": 50,
+          "text": "https://majarra.app/docs?lang=ar#start",
+          "dir": "ltr",
+          "kind": "url"
+        }
+      ],
+      "note": "URL inside Gulf Arabic; query and fragment must stay in order"
+    },
+    {
+      "id": "url-start",
+      "text": "https://github.com/example/majarra هذا الريبو حقنا",
+      "baseDirection": "rtl",
+      "isolates": [
+        {
+          "start": 0,
+          "end": 34,
+          "text": "https://github.com/example/majarra",
+          "dir": "ltr",
+          "kind": "url"
+        }
+      ],
+      "note": "Starts with a URL; dir=auto would wrongly pick LTR"
+    },
+    {
+      "id": "url-end-comma",
+      "text": "خلني أشوف https://example.com/a/b, وبعدين أرد",
+      "baseDirection": "rtl",
+      "isolates": [
+        {
+          "start": 10,
+          "end": 33,
+          "text": "https://example.com/a/b",
+          "dir": "ltr",
+          "kind": "url"
+        }
+      ],
+      "note": "Comma after the URL stays outside the isolate"
+    },
+    {
+      "id": "url-end-emoji",
+      "text": "شف الصورة 😂 https://example.com/x.png",
+      "baseDirection": "rtl",
+      "isolates": [
+        {
+          "start": 13,
+          "end": 38,
+          "text": "https://example.com/x.png",
+          "dir": "ltr",
+          "kind": "url"
+        }
+      ],
+      "note": "URL is the last thing on the line"
+    },
+    {
+      "id": "email",
+      "text": "راسلني على team@example.com أو واتساب",
+      "baseDirection": "rtl",
+      "isolates": [
+        {
+          "start": 11,
+          "end": 27,
+          "text": "team@example.com",
+          "dir": "ltr",
+          "kind": "url"
+        }
+      ],
+      "note": "Email address in Arabic"
+    },
+    {
+      "id": "path-arabic-file",
+      "text": "الملف موجود في C:\\Users\\Ahmad\\Documents\\تقرير.xlsx",
+      "baseDirection": "rtl",
+      "isolates": [
+        {
+          "start": 15,
+          "end": 50,
+          "text": "C:\\Users\\Ahmad\\Documents\\تقرير.xlsx",
+          "dir": "ltr",
+          "kind": "path"
+        }
+      ],
+      "note": "Windows path with an Arabic file name stays one LTR run"
+    },
+    {
+      "id": "path-two",
+      "text": "انسخ الملف من C:\\Users\\Ahmad\\Desktop\\notes.txt إلى D:\\Backup\\",
+      "baseDirection": "rtl",
+      "isolates": [
+        {
+          "start": 14,
+          "end": 46,
+          "text": "C:\\Users\\Ahmad\\Desktop\\notes.txt",
+          "dir": "ltr",
+          "kind": "path"
+        },
+        {
+          "start": 51,
+          "end": 61,
+          "text": "D:\\Backup\\",
+          "dir": "ltr",
+          "kind": "path"
+        }
+      ],
+      "note": "Two paths; trailing backslash at line end"
+    },
+    {
+      "id": "path-in-english",
+      "text": "The file C:\\Users\\Ahmad\\مشاريع\\majarra is ready",
+      "baseDirection": "ltr",
+      "isolates": [
+        {
+          "start": 9,
+          "end": 38,
+          "text": "C:\\Users\\Ahmad\\مشاريع\\majarra",
+          "dir": "ltr",
+          "kind": "path"
+        }
+      ],
+      "note": "English line, path with an Arabic folder"
+    },
+    {
+      "id": "code-backticks",
+      "text": "شغّل الأمر `pnpm install --frozen-lockfile` وبعدين قول لي",
+      "baseDirection": "rtl",
+      "isolates": [
+        {
+          "start": 11,
+          "end": 43,
+          "text": "`pnpm install --frozen-lockfile`",
+          "dir": "ltr",
+          "kind": "code"
+        }
+      ],
+      "note": "Inline code with flags"
+    },
+    {
+      "id": "code-call",
+      "text": "الدالة formatKpi(value, 'ar') ترجع نص",
+      "baseDirection": "rtl",
+      "isolates": [
+        {
+          "start": 7,
+          "end": 29,
+          "text": "formatKpi(value, 'ar')",
+          "dir": "ltr",
+          "kind": "code"
+        }
+      ],
+      "note": "Brackets inside code must not mirror"
+    },
+    {
+      "id": "code-arabic-inside",
+      "text": "اكتب: git commit -m \"fix: إصلاح الخطأ\"",
+      "baseDirection": "rtl",
+      "isolates": [
+        {
+          "start": 6,
+          "end": 38,
+          "text": "git commit -m \"fix: إصلاح الخطأ\"",
+          "dir": "ltr",
+          "kind": "code"
+        }
+      ],
+      "note": "Code that itself contains Arabic"
+    },
+    {
+      "id": "code-bang",
+      "text": "شغلت npm test!",
+      "baseDirection": "rtl",
+      "isolates": [
+        {
+          "start": 5,
+          "end": 13,
+          "text": "npm test",
+          "dir": "ltr",
+          "kind": "code"
+        }
+      ],
+      "note": "Exclamation at line end belongs to the Arabic sentence"
+    },
+    {
+      "id": "filename-period",
+      "text": "الملف اسمه report.pdf.",
+      "baseDirection": "rtl",
+      "isolates": [
+        {
+          "start": 11,
+          "end": 21,
+          "text": "report.pdf",
+          "dir": "ltr",
+          "kind": "code"
+        }
+      ],
+      "note": "Sentence period after a file name"
+    },
+    {
+      "id": "version-q",
+      "text": "هل جربت Electron 45.7.0؟",
+      "baseDirection": "rtl",
+      "isolates": [
+        {
+          "start": 8,
+          "end": 23,
+          "text": "Electron 45.7.0",
+          "dir": "ltr",
+          "kind": "english"
+        }
+      ],
+      "note": "Arabic question mark after a version"
+    },
+    {
+      "id": "version-mid",
+      "text": "النسخة v2.3.1 فيها إصلاحات",
+      "baseDirection": "rtl",
+      "isolates": [
+        {
+          "start": 7,
+          "end": 13,
+          "text": "v2.3.1",
+          "dir": "ltr",
+          "kind": "code"
+        }
+      ],
+      "note": "Version string"
+    },
+    {
+      "id": "digits-plain",
+      "text": "عندي 3 رسائل جديدة",
+      "baseDirection": "rtl",
+      "isolates": [],
+      "note": "A lone number needs no isolate"
+    },
+    {
+      "id": "number-money",
+      "text": "المبلغ 1,234.50 ريال",
+      "baseDirection": "rtl",
+      "isolates": [
+        {
+          "start": 7,
+          "end": 15,
+          "text": "1,234.50",
+          "dir": "ltr",
+          "kind": "number"
+        }
+      ],
+      "note": "Grouping and decimal separators"
+    },
+    {
+      "id": "number-range",
+      "text": "الفترة من 10-20 ديسمبر",
+      "baseDirection": "rtl",
+      "isolates": [
+        {
+          "start": 10,
+          "end": 15,
+          "text": "10-20",
+          "dir": "ltr",
+          "kind": "number"
+        }
+      ],
+      "note": "Range must read 10-20, not 20-10"
+    },
+    {
+      "id": "number-phone",
+      "text": "اتصل على +966 50 123 4567 الحين",
+      "baseDirection": "rtl",
+      "isolates": [
+        {
+          "start": 9,
+          "end": 25,
+          "text": "+966 50 123 4567",
+          "dir": "ltr",
+          "kind": "number"
+        }
+      ],
+      "note": "Phone number with spaces and plus sign"
+    },
+    {
+      "id": "number-percent",
+      "text": "النسبة 95% من الاختبارات نجحت",
+      "baseDirection": "rtl",
+      "isolates": [
+        {
+          "start": 7,
+          "end": 10,
+          "text": "95%",
+          "dir": "ltr",
+          "kind": "number"
+        }
+      ],
+      "note": "Percent sign stays after the number"
+    },
+    {
+      "id": "number-negative",
+      "text": "درجة الحرارة -5 تحت الصفر",
+      "baseDirection": "rtl",
+      "isolates": [
+        {
+          "start": 13,
+          "end": 15,
+          "text": "-5",
+          "dir": "ltr",
+          "kind": "number"
+        }
+      ],
+      "note": "Minus sign stays before the number"
+    },
+    {
+      "id": "number-datetime",
+      "text": "التاريخ 2026-12-10 الساعة 09:53",
+      "baseDirection": "rtl",
+      "isolates": [
+        {
+          "start": 8,
+          "end": 18,
+          "text": "2026-12-10",
+          "dir": "ltr",
+          "kind": "number"
+        },
+        {
+          "start": 26,
+          "end": 31,
+          "text": "09:53",
+          "dir": "ltr",
+          "kind": "number"
+        }
+      ],
+      "note": "ISO date and a time"
+    },
+    {
+      "id": "number-arabic-indic",
+      "text": "السعر ٤٥ ريال",
+      "baseDirection": "rtl",
+      "isolates": [],
+      "note": "Arabic-Indic digits need no isolate"
+    },
+    {
+      "id": "number-only",
+      "text": "123 456",
+      "baseDirection": "rtl",
+      "isolates": [],
+      "note": "No strong characters: falls back to the app's Arabic base"
+    },
+    {
+      "id": "mention-start",
+      "text": "@Frontend شف التصميم الجديد",
+      "baseDirection": "rtl",
+      "isolates": [
+        {
+          "start": 0,
+          "end": 9,
+          "text": "@Frontend",
+          "dir": "ltr",
+          "kind": "mention"
+        }
+      ],
+      "note": "Mention first; the sentence is still Arabic"
+    },
+    {
+      "id": "mention-two",
+      "text": "يا @QA و @Reviewer راجعوا الـ PR",
+      "baseDirection": "rtl",
+      "isolates": [
+        {
+          "start": 3,
+          "end": 6,
+          "text": "@QA",
+          "dir": "ltr",
+          "kind": "mention"
+        },
+        {
+          "start": 9,
+          "end": 18,
+          "text": "@Reviewer",
+          "dir": "ltr",
+          "kind": "mention"
+        },
+        {
+          "start": 30,
+          "end": 32,
+          "text": "PR",
+          "dir": "ltr",
+          "kind": "english"
+        }
+      ],
+      "note": "Two mentions and an English word at the end"
+    },
+    {
+      "id": "mention-english",
+      "text": "@Backend: the migration failed",
+      "baseDirection": "ltr",
+      "isolates": [
+        {
+          "start": 0,
+          "end": 8,
+          "text": "@Backend",
+          "dir": "ltr",
+          "kind": "mention"
+        }
+      ],
+      "note": "Mention first, English sentence"
+    },
+    {
+      "id": "emoji-mid",
+      "text": "تمام 👍 خلصت",
+      "baseDirection": "rtl",
+      "isolates": [],
+      "note": "Emoji between Arabic words"
+    },
+    {
+      "id": "emoji-end",
+      "text": "الشغل خلص 🎉🎉",
+      "baseDirection": "rtl",
+      "isolates": [],
+      "note": "Emoji at line end"
+    },
+    {
+      "id": "emoji-only",
+      "text": "👍",
+      "baseDirection": "rtl",
+      "isolates": [],
+      "note": "Emoji only: falls back to Arabic base"
+    },
+    {
+      "id": "parens-start",
+      "text": "(تجربة) مرحبا",
+      "baseDirection": "rtl",
+      "isolates": [],
+      "note": "Leading brackets must mirror correctly"
+    },
+    {
+      "id": "english-word-q",
+      "text": "وش صار في الـ build؟",
+      "baseDirection": "rtl",
+      "isolates": [
+        {
+          "start": 14,
+          "end": 19,
+          "text": "build",
+          "dir": "ltr",
+          "kind": "english"
+        }
+      ],
+      "note": "English word before an Arabic question mark"
+    },
+    {
+      "id": "english-start",
+      "text": "Claude Code قال إن الاختبار نجح",
+      "baseDirection": "rtl",
+      "isolates": [
+        {
+          "start": 0,
+          "end": 11,
+          "text": "Claude Code",
+          "dir": "ltr",
+          "kind": "english"
+        }
+      ],
+      "note": "Starts with English but the sentence is Arabic"
+    },
+    {
+      "id": "english-product",
+      "text": "Windows 11 Pro عندي",
+      "baseDirection": "rtl",
+      "isolates": [
+        {
+          "start": 0,
+          "end": 14,
+          "text": "Windows 11 Pro",
+          "dir": "ltr",
+          "kind": "english"
+        }
+      ],
+      "note": "Product name with a number at the start"
+    },
+    {
+      "id": "english-multi",
+      "text": "الـ API key حق Gemini لازم يتحفظ في الخزنة",
+      "baseDirection": "rtl",
+      "isolates": [
+        {
+          "start": 4,
+          "end": 11,
+          "text": "API key",
+          "dir": "ltr",
+          "kind": "english"
+        },
+        {
+          "start": 15,
+          "end": 21,
+          "text": "Gemini",
+          "dir": "ltr",
+          "kind": "english"
+        }
+      ],
+      "note": "Two English runs"
+    },
+    {
+      "id": "english-sentence",
+      "text": "Can you check the Arabic text?",
+      "baseDirection": "ltr",
+      "isolates": [],
+      "note": "Plain English"
+    },
+    {
+      "id": "arabic-in-english",
+      "text": "Please review خطة الإطلاق before Thursday.",
+      "baseDirection": "ltr",
+      "isolates": [
+        {
+          "start": 14,
+          "end": 25,
+          "text": "خطة الإطلاق",
+          "dir": "rtl",
+          "kind": "arabic"
+        }
+      ],
+      "note": "Arabic phrase inside English; period stays at the English end"
+    },
+    {
+      "id": "arabic-in-english-time",
+      "text": "Meeting with فريق التصميم at 10:30.",
+      "baseDirection": "ltr",
+      "isolates": [
+        {
+          "start": 13,
+          "end": 25,
+          "text": "فريق التصميم",
+          "dir": "rtl",
+          "kind": "arabic"
+        }
+      ],
+      "note": "Arabic phrase then a time"
+    },
+    {
+      "id": "hashtag-english",
+      "text": "Use #release-notes channel يا شباب",
+      "baseDirection": "ltr",
+      "isolates": [
+        {
+          "start": 4,
+          "end": 18,
+          "text": "#release-notes",
+          "dir": "ltr",
+          "kind": "code"
+        },
+        {
+          "start": 27,
+          "end": 34,
+          "text": "يا شباب",
+          "dir": "rtl",
+          "kind": "arabic"
+        }
+      ],
+      "note": "English line ending in Gulf Arabic"
+    },
+    {
+      "id": "number-signed-decimal",
+      "text": "الفرق -3.75 والتغير +12.5% عن أمس",
+      "baseDirection": "rtl",
+      "isolates": [
+        {
+          "start": 6,
+          "end": 11,
+          "text": "-3.75",
+          "dir": "ltr",
+          "kind": "number"
+        },
+        {
+          "start": 20,
+          "end": 26,
+          "text": "+12.5%",
+          "dir": "ltr",
+          "kind": "number"
+        }
+      ],
+      "note": "Signed decimals stay one isolate each: sign, digits and fraction in order (Reviewer #14, bidi.ts:153)"
+    },
+    {
+      "id": "english-name-bold",
+      "text": "قابلت Ahmad Hayyan في المكتب",
+      "baseDirection": "rtl",
+      "isolates": [
+        {
+          "start": 6,
+          "end": 18,
+          "text": "Ahmad Hayyan",
+          "dir": "ltr",
+          "kind": "english"
+        }
+      ],
+      "note": "Reviewer #14: English name with a bold first word. Message.tsx strips the ** markup before segmentLine, so this is the visible line; the name must stay one isolate. The bold edge itself is gated by Message.test.tsx (\"**Visual** Studio\")."
+    },
+    {
+      "id": "url-between-english",
+      "text": "قال لي see https://majarra.app/docs for details وبس",
+      "baseDirection": "rtl",
+      "isolates": [
+        {
+          "start": 7,
+          "end": 10,
+          "text": "see",
+          "dir": "ltr",
+          "kind": "english"
+        },
+        {
+          "start": 11,
+          "end": 35,
+          "text": "https://majarra.app/docs",
+          "dir": "ltr",
+          "kind": "url"
+        },
+        {
+          "start": 36,
+          "end": 47,
+          "text": "for details",
+          "dir": "ltr",
+          "kind": "english"
+        }
+      ],
+      "note": "URL between two English phrases keeps both English isolates and the URL isolate (Reviewer #14, bidi.ts:169)"
+    },
+    {
+      "id": "arabic-trailing-harakat",
+      "text": "Spell it كِتَابٌ in the docs",
+      "baseDirection": "ltr",
+      "isolates": [
+        {
+          "start": 9,
+          "end": 16,
+          "text": "كِتَابٌ",
+          "dir": "rtl",
+          "kind": "arabic"
+        }
+      ],
+      "note": "Trailing harakat (tanween) stay inside the Arabic isolate, never detached (Reviewer #14, bidi.ts:140)"
+    }
+  ]
+}
