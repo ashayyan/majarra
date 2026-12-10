@@ -11,5 +11,8 @@
     "test": "vitest run",
     "lint": "eslint .",
     "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@majarra/shared": "workspace:*"
   }
 }

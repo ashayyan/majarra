@@ -1,0 +1,212 @@
+import {
+  engineInputSchema,
+  isTerminalEvent,
+  parseEngineEvent,
+  type EngineDetectResult,
+  type EngineEvent,
+  type EngineEventBody,
+  type EngineInput,
+} from '@majarra/shared';
+import { EngineInputError, type EngineAdapter, type EngineRunRequest } from './types.js';
+
+type ApprovalBody = Extract<EngineEventBody, { type: 'approval_request' }>;
+
+export type FakeStep =
+  | { readonly kind: 'emit'; readonly event: EngineEventBody }
+  | { readonly kind: 'delay'; readonly ms: number }
+  | {
+      readonly kind: 'approval';
+      readonly request: ApprovalBody;
+      readonly approved: FakeScript;
+      readonly denied: FakeScript;
+    };
+
+/** A recorded stream: event bodies (no runId/seq), delays and approval gates. */
+export type FakeScript = readonly FakeStep[];
+
+const emit = (event: EngineEventBody): FakeStep => ({ kind: 'emit', event });
+const delay = (ms: number): FakeStep => ({ kind: 'delay', ms });
+const done = emit({ type: 'result', status: 'completed' });
+
+export const FAKE_SCRIPTS = {
+  plain: [
+    emit({ type: 'text_delta', text: 'أهلًا! ' }),
+    delay(5),
+    emit({ type: 'text_delta', text: 'أنا محرك تجريبي، وهذا ردّ قصير.' }),
+    emit({ type: 'usage', inputTokens: 12, outputTokens: 9 }),
+    done,
+  ],
+  tool_call: [
+    emit({ type: 'text_delta', text: 'سأطّلع على المجلد.' }),
+    emit({ type: 'tool_call', toolCallId: 'tc-list', name: 'list_files', input: { path: 'C:\\Users\\Public' } }),
+    delay(5),
+    emit({ type: 'text_delta', text: 'وجدت ٣ ملفات.' }),
+    emit({ type: 'usage', inputTokens: 40, outputTokens: 15, cacheReadTokens: 30 }),
+    done,
+  ],
+  approval: [
+    emit({ type: 'text_delta', text: 'أحتاج إلى تشغيل أمر.' }),
+    emit({ type: 'tool_call', toolCallId: 'tc-shell', name: 'shell', input: { command: 'dir' } }),
+    {
+      kind: 'approval',
+      request: {
+        type: 'approval_request',
+        approvalId: 'ap-shell',
+        toolCallId: 'tc-shell',
+        tool: 'shell',
+        summary: 'dir',
+        risk: 'high',
+      },
+      approved: [
+        emit({ type: 'text_delta', text: 'تم تنفيذ الأمر.' }),
+        emit({ type: 'usage', inputTokens: 30, outputTokens: 10 }),
+        done,
+      ],
+      denied: [emit({ type: 'text_delta', text: 'لم يُنفَّذ الأمر.' }), done],
+    },
+  ],
+  error: [
+    emit({ type: 'text_delta', text: 'لحظة…' }),
+    emit({ type: 'error', code: 'RATE_LIMITED', message: 'Fake rate limit', retryable: true }),
+  ],
+  slow: [...Array.from({ length: 20 }, () => [delay(50), emit({ type: 'text_delta', text: 'كلمة ' })]).flat(), done],
+} as const satisfies Record<string, FakeScript>;
+
+export interface FakeEngineOptions {
+  readonly scripts?: Readonly<Record<string, FakeScript>>;
+  readonly detect?: EngineDetectResult;
+}
+
+type Decision = 'approve' | 'deny' | 'aborted';
+
+interface RunState {
+  waiting: { readonly approvalId: string; readonly resolve: (d: Decision) => void } | null;
+}
+
+type Outcome = 'terminal' | 'cancelled' | 'end';
+
+function sleep(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(done, ms);
+    function done(): void {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', done);
+      resolve();
+    }
+    signal.addEventListener('abort', done, { once: true });
+  });
+}
+
+/**
+ * Scripted engine for tests and the E2E harness. The prompt picks the script by name;
+ * an unknown prompt plays `plain`. Every event is checked against the shared schema
+ * before it is yielded, so a bad script surfaces as an INVALID_OUTPUT error.
+ */
+export class FakeEngine implements EngineAdapter {
+  readonly id = 'fake';
+  readonly #scripts: Readonly<Record<string, FakeScript>>;
+  readonly #detect: EngineDetectResult;
+  readonly #runs = new Map<string, RunState>();
+
+  constructor(options: FakeEngineOptions = {}) {
+    this.#scripts = options.scripts ?? FAKE_SCRIPTS;
+    this.#detect = options.detect ?? { state: 'ready', version: 'fake-1' };
+  }
+
+  detect(): Promise<EngineDetectResult> {
+    return Promise.resolve({ ...this.#detect });
+  }
+
+  start(request: EngineRunRequest, signal: AbortSignal): AsyncIterable<EngineEvent> {
+    return this.#run(request, signal);
+  }
+
+  send(runId: string, input: EngineInput): Promise<void> {
+    const parsed = engineInputSchema.safeParse(input);
+    if (!parsed.success) return Promise.reject(new EngineInputError('INVALID_INPUT', 'Invalid engine input'));
+    const state = this.#runs.get(runId);
+    if (!state) return Promise.reject(new EngineInputError('UNKNOWN_RUN', 'No live run with that id'));
+    const msg = parsed.data;
+    if (msg.type !== 'approval_decision') {
+      return Promise.reject(new EngineInputError('UNSUPPORTED', 'FakeEngine accepts approval decisions only'));
+    }
+    const waiting = state.waiting;
+    if (!waiting || waiting.approvalId !== msg.approvalId) {
+      return Promise.reject(new EngineInputError('NOT_WAITING', 'The run is not waiting for that approval'));
+    }
+    state.waiting = null;
+    waiting.resolve(msg.decision);
+    return Promise.resolve();
+  }
+
+  async *#run(request: EngineRunRequest, signal: AbortSignal): AsyncGenerator<EngineEvent> {
+    const { runId } = request;
+    if (this.#runs.has(runId)) throw new EngineInputError('DUPLICATE_RUN', 'A run with that id is live');
+    const state: RunState = { waiting: null };
+    this.#runs.set(runId, state);
+    let seq = 0;
+
+    /** Stamp and validate; a bad body becomes the run's INVALID_OUTPUT error. */
+    const stamp = (body: EngineEventBody): EngineEvent => {
+      const parsed = parseEngineEvent({ ...body, runId, seq });
+      const event: EngineEvent = parsed.ok
+        ? parsed.event
+        : { type: 'error', code: 'INVALID_OUTPUT', message: 'Script event failed the schema', retryable: false, runId, seq };
+      seq += 1;
+      return event;
+    };
+
+    const awaitDecision = (approvalId: string): Promise<Decision> =>
+      this.#awaitDecision(state, approvalId, signal);
+    async function* play(script: FakeScript): AsyncGenerator<EngineEvent, Outcome> {
+      for (const step of script) {
+        if (signal.aborted) return 'cancelled';
+        if (step.kind === 'delay') {
+          await sleep(step.ms, signal);
+          continue;
+        }
+        const event = stamp(step.kind === 'emit' ? step.event : step.request);
+        // Register the wait before yielding, so a consumer can answer as soon as it sees the request.
+        const pending =
+          step.kind === 'approval' && !isTerminalEvent(event)
+            ? awaitDecision(step.request.approvalId)
+            : null;
+        yield event;
+        if (isTerminalEvent(event)) return 'terminal';
+        if (step.kind === 'approval' && pending) {
+          const decision = await pending;
+          if (decision === 'aborted') return 'cancelled';
+          const outcome = yield* play(decision === 'approve' ? step.approved : step.denied);
+          if (outcome !== 'end') return outcome;
+        }
+      }
+      return signal.aborted ? 'cancelled' : 'end';
+    }
+
+    try {
+      if (signal.aborted) {
+        yield stamp({ type: 'result', status: 'cancelled' });
+        return;
+      }
+      const outcome = yield* play(this.#scripts[request.prompt] ?? this.#scripts['plain'] ?? []);
+      if (outcome === 'cancelled') yield stamp({ type: 'result', status: 'cancelled' });
+      else if (outcome === 'end') yield stamp({ type: 'result', status: 'completed' });
+    } finally {
+      state.waiting?.resolve('aborted');
+      this.#runs.delete(runId);
+    }
+  }
+
+  #awaitDecision(state: RunState, approvalId: string, signal: AbortSignal): Promise<Decision> {
+    return new Promise((resolve) => {
+      const onAbort = (): void => finish('aborted');
+      function finish(d: Decision): void {
+        signal.removeEventListener('abort', onAbort);
+        state.waiting = null;
+        resolve(d);
+      }
+      state.waiting = { approvalId, resolve: finish };
+      signal.addEventListener('abort', onAbort, { once: true });
+    });
+  }
+}

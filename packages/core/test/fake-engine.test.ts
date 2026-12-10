@@ -1,0 +1,113 @@
+import { describe, expect, it } from 'vitest';
+import { FAKE_SCRIPTS, FakeEngine, type FakeScript } from '../src/engines/fake-engine.js';
+import { EngineInputError } from '../src/engines/types.js';
+import { collect } from './contract/engine-contract.js';
+
+describe('FakeEngine', () => {
+  it('ships the five recorded scripts', () => {
+    expect(Object.keys(FAKE_SCRIPTS).sort()).toEqual(['approval', 'error', 'plain', 'slow', 'tool_call']);
+  });
+
+  it('replays the plain script exactly, stamping runId and seq', async () => {
+    const events = await collect(new FakeEngine(), 'plain', { runId: 'r1' });
+    const bodies = FAKE_SCRIPTS.plain.filter((s) => s.kind === 'emit').map((s) => s.event);
+    expect(events.map(({ runId, seq, ...body }) => ({ runId, seq, body }))).toEqual(
+      bodies.map((body, seq) => ({ runId: 'r1', seq, body })),
+    );
+  });
+
+  it('the plain reply is Arabic text', async () => {
+    const events = await collect(new FakeEngine(), 'plain');
+    const text = events.flatMap((e) => (e.type === 'text_delta' ? [e.text] : [])).join('');
+    expect(text).toMatch(/[؀-ۿ]/);
+  });
+
+  it('falls back to the plain script for an unknown prompt', async () => {
+    const events = await collect(new FakeEngine(), 'مرحبا');
+    expect(events.at(-1)).toMatchObject({ type: 'result', status: 'completed' });
+  });
+
+  it('reports the configured detect state', async () => {
+    expect(await new FakeEngine().detect()).toEqual({ state: 'ready', version: 'fake-1' });
+    expect(await new FakeEngine({ detect: { state: 'signed_out' } }).detect()).toEqual({ state: 'signed_out' });
+  });
+
+  it('refuses a script event that breaks the schema, as INVALID_OUTPUT', async () => {
+    const bad: FakeScript = [{ kind: 'emit', event: { type: 'text_delta', text: 1 } as never }];
+    const events = await collect(new FakeEngine({ scripts: { ...FAKE_SCRIPTS, bad } }), 'bad');
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({ type: 'error', code: 'INVALID_OUTPUT', retryable: false });
+  });
+
+  it('adds a completed result if a script forgets its terminal event', async () => {
+    const open: FakeScript = [{ kind: 'emit', event: { type: 'text_delta', text: 'hi' } }];
+    const events = await collect(new FakeEngine({ scripts: { ...FAKE_SCRIPTS, open } }), 'open');
+    expect(events.map((e) => e.type)).toEqual(['text_delta', 'result']);
+  });
+
+  it('rejects a decision for the wrong approval id and keeps waiting', async () => {
+    const engine = new FakeEngine();
+    let wrongRejected = false;
+    const events = await collect(engine, 'approval', {
+      runId: 'ap',
+      onEvent: async (e) => {
+        if (e.type !== 'approval_request') return;
+        await engine
+          .send('ap', { type: 'approval_decision', approvalId: 'wrong', decision: 'approve' })
+          .catch((err: unknown) => {
+            wrongRejected = err instanceof EngineInputError && err.code === 'NOT_WAITING';
+          });
+        await engine.send('ap', { type: 'approval_decision', approvalId: e.approvalId, decision: 'deny' });
+      },
+    });
+    expect(wrongRejected).toBe(true);
+    expect(events.at(-1)?.type).toBe('result');
+  });
+
+  it('rejects user_text as UNSUPPORTED on a live run', async () => {
+    const engine = new FakeEngine();
+    let code: string | undefined;
+    await collect(engine, 'approval', {
+      runId: 'ut',
+      onEvent: async (e) => {
+        if (e.type !== 'approval_request') return;
+        await engine.send('ut', { type: 'user_text', text: 'كمّل' }).catch((err: EngineInputError) => {
+          code = err.code;
+        });
+        await engine.send('ut', { type: 'approval_decision', approvalId: e.approvalId, decision: 'deny' });
+      },
+    });
+    expect(code).toBe('UNSUPPORTED');
+  });
+
+  it('rejects starting a second run with a live runId', async () => {
+    const engine = new FakeEngine();
+    const c = new AbortController();
+    const first = engine.start({ runId: 'dup', prompt: 'slow' }, c.signal)[Symbol.asyncIterator]();
+    await first.next();
+    const second = engine.start({ runId: 'dup', prompt: 'plain' }, new AbortController().signal);
+    await expect(second[Symbol.asyncIterator]().next()).rejects.toMatchObject({ code: 'DUPLICATE_RUN' });
+    c.abort();
+    while (!(await first.next()).done) {
+      /* drain */
+    }
+  });
+
+  it('forgets a run once it ends, so send() then reports UNKNOWN_RUN', async () => {
+    const engine = new FakeEngine();
+    await collect(engine, 'plain', { runId: 'gone' });
+    await expect(
+      engine.send('gone', { type: 'approval_decision', approvalId: 'a', decision: 'deny' }),
+    ).rejects.toMatchObject({ code: 'UNKNOWN_RUN' });
+  });
+
+  it('stops cleanly when the consumer breaks out early', async () => {
+    const engine = new FakeEngine();
+    for await (const e of engine.start({ runId: 'brk', prompt: 'slow' }, new AbortController().signal)) {
+      if (e.seq === 1) break;
+    }
+    await expect(
+      engine.send('brk', { type: 'approval_decision', approvalId: 'a', decision: 'deny' }),
+    ).rejects.toMatchObject({ code: 'UNKNOWN_RUN' });
+  });
+});

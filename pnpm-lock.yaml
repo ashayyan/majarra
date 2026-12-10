@@ -217,7 +217,11 @@ importers:
         specifier: 0.28.2
         version: 0.28.2
 
-  packages/core: {}
+  packages/core:
+    dependencies:
+      '@majarra/shared':
+        specifier: workspace:*
+        version: link:../shared
 
   packages/shared:
     dependencies:
