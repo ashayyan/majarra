@@ -1,0 +1,66 @@
+import { z } from 'zod';
+
+/** Upper bounds keep a misbehaving renderer from pushing huge payloads into main. */
+const MAX_TITLE = 200;
+const MAX_TEXT = 32_000;
+const MAX_NONCE = 64;
+
+const threadId = z.uuid();
+
+/**
+ * Request schemas for every channel the renderer may invoke.
+ * Objects are strict: unknown keys are rejected, not stripped.
+ * v0: thread.* are stubs; their handlers land with the thread model.
+ */
+export const ipcRequestSchemas = {
+  'app.ping': z.strictObject({ nonce: z.string().max(MAX_NONCE).optional() }),
+  'thread.list': z.strictObject({}),
+  'thread.create': z.strictObject({ title: z.string().trim().min(1).max(MAX_TITLE) }),
+  'thread.get': z.strictObject({ threadId }),
+  'thread.send': z.strictObject({ threadId, text: z.string().min(1).max(MAX_TEXT) }),
+} as const;
+
+export type IpcChannel = keyof typeof ipcRequestSchemas;
+export type IpcRequest<C extends IpcChannel> = z.output<(typeof ipcRequestSchemas)[C]>;
+
+export const IPC_CHANNELS: readonly IpcChannel[] = Object.freeze(
+  Object.keys(ipcRequestSchemas) as IpcChannel[],
+);
+
+export function isIpcChannel(value: unknown): value is IpcChannel {
+  return typeof value === 'string' && Object.hasOwn(ipcRequestSchemas, value);
+}
+
+export type IpcErrorCode = 'UNKNOWN_CHANNEL' | 'INVALID_PAYLOAD';
+
+export type IpcParseResult =
+  | { [C in IpcChannel]: { ok: true; channel: C; payload: IpcRequest<C> } }[IpcChannel]
+  | { ok: false; error: { code: IpcErrorCode; message: string; issues?: IpcIssue[] } };
+
+/** Issue summary without input values, so rejected payloads never echo back into logs. */
+export interface IpcIssue {
+  path: string;
+  code: string;
+}
+
+/**
+ * Validate a renderer request. Main must call this before dispatching any handler.
+ * Never throws; errors carry only codes and paths, never the payload.
+ */
+export function parseIpcRequest(channel: unknown, payload: unknown): IpcParseResult {
+  if (!isIpcChannel(channel)) {
+    return { ok: false, error: { code: 'UNKNOWN_CHANNEL', message: 'Channel is not allowlisted' } };
+  }
+  const result = ipcRequestSchemas[channel].safeParse(payload);
+  if (!result.success) {
+    return {
+      ok: false,
+      error: {
+        code: 'INVALID_PAYLOAD',
+        message: `Invalid payload for ${channel}`,
+        issues: result.error.issues.map((issue) => ({ path: issue.path.join('.'), code: issue.code })),
+      },
+    };
+  }
+  return { ok: true, channel, payload: result.data } as IpcParseResult;
+}
