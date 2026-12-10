@@ -1,0 +1,104 @@
+name: Release
+
+# P0-B8: pushing a tag like v0.1.0 builds the unsigned per-user NSIS installer from that commit and
+# attaches it to a DRAFT GitHub Release. Nothing is published until someone presses Publish on the
+# draft. The tag sets the app version, so package.json stays at 0.0.0 on main.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  installer:
+    name: windows-latest installer
+    runs-on: windows-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Version from tag
+        id: version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          if ($env:TAG -notmatch '^v(\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?)$') { throw "tag $env:TAG is not vMAJOR.MINOR.PATCH" }
+          "version=$($Matches[1])" >> $env:GITHUB_OUTPUT
+
+      - name: Cache Electron and electron-builder downloads
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~\AppData\Local\electron\Cache
+            ~\AppData\Local\electron-builder\Cache
+          key: electron-builder-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+
+      - name: Install (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint, typecheck, unit tests
+        # pwsh does not stop on a failing native command, so check each exit code.
+        run: |
+          pnpm -r lint
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          pnpm -r typecheck
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          pnpm -r test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Build (shipped)
+        run: pnpm -r --if-present build
+
+      - name: Shipped build strips the FakeEngine selector
+        run: node .github/scripts/check-shipped-bundle.mjs apps/desktop/main/dist/main.cjs
+
+      - name: Set app version
+        working-directory: apps/desktop/main
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: npm pkg set "version=$env:VERSION"
+
+      - name: Package NSIS installer (unsigned)
+        run: pnpm --filter @majarra/desktop-main package
+
+      - name: Fuses, asar contents and renderer location
+        working-directory: apps/desktop/main
+        run: node ../../../.github/scripts/check-fuses.cjs release/win-unpacked/Majarra.exe
+
+      - name: Install, launch, uninstall (per-user)
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: ./.github/scripts/install-smoke.ps1 -Installer "apps/desktop/main/release/Majarra-Setup-$env:VERSION.exe"
+
+      - name: Draft GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $notes = @"
+          Majarra $env:VERSION for Windows 10/11 (x64). Per-user install, no admin rights needed.
+
+          This installer is not code-signed yet, so Windows SmartScreen shows "Windows protected your PC" on first run: choose More info, then Run anyway.
+          "@
+          $flags = @('--draft', '--verify-tag', '--title', "Majarra $env:VERSION", '--notes', $notes)
+          if ($env:VERSION.Contains('-')) { $flags += '--prerelease' }
+          gh release create $env:TAG "apps/desktop/main/release/Majarra-Setup-$env:VERSION.exe" @flags
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

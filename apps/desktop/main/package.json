@@ -11,15 +11,16 @@
     "build": "node scripts/build.mjs",
     "test": "vitest run",
     "lint": "eslint .",
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json",
+    "package": "electron-builder --config electron-builder.yml --win --publish never"
   },
   "devDependencies": {
+    "@electron/fuses": "1.8.0",
+    "@majarra/core": "workspace:*",
+    "@majarra/shared": "workspace:*",
     "electron": "45.7.0",
+    "electron-builder": "26.18.0",
     "esbuild": "0.28.2"
   },
-  "main": "dist/main.cjs",
-  "dependencies": {
-    "@majarra/core": "workspace:*",
-    "@majarra/shared": "workspace:*"
-  }
+  "main": "dist/main.cjs"
 }
