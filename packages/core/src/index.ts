@@ -3,6 +3,13 @@ export const PACKAGE_NAME = '@majarra/core';
 export { FAKE_SCRIPTS, FakeEngine, type FakeEngineOptions, type FakeScript, type FakeStep } from './engines/fake-engine.js';
 export { ClaudeAdapter, type ClaudeAdapterOptions } from './engines/claude/claude-adapter.js';
 export { buildClaudeArgs, type ClaudeArgsOptions } from './engines/claude/claude-args.js';
+export { detectClaudeCli, detectInstalledClaude, type DetectInstalledOptions } from './engines/claude/detect-claude.js';
+export {
+  resolveClaudeCommand,
+  systemResolveDeps,
+  type ClaudeCommand,
+  type ResolveClaudeDeps,
+} from './engines/claude/resolve-claude.js';
 export {
   ClaudeStreamMapper,
   classifyClaudeTool,

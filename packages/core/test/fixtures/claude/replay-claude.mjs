@@ -21,6 +21,12 @@ if (args.includes('--version')) {
   process.stdout.write('2.1.337 (Claude Code)\n');
   process.exit(0);
 }
+// `claude auth status --json`: MAJARRA_REPLAY_AUTH=out reports signed out (exit 1), like the real CLI.
+if (args[0] === 'auth' && args[1] === 'status') {
+  const loggedIn = process.env.MAJARRA_REPLAY_AUTH !== 'out';
+  process.stdout.write(`${JSON.stringify({ loggedIn, authMethod: loggedIn ? 'claude.ai' : 'none' })}\n`);
+  process.exit(loggedIn ? 0 : 1);
+}
 
 const REQUIRED = ['-p', '--input-format', '--output-format', '--verbose', '--strict-mcp-config', '--mcp-config', '--tools', '--setting-sources', '--permission-prompt-tool'];
 const missing = REQUIRED.filter((f) => !args.includes(f));

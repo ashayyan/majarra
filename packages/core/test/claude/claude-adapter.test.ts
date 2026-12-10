@@ -118,6 +118,11 @@ describe('ClaudeAdapter.detect', () => {
     await expect(replayAdapter().detect()).resolves.toEqual({ state: 'ready', version: '2.1.337' });
   });
 
+  it('reports signed_out when the CLI says it is not logged in', async () => {
+    const engine = replayAdapter({ env: { MAJARRA_REPLAY_AUTH: 'out' } });
+    await expect(engine.detect()).resolves.toEqual({ state: 'signed_out', version: '2.1.337' });
+  });
+
   it('reports not_installed when the binary is missing', async () => {
     const engine = replayAdapter({ command: join(dir, 'no-such-claude'), commandPrefixArgs: [] });
     await expect(engine.detect()).resolves.toEqual({ state: 'not_installed' });

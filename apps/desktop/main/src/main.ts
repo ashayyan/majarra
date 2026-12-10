@@ -1,6 +1,6 @@
 import { app, BrowserWindow, dialog, ipcMain, protocol, session, type IpcMainInvokeEvent } from 'electron';
 import path from 'node:path';
-import { FakeEngine, Orchestrator } from '@majarra/core';
+import { FakeEngine, Orchestrator, detectInstalledClaude } from '@majarra/core';
 import { createE2eEngine } from './fake-script.js';
 import { createDefaultHandlers } from './handlers.js';
 import { createRunEventSender } from './run-events.js';
@@ -125,7 +125,8 @@ if (!app.requestSingleInstanceLock()) {
       app.exit(1);
       return;
     }
-    // FakeEngine until P1-B3 lands engine detection and sign-in; then this picks the bot's engine.
+    // Runs stay on FakeEngine until the MCP bridge (P1-B6) gives ClaudeAdapter its config;
+    // engine.detect below already probes the user's real Claude Code install (P1-B3).
     const orchestrator = new Orchestrator({
       db: store.db,
       threads: store.threads,
@@ -143,7 +144,12 @@ if (!app.requestSingleInstanceLock()) {
     registerIpcHandlers(
       ipcMain,
       createIpcDispatcher(
-        createDefaultHandlers({ appVersion: app.getVersion(), threads: store.threads, orchestrator }),
+        createDefaultHandlers({
+          appVersion: app.getVersion(),
+          threads: store.threads,
+          orchestrator,
+          detectEngine: () => detectInstalledClaude(),
+        }),
       ),
       isTrustedSender,
     );

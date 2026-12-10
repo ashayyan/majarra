@@ -1,4 +1,4 @@
-import { execFile, spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import {
   engineInputSchema,
@@ -10,6 +10,7 @@ import {
 } from '@majarra/shared';
 import { CANCEL_DEADLINE_MS, EngineInputError, type EngineAdapter, type EngineRunRequest } from '../types.js';
 import { buildClaudeArgs } from './claude-args.js';
+import { detectClaudeCli } from './detect-claude.js';
 import { ClaudeStreamMapper, type PendingApproval } from './stream-mapper.js';
 
 export interface ClaudeAdapterOptions {
@@ -31,7 +32,6 @@ export interface ClaudeAdapterOptions {
 const EXIT_GRACE_MS = 2_000;
 /** Part of CANCEL_DEADLINE_MS spent waiting for the killed tree to exit. */
 const KILL_WAIT_MS = CANCEL_DEADLINE_MS - 150;
-const DETECT_TIMEOUT_MS = 10_000;
 const DENY_MESSAGE = 'Denied by the user in Majarra.';
 
 type Item =
@@ -127,20 +127,7 @@ export class ClaudeAdapter implements EngineAdapter {
 
   detect(): Promise<EngineDetectResult> {
     const { command, commandPrefixArgs = [] } = this.#options;
-    if (isShellShim(command)) return Promise.resolve({ state: 'not_installed' });
-    return new Promise((resolve) => {
-      execFile(
-        command,
-        [...commandPrefixArgs, '--version'],
-        { timeout: DETECT_TIMEOUT_MS, windowsHide: true, env: this.#env() },
-        (err, stdout) => {
-          const version = /\d+\.\d+\.\d+/.exec(String(stdout))?.[0];
-          if (err || !version) resolve({ state: 'not_installed' });
-          // Signed-in state needs a probe run; that is P1-B3.
-          else resolve({ state: 'ready', version });
-        },
-      );
-    });
+    return detectClaudeCli({ command, prefixArgs: commandPrefixArgs }, this.#env());
   }
 
   start(request: EngineRunRequest, signal: AbortSignal): AsyncIterable<EngineEvent> {

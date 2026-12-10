@@ -6,7 +6,7 @@ const THREAD_ID = '6f1c2a4e-8b3d-4c5e-9f7a-1b2c3d4e5f60';
 describe('IPC allowlist', () => {
   it('lists exactly the v0 channels', () => {
     expect([...IPC_CHANNELS].sort()).toEqual(
-      ['app.ping', 'thread.create', 'thread.get', 'thread.list', 'thread.send'].sort(),
+      ['app.ping', 'engine.detect', 'thread.create', 'thread.get', 'thread.list', 'thread.send'].sort(),
     );
   });
 
@@ -18,6 +18,14 @@ describe('IPC allowlist', () => {
 });
 
 describe('parseIpcRequest', () => {
+  it('accepts engine.detect with an empty payload only', () => {
+    expect(parseIpcRequest('engine.detect', {})).toEqual({ ok: true, channel: 'engine.detect', payload: {} });
+    expect(parseIpcRequest('engine.detect', { command: 'C:\\evil.exe' })).toMatchObject({
+      ok: false,
+      error: { code: 'INVALID_PAYLOAD' },
+    });
+  });
+
   it('accepts a valid app.ping', () => {
     expect(parseIpcRequest('app.ping', {})).toEqual({ ok: true, channel: 'app.ping', payload: {} });
     expect(parseIpcRequest('app.ping', { nonce: 'abc' })).toEqual({

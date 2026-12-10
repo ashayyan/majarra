@@ -1,3 +1,5 @@
+import type { EngineDetectResult } from './engine.js';
+
 /** Response shapes for the thread.* IPC channels. Timestamps are ISO 8601 UTC. */
 export interface ThreadSummary {
   id: string;
@@ -30,6 +32,7 @@ export interface AppPingResponse {
 /** What each channel's handler resolves to, so main and renderer agree on response shapes. */
 export interface IpcResponses {
   'app.ping': AppPingResponse;
+  'engine.detect': EngineDetectResult;
   'thread.list': ThreadSummary[];
   'thread.create': ThreadSummary;
   'thread.get': ThreadDetail | null;
