@@ -21,17 +21,17 @@ IDs: P<phase>-<owner letter><n>. B = Backend, F = Frontend, Q = QA, R = Reviewer
 
 ---
 
-## Current state (2026-12-10, 12:40 Riyadh)
+## Current state (2026-12-10, 17:40 Riyadh)
 
-Main is at 7c2df34. All of Phase 0 except P0-B5, P0-B6, P0-B8, P0-Q3, P0-Q4 and P0-Q5 is merged, plus P1-B1, P1-F1a, P1-F2a, P1-Q0 and P1-Q3. No open PRs.
+Main is at c026e00. Merged since 7c2df34: P1-B2 (#18), P1-B4 (#19), P1-F2a-copy (#20), P1-F4a (#21), P0-Q5 (#22), P0-Q3 (#24), P1-Q2 (#25), P1-F1b (#26), P1-Q1 first half (#27), P1-B3 (#28), the roadmap after v1 (#23, 8d65127; Phases 6–10 below), P1-B6 (#32, af47b11) and P1-F4b (#31, c026e00). Phase 0 left: P0-B5, P0-B6, P0-B8, P0-Q4.
 
-In progress (assigned 2026-12-10):
+In progress and next (2026-12-10):
 
 | Owner | Tasks, in order |
 |---|---|
-| Backend | P1-B2 → P1-B4 |
-| Frontend | P1-F2a-copy (ux-araby review) → P1-F4a |
-| QA | P0-Q3 → P0-Q5 |
+| Backend | Next: P1-B6a (#32 follow-ups), then P1-B6b (MCP bridge + real Claude path), then P1-B8 (clipboard) |
+| Frontend | Next: P1-F2b (ready now that P1-B6 is on main) |
+| QA | P1-Q1 second half: draft Deny-path spec (finishes after P1-F2b) |
 
 Not verified anywhere yet: an installed build of main (waits on P0-B8 + P0-Q4), real Windows 11 with a physical monitor and a screen reader, real Claude CLI streams end to end.
 
@@ -54,9 +54,9 @@ Not verified anywhere yet: an installed build of main (waits on P0-B8 + P0-Q4), 
 | P0-B6 | Backend | OTLP/HTTP receiver on 127.0.0.1, random port, per-run token | Request without token → 401; valid metric lands in `usage_event` | P0-B4 | **ready** (#7 merged) |
 | P0-B7 | Backend | Failed page load handling in main (`main.ts:68`, flagged by Reviewer and QA): `did-fail-load` / missing `index.html` shows an Arabic error and logs, never a blank window | Unit on the handler; QA's smoke with the page removed expects the error, not a blank window | P0-B3 | done: PR #10, 1ae3adb |
 | P0-B8 | Backend | Packaging config: electron-builder NSIS per-user, `productName` "Majarra" and install folder set on purpose (T4 finding), Electron fuses (RunAsNode off, cookie encryption on, ASAR integrity on, only load app from ASAR) | `pnpm --filter desktop package` builds an unsigned per-user NSIS exe on Windows CI; fuse check script passes | P0-B3 | **ready** |
-| P0-Q3 | QA | RTL visual snapshot baseline: dark/light at 1280 and 360, Windows runner, inside Electron | Snapshots committed under `e2e/`; suite green; 1px diff fails | P0-F1 (#5) | doing: QA |
+| P0-Q3 | QA | RTL visual snapshot baseline: dark/light at 1280 and 360, Windows runner, inside Electron | Snapshots committed under `e2e/`; suite green; 1px diff fails | P0-F1 (#5) | done: PR #24, 2221314 |
 | P0-Q4 | QA | Package job: build NSIS from main, install as standard user, launch installed app, run P0-Q2 smoke against it, uninstall | Green on `windows-latest`; install folder and HKCU-only keys asserted | P0-B8, P0-Q2 | blocked on P0-B8 |
-| P0-Q5 | QA | CI hardening: pin every GitHub Action to a full commit SHA (Reviewer follow-up on #4); delete `trial/f1-smoke` and `trial/q1-on-pr3` after #6 merges | `grep -E 'uses: .+@v[0-9]' .github/workflows` finds nothing; CI green | P0-Q1 | next: QA, after P0-Q3 |
+| P0-Q5 | QA | CI hardening: pin every GitHub Action to a full commit SHA (Reviewer follow-up on #4); delete `trial/f1-smoke` and `trial/q1-on-pr3` after #6 merges | `grep -E 'uses: .+@v[0-9]' .github/workflows` finds nothing; CI green | P0-Q1 | done: PR #22, b2b409f |
 
 Exit (Reviewer checks): app runs from the installer (P0-Q4), RTL verified (P0-Q3), CI green.
 
@@ -72,26 +72,30 @@ Rule for the "a" tasks below: component-level work against typed mocks, mergeabl
 | ID | Owner | Task | Acceptance (test that proves it) | Needs | Status |
 |---|---|---|---|---|---|
 | P1-B1 | Backend | Engine adapter interface (`start`, `send`, `cancel(abortSignal)`, `detect`) + `EngineEvent` zod schemas in `packages/shared` + `FakeEngine` + contract test suite run against recorded streams | Contract suite passes on FakeEngine; schema rejects unknown event types; FakeEngine scripts: plain reply, tool call, approval, error, slow stream | P0-B1 | done: PR #11, 93b112b |
-| P1-B2 | Backend | Claude adapter: `claude -p --output-format stream-json --verbose --strict-mcp-config --mcp-config <ours> --tools … --setting-sources …`; stream → `EngineEvent`; cancel | Contract suite on recorded Claude streams (fixtures from T1); cancel kills the child within 1 s (Windows CI) | P1-B1 | doing: Backend |
-| P1-B3 | Backend | `detect()` for Claude: installed, version, signed in (via CLI status, never token files) + IPC channel `engine.detect` | Unit with fake PATH for all 4 states; audit test (P1-Q3) passes | P1-B1 | **ready** |
-| P1-B4 | Backend | Orchestrator: user message → run → streamed `message` rows; IPC push channel `run.event` (allowlisted, zod) | Integration with FakeEngine: message, run and usage rows written in order; renderer receives events in `seq` order | P1-B1, P0-B4 | next: Backend, after P1-B2 |
-| P1-B5 | Backend | Usage ledger: stream-json `result` usage + OTel cost into `usage_event` / `usage_daily` | AC3: ledger tokens equal recorded `result` usage exactly; OTel cost within ±2% | P1-B4, P0-B6 | later |
-| P1-B6 | Backend | Localhost MCP tool bridge + PolicyEngine v0 as Claude's permission handler; `tool_run` + `approval` rows; IPC `approval.decide` | Recorded shell tool call → pending approval; Deny → tool not run; approval times out to Deny | P1-B2 | later |
-| P1-B7 | Backend | Kill switch: global hotkey + IPC; aborts all runs and children | AC4: all children gone within 1 s | P1-B2 | later |
+| P1-B2 | Backend | Claude adapter: `claude -p --output-format stream-json --verbose --strict-mcp-config --mcp-config <ours> --tools … --setting-sources …`; stream → `EngineEvent`; cancel | Contract suite on recorded Claude streams (fixtures from T1); cancel kills the child within 1 s (Windows CI) | P1-B1 | done: PR #18, 565df60 |
+| P1-B3 | Backend | `detect()` for Claude: installed, version, signed in (via CLI status, never token files) + IPC channel `engine.detect` | Unit with fake PATH for all 4 states; audit test (P1-Q3) passes | P1-B1 | done: PR #28, 9fef984 |
+| P1-B4 | Backend | Orchestrator: user message → run → streamed `message` rows; IPC push channel `run.event` (allowlisted, zod) | Integration with FakeEngine: message, run and usage rows written in order; renderer receives events in `seq` order | P1-B1, P0-B4 | done: PR #19, 30fca22 |
+| P1-B5 | Backend | Usage ledger: stream-json `result` usage + OTel cost into `usage_event` / `usage_daily` | AC3: ledger tokens equal recorded `result` usage exactly; OTel cost within ±2% | P1-B4, P0-B6 | blocked on P0-B6 |
+| P1-B6 | Backend | PolicyEngine v0 as Claude's permission handler; `tool_run` + `approval` rows; IPC `approval.decide` (the localhost MCP bridge half moved to P1-B6b) | Recorded shell tool call → pending approval; Deny → tool not run; approval times out to Deny | P1-B2 | done: PR #32, af47b11 |
+| P1-B6a | Backend | #32 follow-ups: approvals keyed per run (runId + approvalId, or our own minted id); fail closed: if writing the approval row fails, send Deny; `respond()` checks the runId or drops the approval path; `tool_run` moves to done/error | Unit test for each: two runs with the same vendor approval id resolve separately; failed approval write → Deny sent; `respond()` with a wrong runId is rejected; `tool_run` ends as done or error | P1-B6 | **ready** |
+| P1-B6b | Backend | Localhost MCP tool bridge on 127.0.0.1 with a per-launch token, plus switching `main.ts` from FakeEngine to ClaudeAdapter so the real Claude path runs through PolicyEngine | Request without the token → 401; a recorded Claude shell call goes through the permission prompt tool to a pending approval; a test proves `--allowedTools` / permission mode can't skip the prompt tool | P1-B6, P1-B2 | **ready** |
+| P1-B7 | Backend | Kill switch: global hotkey + IPC; aborts all runs and children | AC4: all children gone within 1 s | P1-B2 | **ready** |
+| P1-B8 | Backend | Clipboard for copy buttons (MAJOR from #21/#31, Reviewer comment on #31): `lockDownSessions` denies every permission, so `navigator.clipboard.writeText` fails. Add a narrow preload `copyText` that main writes with `clipboard.writeText` (string only, length cap), or allow only `clipboard-sanitized-write` from the app origin; every other permission stays denied | Unit: non-string or over-cap input rejected; any other permission still denied; preload exposes nothing else | P1-B6 | **ready** |
 | P1-F1a | Frontend | Message components: streaming text (append without reflow jump), markdown, code blocks `dir="ltr"`, bidi-safe paths and URLs (`<bdi>` / isolates), Arabic/English mixed lines | Vitest render on QA's bidi corpus (P1-Q0): every fixture matches expected DOM direction; dark/light; 360px no overflow | P0-F2 (#8) | done: PR #14, 735d037; bidi follow-up PR #15, 5ef356e |
 | P1-F2a | Frontend | Approval card component: tool, command (LTR block), risk class badge, approve / deny, keyboard first (Enter = nothing, explicit buttons), Arabic copy reviewed with ux-araby | Vitest: both callbacks fire once; focus lands on Deny; screen-reader names in Arabic; snapshot dark/light | P0-F2 (#8) | done: PR #16, 84a8e4d; Arabic copy review split out as P1-F2a-copy |
-| P1-F2a-copy | Frontend | ux-araby review of the approval card's Arabic copy (region name, اسمح / ارفض, الأمر, 5 risk-class labels and descriptions); apply fixes in `ar.json` only | Review notes in the PR body; updated strings; existing ApprovalCard tests and snapshots green | P1-F2a | doing: Frontend |
-| P1-F4a | Frontend | Engine connect screen for the 4 detect states: install link, "sign in in the terminal" step with copyable command, version warning, ready; never a password or token field | Vitest per state; lint/test fails if any `input[type=password]` exists | P0-F2 (#8) | next: Frontend, after P1-F2a-copy |
-| P1-F1b | Frontend | Chat thread view wired to `thread.*` + `run.event` | Playwright with FakeEngine: Arabic prompt → streamed reply | P1-F1a, P1-B4 | blocked on P1-B4 |
-| P1-F2b | Frontend | Approval card wired to `approval.decide`; ignore key events for the first ~300 ms after mount so a Space held from the prompt can't decide (Reviewer, PR #16) | Playwright: Deny blocks, Approve runs (FakeEngine); Space held through mount decides nothing | P1-F2a, P1-B6 | blocked on P1-B6 |
+| P1-F2a-copy | Frontend | ux-araby review of the approval card's Arabic copy (region name, اسمح / ارفض, الأمر, 5 risk-class labels and descriptions); apply fixes in `ar.json` only | Review notes in the PR body; updated strings; existing ApprovalCard tests and snapshots green | P1-F2a | done: PR #20, 4788a22 |
+| P1-F4a | Frontend | Engine connect screen for the 4 detect states: install link, "sign in in the terminal" step with copyable command, version warning, ready; never a password or token field | Vitest per state; lint/test fails if any `input[type=password]` exists | P0-F2 (#8) | done: PR #21, 2b3d1d9 |
+| P1-F1b | Frontend | Chat thread view wired to `thread.*` + `run.event` | Playwright with FakeEngine: Arabic prompt → streamed reply | P1-F1a, P1-B4 | done: PR #26, 96e2455 |
+| P1-F2b | Frontend | Approval card wired to `approval.decide`; ignore key events for the first ~300 ms after mount so a Space held from the prompt can't decide (Reviewer, PR #16) | Playwright: Deny blocks, Approve runs (FakeEngine); Space held through mount decides nothing | P1-F2a, P1-B6 | **ready** |
 | P1-F3 | Frontend | Usage screen v1: tokens and cost per run and per day (Jersey 10 36px main, ≥24px secondary, Plex tabular below) | Vitest on formatting; snapshot dark/light | P1-B5, P0-F3 | later |
-| P1-F4b | Frontend | Connect screen wired to `engine.detect`, deep link to vendor login | Playwright with stubbed detect states through IPC | P1-F4a, P1-B3 | blocked on P1-B3 |
+| P1-F4b | Frontend | Connect screen wired to `engine.detect`, deep link to vendor login | Playwright with stubbed detect states through IPC | P1-F4a, P1-B3 | done: PR #31, c026e00 |
+| P1-F4c | Frontend | Electron E2E for Copy: click Copy on the sign-in and update commands and read the clipboard back; the "copy failed" fallback no longer shows | Playwright in Electron on Windows CI: clipboard holds the exact command | P1-B8 | blocked on P1-B8 |
 | P1-Q0 | QA | AC7 bidi corpus in `e2e/fixtures/bidi/`: ≥30 cases (Gulf Arabic + English, URLs, Windows paths `C:\Users\…`, code, numbers, @mentions, emoji, neutral punctuation at line ends), each with expected base direction and isolate boundaries, as JSON Frontend can import | Schema-validated JSON; a Vitest in `e2e/` checks every case has expected values; Frontend's P1-F1a test consumes it | – | done: PR #13, 7c2df34 (43 cases) |
-| P1-Q3 | QA | AC5 token audit in CI: fail the build if source or bundles reference subscription token paths (`.claude/.credentials.json`, `.codex/auth.json`, keychain service names) or read `~/.claude` / `~/.codex` | Seeded bad file makes the job fail; main passes; runs on every PR | P0-Q1 | done: PR #12, e956ba9 |
-| P1-Q2 | QA | FakeEngine E2E harness: launch Electron with a test-only FakeEngine script selector (env var, stripped from production build) | Smoke: scripted plain reply renders; production build ignores the env var | P1-B1, P1-B4 | blocked on P1-B4 |
-| P1-Q1 | QA | E2E: Arabic prompt → streamed reply → usage row; shell call → approval card → Deny blocks | Green on Windows CI with FakeEngine; manual note with real Claude on Ahmad's PC | P1-F1b, P1-F2b, P1-Q2 | later |
+| P1-Q3 | QA | AC5 token audit in CI: fail the build if source or bundles reference subscription token paths (`.claude/.credentials.json`, `.codex/auth.json`, keychain service names) or read `~/.claude` / `~/.codex` | Seeded bad file makes the job fail; main passes; runs on every PR. The ccusage cross-check machine (P9-Q1) reads `~/.claude`, so a run there never counts as audit evidence; evidence comes from CI only | P0-Q1 | done: PR #12, e956ba9 |
+| P1-Q2 | QA | FakeEngine E2E harness: launch Electron with a test-only FakeEngine script selector (env var, stripped from production build) | Smoke: scripted plain reply renders; production build ignores the env var | P1-B1, P1-B4 | done: PR #25, 834b4c2 |
+| P1-Q1 | QA | E2E: Arabic prompt → streamed reply → usage row; shell call → approval card → Deny blocks | Green on Windows CI with FakeEngine; manual note with real Claude on Ahmad's PC | P1-F1b, P1-F2b, P1-Q2 | doing: first half done (PR #27, f32d438: on-screen chat E2E, all 5 FakeEngine scripts); QA drafting the Deny-path spec, which finishes after P1-F2b |
 
-Exit: real conversation with accurate cost; Deny blocks a Claude shell command.
+Exit: real conversation with accurate cost; Deny blocks a Claude shell command (needs P1-B6b, not only P1-B6).
 
 ---
 
@@ -138,7 +142,7 @@ Exit: switching provider on one thread preserves context.
 |---|---|---|---|---|
 | P4-B1 | Backend | `packages/uia` driver: FlaUI UIA3 (or windows-rs) → Win32 messages → SendInput, chosen per target | Unit with recorded trees; CI Notepad Arabic round-trip | T-B2 |
 | P4-B2 | Backend | Risk classes + per-app allow list + untrusted-content forcing "ask" | Unit: risky call after web read forced to ask | P1-B6 |
-| P4-B3 | Backend | Audit log append-only, secrets redacted | Unit: seeded secret never in log | P0-B4 |
+| P4-B3 | Backend | Audit log append-only, secrets redacted. Until this lands, `tool_run.input_json` stores commands unredacted (since #32) | Unit: seeded secret never in log | P0-B4 |
 | P4-B4 | Backend | Screenshot fallback, accessibility tree first, truncated with expand handle | Unit on truncation | P4-B1 |
 | P4-F1 | Frontend | Live action feed + audit viewer | Playwright with recorded actions | P4-B3 |
 | P4-Q1 | QA | AC15: Computer operator opens Notepad, types Arabic, saves to Documents, approval first, Deny stops | Green on Windows CI | P4-B1, P4-B2 |
@@ -218,7 +222,7 @@ Bundling rule: only MIT / Apache-2.0 / BSD (checked in R5). context-mode (ELv2) 
 | ID | Owner | Task | Test that proves it | Needs |
 |---|---|---|---|---|
 | P9-B1 | Backend | Token bench harness on top of the usage ledger: fixed task list (10 tasks, 5 in Arabic), runs a real CLI on a test account, writes per-run input / output / cache-read / cache-write tokens to CSV; per-technique on/off flags | Unit: CSV totals equal the `usage` events of recorded streams; P1-Q3 token audit green (no read under `~/.claude`) | P1-B5 |
-| P9-Q1 | QA | **Baseline first.** Run P9-B1 on Claude and Codex; cross-check our totals against ccusage on a dev test machine only (never in CI, never shipped); write docs/trials/T9-baseline.md | Our ledger within ±5% of ccusage per run; baseline doc merged | P9-B1 |
+| P9-Q1 | QA | **Baseline first.** Run P9-B1 on Claude and Codex; cross-check our totals against ccusage on a dev test machine only (never in CI, never shipped; that machine never runs the P1-Q3 token audit as evidence, so AC5 stays clean); write docs/trials/T9-baseline.md | Our ledger within ±5% of ccusage per run; baseline doc merged | P9-B1 |
 | P9-B2 | Backend | Cache-stable injection: role prompt, pinned memory, tool allowlist and MCP config byte-stable per thread, volatile parts last; side tasks to subagents where the engine has them | Unit: injected prefix hash identical across 3 turns; bench shows cache-read share up vs baseline | P9-Q1 |
 | P9-B3 | Backend | rtk output trimming as an opt-in hook (bundled with Apache NOTICE), off by default | Unit on fixtures: output trimmed; failing-test output keeps every error line and the exit code; Windows CI green | P9-Q1 |
 | P9-B4 | Backend | Own tool-output store in our MCP server (context-mode idea, no code): big outputs go to FTS5, the model gets a short summary plus a `search_output` tool | Unit: 200 KB output → under 2 KB in context; search returns the exact error line | P9-Q1, P8-B1 |
@@ -236,7 +240,7 @@ Bundling rule: only MIT / Apache-2.0 / BSD (checked in R5). context-mode (ELv2) 
 |---|---|---|---|---|
 | P10-B1 | Backend | Cloud host: per-user isolated runtime (container or microVM) on a shared host, CPU/RAM limits, same `packages/core` as desktop | Integration: two users on one host cannot read each other's files or processes; runtime killed at its RAM limit, others unaffected | v1 shipped |
 | P10-B2 | Backend | Desktop to cloud pairing: device key, encrypted channel; user-chosen API keys encrypted to their runtime only; vendor CLI tokens never leave the PC | Unit + integration: pairing, revoke, re-pair; audit shows no vendor token file read (AC5) | P10-B1 |
-| P10-B3 | Backend | Billing: mada and cards via Moyasar or Tap (pick after fee check), monthly plans, VAT invoice, webhook-driven state; failed payment pauses bots, data kept 30 days | Integration on the provider sandbox: pay, renew, fail, refund, cancel; invoice shows 15% VAT | P10-B1, P10-Q2 |
+| P10-B3 | Backend | Billing: mada and cards via Moyasar, HyperPay or Tap (one shortlist with ROADMAP R6; pick after fee check), monthly plans, VAT invoice, webhook-driven state; failed payment pauses bots, data kept 30 days | Integration on the provider sandbox: pay, renew, fail, refund, cancel; invoice shows 15% VAT | P10-B1, P10-Q2 |
 | P10-B4 | Backend | Provider gate in the cloud: ChatGPT-plan engines disabled in Cloud/Pro; Claude Code subscription behind a flag, off until Anthropic's written OK; API keys and Ollama-compatible endpoints allowed | Unit: gate table per tier; flag off by default; a ChatGPT-plan engine cannot start in a managed runtime | P10-B1 |
 | P10-B5 | Backend | BYO VPS installer: one command sets up our runtime on a user's own Linux server and pairs it | Integration on a fresh VM: install, pair, run a scheduled bot, uninstall cleanly | P10-B2 |
 | P10-F1 | Frontend | Plan picker, billing and pairing screens in Arabic; shows which engines each tier allows and why | Vitest per state; dark/light; no overflow at 360px; Arabic copy reviewed | P10-B3, P10-B4 |
@@ -248,9 +252,9 @@ Bundling rule: only MIT / Apache-2.0 / BSD (checked in R5). context-mode (ELv2) 
 
 ## Ready queue (pick in order, top first)
 
-- **Backend:** P1-B2 → P1-B4 (assigned). Then P1-B3 → P1-B6 → P0-B8 → P0-B5 → P0-B6 → P1-B7 → P1-B5.
-- **Frontend:** P1-F2a-copy → P1-F4a (assigned). Then P1-F1b after P1-B4, P1-F4b after P1-B3, P1-F2b after P1-B6.
-- **QA:** P0-Q3 → P0-Q5 (assigned). Then P1-Q2 after P1-B4, P0-Q4 after P0-B8.
+- **Backend:** P1-B6a → P1-B6b → P1-B8, then P0-B8 → P0-B5 → P0-B6 → P1-B7 → P1-B5 (after P0-B6).
+- **Frontend:** P1-F2b (ready). Then P1-F4c after P1-B8, P1-F3 after P1-B5.
+- **QA:** P1-Q1 second half, Deny-path spec draft (assigned; finishes after P1-F2b). Then P0-Q4 after P0-B8.
 - **Reviewer:** each new PR; Windows CI green required.
 - **After v1:** Phases 6–10 in docs/ROADMAP.md (connections, T3 Code ideas, Hermes-style learning loop, engine efficiency with measurement first, cloud tier after v1 ships); not before Phase 1 exits.
 - **Parked:** T-B1 (Codex signed-in re-run), blocks only P3-B1.

@@ -269,7 +269,7 @@ the math is ours. Nothing here is published before P10-Q1 (load test) and P10-Q2
 - Risk: Claude Code's system requirements list 4 GB of RAM or more [76]. If a Claude Code or Codex session needs close
   to 4 GB, the 2 GB shared average breaks. **P10-Q1 load test runs before any price is published**; if it fails, Cloud
   launches API-key only or the price moves.
-- *(unverified)*: STC Cloud prices (local hosting option); Moyasar, HyperPay and STC Pay fees (mada and card); Saudi PDPL
+- *(unverified)*: STC Cloud prices (local hosting option); Moyasar, HyperPay and Tap fees (mada, card and STC Pay); Saudi PDPL
   rules on hosting personal data and cross-border transfer. Each needs a check against the vendor page or counsel
   before launch.
 
@@ -295,7 +295,7 @@ the math is ours. Nothing here is published before P10-Q1 (load test) and P10-Q2
 - Same core as the desktop (`packages/core`), so `EngineEvent`, PolicyEngine and the kill switch behave the same.
 - Desktop pairs with the cloud runtime (P10-B2). API keys the user chooses to send are encrypted to that runtime only;
   vendor CLI tokens never leave the PC.
-- Billing (P10-B3): mada and cards through Moyasar or Tap, monthly, VAT invoice; a failed payment pauses bots, never
+- Billing (P10-B3): mada and cards through Moyasar, HyperPay or Tap, monthly, VAT invoice; a failed payment pauses bots, never
   deletes data for 30 days.
 - Data: user can export and delete everything; hosting region decided by P10-Q2.
 
