@@ -29,6 +29,12 @@ export interface AppPingResponse {
   version: string;
 }
 
+/** What approval.decide recorded. */
+export interface ApprovalDecideResponse {
+  approvalId: string;
+  decision: 'approved' | 'denied';
+}
+
 /** What each channel's handler resolves to, so main and renderer agree on response shapes. */
 export interface IpcResponses {
   'app.ping': AppPingResponse;
@@ -37,4 +43,5 @@ export interface IpcResponses {
   'thread.create': ThreadSummary;
   'thread.get': ThreadDetail | null;
   'thread.send': ThreadMessage;
+  'approval.decide': ApprovalDecideResponse;
 }

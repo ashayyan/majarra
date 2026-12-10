@@ -25,6 +25,7 @@ function makeHandlers(): IpcHandlers {
     'thread.create': vi.fn(async () => ({ id: THREAD, title: 't', createdAt: AT, updatedAt: AT })),
     'thread.get': vi.fn(async () => null),
     'thread.send': vi.fn(async () => ({ id: THREAD, threadId: THREAD, role: 'user' as const, text: 'x', createdAt: AT })),
+    'approval.decide': vi.fn(async (p: { approvalId: string }) => ({ approvalId: p.approvalId, decision: 'denied' as const })),
   };
 }
 

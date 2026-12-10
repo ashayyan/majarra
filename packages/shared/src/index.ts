@@ -50,6 +50,7 @@ export {
 } from './engine.js';
 export type {
   AppPingResponse,
+  ApprovalDecideResponse,
   IpcResponses,
   MessageRole,
   ThreadDetail,

@@ -1,6 +1,7 @@
-import { app, BrowserWindow, dialog, ipcMain, protocol, session, type IpcMainInvokeEvent } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, protocol, session, shell, type IpcMainInvokeEvent } from 'electron';
 import path from 'node:path';
 import { FakeEngine, Orchestrator, detectInstalledClaude } from '@majarra/core';
+import { createWindowOpenHandler } from './external-links.js';
 import { createE2eEngine } from './fake-script.js';
 import { createDefaultHandlers } from './handlers.js';
 import { createRunEventSender } from './run-events.js';
@@ -52,7 +53,8 @@ function lockDownSessions(): void {
       if (!isAllowedNavigation(url)) event.preventDefault();
     });
     contents.on('will-attach-webview', (event) => event.preventDefault());
-    contents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    // target=_blank links: allowlisted https pages open in the system browser, nothing opens in-app.
+    contents.setWindowOpenHandler(createWindowOpenHandler((url) => shell.openExternal(url)));
   });
 }
 
@@ -125,8 +127,8 @@ if (!app.requestSingleInstanceLock()) {
       app.exit(1);
       return;
     }
-    // Runs stay on FakeEngine until the MCP bridge (P1-B6) gives ClaudeAdapter its config;
-    // engine.detect below already probes the user's real Claude Code install (P1-B3).
+    // Runs stay on FakeEngine until ClaudeAdapter is wired in (P1-B6b); every approval already
+    // passes the PolicyEngine inside the orchestrator (P1-B6). engine.detect probes the real CLI (P1-B3).
     const orchestrator = new Orchestrator({
       db: store.db,
       threads: store.threads,

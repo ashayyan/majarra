@@ -9,6 +9,7 @@ export const IPC_CHANNEL_NAMES = Object.freeze([
   'thread.create',
   'thread.get',
   'thread.send',
+  'approval.decide',
 ] as const);
 
 export type IpcChannelName = (typeof IPC_CHANNEL_NAMES)[number];

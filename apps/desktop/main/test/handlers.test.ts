@@ -142,3 +142,45 @@ describe('createDefaultHandlers with an orchestrator', () => {
     expect(pushed).toEqual([]);
   });
 });
+
+describe('approval.decide', () => {
+  let db: DatabaseSync;
+  let threads: ThreadStore;
+  let pushed: RunEventPayload[];
+  beforeEach(() => {
+    db = openDatabase(':memory:');
+    runMigrations(db);
+    threads = new ThreadStore(db);
+    pushed = [];
+  });
+  afterEach(() => db.close());
+
+  it('is not implemented without an orchestrator', async () => {
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', threads });
+    await expect(handlers['approval.decide']({ approvalId: 'ap-shell', decision: 'deny' })).rejects.toBeInstanceOf(
+      NotImplementedError,
+    );
+  });
+
+  it('denies a pending approval and reports the decision', async () => {
+    const orchestrator = new Orchestrator({ db, threads, engine: new FakeEngine(), onEvent: (p) => pushed.push(p) });
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', threads, orchestrator });
+    const thread = threads.create({ title: 't' });
+    await handlers['thread.send']({ threadId: thread.id, text: 'approval' });
+    await vi.waitFor(() => expect(pushed.some((p) => p.event.type === 'approval_request')).toBe(true));
+
+    await expect(handlers['approval.decide']({ approvalId: 'ap-shell', decision: 'deny' })).resolves.toEqual({
+      approvalId: 'ap-shell',
+      decision: 'denied',
+    });
+    await vi.waitFor(() => expect(pushed.at(-1)?.event.type).toBe('result'));
+  });
+
+  it('answers NOT_FOUND for an approval that is not pending', async () => {
+    const orchestrator = new Orchestrator({ db, threads, engine: new FakeEngine(), onEvent: () => undefined });
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', threads, orchestrator });
+    await expect(handlers['approval.decide']({ approvalId: 'ap-none', decision: 'approve' })).rejects.toBeInstanceOf(
+      NotFoundError,
+    );
+  });
+});
