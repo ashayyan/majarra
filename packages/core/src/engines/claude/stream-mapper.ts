@@ -1,0 +1,170 @@
+import type { EngineErrorCode, EngineEventBody } from '@majarra/shared';
+
+/**
+ * Maps Claude Code `--output-format stream-json` lines (CLI 2.1.x, see docs/trials/T1.md)
+ * to engine event bodies. Pure and line-by-line, so it is tested on recorded streams.
+ */
+const MAX_TEXT = 64_000;
+const MAX_SUMMARY = 4_000;
+const MAX_ERROR = 2_000;
+
+export type ClaudeToolRisk = 'low' | 'medium' | 'high';
+
+const LOW = new Set(['Read', 'Grep', 'Glob', 'NotebookRead']);
+const HIGH = new Set(['Bash', 'PowerShell', 'Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
+
+/** Risk shown on the approval card. Unknown and MCP tools are medium, never low. */
+export function classifyClaudeTool(name: string): ClaudeToolRisk {
+  if (LOW.has(name)) return 'low';
+  if (HIGH.has(name)) return 'high';
+  return 'medium';
+}
+
+export interface PendingApproval {
+  readonly approvalId: string;
+  /** The tool input exactly as the CLI sent it; echoed back as `updatedInput` on allow. */
+  readonly input: unknown;
+}
+
+export interface MapResult {
+  readonly events: EngineEventBody[];
+  /** True once the line ended the run (result line, or output we cannot read). */
+  readonly terminal: boolean;
+  readonly approval?: PendingApproval;
+  /** request_id of a control request we do not handle; the adapter answers it with an error. */
+  readonly unsupportedControl?: string;
+}
+
+type Json = Record<string, unknown>;
+
+const isObject = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v);
+const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
+const count = (v: unknown): number => (typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : 0);
+const cap = (s: string, n: number): string => (s.length > n ? s.slice(0, n) : s);
+
+const none: MapResult = { events: [], terminal: false };
+
+function error(code: EngineErrorCode, message: string, retryable: boolean): MapResult {
+  return { events: [{ type: 'error', code, message: cap(message, MAX_ERROR), retryable }], terminal: true };
+}
+
+function errorFromStatus(status: unknown): { code: EngineErrorCode; retryable: boolean } {
+  if (status === 401 || status === 403) return { code: 'AUTH_REQUIRED', retryable: false };
+  if (status === 429) return { code: 'RATE_LIMITED', retryable: true };
+  if (typeof status === 'number' && status >= 500) return { code: 'NETWORK', retryable: true };
+  return { code: 'UNKNOWN', retryable: false };
+}
+
+function summarize(tool: string, input: unknown): string {
+  if (isObject(input)) {
+    const direct = str(input['command']) ?? str(input['file_path']) ?? str(input['notebook_path']);
+    if (direct !== undefined) return cap(direct, MAX_SUMMARY);
+  }
+  let json: string;
+  try {
+    json = JSON.stringify(input) ?? tool;
+  } catch {
+    json = tool;
+  }
+  return cap(json, MAX_SUMMARY);
+}
+
+export class ClaudeStreamMapper {
+  /** Set when the CLI reported an auth failure; the result line then becomes AUTH_REQUIRED. */
+  #authFailed = false;
+
+  map(line: string): MapResult {
+    let msg: unknown;
+    try {
+      msg = JSON.parse(line);
+    } catch {
+      return error('INVALID_OUTPUT', 'Claude Code printed a line that is not JSON', false);
+    }
+    if (!isObject(msg)) return error('INVALID_OUTPUT', 'Claude Code printed a non-object JSON line', false);
+    switch (msg['type']) {
+      case 'assistant':
+        return this.#assistant(msg);
+      case 'control_request':
+        return this.#control(msg);
+      case 'result':
+        return this.#result(msg);
+      default:
+        // system, rate_limit_event, user (tool results), stream_event and future types.
+        return none;
+    }
+  }
+
+  #assistant(msg: Json): MapResult {
+    if (msg['is_api_error_message'] === true || msg['error'] !== undefined) {
+      // Synthetic text the CLI writes for API errors; the result line carries the error.
+      if (msg['error'] === 'authentication_failed') this.#authFailed = true;
+      return none;
+    }
+    const message = msg['message'];
+    const content = isObject(message) ? message['content'] : undefined;
+    if (!Array.isArray(content)) return none;
+    const events: EngineEventBody[] = [];
+    for (const block of content) {
+      if (!isObject(block)) continue;
+      if (block['type'] === 'text') {
+        const text = str(block['text']) ?? '';
+        for (let i = 0; i < text.length; i += MAX_TEXT) {
+          events.push({ type: 'text_delta', text: text.slice(i, i + MAX_TEXT) });
+        }
+      } else if (block['type'] === 'tool_use') {
+        const id = str(block['id']);
+        const name = str(block['name']);
+        if (id && name) events.push({ type: 'tool_call', toolCallId: id, name, input: block['input'] ?? {} });
+      }
+    }
+    return { events, terminal: false };
+  }
+
+  #control(msg: Json): MapResult {
+    const requestId = str(msg['request_id']);
+    const request = msg['request'];
+    if (!requestId) return none;
+    if (!isObject(request) || request['subtype'] !== 'can_use_tool') {
+      return { events: [], terminal: false, unsupportedControl: requestId };
+    }
+    const tool = str(request['tool_name']) ?? 'unknown';
+    const input = request['input'] ?? {};
+    return {
+      events: [
+        {
+          type: 'approval_request',
+          approvalId: requestId,
+          toolCallId: str(request['tool_use_id']) ?? requestId,
+          tool,
+          summary: summarize(tool, input),
+          risk: classifyClaudeTool(tool),
+        },
+      ],
+      terminal: false,
+      approval: { approvalId: requestId, input },
+    };
+  }
+
+  #result(msg: Json): MapResult {
+    const u = isObject(msg['usage']) ? msg['usage'] : {};
+    const usage: EngineEventBody = {
+      type: 'usage',
+      inputTokens: count(u['input_tokens']),
+      outputTokens: count(u['output_tokens']),
+      cacheReadTokens: count(u['cache_read_input_tokens']),
+      cacheWriteTokens: count(u['cache_creation_input_tokens']),
+      costUsd: typeof msg['total_cost_usd'] === 'number' && msg['total_cost_usd'] >= 0 ? msg['total_cost_usd'] : 0,
+    };
+    const spent =
+      usage.inputTokens + usage.outputTokens + (usage.cacheReadTokens ?? 0) + (usage.cacheWriteTokens ?? 0) > 0;
+    const failed = msg['is_error'] === true || (str(msg['subtype']) ?? 'success') !== 'success';
+    if (!failed) return { events: [usage, { type: 'result', status: 'completed' }], terminal: true };
+
+    const message = str(msg['result']) ?? str(msg['subtype']) ?? 'Claude Code reported an error';
+    const { code, retryable } = this.#authFailed
+      ? { code: 'AUTH_REQUIRED' as const, retryable: false }
+      : errorFromStatus(msg['api_error_status']);
+    const failure = error(code, message, retryable);
+    return { events: spent ? [usage, ...failure.events] : failure.events, terminal: true };
+  }
+}

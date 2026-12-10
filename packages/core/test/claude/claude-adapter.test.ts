@@ -1,0 +1,125 @@
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { EngineEvent } from '@majarra/shared';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { CANCEL_DEADLINE_MS } from '../../src/engines/types.js';
+import { collect } from '../contract/engine-contract.js';
+import { replayAdapter } from './replay.js';
+
+const alive = (pid: number): boolean => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+async function waitGone(pids: readonly number[], ms: number): Promise<boolean> {
+  const until = performance.now() + ms;
+  while (performance.now() < until) {
+    if (pids.every((p) => !alive(p))) return true;
+    await new Promise((r) => setTimeout(r, 20));
+  }
+  return pids.every((p) => !alive(p));
+}
+
+let dir = '';
+let pidfile = '';
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'majarra-claude-'));
+  pidfile = join(dir, 'pids');
+});
+afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+const readPids = (): number[] => readFileSync(pidfile, 'utf8').trim().split(' ').map(Number);
+
+describe('ClaudeAdapter process handling', () => {
+  it(`cancel kills claude and its children within ${CANCEL_DEADLINE_MS} ms`, async () => {
+    const engine = replayAdapter({ env: { MAJARRA_REPLAY_PIDFILE: pidfile } });
+    let abortedAt = 0;
+    const events = await collect(engine, 'slow', {
+      onEvent: (e, run) => {
+        if (e.type === 'text_delta' && abortedAt === 0) {
+          abortedAt = performance.now();
+          run.abort();
+        }
+      },
+    });
+    expect(events.at(-1)).toMatchObject({ type: 'result', status: 'cancelled' });
+    const pids = readPids();
+    expect(pids).toHaveLength(2);
+    expect(await waitGone(pids, CANCEL_DEADLINE_MS - (performance.now() - abortedAt))).toBe(true);
+    expect(performance.now() - abortedAt).toBeLessThan(CANCEL_DEADLINE_MS);
+  });
+
+  it('closes stdin after the result so the CLI exits on its own', async () => {
+    const engine = replayAdapter({ env: { MAJARRA_REPLAY_PIDFILE: pidfile } });
+    const events = await collect(engine, 'plain');
+    expect(events.at(-1)).toMatchObject({ type: 'result', status: 'completed' });
+    const [pid] = readPids();
+    expect(await waitGone([pid as number], 2_000)).toBe(true);
+  });
+
+  it('a CLI that exits before its result ends the run with ENGINE_CRASHED', async () => {
+    const events = await collect(replayAdapter(), 'crash');
+    expect(events).toEqual([
+      expect.objectContaining({ type: 'error', code: 'ENGINE_CRASHED', retryable: true, seq: 0 }),
+    ]);
+  });
+
+  it('a missing binary ends the run with ENGINE_CRASHED, not a thrown error', async () => {
+    const engine = replayAdapter({ command: join(dir, 'no-such-claude'), commandPrefixArgs: [] });
+    const events = await collect(engine, 'plain');
+    expect(events).toEqual([expect.objectContaining({ type: 'error', code: 'ENGINE_CRASHED', seq: 0 })]);
+  });
+
+  it.each(['claude.cmd', 'CLAUDE.BAT'])('refuses a %s shim instead of spawning it through a shell', async (shim) => {
+    const engine = replayAdapter({ command: join(dir, shim), commandPrefixArgs: [] });
+    const events = await collect(engine, 'plain');
+    expect(events).toEqual([expect.objectContaining({ type: 'error', code: 'ENGINE_CRASHED', retryable: false })]);
+  });
+
+  it('rejects a second live run with the same id', async () => {
+    const engine = replayAdapter();
+    const controller = new AbortController();
+    const first = engine.start({ runId: 'same', prompt: 'slow' }, controller.signal)[Symbol.asyncIterator]();
+    await first.next();
+    await expect(collect(engine, 'plain', { runId: 'same' })).rejects.toMatchObject({ code: 'DUPLICATE_RUN' });
+    controller.abort();
+    for (let r = await first.next(); !r.done; r = await first.next());
+  });
+
+  it('send() refuses a decision when no approval is pending', async () => {
+    const engine = replayAdapter();
+    const controller = new AbortController();
+    const iter = engine.start({ runId: 'idle', prompt: 'slow' }, controller.signal)[Symbol.asyncIterator]();
+    await iter.next();
+    await expect(
+      engine.send('idle', { type: 'approval_decision', approvalId: 'nope', decision: 'approve' }),
+    ).rejects.toMatchObject({ code: 'NOT_WAITING' });
+    await expect(engine.send('idle', { type: 'user_text', text: 'مرحبا' })).rejects.toMatchObject({
+      code: 'UNSUPPORTED',
+    });
+    controller.abort();
+    for (let r = await iter.next(); !r.done; r = await iter.next());
+  });
+
+  it('the prompt reaches the CLI on stdin, Arabic intact', async () => {
+    // The replayer picks its scenario from the stdin user message; an unknown prompt plays `plain`.
+    const events: EngineEvent[] = await collect(replayAdapter(), 'اكتب ردًا قصيرًا');
+    expect(events[0]).toEqual(expect.objectContaining({ type: 'text_delta', text: 'مرحبا، hello from Majarra' }));
+  });
+});
+
+describe('ClaudeAdapter.detect', () => {
+  it('reports ready with the CLI version', async () => {
+    await expect(replayAdapter().detect()).resolves.toEqual({ state: 'ready', version: '2.1.337' });
+  });
+
+  it('reports not_installed when the binary is missing', async () => {
+    const engine = replayAdapter({ command: join(dir, 'no-such-claude'), commandPrefixArgs: [] });
+    await expect(engine.detect()).resolves.toEqual({ state: 'not_installed' });
+  });
+});

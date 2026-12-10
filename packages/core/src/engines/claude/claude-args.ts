@@ -1,0 +1,54 @@
+export interface ClaudeArgsOptions {
+  /** JSON for `--mcp-config`; with `--strict-mcp-config` it is the only MCP config used. */
+  readonly mcpConfig: string;
+  /** Built-in tools the run may use. Empty means none. */
+  readonly tools: readonly string[];
+  readonly model?: string;
+  readonly maxBudgetUsd?: number;
+}
+
+const TOOL_NAME = /^[A-Za-z0-9_]+$/;
+const MODEL_NAME = /^[A-Za-z0-9][A-Za-z0-9._:\-[\]]*$/;
+
+/**
+ * argv for a headless Claude Code run (docs/trials/T1.md). The prompt never goes on the
+ * command line: it is written to stdin as a stream-json user message. Settings, hooks,
+ * plugins and the user's own MCP servers are left out, and every permission prompt is
+ * sent to us over stdio. Sign-in stays with the CLI: no --bare, no API-key mode.
+ */
+export function buildClaudeArgs(options: ClaudeArgsOptions): string[] {
+  for (const tool of options.tools) {
+    if (!TOOL_NAME.test(tool)) throw new Error(`Invalid Claude tool name: ${JSON.stringify(tool)}`);
+  }
+  const args = [
+    '-p',
+    '--input-format',
+    'stream-json',
+    '--output-format',
+    'stream-json',
+    '--verbose',
+    '--strict-mcp-config',
+    '--mcp-config',
+    options.mcpConfig,
+    '--setting-sources',
+    '',
+    '--no-session-persistence',
+    '--tools',
+    options.tools.join(','),
+    '--permission-mode',
+    'default',
+    '--permission-prompt-tool',
+    'stdio',
+  ];
+  if (options.model !== undefined) {
+    if (!MODEL_NAME.test(options.model)) throw new Error(`Invalid Claude model name: ${JSON.stringify(options.model)}`);
+    args.push('--model', options.model);
+  }
+  if (options.maxBudgetUsd !== undefined) {
+    if (!Number.isFinite(options.maxBudgetUsd) || options.maxBudgetUsd <= 0) {
+      throw new Error('maxBudgetUsd must be a positive number');
+    }
+    args.push('--max-budget-usd', String(options.maxBudgetUsd));
+  }
+  return args;
+}

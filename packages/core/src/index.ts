@@ -1,6 +1,15 @@
 export const PACKAGE_NAME = '@majarra/core';
 
 export { FAKE_SCRIPTS, FakeEngine, type FakeEngineOptions, type FakeScript, type FakeStep } from './engines/fake-engine.js';
+export { ClaudeAdapter, type ClaudeAdapterOptions } from './engines/claude/claude-adapter.js';
+export { buildClaudeArgs, type ClaudeArgsOptions } from './engines/claude/claude-args.js';
+export {
+  ClaudeStreamMapper,
+  classifyClaudeTool,
+  type ClaudeToolRisk,
+  type MapResult,
+  type PendingApproval,
+} from './engines/claude/stream-mapper.js';
 export {
   CANCEL_DEADLINE_MS,
   EngineInputError,
