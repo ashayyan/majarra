@@ -2,7 +2,7 @@
 
 Owner: Architect. Status: proposed 2026-12-10, not started. v1 (PLAN.md §6, Phases 0–5) stays first:
 nothing here starts before Phase 1 exits, and nothing here changes a Phase 0–5 task.
-Tasks live in docs/TASKS.md under "Roadmap phases 6–9". Sources are listed under each section; facts we could
+Tasks live in docs/TASKS.md under "Roadmap phases 6–10". Sources are listed under each section; facts we could
 not confirm are marked *(unverified)*.
 
 Ground rules carried from PLAN.md: local-first, one owner per task, TDD, secrets only in main via `safeStorage`,
@@ -245,9 +245,60 @@ Sources: [60] https://github.com/ryoppippi/ccusage · [61] https://github.com/rt
 [69] https://github.com/yamadashy/repomix · [70] https://github.com/musistudio/claude-code-router ·
 [71] https://github.com/oraios/serena (LICENSE: per-component) · [72] https://github.com/microsoft/LLMLingua · [73] https://github.com/lm-sys/RouteLLM
 
-## R6. Cloud tier for bots (placeholder, v2)
+## R6. Cloud tier for bots (v2; design, prices not final)
 
-Market is sizing a paid "cloud for bots" tier (about 50 SAR a month, or bring your own VPS). This section gets their
-numbers and the design. Items parked here until then: bots running while the PC is off (messaging gateways, schedules),
-phone control (T3's remote relay idea), remote terminal backends (Hermes), optional Composio cloud connectors (R1),
-webhook triggers.
+Goal: bots keep running while the user's PC is off (messaging gateways, schedules, webhook triggers, phone control,
+remote terminal backends, optional Composio cloud connectors from R1). Numbers below come from the pricing brief [75];
+the math is ours. Nothing here is published before P10-Q1 (load test) and P10-Q2 (PDPL review) pass.
+
+### Tiers (proposed)
+
+| Tier | Price (incl. 15% VAT) | What runs | Engines allowed |
+|---|---|---|---|
+| BYO VPS | Free | Our runtime on a server the user rents and alone controls (P10-B5 installer) | API keys, Ollama; Claude Code / Codex on the user's own login only if the provider terms allow a user-controlled remote runtime (see below) |
+| Cloud | 49 SAR / month | Shared host, isolated per-user runtime, about 2 GB RAM average per user | API keys and Ollama-compatible endpoints only at launch |
+| Pro | 99 SAR / month | Dedicated 4 GB runtime, more bots and schedules | Same as Cloud; Claude Code subscription only after Anthropic's written OK |
+
+### Unit cost (pricing brief, our arithmetic)
+
+- Cloud at 49 SAR: net of 15% VAT is about 42.6 SAR; after the mada fee about 42 SAR. Shared host on Oracle at about
+  2 GB per user costs about 33 SAR, so the margin is **about 10 SAR per user**. This only holds if the average stays
+  near 2 GB.
+- A dedicated 4 GB runtime costs about 57 SAR, more than the 42 SAR we keep from Cloud: **loss of about 15 SAR per user.**
+  So Cloud must be shared; dedicated 4 GB only fits Pro (99 SAR, about 86 SAR net, about 28 SAR margin before support).
+- Risk: Claude Code's system requirements list 4 GB of RAM or more [76]. If a Claude Code or Codex session needs close
+  to 4 GB, the 2 GB shared average breaks. **P10-Q1 load test runs before any price is published**; if it fails, Cloud
+  launches API-key only or the price moves.
+- *(unverified)*: STC Cloud prices (local hosting option); Moyasar, HyperPay and STC Pay fees (mada and card); Saudi PDPL
+  rules on hosting personal data and cross-border transfer. Each needs a check against the vendor page or counsel
+  before launch.
+
+### Provider terms in the cloud
+
+- **OpenAI (ChatGPT plan via Sign in with ChatGPT) [74]:** the terms allow apps to let users "apply their ChatGPT plans",
+  but: requests "must originate from the user's local runtime or a remote runtime only that user controls" (§3.1);
+  persistent token storage "must be local and under the user's control, not in a remote or managed environment" (§1);
+  no "pooling, transferring, reselling … or sharing ChatGPT plan usage" and no "using one user's subscription to
+  fulfill another user's requests" (§3.1); users must be able to use their plan "without paying you or upgrading to a
+  paid version of your application" (§3.1). **Result: no ChatGPT-plan engines in our managed Cloud or Pro tier.**
+  BYO VPS that only the user controls may fit "a remote runtime only that user controls" (our reading, needs counsel).
+- The pricing brief says a paid app "has to apply to OpenAI". **The terms page does not say this** (no application step
+  or user threshold found on 2026-12-10). Treat it as unconfirmed; OpenAI's other terms (devkit licence, Service Terms)
+  were not read.
+- **Anthropic (Claude Code subscription):** not in the managed cloud until Anthropic confirms in writing that a
+  user's subscription may run on our servers (P10-B4 keeps it behind a flag). API keys are fine.
+- **Launch rule:** Cloud and Pro launch on API keys (and the user's own Ollama-compatible endpoints) only.
+
+### Design
+
+- One container (or microVM) per user on a shared host; CPU and RAM limits per runtime; no shared filesystem between users.
+- Same core as the desktop (`packages/core`), so `EngineEvent`, PolicyEngine and the kill switch behave the same.
+- Desktop pairs with the cloud runtime (P10-B2). API keys the user chooses to send are encrypted to that runtime only;
+  vendor CLI tokens never leave the PC.
+- Billing (P10-B3): mada and cards through Moyasar or Tap, monthly, VAT invoice; a failed payment pauses bots, never
+  deletes data for 30 days.
+- Data: user can export and delete everything; hosting region decided by P10-Q2.
+
+Sources: [74] https://openai.com/policies/sign-in-with-chatgpt-terms/ (read 2026-12-10, "Effective: November 4, 2026") ·
+[75] pricing brief from big boss, 2026-12-10 (Oracle, STC Cloud, payment fees; not re-checked by us) ·
+[76] Claude Code system requirements, docs.anthropic.com Claude Code setup page *(not re-checked)*

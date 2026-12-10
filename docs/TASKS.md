@@ -165,7 +165,7 @@ Exit: installer on a clean Windows VM; unsigned with SmartScreen note until Ahma
 
 ---
 
-## Roadmap phases 6–9 (after v1; design and sources in docs/ROADMAP.md)
+## Roadmap phases 6–10 (after v1; design and sources in docs/ROADMAP.md)
 
 Not started. None of these begins before Phase 1 exits; none changes a Phase 0–5 task. Status for all: later.
 
@@ -230,9 +230,19 @@ Bundling rule: only MIT / Apache-2.0 / BSD (checked in R5). context-mode (ELv2) 
 | P9-F1 | Frontend | Usage panel: tokens and cache share per bot / thread / day, limit headroom, toggles for output trimming and repo map | Vitest per state; dark/light; no overflow at 360px; Arabic copy reviewed | P9-B1 |
 | P9-Q2 | QA | Savings A/B: bench each technique on vs off; report saving per technique and keep a technique on only if success rate doesn't drop | T9 doc table; trimming never drops an error line or exit code (seeded check fails the job) | P9-Q1, P9-B2..B5 |
 
-### Placeholders
+### Phase 10 — Cloud tier for bots (ROADMAP R6; v2, after v1 ships)
 
-- **Cloud tier for bots, v2 (ROADMAP R6):** waiting on Market's sizing. Tasks added when it lands.
+| ID | Owner | Task | Test that proves it | Needs |
+|---|---|---|---|---|
+| P10-B1 | Backend | Cloud host: per-user isolated runtime (container or microVM) on a shared host, CPU/RAM limits, same `packages/core` as desktop | Integration: two users on one host cannot read each other's files or processes; runtime killed at its RAM limit, others unaffected | v1 shipped |
+| P10-B2 | Backend | Desktop to cloud pairing: device key, encrypted channel; user-chosen API keys encrypted to their runtime only; vendor CLI tokens never leave the PC | Unit + integration: pairing, revoke, re-pair; audit shows no vendor token file read (AC5) | P10-B1 |
+| P10-B3 | Backend | Billing: mada and cards via Moyasar or Tap (pick after fee check), monthly plans, VAT invoice, webhook-driven state; failed payment pauses bots, data kept 30 days | Integration on the provider sandbox: pay, renew, fail, refund, cancel; invoice shows 15% VAT | P10-B1, P10-Q2 |
+| P10-B4 | Backend | Provider gate in the cloud: ChatGPT-plan engines disabled in Cloud/Pro; Claude Code subscription behind a flag, off until Anthropic's written OK; API keys and Ollama-compatible endpoints allowed | Unit: gate table per tier; flag off by default; a ChatGPT-plan engine cannot start in a managed runtime | P10-B1 |
+| P10-B5 | Backend | BYO VPS installer: one command sets up our runtime on a user's own Linux server and pairs it | Integration on a fresh VM: install, pair, run a scheduled bot, uninstall cleanly | P10-B2 |
+| P10-F1 | Frontend | Plan picker, billing and pairing screens in Arabic; shows which engines each tier allows and why | Vitest per state; dark/light; no overflow at 360px; Arabic copy reviewed | P10-B3, P10-B4 |
+| P10-Q1 | QA | Load test before any price is published: Claude Code and Codex sessions plus API-key bots on a 2 GB shared runtime vs a dedicated 4 GB; report RAM p50/p95, failures, users per host | T10 doc: users per host and cost per user; if p95 RAM per user is far above 2 GB, the 49 SAR tier is flagged | P10-B1 |
+| P10-Q2 | QA | PDPL review checklist with outside counsel: hosting region, cross-border transfer, consent, retention, export and delete, breach notice; also confirms the payment fees and STC Cloud option | Signed checklist in docs/; every item has an owner and a fix task or a "not needed" note | v1 shipped |
+| P10-Q3 | QA | E2E billing on the provider sandbox: subscribe, pay with mada test card, renew, fail, cancel, export and delete data | Green Playwright run; data gone after delete within the stated window | P10-B3, P10-F1 |
 
 ---
 
@@ -242,5 +252,5 @@ Bundling rule: only MIT / Apache-2.0 / BSD (checked in R5). context-mode (ELv2) 
 - **Frontend:** P1-F2a-copy → P1-F4a (assigned). Then P1-F1b after P1-B4, P1-F4b after P1-B3, P1-F2b after P1-B6.
 - **QA:** P0-Q3 → P0-Q5 (assigned). Then P1-Q2 after P1-B4, P0-Q4 after P0-B8.
 - **Reviewer:** each new PR; Windows CI green required.
-- **After v1:** Phases 6–9 in docs/ROADMAP.md (connections, T3 Code ideas, Hermes-style learning loop, engine efficiency with measurement first); not before Phase 1 exits.
+- **After v1:** Phases 6–10 in docs/ROADMAP.md (connections, T3 Code ideas, Hermes-style learning loop, engine efficiency with measurement first, cloud tier after v1 ships); not before Phase 1 exits.
 - **Parked:** T-B1 (Codex signed-in re-run), blocks only P3-B1.
