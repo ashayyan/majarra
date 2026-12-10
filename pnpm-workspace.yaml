@@ -13,3 +13,5 @@ minimumReleaseAgeExclude:
 allowBuilds:
   electron: true
   esbuild: false
+  # electron-builder pulls in electron-winstaller (Squirrel); we build NSIS only, so its script never runs.
+  electron-winstaller: false

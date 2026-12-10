@@ -1,0 +1,69 @@
+# P0-B8: Windows packaging. Per-user NSIS installer, no admin, unsigned until a code-signing
+# certificate is approved (PLAN §6 Phase 5; SmartScreen will warn on first run until then).
+#
+# Inputs, both built first by `pnpm -r --if-present build` (the shipped build, never MAJARRA_E2E_BUILD):
+#   dist/main.cjs + dist/preload.cjs  bundled main and preload; every workspace package is inlined,
+#                                     so the asar needs no node_modules
+#   ../renderer/dist                  copied to resources/renderer, where main.ts looks when packaged
+#
+# Run: `pnpm package` at the repo root, or `pnpm --filter @majarra/desktop-main package`.
+
+# Changing appId after a release changes the uninstall key and the taskbar identity, so it stays fixed.
+appId: app.majarra.desktop
+productName: Majarra
+copyright: © Ahmad Hayyan
+
+# T4 finding: a per-user one-click install goes to %LOCALAPPDATA%\Programs\<package name>, not
+# <productName>. Our package name is @majarra/desktop-main, so the packaged package.json gets a plain
+# name and the folder is %LOCALAPPDATA%\Programs\majarra on purpose. Electron reads its app name from
+# that same packaged name, so user data lives in %APPDATA%\majarra.
+extraMetadata:
+  name: majarra
+
+directories:
+  output: release
+  buildResources: build
+
+files:
+  - dist/main.cjs
+  - dist/preload.cjs
+  - package.json
+
+extraResources:
+  - from: ../renderer/dist
+    to: renderer
+    filter:
+      - '**/*'
+
+asar: true
+# Everything is bundled by esbuild; there is nothing native to rebuild.
+npmRebuild: false
+nodeGypRebuild: false
+
+# Electron fuses (P0-B8). Checked after packaging by .github/scripts/check-fuses.cjs.
+# enableNodeCliInspectArguments stays on: Playwright attaches through --inspect, and P0-Q4 drives
+# the installed exe with it.
+electronFuses:
+  runAsNode: false
+  enableCookieEncryption: true
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+  enableNodeOptionsEnvironmentVariable: false
+  grantFileProtocolExtraPrivileges: false
+
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  artifactName: Majarra-Setup-${version}.${ext}
+
+nsis:
+  oneClick: true
+  perMachine: false
+  allowElevation: false
+  # Per-user uninstall entry under HKCU only. Data wipe on uninstall is P5-B3.
+  deleteAppDataOnUninstall: false
+  shortcutName: Majarra
+  uninstallDisplayName: Majarra
+
+publish: null
