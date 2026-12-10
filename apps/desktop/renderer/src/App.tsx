@@ -45,9 +45,17 @@ export function App() {
             {ar.noBotsYet}
           </h2>
           <p className="sand">{ar.noBotsHint}</p>
-          <button type="button" className="btn btn-primary">
+          <button
+            type="button"
+            className="btn btn-primary"
+            aria-disabled="true"
+            aria-describedby="add-bot-soon"
+          >
             {ar.addFirstBot}
           </button>
+          <p id="add-bot-soon" className="muted small">
+            {ar.addBotSoon}
+          </p>
           <p className="muted small">{ar.suhailGreeting}</p>
         </section>
       </main>

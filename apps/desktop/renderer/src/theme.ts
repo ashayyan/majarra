@@ -14,12 +14,15 @@ export function readInitialTheme(storage: Pick<Storage, 'getItem'>): Theme {
 }
 
 export function useTheme(): [Theme, () => void] {
-  const [theme, setTheme] = useState<Theme>(() => readInitialTheme(localStorage));
+  const [theme, setTheme] = useState<Theme>(() =>
+    // Read localStorage inside the getter: touching the property itself can throw when storage is blocked.
+    readInitialTheme({ getItem: (key) => window.localStorage.getItem(key) }),
+  );
 
   useLayoutEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
     try {
-      localStorage.setItem(THEME_KEY, theme);
+      window.localStorage.setItem(THEME_KEY, theme);
     } catch {
       // Storage can be unavailable; the theme still applies for this session.
     }

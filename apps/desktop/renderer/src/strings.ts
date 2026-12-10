@@ -7,6 +7,7 @@ export const ar = {
   noBotsYet: 'ما عندك بوتات بعد.',
   noBotsHint: 'كل بوت كوكب يدور حولك. ابدأ بواحد، وتقدر تضيف غيره بعدين.',
   addFirstBot: 'أضف أول بوت',
+  addBotSoon: 'إضافة البوتات قريبًا.',
   lightMode: 'الوضع الفاتح',
   messagesToday: 'رسائل اليوم',
   suhailGreeting: 'أنا سهيل. أدلّك على الطريق.',
