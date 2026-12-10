@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
-import { stat } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import type { Logger } from './log.js';
-import { APP_ORIGIN } from './security.js';
+import { contentTypeFor, resolveAssetPath } from './protocol.js';
+import { APP_ORIGIN, CONTENT_SECURITY_POLICY } from './security.js';
 
 /** Chromium net error for a load cancelled by a newer navigation; not a failure. */
 export const ERR_ABORTED = -3;
@@ -114,4 +115,48 @@ export function createLoadFailureHandler(deps: LoadFailureDeps): (f: LoadFailure
     deps.showErrorPage();
     return 'error-page';
   };
+}
+
+export interface RendererResponseDeps {
+  readonly log: Logger;
+  /** Reads a renderer file. Injected for tests; defaults to fs.readFile. */
+  readonly read?: (file: string) => Promise<Uint8Array>;
+}
+
+function errorCode(err: unknown): string {
+  const code = (err as { code?: unknown } | null)?.code;
+  return typeof code === 'string' ? code : 'UNKNOWN';
+}
+
+/**
+ * Response for an app:// request. If the entry document (index.html) exists
+ * but cannot be read, serve the Arabic error page: a 404 body would load as a
+ * normal page, did-fail-load would never fire, and the user would see
+ * "Not found". Other assets keep a plain 404.
+ */
+export async function rendererResponse(rootDir: string, url: string, deps: RendererResponseDeps): Promise<Response> {
+  if (isLoadErrorUrl(url)) return loadErrorResponse();
+  const file = resolveAssetPath(rootDir, url);
+  if (!file) return new Response('Not found', { status: 404 });
+  const read = deps.read ?? ((f: string) => readFile(f));
+  try {
+    const body = await read(file);
+    return new Response(new Uint8Array(body), {
+      headers: {
+        'content-type': contentTypeFor(file),
+        'content-security-policy': CONTENT_SECURITY_POLICY,
+        'x-content-type-options': 'nosniff',
+      },
+    });
+  } catch (err) {
+    if (file === path.resolve(rootDir, 'index.html')) {
+      try {
+        deps.log({ event: 'renderer-entry-unreadable', code: errorCode(err) });
+      } catch {
+        // Logging must not stop the error page.
+      }
+      return loadErrorResponse();
+    }
+    return new Response('Not found', { status: 404 });
+  }
 }

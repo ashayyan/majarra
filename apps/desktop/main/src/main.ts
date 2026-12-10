@@ -1,21 +1,17 @@
 import { app, BrowserWindow, dialog, ipcMain, protocol, session, type IpcMainInvokeEvent } from 'electron';
-import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { createDefaultHandlers } from './handlers.js';
 import { createIpcDispatcher, registerIpcHandlers } from './ipc-router.js';
 import {
   LOAD_ERROR_URL,
   createLoadFailureHandler,
-  isLoadErrorUrl,
-  loadErrorResponse,
   rendererEntryExists,
+  rendererResponse,
 } from './load-failure.js';
-import { createFileLogger, type Logger } from './log.js';
-import { contentTypeFor, resolveAssetPath } from './protocol.js';
+import { createStartupLogger, type Logger } from './log.js';
 import {
   APP_ORIGIN,
   APP_SCHEME,
-  CONTENT_SECURITY_POLICY,
   buildWindowOptions,
   isAllowedNavigation,
 } from './security.js';
@@ -30,24 +26,8 @@ function rendererDir(): string {
     : path.resolve(app.getAppPath(), '..', 'renderer', 'dist');
 }
 
-function serveRenderer(root: string): void {
-  protocol.handle(APP_SCHEME, async (request) => {
-    if (isLoadErrorUrl(request.url)) return loadErrorResponse();
-    const file = resolveAssetPath(root, request.url);
-    if (!file) return new Response('Not found', { status: 404 });
-    try {
-      const body = await readFile(file);
-      return new Response(new Uint8Array(body), {
-        headers: {
-          'content-type': contentTypeFor(file),
-          'content-security-policy': CONTENT_SECURITY_POLICY,
-          'x-content-type-options': 'nosniff',
-        },
-      });
-    } catch {
-      return new Response('Not found', { status: 404 });
-    }
-  });
+function serveRenderer(root: string, log: Logger): void {
+  protocol.handle(APP_SCHEME, (request) => rendererResponse(root, request.url, { log }));
 }
 
 function lockDownSessions(): void {
@@ -122,10 +102,10 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   void app.whenReady().then(async () => {
-    const log = createFileLogger(path.join(app.getPath('logs'), 'main.log'));
+    const log = createStartupLogger(() => app.getPath('logs'));
     const root = rendererDir();
     lockDownSessions();
-    serveRenderer(root);
+    serveRenderer(root, log);
     registerIpcHandlers(
       ipcMain,
       createIpcDispatcher(createDefaultHandlers({ appVersion: app.getVersion() })),

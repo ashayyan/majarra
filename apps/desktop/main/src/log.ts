@@ -19,3 +19,21 @@ export function createFileLogger(file: string, now: () => Date = () => new Date(
     }
   };
 }
+
+/** Does nothing; used when there is nowhere to write logs. */
+export const noopLogger: Logger = () => {};
+
+/**
+ * Logger for app startup. Resolving the logs folder can itself throw (Electron
+ * creates it inside app.getPath('logs')), and that must never stop the window,
+ * or the Arabic error page, from appearing. Falls back to a no-op logger.
+ */
+export function createStartupLogger(getLogsDir: () => string, now?: () => Date): Logger {
+  let dir: string;
+  try {
+    dir = getLogsDir();
+  } catch {
+    return noopLogger;
+  }
+  return createFileLogger(path.join(dir, 'main.log'), now);
+}
