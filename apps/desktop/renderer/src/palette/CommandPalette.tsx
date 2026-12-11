@@ -1,0 +1,231 @@
+import { useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { useT, type MessageKey } from '../i18n';
+import { fillTemplate } from '../galaxy/model';
+import { PALETTE_KEYS, type Shortcut } from '../keymap/keymap';
+import { SaduBand, Suhail } from '../sprites';
+import { filterCommands } from './fuzzy';
+
+export type PaletteGroup = 'actions' | 'threads';
+export type PaletteIcon = 'new' | 'composer' | 'theme' | 'language' | 'stop' | 'thread';
+
+export interface PaletteCommand {
+  id: string;
+  group: PaletteGroup;
+  icon: PaletteIcon;
+  /** The row's text in the UI language. Thread titles are user data and keep their own direction. */
+  label: string;
+  /** Other names that also find this row, such as the label in the other language. */
+  alt: readonly string[];
+  shortcut?: Shortcut | null;
+  /** The kill switch wears ember. */
+  tone?: 'ember';
+  run: () => void;
+}
+
+const GROUPS: readonly { group: PaletteGroup; title: MessageKey }[] = [
+  { group: 'actions', title: 'paletteActions' },
+  { group: 'threads', title: 'threadsNav' },
+];
+
+interface CommandPaletteProps {
+  commands: readonly PaletteCommand[];
+  /** Asks the owner to unmount the palette. Focus is already back on the opener by then. */
+  onClose: () => void;
+}
+
+/**
+ * Command palette (UX-5, docs/UX.md §3): a modal dialog holding a combobox and its listbox (WAI-ARIA
+ * APG "combobox with listbox popup"). Focus stays in the text field; arrows move the active option
+ * (aria-activedescendant), Enter runs it, Esc closes. Mount it only while open: it remembers what
+ * had focus when it mounted and gives focus back on close, before the chosen command runs.
+ */
+export function CommandPalette({ commands, onClose }: CommandPaletteProps) {
+  const t = useT();
+  const titleId = useId();
+  const listId = useId();
+  const statusId = useId();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  const [query, setQuery] = useState('');
+  const [active, setActive] = useState(0);
+
+  useLayoutEffect(() => {
+    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    inputRef.current?.focus();
+  }, []);
+
+  const shown = useMemo(() => filterCommands(commands, query), [commands, query]);
+  // Rows in screen order: grouped, best match first within a group.
+  const rows = useMemo(() => GROUPS.flatMap(({ group }) => shown.filter((c) => c.group === group)), [shown]);
+  const current = rows.length > 0 ? Math.min(active, rows.length - 1) : -1;
+  const optionId = (i: number) => `${listId}-opt-${i}`;
+
+  const close = (then?: () => void) => {
+    opener.current?.focus();
+    onClose();
+    then?.();
+  };
+
+  const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
+    const step = (by: number) => {
+      e.preventDefault();
+      if (rows.length > 0) setActive((current + by + rows.length) % rows.length);
+    };
+    if (e.nativeEvent.isComposing) return;
+    if (e.key === 'ArrowDown') step(1);
+    else if (e.key === 'ArrowUp') step(-1);
+    else if (e.key === 'Enter') {
+      e.preventDefault();
+      const command = rows[current];
+      if (command) close(command.run);
+    } else if (e.key === 'Escape' || (e.ctrlKey && !e.shiftKey && !e.altKey && e.code === 'KeyK')) {
+      e.preventDefault();
+      close();
+    } else if (e.key === 'Tab') {
+      // The text field is the dialog's only tab stop: Tab stays in it.
+      e.preventDefault();
+    } else {
+      return;
+    }
+    // Handled here: the app keymap must not see it too (Esc would cancel a run).
+    e.stopPropagation();
+  };
+
+  let index = 0;
+  const groups: ReactNode[] = [];
+  for (const { group, title } of GROUPS) {
+    const members = rows.filter((c) => c.group === group);
+    if (members.length === 0) continue;
+    groups.push(
+      <li key={group} role="presentation" className="palette-group">
+        {/* The group's name is on the group itself; this is its visible twin. */}
+        <div className="palette-group-title" aria-hidden="true">
+          {t(title)}
+        </div>
+        <ul role="group" aria-label={t(title)} className="palette-options">
+          {members.map((command) => {
+            const i = index++;
+            return (
+              <Option
+                key={command.id}
+                id={optionId(i)}
+                command={command}
+                selected={i === current}
+                onPoint={() => setActive(i)}
+                onPick={() => close(command.run)}
+              />
+            );
+          })}
+        </ul>
+      </li>,
+    );
+  }
+
+  return createPortal(
+    <div className="palette-layer">
+      <div className="palette-backdrop" data-testid="palette-backdrop" onClick={() => close()} />
+      <div role="dialog" aria-modal="true" aria-labelledby={titleId} className="palette" onKeyDown={onKeyDown}>
+        <div className="palette-panel">
+          <h2 id={titleId} className="sr-only">
+            {t('paletteTitle')}
+          </h2>
+          <div className="palette-search">
+            <Suhail scale={2} className="palette-star" />
+            <input
+              ref={inputRef}
+              className="palette-input"
+              type="text"
+              role="combobox"
+              dir="auto"
+              autoComplete="off"
+              spellCheck={false}
+              aria-labelledby={titleId}
+              aria-describedby={statusId}
+              aria-expanded="true"
+              aria-controls={listId}
+              aria-autocomplete="list"
+              aria-activedescendant={current >= 0 ? optionId(current) : undefined}
+              placeholder={t('palettePlaceholder')}
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setActive(0);
+              }}
+            />
+          </div>
+          <SaduBand className="palette-sadu" scale={1} />
+          <ul id={listId} role="listbox" aria-labelledby={titleId} className="palette-list">
+            {groups}
+          </ul>
+          {rows.length === 0 && (
+            <p className="palette-empty">{fillTemplate(t('paletteEmpty'), { query: query.trim() })}</p>
+          )}
+          <p id={statusId} role="status" className="sr-only">
+            {fillTemplate(t('paletteCount'), { count: String(rows.length) })}
+          </p>
+          <footer className="palette-foot" aria-hidden="true">
+            <Hint keys={PALETTE_KEYS.move} word={t('paletteHintMove')} />
+            <Hint keys={PALETTE_KEYS.run} word={t('paletteHintRun')} />
+            <Hint keys={PALETTE_KEYS.close} word={t('paletteHintClose')} />
+          </footer>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+interface OptionProps {
+  id: string;
+  command: PaletteCommand;
+  selected: boolean;
+  onPoint: () => void;
+  onPick: () => void;
+}
+
+function Option({ id, command, selected, onPoint, onPick }: OptionProps) {
+  const ref = useRef<HTMLLIElement>(null);
+  useLayoutEffect(() => {
+    if (selected) ref.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [selected]);
+  return (
+    <li
+      ref={ref}
+      id={id}
+      role="option"
+      aria-selected={selected}
+      aria-keyshortcuts={command.shortcut?.aria}
+      data-tone={command.tone}
+      className="palette-option"
+      onPointerMove={selected ? undefined : onPoint}
+      // Keep focus in the text field while the pointer picks.
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={onPick}
+    >
+      <span className="palette-icon" data-icon={command.icon} aria-hidden="true" />
+      <span className="palette-label">{command.group === 'threads' ? <bdi>{command.label}</bdi> : command.label}</span>
+      {command.shortcut && <Keys keys={command.shortcut.keys} />}
+    </li>
+  );
+}
+
+/** Key caps: Latin in both languages, in Pixelify Sans, always left to right. */
+export function Keys({ keys }: { keys: readonly string[] }) {
+  return (
+    <span className="keys" dir="ltr" lang="en">
+      {keys.map((key) => (
+        <kbd key={key}>{key}</kbd>
+      ))}
+    </span>
+  );
+}
+
+function Hint({ keys, word }: { keys: readonly string[]; word: string }) {
+  return (
+    <span className="palette-hint">
+      <Keys keys={keys} />
+      {word}
+    </span>
+  );
+}

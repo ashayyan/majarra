@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useId, useState } from 'react';
 import { listThreads, type MajarraBridge, type ThreadSummary } from './bridge';
 import { useLocale, useT, type Locale } from './i18n';
 
@@ -26,6 +26,8 @@ interface ThreadListProps {
   selectedId?: string | null;
   /** Bump to read the list again (a thread was created or got a reply). */
   reloadKey?: number;
+  /** Each list read that succeeds, in rail order (UX-5: Ctrl+1..9 and the palette use it). */
+  onLoaded?: ((threads: readonly ThreadSummary[]) => void) | undefined;
 }
 
 function ThreadRow({ thread, locale }: { thread: ThreadSummary; locale: Locale }) {
@@ -41,7 +43,7 @@ function ThreadRow({ thread, locale }: { thread: ThreadSummary; locale: Locale }
   );
 }
 
-export function ThreadList({ bridge, onSelect, selectedId = null, reloadKey = 0 }: ThreadListProps) {
+export function ThreadList({ bridge, onSelect, selectedId = null, reloadKey = 0, onLoaded }: ThreadListProps) {
   const t = useT();
   const locale = useLocale();
   const headingId = useId();
@@ -49,12 +51,14 @@ export function ThreadList({ bridge, onSelect, selectedId = null, reloadKey = 0 
   // The answer is stored with the request it belongs to, so a new bridge or a retry
   // reads as loading until its own answer arrives (no setState inside the effect body).
   const [answer, setAnswer] = useState<{ bridge: MajarraBridge; attempt: number; state: State } | null>(null);
+  const loaded = useEffectEvent((threads: readonly ThreadSummary[]) => onLoaded?.(threads));
 
   useEffect(() => {
     if (!bridge) return;
     let live = true;
     void listThreads(bridge).then((result) => {
       if (!live) return;
+      if (result.ok) loaded(result.threads);
       setAnswer({
         bridge,
         attempt,

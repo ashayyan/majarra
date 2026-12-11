@@ -247,16 +247,14 @@ describe('Stop all bots (kill switch, UX.md §1.5)', () => {
   });
 });
 
-describe('command palette button (palette itself is UX-5)', () => {
-  it('is focusable, shows its shortcut, and says it is not ready', () => {
+describe('command palette button (UX-5)', () => {
+  it('opens the palette, shows its shortcut in key caps, and names it', () => {
     renderShell({}, 'en');
     const button = screen.getByRole('button', { name: /Commands/ });
     expect(button).toHaveTextContent('CtrlK');
-    // Ctrl+K is not bound until UX-5, so the button does not claim the shortcut yet.
-    expect(button).not.toHaveAttribute('aria-keyshortcuts');
-    expect(button).toHaveAttribute('aria-disabled', 'true');
-    expect(button).toHaveAccessibleDescription('The command palette comes in a later update.');
-    expect(button).not.toHaveAttribute('disabled');
+    expect(button).toHaveAttribute('aria-keyshortcuts', 'Control+K');
+    expect(button).not.toHaveAttribute('aria-disabled');
+    expect(button).toHaveAttribute('aria-expanded', 'false');
   });
 });
 

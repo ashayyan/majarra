@@ -96,9 +96,18 @@
   "budgetNear": "Near the cap: {percent}% of {cap}",
   "budgetNone": "No daily cap",
   "paletteOpen": "Commands",
-  "paletteShortcut": "Ctrl+K",
-  "paletteSoon": "The command palette comes in a later update.",
   "stopAll": "Stop all bots",
-  "stopAllShortcut": "Ctrl+Shift+.",
-  "botTitle": "{name}: {state}"
+  "botTitle": "{name}: {state}",
+  "paletteTitle": "Commands",
+  "palettePlaceholder": "Where to? Type to search",
+  "paletteActions": "Actions",
+  "paletteEmpty": "Nothing matches “{query}”. Try another word.",
+  "paletteCount": "Results: {count}",
+  "paletteHintMove": "move",
+  "paletteHintRun": "run",
+  "paletteHintClose": "close",
+  "cmdFocusComposer": "Go to the message box",
+  "cmdThemeLight": "Switch to light mode",
+  "cmdThemeDark": "Switch to dark mode",
+  "cmdLanguage": "Switch language to {language}"
 }

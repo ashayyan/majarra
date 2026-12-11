@@ -96,9 +96,18 @@
   "budgetNear": "قريب من الحد: {percent}٪ من {cap}",
   "budgetNone": "بلا حد يومي",
   "paletteOpen": "الأوامر",
-  "paletteShortcut": "Ctrl+K",
-  "paletteSoon": "لوحة الأوامر تجي في تحديث قادم.",
   "stopAll": "أوقف كل البوتات",
-  "stopAllShortcut": "Ctrl+Shift+.",
-  "botTitle": "{name}: {state}"
+  "botTitle": "{name}: {state}",
+  "paletteTitle": "الأوامر",
+  "palettePlaceholder": "وين نروح؟ اكتب للبحث",
+  "paletteActions": "إجراءات",
+  "paletteEmpty": "ما فيه شيء يطابق «{query}». جرّب كلمة ثانية.",
+  "paletteCount": "النتائج: {count}",
+  "paletteHintMove": "تنقّل",
+  "paletteHintRun": "نفّذ",
+  "paletteHintClose": "إغلاق",
+  "cmdFocusComposer": "انتقل إلى مربع الرسالة",
+  "cmdThemeLight": "بدّل إلى الوضع الفاتح",
+  "cmdThemeDark": "بدّل إلى الوضع الداكن",
+  "cmdLanguage": "بدّل اللغة إلى {language}"
 }

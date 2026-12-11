@@ -1,0 +1,35 @@
+import { useEffect, useEffectEvent } from 'react';
+import { contextFor, resolveKey, THREAD_SCOPE, THREAD_SCOPE_ATTR, type KeyAction } from './keymap';
+
+/** Any open modal dialog (today the palette) takes the keyboard; only the kill switch gets past it. */
+const modalOpen = () => document.querySelector('[role="dialog"][aria-modal="true"]') !== null;
+
+/**
+ * Binds the keymap to the window. `onAction` returns false when it could not act (Ctrl+7 with
+ * three threads), so the key keeps its default.
+ */
+export function useKeymap(onAction: (action: KeyAction) => boolean): void {
+  const act = useEffectEvent(onAction);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
+      const action = resolveKey(e, contextFor(e.target, modalOpen()));
+      if (action && act(action)) e.preventDefault();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+}
+
+/** Props for the element that holds the thread, so Esc there cancels the run. */
+export const threadScope = { [THREAD_SCOPE_ATTR]: THREAD_SCOPE } as const;
+
+/**
+ * Put the cursor in the message box. The composer belongs to the chat view; it is found through
+ * the thread scope so the chat view needs no extra wiring. False when there is none.
+ */
+export function focusComposer(): boolean {
+  const box = document.querySelector<HTMLElement>(`[${THREAD_SCOPE_ATTR}="${THREAD_SCOPE}"] textarea`);
+  box?.focus();
+  return box !== null;
+}

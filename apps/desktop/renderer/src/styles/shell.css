@@ -619,8 +619,8 @@
   }
 }
 
-.shell--compact .palette-label,
-.shell--narrow .palette-label {
+.shell--compact .btn-palette-label,
+.shell--narrow .btn-palette-label {
   position: absolute;
   inline-size: 1px;
   block-size: 1px;

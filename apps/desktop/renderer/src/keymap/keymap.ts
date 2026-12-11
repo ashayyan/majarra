@@ -1,0 +1,101 @@
+/**
+ * Keymap (UX-5, docs/UX.md §1.7): the one table of app-wide shortcuts.
+ *
+ * - Ctrl+K           command palette
+ * - Ctrl+1..9        n-th thread in the rail
+ * - Ctrl+N           new chat
+ * - Ctrl+Shift+.     stop all bots (the kill switch: works even with a dialog open)
+ * - Esc              cancel the running turn, only while the thread has focus and no dialog is open
+ *
+ * Keys are matched on event.code (the physical key), so they work the same on the Arabic layout,
+ * where K types ن and the digits may be ٠-٩. Plain keys other than Esc are never bound, so typing
+ * in a text field is never taken over; Ctrl combos work everywhere.
+ */
+
+export type KeyAction =
+  | { type: 'palette' }
+  | { type: 'thread'; index: number }
+  | { type: 'newChat' }
+  | { type: 'stopAll' }
+  | { type: 'cancelRun' };
+
+/** The parts of a KeyboardEvent the keymap reads. */
+export interface KeyLike {
+  code: string;
+  key: string;
+  ctrlKey: boolean;
+  shiftKey: boolean;
+  altKey: boolean;
+  metaKey: boolean;
+  isComposing: boolean;
+}
+
+export interface KeyContext {
+  /** A modal dialog (the palette) is open: it handles its own keys. */
+  modalOpen: boolean;
+  /** Focus is inside the thread (messages or composer). */
+  inThread: boolean;
+}
+
+/** A shortcut as shown on key caps (Latin in both languages) and as aria-keyshortcuts. */
+export interface Shortcut {
+  keys: readonly string[];
+  aria: string;
+}
+
+export const SHORTCUTS = {
+  palette: { keys: ['Ctrl', 'K'], aria: 'Control+K' },
+  newChat: { keys: ['Ctrl', 'N'], aria: 'Control+N' },
+  stopAll: { keys: ['Ctrl', 'Shift', '.'], aria: 'Control+Shift+Period' },
+  cancelRun: { keys: ['Esc'], aria: 'Escape' },
+} as const satisfies Record<string, Shortcut>;
+
+/** Rail threads reachable by Ctrl+digit. */
+export const THREAD_KEYS = 9;
+
+/** Ctrl+(index+1) for the first nine threads, null after. */
+export function threadShortcut(index: number): Shortcut | null {
+  if (!Number.isInteger(index) || index < 0 || index >= THREAD_KEYS) return null;
+  const digit = String(index + 1);
+  return { keys: ['Ctrl', digit], aria: `Control+${digit}` };
+}
+
+const DIGIT = /^(?:Digit|Numpad)([1-9])$/;
+
+const only = (e: KeyLike, mods: { ctrl: boolean; shift: boolean }) =>
+  e.ctrlKey === mods.ctrl && e.shiftKey === mods.shift && !e.altKey && !e.metaKey;
+
+export function resolveKey(e: KeyLike, ctx: KeyContext): KeyAction | null {
+  if (e.isComposing) return null;
+
+  // The kill switch is never blocked.
+  if (only(e, { ctrl: true, shift: true }) && e.code === 'Period') return { type: 'stopAll' };
+  if (ctx.modalOpen) return null;
+
+  if (only(e, { ctrl: true, shift: false })) {
+    if (e.code === 'KeyK') return { type: 'palette' };
+    if (e.code === 'KeyN') return { type: 'newChat' };
+    const digit = DIGIT.exec(e.code);
+    if (digit) return { type: 'thread', index: Number(digit[1]) - 1 };
+    return null;
+  }
+
+  if (only(e, { ctrl: false, shift: false }) && e.code === 'Escape' && ctx.inThread) return { type: 'cancelRun' };
+  return null;
+}
+
+/** Marks the thread region; Esc cancels only from inside it. */
+export const THREAD_SCOPE_ATTR = 'data-keymap-scope';
+export const THREAD_SCOPE = 'thread';
+
+export function contextFor(target: EventTarget | null, modalOpen: boolean): KeyContext {
+  const el = target instanceof Element ? target : null;
+  return { modalOpen, inThread: Boolean(el?.closest(`[${THREAD_SCOPE_ATTR}="${THREAD_SCOPE}"]`)) };
+}
+
+/** Keys the palette itself answers to, as its footer shows them. */
+export const PALETTE_KEYS = {
+  move: ['↑', '↓'],
+  run: ['Enter'],
+  close: SHORTCUTS.cancelRun.keys,
+} as const;
