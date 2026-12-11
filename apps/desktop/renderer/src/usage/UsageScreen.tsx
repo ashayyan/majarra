@@ -9,6 +9,7 @@ import { RECONCILIATIONS, type Reconciliation, type UsageDayView, type UsageRunV
 import {
   barHeights,
   chartTakeaway,
+  enginePlanUnitsLines,
   formatCount,
   formatDayCost,
   formatDayLong,
@@ -16,7 +17,9 @@ import {
   formatMetric,
   formatRunCost,
   formatRunTime,
+  markEstimate,
   metricOf,
+  planUnitsText,
   runsOnDay,
   type UsageMetric,
 } from './format';
@@ -142,8 +145,13 @@ function TodayPanel({ today, todayRow }: { today: TodayUsage; todayRow: UsageDay
       </h3>
       <div className="usage-stat usage-stat--main">
         <span className="usage-stat-label">{t('usageTodayCost')}</span>
-        <data className="num-pixel num-pixel--main" dir="ltr" value={String(today.costUsd)}>
-          {formatUsd(today.costUsd)}
+        <data
+          className="num-pixel num-pixel--main"
+          dir="ltr"
+          value={String(today.costUsd)}
+          data-cost-estimated={today.costEstimated ? 'true' : undefined}
+        >
+          {markEstimate(formatUsd(today.costUsd), today.costEstimated === true)}
         </data>
       </div>
       <div className="usage-stat">
@@ -163,6 +171,24 @@ function TodayPanel({ today, todayRow }: { today: TodayUsage; todayRow: UsageDay
         <p className="usage-today-note sand small">
           {fillTemplate(t('usageBackground'), { cost: formatDayCost(background) })}
         </p>
+      )}
+      {today.costEstimated && <p className="usage-today-note sand small">{t('usageTodayEstimated')}</p>}
+      {(today.uncostedRuns ?? 0) > 0 && (
+        <p className="usage-today-note sand small" data-uncosted={today.uncostedRuns}>
+          {fillTemplate(t('usageUncosted'), { n: formatCount(today.uncostedRuns ?? 0, locale) })}
+        </p>
+      )}
+      {today.planUnits && today.planUnits.length > 0 && (
+        <div className="usage-today-note sand small" data-plan-units>
+          <span>{t('usagePlanUnitsTitle')}</span>
+          <ul className="usage-plan-units">
+            {enginePlanUnitsLines(today.planUnits, locale).map((line) => (
+              <li key={line}>
+                <bdi>{line}</bdi>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
     </div>
   );
@@ -444,7 +470,10 @@ function RunsTable({ day, runs }: { day: string; runs: readonly UsageRunView[] }
           </thead>
           <tbody>
             {runs.map((run) => {
-              const cost = formatRunCost(run.costUsd);
+              // P3-B11: unknown shows as not reported, never $0; an estimate carries its mark.
+              const cost =
+                run.costStatus === 'unknown' ? null : markEstimate(formatRunCost(run.costUsd) ?? '', run.costStatus === 'estimated');
+              const units = run.planUnits.length > 0 ? planUnitsText(run.planUnits, locale) : null;
               return (
                 <tr key={run.runId}>
                   <td className="usage-time">
@@ -474,8 +503,19 @@ function RunsTable({ day, runs }: { day: string; runs: readonly UsageRunView[] }
                   <td className="num">{formatCount(run.outputTokens, locale)}</td>
                   <td className="num">{formatCount(run.cacheReadTokens, locale)}</td>
                   <td className="num">{formatCount(run.cacheWriteTokens, locale)}</td>
-                  <td className="num" dir={cost === null ? undefined : 'ltr'}>
+                  <td
+                    className="num"
+                    dir={cost === null ? undefined : 'ltr'}
+                    data-cost-status={run.costStatus}
+                    title={run.costStatus === 'estimated' ? t('costEstimatedHint') : undefined}
+                  >
                     {cost ?? notReported}
+                    {run.costStatus === 'estimated' && <span className="sr-only"> {t('costEstimatedWord')}</span>}
+                    {units !== null && (
+                      <span className="usage-run-units">
+                        <bdi>{units}</bdi>
+                      </span>
+                    )}
                   </td>
                   <td>
                     <CheckBadge check={run.reconciliation} />

@@ -65,7 +65,12 @@ export function replyChips(meta: ReplyMeta, locale: Locale): Chip[] {
     chips.push({ kind: 'tokens', text: fillTemplate(template, { n: formatTokens(meta.tokens) }), label: translate(locale, 'chipTokensLabel') });
   }
   if (known(meta.costUsd)) {
-    chips.push({ kind: 'cost', text: formatCost(meta.costUsd), label: translate(locale, 'chipCostLabel') });
+    // P3-B11: an estimate is marked, so it never reads as the engine's bill.
+    chips.push(
+      meta.costEstimated
+        ? { kind: 'cost', text: `≈${formatCost(meta.costUsd)}`, label: translate(locale, 'chipCostEstimatedLabel') }
+        : { kind: 'cost', text: formatCost(meta.costUsd), label: translate(locale, 'chipCostLabel') },
+    );
   }
   if (known(meta.ms)) {
     chips.push({ kind: 'time', text: formatLatency(meta.ms, locale), label: translate(locale, 'chipTimeLabel') });

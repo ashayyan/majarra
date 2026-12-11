@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import { parseEngineEvent } from '@majarra/shared';
+import { parseEngineEvent, type PlanUnit } from '@majarra/shared';
 import type { EngineAdapter, EngineRunRequest } from '../engines/types.js';
 import { patternRedactor, type Redactor } from '../secrets/redact.js';
 
@@ -415,13 +415,15 @@ export class BackgroundQueue implements BackgroundScheduler {
     cacheReadTokens?: number | undefined;
     cacheWriteTokens?: number | undefined;
     costUsd?: number | undefined;
+    costEstimated?: true | undefined;
+    planUnits?: { unit: PlanUnit; amount: number } | undefined;
   }): void {
     if (this.#closed || this.#engine === null) return;
     this.#db
       .prepare(
         `INSERT INTO usage_event (id, run_id, bot_id, engine, model, source, input_tokens, output_tokens,
-           cache_read_tokens, cache_write_tokens, cost_usd, created_at, purpose)
-         VALUES (?, NULL, NULL, ?, ?, 'result', ?, ?, ?, ?, ?, ?, 'background')`,
+           cache_read_tokens, cache_write_tokens, cost_usd, created_at, purpose, cost_estimated, plan_unit, plan_units)
+         VALUES (?, NULL, NULL, ?, ?, 'result', ?, ?, ?, ?, ?, ?, 'background', ?, ?, ?)`,
       )
       .run(
         this.#newId(),
@@ -433,6 +435,9 @@ export class BackgroundQueue implements BackgroundScheduler {
         event.cacheWriteTokens ?? 0,
         event.costUsd ?? null,
         this.#now().toISOString(),
+        event.costUsd !== undefined && event.costEstimated === true ? 1 : 0,
+        event.planUnits?.unit ?? null,
+        event.planUnits?.amount ?? null,
       );
     try {
       this.#onUsage?.();

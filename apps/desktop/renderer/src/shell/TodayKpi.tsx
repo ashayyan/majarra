@@ -2,6 +2,7 @@ import { useId } from 'react';
 import { useT } from '../i18n';
 import { PixelIcon } from '../sprites';
 import { BUDGET_CELLS, budgetUse, fillTemplate, formatTokens, formatUsd, type TodayUsage } from '../galaxy/model';
+import { markEstimate } from '../usage/format';
 
 /**
  * Today's tokens and cost in Jersey 10 at 24 px (the secondary size: never smaller, BRAND.md §4),
@@ -23,9 +24,17 @@ export function TodayKpi({ today, onOpen, open = false }: { today: TodayUsage; o
       </div>
       <div className="kpi-stat">
         <span className="kpi-stat-label">{t('kpiCost')}</span>
-        <data className="num-pixel num-pixel--secondary" dir="ltr" value={String(today.costUsd)}>
-          {formatUsd(today.costUsd)}
+        {/* P3-B11: a total with estimates in it is marked, never shown as the exact bill. */}
+        <data
+          className="num-pixel num-pixel--secondary"
+          dir="ltr"
+          value={String(today.costUsd)}
+          title={today.costEstimated ? t('usageTodayEstimated') : undefined}
+          data-cost-estimated={today.costEstimated ? 'true' : undefined}
+        >
+          {markEstimate(formatUsd(today.costUsd), today.costEstimated === true)}
         </data>
+        {today.costEstimated && <span className="sr-only">{t('usageTodayEstimated')}</span>}
       </div>
       <BudgetBar today={today} />
       {/* P1-F3: the whole tile opens the usage screen; the button's hit area covers the tile (CSS). */}

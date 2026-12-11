@@ -35,6 +35,10 @@ export interface UsageTotals {
   cacheTokens: number;
   /** null until an engine reports a cost. */
   costUsd: number | null;
+  /** P3-B11: part of costUsd is the engine's own estimate. */
+  costEstimated: boolean;
+  /** P3-B11: plan units so far, one entry per unit, in the order they arrived. */
+  planUnits: readonly { unit: 'premium_request' | 'acu' | 'credit'; amount: number }[];
 }
 
 export interface RunActivity {
@@ -92,6 +96,16 @@ function closeOpen(steps: readonly ActivityStep[], at: number | undefined, keep?
   );
 }
 
+function addPlanUnits(
+  list: UsageTotals['planUnits'],
+  add: { unit: 'premium_request' | 'acu' | 'credit'; amount: number } | undefined,
+): UsageTotals['planUnits'] {
+  if (!add) return list;
+  const at = list.findIndex((u) => u.unit === add.unit);
+  if (at < 0) return [...list, { unit: add.unit, amount: add.amount }];
+  return list.map((u, i) => (i === at ? { unit: u.unit, amount: Math.round((u.amount + add.amount) * 1e6) / 1e6 } : u));
+}
+
 function addUsage(usage: UsageTotals | null, e: Extract<RunEvent, { type: 'usage' }>): UsageTotals {
   const cost = typeof e.costUsd === 'number' ? (usage?.costUsd ?? 0) + e.costUsd : (usage?.costUsd ?? null);
   return {
@@ -99,6 +113,8 @@ function addUsage(usage: UsageTotals | null, e: Extract<RunEvent, { type: 'usage
     outputTokens: (usage?.outputTokens ?? 0) + e.outputTokens,
     cacheTokens: (usage?.cacheTokens ?? 0) + (e.cacheReadTokens ?? 0) + (e.cacheWriteTokens ?? 0),
     costUsd: cost,
+    costEstimated: (usage?.costEstimated ?? false) || (typeof e.costUsd === 'number' && e.costEstimated === true),
+    planUnits: addPlanUnits(usage?.planUnits ?? [], e.planUnits),
   };
 }
 

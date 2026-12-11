@@ -84,6 +84,10 @@ export type RunEvent = Envelope &
         cacheWriteTokens?: number;
         /** Only some engines report it; a reply without it shows no cost chip. */
         costUsd?: number;
+        /** P3-B11: costUsd is the engine's own estimate; the chip marks it. */
+        costEstimated?: true;
+        /** P3-B11: plan units the turn used (premium requests, ACUs, credits). */
+        planUnits?: { unit: 'premium_request' | 'acu' | 'credit'; amount: number };
       }
     | {
         type: 'result';
@@ -122,6 +126,8 @@ export interface ToolEntry {
 export interface ReplyMeta {
   tokens?: number;
   costUsd?: number;
+  /** P3-B11: part of costUsd is an estimate, so the chip marks it. */
+  costEstimated?: true;
   /** From the prompt going out to the end of the reply, in ms. */
   ms?: number;
 }
@@ -175,7 +181,7 @@ export interface RunState {
   pending: ReadonlyMap<number, RunEvent>;
   tools: readonly ToolEntry[];
   /** Sum of the run's usage events; null until one arrives. */
-  usage: { tokens: number; costUsd: number | null } | null;
+  usage: { tokens: number; costUsd: number | null; costEstimated?: true } | null;
   /** performance.now() when the prompt went out, when the view passed it. */
   startedAt: number | null;
   /** The prompt that started this run: its user message id. */
@@ -325,7 +331,10 @@ function measured(run: RunState, end: RunEvent, at: number | undefined): ReplyMe
   const meta: ReplyMeta = {};
   if (run.usage) {
     meta.tokens = run.usage.tokens;
-    if (run.usage.costUsd !== null) meta.costUsd = run.usage.costUsd;
+    if (run.usage.costUsd !== null) {
+      meta.costUsd = run.usage.costUsd;
+      if (run.usage.costEstimated) meta.costEstimated = true;
+    }
   }
   // Only a completed reply is timed: a cancelled or failed one has no meaningful reply time.
   if (end.type === 'result' && end.status === 'completed' && run.startedAt !== null && at !== undefined) {
@@ -409,7 +418,8 @@ function addUsage(usage: RunState['usage'], e: RunEvent): RunState['usage'] {
   if (e.type !== 'usage') return usage;
   const tokens = (usage?.tokens ?? 0) + e.inputTokens + e.outputTokens;
   const cost = typeof e.costUsd === 'number' ? (usage?.costUsd ?? 0) + e.costUsd : (usage?.costUsd ?? null);
-  return { tokens, costUsd: cost };
+  const estimated = usage?.costEstimated === true || (typeof e.costUsd === 'number' && e.costEstimated === true);
+  return { tokens, costUsd: cost, ...(estimated && { costEstimated: true as const }) };
 }
 
 /**

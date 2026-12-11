@@ -20,7 +20,14 @@ const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1,
 
 const template = Object.values(sampleUsage(['t'], now).runs)[0]?.[0] as UsageRun;
 let n = 0;
-const run = (over: Partial<UsageRun>): UsageRun => ({ ...template, runId: `run-${++n}`, startedAt: today, ...over });
+// A run with no cost is `unknown` (P3-B11): main never sends a reported cost of null.
+const run = (over: Partial<UsageRun>): UsageRun => ({
+  ...template,
+  runId: `run-${++n}`,
+  startedAt: today,
+  costStatus: over.costUsd === null ? 'unknown' : 'reported',
+  ...over,
+});
 
 const thread = (id: string, over: Partial<ThreadSummary> = {}): ThreadSummary => ({
   id,

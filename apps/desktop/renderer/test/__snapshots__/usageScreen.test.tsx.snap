@@ -2067,6 +2067,7 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
               </td>
               <td
                 class="num"
+                data-cost-status="reported"
                 dir="ltr"
               >
                 $0.033
@@ -2140,6 +2141,7 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
               </td>
               <td
                 class="num"
+                data-cost-status="reported"
                 dir="ltr"
               >
                 $0.031
@@ -2213,6 +2215,7 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
               </td>
               <td
                 class="num"
+                data-cost-status="reported"
                 dir="ltr"
               >
                 $0.028
@@ -4414,6 +4417,7 @@ exports[`UsageScreen > matches the snapshot (light) 1`] = `
               </td>
               <td
                 class="num"
+                data-cost-status="reported"
                 dir="ltr"
               >
                 $0.033
@@ -4487,6 +4491,7 @@ exports[`UsageScreen > matches the snapshot (light) 1`] = `
               </td>
               <td
                 class="num"
+                data-cost-status="reported"
                 dir="ltr"
               >
                 $0.031
@@ -4560,6 +4565,7 @@ exports[`UsageScreen > matches the snapshot (light) 1`] = `
               </td>
               <td
                 class="num"
+                data-cost-status="reported"
                 dir="ltr"
               >
                 $0.028

@@ -861,5 +861,15 @@
   "catCommunity": "Community",
   "catConnectName": "Connect {name}",
   "catShowMore": "Show more",
-  "catLoadingMore": "Loading more…"
+  "catLoadingMore": "Loading more…",
+  "chipCostEstimatedLabel": "Estimated cost",
+  "costEstimatedWord": "estimate",
+  "costEstimatedHint": "An estimate, not the engine's own bill",
+  "runPanelPlanUse": "Plan use",
+  "planUnitPremiumRequests": "Premium requests",
+  "planUnitAcus": "ACUs",
+  "planUnitCredits": "Credits",
+  "usageTodayEstimated": "Part of this total is an estimate.",
+  "usageUncosted": "Runs today with no cost reported: {n}. They are not in this total.",
+  "usagePlanUnitsTitle": "Plan use today"
 }

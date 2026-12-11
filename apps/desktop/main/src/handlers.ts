@@ -64,6 +64,7 @@ import {
   type PendingApproval,
   type UsageDay,
   type UsageRun,
+  type UsageToday,
   connectionViewSchema,
   type ConnectionView,
   catalogueEntryViewSchema,
@@ -250,11 +251,25 @@ function usageHandlers(
   }
   return {
     'usage.today': async () => {
-      const { tokens, costUsd, backgroundCostUsd, capUsd } = usage.today();
-      return usageTodaySchema.parse({ tokens, costUsd, backgroundCostUsd, capUsd });
+      return usageTodaySchema.parse(pickUsageToday(usage.today()));
     },
     'usage.runs': async ({ threadId }) => ({ runs: usage.runs(threadId).flatMap((r) => safeUsageRun(r)) }),
     'usage.daily': async ({ days }) => ({ days: usage.daily(days).flatMap((d) => safeUsageDay(d)) }),
+  };
+}
+
+/** Today's totals, field by field (P3-B11 adds how far the cost can be trusted and plan units). */
+export function pickUsageToday(t: UsageToday): UsageToday {
+  return {
+    tokens: t.tokens,
+    costUsd: t.costUsd,
+    backgroundCostUsd: t.backgroundCostUsd,
+    capUsd: t.capUsd,
+    ...(t.costEstimated !== undefined && { costEstimated: t.costEstimated }),
+    ...(t.uncostedRuns !== undefined && { uncostedRuns: t.uncostedRuns }),
+    ...(t.planUnits !== undefined && {
+      planUnits: t.planUnits.map((u) => ({ engine: u.engine, unit: u.unit, amount: u.amount })),
+    }),
   };
 }
 
@@ -277,6 +292,8 @@ function safeUsageRun(r: UsageRun): UsageRun[] {
     costSource: r.costSource,
     otelCostUsd: r.otelCostUsd,
     reconciliation: r.reconciliation,
+    ...(r.costStatus !== undefined && { costStatus: r.costStatus }),
+    ...(r.planUnits !== undefined && { planUnits: r.planUnits.map((u) => ({ unit: u.unit, amount: u.amount })) }),
   });
   return parsed.success ? [parsed.data] : [];
 }
@@ -292,6 +309,8 @@ function safeUsageDay(d: UsageDay): UsageDay[] {
     costUsd: d.costUsd,
     backgroundCostUsd: d.backgroundCostUsd,
     runs: d.runs,
+    ...(d.costEstimated !== undefined && { costEstimated: d.costEstimated }),
+    ...(d.uncostedRuns !== undefined && { uncostedRuns: d.uncostedRuns }),
   });
   return parsed.success ? [parsed.data] : [];
 }
