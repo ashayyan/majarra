@@ -188,6 +188,20 @@ export {
 } from './policy/approval-policy.js';
 export { classifyConnectorTool, connectorTool, toolWords, type ConnectorKind } from './policy/connector-policy.js';
 export {
+  CATALOGUE_CATEGORIES,
+  CatalogueError,
+  VETTED,
+  mergeCatalogue,
+  readRegistryPage,
+  trustsHints,
+  vettedFor,
+  type CatalogueCategory,
+  type CatalogueEntry,
+  type CatalogueErrorCode,
+  type CatalogueTier,
+} from './mcp/catalogue/catalogue.js';
+export { REGISTRY_BASE_URL, RegistryClient, type RegistryListOptions } from './mcp/catalogue/registry-client.js';
+export {
   BACKGROUND_DAILY_CAP_USD,
   BACKGROUND_JOB_TIMEOUT_MS,
   BACKGROUND_MAX_QUEUED,
