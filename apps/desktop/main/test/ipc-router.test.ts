@@ -116,7 +116,7 @@ describe('createIpcDispatcher', () => {
     });
     for (const [channel, payload] of [
       ['bot.create', { name: 'x', avatar: 'moon' }],
-      ['bot.create', { name: 'x', avatar: 'sky', engine: 'codex' }],
+      ['bot.create', { name: 'x', avatar: 'sky', engine: 'grok' }],
       ['bot.update', { botId: THREAD }],
       ['bot.get', { botId: 'bot-general' }],
       ['bot.delete', { botId: THREAD, force: true }],

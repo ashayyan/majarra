@@ -22,8 +22,10 @@ export const ACP_BOT_ENGINES: Readonly<Record<string, string>> = Object.freeze({
 const NATIVE: Readonly<Record<string, EnginePolicy>> = Object.freeze({
   // The engine Majarra was built on: chat and routines. D28 still asks Anthropic before release.
   claude: { engine: 'claude', acpAgentId: null, termsChecked: true, allowUnattended: true, allowedModels: null },
-  // Its adapter exists (P3-B1) but is not wired into the app yet, so no bot may run on it.
-  codex: { engine: 'codex', acpAgentId: null, termsChecked: false, allowUnattended: false, allowedModels: null },
+  // The person's own Codex CLI, signed in by them (RESEARCH 1.2): OpenAI allows ChatGPT sign-in in
+  // local apps, never in a hosted or commercial service, so the desktop app may drive it and a
+  // hosted runtime must use API keys. Chat only until that is confirmed for scheduled runs.
+  codex: { engine: 'codex', acpAgentId: null, termsChecked: true, allowUnattended: false, allowedModels: null },
 });
 
 export function enginePolicy(engine: string): EnginePolicy | undefined {

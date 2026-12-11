@@ -176,12 +176,12 @@ describe('BotStore.delete', () => {
 });
 
 describe('BotStore engines (D26, P3-B9)', () => {
-  it('a bot may run on Copilot; Codex is not offered until its adapter is wired', () => {
+  it('a bot may run on Copilot or Codex; an unknown engine is refused', () => {
     const copilot = bots.create({ name: 'c', avatar: 'sky', engine: 'copilot', model: 'gpt-5' });
     expect(copilot.engine).toBe('copilot');
     expect(new ThreadStore(db).create({ title: 't', botId: copilot.id }) && bots.get(copilot.id)?.engine).toBe('copilot');
-    expect(codeOf(() => bots.create({ name: 'x', avatar: 'sky', engine: 'codex' as 'claude' }))).toBe('BOT_INVALID');
-    expect(codeOf(() => bots.update(copilot.id, { engine: 'codex' as 'claude' }))).toBe('BOT_INVALID');
+    expect(codeOf(() => bots.create({ name: 'x', avatar: 'sky', engine: 'grok' as 'claude' }))).toBe('BOT_INVALID');
+    expect(bots.update(copilot.id, { engine: 'codex' }).engine).toBe('codex');
     expect(bots.update(copilot.id, { engine: 'claude' }).engine).toBe('claude');
   });
 });

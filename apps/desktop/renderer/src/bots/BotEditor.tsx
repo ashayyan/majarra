@@ -43,7 +43,19 @@ export const PLANET_NAME: Readonly<Record<BotAvatar, MessageKey>> = {
 };
 
 /** Product names: the same in every language. */
-const ENGINE_NAME: Readonly<Record<BotEngineChoice, string>> = { claude: 'Claude Code', copilot: 'GitHub Copilot' };
+const ENGINE_NAME: Readonly<Record<BotEngineChoice, string>> = { claude: 'Claude Code', codex: 'Codex', copilot: 'GitHub Copilot' };
+
+/** What the model field says on each engine: Claude has aliases; the others take their default or a typed id. */
+const MODEL_HINT: Readonly<Record<BotEngineChoice, MessageKey>> = {
+  claude: 'botModelHint',
+  codex: 'botModelHintCodex',
+  copilot: 'botModelHintCopilot',
+};
+const ENGINE_DEFAULT_MODEL: Readonly<Record<BotEngineChoice, MessageKey>> = {
+  claude: 'modelDefault',
+  codex: 'modelDefaultCodex',
+  copilot: 'modelDefaultCopilot',
+};
 
 const MODEL_LABEL: Readonly<Record<ModelChoice, MessageKey>> = {
   default: 'modelDefault',
@@ -479,7 +491,7 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat }: Bot
 
             <fieldset className="bot-field bot-choices">
               <legend className="field-label">{t('botModelLabel')}</legend>
-              <p className="field-hint">{t(draft.engine === 'copilot' ? 'botModelHintCopilot' : 'botModelHint')}</p>
+              <p className="field-hint">{t(MODEL_HINT[draft.engine])}</p>
               <div className="chip-row">
                 {modelChoicesFor(draft.engine).map((choice) => (
                   <Choice
@@ -489,7 +501,7 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat }: Bot
                     onChange={() => set('model', choice)}
                     lang={choice === 'default' || choice === 'other' ? undefined : 'en'}
                   >
-                    {t(choice === 'default' && draft.engine === 'copilot' ? 'modelDefaultCopilot' : MODEL_LABEL[choice])}
+                    {t(choice === 'default' ? ENGINE_DEFAULT_MODEL[draft.engine] : MODEL_LABEL[choice])}
                   </Choice>
                 ))}
               </div>

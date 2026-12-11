@@ -71,7 +71,8 @@ describe('P2-F2 bot draft', () => {
     expect(withEngine({ ...d, model: 'other', modelOther: 'gpt-5' }, 'copilot')).toMatchObject({ model: 'other', modelOther: 'gpt-5' });
     expect(patchFor(RESEARCHER, copilot)).toEqual({ engine: 'copilot' });
     expect(draftFor({ ...RESEARCHER, engine: 'copilot', model: 'haiku' })).toMatchObject({ engine: 'copilot', model: 'other', modelOther: 'haiku' });
-    expect(draftFor({ ...RESEARCHER, engine: 'codex' }).engine).toBe('claude');
+    expect(draftFor({ ...RESEARCHER, engine: 'codex', model: 'gpt-5.1-codex' })).toMatchObject({ engine: 'codex', model: 'other', modelOther: 'gpt-5.1-codex' });
+    expect(modelChoicesFor('codex')).toEqual(['default', 'other']);
   });
 
   it('gives a new bot the first planet colour no bot wears yet', () => {

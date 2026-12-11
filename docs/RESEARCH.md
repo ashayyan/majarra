@@ -43,6 +43,11 @@ Implication: local-only, free/open-source Majarra desktop can offer Codex sign-i
 hosted or paid Majarra offering must default to API keys. This is a product-surface
 constraint, not just a settings toggle. **[VERIFY with counsel before launch.]**
 
+Decision (2026-12-11, P3-B1 wiring): the desktop app drives the person's own installed Codex CLI
+(`codex app-server`), which they sign in to themselves with `codex login`; Majarra never sees a
+token (AC5). Bots may use it in chat. Routines may not (`allowUnattended: false`) until counsel
+confirms scheduled runs fit the allowance. Any hosted runtime (P10) uses API keys only.
+
 ### 1.3 Google Gemini — the path changed in June 2026
 
 Sources:

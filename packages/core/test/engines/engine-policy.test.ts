@@ -13,8 +13,10 @@ describe('engine policy (P3-B9)', () => {
     expect(checkEngineUse('copilot', { unattended: true })).toBe('ENGINE_NOT_UNATTENDED');
   });
 
-  it('Codex is not runnable until its adapter is wired, and an unknown engine is refused', () => {
-    expect(checkEngineUse('codex', {})).toBe('ENGINE_TERMS_NOT_CHECKED');
+  it('Codex runs in chat on the person\'s own CLI but not in routines; an unknown engine is refused', () => {
+    expect(enginePolicy('codex')).toMatchObject({ acpAgentId: null, termsChecked: true, allowUnattended: false });
+    expect(checkEngineUse('codex', { model: 'gpt-5.1-codex' })).toBeNull();
+    expect(checkEngineUse('codex', { unattended: true })).toBe('ENGINE_NOT_UNATTENDED');
     expect(checkEngineUse('grok', {})).toBe('ENGINE_UNKNOWN');
   });
 

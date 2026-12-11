@@ -170,6 +170,18 @@ describe('P2-F2 bot editor: create', () => {
     expect(calls(invoke, 'bot.create')[0]).toMatchObject({ engine: 'copilot', model: null });
   });
 
+  it('a bot can run on Codex with a model its ChatGPT plan offers', async () => {
+    const { user, dialog, invoke } = await openEditor();
+    await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Builder');
+    await user.click(within(within(dialog).getByRole('group', { name: 'Runs on' })).getByRole('radio', { name: 'Codex' }));
+    expect(within(dialog).getByRole('radio', { name: "Codex's default" })).toBeChecked();
+    expect(within(dialog).getByText('Leave the default, or type a model your ChatGPT plan offers in Codex.')).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('radio', { name: 'Another model' }));
+    await user.type(within(dialog).getByRole('textbox', { name: 'Model name' }), 'gpt-5.1-codex');
+    await user.click(within(dialog).getByRole('button', { name: 'Create bot' }));
+    expect(calls(invoke, 'bot.create')[0]).toMatchObject({ engine: 'codex', model: 'gpt-5.1-codex' });
+  });
+
   it('names the engine choice in Arabic', async () => {
     const { dialog } = await openEditor({ locale: 'ar' });
     const engines = within(dialog).getByRole('group', { name: 'يعمل على' });

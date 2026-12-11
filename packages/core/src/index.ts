@@ -57,6 +57,8 @@ export {
   type CodexStoredThread,
 } from './engines/codex/codex-state.js';
 export { codexFingerprint } from './engines/codex/codex-mapper.js';
+export { SqliteCodexState } from './engines/codex/sqlite-codex-state.js';
+export { createCodexBotEngine, type CodexBotEngineOptions } from './engines/codex/bot-engine.js';
 export type { CodexLogEntry } from './engines/codex/rpc.js';
 export { hasExited, killTree, waitForExit } from './engines/process-tree.js';
 export { buildClaudeArgs, type ClaudeArgsOptions } from './engines/claude/claude-args.js';
@@ -73,6 +75,7 @@ export {
 export { detectClaudeCli, detectInstalledClaude, type DetectInstalledOptions } from './engines/claude/detect-claude.js';
 export {
   resolveClaudeCommand,
+  resolveCliCommand,
   systemResolveDeps,
   type ClaudeCommand,
   type ResolveClaudeDeps,
