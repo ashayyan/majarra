@@ -6,6 +6,7 @@ import { secretRequestSchemas } from './secret.js';
 import { localeSchema } from './settings.js';
 import { usageRequestSchemas } from './usage.js';
 import type { IpcResponses } from './thread.js';
+import { THREAD_PAGE_MAX } from './tool.js';
 
 /** Upper bounds keep a misbehaving renderer from pushing huge payloads into main. */
 const MAX_TITLE = 200;
@@ -27,7 +28,15 @@ export const ipcRequestSchemas = {
   'thread.list': z.strictObject({}),
   // A thread may belong to a bot (P2-B1): its turns carry that bot's role prompt and model.
   'thread.create': z.strictObject({ title: z.string().trim().min(1).max(MAX_TITLE), botId: z.uuid().optional() }),
-  'thread.get': z.strictObject({ threadId }),
+  // One bounded page of history (P1.5-F2): the newest `limit` messages, or those just before the
+  // `before` message. A cursor needs a page size. Without either, the whole thread (main's callers).
+  'thread.get': z
+    .strictObject({
+      threadId,
+      limit: z.int().min(1).max(THREAD_PAGE_MAX).optional(),
+      before: z.uuid().optional(),
+    })
+    .refine((p) => p.before === undefined || p.limit !== undefined, { message: 'A cursor needs a page size' }),
   'thread.send': z.strictObject({
     threadId,
     // Must contain something besides whitespace; the text itself is kept as typed.
@@ -49,6 +58,8 @@ export const ipcRequestSchemas = {
   // The thread's approvals still waiting on the person (P1-B9), so the chat view can show their
   // cards again after a thread switch or reload. Only the thread id.
   'approval.listPending': z.strictObject({ threadId }),
+  // An opened tool row's full input (P1.5-F2). Only the tool run id from the history page.
+  'tool.get': z.strictObject({ toolRunId: z.uuid() }),
   // Kill switch (P1-B7): stop every run, background job and engine process. No arguments.
   'run.stopAll': z.strictObject({}),
   // Esc in a thread (P1-B7): cancel that thread's running turn. The renderer knows the thread,

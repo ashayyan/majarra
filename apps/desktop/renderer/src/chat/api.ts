@@ -1,5 +1,5 @@
 import type { MajarraBridge, PendingApproval } from '../bridge';
-import type { ChatMessage, EngineErrorCode, RunEvent } from './chatState';
+import type { ChatMessage, EngineErrorCode, RunEvent, ToolEntry } from './chatState';
 
 /** Same limit main applies to a thread title (thread.create). */
 export const TITLE_MAX = 60;
@@ -90,13 +90,41 @@ export interface LoadedThread {
   id: string;
   title: string;
   messages: ChatMessage[];
+  /** Older messages exist before this page (P1.5-F2). */
+  hasMore: boolean;
+}
+
+/** One history page (P1.5-F2): the newest `limit` messages, or those just before `before`. */
+export interface HistoryPage {
+  limit: number;
+  before?: string;
+}
+
+const TOOL_RUN_STATUSES = ['pending', 'approved', 'denied', 'done', 'error'];
+
+/** A stored tool row from a history page: name, target and status; the input is fetched on open. */
+function readStoredTool(v: unknown): ToolEntry | null {
+  if (!isRecord(v) || !isId(v.id) || !isText(v.name) || !TOOL_RUN_STATUSES.includes(v.status as string)) return null;
+  if (v.target !== null && !isText(v.target)) return null;
+  // done and approved (the engine reported no end) ran; error and pending (never decided) did not finish.
+  const state = v.status === 'done' || v.status === 'approved' ? 'done' : 'stopped';
+  return {
+    toolCallId: v.id,
+    name: v.name,
+    input: undefined,
+    state,
+    storedId: v.id,
+    target: v.target,
+    ...(v.status === 'denied' ? { denied: true } : {}),
+  };
 }
 
 export async function getThread(
   bridge: MajarraBridge,
   threadId: string,
+  page?: HistoryPage,
 ): Promise<{ ok: true; thread: LoadedThread } | { ok: false; code: string }> {
-  const r = await call(() => bridge.invoke('thread.get', { threadId }));
+  const r = await call(() => bridge.invoke('thread.get', page ? { threadId, ...page } : { threadId }));
   if (!r.ok) return r;
   if (r.data === null) return { ok: false, code: 'NOT_FOUND' };
   const d = r.data;
@@ -107,9 +135,29 @@ export async function getThread(
   for (const m of d.messages as unknown[]) {
     if (!isRecord(m) || !isId(m.id) || !isText(m.text)) return { ok: false, code: 'BAD_RESPONSE' };
     // Tool and system rows belong to P1-F2b; the chat view shows the conversation only.
-    if (m.role === 'user' || m.role === 'assistant') messages.push({ id: m.id, role: m.role, text: m.text });
+    if (m.role !== 'user' && m.role !== 'assistant') continue;
+    const message: ChatMessage = { id: m.id, role: m.role, text: m.text };
+    if (m.role === 'assistant' && m.tools !== undefined) {
+      if (!Array.isArray(m.tools)) return { ok: false, code: 'BAD_RESPONSE' };
+      const tools = (m.tools as unknown[]).map(readStoredTool);
+      if (tools.some((t) => t === null)) return { ok: false, code: 'BAD_RESPONSE' };
+      if (tools.length > 0) message.tools = tools as ToolEntry[];
+    }
+    messages.push(message);
   }
-  return { ok: true, thread: { id: d.id, title: d.title, messages } };
+  return { ok: true, thread: { id: d.id, title: d.title, messages, hasMore: d.hasMore === true } };
+}
+
+/** An opened stored tool row's full input (tool.get, P1.5-F2). Never throws. */
+export async function getToolDetail(
+  bridge: MajarraBridge,
+  toolRunId: string,
+): Promise<{ ok: true; input: string } | { ok: false; code: string }> {
+  const r = await call(() => bridge.invoke('tool.get', { toolRunId }));
+  if (!r.ok) return r;
+  if (r.data === null) return { ok: false, code: 'NOT_FOUND' };
+  if (!isRecord(r.data) || r.data.id !== toolRunId || !isText(r.data.input)) return { ok: false, code: 'BAD_RESPONSE' };
+  return { ok: true, input: r.data.input };
 }
 
 export async function createThread(

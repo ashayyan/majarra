@@ -179,3 +179,17 @@ export {
   type BotPatch,
   type BotTone,
 } from './bot.js';
+
+export {
+  THREAD_PAGE_MAX,
+  TOOL_INPUT_TEXT_MAX,
+  TOOL_RUN_STATUSES,
+  TOOL_TARGET_MAX,
+  toolDetailSchema,
+  toolInputText,
+  toolSummarySchema,
+  toolTarget,
+  type ToolDetail,
+  type ToolRunStatus,
+  type ToolSummary,
+} from './tool.js';

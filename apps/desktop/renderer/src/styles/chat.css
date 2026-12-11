@@ -28,6 +28,103 @@
   flex-direction: column;
   gap: var(--s-3);
   min-inline-size: 0;
+  /* P1.5-F2: the virtualized log keeps its own anchor when pages come in front or rows get
+     measured; the browser's anchoring would move it a second time. */
+  overflow-anchor: none;
+}
+
+/* P1.5-F2: the log, the older-history notice and the jump button share one box. */
+.chat-log-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+
+/* Stands in for the rows outside the window; its block size comes from the measured rows. */
+.chat-spacer {
+  flex: none;
+  pointer-events: none;
+}
+
+.chat-older {
+  position: absolute;
+  inset-block-start: var(--s-2);
+  inset-inline: 0;
+  margin-inline: auto;
+  inline-size: max-content;
+  max-inline-size: calc(100% - 2 * var(--s-3));
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  padding: var(--s-1) var(--s-3);
+  background: var(--raised);
+  border: 2px solid var(--line);
+  box-shadow: 0 4px 0 0 rgb(0 0 0 / 0.25);
+  z-index: 1;
+}
+
+.chat-older-text {
+  margin: 0;
+  font: 400 13px/1.4 var(--f-body);
+  color: var(--sand);
+}
+
+.chat-older .btn {
+  min-block-size: 32px;
+  font-size: 14px;
+}
+
+/* Jump to latest: a pixel tag at the foot of the log, the gold accent its only colour. */
+.chat-jump {
+  position: absolute;
+  inset-block-end: var(--s-3);
+  inset-inline: 0;
+  margin-inline: auto;
+  inline-size: max-content;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-block-size: 36px;
+  padding-inline: var(--s-3);
+  font-size: 14px;
+  color: var(--gold);
+  background: var(--raised);
+  border: 2px solid var(--gold);
+  box-shadow: 0 4px 0 0 rgb(0 0 0 / 0.3);
+  z-index: 1;
+  animation: chat-jump-in 120ms steps(3, end) both;
+}
+
+.chat-jump:hover {
+  background: var(--surface);
+}
+
+.chat-jump-icon {
+  transform: rotate(90deg);
+}
+
+@keyframes chat-jump-in {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-jump {
+    animation: none;
+  }
+}
+
+.tool-detail-note {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
 }
 
 .chat-row {

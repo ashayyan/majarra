@@ -23,6 +23,7 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'approval.listPending',
   'run.stopAll',
   'run.cancel',
+  'tool.get',
   'secret.put',
   'secret.delete',
   'secret.list',
@@ -40,6 +41,9 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'bot.update',
   'bot.delete',
 ] as const);
+
+/** Mirrors THREAD_PAGE_MAX in packages/shared/src/tool.ts: most messages one thread.get page holds. */
+export const THREAD_PAGE_MAX = 200;
 
 /** Mirrors SECRET_LABEL_PATTERN and MAX_SECRET_VALUE_BYTES in packages/shared/src/secret.ts. */
 export const SECRET_LABEL_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/;
@@ -70,7 +74,14 @@ export interface BridgeRequests {
   'engine.detect': Record<string, never>;
   'thread.list': Record<string, never>;
   'thread.create': { title: string };
-  'thread.get': { threadId: string };
+  /**
+   * A thread with its messages. With limit (1..THREAD_PAGE_MAX), one page of history (P1.5-F2): the
+   * newest `limit` messages, or those just before the `before` message id; hasMore says older ones exist.
+   * A stored reply lists its tools as { id, name, target, status }; tool.get has the input.
+   */
+  'thread.get': { threadId: string; limit?: number; before?: string };
+  /** An opened stored tool row's full input (P1.5-F2). Resolves { id, name, status, input } or null. */
+  'tool.get': { toolRunId: string };
   'thread.send': { threadId: string; text: string };
   'approval.decide': { approvalId: string; decision: 'approve' | 'deny' };
   'settings.getLocale': Record<string, never>;

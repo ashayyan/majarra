@@ -98,7 +98,8 @@ describe('tool row', () => {
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     expect(toggle).toHaveTextContent('pnpm test');
     expect(toggle).toHaveTextContent('Running');
-    expect(screen.getByText(/"command"/)).not.toBeVisible();
+    // P1.5-F2: the input is laid out only once the row is opened.
+    expect(screen.queryByText(/"command"/)).toBeNull();
   });
 
   it('opens and closes from the keyboard', async () => {

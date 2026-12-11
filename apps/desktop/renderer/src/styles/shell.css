@@ -577,9 +577,21 @@
   min-block-size: 320px;
 }
 
+.shell--wide .chat-log-wrap {
+  flex: 1 1 auto;
+  min-block-size: 0;
+}
+
 .shell--wide .chat-log {
   flex: 1 1 auto;
   min-block-size: 0;
+  overflow-y: auto;
+}
+
+/* Below 1024 the page scrolls, so the log gets its own bounded box: the virtualized log needs a
+   viewport to window against (P1.5-F2), or every row of a long thread would mount. */
+.shell:not(.shell--wide) .chat-log {
+  max-block-size: min(70vh, 48rem);
   overflow-y: auto;
 }
 

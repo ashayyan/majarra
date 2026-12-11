@@ -1,7 +1,8 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useT, type MessageKey } from '../i18n';
 import { PixelIcon, useReducedMotion } from '../sprites';
 import { toolInputText, toolKind, toolTarget } from './tools';
+import type { ToolDetails } from './toolDetails';
 
 /** What a tool row says about its step. waiting/denied come from the step's approval card. */
 export type ToolStatus = 'running' | 'done' | 'waiting' | 'denied' | 'stopped';
@@ -16,26 +17,61 @@ const STATUS_COPY: Record<ToolStatus, MessageKey> = {
 
 interface ToolRowProps {
   name: string;
+  /** A live row's input. A stored row has none here: `storedId` names it for tool.get. */
   input: unknown;
   status: ToolStatus;
+  /** Stored rows (P1.5-F2): the short target main read, and the tool run whose input opens on demand. */
+  target?: string | null | undefined;
+  storedId?: string | undefined;
+  /** The view's opened rows and fetched inputs, kept across the log's unmount and mount. */
+  details?: ToolDetails | undefined;
+  /** This row's id in `details`. */
+  detailKey?: string | undefined;
 }
+
+type Loaded = { state: 'loading' } | { state: 'failed' } | { state: 'ready'; text: string };
 
 /**
  * One tool call, collapsed to a line (UX-3): icon, tool name, short target and status in words.
  * The whole line is a disclosure button (aria-expanded), so Enter and Space open the full input.
+ * The input is laid out only while open; a stored row fetches it the first time it opens (P1.5-F2).
  */
-export function ToolRow({ name, input, status }: ToolRowProps) {
+export function ToolRow({ name, input, status, target: storedTarget, storedId, details, detailKey }: ToolRowProps) {
   const t = useT();
   const panelId = useId();
-  const [open, setOpen] = useState(false);
+  const key = detailKey ?? storedId;
+  const [open, setOpen] = useState(() => (key && details ? details.isOpen(key) : false));
+  const [loaded, setLoaded] = useState<Loaded>(() => {
+    const have = storedId && details ? details.read(storedId) : undefined;
+    return have === undefined ? { state: 'loading' } : { state: 'ready', text: have };
+  });
   const still = useReducedMotion();
   const panelRef = useRef<HTMLDivElement>(null);
   // An opened step shows its input in full, even at the foot of a scrolled log.
   useLayoutEffect(() => {
     if (open) panelRef.current?.scrollIntoView?.({ block: 'nearest' });
   }, [open]);
-  const target = toolTarget(input);
-  const detail = toolInputText(input);
+  const needsFetch = Boolean(open && storedId && details && loaded.state !== 'ready');
+  useEffect(() => {
+    if (!needsFetch || !storedId || !details) return;
+    let current = true;
+    void details.load(storedId).then((text) => {
+      if (current) setLoaded(text === null ? { state: 'failed' } : { state: 'ready', text });
+    });
+    return () => {
+      current = false;
+    };
+  }, [needsFetch, storedId, details]);
+
+  const target = storedId ? (storedTarget ?? null) : toolTarget(input);
+  const expandable = storedId ? true : input !== undefined && toolInputText(input) !== '';
+
+  const toggle = () => {
+    const next = !open;
+    if (key && details) details.setOpen(key, next);
+    if (next && loaded.state === 'failed') setLoaded({ state: 'loading' });
+    setOpen(next);
+  };
 
   const line = (
     <>
@@ -55,7 +91,7 @@ export function ToolRow({ name, input, status }: ToolRowProps) {
     </>
   );
 
-  if (!detail) {
+  if (!expandable) {
     return (
       <div className="tool-row" data-status={status}>
         <div className="tool-line">{line}</div>
@@ -63,23 +99,38 @@ export function ToolRow({ name, input, status }: ToolRowProps) {
     );
   }
 
+  let body: ReactNode = null;
+  if (open) {
+    const text = storedId ? (loaded.state === 'ready' ? loaded.text : null) : toolInputText(input);
+    body =
+      text !== null ? (
+        <>
+          <p className="tool-detail-label">{t('toolInput')}</p>
+          <pre dir="ltr" tabIndex={0} translate="no">
+            <code>{text}</code>
+          </pre>
+        </>
+      ) : (
+        <p className="tool-detail-note" role={loaded.state === 'failed' ? 'alert' : undefined}>
+          {t(loaded.state === 'failed' ? 'toolLoadFailed' : 'toolLoading')}
+        </p>
+      );
+  }
+
   return (
     <div className="tool-row" data-status={status} data-open={open ? 'true' : undefined}>
-      <button
-        type="button"
-        className="tool-line tool-toggle"
-        aria-expanded={open}
-        aria-controls={panelId}
-        onClick={() => setOpen((o) => !o)}
-      >
+      <button type="button" className="tool-line tool-toggle" aria-expanded={open} aria-controls={panelId} onClick={toggle}>
         {line}
         <PixelIcon name="chevron" className="tool-chevron" />
       </button>
-      <div id={panelId} ref={panelRef} className="tool-detail" hidden={!open}>
-        <p className="tool-detail-label">{t('toolInput')}</p>
-        <pre dir="ltr" tabIndex={0} translate="no">
-          <code>{detail}</code>
-        </pre>
+      <div
+        id={panelId}
+        ref={panelRef}
+        className="tool-detail"
+        hidden={!open}
+        aria-busy={open && storedId !== undefined && loaded.state === 'loading'}
+      >
+        {body}
       </div>
     </div>
   );

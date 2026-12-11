@@ -81,6 +81,7 @@ describe('mock bridge', () => {
       'approval.listPending',
       'run.stopAll',
       'run.cancel',
+      'tool.get',
       'secret.put',
       'secret.delete',
       'secret.list',
@@ -349,5 +350,52 @@ describe('mock bridge', () => {
   it('can be told to fail a channel', async () => {
     const bridge = createMockBridge({ fail: { 'thread.list': 'INTERNAL' } });
     await expect(bridge.invoke('thread.list', {})).resolves.toMatchObject({ ok: false, error: { code: 'INTERNAL' } });
+  });
+});
+
+describe('mock bridge history pages and tool details (P1.5-F2)', () => {
+  const thread = SAMPLE_THREADS[0] as (typeof SAMPLE_THREADS)[number];
+  const many = Array.from({ length: 250 }, (_, i) => ({ role: i % 2 ? ('assistant' as const) : ('user' as const), text: `m${i}` }));
+
+  it('answers the newest page and walks back with before, like main', async () => {
+    const bridge = createMockBridge({ threads: SAMPLE_THREADS, messages: { [thread.id]: many } });
+    const page = (await bridge.invoke('thread.get', { threadId: thread.id, limit: 100 })) as {
+      ok: true;
+      data: { messages: { id: string; text: string }[]; hasMore: boolean };
+    };
+    expect(page.data.hasMore).toBe(true);
+    expect(page.data.messages.map((m) => m.text)).toEqual(many.slice(150).map((m) => m.text));
+    const first = (page.data.messages[0] as { id: string }).id;
+    const older = (await bridge.invoke('thread.get', { threadId: thread.id, limit: 200, before: first })) as typeof page;
+    expect(older.data.hasMore).toBe(false);
+    expect(older.data.messages).toHaveLength(150);
+    const whole = (await bridge.invoke('thread.get', { threadId: thread.id })) as typeof page;
+    expect(whole.data).toMatchObject({ hasMore: false });
+    expect(whole.data.messages).toHaveLength(250);
+  });
+
+  it('lists a stored reply’s tools without input and hands the input over on tool.get', async () => {
+    const bridge = createMockBridge({
+      threads: SAMPLE_THREADS,
+      messages: {
+        [thread.id]: [
+          { role: 'user', text: 'run it' },
+          { role: 'assistant', text: 'done', tools: [{ name: 'Bash', input: { command: 'dir' }, status: 'done' }] },
+        ],
+      },
+    });
+    const got = (await bridge.invoke('thread.get', { threadId: thread.id, limit: 10 })) as {
+      ok: true;
+      data: { messages: { tools?: { id: string; name: string; target: string | null; status: string }[] }[] };
+    };
+    const tool = got.data.messages[1]?.tools?.[0] as { id: string; name: string; target: string | null; status: string };
+    expect(tool).toEqual({ id: expect.any(String), name: 'Bash', target: 'dir', status: 'done' });
+    expect(JSON.stringify(got)).not.toContain('"command"');
+    await expect(bridge.invoke('tool.get', { toolRunId: tool.id })).resolves.toEqual({
+      ok: true,
+      data: { id: tool.id, name: 'Bash', status: 'done', input: '{\n  "command": "dir"\n}' },
+    });
+    expect(bridge.toolGets).toEqual([tool.id]);
+    await expect(bridge.invoke('tool.get', { toolRunId: crypto.randomUUID() })).resolves.toEqual({ ok: true, data: null });
   });
 });

@@ -8,7 +8,7 @@ export {
   runMigrations,
   type Migration,
 } from './migrations.js';
-export { ThreadNotFoundError, ThreadStore, type ThreadStoreOptions } from './threads.js';
+export { ThreadNotFoundError, ThreadStore, type ThreadPage, type ThreadStoreOptions } from './threads.js';
 export {
   BotStore,
   BotStoreError,

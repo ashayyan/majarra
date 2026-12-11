@@ -100,6 +100,21 @@ describe('createDefaultHandlers with a thread store', () => {
     await expect(handlers['thread.get']({ threadId: '0f8fad5b-d9cb-469f-a165-70867728950e' })).resolves.toBeNull();
   });
 
+  it('pages history with limit and before (P1.5-F2)', async () => {
+    const created = await handlers['thread.create']({ title: 't' });
+    const sent: { id: string }[] = [];
+    for (let i = 0; i < 5; i++) sent.push(await handlers['thread.send']({ threadId: created.id, text: `m${i}` }));
+    const newest = await handlers['thread.get']({ threadId: created.id, limit: 2 });
+    expect(newest).toMatchObject({ hasMore: true, messages: [{ text: 'm3' }, { text: 'm4' }] });
+    const older = await handlers['thread.get']({ threadId: created.id, limit: 10, before: (sent[3] as { id: string }).id });
+    expect(older).toMatchObject({ hasMore: false });
+    expect(older?.messages.map((m) => m.text)).toEqual(['m0', 'm1', 'm2']);
+  });
+
+  it('tool.get answers null for an unknown tool run (P1.5-F2)', async () => {
+    await expect(handlers['tool.get']({ toolRunId: '0f8fad5b-d9cb-469f-a165-70867728950e' })).resolves.toBeNull();
+  });
+
   it('without an orchestrator, a send only stores the message', async () => {
     const created = await handlers['thread.create']({ title: 't' });
     await handlers['thread.send']({ threadId: created.id, text: 'plain' });

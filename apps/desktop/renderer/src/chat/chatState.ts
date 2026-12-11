@@ -73,10 +73,18 @@ export type RunEvent = Envelope &
 export type ToolState = 'running' | 'done' | 'stopped';
 
 export interface ToolEntry {
+  /** The engine's tool call id; for a stored tool row, its tool run id. */
   toolCallId: string;
   name: string;
+  /** Live rows only: a stored row's input stays in main until the row is opened (P1.5-F2). */
   input: unknown;
   state: ToolState;
+  /** Stored rows (P1.5-F2): the tool run whose input tool.get hands over. */
+  storedId?: string;
+  /** Stored rows: the short target main read from the input. */
+  target?: string | null;
+  /** Stored rows: the person said no to this step. */
+  denied?: boolean;
 }
 
 /**
@@ -172,11 +180,25 @@ export interface ChatState {
   textRunId: string | null;
   /** Step log of the current or last run, for the run panel (UX-4); null before the first prompt. */
   activity: RunActivity | null;
+  /** History pages (P1.5-F2): older messages exist, one page is on its way, or the last try failed. */
+  history: HistoryState;
 }
+
+export interface HistoryState {
+  hasMore: boolean;
+  loading: boolean;
+  failed: boolean;
+}
+
+const NO_HISTORY: HistoryState = { hasMore: false, loading: false, failed: false };
 
 export type ChatAction =
   /** `pending`: the thread's approvals still waiting (approval.listPending), shown again. */
-  | { type: 'loaded'; messages: readonly ChatMessage[]; pending?: readonly PendingApproval[] }
+  | { type: 'loaded'; messages: readonly ChatMessage[]; pending?: readonly PendingApproval[]; hasMore?: boolean }
+  /** P1.5-F2: an older history page was asked for, arrived (put in front), or failed. */
+  | { type: 'olderLoading' }
+  | { type: 'olderLoaded'; messages: readonly ChatMessage[]; hasMore: boolean }
+  | { type: 'olderFailed' }
   | { type: 'loadFailed' }
   | { type: 'reload' }
   | { type: 'created'; threadId: string }
@@ -208,6 +230,7 @@ export function initialChat(threadId: string | null): ChatState {
     approvals: [],
     textRunId: null,
     activity: null,
+    history: NO_HISTORY,
   };
 }
 
@@ -403,7 +426,29 @@ function settle(state: ChatState, approvalId: string, change: (a: ApprovalEntry)
 export function chatReducer(state: ChatState, action: ChatAction): ChatState {
   switch (action.type) {
     case 'loaded':
-      return restore({ ...state, load: 'ready', messages: action.messages }, action.pending ?? []);
+      return restore(
+        {
+          ...state,
+          load: 'ready',
+          messages: action.messages,
+          history: { hasMore: action.hasMore ?? false, loading: false, failed: false },
+        },
+        action.pending ?? [],
+      );
+    case 'olderLoading':
+      return { ...state, history: { ...state.history, loading: true, failed: false } };
+    case 'olderLoaded': {
+      // A page edge may repeat a message already here; the copy in place wins.
+      const have = new Set(state.messages.map((m) => m.id));
+      const older = action.messages.filter((m) => !have.has(m.id));
+      return {
+        ...state,
+        messages: [...older, ...state.messages],
+        history: { hasMore: action.hasMore, loading: false, failed: false },
+      };
+    }
+    case 'olderFailed':
+      return { ...state, history: { ...state.history, loading: false, failed: true } };
     case 'loadFailed':
       return { ...state, load: 'error' };
     case 'reload':

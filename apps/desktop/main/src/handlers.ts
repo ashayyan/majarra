@@ -390,6 +390,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       'approval.listPending': notYet('approval.listPending'),
       'run.stopAll': stopAll,
       'run.cancel': cancelRun,
+      'tool.get': notYet('tool.get'),
     };
   }
 
@@ -443,7 +444,10 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     'settings.setLocale': setLocale,
     'thread.list': async () => threads.list(),
     'thread.create': async ({ title, botId }) => botCall(() => threads.create({ title, botId })),
-    'thread.get': async ({ threadId }) => threads.get(threadId),
+    // P1.5-F2: one bounded page when the renderer asks for one; the whole thread otherwise.
+    'thread.get': async ({ threadId, limit, before }) =>
+      threads.get(threadId, limit === undefined ? undefined : { limit, before }),
+    'tool.get': async ({ toolRunId }) => threads.toolDetail(toolRunId),
     'thread.send': async ({ threadId, text }) => {
       try {
         // The reply streams on run.event; the response stays the stored user message.

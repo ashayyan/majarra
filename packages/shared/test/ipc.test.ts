@@ -30,6 +30,7 @@ describe('IPC allowlist', () => {
         'thread.get',
         'thread.list',
         'thread.send',
+        'tool.get',
         'memory.add',
         'memory.forget',
         'memory.list',

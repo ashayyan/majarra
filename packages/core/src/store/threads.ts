@@ -1,6 +1,16 @@
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import type { MessageRole, ThreadDetail, ThreadMessage, ThreadSummary } from '@majarra/shared';
+import {
+  toolInputText,
+  toolTarget,
+  type MessageRole,
+  type ThreadDetail,
+  type ThreadMessage,
+  type ThreadSummary,
+  type ToolDetail,
+  type ToolRunStatus,
+  type ToolSummary,
+} from '@majarra/shared';
 import { BotStoreError } from './bots.js';
 
 export class ThreadNotFoundError extends Error {
@@ -26,9 +36,34 @@ interface ThreadRow {
 interface MessageRow {
   id: string;
   thread_id: string;
+  run_id?: string | null;
   role: MessageRole;
   text: string;
   created_at: string;
+}
+
+interface ToolRunRow {
+  id: string;
+  run_id: string;
+  tool: string;
+  input_json: string | null;
+  status: ToolRunStatus;
+}
+
+/** One page of history (P1.5-F2): the newest `limit` messages, or those just before `before`. */
+export interface ThreadPage {
+  limit: number;
+  before?: string | undefined;
+}
+
+/** The stored input as the engine sent it; text that is not JSON is shown as is. */
+function storedInput(json: string | null): unknown {
+  if (json === null) return undefined;
+  try {
+    return JSON.parse(json) as unknown;
+  } catch {
+    return json;
+  }
 }
 
 const toSummary = (r: ThreadRow): ThreadSummary => ({
@@ -87,17 +122,90 @@ export class ThreadStore {
     return rows.map(toSummary);
   }
 
-  get(id: string): ThreadDetail | null {
+  /**
+   * A thread with its messages, oldest first. With a page (P1.5-F2), only the newest `limit`
+   * messages before the `before` message (a cursor from another thread gives an empty page), and
+   * hasMore says whether older ones exist. Replies list their tool calls without the input.
+   */
+  get(id: string, page?: ThreadPage): ThreadDetail | null {
     const row = this.db
       .prepare('SELECT id, title, bot_id, created_at, updated_at FROM thread WHERE id = ?')
       .get(id) as unknown as ThreadRow | undefined;
     if (!row) return null;
-    const messages = this.db
-      .prepare(
-        'SELECT id, thread_id, role, text, created_at FROM message WHERE thread_id = ? ORDER BY created_at, rowid',
-      )
-      .all(id) as unknown as MessageRow[];
-    return { ...toSummary(row), messages: messages.map(toMessage) };
+    let rows: MessageRow[];
+    let hasMore = false;
+    if (!page) {
+      rows = this.db
+        .prepare(
+          'SELECT id, thread_id, run_id, role, text, created_at FROM message WHERE thread_id = ? ORDER BY created_at, rowid',
+        )
+        .all(id) as unknown as MessageRow[];
+    } else {
+      const cursor =
+        page.before === undefined
+          ? null
+          : (this.db
+              .prepare('SELECT created_at, rowid AS r FROM message WHERE id = ? AND thread_id = ?')
+              .get(page.before, id) as { created_at: string; r: number } | undefined);
+      if (cursor === undefined) return { ...toSummary(row), messages: [], hasMore: false };
+      const newest = (
+        cursor === null
+          ? this.db
+              .prepare(
+                'SELECT id, thread_id, run_id, role, text, created_at FROM message WHERE thread_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?',
+              )
+              .all(id, page.limit + 1)
+          : this.db
+              .prepare(
+                `SELECT id, thread_id, run_id, role, text, created_at FROM message
+                 WHERE thread_id = ? AND (created_at < ? OR (created_at = ? AND rowid < ?))
+                 ORDER BY created_at DESC, rowid DESC LIMIT ?`,
+              )
+              .all(id, cursor.created_at, cursor.created_at, cursor.r, page.limit + 1)
+      ) as unknown as MessageRow[];
+      hasMore = newest.length > page.limit;
+      rows = newest.slice(0, page.limit).reverse();
+    }
+    return { ...toSummary(row), messages: this.withTools(rows), hasMore };
+  }
+
+  /** An opened tool row's full input (tool.get, P1.5-F2), or null for an unknown id. */
+  toolDetail(toolRunId: string): ToolDetail | null {
+    const row = this.db
+      .prepare('SELECT id, run_id, tool, input_json, status FROM tool_run WHERE id = ?')
+      .get(toolRunId) as unknown as ToolRunRow | undefined;
+    if (!row) return null;
+    return { id: row.id, name: row.tool, status: row.status, input: toolInputText(storedInput(row.input_json)) };
+  }
+
+  /** Each run's tool calls go under the last reply of that run on the page. */
+  private withTools(rows: MessageRow[]): ThreadMessage[] {
+    const lastReply = new Map<string, number>();
+    rows.forEach((r, i) => {
+      if (r.role === 'assistant' && r.run_id) lastReply.set(r.run_id, i);
+    });
+    const tools = new Map<string, ToolSummary[]>();
+    const runIds = [...lastReply.keys()];
+    // Bounded by the page size; chunked to stay under SQLite's parameter limit for whole threads.
+    for (let i = 0; i < runIds.length; i += 500) {
+      const chunk = runIds.slice(i, i + 500);
+      const found = this.db
+        .prepare(
+          `SELECT id, run_id, tool, input_json, status FROM tool_run WHERE run_id IN (${chunk.map(() => '?').join(', ')})
+           ORDER BY created_at, rowid`,
+        )
+        .all(...chunk) as unknown as ToolRunRow[];
+      for (const t of found) {
+        const list = tools.get(t.run_id) ?? [];
+        list.push({ id: t.id, name: t.tool, target: toolTarget(storedInput(t.input_json)), status: t.status });
+        tools.set(t.run_id, list);
+      }
+    }
+    return rows.map((r, i) => {
+      const message = toMessage(r);
+      const list = r.run_id && lastReply.get(r.run_id) === i ? tools.get(r.run_id) : undefined;
+      return list ? { ...message, tools: list } : message;
+    });
   }
 
   /** Append a user message and mark the thread active. Unknown thread: nothing is written. */

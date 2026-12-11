@@ -35,6 +35,7 @@ function makeHandlers(): IpcHandlers {
     'approval.listPending': vi.fn(async () => ({ approvals: [] })),
     'run.stopAll': vi.fn(async () => ({ stopped: 0 })),
     'run.cancel': vi.fn(async () => ({ cancelled: false })),
+    'tool.get': vi.fn(async () => null),
     'secret.put': vi.fn(async () => ({ ok: true as const })),
     'secret.delete': vi.fn(async () => ({ deleted: false })),
     'secret.list': vi.fn(async () => ({ labels: [] })),

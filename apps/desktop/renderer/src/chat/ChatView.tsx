@@ -4,6 +4,7 @@ import {
   useEffectEvent,
   useId,
   useLayoutEffect,
+  useMemo,
   useReducer,
   useRef,
   useState,
@@ -20,6 +21,7 @@ import {
   createThread,
   decideApproval,
   getThread,
+  getToolDetail,
   listPendingApprovals,
   readRunEvent,
   reportPaint,
@@ -31,6 +33,7 @@ import {
   initialChat,
   runPhase,
   type ApprovalEntry,
+  type ChatMessage,
   type EngineErrorCode,
   type ReplyMeta,
   type RunEvent,
@@ -48,6 +51,18 @@ import { SuhailNote } from '../states/SuhailNote';
 import { ChatEmpty } from './ChatEmpty';
 import { ReplyChips } from './ReplyChips';
 import { ToolRow, type ToolStatus } from './ToolRow';
+import { createToolDetails, type ToolDetails } from './toolDetails';
+import { useVirtualLog } from './useVirtualLog';
+import { PixelIcon } from '../sprites';
+
+/** Messages per history page (P1.5-F2): the newest page opens the thread, older ones come on scroll. */
+export const HISTORY_PAGE = 100;
+
+/** One row of the log: a message, an approval card, or the reply streaming in. */
+type LogRow =
+  | { key: string; kind: 'message'; message: ChatMessage }
+  | { key: string; kind: 'approval'; approval: ApprovalEntry }
+  | { key: 'streaming'; kind: 'streaming' };
 
 const RUN_ERROR_COPY: Record<EngineErrorCode, MessageKey> = {
   AUTH_REQUIRED: 'runErrAuth',
@@ -73,6 +88,7 @@ const PHASE_COPY: Record<Exclude<RunPhase['kind'], 'tool'>, MessageKey> = {
 
 /** A tool's status in words: its approval card, when it has one, says more than the run does. */
 function toolStatus(tool: ToolEntry, approvals: readonly ApprovalEntry[]): ToolStatus {
+  if (tool.denied) return 'denied';
   const gate = approvals.find((a) => a.toolCallId === tool.toolCallId);
   if (gate?.status === 'denied') return 'denied';
   if (tool.state === 'running' && (gate?.status === 'pending' || gate?.status === 'sending')) return 'waiting';
@@ -84,17 +100,26 @@ interface ReplyExtrasProps {
   meta: ReplyMeta | undefined;
   approvals: readonly ApprovalEntry[];
   label: string;
+  details: ToolDetails | undefined;
 }
 
 /** Tool rows and chips under a reply; kept out of the message article so streaming markup holds. */
-function ReplyExtras({ tools, meta, approvals, label }: ReplyExtrasProps) {
+function ReplyExtras({ tools, meta, approvals, label, details }: ReplyExtrasProps) {
   return (
     <>
       {tools && tools.length > 0 && (
         <ul className="tool-list" aria-label={label}>
           {tools.map((tool) => (
             <li key={tool.toolCallId}>
-              <ToolRow name={tool.name} input={tool.input} status={toolStatus(tool, approvals)} />
+              <ToolRow
+                name={tool.name}
+                input={tool.input}
+                status={toolStatus(tool, approvals)}
+                target={tool.target}
+                storedId={tool.storedId}
+                details={details}
+                detailKey={tool.toolCallId}
+              />
             </li>
           ))}
         </ul>
@@ -134,10 +159,6 @@ export function ChatView({ bridge, threadId, title, onThreadCreated, onActivity,
   const [loadedTitle, setLoadedTitle] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const boxRef = useRef<HTMLTextAreaElement>(null);
-  // The log follows the newest reply while the person is at its end, and stays put once they
-  // scroll up to read. One scrollHeight read per commit, so at most once per frame (P1.5-F1).
-  const logRef = useRef<HTMLUListElement>(null);
-  const pinned = useRef(true);
   // The thread events belong to. Updated before paint so a run started from a new thread
   // is never filtered out by a stale id.
   const threadRef = useRef(state.threadId);
@@ -194,11 +215,15 @@ export function ChatView({ bridge, threadId, title, onThreadCreated, onActivity,
     let current = true;
     // P1-F2c: the thread's pending approvals come with it, so a waiting card is back after a
     // thread switch or reload and its run can still be denied or approved from here.
-    void Promise.all([getThread(bridge, threadId), listPendingApprovals(bridge, threadId)]).then(([r, pending]) => {
+    // P1.5-F2: only the newest page; older pages come in front as the person scrolls up.
+    void Promise.all([
+      getThread(bridge, threadId, { limit: HISTORY_PAGE }),
+      listPendingApprovals(bridge, threadId),
+    ]).then(([r, pending]) => {
       if (!current) return;
       if (r.ok) {
         setLoadedTitle(r.thread.title);
-        dispatch({ type: 'loaded', messages: r.thread.messages, pending });
+        dispatch({ type: 'loaded', messages: r.thread.messages, pending, hasMore: r.thread.hasMore });
       } else {
         dispatch({ type: 'loadFailed' });
       }
@@ -208,15 +233,30 @@ export function ChatView({ bridge, threadId, title, onThreadCreated, onActivity,
     };
   }, [bridge, threadId, attempt]);
 
+  // P1.5-F2: the page before the oldest message here, once at a time; a failed page waits for Retry.
+  const historyRef = useRef({ history: state.history, first: state.messages[0]?.id, threadId: state.threadId });
   useLayoutEffect(() => {
-    const log = logRef.current;
-    if (log && pinned.current) log.scrollTop = log.scrollHeight;
-  }, [state.messages, state.run, state.approvals]);
+    historyRef.current = { history: state.history, first: state.messages[0]?.id, threadId: state.threadId };
+  });
+  const loadOlder = useCallback(
+    (retry = false) => {
+      const { history, first, threadId: id } = historyRef.current;
+      if (!bridge || !id || !first || !history.hasMore || history.loading || (history.failed && !retry)) return;
+      historyRef.current = { ...historyRef.current, history: { ...history, loading: true } };
+      dispatch({ type: 'olderLoading' });
+      void getThread(bridge, id, { limit: HISTORY_PAGE, before: first }).then((r) => {
+        if (threadRef.current !== id) return;
+        dispatch(r.ok ? { type: 'olderLoaded', messages: r.thread.messages, hasMore: r.thread.hasMore } : { type: 'olderFailed' });
+      });
+    },
+    [bridge],
+  );
 
-  const onLogScroll = () => {
-    const log = logRef.current;
-    if (log) pinned.current = log.scrollHeight - log.scrollTop - log.clientHeight < 48;
-  };
+  // Opened tool rows and their fetched inputs, for this view's life (P1.5-F2).
+  const details = useMemo(() => (bridge ? createToolDetails((id) => getToolDetail(bridge, id)) : undefined), [bridge]);
+
+  // The row holding focus stays mounted when it scrolls out of the window.
+  const [focusKey, setFocusKey] = useState<string | null>(null);
 
   // UX-4: hand the run panel this thread's steps. activityView gives the same object back until a
   // step or an approval changes, so text deltas publish nothing.
@@ -269,13 +309,57 @@ export function ChatView({ bridge, threadId, title, onThreadCreated, onActivity,
 
   const canSend = live && !running && state.load === 'ready' && draft.trim() !== '';
 
+  // Each card sits right after the reply of the run that asked; the reply id is its runId. A run
+  // that left no reply (yet) puts it right after the prompt that started it (#35 MINOR), so it
+  // never drops below later turns. One flat list of rows, so a card moving from the live reply
+  // to the stored one keeps its state. Plain data: only the rows in the window become elements.
+  const shown = new Set<string>();
+  const rows: LogRow[] = [];
+  const replied = new Set(state.messages.filter((m) => m.role === 'assistant').map((m) => m.id));
+  const streamingRun = state.run && (state.run.text || state.run.tools.length > 0) ? state.run.runId : null;
+  const approvalsByRun = new Map<string, ApprovalEntry[]>();
+  for (const a of state.approvals) approvalsByRun.set(a.runId, [...(approvalsByRun.get(a.runId) ?? []), a]);
+  const byPrompt = new Map<string, ApprovalEntry[]>();
+  for (const a of state.approvals) {
+    if (a.promptId) byPrompt.set(a.promptId, [...(byPrompt.get(a.promptId) ?? []), a]);
+  }
+  for (const m of state.messages) {
+    rows.push({ key: m.id, kind: 'message', message: m });
+    const candidates = m.role === 'assistant' ? approvalsByRun.get(m.id) : byPrompt.get(m.id);
+    for (const a of candidates ?? []) {
+      const anchored = m.role === 'assistant' || (!replied.has(a.runId) && a.runId !== streamingRun);
+      if (!anchored || shown.has(a.approvalId)) continue;
+      shown.add(a.approvalId);
+      rows.push({ key: `approval-${a.approvalId}`, kind: 'approval', approval: a });
+    }
+  }
+  if (state.run && (state.run.text || state.run.tools.length > 0)) {
+    rows.push({ key: 'streaming', kind: 'streaming' });
+  }
+  for (const a of state.approvals) {
+    if (!shown.has(a.approvalId)) rows.push({ key: `approval-${a.approvalId}`, kind: 'approval', approval: a });
+  }
+  // Cards still waiting on the person stay mounted, so one takes focus once and keeps its state.
+  const keep = state.approvals
+    .filter((a) => a.status === 'pending' || a.status === 'sending')
+    .map((a) => `approval-${a.approvalId}`);
+  if (focusKey) keep.push(focusKey);
+  const {
+    attach: attachLog,
+    plan: logPlan,
+    measure: measureRow,
+    onScroll: onLogScroll,
+    pinned: logPinned,
+    toEnd: logToEnd,
+  } = useVirtualLog({ keys: rows.map((r) => r.key), keep, onNearStart: loadOlder });
+
   const submit = useCallback(async () => {
     if (!bridge || !canSend) return;
     const text = draft;
     const localId = `local-${crypto.randomUUID()}`;
     setDraft('');
     dispatch({ type: 'submit', localId, text, at: performance.now() });
-    pinned.current = true;
+    logToEnd();
     // A click on Send would leave focus on the button; the next prompt starts in the box.
     boxRef.current?.focus();
     const giveBack = (code: string, budget?: { capUsd: number; spentUsd: number }) => {
@@ -295,7 +379,7 @@ export function ChatView({ bridge, threadId, title, onThreadCreated, onActivity,
     }
     const sent = await sendPrompt(bridge, id, text);
     if (!sent.ok) giveBack(sent.code, sent.budget);
-  }, [bridge, canSend, draft, state.threadId, onThreadCreated]);
+  }, [bridge, canSend, draft, state.threadId, onThreadCreated, logToEnd]);
 
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -372,60 +456,65 @@ export function ChatView({ bridge, threadId, title, onThreadCreated, onActivity,
   const approvalRow = (a: ApprovalEntry) => {
     const decision = a.status === 'approved' || a.status === 'denied' || a.status === 'expired' ? a.status : null;
     return (
-      <li key={`approval-${a.approvalId}`} className="chat-row chat-row--approval">
-        <ApprovalCard
-          // A failed decision remounts the card: buttons live again. Focus goes back to Deny only
-          // if the person has not moved on (#35 MINOR); a card shown again never takes it.
-          key={a.failures}
-          focus={a.failures === 0 && !a.restored ? 'take' : 'ifIdle'}
-          tool={a.tool}
-          command={a.summary}
-          risk={riskClassFor(a.tool)}
-          decision={decision}
-          busy={a.status === 'sending'}
-          onApprove={() => void decide(a.approvalId, 'approve')}
-          onDeny={() => void decide(a.approvalId, 'deny')}
-        />
+      <ApprovalCard
+        // A failed decision remounts the card: buttons live again. Focus goes back to Deny only
+        // if the person has not moved on (#35 MINOR); a card shown again never takes it.
+        key={a.failures}
+        focus={a.failures === 0 && !a.restored ? 'take' : 'ifIdle'}
+        tool={a.tool}
+        command={a.summary}
+        risk={riskClassFor(a.tool)}
+        decision={decision}
+        busy={a.status === 'sending'}
+        onApprove={() => void decide(a.approvalId, 'approve')}
+        onDeny={() => void decide(a.approvalId, 'deny')}
+      />
+    );
+  };
+  const stepsLabel = t('toolsLabel');
+  // P1.5-F2: only the rows the window plans are built; the rest are spacers.
+  const renderRow = (row: LogRow, index: number) => {
+    const className =
+      row.kind === 'message'
+        ? `chat-row chat-row--${row.message.role}`
+        : row.kind === 'approval'
+          ? 'chat-row chat-row--approval'
+          : 'chat-row chat-row--assistant';
+    let body: ReactNode;
+    if (row.kind === 'message') {
+      const m = row.message;
+      body = (
+        <>
+          {(m.text || m.role === 'user') && <Message role={m.role} text={m.text} />}
+          {m.role === 'assistant' && (
+            <ReplyExtras tools={m.tools} meta={m.meta} approvals={state.approvals} label={stepsLabel} details={details} />
+          )}
+        </>
+      );
+    } else if (row.kind === 'approval') {
+      body = approvalRow(row.approval);
+    } else {
+      const run = state.run;
+      body = run && (
+        <>
+          {run.text && <Message role="assistant" text={run.text} streaming />}
+          <ReplyExtras tools={run.tools} meta={undefined} approvals={state.approvals} label={stepsLabel} details={details} />
+        </>
+      );
+    }
+    return (
+      <li
+        key={row.key}
+        ref={measureRow}
+        data-vkey={row.key}
+        className={className}
+        aria-posinset={index + 1}
+        aria-setsize={rows.length}
+      >
+        {body}
       </li>
     );
   };
-  // Each card sits right after the reply of the run that asked; the reply id is its runId. A run
-  // that left no reply (yet) puts it right after the prompt that started it (#35 MINOR), so it
-  // never drops below later turns. One flat list of rows, so a card moving from the live reply
-  // to the stored one keeps its state.
-  const shown = new Set<string>();
-  const rows: ReactNode[] = [];
-  const stepsLabel = t('toolsLabel');
-  const replied = new Set(state.messages.filter((m) => m.role === 'assistant').map((m) => m.id));
-  const streamingRun = state.run && (state.run.text || state.run.tools.length > 0) ? state.run.runId : null;
-  for (const m of state.messages) {
-    rows.push(
-      <li key={m.id} className={`chat-row chat-row--${m.role}`}>
-        {(m.text || m.role === 'user') && <Message role={m.role} text={m.text} />}
-        {m.role === 'assistant' && (
-          <ReplyExtras tools={m.tools} meta={m.meta} approvals={state.approvals} label={stepsLabel} />
-        )}
-      </li>,
-    );
-    for (const a of state.approvals) {
-      const anchored =
-        m.role === 'assistant'
-          ? a.runId === m.id
-          : a.promptId === m.id && !replied.has(a.runId) && a.runId !== streamingRun;
-      if (!anchored || shown.has(a.approvalId)) continue;
-      shown.add(a.approvalId);
-      rows.push(approvalRow(a));
-    }
-  }
-  if (state.run && (state.run.text || state.run.tools.length > 0)) {
-    rows.push(
-      <li key="streaming" className="chat-row chat-row--assistant">
-        {state.run.text && <Message role="assistant" text={state.run.text} streaming />}
-        <ReplyExtras tools={state.run.tools} meta={undefined} approvals={state.approvals} label={stepsLabel} />
-      </li>,
-    );
-  }
-  for (const a of state.approvals) if (!shown.has(a.approvalId)) rows.push(approvalRow(a));
   const hintId = `${headingId}-hint`;
 
   return (
@@ -458,9 +547,52 @@ export function ChatView({ bridge, threadId, title, onThreadCreated, onActivity,
       {state.load === 'ready' && rows.length === 0 && <ChatEmpty onPick={pickStarter} />}
 
       {rows.length > 0 && (
-        <ul ref={logRef} className="chat-log" aria-label={t('chatMessages')} onScroll={onLogScroll}>
-          {rows}
-        </ul>
+        <div className="chat-log-wrap">
+          <ul
+            ref={attachLog}
+            className="chat-log"
+            aria-label={t('chatMessages')}
+            onScroll={onLogScroll}
+            onFocus={(e) => {
+              const key = (e.target as HTMLElement).closest<HTMLElement>('[data-vkey]')?.dataset.vkey ?? null;
+              if (key !== focusKey) setFocusKey(key);
+            }}
+            onBlur={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocusKey(null);
+            }}
+          >
+            {logPlan.map((p) =>
+              p.kind === 'gap' ? (
+                <li key={p.key} className="chat-spacer" aria-hidden="true" style={{ blockSize: p.size }} />
+              ) : (
+                renderRow(rows[p.index] as LogRow, p.index)
+              ),
+            )}
+          </ul>
+          {(state.history.loading || state.history.failed) && (
+            <div className="chat-older" aria-live="polite">
+              <p className="chat-older-text">{t(state.history.failed ? 'chatOlderFailed' : 'chatOlderLoading')}</p>
+              {state.history.failed && (
+                <button type="button" className="btn btn-ghost" onClick={() => loadOlder(true)}>
+                  {t('retry')}
+                </button>
+              )}
+            </div>
+          )}
+          {!logPinned && (
+            <button
+              type="button"
+              className="btn chat-jump"
+              onClick={() => {
+                logToEnd();
+                boxRef.current?.focus();
+              }}
+            >
+              <PixelIcon name="chevron" className="chat-jump-icon" />
+              {t('chatJumpLatest')}
+            </button>
+          )}
+        </div>
       )}
 
       <div className="run-line" data-phase={phase?.kind ?? state.notice ?? undefined}>

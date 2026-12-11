@@ -9,6 +9,7 @@ import {
   MAX_SECRET_VALUE_BYTES,
   MEMORY_TEXT_MAX,
   SECRET_LABEL_PATTERN,
+  THREAD_PAGE_MAX,
   type BotSummary,
   type BridgeChannel,
   type MajarraBridge,
@@ -17,6 +18,7 @@ import {
   type ThreadSummary,
 } from './bridge';
 import type { EngineDetectResult } from './engines/detect';
+import { toolTarget } from './chat/tools';
 import type { Locale } from './i18n/locales';
 import type { BotView, GalaxyView, RoomView } from './galaxy/model';
 import type { SampleUsage } from './usage/sampleUsage';
@@ -94,10 +96,21 @@ export const SAMPLE_REPLY: readonly string[] = Object.freeze(['أهلًا! أن�
 
 type StoredRole = 'user' | 'assistant';
 
+/** A stored tool call of a reply (P1.5-F2), as main keeps it in tool_run. */
+export interface MockStoredTool {
+  name: string;
+  input?: unknown;
+  status?: 'pending' | 'approved' | 'denied' | 'done' | 'error';
+}
+
+interface StoredTool extends MockStoredTool {
+  id: string;
+}
+
 export interface MockBridgeOptions {
   threads?: readonly ThreadSummary[];
   /** Stored messages per thread id, oldest first. */
-  messages?: Readonly<Record<string, readonly { role: StoredRole; text: string }[]>>;
+  messages?: Readonly<Record<string, readonly { role: StoredRole; text: string; tools?: readonly MockStoredTool[] }[]>>;
   /**
    * Make a channel answer with this main-side error code. The object form adds main's budget
    * figures, as thread.send's BOT_BUDGET_REACHED carries them (P2-B5).
@@ -233,6 +246,8 @@ export interface MockBridge extends MajarraBridge {
   readonly decisions: readonly MockDecision[];
   /** Thread ids passed to engine.prewarm, in order (P1.5-B4). */
   readonly prewarmed: readonly string[];
+  /** Tool run ids asked for on tool.get, in order (P1.5-F2). */
+  readonly toolGets: readonly string[];
   /** How many accepted run.stopAll calls the mock got (P1-B7). */
   stopAllCalls(): number;
   listenerCount(): number;
@@ -298,6 +313,17 @@ interface StoredMessage {
   role: StoredRole;
   text: string;
   createdAt: string;
+  tools?: StoredTool[];
+}
+
+/** A stored message as thread.get answers it: tools as summaries, never their input. */
+function messageView(m: StoredMessage) {
+  const { tools, ...rest } = m;
+  if (!tools || tools.length === 0) return { ...rest };
+  return {
+    ...rest,
+    tools: tools.map((t) => ({ id: t.id, name: t.name, target: toolTarget(t.input), status: t.status ?? 'done' })),
+  };
 }
 
 /**
@@ -313,7 +339,14 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   for (const [threadId, list] of Object.entries(options.messages ?? {})) {
     stored.set(
       threadId,
-      list.map((m, i) => ({ id: `${threadId}-m${i}`, threadId, role: m.role, text: m.text, createdAt: now() })),
+      list.map((m, i) => ({
+        id: `${threadId}-m${i}`,
+        threadId,
+        role: m.role,
+        text: m.text,
+        createdAt: now(),
+        ...(m.tools ? { tools: m.tools.map((t) => ({ ...t, id: crypto.randomUUID() })) } : {}),
+      })),
     );
   }
   const listeners = new Set<(payload: unknown) => void>();
@@ -328,6 +361,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   const opened: string[] = [];
   const decisions: MockDecision[] = [];
   const prewarmed: string[] = [];
+  const toolGets: string[] = [];
   const stepMs = options.stepMs ?? 400;
   let runs = 0;
   let stops = 0;
@@ -550,10 +584,40 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         return { ok: true, data: { ...thread } };
       }
       case 'thread.get': {
-        const { threadId } = payload as { threadId: string };
+        const { threadId, limit, before, ...rest } = payload as { threadId: string; limit?: unknown; before?: unknown };
+        const badPage =
+          Object.keys(rest).length > 0 ||
+          (limit !== undefined && !(Number.isInteger(limit) && (limit as number) >= 1 && (limit as number) <= THREAD_PAGE_MAX)) ||
+          (before !== undefined && (typeof before !== 'string' || limit === undefined));
+        if (badPage) return { ok: false, error: { code: 'INVALID_PAYLOAD', message: 'Invalid payload for thread.get' } };
         const thread = threads.find((t) => t.id === threadId);
         if (!thread) return { ok: true, data: null };
-        return { ok: true, data: { ...thread, messages: [...(stored.get(threadId) ?? [])] } };
+        const all = stored.get(threadId) ?? [];
+        // P1.5-F2: one page, like main: the newest `limit` before the cursor; a foreign cursor is empty.
+        let end = all.length;
+        if (typeof before === 'string') {
+          end = all.findIndex((m) => m.id === before);
+          if (end < 0) return { ok: true, data: { ...thread, messages: [], hasMore: false } };
+        }
+        const start = typeof limit === 'number' ? Math.max(0, end - limit) : 0;
+        return { ok: true, data: { ...thread, messages: all.slice(start, end).map(messageView), hasMore: start > 0 } };
+      }
+      case 'tool.get': {
+        if (!hasKeys(payload, ['toolRunId']) || typeof (payload as { toolRunId: unknown }).toolRunId !== 'string') {
+          return { ok: false, error: { code: 'INVALID_PAYLOAD', message: 'Invalid payload for tool.get' } };
+        }
+        const { toolRunId } = payload as { toolRunId: string };
+        toolGets.push(toolRunId);
+        for (const list of stored.values()) {
+          for (const m of list) {
+            const tool = m.tools?.find((t) => t.id === toolRunId);
+            if (tool) {
+              const input = tool.input === undefined ? '' : typeof tool.input === 'string' ? tool.input : JSON.stringify(tool.input, null, 2);
+              return { ok: true, data: { id: tool.id, name: tool.name, status: tool.status ?? 'done', input } };
+            }
+          }
+        }
+        return { ok: true, data: null };
       }
       case 'thread.send': {
         const { threadId, text } = payload as { threadId: string; text: string };
@@ -816,6 +880,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     sent,
     decisions,
     prewarmed,
+    toolGets,
     stopAllCalls: () => stops,
     listenerCount: () => listeners.size,
     // Like main's https-only allowlist: anything but https is refused.

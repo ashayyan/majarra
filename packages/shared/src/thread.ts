@@ -14,6 +14,7 @@ import type {
   MemoryListResponse,
   MemoryUpdateResponse,
 } from './memory.js';
+import type { ToolDetail, ToolSummary } from './tool.js';
 import type { UsageDailyResponse, UsageRunsResponse, UsageTodayResponse } from './usage.js';
 
 /** Response shapes for the thread.* IPC channels. Timestamps are ISO 8601 UTC. */
@@ -34,10 +35,14 @@ export interface ThreadMessage {
   role: MessageRole;
   text: string;
   createdAt: string;
+  /** A reply's tool calls, oldest first (P1.5-F2): name, target and status only; tool.get has the input. */
+  tools?: ToolSummary[];
 }
 
 export interface ThreadDetail extends ThreadSummary {
   messages: ThreadMessage[];
+  /** Older messages exist before this page (P1.5-F2). Always false for a whole thread. */
+  hasMore: boolean;
 }
 
 
@@ -89,6 +94,7 @@ export interface IpcResponses {
   'approval.listPending': ApprovalListPendingResponse;
   'run.stopAll': StopAllResponse;
   'run.cancel': CancelRunResponse;
+  'tool.get': ToolDetail | null;
   'secret.put': SecretPutResponse;
   'secret.delete': SecretDeleteResponse;
   'secret.list': SecretListResponse;

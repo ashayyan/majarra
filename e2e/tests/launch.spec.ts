@@ -89,6 +89,7 @@ test('the renderer sees only the bridge, not Node', async () => {
     'approval.listPending',
     'run.stopAll',
     'run.cancel',
+    'tool.get',
     'secret.put',
     'secret.delete',
     'secret.list',
