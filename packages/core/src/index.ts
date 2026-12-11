@@ -409,3 +409,18 @@ export {
   type BrowserLogEntry,
   type BrowserRefusal,
 } from './browser/bot-browser.js';
+export {
+  closedApp,
+  PC_COORD_MAX,
+  PC_KEY_MAX,
+  PC_TYPE_MAX,
+  PcControl,
+  PcRefusedError,
+  type PcAction,
+  type PcApp,
+  type PcClosedReason,
+  type PcControlOptions,
+  type PcDriver,
+  type PcLogEntry,
+  type PcRefusal,
+} from './pc/pc-control.js';
