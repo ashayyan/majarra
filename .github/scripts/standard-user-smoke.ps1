@@ -14,9 +14,11 @@ $user = 'majarra-q4'
 $task = 'MajarraQ4StandardUser'
 $logs = Join-Path (Get-Location) 'install-logs'
 
-function Invoke-Native([string]$What, [scriptblock]$Command) {
-  $out = & $Command 2>&1
-  if ($LASTEXITCODE -ne 0) { throw "$What failed (exit $LASTEXITCODE): $out" }
+# Script blocks see the caller's variables by dynamic scope, so the parameter name must not shadow
+# one the blocks use (a block naming $command once got this scriptblock, sent as -encodedCommand).
+function Invoke-Native([string]$NativeWhat, [scriptblock]$NativeBlock) {
+  $out = & $NativeBlock 2>&1
+  if ($LASTEXITCODE -ne 0) { throw "$NativeWhat failed (exit $LASTEXITCODE): $out" }
 }
 
 try {
@@ -53,8 +55,8 @@ try {
   secedit /configure /db (Join-Path $work 'rights.sdb') /cfg $inf /areas USER_RIGHTS | Out-Null
   Write-Host "secedit /configure exit $LASTEXITCODE"
 
-  $command = "powershell.exe -NoProfile -ExecutionPolicy Bypass -File $work\standard-user-session.ps1 -Work $work"
-  Invoke-Native 'schtasks /Create' { schtasks /Create /TN $task /TR $command /SC ONCE /ST 23:59 /RU $user /RP $pw /RL LIMITED /F }
+  $taskCommand = "powershell.exe -NoProfile -ExecutionPolicy Bypass -File $work\standard-user-session.ps1 -Work $work"
+  Invoke-Native 'schtasks /Create' { schtasks /Create /TN $task /TR $taskCommand /SC ONCE /ST 23:59 /RU $user /RP $pw /RL LIMITED /F }
   Invoke-Native 'schtasks /Run' { schtasks /Run /TN $task }
 
   $resultFile = Join-Path $work 'result.json'
