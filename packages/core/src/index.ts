@@ -220,6 +220,17 @@ export {
   type CatalogueStatus,
 } from './mcp/catalogue/catalogue-store.js';
 export {
+  PUSH_BODY_MAX,
+  PUSH_TIMEOUT_MS,
+  PUSH_TITLE_MAX,
+  PhonePushError,
+  newPhoneTopic,
+  sendPhonePush,
+  type PhonePush,
+  type PhoneTarget,
+  type PushOptions,
+} from './notify/phone-push.js';
+export {
   BACKGROUND_DAILY_CAP_USD,
   BACKGROUND_JOB_TIMEOUT_MS,
   BACKGROUND_MAX_QUEUED,

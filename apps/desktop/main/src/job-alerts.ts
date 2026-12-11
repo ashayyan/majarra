@@ -23,6 +23,8 @@ export interface JobAlerterDeps {
   focus: () => void;
   /** The UI language, for the notification's own words. */
   locale: () => Locale;
+  /** Also tell the person's phone (P11-B2), at the same moments. Must not throw. */
+  toPhone?: (job: JobView) => void;
 }
 
 /** How many jobs the alerter remembers, so one moment is never told twice. */
@@ -127,6 +129,7 @@ export function createJobAlerter(deps: JobAlerterDeps): (job: JobView) => void {
     if (key === null || key === before) return;
     try {
       if (deps.isFocused()) return;
+      deps.toPhone?.(job);
       const alert = jobAlert(job, deps.locale());
       if (alert) deps.notify(alert, deps.focus);
     } catch {

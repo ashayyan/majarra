@@ -339,7 +339,9 @@ export class JobRunner {
     for (let tries = 0; ; tries++) {
       let started;
       try {
-        started = this.#orchestrator.send({ threadId: job.threadId, text });
+        // A step (not the planning turn) may run as the engine's own goal: Codex then keeps
+        // working it across turns until it calls it done; the evidence check below still decides.
+        started = this.#orchestrator.send({ threadId: job.threadId, text, ...(position !== null && { goal: true }) });
       } catch (error) {
         if (error instanceof ThreadBusyError && tries < this.#busyRetries) {
           await this.#sleep(this.#busyWaitMs);

@@ -23,7 +23,8 @@ export interface CodexLogEntry {
     | 'spawn_failed'
     | 'handshake_failed'
     | 'thread_resume_failed'
-    | 'cancel_kill';
+    | 'cancel_kill'
+    | 'goal_refused';
   readonly method?: string;
   readonly code?: number | null;
 }

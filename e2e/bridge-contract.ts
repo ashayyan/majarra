@@ -76,4 +76,7 @@ export const EXPECTED_CHANNELS: readonly string[] = [
   'connection.revokeAll',
   'catalogue.search',
   'catalogue.refresh',
+  'phone.get',
+  'phone.set',
+  'phone.test',
 ];

@@ -336,6 +336,8 @@ export const METHOD = {
   turnStart: 'turn/start',
   turnSteer: 'turn/steer',
   turnInterrupt: 'turn/interrupt',
+  threadGoalSet: 'thread/goal/set',
+  threadGoalClear: 'thread/goal/clear',
   // Notifications from the server.
   error: 'error',
   turnStarted: 'turn/started',
@@ -344,6 +346,8 @@ export const METHOD = {
   itemCompleted: 'item/completed',
   agentMessageDelta: 'item/agentMessage/delta',
   tokenUsageUpdated: 'thread/tokenUsage/updated',
+  threadGoalUpdated: 'thread/goal/updated',
+  threadGoalCleared: 'thread/goal/cleared',
   rateLimitsUpdated: 'account/rateLimits/updated',
   accountUpdated: 'account/updated',
   // Requests from the server.
@@ -352,3 +356,34 @@ export const METHOD = {
   permissionsApproval: 'item/permissions/requestApproval',
   elicitation: 'mcpServer/elicitation/request',
 } as const;
+
+// ----------------------------------------------------------------------------------- goals
+
+/**
+ * A thread goal's status (`ThreadGoalStatus` in the v2 bindings). Codex takes turns on its own
+ * while a goal is `active`; every other status ends the loop.
+ */
+export type ThreadGoalStatus = 'active' | 'paused' | 'blocked' | 'usageLimited' | 'budgetLimited' | 'complete';
+
+/** Statuses after which Codex starts no further turn on the goal. */
+export const GOAL_STOPPED_STATUSES: ReadonlySet<string> = new Set(['paused', 'blocked', 'usageLimited', 'budgetLimited', 'complete']);
+
+/** Codex refuses a longer objective. */
+export const GOAL_OBJECTIVE_MAX = 4_000;
+
+/** `thread/goal/set` params. A new objective replaces the goal and resets its usage. */
+export interface ThreadGoalSetParams {
+  threadId: string;
+  objective?: string;
+  status?: ThreadGoalStatus;
+  tokenBudget?: number | null;
+  /** Who asked: a missing origin does not count as the user's authorization. */
+  origin?: 'user' | 'automatic';
+}
+
+/** `thread/goal/updated` notification. */
+export interface ThreadGoalUpdatedNotification {
+  threadId: string;
+  turnId: string | null;
+  goal: { threadId: string; objective: string; status: ThreadGoalStatus; tokenBudget: number | null; tokensUsed: number; timeUsedSeconds: number; createdAt: number; updatedAt: number };
+}

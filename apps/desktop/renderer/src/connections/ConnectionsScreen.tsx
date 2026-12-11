@@ -7,6 +7,7 @@ import { Skeleton } from '../states/Skeleton';
 import { SuhailNote } from '../states/SuhailNote';
 import { CONNECTION_URL_MAX, connect, isConnectionUrl, listConnections, revokeAllConnections, revokeConnection } from './api';
 import { CatalogueSection } from './CatalogueSection';
+import { PhoneSection } from './PhoneSection';
 
 interface ConnectionsScreenProps {
   bridge: MajarraBridge;
@@ -360,6 +361,8 @@ export function ConnectionsScreen({ bridge, onClose }: ConnectionsScreenProps) {
         error={catalogueError && { url: catalogueError.url, words: t(catalogueError.words) }}
         onConnect={(entry) => void signIn(entry.url, entry.title, 'catalogue')}
       />
+
+      <PhoneSection bridge={bridge} />
     </section>
   );
 }

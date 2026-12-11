@@ -387,3 +387,17 @@ export {
   type CatalogueSearchResponse,
   type CatalogueStatusView,
 } from './catalogue.js';
+export {
+  PHONE_ERROR_CODES,
+  PHONE_SERVER_DEFAULT,
+  PHONE_SERVER_MAX,
+  PHONE_TOPIC_PATTERN,
+  isPhoneServer,
+  phoneRequestSchemas,
+  phoneResponseSchemas,
+  phoneSettingsSchema,
+  type PhoneChannel,
+  type PhoneErrorCode,
+  type PhoneSettings,
+  type PhoneTestResponse,
+} from './phone.js';

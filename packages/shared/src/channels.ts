@@ -61,6 +61,9 @@ export const IPC_CHANNEL_NAMES = Object.freeze([
   'connection.revokeAll',
   'catalogue.search',
   'catalogue.refresh',
+  'phone.get',
+  'phone.set',
+  'phone.test',
 ] as const);
 
 export type IpcChannelName = (typeof IPC_CHANNEL_NAMES)[number];
