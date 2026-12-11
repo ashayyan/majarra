@@ -12,6 +12,8 @@
   "threadsNav": "Conversations",
   "threadsLoading": "Loading conversations…",
   "threadsEmpty": "No conversations yet. Your first message starts one.",
+  "threadHelper": "Helper",
+  "threadHelpers": "Helpers for this chat",
   "threadsError": "I couldn't load your conversations.",
   "threadsUnavailable": "Conversations only show inside the app.",
   "threadsNotReady": "Conversations arrive in the next update.",

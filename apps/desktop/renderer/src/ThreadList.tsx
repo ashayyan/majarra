@@ -31,16 +31,71 @@ interface ThreadListProps {
   onLoaded?: ((threads: readonly ThreadSummary[]) => void) | undefined;
 }
 
-function ThreadRow({ thread, locale }: { thread: ThreadSummary; locale: Locale }) {
+/** A chat with the helpers its bot handed parts to (P8-B5). */
+export interface ThreadGroup {
+  readonly thread: ThreadSummary;
+  readonly helpers: readonly ThreadSummary[];
+}
+
+/**
+ * Puts each helper's chat under the chat that asked for it, keeping the list's order. A helper
+ * whose chat is not in the list stands on its own.
+ */
+export function groupThreads(threads: readonly ThreadSummary[]): ThreadGroup[] {
+  const ids = new Set(threads.map((t) => t.id));
+  const helpers = new Map<string, ThreadSummary[]>();
+  for (const t of threads) {
+    if (t.parentThreadId === undefined || t.parentThreadId === t.id || !ids.has(t.parentThreadId)) continue;
+    helpers.set(t.parentThreadId, [...(helpers.get(t.parentThreadId) ?? []), t]);
+  }
+  return threads
+    .filter((t) => t.parentThreadId === undefined || t.parentThreadId === t.id || !ids.has(t.parentThreadId))
+    .map((thread) => ({ thread, helpers: helpers.get(thread.id) ?? [] }));
+}
+
+/** The rail's order: each chat, then its helpers. */
+export function railOrder(threads: readonly ThreadSummary[]): ThreadSummary[] {
+  return groupThreads(threads).flatMap((g) => [g.thread, ...g.helpers]);
+}
+
+function ThreadRow({ thread, locale, helper = false }: { thread: ThreadSummary; locale: Locale; helper?: boolean }) {
+  const t = useT();
   return (
     <>
       <span className="thread-title" data-testid="thread-title">
+        {helper && <span className="thread-helper muted small">{t('threadHelper')}: </span>}
         <bdi>{thread.title}</bdi>
       </span>
       <time className="thread-time muted small" dateTime={thread.updatedAt}>
         {formatWhen(thread.updatedAt, locale)}
       </time>
     </>
+  );
+}
+
+function Pick({
+  thread,
+  locale,
+  onSelect,
+  selectedId,
+  helper = false,
+}: {
+  thread: ThreadSummary;
+  locale: Locale;
+  onSelect: ((thread: ThreadSummary) => void) | undefined;
+  selectedId: string | null;
+  helper?: boolean;
+}) {
+  if (!onSelect) return <ThreadRow thread={thread} locale={locale} helper={helper} />;
+  return (
+    <button
+      type="button"
+      className="thread-pick"
+      aria-current={thread.id === selectedId ? 'true' : undefined}
+      onClick={() => onSelect(thread)}
+    >
+      <ThreadRow thread={thread} locale={locale} helper={helper} />
+    </button>
   );
 }
 
@@ -59,7 +114,7 @@ export function ThreadList({ bridge, onSelect, selectedId = null, reloadKey = 0,
     let live = true;
     void listThreads(bridge).then((result) => {
       if (!live) return;
-      if (result.ok) loaded(result.threads);
+      if (result.ok) loaded(railOrder(result.threads));
       setAnswer({
         bridge,
         attempt,
@@ -92,7 +147,7 @@ export function ThreadList({ bridge, onSelect, selectedId = null, reloadKey = 0,
       const next = { ...prev, state: { kind: 'ready' as const, threads } };
       answerRef.current = next;
       setAnswer(next);
-      loaded(threads);
+      loaded(railOrder(threads));
     });
   }, [bridge]);
 
@@ -136,19 +191,17 @@ export function ThreadList({ bridge, onSelect, selectedId = null, reloadKey = 0,
 
       {state.kind === 'ready' && state.threads.length > 0 && (
         <ul className="thread-list" aria-labelledby={headingId}>
-          {state.threads.map((thread) => (
+          {groupThreads(state.threads).map(({ thread, helpers }) => (
             <li key={thread.id} className="thread-item">
-              {onSelect ? (
-                <button
-                  type="button"
-                  className="thread-pick"
-                  aria-current={thread.id === selectedId ? 'true' : undefined}
-                  onClick={() => onSelect(thread)}
-                >
-                  <ThreadRow thread={thread} locale={locale} />
-                </button>
-              ) : (
-                <ThreadRow thread={thread} locale={locale} />
+              <Pick thread={thread} locale={locale} onSelect={onSelect} selectedId={selectedId} />
+              {helpers.length > 0 && (
+                <ul className="thread-list thread-helpers" aria-label={t('threadHelpers')}>
+                  {helpers.map((h) => (
+                    <li key={h.id} className="thread-item thread-item-helper">
+                      <Pick thread={h} locale={locale} onSelect={onSelect} selectedId={selectedId} helper />
+                    </li>
+                  ))}
+                </ul>
               )}
             </li>
           ))}

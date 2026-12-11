@@ -129,6 +129,16 @@ body {
   border-block-end: 0;
 }
 
+/* P8-B5: a helper's chat sits under the chat that asked for it, indented from the start edge. */
+.thread-helpers {
+  padding-inline-start: var(--s-3);
+  border-inline-start: 2px dotted var(--raised);
+}
+
+.thread-item-helper {
+  padding-block: var(--s-1);
+}
+
 .thread-title {
   overflow: hidden;
   text-overflow: ellipsis;

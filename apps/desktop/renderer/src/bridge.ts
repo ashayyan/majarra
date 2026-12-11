@@ -759,6 +759,8 @@ export interface ThreadSummary {
   botId?: string;
   /** Set when the thread belongs to a room (P2-B2): messages go to @mentioned members, else the lead. */
   roomId?: string;
+  /** Set on a helper's chat (P8-B5): the chat whose bot handed it its part. */
+  parentThreadId?: string;
 }
 
 /** Same limit as THREAD_TITLE_MAX in @majarra/shared (thread-updated.ts). */
@@ -877,7 +879,8 @@ function isThreadSummary(v: unknown): v is ThreadSummary {
     typeof v.id === 'string' &&
     typeof v.title === 'string' &&
     typeof v.createdAt === 'string' &&
-    typeof v.updatedAt === 'string'
+    typeof v.updatedAt === 'string' &&
+    (v.parentThreadId === undefined || typeof v.parentThreadId === 'string')
   );
 }
 
