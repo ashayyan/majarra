@@ -20,6 +20,8 @@ export interface AppCommandInput {
   stopAll: () => void;
   /** P2-F3: open the memory panel. Without it (no app bridge) the palette has no memory row. */
   openMemory?: () => void;
+  /** Opens the usage screen (P1-F3); left out without the app bridge, which the screen reads. */
+  openUsage?: () => void;
 }
 
 const OTHER: Readonly<Record<Locale, Locale>> = { ar: 'en', en: 'ar' };
@@ -58,6 +60,9 @@ export function appCommands(input: AppCommandInput): PaletteCommand[] {
       alt: [translate(other, 'cmdMemory'), translate(locale, 'cmdMemoryAlt'), translate(other, 'cmdMemoryAlt')],
       run: input.openMemory,
     });
+  }
+  if (input.openUsage) {
+    commands.push({ id: 'usage', group: 'actions', icon: 'usage', ...both('cmdUsage'), run: input.openUsage });
   }
 
   const themeKey: MessageKey = input.theme === 'dark' ? 'cmdThemeLight' : 'cmdThemeDark';

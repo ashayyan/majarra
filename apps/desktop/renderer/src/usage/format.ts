@@ -1,0 +1,151 @@
+/**
+ * Numbers, dates and the chart scale for the usage screen (P1-F3). Latin digits in both
+ * languages (BRAND.md §4: Western digits by default; Jersey 10 has no others), the same
+ * formatters as the header KPI (formatTokens, formatUsd) and the reply chips (formatCost).
+ */
+import { formatCost } from '../chat/replyMeta';
+import { fillTemplate, formatTokens, formatUsd } from '../galaxy/model';
+import { formatKpi } from '../KpiNumber';
+import { translate, type Locale } from '../i18n';
+import type { UsageDayView, UsageRunView } from './api';
+
+export type UsageMetric = 'cost' | 'tokens';
+
+/** A whole count in full (table cells, exact ledger tokens): 1,840. */
+export function formatCount(n: number, locale: Locale): string {
+  return formatKpi(n, locale) ?? '0';
+}
+
+/** A run's cost, as the reply chips write it; null when neither the result nor OTel had one. */
+export function formatRunCost(usd: number | null): string | null {
+  return usd === null ? null : formatCost(usd);
+}
+
+/** A metric value the way the chart labels it: compact tokens, cost to the cent. */
+export function formatMetric(value: number, metric: UsageMetric): string {
+  return metric === 'cost' ? formatUsd(value) : formatTokens(value);
+}
+
+/** A day's cost in a tooltip or table: a fraction of a cent stays visible. */
+export const formatDayCost = (usd: number): string => formatCost(usd);
+
+const pad = (n: number) => String(n).padStart(2, '0');
+
+/** The local day (YYYY-MM-DD) an ISO time falls on; the ledger counts a run on the day it started. */
+export function localDay(iso: string): string | null {
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return null;
+  return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`;
+}
+
+/** Today as a local day key. */
+export const todayKey = (now: Date = new Date()): string => localDay(now.toISOString()) ?? '';
+
+const TAG: Readonly<Record<Locale, string>> = { ar: 'ar-u-nu-latn', en: 'en-GB' };
+
+const TIME: Record<Locale, Intl.DateTimeFormat> = {
+  ar: new Intl.DateTimeFormat(TAG.ar, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }),
+  en: new Intl.DateTimeFormat(TAG.en, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }),
+};
+
+/** A run's local start time, 24-hour: 07:05. Empty for a time that does not parse. */
+export function formatRunTime(iso: string, locale: Locale): string {
+  const at = new Date(iso);
+  return Number.isNaN(at.getTime()) ? '' : TIME[locale].format(at);
+}
+
+const DAY_LONG: Record<Locale, Intl.DateTimeFormat> = {
+  ar: new Intl.DateTimeFormat(TAG.ar, { weekday: 'long', day: 'numeric', month: 'long' }),
+  en: new Intl.DateTimeFormat(TAG.en, { weekday: 'short', day: 'numeric', month: 'short' }),
+};
+
+function parseDay(day: string): Date {
+  const [y, m, d] = day.split('-').map(Number);
+  return new Date(y ?? 1970, (m ?? 1) - 1, d ?? 1);
+}
+
+/** A day in words: "Wed 9 Dec", «الأربعاء 9 ديسمبر». */
+export function formatDayLong(day: string, locale: Locale): string {
+  return DAY_LONG[locale].format(parseDay(day)).replace(/,/g, '').replace(/،/g, '');
+}
+
+/** The day of the month under a bar: 9. */
+export const formatDayNumber = (day: string): string => String(parseDay(day).getDate());
+
+/** The value a metric reads from a day. */
+export const metricOf = (day: UsageDayView, metric: UsageMetric): number => (metric === 'cost' ? day.costUsd : day.tokens);
+
+/** Round the top of the scale up to 1, 2, 2.5, 4, 5, 6 or 8 times a power of ten. */
+export function niceCeil(value: number): number {
+  if (!(value > 0)) return 0;
+  const power = 10 ** Math.floor(Math.log10(value));
+  const steps = [1, 2, 2.5, 4, 5, 6, 8, 10];
+  const unit = value / power;
+  // Float noise (0.6 / 0.1 = 5.999...) must not push a clean value up a step.
+  const step = steps.find((s) => s >= unit - 1e-9) ?? 10;
+  return Number((step * power).toPrecision(12));
+}
+
+/** One art pixel at 1x (BRAND.md §5): bar heights snap to it. */
+export const ART_PIXEL = 4;
+
+/**
+ * Bar heights in CSS px for a plot `plotPx` tall, in whole art pixels. Any use at all shows at
+ * least one pixel, so a cheap day never reads as an empty one.
+ */
+export function barHeights(values: readonly number[], plotPx: number): { max: number; heights: number[] } {
+  const max = niceCeil(Math.max(0, ...values));
+  if (max === 0) return { max, heights: values.map(() => 0) };
+  const heights = values.map((v) => {
+    if (!(v > 0)) return 0;
+    const px = Math.round(((v / max) * plotPx) / ART_PIXEL) * ART_PIXEL;
+    return Math.min(plotPx, Math.max(ART_PIXEL, px));
+  });
+  return { max, heights };
+}
+
+export interface UsageTotals {
+  costUsd: number;
+  tokens: number;
+  runs: number;
+}
+
+/** The days added up. Cost is summed in whole nano-dollars, as the ledger does, so it stays exact. */
+export function totals(days: readonly UsageDayView[]): UsageTotals {
+  const nano = days.reduce((sum, d) => sum + Math.round(d.costUsd * 1e9), 0);
+  return {
+    costUsd: nano / 1e9,
+    tokens: days.reduce((sum, d) => sum + d.tokens, 0),
+    runs: days.reduce((sum, d) => sum + d.runs, 0),
+  };
+}
+
+/**
+ * The chart's takeaway in one or three sentences (BRAND.md §8: the aria-label states it): the
+ * total, the busiest day, today.
+ */
+export function chartTakeaway(days: readonly UsageDayView[], metric: UsageMetric, locale: Locale, today: string): string {
+  const sum = totals(days);
+  const total = metric === 'cost' ? sum.costUsd : sum.tokens;
+  const head = fillTemplate(translate(locale, metric === 'cost' ? 'usageTakeawayCost' : 'usageTakeawayTokens'), {
+    days: String(days.length),
+    total: formatMetric(total, metric),
+  });
+  if (!(total > 0)) return `${head} ${translate(locale, 'usageTakeawayNone')}`;
+  const top = days.reduce((best, d) => (metricOf(d, metric) > metricOf(best, metric) ? d : best));
+  const parts = [
+    head,
+    fillTemplate(translate(locale, 'usageTakeawayMost'), {
+      day: formatDayLong(top.day, locale),
+      value: formatMetric(metricOf(top, metric), metric),
+    }),
+  ];
+  const now = days.find((d) => d.day === today);
+  if (now) parts.push(fillTemplate(translate(locale, 'usageTakeawayToday'), { value: formatMetric(metricOf(now, metric), metric) }));
+  return parts.join(' ');
+}
+
+/** Runs that started on a local day, newest first. */
+export function runsOnDay(runs: readonly UsageRunView[], day: string): UsageRunView[] {
+  return runs.filter((r) => localDay(r.startedAt) === day).sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+}

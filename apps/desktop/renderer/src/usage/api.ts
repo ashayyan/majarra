@@ -1,0 +1,173 @@
+/**
+ * Usage screen data (P1-F3) from the ledger channels P1-B5 added: usage.daily for the day bars and
+ * usage.runs for the run table. Shapes mirror usageDaySchema and usageRunSchema in
+ * packages/shared/src/usage.ts (the renderer has no dependency on shared). Main is trusted for
+ * content but not for shape: every answer is checked here, and a reader never throws.
+ */
+import { listBots, listThreads, type BotSummary, type MajarraBridge, type ThreadSummary } from '../bridge';
+
+/** Mirrors USAGE_RECONCILIATIONS: how a run's `result` numbers compare with its OTel numbers. */
+export const RECONCILIATIONS = Object.freeze(['match', 'mismatch', 'result_only', 'otel_only'] as const);
+export type Reconciliation = (typeof RECONCILIATIONS)[number];
+
+const RUN_STATUSES = ['queued', 'running', 'done', 'error', 'cancelled'] as const;
+
+export interface UsageRun {
+  runId: string;
+  startedAt: string;
+  endedAt: string | null;
+  status: (typeof RUN_STATUSES)[number];
+  engine: string;
+  model: string | null;
+  purpose: 'foreground' | 'background';
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+  tokens: number;
+  costUsd: number | null;
+  costSource: 'result' | 'otel' | null;
+  otelCostUsd: number | null;
+  reconciliation: Reconciliation;
+}
+
+/** A run with the conversation it belongs to, as the table shows it. */
+export interface UsageRunView extends UsageRun {
+  threadId: string;
+  threadTitle: string;
+  /** The bot that owns the thread; null for a plain chat. User data: shown as is. */
+  botName: string | null;
+}
+
+export interface UsageDayView {
+  /** Local day, YYYY-MM-DD. */
+  day: string;
+  tokens: number;
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+  costUsd: number;
+  backgroundCostUsd: number;
+  runs: number;
+}
+
+/** Days the screen draws: two weeks, today included. */
+export const USAGE_DAYS = 14;
+/** Threads whose runs the table reads, most recently active first. */
+export const USAGE_THREADS = 30;
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
+const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0;
+const isUsd = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+const oneOf = <T extends string>(list: readonly T[], v: unknown): v is T =>
+  typeof v === 'string' && (list as readonly string[]).includes(v);
+const isText = (v: unknown, max: number): v is string => typeof v === 'string' && v.length <= max;
+
+const TOKEN_FIELDS = ['inputTokens', 'outputTokens', 'cacheReadTokens', 'cacheWriteTokens', 'tokens'] as const;
+
+/** Check one entry of usage.runs. Anything off-shape is null. */
+export function readUsageRun(raw: unknown): UsageRun | null {
+  if (!isRecord(raw)) return null;
+  const { runId, startedAt, endedAt, status, engine, model, purpose, costUsd, costSource, otelCostUsd, reconciliation } = raw;
+  if (!isText(runId, 128) || runId === '' || !isText(startedAt, 64)) return null;
+  if (endedAt !== null && !isText(endedAt, 64)) return null;
+  if (!oneOf(RUN_STATUSES, status) || !isText(engine, 64) || engine === '') return null;
+  if (model !== null && !isText(model, 128)) return null;
+  if (purpose !== 'foreground' && purpose !== 'background') return null;
+  if (!TOKEN_FIELDS.every((f) => isCount(raw[f]))) return null;
+  if (costUsd !== null && !isUsd(costUsd)) return null;
+  if (costSource !== null && costSource !== 'result' && costSource !== 'otel') return null;
+  if (otelCostUsd !== null && !isUsd(otelCostUsd)) return null;
+  if (!oneOf(RECONCILIATIONS, reconciliation)) return null;
+  return {
+    runId,
+    startedAt,
+    endedAt,
+    status,
+    engine,
+    model,
+    purpose,
+    inputTokens: raw.inputTokens as number,
+    outputTokens: raw.outputTokens as number,
+    cacheReadTokens: raw.cacheReadTokens as number,
+    cacheWriteTokens: raw.cacheWriteTokens as number,
+    tokens: raw.tokens as number,
+    costUsd,
+    costSource,
+    otelCostUsd,
+    reconciliation,
+  };
+}
+
+/** Check one entry of usage.daily. Anything off-shape is null. */
+export function readUsageDay(raw: unknown): UsageDayView | null {
+  if (!isRecord(raw)) return null;
+  const { day, costUsd, backgroundCostUsd, runs } = raw;
+  if (typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
+  if (!TOKEN_FIELDS.every((f) => isCount(raw[f])) || !isUsd(costUsd) || !isUsd(backgroundCostUsd) || !isCount(runs)) {
+    return null;
+  }
+  return {
+    day,
+    tokens: raw.tokens as number,
+    inputTokens: raw.inputTokens as number,
+    outputTokens: raw.outputTokens as number,
+    cacheReadTokens: raw.cacheReadTokens as number,
+    cacheWriteTokens: raw.cacheWriteTokens as number,
+    costUsd,
+    backgroundCostUsd,
+    runs,
+  };
+}
+
+/** The data of an { ok: true, data } answer, or undefined for an error, a throw or a bad envelope. */
+async function ask(call: () => Promise<unknown>): Promise<unknown> {
+  try {
+    const answer = await call();
+    return isRecord(answer) && answer.ok === true ? answer.data : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function readList<T>(data: unknown, key: string, read: (raw: unknown) => T | null): T[] | null {
+  if (!isRecord(data) || !Array.isArray(data[key])) return null;
+  const list = (data[key] as unknown[]).map(read);
+  return list.some((x) => x === null) ? null : (list as T[]);
+}
+
+/** The last `days` local days, oldest first; null when main has no usable answer. */
+export async function fetchUsageDaily(bridge: MajarraBridge, days: number = USAGE_DAYS): Promise<UsageDayView[] | null> {
+  const data = await ask(() => bridge.invoke('usage.daily', { days }));
+  return readList(data, 'days', readUsageDay);
+}
+
+/** One thread's runs, oldest first; null when main has no usable answer. */
+export async function fetchUsageRuns(bridge: MajarraBridge, threadId: string): Promise<UsageRun[] | null> {
+  const data = await ask(() => bridge.invoke('usage.runs', { threadId }));
+  return readList(data, 'runs', readUsageRun);
+}
+
+/**
+ * Runs of the most recently active threads, newest first, each with its thread title and bot
+ * name. usage.runs is per thread, so this reads up to USAGE_THREADS threads at once. A thread
+ * whose runs fail to load is left out; the whole read is null only when thread.list fails.
+ */
+export async function fetchRecentRuns(
+  bridge: MajarraBridge,
+  limit: number = USAGE_THREADS,
+): Promise<UsageRunView[] | null> {
+  const [threadList, botList] = await Promise.all([listThreads(bridge), listBots(bridge)]);
+  if (!threadList.ok) return null;
+  const bots = new Map<string, BotSummary>(botList.ok ? botList.bots.map((b) => [b.id, b]) : []);
+  const threads: ThreadSummary[] = threadList.threads.slice(0, limit);
+  const perThread = await Promise.all(
+    threads.map(async (thread) => {
+      const runs = (await fetchUsageRuns(bridge, thread.id)) ?? [];
+      const botName = thread.botId ? (bots.get(thread.botId)?.name ?? null) : null;
+      return runs.map((run): UsageRunView => ({ ...run, threadId: thread.id, threadTitle: thread.title, botName }));
+    }),
+  );
+  return perThread.flat().sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+}

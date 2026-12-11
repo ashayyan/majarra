@@ -155,6 +155,7 @@ describe('UX-5 palette commands in the shell', () => {
       'New chat',
       'Go to the message box',
       'Memory: what Majarra remembers',
+      'Open usage',
       'Switch to light mode',
       'Switch language to العربية',
       'Stop all bots',

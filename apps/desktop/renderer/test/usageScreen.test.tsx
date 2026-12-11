@@ -1,0 +1,258 @@
+import { describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
+import { App } from '../src/App';
+import type { MajarraBridge } from '../src/bridge';
+import type { TodayUsage } from '../src/galaxy/model';
+import { I18nProvider, type Locale } from '../src/i18n';
+import { createMockBridge, SAMPLE_THREADS, type MockBridge } from '../src/mockBridge';
+import { readUsageDay, readUsageRun, type UsageRun } from '../src/usage/api';
+import { sampleUsage } from '../src/usage/sampleUsage';
+import { UsageScreen } from '../src/usage/UsageScreen';
+
+// P1-F3: the usage screen. A fixed "now" keeps the sample ledger the same on every run.
+const NOW = new Date(2026, 11, 11, 18, 30);
+const IDS = SAMPLE_THREADS.map((t) => t.id);
+const TODAY: TodayUsage = { tokens: 82_778, costUsd: 0.092, capUsd: 2 };
+
+function sampleBridge(extra: Parameters<typeof createMockBridge>[0] = {}): MockBridge {
+  return createMockBridge({ threads: SAMPLE_THREADS, usage: sampleUsage(IDS, NOW), ...extra });
+}
+
+function renderScreen(bridge: MajarraBridge, locale: Locale = 'en', onClose = vi.fn(), today: TodayUsage = TODAY) {
+  const utils = render(
+    <I18nProvider locale={locale}>
+      <main>
+        <UsageScreen bridge={bridge} today={today} onClose={onClose} />
+      </main>
+    </I18nProvider>,
+  );
+  return { ...utils, onClose };
+}
+
+const chart = () => screen.getByRole('figure');
+const bars = () => [...chart().querySelectorAll<HTMLElement>('.usage-bar-btn')];
+
+describe('usage readers', () => {
+  const run = sampleUsage(IDS, NOW).runs[IDS[1] ?? '']?.[0] as UsageRun;
+
+  it('accept the ledger shapes and drop anything off them', () => {
+    expect(readUsageRun(run)).toEqual(run);
+    for (const bad of [{ ...run, reconciliation: 'maybe' }, { ...run, inputTokens: -1 }, { ...run, costUsd: '1' }, null]) {
+      expect(readUsageRun(bad)).toBeNull();
+    }
+    const day = sampleUsage(IDS, NOW).daily(1)[0];
+    expect(readUsageDay(day)).toEqual(day);
+    expect(readUsageDay({ ...day, day: '11/12/2026' })).toBeNull();
+  });
+});
+
+describe('UsageScreen', () => {
+  it('leads with today in Jersey 10: cost at 36 px, tokens and runs at 24 px, then the cap meter', async () => {
+    renderScreen(sampleBridge());
+    const today = await screen.findByRole('group', { name: 'Today' });
+    expect(within(today).getByText('$0.09')).toHaveClass('num-pixel', 'num-pixel--main');
+    expect(within(today).getByText('82.8K')).toHaveClass('num-pixel--secondary');
+    expect(within(today).getByText('3')).toHaveClass('num-pixel--secondary');
+    const meter = within(today).getByRole('meter', { name: 'Daily cap' });
+    expect(meter).toHaveAttribute('aria-valuenow', '5');
+    expect(meter).toHaveAttribute('aria-valuetext', '5% of the $2.00 cap');
+  });
+
+  it('says there is no cap in words when none is set', async () => {
+    renderScreen(sampleBridge(), 'en', vi.fn(), { ...TODAY, capUsd: null });
+    const today = await screen.findByRole('group', { name: 'Today' });
+    expect(within(today).queryByRole('meter')).toBeNull();
+    expect(within(today).getByText('No daily cap yet. Spending is counted, never stopped.')).toBeInTheDocument();
+  });
+
+  it('draws 14 day bars, today picked, with the takeaway as the chart description', async () => {
+    renderScreen(sampleBridge());
+    const figure = await screen.findByRole('figure', { name: 'Last 14 days' });
+    expect(figure).toHaveAccessibleDescription(/^Cost over the last 14 days: \$1\.00 in total\. Most on Wed 9 Dec: \$0\.17\. Today: \$0\.09\.$/);
+    const days = bars();
+    expect(days).toHaveLength(14);
+    const today = days.at(-1);
+    expect(today).toHaveAttribute('aria-pressed', 'true');
+    expect(today).toHaveAccessibleName('Fri 11 Dec: $0.092, 82,778 tokens, 3 runs');
+    expect(days.filter((b) => b.getAttribute('aria-pressed') === 'true')).toHaveLength(1);
+    // Bars stand in whole 4 px art pixels.
+    for (const slot of figure.querySelectorAll<HTMLElement>('.usage-bar-slot')) {
+      expect(Number.parseInt(slot.style.getPropertyValue('--h'), 10) % 4).toBe(0);
+    }
+  });
+
+  it('switches the bars to tokens; the numbers table holds every day', async () => {
+    const user = userEvent.setup();
+    renderScreen(sampleBridge());
+    const figure = await screen.findByRole('figure');
+    await user.click(within(figure).getByRole('button', { name: 'Tokens' }));
+    expect(within(figure).getByRole('button', { name: 'Tokens' })).toHaveAttribute('aria-pressed', 'true');
+    expect(figure).toHaveAccessibleDescription(/^Tokens over the last 14 days: /);
+    const table = within(figure).getByRole('table', { hidden: true });
+    expect(within(table).getAllByRole('row', { hidden: true })).toHaveLength(15);
+  });
+
+  it("lists the picked day's runs as a table, with the cross-check in words", async () => {
+    const user = userEvent.setup();
+    renderScreen(sampleBridge());
+    const runs = await screen.findByRole('table', { name: 'Runs on Fri 11 Dec' });
+    const heads = within(runs).getAllByRole('columnheader').map((h) => h.textContent);
+    expect(heads).toEqual(['Time', 'Conversation', 'Model', 'Input', 'Output', 'Cache read', 'Cache write', 'Cost', 'Check']);
+    const rows = within(runs).getAllByRole('row').slice(1);
+    expect(rows).toHaveLength(3);
+    // Newest first; the thread title is the row header.
+    expect(within(rows[0] as HTMLElement).getByRole('rowheader')).toHaveTextContent('Fix CI on Windows runner');
+    expect(within(rows[0] as HTMLElement).getByText('Match')).toHaveAttribute('title', "OTel's cost agrees with the run's own result, within 2%.");
+
+    // Another day: the table follows.
+    const wed = bars().find((b) => b.getAttribute('aria-label')?.startsWith('Wed 9 Dec'));
+    await user.click(wed as HTMLElement);
+    expect(wed).toHaveAttribute('aria-pressed', 'true');
+    const other = screen.getByRole('table', { name: 'Runs on Wed 9 Dec' });
+    expect(within(other).getAllByRole('row')).toHaveLength(7);
+  });
+
+  it('explains all four checks in a legend', async () => {
+    renderScreen(sampleBridge());
+    const legend = await screen.findByRole('region', { name: 'How each run is checked' });
+    for (const word of ['Match', 'Mismatch', 'Result only', 'OTel only']) {
+      expect(within(legend).getByText(word)).toBeInTheDocument();
+    }
+  });
+
+  it('says a quiet day had no runs', async () => {
+    const user = userEvent.setup();
+    renderScreen(sampleBridge());
+    await screen.findByRole('figure');
+    const quiet = bars().find((b) => b.getAttribute('aria-label')?.includes(', 0 runs'));
+    await user.click(quiet as HTMLElement);
+    expect(screen.getByText(/^No runs on .+\. Pick another day above\.$/)).toBeInTheDocument();
+  });
+
+  it('shows Suhail and one sentence when nothing was counted yet', async () => {
+    renderScreen(createMockBridge({ threads: SAMPLE_THREADS }));
+    expect(await screen.findByRole('heading', { name: 'No runs counted yet.' })).toBeInTheDocument();
+    expect(screen.queryByRole('figure')).toBeNull();
+    expect(screen.queryByRole('table')).toBeNull();
+  });
+
+  it('says when the ledger cannot be read, and tries again', async () => {
+    const user = userEvent.setup();
+    const inner = sampleBridge();
+    let failDaily = true;
+    const bridge: MajarraBridge = {
+      channels: inner.channels,
+      invoke: (channel, payload) =>
+        channel === 'usage.daily' && failDaily
+          ? Promise.resolve({ ok: false, error: { code: 'INTERNAL', message: 'x' } })
+          : inner.invoke(channel, payload),
+    };
+    renderScreen(bridge);
+    expect(await screen.findByRole('alert')).toHaveTextContent("I couldn't read the usage ledger. Try again in a moment.");
+    failDaily = false;
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('figure')).toBeInTheDocument();
+  });
+
+  it('reads the ledger again after a usage.updated push', async () => {
+    const inner = sampleBridge();
+    const calls: string[] = [];
+    const bridge: MajarraBridge = {
+      channels: inner.channels,
+      invoke: (channel, payload) => {
+        calls.push(channel);
+        return inner.invoke(channel, payload);
+      },
+      onUsageUpdated: (listener) => inner.onUsageUpdated(listener),
+    };
+    renderScreen(bridge);
+    await screen.findByRole('figure');
+    const before = calls.filter((c) => c === 'usage.daily').length;
+    act(() => inner.emitUsageUpdated({ tokens: 1, costUsd: 0.1, backgroundCostUsd: 0, capUsd: 2 }));
+    await waitFor(() => expect(calls.filter((c) => c === 'usage.daily').length).toBe(before + 1));
+    expect(screen.getByRole('figure')).toBeInTheDocument();
+  });
+
+  it('starts at its title and goes back on Esc or the back button', async () => {
+    const user = userEvent.setup();
+    const { onClose } = renderScreen(sampleBridge());
+    expect(screen.getByRole('heading', { name: 'Usage', level: 2 })).toHaveFocus();
+    await user.keyboard('{Escape}');
+    expect(onClose).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole('button', { name: 'Back to the conversation' }));
+    expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it('is in Arabic with Latin digits', async () => {
+    renderScreen(sampleBridge(), 'ar');
+    const runs = await screen.findByRole('table', { name: /^تشغيلات الجمعة 11 ديسمبر$/ });
+    expect(within(runs).getAllByText('متطابق').length).toBeGreaterThan(0);
+    expect(runs.textContent).not.toMatch(/[٠-٩]/);
+    expect(screen.getByRole('figure', { name: 'آخر 14 يومًا' })).toBeInTheDocument();
+  });
+
+  // Snapshot in both themes. The markup is the same in both (the themes differ only in CSS
+  // tokens, checked in usageStyles.test.ts); the screenshots cover the pixels. Run times in
+  // <time datetime> and React's generated ids depend on the machine, so they are left out.
+  for (const theme of ['dark', 'light'] as const) {
+    it(`matches the snapshot (${theme})`, async () => {
+      document.documentElement.setAttribute('data-theme', theme);
+      const { container } = renderScreen(sampleBridge());
+      await screen.findByRole('table', { name: 'Runs on Fri 11 Dec' });
+      for (const el of container.querySelectorAll('[datetime]')) el.removeAttribute('datetime');
+      for (const attr of ['id', 'aria-labelledby', 'aria-describedby']) {
+        for (const el of container.querySelectorAll(`[${attr}]`)) el.setAttribute(attr, 'x');
+      }
+      expect(document.documentElement).toHaveAttribute('data-theme', theme);
+      expect(container.firstChild).toMatchSnapshot();
+    });
+  }
+});
+
+function Shell({ bridge }: { bridge: MockBridge | null }) {
+  const [locale, setLocale] = useState<Locale>('en');
+  return (
+    <I18nProvider locale={locale} onLocaleChange={setLocale}>
+      <App bridge={bridge} />
+    </I18nProvider>
+  );
+}
+
+describe('opening the usage screen', () => {
+  it('opens from the header Today tile and goes back to the chat', async () => {
+    const user = userEvent.setup();
+    render(<Shell bridge={sampleBridge()} />);
+    const open = await screen.findByRole('button', { name: 'Open usage' });
+    expect(open.closest('[role="group"]')).toHaveAccessibleName('Today');
+    await user.click(open);
+    expect(await screen.findByRole('heading', { name: 'Usage', level: 2 })).toHaveFocus();
+    expect(open).toHaveAttribute('aria-current', 'page');
+    expect(document.querySelector('.shell')).toHaveAttribute('data-view', 'usage');
+    // Esc here leaves the screen; it never cancels a run.
+    expect(screen.getByRole('main')).not.toHaveAttribute('data-keymap-scope');
+    await user.click(screen.getByRole('button', { name: 'Back to the conversation' }));
+    expect(screen.queryByRole('heading', { name: 'Usage', level: 2 })).toBeNull();
+    expect(screen.getByRole('main')).toHaveAttribute('data-keymap-scope', 'thread');
+    expect(open).not.toHaveAttribute('aria-current');
+  });
+
+  it('opens from the command palette, in both languages', async () => {
+    const user = userEvent.setup();
+    render(<Shell bridge={sampleBridge()} />);
+    await screen.findByRole('button', { name: 'Open usage' });
+    fireEvent.keyDown(document.body, { key: 'k', code: 'KeyK', ctrlKey: true });
+    const combo = screen.getByRole('combobox');
+    await user.type(combo, 'الاستهلاك');
+    expect(screen.getAllByRole('option')).toHaveLength(1);
+    await user.keyboard('{Enter}');
+    expect(await screen.findByRole('heading', { name: 'Usage', level: 2 })).toBeInTheDocument();
+  });
+
+  it('is not offered without the app bridge', async () => {
+    render(<Shell bridge={null} />);
+    expect(screen.getByRole('group', { name: 'Today' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Open usage' })).toBeNull();
+  });
+});

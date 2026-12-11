@@ -13,6 +13,7 @@ import './styles/palette.css';
 import './styles/states.css';
 import './styles/runpanel.css';
 import './styles/memory.css';
+import './styles/usage.css';
 import { App } from './App';
 import { LocaleRoot } from './i18n';
 import { getBridge, initialLocale, type MajarraBridge } from './bridge';
@@ -26,7 +27,7 @@ async function resolveBridge(): Promise<{ bridge: MajarraBridge | null; galaxy?:
   const real = getBridge();
   if (real) return { bridge: real };
   if (import.meta.env.DEV) {
-    const mock = await import('./mockBridge');
+    const [mock, { sampleUsage }] = await Promise.all([import('./mockBridge'), import('./usage/sampleUsage')]);
     const search = new URLSearchParams(window.location.search);
     // UX-3/UX-6 dev states: ?demo=thread plays a reply with tool calls and costed usage, ?demo=fail
     // one that fails midway, ?demo=approval the FakeEngine approval script (UX-4 run panel); ?step= sets the pace in ms; ?slow= holds thread answers (loading
@@ -35,9 +36,17 @@ async function resolveBridge(): Promise<{ bridge: MajarraBridge | null; galaxy?:
     const step = Number(search.get('step'));
     const slow = search.get('slow');
     const fail = search.get('fail');
+    // P1-F3: two of the sample threads belong to starter bots, so the usage table shows bot names.
+    const threads = mock.SAMPLE_THREADS.map((t, i) => {
+      const bot = mock.SAMPLE_BOTS[i === 0 ? 1 : i === 1 ? 2 : -1];
+      return bot ? { ...t, botId: bot.id } : t;
+    });
+    const emptyUsage = search.get('galaxy') === 'empty' || search.get('usage') === 'empty';
     return {
       bridge: mock.createMockBridge({
-        threads: mock.SAMPLE_THREADS,
+        threads,
+        // ?usage=empty: no runs counted yet (the usage screen's empty state).
+        ...(emptyUsage ? {} : { usage: sampleUsage(threads.map((t) => t.id)) }),
         locale: search.get('lang') === 'en' ? 'en' : 'ar',
         ...(demo ? { reply: demo } : {}),
         ...(step > 0 ? { stepMs: step } : {}),

@@ -305,6 +305,24 @@
   background-position: center;
 }
 
+/* Three pixel bars standing on one ground: the usage screen's day bars (P1-F3). */
+.palette-icon[data-icon='usage'] {
+  background-image:
+    linear-gradient(currentColor, currentColor), linear-gradient(currentColor, currentColor),
+    linear-gradient(currentColor, currentColor), linear-gradient(currentColor, currentColor);
+  background-size:
+    2px 6px,
+    2px 12px,
+    2px 8px,
+    14px 2px;
+  background-position:
+    3px 8px,
+    7px 2px,
+    11px 6px,
+    1px 14px;
+  background-repeat: no-repeat;
+}
+
 /* A speech bubble with its tail on the inline-start side: a conversation. */
 .palette-icon[data-icon='thread']::before {
   content: '';

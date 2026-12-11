@@ -1,16 +1,17 @@
 import { useId } from 'react';
 import { useT } from '../i18n';
+import { PixelIcon } from '../sprites';
 import { BUDGET_CELLS, budgetUse, fillTemplate, formatTokens, formatUsd, type TodayUsage } from '../galaxy/model';
 
 /**
  * Today's tokens and cost in Jersey 10 at 24 px (the secondary size: never smaller, BRAND.md §4),
  * and the daily cap as a pixel bar that turns ember near the cap (UX.md §1.2).
  */
-export function TodayKpi({ today }: { today: TodayUsage }) {
+export function TodayKpi({ today, onOpen, open = false }: { today: TodayUsage; onOpen?: () => void; open?: boolean }) {
   const t = useT();
   const labelId = useId();
   return (
-    <div role="group" aria-labelledby={labelId} className="kpi-today">
+    <div role="group" aria-labelledby={labelId} className="kpi-today" data-opens={onOpen ? 'usage' : undefined}>
       <span id={labelId} className="kpi-today-label">
         {t('kpiToday')}
       </span>
@@ -27,6 +28,19 @@ export function TodayKpi({ today }: { today: TodayUsage }) {
         </data>
       </div>
       <BudgetBar today={today} />
+      {/* P1-F3: the whole tile opens the usage screen; the button's hit area covers the tile (CSS). */}
+      {onOpen && (
+        <button
+          type="button"
+          className="kpi-open"
+          aria-label={t('usageOpen')}
+          title={t('usageOpen')}
+          aria-current={open ? 'page' : undefined}
+          onClick={onOpen}
+        >
+          <PixelIcon name="chevron" scale={2} className="kpi-open-mark" />
+        </button>
+      )}
     </div>
   );
 }

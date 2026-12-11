@@ -19,6 +19,7 @@ import {
 import type { EngineDetectResult } from './engines/detect';
 import type { Locale } from './i18n/locales';
 import type { BotView, GalaxyView, RoomView } from './galaxy/model';
+import type { SampleUsage } from './usage/sampleUsage';
 
 /** Sample data for tests and the plain Vite dev page. Mixed Arabic and English titles on purpose. */
 export const SAMPLE_THREADS: readonly ThreadSummary[] = Object.freeze([
@@ -119,6 +120,11 @@ export interface MockBridgeOptions {
   delayMs?: Partial<Record<BridgeChannel, number>>;
   /** What usage.today answers (P1-B5). Default SAMPLE_USAGE_TODAY, the dev page's numbers. */
   usageToday?: MockUsageToday;
+  /**
+   * What usage.runs and usage.daily answer (P1-F3). Default: no runs and no days. With a sample
+   * (sampleUsage), usage.today answers the sample's last day too, unless usageToday is given.
+   */
+  usage?: SampleUsage;
   /** Facts memory.list starts with (P2-B3). Default SAMPLE_MEMORY. */
   memory?: readonly MockMemoryFact[];
 }
@@ -217,6 +223,7 @@ export interface MockBridge extends MajarraBridge {
   /** Rename a stored thread and push thread.updated, as main does after a generated title. */
   renameThread(threadId: string, title: string): void;
   titleListenerCount(): number;
+  onUsageUpdated(listener: (payload: unknown) => void): () => void;
   /** Push one raw usage.updated payload, as main would after a rollup (no checks: tests send bad ones too). */
   emitUsageUpdated(payload: unknown): void;
   usageListenerCount(): number;
@@ -312,6 +319,11 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   const listeners = new Set<(payload: unknown) => void>();
   const titleListeners = new Set<(payload: unknown) => void>();
   const usageListeners = new Set<(payload: unknown) => void>();
+  // With a sample ledger the header agrees with the usage screen: today is the sample's last day.
+  const sampleToday = (): MockUsageToday | null => {
+    const last = options.usage?.daily(1)[0];
+    return last ? { tokens: last.tokens, costUsd: last.costUsd, backgroundCostUsd: last.backgroundCostUsd, capUsd: 2 } : null;
+  };
   const sent: { threadId: string; text: string }[] = [];
   const opened: string[] = [];
   const decisions: MockDecision[] = [];
@@ -654,21 +666,21 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         if (!hasKeys(payload, [])) return badSecret(channel);
         return { ok: true, data: { labels: [...secretLabels].sort() } };
       }
-      // Usage ledger (P1-B5): the dev page's numbers today, no runs or days stored.
+      // Usage ledger (P1-B5): the dev page's numbers today; runs and days from options.usage (P1-F3), else none.
       case 'usage.today':
         if (!hasKeys(payload, [])) return badUsage(channel);
-        return { ok: true, data: { ...(options.usageToday ?? SAMPLE_USAGE_TODAY) } };
+        return { ok: true, data: { ...(options.usageToday ?? sampleToday() ?? SAMPLE_USAGE_TODAY) } };
       case 'usage.runs': {
         const threadId = (payload as { threadId?: unknown } | null)?.threadId;
         if (!hasKeys(payload, ['threadId']) || typeof threadId !== 'string') return badUsage(channel);
-        return { ok: true, data: { runs: [] } };
+        return { ok: true, data: { runs: (options.usage?.runs[threadId] ?? []).map((r) => ({ ...r })) } };
       }
       case 'usage.daily': {
         const days = (payload as { days?: unknown } | null)?.days;
         if (!hasKeys(payload, ['days']) || !Number.isInteger(days) || (days as number) < 1 || (days as number) > 90) {
           return badUsage(channel);
         }
-        return { ok: true, data: { days: [] } };
+        return { ok: true, data: { days: options.usage?.daily(days as number) ?? [] } };
       }
       case 'memory.list': {
         const scope = memoryScope(payload, [], ['includeSuperseded']);

@@ -14,17 +14,30 @@ interface TopbarProps {
   onStopAll: () => void;
   paletteOpen: boolean;
   onOpenPalette: () => void;
+  /** Opens the usage screen from the Today tile (P1-F3); without it the tile is not a control. */
+  onOpenUsage?: () => void;
+  usageOpen?: boolean;
 }
 
 /**
  * Header (UX.md §2): logo mark and wordmark, today's usage, then the controls. The theme toggle
- * stays the first keyboard stop; Stop all closes the row, where the eye ends.
+ * is the first keyboard stop, after the Today tile's usage button when the app has a bridge
+ * (P1-F3); Stop all closes the row, where the eye ends.
  */
-export function Topbar({ today, theme, onToggleTheme, onStopAll, paletteOpen, onOpenPalette }: TopbarProps) {
+export function Topbar({
+  today,
+  theme,
+  onToggleTheme,
+  onStopAll,
+  paletteOpen,
+  onOpenPalette,
+  onOpenUsage,
+  usageOpen = false,
+}: TopbarProps) {
   return (
     <header className="topbar">
       <BrandMark />
-      <TodayKpi today={today} />
+      <TodayKpi today={today} {...(onOpenUsage ? { onOpen: onOpenUsage } : {})} open={usageOpen} />
       <div className="topbar-actions">
         <div className="topbar-settings">
           <ThemeToggle theme={theme} onToggle={onToggleTheme} />

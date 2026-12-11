@@ -1,0 +1,780 @@
+/* Usage screen v1 (P1-F3, docs/UX.md §3, BRAND.md §8). Logical properties only.
+   Jersey 10 only at 36 px (the main number) and 24 px (secondary numbers); every smaller number
+   is IBM Plex with tabular figures. Gold is the one accent: the picked day, the main number. */
+
+/* ---------- Opening it: the header Today tile ---------- */
+
+.kpi-today[data-opens] {
+  position: relative;
+  cursor: pointer;
+}
+
+.kpi-today[data-opens]:hover {
+  border-color: var(--line);
+}
+
+/* The button covers the whole tile, out of the flex row, so the tile keeps its width and its
+   group semantics; only a small chevron in the tile's inline-end padding shows it opens. */
+.kpi-open {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0;
+  padding-inline-end: 3px;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+}
+
+.kpi-open:focus-visible {
+  outline: none;
+}
+
+.kpi-today:has(.kpi-open:focus-visible) {
+  outline: var(--focus-width) solid var(--gold);
+  outline-offset: 2px;
+}
+
+.kpi-today:has(.kpi-open[aria-current='page']) {
+  border-color: var(--gold);
+}
+
+.kpi-open-mark {
+  opacity: 0.8;
+}
+
+.kpi-open-mark:dir(rtl) {
+  transform: scaleX(-1);
+}
+
+/* While the usage screen is open the run panel steps aside: it belongs to the conversation. */
+.shell[data-view='usage'] .run-slot {
+  display: none;
+}
+
+.content[data-view='usage'] > :not(.usage) {
+  display: none;
+}
+
+/* ---------- Screen ---------- */
+
+.usage {
+  container: usage / inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-6);
+  inline-size: 100%;
+  max-inline-size: 1040px;
+  padding-block-end: var(--s-6);
+}
+
+.usage-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--s-4);
+  flex-wrap: wrap;
+}
+
+.usage-head-words {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+}
+
+.usage-title {
+  margin: 0;
+  font: 700 36px/1.2 var(--f-display);
+  color: var(--canopus);
+  text-shadow: 4px 4px 0 var(--raised);
+}
+
+.usage-title:focus {
+  outline: none;
+}
+
+.usage-title:focus-visible {
+  outline: var(--focus-width) solid var(--gold);
+  outline-offset: 2px;
+}
+
+.usage-back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+/* The chevron points back: toward the inline start. */
+.usage-back-mark:dir(ltr) {
+  transform: scaleX(-1);
+}
+
+.usage-h3 {
+  margin: 0;
+  font: 700 20px/1.3 var(--f-display);
+  color: var(--canopus);
+  text-align: start;
+}
+
+.usage-loading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+
+/* ---------- Today ---------- */
+
+.usage-today {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  column-gap: var(--s-6);
+  row-gap: var(--s-4);
+  padding-block-end: var(--s-5);
+  border-block-end: 4px solid var(--raised);
+}
+
+.usage-stat,
+.usage-cap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+
+.usage-stat + .usage-stat,
+.usage-stat + .usage-cap {
+  padding-inline-start: var(--s-6);
+  border-inline-start: 2px solid var(--raised);
+}
+
+.usage-stat-label {
+  font-size: 14px;
+  line-height: 1.2;
+  color: var(--sand);
+}
+
+.usage-stat .num-pixel--secondary {
+  color: var(--canopus);
+  /* Sit on the main number's baseline. */
+  padding-block-end: 2px;
+}
+
+.usage-cap {
+  margin-inline-start: auto;
+}
+
+.usage-cap--none {
+  max-inline-size: 18rem;
+}
+
+.usage-cap-bar {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  background: var(--night);
+  border: 2px solid var(--raised);
+  inline-size: max-content;
+}
+
+.usage-cap-cell {
+  inline-size: 12px;
+  block-size: 20px;
+  background: var(--raised);
+}
+
+.usage-cap-cell[data-cell='on'] {
+  background: var(--gold);
+}
+
+.usage-cap-bar[data-near-cap] .usage-cap-cell[data-cell='on'] {
+  background: var(--ember);
+}
+
+.usage-cap-caption {
+  font-size: 12px;
+  line-height: 1.2;
+  color: var(--sand);
+  font-variant-numeric: tabular-nums;
+}
+
+.usage-cap-bar[data-near-cap] ~ .usage-cap-caption {
+  color: var(--ember);
+}
+
+.usage-today-note {
+  flex-basis: 100%;
+}
+
+/* ---------- Day bars: a night sky over a pixel ground ---------- */
+
+.usage-chart {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+
+.usage-chart-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-4);
+  flex-wrap: wrap;
+}
+
+.usage-metric {
+  display: inline-flex;
+  border: 2px solid var(--muted);
+}
+
+.usage-metric-btn {
+  min-block-size: 36px;
+  padding-inline: var(--s-3);
+  font: 600 14px/1 var(--f-body);
+  color: var(--sand);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.usage-metric-btn + .usage-metric-btn {
+  border-inline-start: 2px solid var(--muted);
+}
+
+.usage-metric-btn[aria-pressed='true'] {
+  color: var(--canopus);
+  background: var(--raised);
+  box-shadow: inset 0 -4px 0 0 var(--gold);
+}
+
+.usage-metric-btn:focus-visible,
+.usage-bar-btn:focus-visible,
+.usage-numbers > summary:focus-visible,
+.usage-table-wrap:focus-visible {
+  outline: var(--focus-width) solid var(--gold);
+  outline-offset: 2px;
+}
+
+.usage-plot {
+  --head: 40px;
+  --foot: 44px;
+  position: relative;
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  padding: var(--s-4);
+  padding-block-end: 0;
+  background: var(--night);
+  border: var(--border-card) solid var(--raised);
+  box-shadow: var(--shadow-card) var(--shadow-card) 0 0 rgb(0 0 0 / 0.35);
+}
+
+/* The scale: a dotted pixel line at the top value, the ground at zero. */
+.usage-grid {
+  position: absolute;
+  inset-inline: var(--s-4);
+  inset-block-start: calc(var(--s-4) + var(--head));
+  block-size: var(--plot);
+  pointer-events: none;
+  background-image: repeating-linear-gradient(
+    to right,
+    var(--line) 0 4px,
+    transparent 4px 8px
+  );
+  background-size: 100% 2px;
+  background-repeat: no-repeat;
+}
+
+.usage-grid-label {
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block-start: 6px;
+  font-size: 12px;
+  line-height: 1;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.usage-grid-label--zero {
+  inset-block-start: auto;
+  inset-block-end: 6px;
+}
+
+.usage-bars {
+  grid-column: 2;
+  display: grid;
+  grid-template-columns: repeat(14, minmax(0, 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.usage-col {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-inline-size: 0;
+}
+
+.usage-bar-btn {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.usage-bar-slot {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--s-1);
+  inline-size: 100%;
+  block-size: calc(var(--head) + var(--plot));
+  /* The ground: a 4 px band of raised, the zero line every bar stands on. */
+  border-block-end: 4px solid var(--raised);
+}
+
+.usage-bar {
+  display: block;
+  inline-size: min(20px, 60%);
+  block-size: var(--h);
+  background: var(--line);
+  /* A brighter cap pixel row: the value edge reads at 3:1 even where the body is quiet. */
+  box-shadow: inset 0 4px 0 0 var(--muted);
+  transform-origin: bottom;
+  animation: usage-rise 0.6s steps(5) both;
+}
+
+.usage-bar-btn:hover .usage-bar {
+  background: var(--muted);
+}
+
+.usage-bar-btn[aria-pressed='true'] .usage-bar {
+  background: var(--gold);
+  box-shadow: none;
+}
+
+/* A day with nothing on it: one dim pixel on the ground, not an empty gap. */
+.usage-bar-none {
+  inline-size: 4px;
+  block-size: 4px;
+  background: var(--line);
+}
+
+.usage-bar-star {
+  display: block;
+  line-height: 0;
+}
+
+@keyframes usage-rise {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+.usage-plot[data-motion='still'] .usage-bar {
+  animation: none;
+}
+
+.usage-bar-day {
+  display: block;
+  padding-block-start: var(--s-2);
+  min-block-size: 24px;
+  font-size: 12px;
+  line-height: 1;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.usage-bar-btn[aria-pressed='true'] .usage-bar-day {
+  color: var(--canopus);
+  font-weight: 700;
+}
+
+.usage-bar-today {
+  display: block;
+  text-align: center;
+  padding-block-end: var(--s-3);
+  font-size: 12px;
+  line-height: 1;
+  color: var(--sand);
+}
+
+.usage-col:not(:has(.usage-bar-today)) .usage-bar-btn {
+  padding-block-end: calc(12px + var(--s-3));
+}
+
+/* Hover or focus a day: its numbers in a small pixel card above the bar. */
+.usage-tip {
+  position: absolute;
+  z-index: 2;
+  inset-block-end: calc(var(--h) + var(--s-3));
+  inset-inline: -48px;
+  margin-inline: auto;
+  inline-size: max-content;
+  display: none;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--s-2) var(--s-3);
+  background: var(--surface);
+  border: 2px solid var(--line);
+  box-shadow: 4px 4px 0 0 rgb(0 0 0 / 0.35);
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--sand);
+  text-align: start;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.usage-tip[data-edge='start'] {
+  inset-inline: 0 auto;
+  margin-inline: 0;
+}
+
+.usage-tip[data-edge='end'] {
+  inset-inline: auto 0;
+  margin-inline: 0;
+}
+
+.usage-bar-btn:hover .usage-tip,
+.usage-bar-btn:focus-visible .usage-tip {
+  display: flex;
+}
+
+.usage-tip-day {
+  font-weight: 700;
+  color: var(--canopus);
+}
+
+.usage-tip-row {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s-4);
+}
+
+.usage-tip-row > :last-child {
+  color: var(--canopus);
+}
+
+.usage-takeaway {
+  max-inline-size: 72ch;
+  text-wrap: pretty;
+}
+
+.usage-numbers > summary {
+  inline-size: max-content;
+  min-block-size: 32px;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--sand);
+  cursor: pointer;
+  list-style: none;
+}
+
+.usage-numbers > summary::-webkit-details-marker {
+  display: none;
+}
+
+/* A pixel triangle that points down once open. */
+.usage-numbers > summary::before {
+  content: '';
+  inline-size: 8px;
+  block-size: 8px;
+  background: var(--sand);
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+
+.usage-numbers > summary:dir(rtl)::before {
+  clip-path: polygon(100% 0, 0 50%, 100% 100%);
+}
+
+.usage-numbers[open] > summary::before {
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+
+.usage-numbers[open] > .usage-table {
+  margin-block-start: var(--s-3);
+}
+
+/* ---------- Tables ---------- */
+
+.usage-runs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+
+.usage-runs-none {
+  padding-block: var(--s-4);
+  border-block: 2px solid var(--raised);
+}
+
+.usage-table-wrap {
+  overflow-x: auto;
+}
+
+.usage-table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+
+.usage-table caption {
+  padding-block-end: var(--s-3);
+}
+
+.usage-table thead th {
+  padding-block: var(--s-2);
+  padding-inline: 6px;
+  font-size: 12px;
+  line-height: 1.3;
+  font-weight: 600;
+  color: var(--sand);
+  text-align: start;
+  vertical-align: bottom;
+  border-block-end: 4px solid var(--raised);
+}
+
+.usage-table tbody th,
+.usage-table tbody td {
+  padding-block: var(--s-2);
+  padding-inline: 6px;
+  text-align: start;
+  vertical-align: middle;
+  border-block-end: 2px solid var(--raised);
+  color: var(--canopus);
+  font-weight: 400;
+}
+
+.usage-table .num {
+  text-align: end;
+}
+
+.usage-table td.num {
+  white-space: nowrap;
+}
+
+.usage-table--days {
+  max-inline-size: 36rem;
+}
+
+.usage-time {
+  color: var(--sand);
+  white-space: nowrap;
+}
+
+.usage-table tbody .usage-time {
+  color: var(--sand);
+}
+
+/* Table cells ignore max sizes: the truncating boxes are the spans inside them. */
+.usage-thread-title,
+.usage-model-name {
+  display: block;
+  max-inline-size: 16rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.usage-model-name {
+  max-inline-size: 10rem;
+}
+
+/* A narrow main column (1024 px windows, the compact shell): the two text columns give way so
+   every number and the check stay in view without sideways scrolling. */
+@container usage (max-width: 800px) {
+  .usage-thread-title {
+    max-inline-size: 8rem;
+  }
+
+  .usage-model-name {
+    max-inline-size: 6.5rem;
+  }
+}
+
+
+.usage-thread-meta {
+  display: flex;
+  gap: var(--s-2);
+  font-size: 12px;
+  color: var(--sand);
+}
+
+
+.usage-table tbody .usage-model {
+  color: var(--sand);
+}
+
+/* ---------- Cross-check badge: a mark and a word, never colour alone ---------- */
+
+.usage-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-block: 2px;
+  padding-inline: 6px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--canopus);
+  white-space: nowrap;
+  border: 2px solid var(--muted);
+}
+
+.usage-check-mark {
+  inline-size: 8px;
+  block-size: 8px;
+  box-sizing: border-box;
+}
+
+.usage-check[data-check='match'] {
+  border-color: var(--oasis);
+}
+
+.usage-check[data-check='match'] .usage-check-mark {
+  background: var(--oasis);
+}
+
+.usage-check[data-check='mismatch'] {
+  border-color: var(--ember);
+}
+
+/* Two pixels apart: the halves do not meet. */
+.usage-check[data-check='mismatch'] .usage-check-mark {
+  background:
+    linear-gradient(var(--ember), var(--ember)) 0 0 / 3px 100% no-repeat,
+    linear-gradient(var(--ember), var(--ember)) 100% 0 / 3px 100% no-repeat;
+}
+
+.usage-check[data-check='result_only'] .usage-check-mark {
+  border: 2px solid var(--muted);
+}
+
+.usage-check[data-check='otel_only'] .usage-check-mark {
+  border: 2px dotted var(--muted);
+}
+
+.usage-legend {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  max-inline-size: 48rem;
+}
+
+.usage-legend-title {
+  margin: 0;
+  font: 700 16px/1.4 var(--f-display);
+  color: var(--canopus);
+}
+
+.usage-legend-list {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: var(--s-4);
+  row-gap: var(--s-2);
+  margin: 0;
+  margin-block-start: var(--s-2);
+}
+
+.usage-legend-row {
+  display: contents;
+}
+
+.usage-legend-row dt,
+.usage-legend-row dd {
+  margin: 0;
+}
+
+/* ---------- Empty ---------- */
+
+.usage-empty {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+
+.usage-empty-sky {
+  position: relative;
+  block-size: 160px;
+  overflow: hidden;
+  background: var(--night);
+  border: var(--border-card) solid var(--raised);
+}
+
+.usage-empty-stars {
+  position: absolute;
+  inset: 0;
+}
+
+.usage-empty-star {
+  position: absolute;
+  inset-block-end: 56px;
+  inset-inline-start: clamp(var(--s-5), 18%, 160px);
+  animation: usage-empty-rise 1.2s steps(4) 0.2s both;
+}
+
+@keyframes usage-empty-rise {
+  from {
+    transform: translateY(32px);
+  }
+}
+
+.usage-empty-dunes {
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline: 0;
+}
+
+.usage-empty-words {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  max-inline-size: 38rem;
+}
+
+.usage-empty-title {
+  margin: 0;
+  font: 700 24px/1.4 var(--f-display);
+  color: var(--canopus);
+  text-shadow: 3px 3px 0 var(--raised);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .usage-bar,
+  .usage-empty-star {
+    animation: none;
+  }
+}
+
+/* ---------- Narrow windows ---------- */
+
+.shell--narrow .usage-plot {
+  grid-template-columns: 48px minmax(0, 1fr);
+  padding-inline: var(--s-2);
+}
+
+.shell--narrow .usage-cap {
+  margin-inline-start: 0;
+}
+
+.shell--narrow .usage-stat + .usage-cap {
+  padding-inline-start: 0;
+  border-inline-start: 0;
+}

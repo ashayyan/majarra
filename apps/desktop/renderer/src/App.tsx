@@ -17,6 +17,10 @@ import { CommandPalette } from './palette/CommandPalette';
 import { appCommands } from './palette/appCommands';
 import { createRunPanelStore, RunPanel } from './runpanel/RunPanel';
 import { MemoryPanel } from './memory/MemoryPanel';
+import { UsageScreen } from './usage/UsageScreen';
+
+/** What the main column shows: the conversation, or the usage screen over it (P1-F3). */
+type MainView = 'chat' | 'usage';
 
 interface OpenChat {
   /** Bumped when the person opens another thread or a new chat, so the view starts fresh. */
@@ -76,6 +80,18 @@ export function App({
   const today = useTodayUsage(bridge, galaxy.today);
   // UX-4: the open thread's run, as ChatView derived it. One store for the app's life.
   const [runPanel] = useState(createRunPanelStore);
+  // P1-F3: the usage screen covers the chat without unmounting it, so a reply keeps streaming.
+  const [view, setView] = useState<MainView>('chat');
+  const openUsage = bridge ? () => setView('usage') : undefined;
+  // Back from the usage screen: the cursor goes to the message box once the chat shows again.
+  const [usageClosed, setUsageClosed] = useState(0);
+  const closeUsage = () => {
+    setView('chat');
+    setUsageClosed((n) => n + 1);
+  };
+  useEffect(() => {
+    if (usageClosed > 0) focusComposer();
+  }, [usageClosed]);
 
   // A thread opened or a chat started from the keyboard puts the cursor in the new composer,
   // once the chat view for it is on screen.
@@ -83,9 +99,14 @@ export function App({
     if (chat.focusComposer) focusComposer();
   }, [chat.view, chat.focusComposer]);
 
-  const openThread = (thread: ThreadSummary) =>
+  const openThread = (thread: ThreadSummary) => {
+    setView('chat');
     setChat((c) => ({ view: c.view + 1, threadId: thread.id, title: thread.title, focusComposer: true }));
-  const newChat = () => setChat((c) => ({ view: c.view + 1, threadId: null, focusComposer: true }));
+  };
+  const newChat = () => {
+    setView('chat');
+    setChat((c) => ({ view: c.view + 1, threadId: null, focusComposer: true }));
+  };
 
   useKeymap((action: KeyAction) => {
     switch (action.type) {
@@ -112,7 +133,7 @@ export function App({
   });
 
   return (
-    <div className={`shell shell--${layout}`}>
+    <div className={`shell shell--${layout}`} data-view={view}>
       <div className="sky" aria-hidden="true">
         <Starfield scale={4} />
       </div>
@@ -124,6 +145,8 @@ export function App({
         onStopAll={onStopAll}
         paletteOpen={paletteOpen}
         onOpenPalette={() => setPaletteOpen(true)}
+        {...(openUsage ? { onOpenUsage: openUsage } : {})}
+        usageOpen={view === 'usage'}
       />
 
       <GalaxyRail
@@ -139,13 +162,18 @@ export function App({
           onLoaded={setThreads}
           onSelect={
             bridge
-              ? (thread) => setChat((c) => ({ view: c.view + 1, threadId: thread.id, title: thread.title }))
+              ? (thread) => {
+                  setView('chat');
+                  setChat((c) => ({ view: c.view + 1, threadId: thread.id, title: thread.title }));
+                }
               : undefined
           }
         />
       </GalaxyRail>
 
-      <main className="content" {...threadScope}>
+      {/* Esc cancels a run only while the thread is on screen; on the usage screen it goes back. */}
+      <main className="content" data-view={view} {...(view === 'chat' ? threadScope : {})}>
+        {bridge && view === 'usage' && <UsageScreen bridge={bridge} today={today} onClose={closeUsage} />}
         {bridge && <EngineGate bridge={bridge} />}
         {bridge ? (
           <ChatView
@@ -205,6 +233,7 @@ export function App({
             setLocale,
             stopAll: onStopAll,
             ...(openMemory ? { openMemory } : {}),
+            ...(openUsage ? { openUsage } : {}),
           })}
         />
       )}
