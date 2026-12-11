@@ -89,6 +89,35 @@ describe('script checks (P11-B1)', () => {
     }
   });
 
+  it('does not take a "#" inside an expansion or after a no-break space for a comment', () => {
+    // sh reads both "#" as part of a word, so the ";" after them still joins two commands.
+    expect(scriptHidesFailure('vitest run --tags ${TEST_TAGS:-unit #fast}; echo done', 'linux')).toBe('";"');
+    expect(scriptHidesFailure('vitest run\u00a0#all; echo done', 'linux')).toBe('";"');
+    expect(scriptHidesFailure('vitest run ${A:-x} # done; echo ok', 'linux')).toBeNull();
+    expect(scriptHidesFailure('vitest run --tags ${TAGS:-"a}b"} #x; echo ok', 'linux')).toBeNull();
+  });
+
+  it('lets a script end, or start, with a line break', () => {
+    for (const s of ['vitest run\n', 'vitest run # all\n', '\njest', 'jest\n\n  ', 'tsc -p . && jest\n']) {
+      expect(scriptHidesFailure(s, 'linux'), JSON.stringify(s)).toBeNull();
+    }
+    expect(scriptHidesFailure('jest\r\n', 'win32')).toBeNull();
+    expect(scriptHidesFailure('jest\n echo done', 'linux')).toBe('a new line');
+    expect(scriptHidesFailure('jest\r\necho done\r\n', 'win32')).toBe('a new line');
+    expect(scriptCannotFail('echo hi\n', 'linux')).toBe(true);
+  });
+
+  it('counts a command that writes or reads a file as one that can fail', () => {
+    for (const s of ['echo x > dist/out.txt && echo done', 'echo built >> log.txt', 'echo x < input.txt', 'true > out']) {
+      expect(scriptCannotFail(s, 'linux'), s).toBe(false);
+    }
+    for (const s of ['echo "a > b"', 'echo a \\> b', 'echo hi > /dev/null', 'echo hi >&2', 'echo x 2>&1', 'echo x 2>/dev/null >&2']) {
+      expect(scriptCannotFail(s, 'linux'), s).toBe(true);
+    }
+    expect(scriptCannotFail('echo built > dist\\out.txt', 'win32')).toBe(false);
+    for (const s of ['echo off > nul', 'echo a ^> b', 'echo x 2>&1']) expect(scriptCannotFail(s, 'win32'), s).toBe(true);
+  });
+
   it('knows a placeholder in the shell dialect it runs in', async () => {
     // cmd.exe: ";" and "^|" are words of the echo, so these print a message and pass.
     for (const s of ['echo No tests; add tests', 'echo Tests ^| CI', 'echo a && echo b', '@echo off', 'exit /b 0']) {
