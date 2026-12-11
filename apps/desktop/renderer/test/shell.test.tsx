@@ -31,7 +31,8 @@ describe('UX-1 shell structure (UX.md §2)', () => {
     // UX-4: the run panel fills the slot; with no thread open it is Suhail's empty note, no fake run.
     const slot = container.querySelector('[data-slot="run-panel"]');
     expect(slot).not.toBeNull();
-    expect(slot?.querySelector('.run-panel .run-empty')).not.toBeNull();
+    // No run yet: the panel waits as a folded strip (the chat gets the width).
+    expect(slot?.querySelector('.run-panel[data-mode="collapsible"] .run-fold-toggle')).not.toBeNull();
     expect(slot?.querySelector('.run-steps')).toBeNull();
   });
 

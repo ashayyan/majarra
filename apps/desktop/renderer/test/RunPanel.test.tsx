@@ -56,7 +56,8 @@ describe('UX-4 run panel: timeline from the run events', () => {
   it('builds thinking → tool → approval → result from the FakeEngine approval script', async () => {
     const { bridge } = spied();
     const user = await renderApp(bridge);
-    expect(within(panel()).getByText(/No run yet in this conversation/)).toBeInTheDocument();
+    // No run yet: the strip, folded.
+    expect(panel()).toHaveAttribute('data-mode', 'collapsible');
 
     await send(user);
     await waitFor(() => expect(bridge.sent).toHaveLength(1));
@@ -228,7 +229,10 @@ describe('UX-4 run panel: status in words, both languages', () => {
         <RunPanel store={store} layout="wide" onStop={() => undefined} />
       </I18nProvider>,
     );
-    expect(screen.getByRole('complementary', { name: 'نشاط التشغيل' })).toHaveTextContent('ما فيه تشغيل بعد في هذه المحادثة');
+    const aside = screen.getByRole('complementary', { name: 'نشاط التشغيل' });
+    // No run yet: folded to the strip even on a roomy window; opening it shows Suhail's line.
+    fireEvent.click(within(aside).getByRole('button', { expanded: false }));
+    expect(aside).toHaveTextContent('ما فيه تشغيل بعد في هذه المحادثة');
   });
 });
 
@@ -247,10 +251,16 @@ describe('UX-4 run panel: responsive', () => {
     }) as unknown as typeof window.matchMedia;
   }
 
-  it('is a side panel at 1280 with no toggle', async () => {
+  it('is a side panel at 1280 with no toggle once a run starts, and a strip before', async () => {
     windowWidth(1280);
     const { bridge } = spied();
-    await renderApp(bridge);
+    const user = await renderApp(bridge);
+    // An empty thread leaves the width to the chat: the panel is the folded strip.
+    expect(panel()).toHaveAttribute('data-mode', 'collapsible');
+    expect(within(panel()).getByRole('button', { name: 'Run steps' })).toHaveAttribute('aria-expanded', 'false');
+    await send(user);
+    await waitFor(() => expect(bridge.sent).toHaveLength(1));
+    await waitFor(() => expect(panel()).toHaveAttribute('data-mode', 'side'));
     expect(panel()).toBeVisible();
     expect(screen.queryByRole('button', { name: /run steps/i })).not.toBeInTheDocument();
   });

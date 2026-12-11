@@ -384,7 +384,9 @@ export function RunPanel({ store, layout, onStop }: RunPanelProps) {
   const snap = useSyncExternalStore(store.subscribe, store.get, store.get);
   const mode = useRunPanelMode(layout);
   if (mode === 'drawer') return <RunDrawer snap={snap} onStop={onStop} />;
-  if (mode === 'collapsible') return <FoldingPanel snap={snap} onStop={onStop} />;
+  // With no run yet there is nothing to show but a hint, so even a roomy window keeps the strip and
+  // gives the chat (and its empty state) the width. The full panel opens with the first run.
+  if (mode === 'collapsible' || snap.view === null) return <FoldingPanel snap={snap} onStop={onStop} />;
   return (
     <SidePanel mode="side">
       <PanelBody snap={snap} head="title" speak onStop={onStop} />
