@@ -388,6 +388,17 @@ export { JobGoalError, JobRunner, type JobRunnerOptions } from './jobs/job-runne
 export { botMayType, guardedField, type FieldInfo, type GuardedField } from './browser/field-guard.js';
 export { BOT_PARTITION, botAddressProblem, botMayOpen } from './browser/address-policy.js';
 export {
+  BROWSER_ASK_MAX,
+  BROWSER_TARGET_MAX,
+  BROWSER_TOOL_PREFIX,
+  BROWSER_TYPE_MAX,
+  BrowserTools,
+  untrustedPageText,
+  withBrowserTools,
+  type BrowserToolsOptions,
+  type ServedTools,
+} from './browser/browser-tools.js';
+export {
   BLANK,
   BotBrowser,
   BROWSER_READ_MAX,

@@ -47,6 +47,8 @@ import {
   createCodexBotEngine,
   resolveClaudeCommand,
   startMcpBridge,
+  BrowserTools,
+  withBrowserTools,
   startOtlpReceiver,
   systemResolveDeps,
   type McpBridge,
@@ -265,10 +267,19 @@ if (!app.requestSingleInstanceLock()) {
     seedStarterTeam(store, locale.get(), log);
     // Shipped builds run the user's own Claude Code (P1-B6b); E2E builds keep the scripted
     // FakeEngine. Either way every approval passes the PolicyEngine inside the orchestrator (P1-B6).
+    // P11-B9: Majarra's own browser, shown in the window where the renderer places it.
+    const browserHost = new BrowserHost({
+      createView: () => new WebContentsView({ webPreferences: { ...BOT_VIEW_PREFERENCES } }),
+      attach: (view) => BrowserWindow.getAllWindows()[0]?.contentView.addChildView(view as WebContentsView),
+      detach: (view) => BrowserWindow.getAllWindows()[0]?.contentView.removeChildView(view as WebContentsView),
+      log: (entry) => log({ event: 'bot-browser', kind: entry.kind }),
+    });
+    // P11-B9: the bots reach that browser as tools on the same bridge, for sites no app covers.
+    const browserTools = new BrowserTools({ browser: () => browserHost.browser() });
     let bridge: McpBridge | null = null;
     if (!__MAJARRA_E2E__) {
       try {
-        bridge = await startMcpBridge({ version: app.getVersion(), tools: connectorTools });
+        bridge = await startMcpBridge({ version: app.getVersion(), tools: withBrowserTools(connectorTools, browserTools) });
       } catch {
         log({ event: 'mcp-bridge-failed' });
       }
@@ -392,7 +403,7 @@ if (!app.requestSingleInstanceLock()) {
       redactor,
       audit,
       // P11-B3: a connected app's own read-only or destructive hints, believed only where trusted.
-      connectorHints: (tool) => connectorTools.hints(tool),
+      connectorHints: (tool) => browserTools.hints(tool) ?? connectorTools.hints(tool),
     });
     orchestratorRef = orchestrator;
     // P5-B1: routines fire through the orchestrator like a person's message. The PC must be on
@@ -433,13 +444,6 @@ if (!app.requestSingleInstanceLock()) {
     // Elsewhere a shown notification is kept until clicked or closed, so its click still lands.
     const shownAlerts = new Set<Notification>();
     // P11-B2: the same moments also go to the person's phone through ntfy, once they turn it on.
-    // P11-B9: Majarra's own browser, shown in the window where the renderer places it.
-    const browserHost = new BrowserHost({
-      createView: () => new WebContentsView({ webPreferences: { ...BOT_VIEW_PREFERENCES } }),
-      attach: (view) => BrowserWindow.getAllWindows()[0]?.contentView.addChildView(view as WebContentsView),
-      detach: (view) => BrowserWindow.getAllWindows()[0]?.contentView.removeChildView(view as WebContentsView),
-      log: (entry) => log({ event: 'bot-browser', kind: entry.kind }),
-    });
     const phone = createPhone({
       settings: openPhoneSettings(app.getPath('userData'), () => newPhoneTopic()),
       send: (target, push) => sendPhonePush(target, push),

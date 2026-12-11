@@ -97,6 +97,11 @@ export class BotBrowser {
     return this.#control;
   }
 
+  /** The address open now (about:blank before anything opens). */
+  get url(): string {
+    return this.#driver.url();
+  }
+
   /** The step the person was asked to do, while they hold control. */
   get step(): string | null {
     return this.#step;
