@@ -144,6 +144,11 @@ describe('mock bridge', () => {
       'browser.handBack',
       'browser.close',
       'browser.place',
+      'pc.get',
+      'pc.apps',
+      'pc.setApps',
+      'pc.start',
+      'pc.stop',
     ]);
   });
 

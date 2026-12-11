@@ -422,4 +422,15 @@ export {
   type BrowserPlaceResponse,
   type BrowserState,
 } from './browser.js';
-export { PC_APPS_MAX, pcAppExe } from './pc.js';
+export {
+  PC_APP_INPUT_MAX,
+  PC_APPS_MAX,
+  botPcAppsSchema,
+  pcAppExe,
+  pcRequestSchemas,
+  pcResponseSchemas,
+  pcStateSchema,
+  type BotPcAppsView,
+  type PcChannel,
+  type PcState,
+} from './pc.js';

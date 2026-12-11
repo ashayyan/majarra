@@ -13,6 +13,7 @@ import {
   type BotSummary,
   type MajarraBridge,
 } from '../bridge';
+import { PcAppsSection } from '../pc/PcAppsSection';
 import { fillTemplate } from '../galaxy/model';
 import { LOCALE_DIR, useLocale, useT, type MessageKey } from '../i18n';
 import { SHORTCUTS } from '../keymap/keymap';
@@ -625,6 +626,8 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat }: Bot
                 ))}
               </div>
             </fieldset>
+
+            {bot && <PcAppsSection bridge={bridge} botId={bot.id} />}
 
             {note && (
               <SuhailNote>

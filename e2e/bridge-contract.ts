@@ -84,4 +84,9 @@ export const EXPECTED_CHANNELS: readonly string[] = [
   'browser.handBack',
   'browser.close',
   'browser.place',
+  'pc.get',
+  'pc.apps',
+  'pc.setApps',
+  'pc.start',
+  'pc.stop',
 ];

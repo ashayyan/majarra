@@ -10,6 +10,7 @@ import { connectionRequestSchemas } from './connection.js';
 import { catalogueRequestSchemas } from './catalogue.js';
 import { phoneRequestSchemas } from './phone.js';
 import { browserRequestSchemas } from './browser.js';
+import { pcRequestSchemas } from './pc.js';
 import { secretRequestSchemas } from './secret.js';
 import { localeSchema, onboardingStateSchema } from './settings.js';
 import { usageRequestSchemas } from './usage.js';
@@ -113,6 +114,8 @@ export const ipcRequestSchemas = {
   ...phoneRequestSchemas,
   // Majarra's own browser (P11-B9): watch it, take and hand back control, close it, place the view.
   ...browserRequestSchemas,
+  // Control of the PC (P11-B10): allowed apps per bot, start and stop. Only the person sets these.
+  ...pcRequestSchemas,
 } as const satisfies Record<IpcChannelName, z.ZodType>;
 
 // Fails to compile if a schema exists for a name that channels.ts does not list.

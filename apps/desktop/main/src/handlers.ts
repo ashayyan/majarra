@@ -70,6 +70,7 @@ import {
   catalogueEntryViewSchema,
   type CatalogueEntryView,
   type BrowserState,
+  type PcState,
   type PhoneSettings,
 } from '@majarra/shared';
 import {
@@ -192,6 +193,8 @@ export interface HandlerContext {
   phone?: PhoneForIpc;
   /** Majarra's own browser (P11-B9). Without it, browser.* answer NOT_IMPLEMENTED. */
   browser?: BrowserForIpc;
+  /** Control of the PC (P11-B10). Without it, pc.* answer NOT_IMPLEMENTED. */
+  pc?: PcForIpc;
 }
 
 /**
@@ -979,6 +982,54 @@ function browserHandlers(
   };
 }
 
+/** Control of the PC for the window (P11-B10): main's PcControl and BotPcApps behind it. */
+export interface PcForIpc {
+  state(): PcState;
+  /** The bot's allowed program files; throws BotStoreError for an unknown or archived bot. */
+  apps(botId: string): string[];
+  setApps(botId: string, apps: readonly string[]): string[];
+  /** False when the bot has no app allowed (control stays off). */
+  start(botId: string): boolean;
+  stop(botId?: string): void;
+}
+
+function pcHandlers(
+  pc: PcForIpc | undefined,
+  audit: AuditForIpc | undefined,
+  notYet: (channel: string) => () => Promise<never>,
+): Pick<IpcHandlers, 'pc.get' | 'pc.apps' | 'pc.setApps' | 'pc.start' | 'pc.stop'> {
+  if (!pc) {
+    return {
+      'pc.get': notYet('pc.get'),
+      'pc.apps': notYet('pc.apps'),
+      'pc.setApps': notYet('pc.setApps'),
+      'pc.start': notYet('pc.start'),
+      'pc.stop': notYet('pc.stop'),
+    };
+  }
+  return {
+    'pc.get': async () => pc.state(),
+    'pc.apps': async ({ botId }) => ({ botId, apps: botCall(() => pc.apps(botId)) }),
+    'pc.setApps': async ({ botId, apps }) => {
+      const kept = botCall(() => pc.setApps(botId, apps));
+      audit?.record({ kind: 'bot_change', botId, summary: kept.length === 0 ? 'PC apps: none' : `PC apps: ${kept.join(', ')}` });
+      return { botId, apps: kept };
+    },
+    'pc.start': async ({ botId }) => {
+      if (botCall(() => pc.start(botId))) audit?.record({ kind: 'bot_change', botId, summary: 'PC control started' });
+      return pc.state();
+    },
+    'pc.stop': async ({ botId }) => {
+      const before = pc.state().active;
+      pc.stop(botId);
+      for (const id of before.filter((b) => botId === undefined || b === botId)) {
+        audit?.record({ kind: 'bot_change', botId: id, summary: 'PC control stopped' });
+      }
+      return pc.state();
+    },
+  };
+}
+
 const statusView = (s: CatalogueStatusForIpc) => ({ count: s.count, syncedAt: s.syncedAt, fullAt: s.fullAt });
 
 function catalogueHandlers(
@@ -1073,6 +1124,12 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     } catch {
       // The runs below still stop.
     }
+    try {
+      // P11-B10: the kill switch also ends every bot's control of the PC.
+      ctx.pc?.stop();
+    } catch {
+      // The runs below still stop.
+    }
     if (!orch) return { stopped: 0 };
     try {
       return await orch.stopAll();
@@ -1096,6 +1153,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   const catalogue = catalogueHandlers(ctx.catalogue, notYet);
   const phone = phoneHandlers(ctx.phone, notYet);
   const browser = browserHandlers(ctx.browser, notYet);
+  const pcControl = pcHandlers(ctx.pc, ctx.audit, notYet);
 
   const threads = ctx.threads;
   if (!threads) {
@@ -1112,6 +1170,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       ...catalogue,
       ...phone,
       ...browser,
+      ...pcControl,
       'app.ping': ping,
       'engine.detect': detect,
       'settings.getLocale': getLocale,
@@ -1184,6 +1243,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     ...catalogue,
     ...phone,
     ...browser,
+    ...pcControl,
     'app.ping': ping,
     'engine.detect': detect,
     'settings.getLocale': getLocale,
