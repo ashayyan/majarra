@@ -124,8 +124,15 @@ function makeHandlers(): IpcHandlers {
     'phone.test': vi.fn(async () => {
       throw new PhoneRuleError('PHONE_TIMEOUT');
     }),
+    'browser.get': vi.fn(async () => BROWSER),
+    'browser.takeControl': vi.fn(async () => ({ ...BROWSER, control: 'person' as const, step: 'You took control' })),
+    'browser.handBack': vi.fn(async () => BROWSER),
+    'browser.close': vi.fn(async () => ({ open: false, url: '', control: 'stopped' as const, step: null })),
+    'browser.place': vi.fn(async () => ({ placed: true })),
   };
 }
+
+const BROWSER = { open: true, url: 'https://example.com/', control: 'bot' as const, step: null };
 
 const PHONE = { enabled: false, server: 'https://ntfy.sh', topic: 'majarra-AbCdEfGhIjKlMnOpQrStUv_-', showGoal: false };
 

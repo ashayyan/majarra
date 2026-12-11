@@ -9,6 +9,7 @@ import { jobRequestSchemas } from './job.js';
 import { connectionRequestSchemas } from './connection.js';
 import { catalogueRequestSchemas } from './catalogue.js';
 import { phoneRequestSchemas } from './phone.js';
+import { browserRequestSchemas } from './browser.js';
 import { secretRequestSchemas } from './secret.js';
 import { localeSchema, onboardingStateSchema } from './settings.js';
 import { usageRequestSchemas } from './usage.js';
@@ -101,6 +102,8 @@ export const ipcRequestSchemas = {
   ...catalogueRequestSchemas,
   // Job news on the phone (P11-B2): read and save the push settings, send a test push.
   ...phoneRequestSchemas,
+  // Majarra's own browser (P11-B9): watch it, take and hand back control, close it, place the view.
+  ...browserRequestSchemas,
 } as const satisfies Record<IpcChannelName, z.ZodType>;
 
 // Fails to compile if a schema exists for a name that channels.ts does not list.

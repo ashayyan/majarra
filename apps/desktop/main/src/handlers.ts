@@ -69,6 +69,7 @@ import {
   type ConnectionView,
   catalogueEntryViewSchema,
   type CatalogueEntryView,
+  type BrowserState,
   type PhoneSettings,
 } from '@majarra/shared';
 import {
@@ -189,6 +190,8 @@ export interface HandlerContext {
   catalogue?: CatalogueForIpc;
   /** Job news on the phone (P11-B2). Without it, phone.* answer NOT_IMPLEMENTED. */
   phone?: PhoneForIpc;
+  /** Majarra's own browser (P11-B9). Without it, browser.* answer NOT_IMPLEMENTED. */
+  browser?: BrowserForIpc;
 }
 
 /**
@@ -945,6 +948,37 @@ function phoneHandlers(
   };
 }
 
+/** Majarra's own browser for the window (P11-B9); main's BrowserHost fits it. */
+export interface BrowserForIpc {
+  state(): BrowserState;
+  takeControl(): BrowserState;
+  handBack(): BrowserState;
+  close(): Promise<BrowserState>;
+  place(place: { visible: boolean; x: number; y: number; width: number; height: number }): boolean;
+}
+
+function browserHandlers(
+  browser: BrowserForIpc | undefined,
+  notYet: (channel: string) => () => Promise<never>,
+): Pick<IpcHandlers, 'browser.get' | 'browser.takeControl' | 'browser.handBack' | 'browser.close' | 'browser.place'> {
+  if (!browser) {
+    return {
+      'browser.get': notYet('browser.get'),
+      'browser.takeControl': notYet('browser.takeControl'),
+      'browser.handBack': notYet('browser.handBack'),
+      'browser.close': notYet('browser.close'),
+      'browser.place': notYet('browser.place'),
+    };
+  }
+  return {
+    'browser.get': async () => browser.state(),
+    'browser.takeControl': async () => browser.takeControl(),
+    'browser.handBack': async () => browser.handBack(),
+    'browser.close': async () => browser.close(),
+    'browser.place': async ({ visible, x, y, width, height }) => ({ placed: browser.place({ visible, x, y, width, height }) }),
+  };
+}
+
 const statusView = (s: CatalogueStatusForIpc) => ({ count: s.count, syncedAt: s.syncedAt, fullAt: s.fullAt });
 
 function catalogueHandlers(
@@ -1061,6 +1095,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   const connection = connectionHandlers(ctx.connections, ctx.audit, notYet);
   const catalogue = catalogueHandlers(ctx.catalogue, notYet);
   const phone = phoneHandlers(ctx.phone, notYet);
+  const browser = browserHandlers(ctx.browser, notYet);
 
   const threads = ctx.threads;
   if (!threads) {
@@ -1076,6 +1111,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       ...connection,
       ...catalogue,
       ...phone,
+      ...browser,
       'app.ping': ping,
       'engine.detect': detect,
       'settings.getLocale': getLocale,
@@ -1147,6 +1183,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     ...connection,
     ...catalogue,
     ...phone,
+    ...browser,
     'app.ping': ping,
     'engine.detect': detect,
     'settings.getLocale': getLocale,

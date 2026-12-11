@@ -64,6 +64,11 @@ export const IPC_CHANNEL_NAMES = Object.freeze([
   'phone.get',
   'phone.set',
   'phone.test',
+  'browser.get',
+  'browser.takeControl',
+  'browser.handBack',
+  'browser.close',
+  'browser.place',
 ] as const);
 
 export type IpcChannelName = (typeof IPC_CHANNEL_NAMES)[number];
