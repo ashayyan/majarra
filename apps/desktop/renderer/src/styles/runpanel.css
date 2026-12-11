@@ -594,3 +594,9 @@
     animation: none;
   }
 }
+
+/* P3-B11: an estimated cost says so beside the figure. */
+.run-usage-list .run-usage-note {
+  font-size: 12px;
+  color: var(--muted);
+}

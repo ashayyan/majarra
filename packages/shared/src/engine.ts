@@ -16,6 +16,10 @@ const id = z.string().min(1).max(MAX_ID);
 const tokens = z.number().int().nonnegative();
 const envelope = { runId: id, seq: z.number().int().nonnegative() };
 
+/** P3-B11: plan units an engine can report instead of dollars. */
+export const PLAN_UNITS = ['premium_request', 'acu', 'credit'] as const;
+export type PlanUnit = (typeof PLAN_UNITS)[number];
+
 export const ENGINE_EVENT_TYPES = [
   'text_delta',
   'tool_call',
@@ -68,6 +72,19 @@ export const usageEventSchema = z.strictObject({
   cacheReadTokens: tokens.optional(),
   cacheWriteTokens: tokens.optional(),
   costUsd: z.number().nonnegative().optional(),
+  /**
+   * P3-B11: true when costUsd is the engine's own estimate (a price table, not a bill), so the
+   * app never shows it as exact. Only with costUsd.
+   */
+  costEstimated: z.literal(true).optional(),
+  /**
+   * P3-B11: what the turn used of a plan that bills in its own units, for engines that report no
+   * dollars (Copilot premium requests, Devin ACUs, credits). Never turned into dollars.
+   */
+  planUnits: z.strictObject({ unit: z.enum(PLAN_UNITS), amount: z.number().nonnegative().finite() }).optional(),
+}).refine((e) => e.costEstimated === undefined || e.costUsd !== undefined, {
+  message: 'An estimate needs a cost',
+  path: ['costEstimated'],
 });
 
 /** Terminal: the run finished, or was cancelled through its AbortSignal. */

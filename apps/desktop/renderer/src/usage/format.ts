@@ -7,6 +7,8 @@ import { formatCost } from '../chat/replyMeta';
 import { fillTemplate, formatTokens, formatUsd } from '../galaxy/model';
 import { formatKpi } from '../KpiNumber';
 import { translate, type Locale } from '../i18n';
+import type { EnginePlanUnitsView, PlanUnitName, PlanUnitsView } from '../galaxy/model';
+import type { MessageKey } from '../i18n';
 import type { UsageDayView, UsageRunView } from './api';
 
 export type UsageMetric = 'cost' | 'tokens';
@@ -19,6 +21,34 @@ export function formatCount(n: number, locale: Locale): string {
 /** A run's cost, as the reply chips write it; null when neither the result nor OTel had one. */
 export function formatRunCost(usd: number | null): string | null {
   return usd === null ? null : formatCost(usd);
+}
+
+/** P3-B11: the mark in front of an estimate, so it never reads as the engine's bill. */
+export const ESTIMATE_MARK = '≈';
+
+/** A cost with the estimate mark when it is one: "≈$0.042". */
+export const markEstimate = (text: string, estimated: boolean): string => (estimated ? `${ESTIMATE_MARK}${text}` : text);
+
+/** The words for each plan unit (P3-B11). */
+export const PLAN_UNIT_WORD: Readonly<Record<PlanUnitName, MessageKey>> = {
+  premium_request: 'planUnitPremiumRequests',
+  acu: 'planUnitAcus',
+  credit: 'planUnitCredits',
+};
+
+const UNITS = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
+
+/** A plan unit amount in Latin digits, to two decimals at most: 3, 0.33, 1,250. */
+export const formatPlanUnits = (amount: number): string => UNITS.format(amount);
+
+/** "Premium requests 3 · ACUs 1.5", for a run's own units. */
+export function planUnitsText(units: readonly PlanUnitsView[], locale: Locale): string {
+  return units.map((u) => `${translate(locale, PLAN_UNIT_WORD[u.unit])} ${formatPlanUnits(u.amount)}`).join(' · ');
+}
+
+/** Today's units, one line each: "Premium requests (copilot) 3". */
+export function enginePlanUnitsLines(units: readonly EnginePlanUnitsView[], locale: Locale): string[] {
+  return units.map((u) => `${translate(locale, PLAN_UNIT_WORD[u.unit])} (${u.engine}) ${formatPlanUnits(u.amount)}`);
 }
 
 /** A metric value the way the chart labels it: compact tokens, cost to the cent. */

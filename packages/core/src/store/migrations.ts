@@ -17,6 +17,7 @@ import { SCHEMA_V15 } from './schema-v15.js';
 import { SCHEMA_V16 } from './schema-v16.js';
 import { SCHEMA_V18 } from './schema-v18.js';
 import { SCHEMA_V19 } from './schema-v19.js';
+import { SCHEMA_V20 } from './schema-v20.js';
 
 export interface Migration {
   /** Strictly increasing, starting at 1. */
@@ -32,7 +33,7 @@ export interface Migration {
   data?: (db: DatabaseSync) => void;
 }
 
-export const MIGRATIONS: readonly Migration[] = Object.freeze([SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13, SCHEMA_V14, SCHEMA_V15, SCHEMA_V16, SCHEMA_V18, SCHEMA_V19]);
+export const MIGRATIONS: readonly Migration[] = Object.freeze([SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13, SCHEMA_V14, SCHEMA_V15, SCHEMA_V16, SCHEMA_V18, SCHEMA_V19, SCHEMA_V20]);
 
 export class MigrationError extends Error {
   constructor(

@@ -105,6 +105,7 @@ describe('reconcileRun', () => {
         costSource: 'result',
         otelCostUsd: otelCost,
         reconciliation: 'match',
+        costStatus: 'reported',
       });
     }
   });
@@ -180,6 +181,8 @@ describe('UsageLedger rollup', () => {
         cache_write_tokens: 0,
         cost_usd: 0.001,
         otel_cost_runs: 0,
+        estimated_cost_runs: 0,
+        unknown_cost_runs: 0,
       },
       {
         day: '2026-12-11',
@@ -194,6 +197,8 @@ describe('UsageLedger rollup', () => {
         cache_write_tokens: 2419,
         cost_usd: 0.0007,
         otel_cost_runs: 0,
+        estimated_cost_runs: 0,
+        unknown_cost_runs: 0,
       },
     ]);
   });
@@ -203,7 +208,7 @@ describe('UsageLedger rollup', () => {
     usage({ runId: 'r1', input: 10, output: 20, cost: 0.1 });
     usage({ runId: 'r1', source: 'otel', input: 10, output: 20, cost: 0.101, model: 'claude-sonnet-4-5' });
     ledger.rollupDay('2026-12-11');
-    expect(ledger.today()).toEqual({ tokens: 30, costUsd: 0.1, backgroundCostUsd: 0, capUsd: null });
+    expect(ledger.today()).toEqual({ tokens: 30, costUsd: 0.1, backgroundCostUsd: 0, capUsd: null, costEstimated: false, uncostedRuns: 0, planUnits: [] });
     expect(daily()).toHaveLength(1);
   });
 
@@ -232,7 +237,7 @@ describe('UsageLedger rollup', () => {
     usage({ purpose: 'background', input: 120, output: 8, cost: 0.003 });
     usage({ purpose: 'background', input: 100, output: 6, cost: null });
     ledger.rollupDay('2026-12-11');
-    expect(ledger.today()).toEqual({ tokens: 244, costUsd: 0.203, backgroundCostUsd: 0.003, capUsd: null });
+    expect(ledger.today()).toEqual({ tokens: 244, costUsd: 0.203, backgroundCostUsd: 0.003, capUsd: null, costEstimated: false, uncostedRuns: 1, planUnits: [] });
     expect(daily().map((d) => [d['purpose'], d['runs']])).toEqual([
       ['background', 2],
       ['foreground', 1],
@@ -248,7 +253,7 @@ describe('UsageLedger rollup', () => {
     ledger.rollupDay('2026-12-11');
     ledger.rollupDay('2026-12-11');
     expect(daily()).toEqual(first);
-    expect(ledger.today()).toEqual({ tokens: 16, costUsd: 0.101, backgroundCostUsd: 0.001, capUsd: null });
+    expect(ledger.today()).toEqual({ tokens: 16, costUsd: 0.101, backgroundCostUsd: 0.001, capUsd: null, costEstimated: false, uncostedRuns: 0, planUnits: [] });
   });
 
   it('drops a day row that no longer has usage', () => {
@@ -307,6 +312,8 @@ describe('UsageLedger rollup', () => {
         costUsd: 0.018,
         backgroundCostUsd: 0.008,
         runs: 2,
+        costEstimated: false,
+        uncostedRuns: 0,
       },
       {
         day: '2026-12-11',
@@ -318,6 +325,8 @@ describe('UsageLedger rollup', () => {
         costUsd: 0.024,
         backgroundCostUsd: 0.004,
         runs: 2,
+        costEstimated: false,
+        uncostedRuns: 0,
       },
     ]);
   });
@@ -325,7 +334,7 @@ describe('UsageLedger rollup', () => {
 
 describe('UsageLedger queries', () => {
   it('today reports the cap it is given', () => {
-    expect(ledger.today()).toEqual({ tokens: 0, costUsd: 0, backgroundCostUsd: 0, capUsd: null });
+    expect(ledger.today()).toEqual({ tokens: 0, costUsd: 0, backgroundCostUsd: 0, capUsd: null, costEstimated: false, uncostedRuns: 0, planUnits: [] });
     const capped = new UsageLedger({ db, now: () => NOW, capUsd: () => 2 });
     expect(capped.today().capUsd).toBe(2);
   });
@@ -383,6 +392,8 @@ describe('UsageLedger queries', () => {
       costSource: 'result',
       otelCostUsd: 0.1015,
       reconciliation: 'match',
+      costStatus: 'reported',
+      planUnits: [],
     });
     expect(ledger.runs('unknown')).toEqual([]);
   });

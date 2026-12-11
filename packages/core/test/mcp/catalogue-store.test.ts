@@ -58,13 +58,13 @@ describe('migration 19: catalogue', () => {
     expect(MIGRATIONS[i]?.version).toBe(19);
     expect(MIGRATIONS[i - 1]?.name).toBe('connections');
     const db = fresh();
-    expect(currentVersion(db)).toBe(19);
+    expect(currentVersion(db)).toBe(MIGRATIONS.at(-1)?.version);
     expect(tables(db)).toEqual(expect.arrayContaining(['catalogue_entry', 'catalogue_sync']));
     migrateDown(db, 18);
     expect(tables(db)).not.toContain('catalogue_entry');
     expect(tables(db)).not.toContain('catalogue_sync');
     runMigrations(db);
-    expect(currentVersion(db)).toBe(19);
+    expect(currentVersion(db)).toBe(MIGRATIONS.at(-1)?.version);
     db.close();
   });
 

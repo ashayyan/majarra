@@ -861,5 +861,15 @@
   "catCommunity": "من المجتمع",
   "catConnectName": "اربط {name}",
   "catShowMore": "اعرض المزيد",
-  "catLoadingMore": "جارٍ تحميل المزيد…"
+  "catLoadingMore": "جارٍ تحميل المزيد…",
+  "chipCostEstimatedLabel": "تكلفة تقديرية",
+  "costEstimatedWord": "تقديرية",
+  "costEstimatedHint": "تقدير، وليست فاتورة المحرك نفسه",
+  "runPanelPlanUse": "استهلاك الخطة",
+  "planUnitPremiumRequests": "الطلبات المميزة",
+  "planUnitAcus": "وحدات ACU",
+  "planUnitCredits": "الأرصدة",
+  "usageTodayEstimated": "جزء من هذا المجموع تقديري.",
+  "usageUncosted": "تشغيلات اليوم التي لم تصل تكلفتها: {n}. وهي خارج هذا المجموع.",
+  "usagePlanUnitsTitle": "استهلاك الخطة اليوم"
 }

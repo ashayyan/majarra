@@ -10,7 +10,15 @@ import { createUsageNotifier } from '../src/usage.js';
 /** P1-B5: the usage ledger over IPC, and the usage.updated push after each rollup. */
 const THREAD_ID = '6f1c2a4e-8b3d-4c5e-9f7a-1b2c3d4e5f60';
 const NOW = new Date();
-const TODAY: UsageToday = { tokens: 30, costUsd: 0.1, backgroundCostUsd: 0, capUsd: null };
+const TODAY: UsageToday = {
+  tokens: 30,
+  costUsd: 0.1,
+  backgroundCostUsd: 0,
+  capUsd: null,
+  costEstimated: false,
+  uncostedRuns: 0,
+  planUnits: [],
+};
 
 let db: DatabaseSync;
 let ledger: UsageLedger;
@@ -55,10 +63,18 @@ describe('usage.* handlers', () => {
     await expect(handlers['usage.today']({})).resolves.toEqual(TODAY);
     const { runs } = await handlers['usage.runs']({ threadId: THREAD_ID });
     expect(runs).toHaveLength(1);
-    expect(runs[0]).toMatchObject({ runId: 'r1', botId: null, tokens: 30, costUsd: 0.1, reconciliation: 'result_only' });
+    expect(runs[0]).toMatchObject({
+      runId: 'r1',
+      botId: null,
+      tokens: 30,
+      costUsd: 0.1,
+      reconciliation: 'result_only',
+      costStatus: 'reported',
+      planUnits: [],
+    });
     const { days } = await handlers['usage.daily']({ days: 7 });
     expect(days).toHaveLength(7);
-    expect(days.at(-1)).toMatchObject({ tokens: 30, costUsd: 0.1, runs: 1 });
+    expect(days.at(-1)).toMatchObject({ tokens: 30, costUsd: 0.1, runs: 1, costEstimated: false, uncostedRuns: 0 });
   });
 
   it('pass on only the schema fields, whatever the ledger returns', async () => {
@@ -70,6 +86,19 @@ describe('usage.* handlers', () => {
     const handlers = createDefaultHandlers({ appVersion: '0.0.0', usage: leaky as unknown as UsageLedger });
     await expect(handlers['usage.today']({})).resolves.toEqual(TODAY);
     await expect(handlers['usage.runs']({ threadId: THREAD_ID })).resolves.toEqual({ runs: [] });
+  });
+
+  it('pass on plan units field by field (P3-B11)', async () => {
+    const leaky = {
+      today: () => ({ ...TODAY, planUnits: [{ engine: 'copilot', unit: 'premium_request', amount: 2, note: 'x' }] }),
+      runs: () => [],
+      daily: () => [],
+    };
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', usage: leaky as unknown as UsageLedger });
+    await expect(handlers['usage.today']({})).resolves.toEqual({
+      ...TODAY,
+      planUnits: [{ engine: 'copilot', unit: 'premium_request', amount: 2 }],
+    });
   });
 });
 

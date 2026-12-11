@@ -42,6 +42,16 @@ function readBudget(v: unknown): { capUsd: number; spentUsd: number; botId?: str
   return { capUsd: v.capUsd, spentUsd: v.spentUsd, ...(isId(v.botId) && { botId: v.botId }) };
 }
 
+function isPlanUnits(v: unknown): boolean {
+  return (
+    isRecord(v) &&
+    (v.unit === 'premium_request' || v.unit === 'acu' || v.unit === 'credit') &&
+    typeof v.amount === 'number' &&
+    Number.isFinite(v.amount) &&
+    v.amount >= 0
+  );
+}
+
 function hasEventFields(e: Record<string, unknown>): boolean {
   switch (e.type) {
     case 'text_delta':
@@ -54,7 +64,10 @@ function hasEventFields(e: Record<string, unknown>): boolean {
       return (
         typeof e.inputTokens === 'number' &&
         typeof e.outputTokens === 'number' &&
-        (e.costUsd === undefined || (typeof e.costUsd === 'number' && e.costUsd >= 0))
+        (e.costUsd === undefined || (typeof e.costUsd === 'number' && e.costUsd >= 0)) &&
+        // P3-B11: an estimate only with a cost; plan units as one known unit and an amount.
+        (e.costEstimated === undefined || (e.costEstimated === true && e.costUsd !== undefined)) &&
+        (e.planUnits === undefined || isPlanUnits(e.planUnits))
       );
     case 'result':
       return (e.status === 'completed' || e.status === 'cancelled') && (e.stop === undefined || isRunStop(e.stop, e.status));

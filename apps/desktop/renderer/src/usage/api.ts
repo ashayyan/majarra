@@ -5,12 +5,17 @@
  * content but not for shape: every answer is checked here, and a reader never throws.
  */
 import { listBots, listThreads, type BotSummary, type MajarraBridge, type ThreadSummary } from '../bridge';
+import { PLAN_UNIT_NAMES, type PlanUnitName, type PlanUnitsView } from '../galaxy/model';
 
 /** Mirrors USAGE_RECONCILIATIONS: how a run's `result` numbers compare with its OTel numbers. */
 export const RECONCILIATIONS = Object.freeze(['match', 'mismatch', 'result_only', 'otel_only'] as const);
 export type Reconciliation = (typeof RECONCILIATIONS)[number];
 
 const RUN_STATUSES = ['queued', 'running', 'done', 'error', 'cancelled'] as const;
+
+/** Mirrors COST_STATUSES (P3-B11): the engine's bill, an estimate, or no cost at all. */
+export const COST_STATUSES = Object.freeze(['reported', 'estimated', 'unknown'] as const);
+export type CostStatus = (typeof COST_STATUSES)[number];
 
 export interface UsageRun {
   runId: string;
@@ -31,6 +36,10 @@ export interface UsageRun {
   costSource: 'result' | 'otel' | null;
   otelCostUsd: number | null;
   reconciliation: Reconciliation;
+  /** P3-B11; an older main sends none, so it is worked out from costUsd and costSource. */
+  costStatus: CostStatus;
+  /** P3-B11: plan units the run used; empty when none. */
+  planUnits: readonly PlanUnitsView[];
 }
 
 /** A run with the conversation it belongs to, as the table shows it. */
@@ -52,6 +61,10 @@ export interface UsageDayView {
   costUsd: number;
   backgroundCostUsd: number;
   runs: number;
+  /** P3-B11: part of the day's cost is an estimate. False from an older main. */
+  costEstimated: boolean;
+  /** P3-B11: the day's runs that reported no cost. 0 from an older main. */
+  uncostedRuns: number;
 }
 
 /** Days the screen draws: two weeks, today included. */
@@ -68,6 +81,18 @@ const isText = (v: unknown, max: number): v is string => typeof v === 'string' &
 
 const TOKEN_FIELDS = ['inputTokens', 'outputTokens', 'cacheReadTokens', 'cacheWriteTokens', 'tokens'] as const;
 
+/** A run's plan units (P3-B11): absent is none; off-shape is null. */
+function readPlanUnits(raw: unknown): PlanUnitsView[] | null {
+  if (raw === undefined) return [];
+  if (!Array.isArray(raw) || raw.length > PLAN_UNIT_NAMES.length) return null;
+  const out: PlanUnitsView[] = [];
+  for (const item of raw as unknown[]) {
+    if (!isRecord(item) || !oneOf(PLAN_UNIT_NAMES, item.unit) || !isUsd(item.amount)) return null;
+    out.push({ unit: item.unit as PlanUnitName, amount: item.amount });
+  }
+  return out;
+}
+
 /** Check one entry of usage.runs. Anything off-shape is null. */
 export function readUsageRun(raw: unknown): UsageRun | null {
   if (!isRecord(raw)) return null;
@@ -83,6 +108,14 @@ export function readUsageRun(raw: unknown): UsageRun | null {
   if (costSource !== null && costSource !== 'result' && costSource !== 'otel') return null;
   if (otelCostUsd !== null && !isUsd(otelCostUsd)) return null;
   if (!oneOf(RECONCILIATIONS, reconciliation)) return null;
+  const said = raw.costStatus;
+  if (said !== undefined && !oneOf(COST_STATUSES, said)) return null;
+  // A cost status that contradicts the cost itself is off-shape: unknown never carries dollars.
+  if (said === 'unknown' && costUsd !== null) return null;
+  if ((said === 'reported' || said === 'estimated') && costUsd === null) return null;
+  const planUnits = readPlanUnits(raw.planUnits);
+  if (planUnits === null) return null;
+  const costStatus: CostStatus = said ?? (costUsd === null ? 'unknown' : costSource === 'otel' ? 'estimated' : 'reported');
   return {
     runId,
     startedAt,
@@ -101,13 +134,17 @@ export function readUsageRun(raw: unknown): UsageRun | null {
     costSource,
     otelCostUsd,
     reconciliation,
+    costStatus,
+    planUnits,
   };
 }
 
 /** Check one entry of usage.daily. Anything off-shape is null. */
 export function readUsageDay(raw: unknown): UsageDayView | null {
   if (!isRecord(raw)) return null;
-  const { day, costUsd, backgroundCostUsd, runs } = raw;
+  const { day, costUsd, backgroundCostUsd, runs, costEstimated, uncostedRuns } = raw;
+  if (costEstimated !== undefined && typeof costEstimated !== 'boolean') return null;
+  if (uncostedRuns !== undefined && !isCount(uncostedRuns)) return null;
   if (typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
   if (!TOKEN_FIELDS.every((f) => isCount(raw[f])) || !isUsd(costUsd) || !isUsd(backgroundCostUsd) || !isCount(runs)) {
     return null;
@@ -122,6 +159,8 @@ export function readUsageDay(raw: unknown): UsageDayView | null {
     costUsd,
     backgroundCostUsd,
     runs,
+    costEstimated: costEstimated ?? false,
+    uncostedRuns: uncostedRuns ?? 0,
   };
 }
 

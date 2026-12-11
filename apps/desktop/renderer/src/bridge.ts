@@ -7,6 +7,7 @@
  * imports when the renderer takes that dependency.
  */
 import type { Locale } from './i18n/locales';
+import { PLAN_UNIT_NAMES, type EnginePlanUnitsView, type PlanUnitName } from './galaxy/model';
 
 export const BRIDGE_CHANNELS = Object.freeze([
   'app.ping',
@@ -690,6 +691,24 @@ export interface UsageTodayView {
   tokens: number;
   costUsd: number;
   capUsd: number | null;
+  costEstimated?: boolean;
+  uncostedRuns?: number;
+  planUnits?: readonly EnginePlanUnitsView[];
+}
+
+/** P3-B11: a list of plan units per engine, or null when any entry is off-shape. */
+export function readEnginePlanUnits(raw: unknown): EnginePlanUnitsView[] | null {
+  if (!Array.isArray(raw) || raw.length > 64) return null;
+  const out: EnginePlanUnitsView[] = [];
+  for (const item of raw as unknown[]) {
+    if (typeof item !== 'object' || item === null) return null;
+    const { engine, unit, amount } = item as Record<string, unknown>;
+    if (typeof engine !== 'string' || engine === '' || engine.length > 64) return null;
+    if (typeof unit !== 'string' || !(PLAN_UNIT_NAMES as readonly string[]).includes(unit)) return null;
+    if (typeof amount !== 'number' || !Number.isFinite(amount) || amount < 0) return null;
+    out.push({ engine, unit: unit as PlanUnitName, amount });
+  }
+  return out;
 }
 
 const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0;
@@ -701,10 +720,22 @@ const isUsd = (v: unknown): v is number => typeof v === 'number' && Number.isFin
  */
 export function readUsageToday(raw: unknown): UsageTodayView | null {
   if (typeof raw !== 'object' || raw === null) return null;
-  const { tokens, costUsd, backgroundCostUsd, capUsd } = raw as Record<string, unknown>;
+  const { tokens, costUsd, backgroundCostUsd, capUsd, costEstimated, uncostedRuns, planUnits } = raw as Record<string, unknown>;
   if (!isCount(tokens) || !isUsd(costUsd) || !isUsd(backgroundCostUsd)) return null;
   if (capUsd !== null && !isUsd(capUsd)) return null;
-  return { tokens, costUsd, capUsd };
+  // P3-B11 fields are optional (older mains), but checked when present.
+  if (costEstimated !== undefined && typeof costEstimated !== 'boolean') return null;
+  if (uncostedRuns !== undefined && !isCount(uncostedRuns)) return null;
+  const units = planUnits === undefined ? undefined : readEnginePlanUnits(planUnits);
+  if (units === null) return null;
+  return {
+    tokens,
+    costUsd,
+    capUsd,
+    ...(costEstimated !== undefined && { costEstimated }),
+    ...(uncostedRuns !== undefined && { uncostedRuns }),
+    ...(units !== undefined && { planUnits: units }),
+  };
 }
 
 /** Today's totals from main, or null when it has none (older main, an error, a bad shape). Never throws. */

@@ -10,6 +10,7 @@ import {
 import { useLocale, useT, type Locale, type MessageKey } from '../i18n';
 import { fillTemplate } from '../galaxy/model';
 import { formatCost, formatLatency } from '../chat/replyMeta';
+import { markEstimate, planUnitsText } from '../usage/format';
 import type { ActivityView, StepStatus, StepView } from '../chat/activity';
 import type { EngineErrorCode } from '../chat/chatState';
 import type { ToolKind } from '../chat/tools';
@@ -202,7 +203,7 @@ function Elapsed({ view }: { view: ActivityView }) {
   );
 }
 
-function Usage({ view, t }: { view: ActivityView; t: T }) {
+function Usage({ view, t, locale }: { view: ActivityView; t: T; locale: Locale }) {
   const usage = view.usage;
   const known = view.startedAt !== null;
   return (
@@ -244,9 +245,20 @@ function Usage({ view, t }: { view: ActivityView; t: T }) {
             {usage.costUsd === null ? (
               <dd className="run-usage-none">{t('runPanelNotReported')}</dd>
             ) : (
-              <dd className="num-small">{formatCost(usage.costUsd)}</dd>
+              <dd className="num-small" data-cost-estimated={usage.costEstimated ? 'true' : undefined}>
+                <bdi>{markEstimate(formatCost(usage.costUsd), usage.costEstimated)}</bdi>
+                {usage.costEstimated && <span className="run-usage-note"> {t('costEstimatedWord')}</span>}
+              </dd>
             )}
           </div>
+          {usage.planUnits.length > 0 && (
+            <div>
+              <dt>{t('runPanelPlanUse')}</dt>
+              <dd className="num-small">
+                <bdi>{planUnitsText(usage.planUnits, locale)}</bdi>
+              </dd>
+            </div>
+          )}
         </dl>
       )}
     </div>
@@ -343,7 +355,7 @@ function PanelBody({ snap, head, speak, onStop, onOpenLogbook }: BodyProps) {
       )}
       {view ? (
         <>
-          <Usage view={view} t={t} />
+          <Usage view={view} t={t} locale={locale} />
           {view.turn && view.live && <Turns turn={view.turn} speakers={snap.speakers ?? []} />}
           {view.live && threadId !== null && (
             <button

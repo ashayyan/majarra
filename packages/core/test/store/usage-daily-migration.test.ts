@@ -14,7 +14,7 @@ describe('migration 6: usage_daily rollup', () => {
 
   it('adds purpose to the key, a run count and the runs costed from OTel', () => {
     const db = openDatabase(':memory:');
-    runMigrations(db);
+    runMigrations(db, MIGRATIONS.slice(0, 6));
     expect(columns(db)).toEqual([
       'day',
       'bot_id',

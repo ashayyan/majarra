@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PLAN_UNITS } from './engine.js';
 import type { IpcIssue } from './ipc.js';
 
 /**
@@ -18,6 +19,24 @@ const tokens = z.number().int().nonnegative();
 const usd = z.number().nonnegative().finite();
 const MAX_ID = 128;
 
+/**
+ * P3-B11: how far a run's cost can be trusted. `reported`: the engine's own bill for the run.
+ * `estimated`: OTel's figure or the engine's price-table estimate, shown with a mark. `unknown`:
+ * nothing reported a cost, which is never shown as $0.
+ */
+export const COST_STATUSES = ['reported', 'estimated', 'unknown'] as const;
+export type CostStatus = (typeof COST_STATUSES)[number];
+
+/** Most distinct plan units one answer carries (engines × units). */
+export const PLAN_UNIT_ROWS_MAX = 64;
+
+const planUnitAmount = z.strictObject({ unit: z.enum(PLAN_UNITS), amount: z.number().nonnegative().finite() });
+const enginePlanUnits = z.strictObject({
+  engine: z.string().min(1).max(64),
+  unit: z.enum(PLAN_UNITS),
+  amount: z.number().nonnegative().finite(),
+});
+
 export const usageRequestSchemas = {
   // Today's totals for the header. No arguments: main knows the day and the cap.
   'usage.today': z.strictObject({}),
@@ -36,6 +55,12 @@ export const usageTodaySchema = z.strictObject({
   backgroundCostUsd: usd,
   /** The person's daily cap; null while none is set. */
   capUsd: usd.nullable(),
+  /** P3-B11: part of costUsd is an estimate, so it is shown as approximate. Absent from older mains. */
+  costEstimated: z.boolean().optional(),
+  /** P3-B11: today's runs that reported no cost at all; costUsd leaves them out. */
+  uncostedRuns: tokens.optional(),
+  /** P3-B11: plan units used today, summed per engine. */
+  planUnits: z.array(enginePlanUnits).max(PLAN_UNIT_ROWS_MAX).optional(),
 });
 
 export const usageRunSchema = z.strictObject({
@@ -63,6 +88,10 @@ export const usageRunSchema = z.strictObject({
   /** OTel's cost for the run, for the cross-check; null when OTel sent nothing. */
   otelCostUsd: usd.nullable(),
   reconciliation: z.enum(USAGE_RECONCILIATIONS),
+  /** P3-B11: whether costUsd is the engine's bill, an estimate, or missing. Absent from older mains. */
+  costStatus: z.enum(COST_STATUSES).optional(),
+  /** P3-B11: plan units the run used, one entry per unit. */
+  planUnits: z.array(planUnitAmount).max(PLAN_UNITS.length).optional(),
 });
 
 export const usageDaySchema = z.strictObject({
@@ -75,6 +104,9 @@ export const usageDaySchema = z.strictObject({
   costUsd: usd,
   backgroundCostUsd: usd,
   runs: tokens,
+  /** P3-B11: as on usage.today. Absent from older mains. */
+  costEstimated: z.boolean().optional(),
+  uncostedRuns: tokens.optional(),
 });
 
 export const usageResponseSchemas = {
@@ -90,6 +122,8 @@ export const USAGE_CHANNELS: readonly UsageChannel[] = Object.freeze(Object.keys
 export type UsageToday = z.output<typeof usageTodaySchema>;
 export type UsageRun = z.output<typeof usageRunSchema>;
 export type UsageDay = z.output<typeof usageDaySchema>;
+export type PlanUnitAmount = z.output<typeof planUnitAmount>;
+export type EnginePlanUnits = z.output<typeof enginePlanUnits>;
 export type UsageTodayResponse = z.output<(typeof usageResponseSchemas)['usage.today']>;
 export type UsageRunsResponse = z.output<(typeof usageResponseSchemas)['usage.runs']>;
 export type UsageDailyResponse = z.output<(typeof usageResponseSchemas)['usage.daily']>;
