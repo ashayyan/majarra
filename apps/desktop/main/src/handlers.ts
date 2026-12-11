@@ -71,6 +71,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       'thread.get': notYet('thread.get'),
       'thread.send': notYet('thread.send'),
       'approval.decide': notYet('approval.decide'),
+      'run.reportPaint': notYet('run.reportPaint'),
     };
   }
 
@@ -86,6 +87,9 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
         }
       }
     : notYet('approval.decide');
+  const reportPaint: IpcHandlers['run.reportPaint'] = orchestrator
+    ? async ({ runId }) => ({ recorded: orchestrator.reportPaint(runId) })
+    : notYet('run.reportPaint');
   return {
     'app.ping': ping,
     'engine.detect': detect,
@@ -105,5 +109,6 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       }
     },
     'approval.decide': decide,
+    'run.reportPaint': reportPaint,
   };
 }

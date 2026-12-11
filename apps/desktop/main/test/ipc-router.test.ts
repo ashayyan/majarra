@@ -28,6 +28,7 @@ function makeHandlers(): IpcHandlers {
     'approval.decide': vi.fn(async (p: { approvalId: string }) => ({ approvalId: p.approvalId, decision: 'denied' as const })),
     'settings.getLocale': vi.fn(async () => ({ locale: 'ar' as const })),
     'settings.setLocale': vi.fn(async (p: { locale: 'ar' | 'en' }) => ({ locale: p.locale })),
+    'run.reportPaint': vi.fn(async () => ({ recorded: true })),
   };
 }
 

@@ -4,8 +4,19 @@ import { EngineInputError } from '../src/engines/types.js';
 import { collect } from './contract/engine-contract.js';
 
 describe('FakeEngine', () => {
-  it('ships the five recorded scripts', () => {
-    expect(Object.keys(FAKE_SCRIPTS).sort()).toEqual(['approval', 'error', 'plain', 'slow', 'tool_call']);
+  it('ships the six recorded scripts', () => {
+    expect(Object.keys(FAKE_SCRIPTS).sort()).toEqual(['approval', 'error', 'plain', 'slow', 'timed', 'tool_call']);
+  });
+
+  it('reports timing marks through onTiming, never as events (P1.5-B5)', async () => {
+    const marks: string[] = [];
+    const engine = new FakeEngine();
+    const events: string[] = [];
+    for await (const e of engine.start({ runId: 'r1', threadId: 't1', prompt: 'timed', onTiming: (m) => marks.push(`${m}@${events.length}`) }, new AbortController().signal)) {
+      events.push(e.type);
+    }
+    expect(marks).toEqual(['spawn@0', 'init@0']);
+    expect(events).toEqual(['text_delta', 'text_delta', 'usage', 'result']);
   });
 
   it('replays the plain script exactly, stamping runId and seq', async () => {

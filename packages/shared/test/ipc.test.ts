@@ -10,6 +10,7 @@ describe('IPC allowlist', () => {
         'app.ping',
         'approval.decide',
         'engine.detect',
+        'run.reportPaint',
         'settings.getLocale',
         'settings.setLocale',
         'thread.create',
@@ -104,4 +105,21 @@ describe('parseIpcRequest', () => {
     const result = parseIpcRequest('thread.send', { threadId: THREAD_ID, text: '  مرحبا  ' });
     expect(result).toMatchObject({ ok: true, payload: { text: '  مرحبا  ' } });
   });
+});
+
+describe('run.reportPaint request (P1.5-B5)', () => {
+  it('takes a run id only', () => {
+    expect(parseIpcRequest('run.reportPaint', { runId: 'r-1' })).toEqual({
+      ok: true,
+      channel: 'run.reportPaint',
+      payload: { runId: 'r-1' },
+    });
+  });
+
+  it.each([{}, { runId: '' }, { runId: 'x'.repeat(129) }, { runId: 7 }, { runId: 'r', at: 5 }])(
+    'rejects %j',
+    (payload) => {
+      expect(parseIpcRequest('run.reportPaint', payload)).toMatchObject({ ok: false, error: { code: 'INVALID_PAYLOAD' } });
+    },
+  );
 });

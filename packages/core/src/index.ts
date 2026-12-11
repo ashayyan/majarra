@@ -32,6 +32,7 @@ export {
   type EngineAdapter,
   type EngineInputErrorCode,
   type EngineRunRequest,
+  type EngineTimingMark,
   type HistoryTurn,
 } from './engines/types.js';
 export {

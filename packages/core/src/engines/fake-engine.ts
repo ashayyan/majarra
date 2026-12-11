@@ -7,7 +7,7 @@ import {
   type EngineEventBody,
   type EngineInput,
 } from '@majarra/shared';
-import { EngineInputError, type EngineAdapter, type EngineRunRequest } from './types.js';
+import { EngineInputError, type EngineAdapter, type EngineRunRequest, type EngineTimingMark } from './types.js';
 
 type ApprovalBody = Extract<EngineEventBody, { type: 'approval_request' }>;
 
@@ -16,6 +16,8 @@ export type FakeStep =
   | { readonly kind: 'delay'; readonly ms: number }
   /** The tool finished running; reported through `onToolResult`, never as an event. */
   | { readonly kind: 'tool_result'; readonly toolCallId: string; readonly status: 'done' | 'error' }
+  /** A process milestone (P1.5-B5); reported through `onTiming`, never as an event. */
+  | { readonly kind: 'timing'; readonly mark: EngineTimingMark }
   | {
       readonly kind: 'approval';
       readonly request: ApprovalBody;
@@ -33,6 +35,7 @@ const toolResult = (toolCallId: string, status: 'done' | 'error' = 'done'): Fake
   toolCallId,
   status,
 });
+const timing = (mark: EngineTimingMark): FakeStep => ({ kind: 'timing', mark });
 const done = emit({ type: 'result', status: 'completed' });
 
 export const FAKE_SCRIPTS = {
@@ -76,6 +79,19 @@ export const FAKE_SCRIPTS = {
   error: [
     emit({ type: 'text_delta', text: 'لحظة…' }),
     emit({ type: 'error', code: 'RATE_LIMITED', message: 'Fake rate limit', retryable: true }),
+  ],
+  /** A cold start with measurable gaps, for speed telemetry (P1.5-B5, P1.5-Q1). */
+  timed: [
+    timing('spawn'),
+    delay(20),
+    timing('init'),
+    delay(20),
+    emit({ type: 'text_delta', text: 'أول كلمة، ' }),
+    delay(20),
+    emit({ type: 'text_delta', text: 'ثم الباقي.' }),
+    emit({ type: 'usage', inputTokens: 5, outputTokens: 6, cacheReadTokens: 30, cacheWriteTokens: 5 }),
+    delay(5),
+    done,
   ],
   slow: [...Array.from({ length: 20 }, () => [delay(50), emit({ type: 'text_delta', text: 'كلمة ' })]).flat(), done],
 } as const satisfies Record<string, FakeScript>;
@@ -181,6 +197,10 @@ export class FakeEngine implements EngineAdapter {
         }
         if (step.kind === 'tool_result') {
           request.onToolResult?.(step.toolCallId, step.status);
+          continue;
+        }
+        if (step.kind === 'timing') {
+          request.onTiming?.(step.mark);
           continue;
         }
         const event = stamp(step.kind === 'emit' ? step.event : step.request);

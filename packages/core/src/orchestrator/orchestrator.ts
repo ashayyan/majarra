@@ -8,7 +8,7 @@ import {
   type RunEventPayload,
   type ThreadMessage,
 } from '@majarra/shared';
-import type { EngineAdapter, HistoryTurn } from '../engines/types.js';
+import type { EngineAdapter, EngineTimingMark, HistoryTurn } from '../engines/types.js';
 import { PolicyEngine, type ApprovalChoice, type ApprovalOutcome } from '../policy/policy-engine.js';
 import type { ThreadStore } from '../store/threads.js';
 
@@ -17,6 +17,9 @@ import type { ThreadStore } from '../store/threads.js';
  * own budget (Claude: RECOVERY_BUDGET_CHARS), so this only bounds the read.
  */
 export const HISTORY_MESSAGE_LIMIT = 200;
+
+/** Recent runs whose start time is kept, so a late first-paint report still finds its run. */
+const PAINT_WINDOW_RUNS = 64;
 
 /** Final state of a run, as stored in run.status. */
 export type RunOutcome = 'done' | 'error' | 'cancelled';
@@ -37,6 +40,8 @@ export interface OrchestratorOptions {
   botId?: string | null;
   model?: string | null;
   now?: () => Date;
+  /** Monotonic ms clock for speed telemetry (P1.5-B5). Default: performance.now. */
+  monotonicNow?: () => number;
   newId?: () => string;
   /** How long an approval waits before it is denied. Default APPROVAL_TIMEOUT_MS (5 min). */
   approvalTimeoutMs?: number;
@@ -69,6 +74,9 @@ export class Orchestrator {
   readonly #botId: string | null;
   readonly #model: string | null;
   readonly #now: () => Date;
+  readonly #monotonicNow: () => number;
+  /** Run id → start on the monotonic clock, for the last PAINT_WINDOW_RUNS runs. */
+  readonly #runStarts = new Map<string, number>();
   readonly #newId: () => string;
   readonly #live = new Map<string, LiveRun>();
   readonly #policy: PolicyEngine;
@@ -81,6 +89,7 @@ export class Orchestrator {
     this.#botId = options.botId ?? null;
     this.#model = options.model ?? null;
     this.#now = options.now ?? (() => new Date());
+    this.#monotonicNow = options.monotonicNow ?? (() => performance.now());
     this.#newId = options.newId ?? (() => randomUUID());
     this.#policy = new PolicyEngine({
       db: this.#db,
@@ -98,15 +107,22 @@ export class Orchestrator {
     }
     const message = this.#threads.send(input);
     const runId = this.#newId();
+    const startedAt = this.#monotonicNow();
     this.#db
       .prepare(
         "INSERT INTO run (id, thread_id, bot_id, engine, model, status, started_at) VALUES (?, ?, ?, ?, ?, 'running', ?)",
       )
       .run(runId, input.threadId, this.#botId, this.#engine.id, this.#model, this.#stamp());
 
+    this.#runStarts.set(runId, startedAt);
+    if (this.#runStarts.size > PAINT_WINDOW_RUNS) {
+      const oldest = this.#runStarts.keys().next().value;
+      if (oldest !== undefined) this.#runStarts.delete(oldest);
+    }
+
     const history = this.#history(input.threadId, message.id);
     const controller = new AbortController();
-    const done = this.#drive(runId, input.threadId, input.text, history, controller.signal).finally(() => {
+    const done = this.#drive(runId, input.threadId, input.text, history, controller.signal, startedAt).finally(() => {
       this.#live.delete(runId);
       this.#policy.endRun(runId);
     });
@@ -137,6 +153,21 @@ export class Orchestrator {
   /** Settle a pending approval (IPC approval.decide). Throws ApprovalNotFoundError when none is pending. */
   decide(approvalId: string, choice: ApprovalChoice): Promise<ApprovalOutcome> {
     return this.#policy.decide(approvalId, choice);
+  }
+
+  /**
+   * The renderer painted this run's first text (P1.5-B5). Stores t_first_paint as ms from the
+   * run's start, at the moment main learns of it. Only the first report counts. False for a run
+   * this orchestrator did not start recently, or one already reported.
+   */
+  reportPaint(runId: string): boolean {
+    const startedAt = this.#runStarts.get(runId);
+    if (startedAt === undefined) return false;
+    const at = Math.max(0, this.#monotonicNow() - startedAt);
+    const r = this.#db
+      .prepare('UPDATE run SET t_first_paint = ? WHERE id = ? AND t_first_paint IS NULL')
+      .run(at, runId);
+    return Number(r.changes) > 0;
   }
 
   /** Abort every live run and wait for their rows to settle (app quit). */
@@ -189,9 +220,11 @@ export class Orchestrator {
     prompt: string,
     history: readonly HistoryTurn[],
     signal: AbortSignal,
+    startedAt: number,
   ): Promise<RunOutcome> {
     let seq = 0;
     let assistantId: string | null = null;
+    const speed = new RunSpeed(() => Math.max(0, this.#monotonicNow() - startedAt));
 
     const push = (event: EngineEvent): void => {
       try {
@@ -204,7 +237,7 @@ export class Orchestrator {
     const fail = (code: EngineErrorCode, message: string, retryable: boolean): RunOutcome => {
       const event: EngineEvent = { type: 'error', runId, seq, code, message, retryable };
       try {
-        this.#finish(runId, 'error', code);
+        this.#finish(runId, 'error', code, speed);
       } catch {
         // The store itself is failing; still tell the renderer the run is over.
       }
@@ -219,7 +252,8 @@ export class Orchestrator {
         // Store gone (app quit): the tool already ran, nothing left to record.
       }
     };
-    const stream = this.#engine.start({ runId, threadId, prompt, history, onToolResult }, signal)[Symbol.asyncIterator]();
+    const onTiming = (mark: EngineTimingMark): void => speed.mark(mark);
+    const stream = this.#engine.start({ runId, threadId, prompt, history, onToolResult, onTiming }, signal)[Symbol.asyncIterator]();
     try {
       for (;;) {
         let next: IteratorResult<EngineEvent>;
@@ -238,6 +272,7 @@ export class Orchestrator {
 
         switch (event.type) {
           case 'text_delta':
+            speed.firstToken();
             assistantId = this.#appendAssistant(runId, threadId, assistantId, event.text);
             break;
           case 'usage':
@@ -260,12 +295,14 @@ export class Orchestrator {
                 event.costUsd ?? null,
                 this.#stamp(),
               );
+            speed.usage(event.inputTokens, event.cacheReadTokens ?? 0, event.cacheWriteTokens ?? 0);
             break;
           case 'result':
-            this.#finish(runId, event.status === 'completed' ? 'done' : 'cancelled', null);
+            speed.result();
+            this.#finish(runId, event.status === 'completed' ? 'done' : 'cancelled', null, speed);
             break;
           case 'error':
-            this.#finish(runId, 'error', event.code);
+            this.#finish(runId, 'error', event.code, speed);
             break;
           case 'tool_call':
             this.#policy.recordToolCall(runId, event);
@@ -306,9 +343,69 @@ export class Orchestrator {
     return newId;
   }
 
-  #finish(runId: string, status: RunOutcome, errorCode: EngineErrorCode | null): void {
+  #finish(runId: string, status: RunOutcome, errorCode: EngineErrorCode | null, speed: RunSpeed): void {
+    const t = speed.row();
     this.#db
-      .prepare('UPDATE run SET status = ?, error_code = ?, ended_at = ? WHERE id = ?')
-      .run(status, errorCode, this.#stamp(), runId);
+      .prepare(
+        `UPDATE run SET status = ?, error_code = ?, ended_at = ?,
+           t_spawn = ?, t_init = ?, t_first_token = ?, t_result = ?, cache_read_ratio = ?, warm = ?
+         WHERE id = ?`,
+      )
+      .run(status, errorCode, this.#stamp(), t.spawn, t.init, t.firstToken, t.result, t.cacheReadRatio, t.warm, runId);
+  }
+}
+
+/** One run's speed telemetry (P1.5-B5), kept in memory and written with the run's final status. */
+class RunSpeed {
+  #spawn: number | null = null;
+  #init: number | null = null;
+  #firstToken: number | null = null;
+  #result: number | null = null;
+  #inputTokens = 0;
+  #cacheReadTokens = 0;
+  #sawUsage = false;
+
+  /** `elapsed` gives ms since the run started on the monotonic clock. */
+  constructor(private readonly elapsed: () => number) {}
+
+  mark(mark: EngineTimingMark): void {
+    if (mark === 'spawn') this.#spawn ??= this.elapsed();
+    else this.#init ??= this.elapsed();
+  }
+
+  firstToken(): void {
+    this.#firstToken ??= this.elapsed();
+  }
+
+  result(): void {
+    this.#result ??= this.elapsed();
+  }
+
+  /** All input the model read: fresh, from cache, and written to cache. */
+  usage(fresh: number, cacheRead: number, cacheWrite: number): void {
+    this.#sawUsage = true;
+    this.#inputTokens += fresh + cacheRead + cacheWrite;
+    this.#cacheReadTokens += cacheRead;
+  }
+
+  row(): {
+    spawn: number | null;
+    init: number | null;
+    firstToken: number | null;
+    result: number | null;
+    cacheReadRatio: number | null;
+    warm: number;
+  } {
+    let cacheReadRatio: number | null = null;
+    if (this.#sawUsage) cacheReadRatio = this.#inputTokens > 0 ? this.#cacheReadTokens / this.#inputTokens : 0;
+    return {
+      spawn: this.#spawn,
+      init: this.#init,
+      firstToken: this.#firstToken,
+      result: this.#result,
+      cacheReadRatio,
+      // A turn that started no process ran on a warm one (ADR 0001).
+      warm: this.#spawn === null ? 1 : 0,
+    };
   }
 }

@@ -59,7 +59,7 @@ describe('getBridge', () => {
 });
 
 describe('mock bridge', () => {
-  it('exposes the same nine channels as the preload', () => {
+  it('exposes the same ten channels as the preload', () => {
     expect([...createMockBridge().channels]).toEqual([
       'app.ping',
       'engine.detect',
@@ -70,7 +70,14 @@ describe('mock bridge', () => {
       'approval.decide',
       'settings.getLocale',
       'settings.setLocale',
+      'run.reportPaint',
     ]);
+  });
+
+  it('answers run.reportPaint once per run, like main', async () => {
+    const bridge = createMockBridge();
+    await expect(bridge.invoke('run.reportPaint', { runId: 'r1' })).resolves.toEqual({ ok: true, data: { recorded: true } });
+    await expect(bridge.invoke('run.reportPaint', { runId: 'r1' })).resolves.toEqual({ ok: true, data: { recorded: false } });
   });
 
   it('refuses channels off the allowlist, like the preload', async () => {

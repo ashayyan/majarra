@@ -189,6 +189,37 @@ describe('approval.decide', () => {
   });
 });
 
+describe('run.reportPaint (P1.5-B5)', () => {
+  let db: DatabaseSync;
+  let threads: ThreadStore;
+  beforeEach(() => {
+    db = openDatabase(':memory:');
+    runMigrations(db);
+    threads = new ThreadStore(db);
+  });
+  afterEach(() => db.close());
+
+  it('is not implemented without an orchestrator', async () => {
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', threads });
+    await expect(handlers['run.reportPaint']({ runId: 'r1' })).rejects.toBeInstanceOf(NotImplementedError);
+  });
+
+  it('records the first paint of a run once, and ignores unknown runs', async () => {
+    const orchestrator = new Orchestrator({ db, threads, engine: new FakeEngine(), onEvent: () => undefined });
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', threads, orchestrator });
+    const thread = threads.create({ title: 't' });
+    await handlers['thread.send']({ threadId: thread.id, text: 'plain' });
+    const { id: runId } = db.prepare('SELECT id FROM run').get() as { id: string };
+
+    await expect(handlers['run.reportPaint']({ runId })).resolves.toEqual({ recorded: true });
+    await expect(handlers['run.reportPaint']({ runId })).resolves.toEqual({ recorded: false });
+    await expect(handlers['run.reportPaint']({ runId: 'nope' })).resolves.toEqual({ recorded: false });
+    const row = db.prepare('SELECT t_first_paint FROM run WHERE id = ?').get(runId) as { t_first_paint: number | null };
+    expect(row.t_first_paint).toEqual(expect.any(Number));
+    await orchestrator.cancelAll();
+  });
+});
+
 describe('settings.getLocale / settings.setLocale (D21)', () => {
   it('are not implemented without locale settings', async () => {
     const handlers = createDefaultHandlers({ appVersion: '0.0.0' });

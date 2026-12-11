@@ -176,6 +176,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     schedule(threadId, runId, events, 0, '');
   }
 
+  const painted = new Set<string>();
   const invoke = async (channel: BridgeChannel, payload: unknown) => {
     if (!(BRIDGE_CHANNELS as readonly string[]).includes(channel)) {
       return { ok: false, error: { code: 'UNKNOWN_CHANNEL', message: 'Channel is not allowlisted' } };
@@ -239,6 +240,13 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         }
         locale = p.locale;
         return { ok: true, data: { locale } };
+      }
+      case 'run.reportPaint': {
+        // Main keeps only the first report per run.
+        const { runId } = payload as { runId: string };
+        const recorded = !painted.has(runId);
+        painted.add(runId);
+        return { ok: true, data: { recorded } };
       }
     }
   };

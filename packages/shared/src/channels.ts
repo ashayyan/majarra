@@ -12,6 +12,7 @@ export const IPC_CHANNEL_NAMES = Object.freeze([
   'approval.decide',
   'settings.getLocale',
   'settings.setLocale',
+  'run.reportPaint',
 ] as const);
 
 export type IpcChannelName = (typeof IPC_CHANNEL_NAMES)[number];

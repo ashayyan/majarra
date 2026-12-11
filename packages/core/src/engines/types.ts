@@ -9,6 +9,12 @@ export interface HistoryTurn {
   readonly text: string;
 }
 
+/**
+ * Engine process milestones for speed telemetry (P1.5-B5): `spawn` once the OS started the
+ * process, `init` when it first reported ready (Claude: its system/init line).
+ */
+export type EngineTimingMark = 'spawn' | 'init';
+
 export interface EngineRunRequest {
   /** Caller-chosen id, unique among live runs on this adapter. */
   readonly runId: string;
@@ -33,6 +39,12 @@ export interface EngineRunRequest {
    * tool_result). Core-only: it never becomes an engine event, so the renderer stream is unchanged.
    */
   readonly onToolResult?: (toolCallId: string, status: 'done' | 'error') => void;
+  /**
+   * Called with each process milestone, in order, only by the turn that started a new engine
+   * process; a turn on a warm process (ADR 0001) reports none. Core-only, like onToolResult:
+   * the caller stamps the time, and the renderer stream is unchanged.
+   */
+  readonly onTiming?: (mark: EngineTimingMark) => void;
 }
 
 /**

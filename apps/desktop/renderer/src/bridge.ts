@@ -18,6 +18,7 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'approval.decide',
   'settings.getLocale',
   'settings.setLocale',
+  'run.reportPaint',
 ] as const);
 
 export type BridgeChannel = (typeof BRIDGE_CHANNELS)[number];
@@ -32,6 +33,8 @@ export interface BridgeRequests {
   'approval.decide': { approvalId: string; decision: 'approve' | 'deny' };
   'settings.getLocale': Record<string, never>;
   'settings.setLocale': { locale: Locale };
+  /** First paint of a run's text, for speed telemetry (P1.5-B5); main stamps the time. */
+  'run.reportPaint': { runId: string };
 }
 
 export interface MajarraBridge {

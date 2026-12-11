@@ -117,6 +117,18 @@ function writeLine(child: ChildProcessWithoutNullStreams, value: unknown): void 
   if (child.stdin.writable) child.stdin.write(`${JSON.stringify(value)}\n`);
 }
 
+/** The CLI's system/init line: the process is up and has read its config. */
+function isInitLine(line: string): boolean {
+  try {
+    const msg: unknown = JSON.parse(line);
+    if (typeof msg !== 'object' || msg === null) return false;
+    const m = msg as Record<string, unknown>;
+    return m['type'] === 'system' && m['subtype'] === 'init';
+  } catch {
+    return false;
+  }
+}
+
 function lineType(line: string): unknown {
   try {
     const msg: unknown = JSON.parse(line);
@@ -373,6 +385,7 @@ export class ClaudeAdapter implements EngineAdapter {
     } else {
       this.#makeRoom();
       session = this.#spawn(threadId, argv, fingerprint);
+      request.onTiming?.('spawn');
       // A new process has seen nothing of this thread: rebuild it from our own history.
       content = buildRecoveryPrompt(request.history ?? [], request.prompt);
     }
@@ -402,6 +415,8 @@ export class ClaudeAdapter implements EngineAdapter {
 
     const mapper = new ClaudeStreamMapper();
     let cancelling = false;
+    // Speed telemetry (P1.5-B5): only the turn that started the process reports its init.
+    let awaitingInit = existing === undefined;
     try {
       for (;;) {
         const item = await turn.inbox.next();
@@ -452,6 +467,10 @@ export class ClaudeAdapter implements EngineAdapter {
                 retryable: true,
               });
           return;
+        }
+        if (awaitingInit && isInitLine(item.line)) {
+          awaitingInit = false;
+          request.onTiming?.('init');
         }
         const mapped = mapper.map(item.line);
         if (mapped.unsupportedControl !== undefined) {

@@ -36,6 +36,11 @@ export interface ApprovalDecideResponse {
   decision: 'approved' | 'denied';
 }
 
+/** What run.reportPaint did: false when the run is unknown or its first paint was already stored. */
+export interface ReportPaintResponse {
+  recorded: boolean;
+}
+
 /** What each channel's handler resolves to, so main and renderer agree on response shapes. */
 export interface IpcResponses {
   'app.ping': AppPingResponse;
@@ -47,4 +52,5 @@ export interface IpcResponses {
   'approval.decide': ApprovalDecideResponse;
   'settings.getLocale': LocaleResponse;
   'settings.setLocale': LocaleResponse;
+  'run.reportPaint': ReportPaintResponse;
 }

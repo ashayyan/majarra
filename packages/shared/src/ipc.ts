@@ -36,6 +36,8 @@ export const ipcRequestSchemas = {
   // UI language (D21). Main answers with the saved choice, or the Windows language on first run.
   'settings.getLocale': z.strictObject({}),
   'settings.setLocale': z.strictObject({ locale: localeSchema }),
+  // The renderer painted a run's first text (P1.5-B5). Main stamps the time on its own clock.
+  'run.reportPaint': z.strictObject({ runId: z.string().min(1).max(MAX_ID) }),
 } as const satisfies Record<IpcChannelName, z.ZodType>;
 
 // Fails to compile if a schema exists for a name that channels.ts does not list.
