@@ -46,7 +46,7 @@ describe('a chat picks its own mode and model', () => {
   });
 
   it('migration 23 rolls back cleanly', () => {
-    expect(MIGRATIONS.at(-1)?.version).toBe(23);
+    expect(MIGRATIONS.map((m) => m.version)).toContain(23);
     migrateDown(db, 22);
     const cols = (db.prepare('PRAGMA table_info(thread)').all() as { name: string }[]).map((c) => c.name);
     expect(cols).not.toContain('mode');

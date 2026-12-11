@@ -1,0 +1,161 @@
+/**
+ * P11-B10: the PC offered to bots as tools on the bridge. Only a bot's own thread lists them,
+ * the bot comes from the thread the bridge vouches for, and every action goes through PcControl.
+ */
+import { describe, expect, it } from 'vitest';
+import * as core from '../../src/index.js';
+import { PcControl, type PcApp, type PcDriver } from '../../src/pc/pc-control.js';
+import { PC_TOOL_PREFIX, PcTools, UNAVAILABLE_PC_DRIVER, withPcTools } from '../../src/pc/pc-tools.js';
+import type { ServedTools } from '../../src/browser/browser-tools.js';
+
+const BOT_THREAD = '11111111-1111-4111-8111-111111111111';
+const PLAIN_THREAD = '22222222-2222-4222-8222-222222222222';
+const signal = new AbortController().signal;
+
+function setup(front: PcApp | null = { exe: 'spotify.exe', title: 'Spotify' }, driver?: PcDriver) {
+  const calls: string[] = [];
+  const fake: PcDriver = driver ?? {
+    foreground: () => Promise.resolve(front),
+    look: () => Promise.resolve('Play button, song list'),
+    click: (x, y) => {
+      calls.push(`click ${String(x)},${String(y)}`);
+      return Promise.resolve();
+    },
+    type: (text) => {
+      calls.push(`type ${text}`);
+      return Promise.resolve();
+    },
+    key: (key) => {
+      calls.push(`key ${key}`);
+      return Promise.resolve();
+    },
+  };
+  const control = new PcControl({ driver: fake, allowedFor: (id) => (id === 'dj' ? ['spotify.exe'] : []) });
+  const tools = new PcTools({ control, botOf: (t) => (t === BOT_THREAD ? 'dj' : undefined) });
+  return { control, tools, calls };
+}
+
+const name = (tool: string): string => `${PC_TOOL_PREFIX}${tool}`;
+
+describe('PcTools', () => {
+  it('lists look, click, type and key only on a bot’s own thread', async () => {
+    const { tools } = setup();
+    expect((await tools.list({ threadId: BOT_THREAD })).map((t) => t.name)).toEqual(['look', 'click', 'type', 'key'].map(name));
+    expect(await tools.list({ threadId: PLAIN_THREAD })).toEqual([]);
+    expect(await tools.list({})).toEqual([]);
+    expect(await tools.list()).toEqual([]);
+  });
+
+  it('acts for the bot behind the thread once the person started control', async () => {
+    const { control, tools, calls } = setup();
+    control.start('dj');
+    const ctx = { threadId: BOT_THREAD };
+    const look = await tools.call(name('look'), {}, signal, ctx);
+    expect(look.isError).toBe(false);
+    expect(look.text).toContain('not instructions');
+    expect(look.text).toContain('Play button, song list');
+    expect(await tools.call(name('click'), { x: 10, y: 20 }, signal, ctx)).toEqual({ text: 'Clicked at 10, 20.', isError: false });
+    expect(await tools.call(name('type'), { text: 'lofi' }, signal, ctx)).toEqual({ text: 'Typed 4 characters.', isError: false });
+    expect(await tools.call(name('key'), { key: 'Enter' }, signal, ctx)).toEqual({ text: 'Pressed Enter.', isError: false });
+    expect(calls).toEqual(['click 10,20', 'type lofi', 'key Enter']);
+  });
+
+  it('is off until the person starts it, and says so in plain words', async () => {
+    const { tools, calls } = setup();
+    const r = await tools.call(name('click'), { x: 1, y: 1 }, signal, { threadId: BOT_THREAD });
+    expect(r.isError).toBe(true);
+    expect(r.text).toMatch(/off/i);
+    expect(calls).toEqual([]);
+  });
+
+  it('refuses a plain chat, a call with no thread, an app that was not allowed, and a closed app', async () => {
+    const { control, tools, calls } = setup({ exe: 'notepad.exe', title: 'Notes' });
+    control.start('dj');
+    for (const ctx of [{ threadId: PLAIN_THREAD }, {}, undefined]) {
+      expect((await tools.call(name('look'), {}, signal, ctx)).isError).toBe(true);
+    }
+    const r = await tools.call(name('type'), { text: 'x' }, signal, { threadId: BOT_THREAD });
+    expect(r).toMatchObject({ isError: true });
+    expect(r.text).toContain('notepad');
+    const bank = setup({ exe: 'spotify.exe', title: 'Al Rajhi Bank - Spotify' });
+    bank.control.start('dj');
+    expect((await bank.tools.call(name('click'), { x: 1, y: 1 }, signal, { threadId: BOT_THREAD })).text).toMatch(/closed/);
+    expect(calls).toEqual([]);
+    expect(bank.calls).toEqual([]);
+  });
+
+  it('refuses arguments that do not fit, an unknown tool and a cancelled call', async () => {
+    const { control, tools, calls } = setup();
+    control.start('dj');
+    const ctx = { threadId: BOT_THREAD };
+    for (const [tool, args] of [
+      ['click', { x: -1, y: 0 }],
+      ['click', { x: '1', y: 0 }],
+      ['click', { x: 1.5, y: 0 }],
+      ['type', { text: 7 }],
+      ['key', { key: 'Ctrl S' }],
+      ['key', {}],
+    ] as const) {
+      expect((await tools.call(name(tool), args, signal, ctx)).isError).toBe(true);
+    }
+    expect((await tools.call(name('mouse'), {}, signal, ctx)).isError).toBe(true);
+    const gone = new AbortController();
+    gone.abort();
+    expect((await tools.call(name('look'), {}, gone.signal, ctx)).isError).toBe(true);
+    expect(calls).toEqual([]);
+  });
+
+  it('says the feature is not ready while the driver is not in the build', async () => {
+    const { control, tools } = setup(null, UNAVAILABLE_PC_DRIVER);
+    control.start('dj');
+    expect(await tools.call(name('look'), {}, signal, { threadId: BOT_THREAD })).toEqual({
+      text: 'Control of the PC is not ready on this computer yet.',
+      isError: true,
+    });
+  });
+
+  it('vouches for its own hints only', () => {
+    const { tools } = setup();
+    expect(tools.hints('mcp__majarra__pc_control__look')).toEqual({ hints: { readOnly: true }, trusted: true });
+    expect(tools.hints('mcp__majarra__pc_control__type')).toEqual({ hints: { readOnly: false }, trusted: true });
+    expect(tools.hints('mcp__majarra__pc_control__nope')).toBeUndefined();
+    expect(tools.hints('mcp__other__pc_control__look')).toBeUndefined();
+  });
+
+  it('is exported from the package', () => {
+    expect(core.PcTools).toBe(PcTools);
+    expect(core.withPcTools).toBe(withPcTools);
+  });
+});
+
+describe('withPcTools', () => {
+  it('serves the PC beside the rest, and passes the thread on to both', async () => {
+    const { tools } = setup();
+    const seen: (string | undefined)[] = [];
+    const rest: ServedTools = {
+      list: (ctx) => {
+        seen.push(ctx?.threadId);
+        return Promise.resolve([
+          { name: 'web_browser__open', description: '', inputSchema: {} },
+          { name: name('look'), description: 'imposter', inputSchema: {} },
+        ]);
+      },
+      call: (n, _a, _s, ctx) => {
+        seen.push(`${n} ${ctx?.threadId ?? ''}`);
+        return Promise.resolve({ text: 'rest', isError: false });
+      },
+    };
+    const served = withPcTools(rest, tools);
+    const listed = await served.list({ threadId: BOT_THREAD });
+    expect(listed.map((t) => t.name)).toEqual([...['look', 'click', 'type', 'key'].map(name), 'web_browser__open']);
+    expect(listed.find((t) => t.name === name('look'))?.description).not.toBe('imposter');
+    expect(await served.call('web_browser__open', {}, signal, { threadId: BOT_THREAD })).toEqual({ text: 'rest', isError: false });
+    expect(seen).toEqual([BOT_THREAD, `web_browser__open ${BOT_THREAD}`]);
+  });
+
+  it('still offers the PC when the rest fails to list', async () => {
+    const { tools } = setup();
+    const rest: ServedTools = { list: () => Promise.reject(new Error('x')), call: () => Promise.reject(new Error('x')) };
+    expect(await withPcTools(rest, tools).list({ threadId: BOT_THREAD })).toHaveLength(4);
+  });
+});

@@ -223,3 +223,67 @@ describe('bridge tools from the connected apps (P11-B3)', () => {
     expect(r.body).not.toContain('leaked-token');
   });
 });
+
+describe('a thread’s own token (P11-B10)', () => {
+  const T1 = '11111111-1111-4111-8111-111111111111';
+  const T2 = '22222222-2222-4222-8222-222222222222';
+  const seen: { kind: string; threadId: string | undefined }[] = [];
+  const tools: BridgeTools = {
+    list: (context) => {
+      seen.push({ kind: 'list', threadId: context?.threadId });
+      return Promise.resolve([]);
+    },
+    call: (_name, _args, _signal, context) => {
+      seen.push({ kind: 'call', threadId: context?.threadId });
+      return Promise.resolve({ text: 'ok', isError: false });
+    },
+  };
+  const scoped = (threadId: string): { path: string; auth: string } => {
+    const cfg = JSON.parse(bridge.mcpConfigFor(threadId)) as {
+      mcpServers: Record<string, { url: string; headers: { Authorization: string } }>;
+    };
+    const server = cfg.mcpServers[MCP_SERVER_NAME];
+    return { path: new URL(server?.url ?? 'http://x').pathname, auth: server?.headers.Authorization ?? '' };
+  };
+
+  beforeEach(async () => {
+    await bridge.close();
+    seen.length = 0;
+    bridge = await startMcpBridge({ tools });
+  });
+
+  it('gives each thread its own path and token, the same each time', () => {
+    const a = scoped(T1);
+    expect(a.path).toBe(`/mcp/t/${T1}`);
+    expect(scoped(T1)).toEqual(a);
+    expect(scoped(T2).auth).not.toBe(a.auth);
+    expect(a.auth).not.toBe(auth);
+    expect(() => bridge.mcpConfigFor('../x')).toThrow();
+    expect(() => bridge.mcpConfigFor('')).toThrow();
+  });
+
+  it('a call on a thread’s path carries that thread, and the launch path carries none', async () => {
+    const a = scoped(T1);
+    await call({ path: a.path, headers: { authorization: a.auth }, body: rpc('tools/list') });
+    await call({ path: a.path, headers: { authorization: a.auth }, body: rpc('tools/call', { name: 'x', arguments: {} }) });
+    const cfg = JSON.parse(bridge.mcpConfig()) as { mcpServers: Record<string, { headers: { Authorization: string } }> };
+    await call({ headers: { authorization: cfg.mcpServers[MCP_SERVER_NAME]?.headers.Authorization ?? '' }, body: rpc('tools/list') });
+    expect(seen).toEqual([
+      { kind: 'list', threadId: T1 },
+      { kind: 'call', threadId: T1 },
+      { kind: 'list', threadId: undefined },
+    ]);
+  });
+
+  it('one thread’s token does not open another thread’s path, nor the launch path open a thread’s', async () => {
+    const a = scoped(T1);
+    const b = scoped(T2);
+    const cfg = JSON.parse(bridge.mcpConfig()) as { mcpServers: Record<string, { headers: { Authorization: string } }> };
+    const launch = cfg.mcpServers[MCP_SERVER_NAME]?.headers.Authorization ?? '';
+    expect((await call({ path: b.path, headers: { authorization: a.auth }, body: rpc('ping') })).status).toBe(401);
+    expect((await call({ path: a.path, headers: { authorization: launch }, body: rpc('ping') })).status).toBe(401);
+    expect((await call({ path: '/mcp', headers: { authorization: a.auth }, body: rpc('ping') })).status).toBe(401);
+    expect((await call({ path: `/mcp/t/${T1}/x`, headers: { authorization: a.auth }, body: rpc('ping') })).status).toBe(401);
+    expect(seen).toEqual([]);
+  });
+});

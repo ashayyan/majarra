@@ -422,3 +422,4 @@ export {
   type BrowserPlaceResponse,
   type BrowserState,
 } from './browser.js';
+export { PC_APPS_MAX, pcAppExe } from './pc.js';

@@ -1,4 +1,4 @@
-import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
@@ -9,11 +9,29 @@ const MAX_BODY_BYTES = 1_000_000;
 const SUPPORTED_PROTOCOLS = new Set(['2025-06-18', '2025-03-26', '2024-11-05']);
 const DEFAULT_PROTOCOL = '2025-06-18';
 
+/**
+ * Who is asking, as the bridge knows it from the token (P11-B10). A thread's own token carries
+ * its thread id; the launch-wide token carries none. Nothing a request says can set it.
+ */
+export interface BridgeCallContext {
+  readonly threadId?: string;
+}
+
 /** The tools the bridge offers (P11-B3: the connected apps', ConnectorTools). */
 export interface BridgeTools {
-  list(): Promise<readonly { readonly name: string; readonly description: string; readonly inputSchema: Readonly<Record<string, unknown>> }[]>;
-  call(name: string, args: Readonly<Record<string, unknown>>, signal: AbortSignal): Promise<{ readonly text: string; readonly isError: boolean }>;
+  list(
+    context?: BridgeCallContext,
+  ): Promise<readonly { readonly name: string; readonly description: string; readonly inputSchema: Readonly<Record<string, unknown>> }[]>;
+  call(
+    name: string,
+    args: Readonly<Record<string, unknown>>,
+    signal: AbortSignal,
+    context?: BridgeCallContext,
+  ): Promise<{ readonly text: string; readonly isError: boolean }>;
 }
+
+/** A thread id the bridge puts in a path: Majarra's own ids are UUIDs. */
+const SCOPE_ID = /^[A-Za-z0-9-]{1,64}$/;
 
 export interface McpBridgeOptions {
   /** Reported as serverInfo.version on initialize. */
@@ -26,6 +44,11 @@ export interface McpBridge {
   readonly port: number;
   /** `--mcp-config` JSON pointing Claude at this bridge, with this launch's token. */
   mcpConfig(): string;
+  /**
+   * The same, for one thread (P11-B10): its own path and token, so a tool call knows which
+   * thread, and so which bot, is calling. The same thread always gets the same config.
+   */
+  mcpConfigFor(threadId: string): string;
   close(): Promise<void>;
 }
 
@@ -83,7 +106,8 @@ function readBody(req: IncomingMessage): Promise<Buffer | 'too_large'> {
  * Streamable HTTP endpoint, never through the user's MCP config (`--strict-mcp-config`).
  *
  * - Binds 127.0.0.1 on a random port; nothing off the machine can reach it.
- * - Every request needs this launch's random bearer token, else 401.
+ * - Every request needs this launch's random bearer token, else 401. A thread's own path
+ *   (`/mcp/t/<id>`) needs that thread's token instead, and its calls carry the thread id.
  * - Host must be 127.0.0.1:<port> and browsers (any Origin header) are refused, so a web page
  *   cannot reach it through DNS rebinding.
  * - Tools come from `options.tools` (the connected apps', P11-B3); without it none are listed.
@@ -92,10 +116,15 @@ function readBody(req: IncomingMessage): Promise<Buffer | 'too_large'> {
 export async function startMcpBridge(options: McpBridgeOptions = {}): Promise<McpBridge> {
   const token = randomBytes(32).toString('base64url');
   const expected = Buffer.from(`Bearer ${token}`, 'utf8');
+  // A thread's token is a keyed hash of its id under this launch's own secret: the bridge can
+  // check it without keeping a list, and no other thread's token can be worked out from one.
+  const scopeKey = randomBytes(32);
+  const threadToken = (threadId: string): string =>
+    createHmac('sha256', scopeKey).update(`thread:${threadId}`, 'utf8').digest('base64url');
   const version = options.version ?? '0.0.0';
   let port = 0;
 
-  const handleRpc = async (msg: unknown, signal: AbortSignal): Promise<Json | null> => {
+  const handleRpc = async (msg: unknown, signal: AbortSignal, context: BridgeCallContext): Promise<Json | null> => {
     if (!isObject(msg) || msg['jsonrpc'] !== '2.0' || typeof msg['method'] !== 'string') {
       return rpcError(null, -32600, 'Invalid request');
     }
@@ -126,7 +155,7 @@ export async function startMcpBridge(options: McpBridgeOptions = {}): Promise<Mc
       case 'tools/list': {
         let tools: Awaited<ReturnType<BridgeTools['list']>> = [];
         try {
-          tools = (await options.tools?.list()) ?? [];
+          tools = (await options.tools?.list(context)) ?? [];
         } catch {
           // A failing source lists nothing rather than failing the engine's start.
         }
@@ -141,7 +170,7 @@ export async function startMcpBridge(options: McpBridgeOptions = {}): Promise<Mc
         const args = params['arguments'] ?? {};
         if (typeof name !== 'string' || !isObject(args) || !options.tools) return rpcError(rpcId, -32602, 'Unknown tool');
         try {
-          const out = await options.tools.call(name, args, signal);
+          const out = await options.tools.call(name, args, signal, context);
           return { jsonrpc: '2.0', id: rpcId, result: { content: [{ type: 'text', text: out.text }], isError: out.isError } };
         } catch {
           return { jsonrpc: '2.0', id: rpcId, result: { content: [{ type: 'text', text: 'The tool failed inside Majarra.' }], isError: true } };
@@ -158,14 +187,19 @@ export async function startMcpBridge(options: McpBridgeOptions = {}): Promise<Mc
         sendStatus(res, 403);
         return;
       }
-      if (!tokenMatches(req.headers.authorization, expected)) {
+      const path = (req.url ?? '').split('?')[0] ?? '';
+      const scoped = /^\/mcp\/t\/([A-Za-z0-9-]{1,64})$/.exec(path);
+      const threadId = scoped?.[1];
+      const want = threadId === undefined ? expected : Buffer.from(`Bearer ${threadToken(threadId)}`, 'utf8');
+      if (!tokenMatches(req.headers.authorization, want)) {
         sendStatus(res, 401, { 'www-authenticate': 'Bearer' });
         return;
       }
-      if ((req.url ?? '').split('?')[0] !== '/mcp') {
+      if (path !== '/mcp' && threadId === undefined) {
         sendStatus(res, 404);
         return;
       }
+      const context: BridgeCallContext = threadId === undefined ? {} : { threadId };
       if (req.method !== 'POST') {
         sendStatus(res, 405, { allow: 'POST' });
         return;
@@ -188,7 +222,7 @@ export async function startMcpBridge(options: McpBridgeOptions = {}): Promise<Mc
       }
       const gone = new AbortController();
       res.once('close', () => gone.abort());
-      const reply = await handleRpc(parsed, gone.signal);
+      const reply = await handleRpc(parsed, gone.signal, context);
       if (reply === null) {
         sendStatus(res, 202);
         return;
@@ -209,18 +243,24 @@ export async function startMcpBridge(options: McpBridgeOptions = {}): Promise<Mc
   });
   port = (server.address() as AddressInfo).port;
 
+  const config = (path: string, bearer: string): string =>
+    JSON.stringify({
+      mcpServers: {
+        [MCP_SERVER_NAME]: {
+          type: 'http',
+          url: `http://127.0.0.1:${port}${path}`,
+          headers: { Authorization: `Bearer ${bearer}` },
+        },
+      },
+    });
+
   return {
     port,
-    mcpConfig: () =>
-      JSON.stringify({
-        mcpServers: {
-          [MCP_SERVER_NAME]: {
-            type: 'http',
-            url: `http://127.0.0.1:${port}/mcp`,
-            headers: { Authorization: `Bearer ${token}` },
-          },
-        },
-      }),
+    mcpConfig: () => config('/mcp', token),
+    mcpConfigFor: (threadId) => {
+      if (!SCOPE_ID.test(threadId)) throw new TypeError('A thread id the bridge can scope to');
+      return config(`/mcp/t/${threadId}`, threadToken(threadId));
+    },
     close: () =>
       new Promise<void>((resolve) => {
         server.closeAllConnections();

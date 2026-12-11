@@ -8,6 +8,7 @@ export {
   runMigrations,
   type Migration,
 } from './migrations.js';
+export { BotPcApps } from './bot-pc-apps.js';
 export { ThreadNotFoundError, ThreadStore, type ThreadPage, type ThreadStoreOptions } from './threads.js';
 export {
   BotStore,

@@ -30,13 +30,20 @@ export interface SessionClock {
   clearTimeout(handle: unknown): void;
 }
 
+/** The config checked at construction when the real one is per thread. */
+const NO_THREAD_MCP = '{"mcpServers":{}}';
+
 export interface ClaudeAdapterOptions {
   /** Path to the `claude` executable. Never a .cmd/.bat shim: those need a shell. */
   readonly command: string;
   /** Arguments placed before ours (tests run `node replay-claude.mjs`). */
   readonly commandPrefixArgs?: readonly string[];
-  /** Our MCP config JSON; with --strict-mcp-config the user's servers are never loaded. */
-  readonly mcpConfig: string;
+  /**
+   * Our MCP config JSON; with --strict-mcp-config the user's servers are never loaded. A function
+   * gives each thread its own (P11-B10: the bridge then knows which thread, and so which bot, calls
+   * a tool); it must return the same config for the same thread, as the warm session keeps it.
+   */
+  readonly mcpConfig: string | ((threadId: string) => string);
   readonly tools: readonly string[];
   readonly model?: string;
   /**
@@ -218,7 +225,7 @@ export class ClaudeAdapter implements EngineAdapter {
     this.#options = options;
     this.#clock = options.clock ?? systemClock;
     // Validate the configuration now rather than on the first turn.
-    this.#argv(undefined, undefined, false);
+    this.#argv(undefined, undefined, undefined, false);
   }
 
   detect(): Promise<EngineDetectResult> {
@@ -282,7 +289,7 @@ export class ClaudeAdapter implements EngineAdapter {
   async prewarm(request: EngineWarmRequest): Promise<boolean> {
     if (isShellShim(this.#options.command)) return false;
     const { threadId } = request;
-    const argv = this.#argv(request.instructions, request.model, request.askEveryTool === true);
+    const argv = this.#argv(request.threadId, request.instructions, request.model, request.askEveryTool === true);
     const fingerprint = JSON.stringify(argv);
     let session = this.#sessions.get(threadId);
     if (session && !session.closed) {
@@ -321,9 +328,12 @@ export class ClaudeAdapter implements EngineAdapter {
   }
 
   /** A turn's own model (a bot's, P2-B1) wins over the adapter default. */
-  #argv(instructions: string | undefined, turnModel: string | undefined, askEveryTool: boolean): string[] {
-    const { mcpConfig, tools, maxBudgetUsd } = this.#options;
+  #argv(threadId: string | undefined, instructions: string | undefined, turnModel: string | undefined, askEveryTool: boolean): string[] {
+    const { tools, maxBudgetUsd } = this.#options;
     const model = turnModel ?? this.#options.model;
+    const given = this.#options.mcpConfig;
+    // With no thread (the check at construction) a per-thread config has nothing to name yet.
+    const mcpConfig = typeof given === 'string' ? given : threadId === undefined ? NO_THREAD_MCP : given(threadId);
     return buildClaudeArgs({
       mcpConfig,
       tools,
@@ -516,7 +526,7 @@ export class ClaudeAdapter implements EngineAdapter {
       return;
     }
 
-    const argv = this.#argv(request.instructions, request.model, request.askEveryTool === true);
+    const argv = this.#argv(request.threadId, request.instructions, request.model, request.askEveryTool === true);
     const fingerprint = JSON.stringify(argv);
     if (existing && (existing.closed || existing.fingerprint !== fingerprint)) {
       this.#close(existing);
