@@ -38,8 +38,11 @@ import {
   type ConnectionView,
   type CatalogueEntryView,
   type CatalogueStatusView,
+  type PhoneSettingsView,
   CATALOGUE_PAGE_MAX,
   CATALOGUE_QUERY_MAX,
+  PHONE_SERVER_DEFAULT,
+  PHONE_SERVER_MAX,
   type JobView,
   type MajarraBridge,
   type MemoryFact,
@@ -357,6 +360,10 @@ export interface MockBridgeOptions {
   catalogue?: readonly CatalogueEntryView[];
   /** When set, catalogue.refresh answers this code. */
   catalogueRefreshError?: string;
+  /** Phone push settings (P11-B2). Default off, ntfy.sh, a fixed topic, goal hidden. */
+  phone?: PhoneSettingsView;
+  /** When set, phone.test answers this code. */
+  phoneTestError?: string;
   threads?: readonly ThreadSummary[];
   /** Stored messages per thread id, oldest first. */
   messages?: Readonly<
@@ -545,6 +552,9 @@ export interface MockBridge extends MajarraBridge {
   readonly connections: readonly ConnectionView[];
   /** How many catalogue.refresh calls the mock answered (P11-F3). */
   catalogueRefreshes(): number;
+  /** The phone settings as the mock holds them, and how many test pushes it answered (P11-B2). */
+  phoneSettings(): PhoneSettingsView;
+  phoneTests(): number;
   jobListenerCount(): number;
   /** Every accepted audit.export, in order (P4-F1). The mock writes no file. */
   readonly exports: readonly { from: number; through: number; kinds?: readonly AuditKind[]; botId?: string; count: number }[];
@@ -1070,6 +1080,10 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   const catalogue = (options.catalogue ?? SAMPLE_CATALOGUE).map((e) => ({ ...e }));
   let catalogueStatus: CatalogueStatusView = { count: catalogue.filter((e) => e.tier === 'community').length, syncedAt: null, fullAt: null };
   let catalogueRefreshes = 0;
+  // Phone pushes (P11-B2): main makes the topic; the mock counts a new one with a number.
+  let phone: PhoneSettingsView = { ...(options.phone ?? { enabled: false, server: PHONE_SERVER_DEFAULT, topic: 'majarra-MockTopicForThePreview00', showGoal: false }) };
+  let phoneTests = 0;
+  let phoneTopics = 0;
   const catalogueSearch = (query: string) => {
     const q = query.trim().toLowerCase();
     const hit = (e: CatalogueEntryView) => q === '' || `${e.title} ${e.id} ${e.description}`.toLowerCase().includes(q);
@@ -1687,6 +1701,26 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         catalogueStatus = { ...catalogueStatus, syncedAt: at, fullAt: catalogueStatus.fullAt ?? at };
         return { ok: true, data: { ...catalogueStatus } };
       }
+      case 'phone.get':
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        return { ok: true, data: { ...phone } };
+      case 'phone.set': {
+        if (typeof payload !== 'object' || payload === null) return badSecret(channel);
+        const p = payload as Record<string, unknown>;
+        const keys = Object.keys(p);
+        if (!keys.every((k) => ['enabled', 'server', 'showGoal', 'newTopic'].includes(k))) return badSecret(channel);
+        if (typeof p.enabled !== 'boolean' || typeof p.showGoal !== 'boolean') return badSecret(channel);
+        if (p.newTopic !== undefined && typeof p.newTopic !== 'boolean') return badSecret(channel);
+        if (typeof p.server !== 'string' || p.server.length > PHONE_SERVER_MAX || !/^https:\/\/[^/?#@\s]+\/?$/.test(p.server)) return badSecret(channel);
+        const topic = p.newTopic ? `majarra-${String((phoneTopics += 1)).padStart(24, 'N')}` : phone.topic;
+        phone = { enabled: p.enabled, server: p.server.replace(/\/$/, ''), topic, showGoal: p.showGoal };
+        return { ok: true, data: { ...phone } };
+      }
+      case 'phone.test':
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        phoneTests += 1;
+        if (options.phoneTestError) return { ok: false, error: { code: options.phoneTestError, message: 'Push failed' } };
+        return { ok: true, data: { sent: true } };
       case 'routine.list':
         if (!hasKeys(payload, [])) return badSecret(channel);
         return { ok: true, data: { routines: routines.map(copyRoutine) } };
@@ -1908,6 +1942,8 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     jobCancels,
     connections,
     catalogueRefreshes: () => catalogueRefreshes,
+    phoneSettings: () => ({ ...phone }),
+    phoneTests: () => phoneTests,
     jobListenerCount: () => jobListeners.size,
     appendAudit,
     exports,

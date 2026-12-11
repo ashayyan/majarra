@@ -69,6 +69,7 @@ import {
   type ConnectionView,
   catalogueEntryViewSchema,
   type CatalogueEntryView,
+  type PhoneSettings,
 } from '@majarra/shared';
 import {
   BotRuleError,
@@ -80,6 +81,7 @@ import {
   JobRuleError,
   NotFoundError,
   NotImplementedError,
+  PhoneRuleError,
   RoomRuleError,
   RoutineRuleError,
   SecretUnavailableError,
@@ -99,6 +101,7 @@ export {
   JobRuleError,
   NotFoundError,
   NotImplementedError,
+  PhoneRuleError,
   RoomRuleError,
   RoutineRuleError,
   SecretUnavailableError,
@@ -184,6 +187,8 @@ export interface HandlerContext {
   connections?: ConnectionsForIpc;
   /** The connector catalogue (P11-B3). Without it, catalogue.* answer NOT_IMPLEMENTED. */
   catalogue?: CatalogueForIpc;
+  /** Job news on the phone (P11-B2). Without it, phone.* answer NOT_IMPLEMENTED. */
+  phone?: PhoneForIpc;
 }
 
 /**
@@ -907,6 +912,37 @@ export interface CatalogueForIpc {
   refresh(): Promise<CatalogueStatusForIpc>;
 }
 
+/** The phone push settings and the test push (P11-B2); main's Phone fits it. */
+export interface PhoneForIpc {
+  get(): PhoneSettings;
+  set(choice: { enabled: boolean; server: string; showGoal: boolean; newTopic?: boolean }): PhoneSettings;
+  /** Rejects with an error whose `code` is a PhoneErrorCode. */
+  test(): Promise<void>;
+}
+
+const pickPhone = (s: PhoneSettings): PhoneSettings => ({ enabled: s.enabled, server: s.server, topic: s.topic, showGoal: s.showGoal });
+
+function phoneHandlers(
+  phone: PhoneForIpc | undefined,
+  notYet: (channel: string) => () => Promise<never>,
+): Pick<IpcHandlers, 'phone.get' | 'phone.set' | 'phone.test'> {
+  if (!phone) return { 'phone.get': notYet('phone.get'), 'phone.set': notYet('phone.set'), 'phone.test': notYet('phone.test') };
+  return {
+    'phone.get': async () => pickPhone(phone.get()),
+    'phone.set': async ({ enabled, server, showGoal, newTopic }) =>
+      pickPhone(phone.set({ enabled, server, showGoal, ...(newTopic === undefined ? {} : { newTopic }) })),
+    'phone.test': async () => {
+      try {
+        await phone.test();
+      } catch (error) {
+        const code = typeof error === 'object' && error !== null ? (error as { code?: unknown }).code : undefined;
+        throw new PhoneRuleError(code === 'PHONE_REFUSED' || code === 'PHONE_TIMEOUT' ? code : 'PHONE_UNREACHABLE');
+      }
+      return { sent: true as const };
+    },
+  };
+}
+
 const statusView = (s: CatalogueStatusForIpc) => ({ count: s.count, syncedAt: s.syncedAt, fullAt: s.fullAt });
 
 function catalogueHandlers(
@@ -1022,6 +1058,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   const job = jobHandlers(ctx.jobs, notYet);
   const connection = connectionHandlers(ctx.connections, ctx.audit, notYet);
   const catalogue = catalogueHandlers(ctx.catalogue, notYet);
+  const phone = phoneHandlers(ctx.phone, notYet);
 
   const threads = ctx.threads;
   if (!threads) {
@@ -1036,6 +1073,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       ...job,
       ...connection,
       ...catalogue,
+      ...phone,
       'app.ping': ping,
       'engine.detect': detect,
       'settings.getLocale': getLocale,
@@ -1106,6 +1144,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     ...job,
     ...connection,
     ...catalogue,
+    ...phone,
     'app.ping': ping,
     'engine.detect': detect,
     'settings.getLocale': getLocale,

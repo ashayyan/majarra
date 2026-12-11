@@ -4,6 +4,7 @@ import {
   BotRuleError,
   BusyError,
   CatalogueRuleError,
+  PhoneRuleError,
   ConnectionRuleError,
   JobRuleError,
   NotFoundError,
@@ -118,10 +119,29 @@ function makeHandlers(): IpcHandlers {
     'catalogue.refresh': vi.fn(async () => {
       throw new CatalogueRuleError('CATALOGUE_UNAVAILABLE');
     }),
+    'phone.get': vi.fn(async () => PHONE),
+    'phone.set': vi.fn(async () => PHONE),
+    'phone.test': vi.fn(async () => {
+      throw new PhoneRuleError('PHONE_TIMEOUT');
+    }),
   };
 }
 
+const PHONE = { enabled: false, server: 'https://ntfy.sh', topic: 'majarra-AbCdEfGhIjKlMnOpQrStUv_-', showGoal: false };
+
 describe('createIpcDispatcher', () => {
+  it('answers a failed test push with its phone code, and never lets the renderer name a topic (P11-B2)', async () => {
+    const handlers = makeHandlers();
+    const dispatch = createIpcDispatcher(handlers);
+    await expect(dispatch('phone.test', {})).resolves.toEqual({
+      ok: false,
+      error: { code: 'PHONE_TIMEOUT', message: 'The push server took too long' },
+    });
+    const bad = await dispatch('phone.set', { enabled: true, server: 'https://ntfy.sh', showGoal: false, topic: PHONE.topic });
+    expect(bad.ok).toBe(false);
+    expect(handlers['phone.set']).not.toHaveBeenCalled();
+  });
+
   it('validates bot.* payloads and answers team rule codes (P2-B1)', async () => {
     const handlers = makeHandlers();
     const dispatch = createIpcDispatcher(handlers);
