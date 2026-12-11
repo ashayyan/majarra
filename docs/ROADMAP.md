@@ -14,6 +14,51 @@ never read vendor token files (AC5), ideas not copied code unless a licence clea
 
 ---
 
+## R0. North star: finish the job (D25, 2026-12-11)
+
+Majarra is not a chat bot. Ask it for a website and it builds the site, deploys it, finds a domain, asks you once to
+approve the purchase, buys it with the card you saved, points the domain at the site and reports back with the live
+link. The owner's words: "something that can get the job done, from 0 to 100%".
+
+**What "done" means for a bot run**
+
+1. **Plan, then work to the end.** A job becomes a checklist the person can see. The bot works through it, retries
+   what fails, switches approach when stuck, and only stops when every item is checked or it reaches a hard block.
+2. **Hard blocks are the only reason to stop.** A login only the person can do, a payment, a CAPTCHA, a choice that
+   changes the outcome, or a cap reached. The bot asks once, in the UI language, with everything prepared, and resumes
+   the moment it gets the answer (a routine, a phone notification or the app itself).
+3. **It proves it finished.** Every job ends with evidence: a live URL that loads, tests that pass, a file that
+   exists, a receipt. "I think it's done" is not done.
+
+**What it can reach**
+
+- **Engines (D26):** every major agent CLI the person already pays for, so the work runs on their own plan.
+- **Connections (R1):** a catalogue of apps through MCP (the official MCP registry plus vetted hosted servers), so
+  "connect your apps" is one click per app: GitHub, Google, Notion, Slack, Canva, Figma, Vercel, Cloudflare,
+  Stripe and the long tail. Target: 1,000+ connectable apps, with a quality tier for the ones we test.
+- **Design and build:** Canva and Figma through their official MCP servers / APIs; build and deploy through
+  Vercel, Netlify or Cloudflare APIs.
+- **Purchases:** domains first (registrar APIs), then other purchases the job needs.
+
+**Money rules (non-negotiable)**
+
+- The model never sees a card number. Cards are stored by a payment provider as a token (or an agentic-commerce
+  credential such as a network token); Majarra's main process holds only the token.
+- Every purchase is shown as an approval card: what, from whom, the exact price with tax, and why the job needs it.
+  The person approves each one. No standing "auto-buy" in v1 of this phase.
+- Hard caps per purchase, per day and per bot, set by the person; a purchase over a cap is refused, not asked.
+- Every purchase lands in the audit log (P4-B3) with the receipt.
+
+**How we know we're winning (D27)**
+
+A public benchmark, run in CI where it can be and on a real PC where it must: Majarra's own overhead per turn,
+tokens per finished task, and the share of jobs finished end to end, against the same engine run bare and inside
+T3 Code and Hermes Agent. We publish the numbers, including where we lose.
+
+Tasks: Phase 11 in TASKS.md. Research: docs/research/engines-2026-12.md (engines, finish-the-job patterns, payments).
+
+---
+
 ## R1. Connections (GitHub, Notion, Gmail, Calendar, Drive, Slack, …)
 
 ### Options compared

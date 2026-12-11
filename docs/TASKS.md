@@ -304,6 +304,28 @@ Bundling rule: only MIT / Apache-2.0 / BSD (checked in R5). context-mode (ELv2) 
 
 ---
 
+### Phase 11 — Finish the job (ROADMAP R0, D25–D27)
+
+Goal: a bot takes a job from 0 to 100% and stops only at a hard block. Money never reaches the model; every purchase
+is approved one by one and capped.
+
+| ID | Owner | Task | Test that proves it | Needs |
+|---|---|---|---|---|
+| P11-B1 | Backend | Job runner: a job is a visible checklist; the bot works it to the end with retries and a change of approach when stuck; state survives restart; "done" requires evidence per item (URL loads, test passes, file exists, receipt) | Integration with FakeEngine: a 5-step job with 2 injected failures finishes; restart mid-job resumes; an item without evidence stays open | P2-B2, P5-B1 |
+| P11-B2 | Backend | Hard-block protocol: `blocked {kind: login / payment / captcha / decision / cap, prepared, question}`; one question to the person (app, routine notice, later phone); resume on answer | Unit per kind; the job never asks twice for the same block; resume continues at the blocked item | P11-B1 |
+| P11-B3 | Backend | Connector catalogue on the MCP client (P6-B1): official MCP registry + vetted hosted servers, install/remove per app, a tested tier vs community tier; tool output marked untrusted | Unit: registry entries validated; a community server cannot get write tools without an approval rule | P6-B1, P6-B4 |
+| P11-B4 | Backend | Payments: card stored by a payment provider as a token (or an agentic-commerce credential); main holds only the token; `purchase.request` → approval card → charge; caps per purchase / day / bot; receipt in the audit log | Unit: no schema can carry a card number; purchase over a cap is refused; charge only after an approval with the exact amount | P4-B3, P2-B7 |
+| P11-B5 | Backend | Domains: search and buy through a registrar API, DNS records pointed at the deploy | Integration on the registrar's sandbox; purchase blocked until approved | P11-B4 |
+| P11-B6 | Backend | Build and deploy: website jobs deploy to Vercel / Netlify / Cloudflare through their connectors; live URL checked before "done" | Integration with stubbed deploy APIs; job not done until the URL returns 200 | P11-B1, P11-B3 |
+| P11-B7 | Backend | Design connectors: Canva and Figma official MCP servers / APIs for assets and layouts | Recorded-session tests | P11-B3 |
+| P11-F1 | Frontend | Job view: the checklist live, evidence per item, the one open question with its prepared answer, "continue" | Vitest per state; ar/en; 360 px | P11-B1, P11-B2 |
+| P11-F2 | Frontend | Purchase approval card and spending settings (caps, saved card shown only as brand + last 4) | Vitest; no card data in renderer state beyond brand + last 4 | P11-B4 |
+| P11-F3 | Frontend | Connections catalogue screen: search 1,000+ apps, tested badge, connect / reconnect / remove | Vitest; virtualized list stays under the frame budget | P11-B3 |
+| P11-Q1 | QA | E2E "build me a website": FakeEngine + stubbed deploy and registrar: plan, build, deploy, ask once to buy the domain, buy after approval, point DNS, report the live link | Green on Windows CI | P11-B1..B6 |
+| P11-Q2 | QA | Public benchmark (D27): Majarra overhead per turn, tokens per finished task, finished-job rate vs the same engine bare and inside T3 Code and Hermes Agent; numbers in docs and on the landing page | Reproducible script + T11 doc with raw data | P9-B1 |
+
+---
+
 ## Ready queue (pick in order, top first)
 
 - **Architect:** P1.5-R1 (warm-process recovery ADR) now.

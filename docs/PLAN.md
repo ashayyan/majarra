@@ -319,6 +319,9 @@ Total: ~7–8 weeks solo, one provider path proven and made fast before breadth.
 | D22 | Desktop app released open source under Apache-2.0; cloud-tier service code stays private | LICENSE + NOTICE task (P5-B5); third-party notices already required by ROADMAP R5 |
 | D23 | New Phase 1.5 "Speed core" right after Phase 1, before bots and rooms | §3a.1; tasks P1.5-* in TASKS.md; parts of Phase 9 move forward |
 | D24 | More official agent CLIs (Grok Build and other ACP agents) through one ACP adapter in Phase 3 | P7-B3 moves to P3-B8; each CLI only after its terms allow it |
+| D25 | North star: Majarra finishes the job, 0 to 100%. A bot keeps working until the task is done or it hits a hard block (a login, a payment, a CAPTCHA, a decision only the owner can make), then asks once, clearly, and carries on | ROADMAP R0; new Phase 11 "Finish the job" in TASKS.md; every phase is judged against it |
+| D26 | Every major agent engine: Claude Code, Codex, Google Antigravity / Gemini, GitHub Copilot CLI, Devin (Cognition, Windsurf), Grok Build, Cursor, opencode and the other ACP agents, each enabled only after its terms allow a third-party app to drive it | Phase 3 grows (P3-B9..); engine list and order in docs/research/engines-2026-12.md |
+| D27 | Speed and efficiency are measured, not claimed: a public benchmark of Majarra's overhead, tokens per finished task and success rate against the same engine run bare and inside T3 Code and Hermes Agent | P9 bench (P9-B1, P9-Q1) moves forward; results on the landing page |
 
 ---
 
