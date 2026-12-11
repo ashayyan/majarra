@@ -11,6 +11,7 @@ import {
   protocol,
   session,
   shell,
+  WebContentsView,
   type IpcMainInvokeEvent,
 } from 'electron';
 import { mkdirSync } from 'node:fs';
@@ -52,7 +53,8 @@ import {
   type OtlpReceiver,
   BOT_PARTITION,
 } from '@majarra/core';
-import { guardBotContents, hardenBotSession } from './bot-browser-view.js';
+import { BrowserHost } from './bot-browser-host.js';
+import { BOT_VIEW_PREFERENCES, guardBotContents, hardenBotSession } from './bot-browser-view.js';
 import { BACKGROUND_CLAUDE_MODEL, createBackgroundClaudeEngine, createClaudeEngine } from './claude-engine.js';
 import { registerClipboardHandler } from './clipboard.js';
 import { createWindowOpenHandler } from './external-links.js';
@@ -429,6 +431,13 @@ if (!app.requestSingleInstanceLock()) {
     // Elsewhere a shown notification is kept until clicked or closed, so its click still lands.
     const shownAlerts = new Set<Notification>();
     // P11-B2: the same moments also go to the person's phone through ntfy, once they turn it on.
+    // P11-B9: Majarra's own browser, shown in the window where the renderer places it.
+    const browserHost = new BrowserHost({
+      createView: () => new WebContentsView({ webPreferences: { ...BOT_VIEW_PREFERENCES } }),
+      attach: (view) => BrowserWindow.getAllWindows()[0]?.contentView.addChildView(view as WebContentsView),
+      detach: (view) => BrowserWindow.getAllWindows()[0]?.contentView.removeChildView(view as WebContentsView),
+      log: (entry) => log({ event: 'bot-browser', kind: entry.kind }),
+    });
     const phone = createPhone({
       settings: openPhoneSettings(app.getPath('userData'), () => newPhoneTopic()),
       send: (target, push) => sendPhonePush(target, push),
@@ -486,6 +495,7 @@ if (!app.requestSingleInstanceLock()) {
         {
           stopAll: async () => {
             const cancelledJobs = jobs.cancelAll();
+            await browserHost.close();
             const result = await orchestrator.stopAll();
             return { stopped: result.stopped + cancelledJobs };
           },
@@ -502,6 +512,7 @@ if (!app.requestSingleInstanceLock()) {
       scheduler.stop();
       // Jobs keep their state for the next start; the turns abortAll cancels do not cancel them.
       jobs.suspend();
+      void browserHost.close();
       connections.abort();
       catalogue.abort();
       orchestrator.abortAll();
@@ -561,6 +572,8 @@ if (!app.requestSingleInstanceLock()) {
           catalogue,
           // P11-B2: job news on the phone: settings and a test push.
           phone,
+          // P11-B9: watch Majarra's own browser, take and hand back control, close it.
+          browser: browserHost,
         }),
       ),
       isTrustedSender,

@@ -71,6 +71,11 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'phone.get',
   'phone.set',
   'phone.test',
+  'browser.get',
+  'browser.takeControl',
+  'browser.handBack',
+  'browser.close',
+  'browser.place',
 ] as const);
 
 /** Mirrors THREAD_PAGE_MAX in packages/shared/src/tool.ts: most messages one thread.get page holds. */
@@ -277,6 +282,30 @@ export interface BridgeRequests {
   'phone.set': { enabled: boolean; server: string; showGoal: boolean; newTopic?: boolean };
   /** Send one test push now. Resolves { sent: true }; PHONE_UNREACHABLE / PHONE_REFUSED / PHONE_TIMEOUT. */
   'phone.test': Record<string, never>;
+  /** Majarra's own browser (P11-B9). Resolves BrowserView. */
+  'browser.get': Record<string, never>;
+  /** The person takes control; the bots wait. Resolves BrowserView. */
+  'browser.takeControl': Record<string, never>;
+  /** The person hands back; the bot resumes on the same page. Resolves BrowserView. */
+  'browser.handBack': Record<string, never>;
+  /** Close the browser. Resolves BrowserView. */
+  'browser.close': Record<string, never>;
+  /** Where the view sits in the window, in CSS pixels, or hidden. Resolves { placed }. */
+  'browser.place': { visible: boolean; x: number; y: number; width: number; height: number };
+}
+
+/** Mirrors packages/shared/src/browser.ts (P11-B9). */
+export const BROWSER_CONTROLS = Object.freeze(['bot', 'person', 'stopped'] as const);
+export type BrowserControl = (typeof BROWSER_CONTROLS)[number];
+export const BROWSER_URL_MAX = 2048;
+export const BROWSER_STEP_MAX = 200;
+export const BROWSER_PLACE_MAX = 10_000;
+
+export interface BrowserView {
+  open: boolean;
+  url: string;
+  control: BrowserControl;
+  step: string | null;
 }
 
 /** Mirrors packages/shared/src/phone.ts (P11-B2). */

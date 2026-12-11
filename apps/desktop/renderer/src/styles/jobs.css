@@ -255,3 +255,57 @@ textarea.job-input {
     flex: 1 1 8rem;
   }
 }
+
+/* Majarra's own browser (P11-B9): main draws the page over .browser-frame. */
+.browser-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  min-inline-size: 0;
+  padding-block: var(--s-3);
+  padding-inline: var(--s-4);
+  background: var(--raised);
+  border: 2px solid var(--line);
+}
+
+.browser-panel[data-control='person'] {
+  border-color: var(--canopus);
+}
+
+.browser-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  min-inline-size: 0;
+}
+
+.browser-title {
+  margin: 0;
+  font: 600 16px/1.4 var(--f-display);
+  color: var(--canopus);
+}
+
+.browser-url,
+.browser-status,
+.browser-error {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.browser-url {
+  font: 400 12px/1.4 var(--f-body);
+  color: var(--muted);
+}
+
+.browser-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+
+.browser-frame {
+  block-size: min(60vh, 520px);
+  min-block-size: 240px;
+  border: 1px solid var(--line);
+  background: var(--night);
+}

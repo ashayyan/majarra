@@ -43,6 +43,7 @@ import {
 } from './chatState';
 import { afterNextPaint, createFrameBatch } from './frameBatch';
 import { activityView } from './activity';
+import { BrowserPanel } from '../browser/BrowserPanel';
 import { LiveSpeed } from './LiveSpeed';
 import type { RunPanelSnapshot } from '../runpanel/RunPanel';
 import { PREWARM_TYPING_DEBOUNCE_MS, prewarmerFor } from './prewarm';
@@ -667,6 +668,7 @@ export function ChatView({
       </header>
 
       <JobPanel state={job} formOpen={jobForm} onFormClose={closeJobForm} draft={draft} />
+      <BrowserPanel bridge={bridge} />
 
       {state.load === 'error' && (
         <SuhailNote

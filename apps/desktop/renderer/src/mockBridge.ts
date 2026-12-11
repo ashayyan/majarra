@@ -43,6 +43,8 @@ import {
   CATALOGUE_QUERY_MAX,
   PHONE_SERVER_DEFAULT,
   PHONE_SERVER_MAX,
+  BROWSER_PLACE_MAX,
+  type BrowserView,
   type JobView,
   type MajarraBridge,
   type MemoryFact,
@@ -364,6 +366,8 @@ export interface MockBridgeOptions {
   phone?: PhoneSettingsView;
   /** When set, phone.test answers this code. */
   phoneTestError?: string;
+  /** Majarra's own browser as the mock starts it (P11-B9). Default: closed. */
+  browser?: BrowserView;
   threads?: readonly ThreadSummary[];
   /** Stored messages per thread id, oldest first. */
   messages?: Readonly<
@@ -555,6 +559,9 @@ export interface MockBridge extends MajarraBridge {
   /** The phone settings as the mock holds them, and how many test pushes it answered (P11-B2). */
   phoneSettings(): PhoneSettingsView;
   phoneTests(): number;
+  /** The browser as the mock holds it, and the last place the renderer gave the view (P11-B9). */
+  browserState(): BrowserView;
+  browserPlace(): { visible: boolean; x: number; y: number; width: number; height: number } | null;
   jobListenerCount(): number;
   /** Every accepted audit.export, in order (P4-F1). The mock writes no file. */
   readonly exports: readonly { from: number; through: number; kinds?: readonly AuditKind[]; botId?: string; count: number }[];
@@ -1083,6 +1090,10 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   // Phone pushes (P11-B2): main makes the topic; the mock counts a new one with a number.
   let phone: PhoneSettingsView = { ...(options.phone ?? { enabled: false, server: PHONE_SERVER_DEFAULT, topic: 'majarra-MockTopicForThePreview00', showGoal: false }) };
   let phoneTests = 0;
+  const closedBrowser: BrowserView = { open: false, url: '', control: 'stopped', step: null };
+  let browserState: BrowserView = { ...(options.browser ?? closedBrowser) };
+  let browserPlace: { visible: boolean; x: number; y: number; width: number; height: number } | null = null;
+  const isCoord = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= BROWSER_PLACE_MAX;
   let phoneTopics = 0;
   const catalogueSearch = (query: string) => {
     const q = query.trim().toLowerCase();
@@ -1721,6 +1732,29 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         phoneTests += 1;
         if (options.phoneTestError) return { ok: false, error: { code: options.phoneTestError, message: 'Push failed' } };
         return { ok: true, data: { sent: true } };
+      case 'browser.get':
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        return { ok: true, data: { ...browserState } };
+      case 'browser.takeControl':
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        if (browserState.open) browserState = { ...browserState, control: 'person', step: 'You took control' };
+        return { ok: true, data: { ...browserState } };
+      case 'browser.handBack':
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        if (browserState.control === 'person') browserState = { ...browserState, control: 'bot', step: null };
+        return { ok: true, data: { ...browserState } };
+      case 'browser.close':
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        browserState = { ...closedBrowser };
+        return { ok: true, data: { ...browserState } };
+      case 'browser.place': {
+        if (typeof payload !== 'object' || payload === null) return badSecret(channel);
+        const p = payload as Record<string, unknown>;
+        if (!hasKeys(p, ['visible', 'x', 'y', 'width', 'height']) || typeof p.visible !== 'boolean') return badSecret(channel);
+        if (![p.x, p.y, p.width, p.height].every(isCoord)) return badSecret(channel);
+        browserPlace = { visible: p.visible, x: p.x as number, y: p.y as number, width: p.width as number, height: p.height as number };
+        return { ok: true, data: { placed: browserState.open } };
+      }
       case 'routine.list':
         if (!hasKeys(payload, [])) return badSecret(channel);
         return { ok: true, data: { routines: routines.map(copyRoutine) } };
@@ -1944,6 +1978,8 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     catalogueRefreshes: () => catalogueRefreshes,
     phoneSettings: () => ({ ...phone }),
     phoneTests: () => phoneTests,
+    browserState: () => ({ ...browserState }),
+    browserPlace: () => (browserPlace === null ? null : { ...browserPlace }),
     jobListenerCount: () => jobListeners.size,
     appendAudit,
     exports,

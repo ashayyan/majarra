@@ -405,3 +405,16 @@ export {
   type PhoneSettings,
   type PhoneTestResponse,
 } from './phone.js';
+export {
+  BROWSER_CONTROLS,
+  BROWSER_PLACE_MAX,
+  BROWSER_STEP_MAX,
+  BROWSER_URL_MAX,
+  browserRequestSchemas,
+  browserResponseSchemas,
+  browserStateSchema,
+  type BrowserChannel,
+  type BrowserControlState,
+  type BrowserPlaceResponse,
+  type BrowserState,
+} from './browser.js';

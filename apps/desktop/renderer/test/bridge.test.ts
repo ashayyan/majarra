@@ -139,6 +139,11 @@ describe('mock bridge', () => {
       'phone.get',
       'phone.set',
       'phone.test',
+      'browser.get',
+      'browser.takeControl',
+      'browser.handBack',
+      'browser.close',
+      'browser.place',
     ]);
   });
 

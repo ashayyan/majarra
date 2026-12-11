@@ -14,6 +14,7 @@ import type { JobAnswerResponse, JobCancelResponse, JobView } from './job.js';
 import type { ConnectionListResponse, ConnectionRevokeAllResponse, ConnectionRevokeResponse, ConnectionView } from './connection.js';
 import type { CatalogueRefreshResponse, CatalogueSearchResponse } from './catalogue.js';
 import type { PhoneSettings, PhoneTestResponse } from './phone.js';
+import type { BrowserPlaceResponse, BrowserState } from './browser.js';
 import type { ApprovalListPendingResponse } from './approval.js';
 import type {
   SecretDeleteResponse,
@@ -159,4 +160,9 @@ export interface IpcResponses {
   'phone.get': PhoneSettings;
   'phone.set': PhoneSettings;
   'phone.test': PhoneTestResponse;
+  'browser.get': BrowserState;
+  'browser.takeControl': BrowserState;
+  'browser.handBack': BrowserState;
+  'browser.close': BrowserState;
+  'browser.place': BrowserPlaceResponse;
 }
