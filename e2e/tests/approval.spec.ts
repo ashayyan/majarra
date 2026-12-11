@@ -21,7 +21,7 @@ const AR = {
   done: 'وصل الرد.',
   approvalTitle: 'البوت يستأذنك',
   threads: 'المحادثات',
-  waiting: 'البوت ينتظر موافقتك',
+  waiting: 'البوت ينتظر موافقتك.',
   send: 'أرسل',
   approve: 'اسمح',
   deny: 'ارفض',

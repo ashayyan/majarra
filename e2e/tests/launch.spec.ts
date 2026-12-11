@@ -73,7 +73,7 @@ test('the renderer sees only the bridge, not Node', async () => {
   });
   expect(seen.require).toBe('undefined');
   expect(seen.process).toBe('undefined');
-  expect(seen.bridgeKeys).toEqual(['channels', 'copyText', 'invoke', 'onRunEvent']);
+  expect(seen.bridgeKeys).toEqual(['channels', 'copyText', 'invoke', 'onRunEvent', 'onThreadUpdated']);
   expect(seen.channels).toEqual([
     'app.ping',
     'engine.detect',
