@@ -12,7 +12,10 @@ import { ChatView } from '../src/chat/ChatView';
 import { I18nProvider, type Locale } from '../src/i18n';
 import { fillTemplate, formatUsd } from '../src/galaxy/model';
 import { answerJob, cancelJob, getJob, readJobView, startJob } from '../src/jobs/api';
-import { problemKey, readBudget } from '../src/jobs/JobPanel';
+import { jobRate, jobUsageText, problemKey, readBudget } from '../src/jobs/JobPanel';
+import { formatLatency } from '../src/chat/replyMeta';
+import { formatRate } from '../src/chat/speed';
+import { formatCount } from '../src/usage/format';
 import { createMockBridge, SAMPLE_THREADS, type MockBridge } from '../src/mockBridge';
 import ar from '../src/i18n/ar.json';
 import en from '../src/i18n/en.json';
@@ -63,6 +66,7 @@ function view(over: Partial<JobView> = {}): JobView {
     block: null,
     items: ITEMS,
     spentUsd: 1.25,
+    usage: { inputTokens: 0, outputTokens: 0, workMs: 0, runs: 0 },
     createdAt: AT,
     updatedAt: AT,
     ...over,
@@ -117,6 +121,10 @@ describe('readJobView', () => {
     ['an unknown status', view({ status: 'paused' as never })],
     ['a budget over the limit', view({ budgetUsd: 1001 })],
     ['a negative spend', view({ spentUsd: -1 })],
+    ['no usage', Object.fromEntries(Object.entries(view()).filter(([k]) => k !== 'usage'))],
+    ['a negative token count', view({ usage: { inputTokens: -1, outputTokens: 0, workMs: 0, runs: 0 } })],
+    ['a fractional working time', view({ usage: { inputTokens: 0, outputTokens: 0, workMs: 1.5, runs: 1 } })],
+    ['an extra usage key', view({ usage: { inputTokens: 0, outputTokens: 0, workMs: 0, runs: 0, model: 'x' } as never })],
     ['an unknown block kind', view({ block: { kind: 'card', question: 'Card number?' } as never })],
     ['an empty question', view({ block: { kind: 'decision', question: '' } })],
     ['a url that is not http', view({ items: [item(0, { evidence: { kind: 'url', url: 'ftp://example.com/' } })] })],
@@ -497,5 +505,36 @@ describe('mock bridge job.* (like main)', () => {
     expect(await cancelJob(bridge, 'job-1')).toEqual({ ok: true, value: { cancelled: true } });
     expect(await cancelJob(bridge, 'job-1')).toEqual({ ok: true, value: { cancelled: false } });
     expect(bridge.job('job-1')?.status).toBe('cancelled');
+  });
+});
+
+describe('job usage (P11-F4)', () => {
+  const USED = { inputTokens: 12_400, outputTokens: 3_000, workMs: 60_000, runs: 3 };
+
+  it('reads the usage as sent', () => {
+    expect(readJobView(view({ usage: USED }))?.usage).toEqual(USED);
+  });
+
+  it('works out the speed only over a second or more of work with output', () => {
+    expect(jobRate(USED)).toBe(50);
+    expect(jobRate({ ...USED, workMs: 999 })).toBeNull();
+    expect(jobRate({ ...USED, outputTokens: 0 })).toBeNull();
+  });
+
+  it('shows tokens in and out, time working and speed once a run has worked', async () => {
+    const bridge = mock([view()]);
+    open(bridge);
+    const card = await panel();
+    expect(card.querySelector('.job-usage')).toBeNull();
+    act(() => bridge.setJob(view({ usage: USED, updatedAt: LATER })));
+    const used = fillTemplate(en.jobUsage, { input: formatCount(12_400, 'en'), output: formatCount(3_000, 'en'), time: formatLatency(60_000, 'en') });
+    await waitFor(() => expect(card).toHaveTextContent(`${used} · ${fillTemplate(en.chipSpeed, { n: formatRate(50) })}`));
+  });
+
+  it('writes the line in Arabic, without a speed when the work was too short', () => {
+    const short = view({ usage: { inputTokens: 900, outputTokens: 40, workMs: 500, runs: 1 } });
+    const text = jobUsageText(short, (k) => ar[k], 'ar');
+    expect(text).toBe(fillTemplate(ar.jobUsage, { input: formatCount(900, 'ar'), output: formatCount(40, 'ar'), time: formatLatency(500, 'ar') }));
+    expect(text).not.toContain(' · ');
   });
 });

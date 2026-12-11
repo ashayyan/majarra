@@ -141,6 +141,16 @@ export const jobItemViewSchema = z.strictObject({
 export type JobItemView = z.infer<typeof jobItemViewSchema>;
 
 /** A job as it crosses to the renderer (job.start, job.get and the job.updated push). */
+/** P11-F4: what a job's runs used, each run counted once. */
+export const jobUsageSchema = z.strictObject({
+  inputTokens: z.number().int().min(0),
+  outputTokens: z.number().int().min(0),
+  /** Milliseconds the runs spent working. */
+  workMs: z.number().int().min(0),
+  runs: z.number().int().min(0),
+});
+export type JobUsageView = z.infer<typeof jobUsageSchema>;
+
 export const jobViewSchema = z.strictObject({
   id: jobRef,
   threadId: jobRef,
@@ -150,6 +160,8 @@ export const jobViewSchema = z.strictObject({
   block: jobBlockSchema.nullable(),
   items: z.array(jobItemViewSchema).max(JOB_ITEMS_MAX),
   spentUsd: z.number().min(0),
+  /** P11-F4: tokens and working time across the job's runs. */
+  usage: jobUsageSchema,
   createdAt: z.string().max(64),
   updatedAt: z.string().max(64),
 });

@@ -60,6 +60,12 @@
   font-size: 14px;
 }
 
+/* P11-F4: tokens, time and speed of the job's runs. */
+.job-usage {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
 /* ---------- The checklist ---------- */
 
 .job-items {

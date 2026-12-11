@@ -1,7 +1,10 @@
 import { useEffect, useId, useState, type FormEvent } from 'react';
 import { JOB_ANSWER_MAX, JOB_BUDGET_MAX_USD, JOB_GOAL_MAX, type JobBlock, type JobItemView, type JobView } from '../bridge';
-import { useT, type MessageKey } from '../i18n';
+import { useLocale, useT, type Locale, type MessageKey } from '../i18n';
 import { fillTemplate, formatUsd } from '../galaxy/model';
+import { formatLatency } from '../chat/replyMeta';
+import { formatRate } from '../chat/speed';
+import { formatCount } from '../usage/format';
 import { isJobActive } from './api';
 import type { JobProblem, JobState } from './useJob';
 
@@ -454,6 +457,7 @@ export function JobPanel({ state, formOpen, onFormClose, draft }: JobPanelProps)
       {job.budgetUsd !== null && (
         <p className="job-spend">{fillTemplate(t('jobSpent'), { spent: formatUsd(job.spentUsd), budget: formatUsd(job.budgetUsd) })}</p>
       )}
+      {job.usage.runs > 0 && <JobUsageLine job={job} />}
       {job.items.length > 0 && (
         <ol className="job-items" aria-label={t('jobStepsLabel')}>
           {job.items.map((item, index) => (
@@ -474,5 +478,32 @@ export function JobPanel({ state, formOpen, onFormClose, draft }: JobPanelProps)
         </p>
       )}
     </section>
+  );
+}
+
+/** Output tokens per second over the job's working time; null when too short to say. */
+export function jobRate(usage: JobView['usage']): number | null {
+  return usage.workMs >= 1000 && usage.outputTokens > 0 ? usage.outputTokens / (usage.workMs / 1000) : null;
+}
+
+/** P11-F4: what the job's runs used so far: tokens in and out, time working and output speed. */
+export function jobUsageText(job: JobView, t: (key: MessageKey) => string, locale: Locale): string {
+  const { usage } = job;
+  const used = fillTemplate(t('jobUsage'), {
+    input: formatCount(usage.inputTokens, locale),
+    output: formatCount(usage.outputTokens, locale),
+    time: formatLatency(usage.workMs, locale),
+  });
+  const rate = jobRate(usage);
+  return rate === null ? used : `${used} · ${fillTemplate(t('chipSpeed'), { n: formatRate(rate) })}`;
+}
+
+function JobUsageLine({ job }: { job: JobView }) {
+  const t = useT();
+  const locale = useLocale();
+  return (
+    <p className="job-usage muted small">
+      <bdi>{jobUsageText(job, t, locale)}</bdi>
+    </p>
   );
 }

@@ -34,9 +34,25 @@ export interface Job {
   readonly items: readonly JobItem[];
   /** USD reported by the job's runs so far (runs that report no money add nothing). */
   readonly spentUsd: number;
+  /** P11-F4: tokens and working time across the job's runs. */
+  readonly usage: JobUsage;
   readonly createdAt: string;
   readonly updatedAt: string;
 }
+
+/** P11-F4: what a job's runs used, each run counted once. */
+export interface JobUsage {
+  readonly inputTokens: number;
+  readonly outputTokens: number;
+  /** Milliseconds the runs spent working; a run still going counts up to now. */
+  readonly workMs: number;
+  readonly runs: number;
+}
+
+/** Tokens per kind of usage row; a run counts its result (or api) rows, else its OTel rows. */
+const RUN_TOKENS_SQL = `SELECT CASE source WHEN 'otel' THEN 'otel' ELSE 'result' END AS kind,
+    COUNT(*) AS rows_seen, COALESCE(SUM(input_tokens), 0) AS input, COALESCE(SUM(output_tokens), 0) AS output
+  FROM usage_event WHERE run_id = ? GROUP BY kind`;
 
 export class JobBusyError extends Error {
   constructor() {
@@ -294,6 +310,7 @@ export class JobStore {
     const runCost = this.#db.prepare(RUN_COST_SQL);
     const runIds = this.#db.prepare('SELECT run_id FROM goal_run WHERE job_id = ?').all(row.id) as { run_id: string }[];
     const spent = { usd: runIds.reduce((sum, r) => (Math.round(sum * 1e9) + Math.round(runCostFrom(runCost, r.run_id) * 1e9)) / 1e9, 0) };
+    const usage = this.#usage(runIds.map((r) => r.run_id));
     return {
       id: row.id,
       threadId: row.thread_id,
@@ -305,8 +322,33 @@ export class JobStore {
       answer: row.answer,
       items,
       spentUsd: spent.usd,
+      usage,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     };
+  }
+
+  /** P11-F4: tokens (result rows, else OTel rows, like the cost) and working time of the runs. */
+  #usage(runIds: readonly string[]): JobUsage {
+    const tokens = this.#db.prepare(RUN_TOKENS_SQL);
+    const times = this.#db.prepare('SELECT started_at, ended_at FROM run WHERE id = ?');
+    const now = this.#now().getTime();
+    let inputTokens = 0;
+    let outputTokens = 0;
+    let workMs = 0;
+    let runs = 0;
+    for (const runId of runIds) {
+      const rows = tokens.all(runId) as { kind: 'result' | 'otel'; rows_seen: number; input: number; output: number }[];
+      const pick = rows.find((r) => r.kind === 'result' && r.rows_seen > 0) ?? rows.find((r) => r.kind === 'otel' && r.rows_seen > 0);
+      inputTokens += pick?.input ?? 0;
+      outputTokens += pick?.output ?? 0;
+      const time = times.get(runId) as { started_at: string; ended_at: string | null } | undefined;
+      if (!time) continue;
+      runs += 1;
+      const start = Date.parse(time.started_at);
+      const end = time.ended_at === null ? now : Date.parse(time.ended_at);
+      if (Number.isFinite(start) && Number.isFinite(end) && end > start) workMs += end - start;
+    }
+    return { inputTokens, outputTokens, workMs, runs };
   }
 }

@@ -215,10 +215,13 @@ describe('job.* (P11-F1)', () => {
       answer: null,
       items: [{ position: 0, title: 't', evidence: { kind: 'check', name: 'tests' }, status: 'open', attempts: 1, lastFailure: 'x'.repeat(900), proof: null, needs: [], pays: false }],
       spentUsd: 0,
+      usage: { inputTokens: 900, outputTokens: 120, workMs: 4000, runs: 1 },
       createdAt: 'a',
       updatedAt: 'b',
     };
     expect(toJobView(job)?.items[0]?.lastFailure).toHaveLength(500);
+    // P11-F4: the usage goes to the view as it is.
+    expect(toJobView(job)?.usage).toEqual({ inputTokens: 900, outputTokens: 120, workMs: 4000, runs: 1 });
     expect(toJobView({ ...job, goal: '' })).toBeNull();
   });
 });

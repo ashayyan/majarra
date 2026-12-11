@@ -803,6 +803,7 @@
   "jobStatusFailed": "تعذّر إكمال هذا الهدف",
   "jobStatusCancelled": "توقّف: أوقفت العمل على هذا الهدف",
   "jobSpent": "الصرف: {spent} من {budget}",
+  "jobUsage": "استهلك {input} توكن إدخال و{output} توكن إخراج خلال {time}",
   "jobStepsLabel": "الخطوات",
   "jobItemOpen": "لم تبدأ بعد",
   "jobItemCurrent": "قيد العمل",

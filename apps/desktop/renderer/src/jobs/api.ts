@@ -22,6 +22,7 @@ import {
   type JobBlock,
   type JobEvidence,
   type JobItemView,
+  type JobUsageView,
   type JobView,
   type MajarraBridge,
 } from '../bridge';
@@ -80,7 +81,14 @@ function readItem(raw: unknown): JobItemView | null {
   return { position, title, evidence, status, attempts, lastFailure, proof, needs, pays: raw.pays };
 }
 
-const JOB_KEYS = ['id', 'threadId', 'goal', 'status', 'budgetUsd', 'block', 'items', 'spentUsd', 'createdAt', 'updatedAt'];
+const JOB_KEYS = ['id', 'threadId', 'goal', 'status', 'budgetUsd', 'block', 'items', 'spentUsd', 'usage', 'createdAt', 'updatedAt'];
+const USAGE_KEYS = ['inputTokens', 'outputTokens', 'workMs', 'runs'];
+
+/** P11-F4: the job's tokens and working time, whole non-negative numbers and nothing more. */
+function readUsage(raw: unknown): JobUsageView | null {
+  if (!isRecord(raw) || !hasOnly(raw, USAGE_KEYS) || !USAGE_KEYS.every((k) => isCount(raw[k]))) return null;
+  return { inputTokens: raw.inputTokens as number, outputTokens: raw.outputTokens as number, workMs: raw.workMs as number, runs: raw.runs as number };
+}
 
 /** One job as jobViewSchema in shared describes it, or null when the answer is off-shape. */
 export function readJobView(raw: unknown): JobView | null {
@@ -90,6 +98,8 @@ export function readJobView(raw: unknown): JobView | null {
   const budgetOk = budgetUsd === null || (typeof budgetUsd === 'number' && Number.isFinite(budgetUsd) && budgetUsd >= 0 && budgetUsd <= JOB_BUDGET_MAX_USD);
   if (!budgetOk || typeof spentUsd !== 'number' || !Number.isFinite(spentUsd) || spentUsd < 0) return null;
   if (!isTime(createdAt) || !isTime(updatedAt)) return null;
+  const usage = readUsage(raw.usage);
+  if (usage === null) return null;
   const block = raw.block === null ? null : readBlock(raw.block);
   if (raw.block !== null && block === null) return null;
   if (!Array.isArray(raw.items) || raw.items.length > JOB_ITEMS_MAX) return null;
@@ -104,6 +114,7 @@ export function readJobView(raw: unknown): JobView | null {
     block,
     items: [...(items as JobItemView[])].sort((a, b) => a.position - b.position),
     spentUsd,
+    usage,
     createdAt,
     updatedAt,
   };

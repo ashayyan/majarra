@@ -343,6 +343,7 @@ export {
   jobItemViewSchema,
   jobRequestSchemas,
   jobResponseSchemas,
+  jobUsageSchema,
   jobViewSchema,
   parseJobUpdatedPayload,
   planSchema,
@@ -358,6 +359,7 @@ export {
   type JobPlan,
   type JobStatusName,
   type JobUpdatedParseResult,
+  type JobUsageView,
   type JobView,
 } from './job.js';
 export {
