@@ -34,6 +34,8 @@ export interface CollectOptions {
   instructions?: string;
   model?: string;
   askEveryTool?: boolean;
+  /** Work the prompt as a goal (EngineRunRequest.goal); the objective is the prompt. */
+  goal?: boolean;
   signal?: AbortController;
   onEvent?: OnEvent;
 }
@@ -49,6 +51,7 @@ export async function collect(engine: EngineAdapter, prompt: string, opts: Colle
     ...(opts.instructions !== undefined && { instructions: opts.instructions }),
     ...(opts.model !== undefined && { model: opts.model }),
     ...(opts.askEveryTool !== undefined && { askEveryTool: opts.askEveryTool }),
+    ...(opts.goal === true && { goal: { objective: prompt } }),
   };
   const events: EngineEvent[] = [];
   for await (const event of engine.start(request, controller.signal)) {

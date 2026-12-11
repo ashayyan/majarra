@@ -64,6 +64,14 @@ export interface EngineRunRequest {
    */
   readonly engine?: string;
   /**
+   * Work the turn as a goal (P11-B1): an engine with its own goal loop (Codex `thread/goal/*`)
+   * keeps taking turns on `objective` until it calls the goal done, blocked or out of budget, and
+   * the run ends after its last turn; every turn's text, tools and approvals stay in this one run.
+   * `prompt` still carries the same text, so an engine without goals runs one plain turn, and so
+   * does an engine that refuses the goal. Core-only, like onToolResult.
+   */
+  readonly goal?: { readonly objective: string };
+  /**
    * Called when a tool the run announced has finished running (Claude reports this as a
    * tool_result). Core-only: it never becomes an engine event, so the renderer stream is unchanged.
    */

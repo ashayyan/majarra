@@ -41,7 +41,7 @@ import {
   type ToolInfo,
 } from './codex-mapper.js';
 import { MemoryCodexState, type CodexState, type CodexStoredThread } from './codex-state.js';
-import { METHOD, type AskForApproval, type SandboxMode } from './protocol.js';
+import { GOAL_OBJECTIVE_MAX, GOAL_STOPPED_STATUSES, METHOD, type AskForApproval, type SandboxMode, type ThreadGoalSetParams } from './protocol.js';
 import { CodexRpc, RPC_METHOD_NOT_FOUND, type CodexLogEntry } from './rpc.js';
 
 /** In an AUTH_REQUIRED error's message when the CLI has no account: the UI offers `codex login`. */
@@ -69,6 +69,10 @@ export interface CodexEngineOptions {
   /** Thread ids and the plan snapshot. Default: in memory, for this engine's lifetime. */
   readonly state?: CodexState;
   readonly log?: (entry: CodexLogEntry) => void;
+  /** A goal run (EngineRunRequest.goal) ends when Codex starts no next turn within this. Default 30 s. */
+  readonly goalIdleMs?: number;
+  /** A goal run ends, and the goal is paused, after this many turns. Default 50. */
+  readonly goalMaxTurns?: number;
 }
 
 /** Part of CANCEL_DEADLINE_MS spent waiting for the turn to end after turn/interrupt. */
@@ -80,6 +84,10 @@ const CLIENT_VERSION = '0.0.0';
 const DEFAULT_APPROVAL: AskForApproval = 'on-request';
 const ASK_ALWAYS_APPROVAL: AskForApproval = 'untrusted';
 const SANDBOX: SandboxMode = 'workspace-write';
+/** A goal run ends when Codex starts no next turn within this (EngineRunRequest.goal). */
+const GOAL_IDLE_MS = 30_000;
+/** A goal run ends, and the goal is paused, after this many of Codex's turns. */
+const GOAL_MAX_TURNS = 50;
 
 const isShellShim = (command: string): boolean => /\.(cmd|bat)$/i.test(command);
 
@@ -100,7 +108,24 @@ type Item =
   | { readonly kind: 'turn_failed'; readonly code: number }
   | { readonly kind: 'gone' }
   | { readonly kind: 'abort' }
-  | { readonly kind: 'cancel_timeout' };
+  | { readonly kind: 'cancel_timeout' }
+  | { readonly kind: 'goal_idle' };
+
+/** A run that works a Codex thread goal: Codex starts its own turns until the goal stops. */
+interface GoalRun {
+  /** The goal's latest status, from the set answer or `thread/goal/updated`. */
+  status: string | null;
+  cleared: boolean;
+  /** This goal was seen active (set answer, update or a turn): a stop before that is not its own. */
+  live: boolean;
+  /** Every turn Codex started for this run. */
+  readonly turns: Set<string>;
+  /** Turns started and not yet seen completed (Codex may start the next before we read the last's end). */
+  readonly open: Set<string>;
+  turnOpen: boolean;
+  turnsDone: number;
+  idleTimer: NodeJS.Timeout | undefined;
+}
 
 class Inbox {
   readonly #items: Item[] = [];
@@ -148,6 +173,8 @@ interface Run {
   /** The last `error` notification that will not be retried. */
   lastError: unknown;
   ended: boolean;
+  /** Set while the run works a Codex goal (several turns), null for one plain turn. */
+  goal: GoalRun | null;
 }
 
 /** One Codex thread on one app-server process, serving one Majarra thread. */
@@ -161,6 +188,11 @@ interface CodexThread {
   /** Codex has seen nothing of the Majarra thread yet: the first turn carries our history. */
   fresh: boolean;
   run: Run | null;
+  /**
+   * What our last `turn/start` on this thread set. Codex keeps those overrides for the turns it
+   * starts itself, so a goal runs only when they match this run's (else one plain turn).
+   */
+  lastTurn: { readonly approval: AskForApproval; readonly model: string | null } | null;
 }
 
 /** The one shared `codex app-server` process. */
@@ -176,6 +208,8 @@ interface AppServer {
   closeReason: 'close' | 'restart' | null;
   /** codexThreadId → thread. */
   readonly threads: Map<string, CodexThread>;
+  /** This app-server refused thread goals once: later goal runs take one plain turn at once. */
+  goalsRefused: boolean;
 }
 
 /** A new Codex thread's first message: the caller's context block (P2-B4), else quoted history. */
@@ -400,6 +434,7 @@ export class CodexEngine implements EngineAdapter {
       gone: false,
       closeReason: null,
       threads: new Map(),
+      goalsRefused: false,
     };
     let started = false;
     child.once('spawn', () => (started = true));
@@ -504,6 +539,50 @@ export class CodexEngine implements EngineAdapter {
     proc.rpc.request(METHOD.turnInterrupt, { threadId: thread.codexThreadId, turnId }).catch(() => undefined);
   }
 
+  /** Codex started a turn for the goal: it is the run's current turn now. */
+  #goalTurnStarted(run: Run, goal: GoalRun, turnId: string): void {
+    goal.turns.add(turnId);
+    goal.open.add(turnId);
+    goal.turnOpen = true;
+    goal.live = true;
+    clearTimeout(goal.idleTimer);
+    goal.idleTimer = undefined;
+    run.turnId = turnId;
+    for (const resolve of run.turnIdWaiters.splice(0)) resolve(turnId);
+    if (run.interruptWanted || run.cancelling) this.#interrupt(run);
+  }
+
+  /** Stop Codex from starting more turns on the goal. Best effort: the run ends either way. */
+  #pauseGoal(run: Run): void {
+    const { proc, thread, goal } = run;
+    if (!proc || !thread || !goal || proc.gone || goal.cleared) return;
+    if (goal.status !== null && goal.status !== 'active') return;
+    goal.status = 'paused';
+    const params: ThreadGoalSetParams = { threadId: thread.codexThreadId, status: 'paused', origin: 'user' };
+    proc.rpc.request(METHOD.threadGoalSet, params).catch(() => undefined);
+  }
+
+  /** Replace the thread's goal with ours and start it. False: this app-server does not do goals. */
+  async #startGoal(proc: AppServer, thread: CodexThread, run: Run, objective: string): Promise<boolean> {
+    try {
+      await proc.rpc.request(METHOD.threadGoalClear, { threadId: thread.codexThreadId, origin: 'user' });
+      const params: ThreadGoalSetParams = { threadId: thread.codexThreadId, objective, status: 'active', origin: 'user' };
+      const result = await proc.rpc.request(METHOD.threadGoalSet, params);
+      const goal = isRecord(result) && isRecord(result['goal']) ? result['goal'] : null;
+      if (run.goal && goal && typeof goal['status'] === 'string') {
+        run.goal.status = goal['status'];
+        if (goal['status'] === 'active') run.goal.live = true;
+      }
+      return true;
+    } catch (error) {
+      if (!(error instanceof JsonRpcError)) throw error;
+      // Not offered here (an older CLI, or behind experimentalApi): plain turns from now on.
+      proc.goalsRefused = true;
+      this.#log({ kind: 'goal_refused', code: error.code });
+      return false;
+    }
+  }
+
   #onNotification(proc: AppServer, method: string, params: unknown): void {
     if (method === METHOD.rateLimitsUpdated) {
       if (isRecord(params)) this.#mergeRateLimits(params['rateLimits']);
@@ -525,12 +604,15 @@ export class CodexEngine implements EngineAdapter {
     if (!run) return;
     if (method === METHOD.turnStarted) {
       const turn = params['turn'];
-      if (isRecord(turn) && typeof turn['id'] === 'string') this.#setTurnId(run, turn['id']);
+      if (!isRecord(turn) || typeof turn['id'] !== 'string') return;
+      if (run.goal) this.#goalTurnStarted(run, run.goal, turn['id']);
+      else this.#setTurnId(run, turn['id']);
       return;
     }
     if (method === METHOD.tokenUsageUpdated) {
       // Only this turn's model calls: a resumed thread replays its old total under an old turn id.
-      if (run.turnId === null || params['turnId'] !== run.turnId) return;
+      const turnId = params['turnId'];
+      if (run.goal ? typeof turnId !== 'string' || !run.goal.turns.has(turnId) : run.turnId === null || turnId !== run.turnId) return;
       const usage = isRecord(params['tokenUsage']) ? params['tokenUsage'] : {};
       const total = parseTokens(usage['total']);
       const last = parseTokens(usage['last']);
@@ -580,7 +662,7 @@ export class CodexEngine implements EngineAdapter {
     };
     const make = (codexThreadId: string, result: unknown, fresh: boolean): CodexThread => {
       const model = isRecord(result) && typeof result['model'] === 'string' ? result['model'] : null;
-      const thread: CodexThread = { codexThreadId, threadId, fingerprint, proc, model, fresh, run: null };
+      const thread: CodexThread = { codexThreadId, threadId, fingerprint, proc, model, fresh, run: null, lastTurn: null };
       proc.threads.set(codexThreadId, thread);
       this.#threads.set(threadId, thread);
       return thread;
@@ -655,6 +737,7 @@ export class CodexEngine implements EngineAdapter {
       endTokens: null,
       lastError: null,
       ended: false,
+      goal: null,
     };
     this.#runs.set(runId, run);
     this.#busy.add(threadId);
@@ -723,22 +806,67 @@ export class CodexEngine implements EngineAdapter {
       thread.run = run;
       run.thread = thread;
       const model = request.model ?? this.#options.model ?? thread.model;
-      proc.rpc
-        .request(METHOD.turnStart, {
-          threadId: thread.codexThreadId,
-          input: textInput(content),
-          approvalPolicy: request.askEveryTool === true ? ASK_ALWAYS_APPROVAL : DEFAULT_APPROVAL,
-          ...(model !== null && { model }),
-        })
-        .then(
-          (result) => {
-            const turn = isRecord(result) ? result['turn'] : undefined;
-            if (isRecord(turn) && typeof turn['id'] === 'string') this.#setTurnId(run, turn['id']);
-          },
-          (error: unknown) => run.inbox.push(error instanceof JsonRpcError ? { kind: 'turn_failed', code: error.code } : { kind: 'gone' }),
-        );
-      turnOpen = true;
+      const approval = request.askEveryTool === true ? ASK_ALWAYS_APPROVAL : DEFAULT_APPROVAL;
+      // A goal (P11-B1): Codex takes its own turns with the overrides of our last turn/start, so
+      // only on a thread that already ran a turn with this run's approval policy and model.
+      const objective = request.goal?.objective.trim() ?? '';
+      const goalFits =
+        objective.length > 0 &&
+        objective.length <= GOAL_OBJECTIVE_MAX &&
+        content === request.prompt &&
+        !proc.goalsRefused &&
+        thread.lastTurn !== null &&
+        thread.lastTurn.approval === approval &&
+        thread.lastTurn.model === model;
+      let goalStarted = false;
+      if (goalFits) {
+        run.goal = { status: null, cleared: false, live: false, turns: new Set(), open: new Set(), turnOpen: false, turnsDone: 0, idleTimer: undefined };
+        let started;
+        try {
+          started = await raceAbort(this.#startGoal(proc, thread, run, objective), signal);
+        } catch {
+          // The app-server went away mid-request.
+          run.goal = null;
+          started = { aborted: false as const, value: false };
+          run.inbox.push({ kind: 'gone' });
+        }
+        if (started.aborted) {
+          yield stamp({ type: 'result', status: 'cancelled' });
+          return;
+        }
+        goalStarted = started.value;
+        if (!goalStarted) run.goal = null;
+      }
+      if (!goalStarted && !proc.gone) {
+        thread.lastTurn = { approval, model };
+        proc.rpc
+          .request(METHOD.turnStart, {
+            threadId: thread.codexThreadId,
+            input: textInput(content),
+            approvalPolicy: approval,
+            ...(model !== null && { model }),
+          })
+          .then(
+            (result) => {
+              const turn = isRecord(result) ? result['turn'] : undefined;
+              if (isRecord(turn) && typeof turn['id'] === 'string') this.#setTurnId(run, turn['id']);
+            },
+            (error: unknown) => run.inbox.push(error instanceof JsonRpcError ? { kind: 'turn_failed', code: error.code } : { kind: 'gone' }),
+          );
+        turnOpen = true;
+      }
       if (proc.gone) run.inbox.push({ kind: 'gone' });
+      const goal = run.goal;
+      const goalIdleMs = this.#options.goalIdleMs ?? GOAL_IDLE_MS;
+      const goalMaxTurns = this.#options.goalMaxTurns ?? GOAL_MAX_TURNS;
+      /** The goal stopped and no turn of it is running: the run is over. */
+      const goalOver = (g: GoalRun): boolean => !g.turnOpen && g.live && (g.cleared || (g.status !== null && GOAL_STOPPED_STATUSES.has(g.status)));
+      const usageSoFar = (): EngineEventBody[] => (run.startTokens && run.endTokens ? [usageBody(subtractTokens(run.endTokens, run.startTokens))] : []);
+      /** How a goal run that stopped cleanly ends: Codex's own usage limit reads as one. */
+      const goalEnd = (g: GoalRun): EngineEventBody =>
+        g.status === 'usageLimited'
+          ? { type: 'error', code: 'RATE_LIMITED', message: 'Codex stopped the goal: the usage limit was reached', retryable: true }
+          : { type: 'result', status: 'completed' };
 
       const onAbort = (): void => run.inbox.push({ kind: 'abort' });
       signal.addEventListener('abort', onAbort, { once: true });
@@ -800,6 +928,15 @@ export class CodexEngine implements EngineAdapter {
               if (run.cancelling) break;
               run.cancelling = true;
               cancelApprovals();
+              if (goal) {
+                this.#pauseGoal(run);
+                if (!goal.turnOpen) {
+                  // Between two of Codex's turns: nothing is running to interrupt.
+                  for (const body of usageSoFar()) yield stamp(body);
+                  yield stamp({ type: 'result', status: 'cancelled' });
+                  return;
+                }
+              }
               this.#interrupt(run);
               cancelTimer = setTimeout(() => run.inbox.push({ kind: 'cancel_timeout' }), INTERRUPT_WAIT_MS);
               break;
@@ -837,6 +974,14 @@ export class CodexEngine implements EngineAdapter {
                 : stamp({ type: 'error', code: 'UNKNOWN', message: `Codex could not start the turn (JSON-RPC ${item.code})`, retryable: false });
               return;
             }
+            case 'goal_idle': {
+              if (!goal || goal.turnOpen) break;
+              // The goal is still active but Codex started no next turn: end here, paused.
+              this.#pauseGoal(run);
+              for (const body of usageSoFar()) yield stamp(body);
+              yield stamp(goalEnd(goal));
+              return;
+            }
             case 'decided': {
               if (run.waiting === null && !run.cancelling) {
                 const next = run.queued.shift();
@@ -852,6 +997,57 @@ export class CodexEngine implements EngineAdapter {
             }
             case 'note': {
               const { method, params } = item;
+              if (goal && method === METHOD.turnCompleted) {
+                const turn = isRecord(params['turn']) ? params['turn'] : {};
+                if (typeof turn['id'] !== 'string' || !goal.turns.has(turn['id'])) break;
+                goal.open.delete(turn['id']);
+                goal.turnOpen = goal.open.size > 0;
+                goal.turnsDone += 1;
+                const status = turn['status'];
+                const stop = run.cancelling || status === 'interrupted' || status === 'failed' || goalOver(goal) || goal.turnsDone >= goalMaxTurns;
+                if (!stop) {
+                  // Codex starts the next turn itself while the goal is active.
+                  goal.idleTimer = setTimeout(() => run.inbox.push({ kind: 'goal_idle' }), goalIdleMs);
+                  break;
+                }
+                for (const body of usageSoFar()) yield stamp(body);
+                if (run.cancelling || status === 'interrupted') {
+                  this.#pauseGoal(run);
+                  yield stamp({ type: 'result', status: 'cancelled' });
+                } else if (status === 'failed') {
+                  this.#pauseGoal(run);
+                  yield stamp(turnErrorBody(turn['error'] ?? run.lastError));
+                } else if (goalOver(goal)) {
+                  yield stamp(goalEnd(goal));
+                } else {
+                  // Turn cap: stop Codex here; the job checks what is done so far.
+                  this.#pauseGoal(run);
+                  yield stamp({ type: 'result', status: 'completed' });
+                }
+                return;
+              }
+              if (goal && (method === METHOD.threadGoalUpdated || method === METHOD.threadGoalCleared)) {
+                if (method === METHOD.threadGoalCleared) {
+                  // Our own clear before the set also notifies: only a clear after a turn counts.
+                  if (goal.turnsDone > 0) goal.cleared = true;
+                } else {
+                  const g = isRecord(params['goal']) ? params['goal'] : {};
+                  if (typeof g['status'] === 'string') {
+                    goal.status = g['status'];
+                    if (g['status'] === 'active') {
+                      goal.live = true;
+                      goal.cleared = false;
+                    }
+                  }
+                }
+                if (goalOver(goal)) {
+                  clearTimeout(goal.idleTimer);
+                  for (const body of usageSoFar()) yield stamp(body);
+                  yield stamp(goalEnd(goal));
+                  return;
+                }
+                break;
+              }
               if (method === METHOD.turnCompleted) {
                 const turn = isRecord(params['turn']) ? params['turn'] : {};
                 if (run.turnId !== null && turn['id'] !== run.turnId) break;
@@ -911,6 +1107,12 @@ export class CodexEngine implements EngineAdapter {
       } finally {
         signal.removeEventListener('abort', onAbort);
         clearTimeout(cancelTimer);
+        if (goal) {
+          clearTimeout(goal.idleTimer);
+          if (goal.turnOpen) turnOpen = true;
+          // However the run ended, Codex must not go on working the goal with nobody listening.
+          this.#pauseGoal(run);
+        }
       }
     } finally {
       run.ended = true;
