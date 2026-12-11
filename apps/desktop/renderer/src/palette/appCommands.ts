@@ -26,6 +26,8 @@ export interface AppCommandInput {
   openUsage?: () => void;
   /** P4-F1: open the logbook (audit log). Left out without the app bridge, which it reads. */
   openLogbook?: () => void;
+  /** P6-F1: open connected apps. Left out without the app bridge, which it reads. */
+  openConnections?: () => void;
   /** P5-F2: open the first-run welcome again, at step 1. Left out without the app bridge. */
   showWelcome?: () => void;
   /**
@@ -113,6 +115,17 @@ export function appCommands(input: AppCommandInput): PaletteCommand[] {
       label: translate(locale, 'cmdLogbook'),
       alt: [translate(other, 'cmdLogbook'), translate(locale, 'cmdLogbookAlt'), translate(other, 'cmdLogbookAlt')],
       run: input.openLogbook,
+    });
+  }
+  if (input.openConnections) {
+    // Found as "Connected apps" / «التطبيقات المتصلة», and by connectors, MCP or sign-in in either language.
+    commands.push({
+      id: 'connections',
+      group: 'actions',
+      icon: 'connections',
+      label: translate(locale, 'cmdConnections'),
+      alt: [translate(other, 'cmdConnections'), translate(locale, 'cmdConnectionsAlt'), translate(other, 'cmdConnectionsAlt')],
+      run: input.openConnections,
     });
   }
 

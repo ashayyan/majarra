@@ -1,0 +1,223 @@
+/* Connected apps (P6-F1). Logical properties only (RTL first). Colours only through the tokens.
+   Gold is the one accent: the main button, a connection that is signed in, and focus. Ember marks
+   what needs the person: a sign-in that ended, an error, and the second press that removes.
+   No motion here: nothing on this screen moves. */
+
+.shell[data-view='connections'] .run-slot {
+  display: none;
+}
+
+.content[data-view='connections'] > :not(.connections) {
+  display: none;
+}
+
+/* ---------- Screen ---------- */
+
+.connections {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-5);
+  inline-size: 100%;
+  max-inline-size: 760px;
+  padding-block-end: var(--s-6);
+}
+
+.connections-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--s-4);
+  flex-wrap: wrap;
+}
+
+.connections-head-words {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  min-inline-size: 0;
+  max-inline-size: 60ch;
+}
+
+.connections-title {
+  margin: 0;
+  font: 700 36px/1.2 var(--f-display);
+  color: var(--canopus);
+  text-shadow: 4px 4px 0 var(--raised);
+}
+
+.connections-title:focus {
+  outline: none;
+}
+
+.connections-title:focus-visible {
+  outline: var(--focus-width) solid var(--gold);
+  outline-offset: 4px;
+}
+
+.connections-back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+/* The chevron points back: toward the start of the line in either direction. */
+.connections-back-mark:dir(ltr) {
+  transform: scaleX(-1);
+}
+
+/* ---------- Add an app ---------- */
+
+.connections-add {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+  padding: var(--s-4);
+  background: var(--raised);
+  border: 2px solid var(--line);
+}
+
+.connections-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+
+.connections-input {
+  inline-size: 100%;
+  min-block-size: 44px;
+  padding-block: var(--s-2);
+  padding-inline: var(--s-3);
+  font: 400 16px/1.4 var(--f-body);
+  color: var(--canopus);
+  background: var(--night);
+  border: 2px solid var(--muted);
+  border-radius: 0;
+}
+
+.connections-input:focus-visible {
+  outline: var(--focus-width) solid var(--gold);
+  outline-offset: 2px;
+}
+
+.connections-input[aria-invalid='true'] {
+  border-color: var(--ember);
+}
+
+.connections-add-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+}
+
+.connections-error {
+  margin: 0;
+  font-size: 14px;
+  color: var(--ember);
+}
+
+.connections-notice {
+  margin: 0;
+  min-block-size: 1.4em;
+  font-size: 14px;
+  color: var(--sand);
+}
+
+.connections-empty {
+  margin: 0;
+}
+
+/* ---------- List ---------- */
+
+.connections-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.connection {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s-2) var(--s-4);
+  padding-block: var(--s-3);
+  padding-inline: var(--s-4);
+  background: var(--raised);
+  border: 2px solid var(--line);
+  border-inline-start: 4px solid var(--gold);
+}
+
+.connection[data-status='needs_sign_in'] {
+  border-inline-start-color: var(--ember);
+}
+
+.connection-words {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  min-inline-size: 0;
+}
+
+.connection-name {
+  font: 600 18px/1.3 var(--f-display);
+  color: var(--canopus);
+}
+
+.connection-url {
+  overflow: hidden;
+  font: 400 14px/1.4 var(--f-body);
+  color: var(--sand);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: start;
+}
+
+.connection-tag {
+  justify-self: end;
+  padding-block: 2px;
+  padding-inline: var(--s-2);
+  font: 600 13px/1.4 var(--f-body);
+  color: var(--canopus);
+  border: 2px solid var(--gold);
+}
+
+.connection-tag[data-status='needs_sign_in'] {
+  border-color: var(--ember);
+}
+
+.connection-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+
+.connection-error {
+  grid-column: 1 / -1;
+}
+
+.connection-danger {
+  color: var(--ember);
+  border-color: var(--ember);
+}
+
+.connections-all {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--s-2);
+}
+
+.connections .btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+/* Palette row icon: a plug in the row's ink. */
+.palette-icon[data-icon='connections'] {
+  background: currentColor;
+  clip-path: polygon(30% 0, 40% 0, 40% 30%, 60% 30%, 60% 0, 70% 0, 70% 30%, 85% 30%, 85% 60%, 60% 85%, 60% 100%, 40% 100%, 40% 85%, 15% 60%, 15% 30%, 30% 30%);
+}
