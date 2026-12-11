@@ -172,7 +172,7 @@ test('Arabic, keyboard only: create, name taken, edit, delete', async ({ page })
   await del.getByRole('button', { name: 'احذف البوت' }).focus();
   await page.keyboard.press('Enter');
   const question = del.getByRole('group', { name: 'حذف «المترجم الفوري»؟' });
-  await expect(question).toContainText('إن كانت له محادثات فهي تبقى في قائمتك');
+  await expect(question).toContainText('إن كانت له محادثات فستبقى في قائمتك');
   await expect(question).toContainText('ويخرج من كل غرفة هو فيها');
   await expect(question.getByRole('button', { name: 'أبقِه' })).toBeFocused();
   await page.keyboard.press('Tab');

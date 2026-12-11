@@ -146,7 +146,7 @@ test('Arabic, keyboard only: create a routine from one sentence; it shows in the
   await stubPreload(page);
   await page.goto('/');
   const region = routinesRegion(page, 'المهام المجدولة');
-  await expect(region.getByText('ما عندك مهام مجدولة بعد.', { exact: false })).toBeVisible();
+  await expect(region.getByText('لا مهام مجدولة بعد.', { exact: false })).toBeVisible();
   // New routine from the palette, by keyboard.
   await palette(page, 'مهمة مجدولة جديدة');
   const dialog = page.getByRole('dialog', { name: 'أطلق مذنّبًا جديدًا' });

@@ -1,5 +1,5 @@
 import { PassThrough, Writable } from 'node:stream';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { JsonRpcError, JsonRpcPeer, LineSplitter, type AcpLogEntry } from '../../src/engines/acp/json-rpc.js';
 
 const tick = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
@@ -152,13 +152,16 @@ describe('JsonRpcPeer', () => {
     }) as Writable['write'];
     const peer = new JsonRpcPeer({ input: new PassThrough(), output, onRequest: () => null, onNotification: () => undefined });
     for (let i = 0; i < 30; i += 1) peer.notify('n', { i });
-    await new Promise((r) => setTimeout(r, 200));
+    const got = (): number[] =>
+      chunks
+        .join('')
+        .split('\n')
+        .filter((l) => l)
+        .map((l) => (JSON.parse(l) as { params: { i: number } }).params.i);
+    // Each message waits for a drain, and a 1 ms timer is about 16 ms on Windows,
+    // so wait for all 30 instead of a fixed time.
+    await vi.waitFor(() => expect(got()).toHaveLength(30), { timeout: 5000, interval: 20 });
     expect(writesWhileFull).toBe(0);
-    const got = chunks
-      .join('')
-      .split('\n')
-      .filter((l) => l)
-      .map((l) => (JSON.parse(l) as { params: { i: number } }).params.i);
-    expect(got).toEqual(Array.from({ length: 30 }, (_, i) => i));
+    expect(got()).toEqual(Array.from({ length: 30 }, (_, i) => i));
   });
 });

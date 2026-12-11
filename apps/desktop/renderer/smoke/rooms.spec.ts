@@ -152,7 +152,7 @@ test('Arabic: create a room, mention a member through autocomplete, the routed r
   await region.getByRole('button', { name: 'محادثة جديدة في فريق الإطلاق' }).click();
   const main = page.getByRole('main');
   await expect(main.getByRole('heading', { level: 2 })).toHaveText('محادثة جديدة في فريق الإطلاق');
-  await expect(main.getByText('الرسالة اللي ما فيها @اسم تروح لـGeneral.', { exact: false })).toBeVisible();
+  await expect(main.getByText('الرسالة الخالية من @اسم تذهب إلى General.', { exact: false })).toBeVisible();
   const box = main.getByRole('combobox', { name: 'رسالتك' });
   await expect(box).toBeFocused();
 
