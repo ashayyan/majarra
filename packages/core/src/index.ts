@@ -354,6 +354,7 @@ export {
 } from './routines/scheduler.js';
 export { resolveWallTime, systemTimeZone, wallTimeOf, type WallTime } from './routines/zoned-time.js';
 export { EvidenceChecker, type EvidenceCheckerOptions, type EvidenceResult, type NamedCheck } from './jobs/evidence.js';
+export { fetchPublicPage, isPublicAddress, SiteCheckError, type SitePage } from './jobs/site-check.js';
 export {
   SCRIPT_CHECKS,
   createScriptChecks,

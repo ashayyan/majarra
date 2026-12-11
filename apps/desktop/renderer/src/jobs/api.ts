@@ -40,6 +40,10 @@ function readEvidence(raw: unknown): JobEvidence | null {
   if (raw.kind === 'url' && hasOnly(raw, ['kind', 'url']) && isText(raw.url, 2000) && /^https?:\/\//i.test(raw.url) && URL.canParse(raw.url)) {
     return { kind: 'url', url: raw.url };
   }
+  if (raw.kind === 'site' && hasOnly(raw, ['kind', 'url', 'contains']) && isText(raw.url, 2000) && /^https:\/\//i.test(raw.url) && URL.canParse(raw.url)) {
+    if (raw.contains === undefined) return { kind: 'site', url: raw.url };
+    return isText(raw.contains, 200, 1) ? { kind: 'site', url: raw.url, contains: raw.contains } : null;
+  }
   if (raw.kind === 'check' && hasOnly(raw, ['kind', 'name']) && typeof raw.name === 'string' && JOB_CHECK_NAME.test(raw.name)) {
     return { kind: 'check', name: raw.name };
   }

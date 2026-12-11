@@ -76,12 +76,17 @@ export function itemStateKey(job: JobView, item: JobItemView, index: number): Me
   return 'jobItemOpen';
 }
 
-const EVIDENCE_COPY = { file: 'jobEvidenceFile', url: 'jobEvidenceUrl', check: 'jobEvidenceCheck' } as const;
+const EVIDENCE_COPY = { file: 'jobEvidenceFile', url: 'jobEvidenceUrl', check: 'jobEvidenceCheck', site: 'jobEvidenceSite' } as const;
 
 function JobItem({ job, item, index }: { job: JobView; item: JobItemView; index: number }) {
   const t = useT();
   const state = itemStateKey(job, item, index);
-  const evidence = item.evidence.kind === 'file' ? item.evidence.path : item.evidence.kind === 'url' ? item.evidence.url : item.evidence.name;
+  const evidence =
+    item.evidence.kind === 'file'
+      ? item.evidence.path
+      : item.evidence.kind === 'url' || item.evidence.kind === 'site'
+        ? item.evidence.url
+        : item.evidence.name;
   return (
     <li className="job-item" data-status={item.status} data-state={state}>
       <span className="job-item-mark" aria-hidden="true" />
