@@ -9,6 +9,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { EngineEvent, EngineEventBody } from '@majarra/shared';
 import type { EngineAdapter, EngineRunRequest } from '../../src/engines/types.js';
+import { AuditLog } from '../../src/audit/audit-log.js';
 import { EvidenceChecker } from '../../src/jobs/evidence.js';
 import { readSignal } from '../../src/jobs/job-protocol.js';
 import { JobRunner } from '../../src/jobs/job-runner.js';
@@ -68,7 +69,7 @@ beforeEach(() => {
 });
 afterEach(() => db.close());
 
-function setup(engine: ScriptEngine, extra: { fetchStatus?: number; checks?: Record<string, (signal?: AbortSignal) => Promise<{ ok: boolean; detail: string }>>; maxAttempts?: number } = {}) {
+function setup(engine: ScriptEngine, extra: { audit?: AuditLog; fetchStatus?: number; checks?: Record<string, (signal?: AbortSignal) => Promise<{ ok: boolean; detail: string }>>; maxAttempts?: number } = {}) {
   const orchestrator = new Orchestrator({ db, threads, engine, onEvent: () => undefined });
   const changes: Job[] = [];
   const runner = new JobRunner({
@@ -80,6 +81,7 @@ function setup(engine: ScriptEngine, extra: { fetchStatus?: number; checks?: Rec
       ...(extra.checks && { checks: extra.checks }),
     }),
     ...(extra.maxAttempts !== undefined && { maxAttempts: extra.maxAttempts }),
+    ...(extra.audit && { audit: extra.audit }),
     busyWaitMs: 1,
     onChange: (job) => changes.push(job),
   });
@@ -386,6 +388,71 @@ describe('JobRunner named checks (P11-B1)', () => {
     const end = runner.store.get(job.id);
     expect(end?.status).toBe('running');
     expect(end?.items[0]).toMatchObject({ status: 'open', attempts: 0 });
+  });
+});
+
+describe('JobRunner audit log (P11-B1)', () => {
+  it('records each step of a job as job_change on its thread', async () => {
+    let tries = 0;
+    const engine = new ScriptEngine((prompt) => {
+      if (stepOf(prompt) === null) return { text: fence('plan', [{ title: 'Write notes.md', evidence: { kind: 'file', path: 'notes.md' } }]) };
+      tries += 1;
+      if (tries === 1) return { text: fence('blocked', { kind: 'decision', question: 'Short or long?', prepared: 'an outline' }) };
+      if (tries === 3) writeFileSync(path.join(work, 'notes.md'), '# notes');
+      return { text: `Wrote it.${DONE}` };
+    });
+    const audit = new AuditLog({ db });
+    const { runner } = setup(engine, { audit });
+    const job = runner.start({ threadId, goal: 'Write   my\nnotes' });
+    await runner.idle();
+    expect(runner.store.get(job.id)?.status).toBe('blocked');
+    expect(runner.answer(job.id, 'Short')).toBe(true);
+    await runner.idle();
+    expect(runner.store.get(job.id)?.status).toBe('done');
+    const entries = audit.list({ limit: 50 }).events.filter((e) => e.kind === 'job_change').reverse();
+    expect(entries.map((e) => e.summary)).toEqual([
+      'Write my notes: started',
+      'Write my notes: planned 1 step',
+      'Write my notes: blocked (decision)',
+      'Write my notes: answered',
+      'Write my notes: step 1 failed',
+      'Write my notes: step 1 passed',
+      'Write my notes: done',
+    ]);
+    expect(entries.every((e) => e.threadId === threadId)).toBe(true);
+
+    const second = runner.start({ threadId, goal: 'x'.repeat(300) });
+    runner.cancel(second.id);
+    await runner.idle();
+    const last = audit.list({ limit: 1 }).events[0];
+    expect(last?.summary).toBe(`${'x'.repeat(79)}…: cancelled`);
+  });
+
+  it('a failing audit log never stops a job', async () => {
+    const engine = new ScriptEngine((prompt) =>
+      stepOf(prompt) === null ? { text: fence('plan', [{ title: 'Check', evidence: { kind: 'url', url: 'https://example.test/' } }]) } : { text: DONE },
+    );
+    const { runner } = setup(engine, { audit: { record: () => { throw new Error('disk full'); } } as unknown as AuditLog });
+    const job = runner.start({ threadId, goal: 'Check the site' });
+    await runner.idle();
+    expect(runner.store.get(job.id)?.status).toBe('done');
+  });
+});
+
+describe('migration 17: jobs in the audit log', () => {
+  it('adds job_change, keeps every row and the append-only triggers, and rolls back', () => {
+    const audit = new AuditLog({ db });
+    audit.record({ kind: 'routine_run', summary: 'Brief: done (schedule)' });
+    audit.record({ kind: 'job_change', summary: 'Ship it: started' });
+    expect(() => db.prepare("UPDATE audit_event SET summary = 'x'").run()).toThrow(/append-only/);
+    expect(() => db.prepare('DELETE FROM audit_event').run()).toThrow(/append-only/);
+    migrateDown(db, 16);
+    const kinds = () => (db.prepare('SELECT kind FROM audit_event ORDER BY id').all() as { kind: string }[]).map((r) => r.kind);
+    expect(kinds()).toEqual(['routine_run']);
+    expect(() => db.prepare("INSERT INTO audit_event (at, kind, summary) VALUES ('t', 'job_change', 's')").run()).toThrow();
+    expect(() => db.prepare('DELETE FROM audit_event').run()).toThrow(/append-only/);
+    runMigrations(db);
+    expect(kinds()).toEqual(['routine_run']);
   });
 });
 

@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { JOB_GOAL_MAX, type JobBlock } from '@majarra/shared';
+import type { AuditRecord } from '../audit/audit-log.js';
 import { BotBudgetReachedError } from '../ledger/bot-budget.js';
 import { SpendingCapReachedError } from '../ledger/spending-caps.js';
 import { ThreadBusyError, type Orchestrator, type RunOutcome } from '../orchestrator/orchestrator.js';
@@ -20,6 +21,12 @@ export interface JobRunnerOptions {
   readonly busyRetries?: number;
   readonly busyWaitMs?: number;
   readonly sleep?: (ms: number) => Promise<void>;
+  /**
+   * The audit log (P4-B3): each step of a job is recorded as kind `job_change`, as
+   * "<goal>: <event>" (started, planned N steps, step N passed or failed, blocked (kind),
+   * answered, done, failed, cancelled). Recording never stops the job.
+   */
+  readonly audit?: { record(entry: AuditRecord): boolean };
   /** Every change of a job's state, for the job view (P11-F1). Errors are swallowed. */
   readonly onChange?: (job: Job) => void;
 }
@@ -30,6 +37,9 @@ export class JobGoalError extends Error {
     this.name = 'JobGoalError';
   }
 }
+
+/** How much of the goal names a job in the audit log. */
+const JOB_AUDIT_GOAL = 80;
 
 type Turn = { readonly outcome: RunOutcome; readonly reply: string } | { readonly blocked: JobBlock };
 
@@ -57,6 +67,7 @@ export class JobRunner {
   readonly #busyWaitMs: number;
   readonly #sleep: (ms: number) => Promise<void>;
   readonly #onChange: JobRunnerOptions['onChange'];
+  readonly #audit: JobRunnerOptions['audit'];
   readonly #loops = new Map<string, Promise<void>>();
   /** The running evidence check per job, stopped when the job is cancelled or the app quits. */
   readonly #checks = new Map<string, AbortController>();
@@ -73,6 +84,7 @@ export class JobRunner {
     this.#busyWaitMs = options.busyWaitMs ?? 2_000;
     this.#sleep = options.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
     this.#onChange = options.onChange;
+    this.#audit = options.audit;
   }
 
   get store(): JobStore {
@@ -84,6 +96,7 @@ export class JobRunner {
     const goal = input.goal.trim();
     if (goal.length === 0 || goal.length > JOB_GOAL_MAX) throw new JobGoalError();
     const job = this.#store.create({ threadId: input.threadId, goal, budgetUsd: input.budgetUsd ?? null });
+    this.#record(job, 'started');
     this.#changed(job.id);
     this.#kick(job.id);
     return job;
@@ -103,6 +116,7 @@ export class JobRunner {
   answer(jobId: string, text: string, options: { readonly budgetUsd?: number | null } = {}): boolean {
     if (this.#store.get(jobId)?.status !== 'blocked') return false;
     this.#store.answer(jobId, text, options);
+    this.#record(jobId, 'answered');
     this.#changed(jobId);
     this.#kick(jobId);
     return true;
@@ -115,6 +129,7 @@ export class JobRunner {
     this.#store.finish(jobId, 'cancelled');
     this.#orchestrator.cancelThread(job.threadId);
     this.#checks.get(jobId)?.abort();
+    this.#record(job, 'cancelled');
     this.#changed(jobId);
     return true;
   }
@@ -168,7 +183,9 @@ export class JobRunner {
       }
       const item = job.items.find((i) => i.status === 'open');
       if (!item) {
-        this.#store.finish(jobId, job.items.every((i) => i.status === 'done') ? 'done' : 'failed');
+        const end = job.items.every((i) => i.status === 'done') ? 'done' : 'failed';
+        this.#store.finish(jobId, end);
+        this.#record(job, end);
         this.#changed(jobId);
         return;
       }
@@ -185,6 +202,7 @@ export class JobRunner {
     if (signal.kind === 'blocked') return this.#block(job, signal.block);
     if (signal.kind === 'plan') {
       this.#store.setPlan(job.id, signal.plan);
+      this.#record(job, `planned ${signal.plan.length} ${signal.plan.length === 1 ? 'step' : 'steps'}`);
       this.#changed(job.id);
       return;
     }
@@ -222,12 +240,14 @@ export class JobRunner {
     if (this.#suspended || this.#store.get(job.id)?.status !== 'running') return;
     if (result.ok) {
       this.#store.itemPassed(job.id, item.position, result.detail);
+      this.#record(job, `step ${item.position + 1} passed`);
       this.#changed(job.id);
       return;
     }
     const failure = turn.outcome === 'error' ? `the turn ended with an error, and ${result.detail}` : result.detail;
     const final = item.attempts + 1 >= this.#maxAttempts;
     this.#store.itemFailed(job.id, item.position, failure, final);
+    this.#record(job, `step ${item.position + 1} failed`);
     if (final) {
       this.#block(job, {
         kind: 'stuck',
@@ -277,6 +297,7 @@ export class JobRunner {
   #block(job: Job, block: JobBlock): void {
     if (this.#store.get(job.id)?.status !== job.status) return;
     this.#store.block(job.id, block);
+    this.#record(job, `blocked (${block.kind})`);
     this.#changed(job.id);
   }
 
@@ -284,7 +305,22 @@ export class JobRunner {
   #stopped(job: Job): void {
     if (this.#store.get(job.id)?.status !== job.status) return;
     this.#store.finish(job.id, 'cancelled');
+    this.#record(job, 'cancelled');
     this.#changed(job.id);
+  }
+
+  /** One `job_change` audit entry: "<goal, cut>: <event>". Never throws. */
+  #record(jobOrId: Job | string, event: string): void {
+    if (!this.#audit) return;
+    try {
+      const job = typeof jobOrId === 'string' ? this.#store.get(jobOrId) : jobOrId;
+      if (!job) return;
+      const goal = job.goal.replace(/\s+/g, ' ').trim();
+      const name = goal.length <= JOB_AUDIT_GOAL ? goal : `${goal.slice(0, JOB_AUDIT_GOAL - 1)}…`;
+      this.#audit.record({ kind: 'job_change', threadId: job.threadId, summary: `${name}: ${event}` });
+    } catch {
+      // The audit log never stops a job.
+    }
   }
 
   #changed(jobId: string): void {

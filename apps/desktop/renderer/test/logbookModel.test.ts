@@ -33,6 +33,7 @@ describe('logbook filters', () => {
     expect(kindsOf('team')).toEqual(['bot_change', 'room_change']);
     expect(kindsOf('keys')).toEqual(['secret_put', 'secret_delete']);
     expect(kindsOf('routines')).toEqual(['routine_change', 'routine_run']);
+    expect(kindsOf('jobs')).toEqual(['job_change']);
     expect(filterPayload({ kind: 'all', botId: null })).toEqual({});
     expect(filterPayload({ kind: 'approvals', botId: 'b1' })).toEqual({ kinds: ['approval_decision'], botId: 'b1' });
   });
@@ -103,6 +104,31 @@ describe('logbook words', () => {
     for (const [e, en, ar] of cases) {
       expect(say(e, 'en'), e.summary).toBe(en);
       expect(say(e, 'ar'), e.summary).toBe(ar);
+    }
+  });
+
+  it('says each step of a goal-mode job in words, in both languages', () => {
+    const cases: [string, string, string][] = [
+      ['Build the site: started', 'Started working on Build the site', 'بدأ العمل على Build the site'],
+      ['Build the site: planned 4 steps', 'Build the site: planned 4 steps', 'Build the site: وضع خطة عدد خطواتها 4'],
+      ['Build the site: planned 1 step', 'Build the site: planned 1 step', 'Build the site: وضع خطة من خطوة واحدة'],
+      ['Build the site: step 2 passed', 'Build the site: step 2 passed its check', 'Build the site: اجتازت الخطوة 2 فحصها'],
+      ['Build the site: step 3 failed', "Build the site: step 3 didn't pass its check", 'Build the site: لم تجتز الخطوة 3 فحصها'],
+      ['Build the site: blocked (payment)', 'Build the site: waiting on you for a payment', 'Build the site: ينتظرك من أجل دفعة'],
+      ['Build the site: blocked (stuck)', 'Build the site: waiting on you for a step that keeps failing', 'Build the site: ينتظرك من أجل خطوة تتعثّر'],
+      ['Build the site: answered', 'Build the site: your answer came in, so it went on', 'Build the site: وصل ردّك فتابع العمل'],
+      ['Build the site: done', 'Build the site: done, every step proven', 'Build the site: اكتمل، وكل خطوة مثبتة'],
+      ['Build the site: failed', 'Build the site: ended without finishing', 'Build the site: انتهى دون أن يكتمل'],
+      ['Fix: it: cancelled', 'Fix: it: stopped', 'Fix: it: توقّف'],
+    ];
+    for (const [summary, en, ar] of cases) {
+      const e = entry('job_change', summary);
+      expect(say(e, 'en'), summary).toBe(en);
+      expect(say(e, 'ar'), summary).toBe(ar);
+      expect(describeEntry(e, 'en').tag).toBe('logTagJob');
+    }
+    for (const odd of ['Build: blocked (mystery)', 'Build: step two passed', 'no event here']) {
+      expect(describeEntry(entry('job_change', odd), 'en').template, odd).toBe('logRaw');
     }
   });
 
