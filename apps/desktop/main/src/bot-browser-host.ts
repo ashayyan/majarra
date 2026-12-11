@@ -5,14 +5,14 @@ import { ElectronBotDriver, type BotContentsLike } from './bot-browser-view.js';
 /**
  * Holds Majarra's own browser for the window (P11-B9). The view is made the first time a bot
  * opens a page and placed where the renderer says, so the person can watch. While a bot has
- * control the page takes no keys from the person; when the person takes control the bot waits,
+ * control the page takes no keys or clicks from the person; when the person takes control the bot waits,
  * and handing back resumes it on the same page. Closing ends the page; the next bot use opens a
  * fresh one.
  */
 
 export interface BotViewLike {
   readonly webContents: BotContentsLike & {
-    on(event: 'before-input-event', listener: (event: { preventDefault(): void }) => void): void;
+    on(event: 'before-input-event' | 'before-mouse-event', listener: (event: { preventDefault(): void }) => void): void;
   };
   setBounds(bounds: { x: number; y: number; width: number; height: number }): void;
   setVisible(visible: boolean): void;
@@ -51,10 +51,13 @@ export class BrowserHost {
   browser(): BotBrowser {
     if (this.#browser !== null && this.#browser.control !== 'stopped') return this.#browser;
     const view = this.#options.createView();
-    view.webContents.on('before-input-event', (event) => {
-      // Watching is fine; typing into the page is the person's only while they hold control.
+    // Watching is fine; typing into the page or clicking it is the person's only while they hold
+    // control, so a bot's step is never changed under it.
+    const personOnly = (event: { preventDefault(): void }): void => {
       if (this.#browser?.control !== 'person') event.preventDefault();
-    });
+    };
+    view.webContents.on('before-input-event', personOnly);
+    view.webContents.on('before-mouse-event', personOnly);
     this.#options.attach(view);
     this.#view = view;
     this.#apply();

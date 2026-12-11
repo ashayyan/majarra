@@ -1,6 +1,6 @@
 /**
  * P11-B9: the window's copy of Majarra's own browser. A view opens on first bot use and sits
- * where the renderer places it; the person's keys reach the page only while they hold control;
+ * where the renderer places it; the person's keys and clicks reach the page only while they hold control;
  * close ends the page and the next bot use opens a fresh one; the IPC handlers pass control only.
  */
 import { BrowserRefusedError } from '@majarra/core';
@@ -13,10 +13,12 @@ function fakeView() {
   let here = '';
   let destroyed = false;
   let input: ((e: { preventDefault(): void }) => void) | undefined;
+  let mouse: ((e: { preventDefault(): void }) => void) | undefined;
   const view: BotViewLike = {
     webContents: {
       on: ((event: string, listener: (e: { preventDefault(): void }) => void) => {
         if (event === 'before-input-event') input = listener;
+        if (event === 'before-mouse-event') mouse = listener;
       }) as BotViewLike['webContents']['on'],
       setWindowOpenHandler: () => undefined,
       loadURL: async (u) => {
@@ -38,7 +40,12 @@ function fakeView() {
     input?.({ preventDefault: () => (blocked = true) });
     return blocked;
   };
-  return { view, calls, keyBlocked };
+  const mouseBlocked = (): boolean => {
+    let blocked = false;
+    mouse?.({ preventDefault: () => (blocked = true) });
+    return blocked;
+  };
+  return { view, calls, keyBlocked, mouseBlocked };
 }
 
 function host() {
@@ -90,12 +97,15 @@ describe('BrowserHost', () => {
     const b = h.browser();
     await b.open('https://example.com/');
     expect(views[0]?.keyBlocked()).toBe(true);
+    expect(views[0]?.mouseBlocked()).toBe(true);
     expect(h.takeControl().control).toBe('person');
     expect(h.state().step).toBe('You took control');
     expect(views[0]?.keyBlocked()).toBe(false);
+    expect(views[0]?.mouseBlocked()).toBe(false);
     await expect(b.click('#go')).rejects.toBeInstanceOf(BrowserRefusedError);
     expect(h.handBack()).toMatchObject({ control: 'bot', step: null });
     expect(views[0]?.keyBlocked()).toBe(true);
+    expect(views[0]?.mouseBlocked()).toBe(true);
     await b.click('#go');
   });
 
