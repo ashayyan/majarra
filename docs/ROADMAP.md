@@ -50,6 +50,17 @@ bot's own browser can reach:
 
 When a job can't be done with what is connected, the bot says what is missing instead of pretending (P11-B8).
 
+**One example run, in the owner's words (2026-12-11, "just an example, not the full outcome").** With Supabase,
+Vercel, GitHub and a design app connected, "build me a site" goes: design it in Figma (or whichever design app is
+connected), set up the Supabase database, put the code in a GitHub repository, find and buy the domain (approval
+card), deploy to Vercel, point the domain at it and hand the person the live URL. The same pattern holds for any
+other set of connected apps.
+
+**The main bot builds its own team (P11-B11).** For a big job the main bot can create specialised bots (a designer,
+a database bot, a deploy bot) and run subagents for parts of the work in parallel, then join their results. They
+work inside the job: they share its budget cap and the person's approval rules, can never have more access than the
+main bot, show in the job view, and job-only bots are removed when the job ends unless the person keeps them.
+
 The bar is the leaders in this category: T3 Code for a fast, many-engine workspace (R2) and Hermes Agent for a
 self-improving agent that reaches the person anywhere (R3). Majarra should match them where they are strong and beat
 them on finishing the job, speed and cost (D27). Version 1 (Phases 0–5) is a milestone, not the finish line: the
