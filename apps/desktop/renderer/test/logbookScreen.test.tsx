@@ -143,6 +143,48 @@ describe('P4-F1 logbook screen', () => {
     });
   }
 
+  it('shows an approval that was already waiting when the screen opened, unless its run ended meanwhile', async () => {
+    const mock = logBridge();
+    const [first, second] = SAMPLE_THREADS;
+    const pendingFor: Record<string, { runId: string }[]> = {
+      [first?.id ?? '']: [{ runId: 'r-wait' }],
+      [second?.id ?? '']: [{ runId: 'r-done' }],
+    };
+    let answer: () => void = () => undefined;
+    const answered = new Promise<void>((r) => (answer = r));
+    const bridge = {
+      ...mock,
+      invoke: (async (channel: string, payload: unknown) => {
+        if (channel !== 'approval.listPending') return mock.invoke(channel as never, payload as never);
+        await answered;
+        const threadId = (payload as { threadId: string }).threadId;
+        const approvals = (pendingFor[threadId] ?? []).map(({ runId }) => ({
+          approvalId: `a-${runId}`,
+          runId,
+          toolCallId: 'c',
+          tool: 'Bash',
+          summary: 'del build',
+          risk: 'high',
+        }));
+        return { ok: true, data: { approvals } };
+      }) as MajarraBridge['invoke'],
+    } as MockBridge;
+    renderScreen(bridge);
+    await waitFor(() => expect(entries().length).toBeGreaterThan(0));
+    // r-done finishes before the answer comes back: it must not appear.
+    act(() => mock.emit({ threadId: second?.id ?? '', event: { runId: 'r-done', seq: 5, type: 'result', status: 'completed' } }));
+    await act(async () => {
+      answer();
+      await answered;
+    });
+    const road = () => screen.queryByRole('region', { name: 'On the road now' });
+    await waitFor(() => expect(road()).toHaveTextContent('Waiting for your approval: Bash'));
+    expect(road()?.querySelectorAll('li')).toHaveLength(1);
+    // Its result still clears it.
+    act(() => mock.emit({ threadId: first?.id ?? '', event: { runId: 'r-wait', seq: 9, type: 'result', status: 'completed' } }));
+    expect(road()).toBeNull();
+  });
+
   it('keeps a live entry out when the filter excludes it', async () => {
     const bridge = logBridge();
     const user = userEvent.setup();

@@ -1,9 +1,21 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { onAuditAppended, type AuditEntry, type MajarraBridge, type ThreadSummary } from '../bridge';
-import { readRunEvent } from '../chat/api';
+import { listPendingApprovals, readRunEvent } from '../chat/api';
 import { toolTarget } from '../chat/tools';
 import { fetchAuditPage } from './api';
-import { filterPayload, LOG_PAGE, liveStepReducer, matchesFilter, mergeEntries, type LiveStep, type LogFilter } from './model';
+import {
+  filterPayload,
+  LOG_PAGE,
+  liveStepReducer,
+  matchesFilter,
+  mergeEntries,
+  seedPendingSteps,
+  type LiveStep,
+  type LogFilter,
+} from './model';
+
+/** How many of the newest threads are asked for approvals already waiting when the screen opens. */
+const PENDING_THREADS = 20;
 
 export type LogbookStatus = 'loading' | 'error' | 'ready';
 
@@ -128,6 +140,8 @@ export function useLogbook(bridge: MajarraBridge, threads: readonly ThreadSummar
   useLayoutEffect(() => {
     botOf.current = new Map(threads.flatMap((t) => (t.botId ? [[t.id, t.botId] as const] : [])));
   }, [threads]);
+  // Runs that ended while the screen was open, so an approval read a moment late can't bring one back.
+  const ended = useRef(new Set<string>());
   useEffect(() => {
     if (!bridge.onRunEvent) return;
     return bridge.onRunEvent((payload) => {
@@ -135,11 +149,36 @@ export function useLogbook(bridge: MajarraBridge, threads: readonly ThreadSummar
       if (!read) return;
       const { threadId, event } = read;
       if (!['tool_call', 'approval_request', 'result', 'error'].includes(event.type)) return;
+      if (event.type === 'result' || event.type === 'error') ended.current.add(event.runId);
       const botId = event.botId ?? botOf.current.get(threadId) ?? null;
       const target = event.type === 'tool_call' ? toolTarget(event.input) : null;
       setLive((steps) => liveStepReducer(steps, { threadId, botId, event, target }));
     });
   }, [bridge]);
+
+  // Approvals already waiting when the screen opened: their approval_request came before it did.
+  // Asked once, since the thread list re-reads after every run.
+  const asked = useRef(false);
+  useEffect(() => {
+    if (asked.current || threads.length === 0) return;
+    asked.current = true;
+    const recent = threads.slice(0, PENDING_THREADS);
+    void Promise.all(
+      recent.map(async (t) =>
+        (await listPendingApprovals(bridge, t.id)).map((a) => ({
+          runId: a.runId,
+          threadId: t.id,
+          botId: t.botId ?? null,
+          tool: a.tool,
+          summary: a.summary,
+        })),
+      ),
+    ).then((lists) => {
+      const seeds = lists.flat();
+      // setLive after unmount is a no-op in React 19.
+      if (seeds.length > 0) setLive((steps) => seedPendingSteps(steps, seeds, ended.current));
+    });
+  }, [bridge, threads]);
 
   return { ...state, live, filter, setFilter, loadOlder, reload };
 }

@@ -8,6 +8,7 @@ import {
   kindsOf,
   lineText,
   liveStepReducer,
+  seedPendingSteps,
   matchesFilter,
   mergeEntries,
   type LiveStep,
@@ -156,5 +157,31 @@ describe('on the road now', () => {
     steps = liveStepReducer(steps, { threadId: 't1', botId: 'b1', event: ev({ runId: 'r1', seq: 3, type: 'result', status: 'completed' }) });
     steps = liveStepReducer(steps, { threadId: 't2', botId: null, event: ev({ runId: 'r2', seq: 1, type: 'error', code: 'NETWORK', message: '', retryable: true }) });
     expect(steps).toEqual([]);
+  });
+});
+
+describe('seedPendingSteps', () => {
+  const ev = (e: Record<string, unknown>) => e as unknown as RunEvent;
+  const seed = (runId: string) => ({ runId, threadId: 't1', botId: 'b1', tool: 'Bash', summary: 'del build' });
+
+  it('adds approvals already waiting after the live steps', () => {
+    const steps = liveStepReducer([], {
+      threadId: 't2',
+      botId: null,
+      event: ev({ runId: 'r1', seq: 0, type: 'tool_call', toolCallId: 'a', name: 'Read', input: {} }),
+    });
+    expect(seedPendingSteps(steps, [seed('r2')], new Set())).toEqual([
+      ...steps,
+      { runId: 'r2', threadId: 't1', botId: 'b1', kind: 'approval', tool: 'Bash', target: 'del build' },
+    ]);
+  });
+
+  it('leaves a run that already has a step, or that ended meanwhile', () => {
+    const steps = liveStepReducer([], {
+      threadId: 't1',
+      botId: 'b1',
+      event: ev({ runId: 'r1', seq: 3, type: 'tool_call', toolCallId: 'a', name: 'Read', input: {} }),
+    });
+    expect(seedPendingSteps(steps, [seed('r1'), seed('r2')], new Set(['r2']))).toBe(steps);
   });
 });

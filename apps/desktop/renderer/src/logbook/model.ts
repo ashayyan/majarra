@@ -327,6 +327,26 @@ export interface LiveStep {
   target: string | null;
 }
 
+/**
+ * Approvals that were already waiting when the screen opened (listPendingApprovals), added after
+ * the live steps. A run that already has a step, or whose result or error arrived while the
+ * question was on its way, is left as it is, so a finished run never comes back.
+ */
+export function seedPendingSteps(
+  steps: readonly LiveStep[],
+  seeds: readonly { runId: string; threadId: string; botId: string | null; tool: string; summary: string }[],
+  ended: ReadonlySet<string>,
+): readonly LiveStep[] {
+  const known = new Set(steps.map((s) => s.runId));
+  const added: LiveStep[] = [];
+  for (const seed of seeds) {
+    if (known.has(seed.runId) || ended.has(seed.runId)) continue;
+    known.add(seed.runId);
+    added.push({ runId: seed.runId, threadId: seed.threadId, botId: seed.botId, kind: 'approval', tool: seed.tool, target: seed.summary || null });
+  }
+  return added.length === 0 ? steps : [...steps, ...added];
+}
+
 /** Newest first; a run's step replaces its earlier one; the run's result or error removes it. */
 export function liveStepReducer(
   steps: readonly LiveStep[],
