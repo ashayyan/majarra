@@ -207,8 +207,13 @@ describe('OtlpReceiver transport', () => {
   it('answers 413 for a body over the limit', async () => {
     const lease = receiver.lease();
     const big = Buffer.alloc(OTLP_MAX_BODY_BYTES + 1, 0x20);
-    const reply = await post(receiver.port, '/v1/metrics', big, auth(lease));
-    expect(reply.status).toBe(413);
+    // The receiver answers 413 and closes without reading the rest. Windows then resets the
+    // socket while the client is still sending, so the client may see ECONNRESET instead of the
+    // 413: both are a refusal. What must hold either way is that nothing was stored.
+    const reply = await post(receiver.port, '/v1/metrics', big, auth(lease)).catch((e: NodeJS.ErrnoException) => e);
+    if (reply instanceof Error) expect(['ECONNRESET', 'EPIPE']).toContain(reply.code);
+    else expect(reply.status).toBe(413);
+    expect(rows(db)).toEqual([]);
   });
 
   it('answers 400 for a body that is not JSON', async () => {
