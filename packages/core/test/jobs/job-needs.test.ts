@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { appKey, planSchema, type EngineEvent, type EngineEventBody } from '@majarra/shared';
 import type { EngineAdapter, EngineRunRequest } from '../../src/engines/types.js';
 import { EvidenceChecker } from '../../src/jobs/evidence.js';
-import { itemPrompt, planPrompt } from '../../src/jobs/job-protocol.js';
+import { BROWSER_HELP, itemPrompt, planPrompt } from '../../src/jobs/job-protocol.js';
 import { JobRunner } from '../../src/jobs/job-runner.js';
 import { ThreadStore, migrateDown, openDatabase, runMigrations } from '../../src/store/index.js';
 import { Orchestrator } from '../../src/orchestrator/orchestrator.js';
@@ -279,6 +279,13 @@ describe('goal-mode protocol for any goal (P11-B8)', () => {
     expect(itemPrompt({ ...step, pays: 'prepare' })).toContain('do not press it');
     expect(itemPrompt({ ...step, pays: 'approved' })).toContain('Complete exactly that purchase once.');
     expect(itemPrompt(step)).not.toContain('purchase');
+  });
+
+  it('points every step at Majarra\'s browser where no app covers it, and keeps secrets with the person', () => {
+    const step = itemPrompt({ goal: 'Book a table', title: 'Find a slot', evidence: { kind: 'url', url: 'https://example.com/' }, position: 0, total: 1 });
+    expect(step).toContain(BROWSER_HELP);
+    expect(BROWSER_HELP).toContain('web_browser__ask_person');
+    expect(BROWSER_HELP).toMatch(/If no connected app can do this step/);
   });
 });
 

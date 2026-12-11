@@ -92,6 +92,12 @@ Never type a password, card number or one-time code yourself.`;
 
 const PAY_PREPARE = `This step books or buys something, so it needs the person's yes first. Get everything ready up to the last button that pays, books or orders, and do not press it. Then end with a majarra-blocked block of kind "payment" whose "prepared" says what it is, from whom, the exact total with tax and fees, and the date or delivery if there is one. If an earlier attempt already went through, say so instead of buying again.`;
 
+/**
+ * P11-B9: where no connected app covers a step, Majarra's own browser can, and the person can
+ * watch it. Said in every step, since a bot without the tools simply does not have them.
+ */
+export const BROWSER_HELP = `If no connected app can do this step and you have Majarra's browser tools (web_browser__open and the rest), use them; the person can watch the page. A password, card number or one-time code is never yours to type: call web_browser__ask_person for that step and wait until they hand back.`;
+
 const PAY_APPROVED = `The person said yes to the purchase shown to them. Complete exactly that purchase once. If the item, seller or total is not what they saw, do not pay: end with a new majarra-blocked block of kind "payment" that shows what changed.`;
 
 /**
@@ -159,6 +165,8 @@ export function itemPrompt(input: {
     ...(input.missing && input.missing.length > 0
       ? ['', `The person has not connected ${input.missing.map((k) => `"${k}"`).join(', ')}. Do the step another way if you can; if not, ask with a login block that names the app.`]
       : []),
+    '',
+    BROWSER_HELP,
     ...(input.pays === 'prepare' ? ['', PAY_PREPARE] : []),
     ...(input.pays === 'approved' ? ['', PAY_APPROVED] : []),
     '',
