@@ -1,8 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DatabaseSync } from 'node:sqlite';
 import { IPC_CHANNELS, type RunEventPayload } from '@majarra/shared';
-import { FakeEngine, Orchestrator, ThreadStore, openDatabase, runMigrations } from '@majarra/core';
-import { BusyError, createDefaultHandlers, NotFoundError, NotImplementedError } from '../src/handlers.js';
+import {
+  FakeEngine,
+  Orchestrator,
+  SecretStore,
+  ThreadStore,
+  openDatabase,
+  runMigrations,
+  type SecretCipher,
+} from '@majarra/core';
+import {
+  BusyError,
+  createDefaultHandlers,
+  NotFoundError,
+  NotImplementedError,
+  SecretUnavailableError,
+} from '../src/handlers.js';
 
 describe('createDefaultHandlers without a store', () => {
   const handlers = createDefaultHandlers({ appVersion: '0.0.0' });
@@ -457,5 +471,106 @@ describe('settings.getLocale / settings.setLocale (D21)', () => {
       expect(saved).toBe('en');
       await expect(handlers['settings.getLocale']({})).resolves.toEqual({ locale: 'en' });
     }
+  });
+});
+
+describe('secret.* (P0-B5)', () => {
+  const VALUE = 'sk-live-handler-NEVER-ECHO';
+  const xor: SecretCipher = {
+    isAvailable: () => true,
+    encrypt: (p) => Buffer.from(Buffer.from(p, 'utf8').map((b) => b ^ 0x33)),
+    decrypt: (b) => Buffer.from(b.map((x) => x ^ 0x33)).toString('utf8'),
+  };
+  let db: DatabaseSync;
+  beforeEach(() => {
+    db = openDatabase(':memory:');
+    runMigrations(db);
+  });
+  afterEach(() => db.close());
+
+  it('are not implemented without a secret store', async () => {
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0' });
+    await expect(handlers['secret.list']({})).rejects.toBeInstanceOf(NotImplementedError);
+    await expect(handlers['secret.put']({ label: 'a', value: VALUE })).rejects.toBeInstanceOf(NotImplementedError);
+  });
+
+  it('put, has, list and delete by label; responses carry no value', async () => {
+    const secrets = new SecretStore({ db, cipher: xor });
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', secrets });
+    const responses = [
+      await handlers['secret.put']({ label: 'openai', value: VALUE }),
+      await handlers['secret.has']({ label: 'openai' }),
+      await handlers['secret.list']({}),
+      await handlers['secret.delete']({ label: 'openai' }),
+      await handlers['secret.has']({ label: 'openai' }),
+      await handlers['secret.delete']({ label: 'openai' }),
+    ];
+    expect(responses).toEqual([
+      { ok: true },
+      { exists: true },
+      { labels: ['openai'] },
+      { deleted: true },
+      { exists: false },
+      { deleted: false },
+    ]);
+    expect(JSON.stringify(responses)).not.toContain(VALUE);
+  });
+
+  it('stores the value so main can read it back, without exposing get as a channel', async () => {
+    const secrets = new SecretStore({ db, cipher: xor });
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', secrets });
+    await handlers['secret.put']({ label: 'openai', value: VALUE });
+    expect(secrets.get('openai')).toBe(VALUE);
+    expect(Object.keys(handlers).filter((c) => c.startsWith('secret.')).sort()).toEqual([
+      'secret.delete',
+      'secret.has',
+      'secret.list',
+      'secret.put',
+    ]);
+  });
+
+  it('refuses put with SecretUnavailableError when OS encryption is missing', async () => {
+    const secrets = new SecretStore({ db, cipher: { ...xor, isAvailable: () => false } });
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', secrets });
+    await expect(handlers['secret.put']({ label: 'openai', value: VALUE })).rejects.toBeInstanceOf(
+      SecretUnavailableError,
+    );
+    await expect(handlers['secret.list']({})).resolves.toEqual({ labels: [] });
+  });
+
+  it('hands main a bare error with no value and no cause when the cipher fails', async () => {
+    const cipher: SecretCipher = {
+      ...xor,
+      encrypt: () => {
+        throw new Error(`keychain said no to ${VALUE}`);
+      },
+    };
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', secrets: new SecretStore({ db, cipher }) });
+    const error = await handlers['secret.put']({ label: 'openai', value: VALUE }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(Error);
+    expect(String(error)).not.toContain(VALUE);
+    expect((error as Error).cause).toBeUndefined();
+    expect(JSON.stringify(error)).not.toContain(VALUE);
+  });
+
+  it('a store that throws something unexpected still leaks nothing', async () => {
+    const secrets = {
+      put: () => {
+        throw new Error(`raw ${VALUE}`);
+      },
+      has: () => false,
+      delete: () => false,
+      list: () => [],
+    };
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', secrets });
+    const error = await handlers['secret.put']({ label: 'openai', value: VALUE }).catch((e: unknown) => e);
+    expect(String(error)).not.toContain(VALUE);
+    expect((error as Error).cause).toBeUndefined();
+  });
+
+  it('passes on only labels that match the pattern from list', async () => {
+    const secrets = { put: () => {}, has: () => false, delete: () => false, list: () => ['openai', VALUE, 'Bad'] };
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', secrets });
+    await expect(handlers['secret.list']({})).resolves.toEqual({ labels: ['openai'] });
   });
 });

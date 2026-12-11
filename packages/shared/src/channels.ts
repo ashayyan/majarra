@@ -17,6 +17,10 @@ export const IPC_CHANNEL_NAMES = Object.freeze([
   'approval.listPending',
   'run.stopAll',
   'run.cancel',
+  'secret.put',
+  'secret.delete',
+  'secret.list',
+  'secret.has',
 ] as const);
 
 export type IpcChannelName = (typeof IPC_CHANNEL_NAMES)[number];

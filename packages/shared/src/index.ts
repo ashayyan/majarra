@@ -83,3 +83,20 @@ export {
 } from './approval.js';
 
 export { LOCALES, localeSchema, type Locale, type LocaleResponse } from './settings.js';
+
+export {
+  MAX_SECRET_VALUE_BYTES,
+  SECRET_CHANNELS,
+  SECRET_LABEL_PATTERN,
+  isSecretLabel,
+  secretLabelSchema,
+  secretRequestSchemas,
+  secretResponseSchemas,
+  secretValueSchema,
+  utf8Length,
+  type SecretChannel,
+  type SecretDeleteResponse,
+  type SecretHasResponse,
+  type SecretListResponse,
+  type SecretPutResponse,
+} from './secret.js';

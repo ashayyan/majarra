@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { MAX_CLIPBOARD_TEXT, type IpcChannelName } from './channels.js';
+import { secretRequestSchemas } from './secret.js';
 import { localeSchema } from './settings.js';
 import type { IpcResponses } from './thread.js';
 
@@ -49,6 +50,9 @@ export const ipcRequestSchemas = {
   // Esc in a thread (P1-B7): cancel that thread's running turn. The renderer knows the thread,
   // not always the run (a reply may not have streamed its first event yet).
   'run.cancel': z.strictObject({ threadId }),
+  // Secret store (P0-B5): save, delete, list and check by label. Nothing reads a value back over
+  // IPC; secret.put's value is never logged (issues carry paths and codes only).
+  ...secretRequestSchemas,
 } as const satisfies Record<IpcChannelName, z.ZodType>;
 
 // Fails to compile if a schema exists for a name that channels.ts does not list.

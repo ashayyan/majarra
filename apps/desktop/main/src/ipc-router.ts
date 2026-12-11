@@ -18,6 +18,7 @@ export type IpcResponseErrorCode =
   | 'NOT_IMPLEMENTED'
   | 'NOT_FOUND'
   | 'BUSY'
+  | 'SECRET_STORE_UNAVAILABLE'
   | 'INTERNAL';
 
 export type IpcResponse =
@@ -39,6 +40,14 @@ export class BusyError extends Error {
   constructor() {
     super('Busy');
     this.name = 'BusyError';
+  }
+}
+
+/** Thrown by secret.* handlers when OS encryption is missing, so nothing can be stored (P0-B5). */
+export class SecretUnavailableError extends Error {
+  constructor() {
+    super('Secure storage is not available');
+    this.name = 'SecretUnavailableError';
   }
 }
 
@@ -81,6 +90,12 @@ export function createIpcDispatcher(handlers: IpcHandlers, options: DispatcherOp
       }
       if (error instanceof BusyError) {
         return { ok: false, error: { code: 'BUSY', message: 'A reply is still running' } };
+      }
+      if (error instanceof SecretUnavailableError) {
+        return {
+          ok: false,
+          error: { code: 'SECRET_STORE_UNAVAILABLE', message: 'Secure storage is not available on this device' },
+        };
       }
       options.onError?.(parsed.channel, error);
       return { ok: false, error: { code: 'INTERNAL', message: 'Request failed' } };

@@ -1,5 +1,11 @@
 import type { EngineDetectResult } from './engine.js';
 import type { ApprovalListPendingResponse } from './approval.js';
+import type {
+  SecretDeleteResponse,
+  SecretHasResponse,
+  SecretListResponse,
+  SecretPutResponse,
+} from './secret.js';
 import type { LocaleResponse } from './settings.js';
 
 /** Response shapes for the thread.* IPC channels. Timestamps are ISO 8601 UTC. */
@@ -73,4 +79,8 @@ export interface IpcResponses {
   'approval.listPending': ApprovalListPendingResponse;
   'run.stopAll': StopAllResponse;
   'run.cancel': CancelRunResponse;
+  'secret.put': SecretPutResponse;
+  'secret.delete': SecretDeleteResponse;
+  'secret.list': SecretListResponse;
+  'secret.has': SecretHasResponse;
 }

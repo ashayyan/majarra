@@ -1,20 +1,32 @@
 import {
   ApprovalNotFoundError,
+  SecretStoreError,
   ThreadBusyError,
   ThreadNotFoundError,
   type Orchestrator,
+  type SecretStore,
   type ThreadStore,
 } from '@majarra/core';
 import {
   engineDetectSchema,
+  isSecretLabel,
   pendingApprovalSchema,
   type EngineDetectResult,
   type PendingApproval,
 } from '@majarra/shared';
-import { BusyError, NotFoundError, NotImplementedError, type IpcHandlers } from './ipc-router.js';
+import {
+  BusyError,
+  NotFoundError,
+  NotImplementedError,
+  SecretUnavailableError,
+  type IpcHandlers,
+} from './ipc-router.js';
 import type { LocaleSettings } from './locale.js';
 
-export { BusyError, NotFoundError, NotImplementedError };
+export { BusyError, NotFoundError, NotImplementedError, SecretUnavailableError };
+
+/** What the secret.* handlers may use. No get: values never leave main over IPC (P0-B5). */
+export type SecretsForIpc = Pick<SecretStore, 'put' | 'has' | 'delete' | 'list'>;
 
 export interface HandlerContext {
   appVersion: string;
@@ -31,6 +43,53 @@ export interface HandlerContext {
    * path and prove the CI speed budget fails. main.ts passes it only when __MAJARRA_E2E__.
    */
   beforePaintReport?: (() => Promise<void>) | undefined;
+  /** The secret store (P0-B5). Without it, secret.* answer NOT_IMPLEMENTED. */
+  secrets?: SecretsForIpc;
+}
+
+/**
+ * Run a secret store call for IPC. Missing OS encryption becomes SECRET_STORE_UNAVAILABLE; any
+ * other failure becomes a bare Error with no message from below and no cause, so main's error
+ * sink can never be handed a put value (a cipher's own error text is not trusted).
+ */
+function secretCall<T>(fn: () => T): T {
+  try {
+    return fn();
+  } catch (error) {
+    throw redactSecretError(error);
+  }
+}
+
+/** The original error is dropped on purpose, cause included: its text is not trusted. */
+function redactSecretError(error: unknown): Error {
+  if (error instanceof SecretStoreError && error.code === 'SECRET_STORE_UNAVAILABLE') {
+    return new SecretUnavailableError();
+  }
+  return new Error(`Secret store failed: ${error instanceof SecretStoreError ? error.code : 'UNEXPECTED'}`);
+}
+
+function secretHandlers(
+  secrets: SecretsForIpc | undefined,
+  notYet: (channel: string) => () => Promise<never>,
+): Pick<IpcHandlers, 'secret.put' | 'secret.delete' | 'secret.list' | 'secret.has'> {
+  if (!secrets) {
+    return {
+      'secret.put': notYet('secret.put'),
+      'secret.delete': notYet('secret.delete'),
+      'secret.list': notYet('secret.list'),
+      'secret.has': notYet('secret.has'),
+    };
+  }
+  return {
+    'secret.put': async ({ label, value }) => {
+      secretCall(() => secrets.put(label, value));
+      return { ok: true };
+    },
+    'secret.delete': async ({ label }) => ({ deleted: secretCall(() => secrets.delete(label)) }),
+    // Labels only, and only ones that match the pattern, so nothing else can pose as a label.
+    'secret.list': async () => ({ labels: secretCall(() => secrets.list()).filter((l) => isSecretLabel(l)) }),
+    'secret.has': async ({ label }) => ({ exists: secretCall(() => secrets.has(label)) }),
+  };
 }
 
 /** Only state and version cross to the renderer, whatever the detector returned. */
@@ -92,9 +151,12 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     cancelled: orch ? orch.cancelThread(threadId) : false,
   });
 
+  const secret = secretHandlers(ctx.secrets, notYet);
+
   const threads = ctx.threads;
   if (!threads) {
     return {
+      ...secret,
       'app.ping': ping,
       'engine.detect': detect,
       'settings.getLocale': getLocale,
@@ -152,6 +214,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       }
     : notYet('approval.listPending');
   return {
+    ...secret,
     'app.ping': ping,
     'engine.detect': detect,
     'settings.getLocale': getLocale,

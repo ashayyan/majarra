@@ -81,7 +81,7 @@ none either, but needs an account, routes OAuth through its own domain and sends
   (pending|approved|denied|done|error), `approval`, `usage_event`, `usage_daily`,
   `memory` (scope user|bot, text, source, superseded_by, FTS5), `job` (schedule,
   instructions, next_run_at), `vault_index` (label, kind, site; values only in encrypted
-  blobs), `audit_entry` (append-only, secrets redacted).
+  blobs, in `vault`), `audit_entry` (append-only, secrets redacted).
 - **Secrets:** Electron `safeStorage` (Windows DPAPI) encrypts API keys and saved site logins;
   only the main process decrypts; values never reach the renderer, logs or telemetry.
   Subscription tokens stay inside provider CLIs; we never read them.

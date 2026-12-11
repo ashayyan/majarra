@@ -48,9 +48,9 @@ describe('migration 4: usage run index', () => {
     const db = openDatabase(':memory:');
     runMigrations(db, MIGRATIONS.slice(0, 3));
     insertUsage(db, 'old', 'result');
-    expect(runMigrations(db)).toEqual([4]);
+    expect(runMigrations(db, MIGRATIONS.slice(0, 4))).toEqual([4]);
     expect(db.prepare('SELECT id FROM usage_event').all()).toEqual([{ id: 'old' }]);
-    expect(migrateDown(db, 3)).toEqual([4]);
+    expect(migrateDown(db, 3, MIGRATIONS.slice(0, 4))).toEqual([4]);
     expect(currentVersion(db)).toBe(3);
     expect(indexes(db)).not.toContain('usage_event_run_source');
     expect(db.prepare('SELECT id FROM usage_event').all()).toEqual([{ id: 'old' }]);

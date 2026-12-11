@@ -80,3 +80,10 @@ export {
   type BackgroundScheduler,
 } from './background/background-queue.js';
 export * from './store/index.js';
+export {
+  SecretStore,
+  SecretStoreError,
+  type SecretCipher,
+  type SecretStoreErrorCode,
+  type SecretStoreOptions,
+} from './secrets/secret-store.js';

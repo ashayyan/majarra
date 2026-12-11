@@ -1,5 +1,7 @@
 import {
   BRIDGE_CHANNELS,
+  MAX_SECRET_VALUE_BYTES,
+  SECRET_LABEL_PATTERN,
   type BridgeChannel,
   type MajarraBridge,
   type PendingApproval,
@@ -266,6 +268,16 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     Object.keys(payload).length === keys.length &&
     keys.every((k) => Object.hasOwn(payload, k));
 
+  const isLabel = (v: unknown): v is string => typeof v === 'string' && SECRET_LABEL_PATTERN.test(v);
+  const isSecretValue = (v: unknown): v is string =>
+    typeof v === 'string' && v.length > 0 && new TextEncoder().encode(v).byteLength <= MAX_SECRET_VALUE_BYTES;
+  /** Labels only: like main, the mock never answers with a value, so it does not keep one. */
+  const secretLabels = new Set<string>();
+  const badSecret = (channel: string) => ({
+    ok: false,
+    error: { code: 'INVALID_PAYLOAD', message: `Invalid payload for ${channel}` },
+  });
+
   const painted = new Set<string>();
   const invoke = async (channel: BridgeChannel, payload: unknown) => {
     if (!(BRIDGE_CHANNELS as readonly string[]).includes(channel)) {
@@ -387,6 +399,25 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         const { threadId } = payload as { threadId: string };
         const runId = [...live].find(([, r]) => r.threadId === threadId)?.[0];
         return { ok: true, data: { cancelled: runId !== undefined && cancelRun(runId) } };
+      }
+      case 'secret.put': {
+        const p = payload as { label?: unknown; value?: unknown };
+        if (!hasKeys(payload, ['label', 'value']) || !isLabel(p.label) || !isSecretValue(p.value)) {
+          return badSecret(channel);
+        }
+        secretLabels.add(p.label);
+        return { ok: true, data: { ok: true } };
+      }
+      case 'secret.delete':
+      case 'secret.has': {
+        const label = (payload as { label?: unknown } | null)?.label;
+        if (!hasKeys(payload, ['label']) || !isLabel(label)) return badSecret(channel);
+        if (channel === 'secret.has') return { ok: true, data: { exists: secretLabels.has(label) } };
+        return { ok: true, data: { deleted: secretLabels.delete(label) } };
+      }
+      case 'secret.list': {
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        return { ok: true, data: { labels: [...secretLabels].sort() } };
       }
     }
   };

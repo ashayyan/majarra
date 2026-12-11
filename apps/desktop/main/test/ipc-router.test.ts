@@ -4,6 +4,7 @@ import {
   BusyError,
   NotFoundError,
   NotImplementedError,
+  SecretUnavailableError,
   createIpcDispatcher,
   registerIpcHandlers,
   type IpcHandlers,
@@ -33,6 +34,10 @@ function makeHandlers(): IpcHandlers {
     'approval.listPending': vi.fn(async () => ({ approvals: [] })),
     'run.stopAll': vi.fn(async () => ({ stopped: 0 })),
     'run.cancel': vi.fn(async () => ({ cancelled: false })),
+    'secret.put': vi.fn(async () => ({ ok: true as const })),
+    'secret.delete': vi.fn(async () => ({ deleted: false })),
+    'secret.list': vi.fn(async () => ({ labels: [] })),
+    'secret.has': vi.fn(async () => ({ exists: false })),
   };
 }
 
@@ -109,6 +114,31 @@ describe('createIpcDispatcher', () => {
     const res = await createIpcDispatcher(handlers)('thread.send', { threadId: id, text: 'hi' });
     expect(res).toEqual({ ok: false, error: { code: 'NOT_FOUND', message: 'Not found' } });
     expect(JSON.stringify(res)).not.toContain(id);
+  });
+
+  it('reports SECRET_STORE_UNAVAILABLE when OS encryption is missing (P0-B5)', async () => {
+    const handlers = makeHandlers();
+    handlers['secret.put'] = vi.fn(async () => {
+      throw new SecretUnavailableError();
+    });
+    const onError = vi.fn();
+    const res = await createIpcDispatcher(handlers, { onError })('secret.put', { label: 'openai', value: 'sk-1' });
+    expect(res).toEqual({
+      ok: false,
+      error: { code: 'SECRET_STORE_UNAVAILABLE', message: 'Secure storage is not available on this device' },
+    });
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it('never echoes or hands on a secret.put value it rejects (P0-B5)', async () => {
+    const handlers = makeHandlers();
+    const onError = vi.fn();
+    const value = 'sk-live-NEVER-ECHO';
+    const res = await createIpcDispatcher(handlers, { onError })('secret.put', { label: 'BAD', value });
+    expect(res).toMatchObject({ ok: false, error: { code: 'INVALID_PAYLOAD' } });
+    expect(JSON.stringify(res)).not.toContain(value);
+    expect(handlers['secret.put']).not.toHaveBeenCalled();
+    expect(onError).not.toHaveBeenCalled();
   });
 
   it('reports BUSY when the thread already has a live run', async () => {

@@ -15,6 +15,7 @@ import path from 'node:path';
 import {
   BackgroundQueue,
   Orchestrator,
+  SecretStore,
   detectInstalledClaude,
   resolveClaudeCommand,
   startMcpBridge,
@@ -38,6 +39,7 @@ import {
   rendererResponse,
 } from './load-failure.js';
 import { openLocaleSettings } from './locale.js';
+import { createSafeStorageCipher } from './safe-storage-cipher.js';
 import { createStartupLogger, type Logger } from './log.js';
 import { openAppStore, type AppStore } from './store.js';
 import {
@@ -238,6 +240,8 @@ if (!app.requestSingleInstanceLock()) {
           locale: openLocaleSettings(app.getPath('userData'), () => app.getPreferredSystemLanguages()),
           // P1.5-Q1: a seeded slow paint path for the CI speed budget; E2E builds only.
           beforePaintReport: __MAJARRA_E2E__ ? createE2ePaintDelay(process.env, log) : undefined,
+          // P0-B5: API keys under safeStorage; no channel reads a value back.
+          secrets: new SecretStore({ db: store.db, cipher: createSafeStorageCipher() }),
         }),
       ),
       isTrustedSender,

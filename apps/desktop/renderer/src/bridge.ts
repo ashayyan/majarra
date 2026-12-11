@@ -23,7 +23,15 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'approval.listPending',
   'run.stopAll',
   'run.cancel',
+  'secret.put',
+  'secret.delete',
+  'secret.list',
+  'secret.has',
 ] as const);
+
+/** Mirrors SECRET_LABEL_PATTERN and MAX_SECRET_VALUE_BYTES in packages/shared/src/secret.ts. */
+export const SECRET_LABEL_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/;
+export const MAX_SECRET_VALUE_BYTES = 8192;
 
 export type BridgeChannel = (typeof BRIDGE_CHANNELS)[number];
 
@@ -53,6 +61,18 @@ export interface BridgeRequests {
    * again after a thread switch or reload. Resolves { approvals: PendingApproval[] }.
    */
   'approval.listPending': { threadId: string };
+  /**
+   * Secret store (P0-B5): save an API key under a label. Resolves { ok: true }, or the error
+   * SECRET_STORE_UNAVAILABLE when the device has no OS encryption. There is no channel that reads
+   * a value back: has, list and delete work by label only.
+   */
+  'secret.put': { label: string; value: string };
+  /** Resolves { deleted }. */
+  'secret.delete': { label: string };
+  /** Resolves { labels }, sorted. Never values. */
+  'secret.list': Record<string, never>;
+  /** Resolves { exists }. */
+  'secret.has': { label: string };
 }
 
 /** Same shape as PendingApproval in @majarra/shared: the approval_request fields a card shows. */

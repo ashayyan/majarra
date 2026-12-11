@@ -83,6 +83,18 @@ describe('schema v1', () => {
     for (const col of cols) expect(col).not.toMatch(/value|secret|password|token|key$/i);
   });
 
+  it('keeps vault ciphertext as a non-empty blob tied to its vault_index row (P0-B5)', () => {
+    expect(columns('vault')).toEqual(['id', 'ciphertext', 'updated_at']);
+    db.prepare("INSERT INTO vault_index (id, label, kind, created_at) VALUES ('v1', 'openai', 'api_key', ?)").run(now);
+    const insert = db.prepare('INSERT INTO vault (id, ciphertext, updated_at) VALUES (?, ?, ?)');
+    expect(() => insert.run('missing', Buffer.from('x'), now)).toThrow(/FOREIGN KEY/);
+    expect(() => insert.run('v1', Buffer.alloc(0), now)).toThrow(/CHECK/);
+    expect(() => insert.run('v1', 'text, not a blob', now)).toThrow();
+    insert.run('v1', Buffer.from('cipher'), now);
+    db.exec("DELETE FROM vault_index WHERE id = 'v1'");
+    expect(db.prepare('SELECT COUNT(*) AS n FROM vault').get()).toEqual({ n: 0 });
+  });
+
   it('makes audit_entry append-only', () => {
     db.prepare('INSERT INTO audit_entry (at, actor, action) VALUES (?, ?, ?)').run(now, 'user', 'bot.create');
     expect(() => db.exec("UPDATE audit_entry SET action = 'tampered'")).toThrow(/append-only/);

@@ -59,7 +59,7 @@ describe('getBridge', () => {
 });
 
 describe('mock bridge', () => {
-  it('exposes the same fourteen channels as the preload', () => {
+  it('exposes the same eighteen channels as the preload', () => {
     expect([...createMockBridge().channels]).toEqual([
       'app.ping',
       'engine.detect',
@@ -75,7 +75,47 @@ describe('mock bridge', () => {
       'approval.listPending',
       'run.stopAll',
       'run.cancel',
+      'secret.put',
+      'secret.delete',
+      'secret.list',
+      'secret.has',
     ]);
+  });
+
+  it('secret.* store by label and never answer with a value, like main (P0-B5)', async () => {
+    const bridge = createMockBridge();
+    const value = 'sk-mock-NEVER-ECHO';
+    const answers = [
+      await bridge.invoke('secret.put', { label: 'openai', value }),
+      await bridge.invoke('secret.has', { label: 'openai' }),
+      await bridge.invoke('secret.list', {}),
+      await bridge.invoke('secret.delete', { label: 'openai' }),
+      await bridge.invoke('secret.has', { label: 'openai' }),
+    ];
+    expect(answers).toEqual([
+      { ok: true, data: { ok: true } },
+      { ok: true, data: { exists: true } },
+      { ok: true, data: { labels: ['openai'] } },
+      { ok: true, data: { deleted: true } },
+      { ok: true, data: { exists: false } },
+    ]);
+    expect(JSON.stringify(answers)).not.toContain(value);
+    for (const payload of [
+      { label: 'Bad Label', value },
+      { label: 'openai', value: '' },
+      { label: 'openai', value: 'x'.repeat(8193) },
+      { label: 'openai', value, extra: 1 },
+    ]) {
+      // Some of these break the request type on purpose, as a misbehaving renderer could.
+      const res = await bridge.invoke('secret.put', payload as unknown as { label: string; value: string });
+      expect(res).toMatchObject({ ok: false, error: { code: 'INVALID_PAYLOAD' } });
+      expect(JSON.stringify(res)).not.toContain(value);
+    }
+    // @ts-expect-error: there is no way to read a value back
+    await expect(bridge.invoke('secret.get', { label: 'openai' })).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'UNKNOWN_CHANNEL' },
+    });
   });
 
   it('run.stopAll ends every live mock run as cancelled and takes no arguments, like main (P1-B7)', async () => {
