@@ -8,7 +8,7 @@
  */
 import { performance } from 'node:perf_hooks';
 import type { DatabaseSync } from 'node:sqlite';
-import type { EngineEvent, EngineInput } from '@majarra/shared';
+import type { EngineEvent } from '@majarra/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { EngineAdapter, EngineRunRequest } from '../../src/engines/types.js';
 import { HISTORY_MESSAGE_LIMIT, Orchestrator } from '../../src/orchestrator/orchestrator.js';
@@ -26,16 +26,15 @@ class InstantEngine implements EngineAdapter {
   readonly contextChars: number[] = [];
   readonly historyTurns: number[] = [];
   detect = () => Promise.resolve({ state: 'ready' as const, version: 'instant' });
-  send = (_runId: string, _input: EngineInput): Promise<void> => Promise.resolve();
+  send = (): Promise<void> => Promise.resolve();
   async *start(request: EngineRunRequest): AsyncGenerator<EngineEvent> {
     const history = request.history ?? [];
     this.historyTurns.push(history.length);
     this.contextChars.push(request.prompt.length + history.reduce((n, h) => n + h.text.length, 0));
-    let seq = 0;
     const runId = request.runId;
-    for (let i = 0; i < CHUNKS; i++) yield { runId, seq: seq++, type: 'text_delta', text: REPLY_CHUNK };
-    yield { runId, seq: seq++, type: 'usage', inputTokens: 100, outputTokens: 40 };
-    yield { runId, seq: seq++, type: 'result', status: 'completed' };
+    for (let i = 0; i < CHUNKS; i++) yield { runId, seq: i, type: 'text_delta', text: REPLY_CHUNK };
+    yield { runId, seq: CHUNKS, type: 'usage', inputTokens: 100, outputTokens: 40 };
+    yield { runId, seq: CHUNKS + 1, type: 'result', status: 'completed' };
   }
 }
 
@@ -79,6 +78,8 @@ describe('harness overhead (D27)', () => {
     const turnChars = prompt.length + replyChars;
     const lastContext = engine.contextChars.at(-1) ?? 0;
 
+    // The printed table is the benchmark's output (docs/bench/harness-overhead.md).
+    // eslint-disable-next-line no-console
     console.log(
       [
         `harness overhead, ${TURNS} turns on one thread (${process.platform} ${process.arch}, node ${process.versions.node})`,
