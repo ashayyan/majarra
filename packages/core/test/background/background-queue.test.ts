@@ -583,6 +583,8 @@ describe('BackgroundQueue: reply latency', () => {
     // No queued job started while the replies ran.
     expect(bg.requests).toHaveLength(1);
     const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[1] ?? 0;
-    expect(median(loaded) - median(baseline)).toBeLessThan(25);
+    // The failure this guards is a reply waiting on the job, which runs ~1 s here. Timers tick
+    // every ~15.6 ms on Windows, so a tighter bound only measures timer noise (29.7 ms seen on CI).
+    expect(median(loaded) - median(baseline)).toBeLessThan(100);
   });
 });
