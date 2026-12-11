@@ -76,6 +76,7 @@ function makeHandlers(): IpcHandlers {
       throw new RoomRuleError('ROOM_LEAD_NOT_MEMBER');
     }),
     'room.delete': vi.fn(async () => ({ deleted: true as const, archived: true })),
+    'audit.list': vi.fn(async () => ({ events: [], hasMore: false })),
   };
 }
 
@@ -127,6 +128,16 @@ describe('createIpcDispatcher', () => {
     expect(handlers['room.get']).not.toHaveBeenCalled();
     expect(handlers['room.delete']).not.toHaveBeenCalled();
     expect(handlers['room.list']).not.toHaveBeenCalled();
+  });
+
+  it('validates audit.list payloads before the log is read (P4-B3)', async () => {
+    const handlers = makeHandlers();
+    const dispatch = createIpcDispatcher(handlers);
+    await expect(dispatch('audit.list', { limit: 20 })).resolves.toEqual({ ok: true, data: { events: [], hasMore: false } });
+    for (const payload of [{}, { limit: 0 }, { limit: 500 }, { limit: 5, before: 0 }, { limit: 5, kind: 'tool_call' }]) {
+      await expect(dispatch('audit.list', payload)).resolves.toMatchObject({ ok: false, error: { code: 'INVALID_PAYLOAD' } });
+    }
+    expect(handlers['audit.list']).toHaveBeenCalledTimes(1);
   });
 
   it('validates usage.* payloads before the ledger sees them (P1-B5)', async () => {

@@ -39,6 +39,7 @@ export const IPC_CHANNEL_NAMES = Object.freeze([
   'room.create',
   'room.update',
   'room.delete',
+  'audit.list',
 ] as const);
 
 export type IpcChannelName = (typeof IPC_CHANNEL_NAMES)[number];

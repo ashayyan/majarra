@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DatabaseSync } from 'node:sqlite';
 import { openDatabase, runMigrations } from '../../src/store/index.js';
 import { SecretStore, SecretStoreError, type SecretCipher } from '../../src/secrets/secret-store.js';
@@ -160,5 +160,29 @@ describe('SecretStore (P0-B5)', () => {
       expect((error as Error).cause).toBeUndefined();
     }
     expect(store.has('openai')).toBe(false);
+  });
+  it('knownValues (P4-B3) lists the current values for redaction, kept in step with put and delete', () => {
+    const cipher = fakeCipher();
+    new SecretStore({ db, cipher }).put('first', 'first-value');
+    const decrypt = vi.spyOn(cipher, 'decrypt');
+    const store = new SecretStore({ db, cipher });
+    expect(store.knownValues()).toEqual(['first-value']);
+    store.put('openai', SECRET);
+    store.put('openai', `${SECRET}-2`);
+    expect([...store.knownValues()].sort()).toEqual(['first-value', `${SECRET}-2`]);
+    store.delete('first');
+    expect(store.knownValues()).toEqual([`${SECRET}-2`]);
+    // Loaded once, then kept up to date in memory: no decrypt per call.
+    expect(decrypt).toHaveBeenCalledTimes(1);
+  });
+
+  it('knownValues is empty, never throwing, when encryption is unavailable or a blob is bad', () => {
+    new SecretStore({ db, cipher: fakeCipher() }).put('openai', SECRET);
+    expect(new SecretStore({ db, cipher: fakeCipher(false) }).knownValues()).toEqual([]);
+    new SecretStore({ db, cipher: fakeCipher() }).put('other', 'other-value');
+    db.prepare("UPDATE vault SET ciphertext = ? WHERE id = (SELECT id FROM vault_index WHERE label = 'openai')").run(
+      Buffer.from('garbage'),
+    );
+    expect(new SecretStore({ db, cipher: fakeCipher() }).knownValues()).toEqual(['other-value']);
   });
 });

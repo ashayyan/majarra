@@ -2,6 +2,7 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { createRedactor } from '@majarra/core';
 import { DB_FILE_NAME, openAppStore, seedStarterTeam } from '../src/store.js';
 
 const dirs: string[] = [];
@@ -27,6 +28,20 @@ describe('openAppStore', () => {
     // The orchestrator writes run and usage rows through the same connection.
     expect(again.db.prepare('SELECT COUNT(*) AS n FROM run').get()).toEqual({ n: 0 });
     again.close();
+  });
+
+  it('hands tool.get its input redacted with the given redactor (P4-B3)', () => {
+    const vault = `vault-only/${'Qm9vbXNoYWth'}+value=`;
+    const store = openAppStore(tempDir(), { redactor: createRedactor(() => [vault]) });
+    const thread = store.threads.create({ title: 't' });
+    store.db.prepare("INSERT INTO run (id, thread_id, engine, status, started_at) VALUES ('r', ?, 'fake', 'done', 'x')").run(thread.id);
+    store.db
+      .prepare("INSERT INTO tool_run (id, run_id, tool, input_json, status, created_at, updated_at) VALUES ('t1', 'r', 'Bash', ?, 'done', 'x', 'x')")
+      .run(JSON.stringify({ command: `deploy ${vault}` }));
+    const detail = store.threads.toolDetail('t1');
+    expect(detail?.input).not.toContain(vault);
+    expect(detail?.input).toContain('deploy ‹secret:vault›');
+    store.close();
   });
 
   it('creates the data folder when it does not exist yet', () => {

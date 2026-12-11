@@ -11,6 +11,7 @@ import {
   type RunStop,
   type ThreadMessage,
 } from '@majarra/shared';
+import type { AuditLog } from '../audit/audit-log.js';
 import type { BackgroundScheduler } from '../background/background-queue.js';
 import type { RecoveryContextSource } from '../context/context-budgeter.js';
 import { buildRecoveryPrompt } from '../engines/recovery-prompt.js';
@@ -20,6 +21,7 @@ import { SpendingCapReachedError, type SpendingCapSource } from '../ledger/spend
 import { resolveApprovalLevel } from '../policy/approval-policy.js';
 import { PolicyEngine, type ApprovalChoice, type ApprovalOutcome } from '../policy/policy-engine.js';
 import { routeRoomMessage } from '../rooms/mentions.js';
+import { patternRedactor, type Redactor } from '../secrets/redact.js';
 import { RoomConversation, buildRoomCatchUp, roomMemberInstructions, unseenTurns } from '../rooms/room-view.js';
 import type { ThreadBotConfig } from '../store/bots.js';
 import type { RoomMemberConfig, RoomRouting } from '../store/rooms.js';
@@ -40,6 +42,11 @@ const PAINT_WINDOW_RUNS = 64;
  * the frame to close, so a fast stream costs about one write and one IPC send per frame.
  */
 export const DELTA_FRAME_MS = 24;
+
+/** Longest error message an error event carries (the event schema's cap). */
+const MAX_ERROR_MESSAGE = 2_000;
+
+const cutText = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 
 /** A frame is closed early once it holds this much text, well under the event schema's cap. */
 const MAX_FRAME_CHARS = 16_000;
@@ -159,6 +166,14 @@ export interface OrchestratorOptions {
    * just_do_it a call naming any path outside them always asks. Absent: every path is outside.
    */
   workspaceDirs?: readonly string[];
+  /**
+   * Masks secrets (P4-B3) in tool inputs before tool_run stores them, and in what run events
+   * carry to the renderer besides reply text: tool_call input, approval summaries, error messages.
+   * Default: token shapes only; main adds the SecretStore's values.
+   */
+  redactor?: Redactor;
+  /** Audit log (P4-B3): tool calls, approval decisions and run stops. Absent: nothing is audited. */
+  audit?: AuditLog;
 }
 
 export interface StartedRun {
@@ -277,6 +292,8 @@ export class Orchestrator {
   readonly #budget: BotBudgetSource | undefined;
   readonly #caps: SpendingCapSource | undefined;
   readonly #workspaceDirs: readonly string[];
+  readonly #redactor: Redactor;
+  readonly #audit: AuditLog | undefined;
 
   constructor(options: OrchestratorOptions) {
     this.#db = options.db;
@@ -299,11 +316,15 @@ export class Orchestrator {
     this.#roomFor = options.roomFor;
     this.#workspaceDirs = [...(options.workspaceDirs ?? [])];
     this.#rooms = new RoomConversation(options.db);
+    this.#redactor = options.redactor ?? patternRedactor;
+    this.#audit = options.audit;
     this.#policy = new PolicyEngine({
       db: this.#db,
       send: (runId, input) => this.#engine.send(runId, input),
       now: this.#now,
       newId: this.#newId,
+      redactor: this.#redactor,
+      ...(options.audit !== undefined && { audit: options.audit }),
       ...(options.approvalTimeoutMs !== undefined && { timeoutMs: options.approvalTimeoutMs }),
     });
   }
@@ -672,6 +693,7 @@ export class Orchestrator {
       }),
     ]);
     clearTimeout(timer);
+    this.#audit?.record({ kind: 'run_stop', summary: `kill switch: ${runs.length} running` });
     return { stopped: runs.length };
   }
 
@@ -742,9 +764,10 @@ export class Orchestrator {
         // Store already gone.
       }
       try {
-        this.#db
+        const r = this.#db
           .prepare("UPDATE run SET status = 'cancelled', ended_at = ? WHERE id = ? AND status = 'running'")
           .run(this.#stamp(), runId);
+        if (Number(r.changes) > 0) this.#audit?.record({ kind: 'run_stop', runId, summary: 'cancelled: app quit' });
       } catch {
         // Store already gone: nothing left to record.
       }
@@ -1022,18 +1045,25 @@ export class Orchestrator {
           }
           case 'error':
             this.#finish(runId, 'error', event.code, speed, guard?.stop ?? null);
+            // An engine's message may quote stderr; it leaves main redacted (P4-B3).
+            event = { ...event, message: cutText(this.#redactor.text(event.message), MAX_ERROR_MESSAGE) };
             break;
-          case 'tool_call':
+          case 'tool_call': {
             this.#policy.recordToolCall(runId, event);
+            // The renderer sees the input as stored: redacted (P4-B3).
+            const input = this.#policy.redactInput(event.input);
+            event = { ...event, input };
             break;
+          }
           case 'approval_request': {
             // Judged by the run's approval level (P2-B8). An ask is registered before the
             // renderer sees it, so an instant decision finds it pending; the renderer gets our
-            // approval id, never the engine's (engines may reuse theirs). An allow (just_do_it
-            // only) is recorded and already sent to the engine: no card.
+            // approval id, never the engine's (engines may reuse theirs), and the summary
+            // redacted (P4-B3). An allow (just_do_it only) is recorded, audited and already sent
+            // to the engine: no card.
             const review = await this.#policy.review(runId, event);
             if (review.verdict.action === 'allow') continue;
-            event = { ...event, approvalId: review.approvalId };
+            event = { ...event, approvalId: review.approvalId, summary: this.#policy.redactSummary(event.summary) };
             break;
           }
         }
@@ -1077,6 +1107,9 @@ export class Orchestrator {
     stop: RunStop | null = null,
   ): void {
     const t = speed.row();
+    if (status === 'cancelled') {
+      this.#audit?.record({ kind: 'run_stop', runId, summary: stop ? `stopped: ${stop.reason}` : 'cancelled' });
+    }
     this.#db
       .prepare(
         `UPDATE run SET status = ?, error_code = ?, ended_at = ?,

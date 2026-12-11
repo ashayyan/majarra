@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { parseEngineEvent } from '@majarra/shared';
 import type { EngineAdapter, EngineRunRequest } from '../engines/types.js';
+import { patternRedactor, type Redactor } from '../secrets/redact.js';
 
 /** Default daily spend cap for all background jobs together, in USD (P1.5-B6). */
 export const BACKGROUND_DAILY_CAP_USD = 0.05;
@@ -85,6 +86,11 @@ export interface BackgroundQueueOptions {
   onUsage?: () => void;
   /** Running summaries (P2-B4, the context budgeter). Absent: no summary jobs. */
   summaries?: SummaryJobSource<unknown>;
+  /**
+   * Masks secrets (P4-B3) in every job's prompt before the small model sees it (titles quote
+   * the first exchange, summaries the folded history). Default: token shapes only.
+   */
+  redactor?: Redactor;
 }
 
 type Job =
@@ -140,6 +146,7 @@ export class BackgroundQueue implements BackgroundScheduler {
   readonly #log: (entry: BackgroundLogEntry) => void;
   readonly #onUsage: (() => void) | undefined;
   readonly #summaries: SummaryJobSource<unknown> | undefined;
+  readonly #redactor: Redactor;
   readonly #queue: Job[] = [];
   #foreground = 0;
   #running: Running | null = null;
@@ -159,6 +166,7 @@ export class BackgroundQueue implements BackgroundScheduler {
     this.#onThreadTitle = options.onThreadTitle;
     this.#onUsage = options.onUsage;
     this.#summaries = options.summaries;
+    this.#redactor = options.redactor ?? patternRedactor;
     const log = options.log;
     this.#log = (entry) => {
       try {
@@ -360,7 +368,7 @@ export class BackgroundQueue implements BackgroundScheduler {
       runId: jobId,
       // Its own one-shot session: never the thread's warm process or its prompt cache.
       threadId: `background-${jobId}`,
-      prompt: spec.prompt,
+      prompt: this.#redactor.text(spec.prompt),
       instructions: spec.instructions,
     };
 

@@ -45,6 +45,7 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'room.create',
   'room.update',
   'room.delete',
+  'audit.list',
 ] as const);
 
 /** Mirrors THREAD_PAGE_MAX in packages/shared/src/tool.ts: most messages one thread.get page holds. */
@@ -169,6 +170,36 @@ export interface BridgeRequests {
   'room.update': { roomId: string; name?: string; memberIds?: string[]; leadBotId?: string; capDaily?: number | null };
   /** Resolves { deleted: true, archived } (archived: the room had threads, which keep working). */
   'room.delete': { roomId: string };
+  /**
+   * The audit log, read-only (P4-B3): newest first, `limit` (1..AUDIT_LIST_MAX) entries, or those
+   * just older than entry `before`. Resolves { events: AuditEntry[], hasMore }.
+   */
+  'audit.list': { limit: number; before?: number };
+}
+
+/** Mirrors packages/shared/src/audit.ts (P4-B3). */
+export const AUDIT_LIST_MAX = 200;
+export const AUDIT_KINDS = Object.freeze([
+  'tool_call',
+  'approval_decision',
+  'run_stop',
+  'secret_put',
+  'secret_delete',
+  'bot_change',
+  'room_change',
+] as const);
+export type AuditKind = (typeof AUDIT_KINDS)[number];
+
+/** Same shape as AuditEvent in @majarra/shared. The summary is redacted by main: never a secret. */
+export interface AuditEntry {
+  id: number;
+  at: string;
+  kind: AuditKind;
+  threadId: string | null;
+  runId: string | null;
+  botId: string | null;
+  roomId: string | null;
+  summary: string;
 }
 
 /** Mirrors packages/shared/src/room.ts (P2-B2). */

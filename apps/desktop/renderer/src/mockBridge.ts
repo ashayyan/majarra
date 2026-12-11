@@ -1,5 +1,6 @@
 import {
   APPROVAL_LEVELS,
+  AUDIT_LIST_MAX,
   BOT_AVATARS,
   BOT_NAME_MAX,
   BOT_ROLE_PROMPT_MAX,
@@ -13,6 +14,8 @@ import {
   ROOM_NAME_MAX,
   SECRET_LABEL_PATTERN,
   THREAD_PAGE_MAX,
+  type AuditEntry,
+  type AuditKind,
   type BotSummary,
   type BridgeChannel,
   type MajarraBridge,
@@ -440,6 +443,21 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     return new Date().toISOString();
   }
 
+  // Audit log (P4-B3): like main, secret and team changes are appended; audit.list only reads.
+  const auditLog: AuditEntry[] = [];
+  function audit(kind: AuditKind, summary: string, ids: { botId?: string; roomId?: string } = {}): void {
+    auditLog.push({
+      id: auditLog.length + 1,
+      at: now(),
+      kind,
+      threadId: null,
+      runId: null,
+      botId: ids.botId ?? null,
+      roomId: ids.roomId ?? null,
+      summary,
+    });
+  }
+
   function store(threadId: string, role: StoredRole, text: string): StoredMessage {
     const message = { id: crypto.randomUUID(), threadId, role, text, createdAt: now() };
     stored.set(threadId, [...(stored.get(threadId) ?? []), message]);
@@ -818,6 +836,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
           return badSecret(channel);
         }
         secretLabels.add(p.label);
+        audit('secret_put', p.label);
         return { ok: true, data: { ok: true } };
       }
       case 'secret.delete':
@@ -825,7 +844,9 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         const label = (payload as { label?: unknown } | null)?.label;
         if (!hasKeys(payload, ['label']) || !isLabel(label)) return badSecret(channel);
         if (channel === 'secret.has') return { ok: true, data: { exists: secretLabels.has(label) } };
-        return { ok: true, data: { deleted: secretLabels.delete(label) } };
+        const deleted = secretLabels.delete(label);
+        if (deleted) audit('secret_delete', label);
+        return { ok: true, data: { deleted } };
       }
       case 'secret.list': {
         if (!hasKeys(payload, [])) return badSecret(channel);
@@ -920,6 +941,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
           updatedAt: at,
         };
         bots.push(bot);
+        audit('bot_change', `created: ${bot.name}`, { botId: bot.id });
         return { ok: true, data: { ...bot } };
       }
       case 'bot.update': {
@@ -932,6 +954,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         if (fields.name !== undefined && nameTaken(fields.name, current.id)) return botError('BOT_NAME_TAKEN');
         const next = { ...current, ...fields, updatedAt: now() };
         bots[index] = next;
+        audit('bot_change', `updated: ${next.name}`, { botId: next.id });
         return { ok: true, data: { ...next } };
       }
       case 'bot.delete': {
@@ -945,7 +968,9 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
           room.memberIds = room.memberIds.filter((m) => m !== gone?.id);
           if (room.leadBotId === gone?.id) room.leadBotId = room.memberIds[0] ?? null;
         }
-        return { ok: true, data: { deleted: true, archived: threads.some((t) => t.botId === gone?.id) } };
+        const archived = threads.some((t) => t.botId === gone?.id);
+        if (gone) audit('bot_change', archived ? 'archived' : 'deleted', { botId: gone.id });
+        return { ok: true, data: { deleted: true, archived } };
       }
       case 'room.list':
         if (!roomPayload(payload, []) || Object.keys(payload as object).length > 0) return badSecret(channel);
@@ -972,6 +997,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
           updatedAt: at,
         };
         rooms.push(room);
+        audit('room_change', `created: ${room.name}`, { roomId: room.id });
         return { ok: true, data: { ...room, memberIds: [...room.memberIds] } };
       }
       case 'room.update': {
@@ -991,6 +1017,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
           leadBotId: keep !== null && memberIds.includes(keep) ? keep : (memberIds[0] ?? null),
           updatedAt: now(),
         });
+        audit('room_change', `updated: ${room.name}`, { roomId: room.id });
         return { ok: true, data: { ...room, memberIds: [...room.memberIds] } };
       }
       case 'room.delete': {
@@ -1001,7 +1028,25 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         const archived = threads.some((t) => t.roomId === room.id);
         if (archived) archivedRooms.add(room.id);
         else rooms.splice(rooms.indexOf(room), 1);
+        audit('room_change', archived ? 'archived' : 'deleted', { roomId: room.id });
         return { ok: true, data: { deleted: true, archived } };
+      }
+      case 'audit.list': {
+        // Same rules as the shared schema: limit 1..AUDIT_LIST_MAX, an optional positive integer cursor.
+        const p = payload as { limit?: unknown; before?: unknown } | null;
+        const intIn = (v: unknown, max: number) => typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= max;
+        if (
+          !p ||
+          !Object.keys(p).every((k) => k === 'limit' || k === 'before') ||
+          !intIn(p.limit, AUDIT_LIST_MAX) ||
+          (p.before !== undefined && !intIn(p.before, Number.MAX_SAFE_INTEGER))
+        ) {
+          return badSecret(channel);
+        }
+        const limit = p.limit as number;
+        const before = p.before as number | undefined;
+        const older = auditLog.filter((e) => before === undefined || e.id < before).reverse();
+        return { ok: true, data: { events: older.slice(0, limit).map((e) => ({ ...e })), hasMore: older.length > limit } };
       }
     }
   };

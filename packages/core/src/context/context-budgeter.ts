@@ -4,6 +4,7 @@ import { buildRecoveryPrompt } from '../engines/recovery-prompt.js';
 import type { HistoryTurn } from '../engines/types.js';
 import { renderMemoryBlock, type MemoryStore } from '../memory/memory-store.js';
 import { RoomConversation } from '../rooms/room-view.js';
+import { patternRedactor, type Redactor } from '../secrets/redact.js';
 import { buildContextBlock } from './context-block.js';
 import { emptyIndex, extractIndex, mergeIndex, type ContextIndex } from './context-index.js';
 import { estimateTokens } from './token-estimate.js';
@@ -96,6 +97,12 @@ export interface ContextBudgeterOptions {
   now?: () => Date;
   /** Room members' views (P2-B2). Default: RoomConversation over `db`. */
   rooms?: RoomMemberCompaction;
+  /**
+   * Masks secrets (P4-B3) in the messages a summary folds, before the exact index is extracted
+   * and before the summary job's prompt is built, so neither the stored index nor the small
+   * model ever sees a secret. Default: token shapes only; main adds the SecretStore's values.
+   */
+  redactor?: Redactor;
 }
 
 /** What the orchestrator asks of a context source, once per turn (it builds nothing until called). */
@@ -160,9 +167,11 @@ export class ContextBudgeter implements RecoveryContextSource, SummaryJobSource<
   readonly #cap: number;
   readonly #now: () => Date;
   readonly #rooms: RoomMemberCompaction;
+  readonly #redactor: Redactor;
 
   constructor(options: ContextBudgeterOptions) {
     this.#db = options.db;
+    this.#redactor = options.redactor ?? patternRedactor;
     this.#rooms = options.rooms ?? new RoomConversation(options.db);
     this.#memory = options.memory ?? null;
     this.#cap = Math.max(256, Math.trunc(options.capTokens ?? DEFAULT_CONTEXT_CAP_TOKENS));
@@ -237,7 +246,8 @@ export class ContextBudgeter implements RecoveryContextSource, SummaryJobSource<
       keep += 1;
       kept += c;
     }
-    const fold = rows.slice(0, rows.length - keep);
+    // Redacted once here: the index, the prompt and the stored summary all come from `fold`.
+    const fold = rows.slice(0, rows.length - keep).map((r) => ({ ...r, text: this.#redactor.text(r.text) }));
     const last = fold.at(-1);
     if (!last) return null;
     return {
@@ -264,16 +274,18 @@ export class ContextBudgeter implements RecoveryContextSource, SummaryJobSource<
 
     const lines: string[] = [];
     let room = SUMMARY_INPUT_MAX_CHARS;
+    // A plan built elsewhere (or before P4-B3) is redacted again; redaction is idempotent.
+    const previousText = plan.previous ? this.#redactor.text(plan.previous.text) : '';
     for (let i = plan.fold.length - 1; i >= 0; i -= 1) {
       const m = plan.fold[i] as MessageRow;
-      const line = encode({ role: m.role, speaker: m.speaker, text: cutMiddle(m.text, SUMMARY_MESSAGE_MAX_CHARS) });
+      const line = encode({ role: m.role, speaker: m.speaker, text: cutMiddle(this.#redactor.text(m.text), SUMMARY_MESSAGE_MAX_CHARS) });
       if (line.length + 1 > room) break;
       lines.unshift(line);
       room -= line.length + 1;
     }
     const skipped = plan.fold.length - lines.length;
     const parts = [
-      ...(plan.previous ? ['Summary so far (fold the messages below into it):', plan.previous.text, ''] : []),
+      ...(plan.previous ? ['Summary so far (fold the messages below into it):', previousText, ''] : []),
       'Messages to fold in, oldest first, one JSON object per line:',
       ...(skipped > 0 ? [`(${skipped} older messages not shown)`] : []),
       ...lines,

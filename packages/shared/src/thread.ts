@@ -1,5 +1,6 @@
 import type { Bot, BotDeleteResponse, BotListResponse } from './bot.js';
 import type { Room, RoomDeleteResponse, RoomListResponse } from './room.js';
+import type { AuditListResponse } from './audit.js';
 import type { EngineDetectResult } from './engine.js';
 import type { ApprovalListPendingResponse } from './approval.js';
 import type {
@@ -121,4 +122,5 @@ export interface IpcResponses {
   'room.create': Room;
   'room.update': Room;
   'room.delete': RoomDeleteResponse;
+  'audit.list': AuditListResponse;
 }

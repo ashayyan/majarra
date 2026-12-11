@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
-import { BotStore, RoomStore, ThreadStore, ensureStarterTeam, openDatabase, runMigrations } from '@majarra/core';
+import { BotStore, RoomStore, ThreadStore, ensureStarterTeam, openDatabase, runMigrations, type Redactor } from '@majarra/core';
 import type { Locale } from '@majarra/shared';
 
 export const DB_FILE_NAME = 'majarra.db';
@@ -22,7 +22,7 @@ export interface AppStore {
  * Throws on a corrupt file, a failed migration or a schema from a newer app, so the caller can
  * stop instead of running on an empty or half-migrated store.
  */
-export function openAppStore(dataDir: string): AppStore {
+export function openAppStore(dataDir: string, options: { redactor?: Redactor } = {}): AppStore {
   mkdirSync(dataDir, { recursive: true });
   const db = openDatabase(path.join(dataDir, DB_FILE_NAME));
   try {
@@ -31,7 +31,9 @@ export function openAppStore(dataDir: string): AppStore {
     db.close();
     throw error;
   }
-  return { db, threads: new ThreadStore(db), bots: new BotStore(db), rooms: new RoomStore(db), close: () => db.close() };
+  // P4-B3: tool.get and tool row targets leave main redacted.
+  const threads = new ThreadStore(db, options.redactor ? { redactor: options.redactor } : {});
+  return { db, threads, bots: new BotStore(db), rooms: new RoomStore(db), close: () => db.close() };
 }
 
 /**

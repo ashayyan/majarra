@@ -11,6 +11,7 @@ import {
   BotStoreError,
   RoomEmptyError,
   RoomStoreError,
+  type AuditLog,
   type BotStore,
   type RoomStore,
   type Orchestrator,
@@ -19,6 +20,7 @@ import {
   type UsageLedger,
 } from '@majarra/core';
 import {
+  auditEventSchema,
   botBudgetSchema,
   spendingCapSchema,
   botSchema,
@@ -30,6 +32,7 @@ import {
   usageDaySchema,
   usageRunSchema,
   usageTodaySchema,
+  type AuditEvent,
   type Bot,
   type Room,
   type EngineDetectResult,
@@ -59,6 +62,9 @@ export type BotsForIpc = Pick<BotStore, 'list' | 'get' | 'create' | 'update' | '
 /** What the room.* handlers may use (P2-B2). */
 export type RoomsForIpc = Pick<RoomStore, 'list' | 'get' | 'create' | 'update' | 'delete'>;
 
+/** What the audit log handlers may use (P4-B3): append and read; nothing edits or deletes. */
+export type AuditForIpc = Pick<AuditLog, 'record' | 'list'>;
+
 /** What the secret.* handlers may use. No get: values never leave main over IPC (P0-B5). */
 export type SecretsForIpc = Pick<SecretStore, 'put' | 'has' | 'delete' | 'list'>;
 
@@ -87,6 +93,12 @@ export interface HandlerContext {
   bots?: BotsForIpc;
   /** Rooms (P2-B2). Without it, room.* answer NOT_IMPLEMENTED. */
   rooms?: RoomsForIpc;
+  /**
+   * Audit log (P4-B3): secret saves and deletes and bot and room changes are recorded here
+   * (labels and names only, redacted). Without it nothing is recorded and audit.list answers
+   * NOT_IMPLEMENTED.
+   */
+  audit?: AuditForIpc;
 }
 
 /**
@@ -112,6 +124,7 @@ function redactSecretError(error: unknown): Error {
 
 function secretHandlers(
   secrets: SecretsForIpc | undefined,
+  audit: AuditForIpc | undefined,
   notYet: (channel: string) => () => Promise<never>,
 ): Pick<IpcHandlers, 'secret.put' | 'secret.delete' | 'secret.list' | 'secret.has'> {
   if (!secrets) {
@@ -125,9 +138,15 @@ function secretHandlers(
   return {
     'secret.put': async ({ label, value }) => {
       secretCall(() => secrets.put(label, value));
+      // The label only: the value never reaches the audit log.
+      audit?.record({ kind: 'secret_put', summary: label });
       return { ok: true };
     },
-    'secret.delete': async ({ label }) => ({ deleted: secretCall(() => secrets.delete(label)) }),
+    'secret.delete': async ({ label }) => {
+      const deleted = secretCall(() => secrets.delete(label));
+      if (deleted) audit?.record({ kind: 'secret_delete', summary: label });
+      return { deleted };
+    },
     // Labels only, and only ones that match the pattern, so nothing else can pose as a label.
     'secret.list': async () => ({ labels: secretCall(() => secrets.list()).filter((l) => isSecretLabel(l)) }),
     'secret.has': async ({ label }) => ({ exists: secretCall(() => secrets.has(label)) }),
@@ -288,6 +307,7 @@ function botCall<T>(fn: () => T): T {
 function botHandlers(
   bots: BotsForIpc | undefined,
   orchestrator: Orchestrator | undefined,
+  audit: AuditForIpc | undefined,
   notYet: (channel: string) => () => Promise<never>,
 ): Pick<IpcHandlers, 'bot.list' | 'bot.get' | 'bot.create' | 'bot.update' | 'bot.delete'> {
   if (!bots) {
@@ -305,15 +325,21 @@ function botHandlers(
       const bot = bots.get(botId);
       return bot ? oneBot(bot) : null;
     },
-    'bot.create': async (input) => oneBot(botCall(() => bots.create(input))),
+    'bot.create': async (input) => {
+      const bot = oneBot(botCall(() => bots.create(input)));
+      audit?.record({ kind: 'bot_change', botId: bot.id, summary: `created: ${bot.name}` });
+      return bot;
+    },
     'bot.update': async ({ botId, ...patch }) => {
       const bot = botCall(() => bots.update(botId, patch));
       orchestrator?.forgetBot(botId);
+      audit?.record({ kind: 'bot_change', botId, summary: `updated: ${bot.name} (${Object.keys(patch).sort().join(', ')})` });
       return oneBot(bot);
     },
     'bot.delete': async ({ botId }) => {
       const { archived } = botCall(() => bots.delete(botId));
       orchestrator?.forgetBot(botId);
+      audit?.record({ kind: 'bot_change', botId, summary: archived ? 'archived' : 'deleted' });
       return { deleted: true, archived };
     },
   };
@@ -355,6 +381,7 @@ function roomCall<T>(fn: () => T): T {
 /** Room CRUD (P2-B2). Routing reads the store on every message, so nothing needs forgetting. */
 function roomHandlers(
   rooms: RoomsForIpc | undefined,
+  audit: AuditForIpc | undefined,
   notYet: (channel: string) => () => Promise<never>,
 ): Pick<IpcHandlers, 'room.list' | 'room.get' | 'room.create' | 'room.update' | 'room.delete'> {
   if (!rooms) {
@@ -372,11 +399,49 @@ function roomHandlers(
       const room = rooms.get(roomId);
       return room ? oneRoom(room) : null;
     },
-    'room.create': async (input) => oneRoom(roomCall(() => rooms.create(input))),
-    'room.update': async ({ roomId, ...patch }) => oneRoom(roomCall(() => rooms.update(roomId, patch))),
+    'room.create': async (input) => {
+      const room = oneRoom(roomCall(() => rooms.create(input)));
+      audit?.record({ kind: 'room_change', roomId: room.id, summary: `created: ${room.name}` });
+      return room;
+    },
+    'room.update': async ({ roomId, ...patch }) => {
+      const room = oneRoom(roomCall(() => rooms.update(roomId, patch)));
+      audit?.record({ kind: 'room_change', roomId, summary: `updated: ${room.name} (${Object.keys(patch).sort().join(', ')})` });
+      return room;
+    },
     'room.delete': async ({ roomId }) => {
       const { archived } = roomCall(() => rooms.delete(roomId));
+      audit?.record({ kind: 'room_change', roomId, summary: archived ? 'archived' : 'deleted' });
       return { deleted: true, archived };
+    },
+  };
+}
+
+/** Only schema fields cross to the renderer (P4-B3), rebuilt one by one; a bad entry is dropped. */
+function safeAuditEvent(e: AuditEvent): AuditEvent[] {
+  const parsed = auditEventSchema.safeParse({
+    id: e.id,
+    at: e.at,
+    kind: e.kind,
+    threadId: e.threadId,
+    runId: e.runId,
+    botId: e.botId,
+    roomId: e.roomId,
+    summary: e.summary,
+  });
+  return parsed.success ? [parsed.data] : [];
+}
+
+/** Audit log reads (P4-B3): read-only pages, newest first. */
+function auditHandlers(
+  audit: AuditForIpc | undefined,
+  notYet: (channel: string) => () => Promise<never>,
+): Pick<IpcHandlers, 'audit.list'> {
+  if (!audit) return { 'audit.list': notYet('audit.list') };
+  return {
+    'audit.list': async ({ limit, before }) => {
+      const page = audit.list({ limit, before });
+      return { events: page.events.flatMap((e) => safeAuditEvent(e)), hasMore: page.hasMore };
     },
   };
 }
@@ -440,11 +505,12 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     cancelled: orch ? orch.cancelThread(threadId) : false,
   });
 
-  const secret = secretHandlers(ctx.secrets, notYet);
+  const secret = secretHandlers(ctx.secrets, ctx.audit, notYet);
   const usage = usageHandlers(ctx.usage, notYet);
   const memory = memoryHandlers(ctx.memory, notYet);
-  const bot = botHandlers(ctx.bots, ctx.orchestrator, notYet);
-  const room = roomHandlers(ctx.rooms, notYet);
+  const bot = botHandlers(ctx.bots, ctx.orchestrator, ctx.audit, notYet);
+  const room = roomHandlers(ctx.rooms, ctx.audit, notYet);
+  const audit = auditHandlers(ctx.audit, notYet);
 
   const threads = ctx.threads;
   if (!threads) {
@@ -454,6 +520,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       ...memory,
       ...bot,
       ...room,
+      ...audit,
       'app.ping': ping,
       'engine.detect': detect,
       'settings.getLocale': getLocale,
@@ -517,6 +584,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     ...memory,
     ...bot,
     ...room,
+    ...audit,
     'app.ping': ping,
     'engine.detect': detect,
     'settings.getLocale': getLocale,

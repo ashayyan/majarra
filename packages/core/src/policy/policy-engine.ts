@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import type { APPROVAL_RISKS, ApprovalLevel, EngineInput, PendingApproval } from '@majarra/shared';
+import { toolTarget, type APPROVAL_RISKS, type ApprovalLevel, type EngineInput, type PendingApproval } from '@majarra/shared';
+import type { AuditLog } from '../audit/audit-log.js';
+import { patternRedactor, type Redactor } from '../secrets/redact.js';
 import { decideApproval, isUntrustedSource, type ApprovalVerdict } from './approval-policy.js';
 
 /** How long a pending approval waits for the user before it is denied. */
@@ -9,6 +11,8 @@ export const APPROVAL_TIMEOUT_MS = 5 * 60_000;
 /** Tool input above this size is not stored; the row keeps a marker instead. */
 const MAX_INPUT_JSON = 16_000;
 const TRUNCATED = '{"truncated":true}';
+/** Longest approval card summary (the engine event's cap). */
+export const APPROVAL_SUMMARY_MAX = 4_000;
 
 export type ApprovalChoice = 'approve' | 'deny';
 export type ApprovalOutcome = 'approved' | 'denied';
@@ -59,6 +63,13 @@ export interface PolicyEngineOptions {
   timeoutMs?: number;
   now?: () => Date;
   newId?: () => string;
+  /**
+   * Masks secrets in tool inputs before tool_run stores them and in approval summaries (P4-B3).
+   * Default: token shapes only; main adds the SecretStore's values.
+   */
+  redactor?: Redactor;
+  /** Audit log (P4-B3): tool calls and approval decisions. Absent: nothing is audited. */
+  audit?: AuditLog;
 }
 
 export interface ToolCallRecord {
@@ -115,6 +126,8 @@ export class PolicyEngine {
   readonly #timeoutMs: number;
   readonly #now: () => Date;
   readonly #newId: () => string;
+  readonly #redactor: Redactor;
+  readonly #audit: AuditLog | undefined;
   /** toolCallId → tool_run id, per run. */
   readonly #toolRuns = new Map<string, Map<string, string>>();
   /** Our approval id (the one the renderer sees) → pending approval, in the order raised. */
@@ -130,6 +143,19 @@ export class PolicyEngine {
     this.#timeoutMs = options.timeoutMs ?? APPROVAL_TIMEOUT_MS;
     this.#now = options.now ?? (() => new Date());
     this.#newId = options.newId ?? (() => randomUUID());
+    this.#redactor = options.redactor ?? patternRedactor;
+    this.#audit = options.audit;
+  }
+
+  /** A tool input with its secrets masked (P4-B3): what is stored and what leaves main. */
+  redactInput(input: unknown): unknown {
+    return input === undefined ? undefined : this.#redactor.value(input);
+  }
+
+  /** An approval card's summary with its secrets masked, within the event's cap. */
+  redactSummary(summary: string): string {
+    const text = this.#redactor.text(summary);
+    return text.length > APPROVAL_SUMMARY_MAX ? `${text.slice(0, APPROVAL_SUMMARY_MAX - 1)}…` : text;
   }
 
   isPending(approvalId: string): boolean {
@@ -180,18 +206,21 @@ export class PolicyEngine {
     return rows.some((r) => isUntrustedSource(r.tool));
   }
 
-  /** Store a tool call the engine announced. Returns the tool_run id. */
+  /** Store a tool call the engine announced, its input redacted (P4-B3). Returns the tool_run id. */
   recordToolCall(runId: string, call: ToolCallRecord): string {
     // Kept for review(): the floor checks read the input the engine announced for this call.
     this.#stateOf(runId).inputs.set(call.toolCallId, { name: call.name, input: call.input });
     const id = this.#newId();
     const at = this.#stamp();
+    const input = this.redactInput(call.input);
     this.#db
       .prepare(
         "INSERT INTO tool_run (id, run_id, tool, input_json, risk_class, status, created_at, updated_at) VALUES (?, ?, ?, ?, NULL, 'pending', ?, ?)",
       )
-      .run(id, runId, call.name, inputJson(call.input), at, at);
+      .run(id, runId, call.name, inputJson(input), at, at);
     this.#callsOf(runId).set(call.toolCallId, id);
+    const target = toolTarget(input);
+    this.#audit?.record({ kind: 'tool_call', runId, summary: target === null ? call.name : `${call.name}: ${target}` });
     return id;
   }
 
@@ -200,7 +229,8 @@ export class PolicyEngine {
    * id: engines may reuse theirs across runs (FakeEngine always says ap-shell), so the renderer
    * only ever sees ours.
    */
-  requestApproval(runId: string, request: ApprovalRecord): string {
+  requestApproval(runId: string, raw: ApprovalRecord): string {
+    const request: ApprovalRecord = { ...raw, summary: this.redactSummary(raw.summary) };
     const key = engineKey(runId, request.approvalId);
     const existing = this.#byEngineId.get(key);
     if (existing !== undefined) return existing;
@@ -215,6 +245,8 @@ export class PolicyEngine {
         )
         .run(toolRunId, runId, request.tool, request.risk, at, at);
       this.#callsOf(runId).set(request.toolCallId, toolRunId);
+      // No tool_call came first: the approval is the only record of the call.
+      this.#audit?.record({ kind: 'tool_call', runId, summary: `${request.tool}: ${request.summary}` });
     } else {
       this.#db
         .prepare("UPDATE tool_run SET risk_class = ?, status = 'pending', updated_at = ? WHERE id = ?")
@@ -293,6 +325,7 @@ export class PolicyEngine {
       clearTimeout(pending.timer);
       try {
         this.#write(pending.toolRunId, 'denied', 'run_ended');
+        this.#auditDecision(pending, 'denied', 'run_ended');
       } catch {
         // Store already closed (app quit): nothing left to record.
       }
@@ -330,6 +363,7 @@ export class PolicyEngine {
       }
     }
     const outcome: ApprovalOutcome = decision === 'approve' ? 'approved' : 'denied';
+    this.#auditDecision(pending, outcome, by);
     try {
       await this.#send(pending.runId, {
         type: 'approval_decision',
@@ -340,6 +374,14 @@ export class PolicyEngine {
       // The run already ended; its tool never ran.
     }
     return outcome;
+  }
+
+  #auditDecision(pending: Pending, outcome: ApprovalOutcome, by: ApprovalDecider): void {
+    this.#audit?.record({
+      kind: 'approval_decision',
+      runId: pending.runId,
+      summary: `${pending.request.tool}: ${outcome} by ${by}`,
+    });
   }
 
   #forget(approvalId: string, pending: Pending): void {

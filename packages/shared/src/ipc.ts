@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { MAX_CLIPBOARD_TEXT, type IpcChannelName } from './channels.js';
+import { auditRequestSchemas } from './audit.js';
 import { memoryRequestSchemas } from './memory.js';
 import { botRequestSchemas } from './bot.js';
 import { roomRequestSchemas } from './room.js';
@@ -80,6 +81,8 @@ export const ipcRequestSchemas = {
   ...botRequestSchemas,
   // Rooms (P2-B2): list, get, create, update (name, members, lead) and delete.
   ...roomRequestSchemas,
+  // Audit log (P4-B3): read-only pages, newest first. Nothing over IPC writes or deletes an entry.
+  ...auditRequestSchemas,
 } as const satisfies Record<IpcChannelName, z.ZodType>;
 
 // Fails to compile if a schema exists for a name that channels.ts does not list.

@@ -164,6 +164,18 @@ export {
   type SpendingCapSource,
 } from './ledger/spending-caps.js';
 export {
+  KNOWN_VALUE_MIN_CHARS,
+  createRedactor,
+  isSecretKey,
+  patternRedactor,
+  redactSecrets,
+  redactValue,
+  secretMarker,
+  type RedactOptions,
+  type Redactor,
+} from './secrets/redact.js';
+export { AuditLog, type AuditLogOptions, type AuditPage, type AuditRecord } from './audit/audit-log.js';
+export {
   SecretStore,
   SecretStoreError,
   type SecretCipher,

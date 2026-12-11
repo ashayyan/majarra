@@ -222,3 +222,17 @@ export {
   type RoomListResponse,
   type RoomPatch,
 } from './room.js';
+
+export {
+  AUDIT_CHANNELS,
+  AUDIT_KINDS,
+  AUDIT_LIST_MAX,
+  AUDIT_SUMMARY_MAX,
+  auditEventSchema,
+  auditRequestSchemas,
+  auditResponseSchemas,
+  type AuditChannel,
+  type AuditEvent,
+  type AuditKind,
+  type AuditListResponse,
+} from './audit.js';

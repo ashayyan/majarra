@@ -13,6 +13,7 @@ import {
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import {
+  AuditLog,
   BackgroundQueue,
   BotBudget,
   RoomCaps,
@@ -21,6 +22,7 @@ import {
   Orchestrator,
   SecretStore,
   UsageLedger,
+  createRedactor,
   detectInstalledClaude,
   resolveClaudeCommand,
   startMcpBridge,
@@ -148,19 +150,27 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   void app.whenReady().then(async () => {
-    const log = createStartupLogger(() => app.getPath('logs'));
+    // P4-B3: one redactor for every place tool input, engine text or a log line is stored or
+    // leaves main: token shapes, plus every value in the secret store once it is open.
+    let secrets: SecretStore | null = null;
+    const redactor = createRedactor(() => secrets?.knownValues() ?? []);
+    const log = createStartupLogger(() => app.getPath('logs'), undefined, redactor);
     const root = rendererDir();
     lockDownSessions();
     serveRenderer(root, log);
     let store: AppStore;
     try {
-      store = openAppStore(app.getPath('userData'));
+      store = openAppStore(app.getPath('userData'), { redactor });
     } catch {
       // Never start on an empty or half-migrated database: stop and say so.
       dialog.showErrorBox('مجرة', 'تعذّر فتح قاعدة البيانات المحلية، لذا لن يعمل التطبيق الآن.');
       app.exit(1);
       return;
     }
+    // P0-B5: API keys under safeStorage; no channel reads a value back.
+    secrets = new SecretStore({ db: store.db, cipher: createSafeStorageCipher() });
+    // P4-B3: append-only audit log of tool calls, decisions, stops, secret and team changes.
+    const audit = new AuditLog({ db: store.db, redactor });
     // D21: first run follows the Windows display language; the in-app switch is saved.
     const locale = openLocaleSettings(app.getPath('userData'), () => app.getPreferredSystemLanguages());
     // P2-B6: a fresh database gets the starter team, named in the UI language. Once, ever.
@@ -213,7 +223,7 @@ if (!app.requestSingleInstanceLock()) {
     // P2-B4: a new engine process's first message is memory facts + running summary + newest
     // turns under DEFAULT_CONTEXT_CAP_TOKENS; summaries are background jobs (ADR 0002).
     const memory = new MemoryStore(store.db);
-    const context = new ContextBudgeter({ db: store.db, memory });
+    const context = new ContextBudgeter({ db: store.db, memory, redactor });
     // Thread titles and running summaries, off the critical path (P1.5-B6). E2E builds run
     // none, so scripted runs keep their titles. Default daily cap: BACKGROUND_DAILY_CAP_USD.
     const background = new BackgroundQueue({
@@ -228,6 +238,7 @@ if (!app.requestSingleInstanceLock()) {
       log: (entry) => log({ ...entry }),
       onUsage: () => usageChanged(null),
       summaries: context,
+      redactor,
     });
     const orchestrator = new Orchestrator({
       db: store.db,
@@ -257,6 +268,9 @@ if (!app.requestSingleInstanceLock()) {
       roomFor: (threadId) => store.rooms.routing(threadId),
       // P2-B8: under Just do it, any path outside the bots' workspace (Claude's cwd) still asks.
       workspaceDirs: [workDir],
+      // P4-B3: tool inputs stored and sent redacted; tool calls, decisions and stops audited.
+      redactor,
+      audit,
     });
     orchestratorRef = orchestrator;
     // Kill switch (P1-B7): Ctrl+Shift+. stops every run and engine process even when no Majarra
@@ -288,7 +302,7 @@ if (!app.requestSingleInstanceLock()) {
           // P1.5-Q1: a seeded slow paint path for the CI speed budget; E2E builds only.
           beforePaintReport: __MAJARRA_E2E__ ? createE2ePaintDelay(process.env, log) : undefined,
           // P0-B5: API keys under safeStorage; no channel reads a value back.
-          secrets: new SecretStore({ db: store.db, cipher: createSafeStorageCipher() }),
+          secrets,
           // P1-B5: today's totals, per-run usage and the day series, from the ledger.
           usage: ledger,
           // P2-B3: memory facts for the memory panel; prompts get them through P2-B4's budgeter.
@@ -297,6 +311,8 @@ if (!app.requestSingleInstanceLock()) {
           bots: store.bots,
           // P2-B2: rooms with members and a lead.
           rooms: store.rooms,
+          // P4-B3: secret and team changes are audited; audit.list reads the log.
+          audit,
         }),
       ),
       isTrustedSender,

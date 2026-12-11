@@ -11,6 +11,7 @@ import {
   type ToolRunStatus,
   type ToolSummary,
 } from '@majarra/shared';
+import { patternRedactor, type Redactor } from '../secrets/redact.js';
 import { BotStoreError } from './bots.js';
 import { RoomStoreError } from './rooms.js';
 
@@ -24,6 +25,12 @@ export class ThreadNotFoundError extends Error {
 export interface ThreadStoreOptions {
   now?: () => Date;
   newId?: () => string;
+  /**
+   * Masks secrets in stored tool inputs on their way out (tool.get, tool row targets; P4-B3).
+   * Rows are already redacted when written; this adds the SecretStore's values to rows written
+   * before P4-B3 (the migration could only mask token shapes). Default: token shapes only.
+   */
+  redactor?: Redactor;
 }
 
 interface ThreadRow {
@@ -94,6 +101,7 @@ const toMessage = (r: MessageRow): ThreadMessage => ({
 export class ThreadStore {
   private readonly now: () => Date;
   private readonly newId: () => string;
+  private readonly redactor: Redactor;
 
   constructor(
     private readonly db: DatabaseSync,
@@ -101,6 +109,13 @@ export class ThreadStore {
   ) {
     this.now = options.now ?? (() => new Date());
     this.newId = options.newId ?? (() => randomUUID());
+    this.redactor = options.redactor ?? patternRedactor;
+  }
+
+  /** A stored tool input, parsed and redacted. */
+  private redactedInput(json: string | null): unknown {
+    const input = storedInput(json);
+    return input === undefined ? undefined : this.redactor.value(input);
   }
 
   /**
@@ -188,13 +203,13 @@ export class ThreadStore {
     return { ...toSummary(row), messages: this.withTools(rows), hasMore };
   }
 
-  /** An opened tool row's full input (tool.get, P1.5-F2), or null for an unknown id. */
+  /** An opened tool row's full input (tool.get, P1.5-F2), redacted (P4-B3), or null for an unknown id. */
   toolDetail(toolRunId: string): ToolDetail | null {
     const row = this.db
       .prepare('SELECT id, run_id, tool, input_json, status FROM tool_run WHERE id = ?')
       .get(toolRunId) as unknown as ToolRunRow | undefined;
     if (!row) return null;
-    return { id: row.id, name: row.tool, status: row.status, input: toolInputText(storedInput(row.input_json)) };
+    return { id: row.id, name: row.tool, status: row.status, input: toolInputText(this.redactedInput(row.input_json)) };
   }
 
   /** Each run's tool calls go under the last reply of that run on the page. */
@@ -216,7 +231,7 @@ export class ThreadStore {
         .all(...chunk) as unknown as ToolRunRow[];
       for (const t of found) {
         const list = tools.get(t.run_id) ?? [];
-        list.push({ id: t.id, name: t.tool, target: toolTarget(storedInput(t.input_json)), status: t.status });
+        list.push({ id: t.id, name: t.tool, target: toolTarget(this.redactedInput(t.input_json)), status: t.status });
         tools.set(t.run_id, list);
       }
     }

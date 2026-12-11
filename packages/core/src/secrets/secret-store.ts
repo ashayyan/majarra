@@ -51,6 +51,8 @@ export class SecretStore {
   readonly #db: DatabaseSync;
   readonly #cipher: SecretCipher;
   readonly #now: () => Date;
+  /** label → value, loaded on the first knownValues() call and kept in step with put/delete. */
+  #known: Map<string, string> | null = null;
 
   constructor(options: SecretStoreOptions) {
     this.#db = options.db;
@@ -106,6 +108,7 @@ export class SecretStore {
       this.#db.exec('ROLLBACK;');
       throw error;
     }
+    this.#known?.set(label, value);
   }
 
   /** The decrypted value, or null when no secret has this label. Main and core only. */
@@ -135,7 +138,34 @@ export class SecretStore {
   /** Removes the label and its ciphertext. False when there was nothing to delete. */
   delete(label: string): boolean {
     checkLabel(label);
-    return Number(this.#db.prepare('DELETE FROM vault_index WHERE label = ?').run(label).changes) > 0;
+    const deleted = Number(this.#db.prepare('DELETE FROM vault_index WHERE label = ?').run(label).changes) > 0;
+    this.#known?.delete(label);
+    return deleted;
+  }
+
+  /**
+   * Every stored value, for redaction only (P4-B3: tool inputs, logs and the audit log mask them).
+   * Main and core only, never a channel. Decrypted once, then kept in step with put and delete.
+   * Never throws: with encryption unavailable it is empty (and retried on the next call), and a
+   * value that fails to decrypt is left out.
+   */
+  knownValues(): string[] {
+    if (this.#known === null) {
+      if (!this.isAvailable()) return [];
+      const rows = this.#db
+        .prepare('SELECT i.label AS label, v.ciphertext AS ciphertext FROM vault v JOIN vault_index i ON i.id = v.id')
+        .all() as { label: string; ciphertext: Uint8Array }[];
+      const known = new Map<string, string>();
+      for (const row of rows) {
+        try {
+          known.set(row.label, this.#cipher.decrypt(Buffer.from(row.ciphertext)));
+        } catch {
+          // Unreadable blob: nothing to mask with.
+        }
+      }
+      this.#known = known;
+    }
+    return [...this.#known.values()];
   }
 
   /** Labels that have a stored value, sorted. Never values. */

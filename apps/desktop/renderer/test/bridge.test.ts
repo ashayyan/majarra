@@ -103,6 +103,7 @@ describe('mock bridge', () => {
       'room.create',
       'room.update',
       'room.delete',
+      'audit.list',
     ]);
   });
 
@@ -199,6 +200,22 @@ describe('mock bridge', () => {
       ok: false,
       error: { code: 'UNKNOWN_CHANNEL' },
     });
+  });
+
+  it('audit.list pages secret and team changes newest first, read-only and strict, like main (P4-B3)', async () => {
+    const bridge = createMockBridge();
+    await bridge.invoke('secret.put', { label: 'openai', value: 'sk-never-in-the-log' });
+    await bridge.invoke('secret.delete', { label: 'openai' });
+    const first = await bridge.invoke('audit.list', { limit: 1 });
+    expect(first).toMatchObject({ ok: true, data: { hasMore: true, events: [{ id: 2, kind: 'secret_delete', summary: 'openai' }] } });
+    await expect(bridge.invoke('audit.list', { limit: 5, before: 2 })).resolves.toMatchObject({
+      ok: true,
+      data: { hasMore: false, events: [{ id: 1, kind: 'secret_put', summary: 'openai', threadId: null }] },
+    });
+    expect(JSON.stringify(await bridge.invoke('audit.list', { limit: 10 }))).not.toContain('sk-never');
+    for (const bad of [{}, { limit: 0 }, { limit: 201 }, { limit: 1, before: 0 }, { limit: 1, kind: 'x' }, null]) {
+      await expect(bridge.invoke('audit.list', bad as never)).resolves.toMatchObject({ ok: false, error: { code: 'INVALID_PAYLOAD' } });
+    }
   });
 
   it('run.stopAll ends every live mock run as cancelled and takes no arguments, like main (P1-B7)', async () => {
