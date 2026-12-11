@@ -130,6 +130,12 @@ export {
   type UsageTotals,
 } from './ledger/usage-ledger.js';
 export {
+  BotBudget,
+  BotBudgetReachedError,
+  type BotBudgetOptions,
+  type BotBudgetSource,
+} from './ledger/bot-budget.js';
+export {
   SecretStore,
   SecretStoreError,
   type SecretCipher,

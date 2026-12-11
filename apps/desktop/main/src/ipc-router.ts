@@ -1,6 +1,8 @@
 import {
+  BOT_BUDGET_REACHED,
   IPC_CHANNELS,
   MAX_BOTS,
+  type BotBudgetFigures,
   type BotErrorCode,
   parseIpcRequest,
   type IpcChannel,
@@ -22,11 +24,21 @@ export type IpcResponseErrorCode =
   | 'BUSY'
   | 'SECRET_STORE_UNAVAILABLE'
   | BotErrorCode
+  | typeof BOT_BUDGET_REACHED
   | 'INTERNAL';
 
 export type IpcResponse =
   | { ok: true; data: unknown }
-  | { ok: false; error: { code: IpcResponseErrorCode; message: string; issues?: IpcIssue[] } };
+  | {
+      ok: false;
+      error: {
+        code: IpcResponseErrorCode;
+        message: string;
+        issues?: IpcIssue[];
+        /** BOT_BUDGET_REACHED only (P2-B5): which bot, its cap and today's spend, for the UI's message. */
+        budget?: BotBudgetFigures;
+      };
+    };
 
 export type IpcDispatcher = (channel: unknown, payload: unknown) => Promise<IpcResponse>;
 
@@ -59,6 +71,17 @@ export class BotRuleError extends Error {
   constructor(readonly code: BotErrorCode) {
     super(code);
     this.name = 'BotRuleError';
+  }
+}
+
+/**
+ * Thrown by thread.send when the thread's bot is at or over its daily budget (P2-B5). Carries
+ * only the bot id and two amounts, already checked against the shared schema.
+ */
+export class BudgetReachedError extends Error {
+  constructor(readonly budget: BotBudgetFigures) {
+    super('The bot reached its daily budget');
+    this.name = 'BudgetReachedError';
   }
 }
 
@@ -106,6 +129,13 @@ export function createIpcDispatcher(handlers: IpcHandlers, options: DispatcherOp
       }
       if (error instanceof BusyError) {
         return { ok: false, error: { code: 'BUSY', message: 'A reply is still running' } };
+      }
+      if (error instanceof BudgetReachedError) {
+        const { botId, capUsd, spentUsd } = error.budget;
+        return {
+          ok: false,
+          error: { code: BOT_BUDGET_REACHED, message: 'The bot reached its daily budget', budget: { botId, capUsd, spentUsd } },
+        };
       }
       if (error instanceof BotRuleError) {
         return { ok: false, error: { code: error.code, message: BOT_RULE_MESSAGES[error.code] } };

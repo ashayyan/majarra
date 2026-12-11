@@ -41,7 +41,7 @@ import { afterNextPaint, createFrameBatch } from './frameBatch';
 import { activityView } from './activity';
 import type { RunPanelSnapshot } from '../runpanel/RunPanel';
 import { PREWARM_TYPING_DEBOUNCE_MS, prewarmerFor } from './prewarm';
-import { fillTemplate } from '../galaxy/model';
+import { fillTemplate, formatUsd } from '../galaxy/model';
 import { Suhail } from '../sprites';
 import { Skeleton } from '../states/Skeleton';
 import { SuhailNote } from '../states/SuhailNote';
@@ -58,7 +58,12 @@ const RUN_ERROR_COPY: Record<EngineErrorCode, MessageKey> = {
   UNKNOWN: 'runErrUnknown',
 };
 
-const NOTICE_COPY = { writing: 'chatWriting', done: 'chatReplyDone', cancelled: 'chatCancelled' } as const;
+const NOTICE_COPY = {
+  writing: 'chatWriting',
+  done: 'chatReplyDone',
+  cancelled: 'chatCancelled',
+  budget: 'chatBudgetStopped',
+} as const;
 
 const PHASE_COPY: Record<Exclude<RunPhase['kind'], 'tool'>, MessageKey> = {
   thinking: 'runThinking',
@@ -223,7 +228,8 @@ export function ChatView({ bridge, threadId, title, onThreadCreated, onActivity,
   }, [onRunSnapshot, panelThread, panelView, hasHistory]);
 
   const notify = useEffectEvent(() => onActivity?.());
-  const finished = state.notice === 'done' || state.notice === 'cancelled' || state.runError !== null;
+  const finished =
+    state.notice === 'done' || state.notice === 'cancelled' || state.notice === 'budget' || state.runError !== null;
   useEffect(() => {
     if (finished) notify();
   }, [finished]);
@@ -272,8 +278,8 @@ export function ChatView({ bridge, threadId, title, onThreadCreated, onActivity,
     pinned.current = true;
     // A click on Send would leave focus on the button; the next prompt starts in the box.
     boxRef.current?.focus();
-    const giveBack = (code: string) => {
-      dispatch({ type: 'sendFailed', localId, code });
+    const giveBack = (code: string, budget?: { capUsd: number; spentUsd: number }) => {
+      dispatch({ type: 'sendFailed', localId, code, ...(budget && { budget }) });
       setDraft((now) => (now === '' ? text : now));
     };
     let id = state.threadId;
@@ -288,7 +294,7 @@ export function ChatView({ bridge, threadId, title, onThreadCreated, onActivity,
       onThreadCreated?.(id);
     }
     const sent = await sendPrompt(bridge, id, text);
-    if (!sent.ok) giveBack(sent.code);
+    if (!sent.ok) giveBack(sent.code, sent.budget);
   }, [bridge, canSend, draft, state.threadId, onThreadCreated]);
 
   const onSubmit = (e: FormEvent) => {
@@ -358,7 +364,7 @@ export function ChatView({ bridge, threadId, title, onThreadCreated, onActivity,
     ? t('approvalSendFailed')
     : state.sendError === 'BUSY'
       ? t('chatBusy')
-      : state.sendError
+      : state.sendError && !state.budget
         ? t('chatSendFailed')
         : null;
   const boxId = `${headingId}-box`;
@@ -470,6 +476,17 @@ export function ChatView({ bridge, threadId, title, onThreadCreated, onActivity,
         <SuhailNote>
           <p className="suhail-note-text">{t(RUN_ERROR_COPY[state.runError])}</p>
           {state.runErrorKept && <p className="suhail-note-aside">{t('runErrKept')}</p>}
+        </SuhailNote>
+      )}
+
+      {state.budget && (
+        // P2-B5: the bot's daily budget, said calmly: what happened, when it resets, how to raise it.
+        <SuhailNote tone="notice">
+          <p className="suhail-note-text">
+            {fillTemplate(t(state.budget.when === 'before' ? 'budgetReachedBefore' : 'budgetReachedDuring'), {
+              cap: formatUsd(state.budget.capUsd),
+            })}
+          </p>
         </SuhailNote>
       )}
 

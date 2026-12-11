@@ -1,5 +1,6 @@
 import {
   ApprovalNotFoundError,
+  BotBudgetReachedError,
   MemoryNotFoundError,
   SecretStoreError,
   ThreadBusyError,
@@ -14,6 +15,7 @@ import {
   type UsageLedger,
 } from '@majarra/core';
 import {
+  botBudgetSchema,
   botSchema,
   engineDetectSchema,
   isSecretLabel,
@@ -31,6 +33,7 @@ import {
 } from '@majarra/shared';
 import {
   BotRuleError,
+  BudgetReachedError,
   BusyError,
   NotFoundError,
   NotImplementedError,
@@ -39,7 +42,7 @@ import {
 } from './ipc-router.js';
 import type { LocaleSettings } from './locale.js';
 
-export { BotRuleError, BusyError, NotFoundError, NotImplementedError, SecretUnavailableError };
+export { BotRuleError, BudgetReachedError, BusyError, NotFoundError, NotImplementedError, SecretUnavailableError };
 
 /** What the bot.* handlers may use (P2-B1). */
 export type BotsForIpc = Pick<BotStore, 'list' | 'get' | 'create' | 'update' | 'delete'>;
@@ -448,6 +451,11 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       } catch (error) {
         if (error instanceof ThreadNotFoundError) throw new NotFoundError();
         if (error instanceof ThreadBusyError) throw new BusyError();
+        // P2-B5: only schema-checked figures cross; anything off-shape stays INTERNAL.
+        if (error instanceof BotBudgetReachedError) {
+          const figures = botBudgetSchema.safeParse(error.figures);
+          if (figures.success) throw new BudgetReachedError(figures.data);
+        }
         throw error;
       }
     },

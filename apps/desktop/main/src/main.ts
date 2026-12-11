@@ -14,6 +14,7 @@ import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import {
   BackgroundQueue,
+  BotBudget,
   ContextBudgeter,
   MemoryStore,
   Orchestrator,
@@ -34,7 +35,7 @@ import { createE2eEngine, createE2ePaintDelay } from './fake-script.js';
 import { createDefaultHandlers } from './handlers.js';
 import { createStopAll, registerKillSwitch } from './kill-switch.js';
 import { createRunEventSender, createThreadUpdatedSender, createUsageUpdatedSender } from './run-events.js';
-import { createUsageNotifier } from './usage.js';
+import { createOtlpUsageHandler, createUsageNotifier } from './usage.js';
 import { createIpcDispatcher, registerIpcHandlers } from './ipc-router.js';
 import {
   LOAD_ERROR_URL,
@@ -188,10 +189,16 @@ if (!app.requestSingleInstanceLock()) {
       log,
     });
     // Claude Code's OTel cost and token counters land in usage_event as source 'otel' (P0-B6).
+    let orchestratorRef: Orchestrator | null = null;
     let otlp: OtlpReceiver | null = null;
     if (!__MAJARRA_E2E__) {
       try {
-        otlp = await startOtlpReceiver({ db: store.db, log: (entry) => log({ ...entry }), onUsage: usageChanged });
+        otlp = await startOtlpReceiver({
+          db: store.db,
+          log: (entry) => log({ ...entry }),
+          // P2-B5: OTel cost mid-turn can put a bot over its daily budget.
+          onUsage: createOtlpUsageHandler(usageChanged, () => orchestratorRef),
+        });
       } catch {
         log({ event: 'otlp-receiver-failed' });
       }
@@ -241,7 +248,10 @@ if (!app.requestSingleInstanceLock()) {
       onRunEnded: ({ runId }) => usageChanged(runId),
       // P2-B1: a bot's thread runs with its role prompt and model; bot.update/delete forget it.
       threadConfigFor: (threadId) => store.bots.threadConfig(threadId),
+      // P2-B5: a bot at its daily budget is refused before a run, and stopped mid-run past it.
+      budget: new BotBudget({ db: store.db }),
     });
+    orchestratorRef = orchestrator;
     // Kill switch (P1-B7): Ctrl+Shift+. stops every run and engine process even when no Majarra
     // window has focus. A chord another app holds is logged; the header button and keymap remain.
     const unregisterKillSwitch = registerKillSwitch({

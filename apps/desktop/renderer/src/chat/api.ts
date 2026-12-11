@@ -17,6 +17,18 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 const isText = (v: unknown): v is string => typeof v === 'string';
 const isId = (v: unknown): v is string => typeof v === 'string' && v.length > 0;
 
+const isUsd = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+
+/** A budget stop (P2-B5) as main sends it: only on a cancelled result. */
+function isRunStop(v: unknown, status: unknown): boolean {
+  return status === 'cancelled' && isRecord(v) && v.reason === 'budget' && isId(v.botId) && isUsd(v.capUsd) && isUsd(v.spentUsd);
+}
+
+/** BOT_BUDGET_REACHED's figures (P2-B5); null when main sent none or an off-shape one. */
+function readBudget(v: unknown): { capUsd: number; spentUsd: number } | null {
+  return isRecord(v) && isUsd(v.capUsd) && isUsd(v.spentUsd) ? { capUsd: v.capUsd, spentUsd: v.spentUsd } : null;
+}
+
 function hasEventFields(e: Record<string, unknown>): boolean {
   switch (e.type) {
     case 'text_delta':
@@ -32,7 +44,7 @@ function hasEventFields(e: Record<string, unknown>): boolean {
         (e.costUsd === undefined || (typeof e.costUsd === 'number' && e.costUsd >= 0))
       );
     case 'result':
-      return e.status === 'completed' || e.status === 'cancelled';
+      return (e.status === 'completed' || e.status === 'cancelled') && (e.stop === undefined || isRunStop(e.stop, e.status));
     case 'error':
       return (
         ENGINE_ERROR_CODES.includes(e.code as EngineErrorCode) && isText(e.message) && typeof e.retryable === 'boolean'
@@ -54,7 +66,7 @@ export function readRunEvent(raw: unknown): { threadId: string; event: RunEvent 
   return { threadId: raw.threadId, event: e as unknown as RunEvent };
 }
 
-type Called = { ok: true; data: unknown } | { ok: false; code: string };
+type Called = { ok: true; data: unknown } | { ok: false; code: string; budget?: unknown };
 
 /** Never throws, and never passes main's error text on: the UI only gets a code. */
 async function call(run: () => Promise<unknown>): Promise<Called> {
@@ -67,6 +79,8 @@ async function call(run: () => Promise<unknown>): Promise<Called> {
   if (!isRecord(answer) || typeof answer.ok !== 'boolean') return { ok: false, code: 'BAD_RESPONSE' };
   if (!answer.ok) {
     const code = isRecord(answer.error) && isText(answer.error.code) ? answer.error.code : 'BAD_RESPONSE';
+    // P2-B5: a budget refusal carries the figures the note shows; nothing else is passed on.
+    if (code === 'BOT_BUDGET_REACHED' && isRecord(answer.error)) return { ok: false, code, budget: answer.error.budget };
     return { ok: false, code };
   }
   return { ok: true, data: answer.data };
@@ -132,14 +146,19 @@ export async function decideApproval(
   return { ok: true, outcome: d.decision };
 }
 
-/** thread.send stores the prompt and starts the run; the reply arrives on run.event. */
+/**
+ * thread.send stores the prompt and starts the run; the reply arrives on run.event. A bot at its
+ * daily budget (P2-B5) answers BOT_BUDGET_REACHED with its cap and today's spend.
+ */
 export async function sendPrompt(
   bridge: MajarraBridge,
   threadId: string,
   text: string,
-): Promise<{ ok: true } | { ok: false; code: string }> {
+): Promise<{ ok: true } | { ok: false; code: string; budget?: { capUsd: number; spentUsd: number } }> {
   const r = await call(() => bridge.invoke('thread.send', { threadId, text }));
-  return r.ok ? { ok: true } : r;
+  if (r.ok) return { ok: true };
+  const budget = readBudget(r.budget);
+  return budget ? { ok: false, code: r.code, budget } : { ok: false, code: r.code };
 }
 
 /**

@@ -231,6 +231,10 @@
   border-inline-start-width: var(--border-card);
 }
 
+.suhail-note[data-tone='notice'] {
+  border-color: var(--sky);
+}
+
 .suhail-note-star {
   margin-block-start: 2px;
 }

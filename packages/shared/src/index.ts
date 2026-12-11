@@ -45,6 +45,15 @@ export {
 } from './thread-updated.js';
 
 export {
+  BOT_BUDGET_REACHED,
+  RUN_STOP_REASONS,
+  botBudgetSchema,
+  runStopSchema,
+  type BotBudgetFigures,
+  type RunStop,
+} from './budget.js';
+
+export {
   APPROVAL_RISKS,
   ENGINE_DETECT_STATES,
   ENGINE_ERROR_CODES,

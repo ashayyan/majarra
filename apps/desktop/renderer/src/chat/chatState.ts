@@ -16,6 +16,21 @@ export type EngineErrorCode =
   | 'INVALID_OUTPUT'
   | 'UNKNOWN';
 
+/** Why main stopped a run, as on the shared result event (P2-B5). */
+export interface RunStop {
+  reason: 'budget';
+  botId: string;
+  capUsd: number;
+  spentUsd: number;
+}
+
+/** A bot's daily budget was reached (P2-B5): before the run (refused) or during it (stopped). */
+export interface BudgetNote {
+  when: 'before' | 'during';
+  capUsd: number;
+  spentUsd: number;
+}
+
 interface Envelope {
   runId: string;
   seq: number;
@@ -42,7 +57,12 @@ export type RunEvent = Envelope &
         /** Only some engines report it; a reply without it shows no cost chip. */
         costUsd?: number;
       }
-    | { type: 'result'; status: 'completed' | 'cancelled' }
+    | {
+        type: 'result';
+        status: 'completed' | 'cancelled';
+        /** Main stopped the run (P2-B5: the bot reached its daily budget). Only on cancelled. */
+        stop?: RunStop;
+      }
     | { type: 'error'; code: EngineErrorCode; message: string; retryable: boolean }
   );
 
@@ -129,7 +149,7 @@ export interface RunState {
   resumed: boolean;
 }
 
-export type Notice = 'writing' | 'done' | 'cancelled' | null;
+export type Notice = 'writing' | 'done' | 'cancelled' | 'budget' | null;
 
 export interface ChatState {
   threadId: string | null;
@@ -141,6 +161,8 @@ export interface ChatState {
   /** The failed run left part of a reply on screen (UX-6: the alert says it is kept). */
   runErrorKept: boolean;
   sendError: string | null;
+  /** The bot's daily budget stopped or refused the last prompt (P2-B5); null otherwise. */
+  budget: BudgetNote | null;
   /** Approval cards in this thread, oldest first. */
   approvals: readonly ApprovalEntry[];
   /**
@@ -160,7 +182,8 @@ export type ChatAction =
   | { type: 'created'; threadId: string }
   /** `at` is performance.now() at send, for the reply time chip. */
   | { type: 'submit'; localId: string; text: string; at?: number }
-  | { type: 'sendFailed'; localId: string; code: string }
+  /** `budget`: main refused with BOT_BUDGET_REACHED and sent the figures (P2-B5). */
+  | { type: 'sendFailed'; localId: string; code: string; budget?: { capUsd: number; spentUsd: number } }
   | { type: 'event'; event: RunEvent; at?: number }
   /**
    * Events gathered over one animation frame, applied in arrival order (P1.5-F1). `at` is
@@ -181,6 +204,7 @@ export function initialChat(threadId: string | null): ChatState {
     runError: null,
     runErrorKept: false,
     sendError: null,
+    budget: null,
     approvals: [],
     textRunId: null,
     activity: null,
@@ -248,8 +272,19 @@ function finish(
       textRunId,
       activity: endActivity(activity, end, at),
     };
-  const notice = end.type === 'result' && end.status === 'cancelled' ? 'cancelled' : 'done';
-  return { ...state, messages, run: null, notice, approvals: settled, textRunId, activity: endActivity(activity, end, at) };
+  const stop = end.type === 'result' && end.status === 'cancelled' ? end.stop : undefined;
+  const budget: BudgetNote | null = stop ? { when: 'during', capUsd: stop.capUsd, spentUsd: stop.spentUsd } : null;
+  const notice = stop ? 'budget' : end.type === 'result' && end.status === 'cancelled' ? 'cancelled' : 'done';
+  return {
+    ...state,
+    messages,
+    run: null,
+    notice,
+    budget,
+    approvals: settled,
+    textRunId,
+    activity: endActivity(activity, end, at),
+  };
 }
 
 /** Every tool call before the latest event is past; a gate for the running tool keeps it running. */
@@ -395,6 +430,7 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
         runError: null,
         runErrorKept: false,
         sendError: null,
+        budget: null,
       };
     case 'sendFailed':
       return {
@@ -404,6 +440,7 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
         notice: null,
         activity: null,
         sendError: action.code,
+        budget: action.budget ? { when: 'before', ...action.budget } : null,
       };
     case 'event':
       return applyEvent(state, action.event, action.at);

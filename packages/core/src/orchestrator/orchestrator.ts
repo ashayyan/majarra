@@ -7,11 +7,13 @@ import {
   type EngineInput,
   type PendingApproval,
   type RunEventPayload,
+  type RunStop,
   type ThreadMessage,
 } from '@majarra/shared';
 import type { BackgroundScheduler } from '../background/background-queue.js';
 import type { RecoveryContextSource } from '../context/context-budgeter.js';
 import type { EngineAdapter, EngineTimingMark, HistoryTurn } from '../engines/types.js';
+import { BotBudgetReachedError, type BotBudgetSource } from '../ledger/bot-budget.js';
 import { PolicyEngine, type ApprovalChoice, type ApprovalOutcome } from '../policy/policy-engine.js';
 import type { ThreadBotConfig } from '../store/bots.js';
 import { ThreadNotFoundError, type ThreadStore } from '../store/threads.js';
@@ -111,6 +113,14 @@ export interface OrchestratorOptions {
    * process, so warm turns carry nothing extra. Absent: the engine quotes `history` itself.
    */
   context?: RecoveryContextSource;
+  /**
+   * Per-bot daily budget (P2-B5, main: BotBudget). Before each run of a bot's thread, a bot at or
+   * over its cap is refused with BotBudgetReachedError, writing nothing. During the run, each
+   * usage row (and each checkBudget call, for OTel rows) adds the run's cost so far to the spend
+   * before it started; at or over the cap the run is cancelled between steps, like run.cancel,
+   * with stopped_by = 'budget' and the stop on its result. Absent: no bot has a budget.
+   */
+  budget?: BotBudgetSource;
 }
 
 export interface StartedRun {
@@ -138,12 +148,26 @@ interface FrameHook {
   flush: () => void;
 }
 
+/** A capped bot's run (P2-B5): its cap, the spend before it started, and why it was stopped. */
+interface BudgetGuard {
+  readonly botId: string;
+  readonly capUsd: number;
+  readonly spentBeforeUsd: number;
+  /** Set when the run crossed the cap and was cancelled for it. */
+  stop: RunStop | null;
+}
+
 interface LiveRun {
   readonly threadId: string;
   readonly frame: FrameHook;
   readonly controller: AbortController;
   readonly done: Promise<RunOutcome>;
+  readonly guard: BudgetGuard | null;
 }
+
+const NANO = 1e9;
+/** USD sum exact to the nano-dollar, like the ledger's. */
+const addUsd = (a: number, b: number): number => (Math.round(a * NANO) + Math.round(b * NANO)) / NANO;
 
 /**
  * User message → run → engine stream → rows. One live run per thread. Every engine event is
@@ -172,6 +196,7 @@ export class Orchestrator {
   readonly #background: BackgroundScheduler | undefined;
   readonly #onRunEnded: OrchestratorOptions['onRunEnded'];
   readonly #context: RecoveryContextSource | undefined;
+  readonly #budget: BotBudgetSource | undefined;
 
   constructor(options: OrchestratorOptions) {
     this.#db = options.db;
@@ -189,6 +214,7 @@ export class Orchestrator {
     this.#background = options.background;
     this.#onRunEnded = options.onRunEnded;
     this.#context = options.context;
+    this.#budget = options.budget;
     this.#policy = new PolicyEngine({
       db: this.#db,
       send: (runId, input) => this.#engine.send(runId, input),
@@ -198,13 +224,17 @@ export class Orchestrator {
     });
   }
 
-  /** Store the user message and start a run. Throws ThreadNotFoundError or ThreadBusyError, writing nothing. */
+  /**
+   * Store the user message and start a run. Throws ThreadNotFoundError, ThreadBusyError or
+   * BotBudgetReachedError (P2-B5), writing nothing.
+   */
   send(input: { threadId: string; text: string }): StartedRun {
     for (const run of this.#live.values()) {
       if (run.threadId === input.threadId) throw new ThreadBusyError();
     }
     // Fix the thread's config before writing anything: a failing source then writes nothing.
     const config = this.#configOf(input.threadId);
+    const guard = this.#budgetGuard(config.botId);
     const message = this.#threads.send(input);
     const runId = this.#newId();
     const startedAt = this.#monotonicNow();
@@ -226,7 +256,7 @@ export class Orchestrator {
     const frame: FrameHook = { flush: () => undefined };
     // Background jobs hold off while this reply is in flight (P1.5-B6).
     const releaseForeground = this.#background?.foreground();
-    const done = this.#drive(runId, input.threadId, input.text, history, controller.signal, startedAt, frame, config, recoveryPrompt)
+    const done = this.#drive(runId, input.threadId, input.text, history, controller.signal, startedAt, frame, config, guard, recoveryPrompt)
       .finally(() => {
         this.#live.delete(runId);
         this.#policy.endRun(runId);
@@ -235,8 +265,41 @@ export class Orchestrator {
         this.#afterRun(releaseForeground, input.threadId, runId, outcome);
         return outcome;
       });
-    this.#live.set(runId, { threadId: input.threadId, frame, controller, done });
+    this.#live.set(runId, { threadId: input.threadId, frame, controller, done, guard });
     return { message, runId, done };
+  }
+
+  /**
+   * Usage rows for a live run landed outside its stream (OTel, P0-B6): check its bot's budget
+   * now (P2-B5). True when this call stopped the run; false for a run that is not live, has no
+   * capped bot, is already stopping, or is still under its cap. Never throws.
+   */
+  checkBudget(runId: string): boolean {
+    const run = this.#live.get(runId);
+    if (!run?.guard || run.guard.stop || run.controller.signal.aborted || !this.#budget) return false;
+    let costUsd: number;
+    try {
+      costUsd = this.#budget.runCostUsd(runId);
+    } catch {
+      // The store is failing; the run's own writes will end it.
+      return false;
+    }
+    const { botId, capUsd, spentBeforeUsd } = run.guard;
+    const spentUsd = addUsd(spentBeforeUsd, costUsd);
+    if (spentUsd < capUsd) return false;
+    run.guard.stop = { reason: 'budget', botId, capUsd, spentUsd };
+    // The run.cancel path: the engine ends the turn between steps with `result: cancelled`.
+    run.controller.abort();
+    return true;
+  }
+
+  /** The budget a bot's run starts with; throws BotBudgetReachedError at or over the cap. */
+  #budgetGuard(botId: string | null): BudgetGuard | null {
+    if (botId === null || !this.#budget) return null;
+    const figures = this.#budget.check(botId);
+    if (!figures) return null;
+    if (figures.spentUsd >= figures.capUsd) throw new BotBudgetReachedError(figures);
+    return { botId, capUsd: figures.capUsd, spentBeforeUsd: figures.spentUsd, stop: null };
   }
 
   /**
@@ -483,6 +546,7 @@ export class Orchestrator {
     startedAt: number,
     frameHook: FrameHook,
     config: ThreadRunConfig,
+    guard: BudgetGuard | null,
     recoveryPrompt?: (prompt: string) => string,
   ): Promise<RunOutcome> {
     /** Next seq the engine must send. */
@@ -555,7 +619,7 @@ export class Orchestrator {
       }
       const event: EngineEvent = { type: 'error', runId, seq: 0, code, message, retryable };
       try {
-        this.#finish(runId, 'error', code, speed);
+        this.#finish(runId, 'error', code, speed, guard?.stop ?? null);
       } catch {
         // The store itself is failing; still tell the renderer the run is over.
       }
@@ -631,13 +695,21 @@ export class Orchestrator {
                 this.#stamp(),
               );
             speed.usage(event.inputTokens, event.cacheReadTokens ?? 0, event.cacheWriteTokens ?? 0);
+            // P2-B5: past the bot's cap, the run stops before its next step.
+            this.checkBudget(runId);
             break;
-          case 'result':
+          case 'result': {
             speed.result();
-            this.#finish(runId, event.status === 'completed' ? 'done' : 'cancelled', null, speed);
+            // Only the orchestrator says why a run was stopped; an engine's claim is dropped.
+            const stop = event.status === 'cancelled' ? (guard?.stop ?? null) : null;
+            const plain = { ...event };
+            delete plain.stop;
+            event = stop ? { ...plain, stop } : plain;
+            this.#finish(runId, event.status === 'completed' ? 'done' : 'cancelled', null, speed, stop);
             break;
+          }
           case 'error':
-            this.#finish(runId, 'error', event.code, speed);
+            this.#finish(runId, 'error', event.code, speed, guard?.stop ?? null);
             break;
           case 'tool_call':
             this.#policy.recordToolCall(runId, event);
@@ -680,15 +752,33 @@ export class Orchestrator {
     return newId;
   }
 
-  #finish(runId: string, status: RunOutcome, errorCode: EngineErrorCode | null, speed: RunSpeed): void {
+  #finish(
+    runId: string,
+    status: RunOutcome,
+    errorCode: EngineErrorCode | null,
+    speed: RunSpeed,
+    stop: RunStop | null = null,
+  ): void {
     const t = speed.row();
     this.#db
       .prepare(
         `UPDATE run SET status = ?, error_code = ?, ended_at = ?,
-           t_spawn = ?, t_init = ?, t_first_token = ?, t_result = ?, cache_read_ratio = ?, warm = ?
+           t_spawn = ?, t_init = ?, t_first_token = ?, t_result = ?, cache_read_ratio = ?, warm = ?, stopped_by = ?
          WHERE id = ?`,
       )
-      .run(status, errorCode, this.#stamp(), t.spawn, t.init, t.firstToken, t.result, t.cacheReadRatio, t.warm, runId);
+      .run(
+        status,
+        errorCode,
+        this.#stamp(),
+        t.spawn,
+        t.init,
+        t.firstToken,
+        t.result,
+        t.cacheReadRatio,
+        t.warm,
+        stop?.reason ?? null,
+        runId,
+      );
   }
 }
 

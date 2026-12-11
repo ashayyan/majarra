@@ -97,8 +97,11 @@ export interface MockBridgeOptions {
   threads?: readonly ThreadSummary[];
   /** Stored messages per thread id, oldest first. */
   messages?: Readonly<Record<string, readonly { role: StoredRole; text: string }[]>>;
-  /** Make a channel answer with this main-side error code. */
-  fail?: Partial<Record<BridgeChannel, string>>;
+  /**
+   * Make a channel answer with this main-side error code. The object form adds main's budget
+   * figures, as thread.send's BOT_BUDGET_REACHED carries them (P2-B5).
+   */
+  fail?: Partial<Record<BridgeChannel, string | { code: string; budget?: { botId: string; capUsd: number; spentUsd: number } }>>;
   /**
    * What thread.send plays back on run.event: text deltas (default SAMPLE_REPLY), then usage
    * and a completed result, stepMs apart. 'approval' plays the FakeEngine approval script and
@@ -514,8 +517,9 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     }
     const delay = options.delayMs?.[channel];
     if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
-    const failCode = options.fail?.[channel];
-    if (failCode) return { ok: false, error: { code: failCode, message: 'Request failed' } };
+    const failure = options.fail?.[channel];
+    if (typeof failure === 'string') return { ok: false, error: { code: failure, message: 'Request failed' } };
+    if (failure) return { ok: false, error: { ...failure, message: 'Request failed' } };
     switch (channel) {
       case 'app.ping': {
         const nonce = (payload as { nonce?: string } | undefined)?.nonce ?? null;

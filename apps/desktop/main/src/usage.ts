@@ -31,3 +31,24 @@ export function createUsageNotifier(options: UsageNotifierOptions): (runId: stri
     }
   };
 }
+
+/**
+ * P2-B5: what the OTLP receiver calls when OTel rows land for a run. Rolls the day up (as
+ * createUsageNotifier does), then asks the orchestrator to check that run against its bot's
+ * daily budget, so a run that crossed its cap mid-turn stops between steps. The orchestrator is
+ * looked up late: the receiver starts before it exists. Never throws.
+ */
+export function createOtlpUsageHandler(
+  usageChanged: (runId: string | null) => void,
+  orchestrator: () => { checkBudget(runId: string): boolean } | null,
+): (runId: string | null) => void {
+  return (runId) => {
+    usageChanged(runId);
+    if (runId === null) return;
+    try {
+      orchestrator()?.checkBudget(runId);
+    } catch {
+      // The budget check must never break the receiver.
+    }
+  };
+}

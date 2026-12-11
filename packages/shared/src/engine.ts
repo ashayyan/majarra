@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { runStopSchema } from './budget.js';
 
 /**
  * Engine event contract (P1-B1). Every engine adapter (FakeEngine, Claude, Codex, API
@@ -70,11 +71,18 @@ export const usageEventSchema = z.strictObject({
 });
 
 /** Terminal: the run finished, or was cancelled through its AbortSignal. */
-export const resultEventSchema = z.strictObject({
-  ...envelope,
-  type: z.literal('result'),
-  status: z.enum(['completed', 'cancelled']),
-});
+export const resultEventSchema = z
+  .strictObject({
+    ...envelope,
+    type: z.literal('result'),
+    status: z.enum(['completed', 'cancelled']),
+    /**
+     * Set by the orchestrator, never by an engine: the app stopped this run (P2-B5: the bot's
+     * daily budget). Only on a cancelled run.
+     */
+    stop: runStopSchema.optional(),
+  })
+  .refine((e) => e.stop === undefined || e.status === 'cancelled', { message: 'Only a cancelled run is stopped', path: ['stop'] });
 
 /** Terminal: the run failed. `message` is for logs; the UI maps `code` to Arabic copy. */
 export const errorEventSchema = z.strictObject({
