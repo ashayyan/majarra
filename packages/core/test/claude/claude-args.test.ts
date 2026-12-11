@@ -17,6 +17,11 @@ describe('buildClaudeArgs', () => {
     expect(args).toContain('--verbose');
   });
 
+  it('asks for partial messages so text streams token by token (P1.5-B2)', () => {
+    const args = buildClaudeArgs({ ...base, model: 'haiku', maxBudgetUsd: 0.5 });
+    expect(args.filter((a) => a === '--include-partial-messages')).toHaveLength(1);
+  });
+
   it('isolates the run from the user setup: strict MCP config, our config, no setting sources', () => {
     const args = buildClaudeArgs(base);
     expect(args).toContain('--strict-mcp-config');

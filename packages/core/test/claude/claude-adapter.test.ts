@@ -106,6 +106,17 @@ describe('ClaudeAdapter process handling', () => {
     for (let r = await iter.next(); !r.done; r = await iter.next());
   });
 
+  it('partial messages: text streams as deltas, appears exactly once, and the tool call still maps (P1.5-B2)', async () => {
+    const events = await collect(replayAdapter(), 'partial');
+    const text = events.flatMap((e) => (e.type === 'text_delta' ? [e.text] : [])).join('');
+    expect(text).toBe('سأقرأ الملف أولاً.الملف يقول: majarra notes');
+    expect(events.filter((e) => e.type === 'text_delta').length).toBeGreaterThan(2);
+    expect(events.filter((e) => e.type === 'tool_call')).toEqual([
+      expect.objectContaining({ toolCallId: 'toolu_01Kp7wQx3RfZ9sVb2nTyLc4M', name: 'Read' }),
+    ]);
+    expect(events.at(-1)).toMatchObject({ type: 'result', status: 'completed' });
+  });
+
   it('the prompt reaches the CLI on stdin, Arabic intact', async () => {
     // The replayer picks its scenario from the stdin user message; an unknown prompt plays `plain`.
     const events: EngineEvent[] = await collect(replayAdapter(), 'اكتب ردًا قصيرًا');

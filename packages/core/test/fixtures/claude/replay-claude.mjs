@@ -6,7 +6,8 @@
  * stream-json user message in on stdin, stream-json events out on stdout, `can_use_tool`
  * control requests answered with `control_response` lines on stdin.
  *
- * The first user message picks the scenario: plain | tool_call | approval | error | slow | crash.
+ * The first user message picks the scenario: plain | tool_call | partial | approval | error | slow | crash.
+ * `partial` replays a stream with --include-partial-messages stream_event lines (P1.5-B2).
  * Like the real CLI, it stays alive after `result` until stdin closes.
  * MAJARRA_REPLAY_PIDFILE: write "<own pid>" there, plus " <grandchild pid>" in the slow
  * scenario, so tests can prove a cancel kills the whole process tree.
@@ -28,7 +29,7 @@ if (args[0] === 'auth' && args[1] === 'status') {
   process.exit(loggedIn ? 0 : 1);
 }
 
-const REQUIRED = ['-p', '--input-format', '--output-format', '--verbose', '--strict-mcp-config', '--mcp-config', '--tools', '--setting-sources', '--permission-prompt-tool'];
+const REQUIRED = ['-p', '--input-format', '--output-format', '--verbose', '--include-partial-messages', '--strict-mcp-config', '--mcp-config', '--tools', '--setting-sources', '--permission-prompt-tool'];
 const missing = REQUIRED.filter((f) => !args.includes(f));
 if (missing.length > 0) {
   process.stderr.write(`replay-claude: missing flags ${missing.join(' ')}\n`);
@@ -74,6 +75,9 @@ const init = JSON.parse(lines('plain.jsonl')[0]);
 switch (scenario) {
   case 'tool_call':
     lines('tool-call.jsonl').forEach(out);
+    break;
+  case 'partial':
+    lines('partial.jsonl').forEach(out);
     break;
   case 'error':
     lines('error.jsonl').forEach(out);

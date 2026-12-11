@@ -27,6 +27,8 @@ export function buildClaudeArgs(options: ClaudeArgsOptions): string[] {
     '--output-format',
     'stream-json',
     '--verbose',
+    // stream_event lines with token deltas, so text shows while the model writes (P1.5-B2).
+    '--include-partial-messages',
     '--strict-mcp-config',
     '--mcp-config',
     options.mcpConfig,
