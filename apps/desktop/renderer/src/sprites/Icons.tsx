@@ -36,6 +36,8 @@ const ICONS = {
     G: 'var(--art-gold-lo)',
   }),
   time: fromRows(['#######', '.#...#.', '..#.#..', '...g...', '..#g#..', '.#ggg#.', '#######'], INK),
+  // Speed: a falcon's dive, three trailing streaks and a point.
+  speed: fromRows(['.......', '##.....', '..##g..', '#####g.', '..##g..', '##.....', '.......'], INK),
   // Disclosure chevron, pointing to the inline end in LTR art (mirrored in RTL by CSS).
   chevron: fromRows(['#....', '##...', '###..', '##...', '#....'], { '#': 'var(--sand)' }),
   // Starter mark: Suhail in miniature.
@@ -71,6 +73,7 @@ const SIZE: Record<IconName, number> = {
   tokens: 7,
   cost: 7,
   time: 7,
+  speed: 7,
   starter: 7,
   chevron: 5,
   chat: 7,
