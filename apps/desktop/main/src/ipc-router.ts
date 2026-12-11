@@ -3,11 +3,13 @@ import {
   CAP_REACHED_CODES,
   IPC_CHANNELS,
   MAX_BOTS,
+  MAX_ROUTINES,
   type BotBudgetFigures,
   type CapReachedCode,
   type SpendingCapFigures,
   type BotErrorCode,
   type RoomErrorCode,
+  type RoutineErrorCode,
   parseIpcRequest,
   type IpcChannel,
   type IpcIssue,
@@ -31,6 +33,7 @@ export type IpcResponseErrorCode =
   | typeof BOT_BUDGET_REACHED
   | CapReachedCode
   | RoomErrorCode
+  | RoutineErrorCode
   | 'INTERNAL';
 
 export type IpcResponse =
@@ -122,6 +125,20 @@ const ROOM_RULE_MESSAGES: Record<RoomErrorCode, string> = {
   ROOM_EMPTY: 'The room has no members',
 };
 
+/** Thrown by routine.* for a broken routine rule or a schedule that cannot be used (P5-B1). */
+export class RoutineRuleError extends Error {
+  constructor(readonly code: RoutineErrorCode) {
+    super(code);
+    this.name = 'RoutineRuleError';
+  }
+}
+
+const ROUTINE_RULE_MESSAGES: Record<RoutineErrorCode, string> = {
+  ROUTINE_LIMIT: `At most ${MAX_ROUTINES} routines`,
+  SCHEDULE_NOT_UNDERSTOOD: 'The schedule was not understood',
+  SCHEDULE_OUT_OF_RANGE: 'The schedule is out of range',
+};
+
 /** Thrown by stub handlers whose feature has not landed yet. */
 export class NotImplementedError extends Error {
   constructor(channel: string) {
@@ -181,6 +198,9 @@ export function createIpcDispatcher(handlers: IpcHandlers, options: DispatcherOp
       }
       if (error instanceof RoomRuleError) {
         return { ok: false, error: { code: error.code, message: ROOM_RULE_MESSAGES[error.code] } };
+      }
+      if (error instanceof RoutineRuleError) {
+        return { ok: false, error: { code: error.code, message: ROUTINE_RULE_MESSAGES[error.code] } };
       }
       if (error instanceof SecretUnavailableError) {
         return {

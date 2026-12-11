@@ -1,11 +1,14 @@
 import {
+  ROUTINE_FIRED_CHANNEL,
   RUN_EVENT_CHANNEL,
   THREAD_UPDATED_CHANNEL,
   USAGE_UPDATED_CHANNEL,
+  parseRoutineFiredPayload,
   parseRunEventPayload,
   parseThreadUpdatedPayload,
   parseUsageUpdatedPayload,
   type IpcIssue,
+  type RoutineFiredPayload,
   type RunEventPayload,
   type ThreadUpdatedPayload,
   type UsageUpdatedPayload,
@@ -73,6 +76,24 @@ export function createUsageUpdatedSender(
       return;
     }
     pushToAll(getTargets(), USAGE_UPDATED_CHANNEL, parsed.payload);
+  };
+}
+
+/**
+ * Tell every live window that a routine fired or its run settled (P5-B1, AC10: the in-app
+ * notification), after the routine.fired schema check. The preload exposes it as onRoutineFired.
+ */
+export function createRoutineFiredSender(
+  getTargets: () => readonly PushTarget[],
+  options: RunEventSenderOptions = {},
+): (payload: RoutineFiredPayload) => void {
+  return (payload) => {
+    const parsed = parseRoutineFiredPayload(payload);
+    if (!parsed.ok) {
+      options.onDrop?.(parsed.issues);
+      return;
+    }
+    pushToAll(getTargets(), ROUTINE_FIRED_CHANNEL, parsed.payload);
   };
 }
 

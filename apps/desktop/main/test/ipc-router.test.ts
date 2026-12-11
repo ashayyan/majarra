@@ -6,6 +6,7 @@ import {
   NotFoundError,
   NotImplementedError,
   RoomRuleError,
+  RoutineRuleError,
   SecretUnavailableError,
   createIpcDispatcher,
   registerIpcHandlers,
@@ -77,6 +78,21 @@ function makeHandlers(): IpcHandlers {
     }),
     'room.delete': vi.fn(async () => ({ deleted: true as const, archived: true })),
     'audit.list': vi.fn(async () => ({ events: [], hasMore: false })),
+    'routine.list': vi.fn(async () => ({ routines: [] })),
+    'routine.get': vi.fn(async () => null),
+    'routine.create': vi.fn(async () => {
+      throw new RoutineRuleError('ROUTINE_LIMIT');
+    }),
+    'routine.update': vi.fn(async () => {
+      throw new NotFoundError();
+    }),
+    'routine.delete': vi.fn(async () => ({ deleted: true as const })),
+    'routine.runNow': vi.fn(async () => {
+      throw new BusyError();
+    }),
+    'routine.parseSchedule': vi.fn(async () => {
+      throw new RoutineRuleError('SCHEDULE_NOT_UNDERSTOOD');
+    }),
   };
 }
 
@@ -138,6 +154,35 @@ describe('createIpcDispatcher', () => {
       await expect(dispatch('audit.list', payload)).resolves.toMatchObject({ ok: false, error: { code: 'INVALID_PAYLOAD' } });
     }
     expect(handlers['audit.list']).toHaveBeenCalledTimes(1);
+  });
+
+  it('validates routine.* payloads and maps routine refusals to codes (P5-B1)', async () => {
+    const handlers = makeHandlers();
+    const dispatch = createIpcDispatcher(handlers);
+    const ROUTINE = '0d6c1b2a-3f40-4a51-8b62-7c8d9e0f1c01';
+    await expect(dispatch('routine.list', {})).resolves.toEqual({ ok: true, data: { routines: [] } });
+    await expect(
+      dispatch('routine.create', { name: 'x', botId: THREAD, prompt: 'p', schedule: { kind: 'interval', minutes: 30 } }),
+    ).resolves.toMatchObject({ ok: false, error: { code: 'ROUTINE_LIMIT' } });
+    await expect(dispatch('routine.update', { routineId: ROUTINE, enabled: false })).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'NOT_FOUND' },
+    });
+    await expect(dispatch('routine.runNow', { routineId: ROUTINE })).resolves.toMatchObject({ ok: false, error: { code: 'BUSY' } });
+    await expect(dispatch('routine.parseSchedule', { text: 'whenever' })).resolves.toEqual({
+      ok: false,
+      error: { code: 'SCHEDULE_NOT_UNDERSTOOD', message: 'The schedule was not understood' },
+    });
+    for (const [channel, payload] of [
+      ['routine.get', {}],
+      ['routine.create', { name: 'x', prompt: 'p', schedule: { kind: 'interval', minutes: 30 } }],
+      ['routine.create', { name: 'x', botId: THREAD, prompt: 'p', schedule: { kind: 'cron', expr: '99 * * * *' } }],
+      ['routine.parseSchedule', { text: '' }],
+      ['routine.runNow', { routineId: ROUTINE, now: true }],
+    ] as const) {
+      await expect(dispatch(channel, payload)).resolves.toMatchObject({ ok: false, error: { code: 'INVALID_PAYLOAD' } });
+    }
+    expect(handlers['routine.get']).not.toHaveBeenCalled();
   });
 
   it('validates usage.* payloads before the ledger sees them (P1-B5)', async () => {

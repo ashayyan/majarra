@@ -5,6 +5,8 @@ import {
   dialog,
   globalShortcut,
   ipcMain,
+  powerMonitor,
+  powerSaveBlocker,
   protocol,
   session,
   shell,
@@ -17,6 +19,10 @@ import {
   BackgroundQueue,
   BotBudget,
   RoomCaps,
+  RoutineRuns,
+  RoutineScheduler,
+  RoutineStore,
+  combineCaps,
   ContextBudgeter,
   MemoryStore,
   Orchestrator,
@@ -37,7 +43,13 @@ import { createWindowOpenHandler } from './external-links.js';
 import { createE2eEngine, createE2ePaintDelay } from './fake-script.js';
 import { createDefaultHandlers } from './handlers.js';
 import { createStopAll, registerKillSwitch } from './kill-switch.js';
-import { createRunEventSender, createThreadUpdatedSender, createUsageUpdatedSender } from './run-events.js';
+import {
+  createRoutineFiredSender,
+  createRunEventSender,
+  createThreadUpdatedSender,
+  createUsageUpdatedSender,
+} from './run-events.js';
+import { createRoutineWakeLock } from './wake-lock.js';
 import { createOtlpUsageHandler, createUsageNotifier } from './usage.js';
 import { createIpcDispatcher, registerIpcHandlers } from './ipc-router.js';
 import {
@@ -240,6 +252,9 @@ if (!app.requestSingleInstanceLock()) {
       summaries: context,
       redactor,
     });
+    // P5-B1: routines, and which runs a routine started (its daily cap, scope 'routine').
+    const routines = new RoutineStore(store.db);
+    const routineRuns = new RoutineRuns({ db: store.db });
     const orchestrator = new Orchestrator({
       db: store.db,
       threads: store.threads,
@@ -258,12 +273,15 @@ if (!app.requestSingleInstanceLock()) {
       background,
       context,
       onRunEnded: ({ runId }) => usageChanged(runId),
+      // P5-B1: a routine's runs are linked to it as they start, for its cap and the ledger.
+      onRunStarted: (run) => routineRuns.runStarted(run),
       // P2-B1: a bot's thread runs with its role prompt and model; bot.update/delete forget it.
       threadConfigFor: (threadId) => store.bots.threadConfig(threadId),
       // P2-B5: a bot at its daily budget is refused before a run, and stopped mid-run past it.
       budget: new BotBudget({ db: store.db }),
       // P2-B7: a room at its daily cap is refused before a message, and stopped mid-run past it.
-      caps: new RoomCaps({ db: store.db }),
+      // P5-B1: so is a routine at its own daily cap.
+      caps: combineCaps(new RoomCaps({ db: store.db }), routineRuns),
       // P2-B2: a room thread's message goes to the members it @mentions, else to the lead.
       roomFor: (threadId) => store.rooms.routing(threadId),
       // P2-B8: under Just do it, any path outside the bots' workspace (Claude's cwd) still asks.
@@ -273,6 +291,23 @@ if (!app.requestSingleInstanceLock()) {
       audit,
     });
     orchestratorRef = orchestrator;
+    // P5-B1: routines fire through the orchestrator like a person's message. The PC must be on
+    // and awake with Majarra running (no OS task scheduler yet); while a routine's run is active
+    // the PC is kept from suspending. Missed times are caught up once or skipped per routine.
+    // The kill switch cancels an active routine run; the scheduler itself keeps going.
+    const scheduler = new RoutineScheduler({
+      db: store.db,
+      routines,
+      runs: routineRuns,
+      threads: store.threads,
+      orchestrator,
+      audit,
+      onFired: createRoutineFiredSender(windows, { onDrop: (issues) => log({ event: 'routine-fired-dropped', issues }) }),
+      wakeLock: createRoutineWakeLock(powerSaveBlocker, log),
+    });
+    // After sleep, look at once: what came due while asleep is caught up (or skipped) now.
+    powerMonitor.on('resume', () => scheduler.tick());
+    scheduler.start();
     // Kill switch (P1-B7): Ctrl+Shift+. stops every run and engine process even when no Majarra
     // window has focus. A chord another app holds is logged; the header button and keymap remain.
     const unregisterKillSwitch = registerKillSwitch({
@@ -285,6 +320,7 @@ if (!app.requestSingleInstanceLock()) {
     // deferring quit from will-quit made shutdown hang in the CI e2e run.
     app.on('will-quit', () => {
       unregisterKillSwitch();
+      scheduler.stop();
       orchestrator.abortAll();
       void otlp?.close();
       store.close();
@@ -313,6 +349,9 @@ if (!app.requestSingleInstanceLock()) {
           rooms: store.rooms,
           // P4-B3: secret and team changes are audited; audit.list reads the log.
           audit,
+          // P5-B1: routine CRUD, run now and one-sentence schedules; changes re-arm the scheduler.
+          routines,
+          scheduler,
         }),
       ),
       isTrustedSender,

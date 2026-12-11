@@ -11,8 +11,14 @@ import {
   BotStoreError,
   RoomEmptyError,
   RoomStoreError,
+  RoutineStoreError,
+  ScheduleParseError,
+  parseScheduleText,
+  systemTimeZone,
   type AuditLog,
   type BotStore,
+  type RoutineScheduler,
+  type RoutineStore,
   type RoomStore,
   type Orchestrator,
   type SecretStore,
@@ -25,6 +31,7 @@ import {
   spendingCapSchema,
   botSchema,
   roomSchema,
+  routineSchema,
   engineDetectSchema,
   isSecretLabel,
   memoryFactSchema,
@@ -35,6 +42,7 @@ import {
   type AuditEvent,
   type Bot,
   type Room,
+  type Routine,
   type EngineDetectResult,
   type MemoryFactView,
   type PendingApproval,
@@ -49,18 +57,35 @@ import {
   NotFoundError,
   NotImplementedError,
   RoomRuleError,
+  RoutineRuleError,
   SecretUnavailableError,
   type IpcHandlers,
 } from './ipc-router.js';
 import type { LocaleSettings } from './locale.js';
 
-export { BotRuleError, BudgetReachedError, BusyError, CapReachedError, NotFoundError, NotImplementedError, RoomRuleError, SecretUnavailableError };
+export {
+  BotRuleError,
+  BudgetReachedError,
+  BusyError,
+  CapReachedError,
+  NotFoundError,
+  NotImplementedError,
+  RoomRuleError,
+  RoutineRuleError,
+  SecretUnavailableError,
+};
 
 /** What the bot.* handlers may use (P2-B1). */
 export type BotsForIpc = Pick<BotStore, 'list' | 'get' | 'create' | 'update' | 'delete'>;
 
 /** What the room.* handlers may use (P2-B2). */
 export type RoomsForIpc = Pick<RoomStore, 'list' | 'get' | 'create' | 'update' | 'delete'>;
+
+/** What the routine.* handlers may use (P5-B1). */
+export type RoutinesForIpc = Pick<RoutineStore, 'list' | 'get' | 'create' | 'update' | 'delete'>;
+
+/** What the routine.* handlers ask of the scheduler (P5-B1): fire now, and look again after a change. */
+export type SchedulerForIpc = Pick<RoutineScheduler, 'runNow' | 'tick'>;
 
 /** What the audit log handlers may use (P4-B3): append and read; nothing edits or deletes. */
 export type AuditForIpc = Pick<AuditLog, 'record' | 'list'>;
@@ -99,6 +124,12 @@ export interface HandlerContext {
    * NOT_IMPLEMENTED.
    */
   audit?: AuditForIpc;
+  /** Routines (P5-B1). Without it, routine.* (but parseSchedule) answer NOT_IMPLEMENTED. */
+  routines?: RoutinesForIpc;
+  /** The routine scheduler (P5-B1): runNow fires through it; changes re-arm it. Without it, runNow answers NOT_IMPLEMENTED. */
+  scheduler?: SchedulerForIpc;
+  /** Clock and zone for routine.parseSchedule ("tomorrow at 10"). Default: the system's. */
+  scheduleClock?: { now: () => Date; timeZone: () => string };
 }
 
 /**
@@ -447,6 +478,157 @@ function auditHandlers(
   };
 }
 
+/** Only routine fields cross to the renderer, rebuilt one by one; a row of the wrong shape is dropped. */
+function safeRoutine(r: Routine): Routine[] {
+  const parsed = routineSchema.safeParse({
+    id: r.id,
+    name: r.name,
+    botId: r.botId,
+    roomId: r.roomId,
+    prompt: r.prompt,
+    schedule: r.schedule,
+    timezone: r.timezone,
+    enabled: r.enabled,
+    capDaily: r.capDaily,
+    catchUp: r.catchUp,
+    threadMode: r.threadMode,
+    threadId: r.threadId,
+    lastRunAt: r.lastRunAt,
+    lastStatus: r.lastStatus,
+    nextRunAt: r.nextRunAt,
+    createdAt: r.createdAt,
+    updatedAt: r.updatedAt,
+  });
+  return parsed.success ? [parsed.data] : [];
+}
+
+function oneRoutine(r: Routine): Routine {
+  const [routine] = safeRoutine(r);
+  if (!routine) throw new Error('Routine row has the wrong shape');
+  return routine;
+}
+
+/** Store and scheduler refusals become IPC codes; ROUTINE_INVALID cannot pass the IPC schema, so it stays INTERNAL. */
+function routineCall<T>(fn: () => T): T {
+  try {
+    return fn();
+  } catch (error) {
+    if (error instanceof RoutineStoreError) {
+      if (error.code === 'ROUTINE_NOT_FOUND' || error.code === 'BOT_NOT_FOUND' || error.code === 'ROOM_NOT_FOUND') {
+        throw new NotFoundError();
+      }
+      if (error.code === 'ROUTINE_LIMIT' || error.code === 'SCHEDULE_OUT_OF_RANGE') throw new RoutineRuleError(error.code);
+    }
+    if (error instanceof ScheduleParseError) throw new RoutineRuleError(error.code);
+    throw sendError(error);
+  }
+}
+
+/**
+ * What thread.send's refusals become over IPC, shared with routine.runNow: busy, a bot at its
+ * budget, a room or routine at its cap (only schema-checked figures cross), an empty room.
+ */
+function sendError(error: unknown): unknown {
+  if (error instanceof ThreadNotFoundError) return new NotFoundError();
+  if (error instanceof ThreadBusyError) return new BusyError();
+  if (error instanceof BotBudgetReachedError) {
+    const figures = botBudgetSchema.safeParse(error.figures);
+    if (figures.success) return new BudgetReachedError(figures.data);
+  }
+  if (error instanceof SpendingCapReachedError) {
+    const figures = spendingCapSchema.safeParse(error.figures);
+    if (figures.success) return new CapReachedError(figures.data);
+  }
+  if (error instanceof RoomEmptyError) return new RoomRuleError('ROOM_EMPTY');
+  return error;
+}
+
+/**
+ * Routines (P5-B1): CRUD, run now and one-sentence schedule parsing. Changes are audited (name
+ * only, never the prompt) and the scheduler looks again at once, so a new time is waited for.
+ */
+function routineHandlers(
+  ctx: HandlerContext,
+  notYet: (channel: string) => () => Promise<never>,
+): Pick<
+  IpcHandlers,
+  | 'routine.list'
+  | 'routine.get'
+  | 'routine.create'
+  | 'routine.update'
+  | 'routine.delete'
+  | 'routine.runNow'
+  | 'routine.parseSchedule'
+> {
+  const clock = ctx.scheduleClock ?? { now: () => new Date(), timeZone: systemTimeZone };
+  const parseSchedule: IpcHandlers['routine.parseSchedule'] = async ({ text, timezone, workWeek }) => {
+    const parsed = routineCall(() =>
+      parseScheduleText(text, {
+        now: clock.now().getTime(),
+        timezone: timezone ?? clock.timeZone(),
+        ...(workWeek !== undefined && { workWeek }),
+      }),
+    );
+    return { schedule: parsed.schedule, echo: { ar: parsed.echo.ar, en: parsed.echo.en } };
+  };
+  const routines = ctx.routines;
+  if (!routines) {
+    return {
+      'routine.list': notYet('routine.list'),
+      'routine.get': notYet('routine.get'),
+      'routine.create': notYet('routine.create'),
+      'routine.update': notYet('routine.update'),
+      'routine.delete': notYet('routine.delete'),
+      'routine.runNow': notYet('routine.runNow'),
+      'routine.parseSchedule': parseSchedule,
+    };
+  }
+  const audit = ctx.audit;
+  const scheduler = ctx.scheduler;
+  const rearm = (): void => {
+    try {
+      scheduler?.tick();
+    } catch {
+      // The scheduler looks again within a minute anyway.
+    }
+  };
+  const target = (r: Routine) => ({ botId: r.botId, roomId: r.roomId });
+  return {
+    'routine.list': async () => ({ routines: routines.list().flatMap((r) => safeRoutine(r)) }),
+    'routine.get': async ({ routineId }) => {
+      const routine = routines.get(routineId);
+      return routine ? oneRoutine(routine) : null;
+    },
+    'routine.create': async (input) => {
+      const routine = oneRoutine(routineCall(() => routines.create(input)));
+      audit?.record({ kind: 'routine_change', ...target(routine), summary: `created: ${routine.name}` });
+      rearm();
+      return routine;
+    },
+    'routine.update': async ({ routineId, ...patch }) => {
+      const routine = oneRoutine(routineCall(() => routines.update(routineId, patch)));
+      audit?.record({
+        kind: 'routine_change',
+        ...target(routine),
+        summary: `updated: ${routine.name} (${Object.keys(patch).sort().join(', ')})`,
+      });
+      rearm();
+      return routine;
+    },
+    'routine.delete': async ({ routineId }) => {
+      const routine = routines.get(routineId);
+      routineCall(() => routines.delete(routineId));
+      audit?.record({ kind: 'routine_change', ...(routine && target(routine)), summary: `deleted: ${routine?.name ?? routineId}` });
+      rearm();
+      return { deleted: true };
+    },
+    'routine.runNow': scheduler
+      ? async ({ routineId }) => routineCall(() => scheduler.runNow(routineId))
+      : notYet('routine.runNow'),
+    'routine.parseSchedule': parseSchedule,
+  };
+}
+
 /** Only state and version cross to the renderer, whatever the detector returned. */
 function safeDetectResult(raw: EngineDetectResult): EngineDetectResult {
   const parsed = engineDetectSchema.safeParse({ state: raw.state, version: raw.version });
@@ -512,6 +694,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   const bot = botHandlers(ctx.bots, ctx.orchestrator, ctx.audit, notYet);
   const room = roomHandlers(ctx.rooms, ctx.audit, notYet);
   const audit = auditHandlers(ctx.audit, notYet);
+  const routine = routineHandlers(ctx, notYet);
 
   const threads = ctx.threads;
   if (!threads) {
@@ -522,6 +705,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       ...bot,
       ...room,
       ...audit,
+      ...routine,
       'app.ping': ping,
       'engine.detect': detect,
       'settings.getLocale': getLocale,
@@ -586,6 +770,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     ...bot,
     ...room,
     ...audit,
+    ...routine,
     'app.ping': ping,
     'engine.detect': detect,
     'settings.getLocale': getLocale,
@@ -601,20 +786,8 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
         // The reply streams on run.event; the response stays the stored user message.
         return orchestrator ? orchestrator.send({ threadId, text }).message : threads.send({ threadId, text });
       } catch (error) {
-        if (error instanceof ThreadNotFoundError) throw new NotFoundError();
-        if (error instanceof ThreadBusyError) throw new BusyError();
-        // P2-B5: only schema-checked figures cross; anything off-shape stays INTERNAL.
-        if (error instanceof BotBudgetReachedError) {
-          const figures = botBudgetSchema.safeParse(error.figures);
-          if (figures.success) throw new BudgetReachedError(figures.data);
-        }
-        // P2-B7: the room (or another cap scope) is at its cap; same rule, only checked figures.
-        if (error instanceof SpendingCapReachedError) {
-          const figures = spendingCapSchema.safeParse(error.figures);
-          if (figures.success) throw new CapReachedError(figures.data);
-        }
-        if (error instanceof RoomEmptyError) throw new RoomRuleError('ROOM_EMPTY');
-        throw error;
+        // P2-B5 / P2-B7: only schema-checked budget and cap figures cross; anything off-shape stays INTERNAL.
+        throw sendError(error);
       }
     },
     'approval.decide': decide,

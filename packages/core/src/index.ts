@@ -182,3 +182,26 @@ export {
   type SecretStoreErrorCode,
   type SecretStoreOptions,
 } from './secrets/secret-store.js';
+export { nextCronTime, nextRunAfter, type NextRunInput } from './routines/next-run.js';
+export {
+  ScheduleParseError,
+  describeSchedule,
+  normalizeScheduleText,
+  parseScheduleText,
+  type ParseScheduleOptions,
+  type ParsedSchedule,
+  type ScheduleParseErrorCode,
+} from './routines/parse-schedule.js';
+export { RoutineRuns, type RoutineRunsOptions } from './routines/routine-runs.js';
+export { RoutineStore, RoutineStoreError, type RoutineStoreErrorCode, type RoutineStoreOptions } from './routines/routine-store.js';
+export {
+  ROUTINE_GRACE_MS,
+  ROUTINE_MAX_SLEEP_MS,
+  RoutineFireError,
+  RoutineScheduler,
+  type RoutineFiring,
+  type RoutineSchedulerOptions,
+  type SchedulerTimers,
+  type WakeLock,
+} from './routines/scheduler.js';
+export { resolveWallTime, systemTimeZone, wallTimeOf, type WallTime } from './routines/zoned-time.js';

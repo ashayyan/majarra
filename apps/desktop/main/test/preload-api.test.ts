@@ -21,18 +21,38 @@ describe('createRendererApi', () => {
     expect(invoke).not.toHaveBeenCalled();
   });
 
-  it('exposes only invoke, onRunEvent, onThreadUpdated, onUsageUpdated, copyText and a frozen channel list', () => {
+  it('exposes only invoke, onRunEvent, onThreadUpdated, onUsageUpdated, onRoutineFired, copyText and a frozen channel list', () => {
     const api = createRendererApi(vi.fn(), noSubscribe);
     expect(Object.keys(api).sort()).toEqual([
       'channels',
       'copyText',
       'invoke',
+      'onRoutineFired',
       'onRunEvent',
       'onThreadUpdated',
       'onUsageUpdated',
     ]);
     expect(Object.isFrozen(api)).toBe(true);
     expect(Object.isFrozen(api.channels)).toBe(true);
+  });
+});
+
+describe('onRoutineFired (P5-B1)', () => {
+  it('subscribes on routine.fired only and hands the listener just the payload', () => {
+    let handler: ((payload: unknown) => void) | undefined;
+    const subscribe = vi.fn((_channel: string, h: (payload: unknown) => void) => {
+      handler = h;
+      return () => undefined;
+    });
+    const api = createRendererApi(vi.fn(), subscribe);
+    const listener = vi.fn(() => {
+      throw new Error('renderer bug');
+    });
+    api.onRoutineFired(listener);
+    expect(subscribe).toHaveBeenCalledWith('routine.fired', expect.any(Function));
+    // A throwing listener never breaks delivery.
+    expect(() => handler?.({ routineId: 'r', status: 'running' })).not.toThrow();
+    expect(listener).toHaveBeenCalledWith({ routineId: 'r', status: 'running' });
   });
 });
 

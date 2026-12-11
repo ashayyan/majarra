@@ -9,9 +9,19 @@ import {
   MAX_BOTS,
   MAX_ROOM_MEMBERS,
   MAX_SECRET_VALUE_BYTES,
+  MAX_ROUTINES,
   MEMORY_TEXT_MAX,
   ROOM_CAP_MAX_USD,
   ROOM_NAME_MAX,
+  ROUTINE_CAP_MAX_USD,
+  ROUTINE_CATCH_UP,
+  ROUTINE_INTERVAL_MAX_MINUTES,
+  ROUTINE_INTERVAL_MIN_MINUTES,
+  ROUTINE_NAME_MAX,
+  ROUTINE_PROMPT_MAX,
+  ROUTINE_THREAD_MODES,
+  SCHEDULE_TEXT_MAX,
+  WORK_WEEKS,
   SECRET_LABEL_PATTERN,
   THREAD_PAGE_MAX,
   type AuditEntry,
@@ -22,6 +32,8 @@ import {
   type MemoryFact,
   type PendingApproval,
   type RoomSummary,
+  type RoutineSchedule,
+  type RoutineSummary,
   type ThreadSummary,
 } from './bridge';
 import type { EngineDetectResult } from './engines/detect';
@@ -332,6 +344,9 @@ export interface MockBridge extends MajarraBridge {
   /** Push one raw usage.updated payload, as main would after a rollup (no checks: tests send bad ones too). */
   emitUsageUpdated(payload: unknown): void;
   usageListenerCount(): number;
+  onRoutineFired(listener: (payload: unknown) => void): () => void;
+  /** Push one raw routine.fired payload, as main would (no checks: tests send bad ones too). */
+  emitRoutineFired(payload: unknown): void;
   /** Every thread.send call, in order. */
   readonly sent: readonly { threadId: string; text: string }[];
   /** Every approval.decide call that was accepted, in order. With reply 'manual' every call is. */
@@ -730,6 +745,73 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   }
   const archivedRooms = new Set<string>();
   const liveRooms = () => rooms.filter((r) => !archivedRooms.has(r.id));
+
+  // Routines (P5-B1): the same rules as the shared schemas and RoutineStore, enough for the dev
+  // page. The mock schedules nothing on its own: nextRunAt is a one-shot's time, now + an
+  // interval, or null for cron; routine.runNow fires at once and pushes routine.fired.
+  const routines: RoutineSummary[] = [];
+  const routineListeners = new Set<(payload: unknown) => void>();
+  const ROUTINE_KEYS = ['routineId', 'name', 'botId', 'roomId', 'prompt', 'schedule', 'timezone', 'enabled', 'capDaily', 'catchUp', 'threadMode'];
+  const CRON = /^\S+ \S+ \S+ \S+ \S+$/;
+  function isSchedule(v: unknown): v is RoutineSchedule {
+    if (v === null || typeof v !== 'object') return false;
+    const o = v as Record<string, unknown>;
+    if (o.kind === 'cron') return hasKeys(v, ['kind', 'expr']) && typeof o.expr === 'string' && CRON.test(o.expr.trim());
+    if (o.kind === 'interval') {
+      const m = o.minutes;
+      return hasKeys(v, ['kind', 'minutes']) && Number.isInteger(m) && (m as number) >= ROUTINE_INTERVAL_MIN_MINUTES && (m as number) <= ROUTINE_INTERVAL_MAX_MINUTES;
+    }
+    if (o.kind === 'once') return hasKeys(v, ['kind', 'at']) && typeof o.at === 'string' && !Number.isNaN(Date.parse(o.at));
+    return false;
+  }
+  /** A checked routine.create / routine.update payload, or null when a field is off. */
+  function routinePayload(payload: unknown, required: readonly string[]): Record<string, unknown> | null {
+    if (payload === null || typeof payload !== 'object') return null;
+    const p = { ...(payload as Record<string, unknown>) };
+    if (!Object.keys(p).every((k) => ROUTINE_KEYS.includes(k)) || !required.every((k) => k in p)) return null;
+    if ('routineId' in p && !isUuid(p.routineId)) return null;
+    if ('botId' in p && !isUuid(p.botId)) return null;
+    if ('roomId' in p && !isUuid(p.roomId)) return null;
+    if ('botId' in p && 'roomId' in p) return null;
+    if ('name' in p) {
+      const name = typeof p.name === 'string' ? p.name.trim() : '';
+      if (name === '' || name.length > ROUTINE_NAME_MAX) return null;
+      p.name = name;
+    }
+    if ('prompt' in p && !(typeof p.prompt === 'string' && p.prompt.trim() !== '' && p.prompt.length <= ROUTINE_PROMPT_MAX)) return null;
+    if ('schedule' in p && !isSchedule(p.schedule)) return null;
+    if ('timezone' in p && !(typeof p.timezone === 'string' && /^[A-Za-z0-9_+\-/]{1,64}$/.test(p.timezone))) return null;
+    if ('enabled' in p && typeof p.enabled !== 'boolean') return null;
+    if ('capDaily' in p) {
+      const c = p.capDaily;
+      if (c !== null && !(typeof c === 'number' && Number.isFinite(c) && c >= 0 && c <= ROUTINE_CAP_MAX_USD)) return null;
+    }
+    if ('catchUp' in p && !inList(ROUTINE_CATCH_UP, p.catchUp)) return null;
+    if ('threadMode' in p && !inList(ROUTINE_THREAD_MODES, p.threadMode)) return null;
+    return p;
+  }
+  const targetLive = (p: Record<string, unknown>) =>
+    (p.botId === undefined || bots.some((b) => b.id === p.botId)) && (p.roomId === undefined || liveRooms().some((r) => r.id === p.roomId));
+  const nextRunOf = (schedule: RoutineSchedule, enabled: boolean): string | null => {
+    if (!enabled || schedule.kind === 'cron') return null;
+    if (schedule.kind === 'once') return Date.parse(schedule.at) > Date.now() ? new Date(schedule.at).toISOString() : null;
+    return new Date(Date.now() + schedule.minutes * 60_000).toISOString();
+  };
+  const copyRoutine = (r: RoutineSummary): RoutineSummary => ({ ...r, schedule: { ...r.schedule } });
+  /** The sentences the mock's routine.parseSchedule knows (main reads many more forms). */
+  const MOCK_SCHEDULES: Record<string, { schedule: RoutineSchedule; echo: { ar: string; en: string } }> = {
+    'كل يوم الساعة 9': { schedule: { kind: 'cron', expr: '0 9 * * *' }, echo: { ar: 'كل يوم الساعة 9:00 صباحًا', en: 'Every day at 9:00 AM' } },
+    'every day at 9': { schedule: { kind: 'cron', expr: '0 9 * * *' }, echo: { ar: 'كل يوم الساعة 9:00 صباحًا', en: 'Every day at 9:00 AM' } },
+    'كل ساعة': { schedule: { kind: 'interval', minutes: 60 }, echo: { ar: 'كل ساعة', en: 'Every hour' } },
+    'every 30 minutes': { schedule: { kind: 'interval', minutes: 30 }, echo: { ar: 'كل 30 دقيقة', en: 'Every 30 minutes' } },
+    'every weekday at 7pm': {
+      schedule: { kind: 'cron', expr: '0 19 * * 0-4' },
+      echo: { ar: 'كل يوم عمل (من الأحد إلى الخميس) الساعة 7:00 مساءً', en: 'Every workday (Sunday to Thursday) at 7:00 PM' },
+    },
+  };
+  function emitRoutineFired(payload: unknown) {
+    for (const listener of [...routineListeners]) listener(payload);
+  }
 
   const painted = new Set<string>();
   const invoke = async (channel: BridgeChannel, payload: unknown) => {
@@ -1131,6 +1213,122 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         const older = auditLog.filter((e) => before === undefined || e.id < before).reverse();
         return { ok: true, data: { events: older.slice(0, limit).map((e) => ({ ...e })), hasMore: older.length > limit } };
       }
+      case 'routine.list':
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        return { ok: true, data: { routines: routines.map(copyRoutine) } };
+      case 'routine.get': {
+        const p = routinePayload(payload, ['routineId']);
+        if (!p || Object.keys(p).length !== 1) return badSecret(channel);
+        const routine = routines.find((r) => r.id === p.routineId);
+        return { ok: true, data: routine ? copyRoutine(routine) : null };
+      }
+      case 'routine.create': {
+        const p = routinePayload(payload, ['name', 'prompt', 'schedule']);
+        if (!p || 'routineId' in p || ('botId' in p) === ('roomId' in p)) return badSecret(channel);
+        if (!targetLive(p)) return botError('NOT_FOUND');
+        if (routines.length >= MAX_ROUTINES) return botError('ROUTINE_LIMIT');
+        const schedule = p.schedule as RoutineSchedule;
+        const enabled = (p.enabled as boolean | undefined) ?? true;
+        if (schedule.kind === 'once' && Date.parse(schedule.at) <= Date.now()) return botError('SCHEDULE_OUT_OF_RANGE');
+        const at = now();
+        const routine: RoutineSummary = {
+          id: crypto.randomUUID(),
+          name: p.name as string,
+          botId: (p.botId as string | undefined) ?? null,
+          roomId: (p.roomId as string | undefined) ?? null,
+          prompt: p.prompt as string,
+          schedule,
+          timezone: (p.timezone as string | undefined) ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
+          enabled,
+          capDaily: (p.capDaily as number | null | undefined) ?? null,
+          catchUp: (p.catchUp as RoutineSummary['catchUp'] | undefined) ?? 'run_once',
+          threadMode: (p.threadMode as RoutineSummary['threadMode'] | undefined) ?? 'same',
+          threadId: null,
+          lastRunAt: null,
+          lastStatus: null,
+          nextRunAt: nextRunOf(schedule, enabled),
+          createdAt: at,
+          updatedAt: at,
+        };
+        routines.push(routine);
+        audit('routine_change', `created: ${routine.name}`, routine.botId ? { botId: routine.botId } : { roomId: routine.roomId ?? '' });
+        return { ok: true, data: copyRoutine(routine) };
+      }
+      case 'routine.update': {
+        const p = routinePayload(payload, ['routineId']);
+        if (!p || Object.keys(p).length < 2) return badSecret(channel);
+        const routine = routines.find((r) => r.id === p.routineId);
+        if (!routine || !targetLive(p)) return botError('NOT_FOUND');
+        const { routineId: _id, botId, roomId, ...rest } = p;
+        void _id;
+        Object.assign(routine, rest, {
+          ...(botId !== undefined && { botId, roomId: null, threadId: null }),
+          ...(roomId !== undefined && { roomId, botId: null, threadId: null }),
+          updatedAt: now(),
+        });
+        if ('schedule' in p || 'enabled' in p) routine.nextRunAt = nextRunOf(routine.schedule, routine.enabled);
+        audit('routine_change', `updated: ${routine.name}`);
+        return { ok: true, data: copyRoutine(routine) };
+      }
+      case 'routine.delete': {
+        const p = routinePayload(payload, ['routineId']);
+        if (!p || Object.keys(p).length !== 1) return badSecret(channel);
+        const i = routines.findIndex((r) => r.id === p.routineId);
+        if (i < 0) return botError('NOT_FOUND');
+        const [gone] = routines.splice(i, 1);
+        audit('routine_change', `deleted: ${gone?.name ?? ''}`);
+        return { ok: true, data: { deleted: true } };
+      }
+      case 'routine.runNow': {
+        const p = routinePayload(payload, ['routineId']);
+        if (!p || Object.keys(p).length !== 1) return badSecret(channel);
+        const routine = routines.find((r) => r.id === p.routineId);
+        if (!routine) return botError('NOT_FOUND');
+        const reuse = routine.threadMode === 'same' && routine.threadId !== null && threads.some((t) => t.id === routine.threadId);
+        if (reuse && [...live.values()].some((r) => r.threadId === routine.threadId)) return botError('BUSY');
+        let threadId = routine.threadId ?? '';
+        if (!reuse) {
+          const at = now();
+          threadId = crypto.randomUUID();
+          threads.push({
+            id: threadId,
+            title: routine.name,
+            createdAt: at,
+            updatedAt: at,
+            ...(routine.botId !== null && { botId: routine.botId }),
+            ...(routine.roomId !== null && { roomId: routine.roomId }),
+          });
+        }
+        sent.push({ threadId, text: routine.prompt });
+        store(threadId, 'user', routine.prompt);
+        const reply = options.reply ?? SAMPLE_REPLY;
+        if (reply !== 'manual') play(threadId, reply);
+        else runs += 1;
+        const runId = `mock-run-${runs}`;
+        const at = now();
+        Object.assign(routine, { threadId, lastRunAt: at, lastStatus: 'running' });
+        audit('routine_run', `${routine.name}: running (manual)`);
+        emitRoutineFired({ routineId: routine.id, name: routine.name, trigger: 'manual', status: 'running', threadId, runId, at });
+        return { ok: true, data: { threadId, runId } };
+      }
+      case 'routine.parseSchedule': {
+        const p = payload as Record<string, unknown> | null;
+        if (
+          !p ||
+          typeof p !== 'object' ||
+          !Object.keys(p).every((k) => k === 'text' || k === 'timezone' || k === 'workWeek') ||
+          typeof p.text !== 'string' ||
+          p.text.trim() === '' ||
+          p.text.trim().length > SCHEDULE_TEXT_MAX ||
+          (p.workWeek !== undefined && !inList(WORK_WEEKS, p.workWeek)) ||
+          (p.timezone !== undefined && typeof p.timezone !== 'string')
+        ) {
+          return badSecret(channel);
+        }
+        const known = MOCK_SCHEDULES[p.text.trim().replace(/\s+/g, ' ').toLowerCase()];
+        if (!known) return botError('SCHEDULE_NOT_UNDERSTOOD');
+        return { ok: true, data: { schedule: { ...known.schedule }, echo: { ...known.echo } } };
+      }
     }
   };
 
@@ -1161,6 +1359,13 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
       for (const listener of [...usageListeners]) listener(payload);
     },
     usageListenerCount: () => usageListeners.size,
+    onRoutineFired(listener: (payload: unknown) => void) {
+      routineListeners.add(listener);
+      return () => {
+        routineListeners.delete(listener);
+      };
+    },
+    emitRoutineFired,
     renameThread(threadId: string, title: string) {
       const thread = threads.find((t) => t.id === threadId);
       if (thread) Object.assign(thread, { title });

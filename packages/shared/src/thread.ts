@@ -1,6 +1,13 @@
 import type { Bot, BotDeleteResponse, BotListResponse } from './bot.js';
 import type { Room, RoomDeleteResponse, RoomListResponse } from './room.js';
 import type { AuditListResponse } from './audit.js';
+import type {
+  ParseScheduleResponse,
+  Routine,
+  RoutineDeleteResponse,
+  RoutineListResponse,
+  RoutineRunNowResponse,
+} from './routine.js';
 import type { EngineDetectResult } from './engine.js';
 import type { ApprovalListPendingResponse } from './approval.js';
 import type {
@@ -123,4 +130,11 @@ export interface IpcResponses {
   'room.update': Room;
   'room.delete': RoomDeleteResponse;
   'audit.list': AuditListResponse;
+  'routine.list': RoutineListResponse;
+  'routine.get': Routine | null;
+  'routine.create': Routine;
+  'routine.update': Routine;
+  'routine.delete': RoutineDeleteResponse;
+  'routine.runNow': RoutineRunNowResponse;
+  'routine.parseSchedule': ParseScheduleResponse;
 }

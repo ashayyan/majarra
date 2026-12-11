@@ -1,0 +1,176 @@
+import { describe, expect, it } from 'vitest';
+import { nextRunAfter } from '../../src/routines/next-run.js';
+import { resolveWallTime, wallTimeOf } from '../../src/routines/zoned-time.js';
+
+/**
+ * P5-B1: when a routine fires next, on a fake clock. Cron fields are read in the routine's time
+ * zone; interval and one-shot schedules are real time. DST: a wall time the clocks skip runs right
+ * after the jump, a wall time they repeat runs once (the first time).
+ */
+const iso = (ms: number | null): string | null => (ms === null ? null : new Date(ms).toISOString());
+const at = (s: string): number => Date.parse(s);
+const cron = (expr: string) => ({ kind: 'cron', expr }) as const;
+
+/** Every firing in [from, until), following nextRunAfter from each fire time, as the scheduler does. */
+function fires(schedule: Parameters<typeof nextRunAfter>[0], tz: string, from: string, until: string, anchor = from): string[] {
+  const out: string[] = [];
+  let after = at(from);
+  let a = at(anchor);
+  for (;;) {
+    const next = nextRunAfter(schedule, { after, anchor: a, timezone: tz });
+    if (next === null || next >= at(until)) return out;
+    out.push(new Date(next).toISOString());
+    after = next;
+    a = next;
+  }
+}
+
+describe('zoned wall time (P5-B1)', () => {
+  it('reads an instant as wall time in a zone', () => {
+    expect(wallTimeOf(at('2026-12-11T06:00:00Z'), 'Asia/Riyadh')).toMatchObject({ year: 2026, month: 12, day: 11, hour: 9, minute: 0 });
+    expect(wallTimeOf(at('2026-12-31T22:30:00Z'), 'Asia/Dubai')).toMatchObject({ year: 2027, month: 1, day: 1, hour: 2, minute: 30 });
+    expect(wallTimeOf(at('2026-07-01T00:00:00Z'), 'America/New_York')).toMatchObject({ day: 30, hour: 20 });
+  });
+
+  it('a wall time is one instant, two in a repeated hour, and the shifted one in a skipped hour', () => {
+    expect(resolveWallTime({ year: 2026, month: 12, day: 11, hour: 9, minute: 0 }, 'Asia/Riyadh').map((x) => iso(x))).toEqual([
+      '2026-12-11T06:00:00.000Z',
+    ]);
+    // Berlin, 25 Oct 2026: 03:00 CEST → 02:00 CET, so 02:30 happens twice.
+    expect(resolveWallTime({ year: 2026, month: 10, day: 25, hour: 2, minute: 30 }, 'Europe/Berlin').map((x) => iso(x))).toEqual([
+      '2026-10-25T00:30:00.000Z',
+      '2026-10-25T01:30:00.000Z',
+    ]);
+    // Berlin, 29 Mar 2026: 02:00 CET → 03:00 CEST, so 02:30 never happens: 03:30 CEST instead.
+    expect(resolveWallTime({ year: 2026, month: 3, day: 29, hour: 2, minute: 30 }, 'Europe/Berlin').map((x) => iso(x))).toEqual([
+      '2026-03-29T01:30:00.000Z',
+    ]);
+  });
+});
+
+describe('cron schedules (P5-B1)', () => {
+  it('every day at 09:00 Riyadh time is 06:00 UTC', () => {
+    expect(fires(cron('0 9 * * *'), 'Asia/Riyadh', '2026-12-11T05:00:00Z', '2026-12-14T00:00:00Z')).toEqual([
+      '2026-12-11T06:00:00.000Z',
+      '2026-12-12T06:00:00.000Z',
+      '2026-12-13T06:00:00.000Z',
+    ]);
+  });
+
+  it('the same expression follows the zone', () => {
+    const after = at('2026-12-11T00:00:00Z');
+    const next = (tz: string) => iso(nextRunAfter(cron('0 9 * * *'), { after, anchor: after, timezone: tz }));
+    expect(next('UTC')).toBe('2026-12-11T09:00:00.000Z');
+    expect(next('Asia/Dubai')).toBe('2026-12-11T05:00:00.000Z');
+    expect(next('America/New_York')).toBe('2026-12-11T14:00:00.000Z');
+  });
+
+  it('never returns the instant it was asked after', () => {
+    const after = at('2026-12-11T06:00:00Z');
+    expect(iso(nextRunAfter(cron('0 9 * * *'), { after, anchor: after, timezone: 'Asia/Riyadh' }))).toBe('2026-12-12T06:00:00.000Z');
+  });
+
+  it('the Gulf work week: Sunday to Thursday at 19:00 (Fri 11 Dec 2026 is a weekend)', () => {
+    expect(fires(cron('0 19 * * 0-4'), 'Asia/Riyadh', '2026-12-11T00:00:00Z', '2026-12-19T00:00:00Z')).toEqual([
+      '2026-12-13T16:00:00.000Z', // Sun
+      '2026-12-14T16:00:00.000Z',
+      '2026-12-15T16:00:00.000Z',
+      '2026-12-16T16:00:00.000Z',
+      '2026-12-17T16:00:00.000Z', // Thu
+    ]);
+  });
+
+  it('day-of-month and day-of-week both restricted: either matches (Vixie cron)', () => {
+    // The 1st of each month, and every Monday, at 08:00 UTC: Mon 4 Jan 2027, Fri 1 Jan 2027, Mon 11 Jan.
+    expect(fires(cron('0 8 1 * 1'), 'UTC', '2026-12-31T12:00:00Z', '2027-01-12T00:00:00Z')).toEqual([
+      '2027-01-01T08:00:00.000Z',
+      '2027-01-04T08:00:00.000Z',
+      '2027-01-11T08:00:00.000Z',
+    ]);
+  });
+
+  it('29 February waits for a leap year', () => {
+    const after = at('2026-03-01T00:00:00Z');
+    expect(iso(nextRunAfter(cron('0 12 29 2 *'), { after, anchor: after, timezone: 'UTC' }))).toBe('2028-02-29T12:00:00.000Z');
+  });
+
+  it('every 15 minutes inside an hour', () => {
+    expect(fires(cron('*/15 9 * * *'), 'UTC', '2026-12-11T09:05:00Z', '2026-12-11T10:00:00Z')).toEqual([
+      '2026-12-11T09:15:00.000Z',
+      '2026-12-11T09:30:00.000Z',
+      '2026-12-11T09:45:00.000Z',
+    ]);
+  });
+});
+
+describe('DST transitions (P5-B1)', () => {
+  it('spring forward (Berlin 29 Mar 2026): 02:30 daily runs at 03:30 CEST that day, once', () => {
+    expect(fires(cron('30 2 * * *'), 'Europe/Berlin', '2026-03-28T00:00:00Z', '2026-03-31T00:00:00Z')).toEqual([
+      '2026-03-28T01:30:00.000Z', // 02:30 CET
+      '2026-03-29T01:30:00.000Z', // 03:30 CEST, right after the jump
+      '2026-03-30T00:30:00.000Z', // 02:30 CEST
+    ]);
+  });
+
+  it('fall back (Berlin 25 Oct 2026): 02:30 daily runs once, at the first 02:30', () => {
+    expect(fires(cron('30 2 * * *'), 'Europe/Berlin', '2026-10-24T00:00:00Z', '2026-10-27T00:00:00Z')).toEqual([
+      '2026-10-24T00:30:00.000Z',
+      '2026-10-25T00:30:00.000Z', // first 02:30 (CEST); the repeat at 01:30Z does not fire
+      '2026-10-26T01:30:00.000Z', // 02:30 CET
+    ]);
+  });
+
+  it('a daily 09:00 keeps 09:00 local across New York DST (UTC time moves by an hour)', () => {
+    expect(fires(cron('0 9 * * *'), 'America/New_York', '2026-03-07T00:00:00Z', '2026-03-10T00:00:00Z')).toEqual([
+      '2026-03-07T14:00:00.000Z',
+      '2026-03-08T13:00:00.000Z',
+      '2026-03-09T13:00:00.000Z',
+    ]);
+  });
+
+  it('hourly through fall back: one run per wall-clock hour, none twice', () => {
+    const runs = fires(cron('0 * * * *'), 'Europe/Berlin', '2026-10-24T23:30:00Z', '2026-10-25T03:30:00Z');
+    expect(runs).toEqual([
+      '2026-10-25T00:00:00.000Z', // 02:00 CEST
+      '2026-10-25T02:00:00.000Z', // 03:00 CET (02:00 CET, a repeated wall hour, is not run again)
+      '2026-10-25T03:00:00.000Z',
+    ]);
+    expect(new Set(runs).size).toBe(runs.length);
+  });
+});
+
+describe('interval and one-shot schedules (P5-B1)', () => {
+  it('every 30 minutes from the anchor, in real time, without drift', () => {
+    expect(fires({ kind: 'interval', minutes: 30 }, 'Asia/Riyadh', '2026-12-11T09:07:00Z', '2026-12-11T10:40:00Z')).toEqual([
+      '2026-12-11T09:37:00.000Z',
+      '2026-12-11T10:07:00.000Z',
+      '2026-12-11T10:37:00.000Z',
+    ]);
+  });
+
+  it('after a long gap the next interval time is the first one still ahead (no burst)', () => {
+    const anchor = at('2026-12-11T09:00:00Z');
+    const after = at('2026-12-11T13:10:00Z');
+    expect(iso(nextRunAfter({ kind: 'interval', minutes: 60 }, { after, anchor, timezone: 'UTC' }))).toBe('2026-12-11T14:00:00.000Z');
+  });
+
+  it('interval ignores DST: 60 minutes is 60 real minutes through fall back', () => {
+    expect(fires({ kind: 'interval', minutes: 60 }, 'Europe/Berlin', '2026-10-24T23:00:00Z', '2026-10-25T03:00:00Z')).toEqual([
+      '2026-10-25T00:00:00.000Z',
+      '2026-10-25T01:00:00.000Z',
+      '2026-10-25T02:00:00.000Z',
+    ]);
+  });
+
+  it('a one-shot fires once, and never once its time passed', () => {
+    const once = { kind: 'once', at: '2026-12-12T10:00:00+03:00' } as const;
+    expect(fires(once, 'Asia/Riyadh', '2026-12-11T00:00:00Z', '2027-01-01T00:00:00Z')).toEqual(['2026-12-12T07:00:00.000Z']);
+    const after = at('2026-12-12T07:00:00Z');
+    expect(nextRunAfter(once, { after, anchor: after, timezone: 'UTC' })).toBeNull();
+  });
+
+  it('a cron that cannot parse has no next run', () => {
+    const after = at('2026-12-11T00:00:00Z');
+    expect(nextRunAfter(cron('nope'), { after, anchor: after, timezone: 'UTC' })).toBeNull();
+  });
+});

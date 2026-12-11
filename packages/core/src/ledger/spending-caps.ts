@@ -14,9 +14,9 @@ import { localDay } from './usage-ledger.js';
  * - 'room' (RoomCaps): `room.cap_daily`; spend = the foreground cost today (the ledger's local
  *   day and reconciliation rules) of every run in the room's threads, read from the ledger's
  *   cap_spend_daily rollup by primary key.
- * - 'routine': reserved for the scheduler (P5-B1). It supplies a source whose capsFor returns the
- *   routine's cap and spend for a routine's run, combined with RoomCaps by combineCaps, and fills
- *   cap_spend_daily's 'routine' rows from its run → routine link. Nothing else changes.
+ * - 'routine' (RoutineRuns, P5-B1): `routine.cap_daily` for the runs a routine started, combined
+ *   with RoomCaps by combineCaps; the ledger fills cap_spend_daily's 'routine' rows from the
+ *   routine_run link.
  */
 
 /** What a run is: enough for a source to tell which of its scopes it belongs to. */

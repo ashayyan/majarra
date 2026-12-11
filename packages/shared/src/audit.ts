@@ -14,6 +14,9 @@ export const AUDIT_KINDS = [
   'secret_delete',
   'bot_change',
   'room_change',
+  // P5-B1: routine create/update/delete, and each firing (started, refused, skipped, missed, settled).
+  'routine_change',
+  'routine_run',
 ] as const;
 export type AuditKind = (typeof AUDIT_KINDS)[number];
 

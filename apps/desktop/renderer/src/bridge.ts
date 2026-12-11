@@ -46,6 +46,13 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'room.update',
   'room.delete',
   'audit.list',
+  'routine.list',
+  'routine.get',
+  'routine.create',
+  'routine.update',
+  'routine.delete',
+  'routine.runNow',
+  'routine.parseSchedule',
 ] as const);
 
 /** Mirrors THREAD_PAGE_MAX in packages/shared/src/tool.ts: most messages one thread.get page holds. */
@@ -175,6 +182,123 @@ export interface BridgeRequests {
    * just older than entry `before`. Resolves { events: AuditEntry[], hasMore }.
    */
   'audit.list': { limit: number; before?: number };
+  /** Every routine, oldest first (P5-B1). Resolves { routines: RoutineSummary[] }. */
+  'routine.list': Record<string, never>;
+  /** Resolves the routine, or null. */
+  'routine.get': { routineId: string };
+  /**
+   * A new routine: exactly one of botId / roomId. Defaults: the computer's zone, enabled,
+   * catchUp 'run_once', threadMode 'same', no cap. ROUTINE_LIMIT at MAX_ROUTINES; NOT_FOUND for
+   * an unknown bot or room; SCHEDULE_OUT_OF_RANGE for a one-shot time already past.
+   */
+  'routine.create': { name: string; botId?: string; roomId?: string; prompt: string; schedule: RoutineSchedule } & RoutineOptions;
+  /** Change at least one field; a new bot or room replaces the target. */
+  'routine.update': { routineId: string; name?: string; botId?: string; roomId?: string; prompt?: string; schedule?: RoutineSchedule } & RoutineOptions;
+  /** Resolves { deleted: true }. Its threads and runs stay. */
+  'routine.delete': { routineId: string };
+  /** Fire now, outside the schedule. Resolves { threadId, runId }; BUSY while it runs; the budget and cap codes. */
+  'routine.runNow': { routineId: string };
+  /**
+   * One sentence, Arabic or English, to a schedule: resolves { schedule, echo: { ar, en } }, or
+   * SCHEDULE_NOT_UNDERSTOOD (never a guess) / SCHEDULE_OUT_OF_RANGE.
+   */
+  'routine.parseSchedule': { text: string; timezone?: string; workWeek?: WorkWeek };
+}
+
+/** Mirrors packages/shared/src/routine.ts (P5-B1). */
+export const MAX_ROUTINES = 50;
+export const ROUTINE_NAME_MAX = 60;
+export const ROUTINE_PROMPT_MAX = 8000;
+export const ROUTINE_CAP_MAX_USD = 1000;
+export const ROUTINE_INTERVAL_MIN_MINUTES = 5;
+export const ROUTINE_INTERVAL_MAX_MINUTES = 31 * 24 * 60;
+export const SCHEDULE_TEXT_MAX = 200;
+export const ROUTINE_CATCH_UP = Object.freeze(['skip', 'run_once'] as const);
+export const ROUTINE_THREAD_MODES = Object.freeze(['same', 'new'] as const);
+export const WORK_WEEKS = Object.freeze(['sun_thu', 'mon_fri'] as const);
+export const ROUTINE_TRIGGERS = Object.freeze(['schedule', 'catch_up', 'manual'] as const);
+export const ROUTINE_RUN_STATUSES = Object.freeze(['running', 'done', 'error', 'cancelled', 'refused', 'skipped', 'missed'] as const);
+export type WorkWeek = (typeof WORK_WEEKS)[number];
+export type RoutineRunStatus = (typeof ROUTINE_RUN_STATUSES)[number];
+export type RoutineTrigger = (typeof ROUTINE_TRIGGERS)[number];
+
+/** cron (5 fields, in the routine's zone), interval (real minutes), or one instant (ISO). */
+export type RoutineSchedule =
+  | { kind: 'cron'; expr: string }
+  | { kind: 'interval'; minutes: number }
+  | { kind: 'once'; at: string };
+
+/** The optional fields of routine.create and routine.update. */
+export interface RoutineOptions {
+  timezone?: string;
+  enabled?: boolean;
+  capDaily?: number | null;
+  catchUp?: (typeof ROUTINE_CATCH_UP)[number];
+  threadMode?: (typeof ROUTINE_THREAD_MODES)[number];
+}
+
+/** Same shape as Routine in @majarra/shared. Names and prompts are user data. */
+export interface RoutineSummary {
+  id: string;
+  name: string;
+  botId: string | null;
+  roomId: string | null;
+  prompt: string;
+  schedule: RoutineSchedule;
+  timezone: string;
+  enabled: boolean;
+  capDaily: number | null;
+  catchUp: (typeof ROUTINE_CATCH_UP)[number];
+  threadMode: (typeof ROUTINE_THREAD_MODES)[number];
+  threadId: string | null;
+  lastRunAt: string | null;
+  lastStatus: RoutineRunStatus | null;
+  nextRunAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Same shape as RoutineFiredPayload in @majarra/shared: one routine.fired push (AC10). */
+export interface RoutineFired {
+  routineId: string;
+  name: string;
+  trigger: RoutineTrigger;
+  status: RoutineRunStatus;
+  threadId: string | null;
+  runId: string | null;
+  code?: string;
+  at: string;
+}
+
+const isNullableId = (v: unknown): v is string | null => v === null || (typeof v === 'string' && v !== '');
+
+/** Check one routine.fired payload from main; anything off-shape is dropped (null). */
+export function readRoutineFired(raw: unknown): RoutineFired | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const { routineId, name, trigger, status, threadId, runId, code, at } = raw as Record<string, unknown>;
+  if (typeof routineId !== 'string' || routineId === '' || typeof name !== 'string' || name === '' || typeof at !== 'string') return null;
+  if (!ROUTINE_TRIGGERS.includes(trigger as RoutineTrigger) || !ROUTINE_RUN_STATUSES.includes(status as RoutineRunStatus)) return null;
+  if (!isNullableId(threadId) || !isNullableId(runId)) return null;
+  if (code !== undefined && (typeof code !== 'string' || !/^[A-Z_]{1,64}$/.test(code))) return null;
+  return {
+    routineId,
+    name,
+    trigger: trigger as RoutineTrigger,
+    status: status as RoutineRunStatus,
+    threadId,
+    runId,
+    ...(code !== undefined && { code: code as string }),
+    at,
+  };
+}
+
+/** Listen for checked routine.fired pushes (the in-app notification). A no-op on a preload without the channel. */
+export function onRoutineFired(bridge: MajarraBridge, listener: (fired: RoutineFired) => void): () => void {
+  if (!bridge.onRoutineFired) return () => undefined;
+  return bridge.onRoutineFired((payload) => {
+    const fired = readRoutineFired(payload);
+    if (fired) listener(fired);
+  });
 }
 
 /** Mirrors packages/shared/src/audit.ts (P4-B3). */
@@ -187,6 +311,8 @@ export const AUDIT_KINDS = Object.freeze([
   'secret_delete',
   'bot_change',
   'room_change',
+  'routine_change',
+  'routine_run',
 ] as const);
 export type AuditKind = (typeof AUDIT_KINDS)[number];
 
@@ -290,6 +416,12 @@ export interface MajarraBridge {
    * Optional so an older preload still loads the shell.
    */
   onUsageUpdated?(listener: (payload: unknown) => void): () => void;
+  /**
+   * Subscribe to the routine.fired push channel (ROUTINE_FIRED_CHANNEL in shared, P5-B1): a
+   * routine fired or its run settled, checked with readRoutineFired. Optional so an older
+   * preload still loads the shell.
+   */
+  onRoutineFired?(listener: (payload: unknown) => void): () => void;
   /**
    * Optional preload hook to open an https vendor page in the default browser, resolving to the
    * usual { ok } envelope. Today's preload (P1-B6) has none: main's window-open handler sends

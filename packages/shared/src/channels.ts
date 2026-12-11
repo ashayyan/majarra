@@ -40,6 +40,13 @@ export const IPC_CHANNEL_NAMES = Object.freeze([
   'room.update',
   'room.delete',
   'audit.list',
+  'routine.list',
+  'routine.get',
+  'routine.create',
+  'routine.update',
+  'routine.delete',
+  'routine.runNow',
+  'routine.parseSchedule',
 ] as const);
 
 export type IpcChannelName = (typeof IPC_CHANNEL_NAMES)[number];
@@ -72,11 +79,18 @@ export const THREAD_UPDATED_CHANNEL = 'thread.updated';
  */
 export const USAGE_UPDATED_CHANNEL = 'usage.updated';
 
+/**
+ * Main pushes each routine firing here (P5-B1, AC10): started, refused, skipped or missed, and
+ * again when its run settles. The preload exposes it as onRoutineFired.
+ */
+export const ROUTINE_FIRED_CHANNEL = 'routine.fired';
+
 /** Channels main pushes on. The renderer never invokes them. */
 export const IPC_PUSH_CHANNEL_NAMES = Object.freeze([
   RUN_EVENT_CHANNEL,
   THREAD_UPDATED_CHANNEL,
   USAGE_UPDATED_CHANNEL,
+  ROUTINE_FIRED_CHANNEL,
 ] as const);
 
 export type IpcPushChannelName = (typeof IPC_PUSH_CHANNEL_NAMES)[number];

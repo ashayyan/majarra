@@ -131,6 +131,12 @@ export interface OrchestratorOptions {
    */
   onRunEnded?: (run: { readonly threadId: string; readonly runId: string; readonly outcome: RunOutcome }) => void;
   /**
+   * A run's row was just written, before its engine turn starts (P5-B1: the scheduler links a
+   * routine's runs to the routine, for its cap). Called once per run, a room member's too, in
+   * order. Errors are swallowed.
+   */
+  onRunStarted?: (run: { readonly threadId: string; readonly runId: string; readonly botId: string | null }) => void;
+  /**
    * Context budgeter (P2-B4): builds a new engine process's first message (memory facts,
    * running summary, newest turns, under a token cap). The engine calls it only when it starts a
    * process, so warm turns carry nothing extra. Absent: the engine quotes `history` itself.
@@ -288,6 +294,7 @@ export class Orchestrator {
   readonly #rooms: RoomConversation;
   readonly #background: BackgroundScheduler | undefined;
   readonly #onRunEnded: OrchestratorOptions['onRunEnded'];
+  readonly #onRunStarted: OrchestratorOptions['onRunStarted'];
   readonly #context: RecoveryContextSource | undefined;
   readonly #budget: BotBudgetSource | undefined;
   readonly #caps: SpendingCapSource | undefined;
@@ -310,6 +317,7 @@ export class Orchestrator {
     this.#threadConfigFor = options.threadConfigFor;
     this.#background = options.background;
     this.#onRunEnded = options.onRunEnded;
+    this.#onRunStarted = options.onRunStarted;
     this.#context = options.context;
     this.#budget = options.budget;
     this.#caps = options.caps;
@@ -418,6 +426,11 @@ export class Orchestrator {
         "INSERT INTO run (id, thread_id, bot_id, engine, model, status, started_at) VALUES (?, ?, ?, ?, ?, 'running', ?)",
       )
       .run(runId, threadId, config.botId, this.#engine.id, config.runModel, this.#stamp());
+    try {
+      this.#onRunStarted?.({ threadId, runId, botId: config.botId });
+    } catch {
+      // A hook's failure must never affect the reply.
+    }
 
     this.#runStarts.set(runId, startedAt);
     if (this.#runStarts.size > PAINT_WINDOW_RUNS) {

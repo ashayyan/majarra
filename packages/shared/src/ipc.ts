@@ -4,6 +4,7 @@ import { auditRequestSchemas } from './audit.js';
 import { memoryRequestSchemas } from './memory.js';
 import { botRequestSchemas } from './bot.js';
 import { roomRequestSchemas } from './room.js';
+import { routineRequestSchemas } from './routine.js';
 import { secretRequestSchemas } from './secret.js';
 import { localeSchema } from './settings.js';
 import { usageRequestSchemas } from './usage.js';
@@ -83,6 +84,8 @@ export const ipcRequestSchemas = {
   ...roomRequestSchemas,
   // Audit log (P4-B3): read-only pages, newest first. Nothing over IPC writes or deletes an entry.
   ...auditRequestSchemas,
+  // Routines (P5-B1): CRUD, run now, and one-sentence schedule parsing (Arabic or English).
+  ...routineRequestSchemas,
 } as const satisfies Record<IpcChannelName, z.ZodType>;
 
 // Fails to compile if a schema exists for a name that channels.ts does not list.
