@@ -44,7 +44,8 @@ export function useVirtualLog({ keys, keep, onNearStart }: Options): VirtualLog 
   const pinnedRef = useRef(true);
   // The first row in view and its distance from the log's top edge, read from the DOM at each
   // scroll: rows above it may change height (measured, or a page put in front) and it stays put.
-  const anchor = useRef<{ key: string; at: number } | null>(null);
+  // `top` is the scrollTop it was read at, to tell a scroll still to be handled from drift.
+  const anchor = useRef<{ key: string; at: number; top: number } | null>(null);
   const [anchorKey, setAnchorKey] = useState<string | null>(null);
   /** Where the last stick to the end left the log, to tell a scroll by someone else from growth. */
   const stuckAt = useRef<number | null>(null);
@@ -134,8 +135,15 @@ export function useVirtualLog({ keys, keep, onNearStart }: Options): VirtualLog 
     const a = anchor.current;
     const row = a && rowOf(el, a.key);
     if (!a || !row) return;
+    // Scrolled since the anchor was read (wheel, keys, focus, scrollIntoView) and its scroll event
+    // is still to come: leave it there; that event reads a new anchor. Correcting against the old
+    // one would undo the scroll and move the row under the pointer. A scrollTop the browser only
+    // clamped (the log got shorter under it) is no scroll, so drift is still corrected then.
+    const clamped = el.scrollTop < a.top && el.scrollTop >= el.scrollHeight - el.clientHeight - 1;
+    if (Math.abs(el.scrollTop - a.top) > 1 && !clamped) return;
     const drift = row.getBoundingClientRect().top - el.getBoundingClientRect().top - a.at;
     if (Math.abs(drift) > 1) el.scrollTop += drift;
+    a.top = el.scrollTop;
   });
 
   const onScroll = () => {
@@ -170,14 +178,14 @@ function rowOf(log: HTMLElement, key: string): HTMLElement | null {
   return null;
 }
 
-/** The first mounted row whose bottom is below the log's top edge, and where its top sits. */
-function firstInView(log: HTMLElement): { key: string; at: number } | null {
+/** The first mounted row whose bottom is below the log's top edge, where its top sits, and the scrollTop then. */
+function firstInView(log: HTMLElement): { key: string; at: number; top: number } | null {
   const edge = log.getBoundingClientRect().top;
   for (const row of log.children) {
     const key = (row as HTMLElement).dataset.vkey;
     if (!key) continue;
     const box = row.getBoundingClientRect();
-    if (box.bottom > edge) return { key, at: box.top - edge };
+    if (box.bottom > edge) return { key, at: box.top - edge, top: log.scrollTop };
   }
   return null;
 }
