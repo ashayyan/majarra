@@ -2,15 +2,16 @@
  * P11-B1 / P11-B2: goal mode through the real orchestrator and store, with a scripted engine.
  * The engine plays the bot; the runner checks every item's evidence itself.
  */
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { EngineEvent, EngineEventBody } from '@majarra/shared';
 import type { EngineAdapter, EngineRunRequest } from '../../src/engines/types.js';
-import { EvidenceChecker } from '../../src/jobs/evidence.js';
+import { EvidenceChecker, type NamedCheck } from '../../src/jobs/evidence.js';
 import { readSignal } from '../../src/jobs/job-protocol.js';
+import { createScriptChecks } from '../../src/jobs/script-checks.js';
 import { JobRunner } from '../../src/jobs/job-runner.js';
 import { JobBusyError, type Job } from '../../src/jobs/job-store.js';
 import { Orchestrator } from '../../src/orchestrator/orchestrator.js';
@@ -68,7 +69,7 @@ beforeEach(() => {
 });
 afterEach(() => db.close());
 
-function setup(engine: ScriptEngine, extra: { fetchStatus?: number; checks?: Record<string, () => Promise<{ ok: boolean; detail: string }>>; maxAttempts?: number } = {}) {
+function setup(engine: ScriptEngine, extra: { fetchStatus?: number; checks?: Record<string, NamedCheck>; maxAttempts?: number } = {}) {
   const orchestrator = new Orchestrator({ db, threads, engine, onEvent: () => undefined });
   const changes: Job[] = [];
   const runner = new JobRunner({
@@ -333,6 +334,236 @@ describe('JobRunner in the app (P11-F1)', () => {
     // Two more turns fit (0.05 + 0.05 + 0.05 >= 0.12 stops before the fourth).
     expect(runner.store.get(job.id)).toMatchObject({ status: 'blocked', block: { kind: 'cap' }, budgetUsd: 0.12, spentUsd: 0.15 });
     expect(() => runner.start({ threadId: '00000000-0000-4000-8000-00000000ffff', goal: 'x' })).toThrow(ThreadNotFoundError);
+  });
+});
+
+describe('JobRunner named checks (P11-B1)', () => {
+  it('a cancel stops a running check, and the step records nothing', async () => {
+    let checkStarted: () => void = () => undefined;
+    const started = new Promise<void>((r) => (checkStarted = r));
+    let aborted = false;
+    const engine = new ScriptEngine((prompt) =>
+      stepOf(prompt) === null
+        ? { text: fence('plan', [{ title: 'Run the tests', evidence: { kind: 'check', name: 'tests' } }]) }
+        : { text: `Tests written.${DONE}` },
+    );
+    const tests = (signal?: AbortSignal) =>
+      new Promise<{ ok: boolean; detail: string }>((resolve) => {
+        checkStarted();
+        signal?.addEventListener('abort', () => {
+          aborted = true;
+          resolve({ ok: false, detail: 'stopped' });
+        });
+      });
+    const { runner } = setup(engine, { checks: { tests } });
+    const job = runner.start({ threadId, goal: 'Make the tests pass' });
+    await started;
+    expect(runner.cancel(job.id)).toBe(true);
+    await runner.idle();
+    expect(aborted).toBe(true);
+    const end = runner.store.get(job.id);
+    expect(end?.status).toBe('cancelled');
+    expect(end?.items[0]).toMatchObject({ status: 'open', attempts: 0, lastFailure: null });
+  });
+
+  it('suspend() on quit stops a running check without failing the step', async () => {
+    let checkStarted: () => void = () => undefined;
+    const started = new Promise<void>((r) => (checkStarted = r));
+    const engine = new ScriptEngine((prompt) =>
+      stepOf(prompt) === null
+        ? { text: fence('plan', [{ title: 'Build it', evidence: { kind: 'check', name: 'build' } }]) }
+        : { text: `Built.${DONE}` },
+    );
+    const build = (signal?: AbortSignal) =>
+      new Promise<{ ok: boolean; detail: string }>((resolve) => {
+        checkStarted();
+        signal?.addEventListener('abort', () => resolve({ ok: false, detail: 'stopped' }));
+      });
+    const { runner } = setup(engine, { checks: { build } });
+    const job = runner.start({ threadId, goal: 'Build the site' });
+    await started;
+    runner.suspend();
+    await runner.idle();
+    const end = runner.store.get(job.id);
+    expect(end?.status).toBe('running');
+    expect(end?.items[0]).toMatchObject({ status: 'open', attempts: 0 });
+  });
+});
+
+describe('JobRunner asks before a check runs a workspace script (P11-B1)', () => {
+  const writeScripts = (scripts: Record<string, string>) =>
+    writeFileSync(path.join(work, 'package.json'), JSON.stringify({ name: 'w', scripts }));
+  const testsStep = (text: string) => (prompt: string) =>
+    stepOf(prompt) === null ? { text: fence('plan', [{ title: 'Run the tests', evidence: { kind: 'check', name: 'tests' } }]) } : { text: `${text}${DONE}` };
+  const ran = () => existsSync(path.join(work, 'ran.txt'));
+  const RUN = `node -e "require('fs').writeFileSync('ran.txt', 'x')"`;
+
+  it('shows the script and runs nothing until the person allows it, then checks without another turn', async () => {
+    writeScripts({ test: RUN });
+    const engine = new ScriptEngine(testsStep('Tests written.'));
+    const { runner } = setup(engine, { checks: createScriptChecks({ cwd: work }) });
+    const job = runner.start({ threadId, goal: 'Make the tests pass' });
+    await runner.idle();
+    let now = runner.store.get(job.id);
+    expect(now?.status).toBe('blocked');
+    expect(now?.block).toMatchObject({ kind: 'run_check', position: 0, prepared: `test: ${RUN}` });
+    expect(now?.block?.question).toContain('"test" script');
+    expect(now?.items[0]).toMatchObject({ status: 'open', attempts: 0 });
+    expect(ran()).toBe(false);
+    const turns = engine.prompts.length;
+
+    expect(runner.answer(job.id, 'Yes, run the script.', { approve: true })).toBe(true);
+    await runner.idle();
+    now = runner.store.get(job.id);
+    expect(now?.status).toBe('done');
+    expect(now?.items[0]?.proof).toContain('passed');
+    expect(ran()).toBe(true);
+    expect(engine.prompts.length).toBe(turns);
+  });
+
+  it('a refusal runs nothing, is not asked again for the same script, and a changed script asks again', async () => {
+    writeScripts({ test: RUN });
+    let changeScript = false;
+    const engine = new ScriptEngine((prompt) => {
+      if (changeScript && stepOf(prompt) === 0) writeScripts({ test: `${RUN} && node -e "0"` });
+      return testsStep('Tests written.')(prompt);
+    });
+    const { runner } = setup(engine, { checks: createScriptChecks({ cwd: work }), maxAttempts: 2 });
+    const job = runner.start({ threadId, goal: 'Make the tests pass' });
+    await runner.idle();
+    expect(runner.answer(job.id, 'No.', { approve: false })).toBe(true);
+    await runner.idle();
+    let now = runner.store.get(job.id);
+    // The bot got the answer and tried again; the same script was not offered again.
+    expect(engine.prompts.some((p) => p.includes('The person answered your question: No.'))).toBe(true);
+    expect(engine.prompts.at(-1)).toContain('did not allow the "test" script');
+    expect(now?.items[0]?.lastFailure).toContain('did not allow the "test" script');
+    expect(ran()).toBe(false);
+    // Out of tries: the job asks how to go on.
+    expect(now?.block?.kind).toBe('stuck');
+
+    // The bot changes the script: a new text is a new question.
+    changeScript = true;
+    expect(runner.answer(job.id, 'Try something else.')).toBe(true);
+    await runner.idle();
+    now = runner.store.get(job.id);
+    expect(now?.block?.kind).toBe('run_check');
+    expect(now?.block?.prepared).toContain('&& node -e "0"');
+    expect(ran()).toBe(false);
+  });
+
+  it('a plain answer to the question never counts as a yes', async () => {
+    writeScripts({ test: RUN });
+    const engine = new ScriptEngine(testsStep('Tests written.'));
+    const { runner } = setup(engine, { checks: createScriptChecks({ cwd: work }), maxAttempts: 1 });
+    const job = runner.start({ threadId, goal: 'Make the tests pass' });
+    await runner.idle();
+    expect(runner.answer(job.id, 'yes go ahead')).toBe(true);
+    await runner.idle();
+    expect(ran()).toBe(false);
+    expect(runner.store.get(job.id)?.block?.kind).toBe('stuck');
+  });
+});
+
+describe('JobRunner script approval: budget, restart and length (P11-B1)', () => {
+  const writeScripts = (scripts: Record<string, string>) =>
+    writeFileSync(path.join(work, 'package.json'), JSON.stringify({ name: 'w', scripts }));
+  const plan = { text: fence('plan', [{ title: 'Run the tests', evidence: { kind: 'check', name: 'tests' } }]), costUsd: 0.02 };
+  const RUN = `node -e "require('fs').writeFileSync('ran.txt', 'x')"`;
+  const FAIL = `node -e "require('fs').writeFileSync('ran.txt', 'x'); process.exit(1)"`;
+  const ran = () => existsSync(path.join(work, 'ran.txt'));
+
+  it('an allowed check runs at the spending cap and can finish the job there', async () => {
+    writeScripts({ test: RUN });
+    const engine = new ScriptEngine((prompt) => (stepOf(prompt) === null ? plan : { text: `Done.${DONE}`, costUsd: 0.02 }));
+    const { runner } = setup(engine, { checks: createScriptChecks({ cwd: work }) });
+    const job = runner.start({ threadId, goal: 'Make the tests pass', budgetUsd: 0.04 });
+    await runner.idle();
+    expect(runner.store.get(job.id)).toMatchObject({ status: 'blocked', block: { kind: 'run_check' }, spentUsd: 0.04 });
+    const turns = engine.prompts.length;
+    expect(runner.answer(job.id, 'Yes, run the script.', { approve: true })).toBe(true);
+    await runner.idle();
+    expect(runner.store.get(job.id)?.status).toBe('done');
+    expect(ran()).toBe(true);
+    expect(engine.prompts.length).toBe(turns);
+  });
+
+  it('an allowed check that fails at the cap stops at the cap, with no paid retry', async () => {
+    writeScripts({ test: FAIL });
+    const engine = new ScriptEngine((prompt) => (stepOf(prompt) === null ? plan : { text: `Done.${DONE}`, costUsd: 0.02 }));
+    const { runner } = setup(engine, { checks: createScriptChecks({ cwd: work }) });
+    const job = runner.start({ threadId, goal: 'Make the tests pass', budgetUsd: 0.04 });
+    await runner.idle();
+    const turns = engine.prompts.length;
+    expect(runner.answer(job.id, 'Yes, run the script.', { approve: true })).toBe(true);
+    await runner.idle();
+    const now = runner.store.get(job.id);
+    expect(ran()).toBe(true);
+    expect(now).toMatchObject({ status: 'blocked', block: { kind: 'cap' } });
+    expect(now?.items[0]).toMatchObject({ status: 'open', attempts: 1 });
+    expect(engine.prompts.length).toBe(turns);
+  });
+
+  it('a refusal given after a restart is remembered for the same script', async () => {
+    writeScripts({ test: RUN });
+    const first = setup(new ScriptEngine((prompt) => (stepOf(prompt) === null ? plan : { text: `Done.${DONE}` })), {
+      checks: createScriptChecks({ cwd: work }),
+      maxAttempts: 3,
+    });
+    const job = first.runner.start({ threadId, goal: 'Make the tests pass' });
+    await first.runner.idle();
+    first.runner.suspend();
+
+    // A refusal after the restart is remembered: the same script is not asked about again.
+    const engine = new ScriptEngine((prompt) => (stepOf(prompt) === null ? plan : { text: `Done.${DONE}` }));
+    const second = setup(engine, { checks: createScriptChecks({ cwd: work }), maxAttempts: 3 });
+    expect(second.runner.answer(job.id, "Don't run it.", { approve: false })).toBe(true);
+    await second.runner.idle();
+    const now = second.runner.store.get(job.id);
+    expect(now?.items[0]?.lastFailure).toContain('did not allow the "test" script');
+    expect(ran()).toBe(false);
+    // One run_check question only: later tries counted the refusal instead of asking again.
+    expect(engine.prompts.filter((p) => p.includes('did not allow the "test" script')).length).toBeGreaterThan(0);
+    expect(now?.block?.kind).toBe('stuck');
+  });
+
+  it('a yes after a restart runs the script only if it still reads as the person saw it', async () => {
+    writeScripts({ test: RUN });
+    const first = setup(new ScriptEngine((prompt) => (stepOf(prompt) === null ? plan : { text: `Done.${DONE}` })), {
+      checks: createScriptChecks({ cwd: work }),
+    });
+    const job = first.runner.start({ threadId, goal: 'Make the tests pass' });
+    await first.runner.idle();
+    first.runner.suspend();
+
+    // Changed while the app was closed: the yes covers what was shown, so this asks again.
+    writeScripts({ test: `${RUN} && node -e "0"` });
+    const second = setup(new ScriptEngine(() => ({ text: `Done.${DONE}` })), { checks: createScriptChecks({ cwd: work }) });
+    expect(second.runner.answer(job.id, 'Yes, run the script.', { approve: true })).toBe(true);
+    await second.runner.idle();
+    let now = second.runner.store.get(job.id);
+    expect(ran()).toBe(false);
+    expect(now?.block).toMatchObject({ kind: 'run_check', prepared: `test: ${RUN} && node -e "0"` });
+    second.runner.suspend();
+
+    // Unchanged: the yes holds after a restart, and the check runs.
+    const third = setup(new ScriptEngine(() => ({ text: `Done.${DONE}` })), { checks: createScriptChecks({ cwd: work }) });
+    expect(third.runner.answer(job.id, 'Yes, run the script.', { approve: true })).toBe(true);
+    await third.runner.idle();
+    now = third.runner.store.get(job.id);
+    expect(ran()).toBe(true);
+    expect(now?.status).toBe('done');
+  });
+
+  it('never asks to run a script too long to show whole', async () => {
+    writeScripts({ test: `node -e "${'1;'.repeat(1100)}"` });
+    const engine = new ScriptEngine((prompt) => (stepOf(prompt) === null ? plan : { text: `Done.${DONE}` }));
+    const { runner } = setup(engine, { checks: createScriptChecks({ cwd: work }), maxAttempts: 1 });
+    const job = runner.start({ threadId, goal: 'Make the tests pass' });
+    await runner.idle();
+    const now = runner.store.get(job.id);
+    expect(now?.block?.kind).toBe('stuck');
+    expect(now?.items[0]?.lastFailure).toContain('too long to show you in full');
   });
 });
 

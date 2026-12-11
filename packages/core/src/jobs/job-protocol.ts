@@ -6,6 +6,7 @@ import {
   type Evidence,
   type JobPlan,
 } from '@majarra/shared';
+import { SCRIPT_CHECKS } from './script-checks.js';
 
 /**
  * Goal mode's wire with the bot (P11-B1, P11-B2): what we ask on each turn, and the fenced
@@ -45,8 +46,22 @@ export function readSignal(reply: string): BotSignal {
   return block.success ? { kind: 'blocked', block: block.data } : { kind: 'none' };
 }
 
-const describeEvidence = (e: Evidence): string =>
-  e.kind === 'file' ? `the file ${e.path} exists and is not empty` : e.kind === 'url' ? `${e.url} loads` : `the "${e.name}" check passes`;
+const scriptOf = (name: string): string | undefined => (SCRIPT_CHECKS as Record<string, string>)[name];
+
+const describeEvidence = (e: Evidence): string => {
+  if (e.kind === 'file') return `the file ${e.path} exists and is not empty`;
+  if (e.kind === 'url') return `${e.url} loads`;
+  const script = scriptOf(e.name);
+  return script
+    ? `the workspace's package.json "${script}" script passes (a script that cannot fail, like "exit 0", does not count)`
+    : `the "${e.name}" check passes`;
+};
+
+/** One line on what the named checks run, for the plan. */
+const checksHelp = (checks: readonly string[]): string[] => {
+  const scripts = checks.filter((c) => scriptOf(c)).map((c) => `"${c}" runs the "${scriptOf(c)}" script`);
+  return scripts.length > 0 ? [`A check runs the workspace's own package.json script: ${scripts.join(', ')}. Prefer one when the step is code.`] : [];
+};
 
 
 const BLOCKED_HELP = `If you cannot go on without the person (a sign-in, a payment, a human check, or a decision only they can make), do everything you can first, then end with:
@@ -62,6 +77,7 @@ export function planPrompt(goal: string, checks: readonly string[], options: { r
     `Goal: ${goal}`,
     '',
     `Work this goal to the end. First, break it into at most ${JOB_ITEMS_MAX} steps in order. Each step needs evidence I can check myself: {"kind": "file", "path": a file in the workspace}, {"kind": "url", "url": a page that must load}${named}.`,
+    ...checksHelp(checks),
     'Reply with the plan only, ending with the block below. If you cannot plan without the person, use the majarra-blocked block instead.',
     '```majarra-plan',
     '[{"title": "…", "evidence": {…}}]',

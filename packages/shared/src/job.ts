@@ -36,8 +36,11 @@ export const planSchema = z
   .max(JOB_ITEMS_MAX);
 export type JobPlan = z.infer<typeof planSchema>;
 
-/** Why a job waits on the person (P11-B2). `cap` and `stuck` are the runner's own. */
-export const BLOCK_KINDS = ['login', 'payment', 'captcha', 'decision', 'cap', 'stuck'] as const;
+/**
+ * Why a job waits on the person (P11-B2). `cap`, `stuck` and `run_check` are the runner's own:
+ * `run_check` asks before a check runs a workspace script, which `prepared` shows as it would run.
+ */
+export const BLOCK_KINDS = ['login', 'payment', 'captcha', 'decision', 'cap', 'stuck', 'run_check'] as const;
 export type BlockKind = (typeof BLOCK_KINDS)[number];
 
 /** What the bot may say it is blocked on: everything but the runner's own kinds. */
@@ -115,6 +118,8 @@ export const jobRequestSchemas = {
     text: z.string().max(JOB_ANSWER_MAX).refine((t) => t.trim().length > 0, { message: 'Answer is empty' }),
     /** A new budget in USD, or null for none: how a `cap` block is answered. */
     budgetUsd: z.number().positive().max(JOB_BUDGET_MAX_USD).nullable().optional(),
+    /** How a `run_check` block is answered: true runs the script it showed; anything else refuses it. */
+    approve: z.boolean().optional(),
   }),
   // Stop the job and its running turn; cancelled false when it had already ended.
   'job.cancel': z.strictObject({ jobId: jobRef }),

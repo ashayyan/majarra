@@ -519,7 +519,7 @@ export interface MockBridge extends MajarraBridge {
   /** The job the mock holds now under this id, or null. */
   job(jobId: string): JobView | null;
   /** Every accepted job.answer, in order. */
-  readonly jobAnswers: readonly { jobId: string; text: string; budgetUsd?: number | null }[];
+  readonly jobAnswers: readonly { jobId: string; text: string; budgetUsd?: number | null; approve?: boolean }[];
   /** Every job id passed to an accepted job.cancel, in order. */
   readonly jobCancels: readonly string[];
   jobListenerCount(): number;
@@ -1040,7 +1040,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   // planning job and pushes it; nothing runs on its own: setJob() moves a job along, as the runner would.
   const jobs: JobView[] = (options.jobs ?? []).map((j) => structuredClone(j));
   const jobListeners = new Set<(payload: unknown) => void>();
-  const jobAnswers: { jobId: string; text: string; budgetUsd?: number | null }[] = [];
+  const jobAnswers: { jobId: string; text: string; budgetUsd?: number | null; approve?: boolean }[] = [];
   const jobCancels: string[] = [];
   const jobActive = (j: JobView) => j.status === 'planning' || j.status === 'running' || j.status === 'blocked';
   const isJobRef = (v: unknown): v is string => typeof v === 'string' && v !== '' && v.length <= 128;
@@ -1549,7 +1549,8 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         if (
           !p ||
           typeof p !== 'object' ||
-          !Object.keys(p).every((k) => k === 'jobId' || k === 'text' || k === 'budgetUsd') ||
+          !Object.keys(p).every((k) => k === 'jobId' || k === 'text' || k === 'budgetUsd' || k === 'approve') ||
+          (p.approve !== undefined && typeof p.approve !== 'boolean') ||
           !isJobRef(p.jobId) ||
           typeof p.text !== 'string' ||
           p.text.trim() === '' ||
@@ -1561,7 +1562,12 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         const job = jobs.find((j) => j.id === p.jobId);
         if (!job) return botError('NOT_FOUND');
         if (job.status !== 'blocked') return { ok: true, data: { answered: false } };
-        jobAnswers.push({ jobId: job.id, text: p.text, ...(p.budgetUsd !== undefined && { budgetUsd: p.budgetUsd as number | null }) });
+        jobAnswers.push({
+          jobId: job.id,
+          text: p.text,
+          ...(p.budgetUsd !== undefined && { budgetUsd: p.budgetUsd as number | null }),
+          ...(p.approve !== undefined && { approve: p.approve as boolean }),
+        });
         // A cap block answered with a budget: the new budget (or none), as main's runner does.
         const budget = job.block?.kind === 'cap' && p.budgetUsd !== undefined ? { budgetUsd: p.budgetUsd as number | null } : {};
         touchJob(job, { status: 'running', block: null, ...budget });

@@ -189,6 +189,12 @@
   overflow-wrap: anywhere;
 }
 
+/* A workspace script the person is asked to allow: shown exactly, left to right. */
+.job-prepared-code {
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  text-align: start;
+}
+
 /* ---------- Fields and actions (start form and answer) ---------- */
 
 .job-field {
