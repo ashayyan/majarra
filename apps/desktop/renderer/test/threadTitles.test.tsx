@@ -33,10 +33,12 @@ describe('thread titles follow thread.updated', () => {
       </I18nProvider>,
     );
     const list = await screen.findByRole('list', { name: 'المحادثات' });
+    // The list can paint before its listener is in; a push before that is not this test's case.
+    await waitFor(() => expect(bridge.titleListenerCount()).toBe(1));
     act(() => bridge.renameThread(OTHER.id, 'Windows CI fix'));
-    expect(within(list).getByText('Windows CI fix')).toBeInTheDocument();
+    expect(await within(list).findByText('Windows CI fix')).toBeInTheDocument();
     expect(within(list).queryByText(OTHER.title)).not.toBeInTheDocument();
-    expect(loads.at(-1)?.find((t) => t.id === OTHER.id)?.title).toBe('Windows CI fix');
+    await waitFor(() => expect(loads.at(-1)?.find((t) => t.id === OTHER.id)?.title).toBe('Windows CI fix'));
   });
 
   it('ignores a malformed push or one for a thread the rail does not have', async () => {
