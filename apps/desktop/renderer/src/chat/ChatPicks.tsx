@@ -69,6 +69,7 @@ export function ChatPicks({
         </label>
         <select
           id={modeId}
+          className="bot-input chat-pick-select"
           value={value.mode ?? ''}
           aria-describedby={value.mode === 'full_access' ? hintId : undefined}
           onChange={(e) => {
@@ -92,6 +93,7 @@ export function ChatPicks({
           </label>
           <select
             id={modelId}
+            className="bot-input chat-pick-select"
             value={value.model}
             onChange={(e) => {
               const v = e.target.value;

@@ -212,6 +212,11 @@
   gap: var(--s-1);
 }
 
+.chat-pick .chat-pick-select {
+  inline-size: auto;
+  min-inline-size: 12rem;
+}
+
 .chat-pick-hint {
   flex-basis: 100%;
   margin: 0;
