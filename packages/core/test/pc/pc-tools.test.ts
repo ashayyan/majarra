@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import * as core from '../../src/index.js';
-import { PcControl, type PcApp, type PcDriver } from '../../src/pc/pc-control.js';
+import { PcControl, PcDriverError, type PcApp, type PcDriver } from '../../src/pc/pc-control.js';
 import { PC_TOOL_PREFIX, PcTools, UNAVAILABLE_PC_DRIVER, withPcTools } from '../../src/pc/pc-tools.js';
 import type { ServedTools } from '../../src/browser/browser-tools.js';
 
@@ -16,16 +16,17 @@ function setup(front: PcApp | null = { exe: 'spotify.exe', title: 'Spotify' }, d
   const calls: string[] = [];
   const fake: PcDriver = driver ?? {
     foreground: () => Promise.resolve(front),
+    passwordFocused: () => Promise.resolve(false),
     look: () => Promise.resolve('Play button, song list'),
-    click: (x, y) => {
+    click: (_app, x, y) => {
       calls.push(`click ${String(x)},${String(y)}`);
       return Promise.resolve();
     },
-    type: (text) => {
+    type: (_app, text) => {
       calls.push(`type ${text}`);
       return Promise.resolve();
     },
-    key: (key) => {
+    key: (_app, key) => {
       calls.push(`key ${key}`);
       return Promise.resolve();
     },
@@ -112,6 +113,47 @@ describe('PcTools', () => {
       text: 'Control of the PC is not ready on this computer yet.',
       isError: true,
     });
+  });
+
+  it('passes on the driver’s own words when it cannot do a step, and hides any other failure', async () => {
+    const front: PcApp = { exe: 'spotify.exe', title: 'Spotify', id: '1:2' };
+    const failing = (error: Error): PcDriver => ({
+      foreground: () => Promise.resolve(front),
+      passwordFocused: () => Promise.resolve(false),
+      look: () => Promise.reject(error),
+      click: () => Promise.reject(error),
+      type: () => Promise.reject(error),
+      key: () => Promise.reject(error),
+    });
+    const ctx = { threadId: BOT_THREAD };
+    const a = setup(front, failing(new PcDriverError('Another window came to the front, so nothing was done. Look again first.')));
+    a.control.start('dj');
+    expect(await a.tools.call(name('click'), { x: 1, y: 1 }, signal, ctx)).toEqual({
+      text: 'Another window came to the front, so nothing was done. Look again first.',
+      isError: true,
+    });
+    const b = setup(front, failing(new Error('COMException 0x80004005 at C:\\secret\\path')));
+    b.control.start('dj');
+    expect(await b.tools.call(name('click'), { x: 1, y: 1 }, signal, ctx)).toEqual({ text: 'The PC could not do that step.', isError: true });
+  });
+
+  it('refuses to type into a password field', async () => {
+    const front: PcApp = { exe: 'spotify.exe', title: 'Spotify', id: '1:2' };
+    const typed: string[] = [];
+    const driver: PcDriver = {
+      foreground: () => Promise.resolve(front),
+      passwordFocused: () => Promise.resolve(true),
+      look: () => Promise.resolve(''),
+      click: () => Promise.resolve(),
+      type: (_a, text) => (typed.push(text), Promise.resolve()),
+      key: () => Promise.resolve(),
+    };
+    const { control, tools } = setup(front, driver);
+    control.start('dj');
+    const result = await tools.call(name('type'), { text: 'hunter2' }, signal, { threadId: BOT_THREAD });
+    expect(result.isError).toBe(true);
+    expect(result.text).toContain('password field');
+    expect(typed).toEqual([]);
   });
 
   it('vouches for its own hints only', () => {

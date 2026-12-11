@@ -1,0 +1,379 @@
+/**
+ * The helper that runs on Windows: C# compiled at start by Windows PowerShell 5.1 (always on
+ * Windows 10 and 11, so nothing is downloaded or installed). It reads the screen through native
+ * COM UI Automation (`IUIAutomation`), which T-B2 showed reads Notepad's text where the managed
+ * `System.Windows.Automation` client did not, and acts through `SendInput`.
+ *
+ * Rules the helper keeps on its own, whatever Node asks:
+ * - every action names the window the gate checked (`hwnd:pid`), and is refused when another
+ *   window is in front now, checked again between batches of typed keys;
+ * - a click lands only on a window of the same app;
+ * - the password check reads UI Automation's IsPassword and the Win32 password style, and says
+ *   it cannot tell when UI Automation fails, so the gate types nothing;
+ * - `look` never reads a password field's value.
+ *
+ * Protocol, one line each way, every field base64 of UTF-8, so the pipes carry only ASCII:
+ *   request:  `<id> <op> [args...]`
+ *   response: `<id> ok <result>` or `<id> err <message>`
+ * The helper prints `ready` once compiled.
+ */
+
+export const CSHARP_SOURCE = String.raw`
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+
+namespace Majarra.Pc {
+
+[ComImport, Guid("30cbe57d-d9d0-452a-ab13-7ac5ac4825ee"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface IUIAutomation {
+  void _CompareElements();
+  void _CompareRuntimeIds();
+  void _GetRootElement();
+  IUIAutomationElement ElementFromHandle(IntPtr hwnd);
+  void _ElementFromPoint();
+  IUIAutomationElement GetFocusedElement();
+  void _GetRootElementBuildCache();
+  void _ElementFromHandleBuildCache();
+  void _ElementFromPointBuildCache();
+  void _GetFocusedElementBuildCache();
+  void _CreateTreeWalker();
+  IUIAutomationTreeWalker get_ControlViewWalker();
+}
+
+[ComImport, Guid("d22108aa-8ac5-49a5-837b-37bbb3d7591e"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface IUIAutomationElement {
+  void _SetFocus();
+  void _GetRuntimeId();
+  void _FindFirst();
+  void _FindAll();
+  void _FindFirstBuildCache();
+  void _FindAllBuildCache();
+  void _BuildUpdatedCache();
+  [return: MarshalAs(UnmanagedType.Struct)]
+  object GetCurrentPropertyValue(int propertyId);
+}
+
+[ComImport, Guid("4042c624-389c-4afc-a630-9df854a541fc"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface IUIAutomationTreeWalker {
+  void _GetParentElement();
+  IUIAutomationElement GetFirstChildElement(IUIAutomationElement element);
+  void _GetLastChildElement();
+  IUIAutomationElement GetNextSiblingElement(IUIAutomationElement element);
+}
+
+public class PcFail : Exception {
+  public PcFail(string message) : base(message) { }
+}
+
+public static class Driver {
+  const int BoundingRectangle = 30001, ProcessId = 30002, LocalizedControlType = 30004, Name = 30005,
+    HasKeyboardFocus = 30008, IsEnabled = 30010, IsPassword = 30019, IsOffscreen = 30022, ValueValue = 30045;
+  const int MaxNodes = 300, MaxDepth = 12, MaxValue = 500, MaxLook = 12000, Batch = 40;
+
+  static IUIAutomation uia;
+
+  [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
+  [StructLayout(LayoutKind.Sequential)] struct POINT { public int X, Y; }
+  [StructLayout(LayoutKind.Sequential)] struct MOUSEINPUT { public int dx, dy; public uint mouseData, dwFlags, time; public IntPtr dwExtraInfo; }
+  [StructLayout(LayoutKind.Sequential)] struct KEYBDINPUT { public ushort wVk, wScan; public uint dwFlags, time; public IntPtr dwExtraInfo; }
+  [StructLayout(LayoutKind.Explicit)] struct InputUnion { [FieldOffset(0)] public MOUSEINPUT mi; [FieldOffset(0)] public KEYBDINPUT ki; }
+  [StructLayout(LayoutKind.Sequential)] struct INPUT { public uint type; public InputUnion u; }
+  [StructLayout(LayoutKind.Sequential)] struct GUITHREADINFO {
+    public int cbSize; public uint flags; public IntPtr hwndActive, hwndFocus, hwndCapture, hwndMenuOwner, hwndMoveSize, hwndCaret; public RECT rcCaret;
+  }
+
+  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr hWnd, StringBuilder text, int max);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr hWnd, StringBuilder text, int max);
+  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
+  [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(POINT p);
+  [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr hWnd, uint flags);
+  [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll", SetLastError = true)] static extern uint SendInput(uint n, INPUT[] inputs, int size);
+  [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint thread, ref GUITHREADINFO info);
+  [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr hWnd, int index);
+  [DllImport("user32.dll")] static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint msg, IntPtr w, IntPtr l, uint flags, uint timeout, out IntPtr result);
+  [DllImport("user32.dll")] static extern IntPtr SetProcessDpiAwarenessContext(IntPtr value);
+  [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
+  [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+  [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool QueryFullProcessImageName(IntPtr h, int flags, StringBuilder name, ref int size);
+
+  public static void Init() {
+    try { SetProcessDpiAwarenessContext(new IntPtr(-4)); } catch (Exception) { }
+    uia = (IUIAutomation)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("ff48dba4-60ef-4201-aa87-54103eef594e")));
+  }
+
+  static string D(string b64) { return Encoding.UTF8.GetString(Convert.FromBase64String(b64)); }
+  static string E(string text) { return Convert.ToBase64String(Encoding.UTF8.GetBytes(text ?? "")); }
+
+  public static string Handle(string line) {
+    string[] f = (line ?? "").Trim().Split(' ');
+    string id = f.Length > 0 ? f[0] : "";
+    try {
+      if (f.Length < 2) throw new PcFail("bad request");
+      string op = D(f[1]);
+      string result;
+      switch (op) {
+        case "fg": result = Foreground(); break;
+        case "pw": Need(f, 3); result = PasswordFocused(D(f[2])) ? "1" : "0"; break;
+        case "look": Need(f, 3); result = Look(D(f[2])); break;
+        case "click": Need(f, 5); Click(D(f[2]), int.Parse(D(f[3])), int.Parse(D(f[4]))); result = ""; break;
+        case "type": Need(f, 4); TypeText(D(f[2]), D(f[3])); result = ""; break;
+        case "key": Need(f, 4); Key(D(f[2]), D(f[3])); result = ""; break;
+        default: throw new PcFail("bad request");
+      }
+      return id + " ok " + E(result);
+    } catch (PcFail e) {
+      return id + " err " + E(e.Message);
+    } catch (Exception) {
+      return id + " err " + E("The PC could not do that step.");
+    }
+  }
+
+  static void Need(string[] f, int n) { if (f.Length < n) throw new PcFail("bad request"); }
+
+  static string ExeOf(uint pid) {
+    IntPtr h = OpenProcess(0x1000, false, pid);
+    if (h == IntPtr.Zero) return null;
+    try {
+      StringBuilder sb = new StringBuilder(1024);
+      int size = sb.Capacity;
+      if (!QueryFullProcessImageName(h, 0, sb, ref size)) return null;
+      string path = sb.ToString();
+      int cut = path.LastIndexOfAny(new char[] { '\\', '/' });
+      return cut >= 0 ? path.Substring(cut + 1) : path;
+    } finally { CloseHandle(h); }
+  }
+
+  static string Foreground() {
+    IntPtr h = GetForegroundWindow();
+    if (h == IntPtr.Zero) return "";
+    uint pid;
+    GetWindowThreadProcessId(h, out pid);
+    if (pid == 0) return "";
+    string exe = ExeOf(pid);
+    if (string.IsNullOrEmpty(exe)) return "";
+    StringBuilder title = new StringBuilder(512);
+    GetWindowText(h, title, title.Capacity);
+    return h.ToInt64().ToString() + ":" + pid.ToString() + "\t" + exe + "\t" + title.ToString().Replace('\t', ' ').Replace('\n', ' ');
+  }
+
+  /** The window the gate checked, still in front; refused otherwise. */
+  static IntPtr Ensure(string target, out uint pid) {
+    string[] parts = target.Split(':');
+    long hv; uint want;
+    if (parts.Length != 2 || !long.TryParse(parts[0], out hv) || !uint.TryParse(parts[1], out want)) throw new PcFail("bad request");
+    IntPtr h = new IntPtr(hv);
+    uint now;
+    GetWindowThreadProcessId(h, out now);
+    if (GetForegroundWindow() != h || now != want) throw new PcFail("Another window came to the front, so nothing was done. Look again first.");
+    pid = want;
+    return h;
+  }
+
+  static bool PasswordFocused(string target) {
+    uint pid;
+    IntPtr h = Ensure(target, out pid);
+    // Win32: the focused control of the window's thread, when it is an edit with the password style.
+    GUITHREADINFO info = new GUITHREADINFO();
+    info.cbSize = Marshal.SizeOf(typeof(GUITHREADINFO));
+    uint thread = GetWindowThreadProcessId(h, out pid);
+    if (GetGUIThreadInfo(thread, ref info) && info.hwndFocus != IntPtr.Zero) {
+      if ((GetWindowLong(info.hwndFocus, -16) & 0x20) != 0) {
+        StringBuilder cls = new StringBuilder(256);
+        GetClassName(info.hwndFocus, cls, cls.Capacity);
+        if (cls.ToString().IndexOf("edit", StringComparison.OrdinalIgnoreCase) >= 0) return true;
+      }
+      IntPtr ch;
+      if (SendMessageTimeout(info.hwndFocus, 0x00D2, IntPtr.Zero, IntPtr.Zero, 0x2, 500, out ch) != IntPtr.Zero && ch != IntPtr.Zero) {
+        StringBuilder cls = new StringBuilder(256);
+        GetClassName(info.hwndFocus, cls, cls.Capacity);
+        if (cls.ToString().IndexOf("edit", StringComparison.OrdinalIgnoreCase) >= 0) return true;
+      }
+    }
+    // UI Automation: browsers and modern apps. Any failure here means it cannot tell.
+    IUIAutomationElement el = uia.GetFocusedElement();
+    if (el == null) return false;
+    object pw = el.GetCurrentPropertyValue(IsPassword);
+    return pw is bool && (bool)pw;
+  }
+
+  static string Str(IUIAutomationElement el, int prop) {
+    try { object v = el.GetCurrentPropertyValue(prop); return v as string; } catch (Exception) { return null; }
+  }
+  static bool Flag(IUIAutomationElement el, int prop) {
+    try { object v = el.GetCurrentPropertyValue(prop); return v is bool && (bool)v; } catch (Exception) { return false; }
+  }
+  static double[] Rect(IUIAutomationElement el) {
+    try { object v = el.GetCurrentPropertyValue(BoundingRectangle); return v as double[]; } catch (Exception) { return null; }
+  }
+  static string Quote(string s, int max) {
+    if (s == null) return "";
+    s = s.Replace("\r", " ").Replace("\n", " ").Replace("\t", " ");
+    if (s.Length > max) s = s.Substring(0, max) + "...";
+    return "\"" + s.Replace("\"", "'") + "\"";
+  }
+
+  static string Look(string target) {
+    uint pid;
+    IntPtr h = Ensure(target, out pid);
+    RECT wr;
+    GetWindowRect(h, out wr);
+    StringBuilder title = new StringBuilder(512);
+    GetWindowText(h, title, title.Capacity);
+    StringBuilder sb = new StringBuilder();
+    sb.Append("Window ").Append(Quote(title.ToString(), 200)).Append(", ")
+      .Append(wr.Right - wr.Left).Append("x").Append(wr.Bottom - wr.Top)
+      .Append(". Points are pixels from the window's top left corner.\n");
+    IUIAutomationElement root = uia.ElementFromHandle(h);
+    IUIAutomationTreeWalker walker = uia.get_ControlViewWalker();
+    int count = 0;
+    Walk(walker, root, 0, wr, sb, ref count);
+    if (count >= MaxNodes || sb.Length >= MaxLook) sb.Append("(cut short: more is on screen than one look holds)\n");
+    string text = sb.ToString();
+    return text.Length > MaxLook ? text.Substring(0, MaxLook) : text;
+  }
+
+  static void Walk(IUIAutomationTreeWalker walker, IUIAutomationElement el, int depth, RECT wr, StringBuilder sb, ref int count) {
+    if (el == null || depth > MaxDepth || count >= MaxNodes || sb.Length >= MaxLook) return;
+    bool offscreen = Flag(el, IsOffscreen);
+    if (!offscreen && depth > 0) {
+      count++;
+      string kind = Str(el, LocalizedControlType);
+      string name = Str(el, Name);
+      double[] r = Rect(el);
+      sb.Append(new string(' ', 2 * (depth - 1))).Append("- ").Append(string.IsNullOrEmpty(kind) ? "item" : kind);
+      if (!string.IsNullOrEmpty(name)) sb.Append(' ').Append(Quote(name, 200));
+      if (r != null && r.Length == 4 && r[2] > 0 && r[3] > 0) {
+        sb.Append(" [").Append((int)(r[0] - wr.Left)).Append(',').Append((int)(r[1] - wr.Top)).Append(' ')
+          .Append((int)r[2]).Append('x').Append((int)r[3]).Append(']');
+      }
+      if (Flag(el, IsPassword)) sb.Append(" (password field, its value is not read)");
+      else {
+        string value = Str(el, ValueValue);
+        if (!string.IsNullOrEmpty(value) && value != name) sb.Append(" value ").Append(Quote(value, MaxValue));
+      }
+      if (Flag(el, HasKeyboardFocus)) sb.Append(" (focused)");
+      object enabled = null;
+      try { enabled = el.GetCurrentPropertyValue(IsEnabled); } catch (Exception) { }
+      if (enabled is bool && !(bool)enabled) sb.Append(" (disabled)");
+      sb.Append('\n');
+    }
+    if (offscreen && depth > 0) return;
+    IUIAutomationElement child = null;
+    try { child = walker.GetFirstChildElement(el); } catch (Exception) { }
+    while (child != null && count < MaxNodes && sb.Length < MaxLook) {
+      Walk(walker, child, depth + 1, wr, sb, ref count);
+      IUIAutomationElement next = null;
+      try { next = walker.GetNextSiblingElement(child); } catch (Exception) { }
+      child = next;
+    }
+  }
+
+  static void Send(INPUT[] inputs) {
+    if (inputs.Length == 0) return;
+    uint sent = SendInput((uint)inputs.Length, inputs, Marshal.SizeOf(typeof(INPUT)));
+    if (sent != inputs.Length) throw new PcFail("Windows did not take the input. The app may be running as administrator.");
+  }
+
+  static INPUT Mouse(uint flags) {
+    INPUT i = new INPUT();
+    i.type = 0;
+    i.u.mi.dwFlags = flags;
+    return i;
+  }
+
+  static void Click(string target, int x, int y) {
+    uint pid;
+    IntPtr h = Ensure(target, out pid);
+    RECT wr;
+    if (!GetWindowRect(h, out wr)) throw new PcFail("The app's window could not be read.");
+    POINT p = new POINT();
+    p.X = wr.Left + x;
+    p.Y = wr.Top + y;
+    if (p.X >= wr.Right || p.Y >= wr.Bottom) throw new PcFail("That point is outside the app's window. Look again for where to click.");
+    IntPtr at = WindowFromPoint(p);
+    uint atPid = 0;
+    if (at != IntPtr.Zero) GetWindowThreadProcessId(GetAncestor(at, 2), out atPid);
+    if (atPid != pid) throw new PcFail("Another window covers that point, so nothing was clicked.");
+    if (!SetCursorPos(p.X, p.Y)) throw new PcFail("The pointer could not be moved there.");
+    Send(new INPUT[] { Mouse(0x0002), Mouse(0x0004) });
+  }
+
+  static INPUT Key(ushort vk, ushort scan, uint flags) {
+    INPUT i = new INPUT();
+    i.type = 1;
+    i.u.ki.wVk = vk;
+    i.u.ki.wScan = scan;
+    i.u.ki.dwFlags = flags;
+    return i;
+  }
+
+  static void TypeText(string target, string text) {
+    uint pid;
+    Ensure(target, out pid);
+    List<INPUT> batch = new List<INPUT>();
+    for (int n = 0; n < text.Length; n++) {
+      char c = text[n];
+      if (c == '\r') continue;
+      if (c == '\n') { batch.Add(Key(0x0D, 0, 0)); batch.Add(Key(0x0D, 0, 2)); }
+      else if (c == '\t') { batch.Add(Key(0x09, 0, 0)); batch.Add(Key(0x09, 0, 2)); }
+      else { batch.Add(Key(0, c, 4)); batch.Add(Key(0, c, 4 | 2)); }
+      if (batch.Count >= Batch * 2) {
+        Send(batch.ToArray());
+        batch.Clear();
+        Ensure(target, out pid);
+      }
+    }
+    Send(batch.ToArray());
+    // SendInput only queues the keys; give the app a moment to take them, so a look right after
+    // sees the text. Waiting longer than this would only slow every step down.
+    System.Threading.Thread.Sleep(Math.Min(100 + 2 * text.Length, 1000));
+  }
+
+  static bool Extended(int vk) { return (vk >= 0x21 && vk <= 0x28) || vk == 0x2D || vk == 0x2E; }
+
+  static void Key(string target, string codes) {
+    uint pid;
+    Ensure(target, out pid);
+    string[] parts = codes.Split(',');
+    List<int> vks = new List<int>();
+    foreach (string s in parts) {
+      int v;
+      if (!int.TryParse(s, out v) || v <= 0 || v > 0xFE || v == 0x5B || v == 0x5C) throw new PcFail("bad request");
+      vks.Add(v);
+    }
+    if (vks.Count == 0) throw new PcFail("bad request");
+    List<INPUT> seq = new List<INPUT>();
+    foreach (int v in vks) seq.Add(Key((ushort)v, 0, Extended(v) ? 1u : 0u));
+    for (int n = vks.Count - 1; n >= 0; n--) seq.Add(Key((ushort)vks[n], 0, (Extended(vks[n]) ? 1u : 0u) | 2u));
+    Send(seq.ToArray());
+  }
+}
+}
+`;
+
+/**
+ * The script Windows PowerShell runs: compile the helper, say `ready`, then answer one line at a
+ * time until Node closes the pipe.
+ */
+export function helperScript(): string {
+  return [
+    "$ErrorActionPreference = 'Stop'",
+    `$source = @'\n${CSHARP_SOURCE}\n'@`,
+    'Add-Type -TypeDefinition $source -Language CSharp',
+    '[Majarra.Pc.Driver]::Init()',
+    "[Console]::Out.WriteLine('ready')",
+    '[Console]::Out.Flush()',
+    'while ($true) {',
+    '  $line = [Console]::In.ReadLine()',
+    '  if ($null -eq $line) { break }',
+    '  [Console]::Out.WriteLine([Majarra.Pc.Driver]::Handle($line))',
+    '  [Console]::Out.Flush()',
+    '}',
+    '',
+  ].join('\r\n');
+}

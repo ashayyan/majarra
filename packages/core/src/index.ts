@@ -423,6 +423,8 @@ export {
   PC_TYPE_MAX,
   PcControl,
   PcRefusedError,
+  PcDriverError,
+  isNavKey,
   type PcAction,
   type PcApp,
   type PcClosedReason,

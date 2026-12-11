@@ -215,6 +215,9 @@ importers:
       '@majarra/shared':
         specifier: workspace:*
         version: link:../../../packages/shared
+      '@majarra/uia':
+        specifier: workspace:*
+        version: link:../../../packages/uia
       electron:
         specifier: 45.7.0
         version: 45.7.0(supports-color@7.2.0)
@@ -295,7 +298,11 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
 
-  packages/uia: {}
+  packages/uia:
+    dependencies:
+      '@majarra/core':
+        specifier: workspace:*
+        version: link:../core
 
 packages:
 
