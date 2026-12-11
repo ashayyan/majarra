@@ -12,7 +12,9 @@ describe('IPC allowlist', () => {
         'approval.listPending',
         'engine.detect',
         'engine.prewarm',
+        'run.cancel',
         'run.reportPaint',
+        'run.stopAll',
         'settings.getLocale',
         'settings.setLocale',
         'thread.create',
@@ -106,6 +108,37 @@ describe('parseIpcRequest', () => {
   it('keeps surrounding whitespace in a real message', () => {
     const result = parseIpcRequest('thread.send', { threadId: THREAD_ID, text: '  مرحبا  ' });
     expect(result).toMatchObject({ ok: true, payload: { text: '  مرحبا  ' } });
+  });
+});
+
+describe('run.stopAll request (P1-B7)', () => {
+  it('takes no arguments', () => {
+    expect(parseIpcRequest('run.stopAll', {})).toEqual({ ok: true, channel: 'run.stopAll', payload: {} });
+  });
+
+  it.each([{ threadId: THREAD_ID }, { all: true }, null, undefined, 'all'])('rejects %j', (payload) => {
+    expect(parseIpcRequest('run.stopAll', payload)).toMatchObject({ ok: false, error: { code: 'INVALID_PAYLOAD' } });
+  });
+});
+
+describe('run.cancel request (P1-B7)', () => {
+  it('takes a thread id only', () => {
+    expect(parseIpcRequest('run.cancel', { threadId: THREAD_ID })).toEqual({
+      ok: true,
+      channel: 'run.cancel',
+      payload: { threadId: THREAD_ID },
+    });
+  });
+
+  it.each([
+    {},
+    { threadId: 'not-a-uuid' },
+    { threadId: 7 },
+    { threadId: THREAD_ID, runId: 'r-1' },
+    { runId: 'r-1' },
+    null,
+  ])('rejects %j', (payload) => {
+    expect(parseIpcRequest('run.cancel', payload)).toMatchObject({ ok: false, error: { code: 'INVALID_PAYLOAD' } });
   });
 });
 

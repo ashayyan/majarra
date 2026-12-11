@@ -87,6 +87,8 @@ test('the renderer sees only the bridge, not Node', async () => {
     'run.reportPaint',
     'engine.prewarm',
     'approval.listPending',
+    'run.stopAll',
+    'run.cancel',
   ]);
   expect(seen.unknown).toMatchObject({ ok: false, error: { code: 'UNKNOWN_CHANNEL' } });
   expect(seen.badPayload).toMatchObject({ ok: false, error: { code: 'INVALID_PAYLOAD' } });

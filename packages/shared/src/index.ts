@@ -64,10 +64,12 @@ export {
 export type {
   AppPingResponse,
   ApprovalDecideResponse,
+  CancelRunResponse,
   IpcResponses,
   MessageRole,
   PrewarmResponse,
   ReportPaintResponse,
+  StopAllResponse,
   ThreadDetail,
   ThreadMessage,
   ThreadSummary,

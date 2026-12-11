@@ -74,6 +74,8 @@ export interface MockBridge extends MajarraBridge {
   readonly decisions: readonly MockDecision[];
   /** Thread ids passed to engine.prewarm, in order (P1.5-B4). */
   readonly prewarmed: readonly string[];
+  /** How many accepted run.stopAll calls the mock got (P1-B7). */
+  stopAllCalls(): number;
   listenerCount(): number;
   openExternal(url: string): Promise<unknown>;
   /** Every url handed to openExternal, in order. */
@@ -160,7 +162,10 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   const prewarmed: string[] = [];
   const stepMs = options.stepMs ?? 400;
   let runs = 0;
+  let stops = 0;
   let locale: Locale = options.locale ?? 'ar';
+  /** Runs still playing or waiting at an approval gate, by runId: their timers and next seq. */
+  const live = new Map<string, { threadId: string; timers: ReturnType<typeof setTimeout>[]; nextSeq: number }>();
   /** Runs stopped at an approval gate, by runId. `shown` once its approval_request went out. */
   const waiting = new Map<
     string,
@@ -186,18 +191,26 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   /** Emit events stepMs apart from seq `from`; the result stores the whole reply text. */
   function schedule(threadId: string, runId: string, events: readonly Record<string, unknown>[], from: number, before: string) {
     let text = before;
+    const run = live.get(runId) ?? { threadId, timers: [], nextSeq: from };
+    live.set(runId, run);
+    run.timers = [];
     events.forEach((event, i) => {
       if (event.type === 'text_delta') text += event.text as string;
       const reply = text;
-      setTimeout(
+      const timer = setTimeout(
         () => {
-          if (event.type === 'result') store(threadId, 'assistant', reply);
+          if (event.type === 'result') {
+            store(threadId, 'assistant', reply);
+            live.delete(runId);
+          }
+          run.nextSeq = from + i + 1;
           const gate = waiting.get(runId);
           if (event.type === 'approval_request' && gate) gate.shown = true;
           emit({ threadId, event: { ...event, runId, seq: from + i } });
         },
         stepMs * (i + 1),
       );
+      run.timers.push(timer);
     });
     return text;
   }
@@ -222,6 +235,24 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     ];
     schedule(threadId, runId, events, 0, '');
   }
+
+  /** Like main's cancel: the run's remaining events never come; it ends with result: cancelled. */
+  function cancelRun(runId: string) {
+    const run = live.get(runId);
+    if (!run) return false;
+    live.delete(runId);
+    waiting.delete(runId);
+    for (const timer of run.timers) clearTimeout(timer);
+    emit({ threadId: run.threadId, event: { type: 'result', status: 'cancelled', runId, seq: run.nextSeq } });
+    return true;
+  }
+
+  /** Same strict shape as main's zod schemas: exactly these keys. */
+  const hasKeys = (payload: unknown, keys: readonly string[]) =>
+    payload !== null &&
+    typeof payload === 'object' &&
+    Object.keys(payload).length === keys.length &&
+    keys.every((k) => Object.hasOwn(payload, k));
 
   const painted = new Set<string>();
   const invoke = async (channel: BridgeChannel, payload: unknown) => {
@@ -328,6 +359,23 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
           }));
         return { ok: true, data: { approvals } };
       }
+      case 'run.stopAll': {
+        if (!hasKeys(payload, [])) {
+          return { ok: false, error: { code: 'INVALID_PAYLOAD', message: 'Invalid payload for run.stopAll' } };
+        }
+        stops += 1;
+        const runIds = [...live.keys()];
+        for (const runId of runIds) cancelRun(runId);
+        return { ok: true, data: { stopped: runIds.length } };
+      }
+      case 'run.cancel': {
+        if (!hasKeys(payload, ['threadId']) || typeof (payload as { threadId: unknown }).threadId !== 'string') {
+          return { ok: false, error: { code: 'INVALID_PAYLOAD', message: 'Invalid payload for run.cancel' } };
+        }
+        const { threadId } = payload as { threadId: string };
+        const runId = [...live].find(([, r]) => r.threadId === threadId)?.[0];
+        return { ok: true, data: { cancelled: runId !== undefined && cancelRun(runId) } };
+      }
     }
   };
 
@@ -344,6 +392,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     sent,
     decisions,
     prewarmed,
+    stopAllCalls: () => stops,
     listenerCount: () => listeners.size,
     // Like main's https-only allowlist: anything but https is refused.
     async openExternal(url: string) {

@@ -44,6 +44,11 @@ export const ipcRequestSchemas = {
   // The thread's approvals still waiting on the person (P1-B9), so the chat view can show their
   // cards again after a thread switch or reload. Only the thread id.
   'approval.listPending': z.strictObject({ threadId }),
+  // Kill switch (P1-B7): stop every run, background job and engine process. No arguments.
+  'run.stopAll': z.strictObject({}),
+  // Esc in a thread (P1-B7): cancel that thread's running turn. The renderer knows the thread,
+  // not always the run (a reply may not have streamed its first event yet).
+  'run.cancel': z.strictObject({ threadId }),
 } as const satisfies Record<IpcChannelName, z.ZodType>;
 
 // Fails to compile if a schema exists for a name that channels.ts does not list.

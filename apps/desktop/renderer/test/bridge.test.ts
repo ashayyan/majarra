@@ -59,7 +59,7 @@ describe('getBridge', () => {
 });
 
 describe('mock bridge', () => {
-  it('exposes the same twelve channels as the preload', () => {
+  it('exposes the same fourteen channels as the preload', () => {
     expect([...createMockBridge().channels]).toEqual([
       'app.ping',
       'engine.detect',
@@ -73,7 +73,50 @@ describe('mock bridge', () => {
       'run.reportPaint',
       'engine.prewarm',
       'approval.listPending',
+      'run.stopAll',
+      'run.cancel',
     ]);
+  });
+
+  it('run.stopAll ends every live mock run as cancelled and takes no arguments, like main (P1-B7)', async () => {
+    const bridge = createMockBridge({ threads: SAMPLE_THREADS, stepMs: 20 });
+    const seen: { threadId: string; event: { type: string; status?: string; seq: number } }[] = [];
+    bridge.onRunEvent((p) => seen.push(p as (typeof seen)[number]));
+    const [a, b] = SAMPLE_THREADS.map((t) => t.id) as [string, string];
+    await bridge.invoke('thread.send', { threadId: a, text: 'x' });
+    await bridge.invoke('thread.send', { threadId: b, text: 'y' });
+    await expect(bridge.invoke('run.stopAll', {})).resolves.toEqual({ ok: true, data: { stopped: 2 } });
+    await new Promise((r) => setTimeout(r, 200));
+    for (const id of [a, b]) {
+      const events = seen.filter((p) => p.threadId === id).map((p) => p.event);
+      expect(events).toEqual([{ type: 'result', status: 'cancelled', runId: expect.any(String), seq: 0 }]);
+    }
+    await expect(bridge.invoke('run.stopAll', {})).resolves.toEqual({ ok: true, data: { stopped: 0 } });
+    // @ts-expect-error: extra fields are refused, like main's strict schema
+    await expect(bridge.invoke('run.stopAll', { all: true })).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'INVALID_PAYLOAD' },
+    });
+  });
+
+  it("run.cancel ends only that thread's mock run, like main (P1-B7)", async () => {
+    const bridge = createMockBridge({ threads: SAMPLE_THREADS, stepMs: 20 });
+    const seen: { threadId: string; event: { type: string; status?: string } }[] = [];
+    bridge.onRunEvent((p) => seen.push(p as (typeof seen)[number]));
+    const [a, b] = SAMPLE_THREADS.map((t) => t.id) as [string, string];
+    await bridge.invoke('thread.send', { threadId: a, text: 'x' });
+    await bridge.invoke('thread.send', { threadId: b, text: 'y' });
+    await expect(bridge.invoke('run.cancel', { threadId: a })).resolves.toEqual({ ok: true, data: { cancelled: true } });
+    await expect(bridge.invoke('run.cancel', { threadId: a })).resolves.toEqual({ ok: true, data: { cancelled: false } });
+    await new Promise((r) => setTimeout(r, 200));
+    const last = (id: string) => seen.filter((p) => p.threadId === id).at(-1)?.event;
+    expect(last(a)).toMatchObject({ type: 'result', status: 'cancelled' });
+    expect(last(b)).toMatchObject({ type: 'result', status: 'completed' });
+    // @ts-expect-error: extra fields are refused, like main's strict schema
+    await expect(bridge.invoke('run.cancel', { threadId: a, runId: 'r' })).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'INVALID_PAYLOAD' },
+    });
   });
 
   it("lists a thread's waiting approval once its card was shown, and drops it once decided (P1-B9)", async () => {

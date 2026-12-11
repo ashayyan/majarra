@@ -31,6 +31,8 @@ function makeHandlers(): IpcHandlers {
     'run.reportPaint': vi.fn(async () => ({ recorded: true })),
     'engine.prewarm': vi.fn(async () => ({ warmed: true })),
     'approval.listPending': vi.fn(async () => ({ approvals: [] })),
+    'run.stopAll': vi.fn(async () => ({ stopped: 0 })),
+    'run.cancel': vi.fn(async () => ({ cancelled: false })),
   };
 }
 

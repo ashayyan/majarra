@@ -29,24 +29,32 @@ interface AppProps {
   bridge?: MajarraBridge | null;
   /** Bots, rooms and today's usage. Empty until the Phase 2 backend; the dev page passes SAMPLE_GALAXY. */
   galaxy?: GalaxyView;
-  /** Kill switch from the header button and Ctrl+Shift+. */
+  /** Kill switch from the header button, the palette and Ctrl+Shift+. Default: run.stopAll. */
   onStopAll?: () => void;
-  /** Esc in the thread: cancel the running turn of this thread (null: a new chat not yet sent). */
+  /**
+   * Esc in the thread: cancel the running turn of this thread (null: a new chat not yet sent).
+   * Default: run.cancel for that thread.
+   */
   onCancelRun?: (threadId: string | null) => void;
 }
 
-// TODO(P1-B7): wire to the stop-all IPC once main has it. Until then the button is there and
-// reachable, and does nothing rather than claim a stop that did not happen.
-const stopAllNotWired = () => undefined;
-// TODO(UX-5 follow-up): main has no per-thread cancel channel yet (thread.cancel; the orchestrator
-// has cancel(runId)). Until it lands Esc reaches this no-op rather than claim a stop that did not happen.
-const cancelNotWired = () => undefined;
+/**
+ * Kill switch (P1-B7). Main stops every run and process; each running reply then ends with its
+ * own `result: cancelled` event, which the chat shows. No toast: the stopped replies say it.
+ * A failed call changes nothing on screen and is never thrown.
+ */
+const stopAllVia = (bridge: MajarraBridge | null) => () => {
+  if (bridge) void bridge.invoke('run.stopAll', {}).catch(() => undefined);
+};
+const cancelRunVia = (bridge: MajarraBridge | null) => (threadId: string | null) => {
+  if (bridge && threadId) void bridge.invoke('run.cancel', { threadId }).catch(() => undefined);
+};
 
 export function App({
   bridge = null,
   galaxy = EMPTY_GALAXY,
-  onStopAll = stopAllNotWired,
-  onCancelRun = cancelNotWired,
+  onStopAll = stopAllVia(bridge),
+  onCancelRun = cancelRunVia(bridge),
 }: AppProps) {
   const t = useT();
   const locale = useLocale();

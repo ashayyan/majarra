@@ -47,6 +47,16 @@ export interface PrewarmResponse {
   warmed: boolean;
 }
 
+/** What run.stopAll did: how many runs were live and are now cancelled (P1-B7). */
+export interface StopAllResponse {
+  stopped: number;
+}
+
+/** What run.cancel did: false when the thread had no running turn (P1-B7). */
+export interface CancelRunResponse {
+  cancelled: boolean;
+}
+
 /** What each channel's handler resolves to, so main and renderer agree on response shapes. */
 export interface IpcResponses {
   'app.ping': AppPingResponse;
@@ -61,4 +71,6 @@ export interface IpcResponses {
   'run.reportPaint': ReportPaintResponse;
   'engine.prewarm': PrewarmResponse;
   'approval.listPending': ApprovalListPendingResponse;
+  'run.stopAll': StopAllResponse;
+  'run.cancel': CancelRunResponse;
 }

@@ -44,6 +44,13 @@ const systemFrameTimers: FrameTimers = {
   clear: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
 };
 
+/**
+ * Longest stopAll waits for its runs to settle and processes to exit before it answers. Engines
+ * end a cancelled run within CANCEL_DEADLINE_MS and the Claude adapter waits at most KILL_WAIT_MS
+ * for a killed tree; this only guards the caller against an engine that breaks that contract.
+ */
+export const STOP_ALL_WAIT_MS = 2_000;
+
 /** Final state of a run, as stored in run.status. */
 export type RunOutcome = 'done' | 'error' | 'cancelled';
 
@@ -237,6 +244,46 @@ export class Orchestrator {
     if (!run || run.controller.signal.aborted) return false;
     run.controller.abort();
     return true;
+  }
+
+  /** Abort the thread's live run (IPC run.cancel). False when it has none, or it is already cancelling. */
+  cancelThread(threadId: string): boolean {
+    for (const [runId, run] of this.#live) {
+      if (run.threadId === threadId) return this.cancel(runId);
+    }
+    return false;
+  }
+
+  /**
+   * Kill switch (P1-B7, AC4): abort every live run, have the engine kill every process tree it
+   * keeps (mid-turn, warm and prewarmed sessions) and drop background jobs. Runs end as
+   * `result: cancelled` events and rows through their own drive loop, as with cancel. Nothing is
+   * closed for good: the next message starts a fresh process. Never rejects. Resolves once the
+   * runs settled (at most STOP_ALL_WAIT_MS) with how many runs were live.
+   */
+  async stopAll(): Promise<{ stopped: number }> {
+    const runs = [...this.#live.values()];
+    for (const run of runs) run.controller.abort();
+    const settle = (work: () => Promise<unknown> | undefined): Promise<unknown> => {
+      try {
+        return Promise.resolve(work()).catch(() => undefined);
+      } catch {
+        return Promise.resolve();
+      }
+    };
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      Promise.all([
+        settle(() => this.#engine.closeAll?.()),
+        settle(() => this.#background?.stopAll()),
+        ...runs.map((r) => r.done),
+      ]),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, STOP_ALL_WAIT_MS);
+      }),
+    ]);
+    clearTimeout(timer);
+    return { stopped: runs.length };
   }
 
   /**

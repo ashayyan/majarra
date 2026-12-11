@@ -21,6 +21,8 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'run.reportPaint',
   'engine.prewarm',
   'approval.listPending',
+  'run.stopAll',
+  'run.cancel',
 ] as const);
 
 export type BridgeChannel = (typeof BRIDGE_CHANNELS)[number];
@@ -42,6 +44,10 @@ export interface BridgeRequests {
    * or the composer gets its first keystroke. Never sends a prompt. Resolves { warmed }.
    */
   'engine.prewarm': { threadId: string };
+  /** Kill switch (P1-B7): stop every run and engine process. Resolves { stopped }; never fails in main. */
+  'run.stopAll': Record<string, never>;
+  /** Esc in a thread (P1-B7): cancel that thread's running turn. Resolves { cancelled }. */
+  'run.cancel': { threadId: string };
   /**
    * The thread's approvals still waiting on the person (P1-B9), oldest first, to show their cards
    * again after a thread switch or reload. Resolves { approvals: PendingApproval[] }.

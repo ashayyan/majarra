@@ -35,8 +35,13 @@ export interface BackgroundScheduler {
   foreground(): () => void;
   /** A run ended with `result: completed` and its rows are written. */
   runCompleted(info: { readonly threadId: string; readonly runId: string }): void;
-  /** Kill switch / quit: abort the running job and drop the rest. */
+  /** App quit: abort the running job, drop the rest and refuse new ones. */
   closeAll(): Promise<void>;
+  /**
+   * Kill switch (P1-B7): abort the running job, drop the queued ones and end the engine's
+   * processes, but stay open, so later completed runs still queue jobs.
+   */
+  stopAll(): Promise<void>;
 }
 
 export interface BackgroundQueueOptions {
@@ -98,6 +103,8 @@ export class BackgroundQueue implements BackgroundScheduler {
   #foreground = 0;
   #running: Running | null = null;
   #closed = false;
+  /** Jobs that were running when the kill switch fired: their abort is not a failure to log. */
+  readonly #stopped = new WeakSet<AbortController>();
 
   constructor(options: BackgroundQueueOptions) {
     this.#db = options.db;
@@ -181,6 +188,22 @@ export class BackgroundQueue implements BackgroundScheduler {
     await Promise.all([running?.done, this.#engine?.closeAll?.().catch(() => undefined)]);
   }
 
+  async stopAll(): Promise<void> {
+    this.#queue.length = 0;
+    const running = this.#running;
+    if (running) {
+      this.#stopped.add(running.controller);
+      running.controller.abort();
+    }
+    let closing: Promise<void> | undefined;
+    try {
+      closing = this.#engine?.closeAll?.().catch(() => undefined);
+    } catch {
+      // An engine that fails to close has nothing left to wait for.
+    }
+    await Promise.all([running?.done, closing]);
+  }
+
   #pump(): void {
     while (!this.#closed && this.#running === null && this.#foreground === 0) {
       const job = this.#queue.shift();
@@ -192,7 +215,7 @@ export class BackgroundQueue implements BackgroundScheduler {
       const controller = new AbortController();
       const done = this.#execute(job, controller.signal)
         .catch((error: unknown) => {
-          if (this.#closed) return;
+          if (this.#closed || this.#stopped.has(controller)) return;
           const reason = error instanceof JobFailed ? error.reason : 'exception';
           this.#log({ event: 'background-job-failed', kind: job.kind, reason });
         })

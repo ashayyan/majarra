@@ -3,6 +3,7 @@ import {
   BrowserWindow,
   clipboard,
   dialog,
+  globalShortcut,
   ipcMain,
   protocol,
   session,
@@ -25,6 +26,7 @@ import { registerClipboardHandler } from './clipboard.js';
 import { createWindowOpenHandler } from './external-links.js';
 import { createE2eEngine, createE2ePaintDelay } from './fake-script.js';
 import { createDefaultHandlers } from './handlers.js';
+import { createStopAll, registerKillSwitch } from './kill-switch.js';
 import { createRunEventSender, createThreadUpdatedSender } from './run-events.js';
 import { createIpcDispatcher, registerIpcHandlers } from './ipc-router.js';
 import {
@@ -195,9 +197,18 @@ if (!app.requestSingleInstanceLock()) {
       }),
       background,
     });
-    // Record live runs as cancelled (abortAll also drops background jobs), then close the database. Synchronous on purpose:
+    // Kill switch (P1-B7): Ctrl+Shift+. stops every run and engine process even when no Majarra
+    // window has focus. A chord another app holds is logged; the header button and keymap remain.
+    const unregisterKillSwitch = registerKillSwitch({
+      globalShortcut,
+      stopAll: createStopAll(orchestrator, log),
+      log,
+    });
+    // Record live runs as cancelled (abortAll also drops background jobs and kills every engine
+    // process tree, see ClaudeAdapter.closeAll), then close the database. Synchronous on purpose:
     // deferring quit from will-quit made shutdown hang in the CI e2e run.
     app.on('will-quit', () => {
+      unregisterKillSwitch();
       orchestrator.abortAll();
       store.close();
       void bridge?.close();

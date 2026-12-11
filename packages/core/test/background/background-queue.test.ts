@@ -508,6 +508,33 @@ describe('BackgroundQueue: bounds, failures and shutdown', () => {
     expect(titles).toEqual([]);
   });
 
+  it('stopAll (kill switch, P1-B7) cancels the running job and drops the queued ones, but stays open', async () => {
+    const slow: FakeScript = [...Array.from({ length: 50 }, () => [delay(20), emit({ type: 'text_delta', text: 'w ' })]).flat()];
+    const bg = bgEngine(slow);
+    const queue = makeQueue(bg);
+    const ids = [0, 1, 2].map((i) => seedThread(`Q${i}`, 'A', `T${i}`));
+    for (const id of ids) queue.enqueueTitle(id);
+    await tick();
+    expect(bg.requests).toHaveLength(1);
+
+    const started = performance.now();
+    await queue.stopAll();
+    expect(performance.now() - started).toBeLessThan(1_000);
+    expect(bg.signals[0]?.aborted).toBe(true);
+    expect(queue.pending).toBe(0);
+    await tick();
+    expect(bg.requests).toHaveLength(1);
+    expect(ids.map(titleOf)).toEqual(['T0', 'T1', 'T2']);
+    // A cancelled job is not a failure worth logging.
+    expect(logs).toEqual([]);
+
+    // Not closed: the next completed run still gets its title.
+    const late = seedThread('Late', 'A', 'Late');
+    expect(queue.enqueueTitle(late)).toBe(true);
+    await tick();
+    expect(bg.requests).toHaveLength(2);
+  });
+
   it("the orchestrator's abortAll (kill switch, quit) closes the queue", async () => {
     const slow: FakeScript = [...Array.from({ length: 50 }, () => [delay(20), emit({ type: 'text_delta', text: 'w ' })]).flat()];
     const bg = bgEngine(slow);

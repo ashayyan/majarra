@@ -371,6 +371,72 @@ describe('engine.prewarm (P1.5-B4)', () => {
   });
 });
 
+describe('run.stopAll and run.cancel (P1-B7)', () => {
+  let db: DatabaseSync;
+  let threads: ThreadStore;
+  let pushed: RunEventPayload[];
+  beforeEach(() => {
+    db = openDatabase(':memory:');
+    runMigrations(db);
+    threads = new ThreadStore(db);
+    pushed = [];
+  });
+  afterEach(() => db.close());
+
+  const make = (engine = new FakeEngine()) => {
+    const orchestrator = new Orchestrator({ db, threads, engine, onEvent: (p) => pushed.push(p) });
+    return { orchestrator, handlers: createDefaultHandlers({ appVersion: '0.0.0', threads, orchestrator }) };
+  };
+  const lastEvent = (threadId: string) => pushed.filter((p) => p.threadId === threadId).at(-1)?.event;
+
+  it('without an orchestrator there is nothing to stop: answers, never throws', async () => {
+    for (const handlers of [
+      createDefaultHandlers({ appVersion: '0.0.0' }),
+      createDefaultHandlers({ appVersion: '0.0.0', threads }),
+    ]) {
+      await expect(handlers['run.stopAll']({})).resolves.toEqual({ stopped: 0 });
+      await expect(handlers['run.cancel']({ threadId: '00000000-0000-4000-8000-000000000000' })).resolves.toEqual({
+        cancelled: false,
+      });
+    }
+  });
+
+  it('run.stopAll ends every running turn as cancelled and says how many', async () => {
+    const { handlers } = make();
+    const [a, b] = [threads.create({ title: 'a' }), threads.create({ title: 'b' })];
+    await handlers['thread.send']({ threadId: a.id, text: 'slow' });
+    await handlers['thread.send']({ threadId: b.id, text: 'slow' });
+    await expect(handlers['run.stopAll']({})).resolves.toEqual({ stopped: 2 });
+    for (const t of [a, b]) expect(lastEvent(t.id)).toMatchObject({ type: 'result', status: 'cancelled' });
+    await expect(handlers['run.stopAll']({})).resolves.toEqual({ stopped: 0 });
+  });
+
+  it('run.stopAll never throws to the renderer', async () => {
+    const { orchestrator, handlers } = make();
+    vi.spyOn(orchestrator, 'stopAll').mockRejectedValue(new Error('boom'));
+    await expect(handlers['run.stopAll']({})).resolves.toEqual({ stopped: 0 });
+  });
+
+  it("run.cancel cancels only that thread's turn", async () => {
+    const { handlers } = make();
+    const [a, b] = [threads.create({ title: 'a' }), threads.create({ title: 'b' })];
+    await handlers['thread.send']({ threadId: a.id, text: 'slow' });
+    await handlers['thread.send']({ threadId: b.id, text: 'slow' });
+    await expect(handlers['run.cancel']({ threadId: a.id })).resolves.toEqual({ cancelled: true });
+    await vi.waitFor(() => expect(lastEvent(a.id)).toMatchObject({ type: 'result', status: 'cancelled' }));
+    expect(lastEvent(b.id)?.type).not.toBe('result');
+    await vi.waitFor(() => expect(lastEvent(b.id)).toMatchObject({ type: 'result', status: 'completed' }), {
+      timeout: 3_000,
+    });
+  });
+
+  it('run.cancel for a thread with nothing running answers cancelled: false', async () => {
+    const { handlers } = make();
+    const thread = threads.create({ title: 't' });
+    await expect(handlers['run.cancel']({ threadId: thread.id })).resolves.toEqual({ cancelled: false });
+  });
+});
+
 describe('settings.getLocale / settings.setLocale (D21)', () => {
   it('are not implemented without locale settings', async () => {
     const handlers = createDefaultHandlers({ appVersion: '0.0.0' });

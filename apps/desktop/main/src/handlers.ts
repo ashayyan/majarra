@@ -77,6 +77,21 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     ? async ({ locale }) => ({ locale: localeSettings.set(locale) })
     : notYet('settings.setLocale');
 
+  // Kill switch and Esc (P1-B7): with no orchestrator nothing runs, so there is nothing to stop.
+  // run.stopAll never throws to the renderer: a stop that failed still answers.
+  const orch = ctx.orchestrator;
+  const stopAll: IpcHandlers['run.stopAll'] = async () => {
+    if (!orch) return { stopped: 0 };
+    try {
+      return await orch.stopAll();
+    } catch {
+      return { stopped: 0 };
+    }
+  };
+  const cancelRun: IpcHandlers['run.cancel'] = async ({ threadId }) => ({
+    cancelled: orch ? orch.cancelThread(threadId) : false,
+  });
+
   const threads = ctx.threads;
   if (!threads) {
     return {
@@ -92,6 +107,8 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       'run.reportPaint': notYet('run.reportPaint'),
       'engine.prewarm': notYet('engine.prewarm'),
       'approval.listPending': notYet('approval.listPending'),
+      'run.stopAll': stopAll,
+      'run.cancel': cancelRun,
     };
   }
 
@@ -156,5 +173,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     'run.reportPaint': reportPaint,
     'engine.prewarm': prewarm,
     'approval.listPending': listPending,
+    'run.stopAll': stopAll,
+    'run.cancel': cancelRun,
   };
 }
