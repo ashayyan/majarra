@@ -36,6 +36,31 @@ version 1." The target is a bot that can do anything once the right tools are co
 "Asks for the tools" is part of the job: when a step needs an app that isn't connected, the bot names the app, says
 why, and offers the connect card (R1, P11-B3), then carries on once it is connected.
 
+**The owner's third note, 2026-12-11.** "The website and the domain are just an example." Goal mode is general: the
+same loop (plan, work to the end, prove it, ask once at a hard block) runs any job that the connected apps or the
+bot's own browser can reach:
+
+- **Build:** apps and websites, from design to a live link.
+- **Book:** a table, a trip, an appointment. A booking that charges or holds a card is a purchase and gets its own
+  approval card.
+- **Buy:** shopping (for example Amazon) and food orders, where the store or delivery service has a connector, an API
+  or a site the bot's browser can use (R9). Checkout is always an approval card; where a site needs the person's own
+  sign-in or a card typed in, the bot prepares everything and hands that one step to them.
+- **Use the PC:** apps on the person's own computer (for example Spotify), only after they allow it (R9).
+
+When a job can't be done with what is connected, the bot says what is missing instead of pretending (P11-B8).
+
+**One example run, in the owner's words (2026-12-11, "just an example, not the full outcome").** With Supabase,
+Vercel, GitHub and a design app connected, "build me a site" goes: design it in Figma (or whichever design app is
+connected), set up the Supabase database, put the code in a GitHub repository, find and buy the domain (approval
+card), deploy to Vercel, point the domain at it and hand the person the live URL. The same pattern holds for any
+other set of connected apps.
+
+**The main bot builds its own team (P11-B11).** For a big job the main bot can create specialised bots (a designer,
+a database bot, a deploy bot) and run subagents for parts of the work in parallel, then join their results. They
+work inside the job: they share its budget cap and the person's approval rules, can never have more access than the
+main bot, show in the job view, and job-only bots are removed when the job ends unless the person keeps them.
+
 The bar is the leaders in this category: T3 Code for a fast, many-engine workspace (R2) and Hermes Agent for a
 self-improving agent that reaches the person anywhere (R3). Majarra should match them where they are strong and beat
 them on finishing the job, speed and cost (D27). Version 1 (Phases 0–5) is a milestone, not the finish line: the
@@ -156,7 +181,8 @@ for a small, isolated, clearly useful piece, with the MIT notice kept and Review
 | Fast UI with many runs (virtualized lists, server-side state) | **Adopt** | renderer: virtualized thread list/messages; budget test (P7-Q1) |
 | Remote control from phone (LAN, Tailscale, relay) | **Defer to cloud tier** | R6 |
 | Scheduled tasks, webhooks, durable workflows | **Already planned** | P5-B1; webhooks join R6 |
-| iOS/Android emulator panels, browser panel, HTML renders | **Skip** | outside our users' needs |
+| Browser panel | **Adopt, as Majarra's own browser** | the bots' browser for sites with no connector, shown to the person as it works (R9, P11-B9) |
+| iOS/Android emulator panels, HTML renders | **Skip for now** | an iPhone app job uses cloud build and test services instead (R0) |
 | Many SCM hosts (GitLab, Bitbucket, …) | **Skip for now** | GitHub only via R1 |
 
 Sources: [20] https://github.com/pingdotgg/t3code · [21] https://raw.githubusercontent.com/pingdotgg/t3code/main/AGENTS.md ·
@@ -164,6 +190,20 @@ Sources: [20] https://github.com/pingdotgg/t3code · [21] https://raw.githubuser
 [23] https://raw.githubusercontent.com/pingdotgg/t3code/main/docs/internals/03_providers.md · [24] https://t3.codes ·
 [25] https://betterstack.com/community/guides/ai/t3-code/ · [26] https://raw.githubusercontent.com/pingdotgg/t3code/main/LICENSE ·
 also https://flaviocopes.com/t3-code and https://raw.githubusercontent.com/pingdotgg/t3code/main/docs/user/permission-modes.md
+
+**Where T3 Code is strong and where we aim to beat it (2026-12-11; to be measured in P11-Q2, nothing here is measured
+yet).**
+
+- **Speed of the app:** T3's strength. Fast thread switching with several agents running. We match it with the
+  P7 items above and hold it with a frame-budget test (P7-Q1).
+- **Finishing the work:** T3 is a control plane. The agent inside it decides when it is done, and T3 adds no goal
+  checklist, proof checks or one-question hard blocks. This is where Majarra should win: goal mode (P11-B1, P11-B2)
+  keeps going until each step is proven or a real block stops it.
+- **Tokens:** with the same engine on the same plan, a single turn costs about the same in both. Our savings have to
+  come from fewer wasted turns (a proof check stops a false "done" early), compact context and a warm engine
+  (Phase 1.5, R5). Our own overhead is already measured at about 1 ms per turn (docs/bench/harness-overhead.md).
+- **Showing it live:** tokens per second while a run streams, and tokens and time per finished job, in the chat
+  and on the dashboard (P11-F4), so the person sees the speed rather than taking our word for it.
 
 ---
 
@@ -407,5 +447,22 @@ Sources: [74] https://openai.com/policies/sign-in-with-chatgpt-terms/ (read 2026
   licensed for reuse.
 - **Release steps (P5-B5):** licence headers check in CI, CONTRIBUTING and SECURITY files, secret scan of full git history
   before the repo goes public, signed release builds on GitHub Releases, issue templates.
-- **Landing page (after v1, P5-F3):** a static marketing site (not a web app for the bots): what it is, speed and cost
-  numbers from our own CI benchmarks, download button, the open-source link, and later cloud-tier pricing (after P10-Q1/Q2).
+- **Website (after v1, P5-F3 and P11-F5):** a landing page plus an account dashboard, and nothing more (owner, 2026-12-11).
+  The landing page says what Majarra is, shows speed and cost numbers from our own CI benchmarks, and has the download
+  button, the open-source link and later cloud-tier pricing (after P10-Q1/Q2). The dashboard is where a signed-in person
+  manages their account and settings, sees usage and stats (tokens, cost, finished jobs, speed), their paired PCs and,
+  after Phase 10, their plan and billing. Nobody runs Majarra or a bot from the web: the bots run on the person's PC
+  (or their own cloud runtime, R6).
+
+## R9. Majarra's own browser and control of the PC (owner, 2026-12-11)
+
+- **Own browser (P11-B9):** a browser inside the app that the bots use for sites with no connector. It runs in its own
+  session, separate from the app and from the person's own browser, so no cookies or sign-ins cross over. The person
+  can watch it work and take control for a step (a sign-in, a CAPTCHA, typing a card). Every rule on money and
+  sign-ins still holds: the bot never types a card number or a password, and a purchase is an approval card.
+- **Control of the PC (P11-B10):** after the person allows it, a bot can use apps on the paired PC (for example
+  Spotify): open apps, read the screen, click and type. Off by default; allowed per app and per bot; a visible
+  "Majarra is using your PC" bar with Stop; the kill switch ends it at once; every action is in the logbook. Some
+  things stay closed even when allowed: password managers, banking apps, system security settings.
+- **Live speed (P11-F4):** tokens per second while a run streams, and tokens, time and cost per finished job.
+
