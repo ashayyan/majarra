@@ -3,7 +3,8 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 // P5-F4: routines against the real renderer build, the preload stubbed at the window.majarra
 // boundary (as rooms.spec.ts does). routine.parseSchedule knows a small grammar here (main reads
 // many more forms): "every day at 9am", "every 2 hours" and their Arabic forms; anything else is
-// SCHEDULE_NOT_UNDERSTOOD. routine.create keeps the routine and answers a next run time.
+// SCHEDULE_NOT_UNDERSTOOD; both readings carry the next three runs, as main sends them.
+// routine.previewSchedule reads a stored schedule back. routine.create keeps the routine and answers a next run time.
 
 const BOTS = [
   { id: '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1a01', name: 'General', avatar: 'sky' },
@@ -45,6 +46,12 @@ async function stubPreload(page: Page): Promise<void> {
         if (d.getTime() <= Date.now()) d.setDate(d.getDate() + 1);
         return d.toISOString();
       };
+      // Main answers the next three runs with every reading (the renderer does no schedule maths).
+      const nextRuns = (schedule: { kind: string; minutes?: number }) => {
+        const first = Date.parse(nextRun(schedule));
+        const step = schedule.kind === 'interval' ? (schedule.minutes ?? 60) * 60_000 : 86_400_000;
+        return [0, 1, 2].map((i) => new Date(first + i * step).toISOString());
+      };
       const api = {
         channels: [],
         invoke: async (channel: string, payload: Record<string, unknown>) => {
@@ -62,7 +69,12 @@ async function stubPreload(page: Page): Promise<void> {
               return { ok: true, data: { routines } };
             case 'routine.parseSchedule': {
               const hit = parse(String(payload.text));
-              return hit ? { ok: true, data: hit } : fail('SCHEDULE_NOT_UNDERSTOOD');
+              return hit ? { ok: true, data: { ...hit, nextRuns: nextRuns(hit.schedule) } } : fail('SCHEDULE_NOT_UNDERSTOOD');
+            }
+            case 'routine.previewSchedule': {
+              const schedule = payload.schedule as { kind: string; expr?: string; minutes?: number };
+              const known = [daily, twoHours].find((k) => JSON.stringify(k.schedule) === JSON.stringify(schedule));
+              return known ? { ok: true, data: { ...known, nextRuns: nextRuns(known.schedule) } } : fail('SCHEDULE_NOT_UNDERSTOOD');
             }
             case 'routine.create': {
               const schedule = payload.schedule as { kind: string; minutes?: number };
