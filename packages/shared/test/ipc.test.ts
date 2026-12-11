@@ -31,6 +31,7 @@ describe('IPC allowlist', () => {
         'routine.get',
         'routine.list',
         'routine.parseSchedule',
+        'routine.previewSchedule',
         'routine.runNow',
         'routine.update',
         'secret.delete',

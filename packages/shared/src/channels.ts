@@ -49,6 +49,7 @@ export const IPC_CHANNEL_NAMES = Object.freeze([
   'routine.delete',
   'routine.runNow',
   'routine.parseSchedule',
+  'routine.previewSchedule',
 ] as const);
 
 export type IpcChannelName = (typeof IPC_CHANNEL_NAMES)[number];

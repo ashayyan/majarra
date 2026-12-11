@@ -13,8 +13,11 @@ import {
   RoomStoreError,
   RoutineStoreError,
   ScheduleParseError,
+  checkSchedule,
+  describeSchedule,
   parseScheduleText,
   systemTimeZone,
+  upcomingRuns,
   type AuditLog,
   type BotStore,
   type RoutineScheduler,
@@ -32,6 +35,7 @@ import {
   botSchema,
   roomSchema,
   routineSchema,
+  SCHEDULE_PREVIEW_RUNS,
   engineDetectSchema,
   isSecretLabel,
   memoryFactSchema,
@@ -43,6 +47,8 @@ import {
   type Bot,
   type Room,
   type Routine,
+  type Schedule,
+  type ScheduleEcho,
   type EngineDetectResult,
   type MemoryFactView,
   type PendingApproval,
@@ -131,7 +137,7 @@ export interface HandlerContext {
   routines?: RoutinesForIpc;
   /** The routine scheduler (P5-B1): runNow fires through it; changes re-arm it. Without it, runNow answers NOT_IMPLEMENTED. */
   scheduler?: SchedulerForIpc;
-  /** Clock and zone for routine.parseSchedule ("tomorrow at 10"). Default: the system's. */
+  /** Clock and zone for routine.parseSchedule ("tomorrow at 10") and previewSchedule. Default: the system's. */
   scheduleClock?: { now: () => Date; timeZone: () => string };
 }
 
@@ -547,7 +553,7 @@ function sendError(error: unknown): unknown {
 }
 
 /**
- * Routines (P5-B1): CRUD, run now and one-sentence schedule parsing. Changes are audited (name
+ * Routines (P5-B1): CRUD, run now, one-sentence schedule parsing and a schedule's preview (P5-F4). Changes are audited (name
  * only, never the prompt) and the scheduler looks again at once, so a new time is waited for.
  */
 function routineHandlers(
@@ -562,17 +568,25 @@ function routineHandlers(
   | 'routine.delete'
   | 'routine.runNow'
   | 'routine.parseSchedule'
+  | 'routine.previewSchedule'
 > {
   const clock = ctx.scheduleClock ?? { now: () => new Date(), timeZone: systemTimeZone };
+  /** The schedule, its echo and its next times from now, by the scheduler's own rules. */
+  const reading = (schedule: Schedule, echo: ScheduleEcho, now: number, timezone: string) => ({
+    schedule,
+    echo: { ar: echo.ar, en: echo.en },
+    nextRuns: upcomingRuns(schedule, { now, timezone }, SCHEDULE_PREVIEW_RUNS).map((at) => new Date(at).toISOString()),
+  });
   const parseSchedule: IpcHandlers['routine.parseSchedule'] = async ({ text, timezone, workWeek }) => {
-    const parsed = routineCall(() =>
-      parseScheduleText(text, {
-        now: clock.now().getTime(),
-        timezone: timezone ?? clock.timeZone(),
-        ...(workWeek !== undefined && { workWeek }),
-      }),
-    );
-    return { schedule: parsed.schedule, echo: { ar: parsed.echo.ar, en: parsed.echo.en } };
+    const now = clock.now().getTime();
+    const zone = timezone ?? clock.timeZone();
+    const parsed = routineCall(() => parseScheduleText(text, { now, timezone: zone, ...(workWeek !== undefined && { workWeek }) }));
+    return reading(parsed.schedule, parsed.echo, now, zone);
+  };
+  const previewSchedule: IpcHandlers['routine.previewSchedule'] = async ({ schedule: draft, timezone }) => {
+    const zone = timezone ?? clock.timeZone();
+    const schedule = routineCall(() => checkSchedule(draft));
+    return reading(schedule, describeSchedule(schedule, zone), clock.now().getTime(), zone);
   };
   const routines = ctx.routines;
   if (!routines) {
@@ -584,6 +598,7 @@ function routineHandlers(
       'routine.delete': notYet('routine.delete'),
       'routine.runNow': notYet('routine.runNow'),
       'routine.parseSchedule': parseSchedule,
+      'routine.previewSchedule': previewSchedule,
     };
   }
   const audit = ctx.audit;
@@ -629,6 +644,7 @@ function routineHandlers(
       ? async ({ routineId }) => routineCall(() => scheduler.runNow(routineId))
       : notYet('routine.runNow'),
     'routine.parseSchedule': parseSchedule,
+    'routine.previewSchedule': previewSchedule,
   };
 }
 

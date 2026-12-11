@@ -55,6 +55,7 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'routine.delete',
   'routine.runNow',
   'routine.parseSchedule',
+  'routine.previewSchedule',
 ] as const);
 
 /** Mirrors THREAD_PAGE_MAX in packages/shared/src/tool.ts: most messages one thread.get page holds. */
@@ -205,14 +206,23 @@ export interface BridgeRequests {
   /** Fire now, outside the schedule. Resolves { threadId, runId }; BUSY while it runs; the budget and cap codes. */
   'routine.runNow': { routineId: string };
   /**
-   * One sentence, Arabic or English, to a schedule: resolves { schedule, echo: { ar, en } }, or
-   * SCHEDULE_NOT_UNDERSTOOD (never a guess) / SCHEDULE_OUT_OF_RANGE.
+   * One sentence, Arabic or English, to a schedule: resolves { schedule, echo: { ar, en }, nextRuns }
+   * (nextRuns: up to SCHEDULE_PREVIEW_RUNS ISO times, soonest first), or SCHEDULE_NOT_UNDERSTOOD
+   * (never a guess) / SCHEDULE_OUT_OF_RANGE.
    */
   'routine.parseSchedule': { text: string; timezone?: string; workWeek?: WorkWeek };
+  /**
+   * A schedule set directly in Advanced, or a stored one, as main reads it: the same answer as
+   * parseSchedule. A cron main can't read is SCHEDULE_NOT_UNDERSTOOD, an interval out of range
+   * SCHEDULE_OUT_OF_RANGE. Main is the only judge of a schedule: the renderer keeps no cron rules.
+   */
+  'routine.previewSchedule': { schedule: RoutineSchedule; timezone?: string };
 }
 
 /** Mirrors packages/shared/src/routine.ts (P5-B1). */
 export const MAX_ROUTINES = 50;
+/** How many upcoming times parseSchedule and previewSchedule tell. */
+export const SCHEDULE_PREVIEW_RUNS = 3;
 export const ROUTINE_NAME_MAX = 60;
 export const ROUTINE_PROMPT_MAX = 8000;
 export const ROUTINE_CAP_MAX_USD = 1000;

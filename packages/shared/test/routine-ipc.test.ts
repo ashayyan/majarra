@@ -47,6 +47,7 @@ describe('routine.* channels (P5-B1)', () => {
       'routine.delete',
       'routine.runNow',
       'routine.parseSchedule',
+      'routine.previewSchedule',
     ]);
     for (const c of ROUTINE_CHANNELS) expect(IPC_CHANNEL_NAMES).toContain(c);
   });
@@ -117,6 +118,22 @@ describe('routine.* channels (P5-B1)', () => {
     expect(ok('routine.parseSchedule', { text: 'daily', workWeek: 'fri_sat' })).toBe(false);
   });
 
+  it('routine.previewSchedule takes a schedule by shape only (main judges it) and an optional zone', () => {
+    expect(ok('routine.previewSchedule', { schedule: { kind: 'cron', expr: '0 9 * * *' } })).toBe(true);
+    expect(ok('routine.previewSchedule', { schedule: { kind: 'interval', minutes: 90 }, timezone: 'Asia/Riyadh' })).toBe(true);
+    expect(ok('routine.previewSchedule', { schedule: { kind: 'once', at: '2026-12-12T07:00:00.000Z' } })).toBe(true);
+    // Not its job: main answers SCHEDULE_NOT_UNDERSTOOD / SCHEDULE_OUT_OF_RANGE for these.
+    expect(ok('routine.previewSchedule', { schedule: { kind: 'cron', expr: '61 * * * *' } })).toBe(true);
+    expect(ok('routine.previewSchedule', { schedule: { kind: 'interval', minutes: 2 } })).toBe(true);
+    // Shape: a string of at most 100, a whole number, an ISO instant, a known zone, nothing else.
+    expect(ok('routine.previewSchedule', { schedule: { kind: 'cron', expr: 'x'.repeat(101) } })).toBe(false);
+    expect(ok('routine.previewSchedule', { schedule: { kind: 'interval', minutes: 1.5 } })).toBe(false);
+    expect(ok('routine.previewSchedule', { schedule: { kind: 'once', at: 'tomorrow' } })).toBe(false);
+    expect(ok('routine.previewSchedule', { schedule: { kind: 'hourly' } })).toBe(false);
+    expect(ok('routine.previewSchedule', { schedule: { kind: 'cron', expr: '0 9 * * *' }, timezone: 'Mars/Olympus' })).toBe(false);
+    expect(ok('routine.previewSchedule', { schedule: { kind: 'cron', expr: '0 9 * * *' }, workWeek: 'sun_thu' })).toBe(false);
+  });
+
   it('responses are strict', () => {
     expect(routineResponseSchemas['routine.get'].safeParse(routine).success).toBe(true);
     expect(routineResponseSchemas['routine.get'].safeParse(null).success).toBe(true);
@@ -124,10 +141,18 @@ describe('routine.* channels (P5-B1)', () => {
     expect(routineResponseSchemas['routine.get'].safeParse({ ...routine, lastStatus: 'exploded' }).success).toBe(false);
     expect(routineResponseSchemas['routine.list'].safeParse({ routines: [routine] }).success).toBe(true);
     expect(routineResponseSchemas['routine.runNow'].safeParse({ threadId: 't', runId: 'r' }).success).toBe(true);
-    expect(
-      routineResponseSchemas['routine.parseSchedule'].safeParse({ schedule: daily, echo: { ar: 'كل يوم', en: 'Every day' } }).success,
-    ).toBe(true);
-    expect(routineResponseSchemas['routine.parseSchedule'].safeParse({ schedule: daily, echo: { en: 'x' } }).success).toBe(false);
+    const echo = { ar: 'كل يوم', en: 'Every day' };
+    const nextRuns = ['2026-12-11T06:00:00.000Z', '2026-12-12T06:00:00.000Z', '2026-12-13T06:00:00.000Z'];
+    for (const channel of ['routine.parseSchedule', 'routine.previewSchedule'] as const) {
+      const schema = routineResponseSchemas[channel];
+      expect(schema.safeParse({ schedule: daily, echo, nextRuns }).success).toBe(true);
+      expect(schema.safeParse({ schedule: daily, echo, nextRuns: [] }).success).toBe(true);
+      expect(schema.safeParse({ schedule: daily, echo }).success).toBe(false);
+      expect(schema.safeParse({ schedule: daily, echo: { en: 'x' }, nextRuns }).success).toBe(false);
+      expect(schema.safeParse({ schedule: daily, echo, nextRuns: [...nextRuns, '2026-12-14T06:00:00.000Z'] }).success).toBe(false);
+      expect(schema.safeParse({ schedule: daily, echo, nextRuns: ['tomorrow'] }).success).toBe(false);
+      expect(schema.safeParse({ schedule: { kind: 'interval', minutes: 2 }, echo, nextRuns }).success).toBe(false);
+    }
   });
 });
 

@@ -73,11 +73,69 @@ const handlersWith = (extra: Partial<Parameters<typeof createDefaultHandlers>[0]
     ...extra,
   });
 
+describe('routine.previewSchedule (P5-F4)', () => {
+  it('reads a schedule set directly: tidied cron, echo, and the next 3 times in the zone, by the scheduler', async () => {
+    const dispatch = createIpcDispatcher(handlersWith());
+    await expect(dispatch('routine.previewSchedule', { schedule: { kind: 'cron', expr: ' 0  9 * *  * ' } })).resolves.toEqual({
+      ok: true,
+      data: {
+        schedule: daily9,
+        echo: { en: 'Every day at 9:00 AM', ar: 'كل يوم الساعة 9:00 صباحًا' },
+        // 09:00 in Riyadh is 06:00Z, still ahead today.
+        nextRuns: ['2026-12-11T06:00:00.000Z', '2026-12-12T06:00:00.000Z', '2026-12-13T06:00:00.000Z'],
+      },
+    });
+    await expect(dispatch('routine.previewSchedule', { schedule: daily9, timezone: 'UTC' })).resolves.toMatchObject({
+      ok: true,
+      data: { nextRuns: ['2026-12-11T09:00:00.000Z', '2026-12-12T09:00:00.000Z', '2026-12-13T09:00:00.000Z'] },
+    });
+    // An interval counts from now, as a new or changed schedule does.
+    await expect(dispatch('routine.previewSchedule', { schedule: { kind: 'interval', minutes: 90 } })).resolves.toEqual({
+      ok: true,
+      data: {
+        schedule: { kind: 'interval', minutes: 90 },
+        echo: { en: 'Every 90 minutes', ar: 'كل 90 دقيقة' },
+        nextRuns: ['2026-12-11T06:30:00.000Z', '2026-12-11T08:00:00.000Z', '2026-12-11T09:30:00.000Z'],
+      },
+    });
+  });
+
+  it('a stored one-shot already past has no next time, and is not refused', async () => {
+    const dispatch = createIpcDispatcher(handlersWith());
+    await expect(dispatch('routine.previewSchedule', { schedule: { kind: 'once', at: '2026-12-01T06:00:00.000Z' } })).resolves.toMatchObject({
+      ok: true,
+      data: { schedule: { kind: 'once', at: '2026-12-01T06:00:00.000Z' }, nextRuns: [] },
+    });
+  });
+
+  it('judges what the editor cannot: a cron that does not read or never fires, an interval out of range', async () => {
+    const dispatch = createIpcDispatcher(handlersWith());
+    for (const expr of ['61 * * * *', '0 9 * *', 'every day', '0 0 31 2 *']) {
+      await expect(dispatch('routine.previewSchedule', { schedule: { kind: 'cron', expr } })).resolves.toEqual({
+        ok: false,
+        error: { code: 'SCHEDULE_NOT_UNDERSTOOD', message: 'The schedule was not understood' },
+      });
+    }
+    for (const minutes of [0, 4, 44_641]) {
+      await expect(dispatch('routine.previewSchedule', { schedule: { kind: 'interval', minutes } })).resolves.toMatchObject({
+        ok: false,
+        error: { code: 'SCHEDULE_OUT_OF_RANGE' },
+      });
+    }
+    await expect(dispatch('routine.previewSchedule', { schedule: { kind: 'interval', minutes: 5 } })).resolves.toMatchObject({ ok: true });
+    await expect(dispatch('routine.previewSchedule', { schedule: { kind: 'interval', minutes: 44_640 } })).resolves.toMatchObject({ ok: true });
+  });
+});
+
 describe('routine.* without a routine store', () => {
-  it('are not implemented, but parseSchedule still works', async () => {
+  it('are not implemented, but parseSchedule and previewSchedule still work', async () => {
     const dispatch = createIpcDispatcher(createDefaultHandlers({ appVersion: '0.0.0', threads }));
     await expect(dispatch('routine.list', {})).resolves.toMatchObject({ ok: false, error: { code: 'NOT_IMPLEMENTED' } });
     await expect(dispatch('routine.parseSchedule', { text: 'every day at 9', timezone: 'UTC' })).resolves.toMatchObject({
+      ok: true,
+      data: { schedule: daily9, nextRuns: expect.arrayContaining([expect.stringMatching(/T09:00:00\.000Z$/)]) },
+    });
+    await expect(dispatch('routine.previewSchedule', { schedule: daily9, timezone: 'UTC' })).resolves.toMatchObject({
       ok: true,
       data: { schedule: daily9 },
     });
@@ -133,13 +191,15 @@ describe('routine.* (P5-B1)', () => {
     });
   });
 
-  it('parseSchedule answers the schedule and both echoes; unknown text is a typed error that never echoes it', async () => {
+  it('parseSchedule answers the schedule, both echoes and the next 3 times; unknown text is a typed error that never echoes it', async () => {
     const dispatch = createIpcDispatcher(handlersWith());
+    // Friday 08:00 in Riyadh: the next workdays at 19:00 (16:00Z) are Sunday, Monday, Tuesday.
     await expect(dispatch('routine.parseSchedule', { text: 'كل يوم عمل الساعة 7 مساءً' })).resolves.toEqual({
       ok: true,
       data: {
         schedule: { kind: 'cron', expr: '0 19 * * 0-4' },
         echo: { en: 'Every workday (Sunday to Thursday) at 7:00 PM', ar: 'كل يوم عمل (من الأحد إلى الخميس) الساعة 7:00 مساءً' },
+        nextRuns: ['2026-12-13T16:00:00.000Z', '2026-12-14T16:00:00.000Z', '2026-12-15T16:00:00.000Z'],
       },
     });
     await expect(dispatch('routine.parseSchedule', { text: 'every weekday at 7pm', workWeek: 'mon_fri' })).resolves.toMatchObject({
@@ -148,7 +208,7 @@ describe('routine.* (P5-B1)', () => {
     });
     await expect(dispatch('routine.parseSchedule', { text: 'tomorrow at 10' })).resolves.toMatchObject({
       ok: true,
-      data: { schedule: { kind: 'once', at: '2026-12-12T07:00:00.000Z' } },
+      data: { schedule: { kind: 'once', at: '2026-12-12T07:00:00.000Z' }, nextRuns: ['2026-12-12T07:00:00.000Z'] },
     });
     const bad = await dispatch('routine.parseSchedule', { text: 'whenever hunter2 feels like it' });
     expect(bad).toEqual({ ok: false, error: { code: 'SCHEDULE_NOT_UNDERSTOOD', message: 'The schedule was not understood' } });

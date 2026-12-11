@@ -47,6 +47,22 @@ export function nextRunAfter(schedule: Schedule, input: NextRunInput): number | 
   }
 }
 
+/**
+ * The next `count` firings strictly after `now`, soonest first, for a schedule set now (an
+ * interval counts from now, as a new or changed schedule does). Fewer when it runs out.
+ */
+export function upcomingRuns(schedule: Schedule, options: { now: number; timezone: string }, count: number): number[] {
+  const out: number[] = [];
+  let after = options.now;
+  while (out.length < count) {
+    const next = nextRunAfter(schedule, { after, anchor: options.now, timezone: options.timezone });
+    if (next === null) break;
+    out.push(next);
+    after = next;
+  }
+  return out;
+}
+
 function dayMatches(fields: CronFields, day: number, weekday: number): boolean {
   const byDay = fields.days.includes(day);
   const byWeekday = fields.weekdays.includes(weekday);

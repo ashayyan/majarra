@@ -62,4 +62,5 @@ export const EXPECTED_CHANNELS: readonly string[] = [
   'routine.delete',
   'routine.runNow',
   'routine.parseSchedule',
+  'routine.previewSchedule',
 ];

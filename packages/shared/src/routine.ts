@@ -6,6 +6,9 @@ import { isCronExpression } from './cron.js';
  * orchestrator exactly like a person's message (bot budget, room cap, approval level, audit and
  * redaction all apply), plus the routine's own daily cap (P2-B7 scope 'routine').
  *
+ * Main is the only judge of a schedule: the renderer shows what parseSchedule / previewSchedule
+ * answer (the echo and the next times) and keeps no cron grammar or next-run rules of its own.
+ *
  * The PC must be on and awake, with Majarra running, for a routine to fire: there is no OS task
  * scheduler yet. A run missed while the app was closed or the PC asleep is caught up once
  * (`catchUp: 'run_once'`) or skipped (`'skip'`), never in a burst.
@@ -23,6 +26,8 @@ export const ROUTINE_INTERVAL_MAX_MINUTES = 31 * 24 * 60;
 export const ROUTINE_CAP_MAX_USD = 1000;
 /** Longest sentence routine.parseSchedule reads. */
 export const SCHEDULE_TEXT_MAX = 200;
+/** How many upcoming times routine.parseSchedule and routine.previewSchedule tell. */
+export const SCHEDULE_PREVIEW_RUNS = 3;
 
 /** What happens to a run missed while the app was closed or the PC asleep: one catch-up run, or none. */
 export const ROUTINE_CATCH_UP = ['skip', 'run_once'] as const;
@@ -79,6 +84,18 @@ export const scheduleSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('once'), at: z.iso.datetime({ offset: true }) }),
 ]);
 export type Schedule = z.output<typeof scheduleSchema>;
+
+/**
+ * A schedule set directly (Advanced) or stored, for routine.previewSchedule: the shape only. Main
+ * judges it, so a cron it cannot read or an interval out of range comes back as a SCHEDULE_* code
+ * the editor can show, not as INVALID_PAYLOAD.
+ */
+export const scheduleDraftSchema = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('cron'), expr: z.string().max(100) }),
+  z.strictObject({ kind: z.literal('interval'), minutes: z.int().min(0).max(1_000_000) }),
+  z.strictObject({ kind: z.literal('once'), at: z.iso.datetime({ offset: true }) }),
+]);
+export type ScheduleDraft = z.output<typeof scheduleDraftSchema>;
 
 /** C0/C1 controls and the bidi embedding, override and isolate marks, as for bot and room names. */
 // eslint-disable-next-line no-control-regex
@@ -168,6 +185,12 @@ export const routineRequestSchemas = {
     /** Which days "every workday" means. Default 'sun_thu'. */
     workWeek: z.enum(WORK_WEEKS).optional(),
   }),
+  // A schedule typed in Advanced, or a stored one → its echo and next times, as main reads it.
+  'routine.previewSchedule': z.strictObject({
+    schedule: scheduleDraftSchema,
+    /** Cron fields and one-shot times are read in it. Default: the computer's own time zone. */
+    timezone: timeZoneSchema.optional(),
+  }),
 } as const;
 
 const ref = z.string().min(1).max(128);
@@ -197,6 +220,17 @@ export const routineSchema = z.strictObject({
 /** A schedule told back in both UI languages, so the person can check what was understood. */
 export const scheduleEchoSchema = z.strictObject({ ar: z.string().max(300), en: z.string().max(300) });
 
+/**
+ * What main read: the schedule, its echo, and its next times (ISO, UTC, soonest first, at most
+ * SCHEDULE_PREVIEW_RUNS) as the scheduler would fire them from now; an interval counts from now,
+ * as a new or changed schedule does. Empty for a one-shot already past.
+ */
+export const scheduleReadingSchema = z.strictObject({
+  schedule: scheduleSchema,
+  echo: scheduleEchoSchema,
+  nextRuns: z.array(z.iso.datetime({ offset: true })).max(SCHEDULE_PREVIEW_RUNS),
+});
+
 export const routineResponseSchemas = {
   'routine.list': z.strictObject({ routines: z.array(routineSchema).max(MAX_ROUTINES) }),
   'routine.get': routineSchema.nullable(),
@@ -204,7 +238,8 @@ export const routineResponseSchemas = {
   'routine.update': routineSchema,
   'routine.delete': z.strictObject({ deleted: z.literal(true) }),
   'routine.runNow': z.strictObject({ threadId: ref, runId: ref }),
-  'routine.parseSchedule': z.strictObject({ schedule: scheduleSchema, echo: scheduleEchoSchema }),
+  'routine.parseSchedule': scheduleReadingSchema,
+  'routine.previewSchedule': scheduleReadingSchema,
 } as const;
 
 export type RoutineChannel = keyof typeof routineRequestSchemas;
@@ -220,6 +255,7 @@ export type RoutineListResponse = z.output<(typeof routineResponseSchemas)['rout
 export type RoutineDeleteResponse = z.output<(typeof routineResponseSchemas)['routine.delete']>;
 export type RoutineRunNowResponse = z.output<(typeof routineResponseSchemas)['routine.runNow']>;
 export type ParseScheduleResponse = z.output<(typeof routineResponseSchemas)['routine.parseSchedule']>;
+export type PreviewScheduleResponse = z.output<(typeof routineResponseSchemas)['routine.previewSchedule']>;
 
 /**
  * Error codes of routine.*, besides the shared ones (NOT_FOUND: unknown routine, bot or room;

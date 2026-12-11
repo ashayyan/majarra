@@ -21,6 +21,7 @@ import {
   ROUTINE_NAME_MAX,
   ROUTINE_PROMPT_MAX,
   ROUTINE_THREAD_MODES,
+  SCHEDULE_PREVIEW_RUNS,
   SCHEDULE_TEXT_MAX,
   WORK_WEEKS,
   SECRET_LABEL_PATTERN,
@@ -44,7 +45,8 @@ import type { Locale } from './i18n/locales';
 import type { BotView, GalaxyView, RoomView } from './galaxy/model';
 import type { SampleUsage } from './usage/sampleUsage';
 import { routeRoomMessage } from './rooms/mentions';
-import { nextRuns } from './routines/schedule';
+import { describeSchedule, nextRuns, parseCron } from './mock/scheduleMirror';
+import { isIntervalMinutes, isTimeZone, systemTimeZone } from './routines/schedule';
 
 /** Sample data for tests and the plain Vite dev page. Mixed Arabic and English titles on purpose. */
 export const SAMPLE_THREADS: readonly ThreadSummary[] = Object.freeze([
@@ -372,6 +374,8 @@ export interface MockBridgeOptions {
   onboarding?: OnboardingState;
   /** Hold a channel's answer this long, in ms, to look at loading states on the dev page. */
   delayMs?: Partial<Record<BridgeChannel, number>>;
+  /** The clock routine.parseSchedule and routine.previewSchedule count next times from. Default Date.now. */
+  scheduleNow?: () => number;
   /** What usage.today answers (P1-B5). Default SAMPLE_USAGE_TODAY, the dev page's numbers. */
   usageToday?: MockUsageToday;
   /**
@@ -891,6 +895,14 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   }
   const archivedRooms = new Set<string>();
   const liveRooms = () => rooms.filter((r) => !archivedRooms.has(r.id));
+
+  const scheduleNow = options.scheduleNow ?? Date.now;
+  /** parseSchedule's and previewSchedule's answer: the next times counted as main counts them. */
+  function scheduleReading(schedule: RoutineSchedule, echo: { ar: string; en: string }, timezone: unknown) {
+    const zone = typeof timezone === 'string' && isTimeZone(timezone) ? timezone : systemTimeZone();
+    const runs = nextRuns(schedule, zone, scheduleNow(), SCHEDULE_PREVIEW_RUNS);
+    return { schedule, echo, nextRuns: runs.map((at) => new Date(at).toISOString()) };
+  }
 
   /** The next run as main schedules it (the renderer's mirror of core's next-run rules). */
   function nextRunOfZone(schedule: RoutineSchedule, timezone: string): string | null {
@@ -1506,7 +1518,41 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         const known = MOCK_SCHEDULES[p.text.trim().replace(/\s+/g, ' ').toLowerCase()] ?? mockParse(p.text, p.workWeek === 'mon_fri');
         if (known === 'OUT_OF_RANGE') return botError('SCHEDULE_OUT_OF_RANGE');
         if (!known) return botError('SCHEDULE_NOT_UNDERSTOOD');
-        return { ok: true, data: { schedule: { ...known.schedule }, echo: { ...known.echo } } };
+        return { ok: true, data: scheduleReading({ ...known.schedule }, { ...known.echo }, p.timezone) };
+      }
+      case 'routine.previewSchedule': {
+        const p = payload as Record<string, unknown> | null;
+        const draft = p && typeof p === 'object' ? (p.schedule as Record<string, unknown> | null) : null;
+        if (
+          !p ||
+          typeof p !== 'object' ||
+          !Object.keys(p).every((k) => k === 'schedule' || k === 'timezone') ||
+          (p.timezone !== undefined && typeof p.timezone !== 'string') ||
+          !draft ||
+          typeof draft !== 'object' ||
+          !(
+            (draft.kind === 'cron' && typeof draft.expr === 'string' && draft.expr.length <= 100) ||
+            (draft.kind === 'interval' && Number.isInteger(draft.minutes) && (draft.minutes as number) >= 0) ||
+            (draft.kind === 'once' && typeof draft.at === 'string' && Number.isFinite(Date.parse(draft.at)))
+          )
+        ) {
+          return badSecret(channel);
+        }
+        // As main's checkSchedule: a cron that doesn't read is not understood, an interval out of range is.
+        let schedule: RoutineSchedule;
+        if (draft.kind === 'cron') {
+          const expr = (draft.expr as string).trim().replace(/\s+/g, ' ');
+          if (!parseCron(expr)) return botError('SCHEDULE_NOT_UNDERSTOOD');
+          schedule = { kind: 'cron', expr };
+        } else if (draft.kind === 'interval') {
+          if (!isIntervalMinutes(draft.minutes as number)) return botError('SCHEDULE_OUT_OF_RANGE');
+          schedule = { kind: 'interval', minutes: draft.minutes as number };
+        } else {
+          schedule = { kind: 'once', at: draft.at as string };
+        }
+        const at = scheduleNow();
+        const echo = { ar: describeSchedule(schedule, 'ar', at), en: describeSchedule(schedule, 'en', at) };
+        return { ok: true, data: scheduleReading(schedule, echo, p.timezone) };
       }
     }
   };

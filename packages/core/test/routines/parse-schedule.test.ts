@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ScheduleParseError, describeSchedule, parseScheduleText } from '../../src/routines/parse-schedule.js';
+import { ScheduleParseError, checkSchedule, describeSchedule, parseScheduleText } from '../../src/routines/parse-schedule.js';
 
 /**
  * P5-B1 (PLAN §1 step 6): one sentence, Arabic or English, becomes a structured schedule plus an
@@ -166,5 +166,31 @@ describe('echo in both languages (P5-B1)', () => {
       ar: 'حسب جدول cron: 0 */2 1 * *',
     });
     expect(describeSchedule({ kind: 'interval', minutes: 90 }, 'UTC')).toEqual({ en: 'Every 90 minutes', ar: 'كل 90 دقيقة' });
+  });
+});
+
+describe('checkSchedule (P5-F4: a schedule set directly in Advanced)', () => {
+  const code = (fn: () => unknown): string | null => {
+    try {
+      fn();
+      return null;
+    } catch (error) {
+      return error instanceof ScheduleParseError ? error.code : 'other';
+    }
+  };
+
+  it('keeps a good schedule, tidying a cron\'s spacing', () => {
+    expect(checkSchedule({ kind: 'cron', expr: '  30 7  * * 1-5 ' })).toEqual({ kind: 'cron', expr: '30 7 * * 1-5' });
+    expect(checkSchedule({ kind: 'interval', minutes: 5 })).toEqual({ kind: 'interval', minutes: 5 });
+    expect(checkSchedule({ kind: 'interval', minutes: 44_640 })).toEqual({ kind: 'interval', minutes: 44_640 });
+    // A one-shot already past is kept: a stored one may have run; saving a new one is refused by the store.
+    expect(checkSchedule({ kind: 'once', at: '2020-01-01T00:00:00.000Z' })).toEqual({ kind: 'once', at: '2020-01-01T00:00:00.000Z' });
+  });
+
+  it('a cron that does not read or can never fire is not understood; an interval out of range is out of range', () => {
+    for (const expr of ['', '61 * * * *', '0 9 * *', '0 9 * * * *', '@daily', '0 0 31 2 *']) {
+      expect(code(() => checkSchedule({ kind: 'cron', expr }))).toBe('SCHEDULE_NOT_UNDERSTOOD');
+    }
+    for (const minutes of [0, 4, 44_641]) expect(code(() => checkSchedule({ kind: 'interval', minutes }))).toBe('SCHEDULE_OUT_OF_RANGE');
   });
 });

@@ -10,6 +10,7 @@ import {
   ROUTINE_PROMPT_MAX,
   ROUTINE_RUN_STATUSES,
   ROUTINE_THREAD_MODES,
+  SCHEDULE_PREVIEW_RUNS,
   type BridgeChannel,
   type BridgeRequests,
   type MajarraBridge,
@@ -119,13 +120,24 @@ export const runRoutineNow = (bridge: MajarraBridge, routineId: string) =>
 export interface ParsedSchedule {
   schedule: RoutineSchedule;
   echo: { ar: string; en: string };
+  /** The next times main would fire it, ms, soonest first (at most SCHEDULE_PREVIEW_RUNS). */
+  nextRuns: number[];
+}
+
+/** parseSchedule's and previewSchedule's answer: the schedule, its echo and its next times. */
+function readReading(data: unknown): ParsedSchedule | null {
+  if (!isRecord(data) || !isRecord(data.echo) || !Array.isArray(data.nextRuns)) return null;
+  const schedule = readSchedule(data.schedule);
+  const { ar, en } = data.echo;
+  if (!schedule || typeof ar !== 'string' || typeof en !== 'string' || ar.length > 300 || en.length > 300) return null;
+  if (data.nextRuns.length > SCHEDULE_PREVIEW_RUNS) return null;
+  const nextRuns = data.nextRuns.map((at) => (isTime(at) ? Date.parse(at) : NaN));
+  if (nextRuns.some((at) => !Number.isFinite(at))) return null;
+  return { schedule, echo: { ar, en }, nextRuns };
 }
 
 export const parseSchedule = (bridge: MajarraBridge, input: BridgeRequests['routine.parseSchedule']) =>
-  call(bridge, 'routine.parseSchedule', input, (data): ParsedSchedule | null => {
-    if (!isRecord(data) || !isRecord(data.echo)) return null;
-    const schedule = readSchedule(data.schedule);
-    const { ar, en } = data.echo;
-    if (!schedule || typeof ar !== 'string' || typeof en !== 'string' || ar.length > 300 || en.length > 300) return null;
-    return { schedule, echo: { ar, en } };
-  });
+  call(bridge, 'routine.parseSchedule', input, readReading);
+
+export const previewSchedule = (bridge: MajarraBridge, input: BridgeRequests['routine.previewSchedule']) =>
+  call(bridge, 'routine.previewSchedule', input, readReading);

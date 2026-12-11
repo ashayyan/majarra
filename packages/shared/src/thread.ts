@@ -3,6 +3,7 @@ import type { Room, RoomDeleteResponse, RoomListResponse } from './room.js';
 import type { AuditListResponse } from './audit.js';
 import type {
   ParseScheduleResponse,
+  PreviewScheduleResponse,
   Routine,
   RoutineDeleteResponse,
   RoutineListResponse,
@@ -139,4 +140,5 @@ export interface IpcResponses {
   'routine.delete': RoutineDeleteResponse;
   'routine.runNow': RoutineRunNowResponse;
   'routine.parseSchedule': ParseScheduleResponse;
+  'routine.previewSchedule': PreviewScheduleResponse;
 }

@@ -95,6 +95,9 @@ function makeHandlers(): IpcHandlers {
     'routine.parseSchedule': vi.fn(async () => {
       throw new RoutineRuleError('SCHEDULE_NOT_UNDERSTOOD');
     }),
+    'routine.previewSchedule': vi.fn(async () => {
+      throw new RoutineRuleError('SCHEDULE_OUT_OF_RANGE');
+    }),
   };
 }
 
@@ -175,11 +178,19 @@ describe('createIpcDispatcher', () => {
       ok: false,
       error: { code: 'SCHEDULE_NOT_UNDERSTOOD', message: 'The schedule was not understood' },
     });
+    await expect(dispatch('routine.previewSchedule', { schedule: { kind: 'interval', minutes: 2 } })).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'SCHEDULE_OUT_OF_RANGE' },
+    });
     for (const [channel, payload] of [
       ['routine.get', {}],
       ['routine.create', { name: 'x', prompt: 'p', schedule: { kind: 'interval', minutes: 30 } }],
       ['routine.create', { name: 'x', botId: THREAD, prompt: 'p', schedule: { kind: 'cron', expr: '99 * * * *' } }],
       ['routine.parseSchedule', { text: '' }],
+      ['routine.previewSchedule', { schedule: { kind: 'cron', expr: 'x'.repeat(101) } }],
+      ['routine.previewSchedule', { schedule: { kind: 'interval', minutes: 1.5 } }],
+      ['routine.previewSchedule', { schedule: { kind: 'once', at: 'tomorrow' } }],
+      ['routine.previewSchedule', { schedule: { kind: 'cron', expr: '0 9 * * *' }, timezone: 'Mars/Olympus' }],
       ['routine.runNow', { routineId: ROUTINE, now: true }],
     ] as const) {
       await expect(dispatch(channel, payload)).resolves.toMatchObject({ ok: false, error: { code: 'INVALID_PAYLOAD' } });

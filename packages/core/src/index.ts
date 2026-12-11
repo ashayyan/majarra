@@ -182,9 +182,10 @@ export {
   type SecretStoreErrorCode,
   type SecretStoreOptions,
 } from './secrets/secret-store.js';
-export { nextCronTime, nextRunAfter, type NextRunInput } from './routines/next-run.js';
+export { nextCronTime, nextRunAfter, upcomingRuns, type NextRunInput } from './routines/next-run.js';
 export {
   ScheduleParseError,
+  checkSchedule,
   describeSchedule,
   normalizeScheduleText,
   parseScheduleText,

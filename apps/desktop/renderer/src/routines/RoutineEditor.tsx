@@ -22,8 +22,8 @@ import type { Token } from '../sprites/art';
 import { SuhailNote } from '../states/SuhailNote';
 import { BotTitle } from '../bots/BotTitle';
 import { parseBudget } from '../bots/draft';
-import { createRoutine, deleteRoutine, parseSchedule, runRoutineNow, updateRoutine, type ParsedSchedule } from './api';
-import { describeSchedule, formatWhen, isTimeZone, nextRuns, parseCron, parseMinutes, systemTimeZone, timeZoneChoices } from './schedule';
+import { createRoutine, deleteRoutine, parseSchedule, previewSchedule, runRoutineNow, updateRoutine, type ParsedSchedule } from './api';
+import { formatWhen, isTimeZone, parseMinutes, systemTimeZone, timeZoneChoices } from './schedule';
 
 /** C0/C1 controls and bidi embedding, override and isolate marks, as main refuses them (routine.ts). */
 // eslint-disable-next-line no-control-regex
@@ -31,7 +31,7 @@ const UNSAFE_NAME_CHARS = /[\u0000-\u001f\u007f-\u009f‪-‮⁦-⁩]/;
 
 const TABBABLE = 'button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]';
 
-/** How long the sentence rests before it is read (ms). */
+/** How long the sentence, a cron or an interval rests before main reads it (ms). */
 export const PARSE_DEBOUNCE_MS = 400;
 
 /** How the schedule is written: one sentence (main reads it), or directly in Advanced. */
@@ -55,12 +55,39 @@ export interface RoutineDraft {
   cap: string;
 }
 
-/** What routine.parseSchedule said about a sentence. */
+/**
+ * What main is asked about the schedule (main is the only judge of one): the sentence to read, or a
+ * schedule set directly in Advanced, or the stored one, to preview. Both answer the schedule, its
+ * echo in both languages and its next times.
+ */
+export type ScheduleAsk =
+  | { kind: 'sentence'; text: string; timezone: string; workWeek: WorkWeek }
+  | { kind: 'preview'; schedule: RoutineSchedule; timezone: string };
+
+/** What main said about the current ask; `key` names the ask (scheduleAskKey). */
 export type ParseState =
   | { status: 'idle' }
-  | { status: 'pending'; text: string }
-  | { status: 'ok'; text: string; parsed: ParsedSchedule }
-  | { status: 'error'; text: string; code: string };
+  | { status: 'pending'; key: string }
+  | { status: 'ok'; key: string; parsed: ParsedSchedule }
+  | { status: 'error'; key: string; code: string };
+
+/** The ask for the draft, or null when there is nothing to ask (no sentence and no stored schedule, a blank cron, a bad number). */
+export function scheduleAskOf(draft: RoutineDraft, stored: RoutineSchedule | null): ScheduleAsk | null {
+  const { timezone } = draft;
+  if (draft.mode === 'cron') {
+    const expr = draft.cron.trim().replace(/\s+/g, ' ');
+    return expr === '' ? null : { kind: 'preview', schedule: { kind: 'cron', expr }, timezone };
+  }
+  if (draft.mode === 'interval') {
+    const minutes = parseMinutes(draft.minutes);
+    return minutes === null ? null : { kind: 'preview', schedule: { kind: 'interval', minutes }, timezone };
+  }
+  const text = draft.sentence.trim();
+  if (text !== '') return { kind: 'sentence', text, timezone, workWeek: draft.workWeek };
+  return stored ? { kind: 'preview', schedule: stored, timezone } : null;
+}
+
+export const scheduleAskKey = (ask: ScheduleAsk | null): string => (ask ? JSON.stringify(ask) : '');
 
 export type RoutineProblem =
   | 'nameBlank'
@@ -126,25 +153,22 @@ export function routineCapOf(draft: RoutineDraft): number | null | undefined {
 
 /**
  * The schedule the draft would save, or the problem with it. In sentence mode an empty sentence
- * keeps a stored routine's schedule; a sentence counts once main has read that exact text.
+ * keeps a stored routine's schedule. Anything else counts once main has answered that exact ask:
+ * a sentence it read, or a cron or interval it checked.
  */
 export function scheduleOf(
   draft: RoutineDraft,
   parse: ParseState,
   stored: RoutineSchedule | null,
 ): { schedule: RoutineSchedule } | { problem: RoutineProblem } {
-  if (draft.mode === 'cron') {
-    const expr = draft.cron.trim().replace(/\s+/g, ' ');
-    return parseCron(expr) ? { schedule: { kind: 'cron', expr } } : { problem: 'cronInvalid' };
-  }
-  if (draft.mode === 'interval') {
-    const minutes = parseMinutes(draft.minutes);
-    return minutes === null ? { problem: 'minutesInvalid' } : { schedule: { kind: 'interval', minutes } };
-  }
-  const text = draft.sentence.trim();
-  if (text === '') return stored ? { schedule: stored } : { problem: 'scheduleMissing' };
-  if (parse.status === 'ok' && parse.text === text) return { schedule: parse.parsed.schedule };
-  if (parse.status === 'error' && parse.text === text) {
+  const ask = scheduleAskOf(draft, stored);
+  const invalid: RoutineProblem = draft.mode === 'cron' ? 'cronInvalid' : draft.mode === 'interval' ? 'minutesInvalid' : 'scheduleMissing';
+  if (!ask) return { problem: invalid };
+  if (ask.kind === 'preview' && draft.mode === 'sentence') return { schedule: ask.schedule };
+  const key = scheduleAskKey(ask);
+  if (parse.status === 'ok' && parse.key === key) return { schedule: parse.parsed.schedule };
+  if (parse.status === 'error' && parse.key === key) {
+    if (draft.mode !== 'sentence') return { problem: invalid };
     return { problem: parse.code === 'SCHEDULE_OUT_OF_RANGE' ? 'scheduleOutOfRange' : 'scheduleNotUnderstood' };
   }
   return { problem: 'scheduleMissing' };
@@ -272,18 +296,12 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
   const focusNext = useRef<string | null>(null);
 
   const [draft, setDraft] = useState<RoutineDraft>(() => routineDraftFor(routine));
-  // main's last answer, for the words, zone and week it was asked with.
+  // main's last answer, for the ask it answered.
   const [answer, setAnswer] = useState<{ key: string; state: ParseState } | null>(null);
   const parseSeq = useRef(0);
-  const sentence = draft.sentence.trim();
-  const { timezone, workWeek, mode } = draft;
-  const askKey = `${sentence}\n${timezone}\n${workWeek}`;
-  const parse: ParseState =
-    mode !== 'sentence' || sentence === ''
-      ? { status: 'idle' }
-      : answer?.key === askKey
-        ? answer.state
-        : { status: 'pending', text: sentence };
+  const ask = scheduleAskOf(draft, routine?.schedule ?? null);
+  const askKey = scheduleAskKey(ask);
+  const parse: ParseState = !ask ? { status: 'idle' } : answer?.key === askKey ? answer.state : { status: 'pending', key: askKey };
   const [advanced, setAdvanced] = useState(false);
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -300,10 +318,10 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
   const targetError = shown('target');
   const promptError = shown('prompt');
   const capError = shown('cap');
-  const schedule = scheduleOf(draft, parse, stored);
   // The sentence's own answer shows as soon as main gives it; the others after a save attempt.
   const sentenceLive = draft.mode === 'sentence' && (problems.schedule === 'scheduleNotUnderstood' || problems.schedule === 'scheduleOutOfRange');
-  const scheduleError = problems.schedule && (tried || sentenceLive) ? t(PROBLEM_TEXT[problems.schedule]) : null;
+  // Nothing is said about a schedule main is still reading.
+  const scheduleError = problems.schedule && parse.status !== 'pending' && (tried || sentenceLive) ? t(PROBLEM_TEXT[problems.schedule]) : null;
 
   useLayoutEffect(() => {
     opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -319,28 +337,30 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
     target.focus();
   });
 
-  /** Ask main to read the sentence; a later question wins over an earlier answer. */
-  const read = async (text: string, d: RoutineDraft): Promise<ParseState> => {
+  /** Ask main about the schedule; a later question wins over an earlier answer. */
+  const read = async (question: ScheduleAsk): Promise<ParseState> => {
     const seq = ++parseSeq.current;
-    const result = await parseSchedule(bridge, {
-      text,
-      ...(isTimeZone(d.timezone) ? { timezone: d.timezone } : {}),
-      workWeek: d.workWeek,
-    });
-    const next: ParseState = result.ok ? { status: 'ok', text, parsed: result.value } : { status: 'error', text, code: result.code };
-    if (seq === parseSeq.current) setAnswer({ key: `${text}\n${d.timezone}\n${d.workWeek}`, state: next });
+    const key = scheduleAskKey(question);
+    const timezone = isTimeZone(question.timezone) ? { timezone: question.timezone } : {};
+    const result =
+      question.kind === 'sentence'
+        ? await parseSchedule(bridge, { text: question.text, ...timezone, workWeek: question.workWeek })
+        : await previewSchedule(bridge, { schedule: question.schedule, ...timezone });
+    const next: ParseState = result.ok ? { status: 'ok', key, parsed: result.value } : { status: 'error', key, code: result.code };
+    if (seq === parseSeq.current) setAnswer({ key, state: next });
     return next;
   };
 
-  // The sentence is read once typing rests.
+  // What was typed is read once typing rests; a stored schedule is previewed at once.
   const answered = answer?.key === askKey;
+  const typed = draft.mode !== 'sentence' || ask?.kind === 'sentence';
   useEffect(() => {
-    if (mode !== 'sentence' || sentence === '' || answered) return;
-    const timer = setTimeout(() => void read(sentence, { ...draft, timezone, workWeek }), PARSE_DEBOUNCE_MS);
+    if (!ask || answered) return;
+    const timer = setTimeout(() => void read(ask), typed ? PARSE_DEBOUNCE_MS : 0);
     return () => clearTimeout(timer);
-    // Only the words, the zone and the week change what main reads.
+    // The key names the whole ask: only it changes what main reads.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sentence, timezone, workWeek, mode, answered]);
+  }, [askKey, answered]);
 
   const change = (next: (d: RoutineDraft) => RoutineDraft) => {
     setDraft(next);
@@ -390,10 +410,10 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
     setTried(true);
     setNote(null);
     let state = parse;
-    // A sentence still resting (or still on its way) is read now, so Enter never saves a stale one.
-    if (state.status === 'pending') {
+    // A schedule still resting (or still on its way) is read now, so Enter never saves a stale one.
+    if (state.status === 'pending' && ask) {
       setBusy(true);
-      state = await read(sentence, draft);
+      state = await read(ask);
       setBusy(false);
     }
     const issues = routineProblems(draft, state, stored, targets);
@@ -513,15 +533,10 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
   };
 
   const at = now();
-  const ready = 'schedule' in schedule ? schedule.schedule : null;
-  const runs = ready ? nextRuns(ready, draft.timezone, at, 3) : [];
-  const echo =
-    draft.mode === 'sentence' && parse.status === 'ok' && parse.text === sentence
-      ? parse.parsed.echo[locale]
-      : ready
-        ? describeSchedule(ready, locale, at)
-        : null;
-  const reading = draft.mode === 'sentence' && parse.status === 'pending' && parse.text === sentence;
+  // The echo and the next times are main's answer for exactly this ask.
+  const runs = parse.status === 'ok' ? parse.parsed.nextRuns : [];
+  const echo = parse.status === 'ok' ? parse.parsed.echo[locale] : null;
+  const reading = parse.status === 'pending';
   const describe = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(' ') || undefined;
 
   const pickedBot = draft.target?.startsWith('bot:') ? bots.find((b) => `bot:${b.id}` === draft.target) : undefined;
