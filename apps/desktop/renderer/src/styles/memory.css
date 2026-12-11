@@ -1,0 +1,575 @@
+/* P2-F3 memory panel: a night sheet that opens from the Sun's side of the window. Remembered
+   facts hang as gold stars on one dotted thread; earlier versions are dim stars under theirs.
+   Gold is the only accent; ember only on the forget question. Logical sides only. */
+
+/* ---------- The Sun in the rail opens it ---------- */
+
+.rail-sun--button {
+  inline-size: 100%;
+  margin: 0;
+  padding: var(--s-1);
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  cursor: pointer;
+}
+
+.rail-sun--button:hover {
+  background: var(--raised);
+}
+
+.rail-sun--button:focus-visible {
+  outline: var(--focus-width) solid var(--gold);
+  outline-offset: 2px;
+}
+
+.rail-sun--button[aria-expanded='true'] {
+  box-shadow: inset 0 calc(-1 * var(--s-1)) 0 0 var(--gold);
+}
+
+/* The palette row's icon: Suhail's four-point star, drawn on the palette's 2px grid. */
+.palette-icon[data-icon='memory'] {
+  background-image:
+    linear-gradient(currentColor, currentColor), linear-gradient(currentColor, currentColor),
+    linear-gradient(currentColor, currentColor);
+  background-size:
+    2px 16px,
+    16px 2px,
+    6px 6px;
+  background-position: center;
+}
+
+/* ---------- Layer ---------- */
+
+.memory-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+}
+
+/* The palette's 50% checker dither: the app stays visible behind, with no blur and no fade. */
+.memory-backdrop {
+  position: fixed;
+  inset: 0;
+  background-image: conic-gradient(var(--night) 25%, transparent 0 50%, var(--night) 0 75%, transparent 0);
+  background-size: 4px 4px;
+}
+
+.memory-sheet {
+  position: fixed;
+  inset-block: 0;
+  inset-inline-start: 0;
+  display: flex;
+  flex-direction: column;
+  inline-size: min(560px, 100vw);
+  background: var(--surface);
+  border-inline-end: var(--border-card) solid var(--line);
+  box-shadow: inset 0 0 0 2px var(--raised);
+  animation: memory-in 160ms steps(4, end) both;
+}
+
+/* Slides out from the inline-start edge in four whole steps. */
+@keyframes memory-in {
+  from {
+    transform: translateX(-32px);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes memory-in-rtl {
+  from {
+    transform: translateX(32px);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+[dir='rtl'] .memory-sheet {
+  animation-name: memory-in-rtl;
+}
+
+.memory-sheet[data-motion='still'] {
+  animation: none;
+}
+
+/* ---------- Head ---------- */
+
+.memory-head {
+  flex: none;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s-3);
+  padding-block: var(--s-4) var(--s-3);
+  padding-inline: var(--s-5);
+}
+
+.memory-title {
+  margin: 0;
+  font: 700 24px/1.3 var(--f-display);
+  color: var(--canopus);
+  text-shadow: 3px 3px 0 var(--raised);
+  text-wrap: balance;
+}
+
+.memory-close {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+/* ---------- Whose memory: you (the Sun) or one of your planets ---------- */
+
+.memory-scopes {
+  flex: none;
+  display: flex;
+  gap: var(--s-1);
+  overflow-x: auto;
+  padding-block: var(--s-2);
+  padding-inline: var(--s-5);
+  scrollbar-width: thin;
+}
+
+.scope-tab {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s-1);
+  min-inline-size: 76px;
+  max-inline-size: 132px;
+  padding-block: var(--s-2) var(--s-3);
+  padding-inline: var(--s-2);
+  color: var(--sand);
+  font: 600 14px/1.3 var(--f-display);
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  cursor: pointer;
+}
+
+.scope-tab:hover {
+  background: var(--raised);
+}
+
+.scope-tab[aria-selected='true'] {
+  color: var(--canopus);
+  background: var(--raised);
+  box-shadow: inset 0 calc(-1 * var(--s-1)) 0 0 var(--gold);
+}
+
+.scope-tab:focus-visible {
+  outline: var(--focus-width) solid var(--gold);
+  outline-offset: 2px;
+}
+
+/* Suhail (15 art px) and the planets (24) share one 48 px slot, so names line up. */
+.scope-sprite {
+  display: block;
+  margin-block: auto;
+}
+
+.scope-tab .sprite-suhail {
+  margin-block: 9px;
+}
+
+.scope-name {
+  max-inline-size: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.memory-sadu {
+  display: block;
+  flex: none;
+  opacity: 0.6;
+}
+
+/* ---------- Body ---------- */
+
+.memory-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--s-4);
+  min-block-size: 0;
+  overflow-y: auto;
+  padding-block: var(--s-4) var(--s-5);
+  padding-inline: var(--s-5);
+}
+
+.memory-hint {
+  margin: 0;
+  color: var(--sand);
+  font-size: 15px;
+}
+
+/* ---------- Add a fact ---------- */
+
+.memory-add,
+.fact-edit {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+
+.field-label {
+  font: 600 14px/1.4 var(--f-display);
+  color: var(--sand);
+}
+
+.memory-input {
+  inline-size: 100%;
+  min-block-size: 64px;
+  padding-block: var(--s-2);
+  padding-inline: var(--s-3);
+  font: 400 16px/1.6 var(--f-body);
+  color: var(--canopus);
+  background: var(--night);
+  border: 2px solid var(--muted);
+  border-radius: 0;
+  resize: vertical;
+}
+
+.memory-input:focus-visible {
+  outline: var(--focus-width) solid var(--gold);
+  outline-offset: 2px;
+}
+
+.memory-input[aria-invalid='true'] {
+  border-color: var(--ember);
+}
+
+.memory-add-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+}
+
+.field-hint {
+  margin: 0;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.memory-add-row .field-hint {
+  flex: 1 1 14rem;
+}
+
+.field-count {
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.field-error {
+  margin: 0;
+  font-size: 14px;
+  color: var(--ember);
+}
+
+.memory-status {
+  margin: 0;
+  font-size: 14px;
+  color: var(--oasis);
+}
+
+/* An empty live region takes no room: cancel the body's gap around it. */
+.memory-status:empty {
+  margin-block-start: calc(-1 * var(--s-4));
+}
+
+.btn-small {
+  padding-inline: var(--s-3);
+  font-size: 14px;
+}
+
+.btn-ember {
+  color: var(--night);
+  background: var(--ember);
+  border: 0;
+  box-shadow: inset 4px -4px 0 0 rgb(0 0 0 / 0.22);
+}
+
+.btn[aria-disabled='true'] {
+  opacity: 0.7;
+}
+
+/* ---------- The thread of remembered facts ---------- */
+
+.memory-facts {
+  position: relative;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  padding-inline-start: 32px;
+}
+
+/* One dotted thread, 2 px dots on a 4 px beat, from the first star to the last. */
+.memory-facts::before {
+  content: '';
+  position: absolute;
+  inset-block: 22px 22px;
+  inset-inline-start: 6px;
+  inline-size: 2px;
+  background: repeating-linear-gradient(to bottom, var(--line) 0 4px, transparent 4px 8px);
+}
+
+.fact {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  padding-block: var(--s-3);
+}
+
+.fact + .fact {
+  border-block-start: 2px solid var(--raised);
+}
+
+.fact-star {
+  position: absolute;
+  inset-block-start: calc(var(--s-3) + 5px);
+  inset-inline-start: -32px;
+}
+
+.fact-text {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.6;
+  color: var(--canopus);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.fact-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1) var(--s-3);
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.fact-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+
+/* When and who on the inline-start side, the two actions at the inline end of the same row. */
+.fact-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2) var(--s-3);
+}
+
+.fact-edit .fact-actions,
+.fact-forget .fact-actions {
+  margin-block-start: var(--s-1);
+}
+
+.fact .btn-ghost {
+  border-color: var(--line);
+}
+
+.fact .btn-ghost:hover {
+  border-color: var(--gold);
+}
+
+.fact[data-mode='edit'] {
+  padding-inline: var(--s-3);
+  margin-inline: calc(-1 * var(--s-3));
+  background: var(--raised);
+}
+
+.fact[data-mode='edit'] .memory-input {
+  background: var(--surface);
+}
+
+/* The forget question: ember edge, words first, the safe choice first. */
+.fact-forget {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  margin-block-start: var(--s-2);
+  padding-block: var(--s-3);
+  padding-inline: var(--s-4);
+  background: var(--night);
+  border: 2px solid var(--ember);
+  border-inline-start-width: var(--border-card);
+}
+
+.fact-forget-title {
+  margin: 0;
+  font: 700 16px/1.4 var(--f-display);
+  color: var(--canopus);
+}
+
+.fact-forget-body {
+  margin: 0;
+  font-size: 15px;
+  color: var(--sand);
+}
+
+/* ---------- Earlier versions: dim stars under the current one ---------- */
+
+.fact-earlier {
+  margin-block-start: var(--s-2);
+  padding-inline-start: var(--s-3);
+  border-inline-start: 2px dashed var(--line);
+}
+
+.fact-earlier-title {
+  margin: 0;
+  font: 600 13px/1.4 var(--f-display);
+  color: var(--muted);
+}
+
+.fact-earlier-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.fact-earlier-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--s-3);
+  padding-block: var(--s-1);
+  font-size: 14px;
+  color: var(--sand);
+}
+
+.fact-earlier-text {
+  flex: 0 1 auto;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.fact-earlier-item time {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* ---------- Empty and loading ---------- */
+
+.memory-empty {
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+  padding: var(--s-5);
+  background: var(--night);
+  border: 2px dashed var(--line);
+}
+
+.memory-empty p {
+  margin: 0;
+  color: var(--canopus);
+  text-wrap: pretty;
+}
+
+.memory-empty .sprite-suhail {
+  flex: none;
+}
+
+.memory-loading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+
+/* ---------- Foot ---------- */
+
+.memory-foot {
+  flex: none;
+  padding-block: var(--s-3);
+  padding-inline: var(--s-5);
+  border-block-start: 2px dashed var(--line);
+}
+
+.memory-check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-block-size: 40px;
+  color: var(--sand);
+  cursor: pointer;
+}
+
+/* A square pixel box; checked, a gold block with a night pixel in the middle. */
+.memory-check input {
+  appearance: none;
+  flex: none;
+  inline-size: 20px;
+  block-size: 20px;
+  margin: 0;
+  background: var(--night);
+  border: 2px solid var(--muted);
+  border-radius: 0;
+  cursor: pointer;
+}
+
+.memory-check input:checked {
+  background: var(--gold);
+  border-color: var(--gold);
+  box-shadow: inset 0 0 0 4px var(--gold), inset 0 0 0 10px var(--on-gold);
+}
+
+.memory-check input:focus-visible {
+  outline: var(--focus-width) solid var(--gold);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .memory-sheet {
+    animation: none;
+  }
+}
+
+/* ---------- Narrow: the sheet takes the window ---------- */
+
+@media (max-width: 599.98px) {
+  .memory-sheet {
+    inline-size: 100vw;
+    border-inline-end: 0;
+  }
+
+  .memory-head,
+  .memory-body,
+  .memory-foot {
+    padding-inline: var(--s-4);
+  }
+
+  .memory-scopes {
+    padding-inline: var(--s-3);
+  }
+
+  .memory-head {
+    padding-block: var(--s-3) var(--s-2);
+  }
+
+  .memory-title {
+    font-size: 20px;
+  }
+
+  .memory-close .keys {
+    display: none;
+  }
+
+  .memory-empty {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: var(--s-4);
+  }
+}

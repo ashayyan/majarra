@@ -21,6 +21,10 @@ interface GalaxyRailProps {
   rooms: readonly RoomView[];
   /** The thread list, shown under the galaxy. */
   children?: ReactNode;
+  /** P2-F3: the Sun opens the memory panel (what Majarra remembers about you). Without it the Sun is plain. */
+  onOpenMemory?: () => void;
+  /** The memory panel is open (aria-expanded on the Sun). */
+  memoryOpen?: boolean;
 }
 
 /**
@@ -28,15 +32,33 @@ interface GalaxyRailProps {
  * stepped orbit line, rooms as constellations, then the threads. Bots and rooms are not
  * pickable yet: threads have no bot until Phase 2, so the rows are not buttons that do nothing.
  */
-export function GalaxyRail({ bots, rooms, children }: GalaxyRailProps) {
+export function GalaxyRail({ bots, rooms, children, onOpenMemory, memoryOpen = false }: GalaxyRailProps) {
   const t = useT();
+  const sun = (
+    <>
+      <Suhail scale={3} />
+      <span className="rail-sun-name">{t('galaxyYou')}</span>
+    </>
+  );
   return (
     <nav className="rail" aria-label={t('galaxyNav')}>
       <div className="rail-galaxy">
-        <div className="rail-sun">
-          <Suhail scale={3} />
-          <span className="rail-sun-name">{t('galaxyYou')}</span>
-        </div>
+        {onOpenMemory ? (
+          // The name starts with the visible word, so voice control finds it by "You".
+          <button
+            type="button"
+            className="rail-sun rail-sun--button"
+            aria-label={t('memoryOpenYou')}
+            aria-haspopup="dialog"
+            aria-expanded={memoryOpen}
+            title={t('memoryOpenYou')}
+            onClick={onOpenMemory}
+          >
+            {sun}
+          </button>
+        ) : (
+          <div className="rail-sun">{sun}</div>
+        )}
         <BotOrbit bots={bots} />
         {rooms.length > 0 && <RoomList rooms={rooms} bots={bots} />}
       </div>

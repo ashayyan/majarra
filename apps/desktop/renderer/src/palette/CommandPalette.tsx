@@ -7,7 +7,7 @@ import { SaduBand, Suhail } from '../sprites';
 import { filterCommands } from './fuzzy';
 
 export type PaletteGroup = 'actions' | 'threads';
-export type PaletteIcon = 'new' | 'composer' | 'theme' | 'language' | 'stop' | 'thread';
+export type PaletteIcon = 'new' | 'composer' | 'theme' | 'language' | 'stop' | 'thread' | 'memory';
 
 export interface PaletteCommand {
   id: string;

@@ -12,6 +12,7 @@ import './styles/shell.css';
 import './styles/palette.css';
 import './styles/states.css';
 import './styles/runpanel.css';
+import './styles/memory.css';
 import { App } from './App';
 import { LocaleRoot } from './i18n';
 import { getBridge, initialLocale, type MajarraBridge } from './bridge';

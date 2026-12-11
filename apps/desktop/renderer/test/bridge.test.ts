@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import { BRIDGE_CHANNELS, getBridge, listThreads, type BridgeRequests, type MajarraBridge } from '../src/bridge';
-import { createMockBridge, SAMPLE_MEMORY, SAMPLE_THREADS, type MockMemoryFact } from '../src/mockBridge';
+import { createMockBridge, SAMPLE_BOTS, SAMPLE_MEMORY, SAMPLE_THREADS, type MockMemoryFact } from '../src/mockBridge';
+
+/** The value, or a failed test when it is missing. */
+function must<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error('missing test value');
+  return value;
+}
 
 const bridgeReturning = (value: unknown): MajarraBridge => ({
   channels: BRIDGE_CHANNELS,
@@ -100,10 +106,17 @@ describe('mock bridge', () => {
       ((await bridge.invoke('memory.list', payload)) as { data: { facts: MockMemoryFact[] } }).data.facts;
 
     const user = await list({ scope: 'user' });
-    expect(user.map((f) => f.text)).toEqual(SAMPLE_MEMORY.filter((f) => f.scope === 'user').map((f) => f.text));
+    expect(user.map((f) => f.text)).toEqual(
+      SAMPLE_MEMORY.filter((f) => f.scope === 'user' && f.supersededBy === null).map((f) => f.text),
+    );
     expect(user.some((f) => /[\u0600-\u06FF]/.test(f.text))).toBe(true);
     expect(user.some((f) => /^[\x20-\x7E]+$/.test(f.text))).toBe(true);
-    expect((await list({ scope: 'bot', botId: 'bot-researcher' })).length).toBeGreaterThan(0);
+    expect((await list({ scope: 'bot', botId: must(SAMPLE_BOTS[1]).id })).length).toBeGreaterThan(0);
+    expect((await list({ scope: 'user', includeSuperseded: true })).length).toBe(user.length + 1);
+    await expect(bridge.invoke('memory.add', { scope: 'bot', botId: 'no-such-bot', text: 'x' })).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'NOT_FOUND' },
+    });
 
     const added = (await bridge.invoke('memory.add', { scope: 'user', text: '  يحب الشاي  ' })) as {
       ok: true;
@@ -133,7 +146,7 @@ describe('mock bridge', () => {
     ).resolves.toMatchObject({ ok: false, error: { code: 'NOT_FOUND' } });
     for (const [channel, payload] of [
       ['memory.list', { scope: 'bot' }],
-      ['memory.list', { scope: 'user', botId: 'bot-researcher' }],
+      ['memory.list', { scope: 'user', botId: must(SAMPLE_BOTS[1]).id }],
       ['memory.add', { scope: 'user', text: '   ' }],
       ['memory.add', { scope: 'user', text: 'x'.repeat(501) }],
       ['memory.update', { id: 'x', text: 'y', extra: 1 }],

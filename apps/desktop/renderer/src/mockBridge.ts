@@ -122,7 +122,11 @@ export interface MockBridgeOptions {
 
 export type MockMemoryFact = MemoryFact;
 
-/** Sample memory facts for the dev page and tests (P2-B3): user and bot scope, Arabic and English. */
+/**
+ * Sample memory facts for the dev page and tests (P2-B3): user and bot scope, Arabic and English,
+ * bot facts on SAMPLE_BOTS (الباحث, Computer operator). The first user fact was edited once, so
+ * includeSuperseded shows one earlier version (P2-F3).
+ */
 export const SAMPLE_MEMORY: readonly MockMemoryFact[] = Object.freeze([
   {
     id: '7a2d4c1e-0b3f-4e5a-8c6d-1e2f3a4b5c01',
@@ -133,6 +137,16 @@ export const SAMPLE_MEMORY: readonly MockMemoryFact[] = Object.freeze([
     runId: null,
     createdAt: '2026-12-10T08:00:00.000Z',
     supersededBy: null,
+  },
+  {
+    id: '7a2d4c1e-0b3f-4e5a-8c6d-1e2f3a4b5c05',
+    scope: 'user',
+    botId: null,
+    text: 'يفضّل الردود القصيرة',
+    source: 'user',
+    runId: null,
+    createdAt: '2026-12-09T09:00:00.000Z',
+    supersededBy: '7a2d4c1e-0b3f-4e5a-8c6d-1e2f3a4b5c01',
   },
   {
     id: '7a2d4c1e-0b3f-4e5a-8c6d-1e2f3a4b5c02',
@@ -147,7 +161,7 @@ export const SAMPLE_MEMORY: readonly MockMemoryFact[] = Object.freeze([
   {
     id: '7a2d4c1e-0b3f-4e5a-8c6d-1e2f3a4b5c03',
     scope: 'bot',
-    botId: 'bot-researcher',
+    botId: '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1a02', // الباحث
     text: 'Cite sources with links; prefer primary sources over blogs',
     source: 'extracted',
     runId: 'run-sample-1',
@@ -157,7 +171,7 @@ export const SAMPLE_MEMORY: readonly MockMemoryFact[] = Object.freeze([
   {
     id: '7a2d4c1e-0b3f-4e5a-8c6d-1e2f3a4b5c04',
     scope: 'bot',
-    botId: 'bot-operator',
+    botId: '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1a03', // Computer operator
     text: 'مجلد العمل الافتراضي هو المستندات\\Majarra',
     source: 'user',
     runId: null,
@@ -665,6 +679,8 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         const scope = memoryScope(payload, ['text']);
         const text = (payload as { text?: unknown } | null)?.text;
         if (!scope || !isFactText(text)) return badSecret(channel);
+        // Like main: a fact for a bot that is not (or no longer) there is NOT_FOUND.
+        if (scope.botId !== null && !bots.some((b) => b.id === scope.botId)) return notFound;
         return { ok: true, data: { fact: { ...newFact(scope, text) } } };
       }
       case 'memory.update': {

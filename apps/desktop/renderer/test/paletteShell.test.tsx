@@ -154,6 +154,7 @@ describe('UX-5 palette commands in the shell', () => {
     expect(actions.map((o) => o.querySelector('.palette-label')?.textContent)).toEqual([
       'New chat',
       'Go to the message box',
+      'Memory: what Majarra remembers',
       'Switch to light mode',
       'Switch language to العربية',
       'Stop all bots',

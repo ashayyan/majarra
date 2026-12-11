@@ -16,6 +16,7 @@ import { focusComposer, threadScope, useKeymap } from './keymap/useKeymap';
 import { CommandPalette } from './palette/CommandPalette';
 import { appCommands } from './palette/appCommands';
 import { createRunPanelStore, RunPanel } from './runpanel/RunPanel';
+import { MemoryPanel } from './memory/MemoryPanel';
 
 interface OpenChat {
   /** Bumped when the person opens another thread or a new chat, so the view starts fresh. */
@@ -68,6 +69,9 @@ export function App({
   const refreshList = () => setReloadKey((n) => n + 1);
   const [threads, setThreads] = useState<readonly ThreadSummary[]>([]);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  // P2-F3: what Majarra remembers. Needs the app bridge (memory lives in main).
+  const [memoryOpen, setMemoryOpen] = useState(false);
+  const openMemory = bridge ? () => setMemoryOpen(true) : undefined;
   // P1-B5: today's ledger totals from main, live; the galaxy's numbers until main answers.
   const today = useTodayUsage(bridge, galaxy.today);
   // UX-4: the open thread's run, as ChatView derived it. One store for the app's life.
@@ -122,7 +126,12 @@ export function App({
         onOpenPalette={() => setPaletteOpen(true)}
       />
 
-      <GalaxyRail bots={galaxy.bots} rooms={galaxy.rooms}>
+      <GalaxyRail
+        bots={galaxy.bots}
+        rooms={galaxy.rooms}
+        memoryOpen={memoryOpen}
+        {...(openMemory ? { onOpenMemory: openMemory } : {})}
+      >
         <ThreadList
           bridge={bridge}
           selectedId={chat.threadId}
@@ -195,9 +204,12 @@ export function App({
             toggleTheme,
             setLocale,
             stopAll: onStopAll,
+            ...(openMemory ? { openMemory } : {}),
           })}
         />
       )}
+
+      {bridge && memoryOpen && <MemoryPanel bridge={bridge} onClose={() => setMemoryOpen(false)} />}
     </div>
   );
 }

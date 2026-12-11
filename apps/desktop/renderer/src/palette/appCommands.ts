@@ -18,6 +18,8 @@ export interface AppCommandInput {
   toggleTheme: () => void;
   setLocale: (locale: Locale) => void;
   stopAll: () => void;
+  /** P2-F3: open the memory panel. Without it (no app bridge) the palette has no memory row. */
+  openMemory?: () => void;
 }
 
 const OTHER: Readonly<Record<Locale, Locale>> = { ar: 'en', en: 'ar' };
@@ -45,6 +47,17 @@ export function appCommands(input: AppCommandInput): PaletteCommand[] {
       },
       { id: 'composer', group: 'actions', icon: 'composer', ...both('cmdFocusComposer'), run: input.focusComposer },
     );
+  }
+
+  if (input.openMemory) {
+    commands.push({
+      id: 'memory',
+      group: 'actions',
+      icon: 'memory',
+      label: translate(locale, 'cmdMemory'),
+      alt: [translate(other, 'cmdMemory'), translate(locale, 'cmdMemoryAlt'), translate(other, 'cmdMemoryAlt')],
+      run: input.openMemory,
+    });
   }
 
   const themeKey: MessageKey = input.theme === 'dark' ? 'cmdThemeLight' : 'cmdThemeDark';
