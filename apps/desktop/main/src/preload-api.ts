@@ -4,6 +4,7 @@ import {
   MAX_CLIPBOARD_TEXT,
   RUN_EVENT_CHANNEL,
   THREAD_UPDATED_CHANNEL,
+  USAGE_UPDATED_CHANNEL,
   isIpcChannelName,
 } from '@majarra/shared/channels';
 
@@ -11,8 +12,9 @@ export type InvokeFn = (channel: IpcChannel, payload: unknown) => Promise<unknow
 
 /** Listen on a push channel; returns the unsubscribe. The handler gets the payload only. */
 export type SubscribeFn = (
-  channel: typeof RUN_EVENT_CHANNEL | typeof THREAD_UPDATED_CHANNEL,
-  handler: (payload: unknown) => void) => () => void;
+  channel: typeof RUN_EVENT_CHANNEL | typeof THREAD_UPDATED_CHANNEL | typeof USAGE_UPDATED_CHANNEL,
+  handler: (payload: unknown) => void,
+) => () => void;
 
 /** Sends { text } on clipboard.writeText; main validates it again. */
 export type CopyFn = (payload: { text: string }) => Promise<unknown>;
@@ -32,6 +34,11 @@ export interface RendererApi {
    * generated title. Main validated them with threadUpdatedPayloadSchema. Returns an unsubscribe.
    */
   onThreadUpdated(listener: (payload: unknown) => void): () => void;
+  /**
+   * Receive usage.updated payloads (today's totals, as usage.today answers) after each ledger
+   * rollup (P1-B5). Main validated them with usageTodaySchema. Returns an unsubscribe.
+   */
+  onUsageUpdated(listener: (payload: unknown) => void): () => void;
   /**
    * Copy plain text to the system clipboard through main. Resolves true when it was copied,
    * false otherwise (never rejects). Text must be 1..8192 characters.
@@ -54,6 +61,7 @@ export function createRendererApi(invoke: InvokeFn, subscribe: SubscribeFn, copy
     },
     onRunEvent: (listener: (payload: unknown) => void) => listen(subscribe, RUN_EVENT_CHANNEL, listener),
     onThreadUpdated: (listener: (payload: unknown) => void) => listen(subscribe, THREAD_UPDATED_CHANNEL, listener),
+    onUsageUpdated: (listener: (payload: unknown) => void) => listen(subscribe, USAGE_UPDATED_CHANNEL, listener),
     copyText: async (text: string): Promise<boolean> => {
       if (typeof text !== 'string' || text.length === 0 || text.length > MAX_CLIPBOARD_TEXT) return false;
       try {

@@ -92,6 +92,11 @@ export interface OrchestratorOptions {
    * jobs wait while one is in flight, and of each run that ended with `result: completed`.
    */
   background?: BackgroundScheduler;
+  /**
+   * A run settled and its final rows are written (P1-B5): the usage ledger rolls its day up.
+   * Called once per run, whatever the outcome. Errors are swallowed.
+   */
+  onRunEnded?: (run: { readonly threadId: string; readonly runId: string; readonly outcome: RunOutcome }) => void;
 }
 
 export interface StartedRun {
@@ -138,6 +143,7 @@ export class Orchestrator {
   /** Thread id → its role text, fixed at first use (see instructionsFor). */
   readonly #instructions = new Map<string, string | undefined>();
   readonly #background: BackgroundScheduler | undefined;
+  readonly #onRunEnded: OrchestratorOptions['onRunEnded'];
 
   constructor(options: OrchestratorOptions) {
     this.#db = options.db;
@@ -152,6 +158,7 @@ export class Orchestrator {
     this.#newId = options.newId ?? (() => randomUUID());
     this.#instructionsFor = options.instructionsFor;
     this.#background = options.background;
+    this.#onRunEnded = options.onRunEnded;
     this.#policy = new PolicyEngine({
       db: this.#db,
       send: (runId, input) => this.#engine.send(runId, input),
@@ -356,6 +363,11 @@ export class Orchestrator {
 
   /** A run settled: let background jobs go again, and queue the ones a completed run earns. */
   #afterRun(release: (() => void) | undefined, threadId: string, runId: string, outcome: RunOutcome): void {
+    try {
+      this.#onRunEnded?.({ threadId, runId, outcome });
+    } catch {
+      // The ledger's rollup must never affect the reply.
+    }
     try {
       release?.();
       // Only after the run's `result: completed`; never after a cancelled or failed run.

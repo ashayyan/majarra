@@ -81,6 +81,16 @@ export {
 } from './background/background-queue.js';
 export * from './store/index.js';
 export {
+  RECONCILE_TOLERANCE,
+  UsageLedger,
+  localDay,
+  localDayBounds,
+  reconcileRun,
+  type ReconciledUsage,
+  type UsageLedgerOptions,
+  type UsageTotals,
+} from './ledger/usage-ledger.js';
+export {
   SecretStore,
   SecretStoreError,
   type SecretCipher,

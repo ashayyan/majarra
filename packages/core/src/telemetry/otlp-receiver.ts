@@ -21,6 +21,11 @@ export interface OtlpReceiverOptions {
   readonly newId?: () => string;
   readonly now?: () => Date;
   readonly log?: (entry: OtlpLogEntry) => void;
+  /**
+   * Rows were written for this run (null: the process had no run yet), so the ledger can roll
+   * that run's day up again: OTel often lands after the run's `result` (P1-B5). Errors are swallowed.
+   */
+  readonly onUsage?: (runId: string | null) => void;
 }
 
 /**
@@ -159,9 +164,10 @@ export async function startOtlpReceiver(options: OtlpReceiverOptions): Promise<O
     return found;
   };
 
-  const write = (lease: LeaseState, body: unknown): void => {
+  /** Store one export. Returns whether rows were written, and for which run. */
+  const write = (lease: LeaseState, body: unknown): { runId: string | null } | null => {
     const totals = totalsByModel(readClaudeMetrics(body), lease.tracker);
-    if (totals.length === 0) return;
+    if (totals.length === 0) return null;
     const run =
       lease.runId === null
         ? undefined
@@ -189,6 +195,7 @@ export async function startOtlpReceiver(options: OtlpReceiverOptions): Promise<O
         stamp,
       );
     }
+    return { runId: run?.id ?? null };
   };
 
   const reject = (res: ServerResponse, status: number, extra: Record<string, string> = {}): void => {
@@ -240,12 +247,20 @@ export async function startOtlpReceiver(options: OtlpReceiverOptions): Promise<O
         reject(res, 401, { 'www-authenticate': 'Bearer' });
         return;
       }
+      let written: { runId: string | null } | null;
       try {
-        write(lease, parsed);
+        written = write(lease, parsed);
       } catch {
         log({ event: 'otlp-write-failed' });
         sendStatus(res, 500);
         return;
+      }
+      if (written !== null) {
+        try {
+          options.onUsage?.(written.runId);
+        } catch {
+          // The rows are stored; a failed rollup is redone at the next one.
+        }
       }
       const text = '{}';
       res.writeHead(200, { 'content-type': 'application/json', 'content-length': Buffer.byteLength(text) });

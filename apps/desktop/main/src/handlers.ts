@@ -6,13 +6,19 @@ import {
   type Orchestrator,
   type SecretStore,
   type ThreadStore,
+  type UsageLedger,
 } from '@majarra/core';
 import {
   engineDetectSchema,
   isSecretLabel,
   pendingApprovalSchema,
+  usageDaySchema,
+  usageRunSchema,
+  usageTodaySchema,
   type EngineDetectResult,
   type PendingApproval,
+  type UsageDay,
+  type UsageRun,
 } from '@majarra/shared';
 import {
   BusyError,
@@ -45,6 +51,8 @@ export interface HandlerContext {
   beforePaintReport?: (() => Promise<void>) | undefined;
   /** The secret store (P0-B5). Without it, secret.* answer NOT_IMPLEMENTED. */
   secrets?: SecretsForIpc;
+  /** The usage ledger (P1-B5). Without it, usage.* answer NOT_IMPLEMENTED. */
+  usage?: Pick<UsageLedger, 'today' | 'runs' | 'daily'>;
 }
 
 /**
@@ -90,6 +98,64 @@ function secretHandlers(
     'secret.list': async () => ({ labels: secretCall(() => secrets.list()).filter((l) => isSecretLabel(l)) }),
     'secret.has': async ({ label }) => ({ exists: secretCall(() => secrets.has(label)) }),
   };
+}
+
+/**
+ * Usage ledger reads (P1-B5). Only schema fields cross to the renderer: each answer is rebuilt
+ * field by field and checked, and a row of the wrong shape is dropped.
+ */
+function usageHandlers(
+  usage: HandlerContext['usage'],
+  notYet: (channel: string) => () => Promise<never>,
+): Pick<IpcHandlers, 'usage.today' | 'usage.runs' | 'usage.daily'> {
+  if (!usage) {
+    return { 'usage.today': notYet('usage.today'), 'usage.runs': notYet('usage.runs'), 'usage.daily': notYet('usage.daily') };
+  }
+  return {
+    'usage.today': async () => {
+      const { tokens, costUsd, backgroundCostUsd, capUsd } = usage.today();
+      return usageTodaySchema.parse({ tokens, costUsd, backgroundCostUsd, capUsd });
+    },
+    'usage.runs': async ({ threadId }) => ({ runs: usage.runs(threadId).flatMap((r) => safeUsageRun(r)) }),
+    'usage.daily': async ({ days }) => ({ days: usage.daily(days).flatMap((d) => safeUsageDay(d)) }),
+  };
+}
+
+function safeUsageRun(r: UsageRun): UsageRun[] {
+  const parsed = usageRunSchema.safeParse({
+    runId: r.runId,
+    startedAt: r.startedAt,
+    endedAt: r.endedAt,
+    status: r.status,
+    engine: r.engine,
+    model: r.model,
+    purpose: r.purpose,
+    inputTokens: r.inputTokens,
+    outputTokens: r.outputTokens,
+    cacheReadTokens: r.cacheReadTokens,
+    cacheWriteTokens: r.cacheWriteTokens,
+    tokens: r.tokens,
+    costUsd: r.costUsd,
+    costSource: r.costSource,
+    otelCostUsd: r.otelCostUsd,
+    reconciliation: r.reconciliation,
+  });
+  return parsed.success ? [parsed.data] : [];
+}
+
+function safeUsageDay(d: UsageDay): UsageDay[] {
+  const parsed = usageDaySchema.safeParse({
+    day: d.day,
+    tokens: d.tokens,
+    inputTokens: d.inputTokens,
+    outputTokens: d.outputTokens,
+    cacheReadTokens: d.cacheReadTokens,
+    cacheWriteTokens: d.cacheWriteTokens,
+    costUsd: d.costUsd,
+    backgroundCostUsd: d.backgroundCostUsd,
+    runs: d.runs,
+  });
+  return parsed.success ? [parsed.data] : [];
 }
 
 /** Only state and version cross to the renderer, whatever the detector returned. */
@@ -152,11 +218,13 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   });
 
   const secret = secretHandlers(ctx.secrets, notYet);
+  const usage = usageHandlers(ctx.usage, notYet);
 
   const threads = ctx.threads;
   if (!threads) {
     return {
       ...secret,
+      ...usage,
       'app.ping': ping,
       'engine.detect': detect,
       'settings.getLocale': getLocale,
@@ -215,6 +283,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     : notYet('approval.listPending');
   return {
     ...secret,
+    ...usage,
     'app.ping': ping,
     'engine.detect': detect,
     'settings.getLocale': getLocale,

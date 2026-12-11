@@ -27,6 +27,9 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'secret.delete',
   'secret.list',
   'secret.has',
+  'usage.today',
+  'usage.runs',
+  'usage.daily',
 ] as const);
 
 /** Mirrors SECRET_LABEL_PATTERN and MAX_SECRET_VALUE_BYTES in packages/shared/src/secret.ts. */
@@ -73,6 +76,15 @@ export interface BridgeRequests {
   'secret.list': Record<string, never>;
   /** Resolves { exists }. */
   'secret.has': { label: string };
+  /**
+   * Usage ledger (P1-B5): today's totals for the header. Resolves { tokens, costUsd,
+   * backgroundCostUsd, capUsd } (capUsd null: no daily cap set), checked with readUsageToday.
+   */
+  'usage.today': Record<string, never>;
+  /** Per-run usage of a thread, oldest first. Resolves { runs }. */
+  'usage.runs': { threadId: string };
+  /** The last `days` local days (1..90), oldest first. Resolves { days }. */
+  'usage.daily': { days: number };
 }
 
 /** Same shape as PendingApproval in @majarra/shared: the approval_request fields a card shows. */
@@ -100,6 +112,12 @@ export interface MajarraBridge {
    * readThreadUpdated before use. Optional so an older preload still loads the shell.
    */
   onThreadUpdated?(listener: (payload: unknown) => void): () => void;
+  /**
+   * Subscribe to the usage.updated push channel (USAGE_UPDATED_CHANNEL in shared): today's totals
+   * after each ledger rollup (P1-B5), in the usage.today shape, checked with readUsageToday.
+   * Optional so an older preload still loads the shell.
+   */
+  onUsageUpdated?(listener: (payload: unknown) => void): () => void;
   /**
    * Optional preload hook to open an https vendor page in the default browser, resolving to the
    * usual { ok } envelope. Today's preload (P1-B6) has none: main's window-open handler sends
@@ -139,6 +157,48 @@ export function onThreadUpdated(bridge: MajarraBridge, listener: (update: Thread
   return bridge.onThreadUpdated((payload) => {
     const update = readThreadUpdated(payload);
     if (update) listener(update);
+  });
+}
+
+/** Today's usage as the header shows it; same fields as TodayUsage in galaxy/model. */
+export interface UsageTodayView {
+  tokens: number;
+  costUsd: number;
+  capUsd: number | null;
+}
+
+const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0;
+const isUsd = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+
+/**
+ * Check a usage.today answer or a usage.updated payload (P1-B5): { tokens, costUsd,
+ * backgroundCostUsd, capUsd }, as usageTodaySchema in shared. Anything off-shape is null.
+ */
+export function readUsageToday(raw: unknown): UsageTodayView | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const { tokens, costUsd, backgroundCostUsd, capUsd } = raw as Record<string, unknown>;
+  if (!isCount(tokens) || !isUsd(costUsd) || !isUsd(backgroundCostUsd)) return null;
+  if (capUsd !== null && !isUsd(capUsd)) return null;
+  return { tokens, costUsd, capUsd };
+}
+
+/** Today's totals from main, or null when it has none (older main, an error, a bad shape). Never throws. */
+export async function fetchUsageToday(bridge: MajarraBridge): Promise<UsageTodayView | null> {
+  try {
+    const answer: unknown = await bridge.invoke('usage.today', {});
+    if (typeof answer !== 'object' || answer === null || (answer as { ok?: unknown }).ok !== true) return null;
+    return readUsageToday((answer as { data?: unknown }).data);
+  } catch {
+    return null;
+  }
+}
+
+/** Listen for checked usage.updated pushes. A no-op on a preload without the channel. */
+export function onUsageUpdated(bridge: MajarraBridge, listener: (today: UsageTodayView) => void): () => void {
+  if (!bridge.onUsageUpdated) return () => undefined;
+  return bridge.onUsageUpdated((payload) => {
+    const today = readUsageToday(payload);
+    if (today) listener(today);
   });
 }
 

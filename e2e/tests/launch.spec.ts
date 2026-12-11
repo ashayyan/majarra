@@ -73,7 +73,7 @@ test('the renderer sees only the bridge, not Node', async () => {
   });
   expect(seen.require).toBe('undefined');
   expect(seen.process).toBe('undefined');
-  expect(seen.bridgeKeys).toEqual(['channels', 'copyText', 'invoke', 'onRunEvent', 'onThreadUpdated']);
+  expect(seen.bridgeKeys).toEqual(['channels', 'copyText', 'invoke', 'onRunEvent', 'onThreadUpdated', 'onUsageUpdated']);
   expect(seen.channels).toEqual([
     'app.ping',
     'engine.detect',
@@ -93,6 +93,9 @@ test('the renderer sees only the bridge, not Node', async () => {
     'secret.delete',
     'secret.list',
     'secret.has',
+    'usage.today',
+    'usage.runs',
+    'usage.daily',
   ]);
   expect(seen.unknown).toMatchObject({ ok: false, error: { code: 'UNKNOWN_CHANNEL' } });
   expect(seen.badPayload).toMatchObject({ ok: false, error: { code: 'INVALID_PAYLOAD' } });

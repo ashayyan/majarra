@@ -38,10 +38,31 @@ function makeHandlers(): IpcHandlers {
     'secret.delete': vi.fn(async () => ({ deleted: false })),
     'secret.list': vi.fn(async () => ({ labels: [] })),
     'secret.has': vi.fn(async () => ({ exists: false })),
+    'usage.today': vi.fn(async () => ({ tokens: 0, costUsd: 0, backgroundCostUsd: 0, capUsd: null })),
+    'usage.runs': vi.fn(async () => ({ runs: [] })),
+    'usage.daily': vi.fn(async () => ({ days: [] })),
   };
 }
 
 describe('createIpcDispatcher', () => {
+  it('validates usage.* payloads before the ledger sees them (P1-B5)', async () => {
+    const handlers = makeHandlers();
+    const dispatch = createIpcDispatcher(handlers);
+    await expect(dispatch('usage.daily', { days: 7 })).resolves.toEqual({ ok: true, data: { days: [] } });
+    expect(handlers['usage.daily']).toHaveBeenCalledWith({ days: 7 });
+    for (const [channel, payload] of [
+      ['usage.daily', { days: 91 }],
+      ['usage.daily', { days: 0 }],
+      ['usage.runs', { threadId: 'nope' }],
+      ['usage.today', { all: true }],
+    ] as const) {
+      await expect(dispatch(channel, payload)).resolves.toMatchObject({ ok: false, error: { code: 'INVALID_PAYLOAD' } });
+    }
+    expect(handlers['usage.runs']).not.toHaveBeenCalled();
+    expect(handlers['usage.today']).not.toHaveBeenCalled();
+    expect(handlers['usage.daily']).toHaveBeenCalledTimes(1);
+  });
+
   it('runs the handler with the validated payload', async () => {
     const handlers = makeHandlers();
     const dispatch = createIpcDispatcher(handlers);

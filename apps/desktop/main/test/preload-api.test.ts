@@ -21,9 +21,16 @@ describe('createRendererApi', () => {
     expect(invoke).not.toHaveBeenCalled();
   });
 
-  it('exposes only invoke, onRunEvent, onThreadUpdated, copyText and a frozen channel list', () => {
+  it('exposes only invoke, onRunEvent, onThreadUpdated, onUsageUpdated, copyText and a frozen channel list', () => {
     const api = createRendererApi(vi.fn(), noSubscribe);
-    expect(Object.keys(api).sort()).toEqual(['channels', 'copyText', 'invoke', 'onRunEvent', 'onThreadUpdated']);
+    expect(Object.keys(api).sort()).toEqual([
+      'channels',
+      'copyText',
+      'invoke',
+      'onRunEvent',
+      'onThreadUpdated',
+      'onUsageUpdated',
+    ]);
     expect(Object.isFrozen(api)).toBe(true);
     expect(Object.isFrozen(api.channels)).toBe(true);
   });

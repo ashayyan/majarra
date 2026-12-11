@@ -62,6 +62,8 @@ export interface BackgroundQueueOptions {
   /** A thread got a generated title (stored already). Errors are swallowed. */
   onThreadTitle?: (update: { readonly threadId: string; readonly title: string }) => void;
   log?: (entry: BackgroundLogEntry) => void;
+  /** A job's usage row was written (P1-B5): the ledger rolls today up. Errors are swallowed. */
+  onUsage?: () => void;
 }
 
 interface Job {
@@ -99,6 +101,7 @@ export class BackgroundQueue implements BackgroundScheduler {
   readonly #newId: () => string;
   readonly #onThreadTitle: BackgroundQueueOptions['onThreadTitle'];
   readonly #log: (entry: BackgroundLogEntry) => void;
+  readonly #onUsage: (() => void) | undefined;
   readonly #queue: Job[] = [];
   #foreground = 0;
   #running: Running | null = null;
@@ -116,6 +119,7 @@ export class BackgroundQueue implements BackgroundScheduler {
     this.#now = options.now ?? (() => new Date());
     this.#newId = options.newId ?? (() => randomUUID());
     this.#onThreadTitle = options.onThreadTitle;
+    this.#onUsage = options.onUsage;
     const log = options.log;
     this.#log = (entry) => {
       try {
@@ -335,6 +339,11 @@ export class BackgroundQueue implements BackgroundScheduler {
         event.costUsd ?? null,
         this.#now().toISOString(),
       );
+    try {
+      this.#onUsage?.();
+    } catch {
+      // The ledger's rollup must never fail the job.
+    }
   }
 
   /** The thread's first user message and the first reply, or null when either is missing. */

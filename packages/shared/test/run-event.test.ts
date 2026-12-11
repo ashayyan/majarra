@@ -6,9 +6,9 @@ const THREAD_ID = '6f1c2a4e-8b3d-4c5e-9f7a-1b2c3d4e5f60';
 const delta = { type: 'text_delta', runId: 'r1', seq: 0, text: 'مرحبا' } as const;
 
 describe('push channels', () => {
-  it('lists exactly run.event and thread.updated, frozen', () => {
+  it('lists exactly run.event, thread.updated and usage.updated, frozen', () => {
     expect(RUN_EVENT_CHANNEL).toBe('run.event');
-    expect([...IPC_PUSH_CHANNEL_NAMES]).toEqual(['run.event', 'thread.updated']);
+    expect([...IPC_PUSH_CHANNEL_NAMES]).toEqual(['run.event', 'thread.updated', 'usage.updated']);
     expect(Object.isFrozen(IPC_PUSH_CHANNEL_NAMES)).toBe(true);
   });
 

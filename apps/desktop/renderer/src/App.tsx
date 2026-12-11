@@ -7,6 +7,7 @@ import { EMPTY_GALAXY, type GalaxyView } from './galaxy/model';
 import { GalaxyRail } from './shell/GalaxyRail';
 import { Topbar } from './shell/Topbar';
 import { useShellLayout } from './shell/useShellLayout';
+import { useTodayUsage } from './shell/useTodayUsage';
 import { ThreadList } from './ThreadList';
 import { ChatView } from './chat/ChatView';
 import { EngineGate } from './engines/EngineGate';
@@ -66,6 +67,8 @@ export function App({
   const refreshList = () => setReloadKey((n) => n + 1);
   const [threads, setThreads] = useState<readonly ThreadSummary[]>([]);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  // P1-B5: today's ledger totals from main, live; the galaxy's numbers until main answers.
+  const today = useTodayUsage(bridge, galaxy.today);
 
   // A thread opened or a chat started from the keyboard puts the cursor in the new composer,
   // once the chat view for it is on screen.
@@ -108,7 +111,7 @@ export function App({
       </div>
 
       <Topbar
-        today={galaxy.today}
+        today={today}
         theme={theme}
         onToggleTheme={toggleTheme}
         onStopAll={onStopAll}

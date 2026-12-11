@@ -59,7 +59,7 @@ describe('getBridge', () => {
 });
 
 describe('mock bridge', () => {
-  it('exposes the same eighteen channels as the preload', () => {
+  it('exposes the same twenty-one channels as the preload', () => {
     expect([...createMockBridge().channels]).toEqual([
       'app.ping',
       'engine.detect',
@@ -79,6 +79,9 @@ describe('mock bridge', () => {
       'secret.delete',
       'secret.list',
       'secret.has',
+      'usage.today',
+      'usage.runs',
+      'usage.daily',
     ]);
   });
 

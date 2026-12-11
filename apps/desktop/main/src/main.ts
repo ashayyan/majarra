@@ -16,6 +16,7 @@ import {
   BackgroundQueue,
   Orchestrator,
   SecretStore,
+  UsageLedger,
   detectInstalledClaude,
   resolveClaudeCommand,
   startMcpBridge,
@@ -30,7 +31,8 @@ import { createWindowOpenHandler } from './external-links.js';
 import { createE2eEngine, createE2ePaintDelay } from './fake-script.js';
 import { createDefaultHandlers } from './handlers.js';
 import { createStopAll, registerKillSwitch } from './kill-switch.js';
-import { createRunEventSender, createThreadUpdatedSender } from './run-events.js';
+import { createRunEventSender, createThreadUpdatedSender, createUsageUpdatedSender } from './run-events.js';
+import { createUsageNotifier } from './usage.js';
 import { createIpcDispatcher, registerIpcHandlers } from './ipc-router.js';
 import {
   LOAD_ERROR_URL,
@@ -165,11 +167,25 @@ if (!app.requestSingleInstanceLock()) {
         log({ event: 'mcp-bridge-failed' });
       }
     }
+    const windows = () => BrowserWindow.getAllWindows().map((w) => w.webContents);
+    // Usage ledger (P1-B5): every rollup ends with today's totals pushed on usage.updated. Days a
+    // quit or crash cut off are rolled up again now. No daily cap setting yet: capUsd is null.
+    const ledger = new UsageLedger({ db: store.db });
+    try {
+      ledger.refreshOnStart();
+    } catch {
+      log({ event: 'usage-rollup-failed' });
+    }
+    const usageChanged = createUsageNotifier({
+      ledger,
+      send: createUsageUpdatedSender(windows, { onDrop: (issues) => log({ event: 'usage-update-dropped', issues }) }),
+      log,
+    });
     // Claude Code's OTel cost and token counters land in usage_event as source 'otel' (P0-B6).
     let otlp: OtlpReceiver | null = null;
     if (!__MAJARRA_E2E__) {
       try {
-        otlp = await startOtlpReceiver({ db: store.db, log: (entry) => log({ ...entry }) });
+        otlp = await startOtlpReceiver({ db: store.db, log: (entry) => log({ ...entry }), onUsage: usageChanged });
       } catch {
         log({ event: 'otlp-receiver-failed' });
       }
@@ -180,7 +196,6 @@ if (!app.requestSingleInstanceLock()) {
     } catch {
       log({ event: 'workspace-dir-failed' });
     }
-    const windows = () => BrowserWindow.getAllWindows().map((w) => w.webContents);
     // Thread titles and later small-model work, off the critical path (P1.5-B6). E2E builds run
     // none, so scripted runs keep their titles. Default daily cap: BACKGROUND_DAILY_CAP_USD.
     const background = new BackgroundQueue({
@@ -193,6 +208,7 @@ if (!app.requestSingleInstanceLock()) {
         onDrop: (issues) => log({ event: 'thread-update-dropped', issues }),
       }),
       log: (entry) => log({ ...entry }),
+      onUsage: () => usageChanged(null),
     });
     const orchestrator = new Orchestrator({
       db: store.db,
@@ -210,6 +226,7 @@ if (!app.requestSingleInstanceLock()) {
         onDrop: (issues) => log({ event: 'run-event-dropped', issues }),
       }),
       background,
+      onRunEnded: ({ runId }) => usageChanged(runId),
     });
     // Kill switch (P1-B7): Ctrl+Shift+. stops every run and engine process even when no Majarra
     // window has focus. A chord another app holds is logged; the header button and keymap remain.
@@ -242,6 +259,8 @@ if (!app.requestSingleInstanceLock()) {
           beforePaintReport: __MAJARRA_E2E__ ? createE2ePaintDelay(process.env, log) : undefined,
           // P0-B5: API keys under safeStorage; no channel reads a value back.
           secrets: new SecretStore({ db: store.db, cipher: createSafeStorageCipher() }),
+          // P1-B5: today's totals, per-run usage and the day series, from the ledger.
+          usage: ledger,
         }),
       ),
       isTrustedSender,

@@ -378,6 +378,29 @@ describe('OtlpReceiver ledger rows', () => {
     expect(rows(db).map((r) => [r.run_id, r.bot_id, r.input_tokens])).toEqual([[null, null, 3]]);
   });
 
+  it('tells the ledger which run got rows (P1-B5), only when rows were written', async () => {
+    const told: (string | null)[] = [];
+    const other = await startOtlpReceiver({
+      db,
+      onUsage: (runId) => {
+        told.push(runId);
+        throw new Error('ledger down');
+      },
+    });
+    try {
+      const lease = other.lease();
+      expect((await post(other.port, '/v1/metrics', JSON.stringify({}), auth(lease))).status).toBe(200);
+      lease.setRun('r2');
+      const reply = await post(other.port, '/v1/metrics', exportBody([cost(0.01)]), auth(lease));
+      // A failing hook never turns a stored export into an error for the CLI.
+      expect(reply.status).toBe(200);
+      expect(told).toEqual(['r2']);
+      expect(rows(db)).toHaveLength(1);
+    } finally {
+      await other.close();
+    }
+  });
+
   it('closes and then refuses connections', async () => {
     const { port } = receiver;
     await receiver.close();

@@ -7,6 +7,7 @@ import type {
   SecretPutResponse,
 } from './secret.js';
 import type { LocaleResponse } from './settings.js';
+import type { UsageDailyResponse, UsageRunsResponse, UsageTodayResponse } from './usage.js';
 
 /** Response shapes for the thread.* IPC channels. Timestamps are ISO 8601 UTC. */
 export interface ThreadSummary {
@@ -83,4 +84,7 @@ export interface IpcResponses {
   'secret.delete': SecretDeleteResponse;
   'secret.list': SecretListResponse;
   'secret.has': SecretHasResponse;
+  'usage.today': UsageTodayResponse;
+  'usage.runs': UsageRunsResponse;
+  'usage.daily': UsageDailyResponse;
 }

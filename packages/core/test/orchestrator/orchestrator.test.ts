@@ -6,6 +6,7 @@ import { CANCEL_DEADLINE_MS, type EngineAdapter, type EngineRunRequest } from '.
 import {
   Orchestrator,
   ThreadBusyError,
+  type OrchestratorOptions,
 } from '../../src/orchestrator/orchestrator.js';
 import { ThreadNotFoundError, ThreadStore, openDatabase, runMigrations } from '../../src/store/index.js';
 
@@ -19,7 +20,10 @@ let threads: ThreadStore;
 let pushed: RunEventPayload[];
 let threadId: string;
 
-function make(engine: EngineAdapter = new FakeEngine(), extra: { model?: string } = {}): Orchestrator {
+function make(
+  engine: EngineAdapter = new FakeEngine(),
+  extra: Pick<OrchestratorOptions, 'model' | 'onRunEnded'> = {},
+): Orchestrator {
   return new Orchestrator({
     db,
     threads,
@@ -140,6 +144,24 @@ describe('Orchestrator with FakeEngine', () => {
     expect(all('SELECT text FROM message WHERE role = ?', 'assistant')).toEqual([{ text: 'لحظة…' }]);
     expect(all('SELECT * FROM usage_event')).toEqual([]);
     expect(pushed.at(-1)?.event).toMatchObject({ type: 'error', code: 'RATE_LIMITED' });
+  });
+
+  it('tells the ledger once per run, after its final rows, whatever the outcome (P1-B5)', async () => {
+    const ended: { threadId: string; runId: string; outcome: string; status: unknown }[] = [];
+    const orch = make(new FakeEngine(), {
+      onRunEnded: (r) => {
+        ended.push({ ...r, status: all('SELECT status FROM run WHERE id = ?', r.runId)[0]?.['status'] });
+        throw new Error('ledger down');
+      },
+    });
+    const a = orch.send({ threadId, text: 'plain' });
+    await expect(a.done).resolves.toBe('done');
+    const b = orch.send({ threadId, text: 'error' });
+    await expect(b.done).resolves.toBe('error');
+    expect(ended).toEqual([
+      { threadId, runId: a.runId, outcome: 'done', status: 'done' },
+      { threadId, runId: b.runId, outcome: 'error', status: 'error' },
+    ]);
   });
 
   it('cancels a live run within the deadline and marks it cancelled', async () => {

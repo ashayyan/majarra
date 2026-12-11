@@ -22,6 +22,7 @@ export {
   MAX_CLIPBOARD_TEXT,
   RUN_EVENT_CHANNEL,
   THREAD_UPDATED_CHANNEL,
+  USAGE_UPDATED_CHANNEL,
   isIpcChannelName,
   isIpcPushChannelName,
   type IpcChannelName,
@@ -100,3 +101,25 @@ export {
   type SecretListResponse,
   type SecretPutResponse,
 } from './secret.js';
+
+export {
+  USAGE_CHANNELS,
+  USAGE_DAILY_MAX_DAYS,
+  USAGE_RECONCILIATIONS,
+  parseUsageUpdatedPayload,
+  usageDaySchema,
+  usageRequestSchemas,
+  usageResponseSchemas,
+  usageRunSchema,
+  usageTodaySchema,
+  type UsageChannel,
+  type UsageDailyResponse,
+  type UsageDay,
+  type UsageReconciliation,
+  type UsageRun,
+  type UsageRunsResponse,
+  type UsageToday,
+  type UsageTodayResponse,
+  type UsageUpdatedParseResult,
+  type UsageUpdatedPayload,
+} from './usage.js';

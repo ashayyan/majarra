@@ -349,6 +349,22 @@ describe('BackgroundQueue: ledger and budget', () => {
     ]);
   });
 
+  it('tells the ledger after each usage row it wrote (P1-B5), and a throwing hook changes nothing', async () => {
+    let told = 0;
+    const queue = makeQueue(bgEngine(), {
+      onUsage: () => {
+        told += 1;
+        expect(usage()).toHaveLength(told);
+        throw new Error('ledger down');
+      },
+    });
+    const id = seedThread('Hello there', 'Hi');
+    queue.enqueueTitle(id);
+    await queue.idle();
+    expect(told).toBe(1);
+    expect(titles).toHaveLength(1);
+  });
+
   it('keeps reply usage as purpose=foreground', async () => {
     const orch = new Orchestrator({ db, threads, engine: new FakeEngine(), onEvent: () => undefined });
     const threadId = threads.create({ title: 'x' }).id;

@@ -21,6 +21,9 @@ export const IPC_CHANNEL_NAMES = Object.freeze([
   'secret.delete',
   'secret.list',
   'secret.has',
+  'usage.today',
+  'usage.runs',
+  'usage.daily',
 ] as const);
 
 export type IpcChannelName = (typeof IPC_CHANNEL_NAMES)[number];
@@ -47,8 +50,18 @@ export const RUN_EVENT_CHANNEL = 'run.event';
  */
 export const THREAD_UPDATED_CHANNEL = 'thread.updated';
 
+/**
+ * Main pushes today's usage totals here after each rollup of the ledger (P1-B5), so the header
+ * can refresh. The preload exposes it as onUsageUpdated.
+ */
+export const USAGE_UPDATED_CHANNEL = 'usage.updated';
+
 /** Channels main pushes on. The renderer never invokes them. */
-export const IPC_PUSH_CHANNEL_NAMES = Object.freeze([RUN_EVENT_CHANNEL, THREAD_UPDATED_CHANNEL] as const);
+export const IPC_PUSH_CHANNEL_NAMES = Object.freeze([
+  RUN_EVENT_CHANNEL,
+  THREAD_UPDATED_CHANNEL,
+  USAGE_UPDATED_CHANNEL,
+] as const);
 
 export type IpcPushChannelName = (typeof IPC_PUSH_CHANNEL_NAMES)[number];
 

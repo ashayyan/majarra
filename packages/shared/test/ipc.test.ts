@@ -25,6 +25,9 @@ describe('IPC allowlist', () => {
         'thread.get',
         'thread.list',
         'thread.send',
+        'usage.daily',
+        'usage.runs',
+        'usage.today',
       ].sort(),
     );
   });

@@ -59,7 +59,28 @@ export interface MockBridgeOptions {
   locale?: Locale;
   /** Hold a channel's answer this long, in ms, to look at loading states on the dev page. */
   delayMs?: Partial<Record<BridgeChannel, number>>;
+  /** What usage.today answers (P1-B5). Default SAMPLE_USAGE_TODAY, the dev page's numbers. */
+  usageToday?: MockUsageToday;
 }
+
+/** The usage.today answer shape (usageTodaySchema in shared). */
+export interface MockUsageToday {
+  tokens: number;
+  costUsd: number;
+  backgroundCostUsd: number;
+  capUsd: number | null;
+}
+
+/**
+ * What the dev page's header shows today (UX-1 sample), now answered by usage.today so the plain
+ * Vite page runs the same path as Electron (P1-B5). SAMPLE_GALAXY.today shows the same numbers.
+ */
+export const SAMPLE_USAGE_TODAY: MockUsageToday = Object.freeze({
+  tokens: 12_400,
+  costUsd: 0.31,
+  backgroundCostUsd: 0.004,
+  capUsd: 2,
+});
 
 export interface MockDecision {
   approvalId: string;
@@ -76,6 +97,9 @@ export interface MockBridge extends MajarraBridge {
   /** Rename a stored thread and push thread.updated, as main does after a generated title. */
   renameThread(threadId: string, title: string): void;
   titleListenerCount(): number;
+  /** Push one raw usage.updated payload, as main would after a rollup (no checks: tests send bad ones too). */
+  emitUsageUpdated(payload: unknown): void;
+  usageListenerCount(): number;
   /** Every thread.send call, in order. */
   readonly sent: readonly { threadId: string; text: string }[];
   /** Every approval.decide call that was accepted, in order. With reply 'manual' every call is. */
@@ -166,6 +190,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   }
   const listeners = new Set<(payload: unknown) => void>();
   const titleListeners = new Set<(payload: unknown) => void>();
+  const usageListeners = new Set<(payload: unknown) => void>();
   const sent: { threadId: string; text: string }[] = [];
   const opened: string[] = [];
   const decisions: MockDecision[] = [];
@@ -277,6 +302,8 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     ok: false,
     error: { code: 'INVALID_PAYLOAD', message: `Invalid payload for ${channel}` },
   });
+
+  const badUsage = badSecret;
 
   const painted = new Set<string>();
   const invoke = async (channel: BridgeChannel, payload: unknown) => {
@@ -419,6 +446,22 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         if (!hasKeys(payload, [])) return badSecret(channel);
         return { ok: true, data: { labels: [...secretLabels].sort() } };
       }
+      // Usage ledger (P1-B5): the dev page's numbers today, no runs or days stored.
+      case 'usage.today':
+        if (!hasKeys(payload, [])) return badUsage(channel);
+        return { ok: true, data: { ...(options.usageToday ?? SAMPLE_USAGE_TODAY) } };
+      case 'usage.runs': {
+        const threadId = (payload as { threadId?: unknown } | null)?.threadId;
+        if (!hasKeys(payload, ['threadId']) || typeof threadId !== 'string') return badUsage(channel);
+        return { ok: true, data: { runs: [] } };
+      }
+      case 'usage.daily': {
+        const days = (payload as { days?: unknown } | null)?.days;
+        if (!hasKeys(payload, ['days']) || !Number.isInteger(days) || (days as number) < 1 || (days as number) > 90) {
+          return badUsage(channel);
+        }
+        return { ok: true, data: { days: [] } };
+      }
     }
   };
 
@@ -439,6 +482,16 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
       };
     },
     emitThreadUpdated,
+    onUsageUpdated(listener: (payload: unknown) => void) {
+      usageListeners.add(listener);
+      return () => {
+        usageListeners.delete(listener);
+      };
+    },
+    emitUsageUpdated(payload: unknown) {
+      for (const listener of [...usageListeners]) listener(payload);
+    },
+    usageListenerCount: () => usageListeners.size,
     renameThread(threadId: string, title: string) {
       const thread = threads.find((t) => t.id === threadId);
       if (thread) Object.assign(thread, { title });
@@ -475,5 +528,9 @@ export const SAMPLE_GALAXY: GalaxyView = Object.freeze({
   rooms: Object.freeze([
     { id: 'room-launch', name: 'غرفة الإطلاق', botIds: ['bot-researcher', 'bot-operator', 'bot-general'] },
   ] satisfies RoomView[]),
-  today: Object.freeze({ tokens: 12_400, costUsd: 0.31, capUsd: 2 }),
+  today: Object.freeze({
+    tokens: SAMPLE_USAGE_TODAY.tokens,
+    costUsd: SAMPLE_USAGE_TODAY.costUsd,
+    capUsd: SAMPLE_USAGE_TODAY.capUsd,
+  }),
 });

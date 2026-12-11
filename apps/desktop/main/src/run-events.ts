@@ -1,11 +1,14 @@
 import {
   RUN_EVENT_CHANNEL,
   THREAD_UPDATED_CHANNEL,
+  USAGE_UPDATED_CHANNEL,
   parseRunEventPayload,
   parseThreadUpdatedPayload,
+  parseUsageUpdatedPayload,
   type IpcIssue,
   type RunEventPayload,
   type ThreadUpdatedPayload,
+  type UsageUpdatedPayload,
 } from '@majarra/shared';
 
 /** The slice of Electron's WebContents this module needs. */
@@ -52,6 +55,24 @@ export function createThreadUpdatedSender(
       return;
     }
     pushToAll(getTargets(), THREAD_UPDATED_CHANNEL, parsed.payload);
+  };
+}
+
+/**
+ * Tell every live window today's usage totals after a ledger rollup (P1-B5), after the
+ * usage.updated schema check. The preload exposes it as onUsageUpdated.
+ */
+export function createUsageUpdatedSender(
+  getTargets: () => readonly PushTarget[],
+  options: RunEventSenderOptions = {},
+): (payload: UsageUpdatedPayload) => void {
+  return (payload) => {
+    const parsed = parseUsageUpdatedPayload(payload);
+    if (!parsed.ok) {
+      options.onDrop?.(parsed.issues);
+      return;
+    }
+    pushToAll(getTargets(), USAGE_UPDATED_CHANNEL, parsed.payload);
   };
 }
 

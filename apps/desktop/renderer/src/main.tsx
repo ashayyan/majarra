@@ -43,6 +43,10 @@ async function resolveBridge(): Promise<{ bridge: MajarraBridge | null; galaxy?:
         ...(fail === 'thread.get' || fail === 'thread.list' ? { fail: { [fail]: 'INTERNAL' } } : {}),
         // ?engine=missing shows the connect card (Claude Code not installed).
         ...(search.get('engine') === 'missing' ? { detect: { state: 'not_installed' as const } } : {}),
+        // ?galaxy=empty: the header reads usage.today too, so it answers zeros there.
+        ...(search.get('galaxy') === 'empty'
+          ? { usageToday: { tokens: 0, costUsd: 0, backgroundCostUsd: 0, capUsd: null } }
+          : {}),
       }),
       // ?galaxy=empty shows the no-bots state on the dev page.
       ...(search.get('galaxy') === 'empty' ? {} : { galaxy: mock.SAMPLE_GALAXY }),
