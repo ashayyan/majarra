@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { ThreadNotFoundError } from '../store/threads.js';
 import { RUN_COST_SQL, runCostFrom } from '../ledger/bot-budget.js';
-import { evidenceSchema, jobBlockSchema, type Evidence, type JobBlock, type JobPlan } from '@majarra/shared';
+import { APP_KEY, STEP_APPS_MAX, evidenceSchema, jobBlockSchema, type Evidence, type JobBlock, type JobPlan } from '@majarra/shared';
 
 export type JobStatus = 'planning' | 'running' | 'blocked' | 'done' | 'failed' | 'cancelled';
 export type JobItemStatus = 'open' | 'done' | 'failed';
@@ -16,6 +16,10 @@ export interface JobItem {
   readonly lastFailure: string | null;
   /** What the check found when it passed. */
   readonly proof: string | null;
+  /** P11-B8: the connected apps the step needs, as app keys. */
+  readonly needs: readonly string[];
+  /** P11-B8: the step books or buys something. */
+  readonly pays: boolean;
 }
 
 export interface Job {
@@ -62,7 +66,17 @@ interface ItemRow {
   attempts: number;
   last_failure: string | null;
   proof_json: string | null;
+  needs_json: string;
+  pays: number;
 }
+
+/** A stored needs list, kept only when every entry is still an app key. */
+const readNeeds = (text: string): string[] => {
+  const value = parseJson(text);
+  if (!Array.isArray(value)) return [];
+  const keys = value.filter((v): v is string => typeof v === 'string' && APP_KEY.test(v));
+  return [...new Set(keys)].slice(0, STEP_APPS_MAX);
+};
 
 const parseJson = (text: string): unknown => {
   try {
@@ -149,11 +163,36 @@ export class JobStore {
     try {
       this.#db.prepare('DELETE FROM goal_item WHERE job_id = ?').run(id);
       const insert = this.#db.prepare(
-        `INSERT INTO goal_item (job_id, position, title, evidence_json, status, updated_at) VALUES (?, ?, ?, ?, 'open', ?)`,
+        `INSERT INTO goal_item (job_id, position, title, evidence_json, needs_json, pays, status, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'open', ?)`,
       );
-      plan.forEach((item, position) => insert.run(id, position, item.title, JSON.stringify(item.evidence), at));
+      plan.forEach((item, position) =>
+        insert.run(id, position, item.title, JSON.stringify(item.evidence), JSON.stringify([...new Set(item.needs ?? [])]), item.pays === true ? 1 : 0, at),
+      );
       this.#db.prepare("UPDATE goal_job SET status = 'running', updated_at = ? WHERE id = ?").run(at, id);
       this.#db.exec('COMMIT');
+    } catch (error) {
+      this.#db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+
+  /**
+   * P11-B8: drops the checklist so the next turn plans again (the apps it needed stayed missing).
+   * Only an unworked plan is dropped: no item has been tried yet.
+   */
+  clearPlan(id: string): boolean {
+    const at = this.#stamp();
+    this.#db.exec('BEGIN');
+    try {
+      const tried = this.#db.prepare("SELECT 1 FROM goal_item WHERE job_id = ? AND (attempts > 0 OR status <> 'open') LIMIT 1").get(id);
+      if (tried) {
+        this.#db.exec('ROLLBACK');
+        return false;
+      }
+      this.#db.prepare('DELETE FROM goal_item WHERE job_id = ?').run(id);
+      this.#db.prepare("UPDATE goal_job SET status = 'planning', plan_attempts = 0, updated_at = ? WHERE id = ? AND status = 'running'").run(at, id);
+      this.#db.exec('COMMIT');
+      return true;
     } catch (error) {
       this.#db.exec('ROLLBACK');
       throw error;
@@ -230,7 +269,7 @@ export class JobStore {
   #toJob(row: JobRow): Job {
     const items = (
       this.#db
-        .prepare('SELECT position, title, evidence_json, status, attempts, last_failure, proof_json FROM goal_item WHERE job_id = ? ORDER BY position')
+        .prepare('SELECT position, title, evidence_json, status, attempts, last_failure, proof_json, needs_json, pays FROM goal_item WHERE job_id = ? ORDER BY position')
         .all(row.id) as unknown as ItemRow[]
     ).flatMap((r): JobItem[] => {
       const evidence = evidenceSchema.safeParse(parseJson(r.evidence_json));
@@ -245,6 +284,8 @@ export class JobStore {
           attempts: r.attempts,
           lastFailure: r.last_failure,
           proof: typeof proof?.detail === 'string' ? proof.detail : null,
+          needs: readNeeds(r.needs_json),
+          pays: r.pays === 1,
         },
       ];
     });

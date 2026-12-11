@@ -98,6 +98,12 @@ function JobItem({ job, item, index }: { job: JobView; item: JobItemView; index:
         <p className="job-item-evidence">
           <Slotted template={t(EVIDENCE_COPY[item.evidence.kind])} slot="value" value={evidence} ltr />
         </p>
+        {item.needs.length > 0 && (
+          <p className="job-item-needs">
+            <Slotted template={t('jobItemNeeds')} slot="value" value={item.needs.join(', ')} ltr />
+          </p>
+        )}
+        {item.pays && <p className="job-item-pays">{t('jobItemPays')}</p>}
         {item.status === 'done' && item.proof && (
           <p className="job-item-proof">
             <Slotted template={t('jobProof')} slot="value" value={item.proof} />
@@ -121,21 +127,47 @@ const BLOCK_LINE: Partial<Record<JobBlock['kind'], MessageKey>> = {
   payment: 'jobBlockPayment',
   captcha: 'jobBlockCaptcha',
   stuck: 'jobBlockStuck',
+  connect: 'jobBlockConnect',
 };
 
 /** Kinds where the step was the person's to do elsewhere: Continue alone is the answer. */
-const answerOptional = (kind: JobBlock['kind']) => kind === 'login' || kind === 'payment' || kind === 'captcha' || kind === 'cap';
+const answerOptional = (kind: JobBlock['kind']) => kind === 'login' || kind === 'payment' || kind === 'captcha' || kind === 'cap' || kind === 'connect';
+
+const isApproval = (block: JobBlock): block is JobBlock & { kind: 'run_check' | 'purchase' } => block.kind === 'run_check' || block.kind === 'purchase';
+
+/** The words of a yes-or-no question, per kind. */
+const APPROVAL_COPY = {
+  run_check: {
+    line: 'jobRunCheckLine',
+    shown: 'jobRunCheckRuns',
+    allow: 'jobRunCheckAllow',
+    refuse: 'jobRunCheckRefuse',
+    allowText: 'jobRunCheckAllowText',
+    refuseText: 'jobRunCheckRefuseText',
+  },
+  purchase: {
+    line: 'jobPurchaseLine',
+    shown: 'jobPurchaseShown',
+    allow: 'jobPurchaseAllow',
+    refuse: 'jobPurchaseRefuse',
+    allowText: 'jobPurchaseAllowText',
+    refuseText: 'jobPurchaseRefuseText',
+  },
+} as const satisfies Record<string, Record<string, MessageKey>>;
 
 /**
- * A `run_check` block: the job's check would run a workspace script on the person's computer.
- * The script is shown exactly as it would run, and only "Run it" lets it run.
+ * A yes-or-no block. `run_check`: the job's check would run a workspace script on the person's
+ * computer, shown exactly as it would run, and only "Run it" lets it run. `purchase` (P11-B8): a
+ * step that books or buys, with what the bot got ready; only "Approve purchase" lets it through.
  */
-function RunCheckQuestion({ block, state }: { block: JobBlock; state: JobState }) {
+function ApprovalQuestion({ block, state }: { block: JobBlock & { kind: 'run_check' | 'purchase' }; state: JobState }) {
   const t = useT();
   const id = useId();
+  const copy = APPROVAL_COPY[block.kind];
+  const code = block.kind === 'run_check';
   const reply = (approve: boolean) => {
     if (state.busy) return;
-    void state.answer(t(approve ? 'jobRunCheckAllowText' : 'jobRunCheckRefuseText'), undefined, approve);
+    void state.answer(t(approve ? copy.allowText : copy.refuseText), undefined, approve);
   };
   return (
     <section className="job-ask" aria-labelledby={`${id}-h`}>
@@ -145,21 +177,27 @@ function RunCheckQuestion({ block, state }: { block: JobBlock; state: JobState }
       <p className="job-ask-question">
         <bdi>{block.question}</bdi>
       </p>
-      <p className="job-ask-line">{t('jobRunCheckLine')}</p>
+      <p className="job-ask-line">{t(copy.line)}</p>
       {block.prepared && (
         <div className="job-prepared">
-          <p className="field-label">{t('jobRunCheckRuns')}</p>
-          <pre className="job-prepared-text job-prepared-code" dir="ltr">
-            {block.prepared}
-          </pre>
+          <p className="field-label">{t(copy.shown)}</p>
+          {code ? (
+            <pre className="job-prepared-text job-prepared-code" dir="ltr">
+              {block.prepared}
+            </pre>
+          ) : (
+            <p className="job-prepared-text" dir="auto">
+              {block.prepared}
+            </p>
+          )}
         </div>
       )}
       <div className="job-actions">
         <button type="button" className="btn btn-primary" aria-disabled={state.busy} onClick={() => reply(true)}>
-          {t('jobRunCheckAllow')}
+          {t(copy.allow)}
         </button>
         <button type="button" className="btn" aria-disabled={state.busy} onClick={() => reply(false)}>
-          {t('jobRunCheckRefuse')}
+          {t(copy.refuse)}
         </button>
       </div>
     </section>
@@ -424,8 +462,8 @@ export function JobPanel({ state, formOpen, onFormClose, draft }: JobPanelProps)
         </ol>
       )}
       {job.status === 'blocked' && job.block && (
-        job.block.kind === 'run_check' ? (
-          <RunCheckQuestion key={`${job.id}:run_check:${job.block.position ?? ''}:${job.block.prepared ?? ''}`} block={job.block} state={state} />
+        isApproval(job.block) ? (
+          <ApprovalQuestion key={`${job.id}:${job.block.kind}:${job.block.position ?? ''}:${job.block.prepared ?? ''}`} block={job.block} state={state} />
         ) : (
           <JobQuestion key={`${job.id}:${job.block.kind}:${job.block.position ?? ''}:${job.block.question}`} job={job} block={job.block} state={state} />
         )

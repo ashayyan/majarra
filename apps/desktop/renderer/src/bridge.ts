@@ -352,8 +352,12 @@ export const JOB_DETAIL_MAX = 500;
 export const JOB_CHECK_NAME = /^[a-z][a-z0-9-]{0,39}$/;
 export const JOB_STATUSES = Object.freeze(['planning', 'running', 'blocked', 'done', 'failed', 'cancelled'] as const);
 export const JOB_ITEM_STATUSES = Object.freeze(['open', 'done', 'failed'] as const);
-/** Why a job waits on the person. `cap`, `stuck` and `run_check` are the runner's own. */
-export const JOB_BLOCK_KINDS = Object.freeze(['login', 'payment', 'captcha', 'decision', 'cap', 'stuck', 'run_check'] as const);
+/** Why a job waits on the person. `cap`, `stuck`, `run_check`, `connect` and `purchase` are the runner's own. */
+export const JOB_BLOCK_KINDS = Object.freeze(['login', 'payment', 'captcha', 'decision', 'cap', 'stuck', 'run_check', 'connect', 'purchase'] as const);
+/** An app a step needs, as steps name it (APP_KEY in shared, P11-B8). */
+export const JOB_APP_KEY = /^[a-z0-9][a-z0-9-]{0,39}$/;
+export const JOB_STEP_APPS_MAX = 8;
+export const JOB_CONNECT_APPS_MAX = 20;
 /** Why job.start was refused (JOB_ERROR_CODES in shared). */
 export const JOB_ERROR_CODES = Object.freeze(['JOB_OPEN'] as const);
 export type JobStatus = (typeof JOB_STATUSES)[number];
@@ -375,6 +379,8 @@ export interface JobBlock {
   prepared?: string;
   /** The item it stopped at, when there is one. */
   position?: number;
+  /** A `connect` block's missing apps (P11-B8). */
+  apps?: string[];
 }
 
 /** Same shape as JobItemView in @majarra/shared. Titles, failures and proofs are bot text: shown as is. */
@@ -386,6 +392,10 @@ export interface JobItemView {
   attempts: number;
   lastFailure: string | null;
   proof: string | null;
+  /** The apps the step needs (P11-B8). */
+  needs: string[];
+  /** The step books or buys something (P11-B8). */
+  pays: boolean;
 }
 
 /** Same shape as JobView in @majarra/shared (job.start, job.get and the job.updated push). */
