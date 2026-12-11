@@ -90,3 +90,12 @@ messages: each turn ends with a `result` line and the process stays alive waitin
   but is written once, as the first user message of a new process, so it never changes a cached prefix: later turns
   append after it. Model, tools and MCP config are adapter options today, so changing them means a new adapter and so
   new processes; the old adapter's sessions end by idle close or `closeAll`.
+- OTel (P0-B6): the loopback OTLP receiver issues one bearer token per process, not per run, because the token goes
+  into the process's environment at spawn and a warm process serves many runs. The adapter tells the receiver which
+  run the process is serving at the start of each turn, and the token is revoked when the process exits. Claude Code
+  exports cumulative counters on a timer (we set 2 s), so a datapoint goes to the run the process is serving when it
+  arrives, or to its last run once that turn has ended. A turn's last increment can therefore land on the next turn
+  of the same thread if that turn starts within one export interval, and an increment not yet exported when a process
+  is killed (kill switch, cancel timeout) is lost. Per-run OTel cost is approximate by up to one interval; the exact
+  per-turn tokens stay the stream-json `result` rows, and the ledger (P1-B5) compares the two instead of adding them.
+  The token is never in argv, so it is not part of the cache fingerprint and a new process gets a new token.

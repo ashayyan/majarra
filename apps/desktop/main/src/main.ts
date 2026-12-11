@@ -18,8 +18,10 @@ import {
   detectInstalledClaude,
   resolveClaudeCommand,
   startMcpBridge,
+  startOtlpReceiver,
   systemResolveDeps,
   type McpBridge,
+  type OtlpReceiver,
 } from '@majarra/core';
 import { BACKGROUND_CLAUDE_MODEL, createBackgroundClaudeEngine, createClaudeEngine } from './claude-engine.js';
 import { registerClipboardHandler } from './clipboard.js';
@@ -161,6 +163,15 @@ if (!app.requestSingleInstanceLock()) {
         log({ event: 'mcp-bridge-failed' });
       }
     }
+    // Claude Code's OTel cost and token counters land in usage_event as source 'otel' (P0-B6).
+    let otlp: OtlpReceiver | null = null;
+    if (!__MAJARRA_E2E__) {
+      try {
+        otlp = await startOtlpReceiver({ db: store.db, log: (entry) => log({ ...entry }) });
+      } catch {
+        log({ event: 'otlp-receiver-failed' });
+      }
+    }
     const workDir = path.join(app.getPath('userData'), 'workspace');
     try {
       mkdirSync(workDir, { recursive: true });
@@ -191,6 +202,7 @@ if (!app.requestSingleInstanceLock()) {
             // Without the bridge Claude still runs, just with no MCP servers at all.
             mcpConfig: bridge?.mcpConfig() ?? '{"mcpServers":{}}',
             cwd: workDir,
+            ...(otlp !== null && { telemetry: otlp }),
           }),
       onEvent: createRunEventSender(windows, {
         onDrop: (issues) => log({ event: 'run-event-dropped', issues }),
@@ -210,6 +222,7 @@ if (!app.requestSingleInstanceLock()) {
     app.on('will-quit', () => {
       unregisterKillSwitch();
       orchestrator.abortAll();
+      void otlp?.close();
       store.close();
       void bridge?.close();
     });

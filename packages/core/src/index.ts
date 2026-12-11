@@ -11,6 +11,16 @@ export {
 } from './engines/claude/claude-adapter.js';
 export { RECOVERY_BUDGET_CHARS, buildRecoveryPrompt } from './engines/recovery-prompt.js';
 export { buildClaudeArgs, type ClaudeArgsOptions } from './engines/claude/claude-args.js';
+export { CLAUDE_METRIC_EXPORT_INTERVAL_MS, claudeTelemetryEnv } from './engines/claude/claude-telemetry.js';
+export {
+  OTLP_MAX_BODY_BYTES,
+  startOtlpReceiver,
+  type OtlpLogEntry,
+  type OtlpReceiver,
+  type OtlpReceiverOptions,
+  type TelemetryLease,
+  type TelemetrySink,
+} from './telemetry/otlp-receiver.js';
 export { detectClaudeCli, detectInstalledClaude, type DetectInstalledOptions } from './engines/claude/detect-claude.js';
 export {
   resolveClaudeCommand,

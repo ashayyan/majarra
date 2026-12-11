@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { EngineEvent } from '@majarra/shared';
-import { EngineInputError, type EngineAdapter } from '@majarra/core';
+import { EngineInputError, type EngineAdapter, type TelemetrySink } from '@majarra/core';
 import { CLAUDE_TOOLS, createClaudeEngine } from '../src/claude-engine.js';
 
 /** core's replay of recorded Claude Code streams, spoken over the real stdio protocol. */
@@ -106,6 +106,21 @@ describe('createClaudeEngine (P1-B6b)', () => {
     const second = await collect(engine.start({ runId: 'r2', threadId: 't1', prompt: 'plain' }, new AbortController().signal));
     expect(first[0]).toMatchObject({ type: 'error', code: 'ENGINE_CRASHED' });
     expect(second.at(-1)).toMatchObject({ type: 'result', status: 'completed' });
+  });
+
+  it('gives each CLI process a telemetry lease and tells it the run (P0-B6)', async () => {
+    const runs: (string | null)[] = [];
+    let leases = 0;
+    const telemetry: TelemetrySink = {
+      lease: () => {
+        leases += 1;
+        return { endpoint: 'http://127.0.0.1:9', token: 't', setRun: (r) => runs.push(r), revoke: () => undefined };
+      },
+    };
+    const engine = make({ resolve: () => replay, mcpConfig: MCP, telemetry });
+    await collect(engine.start({ runId: 'r1', threadId: 't1', prompt: 'plain' }, new AbortController().signal));
+    expect(leases).toBe(1);
+    expect(runs).toEqual(['r1']);
   });
 
   it('keeps one warm CLI per thread: the 2nd message goes to the same process (P1.5-B1)', async () => {

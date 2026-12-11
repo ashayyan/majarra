@@ -16,7 +16,9 @@ import {
   type EngineWarmRequest,
 } from '../types.js';
 import { buildRecoveryPrompt } from '../recovery-prompt.js';
+import type { TelemetryLease, TelemetrySink } from '../../telemetry/otlp-receiver.js';
 import { buildClaudeArgs } from './claude-args.js';
+import { claudeTelemetryEnv } from './claude-telemetry.js';
 import { detectClaudeCli } from './detect-claude.js';
 import { ClaudeStreamMapper, type PendingApproval } from './stream-mapper.js';
 
@@ -47,6 +49,11 @@ export interface ClaudeAdapterOptions {
   readonly env?: Readonly<Record<string, string>>;
   /** Default: the system clock. */
   readonly clock?: SessionClock;
+  /**
+   * Loopback OTLP receiver (P0-B6). Each process gets a lease of its own: its endpoint and token
+   * go into that process's environment only, and its metrics go to the run it is serving.
+   */
+  readonly telemetry?: TelemetrySink;
 }
 
 /** A warm session with no turn for this long is closed (ADR 0001 §5). */
@@ -140,6 +147,8 @@ interface Session {
    * so the next turn's cost is its total minus this; a new process starts at 0.
    */
   costBaselineUsd: number;
+  /** This process's OTel token (P0-B6); revoked once the process is gone. */
+  readonly lease: TelemetryLease | null;
 }
 
 const isShellShim = (command: string): boolean => /\.(cmd|bat)$/i.test(command);
@@ -350,16 +359,23 @@ export class ClaudeAdapter implements EngineAdapter {
   }
 
   #spawn(threadId: string, argv: readonly string[], fingerprint: string): Session {
-    const { command, commandPrefixArgs = [], cwd } = this.#options;
-    const child = spawn(command, [...commandPrefixArgs, ...argv], {
-      stdio: ['pipe', 'pipe', 'pipe'],
-      shell: false,
-      windowsHide: true,
-      // Own process group on POSIX so cancel can kill the whole tree; Windows uses taskkill /T.
-      detached: process.platform !== 'win32',
-      env: this.#env(),
-      ...(cwd !== undefined && { cwd }),
-    });
+    const { command, commandPrefixArgs = [], cwd, telemetry } = this.#options;
+    const lease = telemetry?.lease() ?? null;
+    let child: ChildProcessWithoutNullStreams;
+    try {
+      child = spawn(command, [...commandPrefixArgs, ...argv], {
+        stdio: ['pipe', 'pipe', 'pipe'],
+        shell: false,
+        windowsHide: true,
+        // Own process group on POSIX so cancel can kill the whole tree; Windows uses taskkill /T.
+        detached: process.platform !== 'win32',
+        env: lease ? { ...this.#env(), ...claudeTelemetryEnv(lease) } : this.#env(),
+        ...(cwd !== undefined && { cwd }),
+      });
+    } catch (error) {
+      lease?.revoke();
+      throw error;
+    }
     let markLoaded = (): void => undefined;
     const loaded = new Promise<void>((resolve) => (markLoaded = resolve));
     const session: Session = {
@@ -374,12 +390,15 @@ export class ClaudeAdapter implements EngineAdapter {
       closed: false,
       closing: false,
       costBaselineUsd: 0,
+      lease,
     };
     // Process events go to whichever turn is running; between turns there is no one to tell.
     let started = false;
     child.once('spawn', () => (started = true));
     child.on('error', () => {
       markLoaded();
+      // Never started: no exit will follow, so the token goes now.
+      if (!started) lease?.revoke();
       // A running turn reports it and drops the session; a prewarmed one is dropped here.
       if (session.turn) session.turn.inbox.push({ kind: 'spawn_error', started });
       else this.#drop(session);
@@ -398,6 +417,8 @@ export class ClaudeAdapter implements EngineAdapter {
     };
     child.on('exit', () => {
       markLoaded();
+      // The CLI flushes its last export before it exits; nothing more may come with this token.
+      lease?.revoke();
       this.#drop(session);
       this.#closing.delete(session);
       // Whatever it started dies with it, so nothing holds stdout open.
@@ -538,6 +559,8 @@ export class ClaudeAdapter implements EngineAdapter {
     const content =
       session.turns === 0 ? buildRecoveryPrompt(request.history ?? [], request.prompt) : request.prompt;
     session.turns += 1;
+    // OTel datapoints from this process now belong to this run, until its next turn starts.
+    session.lease?.setRun(runId);
     if (session.idleTimer !== null) this.#clock.clearTimeout(session.idleTimer);
     session.idleTimer = null;
     const turn: Turn = { runId, inbox: new Inbox(), waiting: null };

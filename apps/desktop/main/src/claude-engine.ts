@@ -6,6 +6,7 @@ import {
   type EngineAdapter,
   type EngineRunRequest,
   type EngineWarmRequest,
+  type TelemetrySink,
 } from '@majarra/core';
 import type { EngineDetectResult, EngineEvent, EngineInput } from '@majarra/shared';
 
@@ -19,6 +20,8 @@ export interface ClaudeEngineOptions {
   readonly mcpConfig: string;
   readonly cwd?: string;
   readonly detect?: () => Promise<EngineDetectResult>;
+  /** Loopback OTLP receiver (P0-B6): each CLI process reports its cost and tokens there. */
+  readonly telemetry?: TelemetrySink;
 }
 
 /**
@@ -43,6 +46,7 @@ export function createClaudeEngine(options: ClaudeEngineOptions): EngineAdapter 
           mcpConfig: options.mcpConfig,
           tools: CLAUDE_TOOLS,
           ...(options.cwd !== undefined && { cwd: options.cwd }),
+          ...(options.telemetry !== undefined && { telemetry: options.telemetry }),
         }),
       };
       made.add(cached.adapter);

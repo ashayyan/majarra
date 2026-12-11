@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* global process, URL, setTimeout, setInterval */
+/* global process, URL, setTimeout, setInterval, fetch */
 /**
  * Stand-in for the `claude` binary in tests (P1-B2). It replays the recorded Claude Code
  * 2.1.337 streams in this folder over the same stdio protocol the real CLI uses:
@@ -26,6 +26,10 @@
  * Like Claude Code 2.1.345, it prints a few non-`system` state lines (`active_goal`,
  * `autocompact_state`) as soon as it has loaded, and its `system/init` line only once the first
  * user message arrives: nothing on stdin, no init.
+ * MAJARRA_REPLAY_ENV_LOG: append one line {"pid","env"} per process with its OTel variables (P0-B6).
+ * With CLAUDE_CODE_ENABLE_TELEMETRY=1 and an OTLP metrics endpoint in its environment it exports,
+ * like the real CLI's http/json exporter, cumulative `claude_code.cost.usage` and
+ * `claude_code.token.usage` after every turn, with the bearer header from OTEL_EXPORTER_OTLP_HEADERS.
  * MAJARRA_REPLAY_PIDFILE: write "<own pid>" there, plus " <grandchild pid>" in the stuck
  * scenario, so tests can prove a cancel kills the whole process tree.
  */
@@ -75,6 +79,12 @@ const json = (value) => out(JSON.stringify(value));
 
 if (process.env.MAJARRA_REPLAY_ARGV_LOG) {
   appendFileSync(process.env.MAJARRA_REPLAY_ARGV_LOG, `${JSON.stringify({ pid: process.pid, argv: args })}\n`);
+}
+if (process.env.MAJARRA_REPLAY_ENV_LOG) {
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(([k]) => k.startsWith('OTEL_') || k === 'CLAUDE_CODE_ENABLE_TELEMETRY'),
+  );
+  appendFileSync(process.env.MAJARRA_REPLAY_ENV_LOG, `${JSON.stringify({ pid: process.pid, env })}\n`);
 }
 // What 2.1.345 prints on load, before any input (no init yet). Shapes as observed, values made up.
 json({ type: 'active_goal', value: null, uuid: 'replay-goal', session_id: 'replay', written_at: 0 });
@@ -136,6 +146,54 @@ const interruptedResult = () =>
   json({ ...success, subtype: 'error_during_execution', is_error: true, result: '', usage: { input_tokens: 3, output_tokens: 1 } });
 
 const earlier = [];
+
+/** Cumulative counters for this process, as the CLI's OTel meter keeps them. */
+const otel = { cost: 0, input: 0, output: 0, startNs: `${Date.now()}000000` };
+async function exportMetrics() {
+  const url = process.env.OTEL_EXPORTER_OTLP_METRICS_ENDPOINT;
+  if (process.env.CLAUDE_CODE_ENABLE_TELEMETRY !== '1' || !url) return;
+  const headers = { 'content-type': 'application/json' };
+  for (const pair of (process.env.OTEL_EXPORTER_OTLP_HEADERS ?? '').split(',')) {
+    const at = pair.indexOf('=');
+    if (at > 0) headers[pair.slice(0, at).trim()] = decodeURIComponent(pair.slice(at + 1).trim());
+  }
+  otel.cost += success.total_cost_usd;
+  otel.input += success.usage.input_tokens;
+  otel.output += success.usage.output_tokens;
+  const model = 'claude-haiku-5-5';
+  const point = (value, attrs, int) => ({
+    attributes: Object.entries({ 'session.id': 'replay', model, ...attrs }).map(([key, v]) => ({ key, value: { stringValue: v } })),
+    startTimeUnixNano: otel.startNs,
+    timeUnixNano: `${Date.now()}000000`,
+    ...(int ? { asInt: String(value) } : { asDouble: value }),
+  });
+  const sum = (dataPoints) => ({ aggregationTemporality: 2, isMonotonic: true, dataPoints });
+  const body = {
+    resourceMetrics: [
+      {
+        resource: { attributes: [{ key: 'service.name', value: { stringValue: 'claude-code' } }] },
+        scopeMetrics: [
+          {
+            scope: { name: 'com.anthropic.claude_code' },
+            metrics: [
+              { name: 'claude_code.cost.usage', unit: 'USD', sum: sum([point(otel.cost, {})]) },
+              {
+                name: 'claude_code.token.usage',
+                unit: 'tokens',
+                sum: sum([point(otel.input, { type: 'input' }, true), point(otel.output, { type: 'output' }, true)]),
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  };
+  try {
+    await fetch(url, { method: 'POST', headers, body: JSON.stringify(body) });
+  } catch {
+    // Like the real exporter: a failed export is dropped, the turn is not.
+  }
+}
 
 async function play(content) {
   const scenario = content.split('\n').filter((l) => l.trim()).at(-1)?.trim() ?? '';
@@ -238,4 +296,5 @@ for (;;) {
   turn += 1;
   await play(content);
   earlier.push(content);
+  await exportMetrics();
 }

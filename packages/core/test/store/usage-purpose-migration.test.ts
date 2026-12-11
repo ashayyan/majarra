@@ -17,7 +17,7 @@ const insertUsage = (db: Db, id: string, purpose?: string): void => {
 
 describe('migration 3: usage purpose', () => {
   it('is registered as version 3', () => {
-    expect(MIGRATIONS.map((m) => [m.version, m.name])).toEqual([
+    expect(MIGRATIONS.slice(0, 3).map((m) => [m.version, m.name])).toEqual([
       [1, 'initial-schema'],
       [2, 'run-speed-telemetry'],
       [3, 'usage-purpose'],
@@ -42,16 +42,16 @@ describe('migration 3: usage purpose', () => {
     const db = openDatabase(':memory:');
     runMigrations(db, MIGRATIONS.slice(0, 2));
     insertUsage(db, 'old');
-    expect(runMigrations(db)).toEqual([3]);
+    expect(runMigrations(db, MIGRATIONS.slice(0, 3))).toEqual([3]);
     expect(db.prepare('SELECT id, purpose FROM usage_event').all()).toEqual([{ id: 'old', purpose: 'foreground' }]);
     db.close();
   });
 
   it('migrates down to v2 without the column, keeping the rows', () => {
     const db = openDatabase(':memory:');
-    runMigrations(db);
+    runMigrations(db, MIGRATIONS.slice(0, 3));
     insertUsage(db, 'x', 'background');
-    expect(migrateDown(db, 2)).toEqual([3]);
+    expect(migrateDown(db, 2, MIGRATIONS.slice(0, 3))).toEqual([3]);
     expect(currentVersion(db)).toBe(2);
     expect(columns(db)).not.toContain('purpose');
     expect(db.prepare('SELECT id FROM usage_event').all()).toEqual([{ id: 'x' }]);
