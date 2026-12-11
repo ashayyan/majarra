@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
+import { ThreadNotFoundError } from '../store/threads.js';
 import { RUN_COST_SQL, runCostFrom } from '../ledger/bot-budget.js';
 import { evidenceSchema, jobBlockSchema, type Evidence, type JobBlock, type JobPlan } from '@majarra/shared';
 
@@ -99,6 +100,7 @@ export class JobStore {
         .run(id, input.threadId, input.goal, input.budgetUsd ?? null, at, at);
     } catch (error) {
       if (error instanceof Error && /UNIQUE constraint failed: goal_job\.thread_id/.test(error.message)) throw new JobBusyError();
+      if (error instanceof Error && /FOREIGN KEY constraint failed/.test(error.message)) throw new ThreadNotFoundError();
       throw error;
     }
     return this.get(id) as Job;
@@ -123,6 +125,22 @@ export class JobStore {
       .prepare("SELECT * FROM goal_job WHERE thread_id = ? AND status IN ('planning', 'running', 'blocked')")
       .get(threadId) as JobRow | undefined;
     return row ? this.#toJob(row) : null;
+  }
+
+  /** The thread's newest job, finished or not (the job view shows the last one). */
+  latestFor(threadId: string): Job | null {
+    const row = this.#db
+      .prepare('SELECT * FROM goal_job WHERE thread_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1')
+      .get(threadId) as JobRow | undefined;
+    return row ? this.#toJob(row) : null;
+  }
+
+  /** Every unfinished job, blocked ones included (the kill switch stops them all). */
+  unfinished(): Job[] {
+    const rows = this.#db
+      .prepare("SELECT * FROM goal_job WHERE status IN ('planning', 'running', 'blocked') ORDER BY created_at, rowid")
+      .all() as unknown as JobRow[];
+    return rows.map((r) => this.#toJob(r));
   }
 
   setPlan(id: string, plan: JobPlan): void {
@@ -175,7 +193,7 @@ export class JobStore {
   }
 
   /** The person's reply to a block: the job goes back to work, a failed item gets a fresh try. */
-  answer(id: string, text: string): void {
+  answer(id: string, text: string, options: { readonly budgetUsd?: number | null } = {}): void {
     const at = this.#stamp();
     this.#db.exec('BEGIN');
     try {
@@ -187,6 +205,9 @@ export class JobStore {
           .run(at, id, position);
       }
       const next = job && job.items.length > 0 ? 'running' : 'planning';
+      if (options.budgetUsd !== undefined && job?.status === 'blocked') {
+        this.#db.prepare('UPDATE goal_job SET budget_usd = ? WHERE id = ?').run(options.budgetUsd, id);
+      }
       this.#db
         .prepare("UPDATE goal_job SET status = ?, block_json = NULL, answer = ?, plan_attempts = 0, updated_at = ? WHERE id = ? AND status = 'blocked'")
         .run(next, text.slice(0, 4000), at, id);

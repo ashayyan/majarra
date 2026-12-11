@@ -14,7 +14,7 @@ import { readSignal } from '../../src/jobs/job-protocol.js';
 import { JobRunner } from '../../src/jobs/job-runner.js';
 import { JobBusyError, type Job } from '../../src/jobs/job-store.js';
 import { Orchestrator } from '../../src/orchestrator/orchestrator.js';
-import { MIGRATIONS, ThreadStore, migrateDown, openDatabase, runMigrations } from '../../src/store/index.js';
+import { MIGRATIONS, ThreadNotFoundError, ThreadStore, migrateDown, openDatabase, runMigrations } from '../../src/store/index.js';
 
 type Reply = { readonly text: string; readonly costUsd?: number; readonly waitFor?: Promise<void> };
 type Handler = (prompt: string, turn: number) => Reply;
@@ -276,6 +276,63 @@ describe('JobRunner (P11-B1)', () => {
     await busy.done;
     await runner.idle();
     expect(runner.store.get(job.id)?.status).toBe('done');
+  });
+});
+
+describe('JobRunner in the app (P11-F1)', () => {
+  it('suspend() on quit keeps a job running for the next start, though its turn is cancelled', async () => {
+    const engine = new ScriptEngine((prompt) =>
+      stepOf(prompt) === null ? { text: fence('plan', [{ title: 'x', evidence: { kind: 'file', path: 'x.txt' } }]) } : { text: '', waitFor: new Promise(() => undefined) },
+    );
+    const orchestrator = new Orchestrator({ db, threads, engine, onEvent: () => undefined });
+    const runner = new JobRunner({ db, orchestrator, checker: new EvidenceChecker({ workspaceDirs: [work] }) });
+    const job = runner.start({ threadId, goal: 'quit mid-turn' });
+    while (engine.prompts.length < 2) await new Promise((r) => setTimeout(r, 5));
+    runner.suspend();
+    orchestrator.abortAll();
+    await runner.idle();
+    expect(runner.store.get(job.id)?.status).toBe('running');
+    // Nothing starts again in this process.
+    expect(runner.resume()).toBe(1);
+    await runner.idle();
+    expect(engine.prompts).toHaveLength(2);
+  });
+
+  it('cancelAll stops planning, running and blocked jobs; latestFor shows the newest job', async () => {
+    const t2 = threads.create({ title: 'two' }).id;
+    const engine = new ScriptEngine((prompt) =>
+      /blocked please/.test(prompt) ? { text: fence('blocked', { kind: 'login', question: 'Sign in to the registrar?' }) } : { text: '', waitFor: new Promise(() => undefined) },
+    );
+    const { runner } = setup(engine);
+    const a = runner.start({ threadId, goal: 'blocked please' });
+    const b = runner.start({ threadId: t2, goal: 'hang' });
+    while (runner.store.get(a.id)?.status !== 'blocked') await new Promise((r) => setTimeout(r, 5));
+    expect(runner.cancelAll()).toBe(2);
+    await runner.idle();
+    expect([runner.store.get(a.id)?.status, runner.store.get(b.id)?.status]).toEqual(['cancelled', 'cancelled']);
+    expect(runner.cancelAll()).toBe(0);
+    const c = runner.start({ threadId, goal: 'newer' });
+    expect(runner.store.latestFor(threadId)?.id).toBe(c.id);
+    expect(runner.store.latestFor(t2)?.id).toBe(b.id);
+    runner.cancelAll();
+    await runner.idle();
+  });
+
+  it('an answer can set a new budget; a missing thread is ThreadNotFoundError', async () => {
+    const engine = new ScriptEngine((prompt) =>
+      stepOf(prompt) === null
+        ? { text: fence('plan', [{ title: 'x', evidence: { kind: 'file', path: 'never.txt' } }]), costUsd: 0.05 }
+        : { text: DONE, costUsd: 0.05 },
+    );
+    const { runner } = setup(engine, { maxAttempts: 10 });
+    const job = runner.start({ threadId, goal: 'spend', budgetUsd: 0.05 });
+    await runner.idle();
+    expect(runner.store.get(job.id)).toMatchObject({ status: 'blocked', block: { kind: 'cap' } });
+    expect(runner.answer(job.id, 'Go on', { budgetUsd: 0.12 })).toBe(true);
+    await runner.idle();
+    // Two more turns fit (0.05 + 0.05 + 0.05 >= 0.12 stops before the fourth).
+    expect(runner.store.get(job.id)).toMatchObject({ status: 'blocked', block: { kind: 'cap' }, budgetUsd: 0.12, spentUsd: 0.15 });
+    expect(() => runner.start({ threadId: '00000000-0000-4000-8000-00000000ffff', goal: 'x' })).toThrow(ThreadNotFoundError);
   });
 });
 

@@ -1,0 +1,41 @@
+/** P11-F1: the job view crosses main → renderer only through these strict schemas. */
+import { describe, expect, it } from 'vitest';
+import { jobRequestSchemas, jobViewSchema, parseJobUpdatedPayload } from '../src/index.js';
+
+const VIEW = {
+  id: 'j1',
+  threadId: 't1',
+  goal: 'Build me a website',
+  status: 'blocked',
+  budgetUsd: 5,
+  block: { kind: 'payment', question: 'Buy example.com for $12?', prepared: 'Cart ready.', position: 1 },
+  items: [
+    { position: 0, title: 'Home page', evidence: { kind: 'file', path: 'site/index.html' }, status: 'done', attempts: 1, lastFailure: null, proof: 'site/index.html, 120 bytes' },
+    { position: 1, title: 'Buy the domain', evidence: { kind: 'url', url: 'https://example.com/' }, status: 'open', attempts: 0, lastFailure: null, proof: null },
+  ],
+  spentUsd: 0.42,
+  createdAt: '2026-12-11T10:00:00Z',
+  updatedAt: '2026-12-11T10:05:00Z',
+};
+
+describe('job view (P11-F1)', () => {
+  it('accepts a full view and refuses extra fields anywhere', () => {
+    expect(parseJobUpdatedPayload(VIEW)).toEqual({ ok: true, payload: VIEW });
+    expect(jobViewSchema.safeParse({ ...VIEW, answer: 'secret' }).success).toBe(false);
+    expect(jobViewSchema.safeParse({ ...VIEW, block: { ...VIEW.block, cardNumber: '4242' } }).success).toBe(false);
+    expect(jobViewSchema.safeParse({ ...VIEW, items: [{ ...VIEW.items[0], command: 'rm -rf' }] }).success).toBe(false);
+    const dropped = parseJobUpdatedPayload({ ...VIEW, status: 'paused' });
+    expect(dropped.ok).toBe(false);
+    if (!dropped.ok) expect(dropped.issues[0]?.path).toBe('status');
+  });
+
+  it('bounds the requests: goal, answer, budget', () => {
+    const start = jobRequestSchemas['job.start'];
+    const THREAD = '3f2504e0-4f89-41d3-9a0c-0305e82c3301';
+    expect(start.parse({ threadId: THREAD, goal: '  Build it  ' }).goal).toBe('Build it');
+    expect(start.safeParse({ threadId: THREAD, goal: 'x', budgetUsd: -1 }).success).toBe(false);
+    const answer = jobRequestSchemas['job.answer'];
+    expect(answer.safeParse({ jobId: 'j', text: 'yes', budgetUsd: null }).success).toBe(true);
+    expect(answer.safeParse({ jobId: 'j', text: 'yes', budgetUsd: 2000 }).success).toBe(false);
+  });
+});

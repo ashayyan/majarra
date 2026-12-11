@@ -10,6 +10,7 @@ import {
   type BotErrorCode,
   type RoomErrorCode,
   type RoutineErrorCode,
+  type JobErrorCode,
   parseIpcRequest,
   type IpcChannel,
   type IpcIssue,
@@ -34,6 +35,7 @@ export type IpcResponseErrorCode =
   | CapReachedCode
   | RoomErrorCode
   | RoutineErrorCode
+  | JobErrorCode
   | 'INTERNAL';
 
 export type IpcResponse =
@@ -139,6 +141,18 @@ const ROUTINE_RULE_MESSAGES: Record<RoutineErrorCode, string> = {
   SCHEDULE_OUT_OF_RANGE: 'The schedule is out of range',
 };
 
+/** Thrown by job.start when the thread already has an unfinished job (P11-F1). */
+export class JobRuleError extends Error {
+  constructor(readonly code: JobErrorCode) {
+    super(code);
+    this.name = 'JobRuleError';
+  }
+}
+
+const JOB_RULE_MESSAGES: Record<JobErrorCode, string> = {
+  JOB_OPEN: 'This thread already has an unfinished job',
+};
+
 /** Thrown by stub handlers whose feature has not landed yet. */
 export class NotImplementedError extends Error {
   constructor(channel: string) {
@@ -201,6 +215,9 @@ export function createIpcDispatcher(handlers: IpcHandlers, options: DispatcherOp
       }
       if (error instanceof RoutineRuleError) {
         return { ok: false, error: { code: error.code, message: ROUTINE_RULE_MESSAGES[error.code] } };
+      }
+      if (error instanceof JobRuleError) {
+        return { ok: false, error: { code: error.code, message: JOB_RULE_MESSAGES[error.code] } };
       }
       if (error instanceof SecretUnavailableError) {
         return {

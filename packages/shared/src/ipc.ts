@@ -5,6 +5,7 @@ import { memoryRequestSchemas } from './memory.js';
 import { botRequestSchemas } from './bot.js';
 import { roomRequestSchemas } from './room.js';
 import { routineRequestSchemas } from './routine.js';
+import { jobRequestSchemas } from './job.js';
 import { secretRequestSchemas } from './secret.js';
 import { localeSchema, onboardingStateSchema } from './settings.js';
 import { usageRequestSchemas } from './usage.js';
@@ -89,6 +90,8 @@ export const ipcRequestSchemas = {
   ...auditRequestSchemas,
   // Routines (P5-B1): CRUD, run now, and one-sentence schedule parsing (Arabic or English).
   ...routineRequestSchemas,
+  // Goal mode (P11-B1, P11-F1): start a job on a thread, read it, answer its question, stop it.
+  ...jobRequestSchemas,
 } as const satisfies Record<IpcChannelName, z.ZodType>;
 
 // Fails to compile if a schema exists for a name that channels.ts does not list.

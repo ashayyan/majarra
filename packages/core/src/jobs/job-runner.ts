@@ -58,6 +58,7 @@ export class JobRunner {
   readonly #sleep: (ms: number) => Promise<void>;
   readonly #onChange: JobRunnerOptions['onChange'];
   readonly #loops = new Map<string, Promise<void>>();
+  #suspended = false;
 
   constructor(options: JobRunnerOptions) {
     this.#db = options.db;
@@ -93,10 +94,13 @@ export class JobRunner {
     return jobs.length;
   }
 
-  /** The person's answer to a blocked job; the next turn gets it. False when the job is not blocked. */
-  answer(jobId: string, text: string): boolean {
+  /**
+   * The person's answer to a blocked job; the next turn gets it. False when the job is not blocked.
+   * A new budget (USD, or null for none) answers a `cap` block; without it the job asks again.
+   */
+  answer(jobId: string, text: string, options: { readonly budgetUsd?: number | null } = {}): boolean {
     if (this.#store.get(jobId)?.status !== 'blocked') return false;
-    this.#store.answer(jobId, text);
+    this.#store.answer(jobId, text, options);
     this.#changed(jobId);
     this.#kick(jobId);
     return true;
@@ -112,13 +116,31 @@ export class JobRunner {
     return true;
   }
 
+  /**
+   * Kill switch (P1-B7): stops every unfinished job, blocked ones too, so no job starts a new turn
+   * after the person stopped everything. Returns how many it stopped.
+   */
+  cancelAll(): number {
+    let stopped = 0;
+    for (const job of this.#store.unfinished()) if (this.cancel(job.id)) stopped += 1;
+    return stopped;
+  }
+
+  /**
+   * App quit: no job changes state from here on, so a turn the quit cancels does not cancel its
+   * job. Jobs keep their last state in the database and resume() carries them on next start.
+   */
+  suspend(): void {
+    this.#suspended = true;
+  }
+
   /** Settles once no job loop is running (tests, app quit). */
   async idle(): Promise<void> {
     while (this.#loops.size > 0) await Promise.all([...this.#loops.values()]);
   }
 
   #kick(jobId: string): void {
-    if (this.#loops.has(jobId)) return;
+    if (this.#suspended || this.#loops.has(jobId)) return;
     const loop = this.#loop(jobId)
       .catch(() => {
         // The store failed (or closed on quit): the job keeps its last state and resume() retries it.
@@ -129,6 +151,7 @@ export class JobRunner {
 
   async #loop(jobId: string): Promise<void> {
     for (;;) {
+      if (this.#suspended) return;
       const job = this.#store.get(jobId);
       if (!job || (job.status !== 'planning' && job.status !== 'running')) return;
       if (job.budgetUsd !== null && job.spentUsd >= job.budgetUsd) {
@@ -226,6 +249,7 @@ export class JobRunner {
       this.#store.linkRun(job.id, started.runId, position);
       if (job.answer !== null) this.#store.clearAnswer(job.id);
       const outcome = await started.done;
+      if (this.#suspended) return null;
       const reply = (
         this.#db
           .prepare("SELECT text FROM message WHERE run_id = ? AND role = 'assistant' ORDER BY created_at, rowid")
