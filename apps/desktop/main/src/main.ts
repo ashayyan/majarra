@@ -53,6 +53,7 @@ import { createWindowOpenHandler } from './external-links.js';
 import { createE2eEngine, createE2ePaintDelay } from './fake-script.js';
 import { createDefaultHandlers, toJobView } from './handlers.js';
 import { createConnectionService } from './connections.js';
+import { createCatalogueService } from './catalogue.js';
 import { createStopAll, registerKillSwitch } from './kill-switch.js';
 import { createAuditSaver } from './audit-export.js';
 import { createJobAlerter } from './job-alerts.js';
@@ -216,6 +217,8 @@ if (!app.requestSingleInstanceLock()) {
     // P6-B2: connector sign-ins, encrypted with the same OS cipher in their own tables.
     connectionStore = new ConnectionStore({ db: store.db, cipher: createSafeStorageCipher() });
     const connections = createConnectionService({ store: connectionStore, openExternal: (url) => shell.openExternal(url) });
+    // P11-B3: the connector catalogue, kept on the device and refreshed from the official MCP registry.
+    const catalogue = createCatalogueService({ db: store.db });
     // P4-B3: append-only audit log of tool calls, decisions, stops, secret and team changes.
     // P4-F1: each entry, once stored, is pushed on audit.appended for the logbook's live feed.
     const audit = new AuditLog({
@@ -456,6 +459,7 @@ if (!app.requestSingleInstanceLock()) {
       // Jobs keep their state for the next start; the turns abortAll cancels do not cancel them.
       jobs.suspend();
       connections.abort();
+      catalogue.abort();
       orchestrator.abortAll();
       void otlp?.close();
       store.close();
@@ -508,6 +512,8 @@ if (!app.requestSingleInstanceLock()) {
           },
           // P6-B2: connector sign-ins in the person's browser; tokens stay in main, encrypted.
           connections,
+          // P11-B3: search the connector catalogue on the device; refresh it from the registry.
+          catalogue,
         }),
       ),
       isTrustedSender,

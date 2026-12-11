@@ -192,6 +192,7 @@ export {
   CatalogueError,
   VETTED,
   mergeCatalogue,
+  readRegistryChange,
   readRegistryPage,
   trustsHints,
   vettedFor,
@@ -199,8 +200,16 @@ export {
   type CatalogueEntry,
   type CatalogueErrorCode,
   type CatalogueTier,
+  type RegistryChange,
 } from './mcp/catalogue/catalogue.js';
-export { REGISTRY_BASE_URL, RegistryClient, type RegistryListOptions } from './mcp/catalogue/registry-client.js';
+export { REGISTRY_BASE_URL, RegistryClient, type RegistryChanges, type RegistryListOptions } from './mcp/catalogue/registry-client.js';
+export {
+  CATALOGUE_PAGE_MAX,
+  CATALOGUE_QUERY_MAX,
+  CatalogueStore,
+  type CatalogueSearch,
+  type CatalogueStatus,
+} from './mcp/catalogue/catalogue-store.js';
 export {
   BACKGROUND_DAILY_CAP_USD,
   BACKGROUND_JOB_TIMEOUT_MS,

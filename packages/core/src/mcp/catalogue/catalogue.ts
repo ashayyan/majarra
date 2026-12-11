@@ -164,19 +164,23 @@ function record(value: unknown): Record<string, unknown> | null {
   return typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
 }
 
+/** What one registry item means for a copy of the catalogue: keep this entry, or drop that name. */
+export type RegistryChange = { readonly upsert: CatalogueEntry } | { readonly remove: string };
+
 /**
- * One registry list item as a catalogue entry, or null when it is not one we can connect:
- * not the latest active version, no Streamable HTTP address on https, or a malformed name.
+ * One registry list item as a change, or null when it says nothing about the latest version.
+ * The latest active version with a Streamable HTTP address on https is an upsert; the latest
+ * version of a server that was deprecated or deleted, or no longer has such an address, removes it.
  * A vetted server keeps Majarra's own words and category; the registry's text is not used for it.
  */
-export function readRegistryItem(raw: unknown): CatalogueEntry | null {
+export function readRegistryChange(raw: unknown): RegistryChange | null {
   const item = record(raw);
   const server = record(item?.['server']);
   const meta = record(record(item?.['_meta'])?.['io.modelcontextprotocol.registry/official']);
-  if (!server || !meta) return null;
-  if (meta['status'] !== 'active' || meta['isLatest'] !== true) return null;
+  if (!server || !meta || meta['isLatest'] !== true) return null;
   const name = server['name'];
   if (typeof name !== 'string' || name.length > NAME_MAX || !NAME.test(name)) return null;
+  if (meta['status'] !== 'active') return { remove: name };
   const remotes = Array.isArray(server['remotes']) ? server['remotes'] : [];
   let url: string | null = null;
   for (const remote of remotes) {
@@ -185,25 +189,35 @@ export function readRegistryItem(raw: unknown): CatalogueEntry | null {
     url = safeHttpsUrl(r['url']);
     if (url !== null) break;
   }
-  if (url === null) return null;
+  if (url === null) return { remove: name };
   const vetted = vettedFor(url);
-  if (vetted && vetted.id === name) return vetted;
+  if (vetted && vetted.id === name) return { upsert: vetted };
   const title = plainText(server['title'], CATALOGUE_TITLE_MAX) || plainText(name.split('/')[1], CATALOGUE_TITLE_MAX);
   return {
-    id: name,
-    title,
-    description: plainText(server['description'], CATALOGUE_DESCRIPTION_MAX),
-    url,
-    tier: 'community',
-    category: 'other',
-    websiteUrl: safeHttpsUrl(server['websiteUrl']),
-    ownDomain: ownsHost(name, url),
+    upsert: {
+      id: name,
+      title,
+      description: plainText(server['description'], CATALOGUE_DESCRIPTION_MAX),
+      url,
+      tier: 'community',
+      category: 'other',
+      websiteUrl: safeHttpsUrl(server['websiteUrl']),
+      ownDomain: ownsHost(name, url),
+    },
   };
+}
+
+/** One registry list item as a catalogue entry, or null when it is not one we can connect. */
+export function readRegistryItem(raw: unknown): CatalogueEntry | null {
+  const change = readRegistryChange(raw);
+  return change && 'upsert' in change ? change.upsert : null;
 }
 
 /** A registry list page: its connectable entries and the cursor for the next page. */
 export interface RegistryPage {
   readonly entries: readonly CatalogueEntry[];
+  /** Names whose latest version can no longer be connected (deprecated, deleted, no https address). */
+  readonly removed: readonly string[];
   readonly nextCursor: string | null;
   /** Items the page listed that we could not use (old versions, stdio only, malformed). */
   readonly skipped: number;
@@ -214,13 +228,15 @@ export function readRegistryPage(raw: unknown): RegistryPage {
   const servers = Array.isArray(page?.['servers']) ? (page['servers'] as unknown[]) : null;
   if (!servers) throw new CatalogueError('BAD_RESPONSE');
   const entries: CatalogueEntry[] = [];
+  const removed: string[] = [];
   for (const item of servers) {
-    const entry = readRegistryItem(item);
-    if (entry) entries.push(entry);
+    const change = readRegistryChange(item);
+    if (change && 'upsert' in change) entries.push(change.upsert);
+    else if (change) removed.push(change.remove);
   }
   const cursor = record(page?.['metadata'])?.['nextCursor'];
   const nextCursor = typeof cursor === 'string' && cursor.length > 0 && cursor.length <= 400 ? cursor : null;
-  return { entries, nextCursor, skipped: servers.length - entries.length };
+  return { entries, removed, nextCursor, skipped: servers.length - entries.length };
 }
 
 export type CatalogueErrorCode = 'UNAVAILABLE' | 'BAD_RESPONSE' | 'TOO_LARGE' | 'TIMEOUT';

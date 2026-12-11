@@ -7,6 +7,7 @@ import { roomRequestSchemas } from './room.js';
 import { routineRequestSchemas } from './routine.js';
 import { jobRequestSchemas } from './job.js';
 import { connectionRequestSchemas } from './connection.js';
+import { catalogueRequestSchemas } from './catalogue.js';
 import { secretRequestSchemas } from './secret.js';
 import { localeSchema, onboardingStateSchema } from './settings.js';
 import { usageRequestSchemas } from './usage.js';
@@ -95,6 +96,8 @@ export const ipcRequestSchemas = {
   ...jobRequestSchemas,
   // Connector sign-ins (P6-B2): list, connect in the person's browser, revoke one or all.
   ...connectionRequestSchemas,
+  // Connector catalogue (P11-B3, P11-F3): search the copy on the device, refresh it from the registry.
+  ...catalogueRequestSchemas,
 } as const satisfies Record<IpcChannelName, z.ZodType>;
 
 // Fails to compile if a schema exists for a name that channels.ts does not list.

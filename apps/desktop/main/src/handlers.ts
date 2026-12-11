@@ -66,12 +66,15 @@ import {
   type UsageRun,
   connectionViewSchema,
   type ConnectionView,
+  catalogueEntryViewSchema,
+  type CatalogueEntryView,
 } from '@majarra/shared';
 import {
   BotRuleError,
   BudgetReachedError,
   CapReachedError,
   BusyError,
+  CatalogueRuleError,
   ConnectionRuleError,
   JobRuleError,
   NotFoundError,
@@ -90,6 +93,7 @@ export {
   BudgetReachedError,
   BusyError,
   CapReachedError,
+  CatalogueRuleError,
   ConnectionRuleError,
   JobRuleError,
   NotFoundError,
@@ -177,6 +181,8 @@ export interface HandlerContext {
   jobs?: JobsForIpc;
   /** Connector sign-ins (P6-B2). Without it, connection.* answer NOT_IMPLEMENTED. */
   connections?: ConnectionsForIpc;
+  /** The connector catalogue (P11-B3). Without it, catalogue.* answer NOT_IMPLEMENTED. */
+  catalogue?: CatalogueForIpc;
 }
 
 /**
@@ -867,6 +873,55 @@ function connectionHandlers(
   };
 }
 
+export interface CatalogueStatusForIpc {
+  readonly count: number;
+  readonly syncedAt: string | null;
+  readonly fullAt: string | null;
+}
+
+export interface CatalogueForIpc {
+  search(input: { query?: string | undefined; offset?: number | undefined; limit?: number | undefined }): {
+    readonly entries: readonly unknown[];
+    readonly total: number;
+    readonly status: CatalogueStatusForIpc;
+  };
+  refresh(): Promise<CatalogueStatusForIpc>;
+}
+
+const statusView = (s: CatalogueStatusForIpc) => ({ count: s.count, syncedAt: s.syncedAt, fullAt: s.fullAt });
+
+function catalogueHandlers(
+  catalogue: CatalogueForIpc | undefined,
+  notYet: (channel: string) => () => Promise<never>,
+): Pick<IpcHandlers, 'catalogue.search' | 'catalogue.refresh'> {
+  if (!catalogue) return { 'catalogue.search': notYet('catalogue.search'), 'catalogue.refresh': notYet('catalogue.refresh') };
+  return {
+    'catalogue.search': async (input) => {
+      const found = catalogue.search(input);
+      // Only fields the schema knows cross; an entry that does not fit it is left out.
+      const entries = found.entries.flatMap((e): CatalogueEntryView[] => {
+        const parsed = catalogueEntryViewSchema.safeParse(pickEntry(e));
+        return parsed.success ? [parsed.data] : [];
+      });
+      return { entries, total: found.total, status: statusView(found.status) };
+    },
+    'catalogue.refresh': async () => {
+      try {
+        return statusView(await catalogue.refresh());
+      } catch {
+        // CatalogueError codes (offline, slow, too large, bad answer) and anything else from below.
+        throw new CatalogueRuleError('CATALOGUE_UNAVAILABLE');
+      }
+    },
+  };
+}
+
+function pickEntry(raw: unknown): unknown {
+  if (typeof raw !== 'object' || raw === null) return raw;
+  const e = raw as Record<string, unknown>;
+  return { id: e.id, title: e.title, description: e.description, url: e.url, tier: e.tier, category: e.category, websiteUrl: e.websiteUrl, ownDomain: e.ownDomain };
+}
+
 /** Only state and version cross to the renderer, whatever the detector returned. */
 function safeDetectResult(raw: EngineDetectResult): EngineDetectResult {
   const parsed = engineDetectSchema.safeParse({ state: raw.state, version: raw.version });
@@ -947,6 +1002,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   const routine = routineHandlers(ctx, notYet);
   const job = jobHandlers(ctx.jobs, notYet);
   const connection = connectionHandlers(ctx.connections, ctx.audit, notYet);
+  const catalogue = catalogueHandlers(ctx.catalogue, notYet);
 
   const threads = ctx.threads;
   if (!threads) {
@@ -960,6 +1016,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       ...routine,
       ...job,
       ...connection,
+      ...catalogue,
       'app.ping': ping,
       'engine.detect': detect,
       'settings.getLocale': getLocale,
@@ -1029,6 +1086,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     ...routine,
     ...job,
     ...connection,
+    ...catalogue,
     'app.ping': ping,
     'engine.detect': detect,
     'settings.getLocale': getLocale,

@@ -3,6 +3,7 @@ import { IPC_CHANNELS } from '@majarra/shared';
 import {
   BotRuleError,
   BusyError,
+  CatalogueRuleError,
   ConnectionRuleError,
   JobRuleError,
   NotFoundError,
@@ -113,6 +114,10 @@ function makeHandlers(): IpcHandlers {
     }),
     'connection.revoke': vi.fn(async () => ({ revoked: false })),
     'connection.revokeAll': vi.fn(async () => ({ revoked: 0 })),
+    'catalogue.search': vi.fn(async () => ({ entries: [], total: 0, status: { count: 0, syncedAt: null, fullAt: null } })),
+    'catalogue.refresh': vi.fn(async () => {
+      throw new CatalogueRuleError('CATALOGUE_UNAVAILABLE');
+    }),
   };
 }
 

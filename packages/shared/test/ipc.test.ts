@@ -23,6 +23,8 @@ describe('IPC allowlist', () => {
         'connection.list',
         'connection.revoke',
         'connection.revokeAll',
+        'catalogue.refresh',
+        'catalogue.search',
         'job.answer',
         'job.cancel',
         'job.get',

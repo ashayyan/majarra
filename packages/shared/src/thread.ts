@@ -12,6 +12,7 @@ import type {
 import type { EngineDetectResult } from './engine.js';
 import type { JobAnswerResponse, JobCancelResponse, JobView } from './job.js';
 import type { ConnectionListResponse, ConnectionRevokeAllResponse, ConnectionRevokeResponse, ConnectionView } from './connection.js';
+import type { CatalogueRefreshResponse, CatalogueSearchResponse } from './catalogue.js';
 import type { ApprovalListPendingResponse } from './approval.js';
 import type {
   SecretDeleteResponse,
@@ -152,4 +153,6 @@ export interface IpcResponses {
   'connection.connect': ConnectionView;
   'connection.revoke': ConnectionRevokeResponse;
   'connection.revokeAll': ConnectionRevokeAllResponse;
+  'catalogue.search': CatalogueSearchResponse;
+  'catalogue.refresh': CatalogueRefreshResponse;
 }

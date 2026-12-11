@@ -12,6 +12,7 @@ import {
   type RoutineErrorCode,
   type JobErrorCode,
   type ConnectionErrorCode,
+  type CatalogueErrorCode,
   parseIpcRequest,
   type IpcChannel,
   type IpcIssue,
@@ -38,6 +39,7 @@ export type IpcResponseErrorCode =
   | RoutineErrorCode
   | JobErrorCode
   | ConnectionErrorCode
+  | CatalogueErrorCode
   | 'INTERNAL';
 
 export type IpcResponse =
@@ -171,6 +173,18 @@ const CONNECTION_RULE_MESSAGES: Record<ConnectionErrorCode, string> = {
   CONNECT_FAILED: 'The server could not be reached or answered wrongly',
 };
 
+/** Thrown by catalogue.refresh when the registry could not be read (P11-B3). Carries a code only. */
+export class CatalogueRuleError extends Error {
+  constructor(readonly code: CatalogueErrorCode) {
+    super(code);
+    this.name = 'CatalogueRuleError';
+  }
+}
+
+const CATALOGUE_RULE_MESSAGES: Record<CatalogueErrorCode, string> = {
+  CATALOGUE_UNAVAILABLE: 'The connector list could not be read just now',
+};
+
 /** Thrown by stub handlers whose feature has not landed yet. */
 export class NotImplementedError extends Error {
   constructor(channel: string) {
@@ -239,6 +253,9 @@ export function createIpcDispatcher(handlers: IpcHandlers, options: DispatcherOp
       }
       if (error instanceof ConnectionRuleError) {
         return { ok: false, error: { code: error.code, message: CONNECTION_RULE_MESSAGES[error.code] } };
+      }
+      if (error instanceof CatalogueRuleError) {
+        return { ok: false, error: { code: error.code, message: CATALOGUE_RULE_MESSAGES[error.code] } };
       }
       if (error instanceof SecretUnavailableError) {
         return {

@@ -134,6 +134,8 @@ describe('mock bridge', () => {
       'connection.connect',
       'connection.revoke',
       'connection.revokeAll',
+      'catalogue.search',
+      'catalogue.refresh',
     ]);
   });
 
