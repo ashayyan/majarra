@@ -1,6 +1,6 @@
 import { beforeEach, afterEach, describe, expect, it } from 'vitest';
 import type { DatabaseSync } from 'node:sqlite';
-import { openDatabase, runMigrations } from '../../src/store/index.js';
+import { MIGRATIONS, openDatabase, runMigrations } from '../../src/store/index.js';
 
 let db: DatabaseSync;
 const now = '2026-12-10T09:00:00.000Z';
@@ -52,7 +52,13 @@ describe('schema v1', () => {
     ).toThrow(/FOREIGN KEY/);
   });
 
+  // Migration memory-store (P2-B3) rebuilds memory; its own test covers the new table.
+  const beforeMemoryStore = MIGRATIONS.slice(0, MIGRATIONS.findIndex((m) => m.name === 'memory-store'));
+
   it('ties memory scope to bot_id', () => {
+    db.close();
+    db = openDatabase(':memory:');
+    runMigrations(db, beforeMemoryStore);
     const insert = db.prepare('INSERT INTO memory (id, scope, bot_id, text, created_at) VALUES (?, ?, ?, ?, ?)');
     insert.run('m-user', 'user', null, 'يفضّل الردود القصيرة', now);
     expect(() => insert.run('m-bad-scope', 'team', null, 'x', now)).toThrow(/CHECK/);
@@ -60,6 +66,9 @@ describe('schema v1', () => {
   });
 
   it('keeps memory_fts in sync with memory, Arabic included', () => {
+    db.close();
+    db = openDatabase(':memory:');
+    runMigrations(db, beforeMemoryStore);
     const insert = db.prepare('INSERT INTO memory (id, scope, text, created_at) VALUES (?, ?, ?, ?)');
     insert.run('m1', 'user', 'يفضّل الردود القصيرة', now);
     insert.run('m2', 'user', 'lives in Riyadh', now);

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { MAX_CLIPBOARD_TEXT, type IpcChannelName } from './channels.js';
+import { memoryRequestSchemas } from './memory.js';
 import { secretRequestSchemas } from './secret.js';
 import { localeSchema } from './settings.js';
 import { usageRequestSchemas } from './usage.js';
@@ -56,6 +57,8 @@ export const ipcRequestSchemas = {
   ...secretRequestSchemas,
   // Usage ledger (P1-B5): today's totals, per-run usage of a thread, and a per-day series.
   ...usageRequestSchemas,
+  // Memory (P2-B3): list, add, edit (supersede) and forget facts, per user or bot scope.
+  ...memoryRequestSchemas,
 } as const satisfies Record<IpcChannelName, z.ZodType>;
 
 // Fails to compile if a schema exists for a name that channels.ts does not list.

@@ -30,11 +30,33 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'usage.today',
   'usage.runs',
   'usage.daily',
+  'memory.list',
+  'memory.add',
+  'memory.update',
+  'memory.forget',
 ] as const);
 
 /** Mirrors SECRET_LABEL_PATTERN and MAX_SECRET_VALUE_BYTES in packages/shared/src/secret.ts. */
 export const SECRET_LABEL_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 export const MAX_SECRET_VALUE_BYTES = 8192;
+
+/** Mirrors MEMORY_TEXT_MAX in packages/shared/src/memory.ts: longest fact, after trimming. */
+export const MEMORY_TEXT_MAX = 500;
+
+/** Same shape as memoryFactSchema in @majarra/shared (P2-B3). */
+export interface MemoryFact {
+  id: string;
+  scope: 'user' | 'bot';
+  /** Set for scope 'bot' only. */
+  botId: string | null;
+  text: string;
+  /** 'user': typed in the memory panel. 'extracted': learned from a run (runId). */
+  source: 'user' | 'extracted';
+  runId: string | null;
+  createdAt: string;
+  /** The fact that replaced this one after an edit; null while current. */
+  supersededBy: string | null;
+}
 
 export type BridgeChannel = (typeof BRIDGE_CHANNELS)[number];
 
@@ -85,6 +107,17 @@ export interface BridgeRequests {
   'usage.runs': { threadId: string };
   /** The last `days` local days (1..90), oldest first. Resolves { days }. */
   'usage.daily': { days: number };
+  /**
+   * Memory (P2-B3): one scope's facts, newest first; botId with scope 'bot' only.
+   * includeSuperseded adds edited-away versions (audit). Resolves { facts: MemoryFact[] }.
+   */
+  'memory.list': { scope: 'user'; includeSuperseded?: boolean } | { scope: 'bot'; botId: string; includeSuperseded?: boolean };
+  /** Add a fact the person typed (1..500 chars, trimmed). Resolves { fact }; unknown bot is NOT_FOUND. */
+  'memory.add': { scope: 'user'; text: string } | { scope: 'bot'; botId: string; text: string };
+  /** Edit = supersede: resolves { fact } (the new one); the old one is kept, hidden. Unknown id is NOT_FOUND. */
+  'memory.update': { id: string; text: string };
+  /** Privacy: delete the fact and its earlier versions. Resolves { forgotten }. */
+  'memory.forget': { id: string };
 }
 
 /** Same shape as PendingApproval in @majarra/shared: the approval_request fields a card shows. */

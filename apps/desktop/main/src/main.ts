@@ -14,6 +14,7 @@ import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import {
   BackgroundQueue,
+  MemoryStore,
   Orchestrator,
   SecretStore,
   UsageLedger,
@@ -261,6 +262,8 @@ if (!app.requestSingleInstanceLock()) {
           secrets: new SecretStore({ db: store.db, cipher: createSafeStorageCipher() }),
           // P1-B5: today's totals, per-run usage and the day series, from the ledger.
           usage: ledger,
+          // P2-B3: memory facts for the memory panel; prompts get them with P2-B4.
+          memory: new MemoryStore(store.db),
         }),
       ),
       isTrustedSender,

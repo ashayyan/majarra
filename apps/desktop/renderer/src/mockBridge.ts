@@ -1,9 +1,11 @@
 import {
   BRIDGE_CHANNELS,
   MAX_SECRET_VALUE_BYTES,
+  MEMORY_TEXT_MAX,
   SECRET_LABEL_PATTERN,
   type BridgeChannel,
   type MajarraBridge,
+  type MemoryFact,
   type PendingApproval,
   type ThreadSummary,
 } from './bridge';
@@ -61,7 +63,55 @@ export interface MockBridgeOptions {
   delayMs?: Partial<Record<BridgeChannel, number>>;
   /** What usage.today answers (P1-B5). Default SAMPLE_USAGE_TODAY, the dev page's numbers. */
   usageToday?: MockUsageToday;
+  /** Facts memory.list starts with (P2-B3). Default SAMPLE_MEMORY. */
+  memory?: readonly MockMemoryFact[];
 }
+
+export type MockMemoryFact = MemoryFact;
+
+/** Sample memory facts for the dev page and tests (P2-B3): user and bot scope, Arabic and English. */
+export const SAMPLE_MEMORY: readonly MockMemoryFact[] = Object.freeze([
+  {
+    id: '7a2d4c1e-0b3f-4e5a-8c6d-1e2f3a4b5c01',
+    scope: 'user',
+    botId: null,
+    text: 'يفضّل الردود القصيرة باللغة العربية',
+    source: 'user',
+    runId: null,
+    createdAt: '2026-12-10T08:00:00.000Z',
+    supersededBy: null,
+  },
+  {
+    id: '7a2d4c1e-0b3f-4e5a-8c6d-1e2f3a4b5c02',
+    scope: 'user',
+    botId: null,
+    text: 'Works in Riyadh time (UTC+3); weekend is Friday and Saturday',
+    source: 'user',
+    runId: null,
+    createdAt: '2026-12-09T08:00:00.000Z',
+    supersededBy: null,
+  },
+  {
+    id: '7a2d4c1e-0b3f-4e5a-8c6d-1e2f3a4b5c03',
+    scope: 'bot',
+    botId: 'bot-researcher',
+    text: 'Cite sources with links; prefer primary sources over blogs',
+    source: 'extracted',
+    runId: 'run-sample-1',
+    createdAt: '2026-12-10T07:00:00.000Z',
+    supersededBy: null,
+  },
+  {
+    id: '7a2d4c1e-0b3f-4e5a-8c6d-1e2f3a4b5c04',
+    scope: 'bot',
+    botId: 'bot-operator',
+    text: 'مجلد العمل الافتراضي هو المستندات\\Majarra',
+    source: 'user',
+    runId: null,
+    createdAt: '2026-12-08T07:00:00.000Z',
+    supersededBy: null,
+  },
+] satisfies MockMemoryFact[]);
 
 /** The usage.today answer shape (usageTodaySchema in shared). */
 export interface MockUsageToday {
@@ -305,6 +355,38 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
 
   const badUsage = badSecret;
 
+  // Memory (P2-B3): newest first, like main. Edits supersede; forget drops earlier versions too.
+  const memory: MockMemoryFact[] = (options.memory ?? SAMPLE_MEMORY).map((f) => ({ ...f }));
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const isBotId = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 128;
+  const isFactText = (v: unknown): v is string =>
+    typeof v === 'string' && v.trim().length > 0 && v.trim().length <= MEMORY_TEXT_MAX;
+  const isFactId = (v: unknown): v is string => typeof v === 'string' && UUID.test(v);
+  /** The scope part of a memory request, or null when it is off-shape; `extra` are the other keys. */
+  const memoryScope = (payload: unknown, extra: readonly string[], optional: readonly string[] = []) => {
+    const p = (payload ?? {}) as Record<string, unknown>;
+    const present = optional.filter((k) => Object.hasOwn(p, k));
+    if (p.scope === 'user' && hasKeys(payload, ['scope', ...extra, ...present])) return { scope: 'user' as const, botId: null };
+    if (p.scope === 'bot' && hasKeys(payload, ['scope', 'botId', ...extra, ...present]) && isBotId(p.botId)) {
+      return { scope: 'bot' as const, botId: p.botId };
+    }
+    return null;
+  };
+  const newFact = (scope: { scope: 'user' | 'bot'; botId: string | null }, text: string): MockMemoryFact => {
+    const fact: MockMemoryFact = {
+      id: crypto.randomUUID(),
+      ...scope,
+      text: text.trim(),
+      source: 'user',
+      runId: null,
+      createdAt: now(),
+      supersededBy: null,
+    };
+    memory.unshift(fact);
+    return fact;
+  };
+  const notFound = { ok: false, error: { code: 'NOT_FOUND', message: 'Not found' } };
+
   const painted = new Set<string>();
   const invoke = async (channel: BridgeChannel, payload: unknown) => {
     if (!(BRIDGE_CHANNELS as readonly string[]).includes(channel)) {
@@ -461,6 +543,47 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
           return badUsage(channel);
         }
         return { ok: true, data: { days: [] } };
+      }
+      case 'memory.list': {
+        const scope = memoryScope(payload, [], ['includeSuperseded']);
+        const include = (payload as { includeSuperseded?: unknown } | null)?.includeSuperseded;
+        if (!scope || (include !== undefined && typeof include !== 'boolean')) return badSecret(channel);
+        const facts = memory.filter(
+          (f) => f.scope === scope.scope && f.botId === scope.botId && (include === true || f.supersededBy === null),
+        );
+        return { ok: true, data: { facts: facts.map((f) => ({ ...f })) } };
+      }
+      case 'memory.add': {
+        const scope = memoryScope(payload, ['text']);
+        const text = (payload as { text?: unknown } | null)?.text;
+        if (!scope || !isFactText(text)) return badSecret(channel);
+        return { ok: true, data: { fact: { ...newFact(scope, text) } } };
+      }
+      case 'memory.update': {
+        const p = (payload ?? {}) as { id?: unknown; text?: unknown };
+        if (!hasKeys(payload, ['id', 'text']) || !isFactId(p.id) || !isFactText(p.text)) return badSecret(channel);
+        const old = memory.find((f) => f.id === p.id && f.supersededBy === null);
+        if (!old) return notFound;
+        const fact = newFact({ scope: old.scope, botId: old.botId }, p.text);
+        old.supersededBy = fact.id;
+        return { ok: true, data: { fact: { ...fact } } };
+      }
+      case 'memory.forget': {
+        const id = (payload as { id?: unknown } | null)?.id;
+        if (!hasKeys(payload, ['id']) || !isFactId(id)) return badSecret(channel);
+        const doomed = new Set([id]);
+        for (let grew = true; grew; ) {
+          grew = false;
+          for (const f of memory) {
+            if (f.supersededBy !== null && doomed.has(f.supersededBy) && !doomed.has(f.id)) {
+              doomed.add(f.id);
+              grew = true;
+            }
+          }
+        }
+        const before = memory.length;
+        memory.splice(0, memory.length, ...memory.filter((f) => !doomed.has(f.id)));
+        return { ok: true, data: { forgotten: memory.length < before } };
       }
     }
   };

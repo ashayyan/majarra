@@ -81,6 +81,23 @@ export {
 } from './background/background-queue.js';
 export * from './store/index.js';
 export {
+  MEMORY_BLOCK_MAX_CHARS,
+  MEMORY_RETRIEVE_LIMIT,
+  MEMORY_RETRIEVE_MAX,
+  MEMORY_TEXT_MAX,
+  MemoryNotFoundError,
+  MemoryStore,
+  normalizeForSearch,
+  renderMemoryBlock,
+  type MemoryAddInput,
+  type MemoryBlock,
+  type MemoryFact,
+  type MemoryScope,
+  type MemoryScopeRef,
+  type MemorySource,
+  type MemoryStoreOptions,
+} from './memory/memory-store.js';
+export {
   RECONCILE_TOLERANCE,
   UsageLedger,
   localDay,

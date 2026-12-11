@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { BRIDGE_CHANNELS, getBridge, listThreads, type MajarraBridge } from '../src/bridge';
-import { createMockBridge, SAMPLE_THREADS } from '../src/mockBridge';
+import { BRIDGE_CHANNELS, getBridge, listThreads, type BridgeRequests, type MajarraBridge } from '../src/bridge';
+import { createMockBridge, SAMPLE_MEMORY, SAMPLE_THREADS, type MockMemoryFact } from '../src/mockBridge';
 
 const bridgeReturning = (value: unknown): MajarraBridge => ({
   channels: BRIDGE_CHANNELS,
@@ -59,7 +59,7 @@ describe('getBridge', () => {
 });
 
 describe('mock bridge', () => {
-  it('exposes the same twenty-one channels as the preload', () => {
+  it('exposes the same twenty-five channels as the preload', () => {
     expect([...createMockBridge().channels]).toEqual([
       'app.ping',
       'engine.detect',
@@ -82,7 +82,63 @@ describe('mock bridge', () => {
       'usage.today',
       'usage.runs',
       'usage.daily',
+      'memory.list',
+      'memory.add',
+      'memory.update',
+      'memory.forget',
     ]);
+  });
+
+  it('memory.* list sample facts, add, edit (supersede) and forget, like main (P2-B3)', async () => {
+    const bridge = createMockBridge();
+    const list = async (payload: BridgeRequests['memory.list']) =>
+      ((await bridge.invoke('memory.list', payload)) as { data: { facts: MockMemoryFact[] } }).data.facts;
+
+    const user = await list({ scope: 'user' });
+    expect(user.map((f) => f.text)).toEqual(SAMPLE_MEMORY.filter((f) => f.scope === 'user').map((f) => f.text));
+    expect(user.some((f) => /[\u0600-\u06FF]/.test(f.text))).toBe(true);
+    expect(user.some((f) => /^[\x20-\x7E]+$/.test(f.text))).toBe(true);
+    expect((await list({ scope: 'bot', botId: 'bot-researcher' })).length).toBeGreaterThan(0);
+
+    const added = (await bridge.invoke('memory.add', { scope: 'user', text: '  يحب الشاي  ' })) as {
+      ok: true;
+      data: { fact: MockMemoryFact };
+    };
+    expect(added.data.fact).toMatchObject({ scope: 'user', botId: null, text: 'يحب الشاي', source: 'user' });
+    expect((await list({ scope: 'user' }))[0]?.id).toBe(added.data.fact.id);
+
+    const edited = (await bridge.invoke('memory.update', { id: added.data.fact.id, text: 'يحب القهوة' })) as {
+      data: { fact: MockMemoryFact };
+    };
+    expect((await list({ scope: 'user' })).map((f) => f.text)).not.toContain('يحب الشاي');
+    expect((await list({ scope: 'user', includeSuperseded: true })).find((f) => f.id === added.data.fact.id)).toMatchObject({
+      supersededBy: edited.data.fact.id,
+    });
+
+    await expect(bridge.invoke('memory.forget', { id: edited.data.fact.id })).resolves.toEqual({
+      ok: true,
+      data: { forgotten: true },
+    });
+    const all = await list({ scope: 'user', includeSuperseded: true });
+    expect(all.map((f) => f.id)).not.toContain(added.data.fact.id);
+    expect(all.map((f) => f.id)).not.toContain(edited.data.fact.id);
+
+    await expect(
+      bridge.invoke('memory.update', { id: added.data.fact.id, text: 'x' }),
+    ).resolves.toMatchObject({ ok: false, error: { code: 'NOT_FOUND' } });
+    for (const [channel, payload] of [
+      ['memory.list', { scope: 'bot' }],
+      ['memory.list', { scope: 'user', botId: 'bot-researcher' }],
+      ['memory.add', { scope: 'user', text: '   ' }],
+      ['memory.add', { scope: 'user', text: 'x'.repeat(501) }],
+      ['memory.update', { id: 'x', text: 'y', extra: 1 }],
+      ['memory.forget', {}],
+    ] as const) {
+      await expect(bridge.invoke(channel, payload as never)).resolves.toMatchObject({
+        ok: false,
+        error: { code: 'INVALID_PAYLOAD' },
+      });
+    }
   });
 
   it('secret.* store by label and never answer with a value, like main (P0-B5)', async () => {

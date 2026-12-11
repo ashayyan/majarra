@@ -123,3 +123,18 @@ export {
   type UsageUpdatedParseResult,
   type UsageUpdatedPayload,
 } from './usage.js';
+
+export {
+  MEMORY_CHANNELS,
+  MEMORY_LIST_MAX,
+  MEMORY_TEXT_MAX,
+  memoryFactSchema,
+  memoryRequestSchemas,
+  memoryResponseSchemas,
+  type MemoryAddResponse,
+  type MemoryChannel,
+  type MemoryFactView,
+  type MemoryForgetResponse,
+  type MemoryListResponse,
+  type MemoryUpdateResponse,
+} from './memory.js';

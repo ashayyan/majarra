@@ -1,8 +1,11 @@
 import {
   ApprovalNotFoundError,
+  MemoryNotFoundError,
   SecretStoreError,
   ThreadBusyError,
   ThreadNotFoundError,
+  type MemoryFact,
+  type MemoryStore,
   type Orchestrator,
   type SecretStore,
   type ThreadStore,
@@ -11,11 +14,13 @@ import {
 import {
   engineDetectSchema,
   isSecretLabel,
+  memoryFactSchema,
   pendingApprovalSchema,
   usageDaySchema,
   usageRunSchema,
   usageTodaySchema,
   type EngineDetectResult,
+  type MemoryFactView,
   type PendingApproval,
   type UsageDay,
   type UsageRun,
@@ -53,6 +58,8 @@ export interface HandlerContext {
   secrets?: SecretsForIpc;
   /** The usage ledger (P1-B5). Without it, usage.* answer NOT_IMPLEMENTED. */
   usage?: Pick<UsageLedger, 'today' | 'runs' | 'daily'>;
+  /** The memory store (P2-B3). Without it, memory.* answer NOT_IMPLEMENTED. */
+  memory?: Pick<MemoryStore, 'list' | 'add' | 'supersede' | 'forget'>;
 }
 
 /**
@@ -158,6 +165,58 @@ function safeUsageDay(d: UsageDay): UsageDay[] {
   return parsed.success ? [parsed.data] : [];
 }
 
+/**
+ * Memory facts (P2-B3). The renderer only adds user-entered facts; an edit supersedes. An unknown
+ * fact or bot is NOT_FOUND. Each fact is rebuilt field by field and checked; a bad one is dropped.
+ */
+function memoryHandlers(
+  memory: HandlerContext['memory'],
+  notYet: (channel: string) => () => Promise<never>,
+): Pick<IpcHandlers, 'memory.list' | 'memory.add' | 'memory.update' | 'memory.forget'> {
+  if (!memory) {
+    return {
+      'memory.list': notYet('memory.list'),
+      'memory.add': notYet('memory.add'),
+      'memory.update': notYet('memory.update'),
+      'memory.forget': notYet('memory.forget'),
+    };
+  }
+  const one = (fact: MemoryFact): MemoryFactView => {
+    const [safe] = safeMemoryFact(fact);
+    if (!safe) throw new Error('Memory fact has the wrong shape');
+    return safe;
+  };
+  return {
+    'memory.list': async (ref) => ({ facts: memory.list(ref).flatMap((f) => safeMemoryFact(f)) }),
+    'memory.add': async (input) => ({ fact: one(memoryCall(() => memory.add(input))) }),
+    'memory.update': async ({ id, text }) => ({ fact: one(memoryCall(() => memory.supersede(id, text))) }),
+    'memory.forget': async ({ id }) => ({ forgotten: memory.forget(id) }),
+  };
+}
+
+function memoryCall<T>(fn: () => T): T {
+  try {
+    return fn();
+  } catch (error) {
+    if (error instanceof MemoryNotFoundError) throw new NotFoundError();
+    throw error;
+  }
+}
+
+function safeMemoryFact(f: MemoryFact): MemoryFactView[] {
+  const parsed = memoryFactSchema.safeParse({
+    id: f.id,
+    scope: f.scope,
+    botId: f.botId,
+    text: f.text,
+    source: f.source,
+    runId: f.runId,
+    createdAt: f.createdAt,
+    supersededBy: f.supersededBy,
+  });
+  return parsed.success ? [parsed.data] : [];
+}
+
 /** Only state and version cross to the renderer, whatever the detector returned. */
 function safeDetectResult(raw: EngineDetectResult): EngineDetectResult {
   const parsed = engineDetectSchema.safeParse({ state: raw.state, version: raw.version });
@@ -219,12 +278,14 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
 
   const secret = secretHandlers(ctx.secrets, notYet);
   const usage = usageHandlers(ctx.usage, notYet);
+  const memory = memoryHandlers(ctx.memory, notYet);
 
   const threads = ctx.threads;
   if (!threads) {
     return {
       ...secret,
       ...usage,
+      ...memory,
       'app.ping': ping,
       'engine.detect': detect,
       'settings.getLocale': getLocale,
@@ -284,6 +345,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   return {
     ...secret,
     ...usage,
+    ...memory,
     'app.ping': ping,
     'engine.detect': detect,
     'settings.getLocale': getLocale,
