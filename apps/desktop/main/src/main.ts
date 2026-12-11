@@ -14,6 +14,7 @@ import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import {
   BackgroundQueue,
+  ContextBudgeter,
   MemoryStore,
   Orchestrator,
   SecretStore,
@@ -201,7 +202,11 @@ if (!app.requestSingleInstanceLock()) {
     } catch {
       log({ event: 'workspace-dir-failed' });
     }
-    // Thread titles and later small-model work, off the critical path (P1.5-B6). E2E builds run
+    // P2-B4: a new engine process's first message is memory facts + running summary + newest
+    // turns under DEFAULT_CONTEXT_CAP_TOKENS; summaries are background jobs (ADR 0002).
+    const memory = new MemoryStore(store.db);
+    const context = new ContextBudgeter({ db: store.db, memory });
+    // Thread titles and running summaries, off the critical path (P1.5-B6). E2E builds run
     // none, so scripted runs keep their titles. Default daily cap: BACKGROUND_DAILY_CAP_USD.
     const background = new BackgroundQueue({
       db: store.db,
@@ -214,6 +219,7 @@ if (!app.requestSingleInstanceLock()) {
       }),
       log: (entry) => log({ ...entry }),
       onUsage: () => usageChanged(null),
+      summaries: context,
     });
     const orchestrator = new Orchestrator({
       db: store.db,
@@ -231,6 +237,7 @@ if (!app.requestSingleInstanceLock()) {
         onDrop: (issues) => log({ event: 'run-event-dropped', issues }),
       }),
       background,
+      context,
       onRunEnded: ({ runId }) => usageChanged(runId),
       // P2-B1: a bot's thread runs with its role prompt and model; bot.update/delete forget it.
       threadConfigFor: (threadId) => store.bots.threadConfig(threadId),
@@ -267,8 +274,8 @@ if (!app.requestSingleInstanceLock()) {
           secrets: new SecretStore({ db: store.db, cipher: createSafeStorageCipher() }),
           // P1-B5: today's totals, per-run usage and the day series, from the ledger.
           usage: ledger,
-          // P2-B3: memory facts for the memory panel; prompts get them with P2-B4.
-          memory: new MemoryStore(store.db),
+          // P2-B3: memory facts for the memory panel; prompts get them through P2-B4's budgeter.
+          memory,
           // P2-B1: bot CRUD, limit 8.
           bots: store.bots,
         }),

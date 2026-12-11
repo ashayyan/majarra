@@ -30,6 +30,14 @@ export interface EngineRunRequest {
    */
   readonly history?: readonly HistoryTurn[];
   /**
+   * Builds the first user message of a new process from the new prompt (P2-B4: memory facts,
+   * running summary and newest turns under a token cap). Called only when the adapter starts a
+   * session that has seen nothing of the thread, never on a warm turn, so the block stays the
+   * process's fixed first message (ADR 0001, cache-stable prefix). Absent, or if it throws, the
+   * adapter quotes `history` itself (buildRecoveryPrompt).
+   */
+  readonly recoveryPrompt?: (prompt: string) => string;
+  /**
    * Role/system text injected ahead of the conversation. Part of the session's config
    * fingerprint: a different value starts a fresh session (with recovery).
    */

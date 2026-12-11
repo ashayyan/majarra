@@ -2,8 +2,8 @@ import type { HistoryTurn } from './types.js';
 
 /**
  * Character budget for the "conversation so far" block a new engine process gets when it
- * takes over a thread that already has messages (ADR 0001 §6). P2-B4 replaces this with the
- * running summary.
+ * takes over a thread that already has messages (ADR 0001 §6). Used when no context budgeter
+ * is wired, or as its fallback if building the budgeted block fails (P2-B4, ADR 0002).
  */
 export const RECOVERY_BUDGET_CHARS = 24_000;
 

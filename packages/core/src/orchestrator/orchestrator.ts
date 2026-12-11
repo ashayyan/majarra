@@ -10,6 +10,7 @@ import {
   type ThreadMessage,
 } from '@majarra/shared';
 import type { BackgroundScheduler } from '../background/background-queue.js';
+import type { RecoveryContextSource } from '../context/context-budgeter.js';
 import type { EngineAdapter, EngineTimingMark, HistoryTurn } from '../engines/types.js';
 import { PolicyEngine, type ApprovalChoice, type ApprovalOutcome } from '../policy/policy-engine.js';
 import type { ThreadBotConfig } from '../store/bots.js';
@@ -104,6 +105,12 @@ export interface OrchestratorOptions {
    * Called once per run, whatever the outcome. Errors are swallowed.
    */
   onRunEnded?: (run: { readonly threadId: string; readonly runId: string; readonly outcome: RunOutcome }) => void;
+  /**
+   * Context budgeter (P2-B4): builds a new engine process's first message (memory facts,
+   * running summary, newest turns, under a token cap). The engine calls it only when it starts a
+   * process, so warm turns carry nothing extra. Absent: the engine quotes `history` itself.
+   */
+  context?: RecoveryContextSource;
 }
 
 export interface StartedRun {
@@ -164,6 +171,7 @@ export class Orchestrator {
   readonly #configs = new Map<string, ThreadRunConfig>();
   readonly #background: BackgroundScheduler | undefined;
   readonly #onRunEnded: OrchestratorOptions['onRunEnded'];
+  readonly #context: RecoveryContextSource | undefined;
 
   constructor(options: OrchestratorOptions) {
     this.#db = options.db;
@@ -180,6 +188,7 @@ export class Orchestrator {
     this.#threadConfigFor = options.threadConfigFor;
     this.#background = options.background;
     this.#onRunEnded = options.onRunEnded;
+    this.#context = options.context;
     this.#policy = new PolicyEngine({
       db: this.#db,
       send: (runId, input) => this.#engine.send(runId, input),
@@ -212,11 +221,12 @@ export class Orchestrator {
     }
 
     const history = this.#history(input.threadId, message.id);
+    const recoveryPrompt = this.#recoveryPrompt(input.threadId, message.id, history);
     const controller = new AbortController();
     const frame: FrameHook = { flush: () => undefined };
     // Background jobs hold off while this reply is in flight (P1.5-B6).
     const releaseForeground = this.#background?.foreground();
-    const done = this.#drive(runId, input.threadId, input.text, history, controller.signal, startedAt, frame, config)
+    const done = this.#drive(runId, input.threadId, input.text, history, controller.signal, startedAt, frame, config, recoveryPrompt)
       .finally(() => {
         this.#live.delete(runId);
         this.#policy.endRun(runId);
@@ -419,6 +429,20 @@ export class Orchestrator {
     }
   }
 
+  /** The context budgeter's first-message builder for this turn (P2-B4); none if it fails. */
+  #recoveryPrompt(
+    threadId: string,
+    currentMessageId: string,
+    history: readonly HistoryTurn[],
+  ): ((prompt: string) => string) | undefined {
+    try {
+      return this.#context?.recoveryPrompt({ threadId, currentMessageId, history });
+    } catch {
+      // The engine quotes the history itself.
+      return undefined;
+    }
+  }
+
   #configOf(threadId: string): ThreadRunConfig {
     const cached = this.#configs.get(threadId);
     if (cached) return cached;
@@ -459,6 +483,7 @@ export class Orchestrator {
     startedAt: number,
     frameHook: FrameHook,
     config: ThreadRunConfig,
+    recoveryPrompt?: (prompt: string) => string,
   ): Promise<RunOutcome> {
     /** Next seq the engine must send. */
     let engineSeq = 0;
@@ -556,6 +581,7 @@ export class Orchestrator {
       onTiming,
       ...(instructions !== undefined && { instructions }),
       ...(model !== undefined && { model }),
+      ...(recoveryPrompt !== undefined && { recoveryPrompt }),
     };
     const stream = this.#engine.start(request, signal)[Symbol.asyncIterator]();
     try {

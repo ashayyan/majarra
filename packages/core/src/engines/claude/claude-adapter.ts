@@ -151,6 +151,18 @@ interface Session {
   readonly lease: TelemetryLease | null;
 }
 
+/** A new process's first user message: the caller's context block (P2-B4), else quoted history. */
+function firstMessage(request: EngineRunRequest): string {
+  if (request.recoveryPrompt) {
+    try {
+      return request.recoveryPrompt(request.prompt);
+    } catch {
+      // Fall through to the plain recovery block.
+    }
+  }
+  return buildRecoveryPrompt(request.history ?? [], request.prompt);
+}
+
 const isShellShim = (command: string): boolean => /\.(cmd|bat)$/i.test(command);
 
 function writeLine(child: ChildProcessWithoutNullStreams, value: unknown): void {
@@ -558,8 +570,7 @@ export class ClaudeAdapter implements EngineAdapter {
     // A process that has seen nothing of this thread yet (new, or prewarmed) is rebuilt from our
     // own history. The block is this process's first user message, so it becomes fixed history:
     // it never touches argv or the system prompt, and later turns leave it byte-identical.
-    const content =
-      session.turns === 0 ? buildRecoveryPrompt(request.history ?? [], request.prompt) : request.prompt;
+    const content = session.turns === 0 ? firstMessage(request) : request.prompt;
     session.turns += 1;
     // OTel datapoints from this process now belong to this run, until its next turn starts.
     session.lease?.setRun(runId);

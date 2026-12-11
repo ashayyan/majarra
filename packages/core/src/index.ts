@@ -78,8 +78,30 @@ export {
   type BackgroundLogEntry,
   type BackgroundQueueOptions,
   type BackgroundScheduler,
+  type SummaryJobSource,
 } from './background/background-queue.js';
 export * from './store/index.js';
+export {
+  DEFAULT_CONTEXT_CAP_TOKENS,
+  RECENT_KEEP_RATIO,
+  SUMMARY_INPUT_MAX_CHARS,
+  SUMMARY_TRIGGER_RATIO,
+  ContextBudgeter,
+  type ContextBudgeterOptions,
+  type RecoveryContextSource,
+  type RecoveryInput,
+  type RoomMemberCompaction,
+  type StoredSummary,
+  type SummaryPlan,
+} from './context/context-budgeter.js';
+export { buildContextBlock, type ContextBlock, type ContextBlockInput } from './context/context-block.js';
+export { ERROR_LINE_MAX_CHARS, emptyIndex, extractIndex, mergeIndex, type ContextIndex } from './context/context-index.js';
+export {
+  ARABIC_CHARS_PER_TOKEN,
+  LATIN_CHARS_PER_TOKEN,
+  PUNCT_CHARS_PER_TOKEN,
+  estimateTokens,
+} from './context/token-estimate.js';
 export {
   MEMORY_BLOCK_MAX_CHARS,
   MEMORY_RETRIEVE_LIMIT,

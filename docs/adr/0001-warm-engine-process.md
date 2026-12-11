@@ -33,7 +33,7 @@ messages: each turn ends with a `result` line and the process stays alive waitin
    `--no-session-persistence` and do **not** use `--resume`/`--session-id`.
    - The first turn of a new process for a thread that already has messages sends one stream-json user message whose
      content is: a short "conversation so far" block built from our own `message` rows (oldest dropped first to stay
-     under a fixed character budget; P2-B4 later replaces this with the running summary), then the new user text.
+     under a fixed character budget; P2-B4 replaced this with memory facts + running summary + newest turns under a token cap, see ADR 0002), then the new user text.
    - Reasons: the CLI keeps no transcript files on disk (simpler privacy story next to AC5, nothing for another tool
      to read); our DB is already the source of truth for the UI; recovery is rare (crash, idle > 10 min, > 4 threads),
      so losing exact tool-call detail and the warm cache on that one turn is acceptable.

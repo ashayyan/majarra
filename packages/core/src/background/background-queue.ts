@@ -19,8 +19,24 @@ const TITLE_MAX_CHARS = 80;
 const TITLE_EXCERPT_CHARS = 1_500;
 /** Most characters of model output kept; a title is far shorter. */
 const MAX_OUTPUT_CHARS = 2_000;
+/** Most characters of a summary job's output kept (P2-B4); the budgeter cuts it to its own cap. */
+const MAX_SUMMARY_OUTPUT_CHARS = 12_000;
 
-export type BackgroundJobKind = 'title';
+export type BackgroundJobKind = 'title' | 'summary';
+
+/**
+ * A thread's running summary as a background job (P2-B4). The queue asks for a plan after a
+ * run's `result: completed` and queues a job only when one is returned; the job sends the
+ * request to the cheap engine and hands the reply back. The source owns what is folded, the
+ * exact index and the stored row; the queue owns when, the cap and the ledger.
+ */
+export interface SummaryJobSource<P> {
+  /** Null when the thread needs no summary now. Called after the run's rows are written. */
+  prepareSummary(threadId: string): P | null;
+  summaryRequest(plan: P): { readonly prompt: string; readonly instructions: string };
+  /** Store the summary; false when nothing was written (empty reply, stale plan). */
+  applySummary(plan: P, output: string): boolean;
+}
 
 /** What the queue logs: codes only, never prompts, engine text, titles or account details. */
 export interface BackgroundLogEntry {
@@ -64,14 +80,32 @@ export interface BackgroundQueueOptions {
   log?: (entry: BackgroundLogEntry) => void;
   /** A job's usage row was written (P1-B5): the ledger rolls today up. Errors are swallowed. */
   onUsage?: () => void;
+  /** Running summaries (P2-B4, the context budgeter). Absent: no summary jobs. */
+  summaries?: SummaryJobSource<unknown>;
 }
 
-interface Job {
-  readonly key: string;
-  readonly kind: BackgroundJobKind;
-  readonly threadId: string;
-  /** The thread's title when the job was queued; a title changed since is left alone. */
-  readonly expectedTitle: string;
+type Job =
+  | {
+      readonly key: string;
+      readonly kind: 'title';
+      readonly threadId: string;
+      /** The thread's title when the job was queued; a title changed since is left alone. */
+      readonly expectedTitle: string;
+    }
+  | {
+      readonly key: string;
+      readonly kind: 'summary';
+      readonly threadId: string;
+      readonly plan: unknown;
+    };
+
+/** One job's request to the engine, and what to do with its text. */
+interface JobSpec {
+  readonly prompt: string;
+  readonly instructions: string;
+  readonly maxOutputChars: number;
+  /** Called with the model's text after `result: completed`. Throws JobFailed to log a reason. */
+  readonly finish: (text: string) => void;
 }
 
 interface Running {
@@ -102,6 +136,7 @@ export class BackgroundQueue implements BackgroundScheduler {
   readonly #onThreadTitle: BackgroundQueueOptions['onThreadTitle'];
   readonly #log: (entry: BackgroundLogEntry) => void;
   readonly #onUsage: (() => void) | undefined;
+  readonly #summaries: SummaryJobSource<unknown> | undefined;
   readonly #queue: Job[] = [];
   #foreground = 0;
   #running: Running | null = null;
@@ -120,6 +155,7 @@ export class BackgroundQueue implements BackgroundScheduler {
     this.#newId = options.newId ?? (() => randomUUID());
     this.#onThreadTitle = options.onThreadTitle;
     this.#onUsage = options.onUsage;
+    this.#summaries = options.summaries;
     const log = options.log;
     this.#log = (entry) => {
       try {
@@ -156,6 +192,22 @@ export class BackgroundQueue implements BackgroundScheduler {
     } catch {
       // Store gone (quit): nothing to queue.
     }
+    this.#enqueueSummary(info.threadId);
+  }
+
+  /** Queue the thread's running summary when the budgeter says its history passed the trigger. */
+  #enqueueSummary(threadId: string): void {
+    const source = this.#summaries;
+    if (this.#closed || this.#engine === null || source === undefined) return;
+    let plan: unknown;
+    try {
+      plan = source.prepareSummary(threadId);
+    } catch {
+      this.#log({ event: 'background-job-failed', kind: 'summary', reason: 'plan' });
+      return;
+    }
+    if (plan === null) return;
+    this.#enqueue({ key: `summary:${threadId}`, kind: 'summary', threadId, plan });
   }
 
   /**
@@ -166,11 +218,15 @@ export class BackgroundQueue implements BackgroundScheduler {
     if (this.#closed || this.#engine === null) return false;
     const row = this.#db.prepare('SELECT title FROM thread WHERE id = ?').get(threadId) as { title: string } | undefined;
     if (!row) return false;
+    return this.#enqueue({ key: `title:${threadId}`, kind: 'title', threadId, expectedTitle: row.title });
+  }
+
+  /** Queue a job, replacing one with the same key; false (logged) when over today's cap. */
+  #enqueue(job: Job): boolean {
     if (this.#overCap()) {
-      this.#log({ event: 'background-job-skipped', kind: 'title', reason: 'daily-cap' });
+      this.#log({ event: 'background-job-skipped', kind: job.kind, reason: 'daily-cap' });
       return false;
     }
-    const job: Job = { key: `title:${threadId}`, kind: 'title', threadId, expectedTitle: row.title };
     const same = this.#queue.findIndex((j) => j.key === job.key);
     if (same !== -1) this.#queue.splice(same, 1);
     this.#queue.push(job);
@@ -250,20 +306,58 @@ export class BackgroundQueue implements BackgroundScheduler {
     }
   }
 
+  /** The title job: the first exchange in, a cleaned title out, written only if the title is unchanged. */
+  #titleSpec(job: Extract<Job, { kind: 'title' }>): JobSpec {
+    const exchange = this.#firstExchange(job.threadId);
+    if (!exchange) throw new JobFailed('no-text');
+    const language = isMostlyArabic(exchange.user) ? 'Arabic' : 'English';
+    return {
+      prompt: titlePrompt(exchange.user, exchange.assistant),
+      instructions: titleInstructions(language),
+      maxOutputChars: MAX_OUTPUT_CHARS,
+      finish: (text) => {
+        const title = cleanTitle(text);
+        if (title === '') throw new JobFailed('empty');
+        const changed = this.#db
+          .prepare('UPDATE thread SET title = ? WHERE id = ? AND title = ?')
+          .run(title, job.threadId, job.expectedTitle);
+        if (Number(changed.changes) === 0) return;
+        try {
+          this.#onThreadTitle?.({ threadId: job.threadId, title });
+        } catch {
+          // A closed window must not fail the job.
+        }
+      },
+    };
+  }
+
+  /** The summary job (P2-B4): the budgeter's request in, its stored summary out. */
+  #summarySpec(job: Extract<Job, { kind: 'summary' }>): JobSpec {
+    const source = this.#summaries;
+    if (source === undefined) throw new JobFailed('no-source');
+    const request = source.summaryRequest(job.plan);
+    return {
+      prompt: request.prompt,
+      instructions: request.instructions,
+      maxOutputChars: MAX_SUMMARY_OUTPUT_CHARS,
+      finish: (text) => {
+        if (!source.applySummary(job.plan, text)) throw new JobFailed('not-stored');
+      },
+    };
+  }
+
   async #execute(job: Job, signal: AbortSignal): Promise<void> {
     const engine = this.#engine;
     if (engine === null) return;
-    const exchange = this.#firstExchange(job.threadId);
-    if (!exchange) throw new JobFailed('no-text');
+    const spec = job.kind === 'title' ? this.#titleSpec(job) : this.#summarySpec(job);
 
     const jobId = this.#newId();
-    const language = isMostlyArabic(exchange.user) ? 'Arabic' : 'English';
     const request: EngineRunRequest = {
       runId: jobId,
       // Its own one-shot session: never the thread's warm process or its prompt cache.
       threadId: `background-${jobId}`,
-      prompt: titlePrompt(exchange.user, exchange.assistant),
-      instructions: titleInstructions(language),
+      prompt: spec.prompt,
+      instructions: spec.instructions,
     };
 
     const timeout = new AbortController();
@@ -281,7 +375,7 @@ export class BackgroundQueue implements BackgroundScheduler {
         expectedSeq += 1;
         const event = parsed.event;
         if (event.type === 'text_delta') {
-          if (text.length < MAX_OUTPUT_CHARS) text += event.text.slice(0, MAX_OUTPUT_CHARS - text.length);
+          if (text.length < spec.maxOutputChars) text += event.text.slice(0, spec.maxOutputChars - text.length);
         } else if (event.type === 'usage') {
           this.#recordUsage(event);
         } else if (event.type === 'result') {
@@ -290,7 +384,7 @@ export class BackgroundQueue implements BackgroundScheduler {
         } else if (event.type === 'error') {
           throw new JobFailed(event.code);
         } else {
-          // A title job has no tools; anything else is a misbehaving engine.
+          // Background jobs have no tools; anything else is a misbehaving engine.
           throw new JobFailed('INVALID_OUTPUT');
         }
       }
@@ -300,18 +394,7 @@ export class BackgroundQueue implements BackgroundScheduler {
     if (this.#closed) return;
     if (status === null) throw new JobFailed('no-result');
     if (status === 'cancelled') throw new JobFailed(timeout.signal.aborted ? 'timeout' : 'cancelled');
-
-    const title = cleanTitle(text);
-    if (title === '') throw new JobFailed('empty');
-    const changed = this.#db
-      .prepare('UPDATE thread SET title = ? WHERE id = ? AND title = ?')
-      .run(title, job.threadId, job.expectedTitle);
-    if (Number(changed.changes) === 0) return;
-    try {
-      this.#onThreadTitle?.({ threadId: job.threadId, title });
-    } catch {
-      // A closed window must not fail the job.
-    }
+    spec.finish(text);
   }
 
   #recordUsage(event: {
