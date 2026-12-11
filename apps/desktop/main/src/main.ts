@@ -49,6 +49,10 @@ import {
   startMcpBridge,
   BrowserTools,
   withBrowserTools,
+  PcControl,
+  PcTools,
+  UNAVAILABLE_PC_DRIVER,
+  withPcTools,
   startOtlpReceiver,
   systemResolveDeps,
   type McpBridge,
@@ -276,14 +280,26 @@ if (!app.requestSingleInstanceLock()) {
     });
     // P11-B9: the bots reach that browser as tools on the same bridge, for sites no app covers.
     const browserTools = new BrowserTools({ browser: () => browserHost.browser() });
+    // P11-B10: control of the PC, off by default and per bot. The driver that clicks and types
+    // (P4-B1) is not in this build yet, so every action says the feature is not ready.
+    const pcControl = new PcControl({
+      driver: UNAVAILABLE_PC_DRIVER,
+      allowedFor: (botId) => store.pcApps.list(botId),
+      log: (entry) => log({ event: 'pc-control', kind: entry.kind, ...(entry.kind === 'refused' && { reason: entry.reason }) }),
+    });
+    const pcTools = new PcTools({ control: pcControl, botOf: (threadId) => store.pcApps.botOfThread(threadId) });
     let bridge: McpBridge | null = null;
     if (!__MAJARRA_E2E__) {
       try {
-        bridge = await startMcpBridge({ version: app.getVersion(), tools: withBrowserTools(connectorTools, browserTools) });
+        bridge = await startMcpBridge({
+          version: app.getVersion(),
+          tools: withPcTools(withBrowserTools(connectorTools, browserTools), pcTools),
+        });
       } catch {
         log({ event: 'mcp-bridge-failed' });
       }
     }
+    const openBridge = bridge;
     const windows = () => BrowserWindow.getAllWindows().map((w) => w.webContents);
     // Usage ledger (P1-B5): every rollup ends with today's totals pushed on usage.updated. Days a
     // quit or crash cut off are rolled up again now. No daily cap setting yet: capUsd is null.
@@ -355,8 +371,9 @@ if (!app.requestSingleInstanceLock()) {
             engines: {
               claude: createClaudeEngine({
                 resolve: () => resolveClaudeCommand(systemResolveDeps()),
+                // Each thread gets its own key to the bridge, so a PC tool knows which bot calls it.
                 // Without the bridge Claude still runs, just with no MCP servers at all.
-                mcpConfig: bridge?.mcpConfig() ?? '{"mcpServers":{}}',
+                mcpConfig: openBridge ? (threadId) => openBridge.mcpConfigFor(threadId) : '{"mcpServers":{}}',
                 cwd: workDir,
                 ...(otlp !== null && { telemetry: otlp }),
               }),
@@ -403,7 +420,7 @@ if (!app.requestSingleInstanceLock()) {
       redactor,
       audit,
       // P11-B3: a connected app's own read-only or destructive hints, believed only where trusted.
-      connectorHints: (tool) => browserTools.hints(tool) ?? connectorTools.hints(tool),
+      connectorHints: (tool) => pcTools.hints(tool) ?? browserTools.hints(tool) ?? connectorTools.hints(tool),
     });
     orchestratorRef = orchestrator;
     // P5-B1: routines fire through the orchestrator like a person's message. The PC must be on

@@ -265,6 +265,8 @@ export class BotStore {
       const at = this.now().toISOString();
       this.db.prepare('UPDATE bot SET archived_at = ?, updated_at = ? WHERE id = ?').run(at, at, id);
       this.db.prepare('DELETE FROM room_member WHERE bot_id = ?').run(id);
+      // P11-B10: an archived bot keeps no control of the PC.
+      this.db.prepare('DELETE FROM bot_pc_app WHERE bot_id = ?').run(id);
       this.db.prepare('UPDATE job SET enabled = 0, updated_at = ? WHERE bot_id = ? AND enabled = 1').run(at, id);
       return { archived: true };
     });

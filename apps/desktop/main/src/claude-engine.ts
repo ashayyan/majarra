@@ -16,8 +16,8 @@ export const CLAUDE_TOOLS: readonly string[] = ['Read', 'Glob', 'Grep', 'Bash', 
 export interface ClaudeEngineOptions {
   /** Finds the user's CLI; called per run so an install after launch is picked up. */
   readonly resolve: () => ClaudeCommand | null;
-  /** `--mcp-config` JSON (the localhost bridge). */
-  readonly mcpConfig: string;
+  /** `--mcp-config` JSON (the localhost bridge), or each thread's own (P11-B10). */
+  readonly mcpConfig: string | ((threadId: string) => string);
   readonly cwd?: string;
   readonly detect?: () => Promise<EngineDetectResult>;
   /** Loopback OTLP receiver (P0-B6): each CLI process reports its cost and tokens there. */

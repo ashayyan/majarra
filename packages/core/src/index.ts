@@ -88,7 +88,14 @@ export {
   type PendingApproval,
   type ToolResult,
 } from './engines/claude/stream-mapper.js';
-export { MCP_SERVER_NAME, startMcpBridge, type BridgeTools, type McpBridge, type McpBridgeOptions } from './mcp/mcp-bridge.js';
+export {
+  MCP_SERVER_NAME,
+  startMcpBridge,
+  type BridgeCallContext,
+  type BridgeTools,
+  type McpBridge,
+  type McpBridgeOptions,
+} from './mcp/mcp-bridge.js';
 export {
   appSlug,
   ConnectorTools,
@@ -424,3 +431,12 @@ export {
   type PcLogEntry,
   type PcRefusal,
 } from './pc/pc-control.js';
+export {
+  PC_TOOL_PREFIX,
+  PcTools,
+  PcUnavailableError,
+  UNAVAILABLE_PC_DRIVER,
+  untrustedScreenText,
+  withPcTools,
+  type PcToolsOptions,
+} from './pc/pc-tools.js';

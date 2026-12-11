@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
-import { BotStore, RoomStore, ThreadStore, ensureStarterTeam, openDatabase, runMigrations, type Redactor } from '@majarra/core';
+import { BotPcApps, BotStore, RoomStore, ThreadStore, ensureStarterTeam, openDatabase, runMigrations, type Redactor } from '@majarra/core';
 import type { Locale } from '@majarra/shared';
 
 export const DB_FILE_NAME = 'majarra.db';
@@ -14,6 +14,8 @@ export interface AppStore {
   bots: BotStore;
   /** Rooms (P2-B2). */
   rooms: RoomStore;
+  /** The PC apps each bot may use (P11-B10), off by default. */
+  pcApps: BotPcApps;
   close(): void;
 }
 
@@ -33,7 +35,7 @@ export function openAppStore(dataDir: string, options: { redactor?: Redactor } =
   }
   // P4-B3: tool.get and tool row targets leave main redacted.
   const threads = new ThreadStore(db, options.redactor ? { redactor: options.redactor } : {});
-  return { db, threads, bots: new BotStore(db), rooms: new RoomStore(db), close: () => db.close() };
+  return { db, threads, bots: new BotStore(db), rooms: new RoomStore(db), pcApps: new BotPcApps(db), close: () => db.close() };
 }
 
 /**

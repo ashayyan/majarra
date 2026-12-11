@@ -1,4 +1,5 @@
 import type { McpToolHints } from '../mcp/client/mcp-client.js';
+import type { BridgeCallContext } from '../mcp/mcp-bridge.js';
 import { BLANK, BrowserRefusedError, type BotBrowser } from './bot-browser.js';
 
 /**
@@ -186,8 +187,10 @@ export class BrowserTools {
 
 /** The tools a bridge serves, as BridgeTools takes them. */
 export interface ServedTools {
-  list(): Promise<readonly { readonly name: string; readonly description: string; readonly inputSchema: Readonly<Record<string, unknown>> }[]>;
-  call(name: string, args: Readonly<Record<string, unknown>>, signal: AbortSignal): Promise<Result>;
+  list(
+    context?: BridgeCallContext,
+  ): Promise<readonly { readonly name: string; readonly description: string; readonly inputSchema: Readonly<Record<string, unknown>> }[]>;
+  call(name: string, args: Readonly<Record<string, unknown>>, signal: AbortSignal, context?: BridgeCallContext): Promise<Result>;
 }
 
 /**
@@ -196,13 +199,13 @@ export interface ServedTools {
  */
 export function withBrowserTools(apps: ServedTools, browser: BrowserTools): ServedTools {
   return {
-    async list() {
+    async list(context) {
       const own = await browser.list();
-      const theirs = await apps.list().catch((): Awaited<ReturnType<ServedTools['list']>> => []);
+      const theirs = await apps.list(context).catch((): Awaited<ReturnType<ServedTools['list']>> => []);
       return [...own, ...theirs.filter((t) => !browser.owns(t.name))];
     },
-    call(name, args, signal) {
-      return browser.owns(name) ? browser.call(name, args, signal) : apps.call(name, args, signal);
+    call(name, args, signal, context) {
+      return browser.owns(name) ? browser.call(name, args, signal) : apps.call(name, args, signal, context);
     },
   };
 }

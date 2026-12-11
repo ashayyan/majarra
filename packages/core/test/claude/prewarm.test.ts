@@ -374,3 +374,35 @@ describe('ClaudeAdapter approval level ask_always (P2-B8)', () => {
     expect(await waitSpawns(1)).toHaveLength(1);
   });
 });
+
+describe('ClaudeAdapter MCP config per thread (P11-B10)', () => {
+  const configOf = (argv: readonly string[]): string | undefined => argv[argv.indexOf('--mcp-config') + 1];
+  const forThread = (threadId: string): string =>
+    JSON.stringify({ mcpServers: { majarra: { type: 'http', url: `http://127.0.0.1:1/mcp/t/${threadId}`, headers: {} } } });
+
+  it('each thread starts with its own config, and keeps its warm process across turns', async () => {
+    const asked: string[] = [];
+    const engine = make({
+      mcpConfig: (threadId) => {
+        asked.push(threadId);
+        return forThread(threadId);
+      },
+    });
+    const one = echoOf(await turn(engine, 't1', 'echo one'));
+    const again = echoOf(await turn(engine, 't1', 'echo two'));
+    const other = echoOf(await turn(engine, 't2', 'echo three'));
+    expect(again.pid).toBe(one.pid);
+    expect(other.pid).not.toBe(one.pid);
+    const byPid = new Map(spawns().map((s) => [s.pid, configOf(s.argv)]));
+    expect(byPid.get(one.pid)).toBe(forThread('t1'));
+    expect(byPid.get(other.pid)).toBe(forThread('t2'));
+    expect(new Set(asked)).toEqual(new Set(['t1', 't2']));
+  });
+
+  it('prewarm uses the thread’s own config too', async () => {
+    const engine = make({ mcpConfig: forThread });
+    await engine.prewarm({ threadId: 't9', instructions: ROLE });
+    const [warm] = await waitSpawns(1);
+    expect(configOf(warm?.argv ?? [])).toBe(forThread('t9'));
+  });
+});
