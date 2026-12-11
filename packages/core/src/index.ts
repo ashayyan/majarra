@@ -90,6 +90,26 @@ export {
 } from './engines/claude/stream-mapper.js';
 export { MCP_SERVER_NAME, startMcpBridge, type McpBridge, type McpBridgeOptions } from './mcp/mcp-bridge.js';
 export {
+  McpClient,
+  MCP_PROTOCOL_VERSION,
+  MCP_PROTOCOL_VERSIONS,
+  MCP_TOOL_NAME,
+  MCP_MAX_TOOLS,
+  MCP_RESULT_TEXT_MAX,
+  readTool,
+  readToolResult,
+  type McpClientOptions,
+  type McpContent,
+  type McpServerInfo,
+  type McpTool,
+  type McpToolHints,
+  type McpToolResult,
+} from './mcp/client/mcp-client.js';
+export { withDeadline, type McpChannel } from './mcp/client/mcp-channel.js';
+export { McpError, type McpErrorCode } from './mcp/client/mcp-errors.js';
+export { MCP_BASE_ENV, mcpServerEnv, openStdioChannel, type McpStdioOptions } from './mcp/client/mcp-stdio.js';
+export { checkMcpUrl, MCP_HTTP_MAX_BYTES, openHttpChannel, resourceMetadataFrom, SseParser, type McpHttpOptions, type SseEvent } from './mcp/client/mcp-http.js';
+export {
   CANCEL_DEADLINE_MS,
   EngineInputError,
   type EngineAdapter,
