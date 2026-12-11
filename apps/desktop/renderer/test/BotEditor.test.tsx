@@ -157,6 +157,25 @@ describe('P2-F2 bot editor: create', () => {
     expect(calls(invoke, 'bot.create')[0]).toMatchObject({ model: 'claude-opus-4-1' });
   });
 
+  it('picks the engine the bot runs on; on Copilot only its default or a typed model are offered', async () => {
+    const { user, dialog, invoke } = await openEditor();
+    await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Pilot');
+    const engines = within(dialog).getByRole('group', { name: 'Runs on' });
+    expect(within(engines).getByRole('radio', { name: 'Claude Code' })).toBeChecked();
+    await user.click(within(dialog).getByRole('radio', { name: 'Sonnet' }));
+    await user.click(within(engines).getByRole('radio', { name: 'GitHub Copilot' }));
+    expect(within(dialog).queryByRole('radio', { name: 'Sonnet' })).toBeNull();
+    expect(within(dialog).getByRole('radio', { name: "Copilot's default" })).toBeChecked();
+    await user.click(within(dialog).getByRole('button', { name: 'Create bot' }));
+    expect(calls(invoke, 'bot.create')[0]).toMatchObject({ engine: 'copilot', model: null });
+  });
+
+  it('names the engine choice in Arabic', async () => {
+    const { dialog } = await openEditor({ locale: 'ar' });
+    const engines = within(dialog).getByRole('group', { name: 'يعمل على' });
+    expect(within(engines).getByRole('radio', { name: 'GitHub Copilot' }).closest('label')).toHaveAttribute('lang', 'en');
+  });
+
   it('explains each approval level, and warns honestly about Just do it', async () => {
     const { user, dialog } = await openEditor();
     expect(within(dialog).getByRole('radio', { name: /Ask me for risky steps/ })).toBeChecked();

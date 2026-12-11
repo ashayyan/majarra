@@ -28,14 +28,14 @@ describe('ACP agent registry', () => {
     }
   });
 
-  it('has no agent whose terms are checked yet (D24)', () => {
-    expect(ACP_AGENTS.every((a) => a.termsChecked === false)).toBe(true);
+  it('has only agents with a dated terms row checked (D24): Copilot so far', () => {
+    expect(ACP_AGENTS.filter((a) => a.termsChecked).map((a) => a.id)).toEqual(['github-copilot-cli']);
+    for (const a of ACP_AGENTS) expect(a.termsCheckedOn === null, a.id).toBe(!a.termsChecked);
   });
 
   it('carries the policy fields P3-B9 enforces: no agent may run unattended yet; Antigravity is Gemini-only', () => {
     for (const a of ACP_AGENTS) {
       expect(a.allowUnattended, a.id).toBe(false);
-      expect(a.termsCheckedOn, a.id).toBeNull();
     }
     expect(findAcpAgent('antigravity')?.allowedModels).toEqual(['gemini-*']);
     expect(findAcpAgent('github-copilot-cli')?.allowedModels).toBeNull();

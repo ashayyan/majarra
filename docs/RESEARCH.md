@@ -75,6 +75,26 @@ Implication: OpenCode is a legitimate fallback runtime for providers we do not
 integrate natively, but the *same* Anthropic/OpenAI terms above still apply to what it
 does on our behalf. It does not launder the constraints.
 
+### 1.4b GitHub Copilot CLI — allowed for a signed-in person (terms row, D24/P3-B10)
+
+Source: GitHub Docs, "Authenticating with the Copilot SDK"
+(<https://docs.github.com/en/copilot/how-tos/copilot-sdk/auth/authenticate>, read
+2026-12-11), and the GitHub changelog of 2026-10-27 on server-to-server authentication
+(<https://github.blog/changelog/2026-10-27-github-copilot-supports-server-to-server-authentication>).
+
+- Signed-in user method: "Users authenticate via GitHub OAuth device flow, and the SDK
+  uses their stored credentials." Its listed use cases include "Desktop applications where
+  users interact directly" and "Interactive apps where users sign in with GitHub".
+- No restriction on third-party desktop apps driving the CLI is stated. Automation is
+  described only with tokens set in environment variables, which Majarra never handles (AC5).
+
+Decision (2026-12-11): the `github-copilot-cli` ACP agent is `termsChecked: true` and is
+the `copilot` bot engine. The person installs the `copilot` CLI and signs in inside it;
+Majarra starts the installed CLI with `--acp` and never downloads it or reads its tokens.
+`allowUnattended` stays **false**: routines refuse a Copilot bot on a schedule (Run now
+still works) until unattended use by a signed-in person is confirmed in writing. Re-check
+this row each release (P3-B10).
+
 ### 1.5 Integration matrix (v1 decision)
 
 | Provider | What we drive | Auth owner | Legal risk |
@@ -84,6 +104,7 @@ does on our behalf. It does not launder the constraints.
 | Google | official `agy` (Antigravity CLI) | user, in CLI | Low–Medium; consumer quota moved here |
 | DeepSeek / MiniMax / others | API key (user's own) | user key in OS keychain | Low |
 | OpenCode | `opencode` CLI | user | inherits 1.1/1.2 |
+| GitHub | official `copilot` CLI over ACP (`--acp`) | user, in CLI | Low for chat (1.4b); no routines yet |
 
 Rule that keeps us safe: **Majarra orchestrates official binaries; it never becomes the
 credential holder for subscription auth.** Keys (API-key providers) live in the OS

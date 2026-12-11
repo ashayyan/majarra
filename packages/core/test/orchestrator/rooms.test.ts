@@ -213,7 +213,11 @@ describe('AC14: room routing by @mention (P2-B2)', () => {
     const orch = make(engine);
     await orch.prewarm(threadId);
     expect(engine.warms).toEqual([
-      { threadId: `${threadId}:${writer}`, instructions: expect.stringMatching(/^أنت الكاتب\./) as unknown as string },
+      {
+        threadId: `${threadId}:${writer}`,
+        instructions: expect.stringMatching(/^أنت الكاتب\./) as unknown as string,
+        engine: 'claude',
+      },
     ]);
     await orch.send({ threadId, text: '@Researcher one' }).done;
     bots.update(researcher, { rolePrompt: 'You research harder.' });

@@ -59,6 +59,11 @@ export interface EngineRunRequest {
    */
   readonly askEveryTool?: boolean;
   /**
+   * The engine this turn runs on (a bot's, D26), by its BOT_ENGINES id. Read only by EngineRouter;
+   * a single adapter ignores it. Absent: the router's default engine.
+   */
+  readonly engine?: string;
+  /**
    * Called when a tool the run announced has finished running (Claude reports this as a
    * tool_result). Core-only: it never becomes an engine event, so the renderer stream is unchanged.
    */
@@ -83,6 +88,8 @@ export interface EngineWarmRequest {
   readonly model?: string;
   /** Same meaning as EngineRunRequest.askEveryTool. */
   readonly askEveryTool?: boolean;
+  /** Same meaning as EngineRunRequest.engine. */
+  readonly engine?: string;
 }
 
 /**
@@ -114,6 +121,11 @@ export interface EngineAdapter {
    * Optional: adapters without long-lived processes (Codex today) leave it out.
    */
   prewarm?(request: EngineWarmRequest): Promise<boolean>;
+  /**
+   * The id of the engine a request naming `engine` runs on, for the run and usage rows (D26).
+   * EngineRouter answers per engine; absent, every turn runs on this adapter's own `id`.
+   */
+  engineIdFor?(engine: string | undefined): string;
 }
 
 export type EngineInputErrorCode =

@@ -148,6 +148,24 @@ describe('routine.fired notices (AC10)', () => {
     expect(screen.queryByRole('region', { name: 'تنبيهات المهام المجدولة' })).toBeNull();
   });
 
+  it("says a scheduled time was held back because the bot's tool can't run on a schedule (P3-B9)", async () => {
+    const { rail, mock } = await renderShell();
+    await routinesRegion(rail);
+    act(() =>
+      mock.emitRoutineFired({
+        routineId: WEEKLY.id,
+        name: WEEKLY.name,
+        trigger: 'schedule',
+        status: 'refused',
+        threadId: null,
+        runId: null,
+        code: 'ENGINE_NOT_UNATTENDED',
+        at: new Date().toISOString(),
+      }),
+    );
+    expect(screen.getByRole('region', { name: 'Routine notices' })).toHaveTextContent("can't run on a schedule yet. Run now still works.");
+  });
+
   it('ignores malformed pushes', async () => {
     const { rail, mock } = await renderShell();
     await routinesRegion(rail);

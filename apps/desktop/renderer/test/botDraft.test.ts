@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { freePlanet } from '../src/bots/BotEditor';
-import { createPayload, draftFor, draftProblems, latinDigits, parseBudget, patchFor } from '../src/bots/draft';
+import { createPayload, draftFor, draftProblems, latinDigits, modelChoicesFor, parseBudget, patchFor, withEngine } from '../src/bots/draft';
 import { FULL_SKY_BOTS, SAMPLE_BOTS } from '../src/mockBridge';
 
 const must = <T,>(v: T | undefined): T => {
@@ -61,6 +61,17 @@ describe('P2-F2 bot draft', () => {
     });
     expect(draftFor({ ...RESEARCHER, model: 'haiku' }).model).toBe('haiku');
     expect(draftFor({ ...RESEARCHER, model: 'claude-x' })).toMatchObject({ model: 'other', modelOther: 'claude-x' });
+  });
+
+  it('a bot may run on Copilot (D26): Claude aliases do not carry over, and the engine is part of the patch', () => {
+    const d = { ...draftFor(RESEARCHER), model: 'sonnet' as const };
+    expect(modelChoicesFor('copilot')).toEqual(['default', 'other']);
+    const copilot = withEngine(d, 'copilot');
+    expect(copilot).toMatchObject({ engine: 'copilot', model: 'default' });
+    expect(withEngine({ ...d, model: 'other', modelOther: 'gpt-5' }, 'copilot')).toMatchObject({ model: 'other', modelOther: 'gpt-5' });
+    expect(patchFor(RESEARCHER, copilot)).toEqual({ engine: 'copilot' });
+    expect(draftFor({ ...RESEARCHER, engine: 'copilot', model: 'haiku' })).toMatchObject({ engine: 'copilot', model: 'other', modelOther: 'haiku' });
+    expect(draftFor({ ...RESEARCHER, engine: 'codex' }).engine).toBe('claude');
   });
 
   it('gives a new bot the first planet colour no bot wears yet', () => {

@@ -134,8 +134,8 @@ describe('RoomStore (P2-B2)', () => {
       roomId: room.id,
       leadBotId: a,
       members: [
-        { botId: b, name: 'الباحث', approvalLevel: 'ask_risky' },
-        { botId: a, name: 'Researcher', instructions: 'You research.', model: 'haiku', approvalLevel: 'ask_risky' },
+        { botId: b, name: 'الباحث', engine: 'claude', approvalLevel: 'ask_risky' },
+        { botId: a, name: 'Researcher', instructions: 'You research.', model: 'haiku', engine: 'claude', approvalLevel: 'ask_risky' },
       ],
     });
     expect(rooms.routing(threads.create({ title: 'plain' }).id)).toBeUndefined();

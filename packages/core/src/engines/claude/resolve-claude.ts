@@ -27,7 +27,8 @@ function envValue(env: ResolveClaudeDeps['env'], name: string, platform: NodeJS.
   return key === undefined ? undefined : env[key];
 }
 
-function searchDirs(deps: ResolveClaudeDeps): string[] {
+/** PATH entries (absolute only) plus the native installer's ~/.local/bin, in search order. */
+export function searchDirs(deps: ResolveClaudeDeps): string[] {
   const { platform, env } = deps;
   const p = platform === 'win32' ? path.win32 : path.posix;
   const raw = envValue(env, 'PATH', platform) ?? '';

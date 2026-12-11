@@ -3,6 +3,7 @@ import type { Routine, RoutineRunStatus, RoutineTrigger } from '@majarra/shared'
 import type { AuditLog } from '../audit/audit-log.js';
 import { BotBudgetReachedError } from '../ledger/bot-budget.js';
 import { SpendingCapReachedError } from '../ledger/spending-caps.js';
+import { checkEngineUse } from '../engines/engine-policy.js';
 import { RoomEmptyError, ThreadBusyError, type RunOutcome, type StartedRun } from '../orchestrator/orchestrator.js';
 import type { ThreadStore } from '../store/threads.js';
 import { nextRunAfter } from './next-run.js';
@@ -219,6 +220,11 @@ export class RoutineScheduler {
       this.#safe(() => this.#routines.disable(routine.id));
       return this.#refuse(routine, trigger, 'skipped', 'TARGET_NOT_FOUND', null, true);
     }
+    // P3-B9: a scheduled run has nobody watching, so every engine it would use must allow that.
+    // Run now is the person's own press, so it may use any engine a bot may chat on.
+    if (trigger !== 'manual' && !this.#unattendedAllowed(routine)) {
+      return this.#refuse(routine, trigger, 'refused', 'ENGINE_NOT_UNATTENDED', null, true);
+    }
     let threadId: string;
     try {
       threadId = this.#threadFor(routine);
@@ -252,6 +258,21 @@ export class RoutineScheduler {
       });
     this.#active.set(routine.id, settled);
     return { ok: true, threadId, runId: started.runId };
+  }
+
+  /** True when every engine the routine's bot, or its room's live members, run on allows unattended use. */
+  #unattendedAllowed(routine: Routine): boolean {
+    const rows = (
+      routine.botId !== null
+        ? this.#db.prepare('SELECT engine FROM bot WHERE id = ?').all(routine.botId)
+        : this.#db
+            .prepare(
+              `SELECT b.engine AS engine FROM room_member m JOIN bot b ON b.id = m.bot_id
+               WHERE m.room_id = ? AND b.archived_at IS NULL`,
+            )
+            .all(routine.roomId)
+    ) as { engine: string }[];
+    return rows.every((r) => checkEngineUse(r.engine, { unattended: true }) === null);
   }
 
   /** 'same' reuses the routine's thread while it exists; otherwise a new thread for the target. */

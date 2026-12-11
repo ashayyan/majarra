@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   APPROVAL_LEVELS,
+  AVAILABLE_BOT_ENGINES,
   BOT_AVATARS,
   BOT_BUDGET_MAX_USD,
   BOT_CHANNELS,
@@ -45,7 +46,8 @@ describe('bot.* channels (P2-B1)', () => {
   it('match the sprite kit, the policy levels and PLAN tones', () => {
     expect(BOT_AVATARS).toEqual(['sky', 'oasis', 'rose', 'gold', 'ember']);
     expect(APPROVAL_LEVELS).toEqual(['ask_always', 'ask_risky', 'just_do_it']);
-    expect(BOT_ENGINES).toEqual(['claude', 'codex']);
+    expect(BOT_ENGINES).toEqual(['claude', 'codex', 'copilot']);
+    expect(AVAILABLE_BOT_ENGINES).toEqual(['claude', 'copilot']);
     expect(BOT_TONES).toEqual(['fusha', 'khaleeji', 'brief']);
     expect(MAX_BOTS).toBe(8);
   });
@@ -101,6 +103,7 @@ describe('bot.* channels (P2-B1)', () => {
   it('checks avatar, engine, model, approval level, budget and tone', () => {
     const base = { name: 'x', avatar: 'sky' };
     expect(ok('bot.create', { ...base, avatar: 'moon' })).toBe(false);
+    expect(ok('bot.create', { ...base, engine: 'copilot' })).toBe(true);
     // Codex is in the enum for stored bots but cannot be picked yet.
     expect(ok('bot.create', { ...base, engine: 'codex' })).toBe(false);
     expect(ok('bot.create', { ...base, engine: 'gpt' })).toBe(false);
