@@ -359,5 +359,38 @@
 
 .shell--wide .chat-empty {
   flex: 1 1 auto;
-  justify-content: center;
+  /* It may shrink and scroll on its own, so the composer never leaves the window (connect card
+     shown at 1280x800). `safe` keeps the top reachable when the content is taller than the box. */
+  min-block-size: 0;
+  overflow-y: auto;
+  justify-content: safe center;
+}
+
+/* Its parts keep their size; the box scrolls instead of squashing them. */
+.shell--wide .chat-empty > * {
+  flex-shrink: 0;
+}
+
+/* The words come first: the sky slims down, then goes, when the box cannot also hold the headline and the
+   starters (connect card shown, short windows). The box's height comes from the flex layout. */
+.shell--wide .chat-empty {
+  container: chat-empty / size;
+}
+
+@container chat-empty (max-height: 460px) {
+  /* Scoped under .chat-empty: states.css loads later and sets the full size. */
+  .chat-empty .chat-empty-sky {
+    block-size: 72px;
+  }
+
+  .chat-empty .chat-empty-star {
+    inset-block-end: 6px;
+    scale: 0.75;
+  }
+}
+
+@container chat-empty (max-height: 330px) {
+  .chat-empty .chat-empty-sky {
+    display: none;
+  }
 }

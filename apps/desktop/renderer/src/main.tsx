@@ -41,6 +41,8 @@ async function resolveBridge(): Promise<{ bridge: MajarraBridge | null; galaxy?:
         ...(step > 0 ? { stepMs: step } : {}),
         ...(slow ? { delayMs: { [slow === 'list' ? 'thread.list' : 'thread.get']: 60_000 } } : {}),
         ...(fail === 'thread.get' || fail === 'thread.list' ? { fail: { [fail]: 'INTERNAL' } } : {}),
+        // ?engine=missing shows the connect card (Claude Code not installed).
+        ...(search.get('engine') === 'missing' ? { detect: { state: 'not_installed' as const } } : {}),
       }),
       // ?galaxy=empty shows the no-bots state on the dev page.
       ...(search.get('galaxy') === 'empty' ? {} : { galaxy: mock.SAMPLE_GALAXY }),
