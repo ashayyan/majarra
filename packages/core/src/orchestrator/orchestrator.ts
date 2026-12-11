@@ -21,6 +21,27 @@ export const HISTORY_MESSAGE_LIMIT = 200;
 /** Recent runs whose start time is kept, so a late first-paint report still finds its run. */
 const PAINT_WINDOW_RUNS = 64;
 
+/**
+ * Text deltas are coalesced into frames this long before the SQLite write and the push to the
+ * renderer (P1.5-B3). The first delta after a quiet spell goes out at once; later ones wait for
+ * the frame to close, so a fast stream costs about one write and one IPC send per frame.
+ */
+export const DELTA_FRAME_MS = 24;
+
+/** A frame is closed early once it holds this much text, well under the event schema's cap. */
+const MAX_FRAME_CHARS = 16_000;
+
+/** Timers for closing a delta frame. Injectable so tests can drive frames on a manual clock. */
+export interface FrameTimers {
+  set(fn: () => void, ms: number): unknown;
+  clear(handle: unknown): void;
+}
+
+const systemFrameTimers: FrameTimers = {
+  set: (fn, ms) => setTimeout(fn, ms),
+  clear: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+};
+
 /** Final state of a run, as stored in run.status. */
 export type RunOutcome = 'done' | 'error' | 'cancelled';
 
@@ -35,13 +56,19 @@ export interface OrchestratorOptions {
   db: DatabaseSync;
   threads: ThreadStore;
   engine: EngineAdapter;
-  /** Called once per event, in seq order, after that event's rows are written. Errors are swallowed. */
+  /**
+   * Called once per event, in seq order, after that event's rows are written. Errors are swallowed.
+   * Consecutive text deltas arrive merged into frames (DELTA_FRAME_MS), renumbered so the seq
+   * seen here counts 0, 1, 2… per run without gaps.
+   */
   onEvent: (payload: RunEventPayload) => void;
   botId?: string | null;
   model?: string | null;
   now?: () => Date;
-  /** Monotonic ms clock for speed telemetry (P1.5-B5). Default: performance.now. */
+  /** Monotonic ms clock for speed telemetry (P1.5-B5) and delta frames. Default: performance.now. */
   monotonicNow?: () => number;
+  /** Timers that close delta frames. Default: setTimeout/clearTimeout. */
+  frameTimers?: FrameTimers;
   newId?: () => string;
   /** How long an approval waits before it is denied. Default APPROVAL_TIMEOUT_MS (5 min). */
   approvalTimeoutMs?: number;
@@ -55,8 +82,14 @@ export interface StartedRun {
   readonly done: Promise<RunOutcome>;
 }
 
+/** Lets abortAll write a run's pending text frame. #drive sets `flush` while it runs. */
+interface FrameHook {
+  flush: () => void;
+}
+
 interface LiveRun {
   readonly threadId: string;
+  readonly frame: FrameHook;
   readonly controller: AbortController;
   readonly done: Promise<RunOutcome>;
 }
@@ -75,6 +108,7 @@ export class Orchestrator {
   readonly #model: string | null;
   readonly #now: () => Date;
   readonly #monotonicNow: () => number;
+  readonly #frameTimers: FrameTimers;
   /** Run id → start on the monotonic clock, for the last PAINT_WINDOW_RUNS runs. */
   readonly #runStarts = new Map<string, number>();
   readonly #newId: () => string;
@@ -90,6 +124,7 @@ export class Orchestrator {
     this.#model = options.model ?? null;
     this.#now = options.now ?? (() => new Date());
     this.#monotonicNow = options.monotonicNow ?? (() => performance.now());
+    this.#frameTimers = options.frameTimers ?? systemFrameTimers;
     this.#newId = options.newId ?? (() => randomUUID());
     this.#policy = new PolicyEngine({
       db: this.#db,
@@ -122,11 +157,14 @@ export class Orchestrator {
 
     const history = this.#history(input.threadId, message.id);
     const controller = new AbortController();
-    const done = this.#drive(runId, input.threadId, input.text, history, controller.signal, startedAt).finally(() => {
-      this.#live.delete(runId);
-      this.#policy.endRun(runId);
-    });
-    this.#live.set(runId, { threadId: input.threadId, controller, done });
+    const frame: FrameHook = { flush: () => undefined };
+    const done = this.#drive(runId, input.threadId, input.text, history, controller.signal, startedAt, frame).finally(
+      () => {
+        this.#live.delete(runId);
+        this.#policy.endRun(runId);
+      },
+    );
+    this.#live.set(runId, { threadId: input.threadId, frame, controller, done });
     return { message, runId, done };
   }
 
@@ -188,6 +226,12 @@ export class Orchestrator {
       run.controller.abort();
       this.#policy.endRun(runId);
       try {
+        // Text still waiting in a frame belongs in the store before it closes.
+        run.frame.flush();
+      } catch {
+        // Store already gone.
+      }
+      try {
         this.#db
           .prepare("UPDATE run SET status = 'cancelled', ended_at = ? WHERE id = ? AND status = 'running'")
           .run(this.#stamp(), runId);
@@ -221,21 +265,77 @@ export class Orchestrator {
     history: readonly HistoryTurn[],
     signal: AbortSignal,
     startedAt: number,
+    frameHook: FrameHook,
   ): Promise<RunOutcome> {
-    let seq = 0;
+    /** Next seq the engine must send. */
+    let engineSeq = 0;
+    /** Next seq pushed out; differs from engineSeq once deltas are merged. */
+    let outSeq = 0;
     let assistantId: string | null = null;
     const speed = new RunSpeed(() => Math.max(0, this.#monotonicNow() - startedAt));
 
+    /** Stamp the outgoing seq and hand the event on. */
     const push = (event: EngineEvent): void => {
+      const out = { ...event, seq: outSeq } as EngineEvent;
+      outSeq += 1;
       try {
-        this.#onEvent({ threadId, event });
+        this.#onEvent({ threadId, event: out });
       } catch {
         // A closed window must not break the run or its rows.
       }
     };
 
+    // The pending text frame (P1.5-B3).
+    let frame: string[] = [];
+    let frameChars = 0;
+    let lastFlushAt = Number.NEGATIVE_INFINITY;
+    let frameTimer: unknown = null;
+    /** A timer-driven flush hit a store error; the loop ends the run at its next turn. */
+    let frameFailed = false;
+    const timers = this.#frameTimers;
+
+    /** Write and push the pending text as one delta. Throws when the store fails. */
+    const flush = (): void => {
+      if (frameTimer !== null) {
+        timers.clear(frameTimer);
+        frameTimer = null;
+      }
+      if (frame.length === 0) return;
+      const text = frame.join('');
+      frame = [];
+      frameChars = 0;
+      lastFlushAt = this.#monotonicNow();
+      assistantId = this.#appendAssistant(runId, threadId, assistantId, text);
+      push({ type: 'text_delta', runId, seq: 0, text });
+    };
+    frameHook.flush = flush;
+
+    const onFrameTimer = (): void => {
+      frameTimer = null;
+      try {
+        flush();
+      } catch {
+        frameFailed = true;
+      }
+    };
+
+    const addText = (text: string): void => {
+      if (frameChars + text.length > MAX_FRAME_CHARS) flush();
+      frame.push(text);
+      frameChars += text.length;
+      const now = this.#monotonicNow();
+      if (now - lastFlushAt >= DELTA_FRAME_MS) flush();
+      else frameTimer ??= timers.set(onFrameTimer, lastFlushAt + DELTA_FRAME_MS - now);
+    };
+
     const fail = (code: EngineErrorCode, message: string, retryable: boolean): RunOutcome => {
-      const event: EngineEvent = { type: 'error', runId, seq, code, message, retryable };
+      try {
+        // Text the engine sent before failing is kept and shown, ahead of the error.
+        flush();
+      } catch {
+        // The store is failing; the error below still ends the run for the renderer.
+      }
+      const event: EngineEvent = { type: 'error', runId, seq: 0, code, message, retryable };
       try {
         this.#finish(runId, 'error', code, speed);
       } catch {
@@ -262,19 +362,24 @@ export class Orchestrator {
         } catch {
           return fail('ENGINE_CRASHED', 'Engine stream failed', true);
         }
+        if (frameFailed) throw new Error('Frame write failed');
         if (next.done) return fail('ENGINE_CRASHED', 'Engine stream ended without a result', true);
 
         const parsed = parseEngineEvent(next.value);
-        if (!parsed.ok || parsed.event.runId !== runId || parsed.event.seq !== seq) {
+        if (!parsed.ok || parsed.event.runId !== runId || parsed.event.seq !== engineSeq) {
           return fail('INVALID_OUTPUT', 'Engine sent an invalid event', false);
         }
+        engineSeq += 1;
         let event = parsed.event;
 
+        if (event.type === 'text_delta') {
+          speed.firstToken();
+          addText(event.text);
+          continue;
+        }
+        // Anything else goes out after the text before it.
+        flush();
         switch (event.type) {
-          case 'text_delta':
-            speed.firstToken();
-            assistantId = this.#appendAssistant(runId, threadId, assistantId, event.text);
-            break;
           case 'usage':
             this.#db
               .prepare(
@@ -313,7 +418,6 @@ export class Orchestrator {
             event = { ...event, approvalId: this.#policy.requestApproval(runId, event) };
             break;
         }
-        seq += 1;
         push(event);
         if (event.type === 'error') return 'error';
         if (event.type === 'result') return event.status === 'completed' ? 'done' : 'cancelled';
@@ -322,6 +426,9 @@ export class Orchestrator {
       // A database write failed. The error text may hold paths, so it is not passed on.
       return fail('UNKNOWN', 'Run could not be saved', false);
     } finally {
+      if (frameTimer !== null) timers.clear(frameTimer);
+      frameTimer = null;
+      frameHook.flush = () => undefined;
       // Stop the engine if we left early (bad event); a finished generator ignores this.
       void stream.return?.(undefined)?.catch(() => undefined);
     }

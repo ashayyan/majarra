@@ -36,9 +36,11 @@ export {
   type HistoryTurn,
 } from './engines/types.js';
 export {
+  DELTA_FRAME_MS,
   HISTORY_MESSAGE_LIMIT,
   Orchestrator,
   ThreadBusyError,
+  type FrameTimers,
   type OrchestratorOptions,
   type RunOutcome,
   type StartedRun,
