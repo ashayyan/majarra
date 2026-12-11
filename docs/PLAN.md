@@ -322,6 +322,7 @@ Total: ~7–8 weeks solo, one provider path proven and made fast before breadth.
 | D25 | North star: Majarra finishes the job, 0 to 100%. A bot keeps working until the task is done or it hits a hard block (a login, a payment, a CAPTCHA, a decision only the owner can make), then asks once, clearly, and carries on | ROADMAP R0; new Phase 11 "Finish the job" in TASKS.md; every phase is judged against it |
 | D26 | Every major agent engine: Claude Code, Codex, Google Antigravity / Gemini, GitHub Copilot CLI, Devin (Cognition, Windsurf), Grok Build, Cursor, opencode and the other ACP agents, each enabled only after its terms allow a third-party app to drive it | Phase 3 grows (P3-B9..); engine list and order in docs/research/engines-2026-12.md |
 | D27 | Speed and efficiency are measured, not claimed: a public benchmark of Majarra's overhead, tokens per finished task and success rate against the same engine run bare and inside T3 Code and Hermes Agent | P9 bench (P9-B1, P9-Q1) moves forward; results on the landing page |
+| D28 | Before the public open-source release, ask Anthropic in writing whether a desktop app may drive the user's own signed-in `claude` (their legal page bars routing Free/Pro/Max/Ultra credentials "on behalf of" users); until answered, Claude via API key is the documented-safe path | P3-B10; release checklist (P5-B5) blocks on it; owner action |
 
 ---
 
