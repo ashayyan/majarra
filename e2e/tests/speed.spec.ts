@@ -148,6 +148,16 @@ test(`speed: Majarra overhead from first token to paint stays under ${OVERHEAD_P
       warm: warmText,
     }),
   );
+  // Per run, in order, so an outlier can be told apart from a cold first run or a periodic stall.
+  postSummary(
+    `Per run (first token → paint, ms): ${rows
+      .map((r, i) =>
+        r.t_first_token === null || r.t_first_paint === null
+          ? `#${i + 1} missing`
+          : `#${i + 1} ${(r.t_first_paint - r.t_first_token).toFixed(1)} (token at ${r.t_first_token.toFixed(0)})`,
+      )
+      .join(', ')}\n`,
+  );
 
   // Every message ran in the one thread and finished.
   expect(rows).toHaveLength(SPEED_RUNS);
