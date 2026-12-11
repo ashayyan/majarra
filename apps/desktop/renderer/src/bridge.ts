@@ -538,6 +538,7 @@ export const AUDIT_KINDS = Object.freeze([
   'room_change',
   'routine_change',
   'routine_run',
+  'job_change',
 ] as const);
 export type AuditKind = (typeof AUDIT_KINDS)[number];
 

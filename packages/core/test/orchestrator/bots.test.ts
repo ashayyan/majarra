@@ -95,6 +95,19 @@ describe('Orchestrator with bots (P2-B1)', () => {
     expect(db.prepare('SELECT bot_id, model FROM run').all()).toEqual([{ bot_id: null, model: 'default-model' }]);
   });
 
+  it('a goal send hands the engine its text as the goal; a plain send carries none (P11-B1)', async () => {
+    const threadId = threads.create({ title: 'goal' }).id;
+    const engine = new RecordingEngine();
+    const orch = make(engine);
+    await orch.send({ threadId, text: 'Step 1 of 2: write the page', goal: true }).done;
+    await orch.send({ threadId, text: 'hello' }).done;
+    expect(engine.runs[0]?.goal).toEqual({ objective: 'Step 1 of 2: write the page' });
+    expect(engine.runs[0]?.prompt).toBe('Step 1 of 2: write the page');
+    expect(engine.runs[1]).not.toHaveProperty('goal');
+    // The stored message is the text alone.
+    expect((threads.get(threadId)?.messages ?? []).filter((m) => m.role === 'user').map((m) => m.text)).toEqual(['Step 1 of 2: write the page', 'hello']);
+  });
+
   it('the role text stays fixed per thread until forgetBot; then the next turn uses the new prompt', async () => {
     const bot = bots.create({ name: 'G', avatar: 'sky', rolePrompt: 'old role' });
     const other = bots.create({ name: 'H', avatar: 'rose', rolePrompt: 'other role' });

@@ -9,6 +9,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { EngineEvent, EngineEventBody } from '@majarra/shared';
 import type { EngineAdapter, EngineRunRequest } from '../../src/engines/types.js';
+import { AuditLog } from '../../src/audit/audit-log.js';
 import { EvidenceChecker, type NamedCheck } from '../../src/jobs/evidence.js';
 import { readSignal } from '../../src/jobs/job-protocol.js';
 import { createScriptChecks } from '../../src/jobs/script-checks.js';
@@ -24,6 +25,8 @@ type Handler = (prompt: string, turn: number) => Reply;
 class ScriptEngine implements EngineAdapter {
   readonly id = 'script';
   readonly prompts: string[] = [];
+  /** Each turn's goal objective (EngineRunRequest.goal), null for a plain turn. */
+  readonly goals: (string | null)[] = [];
   handler: Handler;
   constructor(handler: Handler) {
     this.handler = handler;
@@ -32,6 +35,7 @@ class ScriptEngine implements EngineAdapter {
   send = (): Promise<void> => Promise.resolve();
   async *start(request: EngineRunRequest, signal: AbortSignal): AsyncIterable<EngineEvent> {
     this.prompts.push(request.prompt);
+    this.goals.push(request.goal?.objective ?? null);
     const reply = this.handler(request.prompt, this.prompts.length - 1);
     const runId = request.runId;
     let seq = 0;
@@ -69,7 +73,7 @@ beforeEach(() => {
 });
 afterEach(() => db.close());
 
-function setup(engine: ScriptEngine, extra: { fetchStatus?: number; checks?: Record<string, NamedCheck>; maxAttempts?: number } = {}) {
+function setup(engine: ScriptEngine, extra: { audit?: AuditLog; fetchStatus?: number; checks?: Record<string, NamedCheck>; maxAttempts?: number } = {}) {
   const orchestrator = new Orchestrator({ db, threads, engine, onEvent: () => undefined });
   const changes: Job[] = [];
   const runner = new JobRunner({
@@ -81,6 +85,7 @@ function setup(engine: ScriptEngine, extra: { fetchStatus?: number; checks?: Rec
       ...(extra.checks && { checks: extra.checks }),
     }),
     ...(extra.maxAttempts !== undefined && { maxAttempts: extra.maxAttempts }),
+    ...(extra.audit && { audit: extra.audit }),
     busyWaitMs: 1,
     onChange: (job) => changes.push(job),
   });
@@ -133,6 +138,9 @@ describe('JobRunner (P11-B1)', () => {
     const retry = engine.prompts.find((p) => stepOf(p) === 1 && /did not pass/.test(p));
     expect(retry).toContain('site/style.css does not exist');
     expect(retry).toContain('Try a different approach');
+    // The plan is one plain turn; every step (retries too) may run as the engine's own goal.
+    expect(engine.goals[0]).toBeNull();
+    expect(engine.goals.slice(1)).toEqual(engine.prompts.slice(1));
   });
 
   it('an item without evidence stays open whatever the bot says, then the job asks the person', async () => {
@@ -564,6 +572,106 @@ describe('JobRunner script approval: budget, restart and length (P11-B1)', () =>
     const now = runner.store.get(job.id);
     expect(now?.block?.kind).toBe('stuck');
     expect(now?.items[0]?.lastFailure).toContain('too long to show you in full');
+  });
+});
+
+describe('migration 16: goal mode', () => {
+  it('adds the goal tables next to the routines\' own job table, and rolls back cleanly', () => {
+    expect(MIGRATIONS.find((m) => m.name === 'jobs')?.version).toBe(16);
+    const names = () => (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'goal_%'").all() as { name: string }[]).map((r) => r.name).sort();
+    expect(names()).toEqual(['goal_item', 'goal_job', 'goal_run']);
+    migrateDown(db, 15);
+    expect(names()).toEqual([]);
+    expect(db.prepare("SELECT name FROM sqlite_master WHERE name = 'job'").get()).toEqual({ name: 'job' });
+  });
+});
+
+describe('goal-mode protocol', () => {
+  it('reads only the last block, and only when it matches the strict schemas', () => {
+    expect(readSignal(`text${fence('blocked', { kind: 'login', question: 'q' })}\nmore${DONE}`)).toEqual({ kind: 'done' });
+    expect(readSignal('no block')).toEqual({ kind: 'none' });
+    expect(readSignal('```majarra-plan\nnot json\n```')).toEqual({ kind: 'none' });
+    expect(readSignal(fence('plan', [{ title: 'x', evidence: { kind: 'url', url: 'javascript:alert(1)' } }]))).toEqual({ kind: 'none' });
+    expect(readSignal(fence('plan', [{ title: 'x', evidence: { kind: 'check', name: 'rm -rf /' } }]))).toEqual({ kind: 'none' });
+    expect(readSignal(fence('plan', Array.from({ length: 21 }, () => ({ title: 'x', evidence: { kind: 'file', path: 'a' } }))))).toEqual({ kind: 'none' });
+    // The bot cannot claim the runner's own kinds.
+    expect(readSignal(fence('blocked', { kind: 'cap', question: 'q' }))).toEqual({ kind: 'none' });
+    expect(readSignal(fence('blocked', { kind: 'payment', question: 'Buy it?', extra: 1 }))).toEqual({ kind: 'none' });
+  });
+
+  it('a file check never looks outside the workspace', async () => {
+    const work = mkdtempSync(path.join(tmpdir(), 'majarra-ev-'));
+    const checker = new EvidenceChecker({ workspaceDirs: [work] });
+    expect(await checker.check({ kind: 'file', path: '../../etc/passwd' })).toMatchObject({ ok: false, detail: expect.stringContaining('outside') });
+    writeFileSync(path.join(work, 'empty.txt'), '');
+    expect(await checker.check({ kind: 'file', path: 'empty.txt' })).toMatchObject({ ok: false, detail: 'empty.txt is empty' });
+    expect(await checker.check({ kind: 'url', url: 'https://x.test/' })).toMatchObject({ ok: false });
+    expect(await checker.check({ kind: 'check', name: 'tests' })).toMatchObject({ ok: false });
+  });
+});
+
+describe('JobRunner audit log (P11-B1)', () => {
+  it('records each step of a job as job_change on its thread', async () => {
+    let tries = 0;
+    const engine = new ScriptEngine((prompt) => {
+      if (stepOf(prompt) === null) return { text: fence('plan', [{ title: 'Write notes.md', evidence: { kind: 'file', path: 'notes.md' } }]) };
+      tries += 1;
+      if (tries === 1) return { text: fence('blocked', { kind: 'decision', question: 'Short or long?', prepared: 'an outline' }) };
+      if (tries === 3) writeFileSync(path.join(work, 'notes.md'), '# notes');
+      return { text: `Wrote it.${DONE}` };
+    });
+    const audit = new AuditLog({ db });
+    const { runner } = setup(engine, { audit });
+    const job = runner.start({ threadId, goal: 'Write   my\nnotes' });
+    await runner.idle();
+    expect(runner.store.get(job.id)?.status).toBe('blocked');
+    expect(runner.answer(job.id, 'Short')).toBe(true);
+    await runner.idle();
+    expect(runner.store.get(job.id)?.status).toBe('done');
+    const entries = audit.list({ limit: 50 }).events.filter((e) => e.kind === 'job_change').reverse();
+    expect(entries.map((e) => e.summary)).toEqual([
+      'Write my notes: started',
+      'Write my notes: planned 1 step',
+      'Write my notes: blocked (decision)',
+      'Write my notes: answered',
+      'Write my notes: step 1 failed',
+      'Write my notes: step 1 passed',
+      'Write my notes: done',
+    ]);
+    expect(entries.every((e) => e.threadId === threadId)).toBe(true);
+
+    const second = runner.start({ threadId, goal: 'x'.repeat(300) });
+    runner.cancel(second.id);
+    await runner.idle();
+    const last = audit.list({ limit: 1 }).events[0];
+    expect(last?.summary).toBe(`${'x'.repeat(79)}…: cancelled`);
+  });
+
+  it('a failing audit log never stops a job', async () => {
+    const engine = new ScriptEngine((prompt) =>
+      stepOf(prompt) === null ? { text: fence('plan', [{ title: 'Check', evidence: { kind: 'url', url: 'https://example.test/' } }]) } : { text: DONE },
+    );
+    const { runner } = setup(engine, { audit: { record: () => { throw new Error('disk full'); } } as unknown as AuditLog });
+    const job = runner.start({ threadId, goal: 'Check the site' });
+    await runner.idle();
+    expect(runner.store.get(job.id)?.status).toBe('done');
+  });
+});
+
+describe('migration 21: jobs in the audit log', () => {
+  it('adds job_change, keeps every row and the append-only triggers, and rolls back', () => {
+    const audit = new AuditLog({ db });
+    audit.record({ kind: 'routine_run', summary: 'Brief: done (schedule)' });
+    audit.record({ kind: 'job_change', summary: 'Ship it: started' });
+    expect(() => db.prepare("UPDATE audit_event SET summary = 'x'").run()).toThrow(/append-only/);
+    expect(() => db.prepare('DELETE FROM audit_event').run()).toThrow(/append-only/);
+    migrateDown(db, 20);
+    const kinds = () => (db.prepare('SELECT kind FROM audit_event ORDER BY id').all() as { kind: string }[]).map((r) => r.kind);
+    expect(kinds()).toEqual(['routine_run']);
+    expect(() => db.prepare("INSERT INTO audit_event (at, kind, summary) VALUES ('t', 'job_change', 's')").run()).toThrow();
+    expect(() => db.prepare('DELETE FROM audit_event').run()).toThrow(/append-only/);
+    runMigrations(db);
+    expect(kinds()).toEqual(['routine_run']);
   });
 });
 
