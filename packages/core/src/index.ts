@@ -32,6 +32,22 @@ export {
 export { ACP_PROTOCOL_VERSION, acpFingerprint } from './engines/acp/acp-mapper.js';
 export type { AcpLogEntry } from './engines/acp/json-rpc.js';
 export { spawnSpecFor, type AcpCommand, type SpawnSpec } from './engines/acp/spawn-spec.js';
+export {
+  CODEX_CRASHED,
+  CODEX_INIT_TIMEOUT_MS,
+  CODEX_NOT_SIGNED_IN,
+  CodexEngine,
+  type CodexEngineOptions,
+} from './engines/codex/codex-engine.js';
+export {
+  MemoryCodexState,
+  type CodexPlanSnapshot,
+  type CodexRateWindow,
+  type CodexState,
+  type CodexStoredThread,
+} from './engines/codex/codex-state.js';
+export { codexFingerprint } from './engines/codex/codex-mapper.js';
+export type { CodexLogEntry } from './engines/codex/rpc.js';
 export { hasExited, killTree, waitForExit } from './engines/process-tree.js';
 export { buildClaudeArgs, type ClaudeArgsOptions } from './engines/claude/claude-args.js';
 export { CLAUDE_METRIC_EXPORT_INTERVAL_MS, claudeTelemetryEnv } from './engines/claude/claude-telemetry.js';
