@@ -19,7 +19,7 @@ import type { EngineAdapter, EngineTimingMark, HistoryTurn } from '../engines/ty
 import { BotBudgetReachedError, type BotBudgetSource } from '../ledger/bot-budget.js';
 import { SpendingCapReachedError, type SpendingCapSource } from '../ledger/spending-caps.js';
 import { resolveApprovalLevel } from '../policy/approval-policy.js';
-import { PolicyEngine, type ApprovalChoice, type ApprovalOutcome } from '../policy/policy-engine.js';
+import { PolicyEngine, type ApprovalChoice, type ApprovalOutcome, type PolicyEngineOptions } from '../policy/policy-engine.js';
 import { routeRoomMessage } from '../rooms/mentions.js';
 import { patternRedactor, type Redactor } from '../secrets/redact.js';
 import { RoomConversation, buildRoomCatchUp, roomMemberInstructions, unseenTurns } from '../rooms/room-view.js';
@@ -107,6 +107,8 @@ export interface OrchestratorOptions {
   newId?: () => string;
   /** How long an approval waits before it is denied. Default APPROVAL_TIMEOUT_MS (5 min). */
   approvalTimeoutMs?: number;
+  /** P11-B3: a connected app's tool hints, by the engine's full tool name (ConnectorTools.hints). */
+  connectorHints?: PolicyEngineOptions['connectorHints'];
   /**
    * The role/system text for a thread (P1.5-B4) that has no bot, or whose bot has no role
    * prompt. Asked once per thread, like threadConfigFor. Undefined sends none.
@@ -338,6 +340,7 @@ export class Orchestrator {
       redactor: this.#redactor,
       ...(options.audit !== undefined && { audit: options.audit }),
       ...(options.approvalTimeoutMs !== undefined && { timeoutMs: options.approvalTimeoutMs }),
+      ...(options.connectorHints !== undefined && { connectorHints: options.connectorHints }),
     });
   }
 

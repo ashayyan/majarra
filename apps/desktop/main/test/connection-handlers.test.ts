@@ -137,4 +137,13 @@ describe('connection.* handlers (P6-B2)', () => {
     expect(t.store.list()).toEqual([]);
     expect(t.audit.list({ limit: 10 }).events).toEqual([]);
   });
+  it('tells the connected apps’ tools when a sign-in is saved or removed, so stale tools go (P11-B3)', async () => {
+    const store = new ConnectionStore({ db, cipher });
+    const changed: (string | null)[] = [];
+    const service = createConnectionService({ store, openExternal: () => undefined, signIn: opens(), onChanged: (id) => void changed.push(id) });
+    const info = await service.connect({ serverUrl: SERVER, name: 'Notion' });
+    service.revoke(info.id);
+    service.revokeAll();
+    expect(changed).toEqual([info.id, info.id, null]);
+  });
 });

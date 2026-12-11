@@ -774,6 +774,7 @@
   "jobItemNotDone": "Not done",
   "jobEvidenceFile": "Proved by the file {value}",
   "jobEvidenceUrl": "Proved when this page loads: {value}",
+  "jobEvidenceSite": "Proved when this live site answers: {value}",
   "jobEvidenceCheck": "Proved when the check passes: {value}",
   "jobProof": "Proof: {value}",
   "jobLastFailure": "Last try failed: {value}",

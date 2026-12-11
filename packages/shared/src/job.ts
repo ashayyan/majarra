@@ -13,6 +13,8 @@ export const BLOCK_QUESTION_MAX = 500;
 export const BLOCK_PREPARED_MAX = 2000;
 /** Names of checks the app registers (`tests`, `build`…), never a command line. */
 export const CHECK_NAME = /^[a-z][a-z0-9-]{0,39}$/;
+/** Longest text a site check looks for on the page. */
+export const SITE_CONTAINS_MAX = 200;
 
 export const evidenceSchema = z.discriminatedUnion('kind', [
   /** A file in the workspace exists and is not empty. */
@@ -27,6 +29,18 @@ export const evidenceSchema = z.discriminatedUnion('kind', [
   }),
   /** A check the app registered by name passes. */
   z.strictObject({ kind: z.literal('check'), name: z.string().regex(CHECK_NAME) }),
+  /**
+   * P11-B6: a deployed site is live: its public https address answers 200, and its page shows
+   * `contains` when given (text from what was built, so a parked or old page does not count).
+   */
+  z.strictObject({
+    kind: z.literal('site'),
+    url: z
+      .string()
+      .max(2000)
+      .refine((u) => /^https:\/\//i.test(u) && URL.canParse(u), 'https URL'),
+    contains: z.string().trim().min(1).max(SITE_CONTAINS_MAX).optional(),
+  }),
 ]);
 export type Evidence = z.infer<typeof evidenceSchema>;
 

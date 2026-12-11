@@ -16,6 +16,8 @@ export interface ConnectionServiceOptions {
   readonly store: Pick<ConnectionStore, 'list' | 'save' | 'revoke' | 'revokeAll'>;
   /** Opens an https address in the person's default browser (Electron's shell.openExternal). */
   readonly openExternal: (url: string) => Promise<void> | void;
+  /** A connection was saved (signed in again) or removed; null: all of them (P11-B3: drop its tools). */
+  readonly onChanged?: (id: string | null) => void;
   /** Default signInToMcpServer; tests pass a stub. */
   readonly signIn?: typeof signInToMcpServer;
 }
@@ -51,13 +53,23 @@ export function createConnectionService(options: ConnectionServiceOptions): Conn
             await options.openExternal(url);
           },
         });
-        return options.store.save({ serverUrl, name, result });
+        const saved = options.store.save({ serverUrl, name, result });
+        options.onChanged?.(saved.id);
+        return saved;
       } finally {
         if (running === controller) running = null;
       }
     },
-    revoke: (id) => options.store.revoke(id),
-    revokeAll: () => options.store.revokeAll(),
+    revoke: (id) => {
+      const out = options.store.revoke(id);
+      options.onChanged?.(id);
+      return out;
+    },
+    revokeAll: () => {
+      const out = options.store.revokeAll();
+      options.onChanged?.(null);
+      return out;
+    },
     abort: () => running?.abort(),
   };
 }

@@ -51,6 +51,7 @@ const scriptOf = (name: string): string | undefined => (SCRIPT_CHECKS as Record<
 const describeEvidence = (e: Evidence): string => {
   if (e.kind === 'file') return `the file ${e.path} exists and is not empty`;
   if (e.kind === 'url') return `${e.url} loads`;
+  if (e.kind === 'site') return `the live site ${e.url} answers 200${e.contains !== undefined ? ` and its page shows "${e.contains}"` : ''}`;
   const script = scriptOf(e.name);
   return script
     ? `the workspace's package.json "${script}" script passes (a script that cannot fail, like "exit 0", does not count)`
@@ -64,6 +65,9 @@ const checksHelp = (checks: readonly string[]): string[] => {
 };
 
 
+const SITE_HELP =
+  'When the goal puts something on the web, a later step deploys it with the deploy tools of the apps the person connected (Vercel, Netlify, Cloudflare), and that step\'s evidence is the site check on the live address, with "contains" set to text from the page you built, so a parked or old page does not count. If no such app is connected, ask with a login block that names the app.';
+
 const BLOCKED_HELP = `If you cannot go on without the person (a sign-in, a payment, a human check, or a decision only they can make), do everything you can first, then end with:
 \`\`\`majarra-blocked
 {"kind": "login" | "payment" | "captcha" | "decision", "question": "one short question", "prepared": "what you already got ready"}
@@ -76,8 +80,9 @@ export function planPrompt(goal: string, checks: readonly string[], options: { r
   return [
     `Goal: ${goal}`,
     '',
-    `Work this goal to the end. First, break it into at most ${JOB_ITEMS_MAX} steps in order. Each step needs evidence I can check myself: {"kind": "file", "path": a file in the workspace}, {"kind": "url", "url": a page that must load}${named}.`,
+    `Work this goal to the end. First, break it into at most ${JOB_ITEMS_MAX} steps in order. Each step needs evidence I can check myself: {"kind": "file", "path": a file in the workspace}, {"kind": "url", "url": a page that must load}, {"kind": "site", "url": a live https address, "contains": text the page must show}${named}.`,
     ...checksHelp(checks),
+    SITE_HELP,
     'Reply with the plan only, ending with the block below. If you cannot plan without the person, use the majarra-blocked block instead.',
     '```majarra-plan',
     '[{"title": "…", "evidence": {…}}]',
