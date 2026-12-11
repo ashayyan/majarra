@@ -453,6 +453,8 @@ if (!app.requestSingleInstanceLock()) {
         // A step can be proven by the workspace's own test, build, lint or typecheck script.
         checks: createScriptChecks({ cwd: workDir }),
       }),
+      // P11-B8: the apps signed in now; a plan that needs any other asks to connect it first.
+      apps: () => signIns.list().filter((c) => c.status === 'connected').map((c) => c.name),
       onChange: (job) => {
         const view = toJobView(job);
         if (view) {
