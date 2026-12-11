@@ -1,0 +1,55 @@
+# ADR 0001 — Warm engine process per thread, and how a thread recovers
+
+Status: accepted (Architect, 2026-12-11; task P1.5-R1). Implements: P1.5-B1, P1.5-B4, P3-B1.
+Context docs: PLAN §3a.1, COMPETITORS §4, research/competitors/speed.md.
+
+## Context
+
+Today `ClaudeAdapter.start()` spawns a new `claude -p` for every user message and the orchestrator sends only the new
+text. The CLI runs with `--no-session-persistence`, so every turn starts with no history (verified bug), and every turn
+pays spawn + init (281–359 ms measured on Linux, no model call; Windows unmeasured) and a cold prompt cache.
+
+The CLI already reads stream-json on stdin (`--input-format stream-json`), so one process can take many user
+messages: each turn ends with a `result` line and the process stays alive waiting for the next message.
+
+## Decision
+
+1. **One warm `claude` process per active thread.** The engine request gains `threadId`. The adapter keeps a
+   `Map<threadId, Session>`; a session owns one child process and serves its turns one at a time (a second turn on
+   the same thread while one runs is rejected with `BUSY`; queueing/steering is P7-B1).
+2. **A turn ends at `result`, not at process exit.** The run's event stream ends there with the terminal event; the
+   process stays for the next turn.
+3. **Cancel = stream-json `interrupt` control request** on stdin. If no `result` arrives within the
+   `CANCEL_DEADLINE_MS` budget (1 s) the process tree is killed (today's path) and the session is dropped. The kill
+   switch (P1-B7) kills every session's process tree, unchanged.
+4. **Config fingerprint.** A session is created with a fingerprint of everything that shapes the prompt prefix:
+   argv (model, effort, tools, MCP config, permission mode) and the injected role/system text. A turn whose
+   fingerprint differs closes the old process and starts a new one (with recovery, below). This keeps the prefix
+   byte-stable for the prompt cache (P1.5-B4).
+5. **Limits.** Idle close after **10 minutes** without a turn (timer reset on every turn; injectable clock for tests).
+   At most **4** warm sessions; opening a fifth closes the least recently used idle one. Never close a session with a
+   running turn. Values are constants now, settings later.
+6. **Recovery after crash, idle close, eviction or fingerprint change: rebuild from our own history.** We keep
+   `--no-session-persistence` and do **not** use `--resume`/`--session-id`.
+   - The first turn of a new process for a thread that already has messages sends one stream-json user message whose
+     content is: a short "conversation so far" block built from our own `message` rows (oldest dropped first to stay
+     under a fixed character budget; P2-B4 later replaces this with the running summary), then the new user text.
+   - Reasons: the CLI keeps no transcript files on disk (simpler privacy story next to AC5, nothing for another tool
+     to read); our DB is already the source of truth for the UI; recovery is rare (crash, idle > 10 min, > 4 threads),
+     so losing exact tool-call detail and the warm cache on that one turn is acceptable.
+   - Cost: the recovery turn is larger than a normal turn. It is visible in the ledger like any other turn.
+7. **Pre-warm (P1.5-B4).** `prewarm(threadId, config)` creates the session and waits for `system/init` without writing
+   any user message. Never warm with a dummy prompt (it would cost tokens and pollute history).
+8. **Codex (P3-B1)** follows the same contract with one shared `codex app-server` process and one app-server thread per
+   Majarra thread (`thread/start`, `turn/start`, `turn/interrupt`; recovery via `thread/resume` only if it keeps no
+   extra files beyond what the user's own CLI already keeps, otherwise the same rebuild-from-history rule).
+
+## Consequences
+
+- `EngineRunRequest` gets `threadId` and optional `history` (prior turns for recovery); FakeEngine and the contract
+  suite gain multi-turn scripts. The contract rule "exactly one terminal event per run" is unchanged (a run = a turn).
+- Approvals keep working per turn: permission prompts arrive on the same stdout and are matched by run.
+- Tests use the recorded fake CLI in `packages/core/test/fixtures/claude/` extended to stay alive across turns and to
+  echo whether earlier turns were received.
+- Memory: each warm `claude` process holds its own Node heap (Claude Code lists 4 GB RAM as a system requirement);
+  the cap of 4 bounds this. P1.5-Q2 measures real RAM per process on Windows and may lower the cap.
