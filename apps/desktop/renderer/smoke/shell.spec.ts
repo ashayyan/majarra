@@ -72,8 +72,11 @@ test('English is left to right with the galaxy rail on the left', async ({ page 
 
 test('theme toggle has a visible gold focus ring from the keyboard', async ({ page }) => {
   await page.goto('/');
-  await page.keyboard.press('Tab');
   const toggle = page.getByRole('button', { name: 'الوضع الفاتح' });
+  // The app mounts after the locale answer (D21), which can come after load: a Tab before it has
+  // nothing to land on and leaves the page. Wait for the toggle before tabbing.
+  await expect(toggle).toBeVisible();
+  await page.keyboard.press('Tab');
   await expect(toggle).toBeFocused();
   const outline = await toggle.evaluate((el) => getComputedStyle(el).outlineWidth);
   expect(outline).toBe('4px');

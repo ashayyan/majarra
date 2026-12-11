@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import {
   ROUTINE_CAP_MAX_USD,
   ROUTINE_NAME_MAX,
@@ -373,8 +373,20 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
     setNote({ key: code === 'ROUTINE_LIMIT' ? 'routineLimit' : 'routineSaveError', tone: 'error' });
   };
 
+  // The submit button is aria-disabled, not disabled, so a second Enter or click can come while
+  // the first save still waits on main; the ref sees it where the rendered `busy` can be stale.
+  const saving = useRef(false);
   const save = async () => {
-    if (busy) return;
+    if (busy || saving.current) return;
+    saving.current = true;
+    try {
+      await saveNow();
+    } finally {
+      saving.current = false;
+    }
+  };
+
+  const saveNow = async () => {
     setTried(true);
     setNote(null);
     let state = parse;
@@ -390,11 +402,18 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
     if (first) {
       const firstTarget = [...targets][0] ?? '';
       const direct = draft.mode !== 'sentence';
-      // A field inside Advanced opens it first.
-      if (first === 'cap' || (first === 'schedule' && direct)) setAdvanced(true);
       const scheduleFocus = direct ? draft.mode : 'sentence';
-      focusNext.current = { name: 'name', target: `target:${firstTarget}`, prompt: 'prompt', schedule: scheduleFocus, cap: 'cap' }[first];
-      setDraft((d) => ({ ...d }));
+      const key = { name: 'name', target: `target:${firstTarget}`, prompt: 'prompt', schedule: scheduleFocus, cap: 'cap' }[first];
+      // A field inside Advanced opens it first. The section is only hidden while closed, so its
+      // fields are in the page but refuse focus: open it now and focus here, rather than leave the
+      // focus to an effect that may run before the open section is on screen.
+      flushSync(() => {
+        if (first === 'cap' || (first === 'schedule' && direct)) setAdvanced(true);
+        setDraft((d) => ({ ...d }));
+      });
+      const field = sheet.current?.querySelector<HTMLElement>(`[data-focus="${CSS.escape(key)}"]`);
+      field?.focus();
+      if (!field || document.activeElement !== field) focusNext.current = key;
       return;
     }
     const result = scheduleOf(draft, state, stored);
