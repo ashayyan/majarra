@@ -7,6 +7,9 @@ import {
   BOT_ROLE_PROMPT_MAX,
   BOT_TONES,
   BRIDGE_CHANNELS,
+  JOB_ANSWER_MAX,
+  JOB_BUDGET_MAX_USD,
+  JOB_GOAL_MAX,
   MAX_BOTS,
   MAX_ROOM_MEMBERS,
   MAX_SECRET_VALUE_BYTES,
@@ -31,6 +34,7 @@ import {
   type AuditKind,
   type BotSummary,
   type BridgeChannel,
+  type JobView,
   type MajarraBridge,
   type MemoryFact,
   type OnboardingState,
@@ -394,6 +398,8 @@ export interface MockBridgeOptions {
   routines?: readonly RoutineSummary[];
   /** Audit entries the log starts with, oldest first (P4-F1 logbook). Ids are renumbered 1, 2, … */
   audit?: readonly Omit<AuditEntry, 'id'>[];
+  /** Jobs (P11-F1) the mock starts with, oldest first; job.get answers a thread's newest. Default none. */
+  jobs?: readonly JobView[];
 }
 
 export type MockMemoryFact = MemoryFact;
@@ -502,6 +508,21 @@ export interface MockBridge extends MajarraBridge {
   emitAuditAppended(payload: unknown): void;
   /** Append one entry to the log and push it on audit.appended, as main's AuditLog does (P4-F1). */
   appendAudit(entry: Omit<AuditEntry, 'id' | 'at'> & { at?: string }): AuditEntry;
+  onJobUpdated(listener: (payload: unknown) => void): () => void;
+  /** Push one raw job.updated payload, as main would (no checks: tests send bad ones too). */
+  emitJobUpdated(payload: unknown): void;
+  /**
+   * Store a job as main's runner would leave it (a new one, or a newer view of a known id) and push
+   * it on job.updated: how tests and the dev page move a job along. The mock runs no job by itself.
+   */
+  setJob(view: JobView): void;
+  /** The job the mock holds now under this id, or null. */
+  job(jobId: string): JobView | null;
+  /** Every accepted job.answer, in order. */
+  readonly jobAnswers: readonly { jobId: string; text: string; budgetUsd?: number | null }[];
+  /** Every job id passed to an accepted job.cancel, in order. */
+  readonly jobCancels: readonly string[];
+  jobListenerCount(): number;
   /** Every accepted audit.export, in order (P4-F1). The mock writes no file. */
   readonly exports: readonly { from: number; through: number; kinds?: readonly AuditKind[]; botId?: string; count: number }[];
   /** Every thread.send call, in order. */
@@ -1015,6 +1036,32 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     for (const listener of [...routineListeners]) listener(payload);
   }
 
+  // Goal mode (P11-F1): the same rules as the shared job schemas and main's job IPC. job.start stores a
+  // planning job and pushes it; nothing runs on its own: setJob() moves a job along, as the runner would.
+  const jobs: JobView[] = (options.jobs ?? []).map((j) => structuredClone(j));
+  const jobListeners = new Set<(payload: unknown) => void>();
+  const jobAnswers: { jobId: string; text: string; budgetUsd?: number | null }[] = [];
+  const jobCancels: string[] = [];
+  const jobActive = (j: JobView) => j.status === 'planning' || j.status === 'running' || j.status === 'blocked';
+  const isJobRef = (v: unknown): v is string => typeof v === 'string' && v !== '' && v.length <= 128;
+  const isJobBudget = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0 && v <= JOB_BUDGET_MAX_USD;
+  function emitJobUpdated(payload: unknown) {
+    for (const listener of [...jobListeners]) listener(payload);
+  }
+  function setJob(view: JobView) {
+    const copy = structuredClone(view);
+    const i = jobs.findIndex((j) => j.id === copy.id);
+    if (i < 0) jobs.push(copy);
+    else jobs[i] = copy;
+    emitJobUpdated(structuredClone(copy));
+  }
+  /** A changed job: stored and pushed with an updatedAt always later than the one it had. */
+  function touchJob(job: JobView, change: Partial<JobView>) {
+    const before = Date.parse(job.updatedAt);
+    const at = new Date(Math.max(Date.now(), Number.isFinite(before) ? before + 1 : 0)).toISOString();
+    setJob({ ...job, ...change, updatedAt: at });
+  }
+
   const painted = new Set<string>();
   const invoke = async (channel: BridgeChannel, payload: unknown) => {
     if (!(BRIDGE_CHANNELS as readonly string[]).includes(channel)) {
@@ -1456,6 +1503,80 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         exports.push({ from, through, ...filter, count });
         return { ok: true, data: { saved: true, count } };
       }
+      case 'job.start': {
+        const p = payload as Record<string, unknown> | null;
+        if (
+          !p ||
+          typeof p !== 'object' ||
+          !Object.keys(p).every((k) => k === 'threadId' || k === 'goal' || k === 'budgetUsd') ||
+          !isUuid(p.threadId) ||
+          typeof p.goal !== 'string' ||
+          p.goal.trim() === '' ||
+          p.goal.trim().length > JOB_GOAL_MAX ||
+          (p.budgetUsd !== undefined && !isJobBudget(p.budgetUsd))
+        ) {
+          return badSecret(channel);
+        }
+        const threadId = p.threadId;
+        if (!threads.some((t) => t.id === threadId)) return botError('NOT_FOUND');
+        if (jobs.some((j) => j.threadId === threadId && jobActive(j))) return botError('JOB_OPEN');
+        const at = now();
+        const job: JobView = {
+          id: crypto.randomUUID(),
+          threadId,
+          goal: p.goal.trim(),
+          status: 'planning',
+          budgetUsd: (p.budgetUsd as number | undefined) ?? null,
+          block: null,
+          items: [],
+          spentUsd: 0,
+          createdAt: at,
+          updatedAt: at,
+        };
+        setJob(job);
+        return { ok: true, data: structuredClone(job) };
+      }
+      case 'job.get': {
+        const p = payload as Record<string, unknown> | null;
+        if (!p || typeof p !== 'object' || !hasKeys(p, ['threadId']) || Object.keys(p).length !== 1 || !isUuid(p.threadId)) {
+          return badSecret(channel);
+        }
+        const newest = jobs.filter((j) => j.threadId === p.threadId).at(-1);
+        return { ok: true, data: newest ? structuredClone(newest) : null };
+      }
+      case 'job.answer': {
+        const p = payload as Record<string, unknown> | null;
+        if (
+          !p ||
+          typeof p !== 'object' ||
+          !Object.keys(p).every((k) => k === 'jobId' || k === 'text' || k === 'budgetUsd') ||
+          !isJobRef(p.jobId) ||
+          typeof p.text !== 'string' ||
+          p.text.trim() === '' ||
+          p.text.length > JOB_ANSWER_MAX ||
+          (p.budgetUsd !== undefined && p.budgetUsd !== null && !isJobBudget(p.budgetUsd))
+        ) {
+          return badSecret(channel);
+        }
+        const job = jobs.find((j) => j.id === p.jobId);
+        if (!job) return botError('NOT_FOUND');
+        if (job.status !== 'blocked') return { ok: true, data: { answered: false } };
+        jobAnswers.push({ jobId: job.id, text: p.text, ...(p.budgetUsd !== undefined && { budgetUsd: p.budgetUsd as number | null }) });
+        // A cap block answered with a budget: the new budget (or none), as main's runner does.
+        const budget = job.block?.kind === 'cap' && p.budgetUsd !== undefined ? { budgetUsd: p.budgetUsd as number | null } : {};
+        touchJob(job, { status: 'running', block: null, ...budget });
+        return { ok: true, data: { answered: true } };
+      }
+      case 'job.cancel': {
+        const p = payload as Record<string, unknown> | null;
+        if (!p || typeof p !== 'object' || Object.keys(p).length !== 1 || !isJobRef(p.jobId)) return badSecret(channel);
+        const job = jobs.find((j) => j.id === p.jobId);
+        if (!job) return botError('NOT_FOUND');
+        if (!jobActive(job)) return { ok: true, data: { cancelled: false } };
+        jobCancels.push(job.id);
+        touchJob(job, { status: 'cancelled', block: null });
+        return { ok: true, data: { cancelled: true } };
+      }
       case 'routine.list':
         if (!hasKeys(payload, [])) return badSecret(channel);
         return { ok: true, data: { routines: routines.map(copyRoutine) } };
@@ -1661,6 +1782,21 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     emitAuditAppended(payload: unknown) {
       for (const listener of [...auditListeners]) listener(payload);
     },
+    onJobUpdated(listener: (payload: unknown) => void) {
+      jobListeners.add(listener);
+      return () => {
+        jobListeners.delete(listener);
+      };
+    },
+    emitJobUpdated,
+    setJob,
+    job: (jobId: string) => {
+      const found = jobs.find((j) => j.id === jobId);
+      return found ? structuredClone(found) : null;
+    },
+    jobAnswers,
+    jobCancels,
+    jobListenerCount: () => jobListeners.size,
     appendAudit,
     exports,
     renameThread(threadId: string, title: string) {

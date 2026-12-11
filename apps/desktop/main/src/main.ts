@@ -33,6 +33,8 @@ import {
   createRedactor,
   detectInstalledClaude,
   EngineRouter,
+  EvidenceChecker,
+  JobRunner,
   SqliteCodexState,
   createCodexBotEngine,
   resolveClaudeCommand,
@@ -46,11 +48,12 @@ import { BACKGROUND_CLAUDE_MODEL, createBackgroundClaudeEngine, createClaudeEngi
 import { registerClipboardHandler } from './clipboard.js';
 import { createWindowOpenHandler } from './external-links.js';
 import { createE2eEngine, createE2ePaintDelay } from './fake-script.js';
-import { createDefaultHandlers } from './handlers.js';
+import { createDefaultHandlers, toJobView } from './handlers.js';
 import { createStopAll, registerKillSwitch } from './kill-switch.js';
 import { createAuditSaver } from './audit-export.js';
 import {
   createAuditAppendedSender,
+  createJobUpdatedSender,
   createRoutineFiredSender,
   createRunEventSender,
   createThreadUpdatedSender,
@@ -359,11 +362,41 @@ if (!app.requestSingleInstanceLock()) {
     // After sleep, look at once: what came due while asleep is caught up (or skipped) now.
     powerMonitor.on('resume', () => scheduler.tick());
     scheduler.start();
+    // P11-B1: goal mode. A job works its thread one turn at a time through the orchestrator (so
+    // approvals, budgets, caps and audit all apply) and checks each step's evidence itself: a file
+    // in the bots' workspace, or a page that answers. Its state is in the database, so jobs that
+    // were working when the app closed carry on now.
+    const jobUpdated = createJobUpdatedSender(windows, { onDrop: (issues) => log({ event: 'job-update-dropped', issues }) });
+    const jobs = new JobRunner({
+      db: store.db,
+      orchestrator,
+      checker: new EvidenceChecker({
+        workspaceDirs: [workDir],
+        fetch: (url, init) => fetch(url, init),
+      }),
+      onChange: (job) => {
+        const view = toJobView(job);
+        if (view) jobUpdated(view);
+        log({ event: 'job-change', status: job.status, items: job.items.length });
+      },
+    });
+    const resumedJobs = jobs.resume();
+    if (resumedJobs > 0) log({ event: 'jobs-resumed', count: resumedJobs });
     // Kill switch (P1-B7): Ctrl+Shift+. stops every run and engine process even when no Majarra
     // window has focus. A chord another app holds is logged; the header button and keymap remain.
     const unregisterKillSwitch = registerKillSwitch({
       globalShortcut,
-      stopAll: createStopAll(orchestrator, log),
+      // Goal-mode jobs stop first, so none starts another turn once the runs are stopped.
+      stopAll: createStopAll(
+        {
+          stopAll: async () => {
+            const cancelledJobs = jobs.cancelAll();
+            const result = await orchestrator.stopAll();
+            return { stopped: result.stopped + cancelledJobs };
+          },
+        },
+        log,
+      ),
       log,
     });
     // Record live runs as cancelled (abortAll also drops background jobs and kills every engine
@@ -372,6 +405,8 @@ if (!app.requestSingleInstanceLock()) {
     app.on('will-quit', () => {
       unregisterKillSwitch();
       scheduler.stop();
+      // Jobs keep their state for the next start; the turns abortAll cancels do not cancel them.
+      jobs.suspend();
       orchestrator.abortAll();
       void otlp?.close();
       store.close();
@@ -414,6 +449,14 @@ if (!app.requestSingleInstanceLock()) {
           // P5-B1: routine CRUD, run now and one-sentence schedules; changes re-arm the scheduler.
           routines,
           scheduler,
+          // P11-F1: goal mode; a job's question is answered and its runs stopped from the job view.
+          jobs: {
+            start: (input) => jobs.start(input),
+            answer: (jobId, text, options) => jobs.answer(jobId, text, options),
+            cancel: (jobId) => jobs.cancel(jobId),
+            cancelAll: () => jobs.cancelAll(),
+            latestFor: (threadId) => jobs.store.latestFor(threadId),
+          },
         }),
       ),
       isTrustedSender,

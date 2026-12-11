@@ -1,0 +1,147 @@
+import { z } from 'zod';
+
+/**
+ * Goal mode (P11-B1, P11-B2): the checklist a bot plans for a goal, the evidence that proves each
+ * item done, and why a job waits on the person. Core's job runner checks every block a bot sends
+ * with these schemas; the job IPC (P11-F1) will reuse them.
+ */
+
+export const JOB_GOAL_MAX = 4000;
+export const JOB_ITEMS_MAX = 20;
+export const JOB_ITEM_TITLE_MAX = 300;
+export const BLOCK_QUESTION_MAX = 500;
+export const BLOCK_PREPARED_MAX = 2000;
+/** Names of checks the app registers (`tests`, `build`…), never a command line. */
+export const CHECK_NAME = /^[a-z][a-z0-9-]{0,39}$/;
+
+export const evidenceSchema = z.discriminatedUnion('kind', [
+  /** A file in the workspace exists and is not empty. */
+  z.strictObject({ kind: z.literal('file'), path: z.string().min(1).max(500) }),
+  /** The page answers with a 2xx or 3xx status. */
+  z.strictObject({
+    kind: z.literal('url'),
+    url: z
+      .string()
+      .max(2000)
+      .refine((u) => /^https?:\/\//i.test(u) && URL.canParse(u), 'http(s) URL'),
+  }),
+  /** A check the app registered by name passes. */
+  z.strictObject({ kind: z.literal('check'), name: z.string().regex(CHECK_NAME) }),
+]);
+export type Evidence = z.infer<typeof evidenceSchema>;
+
+export const planSchema = z
+  .array(z.strictObject({ title: z.string().trim().min(1).max(JOB_ITEM_TITLE_MAX), evidence: evidenceSchema }))
+  .min(1)
+  .max(JOB_ITEMS_MAX);
+export type JobPlan = z.infer<typeof planSchema>;
+
+/** Why a job waits on the person (P11-B2). `cap` and `stuck` are the runner's own. */
+export const BLOCK_KINDS = ['login', 'payment', 'captcha', 'decision', 'cap', 'stuck'] as const;
+export type BlockKind = (typeof BLOCK_KINDS)[number];
+
+/** What the bot may say it is blocked on: everything but the runner's own kinds. */
+export const botBlockSchema = z.strictObject({
+  kind: z.enum(['login', 'payment', 'captcha', 'decision']),
+  question: z.string().trim().min(1).max(BLOCK_QUESTION_MAX),
+  /** The work already done for the person: a draft, a filled form described, a chosen option. */
+  prepared: z.string().max(BLOCK_PREPARED_MAX).optional(),
+});
+export type BotBlock = z.infer<typeof botBlockSchema>;
+
+export const jobBlockSchema = z.strictObject({
+  kind: z.enum(BLOCK_KINDS),
+  question: z.string().min(1).max(BLOCK_QUESTION_MAX),
+  prepared: z.string().max(BLOCK_PREPARED_MAX).optional(),
+  /** The item it stopped at, when there is one. */
+  position: z.number().int().min(0).optional(),
+});
+export type JobBlock = z.infer<typeof jobBlockSchema>;
+
+
+/** Longest answer the person can give a blocked job. */
+export const JOB_ANSWER_MAX = 2000;
+/** Highest budget a job may have, in US dollars (as a bot's daily budget). */
+export const JOB_BUDGET_MAX_USD = 1000;
+/** Longest failure or proof text a job view carries per item. */
+export const JOB_DETAIL_MAX = 500;
+
+export const JOB_STATUSES = ['planning', 'running', 'blocked', 'done', 'failed', 'cancelled'] as const;
+export type JobStatusName = (typeof JOB_STATUSES)[number];
+export const JOB_ITEM_STATUSES = ['open', 'done', 'failed'] as const;
+
+const jobRef = z.string().min(1).max(128);
+
+/** One checklist item as the job view shows it. */
+export const jobItemViewSchema = z.strictObject({
+  position: z.number().int().min(0).max(JOB_ITEMS_MAX),
+  title: z.string().min(1).max(JOB_ITEM_TITLE_MAX),
+  evidence: evidenceSchema,
+  status: z.enum(JOB_ITEM_STATUSES),
+  attempts: z.number().int().min(0),
+  lastFailure: z.string().max(JOB_DETAIL_MAX).nullable(),
+  proof: z.string().max(JOB_DETAIL_MAX).nullable(),
+});
+export type JobItemView = z.infer<typeof jobItemViewSchema>;
+
+/** A job as it crosses to the renderer (job.start, job.get and the job.updated push). */
+export const jobViewSchema = z.strictObject({
+  id: jobRef,
+  threadId: jobRef,
+  goal: z.string().min(1).max(JOB_GOAL_MAX),
+  status: z.enum(JOB_STATUSES),
+  budgetUsd: z.number().min(0).max(JOB_BUDGET_MAX_USD).nullable(),
+  block: jobBlockSchema.nullable(),
+  items: z.array(jobItemViewSchema).max(JOB_ITEMS_MAX),
+  spentUsd: z.number().min(0),
+  createdAt: z.string().max(64),
+  updatedAt: z.string().max(64),
+});
+export type JobView = z.infer<typeof jobViewSchema>;
+
+export const jobRequestSchemas = {
+  // Start goal mode on a thread: one unfinished job per thread (JOB_OPEN otherwise).
+  'job.start': z.strictObject({
+    threadId: z.uuid(),
+    goal: z.string().trim().min(1).max(JOB_GOAL_MAX),
+    /** Stop and ask once the job's runs reported this much (USD). None: the bot's own budget still applies. */
+    budgetUsd: z.number().positive().max(JOB_BUDGET_MAX_USD).optional(),
+  }),
+  // The thread's newest job, finished or not; null when it never had one.
+  'job.get': z.strictObject({ threadId: z.uuid() }),
+  // The person's answer to the job's one question; answered false when it no longer waits.
+  'job.answer': z.strictObject({
+    jobId: jobRef,
+    text: z.string().max(JOB_ANSWER_MAX).refine((t) => t.trim().length > 0, { message: 'Answer is empty' }),
+    /** A new budget in USD, or null for none: how a `cap` block is answered. */
+    budgetUsd: z.number().positive().max(JOB_BUDGET_MAX_USD).nullable().optional(),
+  }),
+  // Stop the job and its running turn; cancelled false when it had already ended.
+  'job.cancel': z.strictObject({ jobId: jobRef }),
+} as const;
+
+export const jobResponseSchemas = {
+  'job.start': jobViewSchema,
+  'job.get': jobViewSchema.nullable(),
+  'job.answer': z.strictObject({ answered: z.boolean() }),
+  'job.cancel': z.strictObject({ cancelled: z.boolean() }),
+} as const;
+
+export type JobChannel = keyof typeof jobRequestSchemas;
+export type JobAnswerResponse = z.output<(typeof jobResponseSchemas)['job.answer']>;
+export type JobCancelResponse = z.output<(typeof jobResponseSchemas)['job.cancel']>;
+
+/** Why job.start was refused. */
+export const JOB_ERROR_CODES = Object.freeze(['JOB_OPEN'] as const);
+export type JobErrorCode = (typeof JOB_ERROR_CODES)[number];
+
+export type JobUpdatedParseResult =
+  | { ok: true; payload: JobView }
+  | { ok: false; issues: { path: string; code: string }[] };
+
+/** Main checks every job.updated payload before pushing it; the renderer checks it again. */
+export function parseJobUpdatedPayload(payload: unknown): JobUpdatedParseResult {
+  const result = jobViewSchema.safeParse(payload);
+  if (result.success) return { ok: true, payload: result.data };
+  return { ok: false, issues: result.error.issues.map((i) => ({ path: i.path.join('.'), code: i.code })) };
+}

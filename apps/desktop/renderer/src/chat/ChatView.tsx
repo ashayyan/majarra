@@ -60,6 +60,8 @@ import { useLocale } from '../i18n';
 import { routeRoomMessage } from '../rooms/mentions';
 import { RoomSky, SpeakerTag, type Speaker } from '../rooms/RoomSky';
 import { useMentions } from '../rooms/useMentions';
+import { useJob } from '../jobs/useJob';
+import { JobPanel, JobStartButton } from '../jobs/JobPanel';
 
 /**
  * How long a room waits for the next member's run to start before it stops showing that member as
@@ -235,6 +237,11 @@ export function ChatView({
   }, [state.threadId]);
 
   const live = Boolean(bridge?.onRunEvent);
+
+  // P11-F1: goal mode on a saved thread; the panel sits between the header and the log.
+  const job = useJob(bridge, state.threadId);
+  const [jobForm, setJobForm] = useState(false);
+  const closeJobForm = useCallback(() => setJobForm(false), []);
 
   // P1.5-F1: deltas wait outside React state and are committed at most once per animation
   // frame. Any other event (tool call, approval, end of run) commits the waiting deltas and
@@ -637,6 +644,7 @@ export function ChatView({
             <bdi>{heading}</bdi>
           )}
         </h2>
+        {state.threadId && <JobStartButton state={job} open={jobForm} onOpen={() => setJobForm((o) => !o)} />}
         {threadId && onNewChat && (
           <button type="button" className="btn btn-ghost" onClick={onNewChat}>
             {t('chatNew')}
@@ -655,6 +663,8 @@ export function ChatView({
           </div>
         )}
       </header>
+
+      <JobPanel state={job} formOpen={jobForm} onFormClose={closeJobForm} draft={draft} />
 
       {state.load === 'error' && (
         <SuhailNote

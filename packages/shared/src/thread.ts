@@ -10,6 +10,7 @@ import type {
   RoutineRunNowResponse,
 } from './routine.js';
 import type { EngineDetectResult } from './engine.js';
+import type { JobAnswerResponse, JobCancelResponse, JobView } from './job.js';
 import type { ApprovalListPendingResponse } from './approval.js';
 import type {
   SecretDeleteResponse,
@@ -142,4 +143,8 @@ export interface IpcResponses {
   'routine.runNow': RoutineRunNowResponse;
   'routine.parseSchedule': ParseScheduleResponse;
   'routine.previewSchedule': PreviewScheduleResponse;
+  'job.start': JobView;
+  'job.get': JobView | null;
+  'job.answer': JobAnswerResponse;
+  'job.cancel': JobCancelResponse;
 }

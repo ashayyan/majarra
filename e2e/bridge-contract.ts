@@ -9,6 +9,7 @@ export const EXPECTED_BRIDGE_KEYS: readonly string[] = [
   'copyText',
   'invoke',
   'onAuditAppended',
+  'onJobUpdated',
   'onRoutineFired',
   'onRunEvent',
   'onThreadUpdated',
@@ -65,4 +66,8 @@ export const EXPECTED_CHANNELS: readonly string[] = [
   'routine.runNow',
   'routine.parseSchedule',
   'routine.previewSchedule',
+  'job.start',
+  'job.get',
+  'job.answer',
+  'job.cancel',
 ];

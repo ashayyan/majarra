@@ -1,0 +1,251 @@
+/* P11-F1 goal mode: the job panel between the chat's header and its log. A raised card like the
+   others; gold marks what is being worked and the one question that waits on the person, oasis a
+   proven step, ember a failure. Every state is also said in words. Logical sides only; nothing is
+   wider than the chat, so it holds at 360 px; bot text (goal, titles, paths, URLs) wraps anywhere. */
+
+.job {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  min-inline-size: 0;
+  padding-block: var(--s-3);
+  padding-inline: var(--s-4);
+  background: var(--raised);
+  border: 2px solid var(--line);
+}
+
+.job-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2) var(--s-3);
+}
+
+.job-title {
+  margin: 0;
+  font: 600 16px/1.4 var(--f-display);
+  color: var(--canopus);
+}
+
+.job-goal,
+.job-ask-question {
+  margin: 0;
+  color: var(--canopus);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.job-status {
+  margin: 0;
+  font-weight: 600;
+  color: var(--gold);
+}
+
+.job[data-status='done'] .job-status {
+  color: var(--oasis);
+}
+
+.job[data-status='failed'] .job-status {
+  color: var(--ember);
+}
+
+.job[data-status='cancelled'] .job-status,
+.job-spend {
+  color: var(--sand);
+}
+
+.job-spend {
+  margin: 0;
+  font-size: 14px;
+}
+
+/* ---------- The checklist ---------- */
+
+.job-items {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: job-step;
+}
+
+.job-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: var(--s-3);
+  padding-block: var(--s-2);
+  border-block-start: 2px solid var(--line);
+  counter-increment: job-step;
+}
+
+/* The step's number on a square pixel; its colour repeats the state the words give. */
+.job-item-mark {
+  display: grid;
+  place-items: center;
+  inline-size: 24px;
+  block-size: 24px;
+  font: 400 18px/1 var(--f-num);
+  color: var(--on-gold);
+  background: var(--muted);
+}
+
+.job-item-mark::before {
+  content: counter(job-step);
+}
+
+.job-item[data-status='done'] .job-item-mark {
+  background: var(--oasis);
+}
+
+.job-item[data-state='jobItemCurrent'] .job-item-mark,
+.job-item[data-state='jobItemRetrying'] .job-item-mark,
+.job-item[data-state='jobItemWaiting'] .job-item-mark {
+  background: var(--gold);
+}
+
+.job-item[data-status='failed'] .job-item-mark {
+  background: var(--ember);
+}
+
+.job-item-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  min-inline-size: 0;
+}
+
+.job-item-title {
+  margin: 0;
+  color: var(--canopus);
+  overflow-wrap: anywhere;
+}
+
+.job-item-state,
+.job-item-evidence,
+.job-item-proof,
+.job-item-failure,
+.job-item-attempts {
+  margin: 0;
+  font-size: 14px;
+  color: var(--sand);
+  overflow-wrap: anywhere;
+}
+
+.job-item-state {
+  font-weight: 600;
+}
+
+.job-item[data-status='done'] .job-item-state {
+  color: var(--oasis);
+}
+
+.job-item-failure,
+.job-item[data-status='failed'] .job-item-state {
+  color: var(--ember);
+}
+
+/* ---------- The one question ---------- */
+
+.job-ask {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  padding: var(--s-3);
+  background: var(--surface);
+  border: 2px solid var(--gold);
+}
+
+.job-ask-title {
+  margin: 0;
+  font: 600 15px/1.4 var(--f-display);
+  color: var(--gold);
+}
+
+.job-ask-line {
+  margin: 0;
+  font-size: 14px;
+  color: var(--sand);
+}
+
+.job-prepared {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+}
+
+.job-prepared-text {
+  margin: 0;
+  max-block-size: 240px;
+  overflow-y: auto;
+  padding-block: var(--s-2);
+  padding-inline: var(--s-3);
+  color: var(--canopus);
+  background: var(--night);
+  border-inline-start: var(--border-card) solid var(--line);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Fields and actions (start form and answer) ---------- */
+
+.job-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+}
+
+.job-input {
+  inline-size: 100%;
+  padding-block: var(--s-2);
+  padding-inline: var(--s-3);
+  font: 400 16px/1.6 var(--f-body);
+  color: var(--canopus);
+  background: var(--night);
+  /* Input borders are muted, 3:1 or more (BRAND.md §3). */
+  border: 2px solid var(--muted);
+  border-radius: 0;
+}
+
+textarea.job-input {
+  resize: vertical;
+}
+
+.job-input--money {
+  max-inline-size: 12rem;
+}
+
+.job-input:focus-visible {
+  outline: var(--focus-width) solid var(--gold);
+  outline-offset: 2px;
+}
+
+.job-input[aria-invalid='true'] {
+  border-color: var(--ember);
+}
+
+.job-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--s-2);
+}
+
+.job-problem {
+  margin: 0;
+  font-size: 14px;
+  color: var(--ember);
+}
+
+/* A phone-wide window: tighter edges, buttons share the row. */
+@media (max-width: 420px) {
+  .job {
+    padding-inline: var(--s-3);
+  }
+
+  .job-actions .btn {
+    flex: 1 1 8rem;
+  }
+}

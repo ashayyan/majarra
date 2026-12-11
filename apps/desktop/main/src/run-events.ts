@@ -1,16 +1,19 @@
 import {
   AUDIT_APPENDED_CHANNEL,
+  JOB_UPDATED_CHANNEL,
   ROUTINE_FIRED_CHANNEL,
   RUN_EVENT_CHANNEL,
   THREAD_UPDATED_CHANNEL,
   USAGE_UPDATED_CHANNEL,
   parseAuditAppendedPayload,
+  parseJobUpdatedPayload,
   parseRoutineFiredPayload,
   parseRunEventPayload,
   parseThreadUpdatedPayload,
   parseUsageUpdatedPayload,
   type AuditEvent,
   type IpcIssue,
+  type JobView,
   type RoutineFiredPayload,
   type RunEventPayload,
   type ThreadUpdatedPayload,
@@ -115,6 +118,24 @@ export function createAuditAppendedSender(
       return;
     }
     pushToAll(getTargets(), AUDIT_APPENDED_CHANNEL, parsed.payload);
+  };
+}
+
+/**
+ * Tell every live window that a job changed (P11-F1: the job view), after the job.updated schema
+ * check. The preload exposes it as onJobUpdated.
+ */
+export function createJobUpdatedSender(
+  getTargets: () => readonly PushTarget[],
+  options: RunEventSenderOptions = {},
+): (payload: JobView) => void {
+  return (payload) => {
+    const parsed = parseJobUpdatedPayload(payload);
+    if (!parsed.ok) {
+      options.onDrop?.(parsed.issues);
+      return;
+    }
+    pushToAll(getTargets(), JOB_UPDATED_CHANNEL, parsed.payload);
   };
 }
 

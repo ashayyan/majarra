@@ -1,0 +1,84 @@
+import { stat } from 'node:fs/promises';
+import path from 'node:path';
+import type { Evidence } from '@majarra/shared';
+
+/** What a check found. `detail` is short English for the next prompt and the job view. */
+export interface EvidenceResult {
+  readonly ok: boolean;
+  readonly detail: string;
+}
+
+export type NamedCheck = () => Promise<EvidenceResult>;
+
+export interface EvidenceCheckerOptions {
+  /** Folders a file check may look in; a relative path is read from the first. */
+  readonly workspaceDirs: readonly string[];
+  /** For url checks; the runner never follows a page's own instructions, it only reads the status. */
+  readonly fetch?: (url: string, init: { readonly method: string; readonly signal: AbortSignal; readonly redirect: 'follow' }) => Promise<{ readonly status: number }>;
+  /** Checks the app registers by name (P11-B1: `tests`, `build`…). A bot can only name them. */
+  readonly checks?: Readonly<Record<string, NamedCheck>>;
+  readonly urlTimeoutMs?: number;
+}
+
+const DETAIL_MAX = 200;
+const short = (s: string): string => (s.length <= DETAIL_MAX ? s : `${s.slice(0, DETAIL_MAX - 1)}…`);
+
+/** Runs the evidence a plan fixed for an item. Never throws: a failing check is a failed result. */
+export class EvidenceChecker {
+  readonly #options: EvidenceCheckerOptions;
+
+  constructor(options: EvidenceCheckerOptions) {
+    this.#options = options;
+  }
+
+  /** The names a plan may use. */
+  checkNames(): string[] {
+    return Object.keys(this.#options.checks ?? {}).sort();
+  }
+
+  async check(evidence: Evidence): Promise<EvidenceResult> {
+    try {
+      if (evidence.kind === 'file') return await this.#file(evidence.path);
+      if (evidence.kind === 'url') return await this.#url(evidence.url);
+      const named = this.#options.checks?.[evidence.name];
+      if (!named) return { ok: false, detail: `no check named "${evidence.name}" is set up` };
+      const result = await named();
+      return { ok: result.ok, detail: short(result.detail) };
+    } catch (error) {
+      return { ok: false, detail: short(`the check failed: ${error instanceof Error ? error.message : String(error)}`) };
+    }
+  }
+
+  async #file(file: string): Promise<EvidenceResult> {
+    const [base] = this.#options.workspaceDirs;
+    if (base === undefined) return { ok: false, detail: 'no workspace folder to look in' };
+    const full = path.resolve(base, file);
+    const inside = this.#options.workspaceDirs.some((dir) => {
+      const rel = path.relative(path.resolve(dir), full);
+      return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+    });
+    if (!inside) return { ok: false, detail: `${file} is outside the workspace` };
+    const info = await stat(full).catch(() => null);
+    if (!info) return { ok: false, detail: `${file} does not exist` };
+    if (!info.isFile()) return { ok: false, detail: `${file} is not a file` };
+    if (info.size === 0) return { ok: false, detail: `${file} is empty` };
+    return { ok: true, detail: `${file} exists (${info.size} bytes)` };
+  }
+
+  async #url(url: string): Promise<EvidenceResult> {
+    const fetcher = this.#options.fetch;
+    if (!fetcher) return { ok: false, detail: 'pages cannot be checked here' };
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), this.#options.urlTimeoutMs ?? 10_000);
+    try {
+      const res = await fetcher(url, { method: 'GET', signal: controller.signal, redirect: 'follow' });
+      return res.status >= 200 && res.status < 400
+        ? { ok: true, detail: `${url} answered ${res.status}` }
+        : { ok: false, detail: `${url} answered ${res.status}` };
+    } catch {
+      return { ok: false, detail: `${url} did not load` };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+}

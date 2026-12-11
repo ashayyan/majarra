@@ -2,6 +2,7 @@ import type { IpcChannel, IpcRequest } from '@majarra/shared';
 import {
   AUDIT_APPENDED_CHANNEL,
   IPC_CHANNEL_NAMES,
+  JOB_UPDATED_CHANNEL,
   MAX_CLIPBOARD_TEXT,
   ROUTINE_FIRED_CHANNEL,
   RUN_EVENT_CHANNEL,
@@ -19,7 +20,8 @@ export type SubscribeFn = (
     | typeof THREAD_UPDATED_CHANNEL
     | typeof USAGE_UPDATED_CHANNEL
     | typeof ROUTINE_FIRED_CHANNEL
-    | typeof AUDIT_APPENDED_CHANNEL,
+    | typeof AUDIT_APPENDED_CHANNEL
+    | typeof JOB_UPDATED_CHANNEL,
   handler: (payload: unknown) => void,
 ) => () => void;
 
@@ -58,6 +60,11 @@ export interface RendererApi {
    */
   onAuditAppended(listener: (payload: unknown) => void): () => void;
   /**
+   * Receive job.updated payloads (P11-F1): a goal-mode job's whole view after any change of its
+   * state. Main validated them with jobViewSchema. Returns an unsubscribe.
+   */
+  onJobUpdated(listener: (payload: unknown) => void): () => void;
+  /**
    * Copy plain text to the system clipboard through main. Resolves true when it was copied,
    * false otherwise (never rejects). Text must be 1..8192 characters.
    */
@@ -82,6 +89,7 @@ export function createRendererApi(invoke: InvokeFn, subscribe: SubscribeFn, copy
     onUsageUpdated: (listener: (payload: unknown) => void) => listen(subscribe, USAGE_UPDATED_CHANNEL, listener),
     onRoutineFired: (listener: (payload: unknown) => void) => listen(subscribe, ROUTINE_FIRED_CHANNEL, listener),
     onAuditAppended: (listener: (payload: unknown) => void) => listen(subscribe, AUDIT_APPENDED_CHANNEL, listener),
+    onJobUpdated: (listener: (payload: unknown) => void) => listen(subscribe, JOB_UPDATED_CHANNEL, listener),
     copyText: async (text: string): Promise<boolean> => {
       if (typeof text !== 'string' || text.length === 0 || text.length > MAX_CLIPBOARD_TEXT) return false;
       try {

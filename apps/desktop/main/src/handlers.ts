@@ -27,6 +27,9 @@ import {
   type SecretStore,
   type ThreadStore,
   type UsageLedger,
+  JobBusyError,
+  type Job,
+  type JobRunner,
 } from '@majarra/core';
 import {
   auditEventSchema,
@@ -43,6 +46,9 @@ import {
   usageDaySchema,
   usageRunSchema,
   usageTodaySchema,
+  jobViewSchema,
+  JOB_DETAIL_MAX,
+  type JobView,
   AUDIT_EXPORT_MAX,
   type AuditEvent,
   type Bot,
@@ -61,6 +67,7 @@ import {
   BudgetReachedError,
   CapReachedError,
   BusyError,
+  JobRuleError,
   NotFoundError,
   NotImplementedError,
   RoomRuleError,
@@ -77,6 +84,7 @@ export {
   BudgetReachedError,
   BusyError,
   CapReachedError,
+  JobRuleError,
   NotFoundError,
   NotImplementedError,
   RoomRuleError,
@@ -95,6 +103,16 @@ export type RoutinesForIpc = Pick<RoutineStore, 'list' | 'get' | 'create' | 'upd
 
 /** What the routine.* handlers ask of the scheduler (P5-B1): fire now, and look again after a change. */
 export type SchedulerForIpc = Pick<RoutineScheduler, 'runNow' | 'tick'>;
+
+/** What the job.* handlers may use (P11-F1): start, answer and stop a job, and read a thread's newest. */
+export interface JobsForIpc {
+  start: JobRunner['start'];
+  answer: JobRunner['answer'];
+  cancel: JobRunner['cancel'];
+  /** The kill switch stops every unfinished job too, so none starts another turn. */
+  cancelAll: JobRunner['cancelAll'];
+  latestFor(threadId: string): Job | null;
+}
 
 /** What the audit log handlers may use (P4-B3): append and read; nothing edits or deletes. */
 export type AuditForIpc = Pick<AuditLog, 'record' | 'list' | 'range'>;
@@ -148,6 +166,8 @@ export interface HandlerContext {
   scheduler?: SchedulerForIpc;
   /** Clock and zone for routine.parseSchedule ("tomorrow at 10") and previewSchedule. Default: the system's. */
   scheduleClock?: { now: () => Date; timeZone: () => string };
+  /** Goal mode (P11-F1). Without it, job.* answer NOT_IMPLEMENTED. */
+  jobs?: JobsForIpc;
 }
 
 /**
@@ -674,6 +694,75 @@ function routineHandlers(
   };
 }
 
+/**
+ * A job as the renderer sees it (P11-F1), rebuilt field by field and checked; failure and proof
+ * texts are cut to JOB_DETAIL_MAX. Null when the row has the wrong shape.
+ */
+export function toJobView(job: Job): JobView | null {
+  const clip = (text: string | null): string | null => (text === null ? null : text.slice(0, JOB_DETAIL_MAX));
+  const parsed = jobViewSchema.safeParse({
+    id: job.id,
+    threadId: job.threadId,
+    goal: job.goal,
+    status: job.status,
+    budgetUsd: job.budgetUsd,
+    block: job.block,
+    items: job.items.map((i) => ({
+      position: i.position,
+      title: i.title,
+      evidence: i.evidence,
+      status: i.status,
+      attempts: i.attempts,
+      lastFailure: clip(i.lastFailure),
+      proof: clip(i.proof),
+    })),
+    spentUsd: job.spentUsd,
+    createdAt: job.createdAt,
+    updatedAt: job.updatedAt,
+  });
+  return parsed.success ? parsed.data : null;
+}
+
+function oneJob(job: Job): JobView {
+  const view = toJobView(job);
+  if (!view) throw new Error('Job row has the wrong shape');
+  return view;
+}
+
+/** Goal mode (P11-F1): start a job on a thread, read the thread's newest, answer it, stop it. */
+function jobHandlers(
+  jobs: JobsForIpc | undefined,
+  notYet: (channel: string) => () => Promise<never>,
+): Pick<IpcHandlers, 'job.start' | 'job.get' | 'job.answer' | 'job.cancel'> {
+  if (!jobs) {
+    return {
+      'job.start': notYet('job.start'),
+      'job.get': notYet('job.get'),
+      'job.answer': notYet('job.answer'),
+      'job.cancel': notYet('job.cancel'),
+    };
+  }
+  return {
+    'job.start': async ({ threadId, goal, budgetUsd }) => {
+      try {
+        return oneJob(jobs.start({ threadId, goal, budgetUsd: budgetUsd ?? null }));
+      } catch (error) {
+        if (error instanceof JobBusyError) throw new JobRuleError('JOB_OPEN');
+        if (error instanceof ThreadNotFoundError) throw new NotFoundError();
+        throw error;
+      }
+    },
+    'job.get': async ({ threadId }) => {
+      const job = jobs.latestFor(threadId);
+      return job ? toJobView(job) : null;
+    },
+    'job.answer': async ({ jobId, text, budgetUsd }) => ({
+      answered: jobs.answer(jobId, text, budgetUsd === undefined ? {} : { budgetUsd }),
+    }),
+    'job.cancel': async ({ jobId }) => ({ cancelled: jobs.cancel(jobId) }),
+  };
+}
+
 /** Only state and version cross to the renderer, whatever the detector returned. */
 function safeDetectResult(raw: EngineDetectResult): EngineDetectResult {
   const parsed = engineDetectSchema.safeParse({ state: raw.state, version: raw.version });
@@ -729,6 +818,11 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   // run.stopAll never throws to the renderer: a stop that failed still answers.
   const orch = ctx.orchestrator;
   const stopAll: IpcHandlers['run.stopAll'] = async () => {
+    try {
+      ctx.jobs?.cancelAll();
+    } catch {
+      // The runs below still stop.
+    }
     if (!orch) return { stopped: 0 };
     try {
       return await orch.stopAll();
@@ -747,6 +841,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   const room = roomHandlers(ctx.rooms, ctx.audit, notYet);
   const audit = auditHandlers(ctx.audit, ctx.saveAuditCopy, ctx.now ?? (() => new Date()), notYet);
   const routine = routineHandlers(ctx, notYet);
+  const job = jobHandlers(ctx.jobs, notYet);
 
   const threads = ctx.threads;
   if (!threads) {
@@ -758,6 +853,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       ...room,
       ...audit,
       ...routine,
+      ...job,
       'app.ping': ping,
       'engine.detect': detect,
       'settings.getLocale': getLocale,
@@ -825,6 +921,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     ...room,
     ...audit,
     ...routine,
+    ...job,
     'app.ping': ping,
     'engine.detect': detect,
     'settings.getLocale': getLocale,

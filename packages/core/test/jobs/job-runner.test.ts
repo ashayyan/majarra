@@ -1,0 +1,372 @@
+/**
+ * P11-B1 / P11-B2: goal mode through the real orchestrator and store, with a scripted engine.
+ * The engine plays the bot; the runner checks every item's evidence itself.
+ */
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import type { DatabaseSync } from 'node:sqlite';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { EngineEvent, EngineEventBody } from '@majarra/shared';
+import type { EngineAdapter, EngineRunRequest } from '../../src/engines/types.js';
+import { EvidenceChecker } from '../../src/jobs/evidence.js';
+import { readSignal } from '../../src/jobs/job-protocol.js';
+import { JobRunner } from '../../src/jobs/job-runner.js';
+import { JobBusyError, type Job } from '../../src/jobs/job-store.js';
+import { Orchestrator } from '../../src/orchestrator/orchestrator.js';
+import { MIGRATIONS, ThreadNotFoundError, ThreadStore, migrateDown, openDatabase, runMigrations } from '../../src/store/index.js';
+
+type Reply = { readonly text: string; readonly costUsd?: number; readonly waitFor?: Promise<void> };
+type Handler = (prompt: string, turn: number) => Reply;
+
+/** Plays the bot: each turn's reply comes from the handler, given the prompt. */
+class ScriptEngine implements EngineAdapter {
+  readonly id = 'script';
+  readonly prompts: string[] = [];
+  handler: Handler;
+  constructor(handler: Handler) {
+    this.handler = handler;
+  }
+  detect = () => Promise.resolve({ state: 'ready' as const });
+  send = (): Promise<void> => Promise.resolve();
+  async *start(request: EngineRunRequest, signal: AbortSignal): AsyncIterable<EngineEvent> {
+    this.prompts.push(request.prompt);
+    const reply = this.handler(request.prompt, this.prompts.length - 1);
+    const runId = request.runId;
+    let seq = 0;
+    const ev = (body: EngineEventBody): EngineEvent => ({ runId, seq: seq++, ...body }) as EngineEvent;
+    if (reply.waitFor) {
+      await Promise.race([reply.waitFor, new Promise<void>((r) => signal.addEventListener('abort', () => r(), { once: true }))]);
+      if (signal.aborted) {
+        yield ev({ type: 'result', status: 'cancelled' });
+        return;
+      }
+    }
+    yield ev({ type: 'text_delta', text: reply.text });
+    yield ev({ type: 'usage', inputTokens: 10, outputTokens: 10, ...(reply.costUsd !== undefined && { costUsd: reply.costUsd }) });
+    yield ev({ type: 'result', status: 'completed' });
+  }
+}
+
+const fence = (kind: string, body: unknown): string => `\n\`\`\`majarra-${kind}\n${JSON.stringify(body)}\n\`\`\``;
+const DONE = fence('done', {});
+const stepOf = (prompt: string): number | null => {
+  const m = /^Step (\d+) of/m.exec(prompt);
+  return m ? Number(m[1]) - 1 : null;
+};
+
+let db: DatabaseSync;
+let threads: ThreadStore;
+let work: string;
+let threadId: string;
+beforeEach(() => {
+  db = openDatabase(':memory:');
+  runMigrations(db);
+  threads = new ThreadStore(db);
+  threadId = threads.create({ title: 'job' }).id;
+  work = mkdtempSync(path.join(tmpdir(), 'majarra-job-'));
+});
+afterEach(() => db.close());
+
+function setup(engine: ScriptEngine, extra: { fetchStatus?: number; checks?: Record<string, () => Promise<{ ok: boolean; detail: string }>>; maxAttempts?: number } = {}) {
+  const orchestrator = new Orchestrator({ db, threads, engine, onEvent: () => undefined });
+  const changes: Job[] = [];
+  const runner = new JobRunner({
+    db,
+    orchestrator,
+    checker: new EvidenceChecker({
+      workspaceDirs: [work],
+      fetch: () => Promise.resolve({ status: extra.fetchStatus ?? 200 }),
+      ...(extra.checks && { checks: extra.checks }),
+    }),
+    ...(extra.maxAttempts !== undefined && { maxAttempts: extra.maxAttempts }),
+    busyWaitMs: 1,
+    onChange: (job) => changes.push(job),
+  });
+  return { runner, changes };
+}
+
+const FIVE_STEPS = [
+  { title: 'Write the home page', evidence: { kind: 'file', path: 'site/index.html' } },
+  { title: 'Write the styles', evidence: { kind: 'file', path: 'site/style.css' } },
+  { title: 'Run the tests', evidence: { kind: 'check', name: 'tests' } },
+  { title: 'Write the about page', evidence: { kind: 'file', path: 'site/about.html' } },
+  { title: 'Deploy', evidence: { kind: 'url', url: 'https://example.test/' } },
+];
+
+describe('JobRunner (P11-B1)', () => {
+  it('works a 5-step job to the end through 2 injected failures, each retried with a new approach', async () => {
+    let testsPass = false;
+    const tries = new Map<number, number>();
+    const engine = new ScriptEngine((prompt) => {
+      const step = stepOf(prompt);
+      if (step === null) return { text: `Here is the plan.${fence('plan', FIVE_STEPS)}` };
+      const n = (tries.get(step) ?? 0) + 1;
+      tries.set(step, n);
+      mkdirSync(path.join(work, 'site'), { recursive: true });
+      // Failure 1: the styles are claimed on the first try but not written.
+      if (step === 0) writeFileSync(path.join(work, 'site/index.html'), '<h1>hi</h1>');
+      if (step === 1 && n > 1) writeFileSync(path.join(work, 'site/style.css'), 'h1{}');
+      // Failure 2: the tests fail once.
+      if (step === 2) testsPass = n > 1;
+      if (step === 3) writeFileSync(path.join(work, 'site/about.html'), '<p>about</p>');
+      return { text: `Did step ${step + 1}.${DONE}` };
+    });
+    const { runner } = setup(engine, { checks: { tests: () => Promise.resolve({ ok: testsPass, detail: testsPass ? '12 passed' : '1 failed' }) } });
+    const job = runner.start({ threadId, goal: 'Build me a small website' });
+    await runner.idle();
+
+    const end = runner.store.get(job.id);
+    expect(end?.status).toBe('done');
+    expect(end?.items.map((i) => [i.status, i.attempts])).toEqual([
+      ['done', 1],
+      ['done', 2],
+      ['done', 2],
+      ['done', 1],
+      ['done', 1],
+    ]);
+    expect(end?.items[4]?.proof).toBe('https://example.test/ answered 200');
+    // 1 plan + 5 steps + 2 retries, each a normal run on the thread.
+    expect(engine.prompts).toHaveLength(8);
+    expect(db.prepare('SELECT COUNT(*) AS n FROM goal_run').get()).toEqual({ n: 8 });
+    const retry = engine.prompts.find((p) => stepOf(p) === 1 && /did not pass/.test(p));
+    expect(retry).toContain('site/style.css does not exist');
+    expect(retry).toContain('Try a different approach');
+  });
+
+  it('an item without evidence stays open whatever the bot says, then the job asks the person', async () => {
+    const engine = new ScriptEngine((prompt) =>
+      stepOf(prompt) === null
+        ? { text: fence('plan', [{ title: 'Write report.md', evidence: { kind: 'file', path: 'report.md' } }]) }
+        : { text: `All done!${DONE}` },
+    );
+    const { runner } = setup(engine, { maxAttempts: 2 });
+    const job = runner.start({ threadId, goal: 'Write the report' });
+    await runner.idle();
+    const blocked = runner.store.get(job.id);
+    expect(blocked?.status).toBe('blocked');
+    expect(blocked?.items[0]).toMatchObject({ status: 'failed', attempts: 2 });
+    expect(blocked?.block).toMatchObject({ kind: 'stuck', position: 0 });
+    expect(blocked?.block?.question).toContain('report.md does not exist');
+
+    // The answer reaches the next turn once, and the item gets fresh tries.
+    engine.handler = (prompt) => {
+      if (/The person answered your question: Put it in report\.md at the top level/.test(prompt)) writeFileSync(path.join(work, 'report.md'), '# Report');
+      return { text: DONE };
+    };
+    expect(runner.answer(job.id, 'Put it in report.md at the top level')).toBe(true);
+    await runner.idle();
+    expect(runner.store.get(job.id)?.status).toBe('done');
+    expect(runner.store.get(job.id)?.answer).toBeNull();
+  });
+
+  it('stops at a block with one question and the prepared work, asks nothing more, and goes on after the answer', async () => {
+    const engine = new ScriptEngine((prompt) => {
+      const step = stepOf(prompt);
+      if (step === null)
+        return {
+          text: fence('plan', [
+            { title: 'Pick a domain', evidence: { kind: 'file', path: 'domain.txt' } },
+            { title: 'Buy it', evidence: { kind: 'url', url: 'https://shop.test/' } },
+          ]),
+        };
+      if (step === 0) {
+        writeFileSync(path.join(work, 'domain.txt'), 'shop.test');
+        return { text: DONE };
+      }
+      return { text: fence('blocked', { kind: 'payment', question: 'Can I buy shop.test for $12 a year?', prepared: 'shop.test is free at the registrar.' }) };
+    });
+    const { runner, changes } = setup(engine);
+    const job = runner.start({ threadId, goal: 'Put my shop online' });
+    await runner.idle();
+    const blocked = runner.store.get(job.id);
+    expect(blocked).toMatchObject({ status: 'blocked', block: { kind: 'payment', position: 1, prepared: 'shop.test is free at the registrar.' } });
+    expect(changes.filter((c) => c.status === 'blocked')).toHaveLength(1);
+    const turns = engine.prompts.length;
+    runner.resume();
+    await runner.idle();
+    expect(engine.prompts).toHaveLength(turns);
+
+    engine.handler = () => ({ text: DONE });
+    runner.answer(job.id, 'Yes, I paid.');
+    await runner.idle();
+    expect(runner.store.get(job.id)?.status).toBe('done');
+    // Step 1 was not done again.
+    expect(engine.prompts.slice(turns).map(stepOf)).toEqual([1]);
+  });
+
+  it('a restart mid-job resumes at the first open item without planning again', async () => {
+    const plan = [
+      { title: 'a', evidence: { kind: 'file', path: 'a.txt' } },
+      { title: 'b', evidence: { kind: 'file', path: 'b.txt' } },
+    ];
+    const first = new ScriptEngine((prompt) => {
+      const step = stepOf(prompt);
+      if (step === null) return { text: fence('plan', plan) };
+      if (step === 0) {
+        writeFileSync(path.join(work, 'a.txt'), 'a');
+        return { text: DONE };
+      }
+      // The app quits during this turn: it never ends in this process.
+      return { text: '', waitFor: new Promise(() => undefined) };
+    });
+    const a = setup(first);
+    const job = a.runner.start({ threadId, goal: 'two files' });
+    while (first.prompts.length < 3) await new Promise((r) => setTimeout(r, 5));
+    expect(a.runner.store.get(job.id)?.status).toBe('running');
+
+    // The next app start: a new orchestrator and runner on the same database.
+    const second = new ScriptEngine(() => {
+      writeFileSync(path.join(work, 'b.txt'), 'b');
+      return { text: DONE };
+    });
+    const b = setup(second);
+    expect(b.runner.resume()).toBe(1);
+    await b.runner.idle();
+    expect(second.prompts.map(stepOf)).toEqual([1]);
+    expect(b.runner.store.get(job.id)?.status).toBe('done');
+  });
+
+  it('stops before a turn that would go past the job budget', async () => {
+    const engine = new ScriptEngine((prompt) =>
+      stepOf(prompt) === null
+        ? { text: fence('plan', [{ title: 'x', evidence: { kind: 'file', path: 'never.txt' } }]), costUsd: 0.02 }
+        : { text: DONE, costUsd: 0.02 },
+    );
+    const { runner } = setup(engine, { maxAttempts: 10 });
+    const job = runner.start({ threadId, goal: 'spend', budgetUsd: 0.03 });
+    await runner.idle();
+    const end = runner.store.get(job.id);
+    expect(end).toMatchObject({ status: 'blocked', block: { kind: 'cap' }, spentUsd: 0.04 });
+    expect(engine.prompts).toHaveLength(2);
+  });
+
+  it('asks the person when the bot cannot produce a plan', async () => {
+    const engine = new ScriptEngine(() => ({ text: 'I am not sure.' }));
+    const { runner } = setup(engine);
+    const job = runner.start({ threadId, goal: 'something vague' });
+    await runner.idle();
+    expect(runner.store.get(job.id)).toMatchObject({ status: 'blocked', block: { kind: 'stuck' } });
+    expect(engine.prompts).toHaveLength(2);
+    expect(engine.prompts[1]).toContain('no plan in that exact format');
+  });
+
+  it('cancel stops the job and its running turn; one unfinished job per thread', async () => {
+    const engine = new ScriptEngine(() => ({ text: '', waitFor: new Promise(() => undefined) }));
+    const { runner } = setup(engine);
+    const job = runner.start({ threadId, goal: 'forever' });
+    expect(() => runner.start({ threadId, goal: 'another' })).toThrow(JobBusyError);
+    while (engine.prompts.length < 1) await new Promise((r) => setTimeout(r, 5));
+    expect(runner.cancel(job.id)).toBe(true);
+    await runner.idle();
+    expect(runner.store.get(job.id)?.status).toBe('cancelled');
+    expect(runner.start({ threadId, goal: 'next one' }).status).toBe('planning');
+    runner.cancel(runner.store.openFor(threadId)?.id ?? '');
+    await runner.idle();
+  });
+
+  it('waits while the person is using the thread, then works', async () => {
+    const engine = new ScriptEngine((prompt, n) =>
+      n === 0 ? { text: 'person turn', waitFor: new Promise((r) => setTimeout(r, 30)) } : stepOf(prompt) === null ? { text: fence('plan', [{ title: 'x', evidence: { kind: 'check', name: 'ok' } }]) } : { text: DONE },
+    );
+    const orchestrator = new Orchestrator({ db, threads, engine, onEvent: () => undefined });
+    const busy = orchestrator.send({ threadId, text: 'hello' });
+    const runner = new JobRunner({ db, orchestrator, checker: new EvidenceChecker({ workspaceDirs: [work], checks: { ok: () => Promise.resolve({ ok: true, detail: 'ok' }) } }), busyWaitMs: 5 });
+    const job = runner.start({ threadId, goal: 'after you' });
+    await busy.done;
+    await runner.idle();
+    expect(runner.store.get(job.id)?.status).toBe('done');
+  });
+});
+
+describe('JobRunner in the app (P11-F1)', () => {
+  it('suspend() on quit keeps a job running for the next start, though its turn is cancelled', async () => {
+    const engine = new ScriptEngine((prompt) =>
+      stepOf(prompt) === null ? { text: fence('plan', [{ title: 'x', evidence: { kind: 'file', path: 'x.txt' } }]) } : { text: '', waitFor: new Promise(() => undefined) },
+    );
+    const orchestrator = new Orchestrator({ db, threads, engine, onEvent: () => undefined });
+    const runner = new JobRunner({ db, orchestrator, checker: new EvidenceChecker({ workspaceDirs: [work] }) });
+    const job = runner.start({ threadId, goal: 'quit mid-turn' });
+    while (engine.prompts.length < 2) await new Promise((r) => setTimeout(r, 5));
+    runner.suspend();
+    orchestrator.abortAll();
+    await runner.idle();
+    expect(runner.store.get(job.id)?.status).toBe('running');
+    // Nothing starts again in this process.
+    expect(runner.resume()).toBe(1);
+    await runner.idle();
+    expect(engine.prompts).toHaveLength(2);
+  });
+
+  it('cancelAll stops planning, running and blocked jobs; latestFor shows the newest job', async () => {
+    const t2 = threads.create({ title: 'two' }).id;
+    const engine = new ScriptEngine((prompt) =>
+      /blocked please/.test(prompt) ? { text: fence('blocked', { kind: 'login', question: 'Sign in to the registrar?' }) } : { text: '', waitFor: new Promise(() => undefined) },
+    );
+    const { runner } = setup(engine);
+    const a = runner.start({ threadId, goal: 'blocked please' });
+    const b = runner.start({ threadId: t2, goal: 'hang' });
+    while (runner.store.get(a.id)?.status !== 'blocked') await new Promise((r) => setTimeout(r, 5));
+    expect(runner.cancelAll()).toBe(2);
+    await runner.idle();
+    expect([runner.store.get(a.id)?.status, runner.store.get(b.id)?.status]).toEqual(['cancelled', 'cancelled']);
+    expect(runner.cancelAll()).toBe(0);
+    const c = runner.start({ threadId, goal: 'newer' });
+    expect(runner.store.latestFor(threadId)?.id).toBe(c.id);
+    expect(runner.store.latestFor(t2)?.id).toBe(b.id);
+    runner.cancelAll();
+    await runner.idle();
+  });
+
+  it('an answer can set a new budget; a missing thread is ThreadNotFoundError', async () => {
+    const engine = new ScriptEngine((prompt) =>
+      stepOf(prompt) === null
+        ? { text: fence('plan', [{ title: 'x', evidence: { kind: 'file', path: 'never.txt' } }]), costUsd: 0.05 }
+        : { text: DONE, costUsd: 0.05 },
+    );
+    const { runner } = setup(engine, { maxAttempts: 10 });
+    const job = runner.start({ threadId, goal: 'spend', budgetUsd: 0.05 });
+    await runner.idle();
+    expect(runner.store.get(job.id)).toMatchObject({ status: 'blocked', block: { kind: 'cap' } });
+    expect(runner.answer(job.id, 'Go on', { budgetUsd: 0.12 })).toBe(true);
+    await runner.idle();
+    // Two more turns fit (0.05 + 0.05 + 0.05 >= 0.12 stops before the fourth).
+    expect(runner.store.get(job.id)).toMatchObject({ status: 'blocked', block: { kind: 'cap' }, budgetUsd: 0.12, spentUsd: 0.15 });
+    expect(() => runner.start({ threadId: '00000000-0000-4000-8000-00000000ffff', goal: 'x' })).toThrow(ThreadNotFoundError);
+  });
+});
+
+describe('migration 16: goal mode', () => {
+  it('adds the goal tables next to the routines\' own job table, and rolls back cleanly', () => {
+    expect(MIGRATIONS.find((m) => m.name === 'jobs')?.version).toBe(16);
+    const names = () => (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'goal_%'").all() as { name: string }[]).map((r) => r.name).sort();
+    expect(names()).toEqual(['goal_item', 'goal_job', 'goal_run']);
+    migrateDown(db, 15);
+    expect(names()).toEqual([]);
+    expect(db.prepare("SELECT name FROM sqlite_master WHERE name = 'job'").get()).toEqual({ name: 'job' });
+  });
+});
+
+describe('goal-mode protocol', () => {
+  it('reads only the last block, and only when it matches the strict schemas', () => {
+    expect(readSignal(`text${fence('blocked', { kind: 'login', question: 'q' })}\nmore${DONE}`)).toEqual({ kind: 'done' });
+    expect(readSignal('no block')).toEqual({ kind: 'none' });
+    expect(readSignal('```majarra-plan\nnot json\n```')).toEqual({ kind: 'none' });
+    expect(readSignal(fence('plan', [{ title: 'x', evidence: { kind: 'url', url: 'javascript:alert(1)' } }]))).toEqual({ kind: 'none' });
+    expect(readSignal(fence('plan', [{ title: 'x', evidence: { kind: 'check', name: 'rm -rf /' } }]))).toEqual({ kind: 'none' });
+    expect(readSignal(fence('plan', Array.from({ length: 21 }, () => ({ title: 'x', evidence: { kind: 'file', path: 'a' } }))))).toEqual({ kind: 'none' });
+    // The bot cannot claim the runner's own kinds.
+    expect(readSignal(fence('blocked', { kind: 'cap', question: 'q' }))).toEqual({ kind: 'none' });
+    expect(readSignal(fence('blocked', { kind: 'payment', question: 'Buy it?', extra: 1 }))).toEqual({ kind: 'none' });
+  });
+
+  it('a file check never looks outside the workspace', async () => {
+    const work = mkdtempSync(path.join(tmpdir(), 'majarra-ev-'));
+    const checker = new EvidenceChecker({ workspaceDirs: [work] });
+    expect(await checker.check({ kind: 'file', path: '../../etc/passwd' })).toMatchObject({ ok: false, detail: expect.stringContaining('outside') });
+    writeFileSync(path.join(work, 'empty.txt'), '');
+    expect(await checker.check({ kind: 'file', path: 'empty.txt' })).toMatchObject({ ok: false, detail: 'empty.txt is empty' });
+    expect(await checker.check({ kind: 'url', url: 'https://x.test/' })).toMatchObject({ ok: false });
+    expect(await checker.check({ kind: 'check', name: 'tests' })).toMatchObject({ ok: false });
+  });
+});

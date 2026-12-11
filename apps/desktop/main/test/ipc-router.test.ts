@@ -3,6 +3,7 @@ import { IPC_CHANNELS } from '@majarra/shared';
 import {
   BotRuleError,
   BusyError,
+  JobRuleError,
   NotFoundError,
   NotImplementedError,
   RoomRuleError,
@@ -99,6 +100,12 @@ function makeHandlers(): IpcHandlers {
     'routine.previewSchedule': vi.fn(async () => {
       throw new RoutineRuleError('SCHEDULE_OUT_OF_RANGE');
     }),
+    'job.start': vi.fn(async () => {
+      throw new JobRuleError('JOB_OPEN');
+    }),
+    'job.get': vi.fn(async () => null),
+    'job.answer': vi.fn(async () => ({ answered: false })),
+    'job.cancel': vi.fn(async () => ({ cancelled: false })),
   };
 }
 
@@ -178,6 +185,35 @@ describe('createIpcDispatcher', () => {
     }
     expect(handlers['audit.list']).toHaveBeenCalledTimes(1);
     expect(handlers['audit.export']).toHaveBeenCalledTimes(1);
+  });
+
+  it('validates job.* payloads and maps an open job to JOB_OPEN (P11-F1)', async () => {
+    const handlers = makeHandlers();
+    const dispatch = createIpcDispatcher(handlers);
+    await expect(dispatch('job.start', { threadId: THREAD, goal: 'Build me a website' })).resolves.toEqual({
+      ok: false,
+      error: { code: 'JOB_OPEN', message: 'This thread already has an unfinished job' },
+    });
+    await expect(dispatch('job.get', { threadId: THREAD })).resolves.toEqual({ ok: true, data: null });
+    await expect(dispatch('job.answer', { jobId: 'j1', text: 'Use the blue one', budgetUsd: null })).resolves.toEqual({
+      ok: true,
+      data: { answered: false },
+    });
+    await expect(dispatch('job.cancel', { jobId: 'j1' })).resolves.toEqual({ ok: true, data: { cancelled: false } });
+    for (const [channel, payload] of [
+      ['job.start', { threadId: THREAD, goal: '   ' }],
+      ['job.start', { threadId: THREAD, goal: 'x'.repeat(4001) }],
+      ['job.start', { threadId: 'not-a-uuid', goal: 'x' }],
+      ['job.start', { threadId: THREAD, goal: 'x', budgetUsd: 0 }],
+      ['job.start', { threadId: THREAD, goal: 'x', budgetUsd: 1001 }],
+      ['job.start', { threadId: THREAD, goal: 'x', command: 'rm -rf /' }],
+      ['job.answer', { jobId: 'j1', text: '  ' }],
+      ['job.answer', { jobId: 'j1', text: 'x'.repeat(2001) }],
+      ['job.cancel', { jobId: '' }],
+    ] as const) {
+      await expect(dispatch(channel, payload)).resolves.toMatchObject({ ok: false, error: { code: 'INVALID_PAYLOAD' } });
+    }
+    expect(handlers['job.start']).toHaveBeenCalledTimes(1);
   });
 
   it('validates routine.* payloads and maps routine refusals to codes (P5-B1)', async () => {

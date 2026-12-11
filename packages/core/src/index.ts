@@ -258,3 +258,7 @@ export {
   type WakeLock,
 } from './routines/scheduler.js';
 export { resolveWallTime, systemTimeZone, wallTimeOf, type WallTime } from './routines/zoned-time.js';
+export { EvidenceChecker, type EvidenceCheckerOptions, type EvidenceResult, type NamedCheck } from './jobs/evidence.js';
+export { itemPrompt, planPrompt, readSignal, type BotSignal } from './jobs/job-protocol.js';
+export { JobBusyError, JobStore, type Job, type JobItem, type JobItemStatus, type JobStatus } from './jobs/job-store.js';
+export { JobGoalError, JobRunner, type JobRunnerOptions } from './jobs/job-runner.js';

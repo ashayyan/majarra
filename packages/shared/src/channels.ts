@@ -51,6 +51,10 @@ export const IPC_CHANNEL_NAMES = Object.freeze([
   'routine.runNow',
   'routine.parseSchedule',
   'routine.previewSchedule',
+  'job.start',
+  'job.get',
+  'job.answer',
+  'job.cancel',
 ] as const);
 
 export type IpcChannelName = (typeof IPC_CHANNEL_NAMES)[number];
@@ -95,6 +99,12 @@ export const ROUTINE_FIRED_CHANNEL = 'routine.fired';
  */
 export const AUDIT_APPENDED_CHANNEL = 'audit.appended';
 
+/**
+ * Main pushes a job's whole view here on every change of its state (P11-F1): plan made, item
+ * checked, blocked, answered, finished. The preload exposes it as onJobUpdated.
+ */
+export const JOB_UPDATED_CHANNEL = 'job.updated';
+
 /** Channels main pushes on. The renderer never invokes them. */
 export const IPC_PUSH_CHANNEL_NAMES = Object.freeze([
   RUN_EVENT_CHANNEL,
@@ -102,6 +112,7 @@ export const IPC_PUSH_CHANNEL_NAMES = Object.freeze([
   USAGE_UPDATED_CHANNEL,
   ROUTINE_FIRED_CHANNEL,
   AUDIT_APPENDED_CHANNEL,
+  JOB_UPDATED_CHANNEL,
 ] as const);
 
 export type IpcPushChannelName = (typeof IPC_PUSH_CHANNEL_NAMES)[number];
