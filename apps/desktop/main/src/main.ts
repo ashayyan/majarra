@@ -33,6 +33,8 @@ import {
   createRedactor,
   detectInstalledClaude,
   EngineRouter,
+  SqliteCodexState,
+  createCodexBotEngine,
   resolveClaudeCommand,
   startMcpBridge,
   startOtlpReceiver,
@@ -283,8 +285,9 @@ if (!app.requestSingleInstanceLock()) {
     const orchestrator = new Orchestrator({
       db: store.db,
       threads: store.threads,
-      // D26: each turn runs on its bot's engine. Claude is the default; Copilot (ACP) is built on
-      // the first turn that needs it, from the CLI the person installed (never downloaded here).
+      // D26: each turn runs on its bot's engine. Claude is the default; Codex and Copilot (ACP) are
+      // built on the first turn that needs them, from the CLI the person installed and signed in
+      // to themselves (never downloaded or signed in here, AC5).
       engine: __MAJARRA_E2E__
         ? createE2eEngine(process.env, log)
         : new EngineRouter({
@@ -297,6 +300,15 @@ if (!app.requestSingleInstanceLock()) {
                 cwd: workDir,
                 ...(otlp !== null && { telemetry: otlp }),
               }),
+              // P3-B1: one warm `codex app-server`; thread ids kept in the database so a thread
+              // resumes after a restart. Majarra's MCP tools are not passed to it yet (Phase 6).
+              codex: () =>
+                createCodexBotEngine({
+                  resolveDeps: systemResolveDeps(),
+                  cwd: workDir,
+                  state: new SqliteCodexState(store.db),
+                  log: (entry) => log({ ...entry, event: `codex-${entry.kind}`, engine: 'codex' }),
+                }),
               // Majarra's own MCP tools are not passed to ACP agents yet (Phase 6 connections).
               copilot: () =>
                 createAcpBotEngine('copilot', {

@@ -869,7 +869,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
       out.rolePrompt = p.rolePrompt;
     }
     if ('engine' in p) {
-      if (p.engine !== 'claude' && p.engine !== 'copilot') return null;
+      if (p.engine !== 'claude' && p.engine !== 'codex' && p.engine !== 'copilot') return null;
       out.engine = p.engine;
     }
     if ('model' in p) {

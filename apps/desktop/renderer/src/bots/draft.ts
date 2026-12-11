@@ -72,7 +72,7 @@ export function draftFor(bot: BotSummary | null, avatar: BotAvatar = 'sky'): Bot
       tone: 'default',
     };
   }
-  const engine: BotEngineChoice = bot.engine === 'copilot' ? 'copilot' : 'claude';
+  const engine: BotEngineChoice = bot.engine;
   const alias = engine === 'claude' && bot.model !== null && ALIASES.includes(bot.model);
   const model: ModelChoice = bot.model === null ? 'default' : alias ? (bot.model as ModelChoice) : 'other';
   return {

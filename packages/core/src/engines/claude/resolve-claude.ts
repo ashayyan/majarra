@@ -69,29 +69,34 @@ function fromShim(deps: ResolveClaudeDeps, shim: string, dirs: readonly string[]
 }
 
 /**
- * Find the Claude Code CLI the way a shell would, but return something spawnable without a
- * shell: claude.exe directly, or the target behind an npm/pnpm claude.cmd shim (P1-B3).
- * Reads only PATH entries and shim files; never the CLI's config or credentials.
+ * Find a CLI (`claude`, `codex`…) the way a shell would, but return something spawnable without a
+ * shell: `<name>.exe` directly, or the target behind an npm/pnpm `<name>.cmd` shim. Reads only
+ * PATH entries and shim files; never the CLI's config or credentials (AC5).
  */
-export function resolveClaudeCommand(deps: ResolveClaudeDeps): ClaudeCommand | null {
+export function resolveCliCommand(name: string, deps: ResolveClaudeDeps): ClaudeCommand | null {
   const dirs = searchDirs(deps);
   if (deps.platform !== 'win32') {
     for (const dir of dirs) {
-      const file = path.posix.join(dir, 'claude');
+      const file = path.posix.join(dir, name);
       if (deps.isFile(file)) return { command: file, prefixArgs: [] };
     }
     return null;
   }
   for (const dir of dirs) {
-    const exe = path.win32.join(dir, 'claude.exe');
+    const exe = path.win32.join(dir, `${name}.exe`);
     if (deps.isFile(exe)) return { command: exe, prefixArgs: [] };
-    const shim = path.win32.join(dir, 'claude.cmd');
+    const shim = path.win32.join(dir, `${name}.cmd`);
     if (deps.isFile(shim)) {
       const resolved = fromShim(deps, shim, dirs);
       if (resolved) return resolved;
     }
   }
   return null;
+}
+
+/** The Claude Code CLI (P1-B3): claude.exe, or the target behind claude.cmd. */
+export function resolveClaudeCommand(deps: ResolveClaudeDeps): ClaudeCommand | null {
+  return resolveCliCommand('claude', deps);
 }
 
 /** Real file system and environment. */

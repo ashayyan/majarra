@@ -412,7 +412,7 @@ export type BotAvatar = (typeof BOT_AVATARS)[number];
 export type ApprovalLevel = (typeof APPROVAL_LEVELS)[number];
 export type BotTone = (typeof BOT_TONES)[number];
 /** Engines a bot can be set to, in picker order (AVAILABLE_BOT_ENGINES in shared, D26). */
-export const BOT_ENGINE_CHOICES = Object.freeze(['claude', 'copilot'] as const);
+export const BOT_ENGINE_CHOICES = Object.freeze(['claude', 'codex', 'copilot'] as const);
 export type BotEngineChoice = (typeof BOT_ENGINE_CHOICES)[number];
 
 /** The optional fields of bot.create and bot.update. */

@@ -333,6 +333,8 @@
   "botModelHintCopilot": "اتركه على التلقائي، أو اكتب نموذجًا يتيحه اشتراكك في Copilot.",
   "modelDefault": "النموذج التلقائي في Claude Code",
   "modelDefaultCopilot": "النموذج التلقائي في Copilot",
+  "botModelHintCodex": "اتركه على التلقائي، أو اكتب نموذجًا يتيحه اشتراكك في ChatGPT داخل Codex.",
+  "modelDefaultCodex": "النموذج التلقائي في Codex",
   "modelOpus": "Opus",
   "modelSonnet": "Sonnet",
   "modelHaiku": "Haiku",
