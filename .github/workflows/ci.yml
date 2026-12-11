@@ -93,7 +93,9 @@ jobs:
         if: failure()
         shell: pwsh
         run: |
-          Get-ChildItem -Path e2e/test-results -Recurse -Filter '*-actual.png' -ErrorAction SilentlyContinue | ForEach-Object {
+          # Regenerate every visual baseline (not only the first failure), then print them.
+          pnpm --filter @majarra/e2e exec playwright test tests/visual.spec.ts --update-snapshots --reporter=line
+          Get-ChildItem -Path e2e/tests/__screenshots__ -Recurse -Filter '*.png' -ErrorAction SilentlyContinue | ForEach-Object {
             Write-Output "SNAPSHOT-BEGIN $($_.Name)"
             [Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName)) -split '(.{4000})' | Where-Object { $_ } | ForEach-Object { Write-Output "B64 $_" }
             Write-Output "SNAPSHOT-END $($_.Name)"
