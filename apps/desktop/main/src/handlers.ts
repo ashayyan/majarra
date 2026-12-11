@@ -1,14 +1,106 @@
 import {
   ApprovalNotFoundError,
+  BotBudgetReachedError,
+  SpendingCapReachedError,
+  MemoryNotFoundError,
+  SecretStoreError,
   ThreadBusyError,
   ThreadNotFoundError,
+  type MemoryFact,
+  type MemoryStore,
+  BotStoreError,
+  RoomEmptyError,
+  RoomStoreError,
+  RoutineStoreError,
+  ScheduleParseError,
+  checkSchedule,
+  describeSchedule,
+  parseScheduleText,
+  systemTimeZone,
+  upcomingRuns,
+  type AuditLog,
+  type BotStore,
+  type RoutineScheduler,
+  type RoutineStore,
+  type RoomStore,
   type Orchestrator,
+  type SecretStore,
   type ThreadStore,
+  type UsageLedger,
 } from '@majarra/core';
-import { engineDetectSchema, type EngineDetectResult } from '@majarra/shared';
-import { BusyError, NotFoundError, NotImplementedError, type IpcHandlers } from './ipc-router.js';
+import {
+  auditEventSchema,
+  botBudgetSchema,
+  spendingCapSchema,
+  botSchema,
+  roomSchema,
+  routineSchema,
+  SCHEDULE_PREVIEW_RUNS,
+  engineDetectSchema,
+  isSecretLabel,
+  memoryFactSchema,
+  pendingApprovalSchema,
+  usageDaySchema,
+  usageRunSchema,
+  usageTodaySchema,
+  AUDIT_EXPORT_MAX,
+  type AuditEvent,
+  type Bot,
+  type Room,
+  type Routine,
+  type Schedule,
+  type ScheduleEcho,
+  type EngineDetectResult,
+  type MemoryFactView,
+  type PendingApproval,
+  type UsageDay,
+  type UsageRun,
+} from '@majarra/shared';
+import {
+  BotRuleError,
+  BudgetReachedError,
+  CapReachedError,
+  BusyError,
+  NotFoundError,
+  NotImplementedError,
+  RoomRuleError,
+  RoutineRuleError,
+  SecretUnavailableError,
+  type IpcHandlers,
+} from './ipc-router.js';
+import type { LocaleSettings } from './locale.js';
+import { auditCopyJson, auditCopyName, type AuditSaver } from './audit-export.js';
+import type { OnboardingSettings } from './onboarding.js';
 
-export { BusyError, NotFoundError, NotImplementedError };
+export {
+  BotRuleError,
+  BudgetReachedError,
+  BusyError,
+  CapReachedError,
+  NotFoundError,
+  NotImplementedError,
+  RoomRuleError,
+  RoutineRuleError,
+  SecretUnavailableError,
+};
+
+/** What the bot.* handlers may use (P2-B1). */
+export type BotsForIpc = Pick<BotStore, 'list' | 'get' | 'create' | 'update' | 'delete'>;
+
+/** What the room.* handlers may use (P2-B2). */
+export type RoomsForIpc = Pick<RoomStore, 'list' | 'get' | 'create' | 'update' | 'delete'>;
+
+/** What the routine.* handlers may use (P5-B1). */
+export type RoutinesForIpc = Pick<RoutineStore, 'list' | 'get' | 'create' | 'update' | 'delete'>;
+
+/** What the routine.* handlers ask of the scheduler (P5-B1): fire now, and look again after a change. */
+export type SchedulerForIpc = Pick<RoutineScheduler, 'runNow' | 'tick'>;
+
+/** What the audit log handlers may use (P4-B3): append and read; nothing edits or deletes. */
+export type AuditForIpc = Pick<AuditLog, 'record' | 'list' | 'range'>;
+
+/** What the secret.* handlers may use. No get: values never leave main over IPC (P0-B5). */
+export type SecretsForIpc = Pick<SecretStore, 'put' | 'has' | 'delete' | 'list'>;
 
 export interface HandlerContext {
   appVersion: string;
@@ -18,12 +110,582 @@ export interface HandlerContext {
   orchestrator?: Orchestrator;
   /** Probes the user's engine CLI (P1-B3). Without it, engine.detect answers NOT_IMPLEMENTED. */
   detectEngine?: () => Promise<EngineDetectResult>;
+  /** The saved UI language (D21). Without it, settings.* answer NOT_IMPLEMENTED. */
+  locale?: LocaleSettings;
+  /** First-run onboarding state (P5-F2). Without it, settings.*Onboarding answer NOT_IMPLEMENTED. */
+  onboarding?: OnboardingSettings;
+  /**
+   * E2E builds only (P1.5-Q1): awaited before a first paint is recorded, to seed a slow paint
+   * path and prove the CI speed budget fails. main.ts passes it only when __MAJARRA_E2E__.
+   */
+  beforePaintReport?: (() => Promise<void>) | undefined;
+  /** The secret store (P0-B5). Without it, secret.* answer NOT_IMPLEMENTED. */
+  secrets?: SecretsForIpc;
+  /** The usage ledger (P1-B5). Without it, usage.* answer NOT_IMPLEMENTED. */
+  usage?: Pick<UsageLedger, 'today' | 'runs' | 'daily'>;
+  /** The memory store (P2-B3). Without it, memory.* answer NOT_IMPLEMENTED. */
+  memory?: Pick<MemoryStore, 'list' | 'add' | 'supersede' | 'forget'>;
+  /** Bots (P2-B1). Without it, bot.* answer NOT_IMPLEMENTED. */
+  bots?: BotsForIpc;
+  /** Rooms (P2-B2). Without it, room.* answer NOT_IMPLEMENTED. */
+  rooms?: RoomsForIpc;
+  /**
+   * Audit log (P4-B3): secret saves and deletes and bot and room changes are recorded here
+   * (labels and names only, redacted). Without it nothing is recorded and audit.list answers
+   * NOT_IMPLEMENTED.
+   */
+  audit?: AuditForIpc;
+  /**
+   * P4-F1 "Save a copy": main's own save dialog and file write. Without it (or without the audit
+   * log) audit.export answers NOT_IMPLEMENTED.
+   */
+  saveAuditCopy?: AuditSaver;
+  /** Clock for the copy's file name and savedAt. Default: the system's. */
+  now?: () => Date;
+  /** Routines (P5-B1). Without it, routine.* (but parseSchedule) answer NOT_IMPLEMENTED. */
+  routines?: RoutinesForIpc;
+  /** The routine scheduler (P5-B1): runNow fires through it; changes re-arm it. Without it, runNow answers NOT_IMPLEMENTED. */
+  scheduler?: SchedulerForIpc;
+  /** Clock and zone for routine.parseSchedule ("tomorrow at 10") and previewSchedule. Default: the system's. */
+  scheduleClock?: { now: () => Date; timeZone: () => string };
+}
+
+/**
+ * Run a secret store call for IPC. Missing OS encryption becomes SECRET_STORE_UNAVAILABLE; any
+ * other failure becomes a bare Error with no message from below and no cause, so main's error
+ * sink can never be handed a put value (a cipher's own error text is not trusted).
+ */
+function secretCall<T>(fn: () => T): T {
+  try {
+    return fn();
+  } catch (error) {
+    throw redactSecretError(error);
+  }
+}
+
+/** The original error is dropped on purpose, cause included: its text is not trusted. */
+function redactSecretError(error: unknown): Error {
+  if (error instanceof SecretStoreError && error.code === 'SECRET_STORE_UNAVAILABLE') {
+    return new SecretUnavailableError();
+  }
+  return new Error(`Secret store failed: ${error instanceof SecretStoreError ? error.code : 'UNEXPECTED'}`);
+}
+
+function secretHandlers(
+  secrets: SecretsForIpc | undefined,
+  audit: AuditForIpc | undefined,
+  notYet: (channel: string) => () => Promise<never>,
+): Pick<IpcHandlers, 'secret.put' | 'secret.delete' | 'secret.list' | 'secret.has'> {
+  if (!secrets) {
+    return {
+      'secret.put': notYet('secret.put'),
+      'secret.delete': notYet('secret.delete'),
+      'secret.list': notYet('secret.list'),
+      'secret.has': notYet('secret.has'),
+    };
+  }
+  return {
+    'secret.put': async ({ label, value }) => {
+      secretCall(() => secrets.put(label, value));
+      // The label only: the value never reaches the audit log.
+      audit?.record({ kind: 'secret_put', summary: label });
+      return { ok: true };
+    },
+    'secret.delete': async ({ label }) => {
+      const deleted = secretCall(() => secrets.delete(label));
+      if (deleted) audit?.record({ kind: 'secret_delete', summary: label });
+      return { deleted };
+    },
+    // Labels only, and only ones that match the pattern, so nothing else can pose as a label.
+    'secret.list': async () => ({ labels: secretCall(() => secrets.list()).filter((l) => isSecretLabel(l)) }),
+    'secret.has': async ({ label }) => ({ exists: secretCall(() => secrets.has(label)) }),
+  };
+}
+
+/**
+ * Usage ledger reads (P1-B5). Only schema fields cross to the renderer: each answer is rebuilt
+ * field by field and checked, and a row of the wrong shape is dropped.
+ */
+function usageHandlers(
+  usage: HandlerContext['usage'],
+  notYet: (channel: string) => () => Promise<never>,
+): Pick<IpcHandlers, 'usage.today' | 'usage.runs' | 'usage.daily'> {
+  if (!usage) {
+    return { 'usage.today': notYet('usage.today'), 'usage.runs': notYet('usage.runs'), 'usage.daily': notYet('usage.daily') };
+  }
+  return {
+    'usage.today': async () => {
+      const { tokens, costUsd, backgroundCostUsd, capUsd } = usage.today();
+      return usageTodaySchema.parse({ tokens, costUsd, backgroundCostUsd, capUsd });
+    },
+    'usage.runs': async ({ threadId }) => ({ runs: usage.runs(threadId).flatMap((r) => safeUsageRun(r)) }),
+    'usage.daily': async ({ days }) => ({ days: usage.daily(days).flatMap((d) => safeUsageDay(d)) }),
+  };
+}
+
+function safeUsageRun(r: UsageRun): UsageRun[] {
+  const parsed = usageRunSchema.safeParse({
+    runId: r.runId,
+    startedAt: r.startedAt,
+    endedAt: r.endedAt,
+    status: r.status,
+    engine: r.engine,
+    model: r.model,
+    purpose: r.purpose,
+    botId: r.botId ?? null,
+    inputTokens: r.inputTokens,
+    outputTokens: r.outputTokens,
+    cacheReadTokens: r.cacheReadTokens,
+    cacheWriteTokens: r.cacheWriteTokens,
+    tokens: r.tokens,
+    costUsd: r.costUsd,
+    costSource: r.costSource,
+    otelCostUsd: r.otelCostUsd,
+    reconciliation: r.reconciliation,
+  });
+  return parsed.success ? [parsed.data] : [];
+}
+
+function safeUsageDay(d: UsageDay): UsageDay[] {
+  const parsed = usageDaySchema.safeParse({
+    day: d.day,
+    tokens: d.tokens,
+    inputTokens: d.inputTokens,
+    outputTokens: d.outputTokens,
+    cacheReadTokens: d.cacheReadTokens,
+    cacheWriteTokens: d.cacheWriteTokens,
+    costUsd: d.costUsd,
+    backgroundCostUsd: d.backgroundCostUsd,
+    runs: d.runs,
+  });
+  return parsed.success ? [parsed.data] : [];
+}
+
+/**
+ * Memory facts (P2-B3). The renderer only adds user-entered facts; an edit supersedes. An unknown
+ * fact or bot is NOT_FOUND. Each fact is rebuilt field by field and checked; a bad one is dropped.
+ */
+function memoryHandlers(
+  memory: HandlerContext['memory'],
+  notYet: (channel: string) => () => Promise<never>,
+): Pick<IpcHandlers, 'memory.list' | 'memory.add' | 'memory.update' | 'memory.forget'> {
+  if (!memory) {
+    return {
+      'memory.list': notYet('memory.list'),
+      'memory.add': notYet('memory.add'),
+      'memory.update': notYet('memory.update'),
+      'memory.forget': notYet('memory.forget'),
+    };
+  }
+  const one = (fact: MemoryFact): MemoryFactView => {
+    const [safe] = safeMemoryFact(fact);
+    if (!safe) throw new Error('Memory fact has the wrong shape');
+    return safe;
+  };
+  return {
+    'memory.list': async (ref) => ({ facts: memory.list(ref).flatMap((f) => safeMemoryFact(f)) }),
+    'memory.add': async (input) => ({ fact: one(memoryCall(() => memory.add(input))) }),
+    'memory.update': async ({ id, text }) => ({ fact: one(memoryCall(() => memory.supersede(id, text))) }),
+    'memory.forget': async ({ id }) => ({ forgotten: memory.forget(id) }),
+  };
+}
+
+function memoryCall<T>(fn: () => T): T {
+  try {
+    return fn();
+  } catch (error) {
+    if (error instanceof MemoryNotFoundError) throw new NotFoundError();
+    throw error;
+  }
+}
+
+function safeMemoryFact(f: MemoryFact): MemoryFactView[] {
+  const parsed = memoryFactSchema.safeParse({
+    id: f.id,
+    scope: f.scope,
+    botId: f.botId,
+    text: f.text,
+    source: f.source,
+    runId: f.runId,
+    createdAt: f.createdAt,
+    supersededBy: f.supersededBy,
+  });
+  return parsed.success ? [parsed.data] : [];
+}
+
+/** Only bot fields cross to the renderer, rebuilt one by one; a row of the wrong shape is dropped. */
+function safeBot(b: Bot): Bot[] {
+  const parsed = botSchema.safeParse({
+    id: b.id,
+    name: b.name,
+    avatar: b.avatar,
+    rolePrompt: b.rolePrompt,
+    engine: b.engine,
+    model: b.model,
+    approvalLevel: b.approvalLevel,
+    budgetDaily: b.budgetDaily,
+    tone: b.tone,
+    createdAt: b.createdAt,
+    updatedAt: b.updatedAt,
+  });
+  return parsed.success ? [parsed.data] : [];
+}
+
+function oneBot(b: Bot): Bot {
+  const [bot] = safeBot(b);
+  if (!bot) throw new Error('Bot row has the wrong shape');
+  return bot;
+}
+
+/** Store refusals become IPC codes; BOT_INVALID cannot pass the IPC schema, so it stays INTERNAL. */
+function botCall<T>(fn: () => T): T {
+  try {
+    return fn();
+  } catch (error) {
+    if (error instanceof BotStoreError) {
+      if (error.code === 'BOT_NOT_FOUND') throw new NotFoundError();
+      if (error.code === 'BOT_LIMIT' || error.code === 'BOT_NAME_TAKEN') throw new BotRuleError(error.code);
+    }
+    throw error;
+  }
+}
+
+/**
+ * Bot CRUD (P2-B1). After an update or delete, the orchestrator drops the bot's threads' kept
+ * config, so their next turn runs with the new role prompt and model (a new engine process).
+ */
+function botHandlers(
+  bots: BotsForIpc | undefined,
+  orchestrator: Orchestrator | undefined,
+  audit: AuditForIpc | undefined,
+  notYet: (channel: string) => () => Promise<never>,
+): Pick<IpcHandlers, 'bot.list' | 'bot.get' | 'bot.create' | 'bot.update' | 'bot.delete'> {
+  if (!bots) {
+    return {
+      'bot.list': notYet('bot.list'),
+      'bot.get': notYet('bot.get'),
+      'bot.create': notYet('bot.create'),
+      'bot.update': notYet('bot.update'),
+      'bot.delete': notYet('bot.delete'),
+    };
+  }
+  return {
+    'bot.list': async () => ({ bots: bots.list().flatMap((b) => safeBot(b)) }),
+    'bot.get': async ({ botId }) => {
+      const bot = bots.get(botId);
+      return bot ? oneBot(bot) : null;
+    },
+    'bot.create': async (input) => {
+      const bot = oneBot(botCall(() => bots.create(input)));
+      audit?.record({ kind: 'bot_change', botId: bot.id, summary: `created: ${bot.name}` });
+      return bot;
+    },
+    'bot.update': async ({ botId, ...patch }) => {
+      const bot = botCall(() => bots.update(botId, patch));
+      orchestrator?.forgetBot(botId);
+      audit?.record({ kind: 'bot_change', botId, summary: `updated: ${bot.name} (${Object.keys(patch).sort().join(', ')})` });
+      return oneBot(bot);
+    },
+    'bot.delete': async ({ botId }) => {
+      const { archived } = botCall(() => bots.delete(botId));
+      orchestrator?.forgetBot(botId);
+      audit?.record({ kind: 'bot_change', botId, summary: archived ? 'archived' : 'deleted' });
+      return { deleted: true, archived };
+    },
+  };
+}
+
+/** Only room fields cross to the renderer, rebuilt one by one; a row of the wrong shape is dropped. */
+function safeRoom(r: Room): Room[] {
+  const parsed = roomSchema.safeParse({
+    id: r.id,
+    name: r.name,
+    memberIds: [...r.memberIds],
+    leadBotId: r.leadBotId,
+    capDaily: r.capDaily,
+    createdAt: r.createdAt,
+    updatedAt: r.updatedAt,
+  });
+  return parsed.success ? [parsed.data] : [];
+}
+
+function oneRoom(r: Room): Room {
+  const [room] = safeRoom(r);
+  if (!room) throw new Error('Room row has the wrong shape');
+  return room;
+}
+
+/** Room and thread store refusals become IPC codes; ROOM_INVALID cannot pass the IPC schema, so it stays INTERNAL. */
+function roomCall<T>(fn: () => T): T {
+  try {
+    return botCall(fn);
+  } catch (error) {
+    if (error instanceof RoomStoreError) {
+      if (error.code === 'ROOM_NOT_FOUND' || error.code === 'BOT_NOT_FOUND') throw new NotFoundError();
+      if (error.code === 'ROOM_LEAD_NOT_MEMBER') throw new RoomRuleError(error.code);
+    }
+    throw error;
+  }
+}
+
+/** Room CRUD (P2-B2). Routing reads the store on every message, so nothing needs forgetting. */
+function roomHandlers(
+  rooms: RoomsForIpc | undefined,
+  audit: AuditForIpc | undefined,
+  notYet: (channel: string) => () => Promise<never>,
+): Pick<IpcHandlers, 'room.list' | 'room.get' | 'room.create' | 'room.update' | 'room.delete'> {
+  if (!rooms) {
+    return {
+      'room.list': notYet('room.list'),
+      'room.get': notYet('room.get'),
+      'room.create': notYet('room.create'),
+      'room.update': notYet('room.update'),
+      'room.delete': notYet('room.delete'),
+    };
+  }
+  return {
+    'room.list': async () => ({ rooms: rooms.list().flatMap((r) => safeRoom(r)) }),
+    'room.get': async ({ roomId }) => {
+      const room = rooms.get(roomId);
+      return room ? oneRoom(room) : null;
+    },
+    'room.create': async (input) => {
+      const room = oneRoom(roomCall(() => rooms.create(input)));
+      audit?.record({ kind: 'room_change', roomId: room.id, summary: `created: ${room.name}` });
+      return room;
+    },
+    'room.update': async ({ roomId, ...patch }) => {
+      const room = oneRoom(roomCall(() => rooms.update(roomId, patch)));
+      audit?.record({ kind: 'room_change', roomId, summary: `updated: ${room.name} (${Object.keys(patch).sort().join(', ')})` });
+      return room;
+    },
+    'room.delete': async ({ roomId }) => {
+      const { archived } = roomCall(() => rooms.delete(roomId));
+      audit?.record({ kind: 'room_change', roomId, summary: archived ? 'archived' : 'deleted' });
+      return { deleted: true, archived };
+    },
+  };
+}
+
+/** Only schema fields cross to the renderer (P4-B3), rebuilt one by one; a bad entry is dropped. */
+function safeAuditEvent(e: AuditEvent): AuditEvent[] {
+  const parsed = auditEventSchema.safeParse({
+    id: e.id,
+    at: e.at,
+    kind: e.kind,
+    threadId: e.threadId,
+    runId: e.runId,
+    botId: e.botId,
+    roomId: e.roomId,
+    summary: e.summary,
+  });
+  return parsed.success ? [parsed.data] : [];
+}
+
+/**
+ * Audit log reads (P4-B3): read-only pages, newest first, filtered by kind and bot (P4-F1). And
+ * P4-F1's export: the filtered window the logbook shows, written by main through its own save
+ * dialog. Entries were redacted when written; each is schema-checked again before it leaves.
+ */
+function auditHandlers(
+  audit: AuditForIpc | undefined,
+  saveCopy: AuditSaver | undefined,
+  now: () => Date,
+  notYet: (channel: string) => () => Promise<never>,
+): Pick<IpcHandlers, 'audit.list' | 'audit.export'> {
+  if (!audit) return { 'audit.list': notYet('audit.list'), 'audit.export': notYet('audit.export') };
+  return {
+    'audit.list': async ({ limit, before, kinds, botId }) => {
+      const page = audit.list({ limit, before, kinds, botId });
+      return { events: page.events.flatMap((e) => safeAuditEvent(e)), hasMore: page.hasMore };
+    },
+    'audit.export': saveCopy
+      ? async ({ from, through, kinds, botId }) => {
+          const events = audit.range({ from, through, kinds, botId, max: AUDIT_EXPORT_MAX }).flatMap((e) => safeAuditEvent(e));
+          const at = now();
+          const saved = await saveCopy({
+            suggestedName: auditCopyName(at),
+            json: auditCopyJson(events, { kinds, botId }, at),
+          });
+          return { saved, count: saved ? events.length : 0 };
+        }
+      : notYet('audit.export'),
+  };
+}
+
+/** Only routine fields cross to the renderer, rebuilt one by one; a row of the wrong shape is dropped. */
+function safeRoutine(r: Routine): Routine[] {
+  const parsed = routineSchema.safeParse({
+    id: r.id,
+    name: r.name,
+    botId: r.botId,
+    roomId: r.roomId,
+    prompt: r.prompt,
+    schedule: r.schedule,
+    timezone: r.timezone,
+    enabled: r.enabled,
+    capDaily: r.capDaily,
+    catchUp: r.catchUp,
+    threadMode: r.threadMode,
+    threadId: r.threadId,
+    lastRunAt: r.lastRunAt,
+    lastStatus: r.lastStatus,
+    nextRunAt: r.nextRunAt,
+    createdAt: r.createdAt,
+    updatedAt: r.updatedAt,
+  });
+  return parsed.success ? [parsed.data] : [];
+}
+
+function oneRoutine(r: Routine): Routine {
+  const [routine] = safeRoutine(r);
+  if (!routine) throw new Error('Routine row has the wrong shape');
+  return routine;
+}
+
+/** Store and scheduler refusals become IPC codes; ROUTINE_INVALID cannot pass the IPC schema, so it stays INTERNAL. */
+function routineCall<T>(fn: () => T): T {
+  try {
+    return fn();
+  } catch (error) {
+    if (error instanceof RoutineStoreError) {
+      if (error.code === 'ROUTINE_NOT_FOUND' || error.code === 'BOT_NOT_FOUND' || error.code === 'ROOM_NOT_FOUND') {
+        throw new NotFoundError();
+      }
+      if (error.code === 'ROUTINE_LIMIT' || error.code === 'SCHEDULE_OUT_OF_RANGE') throw new RoutineRuleError(error.code);
+    }
+    if (error instanceof ScheduleParseError) throw new RoutineRuleError(error.code);
+    throw sendError(error);
+  }
+}
+
+/**
+ * What thread.send's refusals become over IPC, shared with routine.runNow: busy, a bot at its
+ * budget, a room or routine at its cap (only schema-checked figures cross), an empty room.
+ */
+function sendError(error: unknown): unknown {
+  if (error instanceof ThreadNotFoundError) return new NotFoundError();
+  if (error instanceof ThreadBusyError) return new BusyError();
+  if (error instanceof BotBudgetReachedError) {
+    const figures = botBudgetSchema.safeParse(error.figures);
+    if (figures.success) return new BudgetReachedError(figures.data);
+  }
+  if (error instanceof SpendingCapReachedError) {
+    const figures = spendingCapSchema.safeParse(error.figures);
+    if (figures.success) return new CapReachedError(figures.data);
+  }
+  if (error instanceof RoomEmptyError) return new RoomRuleError('ROOM_EMPTY');
+  return error;
+}
+
+/**
+ * Routines (P5-B1): CRUD, run now, one-sentence schedule parsing and a schedule's preview (P5-F4). Changes are audited (name
+ * only, never the prompt) and the scheduler looks again at once, so a new time is waited for.
+ */
+function routineHandlers(
+  ctx: HandlerContext,
+  notYet: (channel: string) => () => Promise<never>,
+): Pick<
+  IpcHandlers,
+  | 'routine.list'
+  | 'routine.get'
+  | 'routine.create'
+  | 'routine.update'
+  | 'routine.delete'
+  | 'routine.runNow'
+  | 'routine.parseSchedule'
+  | 'routine.previewSchedule'
+> {
+  const clock = ctx.scheduleClock ?? { now: () => new Date(), timeZone: systemTimeZone };
+  /** The schedule, its echo and its next times from now, by the scheduler's own rules. */
+  const reading = (schedule: Schedule, echo: ScheduleEcho, now: number, timezone: string) => ({
+    schedule,
+    echo: { ar: echo.ar, en: echo.en },
+    nextRuns: upcomingRuns(schedule, { now, timezone }, SCHEDULE_PREVIEW_RUNS).map((at) => new Date(at).toISOString()),
+  });
+  const parseSchedule: IpcHandlers['routine.parseSchedule'] = async ({ text, timezone, workWeek }) => {
+    const now = clock.now().getTime();
+    const zone = timezone ?? clock.timeZone();
+    const parsed = routineCall(() => parseScheduleText(text, { now, timezone: zone, ...(workWeek !== undefined && { workWeek }) }));
+    return reading(parsed.schedule, parsed.echo, now, zone);
+  };
+  const previewSchedule: IpcHandlers['routine.previewSchedule'] = async ({ schedule: draft, timezone }) => {
+    const zone = timezone ?? clock.timeZone();
+    const schedule = routineCall(() => checkSchedule(draft));
+    return reading(schedule, describeSchedule(schedule, zone), clock.now().getTime(), zone);
+  };
+  const routines = ctx.routines;
+  if (!routines) {
+    return {
+      'routine.list': notYet('routine.list'),
+      'routine.get': notYet('routine.get'),
+      'routine.create': notYet('routine.create'),
+      'routine.update': notYet('routine.update'),
+      'routine.delete': notYet('routine.delete'),
+      'routine.runNow': notYet('routine.runNow'),
+      'routine.parseSchedule': parseSchedule,
+      'routine.previewSchedule': previewSchedule,
+    };
+  }
+  const audit = ctx.audit;
+  const scheduler = ctx.scheduler;
+  const rearm = (): void => {
+    try {
+      scheduler?.tick();
+    } catch {
+      // The scheduler looks again within a minute anyway.
+    }
+  };
+  const target = (r: Routine) => ({ botId: r.botId, roomId: r.roomId });
+  return {
+    'routine.list': async () => ({ routines: routines.list().flatMap((r) => safeRoutine(r)) }),
+    'routine.get': async ({ routineId }) => {
+      const routine = routines.get(routineId);
+      return routine ? oneRoutine(routine) : null;
+    },
+    'routine.create': async (input) => {
+      const routine = oneRoutine(routineCall(() => routines.create(input)));
+      audit?.record({ kind: 'routine_change', ...target(routine), summary: `created: ${routine.name}` });
+      rearm();
+      return routine;
+    },
+    'routine.update': async ({ routineId, ...patch }) => {
+      const routine = oneRoutine(routineCall(() => routines.update(routineId, patch)));
+      audit?.record({
+        kind: 'routine_change',
+        ...target(routine),
+        summary: `updated: ${routine.name} (${Object.keys(patch).sort().join(', ')})`,
+      });
+      rearm();
+      return routine;
+    },
+    'routine.delete': async ({ routineId }) => {
+      const routine = routines.get(routineId);
+      routineCall(() => routines.delete(routineId));
+      audit?.record({ kind: 'routine_change', ...(routine && target(routine)), summary: `deleted: ${routine?.name ?? routineId}` });
+      rearm();
+      return { deleted: true };
+    },
+    'routine.runNow': scheduler
+      ? async ({ routineId }) => routineCall(() => scheduler.runNow(routineId))
+      : notYet('routine.runNow'),
+    'routine.parseSchedule': parseSchedule,
+    'routine.previewSchedule': previewSchedule,
+  };
 }
 
 /** Only state and version cross to the renderer, whatever the detector returned. */
 function safeDetectResult(raw: EngineDetectResult): EngineDetectResult {
   const parsed = engineDetectSchema.safeParse({ state: raw.state, version: raw.version });
   return parsed.success ? parsed.data : { state: 'not_installed' };
+}
+
+/** Only the card fields cross to the renderer (P1-B9); an entry of the wrong shape is dropped. */
+function safePendingApprovals(raw: readonly PendingApproval[]): PendingApproval[] {
+  return raw.flatMap(({ approvalId, runId, toolCallId, tool, summary, risk }) => {
+    const parsed = pendingApprovalSchema.safeParse({ approvalId, runId, toolCallId, tool, summary, risk });
+    return parsed.success ? [parsed.data] : [];
+  });
 }
 
 /** v0 handlers: app.ping always works; thread.* are backed by the local database when one is given. */
@@ -48,16 +710,71 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       }
     : notYet('engine.detect');
 
+  const localeSettings = ctx.locale;
+  const getLocale: IpcHandlers['settings.getLocale'] = localeSettings
+    ? async () => ({ locale: localeSettings.get() })
+    : notYet('settings.getLocale');
+  const setLocale: IpcHandlers['settings.setLocale'] = localeSettings
+    ? async ({ locale }) => ({ locale: localeSettings.set(locale) })
+    : notYet('settings.setLocale');
+  const onboardingSettings = ctx.onboarding;
+  const getOnboarding: IpcHandlers['settings.getOnboarding'] = onboardingSettings
+    ? async () => onboardingSettings.get()
+    : notYet('settings.getOnboarding');
+  const setOnboarding: IpcHandlers['settings.setOnboarding'] = onboardingSettings
+    ? async ({ done, step }) => onboardingSettings.set({ done, step })
+    : notYet('settings.setOnboarding');
+
+  // Kill switch and Esc (P1-B7): with no orchestrator nothing runs, so there is nothing to stop.
+  // run.stopAll never throws to the renderer: a stop that failed still answers.
+  const orch = ctx.orchestrator;
+  const stopAll: IpcHandlers['run.stopAll'] = async () => {
+    if (!orch) return { stopped: 0 };
+    try {
+      return await orch.stopAll();
+    } catch {
+      return { stopped: 0 };
+    }
+  };
+  const cancelRun: IpcHandlers['run.cancel'] = async ({ threadId }) => ({
+    cancelled: orch ? orch.cancelThread(threadId) : false,
+  });
+
+  const secret = secretHandlers(ctx.secrets, ctx.audit, notYet);
+  const usage = usageHandlers(ctx.usage, notYet);
+  const memory = memoryHandlers(ctx.memory, notYet);
+  const bot = botHandlers(ctx.bots, ctx.orchestrator, ctx.audit, notYet);
+  const room = roomHandlers(ctx.rooms, ctx.audit, notYet);
+  const audit = auditHandlers(ctx.audit, ctx.saveAuditCopy, ctx.now ?? (() => new Date()), notYet);
+  const routine = routineHandlers(ctx, notYet);
+
   const threads = ctx.threads;
   if (!threads) {
     return {
+      ...secret,
+      ...usage,
+      ...memory,
+      ...bot,
+      ...room,
+      ...audit,
+      ...routine,
       'app.ping': ping,
       'engine.detect': detect,
+      'settings.getLocale': getLocale,
+      'settings.setLocale': setLocale,
+      'settings.getOnboarding': getOnboarding,
+      'settings.setOnboarding': setOnboarding,
       'thread.list': notYet('thread.list'),
       'thread.create': notYet('thread.create'),
       'thread.get': notYet('thread.get'),
       'thread.send': notYet('thread.send'),
       'approval.decide': notYet('approval.decide'),
+      'run.reportPaint': notYet('run.reportPaint'),
+      'engine.prewarm': notYet('engine.prewarm'),
+      'approval.listPending': notYet('approval.listPending'),
+      'run.stopAll': stopAll,
+      'run.cancel': cancelRun,
+      'tool.get': notYet('tool.get'),
     };
   }
 
@@ -73,22 +790,67 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
         }
       }
     : notYet('approval.decide');
+  const beforePaintReport = ctx.beforePaintReport;
+  const reportPaint: IpcHandlers['run.reportPaint'] = orchestrator
+    ? async ({ runId }) => {
+        if (beforePaintReport) await beforePaintReport();
+        return { recorded: orchestrator.reportPaint(runId) };
+      }
+    : notYet('run.reportPaint');
+  const prewarm: IpcHandlers['engine.prewarm'] = orchestrator
+    ? async ({ threadId }) => {
+        try {
+          return { warmed: await orchestrator.prewarm(threadId) };
+        } catch (error) {
+          if (error instanceof ThreadNotFoundError) throw new NotFoundError();
+          throw error;
+        }
+      }
+    : notYet('engine.prewarm');
+  const listPending: IpcHandlers['approval.listPending'] = orchestrator
+    ? async ({ threadId }) => {
+        try {
+          return { approvals: safePendingApprovals(orchestrator.pendingApprovals(threadId)) };
+        } catch (error) {
+          if (error instanceof ThreadNotFoundError) throw new NotFoundError();
+          throw error;
+        }
+      }
+    : notYet('approval.listPending');
   return {
+    ...secret,
+    ...usage,
+    ...memory,
+    ...bot,
+    ...room,
+    ...audit,
+    ...routine,
     'app.ping': ping,
     'engine.detect': detect,
+    'settings.getLocale': getLocale,
+    'settings.setLocale': setLocale,
+    'settings.getOnboarding': getOnboarding,
+    'settings.setOnboarding': setOnboarding,
     'thread.list': async () => threads.list(),
-    'thread.create': async ({ title }) => threads.create({ title }),
-    'thread.get': async ({ threadId }) => threads.get(threadId),
+    'thread.create': async ({ title, botId, roomId }) => roomCall(() => threads.create({ title, botId, roomId })),
+    // P1.5-F2: one bounded page when the renderer asks for one; the whole thread otherwise.
+    'thread.get': async ({ threadId, limit, before }) =>
+      threads.get(threadId, limit === undefined ? undefined : { limit, before }),
+    'tool.get': async ({ toolRunId }) => threads.toolDetail(toolRunId),
     'thread.send': async ({ threadId, text }) => {
       try {
         // The reply streams on run.event; the response stays the stored user message.
         return orchestrator ? orchestrator.send({ threadId, text }).message : threads.send({ threadId, text });
       } catch (error) {
-        if (error instanceof ThreadNotFoundError) throw new NotFoundError();
-        if (error instanceof ThreadBusyError) throw new BusyError();
-        throw error;
+        // P2-B5 / P2-B7: only schema-checked budget and cap figures cross; anything off-shape stays INTERNAL.
+        throw sendError(error);
       }
     },
     'approval.decide': decide,
+    'run.reportPaint': reportPaint,
+    'engine.prewarm': prewarm,
+    'approval.listPending': listPending,
+    'run.stopAll': stopAll,
+    'run.cancel': cancelRun,
   };
 }

@@ -1,6 +1,23 @@
 import { describe, expect, it, vi } from 'vitest';
-import { BRIDGE_CHANNELS, getBridge, listThreads, type MajarraBridge } from '../src/bridge';
-import { createMockBridge, SAMPLE_THREADS } from '../src/mockBridge';
+import {
+  BRIDGE_CHANNELS,
+  getBridge,
+  listThreads,
+  onRoutineFired,
+  onAuditAppended,
+  readAuditEntry,
+  readRoutineFired,
+  type BridgeRequests,
+  type MajarraBridge,
+  type RoutineSummary,
+} from '../src/bridge';
+import { createMockBridge, SAMPLE_BOTS, SAMPLE_MEMORY, SAMPLE_THREADS, type MockMemoryFact } from '../src/mockBridge';
+
+/** The value, or a failed test when it is missing. */
+function must<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error('missing test value');
+  return value;
+}
 
 const bridgeReturning = (value: unknown): MajarraBridge => ({
   channels: BRIDGE_CHANNELS,
@@ -59,7 +76,7 @@ describe('getBridge', () => {
 });
 
 describe('mock bridge', () => {
-  it('exposes the same seven channels as the preload', () => {
+  it('exposes the same channels as the preload', () => {
     expect([...createMockBridge().channels]).toEqual([
       'app.ping',
       'engine.detect',
@@ -68,7 +85,313 @@ describe('mock bridge', () => {
       'thread.get',
       'thread.send',
       'approval.decide',
+      'settings.getLocale',
+      'settings.setLocale',
+      'settings.getOnboarding',
+      'settings.setOnboarding',
+      'run.reportPaint',
+      'engine.prewarm',
+      'approval.listPending',
+      'run.stopAll',
+      'run.cancel',
+      'tool.get',
+      'secret.put',
+      'secret.delete',
+      'secret.list',
+      'secret.has',
+      'usage.today',
+      'usage.runs',
+      'usage.daily',
+      'memory.list',
+      'memory.add',
+      'memory.update',
+      'memory.forget',
+      'bot.list',
+      'bot.get',
+      'bot.create',
+      'bot.update',
+      'bot.delete',
+      'room.list',
+      'room.get',
+      'room.create',
+      'room.update',
+      'room.delete',
+      'audit.list',
+      'audit.export',
+      'routine.list',
+      'routine.get',
+      'routine.create',
+      'routine.update',
+      'routine.delete',
+      'routine.runNow',
+      'routine.parseSchedule',
+      'routine.previewSchedule',
     ]);
+  });
+
+  it('memory.* list sample facts, add, edit (supersede) and forget, like main (P2-B3)', async () => {
+    const bridge = createMockBridge();
+    const list = async (payload: BridgeRequests['memory.list']) =>
+      ((await bridge.invoke('memory.list', payload)) as { data: { facts: MockMemoryFact[] } }).data.facts;
+
+    const user = await list({ scope: 'user' });
+    expect(user.map((f) => f.text)).toEqual(
+      SAMPLE_MEMORY.filter((f) => f.scope === 'user' && f.supersededBy === null).map((f) => f.text),
+    );
+    expect(user.some((f) => /[\u0600-\u06FF]/.test(f.text))).toBe(true);
+    expect(user.some((f) => /^[\x20-\x7E]+$/.test(f.text))).toBe(true);
+    expect((await list({ scope: 'bot', botId: must(SAMPLE_BOTS[1]).id })).length).toBeGreaterThan(0);
+    expect((await list({ scope: 'user', includeSuperseded: true })).length).toBe(user.length + 1);
+    await expect(bridge.invoke('memory.add', { scope: 'bot', botId: 'no-such-bot', text: 'x' })).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'NOT_FOUND' },
+    });
+
+    const added = (await bridge.invoke('memory.add', { scope: 'user', text: '  يحب الشاي  ' })) as {
+      ok: true;
+      data: { fact: MockMemoryFact };
+    };
+    expect(added.data.fact).toMatchObject({ scope: 'user', botId: null, text: 'يحب الشاي', source: 'user' });
+    expect((await list({ scope: 'user' }))[0]?.id).toBe(added.data.fact.id);
+
+    const edited = (await bridge.invoke('memory.update', { id: added.data.fact.id, text: 'يحب القهوة' })) as {
+      data: { fact: MockMemoryFact };
+    };
+    expect((await list({ scope: 'user' })).map((f) => f.text)).not.toContain('يحب الشاي');
+    expect((await list({ scope: 'user', includeSuperseded: true })).find((f) => f.id === added.data.fact.id)).toMatchObject({
+      supersededBy: edited.data.fact.id,
+    });
+
+    await expect(bridge.invoke('memory.forget', { id: edited.data.fact.id })).resolves.toEqual({
+      ok: true,
+      data: { forgotten: true },
+    });
+    const all = await list({ scope: 'user', includeSuperseded: true });
+    expect(all.map((f) => f.id)).not.toContain(added.data.fact.id);
+    expect(all.map((f) => f.id)).not.toContain(edited.data.fact.id);
+
+    await expect(
+      bridge.invoke('memory.update', { id: added.data.fact.id, text: 'x' }),
+    ).resolves.toMatchObject({ ok: false, error: { code: 'NOT_FOUND' } });
+    for (const [channel, payload] of [
+      ['memory.list', { scope: 'bot' }],
+      ['memory.list', { scope: 'user', botId: must(SAMPLE_BOTS[1]).id }],
+      ['memory.add', { scope: 'user', text: '   ' }],
+      ['memory.add', { scope: 'user', text: 'x'.repeat(501) }],
+      ['memory.update', { id: 'x', text: 'y', extra: 1 }],
+      ['memory.forget', {}],
+    ] as const) {
+      await expect(bridge.invoke(channel, payload as never)).resolves.toMatchObject({
+        ok: false,
+        error: { code: 'INVALID_PAYLOAD' },
+      });
+    }
+  });
+
+  it('secret.* store by label and never answer with a value, like main (P0-B5)', async () => {
+    const bridge = createMockBridge();
+    const value = 'sk-mock-NEVER-ECHO';
+    const answers = [
+      await bridge.invoke('secret.put', { label: 'openai', value }),
+      await bridge.invoke('secret.has', { label: 'openai' }),
+      await bridge.invoke('secret.list', {}),
+      await bridge.invoke('secret.delete', { label: 'openai' }),
+      await bridge.invoke('secret.has', { label: 'openai' }),
+    ];
+    expect(answers).toEqual([
+      { ok: true, data: { ok: true } },
+      { ok: true, data: { exists: true } },
+      { ok: true, data: { labels: ['openai'] } },
+      { ok: true, data: { deleted: true } },
+      { ok: true, data: { exists: false } },
+    ]);
+    expect(JSON.stringify(answers)).not.toContain(value);
+    for (const payload of [
+      { label: 'Bad Label', value },
+      { label: 'openai', value: '' },
+      { label: 'openai', value: 'x'.repeat(8193) },
+      { label: 'openai', value, extra: 1 },
+    ]) {
+      // Some of these break the request type on purpose, as a misbehaving renderer could.
+      const res = await bridge.invoke('secret.put', payload as unknown as { label: string; value: string });
+      expect(res).toMatchObject({ ok: false, error: { code: 'INVALID_PAYLOAD' } });
+      expect(JSON.stringify(res)).not.toContain(value);
+    }
+    // @ts-expect-error: there is no way to read a value back
+    await expect(bridge.invoke('secret.get', { label: 'openai' })).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'UNKNOWN_CHANNEL' },
+    });
+  });
+
+  it('audit.list pages secret and team changes newest first, read-only and strict, like main (P4-B3)', async () => {
+    const bridge = createMockBridge();
+    await bridge.invoke('secret.put', { label: 'openai', value: 'sk-never-in-the-log' });
+    await bridge.invoke('secret.delete', { label: 'openai' });
+    const first = await bridge.invoke('audit.list', { limit: 1 });
+    expect(first).toMatchObject({ ok: true, data: { hasMore: true, events: [{ id: 2, kind: 'secret_delete', summary: 'openai' }] } });
+    await expect(bridge.invoke('audit.list', { limit: 5, before: 2 })).resolves.toMatchObject({
+      ok: true,
+      data: { hasMore: false, events: [{ id: 1, kind: 'secret_put', summary: 'openai', threadId: null }] },
+    });
+    expect(JSON.stringify(await bridge.invoke('audit.list', { limit: 10 }))).not.toContain('sk-never');
+    for (const bad of [{}, { limit: 0 }, { limit: 201 }, { limit: 1, before: 0 }, { limit: 1, kind: 'x' }, null]) {
+      await expect(bridge.invoke('audit.list', bad as never)).resolves.toMatchObject({ ok: false, error: { code: 'INVALID_PAYLOAD' } });
+    }
+  });
+
+  it('audit.list filters by kind and bot, audit.export names a window, and appends push (P4-F1)', async () => {
+    const bridge = createMockBridge();
+    const pushed: unknown[] = [];
+    const off = onAuditAppended(bridge, (e) => pushed.push(e));
+    await bridge.invoke('secret.put', { label: 'openai', value: 'sk-never-in-the-log' });
+    bridge.appendAudit({ kind: 'tool_call', threadId: 't', runId: 'r', botId: 'b1', roomId: null, summary: 'Bash: ls' });
+    bridge.appendAudit({ kind: 'tool_call', threadId: 't', runId: 'r', botId: 'b2', roomId: null, summary: 'Read: a' });
+    expect(pushed).toHaveLength(3);
+    await expect(bridge.invoke('audit.list', { limit: 5, kinds: ['tool_call'], botId: 'b1' })).resolves.toMatchObject({
+      ok: true,
+      data: { hasMore: false, events: [{ id: 2, summary: 'Bash: ls' }] },
+    });
+    await expect(bridge.invoke('audit.export', { from: 1, through: 3, kinds: ['tool_call'] })).resolves.toEqual({
+      ok: true,
+      data: { saved: true, count: 2 },
+    });
+    expect(bridge.exports).toEqual([{ from: 1, through: 3, kinds: ['tool_call'], count: 2 }]);
+    for (const bad of [{ limit: 1, kinds: [] }, { limit: 1, kinds: ['x'] }, { limit: 1, botId: '' }]) {
+      await expect(bridge.invoke('audit.list', bad as never)).resolves.toMatchObject({ ok: false, error: { code: 'INVALID_PAYLOAD' } });
+    }
+    for (const bad of [{ from: 3, through: 1 }, { from: 1, through: 2, path: '/x' }, {}]) {
+      await expect(bridge.invoke('audit.export', bad as never)).resolves.toMatchObject({ ok: false, error: { code: 'INVALID_PAYLOAD' } });
+    }
+    off();
+    bridge.appendAudit({ kind: 'secret_delete', threadId: null, runId: null, botId: null, roomId: null, summary: 'openai' });
+    expect(pushed).toHaveLength(3);
+  });
+
+  it('reads an audit entry and refuses a malformed one; onAuditAppended is a no-op without the push', () => {
+    const entry = { id: 3, at: '2026-12-11T09:00:00.000Z', kind: 'run_stop', threadId: null, runId: 'r', botId: null, roomId: null, summary: 'cancelled' };
+    expect(readAuditEntry(entry)).toEqual(entry);
+    for (const bad of [
+      { ...entry, id: 0 },
+      { ...entry, kind: 'made_up' },
+      { ...entry, botId: '' },
+      { ...entry, summary: 'x'.repeat(501) },
+      { ...entry, summary: 4 },
+      null,
+    ]) {
+      expect(readAuditEntry(bad)).toBeNull();
+    }
+    const bridge = createMockBridge();
+    const seen: unknown[] = [];
+    onAuditAppended(bridge, (e) => seen.push(e));
+    bridge.emitAuditAppended({ ...entry, kind: 'made_up' });
+    bridge.emitAuditAppended(entry);
+    expect(seen).toEqual([entry]);
+    expect(onAuditAppended({ channels: [], invoke: async () => null }, () => undefined)()).toBeUndefined();
+  });
+
+  it('run.stopAll ends every live mock run as cancelled and takes no arguments, like main (P1-B7)', async () => {
+    const bridge = createMockBridge({ threads: SAMPLE_THREADS, stepMs: 20 });
+    const seen: { threadId: string; event: { type: string; status?: string; seq: number } }[] = [];
+    bridge.onRunEvent((p) => seen.push(p as (typeof seen)[number]));
+    const [a, b] = SAMPLE_THREADS.map((t) => t.id) as [string, string];
+    await bridge.invoke('thread.send', { threadId: a, text: 'x' });
+    await bridge.invoke('thread.send', { threadId: b, text: 'y' });
+    await expect(bridge.invoke('run.stopAll', {})).resolves.toEqual({ ok: true, data: { stopped: 2 } });
+    await new Promise((r) => setTimeout(r, 200));
+    for (const id of [a, b]) {
+      const events = seen.filter((p) => p.threadId === id).map((p) => p.event);
+      expect(events).toEqual([{ type: 'result', status: 'cancelled', runId: expect.any(String), seq: 0 }]);
+    }
+    await expect(bridge.invoke('run.stopAll', {})).resolves.toEqual({ ok: true, data: { stopped: 0 } });
+    // @ts-expect-error: extra fields are refused, like main's strict schema
+    await expect(bridge.invoke('run.stopAll', { all: true })).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'INVALID_PAYLOAD' },
+    });
+  });
+
+  it("run.cancel ends only that thread's mock run, like main (P1-B7)", async () => {
+    const bridge = createMockBridge({ threads: SAMPLE_THREADS, stepMs: 20 });
+    const seen: { threadId: string; event: { type: string; status?: string } }[] = [];
+    bridge.onRunEvent((p) => seen.push(p as (typeof seen)[number]));
+    const [a, b] = SAMPLE_THREADS.map((t) => t.id) as [string, string];
+    await bridge.invoke('thread.send', { threadId: a, text: 'x' });
+    await bridge.invoke('thread.send', { threadId: b, text: 'y' });
+    await expect(bridge.invoke('run.cancel', { threadId: a })).resolves.toEqual({ ok: true, data: { cancelled: true } });
+    await expect(bridge.invoke('run.cancel', { threadId: a })).resolves.toEqual({ ok: true, data: { cancelled: false } });
+    await new Promise((r) => setTimeout(r, 200));
+    const last = (id: string) => seen.filter((p) => p.threadId === id).at(-1)?.event;
+    expect(last(a)).toMatchObject({ type: 'result', status: 'cancelled' });
+    expect(last(b)).toMatchObject({ type: 'result', status: 'completed' });
+    // @ts-expect-error: extra fields are refused, like main's strict schema
+    await expect(bridge.invoke('run.cancel', { threadId: a, runId: 'r' })).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'INVALID_PAYLOAD' },
+    });
+  });
+
+  it("lists a thread's waiting approval once its card was shown, and drops it once decided (P1-B9)", async () => {
+    vi.useFakeTimers();
+    try {
+      const bridge = createMockBridge({ threads: SAMPLE_THREADS, reply: 'approval', stepMs: 10 });
+      const id = SAMPLE_THREADS[0]?.id ?? '';
+      const otherId = SAMPLE_THREADS[1]?.id ?? '';
+      await bridge.invoke('thread.send', { threadId: id, text: 'شغّل' });
+      await expect(bridge.invoke('approval.listPending', { threadId: id })).resolves.toEqual({
+        ok: true,
+        data: { approvals: [] },
+      });
+      await vi.advanceTimersByTimeAsync(100);
+      await expect(bridge.invoke('approval.listPending', { threadId: id })).resolves.toEqual({
+        ok: true,
+        data: {
+          approvals: [
+            { approvalId: 'ap-shell', runId: 'mock-run-1', toolCallId: 'tc-shell', tool: 'shell', summary: 'dir', risk: 'high' },
+          ],
+        },
+      });
+      await expect(bridge.invoke('approval.listPending', { threadId: otherId })).resolves.toEqual({
+        ok: true,
+        data: { approvals: [] },
+      });
+      await bridge.invoke('approval.decide', { approvalId: 'ap-shell', decision: 'deny' });
+      await expect(bridge.invoke('approval.listPending', { threadId: id })).resolves.toEqual({
+        ok: true,
+        data: { approvals: [] },
+      });
+      await vi.advanceTimersByTimeAsync(100);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('answers approval.listPending for a thread id only, like main', async () => {
+    const bridge = createMockBridge();
+    // @ts-expect-error: extra fields are refused, like main's strict schema
+    await expect(bridge.invoke('approval.listPending', { threadId: 'x', runId: 'r' })).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'INVALID_PAYLOAD' },
+    });
+  });
+
+  it('answers engine.prewarm for a thread id only, like main (P1.5-B4)', async () => {
+    const bridge = createMockBridge();
+    await expect(bridge.invoke('engine.prewarm', { threadId: '6f1c2a4e-8b3d-4c5e-9f7a-1b2c3d4e5f60' })).resolves.toEqual({
+      ok: true,
+      data: { warmed: true },
+    });
+    // @ts-expect-error: extra fields are refused, like main's strict schema
+    await expect(bridge.invoke('engine.prewarm', { threadId: 'x', prompt: 'hi' })).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'INVALID_PAYLOAD' },
+    });
+  });
+
+  it('answers run.reportPaint once per run, like main', async () => {
+    const bridge = createMockBridge();
+    await expect(bridge.invoke('run.reportPaint', { runId: 'r1' })).resolves.toEqual({ ok: true, data: { recorded: true } });
+    await expect(bridge.invoke('run.reportPaint', { runId: 'r1' })).resolves.toEqual({ ok: true, data: { recorded: false } });
   });
 
   it('refuses channels off the allowlist, like the preload', async () => {
@@ -121,5 +444,171 @@ describe('mock bridge', () => {
   it('can be told to fail a channel', async () => {
     const bridge = createMockBridge({ fail: { 'thread.list': 'INTERNAL' } });
     await expect(bridge.invoke('thread.list', {})).resolves.toMatchObject({ ok: false, error: { code: 'INTERNAL' } });
+  });
+});
+
+describe('mock bridge history pages and tool details (P1.5-F2)', () => {
+  const thread = SAMPLE_THREADS[0] as (typeof SAMPLE_THREADS)[number];
+  const many = Array.from({ length: 250 }, (_, i) => ({ role: i % 2 ? ('assistant' as const) : ('user' as const), text: `m${i}` }));
+
+  it('answers the newest page and walks back with before, like main', async () => {
+    const bridge = createMockBridge({ threads: SAMPLE_THREADS, messages: { [thread.id]: many } });
+    const page = (await bridge.invoke('thread.get', { threadId: thread.id, limit: 100 })) as {
+      ok: true;
+      data: { messages: { id: string; text: string }[]; hasMore: boolean };
+    };
+    expect(page.data.hasMore).toBe(true);
+    expect(page.data.messages.map((m) => m.text)).toEqual(many.slice(150).map((m) => m.text));
+    const first = (page.data.messages[0] as { id: string }).id;
+    const older = (await bridge.invoke('thread.get', { threadId: thread.id, limit: 200, before: first })) as typeof page;
+    expect(older.data.hasMore).toBe(false);
+    expect(older.data.messages).toHaveLength(150);
+    const whole = (await bridge.invoke('thread.get', { threadId: thread.id })) as typeof page;
+    expect(whole.data).toMatchObject({ hasMore: false });
+    expect(whole.data.messages).toHaveLength(250);
+  });
+
+  it('lists a stored reply’s tools without input and hands the input over on tool.get', async () => {
+    const bridge = createMockBridge({
+      threads: SAMPLE_THREADS,
+      messages: {
+        [thread.id]: [
+          { role: 'user', text: 'run it' },
+          { role: 'assistant', text: 'done', tools: [{ name: 'Bash', input: { command: 'dir' }, status: 'done' }] },
+        ],
+      },
+    });
+    const got = (await bridge.invoke('thread.get', { threadId: thread.id, limit: 10 })) as {
+      ok: true;
+      data: { messages: { tools?: { id: string; name: string; target: string | null; status: string }[] }[] };
+    };
+    const tool = got.data.messages[1]?.tools?.[0] as { id: string; name: string; target: string | null; status: string };
+    expect(tool).toEqual({ id: expect.any(String), name: 'Bash', target: 'dir', status: 'done' });
+    expect(JSON.stringify(got)).not.toContain('"command"');
+    await expect(bridge.invoke('tool.get', { toolRunId: tool.id })).resolves.toEqual({
+      ok: true,
+      data: { id: tool.id, name: 'Bash', status: 'done', input: '{\n  "command": "dir"\n}' },
+    });
+    expect(bridge.toolGets).toEqual([tool.id]);
+    await expect(bridge.invoke('tool.get', { toolRunId: crypto.randomUUID() })).resolves.toEqual({ ok: true, data: null });
+  });
+});
+
+describe('routines (P5-B1)', () => {
+  const fired = {
+    routineId: '0b9c1f6e-6a35-4f0e-9a6a-1f1f0c3f2a11',
+    name: 'Morning brief',
+    trigger: 'schedule',
+    status: 'running',
+    threadId: '1b9c1f6e-6a35-4f0e-9a6a-1f1f0c3f2a11',
+    runId: '2b9c1f6e-6a35-4f0e-9a6a-1f1f0c3f2a11',
+    at: '2026-12-11T06:00:00.000Z',
+  };
+
+  it('reads a routine.fired payload and refuses a malformed one', () => {
+    expect(readRoutineFired(fired)).toEqual(fired);
+    expect(readRoutineFired({ ...fired, status: 'refused', threadId: null, runId: null, code: 'BUSY' })).toMatchObject({ code: 'BUSY' });
+    for (const bad of [null, 'x', {}, { ...fired, trigger: 'cron' }, { ...fired, status: 'ok' }, { ...fired, name: '' }]) {
+      expect(readRoutineFired(bad)).toBeNull();
+    }
+  });
+
+  it('onRoutineFired passes only well-formed payloads, and is a no-op without the push', () => {
+    const bridge = createMockBridge();
+    const seen: unknown[] = [];
+    const off = onRoutineFired(bridge, (f) => seen.push(f));
+    bridge.emitRoutineFired(fired);
+    bridge.emitRoutineFired({ junk: true });
+    off();
+    bridge.emitRoutineFired(fired);
+    expect(seen).toEqual([fired]);
+    expect(onRoutineFired(bridgeReturning(null), () => undefined)()).toBeUndefined();
+  });
+
+  it('mock routine.* create, list, update, run now (pushing routine.fired) and delete, strictly', async () => {
+    const bridge = createMockBridge();
+    const botId = must(SAMPLE_BOTS[0]).id;
+    const created = await bridge.invoke('routine.create', {
+      name: '  Morning brief ',
+      botId,
+      prompt: 'Summarise my day',
+      schedule: { kind: 'interval', minutes: 60 },
+    });
+    expect(created).toMatchObject({ ok: true, data: { name: 'Morning brief', enabled: true, catchUp: 'run_once', threadMode: 'same' } });
+    const routine = (created as { data: RoutineSummary }).data;
+    expect(routine.nextRunAt).not.toBeNull();
+
+    await expect(bridge.invoke('routine.list', {})).resolves.toMatchObject({ ok: true, data: { routines: [{ id: routine.id }] } });
+    await expect(bridge.invoke('routine.update', { routineId: routine.id, enabled: false })).resolves.toMatchObject({
+      ok: true,
+      data: { enabled: false, nextRunAt: null },
+    });
+
+    const pushes: unknown[] = [];
+    bridge.onRoutineFired((p) => pushes.push(p));
+    const run = await bridge.invoke('routine.runNow', { routineId: routine.id });
+    expect(run).toMatchObject({ ok: true });
+    expect(pushes).toMatchObject([{ routineId: routine.id, trigger: 'manual', status: 'running' }]);
+    expect(bridge.sent.at(-1)).toMatchObject({ text: 'Summarise my day' });
+
+    await expect(bridge.invoke('routine.delete', { routineId: routine.id })).resolves.toEqual({ ok: true, data: { deleted: true } });
+    await expect(bridge.invoke('routine.get', { routineId: routine.id })).resolves.toEqual({ ok: true, data: null });
+
+    const bad: unknown[] = [
+      { name: 'x', prompt: 'p', schedule: { kind: 'interval', minutes: 60 } },
+      { name: 'x', botId, roomId: botId, prompt: 'p', schedule: { kind: 'interval', minutes: 60 } },
+      { name: 'x', botId, prompt: 'p', schedule: { kind: 'interval', minutes: 1 } },
+      { name: 'x', botId, prompt: 'p', schedule: { kind: 'cron', expr: 'daily' } },
+      { name: 'x', botId, prompt: 'p', schedule: { kind: 'interval', minutes: 60 }, extra: 1 },
+    ];
+    for (const payload of bad) {
+      await expect(bridge.invoke('routine.create', payload as never)).resolves.toMatchObject({ ok: false, error: { code: 'INVALID_PAYLOAD' } });
+    }
+  });
+
+  it('mock routine.parseSchedule knows a few sentences and refuses to guess the rest', async () => {
+    // Friday 11 December 2026, 08:00 UTC; times are read in Riyadh (UTC+3), so 9:00 there is 06:00 UTC.
+    const bridge = createMockBridge({ scheduleNow: () => Date.parse('2026-12-11T08:00:00Z') });
+    await expect(bridge.invoke('routine.parseSchedule', { text: 'كل يوم الساعة 9', timezone: 'Asia/Riyadh' })).resolves.toEqual({
+      ok: true,
+      data: {
+        schedule: { kind: 'cron', expr: '0 9 * * *' },
+        echo: { ar: 'كل يوم الساعة 9:00 صباحًا', en: 'Every day at 9:00 AM' },
+        nextRuns: ['2026-12-12T06:00:00.000Z', '2026-12-13T06:00:00.000Z', '2026-12-14T06:00:00.000Z'],
+      },
+    });
+    await expect(bridge.invoke('routine.parseSchedule', { text: 'whenever you like' })).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'SCHEDULE_NOT_UNDERSTOOD' },
+    });
+    await expect(bridge.invoke('routine.parseSchedule', { text: '' })).resolves.toMatchObject({ ok: false, error: { code: 'INVALID_PAYLOAD' } });
+  });
+
+  it('mock routine.previewSchedule judges a cron or an interval set directly, as main does', async () => {
+    const bridge = createMockBridge({ scheduleNow: () => Date.parse('2026-12-11T08:00:00Z') });
+    await expect(bridge.invoke('routine.previewSchedule', { schedule: { kind: 'cron', expr: ' 30  7 * * 0-4 ' }, timezone: 'UTC' })).resolves.toEqual({
+      ok: true,
+      data: {
+        schedule: { kind: 'cron', expr: '30 7 * * 0-4' },
+        echo: { ar: expect.any(String), en: 'Every workday (Sunday to Thursday) at 7:30' },
+        nextRuns: ['2026-12-13T07:30:00.000Z', '2026-12-14T07:30:00.000Z', '2026-12-15T07:30:00.000Z'],
+      },
+    });
+    await expect(bridge.invoke('routine.previewSchedule', { schedule: { kind: 'interval', minutes: 45 } })).resolves.toMatchObject({
+      ok: true,
+      data: { schedule: { kind: 'interval', minutes: 45 }, echo: { en: 'Every 45 minutes' }, nextRuns: ['2026-12-11T08:45:00.000Z', '2026-12-11T09:30:00.000Z', '2026-12-11T10:15:00.000Z'] },
+    });
+    await expect(bridge.invoke('routine.previewSchedule', { schedule: { kind: 'cron', expr: '0 25 * * *' } })).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'SCHEDULE_NOT_UNDERSTOOD' },
+    });
+    await expect(bridge.invoke('routine.previewSchedule', { schedule: { kind: 'interval', minutes: 3 } })).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'SCHEDULE_OUT_OF_RANGE' },
+    });
+    await expect(bridge.invoke('routine.previewSchedule', { schedule: { kind: 'weekly' } } as never)).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'INVALID_PAYLOAD' },
+    });
   });
 });

@@ -1,4 +1,21 @@
-import { RUN_EVENT_CHANNEL, parseRunEventPayload, type IpcIssue, type RunEventPayload } from '@majarra/shared';
+import {
+  AUDIT_APPENDED_CHANNEL,
+  ROUTINE_FIRED_CHANNEL,
+  RUN_EVENT_CHANNEL,
+  THREAD_UPDATED_CHANNEL,
+  USAGE_UPDATED_CHANNEL,
+  parseAuditAppendedPayload,
+  parseRoutineFiredPayload,
+  parseRunEventPayload,
+  parseThreadUpdatedPayload,
+  parseUsageUpdatedPayload,
+  type AuditEvent,
+  type IpcIssue,
+  type RoutineFiredPayload,
+  type RunEventPayload,
+  type ThreadUpdatedPayload,
+  type UsageUpdatedPayload,
+} from '@majarra/shared';
 
 /** The slice of Electron's WebContents this module needs. */
 export interface PushTarget {
@@ -25,13 +42,89 @@ export function createRunEventSender(
       options.onDrop?.(parsed.issues);
       return;
     }
-    for (const target of getTargets()) {
-      if (target.isDestroyed()) continue;
-      try {
-        target.send(RUN_EVENT_CHANNEL, parsed.payload);
-      } catch {
-        // A window closing mid-send must not stop the others.
-      }
-    }
+    pushToAll(getTargets(), RUN_EVENT_CHANNEL, parsed.payload);
   };
+}
+
+/**
+ * Tell every live window that a thread's row changed (P1.5-B6: a generated title), after the
+ * thread.updated schema check. The preload exposes it as onThreadUpdated.
+ */
+export function createThreadUpdatedSender(
+  getTargets: () => readonly PushTarget[],
+  options: RunEventSenderOptions = {},
+): (payload: ThreadUpdatedPayload) => void {
+  return (payload) => {
+    const parsed = parseThreadUpdatedPayload(payload);
+    if (!parsed.ok) {
+      options.onDrop?.(parsed.issues);
+      return;
+    }
+    pushToAll(getTargets(), THREAD_UPDATED_CHANNEL, parsed.payload);
+  };
+}
+
+/**
+ * Tell every live window today's usage totals after a ledger rollup (P1-B5), after the
+ * usage.updated schema check. The preload exposes it as onUsageUpdated.
+ */
+export function createUsageUpdatedSender(
+  getTargets: () => readonly PushTarget[],
+  options: RunEventSenderOptions = {},
+): (payload: UsageUpdatedPayload) => void {
+  return (payload) => {
+    const parsed = parseUsageUpdatedPayload(payload);
+    if (!parsed.ok) {
+      options.onDrop?.(parsed.issues);
+      return;
+    }
+    pushToAll(getTargets(), USAGE_UPDATED_CHANNEL, parsed.payload);
+  };
+}
+
+/**
+ * Tell every live window that a routine fired or its run settled (P5-B1, AC10: the in-app
+ * notification), after the routine.fired schema check. The preload exposes it as onRoutineFired.
+ */
+export function createRoutineFiredSender(
+  getTargets: () => readonly PushTarget[],
+  options: RunEventSenderOptions = {},
+): (payload: RoutineFiredPayload) => void {
+  return (payload) => {
+    const parsed = parseRoutineFiredPayload(payload);
+    if (!parsed.ok) {
+      options.onDrop?.(parsed.issues);
+      return;
+    }
+    pushToAll(getTargets(), ROUTINE_FIRED_CHANNEL, parsed.payload);
+  };
+}
+
+/**
+ * Tell every live window about an audit log entry just written (P4-F1: the logbook's live feed),
+ * after the audit.appended schema check. The preload exposes it as onAuditAppended.
+ */
+export function createAuditAppendedSender(
+  getTargets: () => readonly PushTarget[],
+  options: RunEventSenderOptions = {},
+): (payload: AuditEvent) => void {
+  return (payload) => {
+    const parsed = parseAuditAppendedPayload(payload);
+    if (!parsed.ok) {
+      options.onDrop?.(parsed.issues);
+      return;
+    }
+    pushToAll(getTargets(), AUDIT_APPENDED_CHANNEL, parsed.payload);
+  };
+}
+
+function pushToAll(targets: readonly PushTarget[], channel: string, payload: unknown): void {
+  for (const target of targets) {
+    if (target.isDestroyed()) continue;
+    try {
+      target.send(channel, payload);
+    } catch {
+      // A window closing mid-send must not stop the others.
+    }
+  }
 }

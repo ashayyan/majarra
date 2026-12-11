@@ -68,10 +68,11 @@ for (const theme of ['dark', 'light'] as const) {
           await expect(card(page)).toHaveCount(0);
         } else {
           await expect(card(page)).toBeVisible();
-          // RTL: the card's start edge is its right edge.
+          // RTL: the card's start edge is its right edge, lined up with the chat below it.
+          // (UX-1: main has its own inline padding now, so compare with its other child.)
           const box = await card(page).boundingBox();
-          const main = await page.locator('main').boundingBox();
-          expect(box && main && Math.abs(box.x + box.width - (main.x + main.width)) < 2).toBe(true);
+          const chat = await page.locator('main > .chat').boundingBox();
+          expect(box && chat && Math.abs(box.x + box.width - (chat.x + chat.width)) < 2).toBe(true);
         }
 
         await page.evaluate(async () => {
@@ -149,6 +150,6 @@ test('check again asks main a second time and clears the card once ready', async
   });
   await page.goto('/');
   await expect(card(page)).toBeVisible();
-  await page.getByRole('button', { name: 'تحقّق مرة ثانية' }).click();
+  await page.getByRole('button', { name: 'تحقّق مرة أخرى' }).click();
   await expect(card(page)).toHaveCount(0);
 });

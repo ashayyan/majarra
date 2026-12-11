@@ -21,11 +21,57 @@ describe('createRendererApi', () => {
     expect(invoke).not.toHaveBeenCalled();
   });
 
-  it('exposes only invoke, onRunEvent, copyText and a frozen channel list', () => {
+  it('exposes only invoke, the five push listeners, copyText and a frozen channel list', () => {
     const api = createRendererApi(vi.fn(), noSubscribe);
-    expect(Object.keys(api).sort()).toEqual(['channels', 'copyText', 'invoke', 'onRunEvent']);
+    expect(Object.keys(api).sort()).toEqual([
+      'channels',
+      'copyText',
+      'invoke',
+      'onAuditAppended',
+      'onRoutineFired',
+      'onRunEvent',
+      'onThreadUpdated',
+      'onUsageUpdated',
+    ]);
     expect(Object.isFrozen(api)).toBe(true);
     expect(Object.isFrozen(api.channels)).toBe(true);
+  });
+});
+
+describe('onRoutineFired (P5-B1)', () => {
+  it('subscribes on routine.fired only and hands the listener just the payload', () => {
+    let handler: ((payload: unknown) => void) | undefined;
+    const subscribe = vi.fn((_channel: string, h: (payload: unknown) => void) => {
+      handler = h;
+      return () => undefined;
+    });
+    const api = createRendererApi(vi.fn(), subscribe);
+    const listener = vi.fn(() => {
+      throw new Error('renderer bug');
+    });
+    api.onRoutineFired(listener);
+    expect(subscribe).toHaveBeenCalledWith('routine.fired', expect.any(Function));
+    // A throwing listener never breaks delivery.
+    expect(() => handler?.({ routineId: 'r', status: 'running' })).not.toThrow();
+    expect(listener).toHaveBeenCalledWith({ routineId: 'r', status: 'running' });
+  });
+});
+
+describe('onAuditAppended (P4-F1)', () => {
+  it('subscribes on audit.appended only and hands the listener just the payload', () => {
+    let handler: ((payload: unknown) => void) | undefined;
+    const subscribe = vi.fn((_channel: string, h: (payload: unknown) => void) => {
+      handler = h;
+      return () => undefined;
+    });
+    const api = createRendererApi(vi.fn(), subscribe);
+    const listener = vi.fn(() => {
+      throw new Error('renderer bug');
+    });
+    api.onAuditAppended(listener);
+    expect(subscribe).toHaveBeenCalledWith('audit.appended', expect.any(Function));
+    expect(() => handler?.({ id: 1, kind: 'tool_call' })).not.toThrow();
+    expect(listener).toHaveBeenCalledWith({ id: 1, kind: 'tool_call' });
   });
 });
 
@@ -66,6 +112,48 @@ describe('onRunEvent', () => {
       return () => undefined;
     });
     api.onRunEvent(() => {
+      throw new Error('ui bug');
+    });
+    expect(() => handler?.({})).not.toThrow();
+  });
+});
+
+describe('onThreadUpdated', () => {
+  it('subscribes on thread.updated only and hands the listener just the payload', () => {
+    let handler: ((payload: unknown) => void) | undefined;
+    const unsubscribe = vi.fn();
+    const subscribe = vi.fn((_channel: string, h: (payload: unknown) => void) => {
+      handler = h;
+      return unsubscribe;
+    });
+    const api = createRendererApi(vi.fn(), subscribe);
+    const listener = vi.fn();
+    const off = api.onThreadUpdated(listener);
+
+    expect(subscribe).toHaveBeenCalledWith('thread.updated', expect.any(Function));
+    handler?.({ threadId: 't', title: 'خطة' });
+    expect(listener).toHaveBeenCalledWith({ threadId: 't', title: 'خطة' });
+    expect(listener.mock.calls[0]).toHaveLength(1);
+
+    off();
+    off();
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses a listener that is not a function', () => {
+    const subscribe = vi.fn(noSubscribe);
+    const api = createRendererApi(vi.fn(), subscribe);
+    expect(() => api.onThreadUpdated(42 as never)).toThrow(TypeError);
+    expect(subscribe).not.toHaveBeenCalled();
+  });
+
+  it('isolates a throwing listener from the IPC layer', () => {
+    let handler: ((payload: unknown) => void) | undefined;
+    const api = createRendererApi(vi.fn(), (_c, h) => {
+      handler = h;
+      return () => undefined;
+    });
+    api.onThreadUpdated(() => {
       throw new Error('ui bug');
     });
     expect(() => handler?.({})).not.toThrow();

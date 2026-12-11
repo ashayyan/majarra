@@ -47,7 +47,7 @@ exports[`EngineConnect (P1-F4a) > matches the dark theme snapshot for each state
     class="engine-state"
     role="alert"
   >
-    ما قدرنا نتحقّق من البرنامج.
+    تعذّر التحقق من البرنامج.
   </p>
   <div
     class="engine-actions"
@@ -56,7 +56,7 @@ exports[`EngineConnect (P1-F4a) > matches the dark theme snapshot for each state
       class="btn btn-ghost"
       type="button"
     >
-      تحقّق مرة ثانية
+      تحقّق مرة أخرى
     </button>
   </div>
 </section>
@@ -87,7 +87,7 @@ exports[`EngineConnect (P1-F4a) > matches the dark theme snapshot for each state
   <p
     class="sand"
   >
-    ثبّته من صفحته الرسمية، وبعدها ارجع هنا.
+    ثبّته من صفحته الرسمية، ثم عد إلى هنا.
   </p>
   <div
     class="engine-actions"
@@ -104,7 +104,7 @@ exports[`EngineConnect (P1-F4a) > matches the dark theme snapshot for each state
       class="btn btn-ghost"
       type="button"
     >
-      تحقّق مرة ثانية
+      تحقّق مرة أخرى
     </button>
   </div>
 </section>
@@ -130,7 +130,7 @@ exports[`EngineConnect (P1-F4a) > matches the dark theme snapshot for each state
   <p
     class="engine-state"
   >
-    مثبّت، لكنك ما سجّلت دخولك فيه بعد.
+    مثبّت، لكنك لم تسجّل الدخول إليه بعد.
   </p>
   <ol
     class="engine-steps"
@@ -164,13 +164,13 @@ exports[`EngineConnect (P1-F4a) > matches the dark theme snapshot for each state
       </div>
     </li>
     <li>
-      سجّل دخولك من الصفحة اللي تفتح في المتصفح، ثم ارجع هنا.
+      سجّل الدخول في الصفحة التي تُفتح في المتصفح، ثم عد إلى هنا.
     </li>
   </ol>
   <p
     class="muted small"
   >
-    مجرة ما تطلب كلمة مرورك ولا تحفظها.
+    لا تطلب مجرة كلمة مرورك ولا تحفظها.
   </p>
   <div
     class="engine-actions"
@@ -179,7 +179,7 @@ exports[`EngineConnect (P1-F4a) > matches the dark theme snapshot for each state
       class="btn btn-ghost"
       type="button"
     >
-      تحقّق مرة ثانية
+      تحقّق مرة أخرى
     </button>
   </div>
 </section>
@@ -245,7 +245,7 @@ exports[`EngineConnect (P1-F4a) > matches the dark theme snapshot for each state
   <p
     class="engine-state"
   >
-    نسختك قديمة وما تشتغل مع مجرة.
+    نسختك قديمة ولا تعمل مع مجرة.
   </p>
   <dl
     class="engine-version"
@@ -296,7 +296,7 @@ exports[`EngineConnect (P1-F4a) > matches the dark theme snapshot for each state
       class="btn btn-ghost"
       type="button"
     >
-      تحقّق مرة ثانية
+      تحقّق مرة أخرى
     </button>
   </div>
 </section>
@@ -349,7 +349,7 @@ exports[`EngineConnect (P1-F4a) > matches the light theme snapshot for each stat
     class="engine-state"
     role="alert"
   >
-    ما قدرنا نتحقّق من البرنامج.
+    تعذّر التحقق من البرنامج.
   </p>
   <div
     class="engine-actions"
@@ -358,7 +358,7 @@ exports[`EngineConnect (P1-F4a) > matches the light theme snapshot for each stat
       class="btn btn-ghost"
       type="button"
     >
-      تحقّق مرة ثانية
+      تحقّق مرة أخرى
     </button>
   </div>
 </section>
@@ -389,7 +389,7 @@ exports[`EngineConnect (P1-F4a) > matches the light theme snapshot for each stat
   <p
     class="sand"
   >
-    ثبّته من صفحته الرسمية، وبعدها ارجع هنا.
+    ثبّته من صفحته الرسمية، ثم عد إلى هنا.
   </p>
   <div
     class="engine-actions"
@@ -406,7 +406,7 @@ exports[`EngineConnect (P1-F4a) > matches the light theme snapshot for each stat
       class="btn btn-ghost"
       type="button"
     >
-      تحقّق مرة ثانية
+      تحقّق مرة أخرى
     </button>
   </div>
 </section>
@@ -432,7 +432,7 @@ exports[`EngineConnect (P1-F4a) > matches the light theme snapshot for each stat
   <p
     class="engine-state"
   >
-    مثبّت، لكنك ما سجّلت دخولك فيه بعد.
+    مثبّت، لكنك لم تسجّل الدخول إليه بعد.
   </p>
   <ol
     class="engine-steps"
@@ -466,13 +466,13 @@ exports[`EngineConnect (P1-F4a) > matches the light theme snapshot for each stat
       </div>
     </li>
     <li>
-      سجّل دخولك من الصفحة اللي تفتح في المتصفح، ثم ارجع هنا.
+      سجّل الدخول في الصفحة التي تُفتح في المتصفح، ثم عد إلى هنا.
     </li>
   </ol>
   <p
     class="muted small"
   >
-    مجرة ما تطلب كلمة مرورك ولا تحفظها.
+    لا تطلب مجرة كلمة مرورك ولا تحفظها.
   </p>
   <div
     class="engine-actions"
@@ -481,7 +481,7 @@ exports[`EngineConnect (P1-F4a) > matches the light theme snapshot for each stat
       class="btn btn-ghost"
       type="button"
     >
-      تحقّق مرة ثانية
+      تحقّق مرة أخرى
     </button>
   </div>
 </section>
@@ -547,7 +547,7 @@ exports[`EngineConnect (P1-F4a) > matches the light theme snapshot for each stat
   <p
     class="engine-state"
   >
-    نسختك قديمة وما تشتغل مع مجرة.
+    نسختك قديمة ولا تعمل مع مجرة.
   </p>
   <dl
     class="engine-version"
@@ -598,7 +598,7 @@ exports[`EngineConnect (P1-F4a) > matches the light theme snapshot for each stat
       class="btn btn-ghost"
       type="button"
     >
-      تحقّق مرة ثانية
+      تحقّق مرة أخرى
     </button>
   </div>
 </section>

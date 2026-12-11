@@ -1,7 +1,9 @@
-import { memo, type ReactNode } from 'react';
+import { memo, useMemo, useState, type ReactNode } from 'react';
 import { useT } from '../i18n';
-import { segmentLine } from './bidi';
-import { parseInline, parseMarkdown, type Block, type Inline } from './markdown';
+import { useReducedMotion } from '../sprites/motion';
+import { segmentLine, strongDirection, type Dir } from './bidi';
+import { createBlockStream } from './blockStream';
+import { parseInline, type Block, type Inline } from './markdown';
 
 export type MessageRole = 'user' | 'assistant';
 
@@ -42,19 +44,39 @@ function slice(p: Placed, from: number, to: number, key: string): ReactNode {
   }
 }
 
-/**
- * Direction runs are found on the whole visible line, then the bold, link and code pieces are
- * laid into them. A run that crosses a formatting edge ("**Visual** Studio") stays one isolate,
- * so its words keep their order in an Arabic line.
- */
-function Line({ text }: { text: string }) {
+/** A line's inline pieces placed on its visible text, and its inline code ranges. */
+function layOut(text: string): { placed: Placed[]; visible: string; code: Placed[] } {
   const placed: Placed[] = [];
   let visible = '';
   for (const piece of parseInline(text)) {
     placed.push({ piece, start: visible.length, end: visible.length + piece.text.length });
     visible += piece.text;
   }
-  const code = placed.filter((p) => p.piece.kind === 'code');
+  return { placed, visible, code: placed.filter((p) => p.piece.kind === 'code') };
+}
+
+/**
+ * A block's own direction: that of its first line with a letter (outside code, links, paths).
+ * Undefined when no line has one, so the block keeps the page direction. Set on the block so a
+ * list's markers and indent follow its text: an English list in the Arabic UI keeps its bullets
+ * on the left beside the words, not on the far right edge.
+ */
+function blockDir(lines: readonly string[]): Dir | undefined {
+  for (const line of lines) {
+    const { visible, code } = layOut(line);
+    const dir = strongDirection(visible, code);
+    if (dir) return dir;
+  }
+  return undefined;
+}
+
+/**
+ * Direction runs are found on the whole visible line, then the bold, link and code pieces are
+ * laid into them. A run that crosses a formatting edge ("**Visual** Studio") stays one isolate,
+ * so its words keep their order in an Arabic line.
+ */
+function Line({ text }: { text: string }) {
+  const { placed, visible, code } = layOut(text);
   const { base, parts } = segmentLine(visible, undefined, code);
   return (
     <span className="msg-line" dir={base} data-line="">
@@ -96,7 +118,7 @@ const BlockView = memo(function BlockView({ block, index }: { block: Block; inde
     case 'heading': {
       const H = `h${block.level + 2}` as 'h3' | 'h4' | 'h5';
       return (
-        <H className="msg-heading" data-block={index}>
+        <H className="msg-heading" data-block={index} dir={blockDir([block.text])}>
           <Line text={block.text} />
         </H>
       );
@@ -104,7 +126,7 @@ const BlockView = memo(function BlockView({ block, index }: { block: Block; inde
     case 'list': {
       const L = block.ordered ? 'ol' : 'ul';
       return (
-        <L className="msg-list" data-block={index}>
+        <L className="msg-list" data-block={index} dir={blockDir(block.items)}>
           {block.items.map((item, i) => (
             <li key={i}>
               <Line text={item} />
@@ -115,7 +137,7 @@ const BlockView = memo(function BlockView({ block, index }: { block: Block; inde
     }
     default:
       return (
-        <p className="msg-paragraph" data-block={index}>
+        <p className="msg-paragraph" data-block={index} dir={blockDir(block.lines)}>
           {block.lines.map((line, i) => (
             <Line key={i} text={line} />
           ))}
@@ -125,12 +147,16 @@ const BlockView = memo(function BlockView({ block, index }: { block: Block; inde
 }, sameBlock);
 
 function sameBlock(a: { block: Block; index: number }, b: { block: Block; index: number }) {
-  return a.index === b.index && JSON.stringify(a.block) === JSON.stringify(b.block);
+  return a.index === b.index && (a.block === b.block || JSON.stringify(a.block) === JSON.stringify(b.block));
 }
 
 export function Message({ role, text, streaming = false }: MessageProps) {
   const t = useT();
-  const blocks = parseMarkdown(text);
+  // While streaming, finished blocks are parsed once and only the open last block again (P1.5-F1).
+  const [stream] = useState(createBlockStream);
+  const blocks = useMemo(() => stream.update(text), [stream, text]);
+  // UX-3: the caret blinks in steps; with reduced motion it is a still block.
+  const still = useReducedMotion();
   return (
     <article
       className={`msg msg--${role}`}
@@ -140,7 +166,7 @@ export function Message({ role, text, streaming = false }: MessageProps) {
       {blocks.map((block, i) => (
         <BlockView key={i} block={block} index={i} />
       ))}
-      {streaming && <span className="msg-caret" aria-hidden="true" />}
+      {streaming && <span className="msg-caret" data-motion={still ? 'still' : 'blink'} aria-hidden="true" />}
     </article>
   );
 }

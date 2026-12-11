@@ -2,7 +2,8 @@ import type { Migration } from './migrations.js';
 
 /**
  * PLAN §3 tables. Timestamps are ISO 8601 UTC strings; ids are UUIDs from crypto.randomUUID().
- * Secrets never live here: vault_index holds labels only, values stay in safeStorage blobs.
+ * Plaintext secrets never live here: vault_index holds labels only; their safeStorage ciphertext is in
+ * `vault` (schema v4, P0-B5).
  */
 const up = `
 CREATE TABLE bot (

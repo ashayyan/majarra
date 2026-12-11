@@ -1,0 +1,864 @@
+import { spawn, type ChildProcess } from 'node:child_process';
+import path from 'node:path';
+import {
+  engineInputSchema,
+  parseEngineEvent,
+  type EngineDetectResult,
+  type EngineEvent,
+  type EngineEventBody,
+  type EngineInput,
+} from '@majarra/shared';
+import { killTree, waitForExit } from '../process-tree.js';
+import { buildRecoveryPrompt } from '../recovery-prompt.js';
+import {
+  CANCEL_DEADLINE_MS,
+  EngineInputError,
+  type EngineAdapter,
+  type EngineRunRequest,
+  type EngineWarmRequest,
+} from '../types.js';
+import {
+  ACP_PROTOCOL_VERSION,
+  acpFingerprint,
+  isRecord,
+  mergeToolInfo,
+  parseCostUsd,
+  parsePermissionOptions,
+  parsePromptUsage,
+  parseToolInfo,
+  permissionOutcome,
+  riskFor,
+  splitText,
+  summaryFor,
+  textOfContent,
+  tokenDelta,
+  toolInputFor,
+  toolNameFor,
+  type AcpTokens,
+  type AcpToolInfo,
+  type PermissionOption,
+} from './acp-mapper.js';
+import { JsonRpcClosedError, JsonRpcError, JsonRpcPeer, JSON_RPC_METHOD_NOT_FOUND, type AcpLogEntry } from './json-rpc.js';
+import { spawnSpecFor } from './spawn-spec.js';
+
+/** Client-side file access the agent may call (`fs/*`). Every call is approved first. */
+export interface AcpClientFs {
+  readTextFile(path: string, range: { readonly line?: number; readonly limit?: number }): Promise<string>;
+  writeTextFile(path: string, content: string): Promise<void>;
+}
+
+/** Where a thread's ACP session id is kept, so a restarted agent can `session/load` it. */
+export interface AcpStoredSession {
+  readonly sessionId: string;
+  /** acpFingerprint(instructions) the session was created with. */
+  readonly fingerprint: string;
+}
+export interface AcpSessionStore {
+  get(threadId: string): AcpStoredSession | undefined;
+  set(threadId: string, session: AcpStoredSession): void;
+  delete(threadId: string): void;
+}
+
+export interface AcpEngineOptions {
+  /** Adapter id (e.g. `acp:github-copilot-cli`). Default `acp`. */
+  readonly id?: string;
+  /** The agent executable (or a Windows .cmd shim, see spawnSpecFor). */
+  readonly command: string;
+  readonly args?: readonly string[];
+  /** Extra environment for the agent, on top of process.env. Never vendor credentials (AC5). */
+  readonly env?: Readonly<Record<string, string>>;
+  /** Working folder of the agent process and of every session (absolute). Default process.cwd(). */
+  readonly cwd?: string;
+  /** MCP servers passed to session/new and session/load, in ACP's McpServer shape. Default none. */
+  readonly mcpServers?: readonly unknown[];
+  /**
+   * Answer the agent's `fs/read_text_file` / `fs/write_text_file`. Absent: the fs capability is
+   * not advertised, and the agent uses its own file access (asking through request_permission).
+   */
+  readonly fs?: AcpClientFs;
+  /**
+   * How to read the (unstable) PromptResponse.usage: per turn (the field's own description), or
+   * cumulative per session (turned into deltas). Default `per_turn`.
+   */
+  readonly promptUsage?: 'per_turn' | 'cumulative';
+  /** Default: in memory, for this engine's lifetime (survives agent restarts, not app restarts). */
+  readonly sessionStore?: AcpSessionStore;
+  readonly log?: (entry: AcpLogEntry) => void;
+  /** For tests: the platform used to build the spawn command. */
+  readonly platform?: NodeJS.Platform;
+}
+
+/** Longest wait for `initialize` (an npx launch may download the agent first). */
+export const ACP_INIT_TIMEOUT_MS = 60_000;
+/** Part of CANCEL_DEADLINE_MS spent waiting for the agent to end the turn after session/cancel. */
+const CANCEL_WAIT_MS = 400;
+/** Part of CANCEL_DEADLINE_MS spent waiting for a killed tree to exit. */
+const KILL_WAIT_MS = CANCEL_DEADLINE_MS - CANCEL_WAIT_MS - 150;
+const MAX_VERSION = 64;
+const AUTH_REQUIRED = -32000;
+const REQUEST_CANCELLED = -32800;
+const INVALID_PARAMS = -32602;
+const DENIED = -32603;
+const DENY_MESSAGE = 'Denied by the user in Majarra.';
+
+type ReadyResult =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly reason: 'spawn' | 'protocol' | 'init' };
+
+interface InitInfo {
+  readonly loadSession: boolean;
+  readonly systemPrompt: boolean;
+  readonly authMethods: readonly { readonly id: string; readonly name: string }[];
+  readonly version?: string;
+}
+
+type Item =
+  | { readonly kind: 'update'; readonly update: Record<string, unknown> }
+  | { readonly kind: 'permission'; readonly toolCall: unknown; readonly options: readonly PermissionOption[]; readonly answer: (r: unknown) => void }
+  | { readonly kind: 'fs'; readonly op: 'read' | 'write'; readonly params: Record<string, unknown>; readonly answer: (r: unknown) => void; readonly fail: (e: JsonRpcError) => void }
+  | { readonly kind: 'response'; readonly result: unknown }
+  | { readonly kind: 'rpc_error'; readonly code: number }
+  | { readonly kind: 'gone' }
+  | { readonly kind: 'abort' }
+  | { readonly kind: 'cancel_timeout' };
+
+class Inbox {
+  readonly #items: Item[] = [];
+  #wake: (() => void) | null = null;
+  push(item: Item): void {
+    this.#items.push(item);
+    this.#wake?.();
+    this.#wake = null;
+  }
+  async next(): Promise<Item> {
+    for (;;) {
+      const item = this.#items.shift();
+      if (item) return item;
+      await new Promise<void>((resolve) => (this.#wake = resolve));
+    }
+  }
+}
+
+interface Waiting {
+  readonly approvalId: string;
+  decide(decision: 'approve' | 'deny'): void;
+  /** Answer the agent as cancelled (turn cancel or end). */
+  cancel(): void;
+}
+
+interface Turn {
+  readonly runId: string;
+  readonly inbox: Inbox;
+  waiting: Waiting | null;
+}
+
+/** One ACP session on one agent process, serving one Majarra thread. */
+interface Session {
+  readonly sessionId: string;
+  readonly threadId: string;
+  readonly fingerprint: string;
+  readonly proc: AgentProcess;
+  /** The agent has seen nothing of the thread yet (new session): the first prompt rebuilds it. */
+  fresh: boolean;
+  /** Instructions still have to lead the first prompt (agent without systemPrompt support). */
+  pendingInstructions: string | null;
+  turn: Turn | null;
+  /** Last cumulative session cost in USD the agent reported (usage_update), if any. */
+  costUsd: number | null;
+  /** Last PromptResponse.usage, for cumulative token mode. */
+  lastTokens: AcpTokens | null;
+}
+
+/** The one warm agent process this engine keeps. */
+interface AgentProcess {
+  readonly child: ChildProcess;
+  readonly peer: JsonRpcPeer;
+  readonly ready: Promise<ReadyResult>;
+  init: InitInfo | null;
+  gone: boolean;
+  /** We are killing it on purpose (closeAll, cancel timeout): live turns end as cancelled. */
+  closing: boolean;
+  readonly sessions: Map<string, Session>;
+}
+
+const isAbsoluteAnyOs = (p: string): boolean => path.posix.isAbsolute(p) || path.win32.isAbsolute(p);
+
+/** A new session's first message: the caller's context block (P2-B4), else quoted history. */
+function firstMessage(request: EngineRunRequest): string {
+  if (request.recoveryPrompt) {
+    try {
+      return request.recoveryPrompt(request.prompt);
+    } catch {
+      // Fall through to the plain recovery block.
+    }
+  }
+  return buildRecoveryPrompt(request.history ?? [], request.prompt);
+}
+
+function memoryStore(): AcpSessionStore {
+  const map = new Map<string, AcpStoredSession>();
+  return { get: (t) => map.get(t), set: (t, s) => void map.set(t, s), delete: (t) => void map.delete(t) };
+}
+
+function parseInit(result: unknown): InitInfo | 'protocol' {
+  if (!isRecord(result) || result['protocolVersion'] !== ACP_PROTOCOL_VERSION) return 'protocol';
+  const caps = isRecord(result['agentCapabilities']) ? result['agentCapabilities'] : {};
+  const sessionCaps = isRecord(caps['sessionCapabilities']) ? caps['sessionCapabilities'] : {};
+  const methods = Array.isArray(result['authMethods']) ? result['authMethods'] : [];
+  // Only agent-run methods: we never advertise terminal auth, and never handle credentials.
+  const authMethods = methods.flatMap((m) =>
+    isRecord(m) && typeof m['id'] === 'string' && typeof m['name'] === 'string' && (m['type'] === undefined || m['type'] === 'agent')
+      ? [{ id: m['id'], name: m['name'] }]
+      : [],
+  );
+  const info = isRecord(result['agentInfo']) ? result['agentInfo'] : {};
+  const version = typeof info['version'] === 'string' && info['version'].length > 0 ? info['version'].slice(0, MAX_VERSION) : undefined;
+  return {
+    loadSession: caps['loadSession'] === true,
+    systemPrompt: isRecord(sessionCaps['systemPrompt']),
+    authMethods,
+    ...(version !== undefined && { version }),
+  };
+}
+
+/** Wait for `p`, or for the signal; `aborted` if the signal fired first. */
+function raceAbort<T>(p: Promise<T>, signal: AbortSignal): Promise<{ aborted: true } | { aborted: false; value: T }> {
+  if (signal.aborted) return Promise.resolve({ aborted: true });
+  return new Promise((resolve, reject) => {
+    const onAbort = (): void => resolve({ aborted: true });
+    signal.addEventListener('abort', onAbort, { once: true });
+    p.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort);
+        resolve({ aborted: false, value });
+      },
+      (error: unknown) => {
+        signal.removeEventListener('abort', onAbort);
+        reject(error);
+      },
+    );
+  });
+}
+
+/** A session could not be set up; becomes the run's error event. */
+class SetupError extends Error {
+  constructor(readonly body: Extract<EngineEventBody, { type: 'error' }>) {
+    super(body.message);
+  }
+}
+
+/**
+ * Generic Agent Client Protocol engine (P3-B8, ADR 0003). Drives any ACP agent (Copilot CLI,
+ * Gemini CLI, Antigravity, Grok Build, Cursor, Devin, opencode, Qwen Code, Kimi, goose, the
+ * Claude ACP adapter…) over JSON-RPC 2.0 on stdio.
+ *
+ * - One warm agent process for the engine (started on the first turn, prewarm or detect), one
+ *   ACP session per Majarra thread (`session/new`; `session/load` after a restart when the agent
+ *   advertises loadSession, else a new session rebuilt from our own history), one
+ *   `session/prompt` per run.
+ * - `session/update` chunks → text_delta; tool calls → tool_call (+ onToolResult); thoughts,
+ *   plans and the other updates carry no reply text and are dropped.
+ * - `session/request_permission` → approval_request, judged by the orchestrator's PolicyEngine
+ *   with the bot's approval level; approve = `allow_once`, never a standing grant.
+ * - `fs/*` (only when `fs` handlers are given) → tool_call + approval_request, then the handler.
+ * - Cancel = `session/cancel` (a pending permission answered `cancelled`); if the turn does not
+ *   end within CANCEL_WAIT_MS the process tree is killed (every turn on it ends).
+ * - A process that dies fails its running turns with ENGINE_CRASHED; the next turn starts a new one.
+ * - Sign-in (AC5): Majarra never reads, stores or passes vendor tokens. `authenticate` only asks
+ *   the agent to run an auth method it advertised itself.
+ */
+export class AcpEngine implements EngineAdapter {
+  readonly id: string;
+  readonly #options: AcpEngineOptions;
+  readonly #store: AcpSessionStore;
+  readonly #cwd: string;
+  #proc: AgentProcess | null = null;
+  /** threadId → its session on the current process. */
+  readonly #threads = new Map<string, Session>();
+  readonly #runs = new Map<string, Turn>();
+  readonly #busy = new Set<string>();
+  #approvals = 0;
+  #fsCalls = 0;
+
+  constructor(options: AcpEngineOptions) {
+    this.#options = options;
+    this.id = options.id ?? 'acp';
+    this.#store = options.sessionStore ?? memoryStore();
+    this.#cwd = path.resolve(options.cwd ?? process.cwd());
+    // Validate the launch now (a shim with unsafe characters throws here, not on the first turn).
+    spawnSpecFor({ command: options.command, args: options.args ?? [] }, options.platform);
+  }
+
+  async detect(): Promise<EngineDetectResult> {
+    const proc = this.#ensureProcess().proc;
+    const ready = await proc.ready;
+    if (ready.ok) return { state: 'ready', ...(proc.init?.version !== undefined && { version: proc.init.version }) };
+    if (ready.reason === 'protocol') return { state: 'unsupported_version' };
+    return { state: 'not_installed' };
+  }
+
+  /** The sign-in methods the agent itself advertised at initialize (ids and names only). */
+  async authMethods(): Promise<readonly { readonly id: string; readonly name: string }[]> {
+    const proc = this.#ensureProcess().proc;
+    const ready = await proc.ready;
+    return ready.ok && proc.init ? proc.init.authMethods : [];
+  }
+
+  /**
+   * Ask the agent to run one of its own auth methods (it opens the vendor's sign-in). Majarra
+   * passes only the method id: no token, password or key ever goes through here (AC5).
+   */
+  async authenticate(methodId: string): Promise<void> {
+    const methods = await this.authMethods();
+    if (!methods.some((m) => m.id === methodId)) throw new Error('Auth method not advertised by the agent');
+    const proc = this.#ensureProcess().proc;
+    await proc.peer.request('authenticate', { methodId });
+  }
+
+  start(request: EngineRunRequest, signal: AbortSignal): AsyncIterable<EngineEvent> {
+    return this.#run(request, signal);
+  }
+
+  send(runId: string, input: EngineInput): Promise<void> {
+    const parsed = engineInputSchema.safeParse(input);
+    if (!parsed.success) return Promise.reject(new EngineInputError('INVALID_INPUT', 'Invalid engine input'));
+    const turn = this.#runs.get(runId);
+    if (!turn) return Promise.reject(new EngineInputError('UNKNOWN_RUN', 'No live run with that id'));
+    const msg = parsed.data;
+    if (msg.type !== 'approval_decision') {
+      return Promise.reject(new EngineInputError('UNSUPPORTED', 'ACP runs accept approval decisions only'));
+    }
+    const waiting = turn.waiting;
+    if (!waiting || waiting.approvalId !== msg.approvalId) {
+      return Promise.reject(new EngineInputError('NOT_WAITING', 'The run is not waiting for that approval'));
+    }
+    turn.waiting = null;
+    waiting.decide(msg.decision);
+    return Promise.resolve();
+  }
+
+  /** Kill switch / app quit: kill the agent's process tree. Running turns end as cancelled. */
+  async closeAll(): Promise<void> {
+    const proc = this.#proc;
+    if (!proc) return;
+    proc.closing = true;
+    this.#forget(proc);
+    killTree(proc.child);
+    await waitForExit(proc.child, KILL_WAIT_MS);
+  }
+
+  /** Start the agent and open the thread's session ahead of its first turn; never prompts. */
+  async prewarm(request: EngineWarmRequest): Promise<boolean> {
+    const existing = this.#threads.get(request.threadId);
+    const fingerprint = acpFingerprint(request.instructions);
+    if (existing?.turn) return existing.fingerprint === fingerprint;
+    try {
+      const proc = this.#ensureProcess().proc;
+      if (!(await proc.ready).ok) return false;
+      await this.#sessionFor(proc, request.threadId, request.instructions);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  #log(entry: AcpLogEntry): void {
+    this.#options.log?.(entry);
+  }
+
+  /** The live process, or a new one. */
+  #ensureProcess(): { proc: AgentProcess; spawned: boolean } {
+    if (this.#proc && !this.#proc.gone) return { proc: this.#proc, spawned: false };
+    const proc = this.#spawn();
+    this.#proc = proc;
+    return { proc, spawned: true };
+  }
+
+  #spawn(): AgentProcess {
+    const { command, args = [], env, platform } = this.#options;
+    const spec = spawnSpecFor({ command, args }, platform);
+    const child = spawn(spec.file, [...spec.args], {
+      stdio: ['pipe', 'pipe', 'pipe'],
+      shell: false,
+      windowsHide: true,
+      windowsVerbatimArguments: spec.windowsVerbatimArguments,
+      // Own process group on POSIX so a cancel can kill the whole tree; Windows uses taskkill /T.
+      detached: process.platform !== 'win32',
+      env: { ...process.env, ...env },
+      cwd: this.#cwd,
+    });
+    let resolveReady: (r: ReadyResult) => void = () => undefined;
+    const ready = new Promise<ReadyResult>((resolve) => (resolveReady = resolve));
+    const peer = new JsonRpcPeer({
+      input: child.stdout,
+      output: child.stdin,
+      onRequest: (method, params) => this.#onAgentRequest(proc, method, params),
+      onNotification: (method, params) => this.#onAgentNotification(proc, method, params),
+      log: (e) => this.#log(e),
+    });
+    const proc: AgentProcess = { child, peer, ready, init: null, gone: false, closing: false, sessions: new Map() };
+    let started = false;
+    child.once('spawn', () => (started = true));
+    child.on('error', () => {
+      if (!started) {
+        this.#log({ event: 'spawn_failed' });
+        resolveReady({ ok: false, reason: 'spawn' });
+        this.#gone(proc);
+      }
+    });
+    child.on('exit', (code) => {
+      this.#log({ event: 'agent_exit', code });
+      resolveReady({ ok: false, reason: 'init' });
+      // Whatever it started dies with it.
+      killTree(child);
+      this.#gone(proc);
+    });
+    child.stdin.on('error', () => undefined);
+    // stderr may carry account details; drain it and never surface it.
+    child.stderr.resume();
+
+    const initTimer = setTimeout(() => resolveReady({ ok: false, reason: 'init' }), ACP_INIT_TIMEOUT_MS);
+    initTimer.unref();
+    peer
+      .request('initialize', {
+        protocolVersion: ACP_PROTOCOL_VERSION,
+        clientCapabilities: {
+          fs: { readTextFile: this.#options.fs !== undefined, writeTextFile: this.#options.fs !== undefined },
+          terminal: false,
+        },
+        clientInfo: { name: 'majarra', title: 'Majarra', version: '0.0.0' },
+      })
+      .then(
+        (result) => {
+          const init = parseInit(result);
+          if (init === 'protocol') {
+            this.#log({ event: 'protocol_mismatch' });
+            resolveReady({ ok: false, reason: 'protocol' });
+            proc.closing = true;
+            this.#forget(proc);
+            killTree(child);
+            return;
+          }
+          proc.init = init;
+          resolveReady({ ok: true });
+        },
+        () => resolveReady({ ok: false, reason: 'init' }),
+      )
+      .finally(() => clearTimeout(initTimer));
+    return proc;
+  }
+
+  /** The process is gone: its sessions die with it; their running turns are told. */
+  #gone(proc: AgentProcess): void {
+    if (proc.gone) return;
+    proc.gone = true;
+    proc.peer.close();
+    this.#forget(proc);
+    for (const session of proc.sessions.values()) session.turn?.inbox.push({ kind: 'gone' });
+  }
+
+  /** Stop routing new turns to this process. */
+  #forget(proc: AgentProcess): void {
+    if (this.#proc === proc) this.#proc = null;
+    for (const [threadId, session] of this.#threads) if (session.proc === proc) this.#threads.delete(threadId);
+  }
+
+  #onAgentNotification(proc: AgentProcess, method: string, params: unknown): void {
+    if (method !== 'session/update' || !isRecord(params)) return;
+    const sessionId = params['sessionId'];
+    const update = params['update'];
+    if (typeof sessionId !== 'string' || !isRecord(update)) return;
+    const session = proc.sessions.get(sessionId);
+    if (!session) return;
+    if (update['sessionUpdate'] === 'usage_update') {
+      const cost = parseCostUsd(update);
+      if (cost !== undefined) session.costUsd = cost;
+    }
+    session.turn?.inbox.push({ kind: 'update', update });
+  }
+
+  #onAgentRequest(proc: AgentProcess, method: string, params: unknown): unknown {
+    const session = isRecord(params) && typeof params['sessionId'] === 'string' ? proc.sessions.get(params['sessionId']) : undefined;
+    if (method === 'session/request_permission') {
+      if (!isRecord(params)) throw new JsonRpcError(INVALID_PARAMS, 'Invalid params');
+      const turn = session?.turn;
+      // No turn to show it in: the safe answer is "cancelled" (the tool does not run).
+      if (!turn) return { outcome: { outcome: 'cancelled' } };
+      return new Promise((resolve) => {
+        turn.inbox.push({ kind: 'permission', toolCall: params['toolCall'], options: parsePermissionOptions(params['options']), answer: resolve });
+      });
+    }
+    if ((method === 'fs/read_text_file' || method === 'fs/write_text_file') && this.#options.fs) {
+      if (!isRecord(params)) throw new JsonRpcError(INVALID_PARAMS, 'Invalid params');
+      const turn = session?.turn;
+      if (!turn) throw new JsonRpcError(DENIED, DENY_MESSAGE);
+      return new Promise((resolve, reject) => {
+        turn.inbox.push({ kind: 'fs', op: method === 'fs/read_text_file' ? 'read' : 'write', params, answer: resolve, fail: reject });
+      });
+    }
+    // terminal/* and everything else: not advertised, so not offered.
+    this.#log({ event: 'unhandled_method', method: method.slice(0, 64) });
+    throw new JsonRpcError(JSON_RPC_METHOD_NOT_FOUND, 'Method not found');
+  }
+
+  /** The thread's session on `proc`: reused, loaded (session/load) or new (session/new). */
+  async #sessionFor(proc: AgentProcess, threadId: string, instructions: string | undefined): Promise<Session> {
+    const fingerprint = acpFingerprint(instructions);
+    const existing = this.#threads.get(threadId);
+    if (existing && existing.proc === proc && existing.fingerprint === fingerprint) return existing;
+    if (existing) this.#threads.delete(threadId);
+    const init = proc.init as InitInfo;
+    const useSystemPrompt = instructions !== undefined && init.systemPrompt;
+    const common = {
+      cwd: this.#cwd,
+      mcpServers: [...(this.#options.mcpServers ?? [])],
+      ...(useSystemPrompt && { systemPrompt: { mode: 'append', content: [{ type: 'text', text: instructions }] } }),
+    };
+    const make = (sessionId: string, fresh: boolean): Session => ({
+      sessionId,
+      threadId,
+      fingerprint,
+      proc,
+      fresh,
+      pendingInstructions: fresh && instructions !== undefined && !useSystemPrompt ? instructions : null,
+      turn: null,
+      costUsd: fresh ? 0 : null,
+      lastTokens: null,
+    });
+
+    const stored = this.#store.get(threadId);
+    if (stored && stored.fingerprint === fingerprint && init.loadSession) {
+      // Registered before the call: the replayed history has no turn to go to, so it is dropped,
+      // while its usage_update still sets the session's cost baseline.
+      const session = make(stored.sessionId, false);
+      proc.sessions.set(stored.sessionId, session);
+      try {
+        await proc.peer.request('session/load', { sessionId: stored.sessionId, ...common });
+        this.#threads.set(threadId, session);
+        return session;
+      } catch (error) {
+        proc.sessions.delete(stored.sessionId);
+        if (error instanceof JsonRpcClosedError) throw error;
+        this.#log({ event: 'session_load_failed', code: error instanceof JsonRpcError ? error.code : null });
+      }
+    }
+    const result = await proc.peer.request('session/new', common);
+    const sessionId = isRecord(result) && typeof result['sessionId'] === 'string' ? result['sessionId'] : null;
+    if (!sessionId) {
+      throw new SetupError({ type: 'error', code: 'INVALID_OUTPUT', message: 'ACP agent returned no session id', retryable: false });
+    }
+    const session = make(sessionId, true);
+    proc.sessions.set(sessionId, session);
+    this.#threads.set(threadId, session);
+    this.#store.set(threadId, { sessionId, fingerprint });
+    return session;
+  }
+
+  async *#run(request: EngineRunRequest, signal: AbortSignal): AsyncGenerator<EngineEvent> {
+    const { runId, threadId } = request;
+    if (this.#runs.has(runId)) throw new EngineInputError('DUPLICATE_RUN', 'A run with that id is live');
+    if (this.#busy.has(threadId)) throw new EngineInputError('BUSY', 'A turn is already running on that thread');
+    let seq = 0;
+    const stamp = (body: EngineEventBody): EngineEvent => {
+      const parsed = parseEngineEvent({ ...body, runId, seq });
+      const event: EngineEvent = parsed.ok
+        ? parsed.event
+        : { type: 'error', code: 'INVALID_OUTPUT', message: 'ACP agent event failed the schema', retryable: false, runId, seq };
+      seq += 1;
+      return event;
+    };
+    if (signal.aborted) {
+      yield stamp({ type: 'result', status: 'cancelled' });
+      return;
+    }
+    const turn: Turn = { runId, inbox: new Inbox(), waiting: null };
+    this.#runs.set(runId, turn);
+    this.#busy.add(threadId);
+    let session: Session | null = null;
+    let promptOpen = false;
+    try {
+      // 1. The agent process.
+      let ensured: { proc: AgentProcess; spawned: boolean };
+      try {
+        ensured = this.#ensureProcess();
+      } catch {
+        yield stamp({ type: 'error', code: 'ENGINE_CRASHED', message: 'ACP agent could not be started', retryable: false });
+        return;
+      }
+      const { proc, spawned } = ensured;
+      if (spawned) request.onTiming?.('spawn');
+      const ready = await raceAbort(proc.ready, signal);
+      if (ready.aborted) {
+        yield stamp({ type: 'result', status: 'cancelled' });
+        return;
+      }
+      if (!ready.value.ok) {
+        const { reason } = ready.value;
+        yield stamp({
+          type: 'error',
+          code: 'ENGINE_CRASHED',
+          message:
+            reason === 'spawn'
+              ? 'ACP agent could not be started'
+              : reason === 'protocol'
+                ? `ACP agent speaks another protocol version (Majarra speaks ${ACP_PROTOCOL_VERSION})`
+                : 'ACP agent exited or did not answer initialize',
+          retryable: reason === 'init',
+        });
+        return;
+      }
+      if (spawned) request.onTiming?.('init');
+
+      // 2. The thread's session.
+      try {
+        const got = await raceAbort(this.#sessionFor(proc, threadId, request.instructions), signal);
+        if (got.aborted) {
+          yield stamp({ type: 'result', status: 'cancelled' });
+          return;
+        }
+        session = got.value;
+      } catch (error) {
+        yield stamp(this.#setupError(error, proc));
+        return;
+      }
+      const s = session;
+
+      // 3. The prompt.
+      let content = s.fresh ? firstMessage(request) : request.prompt;
+      if (s.pendingInstructions !== null) {
+        content = `Instructions for this conversation:\n${s.pendingInstructions}\n\n---\n\n${content}`;
+        s.pendingInstructions = null;
+      }
+      s.fresh = false;
+      s.turn = turn;
+      const costAtStart = s.costUsd;
+      let costReported = false;
+      proc.peer.request('session/prompt', { sessionId: s.sessionId, prompt: [{ type: 'text', text: content }] }).then(
+        (result) => turn.inbox.push({ kind: 'response', result }),
+        (error: unknown) => turn.inbox.push(error instanceof JsonRpcError ? { kind: 'rpc_error', code: error.code } : { kind: 'gone' }),
+      );
+      promptOpen = true;
+      if (proc.gone) turn.inbox.push({ kind: 'gone' });
+
+      const onAbort = (): void => turn.inbox.push({ kind: 'abort' });
+      signal.addEventListener('abort', onAbort, { once: true });
+      let cancelTimer: NodeJS.Timeout | undefined;
+      let cancelling = false;
+      const tools = new Map<string, AcpToolInfo>();
+      const announced = new Set<string>();
+      const finished = new Set<string>();
+
+      /** A tool_call event for a call not yet announced (with what we know of it). */
+      const announce = (info: AcpToolInfo): EngineEventBody | null => {
+        if (announced.has(info.toolCallId)) return null;
+        announced.add(info.toolCallId);
+        return { type: 'tool_call', toolCallId: info.toolCallId, name: toolNameFor(info), input: toolInputFor(info) };
+      };
+      const report = (info: AcpToolInfo): void => {
+        if (finished.has(info.toolCallId)) return;
+        if (info.status === 'completed' || info.status === 'failed') {
+          finished.add(info.toolCallId);
+          request.onToolResult?.(info.toolCallId, info.status === 'completed' ? 'done' : 'error');
+        }
+      };
+      const usageBody = (result: unknown): EngineEventBody | null => {
+        const reported = isRecord(result) ? parsePromptUsage(result['usage']) : null;
+        let tokens = reported;
+        if (reported && this.#options.promptUsage === 'cumulative') {
+          tokens = tokenDelta(reported, s.lastTokens);
+          s.lastTokens = reported;
+        }
+        // Cost only when the agent reported its session total during this turn: never $0 by default.
+        const costUsd =
+          costReported && s.costUsd !== null && costAtStart !== null ? Math.max(0, s.costUsd - costAtStart) : undefined;
+        if (!tokens && costUsd === undefined) return null;
+        return {
+          type: 'usage',
+          // Tokens the agent did not report stay 0 on a cost-only row (the schema needs a number).
+          inputTokens: tokens?.inputTokens ?? 0,
+          outputTokens: tokens?.outputTokens ?? 0,
+          ...(tokens?.cacheReadTokens !== undefined && { cacheReadTokens: tokens.cacheReadTokens }),
+          ...(tokens?.cacheWriteTokens !== undefined && { cacheWriteTokens: tokens.cacheWriteTokens }),
+          ...(costUsd !== undefined && { costUsd }),
+        };
+      };
+
+      try {
+        for (;;) {
+          const item = await turn.inbox.next();
+          const out: EngineEventBody[] = [];
+          switch (item.kind) {
+            case 'abort': {
+              if (cancelling) break;
+              cancelling = true;
+              turn.waiting?.cancel();
+              turn.waiting = null;
+              proc.peer.notify('session/cancel', { sessionId: s.sessionId });
+              cancelTimer = setTimeout(() => turn.inbox.push({ kind: 'cancel_timeout' }), CANCEL_WAIT_MS);
+              break;
+            }
+            case 'cancel_timeout': {
+              // The agent did not end the turn: kill the tree (every turn on it ends).
+              promptOpen = false;
+              proc.closing = true;
+              this.#forget(proc);
+              killTree(proc.child);
+              await waitForExit(proc.child, KILL_WAIT_MS);
+              yield stamp({ type: 'result', status: 'cancelled' });
+              return;
+            }
+            case 'gone': {
+              promptOpen = false;
+              yield cancelling || proc.closing
+                ? stamp({ type: 'result', status: 'cancelled' })
+                : stamp({ type: 'error', code: 'ENGINE_CRASHED', message: `ACP agent exited with code ${String(proc.child.exitCode)} before finishing`, retryable: true });
+              return;
+            }
+            case 'rpc_error': {
+              promptOpen = false;
+              if (cancelling || item.code === REQUEST_CANCELLED) {
+                yield stamp({ type: 'result', status: 'cancelled' });
+              } else if (item.code === AUTH_REQUIRED) {
+                yield stamp({ type: 'error', code: 'AUTH_REQUIRED', message: 'The ACP agent needs its own sign-in', retryable: false });
+              } else {
+                // Only the code: the agent's message can quote anything.
+                yield stamp({ type: 'error', code: 'UNKNOWN', message: `ACP agent prompt failed (JSON-RPC ${item.code})`, retryable: false });
+              }
+              return;
+            }
+            case 'response': {
+              promptOpen = false;
+              const stop = isRecord(item.result) ? item.result['stopReason'] : undefined;
+              const usage = usageBody(item.result);
+              if (usage) yield stamp(usage);
+              yield stamp({ type: 'result', status: cancelling || stop === 'cancelled' ? 'cancelled' : 'completed' });
+              return;
+            }
+            case 'update': {
+              const u = item.update;
+              const kind = u['sessionUpdate'];
+              if (kind === 'usage_update') {
+                if (parseCostUsd(u) !== undefined) costReported = true;
+                break;
+              }
+              if (cancelling) break;
+              if (kind === 'agent_message_chunk') {
+                const text = textOfContent(u['content']);
+                if (text) for (const part of splitText(text)) out.push({ type: 'text_delta', text: part });
+              } else if (kind === 'tool_call' || kind === 'tool_call_update') {
+                const parsed = parseToolInfo(u);
+                if (!parsed) break;
+                const info = mergeToolInfo(tools.get(parsed.toolCallId), parsed);
+                tools.set(info.toolCallId, info);
+                const known = kind === 'tool_call' || info.title !== undefined || info.kind !== undefined || info.rawInput !== undefined;
+                if (known) {
+                  const call = announce(info);
+                  if (call) out.push(call);
+                }
+                report(info);
+              }
+              // agent_thought_chunk, plan, user_message_chunk, modes, commands…: no reply text.
+              break;
+            }
+            case 'permission': {
+              const parsed = parseToolInfo(item.toolCall);
+              if (cancelling || !parsed) {
+                item.answer({ outcome: { outcome: 'cancelled' } });
+                break;
+              }
+              const info = mergeToolInfo(tools.get(parsed.toolCallId), parsed);
+              tools.set(info.toolCallId, info);
+              const call = announce(info);
+              if (call) out.push(call);
+              const approvalId = `acp-approval-${++this.#approvals}`;
+              const options = item.options;
+              turn.waiting = {
+                approvalId,
+                decide: (decision) => {
+                  const { outcome, noAllowOnce } = permissionOutcome(options, decision);
+                  if (noAllowOnce) this.#log({ event: 'permission_no_allow_once' });
+                  item.answer({ outcome });
+                },
+                cancel: () => item.answer({ outcome: { outcome: 'cancelled' } }),
+              };
+              out.push({ type: 'approval_request', approvalId, toolCallId: info.toolCallId, tool: toolNameFor(info), summary: summaryFor(info), risk: riskFor(info) });
+              break;
+            }
+            case 'fs': {
+              const target = item.params['path'];
+              const fsApi = this.#options.fs;
+              if (cancelling || !fsApi || typeof target !== 'string' || !isAbsoluteAnyOs(target)) {
+                item.fail(new JsonRpcError(INVALID_PARAMS, 'An absolute path is required'));
+                break;
+              }
+              const toolCallId = `acp-fs-${++this.#fsCalls}`;
+              const read = item.op === 'read';
+              const line = typeof item.params['line'] === 'number' ? item.params['line'] : undefined;
+              const limit = typeof item.params['limit'] === 'number' ? item.params['limit'] : undefined;
+              const content = typeof item.params['content'] === 'string' ? item.params['content'] : '';
+              const name = read ? 'read_file' : 'write_file';
+              out.push({ type: 'tool_call', toolCallId, name, input: { path: target } });
+              const approvalId = `acp-approval-${++this.#approvals}`;
+              turn.waiting = {
+                approvalId,
+                decide: (decision) => {
+                  if (decision === 'deny') {
+                    item.fail(new JsonRpcError(DENIED, DENY_MESSAGE));
+                    return;
+                  }
+                  const op = read
+                    ? fsApi.readTextFile(target, { ...(line !== undefined && { line }), ...(limit !== undefined && { limit }) }).then((c) => ({ content: c }))
+                    : fsApi.writeTextFile(target, content).then(() => ({}));
+                  op.then(
+                    (result) => {
+                      request.onToolResult?.(toolCallId, 'done');
+                      item.answer(result);
+                    },
+                    () => {
+                      request.onToolResult?.(toolCallId, 'error');
+                      item.fail(new JsonRpcError(DENIED, read ? 'File could not be read' : 'File could not be written'));
+                    },
+                  );
+                },
+                cancel: () => item.fail(new JsonRpcError(REQUEST_CANCELLED, 'Cancelled')),
+              };
+              out.push({ type: 'approval_request', approvalId, toolCallId, tool: name, summary: `${read ? 'Read' : 'Write'} ${target}`.slice(0, 4_000), risk: read ? 'low' : 'high' });
+              break;
+            }
+          }
+          for (const body of out) {
+            const event = stamp(body);
+            yield event;
+            if (event.type === 'error') return;
+          }
+        }
+      } finally {
+        signal.removeEventListener('abort', onAbort);
+        clearTimeout(cancelTimer);
+      }
+    } finally {
+      // Left early (consumer stopped, bad event): end the agent's turn so the session stays usable.
+      turn.waiting?.cancel();
+      turn.waiting = null;
+      if (session) {
+        if (promptOpen && !session.proc.gone) session.proc.peer.notify('session/cancel', { sessionId: session.sessionId });
+        if (session.turn === turn) session.turn = null;
+      }
+      this.#runs.delete(runId);
+      this.#busy.delete(threadId);
+    }
+  }
+
+  #setupError(error: unknown, proc: AgentProcess): Extract<EngineEventBody, { type: 'error' }> {
+    if (error instanceof SetupError) return error.body;
+    if (error instanceof JsonRpcError) {
+      return error.code === AUTH_REQUIRED
+        ? { type: 'error', code: 'AUTH_REQUIRED', message: 'The ACP agent needs its own sign-in', retryable: false }
+        : { type: 'error', code: 'UNKNOWN', message: `ACP agent could not open a session (JSON-RPC ${error.code})`, retryable: false };
+    }
+    return proc.closing
+      ? { type: 'error', code: 'ENGINE_CRASHED', message: 'ACP agent was stopped', retryable: true }
+      : { type: 'error', code: 'ENGINE_CRASHED', message: 'ACP agent exited before the session opened', retryable: true };
+  }
+}
+

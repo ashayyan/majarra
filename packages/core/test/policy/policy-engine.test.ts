@@ -33,7 +33,13 @@ function make(extra: Partial<PolicyEngineOptions> = {}): PolicyEngine {
 }
 
 const shellCall = { toolCallId: 'tc-shell', name: 'Bash', input: { command: 'rm -rf build' } };
-const shellApproval = { approvalId: 'ap-shell', toolCallId: 'tc-shell', tool: 'Bash', risk: 'high' as const };
+const shellApproval = {
+  approvalId: 'ap-shell',
+  toolCallId: 'tc-shell',
+  tool: 'Bash',
+  summary: 'rm -rf build',
+  risk: 'high' as const,
+};
 
 beforeEach(() => {
   db = openDatabase(':memory:');
@@ -305,5 +311,75 @@ describe('PolicyEngine completeToolCall (P1-B6b)', () => {
     expect(policy.completeToolCall(RUN, 'tc-other', 'done')).toBe(false);
     expect(policy.completeToolCall(RUN2, 'tc-shell', 'done')).toBe(false);
     expect(all('SELECT status FROM tool_run')).toEqual([{ status: 'approved' }]);
+  });
+});
+
+describe('PolicyEngine.review: approval levels (P2-B8)', () => {
+  const WS = '/ws';
+  const todoCall = { toolCallId: 'tc-todo', name: 'TodoWrite', input: { todos: [] } };
+  const todoApproval = { approvalId: 'ap-todo', toolCallId: 'tc-todo', tool: 'TodoWrite', summary: 'todo', risk: 'medium' as const };
+  const threadOf = (): string => (all('SELECT thread_id FROM run WHERE id = ?', RUN)[0]?.['thread_id'] as string);
+
+  it('a run that never got a level is judged ask_risky: it asks', async () => {
+    const policy = make();
+    policy.recordToolCall(RUN, todoCall);
+    const review = await policy.review(RUN, todoApproval);
+    expect(review.verdict.action).toBe('ask');
+    expect(policy.isPending(review.approvalId)).toBe(true);
+    expect(sent).toEqual([]);
+    policy.endRun(RUN);
+  });
+
+  it('just_do_it allows a medium call: approved by policy, engine told at once, nothing pending', async () => {
+    const policy = make();
+    policy.beginRun(RUN, { level: 'just_do_it', tainted: false, workspaceDirs: [WS] });
+    policy.recordToolCall(RUN, todoCall);
+    const review = await policy.review(RUN, todoApproval);
+    expect(review).toMatchObject({ verdict: { action: 'allow' }, outcome: 'approved' });
+    expect(policy.isPending(review.approvalId)).toBe(false);
+    expect(policy.pendingFor(RUN)).toEqual([]);
+    expect(sent).toEqual([{ runId: RUN, input: { type: 'approval_decision', approvalId: 'ap-todo', decision: 'approve' } }]);
+    expect(all('SELECT decision, decided_by FROM approval')).toEqual([{ decision: 'approved', decided_by: 'policy' }]);
+  });
+
+  it('just_do_it asks when the input was never announced, or announced under another tool name', async () => {
+    const policy = make();
+    policy.beginRun(RUN, { level: 'just_do_it', tainted: false, workspaceDirs: [WS] });
+    expect((await policy.review(RUN, todoApproval)).verdict).toMatchObject({ action: 'ask', floor: 'unknown_input' });
+    policy.recordToolCall(RUN, { ...todoCall, toolCallId: 'tc-2', name: 'Other' });
+    const swapped = await policy.review(RUN, { ...todoApproval, approvalId: 'ap-2', toolCallId: 'tc-2' });
+    expect(swapped.verdict).toMatchObject({ action: 'ask', floor: 'unknown_input' });
+    policy.endRun(RUN);
+  });
+
+  it('an allowed approve that cannot be recorded is sent as Deny', async () => {
+    const policy = make();
+    policy.beginRun(RUN, { level: 'just_do_it', tainted: false, workspaceDirs: [WS] });
+    policy.recordToolCall(RUN, todoCall);
+    db.exec("CREATE TRIGGER no_approval BEFORE INSERT ON approval WHEN NEW.decided_by = 'policy' BEGIN SELECT RAISE(ABORT, 'nope'); END");
+    const review = await policy.review(RUN, todoApproval);
+    expect(review.outcome).toBe('denied');
+    expect(sent.at(-1)?.input).toMatchObject({ decision: 'deny' });
+  });
+
+  it('a web fetch the engine ran unasked taints the run, and the thread for later runs', async () => {
+    const policy = make();
+    policy.beginRun(RUN, { level: 'just_do_it', tainted: false, workspaceDirs: [WS] });
+    policy.recordToolCall(RUN, { toolCallId: 'tc-web', name: 'WebFetch', input: { url: 'https://example.com' } });
+    expect(policy.isTainted(RUN)).toBe(false);
+    expect(policy.completeToolCall(RUN, 'tc-web', 'done')).toBe(true);
+    expect(policy.isTainted(RUN)).toBe(true);
+    policy.recordToolCall(RUN, todoCall);
+    expect((await policy.review(RUN, todoApproval)).verdict.action).toBe('ask');
+    policy.endRun(RUN);
+    expect(policy.threadTainted(threadOf())).toBe(true);
+  });
+
+  it('a thread whose only untrusted call was denied is not tainted', async () => {
+    const policy = make();
+    policy.recordToolCall(RUN, { toolCallId: 'tc-web', name: 'mcp__web__get', input: {} });
+    const review = await policy.review(RUN, { approvalId: 'ap-web', toolCallId: 'tc-web', tool: 'mcp__web__get', summary: 'x', risk: 'medium' });
+    await policy.decide(review.approvalId, 'deny');
+    expect(policy.threadTainted(threadOf())).toBe(false);
   });
 });

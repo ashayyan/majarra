@@ -1,5 +1,15 @@
 import {
+  BOT_BUDGET_REACHED,
+  CAP_REACHED_CODES,
   IPC_CHANNELS,
+  MAX_BOTS,
+  MAX_ROUTINES,
+  type BotBudgetFigures,
+  type CapReachedCode,
+  type SpendingCapFigures,
+  type BotErrorCode,
+  type RoomErrorCode,
+  type RoutineErrorCode,
   parseIpcRequest,
   type IpcChannel,
   type IpcIssue,
@@ -18,11 +28,28 @@ export type IpcResponseErrorCode =
   | 'NOT_IMPLEMENTED'
   | 'NOT_FOUND'
   | 'BUSY'
+  | 'SECRET_STORE_UNAVAILABLE'
+  | BotErrorCode
+  | typeof BOT_BUDGET_REACHED
+  | CapReachedCode
+  | RoomErrorCode
+  | RoutineErrorCode
   | 'INTERNAL';
 
 export type IpcResponse =
   | { ok: true; data: unknown }
-  | { ok: false; error: { code: IpcResponseErrorCode; message: string; issues?: IpcIssue[] } };
+  | {
+      ok: false;
+      error: {
+        code: IpcResponseErrorCode;
+        message: string;
+        issues?: IpcIssue[];
+        /** BOT_BUDGET_REACHED only (P2-B5): which bot, its cap and today's spend, for the UI's message. */
+        budget?: BotBudgetFigures;
+        /** ROOM_CAP_REACHED (and ROUTINE_CAP_REACHED, P5-B1) only (P2-B7): which scope, its cap and today's spend. */
+        cap?: SpendingCapFigures;
+      };
+    };
 
 export type IpcDispatcher = (channel: unknown, payload: unknown) => Promise<IpcResponse>;
 
@@ -41,6 +68,76 @@ export class BusyError extends Error {
     this.name = 'BusyError';
   }
 }
+
+/** Thrown by secret.* handlers when OS encryption is missing, so nothing can be stored (P0-B5). */
+export class SecretUnavailableError extends Error {
+  constructor() {
+    super('Secure storage is not available');
+    this.name = 'SecretUnavailableError';
+  }
+}
+
+/** Thrown by bot.* handlers for a broken team rule (P2-B1): too many bots, or a name in use. */
+export class BotRuleError extends Error {
+  constructor(readonly code: BotErrorCode) {
+    super(code);
+    this.name = 'BotRuleError';
+  }
+}
+
+/**
+ * Thrown by thread.send when the thread's bot is at or over its daily budget (P2-B5). Carries
+ * only the bot id and two amounts, already checked against the shared schema.
+ */
+export class BudgetReachedError extends Error {
+  constructor(readonly budget: BotBudgetFigures) {
+    super('The bot reached its daily budget');
+    this.name = 'BudgetReachedError';
+  }
+}
+
+/**
+ * Thrown by thread.send when the room (or another cap scope) is at or over its daily cap
+ * (P2-B7). Carries only the scope, its id and two amounts, already checked against the shared schema.
+ */
+export class CapReachedError extends Error {
+  constructor(readonly cap: SpendingCapFigures) {
+    super(`The ${cap.scope} reached today's cap`);
+    this.name = 'CapReachedError';
+  }
+}
+
+const BOT_RULE_MESSAGES: Record<BotErrorCode, string> = {
+  BOT_LIMIT: `A team has at most ${MAX_BOTS} bots`,
+  BOT_NAME_TAKEN: 'Another bot already has that name',
+};
+
+/** Thrown by room.* and thread.send for a broken room rule (P2-B2). */
+export class RoomRuleError extends Error {
+  constructor(readonly code: RoomErrorCode) {
+    super(code);
+    this.name = 'RoomRuleError';
+  }
+}
+
+const ROOM_RULE_MESSAGES: Record<RoomErrorCode, string> = {
+  ROOM_LEAD_NOT_MEMBER: 'The lead must be a member of the room',
+  ROOM_EMPTY: 'The room has no members',
+};
+
+/** Thrown by routine.* for a broken routine rule or a schedule that cannot be used (P5-B1). */
+export class RoutineRuleError extends Error {
+  constructor(readonly code: RoutineErrorCode) {
+    super(code);
+    this.name = 'RoutineRuleError';
+  }
+}
+
+const ROUTINE_RULE_MESSAGES: Record<RoutineErrorCode, string> = {
+  ROUTINE_LIMIT: `At most ${MAX_ROUTINES} routines`,
+  SCHEDULE_NOT_UNDERSTOOD: 'The schedule was not understood',
+  SCHEDULE_OUT_OF_RANGE: 'The schedule is out of range',
+};
 
 /** Thrown by stub handlers whose feature has not landed yet. */
 export class NotImplementedError extends Error {
@@ -81,6 +178,35 @@ export function createIpcDispatcher(handlers: IpcHandlers, options: DispatcherOp
       }
       if (error instanceof BusyError) {
         return { ok: false, error: { code: 'BUSY', message: 'A reply is still running' } };
+      }
+      if (error instanceof BudgetReachedError) {
+        const { botId, capUsd, spentUsd } = error.budget;
+        return {
+          ok: false,
+          error: { code: BOT_BUDGET_REACHED, message: 'The bot reached its daily budget', budget: { botId, capUsd, spentUsd } },
+        };
+      }
+      if (error instanceof CapReachedError) {
+        const { scope, scopeId, capUsd, spentUsd } = error.cap;
+        return {
+          ok: false,
+          error: { code: CAP_REACHED_CODES[scope], message: `The ${scope} reached today's cap`, cap: { scope, scopeId, capUsd, spentUsd } },
+        };
+      }
+      if (error instanceof BotRuleError) {
+        return { ok: false, error: { code: error.code, message: BOT_RULE_MESSAGES[error.code] } };
+      }
+      if (error instanceof RoomRuleError) {
+        return { ok: false, error: { code: error.code, message: ROOM_RULE_MESSAGES[error.code] } };
+      }
+      if (error instanceof RoutineRuleError) {
+        return { ok: false, error: { code: error.code, message: ROUTINE_RULE_MESSAGES[error.code] } };
+      }
+      if (error instanceof SecretUnavailableError) {
+        return {
+          ok: false,
+          error: { code: 'SECRET_STORE_UNAVAILABLE', message: 'Secure storage is not available on this device' },
+        };
       }
       options.onError?.(parsed.channel, error);
       return { ok: false, error: { code: 'INTERNAL', message: 'Request failed' } };

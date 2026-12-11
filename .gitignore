@@ -162,3 +162,6 @@ e2e/playwright-report/
 
 # electron-builder output (P0-B8)
 release/
+
+# Agent worktrees (local only)
+.claude/worktrees/

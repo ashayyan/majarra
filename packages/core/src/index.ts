@@ -1,8 +1,65 @@
 export const PACKAGE_NAME = '@majarra/core';
 
 export { FAKE_SCRIPTS, FakeEngine, type FakeEngineOptions, type FakeScript, type FakeStep } from './engines/fake-engine.js';
-export { ClaudeAdapter, type ClaudeAdapterOptions } from './engines/claude/claude-adapter.js';
+export {
+  ClaudeAdapter,
+  IDLE_CLOSE_MS,
+  MAX_WARM_SESSIONS,
+  PREWARM_READY_MS,
+  type ClaudeAdapterOptions,
+  type SessionClock,
+} from './engines/claude/claude-adapter.js';
+export { RECOVERY_BUDGET_CHARS, buildRecoveryPrompt } from './engines/recovery-prompt.js';
+export {
+  ACP_INIT_TIMEOUT_MS,
+  AcpEngine,
+  type AcpClientFs,
+  type AcpEngineOptions,
+  type AcpSessionStore,
+  type AcpStoredSession,
+} from './engines/acp/acp-engine.js';
+export {
+  ACP_AGENTS,
+  AcpAgentNotAllowedError,
+  AcpAgentRegistry,
+  acpLaunchCandidates,
+  findAcpAgent,
+  type AcpAgentNotAllowedCode,
+  type AcpAgentSpec,
+  type AcpLaunch,
+  type AcpPlatform,
+} from './engines/acp/agents.js';
+export { ACP_PROTOCOL_VERSION, acpFingerprint } from './engines/acp/acp-mapper.js';
+export type { AcpLogEntry } from './engines/acp/json-rpc.js';
+export { spawnSpecFor, type AcpCommand, type SpawnSpec } from './engines/acp/spawn-spec.js';
+export {
+  CODEX_CRASHED,
+  CODEX_INIT_TIMEOUT_MS,
+  CODEX_NOT_SIGNED_IN,
+  CodexEngine,
+  type CodexEngineOptions,
+} from './engines/codex/codex-engine.js';
+export {
+  MemoryCodexState,
+  type CodexPlanSnapshot,
+  type CodexRateWindow,
+  type CodexState,
+  type CodexStoredThread,
+} from './engines/codex/codex-state.js';
+export { codexFingerprint } from './engines/codex/codex-mapper.js';
+export type { CodexLogEntry } from './engines/codex/rpc.js';
+export { hasExited, killTree, waitForExit } from './engines/process-tree.js';
 export { buildClaudeArgs, type ClaudeArgsOptions } from './engines/claude/claude-args.js';
+export { CLAUDE_METRIC_EXPORT_INTERVAL_MS, claudeTelemetryEnv } from './engines/claude/claude-telemetry.js';
+export {
+  OTLP_MAX_BODY_BYTES,
+  startOtlpReceiver,
+  type OtlpLogEntry,
+  type OtlpReceiver,
+  type OtlpReceiverOptions,
+  type TelemetryLease,
+  type TelemetrySink,
+} from './telemetry/otlp-receiver.js';
 export { detectClaudeCli, detectInstalledClaude, type DetectInstalledOptions } from './engines/claude/detect-claude.js';
 export {
   resolveClaudeCommand,
@@ -25,10 +82,17 @@ export {
   type EngineAdapter,
   type EngineInputErrorCode,
   type EngineRunRequest,
+  type EngineTimingMark,
+  type EngineWarmRequest,
+  type HistoryTurn,
 } from './engines/types.js';
 export {
+  DELTA_FRAME_MS,
+  HISTORY_MESSAGE_LIMIT,
   Orchestrator,
+  RoomEmptyError,
   ThreadBusyError,
+  type FrameTimers,
   type OrchestratorOptions,
   type RunOutcome,
   type StartedRun,
@@ -41,5 +105,143 @@ export {
   type ApprovalDecider,
   type ApprovalOutcome,
   type PolicyEngineOptions,
+  type ReviewResult,
+  type RunPolicy,
 } from './policy/policy-engine.js';
+export {
+  classifyTool,
+  decideApproval,
+  floorFor,
+  isInsideWorkspace,
+  isUntrustedSource,
+  resolveApprovalLevel,
+  riskFor,
+  type ApprovalCall,
+  type ApprovalContext,
+  type ApprovalVerdict,
+  type FloorReason,
+  type PolicyRisk,
+} from './policy/approval-policy.js';
+export {
+  BACKGROUND_DAILY_CAP_USD,
+  BACKGROUND_JOB_TIMEOUT_MS,
+  BACKGROUND_MAX_QUEUED,
+  BackgroundQueue,
+  TITLE_MAX_WORDS,
+  cleanTitle,
+  isMostlyArabic,
+  type BackgroundJobKind,
+  type BackgroundLogEntry,
+  type BackgroundQueueOptions,
+  type BackgroundScheduler,
+  type SummaryJobSource,
+} from './background/background-queue.js';
 export * from './store/index.js';
+export { parseMentions, routeRoomMessage, type MentionCandidate } from './rooms/mentions.js';
+export { ROOM_VIEW_LIMIT, RoomConversation, buildRoomCatchUp, roomMemberInstructions, unseenTurns } from './rooms/room-view.js';
+export {
+  DEFAULT_CONTEXT_CAP_TOKENS,
+  RECENT_KEEP_RATIO,
+  SUMMARY_INPUT_MAX_CHARS,
+  SUMMARY_TRIGGER_RATIO,
+  ContextBudgeter,
+  type ContextBudgeterOptions,
+  type RecoveryContextSource,
+  type RecoveryInput,
+  type RoomMemberCompaction,
+  type RoomMemberMessage,
+  type StoredSummary,
+  type SummaryPlan,
+} from './context/context-budgeter.js';
+export { buildContextBlock, type ContextBlock, type ContextBlockInput } from './context/context-block.js';
+export { ERROR_LINE_MAX_CHARS, emptyIndex, extractIndex, mergeIndex, type ContextIndex } from './context/context-index.js';
+export {
+  ARABIC_CHARS_PER_TOKEN,
+  LATIN_CHARS_PER_TOKEN,
+  PUNCT_CHARS_PER_TOKEN,
+  estimateTokens,
+} from './context/token-estimate.js';
+export {
+  MEMORY_BLOCK_MAX_CHARS,
+  MEMORY_RETRIEVE_LIMIT,
+  MEMORY_RETRIEVE_MAX,
+  MEMORY_TEXT_MAX,
+  MemoryNotFoundError,
+  MemoryStore,
+  normalizeForSearch,
+  renderMemoryBlock,
+  type MemoryAddInput,
+  type MemoryBlock,
+  type MemoryFact,
+  type MemoryScope,
+  type MemoryScopeRef,
+  type MemorySource,
+  type MemoryStoreOptions,
+} from './memory/memory-store.js';
+export {
+  RECONCILE_TOLERANCE,
+  UsageLedger,
+  localDay,
+  localDayBounds,
+  reconcileRun,
+  type ReconciledUsage,
+  type UsageLedgerOptions,
+  type UsageTotals,
+} from './ledger/usage-ledger.js';
+export {
+  BotBudget,
+  BotBudgetReachedError,
+  type BotBudgetOptions,
+  type BotBudgetSource,
+} from './ledger/bot-budget.js';
+export {
+  RoomCaps,
+  SpendingCapReachedError,
+  combineCaps,
+  type CapRun,
+  type RoomCapsOptions,
+  type SpendingCapSource,
+} from './ledger/spending-caps.js';
+export {
+  KNOWN_VALUE_MIN_CHARS,
+  createRedactor,
+  isSecretKey,
+  patternRedactor,
+  redactSecrets,
+  redactValue,
+  secretMarker,
+  type RedactOptions,
+  type Redactor,
+} from './secrets/redact.js';
+export { AuditLog, type AuditListFilter, type AuditLogOptions, type AuditPage, type AuditRecord } from './audit/audit-log.js';
+export {
+  SecretStore,
+  SecretStoreError,
+  type SecretCipher,
+  type SecretStoreErrorCode,
+  type SecretStoreOptions,
+} from './secrets/secret-store.js';
+export { nextCronTime, nextRunAfter, upcomingRuns, type NextRunInput } from './routines/next-run.js';
+export {
+  ScheduleParseError,
+  checkSchedule,
+  describeSchedule,
+  normalizeScheduleText,
+  parseScheduleText,
+  type ParseScheduleOptions,
+  type ParsedSchedule,
+  type ScheduleParseErrorCode,
+} from './routines/parse-schedule.js';
+export { RoutineRuns, type RoutineRunsOptions } from './routines/routine-runs.js';
+export { RoutineStore, RoutineStoreError, type RoutineStoreErrorCode, type RoutineStoreOptions } from './routines/routine-store.js';
+export {
+  ROUTINE_GRACE_MS,
+  ROUTINE_MAX_SLEEP_MS,
+  RoutineFireError,
+  RoutineScheduler,
+  type RoutineFiring,
+  type RoutineSchedulerOptions,
+  type SchedulerTimers,
+  type WakeLock,
+} from './routines/scheduler.js';
+export { resolveWallTime, systemTimeZone, wallTimeOf, type WallTime } from './routines/zoned-time.js';

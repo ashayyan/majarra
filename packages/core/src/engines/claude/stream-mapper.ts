@@ -41,6 +41,17 @@ export interface MapResult {
   readonly unsupportedControl?: string;
   /** Tools that finished on this line. Never an engine event: the run.event contract stays as it is. */
   readonly toolResults?: readonly ToolResult[];
+  /** A result line's `total_cost_usd` as reported: the process's running total, the next turn's baseline. */
+  readonly costTotalUsd?: number;
+}
+
+export interface ClaudeStreamMapperOptions {
+  /**
+   * The `total_cost_usd` this process reported on its previous turn (0 for a new process).
+   * In stream-json, `total_cost_usd` (like `duration_api_ms` and `modelUsage`) is a running total
+   * for the process, while `usage` is per turn; a warm process's turn costs the difference.
+   */
+  readonly costBaselineUsd?: number;
 }
 
 type Json = Record<string, unknown>;
@@ -77,9 +88,25 @@ function summarize(tool: string, input: unknown): string {
   return cap(json, MAX_SUMMARY);
 }
 
+function textDeltas(text: string, events: EngineEventBody[]): void {
+  for (let i = 0; i < text.length; i += MAX_TEXT) {
+    events.push({ type: 'text_delta', text: text.slice(i, i + MAX_TEXT) });
+  }
+}
+
 export class ClaudeStreamMapper {
+  readonly #costBaselineUsd: number;
   /** Set when the CLI reported an auth failure; the result line then becomes AUTH_REQUIRED. */
   #authFailed = false;
+  /** API message id from the latest `message_start` stream event. */
+  #messageId: string | undefined;
+  /** Message ids whose text already went out as stream deltas; their assistant lines add no text. */
+  readonly #streamedText = new Set<string>();
+
+  constructor(options: ClaudeStreamMapperOptions = {}) {
+    const baseline = options.costBaselineUsd ?? 0;
+    this.#costBaselineUsd = Number.isFinite(baseline) && baseline > 0 ? baseline : 0;
+  }
 
   map(line: string): MapResult {
     let msg: unknown;
@@ -98,8 +125,10 @@ export class ClaudeStreamMapper {
         return this.#result(msg);
       case 'user':
         return this.#toolResults(msg);
+      case 'stream_event':
+        return this.#streamEvent(msg);
       default:
-        // system, rate_limit_event, stream_event and future types.
+        // system, rate_limit_event and future types.
         return none;
     }
   }
@@ -113,20 +142,44 @@ export class ClaudeStreamMapper {
     const message = msg['message'];
     const content = isObject(message) ? message['content'] : undefined;
     if (!Array.isArray(content)) return none;
+    const id = isObject(message) ? str(message['id']) : undefined;
+    // With --include-partial-messages the text already went out as deltas. Older streams
+    // (and messages that streamed no text) still get their text from this line.
+    const textStreamed = id !== undefined && this.#streamedText.has(id);
     const events: EngineEventBody[] = [];
     for (const block of content) {
       if (!isObject(block)) continue;
       if (block['type'] === 'text') {
-        const text = str(block['text']) ?? '';
-        for (let i = 0; i < text.length; i += MAX_TEXT) {
-          events.push({ type: 'text_delta', text: text.slice(i, i + MAX_TEXT) });
-        }
+        if (!textStreamed) textDeltas(str(block['text']) ?? '', events);
       } else if (block['type'] === 'tool_use') {
         const id = str(block['id']);
         const name = str(block['name']);
         if (id && name) events.push({ type: 'tool_call', toolCallId: id, name, input: block['input'] ?? {} });
       }
     }
+    return { events, terminal: false };
+  }
+
+  /**
+   * `--include-partial-messages` lines: raw API stream events. Only text deltas become engine
+   * events; tool calls still come from the assistant line, which has the whole input.
+   * message_start only records the message id; every other event is ignored.
+   */
+  #streamEvent(msg: Json): MapResult {
+    const event = msg['event'];
+    if (!isObject(event)) return none;
+    if (event['type'] === 'message_start') {
+      this.#messageId = isObject(event['message']) ? str(event['message']['id']) : undefined;
+      return none;
+    }
+    if (event['type'] !== 'content_block_delta') return none;
+    const delta = event['delta'];
+    if (!isObject(delta) || delta['type'] !== 'text_delta') return none;
+    const text = str(delta['text']) ?? '';
+    if (text.length === 0) return none;
+    if (this.#messageId !== undefined) this.#streamedText.add(this.#messageId);
+    const events: EngineEventBody[] = [];
+    textDeltas(text, events);
     return { events, terminal: false };
   }
 
@@ -168,26 +221,35 @@ export class ClaudeStreamMapper {
     };
   }
 
+  /** This turn's share of the running total; a total below the baseline means a new count (never negative). */
+  #turnCost(total: number | undefined): number {
+    if (total === undefined) return 0;
+    return total >= this.#costBaselineUsd ? total - this.#costBaselineUsd : total;
+  }
+
   #result(msg: Json): MapResult {
     const u = isObject(msg['usage']) ? msg['usage'] : {};
+    const reported = msg['total_cost_usd'];
+    const total = typeof reported === 'number' && Number.isFinite(reported) && reported >= 0 ? reported : undefined;
+    const cost = total === undefined ? {} : { costTotalUsd: total };
     const usage: EngineEventBody = {
       type: 'usage',
       inputTokens: count(u['input_tokens']),
       outputTokens: count(u['output_tokens']),
       cacheReadTokens: count(u['cache_read_input_tokens']),
       cacheWriteTokens: count(u['cache_creation_input_tokens']),
-      costUsd: typeof msg['total_cost_usd'] === 'number' && msg['total_cost_usd'] >= 0 ? msg['total_cost_usd'] : 0,
+      costUsd: this.#turnCost(total),
     };
     const spent =
       usage.inputTokens + usage.outputTokens + (usage.cacheReadTokens ?? 0) + (usage.cacheWriteTokens ?? 0) > 0;
     const failed = msg['is_error'] === true || (str(msg['subtype']) ?? 'success') !== 'success';
-    if (!failed) return { events: [usage, { type: 'result', status: 'completed' }], terminal: true };
+    if (!failed) return { events: [usage, { type: 'result', status: 'completed' }], terminal: true, ...cost };
 
     const message = str(msg['result']) ?? str(msg['subtype']) ?? 'Claude Code reported an error';
     const { code, retryable } = this.#authFailed
       ? { code: 'AUTH_REQUIRED' as const, retryable: false }
       : errorFromStatus(msg['api_error_status']);
     const failure = error(code, message, retryable);
-    return { events: spent ? [usage, ...failure.events] : failure.events, terminal: true };
+    return { events: spent ? [usage, ...failure.events] : failure.events, terminal: true, ...cost };
   }
 }

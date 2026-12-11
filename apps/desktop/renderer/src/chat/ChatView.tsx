@@ -4,6 +4,7 @@ import {
   useEffectEvent,
   useId,
   useLayoutEffect,
+  useMemo,
   useReducer,
   useRef,
   useState,
@@ -11,13 +12,83 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from 'react';
-import type { MajarraBridge } from '../bridge';
+import { onThreadUpdated, readRoom, type MajarraBridge } from '../bridge';
 import { useT, type MessageKey } from '../i18n';
 import { Message } from '../messages/Message';
 import { ApprovalCard } from '../approval/ApprovalCard';
 import { riskClassFor } from '../approval/riskClass';
-import { createThread, decideApproval, getThread, readRunEvent, sendPrompt, type ApprovalDecision } from './api';
-import { chatReducer, initialChat, type ApprovalEntry, type EngineErrorCode } from './chatState';
+import {
+  createThread,
+  decideApproval,
+  getThread,
+  getToolDetail,
+  listPendingApprovals,
+  readRunEvent,
+  reportPaint,
+  sendPrompt,
+  type ApprovalDecision,
+} from './api';
+import {
+  chatReducer,
+  initialChat,
+  runPhase,
+  type ApprovalEntry,
+  type CapFigures,
+  type ChatMessage,
+  type EngineErrorCode,
+  type ReplyMeta,
+  type RunEvent,
+  type RunPhase,
+  type ToolEntry,
+} from './chatState';
+import { afterNextPaint, createFrameBatch } from './frameBatch';
+import { activityView } from './activity';
+import type { RunPanelSnapshot } from '../runpanel/RunPanel';
+import { PREWARM_TYPING_DEBOUNCE_MS, prewarmerFor } from './prewarm';
+import { fillTemplate, formatUsd } from '../galaxy/model';
+import { Suhail } from '../sprites';
+import { Skeleton } from '../states/Skeleton';
+import { SuhailNote } from '../states/SuhailNote';
+import { ChatEmpty } from './ChatEmpty';
+import { BotTitle } from '../bots/BotTitle';
+import { ReplyChips } from './ReplyChips';
+import { ToolRow, type ToolStatus } from './ToolRow';
+import { createToolDetails, type ToolDetails } from './toolDetails';
+import { useVirtualLog } from './useVirtualLog';
+import { PixelIcon } from '../sprites';
+import { useLocale } from '../i18n';
+import { routeRoomMessage } from '../rooms/mentions';
+import { RoomSky, SpeakerTag, type Speaker } from '../rooms/RoomSky';
+import { useMentions } from '../rooms/useMentions';
+
+/**
+ * How long a room waits for the next member's run to start before it stops showing that member as
+ * answering (main skips a member that reached its cap meanwhile, and says nothing). A run that
+ * starts later is still picked up.
+ */
+export const HANDOFF_LAPSE_MS = 20_000;
+
+/** A room thread (P2-F2): its live members, in room order, and the lead. */
+export interface RoomChat {
+  id: string;
+  name: string;
+  members: readonly Speaker[];
+  leadId: string | null;
+}
+
+const LISTS = {
+  ar: new Intl.ListFormat('ar', { type: 'conjunction', style: 'long' }),
+  en: new Intl.ListFormat('en', { type: 'conjunction', style: 'long' }),
+} as const;
+
+/** Messages per history page (P1.5-F2): the newest page opens the thread, older ones come on scroll. */
+export const HISTORY_PAGE = 100;
+
+/** One row of the log: a message, an approval card, or the reply streaming in. */
+type LogRow =
+  | { key: string; kind: 'message'; message: ChatMessage }
+  | { key: string; kind: 'approval'; approval: ApprovalEntry }
+  | { key: 'streaming'; kind: 'streaming' };
 
 const RUN_ERROR_COPY: Record<EngineErrorCode, MessageKey> = {
   AUTH_REQUIRED: 'runErrAuth',
@@ -28,7 +99,62 @@ const RUN_ERROR_COPY: Record<EngineErrorCode, MessageKey> = {
   UNKNOWN: 'runErrUnknown',
 };
 
-const NOTICE_COPY = { writing: 'chatWriting', done: 'chatReplyDone', cancelled: 'chatCancelled' } as const;
+const NOTICE_COPY = {
+  writing: 'chatWriting',
+  done: 'chatReplyDone',
+  cancelled: 'chatCancelled',
+  budget: 'chatBudgetStopped',
+  cap: 'chatCapStopped',
+} as const;
+
+const PHASE_COPY: Record<Exclude<RunPhase['kind'], 'tool'>, MessageKey> = {
+  thinking: 'runThinking',
+  writing: 'chatWriting',
+  waiting: 'runWaiting',
+};
+
+/** A tool's status in words: its approval card, when it has one, says more than the run does. */
+function toolStatus(tool: ToolEntry, approvals: readonly ApprovalEntry[]): ToolStatus {
+  if (tool.denied) return 'denied';
+  const gate = approvals.find((a) => a.toolCallId === tool.toolCallId);
+  if (gate?.status === 'denied') return 'denied';
+  if (tool.state === 'running' && (gate?.status === 'pending' || gate?.status === 'sending')) return 'waiting';
+  return tool.state;
+}
+
+interface ReplyExtrasProps {
+  tools: readonly ToolEntry[] | undefined;
+  meta: ReplyMeta | undefined;
+  approvals: readonly ApprovalEntry[];
+  label: string;
+  details: ToolDetails | undefined;
+}
+
+/** Tool rows and chips under a reply; kept out of the message article so streaming markup holds. */
+function ReplyExtras({ tools, meta, approvals, label, details }: ReplyExtrasProps) {
+  return (
+    <>
+      {tools && tools.length > 0 && (
+        <ul className="tool-list" aria-label={label}>
+          {tools.map((tool) => (
+            <li key={tool.toolCallId}>
+              <ToolRow
+                name={tool.name}
+                input={tool.input}
+                status={toolStatus(tool, approvals)}
+                target={tool.target}
+                storedId={tool.storedId}
+                details={details}
+                detailKey={tool.toolCallId}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+      {meta && <ReplyChips meta={meta} />}
+    </>
+  );
+}
 
 interface ChatViewProps {
   bridge: MajarraBridge | null;
@@ -40,6 +166,27 @@ interface ChatViewProps {
   /** A run finished: the thread list can refresh its order. */
   onActivity?: (() => void) | undefined;
   onNewChat?: (() => void) | undefined;
+  /**
+   * The run panel's view of this thread (UX-4), derived from the same run events. Called when a
+   * step changes, never for streamed text.
+   */
+  onRunSnapshot?: ((snapshot: RunPanelSnapshot) => void) | undefined;
+  /** P2-F2: a new chat with this bot. The first prompt creates the thread with its botId. */
+  bot?: { id: string; name: string } | undefined;
+  /**
+   * P2-F2: a room thread (or a new chat in a room: the first prompt creates the thread with its
+   * roomId). Replies show who spoke, the run line whose turn it is, and the composer offers @names.
+   */
+  room?: RoomChat | undefined;
+  /** Every bot the app knows, to name who wrote a reply (a member may have left the room since). */
+  speakers?: readonly Speaker[] | undefined;
+  /** P5-F2: what the composer starts with (the welcome's starter suggestion). Nothing is sent. */
+  initialDraft?: string | undefined;
+  /**
+   * P2-F1: the home (the galaxy) shown in place of the empty thread while nothing is sent yet,
+   * under `homeTitle`. The composer stays below it: the first prompt starts a plain chat.
+   */
+  home?: { title: string; body: ReactNode } | undefined;
 }
 
 /**
@@ -47,14 +194,39 @@ interface ChatViewProps {
  * reply streams in on run.event. Only the start and end of a reply are announced (status
  * line), never each delta, so screen readers are not flooded.
  */
-export function ChatView({ bridge, threadId, title, onThreadCreated, onActivity, onNewChat }: ChatViewProps) {
+export function ChatView({
+  bridge,
+  threadId,
+  title,
+  onThreadCreated,
+  onActivity,
+  onNewChat,
+  onRunSnapshot,
+  bot,
+  room,
+  speakers,
+  initialDraft,
+  home,
+}: ChatViewProps) {
   const t = useT();
+  const locale = useLocale();
   const headingId = useId();
   const [state, dispatch] = useReducer(chatReducer, threadId, initialChat);
-  const [draft, setDraft] = useState('');
+  const [draft, setDraft] = useState(initialDraft ?? '');
   const [loadedTitle, setLoadedTitle] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const boxRef = useRef<HTMLTextAreaElement>(null);
+  const mentions = useMentions({
+    members: room ? room.members : null,
+    leadId: room?.leadId ?? null,
+    draft,
+    setDraft,
+    boxRef,
+  });
+  const speakerOf = (botId: string | null | undefined): Speaker | null =>
+    botId ? (room?.members.find((m) => m.id === botId) ?? speakers?.find((m) => m.id === botId) ?? null) : null;
+  const names = (ids: readonly string[]) =>
+    LISTS[locale].format(ids.map((id) => speakerOf(id)?.name ?? t('roomSpeakerGone')));
   // The thread events belong to. Updated before paint so a run started from a new thread
   // is never filtered out by a stale id.
   const threadRef = useRef(state.threadId);
@@ -64,14 +236,42 @@ export function ChatView({ bridge, threadId, title, onThreadCreated, onActivity,
 
   const live = Boolean(bridge?.onRunEvent);
 
+  // P1.5-F1: deltas wait outside React state and are committed at most once per animation
+  // frame. Any other event (tool call, approval, end of run) commits the waiting deltas and
+  // itself at once, so order holds and nothing but text is held back.
   useEffect(() => {
     if (!bridge?.onRunEvent) return;
-    return bridge.onRunEvent((payload) => {
+    // The commit time stamps the end of a run for the reply time chip (UX-3).
+    const batch = createFrameBatch<RunEvent>((events) => dispatch({ type: 'events', events, at: performance.now() }));
+    const off = bridge.onRunEvent((payload) => {
       const read = readRunEvent(payload);
       if (!read || read.threadId !== threadRef.current) return;
-      dispatch({ type: 'event', event: read.event });
+      batch.push(read.event);
+      if (read.event.type !== 'text_delta') batch.flush();
+    });
+    return () => {
+      off();
+      batch.dispose();
+    };
+  }, [bridge]);
+
+  // A generated title for this thread (thread.updated) replaces the header at once.
+  useEffect(() => {
+    if (!bridge) return;
+    return onThreadUpdated(bridge, (update) => {
+      if (update.threadId === threadRef.current) setLoadedTitle(update.title);
     });
   }, [bridge]);
+
+  // Speed telemetry (P1.5-B5): once a run's first text is on screen, tell main after the paint.
+  // Once per run; a run with no text is never reported.
+  const reported = useRef(new Set<string>());
+  const textRunId = state.textRunId;
+  useEffect(() => {
+    if (!bridge || !textRunId || reported.current.has(textRunId)) return;
+    reported.current.add(textRunId);
+    afterNextPaint(() => void reportPaint(bridge, textRunId));
+  }, [bridge, textRunId]);
 
   // A thread this view created already holds everything said in it; loading it again would
   // race the reply that is streaming in.
@@ -81,11 +281,17 @@ export function ChatView({ bridge, threadId, title, onThreadCreated, onActivity,
   useEffect(() => {
     if (!bridge || !threadId || threadId === createdHere.current) return;
     let current = true;
-    void getThread(bridge, threadId).then((r) => {
+    // P1-F2c: the thread's pending approvals come with it, so a waiting card is back after a
+    // thread switch or reload and its run can still be denied or approved from here.
+    // P1.5-F2: only the newest page; older pages come in front as the person scrolls up.
+    void Promise.all([
+      getThread(bridge, threadId, { limit: HISTORY_PAGE }),
+      listPendingApprovals(bridge, threadId),
+    ]).then(([r, pending]) => {
       if (!current) return;
       if (r.ok) {
         setLoadedTitle(r.thread.title);
-        dispatch({ type: 'loaded', messages: r.thread.messages });
+        dispatch({ type: 'loaded', messages: r.thread.messages, pending, hasMore: r.thread.hasMore });
       } else {
         dispatch({ type: 'loadFailed' });
       }
@@ -95,30 +301,164 @@ export function ChatView({ bridge, threadId, title, onThreadCreated, onActivity,
     };
   }, [bridge, threadId, attempt]);
 
+  // P1.5-F2: the page before the oldest message here, once at a time; a failed page waits for Retry.
+  const historyRef = useRef({ history: state.history, first: state.messages[0]?.id, threadId: state.threadId });
+  useLayoutEffect(() => {
+    historyRef.current = { history: state.history, first: state.messages[0]?.id, threadId: state.threadId };
+  });
+  const loadOlder = useCallback(
+    (retry = false) => {
+      const { history, first, threadId: id } = historyRef.current;
+      if (!bridge || !id || !first || !history.hasMore || history.loading || (history.failed && !retry)) return;
+      historyRef.current = { ...historyRef.current, history: { ...history, loading: true } };
+      dispatch({ type: 'olderLoading' });
+      void getThread(bridge, id, { limit: HISTORY_PAGE, before: first }).then((r) => {
+        if (threadRef.current !== id) return;
+        dispatch(r.ok ? { type: 'olderLoaded', messages: r.thread.messages, hasMore: r.thread.hasMore } : { type: 'olderFailed' });
+      });
+    },
+    [bridge],
+  );
+
+  // Opened tool rows and their fetched inputs, for this view's life (P1.5-F2).
+  const details = useMemo(() => (bridge ? createToolDetails((id) => getToolDetail(bridge, id)) : undefined), [bridge]);
+
+  // The row holding focus stays mounted when it scrolls out of the window.
+  const [focusKey, setFocusKey] = useState<string | null>(null);
+
+  // UX-4: hand the run panel this thread's steps. activityView gives the same object back until a
+  // step or an approval changes, so text deltas publish nothing.
+  const panelView = activityView(state);
+  const hasHistory = state.messages.length > 0;
+  const panelThread = state.threadId;
+  // P2-F2: the panel names whose turn it is; it gets the names with the view.
+  const panelSpeakers = useMemo(
+    () => (room ? [...room.members, ...(speakers ?? []).filter((b) => !room.members.some((m) => m.id === b.id))] : undefined),
+    [room, speakers],
+  );
+  useLayoutEffect(() => {
+    onRunSnapshot?.({ threadId: panelThread, view: panelView, hasHistory, ...(panelSpeakers && { speakers: panelSpeakers }) });
+  }, [onRunSnapshot, panelThread, panelView, hasHistory, panelSpeakers]);
+
   const notify = useEffectEvent(() => onActivity?.());
-  const finished = state.notice === 'done' || state.notice === 'cancelled' || state.runError !== null;
+  const finished =
+    state.notice === 'done' ||
+    state.notice === 'cancelled' ||
+    state.notice === 'budget' ||
+    state.notice === 'cap' ||
+    state.runError !== null;
   useEffect(() => {
     if (finished) notify();
   }, [finished]);
 
   const running = state.run !== null;
+  const capNote = useCapRoomName(bridge, state.budget?.cap);
+
+  // P2-F2: the next room member has not started; if main skipped it, stop waiting after a while.
+  const waitingHandoff = state.run !== null && state.run.runId === null && state.run.handoff !== null;
+  useEffect(() => {
+    if (!waitingHandoff) return;
+    const timer = setTimeout(() => dispatch({ type: 'handoffLapsed' }), HANDOFF_LAPSE_MS);
+    return () => clearTimeout(timer);
+  }, [waitingHandoff, state.run?.botId]);
+
+  // P1.5-B4: start the thread's engine before the person sends: once the opened thread has
+  // loaded, and again shortly after they type. Never while a turn of this thread is running.
+  const warmable = bridge && state.load === 'ready' && !running ? state.threadId : null;
+  const warmableRef = useRef(warmable);
+  useLayoutEffect(() => {
+    warmableRef.current = warmable;
+  }, [warmable]);
+  const openedId = state.load === 'ready' && threadId === state.threadId ? threadId : null;
+  const openedWarm = useRef(false);
+  useEffect(() => {
+    if (!bridge || !openedId || openedWarm.current || openedId !== warmableRef.current) return;
+    openedWarm.current = true;
+    prewarmerFor(bridge)(openedId);
+  }, [bridge, openedId]);
+  const typingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (typingTimer.current) clearTimeout(typingTimer.current);
+    },
+    [],
+  );
+  const warmOnTyping = () => {
+    if (!bridge || !warmableRef.current) return;
+    if (typingTimer.current) clearTimeout(typingTimer.current);
+    typingTimer.current = setTimeout(() => {
+      typingTimer.current = null;
+      const id = warmableRef.current;
+      if (id) prewarmerFor(bridge)(id);
+    }, PREWARM_TYPING_DEBOUNCE_MS);
+  };
+
   const canSend = live && !running && state.load === 'ready' && draft.trim() !== '';
+
+  // Each card sits right after the reply of the run that asked; the reply id is its runId. A run
+  // that left no reply (yet) puts it right after the prompt that started it (#35 MINOR), so it
+  // never drops below later turns. One flat list of rows, so a card moving from the live reply
+  // to the stored one keeps its state. Plain data: only the rows in the window become elements.
+  const shown = new Set<string>();
+  const rows: LogRow[] = [];
+  const replied = new Set(state.messages.filter((m) => m.role === 'assistant').map((m) => m.id));
+  const streamingRun = state.run && (state.run.text || state.run.tools.length > 0) ? state.run.runId : null;
+  const approvalsByRun = new Map<string, ApprovalEntry[]>();
+  for (const a of state.approvals) approvalsByRun.set(a.runId, [...(approvalsByRun.get(a.runId) ?? []), a]);
+  const byPrompt = new Map<string, ApprovalEntry[]>();
+  for (const a of state.approvals) {
+    if (a.promptId) byPrompt.set(a.promptId, [...(byPrompt.get(a.promptId) ?? []), a]);
+  }
+  for (const m of state.messages) {
+    rows.push({ key: m.id, kind: 'message', message: m });
+    const candidates = m.role === 'assistant' ? approvalsByRun.get(m.id) : byPrompt.get(m.id);
+    for (const a of candidates ?? []) {
+      const anchored = m.role === 'assistant' || (!replied.has(a.runId) && a.runId !== streamingRun);
+      if (!anchored || shown.has(a.approvalId)) continue;
+      shown.add(a.approvalId);
+      rows.push({ key: `approval-${a.approvalId}`, kind: 'approval', approval: a });
+    }
+  }
+  if (state.run && (state.run.text || state.run.tools.length > 0)) {
+    rows.push({ key: 'streaming', kind: 'streaming' });
+  }
+  for (const a of state.approvals) {
+    if (!shown.has(a.approvalId)) rows.push({ key: `approval-${a.approvalId}`, kind: 'approval', approval: a });
+  }
+  // Cards still waiting on the person stay mounted, so one takes focus once and keeps its state.
+  const keep = state.approvals
+    .filter((a) => a.status === 'pending' || a.status === 'sending')
+    .map((a) => `approval-${a.approvalId}`);
+  if (focusKey) keep.push(focusKey);
+  const {
+    attach: attachLog,
+    plan: logPlan,
+    measure: measureRow,
+    onScroll: onLogScroll,
+    pinned: logPinned,
+    toEnd: logToEnd,
+  } = useVirtualLog({ keys: rows.map((r) => r.key), keep, onNearStart: loadOlder });
 
   const submit = useCallback(async () => {
     if (!bridge || !canSend) return;
     const text = draft;
     const localId = `local-${crypto.randomUUID()}`;
     setDraft('');
-    dispatch({ type: 'submit', localId, text });
+    // P2-F2: in a room, who answers and in what order, by main's own rules (mentions, else the lead).
+    const route = room
+      ? routeRoomMessage(text, { members: room.members.map((m) => ({ botId: m.id, name: m.name })), leadBotId: room.leadId })
+      : undefined;
+    dispatch({ type: 'submit', localId, text, at: performance.now(), ...(route && { route }) });
+    logToEnd();
     // A click on Send would leave focus on the button; the next prompt starts in the box.
     boxRef.current?.focus();
-    const giveBack = (code: string) => {
-      dispatch({ type: 'sendFailed', localId, code });
+    const giveBack = (code: string, budget?: { capUsd: number; spentUsd: number; botId?: string }, cap?: CapFigures) => {
+      dispatch({ type: 'sendFailed', localId, code, ...(budget && { budget }), ...(cap && { cap }) });
       setDraft((now) => (now === '' ? text : now));
     };
     let id = state.threadId;
     if (!id) {
-      const created = await createThread(bridge, text);
+      const created = await createThread(bridge, text, room ? { roomId: room.id } : bot?.id);
       if (!created.ok) return giveBack(created.code);
       id = created.threadId;
       threadRef.current = id;
@@ -128,8 +468,8 @@ export function ChatView({ bridge, threadId, title, onThreadCreated, onActivity,
       onThreadCreated?.(id);
     }
     const sent = await sendPrompt(bridge, id, text);
-    if (!sent.ok) giveBack(sent.code);
-  }, [bridge, canSend, draft, state.threadId, onThreadCreated]);
+    if (!sent.ok) giveBack(sent.code, sent.budget, sent.cap);
+  }, [bridge, canSend, draft, state.threadId, onThreadCreated, logToEnd, bot?.id, room]);
 
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -137,6 +477,7 @@ export function ChatView({ bridge, threadId, title, onThreadCreated, onActivity,
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (mentions.onKeyDown(e)) return;
     if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return;
     e.preventDefault();
     void submit();
@@ -157,6 +498,15 @@ export function ChatView({ bridge, threadId, title, onThreadCreated, onActivity,
     [bridge],
   );
 
+  const pickStarter = (text: string) => {
+    setDraft(text);
+    const box = boxRef.current;
+    if (!box) return;
+    box.focus();
+    // Caret at the end, ready to add to the starter or send it.
+    requestAnimationFrame(() => box.setSelectionRange(text.length, text.length));
+  };
+
   const retry = () => {
     dispatch({ type: 'reload' });
     setAttempt((n) => n + 1);
@@ -174,15 +524,35 @@ export function ChatView({ bridge, threadId, title, onThreadCreated, onActivity,
   }
 
   const heading = loadedTitle ?? title ?? (threadId && threadId !== createdId ? '' : t('chatNew'));
+  const showHome = Boolean(home) && !state.threadId && state.load === 'ready' && rows.length === 0;
+  const phase = runPhase(state);
+  // P2-F2: in a room the run line says whose turn it is and who waits.
+  const turn = room && state.run?.botId ? { botId: state.run.botId, queued: state.queue } : null;
+  const turnWords = turn
+    ? [
+        fillTemplate(t('roomTurnNow'), { name: speakerOf(turn.botId)?.name ?? t('roomSpeakerGone') }),
+        turn.queued.length > 0 ? fillTemplate(t('roomTurnNext'), { names: names(turn.queued) }) : '',
+      ]
+        .filter(Boolean)
+        .join(' ')
+    : null;
   const status =
-    state.load === 'loading' ? t('chatLoading') : state.notice ? t(NOTICE_COPY[state.notice]) : '';
-  const alert = state.runError
-    ? t(RUN_ERROR_COPY[state.runError])
-    : state.approvals.some((a) => a.status === 'pending' && a.failures > 0)
-      ? t('approvalSendFailed')
+    turnWords !== null && phase && phase.kind !== 'waiting'
+      ? turnWords
+      : state.load === 'loading'
+      ? t('chatLoading')
+      : phase
+        ? phase.kind === 'tool'
+          ? fillTemplate(t('runTool'), { tool: phase.name })
+          : t(PHASE_COPY[phase.kind])
+        : state.notice
+          ? t(NOTICE_COPY[state.notice])
+          : '';
+  const alert = state.approvals.some((a) => a.status === 'pending' && a.failures > 0)
+    ? t('approvalSendFailed')
     : state.sendError === 'BUSY'
       ? t('chatBusy')
-      : state.sendError
+      : state.sendError && !state.budget && state.sendError !== 'ROOM_EMPTY'
         ? t('chatSendFailed')
         : null;
   const boxId = `${headingId}-box`;
@@ -190,83 +560,226 @@ export function ChatView({ bridge, threadId, title, onThreadCreated, onActivity,
   const approvalRow = (a: ApprovalEntry) => {
     const decision = a.status === 'approved' || a.status === 'denied' || a.status === 'expired' ? a.status : null;
     return (
-      <li key={`approval-${a.approvalId}`} className="chat-row chat-row--approval">
-        <ApprovalCard
-          // A failed decision remounts the card: buttons live again, focus back on Deny.
-          key={a.failures}
-          tool={a.tool}
-          command={a.summary}
-          risk={riskClassFor(a.tool)}
-          decision={decision}
-          busy={a.status === 'sending'}
-          onApprove={() => void decide(a.approvalId, 'approve')}
-          onDeny={() => void decide(a.approvalId, 'deny')}
-        />
+      <ApprovalCard
+        // A failed decision remounts the card: buttons live again. Focus goes back to Deny only
+        // if the person has not moved on (#35 MINOR); a card shown again never takes it.
+        key={a.failures}
+        focus={a.failures === 0 && !a.restored ? 'take' : 'ifIdle'}
+        tool={a.tool}
+        command={a.summary}
+        risk={riskClassFor(a.tool)}
+        decision={decision}
+        busy={a.status === 'sending'}
+        onApprove={() => void decide(a.approvalId, 'approve')}
+        onDeny={() => void decide(a.approvalId, 'deny')}
+      />
+    );
+  };
+  const stepsLabel = t('toolsLabel');
+  // P1.5-F2: only the rows the window plans are built; the rest are spacers.
+  const renderRow = (row: LogRow, index: number) => {
+    const className =
+      row.kind === 'message'
+        ? `chat-row chat-row--${row.message.role}`
+        : row.kind === 'approval'
+          ? 'chat-row chat-row--approval'
+          : 'chat-row chat-row--assistant';
+    let body: ReactNode;
+    if (row.kind === 'message') {
+      const m = row.message;
+      body = (
+        <>
+          {room && m.role === 'assistant' && <SpeakerTag speaker={speakerOf(m.botId)} />}
+          {(m.text || m.role === 'user') && <Message role={m.role} text={m.text} />}
+          {m.role === 'assistant' && (
+            <ReplyExtras tools={m.tools} meta={m.meta} approvals={state.approvals} label={stepsLabel} details={details} />
+          )}
+        </>
+      );
+    } else if (row.kind === 'approval') {
+      body = approvalRow(row.approval);
+    } else {
+      const run = state.run;
+      body = run && (
+        <>
+          {room && <SpeakerTag speaker={speakerOf(run.botId)} live />}
+          {run.text && <Message role="assistant" text={run.text} streaming />}
+          <ReplyExtras tools={run.tools} meta={undefined} approvals={state.approvals} label={stepsLabel} details={details} />
+        </>
+      );
+    }
+    return (
+      <li
+        key={row.key}
+        ref={measureRow}
+        data-vkey={row.key}
+        className={className}
+        aria-posinset={index + 1}
+        aria-setsize={rows.length}
+      >
+        {body}
       </li>
     );
   };
-  // Each card sits right after the reply of the run that asked; the reply id is its runId.
-  // One flat list of rows, so a card moving from the live reply to the stored one keeps its state.
-  const shown = new Set<string>();
-  const rows: ReactNode[] = [];
-  for (const m of state.messages) {
-    rows.push(
-      <li key={m.id} className={`chat-row chat-row--${m.role}`}>
-        <Message role={m.role} text={m.text} />
-      </li>,
-    );
-    if (m.role !== 'assistant') continue;
-    for (const a of state.approvals) {
-      if (a.runId !== m.id) continue;
-      shown.add(a.approvalId);
-      rows.push(approvalRow(a));
-    }
-  }
-  if (state.run?.text) {
-    rows.push(
-      <li key="streaming" className="chat-row chat-row--assistant">
-        <Message role="assistant" text={state.run.text} streaming />
-      </li>,
-    );
-  }
-  for (const a of state.approvals) if (!shown.has(a.approvalId)) rows.push(approvalRow(a));
   const hintId = `${headingId}-hint`;
 
   return (
     <section className="card chat" aria-labelledby={headingId} aria-busy={state.load === 'loading' || running}>
       <header className="chat-head">
         <h2 id={headingId} className="title chat-title">
-          <bdi>{heading}</bdi>
+          {showHome && home ? (
+            home.title
+          ) : room && heading === t('chatNew') ? (
+            <BotTitle template={t('roomChatIn')} name={room.name} />
+          ) : bot && heading === t('chatNew') ? (
+            <BotTitle template={t('botChatWith')} name={bot.name} />
+          ) : (
+            <bdi>{heading}</bdi>
+          )}
         </h2>
         {threadId && onNewChat && (
           <button type="button" className="btn btn-ghost" onClick={onNewChat}>
             {t('chatNew')}
           </button>
         )}
+        {room && room.members.length > 0 && (
+          // The room's constellation: its members, the lead crowned. Said in words for everyone.
+          <div className="chat-room">
+            <RoomSky members={room.members} leadId={room.leadId} size="head" />
+            <p className="chat-room-members">
+              {fillTemplate(t('roomHeadMembers'), {
+                names: names(room.members.map((m) => m.id)),
+                lead: speakerOf(room.leadId)?.name ?? '',
+              })}
+            </p>
+          </div>
+        )}
       </header>
 
       {state.load === 'error' && (
-        <div role="alert" className="chat-alert">
-          <p className="sand">{t('chatLoadError')}</p>
-          <button type="button" className="btn btn-ghost" onClick={retry}>
-            {t('retry')}
-          </button>
+        <SuhailNote
+          action={
+            <button type="button" className="btn btn-ghost" onClick={retry}>
+              {t('retry')}
+            </button>
+          }
+        >
+          <p className="suhail-note-text">{t('chatLoadError')}</p>
+        </SuhailNote>
+      )}
+
+      {state.load === 'loading' && <Skeleton variant="thread" />}
+
+      {showHome && home?.body}
+      {state.load === 'ready' && rows.length === 0 && !showHome && <ChatEmpty onPick={pickStarter} />}
+
+      {rows.length > 0 && (
+        <div className="chat-log-wrap">
+          <ul
+            ref={attachLog}
+            className="chat-log"
+            aria-label={t('chatMessages')}
+            onScroll={onLogScroll}
+            onFocus={(e) => {
+              const key = (e.target as HTMLElement).closest<HTMLElement>('[data-vkey]')?.dataset.vkey ?? null;
+              if (key !== focusKey) setFocusKey(key);
+            }}
+            onBlur={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocusKey(null);
+            }}
+          >
+            {logPlan.map((p) =>
+              p.kind === 'gap' ? (
+                <li key={p.key} className="chat-spacer" aria-hidden="true" style={{ blockSize: p.size }} />
+              ) : (
+                renderRow(rows[p.index] as LogRow, p.index)
+              ),
+            )}
+          </ul>
+          {(state.history.loading || state.history.failed) && (
+            <div className="chat-older" aria-live="polite">
+              <p className="chat-older-text">{t(state.history.failed ? 'chatOlderFailed' : 'chatOlderLoading')}</p>
+              {state.history.failed && (
+                <button type="button" className="btn btn-ghost" onClick={() => loadOlder(true)}>
+                  {t('retry')}
+                </button>
+              )}
+            </div>
+          )}
+          {!logPinned && (
+            <button
+              type="button"
+              className="btn chat-jump"
+              onClick={() => {
+                logToEnd();
+                boxRef.current?.focus();
+              }}
+            >
+              <PixelIcon name="chevron" className="chat-jump-icon" />
+              {t('chatJumpLatest')}
+            </button>
+          )}
         </div>
       )}
 
-      {state.load === 'ready' && rows.length === 0 && (
-        <p className="muted chat-empty">{t('chatEmpty')}</p>
+      <div className="run-line" data-phase={phase?.kind ?? state.notice ?? undefined}>
+        {(phase || state.load === 'loading') && (
+          <Suhail state={phase?.kind === 'waiting' ? 'idle' : 'thinking'} scale={2} className="run-line-star" />
+        )}
+        <p role="status" className="run-line-text chat-notice">
+          {status}
+        </p>
+      </div>
+
+      {state.runError && (
+        <SuhailNote>
+          <p className="suhail-note-text">{t(RUN_ERROR_COPY[state.runError])}</p>
+          {state.runErrorKept && <p className="suhail-note-aside">{t('runErrKept')}</p>}
+        </SuhailNote>
       )}
 
-      {rows.length > 0 && (
-        <ul className="chat-log" aria-label={t('chatMessages')}>
-          {rows}
-        </ul>
+      {state.budget && !state.budget.cap && (
+        // P2-B5: the bot's daily budget, said calmly: what happened, when it resets, how to raise it.
+        <SuhailNote tone="notice">
+          <p className="suhail-note-text">
+            {fillTemplate(
+              t(
+                room && state.budget.botId
+                  ? state.budget.when === 'before'
+                    ? 'budgetReachedBeforeRoom'
+                    : 'budgetReachedDuringRoom'
+                  : state.budget.when === 'before'
+                    ? 'budgetReachedBefore'
+                    : 'budgetReachedDuring',
+              ),
+              { cap: formatUsd(state.budget.capUsd), name: speakerOf(state.budget.botId)?.name ?? t('roomSpeakerGone') },
+            )}
+          </p>
+        </SuhailNote>
       )}
 
-      <p role="status" className="muted small chat-notice">
-        {status}
-      </p>
+      {state.budget?.cap && capNote.ready && (
+        // P2-B7: the room's daily cap, in the same calm note, naming the room.
+        <SuhailNote tone="notice">
+          <p className="suhail-note-text">
+            {capNote.room !== null
+              ? fillTemplate(t(state.budget.when === 'before' ? 'roomCapReachedBefore' : 'roomCapReachedDuring'), {
+                  room: capNote.room,
+                  cap: formatUsd(state.budget.capUsd),
+                })
+              : fillTemplate(t(state.budget.when === 'before' ? 'capReachedBefore' : 'capReachedDuring'), {
+                  cap: formatUsd(state.budget.capUsd),
+                })}
+          </p>
+        </SuhailNote>
+      )}
+
+      {state.sendError === 'ROOM_EMPTY' && (
+        // P2-B2: every member left the room; nothing was sent and the prompt is back in the box.
+        <SuhailNote tone="notice">
+          <p className="suhail-note-text">{t('roomEmpty')}</p>
+        </SuhailNote>
+      )}
 
       {alert && (
         <p role="alert" className="sand chat-alert">
@@ -286,11 +799,27 @@ export function ChatView({ bridge, threadId, title, onThreadCreated, onActivity,
           rows={3}
           value={draft}
           aria-describedby={hintId}
-          onChange={(e) => setDraft(e.target.value)}
+          {...mentions.boxProps}
+          onChange={(e) => {
+            setDraft(e.target.value);
+            mentions.sync(e.target.value, e.target.selectionStart);
+            warmOnTyping();
+          }}
+          onSelect={(e) => mentions.sync(e.currentTarget.value, e.currentTarget.selectionStart)}
           onKeyDown={onKeyDown}
         />
+        {mentions.list}
         <div className="chat-actions">
           <p id={hintId} className="muted small">
+            {room && room.leadId && (
+              // P2-F2: where an untagged message goes, before it goes there.
+              <span className="room-hint">
+                <PixelIcon name="crown" scale={2} />
+                <span>
+                  <BotTitle template={t('roomComposerHint')} name={speakerOf(room.leadId)?.name ?? ''} />
+                </span>
+              </span>
+            )}
             {t('chatPromptHint')}
           </p>
           <button type="submit" className="btn btn-primary" aria-disabled={!canSend}>
@@ -300,4 +829,36 @@ export function ChatView({ bridge, threadId, title, onThreadCreated, onActivity,
       </form>
     </section>
   );
+}
+
+/**
+ * P2-B7: the name of the room whose cap a note is about (room.get). `ready` once main answered
+ * (or failed: the note then reads without a name); a routine cap has no room to name.
+ */
+function useCapRoomName(
+  bridge: MajarraBridge | null | undefined,
+  cap: { scope: 'room' | 'routine'; scopeId: string } | undefined,
+): { ready: boolean; room: string | null } {
+  const roomId = cap?.scope === 'room' ? cap.scopeId : null;
+  const [answer, setAnswer] = useState<{ roomId: string; name: string | null } | null>(null);
+  useEffect(() => {
+    if (roomId === null || !bridge) return;
+    let live = true;
+    void (async () => {
+      let name: string | null;
+      try {
+        const res = (await bridge.invoke('room.get', { roomId })) as { ok?: unknown; data?: unknown } | null;
+        name = res?.ok === true ? (readRoom(res.data)?.name ?? null) : null;
+      } catch {
+        name = null;
+      }
+      if (live) setAnswer({ roomId, name });
+    })();
+    return () => {
+      live = false;
+    };
+  }, [bridge, roomId]);
+  if (!cap) return { ready: false, room: null };
+  if (roomId === null || !bridge) return { ready: true, room: null };
+  return answer?.roomId === roomId ? { ready: true, room: answer.name } : { ready: false, room: null };
 }

@@ -4,14 +4,18 @@ import userEvent from '@testing-library/user-event';
 import { ChatView } from '../src/chat/ChatView';
 import type { ThreadSummary } from '../src/bridge';
 import { createMockBridge, SAMPLE_THREADS, type MockBridge } from '../src/mockBridge';
+import ar from '../src/i18n/ar.json';
 
 // P1-F2b: the approval card inside the chat view, wired to approval.decide.
 
 const THREAD = SAMPLE_THREADS[0] as ThreadSummary;
-const CARD = { name: 'البوت يستأذنك' };
+const CARD = { name: ar.approvalTitle };
 
 const emit = (bridge: MockBridge, event: Record<string, unknown>) =>
   act(() => bridge.emit({ threadId: THREAD.id, event: { runId: 'run-1', ...event } }));
+
+/** Let one animation frame run: streamed text is committed once per frame (P1.5-F1). */
+const nextFrame = () => act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
 
 async function waitingOnApproval(options: Parameters<typeof createMockBridge>[0] = {}) {
   const bridge = createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual', ...options });
@@ -47,7 +51,8 @@ describe('ChatView approvals (P1-F2b)', () => {
     expect(within(card).getByRole('region', { name: 'الخطوة' })).toHaveTextContent('dir');
     expect(within(card).getByText('يشغّل أمرًا على جهازك')).toHaveAttribute('data-risk', 'shell');
     expect(within(card).getByRole('button', { name: 'ارفض' })).toHaveFocus();
-    expect(screen.getByRole('status')).toHaveTextContent('البوت يكتب');
+    // UX-3: the run line says the bot is waiting on this card.
+    expect(screen.getByRole('status')).toHaveTextContent('البوت ينتظر موافقتك');
     expect(screen.getByRole('button', { name: 'أرسل' })).toHaveAttribute('aria-disabled', 'true');
   });
 
@@ -90,7 +95,7 @@ describe('ChatView approvals (P1-F2b)', () => {
   it('when the decision does not go through, says so and lets the person decide again', async () => {
     const { bridge, user } = await waitingOnApproval({ fail: { 'approval.decide': 'UNAVAILABLE' } });
     await user.click(screen.getByRole('button', { name: 'ارفض' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('ما وصل قرارك. حاول مرة ثانية.');
+    expect(await screen.findByRole('alert')).toHaveTextContent(ar.approvalSendFailed);
     const deny = screen.getByRole('button', { name: 'ارفض' });
     expect(deny).not.toHaveAttribute('aria-disabled');
     expect(deny).toHaveFocus();
@@ -108,10 +113,11 @@ describe('ChatView approvals (P1-F2b)', () => {
   it('locks the card as expired when the run goes past the gate without a decision', async () => {
     const { bridge } = await waitingOnApproval();
     emit(bridge, { type: 'text_delta', seq: 2, text: 'لم يُنفَّذ الأمر.' });
+    await nextFrame();
     const card = screen.getByRole('region', CARD);
     expect(card).toHaveAttribute('data-decision', 'expired');
     expect(within(card).getByRole('button', { name: 'ارفض' })).toHaveAttribute('aria-disabled', 'true');
-    expect(within(card).getByText('انتهى انتظار هذه الخطوة ولم تُنفَّذ.')).toBeInTheDocument();
+    expect(within(card).getByText(ar.approvalExpired)).toBeInTheDocument();
   });
 
   it('keeps earlier cards when the next prompt goes out', async () => {

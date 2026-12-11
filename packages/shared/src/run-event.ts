@@ -9,6 +9,8 @@ import type { IpcIssue } from './ipc.js';
 export const runEventPayloadSchema = z.strictObject({
   threadId: z.uuid(),
   event: engineEventSchema,
+  /** The room member whose run this is (P2-B2); absent outside rooms. */
+  botId: z.string().min(1).max(128).optional(),
 });
 
 export type RunEventPayload = z.output<typeof runEventPayloadSchema>;

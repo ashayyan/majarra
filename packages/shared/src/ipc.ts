@@ -1,6 +1,15 @@
 import { z } from 'zod';
 import { MAX_CLIPBOARD_TEXT, type IpcChannelName } from './channels.js';
+import { auditRequestSchemas } from './audit.js';
+import { memoryRequestSchemas } from './memory.js';
+import { botRequestSchemas } from './bot.js';
+import { roomRequestSchemas } from './room.js';
+import { routineRequestSchemas } from './routine.js';
+import { secretRequestSchemas } from './secret.js';
+import { localeSchema, onboardingStateSchema } from './settings.js';
+import { usageRequestSchemas } from './usage.js';
 import type { IpcResponses } from './thread.js';
+import { THREAD_PAGE_MAX } from './tool.js';
 
 /** Upper bounds keep a misbehaving renderer from pushing huge payloads into main. */
 const MAX_TITLE = 200;
@@ -20,8 +29,20 @@ export const ipcRequestSchemas = {
   // No arguments: main decides which CLI to probe, so the renderer can never name a program.
   'engine.detect': z.strictObject({}),
   'thread.list': z.strictObject({}),
-  'thread.create': z.strictObject({ title: z.string().trim().min(1).max(MAX_TITLE) }),
-  'thread.get': z.strictObject({ threadId }),
+  // A thread may belong to a bot (P2-B1): its turns carry that bot's role prompt and model. Or to
+  // a room (P2-B2): each message goes to the members it @mentions, else to the room's lead.
+  'thread.create': z
+    .strictObject({ title: z.string().trim().min(1).max(MAX_TITLE), botId: z.uuid().optional(), roomId: z.uuid().optional() })
+    .refine((t) => t.botId === undefined || t.roomId === undefined, { message: 'A thread has a bot or a room, not both' }),
+  // One bounded page of history (P1.5-F2): the newest `limit` messages, or those just before the
+  // `before` message. A cursor needs a page size. Without either, the whole thread (main's callers).
+  'thread.get': z
+    .strictObject({
+      threadId,
+      limit: z.int().min(1).max(THREAD_PAGE_MAX).optional(),
+      before: z.uuid().optional(),
+    })
+    .refine((p) => p.before === undefined || p.limit !== undefined, { message: 'A cursor needs a page size' }),
   'thread.send': z.strictObject({
     threadId,
     // Must contain something besides whitespace; the text itself is kept as typed.
@@ -32,6 +53,42 @@ export const ipcRequestSchemas = {
     approvalId: z.string().min(1).max(MAX_ID),
     decision: z.enum(['approve', 'deny']),
   }),
+  // UI language (D21). Main answers with the saved choice, or the Windows language on first run.
+  'settings.getLocale': z.strictObject({}),
+  'settings.setLocale': z.strictObject({ locale: localeSchema }),
+  // First-run onboarding (P5-F2): where the person is, and whether it is finished or skipped.
+  'settings.getOnboarding': z.strictObject({}),
+  'settings.setOnboarding': onboardingStateSchema,
+  // The renderer painted a run's first text (P1.5-B5). Main stamps the time on its own clock.
+  'run.reportPaint': z.strictObject({ runId: z.string().min(1).max(MAX_ID) }),
+  // Start the thread's engine process ahead of its next message (P1.5-B4). Only the thread id:
+  // main picks the config, and nothing here can carry a prompt.
+  'engine.prewarm': z.strictObject({ threadId }),
+  // The thread's approvals still waiting on the person (P1-B9), so the chat view can show their
+  // cards again after a thread switch or reload. Only the thread id.
+  'approval.listPending': z.strictObject({ threadId }),
+  // An opened tool row's full input (P1.5-F2). Only the tool run id from the history page.
+  'tool.get': z.strictObject({ toolRunId: z.uuid() }),
+  // Kill switch (P1-B7): stop every run, background job and engine process. No arguments.
+  'run.stopAll': z.strictObject({}),
+  // Esc in a thread (P1-B7): cancel that thread's running turn. The renderer knows the thread,
+  // not always the run (a reply may not have streamed its first event yet).
+  'run.cancel': z.strictObject({ threadId }),
+  // Secret store (P0-B5): save, delete, list and check by label. Nothing reads a value back over
+  // IPC; secret.put's value is never logged (issues carry paths and codes only).
+  ...secretRequestSchemas,
+  // Usage ledger (P1-B5): today's totals, per-run usage of a thread, and a per-day series.
+  ...usageRequestSchemas,
+  // Memory (P2-B3): list, add, edit (supersede) and forget facts, per user or bot scope.
+  ...memoryRequestSchemas,
+  // Bots (P2-B1): list, get, create, update and delete (archive when the bot has history).
+  ...botRequestSchemas,
+  // Rooms (P2-B2): list, get, create, update (name, members, lead) and delete.
+  ...roomRequestSchemas,
+  // Audit log (P4-B3): read-only pages, newest first. Nothing over IPC writes or deletes an entry.
+  ...auditRequestSchemas,
+  // Routines (P5-B1): CRUD, run now, and one-sentence schedule parsing (Arabic or English).
+  ...routineRequestSchemas,
 } as const satisfies Record<IpcChannelName, z.ZodType>;
 
 // Fails to compile if a schema exists for a name that channels.ts does not list.

@@ -5,6 +5,8 @@ import {
   type ClaudeCommand,
   type EngineAdapter,
   type EngineRunRequest,
+  type EngineWarmRequest,
+  type TelemetrySink,
 } from '@majarra/core';
 import type { EngineDetectResult, EngineEvent, EngineInput } from '@majarra/shared';
 
@@ -18,15 +20,20 @@ export interface ClaudeEngineOptions {
   readonly mcpConfig: string;
   readonly cwd?: string;
   readonly detect?: () => Promise<EngineDetectResult>;
+  /** Loopback OTLP receiver (P0-B6): each CLI process reports its cost and tokens there. */
+  readonly telemetry?: TelemetrySink;
 }
 
 /**
  * The real engine for shipped builds (P1-B6b): the user's own signed-in Claude Code CLI,
  * found at run time. With no CLI the run ends with one ENGINE_CRASHED error instead of throwing.
+ * Each thread keeps one warm CLI process between messages (P1.5-B1); closeAll ends them all.
  */
 export function createClaudeEngine(options: ClaudeEngineOptions): EngineAdapter {
   let cached: { key: string; adapter: ClaudeAdapter } | null = null;
   const live = new Map<string, ClaudeAdapter>();
+  /** Every adapter made so far: one whose CLI path changed may still hold warm sessions. */
+  const made = new Set<ClaudeAdapter>();
 
   const adapterFor = (cmd: ClaudeCommand): ClaudeAdapter => {
     const key = JSON.stringify([cmd.command, cmd.prefixArgs]);
@@ -39,8 +46,10 @@ export function createClaudeEngine(options: ClaudeEngineOptions): EngineAdapter 
           mcpConfig: options.mcpConfig,
           tools: CLAUDE_TOOLS,
           ...(options.cwd !== undefined && { cwd: options.cwd }),
+          ...(options.telemetry !== undefined && { telemetry: options.telemetry }),
         }),
       };
+      made.add(cached.adapter);
     }
     return cached.adapter;
   };
@@ -75,6 +84,80 @@ export function createClaudeEngine(options: ClaudeEngineOptions): EngineAdapter 
       const adapter = live.get(runId);
       if (!adapter) return Promise.reject(new EngineInputError('UNKNOWN_RUN', 'No live run with that id'));
       return adapter.send(runId, input);
+    },
+    // Starts the thread's CLI ahead of its next message (P1.5-B4); no CLI installed: nothing to warm.
+    async prewarm(request: EngineWarmRequest): Promise<boolean> {
+      const cmd = options.resolve();
+      return cmd === null ? false : adapterFor(cmd).prewarm(request);
+    },
+    // Kill switch / app quit: every warm Claude process ends, with its process tree (ADR 0001).
+    async closeAll(): Promise<void> {
+      await Promise.all([...made].map((a) => a.closeAll()));
+    },
+  };
+}
+
+/** Small model for background jobs (P1.5-B6): titles now, summaries and memory later. */
+export const BACKGROUND_CLAUDE_MODEL = 'haiku';
+/** `--max-budget-usd` for one background job; the daily cap is kept by our own ledger. */
+export const BACKGROUND_CLAUDE_MAX_BUDGET_USD = 0.01;
+/** No MCP servers at all for background jobs: with --strict-mcp-config, not even the user's. */
+const NO_MCP = '{"mcpServers":{}}';
+
+export interface BackgroundClaudeEngineOptions {
+  /** Finds the user's CLI; called per job. */
+  readonly resolve: () => ClaudeCommand | null;
+  readonly cwd?: string;
+}
+
+/**
+ * The engine for background jobs (P1.5-B6): every job is its own one-shot Claude Code process
+ * on a small model, with no tools, no MCP servers and a short budget. It never touches a
+ * thread's warm process, so the thread's context and prompt cache stay as they were. The
+ * process ends with the job; closeAll (kill switch / quit) ends a running one.
+ */
+export function createBackgroundClaudeEngine(options: BackgroundClaudeEngineOptions): EngineAdapter {
+  const live = new Set<ClaudeAdapter>();
+
+  async function* run(request: EngineRunRequest, signal: AbortSignal): AsyncGenerator<EngineEvent> {
+    const cmd = options.resolve();
+    if (cmd === null) {
+      yield {
+        type: 'error',
+        runId: request.runId,
+        seq: 0,
+        code: 'ENGINE_CRASHED',
+        message: 'Claude Code is not installed',
+        retryable: false,
+      };
+      return;
+    }
+    const adapter = new ClaudeAdapter({
+      command: cmd.command,
+      commandPrefixArgs: cmd.prefixArgs,
+      mcpConfig: NO_MCP,
+      tools: [],
+      model: BACKGROUND_CLAUDE_MODEL,
+      maxBudgetUsd: BACKGROUND_CLAUDE_MAX_BUDGET_USD,
+      ...(options.cwd !== undefined && { cwd: options.cwd }),
+    });
+    live.add(adapter);
+    try {
+      yield* adapter.start(request, signal);
+    } finally {
+      live.delete(adapter);
+      await adapter.closeAll();
+    }
+  }
+
+  return {
+    id: 'claude',
+    detect: () => detectInstalledClaude(),
+    start: (request, signal) => run(request, signal),
+    // Background jobs have no tools, so there is never an approval to answer.
+    send: () => Promise.reject(new EngineInputError('UNSUPPORTED', 'Background jobs take no input')),
+    async closeAll(): Promise<void> {
+      await Promise.all([...live].map((a) => a.closeAll()));
     },
   };
 }

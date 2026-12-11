@@ -1,0 +1,456 @@
+/* P5-F2 first-run welcome: the whole window is the night sky. Suhail climbs one waypoint per
+   step over the dunes, so the sky is the progress bar; the words sit beside it. Gold is the one
+   accent. Motion is stepped and stops under reduced motion. Logical sides only. */
+
+/* ---------- Layer: under the bot editor and memory sheets (z-index 20), over the shell ---------- */
+
+.onb-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 15;
+}
+
+.onb {
+  display: flex;
+  flex-direction: column;
+  block-size: 100%;
+  background: var(--night);
+  color: var(--canopus);
+  overflow: hidden;
+}
+
+/* ---------- Top bar: who is speaking, the language, and the way out ---------- */
+
+.onb-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-3);
+  padding-block: var(--s-3);
+  padding-inline: var(--s-5);
+  border-block-end: var(--border-card) solid var(--raised);
+}
+
+.onb-hello {
+  margin: 0;
+  margin-inline-end: auto;
+  font: 700 16px/1.4 var(--f-display);
+  color: var(--sand);
+}
+
+.onb-bar .lang-switch {
+  display: flex;
+  gap: var(--s-2);
+}
+
+.onb-ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-3) var(--s-5);
+  padding-block: var(--s-3);
+  padding-inline: var(--s-5);
+  background: var(--raised);
+  border-block-end: var(--border-card) solid var(--gold);
+}
+
+.onb-ask p {
+  margin: 0;
+  max-inline-size: 60ch;
+}
+
+/* ---------- Body: sky on the inline-end side, words on the inline-start side ---------- */
+
+.onb-body {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 36%);
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-areas: 'step sky';
+  min-block-size: 0;
+}
+
+.onb-step {
+  grid-area: step;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+  min-block-size: 0;
+  overflow-y: auto;
+  /* No bottom padding: the sticky nav below brings its own, so it sits on the window's edge. */
+  padding-block: var(--s-6) 0;
+  padding-inline: var(--s-7) var(--s-6);
+}
+
+/* The words keep a readable measure and sit in the middle of the column's height when they
+   fit; auto margins (not centring) keep the top reachable when a step is taller than the window. */
+.onb-step > * {
+  max-inline-size: 64ch;
+}
+
+.onb-step > :first-child {
+  margin-block-start: auto;
+}
+
+.onb-step > :last-child {
+  margin-block-end: auto;
+}
+
+.onb-progress {
+  margin: 0;
+  font: 600 14px/1.4 var(--f-body);
+  font-variant-numeric: tabular-nums;
+  color: var(--gold);
+}
+
+/* Display type: Readex 36/700 with the brand's 4px hard pixel shadow. */
+.onb-title {
+  margin: 0;
+  font: 700 36px/1.3 var(--f-display);
+  text-shadow: 4px 4px 0 var(--raised);
+}
+
+/* The heading takes focus only so a screen reader starts there; it is not a control, so no ring. */
+.onb-title:focus {
+  outline: none;
+}
+
+.onb-lead {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.75;
+}
+
+.onb-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-3);
+}
+
+/* The way forward comes first in reading order; Back sits after it. In the wide layout the
+   buttons stay in view at the foot of the column while a long step scrolls under them. */
+.onb-nav {
+  position: sticky;
+  inset-block-end: 0;
+  margin-block-start: var(--s-3);
+  padding-block: var(--s-3) var(--s-5);
+  background: var(--night);
+}
+
+.onb-skip:focus-visible,
+.onb-rename:focus-visible,
+.onb-memory:focus-visible,
+.onb .lang-switch .btn:focus-visible {
+  outline: var(--focus-width) solid var(--gold);
+  outline-offset: 2px;
+}
+
+/* ---------- The sky: waypoints, Suhail, dunes ---------- */
+
+.onb-sky {
+  grid-area: sky;
+  position: relative;
+  overflow: hidden;
+  container-type: size;
+  min-block-size: 360px;
+  background: var(--surface);
+  border-inline-start: var(--border-card) solid var(--raised);
+  /* One waypoint every 18% of the sky's height, the first just over the dunes. */
+  --gap: 18cqh;
+  --base: 60px;
+}
+
+.onb-path {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The navigator's line Suhail climbs: a dotted pixel thread, gold where it has been. */
+.onb-path::before {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: calc(var(--base) + 42px);
+  block-size: calc(3 * var(--gap));
+  margin-inline: auto;
+  inline-size: 4px;
+  background: repeating-linear-gradient(to top, var(--line) 0 4px, transparent 4px 12px);
+}
+
+.onb-mark {
+  position: absolute;
+  inset-inline: 0;
+  margin-inline: auto;
+  inline-size: 12px;
+  block-size: 12px;
+  border: 4px solid var(--line);
+  background: var(--surface);
+}
+
+/* Each waypoint's centre is 42px over --base: the centre of Suhail's 84px box. */
+.onb-mark:nth-child(1) { inset-block-end: calc(var(--base) + 36px); }
+.onb-mark:nth-child(2) { inset-block-end: calc(var(--base) + 36px + var(--gap)); }
+.onb-mark:nth-child(3) { inset-block-end: calc(var(--base) + 36px + 2 * var(--gap)); }
+.onb-mark:nth-child(4) { inset-block-end: calc(var(--base) + 36px + 3 * var(--gap)); }
+
+.onb-mark[data-state='past'] {
+  border-color: var(--gold);
+  background: var(--gold);
+}
+
+.onb-mark[data-state='here'] {
+  visibility: hidden;
+}
+
+/* Suhail sits on the current waypoint; between steps it climbs in four whole steps. */
+.onb-star {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: var(--base);
+  display: flex;
+  justify-content: center;
+  transform: translateY(calc(var(--at) * -1 * var(--gap)));
+  transition: transform 480ms steps(4, end);
+}
+
+/* Step 1: Suhail rises from behind the dunes to the first waypoint, in six whole steps. */
+.onb-star--rise .onb-riser {
+  animation: onb-rise 960ms steps(6, end) both;
+}
+
+/* A fixed 84px box (the thinking halo's size), so Suhail's centre stays on the waypoint in both states. */
+.onb-riser {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 84px;
+  block-size: 84px;
+}
+
+@keyframes onb-rise {
+  from {
+    transform: translateY(96px);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+.onb-dunes {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 0;
+}
+
+.onb-sky .sprite-dunes {
+  display: block;
+}
+
+.onb[data-motion='still'] .onb-star,
+.onb[data-motion='still'] .onb-star--rise .onb-riser {
+  animation: none;
+  transition: none;
+}
+
+/* ---------- Step 2: the connect card ---------- */
+
+.onb-engine .engine-connect {
+  margin: 0;
+}
+
+.onb-ok {
+  margin: 0;
+  color: var(--oasis);
+  font-weight: 600;
+}
+
+/* ---------- Step 3: planets in a row, the room's constellation, the privacy line ---------- */
+
+.onb-team {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.onb-bot {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s-3);
+  padding: var(--s-2) var(--s-3);
+  background: var(--surface);
+  border: 2px solid var(--raised);
+}
+
+.onb-bot-text {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+
+.onb-bot-name {
+  font: 700 16px/1.4 var(--f-display);
+}
+
+.onb-bot-role {
+  overflow-wrap: anywhere;
+}
+
+.onb-room {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+.onb-room-name {
+  color: var(--canopus);
+  font-weight: 600;
+}
+
+.onb-privacy {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  padding-block: var(--s-3);
+  padding-inline: var(--s-4);
+  border-inline-start: var(--border-card) solid var(--gold);
+  background: var(--surface);
+}
+
+.onb-privacy-title {
+  margin: 0;
+  font: 700 16px/1.4 var(--f-display);
+}
+
+.onb-memory {
+  align-self: flex-start;
+}
+
+/* ---------- Step 4: the suggestion, set like a message waiting to be sent ---------- */
+
+.onb-starter {
+  margin: 0;
+  padding: var(--s-4);
+  font-size: 18px;
+  background: var(--surface);
+  border: 2px solid var(--muted);
+  box-shadow: inset 0 -4px 0 0 var(--gold);
+}
+
+/* ---------- The palette row's icon: Suhail's star, as the memory row draws it ---------- */
+
+.palette-icon[data-icon='welcome'] {
+  background-image:
+    linear-gradient(currentColor, currentColor), linear-gradient(currentColor, currentColor);
+  background-size:
+    2px 16px,
+    16px 2px;
+  background-position: center;
+}
+
+/* ---------- Narrow windows: the sky becomes a strip above the words, Suhail walks along it ---------- */
+
+@media (max-width: 720px) {
+  .onb {
+    overflow-y: auto;
+    /* A scrollbar sits on the inline-end in LTR and the inline-start in RTL; reserving its room
+       on both edges keeps the content's two inline margins equal in both directions. */
+    scrollbar-gutter: stable both-edges;
+  }
+
+  .onb-body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    grid-template-areas:
+      'sky'
+      'step';
+  }
+
+  .onb-sky {
+    min-block-size: 0;
+    block-size: 136px;
+    border-inline-start: 0;
+    border-block-end: var(--border-card) solid var(--raised);
+    --base: 28px;
+    --gap: 20cqw;
+    --flow: 1;
+  }
+
+  [dir='rtl'] .onb-sky {
+    --flow: -1;
+  }
+
+  .onb-path::before {
+    inset-block-end: calc(var(--base) + 40px);
+    inset-inline-start: calc(12% + 42px);
+    inset-inline-end: auto;
+    margin-inline: 0;
+    block-size: 4px;
+    inline-size: calc(3 * var(--gap));
+    background: repeating-linear-gradient(to right, var(--line) 0 4px, transparent 4px 12px);
+  }
+
+  .onb-mark,
+  .onb-mark:nth-child(n) {
+    inset-inline-end: auto;
+    margin-inline: 0;
+    inset-block-end: calc(var(--base) + 36px);
+  }
+
+  .onb-mark:nth-child(1) { inset-inline-start: calc(12% + 36px); }
+  .onb-mark:nth-child(2) { inset-inline-start: calc(12% + 36px + var(--gap)); }
+  .onb-mark:nth-child(3) { inset-inline-start: calc(12% + 36px + 2 * var(--gap)); }
+  .onb-mark:nth-child(4) { inset-inline-start: calc(12% + 36px + 3 * var(--gap)); }
+
+  .onb-star {
+    justify-content: flex-start;
+    padding-inline-start: 12%;
+    /* The one physical move: along the reading direction, mirrored by --flow in RTL. */
+    transform: translateX(calc(var(--at) * var(--gap) * var(--flow)));
+  }
+
+  .onb-step {
+    overflow-y: visible;
+    padding-block: var(--s-5) var(--s-6);
+    padding-inline: var(--s-4);
+  }
+
+  .onb-step > :first-child {
+    margin-block-start: 0;
+  }
+
+  .onb-step > :last-child {
+    margin-block-end: 0;
+  }
+
+  .onb-title {
+    font-size: 28px;
+  }
+
+  .onb-bar {
+    padding-inline: var(--s-4);
+  }
+
+  .onb-nav {
+    position: static;
+    padding-block: 0;
+  }
+
+  .onb-nav .btn {
+    flex: 1 1 auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .onb-star,
+  .onb-star--rise .onb-riser {
+    animation: none;
+    transition: none;
+  }
+}

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import { I18nProvider } from '../src/i18n';
 import { formatKpi, KpiNumber } from '../src/KpiNumber';
+import ar from '../src/i18n/ar.json';
 
 describe('formatKpi', () => {
   it('uses Latin digits in Arabic, because Jersey 10 has no Arabic-Indic digits', () => {
@@ -43,6 +44,6 @@ describe('KpiNumber', () => {
     );
     const group = screen.getByRole('group', { name: 'رسائل اليوم' });
     expect(group).not.toHaveTextContent('NaN');
-    expect(within(group).getByLabelText('لا توجد قيمة')).toBeInTheDocument();
+    expect(within(group).getByLabelText(ar.kpiNoValue)).toBeInTheDocument();
   });
 });

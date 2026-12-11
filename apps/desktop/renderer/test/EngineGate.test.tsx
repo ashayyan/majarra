@@ -7,6 +7,7 @@ import { EngineGate } from '../src/engines/EngineGate';
 import { ENGINES } from '../src/engines/detect';
 import { BRIDGE_CHANNELS, type MajarraBridge } from '../src/bridge';
 import { createMockBridge } from '../src/mockBridge';
+import ar from '../src/i18n/ar.json';
 
 const claude = ENGINES.claude;
 
@@ -41,8 +42,8 @@ describe('EngineGate (P1-F4b)', () => {
   });
 
   it.each([
-    ['signed_out', 'مثبّت، لكنك ما سجّلت دخولك فيه بعد.'],
-    ['unsupported_version', 'نسختك قديمة وما تشتغل مع مجرة.'],
+    ['signed_out', ar.engineSignedOut],
+    ['unsupported_version', ar.engineOldVersion],
   ] as const)('%s: shows the card with what to do', async (state, text) => {
     renderGate(createMockBridge({ detect: { state, version: '0.9.0' } }));
     expect(await screen.findByText(text)).toBeInTheDocument();
@@ -53,15 +54,15 @@ describe('EngineGate (P1-F4b)', () => {
     const answers = [{ state: 'signed_out' }, { state: 'ready' }];
     const invoke = vi.fn(async () => ({ ok: true, data: answers.shift() }));
     const { user } = renderGate({ channels: BRIDGE_CHANNELS, invoke });
-    await user.click(await screen.findByRole('button', { name: 'تحقّق مرة ثانية' }));
+    await user.click(await screen.findByRole('button', { name: ar.engineRecheck }));
     await waitFor(() => expect(screen.queryByRole('region', { name: 'Claude Code' })).toBeNull());
     expect(invoke).toHaveBeenCalledTimes(2);
   });
 
   it('shows a retry when the check fails', async () => {
     renderGate(createMockBridge({ fail: { 'engine.detect': 'NOT_IMPLEMENTED' } }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('ما قدرنا نتحقّق من البرنامج.');
-    expect(screen.getByRole('button', { name: 'تحقّق مرة ثانية' })).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent(ar.engineCheckFailed);
+    expect(screen.getByRole('button', { name: ar.engineRecheck })).toBeInTheDocument();
   });
 
   it('opens the install page through the preload, not a new window', async () => {
@@ -100,7 +101,7 @@ describe('EngineGate (P1-F4b)', () => {
     const { user } = renderGate({ channels: BRIDGE_CHANNELS, invoke, openExternal });
     await user.click(await screen.findByRole('link', { name: /افتح صفحة التثبيت/ }));
     expect(openExternal).toHaveBeenCalledWith(claude.installUrl);
-    expect(await screen.findByText('ما قدرنا نفتح المتصفح. انسخ الرابط وافتحه بنفسك:')).toBeInTheDocument();
+    expect(await screen.findByText(ar.engineOpenFailed)).toBeInTheDocument();
     const url = screen.getByText(claude.installUrl);
     expect(url.tagName).toBe('CODE');
     expect(url).toHaveAttribute('dir', 'ltr');
@@ -124,7 +125,7 @@ describe('App with the engine gate', () => {
       </I18nProvider>,
     );
     const main = screen.getByRole('main');
-    expect(await screen.findByText('مثبّت، لكنك ما سجّلت دخولك فيه بعد.')).toBeInTheDocument();
+    expect(await screen.findByText(ar.engineSignedOut)).toBeInTheDocument();
     expect(main).toContainElement(screen.getByRole('region', { name: 'Claude Code' }));
     expect(main).toContainElement(screen.getByRole('textbox'));
   });

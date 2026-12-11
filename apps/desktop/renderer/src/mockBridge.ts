@@ -1,5 +1,53 @@
-import { BRIDGE_CHANNELS, type BridgeChannel, type MajarraBridge, type ThreadSummary } from './bridge';
+import {
+  APPROVAL_LEVELS,
+  AUDIT_KINDS,
+  AUDIT_LIST_MAX,
+  BOT_AVATARS,
+  BOT_NAME_MAX,
+  BOT_ROLE_PROMPT_MAX,
+  BOT_TONES,
+  BRIDGE_CHANNELS,
+  MAX_BOTS,
+  MAX_ROOM_MEMBERS,
+  MAX_SECRET_VALUE_BYTES,
+  MAX_ROUTINES,
+  MEMORY_TEXT_MAX,
+  ONBOARDING_STEPS,
+  ROOM_CAP_MAX_USD,
+  ROOM_NAME_MAX,
+  ROUTINE_CAP_MAX_USD,
+  ROUTINE_CATCH_UP,
+  ROUTINE_INTERVAL_MAX_MINUTES,
+  ROUTINE_INTERVAL_MIN_MINUTES,
+  ROUTINE_NAME_MAX,
+  ROUTINE_PROMPT_MAX,
+  ROUTINE_THREAD_MODES,
+  SCHEDULE_PREVIEW_RUNS,
+  SCHEDULE_TEXT_MAX,
+  WORK_WEEKS,
+  SECRET_LABEL_PATTERN,
+  THREAD_PAGE_MAX,
+  type AuditEntry,
+  type AuditKind,
+  type BotSummary,
+  type BridgeChannel,
+  type MajarraBridge,
+  type MemoryFact,
+  type OnboardingState,
+  type PendingApproval,
+  type RoomSummary,
+  type RoutineSchedule,
+  type RoutineSummary,
+  type ThreadSummary,
+} from './bridge';
 import type { EngineDetectResult } from './engines/detect';
+import { toolTarget } from './chat/tools';
+import type { Locale } from './i18n/locales';
+import type { BotView, GalaxyView, RoomView } from './galaxy/model';
+import type { SampleUsage } from './usage/sampleUsage';
+import { routeRoomMessage } from './rooms/mentions';
+import { describeSchedule, nextRuns, parseCron } from './mock/scheduleMirror';
+import { isIntervalMinutes, isTimeZone, systemTimeZone } from './routines/schedule';
 
 /** Sample data for tests and the plain Vite dev page. Mixed Arabic and English titles on purpose. */
 export const SAMPLE_THREADS: readonly ThreadSummary[] = Object.freeze([
@@ -23,27 +71,409 @@ export const SAMPLE_THREADS: readonly ThreadSummary[] = Object.freeze([
   },
 ]);
 
+/**
+ * The dev galaxy's bots (P2-B1), as bot.list answers them: the starter team (P2-B6) with mixed
+ * Arabic and English names, in brand planet order. SAMPLE_GALAXY draws the same bots.
+ */
+export const SAMPLE_BOTS: readonly BotSummary[] = Object.freeze([
+  {
+    id: '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1a01',
+    name: 'General',
+    avatar: 'sky',
+    rolePrompt: "You are General, the person's all-round assistant in Majarra.",
+    engine: 'claude',
+    model: null,
+    approvalLevel: 'ask_risky',
+    budgetDaily: null,
+    tone: null,
+    createdAt: '2026-12-08T09:00:00.000Z',
+    updatedAt: '2026-12-08T09:00:00.000Z',
+  },
+  {
+    id: '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1a02',
+    name: 'الباحث',
+    avatar: 'oasis',
+    rolePrompt: 'أنت «الباحث». ابحث عن المعلومات وتحقّق منها ولخّصها.',
+    engine: 'claude',
+    model: null,
+    approvalLevel: 'ask_risky',
+    budgetDaily: 2,
+    tone: 'khaleeji',
+    createdAt: '2026-12-08T09:00:01.000Z',
+    updatedAt: '2026-12-08T09:00:01.000Z',
+  },
+  {
+    id: '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1a03',
+    name: 'Computer operator',
+    avatar: 'rose',
+    rolePrompt: "You are Computer operator. You carry out tasks on the person's computer step by step.",
+    engine: 'claude',
+    model: null,
+    approvalLevel: 'ask_always',
+    budgetDaily: null,
+    tone: null,
+    createdAt: '2026-12-08T09:00:02.000Z',
+    updatedAt: '2026-12-08T09:00:02.000Z',
+  },
+] satisfies BotSummary[]);
+
+/**
+ * The dev galaxy's room (P2-B2), as room.list answers it: the starter team's room with all three
+ * bots, General as lead (an untagged message goes to it).
+ */
+export const SAMPLE_ROOMS: readonly RoomSummary[] = Object.freeze([
+  {
+    id: '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1b01',
+    name: 'فريق البداية',
+    memberIds: SAMPLE_BOTS.map((b) => b.id),
+    leadBotId: SAMPLE_BOTS[0]?.id ?? null,
+    capDaily: null,
+    createdAt: '2026-12-08T09:00:03.000Z',
+    updatedAt: '2026-12-08T09:00:03.000Z',
+  },
+] satisfies RoomSummary[]);
+
+/**
+ * The dev page's routines (P5-F4), as routine.list answers them: a morning summary to الباحث, a
+ * weekly report to the starter room whose last run failed, and a paused hourly check. Their next
+ * times are filled in from now when the mock starts. Names are user data, mixed on purpose.
+ */
+export const SAMPLE_ROUTINES: readonly RoutineSummary[] = Object.freeze([
+  {
+    id: '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1c01',
+    name: 'ملخص الصباح',
+    botId: '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1a02',
+    roomId: null,
+    prompt: 'لخّص لي أهم أخبار التقنية اليوم في خمس نقاط.',
+    schedule: { kind: 'cron', expr: '0 9 * * *' },
+    timezone: 'Asia/Riyadh',
+    enabled: true,
+    capDaily: 0.5,
+    catchUp: 'run_once',
+    threadMode: 'same',
+    threadId: null,
+    lastRunAt: '2026-12-10T06:00:00.000Z',
+    lastStatus: 'done',
+    nextRunAt: null,
+    createdAt: '2026-12-08T09:00:04.000Z',
+    updatedAt: '2026-12-08T09:00:04.000Z',
+  },
+  {
+    id: '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1c02',
+    name: 'Weekly launch report',
+    botId: null,
+    roomId: '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1b01',
+    prompt: 'Where are we on the launch? One paragraph each.',
+    schedule: { kind: 'cron', expr: '30 16 * * 4' },
+    timezone: 'Asia/Riyadh',
+    enabled: true,
+    capDaily: null,
+    catchUp: 'skip',
+    threadMode: 'new',
+    threadId: null,
+    lastRunAt: '2026-12-04T13:30:00.000Z',
+    lastStatus: 'error',
+    nextRunAt: null,
+    createdAt: '2026-12-08T09:00:05.000Z',
+    updatedAt: '2026-12-08T09:00:05.000Z',
+  },
+  {
+    id: '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1c03',
+    name: 'فحص الخوادم',
+    botId: '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1a03',
+    roomId: null,
+    prompt: 'Check the build server and tell me only if something is down.',
+    schedule: { kind: 'interval', minutes: 60 },
+    timezone: 'Asia/Riyadh',
+    enabled: false,
+    capDaily: null,
+    catchUp: 'skip',
+    threadMode: 'same',
+    threadId: null,
+    lastRunAt: null,
+    lastStatus: null,
+    nextRunAt: null,
+    createdAt: '2026-12-08T09:00:06.000Z',
+    updatedAt: '2026-12-08T09:00:06.000Z',
+  },
+] satisfies RoutineSummary[]);
+
+/** A chat in the starter room (P2-F2 dev page): two members answered in turn, each reply tagged. */
+export const SAMPLE_ROOM_THREAD: ThreadSummary = Object.freeze({
+  id: '3f1c2a8e-6b1d-4c1e-9f3a-1a2b3c4d5e04',
+  title: 'خطة الأسبوع مع الفريق',
+  createdAt: '2026-12-10T07:00:00.000Z',
+  updatedAt: '2026-12-10T07:05:00.000Z',
+  roomId: '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1b01',
+});
+
+export const SAMPLE_ROOM_MESSAGES = Object.freeze([
+  { role: 'user' as const, text: '@الباحث ابحث عن أفضل وقت للإطلاق، و @General رتّب الخطة.' },
+  {
+    role: 'assistant' as const,
+    text: 'وجدت ثلاث دراسات: منتصف الأسبوع صباحًا يعطي أعلى تفاعل في الخليج.',
+    botId: '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1a02',
+  },
+  {
+    role: 'assistant' as const,
+    text: 'Plan: ship on Tuesday 9:00 Riyadh time, announce at 10:00, review numbers on Thursday.',
+    botId: '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1a01',
+  },
+]);
+
+/** A full sky (MAX_BOTS bots) for the dev page's ?bots=full and the limit tests: SAMPLE_BOTS, then five more. */
+export const FULL_SKY_BOTS: readonly BotSummary[] = Object.freeze([
+  ...SAMPLE_BOTS,
+  ...(
+    [
+      ['المترجم', 'gold'],
+      ['Writer', 'ember'],
+      ['المحاسب', 'sky'],
+      ['Tester', 'oasis'],
+      ['المنسّق', 'rose'],
+    ] as const
+  ).map(
+    ([name, avatar], i): BotSummary => ({
+      id: `7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1b0${String(i)}`,
+      name,
+      avatar,
+      rolePrompt: '',
+      engine: 'claude',
+      model: null,
+      approvalLevel: 'ask_risky',
+      budgetDaily: null,
+      tone: null,
+      createdAt: '2026-12-09T09:00:00.000Z',
+      updatedAt: '2026-12-09T09:00:00.000Z',
+    }),
+  ),
+]);
+
+type MockParsed = { schedule: RoutineSchedule; echo: { ar: string; en: string } };
+
+/**
+ * A small slice of main's sentence grammar (core parse-schedule.ts), so the dev page and tests can
+ * type a few natural sentences: every day / workday at a time, every N minutes or hours, tomorrow
+ * at a time, in Arabic or English. Anything else is SCHEDULE_NOT_UNDERSTOOD, never a guess.
+ */
+function mockParse(raw: string, monFri: boolean): MockParsed | 'OUT_OF_RANGE' | null {
+  const text = raw
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[ًٌٍَُِّْ]/g, '')
+    .replace(/[أإآ]/g, 'ا')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+  const interval = (minutes: number, en: string, ar: string): MockParsed | 'OUT_OF_RANGE' =>
+    minutes < ROUTINE_INTERVAL_MIN_MINUTES || minutes > ROUTINE_INTERVAL_MAX_MINUTES
+      ? 'OUT_OF_RANGE'
+      : { schedule: { kind: 'interval', minutes }, echo: { en, ar } };
+  let m = /^(?:every|each) (\d+) minutes?$/.exec(text) ?? /^كل (\d+) (?:دقيقة|دقايق|دقائق)$/.exec(text);
+  if (m) return interval(Number(m[1]), `Every ${m[1]} minutes`, `كل ${m[1]} دقيقة`);
+  if (/^(?:every hour|hourly|كل ساعة)$/.test(text)) return interval(60, 'Every hour', 'كل ساعة');
+  if (/^كل ساعتين$/.test(text)) return interval(120, 'Every 2 hours', 'كل ساعتين');
+  m = /^(?:every|each) (\d+) hours?$/.exec(text) ?? /^كل (\d+) (?:ساعات|ساعة)$/.exec(text);
+  if (m) return interval(Number(m[1]) * 60, `Every ${m[1]} hours`, `كل ${m[1]} ساعات`);
+
+  const time = String.raw`(\d{1,2})(?::(\d{2}))?\s*(am|pm|a\.m\.|p\.m\.|الصبح|صباحا|مساء|بالليل|العصر|الظهر|م|ص)?`;
+  const forms: [RegExp, 'day' | 'work' | 'tomorrow'][] = [
+    [new RegExp(`^(?:every day|daily) at ${time}$`), 'day'],
+    [new RegExp(`^every (?:weekday|workday) at ${time}$`), 'work'],
+    [new RegExp(`^tomorrow at ${time}$`), 'tomorrow'],
+    [new RegExp(`^(?:كل يوم|يوميا) الساع[ةه] ${time}$`), 'day'],
+    [new RegExp(`^(?:كل يوم عمل|ايام العمل) الساع[ةه] ${time}$`), 'work'],
+    [new RegExp(`^(?:بكره|بكرة|غدا) الساع[ةه] ${time}$`), 'tomorrow'],
+  ];
+  for (const [re, kind] of forms) {
+    const hit = re.exec(text);
+    if (!hit) continue;
+    let hour = Number(hit[1]);
+    const minute = Number(hit[2] ?? '0');
+    const period = hit[3] ?? '';
+    const pm = /^(pm|p\.m\.|مساء|بالليل|العصر|م)$/.test(period) || (period === 'الظهر' && hour < 6);
+    const am = /^(am|a\.m\.|الصبح|صباحا|ص)$/.test(period);
+    if ((period !== '' && hour > 12) || hour > 23 || minute > 59) return 'OUT_OF_RANGE';
+    if (pm && hour < 12) hour += 12;
+    if (am && hour === 12) hour = 0;
+    const mm = String(minute).padStart(2, '0');
+    const h12 = hour % 12 === 0 ? 12 : hour % 12;
+    const enAt = `${h12}:${mm} ${hour < 12 ? 'AM' : 'PM'}`;
+    const arAt = `${h12}:${mm} ${hour < 12 ? 'صباحًا' : 'مساءً'}`;
+    if (kind === 'tomorrow') {
+      const d = new Date();
+      const at = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, hour, minute);
+      return { schedule: { kind: 'once', at: at.toISOString() }, echo: { en: `Once, tomorrow at ${enAt}`, ar: `مرة واحدة، غدًا الساعة ${arAt}` } };
+    }
+    if (kind === 'work') {
+      return {
+        schedule: { kind: 'cron', expr: `${minute} ${hour} * * ${monFri ? '1-5' : '0-4'}` },
+        echo: monFri
+          ? { en: `Every weekday (Monday to Friday) at ${enAt}`, ar: `كل يوم عمل (من الاثنين إلى الجمعة) الساعة ${arAt}` }
+          : { en: `Every workday (Sunday to Thursday) at ${enAt}`, ar: `كل يوم عمل (من الأحد إلى الخميس) الساعة ${arAt}` },
+      };
+    }
+    return { schedule: { kind: 'cron', expr: `${minute} ${hour} * * *` }, echo: { en: `Every day at ${enAt}`, ar: `كل يوم الساعة ${arAt}` } };
+  }
+  return null;
+}
+
 /** The FakeEngine's plain reply, split the way it streams it (two text deltas). */
 export const SAMPLE_REPLY: readonly string[] = Object.freeze(['أهلًا! أنا محرك تجريبي، ', 'وهذا ردّ قصير.']);
 
 type StoredRole = 'user' | 'assistant';
 
+/** A stored tool call of a reply (P1.5-F2), as main keeps it in tool_run. */
+export interface MockStoredTool {
+  name: string;
+  input?: unknown;
+  status?: 'pending' | 'approved' | 'denied' | 'done' | 'error';
+}
+
+interface StoredTool extends MockStoredTool {
+  id: string;
+}
+
 export interface MockBridgeOptions {
   threads?: readonly ThreadSummary[];
   /** Stored messages per thread id, oldest first. */
-  messages?: Readonly<Record<string, readonly { role: StoredRole; text: string }[]>>;
-  /** Make a channel answer with this main-side error code. */
-  fail?: Partial<Record<BridgeChannel, string>>;
+  messages?: Readonly<
+    Record<string, readonly { role: StoredRole; text: string; tools?: readonly MockStoredTool[]; botId?: string }[]>
+  >;
+  /**
+   * Make a channel answer with this main-side error code. The object form adds main's budget
+   * figures, as thread.send's BOT_BUDGET_REACHED carries them (P2-B5), or a room's cap figures,
+   * as its ROOM_CAP_REACHED does (P2-B7).
+   */
+  fail?: Partial<
+    Record<
+      BridgeChannel,
+      | string
+      | {
+          code: string;
+          budget?: { botId: string; capUsd: number; spentUsd: number };
+          cap?: { scope: 'room' | 'routine'; scopeId: string; capUsd: number; spentUsd: number };
+        }
+    >
+  >;
   /**
    * What thread.send plays back on run.event: text deltas (default SAMPLE_REPLY), then usage
    * and a completed result, stepMs apart. 'approval' plays the FakeEngine approval script and
-   * waits for approval.decide. 'manual' plays nothing; tests call emit() instead.
+   * waits for approval.decide. 'demo' plays a reply with tool calls and a costed usage event
+   * (UX-3 dev page, ?demo=thread); 'demoFail' starts a reply and fails on a dropped connection
+   * (?demo=fail). 'manual' plays nothing; tests call emit() instead.
    */
-  reply?: 'manual' | 'approval' | readonly string[];
+  reply?: 'manual' | 'approval' | 'demo' | 'demoFail' | readonly string[];
   stepMs?: number;
   /** What engine.detect answers. Default: ready, version 2.1.0. */
   detect?: EngineDetectResult;
+  /** What settings.getLocale answers until a switch. Default: ar. */
+  locale?: Locale;
+  /**
+   * What settings.getOnboarding answers until a save (P5-F2). Default: done, so tests and the
+   * dev page open on the shell; `{ done: false, step: 'meet' }` is a fresh profile.
+   */
+  onboarding?: OnboardingState;
+  /** Hold a channel's answer this long, in ms, to look at loading states on the dev page. */
+  delayMs?: Partial<Record<BridgeChannel, number>>;
+  /** The clock routine.parseSchedule and routine.previewSchedule count next times from. Default Date.now. */
+  scheduleNow?: () => number;
+  /** What usage.today answers (P1-B5). Default SAMPLE_USAGE_TODAY, the dev page's numbers. */
+  usageToday?: MockUsageToday;
+  /**
+   * What usage.runs and usage.daily answer (P1-F3). Default: no runs and no days. With a sample
+   * (sampleUsage), usage.today answers the sample's last day too, unless usageToday is given.
+   */
+  usage?: SampleUsage;
+  /** Facts memory.list starts with (P2-B3). Default SAMPLE_MEMORY. */
+  memory?: readonly MockMemoryFact[];
+  /** Bots bot.list starts with (P2-B1). Default SAMPLE_BOTS. */
+  bots?: readonly BotSummary[];
+  /** Rooms room.list starts with (P2-B2). Default SAMPLE_ROOMS. */
+  rooms?: readonly RoomSummary[];
+  /** Routines routine.list starts with (P5-B1). Default none; the dev page passes SAMPLE_ROUTINES. */
+  routines?: readonly RoutineSummary[];
+  /** Audit entries the log starts with, oldest first (P4-F1 logbook). Ids are renumbered 1, 2, … */
+  audit?: readonly Omit<AuditEntry, 'id'>[];
 }
+
+export type MockMemoryFact = MemoryFact;
+
+/**
+ * Sample memory facts for the dev page and tests (P2-B3): user and bot scope, Arabic and English,
+ * bot facts on SAMPLE_BOTS (الباحث, Computer operator). The first user fact was edited once, so
+ * includeSuperseded shows one earlier version (P2-F3).
+ */
+export const SAMPLE_MEMORY: readonly MockMemoryFact[] = Object.freeze([
+  {
+    id: '7a2d4c1e-0b3f-4e5a-8c6d-1e2f3a4b5c01',
+    scope: 'user',
+    botId: null,
+    text: 'يفضّل الردود القصيرة باللغة العربية',
+    source: 'user',
+    runId: null,
+    createdAt: '2026-12-10T08:00:00.000Z',
+    supersededBy: null,
+  },
+  {
+    id: '7a2d4c1e-0b3f-4e5a-8c6d-1e2f3a4b5c05',
+    scope: 'user',
+    botId: null,
+    text: 'يفضّل الردود القصيرة',
+    source: 'user',
+    runId: null,
+    createdAt: '2026-12-09T09:00:00.000Z',
+    supersededBy: '7a2d4c1e-0b3f-4e5a-8c6d-1e2f3a4b5c01',
+  },
+  {
+    id: '7a2d4c1e-0b3f-4e5a-8c6d-1e2f3a4b5c02',
+    scope: 'user',
+    botId: null,
+    text: 'Works in Riyadh time (UTC+3); weekend is Friday and Saturday',
+    source: 'user',
+    runId: null,
+    createdAt: '2026-12-09T08:00:00.000Z',
+    supersededBy: null,
+  },
+  {
+    id: '7a2d4c1e-0b3f-4e5a-8c6d-1e2f3a4b5c03',
+    scope: 'bot',
+    botId: '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1a02', // الباحث
+    text: 'Cite sources with links; prefer primary sources over blogs',
+    source: 'extracted',
+    runId: 'run-sample-1',
+    createdAt: '2026-12-10T07:00:00.000Z',
+    supersededBy: null,
+  },
+  {
+    id: '7a2d4c1e-0b3f-4e5a-8c6d-1e2f3a4b5c04',
+    scope: 'bot',
+    botId: '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1a03', // Computer operator
+    text: 'مجلد العمل الافتراضي هو المستندات\\Majarra',
+    source: 'user',
+    runId: null,
+    createdAt: '2026-12-08T07:00:00.000Z',
+    supersededBy: null,
+  },
+] satisfies MockMemoryFact[]);
+
+/** The usage.today answer shape (usageTodaySchema in shared). */
+export interface MockUsageToday {
+  tokens: number;
+  costUsd: number;
+  backgroundCostUsd: number;
+  capUsd: number | null;
+}
+
+/**
+ * What the dev page's header shows today (UX-1 sample), now answered by usage.today so the plain
+ * Vite page runs the same path as Electron (P1-B5). SAMPLE_GALAXY.today shows the same numbers.
+ */
+export const SAMPLE_USAGE_TODAY: MockUsageToday = Object.freeze({
+  tokens: 12_400,
+  costUsd: 0.31,
+  backgroundCostUsd: 0.004,
+  capUsd: 2,
+});
 
 export interface MockDecision {
   approvalId: string;
@@ -54,14 +484,44 @@ export interface MockBridge extends MajarraBridge {
   onRunEvent(listener: (payload: unknown) => void): () => void;
   /** Push one run.event payload to every listener, as main would. */
   emit(payload: unknown): void;
+  onThreadUpdated(listener: (payload: unknown) => void): () => void;
+  /** Push one raw thread.updated payload, as main would (no checks: tests send bad ones too). */
+  emitThreadUpdated(payload: unknown): void;
+  /** Rename a stored thread and push thread.updated, as main does after a generated title. */
+  renameThread(threadId: string, title: string): void;
+  titleListenerCount(): number;
+  onUsageUpdated(listener: (payload: unknown) => void): () => void;
+  /** Push one raw usage.updated payload, as main would after a rollup (no checks: tests send bad ones too). */
+  emitUsageUpdated(payload: unknown): void;
+  usageListenerCount(): number;
+  onRoutineFired(listener: (payload: unknown) => void): () => void;
+  /** Push one raw routine.fired payload, as main would (no checks: tests send bad ones too). */
+  emitRoutineFired(payload: unknown): void;
+  onAuditAppended(listener: (payload: unknown) => void): () => void;
+  /** Push one raw audit.appended payload (no checks: tests send bad ones too). */
+  emitAuditAppended(payload: unknown): void;
+  /** Append one entry to the log and push it on audit.appended, as main's AuditLog does (P4-F1). */
+  appendAudit(entry: Omit<AuditEntry, 'id' | 'at'> & { at?: string }): AuditEntry;
+  /** Every accepted audit.export, in order (P4-F1). The mock writes no file. */
+  readonly exports: readonly { from: number; through: number; kinds?: readonly AuditKind[]; botId?: string; count: number }[];
   /** Every thread.send call, in order. */
   readonly sent: readonly { threadId: string; text: string }[];
   /** Every approval.decide call that was accepted, in order. With reply 'manual' every call is. */
   readonly decisions: readonly MockDecision[];
+  /** Thread ids passed to engine.prewarm, in order (P1.5-B4). */
+  readonly prewarmed: readonly string[];
+  /** Tool run ids asked for on tool.get, in order (P1.5-F2). */
+  readonly toolGets: readonly string[];
+  /** How many accepted run.stopAll calls the mock got (P1-B7). */
+  stopAllCalls(): number;
   listenerCount(): number;
   openExternal(url: string): Promise<unknown>;
   /** Every url handed to openExternal, in order. */
   readonly opened: readonly string[];
+  /** The UI language the mock holds now, as main would have saved it. */
+  locale(): Locale;
+  /** The onboarding state the mock holds now, as main would have saved it (P5-F2). */
+  onboarding(): OnboardingState;
 }
 
 /** FakeEngine's approval script (packages/core engines/fake-engine.ts), as the mock plays it. */
@@ -89,12 +549,49 @@ const APPROVAL_SCRIPT = {
   ],
 } as const;
 
+/** A reply that reads a file, searches, runs a command and reports usage with a cost (UX-3 demo). */
+const DEMO_SCRIPT: readonly Record<string, unknown>[] = [
+  { type: 'text_delta', text: 'Let me read the roadmap first.\n\n' },
+  { type: 'tool_call', toolCallId: 'tc-read', name: 'Read', input: { file_path: 'docs/ROADMAP.md' } },
+  { type: 'tool_call', toolCallId: 'tc-grep', name: 'Grep', input: { pattern: 'Phase 1.5', path: 'docs' } },
+  { type: 'text_delta', text: 'The plan has three parts:\n\n- **Phase 1.5**: speed, first paint within one frame.\n' },
+  { type: 'text_delta', text: '- **UX track**: the galaxy shell and thread polish.\n- **Phase 2**: bots, rooms and budgets.\n\n' },
+  {
+    type: 'tool_call',
+    toolCallId: 'tc-test',
+    name: 'Bash',
+    input: { command: 'pnpm --filter @majarra/desktop-renderer test', description: 'Run renderer tests' },
+  },
+  { type: 'text_delta', text: 'The renderer tests pass, so the next step is the run panel.' },
+  { type: 'usage', inputTokens: 1840, outputTokens: 412, costUsd: 0.0186 },
+  { type: 'result', status: 'completed' },
+];
+
+const DEMO_FAIL_SCRIPT: readonly Record<string, unknown>[] = [
+  { type: 'text_delta', text: 'Starting with the roadmap. The first part is ' },
+  { type: 'tool_call', toolCallId: 'tc-read', name: 'Read', input: { file_path: 'docs/ROADMAP.md' } },
+  { type: 'error', code: 'NETWORK', message: 'ECONNRESET', retryable: true },
+];
+
 interface StoredMessage {
   id: string;
   threadId: string;
   role: StoredRole;
   text: string;
   createdAt: string;
+  tools?: StoredTool[];
+  /** The room member that wrote a reply (P2-B2). */
+  botId?: string;
+}
+
+/** A stored message as thread.get answers it: tools as summaries, never their input. */
+function messageView(m: StoredMessage) {
+  const { tools, ...rest } = m;
+  if (!tools || tools.length === 0) return { ...rest };
+  return {
+    ...rest,
+    tools: tools.map((t) => ({ id: t.id, name: t.name, target: toolTarget(t.input), status: t.status ?? 'done' })),
+  };
 }
 
 /**
@@ -103,29 +600,87 @@ interface StoredMessage {
  * run.event push channel P1-B4 added. Threads live in memory for the life of the mock.
  */
 export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
-  const threads: ThreadSummary[] = [...(options.threads ?? [])];
+  // Own copies: a rename or a new reply must never change the caller's (shared, sample) objects.
+  const threads: ThreadSummary[] = (options.threads ?? []).map((t) => ({ ...t }));
+  const bots: BotSummary[] = (options.bots ?? SAMPLE_BOTS).map((b) => ({ ...b }));
+  const rooms: RoomSummary[] = (options.rooms ?? SAMPLE_ROOMS).map((r) => ({ ...r, memberIds: [...r.memberIds] }));
   const stored = new Map<string, StoredMessage[]>();
   for (const [threadId, list] of Object.entries(options.messages ?? {})) {
     stored.set(
       threadId,
-      list.map((m, i) => ({ id: `${threadId}-m${i}`, threadId, role: m.role, text: m.text, createdAt: now() })),
+      list.map((m, i) => ({
+        id: `${threadId}-m${i}`,
+        threadId,
+        role: m.role,
+        text: m.text,
+        createdAt: now(),
+        ...(m.tools ? { tools: m.tools.map((t) => ({ ...t, id: crypto.randomUUID() })) } : {}),
+        ...(m.botId ? { botId: m.botId } : {}),
+      })),
     );
   }
   const listeners = new Set<(payload: unknown) => void>();
+  const titleListeners = new Set<(payload: unknown) => void>();
+  const usageListeners = new Set<(payload: unknown) => void>();
+  // With a sample ledger the header agrees with the usage screen: today is the sample's last day.
+  const sampleToday = (): MockUsageToday | null => {
+    const last = options.usage?.daily(1)[0];
+    return last ? { tokens: last.tokens, costUsd: last.costUsd, backgroundCostUsd: last.backgroundCostUsd, capUsd: 2 } : null;
+  };
   const sent: { threadId: string; text: string }[] = [];
   const opened: string[] = [];
   const decisions: MockDecision[] = [];
+  const prewarmed: string[] = [];
+  const toolGets: string[] = [];
   const stepMs = options.stepMs ?? 400;
   let runs = 0;
-  /** Runs stopped at an approval gate, by runId. */
-  const waiting = new Map<string, { threadId: string; approvalId: string; nextSeq: number; text: string }>();
+  let stops = 0;
+  let locale: Locale = options.locale ?? 'ar';
+  let onboarding: OnboardingState = { ...(options.onboarding ?? { done: true, step: 'meet' }) };
+  /** Runs still playing or waiting at an approval gate, by runId: their timers and next seq. */
+  const live = new Map<
+    string,
+    { threadId: string; timers: ReturnType<typeof setTimeout>[]; nextSeq: number; started: boolean }
+  >();
+  /** Runs stopped at an approval gate, by runId. `shown` once its approval_request went out. */
+  const waiting = new Map<
+    string,
+    { threadId: string; approvalId: string; nextSeq: number; text: string; shown: boolean }
+  >();
 
   function now() {
     return new Date().toISOString();
   }
 
-  function store(threadId: string, role: StoredRole, text: string): StoredMessage {
-    const message = { id: crypto.randomUUID(), threadId, role, text, createdAt: now() };
+  // Audit log (P4-B3): like main, secret and team changes are appended; audit.list only reads.
+  // P4-F1: each entry is pushed on audit.appended as it is written, like main's AuditLog.
+  const auditLog: AuditEntry[] = (options.audit ?? []).map((e, i) => ({ ...e, id: i + 1 }));
+  const auditListeners = new Set<(payload: unknown) => void>();
+  const exports: { from: number; through: number; kinds?: readonly AuditKind[]; botId?: string; count: number }[] = [];
+  function appendAudit(entry: Omit<AuditEntry, 'id' | 'at'> & { at?: string }): AuditEntry {
+    const stored: AuditEntry = { ...entry, id: (auditLog.at(-1)?.id ?? 0) + 1, at: entry.at ?? now() };
+    auditLog.push(stored);
+    for (const listener of [...auditListeners]) listener({ ...stored });
+    return stored;
+  }
+  function audit(kind: AuditKind, summary: string, ids: { botId?: string; roomId?: string } = {}): void {
+    appendAudit({ kind, threadId: null, runId: null, botId: ids.botId ?? null, roomId: ids.roomId ?? null, summary });
+  }
+  /** The P4-F1 filters, checked like the shared schema: kinds (each once), one bot id. */
+  function auditFilter(p: Record<string, unknown>): { kinds?: AuditKind[]; botId?: string } | null {
+    const { kinds, botId } = p;
+    if (kinds !== undefined) {
+      if (!Array.isArray(kinds) || kinds.length === 0 || kinds.length > AUDIT_KINDS.length) return null;
+      if (!kinds.every((k) => AUDIT_KINDS.includes(k as AuditKind)) || new Set(kinds).size !== kinds.length) return null;
+    }
+    if (botId !== undefined && (typeof botId !== 'string' || botId === '' || botId.length > 128)) return null;
+    return { ...(kinds !== undefined && { kinds: kinds as AuditKind[] }), ...(botId !== undefined && { botId: botId as string }) };
+  }
+  const passes = (e: AuditEntry, f: { kinds?: readonly AuditKind[]; botId?: string }) =>
+    (f.kinds === undefined || f.kinds.includes(e.kind)) && (f.botId === undefined || e.botId === f.botId);
+
+  function store(threadId: string, role: StoredRole, text: string, botId?: string): StoredMessage {
+    const message = { id: crypto.randomUUID(), threadId, role, text, createdAt: now(), ...(botId ? { botId } : {}) };
     stored.set(threadId, [...(stored.get(threadId) ?? []), message]);
     const thread = threads.find((t) => t.id === threadId);
     if (thread) Object.assign(thread, { updatedAt: message.createdAt });
@@ -136,30 +691,89 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     for (const listener of [...listeners]) listener(payload);
   }
 
-  /** Emit events stepMs apart from seq `from`; the result stores the whole reply text. */
-  function schedule(threadId: string, runId: string, events: readonly Record<string, unknown>[], from: number, before: string) {
+  function emitThreadUpdated(payload: unknown) {
+    for (const listener of [...titleListeners]) listener(payload);
+  }
+
+  /**
+   * Emit events stepMs apart from seq `from`, `offsetMs` from now; the result stores the whole reply
+   * text. `botId`: a room member's run (P2-B2), named on every payload and on the stored reply.
+   */
+  function schedule(
+    threadId: string,
+    runId: string,
+    events: readonly Record<string, unknown>[],
+    from: number,
+    before: string,
+    room: { offsetMs?: number; botId?: string } = {},
+  ) {
     let text = before;
+    const { offsetMs = 0, botId } = room;
+    // A run counts as started at once, except a room member still waiting for its turn.
+    const run = live.get(runId) ?? { threadId, timers: [], nextSeq: from, started: offsetMs === 0 };
+    live.set(runId, run);
+    run.timers = [];
     events.forEach((event, i) => {
       if (event.type === 'text_delta') text += event.text as string;
       const reply = text;
-      setTimeout(
+      const timer = setTimeout(
         () => {
-          if (event.type === 'result') store(threadId, 'assistant', reply);
-          emit({ threadId, event: { ...event, runId, seq: from + i } });
+          run.started = true;
+          if (event.type === 'result') {
+            store(threadId, 'assistant', reply, botId);
+            live.delete(runId);
+          }
+          run.nextSeq = from + i + 1;
+          const gate = waiting.get(runId);
+          if (event.type === 'approval_request' && gate) gate.shown = true;
+          emit({ threadId, event: { ...event, runId, seq: from + i }, ...(botId ? { botId } : {}) });
+          // P4-F1: like PolicyEngine, each tool call lands in the audit log as it starts.
+          if (event.type === 'tool_call') {
+            const target = toolTarget(event.input);
+            appendAudit({
+              kind: 'tool_call',
+              threadId,
+              runId,
+              botId: botId ?? threads.find((t) => t.id === threadId)?.botId ?? null,
+              roomId: null,
+              summary: target === null ? String(event.name) : `${String(event.name)}: ${target}`,
+            });
+          }
         },
-        stepMs * (i + 1),
+        offsetMs + stepMs * (i + 1),
       );
+      run.timers.push(timer);
     });
     return text;
   }
 
-  function play(threadId: string, reply: 'approval' | readonly string[]) {
+  /**
+   * A room message (P2-B2), routed like main: the @mentioned members in order, else the lead; one
+   * run per member, one after the other, each run.event payload naming its member.
+   */
+  function playRoom(threadId: string, route: readonly string[], reply: readonly string[]) {
+    const events: Record<string, unknown>[] = [
+      ...reply.map((text) => ({ type: 'text_delta', text })),
+      { type: 'usage', inputTokens: 12, outputTokens: 9 },
+      { type: 'result', status: 'completed' },
+    ];
+    route.forEach((botId, k) => {
+      runs += 1;
+      schedule(threadId, `mock-run-${runs}`, events, 0, '', { botId, offsetMs: k * stepMs * (events.length + 1) });
+    });
+  }
+
+  function play(threadId: string, reply: 'approval' | 'demo' | 'demoFail' | readonly string[]) {
     runs += 1;
     const runId = `mock-run-${runs}`;
+    if (reply === 'demo' || reply === 'demoFail') {
+      schedule(threadId, runId, reply === 'demo' ? DEMO_SCRIPT : DEMO_FAIL_SCRIPT, 0, '');
+      return;
+    }
     if (reply === 'approval') {
       const before = APPROVAL_SCRIPT.before;
       const text = schedule(threadId, runId, before, 0, '');
-      waiting.set(runId, { threadId, approvalId: 'ap-shell', nextSeq: before.length, text });
+      waiting.set(runId, { threadId, approvalId: 'ap-shell', nextSeq: before.length, text, shown: false });
       return;
     }
     const events: Record<string, unknown>[] = [
@@ -170,12 +784,244 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     schedule(threadId, runId, events, 0, '');
   }
 
+  /** Like main's cancel: the run's remaining events never come; it ends with result: cancelled. */
+  function cancelRun(runId: string) {
+    const run = live.get(runId);
+    if (!run) return false;
+    live.delete(runId);
+    waiting.delete(runId);
+    for (const timer of run.timers) clearTimeout(timer);
+    // A room member still waiting its turn never started: it just never comes.
+    if (!run.started) return false;
+    emit({ threadId: run.threadId, event: { type: 'result', status: 'cancelled', runId, seq: run.nextSeq } });
+    return true;
+  }
+
+  /** Same strict shape as main's zod schemas: exactly these keys. */
+  const hasKeys = (payload: unknown, keys: readonly string[]) =>
+    payload !== null &&
+    typeof payload === 'object' &&
+    Object.keys(payload).length === keys.length &&
+    keys.every((k) => Object.hasOwn(payload, k));
+
+  const isLabel = (v: unknown): v is string => typeof v === 'string' && SECRET_LABEL_PATTERN.test(v);
+  const isSecretValue = (v: unknown): v is string =>
+    typeof v === 'string' && v.length > 0 && new TextEncoder().encode(v).byteLength <= MAX_SECRET_VALUE_BYTES;
+  /** Labels only: like main, the mock never answers with a value, so it does not keep one. */
+  const secretLabels = new Set<string>();
+  const badSecret = (channel: string) => ({
+    ok: false,
+    error: { code: 'INVALID_PAYLOAD', message: `Invalid payload for ${channel}` },
+  });
+
+  const badUsage = badSecret;
+
+  // Memory (P2-B3): newest first, like main. Edits supersede; forget drops earlier versions too.
+  const memory: MockMemoryFact[] = (options.memory ?? SAMPLE_MEMORY).map((f) => ({ ...f }));
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const isBotId = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 128;
+  const isFactText = (v: unknown): v is string =>
+    typeof v === 'string' && v.trim().length > 0 && v.trim().length <= MEMORY_TEXT_MAX;
+  const isFactId = (v: unknown): v is string => typeof v === 'string' && UUID.test(v);
+  /** The scope part of a memory request, or null when it is off-shape; `extra` are the other keys. */
+  const memoryScope = (payload: unknown, extra: readonly string[], optional: readonly string[] = []) => {
+    const p = (payload ?? {}) as Record<string, unknown>;
+    const present = optional.filter((k) => Object.hasOwn(p, k));
+    if (p.scope === 'user' && hasKeys(payload, ['scope', ...extra, ...present])) return { scope: 'user' as const, botId: null };
+    if (p.scope === 'bot' && hasKeys(payload, ['scope', 'botId', ...extra, ...present]) && isBotId(p.botId)) {
+      return { scope: 'bot' as const, botId: p.botId };
+    }
+    return null;
+  };
+  const newFact = (scope: { scope: 'user' | 'bot'; botId: string | null }, text: string): MockMemoryFact => {
+    const fact: MockMemoryFact = {
+      id: crypto.randomUUID(),
+      ...scope,
+      text: text.trim(),
+      source: 'user',
+      runId: null,
+      createdAt: now(),
+      supersededBy: null,
+    };
+    memory.unshift(fact);
+    return fact;
+  };
+  const notFound = { ok: false, error: { code: 'NOT_FOUND', message: 'Not found' } };
+  // Bots (P2-B1): the same rules as the shared schemas and BotStore, enough for the dev page.
+  const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:\-[\]]{0,99}$/;
+  const BOT_FIELDS = ['name', 'avatar', 'rolePrompt', 'engine', 'model', 'approvalLevel', 'budgetDaily', 'tone'];
+  const inList = (list: readonly string[], v: unknown) => typeof v === 'string' && list.includes(v);
+  const nameKey = (n: string) => n.trim().normalize('NFC').toLowerCase();
+  /** The checked fields of a bot.create / bot.update payload, or null when one is off. */
+  function botFields(p: Record<string, unknown>): Partial<BotSummary> | null {
+    const out: Partial<BotSummary> = {};
+    if ('name' in p) {
+      const name = typeof p.name === 'string' ? p.name.trim() : '';
+      if (name === '' || name.length > BOT_NAME_MAX) return null;
+      out.name = name;
+    }
+    if ('avatar' in p) {
+      if (!inList(BOT_AVATARS, p.avatar)) return null;
+      out.avatar = p.avatar as BotSummary['avatar'];
+    }
+    if ('rolePrompt' in p) {
+      if (typeof p.rolePrompt !== 'string' || p.rolePrompt.length > BOT_ROLE_PROMPT_MAX) return null;
+      out.rolePrompt = p.rolePrompt;
+    }
+    if ('engine' in p && p.engine !== 'claude') return null;
+    if ('model' in p) {
+      if (p.model !== null && !(typeof p.model === 'string' && MODEL_ID.test(p.model))) return null;
+      out.model = p.model as string | null;
+    }
+    if ('approvalLevel' in p) {
+      if (!inList(APPROVAL_LEVELS, p.approvalLevel)) return null;
+      out.approvalLevel = p.approvalLevel as BotSummary['approvalLevel'];
+    }
+    if ('budgetDaily' in p) {
+      const b = p.budgetDaily;
+      if (b !== null && !(typeof b === 'number' && Number.isFinite(b) && b >= 0 && b <= 1000)) return null;
+      out.budgetDaily = b as number | null;
+    }
+    if ('tone' in p) {
+      if (p.tone !== null && !inList(BOT_TONES, p.tone)) return null;
+      out.tone = p.tone as BotSummary['tone'];
+    }
+    return out;
+  }
+  const botPayload = (payload: unknown, required: readonly string[]): Record<string, unknown> | null => {
+    if (payload === null || typeof payload !== 'object') return null;
+    const p = payload as Record<string, unknown>;
+    const allowed = new Set([...required, ...BOT_FIELDS]);
+    if (!Object.keys(p).every((k) => allowed.has(k)) || !required.every((k) => k in p)) return null;
+    if ('botId' in p && !(typeof p.botId === 'string' && UUID.test(p.botId))) return null;
+    return p;
+  };
+  const nameTaken = (name: string, except: string | null) =>
+    bots.some((b) => b.id !== except && nameKey(b.name) === nameKey(name));
+  const botError = (code: string) => ({ ok: false, error: { code, message: 'Request failed' } });
+  // Rooms (P2-B2): the same rules as the shared schemas and RoomStore.
+  const ROOM_KEYS = ['roomId', 'name', 'memberIds', 'leadBotId', 'capDaily'];
+  const isUuid = (v: unknown): v is string => typeof v === 'string' && UUID.test(v);
+  /** A checked room.create / room.update payload, or null when a field is off. */
+  function roomPayload(payload: unknown, required: readonly string[]): Record<string, unknown> | null {
+    if (payload === null || typeof payload !== 'object') return null;
+    const p = { ...(payload as Record<string, unknown>) };
+    if (!Object.keys(p).every((k) => ROOM_KEYS.includes(k)) || !required.every((k) => k in p)) return null;
+    if ('roomId' in p && !isUuid(p.roomId)) return null;
+    if ('name' in p) {
+      const name = typeof p.name === 'string' ? p.name.trim() : '';
+      if (name === '' || name.length > ROOM_NAME_MAX) return null;
+      p.name = name;
+    }
+    if ('memberIds' in p) {
+      const ids = p.memberIds;
+      if (!Array.isArray(ids) || ids.length === 0 || ids.length > MAX_ROOM_MEMBERS || !ids.every(isUuid)) return null;
+      if (new Set(ids).size !== ids.length) return null;
+    }
+    if ('leadBotId' in p && !isUuid(p.leadBotId)) return null;
+    // P2-B7: a daily cap of 0..ROOM_CAP_MAX_USD dollars, or null for none.
+    if ('capDaily' in p) {
+      const c = p.capDaily;
+      if (c !== null && !(typeof c === 'number' && Number.isFinite(c) && c >= 0 && c <= ROOM_CAP_MAX_USD)) return null;
+    }
+    if (Array.isArray(p.memberIds) && 'leadBotId' in p && !p.memberIds.includes(p.leadBotId)) return null;
+    return p;
+  }
+  const archivedRooms = new Set<string>();
+  const liveRooms = () => rooms.filter((r) => !archivedRooms.has(r.id));
+
+  const scheduleNow = options.scheduleNow ?? Date.now;
+  /** parseSchedule's and previewSchedule's answer: the next times counted as main counts them. */
+  function scheduleReading(schedule: RoutineSchedule, echo: { ar: string; en: string }, timezone: unknown) {
+    const zone = typeof timezone === 'string' && isTimeZone(timezone) ? timezone : systemTimeZone();
+    const runs = nextRuns(schedule, zone, scheduleNow(), SCHEDULE_PREVIEW_RUNS);
+    return { schedule, echo, nextRuns: runs.map((at) => new Date(at).toISOString()) };
+  }
+
+  /** The next run as main schedules it (the renderer's mirror of core's next-run rules). */
+  function nextRunOfZone(schedule: RoutineSchedule, timezone: string): string | null {
+    const [next] = nextRuns(schedule, timezone, Date.now(), 1);
+    return next === undefined ? null : new Date(next).toISOString();
+  }
+
+  // Routines (P5-B1): the same rules as the shared schemas and RoutineStore, enough for the dev
+  // page. The mock schedules nothing on its own: nextRunAt is computed as main would (P5-F4);
+  // routine.runNow fires at once, pushes routine.fired 'running', and 'done' once the reply ends.
+  const routines: RoutineSummary[] = (options.routines ?? []).map((r) => ({
+    ...r,
+    schedule: { ...r.schedule },
+    nextRunAt: r.enabled ? (r.nextRunAt ?? nextRunOfZone(r.schedule, r.timezone)) : null,
+  }));
+  const routineListeners = new Set<(payload: unknown) => void>();
+  const ROUTINE_KEYS = ['routineId', 'name', 'botId', 'roomId', 'prompt', 'schedule', 'timezone', 'enabled', 'capDaily', 'catchUp', 'threadMode'];
+  const CRON = /^\S+ \S+ \S+ \S+ \S+$/;
+  function isSchedule(v: unknown): v is RoutineSchedule {
+    if (v === null || typeof v !== 'object') return false;
+    const o = v as Record<string, unknown>;
+    if (o.kind === 'cron') return hasKeys(v, ['kind', 'expr']) && typeof o.expr === 'string' && CRON.test(o.expr.trim());
+    if (o.kind === 'interval') {
+      const m = o.minutes;
+      return hasKeys(v, ['kind', 'minutes']) && Number.isInteger(m) && (m as number) >= ROUTINE_INTERVAL_MIN_MINUTES && (m as number) <= ROUTINE_INTERVAL_MAX_MINUTES;
+    }
+    if (o.kind === 'once') return hasKeys(v, ['kind', 'at']) && typeof o.at === 'string' && !Number.isNaN(Date.parse(o.at));
+    return false;
+  }
+  /** A checked routine.create / routine.update payload, or null when a field is off. */
+  function routinePayload(payload: unknown, required: readonly string[]): Record<string, unknown> | null {
+    if (payload === null || typeof payload !== 'object') return null;
+    const p = { ...(payload as Record<string, unknown>) };
+    if (!Object.keys(p).every((k) => ROUTINE_KEYS.includes(k)) || !required.every((k) => k in p)) return null;
+    if ('routineId' in p && !isUuid(p.routineId)) return null;
+    if ('botId' in p && !isUuid(p.botId)) return null;
+    if ('roomId' in p && !isUuid(p.roomId)) return null;
+    if ('botId' in p && 'roomId' in p) return null;
+    if ('name' in p) {
+      const name = typeof p.name === 'string' ? p.name.trim() : '';
+      if (name === '' || name.length > ROUTINE_NAME_MAX) return null;
+      p.name = name;
+    }
+    if ('prompt' in p && !(typeof p.prompt === 'string' && p.prompt.trim() !== '' && p.prompt.length <= ROUTINE_PROMPT_MAX)) return null;
+    if ('schedule' in p && !isSchedule(p.schedule)) return null;
+    if ('timezone' in p && !(typeof p.timezone === 'string' && /^[A-Za-z0-9_+\-/]{1,64}$/.test(p.timezone))) return null;
+    if ('enabled' in p && typeof p.enabled !== 'boolean') return null;
+    if ('capDaily' in p) {
+      const c = p.capDaily;
+      if (c !== null && !(typeof c === 'number' && Number.isFinite(c) && c >= 0 && c <= ROUTINE_CAP_MAX_USD)) return null;
+    }
+    if ('catchUp' in p && !inList(ROUTINE_CATCH_UP, p.catchUp)) return null;
+    if ('threadMode' in p && !inList(ROUTINE_THREAD_MODES, p.threadMode)) return null;
+    return p;
+  }
+  const targetLive = (p: Record<string, unknown>) =>
+    (p.botId === undefined || bots.some((b) => b.id === p.botId)) && (p.roomId === undefined || liveRooms().some((r) => r.id === p.roomId));
+  const nextRunOf = (schedule: RoutineSchedule, enabled: boolean, timezone = Intl.DateTimeFormat().resolvedOptions().timeZone): string | null =>
+    enabled ? nextRunOfZone(schedule, timezone) : null;
+  const copyRoutine = (r: RoutineSummary): RoutineSummary => ({ ...r, schedule: { ...r.schedule } });
+  /** The sentences the mock's routine.parseSchedule knows (main reads many more forms). */
+  const MOCK_SCHEDULES: Record<string, { schedule: RoutineSchedule; echo: { ar: string; en: string } }> = {
+    'كل يوم الساعة 9': { schedule: { kind: 'cron', expr: '0 9 * * *' }, echo: { ar: 'كل يوم الساعة 9:00 صباحًا', en: 'Every day at 9:00 AM' } },
+    'every day at 9': { schedule: { kind: 'cron', expr: '0 9 * * *' }, echo: { ar: 'كل يوم الساعة 9:00 صباحًا', en: 'Every day at 9:00 AM' } },
+    'كل ساعة': { schedule: { kind: 'interval', minutes: 60 }, echo: { ar: 'كل ساعة', en: 'Every hour' } },
+    'every 30 minutes': { schedule: { kind: 'interval', minutes: 30 }, echo: { ar: 'كل 30 دقيقة', en: 'Every 30 minutes' } },
+    'every weekday at 7pm': {
+      schedule: { kind: 'cron', expr: '0 19 * * 0-4' },
+      echo: { ar: 'كل يوم عمل (من الأحد إلى الخميس) الساعة 7:00 مساءً', en: 'Every workday (Sunday to Thursday) at 7:00 PM' },
+    },
+  };
+  function emitRoutineFired(payload: unknown) {
+    for (const listener of [...routineListeners]) listener(payload);
+  }
+
+  const painted = new Set<string>();
   const invoke = async (channel: BridgeChannel, payload: unknown) => {
     if (!(BRIDGE_CHANNELS as readonly string[]).includes(channel)) {
       return { ok: false, error: { code: 'UNKNOWN_CHANNEL', message: 'Channel is not allowlisted' } };
     }
-    const failCode = options.fail?.[channel];
-    if (failCode) return { ok: false, error: { code: failCode, message: 'Request failed' } };
+    const delay = options.delayMs?.[channel];
+    if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
+    const failure = options.fail?.[channel];
+    if (typeof failure === 'string') return { ok: false, error: { code: failure, message: 'Request failed' } };
+    if (failure) return { ok: false, error: { ...failure, message: 'Request failed' } };
     switch (channel) {
       case 'app.ping': {
         const nonce = (payload as { nonce?: string } | undefined)?.nonce ?? null;
@@ -187,18 +1033,75 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         return { ok: true, data: threads.map((t) => ({ ...t })) };
       case 'thread.create': {
         const at = now();
-        const thread = { id: crypto.randomUUID(), title: (payload as { title: string }).title, createdAt: at, updatedAt: at };
+        const { title, botId, roomId } = payload as { title: string; botId?: string; roomId?: string };
+        if (botId !== undefined && roomId !== undefined) return badSecret(channel);
+        if (botId !== undefined && !bots.some((b) => b.id === botId)) return botError('NOT_FOUND');
+        if (roomId !== undefined && !liveRooms().some((r) => r.id === roomId)) return botError('NOT_FOUND');
+        const thread = {
+          id: crypto.randomUUID(),
+          title,
+          createdAt: at,
+          updatedAt: at,
+          ...(botId !== undefined && { botId }),
+          ...(roomId !== undefined && { roomId }),
+        };
         threads.push(thread);
         return { ok: true, data: { ...thread } };
       }
       case 'thread.get': {
-        const { threadId } = payload as { threadId: string };
+        const { threadId, limit, before, ...rest } = payload as { threadId: string; limit?: unknown; before?: unknown };
+        const badPage =
+          Object.keys(rest).length > 0 ||
+          (limit !== undefined && !(Number.isInteger(limit) && (limit as number) >= 1 && (limit as number) <= THREAD_PAGE_MAX)) ||
+          (before !== undefined && (typeof before !== 'string' || limit === undefined));
+        if (badPage) return { ok: false, error: { code: 'INVALID_PAYLOAD', message: 'Invalid payload for thread.get' } };
         const thread = threads.find((t) => t.id === threadId);
         if (!thread) return { ok: true, data: null };
-        return { ok: true, data: { ...thread, messages: [...(stored.get(threadId) ?? [])] } };
+        const all = stored.get(threadId) ?? [];
+        // P1.5-F2: one page, like main: the newest `limit` before the cursor; a foreign cursor is empty.
+        let end = all.length;
+        if (typeof before === 'string') {
+          end = all.findIndex((m) => m.id === before);
+          if (end < 0) return { ok: true, data: { ...thread, messages: [], hasMore: false } };
+        }
+        const start = typeof limit === 'number' ? Math.max(0, end - limit) : 0;
+        return { ok: true, data: { ...thread, messages: all.slice(start, end).map(messageView), hasMore: start > 0 } };
+      }
+      case 'tool.get': {
+        if (!hasKeys(payload, ['toolRunId']) || typeof (payload as { toolRunId: unknown }).toolRunId !== 'string') {
+          return { ok: false, error: { code: 'INVALID_PAYLOAD', message: 'Invalid payload for tool.get' } };
+        }
+        const { toolRunId } = payload as { toolRunId: string };
+        toolGets.push(toolRunId);
+        for (const list of stored.values()) {
+          for (const m of list) {
+            const tool = m.tools?.find((t) => t.id === toolRunId);
+            if (tool) {
+              const input = tool.input === undefined ? '' : typeof tool.input === 'string' ? tool.input : JSON.stringify(tool.input, null, 2);
+              return { ok: true, data: { id: tool.id, name: tool.name, status: tool.status ?? 'done', input } };
+            }
+          }
+        }
+        return { ok: true, data: null };
       }
       case 'thread.send': {
         const { threadId, text } = payload as { threadId: string; text: string };
+        // P2-B2: a room thread routes like main; a room with no member left is ROOM_EMPTY, nothing stored.
+        const roomId = threads.find((t) => t.id === threadId)?.roomId;
+        if (roomId !== undefined) {
+          const room = rooms.find((r) => r.id === roomId);
+          const members = (room?.memberIds ?? []).flatMap((id) => bots.filter((b) => b.id === id));
+          if (members.length === 0) return botError('ROOM_EMPTY');
+          const route = routeRoomMessage(text, {
+            members: members.map((b) => ({ botId: b.id, name: b.name })),
+            leadBotId: room?.leadBotId ?? null,
+          });
+          sent.push({ threadId, text });
+          const message = store(threadId, 'user', text);
+          const reply = options.reply ?? SAMPLE_REPLY;
+          if (reply !== 'manual') playRoom(threadId, route, typeof reply === 'string' ? SAMPLE_REPLY : reply);
+          return { ok: true, data: message };
+        }
         sent.push({ threadId, text });
         const message = store(threadId, 'user', text);
         const reply = options.reply ?? SAMPLE_REPLY;
@@ -222,6 +1125,493 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         }
         return { ok: true, data: { approvalId: d.approvalId, decision: outcome } };
       }
+      case 'settings.getLocale':
+        return { ok: true, data: { locale } };
+      case 'settings.setLocale': {
+        // Same strict check as main's zod schema: only { locale: 'ar' | 'en' }.
+        const p = payload as Record<string, unknown> | null;
+        const keys = p && typeof p === 'object' ? Object.keys(p) : [];
+        if (!p || keys.length !== 1 || keys[0] !== 'locale' || (p.locale !== 'ar' && p.locale !== 'en')) {
+          return { ok: false, error: { code: 'INVALID_PAYLOAD', message: 'Invalid payload for settings.setLocale' } };
+        }
+        locale = p.locale;
+        return { ok: true, data: { locale } };
+      }
+      case 'settings.getOnboarding':
+        return { ok: true, data: { ...onboarding } };
+      case 'settings.setOnboarding': {
+        // Same strict check as main's zod schema: exactly { done: boolean, step }.
+        const p = payload as Record<string, unknown> | null;
+        const keys = p && typeof p === 'object' ? Object.keys(p).sort() : [];
+        if (
+          !p ||
+          keys.join(',') !== 'done,step' ||
+          typeof p.done !== 'boolean' ||
+          !(ONBOARDING_STEPS as readonly unknown[]).includes(p.step)
+        ) {
+          return { ok: false, error: { code: 'INVALID_PAYLOAD', message: 'Invalid payload for settings.setOnboarding' } };
+        }
+        onboarding = { done: p.done, step: p.step as OnboardingState['step'] };
+        return { ok: true, data: { ...onboarding } };
+      }
+      case 'run.reportPaint': {
+        // Main keeps only the first report per run.
+        const { runId } = payload as { runId: string };
+        const recorded = !painted.has(runId);
+        painted.add(runId);
+        return { ok: true, data: { recorded } };
+      }
+      case 'engine.prewarm': {
+        // Same strict shape as main's schema: { threadId } and nothing else. No engine here to warm.
+        const p = payload as Record<string, unknown> | null;
+        const keys = p && typeof p === 'object' ? Object.keys(p) : [];
+        if (!p || keys.length !== 1 || keys[0] !== 'threadId' || typeof p.threadId !== 'string') {
+          return { ok: false, error: { code: 'INVALID_PAYLOAD', message: 'Invalid payload for engine.prewarm' } };
+        }
+        prewarmed.push(p.threadId);
+        return { ok: true, data: { warmed: true } };
+      }
+      case 'approval.listPending': {
+        // Same strict shape as main's schema: { threadId } and nothing else.
+        const p = payload as Record<string, unknown> | null;
+        const keys = p && typeof p === 'object' ? Object.keys(p) : [];
+        if (!p || keys.length !== 1 || keys[0] !== 'threadId' || typeof p.threadId !== 'string') {
+          return { ok: false, error: { code: 'INVALID_PAYLOAD', message: 'Invalid payload for approval.listPending' } };
+        }
+        // Like main: only approvals whose card already went out and nobody has decided.
+        const request = APPROVAL_SCRIPT.before[2];
+        const approvals: PendingApproval[] = [...waiting]
+          .filter(([, w]) => w.threadId === p.threadId && w.shown)
+          .map(([runId, w]) => ({
+            approvalId: w.approvalId,
+            runId,
+            toolCallId: request.toolCallId,
+            tool: request.tool,
+            summary: request.summary,
+            risk: request.risk,
+          }));
+        return { ok: true, data: { approvals } };
+      }
+      case 'run.stopAll': {
+        if (!hasKeys(payload, [])) {
+          return { ok: false, error: { code: 'INVALID_PAYLOAD', message: 'Invalid payload for run.stopAll' } };
+        }
+        stops += 1;
+        const runIds = [...live.keys()];
+        for (const runId of runIds) cancelRun(runId);
+        return { ok: true, data: { stopped: runIds.length } };
+      }
+      case 'run.cancel': {
+        if (!hasKeys(payload, ['threadId']) || typeof (payload as { threadId: unknown }).threadId !== 'string') {
+          return { ok: false, error: { code: 'INVALID_PAYLOAD', message: 'Invalid payload for run.cancel' } };
+        }
+        const { threadId } = payload as { threadId: string };
+        // A room message's waiting members stop with the running one.
+        const runIds = [...live].filter(([, r]) => r.threadId === threadId).map(([id]) => id);
+        const cancelled = runIds.map((id) => cancelRun(id)).some(Boolean);
+        return { ok: true, data: { cancelled } };
+      }
+      case 'secret.put': {
+        const p = payload as { label?: unknown; value?: unknown };
+        if (!hasKeys(payload, ['label', 'value']) || !isLabel(p.label) || !isSecretValue(p.value)) {
+          return badSecret(channel);
+        }
+        secretLabels.add(p.label);
+        audit('secret_put', p.label);
+        return { ok: true, data: { ok: true } };
+      }
+      case 'secret.delete':
+      case 'secret.has': {
+        const label = (payload as { label?: unknown } | null)?.label;
+        if (!hasKeys(payload, ['label']) || !isLabel(label)) return badSecret(channel);
+        if (channel === 'secret.has') return { ok: true, data: { exists: secretLabels.has(label) } };
+        const deleted = secretLabels.delete(label);
+        if (deleted) audit('secret_delete', label);
+        return { ok: true, data: { deleted } };
+      }
+      case 'secret.list': {
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        return { ok: true, data: { labels: [...secretLabels].sort() } };
+      }
+      // Usage ledger (P1-B5): the dev page's numbers today; runs and days from options.usage (P1-F3), else none.
+      case 'usage.today':
+        if (!hasKeys(payload, [])) return badUsage(channel);
+        return { ok: true, data: { ...(options.usageToday ?? sampleToday() ?? SAMPLE_USAGE_TODAY) } };
+      case 'usage.runs': {
+        const threadId = (payload as { threadId?: unknown } | null)?.threadId;
+        if (!hasKeys(payload, ['threadId']) || typeof threadId !== 'string') return badUsage(channel);
+        return { ok: true, data: { runs: (options.usage?.runs[threadId] ?? []).map((r) => ({ ...r })) } };
+      }
+      case 'usage.daily': {
+        const days = (payload as { days?: unknown } | null)?.days;
+        if (!hasKeys(payload, ['days']) || !Number.isInteger(days) || (days as number) < 1 || (days as number) > 90) {
+          return badUsage(channel);
+        }
+        return { ok: true, data: { days: options.usage?.daily(days as number) ?? [] } };
+      }
+      case 'memory.list': {
+        const scope = memoryScope(payload, [], ['includeSuperseded']);
+        const include = (payload as { includeSuperseded?: unknown } | null)?.includeSuperseded;
+        if (!scope || (include !== undefined && typeof include !== 'boolean')) return badSecret(channel);
+        const facts = memory.filter(
+          (f) => f.scope === scope.scope && f.botId === scope.botId && (include === true || f.supersededBy === null),
+        );
+        return { ok: true, data: { facts: facts.map((f) => ({ ...f })) } };
+      }
+      case 'memory.add': {
+        const scope = memoryScope(payload, ['text']);
+        const text = (payload as { text?: unknown } | null)?.text;
+        if (!scope || !isFactText(text)) return badSecret(channel);
+        // Like main: a fact for a bot that is not (or no longer) there is NOT_FOUND.
+        if (scope.botId !== null && !bots.some((b) => b.id === scope.botId)) return notFound;
+        return { ok: true, data: { fact: { ...newFact(scope, text) } } };
+      }
+      case 'memory.update': {
+        const p = (payload ?? {}) as { id?: unknown; text?: unknown };
+        if (!hasKeys(payload, ['id', 'text']) || !isFactId(p.id) || !isFactText(p.text)) return badSecret(channel);
+        const old = memory.find((f) => f.id === p.id && f.supersededBy === null);
+        if (!old) return notFound;
+        const fact = newFact({ scope: old.scope, botId: old.botId }, p.text);
+        old.supersededBy = fact.id;
+        return { ok: true, data: { fact: { ...fact } } };
+      }
+      case 'memory.forget': {
+        const id = (payload as { id?: unknown } | null)?.id;
+        if (!hasKeys(payload, ['id']) || !isFactId(id)) return badSecret(channel);
+        const doomed = new Set([id]);
+        for (let grew = true; grew; ) {
+          grew = false;
+          for (const f of memory) {
+            if (f.supersededBy !== null && doomed.has(f.supersededBy) && !doomed.has(f.id)) {
+              doomed.add(f.id);
+              grew = true;
+            }
+          }
+        }
+        const before = memory.length;
+        memory.splice(0, memory.length, ...memory.filter((f) => !doomed.has(f.id)));
+        return { ok: true, data: { forgotten: memory.length < before } };
+      }
+      case 'bot.list':
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        return { ok: true, data: { bots: bots.map((b) => ({ ...b })) } };
+      case 'bot.get': {
+        const p = botPayload(payload, ['botId']);
+        if (!p || Object.keys(p).length !== 1) return badSecret(channel);
+        const bot = bots.find((b) => b.id === p.botId);
+        return { ok: true, data: bot ? { ...bot } : null };
+      }
+      case 'bot.create': {
+        const p = botPayload(payload, ['name', 'avatar']);
+        const fields = p && !('botId' in p) ? botFields(p) : null;
+        if (!fields?.name || !fields.avatar) return badSecret(channel);
+        if (bots.length >= MAX_BOTS) return botError('BOT_LIMIT');
+        if (nameTaken(fields.name, null)) return botError('BOT_NAME_TAKEN');
+        const at = now();
+        const bot: BotSummary = {
+          id: crypto.randomUUID(),
+          name: fields.name,
+          avatar: fields.avatar,
+          rolePrompt: fields.rolePrompt ?? '',
+          engine: 'claude',
+          model: fields.model ?? null,
+          approvalLevel: fields.approvalLevel ?? 'ask_risky',
+          budgetDaily: fields.budgetDaily ?? null,
+          tone: fields.tone ?? null,
+          createdAt: at,
+          updatedAt: at,
+        };
+        bots.push(bot);
+        audit('bot_change', `created: ${bot.name}`, { botId: bot.id });
+        return { ok: true, data: { ...bot } };
+      }
+      case 'bot.update': {
+        const p = botPayload(payload, ['botId']);
+        const fields = p ? botFields(p) : null;
+        if (!p || !fields || Object.keys(p).length < 2) return badSecret(channel);
+        const index = bots.findIndex((b) => b.id === p.botId);
+        const current = bots[index];
+        if (!current) return botError('NOT_FOUND');
+        if (fields.name !== undefined && nameTaken(fields.name, current.id)) return botError('BOT_NAME_TAKEN');
+        const next = { ...current, ...fields, updatedAt: now() };
+        bots[index] = next;
+        audit('bot_change', `updated: ${next.name}`, { botId: next.id });
+        return { ok: true, data: { ...next } };
+      }
+      case 'bot.delete': {
+        const p = botPayload(payload, ['botId']);
+        if (!p || Object.keys(p).length !== 1) return badSecret(channel);
+        const index = bots.findIndex((b) => b.id === p.botId);
+        if (index < 0) return botError('NOT_FOUND');
+        const [gone] = bots.splice(index, 1);
+        // It leaves its rooms; a lead moves to the next member.
+        for (const room of rooms) {
+          room.memberIds = room.memberIds.filter((m) => m !== gone?.id);
+          if (room.leadBotId === gone?.id) room.leadBotId = room.memberIds[0] ?? null;
+        }
+        const archived = threads.some((t) => t.botId === gone?.id);
+        if (gone) audit('bot_change', archived ? 'archived' : 'deleted', { botId: gone.id });
+        return { ok: true, data: { deleted: true, archived } };
+      }
+      case 'room.list':
+        if (!roomPayload(payload, []) || Object.keys(payload as object).length > 0) return badSecret(channel);
+        return { ok: true, data: { rooms: liveRooms().map((r) => ({ ...r, memberIds: [...r.memberIds] })) } };
+      case 'room.get': {
+        const p = roomPayload(payload, ['roomId']);
+        if (!p || Object.keys(p).length !== 1) return badSecret(channel);
+        const room = liveRooms().find((r) => r.id === p.roomId);
+        return { ok: true, data: room ? { ...room, memberIds: [...room.memberIds] } : null };
+      }
+      case 'room.create': {
+        const p = roomPayload(payload, ['name', 'memberIds']);
+        if (!p || 'roomId' in p) return badSecret(channel);
+        const memberIds = p.memberIds as string[];
+        if (!memberIds.every((id) => bots.some((b) => b.id === id))) return botError('NOT_FOUND');
+        const at = now();
+        const room: RoomSummary = {
+          id: crypto.randomUUID(),
+          name: p.name as string,
+          memberIds: [...memberIds],
+          leadBotId: (p.leadBotId as string | undefined) ?? memberIds[0] ?? null,
+          capDaily: (p.capDaily as number | null | undefined) ?? null,
+          createdAt: at,
+          updatedAt: at,
+        };
+        rooms.push(room);
+        audit('room_change', `created: ${room.name}`, { roomId: room.id });
+        return { ok: true, data: { ...room, memberIds: [...room.memberIds] } };
+      }
+      case 'room.update': {
+        const p = roomPayload(payload, ['roomId']);
+        if (!p || Object.keys(p).length < 2) return badSecret(channel);
+        const room = liveRooms().find((r) => r.id === p.roomId);
+        if (!room) return botError('NOT_FOUND');
+        const memberIds = (p.memberIds as string[] | undefined) ?? room.memberIds;
+        if (!memberIds.every((id) => bots.some((b) => b.id === id))) return botError('NOT_FOUND');
+        const lead = p.leadBotId as string | undefined;
+        if (lead !== undefined && !memberIds.includes(lead)) return botError('ROOM_LEAD_NOT_MEMBER');
+        const keep = lead ?? room.leadBotId;
+        Object.assign(room, {
+          ...(p.name !== undefined && { name: p.name as string }),
+          ...(p.capDaily !== undefined && { capDaily: p.capDaily as number | null }),
+          memberIds: [...memberIds],
+          leadBotId: keep !== null && memberIds.includes(keep) ? keep : (memberIds[0] ?? null),
+          updatedAt: now(),
+        });
+        audit('room_change', `updated: ${room.name}`, { roomId: room.id });
+        return { ok: true, data: { ...room, memberIds: [...room.memberIds] } };
+      }
+      case 'room.delete': {
+        const p = roomPayload(payload, ['roomId']);
+        if (!p || Object.keys(p).length !== 1) return badSecret(channel);
+        const room = liveRooms().find((r) => r.id === p.roomId);
+        if (!room) return botError('NOT_FOUND');
+        const archived = threads.some((t) => t.roomId === room.id);
+        if (archived) archivedRooms.add(room.id);
+        else rooms.splice(rooms.indexOf(room), 1);
+        audit('room_change', archived ? 'archived' : 'deleted', { roomId: room.id });
+        return { ok: true, data: { deleted: true, archived } };
+      }
+      case 'audit.list': {
+        // Same rules as the shared schema: limit 1..AUDIT_LIST_MAX, an optional positive integer
+        // cursor, and P4-F1's optional kinds and bot.
+        const p = payload as { limit?: unknown; before?: unknown } | null;
+        const intIn = (v: unknown, max: number) => typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= max;
+        const filter = p && typeof p === 'object' ? auditFilter(p) : null;
+        if (
+          !p ||
+          !filter ||
+          !Object.keys(p).every((k) => ['limit', 'before', 'kinds', 'botId'].includes(k)) ||
+          !intIn(p.limit, AUDIT_LIST_MAX) ||
+          (p.before !== undefined && !intIn(p.before, Number.MAX_SAFE_INTEGER))
+        ) {
+          return badSecret(channel);
+        }
+        const limit = p.limit as number;
+        const before = p.before as number | undefined;
+        const older = auditLog.filter((e) => (before === undefined || e.id < before) && passes(e, filter)).reverse();
+        return { ok: true, data: { events: older.slice(0, limit).map((e) => ({ ...e })), hasMore: older.length > limit } };
+      }
+      case 'audit.export': {
+        // P4-F1: main would show its save dialog and write the file; the mock only counts.
+        const p = payload as { from?: unknown; through?: unknown } | null;
+        const intIn = (v: unknown) => typeof v === 'number' && Number.isInteger(v) && v >= 1;
+        const filter = p && typeof p === 'object' ? auditFilter(p) : null;
+        if (
+          !p ||
+          !filter ||
+          !Object.keys(p).every((k) => ['from', 'through', 'kinds', 'botId'].includes(k)) ||
+          !intIn(p.from) ||
+          !intIn(p.through) ||
+          (p.from as number) > (p.through as number)
+        ) {
+          return badSecret(channel);
+        }
+        const from = p.from as number;
+        const through = p.through as number;
+        const count = auditLog.filter((e) => e.id >= from && e.id <= through && passes(e, filter)).length;
+        exports.push({ from, through, ...filter, count });
+        return { ok: true, data: { saved: true, count } };
+      }
+      case 'routine.list':
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        return { ok: true, data: { routines: routines.map(copyRoutine) } };
+      case 'routine.get': {
+        const p = routinePayload(payload, ['routineId']);
+        if (!p || Object.keys(p).length !== 1) return badSecret(channel);
+        const routine = routines.find((r) => r.id === p.routineId);
+        return { ok: true, data: routine ? copyRoutine(routine) : null };
+      }
+      case 'routine.create': {
+        const p = routinePayload(payload, ['name', 'prompt', 'schedule']);
+        if (!p || 'routineId' in p || ('botId' in p) === ('roomId' in p)) return badSecret(channel);
+        if (!targetLive(p)) return botError('NOT_FOUND');
+        if (routines.length >= MAX_ROUTINES) return botError('ROUTINE_LIMIT');
+        const schedule = p.schedule as RoutineSchedule;
+        const enabled = (p.enabled as boolean | undefined) ?? true;
+        if (schedule.kind === 'once' && Date.parse(schedule.at) <= Date.now()) return botError('SCHEDULE_OUT_OF_RANGE');
+        const at = now();
+        const routine: RoutineSummary = {
+          id: crypto.randomUUID(),
+          name: p.name as string,
+          botId: (p.botId as string | undefined) ?? null,
+          roomId: (p.roomId as string | undefined) ?? null,
+          prompt: p.prompt as string,
+          schedule,
+          timezone: (p.timezone as string | undefined) ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
+          enabled,
+          capDaily: (p.capDaily as number | null | undefined) ?? null,
+          catchUp: (p.catchUp as RoutineSummary['catchUp'] | undefined) ?? 'run_once',
+          threadMode: (p.threadMode as RoutineSummary['threadMode'] | undefined) ?? 'same',
+          threadId: null,
+          lastRunAt: null,
+          lastStatus: null,
+          nextRunAt: nextRunOf(schedule, enabled, (p.timezone as string | undefined) ?? Intl.DateTimeFormat().resolvedOptions().timeZone),
+          createdAt: at,
+          updatedAt: at,
+        };
+        routines.push(routine);
+        audit('routine_change', `created: ${routine.name}`, routine.botId ? { botId: routine.botId } : { roomId: routine.roomId ?? '' });
+        return { ok: true, data: copyRoutine(routine) };
+      }
+      case 'routine.update': {
+        const p = routinePayload(payload, ['routineId']);
+        if (!p || Object.keys(p).length < 2) return badSecret(channel);
+        const routine = routines.find((r) => r.id === p.routineId);
+        if (!routine || !targetLive(p)) return botError('NOT_FOUND');
+        const { routineId: _id, botId, roomId, ...rest } = p;
+        void _id;
+        Object.assign(routine, rest, {
+          ...(botId !== undefined && { botId, roomId: null, threadId: null }),
+          ...(roomId !== undefined && { roomId, botId: null, threadId: null }),
+          updatedAt: now(),
+        });
+        if ('schedule' in p || 'enabled' in p || 'timezone' in p) routine.nextRunAt = nextRunOf(routine.schedule, routine.enabled, routine.timezone);
+        audit('routine_change', `updated: ${routine.name}`);
+        return { ok: true, data: copyRoutine(routine) };
+      }
+      case 'routine.delete': {
+        const p = routinePayload(payload, ['routineId']);
+        if (!p || Object.keys(p).length !== 1) return badSecret(channel);
+        const i = routines.findIndex((r) => r.id === p.routineId);
+        if (i < 0) return botError('NOT_FOUND');
+        const [gone] = routines.splice(i, 1);
+        audit('routine_change', `deleted: ${gone?.name ?? ''}`);
+        return { ok: true, data: { deleted: true } };
+      }
+      case 'routine.runNow': {
+        const p = routinePayload(payload, ['routineId']);
+        if (!p || Object.keys(p).length !== 1) return badSecret(channel);
+        const routine = routines.find((r) => r.id === p.routineId);
+        if (!routine) return botError('NOT_FOUND');
+        const reuse = routine.threadMode === 'same' && routine.threadId !== null && threads.some((t) => t.id === routine.threadId);
+        if (reuse && [...live.values()].some((r) => r.threadId === routine.threadId)) return botError('BUSY');
+        let threadId = routine.threadId ?? '';
+        if (!reuse) {
+          const at = now();
+          threadId = crypto.randomUUID();
+          threads.push({
+            id: threadId,
+            title: routine.name,
+            createdAt: at,
+            updatedAt: at,
+            ...(routine.botId !== null && { botId: routine.botId }),
+            ...(routine.roomId !== null && { roomId: routine.roomId }),
+          });
+        }
+        sent.push({ threadId, text: routine.prompt });
+        store(threadId, 'user', routine.prompt);
+        const reply = options.reply ?? SAMPLE_REPLY;
+        if (reply !== 'manual') play(threadId, reply);
+        else runs += 1;
+        const runId = `mock-run-${runs}`;
+        const at = now();
+        Object.assign(routine, { threadId, lastRunAt: at, lastStatus: 'running' });
+        audit('routine_run', `${routine.name}: running (manual)`);
+        emitRoutineFired({ routineId: routine.id, name: routine.name, trigger: 'manual', status: 'running', threadId, runId, at });
+        // A plain reply settles after its last event: push 'done' like main does.
+        if (Array.isArray(reply)) {
+          setTimeout(() => {
+            if (live.has(runId)) return;
+            Object.assign(routine, { lastStatus: 'done' });
+            emitRoutineFired({ routineId: routine.id, name: routine.name, trigger: 'manual', status: 'done', threadId, runId, at: now() });
+          }, stepMs * (reply.length + 2) + 50);
+        }
+        return { ok: true, data: { threadId, runId } };
+      }
+      case 'routine.parseSchedule': {
+        const p = payload as Record<string, unknown> | null;
+        if (
+          !p ||
+          typeof p !== 'object' ||
+          !Object.keys(p).every((k) => k === 'text' || k === 'timezone' || k === 'workWeek') ||
+          typeof p.text !== 'string' ||
+          p.text.trim() === '' ||
+          p.text.trim().length > SCHEDULE_TEXT_MAX ||
+          (p.workWeek !== undefined && !inList(WORK_WEEKS, p.workWeek)) ||
+          (p.timezone !== undefined && typeof p.timezone !== 'string')
+        ) {
+          return badSecret(channel);
+        }
+        const known = MOCK_SCHEDULES[p.text.trim().replace(/\s+/g, ' ').toLowerCase()] ?? mockParse(p.text, p.workWeek === 'mon_fri');
+        if (known === 'OUT_OF_RANGE') return botError('SCHEDULE_OUT_OF_RANGE');
+        if (!known) return botError('SCHEDULE_NOT_UNDERSTOOD');
+        return { ok: true, data: scheduleReading({ ...known.schedule }, { ...known.echo }, p.timezone) };
+      }
+      case 'routine.previewSchedule': {
+        const p = payload as Record<string, unknown> | null;
+        const draft = p && typeof p === 'object' ? (p.schedule as Record<string, unknown> | null) : null;
+        if (
+          !p ||
+          typeof p !== 'object' ||
+          !Object.keys(p).every((k) => k === 'schedule' || k === 'timezone') ||
+          (p.timezone !== undefined && typeof p.timezone !== 'string') ||
+          !draft ||
+          typeof draft !== 'object' ||
+          !(
+            (draft.kind === 'cron' && typeof draft.expr === 'string' && draft.expr.length <= 100) ||
+            (draft.kind === 'interval' && Number.isInteger(draft.minutes) && (draft.minutes as number) >= 0) ||
+            (draft.kind === 'once' && typeof draft.at === 'string' && Number.isFinite(Date.parse(draft.at)))
+          )
+        ) {
+          return badSecret(channel);
+        }
+        // As main's checkSchedule: a cron that doesn't read is not understood, an interval out of range is.
+        let schedule: RoutineSchedule;
+        if (draft.kind === 'cron') {
+          const expr = (draft.expr as string).trim().replace(/\s+/g, ' ');
+          if (!parseCron(expr)) return botError('SCHEDULE_NOT_UNDERSTOOD');
+          schedule = { kind: 'cron', expr };
+        } else if (draft.kind === 'interval') {
+          if (!isIntervalMinutes(draft.minutes as number)) return botError('SCHEDULE_OUT_OF_RANGE');
+          schedule = { kind: 'interval', minutes: draft.minutes as number };
+        } else {
+          schedule = { kind: 'once', at: draft.at as string };
+        }
+        const at = scheduleNow();
+        const echo = { ar: describeSchedule(schedule, 'ar', at), en: describeSchedule(schedule, 'en', at) };
+        return { ok: true, data: scheduleReading(schedule, echo, p.timezone) };
+      }
     }
   };
 
@@ -235,8 +1625,52 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
       };
     },
     emit,
+    onThreadUpdated(listener: (payload: unknown) => void) {
+      titleListeners.add(listener);
+      return () => {
+        titleListeners.delete(listener);
+      };
+    },
+    emitThreadUpdated,
+    onUsageUpdated(listener: (payload: unknown) => void) {
+      usageListeners.add(listener);
+      return () => {
+        usageListeners.delete(listener);
+      };
+    },
+    emitUsageUpdated(payload: unknown) {
+      for (const listener of [...usageListeners]) listener(payload);
+    },
+    usageListenerCount: () => usageListeners.size,
+    onRoutineFired(listener: (payload: unknown) => void) {
+      routineListeners.add(listener);
+      return () => {
+        routineListeners.delete(listener);
+      };
+    },
+    emitRoutineFired,
+    onAuditAppended(listener: (payload: unknown) => void) {
+      auditListeners.add(listener);
+      return () => {
+        auditListeners.delete(listener);
+      };
+    },
+    emitAuditAppended(payload: unknown) {
+      for (const listener of [...auditListeners]) listener(payload);
+    },
+    appendAudit,
+    exports,
+    renameThread(threadId: string, title: string) {
+      const thread = threads.find((t) => t.id === threadId);
+      if (thread) Object.assign(thread, { title });
+      emitThreadUpdated({ threadId, title });
+    },
+    titleListenerCount: () => titleListeners.size,
     sent,
     decisions,
+    prewarmed,
+    toolGets,
+    stopAllCalls: () => stops,
     listenerCount: () => listeners.size,
     // Like main's https-only allowlist: anything but https is refused.
     async openExternal(url: string) {
@@ -245,5 +1679,35 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
       return { ok: true, data: null };
     },
     opened,
+    locale: () => locale,
+    onboarding: () => ({ ...onboarding }),
   });
 }
+
+/**
+ * Sample galaxy for the plain Vite dev page and tests (UX-1). Its bots are SAMPLE_BOTS, which
+ * the mock's bot.list answers too (P2-B1); room.list answers SAMPLE_ROOMS (P2-B2). Names are user
+ * data and mixed Arabic/English on purpose, like the threads above.
+ */
+export const SAMPLE_GALAXY: GalaxyView = Object.freeze({
+  bots: Object.freeze(
+    SAMPLE_BOTS.map((b, i): BotView => ({
+      id: b.id,
+      name: b.name,
+      color: b.avatar,
+      state: (['idle', 'thinking', 'waiting'] as const)[i] ?? 'idle',
+    })),
+  ),
+  rooms: Object.freeze([
+    {
+      id: 'room-launch',
+      name: 'غرفة الإطلاق',
+      botIds: [SAMPLE_BOTS[1], SAMPLE_BOTS[2], SAMPLE_BOTS[0]].flatMap((b) => (b ? [b.id] : [])),
+    },
+  ] satisfies RoomView[]),
+  today: Object.freeze({
+    tokens: SAMPLE_USAGE_TODAY.tokens,
+    costUsd: SAMPLE_USAGE_TODAY.costUsd,
+    capUsd: SAMPLE_USAGE_TODAY.capUsd,
+  }),
+});

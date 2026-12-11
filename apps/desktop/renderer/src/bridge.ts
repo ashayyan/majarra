@@ -6,6 +6,8 @@
  * and, once PR #7 lands, packages/shared/src/thread.ts (ThreadSummary). Switch these to
  * imports when the renderer takes that dependency.
  */
+import type { Locale } from './i18n/locales';
+
 export const BRIDGE_CHANNELS = Object.freeze([
   'app.ping',
   'engine.detect',
@@ -14,7 +16,73 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'thread.get',
   'thread.send',
   'approval.decide',
+  'settings.getLocale',
+  'settings.setLocale',
+  'settings.getOnboarding',
+  'settings.setOnboarding',
+  'run.reportPaint',
+  'engine.prewarm',
+  'approval.listPending',
+  'run.stopAll',
+  'run.cancel',
+  'tool.get',
+  'secret.put',
+  'secret.delete',
+  'secret.list',
+  'secret.has',
+  'usage.today',
+  'usage.runs',
+  'usage.daily',
+  'memory.list',
+  'memory.add',
+  'memory.update',
+  'memory.forget',
+  'bot.list',
+  'bot.get',
+  'bot.create',
+  'bot.update',
+  'bot.delete',
+  'room.list',
+  'room.get',
+  'room.create',
+  'room.update',
+  'room.delete',
+  'audit.list',
+  'audit.export',
+  'routine.list',
+  'routine.get',
+  'routine.create',
+  'routine.update',
+  'routine.delete',
+  'routine.runNow',
+  'routine.parseSchedule',
+  'routine.previewSchedule',
 ] as const);
+
+/** Mirrors THREAD_PAGE_MAX in packages/shared/src/tool.ts: most messages one thread.get page holds. */
+export const THREAD_PAGE_MAX = 200;
+
+/** Mirrors SECRET_LABEL_PATTERN and MAX_SECRET_VALUE_BYTES in packages/shared/src/secret.ts. */
+export const SECRET_LABEL_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/;
+export const MAX_SECRET_VALUE_BYTES = 8192;
+
+/** Mirrors MEMORY_TEXT_MAX in packages/shared/src/memory.ts: longest fact, after trimming. */
+export const MEMORY_TEXT_MAX = 500;
+
+/** Same shape as memoryFactSchema in @majarra/shared (P2-B3). */
+export interface MemoryFact {
+  id: string;
+  scope: 'user' | 'bot';
+  /** Set for scope 'bot' only. */
+  botId: string | null;
+  text: string;
+  /** 'user': typed in the memory panel. 'extracted': learned from a run (runId). */
+  source: 'user' | 'extracted';
+  runId: string | null;
+  createdAt: string;
+  /** The fact that replaced this one after an edit; null while current. */
+  supersededBy: string | null;
+}
 
 export type BridgeChannel = (typeof BRIDGE_CHANNELS)[number];
 
@@ -22,10 +90,362 @@ export interface BridgeRequests {
   'app.ping': { nonce?: string };
   'engine.detect': Record<string, never>;
   'thread.list': Record<string, never>;
-  'thread.create': { title: string };
-  'thread.get': { threadId: string };
+  /** botId: a bot's thread (P2-B1); roomId: a room thread (P2-B2). Never both. */
+  'thread.create': { title: string; botId?: string; roomId?: string };
+  /**
+   * A thread with its messages. With limit (1..THREAD_PAGE_MAX), one page of history (P1.5-F2): the
+   * newest `limit` messages, or those just before the `before` message id; hasMore says older ones exist.
+   * A stored reply lists its tools as { id, name, target, status }; tool.get has the input.
+   */
+  'thread.get': { threadId: string; limit?: number; before?: string };
+  /** An opened stored tool row's full input (P1.5-F2). Resolves { id, name, status, input } or null. */
+  'tool.get': { toolRunId: string };
   'thread.send': { threadId: string; text: string };
   'approval.decide': { approvalId: string; decision: 'approve' | 'deny' };
+  'settings.getLocale': Record<string, never>;
+  'settings.setLocale': { locale: Locale };
+  /** First-run onboarding (P5-F2): resolves { done, step }. A fresh profile answers { done: false, step: 'meet' }. */
+  'settings.getOnboarding': Record<string, never>;
+  /** Save where the person is, or that they finished or skipped. Strict: exactly { done, step }. */
+  'settings.setOnboarding': OnboardingState;
+  /** First paint of a run's text, for speed telemetry (P1.5-B5); main stamps the time. */
+  'run.reportPaint': { runId: string };
+  /**
+   * Start the thread's engine process before the user sends (P1.5-B4): call when a thread opens
+   * or the composer gets its first keystroke. Never sends a prompt. Resolves { warmed }.
+   */
+  'engine.prewarm': { threadId: string };
+  /** Kill switch (P1-B7): stop every run and engine process. Resolves { stopped }; never fails in main. */
+  'run.stopAll': Record<string, never>;
+  /** Esc in a thread (P1-B7): cancel that thread's running turn. Resolves { cancelled }. */
+  'run.cancel': { threadId: string };
+  /**
+   * The thread's approvals still waiting on the person (P1-B9), oldest first, to show their cards
+   * again after a thread switch or reload. Resolves { approvals: PendingApproval[] }.
+   */
+  'approval.listPending': { threadId: string };
+  /**
+   * Secret store (P0-B5): save an API key under a label. Resolves { ok: true }, or the error
+   * SECRET_STORE_UNAVAILABLE when the device has no OS encryption. There is no channel that reads
+   * a value back: has, list and delete work by label only.
+   */
+  'secret.put': { label: string; value: string };
+  /** Resolves { deleted }. */
+  'secret.delete': { label: string };
+  /** Resolves { labels }, sorted. Never values. */
+  'secret.list': Record<string, never>;
+  /** Resolves { exists }. */
+  'secret.has': { label: string };
+  /**
+   * Usage ledger (P1-B5): today's totals for the header. Resolves { tokens, costUsd,
+   * backgroundCostUsd, capUsd } (capUsd null: no daily cap set), checked with readUsageToday.
+   */
+  'usage.today': Record<string, never>;
+  /** Per-run usage of a thread, oldest first. Resolves { runs }. */
+  'usage.runs': { threadId: string };
+  /** The last `days` local days (1..90), oldest first. Resolves { days }. */
+  'usage.daily': { days: number };
+  /**
+   * Memory (P2-B3): one scope's facts, newest first; botId with scope 'bot' only.
+   * includeSuperseded adds edited-away versions (audit). Resolves { facts: MemoryFact[] }.
+   */
+  'memory.list': { scope: 'user'; includeSuperseded?: boolean } | { scope: 'bot'; botId: string; includeSuperseded?: boolean };
+  /** Add a fact the person typed (1..500 chars, trimmed). Resolves { fact }; unknown bot is NOT_FOUND. */
+  'memory.add': { scope: 'user'; text: string } | { scope: 'bot'; botId: string; text: string };
+  /** Edit = supersede: resolves { fact } (the new one); the old one is kept, hidden. Unknown id is NOT_FOUND. */
+  'memory.update': { id: string; text: string };
+  /** Privacy: delete the fact and its earlier versions. Resolves { forgotten }. */
+  'memory.forget': { id: string };
+  /** Live bots, oldest first (P2-B1). Resolves { bots: BotSummary[] }, checked with listBots. */
+  'bot.list': Record<string, never>;
+  /** One live bot, or null. */
+  'bot.get': { botId: string };
+  /**
+   * A new bot. Resolves the stored bot, or the errors BOT_LIMIT (MAX_BOTS live bots already) and
+   * BOT_NAME_TAKEN (same name ignoring case).
+   */
+  'bot.create': BotFields & { name: string; avatar: BotAvatar };
+  /** Change at least one field. Same errors as bot.create, and NOT_FOUND. */
+  'bot.update': BotFields & { botId: string; name?: string; avatar?: BotAvatar };
+  /** Resolves { deleted: true, archived } (archived: the bot had threads or runs, kept as history). */
+  'bot.delete': { botId: string };
+  /** Live rooms, oldest first (P2-B2). Resolves { rooms: RoomSummary[] }, checked with listRooms. */
+  'room.list': Record<string, never>;
+  /** One live room, or null. */
+  'room.get': { roomId: string };
+  /**
+   * A new room: 1..MAX_ROOM_MEMBERS distinct live bots; the lead (an untagged message goes to it)
+   * defaults to the first. An unknown bot is NOT_FOUND.
+   */
+  'room.create': { name: string; memberIds: string[]; leadBotId?: string; capDaily?: number | null };
+  /**
+   * Change at least one field. memberIds replaces the list (a lead left out moves to the first
+   * member); a lead outside the members is ROOM_LEAD_NOT_MEMBER; NOT_FOUND for an unknown room or bot.
+   */
+  'room.update': { roomId: string; name?: string; memberIds?: string[]; leadBotId?: string; capDaily?: number | null };
+  /** Resolves { deleted: true, archived } (archived: the room had threads, which keep working). */
+  'room.delete': { roomId: string };
+  /**
+   * The audit log, read-only (P4-B3): newest first, `limit` (1..AUDIT_LIST_MAX) entries, or those
+   * just older than entry `before`. Resolves { events: AuditEntry[], hasMore }.
+   */
+  'audit.list': { limit: number; before?: number; kinds?: AuditKind[]; botId?: string };
+  /**
+   * P4-F1 "Save a copy": main asks where with its own save dialog and writes the entries with ids
+   * from..through (both included) that pass the same filters, as JSON. Resolves { saved, count };
+   * saved false when the person closed the dialog.
+   */
+  'audit.export': { from: number; through: number; kinds?: AuditKind[]; botId?: string };
+  /** Every routine, oldest first (P5-B1). Resolves { routines: RoutineSummary[] }. */
+  'routine.list': Record<string, never>;
+  /** Resolves the routine, or null. */
+  'routine.get': { routineId: string };
+  /**
+   * A new routine: exactly one of botId / roomId. Defaults: the computer's zone, enabled,
+   * catchUp 'run_once', threadMode 'same', no cap. ROUTINE_LIMIT at MAX_ROUTINES; NOT_FOUND for
+   * an unknown bot or room; SCHEDULE_OUT_OF_RANGE for a one-shot time already past.
+   */
+  'routine.create': { name: string; botId?: string; roomId?: string; prompt: string; schedule: RoutineSchedule } & RoutineOptions;
+  /** Change at least one field; a new bot or room replaces the target. */
+  'routine.update': { routineId: string; name?: string; botId?: string; roomId?: string; prompt?: string; schedule?: RoutineSchedule } & RoutineOptions;
+  /** Resolves { deleted: true }. Its threads and runs stay. */
+  'routine.delete': { routineId: string };
+  /** Fire now, outside the schedule. Resolves { threadId, runId }; BUSY while it runs; the budget and cap codes. */
+  'routine.runNow': { routineId: string };
+  /**
+   * One sentence, Arabic or English, to a schedule: resolves { schedule, echo: { ar, en }, nextRuns }
+   * (nextRuns: up to SCHEDULE_PREVIEW_RUNS ISO times, soonest first), or SCHEDULE_NOT_UNDERSTOOD
+   * (never a guess) / SCHEDULE_OUT_OF_RANGE.
+   */
+  'routine.parseSchedule': { text: string; timezone?: string; workWeek?: WorkWeek };
+  /**
+   * A schedule set directly in Advanced, or a stored one, as main reads it: the same answer as
+   * parseSchedule. A cron main can't read is SCHEDULE_NOT_UNDERSTOOD, an interval out of range
+   * SCHEDULE_OUT_OF_RANGE. Main is the only judge of a schedule: the renderer keeps no cron rules.
+   */
+  'routine.previewSchedule': { schedule: RoutineSchedule; timezone?: string };
+}
+
+/** Mirrors packages/shared/src/routine.ts (P5-B1). */
+export const MAX_ROUTINES = 50;
+/** How many upcoming times parseSchedule and previewSchedule tell. */
+export const SCHEDULE_PREVIEW_RUNS = 3;
+export const ROUTINE_NAME_MAX = 60;
+export const ROUTINE_PROMPT_MAX = 8000;
+export const ROUTINE_CAP_MAX_USD = 1000;
+export const ROUTINE_INTERVAL_MIN_MINUTES = 5;
+export const ROUTINE_INTERVAL_MAX_MINUTES = 31 * 24 * 60;
+export const SCHEDULE_TEXT_MAX = 200;
+export const ROUTINE_CATCH_UP = Object.freeze(['skip', 'run_once'] as const);
+export const ROUTINE_THREAD_MODES = Object.freeze(['same', 'new'] as const);
+export const WORK_WEEKS = Object.freeze(['sun_thu', 'mon_fri'] as const);
+export const ROUTINE_TRIGGERS = Object.freeze(['schedule', 'catch_up', 'manual'] as const);
+export const ROUTINE_RUN_STATUSES = Object.freeze(['running', 'done', 'error', 'cancelled', 'refused', 'skipped', 'missed'] as const);
+export type WorkWeek = (typeof WORK_WEEKS)[number];
+export type RoutineRunStatus = (typeof ROUTINE_RUN_STATUSES)[number];
+export type RoutineTrigger = (typeof ROUTINE_TRIGGERS)[number];
+
+/** cron (5 fields, in the routine's zone), interval (real minutes), or one instant (ISO). */
+export type RoutineSchedule =
+  | { kind: 'cron'; expr: string }
+  | { kind: 'interval'; minutes: number }
+  | { kind: 'once'; at: string };
+
+/** The optional fields of routine.create and routine.update. */
+export interface RoutineOptions {
+  timezone?: string;
+  enabled?: boolean;
+  capDaily?: number | null;
+  catchUp?: (typeof ROUTINE_CATCH_UP)[number];
+  threadMode?: (typeof ROUTINE_THREAD_MODES)[number];
+}
+
+/** Same shape as Routine in @majarra/shared. Names and prompts are user data. */
+export interface RoutineSummary {
+  id: string;
+  name: string;
+  botId: string | null;
+  roomId: string | null;
+  prompt: string;
+  schedule: RoutineSchedule;
+  timezone: string;
+  enabled: boolean;
+  capDaily: number | null;
+  catchUp: (typeof ROUTINE_CATCH_UP)[number];
+  threadMode: (typeof ROUTINE_THREAD_MODES)[number];
+  threadId: string | null;
+  lastRunAt: string | null;
+  lastStatus: RoutineRunStatus | null;
+  nextRunAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Same shape as RoutineFiredPayload in @majarra/shared: one routine.fired push (AC10). */
+export interface RoutineFired {
+  routineId: string;
+  name: string;
+  trigger: RoutineTrigger;
+  status: RoutineRunStatus;
+  threadId: string | null;
+  runId: string | null;
+  code?: string;
+  at: string;
+}
+
+const isNullableId = (v: unknown): v is string | null => v === null || (typeof v === 'string' && v !== '');
+
+/** Check one routine.fired payload from main; anything off-shape is dropped (null). */
+export function readRoutineFired(raw: unknown): RoutineFired | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const { routineId, name, trigger, status, threadId, runId, code, at } = raw as Record<string, unknown>;
+  if (typeof routineId !== 'string' || routineId === '' || typeof name !== 'string' || name === '' || typeof at !== 'string') return null;
+  if (!ROUTINE_TRIGGERS.includes(trigger as RoutineTrigger) || !ROUTINE_RUN_STATUSES.includes(status as RoutineRunStatus)) return null;
+  if (!isNullableId(threadId) || !isNullableId(runId)) return null;
+  if (code !== undefined && (typeof code !== 'string' || !/^[A-Z_]{1,64}$/.test(code))) return null;
+  return {
+    routineId,
+    name,
+    trigger: trigger as RoutineTrigger,
+    status: status as RoutineRunStatus,
+    threadId,
+    runId,
+    ...(code !== undefined && { code: code as string }),
+    at,
+  };
+}
+
+/** Listen for checked routine.fired pushes (the in-app notification). A no-op on a preload without the channel. */
+export function onRoutineFired(bridge: MajarraBridge, listener: (fired: RoutineFired) => void): () => void {
+  if (!bridge.onRoutineFired) return () => undefined;
+  return bridge.onRoutineFired((payload) => {
+    const fired = readRoutineFired(payload);
+    if (fired) listener(fired);
+  });
+}
+
+/** Check one audit entry from main (audit.list, audit.appended). Off-shape: null. */
+export function readAuditEntry(raw: unknown): AuditEntry | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const { id, at, kind, threadId, runId, botId, roomId, summary } = raw as Record<string, unknown>;
+  if (typeof id !== 'number' || !Number.isSafeInteger(id) || id < 1) return null;
+  if (typeof at !== 'string' || at.length > 64 || !AUDIT_KINDS.includes(kind as AuditKind)) return null;
+  if (!isNullableId(threadId) || !isNullableId(runId) || !isNullableId(botId) || !isNullableId(roomId)) return null;
+  if (typeof summary !== 'string' || summary.length > AUDIT_SUMMARY_MAX) return null;
+  return { id, at, kind: kind as AuditKind, threadId, runId, botId, roomId, summary };
+}
+
+/** Listen for checked audit.appended pushes (P4-F1). A no-op on a preload without the channel. */
+export function onAuditAppended(bridge: MajarraBridge, listener: (entry: AuditEntry) => void): () => void {
+  if (!bridge.onAuditAppended) return () => undefined;
+  return bridge.onAuditAppended((payload) => {
+    const entry = readAuditEntry(payload);
+    if (entry) listener(entry);
+  });
+}
+
+/** Mirrors ONBOARDING_STEPS in packages/shared/src/settings.ts (P5-F2), in order. */
+export const ONBOARDING_STEPS = Object.freeze(['meet', 'engine', 'team', 'message'] as const);
+export type OnboardingStep = (typeof ONBOARDING_STEPS)[number];
+/** Same shape as OnboardingState in @majarra/shared. */
+export interface OnboardingState {
+  done: boolean;
+  step: OnboardingStep;
+}
+
+/** Mirrors packages/shared/src/audit.ts (P4-B3). */
+export const AUDIT_LIST_MAX = 200;
+export const AUDIT_SUMMARY_MAX = 500;
+export const AUDIT_KINDS = Object.freeze([
+  'tool_call',
+  'approval_decision',
+  'run_stop',
+  'secret_put',
+  'secret_delete',
+  'bot_change',
+  'room_change',
+  'routine_change',
+  'routine_run',
+] as const);
+export type AuditKind = (typeof AUDIT_KINDS)[number];
+
+/** Same shape as AuditEvent in @majarra/shared. The summary is redacted by main: never a secret. */
+export interface AuditEntry {
+  id: number;
+  at: string;
+  kind: AuditKind;
+  threadId: string | null;
+  runId: string | null;
+  botId: string | null;
+  roomId: string | null;
+  summary: string;
+}
+
+/** Mirrors packages/shared/src/room.ts (P2-B2). */
+export const ROOM_NAME_MAX = 60;
+export const MAX_ROOM_MEMBERS = 8;
+/** Mirrors ROOM_CAP_MAX_USD in packages/shared/src/budget.ts (P2-B7). */
+export const ROOM_CAP_MAX_USD = 1000;
+
+/** Same shape as Room in @majarra/shared. Names are user data: shown as is, never translated. */
+export interface RoomSummary {
+  id: string;
+  name: string;
+  /** Live members in room order. */
+  memberIds: string[];
+  /** Who answers an untagged message; null only when no member is left. */
+  leadBotId: string | null;
+  /** The room's daily spending cap in USD (P2-B7); null: none. */
+  capDaily: number | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Mirrors packages/shared/src/bot.ts (P2-B1). */
+export const MAX_BOTS = 8;
+export const BOT_NAME_MAX = 40;
+export const BOT_ROLE_PROMPT_MAX = 4000;
+export const BOT_AVATARS = Object.freeze(['sky', 'oasis', 'rose', 'gold', 'ember'] as const);
+export const APPROVAL_LEVELS = Object.freeze(['ask_always', 'ask_risky', 'just_do_it'] as const);
+export const BOT_TONES = Object.freeze(['fusha', 'khaleeji', 'brief'] as const);
+export type BotAvatar = (typeof BOT_AVATARS)[number];
+export type ApprovalLevel = (typeof APPROVAL_LEVELS)[number];
+export type BotTone = (typeof BOT_TONES)[number];
+
+/** The optional fields of bot.create and bot.update. */
+export interface BotFields {
+  rolePrompt?: string;
+  /** Only 'claude' can be picked today; stored bots may say 'codex' later (P3). */
+  engine?: 'claude';
+  model?: string | null;
+  approvalLevel?: ApprovalLevel;
+  budgetDaily?: number | null;
+  tone?: BotTone | null;
+}
+
+/** Same shape as Bot in @majarra/shared. Names are user data: shown as is, never translated. */
+export interface BotSummary {
+  id: string;
+  name: string;
+  avatar: BotAvatar;
+  rolePrompt: string;
+  engine: 'claude' | 'codex';
+  model: string | null;
+  approvalLevel: ApprovalLevel;
+  budgetDaily: number | null;
+  tone: BotTone | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Same shape as PendingApproval in @majarra/shared: the approval_request fields a card shows. */
+export interface PendingApproval {
+  approvalId: string;
+  runId: string;
+  toolCallId: string;
+  tool: string;
+  summary: string;
+  risk: 'low' | 'medium' | 'high';
 }
 
 export interface MajarraBridge {
@@ -37,6 +457,30 @@ export interface MajarraBridge {
    * Returns the unsubscribe function. Optional so an older preload still loads the shell.
    */
   onRunEvent?(listener: (payload: unknown) => void): () => void;
+  /**
+   * Subscribe to the thread.updated push channel (THREAD_UPDATED_CHANNEL in shared): a thread's
+   * row changed in main, today a generated title. Payloads are { threadId, title }, checked with
+   * readThreadUpdated before use. Optional so an older preload still loads the shell.
+   */
+  onThreadUpdated?(listener: (payload: unknown) => void): () => void;
+  /**
+   * Subscribe to the usage.updated push channel (USAGE_UPDATED_CHANNEL in shared): today's totals
+   * after each ledger rollup (P1-B5), in the usage.today shape, checked with readUsageToday.
+   * Optional so an older preload still loads the shell.
+   */
+  onUsageUpdated?(listener: (payload: unknown) => void): () => void;
+  /**
+   * Subscribe to the routine.fired push channel (ROUTINE_FIRED_CHANNEL in shared, P5-B1): a
+   * routine fired or its run settled, checked with readRoutineFired. Optional so an older
+   * preload still loads the shell.
+   */
+  onRoutineFired?(listener: (payload: unknown) => void): () => void;
+  /**
+   * Subscribe to the audit.appended push channel (AUDIT_APPENDED_CHANNEL in shared, P4-F1): one
+   * audit log entry just written, checked with readAuditEntry. Optional so an older preload
+   * still loads the shell.
+   */
+  onAuditAppended?(listener: (payload: unknown) => void): () => void;
   /**
    * Optional preload hook to open an https vendor page in the default browser, resolving to the
    * usual { ok } envelope. Today's preload (P1-B6) has none: main's window-open handler sends
@@ -51,6 +495,78 @@ export interface ThreadSummary {
   title: string;
   createdAt: string;
   updatedAt: string;
+  /** Set when the thread belongs to a bot (P2-B1). */
+  botId?: string;
+  /** Set when the thread belongs to a room (P2-B2): messages go to @mentioned members, else the lead. */
+  roomId?: string;
+}
+
+/** Same limit as THREAD_TITLE_MAX in @majarra/shared (thread-updated.ts). */
+const THREAD_TITLE_MAX = 200;
+
+export interface ThreadUpdate {
+  threadId: string;
+  title: string;
+}
+
+/** Check one thread.updated payload from main; anything off-shape is dropped (null). */
+export function readThreadUpdated(raw: unknown): ThreadUpdate | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const { threadId, title } = raw as Record<string, unknown>;
+  if (typeof threadId !== 'string' || threadId === '') return null;
+  if (typeof title !== 'string' || title === '' || title.length > THREAD_TITLE_MAX) return null;
+  return { threadId, title };
+}
+
+/** Listen for checked thread.updated pushes. A no-op on a preload without the channel. */
+export function onThreadUpdated(bridge: MajarraBridge, listener: (update: ThreadUpdate) => void): () => void {
+  if (!bridge.onThreadUpdated) return () => undefined;
+  return bridge.onThreadUpdated((payload) => {
+    const update = readThreadUpdated(payload);
+    if (update) listener(update);
+  });
+}
+
+/** Today's usage as the header shows it; same fields as TodayUsage in galaxy/model. */
+export interface UsageTodayView {
+  tokens: number;
+  costUsd: number;
+  capUsd: number | null;
+}
+
+const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0;
+const isUsd = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+
+/**
+ * Check a usage.today answer or a usage.updated payload (P1-B5): { tokens, costUsd,
+ * backgroundCostUsd, capUsd }, as usageTodaySchema in shared. Anything off-shape is null.
+ */
+export function readUsageToday(raw: unknown): UsageTodayView | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const { tokens, costUsd, backgroundCostUsd, capUsd } = raw as Record<string, unknown>;
+  if (!isCount(tokens) || !isUsd(costUsd) || !isUsd(backgroundCostUsd)) return null;
+  if (capUsd !== null && !isUsd(capUsd)) return null;
+  return { tokens, costUsd, capUsd };
+}
+
+/** Today's totals from main, or null when it has none (older main, an error, a bad shape). Never throws. */
+export async function fetchUsageToday(bridge: MajarraBridge): Promise<UsageTodayView | null> {
+  try {
+    const answer: unknown = await bridge.invoke('usage.today', {});
+    if (typeof answer !== 'object' || answer === null || (answer as { ok?: unknown }).ok !== true) return null;
+    return readUsageToday((answer as { data?: unknown }).data);
+  } catch {
+    return null;
+  }
+}
+
+/** Listen for checked usage.updated pushes. A no-op on a preload without the channel. */
+export function onUsageUpdated(bridge: MajarraBridge, listener: (today: UsageTodayView) => void): () => void {
+  if (!bridge.onUsageUpdated) return () => undefined;
+  return bridge.onUsageUpdated((payload) => {
+    const today = readUsageToday(payload);
+    if (today) listener(today);
+  });
 }
 
 /** Main-side codes (ipc-router.ts) plus two the renderer adds for broken or missing answers. */
@@ -94,4 +610,113 @@ export async function listThreads(bridge: MajarraBridge): Promise<ThreadListResu
   if (!Array.isArray(answer.data) || !answer.data.every(isThreadSummary)) return { ok: false, code: 'BAD_RESPONSE' };
   const threads = [...(answer.data as ThreadSummary[])].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   return { ok: true, threads };
+}
+
+const isLocale = (v: unknown): v is Locale => v === 'ar' || v === 'en';
+
+/**
+ * The saved UI language from main (D21: on first run main picks it from the Windows language).
+ * Null when main has no answer (an older preload, an error or a bad shape). Never throws.
+ */
+export async function readLocale(bridge: MajarraBridge): Promise<Locale | null> {
+  try {
+    const answer: unknown = await bridge.invoke('settings.getLocale', {});
+    if (!isRecord(answer) || answer.ok !== true || !isRecord(answer.data)) return null;
+    return isLocale(answer.data.locale) ? answer.data.locale : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Save the UI language in main. Resolves true when main stored it; never throws. */
+export async function saveLocale(bridge: MajarraBridge, locale: Locale): Promise<boolean> {
+  try {
+    const answer: unknown = await bridge.invoke('settings.setLocale', { locale });
+    return isRecord(answer) && answer.ok === true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The language for the first render. Main decides it (saved choice, else the Windows language);
+ * with no bridge or no answer the shell stays in Arabic, as before D21.
+ */
+export async function initialLocale(bridge: MajarraBridge | null): Promise<Locale> {
+  return (bridge ? await readLocale(bridge) : null) ?? 'ar';
+}
+
+const oneOf = <T extends string>(list: readonly T[], v: unknown): v is T =>
+  typeof v === 'string' && (list as readonly string[]).includes(v);
+const isNullableUsd = (v: unknown): v is number | null => v === null || isUsd(v);
+
+/** Check one bot from main (bot.get, bot.create, bot.update, an entry of bot.list). Off-shape: null. */
+export function readBot(raw: unknown): BotSummary | null {
+  if (!isRecord(raw)) return null;
+  const { id, name, avatar, rolePrompt, engine, model, approvalLevel, budgetDaily, tone, createdAt, updatedAt } = raw;
+  if (typeof id !== 'string' || id === '') return null;
+  if (typeof name !== 'string' || name === '' || name.length > BOT_NAME_MAX) return null;
+  if (!oneOf(BOT_AVATARS, avatar) || !oneOf(APPROVAL_LEVELS, approvalLevel)) return null;
+  if (typeof rolePrompt !== 'string' || rolePrompt.length > BOT_ROLE_PROMPT_MAX) return null;
+  if (engine !== 'claude' && engine !== 'codex') return null;
+  if (model !== null && typeof model !== 'string') return null;
+  if (!isNullableUsd(budgetDaily) || (tone !== null && !oneOf(BOT_TONES, tone))) return null;
+  if (typeof createdAt !== 'string' || typeof updatedAt !== 'string') return null;
+  return { id, name, avatar, rolePrompt, engine, model, approvalLevel, budgetDaily, tone, createdAt, updatedAt };
+}
+
+export type BotListResult = { ok: true; bots: BotSummary[] } | { ok: false; code: string };
+
+/** Read bot.list (P2-B1). Never throws; codes as listThreads (main's, or UNAVAILABLE / BAD_RESPONSE). */
+export async function listBots(bridge: MajarraBridge): Promise<BotListResult> {
+  let answer: unknown;
+  try {
+    answer = await bridge.invoke('bot.list', {});
+  } catch {
+    return { ok: false, code: 'UNAVAILABLE' };
+  }
+  if (!isRecord(answer) || typeof answer.ok !== 'boolean') return { ok: false, code: 'BAD_RESPONSE' };
+  if (!answer.ok) {
+    const code = isRecord(answer.error) && typeof answer.error.code === 'string' ? answer.error.code : 'BAD_RESPONSE';
+    return { ok: false, code };
+  }
+  if (!isRecord(answer.data) || !Array.isArray(answer.data.bots)) return { ok: false, code: 'BAD_RESPONSE' };
+  const bots = answer.data.bots.map(readBot);
+  if (bots.some((b) => b === null)) return { ok: false, code: 'BAD_RESPONSE' };
+  return { ok: true, bots: bots as BotSummary[] };
+}
+
+/** Check one room from main (room.get, room.create, room.update, an entry of room.list). Off-shape: null. */
+export function readRoom(raw: unknown): RoomSummary | null {
+  if (!isRecord(raw)) return null;
+  const { id, name, memberIds, leadBotId, capDaily, createdAt, updatedAt } = raw;
+  if (typeof id !== 'string' || id === '') return null;
+  if (typeof name !== 'string' || name === '' || name.length > ROOM_NAME_MAX) return null;
+  if (!Array.isArray(memberIds) || memberIds.length > MAX_ROOM_MEMBERS) return null;
+  if (!memberIds.every((m): m is string => typeof m === 'string' && m !== '')) return null;
+  if (leadBotId !== null && !(typeof leadBotId === 'string' && memberIds.includes(leadBotId))) return null;
+  if (!(capDaily === null || (isUsd(capDaily) && capDaily <= ROOM_CAP_MAX_USD))) return null;
+  if (typeof createdAt !== 'string' || typeof updatedAt !== 'string') return null;
+  return { id, name, memberIds: [...memberIds], leadBotId, capDaily, createdAt, updatedAt };
+}
+
+export type RoomListResult = { ok: true; rooms: RoomSummary[] } | { ok: false; code: string };
+
+/** Read room.list (P2-B2). Never throws; codes as listBots. */
+export async function listRooms(bridge: MajarraBridge): Promise<RoomListResult> {
+  let answer: unknown;
+  try {
+    answer = await bridge.invoke('room.list', {});
+  } catch {
+    return { ok: false, code: 'UNAVAILABLE' };
+  }
+  if (!isRecord(answer) || typeof answer.ok !== 'boolean') return { ok: false, code: 'BAD_RESPONSE' };
+  if (!answer.ok) {
+    const code = isRecord(answer.error) && typeof answer.error.code === 'string' ? answer.error.code : 'BAD_RESPONSE';
+    return { ok: false, code };
+  }
+  if (!isRecord(answer.data) || !Array.isArray(answer.data.rooms)) return { ok: false, code: 'BAD_RESPONSE' };
+  const rooms = answer.data.rooms.map(readRoom);
+  if (rooms.some((r) => r === null)) return { ok: false, code: 'BAD_RESPONSE' };
+  return { ok: true, rooms: rooms as RoomSummary[] };
 }

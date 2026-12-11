@@ -1,0 +1,245 @@
+import { expect, test, type Page } from '@playwright/test';
+
+// P2-F3: the memory panel against the real renderer build, with the preload stubbed at the
+// window.majarra boundary (as palette.spec.ts does). The stub keeps main's memory rules (P2-B3):
+// newest first, an edit supersedes (old kept, hidden unless includeSuperseded), forget deletes the
+// fact and every earlier version, an unknown fact is NOT_FOUND. Keyboard only, both languages.
+
+const RESEARCHER_ID = '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1a02';
+const BOTS = [
+  { id: '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1a01', name: 'General', avatar: 'sky' },
+  { id: RESEARCHER_ID, name: 'الباحث', avatar: 'oasis' },
+];
+const FACTS = [
+  { id: '7a2d4c1e-0b3f-4e5a-8c6d-1e2f3a4b5c01', scope: 'user', botId: null, text: 'يفضّل الردود القصيرة باللغة العربية' },
+  { id: '7a2d4c1e-0b3f-4e5a-8c6d-1e2f3a4b5c02', scope: 'user', botId: null, text: 'Works in Riyadh time (UTC+3)' },
+  { id: '7a2d4c1e-0b3f-4e5a-8c6d-1e2f3a4b5c03', scope: 'bot', botId: RESEARCHER_ID, text: 'Cite sources with links' },
+];
+
+async function stubPreload(page: Page): Promise<void> {
+  await page.addInitScript(
+    ({ bots, facts }) => {
+      const at = '2026-12-10T08:00:00.000Z';
+      const memory = facts.map((f) => ({ ...f, source: 'user', runId: null, createdAt: at, supersededBy: null as string | null }));
+      const fullBots = bots.map((b) => ({
+        ...b,
+        rolePrompt: '',
+        engine: 'claude',
+        model: null,
+        approvalLevel: 'ask_risky',
+        budgetDaily: null,
+        tone: null,
+        createdAt: at,
+        updatedAt: at,
+      }));
+      const calls: { channel: string; payload: unknown }[] = [];
+      const notFound = { ok: false, error: { code: 'NOT_FOUND', message: 'Not found' } };
+      const add = (scope: string, botId: string | null, text: string) => {
+        const fact = {
+          id: crypto.randomUUID(),
+          scope,
+          botId,
+          text: text.trim(),
+          source: 'user',
+          runId: null,
+          createdAt: new Date().toISOString(),
+          supersededBy: null as string | null,
+        };
+        memory.unshift(fact);
+        return fact;
+      };
+      const api = {
+        channels: ['engine.detect', 'thread.list', 'bot.list', 'memory.list', 'memory.add', 'memory.update', 'memory.forget'],
+        invoke: async (channel: string, payload: Record<string, unknown>) => {
+          calls.push({ channel, payload });
+          switch (channel) {
+            case 'engine.detect':
+              return { ok: true, data: { state: 'ready', version: '2.1.0' } };
+            case 'thread.list':
+              return { ok: true, data: [] };
+            case 'bot.list':
+              return { ok: true, data: { bots: fullBots } };
+            case 'memory.list': {
+              const botId = payload.scope === 'bot' ? payload.botId : null;
+              const list = memory.filter(
+                (f) => f.scope === payload.scope && f.botId === botId && (payload.includeSuperseded === true || !f.supersededBy),
+              );
+              return { ok: true, data: { facts: list } };
+            }
+            case 'memory.add':
+              return {
+                ok: true,
+                data: { fact: add(String(payload.scope), (payload.botId as string | undefined) ?? null, String(payload.text)) },
+              };
+            case 'memory.update': {
+              const old = memory.find((f) => f.id === payload.id && !f.supersededBy);
+              if (!old) return notFound;
+              const fact = add(old.scope, old.botId, String(payload.text));
+              old.supersededBy = fact.id;
+              return { ok: true, data: { fact } };
+            }
+            case 'memory.forget': {
+              const doomed = new Set([String(payload.id)]);
+              for (let grew = true; grew; ) {
+                grew = false;
+                for (const f of memory) {
+                  if (f.supersededBy && doomed.has(f.supersededBy) && !doomed.has(f.id)) {
+                    doomed.add(f.id);
+                    grew = true;
+                  }
+                }
+              }
+              const before = memory.length;
+              memory.splice(0, memory.length, ...memory.filter((f) => !doomed.has(f.id)));
+              return { ok: true, data: { forgotten: memory.length < before } };
+            }
+            default:
+              return { ok: false, error: { code: 'NOT_IMPLEMENTED', message: 'stub' } };
+          }
+        },
+        onRunEvent: () => () => {},
+      };
+      Object.assign(window, { majarra: Object.freeze(api), memoryStub: { memory, calls } });
+    },
+    { bots: BOTS, facts: FACTS },
+  );
+}
+
+/** Facts the stub holds now, earlier versions included. */
+const stored = (page: Page) =>
+  page.evaluate(() => (window as unknown as { memoryStub: { memory: { text: string; supersededBy: string | null }[] } }).memoryStub.memory);
+
+const sheet = (page: Page, name: string) => page.getByRole('dialog', { name });
+/** The top-level facts (earlier versions nest their own list). */
+const facts = (page: Page, list: string) => page.getByRole('list', { name: list }).locator(':scope > li');
+
+test.beforeEach(async ({ page }) => {
+  await stubPreload(page);
+  await page.setViewportSize({ width: 1280, height: 800 });
+});
+
+test('Arabic, keyboard only: open from the Sun, add, edit, see the earlier version, forget, Esc back to the Sun', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const sun = page.getByRole('navigation').getByRole('button', { name: 'أنت: ما تتذكره مجرة عنك' });
+  await expect(sun).toBeVisible();
+  await sun.focus();
+  await page.keyboard.press('Enter');
+
+  const dialog = sheet(page, 'ما تتذكره مجرة');
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('tab', { name: 'أنت' })).toBeFocused();
+  await expect(facts(page, 'المحفوظ')).toHaveCount(2);
+  await expect(facts(page, 'المحفوظ').first().locator('.fact-text')).toHaveAttribute('dir', 'auto');
+
+  // Add: Tab to the box, type, Enter.
+  await page.keyboard.press('Tab');
+  await expect(dialog.getByRole('textbox', { name: 'ما تريد أن نتذكّره' })).toBeFocused();
+  await page.keyboard.type('يشرب القهوة بدون سكر');
+  await page.keyboard.press('Enter');
+  await expect(facts(page, 'المحفوظ')).toHaveCount(3);
+  await expect(facts(page, 'المحفوظ').first()).toContainText('يشرب القهوة بدون سكر');
+  await expect(dialog.getByRole('status')).toHaveText('حفظناها.');
+
+  // Edit the new fact: its Edit button, new wording, Enter.
+  const first = facts(page, 'المحفوظ').first();
+  await first.getByRole('button', { name: 'عدّل' }).focus();
+  await page.keyboard.press('Enter');
+  const box = dialog.getByRole('textbox', { name: 'تعديل هذه الذكرى' });
+  await expect(box).toBeFocused();
+  await box.fill('يشرب القهوة بسكر خفيف');
+  await page.keyboard.press('Enter');
+  await expect(facts(page, 'المحفوظ').first()).toContainText('يشرب القهوة بسكر خفيف');
+  await expect(dialog.getByText('يشرب القهوة بدون سكر')).toHaveCount(0);
+  await expect(facts(page, 'المحفوظ').first().getByRole('button', { name: 'عدّل' })).toBeFocused();
+
+  // Earlier versions: the old wording is kept until forgotten.
+  await dialog.getByRole('checkbox', { name: 'اعرض النسخ السابقة' }).check();
+  await expect(facts(page, 'المحفوظ').first().getByRole('list', { name: 'النسخ السابقة' })).toContainText(
+    'يشرب القهوة بدون سكر',
+  );
+
+  // Forget: the question says every earlier version goes and there is no undo; Keep it has focus.
+  await facts(page, 'المحفوظ').first().getByRole('button', { name: 'انسَها' }).focus();
+  await page.keyboard.press('Enter');
+  const question = dialog.getByRole('group', { name: 'ننساها نهائيًا؟' });
+  await expect(question).toContainText('سنحذفها مع كل نسخها السابقة، ولا يمكن التراجع.');
+  await expect(question.getByRole('button', { name: 'أبقِها' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  await expect(facts(page, 'المحفوظ')).toHaveCount(2);
+  await expect(dialog.getByRole('status')).toHaveText('نسيناها مع كل نسخها السابقة.');
+  const left = await stored(page);
+  expect(left.map((f) => f.text)).not.toContain('يشرب القهوة بدون سكر');
+  expect(left.map((f) => f.text)).not.toContain('يشرب القهوة بسكر خفيف');
+
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(sun).toBeFocused();
+});
+
+test('English: Ctrl+K opens memory, arrows pick a bot by its planet, add to that bot only', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('navigation').getByRole('button', { name: 'أنت: ما تتذكره مجرة عنك' }).waitFor();
+  // Switch the UI to English from the palette, then open memory from it.
+  await page.keyboard.press('Control+KeyK');
+  await page.getByRole('combobox').fill('English');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Control+KeyK');
+  await page.getByRole('combobox').fill('memory');
+  await page.keyboard.press('Enter');
+
+  const dialog = sheet(page, 'What Majarra remembers');
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('tab', { name: 'You' })).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  const researcher = dialog.getByRole('tab', { name: 'الباحث' });
+  await expect(researcher).toBeFocused();
+  await expect(researcher.locator('.sprite-planet--oasis')).toHaveCount(1);
+  await expect(facts(page, 'Remembered')).toHaveText([/Cite sources with links/]);
+
+  await page.keyboard.press('Tab');
+  await page.keyboard.type('Prefers peer-reviewed papers');
+  await page.keyboard.press('Enter');
+  await expect(facts(page, 'Remembered').first()).toContainText('Prefers peer-reviewed papers');
+  const calls = await page.evaluate(
+    () => (window as unknown as { memoryStub: { calls: { channel: string; payload: unknown }[] } }).memoryStub.calls,
+  );
+  expect(calls.find((c) => c.channel === 'memory.add')?.payload).toEqual({
+    scope: 'bot',
+    botId: RESEARCHER_ID,
+    text: 'Prefers peer-reviewed papers',
+  });
+
+  // Back on You, the bot's fact is not there.
+  await researcher.focus();
+  await page.keyboard.press('Home');
+  await expect(facts(page, 'Remembered')).toHaveCount(2);
+  await expect(dialog.getByText('Prefers peer-reviewed papers')).toHaveCount(0);
+});
+
+test('reduced motion: the sheet opens without animation', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  await page.getByRole('navigation').getByRole('button', { name: 'أنت: ما تتذكره مجرة عنك' }).click();
+  const dialog = sheet(page, 'ما تتذكره مجرة');
+  await expect(dialog).toHaveAttribute('data-motion', 'still');
+  expect(await dialog.evaluate((el) => getComputedStyle(el).animationName)).toBe('none');
+});
+
+test('360px: the sheet takes the window, no sideways scroll, Tab stays inside it', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto('/');
+  await page.getByRole('navigation').getByRole('button', { name: 'أنت: ما تتذكره مجرة عنك' }).click();
+  const dialog = sheet(page, 'ما تتذكره مجرة');
+  await expect(facts(page, 'المحفوظ')).toHaveCount(2);
+  const box = await dialog.boundingBox();
+  expect(box?.width).toBe(360);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  for (let i = 0; i < 20; i++) {
+    await page.keyboard.press('Tab');
+    expect(await dialog.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+  }
+});

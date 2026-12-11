@@ -1,0 +1,366 @@
+/**
+ * P5-B1: the routine scheduler on a fake clock, with a stub orchestrator whose runs end when the
+ * test says so. Cron, interval and one-shot schedules, a DST transition, catch-up after the app
+ * was closed or the PC slept (skip / run_once, never a burst), no overlap, thread modes, a target
+ * that is gone, the wake lock, and the audit log.
+ */
+import type { DatabaseSync } from 'node:sqlite';
+import type { ThreadMessage } from '@majarra/shared';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { AuditLog } from '../../src/audit/audit-log.js';
+import { SpendingCapReachedError } from '../../src/ledger/spending-caps.js';
+import { ThreadBusyError, type RunOutcome, type StartedRun } from '../../src/orchestrator/orchestrator.js';
+import { RoutineRuns } from '../../src/routines/routine-runs.js';
+import { RoutineStore } from '../../src/routines/routine-store.js';
+import { RoutineScheduler, type RoutineFiring } from '../../src/routines/scheduler.js';
+import { BotStore, RoomStore, ThreadStore, openDatabase, runMigrations } from '../../src/store/index.js';
+import { FakeClock } from './fake-clock.js';
+
+/** A stub orchestrator: each send starts a run that stays live until `finish`. */
+class StubOrchestrator {
+  readonly sent: { threadId: string; text: string; at: string }[] = [];
+  readonly #open = new Map<string, (o: RunOutcome) => void>();
+  refuse: Error | null = null;
+  #n = 0;
+  constructor(readonly clock: FakeClock) {}
+
+  send(input: { threadId: string; text: string }): StartedRun {
+    if (this.refuse) throw this.refuse;
+    if ([...this.#open.keys()].some((k) => k.startsWith(`${input.threadId}|`))) throw new ThreadBusyError();
+    this.#n += 1;
+    const runId = `run-${this.#n}`;
+    this.sent.push({ ...input, at: this.clock.now().toISOString() });
+    const done = new Promise<RunOutcome>((resolve) => this.#open.set(`${input.threadId}|${runId}`, resolve));
+    const message = { id: `m-${this.#n}`, threadId: input.threadId, role: 'user', text: input.text, createdAt: '' } as ThreadMessage;
+    return { message, runId, done };
+  }
+
+  get live(): number {
+    return this.#open.size;
+  }
+
+  /** End every live run with this outcome. */
+  finish(outcome: RunOutcome = 'done'): void {
+    for (const [key, resolve] of this.#open) {
+      this.#open.delete(key);
+      resolve(outcome);
+    }
+  }
+}
+
+let db: DatabaseSync;
+let clock: FakeClock;
+let bots: BotStore;
+let rooms: RoomStore;
+let threads: ThreadStore;
+let routines: RoutineStore;
+let runs: RoutineRuns;
+let orch: StubOrchestrator;
+let fired: RoutineFiring[];
+let wake: string[];
+let scheduler: RoutineScheduler | null;
+let botId: string;
+
+beforeEach(() => {
+  // Friday 11 December 2026, 08:00 in Riyadh.
+  clock = new FakeClock('2026-12-11T05:00:00Z');
+  db = openDatabase(':memory:');
+  runMigrations(db);
+  bots = new BotStore(db);
+  rooms = new RoomStore(db);
+  threads = new ThreadStore(db);
+  routines = new RoutineStore(db, { now: clock.now, defaultTimeZone: () => 'Asia/Riyadh' });
+  runs = new RoutineRuns({ db, now: clock.now });
+  orch = new StubOrchestrator(clock);
+  fired = [];
+  wake = [];
+  scheduler = null;
+  botId = bots.create({ name: 'General', avatar: 'sky' }).id;
+});
+afterEach(() => {
+  scheduler?.stop();
+  db.close();
+});
+
+function start(): RoutineScheduler {
+  scheduler?.stop();
+  scheduler = new RoutineScheduler({
+    db,
+    routines,
+    runs,
+    threads,
+    orchestrator: orch,
+    now: clock.now,
+    timers: clock,
+    audit: new AuditLog({ db, now: clock.now }),
+    onFired: (f) => fired.push(f),
+    wakeLock: { acquire: () => wake.push('acquire'), release: () => wake.push('release') },
+  });
+  scheduler.start();
+  return scheduler;
+}
+
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+const settle = async (): Promise<void> => {
+  await scheduler?.idle();
+};
+/** Advance in steps, ending every run started meanwhile and letting the scheduler record it. */
+async function advanceFinishing(ms: number, steps: number): Promise<void> {
+  for (let i = 0; i < steps; i++) {
+    clock.advance(ms);
+    orch.finish();
+    await settle();
+  }
+}
+const sentAt = (): string[] => orch.sent.map((s) => s.at);
+const daily9 = { kind: 'cron', expr: '0 9 * * *' } as const;
+
+describe('firing on time (P5-B1)', () => {
+  it('a daily 09:00 routine fires at 09:00 Riyadh time, not before, then waits for tomorrow', async () => {
+    const r = routines.create({ name: 'Morning', botId, prompt: 'brief me', schedule: daily9 });
+    expect(r.nextRunAt).toBe('2026-12-11T06:00:00.000Z');
+    start();
+    clock.advance(HOUR - 1);
+    expect(orch.sent).toEqual([]);
+    clock.advance(1);
+    expect(sentAt()).toEqual(['2026-12-11T06:00:00.000Z']);
+    expect(orch.sent[0]?.text).toBe('brief me');
+    expect(routines.get(r.id)).toMatchObject({ nextRunAt: '2026-12-12T06:00:00.000Z', lastStatus: 'running', lastRunAt: '2026-12-11T06:00:00.000Z' });
+    orch.finish('done');
+    await settle();
+    expect(routines.get(r.id)?.lastStatus).toBe('done');
+    await advanceFinishing(DAY, 2);
+    expect(sentAt()).toEqual(['2026-12-11T06:00:00.000Z', '2026-12-12T06:00:00.000Z', '2026-12-13T06:00:00.000Z']);
+  });
+
+  it('fires with no jitter: exactly at the scheduled instant', async () => {
+    routines.create({ name: 'Half hour', botId, prompt: 'x', schedule: { kind: 'interval', minutes: 30 } });
+    start();
+    await advanceFinishing(30 * 60_000, 4);
+    expect(sentAt()).toEqual([
+      '2026-12-11T05:30:00.000Z',
+      '2026-12-11T06:00:00.000Z',
+      '2026-12-11T06:30:00.000Z',
+      '2026-12-11T07:00:00.000Z',
+    ]);
+  });
+
+  it('a one-shot fires once, then has no next time', async () => {
+    const r = routines.create({ name: 'Once', botId, prompt: 'x', schedule: { kind: 'once', at: '2026-12-12T07:00:00.000Z' } });
+    start();
+    clock.advance(3 * DAY);
+    orch.finish();
+    await settle();
+    expect(sentAt()).toEqual(['2026-12-12T07:00:00.000Z']);
+    expect(routines.get(r.id)).toMatchObject({ nextRunAt: null, lastStatus: 'done' });
+  });
+
+  it('follows the routine zone through DST: Berlin 02:30 runs at 03:30 CEST on the spring-forward day', async () => {
+    clock.jumpTo('2026-03-27T12:00:00Z');
+    routines.create({ name: 'Night', botId, prompt: 'x', schedule: { kind: 'cron', expr: '30 2 * * *' }, timezone: 'Europe/Berlin' });
+    start();
+    await advanceFinishing(DAY, 3);
+    expect(sentAt()).toEqual(['2026-03-28T01:30:00.000Z', '2026-03-29T01:30:00.000Z', '2026-03-30T00:30:00.000Z']);
+  });
+
+  it('a disabled routine never fires; enabling it schedules from now', () => {
+    const r = routines.create({ name: 'Off', botId, prompt: 'x', schedule: daily9, enabled: false });
+    expect(r.nextRunAt).toBeNull();
+    start();
+    clock.advance(2 * DAY);
+    expect(orch.sent).toEqual([]);
+    // Now is Sunday 13 December, 08:00 in Riyadh.
+    expect(routines.update(r.id, { enabled: true }).nextRunAt).toBe('2026-12-13T06:00:00.000Z');
+    scheduler?.tick();
+    clock.advance(DAY);
+    expect(sentAt()).toEqual(['2026-12-13T06:00:00.000Z']);
+  });
+
+  it('looks at the clock at least once a minute', () => {
+    start();
+    expect(clock.pending).toBe(1);
+    clock.advance(60_000);
+    expect(clock.pending).toBe(1);
+  });
+});
+
+describe('missed times (P5-B1)', () => {
+  it('app closed for 3 days, run_once: exactly one catch-up run at start, then the normal schedule', async () => {
+    const r = routines.create({ name: 'Morning', botId, prompt: 'x', schedule: daily9, catchUp: 'run_once' });
+    clock.jumpTo('2026-12-14T10:00:00Z');
+    start();
+    expect(orch.sent).toHaveLength(1);
+    expect(fired[0]).toMatchObject({ routineId: r.id, trigger: 'catch_up', status: 'running' });
+    expect(routines.get(r.id)?.nextRunAt).toBe('2026-12-15T06:00:00.000Z');
+    orch.finish();
+    await settle();
+    clock.advance(DAY);
+    expect(sentAt()).toEqual(['2026-12-14T10:00:00.000Z', '2026-12-15T06:00:00.000Z']);
+    expect(fired.filter((f) => f.status === 'running').map((f) => f.trigger)).toEqual(['catch_up', 'schedule']);
+  });
+
+  it('app closed for 3 days, skip: no run, status missed, next time ahead', () => {
+    const r = routines.create({ name: 'Morning', botId, prompt: 'x', schedule: daily9, catchUp: 'skip' });
+    clock.jumpTo('2026-12-14T10:00:00Z');
+    start();
+    expect(orch.sent).toEqual([]);
+    expect(fired).toEqual([expect.objectContaining({ routineId: r.id, status: 'missed', trigger: 'catch_up', runId: null })]);
+    expect(routines.get(r.id)).toMatchObject({ lastStatus: 'missed', nextRunAt: '2026-12-15T06:00:00.000Z' });
+  });
+
+  it('an interval routine after a long sleep: one catch-up, never a burst', async () => {
+    routines.create({ name: 'Every 30', botId, prompt: 'x', schedule: { kind: 'interval', minutes: 30 }, catchUp: 'run_once' });
+    start();
+    clock.sleep(10 * HOUR);
+    expect(orch.sent).toHaveLength(1);
+    expect(fired[0]?.trigger).toBe('catch_up');
+    orch.finish();
+    await settle();
+    // The series keeps its grid: 05:00 + k × 30 min, the first one after waking at 15:00.
+    clock.advance(30 * 60_000);
+    expect(sentAt()).toEqual(['2026-12-11T15:00:00.000Z', '2026-12-11T15:30:00.000Z']);
+    expect(fired.filter((f) => f.status === 'running').map((f) => f.trigger)).toEqual(['catch_up', 'schedule']);
+  });
+
+  it('a time handled within the grace period still counts as on time', () => {
+    routines.create({ name: 'Morning', botId, prompt: 'x', schedule: daily9, catchUp: 'skip' });
+    start();
+    clock.sleep(HOUR + 60_000);
+    expect(orch.sent).toHaveLength(1);
+    expect(fired[0]?.trigger).toBe('schedule');
+  });
+});
+
+describe('no overlap (P5-B1)', () => {
+  it('a time that comes while the last run is still going is skipped, not queued', async () => {
+    const r = routines.create({ name: 'Slow', botId, prompt: 'x', schedule: { kind: 'interval', minutes: 30 } });
+    start();
+    clock.advance(30 * 60_000);
+    clock.advance(30 * 60_000);
+    clock.advance(30 * 60_000);
+    expect(orch.sent).toHaveLength(1);
+    expect(orch.live).toBe(1);
+    expect(fired.map((f) => [f.status, f.code])).toEqual([
+      ['running', undefined],
+      ['skipped', 'ROUTINE_RUNNING'],
+      ['skipped', 'ROUTINE_RUNNING'],
+    ]);
+    // The running firing keeps its status.
+    expect(routines.get(r.id)?.lastStatus).toBe('running');
+    orch.finish();
+    await settle();
+    clock.advance(30 * 60_000);
+    expect(orch.sent).toHaveLength(2);
+  });
+
+  it('runNow while the routine runs is BUSY, and so is a thread with a reply running', () => {
+    const r = routines.create({ name: 'Slow', botId, prompt: 'x', schedule: daily9 });
+    start();
+    scheduler?.runNow(r.id);
+    expect(() => scheduler?.runNow(r.id)).toThrow(ThreadBusyError);
+    expect(orch.sent).toHaveLength(1);
+  });
+});
+
+describe('threads, targets and refusals (P5-B1)', () => {
+  it("'same' reuses the routine's thread; 'new' opens one per firing", async () => {
+    const same = routines.create({ name: 'Same', botId, prompt: 'a', schedule: daily9, threadMode: 'same' });
+    const fresh = routines.create({ name: 'Fresh', botId, prompt: 'b', schedule: daily9, threadMode: 'new' });
+    start();
+    for (let i = 0; i < 3; i++) {
+      clock.advance(DAY);
+      orch.finish();
+      await settle();
+    }
+    const threadsOf = (text: string) => new Set(orch.sent.filter((s) => s.text === text).map((s) => s.threadId));
+    expect(threadsOf('a').size).toBe(1);
+    expect(threadsOf('b').size).toBe(3);
+    expect(routines.get(same.id)?.threadId).toBe([...threadsOf('a')][0]);
+    expect(routines.get(fresh.id)?.threadId).not.toBeNull();
+    // The thread belongs to the routine's bot and is named after the routine.
+    expect(threads.get([...threadsOf('a')][0] ?? '')).toMatchObject({ title: 'Same', botId });
+  });
+
+  it('a room routine opens a room thread', () => {
+    const roomId = rooms.create({ name: 'Team', memberIds: [botId] }).id;
+    routines.create({ name: 'Standup', roomId, prompt: 'standup', schedule: daily9 });
+    start();
+    clock.advance(DAY);
+    expect(threads.get(orch.sent[0]?.threadId ?? '')).toMatchObject({ roomId });
+  });
+
+  it('a deleted thread is replaced by a new one', async () => {
+    const r = routines.create({ name: 'Same', botId, prompt: 'a', schedule: daily9 });
+    start();
+    clock.advance(HOUR);
+    orch.finish();
+    await settle();
+    const first = routines.get(r.id)?.threadId ?? '';
+    db.prepare('DELETE FROM thread WHERE id = ?').run(first);
+    expect(routines.get(r.id)?.threadId).toBeNull();
+    clock.advance(DAY);
+    expect(orch.sent[1]?.threadId).not.toBe(first);
+  });
+
+  it('a bot archived since: the firing is skipped and the routine disabled', () => {
+    const r = routines.create({ name: 'Morning', botId, prompt: 'x', schedule: daily9 });
+    db.prepare('UPDATE bot SET archived_at = ? WHERE id = ?').run('2026-12-11T05:00:00Z', botId);
+    start();
+    clock.advance(HOUR);
+    expect(orch.sent).toEqual([]);
+    expect(fired).toEqual([expect.objectContaining({ status: 'skipped', code: 'TARGET_NOT_FOUND' })]);
+    expect(routines.get(r.id)).toMatchObject({ enabled: false, nextRunAt: null, lastStatus: 'skipped' });
+  });
+
+  it('a refusal by the orchestrator (a cap already reached) is recorded, and the next time still fires', () => {
+    const r = routines.create({ name: 'Capped', botId, prompt: 'x', schedule: daily9 });
+    orch.refuse = new SpendingCapReachedError({ scope: 'routine', scopeId: r.id, capUsd: 0.1, spentUsd: 0.1 });
+    start();
+    clock.advance(HOUR);
+    expect(fired).toEqual([expect.objectContaining({ status: 'refused', code: 'ROUTINE_CAP_REACHED', runId: null })]);
+    expect(routines.get(r.id)).toMatchObject({ lastStatus: 'refused', nextRunAt: '2026-12-12T06:00:00.000Z' });
+    // Nothing stays bound: the thread is the person's again.
+    expect(runs.routineFor(routines.get(r.id)?.threadId ?? '')).toBeUndefined();
+    orch.refuse = null;
+    clock.advance(DAY);
+    expect(orch.sent).toHaveLength(1);
+  });
+});
+
+describe('wake lock and audit (P5-B1)', () => {
+  it('holds the wake lock only while a routine run is active', async () => {
+    routines.create({ name: 'A', botId, prompt: 'a', schedule: daily9 });
+    routines.create({ name: 'B', botId, prompt: 'b', schedule: daily9, threadMode: 'new' });
+    start();
+    expect(wake).toEqual([]);
+    clock.advance(HOUR);
+    expect(scheduler?.activeCount).toBe(2);
+    expect(wake).toEqual(['acquire']);
+    orch.finish();
+    await settle();
+    expect(wake).toEqual(['acquire', 'release']);
+  });
+
+  it('records each firing in the audit log: started and settled', async () => {
+    const r = routines.create({ name: 'Morning', botId, prompt: 'x', schedule: daily9 });
+    start();
+    clock.advance(HOUR);
+    orch.finish('cancelled');
+    await settle();
+    const log = new AuditLog({ db }).list({ limit: 10 }).events;
+    expect(log.map((e) => [e.kind, e.summary, e.botId, e.runId])).toEqual([
+      ['routine_run', 'Morning: cancelled (schedule)', botId, 'run-1'],
+      ['routine_run', 'Morning: running (schedule)', botId, 'run-1'],
+    ]);
+    expect(fired.map((f) => f.status)).toEqual(['running', 'cancelled']);
+    expect(routines.get(r.id)?.lastStatus).toBe('cancelled');
+  });
+
+  it('stop() stops waiting; nothing fires after it', () => {
+    routines.create({ name: 'Morning', botId, prompt: 'x', schedule: daily9 });
+    start().stop();
+    clock.advance(2 * DAY);
+    expect(orch.sent).toEqual([]);
+  });
+});

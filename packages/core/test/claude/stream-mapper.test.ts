@@ -150,6 +150,98 @@ describe('ClaudeStreamMapper on recorded Claude Code 2.1.337 streams', () => {
   });
 });
 
+describe('ClaudeStreamMapper with --include-partial-messages (P1.5-B2)', () => {
+  const lines = fixture('partial.jsonl');
+  const texts = (events: readonly EngineEventBody[]): string[] =>
+    events.flatMap((e) => (e.type === 'text_delta' ? [e.text] : []));
+  const streamEvent = (event: Record<string, unknown>): string =>
+    JSON.stringify({ type: 'stream_event', event, session_id: 's', parent_tool_use_id: null });
+  const textDelta = (text: string, index = 0): string =>
+    streamEvent({ type: 'content_block_delta', index, delta: { type: 'text_delta', text } });
+
+  it('emits the first text_delta from a stream_event, before the assistant line arrives', () => {
+    const { results } = mapAll(lines);
+    const firstText = results.findIndex((r) => r.events.some((e) => e.type === 'text_delta'));
+    const firstAssistant = lines.findIndex((l) => (JSON.parse(l) as { type: string }).type === 'assistant');
+    expect(firstText).toBeGreaterThanOrEqual(0);
+    expect(JSON.parse(lines[firstText] ?? '{}')).toMatchObject({ type: 'stream_event' });
+    expect(firstText).toBeLessThan(firstAssistant);
+  });
+
+  it('joined deltas equal the final text exactly once: the assistant line repeats nothing', () => {
+    const { events, results } = mapAll(lines);
+    expect(texts(events).join('')).toBe('سأقرأ الملف أولاً.' + 'الملف يقول: majarra notes');
+    lines.forEach((l, i) => {
+      if ((JSON.parse(l) as { type: string }).type === 'assistant') {
+        expect(results[i]?.events.some((e) => e.type === 'text_delta')).toBe(false);
+      }
+    });
+  });
+
+  it('still maps the tool call from the assistant line, and tool results, usage and result as before', () => {
+    const { events, results } = mapAll(lines);
+    expect(events.filter((e) => e.type === 'tool_call')).toEqual([
+      {
+        type: 'tool_call',
+        toolCallId: 'toolu_01Kp7wQx3RfZ9sVb2nTyLc4M',
+        name: 'Read',
+        input: { file_path: 'C:/Users/majarra/work/note.txt' },
+      },
+    ]);
+    expect(results.flatMap((r) => r.toolResults ?? [])).toEqual([
+      { toolCallId: 'toolu_01Kp7wQx3RfZ9sVb2nTyLc4M', status: 'done' },
+    ]);
+    const types = events.map((e) => e.type);
+    expect(types.indexOf('tool_call')).toBeGreaterThan(types.indexOf('text_delta'));
+    expect(types.slice(-2)).toEqual(['usage', 'result']);
+    expect(results.filter((r) => r.terminal)).toHaveLength(1);
+  });
+
+  it('ignores message_start, content_block_start/stop, input_json_delta, message_delta and message_stop', () => {
+    const lines = [
+      streamEvent({ type: 'message_start', message: { id: 'm1', content: [] } }),
+      streamEvent({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } }),
+      streamEvent({ type: 'content_block_start', index: 1, content_block: { type: 'tool_use', id: 't', name: 'Read', input: {} } }),
+      streamEvent({ type: 'content_block_delta', index: 1, delta: { type: 'input_json_delta', partial_json: '{"a"' } }),
+      streamEvent({ type: 'content_block_delta', index: 2, delta: { type: 'thinking_delta', thinking: 'hmm' } }),
+      streamEvent({ type: 'content_block_delta', index: 2, delta: { type: 'signature_delta', signature: 'x' } }),
+      streamEvent({ type: 'content_block_stop', index: 0 }),
+      streamEvent({ type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 3 } }),
+      streamEvent({ type: 'message_stop' }),
+      streamEvent({ type: 'something_new' }),
+      JSON.stringify({ type: 'stream_event' }),
+      JSON.stringify({ type: 'stream_event', event: 'nope' }),
+      streamEvent({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta' } }),
+      streamEvent({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: '' } }),
+    ];
+    const { events, results } = mapAll(lines);
+    expect(events).toEqual([]);
+    expect(results.every((r) => !r.terminal)).toBe(true);
+  });
+
+  it('splits a delta longer than the schema limit into several text_delta events', () => {
+    const text = 'م'.repeat(64_000 + 5);
+    const { events } = mapAll([
+      streamEvent({ type: 'message_start', message: { id: 'm1' } }),
+      textDelta(text),
+    ]);
+    expect(texts(events).map((t) => t.length)).toEqual([64_000, 5]);
+    expect(texts(events).join('')).toBe(text);
+  });
+
+  it('a message that streamed no text deltas keeps its text from the assistant line', () => {
+    const { events } = mapAll([
+      streamEvent({ type: 'message_start', message: { id: 'm1' } }),
+      textDelta('streamed'),
+      JSON.stringify({ type: 'assistant', message: { id: 'm1', content: [{ type: 'text', text: 'streamed' }] } }),
+      streamEvent({ type: 'message_start', message: { id: 'm2' } }),
+      JSON.stringify({ type: 'assistant', message: { id: 'm2', content: [{ type: 'text', text: 'whole' }] } }),
+      JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'no id' }] } }),
+    ]);
+    expect(texts(events)).toEqual(['streamed', 'whole', 'no id']);
+  });
+});
+
 describe('classifyClaudeTool', () => {
   it.each([
     ['Read', 'low'],
@@ -165,3 +257,38 @@ describe('classifyClaudeTool', () => {
     expect(classifyClaudeTool(tool)).toBe(risk);
   });
 });
+
+describe('ClaudeStreamMapper cost on a warm process (total_cost_usd is a running total)', () => {
+  const costOf = (r: MapResult): number | undefined =>
+    (r.events.find((e) => e.type === 'usage') as Extract<EngineEventBody, { type: 'usage' }> | undefined)?.costUsd;
+  const line = (total: number): string =>
+    resultLine({ total_cost_usd: total, usage: { input_tokens: 5, output_tokens: 7 } });
+
+  it('the first turn of a process reports the total as-is', () => {
+    const r = new ClaudeStreamMapper().map(line(0.25));
+    expect(costOf(r)).toBe(0.25);
+    expect(r.costTotalUsd).toBe(0.25);
+  });
+
+  it('a later turn reports total minus the previous total; tokens stay as reported', () => {
+    const r = new ClaudeStreamMapper({ costBaselineUsd: 0.25 }).map(line(0.75));
+    expect(costOf(r)).toBeCloseTo(0.5, 12);
+    expect(r.events[0]).toMatchObject({ inputTokens: 5, outputTokens: 7 });
+    expect(r.costTotalUsd).toBe(0.75);
+  });
+
+  it('a total below the baseline is a new baseline: the value as-is, never negative', () => {
+    const r = new ClaudeStreamMapper({ costBaselineUsd: 0.75 }).map(line(0.1));
+    expect(costOf(r)).toBe(0.1);
+    expect(r.costTotalUsd).toBe(0.1);
+  });
+
+  it('a failed turn that spent tokens is charged its share too', () => {
+    const r = new ClaudeStreamMapper({ costBaselineUsd: 1 }).map(
+      resultLine({ subtype: 'error_during_execution', is_error: true, total_cost_usd: 1.5, usage: { input_tokens: 3 } }),
+    );
+    expect(costOf(r)).toBeCloseTo(0.5, 12);
+    expect(r.costTotalUsd).toBe(1.5);
+  });
+});
+

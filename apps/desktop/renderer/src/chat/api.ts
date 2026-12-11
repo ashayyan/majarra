@@ -1,5 +1,5 @@
-import type { MajarraBridge } from '../bridge';
-import type { ChatMessage, EngineErrorCode, RunEvent } from './chatState';
+import type { MajarraBridge, PendingApproval } from '../bridge';
+import type { CapFigures, ChatMessage, EngineErrorCode, RunEvent, ToolEntry } from './chatState';
 
 /** Same limit main applies to a thread title (thread.create). */
 export const TITLE_MAX = 60;
@@ -17,6 +17,31 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 const isText = (v: unknown): v is string => typeof v === 'string';
 const isId = (v: unknown): v is string => typeof v === 'string' && v.length > 0;
 
+const isUsd = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+
+const CAP_SCOPES: readonly string[] = ['room', 'routine'];
+
+/** A room or routine cap's figures (P2-B7), as main sends them; null when off-shape. */
+function readCap(v: unknown): CapFigures | null {
+  if (!isRecord(v) || !(isText(v.scope) && CAP_SCOPES.includes(v.scope)) || !isId(v.scopeId)) return null;
+  if (!isUsd(v.capUsd) || !isUsd(v.spentUsd)) return null;
+  return { scope: v.scope as CapFigures['scope'], scopeId: v.scopeId, capUsd: v.capUsd, spentUsd: v.spentUsd };
+}
+
+/** A budget stop (P2-B5) or a cap stop (P2-B7) as main sends it: only on a cancelled result. */
+function isRunStop(v: unknown, status: unknown): boolean {
+  if (status !== 'cancelled' || !isRecord(v)) return false;
+  if (v.reason === 'cap') return Object.keys(v).length === 5 && readCap(v) !== null;
+  return v.reason === 'budget' && isId(v.botId) && isUsd(v.capUsd) && isUsd(v.spentUsd);
+}
+
+/** BOT_BUDGET_REACHED's figures (P2-B5); null when main sent none or an off-shape one. */
+function readBudget(v: unknown): { capUsd: number; spentUsd: number; botId?: string } | null {
+  if (!isRecord(v) || !isUsd(v.capUsd) || !isUsd(v.spentUsd)) return null;
+  // In a room the refusal names the member at its cap (P2-B2).
+  return { capUsd: v.capUsd, spentUsd: v.spentUsd, ...(isId(v.botId) && { botId: v.botId }) };
+}
+
 function hasEventFields(e: Record<string, unknown>): boolean {
   switch (e.type) {
     case 'text_delta':
@@ -26,9 +51,13 @@ function hasEventFields(e: Record<string, unknown>): boolean {
     case 'approval_request':
       return isId(e.approvalId) && isId(e.toolCallId) && isText(e.tool) && isText(e.summary) && isText(e.risk);
     case 'usage':
-      return typeof e.inputTokens === 'number' && typeof e.outputTokens === 'number';
+      return (
+        typeof e.inputTokens === 'number' &&
+        typeof e.outputTokens === 'number' &&
+        (e.costUsd === undefined || (typeof e.costUsd === 'number' && e.costUsd >= 0))
+      );
     case 'result':
-      return e.status === 'completed' || e.status === 'cancelled';
+      return (e.status === 'completed' || e.status === 'cancelled') && (e.stop === undefined || isRunStop(e.stop, e.status));
     case 'error':
       return (
         ENGINE_ERROR_CODES.includes(e.code as EngineErrorCode) && isText(e.message) && typeof e.retryable === 'boolean'
@@ -47,10 +76,13 @@ export function readRunEvent(raw: unknown): { threadId: string; event: RunEvent 
   const e = raw.event;
   if (!isId(e.runId) || !Number.isInteger(e.seq) || (e.seq as number) < 0) return null;
   if (!hasEventFields(e)) return null;
-  return { threadId: raw.threadId, event: e as unknown as RunEvent };
+  // P2-B2: a room member's run names the member on the payload; the reducer reads it on the event.
+  if (raw.botId !== undefined && !isId(raw.botId)) return null;
+  const event = (isId(raw.botId) ? { ...e, botId: raw.botId } : e) as unknown as RunEvent;
+  return { threadId: raw.threadId, event };
 }
 
-type Called = { ok: true; data: unknown } | { ok: false; code: string };
+type Called = { ok: true; data: unknown } | { ok: false; code: string; budget?: unknown; cap?: unknown };
 
 /** Never throws, and never passes main's error text on: the UI only gets a code. */
 async function call(run: () => Promise<unknown>): Promise<Called> {
@@ -63,6 +95,12 @@ async function call(run: () => Promise<unknown>): Promise<Called> {
   if (!isRecord(answer) || typeof answer.ok !== 'boolean') return { ok: false, code: 'BAD_RESPONSE' };
   if (!answer.ok) {
     const code = isRecord(answer.error) && isText(answer.error.code) ? answer.error.code : 'BAD_RESPONSE';
+    // P2-B5: a budget refusal carries the figures the note shows; nothing else is passed on.
+    if (code === 'BOT_BUDGET_REACHED' && isRecord(answer.error)) return { ok: false, code, budget: answer.error.budget };
+    // P2-B7: a room (or routine) cap refusal carries the scope and figures, likewise.
+    if ((code === 'ROOM_CAP_REACHED' || code === 'ROUTINE_CAP_REACHED') && isRecord(answer.error)) {
+      return { ok: false, code, cap: answer.error.cap };
+    }
     return { ok: false, code };
   }
   return { ok: true, data: answer.data };
@@ -72,13 +110,41 @@ export interface LoadedThread {
   id: string;
   title: string;
   messages: ChatMessage[];
+  /** Older messages exist before this page (P1.5-F2). */
+  hasMore: boolean;
+}
+
+/** One history page (P1.5-F2): the newest `limit` messages, or those just before `before`. */
+export interface HistoryPage {
+  limit: number;
+  before?: string;
+}
+
+const TOOL_RUN_STATUSES = ['pending', 'approved', 'denied', 'done', 'error'];
+
+/** A stored tool row from a history page: name, target and status; the input is fetched on open. */
+function readStoredTool(v: unknown): ToolEntry | null {
+  if (!isRecord(v) || !isId(v.id) || !isText(v.name) || !TOOL_RUN_STATUSES.includes(v.status as string)) return null;
+  if (v.target !== null && !isText(v.target)) return null;
+  // done and approved (the engine reported no end) ran; error and pending (never decided) did not finish.
+  const state = v.status === 'done' || v.status === 'approved' ? 'done' : 'stopped';
+  return {
+    toolCallId: v.id,
+    name: v.name,
+    input: undefined,
+    state,
+    storedId: v.id,
+    target: v.target,
+    ...(v.status === 'denied' ? { denied: true } : {}),
+  };
 }
 
 export async function getThread(
   bridge: MajarraBridge,
   threadId: string,
+  page?: HistoryPage,
 ): Promise<{ ok: true; thread: LoadedThread } | { ok: false; code: string }> {
-  const r = await call(() => bridge.invoke('thread.get', { threadId }));
+  const r = await call(() => bridge.invoke('thread.get', page ? { threadId, ...page } : { threadId }));
   if (!r.ok) return r;
   if (r.data === null) return { ok: false, code: 'NOT_FOUND' };
   const d = r.data;
@@ -89,18 +155,44 @@ export async function getThread(
   for (const m of d.messages as unknown[]) {
     if (!isRecord(m) || !isId(m.id) || !isText(m.text)) return { ok: false, code: 'BAD_RESPONSE' };
     // Tool and system rows belong to P1-F2b; the chat view shows the conversation only.
-    if (m.role === 'user' || m.role === 'assistant') messages.push({ id: m.id, role: m.role, text: m.text });
+    if (m.role !== 'user' && m.role !== 'assistant') continue;
+    const message: ChatMessage = { id: m.id, role: m.role, text: m.text };
+    // P2-B2: who wrote a reply in a room.
+    if (m.role === 'assistant' && isId(m.botId)) message.botId = m.botId;
+    if (m.role === 'assistant' && m.tools !== undefined) {
+      if (!Array.isArray(m.tools)) return { ok: false, code: 'BAD_RESPONSE' };
+      const tools = (m.tools as unknown[]).map(readStoredTool);
+      if (tools.some((t) => t === null)) return { ok: false, code: 'BAD_RESPONSE' };
+      if (tools.length > 0) message.tools = tools as ToolEntry[];
+    }
+    messages.push(message);
   }
-  return { ok: true, thread: { id: d.id, title: d.title, messages } };
+  return { ok: true, thread: { id: d.id, title: d.title, messages, hasMore: d.hasMore === true } };
+}
+
+/** An opened stored tool row's full input (tool.get, P1.5-F2). Never throws. */
+export async function getToolDetail(
+  bridge: MajarraBridge,
+  toolRunId: string,
+): Promise<{ ok: true; input: string } | { ok: false; code: string }> {
+  const r = await call(() => bridge.invoke('tool.get', { toolRunId }));
+  if (!r.ok) return r;
+  if (r.data === null) return { ok: false, code: 'NOT_FOUND' };
+  if (!isRecord(r.data) || r.data.id !== toolRunId || !isText(r.data.input)) return { ok: false, code: 'BAD_RESPONSE' };
+  return { ok: true, input: r.data.input };
 }
 
 export async function createThread(
   bridge: MajarraBridge,
   prompt: string,
+  /** P2-F2: the thread belongs to this bot (thread.create {botId}) or room ({roomId}), never both. */
+  owner?: string | { botId?: string; roomId?: string },
 ): Promise<{ ok: true; threadId: string } | { ok: false; code: string }> {
   // Array.from splits by code point, so a cut never lands inside a surrogate pair.
   const title = Array.from(prompt.trim().replace(/\s+/g, ' ')).slice(0, TITLE_MAX).join('');
-  const r = await call(() => bridge.invoke('thread.create', { title }));
+  const { botId, roomId } = typeof owner === 'string' ? { botId: owner, roomId: undefined } : (owner ?? {});
+  const payload = roomId ? { title, roomId } : botId ? { title, botId } : { title };
+  const r = await call(() => bridge.invoke('thread.create', payload));
   if (!r.ok) return r;
   if (!isRecord(r.data) || !isId(r.data.id)) return { ok: false, code: 'BAD_RESPONSE' };
   return { ok: true, threadId: r.data.id };
@@ -128,12 +220,65 @@ export async function decideApproval(
   return { ok: true, outcome: d.decision };
 }
 
-/** thread.send stores the prompt and starts the run; the reply arrives on run.event. */
+/**
+ * thread.send stores the prompt and starts the run; the reply arrives on run.event. A bot at its
+ * daily budget (P2-B5) answers BOT_BUDGET_REACHED with its cap and today's spend; a room at its
+ * daily cap (P2-B7) answers ROOM_CAP_REACHED with the room id, its cap and today's spend.
+ */
 export async function sendPrompt(
   bridge: MajarraBridge,
   threadId: string,
   text: string,
-): Promise<{ ok: true } | { ok: false; code: string }> {
+): Promise<
+  | { ok: true }
+  | { ok: false; code: string; budget?: { capUsd: number; spentUsd: number; botId?: string }; cap?: CapFigures }
+> {
   const r = await call(() => bridge.invoke('thread.send', { threadId, text }));
-  return r.ok ? { ok: true } : r;
+  if (r.ok) return { ok: true };
+  const cap = readCap(r.cap);
+  if (cap) return { ok: false, code: r.code, cap };
+  const budget = readBudget(r.budget);
+  return budget ? { ok: false, code: r.code, budget } : { ok: false, code: r.code };
+}
+
+/**
+ * Tell main a run's first text is on screen (P1.5-F1); main stamps t_first_paint on arrival and
+ * keeps only the first report. Telemetry only: never throws and the answer is not used.
+ */
+export async function reportPaint(bridge: MajarraBridge, runId: string): Promise<void> {
+  await call(() => bridge.invoke('run.reportPaint', { runId }));
+}
+
+const RISKS: readonly PendingApproval['risk'][] = ['low', 'medium', 'high'];
+
+function isPendingApproval(v: unknown): v is PendingApproval {
+  return (
+    isRecord(v) &&
+    isId(v.approvalId) &&
+    isId(v.runId) &&
+    isId(v.toolCallId) &&
+    isText(v.tool) &&
+    isText(v.summary) &&
+    RISKS.includes(v.risk as PendingApproval['risk'])
+  );
+}
+
+/**
+ * The thread's approvals still waiting on the person (P1-B9), oldest first, so their cards show
+ * again after a thread switch or reload (P1-F2c). Never throws: a failure or an off-shape answer
+ * is none, and the run still ends at main's timeout Deny, which fails closed.
+ */
+export async function listPendingApprovals(bridge: MajarraBridge, threadId: string): Promise<PendingApproval[]> {
+  const r = await call(() => bridge.invoke('approval.listPending', { threadId }));
+  if (!r.ok || !isRecord(r.data) || !Array.isArray(r.data.approvals)) return [];
+  const approvals: unknown[] = r.data.approvals;
+  if (!approvals.every(isPendingApproval)) return [];
+  return approvals.map(({ approvalId, runId, toolCallId, tool, summary, risk }) => ({
+    approvalId,
+    runId,
+    toolCallId,
+    tool,
+    summary,
+    risk,
+  }));
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { MajarraBridge } from '../src/bridge';
-import { createThread, getThread, readRunEvent, sendPrompt } from '../src/chat/api';
+import { createThread, getThread, getToolDetail, readRunEvent, sendPrompt } from '../src/chat/api';
 
 const TID = '3f1c2a8e-6b1d-4c1e-9f3a-1a2b3c4d5e01';
 
@@ -45,9 +45,65 @@ describe('thread calls', () => {
     const { bridge, invoke } = bridgeAnswering({ ok: true, data });
     expect(await getThread(bridge, TID)).toEqual({
       ok: true,
-      thread: { id: TID, title: 'خطة', messages: [{ id: 'm1', role: 'user', text: 'مرحبا' }] },
+      thread: { id: TID, title: 'خطة', messages: [{ id: 'm1', role: 'user', text: 'مرحبا' }], hasMore: false },
     });
     expect(invoke).toHaveBeenCalledWith('thread.get', { threadId: TID });
+  });
+
+  it('getThread asks for one page and reads hasMore and stored tool rows (P1.5-F2)', async () => {
+    const at = '2026-12-10T10:00:00.000Z';
+    const tools = [
+      { id: 'tr1', name: 'Bash', target: 'dir', status: 'done' },
+      { id: 'tr2', name: 'Write', target: null, status: 'denied' },
+      { id: 'tr3', name: 'Edit', target: 'a.ts', status: 'error' },
+      { id: 'tr4', name: 'Read', target: 'b.ts', status: 'pending' },
+    ];
+    const data = {
+      id: TID,
+      title: 't',
+      createdAt: at,
+      updatedAt: at,
+      hasMore: true,
+      messages: [{ id: 'm2', threadId: TID, role: 'assistant', text: 'ok', createdAt: at, tools }],
+    };
+    const { bridge, invoke } = bridgeAnswering({ ok: true, data });
+    const r = await getThread(bridge, TID, { limit: 100, before: 'm9' });
+    expect(invoke).toHaveBeenCalledWith('thread.get', { threadId: TID, limit: 100, before: 'm9' });
+    expect(r).toEqual({
+      ok: true,
+      thread: {
+        id: TID,
+        title: 't',
+        hasMore: true,
+        messages: [
+          {
+            id: 'm2',
+            role: 'assistant',
+            text: 'ok',
+            tools: [
+              { toolCallId: 'tr1', name: 'Bash', input: undefined, state: 'done', storedId: 'tr1', target: 'dir' },
+              { toolCallId: 'tr2', name: 'Write', input: undefined, state: 'stopped', storedId: 'tr2', target: null, denied: true },
+              { toolCallId: 'tr3', name: 'Edit', input: undefined, state: 'stopped', storedId: 'tr3', target: 'a.ts' },
+              { toolCallId: 'tr4', name: 'Read', input: undefined, state: 'stopped', storedId: 'tr4', target: 'b.ts' },
+            ],
+          },
+        ],
+      },
+    });
+    const bad = { ...data, messages: [{ ...data.messages[0], tools: [{ id: 'x', name: 3 }] }] };
+    expect(await getThread(bridgeAnswering({ ok: true, data: bad }).bridge, TID)).toEqual({ ok: false, code: 'BAD_RESPONSE' });
+  });
+
+  it('getToolDetail returns the input text once main has it, and a code otherwise (P1.5-F2)', async () => {
+    const { bridge, invoke } = bridgeAnswering({ ok: true, data: { id: 'tr1', name: 'Bash', status: 'done', input: '{}' } });
+    expect(await getToolDetail(bridge, 'tr1')).toEqual({ ok: true, input: '{}' });
+    expect(invoke).toHaveBeenCalledWith('tool.get', { toolRunId: 'tr1' });
+    expect(await getToolDetail(bridgeAnswering({ ok: true, data: null }).bridge, 'tr1')).toEqual({ ok: false, code: 'NOT_FOUND' });
+    expect(await getToolDetail(bridgeAnswering({ ok: true, data: { id: 'tr1' } }).bridge, 'tr1')).toEqual({
+      ok: false,
+      code: 'BAD_RESPONSE',
+    });
+    expect(await getToolDetail(bridgeAnswering(null, true).bridge, 'tr1')).toEqual({ ok: false, code: 'UNAVAILABLE' });
   });
 
   it('getThread reports a missing thread, a main error, a broken answer and a rejected call by code only', async () => {

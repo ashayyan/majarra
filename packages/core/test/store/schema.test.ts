@@ -1,6 +1,6 @@
 import { beforeEach, afterEach, describe, expect, it } from 'vitest';
 import type { DatabaseSync } from 'node:sqlite';
-import { openDatabase, runMigrations } from '../../src/store/index.js';
+import { MIGRATIONS, openDatabase, runMigrations } from '../../src/store/index.js';
 
 let db: DatabaseSync;
 const now = '2026-12-10T09:00:00.000Z';
@@ -52,7 +52,13 @@ describe('schema v1', () => {
     ).toThrow(/FOREIGN KEY/);
   });
 
+  // Migration memory-store (P2-B3) rebuilds memory; its own test covers the new table.
+  const beforeMemoryStore = MIGRATIONS.slice(0, MIGRATIONS.findIndex((m) => m.name === 'memory-store'));
+
   it('ties memory scope to bot_id', () => {
+    db.close();
+    db = openDatabase(':memory:');
+    runMigrations(db, beforeMemoryStore);
     const insert = db.prepare('INSERT INTO memory (id, scope, bot_id, text, created_at) VALUES (?, ?, ?, ?, ?)');
     insert.run('m-user', 'user', null, 'يفضّل الردود القصيرة', now);
     expect(() => insert.run('m-bad-scope', 'team', null, 'x', now)).toThrow(/CHECK/);
@@ -60,6 +66,9 @@ describe('schema v1', () => {
   });
 
   it('keeps memory_fts in sync with memory, Arabic included', () => {
+    db.close();
+    db = openDatabase(':memory:');
+    runMigrations(db, beforeMemoryStore);
     const insert = db.prepare('INSERT INTO memory (id, scope, text, created_at) VALUES (?, ?, ?, ?)');
     insert.run('m1', 'user', 'يفضّل الردود القصيرة', now);
     insert.run('m2', 'user', 'lives in Riyadh', now);
@@ -81,6 +90,18 @@ describe('schema v1', () => {
     const cols = columns('vault_index');
     expect(cols).toEqual(expect.arrayContaining(['label', 'kind', 'site']));
     for (const col of cols) expect(col).not.toMatch(/value|secret|password|token|key$/i);
+  });
+
+  it('keeps vault ciphertext as a non-empty blob tied to its vault_index row (P0-B5)', () => {
+    expect(columns('vault')).toEqual(['id', 'ciphertext', 'updated_at']);
+    db.prepare("INSERT INTO vault_index (id, label, kind, created_at) VALUES ('v1', 'openai', 'api_key', ?)").run(now);
+    const insert = db.prepare('INSERT INTO vault (id, ciphertext, updated_at) VALUES (?, ?, ?)');
+    expect(() => insert.run('missing', Buffer.from('x'), now)).toThrow(/FOREIGN KEY/);
+    expect(() => insert.run('v1', Buffer.alloc(0), now)).toThrow(/CHECK/);
+    expect(() => insert.run('v1', 'text, not a blob', now)).toThrow();
+    insert.run('v1', Buffer.from('cipher'), now);
+    db.exec("DELETE FROM vault_index WHERE id = 'v1'");
+    expect(db.prepare('SELECT COUNT(*) AS n FROM vault').get()).toEqual({ n: 0 });
   });
 
   it('makes audit_entry append-only', () => {

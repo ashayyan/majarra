@@ -18,7 +18,9 @@ const AR = {
   send: 'أرسل',
   writing: 'البوت يكتب…',
   done: 'وصل الرد.',
-  rateLimited: 'وصلت لحد الاستخدام في البرنامج. انتظر شوي وحاول مرة ثانية.',
+  waiting: 'البوت ينتظر موافقتك.',
+  rateLimited: 'توقّف البوت: استنفد المحرك حصته. انتظر قليلًا، ثم حاول مرة أخرى.',
+  kept: 'ما كتبه البوت قبل أن يتوقّف باقٍ في الأعلى.',
 } as const;
 
 // Replies as FAKE_SCRIPTS (packages/core/src/engines/fake-engine.ts) stream them.
@@ -209,7 +211,8 @@ test('error: a rate limit shows the Arabic alert, keeps the partial reply and wr
   const { page } = launched;
 
   await sendPrompt(page, ARABIC_PROMPT);
-  await expect(page.getByRole('alert')).toHaveText(AR.rateLimited);
+  // UX-6: Suhail says what stopped the bot and that its partial reply is kept.
+  await expect(page.getByRole('alert')).toHaveText(`${AR.rateLimited}${AR.kept}`);
   await expect(botMessages(page).first()).toHaveText(REPLY.error);
   await expect(streamingReply(page)).toHaveCount(0);
   // The run is over: Send is live again once there is a new prompt.
@@ -227,7 +230,8 @@ test('approval: the run stops at the approval gate; nothing past it streams and 
 
   await sendPrompt(page, ARABIC_PROMPT);
   await expect(streamingReply(page)).toHaveText(REPLY.approval);
-  await expect(status(page)).toHaveText(AR.writing);
+  // UX-3: the run line says the bot is waiting on the card.
+  await expect(status(page)).toHaveText(AR.waiting);
   // Far longer than the engine needs to run past the gate (the script's delays are 5 ms).
   await page.waitForTimeout(1_000);
   await expect(streamingReply(page)).toHaveText(REPLY.approval);

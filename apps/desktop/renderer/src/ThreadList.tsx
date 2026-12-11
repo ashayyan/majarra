@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useId, useState } from 'react';
-import { listThreads, type MajarraBridge, type ThreadSummary } from './bridge';
+import { useCallback, useEffect, useEffectEvent, useId, useRef, useState } from 'react';
+import { listThreads, onThreadUpdated, type MajarraBridge, type ThreadSummary } from './bridge';
 import { useLocale, useT, type Locale } from './i18n';
+import { Skeleton } from './states/Skeleton';
 
 type State =
   | { kind: 'loading' }
@@ -26,6 +27,8 @@ interface ThreadListProps {
   selectedId?: string | null;
   /** Bump to read the list again (a thread was created or got a reply). */
   reloadKey?: number;
+  /** Each list read that succeeds, in rail order (UX-5: Ctrl+1..9 and the palette use it). */
+  onLoaded?: ((threads: readonly ThreadSummary[]) => void) | undefined;
 }
 
 function ThreadRow({ thread, locale }: { thread: ThreadSummary; locale: Locale }) {
@@ -41,7 +44,7 @@ function ThreadRow({ thread, locale }: { thread: ThreadSummary; locale: Locale }
   );
 }
 
-export function ThreadList({ bridge, onSelect, selectedId = null, reloadKey = 0 }: ThreadListProps) {
+export function ThreadList({ bridge, onSelect, selectedId = null, reloadKey = 0, onLoaded }: ThreadListProps) {
   const t = useT();
   const locale = useLocale();
   const headingId = useId();
@@ -49,12 +52,14 @@ export function ThreadList({ bridge, onSelect, selectedId = null, reloadKey = 0 
   // The answer is stored with the request it belongs to, so a new bridge or a retry
   // reads as loading until its own answer arrives (no setState inside the effect body).
   const [answer, setAnswer] = useState<{ bridge: MajarraBridge; attempt: number; state: State } | null>(null);
+  const loaded = useEffectEvent((threads: readonly ThreadSummary[]) => onLoaded?.(threads));
 
   useEffect(() => {
     if (!bridge) return;
     let live = true;
     void listThreads(bridge).then((result) => {
       if (!live) return;
+      if (result.ok) loaded(result.threads);
       setAnswer({
         bridge,
         attempt,
@@ -72,6 +77,25 @@ export function ThreadList({ bridge, onSelect, selectedId = null, reloadKey = 0 
     // reloadKey only asks for a fresh read; the old list stays up until it answers.
   }, [bridge, attempt, reloadKey]);
 
+  // A generated title (thread.updated) renames the row in place, and the shell hears the new list.
+  const answerRef = useRef(answer);
+  useEffect(() => {
+    answerRef.current = answer;
+  }, [answer]);
+  useEffect(() => {
+    if (!bridge) return;
+    return onThreadUpdated(bridge, ({ threadId, title }) => {
+      const prev = answerRef.current;
+      if (prev?.bridge !== bridge || prev.state.kind !== 'ready') return;
+      if (!prev.state.threads.some((t) => t.id === threadId && t.title !== title)) return;
+      const threads = prev.state.threads.map((t) => (t.id === threadId ? { ...t, title } : t));
+      const next = { ...prev, state: { kind: 'ready' as const, threads } };
+      answerRef.current = next;
+      setAnswer(next);
+      loaded(threads);
+    });
+  }, [bridge]);
+
   const state: State = !bridge
     ? { kind: 'unavailable' }
     : answer && answer.bridge === bridge && answer.attempt === attempt
@@ -87,9 +111,12 @@ export function ThreadList({ bridge, onSelect, selectedId = null, reloadKey = 0 
       </h2>
 
       {state.kind === 'loading' && (
-        <p role="status" className="muted">
-          {t('threadsLoading')}
-        </p>
+        <>
+          <p role="status" className="sr-only">
+            {t('threadsLoading')}
+          </p>
+          <Skeleton variant="list" />
+        </>
       )}
 
       {state.kind === 'unavailable' && <p className="muted">{t('threadsUnavailable')}</p>}

@@ -6,6 +6,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { I18nProvider, type Locale } from '../src/i18n';
 import { ApprovalCard, KEY_GUARD_MS, type RiskClass } from '../src/approval/ApprovalCard';
+import ar from '../src/i18n/ar.json';
 
 const COMMAND = 'Remove-Item -Recurse -Force "C:\\Users\\Ahmad\\Downloads\\old"';
 
@@ -34,7 +35,7 @@ async function pressUnderFakeTimers(user: ReturnType<typeof userEvent.setup>, ke
 describe('ApprovalCard (P1-F2a)', () => {
   it('is a region named in Arabic that shows the tool, the risk class and the command', () => {
     renderCard();
-    const card = screen.getByRole('region', { name: 'البوت يستأذنك' });
+    const card = screen.getByRole('region', { name: ar.approvalTitle });
     expect(within(card).getByText('Bash')).toHaveAttribute('dir', 'ltr');
     expect(within(card).getByText('يشغّل أمرًا على جهازك')).toHaveAttribute('data-risk', 'shell');
     const block = within(card).getByRole('region', { name: 'الخطوة' });
@@ -153,10 +154,10 @@ describe('ApprovalCard after a decision (P1-F2b)', () => {
   it.each([
     ['denied', 'رفضت هذه الخطوة، فلم تُنفَّذ.'],
     ['approved', 'سمحت بهذه الخطوة.'],
-    ['expired', 'انتهى انتظار هذه الخطوة ولم تُنفَّذ.'],
+    ['expired', ar.approvalExpired],
   ] as const)('marks a %s card, says so, and locks both buttons', async (decision, text) => {
     const { user, onApprove, onDeny, container } = renderCard({ decision });
-    const card = screen.getByRole('region', { name: 'البوت يستأذنك' });
+    const card = screen.getByRole('region', { name: ar.approvalTitle });
     expect(card).toHaveAttribute('data-decision', decision);
     expect(within(card).getByText(text)).toBeInTheDocument();
     for (const name of ['اسمح', 'ارفض']) {
@@ -177,7 +178,7 @@ describe('ApprovalCard after a decision (P1-F2b)', () => {
 
   it('locks both buttons while the decision is on its way, with no outcome shown yet', async () => {
     const { user, onApprove } = renderCard({ busy: true });
-    const card = screen.getByRole('region', { name: 'البوت يستأذنك' });
+    const card = screen.getByRole('region', { name: ar.approvalTitle });
     expect(card).not.toHaveAttribute('data-decision');
     expect(screen.getByRole('button', { name: 'اسمح' })).toHaveAttribute('aria-disabled', 'true');
     await user.click(screen.getByRole('button', { name: 'اسمح' }));
@@ -186,7 +187,7 @@ describe('ApprovalCard after a decision (P1-F2b)', () => {
 
   it('leaves data-decision off while the card waits', () => {
     renderCard();
-    expect(screen.getByRole('region', { name: 'البوت يستأذنك' })).not.toHaveAttribute('data-decision');
+    expect(screen.getByRole('region', { name: ar.approvalTitle })).not.toHaveAttribute('data-decision');
     expect(screen.getByRole('button', { name: 'ارفض' })).not.toHaveAttribute('aria-disabled');
   });
 });

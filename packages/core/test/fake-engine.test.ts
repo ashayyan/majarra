@@ -1,11 +1,46 @@
 import { describe, expect, it } from 'vitest';
-import { FAKE_SCRIPTS, FakeEngine, type FakeScript } from '../src/engines/fake-engine.js';
+import { COSTED_TURN_USD, FAKE_SCRIPTS, FakeEngine, type FakeScript } from '../src/engines/fake-engine.js';
 import { EngineInputError } from '../src/engines/types.js';
 import { collect } from './contract/engine-contract.js';
 
 describe('FakeEngine', () => {
-  it('ships the five recorded scripts', () => {
-    expect(Object.keys(FAKE_SCRIPTS).sort()).toEqual(['approval', 'error', 'plain', 'slow', 'tool_call']);
+  it('ships the seven recorded scripts', () => {
+    expect(Object.keys(FAKE_SCRIPTS).sort()).toEqual(['approval', 'costed', 'error', 'plain', 'slow', 'timed', 'tool_call']);
+  });
+
+  it('costed: a priced turn whose usage carries COSTED_TURN_USD (P2-Q1)', async () => {
+    const events = await collect(new FakeEngine(), 'costed', { runId: 'r1' });
+    expect(events.map((e) => e.type)).toEqual(['text_delta', 'text_delta', 'usage', 'result']);
+    expect(events[2]).toMatchObject({ type: 'usage', costUsd: COSTED_TURN_USD });
+    expect(COSTED_TURN_USD).toBe(0.02);
+  });
+
+  it('reports timing marks through onTiming, never as events (P1.5-B5)', async () => {
+    const marks: string[] = [];
+    const engine = new FakeEngine();
+    const events: string[] = [];
+    for await (const e of engine.start({ runId: 'r1', threadId: 't1', prompt: 'timed', onTiming: (m) => marks.push(`${m}@${events.length}`) }, new AbortController().signal)) {
+      events.push(e.type);
+    }
+    expect(marks).toEqual(['spawn@0', 'init@0']);
+    expect(events).toEqual(['text_delta', 'text_delta', 'usage', 'result']);
+  });
+
+  it('a later turn on the same thread is warm: no spawn/init marks (P1.5-Q1)', async () => {
+    const engine = new FakeEngine();
+    const marksOf = async (runId: string, threadId: string): Promise<string[]> => {
+      const marks: string[] = [];
+      const signal = new AbortController().signal;
+      for await (const e of engine.start({ runId, threadId, prompt: 'timed', onTiming: (m) => marks.push(m) }, signal)) {
+        void e;
+      }
+      return marks;
+    };
+    expect(await marksOf('r1', 't1')).toEqual(['spawn', 'init']);
+    expect(await marksOf('r2', 't1')).toEqual([]);
+    expect(await marksOf('r3', 't1')).toEqual([]);
+    // Another thread starts cold.
+    expect(await marksOf('r4', 't2')).toEqual(['spawn', 'init']);
   });
 
   it('replays the plain script exactly, stamping runId and seq', async () => {
@@ -83,9 +118,9 @@ describe('FakeEngine', () => {
   it('rejects starting a second run with a live runId', async () => {
     const engine = new FakeEngine();
     const c = new AbortController();
-    const first = engine.start({ runId: 'dup', prompt: 'slow' }, c.signal)[Symbol.asyncIterator]();
+    const first = engine.start({ runId: 'dup', threadId: 'thread-dup', prompt: 'slow' }, c.signal)[Symbol.asyncIterator]();
     await first.next();
-    const second = engine.start({ runId: 'dup', prompt: 'plain' }, new AbortController().signal);
+    const second = engine.start({ runId: 'dup', threadId: 'thread-dup-2', prompt: 'plain' }, new AbortController().signal);
     await expect(second[Symbol.asyncIterator]().next()).rejects.toMatchObject({ code: 'DUPLICATE_RUN' });
     c.abort();
     while (!(await first.next()).done) {
@@ -103,7 +138,7 @@ describe('FakeEngine', () => {
 
   it('stops cleanly when the consumer breaks out early', async () => {
     const engine = new FakeEngine();
-    for await (const e of engine.start({ runId: 'brk', prompt: 'slow' }, new AbortController().signal)) {
+    for await (const e of engine.start({ runId: 'brk', threadId: 'thread-brk', prompt: 'slow' }, new AbortController().signal)) {
       if (e.seq === 1) break;
     }
     await expect(

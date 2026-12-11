@@ -1,19 +1,30 @@
 name: CI
 
 # P0-Q1: Windows CI for the pnpm workspace, rebuilt from trial T4 (docs/trials/T4.md).
+# Renderer smoke: the dev-page Playwright suite (apps/desktop/renderer/smoke) on Ubuntu Chromium.
 # P0-Q2: Electron launch smoke (e2e/) against the built main process on Windows and Ubuntu.
 # P0-Q3: RTL visual snapshots (e2e/tests/visual.spec.ts) run in the same e2e step, Windows only.
 # P1-Q2: FakeEngine harness. The shipped build is checked to strip the MAJARRA_FAKE_SCRIPT selector,
 #        then main is rebuilt with MAJARRA_E2E_BUILD=1 for the full e2e run.
-# P0-B8: package job builds the per-user NSIS installer from the shipped build, checks its fuses,
-#        installs, launches and uninstalls it, and keeps the installer as an artifact.
-#        The Playwright smoke against the installed exe as a standard user is still P0-Q4.
+# P0-B8: package job builds the per-user NSIS installer from the shipped build, checks its fuses
+#        and keeps the installer as an artifact.
+# P0-Q4: the same job installs it per-user (no admin: HKCU only, %LOCALAPPDATA%\Programs\majarra),
+#        runs the Playwright smoke (e2e/tests/installed.spec.ts) against the installed exe, uninstalls,
+#        then repeats install, launch and uninstall as a genuine standard user (Task Scheduler, T-Q1).
+# P1.5-Q1: speed budget (e2e/tests/speed.spec.ts) runs inside the e2e step on both OSes and posts
+#          p50/p95/max to the job summary. To prove the guard, run this workflow by hand with
+#          slow_paint_ms (e.g. 300): E2E builds then sleep in main's paint path and the job must fail.
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      slow_paint_ms:
+        description: 'P1.5-Q1 guard check: ms main sleeps before recording each first paint (E2E builds only; non-zero must fail the speed budget)'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -85,7 +96,23 @@ jobs:
         run: pnpm build
 
       - name: Electron launch smoke (e2e)
+        env:
+          MAJARRA_E2E_SLOW_PAINT_MS: ${{ inputs.slow_paint_ms }}
         run: pnpm --filter @majarra/e2e e2e
+
+      # Prints the actual RTL snapshots as base64 so a deliberate baseline update can be taken from the
+      # job log when artifact downloads are not reachable (e.g. from an agent sandbox).
+      - name: Print actual visual snapshots (base64)
+        if: failure()
+        shell: pwsh
+        run: |
+          # Regenerate every visual baseline (not only the first failure), then print them.
+          pnpm --filter @majarra/e2e exec playwright test tests/visual.spec.ts --update-snapshots --reporter=line
+          Get-ChildItem -Path e2e/tests/__screenshots__ -Recurse -Filter '*.png' -ErrorAction SilentlyContinue | ForEach-Object {
+            Write-Output "SNAPSHOT-BEGIN $($_.Name)"
+            [Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName)) -split '(.{4000})' | Where-Object { $_ } | ForEach-Object { Write-Output "B64 $_" }
+            Write-Output "SNAPSHOT-END $($_.Name)"
+          }
 
       - name: Upload Playwright report
         if: failure()
@@ -142,6 +169,8 @@ jobs:
         run: pnpm build
 
       - name: Electron launch smoke (e2e, xvfb)
+        env:
+          MAJARRA_E2E_SLOW_PAINT_MS: ${{ inputs.slow_paint_ms }}
         run: xvfb-run -a pnpm --filter @majarra/e2e e2e
 
       - name: Upload Playwright report
@@ -154,10 +183,47 @@ jobs:
             e2e/test-results
           retention-days: 7
 
+  renderer-smoke:
+    name: ubuntu-latest renderer smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install (frozen lockfile)
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Chromium for Playwright
+        working-directory: apps/desktop/renderer
+        run: pnpm exec playwright install --with-deps chromium
+
+      # The browser smoke against the dev page (apps/desktop/renderer/smoke): every screen in
+      # ar/en, dark/light, 1280 and 360, keyboard only.
+      - name: Renderer smoke (Chromium)
+        working-directory: apps/desktop/renderer
+        run: pnpm smoke
+
+      - name: Upload Playwright results
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: renderer-smoke
+          path: apps/desktop/renderer/test-results
+          retention-days: 7
+
   package:
     name: windows-latest package (NSIS)
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     defaults:
       run:
         shell: pwsh
@@ -195,12 +261,7 @@ jobs:
         working-directory: apps/desktop/main
         run: node ../../../.github/scripts/check-fuses.cjs release/win-unpacked/Majarra.exe
 
-      - name: Install, launch, uninstall (per-user)
-        run: |
-          $installer = Get-ChildItem apps/desktop/main/release -Filter 'Majarra-Setup-*.exe' | Select-Object -First 1
-          if (-not $installer) { throw 'no installer in apps/desktop/main/release' }
-          ./.github/scripts/install-smoke.ps1 -Installer $installer.FullName
-
+      # Before the install checks, so a failing run still leaves the installer to try by hand.
       - name: Upload installer
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -208,6 +269,45 @@ jobs:
           path: apps/desktop/main/release/Majarra-Setup-*.exe
           if-no-files-found: error
           retention-days: 14
+
+      - name: Find the installer
+        run: |
+          $installer = @(Get-ChildItem apps/desktop/main/release -Filter 'Majarra-Setup-*.exe')
+          if ($installer.Count -ne 1) { throw "expected one installer in apps/desktop/main/release, found $($installer.Count)" }
+          "MAJARRA_INSTALLER=$($installer[0].FullName)" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+
+      # Sets MAJARRA_INSTALLED_EXE for the next step.
+      - name: Install per-user, silently (P0-Q4)
+        timeout-minutes: 5
+        run: ./.github/scripts/install-smoke.ps1 -Action Install -Installer $env:MAJARRA_INSTALLER
+
+      - name: Installed-app smoke (e2e, P0-Q4)
+        timeout-minutes: 5
+        run: |
+          # The spec skips itself without this variable; here it must run, never skip.
+          if (-not $env:MAJARRA_INSTALLED_EXE -or -not (Test-Path $env:MAJARRA_INSTALLED_EXE)) { throw 'MAJARRA_INSTALLED_EXE not set or missing' }
+          pnpm --filter @majarra/e2e e2e tests/installed.spec.ts
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Uninstall per-user, silently (P0-Q4)
+        timeout-minutes: 3
+        run: ./.github/scripts/install-smoke.ps1 -Action Uninstall
+
+      - name: Install, launch, uninstall as a standard user (P0-Q4)
+        timeout-minutes: 8
+        run: ./.github/scripts/standard-user-smoke.ps1 -Installer $env:MAJARRA_INSTALLER
+
+      - name: Upload installed-app logs and screenshots
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: installed-app-windows
+          path: |
+            e2e/playwright-report
+            e2e/test-results
+            install-logs
+          if-no-files-found: ignore
+          retention-days: 7
 
   pinned-actions:
     name: actions pinned to SHAs

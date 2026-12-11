@@ -1,13 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import type { EngineEvent } from '@majarra/shared';
 import type { FakeEngine } from '@majarra/core';
-import { FAKE_SCRIPT_ENV, createE2eEngine, isFakeScriptName } from '../src/fake-script.js';
+import {
+  FAKE_SCRIPT_ENV,
+  MAX_SLOW_PAINT_MS,
+  SLOW_PAINT_ENV,
+  createE2eEngine,
+  createE2ePaintDelay,
+  isFakeScriptName,
+  parseSlowPaintMs,
+} from '../src/fake-script.js';
 import type { LogEntry } from '../src/log.js';
 
 async function play(engine: FakeEngine, prompt: string): Promise<EngineEvent[]> {
   const events: EngineEvent[] = [];
   const signal = new AbortController().signal;
-  for await (const event of engine.start({ runId: 'run-1', prompt }, signal)) {
+  for await (const event of engine.start({ runId: 'run-1', threadId: 'thread-1', prompt }, signal)) {
     events.push(event);
   }
   return events;
@@ -52,5 +60,31 @@ describe('createE2eEngine (P1-Q2)', () => {
     expect(isFakeScriptName('plain')).toBe(true);
     expect(isFakeScriptName('toString')).toBe(false);
     expect(isFakeScriptName('__proto__')).toBe(false);
+  });
+});
+
+describe('seeded slow paint path (P1.5-Q1)', () => {
+  it('names the variable the speed spec documents', () => {
+    expect(SLOW_PAINT_ENV).toBe('MAJARRA_E2E_SLOW_PAINT_MS');
+  });
+
+  it('reads whole milliseconds and ignores anything else', () => {
+    expect(parseSlowPaintMs({})).toBe(0);
+    expect(parseSlowPaintMs({ [SLOW_PAINT_ENV]: '' })).toBe(0);
+    expect(parseSlowPaintMs({ [SLOW_PAINT_ENV]: ' 300 ' })).toBe(300);
+    expect(parseSlowPaintMs({ [SLOW_PAINT_ENV]: '-5' })).toBe(0);
+    expect(parseSlowPaintMs({ [SLOW_PAINT_ENV]: '1.5' })).toBe(0);
+    expect(parseSlowPaintMs({ [SLOW_PAINT_ENV]: '1e3' })).toBe(0);
+    expect(parseSlowPaintMs({ [SLOW_PAINT_ENV]: '999999' })).toBe(MAX_SLOW_PAINT_MS);
+  });
+
+  it('gives no delay when none is seeded, and a logged sleep when one is', async () => {
+    expect(createE2ePaintDelay({})).toBeUndefined();
+    const logged: LogEntry[] = [];
+    const delay = createE2ePaintDelay({ [SLOW_PAINT_ENV]: '30' }, (e) => logged.push(e));
+    expect(logged).toEqual([{ event: 'e2e-slow-paint', ms: 30 }]);
+    const start = performance.now();
+    await delay?.();
+    expect(performance.now() - start).toBeGreaterThanOrEqual(25);
   });
 });

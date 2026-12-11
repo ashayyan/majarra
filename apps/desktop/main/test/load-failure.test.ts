@@ -131,3 +131,19 @@ describe('createLoadFailureHandler', () => {
     expect(showErrorPage).toHaveBeenCalledOnce();
   });
 });
+
+describe('load error page in the UI language (P1.5-F3 follow-up)', () => {
+  it('is English and left to right for en, Arabic for ar, with the same style hash', async () => {
+    const { loadErrorHtml, LOAD_ERROR_CSP: csp } = await import('../src/load-failure.js');
+    const en = loadErrorHtml('en');
+    expect(en).toContain('<html lang="en" dir="ltr">');
+    expect(en).toMatch(/could not load/i);
+    expect(en).not.toMatch(/[؀-ۿ]/);
+    expect(loadErrorHtml('ar')).toBe(LOAD_ERROR_HTML);
+    const style = (html: string) => /<style>([\s\S]*?)<\/style>/.exec(html)?.[1];
+    expect(style(en)).toBe(style(LOAD_ERROR_HTML));
+    expect(csp).toContain("style-src 'sha256-");
+    const res = loadErrorResponse('en');
+    expect(await res.text()).toBe(en);
+  });
+});

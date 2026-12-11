@@ -2,15 +2,72 @@ import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import {
   parseEngineEvent,
+  type ApprovalLevel,
   type EngineErrorCode,
   type EngineEvent,
   type EngineInput,
+  type PendingApproval,
   type RunEventPayload,
+  type RunStop,
   type ThreadMessage,
 } from '@majarra/shared';
-import type { EngineAdapter } from '../engines/types.js';
+import type { AuditLog } from '../audit/audit-log.js';
+import type { BackgroundScheduler } from '../background/background-queue.js';
+import type { RecoveryContextSource } from '../context/context-budgeter.js';
+import { buildRecoveryPrompt } from '../engines/recovery-prompt.js';
+import type { EngineAdapter, EngineTimingMark, HistoryTurn } from '../engines/types.js';
+import { BotBudgetReachedError, type BotBudgetSource } from '../ledger/bot-budget.js';
+import { SpendingCapReachedError, type SpendingCapSource } from '../ledger/spending-caps.js';
+import { resolveApprovalLevel } from '../policy/approval-policy.js';
 import { PolicyEngine, type ApprovalChoice, type ApprovalOutcome } from '../policy/policy-engine.js';
-import type { ThreadStore } from '../store/threads.js';
+import { routeRoomMessage } from '../rooms/mentions.js';
+import { patternRedactor, type Redactor } from '../secrets/redact.js';
+import { RoomConversation, buildRoomCatchUp, roomMemberInstructions, unseenTurns } from '../rooms/room-view.js';
+import type { ThreadBotConfig } from '../store/bots.js';
+import type { RoomMemberConfig, RoomRouting } from '../store/rooms.js';
+import { ThreadNotFoundError, type ThreadStore } from '../store/threads.js';
+
+/**
+ * Most recent messages handed to the engine as history. The engine keeps only what fits its
+ * own budget (Claude: RECOVERY_BUDGET_CHARS), so this only bounds the read.
+ */
+export const HISTORY_MESSAGE_LIMIT = 200;
+
+/** Recent runs whose start time is kept, so a late first-paint report still finds its run. */
+const PAINT_WINDOW_RUNS = 64;
+
+/**
+ * Text deltas are coalesced into frames this long before the SQLite write and the push to the
+ * renderer (P1.5-B3). The first delta after a quiet spell goes out at once; later ones wait for
+ * the frame to close, so a fast stream costs about one write and one IPC send per frame.
+ */
+export const DELTA_FRAME_MS = 24;
+
+/** Longest error message an error event carries (the event schema's cap). */
+const MAX_ERROR_MESSAGE = 2_000;
+
+const cutText = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
+
+/** A frame is closed early once it holds this much text, well under the event schema's cap. */
+const MAX_FRAME_CHARS = 16_000;
+
+/** Timers for closing a delta frame. Injectable so tests can drive frames on a manual clock. */
+export interface FrameTimers {
+  set(fn: () => void, ms: number): unknown;
+  clear(handle: unknown): void;
+}
+
+const systemFrameTimers: FrameTimers = {
+  set: (fn, ms) => setTimeout(fn, ms),
+  clear: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+};
+
+/**
+ * Longest stopAll waits for its runs to settle and processes to exit before it answers. Engines
+ * end a cancelled run within CANCEL_DEADLINE_MS and the Claude adapter waits at most KILL_WAIT_MS
+ * for a killed tree; this only guards the caller against an engine that breaks that contract.
+ */
+export const STOP_ALL_WAIT_MS = 2_000;
 
 /** Final state of a run, as stored in run.status. */
 export type RunOutcome = 'done' | 'error' | 'cancelled';
@@ -22,33 +79,190 @@ export class ThreadBusyError extends Error {
   }
 }
 
+/** A message to a room thread whose room has no live member left (P2-B2). */
+export class RoomEmptyError extends Error {
+  constructor() {
+    super('The room has no members');
+    this.name = 'RoomEmptyError';
+  }
+}
+
 export interface OrchestratorOptions {
   db: DatabaseSync;
   threads: ThreadStore;
   engine: EngineAdapter;
-  /** Called once per event, in seq order, after that event's rows are written. Errors are swallowed. */
+  /**
+   * Called once per event, in seq order, after that event's rows are written. Errors are swallowed.
+   * Consecutive text deltas arrive merged into frames (DELTA_FRAME_MS), renumbered so the seq
+   * seen here counts 0, 1, 2… per run without gaps.
+   */
   onEvent: (payload: RunEventPayload) => void;
   botId?: string | null;
   model?: string | null;
   now?: () => Date;
+  /** Monotonic ms clock for speed telemetry (P1.5-B5) and delta frames. Default: performance.now. */
+  monotonicNow?: () => number;
+  /** Timers that close delta frames. Default: setTimeout/clearTimeout. */
+  frameTimers?: FrameTimers;
   newId?: () => string;
   /** How long an approval waits before it is denied. Default APPROVAL_TIMEOUT_MS (5 min). */
   approvalTimeoutMs?: number;
+  /**
+   * The role/system text for a thread (P1.5-B4) that has no bot, or whose bot has no role
+   * prompt. Asked once per thread, like threadConfigFor. Undefined sends none.
+   */
+  instructionsFor?: (threadId: string) => string | undefined;
+  /**
+   * The bot a thread belongs to (P2-B1): its id, role prompt and model, BotStore.threadConfig.
+   * Asked once per thread; the answer is kept and sent byte-identical on every turn and prewarm,
+   * so the engine's prompt prefix (and its warm process) stays the same until forgetBot or
+   * forgetThread drops it. Undefined: a plain thread, run with botId/model above.
+   * Also asked at every run start, uncached, for the bot's approval level only (P2-B8).
+   */
+  threadConfigFor?: (threadId: string) => ThreadBotConfig | undefined;
+  /**
+   * Small-model jobs off the critical path (P1.5-B6). Told when each reply starts and ends, so
+   * jobs wait while one is in flight, and of each run that ended with `result: completed`.
+   */
+  background?: BackgroundScheduler;
+  /**
+   * A run settled and its final rows are written (P1-B5): the usage ledger rolls its day up.
+   * Called once per run, whatever the outcome. Errors are swallowed.
+   */
+  onRunEnded?: (run: { readonly threadId: string; readonly runId: string; readonly outcome: RunOutcome }) => void;
+  /**
+   * A run's row was just written, before its engine turn starts (P5-B1: the scheduler links a
+   * routine's runs to the routine, for its cap). Called once per run, a room member's too, in
+   * order. Errors are swallowed.
+   */
+  onRunStarted?: (run: { readonly threadId: string; readonly runId: string; readonly botId: string | null }) => void;
+  /**
+   * Context budgeter (P2-B4): builds a new engine process's first message (memory facts,
+   * running summary, newest turns, under a token cap). The engine calls it only when it starts a
+   * process, so warm turns carry nothing extra. Absent: the engine quotes `history` itself.
+   */
+  context?: RecoveryContextSource;
+  /**
+   * Per-bot daily budget (P2-B5, main: BotBudget). Before each run of a bot's thread, a bot at or
+   * over its cap is refused with BotBudgetReachedError, writing nothing. During the run, each
+   * usage row (and each checkBudget call, for OTel rows) adds the run's cost so far to the spend
+   * before it started; at or over the cap the run is cancelled between steps, like run.cancel,
+   * with stopped_by = 'budget' and the stop on its result. Absent: no bot has a budget.
+   */
+  budget?: BotBudgetSource;
+  /**
+   * Hard spending caps keyed by a cap scope (P2-B7; main: RoomCaps, P5-B1 adds routines with
+   * combineCaps). The same mechanism as `budget`: before a message, a scope at or over its cap
+   * refuses it with SpendingCapReachedError, writing nothing; each member's run is checked again
+   * at its turn and on every usage update. A cap hit stops the run between steps with
+   * stopped_by = 'cap' and the stop on its result, and the message's later members never run.
+   * When a bot budget and a cap are crossed by the same update, the bot budget is reported; before
+   * a message, a reached cap is reported ahead of a reached bot budget.
+   */
+  caps?: SpendingCapSource;
+  /**
+   * Rooms (P2-B2): how a room thread routes its messages, RoomStore.routing. Asked on every
+   * message (members and lead may change); undefined for a thread outside a room. A room message
+   * goes to each member it @mentions, in order, else to the lead: one run per member, one after
+   * the other, each with that member's role prompt and model and its own warm engine process.
+   */
+  roomFor?: (threadId: string) => RoomRouting | undefined;
+  /**
+   * Folders a bot may work in (P2-B8; main: the app's workspace, the engine's cwd). Under
+   * just_do_it a call naming any path outside them always asks. Absent: every path is outside.
+   */
+  workspaceDirs?: readonly string[];
+  /**
+   * Masks secrets (P4-B3) in tool inputs before tool_run stores them, and in what run events
+   * carry to the renderer besides reply text: tool_call input, approval summaries, error messages.
+   * Default: token shapes only; main adds the SecretStore's values.
+   */
+  redactor?: Redactor;
+  /** Audit log (P4-B3): tool calls, approval decisions and run stops. Absent: nothing is audited. */
+  audit?: AuditLog;
 }
 
 export interface StartedRun {
   /** The stored user message. */
   readonly message: ThreadMessage;
+  /** The first run (the only one outside rooms). */
   readonly runId: string;
-  /** Settles (never rejects) once the run row has its final status. */
+  /**
+   * Settles (never rejects) once every run of the message has its final status: in a room,
+   * after the last member's run, or `cancelled` as soon as the chain was cancelled. With several
+   * members it is `error` when any run failed and none was cancelled.
+   */
   readonly done: Promise<RunOutcome>;
+  /** Rooms (P2-B2): the members this message went to, in the order they answer. */
+  readonly botIds?: readonly string[];
+}
+
+/** What a thread's turns run with, fixed per thread (per member in a room) until forgotten. */
+interface ThreadRunConfig {
+  readonly threadId: string;
+  /** The engine's session key: the thread, or `thread:bot` for a room member (warm process per member). */
+  readonly engineThreadId: string;
+  /** Set for a room member's turn (P2-B2). */
+  readonly member?: { readonly botId: string; readonly name: string };
+  /** Written to run, message and usage_event rows. */
+  readonly botId: string | null;
+  /** Sent to the engine; absent sends none. */
+  readonly instructions?: string;
+  /** The bot's model, sent to the engine; absent leaves the engine's default. */
+  readonly model?: string;
+  /** Written to run and usage_event rows: the bot's model, else the orchestrator's. */
+  readonly runModel: string | null;
+}
+
+/** What one run sends the engine. */
+interface Turn {
+  readonly prompt: string;
+  readonly history: readonly HistoryTurn[];
+  readonly recoveryPrompt?: (prompt: string) => string;
+}
+
+/** Lets abortAll write a run's pending text frame. #drive sets `flush` while it runs. */
+interface FrameHook {
+  flush: () => void;
+}
+
+/** One spending limit on a run: a bot's daily budget (P2-B5) or a scope's cap (P2-B7). */
+interface RunLimit {
+  readonly capUsd: number;
+  /** Today's spend before the run started; the run's own cost so far is added to it. */
+  readonly spentBeforeUsd: number;
+  /** A cap stops the message's later members too; a bot budget only this member's run. */
+  readonly endsMessage: boolean;
+  readonly stop: (spentUsd: number) => RunStop;
+}
+
+/** A limited run: its limits in check order (bot budget first, then caps), and why it was stopped. */
+interface RunGuard {
+  readonly limits: readonly RunLimit[];
+  /** Set when the run crossed a limit and was cancelled for it. */
+  stop: RunStop | null;
 }
 
 interface LiveRun {
   readonly threadId: string;
+  readonly frame: FrameHook;
+  /** This run only: a budget stop (P2-B5) ends it and the next room member still answers. */
+  readonly controller: AbortController;
+  /** The message's chain: cancel and the kill switch stop this run and the members still waiting. */
+  readonly chain: AbortController;
+  readonly done: Promise<RunOutcome>;
+  readonly guard: RunGuard | null;
+}
+
+/** The runs one message started on a thread (one, or one per room member), run in order. */
+interface Chain {
   readonly controller: AbortController;
   readonly done: Promise<RunOutcome>;
 }
+
+const NANO = 1e9;
+/** USD sum exact to the nano-dollar, like the ledger's. */
+const addUsd = (a: number, b: number): number => (Math.round(a * NANO) + Math.round(b * NANO)) / NANO;
 
 /**
  * User message → run → engine stream → rows. One live run per thread. Every engine event is
@@ -63,9 +277,30 @@ export class Orchestrator {
   readonly #botId: string | null;
   readonly #model: string | null;
   readonly #now: () => Date;
+  readonly #monotonicNow: () => number;
+  readonly #frameTimers: FrameTimers;
+  /** Run id → start on the monotonic clock, for the last PAINT_WINDOW_RUNS runs. */
+  readonly #runStarts = new Map<string, number>();
   readonly #newId: () => string;
   readonly #live = new Map<string, LiveRun>();
+  /** Thread id → the message whose runs are in progress there. One per thread (ThreadBusyError). */
+  readonly #chains = new Map<string, Chain>();
   readonly #policy: PolicyEngine;
+  readonly #instructionsFor: ((threadId: string) => string | undefined) | undefined;
+  readonly #threadConfigFor: OrchestratorOptions['threadConfigFor'];
+  /** Thread id (or thread + member) → what its turns run with, fixed at first use until forgotten. */
+  readonly #configs = new Map<string, ThreadRunConfig>();
+  readonly #roomFor: OrchestratorOptions['roomFor'];
+  readonly #rooms: RoomConversation;
+  readonly #background: BackgroundScheduler | undefined;
+  readonly #onRunEnded: OrchestratorOptions['onRunEnded'];
+  readonly #onRunStarted: OrchestratorOptions['onRunStarted'];
+  readonly #context: RecoveryContextSource | undefined;
+  readonly #budget: BotBudgetSource | undefined;
+  readonly #caps: SpendingCapSource | undefined;
+  readonly #workspaceDirs: readonly string[];
+  readonly #redactor: Redactor;
+  readonly #audit: AuditLog | undefined;
 
   constructor(options: OrchestratorOptions) {
     this.#db = options.db;
@@ -75,44 +310,404 @@ export class Orchestrator {
     this.#botId = options.botId ?? null;
     this.#model = options.model ?? null;
     this.#now = options.now ?? (() => new Date());
+    this.#monotonicNow = options.monotonicNow ?? (() => performance.now());
+    this.#frameTimers = options.frameTimers ?? systemFrameTimers;
     this.#newId = options.newId ?? (() => randomUUID());
+    this.#instructionsFor = options.instructionsFor;
+    this.#threadConfigFor = options.threadConfigFor;
+    this.#background = options.background;
+    this.#onRunEnded = options.onRunEnded;
+    this.#onRunStarted = options.onRunStarted;
+    this.#context = options.context;
+    this.#budget = options.budget;
+    this.#caps = options.caps;
+    this.#roomFor = options.roomFor;
+    this.#workspaceDirs = [...(options.workspaceDirs ?? [])];
+    this.#rooms = new RoomConversation(options.db);
+    this.#redactor = options.redactor ?? patternRedactor;
+    this.#audit = options.audit;
     this.#policy = new PolicyEngine({
       db: this.#db,
       send: (runId, input) => this.#engine.send(runId, input),
       now: this.#now,
       newId: this.#newId,
+      redactor: this.#redactor,
+      ...(options.audit !== undefined && { audit: options.audit }),
       ...(options.approvalTimeoutMs !== undefined && { timeoutMs: options.approvalTimeoutMs }),
     });
   }
 
-  /** Store the user message and start a run. Throws ThreadNotFoundError or ThreadBusyError, writing nothing. */
+  /**
+   * Store the user message and start its run. In a room thread (P2-B2) the message goes to every
+   * member it @mentions, in mention order, else to the lead: one run per member, one after the
+   * other. Throws ThreadNotFoundError, ThreadBusyError or RoomEmptyError, BotBudgetReachedError (P2-B5)
+   * when a routed bot is at its daily cap, or SpendingCapReachedError (P2-B7) when the room (or
+   * another cap scope) is at its cap, writing nothing.
+   */
   send(input: { threadId: string; text: string }): StartedRun {
-    for (const run of this.#live.values()) {
-      if (run.threadId === input.threadId) throw new ThreadBusyError();
+    const { threadId } = input;
+    if (this.#chains.has(threadId)) throw new ThreadBusyError();
+    // Fix the configs before writing anything: a failing source then writes nothing.
+    const room = this.#roomFor?.(threadId);
+    let configs: ThreadRunConfig[];
+    if (room) {
+      const members = new Map(room.members.map((m) => [m.botId, m]));
+      configs = routeRoomMessage(input.text, room).flatMap((botId) => {
+        const m = members.get(botId);
+        return m ? [this.#memberConfig(threadId, m)] : [];
+      });
+      if (configs.length === 0) throw new RoomEmptyError();
+    } else {
+      configs = [this.#configOf(threadId)];
     }
+    // P2-B7 then P2-B5: every cap scope and every routed bot must be under its cap, else the
+    // whole message is refused (the error names the room or bot) and nothing is written.
+    const [firstGuard] = configs.map((c) => this.#guard(threadId, c.botId));
     const message = this.#threads.send(input);
+    const controller = new AbortController();
+    const [firstConfig, ...rest] = configs as [ThreadRunConfig, ...ThreadRunConfig[]];
+    const first = this.#startRun(input, message, firstConfig, controller, firstGuard ?? null);
+    const done = (async (): Promise<RunOutcome> => {
+      const outcomes: RunOutcome[] = [await first.done];
+      for (const config of rest) {
+        if (controller.signal.aborted) break;
+        let guard: RunGuard | null;
+        try {
+          // Checked again at its turn: a member that reached its budget meanwhile is skipped; a
+          // room (or other scope) that reached its cap meanwhile refuses every member left (P2-B7).
+          guard = this.#guard(threadId, config.botId);
+        } catch (error) {
+          if (error instanceof SpendingCapReachedError) {
+            outcomes.push('cancelled');
+            break;
+          }
+          continue;
+        }
+        try {
+          outcomes.push(await this.#startRun(input, message, config, controller, guard).done);
+        } catch {
+          // The store failed (or closed on quit): nothing more can run or be recorded.
+          outcomes.push('error');
+          break;
+        }
+      }
+      if (controller.signal.aborted || outcomes.includes('cancelled')) return 'cancelled';
+      return outcomes.includes('error') ? 'error' : 'done';
+    })().finally(() => {
+      if (this.#chains.get(threadId)?.done === done) this.#chains.delete(threadId);
+    });
+    this.#chains.set(threadId, { controller, done });
+    return {
+      message,
+      runId: first.runId,
+      done,
+      ...(room && { botIds: configs.map((c) => c.member?.botId ?? '') }),
+    };
+  }
+
+  /** Write one run's row and drive it. Settles once the row has its final status. */
+  #startRun(
+    input: { threadId: string; text: string },
+    message: ThreadMessage,
+    config: ThreadRunConfig,
+    chain: AbortController,
+    guard: RunGuard | null,
+  ): { runId: string; done: Promise<RunOutcome> } {
+    const { threadId } = input;
+    // Its own controller, so a budget stop ends this member only; the chain still stops it.
+    const controller = new AbortController();
+    const onChainAbort = (): void => controller.abort();
+    if (chain.signal.aborted) controller.abort();
+    else chain.signal.addEventListener('abort', onChainAbort, { once: true });
     const runId = this.#newId();
+    const startedAt = this.#monotonicNow();
     this.#db
       .prepare(
         "INSERT INTO run (id, thread_id, bot_id, engine, model, status, started_at) VALUES (?, ?, ?, ?, ?, 'running', ?)",
       )
-      .run(runId, input.threadId, this.#botId, this.#engine.id, this.#model, this.#stamp());
+      .run(runId, threadId, config.botId, this.#engine.id, config.runModel, this.#stamp());
+    try {
+      this.#onRunStarted?.({ threadId, runId, botId: config.botId });
+    } catch {
+      // A hook's failure must never affect the reply.
+    }
 
-    const controller = new AbortController();
-    const done = this.#drive(runId, input.threadId, input.text, controller.signal).finally(() => {
-      this.#live.delete(runId);
-      this.#policy.endRun(runId);
-    });
-    this.#live.set(runId, { threadId: input.threadId, controller, done });
-    return { message, runId, done };
+    this.#runStarts.set(runId, startedAt);
+    if (this.#runStarts.size > PAINT_WINDOW_RUNS) {
+      const oldest = this.#runStarts.keys().next().value;
+      if (oldest !== undefined) this.#runStarts.delete(oldest);
+    }
+
+    const turn = config.member
+      ? this.#memberTurn(threadId, message.id, input.text, config.member.botId)
+      : this.#plainTurn(threadId, message.id, input.text);
+    // P2-B8: the approval level is read now, for this run only, from the bot row; a change in the
+    // editor applies to the next run. The thread's earlier untrusted reads carry over (P4-B2).
+    const level = this.#levelFor(threadId, config);
+    let tainted: boolean;
+    try {
+      tainted = this.#policy.threadTainted(threadId);
+    } catch {
+      tainted = true;
+    }
+    this.#policy.beginRun(runId, { level, tainted, workspaceDirs: this.#workspaceDirs });
+    const frame: FrameHook = { flush: () => undefined };
+    // Background jobs hold off while this reply is in flight (P1.5-B6).
+    const releaseForeground = this.#background?.foreground();
+    const done = this.#drive(runId, threadId, turn, controller.signal, startedAt, frame, config, guard, level)
+      .finally(() => {
+        chain.signal.removeEventListener('abort', onChainAbort);
+        this.#live.delete(runId);
+        this.#policy.endRun(runId);
+      })
+      .then((outcome) => {
+        this.#afterRun(releaseForeground, threadId, runId, outcome, config.member?.botId);
+        return outcome;
+      });
+    this.#live.set(runId, { threadId, frame, controller, chain, done, guard });
+    return { runId, done };
   }
 
-  /** Abort a live run. False when it is not live. */
+  /**
+   * The approval level a run of this config starts with (P2-B8): the room member's own level in a
+   * room, else the thread's bot's. No bot, an archived bot, or a member no longer in the room:
+   * ask_risky. A source that fails: ask_always (fail closed). Never cached, so never stale.
+   */
+  #levelFor(threadId: string, config: ThreadRunConfig): ApprovalLevel {
+    try {
+      if (config.member) {
+        const botId = config.member.botId;
+        const member = this.#roomFor?.(threadId)?.members.find((m) => m.botId === botId);
+        return member ? resolveApprovalLevel(member.approvalLevel) : 'ask_risky';
+      }
+      const bot = this.#threadConfigFor?.(threadId);
+      return bot ? resolveApprovalLevel(bot.approvalLevel) : 'ask_risky';
+    } catch {
+      return 'ask_always';
+    }
+  }
+
+  /** A plain or bot thread's turn: the new text, with the thread's history for a new process. */
+  #plainTurn(threadId: string, messageId: string, text: string): Turn {
+    const history = this.#history(threadId, messageId);
+    const recoveryPrompt = this.#recoveryPrompt({ threadId, currentMessageId: messageId, history });
+    return { prompt: text, history, ...(recoveryPrompt !== undefined && { recoveryPrompt }) };
+  }
+
+  /**
+   * A room member's turn (P2-B2). A warm process of the member gets what it missed since its
+   * last reply (labelled by speaker), then the new text. A new process gets the whole room from
+   * the member's point of view instead, through the context budgeter (its own summary, scope_key
+   * = bot id) or, without one, the plain recovery block.
+   */
+  #memberTurn(threadId: string, messageId: string, text: string, botId: string): Turn {
+    const view: HistoryTurn[] = this.#rooms
+      .memberMessages(threadId, botId, null)
+      .filter((m) => m.id !== messageId)
+      .slice(-HISTORY_MESSAGE_LIMIT)
+      .map((m) => ({ role: m.role, text: m.text, ...(m.speaker !== undefined && { speaker: m.speaker }) }));
+    const unseen = unseenTurns(view);
+    const source = this.#recoveryPrompt({ threadId, currentMessageId: messageId, history: view, botId });
+    // The builder gets the plain text: the view already holds everything the catch-up quotes.
+    const recoveryPrompt = (): string => {
+      try {
+        if (source) return source(text);
+      } catch {
+        // Fall through to the plain block.
+      }
+      return buildRecoveryPrompt(view, text);
+    };
+    return { prompt: buildRoomCatchUp(unseen, text), history: view.slice(0, view.length - unseen.length), recoveryPrompt };
+  }
+
+  /**
+   * Usage rows for a live run landed outside its stream (OTel, P0-B6): check its bot's budget
+   * (P2-B5) and its caps (P2-B7) now. True when this call stopped the run; false for a run that
+   * is not live, has no limit, is already stopping, or is still under every limit. Never throws.
+   */
+  checkBudget(runId: string): boolean {
+    const run = this.#live.get(runId);
+    const source = this.#budget ?? this.#caps;
+    if (!run?.guard || run.guard.stop || run.controller.signal.aborted || !source) return false;
+    let costUsd: number;
+    try {
+      costUsd = source.runCostUsd(runId);
+    } catch {
+      // The store is failing; the run's own writes will end it.
+      return false;
+    }
+    // In order: the bot's budget first, then the caps. The first one crossed is the one reported.
+    for (const limit of run.guard.limits) {
+      const spentUsd = addUsd(limit.spentBeforeUsd, costUsd);
+      if (spentUsd < limit.capUsd) continue;
+      run.guard.stop = limit.stop(spentUsd);
+      // A cap refuses the message's later members too; a bot budget ends this member only.
+      if (limit.endsMessage) run.chain.abort();
+      // The run.cancel path: the engine ends the turn between steps with `result: cancelled`.
+      run.controller.abort();
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * The limits a run starts with: its caps (P2-B7) and its bot's budget (P2-B5), with the spend
+   * before it. Throws SpendingCapReachedError for a cap already reached, else BotBudgetReachedError
+   * for a budget already reached. Null when nothing limits the run.
+   */
+  #guard(threadId: string, botId: string | null): RunGuard | null {
+    const caps = this.#caps?.capsFor({ threadId, botId }) ?? [];
+    const reached = caps.find((c) => c.spentUsd >= c.capUsd);
+    if (reached) throw new SpendingCapReachedError(reached);
+    const limits: RunLimit[] = [];
+    const figures = botId === null ? null : (this.#budget?.check(botId) ?? null);
+    if (botId !== null && figures) {
+      if (figures.spentUsd >= figures.capUsd) throw new BotBudgetReachedError(figures);
+      const { capUsd } = figures;
+      limits.push({
+        capUsd,
+        spentBeforeUsd: figures.spentUsd,
+        endsMessage: false,
+        stop: (spentUsd) => ({ reason: 'budget', botId, capUsd, spentUsd }),
+      });
+    }
+    for (const { scope, scopeId, capUsd, spentUsd } of caps) {
+      limits.push({
+        capUsd,
+        spentBeforeUsd: spentUsd,
+        endsMessage: true,
+        stop: (spent) => ({ reason: 'cap', scope, scopeId, capUsd, spentUsd: spent }),
+      });
+    }
+    return limits.length > 0 ? { limits, stop: null } : null;
+  }
+
+  /**
+   * Drop the kept config of every thread of this bot (P2-B1): call after the bot was changed or
+   * deleted. The next turn or prewarm asks threadConfigFor again; a new role prompt or model
+   * changes the engine's config fingerprint, so that turn starts a new process (with recovery).
+   * A turn already running keeps the config it started with.
+   */
+  forgetBot(botId: string): void {
+    for (const [key, config] of this.#configs) {
+      if (config.botId === botId) this.#configs.delete(key);
+    }
+  }
+
+  /** Drop one thread's kept config (every member's in a room); its next turn asks again. */
+  forgetThread(threadId: string): void {
+    for (const [key, config] of this.#configs) {
+      if (config.threadId === threadId) this.#configs.delete(key);
+    }
+  }
+
+  /**
+   * Start the thread's engine process ahead of its next message (P1.5-B4), with the same role
+   * text the turn will carry, so that turn reuses it. Sends no prompt and writes no rows. False
+   * when the engine has no prewarm or could not warm; throws ThreadNotFoundError for an unknown thread.
+   */
+  async prewarm(threadId: string): Promise<boolean> {
+    if (this.#db.prepare('SELECT 1 FROM thread WHERE id = ?').get(threadId) === undefined) {
+      throw new ThreadNotFoundError();
+    }
+    const engine = this.#engine;
+    if (!engine.prewarm) return false;
+    // A room warms its lead, the member an untagged message goes to (P2-B2).
+    let config: ThreadRunConfig;
+    try {
+      const room = this.#roomFor?.(threadId);
+      const lead = room?.members.find((m) => m.botId === room.leadBotId);
+      if (room && !lead) return false;
+      config = lead ? this.#memberConfig(threadId, lead) : this.#configOf(threadId);
+    } catch {
+      return false;
+    }
+    const { instructions, model } = config;
+    const askEveryTool = this.#levelFor(threadId, config) === 'ask_always';
+    try {
+      return await engine.prewarm({
+        threadId: config.engineThreadId,
+        ...(instructions !== undefined && { instructions }),
+        ...(model !== undefined && { model }),
+        ...(askEveryTool && { askEveryTool }),
+      });
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * The thread's approvals still waiting on the person, oldest first (P1-B9), so the chat view
+   * can show their cards again after a thread switch or reload. Only live runs count: a run that
+   * ended (done, cancelled, crashed) has had its approvals denied. Throws ThreadNotFoundError
+   * for an unknown thread.
+   */
+  pendingApprovals(threadId: string): PendingApproval[] {
+    if (this.#db.prepare('SELECT 1 FROM thread WHERE id = ?').get(threadId) === undefined) {
+      throw new ThreadNotFoundError();
+    }
+    const list: PendingApproval[] = [];
+    for (const [runId, run] of this.#live) {
+      // A cancelled run still settling has nobody left to answer its cards.
+      if (run.threadId === threadId && !run.controller.signal.aborted) list.push(...this.#policy.pendingFor(runId));
+    }
+    return list;
+  }
+
+  /** Abort a live run, and the room members still waiting to answer the same message. False when it is not live. */
   cancel(runId: string): boolean {
     const run = this.#live.get(runId);
     if (!run || run.controller.signal.aborted) return false;
-    run.controller.abort();
+    run.chain.abort();
     return true;
+  }
+
+  /**
+   * Abort the thread's live run (IPC run.cancel); in a room, every member's run for the message
+   * (the running one ends cancelled, the waiting ones never start). False when it has none, or
+   * it is already cancelling.
+   */
+  cancelThread(threadId: string): boolean {
+    const chain = this.#chains.get(threadId);
+    if (!chain || chain.controller.signal.aborted) return false;
+    chain.controller.abort();
+    return true;
+  }
+
+  /**
+   * Kill switch (P1-B7, AC4): abort every live run, have the engine kill every process tree it
+   * keeps (mid-turn, warm and prewarmed sessions) and drop background jobs. Runs end as
+   * `result: cancelled` events and rows through their own drive loop, as with cancel. Nothing is
+   * closed for good: the next message starts a fresh process. Never rejects. Resolves once the
+   * runs settled (at most STOP_ALL_WAIT_MS) with how many runs were live.
+   */
+  async stopAll(): Promise<{ stopped: number }> {
+    const runs = [...this.#live.values()];
+    const chains = [...this.#chains.values()];
+    for (const chain of chains) chain.controller.abort();
+    for (const run of runs) run.controller.abort();
+    const settle = (work: () => Promise<unknown> | undefined): Promise<unknown> => {
+      try {
+        return Promise.resolve(work()).catch(() => undefined);
+      } catch {
+        return Promise.resolve();
+      }
+    };
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      Promise.all([
+        settle(() => this.#engine.closeAll?.()),
+        settle(() => this.#background?.stopAll()),
+        ...runs.map((r) => r.done),
+        ...chains.map((c) => c.done),
+      ]),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, STOP_ALL_WAIT_MS);
+      }),
+    ]);
+    clearTimeout(timer);
+    this.#audit?.record({ kind: 'run_stop', summary: `kill switch: ${runs.length} running` });
+    return { stopped: runs.length };
   }
 
   /**
@@ -132,25 +727,60 @@ export class Orchestrator {
     return this.#policy.decide(approvalId, choice);
   }
 
+  /**
+   * The renderer painted this run's first text (P1.5-B5). Stores t_first_paint as ms from the
+   * run's start, at the moment main learns of it. Only the first report counts. False for a run
+   * this orchestrator did not start recently, or one already reported.
+   */
+  reportPaint(runId: string): boolean {
+    const startedAt = this.#runStarts.get(runId);
+    if (startedAt === undefined) return false;
+    const at = Math.max(0, this.#monotonicNow() - startedAt);
+    const r = this.#db
+      .prepare('UPDATE run SET t_first_paint = ? WHERE id = ? AND t_first_paint IS NULL')
+      .run(at, runId);
+    return Number(r.changes) > 0;
+  }
+
   /** Abort every live run and wait for their rows to settle (app quit). */
   async cancelAll(): Promise<void> {
     const runs = [...this.#live.values()];
+    const chains = [...this.#chains.values()];
+    for (const chain of chains) chain.controller.abort();
     for (const run of runs) run.controller.abort();
-    await Promise.all(runs.map((r) => r.done));
+    await Promise.all([
+      ...runs.map((r) => r.done),
+      ...chains.map((c) => c.done),
+      this.#background?.closeAll().catch(() => undefined),
+    ]);
   }
 
   /**
    * Abort every live run and mark it cancelled now, synchronously, so the caller can close the
    * database right after (app quit). Drive loops that wake later settle without rejecting.
+   * Also tells the engine to kill every process it keeps warm (ADR 0001).
    */
   abortAll(): void {
+    void this.#engine.closeAll?.().catch(() => undefined);
+    // Queued background jobs are dropped and a running one is aborted (P1.5-B6).
+    void this.#background?.closeAll().catch(() => undefined);
+    // Room members still waiting never start (P2-B2).
+    for (const chain of this.#chains.values()) chain.controller.abort();
+    this.#chains.clear();
     for (const [runId, run] of this.#live) {
       run.controller.abort();
       this.#policy.endRun(runId);
       try {
-        this.#db
+        // Text still waiting in a frame belongs in the store before it closes.
+        run.frame.flush();
+      } catch {
+        // Store already gone.
+      }
+      try {
+        const r = this.#db
           .prepare("UPDATE run SET status = 'cancelled', ended_at = ? WHERE id = ? AND status = 'running'")
           .run(this.#stamp(), runId);
+        if (Number(r.changes) > 0) this.#audit?.record({ kind: 'run_stop', runId, summary: 'cancelled: app quit' });
       } catch {
         // Store already gone: nothing left to record.
       }
@@ -158,26 +788,184 @@ export class Orchestrator {
     this.#live.clear();
   }
 
+  /** A run settled: let background jobs go again, and queue the ones a completed run earns. */
+  #afterRun(
+    release: (() => void) | undefined,
+    threadId: string,
+    runId: string,
+    outcome: RunOutcome,
+    memberBotId: string | undefined,
+  ): void {
+    try {
+      this.#onRunEnded?.({ threadId, runId, outcome });
+    } catch {
+      // The ledger's rollup must never affect the reply.
+    }
+    try {
+      release?.();
+      // Only after the run's `result: completed`; never after a cancelled or failed run.
+      // A room member's run earns that member's own summary (P2-B2, per-member compaction).
+      if (outcome === 'done') {
+        this.#background?.runCompleted({ threadId, runId, ...(memberBotId !== undefined && { botId: memberBotId }) });
+      }
+    } catch {
+      // Background work must never affect the reply.
+    }
+  }
+
+  /** The context budgeter's first-message builder for this turn (P2-B4); none if it fails. */
+  #recoveryPrompt(input: {
+    threadId: string;
+    currentMessageId: string;
+    history: readonly HistoryTurn[];
+    botId?: string;
+  }): ((prompt: string) => string) | undefined {
+    try {
+      return this.#context?.recoveryPrompt(input);
+    } catch {
+      // The engine quotes the history itself.
+      return undefined;
+    }
+  }
+
+  #configOf(threadId: string): ThreadRunConfig {
+    const cached = this.#configs.get(threadId);
+    if (cached) return cached;
+    const bot = this.#threadConfigFor?.(threadId);
+    const instructions = bot?.instructions ?? this.#instructionsFor?.(threadId);
+    const config: ThreadRunConfig = {
+      threadId,
+      engineThreadId: threadId,
+      botId: bot?.botId ?? this.#botId,
+      ...(instructions !== undefined && { instructions }),
+      ...(bot?.model !== undefined && { model: bot.model }),
+      runModel: bot?.model ?? this.#model,
+    };
+    this.#configs.set(threadId, config);
+    return config;
+  }
+
+  /**
+   * A room member's config (P2-B2), kept per (thread, member) like a thread's: its role prompt
+   * plus the fixed room line, its model, and its own engine session key.
+   */
+  #memberConfig(threadId: string, member: RoomMemberConfig): ThreadRunConfig {
+    const key = `${threadId}\u0000${member.botId}`;
+    const cached = this.#configs.get(key);
+    if (cached) return cached;
+    const config: ThreadRunConfig = {
+      threadId,
+      engineThreadId: `${threadId}:${member.botId}`,
+      member: { botId: member.botId, name: member.name },
+      botId: member.botId,
+      instructions: roomMemberInstructions(member.name, member.instructions),
+      ...(member.model !== undefined && { model: member.model }),
+      runModel: member.model ?? this.#model,
+    };
+    this.#configs.set(key, config);
+    return config;
+  }
+
   #stamp(): string {
     return this.#now().toISOString();
   }
 
-  async #drive(runId: string, threadId: string, prompt: string, signal: AbortSignal): Promise<RunOutcome> {
-    let seq = 0;
-    let assistantId: string | null = null;
+  /** The thread's earlier user and assistant turns, oldest first, without the message just sent. */
+  #history(threadId: string, currentMessageId: string): HistoryTurn[] {
+    const rows = this.#db
+      .prepare(
+        `SELECT role, text FROM message
+         WHERE thread_id = ? AND id != ? AND role IN ('user', 'assistant') AND text != ''
+         ORDER BY rowid DESC LIMIT ?`,
+      )
+      .all(threadId, currentMessageId, HISTORY_MESSAGE_LIMIT) as unknown as HistoryTurn[];
+    return rows.reverse().map((r) => ({ role: r.role, text: r.text }));
+  }
 
+  async #drive(
+    runId: string,
+    threadId: string,
+    turn: Turn,
+    signal: AbortSignal,
+    startedAt: number,
+    frameHook: FrameHook,
+    config: ThreadRunConfig,
+    guard: RunGuard | null,
+    level: ApprovalLevel,
+  ): Promise<RunOutcome> {
+    const { prompt, history, recoveryPrompt } = turn;
+    const memberBotId = config.member?.botId;
+    /** Next seq the engine must send. */
+    let engineSeq = 0;
+    /** Next seq pushed out; differs from engineSeq once deltas are merged. */
+    let outSeq = 0;
+    let assistantId: string | null = null;
+    const speed = new RunSpeed(() => Math.max(0, this.#monotonicNow() - startedAt));
+
+    /** Stamp the outgoing seq and hand the event on. */
     const push = (event: EngineEvent): void => {
+      const out = { ...event, seq: outSeq } as EngineEvent;
+      outSeq += 1;
       try {
-        this.#onEvent({ threadId, event });
+        this.#onEvent({ threadId, event: out, ...(memberBotId !== undefined && { botId: memberBotId }) });
       } catch {
         // A closed window must not break the run or its rows.
       }
     };
 
-    const fail = (code: EngineErrorCode, message: string, retryable: boolean): RunOutcome => {
-      const event: EngineEvent = { type: 'error', runId, seq, code, message, retryable };
+    // The pending text frame (P1.5-B3).
+    let frame: string[] = [];
+    let frameChars = 0;
+    let lastFlushAt = Number.NEGATIVE_INFINITY;
+    let frameTimer: unknown = null;
+    /** A timer-driven flush hit a store error; the loop ends the run at its next turn. */
+    let frameFailed = false;
+    const timers = this.#frameTimers;
+
+    /** Write and push the pending text as one delta. Throws when the store fails. */
+    const flush = (): void => {
+      if (frameTimer !== null) {
+        timers.clear(frameTimer);
+        frameTimer = null;
+      }
+      if (frame.length === 0) return;
+      const text = frame.join('');
+      frame = [];
+      frameChars = 0;
+      lastFlushAt = this.#monotonicNow();
+      assistantId = this.#appendAssistant(runId, threadId, config.botId, assistantId, text);
+      push({ type: 'text_delta', runId, seq: 0, text });
+    };
+    frameHook.flush = flush;
+
+    const onFrameTimer = (): void => {
+      frameTimer = null;
       try {
-        this.#finish(runId, 'error', code);
+        flush();
+      } catch {
+        frameFailed = true;
+      }
+    };
+
+    const addText = (text: string): void => {
+      if (frameChars + text.length > MAX_FRAME_CHARS) flush();
+      frame.push(text);
+      frameChars += text.length;
+      const now = this.#monotonicNow();
+      if (now - lastFlushAt >= DELTA_FRAME_MS) flush();
+      else frameTimer ??= timers.set(onFrameTimer, lastFlushAt + DELTA_FRAME_MS - now);
+    };
+
+    const fail = (code: EngineErrorCode, message: string, retryable: boolean): RunOutcome => {
+      try {
+        // Text the engine sent before failing is kept and shown, ahead of the error.
+        flush();
+      } catch {
+        // The store is failing; the error below still ends the run for the renderer.
+      }
+      const event: EngineEvent = { type: 'error', runId, seq: 0, code, message, retryable };
+      try {
+        this.#finish(runId, 'error', code, speed, guard?.stop ?? null);
       } catch {
         // The store itself is failing; still tell the renderer the run is over.
       }
@@ -192,7 +980,22 @@ export class Orchestrator {
         // Store gone (app quit): the tool already ran, nothing left to record.
       }
     };
-    const stream = this.#engine.start({ runId, prompt, onToolResult }, signal)[Symbol.asyncIterator]();
+    const onTiming = (mark: EngineTimingMark): void => speed.mark(mark);
+    const { instructions, model } = config;
+    const request = {
+      runId,
+      threadId: config.engineThreadId,
+      prompt,
+      history,
+      onToolResult,
+      onTiming,
+      ...(instructions !== undefined && { instructions }),
+      ...(model !== undefined && { model }),
+      ...(recoveryPrompt !== undefined && { recoveryPrompt }),
+      // ask_always (P2-B8): the engine routes every tool call to us, reads included.
+      ...(level === 'ask_always' && { askEveryTool: true }),
+    };
+    const stream = this.#engine.start(request, signal)[Symbol.asyncIterator]();
     try {
       for (;;) {
         let next: IteratorResult<EngineEvent>;
@@ -201,18 +1004,24 @@ export class Orchestrator {
         } catch {
           return fail('ENGINE_CRASHED', 'Engine stream failed', true);
         }
+        if (frameFailed) throw new Error('Frame write failed');
         if (next.done) return fail('ENGINE_CRASHED', 'Engine stream ended without a result', true);
 
         const parsed = parseEngineEvent(next.value);
-        if (!parsed.ok || parsed.event.runId !== runId || parsed.event.seq !== seq) {
+        if (!parsed.ok || parsed.event.runId !== runId || parsed.event.seq !== engineSeq) {
           return fail('INVALID_OUTPUT', 'Engine sent an invalid event', false);
         }
+        engineSeq += 1;
         let event = parsed.event;
 
+        if (event.type === 'text_delta') {
+          speed.firstToken();
+          addText(event.text);
+          continue;
+        }
+        // Anything else goes out after the text before it.
+        flush();
         switch (event.type) {
-          case 'text_delta':
-            assistantId = this.#appendAssistant(runId, threadId, assistantId, event.text);
-            break;
           case 'usage':
             this.#db
               .prepare(
@@ -223,9 +1032,9 @@ export class Orchestrator {
               .run(
                 this.#newId(),
                 runId,
-                this.#botId,
+                config.botId,
                 this.#engine.id,
-                this.#model,
+                config.runModel,
                 event.inputTokens,
                 event.outputTokens,
                 event.cacheReadTokens ?? 0,
@@ -233,23 +1042,44 @@ export class Orchestrator {
                 event.costUsd ?? null,
                 this.#stamp(),
               );
+            speed.usage(event.inputTokens, event.cacheReadTokens ?? 0, event.cacheWriteTokens ?? 0);
+            // P2-B5 / P2-B7: past the bot's budget or a cap, the run stops before its next step.
+            this.checkBudget(runId);
             break;
-          case 'result':
-            this.#finish(runId, event.status === 'completed' ? 'done' : 'cancelled', null);
+          case 'result': {
+            speed.result();
+            // Only the orchestrator says why a run was stopped; an engine's claim is dropped.
+            const stop = event.status === 'cancelled' ? (guard?.stop ?? null) : null;
+            const plain = { ...event };
+            delete plain.stop;
+            event = stop ? { ...plain, stop } : plain;
+            this.#finish(runId, event.status === 'completed' ? 'done' : 'cancelled', null, speed, stop);
             break;
+          }
           case 'error':
-            this.#finish(runId, 'error', event.code);
+            this.#finish(runId, 'error', event.code, speed, guard?.stop ?? null);
+            // An engine's message may quote stderr; it leaves main redacted (P4-B3).
+            event = { ...event, message: cutText(this.#redactor.text(event.message), MAX_ERROR_MESSAGE) };
             break;
-          case 'tool_call':
+          case 'tool_call': {
             this.#policy.recordToolCall(runId, event);
+            // The renderer sees the input as stored: redacted (P4-B3).
+            const input = this.#policy.redactInput(event.input);
+            event = { ...event, input };
             break;
-          case 'approval_request':
-            // Registered before the renderer sees it, so an instant decision finds it pending.
-            // The renderer gets our approval id, never the engine's (engines may reuse theirs).
-            event = { ...event, approvalId: this.#policy.requestApproval(runId, event) };
+          }
+          case 'approval_request': {
+            // Judged by the run's approval level (P2-B8). An ask is registered before the
+            // renderer sees it, so an instant decision finds it pending; the renderer gets our
+            // approval id, never the engine's (engines may reuse theirs), and the summary
+            // redacted (P4-B3). An allow (just_do_it only) is recorded, audited and already sent
+            // to the engine: no card.
+            const review = await this.#policy.review(runId, event);
+            if (review.verdict.action === 'allow') continue;
+            event = { ...event, approvalId: review.approvalId, summary: this.#policy.redactSummary(event.summary) };
             break;
+          }
         }
-        seq += 1;
         push(event);
         if (event.type === 'error') return 'error';
         if (event.type === 'result') return event.status === 'completed' ? 'done' : 'cancelled';
@@ -258,12 +1088,15 @@ export class Orchestrator {
       // A database write failed. The error text may hold paths, so it is not passed on.
       return fail('UNKNOWN', 'Run could not be saved', false);
     } finally {
+      if (frameTimer !== null) timers.clear(frameTimer);
+      frameTimer = null;
+      frameHook.flush = () => undefined;
       // Stop the engine if we left early (bad event); a finished generator ignores this.
       void stream.return?.(undefined)?.catch(() => undefined);
     }
   }
 
-  #appendAssistant(runId: string, threadId: string, id: string | null, text: string): string {
+  #appendAssistant(runId: string, threadId: string, botId: string | null, id: string | null, text: string): string {
     if (id) {
       this.#db.prepare('UPDATE message SET text = text || ? WHERE id = ?').run(text, id);
       return id;
@@ -274,14 +1107,95 @@ export class Orchestrator {
       .prepare(
         "INSERT INTO message (id, thread_id, run_id, bot_id, role, text, created_at) VALUES (?, ?, ?, ?, 'assistant', ?, ?)",
       )
-      .run(newId, threadId, runId, this.#botId, text, at);
+      .run(newId, threadId, runId, botId, text, at);
     this.#db.prepare('UPDATE thread SET updated_at = ? WHERE id = ?').run(at, threadId);
     return newId;
   }
 
-  #finish(runId: string, status: RunOutcome, errorCode: EngineErrorCode | null): void {
+  #finish(
+    runId: string,
+    status: RunOutcome,
+    errorCode: EngineErrorCode | null,
+    speed: RunSpeed,
+    stop: RunStop | null = null,
+  ): void {
+    const t = speed.row();
+    if (status === 'cancelled') {
+      this.#audit?.record({ kind: 'run_stop', runId, summary: stop ? `stopped: ${stop.reason}` : 'cancelled' });
+    }
     this.#db
-      .prepare('UPDATE run SET status = ?, error_code = ?, ended_at = ? WHERE id = ?')
-      .run(status, errorCode, this.#stamp(), runId);
+      .prepare(
+        `UPDATE run SET status = ?, error_code = ?, ended_at = ?,
+           t_spawn = ?, t_init = ?, t_first_token = ?, t_result = ?, cache_read_ratio = ?, warm = ?, stopped_by = ?
+         WHERE id = ?`,
+      )
+      .run(
+        status,
+        errorCode,
+        this.#stamp(),
+        t.spawn,
+        t.init,
+        t.firstToken,
+        t.result,
+        t.cacheReadRatio,
+        t.warm,
+        stop?.reason ?? null,
+        runId,
+      );
+  }
+}
+
+/** One run's speed telemetry (P1.5-B5), kept in memory and written with the run's final status. */
+class RunSpeed {
+  #spawn: number | null = null;
+  #init: number | null = null;
+  #firstToken: number | null = null;
+  #result: number | null = null;
+  #inputTokens = 0;
+  #cacheReadTokens = 0;
+  #sawUsage = false;
+
+  /** `elapsed` gives ms since the run started on the monotonic clock. */
+  constructor(private readonly elapsed: () => number) {}
+
+  mark(mark: EngineTimingMark): void {
+    if (mark === 'spawn') this.#spawn ??= this.elapsed();
+    else this.#init ??= this.elapsed();
+  }
+
+  firstToken(): void {
+    this.#firstToken ??= this.elapsed();
+  }
+
+  result(): void {
+    this.#result ??= this.elapsed();
+  }
+
+  /** All input the model read: fresh, from cache, and written to cache. */
+  usage(fresh: number, cacheRead: number, cacheWrite: number): void {
+    this.#sawUsage = true;
+    this.#inputTokens += fresh + cacheRead + cacheWrite;
+    this.#cacheReadTokens += cacheRead;
+  }
+
+  row(): {
+    spawn: number | null;
+    init: number | null;
+    firstToken: number | null;
+    result: number | null;
+    cacheReadRatio: number | null;
+    warm: number;
+  } {
+    let cacheReadRatio: number | null = null;
+    if (this.#sawUsage) cacheReadRatio = this.#inputTokens > 0 ? this.#cacheReadTokens / this.#inputTokens : 0;
+    return {
+      spawn: this.#spawn,
+      init: this.#init,
+      firstToken: this.#firstToken,
+      result: this.#result,
+      cacheReadRatio,
+      // A turn that started no process ran on a warm one (ADR 0001).
+      warm: this.#spawn === null ? 1 : 0,
+    };
   }
 }

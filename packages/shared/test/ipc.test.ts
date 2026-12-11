@@ -6,7 +6,56 @@ const THREAD_ID = '6f1c2a4e-8b3d-4c5e-9f7a-1b2c3d4e5f60';
 describe('IPC allowlist', () => {
   it('lists exactly the v0 channels', () => {
     expect([...IPC_CHANNELS].sort()).toEqual(
-      ['app.ping', 'approval.decide', 'engine.detect', 'thread.create', 'thread.get', 'thread.list', 'thread.send'].sort(),
+      [
+        'app.ping',
+        'approval.decide',
+        'audit.list',
+        'audit.export',
+        'approval.listPending',
+        'bot.create',
+        'bot.delete',
+        'bot.get',
+        'bot.list',
+        'bot.update',
+        'engine.detect',
+        'engine.prewarm',
+        'run.cancel',
+        'run.reportPaint',
+        'run.stopAll',
+        'room.create',
+        'room.delete',
+        'room.get',
+        'room.list',
+        'room.update',
+        'routine.create',
+        'routine.delete',
+        'routine.get',
+        'routine.list',
+        'routine.parseSchedule',
+        'routine.previewSchedule',
+        'routine.runNow',
+        'routine.update',
+        'secret.delete',
+        'secret.has',
+        'secret.list',
+        'secret.put',
+        'settings.getLocale',
+        'settings.setLocale',
+        'settings.getOnboarding',
+        'settings.setOnboarding',
+        'thread.create',
+        'thread.get',
+        'thread.list',
+        'thread.send',
+        'tool.get',
+        'memory.add',
+        'memory.forget',
+        'memory.list',
+        'memory.update',
+        'usage.daily',
+        'usage.runs',
+        'usage.today',
+      ].sort(),
     );
   });
 
@@ -94,4 +143,93 @@ describe('parseIpcRequest', () => {
     const result = parseIpcRequest('thread.send', { threadId: THREAD_ID, text: '  مرحبا  ' });
     expect(result).toMatchObject({ ok: true, payload: { text: '  مرحبا  ' } });
   });
+});
+
+describe('run.stopAll request (P1-B7)', () => {
+  it('takes no arguments', () => {
+    expect(parseIpcRequest('run.stopAll', {})).toEqual({ ok: true, channel: 'run.stopAll', payload: {} });
+  });
+
+  it.each([{ threadId: THREAD_ID }, { all: true }, null, undefined, 'all'])('rejects %j', (payload) => {
+    expect(parseIpcRequest('run.stopAll', payload)).toMatchObject({ ok: false, error: { code: 'INVALID_PAYLOAD' } });
+  });
+});
+
+describe('run.cancel request (P1-B7)', () => {
+  it('takes a thread id only', () => {
+    expect(parseIpcRequest('run.cancel', { threadId: THREAD_ID })).toEqual({
+      ok: true,
+      channel: 'run.cancel',
+      payload: { threadId: THREAD_ID },
+    });
+  });
+
+  it.each([
+    {},
+    { threadId: 'not-a-uuid' },
+    { threadId: 7 },
+    { threadId: THREAD_ID, runId: 'r-1' },
+    { runId: 'r-1' },
+    null,
+  ])('rejects %j', (payload) => {
+    expect(parseIpcRequest('run.cancel', payload)).toMatchObject({ ok: false, error: { code: 'INVALID_PAYLOAD' } });
+  });
+});
+
+describe('engine.prewarm request (P1.5-B4)', () => {
+  it('takes a thread id only', () => {
+    expect(parseIpcRequest('engine.prewarm', { threadId: THREAD_ID })).toEqual({
+      ok: true,
+      channel: 'engine.prewarm',
+      payload: { threadId: THREAD_ID },
+    });
+  });
+
+  it.each([
+    {},
+    { threadId: 'not-a-uuid' },
+    { threadId: 7 },
+    { threadId: THREAD_ID, prompt: 'hi' },
+    { threadId: THREAD_ID, instructions: 'role' },
+    null,
+  ])('rejects %j', (payload) => {
+    expect(parseIpcRequest('engine.prewarm', payload)).toMatchObject({ ok: false, error: { code: 'INVALID_PAYLOAD' } });
+  });
+});
+
+describe('run.reportPaint request (P1.5-B5)', () => {
+  it('takes a run id only', () => {
+    expect(parseIpcRequest('run.reportPaint', { runId: 'r-1' })).toEqual({
+      ok: true,
+      channel: 'run.reportPaint',
+      payload: { runId: 'r-1' },
+    });
+  });
+
+  it.each([{}, { runId: '' }, { runId: 'x'.repeat(129) }, { runId: 7 }, { runId: 'r', at: 5 }])(
+    'rejects %j',
+    (payload) => {
+      expect(parseIpcRequest('run.reportPaint', payload)).toMatchObject({ ok: false, error: { code: 'INVALID_PAYLOAD' } });
+    },
+  );
+});
+
+describe('approval.listPending request (P1-B9)', () => {
+  it('takes a thread id only', () => {
+    expect(parseIpcRequest('approval.listPending', { threadId: THREAD_ID })).toEqual({
+      ok: true,
+      channel: 'approval.listPending',
+      payload: { threadId: THREAD_ID },
+    });
+  });
+
+  it.each([{}, { threadId: 'not-a-uuid' }, { threadId: 7 }, { threadId: THREAD_ID, runId: 'r-1' }, null])(
+    'rejects %j',
+    (payload) => {
+      expect(parseIpcRequest('approval.listPending', payload)).toMatchObject({
+        ok: false,
+        error: { code: 'INVALID_PAYLOAD' },
+      });
+    },
+  );
 });

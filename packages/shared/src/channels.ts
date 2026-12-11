@@ -10,6 +10,47 @@ export const IPC_CHANNEL_NAMES = Object.freeze([
   'thread.get',
   'thread.send',
   'approval.decide',
+  'settings.getLocale',
+  'settings.setLocale',
+  'settings.getOnboarding',
+  'settings.setOnboarding',
+  'run.reportPaint',
+  'engine.prewarm',
+  'approval.listPending',
+  'run.stopAll',
+  'run.cancel',
+  'tool.get',
+  'secret.put',
+  'secret.delete',
+  'secret.list',
+  'secret.has',
+  'usage.today',
+  'usage.runs',
+  'usage.daily',
+  'memory.list',
+  'memory.add',
+  'memory.update',
+  'memory.forget',
+  'bot.list',
+  'bot.get',
+  'bot.create',
+  'bot.update',
+  'bot.delete',
+  'room.list',
+  'room.get',
+  'room.create',
+  'room.update',
+  'room.delete',
+  'audit.list',
+  'audit.export',
+  'routine.list',
+  'routine.get',
+  'routine.create',
+  'routine.update',
+  'routine.delete',
+  'routine.runNow',
+  'routine.parseSchedule',
+  'routine.previewSchedule',
 ] as const);
 
 export type IpcChannelName = (typeof IPC_CHANNEL_NAMES)[number];
@@ -27,10 +68,41 @@ export const CLIPBOARD_WRITE_CHANNEL = 'clipboard.writeText';
 /** Longest text copyText() accepts (install, sign-in and update commands are far shorter). */
 export const MAX_CLIPBOARD_TEXT = 8192;
 
-/** The one channel main pushes on (main to renderer). The renderer never invokes it. */
+/** Main pushes each run's engine events here (main to renderer). The renderer never invokes it. */
 export const RUN_EVENT_CHANNEL = 'run.event';
 
-export const IPC_PUSH_CHANNEL_NAMES = Object.freeze([RUN_EVENT_CHANNEL] as const);
+/**
+ * Main pushes a thread's changed row here, e.g. a generated title (P1.5-B6). The preload exposes
+ * it as onThreadUpdated.
+ */
+export const THREAD_UPDATED_CHANNEL = 'thread.updated';
+
+/**
+ * Main pushes today's usage totals here after each rollup of the ledger (P1-B5), so the header
+ * can refresh. The preload exposes it as onUsageUpdated.
+ */
+export const USAGE_UPDATED_CHANNEL = 'usage.updated';
+
+/**
+ * Main pushes each routine firing here (P5-B1, AC10): started, refused, skipped or missed, and
+ * again when its run settles. The preload exposes it as onRoutineFired.
+ */
+export const ROUTINE_FIRED_CHANNEL = 'routine.fired';
+
+/**
+ * Main pushes each audit log entry here as it is written (P4-F1), redacted like audit.list
+ * answers it, so the logbook shows actions as they happen. The preload exposes it as onAuditAppended.
+ */
+export const AUDIT_APPENDED_CHANNEL = 'audit.appended';
+
+/** Channels main pushes on. The renderer never invokes them. */
+export const IPC_PUSH_CHANNEL_NAMES = Object.freeze([
+  RUN_EVENT_CHANNEL,
+  THREAD_UPDATED_CHANNEL,
+  USAGE_UPDATED_CHANNEL,
+  ROUTINE_FIRED_CHANNEL,
+  AUDIT_APPENDED_CHANNEL,
+] as const);
 
 export type IpcPushChannelName = (typeof IPC_PUSH_CHANNEL_NAMES)[number];
 

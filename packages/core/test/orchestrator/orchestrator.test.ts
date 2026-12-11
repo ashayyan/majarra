@@ -6,6 +6,7 @@ import { CANCEL_DEADLINE_MS, type EngineAdapter, type EngineRunRequest } from '.
 import {
   Orchestrator,
   ThreadBusyError,
+  type OrchestratorOptions,
 } from '../../src/orchestrator/orchestrator.js';
 import { ThreadNotFoundError, ThreadStore, openDatabase, runMigrations } from '../../src/store/index.js';
 
@@ -19,7 +20,10 @@ let threads: ThreadStore;
 let pushed: RunEventPayload[];
 let threadId: string;
 
-function make(engine: EngineAdapter = new FakeEngine(), extra: { model?: string } = {}): Orchestrator {
+function make(
+  engine: EngineAdapter = new FakeEngine(),
+  extra: Pick<OrchestratorOptions, 'model' | 'onRunEnded'> = {},
+): Orchestrator {
   return new Orchestrator({
     db,
     threads,
@@ -142,6 +146,24 @@ describe('Orchestrator with FakeEngine', () => {
     expect(pushed.at(-1)?.event).toMatchObject({ type: 'error', code: 'RATE_LIMITED' });
   });
 
+  it('tells the ledger once per run, after its final rows, whatever the outcome (P1-B5)', async () => {
+    const ended: { threadId: string; runId: string; outcome: string; status: unknown }[] = [];
+    const orch = make(new FakeEngine(), {
+      onRunEnded: (r) => {
+        ended.push({ ...r, status: all('SELECT status FROM run WHERE id = ?', r.runId)[0]?.['status'] });
+        throw new Error('ledger down');
+      },
+    });
+    const a = orch.send({ threadId, text: 'plain' });
+    await expect(a.done).resolves.toBe('done');
+    const b = orch.send({ threadId, text: 'error' });
+    await expect(b.done).resolves.toBe('error');
+    expect(ended).toEqual([
+      { threadId, runId: a.runId, outcome: 'done', status: 'done' },
+      { threadId, runId: b.runId, outcome: 'error', status: 'error' },
+    ]);
+  });
+
   it('cancels a live run within the deadline and marks it cancelled', async () => {
     const orch = make();
     const started = orch.send({ threadId, text: 'slow' });
@@ -206,6 +228,70 @@ describe('Orchestrator with FakeEngine', () => {
     // The drive loop may still wake up after the store closed; it must settle, never reject.
     await expect(a.done).resolves.toMatch(/^(cancelled|error)$/);
     orch.abortAll();
+  });
+});
+
+describe('Orchestrator gives the engine the thread and its history (P1.5-B1)', () => {
+  /** FakeEngine that records every request it gets. */
+  function recording(): { engine: EngineAdapter; requests: EngineRunRequest[]; closed: () => number } {
+    const fake = new FakeEngine();
+    const requests: EngineRunRequest[] = [];
+    let closes = 0;
+    return {
+      requests,
+      closed: () => closes,
+      engine: {
+        id: fake.id,
+        detect: () => fake.detect(),
+        send: (runId, input) => fake.send(runId, input),
+        start: (request, signal) => {
+          requests.push(request);
+          return fake.start(request, signal);
+        },
+        closeAll: async () => {
+          closes += 1;
+        },
+      },
+    };
+  }
+
+  it('passes threadId, and the earlier user/assistant turns without the current message', async () => {
+    const { engine, requests } = recording();
+    const orch = make(engine);
+    await orch.send({ threadId, text: 'plain' }).done;
+    await orch.send({ threadId, text: 'tool_call' }).done;
+
+    expect(requests[0]).toMatchObject({ threadId, prompt: 'plain', history: [] });
+    expect(requests[1]).toMatchObject({
+      threadId,
+      prompt: 'tool_call',
+      history: [
+        { role: 'user', text: 'plain' },
+        { role: 'assistant', text: 'أهلًا! أنا محرك تجريبي، وهذا ردّ قصير.' },
+      ],
+    });
+  });
+
+  it('history holds only this thread, oldest first', async () => {
+    const { engine, requests } = recording();
+    const orch = make(engine);
+    const other = threads.create({ title: 'b' }).id;
+    await orch.send({ threadId: other, text: 'plain' }).done;
+    await orch.send({ threadId, text: 'error' }).done;
+    await orch.send({ threadId, text: 'plain' }).done;
+    expect(requests[2]?.threadId).toBe(threadId);
+    expect(requests[2]?.history?.map((h) => [h.role, h.text])).toEqual([
+      ['user', 'error'],
+      ['assistant', 'لحظة…'],
+    ]);
+  });
+
+  it('abortAll also closes the engine processes (app quit kill switch)', () => {
+    const { engine, closed } = recording();
+    const orch = make(engine);
+    orch.send({ threadId, text: 'slow' });
+    orch.abortAll();
+    expect(closed()).toBe(1);
   });
 });
 

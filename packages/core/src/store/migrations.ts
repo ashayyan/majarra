@@ -1,5 +1,18 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { SCHEMA_V1 } from './schema-v1.js';
+import { SCHEMA_V2 } from './schema-v2.js';
+import { SCHEMA_V3 } from './schema-v3.js';
+import { SCHEMA_V4 } from './schema-v4.js';
+import { SCHEMA_V5 } from './schema-v5.js';
+import { SCHEMA_V6 } from './schema-v6.js';
+import { SCHEMA_V7 } from './schema-v7.js';
+import { SCHEMA_V8 } from './schema-v8.js';
+import { SCHEMA_V9 } from './schema-v9.js';
+import { SCHEMA_V10 } from './schema-v10.js';
+import { SCHEMA_V11 } from './schema-v11.js';
+import { SCHEMA_V12 } from './schema-v12.js';
+import { SCHEMA_V13 } from './schema-v13.js';
+import { SCHEMA_V14 } from './schema-v14.js';
 
 export interface Migration {
   /** Strictly increasing, starting at 1. */
@@ -8,9 +21,14 @@ export interface Migration {
   up: string;
   /** Reverses `up` exactly. Used for rollback; it drops data, so callers back up first. */
   down: string;
+  /**
+   * Optional data step run after `up`, inside the same transaction, for rewrites SQL cannot do
+   * (P4-B3 redacts stored tool inputs). `down` does not undo it.
+   */
+  data?: (db: DatabaseSync) => void;
 }
 
-export const MIGRATIONS: readonly Migration[] = Object.freeze([SCHEMA_V1]);
+export const MIGRATIONS: readonly Migration[] = Object.freeze([SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13, SCHEMA_V14]);
 
 export class MigrationError extends Error {
   constructor(
@@ -88,6 +106,7 @@ export function runMigrations(
     try {
       inTransaction(db, () => {
         db.exec(m.up);
+        m.data?.(db);
         db.prepare('INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)').run(
           m.version,
           m.name,

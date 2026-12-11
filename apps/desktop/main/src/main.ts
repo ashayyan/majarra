@@ -3,28 +3,57 @@ import {
   BrowserWindow,
   clipboard,
   dialog,
+  globalShortcut,
   ipcMain,
+  powerMonitor,
+  powerSaveBlocker,
   protocol,
   session,
   shell,
   type IpcMainInvokeEvent,
 } from 'electron';
 import { mkdirSync } from 'node:fs';
+import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import {
+  AuditLog,
+  BackgroundQueue,
+  BotBudget,
+  RoomCaps,
+  RoutineRuns,
+  RoutineScheduler,
+  RoutineStore,
+  combineCaps,
+  ContextBudgeter,
+  MemoryStore,
   Orchestrator,
+  SecretStore,
+  UsageLedger,
+  createRedactor,
   detectInstalledClaude,
   resolveClaudeCommand,
   startMcpBridge,
+  startOtlpReceiver,
   systemResolveDeps,
   type McpBridge,
+  type OtlpReceiver,
 } from '@majarra/core';
-import { createClaudeEngine } from './claude-engine.js';
+import { BACKGROUND_CLAUDE_MODEL, createBackgroundClaudeEngine, createClaudeEngine } from './claude-engine.js';
 import { registerClipboardHandler } from './clipboard.js';
 import { createWindowOpenHandler } from './external-links.js';
-import { createE2eEngine } from './fake-script.js';
+import { createE2eEngine, createE2ePaintDelay } from './fake-script.js';
 import { createDefaultHandlers } from './handlers.js';
-import { createRunEventSender } from './run-events.js';
+import { createStopAll, registerKillSwitch } from './kill-switch.js';
+import { createAuditSaver } from './audit-export.js';
+import {
+  createAuditAppendedSender,
+  createRoutineFiredSender,
+  createRunEventSender,
+  createThreadUpdatedSender,
+  createUsageUpdatedSender,
+} from './run-events.js';
+import { createRoutineWakeLock } from './wake-lock.js';
+import { createOtlpUsageHandler, createUsageNotifier } from './usage.js';
 import { createIpcDispatcher, registerIpcHandlers } from './ipc-router.js';
 import {
   LOAD_ERROR_URL,
@@ -32,8 +61,12 @@ import {
   rendererEntryExists,
   rendererResponse,
 } from './load-failure.js';
+import { openLocaleSettings, type LocaleSettings } from './locale.js';
+import { openOnboardingSettings } from './onboarding.js';
+import { startupStrings } from './startup-strings.js';
+import { createSafeStorageCipher } from './safe-storage-cipher.js';
 import { createStartupLogger, type Logger } from './log.js';
-import { openAppStore, type AppStore } from './store.js';
+import { openAppStore, seedStarterTeam, type AppStore } from './store.js';
 import {
   APP_ORIGIN,
   APP_SCHEME,
@@ -57,8 +90,8 @@ function rendererDir(): string {
     : path.resolve(app.getAppPath(), '..', 'renderer', 'dist');
 }
 
-function serveRenderer(root: string, log: Logger): void {
-  protocol.handle(APP_SCHEME, (request) => rendererResponse(root, request.url, { log }));
+function serveRenderer(root: string, log: Logger, locale: LocaleSettings): void {
+  protocol.handle(APP_SCHEME, (request) => rendererResponse(root, request.url, { log, locale: () => uiLocale(locale) }));
 }
 
 function lockDownSessions(): void {
@@ -83,10 +116,16 @@ function isTrustedSender(event: IpcMainInvokeEvent): boolean {
   return frame !== null && frame.parent === null && isAllowedNavigation(frame.url);
 }
 
-const FALLBACK_TITLE = 'مجرة';
-const FALLBACK_MESSAGE = 'تعذّر تحميل واجهة مجرة. أغلق التطبيق وافتحه من جديد، وإذا تكرر الخطأ فأعد تثبيت مجرة.';
+/** The UI language for words main shows itself (dialogs, the error page); Arabic if it cannot tell. */
+function uiLocale(locale: LocaleSettings): 'ar' | 'en' {
+  try {
+    return locale.get();
+  } catch {
+    return 'ar';
+  }
+}
 
-async function createMainWindow(root: string, log: Logger): Promise<void> {
+async function createMainWindow(root: string, log: Logger, locale: LocaleSettings): Promise<void> {
   const win = new BrowserWindow(buildWindowOptions(path.join(app.getAppPath(), 'dist', 'preload.cjs')));
   win.once('ready-to-show', () => win.show());
 
@@ -102,7 +141,8 @@ async function createMainWindow(root: string, log: Logger): Promise<void> {
     log,
     showErrorPage,
     showFallback: () => {
-      dialog.showErrorBox(FALLBACK_TITLE, FALLBACK_MESSAGE);
+      const words = startupStrings(uiLocale(locale));
+      dialog.showErrorBox(words.title, words.uiFailed);
       app.quit();
     },
   });
@@ -134,19 +174,42 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   void app.whenReady().then(async () => {
-    const log = createStartupLogger(() => app.getPath('logs'));
+    // P4-B3: one redactor for every place tool input, engine text or a log line is stored or
+    // leaves main: token shapes, plus every value in the secret store once it is open.
+    let secrets: SecretStore | null = null;
+    const redactor = createRedactor(() => secrets?.knownValues() ?? []);
+    const log = createStartupLogger(() => app.getPath('logs'), undefined, redactor);
     const root = rendererDir();
+    // P5-F2: the first-run welcome's state, next to the language in settings.json.
+    const onboarding = openOnboardingSettings(app.getPath('userData'));
+    // D21: first run follows the Windows display language; the in-app switch is saved. Native
+    // dialogs and the load error page use it too (P1.5-F3 follow-up).
+    const locale = openLocaleSettings(app.getPath('userData'), () => app.getPreferredSystemLanguages());
     lockDownSessions();
-    serveRenderer(root, log);
+    serveRenderer(root, log, locale);
     let store: AppStore;
     try {
-      store = openAppStore(app.getPath('userData'));
+      store = openAppStore(app.getPath('userData'), { redactor });
     } catch {
       // Never start on an empty or half-migrated database: stop and say so.
-      dialog.showErrorBox('مجرة', 'تعذّر فتح قاعدة البيانات المحلية، لذا لن يعمل التطبيق الآن.');
+      const words = startupStrings(uiLocale(locale));
+      dialog.showErrorBox(words.title, words.databaseFailed);
       app.exit(1);
       return;
     }
+    // P0-B5: API keys under safeStorage; no channel reads a value back.
+    secrets = new SecretStore({ db: store.db, cipher: createSafeStorageCipher() });
+    // P4-B3: append-only audit log of tool calls, decisions, stops, secret and team changes.
+    // P4-F1: each entry, once stored, is pushed on audit.appended for the logbook's live feed.
+    const audit = new AuditLog({
+      db: store.db,
+      redactor,
+      onRecord: createAuditAppendedSender(() => BrowserWindow.getAllWindows().map((w) => w.webContents), {
+        onDrop: (issues) => log({ event: 'audit-appended-dropped', issues }),
+      }),
+    });
+    // P2-B6: a fresh database gets the starter team, named in the UI language. Once, ever.
+    seedStarterTeam(store, locale.get(), log);
     // Shipped builds run the user's own Claude Code (P1-B6b); E2E builds keep the scripted
     // FakeEngine. Either way every approval passes the PolicyEngine inside the orchestrator (P1-B6).
     let bridge: McpBridge | null = null;
@@ -157,12 +220,64 @@ if (!app.requestSingleInstanceLock()) {
         log({ event: 'mcp-bridge-failed' });
       }
     }
+    const windows = () => BrowserWindow.getAllWindows().map((w) => w.webContents);
+    // Usage ledger (P1-B5): every rollup ends with today's totals pushed on usage.updated. Days a
+    // quit or crash cut off are rolled up again now. No daily cap setting yet: capUsd is null.
+    const ledger = new UsageLedger({ db: store.db });
+    try {
+      ledger.refreshOnStart();
+    } catch {
+      log({ event: 'usage-rollup-failed' });
+    }
+    const usageChanged = createUsageNotifier({
+      ledger,
+      send: createUsageUpdatedSender(windows, { onDrop: (issues) => log({ event: 'usage-update-dropped', issues }) }),
+      log,
+    });
+    // Claude Code's OTel cost and token counters land in usage_event as source 'otel' (P0-B6).
+    let orchestratorRef: Orchestrator | null = null;
+    let otlp: OtlpReceiver | null = null;
+    if (!__MAJARRA_E2E__) {
+      try {
+        otlp = await startOtlpReceiver({
+          db: store.db,
+          log: (entry) => log({ ...entry }),
+          // P2-B5 / P2-B7: OTel cost mid-turn can put a bot over its budget or a room over its cap.
+          onUsage: createOtlpUsageHandler(usageChanged, () => orchestratorRef),
+        });
+      } catch {
+        log({ event: 'otlp-receiver-failed' });
+      }
+    }
     const workDir = path.join(app.getPath('userData'), 'workspace');
     try {
       mkdirSync(workDir, { recursive: true });
     } catch {
       log({ event: 'workspace-dir-failed' });
     }
+    // P2-B4: a new engine process's first message is memory facts + running summary + newest
+    // turns under DEFAULT_CONTEXT_CAP_TOKENS; summaries are background jobs (ADR 0002).
+    const memory = new MemoryStore(store.db);
+    const context = new ContextBudgeter({ db: store.db, memory, redactor });
+    // Thread titles and running summaries, off the critical path (P1.5-B6). E2E builds run
+    // none, so scripted runs keep their titles. Default daily cap: BACKGROUND_DAILY_CAP_USD.
+    const background = new BackgroundQueue({
+      db: store.db,
+      engine: __MAJARRA_E2E__
+        ? null
+        : createBackgroundClaudeEngine({ resolve: () => resolveClaudeCommand(systemResolveDeps()), cwd: workDir }),
+      model: BACKGROUND_CLAUDE_MODEL,
+      onThreadTitle: createThreadUpdatedSender(windows, {
+        onDrop: (issues) => log({ event: 'thread-update-dropped', issues }),
+      }),
+      log: (entry) => log({ ...entry }),
+      onUsage: () => usageChanged(null),
+      summaries: context,
+      redactor,
+    });
+    // P5-B1: routines, and which runs a routine started (its daily cap, scope 'routine').
+    const routines = new RoutineStore(store.db);
+    const routineRuns = new RoutineRuns({ db: store.db });
     const orchestrator = new Orchestrator({
       db: store.db,
       threads: store.threads,
@@ -173,15 +288,64 @@ if (!app.requestSingleInstanceLock()) {
             // Without the bridge Claude still runs, just with no MCP servers at all.
             mcpConfig: bridge?.mcpConfig() ?? '{"mcpServers":{}}',
             cwd: workDir,
+            ...(otlp !== null && { telemetry: otlp }),
           }),
-      onEvent: createRunEventSender(() => BrowserWindow.getAllWindows().map((w) => w.webContents), {
+      onEvent: createRunEventSender(windows, {
         onDrop: (issues) => log({ event: 'run-event-dropped', issues }),
       }),
+      background,
+      context,
+      onRunEnded: ({ runId }) => usageChanged(runId),
+      // P5-B1: a routine's runs are linked to it as they start, for its cap and the ledger.
+      onRunStarted: (run) => routineRuns.runStarted(run),
+      // P2-B1: a bot's thread runs with its role prompt and model; bot.update/delete forget it.
+      threadConfigFor: (threadId) => store.bots.threadConfig(threadId),
+      // P2-B5: a bot at its daily budget is refused before a run, and stopped mid-run past it.
+      budget: new BotBudget({ db: store.db }),
+      // P2-B7: a room at its daily cap is refused before a message, and stopped mid-run past it.
+      // P5-B1: so is a routine at its own daily cap.
+      caps: combineCaps(new RoomCaps({ db: store.db }), routineRuns),
+      // P2-B2: a room thread's message goes to the members it @mentions, else to the lead.
+      roomFor: (threadId) => store.rooms.routing(threadId),
+      // P2-B8: under Just do it, any path outside the bots' workspace (Claude's cwd) still asks.
+      workspaceDirs: [workDir],
+      // P4-B3: tool inputs stored and sent redacted; tool calls, decisions and stops audited.
+      redactor,
+      audit,
     });
-    // Record live runs as cancelled, then close the database. Synchronous on purpose:
+    orchestratorRef = orchestrator;
+    // P5-B1: routines fire through the orchestrator like a person's message. The PC must be on
+    // and awake with Majarra running (no OS task scheduler yet); while a routine's run is active
+    // the PC is kept from suspending. Missed times are caught up once or skipped per routine.
+    // The kill switch cancels an active routine run; the scheduler itself keeps going.
+    const scheduler = new RoutineScheduler({
+      db: store.db,
+      routines,
+      runs: routineRuns,
+      threads: store.threads,
+      orchestrator,
+      audit,
+      onFired: createRoutineFiredSender(windows, { onDrop: (issues) => log({ event: 'routine-fired-dropped', issues }) }),
+      wakeLock: createRoutineWakeLock(powerSaveBlocker, log),
+    });
+    // After sleep, look at once: what came due while asleep is caught up (or skipped) now.
+    powerMonitor.on('resume', () => scheduler.tick());
+    scheduler.start();
+    // Kill switch (P1-B7): Ctrl+Shift+. stops every run and engine process even when no Majarra
+    // window has focus. A chord another app holds is logged; the header button and keymap remain.
+    const unregisterKillSwitch = registerKillSwitch({
+      globalShortcut,
+      stopAll: createStopAll(orchestrator, log),
+      log,
+    });
+    // Record live runs as cancelled (abortAll also drops background jobs and kills every engine
+    // process tree, see ClaudeAdapter.closeAll), then close the database. Synchronous on purpose:
     // deferring quit from will-quit made shutdown hang in the CI e2e run.
     app.on('will-quit', () => {
+      unregisterKillSwitch();
+      scheduler.stop();
       orchestrator.abortAll();
+      void otlp?.close();
       store.close();
       void bridge?.close();
     });
@@ -193,13 +357,42 @@ if (!app.requestSingleInstanceLock()) {
           threads: store.threads,
           orchestrator,
           detectEngine: () => detectInstalledClaude(),
+          locale,
+          onboarding,
+          // P1.5-Q1: a seeded slow paint path for the CI speed budget; E2E builds only.
+          beforePaintReport: __MAJARRA_E2E__ ? createE2ePaintDelay(process.env, log) : undefined,
+          // P0-B5: API keys under safeStorage; no channel reads a value back.
+          secrets,
+          // P1-B5: today's totals, per-run usage and the day series, from the ledger.
+          usage: ledger,
+          // P2-B3: memory facts for the memory panel; prompts get them through P2-B4's budgeter.
+          memory,
+          // P2-B1: bot CRUD, limit 8.
+          bots: store.bots,
+          // P2-B2: rooms with members and a lead.
+          rooms: store.rooms,
+          // P4-B3: secret and team changes are audited; audit.list reads the log.
+          audit,
+          // P4-F1: "Save a copy" of the logbook, through main's own save dialog.
+          saveAuditCopy: createAuditSaver({
+            showSaveDialog: (options) => {
+              const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
+              return win ? dialog.showSaveDialog(win, options) : dialog.showSaveDialog(options);
+            },
+            writeFile: (filePath, contents) => writeFile(filePath, contents, 'utf8'),
+            locale: () => uiLocale(locale),
+            defaultDir: () => app.getPath('documents'),
+          }),
+          // P5-B1: routine CRUD, run now and one-sentence schedules; changes re-arm the scheduler.
+          routines,
+          scheduler,
         }),
       ),
       isTrustedSender,
     );
     // Copy buttons: plain text through main, since the session denies clipboard permissions.
     registerClipboardHandler(ipcMain, (text) => clipboard.writeText(text), isTrustedSender);
-    await createMainWindow(root, log);
+    await createMainWindow(root, log, locale);
   });
 
   app.on('window-all-closed', () => app.quit());

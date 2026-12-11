@@ -3,15 +3,86 @@ import type { EngineDetectResult, EngineEvent, EngineInput } from '@majarra/shar
 /** Every adapter must end a run within this long after its AbortSignal fires. */
 export const CANCEL_DEADLINE_MS = 1_000;
 
+/** A prior text turn of a thread, for an engine that must rebuild its context (ADR 0001 §6). */
+export interface HistoryTurn {
+  readonly role: 'user' | 'assistant';
+  readonly text: string;
+  /**
+   * Rooms (P2-B2): the name of the room member who wrote this assistant message, when it was not
+   * the member whose turn this is. Absent for the person's messages and the member's own replies.
+   */
+  readonly speaker?: string;
+}
+
+/**
+ * Engine process milestones for speed telemetry (P1.5-B5): `spawn` once the OS started the
+ * process, `init` when it first reported ready (Claude: its system/init line).
+ */
+export type EngineTimingMark = 'spawn' | 'init';
+
 export interface EngineRunRequest {
   /** Caller-chosen id, unique among live runs on this adapter. */
   readonly runId: string;
+  /**
+   * The Majarra thread this turn belongs to. Adapters may keep one warm engine session per
+   * thread (ADR 0001); a second turn on a thread whose turn is still running fails with BUSY.
+   */
+  readonly threadId: string;
   readonly prompt: string;
+  /**
+   * The thread's earlier turns, oldest first, without this one. Used only when the adapter has
+   * no live session that already saw them (first turn, crash, idle close, eviction, config change).
+   */
+  readonly history?: readonly HistoryTurn[];
+  /**
+   * Builds the first user message of a new process from the new prompt (P2-B4: memory facts,
+   * running summary and newest turns under a token cap). Called only when the adapter starts a
+   * session that has seen nothing of the thread, never on a warm turn, so the block stays the
+   * process's fixed first message (ADR 0001, cache-stable prefix). Absent, or if it throws, the
+   * adapter quotes `history` itself (buildRecoveryPrompt).
+   */
+  readonly recoveryPrompt?: (prompt: string) => string;
+  /**
+   * Role/system text injected ahead of the conversation. Part of the session's config
+   * fingerprint: a different value starts a fresh session (with recovery).
+   */
+  readonly instructions?: string;
+  /**
+   * Model for this turn (a bot's, P2-B1), in place of the adapter's default. Part of the config
+   * fingerprint like instructions: a different value starts a fresh session.
+   */
+  readonly model?: string;
+  /**
+   * The bot asks for every step (approval level ask_always, P2-B8): the engine must route every
+   * tool call to the permission handler, including the reads it would otherwise run unasked.
+   * Part of the config fingerprint like model. Absent or false: the engine's default prompting.
+   */
+  readonly askEveryTool?: boolean;
   /**
    * Called when a tool the run announced has finished running (Claude reports this as a
    * tool_result). Core-only: it never becomes an engine event, so the renderer stream is unchanged.
    */
   readonly onToolResult?: (toolCallId: string, status: 'done' | 'error') => void;
+  /**
+   * Called with each process milestone, in order, only by the turn that started a new engine
+   * process; a turn on a warm process (ADR 0001) reports none. Core-only, like onToolResult:
+   * the caller stamps the time, and the renderer stream is unchanged.
+   */
+  readonly onTiming?: (mark: EngineTimingMark) => void;
+}
+
+/**
+ * Pre-warm one thread's engine process (P1.5-B4). Carries everything that shapes the process's
+ * config fingerprint, so the turn that follows with the same values reuses the process.
+ */
+export interface EngineWarmRequest {
+  readonly threadId: string;
+  /** Same meaning as EngineRunRequest.instructions; pass the exact same text the turn will. */
+  readonly instructions?: string;
+  /** Same meaning as EngineRunRequest.model. */
+  readonly model?: string;
+  /** Same meaning as EngineRunRequest.askEveryTool. */
+  readonly askEveryTool?: boolean;
 }
 
 /**
@@ -29,6 +100,20 @@ export interface EngineAdapter {
   detect(): Promise<EngineDetectResult>;
   start(request: EngineRunRequest, signal: AbortSignal): AsyncIterable<EngineEvent>;
   send(runId: string, input: EngineInput): Promise<void>;
+  /**
+   * Kill switch / app quit: end every engine process this adapter keeps (warm sessions and
+   * live runs, with their process trees). Live runs end as cancelled. Optional: adapters
+   * without long-lived processes have nothing to close.
+   */
+  closeAll?(): Promise<void>;
+  /**
+   * Start the thread's engine process ahead of its next turn, so that turn pays no spawn or
+   * load time (P1.5-B4). Never sends a prompt and never costs tokens. Resolves true once a
+   * process with this config is up for the thread, false when none could be started (no free
+   * slot, the thread is busy with another config, the engine failed to start). Never rejects.
+   * Optional: adapters without long-lived processes (Codex today) leave it out.
+   */
+  prewarm?(request: EngineWarmRequest): Promise<boolean>;
 }
 
 export type EngineInputErrorCode =
@@ -36,6 +121,8 @@ export type EngineInputErrorCode =
   | 'UNKNOWN_RUN'
   | 'DUPLICATE_RUN'
   | 'NOT_WAITING'
+  /** A turn is already running on that thread. */
+  | 'BUSY'
   | 'UNSUPPORTED';
 
 export class EngineInputError extends Error {

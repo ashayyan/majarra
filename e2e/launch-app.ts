@@ -1,5 +1,5 @@
 import { _electron as electron, type ElectronApplication, type Page } from '@playwright/test';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
@@ -26,9 +26,28 @@ export interface LaunchedApp {
   close(): Promise<void>;
 }
 
+/** Main's settings file in the profile (apps/desktop/main/src/locale.ts). */
+export const SETTINGS_FILE_NAME = 'settings.json';
+
 export interface LaunchOptions {
   /** FakeEngine script every run plays (E2E builds only). Never inherited from the shell. */
   readonly fakeScript?: string;
+  /**
+   * UI language saved in the profile before launch (D21). Default 'ar', so specs do not depend
+   * on the runner's Windows language. 'system' saves nothing: a true first run, where main
+   * follows app.getPreferredSystemLanguages().
+   */
+  readonly locale?: 'ar' | 'en' | 'system';
+  /**
+   * First-run welcome (P5-F2). Default 'done': the profile says it was finished, so specs and the
+   * visual baselines open on the shell. 'fresh' saves no onboarding state, as on a new install.
+   */
+  readonly onboarding?: 'done' | 'fresh';
+  /**
+   * Launch this packaged exe (e.g. the NSIS-installed Majarra.exe, P0-Q4) instead of the pinned
+   * Electron running apps/desktop/main. The packaged app loads its own asar, so no app path is passed.
+   */
+  readonly executablePath?: string;
 }
 
 export function assertBuilt(): void {
@@ -49,7 +68,7 @@ function removeProfile(dir: string): void {
 }
 
 export async function launchApp(options: LaunchOptions = {}): Promise<LaunchedApp> {
-  assertBuilt();
+  if (options.executablePath === undefined) assertBuilt();
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(process.env)) {
     if (value !== undefined && key !== FAKE_SCRIPT_ENV) env[key] = value;
@@ -57,11 +76,17 @@ export async function launchApp(options: LaunchOptions = {}): Promise<LaunchedAp
   if (options.fakeScript !== undefined) env[FAKE_SCRIPT_ENV] = options.fakeScript;
 
   const profileDir = mkdtempSync(path.join(os.tmpdir(), 'majarra-e2e-'));
+  const locale = options.locale ?? 'ar';
+  const settings: Record<string, unknown> = {};
+  if (locale !== 'system') settings.locale = locale;
+  if ((options.onboarding ?? 'done') === 'done') settings.onboarding = { done: true, step: 'meet' };
+  if (Object.keys(settings).length > 0) writeFileSync(path.join(profileDir, SETTINGS_FILE_NAME), JSON.stringify(settings));
   let app: ElectronApplication | undefined;
   try {
+    const profileArg = `--user-data-dir=${profileDir}`;
     app = await electron.launch({
-      executablePath: electronPath,
-      args: [mainDir, `--user-data-dir=${profileDir}`],
+      executablePath: options.executablePath ?? electronPath,
+      args: options.executablePath === undefined ? [mainDir, profileArg] : [profileArg],
       env,
       timeout: 30_000,
     });

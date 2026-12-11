@@ -19,7 +19,10 @@ const DB_FILE_NAME = 'majarra.db';
 const AR = {
   promptLabel: 'رسالتك',
   done: 'وصل الرد.',
-  approvalTitle: 'البوت يستأذنك',
+  approvalTitle: 'يستأذنك البوت',
+  threads: 'المحادثات',
+  waiting: 'البوت ينتظر موافقتك.',
+  send: 'أرسل',
   approve: 'اسمح',
   deny: 'ارفض',
   riskShell: 'يشغّل أمرًا على جهازك',
@@ -219,5 +222,49 @@ test.describe('approval card (P1-F2b + P1-B6)', () => {
     expect(stored.toolRuns).toMatchObject([{ tool: 'shell', status: 'done' }]);
     expect(stored.approvals).toEqual([{ tool_run_id: stored.toolRuns[0]?.id, decision: 'approved' }]);
     expect(stored.usage).toMatchObject([{ run_id: stored.runs[0]?.id, input_tokens: 30, output_tokens: 10 }]);
+  });
+
+  // P1-F2c (P1-B9 listPending): the card lives in renderer state, so a reload used to drop it
+  // and leave the run busy until the 5-minute timeout Deny. Now it comes back with the thread.
+  test('reload while the run waits: the card is back and Deny still blocks', async () => {
+    launched = await launchApp({ fakeScript: 'approval' });
+    const { page } = launched;
+
+    await sendPrompt(page);
+    await expectShellCard(page);
+
+    await page.reload();
+    await expect(composer(page)).toBeVisible();
+    // A reload opens a new chat; the waiting thread is in the rail.
+    const rail = page.getByRole('list', { name: AR.threads, exact: true });
+    await rail.getByRole('button').first().click();
+
+    const c = card(page);
+    await expect(c).toBeVisible();
+    await expect(card(page)).toHaveCount(1);
+    await expect(c.locator('.approval-tool')).toHaveText('shell');
+    await expect(c.locator('.approval-command')).toHaveText('dir');
+    await expect(c).not.toHaveAttribute('data-decision', /.+/);
+    // The run is still live: the composer holds and the run line says it waits on the card.
+    await expect(status(page)).toHaveText(AR.waiting);
+    await expect(page.getByRole('button', { name: AR.send, exact: true })).toHaveAttribute('aria-disabled', 'true');
+    await expect(page.getByText(DENIED_TEXT)).toHaveCount(0);
+
+    await page.waitForTimeout(SETTLE_MS);
+    await denyButton(c).click();
+
+    await expect(c).toHaveAttribute('data-decision', 'denied');
+    await expect(status(page)).toHaveText(AR.done);
+    // Only what came after the gate streams into the reopened view; the store keeps the whole reply.
+    await expect(botMessages(page).last()).toContainText(DENIED_TEXT);
+    await page.waitForTimeout(SETTLE_MS);
+    await expect(page.getByText(APPROVED_TEXT)).toHaveCount(0);
+
+    const stored = await readStore(launched);
+    expect(stored.runs).toMatchObject([{ status: 'done' }]);
+    expect(stored.toolRuns).toMatchObject([{ tool: 'shell', status: 'denied' }]);
+    expect(stored.approvals).toEqual([{ tool_run_id: stored.toolRuns[0]?.id, decision: 'denied' }]);
+    expect(stored.messages.map((m) => m.text).join('\n')).not.toContain(APPROVED_TEXT);
+    expect(stored.usage).toEqual([]);
   });
 });

@@ -27,6 +27,7 @@ const PLAN_TABLES = [
   'memory',
   'job',
   'vault_index',
+  'vault',
   'audit_entry',
 ];
 

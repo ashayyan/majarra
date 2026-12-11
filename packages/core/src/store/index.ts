@@ -8,4 +8,28 @@ export {
   runMigrations,
   type Migration,
 } from './migrations.js';
-export { ThreadNotFoundError, ThreadStore, type ThreadStoreOptions } from './threads.js';
+export { ThreadNotFoundError, ThreadStore, type ThreadPage, type ThreadStoreOptions } from './threads.js';
+export {
+  BotStore,
+  BotStoreError,
+  botNameKey,
+  type BotStoreErrorCode,
+  type BotStoreOptions,
+  type ThreadBotConfig,
+} from './bots.js';
+export {
+  RoomStore,
+  RoomStoreError,
+  type RoomMemberConfig,
+  type RoomRouting,
+  type RoomStoreErrorCode,
+  type RoomStoreOptions,
+} from './rooms.js';
+export {
+  STARTER_ROOM_NAME,
+  STARTER_TEAM,
+  STARTER_TEAM_FLAG,
+  ensureStarterTeam,
+  type StarterTeamOptions,
+  type StarterTeamResult,
+} from './starter-team.js';

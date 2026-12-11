@@ -9,3 +9,12 @@ runEngineContract('ClaudeAdapter (recorded Claude Code streams)', () => replayAd
   error: 'error',
   slow: 'slow',
 });
+
+// Same suite with --include-partial-messages streams (P1.5-B2): text arrives as stream_event deltas.
+runEngineContract('ClaudeAdapter (partial-message streams)', () => replayAdapter(), {
+  plain: 'partial',
+  toolCall: 'partial',
+  approval: 'approval',
+  error: 'error',
+  slow: 'slow',
+});

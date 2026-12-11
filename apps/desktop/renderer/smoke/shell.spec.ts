@@ -28,11 +28,18 @@ for (const theme of ['dark', 'light'] as const) {
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       expect(overflow).toBeLessThanOrEqual(0);
 
-      if (width >= 768) {
-        const side = await page.locator('aside').boundingBox();
-        const main = await page.locator('main').boundingBox();
-        expect(side && main && side.x > main.x, 'sidebar should sit on the right in RTL').toBe(true);
+      // UX-1: wide is three zones, 360 is one column with a strip of planets on top.
+      await expect(page.locator('.shell')).toHaveClass(new RegExp(`shell--${width >= 1024 ? 'wide' : 'narrow'}`));
+      const rail = await page.locator('.rail-galaxy').boundingBox();
+      const main = await page.locator('main').boundingBox();
+      if (width >= 1024) {
+        expect(rail && main && rail.x > main.x, 'galaxy rail should sit on the right in RTL').toBe(true);
+      } else {
+        expect(rail && main && rail.y < main.y, 'planet strip should sit above the thread').toBe(true);
       }
+      // Kill switch: always in the header, never pushed off screen.
+      const stop = await page.getByRole('button', { name: 'أوقف كل البوتات' }).boundingBox();
+      expect(stop && stop.x >= 0 && stop.x + stop.width <= width).toBe(true);
 
       expect(external).toEqual([]);
       await page.screenshot({ path: info.outputPath(`shell-${theme}-${width}.png`), fullPage: true });
@@ -40,10 +47,36 @@ for (const theme of ['dark', 'light'] as const) {
   }
 }
 
+test('Stop all bots is reachable by keyboard right after the header settings', async ({ page }) => {
+  await page.goto('/');
+  const stop = page.getByRole('button', { name: 'أوقف كل البوتات' });
+  // The app mounts after the locale answer: wait for it before tabbing.
+  await expect(stop).toBeVisible();
+  for (let i = 0; i < 5; i += 1) await page.keyboard.press('Tab');
+  await expect(stop).toBeFocused();
+  expect(await stop.evaluate((el) => getComputedStyle(el).outlineWidth)).toBe('4px');
+});
+
+test('English is left to right with the galaxy rail on the left', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/');
+  await page.getByRole('group', { name: 'اللغة' }).getByRole('button', { name: 'English' }).click();
+  await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
+  await expect(page.getByRole('navigation', { name: 'Galaxy' })).toBeVisible();
+  await expect(page.getByText('You have no bots yet. Suhail can make a starter team for you.')).toBeVisible();
+  const rail = await page.locator('.rail-galaxy').boundingBox();
+  const main = await page.locator('main').boundingBox();
+  expect(rail && main && rail.x < main.x).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+});
+
 test('theme toggle has a visible gold focus ring from the keyboard', async ({ page }) => {
   await page.goto('/');
-  await page.keyboard.press('Tab');
   const toggle = page.getByRole('button', { name: 'الوضع الفاتح' });
+  // The app mounts after the locale answer (D21), which can come after load: a Tab before it has
+  // nothing to land on and leaves the page. Wait for the toggle before tabbing.
+  await expect(toggle).toBeVisible();
+  await page.keyboard.press('Tab');
   await expect(toggle).toBeFocused();
   const outline = await toggle.evaluate((el) => getComputedStyle(el).outlineWidth);
   expect(outline).toBe('4px');

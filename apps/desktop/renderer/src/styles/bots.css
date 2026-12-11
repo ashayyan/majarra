@@ -1,0 +1,702 @@
+/* P2-F2 bot editor: naming a planet in your sky. The sheet, head, foot and confirm question are
+   the memory panel's (memory.css); this adds the planet being named, the picker, the fields and
+   the rail's bot buttons. Gold is the only accent; ember only on "Just do it" and delete.
+   Logical sides only. */
+
+/* ---------- Rail: count, New bot, each bot's row and its speech bubble ---------- */
+
+.rail-bots-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+.rail-bots-head .rail-heading {
+  flex: 1 1 auto;
+}
+
+.rail-bots-count {
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.rail-bot-add {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-block-size: 32px;
+  padding-inline: var(--s-2) var(--s-3);
+  color: var(--canopus);
+  border-color: var(--line);
+}
+
+.rail-bot-add:hover {
+  border-color: var(--gold);
+}
+
+.rail-bot-add .sprite-icon {
+  color: var(--gold);
+}
+
+.rail-bot-add[aria-disabled='true'] {
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+.rail-bot-add[aria-disabled='true'] .sprite-icon {
+  color: var(--muted);
+}
+
+.rail-bots-full {
+  margin: 0;
+  font-size: 13px;
+  color: var(--sand);
+}
+
+.rail-bots-status {
+  margin: 0;
+  font-size: 13px;
+  color: var(--oasis);
+}
+
+.rail-bots-status:empty {
+  display: none;
+}
+
+.galaxy-empty-add {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+
+.orbit-bot--actions {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--s-1);
+  padding-block: 0;
+}
+
+/* The row is the button: planet on the spine, name and state beside it. */
+.orbit-pick {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--s-3);
+  min-inline-size: 0;
+  margin: 0;
+  padding-block: var(--s-1);
+  padding-inline: 0 var(--s-2);
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  cursor: pointer;
+}
+
+.orbit-pick:hover {
+  background: var(--raised);
+}
+
+.orbit-pick[aria-expanded='true'] {
+  background: var(--raised);
+  box-shadow: inset calc(-1 * var(--s-1)) 0 0 0 var(--gold);
+}
+
+[dir='rtl'] .orbit-pick[aria-expanded='true'] {
+  box-shadow: inset var(--s-1) 0 0 0 var(--gold);
+}
+
+.orbit-chat {
+  display: grid;
+  place-items: center;
+  inline-size: 36px;
+  block-size: 36px;
+  margin: 0;
+  padding: 0;
+  color: var(--sand);
+  background: transparent;
+  border: 2px solid transparent;
+  border-radius: 0;
+  cursor: pointer;
+}
+
+.orbit-chat:hover {
+  color: var(--gold);
+  border-color: var(--line);
+}
+
+.orbit-pick:focus-visible,
+.orbit-chat:focus-visible {
+  outline: var(--focus-width) solid var(--gold);
+  outline-offset: 2px;
+}
+
+/* The speech bubble's tail points to the inline start. */
+[dir='rtl'] .orbit-chat .sprite-icon {
+  transform: scaleX(-1);
+}
+
+/* Palette: a bot's row wears a pixel planet in its own colour. */
+.palette-icon[data-icon='planet']::before {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  background: currentColor;
+  clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%);
+}
+
+.palette-icon[data-planet='sky'] {
+  color: var(--art-sky);
+}
+
+.palette-icon[data-planet='oasis'] {
+  color: var(--art-oasis);
+}
+
+.palette-icon[data-planet='rose'] {
+  color: var(--art-rose);
+}
+
+.palette-icon[data-planet='gold'] {
+  color: var(--art-gold);
+}
+
+.palette-icon[data-planet='ember'] {
+  color: var(--art-ember);
+}
+
+/* Compact rail: planets only. The bubble and the words step aside; the editor has New chat. */
+.shell--compact .orbit-bot--actions {
+  grid-template-columns: 48px;
+}
+
+.shell--compact .orbit-pick {
+  grid-template-columns: 48px;
+  padding-inline: 0;
+}
+
+.shell--compact .orbit-chat,
+.shell--narrow .orbit-chat,
+.shell--compact .rail-bots-full,
+.shell--narrow .rail-bots-full {
+  display: none;
+}
+
+.shell--compact .rail-bots-head {
+  flex-direction: column;
+  order: 2;
+}
+
+.shell--compact .rail-bots {
+  align-items: center;
+}
+
+.shell--compact .rail-bots-count,
+.shell--narrow .rail-bots-count,
+.shell--compact .rail-bot-add-label,
+.shell--narrow .rail-bot-add-label {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.shell--compact .rail-bot-add,
+.shell--narrow .rail-bot-add {
+  inline-size: 48px;
+  block-size: 48px;
+  justify-content: center;
+  padding: 0;
+  border-style: dashed;
+}
+
+/* Narrow strip: the planets, then the New bot square after them. The planets keep their width
+   (the strip scrolls); the no-bots text may still wrap. */
+.shell--narrow .rail-bots:has(.orbit-list) {
+  flex: none;
+}
+
+.shell--narrow .rail-bots-head {
+  order: 2;
+}
+
+.shell--narrow .orbit-bot--actions,
+.shell--narrow .orbit-pick {
+  grid-template-columns: 1fr;
+  justify-items: center;
+  padding-inline: 0;
+}
+
+.shell--narrow .orbit-pick {
+  inline-size: 100%;
+  gap: var(--s-1);
+}
+
+.shell--narrow .rail-bots-status {
+  display: none;
+}
+
+.shell--compact .galaxy-empty-add,
+.shell--narrow .galaxy-empty-add {
+  min-block-size: 32px;
+  padding-inline: var(--s-2);
+  font-size: 13px;
+}
+
+/* ---------- The sheet ---------- */
+
+.bot-sheet {
+  inline-size: min(600px, 100vw);
+}
+
+.bot-form {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-block-size: 0;
+}
+
+.bot-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--s-5);
+  min-block-size: 0;
+  overflow-y: auto;
+  padding-block: var(--s-2) var(--s-5);
+  padding-inline: var(--s-5);
+}
+
+/* The body scrolls; its parts keep their height instead of shrinking to fit. */
+.bot-body > * {
+  flex: none;
+}
+
+/* ---------- The planet being named ---------- */
+
+.bot-hero {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(var(--s-6), 1fr) auto;
+  grid-template-areas:
+    'sun path planet'
+    'name name name';
+  align-items: center;
+  column-gap: var(--s-3);
+  row-gap: var(--s-2);
+  padding-block: var(--s-4) var(--s-4);
+  padding-inline: var(--s-5);
+  overflow: hidden;
+  background: var(--night);
+  border: 2px solid var(--line);
+  box-shadow: inset 0 calc(-1 * var(--s-1)) 0 0 var(--raised);
+}
+
+.bot-hero-stars {
+  position: absolute;
+  inset: 0;
+}
+
+.bot-hero-sun,
+.bot-hero-path,
+.bot-hero-planet,
+.bot-hero-name {
+  position: relative;
+}
+
+.bot-hero-sun {
+  grid-area: sun;
+}
+
+/* The orbit you are adding it to: gold dots on a 4 px beat, from your sun to the new planet. */
+.bot-hero-path {
+  grid-area: path;
+  block-size: 4px;
+  background: repeating-linear-gradient(to right, var(--gold) 0 4px, transparent 4px 12px);
+  opacity: 0.7;
+}
+
+.bot-hero-planet {
+  grid-area: planet;
+  animation: bot-arrive 180ms steps(3, end) both;
+}
+
+.bot-hero-planet[data-motion='still'] {
+  animation: none;
+}
+
+/* A new colour arrives along the path in three whole steps. */
+@keyframes bot-arrive {
+  from {
+    transform: translateX(-24px);
+    opacity: 0.4;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+@keyframes bot-arrive-rtl {
+  from {
+    transform: translateX(24px);
+    opacity: 0.4;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+[dir='rtl'] .bot-hero-planet {
+  animation-name: bot-arrive-rtl;
+}
+
+.bot-hero-name {
+  grid-area: name;
+  justify-self: end;
+  max-inline-size: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 700 28px/1.3 var(--f-display);
+  color: var(--canopus);
+  text-shadow: 3px 3px 0 var(--raised);
+}
+
+.bot-hero-name[data-empty] {
+  color: var(--muted);
+  font-weight: 600;
+  text-shadow: none;
+}
+
+.bot-count {
+  margin: 0;
+  margin-block-start: calc(-1 * var(--s-3));
+  font-size: 13px;
+  color: var(--sand);
+}
+
+/* ---------- Fields ---------- */
+
+.bot-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.bot-field legend {
+  padding: 0;
+  margin-block-end: var(--s-2);
+}
+
+/* A legend sits outside the flex gap; the hint under it keeps the same rhythm. */
+.bot-choices > .field-hint {
+  margin-block-start: calc(-1 * var(--s-2));
+}
+
+.bot-field-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-1) var(--s-3);
+}
+
+.bot-field-row .field-hint {
+  flex: 1 1 14rem;
+}
+
+.bot-input {
+  inline-size: 100%;
+  min-block-size: 44px;
+  padding-block: var(--s-2);
+  padding-inline: var(--s-3);
+  font: 400 16px/1.5 var(--f-body);
+  color: var(--canopus);
+  background: var(--night);
+  border: 2px solid var(--muted);
+  border-radius: 0;
+}
+
+.bot-input--name {
+  font: 600 20px/1.4 var(--f-display);
+}
+
+.bot-input:focus-visible,
+.bot-role:focus-visible {
+  outline: var(--focus-width) solid var(--gold);
+  outline-offset: 2px;
+}
+
+.bot-input[aria-invalid='true'] {
+  border-color: var(--ember);
+}
+
+.bot-role {
+  min-block-size: 112px;
+}
+
+.bot-subfield {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  padding-inline-start: var(--s-4);
+  border-inline-start: 2px dashed var(--line);
+}
+
+/* ---------- Planet picker: five planets, the chosen one lifted onto gold ---------- */
+
+.planet-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+
+.planet-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s-1);
+  min-inline-size: 72px;
+  padding-block: var(--s-2) var(--s-3);
+  padding-inline: var(--s-2);
+  color: var(--sand);
+  font: 600 13px/1.3 var(--f-display);
+  background: transparent;
+  border: 2px solid transparent;
+  border-radius: 0;
+  cursor: pointer;
+}
+
+.planet-choice:hover {
+  background: var(--raised);
+}
+
+.planet-choice[aria-checked='true'] {
+  color: var(--canopus);
+  background: var(--raised);
+  border-color: var(--line);
+  box-shadow: inset 0 calc(-1 * var(--s-1)) 0 0 var(--gold);
+}
+
+.planet-choice:focus-visible {
+  outline: var(--focus-width) solid var(--gold);
+  outline-offset: 2px;
+}
+
+/* ---------- Radio chips and the approval rows ---------- */
+
+.chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+
+.chip,
+.approval-choice {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-block-size: 40px;
+  padding-block: var(--s-1);
+  padding-inline: var(--s-3);
+  color: var(--canopus);
+  background: transparent;
+  border: 2px solid var(--line);
+  cursor: pointer;
+}
+
+.chip:hover,
+.approval-choice:hover {
+  border-color: var(--muted);
+}
+
+.chip:has(input:checked),
+.approval-choice:has(input:checked) {
+  background: var(--raised);
+  border-color: var(--gold);
+}
+
+.chip:has(input:focus-visible),
+.approval-choice:has(input:focus-visible) {
+  outline: var(--focus-width) solid var(--gold);
+  outline-offset: 2px;
+}
+
+/* A square pixel radio: checked, a gold block with a night pixel in the middle (the memory checkbox's twin). */
+.chip input,
+.approval-choice input {
+  appearance: none;
+  flex: none;
+  inline-size: 16px;
+  block-size: 16px;
+  margin: 0;
+  background: var(--night);
+  border: 2px solid var(--muted);
+  border-radius: 0;
+  cursor: pointer;
+}
+
+.chip input:checked,
+.approval-choice input:checked {
+  background: var(--gold);
+  border-color: var(--gold);
+  box-shadow: inset 0 0 0 3px var(--gold), inset 0 0 0 8px var(--on-gold);
+}
+
+.chip input:focus-visible,
+.approval-choice input:focus-visible {
+  outline: none;
+}
+
+.approval-choices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+
+.approval-choice {
+  align-items: flex-start;
+  padding-block: var(--s-3);
+}
+
+.approval-choice input {
+  margin-block-start: 4px;
+}
+
+.approval-choice-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.approval-choice-label {
+  font: 600 16px/1.4 var(--f-display);
+}
+
+.approval-choice-hint {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--sand);
+}
+
+.approval-choice[data-level='just_do_it']:has(input:checked) {
+  border-color: var(--ember);
+}
+
+.approval-choice[data-level='just_do_it'] input:checked {
+  background: var(--ember);
+  border-color: var(--ember);
+  box-shadow: inset 0 0 0 3px var(--ember), inset 0 0 0 8px var(--night);
+}
+
+.bot-warning {
+  margin: 0;
+  padding-block: var(--s-3);
+  padding-inline: var(--s-4);
+  font-size: 15px;
+  color: var(--canopus);
+  background: var(--night);
+  border: 2px solid var(--ember);
+  border-inline-start-width: var(--border-card);
+}
+
+.bot-budget-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  justify-content: flex-end;
+  max-inline-size: 12rem;
+}
+
+[dir='ltr'] .bot-budget-row {
+  justify-content: flex-start;
+}
+
+.bot-budget-unit {
+  font: 600 20px/1 var(--f-display);
+  color: var(--gold);
+}
+
+.bot-input--money {
+  inline-size: 8rem;
+}
+
+/* ---------- Foot ---------- */
+
+.bot-foot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+
+.bot-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+.bot-actions-more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  margin-inline-start: auto;
+}
+
+.bot-delete {
+  color: var(--ember);
+  border-color: var(--line);
+}
+
+.bot-delete:hover {
+  border-color: var(--ember);
+}
+
+.bot-confirm {
+  margin-block-start: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bot-hero-planet {
+    animation: none;
+  }
+}
+
+@media (max-width: 599.98px) {
+  .bot-body {
+    padding-inline: var(--s-4);
+    gap: var(--s-4);
+  }
+
+  .bot-hero {
+    padding-inline: var(--s-3);
+  }
+
+  .bot-hero-name {
+    font-size: 22px;
+  }
+
+  .planet-picker {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: var(--s-1);
+  }
+
+  .planet-choice {
+    min-inline-size: 0;
+    padding-inline: 0;
+  }
+
+  .bot-actions-more {
+    margin-inline-start: 0;
+  }
+}

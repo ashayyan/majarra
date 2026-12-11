@@ -1,8 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DatabaseSync } from 'node:sqlite';
 import { IPC_CHANNELS, type RunEventPayload } from '@majarra/shared';
-import { FakeEngine, Orchestrator, ThreadStore, openDatabase, runMigrations } from '@majarra/core';
-import { BusyError, createDefaultHandlers, NotFoundError, NotImplementedError } from '../src/handlers.js';
+import {
+  FakeEngine,
+  Orchestrator,
+  SecretStore,
+  ThreadStore,
+  openDatabase,
+  runMigrations,
+  type SecretCipher,
+} from '@majarra/core';
+import {
+  BusyError,
+  createDefaultHandlers,
+  NotFoundError,
+  NotImplementedError,
+  SecretUnavailableError,
+} from '../src/handlers.js';
 
 describe('createDefaultHandlers without a store', () => {
   const handlers = createDefaultHandlers({ appVersion: '0.0.0' });
@@ -84,6 +98,21 @@ describe('createDefaultHandlers with a thread store', () => {
 
   it('returns null for an unknown thread', async () => {
     await expect(handlers['thread.get']({ threadId: '0f8fad5b-d9cb-469f-a165-70867728950e' })).resolves.toBeNull();
+  });
+
+  it('pages history with limit and before (P1.5-F2)', async () => {
+    const created = await handlers['thread.create']({ title: 't' });
+    const sent: { id: string }[] = [];
+    for (let i = 0; i < 5; i++) sent.push(await handlers['thread.send']({ threadId: created.id, text: `m${i}` }));
+    const newest = await handlers['thread.get']({ threadId: created.id, limit: 2 });
+    expect(newest).toMatchObject({ hasMore: true, messages: [{ text: 'm3' }, { text: 'm4' }] });
+    const older = await handlers['thread.get']({ threadId: created.id, limit: 10, before: (sent[3] as { id: string }).id });
+    expect(older).toMatchObject({ hasMore: false });
+    expect(older?.messages.map((m) => m.text)).toEqual(['m0', 'm1', 'm2']);
+  });
+
+  it('tool.get answers null for an unknown tool run (P1.5-F2)', async () => {
+    await expect(handlers['tool.get']({ toolRunId: '0f8fad5b-d9cb-469f-a165-70867728950e' })).resolves.toBeNull();
   });
 
   it('without an orchestrator, a send only stores the message', async () => {
@@ -186,5 +215,406 @@ describe('approval.decide', () => {
     await expect(handlers['approval.decide']({ approvalId: 'ap-none', decision: 'approve' })).rejects.toBeInstanceOf(
       NotFoundError,
     );
+  });
+});
+
+describe('approval.listPending (P1-B9)', () => {
+  let db: DatabaseSync;
+  let threads: ThreadStore;
+  let pushed: RunEventPayload[];
+  beforeEach(() => {
+    db = openDatabase(':memory:');
+    runMigrations(db);
+    threads = new ThreadStore(db);
+    pushed = [];
+  });
+  afterEach(() => db.close());
+
+  const approvalIdOf = (threadId: string): string => {
+    const ev = pushed.find((p) => p.threadId === threadId && p.event.type === 'approval_request')?.event;
+    return ev?.type === 'approval_request' ? ev.approvalId : '';
+  };
+
+  it('is not implemented without an orchestrator', async () => {
+    const id = '00000000-0000-4000-8000-000000000000';
+    await expect(createDefaultHandlers({ appVersion: '0.0.0' })['approval.listPending']({ threadId: id })).rejects.toBeInstanceOf(
+      NotImplementedError,
+    );
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', threads });
+    await expect(handlers['approval.listPending']({ threadId: id })).rejects.toBeInstanceOf(NotImplementedError);
+  });
+
+  it("lists the thread's waiting approval with the card fields, and drops it once decided", async () => {
+    const orchestrator = new Orchestrator({ db, threads, engine: new FakeEngine(), onEvent: (p) => pushed.push(p) });
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', threads, orchestrator });
+    const thread = threads.create({ title: 't' });
+    const other = threads.create({ title: 'o' });
+    await handlers['thread.send']({ threadId: thread.id, text: 'approval' });
+    await vi.waitFor(() => expect(approvalIdOf(thread.id)).not.toBe(''));
+    const { id: runId } = db.prepare('SELECT id FROM run').get() as { id: string };
+
+    await expect(handlers['approval.listPending']({ threadId: thread.id })).resolves.toEqual({
+      approvals: [
+        { approvalId: approvalIdOf(thread.id), runId, toolCallId: 'tc-shell', tool: 'shell', summary: 'dir', risk: 'high' },
+      ],
+    });
+    await expect(handlers['approval.listPending']({ threadId: other.id })).resolves.toEqual({ approvals: [] });
+
+    await handlers['approval.decide']({ approvalId: approvalIdOf(thread.id), decision: 'deny' });
+    await expect(handlers['approval.listPending']({ threadId: thread.id })).resolves.toEqual({ approvals: [] });
+    await orchestrator.cancelAll();
+  });
+
+  it('passes on only the card fields, whatever else the orchestrator returns', async () => {
+    const leaky = {
+      pendingApprovals: () => [
+        {
+          approvalId: 'ap-1',
+          runId: 'run-1',
+          toolCallId: 'tc-1',
+          tool: 'Bash',
+          summary: 'ls',
+          risk: 'high',
+          input: { token: 'sk-ant-x' },
+        },
+      ],
+    } as unknown as Orchestrator;
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', threads, orchestrator: leaky });
+    const answer = await handlers['approval.listPending']({ threadId: threads.create({ title: 't' }).id });
+    expect(answer).toEqual({
+      approvals: [{ approvalId: 'ap-1', runId: 'run-1', toolCallId: 'tc-1', tool: 'Bash', summary: 'ls', risk: 'high' }],
+    });
+    expect(JSON.stringify(answer)).not.toContain('sk-ant-x');
+  });
+
+  it('an unknown thread is NOT_FOUND', async () => {
+    const orchestrator = new Orchestrator({ db, threads, engine: new FakeEngine(), onEvent: () => undefined });
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', threads, orchestrator });
+    await expect(
+      handlers['approval.listPending']({ threadId: '00000000-0000-4000-8000-000000000000' }),
+    ).rejects.toBeInstanceOf(NotFoundError);
+  });
+});
+
+describe('run.reportPaint (P1.5-B5)', () => {
+  let db: DatabaseSync;
+  let threads: ThreadStore;
+  beforeEach(() => {
+    db = openDatabase(':memory:');
+    runMigrations(db);
+    threads = new ThreadStore(db);
+  });
+  afterEach(() => db.close());
+
+  it('is not implemented without an orchestrator', async () => {
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', threads });
+    await expect(handlers['run.reportPaint']({ runId: 'r1' })).rejects.toBeInstanceOf(NotImplementedError);
+  });
+
+  it('records the first paint of a run once, and ignores unknown runs', async () => {
+    const orchestrator = new Orchestrator({ db, threads, engine: new FakeEngine(), onEvent: () => undefined });
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', threads, orchestrator });
+    const thread = threads.create({ title: 't' });
+    await handlers['thread.send']({ threadId: thread.id, text: 'plain' });
+    const { id: runId } = db.prepare('SELECT id FROM run').get() as { id: string };
+
+    await expect(handlers['run.reportPaint']({ runId })).resolves.toEqual({ recorded: true });
+    await expect(handlers['run.reportPaint']({ runId })).resolves.toEqual({ recorded: false });
+    await expect(handlers['run.reportPaint']({ runId: 'nope' })).resolves.toEqual({ recorded: false });
+    const row = db.prepare('SELECT t_first_paint FROM run WHERE id = ?').get(runId) as { t_first_paint: number | null };
+    expect(row.t_first_paint).toEqual(expect.any(Number));
+    await orchestrator.cancelAll();
+  });
+
+  it('awaits the E2E-only beforePaintReport hook before recording (P1.5-Q1)', async () => {
+    const orchestrator = new Orchestrator({ db, threads, engine: new FakeEngine(), onEvent: () => undefined });
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', threads, orchestrator, beforePaintReport: () => gate });
+    const thread = threads.create({ title: 't' });
+    await handlers['thread.send']({ threadId: thread.id, text: 'plain' });
+    const { id: runId } = db.prepare('SELECT id FROM run').get() as { id: string };
+    const paint = () => (db.prepare('SELECT t_first_paint FROM run WHERE id = ?').get(runId) as { t_first_paint: number | null }).t_first_paint;
+
+    const reported = handlers['run.reportPaint']({ runId });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(paint()).toBeNull();
+    release();
+    await expect(reported).resolves.toEqual({ recorded: true });
+    expect(paint()).toEqual(expect.any(Number));
+    await orchestrator.cancelAll();
+  });
+});
+
+describe('engine.prewarm (P1.5-B4)', () => {
+  let db: DatabaseSync;
+  let threads: ThreadStore;
+  beforeEach(() => {
+    db = openDatabase(':memory:');
+    runMigrations(db);
+    threads = new ThreadStore(db);
+  });
+  afterEach(() => db.close());
+
+  const warmingEngine = (warmed: string[]): FakeEngine =>
+    Object.assign(new FakeEngine(), {
+      prewarm: async ({ threadId }: { threadId: string }) => {
+        warmed.push(threadId);
+        return true;
+      },
+    });
+
+  it('is not implemented without an orchestrator', async () => {
+    await expect(createDefaultHandlers({ appVersion: '0.0.0' })['engine.prewarm']({ threadId: 'x' })).rejects.toBeInstanceOf(
+      NotImplementedError,
+    );
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', threads });
+    await expect(handlers['engine.prewarm']({ threadId: 'x' })).rejects.toBeInstanceOf(NotImplementedError);
+  });
+
+  it('warms the thread through the orchestrator and writes nothing', async () => {
+    const warmed: string[] = [];
+    const orchestrator = new Orchestrator({ db, threads, engine: warmingEngine(warmed), onEvent: () => undefined });
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', threads, orchestrator });
+    const thread = threads.create({ title: 't' });
+    await expect(handlers['engine.prewarm']({ threadId: thread.id })).resolves.toEqual({ warmed: true });
+    expect(warmed).toEqual([thread.id]);
+    expect(db.prepare('SELECT COUNT(*) AS n FROM run').get()).toEqual({ n: 0 });
+  });
+
+  it('answers warmed: false for an engine that cannot prewarm', async () => {
+    const orchestrator = new Orchestrator({ db, threads, engine: new FakeEngine(), onEvent: () => undefined });
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', threads, orchestrator });
+    const thread = threads.create({ title: 't' });
+    await expect(handlers['engine.prewarm']({ threadId: thread.id })).resolves.toEqual({ warmed: false });
+  });
+
+  it('an unknown thread is NOT_FOUND', async () => {
+    const warmed: string[] = [];
+    const orchestrator = new Orchestrator({ db, threads, engine: warmingEngine(warmed), onEvent: () => undefined });
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', threads, orchestrator });
+    await expect(
+      handlers['engine.prewarm']({ threadId: '00000000-0000-4000-8000-000000000000' }),
+    ).rejects.toBeInstanceOf(NotFoundError);
+    expect(warmed).toEqual([]);
+  });
+});
+
+describe('run.stopAll and run.cancel (P1-B7)', () => {
+  let db: DatabaseSync;
+  let threads: ThreadStore;
+  let pushed: RunEventPayload[];
+  beforeEach(() => {
+    db = openDatabase(':memory:');
+    runMigrations(db);
+    threads = new ThreadStore(db);
+    pushed = [];
+  });
+  afterEach(() => db.close());
+
+  const make = (engine = new FakeEngine()) => {
+    const orchestrator = new Orchestrator({ db, threads, engine, onEvent: (p) => pushed.push(p) });
+    return { orchestrator, handlers: createDefaultHandlers({ appVersion: '0.0.0', threads, orchestrator }) };
+  };
+  const lastEvent = (threadId: string) => pushed.filter((p) => p.threadId === threadId).at(-1)?.event;
+
+  it('without an orchestrator there is nothing to stop: answers, never throws', async () => {
+    for (const handlers of [
+      createDefaultHandlers({ appVersion: '0.0.0' }),
+      createDefaultHandlers({ appVersion: '0.0.0', threads }),
+    ]) {
+      await expect(handlers['run.stopAll']({})).resolves.toEqual({ stopped: 0 });
+      await expect(handlers['run.cancel']({ threadId: '00000000-0000-4000-8000-000000000000' })).resolves.toEqual({
+        cancelled: false,
+      });
+    }
+  });
+
+  it('run.stopAll ends every running turn as cancelled and says how many', async () => {
+    const { handlers } = make();
+    const [a, b] = [threads.create({ title: 'a' }), threads.create({ title: 'b' })];
+    await handlers['thread.send']({ threadId: a.id, text: 'slow' });
+    await handlers['thread.send']({ threadId: b.id, text: 'slow' });
+    await expect(handlers['run.stopAll']({})).resolves.toEqual({ stopped: 2 });
+    for (const t of [a, b]) expect(lastEvent(t.id)).toMatchObject({ type: 'result', status: 'cancelled' });
+    await expect(handlers['run.stopAll']({})).resolves.toEqual({ stopped: 0 });
+  });
+
+  it('run.stopAll never throws to the renderer', async () => {
+    const { orchestrator, handlers } = make();
+    vi.spyOn(orchestrator, 'stopAll').mockRejectedValue(new Error('boom'));
+    await expect(handlers['run.stopAll']({})).resolves.toEqual({ stopped: 0 });
+  });
+
+  it("run.cancel cancels only that thread's turn", async () => {
+    const { handlers } = make();
+    const [a, b] = [threads.create({ title: 'a' }), threads.create({ title: 'b' })];
+    await handlers['thread.send']({ threadId: a.id, text: 'slow' });
+    await handlers['thread.send']({ threadId: b.id, text: 'slow' });
+    await expect(handlers['run.cancel']({ threadId: a.id })).resolves.toEqual({ cancelled: true });
+    await vi.waitFor(() => expect(lastEvent(a.id)).toMatchObject({ type: 'result', status: 'cancelled' }));
+    expect(lastEvent(b.id)?.type).not.toBe('result');
+    await vi.waitFor(() => expect(lastEvent(b.id)).toMatchObject({ type: 'result', status: 'completed' }), {
+      timeout: 3_000,
+    });
+  });
+
+  it('run.cancel for a thread with nothing running answers cancelled: false', async () => {
+    const { handlers } = make();
+    const thread = threads.create({ title: 't' });
+    await expect(handlers['run.cancel']({ threadId: thread.id })).resolves.toEqual({ cancelled: false });
+  });
+});
+
+describe('settings.getLocale / settings.setLocale (D21)', () => {
+  it('are not implemented without locale settings', async () => {
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0' });
+    await expect(handlers['settings.getLocale']({})).rejects.toBeInstanceOf(NotImplementedError);
+    await expect(handlers['settings.setLocale']({ locale: 'en' })).rejects.toBeInstanceOf(NotImplementedError);
+  });
+
+  it('read and save the locale, with or without a thread store', async () => {
+    let saved: 'ar' | 'en' = 'ar';
+    const locale = { get: () => saved, set: (l: 'ar' | 'en') => (saved = l) };
+    for (const handlers of [
+      createDefaultHandlers({ appVersion: '0.0.0', locale }),
+      createDefaultHandlers({ appVersion: '0.0.0', locale, threads: {} as ThreadStore }),
+    ]) {
+      saved = 'ar';
+      await expect(handlers['settings.getLocale']({})).resolves.toEqual({ locale: 'ar' });
+      await expect(handlers['settings.setLocale']({ locale: 'en' })).resolves.toEqual({ locale: 'en' });
+      expect(saved).toBe('en');
+      await expect(handlers['settings.getLocale']({})).resolves.toEqual({ locale: 'en' });
+    }
+  });
+});
+
+describe('settings.getOnboarding / settings.setOnboarding (P5-F2)', () => {
+  it('are not implemented without onboarding settings', async () => {
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0' });
+    await expect(handlers['settings.getOnboarding']({})).rejects.toBeInstanceOf(NotImplementedError);
+    await expect(handlers['settings.setOnboarding']({ done: true, step: 'meet' })).rejects.toBeInstanceOf(
+      NotImplementedError,
+    );
+  });
+
+  it('read and save the state, with or without a thread store', async () => {
+    type State = { done: boolean; step: 'meet' | 'engine' | 'team' | 'message' };
+    let saved: State = { done: false, step: 'meet' };
+    const onboarding = { get: () => saved, set: (s: State) => (saved = s) };
+    for (const handlers of [
+      createDefaultHandlers({ appVersion: '0.0.0', onboarding }),
+      createDefaultHandlers({ appVersion: '0.0.0', onboarding, threads: {} as ThreadStore }),
+    ]) {
+      saved = { done: false, step: 'meet' };
+      await expect(handlers['settings.getOnboarding']({})).resolves.toEqual({ done: false, step: 'meet' });
+      await expect(handlers['settings.setOnboarding']({ done: false, step: 'team' })).resolves.toEqual({
+        done: false,
+        step: 'team',
+      });
+      expect(saved).toEqual({ done: false, step: 'team' });
+      await expect(handlers['settings.getOnboarding']({})).resolves.toEqual({ done: false, step: 'team' });
+    }
+  });
+});
+
+describe('secret.* (P0-B5)', () => {
+  const VALUE = 'sk-live-handler-NEVER-ECHO';
+  const xor: SecretCipher = {
+    isAvailable: () => true,
+    encrypt: (p) => Buffer.from(Buffer.from(p, 'utf8').map((b) => b ^ 0x33)),
+    decrypt: (b) => Buffer.from(b.map((x) => x ^ 0x33)).toString('utf8'),
+  };
+  let db: DatabaseSync;
+  beforeEach(() => {
+    db = openDatabase(':memory:');
+    runMigrations(db);
+  });
+  afterEach(() => db.close());
+
+  it('are not implemented without a secret store', async () => {
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0' });
+    await expect(handlers['secret.list']({})).rejects.toBeInstanceOf(NotImplementedError);
+    await expect(handlers['secret.put']({ label: 'a', value: VALUE })).rejects.toBeInstanceOf(NotImplementedError);
+  });
+
+  it('put, has, list and delete by label; responses carry no value', async () => {
+    const secrets = new SecretStore({ db, cipher: xor });
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', secrets });
+    const responses = [
+      await handlers['secret.put']({ label: 'openai', value: VALUE }),
+      await handlers['secret.has']({ label: 'openai' }),
+      await handlers['secret.list']({}),
+      await handlers['secret.delete']({ label: 'openai' }),
+      await handlers['secret.has']({ label: 'openai' }),
+      await handlers['secret.delete']({ label: 'openai' }),
+    ];
+    expect(responses).toEqual([
+      { ok: true },
+      { exists: true },
+      { labels: ['openai'] },
+      { deleted: true },
+      { exists: false },
+      { deleted: false },
+    ]);
+    expect(JSON.stringify(responses)).not.toContain(VALUE);
+  });
+
+  it('stores the value so main can read it back, without exposing get as a channel', async () => {
+    const secrets = new SecretStore({ db, cipher: xor });
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', secrets });
+    await handlers['secret.put']({ label: 'openai', value: VALUE });
+    expect(secrets.get('openai')).toBe(VALUE);
+    expect(Object.keys(handlers).filter((c) => c.startsWith('secret.')).sort()).toEqual([
+      'secret.delete',
+      'secret.has',
+      'secret.list',
+      'secret.put',
+    ]);
+  });
+
+  it('refuses put with SecretUnavailableError when OS encryption is missing', async () => {
+    const secrets = new SecretStore({ db, cipher: { ...xor, isAvailable: () => false } });
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', secrets });
+    await expect(handlers['secret.put']({ label: 'openai', value: VALUE })).rejects.toBeInstanceOf(
+      SecretUnavailableError,
+    );
+    await expect(handlers['secret.list']({})).resolves.toEqual({ labels: [] });
+  });
+
+  it('hands main a bare error with no value and no cause when the cipher fails', async () => {
+    const cipher: SecretCipher = {
+      ...xor,
+      encrypt: () => {
+        throw new Error(`keychain said no to ${VALUE}`);
+      },
+    };
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', secrets: new SecretStore({ db, cipher }) });
+    const error = await handlers['secret.put']({ label: 'openai', value: VALUE }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(Error);
+    expect(String(error)).not.toContain(VALUE);
+    expect((error as Error).cause).toBeUndefined();
+    expect(JSON.stringify(error)).not.toContain(VALUE);
+  });
+
+  it('a store that throws something unexpected still leaks nothing', async () => {
+    const secrets = {
+      put: () => {
+        throw new Error(`raw ${VALUE}`);
+      },
+      has: () => false,
+      delete: () => false,
+      list: () => [],
+    };
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', secrets });
+    const error = await handlers['secret.put']({ label: 'openai', value: VALUE }).catch((e: unknown) => e);
+    expect(String(error)).not.toContain(VALUE);
+    expect((error as Error).cause).toBeUndefined();
+  });
+
+  it('passes on only labels that match the pattern from list', async () => {
+    const secrets = { put: () => {}, has: () => false, delete: () => false, list: () => ['openai', VALUE, 'Bad'] };
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', secrets });
+    await expect(handlers['secret.list']({})).resolves.toEqual({ labels: ['openai'] });
   });
 });

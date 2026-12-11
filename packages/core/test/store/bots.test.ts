@@ -1,0 +1,228 @@
+/** P2-B1: bot CRUD in the local database. */
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { DatabaseSync } from 'node:sqlite';
+import { MAX_BOTS } from '@majarra/shared';
+import { BotStore, BotStoreError, ThreadStore, openDatabase, runMigrations } from '../../src/store/index.js';
+
+let db: DatabaseSync;
+let bots: BotStore;
+let clock: number;
+let ids: number;
+
+beforeEach(() => {
+  db = openDatabase(':memory:');
+  runMigrations(db);
+  clock = Date.parse('2026-12-11T08:00:00.000Z');
+  ids = 0;
+  bots = new BotStore(db, {
+    now: () => new Date((clock += 1000)),
+    newId: () => `00000000-0000-4000-8000-${String((ids += 1)).padStart(12, '0')}`,
+  });
+});
+afterEach(() => db.close());
+
+const codeOf = (fn: () => unknown): string | undefined => {
+  try {
+    fn();
+  } catch (error) {
+    return error instanceof BotStoreError ? error.code : `not a BotStoreError: ${String(error)}`;
+  }
+  return undefined;
+};
+
+describe('BotStore.create', () => {
+  it('stores a bot with defaults for what was left out', () => {
+    const bot = bots.create({ name: '  الباحث ', avatar: 'oasis' });
+    expect(bot).toEqual({
+      id: '00000000-0000-4000-8000-000000000001',
+      name: 'الباحث',
+      avatar: 'oasis',
+      rolePrompt: '',
+      engine: 'claude',
+      model: null,
+      approvalLevel: 'ask_risky',
+      budgetDaily: null,
+      tone: null,
+      createdAt: '2026-12-11T08:00:01.000Z',
+      updatedAt: '2026-12-11T08:00:01.000Z',
+    });
+    expect(bots.get(bot.id)).toEqual(bot);
+    expect(bots.list()).toEqual([bot]);
+  });
+
+  it('keeps every field it is given', () => {
+    const bot = bots.create({
+      name: 'Computer operator',
+      avatar: 'rose',
+      rolePrompt: 'You operate the computer.',
+      engine: 'claude',
+      model: 'sonnet',
+      approvalLevel: 'ask_always',
+      budgetDaily: 1.5,
+      tone: 'brief',
+    });
+    expect(bots.get(bot.id)).toMatchObject({
+      rolePrompt: 'You operate the computer.',
+      model: 'sonnet',
+      approvalLevel: 'ask_always',
+      budgetDaily: 1.5,
+      tone: 'brief',
+    });
+  });
+
+  it('validates with the shared zod schema, writing nothing on a bad bot', () => {
+    expect(codeOf(() => bots.create({ name: '', avatar: 'sky' }))).toBe('BOT_INVALID');
+    expect(codeOf(() => bots.create({ name: 'x'.repeat(41), avatar: 'sky' }))).toBe('BOT_INVALID');
+    expect(codeOf(() => bots.create({ name: 'x', avatar: 'moon' as 'sky' }))).toBe('BOT_INVALID');
+    expect(codeOf(() => bots.create({ name: 'x', avatar: 'sky', model: '--bare' }))).toBe('BOT_INVALID');
+    expect(codeOf(() => bots.create({ name: 'x', avatar: 'sky', budgetDaily: -1 }))).toBe('BOT_INVALID');
+    expect(codeOf(() => bots.create({ name: 'x', avatar: 'sky', rolePrompt: 'r'.repeat(4001) }))).toBe('BOT_INVALID');
+    expect(bots.list()).toEqual([]);
+  });
+
+  it(`rejects bot ${MAX_BOTS + 1} with BOT_LIMIT`, () => {
+    for (let i = 0; i < MAX_BOTS; i += 1) bots.create({ name: `bot ${i}`, avatar: 'sky' });
+    expect(codeOf(() => bots.create({ name: 'one too many', avatar: 'gold' }))).toBe('BOT_LIMIT');
+    expect(bots.list()).toHaveLength(MAX_BOTS);
+  });
+
+  it('names are unique ignoring case and surrounding spaces', () => {
+    bots.create({ name: 'General', avatar: 'sky' });
+    expect(codeOf(() => bots.create({ name: 'general', avatar: 'oasis' }))).toBe('BOT_NAME_TAKEN');
+    expect(codeOf(() => bots.create({ name: ' GENERAL ', avatar: 'oasis' }))).toBe('BOT_NAME_TAKEN');
+    bots.create({ name: 'الباحث', avatar: 'oasis' });
+    expect(codeOf(() => bots.create({ name: 'الباحث', avatar: 'rose' }))).toBe('BOT_NAME_TAKEN');
+    // Same letters in another Unicode form are the same name.
+    bots.create({ name: 'Café', avatar: 'rose' });
+    expect(codeOf(() => bots.create({ name: 'Café', avatar: 'gold' }))).toBe('BOT_NAME_TAKEN');
+  });
+});
+
+describe('BotStore.update', () => {
+  it('changes only the given fields and stamps updatedAt', () => {
+    const bot = bots.create({ name: 'General', avatar: 'sky', rolePrompt: 'old', budgetDaily: 2 });
+    const updated = bots.update(bot.id, { rolePrompt: 'new', budgetDaily: null, name: ' Generalist ' });
+    expect(updated).toEqual({
+      ...bot,
+      name: 'Generalist',
+      rolePrompt: 'new',
+      budgetDaily: null,
+      updatedAt: '2026-12-11T08:00:02.000Z',
+    });
+    expect(bots.get(bot.id)).toEqual(updated);
+  });
+
+  it('keeps names unique, but a bot may keep or recase its own name', () => {
+    const a = bots.create({ name: 'Alpha', avatar: 'sky' });
+    bots.create({ name: 'Beta', avatar: 'oasis' });
+    expect(codeOf(() => bots.update(a.id, { name: 'beta' }))).toBe('BOT_NAME_TAKEN');
+    expect(bots.update(a.id, { name: 'ALPHA' }).name).toBe('ALPHA');
+  });
+
+  it('unknown or archived bot: BOT_NOT_FOUND; invalid patch: BOT_INVALID', () => {
+    expect(codeOf(() => bots.update('00000000-0000-4000-8000-00000000ffff', { rolePrompt: 'x' }))).toBe('BOT_NOT_FOUND');
+    const bot = bots.create({ name: 'x', avatar: 'sky' });
+    expect(codeOf(() => bots.update(bot.id, {}))).toBe('BOT_INVALID');
+    expect(codeOf(() => bots.update(bot.id, { approvalLevel: 'yolo' as 'ask_risky' }))).toBe('BOT_INVALID');
+  });
+});
+
+describe('BotStore.delete', () => {
+  it('removes a bot without history', () => {
+    const bot = bots.create({ name: 'x', avatar: 'sky' });
+    expect(bots.delete(bot.id)).toEqual({ archived: false });
+    expect(bots.get(bot.id)).toBeNull();
+    expect(db.prepare('SELECT COUNT(*) AS n FROM bot').get()).toEqual({ n: 0 });
+  });
+
+  it('archives a bot with threads or runs, keeping its history, and frees its name and slot', () => {
+    const bot = bots.create({ name: 'Researcher', avatar: 'oasis' });
+    const threads = new ThreadStore(db);
+    const thread = threads.create({ title: 't', botId: bot.id });
+    db.prepare(
+      "INSERT INTO run (id, thread_id, bot_id, engine, status, started_at) VALUES ('r1', ?, ?, 'claude', 'done', 'x')",
+    ).run(thread.id, bot.id);
+    db.prepare(
+      "INSERT INTO message (id, thread_id, run_id, bot_id, role, text, created_at) VALUES ('m1', ?, 'r1', ?, 'assistant', 'hi', 'x')",
+    ).run(thread.id, bot.id);
+
+    expect(bots.delete(bot.id)).toEqual({ archived: true });
+    expect(bots.get(bot.id)).toBeNull();
+    expect(bots.list()).toEqual([]);
+    // History stays tied to the bot.
+    expect(db.prepare('SELECT bot_id FROM run').get()).toEqual({ bot_id: bot.id });
+    expect(db.prepare('SELECT bot_id FROM message').get()).toEqual({ bot_id: bot.id });
+    expect(threads.get(thread.id)).toMatchObject({ botId: bot.id, messages: [{ text: 'hi' }] });
+    // Its name and its slot are free again.
+    bots.create({ name: 'researcher', avatar: 'oasis' });
+    for (let i = 1; i < MAX_BOTS; i += 1) bots.create({ name: `b${i}`, avatar: 'sky' });
+    expect(bots.list()).toHaveLength(MAX_BOTS);
+    // Deleting again: it is gone.
+    expect(codeOf(() => bots.delete(bot.id))).toBe('BOT_NOT_FOUND');
+  });
+
+  it('archiving takes the bot out of its rooms and pauses its jobs', () => {
+    const bot = bots.create({ name: 'x', avatar: 'sky' });
+    new ThreadStore(db).create({ title: 't', botId: bot.id });
+    db.prepare("INSERT INTO room (id, name, created_at) VALUES ('room1', 'r', 'x')").run();
+    db.prepare("INSERT INTO room_member (room_id, bot_id) VALUES ('room1', ?)").run(bot.id);
+    db.prepare(
+      "INSERT INTO job (id, bot_id, schedule, instructions, enabled, created_at, updated_at) VALUES ('j1', ?, 'daily', 'x', 1, 'x', 'x')",
+    ).run(bot.id);
+    expect(bots.delete(bot.id)).toEqual({ archived: true });
+    expect(db.prepare('SELECT COUNT(*) AS n FROM room_member').get()).toEqual({ n: 0 });
+    expect(db.prepare('SELECT enabled FROM job').get()).toEqual({ enabled: 0 });
+  });
+});
+
+describe('BotStore.threadConfig', () => {
+  it("gives a bot thread its bot's role prompt, model and approval level", () => {
+    const bot = bots.create({ name: 'x', avatar: 'sky', rolePrompt: 'Be brief.', model: 'haiku', approvalLevel: 'ask_always' });
+    const threads = new ThreadStore(db);
+    const thread = threads.create({ title: 't', botId: bot.id });
+    expect(bots.threadConfig(thread.id)).toEqual({
+      botId: bot.id,
+      instructions: 'Be brief.',
+      model: 'haiku',
+      approvalLevel: 'ask_always',
+    });
+  });
+
+  it('leaves out an empty role prompt and a default model', () => {
+    const bot = bots.create({ name: 'x', avatar: 'sky' });
+    const thread = new ThreadStore(db).create({ title: 't', botId: bot.id });
+    expect(bots.threadConfig(thread.id)).toEqual({ botId: bot.id, approvalLevel: 'ask_risky' });
+  });
+
+  it('none for a plain thread, an unknown thread, or a thread whose bot was archived', () => {
+    const threads = new ThreadStore(db);
+    expect(bots.threadConfig(threads.create({ title: 'plain' }).id)).toBeUndefined();
+    expect(bots.threadConfig('nope')).toBeUndefined();
+    const bot = bots.create({ name: 'x', avatar: 'sky', rolePrompt: 'r' });
+    const thread = threads.create({ title: 't', botId: bot.id });
+    bots.delete(bot.id);
+    expect(bots.threadConfig(thread.id)).toBeUndefined();
+  });
+});
+
+describe('ThreadStore with bots', () => {
+  it('a thread may belong to a live bot; its summary says which', () => {
+    const threads = new ThreadStore(db);
+    const bot = bots.create({ name: 'x', avatar: 'sky' });
+    const thread = threads.create({ title: 't', botId: bot.id });
+    expect(thread.botId).toBe(bot.id);
+    expect(threads.list()[0]?.botId).toBe(bot.id);
+    const plain = threads.create({ title: 'p' });
+    expect(plain).not.toHaveProperty('botId');
+  });
+
+  it('refuses an unknown or archived bot, writing nothing', () => {
+    const threads = new ThreadStore(db);
+    expect(() => threads.create({ title: 't', botId: '00000000-0000-4000-8000-00000000ffff' })).toThrow(BotStoreError);
+    const bot = bots.create({ name: 'x', avatar: 'sky' });
+    threads.create({ title: 'keep', botId: bot.id });
+    bots.delete(bot.id);
+    expect(() => threads.create({ title: 't', botId: bot.id })).toThrow(BotStoreError);
+    expect(threads.list().map((t) => t.title)).toEqual(['keep']);
+  });
+});

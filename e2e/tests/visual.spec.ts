@@ -32,6 +32,9 @@ test.afterAll(async () => {
 
 async function settle(theme: (typeof THEMES)[number], width: number): Promise<void> {
   await page.setViewportSize({ width, height: HEIGHT });
+  // P2-F1: the galaxy's orbits step on a timer; reduced motion holds the sky at its first frame,
+  // so the baseline does not depend on when the shot was taken.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.evaluate(([key, value]) => window.localStorage.setItem(key, value), [THEME_KEY, theme] as const);
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');

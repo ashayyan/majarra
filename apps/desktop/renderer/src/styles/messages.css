@@ -104,6 +104,11 @@
   }
 }
 
+/* Reduced motion (OS or in-app): a still block, never a blink. */
+.msg-caret[data-motion='still'] {
+  animation: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .msg-caret {
     animation: none;

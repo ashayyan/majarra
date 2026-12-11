@@ -5,6 +5,9 @@
  * Event shapes mirror RunEvent in @majarra/shared (packages/shared/src/run-event.ts).
  * seq counts every event of a run, so ordering is done across all types, not just text.
  */
+import type { PendingApproval } from '../bridge';
+import { endActivity, resumedActivity, startActivity, stepActivity, type RunActivity } from './activity';
+
 export type EngineErrorCode =
   | 'AUTH_REQUIRED'
   | 'RATE_LIMITED'
@@ -13,9 +16,52 @@ export type EngineErrorCode =
   | 'INVALID_OUTPUT'
   | 'UNKNOWN';
 
+/** A room's (or routine's) spending cap and today's spend, as main sends it (P2-B7). */
+export interface CapFigures {
+  scope: 'room' | 'routine';
+  /** The room id for scope 'room'. */
+  scopeId: string;
+  capUsd: number;
+  spentUsd: number;
+}
+
+/** Why main stopped a run, as on the shared result event: a bot's budget (P2-B5) or a cap (P2-B7). */
+export type RunStop =
+  | {
+      reason: 'budget';
+      botId: string;
+      capUsd: number;
+      spentUsd: number;
+    }
+  | ({ reason: 'cap' } & CapFigures);
+
+/**
+ * A bot's daily budget (P2-B5) or a room's daily cap (P2-B7) was reached: before the run
+ * (refused) or during it (stopped). `cap` names the room (or routine) when it was a cap.
+ */
+export interface BudgetNote {
+  when: 'before' | 'during';
+  capUsd: number;
+  spentUsd: number;
+  cap?: { scope: CapFigures['scope']; scopeId: string };
+  /** The bot at its budget, when main named it (in a room: which member). Never on a cap. */
+  botId?: string;
+}
+
+function budgetNote(
+  when: BudgetNote['when'],
+  figures: RunStop | CapFigures | { capUsd: number; spentUsd: number; botId?: string },
+): BudgetNote {
+  const { capUsd, spentUsd } = figures;
+  if ('scope' in figures) return { when, capUsd, spentUsd, cap: { scope: figures.scope, scopeId: figures.scopeId } };
+  return 'botId' in figures && figures.botId !== undefined ? { when, capUsd, spentUsd, botId: figures.botId } : { when, capUsd, spentUsd };
+}
+
 interface Envelope {
   runId: string;
   seq: number;
+  /** The room member whose run this is (P2-B2, from the run.event payload); absent outside rooms. */
+  botId?: string;
 }
 
 export type RunEvent = Envelope &
@@ -30,15 +76,65 @@ export type RunEvent = Envelope &
         summary: string;
         risk: string;
       }
-    | { type: 'usage'; inputTokens: number; outputTokens: number }
-    | { type: 'result'; status: 'completed' | 'cancelled' }
+    | {
+        type: 'usage';
+        inputTokens: number;
+        outputTokens: number;
+        cacheReadTokens?: number;
+        cacheWriteTokens?: number;
+        /** Only some engines report it; a reply without it shows no cost chip. */
+        costUsd?: number;
+      }
+    | {
+        type: 'result';
+        status: 'completed' | 'cancelled';
+        /** Main stopped the run (P2-B5: the bot's daily budget; P2-B7: a room's cap). Only on cancelled. */
+        stop?: RunStop;
+      }
     | { type: 'error'; code: EngineErrorCode; message: string; retryable: boolean }
   );
+
+/**
+ * One tool call of a run (UX-3 tool rows). running: the latest step and the run is still on it.
+ * done: a later event arrived, or the run completed. stopped: the run was cancelled or failed on it.
+ */
+export type ToolState = 'running' | 'done' | 'stopped';
+
+export interface ToolEntry {
+  /** The engine's tool call id; for a stored tool row, its tool run id. */
+  toolCallId: string;
+  name: string;
+  /** Live rows only: a stored row's input stays in main until the row is opened (P1.5-F2). */
+  input: unknown;
+  state: ToolState;
+  /** Stored rows (P1.5-F2): the tool run whose input tool.get hands over. */
+  storedId?: string;
+  /** Stored rows: the short target main read from the input. */
+  target?: string | null;
+  /** Stored rows: the person said no to this step. */
+  denied?: boolean;
+}
+
+/**
+ * What a finished live run measured (UX-3 chips). Each field is there only when the engine
+ * reported it (tokens, cost) or the run completed with a send time known (ms).
+ */
+export interface ReplyMeta {
+  tokens?: number;
+  costUsd?: number;
+  /** From the prompt going out to the end of the reply, in ms. */
+  ms?: number;
+}
 
 export interface ChatMessage {
   id: string;
   role: 'user' | 'assistant';
   text: string;
+  /** Tool calls the run made, in order. Only replies streamed in this view have them. */
+  tools?: readonly ToolEntry[];
+  meta?: ReplyMeta;
+  /** The bot that wrote a reply (P2-B2: who answered in a room). */
+  botId?: string;
 }
 
 /**
@@ -61,6 +157,13 @@ export interface ApprovalEntry {
   failures: number;
   /** A later event of the run arrived, so the run is no longer stopped at this gate. */
   passed: boolean;
+  /**
+   * The prompt that started the run, when known: a card whose run left no reply sits right after
+   * it, not below later turns (#35 MINOR).
+   */
+  promptId: string | null;
+  /** Shown again from approval.listPending (P1-F2c), not streamed into this view. */
+  restored: boolean;
 }
 
 export interface RunState {
@@ -70,9 +173,28 @@ export interface RunState {
   text: string;
   /** Events that arrived ahead of their turn, keyed by seq. */
   pending: ReadonlyMap<number, RunEvent>;
+  tools: readonly ToolEntry[];
+  /** Sum of the run's usage events; null until one arrives. */
+  usage: { tokens: number; costUsd: number | null } | null;
+  /** performance.now() when the prompt went out, when the view passed it. */
+  startedAt: number | null;
+  /** The prompt that started this run: its user message id. */
+  promptId: string | null;
+  /**
+   * Picked up part way through, from a pending approval after a reload (P1-F2c): the events
+   * before were never seen here, so the first one to arrive sets nextSeq.
+   */
+  resumed: boolean;
+  /** The room member answering (P2-F2); null outside rooms or until known. */
+  botId: string | null;
+  /**
+   * A room member's turn that has not started yet: the activity of the turn before, shown again
+   * if main skips this member (a cap reached meanwhile) and nothing arrives.
+   */
+  handoff: RunActivity | null;
 }
 
-export type Notice = 'writing' | 'done' | 'cancelled' | null;
+export type Notice = 'writing' | 'done' | 'cancelled' | 'budget' | 'cap' | null;
 
 export interface ChatState {
   threadId: string | null;
@@ -81,19 +203,68 @@ export interface ChatState {
   run: RunState | null;
   notice: Notice;
   runError: EngineErrorCode | null;
+  /** The failed run left part of a reply on screen (UX-6: the alert says it is kept). */
+  runErrorKept: boolean;
   sendError: string | null;
+  /** The bot's daily budget (P2-B5) or the room's cap (P2-B7) stopped or refused the last prompt; null otherwise. */
+  budget: BudgetNote | null;
   /** Approval cards in this thread, oldest first. */
   approvals: readonly ApprovalEntry[];
+  /**
+   * The latest run whose text is on screen, streaming or finished; null until a run shows text.
+   * The view reports that run's first paint to main once (P1.5-F1).
+   */
+  textRunId: string | null;
+  /** Step log of the current or last run, for the run panel (UX-4); null before the first prompt. */
+  activity: RunActivity | null;
+  /** History pages (P1.5-F2): older messages exist, one page is on its way, or the last try failed. */
+  history: HistoryState;
+  /** Room members still to answer the last message, in order, after the one in `run` (P2-F2). */
+  queue: readonly string[];
+  /** A room message is being answered: a member's run may still start after `run` ends. */
+  chain: boolean;
 }
 
+export interface HistoryState {
+  hasMore: boolean;
+  loading: boolean;
+  failed: boolean;
+}
+
+const NO_HISTORY: HistoryState = { hasMore: false, loading: false, failed: false };
+
 export type ChatAction =
-  | { type: 'loaded'; messages: readonly ChatMessage[] }
+  /** `pending`: the thread's approvals still waiting (approval.listPending), shown again. */
+  | { type: 'loaded'; messages: readonly ChatMessage[]; pending?: readonly PendingApproval[]; hasMore?: boolean }
+  /** P1.5-F2: an older history page was asked for, arrived (put in front), or failed. */
+  | { type: 'olderLoading' }
+  | { type: 'olderLoaded'; messages: readonly ChatMessage[]; hasMore: boolean }
+  | { type: 'olderFailed' }
   | { type: 'loadFailed' }
   | { type: 'reload' }
   | { type: 'created'; threadId: string }
-  | { type: 'submit'; localId: string; text: string }
-  | { type: 'sendFailed'; localId: string; code: string }
-  | { type: 'event'; event: RunEvent }
+  /** `at` is performance.now() at send, for the reply time chip. */
+  /** `route`: in a room, the members who answer, in order (mentions, else the lead). */
+  | { type: 'submit'; localId: string; text: string; at?: number; route?: readonly string[] }
+  /**
+   * `budget`: main refused with BOT_BUDGET_REACHED and sent the figures (P2-B5). `cap`: main
+   * refused with ROOM_CAP_REACHED and sent the room and figures (P2-B7).
+   */
+  | {
+      type: 'sendFailed';
+      localId: string;
+      code: string;
+      budget?: { capUsd: number; spentUsd: number; botId?: string };
+      cap?: CapFigures;
+    }
+  /** The next room member's run never started (main skipped it): stop waiting for it. */
+  | { type: 'handoffLapsed' }
+  | { type: 'event'; event: RunEvent; at?: number }
+  /**
+   * Events gathered over one animation frame, applied in arrival order (P1.5-F1). `at` is
+   * performance.now() at commit: a run's end commits at once, so it times the reply.
+   */
+  | { type: 'events'; events: readonly RunEvent[]; at?: number }
   | { type: 'deciding'; approvalId: string }
   | { type: 'decided'; approvalId: string; outcome: 'approved' | 'denied' }
   | { type: 'decideFailed'; approvalId: string; code: string };
@@ -106,10 +277,36 @@ export function initialChat(threadId: string | null): ChatState {
     run: null,
     notice: null,
     runError: null,
+    runErrorKept: false,
     sendError: null,
+    budget: null,
     approvals: [],
+    textRunId: null,
+    activity: null,
+    history: NO_HISTORY,
+    queue: [],
+    chain: false,
   };
 }
+
+/** A run that has not started yet: waiting for its first event. */
+function freshRun(promptId: string | null, botId: string | null, at: number | null, handoff: RunActivity | null): RunState {
+  return {
+    runId: null,
+    nextSeq: 0,
+    text: '',
+    pending: new Map(),
+    tools: [],
+    usage: null,
+    startedAt: at,
+    promptId,
+    resumed: false,
+    botId,
+    handoff,
+  };
+}
+
+const turnOf = (botId: string | null, queue: readonly string[]) => (botId === null ? undefined : { botId, queued: queue });
 
 /**
  * Mark the run's open gates as passed, except `keep`. A card still waiting on the person when
@@ -124,40 +321,214 @@ function passGates(approvals: readonly ApprovalEntry[], runId: string, keep?: st
   );
 }
 
-function finish(state: ChatState, run: RunState, end: RunEvent, approvals: readonly ApprovalEntry[]): ChatState {
-  const id = run.runId ?? end.runId;
-  const messages = run.text ? [...state.messages, { id, role: 'assistant' as const, text: run.text }] : state.messages;
-  const settled = passGates(approvals, end.runId);
-  if (end.type === 'error') return { ...state, messages, run: null, notice: null, runError: end.code, approvals: settled };
-  const notice = end.type === 'result' && end.status === 'cancelled' ? 'cancelled' : 'done';
-  return { ...state, messages, run: null, notice, approvals: settled };
+function measured(run: RunState, end: RunEvent, at: number | undefined): ReplyMeta | undefined {
+  const meta: ReplyMeta = {};
+  if (run.usage) {
+    meta.tokens = run.usage.tokens;
+    if (run.usage.costUsd !== null) meta.costUsd = run.usage.costUsd;
+  }
+  // Only a completed reply is timed: a cancelled or failed one has no meaningful reply time.
+  if (end.type === 'result' && end.status === 'completed' && run.startedAt !== null && at !== undefined) {
+    meta.ms = Math.max(0, at - run.startedAt);
+  }
+  return Object.keys(meta).length > 0 ? meta : undefined;
 }
 
-function applyEvent(state: ChatState, event: RunEvent): ChatState {
-  const run = state.run;
-  if (!run) return state;
+function finish(
+  state: ChatState,
+  run: RunState,
+  end: RunEvent,
+  approvals: readonly ApprovalEntry[],
+  at: number | undefined,
+  activity: RunActivity,
+): ChatState {
+  const id = run.runId ?? end.runId;
+  const completed = end.type === 'result' && end.status === 'completed';
+  const tools = run.tools.map((t) => (t.state === 'running' ? { ...t, state: completed ? 'done' : 'stopped' } : t)) as ToolEntry[];
+  const meta = measured(run, end, at);
+  const reply: ChatMessage = {
+    id,
+    role: 'assistant',
+    text: run.text,
+    ...(tools.length > 0 ? { tools } : {}),
+    ...(meta ? { meta } : {}),
+    ...(run.botId !== null ? { botId: run.botId } : {}),
+  };
+  const kept = run.text !== '' || tools.length > 0;
+  const messages = kept ? [...state.messages, reply] : state.messages;
+  const settled = passGates(approvals, end.runId);
+  const textRunId = run.text ? id : state.textRunId;
+  const ended = endActivity(activity, end, at);
+  let next: ChatState;
+  if (end.type === 'error') {
+    next = {
+      ...state,
+      messages,
+      run: null,
+      notice: null,
+      runError: end.code,
+      runErrorKept: run.text !== '',
+      approvals: settled,
+      textRunId,
+      activity: ended,
+    };
+  } else {
+    const stop = end.type === 'result' && end.status === 'cancelled' ? end.stop : undefined;
+    // A room member's earlier budget note stays while the others answer; a new stop replaces it.
+    const budget: BudgetNote | null = stop ? budgetNote('during', stop) : state.budget;
+    const cancelled = end.type === 'result' && end.status === 'cancelled' && !stop;
+    const notice = stop ? (stop.reason === 'cap' ? 'cap' : 'budget') : cancelled ? 'cancelled' : 'done';
+    next = { ...state, messages, run: null, notice, budget, approvals: settled, textRunId, activity: ended };
+    // The person (or Stop all) stopped the message, or the room's cap was reached: the members
+    // still waiting never start (main does not run them either).
+    if (cancelled || stop?.reason === 'cap') return { ...next, queue: [], chain: false };
+  }
+  // P2-F2: in a room the next member answers now; a budget stop or an error ends this one only.
+  const [following, ...rest] = state.queue;
+  if (!state.chain || following === undefined) return { ...next, queue: [], chain: false };
+  return {
+    ...next,
+    run: freshRun(run.promptId, following, at ?? null, ended),
+    queue: rest,
+    notice: 'writing',
+    activity: startActivity(`${run.promptId ?? id}:${following}`, at, turnOf(following, rest)),
+  };
+}
+
+/** Every tool call before the latest event is past; a gate for the running tool keeps it running. */
+function stepTools(tools: readonly ToolEntry[], e: RunEvent): readonly ToolEntry[] {
+  const keep = e.type === 'approval_request' ? e.toolCallId : null;
+  const past = tools.some((t) => t.state === 'running' && t.toolCallId !== keep)
+    ? tools.map((t) => (t.state === 'running' && t.toolCallId !== keep ? { ...t, state: 'done' as const } : t))
+    : tools;
+  if (e.type !== 'tool_call' || past.some((t) => t.toolCallId === e.toolCallId)) return past;
+  return [...past, { toolCallId: e.toolCallId, name: e.name, input: e.input, state: 'running' }];
+}
+
+function addUsage(usage: RunState['usage'], e: RunEvent): RunState['usage'] {
+  if (e.type !== 'usage') return usage;
+  const tokens = (usage?.tokens ?? 0) + e.inputTokens + e.outputTokens;
+  const cost = typeof e.costUsd === 'number' ? (usage?.costUsd ?? 0) + e.costUsd : (usage?.costUsd ?? null);
+  return { tokens, costUsd: cost };
+}
+
+/**
+ * The first event of a room member's run names the member (run.event botId). If main skipped a
+ * member we queued (a cap reached meanwhile), follow main: drop it and any before it.
+ */
+function adoptMember(state: ChatState, run: RunState, event: RunEvent): ChatState {
+  if (run.runId !== null || event.botId === undefined || event.botId === run.botId) return state;
+  const at = state.queue.indexOf(event.botId);
+  const queue = at >= 0 ? state.queue.slice(at + 1) : state.queue;
+  const activity = state.activity && { ...state.activity, turn: { botId: event.botId, queued: queue } };
+  return { ...state, run: { ...run, botId: event.botId }, queue, activity };
+}
+
+function applyEvent(state: ChatState, event: RunEvent, at?: number): ChatState {
+  if (!state.run) {
+    // A member's run that started after we stopped waiting for it (handoffLapsed): pick it up.
+    if (!state.chain || event.botId === undefined || event.seq !== 0) return state;
+    const promptId = state.messages.findLast((m) => m.role === 'user')?.id ?? null;
+    const idx = state.queue.indexOf(event.botId);
+    const queue = idx >= 0 ? state.queue.slice(idx + 1) : [];
+    state = {
+      ...state,
+      run: freshRun(promptId, event.botId, at ?? null, null),
+      queue,
+      notice: 'writing',
+      activity: startActivity(`${promptId ?? event.runId}:${event.botId}`, at, turnOf(event.botId, queue)),
+    };
+  }
+  state = adoptMember(state, state.run as RunState, event);
+  const run = state.run as RunState;
   const runId = run.runId ?? event.runId;
-  if (event.runId !== runId || event.seq < run.nextSeq || run.pending.has(event.seq)) return state;
+  if (event.runId !== runId) return state;
+  const from = run.resumed ? event.seq : run.nextSeq;
+  if (event.seq < from || run.pending.has(event.seq)) return state;
 
   const pending = new Map(run.pending);
   pending.set(event.seq, event);
-  let next: RunState = { ...run, runId, pending };
+  let next: RunState = { ...run, runId, pending, nextSeq: from, resumed: false, handoff: null };
   let approvals = state.approvals;
+  let activity = state.activity ?? startActivity(runId, undefined);
   for (let e = pending.get(next.nextSeq); e; e = pending.get(next.nextSeq)) {
     pending.delete(next.nextSeq);
-    if (e.type === 'result' || e.type === 'error') return finish(state, next, e, approvals);
+    if (e.type === 'result' || e.type === 'error') return finish(state, next, e, approvals, at, activity);
+    activity = stepActivity(activity, e, at);
     // Any event after a gate means the run is past it.
     approvals = passGates(approvals, runId, e.type === 'approval_request' ? e.approvalId : undefined);
     if (e.type === 'approval_request' && !approvals.some((a) => a.approvalId === e.approvalId)) {
       const { approvalId, toolCallId, tool, summary, risk } = e;
       approvals = [
         ...approvals,
-        { runId, approvalId, toolCallId, tool, summary, risk, status: 'pending', failures: 0, passed: false },
+        {
+          runId,
+          approvalId,
+          toolCallId,
+          tool,
+          summary,
+          risk,
+          status: 'pending',
+          failures: 0,
+          passed: false,
+          promptId: next.promptId,
+          restored: false,
+        },
       ];
     }
-    next = { ...next, nextSeq: next.nextSeq + 1, text: e.type === 'text_delta' ? next.text + e.text : next.text };
+    next = {
+      ...next,
+      nextSeq: next.nextSeq + 1,
+      text: e.type === 'text_delta' ? next.text + e.text : next.text,
+      tools: stepTools(next.tools, e),
+      usage: addUsage(next.usage, e),
+    };
   }
-  return { ...state, run: next, approvals };
+  const textRunId = next.text ? runId : state.textRunId;
+  return { ...state, run: next, approvals, textRunId, activity };
+}
+
+/**
+ * Show a thread's pending approvals again (P1-F2c), skipping any card already here. A thread
+ * runs one turn at a time, so they belong to its latest prompt, and that run is still live:
+ * follow it, so the composer holds and what comes after the decision streams in.
+ */
+function restore(state: ChatState, pending: readonly PendingApproval[]): ChatState {
+  const fresh = pending.filter((p) => !state.approvals.some((a) => a.approvalId === p.approvalId));
+  if (fresh.length === 0) return state;
+  const promptId = state.messages.findLast((m) => m.role === 'user')?.id ?? null;
+  const approvals: ApprovalEntry[] = [
+    ...state.approvals,
+    ...fresh.map((p) => ({
+      runId: p.runId,
+      approvalId: p.approvalId,
+      toolCallId: p.toolCallId,
+      tool: p.tool,
+      summary: p.summary,
+      risk: p.risk,
+      status: 'pending' as const,
+      failures: 0,
+      passed: false,
+      promptId,
+      restored: true,
+    })),
+  ];
+  const last = fresh[fresh.length - 1] as PendingApproval;
+  const run: RunState = state.run ?? {
+    runId: last.runId,
+    nextSeq: 0,
+    text: '',
+    pending: new Map(),
+    tools: [],
+    usage: null,
+    startedAt: null,
+    promptId,
+    resumed: true,
+    botId: null,
+    handoff: null,
+  };
+  const activity = state.run ? state.activity : resumedActivity(last.runId, last);
+  return { ...state, approvals, run, activity };
 }
 
 function settle(state: ChatState, approvalId: string, change: (a: ApprovalEntry) => ApprovalEntry): ChatState {
@@ -168,7 +539,29 @@ function settle(state: ChatState, approvalId: string, change: (a: ApprovalEntry)
 export function chatReducer(state: ChatState, action: ChatAction): ChatState {
   switch (action.type) {
     case 'loaded':
-      return { ...state, load: 'ready', messages: action.messages };
+      return restore(
+        {
+          ...state,
+          load: 'ready',
+          messages: action.messages,
+          history: { hasMore: action.hasMore ?? false, loading: false, failed: false },
+        },
+        action.pending ?? [],
+      );
+    case 'olderLoading':
+      return { ...state, history: { ...state.history, loading: true, failed: false } };
+    case 'olderLoaded': {
+      // A page edge may repeat a message already here; the copy in place wins.
+      const have = new Set(state.messages.map((m) => m.id));
+      const older = action.messages.filter((m) => !have.has(m.id));
+      return {
+        ...state,
+        messages: [...older, ...state.messages],
+        history: { hasMore: action.hasMore, loading: false, failed: false },
+      };
+    }
+    case 'olderFailed':
+      return { ...state, history: { ...state.history, loading: false, failed: true } };
     case 'loadFailed':
       return { ...state, load: 'error' };
     case 'reload':
@@ -179,10 +572,15 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
       return {
         ...state,
         messages: [...state.messages, { id: action.localId, role: 'user', text: action.text }],
-        run: { runId: null, nextSeq: 0, text: '', pending: new Map() },
+        run: freshRun(action.localId, action.route?.[0] ?? null, action.at ?? null, null),
+        queue: action.route?.slice(1) ?? [],
+        chain: (action.route?.length ?? 0) > 0,
         notice: 'writing',
+        activity: startActivity(action.localId, action.at, turnOf(action.route?.[0] ?? null, action.route?.slice(1) ?? [])),
         runError: null,
+        runErrorKept: false,
         sendError: null,
+        budget: null,
       };
     case 'sendFailed':
       return {
@@ -190,10 +588,21 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
         messages: state.messages.filter((m) => m.id !== action.localId),
         run: null,
         notice: null,
+        activity: null,
+        queue: [],
+        chain: false,
         sendError: action.code,
+        budget: action.cap ? budgetNote('before', action.cap) : action.budget ? budgetNote('before', action.budget) : null,
       };
     case 'event':
-      return applyEvent(state, action.event);
+      return applyEvent(state, action.event, action.at);
+    case 'handoffLapsed': {
+      const run = state.run;
+      if (!run || run.runId !== null || !run.handoff) return state;
+      return { ...state, run: null, queue: [], notice: 'done', activity: run.handoff };
+    }
+    case 'events':
+      return action.events.reduce((s, e) => applyEvent(s, e, action.at), state);
     case 'deciding':
       return settle(state, action.approvalId, (a) => (a.status === 'pending' ? { ...a, status: 'sending' } : a));
     case 'decided':
@@ -206,4 +615,23 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
         return { ...a, status: 'pending', failures: a.failures + 1 };
       });
   }
+}
+
+/** What the run line says while a run is live (UX-3). Null when nothing runs. */
+export type RunPhase =
+  | { kind: 'thinking' }
+  | { kind: 'writing' }
+  | { kind: 'tool'; name: string }
+  | { kind: 'waiting' };
+
+export function runPhase(state: ChatState): RunPhase | null {
+  const run = state.run;
+  if (!run) return null;
+  const open = state.approvals.some(
+    (a) => !a.passed && (a.status === 'pending' || a.status === 'sending') && (run.runId === null || a.runId === run.runId),
+  );
+  if (open) return { kind: 'waiting' };
+  const active = run.tools.findLast((t) => t.state === 'running');
+  if (active) return { kind: 'tool', name: active.name };
+  return run.text ? { kind: 'writing' } : { kind: 'thinking' };
 }

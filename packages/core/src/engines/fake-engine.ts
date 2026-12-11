@@ -7,7 +7,7 @@ import {
   type EngineEventBody,
   type EngineInput,
 } from '@majarra/shared';
-import { EngineInputError, type EngineAdapter, type EngineRunRequest } from './types.js';
+import { EngineInputError, type EngineAdapter, type EngineRunRequest, type EngineTimingMark } from './types.js';
 
 type ApprovalBody = Extract<EngineEventBody, { type: 'approval_request' }>;
 
@@ -16,6 +16,8 @@ export type FakeStep =
   | { readonly kind: 'delay'; readonly ms: number }
   /** The tool finished running; reported through `onToolResult`, never as an event. */
   | { readonly kind: 'tool_result'; readonly toolCallId: string; readonly status: 'done' | 'error' }
+  /** A process milestone (P1.5-B5); reported through `onTiming`, never as an event. */
+  | { readonly kind: 'timing'; readonly mark: EngineTimingMark }
   | {
       readonly kind: 'approval';
       readonly request: ApprovalBody;
@@ -33,7 +35,11 @@ const toolResult = (toolCallId: string, status: 'done' | 'error' = 'done'): Fake
   toolCallId,
   status,
 });
+const timing = (mark: EngineTimingMark): FakeStep => ({ kind: 'timing', mark });
 const done = emit({ type: 'result', status: 'completed' });
+
+/** What one turn of the `costed` script costs, in USD. */
+export const COSTED_TURN_USD = 0.02;
 
 export const FAKE_SCRIPTS = {
   plain: [
@@ -77,6 +83,34 @@ export const FAKE_SCRIPTS = {
     emit({ type: 'text_delta', text: 'لحظة…' }),
     emit({ type: 'error', code: 'RATE_LIMITED', message: 'Fake rate limit', retryable: true }),
   ],
+  /**
+   * A cold start with measurable gaps, for speed telemetry (P1.5-B5, P1.5-Q1). On a thread that
+   * already had a turn the engine is warm, so the spawn and init marks are skipped (see FakeEngine).
+   */
+  timed: [
+    timing('spawn'),
+    delay(20),
+    timing('init'),
+    delay(20),
+    emit({ type: 'text_delta', text: 'أول كلمة، ' }),
+    delay(20),
+    emit({ type: 'text_delta', text: 'ثم الباقي.' }),
+    emit({ type: 'usage', inputTokens: 5, outputTokens: 6, cacheReadTokens: 30, cacheWriteTokens: 5 }),
+    delay(5),
+    done,
+  ],
+  /**
+   * A priced turn (P2-Q1): the usage carries a cost, like Claude's result, so per-bot spend, the
+   * daily budget (P2-B5) and the per-bot cost breakdown can be driven end to end. Every turn costs
+   * COSTED_TURN_USD.
+   */
+  costed: [
+    emit({ type: 'text_delta', text: 'تمّت المهمة، ' }),
+    delay(5),
+    emit({ type: 'text_delta', text: 'وهذه كلفتها.' }),
+    emit({ type: 'usage', inputTokens: 20, outputTokens: 10, costUsd: COSTED_TURN_USD }),
+    done,
+  ],
   slow: [...Array.from({ length: 20 }, () => [delay(50), emit({ type: 'text_delta', text: 'كلمة ' })]).flat(), done],
 } as const satisfies Record<string, FakeScript>;
 
@@ -107,14 +141,23 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
 
 /**
  * Scripted engine for tests and the E2E harness. The prompt picks the script by name;
- * an unknown prompt plays `plain`. Every event is checked against the shared schema
+ * an unknown prompt plays `plain`. Each script is one turn; history is accepted and ignored. Every event is checked against the shared schema
  * before it is yielded, so a bad script surfaces as an INVALID_OUTPUT error.
+ *
+ * Warm notion (ADR 0001, P1.5-Q1): like the Claude adapter, which reports spawn and init only for
+ * the turn that started its process, a thread's first turn here is cold and every later turn on
+ * the same thread is warm: its `spawn` and `init` timing steps are skipped, so the orchestrator
+ * records warm = 1. There is no idle close or cap; a thread stays warm for the engine's lifetime.
  */
 export class FakeEngine implements EngineAdapter {
   readonly id = 'fake';
   readonly #scripts: Readonly<Record<string, FakeScript>>;
   readonly #detect: EngineDetectResult;
   readonly #runs = new Map<string, RunState>();
+  /** Threads with a turn running: like a warm engine, one turn per thread at a time (ADR 0001). */
+  readonly #busyThreads = new Set<string>();
+  /** Threads that already started a turn: their "process" is warm, so spawn/init are not reported. */
+  readonly #warmThreads = new Set<string>();
 
   constructor(options: FakeEngineOptions = {}) {
     this.#scripts = options.scripts ?? FAKE_SCRIPTS;
@@ -150,8 +193,14 @@ export class FakeEngine implements EngineAdapter {
   async *#run(request: EngineRunRequest, signal: AbortSignal): AsyncGenerator<EngineEvent> {
     const { runId } = request;
     if (this.#runs.has(runId)) throw new EngineInputError('DUPLICATE_RUN', 'A run with that id is live');
+    if (this.#busyThreads.has(request.threadId)) {
+      throw new EngineInputError('BUSY', 'A turn is already running on that thread');
+    }
     const state: RunState = { waiting: null };
     this.#runs.set(runId, state);
+    this.#busyThreads.add(request.threadId);
+    const warm = this.#warmThreads.has(request.threadId);
+    this.#warmThreads.add(request.threadId);
     let seq = 0;
 
     /** Stamp and validate; a bad body becomes the run's INVALID_OUTPUT error. */
@@ -175,6 +224,10 @@ export class FakeEngine implements EngineAdapter {
         }
         if (step.kind === 'tool_result') {
           request.onToolResult?.(step.toolCallId, step.status);
+          continue;
+        }
+        if (step.kind === 'timing') {
+          if (!warm) request.onTiming?.(step.mark);
           continue;
         }
         const event = stamp(step.kind === 'emit' ? step.event : step.request);
@@ -206,6 +259,7 @@ export class FakeEngine implements EngineAdapter {
     } finally {
       state.waiting?.resolve('aborted');
       this.#runs.delete(runId);
+      this.#busyThreads.delete(request.threadId);
     }
   }
 

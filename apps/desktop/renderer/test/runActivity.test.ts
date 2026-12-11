@@ -1,0 +1,145 @@
+/**
+ * UX-4: the run panel's step log is kept in chatState, from the same ordered events the thread
+ * uses. Steps: thinking → reply / tool / approval → how the run ended, with times from `at`.
+ */
+import { describe, expect, it } from 'vitest';
+import { chatReducer, initialChat, type ChatState, type RunEvent } from '../src/chat/chatState';
+import { activityView, type StepView } from '../src/chat/activity';
+
+const RUN = 'run-1';
+const ev = (seq: number, body: Record<string, unknown>) => ({ runId: RUN, seq, ...body }) as RunEvent;
+const delta = (seq: number, text = 'x') => ev(seq, { type: 'text_delta', text });
+const tool = (seq: number, id: string, name = 'shell', input: unknown = { command: 'dir' }) =>
+  ev(seq, { type: 'tool_call', toolCallId: id, name, input });
+const ask = (seq: number, toolCallId: string) =>
+  ev(seq, { type: 'approval_request', approvalId: `ap-${toolCallId}`, toolCallId, tool: 'shell', summary: 'dir', risk: 'high' });
+const usage = (seq: number, extra: Record<string, unknown> = {}) =>
+  ev(seq, { type: 'usage', inputTokens: 30, outputTokens: 10, ...extra });
+const end = (seq: number, status: 'completed' | 'cancelled' = 'completed') => ev(seq, { type: 'result', status });
+
+function sending(at = 1000): ChatState {
+  const s = chatReducer(initialChat(null), { type: 'loaded', messages: [] });
+  return chatReducer(s, { type: 'submit', localId: 'local-1', text: 'go', at });
+}
+const feed = (s: ChatState, at: number, ...events: RunEvent[]) => chatReducer(s, { type: 'events', events, at });
+
+/** FakeEngine's approval script: text, a shell tool, its gate, then (after Allow) text, usage, result. */
+function approvalScript(decision: 'approved' | 'denied' = 'approved'): ChatState {
+  let s = sending(1000);
+  s = feed(s, 1400, delta(0, 'أحتاج إلى تشغيل أمر.'));
+  s = feed(s, 1600, tool(1, 'tc-shell'), ask(2, 'tc-shell'));
+  s = chatReducer(s, { type: 'deciding', approvalId: 'ap-tc-shell' });
+  s = chatReducer(s, { type: 'decided', approvalId: 'ap-tc-shell', outcome: decision });
+  s = feed(s, 4600, delta(3, 'تم تنفيذ الأمر.'));
+  return feed(s, 5000, usage(4, { cacheReadTokens: 200, costUsd: 0.0042 }), end(5));
+}
+
+const brief = (steps: readonly StepView[]) => steps.map((s) => [s.kind, s.status, s.ms]);
+
+describe('run activity (UX-4)', () => {
+  it('has no activity before the first prompt', () => {
+    expect(initialChat(null).activity).toBeNull();
+    expect(activityView(initialChat(null))).toBeNull();
+  });
+
+  it('starts with a thinking step as the prompt goes out', () => {
+    const view = activityView(sending(1000));
+    expect(view?.live).toBe(true);
+    expect(brief(view?.steps ?? [])).toEqual([['thinking', 'active', null]]);
+  });
+
+  it('builds the timeline of the FakeEngine approval script', () => {
+    const view = activityView(approvalScript());
+    expect(view?.live).toBe(false);
+    expect(brief(view?.steps ?? [])).toEqual([
+      ['thinking', 'done', 400],
+      ['reply', 'done', 200],
+      ['tool', 'done', 3000],
+      ['approval', 'approved', 3000],
+      ['reply', 'done', 400],
+      ['end', 'completed', null],
+    ]);
+    const shell = view?.steps[2];
+    expect(shell?.tool).toEqual({ name: 'shell', target: 'dir', kind: 'shell' });
+    expect(view?.steps[3]?.summary).toBe('dir');
+    expect(view?.elapsedMs).toBe(4000);
+    expect(view?.usage).toEqual({ inputTokens: 30, outputTokens: 10, cacheTokens: 200, costUsd: 0.0042 });
+  });
+
+  it('shows a denied gate and its tool as denied', () => {
+    const view = activityView(approvalScript('denied'));
+    expect(view?.steps.find((s) => s.kind === 'tool')?.status).toBe('denied');
+    expect(view?.steps.find((s) => s.kind === 'approval')?.status).toBe('denied');
+  });
+
+  it('marks the tool waiting while its gate is open, and the gate as the active step', () => {
+    let s = feed(sending(), 1200, tool(0, 'tc-shell'), ask(1, 'tc-shell'));
+    let view = activityView(s);
+    expect(brief(view?.steps ?? [])).toEqual([
+      ['thinking', 'done', 200],
+      ['tool', 'waiting', null],
+      ['approval', 'waiting', null],
+    ]);
+    expect(view?.activeIndex).toBe(2);
+    s = chatReducer(s, { type: 'deciding', approvalId: 'ap-tc-shell' });
+    view = activityView(s);
+    expect(view?.steps[2]?.status).toBe('waiting');
+  });
+
+  it('keeps the same activity object for every delta of one stretch of text', () => {
+    const s1 = feed(sending(), 1100, delta(0, 'a'));
+    const s2 = feed(s1, 1200, delta(1, 'b'), delta(2, 'c'));
+    expect(s2.activity).toBe(s1.activity);
+    expect(s2.approvals).toBe(s1.approvals);
+    expect(activityView(s2)).toBe(activityView(s1));
+  });
+
+  it('ends open steps as stopped when the run is cancelled', () => {
+    const s = feed(feed(sending(), 1100, tool(0, 'tc-1', 'Bash', { command: 'pnpm test' })), 1900, end(1, 'cancelled'));
+    expect(brief(activityView(s)?.steps ?? [])).toEqual([
+      ['thinking', 'done', 100],
+      ['tool', 'stopped', 800],
+      ['end', 'cancelled', null],
+    ]);
+  });
+
+  it('ends with the error code when the run fails', () => {
+    const s = feed(sending(), 1300, delta(0), ev(1, { type: 'error', code: 'NETWORK', message: 'ECONNRESET', retryable: true }));
+    const view = activityView(s);
+    expect(view?.steps.at(-1)).toMatchObject({ kind: 'end', status: 'error', error: 'NETWORK' });
+    expect(view?.live).toBe(false);
+  });
+
+  it('adds usage events up, cache reads and writes together', () => {
+    const s = feed(sending(), 1100, usage(0, { cacheWriteTokens: 5 }), usage(1, { cacheReadTokens: 7, costUsd: 0.01 }));
+    expect(activityView(s)?.usage).toEqual({ inputTokens: 60, outputTokens: 20, cacheTokens: 12, costUsd: 0.01 });
+  });
+
+  it('leaves times out when the view gave none', () => {
+    let s = chatReducer(chatReducer(initialChat(null), { type: 'loaded', messages: [] }), {
+      type: 'submit',
+      localId: 'l',
+      text: 'go',
+    });
+    s = chatReducer(s, { type: 'event', event: tool(0, 'tc-1') });
+    const view = activityView(s);
+    expect(view?.steps[0]?.ms).toBeNull();
+    expect(view?.startedAt).toBeNull();
+  });
+
+  it('starts fresh for the next prompt', () => {
+    const s = chatReducer(approvalScript(), { type: 'submit', localId: 'local-2', text: 'again', at: 9000 });
+    expect(brief(activityView(s)?.steps ?? [])).toEqual([['thinking', 'active', null]]);
+  });
+
+  it('follows a run picked up at its approval after a reload', () => {
+    const s = chatReducer(initialChat('t-1'), {
+      type: 'loaded',
+      messages: [{ id: 'm1', role: 'user', text: 'go' }],
+      pending: [{ approvalId: 'ap-1', runId: RUN, toolCallId: 'tc-1', tool: 'shell', summary: 'dir', risk: 'high' }],
+    });
+    const view = activityView(s);
+    expect(brief(view?.steps ?? [])).toEqual([['approval', 'waiting', null]]);
+    expect(view?.live).toBe(true);
+  });
+});

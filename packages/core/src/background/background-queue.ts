@@ -1,0 +1,503 @@
+import { randomUUID } from 'node:crypto';
+import type { DatabaseSync } from 'node:sqlite';
+import { parseEngineEvent } from '@majarra/shared';
+import type { EngineAdapter, EngineRunRequest } from '../engines/types.js';
+import { patternRedactor, type Redactor } from '../secrets/redact.js';
+
+/** Default daily spend cap for all background jobs together, in USD (P1.5-B6). */
+export const BACKGROUND_DAILY_CAP_USD = 0.05;
+/** Default most jobs waiting at once; one more drops the oldest. */
+export const BACKGROUND_MAX_QUEUED = 8;
+/** Default longest a job may run before it is aborted. */
+export const BACKGROUND_JOB_TIMEOUT_MS = 60_000;
+/** Charged against the cap for a job whose engine reported no cost, so the cap still holds. */
+const UNKNOWN_COST_USD = 0.002;
+
+/** Most words in a generated thread title. */
+export const TITLE_MAX_WORDS = 6;
+const TITLE_MAX_CHARS = 80;
+/** Most characters of each side of the first exchange handed to the title model. */
+const TITLE_EXCERPT_CHARS = 1_500;
+/** Most characters of model output kept; a title is far shorter. */
+const MAX_OUTPUT_CHARS = 2_000;
+/** Most characters of a summary job's output kept (P2-B4); the budgeter cuts it to its own cap. */
+const MAX_SUMMARY_OUTPUT_CHARS = 12_000;
+
+export type BackgroundJobKind = 'title' | 'summary';
+
+/**
+ * A thread's running summary as a background job (P2-B4). The queue asks for a plan after a
+ * run's `result: completed` and queues a job only when one is returned; the job sends the
+ * request to the cheap engine and hands the reply back. The source owns what is folded, the
+ * exact index and the stored row; the queue owns when, the cap and the ledger.
+ */
+export interface SummaryJobSource<P> {
+  /**
+   * Null when the thread needs no summary now. Called after the run's rows are written. With
+   * `botId` (a room member's run, P2-B2) the summary is that member's own.
+   */
+  prepareSummary(threadId: string, botId?: string): P | null;
+  summaryRequest(plan: P): { readonly prompt: string; readonly instructions: string };
+  /** Store the summary; false when nothing was written (empty reply, stale plan). */
+  applySummary(plan: P, output: string): boolean;
+}
+
+/** What the queue logs: codes only, never prompts, engine text, titles or account details. */
+export interface BackgroundLogEntry {
+  readonly event: 'background-job-skipped' | 'background-job-failed';
+  readonly kind: BackgroundJobKind;
+  readonly reason: string;
+}
+
+/** What the orchestrator needs from a background queue. */
+export interface BackgroundScheduler {
+  /** A reply started. Jobs wait until every returned release has been called. */
+  foreground(): () => void;
+  /** A run ended with `result: completed` and its rows are written. `botId`: a room member's run (P2-B2). */
+  runCompleted(info: { readonly threadId: string; readonly runId: string; readonly botId?: string }): void;
+  /** App quit: abort the running job, drop the rest and refuse new ones. */
+  closeAll(): Promise<void>;
+  /**
+   * Kill switch (P1-B7): abort the running job, drop the queued ones and end the engine's
+   * processes, but stay open, so later completed runs still queue jobs.
+   */
+  stopAll(): Promise<void>;
+}
+
+export interface BackgroundQueueOptions {
+  db: DatabaseSync;
+  /**
+   * The cheapest configured engine, used for every job (Claude: a one-shot small-model process
+   * with no tools and no MCP, never the thread's warm session). Null turns the queue off.
+   */
+  engine: EngineAdapter | null;
+  /** Model name for the ledger, e.g. 'haiku'. */
+  model?: string | null;
+  /** Spend cap per local day for background jobs, USD. Default BACKGROUND_DAILY_CAP_USD. */
+  dailyCapUsd?: number;
+  maxQueued?: number;
+  jobTimeoutMs?: number;
+  now?: () => Date;
+  newId?: () => string;
+  /** A thread got a generated title (stored already). Errors are swallowed. */
+  onThreadTitle?: (update: { readonly threadId: string; readonly title: string }) => void;
+  log?: (entry: BackgroundLogEntry) => void;
+  /** A job's usage row was written (P1-B5): the ledger rolls today up. Errors are swallowed. */
+  onUsage?: () => void;
+  /** Running summaries (P2-B4, the context budgeter). Absent: no summary jobs. */
+  summaries?: SummaryJobSource<unknown>;
+  /**
+   * Masks secrets (P4-B3) in every job's prompt before the small model sees it (titles quote
+   * the first exchange, summaries the folded history). Default: token shapes only.
+   */
+  redactor?: Redactor;
+}
+
+type Job =
+  | {
+      readonly key: string;
+      readonly kind: 'title';
+      readonly threadId: string;
+      /** The thread's title when the job was queued; a title changed since is left alone. */
+      readonly expectedTitle: string;
+    }
+  | {
+      readonly key: string;
+      readonly kind: 'summary';
+      readonly threadId: string;
+      readonly plan: unknown;
+    };
+
+/** One job's request to the engine, and what to do with its text. */
+interface JobSpec {
+  readonly prompt: string;
+  readonly instructions: string;
+  readonly maxOutputChars: number;
+  /** Called with the model's text after `result: completed`. Throws JobFailed to log a reason. */
+  readonly finish: (text: string) => void;
+}
+
+interface Running {
+  readonly controller: AbortController;
+  readonly done: Promise<void>;
+}
+
+class JobFailed extends Error {
+  constructor(readonly reason: string) {
+    super(reason);
+  }
+}
+
+/**
+ * Small-model work off the critical path (PLAN §3a.1): one job at a time, started only when no
+ * reply is in flight, on its own engine, with usage in the ledger as purpose=background under a
+ * daily cap. A job never surfaces to the user when it fails; it is logged by code and dropped.
+ */
+export class BackgroundQueue implements BackgroundScheduler {
+  readonly #db: DatabaseSync;
+  readonly #engine: EngineAdapter | null;
+  readonly #model: string | null;
+  readonly #dailyCapUsd: number;
+  readonly #maxQueued: number;
+  readonly #jobTimeoutMs: number;
+  readonly #now: () => Date;
+  readonly #newId: () => string;
+  readonly #onThreadTitle: BackgroundQueueOptions['onThreadTitle'];
+  readonly #log: (entry: BackgroundLogEntry) => void;
+  readonly #onUsage: (() => void) | undefined;
+  readonly #summaries: SummaryJobSource<unknown> | undefined;
+  readonly #redactor: Redactor;
+  readonly #queue: Job[] = [];
+  #foreground = 0;
+  #running: Running | null = null;
+  #closed = false;
+  /** Jobs that were running when the kill switch fired: their abort is not a failure to log. */
+  readonly #stopped = new WeakSet<AbortController>();
+
+  constructor(options: BackgroundQueueOptions) {
+    this.#db = options.db;
+    this.#engine = options.engine;
+    this.#model = options.model ?? null;
+    this.#dailyCapUsd = options.dailyCapUsd ?? BACKGROUND_DAILY_CAP_USD;
+    this.#maxQueued = Math.max(1, options.maxQueued ?? BACKGROUND_MAX_QUEUED);
+    this.#jobTimeoutMs = options.jobTimeoutMs ?? BACKGROUND_JOB_TIMEOUT_MS;
+    this.#now = options.now ?? (() => new Date());
+    this.#newId = options.newId ?? (() => randomUUID());
+    this.#onThreadTitle = options.onThreadTitle;
+    this.#onUsage = options.onUsage;
+    this.#summaries = options.summaries;
+    this.#redactor = options.redactor ?? patternRedactor;
+    const log = options.log;
+    this.#log = (entry) => {
+      try {
+        log?.(entry);
+      } catch {
+        // Logging must never break the queue.
+      }
+    };
+  }
+
+  /** Jobs waiting to start (not counting the running one). */
+  get pending(): number {
+    return this.#queue.length;
+  }
+
+  foreground(): () => void {
+    this.#foreground += 1;
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      this.#foreground -= 1;
+      this.#pump();
+    };
+  }
+
+  runCompleted(info: { readonly threadId: string; readonly runId: string; readonly botId?: string }): void {
+    try {
+      const row = this.#db
+        .prepare("SELECT COUNT(*) AS n FROM run WHERE thread_id = ? AND status = 'done'")
+        .get(info.threadId) as { n: number } | undefined;
+      // Only the thread's first completed run earns a title.
+      if (row?.n === 1) this.enqueueTitle(info.threadId);
+    } catch {
+      // Store gone (quit): nothing to queue.
+    }
+    this.#enqueueSummary(info.threadId, info.botId);
+  }
+
+  /** Queue the thread's running summary when the budgeter says its history passed the trigger. */
+  #enqueueSummary(threadId: string, botId?: string): void {
+    const source = this.#summaries;
+    if (this.#closed || this.#engine === null || source === undefined) return;
+    let plan: unknown;
+    try {
+      plan = source.prepareSummary(threadId, botId);
+    } catch {
+      this.#log({ event: 'background-job-failed', kind: 'summary', reason: 'plan' });
+      return;
+    }
+    if (plan === null) return;
+    const key = botId === undefined ? `summary:${threadId}` : `summary:${threadId}:${botId}`;
+    this.#enqueue({ key, kind: 'summary', threadId, plan });
+  }
+
+  /**
+   * Queue a title for the thread, replacing any title job already waiting for it. False when
+   * the queue is off, closed, over today's cap, or the thread is unknown.
+   */
+  enqueueTitle(threadId: string): boolean {
+    if (this.#closed || this.#engine === null) return false;
+    const row = this.#db.prepare('SELECT title FROM thread WHERE id = ?').get(threadId) as { title: string } | undefined;
+    if (!row) return false;
+    return this.#enqueue({ key: `title:${threadId}`, kind: 'title', threadId, expectedTitle: row.title });
+  }
+
+  /** Queue a job, replacing one with the same key; false (logged) when over today's cap. */
+  #enqueue(job: Job): boolean {
+    if (this.#overCap()) {
+      this.#log({ event: 'background-job-skipped', kind: job.kind, reason: 'daily-cap' });
+      return false;
+    }
+    const same = this.#queue.findIndex((j) => j.key === job.key);
+    if (same !== -1) this.#queue.splice(same, 1);
+    this.#queue.push(job);
+    while (this.#queue.length > this.#maxQueued) this.#queue.shift();
+    this.#pump();
+    return true;
+  }
+
+  /** Resolves once no job is running and none can start now (tests, shutdown). */
+  async idle(): Promise<void> {
+    while (this.#running) await this.#running.done;
+  }
+
+  async closeAll(): Promise<void> {
+    this.#closed = true;
+    this.#queue.length = 0;
+    const running = this.#running;
+    running?.controller.abort();
+    await Promise.all([running?.done, this.#engine?.closeAll?.().catch(() => undefined)]);
+  }
+
+  async stopAll(): Promise<void> {
+    this.#queue.length = 0;
+    const running = this.#running;
+    if (running) {
+      this.#stopped.add(running.controller);
+      running.controller.abort();
+    }
+    let closing: Promise<void> | undefined;
+    try {
+      closing = this.#engine?.closeAll?.().catch(() => undefined);
+    } catch {
+      // An engine that fails to close has nothing left to wait for.
+    }
+    await Promise.all([running?.done, closing]);
+  }
+
+  #pump(): void {
+    while (!this.#closed && this.#running === null && this.#foreground === 0) {
+      const job = this.#queue.shift();
+      if (!job) return;
+      if (this.#overCap()) {
+        this.#log({ event: 'background-job-skipped', kind: job.kind, reason: 'daily-cap' });
+        continue;
+      }
+      const controller = new AbortController();
+      const done = this.#execute(job, controller.signal)
+        .catch((error: unknown) => {
+          if (this.#closed || this.#stopped.has(controller)) return;
+          const reason = error instanceof JobFailed ? error.reason : 'exception';
+          this.#log({ event: 'background-job-failed', kind: job.kind, reason });
+        })
+        .finally(() => {
+          this.#running = null;
+          this.#pump();
+        });
+      this.#running = { controller, done };
+    }
+  }
+
+  /** Background spend so far today (local day), at least the cap: no more jobs today. */
+  #overCap(): boolean {
+    try {
+      const now = this.#now();
+      const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const end = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+      const row = this.#db
+        .prepare(
+          `SELECT COALESCE(SUM(COALESCE(cost_usd, ?)), 0) AS spent FROM usage_event
+           WHERE purpose = 'background' AND created_at >= ? AND created_at < ?`,
+        )
+        .get(UNKNOWN_COST_USD, start.toISOString(), end.toISOString()) as { spent: number };
+      return row.spent >= this.#dailyCapUsd;
+    } catch {
+      // No ledger to check against: spend nothing.
+      return true;
+    }
+  }
+
+  /** The title job: the first exchange in, a cleaned title out, written only if the title is unchanged. */
+  #titleSpec(job: Extract<Job, { kind: 'title' }>): JobSpec {
+    const exchange = this.#firstExchange(job.threadId);
+    if (!exchange) throw new JobFailed('no-text');
+    const language = isMostlyArabic(exchange.user) ? 'Arabic' : 'English';
+    return {
+      prompt: titlePrompt(exchange.user, exchange.assistant),
+      instructions: titleInstructions(language),
+      maxOutputChars: MAX_OUTPUT_CHARS,
+      finish: (text) => {
+        const title = cleanTitle(text);
+        if (title === '') throw new JobFailed('empty');
+        const changed = this.#db
+          .prepare('UPDATE thread SET title = ? WHERE id = ? AND title = ?')
+          .run(title, job.threadId, job.expectedTitle);
+        if (Number(changed.changes) === 0) return;
+        try {
+          this.#onThreadTitle?.({ threadId: job.threadId, title });
+        } catch {
+          // A closed window must not fail the job.
+        }
+      },
+    };
+  }
+
+  /** The summary job (P2-B4): the budgeter's request in, its stored summary out. */
+  #summarySpec(job: Extract<Job, { kind: 'summary' }>): JobSpec {
+    const source = this.#summaries;
+    if (source === undefined) throw new JobFailed('no-source');
+    const request = source.summaryRequest(job.plan);
+    return {
+      prompt: request.prompt,
+      instructions: request.instructions,
+      maxOutputChars: MAX_SUMMARY_OUTPUT_CHARS,
+      finish: (text) => {
+        if (!source.applySummary(job.plan, text)) throw new JobFailed('not-stored');
+      },
+    };
+  }
+
+  async #execute(job: Job, signal: AbortSignal): Promise<void> {
+    const engine = this.#engine;
+    if (engine === null) return;
+    const spec = job.kind === 'title' ? this.#titleSpec(job) : this.#summarySpec(job);
+
+    const jobId = this.#newId();
+    const request: EngineRunRequest = {
+      runId: jobId,
+      // Its own one-shot session: never the thread's warm process or its prompt cache.
+      threadId: `background-${jobId}`,
+      prompt: this.#redactor.text(spec.prompt),
+      instructions: spec.instructions,
+    };
+
+    const timeout = new AbortController();
+    const timer = setTimeout(() => timeout.abort(), this.#jobTimeoutMs);
+    const jobSignal = AbortSignal.any([signal, timeout.signal]);
+    let text = '';
+    let status: 'completed' | 'cancelled' | null = null;
+    let expectedSeq = 0;
+    try {
+      for await (const raw of engine.start(request, jobSignal)) {
+        const parsed = parseEngineEvent(raw);
+        if (!parsed.ok || parsed.event.runId !== jobId || parsed.event.seq !== expectedSeq) {
+          throw new JobFailed('INVALID_OUTPUT');
+        }
+        expectedSeq += 1;
+        const event = parsed.event;
+        if (event.type === 'text_delta') {
+          if (text.length < spec.maxOutputChars) text += event.text.slice(0, spec.maxOutputChars - text.length);
+        } else if (event.type === 'usage') {
+          this.#recordUsage(event);
+        } else if (event.type === 'result') {
+          status = event.status;
+          break;
+        } else if (event.type === 'error') {
+          throw new JobFailed(event.code);
+        } else {
+          // Background jobs have no tools; anything else is a misbehaving engine.
+          throw new JobFailed('INVALID_OUTPUT');
+        }
+      }
+    } finally {
+      clearTimeout(timer);
+    }
+    if (this.#closed) return;
+    if (status === null) throw new JobFailed('no-result');
+    if (status === 'cancelled') throw new JobFailed(timeout.signal.aborted ? 'timeout' : 'cancelled');
+    spec.finish(text);
+  }
+
+  #recordUsage(event: {
+    inputTokens: number;
+    outputTokens: number;
+    cacheReadTokens?: number | undefined;
+    cacheWriteTokens?: number | undefined;
+    costUsd?: number | undefined;
+  }): void {
+    if (this.#closed || this.#engine === null) return;
+    this.#db
+      .prepare(
+        `INSERT INTO usage_event (id, run_id, bot_id, engine, model, source, input_tokens, output_tokens,
+           cache_read_tokens, cache_write_tokens, cost_usd, created_at, purpose)
+         VALUES (?, NULL, NULL, ?, ?, 'result', ?, ?, ?, ?, ?, ?, 'background')`,
+      )
+      .run(
+        this.#newId(),
+        this.#engine.id,
+        this.#model,
+        event.inputTokens,
+        event.outputTokens,
+        event.cacheReadTokens ?? 0,
+        event.cacheWriteTokens ?? 0,
+        event.costUsd ?? null,
+        this.#now().toISOString(),
+      );
+    try {
+      this.#onUsage?.();
+    } catch {
+      // The ledger's rollup must never fail the job.
+    }
+  }
+
+  /** The thread's first user message and the first reply, or null when either is missing. */
+  #firstExchange(threadId: string): { user: string; assistant: string } | null {
+    const first = (role: 'user' | 'assistant'): string | undefined =>
+      (
+        this.#db
+          .prepare(
+            "SELECT text FROM message WHERE thread_id = ? AND role = ? AND text != '' ORDER BY created_at, rowid LIMIT 1",
+          )
+          .get(threadId, role) as { text: string } | undefined
+      )?.text;
+    const user = first('user');
+    const assistant = first('assistant');
+    return user === undefined || assistant === undefined ? null : { user, assistant };
+  }
+}
+
+const ARABIC_LETTER = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFC]/gu;
+const LATIN_LETTER = /[A-Za-z]/g;
+
+/** True when the text has more Arabic letters than Latin ones. */
+export function isMostlyArabic(text: string): boolean {
+  const arabic = text.match(ARABIC_LETTER)?.length ?? 0;
+  const latin = text.match(LATIN_LETTER)?.length ?? 0;
+  return arabic > latin;
+}
+
+const cut = (text: string, max: number): string => Array.from(text).slice(0, max).join('');
+
+function titleInstructions(language: 'Arabic' | 'English'): string {
+  return (
+    `You write titles for chat threads. Reply with the title only, in ${language}: ` +
+    `at most ${TITLE_MAX_WORDS} words, plain text on one line, no quotes, no markdown, no final punctuation. ` +
+    'Do not answer or continue the conversation.'
+  );
+}
+
+function titlePrompt(user: string, assistant: string): string {
+  return (
+    'Write a title for this conversation.\n\n' +
+    `User: ${cut(user, TITLE_EXCERPT_CHARS)}\n\n` +
+    `Assistant: ${cut(assistant, TITLE_EXCERPT_CHARS)}`
+  );
+}
+
+const EDGE_PUNCTUATION = /^[\s.,;:!?\u060C\u061B\u2026\-\u2013\u2014'\u2018\u2019]+|[\s.,;:!?\u060C\u061B\u2026\-\u2013\u2014'\u2018\u2019]+$/gu;
+
+/** Model output → a plain one-line title of at most TITLE_MAX_WORDS words; '' when nothing is left. */
+export function cleanTitle(output: string): string {
+  const line = output
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .find((l) => l !== '');
+  if (line === undefined) return '';
+  const plain = line
+    .replace(/[*_`#>"\u201C\u201D\u00AB\u00BB[\]]/g, ' ')
+    .replace(/^\s*(title|العنوان)\s*[:\uFF1A]\s*/iu, '')
+    .replace(EDGE_PUNCTUATION, '');
+  const words = plain.split(/\s+/).filter((w) => w !== '');
+  return cut(words.slice(0, TITLE_MAX_WORDS).join(' '), TITLE_MAX_CHARS).replace(EDGE_PUNCTUATION, '');
+}

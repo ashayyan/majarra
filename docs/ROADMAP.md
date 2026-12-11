@@ -5,8 +5,57 @@ nothing here starts before Phase 1 exits, and nothing here changes a Phase 0–5
 Tasks live in docs/TASKS.md under "Roadmap phases 6–10". Sources are listed under each section; facts we could
 not confirm are marked *(unverified)*.
 
+**Update 2026-12-11:** competitor gap study in [`COMPETITORS.md`](./COMPETITORS.md) (reports in `research/competitors/`).
+Decisions D21–D24 (PLAN §9): language follows Windows, Apache-2.0, new Phase 1.5 "Speed core" before Phase 2, ACP adapter
+moves to Phase 3. R7 below maps every gap to a phase; R8 covers the open-source release and the landing page.
+
 Ground rules carried from PLAN.md: local-first, one owner per task, TDD, secrets only in main via `safeStorage`,
 never read vendor token files (AC5), ideas not copied code unless a licence clearly allows it, our own names and art.
+
+---
+
+## R0. North star: finish the job (D25, 2026-12-11)
+
+Majarra is not a chat bot. Ask it for a website and it builds the site, deploys it, finds a domain, asks you once to
+approve the purchase, buys it with the card you saved, points the domain at the site and reports back with the live
+link. The owner's words: "something that can get the job done, from 0 to 100%".
+
+**What "done" means for a bot run**
+
+1. **Plan, then work to the end.** A job becomes a checklist the person can see. The bot works through it, retries
+   what fails, switches approach when stuck, and only stops when every item is checked or it reaches a hard block.
+2. **Hard blocks are the only reason to stop.** A login only the person can do, a payment, a CAPTCHA, a choice that
+   changes the outcome, or a cap reached. The bot asks once, in the UI language, with everything prepared, and resumes
+   the moment it gets the answer (a routine, a phone notification or the app itself).
+3. **It proves it finished.** Every job ends with evidence: a live URL that loads, tests that pass, a file that
+   exists, a receipt. "I think it's done" is not done.
+
+**What it can reach**
+
+- **Engines (D26):** every major agent CLI the person already pays for, so the work runs on their own plan.
+- **Connections (R1):** a catalogue of apps through MCP (the official MCP registry plus vetted hosted servers), so
+  "connect your apps" is one click per app: GitHub, Google, Notion, Slack, Canva, Figma, Vercel, Cloudflare,
+  Stripe and the long tail. Target: 1,000+ connectable apps, with a quality tier for the ones we test.
+- **Design and build:** Canva and Figma through their official MCP servers / APIs; build and deploy through
+  Vercel, Netlify or Cloudflare APIs.
+- **Purchases:** domains first (registrar APIs), then other purchases the job needs.
+
+**Money rules (non-negotiable)**
+
+- The model never sees a card number. Cards are stored by a payment provider as a token (or an agentic-commerce
+  credential such as a network token); Majarra's main process holds only the token.
+- Every purchase is shown as an approval card: what, from whom, the exact price with tax, and why the job needs it.
+  The person approves each one. No standing "auto-buy" in v1 of this phase.
+- Hard caps per purchase, per day and per bot, set by the person; a purchase over a cap is refused, not asked.
+- Every purchase lands in the audit log (P4-B3) with the receipt.
+
+**How we know we're winning (D27)**
+
+A public benchmark, run in CI where it can be and on a real PC where it must: Majarra's own overhead per turn,
+tokens per finished task, and the share of jobs finished end to end, against the same engine run bare and inside
+T3 Code and Hermes Agent. We publish the numbers, including where we lose.
+
+Tasks: Phase 11 in TASKS.md. Research: docs/research/engines-2026-12.md (engines, finish-the-job patterns, payments).
 
 ---
 
@@ -76,7 +125,7 @@ for a small, isolated, clearly useful piece, with the MIT notice kept and Review
 |---|---|---|
 | Event-sourced run log + checkpoints ("Edit from here", rewind) | **Adopt** | `packages/core` orchestrator: append-only `run_event` table, replay to rebuild a thread; rewind = fork from event N (P7-B1) |
 | Claude via Agent SDK instead of raw `claude -p` | **Evaluate** | `packages/core/src/engines`: spike after P1-B2; keep CLI path if SDK needs anything we can't ship (P7-B2) |
-| Codex via app-server JSON-RPC, other agents via ACP | **Adopt** | Matches P3-B1; add an ACP adapter for the long tail (P7-B3) |
+| Codex via app-server JSON-RPC, other agents via ACP | **Adopt** | Matches P3-B1; ACP adapter for Grok Build and the long tail moved to Phase 3 (P3-B8, D24) |
 | Per-thread git worktree, per-turn diffs, commit/push/PR button | **Adopt (for coding bots)** | core: worktree manager; renderer: diff view (split/unified, LTR) (P7-B4, P7-F1) |
 | Permission modes: Supervised / Auto-accept edits / Auto / Full | **Adopt, safer default** | PolicyEngine presets; our default stays "ask" (Supervised), Full is opt-in per bot (P7-B5, P7-F2) |
 | Plan mode | **Adopt** | engine flag + plan card in renderer (P7-F2) |
@@ -98,6 +147,13 @@ also https://flaviocopes.com/t3-code and https://raw.githubusercontent.com/pingd
 ---
 
 ## R3. Hermes Agent (Nous Research) and Nous Portal
+
+**Update 2026-12-11 (Hermes 1.0 "Olympus", shipped 2026-12-08; full report research/competitors/hermes.md):** the desktop
+app now has named bots, 2–6-bot group chats with @mentions, Kanban and routines (our core idea); Windows computer use;
+a vault the model never sees; partial Arabic (1,837 strings untranslated). Claude only through Max "extra usage".
+Take: compaction that keeps an index of exact ids/paths/errors, pruned tool output on disk with a pointer, cache pings
+only when cheaper than a re-send, cheap-model room router (→ P1.5-B6, P2-B4, P9-B4). Their gaps: 16–30 KB fixed prompt per
+turn, room history bloat with a manual "compress" button, estimates only and no caps, "smart" mode lets a model auto-approve.
 
 **What it is:** MIT-licensed "self-improving AI agent" with a built-in learning loop; CLI/TUI, desktop app, web dashboard,
 native Windows installer [30]. Nous Portal is one account for Hermes Agent, an inference API (~200–300 models) and a
@@ -302,3 +358,33 @@ the math is ours. Nothing here is published before P10-Q1 (load test) and P10-Q2
 Sources: [74] https://openai.com/policies/sign-in-with-chatgpt-terms/ (read 2026-12-10, "Effective: November 4, 2026") ·
 [75] pricing brief from big boss, 2026-12-10 (Oracle, STC Cloud, payment fees; not re-checked by us) ·
 [76] Claude Code system requirements, docs.anthropic.com Claude Code setup page *(not re-checked)*
+
+---
+
+## R7. Competitor gaps → where we close them (from COMPETITORS.md, 2026-12-11)
+
+| Gap nobody fills well | Who fails it (evidence in research/competitors/) | Phase / task |
+|---|---|---|
+| Bots keep the conversation, warm engine, live token streaming | Our own code today; T3 cold-starts after 2 min idle; dots boot a VM (~2 min) | Phase 1.5 (P1.5-B1..B4) |
+| Speed measured and gated in CI | Nobody publishes latency numbers | P1.5-B5, P1.5-Q1 |
+| Zero tokens while idle | OpenClaw heartbeat, Grok re-sends 200K+/turn, dusk background passes on the user's plan | P1.5-B6 (small model off path), P5-B1 (event triggers, no LLM heartbeat), AC19 |
+| Lean prompt, tools on demand, compaction that keeps details | Hermes 16–30 KB fixed prompt; Codex compaction loses rules; dusk mounts all tools | P1.5-B4, P2-B4, P9-B4 |
+| Exact ledger with hard caps per bot, room and routine | All show estimates or nothing; Grok users report $1,500/week | P1-B5, P2-B5, P2-B7 (room + routine caps) |
+| Any subscription in one app | dots/ChatGPT, Grok Bot, Muse locked to own models; Hermes no Claude Pro | P3-B1..B8 |
+| Safe defaults, kill switch that really stops | dusk and T3 default to full access; OpenClaw ignored "stop"; Hermes AI auto-approve | P1-B6, P1-B7, P7-B5 (Supervised default) |
+| Native Windows control on the user's PC | dots/Grok/Muse act on a cloud VM; ChatGPT takes over the screen | Phase 4 |
+| Activity view of everything a bot did | dots has it; others partial | P4-F1 (extended to all bot actions) |
+| Safe skills (signed, verified before keep) | ClawHub had 341 malicious skills; Hermes saves skills that claimed false success | P8-B3, P8-B4 |
+| Light, signed Windows install, no account or telemetry | Hermes pulls Python+Node+FFmpeg; dusk needs an account, telemetry on; OpenClaw via WSL | P0-B8, P5-Q1, code signing (§10 PLAN) |
+| Messaging channels (WhatsApp, Telegram) | Grok Bot and dots only Slack/Teams | P8-B6 |
+| Open source with commercial use allowed | dusk noncommercial; dots/Grok/Muse closed | R8, P5-B5 |
+
+## R8. Open-source release and landing page (D22)
+
+- **Licence:** Apache-2.0 for the desktop app (`LICENSE`, `NOTICE`, third-party notices from R5). Cloud-tier service
+  code (Phase 10) lives in a separate private repo. Trademark note: the name "Majarra/مجرة" and the art are not
+  licensed for reuse.
+- **Release steps (P5-B5):** licence headers check in CI, CONTRIBUTING and SECURITY files, secret scan of full git history
+  before the repo goes public, signed release builds on GitHub Releases, issue templates.
+- **Landing page (after v1, P5-F3):** a static marketing site (not a web app for the bots): what it is, speed and cost
+  numbers from our own CI benchmarks, download button, the open-source link, and later cloud-tier pricing (after P10-Q1/Q2).

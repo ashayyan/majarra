@@ -1,4 +1,31 @@
+import type { Bot, BotDeleteResponse, BotListResponse } from './bot.js';
+import type { Room, RoomDeleteResponse, RoomListResponse } from './room.js';
+import type { AuditExportResponse, AuditListResponse } from './audit.js';
+import type {
+  ParseScheduleResponse,
+  PreviewScheduleResponse,
+  Routine,
+  RoutineDeleteResponse,
+  RoutineListResponse,
+  RoutineRunNowResponse,
+} from './routine.js';
 import type { EngineDetectResult } from './engine.js';
+import type { ApprovalListPendingResponse } from './approval.js';
+import type {
+  SecretDeleteResponse,
+  SecretHasResponse,
+  SecretListResponse,
+  SecretPutResponse,
+} from './secret.js';
+import type { LocaleResponse, OnboardingState } from './settings.js';
+import type {
+  MemoryAddResponse,
+  MemoryForgetResponse,
+  MemoryListResponse,
+  MemoryUpdateResponse,
+} from './memory.js';
+import type { ToolDetail, ToolSummary } from './tool.js';
+import type { UsageDailyResponse, UsageRunsResponse, UsageTodayResponse } from './usage.js';
 
 /** Response shapes for the thread.* IPC channels. Timestamps are ISO 8601 UTC. */
 export interface ThreadSummary {
@@ -6,6 +33,10 @@ export interface ThreadSummary {
   title: string;
   createdAt: string;
   updatedAt: string;
+  /** Set when the thread belongs to a bot (P2-B1); absent for a plain chat. */
+  botId?: string;
+  /** Set when the thread belongs to a room (P2-B2); absent otherwise. */
+  roomId?: string;
 }
 
 export type MessageRole = 'user' | 'assistant' | 'system' | 'tool';
@@ -16,10 +47,16 @@ export interface ThreadMessage {
   role: MessageRole;
   text: string;
   createdAt: string;
+  /** A reply's tool calls, oldest first (P1.5-F2): name, target and status only; tool.get has the input. */
+  tools?: ToolSummary[];
+  /** The bot that wrote an assistant message (P2-B2: who answered in a room); absent otherwise. */
+  botId?: string;
 }
 
 export interface ThreadDetail extends ThreadSummary {
   messages: ThreadMessage[];
+  /** Older messages exist before this page (P1.5-F2). Always false for a whole thread. */
+  hasMore: boolean;
 }
 
 
@@ -35,6 +72,26 @@ export interface ApprovalDecideResponse {
   decision: 'approved' | 'denied';
 }
 
+/** What run.reportPaint did: false when the run is unknown or its first paint was already stored. */
+export interface ReportPaintResponse {
+  recorded: boolean;
+}
+
+/** What engine.prewarm did: false when the engine has no warm process for the thread (none could be started). */
+export interface PrewarmResponse {
+  warmed: boolean;
+}
+
+/** What run.stopAll did: how many runs were live and are now cancelled (P1-B7). */
+export interface StopAllResponse {
+  stopped: number;
+}
+
+/** What run.cancel did: false when the thread had no running turn (P1-B7). */
+export interface CancelRunResponse {
+  cancelled: boolean;
+}
+
 /** What each channel's handler resolves to, so main and renderer agree on response shapes. */
 export interface IpcResponses {
   'app.ping': AppPingResponse;
@@ -44,4 +101,45 @@ export interface IpcResponses {
   'thread.get': ThreadDetail | null;
   'thread.send': ThreadMessage;
   'approval.decide': ApprovalDecideResponse;
+  'settings.getLocale': LocaleResponse;
+  'settings.setLocale': LocaleResponse;
+  'settings.getOnboarding': OnboardingState;
+  'settings.setOnboarding': OnboardingState;
+  'run.reportPaint': ReportPaintResponse;
+  'engine.prewarm': PrewarmResponse;
+  'approval.listPending': ApprovalListPendingResponse;
+  'run.stopAll': StopAllResponse;
+  'run.cancel': CancelRunResponse;
+  'tool.get': ToolDetail | null;
+  'secret.put': SecretPutResponse;
+  'secret.delete': SecretDeleteResponse;
+  'secret.list': SecretListResponse;
+  'secret.has': SecretHasResponse;
+  'usage.today': UsageTodayResponse;
+  'usage.runs': UsageRunsResponse;
+  'usage.daily': UsageDailyResponse;
+  'memory.list': MemoryListResponse;
+  'memory.add': MemoryAddResponse;
+  'memory.update': MemoryUpdateResponse;
+  'memory.forget': MemoryForgetResponse;
+  'bot.list': BotListResponse;
+  'bot.get': Bot | null;
+  'bot.create': Bot;
+  'bot.update': Bot;
+  'bot.delete': BotDeleteResponse;
+  'room.list': RoomListResponse;
+  'room.get': Room | null;
+  'room.create': Room;
+  'room.update': Room;
+  'room.delete': RoomDeleteResponse;
+  'audit.list': AuditListResponse;
+  'audit.export': AuditExportResponse;
+  'routine.list': RoutineListResponse;
+  'routine.get': Routine | null;
+  'routine.create': Routine;
+  'routine.update': Routine;
+  'routine.delete': RoutineDeleteResponse;
+  'routine.runNow': RoutineRunNowResponse;
+  'routine.parseSchedule': ParseScheduleResponse;
+  'routine.previewSchedule': PreviewScheduleResponse;
 }

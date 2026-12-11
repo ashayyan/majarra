@@ -1,9 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import { IPC_CHANNELS } from '@majarra/shared';
 import {
+  BotRuleError,
   BusyError,
   NotFoundError,
   NotImplementedError,
+  RoomRuleError,
+  RoutineRuleError,
+  SecretUnavailableError,
   createIpcDispatcher,
   registerIpcHandlers,
   type IpcHandlers,
@@ -26,10 +30,211 @@ function makeHandlers(): IpcHandlers {
     'thread.get': vi.fn(async () => null),
     'thread.send': vi.fn(async () => ({ id: THREAD, threadId: THREAD, role: 'user' as const, text: 'x', createdAt: AT })),
     'approval.decide': vi.fn(async (p: { approvalId: string }) => ({ approvalId: p.approvalId, decision: 'denied' as const })),
+    'settings.getLocale': vi.fn(async () => ({ locale: 'ar' as const })),
+    'settings.setLocale': vi.fn(async (p: { locale: 'ar' | 'en' }) => ({ locale: p.locale })),
+    'settings.getOnboarding': vi.fn(async () => ({ done: false, step: 'meet' as const })),
+    'settings.setOnboarding': vi.fn(async (p: { done: boolean; step: 'meet' | 'engine' | 'team' | 'message' }) => p),
+    'run.reportPaint': vi.fn(async () => ({ recorded: true })),
+    'engine.prewarm': vi.fn(async () => ({ warmed: true })),
+    'approval.listPending': vi.fn(async () => ({ approvals: [] })),
+    'run.stopAll': vi.fn(async () => ({ stopped: 0 })),
+    'run.cancel': vi.fn(async () => ({ cancelled: false })),
+    'tool.get': vi.fn(async () => null),
+    'secret.put': vi.fn(async () => ({ ok: true as const })),
+    'secret.delete': vi.fn(async () => ({ deleted: false })),
+    'secret.list': vi.fn(async () => ({ labels: [] })),
+    'secret.has': vi.fn(async () => ({ exists: false })),
+    'usage.today': vi.fn(async () => ({ tokens: 0, costUsd: 0, backgroundCostUsd: 0, capUsd: null })),
+    'usage.runs': vi.fn(async () => ({ runs: [] })),
+    'usage.daily': vi.fn(async () => ({ days: [] })),
+    'memory.list': vi.fn(async () => ({ facts: [] })),
+    'memory.add': vi.fn(async () => {
+      throw new Error('unused');
+    }),
+    'memory.update': vi.fn(async () => {
+      throw new Error('unused');
+    }),
+    'memory.forget': vi.fn(async () => ({ forgotten: false })),
+    'bot.list': vi.fn(async () => ({ bots: [] })),
+    'bot.get': vi.fn(async () => null),
+    'bot.create': vi.fn(async () => {
+      throw new BotRuleError('BOT_LIMIT');
+    }),
+    'bot.update': vi.fn(async () => {
+      throw new BotRuleError('BOT_NAME_TAKEN');
+    }),
+    'bot.delete': vi.fn(async () => ({ deleted: true as const, archived: false })),
+    'room.list': vi.fn(async () => ({ rooms: [] })),
+    'room.get': vi.fn(async () => null),
+    'room.create': vi.fn(async () => ({
+      id: THREAD,
+      name: 'Team',
+      memberIds: [THREAD],
+      leadBotId: THREAD,
+      capDaily: null,
+      createdAt: AT,
+      updatedAt: AT,
+    })),
+    'room.update': vi.fn(async () => {
+      throw new RoomRuleError('ROOM_LEAD_NOT_MEMBER');
+    }),
+    'room.delete': vi.fn(async () => ({ deleted: true as const, archived: true })),
+    'audit.list': vi.fn(async () => ({ events: [], hasMore: false })),
+    'audit.export': vi.fn(async () => ({ saved: true, count: 0 })),
+    'routine.list': vi.fn(async () => ({ routines: [] })),
+    'routine.get': vi.fn(async () => null),
+    'routine.create': vi.fn(async () => {
+      throw new RoutineRuleError('ROUTINE_LIMIT');
+    }),
+    'routine.update': vi.fn(async () => {
+      throw new NotFoundError();
+    }),
+    'routine.delete': vi.fn(async () => ({ deleted: true as const })),
+    'routine.runNow': vi.fn(async () => {
+      throw new BusyError();
+    }),
+    'routine.parseSchedule': vi.fn(async () => {
+      throw new RoutineRuleError('SCHEDULE_NOT_UNDERSTOOD');
+    }),
+    'routine.previewSchedule': vi.fn(async () => {
+      throw new RoutineRuleError('SCHEDULE_OUT_OF_RANGE');
+    }),
   };
 }
 
 describe('createIpcDispatcher', () => {
+  it('validates bot.* payloads and answers team rule codes (P2-B1)', async () => {
+    const handlers = makeHandlers();
+    const dispatch = createIpcDispatcher(handlers);
+    await expect(dispatch('bot.create', { name: 'x', avatar: 'sky' })).resolves.toEqual({
+      ok: false,
+      error: { code: 'BOT_LIMIT', message: 'A team has at most 8 bots' },
+    });
+    await expect(dispatch('bot.update', { botId: THREAD, name: 'y' })).resolves.toEqual({
+      ok: false,
+      error: { code: 'BOT_NAME_TAKEN', message: 'Another bot already has that name' },
+    });
+    for (const [channel, payload] of [
+      ['bot.create', { name: 'x', avatar: 'moon' }],
+      ['bot.create', { name: 'x', avatar: 'sky', engine: 'codex' }],
+      ['bot.update', { botId: THREAD }],
+      ['bot.get', { botId: 'bot-general' }],
+      ['bot.delete', { botId: THREAD, force: true }],
+      ['bot.list', { archived: true }],
+    ] as const) {
+      await expect(dispatch(channel, payload)).resolves.toMatchObject({ ok: false, error: { code: 'INVALID_PAYLOAD' } });
+    }
+    expect(handlers['bot.get']).not.toHaveBeenCalled();
+    expect(handlers['bot.delete']).not.toHaveBeenCalled();
+    expect(handlers['bot.list']).not.toHaveBeenCalled();
+  });
+
+  it('validates room.* payloads and answers room rule codes (P2-B2)', async () => {
+    const handlers = makeHandlers();
+    const dispatch = createIpcDispatcher(handlers);
+    await expect(dispatch('room.create', { name: 'Team', memberIds: [THREAD] })).resolves.toMatchObject({ ok: true });
+    await expect(dispatch('room.update', { roomId: THREAD, leadBotId: THREAD })).resolves.toEqual({
+      ok: false,
+      error: { code: 'ROOM_LEAD_NOT_MEMBER', message: 'The lead must be a member of the room' },
+    });
+    for (const [channel, payload] of [
+      ['room.create', { name: 'Team', memberIds: [] }],
+      ['room.create', { name: 'Team', memberIds: [THREAD], leadBotId: '9f2504e0-4f89-41d3-9a0c-0305e82c3301' }],
+      ['room.update', { roomId: THREAD }],
+      ['room.get', { roomId: 'room-1' }],
+      ['room.delete', { roomId: THREAD, force: true }],
+      ['room.list', { archived: true }],
+    ] as const) {
+      await expect(dispatch(channel, payload)).resolves.toMatchObject({ ok: false, error: { code: 'INVALID_PAYLOAD' } });
+    }
+    expect(handlers['room.get']).not.toHaveBeenCalled();
+    expect(handlers['room.delete']).not.toHaveBeenCalled();
+    expect(handlers['room.list']).not.toHaveBeenCalled();
+  });
+
+  it('validates audit.list payloads before the log is read (P4-B3)', async () => {
+    const handlers = makeHandlers();
+    const dispatch = createIpcDispatcher(handlers);
+    await expect(dispatch('audit.list', { limit: 20 })).resolves.toEqual({ ok: true, data: { events: [], hasMore: false } });
+    for (const payload of [{}, { limit: 0 }, { limit: 500 }, { limit: 5, before: 0 }, { limit: 5, kind: 'tool_call' }]) {
+      await expect(dispatch('audit.list', payload)).resolves.toMatchObject({ ok: false, error: { code: 'INVALID_PAYLOAD' } });
+    }
+    expect(handlers['audit.list']).toHaveBeenCalledTimes(1);
+  });
+
+  it('validates audit.list filters and audit.export windows before main reads or saves (P4-F1)', async () => {
+    const handlers = makeHandlers();
+    const dispatch = createIpcDispatcher(handlers);
+    await expect(dispatch('audit.list', { limit: 20, kinds: ['tool_call'], botId: 'b1' })).resolves.toMatchObject({ ok: true });
+    await expect(dispatch('audit.export', { from: 1, through: 3, kinds: ['secret_put'] })).resolves.toEqual({
+      ok: true,
+      data: { saved: true, count: 0 },
+    });
+    for (const payload of [{ limit: 5, kinds: [] }, { limit: 5, kinds: ['x'] }, { limit: 5, botId: '' }]) {
+      await expect(dispatch('audit.list', payload)).resolves.toMatchObject({ ok: false, error: { code: 'INVALID_PAYLOAD' } });
+    }
+    for (const payload of [{}, { from: 3, through: 1 }, { from: 1, through: 2, path: 'C:\\x.json' }, { from: 1, through: 2, json: '{}' }]) {
+      await expect(dispatch('audit.export', payload)).resolves.toMatchObject({ ok: false, error: { code: 'INVALID_PAYLOAD' } });
+    }
+    expect(handlers['audit.list']).toHaveBeenCalledTimes(1);
+    expect(handlers['audit.export']).toHaveBeenCalledTimes(1);
+  });
+
+  it('validates routine.* payloads and maps routine refusals to codes (P5-B1)', async () => {
+    const handlers = makeHandlers();
+    const dispatch = createIpcDispatcher(handlers);
+    const ROUTINE = '0d6c1b2a-3f40-4a51-8b62-7c8d9e0f1c01';
+    await expect(dispatch('routine.list', {})).resolves.toEqual({ ok: true, data: { routines: [] } });
+    await expect(
+      dispatch('routine.create', { name: 'x', botId: THREAD, prompt: 'p', schedule: { kind: 'interval', minutes: 30 } }),
+    ).resolves.toMatchObject({ ok: false, error: { code: 'ROUTINE_LIMIT' } });
+    await expect(dispatch('routine.update', { routineId: ROUTINE, enabled: false })).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'NOT_FOUND' },
+    });
+    await expect(dispatch('routine.runNow', { routineId: ROUTINE })).resolves.toMatchObject({ ok: false, error: { code: 'BUSY' } });
+    await expect(dispatch('routine.parseSchedule', { text: 'whenever' })).resolves.toEqual({
+      ok: false,
+      error: { code: 'SCHEDULE_NOT_UNDERSTOOD', message: 'The schedule was not understood' },
+    });
+    await expect(dispatch('routine.previewSchedule', { schedule: { kind: 'interval', minutes: 2 } })).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'SCHEDULE_OUT_OF_RANGE' },
+    });
+    for (const [channel, payload] of [
+      ['routine.get', {}],
+      ['routine.create', { name: 'x', prompt: 'p', schedule: { kind: 'interval', minutes: 30 } }],
+      ['routine.create', { name: 'x', botId: THREAD, prompt: 'p', schedule: { kind: 'cron', expr: '99 * * * *' } }],
+      ['routine.parseSchedule', { text: '' }],
+      ['routine.previewSchedule', { schedule: { kind: 'cron', expr: 'x'.repeat(101) } }],
+      ['routine.previewSchedule', { schedule: { kind: 'interval', minutes: 1.5 } }],
+      ['routine.previewSchedule', { schedule: { kind: 'once', at: 'tomorrow' } }],
+      ['routine.previewSchedule', { schedule: { kind: 'cron', expr: '0 9 * * *' }, timezone: 'Mars/Olympus' }],
+      ['routine.runNow', { routineId: ROUTINE, now: true }],
+    ] as const) {
+      await expect(dispatch(channel, payload)).resolves.toMatchObject({ ok: false, error: { code: 'INVALID_PAYLOAD' } });
+    }
+    expect(handlers['routine.get']).not.toHaveBeenCalled();
+  });
+
+  it('validates usage.* payloads before the ledger sees them (P1-B5)', async () => {
+    const handlers = makeHandlers();
+    const dispatch = createIpcDispatcher(handlers);
+    await expect(dispatch('usage.daily', { days: 7 })).resolves.toEqual({ ok: true, data: { days: [] } });
+    expect(handlers['usage.daily']).toHaveBeenCalledWith({ days: 7 });
+    for (const [channel, payload] of [
+      ['usage.daily', { days: 91 }],
+      ['usage.daily', { days: 0 }],
+      ['usage.runs', { threadId: 'nope' }],
+      ['usage.today', { all: true }],
+    ] as const) {
+      await expect(dispatch(channel, payload)).resolves.toMatchObject({ ok: false, error: { code: 'INVALID_PAYLOAD' } });
+    }
+    expect(handlers['usage.runs']).not.toHaveBeenCalled();
+    expect(handlers['usage.today']).not.toHaveBeenCalled();
+    expect(handlers['usage.daily']).toHaveBeenCalledTimes(1);
+  });
+
   it('runs the handler with the validated payload', async () => {
     const handlers = makeHandlers();
     const dispatch = createIpcDispatcher(handlers);
@@ -56,6 +261,31 @@ describe('createIpcDispatcher', () => {
     const res = await dispatch('thread.send', { threadId: THREAD, text: 'hi', extra: 1 });
     expect(res).toMatchObject({ ok: false, error: { code: 'INVALID_PAYLOAD' } });
     expect(handlers['thread.send']).not.toHaveBeenCalled();
+  });
+
+  it('never saves an onboarding state off the strict shape (P5-F2)', async () => {
+    const handlers = makeHandlers();
+    const dispatch = createIpcDispatcher(handlers);
+    for (const payload of [{ done: true }, { done: true, step: 'tour' }, { done: 1, step: 'meet' }, { done: true, step: 'meet', x: 1 }]) {
+      const res = await dispatch('settings.setOnboarding', payload);
+      expect(res).toMatchObject({ ok: false, error: { code: 'INVALID_PAYLOAD' } });
+    }
+    expect(handlers['settings.setOnboarding']).not.toHaveBeenCalled();
+    await expect(dispatch('settings.setOnboarding', { done: true, step: 'team' })).resolves.toEqual({
+      ok: true,
+      data: { done: true, step: 'team' },
+    });
+  });
+
+  it('never saves an unknown locale or one with extra fields', async () => {
+    const handlers = makeHandlers();
+    const dispatch = createIpcDispatcher(handlers);
+    for (const payload of [{ locale: 'fr' }, { locale: 'en', dir: 'ltr' }, {}]) {
+      const res = await dispatch('settings.setLocale', payload);
+      expect(res).toMatchObject({ ok: false, error: { code: 'INVALID_PAYLOAD' } });
+    }
+    expect(handlers['settings.setLocale']).not.toHaveBeenCalled();
+    await expect(dispatch('settings.setLocale', { locale: 'en' })).resolves.toEqual({ ok: true, data: { locale: 'en' } });
   });
 
   it('turns a handler crash into INTERNAL without leaking its message', async () => {
@@ -91,6 +321,31 @@ describe('createIpcDispatcher', () => {
     const res = await createIpcDispatcher(handlers)('thread.send', { threadId: id, text: 'hi' });
     expect(res).toEqual({ ok: false, error: { code: 'NOT_FOUND', message: 'Not found' } });
     expect(JSON.stringify(res)).not.toContain(id);
+  });
+
+  it('reports SECRET_STORE_UNAVAILABLE when OS encryption is missing (P0-B5)', async () => {
+    const handlers = makeHandlers();
+    handlers['secret.put'] = vi.fn(async () => {
+      throw new SecretUnavailableError();
+    });
+    const onError = vi.fn();
+    const res = await createIpcDispatcher(handlers, { onError })('secret.put', { label: 'openai', value: 'sk-1' });
+    expect(res).toEqual({
+      ok: false,
+      error: { code: 'SECRET_STORE_UNAVAILABLE', message: 'Secure storage is not available on this device' },
+    });
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it('never echoes or hands on a secret.put value it rejects (P0-B5)', async () => {
+    const handlers = makeHandlers();
+    const onError = vi.fn();
+    const value = 'sk-live-NEVER-ECHO';
+    const res = await createIpcDispatcher(handlers, { onError })('secret.put', { label: 'BAD', value });
+    expect(res).toMatchObject({ ok: false, error: { code: 'INVALID_PAYLOAD' } });
+    expect(JSON.stringify(res)).not.toContain(value);
+    expect(handlers['secret.put']).not.toHaveBeenCalled();
+    expect(onError).not.toHaveBeenCalled();
   });
 
   it('reports BUSY when the thread already has a live run', async () => {

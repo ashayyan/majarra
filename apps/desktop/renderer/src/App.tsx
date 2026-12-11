@@ -1,69 +1,473 @@
-import { useState } from 'react';
-import { useT } from './i18n';
-import { Suhail } from './Suhail';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useLocale, useSetLocale, useT } from './i18n';
+import { Starfield, Suhail } from './sprites';
 import { useTheme } from './theme';
-import type { MajarraBridge } from './bridge';
-import { KpiNumber } from './KpiNumber';
+import type { BotSummary, MajarraBridge, RoomSummary, RoutineFired, RoutineSummary, ThreadSummary } from './bridge';
+import { EMPTY_GALAXY, fillTemplate, type BotView, type GalaxyView, type RoomView } from './galaxy/model';
+import { GalaxyRail, type RoutineView } from './shell/GalaxyRail';
+import { Topbar } from './shell/Topbar';
+import { useShellLayout } from './shell/useShellLayout';
+import { useTodayUsage } from './shell/useTodayUsage';
 import { ThreadList } from './ThreadList';
 import { ChatView } from './chat/ChatView';
 import { EngineGate } from './engines/EngineGate';
+import type { KeyAction } from './keymap/keymap';
+import { focusComposer, threadScope, useKeymap } from './keymap/useKeymap';
+import { CommandPalette } from './palette/CommandPalette';
+import { appCommands } from './palette/appCommands';
+import { createRunPanelStore, RunPanel } from './runpanel/RunPanel';
+import { MemoryPanel } from './memory/MemoryPanel';
+import { UsageScreen } from './usage/UsageScreen';
+import { LogbookScreen } from './logbook/LogbookScreen';
+
+/** What the main column shows: the conversation, or the usage screen (P1-F3) or logbook (P4-F1) over it. */
+type MainView = 'chat' | 'usage' | 'logbook';
+import { BotEditor, type BotEditorDone } from './bots/BotEditor';
+import { useBots } from './bots/useBots';
+import { RoomEditor, type RoomEditorDone } from './rooms/RoomEditor';
+import { useRooms } from './rooms/useRooms';
+import type { Speaker } from './rooms/RoomSky';
+import type { RoomChat } from './chat/ChatView';
+import { Onboarding } from './onboarding/Onboarding';
+import { useOnboarding } from './onboarding/useOnboarding';
+import { GalaxyHome } from './galaxy/GalaxyHome';
+import { useSkyLive } from './galaxy/useSkyLive';
+import { useBotSpend } from './galaxy/useBotSpend';
+import type { MessageKey } from './i18n';
+import { RoutineEditor, type RoutineEditorDone } from './routines/RoutineEditor';
+import { RoutineNotices } from './routines/RoutineNotices';
+import { useRoutines } from './routines/useRoutines';
+import type { Token } from './sprites/art';
 
 interface OpenChat {
   /** Bumped when the person opens another thread or a new chat, so the view starts fresh. */
   view: number;
   threadId: string | null;
   title?: string;
+  /** Opened from the keyboard or the palette: put the cursor in its composer once it shows. */
+  focusComposer?: boolean;
+  /** P2-F2: a new chat with this bot; its first prompt creates the thread with the bot's id. */
+  bot?: { id: string; name: string };
+  /** P2-F2: a room's thread, or a new chat in the room (its first prompt creates the thread with the roomId). */
+  roomId?: string;
+  /** P5-F2: text the new composer starts with (the welcome's starter suggestion). */
+  draft?: string;
+  /** P2-F1: opened as the galaxy (palette): focus goes to the sky, not the composer. */
+  focusGalaxy?: boolean;
 }
 
-/** bridge: window.majarra inside Electron; null on a plain Vite page. */
-export function App({ bridge = null }: { bridge?: MajarraBridge | null }) {
+interface AppProps {
+  /** window.majarra inside Electron; null on a plain Vite page. */
+  bridge?: MajarraBridge | null;
+  /**
+   * Rooms, today's usage and (until bot.list answers) bots. With the app bridge the rail shows the
+   * bots bot.list gives (P2-F2), taking only their run state from here; the dev page passes SAMPLE_GALAXY.
+   */
+  galaxy?: GalaxyView;
+  /** Kill switch from the header button, the palette and Ctrl+Shift+. Default: run.stopAll. */
+  onStopAll?: () => void;
+  /**
+   * Esc in the thread: cancel the running turn of this thread (null: a new chat not yet sent).
+   * Default: run.cancel for that thread.
+   */
+  onCancelRun?: (threadId: string | null) => void;
+}
+
+/**
+ * Kill switch (P1-B7). Main stops every run and process; each running reply then ends with its
+ * own `result: cancelled` event, which the chat shows. No toast: the stopped replies say it.
+ * A failed call changes nothing on screen and is never thrown.
+ */
+const stopAllVia = (bridge: MajarraBridge | null) => () => {
+  if (bridge) void bridge.invoke('run.stopAll', {}).catch(() => undefined);
+};
+const cancelRunVia = (bridge: MajarraBridge | null) => (threadId: string | null) => {
+  if (bridge && threadId) void bridge.invoke('run.cancel', { threadId }).catch(() => undefined);
+};
+
+export function App({
+  bridge = null,
+  galaxy = EMPTY_GALAXY,
+  onStopAll = stopAllVia(bridge),
+  onCancelRun = cancelRunVia(bridge),
+}: AppProps) {
   const t = useT();
+  const locale = useLocale();
+  const setLocale = useSetLocale();
   const [theme, toggleTheme] = useTheme();
+  const layout = useShellLayout();
   const [chat, setChat] = useState<OpenChat>({ view: 0, threadId: null });
   const [reloadKey, setReloadKey] = useState(0);
   const refreshList = () => setReloadKey((n) => n + 1);
+  const [threads, setThreads] = useState<readonly ThreadSummary[]>([]);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  // P2-F3: what Majarra remembers. Needs the app bridge (memory lives in main).
+  const [memoryOpen, setMemoryOpen] = useState(false);
+  const openMemory = bridge ? () => setMemoryOpen(true) : undefined;
+  // P2-F2: bots from main (bot.list) and the editor sheet; null bot = a new one.
+  const botsState = useBots(bridge);
+  const [editor, setEditor] = useState<{ bot: BotSummary | null } | null>(null);
+  const [botStatus, setBotStatus] = useState('');
+  const liveBots = bridge ? botsState.bots : null;
+  // P2-F1: who is working or waiting, live from run.event; the galaxy prop still lends the dev page's demo states.
+  const sky = useSkyLive(bridge, threads);
+  const railBots: readonly BotView[] = useMemo(
+    () =>
+      liveBots
+        ? liveBots.map((b) => ({
+            id: b.id,
+            name: b.name,
+            color: b.avatar,
+            state: sky.states.get(b.id) ?? galaxy.bots.find((g) => g.id === b.id)?.state ?? 'idle',
+          }))
+        : galaxy.bots,
+    [liveBots, sky.states, galaxy.bots],
+  );
+  const openEditor = (bot: BotSummary | null) => {
+    setBotStatus('');
+    setEditor({ bot });
+  };
+  const chatWithBot = (bot: BotSummary) =>
+    setChat((c) => ({ view: c.view + 1, threadId: null, bot: { id: bot.id, name: bot.name }, focusComposer: true }));
+  const botDone = (done: BotEditorDone) => {
+    botsState.reload();
+    // A bot's name, planet or delete changes the rooms it sits in.
+    reloadRooms();
+    switch (done.kind) {
+      case 'created':
+        setBotStatus(fillTemplate(t('botCreated'), { name: done.bot.name }));
+        break;
+      case 'saved':
+        setBotStatus(fillTemplate(t('botSaved'), { name: done.bot.name }));
+        // A new chat with it not sent yet shows the new name.
+        setChat((c) => (c.bot?.id === done.bot.id ? { ...c, bot: { id: done.bot.id, name: done.bot.name } } : c));
+        break;
+      case 'deleted':
+        setBotStatus(fillTemplate(t(done.archived ? 'botDeleted' : 'botRemoved'), { name: done.bot.name }));
+        // A new chat with it not sent yet can no longer be created: start a plain one.
+        setChat((c) => (c.bot?.id === done.bot.id && !c.threadId ? { view: c.view + 1, threadId: null } : c));
+        refreshList();
+        refocusAdd.current = true;
+        break;
+      case 'gone':
+        setBotStatus(t('botGone'));
+        break;
+    }
+  };
+  const findBot = (id: string) => liveBots?.find((b) => b.id === id);
+
+  // P2-F2: rooms from main (room.list) and the room editor; null room = a new one.
+  const { rooms: roomList, reload: reloadRooms } = useRooms(bridge);
+  const liveRooms = bridge ? roomList : null;
+  const [roomEditor, setRoomEditor] = useState<{ room: RoomSummary | null } | null>(null);
+  const [roomStatus, setRoomStatus] = useState('');
+  const railRooms: readonly RoomView[] = liveRooms
+    ? liveRooms.map((r) => ({ id: r.id, name: r.name, botIds: r.memberIds }))
+    : galaxy.rooms;
+  const findRoom = (id: string) => liveRooms?.find((r) => r.id === id);
+  const speakers: readonly Speaker[] = useMemo(
+    () => (liveBots ?? []).map((b) => ({ id: b.id, name: b.name, avatar: b.avatar })),
+    [liveBots],
+  );
+  const openRoomEditor = (room: RoomSummary | null) => {
+    setRoomStatus('');
+    setRoomEditor({ room });
+  };
+  const chatInRoom = (room: RoomSummary) => {
+    setView('chat');
+    setChat((c) => ({ view: c.view + 1, threadId: null, roomId: room.id, focusComposer: true }));
+  };
+  /** The open chat's room as ChatView shows it; an archived room still labels who spoke. */
+  const openRoomId = chat.roomId;
+  const openRoom = useMemo((): RoomChat | undefined => {
+    if (!openRoomId) return undefined;
+    const room = roomList?.find((r) => r.id === openRoomId);
+    if (!room) return { id: openRoomId, name: '', members: [], leadId: null };
+    const members = room.memberIds.flatMap((id) => speakers.filter((s) => s.id === id));
+    return { id: room.id, name: room.name, members, leadId: room.leadBotId };
+  }, [openRoomId, roomList, speakers]);
+  const roomDone = (done: RoomEditorDone) => {
+    reloadRooms();
+    switch (done.kind) {
+      case 'created':
+        setRoomStatus(fillTemplate(t('roomCreated'), { name: done.room.name }));
+        break;
+      case 'saved':
+        setRoomStatus(fillTemplate(t('roomSaved'), { name: done.room.name }));
+        break;
+      case 'deleted':
+        setRoomStatus(fillTemplate(t(done.archived ? 'roomDeleted' : 'roomRemoved'), { name: done.room.name }));
+        // A new chat in it not sent yet can no longer be created: start a plain one.
+        setChat((c) => (c.roomId === done.room.id && !c.threadId ? { view: c.view + 1, threadId: null } : c));
+        refreshList();
+        refocusRoomAdd.current = true;
+        break;
+      case 'gone':
+        setRoomStatus(t('roomGone'));
+        break;
+    }
+  };
+  const refocusRoomAdd = useRef(false);
+  useEffect(() => {
+    if (!refocusRoomAdd.current) return;
+    refocusRoomAdd.current = false;
+    if (document.activeElement === document.body) document.querySelector<HTMLElement>('[data-room-add]')?.focus();
+  }, [liveRooms]);
+  // P5-F4: routines from main (routine.list) and the routine editor; null routine = a new one.
+  const { routines: routineList, reload: reloadRoutines } = useRoutines(bridge);
+  const routinesShown = bridge !== null && liveBots !== null && liveRooms !== null;
+  const liveRoutines = useMemo(() => (routinesShown ? (routineList ?? []) : null), [routinesShown, routineList]);
+  const [routineEditor, setRoutineEditor] = useState<{ routine: RoutineSummary | null } | null>(null);
+  const [routineStatus, setRoutineStatus] = useState('');
+  const railRoutines: readonly RoutineView[] = useMemo(
+    () =>
+      (liveRoutines ?? []).map((r): RoutineView => {
+        const bot = r.botId ? liveBots?.find((b) => b.id === r.botId) : undefined;
+        const room = r.roomId ? liveRooms?.find((x) => x.id === r.roomId) : undefined;
+        const stars = room?.memberIds.flatMap((id) => (liveBots ?? []).filter((b) => b.id === id)).map((b): Token => `var(--art-${b.avatar})`);
+        return {
+          id: r.id,
+          name: r.name,
+          enabled: r.enabled,
+          target: bot ? { kind: 'bot', color: bot.avatar } : room ? { kind: 'room', colors: stars ?? [] } : { kind: 'none' },
+          targetName: bot?.name ?? room?.name ?? null,
+          nextRunAt: r.nextRunAt,
+          lastStatus: r.lastStatus,
+        };
+      }),
+    [liveRoutines, liveBots, liveRooms],
+  );
+  const openRoutineEditor = (routine: RoutineSummary | null) => {
+    setRoutineStatus('');
+    setRoutineEditor({ routine });
+  };
+  const findRoutine = (id: string) => liveRoutines?.find((r) => r.id === id);
+  const routineDone = (done: RoutineEditorDone) => {
+    reloadRoutines();
+    switch (done.kind) {
+      case 'created':
+        setRoutineStatus(fillTemplate(t('routineCreated'), { name: done.routine.name }));
+        break;
+      case 'saved':
+        setRoutineStatus(fillTemplate(t('routineSaved'), { name: done.routine.name }));
+        break;
+      case 'deleted':
+        setRoutineStatus(fillTemplate(t('routineDeleted'), { name: done.routine.name }));
+        refocusRoutineAdd.current = true;
+        break;
+      case 'gone':
+        setRoutineStatus(t('routineGone'));
+        break;
+    }
+  };
+  const refocusRoutineAdd = useRef(false);
+  useEffect(() => {
+    if (!refocusRoutineAdd.current) return;
+    refocusRoutineAdd.current = false;
+    if (document.activeElement === document.body) document.querySelector<HTMLElement>('[data-routine-add]')?.focus();
+  }, [routineList]);
+  /** AC10: Open on a routine's notice shows the thread that firing used. */
+  const openFired = (fired: RoutineFired) => {
+    if (!fired.threadId) return;
+    const roomId = (routineList ?? []).find((r) => r.id === fired.routineId)?.roomId ?? null;
+    setView('chat');
+    setChat((c) => ({ view: c.view + 1, threadId: fired.threadId, title: fired.name, focusComposer: true, ...(roomId && { roomId }) }));
+    refreshList();
+  };
+
+  // After a delete the rail re-renders; if the New bot button focus went to was replaced (the
+  // last bot left: the empty state's button takes its place), focus the new one.
+  const refocusAdd = useRef(false);
+  useEffect(() => {
+    if (!refocusAdd.current) return;
+    refocusAdd.current = false;
+    if (document.activeElement === document.body) document.querySelector<HTMLElement>('[data-bot-add]')?.focus();
+  }, [liveBots]);
+
+  // P5-F2: the first-run welcome, once per profile (main keeps the state), reopened from the palette.
+  const onboarding = useOnboarding(bridge);
+  const finishOnboarding = (starter: string) => {
+    onboarding.finish();
+    setView('chat');
+    setChat((c) => ({ view: c.view + 1, threadId: null, focusComposer: true, draft: starter }));
+  };
+
+  // P1-B5: today's ledger totals from main, live; the galaxy's numbers until main answers.
+  const today = useTodayUsage(bridge, galaxy.today);
+  // UX-4: the open thread's run, as ChatView derived it. One store for the app's life.
+  const [runPanel] = useState(createRunPanelStore);
+  // P1-F3: the usage screen covers the chat without unmounting it, so a reply keeps streaming.
+  const [view, setView] = useState<MainView>('chat');
+  const openUsage = bridge ? () => setView('usage') : undefined;
+  // P4-F1: the logbook (audit log) covers the chat the same way; from the palette or the run panel.
+  const openLogbook = bridge ? () => setView('logbook') : undefined;
+  // Back from the usage screen or logbook: the cursor goes to the message box once the chat shows again.
+  const [usageClosed, setUsageClosed] = useState(0);
+  const closeUsage = () => {
+    setView('chat');
+    setUsageClosed((n) => n + 1);
+  };
+  useEffect(() => {
+    if (usageClosed > 0) focusComposer();
+  }, [usageClosed]);
+
+  // A thread opened or a chat started from the keyboard puts the cursor in the new composer,
+  // once the chat view for it is on screen.
+  useEffect(() => {
+    if (chat.focusComposer) focusComposer();
+  }, [chat.view, chat.focusComposer]);
+  useEffect(() => {
+    if (chat.focusGalaxy) document.querySelector<HTMLElement>('.galaxy-list [tabindex="0"]')?.focus();
+  }, [chat.view, chat.focusGalaxy]);
+
+  // P2-F1: the galaxy is home: a plain new chat with nothing sent shows it above the composer.
+  const atHome = bridge !== null && view === 'chat' && !chat.threadId && !chat.bot && !chat.roomId;
+  const spend = useBotSpend(atHome ? bridge : null, threads);
+  const [greeting] = useState<MessageKey>(() =>
+    new Date().getHours() < 12 ? 'galaxyHomeMorning' : 'galaxyHomeEvening',
+  );
+  const openGalaxy = () => {
+    setView('chat');
+    setChat((c) => ({ view: c.view + 1, threadId: null, focusGalaxy: true }));
+  };
+
+  const openThread = (thread: ThreadSummary) => {
+    setView('chat');
+    setChat((c) => ({
+      view: c.view + 1,
+      threadId: thread.id,
+      title: thread.title,
+      focusComposer: true,
+      ...(thread.roomId && { roomId: thread.roomId }),
+    }));
+  };
+  const newChat = () => {
+    setView('chat');
+    setChat((c) => ({ view: c.view + 1, threadId: null, focusComposer: true }));
+  };
+
+  useKeymap((action: KeyAction) => {
+    switch (action.type) {
+      case 'palette':
+        setPaletteOpen(true);
+        return true;
+      case 'stopAll':
+        onStopAll();
+        return true;
+      case 'newChat':
+        if (!bridge) return false;
+        newChat();
+        return true;
+      case 'thread': {
+        const thread = bridge ? threads[action.index] : undefined;
+        if (!thread) return false;
+        openThread(thread);
+        return true;
+      }
+      case 'cancelRun':
+        onCancelRun(chat.threadId);
+        return true;
+    }
+  });
 
   return (
-    <div className="shell">
-      <header className="topbar">
-        <div className="brand">
-          <Suhail size={30} />
-          <h1 className="brand-name">
-            {t('appName')}
-            <span className="wordmark" lang="en" dir="ltr">
-              {t('wordmark')}
-            </span>
-          </h1>
-        </div>
-        <button
-          type="button"
-          className="btn btn-ghost"
-          aria-pressed={theme === 'light'}
-          onClick={toggleTheme}
-        >
-          {t('lightMode')}
-        </button>
-      </header>
+    <div className={`shell shell--${layout}`} data-view={view}>
+      <div className="sky" aria-hidden="true">
+        <Starfield scale={4} />
+      </div>
 
-      <aside className="sidebar">
-        <nav aria-label={t('botsNav')} className="card">
-          <h2 className="section-title">{t('botsNav')}</h2>
-          <p className="muted">{t('noBotsYet')}</p>
-        </nav>
-        <KpiNumber label={t('messagesToday')} value={0} />
+      <Topbar
+        today={today}
+        theme={theme}
+        onToggleTheme={toggleTheme}
+        onStopAll={onStopAll}
+        paletteOpen={paletteOpen}
+        onOpenPalette={() => setPaletteOpen(true)}
+        {...(openUsage ? { onOpenUsage: openUsage } : {})}
+        usageOpen={view === 'usage'}
+      />
+
+      <GalaxyRail
+        bots={railBots}
+        rooms={railRooms}
+        memoryOpen={memoryOpen}
+        {...(openMemory ? { onOpenMemory: openMemory } : {})}
+        {...(liveBots
+          ? {
+              botActions: {
+                onAdd: () => openEditor(null),
+                onEdit: (id: string) => {
+                  const bot = findBot(id);
+                  if (bot) openEditor(bot);
+                },
+                onChat: (id: string) => {
+                  const bot = findBot(id);
+                  if (bot) chatWithBot(bot);
+                },
+                status: botStatus,
+                open: editor ? (editor.bot?.id ?? 'new') : null,
+              },
+            }
+          : {})}
+        {...(liveRooms && liveBots
+          ? {
+              roomActions: {
+                onAdd: () => openRoomEditor(null),
+                onEdit: (id: string) => {
+                  const room = findRoom(id);
+                  if (room) openRoomEditor(room);
+                },
+                onChat: (id: string) => {
+                  const room = findRoom(id);
+                  if (room) chatInRoom(room);
+                },
+                status: roomStatus,
+                open: roomEditor ? (roomEditor.room?.id ?? 'new') : null,
+              },
+            }
+          : {})}
+        {...(liveRoutines
+          ? {
+              routines: railRoutines,
+              routineActions: {
+                onAdd: () => openRoutineEditor(null),
+                onEdit: (id: string) => {
+                  const routine = findRoutine(id);
+                  if (routine) openRoutineEditor(routine);
+                },
+                status: routineStatus,
+                open: routineEditor ? (routineEditor.routine?.id ?? 'new') : null,
+              },
+            }
+          : {})}
+      >
         <ThreadList
           bridge={bridge}
           selectedId={chat.threadId}
           reloadKey={reloadKey}
+          onLoaded={setThreads}
           onSelect={
             bridge
-              ? (thread) => setChat((c) => ({ view: c.view + 1, threadId: thread.id, title: thread.title }))
+              ? (thread) => {
+                  setView('chat');
+                  setChat((c) => ({
+                    view: c.view + 1,
+                    threadId: thread.id,
+                    title: thread.title,
+                    ...(thread.roomId && { roomId: thread.roomId }),
+                  }));
+                }
               : undefined
           }
         />
-      </aside>
+      </GalaxyRail>
 
-      <main className="content">
+      {/* Esc cancels a run only while the thread is on screen; on the usage screen or logbook it goes back. */}
+      <main className="content" data-view={view} {...(view === 'chat' ? threadScope : {})}>
+        {bridge && view === 'usage' && <UsageScreen bridge={bridge} today={today} onClose={closeUsage} />}
+        {bridge && view === 'logbook' && (
+          <LogbookScreen bridge={bridge} bots={liveBots} rooms={liveRooms} threads={threads} onClose={closeUsage} />
+        )}
         {bridge && <EngineGate bridge={bridge} />}
         {bridge ? (
           <ChatView
@@ -78,29 +482,162 @@ export function App({ bridge = null }: { bridge?: MajarraBridge | null }) {
             }}
             onActivity={refreshList}
             onNewChat={() => setChat((c) => ({ view: c.view + 1, threadId: null }))}
+            onRunSnapshot={runPanel.set}
+            bot={chat.threadId ? undefined : chat.bot}
+            room={openRoom}
+            speakers={speakers}
+            initialDraft={chat.draft}
+            home={
+              atHome
+                ? {
+                    title: t('galaxyHomeTitle'),
+                    body: (
+                      <GalaxyHome
+                        greeting={t(greeting)}
+                        bots={railBots}
+                        rooms={railRooms}
+                        threads={threads}
+                        handoffs={sky.handoffs}
+                        spend={spend}
+                        onOpenMemory={openMemory}
+                        memoryOpen={memoryOpen}
+                        onOpenThread={openThread}
+                        onChatBot={(id) => {
+                          const bot = findBot(id);
+                          if (bot) chatWithBot(bot);
+                        }}
+                        onEditBot={(id) => {
+                          const bot = findBot(id);
+                          if (bot) openEditor(bot);
+                        }}
+                        onChatRoom={(id) => {
+                          const room = findRoom(id);
+                          if (room) chatInRoom(room);
+                        }}
+                        onAddBot={liveBots ? () => openEditor(null) : undefined}
+                      />
+                    ),
+                  }
+                : undefined
+            }
           />
         ) : (
           <section className="card empty" aria-labelledby="empty-title">
-            <Suhail size={60} />
+            <Suhail scale={4} />
             <h2 id="empty-title" className="title">
               {t('noBotsYet')}
             </h2>
             <p className="sand">{t('noBotsHint')}</p>
-            <button
-              type="button"
-              className="btn btn-primary"
-              aria-disabled="true"
-              aria-describedby="add-bot-soon"
-            >
+            {/* No app bridge, no bots: they live in main. Say where to add them instead. */}
+            <button type="button" className="btn btn-primary" aria-disabled="true" aria-describedby="add-bot-app">
               {t('addFirstBot')}
             </button>
-            <p id="add-bot-soon" className="muted small">
-              {t('addBotSoon')}
+            <p id="add-bot-app" className="muted small">
+              {t('botsNeedApp')}
             </p>
             <p className="muted small">{t('suhailGreeting')}</p>
           </section>
         )}
       </main>
+
+      {/* Run panel / Activity view (UX-4): side panel, folding panel or drawer by window width. */}
+      <div className="run-slot" data-slot="run-panel">
+        <RunPanel store={runPanel} layout={layout} onStop={onCancelRun} {...(openLogbook ? { onOpenLogbook: openLogbook } : {})} />
+      </div>
+
+      {paletteOpen && (
+        <CommandPalette
+          onClose={() => setPaletteOpen(false)}
+          commands={appCommands({
+            locale,
+            theme,
+            threads: bridge ? threads : [],
+            canChat: bridge !== null,
+            newChat,
+            focusComposer,
+            openThread,
+            toggleTheme,
+            setLocale,
+            stopAll: onStopAll,
+            ...(bridge ? { openGalaxy } : {}),
+            ...(openMemory ? { openMemory } : {}),
+            ...(openUsage ? { openUsage } : {}),
+            ...(openLogbook ? { openLogbook } : {}),
+            ...(bridge ? { showWelcome: onboarding.reopen } : {}),
+            ...(liveBots ? { bots: { list: liveBots, newBot: () => openEditor(null), edit: openEditor, chat: chatWithBot } } : {}),
+            ...(liveRooms && liveBots
+              ? { rooms: { list: liveRooms, newRoom: () => openRoomEditor(null), edit: openRoomEditor, chat: chatInRoom } }
+              : {}),
+            ...(liveRoutines
+              ? { routines: { list: liveRoutines, newRoutine: () => openRoutineEditor(null), edit: openRoutineEditor } }
+              : {}),
+          })}
+        />
+      )}
+
+      {bridge && onboarding.open && (
+        <Onboarding
+          bridge={bridge}
+          step={onboarding.open}
+          onStep={onboarding.go}
+          onSkip={onboarding.finish}
+          onFinish={finishOnboarding}
+          bots={liveBots}
+          onRename={openEditor}
+          {...(openMemory ? { onOpenMemory: openMemory } : {})}
+          covered={memoryOpen || editor !== null}
+        />
+      )}
+
+      {bridge && memoryOpen && <MemoryPanel bridge={bridge} onClose={() => setMemoryOpen(false)} />}
+
+      {bridge && liveBots && editor && (
+        <BotEditor
+          bridge={bridge}
+          bot={editor.bot}
+          bots={liveBots}
+          onDone={botDone}
+          onClose={() => setEditor(null)}
+          onNewChat={chatWithBot}
+        />
+      )}
+
+      {bridge && liveBots && roomEditor && (
+        <RoomEditor
+          bridge={bridge}
+          room={roomEditor.room}
+          bots={liveBots}
+          onDone={roomDone}
+          onClose={() => setRoomEditor(null)}
+          onNewChat={chatInRoom}
+        />
+      )}
+
+      {bridge && liveBots && liveRooms && routineEditor && (
+        <RoutineEditor
+          bridge={bridge}
+          routine={routineEditor.routine}
+          bots={liveBots}
+          rooms={liveRooms}
+          onDone={routineDone}
+          onClose={() => setRoutineEditor(null)}
+          onRan={() => {
+            reloadRoutines();
+            refreshList();
+          }}
+        />
+      )}
+
+      {bridge && (
+        <RoutineNotices
+          bridge={bridge}
+          onOpen={openFired}
+          onFired={() => {
+            reloadRoutines();
+            refreshList();
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -8,10 +8,27 @@ import {
   type EngineEventBody,
   type EngineInput,
 } from '@majarra/shared';
-import { CANCEL_DEADLINE_MS, EngineInputError, type EngineAdapter, type EngineRunRequest } from '../types.js';
+import {
+  CANCEL_DEADLINE_MS,
+  EngineInputError,
+  type EngineAdapter,
+  type EngineRunRequest,
+  type EngineWarmRequest,
+} from '../types.js';
+import { buildRecoveryPrompt } from '../recovery-prompt.js';
+import { hasExited, killTree, waitForExit } from '../process-tree.js';
+import type { TelemetryLease, TelemetrySink } from '../../telemetry/otlp-receiver.js';
 import { buildClaudeArgs } from './claude-args.js';
+import { claudeTelemetryEnv } from './claude-telemetry.js';
 import { detectClaudeCli } from './detect-claude.js';
 import { ClaudeStreamMapper, type PendingApproval } from './stream-mapper.js';
+
+/** Timer source for idle close and LRU order; tests inject a manual clock. */
+export interface SessionClock {
+  now(): number;
+  setTimeout(fn: () => void, ms: number): unknown;
+  clearTimeout(handle: unknown): void;
+}
 
 export interface ClaudeAdapterOptions {
   /** Path to the `claude` executable. Never a .cmd/.bat shim: those need a shell. */
@@ -22,23 +39,62 @@ export interface ClaudeAdapterOptions {
   readonly mcpConfig: string;
   readonly tools: readonly string[];
   readonly model?: string;
+  /**
+   * `--max-budget-usd`. The CLI checks it against its running total for the process, so on a warm
+   * process it caps the whole session, not one turn. Per-turn and per-thread caps are enforced by
+   * our own ledger (P2-B5, P2-B7), not by this flag.
+   */
   readonly maxBudgetUsd?: number;
   readonly cwd?: string;
   /** Extra environment for the child, on top of process.env. */
   readonly env?: Readonly<Record<string, string>>;
+  /** Default: the system clock. */
+  readonly clock?: SessionClock;
+  /**
+   * Loopback OTLP receiver (P0-B6). Each process gets a lease of its own: its endpoint and token
+   * go into that process's environment only, and its metrics go to the run it is serving.
+   */
+  readonly telemetry?: TelemetrySink;
 }
 
-/** How long to wait for the CLI to exit on its own after its result, before killing it. */
+/** A warm session with no turn for this long is closed (ADR 0001 §5). */
+export const IDLE_CLOSE_MS = 10 * 60_000;
+/** At most this many warm sessions; opening one more closes the least recently used idle one. */
+export const MAX_WARM_SESSIONS = 4;
+
+/**
+ * Longest a prewarm waits for the CLI to show it has loaded (its first stdout line) before it
+ * settles anyway. The process keeps starting in the background; the next turn simply uses it.
+ */
+export const PREWARM_READY_MS = 5_000;
+
+/** How long a closed session's CLI gets to exit on its own after stdin closes, before it is killed. */
 const EXIT_GRACE_MS = 2_000;
-/** Part of CANCEL_DEADLINE_MS spent waiting for the killed tree to exit. */
-const KILL_WAIT_MS = CANCEL_DEADLINE_MS - 150;
+/** After the CLI exits, how long its stdout may take to drain (a grandchild can hold it open). */
+const STDOUT_DRAIN_MS = 250;
+/** Part of CANCEL_DEADLINE_MS spent waiting for the CLI to end the turn after an interrupt. */
+const INTERRUPT_WAIT_MS = 400;
+/** Part of CANCEL_DEADLINE_MS spent waiting for a killed tree to exit. */
+const KILL_WAIT_MS = CANCEL_DEADLINE_MS - INTERRUPT_WAIT_MS - 150;
 const DENY_MESSAGE = 'Denied by the user in Majarra.';
+const CANCEL_DENY_MESSAGE = 'Cancelled by the user in Majarra.';
+
+const systemClock: SessionClock = {
+  now: () => Date.now(),
+  setTimeout: (fn, ms) => {
+    const timer = setTimeout(fn, ms);
+    timer.unref();
+    return timer;
+  },
+  clearTimeout: (handle) => clearTimeout(handle as NodeJS.Timeout),
+};
 
 type Item =
   | { readonly kind: 'line'; readonly line: string }
   | { readonly kind: 'exit'; readonly code: number | null }
-  | { readonly kind: 'spawn_error' }
-  | { readonly kind: 'abort' };
+  | { readonly kind: 'spawn_error'; readonly started: boolean }
+  | { readonly kind: 'abort' }
+  | { readonly kind: 'interrupt_timeout' };
 
 /** Unbounded single-consumer queue fed by child process callbacks. */
 class Inbox {
@@ -60,9 +116,52 @@ class Inbox {
   }
 }
 
-interface RunState {
-  readonly child: ChildProcessWithoutNullStreams;
+/** One user message and its stream, from the write to stdin until the CLI's `result` line. */
+interface Turn {
+  readonly runId: string;
+  readonly inbox: Inbox;
   waiting: PendingApproval | null;
+}
+
+/** One warm `claude` process serving one thread's turns, one at a time (ADR 0001). */
+interface Session {
+  readonly threadId: string;
+  readonly child: ChildProcessWithoutNullStreams;
+  /** argv, including injected role text: everything that shapes the prompt prefix. */
+  readonly fingerprint: string;
+  /**
+   * Settles once the CLI printed its first line (it has loaded), or ended. Claude Code prints
+   * `system/init` only after the first user message, so this is the earliest honest "ready".
+   */
+  readonly loaded: Promise<void>;
+  turn: Turn | null;
+  /** Turns started on this process. The first one carries the recovery block (ADR 0001 §6). */
+  turns: number;
+  lastUsed: number;
+  idleTimer: unknown;
+  /** Set once the process exited or we started closing it; it takes no more turns. */
+  closed: boolean;
+  /** Set when we close it on purpose (kill switch, idle, eviction, config change), not a crash. */
+  closing: boolean;
+  /**
+   * The CLI's `total_cost_usd` after its last turn. The CLI reports a running total per process,
+   * so the next turn's cost is its total minus this; a new process starts at 0.
+   */
+  costBaselineUsd: number;
+  /** This process's OTel token (P0-B6); revoked once the process is gone. */
+  readonly lease: TelemetryLease | null;
+}
+
+/** A new process's first user message: the caller's context block (P2-B4), else quoted history. */
+function firstMessage(request: EngineRunRequest): string {
+  if (request.recoveryPrompt) {
+    try {
+      return request.recoveryPrompt(request.prompt);
+    } catch {
+      // Fall through to the plain recovery block.
+    }
+  }
+  return buildRecoveryPrompt(request.history ?? [], request.prompt);
 }
 
 const isShellShim = (command: string): boolean => /\.(cmd|bat)$/i.test(command);
@@ -71,39 +170,37 @@ function writeLine(child: ChildProcessWithoutNullStreams, value: unknown): void 
   if (child.stdin.writable) child.stdin.write(`${JSON.stringify(value)}\n`);
 }
 
-/** Kill the CLI and everything it started (shell commands, MCP servers). */
-function killTree(child: ChildProcessWithoutNullStreams): void {
-  const pid = child.pid;
-  if (pid === undefined || child.exitCode !== null || child.signalCode !== null) return;
-  if (process.platform === 'win32') {
-    const killer = spawn('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
-    killer.on('error', () => child.kill());
-    return;
-  }
+/** The CLI's system/init line: the process is up and has read its config. */
+function isInitLine(line: string): boolean {
   try {
-    process.kill(-pid, 'SIGKILL');
+    const msg: unknown = JSON.parse(line);
+    if (typeof msg !== 'object' || msg === null) return false;
+    const m = msg as Record<string, unknown>;
+    return m['type'] === 'system' && m['subtype'] === 'init';
   } catch {
-    child.kill('SIGKILL');
+    return false;
   }
 }
 
-function waitForExit(child: ChildProcessWithoutNullStreams, ms: number): Promise<void> {
-  if (child.exitCode !== null || child.signalCode !== null) return Promise.resolve();
-  return new Promise((resolve) => {
-    const timer = setTimeout(done, ms);
-    child.once('exit', done);
-    function done(): void {
-      clearTimeout(timer);
-      child.off('exit', done);
-      resolve();
-    }
-  });
+function lineType(line: string): unknown {
+  try {
+    const msg: unknown = JSON.parse(line);
+    return typeof msg === 'object' && msg !== null ? (msg as Record<string, unknown>)['type'] : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /**
- * Claude Code adapter (P1-B2). Runs the user's own signed-in `claude` CLI headless over
- * stream-json on stdio and maps its stream to engine events. It never reads the CLI's
+ * Claude Code adapter (P1-B2, P1.5-B1). Runs the user's own signed-in `claude` CLI headless
+ * over stream-json on stdio and maps its stream to engine events. It never reads the CLI's
  * config or credential files; sign-in stays entirely inside the CLI.
+ *
+ * Warm sessions (ADR 0001): one long-lived process per thread. Each run is one turn: a
+ * stream-json user message in, events out until the `result` line; the process then waits for
+ * the thread's next message. Cancel sends the stream-json `interrupt` control request and kills
+ * the tree only if no `result` follows in time. A new process for a thread with history gets a
+ * bounded "conversation so far" block before the new text (we keep --no-session-persistence).
  *
  * Approvals: with `--permission-prompt-tool stdio` the CLI sends a `can_use_tool` control
  * request and waits; send() answers it with a `control_response` (allow or deny).
@@ -111,18 +208,17 @@ function waitForExit(child: ChildProcessWithoutNullStreams, ms: number): Promise
 export class ClaudeAdapter implements EngineAdapter {
   readonly id = 'claude';
   readonly #options: ClaudeAdapterOptions;
-  readonly #args: readonly string[];
-  readonly #runs = new Map<string, RunState>();
+  readonly #clock: SessionClock;
+  readonly #runs = new Map<string, { readonly session: Session; readonly turn: Turn }>();
+  readonly #sessions = new Map<string, Session>();
+  /** Sessions we closed (stdin EOF) whose process has not exited yet; closeAll kills these too. */
+  readonly #closing = new Set<Session>();
 
   constructor(options: ClaudeAdapterOptions) {
     this.#options = options;
-    const { mcpConfig, tools, model, maxBudgetUsd } = options;
-    this.#args = buildClaudeArgs({
-      mcpConfig,
-      tools,
-      ...(model !== undefined && { model }),
-      ...(maxBudgetUsd !== undefined && { maxBudgetUsd }),
-    });
+    this.#clock = options.clock ?? systemClock;
+    // Validate the configuration now rather than on the first turn.
+    this.#argv(undefined, undefined, false);
   }
 
   detect(): Promise<EngineDetectResult> {
@@ -137,35 +233,265 @@ export class ClaudeAdapter implements EngineAdapter {
   send(runId: string, input: EngineInput): Promise<void> {
     const parsed = engineInputSchema.safeParse(input);
     if (!parsed.success) return Promise.reject(new EngineInputError('INVALID_INPUT', 'Invalid engine input'));
-    const state = this.#runs.get(runId);
-    if (!state) return Promise.reject(new EngineInputError('UNKNOWN_RUN', 'No live run with that id'));
+    const live = this.#runs.get(runId);
+    if (!live) return Promise.reject(new EngineInputError('UNKNOWN_RUN', 'No live run with that id'));
     const msg = parsed.data;
     if (msg.type !== 'approval_decision') {
       return Promise.reject(new EngineInputError('UNSUPPORTED', 'Claude runs accept approval decisions only'));
     }
-    const waiting = state.waiting;
+    const { turn, session } = live;
+    const waiting = turn.waiting;
     if (!waiting || waiting.approvalId !== msg.approvalId) {
       return Promise.reject(new EngineInputError('NOT_WAITING', 'The run is not waiting for that approval'));
     }
-    state.waiting = null;
+    turn.waiting = null;
     const response =
       msg.decision === 'approve'
         ? { behavior: 'allow', updatedInput: waiting.input }
         : { behavior: 'deny', message: DENY_MESSAGE };
-    writeLine(state.child, {
+    writeLine(session.child, {
       type: 'control_response',
       response: { subtype: 'success', request_id: waiting.approvalId, response },
     });
     return Promise.resolve();
   }
 
+  /** Kill switch / app quit: kill every session's process tree. Running turns end as cancelled. */
+  async closeAll(): Promise<void> {
+    const sessions = [...this.#sessions.values(), ...this.#closing];
+    this.#sessions.clear();
+    this.#closing.clear();
+    for (const session of sessions) {
+      session.closing = true;
+      this.#markClosed(session);
+      killTree(session.child);
+    }
+    await Promise.all(sessions.map((s) => waitForExit(s.child, KILL_WAIT_MS)));
+  }
+
+  /**
+   * Pre-warm (P1.5-B4, ADR 0001 §7): start the thread's process with the config its next turn
+   * will use, without writing anything to its stdin. Claude Code (2.1.345, checked by hand)
+   * prints `system/init` only after the first user message arrives, and the only other way to
+   * get it early would be a prompt, which costs tokens and pollutes history. So this resolves
+   * once the CLI has loaded (its first stdout line, at ~340 ms on Linux) rather than on init;
+   * MCP connect and init still happen when the first turn arrives. The process counts toward
+   * MAX_WARM_SESSIONS (evicting the least recently used idle one, never a busy one) and closes
+   * after IDLE_CLOSE_MS if no turn comes.
+   */
+  async prewarm(request: EngineWarmRequest): Promise<boolean> {
+    if (isShellShim(this.#options.command)) return false;
+    const { threadId } = request;
+    const argv = this.#argv(request.instructions, request.model, request.askEveryTool === true);
+    const fingerprint = JSON.stringify(argv);
+    let session = this.#sessions.get(threadId);
+    if (session && !session.closed) {
+      // A running turn is never disturbed; a different config waits for that turn's end.
+      if (session.turn) return session.fingerprint === fingerprint;
+      if (session.fingerprint !== fingerprint) {
+        this.#close(session);
+        session = undefined;
+      }
+    } else {
+      session = undefined;
+    }
+    if (session) {
+      // About to be used: keep it off the LRU end and give it a full idle window.
+      session.lastUsed = this.#clock.now();
+      this.#armIdle(session);
+    } else {
+      if (!this.#makeRoom()) return false;
+      session = this.#spawn(threadId, argv, fingerprint);
+      this.#armIdle(session);
+    }
+    let timer: NodeJS.Timeout | undefined;
+    await Promise.race([
+      session.loaded,
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, PREWARM_READY_MS);
+        timer.unref();
+      }),
+    ]);
+    clearTimeout(timer);
+    return !session.closed;
+  }
+
   #env(): NodeJS.ProcessEnv {
     return { ...process.env, ...this.#options.env };
   }
 
-  async *#run(request: EngineRunRequest, signal: AbortSignal): AsyncGenerator<EngineEvent> {
-    const { runId } = request;
+  /** A turn's own model (a bot's, P2-B1) wins over the adapter default. */
+  #argv(instructions: string | undefined, turnModel: string | undefined, askEveryTool: boolean): string[] {
+    const { mcpConfig, tools, maxBudgetUsd } = this.#options;
+    const model = turnModel ?? this.#options.model;
+    return buildClaudeArgs({
+      mcpConfig,
+      tools,
+      // ask_always (P2-B8): "ask" rules for every tool, so reads in the working folder prompt too.
+      ...(askEveryTool && { askTools: tools }),
+      ...(model !== undefined && { model }),
+      ...(maxBudgetUsd !== undefined && { maxBudgetUsd }),
+      ...(instructions !== undefined && { appendSystemPrompt: instructions }),
+    });
+  }
+
+  #spawn(threadId: string, argv: readonly string[], fingerprint: string): Session {
+    const { command, commandPrefixArgs = [], cwd, telemetry } = this.#options;
+    const lease = telemetry?.lease() ?? null;
+    let child: ChildProcessWithoutNullStreams;
+    try {
+      child = spawn(command, [...commandPrefixArgs, ...argv], {
+        stdio: ['pipe', 'pipe', 'pipe'],
+        shell: false,
+        windowsHide: true,
+        // Own process group on POSIX so cancel can kill the whole tree; Windows uses taskkill /T.
+        detached: process.platform !== 'win32',
+        env: lease ? { ...this.#env(), ...claudeTelemetryEnv(lease) } : this.#env(),
+        ...(cwd !== undefined && { cwd }),
+      });
+    } catch (error) {
+      lease?.revoke();
+      throw error;
+    }
+    let markLoaded = (): void => undefined;
+    const loaded = new Promise<void>((resolve) => (markLoaded = resolve));
+    const session: Session = {
+      threadId,
+      child,
+      fingerprint,
+      loaded,
+      turn: null,
+      turns: 0,
+      lastUsed: this.#clock.now(),
+      idleTimer: null,
+      closed: false,
+      closing: false,
+      costBaselineUsd: 0,
+      lease,
+    };
+    // Process events go to whichever turn is running; between turns there is no one to tell.
+    let started = false;
+    child.once('spawn', () => (started = true));
+    child.on('error', () => {
+      markLoaded();
+      // Never started: no exit will follow, so the token goes now.
+      if (!started) lease?.revoke();
+      // A running turn reports it and drops the session; a prewarmed one is dropped here.
+      if (session.turn) session.turn.inbox.push({ kind: 'spawn_error', started });
+      else this.#drop(session);
+    });
+    // Death is `exit`, not `close`: something the CLI started can keep stdout open long after
+    // the CLI is gone, and `close` waits for that. `close` only says stdout has drained.
+    let drained = false;
+    let exited = false;
+    let drainTimer: NodeJS.Timeout | undefined;
+    /** Tell the running turn once the CLI has exited and its stdout drained (or stopped waiting). */
+    const reportExit = (): void => {
+      if (!exited) return;
+      exited = false;
+      clearTimeout(drainTimer);
+      session.turn?.inbox.push({ kind: 'exit', code: child.exitCode });
+    };
+    child.on('exit', () => {
+      markLoaded();
+      // The CLI flushes its last export before it exits; nothing more may come with this token.
+      lease?.revoke();
+      this.#drop(session);
+      this.#closing.delete(session);
+      // Whatever it started dies with it, so nothing holds stdout open.
+      killTree(child);
+      exited = true;
+      // Lines written just before the exit may still be in the pipe: let them reach the turn first.
+      if (drained) reportExit();
+      else drainTimer = setTimeout(reportExit, STDOUT_DRAIN_MS);
+    });
+    child.on('close', () => {
+      drained = true;
+      reportExit();
+    });
+    child.stdin.on('error', () => undefined);
+    // stderr may carry account details; drain it and never surface it.
+    child.stderr.resume();
+    createInterface({ input: child.stdout, crlfDelay: Infinity }).on('line', (line) => {
+      markLoaded();
+      // Lines before the first turn (the CLI's own state lines, no init) have no one to go to.
+      if (line.trim().length > 0) session.turn?.inbox.push({ kind: 'line', line });
+    });
+    this.#sessions.set(threadId, session);
+    return session;
+  }
+
+  /** Forget a session: it takes no more turns and its idle timer stops. Does not touch the process. */
+  #drop(session: Session): void {
+    this.#markClosed(session);
+    if (this.#sessions.get(session.threadId) === session) this.#sessions.delete(session.threadId);
+  }
+
+  #markClosed(session: Session): void {
+    session.closed = true;
+    if (session.idleTimer !== null) this.#clock.clearTimeout(session.idleTimer);
+    session.idleTimer = null;
+  }
+
+  /** Close an idle session: stdin EOF ends the CLI; kill it if it lingers. */
+  #close(session: Session): void {
+    session.closing = true;
+    this.#drop(session);
+    const { child } = session;
+    child.stdin.end();
+    if (hasExited(child)) return;
+    this.#closing.add(session);
+    const timer = setTimeout(() => killTree(child), EXIT_GRACE_MS);
+    timer.unref();
+    child.once('exit', () => clearTimeout(timer));
+  }
+
+  /**
+   * Before opening a session: at the cap, close the least recently used idle one (never a busy
+   * one). False when every session is busy, so the new one would go over the cap.
+   */
+  #makeRoom(): boolean {
+    if (this.#sessions.size < MAX_WARM_SESSIONS) return true;
+    let oldest: Session | null = null;
+    for (const s of this.#sessions.values()) {
+      if (s.turn === null && (oldest === null || s.lastUsed < oldest.lastUsed)) oldest = s;
+    }
+    if (!oldest) return false;
+    this.#close(oldest);
+    return true;
+  }
+
+  /** (Re)start the idle timer of a session with no turn running. */
+  #armIdle(session: Session): void {
+    if (session.idleTimer !== null) this.#clock.clearTimeout(session.idleTimer);
+    session.idleTimer = this.#clock.setTimeout(() => {
+      session.idleTimer = null;
+      if (session.turn === null && !session.closed) this.#close(session);
+    }, IDLE_CLOSE_MS);
+  }
+
+  /** The turn is over; a kept session waits for the next one, with the idle timer running. */
+  #release(session: Session, keep: boolean): void {
+    session.turn = null;
+    session.lastUsed = this.#clock.now();
+    if (!keep || session.closed) {
+      this.#drop(session);
+      killTree(session.child);
+      return;
+    }
+    this.#armIdle(session);
+  }
+
+  /**
+   * `retried`: this is the one retry of a turn whose reused process died before printing anything
+   * for it. No output means the CLI ran nothing for the turn (a tool call is printed before it
+   * runs), so starting over on a fresh process cannot repeat work.
+   */
+  async *#run(request: EngineRunRequest, signal: AbortSignal, retried = false): AsyncGenerator<EngineEvent> {
+    const { runId, threadId } = request;
     if (this.#runs.has(runId)) throw new EngineInputError('DUPLICATE_RUN', 'A run with that id is live');
+    let existing = this.#sessions.get(threadId);
+    if (existing?.turn) throw new EngineInputError('BUSY', 'A turn is already running on that thread');
     let seq = 0;
     const stamp = (body: EngineEventBody): EngineEvent => {
       const parsed = parseEngineEvent({ ...body, runId, seq });
@@ -180,8 +506,7 @@ export class ClaudeAdapter implements EngineAdapter {
       yield stamp({ type: 'result', status: 'cancelled' });
       return;
     }
-    const { command, commandPrefixArgs = [], cwd } = this.#options;
-    if (isShellShim(command)) {
+    if (isShellShim(this.#options.command)) {
       yield stamp({
         type: 'error',
         code: 'ENGINE_CRASHED',
@@ -191,58 +516,126 @@ export class ClaudeAdapter implements EngineAdapter {
       return;
     }
 
-    const child = spawn(command, [...commandPrefixArgs, ...this.#args], {
-      stdio: ['pipe', 'pipe', 'pipe'],
-      shell: false,
-      windowsHide: true,
-      // Own process group on POSIX so cancel can kill the whole tree; Windows uses taskkill /T.
-      detached: process.platform !== 'win32',
-      env: this.#env(),
-      ...(cwd !== undefined && { cwd }),
-    });
-    const state: RunState = { child, waiting: null };
-    this.#runs.set(runId, state);
+    const argv = this.#argv(request.instructions, request.model, request.askEveryTool === true);
+    const fingerprint = JSON.stringify(argv);
+    if (existing && (existing.closed || existing.fingerprint !== fingerprint)) {
+      this.#close(existing);
+      existing = undefined;
+    }
+    let session: Session;
+    if (existing) {
+      session = existing;
+    } else {
+      this.#makeRoom();
+      session = this.#spawn(threadId, argv, fingerprint);
+      request.onTiming?.('spawn');
+    }
+    // A process that has seen nothing of this thread yet (new, or prewarmed) is rebuilt from our
+    // own history. The block is this process's first user message, so it becomes fixed history:
+    // it never touches argv or the system prompt, and later turns leave it byte-identical.
+    const content = session.turns === 0 ? firstMessage(request) : request.prompt;
+    session.turns += 1;
+    // OTel datapoints from this process now belong to this run, until its next turn starts.
+    session.lease?.setRun(runId);
+    if (session.idleTimer !== null) this.#clock.clearTimeout(session.idleTimer);
+    session.idleTimer = null;
+    const turn: Turn = { runId, inbox: new Inbox(), waiting: null };
+    session.turn = turn;
+    session.lastUsed = this.#clock.now();
+    this.#runs.set(runId, { session, turn });
+    const { child } = session;
 
-    const inbox = new Inbox();
-    const onAbort = (): void => inbox.push({ kind: 'abort' });
+    const onAbort = (): void => turn.inbox.push({ kind: 'abort' });
     signal.addEventListener('abort', onAbort, { once: true });
-    child.on('error', () => inbox.push({ kind: 'spawn_error' }));
-    child.on('close', (code) => inbox.push({ kind: 'exit', code }));
-    child.stdin.on('error', () => undefined);
-    // stderr may carry account details; drain it and never surface it.
-    child.stderr.resume();
-    createInterface({ input: child.stdout, crlfDelay: Infinity }).on('line', (line) => {
-      if (line.trim().length > 0) inbox.push({ kind: 'line', line });
-    });
+    let interruptTimer: NodeJS.Timeout | undefined;
+    let released = false;
+    /** End this turn before its terminal event goes out, so the thread is free once it is seen. */
+    const release = (keep: boolean): void => {
+      if (released) return;
+      released = true;
+      signal.removeEventListener('abort', onAbort);
+      clearTimeout(interruptTimer);
+      this.#runs.delete(runId);
+      if (session.turn === turn) this.#release(session, keep);
+    };
 
-    writeLine(child, { type: 'user', message: { role: 'user', content: request.prompt } });
+    writeLine(child, { type: 'user', message: { role: 'user', content } });
 
-    const mapper = new ClaudeStreamMapper();
-    let finished = false;
+    const mapper = new ClaudeStreamMapper({ costBaselineUsd: session.costBaselineUsd });
+    let cancelling = false;
+    // Speed telemetry (P1.5-B5): only the turn that started the process reports its init. A turn
+    // on a prewarmed process reports neither spawn nor init: both were paid off the critical path.
+    let awaitingInit = existing === undefined;
+    /** Whether the CLI printed anything for this turn: until it does, nothing has run. */
+    let sawOutput = false;
     try {
       for (;;) {
-        const item = await inbox.next();
+        const item = await turn.inbox.next();
         if (item.kind === 'abort') {
-          state.waiting = null;
-          killTree(child);
+          if (cancelling) continue;
+          cancelling = true;
+          // A pending permission prompt is denied first, so the tool never runs.
+          if (turn.waiting) {
+            writeLine(child, {
+              type: 'control_response',
+              response: {
+                subtype: 'success',
+                request_id: turn.waiting.approvalId,
+                response: { behavior: 'deny', message: CANCEL_DENY_MESSAGE },
+              },
+            });
+            turn.waiting = null;
+          }
+          writeLine(child, {
+            type: 'control_request',
+            request_id: `interrupt-${runId}`,
+            request: { subtype: 'interrupt' },
+          });
+          interruptTimer = setTimeout(() => turn.inbox.push({ kind: 'interrupt_timeout' }), INTERRUPT_WAIT_MS);
+          continue;
+        }
+        if (item.kind === 'interrupt_timeout') {
+          // The CLI did not end the turn: kill the tree and drop the session.
+          release(false);
           await waitForExit(child, KILL_WAIT_MS);
           yield stamp({ type: 'result', status: 'cancelled' });
           return;
         }
         if (item.kind === 'spawn_error') {
-          yield stamp({ type: 'error', code: 'ENGINE_CRASHED', message: 'Claude Code could not be started', retryable: false });
-          return;
-        }
-        if (item.kind === 'exit') {
+          release(false);
           yield stamp({
             type: 'error',
             code: 'ENGINE_CRASHED',
-            message: `Claude Code exited with code ${String(item.code)} before finishing`,
-            retryable: true,
+            message: item.started ? 'Claude Code failed while running' : 'Claude Code could not be started',
+            retryable: item.started,
           });
           return;
         }
+        if (item.kind === 'exit') {
+          release(false);
+          // A warm process that died between turns (a race with its exit) gets one fresh retry.
+          if (existing !== undefined && !sawOutput && !cancelling && !session.closing && !retried && !signal.aborted) {
+            yield* this.#run(request, signal, true);
+            return;
+          }
+          // Our own close (kill switch) or a cancel ends as cancelled; anything else is a crash.
+          yield cancelling || session.closing
+            ? stamp({ type: 'result', status: 'cancelled' })
+            : stamp({
+                type: 'error',
+                code: 'ENGINE_CRASHED',
+                message: `Claude Code exited with code ${String(item.code)} before finishing`,
+                retryable: true,
+              });
+          return;
+        }
+        sawOutput = true;
+        if (awaitingInit && isInitLine(item.line)) {
+          awaitingInit = false;
+          request.onTiming?.('init');
+        }
         const mapped = mapper.map(item.line);
+        if (mapped.costTotalUsd !== undefined) session.costBaselineUsd = mapped.costTotalUsd;
         if (mapped.unsupportedControl !== undefined) {
           writeLine(child, {
             type: 'control_response',
@@ -250,33 +643,48 @@ export class ClaudeAdapter implements EngineAdapter {
           });
         }
         for (const r of mapped.toolResults ?? []) request.onToolResult?.(r.toolCallId, r.status);
+        if (cancelling) {
+          // Wind-down after an interrupt: deny any new prompt, drop output, end at the result.
+          if (mapped.approval) {
+            writeLine(child, {
+              type: 'control_response',
+              response: {
+                subtype: 'success',
+                request_id: mapped.approval.approvalId,
+                response: { behavior: 'deny', message: CANCEL_DENY_MESSAGE },
+              },
+            });
+          }
+          if (!mapped.terminal) continue;
+          const keep = lineType(item.line) === 'result';
+          // Tokens the interrupted turn already spent still belong in the ledger.
+          const usage = keep ? mapped.events.filter((e) => e.type === 'usage') : [];
+          const events = usage.map(stamp);
+          release(keep);
+          for (const event of events) yield event;
+          yield stamp({ type: 'result', status: 'cancelled' });
+          return;
+        }
         // Register the wait before yielding, so a consumer can answer as soon as it sees the request.
-        if (mapped.approval) state.waiting = mapped.approval;
+        if (mapped.approval) turn.waiting = mapped.approval;
         for (const body of mapped.events) {
           const event = stamp(body);
-          yield event;
           if (event.type === 'error' || event.type === 'result') {
-            finished = true;
+            // A result line ends the turn and keeps the process; unreadable output ends both.
+            release(lineType(item.line) === 'result');
+            yield event;
             return;
           }
+          yield event;
         }
         if (mapped.terminal) {
-          finished = true;
+          release(lineType(item.line) === 'result');
           return;
         }
       }
     } finally {
-      signal.removeEventListener('abort', onAbort);
-      this.#runs.delete(runId);
-      if (finished) {
-        // The CLI exits once stdin closes; kill it if it lingers.
-        child.stdin.end();
-        const timer = setTimeout(() => killTree(child), EXIT_GRACE_MS);
-        timer.unref();
-        child.once('exit', () => clearTimeout(timer));
-      } else {
-        killTree(child);
-      }
+      // Left early (consumer stopped, or an error): the turn's state is unknown, so end the process.
+      release(false);
     }
   }
 }
