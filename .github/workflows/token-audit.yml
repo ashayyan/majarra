@@ -18,7 +18,7 @@ concurrency:
 jobs:
   audit:
     name: token-audit (windows-latest)
-    runs-on: windows-latest
+    runs-on: warp-windows-2025-x64-4x
     timeout-minutes: 20
     defaults:
       run:

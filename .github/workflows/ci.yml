@@ -36,7 +36,7 @@ concurrency:
 jobs:
   windows:
     name: windows-latest
-    runs-on: windows-latest
+    runs-on: warp-windows-2025-x64-4x
     timeout-minutes: 20
     defaults:
       run:
@@ -127,7 +127,7 @@ jobs:
 
   linux-e2e:
     name: ubuntu-latest e2e
-    runs-on: ubuntu-latest
+    runs-on: warp-ubuntu-latest-x64-2x
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -185,7 +185,7 @@ jobs:
 
   renderer-smoke:
     name: ubuntu-latest renderer smoke
-    runs-on: ubuntu-latest
+    runs-on: warp-ubuntu-latest-x64-2x
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -222,7 +222,7 @@ jobs:
 
   package:
     name: windows-latest package (NSIS)
-    runs-on: windows-latest
+    runs-on: warp-windows-2025-x64-4x
     timeout-minutes: 25
     defaults:
       run:
@@ -311,7 +311,7 @@ jobs:
 
   pinned-actions:
     name: actions pinned to SHAs
-    runs-on: ubuntu-latest
+    runs-on: warp-ubuntu-latest-x64-2x
     timeout-minutes: 2
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
