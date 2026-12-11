@@ -484,7 +484,12 @@ export class ClaudeAdapter implements EngineAdapter {
     this.#armIdle(session);
   }
 
-  async *#run(request: EngineRunRequest, signal: AbortSignal): AsyncGenerator<EngineEvent> {
+  /**
+   * `retried`: this is the one retry of a turn whose reused process died before printing anything
+   * for it. No output means the CLI ran nothing for the turn (a tool call is printed before it
+   * runs), so starting over on a fresh process cannot repeat work.
+   */
+  async *#run(request: EngineRunRequest, signal: AbortSignal, retried = false): AsyncGenerator<EngineEvent> {
     const { runId, threadId } = request;
     if (this.#runs.has(runId)) throw new EngineInputError('DUPLICATE_RUN', 'A run with that id is live');
     let existing = this.#sessions.get(threadId);
@@ -562,6 +567,8 @@ export class ClaudeAdapter implements EngineAdapter {
     // Speed telemetry (P1.5-B5): only the turn that started the process reports its init. A turn
     // on a prewarmed process reports neither spawn nor init: both were paid off the critical path.
     let awaitingInit = existing === undefined;
+    /** Whether the CLI printed anything for this turn: until it does, nothing has run. */
+    let sawOutput = false;
     try {
       for (;;) {
         const item = await turn.inbox.next();
@@ -607,6 +614,11 @@ export class ClaudeAdapter implements EngineAdapter {
         }
         if (item.kind === 'exit') {
           release(false);
+          // A warm process that died between turns (a race with its exit) gets one fresh retry.
+          if (existing !== undefined && !sawOutput && !cancelling && !session.closing && !retried && !signal.aborted) {
+            yield* this.#run(request, signal, true);
+            return;
+          }
           // Our own close (kill switch) or a cancel ends as cancelled; anything else is a crash.
           yield cancelling || session.closing
             ? stamp({ type: 'result', status: 'cancelled' })
@@ -618,6 +630,7 @@ export class ClaudeAdapter implements EngineAdapter {
               });
           return;
         }
+        sawOutput = true;
         if (awaitingInit && isInitLine(item.line)) {
           awaitingInit = false;
           request.onTiming?.('init');

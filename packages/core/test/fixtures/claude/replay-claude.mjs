@@ -89,6 +89,8 @@ let stdinClosed = false;
 let received = 0;
 let interruptedTurn = 0;
 let ignoreInterrupt = false;
+/** Set once `orphan-exit` has answered: the CLI is about to exit and reads no more input. */
+let dying = false;
 let turn = 0;
 const interrupted = () => interruptedTurn === turn;
 const wake = () => {
@@ -100,7 +102,7 @@ rl.on('line', (l) => {
   if (process.env.MAJARRA_REPLAY_STDIN_LOG) {
     appendFileSync(process.env.MAJARRA_REPLAY_STDIN_LOG, `${JSON.stringify({ pid: process.pid, line: l })}\n`);
   }
-  if (!l.trim()) return;
+  if (!l.trim() || dying) return;
   const msg = JSON.parse(l);
   // Interrupts are handled as they arrive, like the real CLI, even mid-turn.
   if (msg.type === 'control_request' && msg.request?.subtype === 'interrupt') {
@@ -143,6 +145,8 @@ async function play(content) {
     json(success);
     const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: ['ignore', 'inherit', 'inherit'] });
     if (process.env.MAJARRA_REPLAY_PIDFILE) writeFileSync(process.env.MAJARRA_REPLAY_PIDFILE, `${process.pid} ${child.pid}`);
+    // A dying CLI reads nothing more: a turn sent now gets no output before the exit.
+    dying = true;
     setTimeout(() => process.exit(0), 100);
     return;
   }

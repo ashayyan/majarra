@@ -53,6 +53,9 @@ messages: each turn ends with a `result` line and the process stays alive waitin
 
 ## Consequences
 
+- A turn sent to a warm process that exits before printing anything for that turn is retried once on a fresh
+  process (with the recovery block). No output means the CLI ran nothing for the turn, so the retry cannot repeat
+  work; it closes the race between a process dying between turns and the next message (seen on Windows CI).
 - `EngineRunRequest` gets `threadId` and optional `history` (prior turns for recovery); FakeEngine and the contract
   suite gain multi-turn scripts. The contract rule "exactly one terminal event per run" is unchanged (a run = a turn).
 - Approvals keep working per turn: permission prompts arrive on the same stdout and are matched by run.

@@ -369,6 +369,25 @@ describe('ClaudeAdapter warm session per thread (P1.5-B1)', () => {
     expect(gone).toBe(true);
   }, 15_000);
 
+  it('a turn sent to a warm CLI that dies before answering is retried once on a fresh process', async () => {
+    const engine = make();
+    const first = await turn(engine, 't1', 'orphan-exit');
+    const one = echoOf(first);
+    // No wait: the CLI is still alive (it exits 100 ms after its result) but reads nothing more.
+    const next = await Promise.race([
+      turn(engine, 't1', 'echo two', { history: exchange('orphan-exit', first) }),
+      new Promise<'hung'>((r) => setTimeout(() => r('hung'), 5_000)),
+    ]);
+    expect(next).not.toBe('hung');
+    const two = echoOf(next as EngineEvent[]);
+    expect(two.pid).not.toBe(one.pid);
+    expect(two.turn).toBe(1);
+    expect(two.input).toMatch(/^<conversation_so_far>/);
+    // One run, one sequence: the failed attempt left no events behind.
+    expect((next as EngineEvent[]).map((e) => e.seq)).toEqual((next as EngineEvent[]).map((_, i) => i));
+    await engine.closeAll();
+  }, 15_000);
+
   it('a turn started on a CLI that is dying ends with exactly one terminal event, never hangs', async () => {
     const engine = make();
     await turn(engine, 't1', 'orphan-exit');
