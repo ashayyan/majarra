@@ -37,6 +37,8 @@ const item = (position: number, over: Partial<JobItemView> = {}): JobItemView =>
   attempts: 0,
   lastFailure: null,
   proof: null,
+  needs: [],
+  pays: false,
   ...over,
 });
 
@@ -91,6 +93,15 @@ describe('readJobView', () => {
     expect(read?.items.map((i) => i.position)).toEqual([0, 1, 2]);
     expect(read?.block).toEqual({ kind: 'decision', question: 'Which?', position: 1 });
     expect(readJobView(view({ budgetUsd: null, items: [], status: 'planning' }))).not.toBeNull();
+  });
+
+  it('reads what a step needs and a connect block, and refuses an app that is not a plain name (P11-B8)', () => {
+    const read = readJobView(view({ items: [item(0, { needs: ['figma', 'vercel'], pays: true })], status: 'blocked', block: { kind: 'connect', question: 'Connect?', apps: ['figma'] } }));
+    expect(read?.items[0]).toMatchObject({ needs: ['figma', 'vercel'], pays: true });
+    expect(read?.block).toEqual({ kind: 'connect', question: 'Connect?', apps: ['figma'] });
+    expect(readJobView(view({ items: [item(0, { needs: ['Figma'] })] }))).toBeNull();
+    expect(readJobView({ ...view(), items: [{ ...item(0), pays: undefined }] })).toBeNull();
+    expect(readJobView(view({ status: 'blocked', block: { kind: 'connect', question: 'Connect?', apps: [] } }))).toBeNull();
   });
 
   it('accepts a live-site item, with or without the text it must show (P11-B6)', () => {
@@ -259,6 +270,39 @@ describe('job panel states', () => {
     act(() => bridge.setJob(view({ status: 'blocked', updatedAt: LATER, block })));
     await user.click(await within(card).findByRole('button', { name: en.jobRunCheckAllow }));
     await waitFor(() => expect(bridge.jobAnswers.at(-1)).toEqual({ jobId: 'job-1', text: en.jobRunCheckAllowText, approve: true }));
+  });
+
+  it('a purchase (P11-B8): what the bot got ready, shown as plain text, and only Approve purchase says yes', async () => {
+    const prepared = 'Harbor Room, 2 people, Friday 8 PM, $20 deposit';
+    const block = { kind: 'purchase' as const, question: 'Step 2 ("Book the table") books or buys something. Should it go through as shown?', prepared, position: 1 };
+    const items = [ITEMS[0] as JobItemView, item(1, { title: 'Book the table', needs: ['opentable'], pays: true })];
+    const bridge = mock([view({ status: 'blocked', block, items })]);
+    open(bridge);
+    const card = await panel();
+    expect(card).toHaveTextContent(en.jobPurchaseLine);
+    expect(within(card).getByText(prepared).tagName).toBe('P');
+    expect(within(card).queryByRole('textbox')).toBeNull();
+    expect(steps()[1]).toHaveTextContent(en.jobItemPays);
+    expect(steps()[1]).toHaveTextContent(fillTemplate(en.jobItemNeeds, { value: 'opentable' }));
+    expect(steps()[0]).not.toHaveTextContent(en.jobItemPays);
+    const user = userEvent.setup();
+    await user.click(within(card).getByRole('button', { name: en.jobPurchaseRefuse }));
+    await waitFor(() => expect(bridge.jobAnswers).toEqual([{ jobId: 'job-1', text: en.jobPurchaseRefuseText, approve: false }]));
+
+    act(() => bridge.setJob(view({ status: 'blocked', updatedAt: LATER, block, items })));
+    await user.click(await within(card).findByRole('button', { name: en.jobPurchaseAllow }));
+    await waitFor(() => expect(bridge.jobAnswers.at(-1)).toEqual({ jobId: 'job-1', text: en.jobPurchaseAllowText, approve: true }));
+  });
+
+  it('apps to connect (P11-B8): says where to connect them, and Continue alone answers', async () => {
+    const block = { kind: 'connect' as const, question: 'This job needs "figma" for step 1.', apps: ['figma'], position: 0 };
+    const bridge = mock([view({ status: 'blocked', block })]);
+    open(bridge);
+    const card = await panel();
+    const ask = within(card).getByRole('form', { name: en.jobQuestionHeading });
+    expect(ask).toHaveTextContent(en.jobBlockConnect);
+    await userEvent.setup().click(within(ask).getByRole('button', { name: en.jobContinue }));
+    await waitFor(() => expect(bridge.jobAnswers).toEqual([{ jobId: 'job-1', text: en.jobAnswerDefault }]));
   });
 
   it('a cap block takes a new budget, or none when the field is left empty', async () => {

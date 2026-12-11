@@ -6,6 +6,7 @@
  * seq counts every event of a run, so ordering is done across all types, not just text.
  */
 import type { PendingApproval } from '../bridge';
+import { tokensPerSecond } from './speed';
 import { endActivity, resumedActivity, startActivity, stepActivity, type RunActivity } from './activity';
 
 export type EngineErrorCode =
@@ -130,6 +131,11 @@ export interface ReplyMeta {
   costEstimated?: true;
   /** From the prompt going out to the end of the reply, in ms. */
   ms?: number;
+  /**
+   * P11-F4: the engine's output tokens over the time from the reply's first text to its end.
+   * Only when the engine reported output tokens and the writing took long enough to measure.
+   */
+  tokensPerSecond?: number;
 }
 
 export interface ChatMessage {
@@ -182,6 +188,10 @@ export interface RunState {
   tools: readonly ToolEntry[];
   /** Sum of the run's usage events; null until one arrives. */
   usage: { tokens: number; costUsd: number | null; costEstimated?: true } | null;
+  /** P11-F4: output tokens summed from the run's usage events. */
+  outputTokens: number;
+  /** P11-F4: performance.now() when the reply's first text arrived; null before it, or untimed. */
+  firstTextAt: number | null;
   /** performance.now() when the prompt went out, when the view passed it. */
   startedAt: number | null;
   /** The prompt that started this run: its user message id. */
@@ -304,6 +314,8 @@ function freshRun(promptId: string | null, botId: string | null, at: number | nu
     pending: new Map(),
     tools: [],
     usage: null,
+    outputTokens: 0,
+    firstTextAt: null,
     startedAt: at,
     promptId,
     resumed: false,
@@ -339,6 +351,11 @@ function measured(run: RunState, end: RunEvent, at: number | undefined): ReplyMe
   // Only a completed reply is timed: a cancelled or failed one has no meaningful reply time.
   if (end.type === 'result' && end.status === 'completed' && run.startedAt !== null && at !== undefined) {
     meta.ms = Math.max(0, at - run.startedAt);
+  }
+  // P11-F4: the engine's own count over the writing time; nothing when either is missing.
+  if (end.type === 'result' && end.status === 'completed' && run.firstTextAt !== null && at !== undefined) {
+    const rate = tokensPerSecond(run.outputTokens, at - run.firstTextAt);
+    if (rate !== null) meta.tokensPerSecond = rate;
   }
   return Object.keys(meta).length > 0 ? meta : undefined;
 }
@@ -492,6 +509,8 @@ function applyEvent(state: ChatState, event: RunEvent, at?: number): ChatState {
       text: e.type === 'text_delta' ? next.text + e.text : next.text,
       tools: stepTools(next.tools, e),
       usage: addUsage(next.usage, e),
+      outputTokens: e.type === 'usage' ? next.outputTokens + e.outputTokens : next.outputTokens,
+      firstTextAt: next.firstTextAt === null && e.type === 'text_delta' && e.text.length > 0 && at !== undefined ? at : next.firstTextAt,
     };
   }
   const textRunId = next.text ? runId : state.textRunId;
@@ -531,6 +550,8 @@ function restore(state: ChatState, pending: readonly PendingApproval[]): ChatSta
     pending: new Map(),
     tools: [],
     usage: null,
+    outputTokens: 0,
+    firstTextAt: null,
     startedAt: null,
     promptId,
     resumed: true,

@@ -15,6 +15,26 @@ export const BLOCK_PREPARED_MAX = 2000;
 export const CHECK_NAME = /^[a-z][a-z0-9-]{0,39}$/;
 /** Longest text a site check looks for on the page. */
 export const SITE_CONTAINS_MAX = 200;
+/**
+ * P11-B8: an app a step needs, as a short lower-case name (`figma`, `vercel`, `google-calendar`).
+ * The runner compares it with the connected apps' names put the same way (`appKey`).
+ */
+export const APP_KEY = /^[a-z0-9][a-z0-9-]{0,39}$/;
+/** Most apps one step may name. */
+export const STEP_APPS_MAX = 8;
+/** Most apps one `connect` question names. */
+export const CONNECT_APPS_MAX = 20;
+
+/** A connected app's name put the way steps name apps: lower case, words joined by `-`. */
+export function appKey(name: string): string {
+  return name
+    .normalize('NFKD')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40)
+    .replace(/-+$/, '');
+}
 
 export const evidenceSchema = z.discriminatedUnion('kind', [
   /** A file in the workspace exists and is not empty. */
@@ -44,17 +64,31 @@ export const evidenceSchema = z.discriminatedUnion('kind', [
 ]);
 export type Evidence = z.infer<typeof evidenceSchema>;
 
+const appKeySchema = z.string().regex(APP_KEY);
+
 export const planSchema = z
-  .array(z.strictObject({ title: z.string().trim().min(1).max(JOB_ITEM_TITLE_MAX), evidence: evidenceSchema }))
+  .array(
+    z.strictObject({
+      title: z.string().trim().min(1).max(JOB_ITEM_TITLE_MAX),
+      evidence: evidenceSchema,
+      /** P11-B8: the connected apps the step needs; missing ones are asked for before any work. */
+      needs: z.array(appKeySchema).max(STEP_APPS_MAX).optional(),
+      /** P11-B8: the step books or buys something, so it waits for the person's yes to the exact purchase. */
+      pays: z.boolean().optional(),
+    }),
+  )
   .min(1)
   .max(JOB_ITEMS_MAX);
 export type JobPlan = z.infer<typeof planSchema>;
 
 /**
- * Why a job waits on the person (P11-B2). `cap`, `stuck` and `run_check` are the runner's own:
- * `run_check` asks before a check runs a workspace script, which `prepared` shows as it would run.
+ * Why a job waits on the person (P11-B2). `cap`, `stuck`, `run_check`, `connect` and `purchase`
+ * are the runner's own: `run_check` asks before a check runs a workspace script, which `prepared`
+ * shows as it would run; `connect` (P11-B8) names in `apps` the apps the plan needs that are not
+ * connected; `purchase` (P11-B8) asks for a yes before a step that books or buys goes through,
+ * with what the bot got ready in `prepared`.
  */
-export const BLOCK_KINDS = ['login', 'payment', 'captcha', 'decision', 'cap', 'stuck', 'run_check'] as const;
+export const BLOCK_KINDS = ['login', 'payment', 'captcha', 'decision', 'cap', 'stuck', 'run_check', 'connect', 'purchase'] as const;
 export type BlockKind = (typeof BLOCK_KINDS)[number];
 
 /** What the bot may say it is blocked on: everything but the runner's own kinds. */
@@ -72,6 +106,8 @@ export const jobBlockSchema = z.strictObject({
   prepared: z.string().max(BLOCK_PREPARED_MAX).optional(),
   /** The item it stopped at, when there is one. */
   position: z.number().int().min(0).optional(),
+  /** A `connect` block's missing apps, as steps name them. */
+  apps: z.array(appKeySchema).min(1).max(CONNECT_APPS_MAX).optional(),
 });
 export type JobBlock = z.infer<typeof jobBlockSchema>;
 
@@ -98,6 +134,9 @@ export const jobItemViewSchema = z.strictObject({
   attempts: z.number().int().min(0),
   lastFailure: z.string().max(JOB_DETAIL_MAX).nullable(),
   proof: z.string().max(JOB_DETAIL_MAX).nullable(),
+  /** P11-B8: the apps the step needs and whether it books or buys. */
+  needs: z.array(appKeySchema).max(STEP_APPS_MAX),
+  pays: z.boolean(),
 });
 export type JobItemView = z.infer<typeof jobItemViewSchema>;
 
@@ -132,7 +171,10 @@ export const jobRequestSchemas = {
     text: z.string().max(JOB_ANSWER_MAX).refine((t) => t.trim().length > 0, { message: 'Answer is empty' }),
     /** A new budget in USD, or null for none: how a `cap` block is answered. */
     budgetUsd: z.number().positive().max(JOB_BUDGET_MAX_USD).nullable().optional(),
-    /** How a `run_check` block is answered: true runs the script it showed; anything else refuses it. */
+    /**
+     * How a `run_check` or `purchase` block is answered: true runs the script it showed or lets the
+     * purchase go through; anything else refuses it.
+     */
     approve: z.boolean().optional(),
   }),
   // Stop the job and its running turn; cancelled false when it had already ended.

@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { BLOCK_PREPARED_MAX, JOB_GOAL_MAX, type JobBlock } from '@majarra/shared';
+import { BLOCK_PREPARED_MAX, CONNECT_APPS_MAX, JOB_GOAL_MAX, appKey, type JobBlock } from '@majarra/shared';
 import type { AuditRecord } from '../audit/audit-log.js';
 import { BotBudgetReachedError } from '../ledger/bot-budget.js';
 import { SpendingCapReachedError } from '../ledger/spending-caps.js';
@@ -29,6 +29,12 @@ export interface JobRunnerOptions {
   readonly audit?: { record(entry: AuditRecord): boolean };
   /** Every change of a job's state, for the job view (P11-F1). Errors are swallowed. */
   readonly onChange?: (job: Job) => void;
+  /**
+   * P11-B8: the names of the apps connected now (signed in, not waiting on a new sign-in). The
+   * plan is told them, and a step that needs an app not among them waits until the person
+   * connects it. Without it no app counts as connected. Errors count as none connected.
+   */
+  readonly apps?: () => readonly string[];
 }
 
 export class JobGoalError extends Error {
@@ -86,6 +92,17 @@ export class JobRunner {
    * is gone: it holds for the script only if that script still shows exactly the text the person saw.
    */
   readonly #answeredText = new Map<string, { readonly approve: boolean; readonly runs: string }>();
+  /**
+   * P11-B8: a step that books or buys goes through only after the person said yes to what the bot
+   * got ready: the positions with a yes, per job, each good for one turn. In memory only, so after
+   * a restart the job asks again.
+   */
+  readonly #payApproved = new Map<string, Set<number>>();
+  /** Jobs whose `connect` question the person answered: the next look at missing apps acts on it. */
+  readonly #connectAnswered = new Set<string>();
+  /** Apps the last plan needed that the person did not connect: the new plan is told to avoid them. */
+  readonly #replanWithout = new Map<string, readonly string[]>();
+  readonly #apps: () => readonly string[];
   #suspended = false;
 
   constructor(options: JobRunnerOptions) {
@@ -100,6 +117,7 @@ export class JobRunner {
     this.#sleep = options.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
     this.#onChange = options.onChange;
     this.#audit = options.audit;
+    this.#apps = options.apps ?? (() => []);
   }
 
   get store(): JobStore {
@@ -128,6 +146,7 @@ export class JobRunner {
    * The person's answer to a blocked job; the next turn gets it. False when the job is not blocked.
    * A new budget (USD, or null for none) answers a `cap` block; without it the job asks again.
    * `approve` answers a `run_check` block: true runs the script it showed, anything else refuses it.
+   * It answers a `purchase` block the same way: true lets that one purchase go through.
    */
   answer(
     jobId: string,
@@ -145,6 +164,12 @@ export class JobRunner {
       }
       if (options.approve === true) this.#checkNext.add(jobId);
     }
+    if (job.block?.kind === 'purchase' && job.block.position !== undefined && options.approve === true) {
+      const yes = this.#payApproved.get(jobId) ?? new Set<number>();
+      yes.add(job.block.position);
+      this.#payApproved.set(jobId, yes);
+    }
+    if (job.block?.kind === 'connect') this.#connectAnswered.add(jobId);
     this.#store.answer(jobId, text, options.budgetUsd === undefined ? {} : { budgetUsd: options.budgetUsd });
     this.#record(jobId, 'answered');
     this.#changed(jobId);
@@ -216,6 +241,25 @@ export class JobRunner {
       // The budget gates paid bot turns, not a check the person just allowed, which costs nothing.
       // A failed check still comes back here, so it cannot lead to a paid retry past the cap.
       const checkOnly = item !== undefined && this.#checkNext.has(jobId);
+      // P11-B8: before the first step, every app the plan needs; later, the step's own apps.
+      let missing: string[] = [];
+      if (item && !checkOnly) {
+        const fresh = job.items.every((i) => i.status === 'open' && i.attempts === 0);
+        missing = this.#missingApps(fresh ? job.items.filter((i) => i.status === 'open') : [item]);
+        if (missing.length > 0) {
+          if (!this.#connectAnswered.delete(jobId)) {
+            this.#askToConnect(job, missing, fresh ? job.items : [item]);
+            return;
+          }
+          // The person answered without connecting: an unworked plan is made again without them.
+          if (fresh && this.#store.clearPlan(jobId)) {
+            this.#replanWithout.set(jobId, missing);
+            this.#changed(jobId);
+            continue;
+          }
+        }
+      }
+      this.#connectAnswered.delete(jobId);
       if (!checkOnly && job.budgetUsd !== null && job.spentUsd >= job.budgetUsd) {
         this.#block(job, { kind: 'cap', question: `This job has used its $${job.budgetUsd} budget. Should it keep going with a higher one?` });
         return;
@@ -224,18 +268,61 @@ export class JobRunner {
         await this.#plan(job);
         continue;
       }
-      await this.#work(job, item);
+      await this.#work(job, item, missing);
     }
   }
 
+  /** P11-B8: the app keys the items need that are not connected now, in plan order. */
+  #missingApps(items: readonly JobItem[]): string[] {
+    let names: readonly string[];
+    try {
+      names = this.#apps();
+    } catch {
+      names = [];
+    }
+    const connected = new Set(names.map(appKey).filter((k) => k.length > 0));
+    const missing: string[] = [];
+    for (const item of items) for (const need of item.needs) if (!connected.has(need) && !missing.includes(need)) missing.push(need);
+    return missing;
+  }
+
+  /** P11-B8: one question naming every missing app, before the turn that would need them. */
+  #askToConnect(job: Job, missing: readonly string[], items: readonly JobItem[]): void {
+    const apps = missing.slice(0, CONNECT_APPS_MAX);
+    const first = items.find((i) => i.needs.some((n) => apps.includes(n)));
+    const list = apps.length === 1 ? `"${apps[0]}"` : `${apps.slice(0, -1).map((a) => `"${a}"`).join(', ')} and "${apps.at(-1)}"`;
+    const steps = items.filter((i) => i.needs.some((n) => apps.includes(n))).map((i) => i.position + 1);
+    const where = steps.length === 1 ? `step ${steps[0]}` : `steps ${steps.join(', ')}`;
+    this.#block(job, {
+      kind: 'connect',
+      question: `This job needs ${list} for ${where}. Connect ${apps.length === 1 ? 'it' : 'them'} in Majarra's connected apps, then tell me to go on.`.slice(0, 500),
+      apps,
+      ...(first && { position: first.position }),
+    });
+  }
+
   async #plan(job: Job): Promise<void> {
-    const turn = await this.#turn(job, planPrompt(job.goal, this.#checker.checkNames(), { retry: job.planAttempts > 0, answer: job.answer }), null);
+    let apps: readonly string[];
+    try {
+      apps = this.#apps();
+    } catch {
+      apps = [];
+    }
+    const missing = this.#replanWithout.get(job.id);
+    const prompt = planPrompt(job.goal, this.#checker.checkNames(), {
+      retry: job.planAttempts > 0,
+      answer: job.answer,
+      apps,
+      ...(missing && { missing }),
+    });
+    const turn = await this.#turn(job, prompt, null);
     if (!turn) return;
     if ('blocked' in turn) return this.#block(job, turn.blocked);
     if (turn.outcome === 'cancelled') return this.#stopped(job);
     const signal = readSignal(turn.reply);
     if (signal.kind === 'blocked') return this.#block(job, signal.block);
     if (signal.kind === 'plan') {
+      this.#replanWithout.delete(job.id);
       this.#store.setPlan(job.id, signal.plan);
       this.#record(job, `planned ${signal.plan.length} ${signal.plan.length === 1 ? 'step' : 'steps'}`);
       this.#changed(job.id);
@@ -246,10 +333,12 @@ export class JobRunner {
     }
   }
 
-  async #work(job: Job, item: JobItem): Promise<void> {
+  async #work(job: Job, item: JobItem, missing: readonly string[] = []): Promise<void> {
     // The person just allowed the step's script: check now, without another bot turn first.
     const checkOnly = this.#checkNext.delete(job.id);
     let turn: Exclude<Turn, { readonly blocked: JobBlock }> | null = null;
+    // P11-B8: a step that books or buys runs with a yes once; the yes is used up by this turn.
+    const approved = item.pays && this.#payApproved.get(job.id)?.delete(item.position) === true;
     if (checkOnly) {
       if (job.answer !== null) this.#store.clearAnswer(job.id);
     } else {
@@ -261,13 +350,22 @@ export class JobRunner {
         total: job.items.length,
         failure: item.lastFailure,
         answer: job.answer,
+        ...(item.pays && { pays: approved ? 'approved' : 'prepare' }),
+        ...(missing.length > 0 && { missing }),
       });
       const next = await this.#turn(job, prompt, item.position);
       if (!next) return;
       if ('blocked' in next) return this.#block(job, { ...next.blocked, position: item.position });
       if (next.outcome === 'cancelled') return this.#stopped(job);
       const signal = next.outcome === 'done' ? readSignal(next.reply) : null;
+      if (item.pays && signal?.kind === 'blocked' && signal.block.kind === 'payment') {
+        return this.#askToPay(job, item, signal.block.question, signal.block.prepared);
+      }
       if (signal?.kind === 'blocked') return this.#block(job, { ...signal.block, position: item.position });
+      if (item.pays && !approved) {
+        // Nothing to say yes to: the bot did not stop at checkout with what it would buy.
+        return this.#failed(job, item, 'a step that books or buys must stop before paying and end with a payment block that shows what, from whom and the exact total');
+      }
       turn = next;
     }
     // The evidence decides, whatever the bot said: a done step without the marker still counts.
@@ -320,6 +418,22 @@ export class JobRunner {
         ? `the "${result.approval.check}" script with its pre and post scripts is too long to show you in full (over ${BLOCK_PREPARED_MAX} characters), so I did not ask to run it; a shorter script can be checked`
         : `you did not allow the "${result.approval.check}" script to run, so the step cannot be checked that way`;
     const failure = turn?.outcome === 'error' ? `the turn ended with an error, and ${why}` : why;
+    this.#failed(job, item, failure);
+  }
+
+  /** P11-B8: the purchase the bot got ready, put to the person; nothing is paid until they say yes. */
+  #askToPay(job: Job, item: JobItem, question: string, prepared: string | undefined): void {
+    const shown = [question, prepared].filter((t): t is string => t !== undefined && t.trim().length > 0).join('\n\n');
+    this.#block(job, {
+      kind: 'purchase',
+      question: `Step ${item.position + 1} ("${item.title.slice(0, 120)}") books or buys something. Should it go through as shown?`,
+      prepared: shown.slice(0, BLOCK_PREPARED_MAX),
+      position: item.position,
+    });
+  }
+
+  /** One failed try at the item; after the last one the job asks the person. */
+  #failed(job: Job, item: JobItem, failure: string): void {
     const final = item.attempts + 1 >= this.#maxAttempts;
     this.#store.itemFailed(job.id, item.position, failure, final);
     this.#record(job, `step ${item.position + 1} failed`);
@@ -384,6 +498,9 @@ export class JobRunner {
     this.#asking.delete(jobId);
     this.#checkNext.delete(jobId);
     this.#answeredText.delete(jobId);
+    this.#payApproved.delete(jobId);
+    this.#connectAnswered.delete(jobId);
+    this.#replanWithout.delete(jobId);
   }
 
   #decide(jobId: string, key: string, approve: boolean): void {
