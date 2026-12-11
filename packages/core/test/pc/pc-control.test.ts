@@ -5,26 +5,32 @@
  */
 import { describe, expect, it } from 'vitest';
 import * as core from '../../src/index.js';
-import { closedApp, PC_TYPE_MAX, PcControl, PcRefusedError, type PcApp, type PcDriver, type PcLogEntry } from '../../src/pc/pc-control.js';
+import { closedApp, isNavKey, PC_TYPE_MAX, PcControl, PcDriverError, PcRefusedError, type PcApp, type PcDriver, type PcLogEntry } from '../../src/pc/pc-control.js';
 
 function setup(allowed: Record<string, string[]> = { writer: ['notepad.exe'] }) {
   const calls: string[] = [];
   let front: PcApp | null = { exe: 'C:\\Windows\\notepad.exe', title: 'Untitled - Notepad' };
   let hold: ((signal: AbortSignal) => Promise<void>) | null = null;
+  let password: boolean | 'unknown' = false;
   const driver: PcDriver = {
     foreground: async () => front,
+    passwordFocused: async () => {
+      calls.push('password?');
+      if (password === 'unknown') throw new Error('cannot tell');
+      return password;
+    },
     look: async () => {
       calls.push('look');
       return 'png';
     },
-    click: async (x, y, signal) => {
+    click: async (_app, x, y, signal) => {
       calls.push(`click ${x},${y}`);
       if (hold) await hold(signal);
     },
-    type: async (text) => {
+    type: async (_app, text) => {
       calls.push(`type ${text}`);
     },
-    key: async (key) => {
+    key: async (_app, key) => {
       calls.push(`key ${key}`);
     },
   };
@@ -36,6 +42,7 @@ function setup(allowed: Record<string, string[]> = { writer: ['notepad.exe'] }) 
     log,
     setFront: (a: PcApp | null) => (front = a),
     setHold: (h: typeof hold) => (hold = h),
+    setPassword: (p: typeof password) => (password = p),
   };
 }
 
@@ -70,7 +77,7 @@ describe('PcControl', () => {
     await pc.act('writer', { kind: 'click', x: 10, y: 20 });
     await pc.act('writer', { kind: 'type', text: 'مرحبا' });
     await pc.act('writer', { kind: 'key', key: 'Ctrl+S' });
-    expect(calls).toEqual(['look', 'click 10,20', 'type مرحبا', 'key Ctrl+S']);
+    expect(calls).toEqual(['look', 'click 10,20', 'password?', 'type مرحبا', 'password?', 'key Ctrl+S']);
     expect(log).toEqual([
       { kind: 'start', botId: 'writer' },
       { kind: 'act', botId: 'writer', exe: 'notepad', action: 'look' },
@@ -195,8 +202,64 @@ describe('PcControl', () => {
     expect(JSON.stringify(log)).not.toContain('secret words');
   });
 
+  it('never types into a password field, nor presses a key there that is not only a move', async () => {
+    const { pc, calls, log, setPassword } = setup();
+    pc.start('writer');
+    setPassword(true);
+    expect(await refusal(pc.act('writer', { kind: 'type', text: 'hunter2' }))).toBe('password-field');
+    expect(await refusal(pc.act('writer', { kind: 'key', key: 'A' }))).toBe('password-field');
+    expect(await refusal(pc.act('writer', { kind: 'key', key: 'Ctrl+V' }))).toBe('password-field');
+    expect(await refusal(pc.act('writer', { kind: 'key', key: 'Enter' }))).toBe('password-field');
+    expect(calls.filter((c) => c !== 'password?')).toEqual([]);
+    // Moving out of the field, looking and clicking still work.
+    await pc.act('writer', { kind: 'key', key: 'Tab' });
+    await pc.act('writer', { kind: 'key', key: 'shift+tab' });
+    await pc.act('writer', { kind: 'key', key: 'Escape' });
+    await pc.act('writer', { kind: 'look' });
+    await pc.act('writer', { kind: 'click', x: 5, y: 5 });
+    expect(calls.filter((c) => c !== 'password?')).toEqual(['key Tab', 'key shift+tab', 'key Escape', 'look', 'click 5,5']);
+    expect(log).toContainEqual({ kind: 'refused', botId: 'writer', action: 'type', reason: 'password-field', exe: 'notepad' });
+    expect(JSON.stringify(log)).not.toContain('hunter2');
+  });
+
+  it('types nothing when the driver cannot tell whether the focus is a password field', async () => {
+    const { pc, calls, setPassword } = setup();
+    pc.start('writer');
+    setPassword('unknown');
+    expect(await refusal(pc.act('writer', { kind: 'type', text: 'hello' }))).toBe('password-field');
+    expect(calls).toEqual(['password?']);
+  });
+
+  it('passes the app the gate checked to the driver, so the driver can refuse a window that changed', async () => {
+    const seen: (PcApp | undefined)[] = [];
+    const app: PcApp = { exe: 'notepad.exe', title: 'Notes', id: '0x1234' };
+    const driver: PcDriver = {
+      foreground: async () => app,
+      passwordFocused: async (a) => (seen.push(a), false),
+      look: async (a) => (seen.push(a), ''),
+      click: async (a) => void seen.push(a),
+      type: async (a) => void seen.push(a),
+      key: async (a) => void seen.push(a),
+    };
+    const pc = new PcControl({ driver, allowedFor: () => ['notepad.exe'] });
+    pc.start('writer');
+    await pc.act('writer', { kind: 'look' });
+    await pc.act('writer', { kind: 'click', x: 1, y: 2 });
+    await pc.act('writer', { kind: 'type', text: 'x' });
+    await pc.act('writer', { kind: 'key', key: 'Up' });
+    expect(seen).toHaveLength(5);
+    expect(seen.every((a) => a === app)).toBe(true);
+  });
+
+  it('tells move keys from the rest', () => {
+    for (const k of ['Tab', 'Shift+Tab', 'ESC', 'Escape', 'Up', 'Down', 'Left', 'Right', 'Home', 'End']) expect(isNavKey(k)).toBe(true);
+    for (const k of ['Enter', 'A', 'Ctrl+V', 'Ctrl+A', 'Space', 'Backspace', 'Alt+Tab']) expect(isNavKey(k)).toBe(false);
+  });
+
   it('is exported from the package', () => {
     expect(core.PcControl).toBe(PcControl);
     expect(core.closedApp).toBe(closedApp);
+    expect(core.isNavKey).toBe(isNavKey);
+    expect(core.PcDriverError).toBe(PcDriverError);
   });
 });

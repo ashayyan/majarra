@@ -60,6 +60,7 @@ import {
   type OtlpReceiver,
   BOT_PARTITION,
 } from '@majarra/core';
+import { UiaDriver } from '@majarra/uia';
 import { BrowserHost } from './bot-browser-host.js';
 import { BOT_VIEW_PREFERENCES, guardBotContents, hardenBotSession } from './bot-browser-view.js';
 import { BACKGROUND_CLAUDE_MODEL, createBackgroundClaudeEngine, createClaudeEngine } from './claude-engine.js';
@@ -281,10 +282,11 @@ if (!app.requestSingleInstanceLock()) {
     });
     // P11-B9: the bots reach that browser as tools on the same bridge, for sites no app covers.
     const browserTools = new BrowserTools({ browser: () => browserHost.browser() });
-    // P11-B10: control of the PC, off by default and per bot. The driver that clicks and types
-    // (P4-B1) is not in this build yet, so every action says the feature is not ready.
+    // P11-B10: control of the PC, off by default and per bot. On Windows the UIA driver (P4-B1)
+    // clicks and types; elsewhere, and in the e2e build, every action says it is not ready.
+    const pcDriver = process.platform === 'win32' && !__MAJARRA_E2E__ ? new UiaDriver({ scriptDir: path.join(app.getPath('userData'), 'pc') }) : null;
     const pcControl = new PcControl({
-      driver: UNAVAILABLE_PC_DRIVER,
+      driver: pcDriver ?? UNAVAILABLE_PC_DRIVER,
       allowedFor: (botId) => store.pcApps.list(botId),
       log: (entry) => log({ event: 'pc-control', kind: entry.kind, ...(entry.kind === 'refused' && { reason: entry.reason }) }),
     });
@@ -538,6 +540,7 @@ if (!app.requestSingleInstanceLock()) {
       // Jobs keep their state for the next start; the turns abortAll cancels do not cancel them.
       jobs.suspend();
       pcControl.killSwitch();
+      pcDriver?.close();
       void browserHost.close();
       connections.abort();
       catalogue.abort();
@@ -602,7 +605,7 @@ if (!app.requestSingleInstanceLock()) {
           browser: browserHost,
           // P11-B10: the person allows apps per bot and starts or stops control; never a bot.
           pc: {
-            state: () => ({ ready: false, active: [...pcControl.active] }),
+            state: () => ({ ready: pcDriver !== null, active: [...pcControl.active] }),
             apps: (botId) => {
               if (store.bots.get(botId) === null) throw new BotStoreError('BOT_NOT_FOUND');
               return store.pcApps.list(botId);

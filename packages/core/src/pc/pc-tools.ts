@@ -1,7 +1,7 @@
 import type { McpToolHints } from '../mcp/client/mcp-client.js';
 import type { BridgeCallContext } from '../mcp/mcp-bridge.js';
 import type { ServedTools } from '../browser/browser-tools.js';
-import { PC_COORD_MAX, PC_KEY_MAX, PC_TYPE_MAX, PcRefusedError, type PcAction, type PcControl, type PcDriver } from './pc-control.js';
+import { PC_COORD_MAX, PC_KEY_MAX, PC_TYPE_MAX, PcDriverError, PcRefusedError, type PcAction, type PcControl, type PcDriver } from './pc-control.js';
 
 /**
  * Control of the paired PC offered to the bots as tools on the MCP bridge (P11-B10). A bot sees
@@ -27,6 +27,7 @@ export class PcUnavailableError extends Error {
 /** Stands in for the UIA driver until it ships: every action says the feature is not ready. */
 export const UNAVAILABLE_PC_DRIVER: PcDriver = {
   foreground: () => Promise.reject(new PcUnavailableError()),
+  passwordFocused: () => Promise.reject(new PcUnavailableError()),
   look: () => Promise.reject(new PcUnavailableError()),
   click: () => Promise.reject(new PcUnavailableError()),
   type: () => Promise.reject(new PcUnavailableError()),
@@ -55,7 +56,8 @@ const TOOLS: Readonly<Record<string, ToolSpec>> = {
     hints: { readOnly: true },
   },
   click: {
-    description: "The person's PC: click at a point, in pixels, in the app in front. A click that would pay, send or delete needs the person's yes first.",
+    description:
+      "The person's PC: click at a point in the app in front, in pixels from its window's top left corner, as look gives them. A click that would pay, send or delete needs the person's yes first.",
     inputSchema: { type: 'object', properties: { x: COORD, y: COORD }, required: ['x', 'y'], additionalProperties: false },
     hints: { readOnly: false },
   },
@@ -167,7 +169,7 @@ export class PcTools {
           return ok(`Pressed ${action.key}.`);
       }
     } catch (error) {
-      if (error instanceof PcRefusedError || error instanceof PcUnavailableError) return failed(error.message);
+      if (error instanceof PcRefusedError || error instanceof PcUnavailableError || error instanceof PcDriverError) return failed(error.message);
       return failed('The PC could not do that step.');
     }
   }

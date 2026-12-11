@@ -2,7 +2,7 @@
   "name": "@majarra/uia",
   "version": "0.0.0",
   "private": true,
-  "description": "Windows UI Automation driver.",
+  "description": "Windows UI Automation driver for control of the PC (P4-B1).",
   "type": "module",
   "exports": {
     ".": "./src/index.ts"
@@ -11,5 +11,8 @@
     "test": "vitest run",
     "lint": "eslint .",
     "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@majarra/core": "workspace:*"
   }
 }

@@ -14,6 +14,11 @@ export interface PcApp {
   /** The program's file name, such as `notepad.exe`. */
   readonly exe: string;
   readonly title: string;
+  /**
+   * The window the driver found in front, as only the driver reads it. Each action names it, so
+   * the driver can refuse when another window came to the front after the gate checked this one.
+   */
+  readonly id?: string;
 }
 
 export type PcAction =
@@ -22,15 +27,32 @@ export type PcAction =
   | { readonly kind: 'type'; readonly text: string }
   | { readonly kind: 'key'; readonly key: string };
 
-/** Clicks and types on the PC (P4-B1's driver). */
+/**
+ * Clicks and types on the PC (P4-B1's driver). Each action names the app the gate checked, and
+ * goes only to that app's window while it is still in front.
+ */
 export interface PcDriver {
   /** The app in front, which every action goes to; null when none can be read. */
   foreground(): Promise<PcApp | null>;
-  /** A picture of the screen, as the driver encodes it. */
-  look(signal: AbortSignal): Promise<string>;
-  click(x: number, y: number, signal: AbortSignal): Promise<void>;
-  type(text: string, signal: AbortSignal): Promise<void>;
-  key(key: string, signal: AbortSignal): Promise<void>;
+  /** Whether the keyboard focus in that app is a password field. Throws when it cannot tell. */
+  passwordFocused(app: PcApp, signal: AbortSignal): Promise<boolean>;
+  /** What the app shows, as text: its controls, their words and where they are in the window. */
+  look(app: PcApp, signal: AbortSignal): Promise<string>;
+  /** A click at a point in pixels from the app window's top left corner. */
+  click(app: PcApp, x: number, y: number, signal: AbortSignal): Promise<void>;
+  type(app: PcApp, text: string, signal: AbortSignal): Promise<void>;
+  key(app: PcApp, key: string, signal: AbortSignal): Promise<void>;
+}
+
+/**
+ * The driver could not do a step. Its message is written for the bot, and says nothing that
+ * came from the screen.
+ */
+export class PcDriverError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'PcDriverError';
+  }
 }
 
 export type PcClosedReason = 'password-manager' | 'banking' | 'security-settings';
@@ -41,6 +63,7 @@ export type PcRefusal =
   | { readonly reason: 'no-app' }
   | { readonly reason: 'not-allowed'; readonly exe: string }
   | { readonly reason: 'closed'; readonly exe: string; readonly why: PcClosedReason }
+  | { readonly reason: 'password-field'; readonly exe: string }
   | { readonly reason: 'bad-action' };
 
 export type PcLogEntry =
@@ -70,6 +93,8 @@ function refusalWords(r: PcRefusal): string {
       return `${r.exe} is not one of the apps the person allowed for this bot. Ask them to allow it.`;
     case 'closed':
       return `${r.exe} stays closed to bots (${r.why.replace(/-/g, ' ')}). The person does this step.`;
+    case 'password-field':
+      return 'The cursor is in a password field, or Majarra could not check that it is not. The person types passwords, so nothing was typed.';
     case 'bad-action':
       return 'That action is not one the PC control takes.';
   }
@@ -81,6 +106,17 @@ export const PC_TYPE_MAX = 5_000;
 export const PC_KEY_MAX = 32;
 /** Furthest a click may land, in pixels, on either axis. */
 export const PC_COORD_MAX = 100_000;
+
+/**
+ * Keys that only move the cursor or leave a field. These are the only keys pressed while the
+ * focus is in a password field, so a bot cannot spell or paste a password one key at a time.
+ */
+const NAV_KEYS = new Set(['tab', 'shift+tab', 'escape', 'esc', 'up', 'down', 'left', 'right', 'home', 'end']);
+
+/** Whether a key only moves the cursor or leaves a field, such as Tab or Escape. */
+export function isNavKey(key: string): boolean {
+  return NAV_KEYS.has(key.toLowerCase());
+}
 
 const PASSWORD_MANAGERS = new Set([
   '1password',
@@ -176,7 +212,8 @@ export class PcControl {
 
   /**
    * One action by a bot, to the app in front. Checked in order: the action's shape, control on
-   * for this bot, an app in front, that app not closed, that app allowed for this bot.
+   * for this bot, an app in front, that app not closed, that app allowed for this bot, and, before
+   * typing or a key that is not only a move, that the focus is not a password field.
    */
   async act(botId: string, action: PcAction): Promise<string | undefined> {
     if (!actionOk(action)) this.#refuse(botId, action, { reason: 'bad-action' });
@@ -189,18 +226,24 @@ export class PcControl {
     const why = closedApp(app);
     if (why !== null) this.#refuse(botId, action, { reason: 'closed', exe, why });
     if (!this.#allowed(botId).has(exe)) this.#refuse(botId, action, { reason: 'not-allowed', exe });
+    if (action.kind === 'type' || (action.kind === 'key' && !isNavKey(action.key))) {
+      // Fail closed: when the driver cannot tell, nothing is typed.
+      const password = await this.#driver.passwordFocused(app, run.signal).catch(() => true);
+      if (run.signal.aborted || this.#running.get(botId) !== run) this.#refuse(botId, action, { reason: 'stopped' });
+      if (password) this.#refuse(botId, action, { reason: 'password-field', exe });
+    }
     this.#log({ kind: 'act', botId, exe, action: action.kind, ...(action.kind === 'type' && { chars: action.text.length }) });
     switch (action.kind) {
       case 'look':
-        return this.#driver.look(run.signal);
+        return this.#driver.look(app, run.signal);
       case 'click':
-        await this.#driver.click(action.x, action.y, run.signal);
+        await this.#driver.click(app, action.x, action.y, run.signal);
         return undefined;
       case 'type':
-        await this.#driver.type(action.text, run.signal);
+        await this.#driver.type(app, action.text, run.signal);
         return undefined;
       case 'key':
-        await this.#driver.key(action.key, run.signal);
+        await this.#driver.key(app, action.key, run.signal);
         return undefined;
     }
   }
@@ -235,7 +278,7 @@ export class PcControl {
       botId,
       action: action.kind,
       reason: refusal.reason,
-      ...((refusal.reason === 'closed' || refusal.reason === 'not-allowed') && { exe: refusal.exe }),
+      ...((refusal.reason === 'closed' || refusal.reason === 'not-allowed' || refusal.reason === 'password-field') && { exe: refusal.exe }),
     });
     throw new PcRefusedError(refusal);
   }
