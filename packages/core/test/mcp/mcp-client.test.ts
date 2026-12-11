@@ -80,8 +80,10 @@ describe('MCP client over stdio (P6-B1)', () => {
   });
 
   it('times out, can be stopped, and reports a server that exits', async () => {
-    const client = await McpClient.connect(await stdio(), { timeoutMs: 200 });
-    expect(await codeOf(client.callTool('slow'))).toBe('TIMEOUT');
+    // Connect with the default deadline: starting a child process can take longer than 200 ms on a
+    // busy Windows runner. The short deadline goes on the call that is meant to time out.
+    const client = await McpClient.connect(await stdio());
+    expect(await codeOf(client.callTool('slow', {}, { timeoutMs: 200 }))).toBe('TIMEOUT');
     const controller = new AbortController();
     const stopped = client.callTool('slow', {}, { signal: controller.signal, timeoutMs: 5000 });
     controller.abort();
