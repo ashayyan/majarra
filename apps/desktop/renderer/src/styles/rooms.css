@@ -1,0 +1,645 @@
+/* P2-F2 rooms: constellations. Member planets joined by dotted pixel lines that step (never a smooth
+   diagonal), the lead under a gold crown; the room editor reuses the bot editor's sheet and fields
+   (bots.css, memory.css). Who spoke wears its planet's colour; the @mention list is the palette's
+   listbox in miniature. Gold is the only accent. Logical sides only. */
+
+/* ---------- The constellation ---------- */
+
+.room-sky {
+  --lift: 12px;
+  --link: 24px;
+  --dot: 4px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  flex-wrap: wrap;
+  row-gap: var(--s-3);
+  padding-block-start: var(--lift);
+}
+
+.room-sky[data-size='hero'] {
+  --lift: 20px;
+  --link: 40px;
+}
+
+.room-sky[data-size='head'] {
+  --link: 16px;
+  justify-content: flex-start;
+}
+
+.room-sky-star {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s-1);
+  min-inline-size: 0;
+}
+
+/* Every other star sits higher, so the row reads as a constellation. Whole pixels only. */
+.room-sky-star[data-lift] {
+  transform: translateY(calc(-1 * var(--lift)));
+}
+
+/* The crown's slot is kept for every star, so planets line up whether crowned or not. */
+.room-sky-crown {
+  display: block;
+  block-size: 14px;
+  /* The planet's frame has 4 art px of air above the body: the crown sits in it. */
+  margin-block-end: -8px;
+}
+
+.room-sky[data-size='hero'] .room-sky-crown {
+  block-size: 21px;
+  margin-block-end: -12px;
+}
+
+.room-sky-name {
+  max-inline-size: 8rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 600 14px/1.3 var(--f-display);
+  color: var(--sand);
+}
+
+.room-sky-star[data-lead] .room-sky-name {
+  color: var(--canopus);
+}
+
+/* The dotted line: four dots on a 4 px grid, stepping a quarter of the lift each. */
+.room-sky-link {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  inline-size: var(--link);
+  block-size: 48px;
+  margin-block-end: 0;
+}
+
+.room-sky[data-size='hero'] .room-sky-link {
+  block-size: 72px;
+}
+
+.room-sky-link i {
+  display: block;
+  inline-size: var(--dot);
+  block-size: var(--dot);
+  background: var(--muted);
+}
+
+.room-sky-link[data-rise='up'] i:nth-child(2) {
+  transform: translateY(calc(-0.25 * var(--lift)));
+}
+
+.room-sky-link[data-rise='up'] i:nth-child(3) {
+  transform: translateY(calc(-0.5 * var(--lift)));
+}
+
+.room-sky-link[data-rise='up'] i:nth-child(4) {
+  transform: translateY(calc(-0.75 * var(--lift)));
+}
+
+.room-sky-link[data-rise='down'] i:nth-child(1) {
+  transform: translateY(calc(-0.75 * var(--lift)));
+}
+
+.room-sky-link[data-rise='down'] i:nth-child(2) {
+  transform: translateY(calc(-0.5 * var(--lift)));
+}
+
+.room-sky-link[data-rise='down'] i:nth-child(3) {
+  transform: translateY(calc(-0.25 * var(--lift)));
+}
+
+/* ---------- Editor: the constellation being drawn ---------- */
+
+.room-sheet .bot-body {
+  gap: var(--s-5);
+}
+
+.room-hero {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s-3);
+  padding-block: var(--s-4);
+  padding-inline: var(--s-4);
+  overflow: hidden;
+  background: var(--night);
+  border: 2px solid var(--line);
+  box-shadow: inset 0 calc(-1 * var(--s-1)) 0 0 var(--raised);
+}
+
+.room-hero > :not(.bot-hero-stars) {
+  position: relative;
+}
+
+.room-hero-sky {
+  animation: room-draw 240ms steps(4, end) both;
+}
+
+.room-sheet[data-motion='still'] .room-hero-sky {
+  animation: none;
+}
+
+/* A changed constellation is drawn in four whole steps, not faded. */
+@keyframes room-draw {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@keyframes room-draw-rtl {
+  from {
+    clip-path: inset(0 0 0 100%);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+[dir='rtl'] .room-hero-sky {
+  animation-name: room-draw-rtl;
+}
+
+.room-hero-empty {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  block-size: 92px;
+}
+
+.room-hero-empty .room-sky-link {
+  --lift: 0px;
+  --link: 64px;
+  --dot: 4px;
+  block-size: 8px;
+}
+
+.room-hero-dot {
+  inline-size: 8px;
+  block-size: 8px;
+  background: var(--muted);
+}
+
+.room-hero-name {
+  max-inline-size: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 700 28px/1.3 var(--f-display);
+  color: var(--canopus);
+  text-shadow: 3px 3px 0 var(--raised);
+}
+
+.room-hero-name[data-empty] {
+  color: var(--muted);
+  font-weight: 600;
+  text-shadow: none;
+}
+
+/* ---------- Members: planet tiles, several may be picked ---------- */
+
+.member-picker {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+  gap: var(--s-2);
+}
+
+.member-choice {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s-1);
+  min-inline-size: 0;
+  padding-block: var(--s-3) var(--s-2);
+  padding-inline: var(--s-2);
+  color: var(--sand);
+  background: transparent;
+  border: 2px solid var(--line);
+  cursor: pointer;
+}
+
+.member-choice:hover {
+  border-color: var(--muted);
+}
+
+.member-choice[data-picked] {
+  color: var(--canopus);
+  background: var(--raised);
+  border-color: var(--gold);
+  box-shadow: inset 0 calc(-1 * var(--s-1)) 0 0 var(--gold);
+}
+
+.member-choice:has(input:focus-visible) {
+  outline: var(--focus-width) solid var(--gold);
+  outline-offset: 2px;
+}
+
+/* A square pixel checkbox in the tile's start corner; picked, a gold block with a night tick. */
+.member-choice input {
+  appearance: none;
+  position: absolute;
+  inset-block-start: var(--s-2);
+  inset-inline-start: var(--s-2);
+  inline-size: 16px;
+  block-size: 16px;
+  margin: 0;
+  background: var(--night);
+  border: 2px solid var(--muted);
+  border-radius: 0;
+  cursor: pointer;
+}
+
+.member-choice input:checked {
+  background: var(--gold);
+  border-color: var(--gold);
+  box-shadow: inset 0 0 0 3px var(--gold), inset 0 0 0 8px var(--on-gold);
+}
+
+.member-choice input:focus-visible {
+  outline: none;
+}
+
+.member-choice-name {
+  max-inline-size: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 600 14px/1.3 var(--f-display);
+}
+
+/* The lead: the crown shows on the chosen one only. */
+.lead-choice-crown {
+  display: inline-flex;
+  visibility: hidden;
+}
+
+.lead-choice:has(input:checked) .lead-choice-crown {
+  visibility: visible;
+}
+
+/* ---------- Rail ---------- */
+
+.rail-rooms-head {
+  margin-block-end: var(--s-1);
+}
+
+.rail-rooms-empty {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--sand);
+}
+
+.room--actions {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--s-1);
+}
+
+.room-pick {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--s-3);
+  min-inline-size: 0;
+  margin: 0;
+  padding-block: var(--s-1);
+  padding-inline: 0 var(--s-2);
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  cursor: pointer;
+}
+
+.room-pick .constellation {
+  justify-self: center;
+}
+
+.room-pick:hover {
+  background: var(--raised);
+}
+
+.room-pick[aria-expanded='true'] {
+  background: var(--raised);
+  box-shadow: inset calc(-1 * var(--s-1)) 0 0 0 var(--gold);
+}
+
+[dir='rtl'] .room-pick[aria-expanded='true'] {
+  box-shadow: inset var(--s-1) 0 0 0 var(--gold);
+}
+
+.room-pick:focus-visible {
+  outline: var(--focus-width) solid var(--gold);
+  outline-offset: 2px;
+}
+
+.shell--compact .room--actions,
+.shell--compact .room-pick {
+  grid-template-columns: 48px;
+  padding-inline: 0;
+}
+
+.shell--narrow .room--actions,
+.shell--narrow .room-pick {
+  grid-template-columns: 1fr;
+  justify-items: center;
+  padding-inline: 0;
+}
+
+.shell--narrow .room-pick {
+  inline-size: 100%;
+  gap: var(--s-1);
+}
+
+.shell--compact .rail-rooms-head,
+.shell--narrow .rail-rooms-head {
+  order: 2;
+}
+
+.shell--compact .rail-rooms-empty,
+.shell--narrow .rail-rooms-empty,
+.shell--narrow .rail-rooms .rail-bots-status {
+  display: none;
+}
+
+.shell--narrow .rail-rooms {
+  flex: none;
+}
+
+/* With rooms after the bots the narrow strip scrolls; its visually hidden headings are absolutely
+   placed, so the strip holds them (and clips them) instead of the page growing sideways. */
+.shell--narrow .rail-galaxy {
+  position: relative;
+}
+
+/* Palette: a room's row wears a small constellation, two gold stars and a dotted step. */
+.palette-icon[data-icon='constellation']::before,
+.palette-icon[data-icon='constellation']::after {
+  content: '';
+  position: absolute;
+  inline-size: 6px;
+  block-size: 6px;
+  background: var(--gold);
+}
+
+.palette-icon[data-icon='constellation']::before {
+  inset-block-end: 2px;
+  inset-inline-start: 2px;
+}
+
+.palette-icon[data-icon='constellation']::after {
+  inset-block-start: 2px;
+  inset-inline-end: 2px;
+  box-shadow: -6px 6px 0 -2px var(--muted);
+}
+
+[dir='rtl'] .palette-icon[data-icon='constellation']::after {
+  box-shadow: 6px 6px 0 -2px var(--muted);
+}
+
+/* ---------- Chat: the room in the header, who spoke, whose turn ---------- */
+
+.chat-room {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-4);
+  flex-basis: 100%;
+  padding-block: var(--s-1) var(--s-2);
+  border-block-end: 2px dashed var(--line);
+}
+
+.chat-room .room-sky {
+  padding-block-start: var(--lift);
+}
+
+.chat-room-members {
+  flex: 1 1 14rem;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--sand);
+}
+
+.speaker {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  margin: 0;
+  margin-block-end: var(--s-1);
+  font: 600 14px/1.3 var(--f-display);
+  color: var(--sand);
+}
+
+.speaker-name {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.speaker[data-live] .speaker-name {
+  color: var(--canopus);
+}
+
+/* A planet in one pixel octagon, in the bot's colour (the palette's planet mark). */
+.speaker-planet {
+  position: relative;
+  flex: none;
+  inline-size: 12px;
+  block-size: 12px;
+  background: var(--muted);
+  clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%);
+}
+
+.speaker-planet[data-planet='sky'] {
+  background: var(--art-sky);
+}
+
+.speaker-planet[data-planet='oasis'] {
+  background: var(--art-oasis);
+}
+
+.speaker-planet[data-planet='rose'] {
+  background: var(--art-rose);
+}
+
+.speaker-planet[data-planet='gold'] {
+  background: var(--art-gold);
+}
+
+.speaker-planet[data-planet='ember'] {
+  background: var(--art-ember);
+}
+
+/* The composer's hint: where an untagged message goes. */
+.room-hint {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  margin-block-end: var(--s-1);
+  color: var(--sand);
+}
+
+.room-hint .sprite-icon {
+  flex: none;
+}
+
+/* ---------- @mention list ---------- */
+
+.chat-composer {
+  position: relative;
+}
+
+.mention-pop {
+  position: absolute;
+  z-index: 5;
+  inset-block-end: calc(100% - 28px);
+  inset-inline-start: var(--s-3);
+  inline-size: min(20rem, calc(100% - 2 * var(--s-3)));
+  background: var(--night);
+  border: 2px solid var(--gold);
+  box-shadow: var(--s-1) var(--s-1) 0 0 var(--raised);
+}
+
+.mention-pop[hidden] {
+  display: none;
+}
+
+.mention-list {
+  list-style: none;
+  margin: 0;
+  padding: var(--s-1);
+  max-block-size: 15rem;
+  overflow-y: auto;
+}
+
+.mention-list:empty {
+  display: none;
+}
+
+.mention-option {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-block-size: 40px;
+  padding-inline: var(--s-2) var(--s-3);
+  color: var(--canopus);
+  font: 600 16px/1.3 var(--f-display);
+  border-inline-start: var(--s-1) solid transparent;
+  cursor: pointer;
+}
+
+.mention-option[aria-selected='true'] {
+  background: var(--raised);
+  border-inline-start-color: var(--gold);
+}
+
+.mention-name {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mention-lead {
+  flex: none;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--gold);
+}
+
+.mention-none {
+  margin: 0;
+  padding-block: var(--s-2);
+  padding-inline: var(--s-3);
+  font-size: 14px;
+  color: var(--sand);
+}
+
+/* ---------- Run panel: whose turn ---------- */
+
+.run-turns {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  padding-block: var(--s-2);
+  padding-inline: var(--s-3);
+  background: var(--night);
+  border: 2px solid var(--raised);
+}
+
+.run-turns-label {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.2;
+  color: var(--sand);
+}
+
+.run-turn-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1) var(--s-3);
+}
+
+.run-turn {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-inline-size: 0;
+  font: 600 14px/1.4 var(--f-display);
+  color: var(--sand);
+}
+
+.run-turn[data-now] {
+  color: var(--canopus);
+}
+
+.run-turn-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Small windows: shorter links and names, so a starter room (three planets) stays on one line. */
+@media (max-width: 599.98px) {
+  .room-sky[data-size='hero'] {
+    --link: 12px;
+    column-gap: 0;
+  }
+
+  .room-sky[data-size='hero'] .room-sky-name {
+    max-inline-size: 5.5rem;
+  }
+
+  .room-hero-name {
+    font-size: 22px;
+  }
+
+  .member-picker {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .room-hero-sky {
+    animation: none;
+  }
+}

@@ -36,8 +36,10 @@ function isRunStop(v: unknown, status: unknown): boolean {
 }
 
 /** BOT_BUDGET_REACHED's figures (P2-B5); null when main sent none or an off-shape one. */
-function readBudget(v: unknown): { capUsd: number; spentUsd: number } | null {
-  return isRecord(v) && isUsd(v.capUsd) && isUsd(v.spentUsd) ? { capUsd: v.capUsd, spentUsd: v.spentUsd } : null;
+function readBudget(v: unknown): { capUsd: number; spentUsd: number; botId?: string } | null {
+  if (!isRecord(v) || !isUsd(v.capUsd) || !isUsd(v.spentUsd)) return null;
+  // In a room the refusal names the member at its cap (P2-B2).
+  return { capUsd: v.capUsd, spentUsd: v.spentUsd, ...(isId(v.botId) && { botId: v.botId }) };
 }
 
 function hasEventFields(e: Record<string, unknown>): boolean {
@@ -74,7 +76,10 @@ export function readRunEvent(raw: unknown): { threadId: string; event: RunEvent 
   const e = raw.event;
   if (!isId(e.runId) || !Number.isInteger(e.seq) || (e.seq as number) < 0) return null;
   if (!hasEventFields(e)) return null;
-  return { threadId: raw.threadId, event: e as unknown as RunEvent };
+  // P2-B2: a room member's run names the member on the payload; the reducer reads it on the event.
+  if (raw.botId !== undefined && !isId(raw.botId)) return null;
+  const event = (isId(raw.botId) ? { ...e, botId: raw.botId } : e) as unknown as RunEvent;
+  return { threadId: raw.threadId, event };
 }
 
 type Called = { ok: true; data: unknown } | { ok: false; code: string; budget?: unknown; cap?: unknown };
@@ -152,6 +157,8 @@ export async function getThread(
     // Tool and system rows belong to P1-F2b; the chat view shows the conversation only.
     if (m.role !== 'user' && m.role !== 'assistant') continue;
     const message: ChatMessage = { id: m.id, role: m.role, text: m.text };
+    // P2-B2: who wrote a reply in a room.
+    if (m.role === 'assistant' && isId(m.botId)) message.botId = m.botId;
     if (m.role === 'assistant' && m.tools !== undefined) {
       if (!Array.isArray(m.tools)) return { ok: false, code: 'BAD_RESPONSE' };
       const tools = (m.tools as unknown[]).map(readStoredTool);
@@ -178,12 +185,14 @@ export async function getToolDetail(
 export async function createThread(
   bridge: MajarraBridge,
   prompt: string,
-  /** P2-F2: the thread belongs to this bot (thread.create {botId}). */
-  botId?: string,
+  /** P2-F2: the thread belongs to this bot (thread.create {botId}) or room ({roomId}), never both. */
+  owner?: string | { botId?: string; roomId?: string },
 ): Promise<{ ok: true; threadId: string } | { ok: false; code: string }> {
   // Array.from splits by code point, so a cut never lands inside a surrogate pair.
   const title = Array.from(prompt.trim().replace(/\s+/g, ' ')).slice(0, TITLE_MAX).join('');
-  const r = await call(() => bridge.invoke('thread.create', botId ? { title, botId } : { title }));
+  const { botId, roomId } = typeof owner === 'string' ? { botId: owner, roomId: undefined } : (owner ?? {});
+  const payload = roomId ? { title, roomId } : botId ? { title, botId } : { title };
+  const r = await call(() => bridge.invoke('thread.create', payload));
   if (!r.ok) return r;
   if (!isRecord(r.data) || !isId(r.data.id)) return { ok: false, code: 'BAD_RESPONSE' };
   return { ok: true, threadId: r.data.id };
@@ -221,7 +230,8 @@ export async function sendPrompt(
   threadId: string,
   text: string,
 ): Promise<
-  { ok: true } | { ok: false; code: string; budget?: { capUsd: number; spentUsd: number }; cap?: CapFigures }
+  | { ok: true }
+  | { ok: false; code: string; budget?: { capUsd: number; spentUsd: number; botId?: string }; cap?: CapFigures }
 > {
   const r = await call(() => bridge.invoke('thread.send', { threadId, text }));
   if (r.ok) return { ok: true };

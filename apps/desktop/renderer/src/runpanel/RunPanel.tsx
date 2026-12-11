@@ -16,6 +16,7 @@ import type { ToolKind } from '../chat/tools';
 import type { ShellLayout } from '../shell/useShellLayout';
 import { SaduBand, Suhail } from '../sprites';
 import { StepNode, type NodeShape, type NodeTone } from './StepNode';
+import type { Speaker } from '../rooms/RoomSky';
 
 /**
  * Run panel / Activity view (UX-4, docs/UX.md §2): every step of the open thread's current or
@@ -34,6 +35,8 @@ export interface RunPanelSnapshot {
   view: ActivityView | null;
   /** The thread already holds messages: its earlier runs are not kept here yet. */
   hasHistory: boolean;
+  /** P2-F2: a room thread's bots, to name whose turn it is (view.turn). */
+  speakers?: readonly Speaker[];
 }
 
 export interface RunPanelStore {
@@ -50,7 +53,13 @@ export function createRunPanelStore(): RunPanelStore {
   return {
     get: () => current,
     set(next) {
-      if (next.threadId === current.threadId && next.view === current.view && next.hasHistory === current.hasHistory) return;
+      if (
+        next.threadId === current.threadId &&
+        next.view === current.view &&
+        next.hasHistory === current.hasHistory &&
+        next.speakers === current.speakers
+      )
+        return;
       current = next;
       for (const l of [...listeners]) l();
     },
@@ -333,6 +342,7 @@ function PanelBody({ snap, head, speak, onStop }: BodyProps) {
       {view ? (
         <>
           <Usage view={view} t={t} />
+          {view.turn && view.live && <Turns turn={view.turn} speakers={snap.speakers ?? []} />}
           {view.live && threadId !== null && (
             <button
               type="button"
@@ -368,6 +378,35 @@ function PanelBody({ snap, head, speak, onStop }: BodyProps) {
         </p>
       )}
     </>
+  );
+}
+
+/** P2-F2: a room message's members in turn: who answers now, who waits. */
+function Turns({ turn, speakers }: { turn: NonNullable<ActivityView['turn']>; speakers: readonly Speaker[] }) {
+  const t = useT();
+  const find = (id: string) => speakers.find((s) => s.id === id);
+  const row = (id: string, now: boolean) => {
+    const s = find(id);
+    return (
+      <li key={id} className="run-turn" data-now={now || undefined}>
+        <span className="speaker-planet" data-planet={s?.avatar ?? 'none'} aria-hidden="true" />
+        <span className="run-turn-name" dir="auto">
+          {s?.name ?? t('roomSpeakerGone')}
+        </span>
+      </li>
+    );
+  };
+  return (
+    <section className="run-turns" aria-label={t('roomTurnsTitle')}>
+      <h3 className="run-turns-label">{t('roomTurnAnswering')}</h3>
+      <ul className="run-turn-list">{row(turn.botId, true)}</ul>
+      {turn.queued.length > 0 && (
+        <>
+          <h3 className="run-turns-label">{t('roomTurnQueued')}</h3>
+          <ol className="run-turn-list">{turn.queued.map((id) => row(id, false))}</ol>
+        </>
+      )}
+    </section>
   );
 }
 

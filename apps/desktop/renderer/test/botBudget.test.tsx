@@ -44,7 +44,8 @@ describe('sendPrompt with BOT_BUDGET_REACHED', () => {
     expect(await sendPrompt(bridgeAnswering(answer), TID, 'مرحبا')).toEqual({
       ok: false,
       code: 'BOT_BUDGET_REACHED',
-      budget: { capUsd: 0.05, spentUsd: 0.06 },
+      // P2-F2: the bot is named, so a room can say which member is at its cap.
+      budget: { capUsd: 0.05, spentUsd: 0.06, botId: 'bot-1' },
     });
   });
 
@@ -81,7 +82,7 @@ describe('chatReducer and the budget (P2-B5)', () => {
     ];
     const s = events.reduce((acc, event) => chatReducer(acc, { type: 'event', event }), sending());
     expect(s.notice).toBe('budget');
-    expect(s.budget).toEqual({ when: 'during', capUsd: 0.05, spentUsd: 0.06 });
+    expect(s.budget).toEqual({ when: 'during', capUsd: 0.05, spentUsd: 0.06, botId: 'bot-1' });
     expect(s.messages.at(-1)).toMatchObject({ role: 'assistant', text: 'نص' });
     expect(s.runError).toBeNull();
   });

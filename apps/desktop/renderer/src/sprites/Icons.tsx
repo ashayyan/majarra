@@ -46,6 +46,8 @@ const ICONS = {
   // P2-F2: a speech bubble (new chat with a bot) and a plus (a new planet), drawn in currentColor.
   chat: fromRows(['#######', '#.....#', '#.#.#.#', '#.....#', '###.###', '..##...', '..#....'], { '#': 'var(--icon-ink)' }),
   plus: fromRows(['..#..', '..#..', '#####', '..#..', '..#..'], { '#': 'var(--icon-ink)' }),
+  // P2-F2: the room lead's crown, in gold.
+  crown: fromRows(['g..g..g', 'gg.g.gg', 'ggggggg', 'gGgGgGg', 'ggggggg'], { g: 'var(--art-gold)', G: 'var(--art-gold-lo)' }),
 } as const;
 
 export type IconName = keyof typeof ICONS;
@@ -63,6 +65,7 @@ const SIZE: Record<IconName, number> = {
   chevron: 5,
   chat: 7,
   plus: 5,
+  crown: 7,
 };
 
 export function PixelIcon({ name, scale = 2, className }: { name: IconName; scale?: number; className?: string }) {

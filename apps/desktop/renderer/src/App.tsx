@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocale, useSetLocale, useT } from './i18n';
 import { Starfield, Suhail } from './sprites';
 import { useTheme } from './theme';
-import type { BotSummary, MajarraBridge, ThreadSummary } from './bridge';
-import { EMPTY_GALAXY, fillTemplate, type BotView, type GalaxyView } from './galaxy/model';
+import type { BotSummary, MajarraBridge, RoomSummary, ThreadSummary } from './bridge';
+import { EMPTY_GALAXY, fillTemplate, type BotView, type GalaxyView, type RoomView } from './galaxy/model';
 import { GalaxyRail } from './shell/GalaxyRail';
 import { Topbar } from './shell/Topbar';
 import { useShellLayout } from './shell/useShellLayout';
@@ -23,6 +23,10 @@ import { UsageScreen } from './usage/UsageScreen';
 type MainView = 'chat' | 'usage';
 import { BotEditor, type BotEditorDone } from './bots/BotEditor';
 import { useBots } from './bots/useBots';
+import { RoomEditor, type RoomEditorDone } from './rooms/RoomEditor';
+import { useRooms } from './rooms/useRooms';
+import type { Speaker } from './rooms/RoomSky';
+import type { RoomChat } from './chat/ChatView';
 
 interface OpenChat {
   /** Bumped when the person opens another thread or a new chat, so the view starts fresh. */
@@ -33,6 +37,8 @@ interface OpenChat {
   focusComposer?: boolean;
   /** P2-F2: a new chat with this bot; its first prompt creates the thread with the bot's id. */
   bot?: { id: string; name: string };
+  /** P2-F2: a room's thread, or a new chat in the room (its first prompt creates the thread with the roomId). */
+  roomId?: string;
 }
 
 interface AppProps {
@@ -104,6 +110,8 @@ export function App({
     setChat((c) => ({ view: c.view + 1, threadId: null, bot: { id: bot.id, name: bot.name }, focusComposer: true }));
   const botDone = (done: BotEditorDone) => {
     botsState.reload();
+    // A bot's name, planet or delete changes the rooms it sits in.
+    reloadRooms();
     switch (done.kind) {
       case 'created':
         setBotStatus(fillTemplate(t('botCreated'), { name: done.bot.name }));
@@ -126,6 +134,64 @@ export function App({
     }
   };
   const findBot = (id: string) => liveBots?.find((b) => b.id === id);
+
+  // P2-F2: rooms from main (room.list) and the room editor; null room = a new one.
+  const { rooms: roomList, reload: reloadRooms } = useRooms(bridge);
+  const liveRooms = bridge ? roomList : null;
+  const [roomEditor, setRoomEditor] = useState<{ room: RoomSummary | null } | null>(null);
+  const [roomStatus, setRoomStatus] = useState('');
+  const railRooms: readonly RoomView[] = liveRooms
+    ? liveRooms.map((r) => ({ id: r.id, name: r.name, botIds: r.memberIds }))
+    : galaxy.rooms;
+  const findRoom = (id: string) => liveRooms?.find((r) => r.id === id);
+  const speakers: readonly Speaker[] = useMemo(
+    () => (liveBots ?? []).map((b) => ({ id: b.id, name: b.name, avatar: b.avatar })),
+    [liveBots],
+  );
+  const openRoomEditor = (room: RoomSummary | null) => {
+    setRoomStatus('');
+    setRoomEditor({ room });
+  };
+  const chatInRoom = (room: RoomSummary) => {
+    setView('chat');
+    setChat((c) => ({ view: c.view + 1, threadId: null, roomId: room.id, focusComposer: true }));
+  };
+  /** The open chat's room as ChatView shows it; an archived room still labels who spoke. */
+  const openRoomId = chat.roomId;
+  const openRoom = useMemo((): RoomChat | undefined => {
+    if (!openRoomId) return undefined;
+    const room = roomList?.find((r) => r.id === openRoomId);
+    if (!room) return { id: openRoomId, name: '', members: [], leadId: null };
+    const members = room.memberIds.flatMap((id) => speakers.filter((s) => s.id === id));
+    return { id: room.id, name: room.name, members, leadId: room.leadBotId };
+  }, [openRoomId, roomList, speakers]);
+  const roomDone = (done: RoomEditorDone) => {
+    reloadRooms();
+    switch (done.kind) {
+      case 'created':
+        setRoomStatus(fillTemplate(t('roomCreated'), { name: done.room.name }));
+        break;
+      case 'saved':
+        setRoomStatus(fillTemplate(t('roomSaved'), { name: done.room.name }));
+        break;
+      case 'deleted':
+        setRoomStatus(fillTemplate(t(done.archived ? 'roomDeleted' : 'roomRemoved'), { name: done.room.name }));
+        // A new chat in it not sent yet can no longer be created: start a plain one.
+        setChat((c) => (c.roomId === done.room.id && !c.threadId ? { view: c.view + 1, threadId: null } : c));
+        refreshList();
+        refocusRoomAdd.current = true;
+        break;
+      case 'gone':
+        setRoomStatus(t('roomGone'));
+        break;
+    }
+  };
+  const refocusRoomAdd = useRef(false);
+  useEffect(() => {
+    if (!refocusRoomAdd.current) return;
+    refocusRoomAdd.current = false;
+    if (document.activeElement === document.body) document.querySelector<HTMLElement>('[data-room-add]')?.focus();
+  }, [liveRooms]);
   // After a delete the rail re-renders; if the New bot button focus went to was replaced (the
   // last bot left: the empty state's button takes its place), focus the new one.
   const refocusAdd = useRef(false);
@@ -160,7 +226,13 @@ export function App({
 
   const openThread = (thread: ThreadSummary) => {
     setView('chat');
-    setChat((c) => ({ view: c.view + 1, threadId: thread.id, title: thread.title, focusComposer: true }));
+    setChat((c) => ({
+      view: c.view + 1,
+      threadId: thread.id,
+      title: thread.title,
+      focusComposer: true,
+      ...(thread.roomId && { roomId: thread.roomId }),
+    }));
   };
   const newChat = () => {
     setView('chat');
@@ -210,7 +282,7 @@ export function App({
 
       <GalaxyRail
         bots={railBots}
-        rooms={galaxy.rooms}
+        rooms={railRooms}
         memoryOpen={memoryOpen}
         {...(openMemory ? { onOpenMemory: openMemory } : {})}
         {...(liveBots
@@ -230,6 +302,23 @@ export function App({
               },
             }
           : {})}
+        {...(liveRooms && liveBots
+          ? {
+              roomActions: {
+                onAdd: () => openRoomEditor(null),
+                onEdit: (id: string) => {
+                  const room = findRoom(id);
+                  if (room) openRoomEditor(room);
+                },
+                onChat: (id: string) => {
+                  const room = findRoom(id);
+                  if (room) chatInRoom(room);
+                },
+                status: roomStatus,
+                open: roomEditor ? (roomEditor.room?.id ?? 'new') : null,
+              },
+            }
+          : {})}
       >
         <ThreadList
           bridge={bridge}
@@ -240,7 +329,12 @@ export function App({
             bridge
               ? (thread) => {
                   setView('chat');
-                  setChat((c) => ({ view: c.view + 1, threadId: thread.id, title: thread.title }));
+                  setChat((c) => ({
+                    view: c.view + 1,
+                    threadId: thread.id,
+                    title: thread.title,
+                    ...(thread.roomId && { roomId: thread.roomId }),
+                  }));
                 }
               : undefined
           }
@@ -266,6 +360,8 @@ export function App({
             onNewChat={() => setChat((c) => ({ view: c.view + 1, threadId: null }))}
             onRunSnapshot={runPanel.set}
             bot={chat.threadId ? undefined : chat.bot}
+            room={openRoom}
+            speakers={speakers}
           />
         ) : (
           <section className="card empty" aria-labelledby="empty-title">
@@ -308,6 +404,9 @@ export function App({
             ...(openMemory ? { openMemory } : {}),
             ...(openUsage ? { openUsage } : {}),
             ...(liveBots ? { bots: { list: liveBots, newBot: () => openEditor(null), edit: openEditor, chat: chatWithBot } } : {}),
+            ...(liveRooms && liveBots
+              ? { rooms: { list: liveRooms, newRoom: () => openRoomEditor(null), edit: openRoomEditor, chat: chatInRoom } }
+              : {}),
           })}
         />
       )}
@@ -322,6 +421,17 @@ export function App({
           onDone={botDone}
           onClose={() => setEditor(null)}
           onNewChat={chatWithBot}
+        />
+      )}
+
+      {bridge && liveBots && roomEditor && (
+        <RoomEditor
+          bridge={bridge}
+          room={roomEditor.room}
+          bots={liveBots}
+          onDone={roomDone}
+          onClose={() => setRoomEditor(null)}
+          onNewChat={chatInRoom}
         />
       )}
     </div>

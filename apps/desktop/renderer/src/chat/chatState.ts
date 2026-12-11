@@ -44,18 +44,24 @@ export interface BudgetNote {
   capUsd: number;
   spentUsd: number;
   cap?: { scope: CapFigures['scope']; scopeId: string };
+  /** The bot at its budget, when main named it (in a room: which member). Never on a cap. */
+  botId?: string;
 }
 
-function budgetNote(when: BudgetNote['when'], figures: RunStop | CapFigures | { capUsd: number; spentUsd: number }): BudgetNote {
+function budgetNote(
+  when: BudgetNote['when'],
+  figures: RunStop | CapFigures | { capUsd: number; spentUsd: number; botId?: string },
+): BudgetNote {
   const { capUsd, spentUsd } = figures;
-  return 'scope' in figures
-    ? { when, capUsd, spentUsd, cap: { scope: figures.scope, scopeId: figures.scopeId } }
-    : { when, capUsd, spentUsd };
+  if ('scope' in figures) return { when, capUsd, spentUsd, cap: { scope: figures.scope, scopeId: figures.scopeId } };
+  return 'botId' in figures && figures.botId !== undefined ? { when, capUsd, spentUsd, botId: figures.botId } : { when, capUsd, spentUsd };
 }
 
 interface Envelope {
   runId: string;
   seq: number;
+  /** The room member whose run this is (P2-B2, from the run.event payload); absent outside rooms. */
+  botId?: string;
 }
 
 export type RunEvent = Envelope &
@@ -127,6 +133,8 @@ export interface ChatMessage {
   /** Tool calls the run made, in order. Only replies streamed in this view have them. */
   tools?: readonly ToolEntry[];
   meta?: ReplyMeta;
+  /** The bot that wrote a reply (P2-B2: who answered in a room). */
+  botId?: string;
 }
 
 /**
@@ -177,6 +185,13 @@ export interface RunState {
    * before were never seen here, so the first one to arrive sets nextSeq.
    */
   resumed: boolean;
+  /** The room member answering (P2-F2); null outside rooms or until known. */
+  botId: string | null;
+  /**
+   * A room member's turn that has not started yet: the activity of the turn before, shown again
+   * if main skips this member (a cap reached meanwhile) and nothing arrives.
+   */
+  handoff: RunActivity | null;
 }
 
 export type Notice = 'writing' | 'done' | 'cancelled' | 'budget' | 'cap' | null;
@@ -204,6 +219,10 @@ export interface ChatState {
   activity: RunActivity | null;
   /** History pages (P1.5-F2): older messages exist, one page is on its way, or the last try failed. */
   history: HistoryState;
+  /** Room members still to answer the last message, in order, after the one in `run` (P2-F2). */
+  queue: readonly string[];
+  /** A room message is being answered: a member's run may still start after `run` ends. */
+  chain: boolean;
 }
 
 export interface HistoryState {
@@ -225,12 +244,21 @@ export type ChatAction =
   | { type: 'reload' }
   | { type: 'created'; threadId: string }
   /** `at` is performance.now() at send, for the reply time chip. */
-  | { type: 'submit'; localId: string; text: string; at?: number }
+  /** `route`: in a room, the members who answer, in order (mentions, else the lead). */
+  | { type: 'submit'; localId: string; text: string; at?: number; route?: readonly string[] }
   /**
    * `budget`: main refused with BOT_BUDGET_REACHED and sent the figures (P2-B5). `cap`: main
    * refused with ROOM_CAP_REACHED and sent the room and figures (P2-B7).
    */
-  | { type: 'sendFailed'; localId: string; code: string; budget?: { capUsd: number; spentUsd: number }; cap?: CapFigures }
+  | {
+      type: 'sendFailed';
+      localId: string;
+      code: string;
+      budget?: { capUsd: number; spentUsd: number; botId?: string };
+      cap?: CapFigures;
+    }
+  /** The next room member's run never started (main skipped it): stop waiting for it. */
+  | { type: 'handoffLapsed' }
   | { type: 'event'; event: RunEvent; at?: number }
   /**
    * Events gathered over one animation frame, applied in arrival order (P1.5-F1). `at` is
@@ -256,8 +284,29 @@ export function initialChat(threadId: string | null): ChatState {
     textRunId: null,
     activity: null,
     history: NO_HISTORY,
+    queue: [],
+    chain: false,
   };
 }
+
+/** A run that has not started yet: waiting for its first event. */
+function freshRun(promptId: string | null, botId: string | null, at: number | null, handoff: RunActivity | null): RunState {
+  return {
+    runId: null,
+    nextSeq: 0,
+    text: '',
+    pending: new Map(),
+    tools: [],
+    usage: null,
+    startedAt: at,
+    promptId,
+    resumed: false,
+    botId,
+    handoff,
+  };
+}
+
+const turnOf = (botId: string | null, queue: readonly string[]) => (botId === null ? undefined : { botId, queued: queue });
 
 /**
  * Mark the run's open gates as passed, except `keep`. A card still waiting on the person when
@@ -303,13 +352,16 @@ function finish(
     text: run.text,
     ...(tools.length > 0 ? { tools } : {}),
     ...(meta ? { meta } : {}),
+    ...(run.botId !== null ? { botId: run.botId } : {}),
   };
   const kept = run.text !== '' || tools.length > 0;
   const messages = kept ? [...state.messages, reply] : state.messages;
   const settled = passGates(approvals, end.runId);
   const textRunId = run.text ? id : state.textRunId;
-  if (end.type === 'error')
-    return {
+  const ended = endActivity(activity, end, at);
+  let next: ChatState;
+  if (end.type === 'error') {
+    next = {
       ...state,
       messages,
       run: null,
@@ -318,20 +370,28 @@ function finish(
       runErrorKept: run.text !== '',
       approvals: settled,
       textRunId,
-      activity: endActivity(activity, end, at),
+      activity: ended,
     };
-  const stop = end.type === 'result' && end.status === 'cancelled' ? end.stop : undefined;
-  const budget: BudgetNote | null = stop ? budgetNote('during', stop) : null;
-  const notice = stop ? (stop.reason === 'cap' ? 'cap' : 'budget') : end.type === 'result' && end.status === 'cancelled' ? 'cancelled' : 'done';
+  } else {
+    const stop = end.type === 'result' && end.status === 'cancelled' ? end.stop : undefined;
+    // A room member's earlier budget note stays while the others answer; a new stop replaces it.
+    const budget: BudgetNote | null = stop ? budgetNote('during', stop) : state.budget;
+    const cancelled = end.type === 'result' && end.status === 'cancelled' && !stop;
+    const notice = stop ? (stop.reason === 'cap' ? 'cap' : 'budget') : cancelled ? 'cancelled' : 'done';
+    next = { ...state, messages, run: null, notice, budget, approvals: settled, textRunId, activity: ended };
+    // The person (or Stop all) stopped the message, or the room's cap was reached: the members
+    // still waiting never start (main does not run them either).
+    if (cancelled || stop?.reason === 'cap') return { ...next, queue: [], chain: false };
+  }
+  // P2-F2: in a room the next member answers now; a budget stop or an error ends this one only.
+  const [following, ...rest] = state.queue;
+  if (!state.chain || following === undefined) return { ...next, queue: [], chain: false };
   return {
-    ...state,
-    messages,
-    run: null,
-    notice,
-    budget,
-    approvals: settled,
-    textRunId,
-    activity: endActivity(activity, end, at),
+    ...next,
+    run: freshRun(run.promptId, following, at ?? null, ended),
+    queue: rest,
+    notice: 'writing',
+    activity: startActivity(`${run.promptId ?? id}:${following}`, at, turnOf(following, rest)),
   };
 }
 
@@ -352,9 +412,35 @@ function addUsage(usage: RunState['usage'], e: RunEvent): RunState['usage'] {
   return { tokens, costUsd: cost };
 }
 
+/**
+ * The first event of a room member's run names the member (run.event botId). If main skipped a
+ * member we queued (a cap reached meanwhile), follow main: drop it and any before it.
+ */
+function adoptMember(state: ChatState, run: RunState, event: RunEvent): ChatState {
+  if (run.runId !== null || event.botId === undefined || event.botId === run.botId) return state;
+  const at = state.queue.indexOf(event.botId);
+  const queue = at >= 0 ? state.queue.slice(at + 1) : state.queue;
+  const activity = state.activity && { ...state.activity, turn: { botId: event.botId, queued: queue } };
+  return { ...state, run: { ...run, botId: event.botId }, queue, activity };
+}
+
 function applyEvent(state: ChatState, event: RunEvent, at?: number): ChatState {
-  const run = state.run;
-  if (!run) return state;
+  if (!state.run) {
+    // A member's run that started after we stopped waiting for it (handoffLapsed): pick it up.
+    if (!state.chain || event.botId === undefined || event.seq !== 0) return state;
+    const promptId = state.messages.findLast((m) => m.role === 'user')?.id ?? null;
+    const idx = state.queue.indexOf(event.botId);
+    const queue = idx >= 0 ? state.queue.slice(idx + 1) : [];
+    state = {
+      ...state,
+      run: freshRun(promptId, event.botId, at ?? null, null),
+      queue,
+      notice: 'writing',
+      activity: startActivity(`${promptId ?? event.runId}:${event.botId}`, at, turnOf(event.botId, queue)),
+    };
+  }
+  state = adoptMember(state, state.run as RunState, event);
+  const run = state.run as RunState;
   const runId = run.runId ?? event.runId;
   if (event.runId !== runId) return state;
   const from = run.resumed ? event.seq : run.nextSeq;
@@ -362,7 +448,7 @@ function applyEvent(state: ChatState, event: RunEvent, at?: number): ChatState {
 
   const pending = new Map(run.pending);
   pending.set(event.seq, event);
-  let next: RunState = { ...run, runId, pending, nextSeq: from, resumed: false };
+  let next: RunState = { ...run, runId, pending, nextSeq: from, resumed: false, handoff: null };
   let approvals = state.approvals;
   let activity = state.activity ?? startActivity(runId, undefined);
   for (let e = pending.get(next.nextSeq); e; e = pending.get(next.nextSeq)) {
@@ -438,6 +524,8 @@ function restore(state: ChatState, pending: readonly PendingApproval[]): ChatSta
     startedAt: null,
     promptId,
     resumed: true,
+    botId: null,
+    handoff: null,
   };
   const activity = state.run ? state.activity : resumedActivity(last.runId, last);
   return { ...state, approvals, run, activity };
@@ -484,19 +572,11 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
       return {
         ...state,
         messages: [...state.messages, { id: action.localId, role: 'user', text: action.text }],
-        run: {
-          runId: null,
-          nextSeq: 0,
-          text: '',
-          pending: new Map(),
-          tools: [],
-          usage: null,
-          startedAt: action.at ?? null,
-          promptId: action.localId,
-          resumed: false,
-        },
+        run: freshRun(action.localId, action.route?.[0] ?? null, action.at ?? null, null),
+        queue: action.route?.slice(1) ?? [],
+        chain: (action.route?.length ?? 0) > 0,
         notice: 'writing',
-        activity: startActivity(action.localId, action.at),
+        activity: startActivity(action.localId, action.at, turnOf(action.route?.[0] ?? null, action.route?.slice(1) ?? [])),
         runError: null,
         runErrorKept: false,
         sendError: null,
@@ -509,11 +589,18 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
         run: null,
         notice: null,
         activity: null,
+        queue: [],
+        chain: false,
         sendError: action.code,
         budget: action.cap ? budgetNote('before', action.cap) : action.budget ? budgetNote('before', action.budget) : null,
       };
     case 'event':
       return applyEvent(state, action.event, action.at);
+    case 'handoffLapsed': {
+      const run = state.run;
+      if (!run || run.runId !== null || !run.handoff) return state;
+      return { ...state, run: null, queue: [], notice: 'done', activity: run.handoff };
+    }
     case 'events':
       return action.events.reduce((s, e) => applyEvent(s, e, action.at), state);
     case 'deciding':

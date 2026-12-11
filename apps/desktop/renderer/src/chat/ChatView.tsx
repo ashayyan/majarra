@@ -56,6 +56,30 @@ import { ToolRow, type ToolStatus } from './ToolRow';
 import { createToolDetails, type ToolDetails } from './toolDetails';
 import { useVirtualLog } from './useVirtualLog';
 import { PixelIcon } from '../sprites';
+import { useLocale } from '../i18n';
+import { routeRoomMessage } from '../rooms/mentions';
+import { RoomSky, SpeakerTag, type Speaker } from '../rooms/RoomSky';
+import { useMentions } from '../rooms/useMentions';
+
+/**
+ * How long a room waits for the next member's run to start before it stops showing that member as
+ * answering (main skips a member that reached its cap meanwhile, and says nothing). A run that
+ * starts later is still picked up.
+ */
+export const HANDOFF_LAPSE_MS = 20_000;
+
+/** A room thread (P2-F2): its live members, in room order, and the lead. */
+export interface RoomChat {
+  id: string;
+  name: string;
+  members: readonly Speaker[];
+  leadId: string | null;
+}
+
+const LISTS = {
+  ar: new Intl.ListFormat('ar', { type: 'conjunction', style: 'long' }),
+  en: new Intl.ListFormat('en', { type: 'conjunction', style: 'long' }),
+} as const;
 
 /** Messages per history page (P1.5-F2): the newest page opens the thread, older ones come on scroll. */
 export const HISTORY_PAGE = 100;
@@ -149,6 +173,13 @@ interface ChatViewProps {
   onRunSnapshot?: ((snapshot: RunPanelSnapshot) => void) | undefined;
   /** P2-F2: a new chat with this bot. The first prompt creates the thread with its botId. */
   bot?: { id: string; name: string } | undefined;
+  /**
+   * P2-F2: a room thread (or a new chat in a room: the first prompt creates the thread with its
+   * roomId). Replies show who spoke, the run line whose turn it is, and the composer offers @names.
+   */
+  room?: RoomChat | undefined;
+  /** Every bot the app knows, to name who wrote a reply (a member may have left the room since). */
+  speakers?: readonly Speaker[] | undefined;
 }
 
 /**
@@ -165,14 +196,28 @@ export function ChatView({
   onNewChat,
   onRunSnapshot,
   bot,
+  room,
+  speakers,
 }: ChatViewProps) {
   const t = useT();
+  const locale = useLocale();
   const headingId = useId();
   const [state, dispatch] = useReducer(chatReducer, threadId, initialChat);
   const [draft, setDraft] = useState('');
   const [loadedTitle, setLoadedTitle] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const boxRef = useRef<HTMLTextAreaElement>(null);
+  const mentions = useMentions({
+    members: room ? room.members : null,
+    leadId: room?.leadId ?? null,
+    draft,
+    setDraft,
+    boxRef,
+  });
+  const speakerOf = (botId: string | null | undefined): Speaker | null =>
+    botId ? (room?.members.find((m) => m.id === botId) ?? speakers?.find((m) => m.id === botId) ?? null) : null;
+  const names = (ids: readonly string[]) =>
+    LISTS[locale].format(ids.map((id) => speakerOf(id)?.name ?? t('roomSpeakerGone')));
   // The thread events belong to. Updated before paint so a run started from a new thread
   // is never filtered out by a stale id.
   const threadRef = useRef(state.threadId);
@@ -277,9 +322,14 @@ export function ChatView({
   const panelView = activityView(state);
   const hasHistory = state.messages.length > 0;
   const panelThread = state.threadId;
+  // P2-F2: the panel names whose turn it is; it gets the names with the view.
+  const panelSpeakers = useMemo(
+    () => (room ? [...room.members, ...(speakers ?? []).filter((b) => !room.members.some((m) => m.id === b.id))] : undefined),
+    [room, speakers],
+  );
   useLayoutEffect(() => {
-    onRunSnapshot?.({ threadId: panelThread, view: panelView, hasHistory });
-  }, [onRunSnapshot, panelThread, panelView, hasHistory]);
+    onRunSnapshot?.({ threadId: panelThread, view: panelView, hasHistory, ...(panelSpeakers && { speakers: panelSpeakers }) });
+  }, [onRunSnapshot, panelThread, panelView, hasHistory, panelSpeakers]);
 
   const notify = useEffectEvent(() => onActivity?.());
   const finished =
@@ -294,6 +344,14 @@ export function ChatView({
 
   const running = state.run !== null;
   const capNote = useCapRoomName(bridge, state.budget?.cap);
+
+  // P2-F2: the next room member has not started; if main skipped it, stop waiting after a while.
+  const waitingHandoff = state.run !== null && state.run.runId === null && state.run.handoff !== null;
+  useEffect(() => {
+    if (!waitingHandoff) return;
+    const timer = setTimeout(() => dispatch({ type: 'handoffLapsed' }), HANDOFF_LAPSE_MS);
+    return () => clearTimeout(timer);
+  }, [waitingHandoff, state.run?.botId]);
 
   // P1.5-B4: start the thread's engine before the person sends: once the opened thread has
   // loaded, and again shortly after they type. Never while a turn of this thread is running.
@@ -377,17 +435,21 @@ export function ChatView({
     const text = draft;
     const localId = `local-${crypto.randomUUID()}`;
     setDraft('');
-    dispatch({ type: 'submit', localId, text, at: performance.now() });
+    // P2-F2: in a room, who answers and in what order, by main's own rules (mentions, else the lead).
+    const route = room
+      ? routeRoomMessage(text, { members: room.members.map((m) => ({ botId: m.id, name: m.name })), leadBotId: room.leadId })
+      : undefined;
+    dispatch({ type: 'submit', localId, text, at: performance.now(), ...(route && { route }) });
     logToEnd();
     // A click on Send would leave focus on the button; the next prompt starts in the box.
     boxRef.current?.focus();
-    const giveBack = (code: string, budget?: { capUsd: number; spentUsd: number }, cap?: CapFigures) => {
+    const giveBack = (code: string, budget?: { capUsd: number; spentUsd: number; botId?: string }, cap?: CapFigures) => {
       dispatch({ type: 'sendFailed', localId, code, ...(budget && { budget }), ...(cap && { cap }) });
       setDraft((now) => (now === '' ? text : now));
     };
     let id = state.threadId;
     if (!id) {
-      const created = await createThread(bridge, text, bot?.id);
+      const created = await createThread(bridge, text, room ? { roomId: room.id } : bot?.id);
       if (!created.ok) return giveBack(created.code);
       id = created.threadId;
       threadRef.current = id;
@@ -398,7 +460,7 @@ export function ChatView({
     }
     const sent = await sendPrompt(bridge, id, text);
     if (!sent.ok) giveBack(sent.code, sent.budget, sent.cap);
-  }, [bridge, canSend, draft, state.threadId, onThreadCreated, logToEnd, bot?.id]);
+  }, [bridge, canSend, draft, state.threadId, onThreadCreated, logToEnd, bot?.id, room]);
 
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -406,6 +468,7 @@ export function ChatView({
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (mentions.onKeyDown(e)) return;
     if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return;
     e.preventDefault();
     void submit();
@@ -453,8 +516,20 @@ export function ChatView({
 
   const heading = loadedTitle ?? title ?? (threadId && threadId !== createdId ? '' : t('chatNew'));
   const phase = runPhase(state);
+  // P2-F2: in a room the run line says whose turn it is and who waits.
+  const turn = room && state.run?.botId ? { botId: state.run.botId, queued: state.queue } : null;
+  const turnWords = turn
+    ? [
+        fillTemplate(t('roomTurnNow'), { name: speakerOf(turn.botId)?.name ?? t('roomSpeakerGone') }),
+        turn.queued.length > 0 ? fillTemplate(t('roomTurnNext'), { names: names(turn.queued) }) : '',
+      ]
+        .filter(Boolean)
+        .join(' ')
+    : null;
   const status =
-    state.load === 'loading'
+    turnWords !== null && phase && phase.kind !== 'waiting'
+      ? turnWords
+      : state.load === 'loading'
       ? t('chatLoading')
       : phase
         ? phase.kind === 'tool'
@@ -467,7 +542,7 @@ export function ChatView({
     ? t('approvalSendFailed')
     : state.sendError === 'BUSY'
       ? t('chatBusy')
-      : state.sendError && !state.budget
+      : state.sendError && !state.budget && state.sendError !== 'ROOM_EMPTY'
         ? t('chatSendFailed')
         : null;
   const boxId = `${headingId}-box`;
@@ -504,6 +579,7 @@ export function ChatView({
       const m = row.message;
       body = (
         <>
+          {room && m.role === 'assistant' && <SpeakerTag speaker={speakerOf(m.botId)} />}
           {(m.text || m.role === 'user') && <Message role={m.role} text={m.text} />}
           {m.role === 'assistant' && (
             <ReplyExtras tools={m.tools} meta={m.meta} approvals={state.approvals} label={stepsLabel} details={details} />
@@ -516,6 +592,7 @@ export function ChatView({
       const run = state.run;
       body = run && (
         <>
+          {room && <SpeakerTag speaker={speakerOf(run.botId)} live />}
           {run.text && <Message role="assistant" text={run.text} streaming />}
           <ReplyExtras tools={run.tools} meta={undefined} approvals={state.approvals} label={stepsLabel} details={details} />
         </>
@@ -540,7 +617,9 @@ export function ChatView({
     <section className="card chat" aria-labelledby={headingId} aria-busy={state.load === 'loading' || running}>
       <header className="chat-head">
         <h2 id={headingId} className="title chat-title">
-          {bot && heading === t('chatNew') ? (
+          {room && heading === t('chatNew') ? (
+            <BotTitle template={t('roomChatIn')} name={room.name} />
+          ) : bot && heading === t('chatNew') ? (
             <BotTitle template={t('botChatWith')} name={bot.name} />
           ) : (
             <bdi>{heading}</bdi>
@@ -550,6 +629,18 @@ export function ChatView({
           <button type="button" className="btn btn-ghost" onClick={onNewChat}>
             {t('chatNew')}
           </button>
+        )}
+        {room && room.members.length > 0 && (
+          // The room's constellation: its members, the lead crowned. Said in words for everyone.
+          <div className="chat-room">
+            <RoomSky members={room.members} leadId={room.leadId} size="head" />
+            <p className="chat-room-members">
+              {fillTemplate(t('roomHeadMembers'), {
+                names: names(room.members.map((m) => m.id)),
+                lead: speakerOf(room.leadId)?.name ?? '',
+              })}
+            </p>
+          </div>
         )}
       </header>
 
@@ -638,9 +729,18 @@ export function ChatView({
         // P2-B5: the bot's daily budget, said calmly: what happened, when it resets, how to raise it.
         <SuhailNote tone="notice">
           <p className="suhail-note-text">
-            {fillTemplate(t(state.budget.when === 'before' ? 'budgetReachedBefore' : 'budgetReachedDuring'), {
-              cap: formatUsd(state.budget.capUsd),
-            })}
+            {fillTemplate(
+              t(
+                room && state.budget.botId
+                  ? state.budget.when === 'before'
+                    ? 'budgetReachedBeforeRoom'
+                    : 'budgetReachedDuringRoom'
+                  : state.budget.when === 'before'
+                    ? 'budgetReachedBefore'
+                    : 'budgetReachedDuring',
+              ),
+              { cap: formatUsd(state.budget.capUsd), name: speakerOf(state.budget.botId)?.name ?? t('roomSpeakerGone') },
+            )}
           </p>
         </SuhailNote>
       )}
@@ -658,6 +758,13 @@ export function ChatView({
                   cap: formatUsd(state.budget.capUsd),
                 })}
           </p>
+        </SuhailNote>
+      )}
+
+      {state.sendError === 'ROOM_EMPTY' && (
+        // P2-B2: every member left the room; nothing was sent and the prompt is back in the box.
+        <SuhailNote tone="notice">
+          <p className="suhail-note-text">{t('roomEmpty')}</p>
         </SuhailNote>
       )}
 
@@ -679,14 +786,27 @@ export function ChatView({
           rows={3}
           value={draft}
           aria-describedby={hintId}
+          {...mentions.boxProps}
           onChange={(e) => {
             setDraft(e.target.value);
+            mentions.sync(e.target.value, e.target.selectionStart);
             warmOnTyping();
           }}
+          onSelect={(e) => mentions.sync(e.currentTarget.value, e.currentTarget.selectionStart)}
           onKeyDown={onKeyDown}
         />
+        {mentions.list}
         <div className="chat-actions">
           <p id={hintId} className="muted small">
+            {room && room.leadId && (
+              // P2-F2: where an untagged message goes, before it goes there.
+              <span className="room-hint">
+                <PixelIcon name="crown" scale={2} />
+                <span>
+                  <BotTitle template={t('roomComposerHint')} name={speakerOf(room.leadId)?.name ?? ''} />
+                </span>
+              </span>
+            )}
             {t('chatPromptHint')}
           </p>
           <button type="submit" className="btn btn-primary" aria-disabled={!canSend}>

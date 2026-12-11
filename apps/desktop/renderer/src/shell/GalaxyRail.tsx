@@ -28,6 +28,18 @@ interface GalaxyRailProps {
   memoryOpen?: boolean;
   /** P2-F2: bots can be made and edited (the app bridge is there). Without these the rows are plain. */
   botActions?: BotActions;
+  /** P2-F2: rooms can be made, edited and chatted in. Without these the rows are plain. */
+  roomActions?: RoomActions;
+}
+
+export interface RoomActions {
+  onAdd: () => void;
+  onEdit: (roomId: string) => void;
+  onChat: (roomId: string) => void;
+  /** Polite line after a create, an edit or a delete. */
+  status?: string;
+  /** The room whose editor is open, or 'new'. */
+  open?: string | null;
 }
 
 export interface BotActions {
@@ -47,7 +59,7 @@ export interface BotActions {
  * bot row opens its editor and its speech bubble starts a new chat with it; the head counts the
  * planets ("3 of 8") and adds one. Rooms are not pickable until P2-B2.
  */
-export function GalaxyRail({ bots, rooms, children, onOpenMemory, memoryOpen = false, botActions }: GalaxyRailProps) {
+export function GalaxyRail({ bots, rooms, children, onOpenMemory, memoryOpen = false, botActions, roomActions }: GalaxyRailProps) {
   const t = useT();
   const sun = (
     <>
@@ -75,7 +87,7 @@ export function GalaxyRail({ bots, rooms, children, onOpenMemory, memoryOpen = f
           <div className="rail-sun">{sun}</div>
         )}
         <BotOrbit bots={bots} actions={botActions} />
-        {rooms.length > 0 && <RoomList rooms={rooms} bots={bots} />}
+        {(rooms.length > 0 || roomActions) && <RoomList rooms={rooms} bots={bots} actions={roomActions} />}
       </div>
       <div className="rail-threads">{children}</div>
     </nav>
@@ -222,37 +234,106 @@ function BotOrbit({ bots, actions }: { bots: readonly BotView[]; actions?: BotAc
   );
 }
 
-function RoomList({ rooms, bots }: { rooms: readonly RoomView[]; bots: readonly BotView[] }) {
+function RoomList({
+  rooms,
+  bots,
+  actions,
+}: {
+  rooms: readonly RoomView[];
+  bots: readonly BotView[];
+  actions?: RoomActions | undefined;
+}) {
   const t = useT();
   const locale = useLocale();
   const headingId = useId();
   return (
     <section className="rail-section rail-rooms" aria-labelledby={headingId}>
-      <h2 id={headingId} className="rail-heading">
-        {t('roomsNav')}
-      </h2>
-      <ul className="room-list" aria-labelledby={headingId}>
-        {rooms.map((room) => {
-          const members = roomMembers(room, bots);
-          const stars = members.map((b): Token => `var(--art-${b.color})`);
-          return (
-            <li key={room.id} className="room" title={room.name}>
-              <Constellation stars={stars} scale={2} />
-              <span className="room-text">
-                <span className="room-name" dir="auto">
-                  {room.name}
+      <div className="rail-bots-head rail-rooms-head">
+        <h2 id={headingId} className="rail-heading">
+          {t('roomsNav')}
+        </h2>
+        {actions && (
+          <button
+            type="button"
+            className="btn btn-ghost btn-small rail-bot-add rail-room-add"
+            data-room-add=""
+            aria-haspopup="dialog"
+            aria-expanded={actions.open === 'new'}
+            title={t('roomNew')}
+            onClick={actions.onAdd}
+          >
+            <PixelIcon name="plus" scale={2} />
+            <span className="rail-bot-add-label">{t('roomNew')}</span>
+          </button>
+        )}
+      </div>
+      {rooms.length === 0 ? (
+        actions && <p className="rail-rooms-empty">{t('roomsEmpty')}</p>
+      ) : (
+        <ul className="room-list" aria-labelledby={headingId}>
+          {rooms.map((room) => {
+            const members = roomMembers(room, bots);
+            const stars = members.map((b): Token => `var(--art-${b.color})`);
+            const body = (
+              <>
+                <Constellation stars={stars} scale={2} />
+                <span className="room-text">
+                  <span className="room-name" dir="auto">
+                    {room.name}
+                  </span>
+                  <span className="room-members">
+                    {/* Each name keeps its own direction inside the UI's list words. */}
+                    {LIST_FORMAT[locale]
+                      .formatToParts(members.map((b) => b.name))
+                      .map((part, i) => (part.type === 'element' ? <bdi key={i}>{part.value}</bdi> : part.value))}
+                  </span>
                 </span>
-                <span className="room-members">
-                  {/* Each name keeps its own direction inside the UI's list words. */}
-                  {LIST_FORMAT[locale]
-                    .formatToParts(members.map((b) => b.name))
-                    .map((part, i) => (part.type === 'element' ? <bdi key={i}>{part.value}</bdi> : part.value))}
-                </span>
-              </span>
-            </li>
-          );
-        })}
-      </ul>
+              </>
+            );
+            return (
+              <li
+                key={room.id}
+                className={actions ? 'room room--actions' : 'room'}
+                title={actions ? undefined : room.name}
+              >
+                {actions ? (
+                  <>
+                    <button
+                      type="button"
+                      className="room-pick"
+                      aria-label={fillTemplate(t('roomRowLabel'), { name: room.name })}
+                      aria-haspopup="dialog"
+                      aria-expanded={actions.open === room.id}
+                      title={room.name}
+                      onClick={() => actions.onEdit(room.id)}
+                    >
+                      {body}
+                    </button>
+                    {members.length > 0 && (
+                      <button
+                        type="button"
+                        className="orbit-chat room-chat"
+                        aria-label={fillTemplate(t('roomChatIn'), { name: room.name })}
+                        title={fillTemplate(t('roomChatIn'), { name: room.name })}
+                        onClick={() => actions.onChat(room.id)}
+                      >
+                        <PixelIcon name="chat" scale={2} />
+                      </button>
+                    )}
+                  </>
+                ) : (
+                  body
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {actions && (
+        <p role="status" className="rail-bots-status">
+          {actions.status}
+        </p>
+      )}
     </section>
   );
 }

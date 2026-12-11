@@ -1,4 +1,4 @@
-import type { BotSummary, ThreadSummary } from '../bridge';
+import type { BotSummary, RoomSummary, ThreadSummary } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
 import { translate, type Locale, type MessageKey } from '../i18n';
 import { SHORTCUTS, THREAD_KEYS, threadShortcut } from '../keymap/keymap';
@@ -31,6 +31,13 @@ export interface AppCommandInput {
     newBot: () => void;
     edit: (bot: BotSummary) => void;
     chat: (bot: BotSummary) => void;
+  };
+  /** P2-F2: live rooms and the room editor. Without them (no app bridge) the palette has no room rows. */
+  rooms?: {
+    list: readonly RoomSummary[];
+    newRoom: () => void;
+    edit: (room: RoomSummary) => void;
+    chat: (room: RoomSummary) => void;
   };
 }
 
@@ -86,6 +93,17 @@ export function appCommands(input: AppCommandInput): PaletteCommand[] {
     });
   }
 
+  if (input.rooms) {
+    commands.push({
+      id: 'new-room',
+      group: 'actions',
+      icon: 'new',
+      label: translate(locale, 'cmdNewRoom'),
+      alt: [translate(other, 'cmdNewRoom'), translate(locale, 'cmdNewRoomAlt'), translate(other, 'cmdNewRoomAlt')],
+      run: input.rooms.newRoom,
+    });
+  }
+
   const themeKey: MessageKey = input.theme === 'dark' ? 'cmdThemeLight' : 'cmdThemeDark';
   commands.push({ id: 'theme', group: 'actions', icon: 'theme', ...both(themeKey), run: input.toggleTheme });
 
@@ -123,6 +141,20 @@ export function appCommands(input: AppCommandInput): PaletteCommand[] {
       { id: `bot-edit-${bot.id}`, group: 'bots', icon: 'planet', ...row('cmdEditBot'), run: () => bots?.edit(bot) },
       { id: `bot-chat-${bot.id}`, group: 'bots', icon: 'thread', ...row('botChatWith'), run: () => bots?.chat(bot) },
     );
+  }
+
+  // Each room: edit it, or start a new chat in it (a room with no members left has nobody to answer).
+  const rooms = input.rooms;
+  for (const room of rooms?.list ?? []) {
+    const row = (key: MessageKey) => ({
+      label: fillTemplate(translate(locale, key), { name: room.name }),
+      alt: [fillTemplate(translate(other, key), { name: room.name })],
+      bot: { name: room.name, template: translate(locale, key), avatar: 'room' },
+    });
+    commands.push({ id: `room-edit-${room.id}`, group: 'rooms', icon: 'constellation', ...row('cmdEditRoom'), run: () => rooms?.edit(room) });
+    if (room.memberIds.length > 0) {
+      commands.push({ id: `room-chat-${room.id}`, group: 'rooms', icon: 'thread', ...row('roomChatIn'), run: () => rooms?.chat(room) });
+    }
   }
 
   input.threads.slice(0, THREAD_KEYS).forEach((thread, i) => {

@@ -15,6 +15,7 @@ import './styles/runpanel.css';
 import './styles/memory.css';
 import './styles/usage.css';
 import './styles/bots.css';
+import './styles/rooms.css';
 import { App } from './App';
 import { LocaleRoot } from './i18n';
 import { getBridge, initialLocale, type MajarraBridge } from './bridge';
@@ -42,6 +43,8 @@ async function resolveBridge(): Promise<{ bridge: MajarraBridge | null; galaxy?:
       const bot = mock.SAMPLE_BOTS[i === 0 ? 1 : i === 1 ? 2 : -1];
       return bot ? { ...t, botId: bot.id } : t;
     });
+    // P2-F2: a chat in the starter room, two members answered in turn.
+    threads.push(mock.SAMPLE_ROOM_THREAD);
     const emptyUsage = search.get('galaxy') === 'empty' || search.get('usage') === 'empty';
     return {
       bridge: mock.createMockBridge({
@@ -49,6 +52,7 @@ async function resolveBridge(): Promise<{ bridge: MajarraBridge | null; galaxy?:
         // ?usage=empty: no runs counted yet (the usage screen's empty state).
         ...(emptyUsage ? {} : { usage: sampleUsage(threads.map((t) => t.id)) }),
         locale: search.get('lang') === 'en' ? 'en' : 'ar',
+        messages: { [mock.SAMPLE_ROOM_THREAD.id]: mock.SAMPLE_ROOM_MESSAGES },
         ...(demo ? { reply: demo } : {}),
         ...(step > 0 ? { stepMs: step } : {}),
         ...(slow ? { delayMs: { [slow === 'list' ? 'thread.list' : 'thread.get']: 60_000 } } : {}),

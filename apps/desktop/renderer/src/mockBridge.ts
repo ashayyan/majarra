@@ -29,6 +29,7 @@ import { toolTarget } from './chat/tools';
 import type { Locale } from './i18n/locales';
 import type { BotView, GalaxyView, RoomView } from './galaxy/model';
 import type { SampleUsage } from './usage/sampleUsage';
+import { routeRoomMessage } from './rooms/mentions';
 
 /** Sample data for tests and the plain Vite dev page. Mixed Arabic and English titles on purpose. */
 export const SAMPLE_THREADS: readonly ThreadSummary[] = Object.freeze([
@@ -114,6 +115,29 @@ export const SAMPLE_ROOMS: readonly RoomSummary[] = Object.freeze([
   },
 ] satisfies RoomSummary[]);
 
+/** A chat in the starter room (P2-F2 dev page): two members answered in turn, each reply tagged. */
+export const SAMPLE_ROOM_THREAD: ThreadSummary = Object.freeze({
+  id: '3f1c2a8e-6b1d-4c1e-9f3a-1a2b3c4d5e04',
+  title: 'خطة الأسبوع مع الفريق',
+  createdAt: '2026-12-10T07:00:00.000Z',
+  updatedAt: '2026-12-10T07:05:00.000Z',
+  roomId: '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1b01',
+});
+
+export const SAMPLE_ROOM_MESSAGES = Object.freeze([
+  { role: 'user' as const, text: '@الباحث ابحث عن أفضل وقت للإطلاق، و @General رتّب الخطة.' },
+  {
+    role: 'assistant' as const,
+    text: 'وجدت ثلاث دراسات: منتصف الأسبوع صباحًا يعطي أعلى تفاعل في الخليج.',
+    botId: '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1a02',
+  },
+  {
+    role: 'assistant' as const,
+    text: 'Plan: ship on Tuesday 9:00 Riyadh time, announce at 10:00, review numbers on Thursday.',
+    botId: '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1a01',
+  },
+]);
+
 /** A full sky (MAX_BOTS bots) for the dev page's ?bots=full and the limit tests: SAMPLE_BOTS, then five more. */
 export const FULL_SKY_BOTS: readonly BotSummary[] = Object.freeze([
   ...SAMPLE_BOTS,
@@ -161,7 +185,9 @@ interface StoredTool extends MockStoredTool {
 export interface MockBridgeOptions {
   threads?: readonly ThreadSummary[];
   /** Stored messages per thread id, oldest first. */
-  messages?: Readonly<Record<string, readonly { role: StoredRole; text: string; tools?: readonly MockStoredTool[] }[]>>;
+  messages?: Readonly<
+    Record<string, readonly { role: StoredRole; text: string; tools?: readonly MockStoredTool[]; botId?: string }[]>
+  >;
   /**
    * Make a channel answer with this main-side error code. The object form adds main's budget
    * figures, as thread.send's BOT_BUDGET_REACHED carries them (P2-B5), or a room's cap figures,
@@ -204,6 +230,8 @@ export interface MockBridgeOptions {
   memory?: readonly MockMemoryFact[];
   /** Bots bot.list starts with (P2-B1). Default SAMPLE_BOTS. */
   bots?: readonly BotSummary[];
+  /** Rooms room.list starts with (P2-B2). Default SAMPLE_ROOMS. */
+  rooms?: readonly RoomSummary[];
 }
 
 export type MockMemoryFact = MemoryFact;
@@ -378,6 +406,8 @@ interface StoredMessage {
   text: string;
   createdAt: string;
   tools?: StoredTool[];
+  /** The room member that wrote a reply (P2-B2). */
+  botId?: string;
 }
 
 /** A stored message as thread.get answers it: tools as summaries, never their input. */
@@ -399,7 +429,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   // Own copies: a rename or a new reply must never change the caller's (shared, sample) objects.
   const threads: ThreadSummary[] = (options.threads ?? []).map((t) => ({ ...t }));
   const bots: BotSummary[] = (options.bots ?? SAMPLE_BOTS).map((b) => ({ ...b }));
-  const rooms: RoomSummary[] = SAMPLE_ROOMS.map((r) => ({ ...r, memberIds: [...r.memberIds] }));
+  const rooms: RoomSummary[] = (options.rooms ?? SAMPLE_ROOMS).map((r) => ({ ...r, memberIds: [...r.memberIds] }));
   const stored = new Map<string, StoredMessage[]>();
   for (const [threadId, list] of Object.entries(options.messages ?? {})) {
     stored.set(
@@ -411,6 +441,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         text: m.text,
         createdAt: now(),
         ...(m.tools ? { tools: m.tools.map((t) => ({ ...t, id: crypto.randomUUID() })) } : {}),
+        ...(m.botId ? { botId: m.botId } : {}),
       })),
     );
   }
@@ -432,7 +463,10 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   let stops = 0;
   let locale: Locale = options.locale ?? 'ar';
   /** Runs still playing or waiting at an approval gate, by runId: their timers and next seq. */
-  const live = new Map<string, { threadId: string; timers: ReturnType<typeof setTimeout>[]; nextSeq: number }>();
+  const live = new Map<
+    string,
+    { threadId: string; timers: ReturnType<typeof setTimeout>[]; nextSeq: number; started: boolean }
+  >();
   /** Runs stopped at an approval gate, by runId. `shown` once its approval_request went out. */
   const waiting = new Map<
     string,
@@ -458,8 +492,8 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     });
   }
 
-  function store(threadId: string, role: StoredRole, text: string): StoredMessage {
-    const message = { id: crypto.randomUUID(), threadId, role, text, createdAt: now() };
+  function store(threadId: string, role: StoredRole, text: string, botId?: string): StoredMessage {
+    const message = { id: crypto.randomUUID(), threadId, role, text, createdAt: now(), ...(botId ? { botId } : {}) };
     stored.set(threadId, [...(stored.get(threadId) ?? []), message]);
     const thread = threads.find((t) => t.id === threadId);
     if (thread) Object.assign(thread, { updatedAt: message.createdAt });
@@ -474,10 +508,22 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     for (const listener of [...titleListeners]) listener(payload);
   }
 
-  /** Emit events stepMs apart from seq `from`; the result stores the whole reply text. */
-  function schedule(threadId: string, runId: string, events: readonly Record<string, unknown>[], from: number, before: string) {
+  /**
+   * Emit events stepMs apart from seq `from`, `offsetMs` from now; the result stores the whole reply
+   * text. `botId`: a room member's run (P2-B2), named on every payload and on the stored reply.
+   */
+  function schedule(
+    threadId: string,
+    runId: string,
+    events: readonly Record<string, unknown>[],
+    from: number,
+    before: string,
+    room: { offsetMs?: number; botId?: string } = {},
+  ) {
     let text = before;
-    const run = live.get(runId) ?? { threadId, timers: [], nextSeq: from };
+    const { offsetMs = 0, botId } = room;
+    // A run counts as started at once, except a room member still waiting for its turn.
+    const run = live.get(runId) ?? { threadId, timers: [], nextSeq: from, started: offsetMs === 0 };
     live.set(runId, run);
     run.timers = [];
     events.forEach((event, i) => {
@@ -485,20 +531,37 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
       const reply = text;
       const timer = setTimeout(
         () => {
+          run.started = true;
           if (event.type === 'result') {
-            store(threadId, 'assistant', reply);
+            store(threadId, 'assistant', reply, botId);
             live.delete(runId);
           }
           run.nextSeq = from + i + 1;
           const gate = waiting.get(runId);
           if (event.type === 'approval_request' && gate) gate.shown = true;
-          emit({ threadId, event: { ...event, runId, seq: from + i } });
+          emit({ threadId, event: { ...event, runId, seq: from + i }, ...(botId ? { botId } : {}) });
         },
-        stepMs * (i + 1),
+        offsetMs + stepMs * (i + 1),
       );
       run.timers.push(timer);
     });
     return text;
+  }
+
+  /**
+   * A room message (P2-B2), routed like main: the @mentioned members in order, else the lead; one
+   * run per member, one after the other, each run.event payload naming its member.
+   */
+  function playRoom(threadId: string, route: readonly string[], reply: readonly string[]) {
+    const events: Record<string, unknown>[] = [
+      ...reply.map((text) => ({ type: 'text_delta', text })),
+      { type: 'usage', inputTokens: 12, outputTokens: 9 },
+      { type: 'result', status: 'completed' },
+    ];
+    route.forEach((botId, k) => {
+      runs += 1;
+      schedule(threadId, `mock-run-${runs}`, events, 0, '', { botId, offsetMs: k * stepMs * (events.length + 1) });
+    });
   }
 
   function play(threadId: string, reply: 'approval' | 'demo' | 'demoFail' | readonly string[]) {
@@ -529,6 +592,8 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     live.delete(runId);
     waiting.delete(runId);
     for (const timer of run.timers) clearTimeout(timer);
+    // A room member still waiting its turn never started: it just never comes.
+    if (!run.started) return false;
     emit({ threadId: run.threadId, event: { type: 'result', status: 'cancelled', runId, seq: run.nextSeq } });
     return true;
   }
@@ -740,6 +805,22 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
       }
       case 'thread.send': {
         const { threadId, text } = payload as { threadId: string; text: string };
+        // P2-B2: a room thread routes like main; a room with no member left is ROOM_EMPTY, nothing stored.
+        const roomId = threads.find((t) => t.id === threadId)?.roomId;
+        if (roomId !== undefined) {
+          const room = rooms.find((r) => r.id === roomId);
+          const members = (room?.memberIds ?? []).flatMap((id) => bots.filter((b) => b.id === id));
+          if (members.length === 0) return botError('ROOM_EMPTY');
+          const route = routeRoomMessage(text, {
+            members: members.map((b) => ({ botId: b.id, name: b.name })),
+            leadBotId: room?.leadBotId ?? null,
+          });
+          sent.push({ threadId, text });
+          const message = store(threadId, 'user', text);
+          const reply = options.reply ?? SAMPLE_REPLY;
+          if (reply !== 'manual') playRoom(threadId, route, typeof reply === 'string' ? SAMPLE_REPLY : reply);
+          return { ok: true, data: message };
+        }
         sent.push({ threadId, text });
         const message = store(threadId, 'user', text);
         const reply = options.reply ?? SAMPLE_REPLY;
@@ -827,8 +908,10 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
           return { ok: false, error: { code: 'INVALID_PAYLOAD', message: 'Invalid payload for run.cancel' } };
         }
         const { threadId } = payload as { threadId: string };
-        const runId = [...live].find(([, r]) => r.threadId === threadId)?.[0];
-        return { ok: true, data: { cancelled: runId !== undefined && cancelRun(runId) } };
+        // A room message's waiting members stop with the running one.
+        const runIds = [...live].filter(([, r]) => r.threadId === threadId).map(([id]) => id);
+        const cancelled = runIds.map((id) => cancelRun(id)).some(Boolean);
+        return { ok: true, data: { cancelled } };
       }
       case 'secret.put': {
         const p = payload as { label?: unknown; value?: unknown };

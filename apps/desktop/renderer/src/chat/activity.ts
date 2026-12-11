@@ -46,11 +46,19 @@ export interface RunActivity {
   steps: readonly ActivityStep[];
   usage: UsageTotals | null;
   outcome: RunOutcome | null;
+  /** A room message (P2-F2): the member answering in this run and those still waiting, in order. */
+  turn?: RoomTurn;
 }
 
-export function startActivity(key: string, at: number | undefined): RunActivity {
+export interface RoomTurn {
+  botId: string;
+  queued: readonly string[];
+}
+
+export function startActivity(key: string, at: number | undefined, turn?: RoomTurn): RunActivity {
   const startedAt = at ?? null;
   return {
+    ...(turn && { turn }),
     key,
     runId: null,
     startedAt,
@@ -189,6 +197,8 @@ export interface ActivityView {
   /** Whole run time once it ended (null while live or unknown). */
   elapsedMs: number | null;
   usage: UsageTotals | null;
+  /** Room turn (P2-F2): who answers in this run and who waits. */
+  turn?: RoomTurn;
 }
 
 const OPEN_GATE: ReadonlySet<ApprovalStatus> = new Set(['pending', 'sending']);
@@ -234,6 +244,7 @@ function build(activity: RunActivity, approvals: readonly ApprovalEntry[]): Acti
     startedAt: activity.startedAt,
     elapsedMs: live ? null : span(activity.startedAt, activity.endedAt),
     usage: activity.usage,
+    ...(activity.turn && { turn: activity.turn }),
   };
 }
 
