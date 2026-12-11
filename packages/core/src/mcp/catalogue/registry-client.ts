@@ -1,5 +1,13 @@
 import { CatalogueError, readRegistryPage, type CatalogueEntry } from './catalogue.js';
 
+/** What a sync read: entries to keep and names to drop. */
+export interface RegistryChanges {
+  readonly entries: readonly CatalogueEntry[];
+  readonly removed: readonly string[];
+  /** False when the read stopped at `maxPages` with more pages left. */
+  readonly complete: boolean;
+}
+
 /**
  * P11-B3: reads the official MCP registry's public list (GET /v0.1/servers, latest versions only).
  * Read-only, no sign-in, nothing about the person is sent but the search words they typed.
@@ -24,6 +32,8 @@ export interface RegistryListOptions {
   readonly search?: string;
   /** Pages to read at most (100 servers each). Default 3 for a search, 400 for a full sync. */
   readonly maxPages?: number;
+  /** Only servers changed since this time (RFC 3339), for an incremental sync. */
+  readonly updatedSince?: string;
   readonly signal?: AbortSignal;
 }
 
@@ -46,20 +56,29 @@ export class RegistryClient {
 
   /** Connectable servers, latest versions only, in the registry's order. */
   async list(options: RegistryListOptions = {}): Promise<CatalogueEntry[]> {
+    return [...(await this.changes(options)).entries];
+  }
+
+  /** Entries to keep and names to drop, page by page; see RegistryListOptions. */
+  async changes(options: RegistryListOptions = {}): Promise<RegistryChanges> {
     const search = (options.search ?? '').trim().slice(0, REGISTRY_SEARCH_MAX);
     const maxPages = Math.max(1, Math.min(options.maxPages ?? (search ? 3 : 400), 1000));
-    const out: CatalogueEntry[] = [];
+    const since = options.updatedSince !== undefined && !Number.isNaN(Date.parse(options.updatedSince)) ? new Date(options.updatedSince).toISOString() : null;
+    const entries: CatalogueEntry[] = [];
+    const removed: string[] = [];
     let cursor: string | null = null;
     for (let page = 0; page < maxPages; page += 1) {
       const params = new URLSearchParams({ limit: '100', version: 'latest' });
       if (search) params.set('search', search);
+      if (since) params.set('updated_since', since);
       if (cursor) params.set('cursor', cursor);
       const read = readRegistryPage(await this.#get(`${this.#baseUrl}/v0.1/servers?${params.toString()}`, options.signal));
-      out.push(...read.entries);
-      if (read.nextCursor === null || read.nextCursor === cursor) break;
+      entries.push(...read.entries);
+      removed.push(...read.removed);
+      if (read.nextCursor === null || read.nextCursor === cursor) return { entries, removed, complete: true };
       cursor = read.nextCursor;
     }
-    return out;
+    return { entries, removed, complete: false };
   }
 
   async #get(url: string, signal: AbortSignal | undefined): Promise<unknown> {
