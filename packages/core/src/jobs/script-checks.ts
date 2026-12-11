@@ -1,8 +1,9 @@
 import { spawn as nodeSpawn, type ChildProcess, type SpawnOptions } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { hasExited, killTree, waitForExit } from '../engines/process-tree.js';
-import type { EvidenceResult, NamedCheck } from './evidence.js';
+import type { CheckContext, EvidenceResult, NamedCheck } from './evidence.js';
 
 /**
  * Named checks for goal mode (P11-B1): a step can be proven by the workspace's own `test`,
@@ -10,11 +11,16 @@ import type { EvidenceResult, NamedCheck } from './evidence.js';
  * workspace, the way npm would (`node_modules/.bin` on the path, through the system shell), so a
  * bot cannot just say the tests pass.
  *
- * The script is the workspace's, which the bot may have written. So the check refuses a script
- * that cannot fail (`true`, `exit 0`, `echo …`, `… || true`), runs it with a short list of
- * environment variables (no tokens or keys from the app's own environment), stops it and
- * everything it started after a time limit or when the job is cancelled, and reports the script
- * it ran, so the person sees what "tests pass" meant.
+ * The script is the workspace's, which the bot may have written. So:
+ * - it runs only once the person has said yes to that exact script text (its pre and post scripts
+ *   included) for this job: running it is running a shell command, which always asks (P2-B8);
+ * - the check refuses a script that cannot fail (`true`, `exit 0`, `echo …`) or that can hide a
+ *   failure (`;`, a new line, `&`, `|`, `||` outside quotes: only `&&` joins commands);
+ * - like npm, `pre<name>` runs first and `post<name>` after, and any of them failing fails the
+ *   check, all within one time limit;
+ * - it runs with a short list of environment variables (no tokens or keys from the app's own
+ *   environment), stops it and everything it started after the time limit or when the job is
+ *   cancelled, and reports the script it ran, so the person sees what "tests pass" meant.
  */
 
 /** Check name a plan uses → the package.json script it runs. */
@@ -99,16 +105,39 @@ export function scriptEnv(source: NodeJS.ProcessEnv, cwd: string, platform: Node
   return env;
 }
 
-const ALWAYS_PASSES = [
-  /^(true|:|exit(\s+0)?|echo(\s[^&|;]*)?|rem(\s[^&|;]*)?)$/i,
-  /\|\|\s*(true|:|exit(\s+0)?|echo(\s[^&|;]*)?)\s*$/i,
-  /;\s*(true|:|exit(\s+0)?)\s*$/i,
-];
+const ALWAYS_PASSES = /^(true|:|exit(\s+0)?|echo(\s[^&|;\r\n]*)?|rem(\s[^&|;\r\n]*)?)$/i;
+
+/**
+ * Where a script joins commands so that the last one's exit status can stand for the whole even
+ * when an earlier one failed: `;`, a new line, a lone `&` (background on POSIX, sequence on
+ * Windows), a pipe and `||`. Quotes are respected (`node -e "a; b"` is one command). Null when
+ * the only joiner is `&&`.
+ */
+export function scriptHidesFailure(script: string): string | null {
+  let quote: '"' | "'" | null = null;
+  for (let i = 0; i < script.length; i++) {
+    const c = script[i];
+    if (quote) {
+      if (c === '\\' && quote === '"') i++;
+      else if (c === quote) quote = null;
+      continue;
+    }
+    if (c === '"' || c === "'") quote = c;
+    else if (c === '\\') i++;
+    else if (c === ';') return '";"';
+    else if (c === '\n' || c === '\r') return 'a new line';
+    else if (c === '&') {
+      if (script[i + 1] === '&') i++;
+      else if (script[i - 1] !== '>' && script[i + 1] !== '>') return '"&"';
+    } else if (c === '|') return script[i + 1] === '|' ? '"||"' : '"|"';
+  }
+  return null;
+}
 
 /** True when the script cannot fail, so passing it proves nothing. */
 export function scriptCannotFail(script: string): boolean {
   const text = script.trim();
-  return text.length === 0 || ALWAYS_PASSES.some((re) => re.test(text));
+  return text.length === 0 || ALWAYS_PASSES.test(text);
 }
 
 const shown = (script: string): string => {
@@ -123,7 +152,13 @@ const lastLine = (output: string): string =>
     .filter((l) => l.length > 0)
     .at(-1) ?? '';
 
-async function readScript(cwd: string, script: string): Promise<{ readonly text: string } | { readonly missing: string }> {
+interface Scripts {
+  readonly pre?: string;
+  readonly main: string;
+  readonly post?: string;
+}
+
+async function readScripts(cwd: string, script: string): Promise<Scripts | { readonly missing: string }> {
   let raw: string;
   try {
     raw = await readFile(path.join(cwd, 'package.json'), 'utf8');
@@ -137,25 +172,85 @@ async function readScript(cwd: string, script: string): Promise<{ readonly text:
     return { missing: 'package.json is not valid JSON' };
   }
   const scripts = typeof json === 'object' && json !== null ? (json as { scripts?: unknown }).scripts : undefined;
-  const text = typeof scripts === 'object' && scripts !== null ? (scripts as Record<string, unknown>)[script] : undefined;
-  if (typeof text !== 'string') return { missing: `package.json has no "${script}" script` };
-  return { text };
+  const all = typeof scripts === 'object' && scripts !== null ? (scripts as Record<string, unknown>) : {};
+  const text = (name: string): string | undefined => (typeof all[name] === 'string' ? (all[name] as string) : undefined);
+  const main = text(script);
+  if (main === undefined) return { missing: `package.json has no "${script}" script` };
+  const pre = text(`pre${script}`);
+  const post = text(`post${script}`);
+  return { main, ...(pre !== undefined && { pre }), ...(post !== undefined && { post }) };
 }
 
-/** Runs one script and says whether it passed. Never throws. */
-export async function runScriptCheck(script: string, options: ScriptChecksOptions, signal?: AbortSignal): Promise<EvidenceResult> {
-  const found = await readScript(options.cwd, script);
+/** What the person is asked to allow: every part that will run, in order. */
+function scriptsShown(script: string, scripts: Scripts): string {
+  const lines: string[] = [];
+  if (scripts.pre !== undefined) lines.push(`pre${script}: ${scripts.pre}`);
+  lines.push(`${script}: ${scripts.main}`);
+  if (scripts.post !== undefined) lines.push(`post${script}: ${scripts.post}`);
+  return lines.join('\n');
+}
+
+/** The key an approval is held under: this workspace, this check, these exact texts. */
+function approvalKey(cwd: string, script: string, scripts: Scripts): string {
+  return createHash('sha256')
+    .update(JSON.stringify([path.resolve(cwd), script, scripts.pre ?? null, scripts.main, scripts.post ?? null]))
+    .digest('hex');
+}
+
+/**
+ * Runs one script with its pre and post scripts and says whether it passed. Never throws. Without
+ * the person's yes to these exact texts (`context.approved`), nothing runs: the result carries
+ * `approval` for the runner to ask with.
+ */
+export async function runScriptCheck(
+  script: string,
+  options: ScriptChecksOptions,
+  signal?: AbortSignal,
+  context?: CheckContext,
+): Promise<EvidenceResult> {
+  const found = await readScripts(options.cwd, script);
   if ('missing' in found) return { ok: false, detail: found.missing };
-  const label = `the "${script}" script (${shown(found.text)})`;
-  if (scriptCannotFail(found.text)) return { ok: false, detail: `${label} cannot fail, so it proves nothing` };
+  const label = `the "${script}" script (${shown(found.main)})`;
+  if (scriptCannotFail(found.main)) return { ok: false, detail: `${label} cannot fail, so it proves nothing` };
+  const hides = scriptHidesFailure(found.main);
+  if (hides) return { ok: false, detail: `${label} uses ${hides}, which can hide a failure, so it proves nothing (join commands with "&&")` };
+  const key = approvalKey(options.cwd, script, found);
+  if (!context?.approved(key)) {
+    return { ok: false, detail: `${label} has not been allowed to run`, approval: { key, check: script, runs: scriptsShown(script, found) } };
+  }
   if (signal?.aborted) return { ok: false, detail: `${label} was stopped` };
 
-  const platform = options.platform ?? process.platform;
   const timeoutMs = options.timeoutMs ?? 10 * 60_000;
+  const deadline = Date.now() + timeoutMs;
+  const parts: [string, string][] = [];
+  if (found.pre !== undefined) parts.push([`pre${script}`, found.pre]);
+  parts.push([script, found.main]);
+  if (found.post !== undefined) parts.push([`post${script}`, found.post]);
+  for (const [name, text] of parts) {
+    const partLabel = name === script ? label : `the "${name}" script (${shown(text)})`;
+    const result = await runOne(text, partLabel, options, deadline, timeoutMs, signal);
+    if (!result.ok) return result;
+  }
+  return { ok: true, detail: `${label} passed` };
+}
+
+async function runOne(
+  text: string,
+  label: string,
+  options: ScriptChecksOptions,
+  deadline: number,
+  timeoutMs: number,
+  signal?: AbortSignal,
+): Promise<EvidenceResult> {
+  const minutes = Math.round(timeoutMs / 60_000) || 1;
+  if (signal?.aborted) return { ok: false, detail: `${label} was stopped` };
+  const left = deadline - Date.now();
+  if (left <= 0) return { ok: false, detail: `${label} did not finish in ${minutes} min and was stopped` };
+  const platform = options.platform ?? process.platform;
   const spawnFn: SpawnFn = options.spawn ?? ((command, opts) => nodeSpawn(command, opts));
   let child: ChildProcess;
   try {
-    child = spawnFn(found.text, {
+    child = spawnFn(text, {
       cwd: options.cwd,
       shell: true,
       windowsHide: true,
@@ -197,10 +292,10 @@ export async function runScriptCheck(script: string, options: ScriptChecksOption
     };
     const stoppedResult = (): EvidenceResult =>
       stoppedFor === 'time'
-        ? { ok: false, detail: `${label} did not finish in ${Math.round(timeoutMs / 60_000) || 1} min and was stopped` }
+        ? { ok: false, detail: `${label} did not finish in ${minutes} min and was stopped` }
         : { ok: false, detail: `${label} was stopped` };
     const onAbort = (): void => stop('cancel');
-    const timer = setTimeout(() => stop('time'), timeoutMs);
+    const timer = setTimeout(() => stop('time'), left);
     signal?.addEventListener('abort', onAbort, { once: true });
 
     child.once('error', (error) => finish({ ok: false, detail: `${label} could not start: ${error.message}` }));
@@ -218,7 +313,7 @@ export async function runScriptCheck(script: string, options: ScriptChecksOption
 export function createScriptChecks(options: ScriptChecksOptions): Record<ScriptCheckName, NamedCheck> {
   const checks = {} as Record<ScriptCheckName, NamedCheck>;
   for (const [name, script] of Object.entries(SCRIPT_CHECKS) as [ScriptCheckName, string][]) {
-    checks[name] = (signal) => runScriptCheck(script, options, signal);
+    checks[name] = (signal, context) => runScriptCheck(script, options, signal, context);
   }
   return checks;
 }
