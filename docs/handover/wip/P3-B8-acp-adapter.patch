@@ -1,0 +1,3238 @@
+diff --git a/docs/TASKS.md b/docs/TASKS.md
+index beed72a..f97c025 100644
+--- a/docs/TASKS.md
++++ b/docs/TASKS.md
+@@ -180,7 +180,7 @@ Exit: a 3-bot team answers a task with a visible per-bot cost breakdown.
+ | P3-B5 | Backend | Ollama adapter | Contract suite; AC13 with recorded stream | P1-B1 |
+ | P3-B6 | Backend | OpenCode fallback runtime | Contract suite | P1-B1 |
+ | P3-B7 | Backend | Health checks, fallback chains, light/heavy router per bot | Unit: failing engine falls back; pinned model respected | P3-B1..B5 |
+-| P3-B8 | Backend | ACP adapter (moved from P7-B3, D24) for Grok Build and other Agent Client Protocol CLIs; each CLI enabled only after a terms check in RESEARCH.md | Contract suite on a recorded ACP stream; a CLI without a terms row cannot be enabled | P1-B1 |
++| P3-B8 | Backend | ACP adapter (moved from P7-B3, D24) for Grok Build and other Agent Client Protocol CLIs; each CLI enabled only after a terms check in RESEARCH.md | Contract suite on a recorded ACP stream; a CLI without a terms row cannot be enabled | P1-B1 | done for the adapter; per-agent enablement pending terms (ADR 0003): core `engines/acp/` — `AcpEngine` (one warm agent process, `initialize` v1 with fs only when handlers are given and no terminal, `session/new` per thread with `systemPrompt` when advertised, `session/load` after a restart when `loadSession` is advertised (replay not re-emitted) else recovery from our history, `session/prompt` per run, `session/cancel` then tree kill at 400 ms, crash → `ENGINE_CRASHED` and restart on the next turn, `session/request_permission` → approval_request judged by PolicyEngine with approve = `allow_once` only, opt-in gated `fs/*`, `authenticate` only with an advertised agent method (AC5), cost only from in-turn `usage_update` USD deltas and tokens from the unstable `PromptResponse.usage`, else unknown), hand-written JSON-RPC line transport (bounded lines, malformed lines logged by kind, drain-aware writes; no SDK dependency), Windows `.cmd` shims through `cmd.exe /d /s /c` with metacharacters refused, process-tree helpers shared with Claude (`engines/process-tree.ts`); registry `agents.ts` from the ACP registry (2026-12-11): Copilot CLI, Gemini CLI, Antigravity, Grok Build, Cursor, Devin, opencode, Qwen Code, Kimi, goose, Claude ACP adapter (Codex stays native), each `termsChecked: false`, `allowUnattended: false`, `allowedModels` (Antigravity `gemini-*`), enabling an unchecked agent throws, none enabled. Tests: scripted ACP agent `test/fixtures/acp/fake-acp-agent.mjs`, the shared engine contract suite, engine/transport/registry units. Not wired in main (bot engine enum is claude/codex; P3-B9/P3-F1); never run against a real agent CLI |
+ | P3-F1 | Frontend | Model picker with real per-run cost; connect screens for each engine (API key entry via main only) | Playwright; key never appears in renderer state | P3-B7 |
+ | P3-Q1 | QA | E2E: switch provider mid-thread keeps context; AC8 Arabic error on expired login | Green on Windows CI | P3-F1 |
+ | P3-B9 | Backend | Engine policy per ACP agent: `allowUnattended` (routines may use it) and `allowedModels`; Antigravity = chat only, Gemini models only; enable order Copilot → Antigravity/Gemini → Grok Build → Cursor → Devin → long tail as data rows (docs/research/engines-2026-12.md A.4) | Unit: a routine cannot target an engine with allowUnattended false; a model outside allowedModels is refused | P3-B8 |
+diff --git a/docs/adr/0003-acp-adapter.md b/docs/adr/0003-acp-adapter.md
+new file mode 100644
+index 0000000..ade8211
+--- /dev/null
++++ b/docs/adr/0003-acp-adapter.md
+@@ -0,0 +1,93 @@
++# ADR 0003 — One generic ACP engine adapter
++
++Status: accepted (Backend, 2026-12-11; task P3-B8). Context: D24, D26, PLAN §4, ADR 0001,
++docs/research/engines-2026-12.md (A.1–A.4).
++
++## Context
++
++Most agent CLIs now speak the Agent Client Protocol (ACP, agentclientprotocol.com, by Zed): JSON-RPC 2.0, one JSON
++message per line on the agent's stdio. One client can drive all of them: GitHub Copilot CLI, Gemini CLI, Google
++Antigravity, Grok Build, Cursor, Devin, opencode, Qwen Code, Kimi, goose, and the Claude Code ACP adapter. Claude Code
++and Codex stay on their native protocols (stream-json, ADR 0001; `codex app-server`, P3-B1), which carry richer cost
++data.
++
++Message shapes were taken from the official schema, `@agentclientprotocol/sdk` 2.14.0 (Apache-2.0)
++`schema/v1/schema.json`, and the RFDs `session-usage.mdx` and `end-turn-token-usage.mdx` in the spec repo, not guessed.
++The SDK itself is **not** a dependency: the client side we need is small (one request/response correlator, a line
++reader and four client methods), and owning it lets us bound line length, never log line text, and keep writes
++backpressure-safe. Revisit if we move to ACP v2.
++
++## Decision
++
++Code: `packages/core/src/engines/acp/` — `acp-engine.ts` (`AcpEngine`), `json-rpc.ts` (transport), `acp-mapper.ts`
++(pure mapping), `agents.ts` (registry), `spawn-spec.ts` (launch). Process-tree helpers moved to
++`engines/process-tree.ts`, shared with the Claude adapter.
++
++1. **One warm process per engine, one ACP session per thread.** `AcpEngine` implements `EngineAdapter`. It spawns the
++   agent once (first turn, `prewarm`, or `detect`) and keeps it. `initialize` sends protocol version 1 and client
++   capabilities: `fs.readTextFile`/`writeTextFile` only when fs handlers are configured, `terminal: false` (we offer
++   no terminal), no terminal auth. A thread gets `session/new` (cwd, MCP servers, `systemPrompt` in append mode when
++   the agent advertises `sessionCapabilities.systemPrompt`; otherwise the role text leads the first message). Each run
++   is one `session/prompt`; a second run on a busy thread is `BUSY`, as in ADR 0001.
++2. **Config fingerprint** = a hash of the role text. A different role text starts a new session (the model is not
++   part of it: ACP v1 has no stable model selection; P3-B9 adds it through config options).
++3. **Resume.** A thread's `{sessionId, fingerprint}` goes into an `AcpSessionStore` (in memory by default; main can
++   persist it). After a restart, crash or kill, the next turn calls `session/load` when the agent advertises
++   `loadSession`. The replayed history is not re-emitted (no run is attached while loading), and the prompt carries
++   no recovery block. Otherwise, or if load fails, `session/new` and the first prompt is rebuilt from our own history
++   (`recoveryPrompt` / `buildRecoveryPrompt`, ADR 0001 §6, ADR 0002).
++4. **Stream mapping.** `agent_message_chunk` text → `text_delta` (split at 64k). `tool_call` / `tool_call_update` →
++   one `tool_call` per id (name from the ACP tool kind, so our PolicyEngine classifies it: `execute` → `shell`, `edit`
++   → `edit`, `read` → `read`, `fetch` → `web_fetch`…; input = `rawInput`, else the locations' paths); `completed` /
++   `failed` → `onToolResult`. Thoughts, plans, mode and command updates carry no reply text and are dropped.
++5. **Approvals.** `session/request_permission` → `approval_request` (after the tool's `tool_call`, emitted from the
++   request itself if the agent never announced it). The orchestrator's PolicyEngine judges it with the bot's approval
++   level, exactly as for Claude. Approve picks the `allow_once` option only: an `allow_always` grant would let later
++   calls bypass Majarra's level, so if the agent offers no `allow_once` we reject and log it. Deny picks
++   `reject_once`. A request with no run to show it in is answered `cancelled`. `askEveryTool` cannot be enforced
++   over ACP: the agent decides what it routes to us.
++6. **Client fs** (opt-in `fs` option). `fs/read_text_file` and `fs/write_text_file` become a `tool_call`
++   (`read_file` / `write_file`) plus `approval_request` (low / high), then the handler runs; a denied or relative path
++   gets a JSON-RPC error and the file is never touched. Off by default: under `ask_risky` every agent read would ask.
++7. **Cancel.** `session/cancel`; a pending permission is answered `cancelled`. If the prompt does not end within 400 ms
++   the agent's process tree is killed (`process-tree.ts`), inside the 1 s cancel deadline. The process is shared, so
++   a kill ends every turn on it; the next turn starts a fresh process and loads or rebuilds its session.
++8. **Crashes and bad output.** A process exit fails every running turn with `ENGINE_CRASHED` (retryable); the next
++   turn restarts the agent. A command that cannot start, or an agent on another protocol version, fails with
++   `ENGINE_CRASHED` not retryable (`detect()` reports `not_installed` / `unsupported_version`). Malformed lines
++   (not JSON, not JSON-RPC, unknown response ids) are ignored and logged by kind; lines over 8M characters are
++   dropped. Log entries never carry line text. Writes wait for `drain`.
++9. **Usage and cost — never invented.** Tokens come from `PromptResponse.usage` when present (unstable in the schema;
++   per-turn by default since the field says "for this turn", `promptUsage: 'cumulative'` turns totals into deltas).
++   Cost comes only from `usage_update.cost` in USD (cumulative per session, so a turn's cost is the change during
++   that turn) and only when the agent reported it during the turn: never $0 by default, never converted from another
++   currency. With neither, no usage event: cost is unknown (the cost status `reported`/`estimated`/`unknown` is
++   P3-B11). A cost-only report carries 0 tokens because the event schema needs a number.
++10. **Windows launch.** npm installs agents as `.cmd` shims, which only cmd.exe can run. `spawnSpecFor` runs a shim as
++    `cmd.exe /d /s /c "<quoted parts>"` with verbatim arguments and refuses any part with `" % ! ^ & | < >` or control
++    characters; everything else is spawned directly, never with `shell: true`.
++11. **Registry** (`agents.ts`): id, display name, vendor, docs and terms links, launch candidates per OS (installed CLI
++    first, then the ACP registry's pinned npx package where one exists), how sign-in works, `termsChecked` (false for
++    all), `termsCheckedOn`, `allowUnattended` (false for all) and `allowedModels` (Antigravity: `gemini-*`). Commands
++    come from the ACP registry's `agent.json` files (read 2026-12-11) and the vendors' ACP docs (research A.2);
++    unconfirmed details are marked in comments. Codex is not listed (native app-server). `AcpAgentRegistry.enable`
++    throws for an agent whose terms are not checked (D24), nothing is enabled by default, and `launchFor` hands out a
++    command only for an enabled agent. Enforcement of `allowUnattended` / `allowedModels` is P3-B9.
++
++## AC5: sign-in stays inside the agent
++
++Majarra never reads, stores, logs or passes vendor tokens, keys or passwords for an ACP agent. It never reads an
++agent's config or credential files and puts no credentials in the agent's environment. The only auth action is
++`AcpEngine.authenticate(methodId)`, allowed only for a method the agent advertised itself at `initialize` (agent-type
++methods; we do not advertise terminal auth): the agent then runs the vendor's own sign-in (browser OAuth). A session
++that needs sign-in fails with `AUTH_REQUIRED`. stderr is drained and discarded. The P1-Q3 token audit passes.
++
++## Not done here
++
++- Main wiring and UI: bots can only pick `claude`/`codex` (shared bot schema), so wiring an ACP engine needs a schema
++  change and a settings row per agent; that lands with P3-B9 / P3-F1, behind enabled-by-terms agents.
++- Per-agent enablement: every agent waits for its terms row in RESEARCH.md (D24).
++- Session persistence across app restarts (a store backed by SQLite), `session/resume`, `session/close`, modes and
++  config options (model picking, P3-B9), ACP v2.
++- Checked against a scripted agent only (`test/fixtures/acp/fake-acp-agent.mjs`), never against a real agent CLI
++  (none installed, no network to vendors). First real run: Copilot CLI (research A.4 step 2).
+diff --git a/packages/core/src/engines/acp/acp-engine.ts b/packages/core/src/engines/acp/acp-engine.ts
+new file mode 100644
+index 0000000..ef2c7cf
+--- /dev/null
++++ b/packages/core/src/engines/acp/acp-engine.ts
+@@ -0,0 +1,864 @@
++import { spawn, type ChildProcess } from 'node:child_process';
++import path from 'node:path';
++import {
++  engineInputSchema,
++  parseEngineEvent,
++  type EngineDetectResult,
++  type EngineEvent,
++  type EngineEventBody,
++  type EngineInput,
++} from '@majarra/shared';
++import { killTree, waitForExit } from '../process-tree.js';
++import { buildRecoveryPrompt } from '../recovery-prompt.js';
++import {
++  CANCEL_DEADLINE_MS,
++  EngineInputError,
++  type EngineAdapter,
++  type EngineRunRequest,
++  type EngineWarmRequest,
++} from '../types.js';
++import {
++  ACP_PROTOCOL_VERSION,
++  acpFingerprint,
++  isRecord,
++  mergeToolInfo,
++  parseCostUsd,
++  parsePermissionOptions,
++  parsePromptUsage,
++  parseToolInfo,
++  permissionOutcome,
++  riskFor,
++  splitText,
++  summaryFor,
++  textOfContent,
++  tokenDelta,
++  toolInputFor,
++  toolNameFor,
++  type AcpTokens,
++  type AcpToolInfo,
++  type PermissionOption,
++} from './acp-mapper.js';
++import { JsonRpcClosedError, JsonRpcError, JsonRpcPeer, JSON_RPC_METHOD_NOT_FOUND, type AcpLogEntry } from './json-rpc.js';
++import { spawnSpecFor } from './spawn-spec.js';
++
++/** Client-side file access the agent may call (`fs/*`). Every call is approved first. */
++export interface AcpClientFs {
++  readTextFile(path: string, range: { readonly line?: number; readonly limit?: number }): Promise<string>;
++  writeTextFile(path: string, content: string): Promise<void>;
++}
++
++/** Where a thread's ACP session id is kept, so a restarted agent can `session/load` it. */
++export interface AcpStoredSession {
++  readonly sessionId: string;
++  /** acpFingerprint(instructions) the session was created with. */
++  readonly fingerprint: string;
++}
++export interface AcpSessionStore {
++  get(threadId: string): AcpStoredSession | undefined;
++  set(threadId: string, session: AcpStoredSession): void;
++  delete(threadId: string): void;
++}
++
++export interface AcpEngineOptions {
++  /** Adapter id (e.g. `acp:github-copilot-cli`). Default `acp`. */
++  readonly id?: string;
++  /** The agent executable (or a Windows .cmd shim, see spawnSpecFor). */
++  readonly command: string;
++  readonly args?: readonly string[];
++  /** Extra environment for the agent, on top of process.env. Never vendor credentials (AC5). */
++  readonly env?: Readonly<Record<string, string>>;
++  /** Working folder of the agent process and of every session (absolute). Default process.cwd(). */
++  readonly cwd?: string;
++  /** MCP servers passed to session/new and session/load, in ACP's McpServer shape. Default none. */
++  readonly mcpServers?: readonly unknown[];
++  /**
++   * Answer the agent's `fs/read_text_file` / `fs/write_text_file`. Absent: the fs capability is
++   * not advertised, and the agent uses its own file access (asking through request_permission).
++   */
++  readonly fs?: AcpClientFs;
++  /**
++   * How to read the (unstable) PromptResponse.usage: per turn (the field's own description), or
++   * cumulative per session (turned into deltas). Default `per_turn`.
++   */
++  readonly promptUsage?: 'per_turn' | 'cumulative';
++  /** Default: in memory, for this engine's lifetime (survives agent restarts, not app restarts). */
++  readonly sessionStore?: AcpSessionStore;
++  readonly log?: (entry: AcpLogEntry) => void;
++  /** For tests: the platform used to build the spawn command. */
++  readonly platform?: NodeJS.Platform;
++}
++
++/** Longest wait for `initialize` (an npx launch may download the agent first). */
++export const ACP_INIT_TIMEOUT_MS = 60_000;
++/** Part of CANCEL_DEADLINE_MS spent waiting for the agent to end the turn after session/cancel. */
++const CANCEL_WAIT_MS = 400;
++/** Part of CANCEL_DEADLINE_MS spent waiting for a killed tree to exit. */
++const KILL_WAIT_MS = CANCEL_DEADLINE_MS - CANCEL_WAIT_MS - 150;
++const MAX_VERSION = 64;
++const AUTH_REQUIRED = -32000;
++const REQUEST_CANCELLED = -32800;
++const INVALID_PARAMS = -32602;
++const DENIED = -32603;
++const DENY_MESSAGE = 'Denied by the user in Majarra.';
++
++type ReadyResult =
++  | { readonly ok: true }
++  | { readonly ok: false; readonly reason: 'spawn' | 'protocol' | 'init' };
++
++interface InitInfo {
++  readonly loadSession: boolean;
++  readonly systemPrompt: boolean;
++  readonly authMethods: readonly { readonly id: string; readonly name: string }[];
++  readonly version?: string;
++}
++
++type Item =
++  | { readonly kind: 'update'; readonly update: Record<string, unknown> }
++  | { readonly kind: 'permission'; readonly toolCall: unknown; readonly options: readonly PermissionOption[]; readonly answer: (r: unknown) => void }
++  | { readonly kind: 'fs'; readonly op: 'read' | 'write'; readonly params: Record<string, unknown>; readonly answer: (r: unknown) => void; readonly fail: (e: JsonRpcError) => void }
++  | { readonly kind: 'response'; readonly result: unknown }
++  | { readonly kind: 'rpc_error'; readonly code: number }
++  | { readonly kind: 'gone' }
++  | { readonly kind: 'abort' }
++  | { readonly kind: 'cancel_timeout' };
++
++class Inbox {
++  readonly #items: Item[] = [];
++  #wake: (() => void) | null = null;
++  push(item: Item): void {
++    this.#items.push(item);
++    this.#wake?.();
++    this.#wake = null;
++  }
++  async next(): Promise<Item> {
++    for (;;) {
++      const item = this.#items.shift();
++      if (item) return item;
++      await new Promise<void>((resolve) => (this.#wake = resolve));
++    }
++  }
++}
++
++interface Waiting {
++  readonly approvalId: string;
++  decide(decision: 'approve' | 'deny'): void;
++  /** Answer the agent as cancelled (turn cancel or end). */
++  cancel(): void;
++}
++
++interface Turn {
++  readonly runId: string;
++  readonly inbox: Inbox;
++  waiting: Waiting | null;
++}
++
++/** One ACP session on one agent process, serving one Majarra thread. */
++interface Session {
++  readonly sessionId: string;
++  readonly threadId: string;
++  readonly fingerprint: string;
++  readonly proc: AgentProcess;
++  /** The agent has seen nothing of the thread yet (new session): the first prompt rebuilds it. */
++  fresh: boolean;
++  /** Instructions still have to lead the first prompt (agent without systemPrompt support). */
++  pendingInstructions: string | null;
++  turn: Turn | null;
++  /** Last cumulative session cost in USD the agent reported (usage_update), if any. */
++  costUsd: number | null;
++  /** Last PromptResponse.usage, for cumulative token mode. */
++  lastTokens: AcpTokens | null;
++}
++
++/** The one warm agent process this engine keeps. */
++interface AgentProcess {
++  readonly child: ChildProcess;
++  readonly peer: JsonRpcPeer;
++  readonly ready: Promise<ReadyResult>;
++  init: InitInfo | null;
++  gone: boolean;
++  /** We are killing it on purpose (closeAll, cancel timeout): live turns end as cancelled. */
++  closing: boolean;
++  readonly sessions: Map<string, Session>;
++}
++
++const isAbsoluteAnyOs = (p: string): boolean => path.posix.isAbsolute(p) || path.win32.isAbsolute(p);
++
++/** A new session's first message: the caller's context block (P2-B4), else quoted history. */
++function firstMessage(request: EngineRunRequest): string {
++  if (request.recoveryPrompt) {
++    try {
++      return request.recoveryPrompt(request.prompt);
++    } catch {
++      // Fall through to the plain recovery block.
++    }
++  }
++  return buildRecoveryPrompt(request.history ?? [], request.prompt);
++}
++
++function memoryStore(): AcpSessionStore {
++  const map = new Map<string, AcpStoredSession>();
++  return { get: (t) => map.get(t), set: (t, s) => void map.set(t, s), delete: (t) => void map.delete(t) };
++}
++
++function parseInit(result: unknown): InitInfo | 'protocol' {
++  if (!isRecord(result) || result['protocolVersion'] !== ACP_PROTOCOL_VERSION) return 'protocol';
++  const caps = isRecord(result['agentCapabilities']) ? result['agentCapabilities'] : {};
++  const sessionCaps = isRecord(caps['sessionCapabilities']) ? caps['sessionCapabilities'] : {};
++  const methods = Array.isArray(result['authMethods']) ? result['authMethods'] : [];
++  // Only agent-run methods: we never advertise terminal auth, and never handle credentials.
++  const authMethods = methods.flatMap((m) =>
++    isRecord(m) && typeof m['id'] === 'string' && typeof m['name'] === 'string' && (m['type'] === undefined || m['type'] === 'agent')
++      ? [{ id: m['id'], name: m['name'] }]
++      : [],
++  );
++  const info = isRecord(result['agentInfo']) ? result['agentInfo'] : {};
++  const version = typeof info['version'] === 'string' && info['version'].length > 0 ? info['version'].slice(0, MAX_VERSION) : undefined;
++  return {
++    loadSession: caps['loadSession'] === true,
++    systemPrompt: isRecord(sessionCaps['systemPrompt']),
++    authMethods,
++    ...(version !== undefined && { version }),
++  };
++}
++
++/** Wait for `p`, or for the signal; `aborted` if the signal fired first. */
++function raceAbort<T>(p: Promise<T>, signal: AbortSignal): Promise<{ aborted: true } | { aborted: false; value: T }> {
++  if (signal.aborted) return Promise.resolve({ aborted: true });
++  return new Promise((resolve, reject) => {
++    const onAbort = (): void => resolve({ aborted: true });
++    signal.addEventListener('abort', onAbort, { once: true });
++    p.then(
++      (value) => {
++        signal.removeEventListener('abort', onAbort);
++        resolve({ aborted: false, value });
++      },
++      (error: unknown) => {
++        signal.removeEventListener('abort', onAbort);
++        reject(error);
++      },
++    );
++  });
++}
++
++/** A session could not be set up; becomes the run's error event. */
++class SetupError extends Error {
++  constructor(readonly body: Extract<EngineEventBody, { type: 'error' }>) {
++    super(body.message);
++  }
++}
++
++/**
++ * Generic Agent Client Protocol engine (P3-B8, ADR 0003). Drives any ACP agent (Copilot CLI,
++ * Gemini CLI, Antigravity, Grok Build, Cursor, Devin, opencode, Qwen Code, Kimi, goose, the
++ * Claude ACP adapter…) over JSON-RPC 2.0 on stdio.
++ *
++ * - One warm agent process for the engine (started on the first turn, prewarm or detect), one
++ *   ACP session per Majarra thread (`session/new`; `session/load` after a restart when the agent
++ *   advertises loadSession, else a new session rebuilt from our own history), one
++ *   `session/prompt` per run.
++ * - `session/update` chunks → text_delta; tool calls → tool_call (+ onToolResult); thoughts,
++ *   plans and the other updates carry no reply text and are dropped.
++ * - `session/request_permission` → approval_request, judged by the orchestrator's PolicyEngine
++ *   with the bot's approval level; approve = `allow_once`, never a standing grant.
++ * - `fs/*` (only when `fs` handlers are given) → tool_call + approval_request, then the handler.
++ * - Cancel = `session/cancel` (a pending permission answered `cancelled`); if the turn does not
++ *   end within CANCEL_WAIT_MS the process tree is killed (every turn on it ends).
++ * - A process that dies fails its running turns with ENGINE_CRASHED; the next turn starts a new one.
++ * - Sign-in (AC5): Majarra never reads, stores or passes vendor tokens. `authenticate` only asks
++ *   the agent to run an auth method it advertised itself.
++ */
++export class AcpEngine implements EngineAdapter {
++  readonly id: string;
++  readonly #options: AcpEngineOptions;
++  readonly #store: AcpSessionStore;
++  readonly #cwd: string;
++  #proc: AgentProcess | null = null;
++  /** threadId → its session on the current process. */
++  readonly #threads = new Map<string, Session>();
++  readonly #runs = new Map<string, Turn>();
++  readonly #busy = new Set<string>();
++  #approvals = 0;
++  #fsCalls = 0;
++
++  constructor(options: AcpEngineOptions) {
++    this.#options = options;
++    this.id = options.id ?? 'acp';
++    this.#store = options.sessionStore ?? memoryStore();
++    this.#cwd = path.resolve(options.cwd ?? process.cwd());
++    // Validate the launch now (a shim with unsafe characters throws here, not on the first turn).
++    spawnSpecFor({ command: options.command, args: options.args ?? [] }, options.platform);
++  }
++
++  async detect(): Promise<EngineDetectResult> {
++    const proc = this.#ensureProcess().proc;
++    const ready = await proc.ready;
++    if (ready.ok) return { state: 'ready', ...(proc.init?.version !== undefined && { version: proc.init.version }) };
++    if (ready.reason === 'protocol') return { state: 'unsupported_version' };
++    return { state: 'not_installed' };
++  }
++
++  /** The sign-in methods the agent itself advertised at initialize (ids and names only). */
++  async authMethods(): Promise<readonly { readonly id: string; readonly name: string }[]> {
++    const proc = this.#ensureProcess().proc;
++    const ready = await proc.ready;
++    return ready.ok && proc.init ? proc.init.authMethods : [];
++  }
++
++  /**
++   * Ask the agent to run one of its own auth methods (it opens the vendor's sign-in). Majarra
++   * passes only the method id: no token, password or key ever goes through here (AC5).
++   */
++  async authenticate(methodId: string): Promise<void> {
++    const methods = await this.authMethods();
++    if (!methods.some((m) => m.id === methodId)) throw new Error('Auth method not advertised by the agent');
++    const proc = this.#ensureProcess().proc;
++    await proc.peer.request('authenticate', { methodId });
++  }
++
++  start(request: EngineRunRequest, signal: AbortSignal): AsyncIterable<EngineEvent> {
++    return this.#run(request, signal);
++  }
++
++  send(runId: string, input: EngineInput): Promise<void> {
++    const parsed = engineInputSchema.safeParse(input);
++    if (!parsed.success) return Promise.reject(new EngineInputError('INVALID_INPUT', 'Invalid engine input'));
++    const turn = this.#runs.get(runId);
++    if (!turn) return Promise.reject(new EngineInputError('UNKNOWN_RUN', 'No live run with that id'));
++    const msg = parsed.data;
++    if (msg.type !== 'approval_decision') {
++      return Promise.reject(new EngineInputError('UNSUPPORTED', 'ACP runs accept approval decisions only'));
++    }
++    const waiting = turn.waiting;
++    if (!waiting || waiting.approvalId !== msg.approvalId) {
++      return Promise.reject(new EngineInputError('NOT_WAITING', 'The run is not waiting for that approval'));
++    }
++    turn.waiting = null;
++    waiting.decide(msg.decision);
++    return Promise.resolve();
++  }
++
++  /** Kill switch / app quit: kill the agent's process tree. Running turns end as cancelled. */
++  async closeAll(): Promise<void> {
++    const proc = this.#proc;
++    if (!proc) return;
++    proc.closing = true;
++    this.#forget(proc);
++    killTree(proc.child);
++    await waitForExit(proc.child, KILL_WAIT_MS);
++  }
++
++  /** Start the agent and open the thread's session ahead of its first turn; never prompts. */
++  async prewarm(request: EngineWarmRequest): Promise<boolean> {
++    const existing = this.#threads.get(request.threadId);
++    const fingerprint = acpFingerprint(request.instructions);
++    if (existing?.turn) return existing.fingerprint === fingerprint;
++    try {
++      const proc = this.#ensureProcess().proc;
++      if (!(await proc.ready).ok) return false;
++      await this.#sessionFor(proc, request.threadId, request.instructions);
++      return true;
++    } catch {
++      return false;
++    }
++  }
++
++  #log(entry: AcpLogEntry): void {
++    this.#options.log?.(entry);
++  }
++
++  /** The live process, or a new one. */
++  #ensureProcess(): { proc: AgentProcess; spawned: boolean } {
++    if (this.#proc && !this.#proc.gone) return { proc: this.#proc, spawned: false };
++    const proc = this.#spawn();
++    this.#proc = proc;
++    return { proc, spawned: true };
++  }
++
++  #spawn(): AgentProcess {
++    const { command, args = [], env, platform } = this.#options;
++    const spec = spawnSpecFor({ command, args }, platform);
++    const child = spawn(spec.file, [...spec.args], {
++      stdio: ['pipe', 'pipe', 'pipe'],
++      shell: false,
++      windowsHide: true,
++      windowsVerbatimArguments: spec.windowsVerbatimArguments,
++      // Own process group on POSIX so a cancel can kill the whole tree; Windows uses taskkill /T.
++      detached: process.platform !== 'win32',
++      env: { ...process.env, ...env },
++      cwd: this.#cwd,
++    });
++    let resolveReady: (r: ReadyResult) => void = () => undefined;
++    const ready = new Promise<ReadyResult>((resolve) => (resolveReady = resolve));
++    const peer = new JsonRpcPeer({
++      input: child.stdout,
++      output: child.stdin,
++      onRequest: (method, params) => this.#onAgentRequest(proc, method, params),
++      onNotification: (method, params) => this.#onAgentNotification(proc, method, params),
++      log: (e) => this.#log(e),
++    });
++    const proc: AgentProcess = { child, peer, ready, init: null, gone: false, closing: false, sessions: new Map() };
++    let started = false;
++    child.once('spawn', () => (started = true));
++    child.on('error', () => {
++      if (!started) {
++        this.#log({ event: 'spawn_failed' });
++        resolveReady({ ok: false, reason: 'spawn' });
++        this.#gone(proc);
++      }
++    });
++    child.on('exit', (code) => {
++      this.#log({ event: 'agent_exit', code });
++      resolveReady({ ok: false, reason: 'init' });
++      // Whatever it started dies with it.
++      killTree(child);
++      this.#gone(proc);
++    });
++    child.stdin.on('error', () => undefined);
++    // stderr may carry account details; drain it and never surface it.
++    child.stderr.resume();
++
++    const initTimer = setTimeout(() => resolveReady({ ok: false, reason: 'init' }), ACP_INIT_TIMEOUT_MS);
++    initTimer.unref();
++    peer
++      .request('initialize', {
++        protocolVersion: ACP_PROTOCOL_VERSION,
++        clientCapabilities: {
++          fs: { readTextFile: this.#options.fs !== undefined, writeTextFile: this.#options.fs !== undefined },
++          terminal: false,
++        },
++        clientInfo: { name: 'majarra', title: 'Majarra', version: '0.0.0' },
++      })
++      .then(
++        (result) => {
++          const init = parseInit(result);
++          if (init === 'protocol') {
++            this.#log({ event: 'protocol_mismatch' });
++            resolveReady({ ok: false, reason: 'protocol' });
++            proc.closing = true;
++            this.#forget(proc);
++            killTree(child);
++            return;
++          }
++          proc.init = init;
++          resolveReady({ ok: true });
++        },
++        () => resolveReady({ ok: false, reason: 'init' }),
++      )
++      .finally(() => clearTimeout(initTimer));
++    return proc;
++  }
++
++  /** The process is gone: its sessions die with it; their running turns are told. */
++  #gone(proc: AgentProcess): void {
++    if (proc.gone) return;
++    proc.gone = true;
++    proc.peer.close();
++    this.#forget(proc);
++    for (const session of proc.sessions.values()) session.turn?.inbox.push({ kind: 'gone' });
++  }
++
++  /** Stop routing new turns to this process. */
++  #forget(proc: AgentProcess): void {
++    if (this.#proc === proc) this.#proc = null;
++    for (const [threadId, session] of this.#threads) if (session.proc === proc) this.#threads.delete(threadId);
++  }
++
++  #onAgentNotification(proc: AgentProcess, method: string, params: unknown): void {
++    if (method !== 'session/update' || !isRecord(params)) return;
++    const sessionId = params['sessionId'];
++    const update = params['update'];
++    if (typeof sessionId !== 'string' || !isRecord(update)) return;
++    const session = proc.sessions.get(sessionId);
++    if (!session) return;
++    if (update['sessionUpdate'] === 'usage_update') {
++      const cost = parseCostUsd(update);
++      if (cost !== undefined) session.costUsd = cost;
++    }
++    session.turn?.inbox.push({ kind: 'update', update });
++  }
++
++  #onAgentRequest(proc: AgentProcess, method: string, params: unknown): unknown {
++    const session = isRecord(params) && typeof params['sessionId'] === 'string' ? proc.sessions.get(params['sessionId']) : undefined;
++    if (method === 'session/request_permission') {
++      if (!isRecord(params)) throw new JsonRpcError(INVALID_PARAMS, 'Invalid params');
++      const turn = session?.turn;
++      // No turn to show it in: the safe answer is "cancelled" (the tool does not run).
++      if (!turn) return { outcome: { outcome: 'cancelled' } };
++      return new Promise((resolve) => {
++        turn.inbox.push({ kind: 'permission', toolCall: params['toolCall'], options: parsePermissionOptions(params['options']), answer: resolve });
++      });
++    }
++    if ((method === 'fs/read_text_file' || method === 'fs/write_text_file') && this.#options.fs) {
++      if (!isRecord(params)) throw new JsonRpcError(INVALID_PARAMS, 'Invalid params');
++      const turn = session?.turn;
++      if (!turn) throw new JsonRpcError(DENIED, DENY_MESSAGE);
++      return new Promise((resolve, reject) => {
++        turn.inbox.push({ kind: 'fs', op: method === 'fs/read_text_file' ? 'read' : 'write', params, answer: resolve, fail: reject });
++      });
++    }
++    // terminal/* and everything else: not advertised, so not offered.
++    this.#log({ event: 'unhandled_method', method: method.slice(0, 64) });
++    throw new JsonRpcError(JSON_RPC_METHOD_NOT_FOUND, 'Method not found');
++  }
++
++  /** The thread's session on `proc`: reused, loaded (session/load) or new (session/new). */
++  async #sessionFor(proc: AgentProcess, threadId: string, instructions: string | undefined): Promise<Session> {
++    const fingerprint = acpFingerprint(instructions);
++    const existing = this.#threads.get(threadId);
++    if (existing && existing.proc === proc && existing.fingerprint === fingerprint) return existing;
++    if (existing) this.#threads.delete(threadId);
++    const init = proc.init as InitInfo;
++    const useSystemPrompt = instructions !== undefined && init.systemPrompt;
++    const common = {
++      cwd: this.#cwd,
++      mcpServers: [...(this.#options.mcpServers ?? [])],
++      ...(useSystemPrompt && { systemPrompt: { mode: 'append', content: [{ type: 'text', text: instructions }] } }),
++    };
++    const make = (sessionId: string, fresh: boolean): Session => ({
++      sessionId,
++      threadId,
++      fingerprint,
++      proc,
++      fresh,
++      pendingInstructions: fresh && instructions !== undefined && !useSystemPrompt ? instructions : null,
++      turn: null,
++      costUsd: fresh ? 0 : null,
++      lastTokens: null,
++    });
++
++    const stored = this.#store.get(threadId);
++    if (stored && stored.fingerprint === fingerprint && init.loadSession) {
++      // Registered before the call: the replayed history has no turn to go to, so it is dropped,
++      // while its usage_update still sets the session's cost baseline.
++      const session = make(stored.sessionId, false);
++      proc.sessions.set(stored.sessionId, session);
++      try {
++        await proc.peer.request('session/load', { sessionId: stored.sessionId, ...common });
++        this.#threads.set(threadId, session);
++        return session;
++      } catch (error) {
++        proc.sessions.delete(stored.sessionId);
++        if (error instanceof JsonRpcClosedError) throw error;
++        this.#log({ event: 'session_load_failed', code: error instanceof JsonRpcError ? error.code : null });
++      }
++    }
++    const result = await proc.peer.request('session/new', common);
++    const sessionId = isRecord(result) && typeof result['sessionId'] === 'string' ? result['sessionId'] : null;
++    if (!sessionId) {
++      throw new SetupError({ type: 'error', code: 'INVALID_OUTPUT', message: 'ACP agent returned no session id', retryable: false });
++    }
++    const session = make(sessionId, true);
++    proc.sessions.set(sessionId, session);
++    this.#threads.set(threadId, session);
++    this.#store.set(threadId, { sessionId, fingerprint });
++    return session;
++  }
++
++  async *#run(request: EngineRunRequest, signal: AbortSignal): AsyncGenerator<EngineEvent> {
++    const { runId, threadId } = request;
++    if (this.#runs.has(runId)) throw new EngineInputError('DUPLICATE_RUN', 'A run with that id is live');
++    if (this.#busy.has(threadId)) throw new EngineInputError('BUSY', 'A turn is already running on that thread');
++    let seq = 0;
++    const stamp = (body: EngineEventBody): EngineEvent => {
++      const parsed = parseEngineEvent({ ...body, runId, seq });
++      const event: EngineEvent = parsed.ok
++        ? parsed.event
++        : { type: 'error', code: 'INVALID_OUTPUT', message: 'ACP agent event failed the schema', retryable: false, runId, seq };
++      seq += 1;
++      return event;
++    };
++    if (signal.aborted) {
++      yield stamp({ type: 'result', status: 'cancelled' });
++      return;
++    }
++    const turn: Turn = { runId, inbox: new Inbox(), waiting: null };
++    this.#runs.set(runId, turn);
++    this.#busy.add(threadId);
++    let session: Session | null = null;
++    let promptOpen = false;
++    try {
++      // 1. The agent process.
++      let ensured: { proc: AgentProcess; spawned: boolean };
++      try {
++        ensured = this.#ensureProcess();
++      } catch {
++        yield stamp({ type: 'error', code: 'ENGINE_CRASHED', message: 'ACP agent could not be started', retryable: false });
++        return;
++      }
++      const { proc, spawned } = ensured;
++      if (spawned) request.onTiming?.('spawn');
++      const ready = await raceAbort(proc.ready, signal);
++      if (ready.aborted) {
++        yield stamp({ type: 'result', status: 'cancelled' });
++        return;
++      }
++      if (!ready.value.ok) {
++        const { reason } = ready.value;
++        yield stamp({
++          type: 'error',
++          code: 'ENGINE_CRASHED',
++          message:
++            reason === 'spawn'
++              ? 'ACP agent could not be started'
++              : reason === 'protocol'
++                ? `ACP agent speaks another protocol version (Majarra speaks ${ACP_PROTOCOL_VERSION})`
++                : 'ACP agent exited or did not answer initialize',
++          retryable: reason === 'init',
++        });
++        return;
++      }
++      if (spawned) request.onTiming?.('init');
++
++      // 2. The thread's session.
++      try {
++        const got = await raceAbort(this.#sessionFor(proc, threadId, request.instructions), signal);
++        if (got.aborted) {
++          yield stamp({ type: 'result', status: 'cancelled' });
++          return;
++        }
++        session = got.value;
++      } catch (error) {
++        yield stamp(this.#setupError(error, proc));
++        return;
++      }
++      const s = session;
++
++      // 3. The prompt.
++      let content = s.fresh ? firstMessage(request) : request.prompt;
++      if (s.pendingInstructions !== null) {
++        content = `Instructions for this conversation:\n${s.pendingInstructions}\n\n---\n\n${content}`;
++        s.pendingInstructions = null;
++      }
++      s.fresh = false;
++      s.turn = turn;
++      const costAtStart = s.costUsd;
++      let costReported = false;
++      proc.peer.request('session/prompt', { sessionId: s.sessionId, prompt: [{ type: 'text', text: content }] }).then(
++        (result) => turn.inbox.push({ kind: 'response', result }),
++        (error: unknown) => turn.inbox.push(error instanceof JsonRpcError ? { kind: 'rpc_error', code: error.code } : { kind: 'gone' }),
++      );
++      promptOpen = true;
++      if (proc.gone) turn.inbox.push({ kind: 'gone' });
++
++      const onAbort = (): void => turn.inbox.push({ kind: 'abort' });
++      signal.addEventListener('abort', onAbort, { once: true });
++      let cancelTimer: NodeJS.Timeout | undefined;
++      let cancelling = false;
++      const tools = new Map<string, AcpToolInfo>();
++      const announced = new Set<string>();
++      const finished = new Set<string>();
++
++      /** A tool_call event for a call not yet announced (with what we know of it). */
++      const announce = (info: AcpToolInfo): EngineEventBody | null => {
++        if (announced.has(info.toolCallId)) return null;
++        announced.add(info.toolCallId);
++        return { type: 'tool_call', toolCallId: info.toolCallId, name: toolNameFor(info), input: toolInputFor(info) };
++      };
++      const report = (info: AcpToolInfo): void => {
++        if (finished.has(info.toolCallId)) return;
++        if (info.status === 'completed' || info.status === 'failed') {
++          finished.add(info.toolCallId);
++          request.onToolResult?.(info.toolCallId, info.status === 'completed' ? 'done' : 'error');
++        }
++      };
++      const usageBody = (result: unknown): EngineEventBody | null => {
++        const reported = isRecord(result) ? parsePromptUsage(result['usage']) : null;
++        let tokens = reported;
++        if (reported && this.#options.promptUsage === 'cumulative') {
++          tokens = tokenDelta(reported, s.lastTokens);
++          s.lastTokens = reported;
++        }
++        // Cost only when the agent reported its session total during this turn: never $0 by default.
++        const costUsd =
++          costReported && s.costUsd !== null && costAtStart !== null ? Math.max(0, s.costUsd - costAtStart) : undefined;
++        if (!tokens && costUsd === undefined) return null;
++        return {
++          type: 'usage',
++          // Tokens the agent did not report stay 0 on a cost-only row (the schema needs a number).
++          inputTokens: tokens?.inputTokens ?? 0,
++          outputTokens: tokens?.outputTokens ?? 0,
++          ...(tokens?.cacheReadTokens !== undefined && { cacheReadTokens: tokens.cacheReadTokens }),
++          ...(tokens?.cacheWriteTokens !== undefined && { cacheWriteTokens: tokens.cacheWriteTokens }),
++          ...(costUsd !== undefined && { costUsd }),
++        };
++      };
++
++      try {
++        for (;;) {
++          const item = await turn.inbox.next();
++          const out: EngineEventBody[] = [];
++          switch (item.kind) {
++            case 'abort': {
++              if (cancelling) break;
++              cancelling = true;
++              turn.waiting?.cancel();
++              turn.waiting = null;
++              proc.peer.notify('session/cancel', { sessionId: s.sessionId });
++              cancelTimer = setTimeout(() => turn.inbox.push({ kind: 'cancel_timeout' }), CANCEL_WAIT_MS);
++              break;
++            }
++            case 'cancel_timeout': {
++              // The agent did not end the turn: kill the tree (every turn on it ends).
++              promptOpen = false;
++              proc.closing = true;
++              this.#forget(proc);
++              killTree(proc.child);
++              await waitForExit(proc.child, KILL_WAIT_MS);
++              yield stamp({ type: 'result', status: 'cancelled' });
++              return;
++            }
++            case 'gone': {
++              promptOpen = false;
++              yield cancelling || proc.closing
++                ? stamp({ type: 'result', status: 'cancelled' })
++                : stamp({ type: 'error', code: 'ENGINE_CRASHED', message: `ACP agent exited with code ${String(proc.child.exitCode)} before finishing`, retryable: true });
++              return;
++            }
++            case 'rpc_error': {
++              promptOpen = false;
++              if (cancelling || item.code === REQUEST_CANCELLED) {
++                yield stamp({ type: 'result', status: 'cancelled' });
++              } else if (item.code === AUTH_REQUIRED) {
++                yield stamp({ type: 'error', code: 'AUTH_REQUIRED', message: 'The ACP agent needs its own sign-in', retryable: false });
++              } else {
++                // Only the code: the agent's message can quote anything.
++                yield stamp({ type: 'error', code: 'UNKNOWN', message: `ACP agent prompt failed (JSON-RPC ${item.code})`, retryable: false });
++              }
++              return;
++            }
++            case 'response': {
++              promptOpen = false;
++              const stop = isRecord(item.result) ? item.result['stopReason'] : undefined;
++              const usage = usageBody(item.result);
++              if (usage) yield stamp(usage);
++              yield stamp({ type: 'result', status: cancelling || stop === 'cancelled' ? 'cancelled' : 'completed' });
++              return;
++            }
++            case 'update': {
++              const u = item.update;
++              const kind = u['sessionUpdate'];
++              if (kind === 'usage_update') {
++                if (parseCostUsd(u) !== undefined) costReported = true;
++                break;
++              }
++              if (cancelling) break;
++              if (kind === 'agent_message_chunk') {
++                const text = textOfContent(u['content']);
++                if (text) for (const part of splitText(text)) out.push({ type: 'text_delta', text: part });
++              } else if (kind === 'tool_call' || kind === 'tool_call_update') {
++                const parsed = parseToolInfo(u);
++                if (!parsed) break;
++                const info = mergeToolInfo(tools.get(parsed.toolCallId), parsed);
++                tools.set(info.toolCallId, info);
++                const known = kind === 'tool_call' || info.title !== undefined || info.kind !== undefined || info.rawInput !== undefined;
++                if (known) {
++                  const call = announce(info);
++                  if (call) out.push(call);
++                }
++                report(info);
++              }
++              // agent_thought_chunk, plan, user_message_chunk, modes, commands…: no reply text.
++              break;
++            }
++            case 'permission': {
++              const parsed = parseToolInfo(item.toolCall);
++              if (cancelling || !parsed) {
++                item.answer({ outcome: { outcome: 'cancelled' } });
++                break;
++              }
++              const info = mergeToolInfo(tools.get(parsed.toolCallId), parsed);
++              tools.set(info.toolCallId, info);
++              const call = announce(info);
++              if (call) out.push(call);
++              const approvalId = `acp-approval-${++this.#approvals}`;
++              const options = item.options;
++              turn.waiting = {
++                approvalId,
++                decide: (decision) => {
++                  const { outcome, noAllowOnce } = permissionOutcome(options, decision);
++                  if (noAllowOnce) this.#log({ event: 'permission_no_allow_once' });
++                  item.answer({ outcome });
++                },
++                cancel: () => item.answer({ outcome: { outcome: 'cancelled' } }),
++              };
++              out.push({ type: 'approval_request', approvalId, toolCallId: info.toolCallId, tool: toolNameFor(info), summary: summaryFor(info), risk: riskFor(info) });
++              break;
++            }
++            case 'fs': {
++              const target = item.params['path'];
++              const fsApi = this.#options.fs;
++              if (cancelling || !fsApi || typeof target !== 'string' || !isAbsoluteAnyOs(target)) {
++                item.fail(new JsonRpcError(INVALID_PARAMS, 'An absolute path is required'));
++                break;
++              }
++              const toolCallId = `acp-fs-${++this.#fsCalls}`;
++              const read = item.op === 'read';
++              const line = typeof item.params['line'] === 'number' ? item.params['line'] : undefined;
++              const limit = typeof item.params['limit'] === 'number' ? item.params['limit'] : undefined;
++              const content = typeof item.params['content'] === 'string' ? item.params['content'] : '';
++              const name = read ? 'read_file' : 'write_file';
++              out.push({ type: 'tool_call', toolCallId, name, input: { path: target } });
++              const approvalId = `acp-approval-${++this.#approvals}`;
++              turn.waiting = {
++                approvalId,
++                decide: (decision) => {
++                  if (decision === 'deny') {
++                    item.fail(new JsonRpcError(DENIED, DENY_MESSAGE));
++                    return;
++                  }
++                  const op = read
++                    ? fsApi.readTextFile(target, { ...(line !== undefined && { line }), ...(limit !== undefined && { limit }) }).then((c) => ({ content: c }))
++                    : fsApi.writeTextFile(target, content).then(() => ({}));
++                  op.then(
++                    (result) => {
++                      request.onToolResult?.(toolCallId, 'done');
++                      item.answer(result);
++                    },
++                    () => {
++                      request.onToolResult?.(toolCallId, 'error');
++                      item.fail(new JsonRpcError(DENIED, read ? 'File could not be read' : 'File could not be written'));
++                    },
++                  );
++                },
++                cancel: () => item.fail(new JsonRpcError(REQUEST_CANCELLED, 'Cancelled')),
++              };
++              out.push({ type: 'approval_request', approvalId, toolCallId, tool: name, summary: `${read ? 'Read' : 'Write'} ${target}`.slice(0, 4_000), risk: read ? 'low' : 'high' });
++              break;
++            }
++          }
++          for (const body of out) {
++            const event = stamp(body);
++            yield event;
++            if (event.type === 'error') return;
++          }
++        }
++      } finally {
++        signal.removeEventListener('abort', onAbort);
++        clearTimeout(cancelTimer);
++      }
++    } finally {
++      // Left early (consumer stopped, bad event): end the agent's turn so the session stays usable.
++      turn.waiting?.cancel();
++      turn.waiting = null;
++      if (session) {
++        if (promptOpen && !session.proc.gone) session.proc.peer.notify('session/cancel', { sessionId: session.sessionId });
++        if (session.turn === turn) session.turn = null;
++      }
++      this.#runs.delete(runId);
++      this.#busy.delete(threadId);
++    }
++  }
++
++  #setupError(error: unknown, proc: AgentProcess): Extract<EngineEventBody, { type: 'error' }> {
++    if (error instanceof SetupError) return error.body;
++    if (error instanceof JsonRpcError) {
++      return error.code === AUTH_REQUIRED
++        ? { type: 'error', code: 'AUTH_REQUIRED', message: 'The ACP agent needs its own sign-in', retryable: false }
++        : { type: 'error', code: 'UNKNOWN', message: `ACP agent could not open a session (JSON-RPC ${error.code})`, retryable: false };
++    }
++    return proc.closing
++      ? { type: 'error', code: 'ENGINE_CRASHED', message: 'ACP agent was stopped', retryable: true }
++      : { type: 'error', code: 'ENGINE_CRASHED', message: 'ACP agent exited before the session opened', retryable: true };
++  }
++}
++
+diff --git a/packages/core/src/engines/acp/acp-mapper.ts b/packages/core/src/engines/acp/acp-mapper.ts
+new file mode 100644
+index 0000000..5573be9
+--- /dev/null
++++ b/packages/core/src/engines/acp/acp-mapper.ts
+@@ -0,0 +1,225 @@
++/**
++ * Pure mapping from ACP v1 messages to Majarra engine terms (P3-B8). Shapes follow the official
++ * schema (@agentclientprotocol/sdk 2.14.0, schema/v1/schema.json, read 2026-12-11). Agent output
++ * is untrusted: every field is checked before use and anything unexpected is dropped.
++ */
++import { createHash } from 'node:crypto';
++import type { PolicyRisk } from '../../policy/approval-policy.js';
++
++/** The ACP major version this client speaks (`initialize.protocolVersion`). */
++export const ACP_PROTOCOL_VERSION = 1;
++
++/** Longest text_delta the shared schema takes; longer chunks are split. */
++export const MAX_DELTA_CHARS = 64_000;
++const MAX_TOOL_NAME = 200;
++const MAX_SUMMARY = 4_000;
++
++export const isRecord = (v: unknown): v is Record<string, unknown> =>
++  typeof v === 'object' && v !== null && !Array.isArray(v);
++
++const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
++const count = (v: unknown): number | undefined =>
++  typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : undefined;
++
++/** ToolKind from the schema; anything else counts as `other`. */
++export type AcpToolKind = 'read' | 'edit' | 'delete' | 'move' | 'search' | 'execute' | 'think' | 'fetch' | 'switch_mode' | 'other';
++const KINDS = new Set<string>(['read', 'edit', 'delete', 'move', 'search', 'execute', 'think', 'fetch', 'switch_mode', 'other']);
++
++/**
++ * A tool name our PolicyEngine knows, from the ACP tool kind: `classifyTool` and the floors work
++ * on names, so an `execute` call must look like a shell tool and an `edit` like a file write.
++ */
++const KIND_TOOL: Record<AcpToolKind, string> = {
++  read: 'read',
++  edit: 'edit',
++  delete: 'delete_file',
++  move: 'move_file',
++  search: 'grep',
++  execute: 'shell',
++  think: 'think',
++  fetch: 'web_fetch',
++  switch_mode: 'switch_mode',
++  other: 'tool',
++};
++
++/** The agent's own risk label for a kind (raised, never lowered, by our policy). */
++const KIND_RISK: Record<AcpToolKind, PolicyRisk> = {
++  read: 'low',
++  search: 'low',
++  think: 'low',
++  fetch: 'medium',
++  switch_mode: 'medium',
++  other: 'medium',
++  edit: 'high',
++  delete: 'high',
++  move: 'high',
++  execute: 'high',
++};
++
++/** What we know of one ACP tool call, merged from `tool_call` / `tool_call_update` / a permission request. */
++export interface AcpToolInfo {
++  readonly toolCallId: string;
++  readonly title?: string;
++  readonly kind?: AcpToolKind;
++  readonly status?: 'pending' | 'in_progress' | 'completed' | 'failed';
++  readonly rawInput?: unknown;
++  readonly paths: readonly string[];
++}
++
++export function parseToolInfo(value: unknown): AcpToolInfo | null {
++  if (!isRecord(value)) return null;
++  const toolCallId = str(value['toolCallId']);
++  if (!toolCallId) return null;
++  const kind = str(value['kind']);
++  const status = str(value['status']);
++  const title = str(value['title']);
++  const locations = Array.isArray(value['locations']) ? value['locations'] : [];
++  const paths = locations.flatMap((l) => (isRecord(l) && typeof l['path'] === 'string' ? [l['path']] : []));
++  return {
++    toolCallId,
++    ...(title !== undefined && { title }),
++    ...(kind !== undefined && KINDS.has(kind) && { kind: kind as AcpToolKind }),
++    ...(status === 'pending' || status === 'in_progress' || status === 'completed' || status === 'failed' ? { status } : {}),
++    ...('rawInput' in value && value['rawInput'] !== undefined && value['rawInput'] !== null && { rawInput: value['rawInput'] }),
++    paths,
++  };
++}
++
++/** Later fields win; paths are merged. */
++export function mergeToolInfo(prev: AcpToolInfo | undefined, next: AcpToolInfo): AcpToolInfo {
++  if (!prev) return next;
++  return {
++    ...prev,
++    ...next,
++    paths: [...new Set([...prev.paths, ...next.paths])],
++  };
++}
++
++export function toolNameFor(info: AcpToolInfo): string {
++  return KIND_TOOL[info.kind ?? 'other'].slice(0, MAX_TOOL_NAME);
++}
++
++export function riskFor(info: AcpToolInfo): PolicyRisk {
++  return KIND_RISK[info.kind ?? 'other'];
++}
++
++/** The input shown and judged for a call: the agent's raw input, else the paths it touches. */
++export function toolInputFor(info: AcpToolInfo): unknown {
++  if (info.rawInput !== undefined) return info.rawInput;
++  if (info.paths.length === 1) return { path: info.paths[0] };
++  if (info.paths.length > 1) return { paths: info.paths };
++  return {};
++}
++
++export function summaryFor(info: AcpToolInfo): string {
++  return (info.title ?? toolNameFor(info)).slice(0, MAX_SUMMARY);
++}
++
++/** Text of a ContentBlock; other block types (image, audio, resources) carry no reply text. */
++export function textOfContent(content: unknown): string | null {
++  if (!isRecord(content) || content['type'] !== 'text') return null;
++  return str(content['text']) ?? null;
++}
++
++export function splitText(text: string): string[] {
++  const out: string[] = [];
++  for (let i = 0; i < text.length; i += MAX_DELTA_CHARS) out.push(text.slice(i, i + MAX_DELTA_CHARS));
++  return out;
++}
++
++export interface AcpTokens {
++  readonly inputTokens: number;
++  readonly outputTokens: number;
++  readonly cacheReadTokens?: number;
++  readonly cacheWriteTokens?: number;
++}
++
++/**
++ * PromptResponse.usage (UNSTABLE in the schema; the End-Turn Token Usage RFD is still a draft
++ * and leaves per-turn vs cumulative open). Null when absent or malformed.
++ */
++export function parsePromptUsage(value: unknown): AcpTokens | null {
++  if (!isRecord(value)) return null;
++  const inputTokens = count(value['inputTokens']);
++  const outputTokens = count(value['outputTokens']);
++  if (inputTokens === undefined || outputTokens === undefined) return null;
++  const cacheReadTokens = count(value['cachedReadTokens']);
++  const cacheWriteTokens = count(value['cachedWriteTokens']);
++  return {
++    inputTokens,
++    outputTokens,
++    ...(cacheReadTokens !== undefined && { cacheReadTokens }),
++    ...(cacheWriteTokens !== undefined && { cacheWriteTokens }),
++  };
++}
++
++const sub = (a: number | undefined, b: number | undefined): number | undefined =>
++  a === undefined ? undefined : Math.max(0, a - (b ?? 0));
++
++/** Session totals → this turn's share. */
++export function tokenDelta(now: AcpTokens, before: AcpTokens | null): AcpTokens {
++  const cacheReadTokens = sub(now.cacheReadTokens, before?.cacheReadTokens);
++  const cacheWriteTokens = sub(now.cacheWriteTokens, before?.cacheWriteTokens);
++  return {
++    inputTokens: Math.max(0, now.inputTokens - (before?.inputTokens ?? 0)),
++    outputTokens: Math.max(0, now.outputTokens - (before?.outputTokens ?? 0)),
++    ...(cacheReadTokens !== undefined && { cacheReadTokens }),
++    ...(cacheWriteTokens !== undefined && { cacheWriteTokens }),
++  };
++}
++
++/**
++ * `usage_update.cost`: the session's cumulative cost. Only USD is understood; any other currency
++ * (or a malformed value) is `undefined`: unknown, never converted or guessed.
++ */
++export function parseCostUsd(update: Record<string, unknown>): number | undefined {
++  const cost = update['cost'];
++  if (!isRecord(cost)) return undefined;
++  const amount = cost['amount'];
++  const currency = str(cost['currency']);
++  if (typeof amount !== 'number' || !Number.isFinite(amount) || amount < 0) return undefined;
++  return currency?.toUpperCase() === 'USD' ? amount : undefined;
++}
++
++export interface PermissionOption {
++  readonly optionId: string;
++  readonly kind: string;
++}
++
++export function parsePermissionOptions(value: unknown): PermissionOption[] {
++  if (!Array.isArray(value)) return [];
++  return value.flatMap((o) =>
++    isRecord(o) && typeof o['optionId'] === 'string' && typeof o['kind'] === 'string'
++      ? [{ optionId: o['optionId'], kind: o['kind'] }]
++      : [],
++  );
++}
++
++/**
++ * Our answer to session/request_permission. Approve picks `allow_once` only: a standing
++ * `allow_always` grant would let later calls skip Majarra's approval level. Deny picks
++ * `reject_once`, else `reject_always`. With no fitting option the request counts as cancelled.
++ */
++export function permissionOutcome(
++  options: readonly PermissionOption[],
++  decision: 'approve' | 'deny',
++): { readonly outcome: { outcome: 'selected'; optionId: string } | { outcome: 'cancelled' }; readonly noAllowOnce: boolean } {
++  const pick = (kind: string): PermissionOption | undefined => options.find((o) => o.kind === kind);
++  const allow = decision === 'approve' ? pick('allow_once') : undefined;
++  const chosen = allow ?? pick('reject_once') ?? pick('reject_always');
++  return {
++    outcome: chosen ? { outcome: 'selected', optionId: chosen.optionId } : { outcome: 'cancelled' },
++    noAllowOnce: decision === 'approve' && !allow,
++  };
++}
++
++/**
++ * What shapes a session (ADR 0001 §4): the role text. A thread whose role text changes gets a new
++ * session. Stored as a hash so a persisted session store never holds the role prompt itself.
++ */
++export function acpFingerprint(instructions: string | undefined): string {
++  return createHash('sha256')
++    .update(instructions ?? '')
++    .digest('hex')
++    .slice(0, 32);
++}
+diff --git a/packages/core/src/engines/acp/agents.ts b/packages/core/src/engines/acp/agents.ts
+new file mode 100644
+index 0000000..5a4142d
+--- /dev/null
++++ b/packages/core/src/engines/acp/agents.ts
+@@ -0,0 +1,298 @@
++import type { AcpCommand } from './spawn-spec.js';
++
++/**
++ * Known Agent Client Protocol agents (P3-B8, D24, D26). One AcpEngine drives any of them; this
++ * list only says how to start each one and where its docs and terms are.
++ *
++ * Source: the official ACP registry (github.com/agentclientprotocol/registry, `<id>/agent.json`,
++ * read 2026-12-11) for every launch command, argument and npx package version below, npm for the
++ * installed bin names, and docs/research/engines-2026-12.md (A.2, A.4) for the vendors' own ACP
++ * docs and the policy rows. What none of them states is marked unverified in a comment.
++ * Codex is not here: it is driven natively through `codex app-server` (P3-B1), not ACP.
++ * Order follows research A.4: Copilot first (clearest terms), then Google, then the rest.
++ *
++ * Rules:
++ * - `termsChecked` is false for every agent: an agent can be enabled only once a terms row in
++ *   docs/RESEARCH.md says its vendor lets a third-party app drive it (D24). Flip it in the same
++ *   change that adds that row.
++ * - Nothing is enabled by default.
++ * - Sign-in stays inside each agent (AC5): Majarra never reads, stores or passes vendor tokens.
++ *   It can only trigger an auth method the agent itself advertises (`AcpEngine.authenticate`).
++ */
++
++export type AcpPlatform = 'win32' | 'darwin' | 'linux';
++
++export interface AcpLaunch extends AcpCommand {
++  /** `installed`: the CLI on PATH; `npx`: fetched and run by npx at the registry's pinned version. */
++  readonly via: 'installed' | 'npx';
++}
++
++export interface AcpAgentSpec {
++  readonly id: string;
++  readonly displayName: string;
++  readonly vendor: string;
++  readonly docsUrl: string;
++  /** The vendor's licence or terms page (the registry's `license_url`). */
++  readonly termsUrl: string;
++  /** Launch candidates per OS, tried in order: the installed CLI first, then an npx fallback. */
++  readonly launch: Readonly<Record<AcpPlatform, readonly AcpLaunch[]>>;
++  readonly auth: {
++    /** How the person signs in, in the agent's own UI. */
++    readonly how: string;
++    /** False until checked by hand on a real install. */
++    readonly verified: boolean;
++  };
++  /** D24: false until a terms row in docs/RESEARCH.md allows third-party driving. */
++  readonly termsChecked: boolean;
++  /** ISO date of that terms check; null while unchecked. */
++  readonly termsCheckedOn: string | null;
++  /**
++   * Whether routines and other unattended runs may use this agent (enforced by P3-B9). False for
++   * every agent until its terms row says unattended use is allowed.
++   */
++  readonly allowUnattended: boolean;
++  /**
++   * Model ids (`*` wildcard) a third-party client may pick on this agent; null = no extra limit
++   * (enforced by P3-B9).
++   */
++  readonly allowedModels: readonly string[] | null;
++}
++
++/** Every agent starts here: terms unchecked (D24), no unattended use, no model limit beyond its own. */
++const UNCHECKED = { termsChecked: false, termsCheckedOn: null, allowUnattended: false, allowedModels: null } as const;
++
++const AGENT_AUTH =
++  "ACP agent auth: the agent advertises its sign-in methods at initialize; Majarra can ask it to run one, and the agent opens the vendor's own sign-in";
++
++/** Launches for a CLI installed globally through npm (a .cmd shim on Windows) plus the registry's npx package. */
++function npmCli(bin: string, pkg: string | null, args: readonly string[]): AcpAgentSpec['launch'] {
++  const npx = (cmd: string): AcpLaunch[] => (pkg ? [{ command: cmd, args: ['--yes', pkg, ...args], via: 'npx' }] : []);
++  return {
++    win32: [{ command: `${bin}.cmd`, args, via: 'installed' }, ...npx('npx.cmd')],
++    darwin: [{ command: bin, args, via: 'installed' }, ...npx('npx')],
++    linux: [{ command: bin, args, via: 'installed' }, ...npx('npx')],
++  };
++}
++
++/** Launches for a native binary on PATH (`.exe` on Windows); no npx package exists. */
++function nativeCli(bin: string, args: readonly string[], winBin = `${bin}.exe`): AcpAgentSpec['launch'] {
++  return {
++    win32: [{ command: winBin, args, via: 'installed' }],
++    darwin: [{ command: bin, args, via: 'installed' }],
++    linux: [{ command: bin, args, via: 'installed' }],
++  };
++}
++
++/** Several native candidates per OS, tried in order. */
++function nativeCandidates(...launches: AcpAgentSpec['launch'][]): AcpAgentSpec['launch'] {
++  return {
++    win32: launches.flatMap((l) => l.win32),
++    darwin: launches.flatMap((l) => l.darwin),
++    linux: launches.flatMap((l) => l.linux),
++  };
++}
++
++export const ACP_AGENTS: readonly AcpAgentSpec[] = [
++  {
++    id: 'github-copilot-cli',
++    displayName: 'GitHub Copilot CLI',
++    vendor: 'GitHub',
++    docsUrl: 'https://docs.github.com/en/copilot/reference/copilot-cli-reference/acp-server',
++    termsUrl: 'https://github.com/github/copilot-cli/blob/main/LICENSE.md',
++    // Registry: npx @github/copilot@1.0.124 --acp; npm bin `copilot`. GitHub's docs also show
++    // `--stdio` (the default transport) and `--port`; we keep the registry's args.
++    launch: npmCli('copilot', '@github/copilot@1.0.124', ['--acp']),
++    auth: { how: `${AGENT_AUTH} (GitHub sign-in in the \`copilot\` CLI, the person's Copilot plan)`, verified: false },
++    ...UNCHECKED,
++  },
++  {
++    id: 'gemini',
++    displayName: 'Gemini CLI',
++    vendor: 'Google',
++    docsUrl: 'https://geminicli.com',
++    termsUrl: 'https://github.com/google-gemini/gemini-cli/blob/main/LICENSE',
++    // Registry: npx @google/gemini-cli@0.73.0 --acp. Older releases used --experimental-acp.
++    // Research A.2: API key / Vertex only since 2026-06-18 (plan sign-in moved to Antigravity).
++    launch: npmCli('gemini', '@google/gemini-cli@0.73.0', ['--acp']),
++    auth: { how: `${AGENT_AUTH} (the person's Gemini API key or Vertex, configured in the \`gemini\` CLI)`, verified: false },
++    ...UNCHECKED,
++  },
++  {
++    id: 'antigravity',
++    displayName: 'Google Antigravity',
++    vendor: 'Google',
++    docsUrl: 'https://antigravity.google/docs/cli/acp',
++    termsUrl: 'https://antigravity.google/terms',
++    // `agy acp` from Google's ACP docs (research A.2); the registry (`antigravity-acp` 1.5.2)
++    // ships a standalone `agy_acp_server` binary instead, our second candidate. Unverified: that
++    // the registry's Linux `--uid=` argument is needed when started by hand.
++    launch: nativeCandidates(nativeCli('agy', ['acp']), nativeCli('agy_acp_server', [])),
++    auth: { how: `${AGENT_AUTH} (Google sign-in inside \`agy\`)`, verified: false },
++    ...UNCHECKED,
++    // Research A.2 (forum, unverified as current): third-party ACP clients get Gemini models
++    // only, and unattended background automation is not allowed. Chat only.
++    allowedModels: ['gemini-*'],
++  },
++  {
++    id: 'grok-build',
++    displayName: 'Grok Build',
++    vendor: 'xAI',
++    docsUrl: 'https://docs.x.ai/build/overview',
++    termsUrl: 'https://x.ai/legal/terms-of-service',
++    // Registry: npx @xai-official/grok@1.0.111 agent stdio; npm bin `grok`. Unverified: that a
++    // global install's `grok agent stdio` behaves like the npx launch.
++    launch: npmCli('grok', '@xai-official/grok@1.0.111', ['agent', 'stdio']),
++    auth: { how: `${AGENT_AUTH} (xAI account sign-in; method names unverified)`, verified: false },
++    ...UNCHECKED,
++  },
++  {
++    id: 'cursor',
++    displayName: 'Cursor Agent',
++    vendor: 'Cursor',
++    docsUrl: 'https://cursor.com/docs/cli/acp',
++    termsUrl: 'https://cursor.com/terms-of-service',
++    // Research A.2: the CLI is now `agent` (`agent acp`); the registry (2026.12.10) still ships
++    // it as `cursor-agent acp` (`cursor-agent.cmd` on Windows). Both, registry name first.
++    // Unverified: the Windows file name of the renamed `agent` command.
++    launch: nativeCandidates(nativeCli('cursor-agent', ['acp'], 'cursor-agent.cmd'), nativeCli('agent', ['acp'], 'agent.cmd')),
++    auth: { how: `${AGENT_AUTH} (Cursor account sign-in, \`agent login\`; team admins may block it)`, verified: false },
++    ...UNCHECKED,
++  },
++  {
++    id: 'devin',
++    displayName: 'Devin CLI',
++    vendor: 'Cognition',
++    docsUrl: 'https://docs.devin.ai/cli',
++    termsUrl: 'https://cognition.com/legal/platform-terms-of-service',
++    // Registry (3000.17.16): binary `devin acp` (devin.exe on Windows); no npx package.
++    launch: nativeCli('devin', ['acp']),
++    auth: { how: `${AGENT_AUTH} (\`devin auth login\`)`, verified: false },
++    ...UNCHECKED,
++  },
++  {
++    id: 'opencode',
++    displayName: 'OpenCode',
++    vendor: 'Anomaly',
++    docsUrl: 'https://opencode.ai',
++    termsUrl: 'https://github.com/anomalyco/opencode/blob/dev/LICENSE',
++    // Registry: binary `opencode acp` (opencode.exe on Windows). The npm package `opencode-ai`
++    // lags the registry's version, so there is no npx fallback.
++    launch: nativeCli('opencode', ['acp']),
++    auth: { how: `${AGENT_AUTH} (provider sign-in through opencode's own auth)`, verified: false },
++    ...UNCHECKED,
++  },
++  {
++    id: 'qwen-code',
++    displayName: 'Qwen Code',
++    vendor: 'Alibaba Qwen Team',
++    docsUrl: 'https://qwenlm.github.io/qwen-code-docs/en/users/overview',
++    termsUrl: 'https://github.com/QwenLM/qwen-code/blob/main/LICENSE',
++    // Registry: npx @qwen-code/qwen-code@0.29.9 --acp --experimental-skills (we leave skills off).
++    launch: npmCli('qwen', '@qwen-code/qwen-code@0.29.9', ['--acp']),
++    auth: { how: `${AGENT_AUTH} (Coding Plan or the person's own key, set up in \`qwen\`)`, verified: false },
++    ...UNCHECKED,
++  },
++  {
++    id: 'kimi',
++    displayName: 'Kimi CLI',
++    vendor: 'Moonshot AI',
++    docsUrl: 'https://moonshotai.github.io/kimi-cli/',
++    termsUrl: 'https://github.com/MoonshotAI/kimi-cli/blob/main/LICENSE',
++    // Registry ("Kimi CLI (Legacy)"): binary `kimi acp`; no npx package. Research A.2 names a
++    // successor, Kimi Code (`kimi-code` npm); its launch is unverified, so not listed yet.
++    launch: nativeCli('kimi', ['acp']),
++    auth: { how: `${AGENT_AUTH} (Kimi membership or Moonshot API key, set up in \`kimi\`)`, verified: false },
++    ...UNCHECKED,
++  },
++  {
++    id: 'goose',
++    displayName: 'goose',
++    vendor: 'Block',
++    docsUrl: 'https://block.github.io/goose/',
++    termsUrl: 'https://github.com/block/goose/blob/main/LICENSE',
++    // Registry: binary `goose acp`; no npx package. Windows: the registry's archive keeps it
++    // under goose-package\goose.exe; we expect it on PATH.
++    launch: nativeCli('goose', ['acp']),
++    auth: { how: `${AGENT_AUTH} (provider configured with \`goose configure\`)`, verified: false },
++    ...UNCHECKED,
++  },
++  {
++    id: 'claude-agent-acp',
++    displayName: 'Claude Code (ACP adapter)',
++    vendor: 'Anthropic / Zed Industries / JetBrains',
++    docsUrl: 'https://github.com/agentclientprotocol/claude-agent-acp',
++    termsUrl: 'https://github.com/agentclientprotocol/claude-agent-acp/blob/main/LICENSE',
++    // Registry id `claude-acp`: npx @agentclientprotocol/claude-agent-acp@0.117.0 (no args).
++    // Majarra's first-class path stays ClaudeAdapter; this is a fallback only (research A.4).
++    launch: npmCli('claude-agent-acp', '@agentclientprotocol/claude-agent-acp@0.117.0', []),
++    auth: { how: `${AGENT_AUTH} (the person's Claude Code sign-in)`, verified: false },
++    ...UNCHECKED,
++  },
++];
++
++export function findAcpAgent(id: string, agents: readonly AcpAgentSpec[] = ACP_AGENTS): AcpAgentSpec | undefined {
++  return agents.find((a) => a.id === id);
++}
++
++export function acpLaunchCandidates(agent: AcpAgentSpec, platform: AcpPlatform): readonly AcpLaunch[] {
++  return agent.launch[platform];
++}
++
++export type AcpAgentNotAllowedCode = 'UNKNOWN_AGENT' | 'TERMS_NOT_CHECKED' | 'NOT_ENABLED';
++
++export class AcpAgentNotAllowedError extends Error {
++  override readonly name = 'AcpAgentNotAllowedError';
++  constructor(
++    readonly code: AcpAgentNotAllowedCode,
++    readonly agentId: string,
++  ) {
++    super(`ACP agent ${agentId}: ${code}`);
++  }
++}
++
++/**
++ * Which ACP agents the person turned on. Enabling one whose terms are not checked throws
++ * (D24); a launch command is handed out only for an enabled agent, so no code path can start an
++ * agent that was never cleared.
++ */
++export class AcpAgentRegistry {
++  readonly #agents: readonly AcpAgentSpec[];
++  readonly #enabled = new Set<string>();
++
++  constructor(agents: readonly AcpAgentSpec[] = ACP_AGENTS) {
++    this.#agents = agents;
++  }
++
++  list(): readonly AcpAgentSpec[] {
++    return this.#agents;
++  }
++
++  enable(id: string): void {
++    const agent = findAcpAgent(id, this.#agents);
++    if (!agent) throw new AcpAgentNotAllowedError('UNKNOWN_AGENT', id);
++    if (!agent.termsChecked) throw new AcpAgentNotAllowedError('TERMS_NOT_CHECKED', id);
++    this.#enabled.add(id);
++  }
++
++  disable(id: string): void {
++    this.#enabled.delete(id);
++  }
++
++  isEnabled(id: string): boolean {
++    const agent = findAcpAgent(id, this.#agents);
++    return agent !== undefined && agent.termsChecked && this.#enabled.has(id);
++  }
++
++  enabledIds(): string[] {
++    return this.#agents.filter((a) => this.isEnabled(a.id)).map((a) => a.id);
++  }
++
++  /** Launch candidates for an enabled agent; throws for any other. */
++  launchFor(id: string, platform: AcpPlatform): readonly AcpLaunch[] {
++    const agent = findAcpAgent(id, this.#agents);
++    if (!agent) throw new AcpAgentNotAllowedError('UNKNOWN_AGENT', id);
++    if (!agent.termsChecked) throw new AcpAgentNotAllowedError('TERMS_NOT_CHECKED', id);
++    if (!this.#enabled.has(id)) throw new AcpAgentNotAllowedError('NOT_ENABLED', id);
++    return acpLaunchCandidates(agent, platform);
++  }
++}
+diff --git a/packages/core/src/engines/acp/json-rpc.ts b/packages/core/src/engines/acp/json-rpc.ts
+new file mode 100644
+index 0000000..85ceb70
+--- /dev/null
++++ b/packages/core/src/engines/acp/json-rpc.ts
+@@ -0,0 +1,278 @@
++import { StringDecoder } from 'node:string_decoder';
++import type { Readable, Writable } from 'node:stream';
++
++/**
++ * JSON-RPC 2.0 over newline-delimited JSON, the ACP stdio transport (P3-B8). One message per line,
++ * UTF-8, no embedded newlines (agentclientprotocol.com, transports).
++ */
++
++/** A longer line (in UTF-16 units) is dropped and logged instead of growing the buffer without bound. */
++export const MAX_LINE_CHARS = 8 * 1024 * 1024;
++
++/**
++ * What the transport reports. Kinds and numbers only: a line's text can carry file contents or
++ * account details, so it never reaches a log.
++ */
++export interface AcpLogEntry {
++  readonly event:
++    | 'malformed_line'
++    | 'line_too_long'
++    | 'unknown_response'
++    | 'unhandled_method'
++    | 'handler_failed'
++    | 'agent_exit'
++    | 'spawn_failed'
++    | 'protocol_mismatch'
++    | 'session_load_failed'
++    | 'permission_no_allow_once';
++  readonly method?: string;
++  readonly code?: number | null;
++}
++
++/** Splits a byte stream into lines; a partial multi-byte character waits for its next chunk. */
++export class LineSplitter {
++  readonly #decoder = new StringDecoder('utf8');
++  readonly #onLine: (line: string) => void;
++  readonly #onOverflow: () => void;
++  readonly #maxChars: number;
++  #parts: string[] = [];
++  #size = 0;
++  /** Inside an over-long line: drop everything up to its newline. */
++  #skipping = false;
++
++  constructor(onLine: (line: string) => void, onOverflow: () => void, maxChars = MAX_LINE_CHARS) {
++    this.#onLine = onLine;
++    this.#onOverflow = onOverflow;
++    this.#maxChars = maxChars;
++  }
++
++  push(chunk: Buffer | string): void {
++    let text = typeof chunk === 'string' ? chunk : this.#decoder.write(chunk);
++    for (;;) {
++      const nl = text.indexOf('\n');
++      if (nl < 0) break;
++      const head = text.slice(0, nl);
++      text = text.slice(nl + 1);
++      if (this.#skipping) {
++        this.#skipping = false;
++        continue;
++      }
++      if (this.#size + head.length > this.#maxChars) {
++        this.#reset();
++        this.#onOverflow();
++        continue;
++      }
++      this.#parts.push(head);
++      const line = this.#parts.join('');
++      this.#reset();
++      this.#onLine(line.endsWith('\r') ? line.slice(0, -1) : line);
++    }
++    if (this.#skipping || text.length === 0) return;
++    if (this.#size + text.length > this.#maxChars) {
++      this.#reset();
++      this.#skipping = true;
++      this.#onOverflow();
++      return;
++    }
++    this.#parts.push(text);
++    this.#size += text.length;
++  }
++
++  /** End of stream: a last line without a newline still counts. */
++  end(): void {
++    const rest = this.#decoder.end();
++    if (rest) this.push(rest);
++    if (!this.#skipping && this.#parts.length > 0) {
++      const line = this.#parts.join('');
++      this.#reset();
++      this.#onLine(line.endsWith('\r') ? line.slice(0, -1) : line);
++    }
++    this.#skipping = false;
++  }
++
++  #reset(): void {
++    this.#parts = [];
++    this.#size = 0;
++  }
++}
++
++/** An error answer to a JSON-RPC request (either side). */
++export class JsonRpcError extends Error {
++  override readonly name = 'JsonRpcError';
++  constructor(
++    readonly code: number,
++    message: string,
++    readonly data?: unknown,
++  ) {
++    super(message);
++  }
++}
++
++/** The connection ended (process exit, kill) before the request was answered. */
++export class JsonRpcClosedError extends Error {
++  override readonly name = 'JsonRpcClosedError';
++  constructor() {
++    super('The connection closed');
++  }
++}
++
++export const JSON_RPC_METHOD_NOT_FOUND = -32601;
++export const JSON_RPC_INTERNAL_ERROR = -32603;
++
++type RequestId = string | number;
++
++export interface JsonRpcPeerOptions {
++  readonly input: Readable;
++  readonly output: Writable;
++  /** Answer a request from the other side: return the result, or throw a JsonRpcError. */
++  onRequest(method: string, params: unknown, id: RequestId): unknown;
++  onNotification(method: string, params: unknown): void;
++  log?(entry: AcpLogEntry): void;
++  /** Default MAX_LINE_CHARS. */
++  readonly maxLineChars?: number;
++}
++
++const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
++const isId = (v: unknown): v is RequestId => typeof v === 'string' || (typeof v === 'number' && Number.isFinite(v));
++
++/**
++ * Both directions of one JSON-RPC connection. Writes go out one at a time: once the output asks
++ * for a drain, later messages wait in order instead of piling into the pipe's buffer.
++ */
++export class JsonRpcPeer {
++  readonly #options: JsonRpcPeerOptions;
++  readonly #pending = new Map<RequestId, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
++  readonly #queue: string[] = [];
++  #nextId = 1;
++  #closed = false;
++  #waitingDrain = false;
++
++  constructor(options: JsonRpcPeerOptions) {
++    this.#options = options;
++    const splitter = new LineSplitter(
++      (line) => this.#onLine(line),
++      () => this.#log({ event: 'line_too_long' }),
++      options.maxLineChars,
++    );
++    options.input.on('data', (chunk: Buffer | string) => splitter.push(chunk));
++    options.input.on('end', () => splitter.end());
++    options.input.on('error', () => undefined);
++    options.output.on('error', () => this.close());
++  }
++
++  get closed(): boolean {
++    return this.#closed;
++  }
++
++  request(method: string, params: unknown): Promise<unknown> {
++    if (this.#closed) return Promise.reject(new JsonRpcClosedError());
++    const id = this.#nextId++;
++    return new Promise((resolve, reject) => {
++      this.#pending.set(id, { resolve, reject });
++      this.#send({ jsonrpc: '2.0', id, method, params });
++    });
++  }
++
++  notify(method: string, params: unknown): void {
++    if (this.#closed) return;
++    this.#send({ jsonrpc: '2.0', method, params });
++  }
++
++  /** Every unanswered request fails; nothing more is sent. */
++  close(): void {
++    if (this.#closed) return;
++    this.#closed = true;
++    this.#queue.length = 0;
++    const pending = [...this.#pending.values()];
++    this.#pending.clear();
++    for (const p of pending) p.reject(new JsonRpcClosedError());
++  }
++
++  #log(entry: AcpLogEntry): void {
++    this.#options.log?.(entry);
++  }
++
++  #send(message: unknown): void {
++    this.#queue.push(`${JSON.stringify(message)}\n`);
++    this.#flush();
++  }
++
++  #flush(): void {
++    const { output } = this.#options;
++    while (!this.#closed && !this.#waitingDrain && this.#queue.length > 0) {
++      if (!output.writable) {
++        this.#queue.length = 0;
++        return;
++      }
++      const line = this.#queue.shift() as string;
++      if (!output.write(line)) {
++        this.#waitingDrain = true;
++        output.once('drain', () => {
++          this.#waitingDrain = false;
++          this.#flush();
++        });
++      }
++    }
++  }
++
++  #onLine(line: string): void {
++    if (line.trim().length === 0) return;
++    let msg: unknown;
++    try {
++      msg = JSON.parse(line);
++    } catch {
++      this.#log({ event: 'malformed_line' });
++      return;
++    }
++    if (!isObject(msg) || msg['jsonrpc'] !== '2.0') {
++      this.#log({ event: 'malformed_line' });
++      return;
++    }
++    const method = msg['method'];
++    const id = msg['id'];
++    if (typeof method === 'string') {
++      if (id === undefined) {
++        this.#options.onNotification(method, msg['params']);
++        return;
++      }
++      if (!isId(id)) {
++        this.#log({ event: 'malformed_line', method });
++        return;
++      }
++      void this.#answer(id, method, msg['params']);
++      return;
++    }
++    if (isId(id) && ('result' in msg || 'error' in msg)) {
++      const pending = this.#pending.get(id);
++      if (!pending) {
++        this.#log({ event: 'unknown_response' });
++        return;
++      }
++      this.#pending.delete(id);
++      const error = msg['error'];
++      if (error !== undefined) {
++        const code = isObject(error) && typeof error['code'] === 'number' ? error['code'] : JSON_RPC_INTERNAL_ERROR;
++        const message = isObject(error) && typeof error['message'] === 'string' ? error['message'] : 'Error';
++        pending.reject(new JsonRpcError(code, message, isObject(error) ? error['data'] : undefined));
++      } else {
++        pending.resolve(msg['result']);
++      }
++      return;
++    }
++    this.#log({ event: 'malformed_line' });
++  }
++
++  async #answer(id: RequestId, method: string, params: unknown): Promise<void> {
++    try {
++      const result = await this.#options.onRequest(method, params, id);
++      this.#send({ jsonrpc: '2.0', id, result: result ?? null });
++    } catch (error) {
++      if (error instanceof JsonRpcError) {
++        this.#send({ jsonrpc: '2.0', id, error: { code: error.code, message: error.message } });
++        return;
++      }
++      this.#log({ event: 'handler_failed', method });
++      this.#send({ jsonrpc: '2.0', id, error: { code: JSON_RPC_INTERNAL_ERROR, message: 'Internal error' } });
++    }
++  }
++}
+diff --git a/packages/core/src/engines/acp/spawn-spec.ts b/packages/core/src/engines/acp/spawn-spec.ts
+new file mode 100644
+index 0000000..976b8e5
+--- /dev/null
++++ b/packages/core/src/engines/acp/spawn-spec.ts
+@@ -0,0 +1,36 @@
++/** How to start one ACP agent process (P3-B8). */
++export interface AcpCommand {
++  readonly command: string;
++  readonly args: readonly string[];
++}
++
++export interface SpawnSpec {
++  readonly file: string;
++  readonly args: readonly string[];
++  /** Windows only: pass `args` to cmd.exe exactly as built (our own quoting). */
++  readonly windowsVerbatimArguments: boolean;
++}
++
++const isShim = (command: string): boolean => /\.(cmd|bat)$/i.test(command);
++
++/** Anything cmd.exe would expand or treat as syntax, even inside quotes, plus control characters. */
++// eslint-disable-next-line no-control-regex
++const UNSAFE_FOR_CMD = /["%^&|<>!\u0000-\u001f]/;
++
++/**
++ * The process to spawn for `launch` (never with `shell: true`). A Windows .cmd/.bat shim (npm
++ * puts one for every global CLI, `npx.cmd` included) can only run under cmd.exe, so it goes
++ * through `cmd.exe /d /s /c` with each part quoted. Our launch strings come from the agent
++ * registry or settings, never from a prompt, but they are still refused when they carry a
++ * character cmd.exe would expand (`%VAR%`, `!VAR!`) or treat as syntax (`&|<>^"`).
++ */
++export function spawnSpecFor(launch: AcpCommand, platform: NodeJS.Platform = process.platform): SpawnSpec {
++  if (platform !== 'win32' || !isShim(launch.command)) {
++    return { file: launch.command, args: [...launch.args], windowsVerbatimArguments: false };
++  }
++  for (const part of [launch.command, ...launch.args]) {
++    if (UNSAFE_FOR_CMD.test(part)) throw new Error('Unsafe character in an ACP agent shim launch');
++  }
++  const inner = [launch.command, ...launch.args].map((p) => `"${p}"`).join(' ');
++  return { file: 'cmd.exe', args: ['/d', '/s', '/c', `"${inner}"`], windowsVerbatimArguments: true };
++}
+diff --git a/packages/core/src/engines/claude/claude-adapter.ts b/packages/core/src/engines/claude/claude-adapter.ts
+index 3b9dafd..bfa3b9c 100644
+--- a/packages/core/src/engines/claude/claude-adapter.ts
++++ b/packages/core/src/engines/claude/claude-adapter.ts
+@@ -16,6 +16,7 @@ import {
+   type EngineWarmRequest,
+ } from '../types.js';
+ import { buildRecoveryPrompt } from '../recovery-prompt.js';
++import { hasExited, killTree, waitForExit } from '../process-tree.js';
+ import type { TelemetryLease, TelemetrySink } from '../../telemetry/otlp-receiver.js';
+ import { buildClaudeArgs } from './claude-args.js';
+ import { claudeTelemetryEnv } from './claude-telemetry.js';
+@@ -190,46 +191,6 @@ function lineType(line: string): unknown {
+   }
+ }
+ 
+-const hasExited = (child: ChildProcessWithoutNullStreams): boolean =>
+-  child.exitCode !== null || child.signalCode !== null;
+-
+-/**
+- * Kill the CLI and everything it started (shell commands, MCP servers), also after the CLI itself
+- * exited: what it started can outlive it and hold its stdout open.
+- */
+-function killTree(child: ChildProcessWithoutNullStreams): void {
+-  const pid = child.pid;
+-  if (pid === undefined) return;
+-  if (process.platform === 'win32') {
+-    // taskkill /T walks the tree from this pid. Once the CLI itself has exited Windows may no
+-    // longer find its children by it (unverified; a Job Object would cover it, see ADR 0001).
+-    const killer = spawn('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+-    killer.on('error', () => {
+-      if (!hasExited(child)) child.kill();
+-    });
+-    return;
+-  }
+-  // The CLI leads its own process group (spawned detached): the group outlives the leader.
+-  try {
+-    process.kill(-pid, 'SIGKILL');
+-  } catch {
+-    if (!hasExited(child)) child.kill('SIGKILL');
+-  }
+-}
+-
+-function waitForExit(child: ChildProcessWithoutNullStreams, ms: number): Promise<void> {
+-  if (hasExited(child)) return Promise.resolve();
+-  return new Promise((resolve) => {
+-    const timer = setTimeout(done, ms);
+-    child.once('exit', done);
+-    function done(): void {
+-      clearTimeout(timer);
+-      child.off('exit', done);
+-      resolve();
+-    }
+-  });
+-}
+-
+ /**
+  * Claude Code adapter (P1-B2, P1.5-B1). Runs the user's own signed-in `claude` CLI headless
+  * over stream-json on stdio and maps its stream to engine events. It never reads the CLI's
+diff --git a/packages/core/src/engines/process-tree.ts b/packages/core/src/engines/process-tree.ts
+new file mode 100644
+index 0000000..c42ce68
+--- /dev/null
++++ b/packages/core/src/engines/process-tree.ts
+@@ -0,0 +1,45 @@
++import { spawn, type ChildProcess } from 'node:child_process';
++
++/**
++ * Process-tree helpers shared by the engines that run a CLI (Claude, ACP agents). The child must
++ * be spawned `detached` on POSIX so it leads its own process group; Windows uses `taskkill /T`.
++ */
++
++export const hasExited = (child: ChildProcess): boolean => child.exitCode !== null || child.signalCode !== null;
++
++/**
++ * Kill the CLI and everything it started (shell commands, MCP servers), also after the CLI itself
++ * exited: what it started can outlive it and hold its stdout open.
++ */
++export function killTree(child: ChildProcess): void {
++  const pid = child.pid;
++  if (pid === undefined) return;
++  if (process.platform === 'win32') {
++    // taskkill /T walks the tree from this pid. Once the CLI itself has exited Windows may no
++    // longer find its children by it (unverified; a Job Object would cover it, see ADR 0001).
++    const killer = spawn('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
++    killer.on('error', () => {
++      if (!hasExited(child)) child.kill();
++    });
++    return;
++  }
++  // The CLI leads its own process group (spawned detached): the group outlives the leader.
++  try {
++    process.kill(-pid, 'SIGKILL');
++  } catch {
++    if (!hasExited(child)) child.kill('SIGKILL');
++  }
++}
++
++export function waitForExit(child: ChildProcess, ms: number): Promise<void> {
++  if (hasExited(child)) return Promise.resolve();
++  return new Promise((resolve) => {
++    const timer = setTimeout(done, ms);
++    child.once('exit', done);
++    function done(): void {
++      clearTimeout(timer);
++      child.off('exit', done);
++      resolve();
++    }
++  });
++}
+diff --git a/packages/core/src/index.ts b/packages/core/src/index.ts
+index d346a30..dc616be 100644
+--- a/packages/core/src/index.ts
++++ b/packages/core/src/index.ts
+@@ -10,6 +10,29 @@ export {
+   type SessionClock,
+ } from './engines/claude/claude-adapter.js';
+ export { RECOVERY_BUDGET_CHARS, buildRecoveryPrompt } from './engines/recovery-prompt.js';
++export {
++  ACP_INIT_TIMEOUT_MS,
++  AcpEngine,
++  type AcpClientFs,
++  type AcpEngineOptions,
++  type AcpSessionStore,
++  type AcpStoredSession,
++} from './engines/acp/acp-engine.js';
++export {
++  ACP_AGENTS,
++  AcpAgentNotAllowedError,
++  AcpAgentRegistry,
++  acpLaunchCandidates,
++  findAcpAgent,
++  type AcpAgentNotAllowedCode,
++  type AcpAgentSpec,
++  type AcpLaunch,
++  type AcpPlatform,
++} from './engines/acp/agents.js';
++export { ACP_PROTOCOL_VERSION, acpFingerprint } from './engines/acp/acp-mapper.js';
++export type { AcpLogEntry } from './engines/acp/json-rpc.js';
++export { spawnSpecFor, type AcpCommand, type SpawnSpec } from './engines/acp/spawn-spec.js';
++export { hasExited, killTree, waitForExit } from './engines/process-tree.js';
+ export { buildClaudeArgs, type ClaudeArgsOptions } from './engines/claude/claude-args.js';
+ export { CLAUDE_METRIC_EXPORT_INTERVAL_MS, claudeTelemetryEnv } from './engines/claude/claude-telemetry.js';
+ export {
+diff --git a/packages/core/test/acp-engine.contract.test.ts b/packages/core/test/acp-engine.contract.test.ts
+new file mode 100644
+index 0000000..da1206e
+--- /dev/null
++++ b/packages/core/test/acp-engine.contract.test.ts
+@@ -0,0 +1,12 @@
++import { runEngineContract } from './contract/engine-contract.js';
++import { fakeAcpEngine } from './acp/fake-acp.js';
++
++// Real child process: a Node script speaking ACP v1 over stdio (test/fixtures/acp/fake-acp-agent.mjs),
++// with the same suite the Claude adapter and FakeEngine pass.
++runEngineContract('AcpEngine (scripted ACP agent)', () => fakeAcpEngine(), {
++  plain: 'plain',
++  toolCall: 'tool_call',
++  approval: 'approval',
++  error: 'error',
++  slow: 'slow',
++});
+diff --git a/packages/core/test/acp/acp-engine.test.ts b/packages/core/test/acp/acp-engine.test.ts
+new file mode 100644
+index 0000000..6ac1499
+--- /dev/null
++++ b/packages/core/test/acp/acp-engine.test.ts
+@@ -0,0 +1,546 @@
++import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
++import { tmpdir } from 'node:os';
++import { join } from 'node:path';
++import type { EngineEvent } from '@majarra/shared';
++import { afterEach, beforeEach, describe, expect, it } from 'vitest';
++import type { AcpSessionStore, AcpStoredSession } from '../../src/engines/acp/acp-engine.js';
++import { acpFingerprint } from '../../src/engines/acp/acp-mapper.js';
++import type { AcpLogEntry } from '../../src/engines/acp/json-rpc.js';
++import { CANCEL_DEADLINE_MS, type EngineTimingMark } from '../../src/engines/types.js';
++import { collect, expectWellFormed } from '../contract/engine-contract.js';
++import { closeFakeAcpEngines, fakeAcpEngine, readAgentLog } from './fake-acp.js';
++
++/** Alive and not a zombie (a reparented grandchild may wait for a reaper in a sandbox). */
++const alive = (pid: number): boolean => {
++  try {
++    process.kill(pid, 0);
++  } catch {
++    return false;
++  }
++  try {
++    const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
++    return stat.slice(stat.lastIndexOf(')') + 2)[0] !== 'Z';
++  } catch {
++    return true;
++  }
++};
++
++async function waitGone(pids: readonly number[], ms: number): Promise<boolean> {
++  const until = performance.now() + ms;
++  while (performance.now() < until) {
++    if (pids.every((p) => !alive(p))) return true;
++    await new Promise((r) => setTimeout(r, 20));
++  }
++  return pids.every((p) => !alive(p));
++}
++
++const storeOf = (store: Map<string, AcpStoredSession>): AcpSessionStore => ({
++  get: (t) => store.get(t),
++  set: (t, s) => void store.set(t, s),
++  delete: (t) => void store.delete(t),
++});
++
++let dir = '';
++let log = '';
++let pidfile = '';
++beforeEach(() => {
++  dir = mkdtempSync(join(tmpdir(), 'majarra-acp-'));
++  log = join(dir, 'stdin.log');
++  pidfile = join(dir, 'pids');
++});
++afterEach(async () => {
++  await closeFakeAcpEngines();
++  rmSync(dir, { recursive: true, force: true });
++});
++
++const text = (events: readonly EngineEvent[]): string =>
++  events.map((e) => (e.type === 'text_delta' ? e.text : '')).join('');
++const echoOf = (events: readonly EngineEvent[]): { pid: number; sessionId: string; turn: number; input: string; systemPrompt: string | null } => {
++  const t = text(events);
++  return JSON.parse(t.slice(t.indexOf('ECHO') + 4)) as never;
++};
++const readPids = (): number[] => readFileSync(pidfile, 'utf8').trim().split(' ').map(Number);
++const sentTo = (method: string): Record<string, unknown>[] =>
++  readAgentLog(log)
++    .map((e) => e.msg)
++    .filter((m) => m['method'] === method);
++
++describe('AcpEngine: initialize and detect', () => {
++  it('initializes with protocol version 1 and no fs or terminal capability by default', async () => {
++    const engine = fakeAcpEngine({ env: { FAKE_ACP_LOG: log } });
++    const events = await collect(engine, 'plain');
++    expectWellFormed(events);
++    const [init] = sentTo('initialize');
++    expect(init?.['params']).toMatchObject({
++      protocolVersion: 1,
++      clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
++      clientInfo: { name: 'majarra' },
++    });
++  });
++
++  it('advertises fs read/write only when handlers are given', async () => {
++    const engine = fakeAcpEngine({
++      env: { FAKE_ACP_LOG: log },
++      fs: { readTextFile: () => Promise.resolve(''), writeTextFile: () => Promise.resolve() },
++    });
++    await collect(engine, 'plain');
++    expect(sentTo('initialize')[0]?.['params']).toMatchObject({
++      clientCapabilities: { fs: { readTextFile: true, writeTextFile: true }, terminal: false },
++    });
++  });
++
++  it('detect() starts the agent and reports its version', async () => {
++    await expect(fakeAcpEngine().detect()).resolves.toEqual({ state: 'ready', version: '0.9.1' });
++  });
++
++  it('detect() reports a missing command as not installed', async () => {
++    const engine = fakeAcpEngine({ command: join(dir, 'no-such-agent'), args: [] });
++    await expect(engine.detect()).resolves.toEqual({ state: 'not_installed' });
++  });
++
++  it('an agent on another protocol version is unsupported, and its runs fail cleanly', async () => {
++    const logs: AcpLogEntry[] = [];
++    const engine = fakeAcpEngine({ env: { FAKE_ACP_PROTOCOL: '2' }, log: (e) => logs.push(e) });
++    await expect(engine.detect()).resolves.toMatchObject({ state: 'unsupported_version' });
++    const events = await collect(engine, 'plain');
++    expectWellFormed(events);
++    expect(events.at(-1)).toMatchObject({ type: 'error', code: 'ENGINE_CRASHED', retryable: false });
++    expect(logs.some((l) => l.event === 'protocol_mismatch')).toBe(true);
++  });
++
++  it('a command that cannot start fails the run without retry', async () => {
++    const events = await collect(fakeAcpEngine({ command: join(dir, 'missing'), args: [] }), 'plain');
++    expectWellFormed(events);
++    expect(events.at(-1)).toMatchObject({ type: 'error', code: 'ENGINE_CRASHED', retryable: false });
++  });
++});
++
++describe('AcpEngine: sessions', () => {
++  it('one warm process; session/new once per thread; later turns reuse the thread session', async () => {
++    const engine = fakeAcpEngine({ env: { FAKE_ACP_LOG: log } });
++    const a1 = echoOf(await collect(engine, 'echo', { threadId: 'A' }));
++    const b1 = echoOf(await collect(engine, 'echo', { threadId: 'B' }));
++    const a2 = echoOf(await collect(engine, 'echo', { threadId: 'A' }));
++    expect(a1.pid).toBe(b1.pid);
++    expect(a2.pid).toBe(a1.pid);
++    expect(a1.sessionId).not.toBe(b1.sessionId);
++    expect(a2.sessionId).toBe(a1.sessionId);
++    expect(a2.turn).toBe(2);
++    expect(a2.input).toBe('echo');
++    expect(sentTo('initialize')).toHaveLength(1);
++    expect(sentTo('session/new')).toHaveLength(2);
++    expect(sentTo('session/new')[0]?.['params']).toMatchObject({ cwd: expect.any(String), mcpServers: [] });
++  });
++
++  it("a new session's first message carries the thread's history (recovery block)", async () => {
++    const engine = fakeAcpEngine();
++    const first = echoOf(
++      await collect(engine, 'echo', {
++        history: [
++          { role: 'user', text: 'my name is Ahmad' },
++          { role: 'assistant', text: 'hello Ahmad' },
++        ],
++      }),
++    );
++    expect(first.input).toContain('my name is Ahmad');
++    expect(first.input.trim().endsWith('echo')).toBe(true);
++  });
++
++  it('instructions go in session/new systemPrompt when the agent supports it', async () => {
++    const engine = fakeAcpEngine({ env: { FAKE_ACP_SYSTEM_PROMPT: '1' } });
++    const e = echoOf(await collect(engine, 'echo', { instructions: 'You are the researcher.' }));
++    expect(e.systemPrompt).toBe('You are the researcher.');
++    expect(e.input).not.toContain('You are the researcher.');
++  });
++
++  it('instructions lead the first message when the agent has no systemPrompt support', async () => {
++    const engine = fakeAcpEngine();
++    const e = echoOf(await collect(engine, 'echo', { instructions: 'You are the researcher.' }));
++    expect(e.systemPrompt).toBeNull();
++    expect(e.input).toContain('You are the researcher.');
++  });
++
++  it('different instructions on a thread start a fresh session', async () => {
++    const engine = fakeAcpEngine();
++    const one = echoOf(await collect(engine, 'echo', { threadId: 'T', instructions: 'one' }));
++    const two = echoOf(await collect(engine, 'echo', { threadId: 'T', instructions: 'two' }));
++    expect(two.sessionId).not.toBe(one.sessionId);
++    expect(two.pid).toBe(one.pid);
++  });
++
++  it('resumes a thread with session/load after a restart when the agent supports loadSession', async () => {
++    const sessionsFile = join(dir, 'sessions.json');
++    const store = new Map<string, AcpStoredSession>();
++    const sessionStore = storeOf(store);
++    const env = { FAKE_ACP_LOAD_SESSION: '1', FAKE_ACP_SESSIONS: sessionsFile, FAKE_ACP_LOG: log };
++    const first = fakeAcpEngine({ env, sessionStore });
++    const one = echoOf(await collect(first, 'echo', { threadId: 'R' }));
++    await first.closeAll();
++
++    const second = fakeAcpEngine({ env, sessionStore });
++    const events = await collect(second, 'echo', {
++      threadId: 'R',
++      history: [
++        { role: 'user', text: 'echo' },
++        { role: 'assistant', text: 'old reply' },
++      ],
++    });
++    expectWellFormed(events);
++    const two = echoOf(events);
++    expect(two.pid).not.toBe(one.pid);
++    expect(two.sessionId).toBe(one.sessionId);
++    expect(two.turn).toBe(2);
++    // The agent already has the conversation: no recovery block, and the replay is not re-emitted.
++    expect(two.input).toBe('echo');
++    expect(text(events).startsWith('ECHO')).toBe(true);
++    expect(sentTo('session/load')).toHaveLength(1);
++    expect(sentTo('session/load')[0]?.['params']).toMatchObject({ sessionId: one.sessionId });
++  });
++
++  it('falls back to session/new with recovery when session/load fails', async () => {
++    const store = new Map<string, AcpStoredSession>([['R', { sessionId: 'sess-gone', fingerprint: acpFingerprint(undefined) }]]);
++    const sessionStore = storeOf(store);
++    const logs: AcpLogEntry[] = [];
++    const engine = fakeAcpEngine({ env: { FAKE_ACP_LOAD_SESSION: '1' }, sessionStore, log: (e) => logs.push(e) });
++    const e = echoOf(await collect(engine, 'echo', { threadId: 'R', history: [{ role: 'user', text: 'earlier words' }] }));
++    expect(e.sessionId).not.toBe('sess-gone');
++    expect(e.input).toContain('earlier words');
++    expect(store.get('R')?.sessionId).toBe(e.sessionId);
++    expect(logs.some((l) => l.event === 'session_load_failed')).toBe(true);
++  });
++
++  it('without loadSession, a restarted process starts a new session and rebuilds from history', async () => {
++    const store = new Map<string, AcpStoredSession>();
++    const sessionStore = storeOf(store);
++    const env = { FAKE_ACP_LOG: log };
++    const first = fakeAcpEngine({ env, sessionStore });
++    await collect(first, 'echo', { threadId: 'N' });
++    await first.closeAll();
++    const second = fakeAcpEngine({ env, sessionStore });
++    const e = echoOf(await collect(second, 'echo', { threadId: 'N', history: [{ role: 'user', text: 'remember me' }] }));
++    expect(e.turn).toBe(1);
++    expect(e.input).toContain('remember me');
++    expect(sentTo('session/load')).toHaveLength(0);
++  });
++
++  it('reports spawn and init only on the turn that started the process; prewarm takes both', async () => {
++    const engine = fakeAcpEngine({ env: { FAKE_ACP_LOG: log } });
++    const marks: EngineTimingMark[] = [];
++    const runOnce = (threadId: string): Promise<EngineEvent[]> => {
++      const events: EngineEvent[] = [];
++      return (async () => {
++        for await (const e of engine.start({ runId: `r-${threadId}-${marks.length}-${Math.random()}`, threadId, prompt: 'plain', onTiming: (m) => marks.push(m) }, new AbortController().signal)) events.push(e);
++        return events;
++      })();
++    };
++    await runOnce('T1');
++    expect(marks).toEqual(['spawn', 'init']);
++    marks.length = 0;
++    await runOnce('T1');
++    expect(marks).toEqual([]);
++
++    const warm = fakeAcpEngine({ env: { FAKE_ACP_LOG: join(dir, 'warm.log') } });
++    await expect(warm.prewarm({ threadId: 'W' })).resolves.toBe(true);
++    expect(readAgentLog(join(dir, 'warm.log')).some((e) => e.msg['method'] === 'session/prompt')).toBe(false);
++    const warmMarks: EngineTimingMark[] = [];
++    for await (const ev of warm.start({ runId: 'warm-1', threadId: 'W', prompt: 'plain', onTiming: (m) => warmMarks.push(m) }, new AbortController().signal)) void ev;
++    expect(warmMarks).toEqual([]);
++    expect(readAgentLog(join(dir, 'warm.log')).filter((e) => e.msg['method'] === 'session/new')).toHaveLength(1);
++  });
++});
++
++describe('AcpEngine: streaming', () => {
++  it('maps agent_message_chunk to text deltas and ends with result completed', async () => {
++    const events = await collect(fakeAcpEngine(), 'plain');
++    expectWellFormed(events);
++    expect(events.filter((e) => e.type === 'text_delta').map((e) => (e as { text: string }).text)).toEqual(['Hello ', 'from the fake agent.']);
++    expect(events.at(-1)).toMatchObject({ type: 'result', status: 'completed' });
++  });
++
++  it('never puts thoughts or plans into the reply text', async () => {
++    const events = await collect(fakeAcpEngine(), 'thought');
++    expectWellFormed(events);
++    expect(text(events)).toBe('Visible answer.');
++  });
++
++  it('maps tool_call to one tool_call event and reports its completion through onToolResult', async () => {
++    const results: [string, string][] = [];
++    const engine = fakeAcpEngine();
++    const events: EngineEvent[] = [];
++    for await (const e of engine.start({ runId: 'tc', threadId: 'tc', prompt: 'tool_call', onToolResult: (id, s) => results.push([id, s]) }, new AbortController().signal)) events.push(e);
++    expectWellFormed(events);
++    const calls = events.filter((e) => e.type === 'tool_call');
++    expect(calls).toEqual([expect.objectContaining({ toolCallId: 'call-read', name: 'read', input: { path: '/work/README.md' } })]);
++    expect(results).toEqual([['call-read', 'done']]);
++  });
++
++  it('ignores malformed lines, logs them, and the turn still completes', async () => {
++    const logs: AcpLogEntry[] = [];
++    const events = await collect(fakeAcpEngine({ log: (e) => logs.push(e) }), 'malformed');
++    expectWellFormed(events);
++    expect(text(events)).toBe('Before after.');
++    expect(events.at(-1)).toMatchObject({ type: 'result', status: 'completed' });
++    expect(logs.filter((l) => l.event === 'malformed_line').length).toBeGreaterThanOrEqual(3);
++  });
++
++  it('an agent error answer to the prompt ends the run with one error event', async () => {
++    const events = await collect(fakeAcpEngine(), 'error');
++    expectWellFormed(events);
++    expect(events.at(-1)).toMatchObject({ type: 'error', code: 'UNKNOWN' });
++  });
++});
++
++describe('AcpEngine: usage', () => {
++  it('reports tokens from the prompt response and the cost as a per-turn delta of the session total', async () => {
++    const engine = fakeAcpEngine();
++    const first = await collect(engine, 'costed', { threadId: 'C' });
++    const second = await collect(engine, 'costed', { threadId: 'C' });
++    for (const events of [first, second]) {
++      expectWellFormed(events);
++      const usage = events.filter((e) => e.type === 'usage');
++      expect(usage).toHaveLength(1);
++      expect(usage[0]).toMatchObject({ inputTokens: 20, outputTokens: 10, cacheReadTokens: 4, cacheWriteTokens: 1 });
++      expect((usage[0] as { costUsd: number }).costUsd).toBeCloseTo(0.01, 6);
++    }
++  });
++
++  it('cumulative token mode turns session totals into per-turn deltas', async () => {
++    const engine = fakeAcpEngine({ promptUsage: 'cumulative' });
++    await collect(engine, 'costed', { threadId: 'K' });
++    const second = await collect(engine, 'costed', { threadId: 'K' });
++    expect(second.find((e) => e.type === 'usage')).toMatchObject({ inputTokens: 0, outputTokens: 0 });
++  });
++
++  it('emits no usage when the agent reports none (unknown, never invented)', async () => {
++    const events = await collect(fakeAcpEngine(), 'plain');
++    expect(events.some((e) => e.type === 'usage')).toBe(false);
++  });
++});
++
++describe('AcpEngine: permissions', () => {
++  async function decide(prompt: string, decision: 'approve' | 'deny', options: Parameters<typeof fakeAcpEngine>[0] = {}): Promise<EngineEvent[]> {
++    const engine = fakeAcpEngine(options);
++    const runId = `perm-${prompt}-${decision}-${Math.random()}`;
++    return collect(engine, prompt, {
++      runId,
++      onEvent: async (e) => {
++        if (e.type === 'approval_request') await engine.send(runId, { type: 'approval_decision', approvalId: e.approvalId, decision });
++      },
++    });
++  }
++  const outcome = (events: readonly EngineEvent[]): unknown => {
++    const t = text(events);
++    const at = t.indexOf('OUTCOME') + 'OUTCOME'.length;
++    let depth = 0;
++    for (let i = at; i < t.length; i += 1) {
++      if (t[i] === '{') depth += 1;
++      if (t[i] === '}') depth -= 1;
++      if (depth === 0) return JSON.parse(t.slice(at, i + 1));
++    }
++    return null;
++  };
++
++  it('maps session/request_permission to an approval_request after its tool_call', async () => {
++    const events = await decide('approval', 'approve');
++    expectWellFormed(events);
++    const call = events.findIndex((e) => e.type === 'tool_call');
++    const ask = events.findIndex((e) => e.type === 'approval_request');
++    expect(call).toBeGreaterThanOrEqual(0);
++    expect(ask).toBeGreaterThan(call);
++    expect(events[call]).toMatchObject({ toolCallId: 'call-shell', name: 'shell', input: { command: 'ls -la' } });
++    expect(events[ask]).toMatchObject({ toolCallId: 'call-shell', tool: 'shell', summary: 'Run ls -la', risk: 'high' });
++  });
++
++  it('approve selects the allow_once option, never allow_always', async () => {
++    const events = await decide('approval', 'approve');
++    expect(outcome(events)).toEqual({ outcome: 'selected', optionId: 'once' });
++    expect(text(events)).toContain('Command ran.');
++    expect(events.at(-1)).toMatchObject({ type: 'result', status: 'completed' });
++  });
++
++  it('deny selects reject_once and the tool does not run', async () => {
++    const events = await decide('approval', 'deny');
++    expect(outcome(events)).toEqual({ outcome: 'selected', optionId: 'no' });
++    expect(text(events)).toContain('Not run.');
++  });
++
++  it('approve without an allow_once option rejects rather than grant a standing permission', async () => {
++    const logs: AcpLogEntry[] = [];
++    const events = await decide('allow_always_only', 'approve', { log: (e) => logs.push(e) });
++    expect(outcome(events)).toEqual({ outcome: 'selected', optionId: 'no' });
++    expect(logs.some((l) => l.event === 'permission_no_allow_once')).toBe(true);
++  });
++
++  it('a permission request for a tool never announced emits its tool_call first', async () => {
++    const events = await decide('update_only_permission', 'approve');
++    expectWellFormed(events);
++    const ask = events.findIndex((e) => e.type === 'approval_request');
++    expect(events.slice(0, ask).some((e) => e.type === 'tool_call' && e.toolCallId === 'call-shell')).toBe(true);
++  });
++
++  it('cancel while waiting answers the permission request with outcome cancelled', async () => {
++    const engine = fakeAcpEngine({ env: { FAKE_ACP_LOG: log } });
++    const events = await collect(engine, 'approval', {
++      onEvent: (e, run) => {
++        if (e.type === 'approval_request') setTimeout(() => run.abort(), 20);
++      },
++    });
++    expectWellFormed(events);
++    expect(events.at(-1)).toMatchObject({ type: 'result', status: 'cancelled' });
++    const answers = readAgentLog(log).map((e) => e.msg).filter((m) => m['result'] !== undefined && typeof m['id'] === 'string');
++    expect(answers.at(-1)?.['result']).toEqual({ outcome: { outcome: 'cancelled' } });
++    expect(sentTo('session/cancel')).toHaveLength(1);
++  });
++});
++
++describe('AcpEngine: client fs (PolicyEngine-gated)', () => {
++  const fsLog: string[] = [];
++  const fs = {
++    readTextFile: (path: string) => {
++      fsLog.push(`read ${path}`);
++      return Promise.resolve('file body');
++    },
++    writeTextFile: (path: string, content: string) => {
++      fsLog.push(`write ${path} ${content}`);
++      return Promise.resolve();
++    },
++  };
++  beforeEach(() => {
++    fsLog.length = 0;
++  });
++
++  async function run(prompt: string, decision: 'approve' | 'deny'): Promise<EngineEvent[]> {
++    const engine = fakeAcpEngine({ fs });
++    const runId = `fs-${Math.random()}`;
++    return collect(engine, prompt, {
++      runId,
++      onEvent: async (e) => {
++        if (e.type === 'approval_request') await engine.send(runId, { type: 'approval_decision', approvalId: e.approvalId, decision });
++      },
++    });
++  }
++
++  it('a read goes through tool_call + approval, then the handler', async () => {
++    const events = await run('fs_read:/work/notes.txt', 'approve');
++    expectWellFormed(events);
++    expect(events.find((e) => e.type === 'tool_call')).toMatchObject({ name: 'read_file', input: { path: '/work/notes.txt' } });
++    expect(events.find((e) => e.type === 'approval_request')).toMatchObject({ tool: 'read_file', risk: 'low' });
++    expect(fsLog).toEqual(['read /work/notes.txt']);
++    expect(text(events)).toContain('FS_READ"file body"');
++  });
++
++  it('a denied write never touches the file and the agent gets an error', async () => {
++    const events = await run('fs_write:/work/out.txt', 'deny');
++    expect(events.find((e) => e.type === 'approval_request')).toMatchObject({ tool: 'write_file', risk: 'high' });
++    expect(fsLog).toEqual([]);
++    expect(text(events)).toContain('FS_ERROR');
++  });
++
++  it('an approved write calls the handler', async () => {
++    await run('fs_write:/work/out.txt', 'approve');
++    expect(fsLog).toEqual(['write /work/out.txt written by agent']);
++  });
++
++  it('a relative path is refused without asking', async () => {
++    const events = await run('fs_read:notes.txt', 'approve');
++    expect(events.some((e) => e.type === 'approval_request')).toBe(false);
++    expect(fsLog).toEqual([]);
++    expect(text(events)).toContain('FS_ERROR');
++  });
++});
++
++describe('AcpEngine: cancel and crashes', () => {
++  it('cancel sends session/cancel, ends cancelled fast, and keeps the process', async () => {
++    const engine = fakeAcpEngine({ env: { FAKE_ACP_LOG: log } });
++    let abortedAt = 0;
++    const events = await collect(engine, 'slow', {
++      threadId: 'S',
++      onEvent: (e, run) => {
++        if (e.seq === 0) {
++          abortedAt = performance.now();
++          run.abort();
++        }
++      },
++    });
++    expect(performance.now() - abortedAt).toBeLessThan(CANCEL_DEADLINE_MS);
++    expectWellFormed(events);
++    expect(events.at(-1)).toMatchObject({ type: 'result', status: 'cancelled' });
++    expect(sentTo('session/cancel')).toHaveLength(1);
++    const pids = new Set(readAgentLog(log).map((e) => e.pid));
++    await collect(engine, 'plain', { threadId: 'S' });
++    expect(new Set(readAgentLog(log).map((e) => e.pid))).toEqual(pids);
++  });
++
++  it(`an agent that ignores session/cancel is killed with its children within ${CANCEL_DEADLINE_MS} ms`, async () => {
++    const engine = fakeAcpEngine({ env: { FAKE_ACP_PIDFILE: pidfile } });
++    let abortedAt = 0;
++    const events = await collect(engine, 'stuck', {
++      onEvent: (e, run) => {
++        if (e.type === 'text_delta' && abortedAt === 0) {
++          abortedAt = performance.now();
++          run.abort();
++        }
++      },
++    });
++    expect(events.at(-1)).toMatchObject({ type: 'result', status: 'cancelled' });
++    const pids = readPids();
++    expect(pids).toHaveLength(2);
++    expect(await waitGone(pids, CANCEL_DEADLINE_MS - (performance.now() - abortedAt))).toBe(true);
++    expect(performance.now() - abortedAt).toBeLessThan(CANCEL_DEADLINE_MS);
++  });
++
++  it('a crash fails the run with ENGINE_CRASHED; the next prompt restarts the agent', async () => {
++    const engine = fakeAcpEngine({ env: { FAKE_ACP_PIDFILE: pidfile } });
++    const crashed = await collect(engine, 'crash', { threadId: 'X' });
++    expectWellFormed(crashed);
++    expect(crashed.at(-1)).toMatchObject({ type: 'error', code: 'ENGINE_CRASHED', retryable: true });
++    const [dead] = readPids();
++    const next = await collect(engine, 'echo', { threadId: 'X', history: [{ role: 'user', text: 'before the crash' }] });
++    expectWellFormed(next);
++    const e = echoOf(next);
++    expect(e.pid).not.toBe(dead);
++    expect(e.input).toContain('before the crash');
++  });
++
++  it('a crash fails every running turn on the shared process', async () => {
++    const engine = fakeAcpEngine();
++    const slow = collect(engine, 'slow', { threadId: 'other' });
++    await new Promise((r) => setTimeout(r, 100));
++    const crashed = await collect(engine, 'crash', { threadId: 'mine' });
++    const other = await slow;
++    expect(crashed.at(-1)).toMatchObject({ type: 'error', code: 'ENGINE_CRASHED' });
++    expectWellFormed(other);
++    expect(other.at(-1)).toMatchObject({ type: 'error', code: 'ENGINE_CRASHED' });
++  });
++
++  it('closeAll ends a running turn as cancelled and kills the agent', async () => {
++    const engine = fakeAcpEngine({ env: { FAKE_ACP_PIDFILE: pidfile } });
++    const events = await collect(engine, 'slow', {
++      onEvent: (e) => {
++        if (e.seq === 0) void engine.closeAll();
++      },
++    });
++    expectWellFormed(events);
++    expect(events.at(-1)).toMatchObject({ type: 'result', status: 'cancelled' });
++    expect(await waitGone(readPids(), CANCEL_DEADLINE_MS)).toBe(true);
++  });
++});
++
++describe('AcpEngine: authentication (AC5)', () => {
++  it('session/new auth errors end the run with AUTH_REQUIRED', async () => {
++    const events = await collect(fakeAcpEngine({ env: { FAKE_ACP_AUTH: 'required' } }), 'plain');
++    expectWellFormed(events);
++    expect(events.at(-1)).toMatchObject({ type: 'error', code: 'AUTH_REQUIRED', retryable: false });
++  });
++
++  it("lists the agent's own auth methods and triggers one; only advertised ids are accepted", async () => {
++    const engine = fakeAcpEngine({ env: { FAKE_ACP_AUTH: 'required', FAKE_ACP_LOG: log } });
++    await expect(engine.authMethods()).resolves.toEqual([{ id: 'fake-login', name: 'Sign in with Fake' }]);
++    await expect(engine.authenticate('made-up')).rejects.toThrow(/not advertised/i);
++    expect(sentTo('authenticate')).toHaveLength(0);
++    await engine.authenticate('fake-login');
++    const events = await collect(engine, 'plain');
++    expect(events.at(-1)).toMatchObject({ type: 'result', status: 'completed' });
++    expect(sentTo('authenticate')[0]?.['params']).toEqual({ methodId: 'fake-login' });
++  });
++});
+diff --git a/packages/core/test/acp/agents.test.ts b/packages/core/test/acp/agents.test.ts
+new file mode 100644
+index 0000000..a7cb294
+--- /dev/null
++++ b/packages/core/test/acp/agents.test.ts
+@@ -0,0 +1,132 @@
++import { describe, expect, it } from 'vitest';
++import {
++  ACP_AGENTS,
++  AcpAgentNotAllowedError,
++  AcpAgentRegistry,
++  acpLaunchCandidates,
++  findAcpAgent,
++  type AcpAgentSpec,
++} from '../../src/engines/acp/agents.js';
++import { spawnSpecFor } from '../../src/engines/acp/spawn-spec.js';
++
++const checked = (spec: AcpAgentSpec): AcpAgentSpec => ({ ...spec, termsChecked: true });
++
++describe('ACP agent registry', () => {
++  it('lists the agents with unique ids, each with a docs link and a launch for every OS', () => {
++    const ids = ACP_AGENTS.map((a) => a.id);
++    expect(new Set(ids).size).toBe(ids.length);
++    for (const id of ['github-copilot-cli', 'gemini', 'antigravity', 'grok-build', 'cursor', 'devin', 'opencode', 'qwen-code', 'kimi', 'goose', 'claude-agent-acp']) {
++      expect(ids).toContain(id);
++    }
++    // Codex is driven natively through its app-server (P3-B1), never through ACP.
++    expect(ids.some((id) => id.includes('codex'))).toBe(false);
++    for (const agent of ACP_AGENTS) {
++      expect(agent.docsUrl).toMatch(/^https:\/\//);
++      for (const os of ['win32', 'darwin', 'linux'] as const) {
++        expect(agent.launch[os].length, `${agent.id} on ${os}`).toBeGreaterThan(0);
++      }
++    }
++  });
++
++  it('has no agent whose terms are checked yet (D24)', () => {
++    expect(ACP_AGENTS.every((a) => a.termsChecked === false)).toBe(true);
++  });
++
++  it('carries the policy fields P3-B9 enforces: no agent may run unattended yet; Antigravity is Gemini-only', () => {
++    for (const a of ACP_AGENTS) {
++      expect(a.allowUnattended, a.id).toBe(false);
++      expect(a.termsCheckedOn, a.id).toBeNull();
++    }
++    expect(findAcpAgent('antigravity')?.allowedModels).toEqual(['gemini-*']);
++    expect(findAcpAgent('github-copilot-cli')?.allowedModels).toBeNull();
++  });
++
++  it('uses the launch commands from the ACP registry', () => {
++    const linux = (id: string): unknown => findAcpAgent(id)?.launch.linux[0];
++    expect(linux('github-copilot-cli')).toMatchObject({ command: 'copilot', args: ['--acp'] });
++    expect(linux('antigravity')).toMatchObject({ command: 'agy', args: ['acp'] });
++    expect(linux('grok-build')).toMatchObject({ command: 'grok', args: ['agent', 'stdio'] });
++    expect(linux('cursor')).toMatchObject({ args: ['acp'] });
++    expect(linux('devin')).toMatchObject({ command: 'devin', args: ['acp'] });
++    expect(linux('opencode')).toMatchObject({ command: 'opencode', args: ['acp'] });
++  });
++
++  it('enables nothing by default', () => {
++    const registry = new AcpAgentRegistry();
++    expect(registry.enabledIds()).toEqual([]);
++    for (const a of ACP_AGENTS) expect(registry.isEnabled(a.id)).toBe(false);
++  });
++
++  it('refuses to enable an agent whose terms are not checked', () => {
++    const registry = new AcpAgentRegistry();
++    expect(() => registry.enable('gemini')).toThrow(AcpAgentNotAllowedError);
++    try {
++      registry.enable('gemini');
++    } catch (error) {
++      expect(error).toMatchObject({ code: 'TERMS_NOT_CHECKED' });
++    }
++    expect(registry.isEnabled('gemini')).toBe(false);
++  });
++
++  it('refuses an unknown agent', () => {
++    expect(() => new AcpAgentRegistry().enable('nope')).toThrow(expect.objectContaining({ code: 'UNKNOWN_AGENT' }));
++  });
++
++  it('enables an agent once its terms are checked, and disables it again', () => {
++    const gemini = findAcpAgent('gemini');
++    if (!gemini) throw new Error('missing');
++    const registry = new AcpAgentRegistry([checked(gemini)]);
++    registry.enable('gemini');
++    expect(registry.enabledIds()).toEqual(['gemini']);
++    registry.disable('gemini');
++    expect(registry.isEnabled('gemini')).toBe(false);
++  });
++
++  it('gives a launch only for an enabled agent', () => {
++    const gemini = findAcpAgent('gemini');
++    if (!gemini) throw new Error('missing');
++    expect(() => new AcpAgentRegistry().launchFor('gemini', 'win32')).toThrow(AcpAgentNotAllowedError);
++    const registry = new AcpAgentRegistry([checked(gemini)]);
++    registry.enable('gemini');
++    expect(registry.launchFor('gemini', 'win32')[0]).toMatchObject({ command: 'gemini.cmd', args: ['--acp'] });
++  });
++
++  it('on Windows tries the installed .cmd shim first, then a pinned npx fallback', () => {
++    const gemini = findAcpAgent('gemini');
++    if (!gemini) throw new Error('missing');
++    const win = acpLaunchCandidates(gemini, 'win32');
++    expect(win[0]).toMatchObject({ command: 'gemini.cmd', args: ['--acp'], via: 'installed' });
++    expect(win.at(-1)).toMatchObject({ command: 'npx.cmd', via: 'npx' });
++    expect(win.at(-1)?.args).toEqual(['--yes', '@google/gemini-cli@0.73.0', '--acp']);
++    expect(acpLaunchCandidates(gemini, 'linux')[0]).toMatchObject({ command: 'gemini', args: ['--acp'] });
++  });
++});
++
++describe('spawnSpecFor', () => {
++  it('runs a plain executable directly, without a shell', () => {
++    expect(spawnSpecFor({ command: '/usr/bin/goose', args: ['acp'] }, 'linux')).toEqual({
++      file: '/usr/bin/goose',
++      args: ['acp'],
++      windowsVerbatimArguments: false,
++    });
++    expect(spawnSpecFor({ command: 'C:\\Tools\\goose.exe', args: ['acp'] }, 'win32')).toMatchObject({
++      file: 'C:\\Tools\\goose.exe',
++      windowsVerbatimArguments: false,
++    });
++  });
++
++  it('runs a Windows .cmd shim through cmd.exe with quoted, verbatim arguments', () => {
++    expect(spawnSpecFor({ command: 'C:\\Users\\A B\\AppData\\Roaming\\npm\\gemini.cmd', args: ['--acp'] }, 'win32')).toEqual({
++      file: 'cmd.exe',
++      args: ['/d', '/s', '/c', '""C:\\Users\\A B\\AppData\\Roaming\\npm\\gemini.cmd" "--acp""'],
++      windowsVerbatimArguments: true,
++    });
++  });
++
++  it('refuses a shim launch whose command or arguments carry cmd.exe metacharacters', () => {
++    for (const bad of ['a&b', 'x|y', '%PATH%', 'q"uote', 'a^b', 'a<b', 'a>b', '!x!', 'new\nline']) {
++      expect(() => spawnSpecFor({ command: 'gemini.cmd', args: [bad] }, 'win32')).toThrow(/unsafe/i);
++    }
++    expect(() => spawnSpecFor({ command: 'C:\\a&b\\gemini.cmd', args: [] }, 'win32')).toThrow(/unsafe/i);
++  });
++});
+diff --git a/packages/core/test/acp/fake-acp.ts b/packages/core/test/acp/fake-acp.ts
+new file mode 100644
+index 0000000..d726379
+--- /dev/null
++++ b/packages/core/test/acp/fake-acp.ts
+@@ -0,0 +1,36 @@
++import { readFileSync } from 'node:fs';
++import { fileURLToPath } from 'node:url';
++import { AcpEngine, type AcpEngineOptions } from '../../src/engines/acp/acp-engine.js';
++
++/** Node script speaking ACP v1 over stdio with scripted turns (test/fixtures/acp). */
++export const FAKE_ACP = fileURLToPath(new URL('../fixtures/acp/fake-acp-agent.mjs', import.meta.url));
++
++const made = new Set<AcpEngine>();
++
++export function fakeAcpEngine(options: Partial<AcpEngineOptions> = {}): AcpEngine {
++  const engine = new AcpEngine({ command: process.execPath, args: [FAKE_ACP], ...options });
++  made.add(engine);
++  return engine;
++}
++
++export async function closeFakeAcpEngines(): Promise<void> {
++  const engines = [...made];
++  made.clear();
++  await Promise.all(engines.map((e) => e.closeAll()));
++}
++
++/** Lines the fake agent read from stdin (FAKE_ACP_LOG), parsed. */
++export function readAgentLog(file: string): { pid: number; msg: Record<string, unknown> }[] {
++  let text: string;
++  try {
++    text = readFileSync(file, 'utf8');
++  } catch {
++    return [];
++  }
++  return text
++    .split('\n')
++    .filter((l) => l.length > 0)
++    .map((l) => JSON.parse(l) as { pid: number; line: string })
++    .filter((e) => e.line.trim().length > 0)
++    .map((e) => ({ pid: e.pid, msg: JSON.parse(e.line) as Record<string, unknown> }));
++}
+diff --git a/packages/core/test/acp/json-rpc.test.ts b/packages/core/test/acp/json-rpc.test.ts
+new file mode 100644
+index 0000000..aeb82a6
+--- /dev/null
++++ b/packages/core/test/acp/json-rpc.test.ts
+@@ -0,0 +1,164 @@
++import { PassThrough, Writable } from 'node:stream';
++import { describe, expect, it } from 'vitest';
++import { JsonRpcError, JsonRpcPeer, LineSplitter, type AcpLogEntry } from '../../src/engines/acp/json-rpc.js';
++
++const tick = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
++
++describe('LineSplitter', () => {
++  it('splits chunks on newlines, joins partial lines and strips CR', () => {
++    const lines: string[] = [];
++    const s = new LineSplitter((l) => lines.push(l), () => undefined);
++    s.push(Buffer.from('{"a":1}\r\n{"b"'));
++    s.push(Buffer.from(':2}\n\n{"c":3}'));
++    expect(lines).toEqual(['{"a":1}', '{"b":2}', '']);
++    s.end();
++    expect(lines).toEqual(['{"a":1}', '{"b":2}', '', '{"c":3}']);
++  });
++
++  it('keeps a multi-byte character split across chunks intact', () => {
++    const lines: string[] = [];
++    const s = new LineSplitter((l) => lines.push(l), () => undefined);
++    const bytes = Buffer.from('مرحبا\n', 'utf8');
++    s.push(bytes.subarray(0, 3));
++    s.push(bytes.subarray(3));
++    expect(lines).toEqual(['مرحبا']);
++  });
++
++  it('drops a line longer than the cap, reports it once, and resumes at the next newline', () => {
++    const lines: string[] = [];
++    let overflows = 0;
++    const s = new LineSplitter((l) => lines.push(l), () => (overflows += 1), 16);
++    s.push(Buffer.from('x'.repeat(10)));
++    s.push(Buffer.from('x'.repeat(10)));
++    s.push(Buffer.from('x'.repeat(10)));
++    s.push(Buffer.from('tail\nok\n'));
++    expect(lines).toEqual(['ok']);
++    expect(overflows).toBe(1);
++  });
++});
++
++function pair(log?: (e: AcpLogEntry) => void): {
++  toPeer: PassThrough;
++  fromPeer: PassThrough;
++  peer: JsonRpcPeer;
++  sent: () => unknown[];
++  requests: { method: string; params: unknown }[];
++  notes: { method: string; params: unknown }[];
++} {
++  const toPeer = new PassThrough();
++  const fromPeer = new PassThrough();
++  const requests: { method: string; params: unknown }[] = [];
++  const notes: { method: string; params: unknown }[] = [];
++  const out: string[] = [];
++  fromPeer.on('data', (c: Buffer) => out.push(c.toString('utf8')));
++  const peer = new JsonRpcPeer({
++    input: toPeer,
++    output: fromPeer,
++    onRequest: (method, params) => {
++      requests.push({ method, params });
++      if (method === 'boom') throw new JsonRpcError(-32001, 'nope');
++      return { ok: method };
++    },
++    onNotification: (method, params) => notes.push({ method, params }),
++    ...(log && { log }),
++  });
++  const sent = (): unknown[] =>
++    out
++      .join('')
++      .split('\n')
++      .filter((l) => l.length > 0)
++      .map((l) => JSON.parse(l) as unknown);
++  return { toPeer, fromPeer, peer, sent, requests, notes };
++}
++
++describe('JsonRpcPeer', () => {
++  it('correlates responses with requests, also out of order', async () => {
++    const { toPeer, peer, sent } = pair();
++    const a = peer.request('alpha', { n: 1 });
++    const b = peer.request('beta', { n: 2 });
++    await tick();
++    const [ra, rb] = sent() as { id: number; method: string; jsonrpc: string }[];
++    expect(ra).toMatchObject({ jsonrpc: '2.0', method: 'alpha', params: { n: 1 } });
++    toPeer.write(`${JSON.stringify({ jsonrpc: '2.0', id: rb?.id, result: 'B' })}\n`);
++    toPeer.write(`${JSON.stringify({ jsonrpc: '2.0', id: ra?.id, result: 'A' })}\n`);
++    await expect(a).resolves.toBe('A');
++    await expect(b).resolves.toBe('B');
++  });
++
++  it('rejects a request answered with an error, keeping the code', async () => {
++    const { toPeer, peer, sent } = pair();
++    const p = peer.request('x', {});
++    await tick();
++    const [r] = sent() as { id: number }[];
++    toPeer.write(`${JSON.stringify({ jsonrpc: '2.0', id: r?.id, error: { code: -32000, message: 'Authentication required' } })}\n`);
++    await expect(p).rejects.toMatchObject({ name: 'JsonRpcError', code: -32000 });
++  });
++
++  it('answers incoming requests with the handler result or its error, and dispatches notifications', async () => {
++    const { toPeer, sent, requests, notes } = pair();
++    toPeer.write(`${JSON.stringify({ jsonrpc: '2.0', id: 'q1', method: 'fs/read_text_file', params: { path: '/a' } })}\n`);
++    toPeer.write(`${JSON.stringify({ jsonrpc: '2.0', id: 7, method: 'boom', params: {} })}\n`);
++    toPeer.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'session/update', params: { u: 1 } })}\n`);
++    await tick();
++    await tick();
++    expect(requests.map((r) => r.method)).toEqual(['fs/read_text_file', 'boom']);
++    expect(notes).toEqual([{ method: 'session/update', params: { u: 1 } }]);
++    // Answers may go out in any order; each carries its request's id.
++    expect(sent()).toHaveLength(2);
++    expect(sent()).toEqual(
++      expect.arrayContaining([
++        { jsonrpc: '2.0', id: 'q1', result: { ok: 'fs/read_text_file' } },
++        { jsonrpc: '2.0', id: 7, error: { code: -32001, message: 'nope' } },
++      ]),
++    );
++  });
++
++  it('ignores malformed lines and logs them by kind only, never their text', async () => {
++    const logs: AcpLogEntry[] = [];
++    const { toPeer, notes } = pair((e) => logs.push(e));
++    toPeer.write('not json at all SECRET\n');
++    toPeer.write('[1,2]\n');
++    toPeer.write('{"jsonrpc":"2.0"}\n');
++    toPeer.write('{"jsonrpc":"2.0","id":99,"result":1}\n');
++    toPeer.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'session/update', params: {} })}\n`);
++    await tick();
++    expect(notes).toHaveLength(1);
++    expect(logs.map((l) => l.event)).toEqual(['malformed_line', 'malformed_line', 'malformed_line', 'unknown_response']);
++    expect(JSON.stringify(logs)).not.toContain('SECRET');
++  });
++
++  it('rejects pending requests when closed', async () => {
++    const { peer } = pair();
++    const p = peer.request('never', {});
++    peer.close();
++    await expect(p).rejects.toMatchObject({ name: 'JsonRpcClosedError' });
++    await expect(peer.request('after', {})).rejects.toMatchObject({ name: 'JsonRpcClosedError' });
++  });
++
++  it('never writes while the output needs a drain, and keeps message order', async () => {
++    const chunks: string[] = [];
++    let writesWhileFull = 0;
++    const output = new Writable({
++      highWaterMark: 8,
++      write(chunk: Buffer, _enc, cb) {
++        chunks.push(chunk.toString('utf8'));
++        setTimeout(cb, 1);
++      },
++    });
++    const write = output.write.bind(output);
++    output.write = ((...args: Parameters<Writable['write']>) => {
++      if (output.writableNeedDrain) writesWhileFull += 1;
++      return write(...args);
++    }) as Writable['write'];
++    const peer = new JsonRpcPeer({ input: new PassThrough(), output, onRequest: () => null, onNotification: () => undefined });
++    for (let i = 0; i < 30; i += 1) peer.notify('n', { i });
++    await new Promise((r) => setTimeout(r, 200));
++    expect(writesWhileFull).toBe(0);
++    const got = chunks
++      .join('')
++      .split('\n')
++      .filter((l) => l)
++      .map((l) => (JSON.parse(l) as { params: { i: number } }).params.i);
++    expect(got).toEqual(Array.from({ length: 30 }, (_, i) => i));
++  });
++});
+diff --git a/packages/core/test/fixtures/acp/fake-acp-agent.mjs b/packages/core/test/fixtures/acp/fake-acp-agent.mjs
+new file mode 100644
+index 0000000..41adad6
+--- /dev/null
++++ b/packages/core/test/fixtures/acp/fake-acp-agent.mjs
+@@ -0,0 +1,325 @@
++#!/usr/bin/env node
++/* global process, setTimeout, clearTimeout */
++/**
++ * Scripted ACP agent for tests (P3-B8). Speaks the Agent Client Protocol v1 (JSON-RPC 2.0, one
++ * JSON message per line) on stdio, with the message shapes of the official schema
++ * (@agentclientprotocol/sdk 2.14.0, schema/v1/schema.json): `initialize`, `authenticate`,
++ * `session/new`, `session/load`, `session/prompt`, the `session/cancel` notification, and the
++ * client calls `session/request_permission` and `fs/read_text_file` / `fs/write_text_file`.
++ *
++ * One process serves many sessions, like a real agent. The last line of a prompt's text picks the
++ * turn's scenario:
++ *   plain | tool_call | approval | error | slow | stuck | crash | malformed | echo | thought |
++ *   costed | fs_read:<abs path> | fs_write:<abs path> | allow_always_only | update_only_permission
++ * - `approval` asks session/request_permission for an `execute` tool; allowed → completed tool,
++ *   rejected → the tool is never run ("Not run." text).
++ * - `slow` streams for 2 s; session/cancel stops it with stopReason `cancelled`.
++ * - `stuck` ignores session/cancel and starts a grandchild (its pid goes to the pidfile).
++ * - `crash` exits with code 3 mid-turn.
++ * - `malformed` prints garbage lines (not JSON, JSON that is no JSON-RPC message) between chunks.
++ * - `echo` replies `ECHO{"pid","sessionId","turn","input"}` with this session's turn count and
++ *   the full prompt text, so tests can see which process and session saw what.
++ * - `costed` sends usage_update with a cumulative session cost (+0.01 USD per turn) and an
++ *   (unstable) PromptResponse.usage.
++ * Environment:
++ *   FAKE_ACP_LOAD_SESSION=1  advertise loadSession; session/load replays the session's history.
++ *   FAKE_ACP_SYSTEM_PROMPT=1 advertise sessionCapabilities.systemPrompt.
++ *   FAKE_ACP_AUTH=required   session/new fails with -32000 until `authenticate` was called.
++ *   FAKE_ACP_PROTOCOL=<n>    answer initialize with this protocol version.
++ *   FAKE_ACP_LOG=<file>      append every line read from stdin.
++ *   FAKE_ACP_PIDFILE=<file>  write "<pid>" (and " <grandchild pid>" in `stuck`).
++ *   FAKE_ACP_SESSIONS=<file> sessions known from an earlier process (JSON {id: [texts]}), so
++ *                            session/load works across restarts; rewritten on every change.
++ */
++import { spawn } from 'node:child_process';
++import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
++
++const env = process.env;
++const pidfile = env.FAKE_ACP_PIDFILE;
++if (pidfile) writeFileSync(pidfile, String(process.pid));
++
++const sessionsFile = env.FAKE_ACP_SESSIONS;
++/** sessionId → { history: [{role, text}], turns, cost, systemPrompt } */
++const sessions = new Map();
++if (sessionsFile && existsSync(sessionsFile)) {
++  for (const [id, s] of Object.entries(JSON.parse(readFileSync(sessionsFile, 'utf8')))) sessions.set(id, s);
++}
++const saveSessions = () => {
++  if (sessionsFile) writeFileSync(sessionsFile, JSON.stringify(Object.fromEntries(sessions)));
++};
++
++let authenticated = false;
++let nextOwnId = 1;
++/** Our requests to the client, waiting for their response. */
++const pendingOut = new Map();
++/** sessionId → the running prompt's cancel hook. */
++const running = new Map();
++
++const write = (msg) => process.stdout.write(`${JSON.stringify(msg)}\n`);
++const respond = (id, result) => write({ jsonrpc: '2.0', id, result });
++const fail = (id, code, message) => write({ jsonrpc: '2.0', id, error: { code, message } });
++const notify = (method, params) => write({ jsonrpc: '2.0', method, params });
++const update = (sessionId, u) => notify('session/update', { sessionId, update: u });
++const say = (sessionId, text) => update(sessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } });
++const call = (method, params) =>
++  new Promise((resolve) => {
++    const id = `agent-${nextOwnId++}`;
++    pendingOut.set(id, resolve);
++    write({ jsonrpc: '2.0', id, method, params });
++  });
++const sleep = (ms, signal) =>
++  new Promise((resolve) => {
++    const t = setTimeout(resolve, ms);
++    signal?.on(() => {
++      clearTimeout(t);
++      resolve();
++    });
++  });
++
++function cancelSignal() {
++  let cancelled = false;
++  const hooks = [];
++  return {
++    get cancelled() {
++      return cancelled;
++    },
++    on(fn) {
++      hooks.push(fn);
++    },
++    fire() {
++      cancelled = true;
++      for (const fn of hooks.splice(0)) fn();
++    },
++  };
++}
++
++function promptText(prompt) {
++  return (prompt ?? [])
++    .filter((b) => b && b.type === 'text')
++    .map((b) => b.text)
++    .join('');
++}
++
++async function runPrompt(id, params) {
++  const { sessionId } = params;
++  const session = sessions.get(sessionId);
++  if (!session) return fail(id, -32002, 'Resource not found');
++  const text = promptText(params.prompt);
++  const scenario = text.trim().split('\n').at(-1).trim();
++  session.turns += 1;
++  session.history.push({ role: 'user', text });
++  saveSessions();
++  const signal = cancelSignal();
++  running.set(sessionId, signal);
++  const end = (stopReason, extra = {}) => {
++    running.delete(sessionId);
++    respond(id, { stopReason, ...extra });
++  };
++  const reply = (t) => {
++    say(sessionId, t);
++    session.history.push({ role: 'assistant', text: t });
++    saveSessions();
++  };
++
++  switch (true) {
++    case scenario === 'plain':
++      reply('Hello ');
++      reply('from the fake agent.');
++      return end('end_turn');
++    case scenario === 'thought':
++      update(sessionId, { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'secret thinking' } });
++      update(sessionId, { sessionUpdate: 'plan', entries: [{ content: 'Step one', priority: 'high', status: 'pending' }] });
++      reply('Visible answer.');
++      return end('end_turn');
++    case scenario === 'tool_call':
++      reply('Looking at the folder.');
++      update(sessionId, {
++        sessionUpdate: 'tool_call',
++        toolCallId: 'call-read',
++        title: 'Read README.md',
++        kind: 'read',
++        status: 'pending',
++        locations: [{ path: '/work/README.md' }],
++        rawInput: { path: '/work/README.md' },
++      });
++      update(sessionId, { sessionUpdate: 'tool_call_update', toolCallId: 'call-read', status: 'in_progress' });
++      update(sessionId, {
++        sessionUpdate: 'tool_call_update',
++        toolCallId: 'call-read',
++        status: 'completed',
++        content: [{ type: 'content', content: { type: 'text', text: '# Readme' } }],
++      });
++      reply('Found 3 files.');
++      return end('end_turn');
++    case scenario === 'approval' || scenario === 'allow_always_only' || scenario === 'update_only_permission': {
++      reply('I need to run a command.');
++      const toolCall = { toolCallId: 'call-shell', title: 'Run ls -la', kind: 'execute', status: 'pending', rawInput: { command: 'ls -la' } };
++      if (scenario !== 'update_only_permission') update(sessionId, { sessionUpdate: 'tool_call', ...toolCall });
++      const options =
++        scenario === 'allow_always_only'
++          ? [
++              { optionId: 'always', name: 'Always allow', kind: 'allow_always' },
++              { optionId: 'no', name: 'Reject', kind: 'reject_once' },
++            ]
++          : [
++              { optionId: 'always', name: 'Always allow', kind: 'allow_always' },
++              { optionId: 'once', name: 'Allow', kind: 'allow_once' },
++              { optionId: 'no', name: 'Reject', kind: 'reject_once' },
++              { optionId: 'never', name: 'Always reject', kind: 'reject_always' },
++            ];
++      const answer = await call('session/request_permission', {
++        sessionId,
++        toolCall: scenario === 'update_only_permission' ? toolCall : { toolCallId: 'call-shell' },
++        options,
++      });
++      const outcome = answer?.result?.outcome;
++      reply(`OUTCOME${JSON.stringify(outcome ?? null)}`);
++      if (signal.cancelled || outcome?.outcome === 'cancelled') return end('cancelled');
++      if (outcome?.outcome === 'selected' && ['once', 'always'].includes(outcome.optionId)) {
++        update(sessionId, { sessionUpdate: 'tool_call_update', toolCallId: 'call-shell', status: 'completed' });
++        reply('Command ran.');
++      } else {
++        update(sessionId, { sessionUpdate: 'tool_call_update', toolCallId: 'call-shell', status: 'failed' });
++        reply('Not run.');
++      }
++      return end('end_turn');
++    }
++    case scenario.startsWith('fs_read:'): {
++      const path = scenario.slice('fs_read:'.length);
++      const answer = await call('fs/read_text_file', { sessionId, path, line: 1, limit: 10 });
++      reply(answer.error ? `FS_ERROR${JSON.stringify(answer.error.code)}` : `FS_READ${JSON.stringify(answer.result.content)}`);
++      return end('end_turn');
++    }
++    case scenario.startsWith('fs_write:'): {
++      const path = scenario.slice('fs_write:'.length);
++      const answer = await call('fs/write_text_file', { sessionId, path, content: 'written by agent' });
++      reply(answer.error ? `FS_ERROR${JSON.stringify(answer.error.code)}` : 'FS_WRITTEN');
++      return end('end_turn');
++    }
++    case scenario === 'error':
++      reply('One moment…');
++      running.delete(sessionId);
++      return fail(id, -32603, 'Internal error');
++    case scenario === 'slow':
++      for (let i = 0; i < 40 && !signal.cancelled; i += 1) {
++        reply('word ');
++        await sleep(50, signal);
++      }
++      return end(signal.cancelled ? 'cancelled' : 'end_turn');
++    case scenario === 'stuck': {
++      const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
++      if (pidfile) writeFileSync(pidfile, `${process.pid} ${child.pid}`);
++      for (;;) {
++        reply('stuck ');
++        await sleep(100);
++      }
++    }
++    case scenario === 'crash':
++      reply('About to fall over.');
++      setTimeout(() => process.exit(3), 20);
++      return undefined;
++    case scenario === 'malformed':
++      reply('Before ');
++      process.stdout.write('this is not json\n');
++      process.stdout.write('{"broken": \n');
++      process.stdout.write('[1,2,3]\n');
++      process.stdout.write('{"jsonrpc":"2.0"}\n');
++      process.stdout.write('\n');
++      reply('after.');
++      return end('end_turn');
++    case scenario === 'echo': {
++      const payload = { pid: process.pid, sessionId, turn: session.turns, input: text, systemPrompt: session.systemPrompt ?? null };
++      reply(`ECHO${JSON.stringify(payload)}`);
++      return end('end_turn');
++    }
++    case scenario === 'costed':
++      reply('Priced answer.');
++      session.cost = Math.round((session.cost + 0.01) * 1000) / 1000;
++      saveSessions();
++      update(sessionId, { sessionUpdate: 'usage_update', used: 1000 * session.turns, size: 200000, cost: { amount: session.cost, currency: 'USD' } });
++      return end('end_turn', {
++        usage: { totalTokens: 37, inputTokens: 20, outputTokens: 10, thoughtTokens: 2, cachedReadTokens: 4, cachedWriteTokens: 1 },
++      });
++    default:
++      reply(`Unknown scenario ${scenario}`);
++      return end('end_turn');
++  }
++}
++
++function handle(msg) {
++  if (msg.id !== undefined && msg.method === undefined) {
++    const resolve = pendingOut.get(msg.id);
++    pendingOut.delete(msg.id);
++    resolve?.(msg);
++    return;
++  }
++  const { id, method, params } = msg;
++  switch (method) {
++    case 'initialize': {
++      const sessionCapabilities = env.FAKE_ACP_SYSTEM_PROMPT === '1' ? { systemPrompt: {} } : {};
++      return respond(id, {
++        protocolVersion: env.FAKE_ACP_PROTOCOL ? Number(env.FAKE_ACP_PROTOCOL) : 1,
++        agentCapabilities: {
++          loadSession: env.FAKE_ACP_LOAD_SESSION === '1',
++          promptCapabilities: { image: false, audio: false, embeddedContext: false },
++          sessionCapabilities,
++        },
++        authMethods: [{ id: 'fake-login', name: 'Sign in with Fake' }],
++        agentInfo: { name: 'fake-acp-agent', version: '0.9.1' },
++        clientCapabilitiesSeen: params.clientCapabilities,
++      });
++    }
++    case 'authenticate':
++      if (params.methodId !== 'fake-login') return fail(id, -32602, 'Invalid params');
++      authenticated = true;
++      return respond(id, {});
++    case 'session/new': {
++      if (env.FAKE_ACP_AUTH === 'required' && !authenticated) return fail(id, -32000, 'Authentication required');
++      const sessionId = `sess-${process.pid}-${sessions.size + 1}`;
++      const systemPrompt = params.systemPrompt ? promptText(params.systemPrompt.content) : undefined;
++      sessions.set(sessionId, { history: [], turns: 0, cost: 0, systemPrompt });
++      saveSessions();
++      // Agents send their session-level usage once the session exists (usage RFD).
++      update(sessionId, { sessionUpdate: 'usage_update', used: 0, size: 200000, cost: { amount: 0, currency: 'USD' } });
++      return respond(id, { sessionId });
++    }
++    case 'session/load': {
++      const session = sessions.get(params.sessionId);
++      if (env.FAKE_ACP_LOAD_SESSION !== '1') return fail(id, -32601, 'Method not found');
++      if (!session) return fail(id, -32002, 'Resource not found');
++      // Replay the conversation, as the spec says, before answering.
++      for (const turn of session.history) {
++        update(params.sessionId, {
++          sessionUpdate: turn.role === 'user' ? 'user_message_chunk' : 'agent_message_chunk',
++          content: { type: 'text', text: turn.text },
++        });
++      }
++      update(params.sessionId, { sessionUpdate: 'usage_update', used: 10, size: 200000, cost: { amount: session.cost, currency: 'USD' } });
++      return respond(id, {});
++    }
++    case 'session/prompt':
++      void runPrompt(id, params);
++      return undefined;
++    case 'session/cancel':
++      running.get(params.sessionId)?.fire();
++      return undefined;
++    default:
++      if (id !== undefined) fail(id, -32601, 'Method not found');
++      return undefined;
++  }
++}
++
++let buffer = '';
++process.stdin.setEncoding('utf8');
++process.stdin.on('data', (chunk) => {
++  buffer += chunk;
++  let nl;
++  while ((nl = buffer.indexOf('\n')) >= 0) {
++    const line = buffer.slice(0, nl);
++    buffer = buffer.slice(nl + 1);
++    if (env.FAKE_ACP_LOG) appendFileSync(env.FAKE_ACP_LOG, `${JSON.stringify({ pid: process.pid, line })}\n`);
++    if (line.trim() === '') continue;
++    handle(JSON.parse(line));
++  }
++});
++process.stdin.on('end', () => process.exit(0));

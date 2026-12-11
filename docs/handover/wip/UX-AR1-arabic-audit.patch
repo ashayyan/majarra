@@ -1,0 +1,2475 @@
+diff --git a/apps/desktop/main/src/startup-strings.ts b/apps/desktop/main/src/startup-strings.ts
+index 3b9ae9f..e2ada92 100644
+--- a/apps/desktop/main/src/startup-strings.ts
++++ b/apps/desktop/main/src/startup-strings.ts
+@@ -3,7 +3,8 @@ import type { Locale } from '@majarra/shared';
+ /**
+  * Words main shows on its own when the renderer cannot (P1.5-F3 follow-up): native startup
+  * dialogs and the load error page. Chosen like the UI language (saved choice, else Windows).
+- * Suhail's voice: what happened, then what to do; no exclamation marks.
++ * Suhail's voice: what happened, then what to do; no exclamation marks. Arabic follows
++ * docs/ARABIC.md (failures as تعذّر + masdar).
+  */
+ export interface StartupStrings {
+   /** Title of a native dialog. */
+@@ -21,10 +22,10 @@ export interface StartupStrings {
+ const STRINGS: Readonly<Record<Locale, StartupStrings>> = Object.freeze({
+   ar: Object.freeze({
+     title: 'مجرة',
+-    databaseFailed: 'تعذّر فتح قاعدة البيانات المحلية، لذا لن يعمل التطبيق الآن.',
+-    uiFailed: 'تعذّر تحميل واجهة مجرة. أغلق التطبيق وافتحه من جديد، وإذا تكرر الخطأ فأعد تثبيت مجرة.',
++    databaseFailed: 'تعذّر فتح قاعدة البيانات المحلية، فلا يمكن تشغيل مجرة الآن.',
++    uiFailed: 'تعذّر تحميل واجهة مجرة. أغلق التطبيق وافتحه من جديد، وإن تكرر الخطأ فأعد تثبيت مجرة.',
+     loadErrorTitle: 'تعذّر تحميل واجهة مجرة',
+-    loadErrorBody: 'لم نتمكن من فتح ملفات الواجهة. أغلق التطبيق وافتحه من جديد، وإذا تكرر الخطأ فأعد تثبيت مجرة.',
++    loadErrorBody: 'تعذّر فتح ملفات الواجهة. أغلق التطبيق وافتحه من جديد، وإن تكرر الخطأ فأعد تثبيت مجرة.',
+   }),
+   en: Object.freeze({
+     title: 'Majarra',
+diff --git a/apps/desktop/main/test/startup-strings.test.ts b/apps/desktop/main/test/startup-strings.test.ts
+index 203b31b..144c5dc 100644
+--- a/apps/desktop/main/test/startup-strings.test.ts
++++ b/apps/desktop/main/test/startup-strings.test.ts
+@@ -12,7 +12,7 @@ describe('startupStrings (P1.5-F3 follow-up)', () => {
+     expect(en.title).toBe('Majarra');
+     expect(en.databaseFailed).toMatch(/database/i);
+     expect(en.uiFailed).toMatch(/reinstall/i);
+-    expect(ar.databaseFailed).toBe('تعذّر فتح قاعدة البيانات المحلية، لذا لن يعمل التطبيق الآن.');
++    expect(ar.databaseFailed).toBe('تعذّر فتح قاعدة البيانات المحلية، فلا يمكن تشغيل مجرة الآن.');
+   });
+ 
+   it('never ends a message with an exclamation mark (Suhail voice)', () => {
+diff --git a/apps/desktop/main/test/store.test.ts b/apps/desktop/main/test/store.test.ts
+index a714d5a..d78fbe9 100644
+--- a/apps/desktop/main/test/store.test.ts
++++ b/apps/desktop/main/test/store.test.ts
+@@ -93,7 +93,7 @@ describe('starter team on first run (P2-B6)', () => {
+ 
+   it('an Arabic first run names the team in Arabic', () => {
+     const { store, result } = snapshot(tempDir(), 'ar');
+-    expect(result.bots).toEqual(['العام', 'الباحث', 'مشغّل الحاسوب']);
++    expect(result.bots).toEqual(['المساعد', 'الباحث', 'مشغّل الحاسوب']);
+     store.close();
+   });
+ 
+diff --git a/apps/desktop/renderer/smoke/routines.spec.ts b/apps/desktop/renderer/smoke/routines.spec.ts
+index c6aaee1..4bd5dc8 100644
+--- a/apps/desktop/renderer/smoke/routines.spec.ts
++++ b/apps/desktop/renderer/smoke/routines.spec.ts
+@@ -34,7 +34,7 @@ async function stubPreload(page: Page): Promise<void> {
+       const twoHours = { schedule: { kind: 'interval', minutes: 120 }, echo: { ar: 'كل ساعتين', en: 'Every 2 hours' } };
+       const parse = (text: string) => {
+         const t = text.trim().toLowerCase();
+-        if (/^(every day at 9 ?am|كل يوم الساعة 9 الصبح)$/.test(t)) return daily;
++        if (/^(every day at 9 ?am|كل يوم الساعة 9 صباحًا)$/.test(t)) return daily;
+         if (/^(every 2 hours|كل ساعتين)$/.test(t)) return twoHours;
+         return null;
+       };
+@@ -157,11 +157,11 @@ test('Arabic, keyboard only: create a routine from one sentence; it shows in the
+   await page.keyboard.type('بعد العشاء');
+   await expect(dialog.getByText('ما فهمت هالموعد. جرّب صيغة مثل هذي:')).toBeVisible();
+   const examples = dialog.getByRole('group', { name: 'أمثلة تقدر تختارها' }).getByRole('button');
+-  await expect(examples).toHaveText(['كل يوم الساعة 9 الصبح', 'كل يوم عمل الساعة 7 مساءً', 'كل ساعتين']);
++  await expect(examples).toHaveText(['كل يوم الساعة 9 صباحًا', 'كل يوم عمل الساعة 7 مساءً', 'كل ساعتين']);
+   await page.keyboard.press('Tab');
+   await expect(examples.first()).toBeFocused();
+   await page.keyboard.press('Enter');
+-  await expect(when).toHaveValue('كل يوم الساعة 9 الصبح');
++  await expect(when).toHaveValue('كل يوم الساعة 9 صباحًا');
+   const echo = dialog.getByRole('status').filter({ hasText: 'فهمت:' });
+   await expect(echo).toContainText('كل يوم الساعة 9:00 صباحًا');
+   await expect(dialog.locator('.routine-next-item')).toHaveCount(3);
+diff --git a/apps/desktop/renderer/src/chat/replyMeta.ts b/apps/desktop/renderer/src/chat/replyMeta.ts
+index cb90dee..86e1610 100644
+--- a/apps/desktop/renderer/src/chat/replyMeta.ts
++++ b/apps/desktop/renderer/src/chat/replyMeta.ts
+@@ -5,8 +5,18 @@
+  */
+ import { fillTemplate, formatTokens } from '../galaxy/model';
+ import { translate, type Locale } from '../i18n';
++import { pluralKey, type PluralKeys } from '../i18n/plural';
+ import type { ReplyMeta } from './chatState';
+ 
++/** توكن واحد، توكنان، 5 توكنات، 15 توكنًا، 100 توكن (docs/ARABIC.md §4). */
++const TOKEN_FORMS: PluralKeys = {
++  one: 'chipTokenOne',
++  two: 'chipTokenTwo',
++  few: 'chipTokensFew',
++  many: 'chipTokensMany',
++  other: 'chipTokens',
++};
++
+ export type ChipKind = 'tokens' | 'cost' | 'time';
+ 
+ export interface Chip {
+@@ -49,7 +59,9 @@ export function formatLatency(ms: number, locale: Locale): string {
+ export function replyChips(meta: ReplyMeta, locale: Locale): Chip[] {
+   const chips: Chip[] = [];
+   if (known(meta.tokens)) {
+-    const template = translate(locale, meta.tokens === 1 ? 'chipTokenOne' : 'chipTokens');
++    // From 1000 the chip shows 1.2K: the noun then follows ألف/مليون, the `other` form.
++    const key = meta.tokens >= 1000 ? TOKEN_FORMS.other : pluralKey(locale, meta.tokens, TOKEN_FORMS);
++    const template = translate(locale, key);
+     chips.push({ kind: 'tokens', text: fillTemplate(template, { n: formatTokens(meta.tokens) }), label: translate(locale, 'chipTokensLabel') });
+   }
+   if (known(meta.costUsd)) {
+diff --git a/apps/desktop/renderer/src/i18n/ar.json b/apps/desktop/renderer/src/i18n/ar.json
+index 8a6c05b..9088778 100644
+--- a/apps/desktop/renderer/src/i18n/ar.json
++++ b/apps/desktop/renderer/src/i18n/ar.json
+@@ -2,51 +2,51 @@
+   "appName": "مجرة",
+   "wordmark": "MAJARRA",
+   "botsNav": "البوتات",
+-  "noBotsYet": "ما عندك بوتات بعد.",
+-  "noBotsHint": "كل بوت كوكب يدور حولك. ابدأ بواحد، وتقدر تضيف غيره بعدين.",
++  "noBotsYet": "لم تضف أي بوت بعد.",
++  "noBotsHint": "كل بوت كوكب يدور حولك. ابدأ بواحد، وأضف غيره متى شئت.",
+   "addFirstBot": "أضف أول بوت",
+   "lightMode": "الوضع الفاتح",
+   "suhailGreeting": "أنا سهيل. أدلّك على الطريق.",
+   "engineChecking": "نتحقّق من البرنامج…",
+-  "engineCheckFailed": "ما قدرنا نتحقّق من البرنامج.",
+-  "engineRecheck": "تحقّق مرة ثانية",
++  "engineCheckFailed": "تعذّر التحقق من البرنامج.",
++  "engineRecheck": "تحقّق مرة أخرى",
+   "engineReady": "جاهز.",
+   "engineNotInstalled": "غير مثبّت على جهازك.",
+-  "engineNotInstalledHint": "ثبّته من صفحته الرسمية، وبعدها ارجع هنا.",
++  "engineNotInstalledHint": "ثبّته من صفحته الرسمية، ثم عد إلى هنا.",
+   "engineInstall": "افتح صفحة التثبيت",
+-  "engineSignedOut": "مثبّت، لكنك ما سجّلت دخولك فيه بعد.",
++  "engineSignedOut": "مثبّت، لكنك لم تسجّل الدخول إليه بعد.",
+   "engineStepOpenTerminal": "افتح PowerShell.",
+   "engineStepRunCommand": "اكتب هذا الأمر واضغط Enter:",
+-  "engineStepSignIn": "سجّل دخولك من الصفحة اللي تفتح في المتصفح، ثم ارجع هنا.",
+-  "engineNoPassword": "مجرة ما تطلب كلمة مرورك ولا تحفظها.",
++  "engineStepSignIn": "سجّل الدخول في الصفحة التي تُفتح في المتصفح، ثم عد إلى هنا.",
++  "engineNoPassword": "لا تطلب مجرة كلمة مرورك ولا تحفظها.",
+   "engineCopy": "انسخ الأمر",
+-  "engineCopied": "نسخت الأمر.",
+-  "engineCopyFailed": "ما قدرنا ننسخ. حدّد الأمر وانسخه بنفسك.",
+-  "engineOldVersion": "نسختك قديمة وما تشتغل مع مجرة.",
++  "engineCopied": "نسخنا الأمر.",
++  "engineCopyFailed": "تعذّر النسخ. حدّد الأمر وانسخه بنفسك.",
++  "engineOldVersion": "نسختك قديمة ولا تعمل مع مجرة.",
+   "engineUpdateHint": "حدّثه بهذا الأمر في PowerShell:",
+   "engineVersion": "النسخة",
+   "engineVersionUnknown": "غير معروفة",
+-  "kpiNoValue": "لا توجد قيمة",
++  "kpiNoValue": "لا قيمة",
+   "kpiNoValueMark": "؟",
+   "threadsNav": "المحادثات",
+-  "threadsLoading": "نجيب المحادثات…",
+-  "threadsEmpty": "ما فيه محادثات بعد. أول رسالة تكتبها تبدأ وحدة.",
+-  "threadsError": "ما قدرت أجيب محادثاتك.",
+-  "threadsUnavailable": "المحادثات تظهر داخل التطبيق فقط.",
+-  "threadsNotReady": "المحادثات تشتغل في التحديث الجاي.",
+-  "retry": "حاول مرة ثانية",
++  "threadsLoading": "نحمّل المحادثات…",
++  "threadsEmpty": "لا محادثات بعد. أول رسالة تكتبها تبدأ محادثة.",
++  "threadsError": "تعذّر تحميل محادثاتك.",
++  "threadsUnavailable": "تظهر المحادثات داخل التطبيق فقط.",
++  "threadsNotReady": "تصل المحادثات في التحديث القادم.",
++  "retry": "حاول مرة أخرى",
+   "msgFromBot": "رد البوت",
+   "msgFromYou": "رسالتك",
+-  "approvalTitle": "البوت يستأذنك",
++  "approvalTitle": "يستأذنك البوت",
+   "approvalTool": "الأداة",
+   "approvalRisk": "السبب",
+   "approvalCommand": "الخطوة",
+   "approvalApprove": "اسمح",
+   "approvalDeny": "ارفض",
+-  "approvalSendFailed": "ما وصل قرارك. حاول مرة ثانية.",
++  "approvalSendFailed": "لم يصل قرارك. حاول مرة أخرى.",
+   "approvalApproved": "سمحت بهذه الخطوة.",
+   "approvalDenied": "رفضت هذه الخطوة، فلم تُنفَّذ.",
+-  "approvalExpired": "انتهى انتظار هذه الخطوة ولم تُنفَّذ.",
++  "approvalExpired": "انتهت مهلة هذه الخطوة، فلم تُنفَّذ.",
+   "riskShell": "يشغّل أمرًا على جهازك",
+   "riskFileWrite": "يكتب في ملف خارج المجلدات المسموحة",
+   "riskPassword": "يكتب كلمة مرور",
+@@ -54,223 +54,226 @@
+   "riskAppLaunch": "يفتح برنامجًا",
+   "chatNew": "محادثة جديدة",
+   "chatMessages": "الرسائل",
+-  "chatLoading": "نجيب الرسائل…",
+-  "chatLoadError": "ما قدرت أفتح هذي المحادثة.",
+-  "chatUnavailable": "المحادثة تشتغل داخل التطبيق فقط.",
++  "chatLoading": "نحمّل الرسائل…",
++  "chatLoadError": "تعذّر فتح هذه المحادثة.",
++  "chatUnavailable": "تعمل المحادثة داخل التطبيق فقط.",
+   "chatPromptLabel": "رسالتك",
+-  "chatPromptHint": "Enter يرسل، وShift+Enter يبدأ سطرًا جديدًا.",
++  "chatPromptHint": "Enter للإرسال، وShift+Enter لسطر جديد.",
+   "chatSend": "أرسل",
+   "chatWriting": "البوت يكتب…",
+   "chatReplyDone": "وصل الرد.",
+   "chatCancelled": "توقّف الرد.",
+-  "chatBudgetStopped": "وقف عند حد اليوم.",
+-  "chatCapStopped": "وقف عند حد الغرفة لليوم.",
+-  "chatBusy": "البوت لسّه يرد على رسالتك السابقة. انتظر لين يخلص.",
+-  "chatSendFailed": "ما وصلت رسالتك. حاول مرة ثانية.",
+-  "chatJumpLatest": "إلى آخر رسالة",
+-  "chatOlderLoading": "نجيب الرسائل الأقدم…",
+-  "chatOlderFailed": "ما قدرت أجيب الرسائل الأقدم.",
+-  "runErrAuth": "البوت وقف: المحرك طلب تسجيل دخول جديد. سجّل دخولك، ثم أرسل رسالتك مرة ثانية.",
+-  "runErrRateLimited": "البوت وقف: خلصت حصة المحرك. انتظر شوي وجرّب مرة ثانية.",
+-  "runErrNetwork": "البوت وقف: انقطع الاتصال. تأكّد من الإنترنت وجرّب مرة ثانية.",
+-  "runErrCrashed": "البوت وقف: المحرك سكّر فجأة. جرّب مرة ثانية.",
+-  "runErrInvalidOutput": "البوت وقف: المحرك أرسل ردًا ما أقدر أقرأه. جرّب مرة ثانية.",
+-  "runErrUnknown": "البوت وقف لسبب ما أقدر أشوفه. جرّب مرة ثانية.",
+-  "engineOpenFailed": "ما قدرنا نفتح المتصفح. انسخ الرابط وافتحه بنفسك:",
++  "chatBudgetStopped": "توقّف عند الحد اليومي.",
++  "chatCapStopped": "توقّف عند الحد اليومي للغرفة.",
++  "chatBusy": "ما زال البوت يرد على رسالتك السابقة. انتظر حتى ينتهي.",
++  "chatSendFailed": "لم تصل رسالتك. حاول مرة أخرى.",
++  "chatJumpLatest": "انتقل إلى آخر رسالة",
++  "chatOlderLoading": "نحمّل الرسائل الأقدم…",
++  "chatOlderFailed": "تعذّر تحميل الرسائل الأقدم.",
++  "runErrAuth": "توقّف البوت: يطلب المحرك تسجيل الدخول من جديد. سجّل الدخول، ثم أعد إرسال رسالتك.",
++  "runErrRateLimited": "توقّف البوت: استنفد المحرك حصته. انتظر قليلًا، ثم حاول مرة أخرى.",
++  "runErrNetwork": "توقّف البوت: انقطع الاتصال. تحقّق من الإنترنت، ثم حاول مرة أخرى.",
++  "runErrCrashed": "توقّف البوت: تعطّل المحرك فجأة. حاول مرة أخرى.",
++  "runErrInvalidOutput": "توقّف البوت: أرسل المحرك ردًا تعذّرت قراءته. حاول مرة أخرى.",
++  "runErrUnknown": "توقّف البوت لسبب لا نعرفه. حاول مرة أخرى.",
++  "engineOpenFailed": "تعذّر فتح المتصفح. انسخ الرابط وافتحه بنفسك:",
+   "engineCopyLink": "انسخ الرابط",
+-  "engineLinkCopied": "نسخت الرابط.",
+-  "engineLinkCopyFailed": "ما قدرنا ننسخ. حدّد الرابط وانسخه بنفسك.",
++  "engineLinkCopied": "نسخنا الرابط.",
++  "engineLinkCopyFailed": "تعذّر النسخ. حدّد الرابط وانسخه بنفسك.",
+   "language": "اللغة",
+   "languageArabic": "العربية",
+   "languageEnglish": "English",
+   "galaxyNav": "المجرة",
+   "galaxyYou": "أنت",
+-  "galaxyNoBots": "ما عندك بوتات بعد. سهيل يقدر يجهز لك فريق بداية.",
++  "galaxyNoBots": "لا بوتات بعد. يجهّز لك سهيل فريق بداية إن أردت.",
+   "roomsNav": "الغرف",
+   "botStateIdle": "ساكن",
+-  "botStateThinking": "يشتغل",
++  "botStateThinking": "يعمل",
+   "botStateWaiting": "ينتظرك",
+-  "botStateError": "وقف بخطأ",
+-  "galaxyHomeTitle": "سماك",
++  "botStateError": "توقّف بخطأ",
++  "galaxyHomeTitle": "سماؤك",
+   "galaxyHomeMorning": "صباح الخير.",
+   "galaxyHomeEvening": "مساء الخير.",
+-  "galaxySkyLabel": "سماك: أنت وبوتاتك وغرفك",
++  "galaxySkyLabel": "سماؤك: أنت وبوتاتك وغرفك",
+   "galaxyPlanetName": "{name}، {state}",
+-  "galaxyRoomName": "{name}، غرفة فيها {members}",
+-  "galaxySayQuiet": "بوتاتك ساكنة الحين. اكتب تحت، أو افتح كوكب وكلّمه.",
+-  "galaxySayNoBots": "سماك فاضية. أضف أول بوت، ويصير أول كوكب يدور حولك.",
+-  "galaxySayWorkingOne": "{name} يشتغل الحين.",
+-  "galaxySayWorkingMany": "{names} يشتغلون الحين.",
++  "galaxyRoomName": "{name}، غرفة تضم {members}",
++  "galaxySayQuiet": "بوتاتك ساكنة الآن. اكتب في الأسفل، أو افتح كوكبًا وحادثه.",
++  "galaxySayNoBots": "سماؤك خالية. أضف أول بوت ليصير أول كوكب يدور حولك.",
++  "galaxySayWorkingOne": "{name} يعمل الآن.",
++  "galaxySayWorkingMany": "{names} يعملون الآن.",
+   "galaxySayWaitingOne": "{name} ينتظر موافقتك.",
+   "galaxySayWaitingMany": "{names} ينتظرون موافقتك.",
+-  "galaxySayErrorOne": "{name} وقف بخطأ. افتحه وشوف السبب.",
+-  "galaxySayErrorMany": "{names} وقفوا بخطأ. افتحهم وشوف السبب.",
+-  "galaxyContinue": "كمّل آخر محادثة",
++  "galaxySayErrorOne": "{name} توقّف بخطأ. افتحه لترى السبب.",
++  "galaxySayErrorMany": "{names} توقّفوا بخطأ. افتحهم لترى السبب.",
++  "galaxyContinue": "تابع آخر محادثة",
+   "galaxyEdit": "عدّل {name}",
+-  "galaxySpentToday": "صرف اليوم {usd}",
++  "galaxySpentToday": "تكلفة اليوم: {usd}",
+   "galaxyHold": "ثبّت السماء",
+   "cmdGalaxy": "المجرة",
+   "cmdGalaxyAlt": "الرئيسية",
+   "kpiToday": "اليوم",
+   "kpiTokens": "التوكنات",
+   "kpiCost": "التكلفة",
+-  "budgetLabel": "حد اليوم",
++  "budgetLabel": "الحد اليومي",
+   "budgetUsed": "{percent}٪ من حد {cap}",
+   "budgetNear": "قريب من الحد: {percent}٪ من {cap}",
+   "budgetNone": "بلا حد يومي",
+-  "budgetReachedBefore": "البوت وصل حد اليوم ({cap})، فما أرسلت رسالتك. رسالتك باقية في المربع. الحد يتجدد منتصف الليل. لو تبي تكمل اليوم، ارفع الحد اليومي من إعدادات البوت.",
+-  "budgetReachedDuring": "وقّفت البوت هنا: وصل حد اليوم ({cap}). اللي كتبه لين الحين باقي فوق. الحد يتجدد منتصف الليل. لو تبي تكمل اليوم، ارفع الحد اليومي من إعدادات البوت.",
+-  "roomCapReachedBefore": "الغرفة «{room}» وصلت حد اليوم ({cap})، فما أرسلت رسالتك. رسالتك باقية في المربع. الحد يتجدد منتصف الليل. لو تبي تكمل اليوم، ارفع الحد اليومي من إعدادات الغرفة.",
+-  "roomCapReachedDuring": "وقّفت هنا: الغرفة «{room}» وصلت حد اليوم ({cap}). اللي انكتب لين الحين باقي فوق، وباقي البوتات ما راح يردّون على هالرسالة. الحد يتجدد منتصف الليل. لو تبي تكمل اليوم، ارفع الحد اليومي من إعدادات الغرفة.",
+-  "capReachedBefore": "وصلنا حد الصرف لليوم ({cap})، فما أرسلت رسالتك. رسالتك باقية في المربع. الحد يتجدد منتصف الليل.",
+-  "capReachedDuring": "وقّفت هنا: وصلنا حد الصرف لليوم ({cap}). اللي انكتب لين الحين باقي فوق. الحد يتجدد منتصف الليل.",
++  "budgetReachedBefore": "بلغ البوت حده اليومي ({cap})، فلم نرسل رسالتك، وهي باقية في المربع. يتجدد الحد منتصف الليل. لتكمل اليوم، ارفع حده اليومي من إعدادات البوت.",
++  "budgetReachedDuring": "أوقفنا البوت هنا لأنه بلغ حده اليومي ({cap}). ما كتبه حتى الآن باقٍ في الأعلى. يتجدد الحد منتصف الليل. لتكمل اليوم، ارفع حده اليومي من إعدادات البوت.",
++  "roomCapReachedBefore": "بلغت الغرفة «{room}» حدها اليومي ({cap})، فلم نرسل رسالتك، وهي باقية في المربع. يتجدد الحد منتصف الليل. لتكمل اليوم، ارفع الحد اليومي من إعدادات الغرفة.",
++  "roomCapReachedDuring": "أوقفنا الرد هنا لأن الغرفة «{room}» بلغت حدها اليومي ({cap}). ما كُتب حتى الآن باقٍ في الأعلى، ولن ترد بقية البوتات على هذه الرسالة. يتجدد الحد منتصف الليل. لتكمل اليوم، ارفع الحد اليومي من إعدادات الغرفة.",
++  "capReachedBefore": "بلغ صرف اليوم حده ({cap})، فلم نرسل رسالتك، وهي باقية في المربع. يتجدد الحد منتصف الليل.",
++  "capReachedDuring": "أوقفنا الرد هنا لأن صرف اليوم بلغ حده ({cap}). ما كُتب حتى الآن باقٍ في الأعلى. يتجدد الحد منتصف الليل.",
+   "paletteOpen": "الأوامر",
+   "stopAll": "أوقف كل البوتات",
+   "botTitle": "{name}: {state}",
+   "paletteTitle": "الأوامر",
+-  "palettePlaceholder": "وين نروح؟ اكتب للبحث",
+-  "paletteActions": "إجراءات",
+-  "paletteEmpty": "ما فيه شيء يطابق «{query}». جرّب كلمة ثانية.",
++  "palettePlaceholder": "إلى أين؟ اكتب للبحث",
++  "paletteActions": "الإجراءات",
++  "paletteEmpty": "لا شيء يطابق «{query}». جرّب كلمة أخرى.",
+   "paletteCount": "النتائج: {count}",
+   "paletteHintMove": "تنقّل",
+-  "paletteHintRun": "نفّذ",
++  "paletteHintRun": "تنفيذ",
+   "paletteHintClose": "إغلاق",
+   "cmdFocusComposer": "انتقل إلى مربع الرسالة",
+   "cmdThemeLight": "بدّل إلى الوضع الفاتح",
+   "cmdThemeDark": "بدّل إلى الوضع الداكن",
+   "cmdLanguage": "بدّل اللغة إلى {language}",
+-  "chatEmptyTitle": "ما فيه رسائل بعد. اكتب أول رسالة تحت.",
+-  "chatEmptyHint": "اسأل بالعربي أو الإنجليزي. كل رد يبيّن كم كلّف وكم أخذ وقت.",
+-  "chatStartersLabel": "أو ابدأ من هنا",
+-  "chatStarter1": "اشرح لي كيف هذا المشروع مرتّب.",
+-  "chatStarter2": "دوّر الاختبارات الفاشلة وصلّحها.",
+-  "chatStarter3": "راجع آخر تعديلاتي وعدّد المخاطر.",
++  "chatEmptyTitle": "لا رسائل بعد. اكتب أول رسالة في الأسفل.",
++  "chatEmptyHint": "اسأل بالعربية أو الإنجليزية. يبيّن كل رد تكلفته ومدته.",
++  "chatStartersLabel": "أو ابدأ بإحدى هذه",
++  "chatStarter1": "اشرح لي بنية هذا المشروع.",
++  "chatStarter2": "ابحث عن الاختبارات الفاشلة وأصلحها.",
++  "chatStarter3": "راجع آخر تعديلاتي واذكر مخاطرها.",
+   "runThinking": "البوت يفكّر…",
+   "runTool": "البوت يشغّل {tool}…",
+   "runWaiting": "البوت ينتظر موافقتك.",
+-  "runErrKept": "اللي كتبه البوت قبل ما يوقف باقي فوق.",
++  "runErrKept": "ما كتبه البوت قبل أن يتوقّف باقٍ في الأعلى.",
+   "chipsLabel": "عن هذا الرد",
+   "chipTokens": "{n} توكن",
+-  "chipTokenOne": "{n} توكن",
++  "chipTokenOne": "توكن واحد",
++  "chipTokenTwo": "توكنان",
++  "chipTokensFew": "{n} توكنات",
++  "chipTokensMany": "{n} توكنًا",
+   "chipTokensLabel": "التوكنات",
+   "chipCostLabel": "التكلفة",
+-  "chipTimeLabel": "وقت الرد",
++  "chipTimeLabel": "مدة الرد",
+   "chipSeconds": "{n} ث",
+   "chipMinutes": "{m} د {s} ث",
+   "toolsLabel": "خطوات البوت",
+-  "toolInput": "اللي أرسله البوت للأداة",
+-  "toolRunning": "يشتغل",
+-  "toolDone": "خلص",
++  "toolInput": "ما أرسله البوت إلى الأداة",
++  "toolRunning": "يعمل",
++  "toolDone": "اكتمل",
+   "toolWaiting": "ينتظرك",
+   "toolDenied": "رفضته",
+   "toolStopped": "توقّف",
+-  "toolLoading": "نجيب التفاصيل…",
+-  "toolLoadFailed": "ما قدرت أجيب تفاصيل هذي الخطوة.",
++  "toolLoading": "نحمّل التفاصيل…",
++  "toolLoadFailed": "تعذّر تحميل تفاصيل هذه الخطوة.",
+   "runPanelLabel": "نشاط التشغيل",
+   "runPanelTitle": "النشاط",
+   "runPanelSteps": "خطوات هذا التشغيل",
+   "runPanelToggle": "خطوات التشغيل",
+   "runPanelShow": "اعرض خطوات التشغيل",
+-  "runPanelClose": "سكّر",
+-  "runPanelEmpty": "ما فيه تشغيل بعد في هذه المحادثة. أرسل رسالة، وأعلّم لك هنا كل خطوة يسويها البوت.",
+-  "runPanelEmptyHistory": "التشغيلات السابقة ما تنحفظ هنا بعد. أرسل رسالة، وأعلّم لك كل خطوة من التشغيل الجاي.",
++  "runPanelClose": "إغلاق",
++  "runPanelEmpty": "لا تشغيل بعد في هذه المحادثة. أرسل رسالة، وسنعرض هنا خطوات البوت أولًا بأول.",
++  "runPanelEmptyHistory": "لا نحفظ التشغيلات السابقة هنا بعد. أرسل رسالة، وسنعرض خطوات التشغيل القادم أولًا بأول.",
+   "runPanelStop": "أوقف هذا التشغيل",
+-  "runPanelStopping": "جارٍ الإيقاف…",
++  "runPanelStopping": "نوقف التشغيل…",
+   "runPanelTime": "الوقت",
+   "runPanelTokens": "التوكنات",
+   "runPanelUsage": "استهلاك هذا التشغيل",
+-  "runPanelIn": "داخل",
+-  "runPanelOut": "طالع",
+-  "runPanelCache": "من الذاكرة",
++  "runPanelIn": "الإدخال",
++  "runPanelOut": "الإخراج",
++  "runPanelCache": "الكاش",
+   "runPanelCost": "التكلفة",
+-  "runPanelNotYet": "ما وصل بعد",
+-  "runPanelNotReported": "المحرك ما أرسلها",
++  "runPanelNotYet": "لم يصل بعد",
++  "runPanelNotReported": "لم يرسلها المحرك",
+   "runPanelAnnounce": "{step}: {status}",
+-  "runStateLive": "شغّال",
++  "runStateLive": "يعمل",
+   "stepThinking": "يفكّر",
+   "stepReply": "يكتب الرد",
+   "stepApproval": "موافقتك",
+-  "stepActive": "جارٍ الحين",
++  "stepActive": "جارٍ الآن",
+   "stepApproved": "سمحت به",
+-  "stepExpired": "وقف الانتظار",
+-  "runFinished": "خلص التشغيل",
++  "stepExpired": "انتهت المهلة",
++  "runFinished": "اكتمل التشغيل",
+   "runStopped": "توقّف",
+   "runFailed": "تعطّل",
+-  "runWhyAuth": "المحرك طلب تسجيل دخول جديد.",
+-  "runWhyRateLimited": "خلصت حصة المحرك.",
++  "runWhyAuth": "يطلب المحرك تسجيل الدخول من جديد.",
++  "runWhyRateLimited": "استنفد المحرك حصته.",
+   "runWhyNetwork": "انقطع الاتصال.",
+-  "runWhyCrashed": "المحرك سكّر فجأة.",
+-  "runWhyInvalidOutput": "المحرك أرسل ردًا ما أقدر أقرأه.",
+-  "runWhyUnknown": "لسبب ما أقدر أشوفه.",
++  "runWhyCrashed": "تعطّل المحرك فجأة.",
++  "runWhyInvalidOutput": "أرسل المحرك ردًا تعذّرت قراءته.",
++  "runWhyUnknown": "لسبب لا نعرفه.",
+   "memoryTitle": "ما تتذكره مجرة",
+   "memoryOpenYou": "أنت: ما تتذكره مجرة عنك",
+   "cmdMemory": "الذاكرة: ما تتذكره مجرة",
+   "cmdMemoryAlt": "تذكر انسى معلومات ذاكرة",
+   "memoryScopes": "اعرض ذاكرة",
+   "memoryScopeYou": "أنت",
+-  "memoryUserHint": "كل البوتات تقرأ هذي قبل ما ترد عليك.",
+-  "memoryBotHint": "{name} وحده يقرأ هذي، مع اللي محفوظ تحت «أنت».",
+-  "memoryBotsError": "ما قدرت أجيب بوتاتك، فبتشوف ذاكرتك أنت بس.",
+-  "memoryAddLabel": "شي تبيني أتذكره",
+-  "memoryAddHint": "Enter يحفظ، وShift+Enter يبدأ سطر جديد.",
++  "memoryUserHint": "تقرأ كل البوتات هذه قبل أن ترد عليك.",
++  "memoryBotHint": "يقرأ هذه {name} وحده، إضافة إلى ما في «أنت».",
++  "memoryBotsError": "تعذّر تحميل بوتاتك، فلن ترى إلا ذاكرتك أنت.",
++  "memoryAddLabel": "ما تريد أن نتذكّره",
++  "memoryAddHint": "Enter للحفظ، وShift+Enter لسطر جديد.",
+   "memoryCount": "{count} / {max}",
+   "memoryAdd": "احفظ",
+-  "memoryAdded": "حفظتها.",
+-  "memoryBlank": "اكتب شي أول.",
+-  "memoryAddError": "ما قدرت أحفظها. كلامك باقي في المربع، جرّب مرة ثانية.",
+-  "memoryBotGone": "هذا البوت انحذف، فما أقدر أحفظها له. كلامك باقي في المربع.",
++  "memoryAdded": "حفظناها.",
++  "memoryBlank": "اكتب شيئًا أولًا.",
++  "memoryAddError": "تعذّر الحفظ. كلامك باقٍ في المربع، فحاول مرة أخرى.",
++  "memoryBotGone": "لم يعد هذا البوت موجودًا، فلا نستطيع الحفظ له. كلامك باقٍ في المربع.",
+   "memoryList": "المحفوظ",
+-  "memoryLoading": "أقرأ الذاكرة…",
+-  "memoryListError": "ما قدرت أقرأ الذاكرة. جرّب مرة ثانية.",
+-  "memoryEmptyUser": "ما أتذكر عنك شي للحين. اكتب شي تبي كل البوتات تعرفه، مثل كيف تحب الردود.",
+-  "memoryEmptyBot": "{name} ما عنده شي يتذكره للحين. اللي تضيفه هنا يقرأه {name} بس.",
++  "memoryLoading": "نقرأ الذاكرة…",
++  "memoryListError": "تعذّرت قراءة الذاكرة. حاول مرة أخرى.",
++  "memoryEmptyUser": "لا نتذكّر عنك شيئًا بعد. اكتب ما تريد أن تعرفه كل البوتات، مثل طريقة الرد التي تفضّلها.",
++  "memoryEmptyBot": "ليس لدى {name} ما يتذكّره بعد. ما تضيفه هنا يقرؤه {name} وحده.",
+   "memorySourceUser": "أضفتها أنت",
+-  "memorySourceExtracted": "تعلّمتها من محادثة",
++  "memorySourceExtracted": "تعلّمناها من محادثة",
+   "memoryEdit": "عدّل",
+-  "memoryEditLabel": "عدّل هذي الذكرى",
+-  "memoryEditHint": "الحفظ يخلّي الصياغة القديمة نسخة سابقة لين تنساها.",
++  "memoryEditLabel": "تعديل هذه الذكرى",
++  "memoryEditHint": "عند الحفظ تبقى الصياغة القديمة نسخة سابقة حتى تنساها.",
+   "memorySave": "احفظ",
+   "memoryCancel": "إلغاء",
+-  "memorySaved": "حفظت التعديل. الصياغة القديمة صارت نسخة سابقة.",
+-  "memoryEditError": "ما قدرت أحفظ تعديلك. كلامك باقي هنا، جرّب مرة ثانية.",
+-  "memoryGone": "هذي الذكرى تغيّرت أو انمسحت من مكان ثاني. هذي القائمة مثل ما هي الحين.",
++  "memorySaved": "حفظنا التعديل، وصارت الصياغة القديمة نسخة سابقة.",
++  "memoryEditError": "تعذّر حفظ تعديلك. كلامك باقٍ هنا، فحاول مرة أخرى.",
++  "memoryGone": "تغيّرت هذه الذكرى أو نُسيت من مكان آخر. هذه القائمة كما هي الآن.",
+   "memoryForget": "انسَها",
+-  "memoryForgetTitle": "أنساها للأبد؟",
+-  "memoryForgetBody": "بحذفها هي وكل نسخها السابقة، وما فيه تراجع.",
+-  "memoryForgetKeep": "خلّها",
+-  "memoryForgetConfirm": "انسَها للأبد",
+-  "memoryForgotten": "نسيتها، هي وكل نسخها السابقة.",
+-  "memoryForgetError": "ما قدرت أنساها. للحين محفوظة، جرّب مرة ثانية.",
++  "memoryForgetTitle": "ننساها نهائيًا؟",
++  "memoryForgetBody": "سنحذفها مع كل نسخها السابقة، ولا يمكن التراجع.",
++  "memoryForgetKeep": "أبقِها",
++  "memoryForgetConfirm": "انسَها نهائيًا",
++  "memoryForgotten": "نسيناها مع كل نسخها السابقة.",
++  "memoryForgetError": "تعذّر حذفها، فما زالت محفوظة. حاول مرة أخرى.",
+   "memoryShowEarlier": "اعرض النسخ السابقة",
+   "memoryEarlier": "النسخ السابقة",
+-  "memoryClose": "أغلق",
++  "memoryClose": "إغلاق",
+   "usageTitle": "الاستهلاك",
+-  "usageIntro": "التوكنات والتكلفة لكل تشغيل، محسوبة على يومك المحلي.",
+-  "usageBack": "ارجع للمحادثة",
++  "usageIntro": "توكنات كل تشغيل وتكلفته، محسوبة بتوقيتك المحلي.",
++  "usageBack": "عد إلى المحادثة",
+   "usageOpen": "افتح الاستهلاك",
+   "cmdUsage": "افتح الاستهلاك",
+-  "usageTodayCost": "صرفت اليوم",
++  "usageTodayCost": "تكلفة اليوم",
+   "usageTodayTokens": "توكنات اليوم",
+   "usageTodayRuns": "تشغيلات اليوم",
+   "usageBackground": "منها {cost} لمهام الخلفية، مثل عناوين المحادثات.",
+-  "usageCapNone": "ما فيه حد يومي بعد. الصرف ينحسب، وما يوقف شيء.",
++  "usageCapNone": "لا حد يومي بعد. نحسب الصرف، ولا نوقف شيئًا.",
+   "usageDaysTitle": "آخر {days} يومًا",
+   "usageMetric": "اعرض",
+   "usageMetricCost": "التكلفة",
+   "usageMetricTokens": "التوكنات",
+-  "usageTakeawayCost": "التكلفة في آخر {days} يومًا: {total} إجمالًا.",
+-  "usageTakeawayTokens": "التوكنات في آخر {days} يومًا: {total} إجمالًا.",
++  "usageTakeawayCost": "إجمالي التكلفة في آخر {days} يومًا: {total}.",
++  "usageTakeawayTokens": "إجمالي التوكنات في آخر {days} يومًا: {total}.",
+   "usageTakeawayMost": "الأعلى يوم {day}: {value}.",
+   "usageTakeawayToday": "اليوم: {value}.",
+-  "usageTakeawayNone": "ما اشتغل شيء بعد.",
+-  "usageBarLabel": "{day}: {cost}، {tokens} توكن، {runs} تشغيل",
++  "usageTakeawayNone": "لا تشغيلات بعد.",
++  "usageBarLabel": "{day}: {cost}، التوكنات {tokens}، التشغيلات {runs}",
+   "usageShowNumbers": "اعرض الأرقام",
+   "usageColDay": "التاريخ",
+   "usageColRuns": "التشغيلات",
+   "usageColTokens": "التوكنات",
+   "usageColCost": "التكلفة",
+   "usageRunsTitle": "تشغيلات {day}",
+-  "usageRunsNone": "ما فيه تشغيلات يوم {day}. اختر يومًا ثانيًا من فوق.",
++  "usageRunsNone": "لا تشغيلات يوم {day}. اختر يومًا آخر من الأعلى.",
+   "usageColTime": "الوقت",
+   "usageColThread": "المحادثة",
+   "usageColModel": "النموذج",
+@@ -279,29 +282,29 @@
+   "usageColCacheRead": "قراءة الكاش",
+   "usageColCacheWrite": "كتابة الكاش",
+   "usageColCheck": "التحقق",
+-  "usageNotReported": "ما وصل",
++  "usageNotReported": "لم يصل",
+   "usageNoValueMark": "—",
+   "usageBackgroundRun": "مهمة خلفية",
+   "usageCheckMatch": "متطابق",
+   "usageCheckMismatch": "غير متطابق",
+   "usageCheckResultOnly": "النتيجة فقط",
+   "usageCheckOtelOnly": "OTel فقط",
+-  "usageCheckMatchHint": "تكلفة OTel توافق نتيجة التشغيل نفسها، بفارق 2٪ أو أقل.",
+-  "usageCheckMismatchHint": "تكلفة OTel تبعد عن نتيجة التشغيل بأكثر من 2٪. الجدول يبقي أرقام النتيجة.",
+-  "usageCheckResultOnlyHint": "النتيجة وحدها أبلغت عن الاستهلاك، وما وصل من OTel شيء نقارن به.",
+-  "usageCheckOtelOnlyHint": "التشغيل انتهى قبل نتيجته، مثلًا لما أوقفته. هذه الأرقام من OTel.",
+-  "usageLegendTitle": "كيف أتحقق من كل تشغيل",
+-  "usageLegendIntro": "أرقام كل تشغيل من نتيجته نفسها. قياس Claude Code عن بعد (OTel) عدّ ثانٍ، أستخدمه للتحقق فقط.",
+-  "usageEmptyTitle": "ما فيه تشغيلات محسوبة بعد.",
+-  "usageEmptyHint": "أرسل رسالة لأي بوت، وأنا أسجّل هنا كم قرأ وكتب وكم كلّف كل تشغيل، يومًا بيوم.",
+-  "usageLoading": "أعدّ التشغيلات…",
+-  "usageError": "ما قدرت أقرأ سجل الاستهلاك. جرّب بعد شوي.",
+-  "usageRetry": "جرّب مرة ثانية",
++  "usageCheckMatchHint": "توافق تكلفة OTel نتيجة التشغيل، بفارق لا يزيد على 2٪.",
++  "usageCheckMismatchHint": "تختلف تكلفة OTel عن نتيجة التشغيل بأكثر من 2٪، فيعرض الجدول أرقام النتيجة.",
++  "usageCheckResultOnlyHint": "أبلغت النتيجة وحدها عن الاستهلاك، ولم يصل من OTel ما نقارنها به.",
++  "usageCheckOtelOnlyHint": "انتهى التشغيل قبل أن تصل نتيجته، كأن توقفه أنت. هذه الأرقام من OTel.",
++  "usageLegendTitle": "كيف نتحقّق من كل تشغيل",
++  "usageLegendIntro": "تأتي أرقام كل تشغيل من نتيجته نفسها. أما قياس Claude Code عن بُعد (OTel) فعدّ ثانٍ نستخدمه للتحقق فقط.",
++  "usageEmptyTitle": "لا تشغيلات محسوبة بعد.",
++  "usageEmptyHint": "أرسل رسالة إلى أي بوت، وسنسجّل هنا ما قرأه كل تشغيل وما كتبه وكم كلّف، يومًا بيوم.",
++  "usageLoading": "نعدّ التشغيلات…",
++  "usageError": "تعذّرت قراءة سجل الاستهلاك. حاول بعد قليل.",
++  "usageRetry": "حاول مرة أخرى",
+   "usageTableRegion": "جدول التشغيلات",
+   "botsCount": "{count} من {max}",
+   "botsCountLabel": "{count} من {max} كواكب في سمائك",
+-  "botsNeedApp": "تُضاف البوتات من داخل تطبيق مجرة.",
+-  "botsFull": "سماؤك فيها 8 كواكب، وهذا أقصى ما تتّسع له. احذف بوتًا لتفسح مكانًا لغيره.",
++  "botsNeedApp": "أضف البوتات من داخل تطبيق مجرة.",
++  "botsFull": "في سمائك 8 كواكب، وهذا أقصى ما تتّسع له. احذف بوتًا لتفسح مكانًا لغيره.",
+   "botNew": "بوت جديد",
+   "botRowLabel": "{name}، {state}: تعديل",
+   "botChatWith": "محادثة جديدة مع {name}",
+@@ -313,19 +316,19 @@
+   "fieldCount": "{count} / {max}",
+   "botNameBlank": "اكتب له اسمًا أولًا.",
+   "botNameUnsafe": "في الاسم علامات اتجاه أو تحكّم مخفية. احذفها.",
+-  "botNameTaken": "عندك بوت اسمه «{name}». اختر اسمًا آخر.",
++  "botNameTaken": "لديك بوت اسمه «{name}». اختر اسمًا آخر.",
+   "botAvatarLabel": "الكوكب",
+-  "botAvatarHint": "لونه في مجرتك. الأسهم تتنقّل بين الكواكب.",
++  "botAvatarHint": "لونه في مجرتك. تنقّل بين الكواكب بالأسهم.",
+   "planetSky": "سماوي",
+   "planetOasis": "واحة",
+   "planetRose": "وردي",
+   "planetGold": "ذهبي",
+   "planetEmber": "جمري",
+   "botRoleLabel": "الدور",
+-  "botRoleHint": "ماذا يعمل وكيف. يقرأ هذا قبل كل رسالة.",
++  "botRoleHint": "ما يعمله وكيف. يقرؤه البوت قبل كل رسالة.",
+   "botModelLabel": "النموذج",
+   "botModelHint": "يعمل على Claude Code.",
+-  "modelDefault": "افتراضي Claude Code",
++  "modelDefault": "النموذج التلقائي في Claude Code",
+   "modelOpus": "Opus",
+   "modelSonnet": "Sonnet",
+   "modelHaiku": "Haiku",
+@@ -336,13 +339,13 @@
+   "approvalAskAlways": "اسألني كل مرة",
+   "approvalAskAlwaysHint": "يتوقّف قبل كل خطوة تلمس ملفاتك أو تطبيقاتك أو الإنترنت، وينتظرك.",
+   "approvalAskRisky": "اسألني في الخطوات الخطرة",
+-  "approvalAskRiskyHint": "القراءة والخطوات الصغيرة تمضي؛ الأوامر والكتابة خارج المجلدات المسموحة والدفع وكلمات المرور تنتظرك.",
++  "approvalAskRiskyHint": "تمضي القراءة والخطوات الصغيرة، أما الأوامر والكتابة خارج المجلدات المسموحة والدفع وكلمات المرور فتنتظرك.",
+   "approvalJustDo": "نفّذ مباشرة",
+-  "approvalJustDoHint": "القراءة وتغيير الملفات في مجلده وخطوات التطبيقات تمضي دون أن يسألك. أما الأوامر وكلمات المرور والمفاتيح وكل ما هو خارج مجلده، والخطوات الخطرة بعد أن يقرأ من الإنترنت، فتنتظرك.",
+-  "botJustDoWarning": "لن ينتظرك في أغلب الخطوات. اختر هذا فقط لبوت تأتمنه على ملفاتك وتطبيقاتك. زر «أوقف كل البوتات» يوقفه دائمًا.",
+-  "botBudgetLabel": "الميزانية اليومية",
+-  "botBudgetNoCap": "بلا حدّ",
+-  "botBudgetCap": "حدّ يومي",
++  "approvalJustDoHint": "تمضي القراءة وتغيير الملفات في مجلده وخطوات التطبيقات دون أن يسألك. أما الأوامر وكلمات المرور والمفاتيح وكل ما هو خارج مجلده، والخطوات الخطرة بعد أن يقرأ من الإنترنت، فتنتظرك.",
++  "botJustDoWarning": "لن ينتظرك في أغلب الخطوات، فلا تختره إلا لبوت تأتمنه على ملفاتك وتطبيقاتك. ويبقى زر «أوقف كل البوتات» قادرًا على إيقافه.",
++  "botBudgetLabel": "الحد اليومي",
++  "botBudgetNoCap": "بلا حد",
++  "botBudgetCap": "حد يومي",
+   "botBudgetAmount": "دولار أمريكي في اليوم",
+   "botBudgetHint": "من 0 إلى 1000.",
+   "botBudgetInvalid": "اكتب مبلغًا من 0 إلى 1000، مثل 2 أو 2.5.",
+@@ -354,128 +357,128 @@
+   "botCreate": "أنشئ البوت",
+   "botSave": "احفظ التغييرات",
+   "botCancel": "إلغاء",
+-  "botCreated": "أُنشئ «{name}». صار كوكبًا في سمائك.",
+-  "botSaved": "حُفظت تغييرات «{name}».",
+-  "botSaveError": "ما قدرت أحفظ البوت. تغييراتك ما زالت هنا؛ حاول مرة ثانية.",
+-  "botGone": "هذا البوت حُذف من مكان آخر. هذه قائمتك كما هي الآن.",
++  "botCreated": "أضفنا «{name}» كوكبًا جديدًا في سمائك.",
++  "botSaved": "حفظنا تغييرات «{name}».",
++  "botSaveError": "تعذّر حفظ البوت. تغييراتك ما زالت هنا، فحاول مرة أخرى.",
++  "botGone": "حُذف هذا البوت من مكان آخر. هذه قائمتك كما هي الآن.",
+   "botDelete": "احذف البوت",
+   "botDeleteTitle": "حذف «{name}»؟",
+-  "botDeleteBody": "إن كانت له محادثات فهي تبقى في قائمتك بكل رسائلها، ويُؤرشف بدل أن يُمحى. ويخرج من كل غرفة هو فيها، ويصير اسمه ومكانه في سمائك متاحين. لا تراجع بعد الحذف.",
++  "botDeleteBody": "إن كانت له محادثات فستبقى في قائمتك بكل رسائلها، ونؤرشفه بدل أن نمحوه. ويخرج من كل غرفة هو فيها، فيصبح اسمه ومكانه في سمائك متاحين. لا يمكن التراجع عن الحذف.",
+   "botDeleteKeep": "أبقِه",
+   "botDeleteConfirm": "احذفه",
+-  "botDeleted": "حُذف «{name}» من سمائك. محادثاته باقية في قائمتك.",
+-  "botRemoved": "حُذف «{name}» من سمائك.",
+-  "botDeleteError": "ما قدرت أحذف البوت. ما زال موجودًا؛ حاول مرة ثانية.",
+-  "botsListError": "ما قدرت أقرأ بوتاتك.",
++  "botDeleted": "حذفنا «{name}» من سمائك، ومحادثاته باقية في قائمتك.",
++  "botRemoved": "حذفنا «{name}» من سمائك.",
++  "botDeleteError": "تعذّر حذف البوت، فما زال موجودًا. حاول مرة أخرى.",
++  "botsListError": "تعذّر تحميل بوتاتك.",
+   "cmdNewBot": "بوت جديد",
+   "cmdNewBotAlt": "أضف كوكب أنشئ",
+-  "cmdEditBot": "تعديل {name}",
++  "cmdEditBot": "عدّل {name}",
+   "roomNew": "غرفة جديدة",
+   "roomRowLabel": "{name}، غرفة: تعديل",
+   "roomChatIn": "محادثة جديدة في {name}",
+-  "roomsEmpty": "ما عندك غرف بعد. في الغرفة يرد عليك أكثر من بوت في محادثة واحدة.",
+-  "roomCreated": "أُنشئت «{name}». صارت كوكبة في سمائك.",
+-  "roomSaved": "حُفظت تغييرات «{name}».",
+-  "roomDeleted": "حُذفت «{name}» من سمائك. محادثاتها باقية في قائمتك وما زالت تشتغل.",
+-  "roomRemoved": "حُذفت «{name}» من سمائك.",
+-  "roomGone": "هذه الغرفة حُذفت من مكان آخر. هذه قائمتك كما هي الآن.",
++  "roomsEmpty": "لا غرف بعد. في الغرفة يرد عليك أكثر من بوت في محادثة واحدة.",
++  "roomCreated": "أضفنا «{name}» كوكبةً جديدة في سمائك.",
++  "roomSaved": "حفظنا تغييرات «{name}».",
++  "roomDeleted": "حذفنا «{name}» من سمائك. محادثاتها باقية في قائمتك وما زالت تعمل.",
++  "roomRemoved": "حذفنا «{name}» من سمائك.",
++  "roomGone": "حُذفت هذه الغرفة من مكان آخر. هذه قائمتك كما هي الآن.",
+   "roomEditorNew": "ارسم كوكبة جديدة",
+   "roomEditorEdit": "تعديل {name}",
+   "roomPreviewUnnamed": "كوكبة بلا اسم",
+-  "roomSkyEmpty": "ما اخترت كواكب بعد. اختر البوتات تحت.",
++  "roomSkyEmpty": "لم تختر كواكب بعد. اختر البوتات في الأسفل.",
+   "roomSkyLabel": "{count} من بوتاتك، والقائد {lead}.",
+-  "roomNeedsBots": "الغرفة تتكوّن من بوتاتك. أضف بوتًا أولًا، وبعدين ارجع وارسم الغرفة.",
++  "roomNeedsBots": "تتكوّن الغرفة من بوتاتك. أضف بوتًا أولًا، ثم عد لترسم الغرفة.",
+   "roomNameLabel": "الاسم",
+   "roomNameHint": "حتى 60 حرفًا، بالعربية أو الإنجليزية.",
+   "roomNameBlank": "سمِّ الغرفة أولًا.",
+   "roomNameUnsafe": "في الاسم علامات اتجاه أو تحكّم مخفية. احذفها.",
+   "roomNoMembers": "اختر بوتًا واحدًا على الأقل للغرفة.",
+   "roomMembersLabel": "الأعضاء",
+-  "roomMembersHint": "كل عضو يرد لما تكتب @ واسمه.",
++  "roomMembersHint": "يرد كل عضو إذا كتبت @ واسمه.",
+   "roomLeadLabel": "القائد",
+-  "roomLeadHint": "الرسالة اللي ما فيها @اسم تروح للقائد.",
+-  "roomLeadNeedsMembers": "اختر الأعضاء أولًا؛ القائد واحد منهم.",
++  "roomLeadHint": "الرسالة الخالية من @اسم تذهب إلى القائد.",
++  "roomLeadNeedsMembers": "اختر الأعضاء أولًا، فالقائد واحد منهم.",
+   "roomCapLabel": "الحد اليومي للغرفة",
+-  "roomCapHint": "من 0 إلى 1000. يحسب صرف كل البوتات في هالغرفة اليوم؛ عند الحد توقف الغرفة عن الرد لين منتصف الليل.",
++  "roomCapHint": "من 0 إلى 1000. يُحسب فيه صرف كل البوتات في هذه الغرفة اليوم، وإذا بلغته الغرفة توقّفت عن الرد حتى منتصف الليل.",
+   "roomCapInvalid": "اكتب مبلغًا من 0 إلى 1000، مثل 2 أو 2.5.",
+-  "roomLeadNotMember": "لازم يكون القائد من أعضاء الغرفة. اختر القائد من جديد بين الأعضاء.",
+-  "roomSaveError": "ما قدرت أحفظ الغرفة. تغييراتك ما زالت هنا؛ حاول مرة ثانية.",
++  "roomLeadNotMember": "يجب أن يكون القائد من أعضاء الغرفة. اختره من جديد بين الأعضاء.",
++  "roomSaveError": "تعذّر حفظ الغرفة. تغييراتك ما زالت هنا، فحاول مرة أخرى.",
+   "roomCreate": "أنشئ الغرفة",
+   "roomDelete": "احذف الغرفة",
+   "roomDeleteTitle": "حذف «{name}»؟",
+-  "roomDeleteBody": "إن كانت لها محادثات فهي تبقى في قائمتك بكل رسائلها وتظل تشتغل، وتُؤرشف الغرفة بدل أن تُمحى. بوتاتها تبقى في سمائك. لا تراجع بعد الحذف.",
++  "roomDeleteBody": "إن كانت لها محادثات فستبقى في قائمتك بكل رسائلها وتظل تعمل، ونؤرشف الغرفة بدل أن نمحوها. وتبقى بوتاتها في سمائك. لا يمكن التراجع عن الحذف.",
+   "roomDeleteKeep": "أبقِها",
+   "roomDeleteConfirm": "احذفها",
+-  "roomDeleteError": "ما قدرت أحذف الغرفة. هي باقية هنا؛ حاول مرة ثانية.",
++  "roomDeleteError": "تعذّر حذف الغرفة، فما زالت هنا. حاول مرة أخرى.",
+   "roomSpeakerGone": "بوت محذوف",
+-  "roomHeadMembers": "الأعضاء: {names}. والقائد {lead}.",
+-  "roomComposerHint": "الرسالة اللي ما فيها @اسم تروح لـ{name}. اكتب @ عشان تختار عضوًا.",
++  "roomHeadMembers": "الأعضاء: {names}، والقائد {lead}.",
++  "roomComposerHint": "الرسالة الخالية من @اسم تذهب إلى {name}. اكتب @ لتختار عضوًا.",
+   "roomMentionList": "أعضاء الغرفة",
+   "roomMentionCount": "المطابقون: {count}. الأسهم للاختيار، وEnter للإدراج.",
+-  "roomMentionNone": "ما فيه عضو بهذا الاسم.",
++  "roomMentionNone": "لا عضو بهذا الاسم.",
+   "roomMentionLead": "القائد",
+-  "roomTurnNow": "{name} يرد الحين…",
++  "roomTurnNow": "{name} يرد الآن…",
+   "roomTurnNext": "بعده: {names}.",
+   "roomTurnsTitle": "الأدوار",
+-  "roomTurnAnswering": "يرد الحين",
++  "roomTurnAnswering": "يرد الآن",
+   "roomTurnQueued": "ينتظرون دورهم",
+-  "roomEmpty": "ما بقى في هذه الغرفة أي بوت، فما فيه أحد يرد. رسالتك باقية في المربع. أضف بوتًا للغرفة من إعداداتها في الشريط.",
+-  "budgetReachedBeforeRoom": "«{name}» وصل حد اليوم ({cap})، فما أرسلت رسالتك لأحد في الغرفة. رسالتك باقية في المربع. الحد يتجدد منتصف الليل. لو تبي تكمل اليوم، ارفع الحد اليومي لـ«{name}»، أو لا تذكره في هذه الرسالة.",
+-  "budgetReachedDuringRoom": "وقّفت «{name}» هنا: وصل حد اليوم ({cap}). اللي كتبه باقي فوق، والباقين يردون عادي. الحد يتجدد منتصف الليل.",
++  "roomEmpty": "لم يبقَ في هذه الغرفة أي بوت يرد. رسالتك باقية في المربع. أضف بوتًا إلى الغرفة من إعداداتها في الشريط.",
++  "budgetReachedBeforeRoom": "بلغ «{name}» حده اليومي ({cap})، فلم نرسل رسالتك إلى أحد في الغرفة، وهي باقية في المربع. يتجدد الحد منتصف الليل. لتكمل اليوم، ارفع الحد اليومي لـ«{name}»، أو لا تذكره في هذه الرسالة.",
++  "budgetReachedDuringRoom": "أوقفنا «{name}» هنا لأنه بلغ حده اليومي ({cap}). ما كتبه باقٍ في الأعلى، والبقية يردون كالمعتاد. يتجدد الحد منتصف الليل.",
+   "cmdNewRoom": "غرفة جديدة",
+   "cmdNewRoomAlt": "أضف أنشئ كوكبة",
+-  "cmdEditRoom": "تعديل {name}",
++  "cmdEditRoom": "عدّل {name}",
+   "onbLabel": "أهلًا بك في مجرة",
+   "onbProgress": "الخطوة {n} من {total}",
+   "onbSkip": "تخطَّ الترحيب",
+-  "onbSkipAsk": "تتخطى الترحيب؟ تقدر تفتحه مرة ثانية من لوحة الأوامر (Ctrl+K): اعرض الترحيب مرة ثانية.",
++  "onbSkipAsk": "تتخطّى الترحيب؟ يمكنك فتحه مرة أخرى من لوحة الأوامر (Ctrl+K) بالأمر «اعرض الترحيب مرة أخرى».",
+   "onbSkipYes": "تخطَّه",
+-  "onbSkipNo": "كمّل",
++  "onbSkipNo": "تابع",
+   "onbBack": "رجوع",
+   "onbNext": "التالي",
+   "onbMeetTitle": "سهيل يدلّك على الطريق",
+-  "onbMeetBody": "أهل الجزيرة كانوا يهتدون في الليل بسهيل، النجم اللامع في الجنوب. هنا أنت الشمس، وبوتاتك كواكب تدور حولك، وسهيل يقول لك بوضوح وش يسوون.",
+-  "onbMeetPlan": "ثلاث خطوات قصيرة: اربط المحرك، تعرّف على فريقك، واكتب أول رسالة.",
++  "onbMeetBody": "كان أهل الجزيرة يهتدون في الليل بسهيل، النجم اللامع في الجنوب. هنا أنت الشمس، وبوتاتك كواكب تدور حولك، وسهيل يخبرك بوضوح بما تعمله.",
++  "onbMeetPlan": "ثلاث خطوات قصيرة: اربط المحرك، وتعرّف على فريقك، واكتب أول رسالة.",
+   "onbStart": "ابدأ",
+   "onbEngineTitle": "اربط المحرك",
+-  "onbEngineBody": "مجرة تشتغل على حسابك أنت في Claude Code. تسجّل دخولك داخل Claude Code نفسه، ومجرة ما تطلب منك كلمة مرور ولا رمز.",
+-  "onbEngineReady": "تم الربط. بوتاتك بتستخدم {engine}.",
+-  "onbEngineLater": "تقدر تكمّل هذا بعدين. بطاقة الربط تبقى في الشاشة الرئيسية لين يجهز المحرك.",
++  "onbEngineBody": "تعمل مجرة بحسابك أنت في Claude Code. تسجّل الدخول داخل Claude Code نفسه، ولا تطلب منك مجرة كلمة مرور ولا رمزًا.",
++  "onbEngineReady": "اكتمل الربط، وستعمل بوتاتك على {engine}.",
++  "onbEngineLater": "يمكنك إكمال هذا لاحقًا، فبطاقة الربط تبقى في الشاشة الرئيسية حتى يجهز المحرك.",
+   "onbTeamTitle": "فريقك",
+-  "onbTeamBody": "سهيل جهّز لك فريق بداية. كل بوت كوكب يدور حولك، والغرفة اللي تجمعهم كوكبة. سمّهم بأسماء تناسبك، أو خلّها مثل ما هي.",
++  "onbTeamBody": "جهّز لك سهيل فريق بداية. كل بوت كوكب يدور حولك، والغرفة التي تجمعهم كوكبة. سمّهم بما يناسبك، أو أبقِ أسماءهم كما هي.",
+   "onbTeamList": "بوتاتك",
+   "onbTeamRoom": "الغرفة:",
+   "onbRename": "غيّر الاسم",
+-  "onbRenameBot": "غيّر الاسم: {name}",
+-  "onbTeamLoading": "أدوّر على فريقك…",
+-  "onbTeamEmpty": "ما عندك بوتات بعد. تقدر تضيف بوت من شريط المجرة بزر «بوت جديد».",
+-  "onbPrivacyTitle": "وش يبقى على جهازك",
+-  "onbPrivacy": "محادثاتك وبوتاتك وذاكرتك تبقى على هذا الجهاز. رسائلك تروح بس للمحرك اللي ربطته. مجرة ما لها حساب وما ترسل بيانات استخدام.",
+-  "onbMemory": "تقدر تشوف وش تتذكر مجرة عنك، وتمسح أي شي منه، من الشمس أعلى الشريط.",
+-  "onbOpenMemory": "شوف وش تتذكر",
+-  "onbMessageTitle": "أول رسالة",
+-  "onbMessageBody": "قل وش تبي ينسوّى، بكلامك. هذي وحدة تبدأ فيها:",
+-  "onbStarter": "رتب ملفات التنزيلات وارسل لي ملخص",
+-  "onbMessageHint": "ما يُرسل شي لين تضغط أرسل، والخطوات اللي فيها خطر تنتظر موافقتك.",
++  "onbRenameBot": "غيّر اسم {name}",
++  "onbTeamLoading": "نبحث عن فريقك…",
++  "onbTeamEmpty": "لا بوتات بعد. أضف بوتًا من شريط المجرة بزر «بوت جديد».",
++  "onbPrivacyTitle": "ما يبقى على جهازك",
++  "onbPrivacy": "تبقى محادثاتك وبوتاتك وذاكرتك على هذا الجهاز، ولا تذهب رسائلك إلا إلى المحرك الذي ربطته. ليس لمجرة حساب، ولا ترسل بيانات استخدام.",
++  "onbMemory": "من الشمس أعلى الشريط، ترى ما تتذكره مجرة عنك وتنسى منه ما تشاء.",
++  "onbOpenMemory": "اعرض ما تتذكره",
++  "onbMessageTitle": "رسالتك الأولى",
++  "onbMessageBody": "اكتب ما تريد إنجازه بكلماتك. وهذه رسالة تبدأ بها:",
++  "onbStarter": "رتّب ملفات مجلد التنزيلات، وأرسل لي ملخصًا.",
++  "onbMessageHint": "لا يُرسل شيء حتى تضغط «أرسل»، والخطوات الخطرة تنتظر موافقتك.",
+   "onbFinish": "ابدأ الكتابة",
+-  "cmdOnboarding": "اعرض الترحيب مرة ثانية",
++  "cmdOnboarding": "اعرض الترحيب مرة أخرى",
+   "cmdOnboardingAlt": "ترحيب جولة بداية تعريف",
+   "routinesNav": "المهام المجدولة",
+-  "routineNew": "مهمة جديدة",
+-  "routinesEmpty": "ما عندك مهام مجدولة بعد. المهمة المجدولة ترسل رسالة لبوت أو غرفة في الوقت اللي تحدده، مثل ملخص كل صباح.",
++  "routineNew": "مهمة مجدولة جديدة",
++  "routinesEmpty": "لا مهام مجدولة بعد. ترسل المهمة المجدولة رسالة إلى بوت أو غرفة في الوقت الذي تحدده، مثل ملخص كل صباح.",
+   "routineRowLabel": "{name}، مهمة مجدولة: تعديل",
+-  "routinePaused": "موقّفة",
+-  "routineNoNextRun": "ما لها موعد جاي",
+-  "routineTargetMissing": "بوتها أو غرفتها انحذفت",
++  "routinePaused": "متوقّفة",
++  "routineNoNextRun": "لا موعد قادم",
++  "routineTargetMissing": "حُذف بوتها أو غرفتها",
+   "routineTargetWord": "إلى:",
+-  "routineNextWord": "الموعد الجاي:",
+-  "routineLastFailed": "آخر مرة ما اكتملت",
++  "routineNextWord": "الموعد القادم:",
++  "routineLastFailed": "لم تكتمل آخر مرة",
+   "routineLastMissed": "فاتها موعد",
+-  "routineLastCapped": "وقّفها حد الصرف",
+-  "routineCreated": "أُنشئت «{name}». صارت مذنّبًا يدور في سمائك.",
+-  "routineSaved": "حُفظت تغييرات «{name}».",
+-  "routineDeleted": "حُذفت «{name}». محادثاتها باقية في قائمتك.",
+-  "routineGone": "هذه المهمة حُذفت من مكان آخر. هذه قائمتك كما هي الآن.",
++  "routineLastCapped": "أوقفها حد الصرف",
++  "routineCreated": "أطلقنا «{name}» مذنّبًا يدور في سمائك.",
++  "routineSaved": "حفظنا تغييرات «{name}».",
++  "routineDeleted": "حذفنا «{name}»، ومحادثاتها باقية في قائمتك.",
++  "routineGone": "حُذفت هذه المهمة من مكان آخر. هذه قائمتك كما هي الآن.",
+   "routineInMinutesOne": "بعد دقيقة",
+   "routineInMinutesTwo": "بعد دقيقتين",
+   "routineInMinutesFew": "بعد {n} دقائق",
+@@ -497,7 +500,7 @@
+   "routineWhenYesterday": "أمس الساعة {time}",
+   "routineWhenWeekday": "يوم {day} الساعة {time}",
+   "routineWhenDate": "{date} الساعة {time}",
+-  "routineOnce": "مرة وحدة، {when}",
++  "routineOnce": "مرة واحدة، {when}",
+   "routineCron": "حسب جدول cron: {expr}",
+   "routineEveryDay": "كل يوم الساعة {time}",
+   "routineEveryWorkdaySunThu": "كل يوم عمل (من الأحد إلى الخميس) الساعة {time}",
+@@ -507,107 +510,107 @@
+   "routineNameBlank": "سمِّ المهمة أولًا.",
+   "routineNameUnsafe": "في الاسم علامات اتجاه أو تحكّم مخفية. احذفها.",
+   "routineNoTarget": "اختر بوتًا أو غرفة ترسل لها المهمة.",
+-  "routinePromptBlank": "اكتب الرسالة اللي تنرسل كل مرة.",
+-  "routineScheduleMissing": "اكتب متى تشتغل، بجملة وحدة.",
+-  "routineScheduleNotUnderstood": "ما فهمت هالموعد. جرّب صيغة مثل هذي:",
+-  "routineScheduleOutOfRange": "فهمت الموعد، بس ما يمشي: يمكن الوقت فات، أو الفاصل أقل من 5 دقائق، أو الساعة غلط.",
+-  "routineCronInvalid": "هذا مو جدول cron صحيح. اكتب 5 حقول، مثل 0 9 * * *.",
++  "routinePromptBlank": "اكتب الرسالة التي تُرسل كل مرة.",
++  "routineScheduleMissing": "اكتب متى تعمل، في جملة واحدة.",
++  "routineScheduleNotUnderstood": "لم نفهم هذا الموعد. جرّب صيغة مثل هذه:",
++  "routineScheduleOutOfRange": "فهمنا الموعد، لكنه لا يصلح: ربما فات وقته، أو الفاصل أقل من 5 دقائق، أو الساعة غير صحيحة.",
++  "routineCronInvalid": "هذا ليس جدول cron صحيحًا. اكتب 5 حقول، مثل 0 9 * * *.",
+   "routineMinutesInvalid": "اكتب عدد دقائق من 5 إلى 44640، مثل 30.",
+   "routineCapInvalid": "اكتب مبلغًا من 0 إلى 1000، مثل 2 أو 2.5.",
+-  "routineTargetGone": "البوت أو الغرفة اللي اخترتها انحذفت. اختر غيرها.",
+-  "routineLimit": "عندك 50 مهمة مجدولة، وهذا الحد. احذف وحدة ما تحتاجها وبعدين أضف الجديدة.",
+-  "routineSaveError": "ما قدرت أحفظ المهمة. تغييراتك ما زالت هنا؛ حاول مرة ثانية.",
+-  "routineRunStarted": "بدأت الحين. بتلقاها في محادثتها، وبيوصلك تنبيه لما تخلص.",
+-  "routineRunBusy": "هي شغّالة الحين. انتظر لين تخلص وبعدين شغّلها مرة ثانية.",
+-  "routineRunBudget": "البوت وصل ميزانيته اليومية، فما اشتغلت. الميزانية تتجدد منتصف الليل.",
+-  "routineRunRoomCap": "الغرفة وصلت حدها اليومي، فما اشتغلت. الحد يتجدد منتصف الليل.",
+-  "routineRunCap": "المهمة وصلت حدها اليومي، فما اشتغلت. الحد يتجدد منتصف الليل، أو ارفعه من «متقدم».",
+-  "routineRunRoomEmpty": "ما بقى في الغرفة أي بوت يرد. أضف بوتًا للغرفة أولًا.",
+-  "routineRunError": "ما قدرت أشغّلها الحين. حاول مرة ثانية.",
+-  "routineDeleteError": "ما قدرت أحذف المهمة. هي باقية هنا؛ حاول مرة ثانية.",
++  "routineTargetGone": "حُذف البوت أو الغرفة التي اخترتها. اختر غيرها.",
++  "routineLimit": "لديك 50 مهمة مجدولة، وهذا أقصى عدد. احذف مهمة لا تحتاجها، ثم أضف الجديدة.",
++  "routineSaveError": "تعذّر حفظ المهمة. تغييراتك ما زالت هنا، فحاول مرة أخرى.",
++  "routineRunStarted": "بدأت الآن. ستجدها في محادثتها، ويصلك تنبيه عندما تنتهي.",
++  "routineRunBusy": "تعمل الآن. انتظر حتى تنتهي، ثم شغّلها مرة أخرى.",
++  "routineRunBudget": "بلغ البوت حده اليومي، فلم تعمل. يتجدد الحد منتصف الليل.",
++  "routineRunRoomCap": "بلغت الغرفة حدها اليومي، فلم تعمل. يتجدد الحد منتصف الليل.",
++  "routineRunCap": "بلغت المهمة حدها اليومي، فلم تعمل. يتجدد الحد منتصف الليل، أو ارفعه من «متقدم».",
++  "routineRunRoomEmpty": "لم يبقَ في الغرفة أي بوت يرد. أضف بوتًا إلى الغرفة أولًا.",
++  "routineRunError": "تعذّر تشغيلها الآن. حاول مرة أخرى.",
++  "routineDeleteError": "تعذّر حذف المهمة، فما زالت هنا. حاول مرة أخرى.",
+   "routineEditorNew": "أطلق مذنّبًا جديدًا",
+   "routineEditorEdit": "تعديل {name}",
+   "routinePreviewUnnamed": "مهمة بلا اسم",
+-  "routineNoTimeYet": "بدون موعد بعد",
+-  "routineNeedsTarget": "المهمة ترسل رسالتها لبوت أو غرفة. أضف بوتًا أولًا، وبعدين ارجع.",
++  "routineNoTimeYet": "لا موعد بعد",
++  "routineNeedsTarget": "ترسل المهمة رسالتها إلى بوت أو غرفة. أضف بوتًا أولًا، ثم عد إلى هنا.",
+   "routineNameLabel": "الاسم",
+   "routineNameHint": "حتى 60 حرفًا، مثل «ملخص الصباح».",
+-  "routineTargetLabel": "لمين ترسل",
+-  "routineTargetHint": "بوت واحد، أو غرفة يرد فيها قائدها أو اللي تذكره بـ@.",
++  "routineTargetLabel": "إلى من تُرسل",
++  "routineTargetHint": "بوت واحد، أو غرفة يرد فيها قائدها أو من تذكره بـ@.",
+   "routinePromptLabel": "الرسالة",
+-  "routinePromptHint": "تنرسل كما هي كل مرة، كأنك كتبتها بنفسك.",
+-  "routineScheduleLabel": "متى تشتغل",
+-  "routineScheduleHint": "جملة وحدة بالعربي أو الإنجليزي، مثل «كل يوم الساعة 9 الصبح».",
+-  "routineScheduleKeepHint": "خلّه فاضي عشان يبقى الموعد الحالي، أو اكتب جملة جديدة.",
+-  "routineDirectCron": "الموعد مكتوب بجدول cron تحت في «متقدم».",
+-  "routineDirectInterval": "الموعد كل كم دقيقة، تحت في «متقدم».",
+-  "routineUseSentence": "اكتبه بجملة بدلًا من كذا",
+-  "routineExamplesLabel": "أمثلة تقدر تختارها",
+-  "routineReading": "أقرأ الموعد…",
+-  "routineUnderstood": "فهمت:",
+-  "routineNextRuns": "المواعيد الجاية",
+-  "routineNoRunAhead": "ما فيه موعد جاي؛ الوقت فات.",
+-  "routineHonest": "المهام تشتغل بس والجهاز شغّال ومجرة مفتوحة.",
+-  "routineHonestCatchUp": "لو فات موعد وهو مطفي، تشتغل مرة وحدة لما ترجع.",
+-  "routineHonestSkip": "لو فات موعد وهو مطفي، يتخطّاه وينتظر الموعد اللي بعده.",
+-  "routineEnabledLabel": "شغّالة",
+-  "routineEnabledOn": "تشتغل في مواعيدها.",
+-  "routineEnabledOff": "موقّفة: ما تشتغل لين تفعّلها.",
++  "routinePromptHint": "تُرسل كما هي كل مرة، كأنك كتبتها بنفسك.",
++  "routineScheduleLabel": "متى تعمل",
++  "routineScheduleHint": "جملة واحدة بالعربية أو الإنجليزية، مثل «كل يوم الساعة 9 صباحًا».",
++  "routineScheduleKeepHint": "اتركه فارغًا ليبقى الموعد الحالي، أو اكتب جملة جديدة.",
++  "routineDirectCron": "الموعد مكتوب بجدول cron في «متقدم» بالأسفل.",
++  "routineDirectInterval": "الموعد بالدقائق في «متقدم» بالأسفل.",
++  "routineUseSentence": "اكتبه بجملة بدلًا من ذلك",
++  "routineExamplesLabel": "أمثلة جاهزة",
++  "routineReading": "نقرأ الموعد…",
++  "routineUnderstood": "فهمنا:",
++  "routineNextRuns": "المواعيد القادمة",
++  "routineNoRunAhead": "لا موعد قادم، فقد فات الوقت.",
++  "routineHonest": "لا تعمل المهام المجدولة إلا والجهاز يعمل ومجرة مفتوحة.",
++  "routineHonestCatchUp": "إن فات موعد والجهاز مطفأ، تعمل مرة واحدة عند عودتك.",
++  "routineHonestSkip": "إن فات موعد والجهاز مطفأ، تتخطّاه وتنتظر الموعد التالي.",
++  "routineEnabledLabel": "مفعّلة",
++  "routineEnabledOn": "تعمل في مواعيدها.",
++  "routineEnabledOff": "متوقّفة: لن تعمل حتى تفعّلها.",
+   "routineAdvanced": "متقدم",
+-  "routineModeLabel": "اكتب الموعد كـ",
++  "routineModeLabel": "اكتب الموعد بصيغة",
+   "routineModeSentence": "جملة",
+   "routineModeCron": "جدول cron",
+-  "routineModeInterval": "كل كم دقيقة",
++  "routineModeInterval": "كل عدد من الدقائق",
+   "routineCronLabel": "جدول cron (5 حقول)",
+-  "routineCronHint": "دقيقة، ساعة، يوم الشهر، الشهر، يوم الأسبوع. يُقرأ بالمنطقة الزمنية تحت.",
++  "routineCronHint": "الدقيقة، الساعة، يوم الشهر، الشهر، يوم الأسبوع. يُقرأ بالمنطقة الزمنية بالأسفل.",
+   "routineMinutesLabel": "كل كم دقيقة",
+-  "routineMinutesHint": "من 5 إلى 44640 (31 يوم).",
++  "routineMinutesHint": "من 5 إلى 44640 (31 يومًا).",
+   "routineZoneLabel": "المنطقة الزمنية",
+   "routineWorkWeekLabel": "أيام العمل",
+-  "routineWorkWeekHint": "لما تكتب «كل يوم عمل».",
+-  "routineWorkWeekSunThu": "الأحد إلى الخميس",
+-  "routineWorkWeekMonFri": "الاثنين إلى الجمعة",
+-  "routineCatchUpLabel": "لو فات موعد",
+-  "routineCatchUpOnce": "شغّلها مرة وحدة",
+-  "routineCatchUpOnceHint": "لما ترجع للجهاز تشتغل مرة وحدة بس، حتى لو فاتت أكثر من مرة.",
+-  "routineCatchUpSkip": "تخطّاه",
+-  "routineCatchUpSkipHint": "ما تشتغل عن اللي فات؛ تنتظر موعدها الجاي.",
+-  "routineThreadLabel": "وين تنكتب الردود",
++  "routineWorkWeekHint": "إذا كتبت «كل يوم عمل».",
++  "routineWorkWeekSunThu": "من الأحد إلى الخميس",
++  "routineWorkWeekMonFri": "من الاثنين إلى الجمعة",
++  "routineCatchUpLabel": "إن فات موعد",
++  "routineCatchUpOnce": "شغّلها مرة واحدة",
++  "routineCatchUpOnceHint": "عند عودتك إلى الجهاز تعمل مرة واحدة فقط، حتى لو فاتها أكثر من موعد.",
++  "routineCatchUpSkip": "تخطَّه",
++  "routineCatchUpSkipHint": "لا تعمل عمّا فات، وتنتظر موعدها التالي.",
++  "routineThreadLabel": "أين تُكتب الردود",
+   "routineThreadSame": "نفس المحادثة كل مرة",
+-  "routineThreadSameHint": "كل الردود تتجمع في محادثة وحدة.",
++  "routineThreadSameHint": "تتجمع كل الردود في محادثة واحدة.",
+   "routineThreadNew": "محادثة جديدة كل مرة",
+-  "routineThreadNewHint": "كل مرة تبدأ محادثة جديدة في قائمتك.",
++  "routineThreadNewHint": "تبدأ كل مرة محادثة جديدة في قائمتك.",
+   "routineCapLabel": "الحد اليومي للمهمة",
+-  "routineCapHint": "من 0 إلى 1000. يحسب صرف هالمهمة اليوم؛ عند الحد توقف لين منتصف الليل.",
++  "routineCapHint": "من 0 إلى 1000. يُحسب فيه صرف هذه المهمة اليوم، وإذا بلغته توقّفت حتى منتصف الليل.",
+   "routineCreate": "أنشئ المهمة",
+-  "routineRunNow": "شغّلها الحين",
++  "routineRunNow": "شغّلها الآن",
+   "routineDelete": "احذف المهمة",
+   "routineDeleteTitle": "حذف «{name}»؟",
+-  "routineDeleteBody": "ما راح تشتغل بعدها. محادثاتها تبقى في قائمتك بكل رسائلها. لا تراجع بعد الحذف.",
++  "routineDeleteBody": "لن تعمل بعد الحذف، وتبقى محادثاتها في قائمتك بكل رسائلها. لا يمكن التراجع عن الحذف.",
+   "routineDeleteKeep": "أبقِها",
+   "routineDeleteConfirm": "احذفها",
+   "routineNoticesLabel": "تنبيهات المهام المجدولة",
+-  "routineFiredRunning": "«{name}» شغّالة الحين.",
+-  "routineFiredCatchUp": "«{name}» شغّالة الحين تعوّض موعدًا فات.",
+-  "routineFiredDone": "«{name}» اشتغلت وخلصت.",
+-  "routineFiredDoneCatchUp": "«{name}» اشتغلت وعوّضت الموعد اللي فات.",
+-  "routineFiredError": "«{name}» ما اكتملت: صار خطأ في تشغيلها.",
+-  "routineFiredCancelled": "«{name}» وقفت قبل ما تخلص.",
+-  "routineFiredRefused": "«{name}» ما اشتغلت.",
+-  "routineFiredSkipped": "«{name}» تخطّت هالمرة.",
+-  "routineFiredMissed": "«{name}» فاتها موعد والجهاز مطفي أو نايم، وهي مضبوطة تتخطّى اللي فات.",
+-  "routineFiredCap": "وصلت حدها اليومي. الحد يتجدد منتصف الليل.",
+-  "routineFiredBudget": "البوت وصل ميزانيته اليومية. تتجدد منتصف الليل.",
+-  "routineFiredRoomCap": "الغرفة وصلت حدها اليومي. يتجدد منتصف الليل.",
+-  "routineFiredLimit": "وصلت حد صرف. يتجدد منتصف الليل.",
+-  "routineFiredBusy": "مرتها اللي قبل أو رد ثاني كان لسه شغّال.",
+-  "routineFiredRoomEmpty": "ما بقى في غرفتها أي بوت يرد.",
+-  "routineFiredTargetGone": "بوتها أو غرفتها انحذفت. اختر لها هدفًا جديدًا من الشريط.",
++  "routineFiredRunning": "«{name}» تعمل الآن.",
++  "routineFiredCatchUp": "«{name}» تعمل الآن لتعوّض موعدًا فات.",
++  "routineFiredDone": "اكتملت «{name}».",
++  "routineFiredDoneCatchUp": "اكتملت «{name}» وعوّضت الموعد الذي فات.",
++  "routineFiredError": "لم تكتمل «{name}»: حدث خطأ في تشغيلها.",
++  "routineFiredCancelled": "توقّفت «{name}» قبل أن تنتهي.",
++  "routineFiredRefused": "لم تعمل «{name}».",
++  "routineFiredSkipped": "تخطّت «{name}» هذه المرة.",
++  "routineFiredMissed": "فات «{name}» موعدٌ والجهاز مطفأ أو نائم، وهي مضبوطة على تخطّي ما فات.",
++  "routineFiredCap": "بلغت حدها اليومي. يتجدد الحد منتصف الليل.",
++  "routineFiredBudget": "بلغ بوتها حده اليومي. يتجدد الحد منتصف الليل.",
++  "routineFiredRoomCap": "بلغت غرفتها حدها اليومي. يتجدد الحد منتصف الليل.",
++  "routineFiredLimit": "بلغت حد الصرف. يتجدد الحد منتصف الليل.",
++  "routineFiredBusy": "كانت مرتها السابقة أو رد آخر ما زال يعمل.",
++  "routineFiredRoomEmpty": "لم يبقَ في غرفتها أي بوت يرد.",
++  "routineFiredTargetGone": "حُذف بوتها أو غرفتها. اختر لها وجهة جديدة من الشريط.",
+   "routineFiredOpen": "افتحها",
+   "routineFiredOpenLabel": "افتح محادثة {name}",
+-  "routineFiredDismiss": "تمام",
++  "routineFiredDismiss": "إخفاء",
+   "routineFiredDismissLabel": "أخفِ تنبيه {name}",
+   "cmdNewRoutine": "مهمة مجدولة جديدة",
+   "cmdNewRoutineAlt": "أضف جدول موعد تكرار مذنب",
+-  "cmdEditRoutine": "تعديل {name}"
++  "cmdEditRoutine": "عدّل {name}"
+ }
+diff --git a/apps/desktop/renderer/src/i18n/en.json b/apps/desktop/renderer/src/i18n/en.json
+index 5a27d31..942676f 100644
+--- a/apps/desktop/renderer/src/i18n/en.json
++++ b/apps/desktop/renderer/src/i18n/en.json
+@@ -152,6 +152,9 @@
+   "chipsLabel": "About this reply",
+   "chipTokens": "{n} tokens",
+   "chipTokenOne": "{n} token",
++  "chipTokenTwo": "{n} tokens",
++  "chipTokensFew": "{n} tokens",
++  "chipTokensMany": "{n} tokens",
+   "chipTokensLabel": "Tokens",
+   "chipCostLabel": "Cost",
+   "chipTimeLabel": "Reply time",
+diff --git a/apps/desktop/renderer/src/i18n/plural.ts b/apps/desktop/renderer/src/i18n/plural.ts
+new file mode 100644
+index 0000000..6422962
+--- /dev/null
++++ b/apps/desktop/renderer/src/i18n/plural.ts
+@@ -0,0 +1,35 @@
++import type { MessageKey } from './index';
++import type { Locale } from './locales';
++
++/**
++ * Message keys for one counted phrase (docs/ARABIC.md §4). Arabic needs five forms: one (1),
++ * two (2), few (3-10), many (11-99) and other (100+, 0). `other` is required; a missing form
++ * falls back to it. English only ever picks `one` or `other`, so its catalogue repeats the
++ * plural text under the extra keys.
++ */
++export interface PluralKeys {
++  readonly one?: MessageKey;
++  readonly two?: MessageKey;
++  readonly few?: MessageKey;
++  readonly many?: MessageKey;
++  readonly other: MessageKey;
++}
++
++const RULES: Readonly<Record<Locale, Intl.PluralRules>> = {
++  ar: new Intl.PluralRules('ar'),
++  en: new Intl.PluralRules('en'),
++};
++
++/** The key whose text agrees with `n` in `locale`. */
++export function pluralKey(locale: Locale, n: number, keys: PluralKeys): MessageKey {
++  const category = RULES[locale].select(n);
++  switch (category) {
++    case 'one':
++    case 'two':
++    case 'few':
++    case 'many':
++      return keys[category] ?? keys.other;
++    default:
++      return keys.other;
++  }
++}
+diff --git a/apps/desktop/renderer/src/routines/RoutineEditor.tsx b/apps/desktop/renderer/src/routines/RoutineEditor.tsx
+index 4ce0a2a..f27519c 100644
+--- a/apps/desktop/renderer/src/routines/RoutineEditor.tsx
++++ b/apps/desktop/renderer/src/routines/RoutineEditor.tsx
+@@ -89,7 +89,7 @@ const PROBLEM_TEXT: Readonly<Record<RoutineProblem, MessageKey>> = {
+ 
+ /** Sentences main reads, offered when one was not understood (and as the field's examples). */
+ export const SCHEDULE_EXAMPLES: Readonly<Record<Locale, readonly string[]>> = {
+-  ar: ['كل يوم الساعة 9 الصبح', 'كل يوم عمل الساعة 7 مساءً', 'كل ساعتين'],
++  ar: ['كل يوم الساعة 9 صباحًا', 'كل يوم عمل الساعة 7 مساءً', 'كل ساعتين'],
+   en: ['every day at 9am', 'every weekday at 7pm', 'every 2 hours'],
+ };
+ 
+diff --git a/apps/desktop/renderer/test/App.test.tsx b/apps/desktop/renderer/test/App.test.tsx
+index c47245b..15e8b7b 100644
+--- a/apps/desktop/renderer/test/App.test.tsx
++++ b/apps/desktop/renderer/test/App.test.tsx
+@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
+ import { App } from '../src/App';
+ import { THEME_KEY } from '../src/theme';
+ import { createMockBridge, SAMPLE_THREADS } from '../src/mockBridge';
++import ar from '../src/i18n/ar.json';
+ 
+ describe('App shell', () => {
+   it('renders the Arabic shell landmarks', () => {
+@@ -18,7 +19,7 @@ describe('App shell', () => {
+   it('shows the empty state with one primary action', () => {
+     render(<App />);
+     const main = screen.getByRole('main');
+-    expect(within(main).getByText('ما عندك بوتات بعد.')).toBeInTheDocument();
++    expect(within(main).getByText(ar.noBotsYet)).toBeInTheDocument();
+     expect(within(main).getByRole('button', { name: 'أضف أول بوت' })).toBeInTheDocument();
+   });
+ 
+@@ -70,7 +71,7 @@ describe('App shell', () => {
+ 
+   it('runs without the app bridge (plain Vite page)', () => {
+     render(<App />);
+-    expect(screen.getByText('المحادثات تظهر داخل التطبيق فقط.')).toBeInTheDocument();
++    expect(screen.getByText(ar.threadsUnavailable)).toBeInTheDocument();
+   });
+ });
+ 
+@@ -79,8 +80,8 @@ describe('Add first bot without the app bridge (bots live in main)', () => {
+     render(<App />);
+     const btn = screen.getByRole('button', { name: 'أضف أول بوت' });
+     expect(btn).toHaveAttribute('aria-disabled', 'true');
+-    expect(btn).toHaveAccessibleDescription('تُضاف البوتات من داخل تطبيق مجرة.');
+-    expect(screen.getByText('تُضاف البوتات من داخل تطبيق مجرة.')).toBeVisible();
++    expect(btn).toHaveAccessibleDescription(ar.botsNeedApp);
++    expect(screen.getByText(ar.botsNeedApp)).toBeVisible();
+   });
+ });
+ 
+@@ -89,8 +90,8 @@ describe('App chat (P1-F1b)', () => {
+     render(<App bridge={createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual' })} />);
+     const main = screen.getByRole('main');
+     // P2-F1: a new chat with nothing sent is the galaxy home, the composer under it.
+-    expect(within(main).getByRole('heading', { level: 2 })).toHaveTextContent('سماك');
+-    expect(within(main).getByRole('list', { name: 'سماك: أنت وبوتاتك وغرفك' })).toBeInTheDocument();
++    expect(within(main).getByRole('heading', { level: 2 })).toHaveTextContent(ar.galaxyHomeTitle);
++    expect(within(main).getByRole('list', { name: ar.galaxySkyLabel })).toBeInTheDocument();
+     expect(within(main).getByRole('textbox', { name: 'رسالتك' })).toBeInTheDocument();
+   });
+ 
+@@ -103,7 +104,7 @@ describe('App chat (P1-F1b)', () => {
+     const main = screen.getByRole('main');
+     expect(within(main).getByRole('heading', { level: 2 })).toHaveTextContent('Fix CI on Windows runner');
+     await user.click(within(main).getByRole('button', { name: 'محادثة جديدة' }));
+-    expect(within(main).getByRole('heading', { level: 2 })).toHaveTextContent('سماك');
++    expect(within(main).getByRole('heading', { level: 2 })).toHaveTextContent(ar.galaxyHomeTitle);
+     expect(screen.getByRole('button', { name: /Fix CI on Windows runner/ })).not.toHaveAttribute('aria-current');
+   });
+ 
+diff --git a/apps/desktop/renderer/test/ApprovalCard.test.tsx b/apps/desktop/renderer/test/ApprovalCard.test.tsx
+index 05af53a..f106908 100644
+--- a/apps/desktop/renderer/test/ApprovalCard.test.tsx
++++ b/apps/desktop/renderer/test/ApprovalCard.test.tsx
+@@ -6,6 +6,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
+ import userEvent from '@testing-library/user-event';
+ import { I18nProvider, type Locale } from '../src/i18n';
+ import { ApprovalCard, KEY_GUARD_MS, type RiskClass } from '../src/approval/ApprovalCard';
++import ar from '../src/i18n/ar.json';
+ 
+ const COMMAND = 'Remove-Item -Recurse -Force "C:\\Users\\Ahmad\\Downloads\\old"';
+ 
+@@ -34,7 +35,7 @@ async function pressUnderFakeTimers(user: ReturnType<typeof userEvent.setup>, ke
+ describe('ApprovalCard (P1-F2a)', () => {
+   it('is a region named in Arabic that shows the tool, the risk class and the command', () => {
+     renderCard();
+-    const card = screen.getByRole('region', { name: 'البوت يستأذنك' });
++    const card = screen.getByRole('region', { name: ar.approvalTitle });
+     expect(within(card).getByText('Bash')).toHaveAttribute('dir', 'ltr');
+     expect(within(card).getByText('يشغّل أمرًا على جهازك')).toHaveAttribute('data-risk', 'shell');
+     const block = within(card).getByRole('region', { name: 'الخطوة' });
+@@ -153,10 +154,10 @@ describe('ApprovalCard after a decision (P1-F2b)', () => {
+   it.each([
+     ['denied', 'رفضت هذه الخطوة، فلم تُنفَّذ.'],
+     ['approved', 'سمحت بهذه الخطوة.'],
+-    ['expired', 'انتهى انتظار هذه الخطوة ولم تُنفَّذ.'],
++    ['expired', ar.approvalExpired],
+   ] as const)('marks a %s card, says so, and locks both buttons', async (decision, text) => {
+     const { user, onApprove, onDeny, container } = renderCard({ decision });
+-    const card = screen.getByRole('region', { name: 'البوت يستأذنك' });
++    const card = screen.getByRole('region', { name: ar.approvalTitle });
+     expect(card).toHaveAttribute('data-decision', decision);
+     expect(within(card).getByText(text)).toBeInTheDocument();
+     for (const name of ['اسمح', 'ارفض']) {
+@@ -177,7 +178,7 @@ describe('ApprovalCard after a decision (P1-F2b)', () => {
+ 
+   it('locks both buttons while the decision is on its way, with no outcome shown yet', async () => {
+     const { user, onApprove } = renderCard({ busy: true });
+-    const card = screen.getByRole('region', { name: 'البوت يستأذنك' });
++    const card = screen.getByRole('region', { name: ar.approvalTitle });
+     expect(card).not.toHaveAttribute('data-decision');
+     expect(screen.getByRole('button', { name: 'اسمح' })).toHaveAttribute('aria-disabled', 'true');
+     await user.click(screen.getByRole('button', { name: 'اسمح' }));
+@@ -186,7 +187,7 @@ describe('ApprovalCard after a decision (P1-F2b)', () => {
+ 
+   it('leaves data-decision off while the card waits', () => {
+     renderCard();
+-    expect(screen.getByRole('region', { name: 'البوت يستأذنك' })).not.toHaveAttribute('data-decision');
++    expect(screen.getByRole('region', { name: ar.approvalTitle })).not.toHaveAttribute('data-decision');
+     expect(screen.getByRole('button', { name: 'ارفض' })).not.toHaveAttribute('aria-disabled');
+   });
+ });
+diff --git a/apps/desktop/renderer/test/ChatView.test.tsx b/apps/desktop/renderer/test/ChatView.test.tsx
+index db87dd2..b591ed2 100644
+--- a/apps/desktop/renderer/test/ChatView.test.tsx
++++ b/apps/desktop/renderer/test/ChatView.test.tsx
+@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
+ import { ChatView } from '../src/chat/ChatView';
+ import type { ThreadSummary } from '../src/bridge';
+ import { createMockBridge, SAMPLE_THREADS, type MockBridge } from '../src/mockBridge';
++import ar from '../src/i18n/ar.json';
+ 
+ const lastArticle = () => screen.getAllByRole('article').at(-1) as HTMLElement;
+ 
+@@ -47,7 +48,7 @@ async function openThread(bridge: MockBridge) {
+ describe('ChatView', () => {
+   it('loads the thread and shows its messages in order', async () => {
+     render(<ChatView bridge={bridgeWithHistory()} threadId={THREAD.id} />);
+-    expect(screen.getByRole('status')).toHaveTextContent('نجيب الرسائل');
++    expect(screen.getByRole('status')).toHaveTextContent(ar.chatLoading);
+     const log = await screen.findByRole('list', { name: 'الرسائل' });
+     const items = within(log).getAllByRole('article');
+     expect(items.map((a) => a.getAttribute('aria-label'))).toEqual(['رسالتك', 'رد البوت']);
+@@ -132,9 +133,9 @@ describe('ChatView', () => {
+   it('explains BUSY from main and gives the prompt back', async () => {
+     const bridge = createMockBridge({ threads: SAMPLE_THREADS, fail: { 'thread.send': 'BUSY' }, reply: 'manual' });
+     render(<ChatView bridge={bridge} threadId={THREAD.id} />);
+-    await screen.findByText('ما فيه رسائل بعد. اكتب أول رسالة تحت.');
++    await screen.findByText(ar.chatEmptyTitle);
+     const { box } = await sendFromKeyboard();
+-    expect(await screen.findByRole('alert')).toHaveTextContent('البوت لسّه يرد على رسالتك السابقة');
++    expect(await screen.findByRole('alert')).toHaveTextContent(ar.chatBusy);
+     expect(box).toHaveValue(PROMPT);
+     expect(screen.queryAllByRole('article')).toHaveLength(0);
+   });
+@@ -146,7 +147,7 @@ describe('ChatView', () => {
+     emit(bridge, { type: 'text_delta', seq: 0, text: 'لحظة…' });
+     emit(bridge, { type: 'error', seq: 1, code: 'RATE_LIMITED', message: 'HTTP 429 from vendor', retryable: true });
+     const alert = screen.getByRole('alert');
+-    expect(alert).toHaveTextContent('خلصت حصة المحرك');
++    expect(alert).toHaveTextContent(ar.runWhyRateLimited.replace(/\.$/, ''));
+     expect(alert).not.toHaveTextContent('429');
+     expect(lastArticle()).toHaveTextContent('لحظة…');
+   });
+@@ -169,13 +170,13 @@ describe('ChatView', () => {
+     const bridge = createMockBridge({ threads: SAMPLE_THREADS, fail: { 'thread.get': 'INTERNAL' } });
+     render(<ChatView bridge={bridge} threadId={THREAD.id} />);
+     const alert = await screen.findByRole('alert');
+-    expect(alert).toHaveTextContent('ما قدرت أفتح هذي المحادثة');
+-    expect(within(alert).getByRole('button', { name: 'حاول مرة ثانية' })).toBeInTheDocument();
++    expect(alert).toHaveTextContent(ar.chatLoadError);
++    expect(within(alert).getByRole('button', { name: ar.retry })).toBeInTheDocument();
+   });
+ 
+   it('explains that chat needs the app when there is no bridge', () => {
+     render(<ChatView bridge={null} threadId={null} />);
+-    expect(screen.getByText('المحادثة تشتغل داخل التطبيق فقط.')).toBeInTheDocument();
++    expect(screen.getByText(ar.chatUnavailable)).toBeInTheDocument();
+     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+   });
+ 
+diff --git a/apps/desktop/renderer/test/ChatViewApproval.test.tsx b/apps/desktop/renderer/test/ChatViewApproval.test.tsx
+index 1aaaabd..4861802 100644
+--- a/apps/desktop/renderer/test/ChatViewApproval.test.tsx
++++ b/apps/desktop/renderer/test/ChatViewApproval.test.tsx
+@@ -4,11 +4,12 @@ import userEvent from '@testing-library/user-event';
+ import { ChatView } from '../src/chat/ChatView';
+ import type { ThreadSummary } from '../src/bridge';
+ import { createMockBridge, SAMPLE_THREADS, type MockBridge } from '../src/mockBridge';
++import ar from '../src/i18n/ar.json';
+ 
+ // P1-F2b: the approval card inside the chat view, wired to approval.decide.
+ 
+ const THREAD = SAMPLE_THREADS[0] as ThreadSummary;
+-const CARD = { name: 'البوت يستأذنك' };
++const CARD = { name: ar.approvalTitle };
+ 
+ const emit = (bridge: MockBridge, event: Record<string, unknown>) =>
+   act(() => bridge.emit({ threadId: THREAD.id, event: { runId: 'run-1', ...event } }));
+@@ -94,7 +95,7 @@ describe('ChatView approvals (P1-F2b)', () => {
+   it('when the decision does not go through, says so and lets the person decide again', async () => {
+     const { bridge, user } = await waitingOnApproval({ fail: { 'approval.decide': 'UNAVAILABLE' } });
+     await user.click(screen.getByRole('button', { name: 'ارفض' }));
+-    expect(await screen.findByRole('alert')).toHaveTextContent('ما وصل قرارك. حاول مرة ثانية.');
++    expect(await screen.findByRole('alert')).toHaveTextContent(ar.approvalSendFailed);
+     const deny = screen.getByRole('button', { name: 'ارفض' });
+     expect(deny).not.toHaveAttribute('aria-disabled');
+     expect(deny).toHaveFocus();
+@@ -116,7 +117,7 @@ describe('ChatView approvals (P1-F2b)', () => {
+     const card = screen.getByRole('region', CARD);
+     expect(card).toHaveAttribute('data-decision', 'expired');
+     expect(within(card).getByRole('button', { name: 'ارفض' })).toHaveAttribute('aria-disabled', 'true');
+-    expect(within(card).getByText('انتهى انتظار هذه الخطوة ولم تُنفَّذ.')).toBeInTheDocument();
++    expect(within(card).getByText(ar.approvalExpired)).toBeInTheDocument();
+   });
+ 
+   it('keeps earlier cards when the next prompt goes out', async () => {
+diff --git a/apps/desktop/renderer/test/ChatViewRestore.test.tsx b/apps/desktop/renderer/test/ChatViewRestore.test.tsx
+index 5ce65a6..1683f98 100644
+--- a/apps/desktop/renderer/test/ChatViewRestore.test.tsx
++++ b/apps/desktop/renderer/test/ChatViewRestore.test.tsx
+@@ -5,12 +5,13 @@ import { ChatView } from '../src/chat/ChatView';
+ import { listPendingApprovals } from '../src/chat/api';
+ import type { MajarraBridge, ThreadSummary } from '../src/bridge';
+ import { createMockBridge, SAMPLE_THREADS, type MockBridge } from '../src/mockBridge';
++import ar from '../src/i18n/ar.json';
+ 
+ // P1-F2c: pending approval cards come back after a thread switch or reload, and the two #35
+ // MINORs (card anchor when its run left no reply; focus after a failed decision).
+ 
+ const THREAD = SAMPLE_THREADS[0] as ThreadSummary;
+-const CARD = { name: 'البوت يستأذنك' };
++const CARD = { name: ar.approvalTitle };
+ const STEP_MS = 5;
+ 
+ const settle = (ms = STEP_MS * 10) => act(() => new Promise<void>((r) => setTimeout(r, ms)));
+@@ -157,7 +158,7 @@ describe('#35 MINORs', () => {
+     const deny = within(screen.getByRole('region', CARD)).getByRole('button', { name: 'ارفض' });
+     await user.click(deny);
+     act(() => box.focus());
+-    expect(await screen.findByRole('alert')).toHaveTextContent('ما وصل قرارك. حاول مرة ثانية.');
++    expect(await screen.findByRole('alert')).toHaveTextContent(ar.approvalSendFailed);
+     expect(box).toHaveFocus();
+     expect(within(screen.getByRole('region', CARD)).getByRole('button', { name: 'ارفض' })).not.toHaveAttribute(
+       'aria-disabled',
+diff --git a/apps/desktop/renderer/test/ChatViewStreaming.test.tsx b/apps/desktop/renderer/test/ChatViewStreaming.test.tsx
+index 551767c..ea38d44 100644
+--- a/apps/desktop/renderer/test/ChatViewStreaming.test.tsx
++++ b/apps/desktop/renderer/test/ChatViewStreaming.test.tsx
+@@ -6,6 +6,7 @@ import { ChatView } from '../src/chat/ChatView';
+ import type { MajarraBridge, ThreadSummary } from '../src/bridge';
+ import { createMockBridge, SAMPLE_THREADS, type MockBridge } from '../src/mockBridge';
+ import { parseMarkdown } from '../src/messages/markdown';
++import ar from '../src/i18n/ar.json';
+ 
+ const THREAD = SAMPLE_THREADS[0] as ThreadSummary;
+ 
+@@ -39,7 +40,7 @@ describe('ChatView streaming (P1.5-F1)', () => {
+         <ChatView bridge={bridge} threadId={THREAD.id} />
+       </Profiler>,
+     );
+-    await screen.findByText('ما فيه رسائل بعد. اكتب أول رسالة تحت.');
++    await screen.findByText(ar.chatEmptyTitle);
+     await sendPrompt();
+     await waitFor(() => expect(bridge.sent).toHaveLength(1));
+     await nextFrame();
+@@ -58,7 +59,7 @@ describe('ChatView streaming (P1.5-F1)', () => {
+   it('shows the end of a run at once, with every delta before it', async () => {
+     const { bridge } = spiedBridge();
+     render(<ChatView bridge={bridge} threadId={THREAD.id} />);
+-    await screen.findByText('ما فيه رسائل بعد. اكتب أول رسالة تحت.');
++    await screen.findByText(ar.chatEmptyTitle);
+     await sendPrompt();
+     act(() => {
+       emit(bridge, 'run-1', { type: 'text_delta', seq: 0, text: 'تم ' });
+@@ -73,7 +74,7 @@ describe('ChatView streaming (P1.5-F1)', () => {
+   it('reports the first painted text of a run once, and again for the next run', async () => {
+     const { bridge, paints } = spiedBridge();
+     render(<ChatView bridge={bridge} threadId={THREAD.id} />);
+-    await screen.findByText('ما فيه رسائل بعد. اكتب أول رسالة تحت.');
++    await screen.findByText(ar.chatEmptyTitle);
+     await sendPrompt();
+ 
+     act(() => emit(bridge, 'run-1', { type: 'text_delta', seq: 0, text: 'أول' }));
+@@ -97,7 +98,7 @@ describe('ChatView streaming (P1.5-F1)', () => {
+   it('never reports a paint for a run with no text', async () => {
+     const { bridge, paints } = spiedBridge();
+     render(<ChatView bridge={bridge} threadId={THREAD.id} />);
+-    await screen.findByText('ما فيه رسائل بعد. اكتب أول رسالة تحت.');
++    await screen.findByText(ar.chatEmptyTitle);
+     await sendPrompt();
+     act(() => {
+       emit(bridge, 'run-1', { type: 'text_delta', seq: 0, text: '' });
+@@ -114,7 +115,7 @@ describe('ChatView streaming (P1.5-F1)', () => {
+   it('renders a long streamed reply the same as the finished message', async () => {
+     const { bridge } = spiedBridge();
+     render(<ChatView bridge={bridge} threadId={THREAD.id} />);
+-    await screen.findByText('ما فيه رسائل بعد. اكتب أول رسالة تحت.');
++    await screen.findByText(ar.chatEmptyTitle);
+     await sendPrompt();
+     const text = Array.from({ length: 30 }, (_, i) =>
+       i % 3 === 0 ? `## قسم ${i}\nفقرة **${i}** مع Visual Studio.` : i % 3 === 1 ? `- بند ${i}\n- item ${i}` : `\`\`\`ts\nconst x${i} = 1;\n\nlet y;\n\`\`\``,
+diff --git a/apps/desktop/renderer/test/ChatViewVirtual.test.tsx b/apps/desktop/renderer/test/ChatViewVirtual.test.tsx
+index b326d8d..ef9b308 100644
+--- a/apps/desktop/renderer/test/ChatViewVirtual.test.tsx
++++ b/apps/desktop/renderer/test/ChatViewVirtual.test.tsx
+@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
+ import { ChatView } from '../src/chat/ChatView';
+ import type { ThreadSummary } from '../src/bridge';
+ import { createMockBridge, SAMPLE_THREADS, type MockStoredTool } from '../src/mockBridge';
++import ar from '../src/i18n/ar.json';
+ 
+ // P1.5-F2: a long thread mounts only the rows near the viewport, history comes in bounded pages,
+ // and a stored tool row fetches its input only when opened, once.
+@@ -107,17 +108,17 @@ describe('ChatView virtualized log (P1.5-F2)', () => {
+     render(<ChatView bridge={bridge} threadId={THREAD.id} />);
+     const log = await screen.findByRole('list', { name: 'الرسائل' });
+     await waitFor(() => expect(log).toHaveTextContent('message 39'));
+-    expect(screen.queryByRole('button', { name: 'إلى آخر رسالة' })).toBeNull();
++    expect(screen.queryByRole('button', { name: ar.chatJumpLatest })).toBeNull();
+     Object.defineProperty(log, 'scrollHeight', { configurable: true, value: 5000 });
+     Object.defineProperty(log, 'clientHeight', { configurable: true, value: 400 });
+     await act(async () => {
+       log.scrollTop = 1000;
+       fireEvent.scroll(log);
+     });
+-    const jump = await screen.findByRole('button', { name: 'إلى آخر رسالة' });
++    const jump = await screen.findByRole('button', { name: ar.chatJumpLatest });
+     await user.click(jump);
+     expect(log.scrollTop).toBe(5000);
+-    expect(screen.queryByRole('button', { name: 'إلى آخر رسالة' })).toBeNull();
++    expect(screen.queryByRole('button', { name: ar.chatJumpLatest })).toBeNull();
+     expect(screen.getByRole('textbox', { name: 'رسالتك' })).toHaveFocus();
+   });
+ 
+diff --git a/apps/desktop/renderer/test/EngineConnect.test.tsx b/apps/desktop/renderer/test/EngineConnect.test.tsx
+index c42d9c9..bbfa4eb 100644
+--- a/apps/desktop/renderer/test/EngineConnect.test.tsx
++++ b/apps/desktop/renderer/test/EngineConnect.test.tsx
+@@ -8,6 +8,7 @@ import { ENGINE_DETECT_STATES as SHARED_STATES, engineDetectSchema } from '../..
+ import { I18nProvider, type Locale } from '../src/i18n';
+ import { EngineConnect, type ConnectStatus } from '../src/engines/EngineConnect';
+ import { ENGINES, ENGINE_DETECT_STATES, stubDetect, type EngineDetectState } from '../src/engines/detect';
++import ar from '../src/i18n/ar.json';
+ 
+ const claude = ENGINES.claude;
+ 
+@@ -54,7 +55,7 @@ describe('EngineConnect (P1-F4a)', () => {
+     expect(link).toHaveAttribute('target', '_blank');
+     expect(link).toHaveAttribute('rel', expect.stringContaining('noopener'));
+     expect(claude.installUrl).toMatch(/^https:\/\//);
+-    await user.click(screen.getByRole('button', { name: 'تحقّق مرة ثانية' }));
++    await user.click(screen.getByRole('button', { name: ar.engineRecheck }));
+     expect(onRecheck).toHaveBeenCalledTimes(1);
+   });
+ 
+@@ -62,7 +63,7 @@ describe('EngineConnect (P1-F4a)', () => {
+     const writeText = vi.fn().mockResolvedValue(undefined);
+     const { user } = renderConnect(detected('signed_out', '2.1.0'));
+     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+-    expect(screen.getByText('مثبّت، لكنك ما سجّلت دخولك فيه بعد.')).toBeInTheDocument();
++    expect(screen.getByText(ar.engineSignedOut)).toBeInTheDocument();
+     const steps = screen.getByRole('list');
+     expect(within(steps).getAllByRole('listitem')).toHaveLength(3);
+     const command = within(steps).getByText(claude.signInCommand);
+@@ -70,8 +71,8 @@ describe('EngineConnect (P1-F4a)', () => {
+     expect(command).toHaveAttribute('dir', 'ltr');
+     await user.click(screen.getByRole('button', { name: 'انسخ الأمر' }));
+     expect(writeText).toHaveBeenCalledWith(claude.signInCommand);
+-    expect(await screen.findByRole('status')).toHaveTextContent('نسخت الأمر.');
+-    expect(screen.getByText('مجرة ما تطلب كلمة مرورك ولا تحفظها.')).toBeInTheDocument();
++    expect(await screen.findByRole('status')).toHaveTextContent(ar.engineCopied);
++    expect(screen.getByText(ar.engineNoPassword)).toBeInTheDocument();
+   });
+ 
+   it('signed_out: says to copy by hand when the clipboard refuses', async () => {
+@@ -79,12 +80,12 @@ describe('EngineConnect (P1-F4a)', () => {
+     const { user } = renderConnect(detected('signed_out'));
+     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+     await user.click(screen.getByRole('button', { name: 'انسخ الأمر' }));
+-    expect(await screen.findByRole('status')).toHaveTextContent('ما قدرنا ننسخ. حدّد الأمر وانسخه بنفسك.');
++    expect(await screen.findByRole('status')).toHaveTextContent(ar.engineCopyFailed);
+   });
+ 
+   it('unsupported_version: warns, shows the installed version and the update command', () => {
+     renderConnect(detected('unsupported_version', '0.9.3'));
+-    expect(screen.getByText('نسختك قديمة وما تشتغل مع مجرة.')).toBeInTheDocument();
++    expect(screen.getByText(ar.engineOldVersion)).toBeInTheDocument();
+     expect(screen.getByText('0.9.3')).toHaveAttribute('dir', 'ltr');
+     expect(screen.getByText(claude.updateCommand)).toHaveAttribute('dir', 'ltr');
+     expect(screen.getByRole('button', { name: 'انسخ الأمر' })).toBeInTheDocument();
+@@ -110,8 +111,8 @@ describe('EngineConnect (P1-F4a)', () => {
+ 
+   it('error: says the check failed and offers a retry', async () => {
+     const { user, onRecheck } = renderConnect({ kind: 'error' });
+-    expect(screen.getByRole('alert')).toHaveTextContent('ما قدرنا نتحقّق من البرنامج.');
+-    await user.click(screen.getByRole('button', { name: 'تحقّق مرة ثانية' }));
++    expect(screen.getByRole('alert')).toHaveTextContent(ar.engineCheckFailed);
++    await user.click(screen.getByRole('button', { name: ar.engineRecheck }));
+     expect(onRecheck).toHaveBeenCalledTimes(1);
+   });
+ 
+diff --git a/apps/desktop/renderer/test/EngineGate.test.tsx b/apps/desktop/renderer/test/EngineGate.test.tsx
+index 6063586..ba9ae8c 100644
+--- a/apps/desktop/renderer/test/EngineGate.test.tsx
++++ b/apps/desktop/renderer/test/EngineGate.test.tsx
+@@ -7,6 +7,7 @@ import { EngineGate } from '../src/engines/EngineGate';
+ import { ENGINES } from '../src/engines/detect';
+ import { BRIDGE_CHANNELS, type MajarraBridge } from '../src/bridge';
+ import { createMockBridge } from '../src/mockBridge';
++import ar from '../src/i18n/ar.json';
+ 
+ const claude = ENGINES.claude;
+ 
+@@ -41,8 +42,8 @@ describe('EngineGate (P1-F4b)', () => {
+   });
+ 
+   it.each([
+-    ['signed_out', 'مثبّت، لكنك ما سجّلت دخولك فيه بعد.'],
+-    ['unsupported_version', 'نسختك قديمة وما تشتغل مع مجرة.'],
++    ['signed_out', ar.engineSignedOut],
++    ['unsupported_version', ar.engineOldVersion],
+   ] as const)('%s: shows the card with what to do', async (state, text) => {
+     renderGate(createMockBridge({ detect: { state, version: '0.9.0' } }));
+     expect(await screen.findByText(text)).toBeInTheDocument();
+@@ -53,15 +54,15 @@ describe('EngineGate (P1-F4b)', () => {
+     const answers = [{ state: 'signed_out' }, { state: 'ready' }];
+     const invoke = vi.fn(async () => ({ ok: true, data: answers.shift() }));
+     const { user } = renderGate({ channels: BRIDGE_CHANNELS, invoke });
+-    await user.click(await screen.findByRole('button', { name: 'تحقّق مرة ثانية' }));
++    await user.click(await screen.findByRole('button', { name: ar.engineRecheck }));
+     await waitFor(() => expect(screen.queryByRole('region', { name: 'Claude Code' })).toBeNull());
+     expect(invoke).toHaveBeenCalledTimes(2);
+   });
+ 
+   it('shows a retry when the check fails', async () => {
+     renderGate(createMockBridge({ fail: { 'engine.detect': 'NOT_IMPLEMENTED' } }));
+-    expect(await screen.findByRole('alert')).toHaveTextContent('ما قدرنا نتحقّق من البرنامج.');
+-    expect(screen.getByRole('button', { name: 'تحقّق مرة ثانية' })).toBeInTheDocument();
++    expect(await screen.findByRole('alert')).toHaveTextContent(ar.engineCheckFailed);
++    expect(screen.getByRole('button', { name: ar.engineRecheck })).toBeInTheDocument();
+   });
+ 
+   it('opens the install page through the preload, not a new window', async () => {
+@@ -100,7 +101,7 @@ describe('EngineGate (P1-F4b)', () => {
+     const { user } = renderGate({ channels: BRIDGE_CHANNELS, invoke, openExternal });
+     await user.click(await screen.findByRole('link', { name: /افتح صفحة التثبيت/ }));
+     expect(openExternal).toHaveBeenCalledWith(claude.installUrl);
+-    expect(await screen.findByText('ما قدرنا نفتح المتصفح. انسخ الرابط وافتحه بنفسك:')).toBeInTheDocument();
++    expect(await screen.findByText(ar.engineOpenFailed)).toBeInTheDocument();
+     const url = screen.getByText(claude.installUrl);
+     expect(url.tagName).toBe('CODE');
+     expect(url).toHaveAttribute('dir', 'ltr');
+@@ -124,7 +125,7 @@ describe('App with the engine gate', () => {
+       </I18nProvider>,
+     );
+     const main = screen.getByRole('main');
+-    expect(await screen.findByText('مثبّت، لكنك ما سجّلت دخولك فيه بعد.')).toBeInTheDocument();
++    expect(await screen.findByText(ar.engineSignedOut)).toBeInTheDocument();
+     expect(main).toContainElement(screen.getByRole('region', { name: 'Claude Code' }));
+     expect(main).toContainElement(screen.getByRole('textbox'));
+   });
+diff --git a/apps/desktop/renderer/test/KpiNumber.test.tsx b/apps/desktop/renderer/test/KpiNumber.test.tsx
+index 0569821..9bb5bbd 100644
+--- a/apps/desktop/renderer/test/KpiNumber.test.tsx
++++ b/apps/desktop/renderer/test/KpiNumber.test.tsx
+@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
+ import { render, screen, within } from '@testing-library/react';
+ import { I18nProvider } from '../src/i18n';
+ import { formatKpi, KpiNumber } from '../src/KpiNumber';
++import ar from '../src/i18n/ar.json';
+ 
+ describe('formatKpi', () => {
+   it('uses Latin digits in Arabic, because Jersey 10 has no Arabic-Indic digits', () => {
+@@ -43,6 +44,6 @@ describe('KpiNumber', () => {
+     );
+     const group = screen.getByRole('group', { name: 'رسائل اليوم' });
+     expect(group).not.toHaveTextContent('NaN');
+-    expect(within(group).getByLabelText('لا توجد قيمة')).toBeInTheDocument();
++    expect(within(group).getByLabelText(ar.kpiNoValue)).toBeInTheDocument();
+   });
+ });
+diff --git a/apps/desktop/renderer/test/RoomEditor.test.tsx b/apps/desktop/renderer/test/RoomEditor.test.tsx
+index 1753531..c0cd01a 100644
+--- a/apps/desktop/renderer/test/RoomEditor.test.tsx
++++ b/apps/desktop/renderer/test/RoomEditor.test.tsx
+@@ -6,6 +6,7 @@ import { I18nProvider, type Locale } from '../src/i18n';
+ import { capOf, RoomEditor, roomDraftFor, roomPatch, roomProblems, toggleMember, type RoomEditorDone } from '../src/rooms/RoomEditor';
+ import { createMockBridge, SAMPLE_BOTS, SAMPLE_ROOMS, type MockBridgeOptions } from '../src/mockBridge';
+ import type { BridgeChannel, MajarraBridge, RoomSummary } from '../src/bridge';
++import ar from '../src/i18n/ar.json';
+ 
+ const [GENERAL, RESEARCHER, OPERATOR] = SAMPLE_BOTS.map((b) => b.id) as [string, string, string];
+ const STARTER = SAMPLE_ROOMS[0] as RoomSummary;
+@@ -184,7 +185,7 @@ describe('RoomEditor (P2-F2)', () => {
+   it('a cap out of range is said inline in Arabic and nothing is sent', async () => {
+     const { user, dialog, calls } = await openEditor({ room: STARTER, locale: 'ar' });
+     const cap = within(dialog).getByRole('group', { name: 'الحد اليومي للغرفة' });
+-    await user.click(within(cap).getByRole('radio', { name: 'حدّ يومي' }));
++    await user.click(within(cap).getByRole('radio', { name: ar.botBudgetCap }));
+     await user.keyboard('5000');
+     await user.click(within(dialog).getByRole('button', { name: 'احفظ التغييرات' }));
+     const amount = within(dialog).getByRole('textbox', { name: 'دولار أمريكي في اليوم' });
+diff --git a/apps/desktop/renderer/test/RoutineEditor.test.tsx b/apps/desktop/renderer/test/RoutineEditor.test.tsx
+index 31a058a..f7bb010 100644
+--- a/apps/desktop/renderer/test/RoutineEditor.test.tsx
++++ b/apps/desktop/renderer/test/RoutineEditor.test.tsx
+@@ -15,6 +15,7 @@ import {
+ } from '../src/routines/RoutineEditor';
+ import { createMockBridge, SAMPLE_BOTS, SAMPLE_ROOMS, SAMPLE_ROUTINES, type MockBridgeOptions } from '../src/mockBridge';
+ import type { BridgeChannel, MajarraBridge, RoutineSummary } from '../src/bridge';
++import ar from '../src/i18n/ar.json';
+ 
+ const [GENERAL, RESEARCHER] = SAMPLE_BOTS.map((b) => b.id) as [string, string, string];
+ const STARTER = SAMPLE_ROOMS[0]?.id ?? '';
+@@ -132,20 +133,20 @@ describe('RoutineEditor', () => {
+ 
+   it('reads an Arabic sentence and answers in Arabic', async () => {
+     const { user, dialog } = await openEditor({ locale: 'ar' });
+-    await user.type(within(dialog).getByRole('textbox', { name: 'متى تشتغل' }), 'كل يوم الساعة 9');
++    await user.type(within(dialog).getByRole('textbox', { name: ar.routineScheduleLabel }), 'كل يوم الساعة 9');
+     const echo = await within(dialog).findByText('كل يوم الساعة 9:00 صباحًا', {}, { timeout: 2000 });
+-    expect(echo.closest('[role="status"]')).toHaveTextContent('فهمت: كل يوم الساعة 9:00 صباحًا');
++    expect(echo.closest('[role="status"]')).toHaveTextContent(`${ar.routineUnderstood} كل يوم الساعة 9:00 صباحًا`);
+     expect(within(within(dialog).getByRole('list')).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+       'اليوم الساعة 9:00',
+       'غدًا الساعة 9:00',
+       'يوم الأحد الساعة 9:00',
+     ]);
+-    expect(within(dialog).getByText(/المهام تشتغل بس والجهاز شغّال ومجرة مفتوحة\./)).toBeInTheDocument();
++    expect(within(dialog).getByText(new RegExp(ar.routineHonest.replace('.', '\\.')))).toBeInTheDocument();
+   });
+ 
+   it.each([
+     ['en', 'When it runs', 'Examples you can pick', ['every day at 9am', 'every weekday at 7pm', 'every 2 hours'], 'Every 2 hours'],
+-    ['ar', 'متى تشتغل', 'أمثلة تقدر تختارها', ['كل يوم الساعة 9 الصبح', 'كل يوم عمل الساعة 7 مساءً', 'كل ساعتين'], 'كل ساعتين'],
++    ['ar', ar.routineScheduleLabel, ar.routineExamplesLabel, ['كل يوم الساعة 9 صباحًا', 'كل يوم عمل الساعة 7 مساءً', 'كل ساعتين'], 'كل ساعتين'],
+   ] as const)('%s: a sentence not understood offers 3 examples to pick', async (locale, label, group, examples, echo) => {
+     const { user, dialog } = await openEditor({ locale });
+     const box = within(dialog).getByRole('textbox', { name: label });
+diff --git a/apps/desktop/renderer/test/RunPanel.test.tsx b/apps/desktop/renderer/test/RunPanel.test.tsx
+index 920e0aa..5a8acc0 100644
+--- a/apps/desktop/renderer/test/RunPanel.test.tsx
++++ b/apps/desktop/renderer/test/RunPanel.test.tsx
+@@ -15,6 +15,7 @@ import { activityView } from '../src/chat/activity';
+ import { createRunPanelStore, RunPanel } from '../src/runpanel/RunPanel';
+ import { I18nProvider, type Locale } from '../src/i18n';
+ import { createMockBridge, SAMPLE_THREADS, type MockBridge } from '../src/mockBridge';
++import ar from '../src/i18n/ar.json';
+ 
+ const THREAD = SAMPLE_THREADS[0] as ThreadSummary;
+ 
+@@ -202,11 +203,11 @@ function renderSnapshot(state: ChatState, locale: Locale) {
+ describe('UX-4 run panel: status in words, both languages', () => {
+   it.each([
+     ['en', null, ['Thinking', 'Done', 'Waiting for you'], 'Running'],
+-    ['ar', null, ['يفكّر', 'خلص', 'ينتظرك'], 'شغّال'],
++    ['ar', null, ['يفكّر', ar.toolDone, 'ينتظرك'], ar.runStateLive],
+     ['en', 'approved', ['Allowed', 'Finished'], 'Finished'],
+-    ['ar', 'approved', ['سمحت به', 'خلص التشغيل'], 'خلص التشغيل'],
++    ['ar', 'approved', ['سمحت به', ar.runFinished], ar.runFinished],
+     ['en', 'denied', ['Denied'], 'Finished'],
+-    ['ar', 'denied', ['رفضته'], 'خلص التشغيل'],
++    ['ar', 'denied', ['رفضته'], ar.runFinished],
+   ] as const)('%s, decision %s', (locale, decision, words, state) => {
+     renderSnapshot(scripted(decision), locale);
+     const label = locale === 'en' ? 'Run activity' : 'نشاط التشغيل';
+@@ -232,7 +233,7 @@ describe('UX-4 run panel: status in words, both languages', () => {
+     const aside = screen.getByRole('complementary', { name: 'نشاط التشغيل' });
+     // No run yet: folded to the strip even on a roomy window; opening it shows Suhail's line.
+     fireEvent.click(within(aside).getByRole('button', { expanded: false }));
+-    expect(aside).toHaveTextContent('ما فيه تشغيل بعد في هذه المحادثة');
++    expect(aside).toHaveTextContent('لا تشغيل بعد في هذه المحادثة');
+   });
+ });
+ 
+diff --git a/apps/desktop/renderer/test/ThreadList.test.tsx b/apps/desktop/renderer/test/ThreadList.test.tsx
+index d0cc767..6c6eaaf 100644
+--- a/apps/desktop/renderer/test/ThreadList.test.tsx
++++ b/apps/desktop/renderer/test/ThreadList.test.tsx
+@@ -5,6 +5,7 @@ import { I18nProvider } from '../src/i18n';
+ import { BRIDGE_CHANNELS, type MajarraBridge } from '../src/bridge';
+ import { createMockBridge, SAMPLE_THREADS } from '../src/mockBridge';
+ import { ThreadList } from '../src/ThreadList';
++import ar from '../src/i18n/ar.json';
+ 
+ const renderList = (bridge: MajarraBridge | null) =>
+   render(
+@@ -31,7 +32,7 @@ describe('ThreadList', () => {
+   it('is a labelled region', async () => {
+     renderList(createMockBridge());
+     expect(screen.getByRole('region', { name: 'المحادثات' })).toBeInTheDocument();
+-    await screen.findByText('ما فيه محادثات بعد. أول رسالة تكتبها تبدأ وحدة.');
++    await screen.findByText(ar.threadsEmpty);
+   });
+ 
+   it('shows a busy loading state while thread.list is pending', async () => {
+@@ -39,9 +40,9 @@ describe('ThreadList', () => {
+     renderList(bridge);
+     const region = screen.getByRole('region', { name: 'المحادثات' });
+     expect(region).toHaveAttribute('aria-busy', 'true');
+-    expect(within(region).getByRole('status')).toHaveTextContent('نجيب المحادثات');
++    expect(within(region).getByRole('status')).toHaveTextContent(ar.threadsLoading);
+     resolve({ ok: true, data: [] });
+-    await screen.findByText('ما فيه محادثات بعد. أول رسالة تكتبها تبدأ وحدة.');
++    await screen.findByText(ar.threadsEmpty);
+     expect(region).toHaveAttribute('aria-busy', 'false');
+   });
+ 
+@@ -69,7 +70,7 @@ describe('ThreadList', () => {
+ 
+   it('shows the empty state when there are no threads', async () => {
+     renderList(createMockBridge({ threads: [] }));
+-    expect(await screen.findByText('ما فيه محادثات بعد. أول رسالة تكتبها تبدأ وحدة.')).toBeInTheDocument();
++    expect(await screen.findByText(ar.threadsEmpty)).toBeInTheDocument();
+     expect(screen.queryByRole('list')).not.toBeInTheDocument();
+   });
+ 
+@@ -81,17 +82,17 @@ describe('ThreadList', () => {
+       .mockResolvedValueOnce({ ok: true, data: SAMPLE_THREADS });
+     renderList({ channels: BRIDGE_CHANNELS, invoke });
+     const alert = await screen.findByRole('alert');
+-    expect(alert).toHaveTextContent('ما قدرت أجيب محادثاتك.');
+-    await user.click(within(alert).getByRole('button', { name: 'حاول مرة ثانية' }));
++    expect(alert).toHaveTextContent(ar.threadsError);
++    await user.click(within(alert).getByRole('button', { name: ar.retry }));
+     expect(await screen.findByRole('list', { name: 'المحادثات' })).toBeInTheDocument();
+     expect(invoke).toHaveBeenCalledTimes(2);
+   });
+ 
+   it('explains when the app bridge is missing, with no retry', () => {
+     renderList(null);
+-    const note = screen.getByText('المحادثات تظهر داخل التطبيق فقط.');
++    const note = screen.getByText(ar.threadsUnavailable);
+     expect(note).toBeInTheDocument();
+-    expect(screen.queryByRole('button', { name: 'حاول مرة ثانية' })).not.toBeInTheDocument();
++    expect(screen.queryByRole('button', { name: ar.retry })).not.toBeInTheDocument();
+   });
+ });
+ 
+@@ -101,9 +102,9 @@ describe('ThreadList review fixes', () => {
+       .fn<MajarraBridge['invoke']>()
+       .mockResolvedValue({ ok: false, error: { code: 'NOT_IMPLEMENTED', message: 'x' } });
+     renderList({ channels: BRIDGE_CHANNELS, invoke });
+-    expect(await screen.findByText('المحادثات تشتغل في التحديث الجاي.')).toBeInTheDocument();
++    expect(await screen.findByText(ar.threadsNotReady)).toBeInTheDocument();
+     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+-    expect(screen.queryByRole('button', { name: 'حاول مرة ثانية' })).not.toBeInTheDocument();
++    expect(screen.queryByRole('button', { name: ar.retry })).not.toBeInTheDocument();
+   });
+ 
+ });
+diff --git a/apps/desktop/renderer/test/__snapshots__/ApprovalCard.test.tsx.snap b/apps/desktop/renderer/test/__snapshots__/ApprovalCard.test.tsx.snap
+index 5c744da..a4744f6 100644
+--- a/apps/desktop/renderer/test/__snapshots__/ApprovalCard.test.tsx.snap
++++ b/apps/desktop/renderer/test/__snapshots__/ApprovalCard.test.tsx.snap
+@@ -9,7 +9,7 @@ exports[`ApprovalCard (P1-F2a) > matches the dark theme snapshot 1`] = `
+     class="approval-title"
+     id="ID"
+   >
+-    البوت يستأذنك
++    يستأذنك البوت
+   </h3>
+   <dl
+     class="approval-meta"
+@@ -86,7 +86,7 @@ exports[`ApprovalCard (P1-F2a) > matches the light theme snapshot 1`] = `
+     class="approval-title"
+     id="ID"
+   >
+-    البوت يستأذنك
++    يستأذنك البوت
+   </h3>
+   <dl
+     class="approval-meta"
+diff --git a/apps/desktop/renderer/test/__snapshots__/EngineConnect.test.tsx.snap b/apps/desktop/renderer/test/__snapshots__/EngineConnect.test.tsx.snap
+index a6b9321..db72928 100644
+--- a/apps/desktop/renderer/test/__snapshots__/EngineConnect.test.tsx.snap
++++ b/apps/desktop/renderer/test/__snapshots__/EngineConnect.test.tsx.snap
+@@ -47,7 +47,7 @@ exports[`EngineConnect (P1-F4a) > matches the dark theme snapshot for each state
+     class="engine-state"
+     role="alert"
+   >
+-    ما قدرنا نتحقّق من البرنامج.
++    تعذّر التحقق من البرنامج.
+   </p>
+   <div
+     class="engine-actions"
+@@ -56,7 +56,7 @@ exports[`EngineConnect (P1-F4a) > matches the dark theme snapshot for each state
+       class="btn btn-ghost"
+       type="button"
+     >
+-      تحقّق مرة ثانية
++      تحقّق مرة أخرى
+     </button>
+   </div>
+ </section>
+@@ -87,7 +87,7 @@ exports[`EngineConnect (P1-F4a) > matches the dark theme snapshot for each state
+   <p
+     class="sand"
+   >
+-    ثبّته من صفحته الرسمية، وبعدها ارجع هنا.
++    ثبّته من صفحته الرسمية، ثم عد إلى هنا.
+   </p>
+   <div
+     class="engine-actions"
+@@ -104,7 +104,7 @@ exports[`EngineConnect (P1-F4a) > matches the dark theme snapshot for each state
+       class="btn btn-ghost"
+       type="button"
+     >
+-      تحقّق مرة ثانية
++      تحقّق مرة أخرى
+     </button>
+   </div>
+ </section>
+@@ -130,7 +130,7 @@ exports[`EngineConnect (P1-F4a) > matches the dark theme snapshot for each state
+   <p
+     class="engine-state"
+   >
+-    مثبّت، لكنك ما سجّلت دخولك فيه بعد.
++    مثبّت، لكنك لم تسجّل الدخول إليه بعد.
+   </p>
+   <ol
+     class="engine-steps"
+@@ -164,13 +164,13 @@ exports[`EngineConnect (P1-F4a) > matches the dark theme snapshot for each state
+       </div>
+     </li>
+     <li>
+-      سجّل دخولك من الصفحة اللي تفتح في المتصفح، ثم ارجع هنا.
++      سجّل الدخول في الصفحة التي تُفتح في المتصفح، ثم عد إلى هنا.
+     </li>
+   </ol>
+   <p
+     class="muted small"
+   >
+-    مجرة ما تطلب كلمة مرورك ولا تحفظها.
++    لا تطلب مجرة كلمة مرورك ولا تحفظها.
+   </p>
+   <div
+     class="engine-actions"
+@@ -179,7 +179,7 @@ exports[`EngineConnect (P1-F4a) > matches the dark theme snapshot for each state
+       class="btn btn-ghost"
+       type="button"
+     >
+-      تحقّق مرة ثانية
++      تحقّق مرة أخرى
+     </button>
+   </div>
+ </section>
+@@ -245,7 +245,7 @@ exports[`EngineConnect (P1-F4a) > matches the dark theme snapshot for each state
+   <p
+     class="engine-state"
+   >
+-    نسختك قديمة وما تشتغل مع مجرة.
++    نسختك قديمة ولا تعمل مع مجرة.
+   </p>
+   <dl
+     class="engine-version"
+@@ -296,7 +296,7 @@ exports[`EngineConnect (P1-F4a) > matches the dark theme snapshot for each state
+       class="btn btn-ghost"
+       type="button"
+     >
+-      تحقّق مرة ثانية
++      تحقّق مرة أخرى
+     </button>
+   </div>
+ </section>
+@@ -349,7 +349,7 @@ exports[`EngineConnect (P1-F4a) > matches the light theme snapshot for each stat
+     class="engine-state"
+     role="alert"
+   >
+-    ما قدرنا نتحقّق من البرنامج.
++    تعذّر التحقق من البرنامج.
+   </p>
+   <div
+     class="engine-actions"
+@@ -358,7 +358,7 @@ exports[`EngineConnect (P1-F4a) > matches the light theme snapshot for each stat
+       class="btn btn-ghost"
+       type="button"
+     >
+-      تحقّق مرة ثانية
++      تحقّق مرة أخرى
+     </button>
+   </div>
+ </section>
+@@ -389,7 +389,7 @@ exports[`EngineConnect (P1-F4a) > matches the light theme snapshot for each stat
+   <p
+     class="sand"
+   >
+-    ثبّته من صفحته الرسمية، وبعدها ارجع هنا.
++    ثبّته من صفحته الرسمية، ثم عد إلى هنا.
+   </p>
+   <div
+     class="engine-actions"
+@@ -406,7 +406,7 @@ exports[`EngineConnect (P1-F4a) > matches the light theme snapshot for each stat
+       class="btn btn-ghost"
+       type="button"
+     >
+-      تحقّق مرة ثانية
++      تحقّق مرة أخرى
+     </button>
+   </div>
+ </section>
+@@ -432,7 +432,7 @@ exports[`EngineConnect (P1-F4a) > matches the light theme snapshot for each stat
+   <p
+     class="engine-state"
+   >
+-    مثبّت، لكنك ما سجّلت دخولك فيه بعد.
++    مثبّت، لكنك لم تسجّل الدخول إليه بعد.
+   </p>
+   <ol
+     class="engine-steps"
+@@ -466,13 +466,13 @@ exports[`EngineConnect (P1-F4a) > matches the light theme snapshot for each stat
+       </div>
+     </li>
+     <li>
+-      سجّل دخولك من الصفحة اللي تفتح في المتصفح، ثم ارجع هنا.
++      سجّل الدخول في الصفحة التي تُفتح في المتصفح، ثم عد إلى هنا.
+     </li>
+   </ol>
+   <p
+     class="muted small"
+   >
+-    مجرة ما تطلب كلمة مرورك ولا تحفظها.
++    لا تطلب مجرة كلمة مرورك ولا تحفظها.
+   </p>
+   <div
+     class="engine-actions"
+@@ -481,7 +481,7 @@ exports[`EngineConnect (P1-F4a) > matches the light theme snapshot for each stat
+       class="btn btn-ghost"
+       type="button"
+     >
+-      تحقّق مرة ثانية
++      تحقّق مرة أخرى
+     </button>
+   </div>
+ </section>
+@@ -547,7 +547,7 @@ exports[`EngineConnect (P1-F4a) > matches the light theme snapshot for each stat
+   <p
+     class="engine-state"
+   >
+-    نسختك قديمة وما تشتغل مع مجرة.
++    نسختك قديمة ولا تعمل مع مجرة.
+   </p>
+   <dl
+     class="engine-version"
+@@ -598,7 +598,7 @@ exports[`EngineConnect (P1-F4a) > matches the light theme snapshot for each stat
+       class="btn btn-ghost"
+       type="button"
+     >
+-      تحقّق مرة ثانية
++      تحقّق مرة أخرى
+     </button>
+   </div>
+ </section>
+diff --git a/apps/desktop/renderer/test/botBudget.test.tsx b/apps/desktop/renderer/test/botBudget.test.tsx
+index 960055a..9ff3b57 100644
+--- a/apps/desktop/renderer/test/botBudget.test.tsx
++++ b/apps/desktop/renderer/test/botBudget.test.tsx
+@@ -90,11 +90,11 @@ describe('chatReducer and the budget (P2-B5)', () => {
+ 
+ const COPY: Record<Locale, { before: RegExp; during: RegExp; reset: RegExp; raise: RegExp; status: RegExp }> = {
+   ar: {
+-    before: /البوت وصل حد اليوم \(\$0\.05\)/,
+-    during: /وقّفت البوت هنا/,
++    before: /بلغ البوت حده اليومي \(\$0\.05\)/,
++    during: /أوقفنا البوت هنا/,
+     reset: /منتصف الليل/,
+-    raise: /ارفع الحد اليومي من إعدادات البوت/,
+-    status: /وقف عند حد اليوم/,
++    raise: /ارفع حده اليومي من إعدادات البوت/,
++    status: /توقّف عند الحد اليومي/,
+   },
+   en: {
+     before: /This bot reached today's budget \(\$0\.05\)/,
+diff --git a/apps/desktop/renderer/test/galaxyHome.test.tsx b/apps/desktop/renderer/test/galaxyHome.test.tsx
+index 31afdcd..9cfefa0 100644
+--- a/apps/desktop/renderer/test/galaxyHome.test.tsx
++++ b/apps/desktop/renderer/test/galaxyHome.test.tsx
+@@ -7,6 +7,7 @@ import type { BotView, RoomView } from '../src/galaxy/model';
+ import { App } from '../src/App';
+ import { createMockBridge, SAMPLE_BOTS, SAMPLE_THREADS } from '../src/mockBridge';
+ import type { MajarraBridge } from '../src/bridge';
++import ar from '../src/i18n/ar.json';
+ 
+ const BOTS: BotView[] = [
+   { id: 'b1', name: 'General', color: 'sky', state: 'idle' },
+@@ -33,7 +34,7 @@ function renderHome(locale: Locale = 'ar', props: Partial<GalaxyHomeProps> = {})
+ }
+ 
+ const sky = (locale: Locale = 'ar') =>
+-  screen.getByRole('list', { name: locale === 'ar' ? 'سماك: أنت وبوتاتك وغرفك' : 'Your sky: you, your bots and your rooms' });
++  screen.getByRole('list', { name: locale === 'ar' ? ar.galaxySkyLabel : 'Your sky: you, your bots and your rooms' });
+ 
+ afterEach(() => {
+   vi.useRealTimers();
+@@ -48,11 +49,11 @@ describe('P2-F1 galaxy home', () => {
+     expect(names).toEqual([
+       MEMORY_AR,
+       'General، ساكن',
+-      'الباحث، يشتغل',
++      'الباحث، يعمل',
+       'Computer operator، ينتظرك',
+-      'فريق البداية، غرفة فيها الباحث وComputer operator',
++      'فريق البداية، غرفة تضم الباحث وComputer operator',
+     ]);
+-    expect(screen.getByRole('button', { name: 'الباحث، يشتغل' })).toHaveAttribute('aria-haspopup', 'menu');
++    expect(screen.getByRole('button', { name: 'الباحث، يعمل' })).toHaveAttribute('aria-haspopup', 'menu');
+   });
+ 
+   it('says in Suhail’s voice who waits for you and who works', () => {
+@@ -81,7 +82,7 @@ describe('P2-F1 galaxy home', () => {
+     await user.keyboard('{ArrowLeft}');
+     expect(screen.getByRole('button', { name: 'General، ساكن' })).toHaveFocus();
+     await user.keyboard('{ArrowDown}');
+-    expect(screen.getByRole('button', { name: 'الباحث، يشتغل' })).toHaveFocus();
++    expect(screen.getByRole('button', { name: 'الباحث، يعمل' })).toHaveFocus();
+     await user.keyboard('{ArrowRight}');
+     expect(screen.getByRole('button', { name: 'General، ساكن' })).toHaveFocus();
+     await user.keyboard('{End}');
+diff --git a/apps/desktop/renderer/test/paletteShell.test.tsx b/apps/desktop/renderer/test/paletteShell.test.tsx
+index 8a450fa..81fc85f 100644
+--- a/apps/desktop/renderer/test/paletteShell.test.tsx
++++ b/apps/desktop/renderer/test/paletteShell.test.tsx
+@@ -6,6 +6,7 @@ import { App } from '../src/App';
+ import { I18nProvider, type Locale } from '../src/i18n';
+ import { createMockBridge, SAMPLE_THREADS } from '../src/mockBridge';
+ import { one } from './sprites/helpers';
++import ar from '../src/i18n/ar.json';
+ 
+ // Rail order: newest first (thread.list sorts by updatedAt).
+ const RAIL = ['مراجعة تصميم Suhail', 'خطة إطلاق النسخة الأولى', 'Fix CI on Windows runner'] as const;
+@@ -89,7 +90,7 @@ describe('UX-5 keymap wired into the shell', () => {
+     await renderShell();
+     fireEvent.keyDown(document.body, { key: '9', code: 'Digit9', ctrlKey: true });
+     // P2-F1: no thread open is the galaxy home.
+-    expect(chatTitle()).toHaveTextContent('سماك');
++    expect(chatTitle()).toHaveTextContent(ar.galaxyHomeTitle);
+   });
+ 
+   it('Ctrl+N starts a new chat', async () => {
+@@ -97,7 +98,7 @@ describe('UX-5 keymap wired into the shell', () => {
+     await user.click(screen.getByRole('button', { name: new RegExp(RAIL[2]) }));
+     await waitFor(() => expect(chatTitle()).toHaveTextContent(RAIL[2]));
+     fireEvent.keyDown(document.body, { key: 'n', code: 'KeyN', ctrlKey: true });
+-    await waitFor(() => expect(chatTitle()).toHaveTextContent('سماك'));
++    await waitFor(() => expect(chatTitle()).toHaveTextContent(ar.galaxyHomeTitle));
+   });
+ 
+   it('Ctrl+Shift+. stops all bots, also while the palette is open', async () => {
+diff --git a/apps/desktop/renderer/test/replyMeta.test.ts b/apps/desktop/renderer/test/replyMeta.test.ts
+index 70c2aca..149a28f 100644
+--- a/apps/desktop/renderer/test/replyMeta.test.ts
++++ b/apps/desktop/renderer/test/replyMeta.test.ts
+@@ -1,4 +1,5 @@
+ import { describe, expect, it } from 'vitest';
++import ar from '../src/i18n/ar.json';
+ import { formatCost, formatLatency, replyChips } from '../src/chat/replyMeta';
+ import { toolInputText, toolKind, toolTarget } from '../src/chat/tools';
+ 
+@@ -15,7 +16,7 @@ describe('reply chips (UX-3)', () => {
+     expect(replyChips({ tokens: 1234, costUsd: 0.0042, ms: 4210 }, 'ar')).toEqual([
+       { kind: 'tokens', text: '1.2K توكن', label: 'التوكنات' },
+       { kind: 'cost', text: '$0.004', label: 'التكلفة' },
+-      { kind: 'time', text: '4.2 ث', label: 'وقت الرد' },
++      { kind: 'time', text: '4.2 ث', label: ar.chipTimeLabel },
+     ]);
+   });
+ 
+@@ -24,6 +25,23 @@ describe('reply chips (UX-3)', () => {
+     expect(replyChips({ tokens: 21 }, 'en')[0]?.text).toBe('21 tokens');
+   });
+ 
++  it('agrees the Arabic noun with 1, 2, 3-10, 11-99 and 100+ (docs/ARABIC.md §4)', () => {
++    const text = (tokens: number) => replyChips({ tokens }, 'ar')[0]?.text;
++    expect(text(1)).toBe('توكن واحد');
++    expect(text(2)).toBe('توكنان');
++    expect(text(5)).toBe('5 توكنات');
++    expect(text(10)).toBe('10 توكنات');
++    expect(text(15)).toBe('15 توكنًا');
++    expect(text(99)).toBe('99 توكنًا');
++    expect(text(100)).toBe('100 توكن');
++    expect(text(250)).toBe('250 توكنًا');
++    expect(text(1234)).toBe('1.2K توكن');
++    expect(text(103)).toBe('103 توكنات');
++    expect(text(0)).toBe('0 توكن');
++    expect(replyChips({ tokens: 2 }, 'en')[0]?.text).toBe('2 tokens');
++    expect(replyChips({ tokens: 5 }, 'en')[0]?.text).toBe('5 tokens');
++  });
++
+   it('leaves out a chip whose value is unknown instead of showing a fake', () => {
+     expect(replyChips({ tokens: 21 }, 'en').map((c) => c.kind)).toEqual(['tokens']);
+     expect(replyChips({ ms: 900 }, 'ar').map((c) => c.kind)).toEqual(['time']);
+diff --git a/apps/desktop/renderer/test/roomCap.test.tsx b/apps/desktop/renderer/test/roomCap.test.tsx
+index 8e869ae..043298b 100644
+--- a/apps/desktop/renderer/test/roomCap.test.tsx
++++ b/apps/desktop/renderer/test/roomCap.test.tsx
+@@ -88,12 +88,12 @@ describe('chatReducer and the room cap (P2-B7)', () => {
+ 
+ const COPY: Record<Locale, { before: RegExp; during: RegExp; reset: RegExp; raise: RegExp; others: RegExp; status: RegExp }> = {
+   ar: {
+-    before: /الغرفة «فريق البداية» وصلت حد اليوم \(\$0\.05\)/,
+-    during: /وقّفت هنا: الغرفة «فريق البداية» وصلت حد اليوم/,
++    before: /بلغت الغرفة «فريق البداية» حدها اليومي \(\$0\.05\)/,
++    during: /أوقفنا الرد هنا لأن الغرفة «فريق البداية» بلغت حدها اليومي/,
+     reset: /منتصف الليل/,
+     raise: /ارفع الحد اليومي من إعدادات الغرفة/,
+-    others: /باقي البوتات/,
+-    status: /وقف عند حد الغرفة لليوم/,
++    others: /بقية البوتات/,
++    status: /توقّف عند الحد اليومي للغرفة/,
+   },
+   en: {
+     before: /The room “فريق البداية” reached today's cap \(\$0\.05\)/,
+diff --git a/apps/desktop/renderer/test/roomsChat.test.tsx b/apps/desktop/renderer/test/roomsChat.test.tsx
+index d385f90..715c21e 100644
+--- a/apps/desktop/renderer/test/roomsChat.test.tsx
++++ b/apps/desktop/renderer/test/roomsChat.test.tsx
+@@ -74,7 +74,7 @@ describe('@mention autocomplete (combobox + listbox)', () => {
+ 
+   it('filters Arabic names in the Arabic UI and Enter inserts without sending', async () => {
+     const { user, bridge } = renderRoom({ locale: 'ar' });
+-    await screen.findByText(/الرسالة اللي ما فيها @اسم تروح/);
++    await screen.findByText(/الرسالة الخالية من @اسم تذهب/);
+     const input = box('ar');
+     await user.click(input);
+     await user.keyboard('@الب');
+@@ -198,10 +198,10 @@ describe('room notices', () => {
+       locale: 'ar',
+       mock: { fail: { 'thread.send': { code: 'BOT_BUDGET_REACHED', budget: { botId: RESEARCHER.id, capUsd: 1, spentUsd: 1.2 } } } },
+     });
+-    await screen.findByText(/الرسالة اللي ما فيها @اسم تروح/);
++    await screen.findByText(/الرسالة الخالية من @اسم تذهب/);
+     await user.click(box('ar'));
+     await user.keyboard('مرحبا{Enter}');
+-    expect(await screen.findByText(/«الباحث» وصل حد اليوم \(\$1\.00\)، فما أرسلت رسالتك لأحد في الغرفة/)).toBeInTheDocument();
++    expect(await screen.findByText(/بلغ «الباحث» حده اليومي \(\$1\.00\)، فلم نرسل رسالتك إلى أحد في الغرفة/)).toBeInTheDocument();
+   });
+ 
+   it('a mid-run budget stop ends that member only; the next still answers', async () => {
+diff --git a/apps/desktop/renderer/test/roomsShell.test.tsx b/apps/desktop/renderer/test/roomsShell.test.tsx
+index 7fb4c37..115f293 100644
+--- a/apps/desktop/renderer/test/roomsShell.test.tsx
++++ b/apps/desktop/renderer/test/roomsShell.test.tsx
+@@ -46,7 +46,7 @@ describe('rooms in the rail', () => {
+     await user.click(await within(dialog).findByRole('checkbox', { name: 'General' }));
+     await user.click(within(dialog).getByRole('button', { name: 'أنشئ الغرفة' }));
+     expect(await within(region).findByRole('button', { name: 'الفريق الصغير، غرفة: تعديل' })).toBeInTheDocument();
+-    expect(within(region).getByRole('status')).toHaveTextContent('أُنشئت «الفريق الصغير». صارت كوكبة في سمائك.');
++    expect(within(region).getByRole('status')).toHaveTextContent('أضفنا «الفريق الصغير» كوكبةً جديدة في سمائك.');
+     expect(calls('room.list').length).toBeGreaterThanOrEqual(2);
+   });
+ 
+diff --git a/apps/desktop/renderer/test/routinesShell.test.tsx b/apps/desktop/renderer/test/routinesShell.test.tsx
+index c696191..c416253 100644
+--- a/apps/desktop/renderer/test/routinesShell.test.tsx
++++ b/apps/desktop/renderer/test/routinesShell.test.tsx
+@@ -5,6 +5,7 @@ import { App } from '../src/App';
+ import { I18nProvider, type Locale } from '../src/i18n';
+ import { createMockBridge, SAMPLE_ROUTINES, SAMPLE_THREADS, type MockBridgeOptions } from '../src/mockBridge';
+ import type { BridgeChannel, MajarraBridge } from '../src/bridge';
++import ar from '../src/i18n/ar.json';
+ 
+ /** P5-F4: routines wired into the shell: rail comets, the editor, the palette, the fired notices. */
+ 
+@@ -54,8 +55,8 @@ describe('routines in the rail', () => {
+   it('says so in both languages when there are none', async () => {
+     const { rail } = await renderShell({ locale: 'ar', mock: { routines: [] } });
+     const region = await routinesRegion(rail);
+-    expect(region).toHaveTextContent('ما عندك مهام مجدولة بعد.');
+-    expect(within(region).getByRole('button', { name: 'مهمة جديدة' })).toBeInTheDocument();
++    expect(region).toHaveTextContent('لا مهام مجدولة بعد.');
++    expect(within(region).getByRole('button', { name: ar.routineNew })).toBeInTheDocument();
+   });
+ 
+   it('a row opens its editor', async () => {
+@@ -70,16 +71,16 @@ describe('routines in the rail', () => {
+   it('New routine creates one from a sentence; the rail re-reads and says so (Arabic)', async () => {
+     const { rail, user, calls } = await renderShell({ locale: 'ar', mock: { routines: [] } });
+     const region = await routinesRegion(rail);
+-    await user.click(await within(region).findByRole('button', { name: 'مهمة جديدة' }));
++    await user.click(await within(region).findByRole('button', { name: ar.routineNew }));
+     const dialog = screen.getByRole('dialog', { name: 'أطلق مذنّبًا جديدًا' });
+     await user.keyboard('ملخص المساء');
+     await user.click(within(dialog).getByRole('radio', { name: 'الباحث' }));
+     await user.type(within(dialog).getByRole('textbox', { name: 'الرسالة' }), 'لخّص يومي');
+-    await user.type(within(dialog).getByRole('textbox', { name: 'متى تشتغل' }), 'كل يوم الساعة 9 الصبح');
+-    await waitFor(() => expect(within(dialog).getByText('فهمت:')).toBeInTheDocument(), { timeout: 3000 });
++    await user.type(within(dialog).getByRole('textbox', { name: ar.routineScheduleLabel }), 'كل يوم الساعة 9 صباحًا');
++    await waitFor(() => expect(within(dialog).getByText(ar.routineUnderstood)).toBeInTheDocument(), { timeout: 3000 });
+     await user.click(within(dialog).getByRole('button', { name: 'أنشئ المهمة' }));
+     expect(await within(region).findByRole('button', { name: 'ملخص المساء، مهمة مجدولة: تعديل' })).toBeInTheDocument();
+-    expect(within(region).getByRole('status')).toHaveTextContent('أُنشئت «ملخص المساء». صارت مذنّبًا يدور في سمائك.');
++    expect(within(region).getByRole('status')).toHaveTextContent('أطلقنا «ملخص المساء» مذنّبًا يدور في سمائك.');
+     expect(calls('routine.create')).toEqual([
+       expect.objectContaining({ name: 'ملخص المساء', prompt: 'لخّص يومي', schedule: { kind: 'cron', expr: '0 9 * * *' } }),
+     ]);
+@@ -140,8 +141,8 @@ describe('routine.fired notices (AC10)', () => {
+       }),
+     );
+     const notices = screen.getByRole('region', { name: 'تنبيهات المهام المجدولة' });
+-    expect(notices).toHaveTextContent('ما اشتغلت.');
+-    expect(notices).toHaveTextContent('وصلت حدها اليومي. الحد يتجدد منتصف الليل.');
++    expect(notices).toHaveTextContent('لم تعمل «');
++    expect(notices).toHaveTextContent(ar.routineFiredCap);
+     expect(within(notices).queryByRole('button', { name: /^افتح/ })).toBeNull();
+     await user.click(within(notices).getByRole('button', { name: `أخفِ تنبيه ${WEEKLY.name}` }));
+     expect(screen.queryByRole('region', { name: 'تنبيهات المهام المجدولة' })).toBeNull();
+diff --git a/apps/desktop/renderer/test/shell.test.tsx b/apps/desktop/renderer/test/shell.test.tsx
+index 4d1c9c0..9350909 100644
+--- a/apps/desktop/renderer/test/shell.test.tsx
++++ b/apps/desktop/renderer/test/shell.test.tsx
+@@ -6,6 +6,7 @@ import { EMPTY_GALAXY, type GalaxyView } from '../src/galaxy/model';
+ import { I18nProvider, type Locale } from '../src/i18n';
+ import { createMockBridge, SAMPLE_GALAXY, SAMPLE_THREADS } from '../src/mockBridge';
+ import { one } from './sprites/helpers';
++import ar from '../src/i18n/ar.json';
+ 
+ function renderShell(
+   props: { galaxy?: GalaxyView; onStopAll?: () => void; bridge?: ReturnType<typeof createMockBridge> | null } = {},
+@@ -78,7 +79,7 @@ describe('header KPI: today tokens and cost', () => {
+       expect(n).toHaveAttribute('dir', 'ltr');
+     }
+     expect(tokens).toHaveAttribute('value', '12400');
+-    const bar = within(kpi).getByRole('meter', { name: 'حد اليوم' });
++    const bar = within(kpi).getByRole('meter', { name: ar.budgetLabel });
+     expect(bar).toHaveAttribute('aria-valuenow', '16');
+     expect(bar.getAttribute('aria-valuetext')).toContain('$2.00');
+     expect(bar.querySelectorAll('[data-cell="on"]')).toHaveLength(2);
+@@ -174,7 +175,7 @@ describe('no bots yet: Suhail speaks (UX.md §4)', () => {
+   it('Arabic', () => {
+     renderShell();
+     const empty = within(rail()).getByRole('region', { name: 'البوتات' });
+-    expect(empty).toHaveTextContent('ما عندك بوتات بعد. سهيل يقدر يجهز لك فريق بداية.');
++    expect(empty).toHaveTextContent(ar.galaxyNoBots);
+     expect(empty.querySelector('.sprite-sadu')).not.toBeNull();
+     expect(within(rail()).queryByRole('list', { name: 'البوتات' })).toBeNull();
+   });
+diff --git a/apps/desktop/renderer/test/ux3Thread.test.tsx b/apps/desktop/renderer/test/ux3Thread.test.tsx
+index 22396b6..98ef398 100644
+--- a/apps/desktop/renderer/test/ux3Thread.test.tsx
++++ b/apps/desktop/renderer/test/ux3Thread.test.tsx
+@@ -9,6 +9,7 @@ import { I18nProvider, type Locale } from '../src/i18n';
+ import { Message } from '../src/messages/Message';
+ import { createMockBridge, SAMPLE_THREADS, type MockBridge } from '../src/mockBridge';
+ import { ReducedMotionProvider } from '../src/sprites';
++import ar from '../src/i18n/ar.json';
+ 
+ // UX-3: chips under finished replies, the pixel caret, tool rows and the run state line.
+ 
+@@ -106,7 +107,7 @@ describe('tool row', () => {
+     const user = userEvent.setup();
+     render(inLocale('ar', <ToolRow name="Read" input={{ file_path: 'src/app.ts' }} status="done" />));
+     const toggle = screen.getByRole('button', { name: /Read/ });
+-    expect(toggle).toHaveTextContent('خلص');
++    expect(toggle).toHaveTextContent(ar.toolDone);
+     await user.tab();
+     expect(toggle).toHaveFocus();
+     await user.keyboard('{Enter}');
+diff --git a/apps/desktop/renderer/test/ux6States.test.tsx b/apps/desktop/renderer/test/ux6States.test.tsx
+index dc29e06..5df2b6c 100644
+--- a/apps/desktop/renderer/test/ux6States.test.tsx
++++ b/apps/desktop/renderer/test/ux6States.test.tsx
+@@ -9,6 +9,7 @@ import { createMockBridge, SAMPLE_THREADS, type MockBridge } from '../src/mockBr
+ import { ReducedMotionProvider } from '../src/sprites';
+ import { ThreadList } from '../src/ThreadList';
+ import { readSrc } from './sprites/helpers';
++import ar from '../src/i18n/ar.json';
+ 
+ // UX-6: empty, loading and error states in Suhail's voice (docs/UX.md §4), both languages.
+ 
+@@ -17,16 +18,16 @@ const inLocale = (locale: Locale, ui: ReactNode) => <I18nProvider locale={locale
+ 
+ const COPY = {
+   ar: {
+-    empty: 'ما فيه رسائل بعد. اكتب أول رسالة تحت.',
+-    starters: 'أو ابدأ من هنا',
++    empty: ar.chatEmptyTitle,
++    starters: ar.chatStartersLabel,
+     box: 'رسالتك',
+-    loading: 'نجيب الرسائل…',
+-    loadError: 'ما قدرت أفتح هذي المحادثة.',
+-    retry: 'حاول مرة ثانية',
+-    runFailed: 'البوت وقف: انقطع الاتصال.',
+-    kept: 'اللي كتبه البوت قبل ما يوقف باقي فوق.',
+-    threadsEmpty: 'ما فيه محادثات بعد. أول رسالة تكتبها تبدأ وحدة.',
+-    threadsError: 'ما قدرت أجيب محادثاتك.',
++    loading: ar.chatLoading,
++    loadError: ar.chatLoadError,
++    retry: ar.retry,
++    runFailed: 'توقّف البوت: انقطع الاتصال.',
++    kept: ar.runErrKept,
++    threadsEmpty: ar.threadsEmpty,
++    threadsError: ar.threadsError,
+   },
+   en: {
+     empty: 'Nothing here yet. Write the first message below.',
+diff --git a/docs/ARABIC.md b/docs/ARABIC.md
+new file mode 100644
+index 0000000..e1ff134
+--- /dev/null
++++ b/docs/ARABIC.md
+@@ -0,0 +1,104 @@
++# Arabic voice and terminology (مجرة)
++
++Status: v1, 2026-12-11 (UX-AR1). Applies to every Arabic string: `apps/desktop/renderer/src/i18n/ar.json`, main's startup strings, seeded data (starter team) and any Arabic in code a person can see.
++Source rules: the ux-araby skill (`.claude/skills/ux-araby/SKILL.md` and its `references/`). This page records the product decisions taken with it; when they disagree, this page wins for Majarra.
++
++## 1. Register and voice
++
++- **فصحى مبسطة**: correct, plain, warm Arabic a product would write. Not Gulf dialect, not a government form.
++- No dialect words in UI copy: وش، تبي، الحين، لين، اللي، هذي، ما فيه، ما عندك، تقدر، بعدين، شوي، سكّر، خلص، يشتغل، يسوّي، نجيب، عشان، لسّه، ثاني (for "another"). Use ماذا/ما، تريد، الآن، حتى، الذي/التي، هذه، لا … بعد، يمكنك، لاحقًا، قليلًا، أغلق، انتهى/اكتمل، يعمل، يفعل، نحمّل، لـ، ما زال، آخر.
++- A bot's **tone** setting (خليجي، فصحى، مختصر) is about how the bot answers. It never changes the app's own copy.
++- Suhail's character stays: result first, then only what you need to trust it. Short sentences, no exclamation marks, no emoji, no corporate apology (no نأسف), no filler (بنجاح، بكل سهولة، نحن هنا لمساعدتك).
++- The desert night is in the nouns, not in decoration: سماؤك، كوكب، كوكبة، الشمس، سهيل.
++
++## 2. Grammar decisions
++
++| Decision | Rule | Example |
++|---|---|---|
++| Gender | Masculine singular address throughout (the grammatical default). | أضف، احفظ، انسَها |
++| Buttons, links, palette commands | Masculine imperative. | أرسل، احفظ التغييرات، عدّل {name}، افتح الاستهلاك |
++| Dialog chrome (exception) | The four standard controls stay nominal. | إلغاء، إغلاق، رجوع، التالي |
++| "New X" commands | Noun + adjective. | بوت جديد، غرفة جديدة، محادثة جديدة |
++| Headings, field labels, column headers, dialog titles, nav | Noun phrase or masdar. | تعديل {name}، حذف «{name}»؟، الحد اليومي، المحادثات |
++| Status badges and states | Present verb or اسم مفعول, short. | يعمل، ينتظرك، اكتمل، متطابق، جاهز |
++| What the person did | Direct past addressed to them. | سمحت بهذه الخطوة، رفضت هذه الخطوة |
++| **What the system did or is doing** | **Active with نحن. One voice everywhere.** | حفظنا التغييرات، نسخنا الأمر، أضفنا «{name}» كوكبًا جديدًا، نحمّل المحادثات…، أوقفنا البوت هنا |
++| What the system could not do | تعذّر + masdar, then the recovery. Never ما قدرنا / لم نتمكن. | تعذّر حفظ البوت. تغييراتك ما زالت هنا، فحاول مرة أخرى. |
++| Something that happened elsewhere (not by us) | Light passive is fine. | حُذف هذا البوت من مكان آخر |
++| A bot (third person) | Verb first in sentences; a status line may lead with the subject. | توقّف البوت: انقطع الاتصال. / البوت يكتب… |
++| Empty states | لا النافية للجنس + next step. | لا محادثات بعد. أول رسالة تكتبها تبدأ محادثة. |
++| Conditions | إذا for expected, إن for unlikely; عندما only for time. | إن كانت له محادثات فستبقى… |
++
++Banned: تم + مصدر (اكتمل is fine for real completion), قم بـ، الخاص بك، بنجاح، يرجى on routine steps، هناك at the start، بشكل + صفة، عندما as a condition، من أجل where لـ works، افتراضي for "default" (use تلقائي)، يستغرق (use يحتاج or a noun such as مدة).
++
++## 3. Punctuation, digits, tokens
++
++- Arabic comma `،` and semicolon `؛`; quotes `«»` around names (`«{name}»`).
++- No em dash `—` in Arabic sentences; use `،`, a colon or two sentences. The lone `—` in an empty table cell (`usageNoValueMark`) is a mark, not prose.
++- No `/` for alternatives; use أو. `{count} / {max}` counters are fine.
++- One `!` at most, and the i18n test forbids any in Arabic. `…` only on in-progress states (نحمّل المحادثات…).
++- **Digits: Western (0-9) in both languages.** Numbers are formatted in code (`ar-u-nu-latn`, `en-US`), never in the copy; Arabic-Indic digits are a future setting (BRAND.md §4). Percent uses the Arabic sign with Latin digits: `{percent}٪`.
++- Keep every `{placeholder}`, key name, product name (Claude Code, PowerShell, OTel, Opus) and keyboard key (Enter, Ctrl+K) exactly.
++
++## 4. Counts and plurals
++
++Arabic needs five forms (1، 2، 3-10، 11-99، 100+). Choose one of:
++
++1. **Count-neutral wording** (default): put the number after a label so no noun agrees with it. `النتائج: {count}`، `{day}: {cost}، التوكنات {tokens}، التشغيلات {runs}`.
++2. **Plural keys** when the number must sit next to its noun, picked by `Intl.PluralRules('ar')` (it looks at the last two digits). New keys use the suffixes `One`, `Two`, `Few` (3-10, 103…), `Many` (11-99, 250…) and `Other` (0, 100, 200…), as `routineEveryHours*` does through `countWords()` in `src/routines/schedule.ts`. Older keys map their forms with `pluralKey()` in `src/i18n/plural.ts`; the reply chip reads: توكن واحد، توكنان، 5 توكنات، 15 توكنًا، 100 توكن، 250 توكنًا، 1.2K توكن (a compact number reads as ألف/مليون, so it takes `other`). For one and two the Arabic noun stands alone (دقيقة، دقيقتين), without the digit. English repeats its plural text under the extra keys.
++3. **Fixed numbers** may be written in agreement: `في سمائك 8 كواكب`، `آخر {days} يومًا` (main always sends 14 days; revisit if that changes).
++
++Core text built in code follows the same table (`arCount` in `packages/core/src/routines/parse-schedule.ts`: ساعة، ساعتين، 3 ساعات، 15 ساعة، 103 ساعات).
++
++## 5. Terminology
++
++One term per concept. Use these, in these forms.
++
++| Concept (en) | Arabic | Notes |
++|---|---|---|
++| Majarra | مجرة | Never translated or transliterated in Arabic copy. |
++| Bot / bots | بوت / بوتات | The functional word. Not وكيل، not مساعد. |
++| Planet | كوكب / كواكب | A bot as drawn in the sky. |
++| Room | غرفة / غرف | The functional word in labels, buttons, errors. |
++| Constellation | كوكبة | A room as drawn in the sky (editor title, creation toast, onboarding). Not كوكبات in prose for one room. |
++| Your sky | سماؤك | Not سماك. |
++| The Sun (you) | الشمس | The memory entry point at the top of the rail. |
++| Suhail | سهيل | The guide. Speaks for the app; never a bot. |
++| Lead (room) | القائد | |
++| Member | عضو / أعضاء | |
++| Conversation / thread / chat | محادثة / محادثات | One word for all three. |
++| Message | رسالة | Message box: مربع الرسالة. |
++| Reply | رد | |
++| Run | تشغيل / تشغيلات | One bot turn from send to end. |
++| Step (in a run) | خطوة | |
++| Tool | أداة | |
++| Approval (ask) | موافقة؛ the bot يستأذنك | Buttons: اسمح / ارفض. |
++| Risky step | خطوة خطرة | |
++| Engine | المحرك | Claude Code by name when it matters. |
++| Model | النموذج | Default model: النموذج التلقائي. |
++| Memory | الذاكرة؛ ما تتذكره مجرة | Remember: نتذكّر. Forget: انسَ / نسيناها. A single item: ذكرى. |
++| Earlier version | نسخة سابقة | |
++| Usage | الاستهلاك | |
++| Tokens | توكن / توكنات | Loanword, kept. |
++| Cost | التكلفة | |
++| Cache | الكاش | Not الذاكرة (that is Memory). |
++| Daily cap / budget | الحد اليومي | One term for bot, room and app caps; "spending" = الصرف. Not الميزانية. |
++| Reaches the cap | بلغ حده اليومي | Resets: يتجدد الحد منتصف الليل. |
++| Stop all bots | أوقف كل البوتات | |
++| Routine | مهمة مجدولة / مهام مجدولة | Rail, palette, buttons and notices say مهمة مجدولة; inside the routine editor and its notices plain المهمة refers back to it. Feminine: تعمل، توقّفت. Not روتين، not مهمة alone in a list or a "New" label. |
++| Comet | مذنّب | A routine as drawn in the sky (editor title أطلق مذنّبًا جديدًا, creation toast). |
++| Missed time / catch up | فاتها موعد / تعوّض الموعد | |
++| Command palette | لوحة الأوامر | |
++| Rail | الشريط | |
++| Onboarding / welcome | الترحيب | |
++| Starter team | فريق البداية | Seeded bots: المساعد، الباحث، مشغّل الحاسوب. |
++| Settings | الإعدادات | |
++| Try again | حاول مرة أخرى | Not جرّب مرة ثانية. |
++
++## 6. Before you ship a string
++
++1. It helps the person do or understand something now.
++2. Read it aloud: would an educated Arabic speaker write it in a product today?
++3. Gender, voice (نحن / تعذّر) and terminology match the tables above.
++4. Placeholders and plural keys are intact; counts read right for 1, 2, 5, 15, 100.
++5. Both `ar.json` and `en.json` have the key, and tests read the copy from `ar.json` instead of repeating it.
+diff --git a/e2e/team.ts b/e2e/team.ts
+index ef431ef..2b609da 100644
+--- a/e2e/team.ts
++++ b/e2e/team.ts
+@@ -28,7 +28,7 @@ export function say(locale: Locale, key: string, values: Readonly<Record<string,
+ 
+ /** The starter team's names in the UI language it was seeded in; General leads the room. */
+ export const STARTER = {
+-  ar: { general: 'العام', researcher: 'الباحث', operator: 'مشغّل الحاسوب', room: 'فريق البداية' },
++  ar: { general: 'المساعد', researcher: 'الباحث', operator: 'مشغّل الحاسوب', room: 'فريق البداية' },
+   en: { general: 'General', researcher: 'Researcher', operator: 'Computer operator', room: 'Starter team' },
+ } as const satisfies Record<Locale, Record<string, string>>;
+ 
+diff --git a/packages/core/src/routines/parse-schedule.ts b/packages/core/src/routines/parse-schedule.ts
+index 6da3e83..76b8092 100644
+--- a/packages/core/src/routines/parse-schedule.ts
++++ b/packages/core/src/routines/parse-schedule.ts
+@@ -382,11 +382,15 @@ function enList(items: readonly string[]): string {
+   return `${items.slice(0, -1).join(', ')} and ${items.at(-1) ?? ''}`;
+ }
+ 
+-/** Arabic count + noun: 1 ساعة, 2 ساعتين, 3-10 ساعات, 11+ ساعة. */
++/**
++ * Arabic count + noun after كل (docs/ARABIC.md §4): 1 ساعة, 2 ساعتين, 3-10 ساعات, 11+ ساعة.
++ * The plural follows the last two digits, so 103 takes ساعات like 3.
++ */
+ function arCount(n: number, one: string, dual: string, plural: string): string {
+   if (n === 1) return one;
+   if (n === 2) return dual;
+-  if (n >= 3 && n <= 10) return `${n} ${plural}`;
++  const lastTwo = n % 100;
++  if (lastTwo >= 3 && lastTwo <= 10) return `${n} ${plural}`;
+   return `${n} ${one}`;
+ }
+ 
+diff --git a/packages/core/src/store/starter-team.ts b/packages/core/src/store/starter-team.ts
+index 3811835..09f35e3 100644
+--- a/packages/core/src/store/starter-team.ts
++++ b/packages/core/src/store/starter-team.ts
+@@ -18,16 +18,17 @@ interface StarterBot {
+  * PLAN §1 primary flow step 3: General, Researcher and Computer operator, the planets in brand
+  * order (sky, oasis, rose) as the galaxy draws them. Names and role prompts are written in the UI
+  * language at creation and are then the person's own data (renamable, never translated again).
+- * Computer operator asks every time: it drives the person's desktop.
++ * Computer operator asks every time: it drives the person's desktop. Arabic copy: docs/ARABIC.md
++ * (the Arabic General was «العام» before UX-AR1; profiles seeded earlier keep that name).
+  */
+ export const STARTER_TEAM: readonly StarterBot[] = Object.freeze([
+   {
+-    name: { en: 'General', ar: 'العام' },
++    name: { en: 'General', ar: 'المساعد' },
+     avatar: 'sky',
+     approvalLevel: 'ask_risky',
+     rolePrompt: {
+       en: "You are General, the person's all-round assistant in Majarra. Help with any task: answer questions, draft and edit text, plan work and explain clearly. When a task needs research or work on the computer, say which teammate suits it (Researcher or Computer operator). Reply in the person's language.",
+-      ar: 'أنت «العام»، المساعد الشامل في مجرة. ساعد في أي مهمة: أجب عن الأسئلة، واكتب النصوص وحرّرها، وخطّط للعمل واشرح بوضوح. إذا احتاجت المهمة بحثًا أو عملًا على الحاسوب، فاذكر الزميل المناسب لها (الباحث أو مشغّل الحاسوب). ردّ بلغة المستخدم.',
++      ar: 'أنت «المساعد» في مجرة. ساعد المستخدم في أي مهمة: أجب عن أسئلته، واكتب النصوص وحرّرها، وخطّط للعمل، واشرح بوضوح. إذا احتاجت المهمة بحثًا أو عملًا على الحاسوب، فاقترح الزميل المناسب لها (الباحث أو مشغّل الحاسوب). ردّ باللغة التي يكتب بها المستخدم.',
+     },
+   },
+   {
+@@ -36,7 +37,7 @@ export const STARTER_TEAM: readonly StarterBot[] = Object.freeze([
+     approvalLevel: 'ask_risky',
+     rolePrompt: {
+       en: 'You are Researcher. Find, check and summarise information. Prefer primary sources, say where each fact came from and how sure you are, and flag anything you could not verify. Reply in the person\'s language.',
+-      ar: 'أنت «الباحث». ابحث عن المعلومات وتحقّق منها ولخّصها. فضّل المصادر الأصلية، واذكر مصدر كل معلومة ومدى ثقتك بها، ونبّه إلى ما لم تستطع التحقق منه. ردّ بلغة المستخدم.',
++      ar: 'أنت «الباحث». ابحث عن المعلومات وتحقّق منها ولخّصها. فضّل المصادر الأصلية، واذكر مصدر كل معلومة ومدى ثقتك بها، ونبّه إلى ما لم تستطع التحقق منه. ردّ باللغة التي يكتب بها المستخدم.',
+     },
+   },
+   {
+@@ -45,7 +46,7 @@ export const STARTER_TEAM: readonly StarterBot[] = Object.freeze([
+     approvalLevel: 'ask_always',
+     rolePrompt: {
+       en: "You are Computer operator. You carry out tasks on the person's computer step by step: open apps, work with files and fill in forms. Say what you will do before each step, ask before anything risky, and stop if something looks wrong. Reply in the person's language.",
+-      ar: 'أنت «مشغّل الحاسوب». تنفّذ المهام على حاسوب المستخدم خطوة بخطوة: تفتح التطبيقات، وتتعامل مع الملفات، وتعبّئ النماذج. قل ما ستفعله قبل كل خطوة، واستأذن قبل أي خطوة فيها خطر، وتوقّف إذا بدا شيء غير صحيح. ردّ بلغة المستخدم.',
++      ar: 'أنت «مشغّل الحاسوب». تنفّذ المهام على حاسوب المستخدم خطوة بخطوة: تفتح التطبيقات، وتتعامل مع الملفات، وتعبّئ النماذج. قل ما ستفعله قبل كل خطوة، واستأذن قبل أي خطوة خطرة، وتوقّف إن بدا لك خلل. ردّ باللغة التي يكتب بها المستخدم.',
+     },
+   },
+ ]);
+diff --git a/packages/core/test/routines/parse-schedule.test.ts b/packages/core/test/routines/parse-schedule.test.ts
+index 78b823f..47ea7e0 100644
+--- a/packages/core/test/routines/parse-schedule.test.ts
++++ b/packages/core/test/routines/parse-schedule.test.ts
+@@ -166,5 +166,8 @@ describe('echo in both languages (P5-B1)', () => {
+       ar: 'حسب جدول cron: 0 */2 1 * *',
+     });
+     expect(describeSchedule({ kind: 'interval', minutes: 90 }, 'UTC')).toEqual({ en: 'Every 90 minutes', ar: 'كل 90 دقيقة' });
++    // The Arabic plural follows the last two digits: 103 like 3, 111 like 11.
++    expect(describeSchedule({ kind: 'interval', minutes: 103 }, 'UTC').ar).toBe('كل 103 دقائق');
++    expect(describeSchedule({ kind: 'interval', minutes: 111 }, 'UTC').ar).toBe('كل 111 دقيقة');
+   });
+ });
+diff --git a/packages/core/test/store/starter-team.test.ts b/packages/core/test/store/starter-team.test.ts
+index 1c046fa..dd52b75 100644
+--- a/packages/core/test/store/starter-team.test.ts
++++ b/packages/core/test/store/starter-team.test.ts
+@@ -39,7 +39,7 @@ describe('ensureStarterTeam (P2-B6)', () => {
+   it('names follow the UI language at creation', () => {
+     expect(start('ar')).toEqual({
+       created: true,
+-      bots: ['العام', 'الباحث', 'مشغّل الحاسوب'],
++      bots: ['المساعد', 'الباحث', 'مشغّل الحاسوب'],
+       rooms: [{ name: 'فريق البداية', members: 3 }],
+     });
+   });

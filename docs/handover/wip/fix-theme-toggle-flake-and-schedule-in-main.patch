@@ -1,0 +1,724 @@
+diff --git a/apps/desktop/main/src/handlers.ts b/apps/desktop/main/src/handlers.ts
+index 56c86cd..bd1cb99 100644
+--- a/apps/desktop/main/src/handlers.ts
++++ b/apps/desktop/main/src/handlers.ts
+@@ -13,8 +13,11 @@ import {
+   RoomStoreError,
+   RoutineStoreError,
+   ScheduleParseError,
++  checkSchedule,
++  describeSchedule,
+   parseScheduleText,
+   systemTimeZone,
++  upcomingRuns,
+   type AuditLog,
+   type BotStore,
+   type RoutineScheduler,
+@@ -32,6 +35,7 @@ import {
+   botSchema,
+   roomSchema,
+   routineSchema,
++  SCHEDULE_PREVIEW_RUNS,
+   engineDetectSchema,
+   isSecretLabel,
+   memoryFactSchema,
+@@ -43,6 +47,8 @@ import {
+   type Bot,
+   type Room,
+   type Routine,
++  type Schedule,
++  type ScheduleEcho,
+   type EngineDetectResult,
+   type MemoryFactView,
+   type PendingApproval,
+@@ -131,7 +137,7 @@ export interface HandlerContext {
+   routines?: RoutinesForIpc;
+   /** The routine scheduler (P5-B1): runNow fires through it; changes re-arm it. Without it, runNow answers NOT_IMPLEMENTED. */
+   scheduler?: SchedulerForIpc;
+-  /** Clock and zone for routine.parseSchedule ("tomorrow at 10"). Default: the system's. */
++  /** Clock and zone for routine.parseSchedule ("tomorrow at 10") and previewSchedule. Default: the system's. */
+   scheduleClock?: { now: () => Date; timeZone: () => string };
+ }
+ 
+@@ -547,7 +553,7 @@ function sendError(error: unknown): unknown {
+ }
+ 
+ /**
+- * Routines (P5-B1): CRUD, run now and one-sentence schedule parsing. Changes are audited (name
++ * Routines (P5-B1): CRUD, run now, one-sentence schedule parsing and a schedule's preview (P5-F4). Changes are audited (name
+  * only, never the prompt) and the scheduler looks again at once, so a new time is waited for.
+  */
+ function routineHandlers(
+@@ -562,17 +568,25 @@ function routineHandlers(
+   | 'routine.delete'
+   | 'routine.runNow'
+   | 'routine.parseSchedule'
++  | 'routine.previewSchedule'
+ > {
+   const clock = ctx.scheduleClock ?? { now: () => new Date(), timeZone: systemTimeZone };
++  /** The schedule, its echo and its next times from now, by the scheduler's own rules. */
++  const reading = (schedule: Schedule, echo: ScheduleEcho, now: number, timezone: string) => ({
++    schedule,
++    echo: { ar: echo.ar, en: echo.en },
++    nextRuns: upcomingRuns(schedule, { now, timezone }, SCHEDULE_PREVIEW_RUNS).map((at) => new Date(at).toISOString()),
++  });
+   const parseSchedule: IpcHandlers['routine.parseSchedule'] = async ({ text, timezone, workWeek }) => {
+-    const parsed = routineCall(() =>
+-      parseScheduleText(text, {
+-        now: clock.now().getTime(),
+-        timezone: timezone ?? clock.timeZone(),
+-        ...(workWeek !== undefined && { workWeek }),
+-      }),
+-    );
+-    return { schedule: parsed.schedule, echo: { ar: parsed.echo.ar, en: parsed.echo.en } };
++    const now = clock.now().getTime();
++    const zone = timezone ?? clock.timeZone();
++    const parsed = routineCall(() => parseScheduleText(text, { now, timezone: zone, ...(workWeek !== undefined && { workWeek }) }));
++    return reading(parsed.schedule, parsed.echo, now, zone);
++  };
++  const previewSchedule: IpcHandlers['routine.previewSchedule'] = async ({ schedule: draft, timezone }) => {
++    const zone = timezone ?? clock.timeZone();
++    const schedule = routineCall(() => checkSchedule(draft));
++    return reading(schedule, describeSchedule(schedule, zone), clock.now().getTime(), zone);
+   };
+   const routines = ctx.routines;
+   if (!routines) {
+@@ -584,6 +598,7 @@ function routineHandlers(
+       'routine.delete': notYet('routine.delete'),
+       'routine.runNow': notYet('routine.runNow'),
+       'routine.parseSchedule': parseSchedule,
++      'routine.previewSchedule': previewSchedule,
+     };
+   }
+   const audit = ctx.audit;
+@@ -629,6 +644,7 @@ function routineHandlers(
+       ? async ({ routineId }) => routineCall(() => scheduler.runNow(routineId))
+       : notYet('routine.runNow'),
+     'routine.parseSchedule': parseSchedule,
++    'routine.previewSchedule': previewSchedule,
+   };
+ }
+ 
+diff --git a/apps/desktop/main/test/ipc-router.test.ts b/apps/desktop/main/test/ipc-router.test.ts
+index 42edece..0050134 100644
+--- a/apps/desktop/main/test/ipc-router.test.ts
++++ b/apps/desktop/main/test/ipc-router.test.ts
+@@ -95,6 +95,9 @@ function makeHandlers(): IpcHandlers {
+     'routine.parseSchedule': vi.fn(async () => {
+       throw new RoutineRuleError('SCHEDULE_NOT_UNDERSTOOD');
+     }),
++    'routine.previewSchedule': vi.fn(async () => {
++      throw new RoutineRuleError('SCHEDULE_OUT_OF_RANGE');
++    }),
+   };
+ }
+ 
+@@ -175,11 +178,19 @@ describe('createIpcDispatcher', () => {
+       ok: false,
+       error: { code: 'SCHEDULE_NOT_UNDERSTOOD', message: 'The schedule was not understood' },
+     });
++    await expect(dispatch('routine.previewSchedule', { schedule: { kind: 'interval', minutes: 2 } })).resolves.toMatchObject({
++      ok: false,
++      error: { code: 'SCHEDULE_OUT_OF_RANGE' },
++    });
+     for (const [channel, payload] of [
+       ['routine.get', {}],
+       ['routine.create', { name: 'x', prompt: 'p', schedule: { kind: 'interval', minutes: 30 } }],
+       ['routine.create', { name: 'x', botId: THREAD, prompt: 'p', schedule: { kind: 'cron', expr: '99 * * * *' } }],
+       ['routine.parseSchedule', { text: '' }],
++      ['routine.previewSchedule', { schedule: { kind: 'cron', expr: 'x'.repeat(101) } }],
++      ['routine.previewSchedule', { schedule: { kind: 'interval', minutes: 1.5 } }],
++      ['routine.previewSchedule', { schedule: { kind: 'once', at: 'tomorrow' } }],
++      ['routine.previewSchedule', { schedule: { kind: 'cron', expr: '0 9 * * *' }, timezone: 'Mars/Olympus' }],
+       ['routine.runNow', { routineId: ROUTINE, now: true }],
+     ] as const) {
+       await expect(dispatch(channel, payload)).resolves.toMatchObject({ ok: false, error: { code: 'INVALID_PAYLOAD' } });
+diff --git a/apps/desktop/main/test/routine-handlers.test.ts b/apps/desktop/main/test/routine-handlers.test.ts
+index 9b3b52b..825c4a6 100644
+--- a/apps/desktop/main/test/routine-handlers.test.ts
++++ b/apps/desktop/main/test/routine-handlers.test.ts
+@@ -73,11 +73,69 @@ const handlersWith = (extra: Partial<Parameters<typeof createDefaultHandlers>[0]
+     ...extra,
+   });
+ 
++describe('routine.previewSchedule (P5-F4)', () => {
++  it('reads a schedule set directly: tidied cron, echo, and the next 3 times in the zone, by the scheduler', async () => {
++    const dispatch = createIpcDispatcher(handlersWith());
++    await expect(dispatch('routine.previewSchedule', { schedule: { kind: 'cron', expr: ' 0  9 * *  * ' } })).resolves.toEqual({
++      ok: true,
++      data: {
++        schedule: daily9,
++        echo: { en: 'Every day at 9:00 AM', ar: 'كل يوم الساعة 9:00 صباحًا' },
++        // 09:00 in Riyadh is 06:00Z, still ahead today.
++        nextRuns: ['2026-12-11T06:00:00.000Z', '2026-12-12T06:00:00.000Z', '2026-12-13T06:00:00.000Z'],
++      },
++    });
++    await expect(dispatch('routine.previewSchedule', { schedule: daily9, timezone: 'UTC' })).resolves.toMatchObject({
++      ok: true,
++      data: { nextRuns: ['2026-12-11T09:00:00.000Z', '2026-12-12T09:00:00.000Z', '2026-12-13T09:00:00.000Z'] },
++    });
++    // An interval counts from now, as a new or changed schedule does.
++    await expect(dispatch('routine.previewSchedule', { schedule: { kind: 'interval', minutes: 90 } })).resolves.toEqual({
++      ok: true,
++      data: {
++        schedule: { kind: 'interval', minutes: 90 },
++        echo: { en: 'Every 90 minutes', ar: 'كل 90 دقيقة' },
++        nextRuns: ['2026-12-11T06:30:00.000Z', '2026-12-11T08:00:00.000Z', '2026-12-11T09:30:00.000Z'],
++      },
++    });
++  });
++
++  it('a stored one-shot already past has no next time, and is not refused', async () => {
++    const dispatch = createIpcDispatcher(handlersWith());
++    await expect(dispatch('routine.previewSchedule', { schedule: { kind: 'once', at: '2026-12-01T06:00:00.000Z' } })).resolves.toMatchObject({
++      ok: true,
++      data: { schedule: { kind: 'once', at: '2026-12-01T06:00:00.000Z' }, nextRuns: [] },
++    });
++  });
++
++  it('judges what the editor cannot: a cron that does not read or never fires, an interval out of range', async () => {
++    const dispatch = createIpcDispatcher(handlersWith());
++    for (const expr of ['61 * * * *', '0 9 * *', 'every day', '0 0 31 2 *']) {
++      await expect(dispatch('routine.previewSchedule', { schedule: { kind: 'cron', expr } })).resolves.toEqual({
++        ok: false,
++        error: { code: 'SCHEDULE_NOT_UNDERSTOOD', message: 'The schedule was not understood' },
++      });
++    }
++    for (const minutes of [0, 4, 44_641]) {
++      await expect(dispatch('routine.previewSchedule', { schedule: { kind: 'interval', minutes } })).resolves.toMatchObject({
++        ok: false,
++        error: { code: 'SCHEDULE_OUT_OF_RANGE' },
++      });
++    }
++    await expect(dispatch('routine.previewSchedule', { schedule: { kind: 'interval', minutes: 5 } })).resolves.toMatchObject({ ok: true });
++    await expect(dispatch('routine.previewSchedule', { schedule: { kind: 'interval', minutes: 44_640 } })).resolves.toMatchObject({ ok: true });
++  });
++});
++
+ describe('routine.* without a routine store', () => {
+-  it('are not implemented, but parseSchedule still works', async () => {
++  it('are not implemented, but parseSchedule and previewSchedule still work', async () => {
+     const dispatch = createIpcDispatcher(createDefaultHandlers({ appVersion: '0.0.0', threads }));
+     await expect(dispatch('routine.list', {})).resolves.toMatchObject({ ok: false, error: { code: 'NOT_IMPLEMENTED' } });
+     await expect(dispatch('routine.parseSchedule', { text: 'every day at 9', timezone: 'UTC' })).resolves.toMatchObject({
++      ok: true,
++      data: { schedule: daily9, nextRuns: expect.arrayContaining([expect.stringMatching(/T09:00:00\.000Z$/)]) },
++    });
++    await expect(dispatch('routine.previewSchedule', { schedule: daily9, timezone: 'UTC' })).resolves.toMatchObject({
+       ok: true,
+       data: { schedule: daily9 },
+     });
+@@ -133,13 +191,15 @@ describe('routine.* (P5-B1)', () => {
+     });
+   });
+ 
+-  it('parseSchedule answers the schedule and both echoes; unknown text is a typed error that never echoes it', async () => {
++  it('parseSchedule answers the schedule, both echoes and the next 3 times; unknown text is a typed error that never echoes it', async () => {
+     const dispatch = createIpcDispatcher(handlersWith());
++    // Friday 08:00 in Riyadh: the next workdays at 19:00 (16:00Z) are Sunday, Monday, Tuesday.
+     await expect(dispatch('routine.parseSchedule', { text: 'كل يوم عمل الساعة 7 مساءً' })).resolves.toEqual({
+       ok: true,
+       data: {
+         schedule: { kind: 'cron', expr: '0 19 * * 0-4' },
+         echo: { en: 'Every workday (Sunday to Thursday) at 7:00 PM', ar: 'كل يوم عمل (من الأحد إلى الخميس) الساعة 7:00 مساءً' },
++        nextRuns: ['2026-12-13T16:00:00.000Z', '2026-12-14T16:00:00.000Z', '2026-12-15T16:00:00.000Z'],
+       },
+     });
+     await expect(dispatch('routine.parseSchedule', { text: 'every weekday at 7pm', workWeek: 'mon_fri' })).resolves.toMatchObject({
+@@ -148,7 +208,7 @@ describe('routine.* (P5-B1)', () => {
+     });
+     await expect(dispatch('routine.parseSchedule', { text: 'tomorrow at 10' })).resolves.toMatchObject({
+       ok: true,
+-      data: { schedule: { kind: 'once', at: '2026-12-12T07:00:00.000Z' } },
++      data: { schedule: { kind: 'once', at: '2026-12-12T07:00:00.000Z' }, nextRuns: ['2026-12-12T07:00:00.000Z'] },
+     });
+     const bad = await dispatch('routine.parseSchedule', { text: 'whenever hunter2 feels like it' });
+     expect(bad).toEqual({ ok: false, error: { code: 'SCHEDULE_NOT_UNDERSTOOD', message: 'The schedule was not understood' } });
+diff --git a/apps/desktop/renderer/smoke/shell.spec.ts b/apps/desktop/renderer/smoke/shell.spec.ts
+index aad1d17..2a2808d 100644
+--- a/apps/desktop/renderer/smoke/shell.spec.ts
++++ b/apps/desktop/renderer/smoke/shell.spec.ts
+@@ -72,8 +72,11 @@ test('English is left to right with the galaxy rail on the left', async ({ page
+ 
+ test('theme toggle has a visible gold focus ring from the keyboard', async ({ page }) => {
+   await page.goto('/');
+-  await page.keyboard.press('Tab');
+   const toggle = page.getByRole('button', { name: 'الوضع الفاتح' });
++  // The app mounts after the locale answer (D21), which can come after load: a Tab before it has
++  // nothing to land on and leaves the page. Wait for the toggle before tabbing.
++  await expect(toggle).toBeVisible();
++  await page.keyboard.press('Tab');
+   await expect(toggle).toBeFocused();
+   const outline = await toggle.evaluate((el) => getComputedStyle(el).outlineWidth);
+   expect(outline).toBe('4px');
+diff --git a/apps/desktop/renderer/test/zzprobe.test.tsx b/apps/desktop/renderer/test/zzprobe.test.tsx
+new file mode 100644
+index 0000000..91f119a
+--- /dev/null
++++ b/apps/desktop/renderer/test/zzprobe.test.tsx
+@@ -0,0 +1,79 @@
++import { describe, expect, it, vi } from 'vitest';
++import { render, screen, waitFor, within } from '@testing-library/react';
++import userEvent from '@testing-library/user-event';
++import { useState } from 'react';
++import { I18nProvider, type Locale } from '../src/i18n';
++import {
++  RoutineEditor,
++  routineCapOf,
++  routineDraftFor,
++  routinePatch,
++  routineProblems,
++  scheduleOf,
++  type ParseState,
++  type RoutineEditorDone,
++} from '../src/routines/RoutineEditor';
++import { createMockBridge, SAMPLE_BOTS, SAMPLE_ROOMS, SAMPLE_ROUTINES, type MockBridgeOptions } from '../src/mockBridge';
++import type { BridgeChannel, MajarraBridge, RoutineSummary } from '../src/bridge';
++
++const [GENERAL, RESEARCHER] = SAMPLE_BOTS.map((b) => b.id) as [string, string, string];
++const STARTER = SAMPLE_ROOMS[0]?.id ?? '';
++const MORNING = SAMPLE_ROUTINES[0] as RoutineSummary;
++// Friday 11 December 2026, 08:00 on the computer's clock.
++const NOW = new Date(2026, 11, 11, 8, 0).getTime();
++
++function Harness(props: { bridge: MajarraBridge; routine: RoutineSummary | null; locale: Locale; onDone: (d: RoutineEditorDone) => void }) {
++  const [open, setOpen] = useState(false);
++  return (
++    <I18nProvider locale={props.locale}>
++      <button type="button" onClick={() => setOpen(true)}>
++        opener
++      </button>
++      {open && (
++        <RoutineEditor
++          bridge={props.bridge}
++          routine={props.routine}
++          bots={SAMPLE_BOTS}
++          rooms={SAMPLE_ROOMS}
++          onDone={props.onDone}
++          onClose={() => setOpen(false)}
++          now={() => NOW}
++        />
++      )}
++    </I18nProvider>
++  );
++}
++
++async function openEditor(opts: { routine?: RoutineSummary | null; locale?: Locale; mock?: MockBridgeOptions } = {}) {
++  const mock = createMockBridge({ routines: SAMPLE_ROUTINES, reply: 'manual', ...opts.mock });
++  const invoke = vi.fn((channel: BridgeChannel, payload: unknown) => mock.invoke(channel, payload as never));
++  const bridge: MajarraBridge = { channels: mock.channels, invoke: invoke as MajarraBridge['invoke'] };
++  const onDone = vi.fn<(d: RoutineEditorDone) => void>();
++  const user = userEvent.setup();
++  render(<Harness bridge={bridge} routine={opts.routine ?? null} locale={opts.locale ?? 'en'} onDone={onDone} />);
++  await user.click(screen.getByRole('button', { name: 'opener' }));
++  const dialog = screen.getByRole('dialog');
++  const calls = (channel: BridgeChannel) => invoke.mock.calls.filter(([c]) => c === channel).map(([, p]) => p);
++  return { user, dialog, onDone, calls, mock };
++}
++
++
++describe('race probe', () => {
++  for (const gap of [0, 100, 200, 300, 350, 380, 390, 400, 410, 420, 450, 500, 600]) {
++    it(`cap focus when Create comes ${gap}ms after the sentence`, async () => {
++      const { user, dialog, calls } = await openEditor();
++      await user.keyboard('Report');
++      await user.click(within(dialog).getByRole('radio', { name: 'فريق البداية' }));
++      await user.type(within(dialog).getByRole('textbox', { name: 'The message' }), 'Status?');
++      await user.click(within(dialog).getByRole('button', { name: 'Advanced' }));
++      await user.click(within(dialog).getByRole('radio', { name: 'Daily cap' }));
++      await user.keyboard('lots');
++      await user.click(within(dialog).getByRole('button', { name: 'Advanced' }));
++      await user.type(within(dialog).getByRole('textbox', { name: 'When it runs' }), 'every 30 minutes');
++      await new Promise((r) => setTimeout(r, gap));
++      await user.click(within(dialog).getByRole('button', { name: 'Create routine' }));
++      await waitFor(() => expect(within(dialog).getByRole('textbox', { name: 'US dollars a day' })).toHaveFocus());
++      expect(calls('routine.create')).toEqual([]);
++    });
++  }
++});
+diff --git a/e2e/bridge-contract.ts b/e2e/bridge-contract.ts
+index 3f6978c..a276895 100644
+--- a/e2e/bridge-contract.ts
++++ b/e2e/bridge-contract.ts
+@@ -62,4 +62,5 @@ export const EXPECTED_CHANNELS: readonly string[] = [
+   'routine.delete',
+   'routine.runNow',
+   'routine.parseSchedule',
++  'routine.previewSchedule',
+ ];
+diff --git a/packages/core/src/index.ts b/packages/core/src/index.ts
+index d346a30..fae2769 100644
+--- a/packages/core/src/index.ts
++++ b/packages/core/src/index.ts
+@@ -182,9 +182,10 @@ export {
+   type SecretStoreErrorCode,
+   type SecretStoreOptions,
+ } from './secrets/secret-store.js';
+-export { nextCronTime, nextRunAfter, type NextRunInput } from './routines/next-run.js';
++export { nextCronTime, nextRunAfter, upcomingRuns, type NextRunInput } from './routines/next-run.js';
+ export {
+   ScheduleParseError,
++  checkSchedule,
+   describeSchedule,
+   normalizeScheduleText,
+   parseScheduleText,
+diff --git a/packages/core/src/routines/next-run.ts b/packages/core/src/routines/next-run.ts
+index fdceb77..71b24cd 100644
+--- a/packages/core/src/routines/next-run.ts
++++ b/packages/core/src/routines/next-run.ts
+@@ -47,6 +47,22 @@ export function nextRunAfter(schedule: Schedule, input: NextRunInput): number |
+   }
+ }
+ 
++/**
++ * The next `count` firings strictly after `now`, soonest first, for a schedule set now (an
++ * interval counts from now, as a new or changed schedule does). Fewer when it runs out.
++ */
++export function upcomingRuns(schedule: Schedule, options: { now: number; timezone: string }, count: number): number[] {
++  const out: number[] = [];
++  let after = options.now;
++  while (out.length < count) {
++    const next = nextRunAfter(schedule, { after, anchor: options.now, timezone: options.timezone });
++    if (next === null) break;
++    out.push(next);
++    after = next;
++  }
++  return out;
++}
++
+ function dayMatches(fields: CronFields, day: number, weekday: number): boolean {
+   const byDay = fields.days.includes(day);
+   const byWeekday = fields.weekdays.includes(weekday);
+diff --git a/packages/core/src/routines/parse-schedule.ts b/packages/core/src/routines/parse-schedule.ts
+index 6da3e83..597af31 100644
+--- a/packages/core/src/routines/parse-schedule.ts
++++ b/packages/core/src/routines/parse-schedule.ts
+@@ -1,7 +1,9 @@
+ import {
+   ROUTINE_INTERVAL_MAX_MINUTES,
+   ROUTINE_INTERVAL_MIN_MINUTES,
++  scheduleSchema,
+   type Schedule,
++  type ScheduleDraft,
+   type ScheduleEcho,
+   type WorkWeek,
+ } from '@majarra/shared';
+@@ -53,6 +55,19 @@ const outOfRange = (): never => {
+   throw new ScheduleParseError('SCHEDULE_OUT_OF_RANGE');
+ };
+ 
++/**
++ * A schedule set directly (Advanced cron or interval, or a stored one) → the schedule as saved, or
++ * ScheduleParseError: SCHEDULE_NOT_UNDERSTOOD for a cron that does not read (or can never fire),
++ * SCHEDULE_OUT_OF_RANGE for an interval outside 5 minutes to 31 days. A cron's spacing is tidied.
++ * A one-shot already past is not refused here (a stored one may have run); saving one is.
++ */
++export function checkSchedule(draft: ScheduleDraft): Schedule {
++  const candidate = draft.kind === 'cron' ? { kind: 'cron' as const, expr: draft.expr.trim().replace(/\s+/g, ' ') } : draft;
++  const parsed = scheduleSchema.safeParse(candidate);
++  if (parsed.success) return parsed.data;
++  return draft.kind === 'interval' ? outOfRange() : notUnderstood();
++}
++
+ /** Lower case, Western digits, no harakat or tatweel, one alef/ha/ya form, single spaces. */
+ export function normalizeScheduleText(text: string): string {
+   return text
+diff --git a/packages/core/test/routines/next-run.test.ts b/packages/core/test/routines/next-run.test.ts
+index be72e42..1c53985 100644
+--- a/packages/core/test/routines/next-run.test.ts
++++ b/packages/core/test/routines/next-run.test.ts
+@@ -1,5 +1,5 @@
+ import { describe, expect, it } from 'vitest';
+-import { nextRunAfter } from '../../src/routines/next-run.js';
++import { nextRunAfter, upcomingRuns } from '../../src/routines/next-run.js';
+ import { resolveWallTime, wallTimeOf } from '../../src/routines/zoned-time.js';
+ 
+ /**
+@@ -174,3 +174,21 @@ describe('interval and one-shot schedules (P5-B1)', () => {
+     expect(nextRunAfter(cron('nope'), { after, anchor: after, timezone: 'UTC' })).toBeNull();
+   });
+ });
++
++describe('upcomingRuns (P5-F4: the editor\'s next times, from main)', () => {
++  const now = at('2026-12-11T05:00:00Z'); // Friday, 08:00 in Riyadh
++  const list = (schedule: Parameters<typeof upcomingRuns>[0], tz = 'Asia/Riyadh', count = 3) =>
++    upcomingRuns(schedule, { now, timezone: tz }, count).map((ms) => iso(ms));
++
++  it('follows nextRunAfter from now: cron in the zone, an interval from now, a one-shot once', () => {
++    expect(list(cron('0 19 * * 0-4'))).toEqual(['2026-12-13T16:00:00.000Z', '2026-12-14T16:00:00.000Z', '2026-12-15T16:00:00.000Z']);
++    expect(list(cron('0 19 * * 0-4'), 'UTC', 2)).toEqual(['2026-12-13T19:00:00.000Z', '2026-12-14T19:00:00.000Z']);
++    expect(list({ kind: 'interval', minutes: 30 })).toEqual(['2026-12-11T05:30:00.000Z', '2026-12-11T06:00:00.000Z', '2026-12-11T06:30:00.000Z']);
++    expect(list({ kind: 'once', at: '2026-12-12T07:00:00.000Z' })).toEqual(['2026-12-12T07:00:00.000Z']);
++  });
++
++  it('is empty for a one-shot already past and for no count', () => {
++    expect(list({ kind: 'once', at: '2026-12-01T07:00:00.000Z' })).toEqual([]);
++    expect(list(cron('0 9 * * *'), 'UTC', 0)).toEqual([]);
++  });
++});
+diff --git a/packages/core/test/routines/parse-schedule.test.ts b/packages/core/test/routines/parse-schedule.test.ts
+index 78b823f..d2ad3c2 100644
+--- a/packages/core/test/routines/parse-schedule.test.ts
++++ b/packages/core/test/routines/parse-schedule.test.ts
+@@ -1,5 +1,5 @@
+ import { describe, expect, it } from 'vitest';
+-import { ScheduleParseError, describeSchedule, parseScheduleText } from '../../src/routines/parse-schedule.js';
++import { ScheduleParseError, checkSchedule, describeSchedule, parseScheduleText } from '../../src/routines/parse-schedule.js';
+ 
+ /**
+  * P5-B1 (PLAN §1 step 6): one sentence, Arabic or English, becomes a structured schedule plus an
+@@ -168,3 +168,29 @@ describe('echo in both languages (P5-B1)', () => {
+     expect(describeSchedule({ kind: 'interval', minutes: 90 }, 'UTC')).toEqual({ en: 'Every 90 minutes', ar: 'كل 90 دقيقة' });
+   });
+ });
++
++describe('checkSchedule (P5-F4: a schedule set directly in Advanced)', () => {
++  const code = (fn: () => unknown): string | null => {
++    try {
++      fn();
++      return null;
++    } catch (error) {
++      return error instanceof ScheduleParseError ? error.code : 'other';
++    }
++  };
++
++  it('keeps a good schedule, tidying a cron\'s spacing', () => {
++    expect(checkSchedule({ kind: 'cron', expr: '  30 7  * * 1-5 ' })).toEqual({ kind: 'cron', expr: '30 7 * * 1-5' });
++    expect(checkSchedule({ kind: 'interval', minutes: 5 })).toEqual({ kind: 'interval', minutes: 5 });
++    expect(checkSchedule({ kind: 'interval', minutes: 44_640 })).toEqual({ kind: 'interval', minutes: 44_640 });
++    // A one-shot already past is kept: a stored one may have run; saving a new one is refused by the store.
++    expect(checkSchedule({ kind: 'once', at: '2020-01-01T00:00:00.000Z' })).toEqual({ kind: 'once', at: '2020-01-01T00:00:00.000Z' });
++  });
++
++  it('a cron that does not read or can never fire is not understood; an interval out of range is out of range', () => {
++    for (const expr of ['', '61 * * * *', '0 9 * *', '0 9 * * * *', '@daily', '0 0 31 2 *']) {
++      expect(code(() => checkSchedule({ kind: 'cron', expr }))).toBe('SCHEDULE_NOT_UNDERSTOOD');
++    }
++    for (const minutes of [0, 4, 44_641]) expect(code(() => checkSchedule({ kind: 'interval', minutes }))).toBe('SCHEDULE_OUT_OF_RANGE');
++  });
++});
+diff --git a/packages/shared/src/channels.ts b/packages/shared/src/channels.ts
+index 977465c..6e5faa0 100644
+--- a/packages/shared/src/channels.ts
++++ b/packages/shared/src/channels.ts
+@@ -49,6 +49,7 @@ export const IPC_CHANNEL_NAMES = Object.freeze([
+   'routine.delete',
+   'routine.runNow',
+   'routine.parseSchedule',
++  'routine.previewSchedule',
+ ] as const);
+ 
+ export type IpcChannelName = (typeof IPC_CHANNEL_NAMES)[number];
+diff --git a/packages/shared/src/index.ts b/packages/shared/src/index.ts
+index 36755bb..7a39ae4 100644
+--- a/packages/shared/src/index.ts
++++ b/packages/shared/src/index.ts
+@@ -263,6 +263,7 @@ export {
+   ROUTINE_RUN_STATUSES,
+   ROUTINE_THREAD_MODES,
+   ROUTINE_TRIGGERS,
++  SCHEDULE_PREVIEW_RUNS,
+   SCHEDULE_TEXT_MAX,
+   WORK_WEEKS,
+   isTimeZone,
+@@ -274,10 +275,13 @@ export {
+   routineRequestSchemas,
+   routineResponseSchemas,
+   routineSchema,
++  scheduleDraftSchema,
+   scheduleEchoSchema,
++  scheduleReadingSchema,
+   scheduleSchema,
+   timeZoneSchema,
+   type ParseScheduleResponse,
++  type PreviewScheduleResponse,
+   type Routine,
+   type RoutineCatchUp,
+   type RoutineChannel,
+@@ -293,6 +297,7 @@ export {
+   type RoutineThreadMode,
+   type RoutineTrigger,
+   type Schedule,
++  type ScheduleDraft,
+   type ScheduleEcho,
+   type WorkWeek,
+ } from './routine.js';
+diff --git a/packages/shared/src/routine.ts b/packages/shared/src/routine.ts
+index e226f4a..773e473 100644
+--- a/packages/shared/src/routine.ts
++++ b/packages/shared/src/routine.ts
+@@ -6,6 +6,9 @@ import { isCronExpression } from './cron.js';
+  * orchestrator exactly like a person's message (bot budget, room cap, approval level, audit and
+  * redaction all apply), plus the routine's own daily cap (P2-B7 scope 'routine').
+  *
++ * Main is the only judge of a schedule: the renderer shows what parseSchedule / previewSchedule
++ * answer (the echo and the next times) and keeps no cron grammar or next-run rules of its own.
++ *
+  * The PC must be on and awake, with Majarra running, for a routine to fire: there is no OS task
+  * scheduler yet. A run missed while the app was closed or the PC asleep is caught up once
+  * (`catchUp: 'run_once'`) or skipped (`'skip'`), never in a burst.
+@@ -23,6 +26,8 @@ export const ROUTINE_INTERVAL_MAX_MINUTES = 31 * 24 * 60;
+ export const ROUTINE_CAP_MAX_USD = 1000;
+ /** Longest sentence routine.parseSchedule reads. */
+ export const SCHEDULE_TEXT_MAX = 200;
++/** How many upcoming times routine.parseSchedule and routine.previewSchedule tell. */
++export const SCHEDULE_PREVIEW_RUNS = 3;
+ 
+ /** What happens to a run missed while the app was closed or the PC asleep: one catch-up run, or none. */
+ export const ROUTINE_CATCH_UP = ['skip', 'run_once'] as const;
+@@ -80,6 +85,18 @@ export const scheduleSchema = z.discriminatedUnion('kind', [
+ ]);
+ export type Schedule = z.output<typeof scheduleSchema>;
+ 
++/**
++ * A schedule set directly (Advanced) or stored, for routine.previewSchedule: the shape only. Main
++ * judges it, so a cron it cannot read or an interval out of range comes back as a SCHEDULE_* code
++ * the editor can show, not as INVALID_PAYLOAD.
++ */
++export const scheduleDraftSchema = z.discriminatedUnion('kind', [
++  z.strictObject({ kind: z.literal('cron'), expr: z.string().max(100) }),
++  z.strictObject({ kind: z.literal('interval'), minutes: z.int().min(0).max(1_000_000) }),
++  z.strictObject({ kind: z.literal('once'), at: z.iso.datetime({ offset: true }) }),
++]);
++export type ScheduleDraft = z.output<typeof scheduleDraftSchema>;
++
+ /** C0/C1 controls and the bidi embedding, override and isolate marks, as for bot and room names. */
+ // eslint-disable-next-line no-control-regex
+ const UNSAFE_NAME_CHARS = /[\u0000-\u001f\u007f-\u009f‪-‮⁦-⁩]/;
+@@ -168,6 +185,12 @@ export const routineRequestSchemas = {
+     /** Which days "every workday" means. Default 'sun_thu'. */
+     workWeek: z.enum(WORK_WEEKS).optional(),
+   }),
++  // A schedule typed in Advanced, or a stored one → its echo and next times, as main reads it.
++  'routine.previewSchedule': z.strictObject({
++    schedule: scheduleDraftSchema,
++    /** Cron fields and one-shot times are read in it. Default: the computer's own time zone. */
++    timezone: timeZoneSchema.optional(),
++  }),
+ } as const;
+ 
+ const ref = z.string().min(1).max(128);
+@@ -197,6 +220,17 @@ export const routineSchema = z.strictObject({
+ /** A schedule told back in both UI languages, so the person can check what was understood. */
+ export const scheduleEchoSchema = z.strictObject({ ar: z.string().max(300), en: z.string().max(300) });
+ 
++/**
++ * What main read: the schedule, its echo, and its next times (ISO, UTC, soonest first, at most
++ * SCHEDULE_PREVIEW_RUNS) as the scheduler would fire them from now; an interval counts from now,
++ * as a new or changed schedule does. Empty for a one-shot already past.
++ */
++export const scheduleReadingSchema = z.strictObject({
++  schedule: scheduleSchema,
++  echo: scheduleEchoSchema,
++  nextRuns: z.array(z.iso.datetime({ offset: true })).max(SCHEDULE_PREVIEW_RUNS),
++});
++
+ export const routineResponseSchemas = {
+   'routine.list': z.strictObject({ routines: z.array(routineSchema).max(MAX_ROUTINES) }),
+   'routine.get': routineSchema.nullable(),
+@@ -204,7 +238,8 @@ export const routineResponseSchemas = {
+   'routine.update': routineSchema,
+   'routine.delete': z.strictObject({ deleted: z.literal(true) }),
+   'routine.runNow': z.strictObject({ threadId: ref, runId: ref }),
+-  'routine.parseSchedule': z.strictObject({ schedule: scheduleSchema, echo: scheduleEchoSchema }),
++  'routine.parseSchedule': scheduleReadingSchema,
++  'routine.previewSchedule': scheduleReadingSchema,
+ } as const;
+ 
+ export type RoutineChannel = keyof typeof routineRequestSchemas;
+@@ -220,6 +255,7 @@ export type RoutineListResponse = z.output<(typeof routineResponseSchemas)['rout
+ export type RoutineDeleteResponse = z.output<(typeof routineResponseSchemas)['routine.delete']>;
+ export type RoutineRunNowResponse = z.output<(typeof routineResponseSchemas)['routine.runNow']>;
+ export type ParseScheduleResponse = z.output<(typeof routineResponseSchemas)['routine.parseSchedule']>;
++export type PreviewScheduleResponse = z.output<(typeof routineResponseSchemas)['routine.previewSchedule']>;
+ 
+ /**
+  * Error codes of routine.*, besides the shared ones (NOT_FOUND: unknown routine, bot or room;
+diff --git a/packages/shared/src/thread.ts b/packages/shared/src/thread.ts
+index 0f9f26f..81d4d16 100644
+--- a/packages/shared/src/thread.ts
++++ b/packages/shared/src/thread.ts
+@@ -3,6 +3,7 @@ import type { Room, RoomDeleteResponse, RoomListResponse } from './room.js';
+ import type { AuditListResponse } from './audit.js';
+ import type {
+   ParseScheduleResponse,
++  PreviewScheduleResponse,
+   Routine,
+   RoutineDeleteResponse,
+   RoutineListResponse,
+@@ -139,4 +140,5 @@ export interface IpcResponses {
+   'routine.delete': RoutineDeleteResponse;
+   'routine.runNow': RoutineRunNowResponse;
+   'routine.parseSchedule': ParseScheduleResponse;
++  'routine.previewSchedule': PreviewScheduleResponse;
+ }
+diff --git a/packages/shared/test/ipc.test.ts b/packages/shared/test/ipc.test.ts
+index a3bca86..a58511b 100644
+--- a/packages/shared/test/ipc.test.ts
++++ b/packages/shared/test/ipc.test.ts
+@@ -31,6 +31,7 @@ describe('IPC allowlist', () => {
+         'routine.get',
+         'routine.list',
+         'routine.parseSchedule',
++        'routine.previewSchedule',
+         'routine.runNow',
+         'routine.update',
+         'secret.delete',
+diff --git a/packages/shared/test/routine-ipc.test.ts b/packages/shared/test/routine-ipc.test.ts
+index 508702d..a0797f2 100644
+--- a/packages/shared/test/routine-ipc.test.ts
++++ b/packages/shared/test/routine-ipc.test.ts
+@@ -47,6 +47,7 @@ describe('routine.* channels (P5-B1)', () => {
+       'routine.delete',
+       'routine.runNow',
+       'routine.parseSchedule',
++      'routine.previewSchedule',
+     ]);
+     for (const c of ROUTINE_CHANNELS) expect(IPC_CHANNEL_NAMES).toContain(c);
+   });
+@@ -117,6 +118,22 @@ describe('routine.* channels (P5-B1)', () => {
+     expect(ok('routine.parseSchedule', { text: 'daily', workWeek: 'fri_sat' })).toBe(false);
+   });
+ 
++  it('routine.previewSchedule takes a schedule by shape only (main judges it) and an optional zone', () => {
++    expect(ok('routine.previewSchedule', { schedule: { kind: 'cron', expr: '0 9 * * *' } })).toBe(true);
++    expect(ok('routine.previewSchedule', { schedule: { kind: 'interval', minutes: 90 }, timezone: 'Asia/Riyadh' })).toBe(true);
++    expect(ok('routine.previewSchedule', { schedule: { kind: 'once', at: '2026-12-12T07:00:00.000Z' } })).toBe(true);
++    // Not its job: main answers SCHEDULE_NOT_UNDERSTOOD / SCHEDULE_OUT_OF_RANGE for these.
++    expect(ok('routine.previewSchedule', { schedule: { kind: 'cron', expr: '61 * * * *' } })).toBe(true);
++    expect(ok('routine.previewSchedule', { schedule: { kind: 'interval', minutes: 2 } })).toBe(true);
++    // Shape: a string of at most 100, a whole number, an ISO instant, a known zone, nothing else.
++    expect(ok('routine.previewSchedule', { schedule: { kind: 'cron', expr: 'x'.repeat(101) } })).toBe(false);
++    expect(ok('routine.previewSchedule', { schedule: { kind: 'interval', minutes: 1.5 } })).toBe(false);
++    expect(ok('routine.previewSchedule', { schedule: { kind: 'once', at: 'tomorrow' } })).toBe(false);
++    expect(ok('routine.previewSchedule', { schedule: { kind: 'hourly' } })).toBe(false);
++    expect(ok('routine.previewSchedule', { schedule: { kind: 'cron', expr: '0 9 * * *' }, timezone: 'Mars/Olympus' })).toBe(false);
++    expect(ok('routine.previewSchedule', { schedule: { kind: 'cron', expr: '0 9 * * *' }, workWeek: 'sun_thu' })).toBe(false);
++  });
++
+   it('responses are strict', () => {
+     expect(routineResponseSchemas['routine.get'].safeParse(routine).success).toBe(true);
+     expect(routineResponseSchemas['routine.get'].safeParse(null).success).toBe(true);
+@@ -124,10 +141,18 @@ describe('routine.* channels (P5-B1)', () => {
+     expect(routineResponseSchemas['routine.get'].safeParse({ ...routine, lastStatus: 'exploded' }).success).toBe(false);
+     expect(routineResponseSchemas['routine.list'].safeParse({ routines: [routine] }).success).toBe(true);
+     expect(routineResponseSchemas['routine.runNow'].safeParse({ threadId: 't', runId: 'r' }).success).toBe(true);
+-    expect(
+-      routineResponseSchemas['routine.parseSchedule'].safeParse({ schedule: daily, echo: { ar: 'كل يوم', en: 'Every day' } }).success,
+-    ).toBe(true);
+-    expect(routineResponseSchemas['routine.parseSchedule'].safeParse({ schedule: daily, echo: { en: 'x' } }).success).toBe(false);
++    const echo = { ar: 'كل يوم', en: 'Every day' };
++    const nextRuns = ['2026-12-11T06:00:00.000Z', '2026-12-12T06:00:00.000Z', '2026-12-13T06:00:00.000Z'];
++    for (const channel of ['routine.parseSchedule', 'routine.previewSchedule'] as const) {
++      const schema = routineResponseSchemas[channel];
++      expect(schema.safeParse({ schedule: daily, echo, nextRuns }).success).toBe(true);
++      expect(schema.safeParse({ schedule: daily, echo, nextRuns: [] }).success).toBe(true);
++      expect(schema.safeParse({ schedule: daily, echo }).success).toBe(false);
++      expect(schema.safeParse({ schedule: daily, echo: { en: 'x' }, nextRuns }).success).toBe(false);
++      expect(schema.safeParse({ schedule: daily, echo, nextRuns: [...nextRuns, '2026-12-14T06:00:00.000Z'] }).success).toBe(false);
++      expect(schema.safeParse({ schedule: daily, echo, nextRuns: ['tomorrow'] }).success).toBe(false);
++      expect(schema.safeParse({ schedule: { kind: 'interval', minutes: 2 }, echo, nextRuns }).success).toBe(false);
++    }
+   });
+ });
+ 
