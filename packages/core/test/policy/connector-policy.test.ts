@@ -19,6 +19,13 @@ describe('connectorTool', () => {
     expect(connectorTool('mcp__notion__notion-create-pages')).toEqual({ server: 'notion', name: 'notion-create-pages' });
   });
 
+  it('splits a connected app’s tool on Majarra’s bridge into the app and the tool (P11-B3)', () => {
+    expect(connectorTool('mcp__majarra__notion__notion-search')).toEqual({ server: 'majarra/notion', name: 'notion-search' });
+    expect(connectorTool('mcp__majarra__gmail2__send_message')).toEqual({ server: 'majarra/gmail2', name: 'send_message' });
+    // Majarra's own bridge tools, with no app part, stay as they are.
+    expect(connectorTool('mcp__majarra__ask_user')).toEqual({ server: 'majarra', name: 'ask_user' });
+  });
+
   it('is null for any other tool', () => {
     for (const tool of ['Bash', 'Read', 'mcp__', 'mcp____x', 'mcp__server', 'mcp__server__', 'xmcp__a__b']) {
       expect(connectorTool(tool), tool).toBeNull();
@@ -86,6 +93,13 @@ describe('decideApproval for connector tools', () => {
     tool,
     engineRisk: 'medium' as const,
     input,
+  });
+
+  it('on the bridge the tool’s own name decides, never the app’s name (P11-B3)', () => {
+    expect(decideApproval(ctx('just_do_it'), call('mcp__majarra__deleter__search_pages')).action).toBe('allow');
+    for (const tool of ['mcp__majarra__search__delete_page', 'mcp__majarra__reader__send_message', 'mcp__majarra__list__do_thing']) {
+      expect(decideApproval(ctx('just_do_it'), call(tool)).action, tool).toBe('ask');
+    }
   });
 
   it('a read goes ahead under just_do_it, also on a tainted thread', () => {

@@ -1,6 +1,6 @@
 import { request } from 'node:http';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { MCP_SERVER_NAME, startMcpBridge, type McpBridge } from '../../src/mcp/mcp-bridge.js';
+import { MCP_SERVER_NAME, startMcpBridge, type BridgeTools, type McpBridge } from '../../src/mcp/mcp-bridge.js';
 
 let bridge: McpBridge;
 let auth: string;
@@ -105,7 +105,7 @@ describe('localhost MCP bridge (P1-B6b)', () => {
     expect((JSON.parse(r.body) as { result: { protocolVersion: string } }).result.protocolVersion).toBe('2025-06-18');
   });
 
-  it('lists no tools in Phase 1, and refuses every tool call', async () => {
+  it('lists no tools without a tool source, and refuses every tool call', async () => {
     expect(JSON.parse((await authed(rpc('tools/list'))).body)).toEqual({ jsonrpc: '2.0', id: 1, result: { tools: [] } });
     const r = JSON.parse((await authed(rpc('tools/call', { name: 'shell', arguments: {} }))).body) as { error: { code: number } };
     expect(r.error.code).toBe(-32602);
@@ -151,5 +151,75 @@ describe('localhost MCP bridge (P1-B6b)', () => {
       }),
     ).rejects.toThrow();
     bridge = await startMcpBridge();
+  });
+});
+
+describe('bridge tools from the connected apps (P11-B3)', () => {
+  const calls: { name: string; args: unknown }[] = [];
+  const source = (overrides: Partial<BridgeTools> = {}): BridgeTools => ({
+    list: () =>
+      Promise.resolve([{ name: 'notion__search', description: 'Notion: search', inputSchema: { type: 'object' }, hints: { readOnly: true } }]),
+    call: (name, args) => {
+      calls.push({ name, args });
+      return Promise.resolve({ text: 'Result from the connected app "Notion". found 2', isError: false });
+    },
+    ...overrides,
+  });
+  async function withTools(tools: BridgeTools): Promise<void> {
+    await bridge.close();
+    calls.length = 0;
+    bridge = await startMcpBridge({ version: '1.2.3', tools });
+    const cfg = JSON.parse(bridge.mcpConfig()) as {
+      mcpServers: Record<string, { headers: { Authorization: string } }>;
+    };
+    auth = cfg.mcpServers[MCP_SERVER_NAME]?.headers.Authorization ?? '';
+  }
+
+  it('lists the source’s tools with name, description and input schema only', async () => {
+    await withTools(source());
+    expect(JSON.parse((await authed(rpc('tools/list'))).body)).toEqual({
+      jsonrpc: '2.0',
+      id: 1,
+      result: { tools: [{ name: 'notion__search', description: 'Notion: search', inputSchema: { type: 'object' } }] },
+    });
+  });
+
+  it('forwards a call and returns its text, with isError', async () => {
+    await withTools(source());
+    const r = JSON.parse((await authed(rpc('tools/call', { name: 'notion__search', arguments: { query: 'x' } }))).body) as unknown;
+    expect(r).toEqual({
+      jsonrpc: '2.0',
+      id: 1,
+      result: { content: [{ type: 'text', text: 'Result from the connected app "Notion". found 2' }], isError: false },
+    });
+    expect(calls).toEqual([{ name: 'notion__search', args: { query: 'x' } }]);
+  });
+
+  it('a call with no arguments sends an empty object; a bad name or arguments is refused', async () => {
+    await withTools(source());
+    await authed(rpc('tools/call', { name: 'notion__search' }));
+    expect(calls).toEqual([{ name: 'notion__search', args: {} }]);
+    for (const params of [{ name: 7, arguments: {} }, { name: 'notion__search', arguments: [1] }, {}]) {
+      const r = JSON.parse((await authed(rpc('tools/call', params))).body) as { error: { code: number } };
+      expect(r.error.code).toBe(-32602);
+    }
+    expect(calls).toHaveLength(1);
+  });
+
+  it('a source that throws lists nothing, and a call that throws is a failed tool, not a crash', async () => {
+    await withTools(
+      source({
+        list: () => Promise.reject(new Error('boom')),
+        call: () => Promise.reject(new Error('Bearer leaked-token')),
+      }),
+    );
+    expect(JSON.parse((await authed(rpc('tools/list'))).body)).toEqual({ jsonrpc: '2.0', id: 1, result: { tools: [] } });
+    const r = await authed(rpc('tools/call', { name: 'notion__search', arguments: {} }));
+    expect(JSON.parse(r.body)).toEqual({
+      jsonrpc: '2.0',
+      id: 1,
+      result: { content: [{ type: 'text', text: 'The tool failed inside Majarra.' }], isError: true },
+    });
+    expect(r.body).not.toContain('leaked-token');
   });
 });

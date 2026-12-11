@@ -21,10 +21,19 @@ import type { McpToolHints } from '../mcp/client/mcp-client.js';
  */
 export type ConnectorKind = 'read' | 'write' | 'send' | 'destructive' | 'unknown';
 
-/** `mcp__<server>__<tool>`: the server and the tool's own name, or null for any other tool. */
+/**
+ * `mcp__<server>__<tool>`: the server and the tool's own name, or null for any other tool. A
+ * connected app's tool reached through Majarra's bridge is `mcp__majarra__<app>__<tool>` (P11-B3):
+ * its name is the part after the app, so an app called "List" or "Get" never makes a write read
+ * as a read.
+ */
 export function connectorTool(tool: string): { readonly server: string; readonly name: string } | null {
   const match = /^mcp__([^_].*?)__(.+)$/.exec(tool);
   if (!match || match[1] === undefined || match[2] === undefined) return null;
+  if (match[1] === 'majarra') {
+    const app = /^([a-z0-9]+)__(.+)$/.exec(match[2]);
+    if (app?.[1] !== undefined && app[2] !== undefined) return { server: `majarra/${app[1]}`, name: app[2] };
+  }
   return { server: match[1], name: match[2] };
 }
 
