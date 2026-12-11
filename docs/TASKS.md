@@ -326,7 +326,7 @@ is approved one by one and capped.
 | P11-F2 | Frontend | Purchase approval card and spending settings (caps, saved card shown only as brand + last 4) | Vitest; no card data in renderer state beyond brand + last 4 | P11-B4 |
 | P11-F3 | Frontend | Connections catalogue screen: search 1,000+ apps, tested badge, connect / reconnect / remove | Vitest; virtualized list stays under the frame budget | P11-B3 |
 | P11-Q1 | QA | E2E "build me a website": FakeEngine + stubbed deploy and registrar: plan, build, deploy, ask once to buy the domain, buy after approval, point DNS, report the live link | Green on Windows CI | P11-B1..B6 |
-| P11-Q2 | QA | Public benchmark (D27): Majarra overhead per turn, tokens per finished task, finished-job rate vs the same engine bare and inside T3 Code and Hermes Agent; numbers in docs and on the landing page | Reproducible script + T11 doc with raw data | P9-B1 |
+| P11-Q2 | QA | Public benchmark (D27): Majarra overhead per turn, tokens per finished task, finished-job rate vs the same engine bare and inside T3 Code and Hermes Agent; numbers in docs and on the landing page | Reproducible script + T11 doc with raw data | P9-B1 | started (2026-12-11): harness overhead per turn with an instant engine, `pnpm --filter @majarra/core bench`, results in docs/bench/harness-overhead.md (about 1 ms per warm turn, flat to 2000 turns after the history-query index fix); real-CLI and T3 Code / Hermes comparison to do |
 
 ---
 
