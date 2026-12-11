@@ -442,3 +442,23 @@ export {
   withPcTools,
   type PcToolsOptions,
 } from './pc/pc-tools.js';
+export {
+  DELEGATE_BUDGET_MAX,
+  DELEGATE_PARALLEL,
+  DELEGATE_PROMPT_MAX,
+  DELEGATE_REPLY_MAX,
+  DELEGATE_TASKS_MAX,
+  DELEGATE_TITLE_MAX,
+  DelegateError,
+  Delegator,
+  helperTitle,
+  readBudget,
+  readTasks,
+  type DelegateErrorCode,
+  type DelegateOutcome,
+  type DelegateResult,
+  type DelegateStatus,
+  type DelegateTask,
+  type DelegatorOptions,
+} from './team/delegate.js';
+export { DelegateTools, TEAM_TOOL_PREFIX, withDelegateTools } from './team/delegate-tools.js';

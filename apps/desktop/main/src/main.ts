@@ -54,6 +54,9 @@ import {
   PcTools,
   UNAVAILABLE_PC_DRIVER,
   withPcTools,
+  Delegator,
+  DelegateTools,
+  withDelegateTools,
   startOtlpReceiver,
   systemResolveDeps,
   type McpBridge,
@@ -291,12 +294,27 @@ if (!app.requestSingleInstanceLock()) {
       log: (entry) => log({ event: 'pc-control', kind: entry.kind, ...(entry.kind === 'refused' && { reason: entry.reason }) }),
     });
     const pcTools = new PcTools({ control: pcControl, botOf: (threadId) => store.pcApps.botOfThread(threadId) });
+    // P8-B5: a bot hands separate parts of its work to helpers, up to 3 at once, each in a chat
+    // of its own with the same bot and one budget for all. The orchestrator is made below.
+    let teamOrchestrator: Orchestrator | null = null;
+    const delegator = new Delegator({
+      db: store.db,
+      threads: store.threads,
+      orchestrator: {
+        send: (input) => {
+          if (teamOrchestrator === null) throw new Error('not ready');
+          return teamOrchestrator.send(input);
+        },
+        cancelThread: (threadId) => teamOrchestrator?.cancelThread(threadId) ?? false,
+      },
+    });
+    const delegateTools = new DelegateTools({ delegator });
     let bridge: McpBridge | null = null;
     if (!__MAJARRA_E2E__) {
       try {
         bridge = await startMcpBridge({
           version: app.getVersion(),
-          tools: withPcTools(withBrowserTools(connectorTools, browserTools), pcTools),
+          tools: withDelegateTools(withPcTools(withBrowserTools(connectorTools, browserTools), pcTools), delegateTools),
         });
       } catch {
         log({ event: 'mcp-bridge-failed' });
@@ -423,9 +441,10 @@ if (!app.requestSingleInstanceLock()) {
       redactor,
       audit,
       // P11-B3: a connected app's own read-only or destructive hints, believed only where trusted.
-      connectorHints: (tool) => pcTools.hints(tool) ?? browserTools.hints(tool) ?? connectorTools.hints(tool),
+      connectorHints: (tool) => delegateTools.hints(tool) ?? pcTools.hints(tool) ?? browserTools.hints(tool) ?? connectorTools.hints(tool),
     });
     orchestratorRef = orchestrator;
+    teamOrchestrator = orchestrator;
     // P5-B1: routines fire through the orchestrator like a person's message. The PC must be on
     // and awake with Majarra running (no OS task scheduler yet); while a routine's run is active
     // the PC is kept from suspending. Missed times are caught up once or skipped per routine.
