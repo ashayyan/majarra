@@ -50,7 +50,9 @@ import {
   systemResolveDeps,
   type McpBridge,
   type OtlpReceiver,
+  BOT_PARTITION,
 } from '@majarra/core';
+import { guardBotContents, hardenBotSession } from './bot-browser-view.js';
 import { BACKGROUND_CLAUDE_MODEL, createBackgroundClaudeEngine, createClaudeEngine } from './claude-engine.js';
 import { registerClipboardHandler } from './clipboard.js';
 import { createWindowOpenHandler } from './external-links.js';
@@ -116,7 +118,16 @@ function lockDownSessions(): void {
   session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
 
+  // Majarra's own browser (P11-B9): the bots' partition gets its own, stricter rules.
+  const botSession = session.fromPartition(BOT_PARTITION);
+  hardenBotSession(botSession);
+
   app.on('web-contents-created', (_event, contents) => {
+    if (contents.session === botSession) {
+      guardBotContents(contents);
+      contents.on('will-attach-webview', (event) => event.preventDefault());
+      return;
+    }
     contents.on('will-navigate', (event, url) => {
       if (!isAllowedNavigation(url)) event.preventDefault();
     });

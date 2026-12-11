@@ -384,3 +384,16 @@ export {
 export { itemPrompt, planPrompt, readSignal, type BotSignal } from './jobs/job-protocol.js';
 export { JobBusyError, JobStore, type Job, type JobItem, type JobItemStatus, type JobStatus } from './jobs/job-store.js';
 export { JobGoalError, JobRunner, type JobRunnerOptions } from './jobs/job-runner.js';
+export { botMayType, guardedField, type FieldInfo, type GuardedField } from './browser/field-guard.js';
+export { BOT_PARTITION, botAddressProblem, botMayOpen } from './browser/address-policy.js';
+export {
+  BLANK,
+  BotBrowser,
+  BROWSER_READ_MAX,
+  BrowserRefusedError,
+  type BotBrowserOptions,
+  type BrowserControl,
+  type BrowserDriver,
+  type BrowserLogEntry,
+  type BrowserRefusal,
+} from './browser/bot-browser.js';
