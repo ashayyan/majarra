@@ -90,7 +90,8 @@ describe('P0-F2 lint: no inline strings, no physical direction', () => {
     const results = await eslint.lintFiles(['src/**/*.{ts,tsx}']);
     const problems = results.flatMap((r) => r.messages.map((m) => `${r.filePath}:${m.line} ${m.ruleId}`));
     expect(problems).toEqual([]);
-  });
+    // Lints the whole renderer source: slower than the default 5 s on a busy runner.
+  }, 60_000);
 });
 
 describe('P0-F2 CSS: logical properties only', () => {
