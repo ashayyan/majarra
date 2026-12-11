@@ -59,6 +59,13 @@ export type McpContent =
   | { readonly type: 'resource'; readonly uri: string; readonly text?: string }
   | { readonly type: 'resource_link'; readonly uri: string; readonly name?: string };
 
+/** An image or audio part's bytes, kept only when the caller asked for them (callTool keepMediaBytes). */
+export interface McpMedia {
+  readonly type: 'image' | 'audio';
+  readonly mimeType: string;
+  readonly data: Buffer;
+}
+
 export interface McpToolResult {
   /** The tool itself failed (MCP isError); the call still went through. */
   readonly isError: boolean;
@@ -68,6 +75,15 @@ export interface McpToolResult {
   /** structuredContent, when the server sent an object. */
   readonly structured?: Readonly<Record<string, unknown>>;
   readonly truncated: boolean;
+  /** Image and audio bytes, in order, when asked for; parts past the byte limit are left out. */
+  readonly media?: readonly McpMedia[];
+  /** True when a media part was left out for the byte limit. */
+  readonly mediaCut?: boolean;
+}
+
+export interface ReadToolResultOptions {
+  /** Keep image and audio bytes up to this many in all (decoded). Default 0: keep none. */
+  readonly keepMediaBytes?: number;
 }
 
 type Json = Record<string, unknown>;
@@ -100,11 +116,14 @@ export function readTool(raw: unknown): McpTool | null {
 }
 
 /** A checked tools/call result. */
-export function readToolResult(raw: unknown): McpToolResult {
+export function readToolResult(raw: unknown, options: ReadToolResultOptions = {}): McpToolResult {
   if (!isObject(raw)) throw new McpError('PROTOCOL', 'A tool result that is not an object');
   const items = Array.isArray(raw['content']) ? raw['content'] : [];
   const content: McpContent[] = [];
   const texts: string[] = [];
+  const media: McpMedia[] = [];
+  let mediaLeft = Math.max(0, options.keepMediaBytes ?? 0);
+  let mediaCut = false;
   for (const item of items) {
     if (!isObject(item)) continue;
     switch (item['type']) {
@@ -117,7 +136,18 @@ export function readToolResult(raw: unknown): McpToolResult {
       case 'image':
       case 'audio': {
         const data = typeof item['data'] === 'string' ? item['data'] : '';
-        content.push({ type: item['type'], mimeType: str(item['mimeType'], 100) ?? 'application/octet-stream', bytes: Math.floor((data.length * 3) / 4) });
+        const mimeType = str(item['mimeType'], 100) ?? 'application/octet-stream';
+        const bytes = Math.floor((data.length * 3) / 4);
+        content.push({ type: item['type'], mimeType, bytes });
+        if (options.keepMediaBytes !== undefined && options.keepMediaBytes > 0) {
+          // Size is checked before decoding, so a huge part is never decoded.
+          if (bytes > mediaLeft || !BASE64.test(data)) mediaCut = true;
+          else {
+            const decoded = Buffer.from(data, 'base64');
+            mediaLeft -= decoded.length;
+            media.push({ type: item['type'], mimeType, data: decoded });
+          }
+        }
         break;
       }
       case 'resource': {
@@ -149,8 +179,11 @@ export function readToolResult(raw: unknown): McpToolResult {
     text: truncated ? `${joined.slice(0, MCP_RESULT_TEXT_MAX)}\n[cut: ${joined.length - MCP_RESULT_TEXT_MAX} more characters]` : joined,
     ...(structured !== undefined && { structured }),
     truncated,
+    ...(options.keepMediaBytes !== undefined && options.keepMediaBytes > 0 && { media, mediaCut }),
   };
 }
+
+const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
 
 export class McpClient {
   readonly #channel: McpChannel;
@@ -237,10 +270,14 @@ export class McpClient {
   }
 
   /** Call one tool. A failing tool is a result with isError; a failing call rejects with McpError. */
-  async callTool(name: string, args: Readonly<Record<string, unknown>> = {}, options: { signal?: AbortSignal; timeoutMs?: number } = {}): Promise<McpToolResult> {
+  async callTool(
+    name: string,
+    args: Readonly<Record<string, unknown>> = {},
+    options: { signal?: AbortSignal; timeoutMs?: number; keepMediaBytes?: number } = {},
+  ): Promise<McpToolResult> {
     if (!MCP_TOOL_NAME.test(name)) throw new McpError('PROTOCOL', 'Not a tool name');
     const raw = await this.#request('tools/call', { name, arguments: args }, options.signal, options.timeoutMs);
-    return readToolResult(raw);
+    return readToolResult(raw, options.keepMediaBytes === undefined ? {} : { keepMediaBytes: options.keepMediaBytes });
   }
 
   /** Tell `listener` when the server's tool list changes. */
