@@ -16,6 +16,7 @@ import {
   type EngineWarmRequest,
 } from '../types.js';
 import { buildRecoveryPrompt } from '../recovery-prompt.js';
+import { hasExited, killTree, waitForExit } from '../process-tree.js';
 import type { TelemetryLease, TelemetrySink } from '../../telemetry/otlp-receiver.js';
 import { buildClaudeArgs } from './claude-args.js';
 import { claudeTelemetryEnv } from './claude-telemetry.js';
@@ -188,46 +189,6 @@ function lineType(line: string): unknown {
   } catch {
     return undefined;
   }
-}
-
-const hasExited = (child: ChildProcessWithoutNullStreams): boolean =>
-  child.exitCode !== null || child.signalCode !== null;
-
-/**
- * Kill the CLI and everything it started (shell commands, MCP servers), also after the CLI itself
- * exited: what it started can outlive it and hold its stdout open.
- */
-function killTree(child: ChildProcessWithoutNullStreams): void {
-  const pid = child.pid;
-  if (pid === undefined) return;
-  if (process.platform === 'win32') {
-    // taskkill /T walks the tree from this pid. Once the CLI itself has exited Windows may no
-    // longer find its children by it (unverified; a Job Object would cover it, see ADR 0001).
-    const killer = spawn('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
-    killer.on('error', () => {
-      if (!hasExited(child)) child.kill();
-    });
-    return;
-  }
-  // The CLI leads its own process group (spawned detached): the group outlives the leader.
-  try {
-    process.kill(-pid, 'SIGKILL');
-  } catch {
-    if (!hasExited(child)) child.kill('SIGKILL');
-  }
-}
-
-function waitForExit(child: ChildProcessWithoutNullStreams, ms: number): Promise<void> {
-  if (hasExited(child)) return Promise.resolve();
-  return new Promise((resolve) => {
-    const timer = setTimeout(done, ms);
-    child.once('exit', done);
-    function done(): void {
-      clearTimeout(timer);
-      child.off('exit', done);
-      resolve();
-    }
-  });
 }
 
 /**

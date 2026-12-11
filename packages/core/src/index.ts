@@ -10,6 +10,29 @@ export {
   type SessionClock,
 } from './engines/claude/claude-adapter.js';
 export { RECOVERY_BUDGET_CHARS, buildRecoveryPrompt } from './engines/recovery-prompt.js';
+export {
+  ACP_INIT_TIMEOUT_MS,
+  AcpEngine,
+  type AcpClientFs,
+  type AcpEngineOptions,
+  type AcpSessionStore,
+  type AcpStoredSession,
+} from './engines/acp/acp-engine.js';
+export {
+  ACP_AGENTS,
+  AcpAgentNotAllowedError,
+  AcpAgentRegistry,
+  acpLaunchCandidates,
+  findAcpAgent,
+  type AcpAgentNotAllowedCode,
+  type AcpAgentSpec,
+  type AcpLaunch,
+  type AcpPlatform,
+} from './engines/acp/agents.js';
+export { ACP_PROTOCOL_VERSION, acpFingerprint } from './engines/acp/acp-mapper.js';
+export type { AcpLogEntry } from './engines/acp/json-rpc.js';
+export { spawnSpecFor, type AcpCommand, type SpawnSpec } from './engines/acp/spawn-spec.js';
+export { hasExited, killTree, waitForExit } from './engines/process-tree.js';
 export { buildClaudeArgs, type ClaudeArgsOptions } from './engines/claude/claude-args.js';
 export { CLAUDE_METRIC_EXPORT_INTERVAL_MS, claudeTelemetryEnv } from './engines/claude/claude-telemetry.js';
 export {
