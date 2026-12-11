@@ -11,6 +11,13 @@ body {
   min-block-size: 100%;
 }
 
+/* Every scroll area (rail, thread, empty state) gets a thin night-sky bar instead of the grey
+   Windows one. Inherited, so one rule covers them all. */
+html {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+
 body {
   background-color: var(--night);
   color: var(--canopus);
