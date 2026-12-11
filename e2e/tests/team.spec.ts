@@ -6,6 +6,7 @@ import {
   COSTED_TURN_USD,
   mention,
   rail,
+  useWideLayout,
   readRuns,
   replies,
   runLine,
@@ -55,6 +56,7 @@ async function sendAndWait(page: Page, locale: Locale, answers: number): Promise
 
 test('AC14 (Arabic): a mention picked in the autocomplete routes to that member only; two answer in order; untagged goes to the lead', async () => {
   launched = await launchApp({ locale: 'ar', fakeScript: 'costed' });
+  await useWideLayout(launched.page);
   const { page } = launched;
   const team = STARTER.ar;
   await openStarterRoom(page, 'ar');
@@ -107,6 +109,7 @@ test('AC14 (Arabic): a mention picked in the autocomplete routes to that member 
 
 test('AC9 / Phase 2 exit (English): the 3-bot team answers one task with a visible per-bot cost breakdown', async () => {
   launched = await launchApp({ locale: 'en', fakeScript: 'costed' });
+  await useWideLayout(launched.page);
   const { page } = launched;
   const team = STARTER.en;
   const members = [team.general, team.researcher, team.operator];

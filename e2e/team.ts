@@ -38,6 +38,15 @@ export const COSTED_REPLY = 'تمّت المهمة، وهذه كلفتها.';
 
 const DB_FILE_NAME = 'majarra.db';
 
+/**
+ * The rail's per-bot and per-room "New chat" buttons exist only in the wide layout (>= 1024 px,
+ * UX.md §2). A Windows runner's 1024 x 768 screen gives a window just under that, so specs that
+ * use the rail set the size themselves, as the visual spec does.
+ */
+export async function useWideLayout(page: Page): Promise<void> {
+  await page.setViewportSize({ width: 1280, height: 800 });
+}
+
 export const rail = (page: Page, locale: Locale, region: 'roomsNav' | 'botsNav'): Locator =>
   page.getByRole('navigation').getByRole('region', { name: say(locale, region) });
 

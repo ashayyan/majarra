@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { isE2eBuild, launchApp, type LaunchedApp } from '../launch-app.js';
-import { chat, COSTED_TURN_USD, mention, rail, readRuns, runLine, say, speakers, STARTER, type Locale } from '../team.js';
+import { chat, useWideLayout, COSTED_TURN_USD, mention, rail, readRuns, runLine, say, speakers, STARTER, type Locale } from '../team.js';
 
 // P2-Q1, AC16 (P2-B5): a bot's daily budget, set by the person in the bot editor, stops that bot
 // and says so in the UI language; another bot still works. Real main process, orchestrator,
@@ -57,6 +57,7 @@ async function send(page: Page, locale: Locale, text: string): Promise<void> {
 for (const locale of ['ar', 'en'] as const) {
   test(`AC16 (${locale}): a bot at its daily budget is stopped, then refused, in the UI language; another bot still answers`, async () => {
     launched = await launchApp({ locale, fakeScript: 'costed' });
+    await useWideLayout(launched.page);
     const { page } = launched;
     const team = STARTER[locale];
     await setDailyBudget(page, locale, team.general);
@@ -97,6 +98,7 @@ for (const locale of ['ar', 'en'] as const) {
 
 test('AC16 in a room (en): the member over its budget stops, the others still answer, and only it is refused', async () => {
   launched = await launchApp({ locale: 'en', fakeScript: 'costed' });
+  await useWideLayout(launched.page);
   const { page } = launched;
   const team = STARTER.en;
   await setDailyBudget(page, 'en', team.general);
