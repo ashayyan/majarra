@@ -16,8 +16,11 @@ export interface JobState {
   problem: JobProblem | null;
   /** Start a job on the thread; resolves true when main took it. */
   start: (goal: string, budgetUsd?: number) => Promise<boolean>;
-  /** Answer the job's one question; budgetUsd answers a `cap` block (null: no budget). Resolves true when main took it. */
-  answer: (text: string, budgetUsd?: number | null) => Promise<boolean>;
+  /**
+   * Answer the job's one question; budgetUsd answers a `cap` block (null: no budget) and approve a
+   * `run_check` block. Resolves true when main took it.
+   */
+  answer: (text: string, budgetUsd?: number | null, approve?: boolean) => Promise<boolean>;
   cancel: () => Promise<void>;
   clearProblem: () => void;
 }
@@ -91,11 +94,16 @@ export function useJob(bridge: MajarraBridge | null, threadId: string | null): J
   );
 
   const answer = useCallback(
-    async (text: string, budgetUsd?: number | null) => {
+    async (text: string, budgetUsd?: number | null, approve?: boolean) => {
       if (!bridge || !job) return false;
       setBusy(true);
       setProblem(null);
-      const r = await answerJob(bridge, { jobId: job.id, text, ...(budgetUsd !== undefined && { budgetUsd }) });
+      const r = await answerJob(bridge, {
+        jobId: job.id,
+        text,
+        ...(budgetUsd !== undefined && { budgetUsd }),
+        ...(approve !== undefined && { approve }),
+      });
       setBusy(false);
       reload(job.threadId);
       if (!r.ok) {

@@ -30,6 +30,12 @@ describe('P5-F4 routine styles (BRAND.md §5-§7)', () => {
     expect(css).toMatch(/prefers-reduced-motion:\s*reduce[^]*\.routine-notice\s*{\s*animation:\s*none/);
   });
 
+  it('keeps every notice reachable on a short window: the stack scrolls inside the window (P11-B2)', () => {
+    const stack = rule('.app-notices');
+    expect(stack).toMatch(/max-block-size:\s*calc\(100vh - /);
+    expect(stack).toMatch(/overflow-y:\s*auto/);
+  });
+
   it('gives its own controls the 4px gold focus ring', () => {
     expect(rule('.routine-advanced-toggle:focus-visible')).toMatch(/outline:\s*var\(--focus-width\) solid var\(--gold\)/);
   });
