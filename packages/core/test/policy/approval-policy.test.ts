@@ -201,7 +201,7 @@ describe('decideApproval: a chat in Full access (owner, 2026-12-11)', () => {
     expect(decideApproval(full(), { tool: 'Write', engineRisk: 'high', input: { file_path: '/home/u/Desktop/a.txt', content: 'x' } }).action).toBe('ask');
     expect(decideApproval(full(), { tool: 'Read', engineRisk: 'low', input: { file_path: '/home/u/.ssh/id_ed25519' } }).action).toBe('ask');
     expect(decideApproval(full(), { tool: 'Bash', engineRisk: 'high', input: { command: 'sudo shutdown now' } }).action).toBe('ask');
-    expect(decideApproval(full(), { tool: 'Bash', engineRisk: 'high' }).action).toBe('ask');
+    expect(decideApproval(full(), { tool: 'Bash', engineRisk: 'high', input: undefined }).action).toBe('ask');
   });
 
   it('still asks before an app sends or deletes, which cannot be undone', () => {

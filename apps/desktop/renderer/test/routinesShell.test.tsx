@@ -93,7 +93,7 @@ describe('routines in the rail', () => {
     fireEvent.keyDown(document.body, { key: 'k', code: 'KeyK', ctrlKey: true });
     const input = within(screen.getByRole('dialog')).getByRole('combobox');
     await user.type(input, 'مهمة مجدولة جديدة');
-    expect(screen.getAllByRole('option')[0]).toHaveTextContent('New routine');
+    expect(within(screen.getByRole('listbox')).getAllByRole('option')[0]).toHaveTextContent('New routine');
     await user.clear(input);
     await user.type(input, WEEKLY.name);
     const group = within(screen.getByRole('group', { name: 'Routines' })).getAllByRole('option');

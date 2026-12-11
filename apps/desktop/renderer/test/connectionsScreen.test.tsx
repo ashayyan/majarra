@@ -269,8 +269,8 @@ describe('P6-F1 connected apps in the shell', () => {
       render(<Shell start={locale} bridge={bridge} />);
       await within(screen.getByRole('navigation')).findByRole('button', { name: /^General/ });
       fireEvent.keyDown(document.body, { key: 'k', code: 'KeyK', ctrlKey: true });
-      await user.type(screen.getByRole('combobox'), query);
-      expect(screen.getAllByRole('option')[0]).toHaveTextContent(locale === 'en' ? 'Open connected apps' : 'افتح التطبيقات المتصلة');
+      await user.type(within(screen.getByRole('dialog')).getByRole('combobox'), query);
+      expect(within(screen.getByRole('listbox')).getAllByRole('option')[0]).toHaveTextContent(locale === 'en' ? 'Open connected apps' : 'افتح التطبيقات المتصلة');
       await user.keyboard('{Enter}');
       const title = await screen.findByRole('heading', { level: 2, name: locale === 'en' ? 'Connected apps' : 'التطبيقات المتصلة' });
       await waitFor(() => expect(title).toHaveFocus());

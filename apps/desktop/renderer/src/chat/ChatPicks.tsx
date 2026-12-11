@@ -36,10 +36,14 @@ export function initialPicks(forBot: boolean): ChatPicksValue {
   return { mode: forBot ? null : 'ask_risky', model: '' };
 }
 
-/** What thread.create gets from the picks. */
+/**
+ * What thread.create gets from the picks. A plain chat that keeps Ask for risky steps sends no
+ * mode: that is already a plain chat's level, so the chat stays as it always was.
+ */
 export function picksPayload(value: ChatPicksValue, forBot: boolean): { mode?: ChatMode; model?: string } {
+  const keepsDefault = !forBot && value.mode === 'ask_risky';
   return {
-    ...(value.mode !== null && { mode: value.mode }),
+    ...(value.mode !== null && !keepsDefault && { mode: value.mode }),
     ...(!forBot && value.model !== '' && { model: value.model }),
   };
 }

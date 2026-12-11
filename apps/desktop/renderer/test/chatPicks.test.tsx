@@ -11,7 +11,7 @@ import ar from '../src/i18n/ar.json';
 const PROMPT = 'ابنِ لي صفحة';
 
 async function listed(bridge: MockBridge) {
-  const r = await bridge.invoke('thread.list', {});
+  const r = (await bridge.invoke('thread.list', {})) as { ok: boolean; data?: unknown };
   if (!r.ok) throw new Error('list failed');
   return r.data as { id: string; mode?: string; model?: string; botId?: string }[];
 }
@@ -49,7 +49,7 @@ describe("a new chat's mode and model", () => {
   });
 
   it("a bot's chat keeps its bot's level and model unless a mode is picked", async () => {
-    const bot = SAMPLE_BOTS[0]!;
+    const bot = SAMPLE_BOTS[0] as (typeof SAMPLE_BOTS)[number];
     const bridge = createMockBridge({ reply: 'manual', bots: SAMPLE_BOTS });
     const botId = bot.id;
     const onThreadCreated = vi.fn();
@@ -67,17 +67,19 @@ describe("a new chat's mode and model", () => {
   });
 
   it('an open chat shows no picker', async () => {
+    const open = SAMPLE_THREADS[0] as (typeof SAMPLE_THREADS)[number];
     const bridge = createMockBridge({
       threads: SAMPLE_THREADS,
-      messages: { [SAMPLE_THREADS[0]!.id]: [{ role: 'user', text: 'وش الخطة؟' }] },
+      messages: { [open.id]: [{ role: 'user', text: 'وش الخطة؟' }] },
     });
-    render(<ChatView bridge={bridge} threadId={SAMPLE_THREADS[0]!.id} />);
+    render(<ChatView bridge={bridge} threadId={open.id} />);
     await screen.findByRole('list', { name: 'الرسائل' });
     expect(screen.queryByRole('combobox', { name: ar.chatModeLabel })).toBeNull();
   });
 
   it('the payload drops what does not apply', () => {
-    expect(picksPayload(initialPicks(false), false)).toEqual({ mode: 'ask_risky' });
+    expect(picksPayload(initialPicks(false), false)).toEqual({});
+    expect(picksPayload({ mode: 'ask_risky', model: 'opus' }, false)).toEqual({ model: 'opus' });
     expect(picksPayload(initialPicks(true), true)).toEqual({});
     expect(picksPayload({ mode: 'ask_always', model: 'opus' }, true)).toEqual({ mode: 'ask_always' });
     expect(picksPayload({ mode: 'full_access', model: 'haiku' }, false)).toEqual({ mode: 'full_access', model: 'haiku' });
