@@ -3,6 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { toolTarget, type APPROVAL_RISKS, type ApprovalLevel, type EngineInput, type PendingApproval } from '@majarra/shared';
 import type { AuditLog } from '../audit/audit-log.js';
 import { patternRedactor, type Redactor } from '../secrets/redact.js';
+import type { McpToolHints } from '../mcp/client/mcp-client.js';
 import { decideApproval, isUntrustedSource, type ApprovalVerdict } from './approval-policy.js';
 
 /** How long a pending approval waits for the user before it is denied. */
@@ -70,6 +71,11 @@ export interface PolicyEngineOptions {
   redactor?: Redactor;
   /** Audit log (P4-B3): tool calls and approval decisions. Absent: nothing is audited. */
   audit?: AuditLog;
+  /**
+   * A connector tool's hints, by its full name (`mcp__<server>__<tool>`), from the MCP client's
+   * tools/list (P6-B4); trusted only for a tested connector (P11-B3). Absent: names alone decide.
+   */
+  connectorHints?: (tool: string) => { readonly hints: McpToolHints; readonly trusted: boolean } | undefined;
 }
 
 export interface ToolCallRecord {
@@ -128,6 +134,7 @@ export class PolicyEngine {
   readonly #newId: () => string;
   readonly #redactor: Redactor;
   readonly #audit: AuditLog | undefined;
+  readonly #connectorHints: PolicyEngineOptions['connectorHints'];
   /** toolCallId → tool_run id, per run. */
   readonly #toolRuns = new Map<string, Map<string, string>>();
   /** Our approval id (the one the renderer sees) → pending approval, in the order raised. */
@@ -145,6 +152,7 @@ export class PolicyEngine {
     this.#newId = options.newId ?? (() => randomUUID());
     this.#redactor = options.redactor ?? patternRedactor;
     this.#audit = options.audit;
+    this.#connectorHints = options.connectorHints;
   }
 
   /** A tool input with its secrets masked (P4-B3): what is stored and what leaves main. */
@@ -270,9 +278,15 @@ export class PolicyEngine {
   async review(runId: string, request: ApprovalRecord): Promise<ReviewResult> {
     const state = this.#stateOf(runId);
     const seen = state.inputs.get(request.toolCallId);
+    const known = this.#connectorHints?.(request.tool);
     const verdict = decideApproval(
       { ...state.policy, tainted: state.policy.tainted || state.tainted },
-      { tool: request.tool, engineRisk: request.risk, input: seen?.name === request.tool ? seen.input : undefined },
+      {
+        tool: request.tool,
+        engineRisk: request.risk,
+        input: seen?.name === request.tool ? seen.input : undefined,
+        ...(known && { hints: known.hints, trustHints: known.trusted }),
+      },
     );
     // The call about to run reads untrusted content: every later call of the run is judged tainted
     // (also when the person approves it; a Deny leaves the flag on, which only asks more).

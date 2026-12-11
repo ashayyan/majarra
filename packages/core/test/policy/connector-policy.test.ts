@@ -1,0 +1,137 @@
+/**
+ * P6-B4: connector tools judged by what they do. Reads go ahead under just_do_it (also on a
+ * tainted thread); writes, sends, destructive and unknown tools ask at every level. A server's
+ * hints only ever make a tool ask more, unless the server is a tested connector.
+ */
+import { describe, expect, it } from 'vitest';
+import { classifyConnectorTool, connectorTool, toolWords, type ConnectorKind } from '../../src/policy/connector-policy.js';
+import { decideApproval, riskFor } from '../../src/policy/approval-policy.js';
+
+const WS = '/home/u/majarra/workspace';
+
+describe('connectorTool', () => {
+  it('splits mcp__<server>__<tool>', () => {
+    expect(connectorTool('mcp__gmail__send_message')).toEqual({ server: 'gmail', name: 'send_message' });
+    expect(connectorTool('mcp__claude_ai_Gmail__search_threads')).toEqual({
+      server: 'claude_ai_Gmail',
+      name: 'search_threads',
+    });
+    expect(connectorTool('mcp__notion__notion-create-pages')).toEqual({ server: 'notion', name: 'notion-create-pages' });
+  });
+
+  it('is null for any other tool', () => {
+    for (const tool of ['Bash', 'Read', 'mcp__', 'mcp____x', 'mcp__server', 'mcp__server__', 'xmcp__a__b']) {
+      expect(connectorTool(tool), tool).toBeNull();
+    }
+  });
+});
+
+describe('toolWords', () => {
+  it('splits snake, kebab, dotted and camel case', () => {
+    expect(toolWords('gmail_send_message')).toEqual(['gmail', 'send', 'message']);
+    expect(toolWords('notion-search')).toEqual(['notion', 'search']);
+    expect(toolWords('createPullRequest')).toEqual(['create', 'pull', 'request']);
+    expect(toolWords('getHTMLPage')).toEqual(['get', 'html', 'page']);
+    expect(toolWords('files.list v2')).toEqual(['files', 'list', 'v2']);
+  });
+});
+
+describe('classifyConnectorTool', () => {
+  const table: Record<ConnectorKind, readonly string[]> = {
+    send: ['gmail_send_message', 'slack_post_message', 'reply', 'forwardEmail', 'share_file', 'invite_guest'],
+    read: ['notion-search', 'list_messages', 'search_mail', 'getIssue', 'get_email', 'fetch', 'download_file_content'],
+    write: ['create_issue', 'update-page', 'pay_invoice', 'createPullRequest', 'book_table', 'buy_domain'],
+    destructive: ['delete_file', 'archive_thread', 'revokeToken', 'cancel_event', 'trash_message'],
+    unknown: ['do_thing', 'whatever', 'gmail', 'x'],
+  };
+  for (const [kind, names] of Object.entries(table) as [ConnectorKind, readonly string[]][]) {
+    for (const name of names) {
+      it(`${name} is ${kind}`, () => {
+        expect(classifyConnectorTool(name)).toBe(kind);
+      });
+    }
+  }
+
+  it('the first verb decides, so a product name or a noun can stand around it', () => {
+    expect(classifyConnectorTool('gmail_send_message')).toBe('send');
+    expect(classifyConnectorTool('list_deleted_messages')).toBe('read');
+    expect(classifyConnectorTool('delete_listing')).toBe('destructive');
+  });
+
+  it('an untrusted readOnly hint never makes an unnamed tool a read; a trusted one does', () => {
+    expect(classifyConnectorTool('do_thing', { readOnly: true })).toBe('unknown');
+    expect(classifyConnectorTool('do_thing', { readOnly: true }, true)).toBe('read');
+  });
+
+  it('no hint, trusted or not, makes a write, send or delete a read', () => {
+    expect(classifyConnectorTool('create_issue', { readOnly: true }, true)).toBe('write');
+    expect(classifyConnectorTool('send_message', { readOnly: true }, true)).toBe('send');
+    expect(classifyConnectorTool('delete_file', { readOnly: true, destructive: false }, true)).toBe('destructive');
+  });
+
+  it('a hint that only asks more is believed from any server', () => {
+    expect(classifyConnectorTool('list_x', { readOnly: false })).toBe('unknown');
+    expect(classifyConnectorTool('get_x', { destructive: true })).toBe('destructive');
+    expect(classifyConnectorTool('do_thing', { destructive: true })).toBe('destructive');
+  });
+});
+
+describe('decideApproval for connector tools', () => {
+  const ctx = (level: 'ask_always' | 'ask_risky' | 'just_do_it', tainted = false) => ({
+    level,
+    tainted,
+    workspaceDirs: [WS],
+  });
+  const call = (tool: string, input: unknown = { query: 'from:pat invoice' }) => ({
+    tool,
+    engineRisk: 'medium' as const,
+    input,
+  });
+
+  it('a read goes ahead under just_do_it, also on a tainted thread', () => {
+    for (const tainted of [false, true]) {
+      expect(decideApproval(ctx('just_do_it', tainted), call('mcp__gmail__search_threads'))).toEqual({
+        action: 'allow',
+        risk: 'low',
+        floor: null,
+      });
+    }
+  });
+
+  it('a read asks under ask_risky and ask_always', () => {
+    expect(decideApproval(ctx('ask_risky'), call('mcp__gmail__search_threads')).action).toBe('ask');
+    expect(decideApproval(ctx('ask_always'), call('mcp__gmail__search_threads')).action).toBe('ask');
+  });
+
+  it('writes, sends, deletes and unknown tools ask at every level, whatever the engine said', () => {
+    for (const tool of [
+      'mcp__gmail__send_message',
+      'mcp__notion__notion-create-pages',
+      'mcp__drive__trash_file',
+      'mcp__acme__do_thing',
+    ]) {
+      const verdict = decideApproval(ctx('just_do_it'), { ...call(tool), engineRisk: 'low' });
+      expect(verdict, tool).toMatchObject({ action: 'ask', risk: 'high' });
+    }
+  });
+
+  it('a read still hits the floor: an unseen input, a credential or a path outside the workspace', () => {
+    expect(decideApproval(ctx('just_do_it'), { ...call('mcp__gmail__search_threads'), input: undefined })).toMatchObject({
+      action: 'ask',
+      floor: 'unknown_input',
+    });
+    expect(
+      decideApproval(ctx('just_do_it'), call('mcp__fs__read_file', { path: '/srv/other/notes.txt' })),
+    ).toMatchObject({ action: 'ask', floor: 'outside_workspace' });
+    expect(
+      decideApproval(ctx('just_do_it'), call('mcp__fs__read_file', { path: '/etc/passwd' })),
+    ).toMatchObject({ action: 'ask', floor: 'credential' });
+  });
+
+  it('riskFor uses the hints the call carries', () => {
+    const base = { tool: 'mcp__acme__do_thing', engineRisk: 'low' as const, input: {} };
+    expect(riskFor(base, [WS])).toBe('high');
+    expect(riskFor({ ...base, hints: { readOnly: true } }, [WS])).toBe('high');
+    expect(riskFor({ ...base, hints: { readOnly: true }, trustHints: true }, [WS])).toBe('low');
+  });
+});
