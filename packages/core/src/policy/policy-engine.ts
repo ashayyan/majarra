@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import type { APPROVAL_RISKS, EngineInput, PendingApproval } from '@majarra/shared';
+import type { APPROVAL_RISKS, ApprovalLevel, EngineInput, PendingApproval } from '@majarra/shared';
+import { decideApproval, isUntrustedSource, type ApprovalVerdict } from './approval-policy.js';
 
 /** How long a pending approval waits for the user before it is denied. */
 export const APPROVAL_TIMEOUT_MS = 5 * 60_000;
@@ -11,8 +12,38 @@ const TRUNCATED = '{"truncated":true}';
 
 export type ApprovalChoice = 'approve' | 'deny';
 export type ApprovalOutcome = 'approved' | 'denied';
-/** Who settled an approval, as stored in approval.decided_by. */
-export type ApprovalDecider = 'user' | 'timeout' | 'run_ended';
+/**
+ * Who settled an approval, as stored in approval.decided_by. 'policy': the bot's approval level
+ * let the call run without asking (P2-B8, just_do_it only).
+ */
+export type ApprovalDecider = 'user' | 'timeout' | 'run_ended' | 'policy';
+
+/** What one run's approvals are judged by (P2-B8). Fixed when the run starts. */
+export interface RunPolicy {
+  readonly level: ApprovalLevel;
+  /** The thread read untrusted content before this run (see PolicyEngine.threadTainted). */
+  readonly tainted: boolean;
+  readonly workspaceDirs: readonly string[];
+}
+
+/** A run that never got a RunPolicy is judged as ask_risky: every routed call asks. */
+const DEFAULT_RUN_POLICY: RunPolicy = { level: 'ask_risky', tainted: false, workspaceDirs: [] };
+
+export interface ReviewResult {
+  /** Our approval id. For an ask, the id the renderer gets; for an allow, already settled. */
+  readonly approvalId: string;
+  readonly verdict: ApprovalVerdict;
+  /** Set for an allow: what the engine was told (an allow that cannot be recorded is a Deny). */
+  readonly outcome?: ApprovalOutcome;
+}
+
+interface RunState {
+  policy: RunPolicy;
+  /** Set once this run called an untrusted source; never cleared during the run. */
+  tainted: boolean;
+  /** toolCallId → the tool and input the engine announced, for the floor checks. */
+  readonly inputs: Map<string, { readonly name: string; readonly input: unknown }>;
+}
 
 export class ApprovalNotFoundError extends Error {
   constructor() {
@@ -75,7 +106,8 @@ function inputJson(input: unknown): string | null {
  * PolicyEngine v0 (P1-B6). Every approval request the engine raises becomes a pending
  * tool_run that only an explicit decision can release. Deny is the default: an approval
  * nobody answers within the timeout is denied, and so is one still open when its run ends.
- * Per-bot approval levels and untrusted-content forcing land in P4-B2.
+ * P2-B8: review() applies the run's approval level (approval-policy.ts); only just_do_it ever
+ * lets a call through unasked, recorded with decided_by 'policy'.
  */
 export class PolicyEngine {
   readonly #db: DatabaseSync;
@@ -89,6 +121,8 @@ export class PolicyEngine {
   readonly #pending = new Map<string, Pending>();
   /** runId + engine approval id → our approval id, so a repeated request is not held twice. */
   readonly #byEngineId = new Map<string, string>();
+  /** Per-run approval level and taint (P2-B8). */
+  readonly #runs = new Map<string, RunState>();
 
   constructor(options: PolicyEngineOptions) {
     this.#db = options.db;
@@ -117,8 +151,39 @@ export class PolicyEngine {
     return list;
   }
 
+  /**
+   * Fix the run's approval level, taint and workspace (P2-B8) before its first event. Neither the
+   * engine nor the model can change it afterwards; only the run's own untrusted reads add taint.
+   */
+  beginRun(runId: string, policy: RunPolicy): void {
+    this.#runs.set(runId, { policy, tainted: policy.tainted, inputs: new Map() });
+  }
+
+  /** True once this run called an untrusted source, or started on a tainted thread. */
+  isTainted(runId: string): boolean {
+    const state = this.#runs.get(runId);
+    return state ? state.policy.tainted || state.tainted : false;
+  }
+
+  /**
+   * Whether any earlier run of the thread called an untrusted source (web, MCP/connector) that was
+   * not denied (P4-B2). Kept in tool_run, so it survives restarts and warm-process recovery: what
+   * the model read stays in its context or in the recovered history.
+   */
+  threadTainted(threadId: string): boolean {
+    const rows = this.#db
+      .prepare(
+        `SELECT DISTINCT tr.tool AS tool FROM tool_run tr JOIN run r ON r.id = tr.run_id
+         WHERE r.thread_id = ? AND tr.status != 'denied'`,
+      )
+      .all(threadId) as { tool: string }[];
+    return rows.some((r) => isUntrustedSource(r.tool));
+  }
+
   /** Store a tool call the engine announced. Returns the tool_run id. */
   recordToolCall(runId: string, call: ToolCallRecord): string {
+    // Kept for review(): the floor checks read the input the engine announced for this call.
+    this.#stateOf(runId).inputs.set(call.toolCallId, { name: call.name, input: call.input });
     const id = this.#newId();
     const at = this.#stamp();
     this.#db
@@ -165,6 +230,28 @@ export class PolicyEngine {
   }
 
   /**
+   * Judge an approval request by the run's level (P2-B8). An ask is held exactly like
+   * requestApproval (the caller shows the card). An allow is recorded as approved by 'policy' and
+   * the engine is told at once; the caller shows no card. The input checked is the one the
+   * engine announced in its tool_call for the same id and tool; without one, the call asks.
+   */
+  async review(runId: string, request: ApprovalRecord): Promise<ReviewResult> {
+    const state = this.#stateOf(runId);
+    const seen = state.inputs.get(request.toolCallId);
+    const verdict = decideApproval(
+      { ...state.policy, tainted: state.policy.tainted || state.tainted },
+      { tool: request.tool, engineRisk: request.risk, input: seen?.name === request.tool ? seen.input : undefined },
+    );
+    // The call about to run reads untrusted content: every later call of the run is judged tainted
+    // (also when the person approves it; a Deny leaves the flag on, which only asks more).
+    if (isUntrustedSource(request.tool)) state.tainted = true;
+    const approvalId = this.requestApproval(runId, request);
+    if (verdict.action !== 'allow') return { approvalId, verdict };
+    const outcome = (await this.#settle(approvalId, 'approve', 'policy')) ?? 'denied';
+    return { approvalId, verdict, outcome };
+  }
+
+  /**
    * The user's decision. With runId, only an approval of that run matches. Returns what the
    * engine was told: an Approve that cannot be recorded is sent as Deny and returns 'denied'.
    * Throws ApprovalNotFoundError when nothing with that id is pending.
@@ -183,6 +270,10 @@ export class PolicyEngine {
    * still waiting on the user, is never moved. Returns true when a row changed.
    */
   completeToolCall(runId: string, toolCallId: string, status: 'done' | 'error'): boolean {
+    // An untrusted source the engine ran without asking us still taints the run (P4-B2).
+    const state = this.#runs.get(runId);
+    const name = state?.inputs.get(toolCallId)?.name;
+    if (state && name !== undefined && isUntrustedSource(name)) state.tainted = true;
     const toolRunId = this.#toolRuns.get(runId)?.get(toolCallId);
     if (toolRunId === undefined) return false;
     for (const pending of this.#pending.values()) {
@@ -207,6 +298,16 @@ export class PolicyEngine {
       }
     }
     this.#toolRuns.delete(runId);
+    this.#runs.delete(runId);
+  }
+
+  #stateOf(runId: string): RunState {
+    let state = this.#runs.get(runId);
+    if (!state) {
+      state = { policy: DEFAULT_RUN_POLICY, tainted: false, inputs: new Map() };
+      this.#runs.set(runId, state);
+    }
+    return state;
   }
 
   async #settle(approvalId: string, choice: ApprovalChoice, by: ApprovalDecider): Promise<ApprovalOutcome | null> {

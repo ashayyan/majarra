@@ -7,6 +7,13 @@ export interface ClaudeArgsOptions {
   readonly maxBudgetUsd?: number;
   /** Role/system text added to Claude Code's own system prompt; fixed per warm session (ADR 0001). */
   readonly appendSystemPrompt?: string;
+  /**
+   * Tools that must always prompt (approval level ask_always, P2-B8), passed as `--settings`
+   * permission "ask" rules. Claude Code applies `--settings` even with `--setting-sources ''`;
+   * an ask rule makes it route the call to our permission prompt instead of running a read in its
+   * working folder unasked. Empty or absent: no `--settings` at all.
+   */
+  readonly askTools?: readonly string[];
 }
 
 const TOOL_NAME = /^[A-Za-z0-9_]+$/;
@@ -19,7 +26,7 @@ const MODEL_NAME = /^[A-Za-z0-9][A-Za-z0-9._:\-[\]]*$/;
  * sent to us over stdio. Sign-in stays with the CLI: no --bare, no API-key mode.
  */
 export function buildClaudeArgs(options: ClaudeArgsOptions): string[] {
-  for (const tool of options.tools) {
+  for (const tool of [...options.tools, ...(options.askTools ?? [])]) {
     if (!TOOL_NAME.test(tool)) throw new Error(`Invalid Claude tool name: ${JSON.stringify(tool)}`);
   }
   const args = [
@@ -53,6 +60,9 @@ export function buildClaudeArgs(options: ClaudeArgsOptions): string[] {
       throw new Error('maxBudgetUsd must be a positive number');
     }
     args.push('--max-budget-usd', String(options.maxBudgetUsd));
+  }
+  if (options.askTools !== undefined && options.askTools.length > 0) {
+    args.push('--settings', JSON.stringify({ permissions: { ask: [...options.askTools] } }));
   }
   if (options.appendSystemPrompt !== undefined) args.push('--append-system-prompt', options.appendSystemPrompt);
   return args;

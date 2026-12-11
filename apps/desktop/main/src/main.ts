@@ -255,6 +255,8 @@ if (!app.requestSingleInstanceLock()) {
       caps: new RoomCaps({ db: store.db }),
       // P2-B2: a room thread's message goes to the members it @mentions, else to the lead.
       roomFor: (threadId) => store.rooms.routing(threadId),
+      // P2-B8: under Just do it, any path outside the bots' workspace (Claude's cwd) still asks.
+      workspaceDirs: [workDir],
     });
     orchestratorRef = orchestrator;
     // Kill switch (P1-B7): Ctrl+Shift+. stops every run and engine process even when no Majarra

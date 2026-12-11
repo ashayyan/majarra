@@ -345,3 +345,32 @@ describe('ClaudeAdapter.prewarm (P1.5-B4)', () => {
     expect(await waitGone(warm?.pid ?? 0, 3_000)).toBe(true);
   });
 });
+
+describe('ClaudeAdapter approval level ask_always (P2-B8)', () => {
+  const valueOf = (argv: readonly string[], flag: string): string | undefined => {
+    const i = argv.indexOf(flag);
+    return i === -1 ? undefined : argv[i + 1];
+  };
+
+  it('askEveryTool adds ask rules for every tool and is part of the fingerprint (new process both ways)', async () => {
+    const engine = make();
+    await turn(engine, 't1', 'echo one');
+    await turn(engine, 't1', 'echo two', { askEveryTool: true });
+    await turn(engine, 't1', 'echo three', { askEveryTool: true });
+    await turn(engine, 't1', 'echo four');
+    const list = await waitSpawns(3);
+    expect(list).toHaveLength(3);
+    expect(valueOf(list[0]?.argv ?? [], '--settings')).toBeUndefined();
+    expect(JSON.parse(valueOf(list[1]?.argv ?? [], '--settings') ?? 'null')).toEqual({
+      permissions: { ask: ['Read', 'Bash'] },
+    });
+    expect(valueOf(list[2]?.argv ?? [], '--settings')).toBeUndefined();
+  });
+
+  it('a prewarm with askEveryTool is reused by the ask_always turn', async () => {
+    const engine = make();
+    expect(await engine.prewarm({ threadId: 't1', askEveryTool: true })).toBe(true);
+    await turn(engine, 't1', 'echo one', { askEveryTool: true });
+    expect(await waitSpawns(1)).toHaveLength(1);
+  });
+});

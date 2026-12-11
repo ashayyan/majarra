@@ -53,6 +53,12 @@ export interface EngineRunRequest {
    */
   readonly model?: string;
   /**
+   * The bot asks for every step (approval level ask_always, P2-B8): the engine must route every
+   * tool call to the permission handler, including the reads it would otherwise run unasked.
+   * Part of the config fingerprint like model. Absent or false: the engine's default prompting.
+   */
+  readonly askEveryTool?: boolean;
+  /**
    * Called when a tool the run announced has finished running (Claude reports this as a
    * tool_result). Core-only: it never becomes an engine event, so the renderer stream is unchanged.
    */
@@ -75,6 +81,8 @@ export interface EngineWarmRequest {
   readonly instructions?: string;
   /** Same meaning as EngineRunRequest.model. */
   readonly model?: string;
+  /** Same meaning as EngineRunRequest.askEveryTool. */
+  readonly askEveryTool?: boolean;
 }
 
 /**

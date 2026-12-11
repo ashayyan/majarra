@@ -492,7 +492,7 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat }: Bot
               )}
             </fieldset>
 
-            {/* Stored now and resolved per thread; the policy engine enforces it in P4-B2. */}
+            {/* Read by core at each run start (P2-B8, approval-policy.ts); the hints say what each level asks for. */}
             <fieldset className="bot-field bot-choices">
               <legend className="field-label">{t('botApprovalLabel')}</legend>
               <div className="approval-choices">

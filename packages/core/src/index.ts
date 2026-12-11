@@ -66,7 +66,23 @@ export {
   type ApprovalDecider,
   type ApprovalOutcome,
   type PolicyEngineOptions,
+  type ReviewResult,
+  type RunPolicy,
 } from './policy/policy-engine.js';
+export {
+  classifyTool,
+  decideApproval,
+  floorFor,
+  isInsideWorkspace,
+  isUntrustedSource,
+  resolveApprovalLevel,
+  riskFor,
+  type ApprovalCall,
+  type ApprovalContext,
+  type ApprovalVerdict,
+  type FloorReason,
+  type PolicyRisk,
+} from './policy/approval-policy.js';
 export {
   BACKGROUND_DAILY_CAP_USD,
   BACKGROUND_JOB_TIMEOUT_MS,

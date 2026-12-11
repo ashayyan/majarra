@@ -125,4 +125,14 @@ describe('nothing can skip the permission prompt tool (P1-B6b)', () => {
     ]);
     expect(count(args, '--tools')).toBe(1);
   });
+
+  it('ask_always (P2-B8): --settings with permission ask rules for the given tools, only when given', () => {
+    expect(buildClaudeArgs(base)).not.toContain('--settings');
+    expect(buildClaudeArgs({ ...base, askTools: [] })).not.toContain('--settings');
+    const args = buildClaudeArgs({ ...base, tools: ['Read', 'Bash'], askTools: ['Read', 'Bash'] });
+    expect(JSON.parse(valueOf(args, '--settings') ?? 'null')).toEqual({ permissions: { ask: ['Read', 'Bash'] } });
+    // Never a looser mode alongside it.
+    expect(valueOf(args, '--permission-mode')).toBe('default');
+    expect(() => buildClaudeArgs({ ...base, askTools: ['Read --x'] })).toThrow(/Invalid Claude tool name/);
+  });
 });

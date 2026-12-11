@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import {
   parseEngineEvent,
+  type ApprovalLevel,
   type EngineErrorCode,
   type EngineEvent,
   type EngineInput,
@@ -16,6 +17,7 @@ import { buildRecoveryPrompt } from '../engines/recovery-prompt.js';
 import type { EngineAdapter, EngineTimingMark, HistoryTurn } from '../engines/types.js';
 import { BotBudgetReachedError, type BotBudgetSource } from '../ledger/bot-budget.js';
 import { SpendingCapReachedError, type SpendingCapSource } from '../ledger/spending-caps.js';
+import { resolveApprovalLevel } from '../policy/approval-policy.js';
 import { PolicyEngine, type ApprovalChoice, type ApprovalOutcome } from '../policy/policy-engine.js';
 import { routeRoomMessage } from '../rooms/mentions.js';
 import { RoomConversation, buildRoomCatchUp, roomMemberInstructions, unseenTurns } from '../rooms/room-view.js';
@@ -108,6 +110,7 @@ export interface OrchestratorOptions {
    * Asked once per thread; the answer is kept and sent byte-identical on every turn and prewarm,
    * so the engine's prompt prefix (and its warm process) stays the same until forgetBot or
    * forgetThread drops it. Undefined: a plain thread, run with botId/model above.
+   * Also asked at every run start, uncached, for the bot's approval level only (P2-B8).
    */
   threadConfigFor?: (threadId: string) => ThreadBotConfig | undefined;
   /**
@@ -151,6 +154,11 @@ export interface OrchestratorOptions {
    * the other, each with that member's role prompt and model and its own warm engine process.
    */
   roomFor?: (threadId: string) => RoomRouting | undefined;
+  /**
+   * Folders a bot may work in (P2-B8; main: the app's workspace, the engine's cwd). Under
+   * just_do_it a call naming any path outside them always asks. Absent: every path is outside.
+   */
+  workspaceDirs?: readonly string[];
 }
 
 export interface StartedRun {
@@ -268,6 +276,7 @@ export class Orchestrator {
   readonly #context: RecoveryContextSource | undefined;
   readonly #budget: BotBudgetSource | undefined;
   readonly #caps: SpendingCapSource | undefined;
+  readonly #workspaceDirs: readonly string[];
 
   constructor(options: OrchestratorOptions) {
     this.#db = options.db;
@@ -288,6 +297,7 @@ export class Orchestrator {
     this.#budget = options.budget;
     this.#caps = options.caps;
     this.#roomFor = options.roomFor;
+    this.#workspaceDirs = [...(options.workspaceDirs ?? [])];
     this.#rooms = new RoomConversation(options.db);
     this.#policy = new PolicyEngine({
       db: this.#db,
@@ -397,10 +407,20 @@ export class Orchestrator {
     const turn = config.member
       ? this.#memberTurn(threadId, message.id, input.text, config.member.botId)
       : this.#plainTurn(threadId, message.id, input.text);
+    // P2-B8: the approval level is read now, for this run only, from the bot row; a change in the
+    // editor applies to the next run. The thread's earlier untrusted reads carry over (P4-B2).
+    const level = this.#levelFor(threadId, config);
+    let tainted: boolean;
+    try {
+      tainted = this.#policy.threadTainted(threadId);
+    } catch {
+      tainted = true;
+    }
+    this.#policy.beginRun(runId, { level, tainted, workspaceDirs: this.#workspaceDirs });
     const frame: FrameHook = { flush: () => undefined };
     // Background jobs hold off while this reply is in flight (P1.5-B6).
     const releaseForeground = this.#background?.foreground();
-    const done = this.#drive(runId, threadId, turn, controller.signal, startedAt, frame, config, guard)
+    const done = this.#drive(runId, threadId, turn, controller.signal, startedAt, frame, config, guard, level)
       .finally(() => {
         chain.signal.removeEventListener('abort', onChainAbort);
         this.#live.delete(runId);
@@ -412,6 +432,25 @@ export class Orchestrator {
       });
     this.#live.set(runId, { threadId, frame, controller, chain, done, guard });
     return { runId, done };
+  }
+
+  /**
+   * The approval level a run of this config starts with (P2-B8): the room member's own level in a
+   * room, else the thread's bot's. No bot, an archived bot, or a member no longer in the room:
+   * ask_risky. A source that fails: ask_always (fail closed). Never cached, so never stale.
+   */
+  #levelFor(threadId: string, config: ThreadRunConfig): ApprovalLevel {
+    try {
+      if (config.member) {
+        const botId = config.member.botId;
+        const member = this.#roomFor?.(threadId)?.members.find((m) => m.botId === botId);
+        return member ? resolveApprovalLevel(member.approvalLevel) : 'ask_risky';
+      }
+      const bot = this.#threadConfigFor?.(threadId);
+      return bot ? resolveApprovalLevel(bot.approvalLevel) : 'ask_risky';
+    } catch {
+      return 'ask_always';
+    }
   }
 
   /** A plain or bot thread's turn: the new text, with the thread's history for a new process. */
@@ -550,11 +589,13 @@ export class Orchestrator {
       return false;
     }
     const { instructions, model } = config;
+    const askEveryTool = this.#levelFor(threadId, config) === 'ask_always';
     try {
       return await engine.prewarm({
         threadId: config.engineThreadId,
         ...(instructions !== undefined && { instructions }),
         ...(model !== undefined && { model }),
+        ...(askEveryTool && { askEveryTool }),
       });
     } catch {
       return false;
@@ -814,6 +855,7 @@ export class Orchestrator {
     frameHook: FrameHook,
     config: ThreadRunConfig,
     guard: RunGuard | null,
+    level: ApprovalLevel,
   ): Promise<RunOutcome> {
     const { prompt, history, recoveryPrompt } = turn;
     const memberBotId = config.member?.botId;
@@ -914,6 +956,8 @@ export class Orchestrator {
       ...(instructions !== undefined && { instructions }),
       ...(model !== undefined && { model }),
       ...(recoveryPrompt !== undefined && { recoveryPrompt }),
+      // ask_always (P2-B8): the engine routes every tool call to us, reads included.
+      ...(level === 'ask_always' && { askEveryTool: true }),
     };
     const stream = this.#engine.start(request, signal)[Symbol.asyncIterator]();
     try {
@@ -982,11 +1026,16 @@ export class Orchestrator {
           case 'tool_call':
             this.#policy.recordToolCall(runId, event);
             break;
-          case 'approval_request':
-            // Registered before the renderer sees it, so an instant decision finds it pending.
-            // The renderer gets our approval id, never the engine's (engines may reuse theirs).
-            event = { ...event, approvalId: this.#policy.requestApproval(runId, event) };
+          case 'approval_request': {
+            // Judged by the run's approval level (P2-B8). An ask is registered before the
+            // renderer sees it, so an instant decision finds it pending; the renderer gets our
+            // approval id, never the engine's (engines may reuse theirs). An allow (just_do_it
+            // only) is recorded and already sent to the engine: no card.
+            const review = await this.#policy.review(runId, event);
+            if (review.verdict.action === 'allow') continue;
+            event = { ...event, approvalId: review.approvalId };
             break;
+          }
         }
         push(event);
         if (event.type === 'error') return 'error';

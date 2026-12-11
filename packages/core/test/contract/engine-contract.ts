@@ -33,6 +33,7 @@ export interface CollectOptions {
   history?: readonly HistoryTurn[];
   instructions?: string;
   model?: string;
+  askEveryTool?: boolean;
   signal?: AbortController;
   onEvent?: OnEvent;
 }
@@ -47,6 +48,7 @@ export async function collect(engine: EngineAdapter, prompt: string, opts: Colle
     ...(opts.history !== undefined && { history: opts.history }),
     ...(opts.instructions !== undefined && { instructions: opts.instructions }),
     ...(opts.model !== undefined && { model: opts.model }),
+    ...(opts.askEveryTool !== undefined && { askEveryTool: opts.askEveryTool }),
   };
   const events: EngineEvent[] = [];
   for await (const event of engine.start(request, controller.signal)) {

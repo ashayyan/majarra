@@ -36,7 +36,7 @@ export interface ThreadBotConfig {
   readonly botId: string;
   readonly instructions?: string;
   readonly model?: string;
-  /** Stored per bot; the policy engine applies it in P4-B2. */
+  /** Read by the orchestrator at each run start; the PolicyEngine applies it (P2-B8). */
   readonly approvalLevel: ApprovalLevel;
 }
 
