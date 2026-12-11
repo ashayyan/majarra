@@ -287,6 +287,37 @@ describe('opening the usage screen', () => {
     expect(await screen.findByRole('heading', { name: 'Usage', level: 2 })).toBeInTheDocument();
   });
 
+  it("a job notice for the chat it covers uncovers that chat and keeps its draft (P11-B2)", async () => {
+    const user = userEvent.setup();
+    const bridge = sampleBridge({ reply: 'manual' });
+    render(<Shell bridge={bridge} />);
+    const thread = SAMPLE_THREADS[0];
+    if (!thread) throw new Error('no sample thread');
+    await user.click(await screen.findByRole('button', { name: new RegExp(thread.title) }));
+    const box = within(screen.getByRole('main')).getByRole('textbox', { name: 'Your message' });
+    await user.type(box, 'keep this draft');
+    await user.click(screen.getByRole('button', { name: 'Open usage' }));
+    await screen.findByRole('heading', { name: 'Usage', level: 2 });
+    act(() =>
+      bridge.setJob({
+        id: 'job-1',
+        threadId: thread.id,
+        goal: 'Ship the site',
+        status: 'blocked',
+        budgetUsd: null,
+        block: { kind: 'decision', question: 'Blue or green?' },
+        items: [],
+        spentUsd: 0,
+        createdAt: '2026-12-11T08:00:00.000Z',
+        updatedAt: new Date().toISOString(),
+      }),
+    );
+    const notices = await screen.findByRole('region', { name: 'Job notices' });
+    await user.click(within(notices).getByRole('button', { name: /Open/ }));
+    expect(screen.queryByRole('heading', { name: 'Usage', level: 2 })).toBeNull();
+    expect(within(screen.getByRole('main')).getByRole('textbox', { name: 'Your message' })).toHaveValue('keep this draft');
+  });
+
   it('is not offered without the app bridge', async () => {
     render(<Shell bridge={null} />);
     expect(screen.getByRole('group', { name: 'Today' })).toBeInTheDocument();

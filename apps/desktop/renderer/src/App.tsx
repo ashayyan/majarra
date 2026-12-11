@@ -334,6 +334,11 @@ export function App({
 
   /** P11-B2: Open on a job's notice shows the thread the job works on. */
   const openJobThread = (job: JobView) => {
+    // Its thread is the chat under the usage screen or logbook: uncover it, keeping its draft.
+    if (job.threadId === chat.threadId) {
+      if (view !== 'chat') closeUsage();
+      return;
+    }
     const thread = threads.find((t) => t.id === job.threadId);
     if (thread) return openThread(thread);
     setView('chat');
