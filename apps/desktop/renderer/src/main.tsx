@@ -20,6 +20,7 @@ import './styles/onboarding.css';
 import './styles/galaxy.css';
 import './styles/routines.css';
 import './styles/logbook.css';
+import './styles/jobs.css';
 import { App } from './App';
 import { LocaleRoot } from './i18n';
 import { getBridge, initialLocale, type MajarraBridge } from './bridge';

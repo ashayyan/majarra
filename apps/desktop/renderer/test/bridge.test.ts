@@ -126,6 +126,10 @@ describe('mock bridge', () => {
       'routine.runNow',
       'routine.parseSchedule',
       'routine.previewSchedule',
+      'job.start',
+      'job.get',
+      'job.answer',
+      'job.cancel',
     ]);
   });
 

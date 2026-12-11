@@ -57,6 +57,10 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'routine.runNow',
   'routine.parseSchedule',
   'routine.previewSchedule',
+  'job.start',
+  'job.get',
+  'job.answer',
+  'job.cancel',
 ] as const);
 
 /** Mirrors THREAD_PAGE_MAX in packages/shared/src/tool.ts: most messages one thread.get page holds. */
@@ -224,6 +228,80 @@ export interface BridgeRequests {
    * SCHEDULE_OUT_OF_RANGE. Main is the only judge of a schedule: the renderer keeps no cron rules.
    */
   'routine.previewSchedule': { schedule: RoutineSchedule; timezone?: string };
+  /**
+   * Goal mode (P11-F1): start a job on a thread, worked to the end item by item. Resolves the
+   * JobView; JOB_OPEN when the thread already has an unfinished job, NOT_FOUND for an unknown
+   * thread. budgetUsd (>0, up to JOB_BUDGET_MAX_USD): stop and ask once the job spent this much.
+   */
+  'job.start': { threadId: string; goal: string; budgetUsd?: number };
+  /** The thread's newest job, finished or not, or null. */
+  'job.get': { threadId: string };
+  /**
+   * The person's answer to the job's one question (1..JOB_ANSWER_MAX chars, not blank). budgetUsd
+   * answers a `cap` block: a new budget, or null for none. Resolves { answered } (false: it no longer waits).
+   */
+  'job.answer': { jobId: string; text: string; budgetUsd?: number | null };
+  /** Stop the job and its running turn. Resolves { cancelled } (false: it had already ended). */
+  'job.cancel': { jobId: string };
+}
+
+/** Mirrors packages/shared/src/job.ts (P11-B1, P11-B2, P11-F1). */
+export const JOB_GOAL_MAX = 4000;
+export const JOB_ITEMS_MAX = 20;
+export const JOB_ITEM_TITLE_MAX = 300;
+export const BLOCK_QUESTION_MAX = 500;
+export const BLOCK_PREPARED_MAX = 2000;
+export const JOB_ANSWER_MAX = 2000;
+export const JOB_BUDGET_MAX_USD = 1000;
+export const JOB_DETAIL_MAX = 500;
+/** Names of checks the app registers (`tests`, `build`…), never a command line. */
+export const JOB_CHECK_NAME = /^[a-z][a-z0-9-]{0,39}$/;
+export const JOB_STATUSES = Object.freeze(['planning', 'running', 'blocked', 'done', 'failed', 'cancelled'] as const);
+export const JOB_ITEM_STATUSES = Object.freeze(['open', 'done', 'failed'] as const);
+/** Why a job waits on the person. `cap` and `stuck` are the runner's own. */
+export const JOB_BLOCK_KINDS = Object.freeze(['login', 'payment', 'captcha', 'decision', 'cap', 'stuck'] as const);
+/** Why job.start was refused (JOB_ERROR_CODES in shared). */
+export const JOB_ERROR_CODES = Object.freeze(['JOB_OPEN'] as const);
+export type JobStatus = (typeof JOB_STATUSES)[number];
+export type JobItemStatus = (typeof JOB_ITEM_STATUSES)[number];
+export type JobBlockKind = (typeof JOB_BLOCK_KINDS)[number];
+
+/** What proves an item done: a file in the workspace, a page that loads, or a registered check. */
+export type JobEvidence = { kind: 'file'; path: string } | { kind: 'url'; url: string } | { kind: 'check'; name: string };
+
+/** Same shape as JobBlock in @majarra/shared: the one question a job waits on. */
+export interface JobBlock {
+  kind: JobBlockKind;
+  question: string;
+  /** The work the bot already did for the person: a draft, a filled form described, a chosen option. */
+  prepared?: string;
+  /** The item it stopped at, when there is one. */
+  position?: number;
+}
+
+/** Same shape as JobItemView in @majarra/shared. Titles, failures and proofs are bot text: shown as is. */
+export interface JobItemView {
+  position: number;
+  title: string;
+  evidence: JobEvidence;
+  status: JobItemStatus;
+  attempts: number;
+  lastFailure: string | null;
+  proof: string | null;
+}
+
+/** Same shape as JobView in @majarra/shared (job.start, job.get and the job.updated push). */
+export interface JobView {
+  id: string;
+  threadId: string;
+  goal: string;
+  status: JobStatus;
+  budgetUsd: number | null;
+  block: JobBlock | null;
+  items: JobItemView[];
+  spentUsd: number;
+  createdAt: string;
+  updatedAt: string;
 }
 
 /** Mirrors packages/shared/src/routine.ts (P5-B1). */
@@ -484,6 +562,12 @@ export interface MajarraBridge {
    * still loads the shell.
    */
   onAuditAppended?(listener: (payload: unknown) => void): () => void;
+  /**
+   * Subscribe to the job.updated push channel (JOB_UPDATED_CHANNEL in shared, P11-F1): a job's
+   * whole view after every change, checked with readJobView (jobs/api.ts). Optional so an older
+   * preload still loads the shell.
+   */
+  onJobUpdated?(listener: (payload: unknown) => void): () => void;
   /**
    * Optional preload hook to open an https vendor page in the default browser, resolving to the
    * usual { ok } envelope. Today's preload (P1-B6) has none: main's window-open handler sends

@@ -1,0 +1,144 @@
+/**
+ * Goal mode over the bridge (P11-F1, backend P11-B1 / P11-B2). Checked and never throws, like
+ * routines/api.ts. Codes are main's (JOB_OPEN, NOT_FOUND, ...) or UNAVAILABLE / BAD_RESPONSE.
+ */
+import {
+  BLOCK_PREPARED_MAX,
+  BLOCK_QUESTION_MAX,
+  JOB_BLOCK_KINDS,
+  JOB_BUDGET_MAX_USD,
+  JOB_CHECK_NAME,
+  JOB_DETAIL_MAX,
+  JOB_GOAL_MAX,
+  JOB_ITEMS_MAX,
+  JOB_ITEM_STATUSES,
+  JOB_ITEM_TITLE_MAX,
+  JOB_STATUSES,
+  type BridgeChannel,
+  type BridgeRequests,
+  type JobBlock,
+  type JobEvidence,
+  type JobItemView,
+  type JobView,
+  type MajarraBridge,
+} from '../bridge';
+
+export type JobResult<T> = { ok: true; value: T } | { ok: false; code: string };
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
+const isRef = (v: unknown): v is string => typeof v === 'string' && v !== '' && v.length <= 128;
+const isTime = (v: unknown): v is string => typeof v === 'string' && v.length <= 64;
+const isText = (v: unknown, max: number, min = 0): v is string => typeof v === 'string' && v.length >= min && v.length <= max;
+const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0;
+const oneOf = <T extends string>(list: readonly T[], v: unknown): v is T => typeof v === 'string' && (list as readonly string[]).includes(v);
+/** Exactly these keys (the shared schemas are strict), the optional ones allowed to be missing. */
+const hasOnly = (o: Record<string, unknown>, keys: readonly string[]) => Object.keys(o).every((k) => keys.includes(k));
+
+function readEvidence(raw: unknown): JobEvidence | null {
+  if (!isRecord(raw)) return null;
+  if (raw.kind === 'file' && hasOnly(raw, ['kind', 'path']) && isText(raw.path, 500, 1)) return { kind: 'file', path: raw.path };
+  if (raw.kind === 'url' && hasOnly(raw, ['kind', 'url']) && isText(raw.url, 2000) && /^https?:\/\//i.test(raw.url) && URL.canParse(raw.url)) {
+    return { kind: 'url', url: raw.url };
+  }
+  if (raw.kind === 'check' && hasOnly(raw, ['kind', 'name']) && typeof raw.name === 'string' && JOB_CHECK_NAME.test(raw.name)) {
+    return { kind: 'check', name: raw.name };
+  }
+  return null;
+}
+
+function readBlock(raw: unknown): JobBlock | null {
+  if (!isRecord(raw) || !hasOnly(raw, ['kind', 'question', 'prepared', 'position'])) return null;
+  const { kind, question, prepared, position } = raw;
+  if (!oneOf(JOB_BLOCK_KINDS, kind) || !isText(question, BLOCK_QUESTION_MAX, 1)) return null;
+  if (prepared !== undefined && !isText(prepared, BLOCK_PREPARED_MAX)) return null;
+  if (position !== undefined && !isCount(position)) return null;
+  return { kind, question, ...(prepared !== undefined && { prepared }), ...(position !== undefined && { position }) };
+}
+
+function readItem(raw: unknown): JobItemView | null {
+  if (!isRecord(raw) || !hasOnly(raw, ['position', 'title', 'evidence', 'status', 'attempts', 'lastFailure', 'proof'])) return null;
+  const { position, title, status, attempts, lastFailure, proof } = raw;
+  const evidence = readEvidence(raw.evidence);
+  if (!evidence || !isCount(position) || position > JOB_ITEMS_MAX || !isText(title, JOB_ITEM_TITLE_MAX, 1)) return null;
+  if (!oneOf(JOB_ITEM_STATUSES, status) || !isCount(attempts)) return null;
+  if (!(lastFailure === null || isText(lastFailure, JOB_DETAIL_MAX)) || !(proof === null || isText(proof, JOB_DETAIL_MAX))) return null;
+  return { position, title, evidence, status, attempts, lastFailure, proof };
+}
+
+const JOB_KEYS = ['id', 'threadId', 'goal', 'status', 'budgetUsd', 'block', 'items', 'spentUsd', 'createdAt', 'updatedAt'];
+
+/** One job as jobViewSchema in shared describes it, or null when the answer is off-shape. */
+export function readJobView(raw: unknown): JobView | null {
+  if (!isRecord(raw) || !hasOnly(raw, JOB_KEYS) || !JOB_KEYS.every((k) => k in raw)) return null;
+  const { id, threadId, goal, status, budgetUsd, spentUsd, createdAt, updatedAt } = raw;
+  if (!isRef(id) || !isRef(threadId) || !isText(goal, JOB_GOAL_MAX, 1) || !oneOf(JOB_STATUSES, status)) return null;
+  const budgetOk = budgetUsd === null || (typeof budgetUsd === 'number' && Number.isFinite(budgetUsd) && budgetUsd >= 0 && budgetUsd <= JOB_BUDGET_MAX_USD);
+  if (!budgetOk || typeof spentUsd !== 'number' || !Number.isFinite(spentUsd) || spentUsd < 0) return null;
+  if (!isTime(createdAt) || !isTime(updatedAt)) return null;
+  const block = raw.block === null ? null : readBlock(raw.block);
+  if (raw.block !== null && block === null) return null;
+  if (!Array.isArray(raw.items) || raw.items.length > JOB_ITEMS_MAX) return null;
+  const items = raw.items.map(readItem);
+  if (items.some((i) => i === null)) return null;
+  return {
+    id,
+    threadId,
+    goal,
+    status,
+    budgetUsd: budgetUsd as number | null,
+    block,
+    items: [...(items as JobItemView[])].sort((a, b) => a.position - b.position),
+    spentUsd,
+    createdAt,
+    updatedAt,
+  };
+}
+
+async function call<C extends BridgeChannel, T>(
+  bridge: MajarraBridge,
+  channel: C,
+  payload: BridgeRequests[C],
+  read: (data: unknown) => T | null,
+): Promise<JobResult<T>> {
+  let answer: unknown;
+  try {
+    answer = await bridge.invoke(channel, payload);
+  } catch {
+    return { ok: false, code: 'UNAVAILABLE' };
+  }
+  if (!isRecord(answer) || typeof answer.ok !== 'boolean') return { ok: false, code: 'BAD_RESPONSE' };
+  if (!answer.ok) {
+    const code = isRecord(answer.error) && typeof answer.error.code === 'string' ? answer.error.code : 'BAD_RESPONSE';
+    return { ok: false, code };
+  }
+  const value = read(answer.data);
+  return value === null ? { ok: false, code: 'BAD_RESPONSE' } : { ok: true, value };
+}
+
+export const startJob = (bridge: MajarraBridge, input: BridgeRequests['job.start']) => call(bridge, 'job.start', input, readJobView);
+
+/** The thread's newest job; value null when it never had one. */
+export const getJob = (bridge: MajarraBridge, threadId: string) =>
+  call(bridge, 'job.get', { threadId }, (data): { job: JobView | null } | null => {
+    if (data === null) return { job: null };
+    const job = readJobView(data);
+    return job ? { job } : null;
+  });
+
+export const answerJob = (bridge: MajarraBridge, input: BridgeRequests['job.answer']) =>
+  call(bridge, 'job.answer', input, (data) => (isRecord(data) && typeof data.answered === 'boolean' ? { answered: data.answered } : null));
+
+export const cancelJob = (bridge: MajarraBridge, jobId: string) =>
+  call(bridge, 'job.cancel', { jobId }, (data) => (isRecord(data) && typeof data.cancelled === 'boolean' ? { cancelled: data.cancelled } : null));
+
+/** Listen for checked job.updated pushes. A no-op on a preload without the channel. */
+export function onJobUpdated(bridge: MajarraBridge, listener: (job: JobView) => void): () => void {
+  if (!bridge.onJobUpdated) return () => undefined;
+  return bridge.onJobUpdated((payload) => {
+    const job = readJobView(payload);
+    if (job) listener(job);
+  });
+}
+
+/** A job still being worked (Stop applies). */
+export const isJobActive = (job: JobView) => job.status === 'planning' || job.status === 'running' || job.status === 'blocked';

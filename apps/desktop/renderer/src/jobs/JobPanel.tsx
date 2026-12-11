@@ -1,0 +1,391 @@
+import { useEffect, useId, useState, type FormEvent } from 'react';
+import { JOB_ANSWER_MAX, JOB_BUDGET_MAX_USD, JOB_GOAL_MAX, type JobBlock, type JobItemView, type JobView } from '../bridge';
+import { useT, type MessageKey } from '../i18n';
+import { fillTemplate, formatUsd } from '../galaxy/model';
+import { isJobActive } from './api';
+import type { JobProblem, JobState } from './useJob';
+
+/** A translated line with one bot- or person-written value in it, isolated in its own direction. */
+function Slotted({ template, slot, value, ltr = false }: { template: string; slot: string; value: string; ltr?: boolean }) {
+  const [before, after = ''] = template.split(`{${slot}}`);
+  return (
+    <>
+      {before}
+      <bdi dir={ltr ? 'ltr' : 'auto'}>{value}</bdi>
+      {after}
+    </>
+  );
+}
+
+/**
+ * A budget field's value: undefined when empty, NaN when it is not an amount main takes
+ * (above 0 and up to JOB_BUDGET_MAX_USD), else the amount.
+ */
+export function readBudget(text: string): number | undefined {
+  const trimmed = text.trim();
+  if (trimmed === '') return undefined;
+  const n = Number(trimmed);
+  return Number.isFinite(n) && n > 0 && n <= JOB_BUDGET_MAX_USD ? n : Number.NaN;
+}
+
+const PROBLEM_COPY: Readonly<Record<string, MessageKey>> = {
+  JOB_OPEN: 'jobErrOpen',
+  NOT_FOUND: 'jobErrNotFound',
+  UNAVAILABLE: 'jobErrUnavailable',
+  BAD_RESPONSE: 'jobErrBadResponse',
+};
+
+export function problemKey(problem: JobProblem): MessageKey {
+  if (problem.code === 'STALE') return problem.action === 'answer' ? 'jobErrStaleAnswer' : 'jobErrStaleCancel';
+  return PROBLEM_COPY[problem.code] ?? 'jobErrOther';
+}
+
+/** The first item not done yet: the one being worked while the job runs. */
+const currentIndex = (job: JobView) => job.items.findIndex((i) => i.status !== 'done');
+
+/** The job's state in words, as its status line says it. */
+export function jobStatusText(job: JobView, t: (key: MessageKey) => string): string {
+  switch (job.status) {
+    case 'planning':
+      return t('jobStatusPlanning');
+    case 'running': {
+      const at = currentIndex(job);
+      if (job.items.length === 0) return t('jobStatusWorking');
+      return fillTemplate(t('jobStatusRunning'), { n: String((at < 0 ? job.items.length - 1 : at) + 1), total: String(job.items.length) });
+    }
+    case 'blocked':
+      return t('jobStatusBlocked');
+    case 'done':
+      return t('jobStatusDone');
+    case 'failed':
+      return t('jobStatusFailed');
+    case 'cancelled':
+      return t('jobStatusCancelled');
+  }
+}
+
+/** One item's state in words (never only a mark). */
+export function itemStateKey(job: JobView, item: JobItemView, index: number): MessageKey {
+  if (item.status === 'done') return 'jobItemDone';
+  if (item.status === 'failed') return 'jobItemFailed';
+  if (job.status === 'blocked' && (job.block?.position === item.position || (job.block?.position === undefined && index === currentIndex(job)))) {
+    return 'jobItemWaiting';
+  }
+  if (job.status === 'running' && index === currentIndex(job)) return item.attempts > 0 && item.lastFailure ? 'jobItemRetrying' : 'jobItemCurrent';
+  if (job.status === 'failed' || job.status === 'cancelled' || job.status === 'done') return 'jobItemNotDone';
+  return 'jobItemOpen';
+}
+
+const EVIDENCE_COPY = { file: 'jobEvidenceFile', url: 'jobEvidenceUrl', check: 'jobEvidenceCheck' } as const;
+
+function JobItem({ job, item, index }: { job: JobView; item: JobItemView; index: number }) {
+  const t = useT();
+  const state = itemStateKey(job, item, index);
+  const evidence = item.evidence.kind === 'file' ? item.evidence.path : item.evidence.kind === 'url' ? item.evidence.url : item.evidence.name;
+  return (
+    <li className="job-item" data-status={item.status} data-state={state}>
+      <span className="job-item-mark" aria-hidden="true" />
+      <div className="job-item-body">
+        <p className="job-item-title">
+          <bdi>{item.title}</bdi>
+        </p>
+        <p className="job-item-state">{t(state)}</p>
+        <p className="job-item-evidence">
+          <Slotted template={t(EVIDENCE_COPY[item.evidence.kind])} slot="value" value={evidence} ltr />
+        </p>
+        {item.status === 'done' && item.proof && (
+          <p className="job-item-proof">
+            <Slotted template={t('jobProof')} slot="value" value={item.proof} />
+          </p>
+        )}
+        {item.status !== 'done' && item.lastFailure && (
+          <p className="job-item-failure">
+            <Slotted template={t('jobLastFailure')} slot="value" value={item.lastFailure} />
+          </p>
+        )}
+        {item.status !== 'done' && item.attempts > 0 && item.lastFailure && (
+          <p className="job-item-attempts">{fillTemplate(t('jobAttempts'), { count: String(item.attempts) })}</p>
+        )}
+      </div>
+    </li>
+  );
+}
+
+const BLOCK_LINE: Partial<Record<JobBlock['kind'], MessageKey>> = {
+  login: 'jobBlockLogin',
+  payment: 'jobBlockPayment',
+  captcha: 'jobBlockCaptcha',
+  stuck: 'jobBlockStuck',
+};
+
+/** Kinds where the step was the person's to do elsewhere: Continue alone is the answer. */
+const answerOptional = (kind: JobBlock['kind']) => kind === 'login' || kind === 'payment' || kind === 'captcha' || kind === 'cap';
+
+function JobQuestion({ job, block, state }: { job: JobView; block: JobBlock; state: JobState }) {
+  const t = useT();
+  const id = useId();
+  const [text, setText] = useState('');
+  const [budget, setBudget] = useState('');
+  const [error, setError] = useState<'text' | 'budget' | null>(null);
+  const optional = answerOptional(block.kind);
+  const cap = block.kind === 'cap';
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (state.busy) return;
+    const answer = text.trim() === '' ? (optional ? t('jobAnswerDefault') : '') : text;
+    if (answer === '') return setError('text');
+    const amount = cap ? readBudget(budget) : undefined;
+    if (amount !== undefined && Number.isNaN(amount)) return setError('budget');
+    setError(null);
+    const ok = await state.answer(answer, cap ? (amount ?? null) : undefined);
+    if (ok) setText('');
+  };
+
+  const line = cap
+    ? job.budgetUsd !== null
+      ? fillTemplate(t('jobBlockCap'), { budget: formatUsd(job.budgetUsd) })
+      : t('jobBlockCapNone')
+    : BLOCK_LINE[block.kind]
+      ? t(BLOCK_LINE[block.kind] as MessageKey)
+      : null;
+
+  return (
+    <form className="job-ask" aria-labelledby={`${id}-h`} onSubmit={(e) => void submit(e)} noValidate>
+      <h4 id={`${id}-h`} className="job-ask-title">
+        {t('jobQuestionHeading')}
+      </h4>
+      <p id={`${id}-q`} className="job-ask-question">
+        <bdi>{block.question}</bdi>
+      </p>
+      {line && <p className="job-ask-line">{line}</p>}
+      {block.prepared && (
+        <div className="job-prepared">
+          <p className="field-label">{t('jobPrepared')}</p>
+          <p className="job-prepared-text" dir="auto">
+            {block.prepared}
+          </p>
+        </div>
+      )}
+      {cap && (
+        <div className="job-field">
+          <label htmlFor={`${id}-b`} className="field-label">
+            {t('jobNewBudgetLabel')}
+          </label>
+          <input
+            id={`${id}-b`}
+            className="job-input job-input--money"
+            type="number"
+            inputMode="decimal"
+            min="0.01"
+            max={JOB_BUDGET_MAX_USD}
+            step="0.01"
+            dir="ltr"
+            value={budget}
+            aria-invalid={error === 'budget'}
+            aria-describedby={`${id}-bh`}
+            onChange={(e) => setBudget(e.target.value)}
+          />
+          <p id={`${id}-bh`} className="field-hint">
+            {error === 'budget' ? t('jobBudgetInvalid') : t('jobNewBudgetHint')}
+          </p>
+        </div>
+      )}
+      <div className="job-field">
+        <label htmlFor={`${id}-a`} className="field-label">
+          {t(optional ? 'jobAnswerOptionalLabel' : 'jobAnswerLabel')}
+        </label>
+        <textarea
+          id={`${id}-a`}
+          className="job-input"
+          dir="auto"
+          rows={3}
+          maxLength={JOB_ANSWER_MAX}
+          value={text}
+          aria-invalid={error === 'text'}
+          aria-describedby={error === 'text' ? `${id}-q ${id}-ae` : `${id}-q`}
+          onChange={(e) => setText(e.target.value)}
+        />
+        {error === 'text' && (
+          <p id={`${id}-ae`} className="field-error">
+            {t('jobAnswerEmpty')}
+          </p>
+        )}
+      </div>
+      <div className="job-actions">
+        <button type="submit" className="btn btn-primary" aria-disabled={state.busy}>
+          {t('jobContinue')}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function JobStartForm({ state, draft, onClose }: { state: JobState; draft: string; onClose: () => void }) {
+  const t = useT();
+  const id = useId();
+  const [goal, setGoal] = useState(draft.slice(0, JOB_GOAL_MAX));
+  const [budget, setBudget] = useState('');
+  const [error, setError] = useState<'goal' | 'budget' | null>(null);
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (state.busy) return;
+    const trimmed = goal.trim();
+    if (trimmed === '') return setError('goal');
+    const amount = readBudget(budget);
+    if (amount !== undefined && Number.isNaN(amount)) return setError('budget');
+    setError(null);
+    if (await state.start(trimmed, amount)) onClose();
+  };
+
+  return (
+    <form className="job job-start" aria-labelledby={`${id}-h`} onSubmit={(e) => void submit(e)} noValidate>
+      <h3 id={`${id}-h`} className="job-title">
+        {t('jobStartTitle')}
+      </h3>
+      <p className="field-hint">{t('jobStartHint')}</p>
+      <div className="job-field">
+        <label htmlFor={`${id}-g`} className="field-label">
+          {t('jobGoalLabel')}
+        </label>
+        <textarea
+          id={`${id}-g`}
+          className="job-input"
+          dir="auto"
+          rows={3}
+          maxLength={JOB_GOAL_MAX}
+          value={goal}
+          aria-invalid={error === 'goal'}
+          aria-describedby={error === 'goal' ? `${id}-ge` : undefined}
+          // The form opens on a click: the goal box is where the person goes next.
+          autoFocus
+          onChange={(e) => setGoal(e.target.value)}
+        />
+        {error === 'goal' && (
+          <p id={`${id}-ge`} className="field-error">
+            {t('jobGoalEmpty')}
+          </p>
+        )}
+      </div>
+      <div className="job-field">
+        <label htmlFor={`${id}-b`} className="field-label">
+          {t('jobBudgetLabel')}
+        </label>
+        <input
+          id={`${id}-b`}
+          className="job-input job-input--money"
+          type="number"
+          inputMode="decimal"
+          min="0.01"
+          max={JOB_BUDGET_MAX_USD}
+          step="0.01"
+          dir="ltr"
+          value={budget}
+          aria-invalid={error === 'budget'}
+          aria-describedby={`${id}-bh`}
+          onChange={(e) => setBudget(e.target.value)}
+        />
+        <p id={`${id}-bh`} className={error === 'budget' ? 'field-error' : 'field-hint'}>
+          {error === 'budget' ? t('jobBudgetInvalid') : t('jobBudgetHint')}
+        </p>
+      </div>
+      {state.problem?.action === 'start' && (
+        <p role="alert" className="job-problem">
+          {t(problemKey(state.problem))}
+        </p>
+      )}
+      <div className="job-actions">
+        <button type="button" className="btn btn-ghost" onClick={onClose}>
+          {t('jobCancelForm')}
+        </button>
+        <button type="submit" className="btn btn-primary" aria-disabled={state.busy}>
+          {t('jobStart')}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/** The header button that opens the start form: only on a saved thread with no unfinished job. */
+export function JobStartButton({ state, open, onOpen }: { state: JobState; open: boolean; onOpen: () => void }) {
+  const t = useT();
+  if (state.job && isJobActive(state.job)) return null;
+  return (
+    <button type="button" className="btn btn-ghost" aria-expanded={open} onClick={onOpen}>
+      {t('jobStartOpen')}
+    </button>
+  );
+}
+
+interface JobPanelProps {
+  state: JobState;
+  /** The start form is open (the header button). */
+  formOpen: boolean;
+  onFormClose: () => void;
+  /** What the composer holds: the goal starts from it. */
+  draft: string;
+}
+
+/**
+ * P11-F1 goal mode in the chat: the start form, then the job live. Its goal, a status line in words
+ * (announced politely, once per change), spent against the budget, the checklist with what proves
+ * each item and the proof once done, and the one open question with what the bot prepared, answered
+ * here with Continue. Stop while it works. Never asks for a card or a password: those steps are the
+ * person's own, in their own browser.
+ */
+export function JobPanel({ state, formOpen, onFormClose, draft }: JobPanelProps) {
+  const t = useT();
+  const id = useId();
+  const { job } = state;
+  const working = Boolean(job && isJobActive(job));
+  const showForm = formOpen && !working;
+  // A job started elsewhere (or found by JOB_OPEN) closes the form, so it never comes back later on its own.
+  useEffect(() => {
+    if (formOpen && working) onFormClose();
+  }, [formOpen, working, onFormClose]);
+  if (!job && !showForm) return null;
+  if (showForm) return <JobStartForm state={state} draft={draft} onClose={onFormClose} />;
+  if (!job) return null;
+
+  const active = isJobActive(job);
+  const { problem } = state;
+  return (
+    <section className="job" aria-labelledby={`${id}-h`} data-status={job.status}>
+      <div className="job-head">
+        <h3 id={`${id}-h`} className="job-title">
+          {t('jobHeading')}
+        </h3>
+        {active && (
+          <button type="button" className="btn btn-ghost btn-small" aria-disabled={state.busy} onClick={() => !state.busy && void state.cancel()}>
+            {t('jobStop')}
+          </button>
+        )}
+      </div>
+      <p className="job-goal" dir="auto">
+        {job.goal}
+      </p>
+      <p className="job-status" aria-live="polite">
+        {jobStatusText(job, t)}
+      </p>
+      {job.budgetUsd !== null && (
+        <p className="job-spend">{fillTemplate(t('jobSpent'), { spent: formatUsd(job.spentUsd), budget: formatUsd(job.budgetUsd) })}</p>
+      )}
+      {job.items.length > 0 && (
+        <ol className="job-items" aria-label={t('jobStepsLabel')}>
+          {job.items.map((item, index) => (
+            <JobItem key={item.position} job={job} item={item} index={index} />
+          ))}
+        </ol>
+      )}
+      {job.status === 'blocked' && job.block && (
+        <JobQuestion key={`${job.id}:${job.block.kind}:${job.block.position ?? ''}:${job.block.question}`} job={job} block={job.block} state={state} />
+      )}
+      {problem && (
+        <p role="alert" className="job-problem">
+          {t(problemKey(problem))}
+        </p>
+      )}
+    </section>
+  );
+}

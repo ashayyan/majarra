@@ -1,0 +1,424 @@
+/**
+ * P11-F1 job view: goal mode in the chat. The checklist live from job.updated, what proves each
+ * item and the proof once done, the one open question with what the bot prepared, answered with
+ * Continue (a cap block takes a new budget or none), Stop, the start form, and main's refusals in
+ * plain words. English and Arabic; copy is read from the catalogues.
+ */
+import { describe, expect, it, vi } from 'vitest';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { JobItemView, JobView, MajarraBridge, ThreadSummary } from '../src/bridge';
+import { ChatView } from '../src/chat/ChatView';
+import { I18nProvider, type Locale } from '../src/i18n';
+import { fillTemplate, formatUsd } from '../src/galaxy/model';
+import { answerJob, cancelJob, getJob, readJobView, startJob } from '../src/jobs/api';
+import { problemKey, readBudget } from '../src/jobs/JobPanel';
+import { createMockBridge, SAMPLE_THREADS, type MockBridge } from '../src/mockBridge';
+import ar from '../src/i18n/ar.json';
+import en from '../src/i18n/en.json';
+
+const THREAD = SAMPLE_THREADS[0] as ThreadSummary;
+const OTHER = SAMPLE_THREADS[1] as ThreadSummary;
+const AT = '2026-12-11T08:00:00.000Z';
+/** A mock whose invoke calls are watched (the mock itself is frozen). */
+function watched(bridge: MockBridge, impl?: MajarraBridge['invoke']) {
+  const invoke = vi.fn(impl ?? bridge.invoke);
+  return { bridge: { ...bridge, invoke } as MockBridge, invoke };
+}
+
+/** Newer than anything the mock stamps while a test runs. */
+const LATER = new Date(Date.now() + 3_600_000).toISOString();
+
+const item = (position: number, over: Partial<JobItemView> = {}): JobItemView => ({
+  position,
+  title: `Step ${position + 1}`,
+  evidence: { kind: 'file', path: `site/page-${position}.html` },
+  status: 'open',
+  attempts: 0,
+  lastFailure: null,
+  proof: null,
+  ...over,
+});
+
+const ITEMS: JobItemView[] = [
+  item(0, { title: 'Write the landing page', status: 'done', attempts: 1, proof: 'site/index.html (2.1 KB)', evidence: { kind: 'file', path: 'site/index.html' } }),
+  item(1, {
+    title: 'Deploy the site',
+    evidence: { kind: 'url', url: 'https://example.com/' },
+    attempts: 2,
+    lastFailure: 'The page answered 404',
+  }),
+  item(2, { title: 'Run the tests', evidence: { kind: 'check', name: 'tests' } }),
+];
+
+function view(over: Partial<JobView> = {}): JobView {
+  return {
+    id: 'job-1',
+    threadId: THREAD.id,
+    goal: 'Build and deploy a one-page site',
+    status: 'running',
+    budgetUsd: 5,
+    block: null,
+    items: ITEMS,
+    spentUsd: 1.25,
+    createdAt: AT,
+    updatedAt: AT,
+    ...over,
+  };
+}
+
+const COPY: Record<Locale, typeof en> = { ar, en };
+
+function mock(jobs: JobView[] = [], extra: Parameters<typeof createMockBridge>[0] = {}): MockBridge {
+  return createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual', jobs, ...extra });
+}
+
+function open(bridge: MajarraBridge, locale: Locale = 'en', props: { initialDraft?: string } = {}) {
+  render(
+    <I18nProvider locale={locale}>
+      <ChatView bridge={bridge} threadId={THREAD.id} {...props} />
+    </I18nProvider>,
+  );
+}
+
+const panel = (locale: Locale = 'en') => screen.findByRole('region', { name: COPY[locale].jobHeading });
+const steps = (locale: Locale = 'en') => within(screen.getByRole('list', { name: COPY[locale].jobStepsLabel })).getAllByRole('listitem');
+
+describe('readJobView', () => {
+  it('accepts a good view and orders its items by position', () => {
+    const good = view({ items: [ITEMS[2], ITEMS[0], ITEMS[1]] as JobItemView[], block: { kind: 'decision', question: 'Which?', position: 1 } });
+    const read = readJobView(good);
+    expect(read?.items.map((i) => i.position)).toEqual([0, 1, 2]);
+    expect(read?.block).toEqual({ kind: 'decision', question: 'Which?', position: 1 });
+    expect(readJobView(view({ budgetUsd: null, items: [], status: 'planning' }))).not.toBeNull();
+  });
+
+  it.each([
+    ['not an object', null],
+    ['an extra key', { ...view(), extra: 1 }],
+    ['a missing key', Object.fromEntries(Object.entries(view()).filter(([k]) => k !== 'spentUsd'))],
+    ['an unknown status', view({ status: 'paused' as never })],
+    ['a budget over the limit', view({ budgetUsd: 1001 })],
+    ['a negative spend', view({ spentUsd: -1 })],
+    ['an unknown block kind', view({ block: { kind: 'card', question: 'Card number?' } as never })],
+    ['an empty question', view({ block: { kind: 'decision', question: '' } })],
+    ['a url that is not http', view({ items: [item(0, { evidence: { kind: 'url', url: 'ftp://example.com/' } })] })],
+    ['a check name that is a command', view({ items: [item(0, { evidence: { kind: 'check', name: 'rm -rf /' } })] })],
+    ['an unknown item status', view({ items: [item(0, { status: 'skipped' as never })] })],
+    ['too many items', view({ items: Array.from({ length: 21 }, (_, i) => item(i % 20)) })],
+    ['a title too long', view({ items: [item(0, { title: 'x'.repeat(301) })] })],
+  ])('rejects %s', (_name, raw) => {
+    expect(readJobView(raw)).toBeNull();
+  });
+});
+
+describe('job api', () => {
+  const answering = (answer: unknown) => ({ channels: [], invoke: vi.fn(async () => answer) }) as unknown as MajarraBridge;
+
+  it('reads job.get as a job or none, and an off-shape answer as BAD_RESPONSE', async () => {
+    expect(await getJob(answering({ ok: true, data: null }), THREAD.id)).toEqual({ ok: true, value: { job: null } });
+    expect(await getJob(answering({ ok: true, data: view() }), THREAD.id)).toMatchObject({ ok: true, value: { job: { id: 'job-1' } } });
+    expect(await getJob(answering({ ok: true, data: { id: 'x' } }), THREAD.id)).toEqual({ ok: false, code: 'BAD_RESPONSE' });
+  });
+
+  it("passes main's codes through and never throws", async () => {
+    const refused = answering({ ok: false, error: { code: 'JOB_OPEN', message: 'x' } });
+    expect(await startJob(refused, { threadId: THREAD.id, goal: 'g' })).toEqual({ ok: false, code: 'JOB_OPEN' });
+    const broken = { channels: [], invoke: vi.fn(async () => Promise.reject(new Error('gone'))) } as unknown as MajarraBridge;
+    expect(await cancelJob(broken, 'job-1')).toEqual({ ok: false, code: 'UNAVAILABLE' });
+    expect(await answerJob(answering({ ok: true, data: { answered: 'yes' } }), { jobId: 'job-1', text: 'ok' })).toEqual({
+      ok: false,
+      code: 'BAD_RESPONSE',
+    });
+  });
+
+  it('says each refusal in plain words', () => {
+    expect(problemKey({ action: 'start', code: 'JOB_OPEN' })).toBe('jobErrOpen');
+    expect(problemKey({ action: 'start', code: 'NOT_FOUND' })).toBe('jobErrNotFound');
+    expect(problemKey({ action: 'cancel', code: 'UNAVAILABLE' })).toBe('jobErrUnavailable');
+    expect(problemKey({ action: 'answer', code: 'BAD_RESPONSE' })).toBe('jobErrBadResponse');
+    expect(problemKey({ action: 'answer', code: 'STALE' })).toBe('jobErrStaleAnswer');
+    expect(problemKey({ action: 'cancel', code: 'STALE' })).toBe('jobErrStaleCancel');
+    expect(problemKey({ action: 'start', code: 'SOMETHING_NEW' })).toBe('jobErrOther');
+  });
+
+  it('reads a budget field: empty is none, out of range is NaN', () => {
+    expect(readBudget('')).toBeUndefined();
+    expect(readBudget(' 12.5 ')).toBe(12.5);
+    expect(readBudget('0')).toBeNaN();
+    expect(readBudget('1000.01')).toBeNaN();
+    expect(readBudget('abc')).toBeNaN();
+  });
+});
+
+describe('job panel states', () => {
+  it('shows nothing for a thread that never had a job, and offers to start one', async () => {
+    open(mock());
+    expect(await screen.findByRole('button', { name: en.jobStartOpen })).toBeVisible();
+    expect(screen.queryByRole('region', { name: en.jobHeading })).toBeNull();
+  });
+
+  it('planning: the goal and the status in words, no checklist yet, Stop offered', async () => {
+    open(mock([view({ status: 'planning', items: [], budgetUsd: null })]));
+    const card = await panel();
+    expect(card).toHaveTextContent('Build and deploy a one-page site');
+    expect(card).toHaveTextContent(en.jobStatusPlanning);
+    expect(screen.queryByRole('list', { name: en.jobStepsLabel })).toBeNull();
+    expect(card).not.toHaveTextContent(/Spent/);
+    expect(within(card).getByRole('button', { name: en.jobStop })).toBeVisible();
+    // An unfinished job: no second one can be started from the header.
+    expect(screen.queryByRole('button', { name: en.jobStartOpen })).toBeNull();
+  });
+
+  it('running with a failed try: the step being retried, its failure and tries, and what proves each item', async () => {
+    open(mock([view()]));
+    const card = await panel();
+    expect(card).toHaveTextContent(fillTemplate(en.jobStatusRunning, { n: '2', total: '3' }));
+    expect(card).toHaveTextContent(fillTemplate(en.jobSpent, { spent: formatUsd(1.25), budget: formatUsd(5) }));
+    const [first, second, third] = steps();
+    expect(first).toHaveTextContent(en.jobItemDone);
+    expect(first).toHaveTextContent(fillTemplate(en.jobEvidenceFile, { value: 'site/index.html' }));
+    expect(first).toHaveTextContent(fillTemplate(en.jobProof, { value: 'site/index.html (2.1 KB)' }));
+    expect(second).toHaveTextContent(en.jobItemRetrying);
+    expect(second).toHaveTextContent(fillTemplate(en.jobEvidenceUrl, { value: 'https://example.com/' }));
+    expect(second).toHaveTextContent(fillTemplate(en.jobLastFailure, { value: 'The page answered 404' }));
+    expect(second).toHaveTextContent(fillTemplate(en.jobAttempts, { count: '2' }));
+    expect(third).toHaveTextContent(en.jobItemOpen);
+    expect(third).toHaveTextContent(fillTemplate(en.jobEvidenceCheck, { value: 'tests' }));
+  });
+
+  it('blocked on a payment: the question, what the bot prepared, that the step is theirs; Continue answers', async () => {
+    const bridge = mock([
+      view({
+        status: 'blocked',
+        block: { kind: 'payment', question: 'Buy the domain example.com for $12?', prepared: 'Cart: example.com, 1 year, $12.00', position: 1 },
+      }),
+    ]);
+    open(bridge);
+    const card = await panel();
+    expect(card).toHaveTextContent(en.jobStatusBlocked);
+    const ask = within(card).getByRole('form', { name: en.jobQuestionHeading });
+    expect(ask).toHaveTextContent('Buy the domain example.com for $12?');
+    expect(ask).toHaveTextContent(en.jobPrepared);
+    expect(ask).toHaveTextContent('Cart: example.com, 1 year, $12.00');
+    expect(ask).toHaveTextContent(en.jobBlockPayment);
+    expect(steps()[1]).toHaveTextContent(en.jobItemWaiting);
+    // No card or password field anywhere: the payment is the person's, in their own browser.
+    expect(within(ask).queryByRole('spinbutton')).toBeNull();
+    expect(card.querySelector('input[type="password"]')).toBeNull();
+    const box = within(ask).getByRole('textbox', { name: en.jobAnswerOptionalLabel });
+    expect(box).toHaveAccessibleDescription(/Buy the domain example\.com/);
+
+    await userEvent.setup().click(within(ask).getByRole('button', { name: en.jobContinue }));
+    await waitFor(() => expect(bridge.jobAnswers).toEqual([{ jobId: 'job-1', text: en.jobAnswerDefault }]));
+    await waitFor(() => expect(card).toHaveTextContent(fillTemplate(en.jobStatusRunning, { n: '2', total: '3' })));
+    expect(within(card).queryByRole('form')).toBeNull();
+  });
+
+  it('blocked on a decision: the answer is required and goes as typed', async () => {
+    const bridge = mock([view({ status: 'blocked', block: { kind: 'decision', question: 'Blue or green?' } })]);
+    open(bridge);
+    const card = await panel();
+    const user = userEvent.setup();
+    await user.click(within(card).getByRole('button', { name: en.jobContinue }));
+    expect(card).toHaveTextContent(en.jobAnswerEmpty);
+    expect(bridge.jobAnswers).toEqual([]);
+    await user.type(within(card).getByRole('textbox', { name: en.jobAnswerLabel }), 'Green');
+    await user.click(within(card).getByRole('button', { name: en.jobContinue }));
+    await waitFor(() => expect(bridge.jobAnswers).toEqual([{ jobId: 'job-1', text: 'Green' }]));
+  });
+
+  it('a cap block takes a new budget, or none when the field is left empty', async () => {
+    const bridge = mock([view({ status: 'blocked', spentUsd: 5, block: { kind: 'cap', question: 'The job used its budget. Go on?' } })]);
+    open(bridge);
+    const card = await panel();
+    expect(card).toHaveTextContent(fillTemplate(en.jobBlockCap, { budget: formatUsd(5) }));
+    const user = userEvent.setup();
+    const money = within(card).getByRole('spinbutton', { name: en.jobNewBudgetLabel });
+    await user.type(money, '2000');
+    await user.click(within(card).getByRole('button', { name: en.jobContinue }));
+    expect(card).toHaveTextContent(en.jobBudgetInvalid);
+    expect(bridge.jobAnswers).toEqual([]);
+    await user.clear(money);
+    await user.type(money, '20');
+    await user.click(within(card).getByRole('button', { name: en.jobContinue }));
+    await waitFor(() => expect(bridge.jobAnswers).toEqual([{ jobId: 'job-1', text: en.jobAnswerDefault, budgetUsd: 20 }]));
+    await waitFor(() => expect(card).toHaveTextContent(fillTemplate(en.jobSpent, { spent: formatUsd(5), budget: formatUsd(20) })));
+
+    // Blocked at the cap again: an empty field is no budget at all.
+    act(() => bridge.setJob(view({ status: 'blocked', budgetUsd: 20, spentUsd: 20, updatedAt: LATER, block: { kind: 'cap', question: 'Again?' } })));
+    await user.click(await within(card).findByRole('button', { name: en.jobContinue }));
+    await waitFor(() => expect(bridge.jobAnswers.at(-1)).toEqual({ jobId: 'job-1', text: en.jobAnswerDefault, budgetUsd: null }));
+    await waitFor(() => expect(card).not.toHaveTextContent(/Spent/));
+  });
+
+  it('done: every step proven, no Stop, and a new job can be started', async () => {
+    const done = ITEMS.map((i) => ({ ...i, status: 'done' as const, lastFailure: null, proof: `proof ${i.position}` }));
+    open(mock([view({ status: 'done', items: done })]));
+    const card = await panel();
+    expect(card).toHaveTextContent(en.jobStatusDone);
+    expect(steps().every((li) => li.textContent?.includes(en.jobItemDone))).toBe(true);
+    expect(steps()[2]).toHaveTextContent(fillTemplate(en.jobProof, { value: 'proof 2' }));
+    expect(within(card).queryByRole('button', { name: en.jobStop })).toBeNull();
+    expect(screen.getByRole('button', { name: en.jobStartOpen })).toBeVisible();
+  });
+
+  it('cancelled: said in words, open steps read as not done', async () => {
+    open(mock([view({ status: 'cancelled' })]));
+    const card = await panel();
+    expect(card).toHaveTextContent(en.jobStatusCancelled);
+    expect(steps()[1]).toHaveTextContent(en.jobItemNotDone);
+    expect(within(card).queryByRole('button', { name: en.jobStop })).toBeNull();
+  });
+
+  it('failed: says it could not finish and which step failed', async () => {
+    open(mock([view({ status: 'failed', items: [ITEMS[0] as JobItemView, { ...(ITEMS[1] as JobItemView), status: 'failed' }] })]));
+    const card = await panel();
+    expect(card).toHaveTextContent(en.jobStatusFailed);
+    expect(steps()[1]).toHaveTextContent(en.jobItemFailed);
+  });
+});
+
+describe('job actions', () => {
+  it('Stop sends job.cancel and the panel says it stopped', async () => {
+    const bridge = mock([view()]);
+    open(bridge);
+    const card = await panel();
+    await userEvent.setup().click(within(card).getByRole('button', { name: en.jobStop }));
+    await waitFor(() => expect(bridge.jobCancels).toEqual(['job-1']));
+    await waitFor(() => expect(card).toHaveTextContent(en.jobStatusCancelled));
+  });
+
+  it('the start form starts from the draft and sends job.start with the budget', async () => {
+    const { bridge, invoke } = watched(mock());
+    open(bridge, 'en', { initialDraft: 'Ship the landing page' });
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: en.jobStartOpen }));
+    const form = screen.getByRole('form', { name: en.jobStartTitle });
+    const goal = within(form).getByRole('textbox', { name: en.jobGoalLabel });
+    expect(goal).toHaveValue('Ship the landing page');
+    expect(goal).toHaveFocus();
+    await user.type(goal, ' today');
+    await user.type(within(form).getByRole('spinbutton', { name: en.jobBudgetLabel }), '5');
+    await user.click(within(form).getByRole('button', { name: en.jobStart }));
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith('job.start', { threadId: THREAD.id, goal: 'Ship the landing page today', budgetUsd: 5 }),
+    );
+    const card = await panel();
+    expect(card).toHaveTextContent(en.jobStatusPlanning);
+    expect(screen.queryByRole('form', { name: en.jobStartTitle })).toBeNull();
+  });
+
+  it('leaves the budget out when the field is empty, and asks for a goal first', async () => {
+    const { bridge, invoke } = watched(mock());
+    open(bridge);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: en.jobStartOpen }));
+    const form = screen.getByRole('form', { name: en.jobStartTitle });
+    await user.click(within(form).getByRole('button', { name: en.jobStart }));
+    expect(form).toHaveTextContent(en.jobGoalEmpty);
+    await user.type(within(form).getByRole('textbox', { name: en.jobGoalLabel }), 'Tidy the docs');
+    await user.click(within(form).getByRole('button', { name: en.jobStart }));
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith('job.start', { threadId: THREAD.id, goal: 'Tidy the docs' }));
+  });
+
+  it.each([
+    ['JOB_OPEN', en.jobErrOpen],
+    ['NOT_FOUND', en.jobErrNotFound],
+  ])('says %s in plain words', async (code, words) => {
+    open(mock([], { fail: { 'job.start': code } }));
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: en.jobStartOpen }));
+    const form = screen.getByRole('form', { name: en.jobStartTitle });
+    await user.type(within(form).getByRole('textbox', { name: en.jobGoalLabel }), 'Anything');
+    await user.click(within(form).getByRole('button', { name: en.jobStart }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(words);
+  });
+
+  it('an answer to a job that no longer waits says so', async () => {
+    // Main moved on meanwhile; the panel has not heard yet.
+    const blocked = view({ status: 'blocked', block: { kind: 'decision', question: 'Which one?' } });
+    let moved = false;
+    const { bridge } = watched(mock(), async (channel) => {
+      if (channel === 'job.answer') {
+        moved = true;
+        return { ok: true, data: { answered: false } };
+      }
+      if (channel === 'job.get') return { ok: true, data: moved ? { ...blocked, status: 'running', block: null, updatedAt: LATER } : blocked };
+      return { ok: true, data: null };
+    });
+    open(bridge);
+    const card = await panel();
+    const user = userEvent.setup();
+    await user.type(within(card).getByRole('textbox', { name: en.jobAnswerLabel }), 'The first');
+    await user.click(within(card).getByRole('button', { name: en.jobContinue }));
+    expect(await within(card).findByRole('alert')).toHaveTextContent(en.jobErrStaleAnswer);
+  });
+});
+
+describe('live job.updated', () => {
+  it("updates the panel for this thread's job and ignores other threads and bad payloads", async () => {
+    const bridge = mock([view({ status: 'planning', items: [] })]);
+    open(bridge);
+    const card = await panel();
+    expect(card).toHaveTextContent(en.jobStatusPlanning);
+
+    act(() => bridge.emitJobUpdated({ ...view({ id: 'job-other', threadId: OTHER.id, goal: 'Somebody else' }), updatedAt: LATER }));
+    act(() => bridge.emitJobUpdated({ ...view(), status: 'exploded', updatedAt: LATER }));
+    expect(card).toHaveTextContent(en.jobStatusPlanning);
+    expect(card).not.toHaveTextContent('Somebody else');
+
+    act(() => bridge.setJob(view({ updatedAt: LATER })));
+    await waitFor(() => expect(card).toHaveTextContent(fillTemplate(en.jobStatusRunning, { n: '2', total: '3' })));
+    expect(steps()).toHaveLength(3);
+    // The status line is a polite live region: one announcement per change, never the checklist.
+    expect(card.querySelector('[aria-live="polite"]')).toHaveTextContent(fillTemplate(en.jobStatusRunning, { n: '2', total: '3' }));
+
+    // An older view of the same job arriving late never steps back.
+    act(() => bridge.emitJobUpdated(view({ status: 'planning', items: [], updatedAt: AT })));
+    expect(card).toHaveTextContent(fillTemplate(en.jobStatusRunning, { n: '2', total: '3' }));
+  });
+});
+
+describe('job panel in Arabic', () => {
+  it('reads the blocked login state in Arabic', async () => {
+    open(mock([view({ status: 'blocked', block: { kind: 'login', question: 'سجّل الدخول إلى Vercel ثم تابع', position: 1 } })]), 'ar');
+    const card = await panel('ar');
+    expect(card).toHaveTextContent(ar.jobStatusBlocked);
+    expect(card).toHaveTextContent(ar.jobBlockLogin);
+    expect(card).toHaveTextContent(fillTemplate(ar.jobSpent, { spent: formatUsd(1.25), budget: formatUsd(5) }));
+    const [first, second] = steps('ar');
+    expect(first).toHaveTextContent(ar.jobItemDone);
+    expect(second).toHaveTextContent(ar.jobItemWaiting);
+    expect(within(card).getByRole('button', { name: ar.jobContinue })).toBeVisible();
+    expect(within(card).getByRole('button', { name: ar.jobStop })).toBeVisible();
+  });
+});
+
+describe('mock bridge job.* (like main)', () => {
+  it('starts one unfinished job per thread, pushes it, and refuses unknown threads and bad payloads', async () => {
+    const bridge = mock();
+    const pushed: unknown[] = [];
+    const off = bridge.onJobUpdated((p) => pushed.push(p));
+    const started = await startJob(bridge, { threadId: THREAD.id, goal: '  Ship it  ', budgetUsd: 3 });
+    expect(started).toMatchObject({ ok: true, value: { status: 'planning', goal: 'Ship it', budgetUsd: 3, items: [] } });
+    expect(pushed).toHaveLength(1);
+    expect(await startJob(bridge, { threadId: THREAD.id, goal: 'Another' })).toEqual({ ok: false, code: 'JOB_OPEN' });
+    expect(await startJob(bridge, { threadId: '3f1c2a8e-6b1d-4c1e-9f3a-1a2b3c4d5eff', goal: 'x' })).toEqual({ ok: false, code: 'NOT_FOUND' });
+    expect(await startJob(bridge, { threadId: OTHER.id, goal: '   ' })).toEqual({ ok: false, code: 'INVALID_PAYLOAD' });
+    expect(await startJob(bridge, { threadId: OTHER.id, goal: 'x', budgetUsd: 0 })).toEqual({ ok: false, code: 'INVALID_PAYLOAD' });
+    expect(await getJob(bridge, OTHER.id)).toEqual({ ok: true, value: { job: null } });
+    off();
+    expect(bridge.jobListenerCount()).toBe(0);
+  });
+
+  it('answers only a blocked job, and cancels only an unfinished one', async () => {
+    const bridge = mock([view()]);
+    expect(await answerJob(bridge, { jobId: 'job-1', text: 'go' })).toEqual({ ok: true, value: { answered: false } });
+    expect(await answerJob(bridge, { jobId: 'job-1', text: '  ' })).toEqual({ ok: false, code: 'INVALID_PAYLOAD' });
+    expect(await answerJob(bridge, { jobId: 'nope', text: 'go' })).toEqual({ ok: false, code: 'NOT_FOUND' });
+    expect(await cancelJob(bridge, 'job-1')).toEqual({ ok: true, value: { cancelled: true } });
+    expect(await cancelJob(bridge, 'job-1')).toEqual({ ok: true, value: { cancelled: false } });
+    expect(bridge.job('job-1')?.status).toBe('cancelled');
+  });
+});
