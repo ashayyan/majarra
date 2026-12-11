@@ -64,7 +64,7 @@ test.afterEach(async () => {
 
 const composer = (page: Page) => page.getByRole('textbox', { name: AR.promptLabel, exact: true });
 const userMessages = (page: Page) => page.locator('.chat-log .msg--user');
-const botMessages = (page: Page) => page.locator('.chat-log .msg--assistant');
+const logRows = (page: Page) => page.locator('.chat-log li[aria-setsize]');
 const streamingReply = (page: Page) => page.locator('.chat-log .msg--assistant[aria-busy="true"]');
 
 function readRuns(profileDir: string): SpeedRow[] {
@@ -122,9 +122,11 @@ test(`speed: Majarra overhead from first token to paint stays under ${OVERHEAD_P
     await expect(box).toBeVisible();
     await box.fill(text);
     await box.press('Enter');
-    await expect(userMessages(page)).toHaveCount(i);
+    // The log is virtualized (P1.5-F2): only rows near the view are mounted, so count the rows
+    // the list announces (aria-setsize), not the nodes. Each turn is a prompt row and a reply row.
     await expect(userMessages(page).last()).toHaveText(text);
-    await expect(botMessages(page)).toHaveCount(i);
+    await expect(logRows(page).last()).toHaveAttribute('aria-setsize', String(2 * i));
+    await expect(logRows(page).last().locator('.msg--assistant')).toHaveCount(1);
     await expect(streamingReply(page)).toHaveCount(0);
     await waitForSettledRuns(launched, i);
   }
