@@ -3,6 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import {
   toolInputText,
   toolTarget,
+  type ChatMode,
   type MessageRole,
   type ThreadDetail,
   type ThreadMessage,
@@ -38,6 +39,8 @@ interface ThreadRow {
   title: string;
   bot_id: string | null;
   room_id: string | null;
+  mode: ChatMode | null;
+  model: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -83,6 +86,8 @@ const toSummary = (r: ThreadRow): ThreadSummary => ({
   updatedAt: r.updated_at,
   ...(r.bot_id !== null && { botId: r.bot_id }),
   ...(r.room_id !== null && { roomId: r.room_id }),
+  ...(r.mode !== null && { mode: r.mode }),
+  ...(r.model !== null && { model: r.model }),
 });
 
 const toMessage = (r: MessageRow): ThreadMessage => ({
@@ -124,10 +129,18 @@ export class ThreadStore {
    * else to the lead. An unknown or archived bot throws BotStoreError BOT_NOT_FOUND, an unknown or
    * archived room RoomStoreError ROOM_NOT_FOUND, both at once ROOM_INVALID; nothing is written.
    */
-  create(input: { title: string; botId?: string | undefined; roomId?: string | undefined }): ThreadSummary {
+  create(input: {
+    title: string;
+    botId?: string | undefined;
+    roomId?: string | undefined;
+    mode?: ChatMode | undefined;
+    model?: string | undefined;
+  }): ThreadSummary {
     const botId = input.botId ?? null;
     const roomId = input.roomId ?? null;
     if (botId !== null && roomId !== null) throw new RoomStoreError('ROOM_INVALID');
+    // A room's members keep their own levels and models; a chat's own pick is for a chat.
+    if (roomId !== null && (input.mode !== undefined || input.model !== undefined)) throw new RoomStoreError('ROOM_INVALID');
     if (botId !== null && this.db.prepare('SELECT 1 FROM bot WHERE id = ? AND archived_at IS NULL').get(botId) === undefined) {
       throw new BotStoreError('BOT_NOT_FOUND');
     }
@@ -140,18 +153,30 @@ export class ThreadStore {
       title: input.title,
       bot_id: botId,
       room_id: roomId,
+      mode: input.mode ?? null,
+      model: input.model ?? null,
       created_at: at,
       updated_at: at,
     };
     this.db
-      .prepare('INSERT INTO thread (id, title, bot_id, room_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)')
-      .run(row.id, row.title, row.bot_id, row.room_id, row.created_at, row.updated_at);
+      .prepare('INSERT INTO thread (id, title, bot_id, room_id, mode, model, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(row.id, row.title, row.bot_id, row.room_id, row.mode, row.model, row.created_at, row.updated_at);
     return toSummary(row);
+  }
+
+  /** The chat's own mode and model, picked when it started; absent ones keep the bot's or the default. */
+  choice(id: string): { readonly mode?: ChatMode; readonly model?: string } | undefined {
+    const row = this.db.prepare('SELECT mode, model FROM thread WHERE id = ?').get(id) as Pick<ThreadRow, 'mode' | 'model'> | undefined;
+    if (!row) return undefined;
+    return {
+      ...(row.mode !== null && { mode: row.mode }),
+      ...(row.model !== null && { model: row.model }),
+    };
   }
 
   list(): ThreadSummary[] {
     const rows = this.db
-      .prepare('SELECT id, title, bot_id, room_id, created_at, updated_at FROM thread ORDER BY updated_at DESC, rowid DESC')
+      .prepare('SELECT id, title, bot_id, room_id, mode, model, created_at, updated_at FROM thread ORDER BY updated_at DESC, rowid DESC')
       .all() as unknown as ThreadRow[];
     return rows.map(toSummary);
   }
@@ -163,7 +188,7 @@ export class ThreadStore {
    */
   get(id: string, page?: ThreadPage): ThreadDetail | null {
     const row = this.db
-      .prepare('SELECT id, title, bot_id, room_id, created_at, updated_at FROM thread WHERE id = ?')
+      .prepare('SELECT id, title, bot_id, room_id, mode, model, created_at, updated_at FROM thread WHERE id = ?')
       .get(id) as unknown as ThreadRow | undefined;
     if (!row) return null;
     let rows: MessageRow[];

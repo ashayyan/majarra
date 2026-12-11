@@ -25,12 +25,23 @@ export const BOT_ENGINES = Object.freeze(['claude', 'codex', 'copilot'] as const
 export const AVAILABLE_BOT_ENGINES = Object.freeze(['claude', 'codex', 'copilot'] as const);
 /** PLAN §3: Ask every time / Ask for risky / Just do it (the bot table's CHECK). */
 export const APPROVAL_LEVELS = Object.freeze(['ask_always', 'ask_risky', 'just_do_it'] as const);
+/**
+ * What a chat can pick when it starts (owner, 2026-12-11): Ask every time, Ask for risky steps, or
+ * Full access. Full access runs commands and edits in the workspace without asking, and still
+ * asks before anything that cannot be undone: a send, a delete or a payment through an app, any
+ * path outside the workspace, credentials and passwords, and system changes.
+ */
+export const CHAT_MODES = Object.freeze(['ask_always', 'ask_risky', 'full_access'] as const);
+/** Every level the approval policy knows: a bot's levels and a chat's modes. */
+export const POLICY_LEVELS = Object.freeze(['ask_always', 'ask_risky', 'just_do_it', 'full_access'] as const);
 /** PLAN §5 per-bot tone override: فصحى / خليجي / مختصر. Null keeps the app default. */
 export const BOT_TONES = Object.freeze(['fusha', 'khaleeji', 'brief'] as const);
 
 export type BotAvatar = (typeof BOT_AVATARS)[number];
 export type BotEngine = (typeof BOT_ENGINES)[number];
 export type ApprovalLevel = (typeof APPROVAL_LEVELS)[number];
+export type ChatMode = (typeof CHAT_MODES)[number];
+export type PolicyLevel = (typeof POLICY_LEVELS)[number];
 export type BotTone = (typeof BOT_TONES)[number];
 
 /** Same rule as the Claude argv builder: never starts with '-', so it cannot pose as a flag. */

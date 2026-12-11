@@ -1,0 +1,96 @@
+import { describe, expect, it, vi } from 'vitest';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { ChatView } from '../src/chat/ChatView';
+import { createThread } from '../src/chat/api';
+import { initialPicks, picksPayload } from '../src/chat/ChatPicks';
+import type { MajarraBridge } from '../src/bridge';
+import { createMockBridge, SAMPLE_BOTS, SAMPLE_THREADS, type MockBridge } from '../src/mockBridge';
+import ar from '../src/i18n/ar.json';
+
+const PROMPT = 'ابنِ لي صفحة';
+
+async function listed(bridge: MockBridge) {
+  const r = (await bridge.invoke('thread.list', {})) as { ok: boolean; data?: unknown };
+  if (!r.ok) throw new Error('list failed');
+  return r.data as { id: string; mode?: string; model?: string; botId?: string }[];
+}
+
+async function send(text = PROMPT) {
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('textbox', { name: 'رسالتك' }));
+  await user.keyboard(text);
+  await user.keyboard('{Enter}');
+}
+
+describe("a new chat's mode and model", () => {
+  it('a plain chat starts asking for risky steps, with the default model', () => {
+    render(<ChatView bridge={createMockBridge({ reply: 'manual' })} threadId={null} />);
+    expect(screen.getByRole('combobox', { name: ar.chatModeLabel })).toHaveValue('ask_risky');
+    expect(screen.getByRole('combobox', { name: ar.chatModelLabel })).toHaveValue('');
+    expect(screen.queryByText(ar.chatModeFullHint)).toBeNull();
+  });
+
+  it('sends the picked mode and model with the new chat, and says what Full access still asks', async () => {
+    const bridge = createMockBridge({ reply: 'manual' });
+    const onThreadCreated = vi.fn();
+    render(<ChatView bridge={bridge} threadId={null} onThreadCreated={onThreadCreated} />);
+    const user = userEvent.setup();
+    await user.selectOptions(screen.getByRole('combobox', { name: ar.chatModeLabel }), 'full_access');
+    expect(screen.getByText(ar.chatModeFullHint)).toBeInTheDocument();
+    await user.selectOptions(screen.getByRole('combobox', { name: ar.chatModelLabel }), 'sonnet');
+    await send();
+    await waitFor(() => expect(onThreadCreated).toHaveBeenCalledTimes(1));
+    const id = onThreadCreated.mock.calls[0]?.[0] as string;
+    const made = (await listed(bridge)).find((t) => t.id === id);
+    expect(made).toMatchObject({ mode: 'full_access', model: 'sonnet' });
+    // Picked once: the chat keeps them, and the picker goes away.
+    expect(screen.queryByRole('combobox', { name: ar.chatModeLabel })).toBeNull();
+  });
+
+  it("a bot's chat keeps its bot's level and model unless a mode is picked", async () => {
+    const bot = SAMPLE_BOTS[0] as (typeof SAMPLE_BOTS)[number];
+    const bridge = createMockBridge({ reply: 'manual', bots: SAMPLE_BOTS });
+    const botId = bot.id;
+    const onThreadCreated = vi.fn();
+    render(<ChatView bridge={bridge} threadId={null} bot={{ id: botId, name: bot.name }} onThreadCreated={onThreadCreated} />);
+    expect(screen.getByRole('combobox', { name: ar.chatModeLabel })).toHaveValue('');
+    expect(screen.getByRole('option', { name: ar.chatModeBot })).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: ar.chatModelLabel })).toBeNull();
+    await send();
+    await waitFor(() => expect(onThreadCreated).toHaveBeenCalledTimes(1));
+    const id = onThreadCreated.mock.calls[0]?.[0] as string;
+    const thread = (await listed(bridge)).find((t) => t.id === id);
+    expect(thread?.botId).toBe(botId);
+    expect(thread?.mode).toBeUndefined();
+    expect(thread?.model).toBeUndefined();
+  });
+
+  it('an open chat shows no picker', async () => {
+    const open = SAMPLE_THREADS[0] as (typeof SAMPLE_THREADS)[number];
+    const bridge = createMockBridge({
+      threads: SAMPLE_THREADS,
+      messages: { [open.id]: [{ role: 'user', text: 'وش الخطة؟' }] },
+    });
+    render(<ChatView bridge={bridge} threadId={open.id} />);
+    await screen.findByRole('list', { name: 'الرسائل' });
+    expect(screen.queryByRole('combobox', { name: ar.chatModeLabel })).toBeNull();
+  });
+
+  it('the payload drops what does not apply', () => {
+    expect(picksPayload(initialPicks(false), false)).toEqual({});
+    expect(picksPayload({ mode: 'ask_risky', model: 'opus' }, false)).toEqual({ model: 'opus' });
+    expect(picksPayload(initialPicks(true), true)).toEqual({});
+    expect(picksPayload({ mode: 'ask_always', model: 'opus' }, true)).toEqual({ mode: 'ask_always' });
+    expect(picksPayload({ mode: 'full_access', model: 'haiku' }, false)).toEqual({ mode: 'full_access', model: 'haiku' });
+  });
+
+  it('createThread never sends picks for a room', async () => {
+    const invoke = vi.fn().mockResolvedValue({ ok: true, data: { id: '11111111-1111-4111-8111-111111111111' } });
+    const bridge = { invoke } as unknown as MajarraBridge;
+    await createThread(bridge, 'x', { roomId: 'r1' }, { mode: 'full_access', model: 'opus' });
+    expect(invoke).toHaveBeenCalledWith('thread.create', { title: 'x', roomId: 'r1' });
+    await createThread(bridge, 'y', undefined, { mode: 'ask_always', model: '' });
+    expect(invoke).toHaveBeenLastCalledWith('thread.create', { title: 'y', mode: 'ask_always' });
+  });
+});

@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { APPROVAL_LEVELS, type ApprovalLevel } from '@majarra/shared';
+import { APPROVAL_LEVELS, CHAT_MODES, type ApprovalLevel, type PolicyLevel } from '@majarra/shared';
 import type { McpToolHints } from '../mcp/client/mcp-client.js';
 import { classifyConnectorTool, connectorTool } from './connector-policy.js';
 
@@ -35,7 +35,13 @@ import { classifyConnectorTool, connectorTool } from './connector-policy.js';
  * account); a write, a send, a delete and any tool we cannot show to be a read are high, so they
  * ask at every level. The floors still apply to their input (a filesystem server's paths are local).
  *
- * The level comes from the bot row at run start; neither the engine nor the model can change it.
+ * full_access, a chat's Full access mode (owner, 2026-12-11), also runs high-risk calls (shell
+ * commands, connector writes, a browser click) without asking. It still asks for the floor above
+ * (passwords and keys, any path outside the workspace, system changes, agent config, an input we
+ * never saw), for a connector send or delete, which cannot be undone, and, once the thread read
+ * untrusted content, for every high-risk call, so a page cannot steer a command or a payment.
+ *
+ * The level comes from the bot row, or the chat's own mode, at run start; neither the engine nor the model can change it.
  * The engine's own risk label is only ever raised by our classification, never lowered, except
  * for the in-workspace file edit above and a connector read, which we judge ourselves.
  */
@@ -46,7 +52,7 @@ export type PolicyRisk = 'low' | 'medium' | 'high';
 export type FloorReason = 'credential' | 'outside_workspace' | 'system' | 'agent_config' | 'unknown_input';
 
 export interface ApprovalContext {
-  readonly level: ApprovalLevel;
+  readonly level: PolicyLevel;
   /** The thread has read untrusted content (this run or an earlier one). */
   readonly tainted: boolean;
   /** Folders the bot may work in (main: the app's workspace). Empty: every path counts as outside. */
@@ -76,6 +82,11 @@ export interface ApprovalVerdict {
 /** A stored level we do not know (a newer database, a bad row) runs as ask_risky, never looser. */
 export function resolveApprovalLevel(value: unknown): ApprovalLevel {
   return (APPROVAL_LEVELS as readonly unknown[]).includes(value) ? (value as ApprovalLevel) : 'ask_risky';
+}
+
+/** A stored chat mode, or ask_always for anything else (fail closed: a bad value never allows more). */
+export function resolveChatMode(value: unknown): PolicyLevel {
+  return (CHAT_MODES as readonly unknown[]).includes(value) ? (value as PolicyLevel) : 'ask_always';
 }
 
 const RANK: Record<PolicyRisk, number> = { low: 0, medium: 1, high: 2 };
@@ -308,6 +319,14 @@ export function decideApproval(context: ApprovalContext, call: ApprovalCall): Ap
   const floor = floorFor(call, context.workspaceDirs);
   const risk = riskFor(call, context.workspaceDirs);
   const ask: ApprovalVerdict = { action: 'ask', risk, floor };
+  if (context.level === 'full_access') {
+    if (floor !== null) return ask;
+    const connector = connectorTool(call.tool);
+    const kind = connector ? classifyConnectorTool(connector.name, call.hints, call.trustHints === true) : null;
+    if (kind === 'send' || kind === 'destructive') return ask;
+    if (context.tainted && risk === 'high') return ask;
+    return { action: 'allow', risk, floor };
+  }
   if (context.level !== 'just_do_it') return ask;
   if (floor !== null) return ask;
   if (risk === 'high') return ask;

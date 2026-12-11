@@ -1,4 +1,4 @@
-import type { MajarraBridge, PendingApproval } from '../bridge';
+import type { ChatMode, MajarraBridge, PendingApproval } from '../bridge';
 import type { CapFigures, ChatMessage, EngineErrorCode, RunEvent, ToolEntry } from './chatState';
 
 /** Same limit main applies to a thread title (thread.create). */
@@ -200,11 +200,17 @@ export async function createThread(
   prompt: string,
   /** P2-F2: the thread belongs to this bot (thread.create {botId}) or room ({roomId}), never both. */
   owner?: string | { botId?: string; roomId?: string },
+  /** The chat's own mode and model; a room keeps its members' own, so they are dropped there. */
+  picks?: { mode?: ChatMode; model?: string },
 ): Promise<{ ok: true; threadId: string } | { ok: false; code: string }> {
   // Array.from splits by code point, so a cut never lands inside a surrogate pair.
   const title = Array.from(prompt.trim().replace(/\s+/g, ' ')).slice(0, TITLE_MAX).join('');
   const { botId, roomId } = typeof owner === 'string' ? { botId: owner, roomId: undefined } : (owner ?? {});
-  const payload = roomId ? { title, roomId } : botId ? { title, botId } : { title };
+  const own = {
+    ...(picks?.mode !== undefined && { mode: picks.mode }),
+    ...(picks?.model !== undefined && picks.model !== '' && { model: picks.model }),
+  };
+  const payload = roomId ? { title, roomId } : botId ? { title, botId, ...own } : { title, ...own };
   const r = await call(() => bridge.invoke('thread.create', payload));
   if (!r.ok) return r;
   if (!isRecord(r.data) || !isId(r.data.id)) return { ok: false, code: 'BAD_RESPONSE' };

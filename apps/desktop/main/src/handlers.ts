@@ -1191,7 +1191,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     'settings.getOnboarding': getOnboarding,
     'settings.setOnboarding': setOnboarding,
     'thread.list': async () => threads.list(),
-    'thread.create': async ({ title, botId, roomId }) => roomCall(() => threads.create({ title, botId, roomId })),
+    'thread.create': async ({ title, botId, roomId, mode, model }) => roomCall(() => threads.create({ title, botId, roomId, mode, model })),
     // P1.5-F2: one bounded page when the renderer asks for one; the whole thread otherwise.
     'thread.get': async ({ threadId, limit, before }) =>
       threads.get(threadId, limit === undefined ? undefined : { limit, before }),

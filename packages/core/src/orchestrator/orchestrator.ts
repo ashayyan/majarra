@@ -2,11 +2,12 @@ import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import {
   parseEngineEvent,
-  type ApprovalLevel,
+  type ChatMode,
   type EngineErrorCode,
   type EngineEvent,
   type EngineInput,
   type PendingApproval,
+  type PolicyLevel,
   type RunEventPayload,
   type RunStop,
   type ThreadMessage,
@@ -18,7 +19,7 @@ import { buildRecoveryPrompt } from '../engines/recovery-prompt.js';
 import type { EngineAdapter, EngineTimingMark, HistoryTurn } from '../engines/types.js';
 import { BotBudgetReachedError, type BotBudgetSource } from '../ledger/bot-budget.js';
 import { SpendingCapReachedError, type SpendingCapSource } from '../ledger/spending-caps.js';
-import { resolveApprovalLevel } from '../policy/approval-policy.js';
+import { resolveApprovalLevel, resolveChatMode } from '../policy/approval-policy.js';
 import { PolicyEngine, type ApprovalChoice, type ApprovalOutcome, type PolicyEngineOptions } from '../policy/policy-engine.js';
 import { routeRoomMessage } from '../rooms/mentions.js';
 import { patternRedactor, type Redactor } from '../secrets/redact.js';
@@ -122,6 +123,12 @@ export interface OrchestratorOptions {
    * Also asked at every run start, uncached, for the bot's approval level only (P2-B8).
    */
   threadConfigFor?: (threadId: string) => ThreadBotConfig | undefined;
+  /**
+   * The chat's own mode and model, picked when it started (owner, 2026-12-11). The mode wins over
+   * the bot's level, the model over the bot's model. Room threads have none. Asked like
+   * threadConfigFor: the model once per thread, the mode at every run start, uncached.
+   */
+  threadChoiceFor?: (threadId: string) => { readonly mode?: ChatMode; readonly model?: string } | undefined;
   /**
    * Small-model jobs off the critical path (P1.5-B6). Told when each reply starts and ends, so
    * jobs wait while one is in flight, and of each run that ended with `result: completed`.
@@ -294,6 +301,7 @@ export class Orchestrator {
   readonly #policy: PolicyEngine;
   readonly #instructionsFor: ((threadId: string) => string | undefined) | undefined;
   readonly #threadConfigFor: OrchestratorOptions['threadConfigFor'];
+  readonly #threadChoiceFor: OrchestratorOptions['threadChoiceFor'];
   /** Thread id (or thread + member) → what its turns run with, fixed at first use until forgotten. */
   readonly #configs = new Map<string, ThreadRunConfig>();
   readonly #roomFor: OrchestratorOptions['roomFor'];
@@ -321,6 +329,7 @@ export class Orchestrator {
     this.#newId = options.newId ?? (() => randomUUID());
     this.#instructionsFor = options.instructionsFor;
     this.#threadConfigFor = options.threadConfigFor;
+    this.#threadChoiceFor = options.threadChoiceFor;
     this.#background = options.background;
     this.#onRunEnded = options.onRunEnded;
     this.#onRunStarted = options.onRunStarted;
@@ -483,13 +492,15 @@ export class Orchestrator {
    * room, else the thread's bot's. No bot, an archived bot, or a member no longer in the room:
    * ask_risky. A source that fails: ask_always (fail closed). Never cached, so never stale.
    */
-  #levelFor(threadId: string, config: ThreadRunConfig): ApprovalLevel {
+  #levelFor(threadId: string, config: ThreadRunConfig): PolicyLevel {
     try {
       if (config.member) {
         const botId = config.member.botId;
         const member = this.#roomFor?.(threadId)?.members.find((m) => m.botId === botId);
         return member ? resolveApprovalLevel(member.approvalLevel) : 'ask_risky';
       }
+      const chosen = this.#threadChoiceFor?.(threadId)?.mode;
+      if (chosen !== undefined) return resolveChatMode(chosen);
       const bot = this.#threadConfigFor?.(threadId);
       return bot ? resolveApprovalLevel(bot.approvalLevel) : 'ask_risky';
     } catch {
@@ -844,13 +855,20 @@ export class Orchestrator {
     if (cached) return cached;
     const bot = this.#threadConfigFor?.(threadId);
     const instructions = bot?.instructions ?? this.#instructionsFor?.(threadId);
+    let chosenModel: string | undefined;
+    try {
+      chosenModel = this.#threadChoiceFor?.(threadId)?.model;
+    } catch {
+      chosenModel = undefined;
+    }
+    const model = chosenModel ?? bot?.model;
     const config: ThreadRunConfig = {
       threadId,
       engineThreadId: threadId,
       botId: bot?.botId ?? this.#botId,
       ...(instructions !== undefined && { instructions }),
-      ...(bot?.model !== undefined && { model: bot.model }),
-      runModel: bot?.model ?? this.#model,
+      ...(model !== undefined && { model }),
+      runModel: model ?? this.#model,
       ...(bot?.engine !== undefined && { engine: bot.engine }),
     };
     this.#configs.set(threadId, config);
@@ -914,7 +932,7 @@ export class Orchestrator {
     frameHook: FrameHook,
     config: ThreadRunConfig,
     guard: RunGuard | null,
-    level: ApprovalLevel,
+    level: PolicyLevel,
   ): Promise<RunOutcome> {
     const { prompt, history, recoveryPrompt } = turn;
     const memberBotId = config.member?.botId;

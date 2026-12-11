@@ -190,6 +190,7 @@ export {
   isInsideWorkspace,
   isUntrustedSource,
   resolveApprovalLevel,
+  resolveChatMode,
   riskFor,
   type ApprovalCall,
   type ApprovalContext,

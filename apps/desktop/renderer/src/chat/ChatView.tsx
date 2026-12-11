@@ -58,6 +58,7 @@ import { ToolRow, type ToolStatus } from './ToolRow';
 import { createToolDetails, type ToolDetails } from './toolDetails';
 import { useVirtualLog } from './useVirtualLog';
 import { PixelIcon } from '../sprites';
+import { ChatPicks, initialPicks, picksPayload } from './ChatPicks';
 import { useLocale } from '../i18n';
 import { routeRoomMessage } from '../rooms/mentions';
 import { RoomSky, SpeakerTag, type Speaker } from '../rooms/RoomSky';
@@ -217,6 +218,8 @@ export function ChatView({
   const headingId = useId();
   const [state, dispatch] = useReducer(chatReducer, threadId, initialChat);
   const [draft, setDraft] = useState(initialDraft ?? '');
+  // A new chat's own mode and model (owner, 2026-12-11), sent once with thread.create.
+  const [picks, setPicks] = useState(() => initialPicks(bot !== undefined));
   const [loadedTitle, setLoadedTitle] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const boxRef = useRef<HTMLTextAreaElement>(null);
@@ -467,7 +470,10 @@ export function ChatView({
     };
     let id = state.threadId;
     if (!id) {
-      const created = await createThread(bridge, text, room ? { roomId: room.id } : bot?.id);
+      const forBot = bot !== undefined;
+      const created = room
+        ? await createThread(bridge, text, { roomId: room.id })
+        : await createThread(bridge, text, bot?.id, picksPayload(picks, forBot));
       if (!created.ok) return giveBack(created.code);
       id = created.threadId;
       threadRef.current = id;
@@ -478,7 +484,7 @@ export function ChatView({
     }
     const sent = await sendPrompt(bridge, id, text);
     if (!sent.ok) giveBack(sent.code, sent.budget, sent.cap);
-  }, [bridge, canSend, draft, state.threadId, onThreadCreated, logToEnd, bot?.id, room]);
+  }, [bridge, canSend, draft, state.threadId, onThreadCreated, logToEnd, bot, room, picks]);
 
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -823,6 +829,9 @@ export function ChatView({
           onKeyDown={onKeyDown}
         />
         {mentions.list}
+        {!room && !state.threadId && !createdId && (
+          <ChatPicks value={picks} onChange={setPicks} forBot={bot !== undefined} />
+        )}
         <div className="chat-actions">
           <p id={hintId} className="muted small">
             {room && room.leadId && (

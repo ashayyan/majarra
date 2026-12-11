@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { MAX_CLIPBOARD_TEXT, type IpcChannelName } from './channels.js';
 import { auditRequestSchemas } from './audit.js';
 import { memoryRequestSchemas } from './memory.js';
-import { botRequestSchemas } from './bot.js';
+import { botRequestSchemas, CHAT_MODES, isBotModelId } from './bot.js';
 import { roomRequestSchemas } from './room.js';
 import { routineRequestSchemas } from './routine.js';
 import { jobRequestSchemas } from './job.js';
@@ -36,9 +36,18 @@ export const ipcRequestSchemas = {
   'thread.list': z.strictObject({}),
   // A thread may belong to a bot (P2-B1): its turns carry that bot's role prompt and model. Or to
   // a room (P2-B2): each message goes to the members it @mentions, else to the room's lead.
+  // A chat may pick its own mode and model when it starts (owner, 2026-12-11); a room's members
+  // keep their own.
   'thread.create': z
-    .strictObject({ title: z.string().trim().min(1).max(MAX_TITLE), botId: z.uuid().optional(), roomId: z.uuid().optional() })
-    .refine((t) => t.botId === undefined || t.roomId === undefined, { message: 'A thread has a bot or a room, not both' }),
+    .strictObject({
+      title: z.string().trim().min(1).max(MAX_TITLE),
+      botId: z.uuid().optional(),
+      roomId: z.uuid().optional(),
+      mode: z.enum(CHAT_MODES).optional(),
+      model: z.string().refine(isBotModelId, { message: 'Not a model id' }).optional(),
+    })
+    .refine((t) => t.botId === undefined || t.roomId === undefined, { message: 'A thread has a bot or a room, not both' })
+    .refine((t) => t.roomId === undefined || (t.mode === undefined && t.model === undefined), { message: 'A room keeps its members\' modes and models' }),
   // One bounded page of history (P1.5-F2): the newest `limit` messages, or those just before the
   // `before` message. A cursor needs a page size. Without either, the whole thread (main's callers).
   'thread.get': z

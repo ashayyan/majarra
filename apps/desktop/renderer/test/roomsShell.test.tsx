@@ -68,7 +68,7 @@ describe('rooms in the rail', () => {
     fireEvent.keyDown(document.body, { key: 'k', code: 'KeyK', ctrlKey: true });
     const input = within(screen.getByRole('dialog')).getByRole('combobox');
     await user.type(input, 'غرفة جديدة');
-    expect(screen.getAllByRole('option')[0]).toHaveTextContent('New room');
+    expect(within(screen.getByRole('listbox')).getAllByRole('option')[0]).toHaveTextContent('New room');
     await user.clear(input);
     await user.type(input, STARTER.name);
     const rooms = within(screen.getByRole('group', { name: 'Rooms' })).getAllByRole('option');

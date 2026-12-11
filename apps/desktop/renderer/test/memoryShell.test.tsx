@@ -44,7 +44,7 @@ describe('P2-F3 memory panel in the shell', () => {
     const user = await renderShell('en');
     fireEvent.keyDown(document.body, { key: 'k', code: 'KeyK', ctrlKey: true });
     await user.keyboard('forget');
-    const option = screen.getByRole('option', { name: /Memory: what Majarra remembers/ });
+    const option = within(screen.getByRole('listbox')).getByRole('option', { name: /Memory: what Majarra remembers/ });
     expect(option).toHaveAttribute('aria-selected', 'true');
     await user.keyboard('{Enter}');
     const dialog = await screen.findByRole('dialog', { name: 'What Majarra remembers' });

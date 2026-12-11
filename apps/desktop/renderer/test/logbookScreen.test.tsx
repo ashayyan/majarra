@@ -310,8 +310,8 @@ describe('P4-F1 logbook in the shell', () => {
       render(<Shell start={locale} bridge={bridge} />);
       await within(screen.getByRole('navigation')).findByRole('button', { name: /^General/ });
       fireEvent.keyDown(document.body, { key: 'k', code: 'KeyK', ctrlKey: true });
-      await user.type(screen.getByRole('combobox'), query);
-      const first = screen.getAllByRole('option')[0];
+      await user.type(within(screen.getByRole('dialog')).getByRole('combobox'), query);
+      const first = within(screen.getByRole('listbox')).getAllByRole('option')[0];
       expect(first).toHaveTextContent(locale === 'en' ? 'Open the logbook' : 'افتح السجل');
       await user.keyboard('{Enter}');
       const title = await screen.findByRole('heading', { level: 2, name: locale === 'en' ? 'Logbook' : 'السجل' });

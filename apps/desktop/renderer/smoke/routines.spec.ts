@@ -125,7 +125,7 @@ const routinesRegion = (page: Page, name: string) => page.getByRole('navigation'
 
 async function palette(page: Page, query: string) {
   await page.keyboard.press('Control+KeyK');
-  await page.getByRole('combobox').fill(query);
+  await page.getByRole('combobox', { name: /^(الأوامر|Commands)$/ }).fill(query);
   await page.keyboard.press('Enter');
 }
 

@@ -1,0 +1,55 @@
+/**
+ * A chat's own mode and model, picked when it starts (owner, 2026-12-11; migration 23).
+ */
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { DatabaseSync } from 'node:sqlite';
+import { RoomStoreError, ThreadStore, openDatabase, runMigrations } from '../../src/store/index.js';
+import { MIGRATIONS, migrateDown } from '../../src/store/migrations.js';
+
+let db: DatabaseSync;
+let store: ThreadStore;
+
+beforeEach(() => {
+  db = openDatabase(':memory:');
+  runMigrations(db);
+  store = new ThreadStore(db);
+});
+afterEach(() => db.close());
+
+describe('a chat picks its own mode and model', () => {
+  it('keeps the mode and model it started with, in the list and the thread', () => {
+    const t = store.create({ title: 'build', mode: 'full_access', model: 'claude-opus-5-5' });
+    expect(t).toMatchObject({ mode: 'full_access', model: 'claude-opus-5-5' });
+    expect(store.list()[0]).toMatchObject({ mode: 'full_access', model: 'claude-opus-5-5' });
+    expect(store.get(t.id)).toMatchObject({ mode: 'full_access', model: 'claude-opus-5-5' });
+    expect(store.choice(t.id)).toEqual({ mode: 'full_access', model: 'claude-opus-5-5' });
+  });
+
+  it('a chat with no pick has neither', () => {
+    const t = store.create({ title: 'plain' });
+    expect(t).not.toHaveProperty('mode');
+    expect(t).not.toHaveProperty('model');
+    expect(store.choice(t.id)).toEqual({});
+    expect(store.choice('00000000-0000-4000-8000-000000000000')).toBeUndefined();
+  });
+
+  it('a room keeps its members\' own modes and models', () => {
+    expect(() => store.create({ title: 'r', roomId: '00000000-0000-4000-8000-000000000000', mode: 'ask_always' })).toThrow(RoomStoreError);
+  });
+
+  it('the table refuses a mode that is not a chat mode, and a model that could pose as a flag', () => {
+    const t = store.create({ title: 'x' });
+    expect(() => db.prepare('UPDATE thread SET mode = ? WHERE id = ?').run('just_do_it', t.id)).toThrow();
+    expect(() => db.prepare('UPDATE thread SET mode = ? WHERE id = ?').run('bypass', t.id)).toThrow();
+    expect(() => db.prepare('UPDATE thread SET model = ? WHERE id = ?').run('--dangerously-skip-permissions', t.id)).toThrow();
+    expect(() => db.prepare('UPDATE thread SET model = ? WHERE id = ?').run('', t.id)).toThrow();
+  });
+
+  it('migration 23 rolls back cleanly', () => {
+    expect(MIGRATIONS.at(-1)?.version).toBe(23);
+    migrateDown(db, 22);
+    const cols = (db.prepare('PRAGMA table_info(thread)').all() as { name: string }[]).map((c) => c.name);
+    expect(cols).not.toContain('mode');
+    expect(cols).not.toContain('model');
+  });
+});

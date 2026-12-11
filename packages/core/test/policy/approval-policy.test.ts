@@ -11,6 +11,7 @@ import {
   isInsideWorkspace,
   isUntrustedSource,
   resolveApprovalLevel,
+  resolveChatMode,
   riskFor,
   type ApprovalCall,
   type PolicyRisk,
@@ -182,5 +183,45 @@ describe('untrusted content forces risky calls to ask (P4-B2)', () => {
     for (const t of ['Read', 'Bash', 'Edit', 'TodoWrite', 'list_files', 'shell', 'researcher']) {
       expect(isUntrustedSource(t), t).toBe(false);
     }
+  });
+});
+
+describe('decideApproval: a chat in Full access (owner, 2026-12-11)', () => {
+  const full = (tainted = false) => ({ level: 'full_access' as const, tainted, workspaceDirs: [WS] });
+
+  it('runs reads, edits and commands in the workspace without asking', () => {
+    expect(decideApproval(full(), CALLS.low).action).toBe('allow');
+    expect(decideApproval(full(), CALLS.medium).action).toBe('allow');
+    expect(decideApproval(full(), CALLS.high).action).toBe('allow');
+    expect(decideApproval(full(), { tool: 'Write', engineRisk: 'high', input: { file_path: `${WS}/a.txt`, content: 'x' } }).action).toBe('allow');
+  });
+
+  it('still asks for anything outside the workspace, passwords and keys, and system changes', () => {
+    expect(decideApproval(full(), { tool: 'Bash', engineRisk: 'high', input: { command: 'rm -rf /home/u/Documents' } }).action).toBe('ask');
+    expect(decideApproval(full(), { tool: 'Write', engineRisk: 'high', input: { file_path: '/home/u/Desktop/a.txt', content: 'x' } }).action).toBe('ask');
+    expect(decideApproval(full(), { tool: 'Read', engineRisk: 'low', input: { file_path: '/home/u/.ssh/id_ed25519' } }).action).toBe('ask');
+    expect(decideApproval(full(), { tool: 'Bash', engineRisk: 'high', input: { command: 'sudo shutdown now' } }).action).toBe('ask');
+    expect(decideApproval(full(), { tool: 'Bash', engineRisk: 'high', input: undefined }).action).toBe('ask');
+  });
+
+  it('still asks before an app sends or deletes, which cannot be undone', () => {
+    expect(decideApproval(full(), { tool: 'mcp__majarra__gmail__send_email', engineRisk: 'medium', input: { to: 'a@b.c' } }).action).toBe('ask');
+    expect(decideApproval(full(), { tool: 'mcp__majarra__notion__delete_page', engineRisk: 'medium', input: { id: 'p' } }).action).toBe('ask');
+    expect(decideApproval(full(), { tool: 'mcp__majarra__notion__update_page', engineRisk: 'medium', input: { id: 'p' } }).action).toBe('allow');
+  });
+
+  it('asks for every high-risk call once the thread read untrusted content', () => {
+    expect(decideApproval(full(true), CALLS.high).action).toBe('ask');
+    expect(decideApproval(full(true), { tool: 'mcp__majarra__web_browser__click', engineRisk: 'medium', input: { target: '#buy' } }).action).toBe('ask');
+    expect(decideApproval(full(true), CALLS.medium).action).toBe('allow');
+    expect(decideApproval(full(true), CALLS.low).action).toBe('allow');
+  });
+
+  it('a stored mode that is not a chat mode fails closed', () => {
+    expect(resolveChatMode('full_access')).toBe('full_access');
+    expect(resolveChatMode('ask_risky')).toBe('ask_risky');
+    expect(resolveChatMode('just_do_it')).toBe('ask_always');
+    expect(resolveChatMode('bypass')).toBe('ask_always');
+    expect(resolveChatMode(null)).toBe('ask_always');
   });
 });

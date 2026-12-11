@@ -69,7 +69,7 @@ describe('UX-5 keymap wired into the shell', () => {
     box.focus();
     ctrlK();
     expect(screen.getByRole('dialog')).toBeInTheDocument();
-    expect(screen.getByRole('combobox')).toHaveFocus();
+    expect(within(screen.getByRole('dialog')).getByRole('combobox')).toHaveFocus();
   });
 
   it('Ctrl+K on the Arabic layout (key ن) opens it too', async () => {
@@ -107,7 +107,7 @@ describe('UX-5 keymap wired into the shell', () => {
     fireEvent.keyDown(document.body, { key: '>', code: 'Period', ctrlKey: true, shiftKey: true });
     expect(onStopAll).toHaveBeenCalledTimes(1);
     ctrlK();
-    fireEvent.keyDown(screen.getByRole('combobox'), { key: '>', code: 'Period', ctrlKey: true, shiftKey: true });
+    fireEvent.keyDown(within(screen.getByRole('dialog')).getByRole('combobox'), { key: '>', code: 'Period', ctrlKey: true, shiftKey: true });
     expect(onStopAll).toHaveBeenCalledTimes(2);
   });
 
@@ -149,7 +149,7 @@ describe('UX-5 keymap wired into the shell', () => {
 describe('UX-5 palette commands in the shell', () => {
   async function run(user: ReturnType<typeof userEvent.setup>, query: string) {
     ctrlK();
-    await user.type(screen.getByRole('combobox'), query);
+    await user.type(within(screen.getByRole('dialog')).getByRole('combobox'), query);
     await user.keyboard('{Enter}');
   }
 
@@ -196,7 +196,7 @@ describe('UX-5 palette commands in the shell', () => {
     const user = await renderShell({ start: 'en' });
     const button = screen.getByRole('button', { name: /Commands/ });
     await user.click(button);
-    await user.type(screen.getByRole('combobox'), 'light');
+    await user.type(within(screen.getByRole('dialog')).getByRole('combobox'), 'light');
     await user.keyboard('{Enter}');
     expect(document.documentElement).toHaveAttribute('data-theme', 'light');
     expect(button).toHaveFocus();
@@ -219,12 +219,12 @@ describe('UX-5 palette commands in the shell', () => {
   it('without the app bridge, offers only what works: theme, language, stop all', async () => {
     await renderShell({ bridge: false, start: 'en' });
     ctrlK();
-    expect(screen.getAllByRole('option').map((o) => o.querySelector('.palette-label')?.textContent)).toEqual([
+    expect(within(screen.getByRole('listbox')).getAllByRole('option').map((o) => o.querySelector('.palette-label')?.textContent)).toEqual([
       'Switch to light mode',
       'Switch language to العربية',
       'Stop all bots',
     ]);
-    fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Escape', code: 'Escape' });
+    fireEvent.keyDown(within(screen.getByRole('dialog')).getByRole('combobox'), { key: 'Escape', code: 'Escape' });
     fireEvent.keyDown(document.body, { key: 'n', code: 'KeyN', ctrlKey: true });
     expect(screen.queryByRole('dialog')).toBeNull();
   });

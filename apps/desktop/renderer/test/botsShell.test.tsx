@@ -168,17 +168,17 @@ describe('P2-F2 palette rows', () => {
     expect(bots.map((o) => o.textContent)).toEqual(
       SAMPLE_BOTS.flatMap((b) => [`Edit ${b.name}`, `New chat with ${b.name}`]),
     );
-    await user.type(screen.getByRole('combobox'), 'new bot{Enter}');
+    await user.type(within(screen.getByRole('dialog')).getByRole('combobox'), 'new bot{Enter}');
     expect(screen.getByRole('dialog', { name: 'Name a new planet' })).toBeInTheDocument();
     await user.keyboard('{Escape}');
 
     ctrlK();
-    await user.type(screen.getByRole('combobox'), 'edit computer{Enter}');
+    await user.type(within(screen.getByRole('dialog')).getByRole('combobox'), 'edit computer{Enter}');
     expect(screen.getByRole('dialog', { name: 'Edit Computer operator' })).toBeInTheDocument();
     await user.keyboard('{Escape}');
 
     ctrlK();
-    await user.type(screen.getByRole('combobox'), 'chat general{Enter}');
+    await user.type(within(screen.getByRole('dialog')).getByRole('combobox'), 'chat general{Enter}');
     expect(within(screen.getByRole('main')).getByRole('heading', { level: 2 })).toHaveTextContent(
       'New chat with General',
     );
@@ -188,7 +188,7 @@ describe('P2-F2 palette rows', () => {
     const { rail, user } = await renderShell({ locale: 'ar' });
     await within(rail).findByRole('button', { name: 'بوت جديد' });
     ctrlK();
-    await user.type(screen.getByRole('combobox'), 'new bot{Enter}');
+    await user.type(within(screen.getByRole('dialog')).getByRole('combobox'), 'new bot{Enter}');
     expect(screen.getByRole('dialog', { name: 'سمِّ كوكبًا جديدًا' })).toBeInTheDocument();
   });
 });

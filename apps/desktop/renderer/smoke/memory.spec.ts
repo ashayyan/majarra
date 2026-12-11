@@ -184,10 +184,10 @@ test('English: Ctrl+K opens memory, arrows pick a bot by its planet, add to that
   await page.getByRole('navigation').getByRole('button', { name: 'أنت: ما تتذكره مجرة عنك' }).waitFor();
   // Switch the UI to English from the palette, then open memory from it.
   await page.keyboard.press('Control+KeyK');
-  await page.getByRole('combobox').fill('English');
+  await page.getByRole('combobox', { name: /^(الأوامر|Commands)$/ }).fill('English');
   await page.keyboard.press('Enter');
   await page.keyboard.press('Control+KeyK');
-  await page.getByRole('combobox').fill('memory');
+  await page.getByRole('combobox', { name: /^(الأوامر|Commands)$/ }).fill('memory');
   await page.keyboard.press('Enter');
 
   const dialog = sheet(page, 'What Majarra remembers');

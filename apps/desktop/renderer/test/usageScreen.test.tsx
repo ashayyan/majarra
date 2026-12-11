@@ -280,9 +280,9 @@ describe('opening the usage screen', () => {
     render(<Shell bridge={sampleBridge()} />);
     await screen.findByRole('button', { name: 'Open usage' });
     fireEvent.keyDown(document.body, { key: 'k', code: 'KeyK', ctrlKey: true });
-    const combo = screen.getByRole('combobox');
+    const combo = within(screen.getByRole('dialog')).getByRole('combobox');
     await user.type(combo, 'الاستهلاك');
-    expect(screen.getAllByRole('option')).toHaveLength(1);
+    expect(within(screen.getByRole('listbox')).getAllByRole('option')).toHaveLength(1);
     await user.keyboard('{Enter}');
     expect(await screen.findByRole('heading', { name: 'Usage', level: 2 })).toBeInTheDocument();
   });

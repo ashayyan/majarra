@@ -110,7 +110,8 @@ export interface BridgeRequests {
   'engine.detect': Record<string, never>;
   'thread.list': Record<string, never>;
   /** botId: a bot's thread (P2-B1); roomId: a room thread (P2-B2). Never both. */
-  'thread.create': { title: string; botId?: string; roomId?: string };
+  /** mode and model: the chat's own picks when it starts (never on a room). */
+  'thread.create': { title: string; botId?: string; roomId?: string; mode?: ChatMode; model?: string };
   /**
    * A thread with its messages. With limit (1..THREAD_PAGE_MAX), one page of history (P1.5-F2): the
    * newest `limit` messages, or those just before the `before` message id; hasMore says older ones exist.
@@ -626,6 +627,9 @@ export const APPROVAL_LEVELS = Object.freeze(['ask_always', 'ask_risky', 'just_d
 export const BOT_TONES = Object.freeze(['fusha', 'khaleeji', 'brief'] as const);
 export type BotAvatar = (typeof BOT_AVATARS)[number];
 export type ApprovalLevel = (typeof APPROVAL_LEVELS)[number];
+/** What a chat can pick when it starts: Ask every time, Ask for risky steps, Full access. */
+export const CHAT_MODES = Object.freeze(['ask_always', 'ask_risky', 'full_access'] as const);
+export type ChatMode = (typeof CHAT_MODES)[number];
 export type BotTone = (typeof BOT_TONES)[number];
 /** Engines a bot can be set to, in picker order (AVAILABLE_BOT_ENGINES in shared, D26). */
 export const BOT_ENGINE_CHOICES = Object.freeze(['claude', 'codex', 'copilot'] as const);
