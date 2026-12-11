@@ -5,6 +5,8 @@
  * Event shapes mirror RunEvent in @majarra/shared (packages/shared/src/run-event.ts).
  * seq counts every event of a run, so ordering is done across all types, not just text.
  */
+import type { PendingApproval } from '../bridge';
+
 export type EngineErrorCode =
   | 'AUTH_REQUIRED'
   | 'RATE_LIMITED'
@@ -96,6 +98,13 @@ export interface ApprovalEntry {
   failures: number;
   /** A later event of the run arrived, so the run is no longer stopped at this gate. */
   passed: boolean;
+  /**
+   * The prompt that started the run, when known: a card whose run left no reply sits right after
+   * it, not below later turns (#35 MINOR).
+   */
+  promptId: string | null;
+  /** Shown again from approval.listPending (P1-F2c), not streamed into this view. */
+  restored: boolean;
 }
 
 export interface RunState {
@@ -110,6 +119,13 @@ export interface RunState {
   usage: { tokens: number; costUsd: number | null } | null;
   /** performance.now() when the prompt went out, when the view passed it. */
   startedAt: number | null;
+  /** The prompt that started this run: its user message id. */
+  promptId: string | null;
+  /**
+   * Picked up part way through, from a pending approval after a reload (P1-F2c): the events
+   * before were never seen here, so the first one to arrive sets nextSeq.
+   */
+  resumed: boolean;
 }
 
 export type Notice = 'writing' | 'done' | 'cancelled' | null;
@@ -134,7 +150,8 @@ export interface ChatState {
 }
 
 export type ChatAction =
-  | { type: 'loaded'; messages: readonly ChatMessage[] }
+  /** `pending`: the thread's approvals still waiting (approval.listPending), shown again. */
+  | { type: 'loaded'; messages: readonly ChatMessage[]; pending?: readonly PendingApproval[] }
   | { type: 'loadFailed' }
   | { type: 'reload' }
   | { type: 'created'; threadId: string }
@@ -250,11 +267,13 @@ function applyEvent(state: ChatState, event: RunEvent, at?: number): ChatState {
   const run = state.run;
   if (!run) return state;
   const runId = run.runId ?? event.runId;
-  if (event.runId !== runId || event.seq < run.nextSeq || run.pending.has(event.seq)) return state;
+  if (event.runId !== runId) return state;
+  const from = run.resumed ? event.seq : run.nextSeq;
+  if (event.seq < from || run.pending.has(event.seq)) return state;
 
   const pending = new Map(run.pending);
   pending.set(event.seq, event);
-  let next: RunState = { ...run, runId, pending };
+  let next: RunState = { ...run, runId, pending, nextSeq: from, resumed: false };
   let approvals = state.approvals;
   for (let e = pending.get(next.nextSeq); e; e = pending.get(next.nextSeq)) {
     pending.delete(next.nextSeq);
@@ -265,7 +284,19 @@ function applyEvent(state: ChatState, event: RunEvent, at?: number): ChatState {
       const { approvalId, toolCallId, tool, summary, risk } = e;
       approvals = [
         ...approvals,
-        { runId, approvalId, toolCallId, tool, summary, risk, status: 'pending', failures: 0, passed: false },
+        {
+          runId,
+          approvalId,
+          toolCallId,
+          tool,
+          summary,
+          risk,
+          status: 'pending',
+          failures: 0,
+          passed: false,
+          promptId: next.promptId,
+          restored: false,
+        },
       ];
     }
     next = {
@@ -280,6 +311,46 @@ function applyEvent(state: ChatState, event: RunEvent, at?: number): ChatState {
   return { ...state, run: next, approvals, textRunId };
 }
 
+/**
+ * Show a thread's pending approvals again (P1-F2c), skipping any card already here. A thread
+ * runs one turn at a time, so they belong to its latest prompt, and that run is still live:
+ * follow it, so the composer holds and what comes after the decision streams in.
+ */
+function restore(state: ChatState, pending: readonly PendingApproval[]): ChatState {
+  const fresh = pending.filter((p) => !state.approvals.some((a) => a.approvalId === p.approvalId));
+  if (fresh.length === 0) return state;
+  const promptId = state.messages.findLast((m) => m.role === 'user')?.id ?? null;
+  const approvals: ApprovalEntry[] = [
+    ...state.approvals,
+    ...fresh.map((p) => ({
+      runId: p.runId,
+      approvalId: p.approvalId,
+      toolCallId: p.toolCallId,
+      tool: p.tool,
+      summary: p.summary,
+      risk: p.risk,
+      status: 'pending' as const,
+      failures: 0,
+      passed: false,
+      promptId,
+      restored: true,
+    })),
+  ];
+  const last = fresh[fresh.length - 1] as PendingApproval;
+  const run: RunState = state.run ?? {
+    runId: last.runId,
+    nextSeq: 0,
+    text: '',
+    pending: new Map(),
+    tools: [],
+    usage: null,
+    startedAt: null,
+    promptId,
+    resumed: true,
+  };
+  return { ...state, approvals, run };
+}
+
 function settle(state: ChatState, approvalId: string, change: (a: ApprovalEntry) => ApprovalEntry): ChatState {
   if (!state.approvals.some((a) => a.approvalId === approvalId)) return state;
   return { ...state, approvals: state.approvals.map((a) => (a.approvalId === approvalId ? change(a) : a)) };
@@ -288,7 +359,7 @@ function settle(state: ChatState, approvalId: string, change: (a: ApprovalEntry)
 export function chatReducer(state: ChatState, action: ChatAction): ChatState {
   switch (action.type) {
     case 'loaded':
-      return { ...state, load: 'ready', messages: action.messages };
+      return restore({ ...state, load: 'ready', messages: action.messages }, action.pending ?? []);
     case 'loadFailed':
       return { ...state, load: 'error' };
     case 'reload':
@@ -307,6 +378,8 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
           tools: [],
           usage: null,
           startedAt: action.at ?? null,
+          promptId: action.localId,
+          resumed: false,
         },
         notice: 'writing',
         runError: null,

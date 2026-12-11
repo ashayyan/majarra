@@ -3,13 +3,16 @@ import {
   IPC_CHANNEL_NAMES,
   MAX_CLIPBOARD_TEXT,
   RUN_EVENT_CHANNEL,
+  THREAD_UPDATED_CHANNEL,
   isIpcChannelName,
 } from '@majarra/shared/channels';
 
 export type InvokeFn = (channel: IpcChannel, payload: unknown) => Promise<unknown>;
 
 /** Listen on a push channel; returns the unsubscribe. The handler gets the payload only. */
-export type SubscribeFn = (channel: typeof RUN_EVENT_CHANNEL, handler: (payload: unknown) => void) => () => void;
+export type SubscribeFn = (
+  channel: typeof RUN_EVENT_CHANNEL | typeof THREAD_UPDATED_CHANNEL,
+  handler: (payload: unknown) => void) => () => void;
 
 /** Sends { text } on clipboard.writeText; main validates it again. */
 export type CopyFn = (payload: { text: string }) => Promise<unknown>;
@@ -24,6 +27,11 @@ export interface RendererApi {
    * runEventPayloadSchema before sending. Returns an unsubscribe function.
    */
   onRunEvent(listener: (payload: unknown) => void): () => void;
+  /**
+   * Receive thread.updated payloads ({ threadId, title }): a thread's row changed in main, e.g. a
+   * generated title. Main validated them with threadUpdatedPayloadSchema. Returns an unsubscribe.
+   */
+  onThreadUpdated(listener: (payload: unknown) => void): () => void;
   /**
    * Copy plain text to the system clipboard through main. Resolves true when it was copied,
    * false otherwise (never rejects). Text must be 1..8192 characters.
@@ -44,20 +52,8 @@ export function createRendererApi(invoke: InvokeFn, subscribe: SubscribeFn, copy
       }
       return invoke(channel, payload);
     },
-    onRunEvent: (listener: (payload: unknown) => void) => {
-      if (typeof listener !== 'function') throw new TypeError('listener must be a function');
-      let off: (() => void) | null = subscribe(RUN_EVENT_CHANNEL, (payload) => {
-        try {
-          listener(payload);
-        } catch {
-          // A renderer bug must not break delivery of later events.
-        }
-      });
-      return () => {
-        off?.();
-        off = null;
-      };
-    },
+    onRunEvent: (listener: (payload: unknown) => void) => listen(subscribe, RUN_EVENT_CHANNEL, listener),
+    onThreadUpdated: (listener: (payload: unknown) => void) => listen(subscribe, THREAD_UPDATED_CHANNEL, listener),
     copyText: async (text: string): Promise<boolean> => {
       if (typeof text !== 'string' || text.length === 0 || text.length > MAX_CLIPBOARD_TEXT) return false;
       try {
@@ -68,4 +64,24 @@ export function createRendererApi(invoke: InvokeFn, subscribe: SubscribeFn, copy
       }
     },
   });
+}
+
+/** Subscribe one renderer listener on a push channel; a throwing listener never breaks delivery. */
+function listen(
+  subscribe: SubscribeFn,
+  channel: Parameters<SubscribeFn>[0],
+  listener: (payload: unknown) => void,
+): () => void {
+  if (typeof listener !== 'function') throw new TypeError('listener must be a function');
+  let off: (() => void) | null = subscribe(channel, (payload) => {
+    try {
+      listener(payload);
+    } catch {
+      // A renderer bug must not break delivery of later events.
+    }
+  });
+  return () => {
+    off?.();
+    off = null;
+  };
 }

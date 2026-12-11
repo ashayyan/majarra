@@ -39,7 +39,7 @@ export function createRunEventSender(
 
 /**
  * Tell every live window that a thread's row changed (P1.5-B6: a generated title), after the
- * thread.updated schema check. The preload does not expose this channel yet.
+ * thread.updated schema check. The preload exposes it as onThreadUpdated.
  */
 export function createThreadUpdatedSender(
   getTargets: () => readonly PushTarget[],

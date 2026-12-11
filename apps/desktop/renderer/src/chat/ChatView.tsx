@@ -11,7 +11,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from 'react';
-import type { MajarraBridge } from '../bridge';
+import { onThreadUpdated, type MajarraBridge } from '../bridge';
 import { useT, type MessageKey } from '../i18n';
 import { Message } from '../messages/Message';
 import { ApprovalCard } from '../approval/ApprovalCard';
@@ -20,6 +20,7 @@ import {
   createThread,
   decideApproval,
   getThread,
+  listPendingApprovals,
   readRunEvent,
   reportPaint,
   sendPrompt,
@@ -37,6 +38,7 @@ import {
   type ToolEntry,
 } from './chatState';
 import { afterNextPaint, createFrameBatch } from './frameBatch';
+import { PREWARM_TYPING_DEBOUNCE_MS, prewarmerFor } from './prewarm';
 import { fillTemplate } from '../galaxy/model';
 import { Suhail } from '../sprites';
 import { Skeleton } from '../states/Skeleton';
@@ -152,6 +154,14 @@ export function ChatView({ bridge, threadId, title, onThreadCreated, onActivity,
     };
   }, [bridge]);
 
+  // A generated title for this thread (thread.updated) replaces the header at once.
+  useEffect(() => {
+    if (!bridge) return;
+    return onThreadUpdated(bridge, (update) => {
+      if (update.threadId === threadRef.current) setLoadedTitle(update.title);
+    });
+  }, [bridge]);
+
   // Speed telemetry (P1.5-B5): once a run's first text is on screen, tell main after the paint.
   // Once per run; a run with no text is never reported.
   const reported = useRef(new Set<string>());
@@ -170,11 +180,13 @@ export function ChatView({ bridge, threadId, title, onThreadCreated, onActivity,
   useEffect(() => {
     if (!bridge || !threadId || threadId === createdHere.current) return;
     let current = true;
-    void getThread(bridge, threadId).then((r) => {
+    // P1-F2c: the thread's pending approvals come with it, so a waiting card is back after a
+    // thread switch or reload and its run can still be denied or approved from here.
+    void Promise.all([getThread(bridge, threadId), listPendingApprovals(bridge, threadId)]).then(([r, pending]) => {
       if (!current) return;
       if (r.ok) {
         setLoadedTitle(r.thread.title);
-        dispatch({ type: 'loaded', messages: r.thread.messages });
+        dispatch({ type: 'loaded', messages: r.thread.messages, pending });
       } else {
         dispatch({ type: 'loadFailed' });
       }
@@ -201,6 +213,38 @@ export function ChatView({ bridge, threadId, title, onThreadCreated, onActivity,
   }, [finished]);
 
   const running = state.run !== null;
+
+  // P1.5-B4: start the thread's engine before the person sends: once the opened thread has
+  // loaded, and again shortly after they type. Never while a turn of this thread is running.
+  const warmable = bridge && state.load === 'ready' && !running ? state.threadId : null;
+  const warmableRef = useRef(warmable);
+  useLayoutEffect(() => {
+    warmableRef.current = warmable;
+  }, [warmable]);
+  const openedId = state.load === 'ready' && threadId === state.threadId ? threadId : null;
+  const openedWarm = useRef(false);
+  useEffect(() => {
+    if (!bridge || !openedId || openedWarm.current || openedId !== warmableRef.current) return;
+    openedWarm.current = true;
+    prewarmerFor(bridge)(openedId);
+  }, [bridge, openedId]);
+  const typingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (typingTimer.current) clearTimeout(typingTimer.current);
+    },
+    [],
+  );
+  const warmOnTyping = () => {
+    if (!bridge || !warmableRef.current) return;
+    if (typingTimer.current) clearTimeout(typingTimer.current);
+    typingTimer.current = setTimeout(() => {
+      typingTimer.current = null;
+      const id = warmableRef.current;
+      if (id) prewarmerFor(bridge)(id);
+    }, PREWARM_TYPING_DEBOUNCE_MS);
+  };
+
   const canSend = live && !running && state.load === 'ready' && draft.trim() !== '';
 
   const submit = useCallback(async () => {
@@ -308,8 +352,10 @@ export function ChatView({ bridge, threadId, title, onThreadCreated, onActivity,
     return (
       <li key={`approval-${a.approvalId}`} className="chat-row chat-row--approval">
         <ApprovalCard
-          // A failed decision remounts the card: buttons live again, focus back on Deny.
+          // A failed decision remounts the card: buttons live again. Focus goes back to Deny only
+          // if the person has not moved on (#35 MINOR); a card shown again never takes it.
           key={a.failures}
+          focus={a.failures === 0 && !a.restored ? 'take' : 'ifIdle'}
           tool={a.tool}
           command={a.summary}
           risk={riskClassFor(a.tool)}
@@ -321,11 +367,15 @@ export function ChatView({ bridge, threadId, title, onThreadCreated, onActivity,
       </li>
     );
   };
-  // Each card sits right after the reply of the run that asked; the reply id is its runId.
-  // One flat list of rows, so a card moving from the live reply to the stored one keeps its state.
+  // Each card sits right after the reply of the run that asked; the reply id is its runId. A run
+  // that left no reply (yet) puts it right after the prompt that started it (#35 MINOR), so it
+  // never drops below later turns. One flat list of rows, so a card moving from the live reply
+  // to the stored one keeps its state.
   const shown = new Set<string>();
   const rows: ReactNode[] = [];
   const stepsLabel = t('toolsLabel');
+  const replied = new Set(state.messages.filter((m) => m.role === 'assistant').map((m) => m.id));
+  const streamingRun = state.run && (state.run.text || state.run.tools.length > 0) ? state.run.runId : null;
   for (const m of state.messages) {
     rows.push(
       <li key={m.id} className={`chat-row chat-row--${m.role}`}>
@@ -335,9 +385,12 @@ export function ChatView({ bridge, threadId, title, onThreadCreated, onActivity,
         )}
       </li>,
     );
-    if (m.role !== 'assistant') continue;
     for (const a of state.approvals) {
-      if (a.runId !== m.id) continue;
+      const anchored =
+        m.role === 'assistant'
+          ? a.runId === m.id
+          : a.promptId === m.id && !replied.has(a.runId) && a.runId !== streamingRun;
+      if (!anchored || shown.has(a.approvalId)) continue;
       shown.add(a.approvalId);
       rows.push(approvalRow(a));
     }
@@ -422,7 +475,10 @@ export function ChatView({ bridge, threadId, title, onThreadCreated, onActivity,
           rows={3}
           value={draft}
           aria-describedby={hintId}
-          onChange={(e) => setDraft(e.target.value)}
+          onChange={(e) => {
+            setDraft(e.target.value);
+            warmOnTyping();
+          }}
           onKeyDown={onKeyDown}
         />
         <div className="chat-actions">

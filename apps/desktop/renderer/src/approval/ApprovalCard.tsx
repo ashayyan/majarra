@@ -40,6 +40,17 @@ interface ApprovalCardProps {
   decision?: ApprovalCardDecision | null | undefined;
   /** The person's choice is on its way: both buttons locked, no outcome shown yet. */
   busy?: boolean | undefined;
+  /**
+   * On mount, focus Deny: 'take' always (a card that just appeared), 'ifIdle' only when nothing
+   * else has focus (a card given back after a failed decision, or shown again after a reload).
+   * A settled card never takes focus.
+   */
+  focus?: 'take' | 'ifIdle' | undefined;
+}
+
+function nothingFocused(doc: Document): boolean {
+  const active = doc.activeElement;
+  return active === null || active === doc.body || active === doc.documentElement;
 }
 
 /**
@@ -47,7 +58,16 @@ interface ApprovalCardProps {
  * Keyboard first: focus starts on Deny, Enter never decides, and only the first decision counts.
  * Keys that started inside the guard window, or before the card existed, decide nothing.
  */
-export function ApprovalCard({ tool, command, risk, onApprove, onDeny, decision = null, busy = false }: ApprovalCardProps) {
+export function ApprovalCard({
+  tool,
+  command,
+  risk,
+  onApprove,
+  onDeny,
+  decision = null,
+  busy = false,
+  focus = 'take',
+}: ApprovalCardProps) {
   const t = useT();
   const titleId = useId();
   const commandId = useId();
@@ -57,6 +77,7 @@ export function ApprovalCard({ tool, command, risk, onApprove, onDeny, decision 
   const locked = decided || busy || decision !== null;
   // Read by the mount effect only: a card that is already settled never takes focus.
   const lockedAtMount = useRef(locked);
+  const focusAtMount = useRef(focus);
   const armedRef = useRef(false);
   // Keys whose press began during the guard or before mount; their release must not click.
   const heldRef = useRef(new Set<string>());
@@ -65,7 +86,10 @@ export function ApprovalCard({ tool, command, risk, onApprove, onDeny, decision 
   const blockKeyClickRef = useRef(false);
 
   useEffect(() => {
-    if (!lockedAtMount.current) denyRef.current?.focus();
+    const deny = denyRef.current;
+    if (deny && !lockedAtMount.current && (focusAtMount.current === 'take' || nothingFocused(deny.ownerDocument))) {
+      deny.focus();
+    }
     const timer = setTimeout(() => {
       armedRef.current = true;
     }, KEY_GUARD_MS);

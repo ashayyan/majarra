@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useEffectEvent, useId, useState } from 'react';
-import { listThreads, type MajarraBridge, type ThreadSummary } from './bridge';
+import { useCallback, useEffect, useEffectEvent, useId, useRef, useState } from 'react';
+import { listThreads, onThreadUpdated, type MajarraBridge, type ThreadSummary } from './bridge';
 import { useLocale, useT, type Locale } from './i18n';
 import { Skeleton } from './states/Skeleton';
 
@@ -76,6 +76,25 @@ export function ThreadList({ bridge, onSelect, selectedId = null, reloadKey = 0,
     };
     // reloadKey only asks for a fresh read; the old list stays up until it answers.
   }, [bridge, attempt, reloadKey]);
+
+  // A generated title (thread.updated) renames the row in place, and the shell hears the new list.
+  const answerRef = useRef(answer);
+  useEffect(() => {
+    answerRef.current = answer;
+  }, [answer]);
+  useEffect(() => {
+    if (!bridge) return;
+    return onThreadUpdated(bridge, ({ threadId, title }) => {
+      const prev = answerRef.current;
+      if (prev?.bridge !== bridge || prev.state.kind !== 'ready') return;
+      if (!prev.state.threads.some((t) => t.id === threadId && t.title !== title)) return;
+      const threads = prev.state.threads.map((t) => (t.id === threadId ? { ...t, title } : t));
+      const next = { ...prev, state: { kind: 'ready' as const, threads } };
+      answerRef.current = next;
+      setAnswer(next);
+      loaded(threads);
+    });
+  }, [bridge]);
 
   const state: State = !bridge
     ? { kind: 'unavailable' }

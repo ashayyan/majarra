@@ -1,4 +1,4 @@
-import type { MajarraBridge } from '../bridge';
+import type { MajarraBridge, PendingApproval } from '../bridge';
 import type { ChatMessage, EngineErrorCode, RunEvent } from './chatState';
 
 /** Same limit main applies to a thread title (thread.create). */
@@ -148,4 +148,38 @@ export async function sendPrompt(
  */
 export async function reportPaint(bridge: MajarraBridge, runId: string): Promise<void> {
   await call(() => bridge.invoke('run.reportPaint', { runId }));
+}
+
+const RISKS: readonly PendingApproval['risk'][] = ['low', 'medium', 'high'];
+
+function isPendingApproval(v: unknown): v is PendingApproval {
+  return (
+    isRecord(v) &&
+    isId(v.approvalId) &&
+    isId(v.runId) &&
+    isId(v.toolCallId) &&
+    isText(v.tool) &&
+    isText(v.summary) &&
+    RISKS.includes(v.risk as PendingApproval['risk'])
+  );
+}
+
+/**
+ * The thread's approvals still waiting on the person (P1-B9), oldest first, so their cards show
+ * again after a thread switch or reload (P1-F2c). Never throws: a failure or an off-shape answer
+ * is none, and the run still ends at main's timeout Deny, which fails closed.
+ */
+export async function listPendingApprovals(bridge: MajarraBridge, threadId: string): Promise<PendingApproval[]> {
+  const r = await call(() => bridge.invoke('approval.listPending', { threadId }));
+  if (!r.ok || !isRecord(r.data) || !Array.isArray(r.data.approvals)) return [];
+  const approvals: unknown[] = r.data.approvals;
+  if (!approvals.every(isPendingApproval)) return [];
+  return approvals.map(({ approvalId, runId, toolCallId, tool, summary, risk }) => ({
+    approvalId,
+    runId,
+    toolCallId,
+    tool,
+    summary,
+    risk,
+  }));
 }

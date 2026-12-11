@@ -202,3 +202,13 @@ export function segmentLine(text: string, forcedBase?: Dir, fixed: Span[] = []):
   return { base, parts };
 }
 
+
+/**
+ * The direction of a line by the same rule as segmentLine's base, or null when it has no letter
+ * outside the always-ltr tokens (a line of numbers or code only decides nothing).
+ */
+export function strongDirection(text: string, fixed: Span[] = []): Dir | null {
+  const own = fixed.map(({ start, end }) => ({ start, end }));
+  const masked = outside(text, [...own, ...specialSpans(text)]);
+  return LETTER.test(masked) ? baseDirection(masked) : null;
+}

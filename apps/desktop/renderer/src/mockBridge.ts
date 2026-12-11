@@ -68,6 +68,12 @@ export interface MockBridge extends MajarraBridge {
   onRunEvent(listener: (payload: unknown) => void): () => void;
   /** Push one run.event payload to every listener, as main would. */
   emit(payload: unknown): void;
+  onThreadUpdated(listener: (payload: unknown) => void): () => void;
+  /** Push one raw thread.updated payload, as main would (no checks: tests send bad ones too). */
+  emitThreadUpdated(payload: unknown): void;
+  /** Rename a stored thread and push thread.updated, as main does after a generated title. */
+  renameThread(threadId: string, title: string): void;
+  titleListenerCount(): number;
   /** Every thread.send call, in order. */
   readonly sent: readonly { threadId: string; text: string }[];
   /** Every approval.decide call that was accepted, in order. With reply 'manual' every call is. */
@@ -147,7 +153,8 @@ interface StoredMessage {
  * run.event push channel P1-B4 added. Threads live in memory for the life of the mock.
  */
 export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
-  const threads: ThreadSummary[] = [...(options.threads ?? [])];
+  // Own copies: a rename or a new reply must never change the caller's (shared, sample) objects.
+  const threads: ThreadSummary[] = (options.threads ?? []).map((t) => ({ ...t }));
   const stored = new Map<string, StoredMessage[]>();
   for (const [threadId, list] of Object.entries(options.messages ?? {})) {
     stored.set(
@@ -156,6 +163,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     );
   }
   const listeners = new Set<(payload: unknown) => void>();
+  const titleListeners = new Set<(payload: unknown) => void>();
   const sent: { threadId: string; text: string }[] = [];
   const opened: string[] = [];
   const decisions: MockDecision[] = [];
@@ -186,6 +194,10 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
 
   function emit(payload: unknown) {
     for (const listener of [...listeners]) listener(payload);
+  }
+
+  function emitThreadUpdated(payload: unknown) {
+    for (const listener of [...titleListeners]) listener(payload);
   }
 
   /** Emit events stepMs apart from seq `from`; the result stores the whole reply text. */
@@ -389,6 +401,19 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
       };
     },
     emit,
+    onThreadUpdated(listener: (payload: unknown) => void) {
+      titleListeners.add(listener);
+      return () => {
+        titleListeners.delete(listener);
+      };
+    },
+    emitThreadUpdated,
+    renameThread(threadId: string, title: string) {
+      const thread = threads.find((t) => t.id === threadId);
+      if (thread) Object.assign(thread, { title });
+      emitThreadUpdated({ threadId, title });
+    },
+    titleListenerCount: () => titleListeners.size,
     sent,
     decisions,
     prewarmed,

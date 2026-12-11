@@ -75,6 +75,12 @@ export interface MajarraBridge {
    */
   onRunEvent?(listener: (payload: unknown) => void): () => void;
   /**
+   * Subscribe to the thread.updated push channel (THREAD_UPDATED_CHANNEL in shared): a thread's
+   * row changed in main, today a generated title. Payloads are { threadId, title }, checked with
+   * readThreadUpdated before use. Optional so an older preload still loads the shell.
+   */
+  onThreadUpdated?(listener: (payload: unknown) => void): () => void;
+  /**
    * Optional preload hook to open an https vendor page in the default browser, resolving to the
    * usual { ok } envelope. Today's preload (P1-B6) has none: main's window-open handler sends
    * allowlisted target=_blank links to shell.openExternal instead, so the link works either way.
@@ -88,6 +94,32 @@ export interface ThreadSummary {
   title: string;
   createdAt: string;
   updatedAt: string;
+}
+
+/** Same limit as THREAD_TITLE_MAX in @majarra/shared (thread-updated.ts). */
+const THREAD_TITLE_MAX = 200;
+
+export interface ThreadUpdate {
+  threadId: string;
+  title: string;
+}
+
+/** Check one thread.updated payload from main; anything off-shape is dropped (null). */
+export function readThreadUpdated(raw: unknown): ThreadUpdate | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const { threadId, title } = raw as Record<string, unknown>;
+  if (typeof threadId !== 'string' || threadId === '') return null;
+  if (typeof title !== 'string' || title === '' || title.length > THREAD_TITLE_MAX) return null;
+  return { threadId, title };
+}
+
+/** Listen for checked thread.updated pushes. A no-op on a preload without the channel. */
+export function onThreadUpdated(bridge: MajarraBridge, listener: (update: ThreadUpdate) => void): () => void {
+  if (!bridge.onThreadUpdated) return () => undefined;
+  return bridge.onThreadUpdated((payload) => {
+    const update = readThreadUpdated(payload);
+    if (update) listener(update);
+  });
 }
 
 /** Main-side codes (ipc-router.ts) plus two the renderer adds for broken or missing answers. */

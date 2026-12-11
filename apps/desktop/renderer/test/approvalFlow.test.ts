@@ -54,6 +54,8 @@ describe('chatReducer approvals (P1-F2b)', () => {
         status: 'pending',
         failures: 0,
         passed: false,
+        promptId: 'local-1',
+        restored: false,
       },
     ]);
   });

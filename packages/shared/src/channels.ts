@@ -38,8 +38,8 @@ export const MAX_CLIPBOARD_TEXT = 8192;
 export const RUN_EVENT_CHANNEL = 'run.event';
 
 /**
- * Main pushes a thread's changed row here, e.g. a generated title (P1.5-B6). The preload does
- * not expose it yet; the renderer picks it up in a later frontend task.
+ * Main pushes a thread's changed row here, e.g. a generated title (P1.5-B6). The preload exposes
+ * it as onThreadUpdated.
  */
 export const THREAD_UPDATED_CHANNEL = 'thread.updated';
 

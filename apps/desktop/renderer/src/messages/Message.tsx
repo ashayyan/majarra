@@ -1,7 +1,7 @@
 import { memo, useMemo, useState, type ReactNode } from 'react';
 import { useT } from '../i18n';
 import { useReducedMotion } from '../sprites/motion';
-import { segmentLine } from './bidi';
+import { segmentLine, strongDirection, type Dir } from './bidi';
 import { createBlockStream } from './blockStream';
 import { parseInline, type Block, type Inline } from './markdown';
 
@@ -44,19 +44,39 @@ function slice(p: Placed, from: number, to: number, key: string): ReactNode {
   }
 }
 
-/**
- * Direction runs are found on the whole visible line, then the bold, link and code pieces are
- * laid into them. A run that crosses a formatting edge ("**Visual** Studio") stays one isolate,
- * so its words keep their order in an Arabic line.
- */
-function Line({ text }: { text: string }) {
+/** A line's inline pieces placed on its visible text, and its inline code ranges. */
+function layOut(text: string): { placed: Placed[]; visible: string; code: Placed[] } {
   const placed: Placed[] = [];
   let visible = '';
   for (const piece of parseInline(text)) {
     placed.push({ piece, start: visible.length, end: visible.length + piece.text.length });
     visible += piece.text;
   }
-  const code = placed.filter((p) => p.piece.kind === 'code');
+  return { placed, visible, code: placed.filter((p) => p.piece.kind === 'code') };
+}
+
+/**
+ * A block's own direction: that of its first line with a letter (outside code, links, paths).
+ * Undefined when no line has one, so the block keeps the page direction. Set on the block so a
+ * list's markers and indent follow its text: an English list in the Arabic UI keeps its bullets
+ * on the left beside the words, not on the far right edge.
+ */
+function blockDir(lines: readonly string[]): Dir | undefined {
+  for (const line of lines) {
+    const { visible, code } = layOut(line);
+    const dir = strongDirection(visible, code);
+    if (dir) return dir;
+  }
+  return undefined;
+}
+
+/**
+ * Direction runs are found on the whole visible line, then the bold, link and code pieces are
+ * laid into them. A run that crosses a formatting edge ("**Visual** Studio") stays one isolate,
+ * so its words keep their order in an Arabic line.
+ */
+function Line({ text }: { text: string }) {
+  const { placed, visible, code } = layOut(text);
   const { base, parts } = segmentLine(visible, undefined, code);
   return (
     <span className="msg-line" dir={base} data-line="">
@@ -98,7 +118,7 @@ const BlockView = memo(function BlockView({ block, index }: { block: Block; inde
     case 'heading': {
       const H = `h${block.level + 2}` as 'h3' | 'h4' | 'h5';
       return (
-        <H className="msg-heading" data-block={index}>
+        <H className="msg-heading" data-block={index} dir={blockDir([block.text])}>
           <Line text={block.text} />
         </H>
       );
@@ -106,7 +126,7 @@ const BlockView = memo(function BlockView({ block, index }: { block: Block; inde
     case 'list': {
       const L = block.ordered ? 'ol' : 'ul';
       return (
-        <L className="msg-list" data-block={index}>
+        <L className="msg-list" data-block={index} dir={blockDir(block.items)}>
           {block.items.map((item, i) => (
             <li key={i}>
               <Line text={item} />
@@ -117,7 +137,7 @@ const BlockView = memo(function BlockView({ block, index }: { block: Block; inde
     }
     default:
       return (
-        <p className="msg-paragraph" data-block={index}>
+        <p className="msg-paragraph" data-block={index} dir={blockDir(block.lines)}>
           {block.lines.map((line, i) => (
             <Line key={i} text={line} />
           ))}
