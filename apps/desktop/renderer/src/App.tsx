@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocale, useSetLocale, useT } from './i18n';
 import { Starfield, Suhail } from './sprites';
 import { useTheme } from './theme';
-import type { BotSummary, MajarraBridge, RoomSummary, RoutineFired, RoutineSummary, ThreadSummary } from './bridge';
+import type { BotSummary, JobView, MajarraBridge, RoomSummary, RoutineFired, RoutineSummary, ThreadSummary } from './bridge';
 import { EMPTY_GALAXY, fillTemplate, type BotView, type GalaxyView, type RoomView } from './galaxy/model';
 import { GalaxyRail, type RoutineView } from './shell/GalaxyRail';
 import { Topbar } from './shell/Topbar';
@@ -36,6 +36,7 @@ import { useBotSpend } from './galaxy/useBotSpend';
 import type { MessageKey } from './i18n';
 import { RoutineEditor, type RoutineEditorDone } from './routines/RoutineEditor';
 import { RoutineNotices } from './routines/RoutineNotices';
+import { JobNotices } from './jobs/JobNotices';
 import { useRoutines } from './routines/useRoutines';
 import type { Token } from './sprites/art';
 
@@ -329,6 +330,15 @@ export function App({
   const openGalaxy = () => {
     setView('chat');
     setChat((c) => ({ view: c.view + 1, threadId: null, focusGalaxy: true }));
+  };
+
+  /** P11-B2: Open on a job's notice shows the thread the job works on. */
+  const openJobThread = (job: JobView) => {
+    const thread = threads.find((t) => t.id === job.threadId);
+    if (thread) return openThread(thread);
+    setView('chat');
+    setChat((c) => ({ view: c.view + 1, threadId: job.threadId, focusComposer: true }));
+    refreshList();
   };
 
   const openThread = (thread: ThreadSummary) => {
@@ -629,14 +639,17 @@ export function App({
       )}
 
       {bridge && (
-        <RoutineNotices
-          bridge={bridge}
-          onOpen={openFired}
-          onFired={() => {
-            reloadRoutines();
-            refreshList();
-          }}
-        />
+        <div className="app-notices">
+          <RoutineNotices
+            bridge={bridge}
+            onOpen={openFired}
+            onFired={() => {
+              reloadRoutines();
+              refreshList();
+            }}
+          />
+          <JobNotices bridge={bridge} openThreadId={view === 'chat' ? (chat.threadId ?? null) : null} onOpen={openJobThread} />
+        </div>
       )}
     </div>
   );

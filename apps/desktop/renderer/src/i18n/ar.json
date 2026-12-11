@@ -781,5 +781,19 @@
   "jobErrBadResponse": "تعذّرت قراءة الجواب الذي وصلنا. حاول مرة أخرى.",
   "jobErrOther": "تعذّر إتمام ذلك الآن. حاول مرة أخرى.",
   "jobErrStaleAnswer": "لم يعد هذا الهدف ينتظر جوابك.",
-  "jobErrStaleCancel": "كان هذا الهدف قد انتهى بالفعل."
+  "jobErrStaleCancel": "كان هذا الهدف قد انتهى بالفعل.",
+  "jobNoticesLabel": "تنبيهات الأهداف",
+  "jobNoticeBlocked": "«{name}» ينتظرك.",
+  "jobNoticeDone": "اكتمل «{name}». اجتازت كل خطوة فحصها.",
+  "jobNoticeFailed": "توقف «{name}»: تعذّر إنهاء خطوة.",
+  "jobNoticeLogin": "يحتاج إلى تسجيل دخول لا يقوم به غيرك.",
+  "jobNoticePayment": "يحتاج إلى دفعة لا يقوم بها غيرك.",
+  "jobNoticeCaptcha": "يحتاج إلى تحقق بشري لا يجتازه غيرك.",
+  "jobNoticeDecision": "يحتاج إلى قرار منك.",
+  "jobNoticeCap": "بلغ حد الصرف.",
+  "jobNoticeStuck": "حاول خطوة عدة مرات ويحتاج إلى مساعدتك.",
+  "jobNoticeOpen": "افتحه",
+  "jobNoticeOpenLabel": "افتح محادثة {name}",
+  "jobNoticeDismiss": "إخفاء",
+  "jobNoticeDismissLabel": "أخفِ تنبيه {name}"
 }

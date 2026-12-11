@@ -5,6 +5,7 @@ import {
   dialog,
   globalShortcut,
   ipcMain,
+  Notification,
   powerMonitor,
   powerSaveBlocker,
   protocol,
@@ -51,6 +52,7 @@ import { createE2eEngine, createE2ePaintDelay } from './fake-script.js';
 import { createDefaultHandlers, toJobView } from './handlers.js';
 import { createStopAll, registerKillSwitch } from './kill-switch.js';
 import { createAuditSaver } from './audit-export.js';
+import { createJobAlerter } from './job-alerts.js';
 import {
   createAuditAppendedSender,
   createJobUpdatedSender,
@@ -367,6 +369,31 @@ if (!app.requestSingleInstanceLock()) {
     // in the bots' workspace, or a page that answers. Its state is in the database, so jobs that
     // were working when the app closed carry on now.
     const jobUpdated = createJobUpdatedSender(windows, { onDrop: (issues) => log({ event: 'job-update-dropped', issues }) });
+    // P11-B2: a job that waits on the person, finishes or fails while the window is not in front
+    // is told once by a desktop notification. Shown notifications are kept so a click still lands.
+    const shownAlerts = new Set<Notification>();
+    const jobAlert = createJobAlerter({
+      notify: (alert, onClick) => {
+        if (!Notification.isSupported()) return;
+        const note = new Notification({ title: alert.title, body: alert.body });
+        shownAlerts.add(note);
+        note.on('click', () => {
+          shownAlerts.delete(note);
+          onClick();
+        });
+        note.on('close', () => shownAlerts.delete(note));
+        note.show();
+      },
+      isFocused: () => BrowserWindow.getFocusedWindow() !== null,
+      focus: () => {
+        const [win] = BrowserWindow.getAllWindows();
+        if (!win) return;
+        if (win.isMinimized()) win.restore();
+        win.show();
+        win.focus();
+      },
+      locale: () => uiLocale(locale),
+    });
     const jobs = new JobRunner({
       db: store.db,
       orchestrator,
@@ -376,7 +403,10 @@ if (!app.requestSingleInstanceLock()) {
       }),
       onChange: (job) => {
         const view = toJobView(job);
-        if (view) jobUpdated(view);
+        if (view) {
+          jobUpdated(view);
+          jobAlert(view);
+        }
         log({ event: 'job-change', status: job.status, items: job.items.length });
       },
     });
