@@ -186,6 +186,7 @@ export {
   type FloorReason,
   type PolicyRisk,
 } from './policy/approval-policy.js';
+export { classifyConnectorTool, connectorTool, toolWords, type ConnectorKind } from './policy/connector-policy.js';
 export {
   BACKGROUND_DAILY_CAP_USD,
   BACKGROUND_JOB_TIMEOUT_MS,
