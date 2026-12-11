@@ -20,7 +20,7 @@ export const LOG_PAGE = 50;
 
 // ---------- Filters ----------
 
-export type LogKindFilter = 'all' | 'tools' | 'approvals' | 'stops' | 'team' | 'keys' | 'routines';
+export type LogKindFilter = 'all' | 'tools' | 'approvals' | 'stops' | 'team' | 'keys' | 'routines' | 'jobs';
 
 export const KIND_FILTERS: readonly { id: LogKindFilter; label: MessageKey; kinds: readonly AuditKind[] | null }[] = [
   { id: 'all', label: 'logKindAll', kinds: null },
@@ -30,6 +30,7 @@ export const KIND_FILTERS: readonly { id: LogKindFilter; label: MessageKey; kind
   { id: 'team', label: 'logKindTeam', kinds: ['bot_change', 'room_change'] },
   { id: 'keys', label: 'logKindKeys', kinds: ['secret_put', 'secret_delete'] },
   { id: 'routines', label: 'logKindRoutines', kinds: ['routine_change', 'routine_run'] },
+  { id: 'jobs', label: 'logKindJobs', kinds: ['job_change'] },
 ];
 
 export interface LogFilter {
@@ -129,6 +130,7 @@ const TAG: Readonly<Record<AuditKind, MessageKey>> = {
   room_change: 'logTagRoom',
   routine_change: 'logTagRoutine',
   routine_run: 'logTagRoutine',
+  job_change: 'logTagJob',
 };
 
 const ICON: Readonly<Record<AuditKind, IconName>> = {
@@ -141,6 +143,7 @@ const ICON: Readonly<Record<AuditKind, IconName>> = {
   room_change: 'stars',
   routine_change: 'time',
   routine_run: 'time',
+  job_change: 'resume',
 };
 
 /** Field names main lists after an update ("updated: Rawi (name, rolePrompt)"), in words. */
@@ -189,6 +192,46 @@ const ROUTINE_TRIGGER: Readonly<Record<string, MessageKey>> = {
   catch_up: 'logTriggerCatchUp',
   manual: 'logTriggerManual',
 };
+
+/** What a goal-mode job waits on (main's block kinds), in words. */
+const JOB_BLOCK: Readonly<Record<string, MessageKey>> = {
+  login: 'logJobBlockLogin',
+  payment: 'logJobBlockPayment',
+  captcha: 'logJobBlockCaptcha',
+  decision: 'logJobBlockDecision',
+  cap: 'logJobBlockCap',
+  stuck: 'logJobBlockStuck',
+  run_check: 'logJobBlockRunCheck',
+};
+
+const JOB_EVENT: Readonly<Record<string, MessageKey>> = {
+  started: 'logJobStarted',
+  answered: 'logJobAnswered',
+  done: 'logJobDone',
+  failed: 'logJobFailed',
+  cancelled: 'logJobCancelled',
+};
+
+/** "<goal>: <event>" from main's job runner, in words; anything else is shown as written. */
+function jobEntry(entry: AuditEntry, tag: MessageKey, icon: IconName, locale: Locale): EntryWords {
+  const m = /^(.+): (started|answered|done|failed|cancelled|planned (\d+) steps?|step (\d+) (passed|failed)|blocked \((\w+)\))$/s.exec(entry.summary);
+  if (!m) return raw(entry, tag, icon);
+  const name = { text: m[1] ?? '' };
+  const event = m[2] ?? '';
+  const plain = JOB_EVENT[event];
+  if (plain) return { tag, icon, template: plain, parts: { name }, detail: null };
+  if (m[3] !== undefined) {
+    const template: MessageKey = m[3] === '1' ? 'logJobPlannedOne' : 'logJobPlanned';
+    return { tag, icon, template, parts: { name, count: { text: m[3], ltr: true } }, detail: null };
+  }
+  if (m[4] !== undefined) {
+    const template: MessageKey = m[5] === 'passed' ? 'logJobStepPassed' : 'logJobStepFailed';
+    return { tag, icon, template, parts: { name, step: { text: m[4], ltr: true } }, detail: null };
+  }
+  const reason = JOB_BLOCK[m[6] ?? ''];
+  if (!reason) return raw(entry, tag, icon);
+  return { tag, icon, template: 'logJobBlocked', parts: { name, reason: { text: translate(locale, reason) } }, detail: null };
+}
 
 const LIST_SEP: Readonly<Record<Locale, string>> = { ar: '، ', en: ', ' };
 
@@ -297,6 +340,8 @@ export function describeEntry(entry: AuditEntry, locale: Locale): EntryWords {
         detail: m[4] ?? null,
       };
     }
+    case 'job_change':
+      return jobEntry(entry, tag, icon, locale);
   }
 }
 

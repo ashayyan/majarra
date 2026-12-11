@@ -416,6 +416,8 @@ if (!app.requestSingleInstanceLock()) {
     const jobs = new JobRunner({
       db: store.db,
       orchestrator,
+      // Each step of a job goes in the logbook as job_change.
+      audit,
       checker: new EvidenceChecker({
         workspaceDirs: [workDir],
         fetch: (url, init) => fetch(url, init),

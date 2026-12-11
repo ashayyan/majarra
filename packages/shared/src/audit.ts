@@ -17,6 +17,8 @@ export const AUDIT_KINDS = [
   // P5-B1: routine create/update/delete, and each firing (started, refused, skipped, missed, settled).
   'routine_change',
   'routine_run',
+  // P11-B1: goal-mode jobs: started, planned, each step passed or failed, blocked, answered, ended.
+  'job_change',
 ] as const;
 export type AuditKind = (typeof AUDIT_KINDS)[number];
 
