@@ -162,6 +162,7 @@ describe('UX-5 palette commands in the shell', () => {
       'Galaxy',
       'Memory: what Majarra remembers',
       'Open usage',
+      'Open the logbook',
       'New bot',
       'New room',
       'New routine',

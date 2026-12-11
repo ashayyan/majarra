@@ -1,5 +1,6 @@
 import type { IpcChannel, IpcRequest } from '@majarra/shared';
 import {
+  AUDIT_APPENDED_CHANNEL,
   IPC_CHANNEL_NAMES,
   MAX_CLIPBOARD_TEXT,
   ROUTINE_FIRED_CHANNEL,
@@ -17,7 +18,8 @@ export type SubscribeFn = (
     | typeof RUN_EVENT_CHANNEL
     | typeof THREAD_UPDATED_CHANNEL
     | typeof USAGE_UPDATED_CHANNEL
-    | typeof ROUTINE_FIRED_CHANNEL,
+    | typeof ROUTINE_FIRED_CHANNEL
+    | typeof AUDIT_APPENDED_CHANNEL,
   handler: (payload: unknown) => void,
 ) => () => void;
 
@@ -51,6 +53,11 @@ export interface RendererApi {
    */
   onRoutineFired(listener: (payload: unknown) => void): () => void;
   /**
+   * Receive audit.appended payloads (P4-F1): one audit log entry just written, redacted, in the
+   * audit.list shape. Main validated them with auditEventSchema. Returns an unsubscribe.
+   */
+  onAuditAppended(listener: (payload: unknown) => void): () => void;
+  /**
    * Copy plain text to the system clipboard through main. Resolves true when it was copied,
    * false otherwise (never rejects). Text must be 1..8192 characters.
    */
@@ -74,6 +81,7 @@ export function createRendererApi(invoke: InvokeFn, subscribe: SubscribeFn, copy
     onThreadUpdated: (listener: (payload: unknown) => void) => listen(subscribe, THREAD_UPDATED_CHANNEL, listener),
     onUsageUpdated: (listener: (payload: unknown) => void) => listen(subscribe, USAGE_UPDATED_CHANNEL, listener),
     onRoutineFired: (listener: (payload: unknown) => void) => listen(subscribe, ROUTINE_FIRED_CHANNEL, listener),
+    onAuditAppended: (listener: (payload: unknown) => void) => listen(subscribe, AUDIT_APPENDED_CHANNEL, listener),
     copyText: async (text: string): Promise<boolean> => {
       if (typeof text !== 'string' || text.length === 0 || text.length > MAX_CLIPBOARD_TEXT) return false;
       try {

@@ -43,6 +43,7 @@ import {
   usageDaySchema,
   usageRunSchema,
   usageTodaySchema,
+  AUDIT_EXPORT_MAX,
   type AuditEvent,
   type Bot,
   type Room,
@@ -68,6 +69,7 @@ import {
   type IpcHandlers,
 } from './ipc-router.js';
 import type { LocaleSettings } from './locale.js';
+import { auditCopyJson, auditCopyName, type AuditSaver } from './audit-export.js';
 import type { OnboardingSettings } from './onboarding.js';
 
 export {
@@ -95,7 +97,7 @@ export type RoutinesForIpc = Pick<RoutineStore, 'list' | 'get' | 'create' | 'upd
 export type SchedulerForIpc = Pick<RoutineScheduler, 'runNow' | 'tick'>;
 
 /** What the audit log handlers may use (P4-B3): append and read; nothing edits or deletes. */
-export type AuditForIpc = Pick<AuditLog, 'record' | 'list'>;
+export type AuditForIpc = Pick<AuditLog, 'record' | 'list' | 'range'>;
 
 /** What the secret.* handlers may use. No get: values never leave main over IPC (P0-B5). */
 export type SecretsForIpc = Pick<SecretStore, 'put' | 'has' | 'delete' | 'list'>;
@@ -133,6 +135,13 @@ export interface HandlerContext {
    * NOT_IMPLEMENTED.
    */
   audit?: AuditForIpc;
+  /**
+   * P4-F1 "Save a copy": main's own save dialog and file write. Without it (or without the audit
+   * log) audit.export answers NOT_IMPLEMENTED.
+   */
+  saveAuditCopy?: AuditSaver;
+  /** Clock for the copy's file name and savedAt. Default: the system's. */
+  now?: () => Date;
   /** Routines (P5-B1). Without it, routine.* (but parseSchedule) answer NOT_IMPLEMENTED. */
   routines?: RoutinesForIpc;
   /** The routine scheduler (P5-B1): runNow fires through it; changes re-arm it. Without it, runNow answers NOT_IMPLEMENTED. */
@@ -473,17 +482,34 @@ function safeAuditEvent(e: AuditEvent): AuditEvent[] {
   return parsed.success ? [parsed.data] : [];
 }
 
-/** Audit log reads (P4-B3): read-only pages, newest first. */
+/**
+ * Audit log reads (P4-B3): read-only pages, newest first, filtered by kind and bot (P4-F1). And
+ * P4-F1's export: the filtered window the logbook shows, written by main through its own save
+ * dialog. Entries were redacted when written; each is schema-checked again before it leaves.
+ */
 function auditHandlers(
   audit: AuditForIpc | undefined,
+  saveCopy: AuditSaver | undefined,
+  now: () => Date,
   notYet: (channel: string) => () => Promise<never>,
-): Pick<IpcHandlers, 'audit.list'> {
-  if (!audit) return { 'audit.list': notYet('audit.list') };
+): Pick<IpcHandlers, 'audit.list' | 'audit.export'> {
+  if (!audit) return { 'audit.list': notYet('audit.list'), 'audit.export': notYet('audit.export') };
   return {
-    'audit.list': async ({ limit, before }) => {
-      const page = audit.list({ limit, before });
+    'audit.list': async ({ limit, before, kinds, botId }) => {
+      const page = audit.list({ limit, before, kinds, botId });
       return { events: page.events.flatMap((e) => safeAuditEvent(e)), hasMore: page.hasMore };
     },
+    'audit.export': saveCopy
+      ? async ({ from, through, kinds, botId }) => {
+          const events = audit.range({ from, through, kinds, botId, max: AUDIT_EXPORT_MAX }).flatMap((e) => safeAuditEvent(e));
+          const at = now();
+          const saved = await saveCopy({
+            suggestedName: auditCopyName(at),
+            json: auditCopyJson(events, { kinds, botId }, at),
+          });
+          return { saved, count: saved ? events.length : 0 };
+        }
+      : notYet('audit.export'),
   };
 }
 
@@ -719,7 +745,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   const memory = memoryHandlers(ctx.memory, notYet);
   const bot = botHandlers(ctx.bots, ctx.orchestrator, ctx.audit, notYet);
   const room = roomHandlers(ctx.rooms, ctx.audit, notYet);
-  const audit = auditHandlers(ctx.audit, notYet);
+  const audit = auditHandlers(ctx.audit, ctx.saveAuditCopy, ctx.now ?? (() => new Date()), notYet);
   const routine = routineHandlers(ctx, notYet);
 
   const threads = ctx.threads;

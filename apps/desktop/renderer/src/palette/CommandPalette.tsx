@@ -17,6 +17,7 @@ export type PaletteIcon =
   | 'thread'
   | 'memory'
   | 'usage'
+  | 'logbook'
   | 'planet'
   | 'constellation'
   | 'welcome'

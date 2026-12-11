@@ -1,6 +1,6 @@
 import type { Bot, BotDeleteResponse, BotListResponse } from './bot.js';
 import type { Room, RoomDeleteResponse, RoomListResponse } from './room.js';
-import type { AuditListResponse } from './audit.js';
+import type { AuditExportResponse, AuditListResponse } from './audit.js';
 import type {
   ParseScheduleResponse,
   PreviewScheduleResponse,
@@ -133,6 +133,7 @@ export interface IpcResponses {
   'room.update': Room;
   'room.delete': RoomDeleteResponse;
   'audit.list': AuditListResponse;
+  'audit.export': AuditExportResponse;
   'routine.list': RoutineListResponse;
   'routine.get': Routine | null;
   'routine.create': Routine;

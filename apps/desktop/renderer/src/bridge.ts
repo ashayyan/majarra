@@ -48,6 +48,7 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'room.update',
   'room.delete',
   'audit.list',
+  'audit.export',
   'routine.list',
   'routine.get',
   'routine.create',
@@ -188,7 +189,13 @@ export interface BridgeRequests {
    * The audit log, read-only (P4-B3): newest first, `limit` (1..AUDIT_LIST_MAX) entries, or those
    * just older than entry `before`. Resolves { events: AuditEntry[], hasMore }.
    */
-  'audit.list': { limit: number; before?: number };
+  'audit.list': { limit: number; before?: number; kinds?: AuditKind[]; botId?: string };
+  /**
+   * P4-F1 "Save a copy": main asks where with its own save dialog and writes the entries with ids
+   * from..through (both included) that pass the same filters, as JSON. Resolves { saved, count };
+   * saved false when the person closed the dialog.
+   */
+  'audit.export': { from: number; through: number; kinds?: AuditKind[]; botId?: string };
   /** Every routine, oldest first (P5-B1). Resolves { routines: RoutineSummary[] }. */
   'routine.list': Record<string, never>;
   /** Resolves the routine, or null. */
@@ -317,6 +324,26 @@ export function onRoutineFired(bridge: MajarraBridge, listener: (fired: RoutineF
   });
 }
 
+/** Check one audit entry from main (audit.list, audit.appended). Off-shape: null. */
+export function readAuditEntry(raw: unknown): AuditEntry | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const { id, at, kind, threadId, runId, botId, roomId, summary } = raw as Record<string, unknown>;
+  if (typeof id !== 'number' || !Number.isSafeInteger(id) || id < 1) return null;
+  if (typeof at !== 'string' || at.length > 64 || !AUDIT_KINDS.includes(kind as AuditKind)) return null;
+  if (!isNullableId(threadId) || !isNullableId(runId) || !isNullableId(botId) || !isNullableId(roomId)) return null;
+  if (typeof summary !== 'string' || summary.length > AUDIT_SUMMARY_MAX) return null;
+  return { id, at, kind: kind as AuditKind, threadId, runId, botId, roomId, summary };
+}
+
+/** Listen for checked audit.appended pushes (P4-F1). A no-op on a preload without the channel. */
+export function onAuditAppended(bridge: MajarraBridge, listener: (entry: AuditEntry) => void): () => void {
+  if (!bridge.onAuditAppended) return () => undefined;
+  return bridge.onAuditAppended((payload) => {
+    const entry = readAuditEntry(payload);
+    if (entry) listener(entry);
+  });
+}
+
 /** Mirrors ONBOARDING_STEPS in packages/shared/src/settings.ts (P5-F2), in order. */
 export const ONBOARDING_STEPS = Object.freeze(['meet', 'engine', 'team', 'message'] as const);
 export type OnboardingStep = (typeof ONBOARDING_STEPS)[number];
@@ -328,6 +355,7 @@ export interface OnboardingState {
 
 /** Mirrors packages/shared/src/audit.ts (P4-B3). */
 export const AUDIT_LIST_MAX = 200;
+export const AUDIT_SUMMARY_MAX = 500;
 export const AUDIT_KINDS = Object.freeze([
   'tool_call',
   'approval_decision',
@@ -447,6 +475,12 @@ export interface MajarraBridge {
    * preload still loads the shell.
    */
   onRoutineFired?(listener: (payload: unknown) => void): () => void;
+  /**
+   * Subscribe to the audit.appended push channel (AUDIT_APPENDED_CHANNEL in shared, P4-F1): one
+   * audit log entry just written, checked with readAuditEntry. Optional so an older preload
+   * still loads the shell.
+   */
+  onAuditAppended?(listener: (payload: unknown) => void): () => void;
   /**
    * Optional preload hook to open an https vendor page in the default browser, resolving to the
    * usual { ok } envelope. Today's preload (P1-B6) has none: main's window-open handler sends

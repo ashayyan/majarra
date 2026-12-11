@@ -19,6 +19,7 @@ import './styles/rooms.css';
 import './styles/onboarding.css';
 import './styles/galaxy.css';
 import './styles/routines.css';
+import './styles/logbook.css';
 import { App } from './App';
 import { LocaleRoot } from './i18n';
 import { getBridge, initialLocale, type MajarraBridge } from './bridge';
@@ -32,7 +33,11 @@ async function resolveBridge(): Promise<{ bridge: MajarraBridge | null; galaxy?:
   const real = getBridge();
   if (real) return { bridge: real };
   if (import.meta.env.DEV) {
-    const [mock, { sampleUsage }] = await Promise.all([import('./mockBridge'), import('./usage/sampleUsage')]);
+    const [mock, { sampleUsage }, { sampleAudit }] = await Promise.all([
+      import('./mockBridge'),
+      import('./usage/sampleUsage'),
+      import('./logbook/sampleLog'),
+    ]);
     const search = new URLSearchParams(window.location.search);
     // UX-3/UX-6 dev states: ?demo=thread plays a reply with tool calls and costed usage, ?demo=fail
     // one that fails midway, ?demo=approval the FakeEngine approval script (UX-4 run panel); ?step= sets the pace in ms; ?slow= holds thread answers (loading
@@ -56,6 +61,8 @@ async function resolveBridge(): Promise<{ bridge: MajarraBridge | null; galaxy?:
         threads,
         // ?usage=empty: no runs counted yet (the usage screen's empty state).
         ...(emptyUsage ? {} : { usage: sampleUsage(threads.map((t) => t.id)) }),
+        // P4-F1: a sample logbook; ?log=empty starts with none (the logbook's empty state).
+        ...(search.get('log') === 'empty' || search.get('galaxy') === 'empty' ? {} : { audit: sampleAudit() }),
         locale: search.get('lang') === 'en' ? 'en' : 'ar',
         messages: { [mock.SAMPLE_ROOM_THREAD.id]: mock.SAMPLE_ROOM_MESSAGES },
         ...(demo ? { reply: demo } : {}),

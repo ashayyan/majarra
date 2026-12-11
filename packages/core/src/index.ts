@@ -174,7 +174,7 @@ export {
   type RedactOptions,
   type Redactor,
 } from './secrets/redact.js';
-export { AuditLog, type AuditLogOptions, type AuditPage, type AuditRecord } from './audit/audit-log.js';
+export { AuditLog, type AuditListFilter, type AuditLogOptions, type AuditPage, type AuditRecord } from './audit/audit-log.js';
 export {
   SecretStore,
   SecretStoreError,

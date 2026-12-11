@@ -80,6 +80,7 @@ function makeHandlers(): IpcHandlers {
     }),
     'room.delete': vi.fn(async () => ({ deleted: true as const, archived: true })),
     'audit.list': vi.fn(async () => ({ events: [], hasMore: false })),
+    'audit.export': vi.fn(async () => ({ saved: true, count: 0 })),
     'routine.list': vi.fn(async () => ({ routines: [] })),
     'routine.get': vi.fn(async () => null),
     'routine.create': vi.fn(async () => {
@@ -159,6 +160,24 @@ describe('createIpcDispatcher', () => {
       await expect(dispatch('audit.list', payload)).resolves.toMatchObject({ ok: false, error: { code: 'INVALID_PAYLOAD' } });
     }
     expect(handlers['audit.list']).toHaveBeenCalledTimes(1);
+  });
+
+  it('validates audit.list filters and audit.export windows before main reads or saves (P4-F1)', async () => {
+    const handlers = makeHandlers();
+    const dispatch = createIpcDispatcher(handlers);
+    await expect(dispatch('audit.list', { limit: 20, kinds: ['tool_call'], botId: 'b1' })).resolves.toMatchObject({ ok: true });
+    await expect(dispatch('audit.export', { from: 1, through: 3, kinds: ['secret_put'] })).resolves.toEqual({
+      ok: true,
+      data: { saved: true, count: 0 },
+    });
+    for (const payload of [{ limit: 5, kinds: [] }, { limit: 5, kinds: ['x'] }, { limit: 5, botId: '' }]) {
+      await expect(dispatch('audit.list', payload)).resolves.toMatchObject({ ok: false, error: { code: 'INVALID_PAYLOAD' } });
+    }
+    for (const payload of [{}, { from: 3, through: 1 }, { from: 1, through: 2, path: 'C:\\x.json' }, { from: 1, through: 2, json: '{}' }]) {
+      await expect(dispatch('audit.export', payload)).resolves.toMatchObject({ ok: false, error: { code: 'INVALID_PAYLOAD' } });
+    }
+    expect(handlers['audit.list']).toHaveBeenCalledTimes(1);
+    expect(handlers['audit.export']).toHaveBeenCalledTimes(1);
   });
 
   it('validates routine.* payloads and maps routine refusals to codes (P5-B1)', async () => {

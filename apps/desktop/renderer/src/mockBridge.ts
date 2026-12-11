@@ -1,5 +1,6 @@
 import {
   APPROVAL_LEVELS,
+  AUDIT_KINDS,
   AUDIT_LIST_MAX,
   BOT_AVATARS,
   BOT_NAME_MAX,
@@ -391,6 +392,8 @@ export interface MockBridgeOptions {
   rooms?: readonly RoomSummary[];
   /** Routines routine.list starts with (P5-B1). Default none; the dev page passes SAMPLE_ROUTINES. */
   routines?: readonly RoutineSummary[];
+  /** Audit entries the log starts with, oldest first (P4-F1 logbook). Ids are renumbered 1, 2, … */
+  audit?: readonly Omit<AuditEntry, 'id'>[];
 }
 
 export type MockMemoryFact = MemoryFact;
@@ -494,6 +497,13 @@ export interface MockBridge extends MajarraBridge {
   onRoutineFired(listener: (payload: unknown) => void): () => void;
   /** Push one raw routine.fired payload, as main would (no checks: tests send bad ones too). */
   emitRoutineFired(payload: unknown): void;
+  onAuditAppended(listener: (payload: unknown) => void): () => void;
+  /** Push one raw audit.appended payload (no checks: tests send bad ones too). */
+  emitAuditAppended(payload: unknown): void;
+  /** Append one entry to the log and push it on audit.appended, as main's AuditLog does (P4-F1). */
+  appendAudit(entry: Omit<AuditEntry, 'id' | 'at'> & { at?: string }): AuditEntry;
+  /** Every accepted audit.export, in order (P4-F1). The mock writes no file. */
+  readonly exports: readonly { from: number; through: number; kinds?: readonly AuditKind[]; botId?: string; count: number }[];
   /** Every thread.send call, in order. */
   readonly sent: readonly { threadId: string; text: string }[];
   /** Every approval.decide call that was accepted, in order. With reply 'manual' every call is. */
@@ -643,19 +653,31 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   }
 
   // Audit log (P4-B3): like main, secret and team changes are appended; audit.list only reads.
-  const auditLog: AuditEntry[] = [];
-  function audit(kind: AuditKind, summary: string, ids: { botId?: string; roomId?: string } = {}): void {
-    auditLog.push({
-      id: auditLog.length + 1,
-      at: now(),
-      kind,
-      threadId: null,
-      runId: null,
-      botId: ids.botId ?? null,
-      roomId: ids.roomId ?? null,
-      summary,
-    });
+  // P4-F1: each entry is pushed on audit.appended as it is written, like main's AuditLog.
+  const auditLog: AuditEntry[] = (options.audit ?? []).map((e, i) => ({ ...e, id: i + 1 }));
+  const auditListeners = new Set<(payload: unknown) => void>();
+  const exports: { from: number; through: number; kinds?: readonly AuditKind[]; botId?: string; count: number }[] = [];
+  function appendAudit(entry: Omit<AuditEntry, 'id' | 'at'> & { at?: string }): AuditEntry {
+    const stored: AuditEntry = { ...entry, id: (auditLog.at(-1)?.id ?? 0) + 1, at: entry.at ?? now() };
+    auditLog.push(stored);
+    for (const listener of [...auditListeners]) listener({ ...stored });
+    return stored;
   }
+  function audit(kind: AuditKind, summary: string, ids: { botId?: string; roomId?: string } = {}): void {
+    appendAudit({ kind, threadId: null, runId: null, botId: ids.botId ?? null, roomId: ids.roomId ?? null, summary });
+  }
+  /** The P4-F1 filters, checked like the shared schema: kinds (each once), one bot id. */
+  function auditFilter(p: Record<string, unknown>): { kinds?: AuditKind[]; botId?: string } | null {
+    const { kinds, botId } = p;
+    if (kinds !== undefined) {
+      if (!Array.isArray(kinds) || kinds.length === 0 || kinds.length > AUDIT_KINDS.length) return null;
+      if (!kinds.every((k) => AUDIT_KINDS.includes(k as AuditKind)) || new Set(kinds).size !== kinds.length) return null;
+    }
+    if (botId !== undefined && (typeof botId !== 'string' || botId === '' || botId.length > 128)) return null;
+    return { ...(kinds !== undefined && { kinds: kinds as AuditKind[] }), ...(botId !== undefined && { botId: botId as string }) };
+  }
+  const passes = (e: AuditEntry, f: { kinds?: readonly AuditKind[]; botId?: string }) =>
+    (f.kinds === undefined || f.kinds.includes(e.kind)) && (f.botId === undefined || e.botId === f.botId);
 
   function store(threadId: string, role: StoredRole, text: string, botId?: string): StoredMessage {
     const message = { id: crypto.randomUUID(), threadId, role, text, createdAt: now(), ...(botId ? { botId } : {}) };
@@ -705,6 +727,18 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
           const gate = waiting.get(runId);
           if (event.type === 'approval_request' && gate) gate.shown = true;
           emit({ threadId, event: { ...event, runId, seq: from + i }, ...(botId ? { botId } : {}) });
+          // P4-F1: like PolicyEngine, each tool call lands in the audit log as it starts.
+          if (event.type === 'tool_call') {
+            const target = toolTarget(event.input);
+            appendAudit({
+              kind: 'tool_call',
+              threadId,
+              runId,
+              botId: botId ?? threads.find((t) => t.id === threadId)?.botId ?? null,
+              roomId: null,
+              summary: target === null ? String(event.name) : `${String(event.name)}: ${target}`,
+            });
+          }
         },
         offsetMs + stepMs * (i + 1),
       );
@@ -1379,12 +1413,15 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         return { ok: true, data: { deleted: true, archived } };
       }
       case 'audit.list': {
-        // Same rules as the shared schema: limit 1..AUDIT_LIST_MAX, an optional positive integer cursor.
+        // Same rules as the shared schema: limit 1..AUDIT_LIST_MAX, an optional positive integer
+        // cursor, and P4-F1's optional kinds and bot.
         const p = payload as { limit?: unknown; before?: unknown } | null;
         const intIn = (v: unknown, max: number) => typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= max;
+        const filter = p && typeof p === 'object' ? auditFilter(p) : null;
         if (
           !p ||
-          !Object.keys(p).every((k) => k === 'limit' || k === 'before') ||
+          !filter ||
+          !Object.keys(p).every((k) => ['limit', 'before', 'kinds', 'botId'].includes(k)) ||
           !intIn(p.limit, AUDIT_LIST_MAX) ||
           (p.before !== undefined && !intIn(p.before, Number.MAX_SAFE_INTEGER))
         ) {
@@ -1392,8 +1429,29 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         }
         const limit = p.limit as number;
         const before = p.before as number | undefined;
-        const older = auditLog.filter((e) => before === undefined || e.id < before).reverse();
+        const older = auditLog.filter((e) => (before === undefined || e.id < before) && passes(e, filter)).reverse();
         return { ok: true, data: { events: older.slice(0, limit).map((e) => ({ ...e })), hasMore: older.length > limit } };
+      }
+      case 'audit.export': {
+        // P4-F1: main would show its save dialog and write the file; the mock only counts.
+        const p = payload as { from?: unknown; through?: unknown } | null;
+        const intIn = (v: unknown) => typeof v === 'number' && Number.isInteger(v) && v >= 1;
+        const filter = p && typeof p === 'object' ? auditFilter(p) : null;
+        if (
+          !p ||
+          !filter ||
+          !Object.keys(p).every((k) => ['from', 'through', 'kinds', 'botId'].includes(k)) ||
+          !intIn(p.from) ||
+          !intIn(p.through) ||
+          (p.from as number) > (p.through as number)
+        ) {
+          return badSecret(channel);
+        }
+        const from = p.from as number;
+        const through = p.through as number;
+        const count = auditLog.filter((e) => e.id >= from && e.id <= through && passes(e, filter)).length;
+        exports.push({ from, through, ...filter, count });
+        return { ok: true, data: { saved: true, count } };
       }
       case 'routine.list':
         if (!hasKeys(payload, [])) return badSecret(channel);
@@ -1591,6 +1649,17 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
       };
     },
     emitRoutineFired,
+    onAuditAppended(listener: (payload: unknown) => void) {
+      auditListeners.add(listener);
+      return () => {
+        auditListeners.delete(listener);
+      };
+    },
+    emitAuditAppended(payload: unknown) {
+      for (const listener of [...auditListeners]) listener(payload);
+    },
+    appendAudit,
+    exports,
     renameThread(threadId: string, title: string) {
       const thread = threads.find((t) => t.id === threadId);
       if (thread) Object.assign(thread, { title });

@@ -1,12 +1,15 @@
 import {
+  AUDIT_APPENDED_CHANNEL,
   ROUTINE_FIRED_CHANNEL,
   RUN_EVENT_CHANNEL,
   THREAD_UPDATED_CHANNEL,
   USAGE_UPDATED_CHANNEL,
+  parseAuditAppendedPayload,
   parseRoutineFiredPayload,
   parseRunEventPayload,
   parseThreadUpdatedPayload,
   parseUsageUpdatedPayload,
+  type AuditEvent,
   type IpcIssue,
   type RoutineFiredPayload,
   type RunEventPayload,
@@ -94,6 +97,24 @@ export function createRoutineFiredSender(
       return;
     }
     pushToAll(getTargets(), ROUTINE_FIRED_CHANNEL, parsed.payload);
+  };
+}
+
+/**
+ * Tell every live window about an audit log entry just written (P4-F1: the logbook's live feed),
+ * after the audit.appended schema check. The preload exposes it as onAuditAppended.
+ */
+export function createAuditAppendedSender(
+  getTargets: () => readonly PushTarget[],
+  options: RunEventSenderOptions = {},
+): (payload: AuditEvent) => void {
+  return (payload) => {
+    const parsed = parseAuditAppendedPayload(payload);
+    if (!parsed.ok) {
+      options.onDrop?.(parsed.issues);
+      return;
+    }
+    pushToAll(getTargets(), AUDIT_APPENDED_CHANNEL, parsed.payload);
   };
 }
 

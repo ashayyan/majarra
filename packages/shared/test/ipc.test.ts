@@ -10,6 +10,7 @@ describe('IPC allowlist', () => {
         'app.ping',
         'approval.decide',
         'audit.list',
+        'audit.export',
         'approval.listPending',
         'bot.create',
         'bot.delete',

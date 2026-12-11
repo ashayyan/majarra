@@ -16,6 +16,7 @@ export {
 } from './ipc.js';
 
 export {
+  AUDIT_APPENDED_CHANNEL,
   CLIPBOARD_WRITE_CHANNEL,
   IPC_CHANNEL_NAMES,
   IPC_PUSH_CHANNEL_NAMES,
@@ -237,14 +238,19 @@ export {
 export {
   AUDIT_CHANNELS,
   AUDIT_KINDS,
+  AUDIT_EXPORT_MAX,
   AUDIT_LIST_MAX,
   AUDIT_SUMMARY_MAX,
   auditEventSchema,
+  parseAuditAppendedPayload,
   auditRequestSchemas,
   auditResponseSchemas,
   type AuditChannel,
   type AuditEvent,
   type AuditKind,
+  type AuditAppendedParseResult,
+  type AuditExportResponse,
+  type AuditFilter,
   type AuditListResponse,
 } from './audit.js';
 

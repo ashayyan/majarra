@@ -300,13 +300,15 @@ describe('UX-4 run panel: responsive', () => {
     expect(close).toHaveFocus();
     expect(within(dialog).getByRole('complementary', { name: 'Run activity' })).toBeInTheDocument();
 
-    // Tab cycles inside the drawer: close → stop → close.
+    // Tab cycles inside the drawer: close → stop → the logbook link (P4-F1) → close.
     await user.tab();
     expect(within(dialog).getByRole('button', { name: 'Stop this run' })).toHaveFocus();
+    await user.tab();
+    expect(within(dialog).getByRole('button', { name: 'Every past step is in the logbook' })).toHaveFocus();
     await user.tab();
     expect(close).toHaveFocus();
     await user.tab({ shift: true });
-    expect(within(dialog).getByRole('button', { name: 'Stop this run' })).toHaveFocus();
+    expect(within(dialog).getByRole('button', { name: 'Every past step is in the logbook' })).toHaveFocus();
 
     fireEvent.keyDown(document.activeElement as Element, { key: 'Escape', code: 'Escape' });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();

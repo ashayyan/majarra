@@ -4,6 +4,8 @@ import {
   getBridge,
   listThreads,
   onRoutineFired,
+  onAuditAppended,
+  readAuditEntry,
   readRoutineFired,
   type BridgeRequests,
   type MajarraBridge,
@@ -115,6 +117,7 @@ describe('mock bridge', () => {
       'room.update',
       'room.delete',
       'audit.list',
+      'audit.export',
       'routine.list',
       'routine.get',
       'routine.create',
@@ -235,6 +238,56 @@ describe('mock bridge', () => {
     for (const bad of [{}, { limit: 0 }, { limit: 201 }, { limit: 1, before: 0 }, { limit: 1, kind: 'x' }, null]) {
       await expect(bridge.invoke('audit.list', bad as never)).resolves.toMatchObject({ ok: false, error: { code: 'INVALID_PAYLOAD' } });
     }
+  });
+
+  it('audit.list filters by kind and bot, audit.export names a window, and appends push (P4-F1)', async () => {
+    const bridge = createMockBridge();
+    const pushed: unknown[] = [];
+    const off = onAuditAppended(bridge, (e) => pushed.push(e));
+    await bridge.invoke('secret.put', { label: 'openai', value: 'sk-never-in-the-log' });
+    bridge.appendAudit({ kind: 'tool_call', threadId: 't', runId: 'r', botId: 'b1', roomId: null, summary: 'Bash: ls' });
+    bridge.appendAudit({ kind: 'tool_call', threadId: 't', runId: 'r', botId: 'b2', roomId: null, summary: 'Read: a' });
+    expect(pushed).toHaveLength(3);
+    await expect(bridge.invoke('audit.list', { limit: 5, kinds: ['tool_call'], botId: 'b1' })).resolves.toMatchObject({
+      ok: true,
+      data: { hasMore: false, events: [{ id: 2, summary: 'Bash: ls' }] },
+    });
+    await expect(bridge.invoke('audit.export', { from: 1, through: 3, kinds: ['tool_call'] })).resolves.toEqual({
+      ok: true,
+      data: { saved: true, count: 2 },
+    });
+    expect(bridge.exports).toEqual([{ from: 1, through: 3, kinds: ['tool_call'], count: 2 }]);
+    for (const bad of [{ limit: 1, kinds: [] }, { limit: 1, kinds: ['x'] }, { limit: 1, botId: '' }]) {
+      await expect(bridge.invoke('audit.list', bad as never)).resolves.toMatchObject({ ok: false, error: { code: 'INVALID_PAYLOAD' } });
+    }
+    for (const bad of [{ from: 3, through: 1 }, { from: 1, through: 2, path: '/x' }, {}]) {
+      await expect(bridge.invoke('audit.export', bad as never)).resolves.toMatchObject({ ok: false, error: { code: 'INVALID_PAYLOAD' } });
+    }
+    off();
+    bridge.appendAudit({ kind: 'secret_delete', threadId: null, runId: null, botId: null, roomId: null, summary: 'openai' });
+    expect(pushed).toHaveLength(3);
+  });
+
+  it('reads an audit entry and refuses a malformed one; onAuditAppended is a no-op without the push', () => {
+    const entry = { id: 3, at: '2026-12-11T09:00:00.000Z', kind: 'run_stop', threadId: null, runId: 'r', botId: null, roomId: null, summary: 'cancelled' };
+    expect(readAuditEntry(entry)).toEqual(entry);
+    for (const bad of [
+      { ...entry, id: 0 },
+      { ...entry, kind: 'made_up' },
+      { ...entry, botId: '' },
+      { ...entry, summary: 'x'.repeat(501) },
+      { ...entry, summary: 4 },
+      null,
+    ]) {
+      expect(readAuditEntry(bad)).toBeNull();
+    }
+    const bridge = createMockBridge();
+    const seen: unknown[] = [];
+    onAuditAppended(bridge, (e) => seen.push(e));
+    bridge.emitAuditAppended({ ...entry, kind: 'made_up' });
+    bridge.emitAuditAppended(entry);
+    expect(seen).toEqual([entry]);
+    expect(onAuditAppended({ channels: [], invoke: async () => null }, () => undefined)()).toBeUndefined();
   });
 
   it('run.stopAll ends every live mock run as cancelled and takes no arguments, like main (P1-B7)', async () => {
