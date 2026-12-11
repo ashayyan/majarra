@@ -25,6 +25,8 @@ export const EXPECTED_CHANNELS: readonly string[] = [
   'approval.decide',
   'settings.getLocale',
   'settings.setLocale',
+  'settings.getOnboarding',
+  'settings.setOnboarding',
   'run.reportPaint',
   'engine.prewarm',
   'approval.listPending',

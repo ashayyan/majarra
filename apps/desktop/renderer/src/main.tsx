@@ -16,6 +16,7 @@ import './styles/memory.css';
 import './styles/usage.css';
 import './styles/bots.css';
 import './styles/rooms.css';
+import './styles/onboarding.css';
 import { App } from './App';
 import { LocaleRoot } from './i18n';
 import { getBridge, initialLocale, type MajarraBridge } from './bridge';
@@ -45,6 +46,8 @@ async function resolveBridge(): Promise<{ bridge: MajarraBridge | null; galaxy?:
     });
     // P2-F2: a chat in the starter room, two members answered in turn.
     threads.push(mock.SAMPLE_ROOM_THREAD);
+    const welcome = search.get('welcome');
+    const onboardingStep = (['meet', 'engine', 'team', 'message'] as const).find((s) => s === welcome);
     const emptyUsage = search.get('galaxy') === 'empty' || search.get('usage') === 'empty';
     return {
       bridge: mock.createMockBridge({
@@ -60,8 +63,11 @@ async function resolveBridge(): Promise<{ bridge: MajarraBridge | null; galaxy?:
         // P2-F2: ?bots=none starts with no bots, ?bots=full with MAX_BOTS (the editor's limit).
         ...(search.get('bots') === 'none' ? { bots: [] } : {}),
         ...(search.get('bots') === 'full' ? { bots: mock.FULL_SKY_BOTS } : {}),
+        // P5-F2: ?welcome=meet|engine|team|message opens the first-run welcome at that step.
+        ...(onboardingStep ? { onboarding: { done: false, step: onboardingStep } } : {}),
         // ?engine=missing shows the connect card (Claude Code not installed).
         ...(search.get('engine') === 'missing' ? { detect: { state: 'not_installed' as const } } : {}),
+        ...(search.get('engine') === 'signedout' ? { detect: { state: 'signed_out' as const } } : {}),
         // ?galaxy=empty: the header reads usage.today too, so it answers zeros there.
         ...(search.get('galaxy') === 'empty'
           ? { usageToday: { tokens: 0, costUsd: 0, backgroundCostUsd: 0, capUsd: null } }

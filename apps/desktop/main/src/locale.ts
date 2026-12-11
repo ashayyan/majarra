@@ -20,27 +20,40 @@ export interface LocaleSettings {
   set(locale: Locale): Locale;
 }
 
-function readSaved(file: string): Locale | null {
+/** The whole settings object, or null when there is no readable JSON object in the file. */
+export function readSettingsFile(file: string): Record<string, unknown> | null {
   try {
     const parsed: unknown = JSON.parse(readFileSync(file, 'utf8'));
-    if (typeof parsed !== 'object' || parsed === null) return null;
-    const locale = localeSchema.safeParse((parsed as { locale?: unknown }).locale);
-    return locale.success ? locale.data : null;
+    return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : null;
   } catch {
     return null;
   }
 }
 
-function write(dataDir: string, file: string, locale: Locale): void {
+function readSaved(file: string): Locale | null {
+  const locale = localeSchema.safeParse(readSettingsFile(file)?.locale);
+  return locale.success ? locale.data : null;
+}
+
+/**
+ * Save one key of the settings file, keeping the others (the language and the onboarding state
+ * share it). Write then rename, so a crash never leaves a half-written file behind. Never throws:
+ * a failed write keeps the value for this session only.
+ */
+export function writeSettingsKey(dataDir: string, file: string, key: string, value: unknown): void {
   try {
     mkdirSync(dataDir, { recursive: true });
-    // Write then rename, so a crash never leaves a half-written file behind.
+    const next = { ...(readSettingsFile(file) ?? {}), [key]: value };
     const tmp = `${file}.tmp`;
-    writeFileSync(tmp, JSON.stringify({ locale }));
+    writeFileSync(tmp, JSON.stringify(next));
     renameSync(tmp, file);
   } catch {
-    // Not fatal: the language still applies until the app closes.
+    // Not fatal.
   }
+}
+
+function write(dataDir: string, file: string, locale: Locale): void {
+  writeSettingsKey(dataDir, file, 'locale', locale);
 }
 
 function systemLocale(systemLanguages: () => readonly string[]): Locale {

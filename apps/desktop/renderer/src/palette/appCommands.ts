@@ -22,6 +22,8 @@ export interface AppCommandInput {
   openMemory?: () => void;
   /** Opens the usage screen (P1-F3); left out without the app bridge, which the screen reads. */
   openUsage?: () => void;
+  /** P5-F2: open the first-run welcome again, at step 1. Left out without the app bridge. */
+  showWelcome?: () => void;
   /**
    * P2-F2: live bots and the editor. Without them (no app bridge) the palette has no bot rows.
    * At the limit (MAX_BOTS) New bot still opens the editor, which says why it cannot create.
@@ -118,6 +120,17 @@ export function appCommands(input: AppCommandInput): PaletteCommand[] {
     alt: [languageLabel(other), translate(locale, LANGUAGE_NAME[other])],
     run: () => input.setLocale(other),
   });
+
+  if (input.showWelcome) {
+    commands.push({
+      id: 'welcome',
+      group: 'actions',
+      icon: 'welcome',
+      label: translate(locale, 'cmdOnboarding'),
+      alt: [translate(other, 'cmdOnboarding'), translate(locale, 'cmdOnboardingAlt'), translate(other, 'cmdOnboardingAlt')],
+      run: input.showWelcome,
+    });
+  }
 
   commands.push({
     id: 'stop-all',

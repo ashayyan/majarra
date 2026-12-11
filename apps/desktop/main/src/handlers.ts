@@ -62,6 +62,7 @@ import {
   type IpcHandlers,
 } from './ipc-router.js';
 import type { LocaleSettings } from './locale.js';
+import type { OnboardingSettings } from './onboarding.js';
 
 export {
   BotRuleError,
@@ -103,6 +104,8 @@ export interface HandlerContext {
   detectEngine?: () => Promise<EngineDetectResult>;
   /** The saved UI language (D21). Without it, settings.* answer NOT_IMPLEMENTED. */
   locale?: LocaleSettings;
+  /** First-run onboarding state (P5-F2). Without it, settings.*Onboarding answer NOT_IMPLEMENTED. */
+  onboarding?: OnboardingSettings;
   /**
    * E2E builds only (P1.5-Q1): awaited before a first paint is recorded, to seed a slow paint
    * path and prove the CI speed budget fails. main.ts passes it only when __MAJARRA_E2E__.
@@ -672,6 +675,13 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   const setLocale: IpcHandlers['settings.setLocale'] = localeSettings
     ? async ({ locale }) => ({ locale: localeSettings.set(locale) })
     : notYet('settings.setLocale');
+  const onboardingSettings = ctx.onboarding;
+  const getOnboarding: IpcHandlers['settings.getOnboarding'] = onboardingSettings
+    ? async () => onboardingSettings.get()
+    : notYet('settings.getOnboarding');
+  const setOnboarding: IpcHandlers['settings.setOnboarding'] = onboardingSettings
+    ? async ({ done, step }) => onboardingSettings.set({ done, step })
+    : notYet('settings.setOnboarding');
 
   // Kill switch and Esc (P1-B7): with no orchestrator nothing runs, so there is nothing to stop.
   // run.stopAll never throws to the renderer: a stop that failed still answers.
@@ -710,6 +720,8 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       'engine.detect': detect,
       'settings.getLocale': getLocale,
       'settings.setLocale': setLocale,
+      'settings.getOnboarding': getOnboarding,
+      'settings.setOnboarding': setOnboarding,
       'thread.list': notYet('thread.list'),
       'thread.create': notYet('thread.create'),
       'thread.get': notYet('thread.get'),
@@ -775,6 +787,8 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     'engine.detect': detect,
     'settings.getLocale': getLocale,
     'settings.setLocale': setLocale,
+    'settings.getOnboarding': getOnboarding,
+    'settings.setOnboarding': setOnboarding,
     'thread.list': async () => threads.list(),
     'thread.create': async ({ title, botId, roomId }) => roomCall(() => threads.create({ title, botId, roomId })),
     // P1.5-F2: one bounded page when the renderer asks for one; the whole thread otherwise.

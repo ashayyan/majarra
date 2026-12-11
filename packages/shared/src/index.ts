@@ -102,7 +102,17 @@ export {
   type PendingApproval,
 } from './approval.js';
 
-export { LOCALES, localeSchema, type Locale, type LocaleResponse } from './settings.js';
+export {
+  LOCALES,
+  ONBOARDING_STEPS,
+  localeSchema,
+  onboardingStateSchema,
+  onboardingStepSchema,
+  type Locale,
+  type LocaleResponse,
+  type OnboardingState,
+  type OnboardingStep,
+} from './settings.js';
 
 export {
   MAX_SECRET_VALUE_BYTES,

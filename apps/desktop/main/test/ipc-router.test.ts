@@ -32,6 +32,8 @@ function makeHandlers(): IpcHandlers {
     'approval.decide': vi.fn(async (p: { approvalId: string }) => ({ approvalId: p.approvalId, decision: 'denied' as const })),
     'settings.getLocale': vi.fn(async () => ({ locale: 'ar' as const })),
     'settings.setLocale': vi.fn(async (p: { locale: 'ar' | 'en' }) => ({ locale: p.locale })),
+    'settings.getOnboarding': vi.fn(async () => ({ done: false, step: 'meet' as const })),
+    'settings.setOnboarding': vi.fn(async (p: { done: boolean; step: 'meet' | 'engine' | 'team' | 'message' }) => p),
     'run.reportPaint': vi.fn(async () => ({ recorded: true })),
     'engine.prewarm': vi.fn(async () => ({ warmed: true })),
     'approval.listPending': vi.fn(async () => ({ approvals: [] })),
@@ -229,6 +231,20 @@ describe('createIpcDispatcher', () => {
     const res = await dispatch('thread.send', { threadId: THREAD, text: 'hi', extra: 1 });
     expect(res).toMatchObject({ ok: false, error: { code: 'INVALID_PAYLOAD' } });
     expect(handlers['thread.send']).not.toHaveBeenCalled();
+  });
+
+  it('never saves an onboarding state off the strict shape (P5-F2)', async () => {
+    const handlers = makeHandlers();
+    const dispatch = createIpcDispatcher(handlers);
+    for (const payload of [{ done: true }, { done: true, step: 'tour' }, { done: 1, step: 'meet' }, { done: true, step: 'meet', x: 1 }]) {
+      const res = await dispatch('settings.setOnboarding', payload);
+      expect(res).toMatchObject({ ok: false, error: { code: 'INVALID_PAYLOAD' } });
+    }
+    expect(handlers['settings.setOnboarding']).not.toHaveBeenCalled();
+    await expect(dispatch('settings.setOnboarding', { done: true, step: 'team' })).resolves.toEqual({
+      ok: true,
+      data: { done: true, step: 'team' },
+    });
   });
 
   it('never saves an unknown locale or one with extra fields', async () => {

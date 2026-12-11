@@ -16,7 +16,7 @@ import type {
   SecretListResponse,
   SecretPutResponse,
 } from './secret.js';
-import type { LocaleResponse } from './settings.js';
+import type { LocaleResponse, OnboardingState } from './settings.js';
 import type {
   MemoryAddResponse,
   MemoryForgetResponse,
@@ -102,6 +102,8 @@ export interface IpcResponses {
   'approval.decide': ApprovalDecideResponse;
   'settings.getLocale': LocaleResponse;
   'settings.setLocale': LocaleResponse;
+  'settings.getOnboarding': OnboardingState;
+  'settings.setOnboarding': OnboardingState;
   'run.reportPaint': ReportPaintResponse;
   'engine.prewarm': PrewarmResponse;
   'approval.listPending': ApprovalListPendingResponse;

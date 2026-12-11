@@ -1,24 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { MajarraBridge } from '../bridge';
 import { detectEngine, openVendorPage } from './api';
-import { ENGINES } from './detect';
+import { ENGINES, type EngineInfo } from './detect';
 import { EngineConnect, type ConnectStatus } from './EngineConnect';
 
 /**
- * Connect screen in the main area (P1-F4b). Asks main for engine.detect on mount and on
- * "check again", and shows the P1-F4a card until the engine is ready, then steps aside.
- * aria-busy marks when an answer is pending, so tests and screenshots can wait for it.
- * Claude Code only for now; Codex joins with P3.
+ * engine.detect for one card: asks on mount, again on check(), and never lets a slower earlier
+ * answer overwrite a newer one. Shared by the gate and the welcome's engine step (P5-F2).
  */
-export function EngineGate({ bridge }: { bridge: MajarraBridge }) {
-  const engine = ENGINES.claude;
+export function useEngineStatus(bridge: MajarraBridge): { status: ConnectStatus; check: () => void } {
   const [status, setStatus] = useState<ConnectStatus>({ kind: 'checking' });
   const latest = useRef(0);
 
   const ask = useCallback(() => {
     const ticket = ++latest.current;
     void detectEngine(bridge).then((next) => {
-      // A slower earlier answer never overwrites a newer one.
       if (ticket === latest.current) setStatus(next);
     });
   }, [bridge]);
@@ -35,22 +31,31 @@ export function EngineGate({ bridge }: { bridge: MajarraBridge }) {
     setStatus({ kind: 'checking' });
     ask();
   };
+  return { status, check };
+}
 
+/** The install link opens through the preload hook when there is one (see EngineConnect). */
+export function openInstallVia(bridge: MajarraBridge, engine: EngineInfo): (() => Promise<boolean>) | undefined {
+  // Without a preload hook the link stays a plain target=_blank link: main's window-open
+  // handler (P1-B6) opens allowlisted https pages in the browser and denies the window.
+  return typeof bridge.openExternal === 'function' ? () => openVendorPage(bridge, engine.installUrl) : undefined;
+}
+
+/**
+ * Connect screen in the main area (P1-F4b). Asks main for engine.detect on mount and on
+ * "check again", and shows the P1-F4a card until the engine is ready, then steps aside.
+ * aria-busy marks when an answer is pending, so tests and screenshots can wait for it.
+ * Claude Code only for now; Codex joins with P3.
+ */
+export function EngineGate({ bridge }: { bridge: MajarraBridge }) {
+  const engine = ENGINES.claude;
+  const { status, check } = useEngineStatus(bridge);
   const ready = status.kind === 'detected' && status.result.state === 'ready';
 
   return (
     <div className="engine-gate" data-testid="engine-gate" aria-busy={status.kind === 'checking'}>
       {!ready && (
-        <EngineConnect
-          engine={engine}
-          status={status}
-          onRecheck={check}
-          // Without a preload hook the link stays a plain target=_blank link: main's window-open
-          // handler (P1-B6) opens allowlisted https pages in the browser and denies the window.
-          onOpenInstall={
-            typeof bridge.openExternal === 'function' ? () => openVendorPage(bridge, engine.installUrl) : undefined
-          }
-        />
+        <EngineConnect engine={engine} status={status} onRecheck={check} onOpenInstall={openInstallVia(bridge, engine)} />
       )}
     </div>
   );

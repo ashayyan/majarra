@@ -11,6 +11,7 @@ import {
   MAX_SECRET_VALUE_BYTES,
   MAX_ROUTINES,
   MEMORY_TEXT_MAX,
+  ONBOARDING_STEPS,
   ROOM_CAP_MAX_USD,
   ROOM_NAME_MAX,
   ROUTINE_CAP_MAX_USD,
@@ -30,6 +31,7 @@ import {
   type BridgeChannel,
   type MajarraBridge,
   type MemoryFact,
+  type OnboardingState,
   type PendingApproval,
   type RoomSummary,
   type RoutineSchedule,
@@ -229,6 +231,11 @@ export interface MockBridgeOptions {
   detect?: EngineDetectResult;
   /** What settings.getLocale answers until a switch. Default: ar. */
   locale?: Locale;
+  /**
+   * What settings.getOnboarding answers until a save (P5-F2). Default: done, so tests and the
+   * dev page open on the shell; `{ done: false, step: 'meet' }` is a fresh profile.
+   */
+  onboarding?: OnboardingState;
   /** Hold a channel's answer this long, in ms, to look at loading states on the dev page. */
   delayMs?: Partial<Record<BridgeChannel, number>>;
   /** What usage.today answers (P1-B5). Default SAMPLE_USAGE_TODAY, the dev page's numbers. */
@@ -363,6 +370,8 @@ export interface MockBridge extends MajarraBridge {
   readonly opened: readonly string[];
   /** The UI language the mock holds now, as main would have saved it. */
   locale(): Locale;
+  /** The onboarding state the mock holds now, as main would have saved it (P5-F2). */
+  onboarding(): OnboardingState;
 }
 
 /** FakeEngine's approval script (packages/core engines/fake-engine.ts), as the mock plays it. */
@@ -477,6 +486,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   let runs = 0;
   let stops = 0;
   let locale: Locale = options.locale ?? 'ar';
+  let onboarding: OnboardingState = { ...(options.onboarding ?? { done: true, step: 'meet' }) };
   /** Runs still playing or waiting at an approval gate, by runId: their timers and next seq. */
   const live = new Map<
     string,
@@ -938,6 +948,23 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         locale = p.locale;
         return { ok: true, data: { locale } };
       }
+      case 'settings.getOnboarding':
+        return { ok: true, data: { ...onboarding } };
+      case 'settings.setOnboarding': {
+        // Same strict check as main's zod schema: exactly { done: boolean, step }.
+        const p = payload as Record<string, unknown> | null;
+        const keys = p && typeof p === 'object' ? Object.keys(p).sort() : [];
+        if (
+          !p ||
+          keys.join(',') !== 'done,step' ||
+          typeof p.done !== 'boolean' ||
+          !(ONBOARDING_STEPS as readonly unknown[]).includes(p.step)
+        ) {
+          return { ok: false, error: { code: 'INVALID_PAYLOAD', message: 'Invalid payload for settings.setOnboarding' } };
+        }
+        onboarding = { done: p.done, step: p.step as OnboardingState['step'] };
+        return { ok: true, data: { ...onboarding } };
+      }
       case 'run.reportPaint': {
         // Main keeps only the first report per run.
         const { runId } = payload as { runId: string };
@@ -1386,6 +1413,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     },
     opened,
     locale: () => locale,
+    onboarding: () => ({ ...onboarding }),
   });
 }
 

@@ -180,6 +180,8 @@ interface ChatViewProps {
   room?: RoomChat | undefined;
   /** Every bot the app knows, to name who wrote a reply (a member may have left the room since). */
   speakers?: readonly Speaker[] | undefined;
+  /** P5-F2: what the composer starts with (the welcome's starter suggestion). Nothing is sent. */
+  initialDraft?: string | undefined;
 }
 
 /**
@@ -198,12 +200,13 @@ export function ChatView({
   bot,
   room,
   speakers,
+  initialDraft,
 }: ChatViewProps) {
   const t = useT();
   const locale = useLocale();
   const headingId = useId();
   const [state, dispatch] = useReducer(chatReducer, threadId, initialChat);
-  const [draft, setDraft] = useState('');
+  const [draft, setDraft] = useState(initialDraft ?? '');
   const [loadedTitle, setLoadedTitle] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const boxRef = useRef<HTMLTextAreaElement>(null);

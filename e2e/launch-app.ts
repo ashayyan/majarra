@@ -39,6 +39,11 @@ export interface LaunchOptions {
    */
   readonly locale?: 'ar' | 'en' | 'system';
   /**
+   * First-run welcome (P5-F2). Default 'done': the profile says it was finished, so specs and the
+   * visual baselines open on the shell. 'fresh' saves no onboarding state, as on a new install.
+   */
+  readonly onboarding?: 'done' | 'fresh';
+  /**
    * Launch this packaged exe (e.g. the NSIS-installed Majarra.exe, P0-Q4) instead of the pinned
    * Electron running apps/desktop/main. The packaged app loads its own asar, so no app path is passed.
    */
@@ -72,7 +77,10 @@ export async function launchApp(options: LaunchOptions = {}): Promise<LaunchedAp
 
   const profileDir = mkdtempSync(path.join(os.tmpdir(), 'majarra-e2e-'));
   const locale = options.locale ?? 'ar';
-  if (locale !== 'system') writeFileSync(path.join(profileDir, SETTINGS_FILE_NAME), JSON.stringify({ locale }));
+  const settings: Record<string, unknown> = {};
+  if (locale !== 'system') settings.locale = locale;
+  if ((options.onboarding ?? 'done') === 'done') settings.onboarding = { done: true, step: 'meet' };
+  if (Object.keys(settings).length > 0) writeFileSync(path.join(profileDir, SETTINGS_FILE_NAME), JSON.stringify(settings));
   let app: ElectronApplication | undefined;
   try {
     const profileArg = `--user-data-dir=${profileDir}`;

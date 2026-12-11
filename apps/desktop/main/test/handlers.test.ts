@@ -489,6 +489,35 @@ describe('settings.getLocale / settings.setLocale (D21)', () => {
   });
 });
 
+describe('settings.getOnboarding / settings.setOnboarding (P5-F2)', () => {
+  it('are not implemented without onboarding settings', async () => {
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0' });
+    await expect(handlers['settings.getOnboarding']({})).rejects.toBeInstanceOf(NotImplementedError);
+    await expect(handlers['settings.setOnboarding']({ done: true, step: 'meet' })).rejects.toBeInstanceOf(
+      NotImplementedError,
+    );
+  });
+
+  it('read and save the state, with or without a thread store', async () => {
+    type State = { done: boolean; step: 'meet' | 'engine' | 'team' | 'message' };
+    let saved: State = { done: false, step: 'meet' };
+    const onboarding = { get: () => saved, set: (s: State) => (saved = s) };
+    for (const handlers of [
+      createDefaultHandlers({ appVersion: '0.0.0', onboarding }),
+      createDefaultHandlers({ appVersion: '0.0.0', onboarding, threads: {} as ThreadStore }),
+    ]) {
+      saved = { done: false, step: 'meet' };
+      await expect(handlers['settings.getOnboarding']({})).resolves.toEqual({ done: false, step: 'meet' });
+      await expect(handlers['settings.setOnboarding']({ done: false, step: 'team' })).resolves.toEqual({
+        done: false,
+        step: 'team',
+      });
+      expect(saved).toEqual({ done: false, step: 'team' });
+      await expect(handlers['settings.getOnboarding']({})).resolves.toEqual({ done: false, step: 'team' });
+    }
+  });
+});
+
 describe('secret.* (P0-B5)', () => {
   const VALUE = 'sk-live-handler-NEVER-ECHO';
   const xor: SecretCipher = {

@@ -6,7 +6,7 @@ import { botRequestSchemas } from './bot.js';
 import { roomRequestSchemas } from './room.js';
 import { routineRequestSchemas } from './routine.js';
 import { secretRequestSchemas } from './secret.js';
-import { localeSchema } from './settings.js';
+import { localeSchema, onboardingStateSchema } from './settings.js';
 import { usageRequestSchemas } from './usage.js';
 import type { IpcResponses } from './thread.js';
 import { THREAD_PAGE_MAX } from './tool.js';
@@ -56,6 +56,9 @@ export const ipcRequestSchemas = {
   // UI language (D21). Main answers with the saved choice, or the Windows language on first run.
   'settings.getLocale': z.strictObject({}),
   'settings.setLocale': z.strictObject({ locale: localeSchema }),
+  // First-run onboarding (P5-F2): where the person is, and whether it is finished or skipped.
+  'settings.getOnboarding': z.strictObject({}),
+  'settings.setOnboarding': onboardingStateSchema,
   // The renderer painted a run's first text (P1.5-B5). Main stamps the time on its own clock.
   'run.reportPaint': z.strictObject({ runId: z.string().min(1).max(MAX_ID) }),
   // Start the thread's engine process ahead of its next message (P1.5-B4). Only the thread id:

@@ -39,6 +39,8 @@ describe('IPC allowlist', () => {
         'secret.put',
         'settings.getLocale',
         'settings.setLocale',
+        'settings.getOnboarding',
+        'settings.setOnboarding',
         'thread.create',
         'thread.get',
         'thread.list',

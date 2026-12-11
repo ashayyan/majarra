@@ -164,6 +164,7 @@ describe('UX-5 palette commands in the shell', () => {
       'New room',
       'Switch to light mode',
       'Switch language to العربية',
+      'Show the welcome again',
       'Stop all bots',
     ]);
     const threads = within(screen.getByRole('group', { name: 'Conversations' })).getAllByRole('option');

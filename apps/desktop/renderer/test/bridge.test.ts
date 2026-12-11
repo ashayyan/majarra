@@ -85,6 +85,8 @@ describe('mock bridge', () => {
       'approval.decide',
       'settings.getLocale',
       'settings.setLocale',
+      'settings.getOnboarding',
+      'settings.setOnboarding',
       'run.reportPaint',
       'engine.prewarm',
       'approval.listPending',

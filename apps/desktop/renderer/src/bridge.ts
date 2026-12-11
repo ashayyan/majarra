@@ -18,6 +18,8 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'approval.decide',
   'settings.getLocale',
   'settings.setLocale',
+  'settings.getOnboarding',
+  'settings.setOnboarding',
   'run.reportPaint',
   'engine.prewarm',
   'approval.listPending',
@@ -100,6 +102,10 @@ export interface BridgeRequests {
   'approval.decide': { approvalId: string; decision: 'approve' | 'deny' };
   'settings.getLocale': Record<string, never>;
   'settings.setLocale': { locale: Locale };
+  /** First-run onboarding (P5-F2): resolves { done, step }. A fresh profile answers { done: false, step: 'meet' }. */
+  'settings.getOnboarding': Record<string, never>;
+  /** Save where the person is, or that they finished or skipped. Strict: exactly { done, step }. */
+  'settings.setOnboarding': OnboardingState;
   /** First paint of a run's text, for speed telemetry (P1.5-B5); main stamps the time. */
   'run.reportPaint': { runId: string };
   /**
@@ -299,6 +305,15 @@ export function onRoutineFired(bridge: MajarraBridge, listener: (fired: RoutineF
     const fired = readRoutineFired(payload);
     if (fired) listener(fired);
   });
+}
+
+/** Mirrors ONBOARDING_STEPS in packages/shared/src/settings.ts (P5-F2), in order. */
+export const ONBOARDING_STEPS = Object.freeze(['meet', 'engine', 'team', 'message'] as const);
+export type OnboardingStep = (typeof ONBOARDING_STEPS)[number];
+/** Same shape as OnboardingState in @majarra/shared. */
+export interface OnboardingState {
+  done: boolean;
+  step: OnboardingStep;
 }
 
 /** Mirrors packages/shared/src/audit.ts (P4-B3). */

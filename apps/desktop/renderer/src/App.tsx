@@ -27,6 +27,8 @@ import { RoomEditor, type RoomEditorDone } from './rooms/RoomEditor';
 import { useRooms } from './rooms/useRooms';
 import type { Speaker } from './rooms/RoomSky';
 import type { RoomChat } from './chat/ChatView';
+import { Onboarding } from './onboarding/Onboarding';
+import { useOnboarding } from './onboarding/useOnboarding';
 
 interface OpenChat {
   /** Bumped when the person opens another thread or a new chat, so the view starts fresh. */
@@ -39,6 +41,8 @@ interface OpenChat {
   bot?: { id: string; name: string };
   /** P2-F2: a room's thread, or a new chat in the room (its first prompt creates the thread with the roomId). */
   roomId?: string;
+  /** P5-F2: text the new composer starts with (the welcome's starter suggestion). */
+  draft?: string;
 }
 
 interface AppProps {
@@ -201,6 +205,14 @@ export function App({
     if (document.activeElement === document.body) document.querySelector<HTMLElement>('[data-bot-add]')?.focus();
   }, [liveBots]);
 
+  // P5-F2: the first-run welcome, once per profile (main keeps the state), reopened from the palette.
+  const onboarding = useOnboarding(bridge);
+  const finishOnboarding = (starter: string) => {
+    onboarding.finish();
+    setView('chat');
+    setChat((c) => ({ view: c.view + 1, threadId: null, focusComposer: true, draft: starter }));
+  };
+
   // P1-B5: today's ledger totals from main, live; the galaxy's numbers until main answers.
   const today = useTodayUsage(bridge, galaxy.today);
   // UX-4: the open thread's run, as ChatView derived it. One store for the app's life.
@@ -362,6 +374,7 @@ export function App({
             bot={chat.threadId ? undefined : chat.bot}
             room={openRoom}
             speakers={speakers}
+            initialDraft={chat.draft}
           />
         ) : (
           <section className="card empty" aria-labelledby="empty-title">
@@ -403,11 +416,26 @@ export function App({
             stopAll: onStopAll,
             ...(openMemory ? { openMemory } : {}),
             ...(openUsage ? { openUsage } : {}),
+            ...(bridge ? { showWelcome: onboarding.reopen } : {}),
             ...(liveBots ? { bots: { list: liveBots, newBot: () => openEditor(null), edit: openEditor, chat: chatWithBot } } : {}),
             ...(liveRooms && liveBots
               ? { rooms: { list: liveRooms, newRoom: () => openRoomEditor(null), edit: openRoomEditor, chat: chatInRoom } }
               : {}),
           })}
+        />
+      )}
+
+      {bridge && onboarding.open && (
+        <Onboarding
+          bridge={bridge}
+          step={onboarding.open}
+          onStep={onboarding.go}
+          onSkip={onboarding.finish}
+          onFinish={finishOnboarding}
+          bots={liveBots}
+          onRename={openEditor}
+          {...(openMemory ? { onOpenMemory: openMemory } : {})}
+          covered={memoryOpen || editor !== null}
         />
       )}
 

@@ -59,3 +59,11 @@ describe('rendererResponse', () => {
     expect(JSON.stringify(log.mock.calls)).not.toContain('permission denied');
   });
 });
+
+describe('rendererResponse in the UI language', () => {
+  it('serves the error page in the locale it is given', async () => {
+    const { loadErrorHtml } = await import('../src/load-failure.js');
+    const res = await rendererResponse(root(), LOAD_ERROR_URL, { log: vi.fn(), locale: () => 'en' });
+    expect(await res.text()).toBe(loadErrorHtml('en'));
+  });
+});

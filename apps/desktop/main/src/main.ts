@@ -58,7 +58,9 @@ import {
   rendererEntryExists,
   rendererResponse,
 } from './load-failure.js';
-import { openLocaleSettings } from './locale.js';
+import { openLocaleSettings, type LocaleSettings } from './locale.js';
+import { openOnboardingSettings } from './onboarding.js';
+import { startupStrings } from './startup-strings.js';
 import { createSafeStorageCipher } from './safe-storage-cipher.js';
 import { createStartupLogger, type Logger } from './log.js';
 import { openAppStore, seedStarterTeam, type AppStore } from './store.js';
@@ -85,8 +87,8 @@ function rendererDir(): string {
     : path.resolve(app.getAppPath(), '..', 'renderer', 'dist');
 }
 
-function serveRenderer(root: string, log: Logger): void {
-  protocol.handle(APP_SCHEME, (request) => rendererResponse(root, request.url, { log }));
+function serveRenderer(root: string, log: Logger, locale: LocaleSettings): void {
+  protocol.handle(APP_SCHEME, (request) => rendererResponse(root, request.url, { log, locale: () => uiLocale(locale) }));
 }
 
 function lockDownSessions(): void {
@@ -111,10 +113,16 @@ function isTrustedSender(event: IpcMainInvokeEvent): boolean {
   return frame !== null && frame.parent === null && isAllowedNavigation(frame.url);
 }
 
-const FALLBACK_TITLE = 'مجرة';
-const FALLBACK_MESSAGE = 'تعذّر تحميل واجهة مجرة. أغلق التطبيق وافتحه من جديد، وإذا تكرر الخطأ فأعد تثبيت مجرة.';
+/** The UI language for words main shows itself (dialogs, the error page); Arabic if it cannot tell. */
+function uiLocale(locale: LocaleSettings): 'ar' | 'en' {
+  try {
+    return locale.get();
+  } catch {
+    return 'ar';
+  }
+}
 
-async function createMainWindow(root: string, log: Logger): Promise<void> {
+async function createMainWindow(root: string, log: Logger, locale: LocaleSettings): Promise<void> {
   const win = new BrowserWindow(buildWindowOptions(path.join(app.getAppPath(), 'dist', 'preload.cjs')));
   win.once('ready-to-show', () => win.show());
 
@@ -130,7 +138,8 @@ async function createMainWindow(root: string, log: Logger): Promise<void> {
     log,
     showErrorPage,
     showFallback: () => {
-      dialog.showErrorBox(FALLBACK_TITLE, FALLBACK_MESSAGE);
+      const words = startupStrings(uiLocale(locale));
+      dialog.showErrorBox(words.title, words.uiFailed);
       app.quit();
     },
   });
@@ -168,14 +177,20 @@ if (!app.requestSingleInstanceLock()) {
     const redactor = createRedactor(() => secrets?.knownValues() ?? []);
     const log = createStartupLogger(() => app.getPath('logs'), undefined, redactor);
     const root = rendererDir();
+    // P5-F2: the first-run welcome's state, next to the language in settings.json.
+    const onboarding = openOnboardingSettings(app.getPath('userData'));
+    // D21: first run follows the Windows display language; the in-app switch is saved. Native
+    // dialogs and the load error page use it too (P1.5-F3 follow-up).
+    const locale = openLocaleSettings(app.getPath('userData'), () => app.getPreferredSystemLanguages());
     lockDownSessions();
-    serveRenderer(root, log);
+    serveRenderer(root, log, locale);
     let store: AppStore;
     try {
       store = openAppStore(app.getPath('userData'), { redactor });
     } catch {
       // Never start on an empty or half-migrated database: stop and say so.
-      dialog.showErrorBox('مجرة', 'تعذّر فتح قاعدة البيانات المحلية، لذا لن يعمل التطبيق الآن.');
+      const words = startupStrings(uiLocale(locale));
+      dialog.showErrorBox(words.title, words.databaseFailed);
       app.exit(1);
       return;
     }
@@ -183,8 +198,6 @@ if (!app.requestSingleInstanceLock()) {
     secrets = new SecretStore({ db: store.db, cipher: createSafeStorageCipher() });
     // P4-B3: append-only audit log of tool calls, decisions, stops, secret and team changes.
     const audit = new AuditLog({ db: store.db, redactor });
-    // D21: first run follows the Windows display language; the in-app switch is saved.
-    const locale = openLocaleSettings(app.getPath('userData'), () => app.getPreferredSystemLanguages());
     // P2-B6: a fresh database gets the starter team, named in the UI language. Once, ever.
     seedStarterTeam(store, locale.get(), log);
     // Shipped builds run the user's own Claude Code (P1-B6b); E2E builds keep the scripted
@@ -335,6 +348,7 @@ if (!app.requestSingleInstanceLock()) {
           orchestrator,
           detectEngine: () => detectInstalledClaude(),
           locale,
+          onboarding,
           // P1.5-Q1: a seeded slow paint path for the CI speed budget; E2E builds only.
           beforePaintReport: __MAJARRA_E2E__ ? createE2ePaintDelay(process.env, log) : undefined,
           // P0-B5: API keys under safeStorage; no channel reads a value back.
@@ -358,7 +372,7 @@ if (!app.requestSingleInstanceLock()) {
     );
     // Copy buttons: plain text through main, since the session denies clipboard permissions.
     registerClipboardHandler(ipcMain, (text) => clipboard.writeText(text), isTrustedSender);
-    await createMainWindow(root, log);
+    await createMainWindow(root, log, locale);
   });
 
   app.on('window-all-closed', () => app.quit());

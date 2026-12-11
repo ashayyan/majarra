@@ -8,7 +8,18 @@ import { filterCommands } from './fuzzy';
 import { BotTitle } from '../bots/BotTitle';
 
 export type PaletteGroup = 'actions' | 'bots' | 'rooms' | 'threads';
-export type PaletteIcon = 'new' | 'composer' | 'theme' | 'language' | 'stop' | 'thread' | 'memory' | 'usage' | 'planet' | 'constellation';
+export type PaletteIcon =
+  | 'new'
+  | 'composer'
+  | 'theme'
+  | 'language'
+  | 'stop'
+  | 'thread'
+  | 'memory'
+  | 'usage'
+  | 'planet'
+  | 'constellation'
+  | 'welcome';
 
 export interface PaletteCommand {
   id: string;
