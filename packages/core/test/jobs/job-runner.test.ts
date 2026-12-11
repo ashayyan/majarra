@@ -68,7 +68,7 @@ beforeEach(() => {
 });
 afterEach(() => db.close());
 
-function setup(engine: ScriptEngine, extra: { fetchStatus?: number; checks?: Record<string, () => Promise<{ ok: boolean; detail: string }>>; maxAttempts?: number } = {}) {
+function setup(engine: ScriptEngine, extra: { fetchStatus?: number; checks?: Record<string, (signal?: AbortSignal) => Promise<{ ok: boolean; detail: string }>>; maxAttempts?: number } = {}) {
   const orchestrator = new Orchestrator({ db, threads, engine, onEvent: () => undefined });
   const changes: Job[] = [];
   const runner = new JobRunner({
@@ -333,6 +333,59 @@ describe('JobRunner in the app (P11-F1)', () => {
     // Two more turns fit (0.05 + 0.05 + 0.05 >= 0.12 stops before the fourth).
     expect(runner.store.get(job.id)).toMatchObject({ status: 'blocked', block: { kind: 'cap' }, budgetUsd: 0.12, spentUsd: 0.15 });
     expect(() => runner.start({ threadId: '00000000-0000-4000-8000-00000000ffff', goal: 'x' })).toThrow(ThreadNotFoundError);
+  });
+});
+
+describe('JobRunner named checks (P11-B1)', () => {
+  it('a cancel stops a running check, and the step records nothing', async () => {
+    let checkStarted: () => void = () => undefined;
+    const started = new Promise<void>((r) => (checkStarted = r));
+    let aborted = false;
+    const engine = new ScriptEngine((prompt) =>
+      stepOf(prompt) === null
+        ? { text: fence('plan', [{ title: 'Run the tests', evidence: { kind: 'check', name: 'tests' } }]) }
+        : { text: `Tests written.${DONE}` },
+    );
+    const tests = (signal?: AbortSignal) =>
+      new Promise<{ ok: boolean; detail: string }>((resolve) => {
+        checkStarted();
+        signal?.addEventListener('abort', () => {
+          aborted = true;
+          resolve({ ok: false, detail: 'stopped' });
+        });
+      });
+    const { runner } = setup(engine, { checks: { tests } });
+    const job = runner.start({ threadId, goal: 'Make the tests pass' });
+    await started;
+    expect(runner.cancel(job.id)).toBe(true);
+    await runner.idle();
+    expect(aborted).toBe(true);
+    const end = runner.store.get(job.id);
+    expect(end?.status).toBe('cancelled');
+    expect(end?.items[0]).toMatchObject({ status: 'open', attempts: 0, lastFailure: null });
+  });
+
+  it('suspend() on quit stops a running check without failing the step', async () => {
+    let checkStarted: () => void = () => undefined;
+    const started = new Promise<void>((r) => (checkStarted = r));
+    const engine = new ScriptEngine((prompt) =>
+      stepOf(prompt) === null
+        ? { text: fence('plan', [{ title: 'Build it', evidence: { kind: 'check', name: 'build' } }]) }
+        : { text: `Built.${DONE}` },
+    );
+    const build = (signal?: AbortSignal) =>
+      new Promise<{ ok: boolean; detail: string }>((resolve) => {
+        checkStarted();
+        signal?.addEventListener('abort', () => resolve({ ok: false, detail: 'stopped' }));
+      });
+    const { runner } = setup(engine, { checks: { build } });
+    const job = runner.start({ threadId, goal: 'Build the site' });
+    await started;
+    runner.suspend();
+    await runner.idle();
+    const end = runner.store.get(job.id);
+    expect(end?.status).toBe('running');
+    expect(end?.items[0]).toMatchObject({ status: 'open', attempts: 0 });
   });
 });
 

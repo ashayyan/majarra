@@ -58,6 +58,8 @@ export class JobRunner {
   readonly #sleep: (ms: number) => Promise<void>;
   readonly #onChange: JobRunnerOptions['onChange'];
   readonly #loops = new Map<string, Promise<void>>();
+  /** The running evidence check per job, stopped when the job is cancelled or the app quits. */
+  readonly #checks = new Map<string, AbortController>();
   #suspended = false;
 
   constructor(options: JobRunnerOptions) {
@@ -112,6 +114,7 @@ export class JobRunner {
     if (!job || !['planning', 'running', 'blocked'].includes(job.status)) return false;
     this.#store.finish(jobId, 'cancelled');
     this.#orchestrator.cancelThread(job.threadId);
+    this.#checks.get(jobId)?.abort();
     this.#changed(jobId);
     return true;
   }
@@ -132,6 +135,7 @@ export class JobRunner {
    */
   suspend(): void {
     this.#suspended = true;
+    for (const check of this.#checks.values()) check.abort();
   }
 
   /** Settles once no job loop is running (tests, app quit). */
@@ -206,7 +210,16 @@ export class JobRunner {
     const signal = turn.outcome === 'done' ? readSignal(turn.reply) : null;
     if (signal?.kind === 'blocked') return this.#block(job, { ...signal.block, position: item.position });
     // The evidence decides, whatever the bot said: a done step without the marker still counts.
-    const result = await this.#checker.check(item.evidence);
+    const controller = new AbortController();
+    this.#checks.set(job.id, controller);
+    let result;
+    try {
+      result = await this.#checker.check(item.evidence, { signal: controller.signal });
+    } finally {
+      this.#checks.delete(job.id);
+    }
+    // Cancelled or quitting while the check ran (a test run can take minutes): record nothing.
+    if (this.#suspended || this.#store.get(job.id)?.status !== 'running') return;
     if (result.ok) {
       this.#store.itemPassed(job.id, item.position, result.detail);
       this.#changed(job.id);

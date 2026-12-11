@@ -8,7 +8,8 @@ export interface EvidenceResult {
   readonly detail: string;
 }
 
-export type NamedCheck = () => Promise<EvidenceResult>;
+/** A check the app registers by name; `signal` aborts when the job is cancelled. */
+export type NamedCheck = (signal?: AbortSignal) => Promise<EvidenceResult>;
 
 export interface EvidenceCheckerOptions {
   /** Folders a file check may look in; a relative path is read from the first. */
@@ -36,13 +37,13 @@ export class EvidenceChecker {
     return Object.keys(this.#options.checks ?? {}).sort();
   }
 
-  async check(evidence: Evidence): Promise<EvidenceResult> {
+  async check(evidence: Evidence, options: { readonly signal?: AbortSignal } = {}): Promise<EvidenceResult> {
     try {
       if (evidence.kind === 'file') return await this.#file(evidence.path);
       if (evidence.kind === 'url') return await this.#url(evidence.url);
       const named = this.#options.checks?.[evidence.name];
       if (!named) return { ok: false, detail: `no check named "${evidence.name}" is set up` };
-      const result = await named();
+      const result = await named(options.signal);
       return { ok: result.ok, detail: short(result.detail) };
     } catch (error) {
       return { ok: false, detail: short(`the check failed: ${error instanceof Error ? error.message : String(error)}`) };
