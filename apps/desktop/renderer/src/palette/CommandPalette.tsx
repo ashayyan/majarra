@@ -5,9 +5,10 @@ import { fillTemplate } from '../galaxy/model';
 import { PALETTE_KEYS, type Shortcut } from '../keymap/keymap';
 import { SaduBand, Suhail } from '../sprites';
 import { filterCommands } from './fuzzy';
+import { BotTitle } from '../bots/BotTitle';
 
-export type PaletteGroup = 'actions' | 'threads';
-export type PaletteIcon = 'new' | 'composer' | 'theme' | 'language' | 'stop' | 'thread' | 'memory' | 'usage';
+export type PaletteGroup = 'actions' | 'bots' | 'threads';
+export type PaletteIcon = 'new' | 'composer' | 'theme' | 'language' | 'stop' | 'thread' | 'memory' | 'usage' | 'planet';
 
 export interface PaletteCommand {
   id: string;
@@ -20,11 +21,14 @@ export interface PaletteCommand {
   shortcut?: Shortcut | null;
   /** The kill switch wears ember. */
   tone?: 'ember';
+  /** P2-F2: a bot's row. The label is template + name; the name shows isolated, the icon in its planet colour. */
+  bot?: { name: string; template: string; avatar: string };
   run: () => void;
 }
 
 const GROUPS: readonly { group: PaletteGroup; title: MessageKey }[] = [
   { group: 'actions', title: 'paletteActions' },
+  { group: 'bots', title: 'botsNav' },
   { group: 'threads', title: 'threadsNav' },
 ];
 
@@ -203,8 +207,16 @@ function Option({ id, command, selected, onPoint, onPick }: OptionProps) {
       onMouseDown={(e) => e.preventDefault()}
       onClick={onPick}
     >
-      <span className="palette-icon" data-icon={command.icon} aria-hidden="true" />
-      <span className="palette-label">{command.group === 'threads' ? <bdi>{command.label}</bdi> : command.label}</span>
+      <span className="palette-icon" data-icon={command.icon} data-planet={command.bot?.avatar} aria-hidden="true" />
+      <span className="palette-label">
+        {command.bot ? (
+          <BotTitle template={command.bot.template} name={command.bot.name} />
+        ) : command.group === 'threads' ? (
+          <bdi>{command.label}</bdi>
+        ) : (
+          command.label
+        )}
+      </span>
       {command.shortcut && <Keys keys={command.shortcut.keys} />}
     </li>
   );

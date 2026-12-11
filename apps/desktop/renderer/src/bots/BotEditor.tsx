@@ -1,0 +1,694 @@
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import {
+  APPROVAL_LEVELS,
+  BOT_AVATARS,
+  BOT_NAME_MAX,
+  BOT_ROLE_PROMPT_MAX,
+  MAX_BOTS,
+  type ApprovalLevel,
+  type BotAvatar,
+  type BotSummary,
+  type MajarraBridge,
+} from '../bridge';
+import { fillTemplate } from '../galaxy/model';
+import { LOCALE_DIR, useLocale, useT, type MessageKey } from '../i18n';
+import { SHORTCUTS } from '../keymap/keymap';
+import { Keys } from '../palette/CommandPalette';
+import { Planet, Starfield, Suhail, useReducedMotion } from '../sprites';
+import { SuhailNote } from '../states/SuhailNote';
+import { createBot, deleteBot, updateBot } from './api';
+import { BotTitle } from './BotTitle';
+import {
+  createPayload,
+  draftFor,
+  draftProblems,
+  MODEL_CHOICES,
+  patchFor,
+  type BotDraft,
+  type DraftProblem,
+  type ModelChoice,
+  type ToneChoice,
+} from './draft';
+
+export const PLANET_NAME: Readonly<Record<BotAvatar, MessageKey>> = {
+  sky: 'planetSky',
+  oasis: 'planetOasis',
+  rose: 'planetRose',
+  gold: 'planetGold',
+  ember: 'planetEmber',
+};
+
+const MODEL_LABEL: Readonly<Record<ModelChoice, MessageKey>> = {
+  default: 'modelDefault',
+  opus: 'modelOpus',
+  sonnet: 'modelSonnet',
+  haiku: 'modelHaiku',
+  other: 'modelOther',
+};
+
+const APPROVAL: Readonly<Record<ApprovalLevel, { label: MessageKey; hint: MessageKey }>> = {
+  ask_always: { label: 'approvalAskAlways', hint: 'approvalAskAlwaysHint' },
+  ask_risky: { label: 'approvalAskRisky', hint: 'approvalAskRiskyHint' },
+  just_do_it: { label: 'approvalJustDo', hint: 'approvalJustDoHint' },
+};
+
+const TONES: readonly { value: ToneChoice; label: MessageKey }[] = [
+  { value: 'default', label: 'toneDefault' },
+  { value: 'fusha', label: 'toneFusha' },
+  { value: 'khaleeji', label: 'toneKhaleeji' },
+  { value: 'brief', label: 'toneBrief' },
+];
+
+const PROBLEM_TEXT: Readonly<Record<DraftProblem, MessageKey>> = {
+  nameBlank: 'botNameBlank',
+  nameUnsafe: 'botNameUnsafe',
+  modelInvalid: 'botModelInvalid',
+  budgetInvalid: 'botBudgetInvalid',
+};
+
+/** Elements Tab can reach inside the sheet, in document order. */
+const TABBABLE = 'button:not([disabled]), textarea:not([disabled]), input:not([disabled]), [tabindex]';
+
+/** The first planet colour no live bot wears yet; with every colour taken, the next in order. */
+export function freePlanet(bots: readonly BotSummary[]): BotAvatar {
+  const used = new Set(bots.map((b) => b.avatar));
+  return BOT_AVATARS.find((a) => !used.has(a)) ?? BOT_AVATARS[bots.length % BOT_AVATARS.length] ?? 'sky';
+}
+
+export type BotEditorDone =
+  | { kind: 'created'; bot: BotSummary }
+  | { kind: 'saved'; bot: BotSummary }
+  | { kind: 'deleted'; bot: BotSummary; archived: boolean }
+  /** The bot was deleted elsewhere: the owner re-reads the list. */
+  | { kind: 'gone' };
+
+interface BotEditorProps {
+  bridge: MajarraBridge;
+  /** null: a new bot. */
+  bot: BotSummary | null;
+  /** Live bots now, for the count and the first free planet. */
+  bots: readonly BotSummary[];
+  /** Something changed in main; the owner refreshes the rail. The sheet closes for every kind. */
+  onDone: (done: BotEditorDone) => void;
+  /** Asks the owner to unmount the sheet. Focus is already back on the opener (or the rail) by then. */
+  onClose: () => void;
+  /** Edit mode: start a new chat with this bot (the sheet closes first). */
+  onNewChat?: (bot: BotSummary) => void;
+}
+
+/**
+ * Bot editor (P2-F2): name a planet in your sky. A modal sheet from the inline-start side, the
+ * same one the memory panel uses, with the planet you are naming on top. Create, edit, delete
+ * (a bot with chats is archived: they stay, it leaves its rooms). Mount it only while open: it
+ * remembers what had focus and gives it back on close.
+ */
+export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat }: BotEditorProps) {
+  const t = useT();
+  const locale = useLocale();
+  const still = useReducedMotion();
+  const ids = {
+    title: useId(),
+    name: useId(),
+    nameHint: useId(),
+    nameCount: useId(),
+    nameError: useId(),
+    avatar: useId(),
+    avatarHint: useId(),
+    role: useId(),
+    roleHint: useId(),
+    roleCount: useId(),
+    modelOther: useId(),
+    modelError: useId(),
+    budget: useId(),
+    budgetHint: useId(),
+    budgetError: useId(),
+    warning: useId(),
+    full: useId(),
+    confirm: useId(),
+  };
+  const sheet = useRef<HTMLDivElement>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  const focusNext = useRef<string | null>(null);
+
+  const [draft, setDraft] = useState<BotDraft>(() => draftFor(bot, freePlanet(bots)));
+  /** Show field problems only once the person tried to save. */
+  const [tried, setTried] = useState(false);
+  /** The name main refused as taken (BOT_NAME_TAKEN), until the name changes. */
+  const [takenName, setTakenName] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<MessageKey | null>(null);
+  const [confirming, setConfirming] = useState(false);
+
+  const creating = bot === null;
+  const full = creating && bots.length >= MAX_BOTS;
+  const problems = draftProblems(draft);
+  const nameProblem = tried ? problems.name : undefined;
+  const nameTaken = takenName !== null && takenName === draft.name.trim();
+  const nameError = nameProblem ? t(PROBLEM_TEXT[nameProblem]) : nameTaken ? fillTemplate(t('botNameTaken'), { name: takenName }) : null;
+  const modelError = tried && problems.model ? t(PROBLEM_TEXT[problems.model]) : null;
+  const budgetError = tried && problems.budget ? t(PROBLEM_TEXT[problems.budget]) : null;
+
+  useLayoutEffect(() => {
+    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    focusNext.current = 'name';
+  }, []);
+
+  // Move focus where the last action asked, once the element is on screen.
+  useEffect(() => {
+    const key = focusNext.current;
+    if (!key) return;
+    const target = sheet.current?.querySelector<HTMLElement>(`[data-focus="${CSS.escape(key)}"]`);
+    if (!target) return;
+    focusNext.current = null;
+    target.focus();
+  });
+
+  const set = <K extends keyof BotDraft>(key: K, value: BotDraft[K]) => {
+    setDraft((d) => ({ ...d, [key]: value }));
+    setNote(null);
+  };
+
+  /** Back to the opener; if it left the page (or is about to: the bot is gone), to the rail's New bot. */
+  const close = (openerGone = false) => {
+    const back =
+      !openerGone && opener.current?.isConnected
+        ? opener.current
+        : document.querySelector<HTMLElement>('[data-bot-add]');
+    back?.focus();
+    onClose();
+  };
+  const finish = (done: BotEditorDone) => {
+    // A deleted bot's row leaves the rail with it.
+    const gone = done.kind === 'deleted' || done.kind === 'gone';
+    close(gone && opener.current?.closest('.orbit-bot') !== null);
+    onDone(done);
+  };
+
+  const save = async () => {
+    if (busy || full) return;
+    setTried(true);
+    setNote(null);
+    const first = (['name', 'model', 'budget'] as const).find((f) => problems[f]);
+    if (first) {
+      focusNext.current = first === 'model' ? 'model-other' : first;
+      // Re-render so the focus effect runs even when nothing else changed.
+      setDraft((d) => ({ ...d }));
+      return;
+    }
+    if (bot) {
+      const patch = patchFor(bot, draft);
+      if (!patch) return close();
+      setBusy(true);
+      const result = await updateBot(bridge, { botId: bot.id, ...patch });
+      setBusy(false);
+      if (result.ok) return finish({ kind: 'saved', bot: result.value });
+      return failed(result.code);
+    }
+    setBusy(true);
+    const result = await createBot(bridge, createPayload(draft));
+    setBusy(false);
+    if (result.ok) return finish({ kind: 'created', bot: result.value });
+    failed(result.code);
+  };
+
+  const failed = (code: string) => {
+    if (code === 'BOT_NAME_TAKEN') {
+      setTakenName(draft.name.trim());
+      focusNext.current = 'name';
+      setDraft((d) => ({ ...d }));
+    } else if (code === 'NOT_FOUND') {
+      finish({ kind: 'gone' });
+    } else if (code === 'BOT_LIMIT') {
+      setNote('botsFull');
+    } else {
+      setNote('botSaveError');
+    }
+  };
+
+  const remove = async () => {
+    if (!bot || busy) return;
+    setBusy(true);
+    const result = await deleteBot(bridge, bot.id);
+    setBusy(false);
+    if (result.ok) return finish({ kind: 'deleted', bot, archived: result.value.archived });
+    if (result.code === 'NOT_FOUND') return finish({ kind: 'gone' });
+    setConfirming(false);
+    setNote('botDeleteError');
+    focusNext.current = 'delete';
+  };
+
+  const onSheetKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.nativeEvent.isComposing) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      if (confirming) {
+        setConfirming(false);
+        focusNext.current = 'delete';
+      } else close();
+    } else if (e.key === 'Tab') {
+      // Modal: Tab and Shift+Tab wrap inside the sheet.
+      const stops = Array.from(sheet.current?.querySelectorAll<HTMLElement>(TABBABLE) ?? []).filter(
+        (el) => el.tabIndex >= 0,
+      );
+      const first = stops[0];
+      const last = stops.at(-1);
+      if (!first || !last) return;
+      if (e.shiftKey && (document.activeElement === first || !sheet.current?.contains(document.activeElement))) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    }
+  };
+
+  // Planet picker: a radio group with roving focus; arrows follow the reading direction.
+  const onPlanetKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    const rtl = LOCALE_DIR[locale] === 'rtl';
+    const at = BOT_AVATARS.indexOf(draft.avatar);
+    const n = BOT_AVATARS.length;
+    const to: Record<string, number> = {
+      [rtl ? 'ArrowLeft' : 'ArrowRight']: (at + 1) % n,
+      ArrowDown: (at + 1) % n,
+      [rtl ? 'ArrowRight' : 'ArrowLeft']: (at - 1 + n) % n,
+      ArrowUp: (at - 1 + n) % n,
+      Home: 0,
+      End: n - 1,
+    };
+    const index = to[e.key];
+    const next = index === undefined ? undefined : BOT_AVATARS[index];
+    if (next === undefined) return;
+    e.preventDefault();
+    set('avatar', next);
+    focusNext.current = `planet:${next}`;
+  };
+
+  const shownName = draft.name.trim();
+  const count = fillTemplate(t('botsCountLabel'), { count: String(bots.length), max: String(MAX_BOTS) });
+  const describe = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(' ') || undefined;
+
+  return createPortal(
+    <div className="memory-layer bot-layer">
+      <div className="memory-backdrop" data-testid="bot-backdrop" onClick={() => close()} />
+      <div
+        ref={sheet}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={ids.title}
+        className="memory-sheet bot-sheet"
+        data-motion={still ? 'still' : 'step'}
+        onKeyDown={onSheetKey}
+      >
+        <header className="memory-head">
+          <Suhail scale={3} className="memory-suhail" />
+          <h2 id={ids.title} className="memory-title">
+            {creating ? t('botEditorNew') : <BotTitle template={t('botEditorEdit')} name={bot.name} />}
+          </h2>
+          <button
+            type="button"
+            className="btn btn-ghost btn-small memory-close"
+            aria-keyshortcuts={SHORTCUTS.cancelRun.aria}
+            onClick={() => close()}
+          >
+            {t('memoryClose')}
+            <span aria-hidden="true">
+              <Keys keys={SHORTCUTS.cancelRun.keys} />
+            </span>
+          </button>
+        </header>
+
+        <form
+          className="bot-form"
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault();
+            void save();
+          }}
+        >
+          <div className="bot-body">
+            {/* The planet being named, in its own patch of sky: the one picture that changes as you type. */}
+            <div className="bot-hero">
+              <Starfield scale={2} className="bot-hero-stars" />
+              <span className="bot-hero-sun" aria-hidden="true">
+                <Suhail scale={2} reducedMotion />
+              </span>
+              <span className="bot-hero-path" aria-hidden="true" />
+              <span key={draft.avatar} className="bot-hero-planet" data-motion={still ? 'still' : 'step'} aria-hidden="true">
+                <Planet color={draft.avatar} scale={4} reducedMotion />
+              </span>
+              <span className="bot-hero-name" dir="auto" aria-hidden="true" data-empty={shownName === '' || undefined}>
+                {shownName === '' ? t('botPreviewUnnamed') : shownName}
+              </span>
+            </div>
+            <p className="bot-count num-small">{count}</p>
+
+            {full && (
+              <div id={ids.full}>
+                <SuhailNote>
+                  <p className="suhail-note-text">{t('botsFull')}</p>
+                </SuhailNote>
+              </div>
+            )}
+
+            <div className="bot-field">
+              <label htmlFor={ids.name} className="field-label">
+                {t('botNameLabel')}
+              </label>
+              <input
+                id={ids.name}
+                className="bot-input bot-input--name"
+                dir="auto"
+                autoComplete="off"
+                spellCheck={false}
+                maxLength={BOT_NAME_MAX}
+                value={draft.name}
+                data-focus="name"
+                aria-invalid={nameError !== null || undefined}
+                aria-describedby={describe(nameError !== null && ids.nameError, ids.nameHint, ids.nameCount)}
+                onChange={(e) => set('name', e.target.value)}
+              />
+              {nameError !== null && (
+                <p id={ids.nameError} className="field-error">
+                  {nameError}
+                </p>
+              )}
+              <div className="bot-field-row">
+                <p id={ids.nameHint} className="field-hint">
+                  {t('botNameHint')}
+                </p>
+                <span id={ids.nameCount} className="field-count num-small" dir="ltr">
+                  {fillTemplate(t('fieldCount'), { count: String(draft.name.length), max: String(BOT_NAME_MAX) })}
+                </span>
+              </div>
+            </div>
+
+            <div className="bot-field">
+              <span id={ids.avatar} className="field-label">
+                {t('botAvatarLabel')}
+              </span>
+              <div
+                role="radiogroup"
+                aria-labelledby={ids.avatar}
+                aria-describedby={ids.avatarHint}
+                className="planet-picker"
+                onKeyDown={onPlanetKey}
+              >
+                {BOT_AVATARS.map((avatar) => {
+                  const checked = draft.avatar === avatar;
+                  return (
+                    <button
+                      key={avatar}
+                      type="button"
+                      role="radio"
+                      aria-checked={checked}
+                      tabIndex={checked ? 0 : -1}
+                      className="planet-choice"
+                      data-focus={`planet:${avatar}`}
+                      onClick={() => set('avatar', avatar)}
+                    >
+                      <Planet color={avatar} scale={2} reducedMotion />
+                      <span className="planet-choice-name">{t(PLANET_NAME[avatar])}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              <p id={ids.avatarHint} className="field-hint">
+                {t('botAvatarHint')}
+              </p>
+            </div>
+
+            <div className="bot-field">
+              <label htmlFor={ids.role} className="field-label">
+                {t('botRoleLabel')}
+              </label>
+              <textarea
+                id={ids.role}
+                className="memory-input bot-role"
+                dir="auto"
+                rows={4}
+                maxLength={BOT_ROLE_PROMPT_MAX}
+                value={draft.rolePrompt}
+                data-focus="role"
+                aria-describedby={describe(ids.roleHint, ids.roleCount)}
+                onChange={(e) => set('rolePrompt', e.target.value)}
+              />
+              <div className="bot-field-row">
+                <p id={ids.roleHint} className="field-hint">
+                  {t('botRoleHint')}
+                </p>
+                <span id={ids.roleCount} className="field-count num-small" dir="ltr">
+                  {fillTemplate(t('fieldCount'), {
+                    count: String(draft.rolePrompt.length),
+                    max: String(BOT_ROLE_PROMPT_MAX),
+                  })}
+                </span>
+              </div>
+            </div>
+
+            <fieldset className="bot-field bot-choices">
+              <legend className="field-label">{t('botModelLabel')}</legend>
+              <p className="field-hint">{t('botModelHint')}</p>
+              <div className="chip-row">
+                {MODEL_CHOICES.map((choice) => (
+                  <Choice
+                    key={choice}
+                    name={`${ids.title}-model`}
+                    checked={draft.model === choice}
+                    onChange={() => set('model', choice)}
+                    lang={choice === 'default' || choice === 'other' ? undefined : 'en'}
+                  >
+                    {t(MODEL_LABEL[choice])}
+                  </Choice>
+                ))}
+              </div>
+              {draft.model === 'other' && (
+                <div className="bot-subfield">
+                  <label htmlFor={ids.modelOther} className="field-label">
+                    {t('botModelOtherLabel')}
+                  </label>
+                  <input
+                    id={ids.modelOther}
+                    className="bot-input"
+                    dir="ltr"
+                    lang="en"
+                    autoComplete="off"
+                    spellCheck={false}
+                    maxLength={100}
+                    value={draft.modelOther}
+                    data-focus="model-other"
+                    aria-invalid={modelError !== null || undefined}
+                    aria-describedby={modelError !== null ? ids.modelError : undefined}
+                    onChange={(e) => set('modelOther', e.target.value)}
+                  />
+                  {modelError !== null && (
+                    <p id={ids.modelError} className="field-error">
+                      {modelError}
+                    </p>
+                  )}
+                </div>
+              )}
+            </fieldset>
+
+            {/* Stored now and resolved per thread; the policy engine enforces it in P4-B2. */}
+            <fieldset className="bot-field bot-choices">
+              <legend className="field-label">{t('botApprovalLabel')}</legend>
+              <div className="approval-choices">
+                {APPROVAL_LEVELS.map((level) => (
+                  <label key={level} className="approval-choice" data-level={level}>
+                    <input
+                      type="radio"
+                      name={`${ids.title}-approval`}
+                      checked={draft.approvalLevel === level}
+                      onChange={() => set('approvalLevel', level)}
+                      aria-describedby={level === 'just_do_it' && draft.approvalLevel === level ? ids.warning : undefined}
+                    />
+                    <span className="approval-choice-text">
+                      <span className="approval-choice-label">{t(APPROVAL[level].label)}</span>
+                      <span className="approval-choice-hint">{t(APPROVAL[level].hint)}</span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+              {draft.approvalLevel === 'just_do_it' && (
+                <p id={ids.warning} className="bot-warning">
+                  {t('botJustDoWarning')}
+                </p>
+              )}
+            </fieldset>
+
+            <fieldset className="bot-field bot-choices">
+              <legend className="field-label">{t('botBudgetLabel')}</legend>
+              <div className="chip-row">
+                <Choice name={`${ids.title}-budget`} checked={draft.noCap} onChange={() => set('noCap', true)}>
+                  {t('botBudgetNoCap')}
+                </Choice>
+                <Choice
+                  name={`${ids.title}-budget`}
+                  checked={!draft.noCap}
+                  onChange={() => {
+                    set('noCap', false);
+                    focusNext.current = 'budget';
+                  }}
+                >
+                  {t('botBudgetCap')}
+                </Choice>
+              </div>
+              {!draft.noCap && (
+                <div className="bot-subfield bot-budget">
+                  <label htmlFor={ids.budget} className="field-label">
+                    {t('botBudgetAmount')}
+                  </label>
+                  <div className="bot-budget-row" dir="ltr">
+                    <span className="bot-budget-unit" aria-hidden="true">
+                      $
+                    </span>
+                    <input
+                      id={ids.budget}
+                      className="bot-input bot-input--money num-small"
+                      inputMode="decimal"
+                      autoComplete="off"
+                      value={draft.budget}
+                      data-focus="budget"
+                      aria-invalid={budgetError !== null || undefined}
+                      aria-describedby={describe(budgetError !== null && ids.budgetError, ids.budgetHint)}
+                      onChange={(e) => set('budget', e.target.value)}
+                    />
+                  </div>
+                  <p id={ids.budgetHint} className="field-hint">
+                    {t('botBudgetHint')}
+                  </p>
+                  {budgetError !== null && (
+                    <p id={ids.budgetError} className="field-error">
+                      {budgetError}
+                    </p>
+                  )}
+                </div>
+              )}
+            </fieldset>
+
+            <fieldset className="bot-field bot-choices">
+              <legend className="field-label">{t('botToneLabel')}</legend>
+              <div className="chip-row">
+                {TONES.map(({ value, label }) => (
+                  <Choice
+                    key={value}
+                    name={`${ids.title}-tone`}
+                    checked={draft.tone === value}
+                    onChange={() => set('tone', value)}
+                  >
+                    {t(label)}
+                  </Choice>
+                ))}
+              </div>
+            </fieldset>
+
+            {note && (
+              <SuhailNote>
+                <p className="suhail-note-text">{t(note)}</p>
+              </SuhailNote>
+            )}
+          </div>
+
+          <footer className="memory-foot bot-foot">
+            {confirming && bot ? (
+              <div className="fact-forget bot-confirm" role="group" aria-labelledby={ids.confirm}>
+                <p id={ids.confirm} className="fact-forget-title">
+                  <BotTitle template={t('botDeleteTitle')} name={bot.name} />
+                </p>
+                <p className="fact-forget-body">{t('botDeleteBody')}</p>
+                <div className="fact-actions">
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-small"
+                    data-focus="keep"
+                    onClick={() => {
+                      setConfirming(false);
+                      focusNext.current = 'delete';
+                    }}
+                  >
+                    {t('botDeleteKeep')}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ember btn-small"
+                    aria-disabled={busy || undefined}
+                    onClick={() => void remove()}
+                  >
+                    {t('botDeleteConfirm')}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="bot-actions">
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  aria-disabled={busy || full || undefined}
+                  aria-describedby={full ? ids.full : undefined}
+                >
+                  {creating ? t('botCreate') : t('botSave')}
+                </button>
+                <button type="button" className="btn btn-ghost" onClick={() => close()}>
+                  {t('botCancel')}
+                </button>
+                {bot && (
+                  <span className="bot-actions-more">
+                    {onNewChat && (
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-small"
+                        onClick={() => {
+                          onClose();
+                          onNewChat(bot);
+                        }}
+                      >
+                        <BotTitle template={t('botChatWith')} name={bot.name} />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-small bot-delete"
+                      data-focus="delete"
+                      onClick={() => {
+                        setNote(null);
+                        setConfirming(true);
+                        focusNext.current = 'keep';
+                      }}
+                    >
+                      {t('botDelete')}
+                    </button>
+                  </span>
+                )}
+              </div>
+            )}
+          </footer>
+        </form>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+function Choice({
+  name,
+  checked,
+  onChange,
+  lang,
+  children,
+}: {
+  name: string;
+  checked: boolean;
+  onChange: () => void;
+  lang?: string | undefined;
+  children: ReactNode;
+}) {
+  return (
+    <label className="chip" {...(lang ? { lang } : {})}>
+      <input type="radio" name={name} checked={checked} onChange={onChange} />
+      <span>{children}</span>
+    </label>
+  );
+}

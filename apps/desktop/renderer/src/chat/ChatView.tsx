@@ -49,6 +49,7 @@ import { Suhail } from '../sprites';
 import { Skeleton } from '../states/Skeleton';
 import { SuhailNote } from '../states/SuhailNote';
 import { ChatEmpty } from './ChatEmpty';
+import { BotTitle } from '../bots/BotTitle';
 import { ReplyChips } from './ReplyChips';
 import { ToolRow, type ToolStatus } from './ToolRow';
 import { createToolDetails, type ToolDetails } from './toolDetails';
@@ -144,6 +145,8 @@ interface ChatViewProps {
    * step changes, never for streamed text.
    */
   onRunSnapshot?: ((snapshot: RunPanelSnapshot) => void) | undefined;
+  /** P2-F2: a new chat with this bot. The first prompt creates the thread with its botId. */
+  bot?: { id: string; name: string } | undefined;
 }
 
 /**
@@ -151,7 +154,16 @@ interface ChatViewProps {
  * reply streams in on run.event. Only the start and end of a reply are announced (status
  * line), never each delta, so screen readers are not flooded.
  */
-export function ChatView({ bridge, threadId, title, onThreadCreated, onActivity, onNewChat, onRunSnapshot }: ChatViewProps) {
+export function ChatView({
+  bridge,
+  threadId,
+  title,
+  onThreadCreated,
+  onActivity,
+  onNewChat,
+  onRunSnapshot,
+  bot,
+}: ChatViewProps) {
   const t = useT();
   const headingId = useId();
   const [state, dispatch] = useReducer(chatReducer, threadId, initialChat);
@@ -368,7 +380,7 @@ export function ChatView({ bridge, threadId, title, onThreadCreated, onActivity,
     };
     let id = state.threadId;
     if (!id) {
-      const created = await createThread(bridge, text);
+      const created = await createThread(bridge, text, bot?.id);
       if (!created.ok) return giveBack(created.code);
       id = created.threadId;
       threadRef.current = id;
@@ -379,7 +391,7 @@ export function ChatView({ bridge, threadId, title, onThreadCreated, onActivity,
     }
     const sent = await sendPrompt(bridge, id, text);
     if (!sent.ok) giveBack(sent.code, sent.budget);
-  }, [bridge, canSend, draft, state.threadId, onThreadCreated, logToEnd]);
+  }, [bridge, canSend, draft, state.threadId, onThreadCreated, logToEnd, bot?.id]);
 
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -521,7 +533,11 @@ export function ChatView({ bridge, threadId, title, onThreadCreated, onActivity,
     <section className="card chat" aria-labelledby={headingId} aria-busy={state.load === 'loading' || running}>
       <header className="chat-head">
         <h2 id={headingId} className="title chat-title">
-          <bdi>{heading}</bdi>
+          {bot && heading === t('chatNew') ? (
+            <BotTitle template={t('botChatWith')} name={bot.name} />
+          ) : (
+            <bdi>{heading}</bdi>
+          )}
         </h2>
         {threadId && onNewChat && (
           <button type="button" className="btn btn-ghost" onClick={onNewChat}>

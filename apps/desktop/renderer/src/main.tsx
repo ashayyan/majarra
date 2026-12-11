@@ -14,6 +14,7 @@ import './styles/states.css';
 import './styles/runpanel.css';
 import './styles/memory.css';
 import './styles/usage.css';
+import './styles/bots.css';
 import { App } from './App';
 import { LocaleRoot } from './i18n';
 import { getBridge, initialLocale, type MajarraBridge } from './bridge';
@@ -52,6 +53,9 @@ async function resolveBridge(): Promise<{ bridge: MajarraBridge | null; galaxy?:
         ...(step > 0 ? { stepMs: step } : {}),
         ...(slow ? { delayMs: { [slow === 'list' ? 'thread.list' : 'thread.get']: 60_000 } } : {}),
         ...(fail === 'thread.get' || fail === 'thread.list' ? { fail: { [fail]: 'INTERNAL' } } : {}),
+        // P2-F2: ?bots=none starts with no bots, ?bots=full with MAX_BOTS (the editor's limit).
+        ...(search.get('bots') === 'none' ? { bots: [] } : {}),
+        ...(search.get('bots') === 'full' ? { bots: mock.FULL_SKY_BOTS } : {}),
         // ?engine=missing shows the connect card (Claude Code not installed).
         ...(search.get('engine') === 'missing' ? { detect: { state: 'not_installed' as const } } : {}),
         // ?galaxy=empty: the header reads usage.today too, so it answers zeros there.

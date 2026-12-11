@@ -1,0 +1,316 @@
+import { describe, expect, it, vi } from 'vitest';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
+import { I18nProvider, type Locale } from '../src/i18n';
+import { BotEditor, type BotEditorDone } from '../src/bots/BotEditor';
+import { createMockBridge, FULL_SKY_BOTS, SAMPLE_BOTS, type MockBridgeOptions } from '../src/mockBridge';
+import type { BotSummary, BridgeChannel, MajarraBridge } from '../src/bridge';
+
+function must<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error('missing test value');
+  return value;
+}
+
+const GENERAL = must(SAMPLE_BOTS[0]);
+const RESEARCHER = must(SAMPLE_BOTS[1]);
+
+function Harness(props: {
+  bridge: MajarraBridge;
+  bot: BotSummary | null;
+  bots: readonly BotSummary[];
+  locale: Locale;
+  onDone: (done: BotEditorDone) => void;
+  onNewChat: (bot: BotSummary) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <I18nProvider locale={props.locale}>
+      <button type="button" onClick={() => setOpen(true)}>
+        opener
+      </button>
+      {open && (
+        <BotEditor
+          bridge={props.bridge}
+          bot={props.bot}
+          bots={props.bots}
+          onDone={props.onDone}
+          onClose={() => setOpen(false)}
+          onNewChat={props.onNewChat}
+        />
+      )}
+    </I18nProvider>
+  );
+}
+
+async function openEditor(
+  opts: { bot?: BotSummary | null; bots?: readonly BotSummary[]; locale?: Locale; mock?: MockBridgeOptions } = {},
+) {
+  const bots = opts.bots ?? SAMPLE_BOTS;
+  const mock = createMockBridge({ bots, ...opts.mock });
+  const invoke = vi.fn((channel: BridgeChannel, payload: unknown) => mock.invoke(channel, payload as never));
+  const bridge: MajarraBridge = { channels: mock.channels, invoke: invoke as MajarraBridge['invoke'] };
+  const onDone = vi.fn<(done: BotEditorDone) => void>();
+  const onNewChat = vi.fn<(bot: BotSummary) => void>();
+  const user = userEvent.setup();
+  render(
+    <Harness
+      bridge={bridge}
+      bot={opts.bot ?? null}
+      bots={bots}
+      locale={opts.locale ?? 'en'}
+      onDone={onDone}
+      onNewChat={onNewChat}
+    />,
+  );
+  await user.click(screen.getByRole('button', { name: 'opener' }));
+  const dialog = screen.getByRole('dialog');
+  return { user, dialog, invoke, onDone, onNewChat };
+}
+
+const calls = (invoke: ReturnType<typeof vi.fn>, channel: string) =>
+  invoke.mock.calls.filter(([c]) => c === channel).map(([, p]) => p as Record<string, unknown>);
+
+describe('P2-F2 bot editor: create', () => {
+  it('is a modal dialog named for a new planet, says how full the sky is, and starts in the name box', async () => {
+    const { dialog } = await openEditor();
+    expect(dialog).toHaveAttribute('aria-modal', 'true');
+    expect(dialog).toHaveAccessibleName('Name a new planet');
+    expect(within(dialog).getByText('3 of 8 planets in your sky')).toBeInTheDocument();
+    const name = within(dialog).getByRole('textbox', { name: 'Name' });
+    expect(name).toHaveFocus();
+    expect(name).toHaveAttribute('dir', 'auto');
+    expect(name).toHaveAttribute('maxlength', '40');
+    // The first free colour: sky, oasis and rose are taken.
+    expect(within(dialog).getByRole('radio', { name: 'Gold' })).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('creates the bot with every field, then closes and gives focus back', async () => {
+    const { user, dialog, invoke, onDone } = await openEditor();
+    await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'المترجم');
+    expect(within(dialog).getByText('7 / 40')).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('radio', { name: 'Ember' }));
+    await user.type(within(dialog).getByRole('textbox', { name: 'Role' }), 'Translate between Arabic and English.');
+    await user.click(within(dialog).getByRole('radio', { name: 'Sonnet' }));
+    await user.click(within(dialog).getByRole('radio', { name: /Ask me every time/ }));
+    await user.click(within(dialog).getByRole('radio', { name: 'Daily cap' }));
+    expect(within(dialog).getByRole('textbox', { name: 'US dollars a day' })).toHaveFocus();
+    await user.keyboard('3.5');
+    await user.click(within(dialog).getByRole('radio', { name: 'Brief' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Create bot' }));
+
+    expect(calls(invoke, 'bot.create')).toEqual([
+      {
+        name: 'المترجم',
+        avatar: 'ember',
+        rolePrompt: 'Translate between Arabic and English.',
+        engine: 'claude',
+        model: 'sonnet',
+        approvalLevel: 'ask_always',
+        budgetDaily: 3.5,
+        tone: 'brief',
+      },
+    ]);
+    expect(onDone).toHaveBeenCalledWith({ kind: 'created', bot: expect.objectContaining({ name: 'المترجم' }) });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('button', { name: 'opener' })).toHaveFocus();
+  });
+
+  it('shows the name taken inline, keeps the form, and clears it when the name changes', async () => {
+    const { user, dialog, invoke, onDone } = await openEditor();
+    const name = within(dialog).getByRole('textbox', { name: 'Name' });
+    await user.type(name, 'general');
+    await user.keyboard('{Enter}');
+    expect(calls(invoke, 'bot.create')).toHaveLength(1);
+    expect(onDone).not.toHaveBeenCalled();
+    expect(name).toHaveAttribute('aria-invalid', 'true');
+    expect(name).toHaveAccessibleDescription(expect.stringContaining('You already have a bot called “general”. Pick another name.'));
+    expect(name).toHaveFocus();
+    await user.type(name, ' 2');
+    expect(name).not.toHaveAttribute('aria-invalid');
+    expect(within(dialog).queryByText(/already have a bot/)).toBeNull();
+  });
+
+  it('refuses a blank name without a call', async () => {
+    const { user, dialog, invoke } = await openEditor();
+    await user.click(within(dialog).getByRole('button', { name: 'Create bot' }));
+    expect(calls(invoke, 'bot.create')).toHaveLength(0);
+    const name = within(dialog).getByRole('textbox', { name: 'Name' });
+    expect(name).toHaveAccessibleDescription(expect.stringContaining('Give it a name first.'));
+    expect(name).toHaveFocus();
+  });
+
+  it('checks another model id like the schema before sending', async () => {
+    const { user, dialog, invoke } = await openEditor();
+    await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Coder');
+    await user.click(within(dialog).getByRole('radio', { name: 'Another model' }));
+    const model = within(dialog).getByRole('textbox', { name: 'Model name' });
+    expect(model).toHaveAttribute('dir', 'ltr');
+    await user.type(model, '-p');
+    await user.click(within(dialog).getByRole('button', { name: 'Create bot' }));
+    expect(calls(invoke, 'bot.create')).toHaveLength(0);
+    expect(model).toHaveFocus();
+    expect(model).toHaveAttribute('aria-invalid', 'true');
+    await user.clear(model);
+    await user.type(model, 'claude-opus-4-1');
+    await user.click(within(dialog).getByRole('button', { name: 'Create bot' }));
+    expect(calls(invoke, 'bot.create')[0]).toMatchObject({ model: 'claude-opus-4-1' });
+  });
+
+  it('explains each approval level, and warns honestly about Just do it', async () => {
+    const { user, dialog } = await openEditor();
+    expect(within(dialog).getByRole('radio', { name: /Ask me for risky steps/ })).toBeChecked();
+    expect(within(dialog).queryByText(/won't wait for you/)).toBeNull();
+    const just = within(dialog).getByRole('radio', { name: /Just do it/ });
+    await user.click(just);
+    expect(just).toHaveAccessibleDescription(
+      "It won't wait for you. Pick this only for a bot you trust with your files and apps. Stop all bots still halts it.",
+    );
+    expect(within(dialog).getByText(/commands and file changes included/)).toBeInTheDocument();
+  });
+
+  it('counts the role prompt to 4000', async () => {
+    const { user, dialog } = await openEditor();
+    const role = within(dialog).getByRole('textbox', { name: 'Role' });
+    expect(role).toHaveAttribute('maxlength', '4000');
+    await user.type(role, 'abc');
+    expect(role).toHaveAccessibleDescription(expect.stringContaining('3 / 4000'));
+  });
+});
+
+describe('P2-F2 bot editor: planet picker', () => {
+  it('is a radio group with one tab stop; arrows follow the reading direction (LTR)', async () => {
+    const { user, dialog } = await openEditor({ bots: [] });
+    const group = within(dialog).getByRole('radiogroup', { name: 'Planet' });
+    const radios = within(group).getAllByRole('radio');
+    expect(radios.map((r) => r.textContent)).toEqual(['Sky', 'Oasis', 'Rose', 'Gold', 'Ember']);
+    expect(radios.map((r) => r.tabIndex)).toEqual([0, -1, -1, -1, -1]);
+    await user.click(must(radios[0]));
+    await user.keyboard('{ArrowRight}{ArrowRight}');
+    expect(within(group).getByRole('radio', { name: 'Rose' })).toHaveFocus();
+    expect(within(group).getByRole('radio', { name: 'Rose' })).toHaveAttribute('aria-checked', 'true');
+    await user.keyboard('{ArrowLeft}{End}');
+    expect(within(group).getByRole('radio', { name: 'Ember' })).toHaveFocus();
+    await user.keyboard('{ArrowRight}');
+    expect(within(group).getByRole('radio', { name: 'Sky' })).toHaveFocus();
+  });
+
+  it('reverses the arrows in RTL', async () => {
+    const { user, dialog } = await openEditor({ bots: [], locale: 'ar' });
+    const group = within(dialog).getByRole('radiogroup', { name: 'الكوكب' });
+    await user.click(within(group).getByRole('radio', { name: 'سماوي' }));
+    await user.keyboard('{ArrowLeft}');
+    expect(within(group).getByRole('radio', { name: 'واحة' })).toHaveFocus();
+    await user.keyboard('{ArrowRight}{ArrowRight}');
+    expect(within(group).getByRole('radio', { name: 'جمري' })).toHaveAttribute('aria-checked', 'true');
+  });
+});
+
+describe('P2-F2 bot editor: limit', () => {
+  it('at 8 bots says why in Suhail’s voice and does not create', async () => {
+    const { user, dialog, invoke } = await openEditor({ bots: FULL_SKY_BOTS });
+    expect(within(dialog).getByText('8 of 8 planets in your sky')).toBeInTheDocument();
+    const create = within(dialog).getByRole('button', { name: 'Create bot' });
+    expect(create).toHaveAttribute('aria-disabled', 'true');
+    expect(create).toHaveAccessibleDescription(
+      'Your sky holds 8 planets, the most it can. Delete a bot to make room for another.',
+    );
+    await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Ninth');
+    await user.click(create);
+    expect(calls(invoke, 'bot.create')).toHaveLength(0);
+  });
+
+  it('says so if main answers BOT_LIMIT anyway', async () => {
+    const { user, dialog } = await openEditor({ mock: { fail: { 'bot.create': 'BOT_LIMIT' } } });
+    await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Ninth');
+    await user.click(within(dialog).getByRole('button', { name: 'Create bot' }));
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('Your sky holds 8 planets');
+  });
+});
+
+describe('P2-F2 bot editor: edit and delete', () => {
+  it('opens on the bot, its name isolated in the title, and saves only what changed', async () => {
+    const { user, dialog, invoke, onDone } = await openEditor({ bot: RESEARCHER });
+    expect(dialog).toHaveAccessibleName('Edit الباحث');
+    expect(within(dialog).getByRole('heading', { level: 2 }).querySelector('bdi')).toHaveTextContent('الباحث');
+    expect(within(dialog).getByRole('textbox', { name: 'Name' })).toHaveValue('الباحث');
+    expect(within(dialog).getByRole('radio', { name: 'Oasis' })).toHaveAttribute('aria-checked', 'true');
+    expect(within(dialog).getByRole('textbox', { name: 'US dollars a day' })).toHaveValue('2');
+    expect(within(dialog).getByRole('radio', { name: 'Gulf Arabic (خليجي)' })).toBeChecked();
+    await user.click(within(dialog).getByRole('radio', { name: 'No cap' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+    expect(calls(invoke, 'bot.update')).toEqual([{ botId: RESEARCHER.id, budgetDaily: null }]);
+    expect(onDone).toHaveBeenCalledWith({ kind: 'saved', bot: expect.objectContaining({ budgetDaily: null }) });
+  });
+
+  it('saving nothing changed just closes, with no call', async () => {
+    const { user, dialog, invoke, onDone } = await openEditor({ bot: GENERAL });
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+    expect(calls(invoke, 'bot.update')).toHaveLength(0);
+    expect(onDone).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('renaming onto another bot’s name is refused inline', async () => {
+    const { user, dialog } = await openEditor({ bot: GENERAL });
+    const name = within(dialog).getByRole('textbox', { name: 'Name' });
+    await user.clear(name);
+    await user.type(name, 'الباحث{Enter}');
+    expect(name).toHaveAttribute('aria-invalid', 'true');
+    expect(within(dialog).getByText('You already have a bot called “الباحث”. Pick another name.')).toBeInTheDocument();
+  });
+
+  it('asks before deleting, with "Keep it" first, and says chats stay and it leaves rooms', async () => {
+    const { user, dialog, invoke, onDone } = await openEditor({ bot: GENERAL });
+    await user.click(within(dialog).getByRole('button', { name: 'Delete bot' }));
+    const question = within(dialog).getByRole('group', { name: 'Delete General?' });
+    expect(question).toHaveTextContent("If it has chats, they stay in your list with every message, and it's archived");
+    expect(question).toHaveTextContent("It leaves every room it's in");
+    expect(within(question).getByRole('button', { name: 'Keep it' })).toHaveFocus();
+    // Escape backs out of the question first.
+    await user.keyboard('{Escape}');
+    expect(within(dialog).queryByRole('group', { name: 'Delete General?' })).toBeNull();
+    expect(within(dialog).getByRole('button', { name: 'Delete bot' })).toHaveFocus();
+    await user.keyboard('{Enter}');
+    await user.click(within(dialog).getByRole('button', { name: 'Delete it' }));
+    expect(calls(invoke, 'bot.delete')).toEqual([{ botId: GENERAL.id }]);
+    expect(onDone).toHaveBeenCalledWith({ kind: 'deleted', bot: GENERAL, archived: false });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('a bot deleted elsewhere closes the sheet and tells the owner', async () => {
+    const { user, dialog, onDone } = await openEditor({ bot: GENERAL, mock: { fail: { 'bot.update': 'NOT_FOUND' } } });
+    await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), '!');
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+    expect(onDone).toHaveBeenCalledWith({ kind: 'gone' });
+  });
+
+  it('a failed save keeps the changes and says so', async () => {
+    const { user, dialog } = await openEditor({ bot: GENERAL, mock: { fail: { 'bot.update': 'INTERNAL' } } });
+    const name = within(dialog).getByRole('textbox', { name: 'Name' });
+    await user.type(name, ' 2');
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+    expect(within(dialog).getByRole('alert')).toHaveTextContent("I couldn't save the bot.");
+    expect(name).toHaveValue('General 2');
+  });
+
+  it('starts a new chat with the bot from the sheet', async () => {
+    const { user, dialog, onNewChat } = await openEditor({ bot: RESEARCHER });
+    await user.click(within(dialog).getByRole('button', { name: 'New chat with الباحث' }));
+    expect(onNewChat).toHaveBeenCalledWith(RESEARCHER);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('Escape closes and Tab wraps inside the sheet', async () => {
+    const { user, dialog } = await openEditor({ bot: GENERAL });
+    const close = within(dialog).getByRole('button', { name: /Close/ });
+    close.focus();
+    await user.keyboard('{Shift>}{Tab}{/Shift}');
+    expect(within(dialog).getByRole('button', { name: 'Delete bot' })).toHaveFocus();
+    await user.keyboard('{Tab}');
+    expect(close).toHaveFocus();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('button', { name: 'opener' })).toHaveFocus();
+  });
+});

@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLocale, useSetLocale, useT } from './i18n';
 import { Starfield, Suhail } from './sprites';
 import { useTheme } from './theme';
-import type { MajarraBridge, ThreadSummary } from './bridge';
-import { EMPTY_GALAXY, type GalaxyView } from './galaxy/model';
+import type { BotSummary, MajarraBridge, ThreadSummary } from './bridge';
+import { EMPTY_GALAXY, fillTemplate, type BotView, type GalaxyView } from './galaxy/model';
 import { GalaxyRail } from './shell/GalaxyRail';
 import { Topbar } from './shell/Topbar';
 import { useShellLayout } from './shell/useShellLayout';
@@ -21,6 +21,8 @@ import { UsageScreen } from './usage/UsageScreen';
 
 /** What the main column shows: the conversation, or the usage screen over it (P1-F3). */
 type MainView = 'chat' | 'usage';
+import { BotEditor, type BotEditorDone } from './bots/BotEditor';
+import { useBots } from './bots/useBots';
 
 interface OpenChat {
   /** Bumped when the person opens another thread or a new chat, so the view starts fresh. */
@@ -29,12 +31,17 @@ interface OpenChat {
   title?: string;
   /** Opened from the keyboard or the palette: put the cursor in its composer once it shows. */
   focusComposer?: boolean;
+  /** P2-F2: a new chat with this bot; its first prompt creates the thread with the bot's id. */
+  bot?: { id: string; name: string };
 }
 
 interface AppProps {
   /** window.majarra inside Electron; null on a plain Vite page. */
   bridge?: MajarraBridge | null;
-  /** Bots, rooms and today's usage. Empty until the Phase 2 backend; the dev page passes SAMPLE_GALAXY. */
+  /**
+   * Rooms, today's usage and (until bot.list answers) bots. With the app bridge the rail shows the
+   * bots bot.list gives (P2-F2), taking only their run state from here; the dev page passes SAMPLE_GALAXY.
+   */
   galaxy?: GalaxyView;
   /** Kill switch from the header button, the palette and Ctrl+Shift+. Default: run.stopAll. */
   onStopAll?: () => void;
@@ -76,6 +83,58 @@ export function App({
   // P2-F3: what Majarra remembers. Needs the app bridge (memory lives in main).
   const [memoryOpen, setMemoryOpen] = useState(false);
   const openMemory = bridge ? () => setMemoryOpen(true) : undefined;
+  // P2-F2: bots from main (bot.list) and the editor sheet; null bot = a new one.
+  const botsState = useBots(bridge);
+  const [editor, setEditor] = useState<{ bot: BotSummary | null } | null>(null);
+  const [botStatus, setBotStatus] = useState('');
+  const liveBots = bridge ? botsState.bots : null;
+  const railBots: readonly BotView[] = liveBots
+    ? liveBots.map((b) => ({
+        id: b.id,
+        name: b.name,
+        color: b.avatar,
+        state: galaxy.bots.find((g) => g.id === b.id)?.state ?? 'idle',
+      }))
+    : galaxy.bots;
+  const openEditor = (bot: BotSummary | null) => {
+    setBotStatus('');
+    setEditor({ bot });
+  };
+  const chatWithBot = (bot: BotSummary) =>
+    setChat((c) => ({ view: c.view + 1, threadId: null, bot: { id: bot.id, name: bot.name }, focusComposer: true }));
+  const botDone = (done: BotEditorDone) => {
+    botsState.reload();
+    switch (done.kind) {
+      case 'created':
+        setBotStatus(fillTemplate(t('botCreated'), { name: done.bot.name }));
+        break;
+      case 'saved':
+        setBotStatus(fillTemplate(t('botSaved'), { name: done.bot.name }));
+        // A new chat with it not sent yet shows the new name.
+        setChat((c) => (c.bot?.id === done.bot.id ? { ...c, bot: { id: done.bot.id, name: done.bot.name } } : c));
+        break;
+      case 'deleted':
+        setBotStatus(fillTemplate(t(done.archived ? 'botDeleted' : 'botRemoved'), { name: done.bot.name }));
+        // A new chat with it not sent yet can no longer be created: start a plain one.
+        setChat((c) => (c.bot?.id === done.bot.id && !c.threadId ? { view: c.view + 1, threadId: null } : c));
+        refreshList();
+        refocusAdd.current = true;
+        break;
+      case 'gone':
+        setBotStatus(t('botGone'));
+        break;
+    }
+  };
+  const findBot = (id: string) => liveBots?.find((b) => b.id === id);
+  // After a delete the rail re-renders; if the New bot button focus went to was replaced (the
+  // last bot left: the empty state's button takes its place), focus the new one.
+  const refocusAdd = useRef(false);
+  useEffect(() => {
+    if (!refocusAdd.current) return;
+    refocusAdd.current = false;
+    if (document.activeElement === document.body) document.querySelector<HTMLElement>('[data-bot-add]')?.focus();
+  }, [liveBots]);
+
   // P1-B5: today's ledger totals from main, live; the galaxy's numbers until main answers.
   const today = useTodayUsage(bridge, galaxy.today);
   // UX-4: the open thread's run, as ChatView derived it. One store for the app's life.
@@ -150,10 +209,27 @@ export function App({
       />
 
       <GalaxyRail
-        bots={galaxy.bots}
+        bots={railBots}
         rooms={galaxy.rooms}
         memoryOpen={memoryOpen}
         {...(openMemory ? { onOpenMemory: openMemory } : {})}
+        {...(liveBots
+          ? {
+              botActions: {
+                onAdd: () => openEditor(null),
+                onEdit: (id: string) => {
+                  const bot = findBot(id);
+                  if (bot) openEditor(bot);
+                },
+                onChat: (id: string) => {
+                  const bot = findBot(id);
+                  if (bot) chatWithBot(bot);
+                },
+                status: botStatus,
+                open: editor ? (editor.bot?.id ?? 'new') : null,
+              },
+            }
+          : {})}
       >
         <ThreadList
           bridge={bridge}
@@ -189,6 +265,7 @@ export function App({
             onActivity={refreshList}
             onNewChat={() => setChat((c) => ({ view: c.view + 1, threadId: null }))}
             onRunSnapshot={runPanel.set}
+            bot={chat.threadId ? undefined : chat.bot}
           />
         ) : (
           <section className="card empty" aria-labelledby="empty-title">
@@ -197,16 +274,12 @@ export function App({
               {t('noBotsYet')}
             </h2>
             <p className="sand">{t('noBotsHint')}</p>
-            <button
-              type="button"
-              className="btn btn-primary"
-              aria-disabled="true"
-              aria-describedby="add-bot-soon"
-            >
+            {/* No app bridge, no bots: they live in main. Say where to add them instead. */}
+            <button type="button" className="btn btn-primary" aria-disabled="true" aria-describedby="add-bot-app">
               {t('addFirstBot')}
             </button>
-            <p id="add-bot-soon" className="muted small">
-              {t('addBotSoon')}
+            <p id="add-bot-app" className="muted small">
+              {t('botsNeedApp')}
             </p>
             <p className="muted small">{t('suhailGreeting')}</p>
           </section>
@@ -234,11 +307,23 @@ export function App({
             stopAll: onStopAll,
             ...(openMemory ? { openMemory } : {}),
             ...(openUsage ? { openUsage } : {}),
+            ...(liveBots ? { bots: { list: liveBots, newBot: () => openEditor(null), edit: openEditor, chat: chatWithBot } } : {}),
           })}
         />
       )}
 
       {bridge && memoryOpen && <MemoryPanel bridge={bridge} onClose={() => setMemoryOpen(false)} />}
+
+      {bridge && liveBots && editor && (
+        <BotEditor
+          bridge={bridge}
+          bot={editor.bot}
+          bots={liveBots}
+          onDone={botDone}
+          onClose={() => setEditor(null)}
+          onNewChat={chatWithBot}
+        />
+      )}
     </div>
   );
 }

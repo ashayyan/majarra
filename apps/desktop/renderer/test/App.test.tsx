@@ -74,13 +74,13 @@ describe('App shell', () => {
   });
 });
 
-describe('Add first bot (bot editor not wired yet)', () => {
-  it('is marked unavailable and explains why, instead of doing nothing silently', () => {
+describe('Add first bot without the app bridge (bots live in main)', () => {
+  it('is marked unavailable and says where bots are added, instead of doing nothing silently', () => {
     render(<App />);
     const btn = screen.getByRole('button', { name: 'أضف أول بوت' });
     expect(btn).toHaveAttribute('aria-disabled', 'true');
-    expect(btn).toHaveAccessibleDescription('إضافة البوتات قريبًا.');
-    expect(screen.getByText('إضافة البوتات قريبًا.')).toBeVisible();
+    expect(btn).toHaveAccessibleDescription('تُضاف البوتات من داخل تطبيق مجرة.');
+    expect(screen.getByText('تُضاف البوتات من داخل تطبيق مجرة.')).toBeVisible();
   });
 });
 

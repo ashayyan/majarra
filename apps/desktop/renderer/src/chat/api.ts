@@ -163,10 +163,12 @@ export async function getToolDetail(
 export async function createThread(
   bridge: MajarraBridge,
   prompt: string,
+  /** P2-F2: the thread belongs to this bot (thread.create {botId}). */
+  botId?: string,
 ): Promise<{ ok: true; threadId: string } | { ok: false; code: string }> {
   // Array.from splits by code point, so a cut never lands inside a surrogate pair.
   const title = Array.from(prompt.trim().replace(/\s+/g, ' ')).slice(0, TITLE_MAX).join('');
-  const r = await call(() => bridge.invoke('thread.create', { title }));
+  const r = await call(() => bridge.invoke('thread.create', botId ? { title, botId } : { title }));
   if (!r.ok) return r;
   if (!isRecord(r.data) || !isId(r.data.id)) return { ok: false, code: 'BAD_RESPONSE' };
   return { ok: true, threadId: r.data.id };

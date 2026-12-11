@@ -32,7 +32,11 @@ function Shell(props: {
 async function renderShell(props: Parameters<typeof Shell>[0] = {}) {
   const user = userEvent.setup();
   render(<Shell {...props} />);
-  if (props.bridge !== false) await screen.findByRole('button', { name: new RegExp(RAIL[0]) });
+  if (props.bridge !== false) {
+    await screen.findByRole('button', { name: new RegExp(RAIL[0]) });
+    // P2-F2: the rail's bots come from bot.list; the palette offers them once they are there.
+    await screen.findByRole('button', { name: /^General/ });
+  }
   return user;
 }
 
@@ -156,6 +160,7 @@ describe('UX-5 palette commands in the shell', () => {
       'Go to the message box',
       'Memory: what Majarra remembers',
       'Open usage',
+      'New bot',
       'Switch to light mode',
       'Switch language to العربية',
       'Stop all bots',

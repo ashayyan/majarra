@@ -8,6 +8,11 @@
   image-rendering: pixelated;
 }
 
+/* Line icons drawn in the text colour around them (P2-F2 chat and plus), so hover and focus recolour them. */
+.sprite-icon {
+  --icon-ink: currentColor;
+}
+
 svg.sprite,
 .sprite svg {
   shape-rendering: crispEdges;

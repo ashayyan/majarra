@@ -1,0 +1,71 @@
+import { describe, expect, it } from 'vitest';
+import { freePlanet } from '../src/bots/BotEditor';
+import { createPayload, draftFor, draftProblems, latinDigits, parseBudget, patchFor } from '../src/bots/draft';
+import { FULL_SKY_BOTS, SAMPLE_BOTS } from '../src/mockBridge';
+
+const must = <T,>(v: T | undefined): T => {
+  if (v === undefined) throw new Error('missing test value');
+  return v;
+};
+const RESEARCHER = must(SAMPLE_BOTS[1]);
+
+describe('P2-F2 bot draft', () => {
+  it('starts a new bot with the schema defaults and the planet asked for', () => {
+    const d = draftFor(null, 'gold');
+    expect(d).toMatchObject({ name: '', avatar: 'gold', model: 'default', approvalLevel: 'ask_risky', noCap: true, tone: 'default' });
+    expect(draftProblems(d)).toEqual({ name: 'nameBlank' });
+  });
+
+  it('turns a draft into bot.create with the stored shapes (null model, budget and tone)', () => {
+    const d = { ...draftFor(null), name: '  المترجم  ', rolePrompt: 'ترجم' };
+    expect(createPayload(d)).toEqual({
+      name: 'المترجم',
+      avatar: 'sky',
+      rolePrompt: 'ترجم',
+      engine: 'claude',
+      model: null,
+      approvalLevel: 'ask_risky',
+      budgetDaily: null,
+      tone: null,
+    });
+    expect(createPayload({ ...d, model: 'other', modelOther: ' claude-opus-4-1 ', noCap: false, budget: '٢٫٥', tone: 'brief' }))
+      .toMatchObject({ model: 'claude-opus-4-1', budgetDaily: 2.5, tone: 'brief' });
+  });
+
+  it('checks the name, model id and budget like the shared schema', () => {
+    const d = draftFor(null);
+    expect(draftProblems({ ...d, name: 'a‮b' }).name).toBe('nameUnsafe');
+    expect(draftProblems({ ...d, name: 'x', model: 'other', modelOther: '--dangerously-skip' }).model).toBe('modelInvalid');
+    expect(draftProblems({ ...d, name: 'x', model: 'other', modelOther: 'sonnet[1m]' })).toEqual({});
+    expect(draftProblems({ ...d, name: 'x', noCap: false, budget: '1001' }).budget).toBe('budgetInvalid');
+    expect(draftProblems({ ...d, name: 'x', noCap: false, budget: '' }).budget).toBe('budgetInvalid');
+  });
+
+  it('reads budgets in Latin or Arabic-Indic digits, 0 to 1000, two decimals at most', () => {
+    expect(latinDigits('١٢٣')).toBe('123');
+    expect(parseBudget('0')).toBe(0);
+    expect(parseBudget('1000')).toBe(1000);
+    expect(parseBudget('2,5')).toBe(2.5);
+    expect(parseBudget('-1')).toBeNull();
+    expect(parseBudget('1.234')).toBeNull();
+    expect(parseBudget('abc')).toBeNull();
+  });
+
+  it('edits send only what changed, and nothing when nothing did', () => {
+    const d = draftFor(RESEARCHER);
+    expect(d).toMatchObject({ name: 'الباحث', avatar: 'oasis', noCap: false, budget: '2', tone: 'khaleeji', model: 'default' });
+    expect(patchFor(RESEARCHER, d)).toBeNull();
+    expect(patchFor(RESEARCHER, { ...d, noCap: true, approvalLevel: 'just_do_it' })).toEqual({
+      budgetDaily: null,
+      approvalLevel: 'just_do_it',
+    });
+    expect(draftFor({ ...RESEARCHER, model: 'haiku' }).model).toBe('haiku');
+    expect(draftFor({ ...RESEARCHER, model: 'claude-x' })).toMatchObject({ model: 'other', modelOther: 'claude-x' });
+  });
+
+  it('gives a new bot the first planet colour no bot wears yet', () => {
+    expect(freePlanet([])).toBe('sky');
+    expect(freePlanet(SAMPLE_BOTS)).toBe('gold');
+    expect(freePlanet(FULL_SKY_BOTS)).toMatch(/^(sky|oasis|rose|gold|ember)$/);
+  });
+});

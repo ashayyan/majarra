@@ -1,6 +1,7 @@
 import { useId, type ReactNode } from 'react';
 import { useLocale, useT, type Locale, type MessageKey } from '../i18n';
-import { Constellation, Orbit, Planet, SaduBand, Suhail } from '../sprites';
+import { MAX_BOTS } from '../bridge';
+import { Constellation, Orbit, PixelIcon, Planet, SaduBand, Suhail } from '../sprites';
 import type { Token } from '../sprites/art';
 import { fillTemplate, roomMembers, type BotState, type BotView, type RoomView } from '../galaxy/model';
 
@@ -25,14 +26,28 @@ interface GalaxyRailProps {
   onOpenMemory?: () => void;
   /** The memory panel is open (aria-expanded on the Sun). */
   memoryOpen?: boolean;
+  /** P2-F2: bots can be made and edited (the app bridge is there). Without these the rows are plain. */
+  botActions?: BotActions;
+}
+
+export interface BotActions {
+  /** Open the editor for a new bot. Not called while the sky is full (MAX_BOTS). */
+  onAdd: () => void;
+  onEdit: (botId: string) => void;
+  onChat: (botId: string) => void;
+  /** Polite line after a create, an edit or a delete. */
+  status?: string;
+  /** The bot whose editor is open, or 'new'. */
+  open?: string | null;
 }
 
 /**
  * Galaxy rail (UX.md §2), on the inline-start side: you as the Sun, your bots as planets on a
- * stepped orbit line, rooms as constellations, then the threads. Bots and rooms are not
- * pickable yet: threads have no bot until Phase 2, so the rows are not buttons that do nothing.
+ * stepped orbit line, rooms as constellations, then the threads. With bot actions (P2-F2) a
+ * bot row opens its editor and its speech bubble starts a new chat with it; the head counts the
+ * planets ("3 of 8") and adds one. Rooms are not pickable until P2-B2.
  */
-export function GalaxyRail({ bots, rooms, children, onOpenMemory, memoryOpen = false }: GalaxyRailProps) {
+export function GalaxyRail({ bots, rooms, children, onOpenMemory, memoryOpen = false, botActions }: GalaxyRailProps) {
   const t = useT();
   const sun = (
     <>
@@ -59,7 +74,7 @@ export function GalaxyRail({ bots, rooms, children, onOpenMemory, memoryOpen = f
         ) : (
           <div className="rail-sun">{sun}</div>
         )}
-        <BotOrbit bots={bots} />
+        <BotOrbit bots={bots} actions={botActions} />
         {rooms.length > 0 && <RoomList rooms={rooms} bots={bots} />}
       </div>
       <div className="rail-threads">{children}</div>
@@ -67,54 +82,141 @@ export function GalaxyRail({ bots, rooms, children, onOpenMemory, memoryOpen = f
   );
 }
 
-function BotOrbit({ bots }: { bots: readonly BotView[] }) {
+function BotOrbit({ bots, actions }: { bots: readonly BotView[]; actions?: BotActions | undefined }) {
   const t = useT();
   const headingId = useId();
+  const fullId = useId();
+  const full = bots.length >= MAX_BOTS;
+  const count = { count: String(bots.length), max: String(MAX_BOTS) };
   return (
     <section className="rail-section rail-bots" aria-labelledby={headingId}>
-      <h2 id={headingId} className="rail-heading">
-        {t('botsNav')}
-      </h2>
+      <div className="rail-bots-head">
+        <h2 id={headingId} className="rail-heading">
+          {t('botsNav')}
+        </h2>
+        {actions && (
+          <>
+            <span className="rail-bots-count num-small" aria-label={fillTemplate(t('botsCountLabel'), count)}>
+              {fillTemplate(t('botsCount'), count)}
+            </span>
+            {bots.length > 0 && (
+              // At the limit the button stays reachable and says why it does nothing.
+              <button
+                type="button"
+                className="btn btn-ghost btn-small rail-bot-add"
+                data-bot-add=""
+                aria-disabled={full || undefined}
+                aria-describedby={full ? fullId : undefined}
+                aria-haspopup="dialog"
+                aria-expanded={actions.open === 'new'}
+                title={full ? t('botsFull') : t('botNew')}
+                onClick={full ? undefined : actions.onAdd}
+              >
+                <PixelIcon name="plus" scale={2} />
+                <span className="rail-bot-add-label">{t('botNew')}</span>
+              </button>
+            )}
+          </>
+        )}
+      </div>
+      {actions && full && (
+        <p id={fullId} className="rail-bots-full">
+          {t('botsFull')}
+        </p>
+      )}
       {bots.length === 0 ? (
         <div className="galaxy-empty">
           <Orbit className="galaxy-empty-orbit" radius={9} scale={2} reach={8} spinning={false} />
-          <p className="galaxy-empty-text">{t('galaxyNoBots')}</p>
+          <p className="galaxy-empty-text">{actions ? t('noBotsHint') : t('galaxyNoBots')}</p>
+          {actions && (
+            <button
+              type="button"
+              className="btn btn-primary btn-small galaxy-empty-add"
+              data-bot-add=""
+              aria-haspopup="dialog"
+              aria-expanded={actions.open === 'new'}
+              onClick={actions.onAdd}
+            >
+              {t('addFirstBot')}
+            </button>
+          )}
           <SaduBand scale={2} rows={1} />
         </div>
       ) : (
         <ul className="orbit-list" aria-labelledby={headingId}>
           {bots.map((bot) => {
             const word = t(STATE_WORD[bot.state]);
+            const planet = (
+              // The row says the name and state in words; the planet repeats it in pictures.
+              <span className="orbit-planet" aria-hidden="true">
+                {bot.state === 'idle' ? (
+                  <Planet color={bot.color} scale={2} />
+                ) : (
+                  <Planet color={bot.color} scale={2} state={bot.state} label={word} />
+                )}
+              </span>
+            );
+            const text = (
+              <span className="orbit-text">
+                {/* dir=auto: a name cut short loses its own end, whatever the UI language. */}
+                <span className="bot-name" dir="auto">
+                  {bot.name}
+                </span>
+                <span className="bot-state">
+                  <span className="state-dot" aria-hidden="true" />
+                  {word}
+                </span>
+              </span>
+            );
+            const title = fillTemplate(t('botTitle'), { name: bot.name, state: word });
             return (
               <li
                 key={bot.id}
-                className="orbit-bot"
+                className={actions ? 'orbit-bot orbit-bot--actions' : 'orbit-bot'}
                 data-state={bot.state}
                 // Compact rail shows planets only: the tooltip still says name and state in words.
-                title={fillTemplate(t('botTitle'), { name: bot.name, state: word })}
+                title={actions ? undefined : title}
               >
-                {/* The row says the name and state in words; the planet repeats it in pictures. */}
-                <span className="orbit-planet" aria-hidden="true">
-                  {bot.state === 'idle' ? (
-                    <Planet color={bot.color} scale={2} />
-                  ) : (
-                    <Planet color={bot.color} scale={2} state={bot.state} label={word} />
-                  )}
-                </span>
-                <span className="orbit-text">
-                  {/* dir=auto: a name cut short loses its own end, whatever the UI language. */}
-                  <span className="bot-name" dir="auto">
-                    {bot.name}
-                  </span>
-                  <span className="bot-state">
-                    <span className="state-dot" aria-hidden="true" />
-                    {word}
-                  </span>
-                </span>
+                {actions ? (
+                  <>
+                    {/* The name starts the label, so voice control finds the row by what it shows. */}
+                    <button
+                      type="button"
+                      className="orbit-pick"
+                      aria-label={fillTemplate(t('botRowLabel'), { name: bot.name, state: word })}
+                      aria-haspopup="dialog"
+                      aria-expanded={actions.open === bot.id}
+                      title={title}
+                      onClick={() => actions.onEdit(bot.id)}
+                    >
+                      {planet}
+                      {text}
+                    </button>
+                    <button
+                      type="button"
+                      className="orbit-chat"
+                      aria-label={fillTemplate(t('botChatWith'), { name: bot.name })}
+                      title={fillTemplate(t('botChatWith'), { name: bot.name })}
+                      onClick={() => actions.onChat(bot.id)}
+                    >
+                      <PixelIcon name="chat" scale={2} />
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    {planet}
+                    {text}
+                  </>
+                )}
               </li>
             );
           })}
         </ul>
+      )}
+      {actions && (
+        <p role="status" className="rail-bots-status">
+          {actions.status}
+        </p>
       )}
     </section>
   );

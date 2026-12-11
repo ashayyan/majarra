@@ -109,6 +109,34 @@ export const SAMPLE_ROOMS: readonly RoomSummary[] = Object.freeze([
   },
 ] satisfies RoomSummary[]);
 
+/** A full sky (MAX_BOTS bots) for the dev page's ?bots=full and the limit tests: SAMPLE_BOTS, then five more. */
+export const FULL_SKY_BOTS: readonly BotSummary[] = Object.freeze([
+  ...SAMPLE_BOTS,
+  ...(
+    [
+      ['المترجم', 'gold'],
+      ['Writer', 'ember'],
+      ['المحاسب', 'sky'],
+      ['Tester', 'oasis'],
+      ['المنسّق', 'rose'],
+    ] as const
+  ).map(
+    ([name, avatar], i): BotSummary => ({
+      id: `7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1b0${String(i)}`,
+      name,
+      avatar,
+      rolePrompt: '',
+      engine: 'claude',
+      model: null,
+      approvalLevel: 'ask_risky',
+      budgetDaily: null,
+      tone: null,
+      createdAt: '2026-12-09T09:00:00.000Z',
+      updatedAt: '2026-12-09T09:00:00.000Z',
+    }),
+  ),
+]);
+
 /** The FakeEngine's plain reply, split the way it streams it (two text deltas). */
 export const SAMPLE_REPLY: readonly string[] = Object.freeze(['أهلًا! أنا محرك تجريبي، ', 'وهذا ردّ قصير.']);
 
@@ -158,6 +186,8 @@ export interface MockBridgeOptions {
   usage?: SampleUsage;
   /** Facts memory.list starts with (P2-B3). Default SAMPLE_MEMORY. */
   memory?: readonly MockMemoryFact[];
+  /** Bots bot.list starts with (P2-B1). Default SAMPLE_BOTS. */
+  bots?: readonly BotSummary[];
 }
 
 export type MockMemoryFact = MemoryFact;
@@ -352,7 +382,7 @@ function messageView(m: StoredMessage) {
 export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   // Own copies: a rename or a new reply must never change the caller's (shared, sample) objects.
   const threads: ThreadSummary[] = (options.threads ?? []).map((t) => ({ ...t }));
-  const bots: BotSummary[] = SAMPLE_BOTS.map((b) => ({ ...b }));
+  const bots: BotSummary[] = (options.bots ?? SAMPLE_BOTS).map((b) => ({ ...b }));
   const rooms: RoomSummary[] = SAMPLE_ROOMS.map((r) => ({ ...r, memberIds: [...r.memberIds] }));
   const stored = new Map<string, StoredMessage[]>();
   for (const [threadId, list] of Object.entries(options.messages ?? {})) {

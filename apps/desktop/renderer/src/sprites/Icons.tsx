@@ -43,6 +43,9 @@ const ICONS = {
     g: 'var(--gold)',
     H: 'var(--canopus)',
   }),
+  // P2-F2: a speech bubble (new chat with a bot) and a plus (a new planet), drawn in currentColor.
+  chat: fromRows(['#######', '#.....#', '#.#.#.#', '#.....#', '###.###', '..##...', '..#....'], { '#': 'var(--icon-ink)' }),
+  plus: fromRows(['..#..', '..#..', '#####', '..#..', '..#..'], { '#': 'var(--icon-ink)' }),
 } as const;
 
 export type IconName = keyof typeof ICONS;
@@ -58,6 +61,8 @@ const SIZE: Record<IconName, number> = {
   time: 7,
   starter: 7,
   chevron: 5,
+  chat: 7,
+  plus: 5,
 };
 
 export function PixelIcon({ name, scale = 2, className }: { name: IconName; scale?: number; className?: string }) {
