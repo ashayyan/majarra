@@ -8,6 +8,7 @@ import {
   type RunEventPayload,
   type ThreadMessage,
 } from '@majarra/shared';
+import type { BackgroundScheduler } from '../background/background-queue.js';
 import type { EngineAdapter, EngineTimingMark, HistoryTurn } from '../engines/types.js';
 import { PolicyEngine, type ApprovalChoice, type ApprovalOutcome } from '../policy/policy-engine.js';
 import { ThreadNotFoundError, type ThreadStore } from '../store/threads.js';
@@ -78,6 +79,11 @@ export interface OrchestratorOptions {
    * process) stays the same. Undefined sends none. Bots (P2) will replace this per thread.
    */
   instructionsFor?: (threadId: string) => string | undefined;
+  /**
+   * Small-model jobs off the critical path (P1.5-B6). Told when each reply starts and ends, so
+   * jobs wait while one is in flight, and of each run that ended with `result: completed`.
+   */
+  background?: BackgroundScheduler;
 }
 
 export interface StartedRun {
@@ -123,6 +129,7 @@ export class Orchestrator {
   readonly #instructionsFor: ((threadId: string) => string | undefined) | undefined;
   /** Thread id → its role text, fixed at first use (see instructionsFor). */
   readonly #instructions = new Map<string, string | undefined>();
+  readonly #background: BackgroundScheduler | undefined;
 
   constructor(options: OrchestratorOptions) {
     this.#db = options.db;
@@ -136,6 +143,7 @@ export class Orchestrator {
     this.#frameTimers = options.frameTimers ?? systemFrameTimers;
     this.#newId = options.newId ?? (() => randomUUID());
     this.#instructionsFor = options.instructionsFor;
+    this.#background = options.background;
     this.#policy = new PolicyEngine({
       db: this.#db,
       send: (runId, input) => this.#engine.send(runId, input),
@@ -170,12 +178,17 @@ export class Orchestrator {
     const history = this.#history(input.threadId, message.id);
     const controller = new AbortController();
     const frame: FrameHook = { flush: () => undefined };
-    const done = this.#drive(runId, input.threadId, input.text, history, controller.signal, startedAt, frame).finally(
-      () => {
+    // Background jobs hold off while this reply is in flight (P1.5-B6).
+    const releaseForeground = this.#background?.foreground();
+    const done = this.#drive(runId, input.threadId, input.text, history, controller.signal, startedAt, frame)
+      .finally(() => {
         this.#live.delete(runId);
         this.#policy.endRun(runId);
-      },
-    );
+      })
+      .then((outcome) => {
+        this.#afterRun(releaseForeground, input.threadId, runId, outcome);
+        return outcome;
+      });
     this.#live.set(runId, { threadId: input.threadId, frame, controller, done });
     return { message, runId, done };
   }
@@ -243,7 +256,7 @@ export class Orchestrator {
   async cancelAll(): Promise<void> {
     const runs = [...this.#live.values()];
     for (const run of runs) run.controller.abort();
-    await Promise.all(runs.map((r) => r.done));
+    await Promise.all([...runs.map((r) => r.done), this.#background?.closeAll().catch(() => undefined)]);
   }
 
   /**
@@ -253,6 +266,8 @@ export class Orchestrator {
    */
   abortAll(): void {
     void this.#engine.closeAll?.().catch(() => undefined);
+    // Queued background jobs are dropped and a running one is aborted (P1.5-B6).
+    void this.#background?.closeAll().catch(() => undefined);
     for (const [runId, run] of this.#live) {
       run.controller.abort();
       this.#policy.endRun(runId);
@@ -271,6 +286,17 @@ export class Orchestrator {
       }
     }
     this.#live.clear();
+  }
+
+  /** A run settled: let background jobs go again, and queue the ones a completed run earns. */
+  #afterRun(release: (() => void) | undefined, threadId: string, runId: string, outcome: RunOutcome): void {
+    try {
+      release?.();
+      // Only after the run's `result: completed`; never after a cancelled or failed run.
+      if (outcome === 'done') this.#background?.runCompleted({ threadId, runId });
+    } catch {
+      // Background work must never affect the reply.
+    }
   }
 
   #instructionsOf(threadId: string): string | undefined {

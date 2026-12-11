@@ -56,4 +56,17 @@ export {
   type ApprovalOutcome,
   type PolicyEngineOptions,
 } from './policy/policy-engine.js';
+export {
+  BACKGROUND_DAILY_CAP_USD,
+  BACKGROUND_JOB_TIMEOUT_MS,
+  BACKGROUND_MAX_QUEUED,
+  BackgroundQueue,
+  TITLE_MAX_WORDS,
+  cleanTitle,
+  isMostlyArabic,
+  type BackgroundJobKind,
+  type BackgroundLogEntry,
+  type BackgroundQueueOptions,
+  type BackgroundScheduler,
+} from './background/background-queue.js';
 export * from './store/index.js';

@@ -92,3 +92,68 @@ export function createClaudeEngine(options: ClaudeEngineOptions): EngineAdapter 
     },
   };
 }
+
+/** Small model for background jobs (P1.5-B6): titles now, summaries and memory later. */
+export const BACKGROUND_CLAUDE_MODEL = 'haiku';
+/** `--max-budget-usd` for one background job; the daily cap is kept by our own ledger. */
+export const BACKGROUND_CLAUDE_MAX_BUDGET_USD = 0.01;
+/** No MCP servers at all for background jobs: with --strict-mcp-config, not even the user's. */
+const NO_MCP = '{"mcpServers":{}}';
+
+export interface BackgroundClaudeEngineOptions {
+  /** Finds the user's CLI; called per job. */
+  readonly resolve: () => ClaudeCommand | null;
+  readonly cwd?: string;
+}
+
+/**
+ * The engine for background jobs (P1.5-B6): every job is its own one-shot Claude Code process
+ * on a small model, with no tools, no MCP servers and a short budget. It never touches a
+ * thread's warm process, so the thread's context and prompt cache stay as they were. The
+ * process ends with the job; closeAll (kill switch / quit) ends a running one.
+ */
+export function createBackgroundClaudeEngine(options: BackgroundClaudeEngineOptions): EngineAdapter {
+  const live = new Set<ClaudeAdapter>();
+
+  async function* run(request: EngineRunRequest, signal: AbortSignal): AsyncGenerator<EngineEvent> {
+    const cmd = options.resolve();
+    if (cmd === null) {
+      yield {
+        type: 'error',
+        runId: request.runId,
+        seq: 0,
+        code: 'ENGINE_CRASHED',
+        message: 'Claude Code is not installed',
+        retryable: false,
+      };
+      return;
+    }
+    const adapter = new ClaudeAdapter({
+      command: cmd.command,
+      commandPrefixArgs: cmd.prefixArgs,
+      mcpConfig: NO_MCP,
+      tools: [],
+      model: BACKGROUND_CLAUDE_MODEL,
+      maxBudgetUsd: BACKGROUND_CLAUDE_MAX_BUDGET_USD,
+      ...(options.cwd !== undefined && { cwd: options.cwd }),
+    });
+    live.add(adapter);
+    try {
+      yield* adapter.start(request, signal);
+    } finally {
+      live.delete(adapter);
+      await adapter.closeAll();
+    }
+  }
+
+  return {
+    id: 'claude',
+    detect: () => detectInstalledClaude(),
+    start: (request, signal) => run(request, signal),
+    // Background jobs have no tools, so there is never an approval to answer.
+    send: () => Promise.reject(new EngineInputError('UNSUPPORTED', 'Background jobs take no input')),
+    async closeAll(): Promise<void> {
+      await Promise.all([...live].map((a) => a.closeAll()));
+    },
+  };
+}

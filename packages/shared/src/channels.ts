@@ -31,10 +31,17 @@ export const CLIPBOARD_WRITE_CHANNEL = 'clipboard.writeText';
 /** Longest text copyText() accepts (install, sign-in and update commands are far shorter). */
 export const MAX_CLIPBOARD_TEXT = 8192;
 
-/** The one channel main pushes on (main to renderer). The renderer never invokes it. */
+/** Main pushes each run's engine events here (main to renderer). The renderer never invokes it. */
 export const RUN_EVENT_CHANNEL = 'run.event';
 
-export const IPC_PUSH_CHANNEL_NAMES = Object.freeze([RUN_EVENT_CHANNEL] as const);
+/**
+ * Main pushes a thread's changed row here, e.g. a generated title (P1.5-B6). The preload does
+ * not expose it yet; the renderer picks it up in a later frontend task.
+ */
+export const THREAD_UPDATED_CHANNEL = 'thread.updated';
+
+/** Channels main pushes on. The renderer never invokes them. */
+export const IPC_PUSH_CHANNEL_NAMES = Object.freeze([RUN_EVENT_CHANNEL, THREAD_UPDATED_CHANNEL] as const);
 
 export type IpcPushChannelName = (typeof IPC_PUSH_CHANNEL_NAMES)[number];
 

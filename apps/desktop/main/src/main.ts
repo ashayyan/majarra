@@ -12,6 +12,7 @@ import {
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import {
+  BackgroundQueue,
   Orchestrator,
   detectInstalledClaude,
   resolveClaudeCommand,
@@ -19,12 +20,12 @@ import {
   systemResolveDeps,
   type McpBridge,
 } from '@majarra/core';
-import { createClaudeEngine } from './claude-engine.js';
+import { BACKGROUND_CLAUDE_MODEL, createBackgroundClaudeEngine, createClaudeEngine } from './claude-engine.js';
 import { registerClipboardHandler } from './clipboard.js';
 import { createWindowOpenHandler } from './external-links.js';
 import { createE2eEngine } from './fake-script.js';
 import { createDefaultHandlers } from './handlers.js';
-import { createRunEventSender } from './run-events.js';
+import { createRunEventSender, createThreadUpdatedSender } from './run-events.js';
 import { createIpcDispatcher, registerIpcHandlers } from './ipc-router.js';
 import {
   LOAD_ERROR_URL,
@@ -164,6 +165,20 @@ if (!app.requestSingleInstanceLock()) {
     } catch {
       log({ event: 'workspace-dir-failed' });
     }
+    const windows = () => BrowserWindow.getAllWindows().map((w) => w.webContents);
+    // Thread titles and later small-model work, off the critical path (P1.5-B6). E2E builds run
+    // none, so scripted runs keep their titles. Default daily cap: BACKGROUND_DAILY_CAP_USD.
+    const background = new BackgroundQueue({
+      db: store.db,
+      engine: __MAJARRA_E2E__
+        ? null
+        : createBackgroundClaudeEngine({ resolve: () => resolveClaudeCommand(systemResolveDeps()), cwd: workDir }),
+      model: BACKGROUND_CLAUDE_MODEL,
+      onThreadTitle: createThreadUpdatedSender(windows, {
+        onDrop: (issues) => log({ event: 'thread-update-dropped', issues }),
+      }),
+      log: (entry) => log({ ...entry }),
+    });
     const orchestrator = new Orchestrator({
       db: store.db,
       threads: store.threads,
@@ -175,11 +190,12 @@ if (!app.requestSingleInstanceLock()) {
             mcpConfig: bridge?.mcpConfig() ?? '{"mcpServers":{}}',
             cwd: workDir,
           }),
-      onEvent: createRunEventSender(() => BrowserWindow.getAllWindows().map((w) => w.webContents), {
+      onEvent: createRunEventSender(windows, {
         onDrop: (issues) => log({ event: 'run-event-dropped', issues }),
       }),
+      background,
     });
-    // Record live runs as cancelled, then close the database. Synchronous on purpose:
+    // Record live runs as cancelled (abortAll also drops background jobs), then close the database. Synchronous on purpose:
     // deferring quit from will-quit made shutdown hang in the CI e2e run.
     app.on('will-quit', () => {
       orchestrator.abortAll();

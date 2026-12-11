@@ -21,6 +21,7 @@ export {
   IPC_PUSH_CHANNEL_NAMES,
   MAX_CLIPBOARD_TEXT,
   RUN_EVENT_CHANNEL,
+  THREAD_UPDATED_CHANNEL,
   isIpcChannelName,
   isIpcPushChannelName,
   type IpcChannelName,
@@ -33,6 +34,14 @@ export {
   type RunEventParseResult,
   type RunEventPayload,
 } from './run-event.js';
+
+export {
+  THREAD_TITLE_MAX,
+  parseThreadUpdatedPayload,
+  threadUpdatedPayloadSchema,
+  type ThreadUpdatedParseResult,
+  type ThreadUpdatedPayload,
+} from './thread-updated.js';
 
 export {
   APPROVAL_RISKS,

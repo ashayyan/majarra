@@ -1,0 +1,376 @@
+import { randomUUID } from 'node:crypto';
+import type { DatabaseSync } from 'node:sqlite';
+import { parseEngineEvent } from '@majarra/shared';
+import type { EngineAdapter, EngineRunRequest } from '../engines/types.js';
+
+/** Default daily spend cap for all background jobs together, in USD (P1.5-B6). */
+export const BACKGROUND_DAILY_CAP_USD = 0.05;
+/** Default most jobs waiting at once; one more drops the oldest. */
+export const BACKGROUND_MAX_QUEUED = 8;
+/** Default longest a job may run before it is aborted. */
+export const BACKGROUND_JOB_TIMEOUT_MS = 60_000;
+/** Charged against the cap for a job whose engine reported no cost, so the cap still holds. */
+const UNKNOWN_COST_USD = 0.002;
+
+/** Most words in a generated thread title. */
+export const TITLE_MAX_WORDS = 6;
+const TITLE_MAX_CHARS = 80;
+/** Most characters of each side of the first exchange handed to the title model. */
+const TITLE_EXCERPT_CHARS = 1_500;
+/** Most characters of model output kept; a title is far shorter. */
+const MAX_OUTPUT_CHARS = 2_000;
+
+export type BackgroundJobKind = 'title';
+
+/** What the queue logs: codes only, never prompts, engine text, titles or account details. */
+export interface BackgroundLogEntry {
+  readonly event: 'background-job-skipped' | 'background-job-failed';
+  readonly kind: BackgroundJobKind;
+  readonly reason: string;
+}
+
+/** What the orchestrator needs from a background queue. */
+export interface BackgroundScheduler {
+  /** A reply started. Jobs wait until every returned release has been called. */
+  foreground(): () => void;
+  /** A run ended with `result: completed` and its rows are written. */
+  runCompleted(info: { readonly threadId: string; readonly runId: string }): void;
+  /** Kill switch / quit: abort the running job and drop the rest. */
+  closeAll(): Promise<void>;
+}
+
+export interface BackgroundQueueOptions {
+  db: DatabaseSync;
+  /**
+   * The cheapest configured engine, used for every job (Claude: a one-shot small-model process
+   * with no tools and no MCP, never the thread's warm session). Null turns the queue off.
+   */
+  engine: EngineAdapter | null;
+  /** Model name for the ledger, e.g. 'haiku'. */
+  model?: string | null;
+  /** Spend cap per local day for background jobs, USD. Default BACKGROUND_DAILY_CAP_USD. */
+  dailyCapUsd?: number;
+  maxQueued?: number;
+  jobTimeoutMs?: number;
+  now?: () => Date;
+  newId?: () => string;
+  /** A thread got a generated title (stored already). Errors are swallowed. */
+  onThreadTitle?: (update: { readonly threadId: string; readonly title: string }) => void;
+  log?: (entry: BackgroundLogEntry) => void;
+}
+
+interface Job {
+  readonly key: string;
+  readonly kind: BackgroundJobKind;
+  readonly threadId: string;
+  /** The thread's title when the job was queued; a title changed since is left alone. */
+  readonly expectedTitle: string;
+}
+
+interface Running {
+  readonly controller: AbortController;
+  readonly done: Promise<void>;
+}
+
+class JobFailed extends Error {
+  constructor(readonly reason: string) {
+    super(reason);
+  }
+}
+
+/**
+ * Small-model work off the critical path (PLAN §3a.1): one job at a time, started only when no
+ * reply is in flight, on its own engine, with usage in the ledger as purpose=background under a
+ * daily cap. A job never surfaces to the user when it fails; it is logged by code and dropped.
+ */
+export class BackgroundQueue implements BackgroundScheduler {
+  readonly #db: DatabaseSync;
+  readonly #engine: EngineAdapter | null;
+  readonly #model: string | null;
+  readonly #dailyCapUsd: number;
+  readonly #maxQueued: number;
+  readonly #jobTimeoutMs: number;
+  readonly #now: () => Date;
+  readonly #newId: () => string;
+  readonly #onThreadTitle: BackgroundQueueOptions['onThreadTitle'];
+  readonly #log: (entry: BackgroundLogEntry) => void;
+  readonly #queue: Job[] = [];
+  #foreground = 0;
+  #running: Running | null = null;
+  #closed = false;
+
+  constructor(options: BackgroundQueueOptions) {
+    this.#db = options.db;
+    this.#engine = options.engine;
+    this.#model = options.model ?? null;
+    this.#dailyCapUsd = options.dailyCapUsd ?? BACKGROUND_DAILY_CAP_USD;
+    this.#maxQueued = Math.max(1, options.maxQueued ?? BACKGROUND_MAX_QUEUED);
+    this.#jobTimeoutMs = options.jobTimeoutMs ?? BACKGROUND_JOB_TIMEOUT_MS;
+    this.#now = options.now ?? (() => new Date());
+    this.#newId = options.newId ?? (() => randomUUID());
+    this.#onThreadTitle = options.onThreadTitle;
+    const log = options.log;
+    this.#log = (entry) => {
+      try {
+        log?.(entry);
+      } catch {
+        // Logging must never break the queue.
+      }
+    };
+  }
+
+  /** Jobs waiting to start (not counting the running one). */
+  get pending(): number {
+    return this.#queue.length;
+  }
+
+  foreground(): () => void {
+    this.#foreground += 1;
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      this.#foreground -= 1;
+      this.#pump();
+    };
+  }
+
+  runCompleted(info: { readonly threadId: string; readonly runId: string }): void {
+    try {
+      const row = this.#db
+        .prepare("SELECT COUNT(*) AS n FROM run WHERE thread_id = ? AND status = 'done'")
+        .get(info.threadId) as { n: number } | undefined;
+      // Only the thread's first completed run earns a title.
+      if (row?.n === 1) this.enqueueTitle(info.threadId);
+    } catch {
+      // Store gone (quit): nothing to queue.
+    }
+  }
+
+  /**
+   * Queue a title for the thread, replacing any title job already waiting for it. False when
+   * the queue is off, closed, over today's cap, or the thread is unknown.
+   */
+  enqueueTitle(threadId: string): boolean {
+    if (this.#closed || this.#engine === null) return false;
+    const row = this.#db.prepare('SELECT title FROM thread WHERE id = ?').get(threadId) as { title: string } | undefined;
+    if (!row) return false;
+    if (this.#overCap()) {
+      this.#log({ event: 'background-job-skipped', kind: 'title', reason: 'daily-cap' });
+      return false;
+    }
+    const job: Job = { key: `title:${threadId}`, kind: 'title', threadId, expectedTitle: row.title };
+    const same = this.#queue.findIndex((j) => j.key === job.key);
+    if (same !== -1) this.#queue.splice(same, 1);
+    this.#queue.push(job);
+    while (this.#queue.length > this.#maxQueued) this.#queue.shift();
+    this.#pump();
+    return true;
+  }
+
+  /** Resolves once no job is running and none can start now (tests, shutdown). */
+  async idle(): Promise<void> {
+    while (this.#running) await this.#running.done;
+  }
+
+  async closeAll(): Promise<void> {
+    this.#closed = true;
+    this.#queue.length = 0;
+    const running = this.#running;
+    running?.controller.abort();
+    await Promise.all([running?.done, this.#engine?.closeAll?.().catch(() => undefined)]);
+  }
+
+  #pump(): void {
+    while (!this.#closed && this.#running === null && this.#foreground === 0) {
+      const job = this.#queue.shift();
+      if (!job) return;
+      if (this.#overCap()) {
+        this.#log({ event: 'background-job-skipped', kind: job.kind, reason: 'daily-cap' });
+        continue;
+      }
+      const controller = new AbortController();
+      const done = this.#execute(job, controller.signal)
+        .catch((error: unknown) => {
+          if (this.#closed) return;
+          const reason = error instanceof JobFailed ? error.reason : 'exception';
+          this.#log({ event: 'background-job-failed', kind: job.kind, reason });
+        })
+        .finally(() => {
+          this.#running = null;
+          this.#pump();
+        });
+      this.#running = { controller, done };
+    }
+  }
+
+  /** Background spend so far today (local day), at least the cap: no more jobs today. */
+  #overCap(): boolean {
+    try {
+      const now = this.#now();
+      const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const end = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+      const row = this.#db
+        .prepare(
+          `SELECT COALESCE(SUM(COALESCE(cost_usd, ?)), 0) AS spent FROM usage_event
+           WHERE purpose = 'background' AND created_at >= ? AND created_at < ?`,
+        )
+        .get(UNKNOWN_COST_USD, start.toISOString(), end.toISOString()) as { spent: number };
+      return row.spent >= this.#dailyCapUsd;
+    } catch {
+      // No ledger to check against: spend nothing.
+      return true;
+    }
+  }
+
+  async #execute(job: Job, signal: AbortSignal): Promise<void> {
+    const engine = this.#engine;
+    if (engine === null) return;
+    const exchange = this.#firstExchange(job.threadId);
+    if (!exchange) throw new JobFailed('no-text');
+
+    const jobId = this.#newId();
+    const language = isMostlyArabic(exchange.user) ? 'Arabic' : 'English';
+    const request: EngineRunRequest = {
+      runId: jobId,
+      // Its own one-shot session: never the thread's warm process or its prompt cache.
+      threadId: `background-${jobId}`,
+      prompt: titlePrompt(exchange.user, exchange.assistant),
+      instructions: titleInstructions(language),
+    };
+
+    const timeout = new AbortController();
+    const timer = setTimeout(() => timeout.abort(), this.#jobTimeoutMs);
+    const jobSignal = AbortSignal.any([signal, timeout.signal]);
+    let text = '';
+    let status: 'completed' | 'cancelled' | null = null;
+    let expectedSeq = 0;
+    try {
+      for await (const raw of engine.start(request, jobSignal)) {
+        const parsed = parseEngineEvent(raw);
+        if (!parsed.ok || parsed.event.runId !== jobId || parsed.event.seq !== expectedSeq) {
+          throw new JobFailed('INVALID_OUTPUT');
+        }
+        expectedSeq += 1;
+        const event = parsed.event;
+        if (event.type === 'text_delta') {
+          if (text.length < MAX_OUTPUT_CHARS) text += event.text.slice(0, MAX_OUTPUT_CHARS - text.length);
+        } else if (event.type === 'usage') {
+          this.#recordUsage(event);
+        } else if (event.type === 'result') {
+          status = event.status;
+          break;
+        } else if (event.type === 'error') {
+          throw new JobFailed(event.code);
+        } else {
+          // A title job has no tools; anything else is a misbehaving engine.
+          throw new JobFailed('INVALID_OUTPUT');
+        }
+      }
+    } finally {
+      clearTimeout(timer);
+    }
+    if (this.#closed) return;
+    if (status === null) throw new JobFailed('no-result');
+    if (status === 'cancelled') throw new JobFailed(timeout.signal.aborted ? 'timeout' : 'cancelled');
+
+    const title = cleanTitle(text);
+    if (title === '') throw new JobFailed('empty');
+    const changed = this.#db
+      .prepare('UPDATE thread SET title = ? WHERE id = ? AND title = ?')
+      .run(title, job.threadId, job.expectedTitle);
+    if (Number(changed.changes) === 0) return;
+    try {
+      this.#onThreadTitle?.({ threadId: job.threadId, title });
+    } catch {
+      // A closed window must not fail the job.
+    }
+  }
+
+  #recordUsage(event: {
+    inputTokens: number;
+    outputTokens: number;
+    cacheReadTokens?: number | undefined;
+    cacheWriteTokens?: number | undefined;
+    costUsd?: number | undefined;
+  }): void {
+    if (this.#closed || this.#engine === null) return;
+    this.#db
+      .prepare(
+        `INSERT INTO usage_event (id, run_id, bot_id, engine, model, source, input_tokens, output_tokens,
+           cache_read_tokens, cache_write_tokens, cost_usd, created_at, purpose)
+         VALUES (?, NULL, NULL, ?, ?, 'result', ?, ?, ?, ?, ?, ?, 'background')`,
+      )
+      .run(
+        this.#newId(),
+        this.#engine.id,
+        this.#model,
+        event.inputTokens,
+        event.outputTokens,
+        event.cacheReadTokens ?? 0,
+        event.cacheWriteTokens ?? 0,
+        event.costUsd ?? null,
+        this.#now().toISOString(),
+      );
+  }
+
+  /** The thread's first user message and the first reply, or null when either is missing. */
+  #firstExchange(threadId: string): { user: string; assistant: string } | null {
+    const first = (role: 'user' | 'assistant'): string | undefined =>
+      (
+        this.#db
+          .prepare(
+            "SELECT text FROM message WHERE thread_id = ? AND role = ? AND text != '' ORDER BY created_at, rowid LIMIT 1",
+          )
+          .get(threadId, role) as { text: string } | undefined
+      )?.text;
+    const user = first('user');
+    const assistant = first('assistant');
+    return user === undefined || assistant === undefined ? null : { user, assistant };
+  }
+}
+
+const ARABIC_LETTER = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFC]/gu;
+const LATIN_LETTER = /[A-Za-z]/g;
+
+/** True when the text has more Arabic letters than Latin ones. */
+export function isMostlyArabic(text: string): boolean {
+  const arabic = text.match(ARABIC_LETTER)?.length ?? 0;
+  const latin = text.match(LATIN_LETTER)?.length ?? 0;
+  return arabic > latin;
+}
+
+const cut = (text: string, max: number): string => Array.from(text).slice(0, max).join('');
+
+function titleInstructions(language: 'Arabic' | 'English'): string {
+  return (
+    `You write titles for chat threads. Reply with the title only, in ${language}: ` +
+    `at most ${TITLE_MAX_WORDS} words, plain text on one line, no quotes, no markdown, no final punctuation. ` +
+    'Do not answer or continue the conversation.'
+  );
+}
+
+function titlePrompt(user: string, assistant: string): string {
+  return (
+    'Write a title for this conversation.\n\n' +
+    `User: ${cut(user, TITLE_EXCERPT_CHARS)}\n\n` +
+    `Assistant: ${cut(assistant, TITLE_EXCERPT_CHARS)}`
+  );
+}
+
+const EDGE_PUNCTUATION = /^[\s.,;:!?\u060C\u061B\u2026\-\u2013\u2014'\u2018\u2019]+|[\s.,;:!?\u060C\u061B\u2026\-\u2013\u2014'\u2018\u2019]+$/gu;
+
+/** Model output → a plain one-line title of at most TITLE_MAX_WORDS words; '' when nothing is left. */
+export function cleanTitle(output: string): string {
+  const line = output
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .find((l) => l !== '');
+  if (line === undefined) return '';
+  const plain = line
+    .replace(/[*_`#>"\u201C\u201D\u00AB\u00BB[\]]/g, ' ')
+    .replace(/^\s*(title|العنوان)\s*[:\uFF1A]\s*/iu, '')
+    .replace(EDGE_PUNCTUATION, '');
+  const words = plain.split(/\s+/).filter((w) => w !== '');
+  return cut(words.slice(0, TITLE_MAX_WORDS).join(' '), TITLE_MAX_CHARS).replace(EDGE_PUNCTUATION, '');
+}

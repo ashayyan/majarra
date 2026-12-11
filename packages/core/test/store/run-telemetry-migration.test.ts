@@ -13,7 +13,7 @@ const insertRun = (db: ReturnType<typeof openDatabase>, id: string): void => {
 
 describe('migration 2: run speed telemetry', () => {
   it('is registered after the initial schema', () => {
-    expect(MIGRATIONS.map((m) => [m.version, m.name])).toEqual([
+    expect(MIGRATIONS.slice(0, 2).map((m) => [m.version, m.name])).toEqual([
       [1, 'initial-schema'],
       [2, 'run-speed-telemetry'],
     ]);
@@ -35,7 +35,7 @@ describe('migration 2: run speed telemetry', () => {
     runMigrations(db, MIGRATIONS.slice(0, 1));
     db.exec(`INSERT INTO thread (id, title, created_at, updated_at) VALUES ('t1', 'x', 'a', 'a')`);
     insertRun(db, 'old');
-    expect(runMigrations(db)).toEqual([2]);
+    expect(runMigrations(db, MIGRATIONS.slice(0, 2))).toEqual([2]);
     expect(db.prepare('SELECT id, t_spawn, warm FROM run').all()).toEqual([{ id: 'old', t_spawn: null, warm: null }]);
     db.close();
   });
@@ -55,10 +55,10 @@ describe('migration 2: run speed telemetry', () => {
 
   it('migrates down to v1 without the telemetry columns, keeping the run rows', () => {
     const db = openDatabase(':memory:');
-    runMigrations(db);
+    runMigrations(db, MIGRATIONS.slice(0, 2));
     db.exec(`INSERT INTO thread (id, title, created_at, updated_at) VALUES ('t1', 'x', 'a', 'a')`);
     insertRun(db, 'r1');
-    expect(migrateDown(db, 1)).toEqual([2]);
+    expect(migrateDown(db, 1, MIGRATIONS.slice(0, 2))).toEqual([2]);
     expect(currentVersion(db)).toBe(1);
     for (const c of TELEMETRY_COLUMNS) expect(runColumns(db)).not.toContain(c);
     expect(db.prepare('SELECT id FROM run').all()).toEqual([{ id: 'r1' }]);
