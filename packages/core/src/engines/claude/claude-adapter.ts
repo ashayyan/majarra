@@ -30,6 +30,11 @@ export interface ClaudeAdapterOptions {
   readonly mcpConfig: string;
   readonly tools: readonly string[];
   readonly model?: string;
+  /**
+   * `--max-budget-usd`. The CLI checks it against its running total for the process, so on a warm
+   * process it caps the whole session, not one turn. Per-turn and per-thread caps are enforced by
+   * our own ledger (P2-B5, P2-B7), not by this flag.
+   */
   readonly maxBudgetUsd?: number;
   readonly cwd?: string;
   /** Extra environment for the child, on top of process.env. */
@@ -45,6 +50,8 @@ export const MAX_WARM_SESSIONS = 4;
 
 /** How long a closed session's CLI gets to exit on its own after stdin closes, before it is killed. */
 const EXIT_GRACE_MS = 2_000;
+/** After the CLI exits, how long its stdout may take to drain (a grandchild can hold it open). */
+const STDOUT_DRAIN_MS = 250;
 /** Part of CANCEL_DEADLINE_MS spent waiting for the CLI to end the turn after an interrupt. */
 const INTERRUPT_WAIT_MS = 400;
 /** Part of CANCEL_DEADLINE_MS spent waiting for a killed tree to exit. */
@@ -65,7 +72,7 @@ const systemClock: SessionClock = {
 type Item =
   | { readonly kind: 'line'; readonly line: string }
   | { readonly kind: 'exit'; readonly code: number | null }
-  | { readonly kind: 'spawn_error' }
+  | { readonly kind: 'spawn_error'; readonly started: boolean }
   | { readonly kind: 'abort' }
   | { readonly kind: 'interrupt_timeout' };
 
@@ -109,6 +116,11 @@ interface Session {
   closed: boolean;
   /** Set when we close it on purpose (kill switch, idle, eviction, config change), not a crash. */
   closing: boolean;
+  /**
+   * The CLI's `total_cost_usd` after its last turn. The CLI reports a running total per process,
+   * so the next turn's cost is its total minus this; a new process starts at 0.
+   */
+  costBaselineUsd: number;
 }
 
 const isShellShim = (command: string): boolean => /\.(cmd|bat)$/i.test(command);
@@ -138,24 +150,35 @@ function lineType(line: string): unknown {
   }
 }
 
-/** Kill the CLI and everything it started (shell commands, MCP servers). */
+const hasExited = (child: ChildProcessWithoutNullStreams): boolean =>
+  child.exitCode !== null || child.signalCode !== null;
+
+/**
+ * Kill the CLI and everything it started (shell commands, MCP servers), also after the CLI itself
+ * exited: what it started can outlive it and hold its stdout open.
+ */
 function killTree(child: ChildProcessWithoutNullStreams): void {
   const pid = child.pid;
-  if (pid === undefined || child.exitCode !== null || child.signalCode !== null) return;
+  if (pid === undefined) return;
   if (process.platform === 'win32') {
+    // taskkill /T walks the tree from this pid. Once the CLI itself has exited Windows may no
+    // longer find its children by it (unverified; a Job Object would cover it, see ADR 0001).
     const killer = spawn('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
-    killer.on('error', () => child.kill());
+    killer.on('error', () => {
+      if (!hasExited(child)) child.kill();
+    });
     return;
   }
+  // The CLI leads its own process group (spawned detached): the group outlives the leader.
   try {
     process.kill(-pid, 'SIGKILL');
   } catch {
-    child.kill('SIGKILL');
+    if (!hasExited(child)) child.kill('SIGKILL');
   }
 }
 
 function waitForExit(child: ChildProcessWithoutNullStreams, ms: number): Promise<void> {
-  if (child.exitCode !== null || child.signalCode !== null) return Promise.resolve();
+  if (hasExited(child)) return Promise.resolve();
   return new Promise((resolve) => {
     const timer = setTimeout(done, ms);
     child.once('exit', done);
@@ -187,6 +210,8 @@ export class ClaudeAdapter implements EngineAdapter {
   readonly #clock: SessionClock;
   readonly #runs = new Map<string, { readonly session: Session; readonly turn: Turn }>();
   readonly #sessions = new Map<string, Session>();
+  /** Sessions we closed (stdin EOF) whose process has not exited yet; closeAll kills these too. */
+  readonly #closing = new Set<Session>();
 
   constructor(options: ClaudeAdapterOptions) {
     this.#options = options;
@@ -232,8 +257,9 @@ export class ClaudeAdapter implements EngineAdapter {
 
   /** Kill switch / app quit: kill every session's process tree. Running turns end as cancelled. */
   async closeAll(): Promise<void> {
-    const sessions = [...this.#sessions.values()];
+    const sessions = [...this.#sessions.values(), ...this.#closing];
     this.#sessions.clear();
+    this.#closing.clear();
     for (const session of sessions) {
       session.closing = true;
       this.#markClosed(session);
@@ -277,12 +303,37 @@ export class ClaudeAdapter implements EngineAdapter {
       idleTimer: null,
       closed: false,
       closing: false,
+      costBaselineUsd: 0,
     };
     // Process events go to whichever turn is running; between turns there is no one to tell.
-    child.on('error', () => session.turn?.inbox.push({ kind: 'spawn_error' }));
-    child.on('close', (code) => {
+    let started = false;
+    child.once('spawn', () => (started = true));
+    child.on('error', () => session.turn?.inbox.push({ kind: 'spawn_error', started }));
+    // Death is `exit`, not `close`: something the CLI started can keep stdout open long after
+    // the CLI is gone, and `close` waits for that. `close` only says stdout has drained.
+    let drained = false;
+    let exited = false;
+    let drainTimer: NodeJS.Timeout | undefined;
+    /** Tell the running turn once the CLI has exited and its stdout drained (or stopped waiting). */
+    const reportExit = (): void => {
+      if (!exited) return;
+      exited = false;
+      clearTimeout(drainTimer);
+      session.turn?.inbox.push({ kind: 'exit', code: child.exitCode });
+    };
+    child.on('exit', () => {
       this.#drop(session);
-      session.turn?.inbox.push({ kind: 'exit', code });
+      this.#closing.delete(session);
+      // Whatever it started dies with it, so nothing holds stdout open.
+      killTree(child);
+      exited = true;
+      // Lines written just before the exit may still be in the pipe: let them reach the turn first.
+      if (drained) reportExit();
+      else drainTimer = setTimeout(reportExit, STDOUT_DRAIN_MS);
+    });
+    child.on('close', () => {
+      drained = true;
+      reportExit();
     });
     child.stdin.on('error', () => undefined);
     // stderr may carry account details; drain it and never surface it.
@@ -312,7 +363,8 @@ export class ClaudeAdapter implements EngineAdapter {
     this.#drop(session);
     const { child } = session;
     child.stdin.end();
-    if (child.exitCode !== null || child.signalCode !== null) return;
+    if (hasExited(child)) return;
+    this.#closing.add(session);
     const timer = setTimeout(() => killTree(child), EXIT_GRACE_MS);
     timer.unref();
     child.once('exit', () => clearTimeout(timer));
@@ -413,7 +465,7 @@ export class ClaudeAdapter implements EngineAdapter {
 
     writeLine(child, { type: 'user', message: { role: 'user', content } });
 
-    const mapper = new ClaudeStreamMapper();
+    const mapper = new ClaudeStreamMapper({ costBaselineUsd: session.costBaselineUsd });
     let cancelling = false;
     // Speed telemetry (P1.5-B5): only the turn that started the process reports its init.
     let awaitingInit = existing === undefined;
@@ -452,7 +504,12 @@ export class ClaudeAdapter implements EngineAdapter {
         }
         if (item.kind === 'spawn_error') {
           release(false);
-          yield stamp({ type: 'error', code: 'ENGINE_CRASHED', message: 'Claude Code could not be started', retryable: false });
+          yield stamp({
+            type: 'error',
+            code: 'ENGINE_CRASHED',
+            message: item.started ? 'Claude Code failed while running' : 'Claude Code could not be started',
+            retryable: item.started,
+          });
           return;
         }
         if (item.kind === 'exit') {
@@ -473,6 +530,7 @@ export class ClaudeAdapter implements EngineAdapter {
           request.onTiming?.('init');
         }
         const mapped = mapper.map(item.line);
+        if (mapped.costTotalUsd !== undefined) session.costBaselineUsd = mapped.costTotalUsd;
         if (mapped.unsupportedControl !== undefined) {
           writeLine(child, {
             type: 'control_response',

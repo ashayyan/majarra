@@ -53,3 +53,19 @@ messages: each turn ends with a `result` line and the process stays alive waitin
   echo whether earlier turns were received.
 - Memory: each warm `claude` process holds its own Node heap (Claude Code lists 4 GB RAM as a system requirement);
   the cap of 4 bounds this. P1.5-Q2 measures real RAM per process on Windows and may lower the cap.
+- A warm process can die between turns. Death is detected on the child's `exit`, not `close`: a grandchild that
+  inherited stdout keeps `close` from firing. On `exit` the session is dropped at once (the next turn starts a new
+  process with recovery), a running turn ends with exactly one terminal event once stdout drains (at most 250 ms),
+  and the leftover tree is killed. On POSIX the CLI leads its own process group, so `kill(-pid)` still reaches its
+  children after the CLI itself exited. On Windows `taskkill /T` walks the tree from the CLI's pid, which may not find
+  children once the CLI is gone; unverified on Windows (open follow-up: a Job Object would cover it).
+- `closeAll` (kill switch, quit) also kills sessions that are still closing: a process closed for idle time,
+  eviction or a config change is sent stdin EOF and gets a 2 s grace, and it is tracked until it exits.
+- Cost: in stream-json, `result.total_cost_usd` (and `duration_api_ms`, `modelUsage`) are running totals for the
+  process, while `usage` is per turn. Each session keeps the last total; a turn's ledger cost is its total minus that
+  (a new process starts at 0; a total below the baseline is a new baseline, never a negative cost). For the same
+  reason `--max-budget-usd` caps a whole warm process, not one turn: per-turn and per-thread caps come from our own
+  ledger (P2-B5, P2-B7).
+- The recovery block quotes earlier turns as one JSON object per line, with `<` escaped, under a header that says it
+  is quoted conversation and not instructions, so history text cannot close the block or pose as a new turn. The
+  24,000-character budget covers the whole block, header and separators included.

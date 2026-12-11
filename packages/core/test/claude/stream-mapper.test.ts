@@ -257,3 +257,38 @@ describe('classifyClaudeTool', () => {
     expect(classifyClaudeTool(tool)).toBe(risk);
   });
 });
+
+describe('ClaudeStreamMapper cost on a warm process (total_cost_usd is a running total)', () => {
+  const costOf = (r: MapResult): number | undefined =>
+    (r.events.find((e) => e.type === 'usage') as Extract<EngineEventBody, { type: 'usage' }> | undefined)?.costUsd;
+  const line = (total: number): string =>
+    resultLine({ total_cost_usd: total, usage: { input_tokens: 5, output_tokens: 7 } });
+
+  it('the first turn of a process reports the total as-is', () => {
+    const r = new ClaudeStreamMapper().map(line(0.25));
+    expect(costOf(r)).toBe(0.25);
+    expect(r.costTotalUsd).toBe(0.25);
+  });
+
+  it('a later turn reports total minus the previous total; tokens stay as reported', () => {
+    const r = new ClaudeStreamMapper({ costBaselineUsd: 0.25 }).map(line(0.75));
+    expect(costOf(r)).toBeCloseTo(0.5, 12);
+    expect(r.events[0]).toMatchObject({ inputTokens: 5, outputTokens: 7 });
+    expect(r.costTotalUsd).toBe(0.75);
+  });
+
+  it('a total below the baseline is a new baseline: the value as-is, never negative', () => {
+    const r = new ClaudeStreamMapper({ costBaselineUsd: 0.75 }).map(line(0.1));
+    expect(costOf(r)).toBe(0.1);
+    expect(r.costTotalUsd).toBe(0.1);
+  });
+
+  it('a failed turn that spent tokens is charged its share too', () => {
+    const r = new ClaudeStreamMapper({ costBaselineUsd: 1 }).map(
+      resultLine({ subtype: 'error_during_execution', is_error: true, total_cost_usd: 1.5, usage: { input_tokens: 3 } }),
+    );
+    expect(costOf(r)).toBeCloseTo(0.5, 12);
+    expect(r.costTotalUsd).toBe(1.5);
+  });
+});
+

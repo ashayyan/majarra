@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* global process, URL, setTimeout */
+/* global process, URL, setTimeout, setInterval */
 /**
  * Stand-in for the `claude` binary in tests (P1-B2). It replays the recorded Claude Code
  * 2.1.337 streams in this folder over the same stdio protocol the real CLI uses:
@@ -17,6 +17,10 @@
  * - `slow` streams for 2 s; the stream-json `interrupt` control request stops it with a result.
  * - `stuck` ignores the interrupt and starts a grandchild, so cancel must kill the tree.
  * - `crash` exits with code 1 mid-turn.
+ * - `orphan-exit` answers like `echo`, then starts a grandchild that inherits stdout and exits
+ *   100 ms later: the CLI is gone but its stdout stays open (the grandchild's pid goes to the pidfile).
+ * Like the real CLI, `total_cost_usd` on result lines is a running total for the process.
+ * MAJARRA_REPLAY_IGNORE_EOF=1: stay alive after stdin closes (a CLI that lingers on close).
  * MAJARRA_REPLAY_PIDFILE: write "<own pid>" there, plus " <grandchild pid>" in the stuck
  * scenario, so tests can prove a cancel kills the whole process tree.
  */
@@ -48,7 +52,19 @@ const lines = (name) =>
   readFileSync(fileURLToPath(new URL(name, import.meta.url)), 'utf8')
     .split('\n')
     .filter((l) => l.trim().length > 0);
-const out = (line) => process.stdout.write(`${line}\n`);
+// The real CLI reports total_cost_usd as a running total for the process; so does the fake.
+let totalCostUsd = 0;
+const out = (line) => {
+  if (line.includes('"type":"result"')) {
+    const result = JSON.parse(line);
+    if (typeof result.total_cost_usd === 'number') {
+      totalCostUsd += result.total_cost_usd;
+      result.total_cost_usd = totalCostUsd;
+    }
+    line = JSON.stringify(result);
+  }
+  process.stdout.write(`${line}\n`);
+};
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const json = (value) => out(JSON.stringify(value));
 
@@ -106,6 +122,15 @@ const earlier = [];
 
 async function play(content) {
   const scenario = content.split('\n').filter((l) => l.trim()).at(-1)?.trim() ?? '';
+  if (scenario === 'orphan-exit') {
+    const reply = `ECHO${JSON.stringify({ turn, pid: process.pid, earlier, input: content })}`;
+    json({ type: 'assistant', message: { id: `msg_echo_${turn}`, role: 'assistant', content: [{ type: 'text', text: reply }] } });
+    json(success);
+    const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: ['ignore', 'inherit', 'inherit'] });
+    if (process.env.MAJARRA_REPLAY_PIDFILE) writeFileSync(process.env.MAJARRA_REPLAY_PIDFILE, `${process.pid} ${child.pid}`);
+    setTimeout(() => process.exit(0), 100);
+    return;
+  }
   if (scenario.startsWith('echo')) {
     json(init);
     const reply = `ECHO${JSON.stringify({ turn, pid: process.pid, earlier, input: content })}`;
@@ -183,7 +208,11 @@ async function play(content) {
 
 for (;;) {
   const msg = await next();
-  if (msg === null) process.exit(0);
+  if (msg === null) {
+    if (process.env.MAJARRA_REPLAY_IGNORE_EOF === '1') setInterval(() => {}, 1_000);
+    else process.exit(0);
+    break;
+  }
   // A control response with no pending request (e.g. a late approval answer): ignore it.
   if (msg.type !== 'user') continue;
   const content = typeof msg.message?.content === 'string' ? msg.message.content : '';

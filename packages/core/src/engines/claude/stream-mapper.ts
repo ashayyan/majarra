@@ -41,6 +41,17 @@ export interface MapResult {
   readonly unsupportedControl?: string;
   /** Tools that finished on this line. Never an engine event: the run.event contract stays as it is. */
   readonly toolResults?: readonly ToolResult[];
+  /** A result line's `total_cost_usd` as reported: the process's running total, the next turn's baseline. */
+  readonly costTotalUsd?: number;
+}
+
+export interface ClaudeStreamMapperOptions {
+  /**
+   * The `total_cost_usd` this process reported on its previous turn (0 for a new process).
+   * In stream-json, `total_cost_usd` (like `duration_api_ms` and `modelUsage`) is a running total
+   * for the process, while `usage` is per turn; a warm process's turn costs the difference.
+   */
+  readonly costBaselineUsd?: number;
 }
 
 type Json = Record<string, unknown>;
@@ -84,12 +95,18 @@ function textDeltas(text: string, events: EngineEventBody[]): void {
 }
 
 export class ClaudeStreamMapper {
+  readonly #costBaselineUsd: number;
   /** Set when the CLI reported an auth failure; the result line then becomes AUTH_REQUIRED. */
   #authFailed = false;
   /** API message id from the latest `message_start` stream event. */
   #messageId: string | undefined;
   /** Message ids whose text already went out as stream deltas; their assistant lines add no text. */
   readonly #streamedText = new Set<string>();
+
+  constructor(options: ClaudeStreamMapperOptions = {}) {
+    const baseline = options.costBaselineUsd ?? 0;
+    this.#costBaselineUsd = Number.isFinite(baseline) && baseline > 0 ? baseline : 0;
+  }
 
   map(line: string): MapResult {
     let msg: unknown;
@@ -204,26 +221,35 @@ export class ClaudeStreamMapper {
     };
   }
 
+  /** This turn's share of the running total; a total below the baseline means a new count (never negative). */
+  #turnCost(total: number | undefined): number {
+    if (total === undefined) return 0;
+    return total >= this.#costBaselineUsd ? total - this.#costBaselineUsd : total;
+  }
+
   #result(msg: Json): MapResult {
     const u = isObject(msg['usage']) ? msg['usage'] : {};
+    const reported = msg['total_cost_usd'];
+    const total = typeof reported === 'number' && Number.isFinite(reported) && reported >= 0 ? reported : undefined;
+    const cost = total === undefined ? {} : { costTotalUsd: total };
     const usage: EngineEventBody = {
       type: 'usage',
       inputTokens: count(u['input_tokens']),
       outputTokens: count(u['output_tokens']),
       cacheReadTokens: count(u['cache_read_input_tokens']),
       cacheWriteTokens: count(u['cache_creation_input_tokens']),
-      costUsd: typeof msg['total_cost_usd'] === 'number' && msg['total_cost_usd'] >= 0 ? msg['total_cost_usd'] : 0,
+      costUsd: this.#turnCost(total),
     };
     const spent =
       usage.inputTokens + usage.outputTokens + (usage.cacheReadTokens ?? 0) + (usage.cacheWriteTokens ?? 0) > 0;
     const failed = msg['is_error'] === true || (str(msg['subtype']) ?? 'success') !== 'success';
-    if (!failed) return { events: [usage, { type: 'result', status: 'completed' }], terminal: true };
+    if (!failed) return { events: [usage, { type: 'result', status: 'completed' }], terminal: true, ...cost };
 
     const message = str(msg['result']) ?? str(msg['subtype']) ?? 'Claude Code reported an error';
     const { code, retryable } = this.#authFailed
       ? { code: 'AUTH_REQUIRED' as const, retryable: false }
       : errorFromStatus(msg['api_error_status']);
     const failure = error(code, message, retryable);
-    return { events: spent ? [usage, ...failure.events] : failure.events, terminal: true };
+    return { events: spent ? [usage, ...failure.events] : failure.events, terminal: true, ...cost };
   }
 }

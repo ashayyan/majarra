@@ -3,7 +3,7 @@
  * (fixtures/claude/replay-claude.mjs), which stays alive across stream-json user messages and,
  * for `echo` prompts, replies with what it received: turn number, pid, earlier turns, input.
  */
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { EngineEvent } from '@majarra/shared';
@@ -38,7 +38,13 @@ function echoOf(events: readonly EngineEvent[]): Echo {
 const alive = (pid: number): boolean => {
   try {
     process.kill(pid, 0);
-    return true;
+  } catch {
+    return false;
+  }
+  // A killed orphan can stay a zombie where PID 1 does not reap (some sandboxes): it is dead.
+  if (process.platform !== 'linux') return true;
+  try {
+    return readFileSync(`/proc/${pid}/stat`, 'utf8').replace(/^.*\) /s, '').charAt(0) !== 'Z';
   } catch {
     return false;
   }
@@ -87,8 +93,8 @@ afterEach(async () => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-const make = (): ClaudeAdapter => {
-  const engine = replayAdapter({ clock });
+const make = (env?: Record<string, string>): ClaudeAdapter => {
+  const engine = replayAdapter({ clock, ...(env && { env }) });
   engines.push(engine);
   return engine;
 };
@@ -208,8 +214,8 @@ describe('ClaudeAdapter warm session per thread (P1.5-B1)', () => {
     expect(three.pid).not.toBe(one.pid);
     expect(three.turn).toBe(1);
     expect(three.input).toMatch(/^<conversation_so_far>\n/);
-    expect(three.input).toContain('User: echo one');
-    expect(three.input).toContain('Assistant: ECHO');
+    expect(three.input).toContain('{"role":"user","text":"echo one"}');
+    expect(three.input).toContain('{"role":"assistant","text":"ECHO');
     expect(three.input.endsWith('</conversation_so_far>\n\necho three')).toBe(true);
   });
 
@@ -227,7 +233,7 @@ describe('ClaudeAdapter warm session per thread (P1.5-B1)', () => {
     const two = echoOf(await turn(engine, 't1', 'echo two', { history: exchange('echo one', first) }));
     expect(two.pid).not.toBe(pid);
     expect(two.turn).toBe(1);
-    expect(two.input).toContain('User: echo one');
+    expect(two.input).toContain('{"role":"user","text":"echo one"}');
   });
 
   it('a new turn resets the idle timer', async () => {
@@ -251,7 +257,7 @@ describe('ClaudeAdapter warm session per thread (P1.5-B1)', () => {
     );
     expect(changed.pid).not.toBe(one.pid);
     expect(changed.turn).toBe(1);
-    expect(changed.input).toContain('User: echo one');
+    expect(changed.input).toContain('{"role":"user","text":"echo one"}');
     expect(await waitGone([one.pid], 3_000)).toBe(true);
   });
 
@@ -319,6 +325,90 @@ describe('ClaudeAdapter warm session per thread (P1.5-B1)', () => {
     });
     const next = echoOf(await turn(engine, 't1', 'echo two', { history: exchange('echo one', first) }));
     expect(next.pid).not.toBe(one.pid);
-    expect(next.input).toContain('User: echo one');
+    expect(next.input).toContain('{"role":"user","text":"echo one"}');
+  });
+
+  it('a CLI that exits between turns while a grandchild holds its stdout is dropped; the next turn recovers', async () => {
+    const pidfile = join(dir, 'pids');
+    const engine = make({ MAJARRA_REPLAY_PIDFILE: pidfile });
+    const first = await turn(engine, 't1', 'orphan-exit');
+    const one = echoOf(first);
+    expect(await waitGone([one.pid], 3_000)).toBe(true);
+    const grandchild = Number(readFileSync(pidfile, 'utf8').trim().split(' ')[1]);
+
+    const next = await Promise.race([
+      turn(engine, 't1', 'echo two', { history: exchange('orphan-exit', first) }),
+      new Promise<'hung'>((r) => setTimeout(() => r('hung'), 3_000)),
+    ]);
+    expect(next).not.toBe('hung');
+    const two = echoOf(next as EngineEvent[]);
+    expect(two.pid).not.toBe(one.pid);
+    expect(two.turn).toBe(1);
+    expect(two.input).toMatch(/^<conversation_so_far>/);
+
+    await engine.closeAll();
+    const gone = await waitGone([grandchild], CANCEL_DEADLINE_MS);
+    if (!gone) process.kill(grandchild, 'SIGKILL');
+    expect(gone).toBe(true);
+  }, 15_000);
+
+  it('a turn started on a CLI that is dying ends with exactly one terminal event, never hangs', async () => {
+    const engine = make();
+    await turn(engine, 't1', 'orphan-exit');
+    // The CLI exits 100 ms after the result: this turn races its death.
+    const events = await Promise.race([
+      turn(engine, 't1', 'slow'),
+      new Promise<'hung'>((r) => setTimeout(() => r('hung'), 5_000)),
+    ]);
+    expect(events).not.toBe('hung');
+    const terminal = (events as EngineEvent[]).filter((e) => e.type === 'result' || e.type === 'error');
+    expect(terminal).toHaveLength(1);
+    expect((events as EngineEvent[]).at(-1)).toBe(terminal[0]);
+  }, 15_000);
+
+  it('closeAll also kills sessions still in their close grace period', async () => {
+    const engine = make({ MAJARRA_REPLAY_IGNORE_EOF: '1' });
+    const a = echoOf(await turn(engine, 't1', 'echo one', { instructions: 'role A' }));
+    // Changed fingerprint: the old process is closed (stdin EOF) but ignores it.
+    const b = echoOf(await turn(engine, 't1', 'echo two', { instructions: 'role B' }));
+    expect(b.pid).not.toBe(a.pid);
+    await engine.closeAll();
+    expect(await waitGone([a.pid, b.pid], 1_000)).toBe(true);
+  });
+
+  it('usage on a warm process carries only this turn\'s cost (the CLI reports a running total)', async () => {
+    const engine = make();
+    const costOf = (events: readonly EngineEvent[]): number => {
+      const usage = events.find((e) => e.type === 'usage');
+      expect(usage).toBeDefined();
+      return (usage as Extract<EngineEvent, { type: 'usage' }>).costUsd ?? Number.NaN;
+    };
+    const first = await turn(engine, 't1', 'echo one');
+    const second = await turn(engine, 't1', 'echo two');
+    const third = await turn(engine, 't1', 'echo three');
+    expect(echoOf(second).pid).toBe(echoOf(first).pid);
+    const one = costOf(first);
+    expect(one).toBeGreaterThan(0);
+    expect(costOf(second)).toBeCloseTo(one, 12);
+    expect(costOf(third)).toBeCloseTo(one, 12);
+    // Per-turn token usage stays as reported.
+    const tokens = (events: readonly EngineEvent[]): unknown => {
+      const { inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens } = events.find(
+        (e) => e.type === 'usage',
+      ) as Extract<EngineEvent, { type: 'usage' }>;
+      return { inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens };
+    };
+    expect(tokens(second)).toEqual(tokens(first));
+    expect(tokens(first)).toMatchObject({ inputTokens: 2, outputTokens: 15 });
+  });
+
+  it('a new process starts a new cost baseline', async () => {
+    const engine = make();
+    const first = await turn(engine, 't1', 'echo one', { instructions: 'A' });
+    const again = await turn(engine, 't1', 'echo two', { instructions: 'B' });
+    const cost = (events: readonly EngineEvent[]): number | undefined =>
+      (events.find((e) => e.type === 'usage') as Extract<EngineEvent, { type: 'usage' }>).costUsd;
+    expect(echoOf(again).turn).toBe(1);
+    expect(cost(again)).toBeCloseTo(cost(first) as number, 12);
   });
 });
