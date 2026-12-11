@@ -88,7 +88,16 @@ export {
   type PendingApproval,
   type ToolResult,
 } from './engines/claude/stream-mapper.js';
-export { MCP_SERVER_NAME, startMcpBridge, type McpBridge, type McpBridgeOptions } from './mcp/mcp-bridge.js';
+export { MCP_SERVER_NAME, startMcpBridge, type BridgeTools, type McpBridge, type McpBridgeOptions } from './mcp/mcp-bridge.js';
+export {
+  appSlug,
+  ConnectorTools,
+  CONNECTOR_TOOL_NAME_MAX,
+  CONNECTOR_TOOLS_MAX,
+  untrustedResultText,
+  type ConnectorToolsOptions,
+  type ConnectorToolView,
+} from './mcp/connector-tools.js';
 export {
   McpClient,
   MCP_PROTOCOL_VERSION,

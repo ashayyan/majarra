@@ -9,9 +9,17 @@ const MAX_BODY_BYTES = 1_000_000;
 const SUPPORTED_PROTOCOLS = new Set(['2025-06-18', '2025-03-26', '2024-11-05']);
 const DEFAULT_PROTOCOL = '2025-06-18';
 
+/** The tools the bridge offers (P11-B3: the connected apps', ConnectorTools). */
+export interface BridgeTools {
+  list(): Promise<readonly { readonly name: string; readonly description: string; readonly inputSchema: Readonly<Record<string, unknown>> }[]>;
+  call(name: string, args: Readonly<Record<string, unknown>>, signal: AbortSignal): Promise<{ readonly text: string; readonly isError: boolean }>;
+}
+
 export interface McpBridgeOptions {
   /** Reported as serverInfo.version on initialize. */
   readonly version?: string;
+  /** What tools/list and tools/call serve. Absent: no tools. */
+  readonly tools?: BridgeTools;
 }
 
 export interface McpBridge {
@@ -78,7 +86,8 @@ function readBody(req: IncomingMessage): Promise<Buffer | 'too_large'> {
  * - Every request needs this launch's random bearer token, else 401.
  * - Host must be 127.0.0.1:<port> and browsers (any Origin header) are refused, so a web page
  *   cannot reach it through DNS rebinding.
- * - Phase 1 lists no tools; tools arrive with their own tasks.
+ * - Tools come from `options.tools` (the connected apps', P11-B3); without it none are listed.
+ *   A call's result is the app's text, already marked as untrusted by the tool source.
  */
 export async function startMcpBridge(options: McpBridgeOptions = {}): Promise<McpBridge> {
   const token = randomBytes(32).toString('base64url');
@@ -86,7 +95,7 @@ export async function startMcpBridge(options: McpBridgeOptions = {}): Promise<Mc
   const version = options.version ?? '0.0.0';
   let port = 0;
 
-  const handleRpc = (msg: unknown): Json | null => {
+  const handleRpc = async (msg: unknown, signal: AbortSignal): Promise<Json | null> => {
     if (!isObject(msg) || msg['jsonrpc'] !== '2.0' || typeof msg['method'] !== 'string') {
       return rpcError(null, -32600, 'Invalid request');
     }
@@ -114,10 +123,30 @@ export async function startMcpBridge(options: McpBridgeOptions = {}): Promise<Mc
       }
       case 'ping':
         return { jsonrpc: '2.0', id: rpcId, result: {} };
-      case 'tools/list':
-        return { jsonrpc: '2.0', id: rpcId, result: { tools: [] } };
-      case 'tools/call':
-        return rpcError(rpcId, -32602, 'Unknown tool');
+      case 'tools/list': {
+        let tools: Awaited<ReturnType<BridgeTools['list']>> = [];
+        try {
+          tools = (await options.tools?.list()) ?? [];
+        } catch {
+          // A failing source lists nothing rather than failing the engine's start.
+        }
+        return {
+          jsonrpc: '2.0',
+          id: rpcId,
+          result: { tools: tools.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema })) },
+        };
+      }
+      case 'tools/call': {
+        const name = params['name'];
+        const args = params['arguments'] ?? {};
+        if (typeof name !== 'string' || !isObject(args) || !options.tools) return rpcError(rpcId, -32602, 'Unknown tool');
+        try {
+          const out = await options.tools.call(name, args, signal);
+          return { jsonrpc: '2.0', id: rpcId, result: { content: [{ type: 'text', text: out.text }], isError: out.isError } };
+        } catch {
+          return { jsonrpc: '2.0', id: rpcId, result: { content: [{ type: 'text', text: 'The tool failed inside Majarra.' }], isError: true } };
+        }
+      }
       default:
         return rpcError(rpcId, -32601, 'Method not found');
     }
@@ -157,7 +186,9 @@ export async function startMcpBridge(options: McpBridgeOptions = {}): Promise<Mc
         sendJson(res, 400, rpcError(null, -32600, 'Batches are not supported'));
         return;
       }
-      const reply = handleRpc(parsed);
+      const gone = new AbortController();
+      res.once('close', () => gone.abort());
+      const reply = await handleRpc(parsed, gone.signal);
       if (reply === null) {
         sendStatus(res, 202);
         return;

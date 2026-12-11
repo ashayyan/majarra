@@ -30,6 +30,8 @@ import {
   Orchestrator,
   SecretStore,
   ConnectionStore,
+  ConnectorTools,
+  trustsHints,
   UsageLedger,
   createAcpBotEngine,
   createRedactor,
@@ -216,7 +218,22 @@ if (!app.requestSingleInstanceLock()) {
     secrets = new SecretStore({ db: store.db, cipher: createSafeStorageCipher() });
     // P6-B2: connector sign-ins, encrypted with the same OS cipher in their own tables.
     connectionStore = new ConnectionStore({ db: store.db, cipher: createSafeStorageCipher() });
-    const connections = createConnectionService({ store: connectionStore, openExternal: (url) => shell.openExternal(url) });
+    // P11-B3: the connected apps' tools, offered to the bots through the MCP bridge. The token
+    // stays in main; every call is judged by the PolicyEngine by the tool's own name.
+    const signIns = connectionStore;
+    const connectorTools = new ConnectorTools({
+      connections: () => signIns.list(),
+      authorization: (id) => signIns.authorization(id),
+      markNeedsSignIn: (id) => signIns.markNeedsSignIn(id),
+      // Only a vetted server's own readOnly hints are believed (the tested tier).
+      trustsHints,
+      onProblem: (problem) => log({ event: `connector-${problem.kind}`, ...(problem.code !== undefined && { code: problem.code }) }),
+    });
+    const connections = createConnectionService({
+      store: connectionStore,
+      openExternal: (url) => shell.openExternal(url),
+      onChanged: (id) => (id === null ? void connectorTools.close() : connectorTools.forget(id)),
+    });
     // P11-B3: the connector catalogue, kept on the device and refreshed from the official MCP registry.
     const catalogue = createCatalogueService({ db: store.db });
     // P4-B3: append-only audit log of tool calls, decisions, stops, secret and team changes.
@@ -235,7 +252,7 @@ if (!app.requestSingleInstanceLock()) {
     let bridge: McpBridge | null = null;
     if (!__MAJARRA_E2E__) {
       try {
-        bridge = await startMcpBridge({ version: app.getVersion() });
+        bridge = await startMcpBridge({ version: app.getVersion(), tools: connectorTools });
       } catch {
         log({ event: 'mcp-bridge-failed' });
       }
@@ -356,6 +373,8 @@ if (!app.requestSingleInstanceLock()) {
       // P4-B3: tool inputs stored and sent redacted; tool calls, decisions and stops audited.
       redactor,
       audit,
+      // P11-B3: a connected app's own read-only or destructive hints, believed only where trusted.
+      connectorHints: (tool) => connectorTools.hints(tool),
     });
     orchestratorRef = orchestrator;
     // P5-B1: routines fire through the orchestrator like a person's message. The PC must be on
@@ -466,6 +485,7 @@ if (!app.requestSingleInstanceLock()) {
       void otlp?.close();
       store.close();
       void bridge?.close();
+      void connectorTools.close();
     });
     registerIpcHandlers(
       ipcMain,
