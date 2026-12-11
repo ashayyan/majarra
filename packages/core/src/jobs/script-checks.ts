@@ -108,25 +108,59 @@ export function scriptEnv(source: NodeJS.ProcessEnv, cwd: string, platform: Node
 /** One command that exits 0 whatever happens: a placeholder, not a check. */
 const ALWAYS_PASSES = /^@?(true|:|exit(\s+(\/b\s+)?0)?|echo(\s[\s\S]*)?|echo\.|rem(\s[\s\S]*)?)$/i;
 
+interface Command {
+  /** The command's text, with POSIX comments taken out. */
+  readonly text: string;
+  /** It redirects to or from a file, which can fail (a missing folder, no permission). */
+  readonly redirects: boolean;
+}
+
 interface Scanned {
   /** The first joiner that can hide a failure, or null. */
   readonly hides: string | null;
-  /** The commands joined by `&&`, with POSIX comments taken out. */
-  readonly commands: readonly string[];
+  /** The commands joined by `&&`. */
+  readonly commands: readonly Command[];
+}
+
+/** A word ends at a blank or at a character the shell reads as an operator. */
+const WORD_END = /[\s;&|<>()]/;
+
+/**
+ * Whether the redirection starting at `i` (a `<` or `>`) can fail. Duplicating or closing a
+ * descriptor (`>&2`, `2>&1`, `>&-`) and the null device cannot; a file can.
+ */
+function redirectCanFail(script: string, i: number, cmd: boolean): boolean {
+  let j = i + 1;
+  while (j < script.length && '<>|'.includes(script[j] as string)) j++;
+  if (script[j] === '&') {
+    let k = j + 1;
+    while (k < script.length && /[0-9-]/.test(script[k] as string)) k++;
+    if (k > j + 1 && (k === script.length || WORD_END.test(script[k] as string))) return false;
+  }
+  while (script[j] === ' ' || script[j] === '\t') j++;
+  let k = j;
+  while (k < script.length && !WORD_END.test(script[k] as string)) k++;
+  const target = script.slice(j, k);
+  return !(cmd ? /^nul$/i : /^\/dev\/null$/).test(target);
 }
 
 /**
  * Reads a script the way the launcher's shell will. On POSIX `sh`: single and double quotes,
  * backslash escapes, and a comment from an unquoted `#` that starts a word to the end of its line.
+ * A word starts after a space or a tab only (a no-break space is part of the word, as in `sh`), and
+ * a `#` inside a parameter expansion (`${TAGS:-unit #fast}`) is part of it, not a comment.
  * On Windows `cmd.exe`: double quotes and caret escapes, and no comments inside a line.
+ * Line breaks with nothing before them or nothing after them join no commands.
  */
 function scan(script: string, platform: NodeJS.Platform): Scanned {
   const cmd = platform === 'win32';
-  const commands: string[] = [];
+  const commands: Command[] = [];
   let current = '';
+  let redirects = false;
   let quote: '"' | "'" | null = null;
   let wordStart = true;
-  const done = (hides: string | null): Scanned => ({ hides, commands: [...commands, current.trim()] });
+  let braces = 0;
+  const done = (hides: string | null): Scanned => ({ hides, commands: [...commands, { text: current.trim(), redirects }] });
   for (let i = 0; i < script.length; i++) {
     const c = script[i] as string;
     if (quote) {
@@ -135,7 +169,7 @@ function scan(script: string, platform: NodeJS.Platform): Scanned {
       else if (c === quote) quote = null;
       continue;
     }
-    if (!cmd && c === '#' && wordStart) {
+    if (!cmd && c === '#' && wordStart && braces === 0) {
       // The comment runs to the end of its line; the line break itself still joins.
       while (i + 1 < script.length && script[i + 1] !== '\n' && script[i + 1] !== '\r') i++;
       continue;
@@ -148,12 +182,19 @@ function scan(script: string, platform: NodeJS.Platform): Scanned {
       current += c + (script[++i] ?? '');
       wordStart = false;
     } else if (c === ';' && !cmd) return done('";"');
-    else if (c === '\n' || c === '\r') return done('a new line');
+    else if (c === '\n' || c === '\r') {
+      // Only a line break with a command on each side joins them.
+      const before = commands.length > 0 || current.trim().length > 0;
+      if (before && script.slice(i + 1).trim().length > 0) return done('a new line');
+      current += ' ';
+      wordStart = true;
+    }
     else if (c === '&') {
       if (script[i + 1] === '&') {
         i++;
-        commands.push(current.trim());
+        commands.push({ text: current.trim(), redirects });
         current = '';
+        redirects = false;
         wordStart = true;
       } else if (script[i - 1] !== '>' && script[i + 1] !== '>') return done('"&"');
       else {
@@ -161,9 +202,16 @@ function scan(script: string, platform: NodeJS.Platform): Scanned {
         wordStart = true;
       }
     } else if (c === '|') return done(script[i + 1] === '|' ? '"||"' : '"|"');
-    else {
+    else if (!cmd && c === '$' && script[i + 1] === '{') {
+      braces++;
+      current += '${';
+      i++;
+      wordStart = false;
+    } else {
+      if (c === '}' && braces > 0) braces--;
+      if ((c === '<' || c === '>') && redirectCanFail(script, i, cmd)) redirects = true;
       current += c;
-      wordStart = /\s|[<>(]/.test(c);
+      wordStart = c === ' ' || c === '\t' || c === '<' || c === '>' || c === '(';
     }
   }
   return done(null);
@@ -184,12 +232,14 @@ export function scriptHidesFailure(script: string, platform: NodeJS.Platform = p
 /**
  * True when the script cannot fail, so passing it proves nothing: every command it joins with
  * `&&` is a placeholder (`echo`, `true`, `exit 0`…), read in the same shell dialect as
- * scriptHidesFailure. A script that hides a failure is refused for that reason instead.
+ * scriptHidesFailure. A command that writes or reads a file (`echo x > dist/out`) can fail, so it
+ * is not a placeholder; one that only writes to the null device or another descriptor still is.
+ * A script that hides a failure is refused for that reason instead.
  */
 export function scriptCannotFail(script: string, platform: NodeJS.Platform = process.platform): boolean {
   const scanned = scan(script, platform);
   if (scanned.hides !== null) return false;
-  return scanned.commands.every((command) => command.length === 0 || ALWAYS_PASSES.test(command));
+  return scanned.commands.every(({ text, redirects }) => text.length === 0 || (!redirects && ALWAYS_PASSES.test(text)));
 }
 
 const shown = (script: string): string => {
