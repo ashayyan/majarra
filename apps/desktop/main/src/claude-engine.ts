@@ -23,10 +23,13 @@ export interface ClaudeEngineOptions {
 /**
  * The real engine for shipped builds (P1-B6b): the user's own signed-in Claude Code CLI,
  * found at run time. With no CLI the run ends with one ENGINE_CRASHED error instead of throwing.
+ * Each thread keeps one warm CLI process between messages (P1.5-B1); closeAll ends them all.
  */
 export function createClaudeEngine(options: ClaudeEngineOptions): EngineAdapter {
   let cached: { key: string; adapter: ClaudeAdapter } | null = null;
   const live = new Map<string, ClaudeAdapter>();
+  /** Every adapter made so far: one whose CLI path changed may still hold warm sessions. */
+  const made = new Set<ClaudeAdapter>();
 
   const adapterFor = (cmd: ClaudeCommand): ClaudeAdapter => {
     const key = JSON.stringify([cmd.command, cmd.prefixArgs]);
@@ -41,6 +44,7 @@ export function createClaudeEngine(options: ClaudeEngineOptions): EngineAdapter 
           ...(options.cwd !== undefined && { cwd: options.cwd }),
         }),
       };
+      made.add(cached.adapter);
     }
     return cached.adapter;
   };
@@ -75,6 +79,10 @@ export function createClaudeEngine(options: ClaudeEngineOptions): EngineAdapter 
       const adapter = live.get(runId);
       if (!adapter) return Promise.reject(new EngineInputError('UNKNOWN_RUN', 'No live run with that id'));
       return adapter.send(runId, input);
+    },
+    // Kill switch / app quit: every warm Claude process ends, with its process tree (ADR 0001).
+    async closeAll(): Promise<void> {
+      await Promise.all([...made].map((a) => a.closeAll()));
     },
   };
 }

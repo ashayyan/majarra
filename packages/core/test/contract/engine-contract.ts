@@ -3,8 +3,14 @@
  * recorded streams: FakeEngine now, Claude (P1-B2), Codex and API adapters later.
  */
 import { isTerminalEvent, parseEngineEvent, type EngineEvent } from '@majarra/shared';
-import { describe, expect, it } from 'vitest';
-import { CANCEL_DEADLINE_MS, EngineInputError, type EngineAdapter } from '../../src/engines/types.js';
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  CANCEL_DEADLINE_MS,
+  EngineInputError,
+  type EngineAdapter,
+  type EngineRunRequest,
+  type HistoryTurn,
+} from '../../src/engines/types.js';
 
 /** Prompt that makes the adapter replay each recorded scenario. */
 export interface ContractScenarios {
@@ -20,15 +26,28 @@ type OnEvent = (event: EngineEvent, run: { abort: () => void }) => void | Promis
 let counter = 0;
 const nextRunId = (): string => `contract-${++counter}`;
 
-export async function collect(
-  engine: EngineAdapter,
-  prompt: string,
-  opts: { runId?: string; signal?: AbortController; onEvent?: OnEvent } = {},
-): Promise<EngineEvent[]> {
+export interface CollectOptions {
+  runId?: string;
+  /** Default: a thread of its own per run. */
+  threadId?: string;
+  history?: readonly HistoryTurn[];
+  instructions?: string;
+  signal?: AbortController;
+  onEvent?: OnEvent;
+}
+
+export async function collect(engine: EngineAdapter, prompt: string, opts: CollectOptions = {}): Promise<EngineEvent[]> {
   const controller = opts.signal ?? new AbortController();
   const runId = opts.runId ?? nextRunId();
+  const request: EngineRunRequest = {
+    runId,
+    threadId: opts.threadId ?? `thread-${runId}`,
+    prompt,
+    ...(opts.history !== undefined && { history: opts.history }),
+    ...(opts.instructions !== undefined && { instructions: opts.instructions }),
+  };
   const events: EngineEvent[] = [];
-  for await (const event of engine.start({ runId, prompt }, controller.signal)) {
+  for await (const event of engine.start(request, controller.signal)) {
     events.push(event);
     await opts.onEvent?.(event, { abort: () => controller.abort() });
   }
@@ -53,10 +72,21 @@ const nextEventWithin = async <T>(p: Promise<T>, ms: number): Promise<T | 'timeo
 
 export function runEngineContract(
   name: string,
-  create: () => EngineAdapter,
+  createEngine: () => EngineAdapter,
   prompts: ContractScenarios,
 ): void {
   describe(`engine contract: ${name}`, () => {
+    // Adapters may keep warm processes after a turn (ADR 0001); close them after each test.
+    const created: EngineAdapter[] = [];
+    const create = (): EngineAdapter => {
+      const engine = createEngine();
+      created.push(engine);
+      return engine;
+    };
+    afterEach(async () => {
+      await Promise.all(created.splice(0).map((e) => e.closeAll?.()));
+    });
+
     it('detect() returns a schema-valid state', async () => {
       const { engineDetectSchema } = await import('@majarra/shared');
       expect(engineDetectSchema.safeParse(await create().detect()).success).toBe(true);
@@ -96,7 +126,7 @@ export function runEngineContract(
       const engine = create();
       const runId = nextRunId();
       const controller = new AbortController();
-      const iter = engine.start({ runId, prompt: prompts.approval }, controller.signal)[Symbol.asyncIterator]();
+      const iter = engine.start({ runId, threadId: `thread-${runId}`, prompt: prompts.approval }, controller.signal)[Symbol.asyncIterator]();
       const seen: EngineEvent[] = [];
       for (;;) {
         const { value, done } = await iter.next();
@@ -173,6 +203,55 @@ export function runEngineContract(
       ]);
       expectWellFormed(a, 'concurrent-a');
       expectWellFormed(b, 'concurrent-b');
+    });
+
+    it('multi-turn: turns on one thread run one after another, each its own well-formed run', async () => {
+      const engine = create();
+      const threadId = `thread-multi-${++counter}`;
+      const first = await collect(engine, prompts.plain, { threadId, runId: `${threadId}-1` });
+      const second = await collect(engine, prompts.toolCall, {
+        threadId,
+        runId: `${threadId}-2`,
+        history: [
+          { role: 'user', text: prompts.plain },
+          { role: 'assistant', text: 'reply' },
+        ],
+      });
+      const third = await collect(engine, prompts.plain, { threadId, runId: `${threadId}-3` });
+      expectWellFormed(first, `${threadId}-1`);
+      expectWellFormed(second, `${threadId}-2`);
+      expectWellFormed(third, `${threadId}-3`);
+      expect(third.at(-1)).toMatchObject({ type: 'result', status: 'completed' });
+    });
+
+    it('multi-turn: a second turn on a busy thread is rejected with BUSY', async () => {
+      const engine = create();
+      const threadId = `thread-busy-${++counter}`;
+      const controller = new AbortController();
+      const run = engine.start({ runId: `${threadId}-1`, threadId, prompt: prompts.slow }, controller.signal);
+      const iter = run[Symbol.asyncIterator]();
+      await iter.next();
+      await expect(collect(engine, prompts.plain, { threadId })).rejects.toMatchObject({
+        name: 'EngineInputError',
+        code: 'BUSY',
+      });
+      controller.abort();
+      for (let r = await iter.next(); !r.done; r = await iter.next());
+    });
+
+    it('multi-turn: after a cancel the thread takes the next turn', async () => {
+      const engine = create();
+      const threadId = `thread-cancel-${++counter}`;
+      const cancelled = await collect(engine, prompts.slow, {
+        threadId,
+        onEvent: (e, run) => {
+          if (e.seq === 0) run.abort();
+        },
+      });
+      expect(cancelled.at(-1)).toMatchObject({ type: 'result', status: 'cancelled' });
+      const next = await collect(engine, prompts.plain, { threadId });
+      expectWellFormed(next);
+      expect(next.at(-1)).toMatchObject({ type: 'result', status: 'completed' });
     });
 
     it('send() rejects unknown runs and invalid input', async () => {

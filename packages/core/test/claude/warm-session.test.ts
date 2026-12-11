@@ -1,0 +1,324 @@
+/**
+ * P1.5-B1 / ADR 0001: one warm `claude` process per thread. Runs against the recorded fake CLI
+ * (fixtures/claude/replay-claude.mjs), which stays alive across stream-json user messages and,
+ * for `echo` prompts, replies with what it received: turn number, pid, earlier turns, input.
+ */
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { EngineEvent } from '@majarra/shared';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import {
+  IDLE_CLOSE_MS,
+  MAX_WARM_SESSIONS,
+  type ClaudeAdapter,
+  type SessionClock,
+} from '../../src/engines/claude/claude-adapter.js';
+import { CANCEL_DEADLINE_MS, type HistoryTurn } from '../../src/engines/types.js';
+import { collect, type CollectOptions } from '../contract/engine-contract.js';
+import { replayAdapter } from './replay.js';
+
+interface Echo {
+  turn: number;
+  pid: number;
+  earlier: string[];
+  input: string;
+}
+
+const textOf = (events: readonly EngineEvent[]): string =>
+  events.flatMap((e) => (e.type === 'text_delta' ? [e.text] : [])).join('');
+
+function echoOf(events: readonly EngineEvent[]): Echo {
+  expect(events.at(-1)).toMatchObject({ type: 'result', status: 'completed' });
+  const text = textOf(events);
+  expect(text.startsWith('ECHO')).toBe(true);
+  return JSON.parse(text.slice('ECHO'.length)) as Echo;
+}
+
+const alive = (pid: number): boolean => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+async function waitGone(pids: readonly number[], ms: number): Promise<boolean> {
+  const until = performance.now() + ms;
+  while (performance.now() < until) {
+    if (pids.every((p) => !alive(p))) return true;
+    await new Promise((r) => setTimeout(r, 20));
+  }
+  return pids.every((p) => !alive(p));
+}
+
+/** Manual clock for the idle timer and LRU order. */
+class FakeClock implements SessionClock {
+  t = 1_000;
+  #timers: { at: number; fn: () => void }[] = [];
+  now = (): number => this.t;
+  setTimeout = (fn: () => void, ms: number): unknown => {
+    const timer = { at: this.t + ms, fn };
+    this.#timers.push(timer);
+    return timer;
+  };
+  clearTimeout = (handle: unknown): void => {
+    this.#timers = this.#timers.filter((t) => t !== handle);
+  };
+  advance(ms: number): void {
+    this.t += ms;
+    const due = this.#timers.filter((t) => t.at <= this.t).sort((a, b) => a.at - b.at);
+    this.#timers = this.#timers.filter((t) => t.at > this.t);
+    for (const t of due) t.fn();
+  }
+}
+
+let dir = '';
+let engines: ClaudeAdapter[] = [];
+let clock: FakeClock;
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'majarra-warm-'));
+  engines = [];
+  clock = new FakeClock();
+});
+afterEach(async () => {
+  await Promise.all(engines.map((e) => e.closeAll()));
+  rmSync(dir, { recursive: true, force: true });
+});
+
+const make = (): ClaudeAdapter => {
+  const engine = replayAdapter({ clock });
+  engines.push(engine);
+  return engine;
+};
+
+const turn = (engine: ClaudeAdapter, threadId: string, prompt: string, opts: CollectOptions = {}): Promise<EngineEvent[]> =>
+  collect(engine, prompt, { threadId, ...opts });
+
+/** History as the orchestrator builds it: user text, then the assistant's reply text. */
+const exchange = (prompt: string, events: readonly EngineEvent[]): HistoryTurn[] => [
+  { role: 'user', text: prompt },
+  { role: 'assistant', text: textOf(events) },
+];
+
+describe('ClaudeAdapter warm session per thread (P1.5-B1)', () => {
+  it('the 2nd message goes to the same process, which already saw turn 1 (no recovery block)', async () => {
+    const engine = make();
+    const first = await turn(engine, 't1', 'echo one');
+    const one = echoOf(first);
+    expect(one).toMatchObject({ turn: 1, earlier: [], input: 'echo one' });
+
+    const two = echoOf(await turn(engine, 't1', 'echo two', { history: exchange('echo one', first) }));
+    expect(two.pid).toBe(one.pid);
+    expect(two.turn).toBe(2);
+    expect(two.earlier).toEqual(['echo one']);
+    expect(two.input).toBe('echo two');
+  });
+
+  it('a turn ends at result while the process stays alive; closeAll ends it', async () => {
+    const engine = make();
+    const { pid } = echoOf(await turn(engine, 't1', 'echo one'));
+    await new Promise((r) => setTimeout(r, 100));
+    expect(alive(pid)).toBe(true);
+    await engine.closeAll();
+    expect(await waitGone([pid], CANCEL_DEADLINE_MS)).toBe(true);
+  });
+
+  it('each thread gets its own process', async () => {
+    const engine = make();
+    const a = echoOf(await turn(engine, 'ta', 'echo a'));
+    const b = echoOf(await turn(engine, 'tb', 'echo b'));
+    expect(a.pid).not.toBe(b.pid);
+    expect(b).toMatchObject({ turn: 1, earlier: [] });
+  });
+
+  it('cancel interrupts the turn over stdin and leaves the process usable for the next turn', async () => {
+    const engine = make();
+    const { pid } = echoOf(await turn(engine, 't1', 'echo one'));
+    let abortedAt = 0;
+    const events = await turn(engine, 't1', 'slow', {
+      onEvent: (e, run) => {
+        if (e.type === 'text_delta' && abortedAt === 0) {
+          abortedAt = performance.now();
+          run.abort();
+        }
+      },
+    });
+    expect(performance.now() - abortedAt).toBeLessThan(CANCEL_DEADLINE_MS);
+    expect(events.at(-1)).toMatchObject({ type: 'result', status: 'cancelled' });
+    expect(events.filter((e) => e.type === 'result' || e.type === 'error')).toHaveLength(1);
+
+    const next = echoOf(await turn(engine, 't1', 'echo three'));
+    expect(next.pid).toBe(pid);
+    expect(next.turn).toBe(3);
+  });
+
+  it('cancel while an approval is pending denies it, interrupts, and keeps the process', async () => {
+    const engine = make();
+    const { pid } = echoOf(await turn(engine, 't1', 'echo one'));
+    const events = await turn(engine, 't1', 'approval', {
+      onEvent: (e, run) => {
+        if (e.type === 'approval_request') run.abort();
+      },
+    });
+    expect(events.at(-1)).toMatchObject({ type: 'result', status: 'cancelled' });
+    expect(echoOf(await turn(engine, 't1', 'echo again')).pid).toBe(pid);
+  });
+
+  it('approvals still work per turn on a warm process', async () => {
+    const engine = make();
+    const { pid } = echoOf(await turn(engine, 't1', 'echo one'));
+    const runId = 'warm-approval';
+    const events = await turn(engine, 't1', 'approval', {
+      runId,
+      onEvent: async (e) => {
+        if (e.type === 'approval_request') {
+          await engine.send(runId, { type: 'approval_decision', approvalId: e.approvalId, decision: 'approve' });
+        }
+      },
+    });
+    expect(events.at(-1)).toMatchObject({ type: 'result', status: 'completed' });
+    const three = echoOf(await turn(engine, 't1', 'echo three'));
+    expect(three).toMatchObject({ pid, turn: 3 });
+  });
+
+  it('a second turn on a busy thread is rejected with BUSY; the running turn is unaffected', async () => {
+    const engine = make();
+    const controller = new AbortController();
+    const run = engine.start({ runId: 'busy-1', threadId: 't1', prompt: 'slow' }, controller.signal);
+    const iter = run[Symbol.asyncIterator]();
+    await iter.next();
+    await expect(turn(engine, 't1', 'echo two')).rejects.toMatchObject({ name: 'EngineInputError', code: 'BUSY' });
+    controller.abort();
+    const rest: EngineEvent[] = [];
+    for (let r = await iter.next(); !r.done; r = await iter.next()) rest.push(r.value);
+    expect(rest.at(-1)).toMatchObject({ type: 'result', status: 'cancelled' });
+  });
+
+  it('a crash drops the session; the next message recovers with history in the injected block', async () => {
+    const engine = make();
+    const first = await turn(engine, 't1', 'echo one');
+    const one = echoOf(first);
+    const crashed = await turn(engine, 't1', 'crash');
+    expect(crashed.at(-1)).toMatchObject({ type: 'error', code: 'ENGINE_CRASHED', retryable: true });
+
+    const history = [...exchange('echo one', first), { role: 'user' as const, text: 'crash' }];
+    const three = echoOf(await turn(engine, 't1', 'echo three', { history }));
+    expect(three.pid).not.toBe(one.pid);
+    expect(three.turn).toBe(1);
+    expect(three.input).toMatch(/^<conversation_so_far>\n/);
+    expect(three.input).toContain('User: echo one');
+    expect(three.input).toContain('Assistant: ECHO');
+    expect(three.input.endsWith('</conversation_so_far>\n\necho three')).toBe(true);
+  });
+
+  it(`closes an idle session after ${IDLE_CLOSE_MS / 60_000} minutes; the next turn recovers`, async () => {
+    const engine = make();
+    const first = await turn(engine, 't1', 'echo one');
+    const { pid } = echoOf(first);
+
+    clock.advance(IDLE_CLOSE_MS - 1);
+    await new Promise((r) => setTimeout(r, 100));
+    expect(alive(pid)).toBe(true);
+    clock.advance(1);
+    expect(await waitGone([pid], 3_000)).toBe(true);
+
+    const two = echoOf(await turn(engine, 't1', 'echo two', { history: exchange('echo one', first) }));
+    expect(two.pid).not.toBe(pid);
+    expect(two.turn).toBe(1);
+    expect(two.input).toContain('User: echo one');
+  });
+
+  it('a new turn resets the idle timer', async () => {
+    const engine = make();
+    const { pid } = echoOf(await turn(engine, 't1', 'echo one'));
+    clock.advance(IDLE_CLOSE_MS - 1_000);
+    echoOf(await turn(engine, 't1', 'echo two'));
+    clock.advance(IDLE_CLOSE_MS - 1_000);
+    expect(echoOf(await turn(engine, 't1', 'echo three')).pid).toBe(pid);
+  });
+
+  it('a changed config fingerprint closes the process and starts a new one with recovery', async () => {
+    const engine = make();
+    const first = await turn(engine, 't1', 'echo one', { instructions: 'role A' });
+    const one = echoOf(first);
+    const same = echoOf(await turn(engine, 't1', 'echo same', { instructions: 'role A' }));
+    expect(same.pid).toBe(one.pid);
+
+    const changed = echoOf(
+      await turn(engine, 't1', 'echo two', { instructions: 'role B', history: exchange('echo one', first) }),
+    );
+    expect(changed.pid).not.toBe(one.pid);
+    expect(changed.turn).toBe(1);
+    expect(changed.input).toContain('User: echo one');
+    expect(await waitGone([one.pid], 3_000)).toBe(true);
+  });
+
+  it(`opening session ${MAX_WARM_SESSIONS + 1} closes the least recently used idle one`, async () => {
+    const engine = make();
+    const pids = new Map<string, number>();
+    for (const t of ['t1', 't2', 't3', 't4']) {
+      pids.set(t, echoOf(await turn(engine, t, `echo ${t}`)).pid);
+      clock.advance(1_000);
+    }
+    // Touch t1 again: t2 is now the least recently used.
+    echoOf(await turn(engine, 't1', 'echo t1 again'));
+    clock.advance(1_000);
+    const fifth = echoOf(await turn(engine, 't5', 'echo t5'));
+    expect(await waitGone([pids.get('t2') as number], 3_000)).toBe(true);
+    for (const t of ['t1', 't3', 't4']) expect(alive(pids.get(t) as number)).toBe(true);
+    expect(alive(fifth.pid)).toBe(true);
+    expect(echoOf(await turn(engine, 't2', 'echo back')).turn).toBe(1);
+  });
+
+  it('never evicts a session whose turn is running', async () => {
+    const engine = make();
+    const controller = new AbortController();
+    const run = engine.start({ runId: 'busy-oldest', threadId: 'busy', prompt: 'slow' }, controller.signal);
+    const iter = run[Symbol.asyncIterator]();
+    await iter.next();
+    clock.advance(1_000);
+    const pids: number[] = [];
+    for (const t of ['t2', 't3', 't4']) {
+      pids.push(echoOf(await turn(engine, t, `echo ${t}`)).pid);
+      clock.advance(1_000);
+    }
+    echoOf(await turn(engine, 't5', 'echo t5'));
+    expect(await waitGone([pids[0] as number], 3_000)).toBe(true);
+
+    const rest: EngineEvent[] = [];
+    for (let r = await iter.next(); !r.done; r = await iter.next()) rest.push(r.value);
+    expect(rest.at(-1)).toMatchObject({ type: 'result', status: 'completed' });
+  });
+
+  it('closeAll ends a running turn as cancelled and kills every process', async () => {
+    const engine = make();
+    const idle = echoOf(await turn(engine, 'idle', 'echo idle'));
+    let closing = false;
+    const events = await turn(engine, 'busy', 'slow', {
+      onEvent: (e) => {
+        if (e.type === 'text_delta' && !closing) {
+          closing = true;
+          void engine.closeAll();
+        }
+      },
+    });
+    expect(events.at(-1)).toMatchObject({ type: 'result', status: 'cancelled' });
+    expect(await waitGone([idle.pid], CANCEL_DEADLINE_MS)).toBe(true);
+  });
+
+  it('after a cancel that had to kill, the next turn starts a new process with recovery', async () => {
+    const engine = make();
+    const first = await turn(engine, 't1', 'echo one');
+    const one = echoOf(first);
+    await turn(engine, 't1', 'stuck', {
+      onEvent: (e, run) => {
+        if (e.type === 'text_delta') run.abort();
+      },
+    });
+    const next = echoOf(await turn(engine, 't1', 'echo two', { history: exchange('echo one', first) }));
+    expect(next.pid).not.toBe(one.pid);
+    expect(next.input).toContain('User: echo one');
+  });
+});

@@ -3,7 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { RunEventPayload } from '@majarra/shared';
 import { Orchestrator } from '../../src/orchestrator/orchestrator.js';
 import { ThreadStore, openDatabase, runMigrations } from '../../src/store/index.js';
-import { replayAdapter } from '../claude/replay.js';
+import { closeReplayAdapters, replayAdapter } from '../claude/replay.js';
 
 /** The real Claude path: ClaudeAdapter over recorded CLI streams, through the orchestrator (P1-B6b). */
 let db: DatabaseSync;
@@ -35,7 +35,10 @@ beforeEach(() => {
   runMigrations(db);
   pushed = [];
 });
-afterEach(() => db.close());
+afterEach(async () => {
+  await closeReplayAdapters();
+  db.close();
+});
 
 describe('Claude shell call through the permission prompt tool (P1-B6b)', () => {
   it('a recorded Claude Bash call becomes a pending approval, not a run', async () => {

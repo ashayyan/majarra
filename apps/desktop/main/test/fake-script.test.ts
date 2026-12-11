@@ -7,7 +7,7 @@ import type { LogEntry } from '../src/log.js';
 async function play(engine: FakeEngine, prompt: string): Promise<EngineEvent[]> {
   const events: EngineEvent[] = [];
   const signal = new AbortController().signal;
-  for await (const event of engine.start({ runId: 'run-1', prompt }, signal)) {
+  for await (const event of engine.start({ runId: 'run-1', threadId: 'thread-1', prompt }, signal)) {
     events.push(event);
   }
   return events;

@@ -83,9 +83,9 @@ describe('FakeEngine', () => {
   it('rejects starting a second run with a live runId', async () => {
     const engine = new FakeEngine();
     const c = new AbortController();
-    const first = engine.start({ runId: 'dup', prompt: 'slow' }, c.signal)[Symbol.asyncIterator]();
+    const first = engine.start({ runId: 'dup', threadId: 'thread-dup', prompt: 'slow' }, c.signal)[Symbol.asyncIterator]();
     await first.next();
-    const second = engine.start({ runId: 'dup', prompt: 'plain' }, new AbortController().signal);
+    const second = engine.start({ runId: 'dup', threadId: 'thread-dup-2', prompt: 'plain' }, new AbortController().signal);
     await expect(second[Symbol.asyncIterator]().next()).rejects.toMatchObject({ code: 'DUPLICATE_RUN' });
     c.abort();
     while (!(await first.next()).done) {
@@ -103,7 +103,7 @@ describe('FakeEngine', () => {
 
   it('stops cleanly when the consumer breaks out early', async () => {
     const engine = new FakeEngine();
-    for await (const e of engine.start({ runId: 'brk', prompt: 'slow' }, new AbortController().signal)) {
+    for await (const e of engine.start({ runId: 'brk', threadId: 'thread-brk', prompt: 'slow' }, new AbortController().signal)) {
       if (e.seq === 1) break;
     }
     await expect(

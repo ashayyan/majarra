@@ -5,6 +5,8 @@ export interface ClaudeArgsOptions {
   readonly tools: readonly string[];
   readonly model?: string;
   readonly maxBudgetUsd?: number;
+  /** Role/system text added to Claude Code's own system prompt; fixed per warm session (ADR 0001). */
+  readonly appendSystemPrompt?: string;
 }
 
 const TOOL_NAME = /^[A-Za-z0-9_]+$/;
@@ -52,5 +54,6 @@ export function buildClaudeArgs(options: ClaudeArgsOptions): string[] {
     }
     args.push('--max-budget-usd', String(options.maxBudgetUsd));
   }
+  if (options.appendSystemPrompt !== undefined) args.push('--append-system-prompt', options.appendSystemPrompt);
   return args;
 }

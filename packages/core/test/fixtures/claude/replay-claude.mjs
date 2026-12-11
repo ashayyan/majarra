@@ -6,10 +6,18 @@
  * stream-json user message in on stdin, stream-json events out on stdout, `can_use_tool`
  * control requests answered with `control_response` lines on stdin.
  *
- * The first user message picks the scenario: plain | tool_call | partial | approval | error | slow | crash.
- * `partial` replays a stream with --include-partial-messages stream_event lines (P1.5-B2).
- * Like the real CLI, it stays alive after `result` until stdin closes.
- * MAJARRA_REPLAY_PIDFILE: write "<own pid>" there, plus " <grandchild pid>" in the slow
+ * Like the real CLI it is one long-lived process per session (ADR 0001): every stream-json user
+ * message on stdin is one turn, each turn ends with a `result` line, and the process stays alive
+ * until stdin closes. The last line of each user message picks that turn's scenario:
+ *   plain | tool_call | partial | approval | error | slow | stuck | crash | echo…
+ * - `partial` replays a stream with --include-partial-messages stream_event lines (P1.5-B2).
+ * - `echo…` replies `ECHO{"turn","pid","earlier","input"}`: the turn number in this process, its
+ *   pid, the texts of the earlier user messages this process received, and this message's full
+ *   content, so tests can prove which process saw which history.
+ * - `slow` streams for 2 s; the stream-json `interrupt` control request stops it with a result.
+ * - `stuck` ignores the interrupt and starts a grandchild, so cancel must kill the tree.
+ * - `crash` exits with code 1 mid-turn.
+ * MAJARRA_REPLAY_PIDFILE: write "<own pid>" there, plus " <grandchild pid>" in the stuck
  * scenario, so tests can prove a cancel kills the whole process tree.
  */
 import { spawn } from 'node:child_process';
@@ -42,85 +50,144 @@ const lines = (name) =>
     .filter((l) => l.trim().length > 0);
 const out = (line) => process.stdout.write(`${line}\n`);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const json = (value) => out(JSON.stringify(value));
 
 const rl = createInterface({ input: process.stdin, crlfDelay: Infinity });
 const inbox = [];
 let waiter = null;
 let stdinClosed = false;
+// Turn numbers count user messages as they arrive; an interrupt applies to the latest one, so
+// an interrupt written right after a user message is not lost before that turn starts playing.
+let received = 0;
+let interruptedTurn = 0;
+let ignoreInterrupt = false;
+let turn = 0;
+const interrupted = () => interruptedTurn === turn;
+const wake = () => {
+  const w = waiter;
+  waiter = null;
+  w?.();
+};
 rl.on('line', (l) => {
   if (!l.trim()) return;
-  inbox.push(JSON.parse(l));
-  waiter?.();
+  const msg = JSON.parse(l);
+  // Interrupts are handled as they arrive, like the real CLI, even mid-turn.
+  if (msg.type === 'control_request' && msg.request?.subtype === 'interrupt') {
+    json({ type: 'control_response', response: { subtype: 'success', request_id: msg.request_id } });
+    if (!ignoreInterrupt) interruptedTurn = received;
+    wake();
+    return;
+  }
+  if (msg.type === 'user') received += 1;
+  inbox.push(msg);
+  wake();
 });
 rl.on('close', () => {
   stdinClosed = true;
-  waiter?.();
+  wake();
 });
-async function next() {
-  while (inbox.length === 0 && !stdinClosed) await new Promise((r) => (waiter = r));
-  waiter = null;
-  return inbox.shift();
-}
-
-async function finish() {
-  while (!stdinClosed) await next();
-  process.exit(0);
+/** Next stdin message, or null when stdin closed or (with stopOnInterrupt) the turn was interrupted. */
+async function next(stopOnInterrupt = false) {
+  for (;;) {
+    if (inbox.length > 0) return inbox.shift();
+    if (stdinClosed || (stopOnInterrupt && interrupted())) return null;
+    await new Promise((r) => (waiter = r));
+  }
 }
 
 if (process.env.MAJARRA_REPLAY_PIDFILE) writeFileSync(process.env.MAJARRA_REPLAY_PIDFILE, `${process.pid}`);
-const first = await next();
-const scenario = first?.message?.content;
 const init = JSON.parse(lines('plain.jsonl')[0]);
+const success = JSON.parse(lines('plain.jsonl').at(-1));
+/** What the real CLI prints when a turn is interrupted. */
+const interruptedResult = () =>
+  json({ ...success, subtype: 'error_during_execution', is_error: true, result: '', usage: { input_tokens: 3, output_tokens: 1 } });
 
-switch (scenario) {
-  case 'tool_call':
-    lines('tool-call.jsonl').forEach(out);
-    break;
-  case 'partial':
-    lines('partial.jsonl').forEach(out);
-    break;
-  case 'error':
-    lines('error.jsonl').forEach(out);
-    break;
-  case 'approval': {
-    const prefix = lines('approval.jsonl');
-    prefix.forEach(out);
-    const request = JSON.parse(prefix.at(-1));
-    const reply = await next();
-    const r = reply?.response;
-    if (reply?.type !== 'control_response' || r?.request_id !== request.request_id) {
-      process.stderr.write('replay-claude: expected a control_response for the pending request\n');
-      process.exit(3);
-    }
-    const behavior = r.response?.behavior;
-    if (behavior === 'allow' && JSON.stringify(r.response.updatedInput) !== JSON.stringify(request.request.input)) {
-      process.stderr.write('replay-claude: allow must echo the tool input as updatedInput\n');
-      process.exit(4);
-    }
-    // The approve and deny recordings come from different CLI sessions than approval.jsonl, so
-    // their tool_result ids differ. Point them at the pending request's tool, as one live session would.
-    const toolUseId = request.request?.tool_use_id;
-    lines(behavior === 'allow' ? 'approval-approve.jsonl' : 'approval-deny.jsonl')
-      .map((l) => (toolUseId ? l.replace(/"tool_use_id":"toolu_[A-Za-z0-9]+"/g, `"tool_use_id":"${toolUseId}"`) : l))
-      .forEach(out);
-    break;
+const earlier = [];
+
+async function play(content) {
+  const scenario = content.split('\n').filter((l) => l.trim()).at(-1)?.trim() ?? '';
+  if (scenario.startsWith('echo')) {
+    json(init);
+    const reply = `ECHO${JSON.stringify({ turn, pid: process.pid, earlier, input: content })}`;
+    json({ type: 'assistant', message: { id: `msg_echo_${turn}`, role: 'assistant', content: [{ type: 'text', text: reply }] } });
+    json(success);
+    return;
   }
-  case 'crash':
-    out(lines('plain.jsonl')[0]);
-    process.exit(1);
-    break;
-  case 'slow': {
-    const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore' });
-    if (process.env.MAJARRA_REPLAY_PIDFILE) writeFileSync(process.env.MAJARRA_REPLAY_PIDFILE, `${process.pid} ${child.pid}`);
-    out(JSON.stringify(init));
-    for (let i = 0; i < 40; i++) {
-      out(JSON.stringify({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: 'كلمة ' }] } }));
-      await sleep(50);
+  switch (scenario) {
+    case 'tool_call':
+      lines('tool-call.jsonl').forEach(out);
+      return;
+    case 'partial':
+      lines('partial.jsonl').forEach(out);
+      return;
+    case 'error':
+      lines('error.jsonl').forEach(out);
+      return;
+    case 'approval': {
+      const prefix = lines('approval.jsonl');
+      prefix.forEach(out);
+      const request = JSON.parse(prefix.at(-1));
+      const reply = await next(true);
+      if (reply === null) {
+        interruptedResult();
+        return;
+      }
+      const r = reply?.response;
+      if (reply?.type !== 'control_response' || r?.request_id !== request.request_id) {
+        process.stderr.write('replay-claude: expected a control_response for the pending request\n');
+        process.exit(3);
+      }
+      const behavior = r.response?.behavior;
+      if (behavior === 'allow' && JSON.stringify(r.response.updatedInput) !== JSON.stringify(request.request.input)) {
+        process.stderr.write('replay-claude: allow must echo the tool input as updatedInput\n');
+        process.exit(4);
+      }
+      // The approve and deny recordings come from different CLI sessions than approval.jsonl, so
+      // their tool_result ids differ. Point them at the pending request's tool, as one live session would.
+      const toolUseId = request.request?.tool_use_id;
+      lines(behavior === 'allow' ? 'approval-approve.jsonl' : 'approval-deny.jsonl')
+        .map((l) => (toolUseId ? l.replace(/"tool_use_id":"toolu_[A-Za-z0-9]+"/g, `"tool_use_id":"${toolUseId}"`) : l))
+        .forEach(out);
+      return;
     }
-    out(lines('plain.jsonl').at(-1));
-    break;
+    case 'crash':
+      json(init);
+      process.exit(1);
+      return;
+    case 'slow':
+      json(init);
+      for (let i = 0; i < 40; i++) {
+        if (interrupted()) {
+          interruptedResult();
+          return;
+        }
+        json({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: 'كلمة ' }] } });
+        await sleep(50);
+      }
+      json(success);
+      return;
+    case 'stuck': {
+      ignoreInterrupt = true;
+      const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore' });
+      if (process.env.MAJARRA_REPLAY_PIDFILE) writeFileSync(process.env.MAJARRA_REPLAY_PIDFILE, `${process.pid} ${child.pid}`);
+      json(init);
+      for (;;) {
+        json({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: 'كلمة ' }] } });
+        await sleep(50);
+      }
+    }
+    default:
+      lines('plain.jsonl').forEach(out);
   }
-  default:
-    lines('plain.jsonl').forEach(out);
 }
-await finish();
+
+for (;;) {
+  const msg = await next();
+  if (msg === null) process.exit(0);
+  // A control response with no pending request (e.g. a late approval answer): ignore it.
+  if (msg.type !== 'user') continue;
+  const content = typeof msg.message?.content === 'string' ? msg.message.content : '';
+  turn += 1;
+  await play(content);
+  earlier.push(content);
+}

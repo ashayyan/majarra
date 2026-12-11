@@ -8,9 +8,15 @@ import {
   type RunEventPayload,
   type ThreadMessage,
 } from '@majarra/shared';
-import type { EngineAdapter } from '../engines/types.js';
+import type { EngineAdapter, HistoryTurn } from '../engines/types.js';
 import { PolicyEngine, type ApprovalChoice, type ApprovalOutcome } from '../policy/policy-engine.js';
 import type { ThreadStore } from '../store/threads.js';
+
+/**
+ * Most recent messages handed to the engine as history. The engine keeps only what fits its
+ * own budget (Claude: RECOVERY_BUDGET_CHARS), so this only bounds the read.
+ */
+export const HISTORY_MESSAGE_LIMIT = 200;
 
 /** Final state of a run, as stored in run.status. */
 export type RunOutcome = 'done' | 'error' | 'cancelled';
@@ -98,8 +104,9 @@ export class Orchestrator {
       )
       .run(runId, input.threadId, this.#botId, this.#engine.id, this.#model, this.#stamp());
 
+    const history = this.#history(input.threadId, message.id);
     const controller = new AbortController();
-    const done = this.#drive(runId, input.threadId, input.text, controller.signal).finally(() => {
+    const done = this.#drive(runId, input.threadId, input.text, history, controller.signal).finally(() => {
       this.#live.delete(runId);
       this.#policy.endRun(runId);
     });
@@ -142,8 +149,10 @@ export class Orchestrator {
   /**
    * Abort every live run and mark it cancelled now, synchronously, so the caller can close the
    * database right after (app quit). Drive loops that wake later settle without rejecting.
+   * Also tells the engine to kill every process it keeps warm (ADR 0001).
    */
   abortAll(): void {
+    void this.#engine.closeAll?.().catch(() => undefined);
     for (const [runId, run] of this.#live) {
       run.controller.abort();
       this.#policy.endRun(runId);
@@ -162,7 +171,25 @@ export class Orchestrator {
     return this.#now().toISOString();
   }
 
-  async #drive(runId: string, threadId: string, prompt: string, signal: AbortSignal): Promise<RunOutcome> {
+  /** The thread's earlier user and assistant turns, oldest first, without the message just sent. */
+  #history(threadId: string, currentMessageId: string): HistoryTurn[] {
+    const rows = this.#db
+      .prepare(
+        `SELECT role, text FROM message
+         WHERE thread_id = ? AND id != ? AND role IN ('user', 'assistant') AND text != ''
+         ORDER BY rowid DESC LIMIT ?`,
+      )
+      .all(threadId, currentMessageId, HISTORY_MESSAGE_LIMIT) as unknown as HistoryTurn[];
+    return rows.reverse().map((r) => ({ role: r.role, text: r.text }));
+  }
+
+  async #drive(
+    runId: string,
+    threadId: string,
+    prompt: string,
+    history: readonly HistoryTurn[],
+    signal: AbortSignal,
+  ): Promise<RunOutcome> {
     let seq = 0;
     let assistantId: string | null = null;
 
@@ -192,7 +219,7 @@ export class Orchestrator {
         // Store gone (app quit): the tool already ran, nothing left to record.
       }
     };
-    const stream = this.#engine.start({ runId, prompt, onToolResult }, signal)[Symbol.asyncIterator]();
+    const stream = this.#engine.start({ runId, threadId, prompt, history, onToolResult }, signal)[Symbol.asyncIterator]();
     try {
       for (;;) {
         let next: IteratorResult<EngineEvent>;

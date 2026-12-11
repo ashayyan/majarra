@@ -3,10 +3,31 @@ import type { EngineDetectResult, EngineEvent, EngineInput } from '@majarra/shar
 /** Every adapter must end a run within this long after its AbortSignal fires. */
 export const CANCEL_DEADLINE_MS = 1_000;
 
+/** A prior text turn of a thread, for an engine that must rebuild its context (ADR 0001 §6). */
+export interface HistoryTurn {
+  readonly role: 'user' | 'assistant';
+  readonly text: string;
+}
+
 export interface EngineRunRequest {
   /** Caller-chosen id, unique among live runs on this adapter. */
   readonly runId: string;
+  /**
+   * The Majarra thread this turn belongs to. Adapters may keep one warm engine session per
+   * thread (ADR 0001); a second turn on a thread whose turn is still running fails with BUSY.
+   */
+  readonly threadId: string;
   readonly prompt: string;
+  /**
+   * The thread's earlier turns, oldest first, without this one. Used only when the adapter has
+   * no live session that already saw them (first turn, crash, idle close, eviction, config change).
+   */
+  readonly history?: readonly HistoryTurn[];
+  /**
+   * Role/system text injected ahead of the conversation. Part of the session's config
+   * fingerprint: a different value starts a fresh session (with recovery).
+   */
+  readonly instructions?: string;
   /**
    * Called when a tool the run announced has finished running (Claude reports this as a
    * tool_result). Core-only: it never becomes an engine event, so the renderer stream is unchanged.
@@ -29,6 +50,12 @@ export interface EngineAdapter {
   detect(): Promise<EngineDetectResult>;
   start(request: EngineRunRequest, signal: AbortSignal): AsyncIterable<EngineEvent>;
   send(runId: string, input: EngineInput): Promise<void>;
+  /**
+   * Kill switch / app quit: end every engine process this adapter keeps (warm sessions and
+   * live runs, with their process trees). Live runs end as cancelled. Optional: adapters
+   * without long-lived processes have nothing to close.
+   */
+  closeAll?(): Promise<void>;
 }
 
 export type EngineInputErrorCode =
@@ -36,6 +63,8 @@ export type EngineInputErrorCode =
   | 'UNKNOWN_RUN'
   | 'DUPLICATE_RUN'
   | 'NOT_WAITING'
+  /** A turn is already running on that thread. */
+  | 'BUSY'
   | 'UNSUPPORTED';
 
 export class EngineInputError extends Error {

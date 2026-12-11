@@ -9,9 +9,17 @@ import {
   type EngineInput,
 } from '@majarra/shared';
 import { CANCEL_DEADLINE_MS, EngineInputError, type EngineAdapter, type EngineRunRequest } from '../types.js';
+import { buildRecoveryPrompt } from '../recovery-prompt.js';
 import { buildClaudeArgs } from './claude-args.js';
 import { detectClaudeCli } from './detect-claude.js';
 import { ClaudeStreamMapper, type PendingApproval } from './stream-mapper.js';
+
+/** Timer source for idle close and LRU order; tests inject a manual clock. */
+export interface SessionClock {
+  now(): number;
+  setTimeout(fn: () => void, ms: number): unknown;
+  clearTimeout(handle: unknown): void;
+}
 
 export interface ClaudeAdapterOptions {
   /** Path to the `claude` executable. Never a .cmd/.bat shim: those need a shell. */
@@ -26,19 +34,40 @@ export interface ClaudeAdapterOptions {
   readonly cwd?: string;
   /** Extra environment for the child, on top of process.env. */
   readonly env?: Readonly<Record<string, string>>;
+  /** Default: the system clock. */
+  readonly clock?: SessionClock;
 }
 
-/** How long to wait for the CLI to exit on its own after its result, before killing it. */
+/** A warm session with no turn for this long is closed (ADR 0001 §5). */
+export const IDLE_CLOSE_MS = 10 * 60_000;
+/** At most this many warm sessions; opening one more closes the least recently used idle one. */
+export const MAX_WARM_SESSIONS = 4;
+
+/** How long a closed session's CLI gets to exit on its own after stdin closes, before it is killed. */
 const EXIT_GRACE_MS = 2_000;
-/** Part of CANCEL_DEADLINE_MS spent waiting for the killed tree to exit. */
-const KILL_WAIT_MS = CANCEL_DEADLINE_MS - 150;
+/** Part of CANCEL_DEADLINE_MS spent waiting for the CLI to end the turn after an interrupt. */
+const INTERRUPT_WAIT_MS = 400;
+/** Part of CANCEL_DEADLINE_MS spent waiting for a killed tree to exit. */
+const KILL_WAIT_MS = CANCEL_DEADLINE_MS - INTERRUPT_WAIT_MS - 150;
 const DENY_MESSAGE = 'Denied by the user in Majarra.';
+const CANCEL_DENY_MESSAGE = 'Cancelled by the user in Majarra.';
+
+const systemClock: SessionClock = {
+  now: () => Date.now(),
+  setTimeout: (fn, ms) => {
+    const timer = setTimeout(fn, ms);
+    timer.unref();
+    return timer;
+  },
+  clearTimeout: (handle) => clearTimeout(handle as NodeJS.Timeout),
+};
 
 type Item =
   | { readonly kind: 'line'; readonly line: string }
   | { readonly kind: 'exit'; readonly code: number | null }
   | { readonly kind: 'spawn_error' }
-  | { readonly kind: 'abort' };
+  | { readonly kind: 'abort' }
+  | { readonly kind: 'interrupt_timeout' };
 
 /** Unbounded single-consumer queue fed by child process callbacks. */
 class Inbox {
@@ -60,15 +89,41 @@ class Inbox {
   }
 }
 
-interface RunState {
-  readonly child: ChildProcessWithoutNullStreams;
+/** One user message and its stream, from the write to stdin until the CLI's `result` line. */
+interface Turn {
+  readonly runId: string;
+  readonly inbox: Inbox;
   waiting: PendingApproval | null;
+}
+
+/** One warm `claude` process serving one thread's turns, one at a time (ADR 0001). */
+interface Session {
+  readonly threadId: string;
+  readonly child: ChildProcessWithoutNullStreams;
+  /** argv, including injected role text: everything that shapes the prompt prefix. */
+  readonly fingerprint: string;
+  turn: Turn | null;
+  lastUsed: number;
+  idleTimer: unknown;
+  /** Set once the process exited or we started closing it; it takes no more turns. */
+  closed: boolean;
+  /** Set when we close it on purpose (kill switch, idle, eviction, config change), not a crash. */
+  closing: boolean;
 }
 
 const isShellShim = (command: string): boolean => /\.(cmd|bat)$/i.test(command);
 
 function writeLine(child: ChildProcessWithoutNullStreams, value: unknown): void {
   if (child.stdin.writable) child.stdin.write(`${JSON.stringify(value)}\n`);
+}
+
+function lineType(line: string): unknown {
+  try {
+    const msg: unknown = JSON.parse(line);
+    return typeof msg === 'object' && msg !== null ? (msg as Record<string, unknown>)['type'] : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** Kill the CLI and everything it started (shell commands, MCP servers). */
@@ -101,9 +156,15 @@ function waitForExit(child: ChildProcessWithoutNullStreams, ms: number): Promise
 }
 
 /**
- * Claude Code adapter (P1-B2). Runs the user's own signed-in `claude` CLI headless over
- * stream-json on stdio and maps its stream to engine events. It never reads the CLI's
+ * Claude Code adapter (P1-B2, P1.5-B1). Runs the user's own signed-in `claude` CLI headless
+ * over stream-json on stdio and maps its stream to engine events. It never reads the CLI's
  * config or credential files; sign-in stays entirely inside the CLI.
+ *
+ * Warm sessions (ADR 0001): one long-lived process per thread. Each run is one turn: a
+ * stream-json user message in, events out until the `result` line; the process then waits for
+ * the thread's next message. Cancel sends the stream-json `interrupt` control request and kills
+ * the tree only if no `result` follows in time. A new process for a thread with history gets a
+ * bounded "conversation so far" block before the new text (we keep --no-session-persistence).
  *
  * Approvals: with `--permission-prompt-tool stdio` the CLI sends a `can_use_tool` control
  * request and waits; send() answers it with a `control_response` (allow or deny).
@@ -111,18 +172,15 @@ function waitForExit(child: ChildProcessWithoutNullStreams, ms: number): Promise
 export class ClaudeAdapter implements EngineAdapter {
   readonly id = 'claude';
   readonly #options: ClaudeAdapterOptions;
-  readonly #args: readonly string[];
-  readonly #runs = new Map<string, RunState>();
+  readonly #clock: SessionClock;
+  readonly #runs = new Map<string, { readonly session: Session; readonly turn: Turn }>();
+  readonly #sessions = new Map<string, Session>();
 
   constructor(options: ClaudeAdapterOptions) {
     this.#options = options;
-    const { mcpConfig, tools, model, maxBudgetUsd } = options;
-    this.#args = buildClaudeArgs({
-      mcpConfig,
-      tools,
-      ...(model !== undefined && { model }),
-      ...(maxBudgetUsd !== undefined && { maxBudgetUsd }),
-    });
+    this.#clock = options.clock ?? systemClock;
+    // Validate the configuration now rather than on the first turn.
+    this.#argv(undefined);
   }
 
   detect(): Promise<EngineDetectResult> {
@@ -137,35 +195,147 @@ export class ClaudeAdapter implements EngineAdapter {
   send(runId: string, input: EngineInput): Promise<void> {
     const parsed = engineInputSchema.safeParse(input);
     if (!parsed.success) return Promise.reject(new EngineInputError('INVALID_INPUT', 'Invalid engine input'));
-    const state = this.#runs.get(runId);
-    if (!state) return Promise.reject(new EngineInputError('UNKNOWN_RUN', 'No live run with that id'));
+    const live = this.#runs.get(runId);
+    if (!live) return Promise.reject(new EngineInputError('UNKNOWN_RUN', 'No live run with that id'));
     const msg = parsed.data;
     if (msg.type !== 'approval_decision') {
       return Promise.reject(new EngineInputError('UNSUPPORTED', 'Claude runs accept approval decisions only'));
     }
-    const waiting = state.waiting;
+    const { turn, session } = live;
+    const waiting = turn.waiting;
     if (!waiting || waiting.approvalId !== msg.approvalId) {
       return Promise.reject(new EngineInputError('NOT_WAITING', 'The run is not waiting for that approval'));
     }
-    state.waiting = null;
+    turn.waiting = null;
     const response =
       msg.decision === 'approve'
         ? { behavior: 'allow', updatedInput: waiting.input }
         : { behavior: 'deny', message: DENY_MESSAGE };
-    writeLine(state.child, {
+    writeLine(session.child, {
       type: 'control_response',
       response: { subtype: 'success', request_id: waiting.approvalId, response },
     });
     return Promise.resolve();
   }
 
+  /** Kill switch / app quit: kill every session's process tree. Running turns end as cancelled. */
+  async closeAll(): Promise<void> {
+    const sessions = [...this.#sessions.values()];
+    this.#sessions.clear();
+    for (const session of sessions) {
+      session.closing = true;
+      this.#markClosed(session);
+      killTree(session.child);
+    }
+    await Promise.all(sessions.map((s) => waitForExit(s.child, KILL_WAIT_MS)));
+  }
+
   #env(): NodeJS.ProcessEnv {
     return { ...process.env, ...this.#options.env };
   }
 
+  #argv(instructions: string | undefined): string[] {
+    const { mcpConfig, tools, model, maxBudgetUsd } = this.#options;
+    return buildClaudeArgs({
+      mcpConfig,
+      tools,
+      ...(model !== undefined && { model }),
+      ...(maxBudgetUsd !== undefined && { maxBudgetUsd }),
+      ...(instructions !== undefined && { appendSystemPrompt: instructions }),
+    });
+  }
+
+  #spawn(threadId: string, argv: readonly string[], fingerprint: string): Session {
+    const { command, commandPrefixArgs = [], cwd } = this.#options;
+    const child = spawn(command, [...commandPrefixArgs, ...argv], {
+      stdio: ['pipe', 'pipe', 'pipe'],
+      shell: false,
+      windowsHide: true,
+      // Own process group on POSIX so cancel can kill the whole tree; Windows uses taskkill /T.
+      detached: process.platform !== 'win32',
+      env: this.#env(),
+      ...(cwd !== undefined && { cwd }),
+    });
+    const session: Session = {
+      threadId,
+      child,
+      fingerprint,
+      turn: null,
+      lastUsed: this.#clock.now(),
+      idleTimer: null,
+      closed: false,
+      closing: false,
+    };
+    // Process events go to whichever turn is running; between turns there is no one to tell.
+    child.on('error', () => session.turn?.inbox.push({ kind: 'spawn_error' }));
+    child.on('close', (code) => {
+      this.#drop(session);
+      session.turn?.inbox.push({ kind: 'exit', code });
+    });
+    child.stdin.on('error', () => undefined);
+    // stderr may carry account details; drain it and never surface it.
+    child.stderr.resume();
+    createInterface({ input: child.stdout, crlfDelay: Infinity }).on('line', (line) => {
+      if (line.trim().length > 0) session.turn?.inbox.push({ kind: 'line', line });
+    });
+    this.#sessions.set(threadId, session);
+    return session;
+  }
+
+  /** Forget a session: it takes no more turns and its idle timer stops. Does not touch the process. */
+  #drop(session: Session): void {
+    this.#markClosed(session);
+    if (this.#sessions.get(session.threadId) === session) this.#sessions.delete(session.threadId);
+  }
+
+  #markClosed(session: Session): void {
+    session.closed = true;
+    if (session.idleTimer !== null) this.#clock.clearTimeout(session.idleTimer);
+    session.idleTimer = null;
+  }
+
+  /** Close an idle session: stdin EOF ends the CLI; kill it if it lingers. */
+  #close(session: Session): void {
+    session.closing = true;
+    this.#drop(session);
+    const { child } = session;
+    child.stdin.end();
+    if (child.exitCode !== null || child.signalCode !== null) return;
+    const timer = setTimeout(() => killTree(child), EXIT_GRACE_MS);
+    timer.unref();
+    child.once('exit', () => clearTimeout(timer));
+  }
+
+  /** Before opening a session: at the cap, close the least recently used idle one (never a busy one). */
+  #makeRoom(): void {
+    if (this.#sessions.size < MAX_WARM_SESSIONS) return;
+    let oldest: Session | null = null;
+    for (const s of this.#sessions.values()) {
+      if (s.turn === null && (oldest === null || s.lastUsed < oldest.lastUsed)) oldest = s;
+    }
+    if (oldest) this.#close(oldest);
+  }
+
+  /** The turn is over; a kept session waits for the next one, with the idle timer running. */
+  #release(session: Session, keep: boolean): void {
+    session.turn = null;
+    session.lastUsed = this.#clock.now();
+    if (!keep || session.closed) {
+      this.#drop(session);
+      killTree(session.child);
+      return;
+    }
+    session.idleTimer = this.#clock.setTimeout(() => {
+      session.idleTimer = null;
+      if (session.turn === null && !session.closed) this.#close(session);
+    }, IDLE_CLOSE_MS);
+  }
+
   async *#run(request: EngineRunRequest, signal: AbortSignal): AsyncGenerator<EngineEvent> {
-    const { runId } = request;
+    const { runId, threadId } = request;
     if (this.#runs.has(runId)) throw new EngineInputError('DUPLICATE_RUN', 'A run with that id is live');
+    let existing = this.#sessions.get(threadId);
+    if (existing?.turn) throw new EngineInputError('BUSY', 'A turn is already running on that thread');
     let seq = 0;
     const stamp = (body: EngineEventBody): EngineEvent => {
       const parsed = parseEngineEvent({ ...body, runId, seq });
@@ -180,8 +350,7 @@ export class ClaudeAdapter implements EngineAdapter {
       yield stamp({ type: 'result', status: 'cancelled' });
       return;
     }
-    const { command, commandPrefixArgs = [], cwd } = this.#options;
-    if (isShellShim(command)) {
+    if (isShellShim(this.#options.command)) {
       yield stamp({
         type: 'error',
         code: 'ENGINE_CRASHED',
@@ -191,55 +360,97 @@ export class ClaudeAdapter implements EngineAdapter {
       return;
     }
 
-    const child = spawn(command, [...commandPrefixArgs, ...this.#args], {
-      stdio: ['pipe', 'pipe', 'pipe'],
-      shell: false,
-      windowsHide: true,
-      // Own process group on POSIX so cancel can kill the whole tree; Windows uses taskkill /T.
-      detached: process.platform !== 'win32',
-      env: this.#env(),
-      ...(cwd !== undefined && { cwd }),
-    });
-    const state: RunState = { child, waiting: null };
-    this.#runs.set(runId, state);
+    const argv = this.#argv(request.instructions);
+    const fingerprint = JSON.stringify(argv);
+    if (existing && (existing.closed || existing.fingerprint !== fingerprint)) {
+      this.#close(existing);
+      existing = undefined;
+    }
+    let session: Session;
+    let content = request.prompt;
+    if (existing) {
+      session = existing;
+    } else {
+      this.#makeRoom();
+      session = this.#spawn(threadId, argv, fingerprint);
+      // A new process has seen nothing of this thread: rebuild it from our own history.
+      content = buildRecoveryPrompt(request.history ?? [], request.prompt);
+    }
+    if (session.idleTimer !== null) this.#clock.clearTimeout(session.idleTimer);
+    session.idleTimer = null;
+    const turn: Turn = { runId, inbox: new Inbox(), waiting: null };
+    session.turn = turn;
+    session.lastUsed = this.#clock.now();
+    this.#runs.set(runId, { session, turn });
+    const { child } = session;
 
-    const inbox = new Inbox();
-    const onAbort = (): void => inbox.push({ kind: 'abort' });
+    const onAbort = (): void => turn.inbox.push({ kind: 'abort' });
     signal.addEventListener('abort', onAbort, { once: true });
-    child.on('error', () => inbox.push({ kind: 'spawn_error' }));
-    child.on('close', (code) => inbox.push({ kind: 'exit', code }));
-    child.stdin.on('error', () => undefined);
-    // stderr may carry account details; drain it and never surface it.
-    child.stderr.resume();
-    createInterface({ input: child.stdout, crlfDelay: Infinity }).on('line', (line) => {
-      if (line.trim().length > 0) inbox.push({ kind: 'line', line });
-    });
+    let interruptTimer: NodeJS.Timeout | undefined;
+    let released = false;
+    /** End this turn before its terminal event goes out, so the thread is free once it is seen. */
+    const release = (keep: boolean): void => {
+      if (released) return;
+      released = true;
+      signal.removeEventListener('abort', onAbort);
+      clearTimeout(interruptTimer);
+      this.#runs.delete(runId);
+      if (session.turn === turn) this.#release(session, keep);
+    };
 
-    writeLine(child, { type: 'user', message: { role: 'user', content: request.prompt } });
+    writeLine(child, { type: 'user', message: { role: 'user', content } });
 
     const mapper = new ClaudeStreamMapper();
-    let finished = false;
+    let cancelling = false;
     try {
       for (;;) {
-        const item = await inbox.next();
+        const item = await turn.inbox.next();
         if (item.kind === 'abort') {
-          state.waiting = null;
-          killTree(child);
+          if (cancelling) continue;
+          cancelling = true;
+          // A pending permission prompt is denied first, so the tool never runs.
+          if (turn.waiting) {
+            writeLine(child, {
+              type: 'control_response',
+              response: {
+                subtype: 'success',
+                request_id: turn.waiting.approvalId,
+                response: { behavior: 'deny', message: CANCEL_DENY_MESSAGE },
+              },
+            });
+            turn.waiting = null;
+          }
+          writeLine(child, {
+            type: 'control_request',
+            request_id: `interrupt-${runId}`,
+            request: { subtype: 'interrupt' },
+          });
+          interruptTimer = setTimeout(() => turn.inbox.push({ kind: 'interrupt_timeout' }), INTERRUPT_WAIT_MS);
+          continue;
+        }
+        if (item.kind === 'interrupt_timeout') {
+          // The CLI did not end the turn: kill the tree and drop the session.
+          release(false);
           await waitForExit(child, KILL_WAIT_MS);
           yield stamp({ type: 'result', status: 'cancelled' });
           return;
         }
         if (item.kind === 'spawn_error') {
+          release(false);
           yield stamp({ type: 'error', code: 'ENGINE_CRASHED', message: 'Claude Code could not be started', retryable: false });
           return;
         }
         if (item.kind === 'exit') {
-          yield stamp({
-            type: 'error',
-            code: 'ENGINE_CRASHED',
-            message: `Claude Code exited with code ${String(item.code)} before finishing`,
-            retryable: true,
-          });
+          release(false);
+          // Our own close (kill switch) or a cancel ends as cancelled; anything else is a crash.
+          yield cancelling || session.closing
+            ? stamp({ type: 'result', status: 'cancelled' })
+            : stamp({
+                type: 'error',
+                code: 'ENGINE_CRASHED',
+                message: `Claude Code exited with code ${String(item.code)} before finishing`,
+                retryable: true,
+              });
           return;
         }
         const mapped = mapper.map(item.line);
@@ -250,33 +461,48 @@ export class ClaudeAdapter implements EngineAdapter {
           });
         }
         for (const r of mapped.toolResults ?? []) request.onToolResult?.(r.toolCallId, r.status);
+        if (cancelling) {
+          // Wind-down after an interrupt: deny any new prompt, drop output, end at the result.
+          if (mapped.approval) {
+            writeLine(child, {
+              type: 'control_response',
+              response: {
+                subtype: 'success',
+                request_id: mapped.approval.approvalId,
+                response: { behavior: 'deny', message: CANCEL_DENY_MESSAGE },
+              },
+            });
+          }
+          if (!mapped.terminal) continue;
+          const keep = lineType(item.line) === 'result';
+          // Tokens the interrupted turn already spent still belong in the ledger.
+          const usage = keep ? mapped.events.filter((e) => e.type === 'usage') : [];
+          const events = usage.map(stamp);
+          release(keep);
+          for (const event of events) yield event;
+          yield stamp({ type: 'result', status: 'cancelled' });
+          return;
+        }
         // Register the wait before yielding, so a consumer can answer as soon as it sees the request.
-        if (mapped.approval) state.waiting = mapped.approval;
+        if (mapped.approval) turn.waiting = mapped.approval;
         for (const body of mapped.events) {
           const event = stamp(body);
-          yield event;
           if (event.type === 'error' || event.type === 'result') {
-            finished = true;
+            // A result line ends the turn and keeps the process; unreadable output ends both.
+            release(lineType(item.line) === 'result');
+            yield event;
             return;
           }
+          yield event;
         }
         if (mapped.terminal) {
-          finished = true;
+          release(lineType(item.line) === 'result');
           return;
         }
       }
     } finally {
-      signal.removeEventListener('abort', onAbort);
-      this.#runs.delete(runId);
-      if (finished) {
-        // The CLI exits once stdin closes; kill it if it lingers.
-        child.stdin.end();
-        const timer = setTimeout(() => killTree(child), EXIT_GRACE_MS);
-        timer.unref();
-        child.once('exit', () => clearTimeout(timer));
-      } else {
-        killTree(child);
-      }
+      // Left early (consumer stopped, or an error): the turn's state is unknown, so end the process.
+      release(false);
     }
   }
 }

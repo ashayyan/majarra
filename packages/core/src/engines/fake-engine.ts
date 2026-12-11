@@ -107,7 +107,7 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
 
 /**
  * Scripted engine for tests and the E2E harness. The prompt picks the script by name;
- * an unknown prompt plays `plain`. Every event is checked against the shared schema
+ * an unknown prompt plays `plain`. Each script is one turn; history is accepted and ignored. Every event is checked against the shared schema
  * before it is yielded, so a bad script surfaces as an INVALID_OUTPUT error.
  */
 export class FakeEngine implements EngineAdapter {
@@ -115,6 +115,8 @@ export class FakeEngine implements EngineAdapter {
   readonly #scripts: Readonly<Record<string, FakeScript>>;
   readonly #detect: EngineDetectResult;
   readonly #runs = new Map<string, RunState>();
+  /** Threads with a turn running: like a warm engine, one turn per thread at a time (ADR 0001). */
+  readonly #busyThreads = new Set<string>();
 
   constructor(options: FakeEngineOptions = {}) {
     this.#scripts = options.scripts ?? FAKE_SCRIPTS;
@@ -150,8 +152,12 @@ export class FakeEngine implements EngineAdapter {
   async *#run(request: EngineRunRequest, signal: AbortSignal): AsyncGenerator<EngineEvent> {
     const { runId } = request;
     if (this.#runs.has(runId)) throw new EngineInputError('DUPLICATE_RUN', 'A run with that id is live');
+    if (this.#busyThreads.has(request.threadId)) {
+      throw new EngineInputError('BUSY', 'A turn is already running on that thread');
+    }
     const state: RunState = { waiting: null };
     this.#runs.set(runId, state);
+    this.#busyThreads.add(request.threadId);
     let seq = 0;
 
     /** Stamp and validate; a bad body becomes the run's INVALID_OUTPUT error. */
@@ -206,6 +212,7 @@ export class FakeEngine implements EngineAdapter {
     } finally {
       state.waiting?.resolve('aborted');
       this.#runs.delete(runId);
+      this.#busyThreads.delete(request.threadId);
     }
   }
 

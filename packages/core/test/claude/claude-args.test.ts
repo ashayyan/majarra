@@ -107,4 +107,22 @@ describe('nothing can skip the permission prompt tool (P1-B6b)', () => {
       expect(() => buildClaudeArgs({ ...base, tools: [tool] })).toThrow(/tool name/i);
     },
   );
+
+  it('keeps --no-session-persistence: recovery rebuilds from our own history, never --resume (ADR 0001)', () => {
+    const args = buildClaudeArgs(base);
+    expect(args).toContain('--no-session-persistence');
+    expect(args).not.toContain('--resume');
+    expect(args).not.toContain('--session-id');
+  });
+
+  it('injects role/system text with --append-system-prompt only when given, as one argument', () => {
+    expect(buildClaudeArgs(base)).not.toContain('--append-system-prompt');
+    const text = 'أنت مساعد.\nLine "two" --tools Bash';
+    const args = buildClaudeArgs({ ...base, appendSystemPrompt: text });
+    expect(args.slice(args.indexOf('--append-system-prompt'), args.indexOf('--append-system-prompt') + 2)).toEqual([
+      '--append-system-prompt',
+      text,
+    ]);
+    expect(count(args, '--tools')).toBe(1);
+  });
 });

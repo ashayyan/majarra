@@ -5,7 +5,7 @@ import type { EngineEvent } from '@majarra/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { CANCEL_DEADLINE_MS } from '../../src/engines/types.js';
 import { collect } from '../contract/engine-contract.js';
-import { replayAdapter } from './replay.js';
+import { closeReplayAdapters, replayAdapter } from './replay.js';
 
 const alive = (pid: number): boolean => {
   try {
@@ -31,15 +31,19 @@ beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'majarra-claude-'));
   pidfile = join(dir, 'pids');
 });
-afterEach(() => rmSync(dir, { recursive: true, force: true }));
+afterEach(async () => {
+  await closeReplayAdapters();
+  rmSync(dir, { recursive: true, force: true });
+});
 
 const readPids = (): number[] => readFileSync(pidfile, 'utf8').trim().split(' ').map(Number);
 
 describe('ClaudeAdapter process handling', () => {
+  // `stuck` ignores the stream-json interrupt, so cancel must fall back to killing the tree.
   it(`cancel kills claude and its children within ${CANCEL_DEADLINE_MS} ms`, async () => {
     const engine = replayAdapter({ env: { MAJARRA_REPLAY_PIDFILE: pidfile } });
     let abortedAt = 0;
-    const events = await collect(engine, 'slow', {
+    const events = await collect(engine, 'stuck', {
       onEvent: (e, run) => {
         if (e.type === 'text_delta' && abortedAt === 0) {
           abortedAt = performance.now();
@@ -54,12 +58,15 @@ describe('ClaudeAdapter process handling', () => {
     expect(performance.now() - abortedAt).toBeLessThan(CANCEL_DEADLINE_MS);
   });
 
-  it('closes stdin after the result so the CLI exits on its own', async () => {
+  it('keeps the CLI alive after the result; closeAll ends it', async () => {
     const engine = replayAdapter({ env: { MAJARRA_REPLAY_PIDFILE: pidfile } });
     const events = await collect(engine, 'plain');
     expect(events.at(-1)).toMatchObject({ type: 'result', status: 'completed' });
     const [pid] = readPids();
-    expect(await waitGone([pid as number], 2_000)).toBe(true);
+    await new Promise((r) => setTimeout(r, 100));
+    expect(alive(pid as number)).toBe(true);
+    await engine.closeAll();
+    expect(await waitGone([pid as number], CANCEL_DEADLINE_MS)).toBe(true);
   });
 
   it('a CLI that exits before its result ends the run with ENGINE_CRASHED', async () => {
@@ -84,7 +91,7 @@ describe('ClaudeAdapter process handling', () => {
   it('rejects a second live run with the same id', async () => {
     const engine = replayAdapter();
     const controller = new AbortController();
-    const first = engine.start({ runId: 'same', prompt: 'slow' }, controller.signal)[Symbol.asyncIterator]();
+    const first = engine.start({ runId: 'same', threadId: 'thread-same', prompt: 'slow' }, controller.signal)[Symbol.asyncIterator]();
     await first.next();
     await expect(collect(engine, 'plain', { runId: 'same' })).rejects.toMatchObject({ code: 'DUPLICATE_RUN' });
     controller.abort();
@@ -94,7 +101,7 @@ describe('ClaudeAdapter process handling', () => {
   it('send() refuses a decision when no approval is pending', async () => {
     const engine = replayAdapter();
     const controller = new AbortController();
-    const iter = engine.start({ runId: 'idle', prompt: 'slow' }, controller.signal)[Symbol.asyncIterator]();
+    const iter = engine.start({ runId: 'idle', threadId: 'thread-idle', prompt: 'slow' }, controller.signal)[Symbol.asyncIterator]();
     await iter.next();
     await expect(
       engine.send('idle', { type: 'approval_decision', approvalId: 'nope', decision: 'approve' }),
