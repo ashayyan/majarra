@@ -179,8 +179,9 @@ async function readScripts(cwd: string, script: string): Promise<Scripts | { rea
   const text = (name: string): string | undefined => (typeof all[name] === 'string' ? (all[name] as string) : undefined);
   const main = text(script);
   if (main === undefined) return { missing: `package.json has no "${script}" script` };
-  const pre = text(`pre${script}`);
-  const post = text(`post${script}`);
+  // Like npm, an empty pre or post script is no script: there is nothing to run or to allow.
+  const pre = text(`pre${script}`)?.trim() || undefined;
+  const post = text(`post${script}`)?.trim() || undefined;
   return { main, ...(pre !== undefined && { pre }), ...(post !== undefined && { post }) };
 }
 
