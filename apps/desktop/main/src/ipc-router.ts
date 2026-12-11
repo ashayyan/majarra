@@ -13,6 +13,7 @@ import {
   type JobErrorCode,
   type ConnectionErrorCode,
   type CatalogueErrorCode,
+  type PhoneErrorCode,
   parseIpcRequest,
   type IpcChannel,
   type IpcIssue,
@@ -40,6 +41,7 @@ export type IpcResponseErrorCode =
   | JobErrorCode
   | ConnectionErrorCode
   | CatalogueErrorCode
+  | PhoneErrorCode
   | 'INTERNAL';
 
 export type IpcResponse =
@@ -185,6 +187,20 @@ const CATALOGUE_RULE_MESSAGES: Record<CatalogueErrorCode, string> = {
   CATALOGUE_UNAVAILABLE: 'The connector list could not be read just now',
 };
 
+/** Thrown by phone.test when the push did not go through (P11-B2). Carries a code only. */
+export class PhoneRuleError extends Error {
+  constructor(readonly code: PhoneErrorCode) {
+    super(code);
+    this.name = 'PhoneRuleError';
+  }
+}
+
+const PHONE_RULE_MESSAGES: Record<PhoneErrorCode, string> = {
+  PHONE_UNREACHABLE: 'The push server could not be reached',
+  PHONE_REFUSED: 'The push server refused the message',
+  PHONE_TIMEOUT: 'The push server took too long',
+};
+
 /** Thrown by stub handlers whose feature has not landed yet. */
 export class NotImplementedError extends Error {
   constructor(channel: string) {
@@ -256,6 +272,9 @@ export function createIpcDispatcher(handlers: IpcHandlers, options: DispatcherOp
       }
       if (error instanceof CatalogueRuleError) {
         return { ok: false, error: { code: error.code, message: CATALOGUE_RULE_MESSAGES[error.code] } };
+      }
+      if (error instanceof PhoneRuleError) {
+        return { ok: false, error: { code: error.code, message: PHONE_RULE_MESSAGES[error.code] } };
       }
       if (error instanceof SecretUnavailableError) {
         return {

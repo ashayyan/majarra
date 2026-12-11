@@ -38,6 +38,8 @@ import {
   EvidenceChecker,
   createScriptChecks,
   JobRunner,
+  newPhoneTopic,
+  sendPhonePush,
   SqliteCodexState,
   createCodexBotEngine,
   resolveClaudeCommand,
@@ -57,6 +59,7 @@ import { createCatalogueService } from './catalogue.js';
 import { createStopAll, registerKillSwitch } from './kill-switch.js';
 import { createAuditSaver } from './audit-export.js';
 import { createJobAlerter } from './job-alerts.js';
+import { createPhone, openPhoneSettings } from './phone.js';
 import {
   createAuditAppendedSender,
   createJobUpdatedSender,
@@ -395,6 +398,12 @@ if (!app.requestSingleInstanceLock()) {
     if (winActivation && Notification.isSupported()) Notification.handleActivation(() => focusWindow());
     // Elsewhere a shown notification is kept until clicked or closed, so its click still lands.
     const shownAlerts = new Set<Notification>();
+    // P11-B2: the same moments also go to the person's phone through ntfy, once they turn it on.
+    const phone = createPhone({
+      settings: openPhoneSettings(app.getPath('userData'), () => newPhoneTopic()),
+      send: (target, push) => sendPhonePush(target, push),
+      locale: () => uiLocale(locale),
+    });
     const jobAlert = createJobAlerter({
       notify: (alert, onClick) => {
         if (!Notification.isSupported()) return;
@@ -412,6 +421,7 @@ if (!app.requestSingleInstanceLock()) {
       isFocused: () => BrowserWindow.getFocusedWindow() !== null,
       focus: focusWindow,
       locale: () => uiLocale(locale),
+      toPhone: (job) => phone.alert(job),
     });
     const jobs = new JobRunner({
       db: store.db,
@@ -516,6 +526,8 @@ if (!app.requestSingleInstanceLock()) {
           connections,
           // P11-B3: search the connector catalogue on the device; refresh it from the registry.
           catalogue,
+          // P11-B2: job news on the phone: settings and a test push.
+          phone,
         }),
       ),
       isTrustedSender,

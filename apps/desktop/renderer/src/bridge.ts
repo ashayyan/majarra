@@ -68,6 +68,9 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'connection.revokeAll',
   'catalogue.search',
   'catalogue.refresh',
+  'phone.get',
+  'phone.set',
+  'phone.test',
 ] as const);
 
 /** Mirrors THREAD_PAGE_MAX in packages/shared/src/tool.ts: most messages one thread.get page holds. */
@@ -268,6 +271,25 @@ export interface BridgeRequests {
   'catalogue.search': { query?: string; offset?: number; limit?: number };
   /** Read the official MCP registry now and keep it. Resolves the status; CATALOGUE_UNAVAILABLE when it could not. */
   'catalogue.refresh': Record<string, never>;
+  /** Job news on the phone (P11-B2). Resolves PhoneSettingsView. */
+  'phone.get': Record<string, never>;
+  /** Save the choices; main makes the topic (newTopic: a fresh one). Resolves PhoneSettingsView. */
+  'phone.set': { enabled: boolean; server: string; showGoal: boolean; newTopic?: boolean };
+  /** Send one test push now. Resolves { sent: true }; PHONE_UNREACHABLE / PHONE_REFUSED / PHONE_TIMEOUT. */
+  'phone.test': Record<string, never>;
+}
+
+/** Mirrors packages/shared/src/phone.ts (P11-B2). */
+export const PHONE_SERVER_DEFAULT = 'https://ntfy.sh';
+export const PHONE_SERVER_MAX = 200;
+export const PHONE_TOPIC_PATTERN = /^majarra-[A-Za-z0-9_-]{24}$/;
+
+export interface PhoneSettingsView {
+  enabled: boolean;
+  server: string;
+  /** The ntfy topic the phone subscribes to. Anyone who has it can read the pushes. */
+  topic: string;
+  showGoal: boolean;
 }
 
 /** Mirrors packages/shared/src/catalogue.ts (P11-B3). */

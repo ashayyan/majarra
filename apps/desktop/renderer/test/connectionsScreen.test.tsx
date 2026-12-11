@@ -26,9 +26,10 @@ const TOKEN = 'mcp-access-SEEDED-9f8e7d';
 
 type Answer = unknown | Promise<unknown>;
 
-/** The catalogue below the list (P11-F3), empty and fresh, so these tests see only the list. */
+/** The catalogue (P11-F3) and phone (P11-B2) sections below the list, quiet, so these tests see only the list. */
 const QUIET_CATALOGUE: Partial<Record<BridgeChannel, () => unknown>> = {
   'catalogue.search': () => ({ ok: true, data: { entries: [], total: 0, status: { count: 0, syncedAt: new Date().toISOString(), fullAt: null } } }),
+  'phone.get': () => ({ ok: true, data: { enabled: false, server: 'https://ntfy.sh', topic: 'majarra-AbCdEfGhIjKlMnOpQrStUv_-', showGoal: false } }),
 };
 
 /** A bridge that answers each channel from `answers`, recording every call. */
