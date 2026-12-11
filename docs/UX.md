@@ -94,4 +94,7 @@ Loading never shows a spinner: a skeleton row with a stepped shimmer (4 frames),
 6. **UX-6 Empty/error states** in Suhail's voice, both languages.
 7. **UX-7 Visual snapshot refresh** (P0-Q3 baselines updated deliberately, both themes, 360 + 1280, both languages).
 
+Skills: `frontend-design` + BRAND.md for app screens; `design-taste-frontend` (taste-skill, anti-slop) for the landing page
+(P5-F3) and as a review lens; `web-design-guidelines` and `accessibility` to review every UX PR.
+
 Each task: Vitest + Playwright, lint rules (no inline literals, no physical left/right), contrast from BRAND §3.

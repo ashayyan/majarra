@@ -87,6 +87,18 @@ jobs:
       - name: Electron launch smoke (e2e)
         run: pnpm --filter @majarra/e2e e2e
 
+      # Prints the actual RTL snapshots as base64 so a deliberate baseline update can be taken from the
+      # job log when artifact downloads are not reachable (e.g. from an agent sandbox).
+      - name: Print actual visual snapshots (base64)
+        if: failure()
+        shell: pwsh
+        run: |
+          Get-ChildItem -Path e2e/test-results -Recurse -Filter '*-actual.png' -ErrorAction SilentlyContinue | ForEach-Object {
+            Write-Output "SNAPSHOT-BEGIN $($_.Name)"
+            [Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName)) -split '(.{4000})' | Where-Object { $_ } | ForEach-Object { Write-Output "B64 $_" }
+            Write-Output "SNAPSHOT-END $($_.Name)"
+          }
+
       - name: Upload Playwright report
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
