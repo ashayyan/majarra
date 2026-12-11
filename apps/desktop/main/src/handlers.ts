@@ -30,6 +30,9 @@ import {
   JobBusyError,
   type Job,
   type JobRunner,
+  ConnectionStoreError,
+  McpError,
+  type ConnectionInfo,
 } from '@majarra/core';
 import {
   auditEventSchema,
@@ -61,12 +64,15 @@ import {
   type PendingApproval,
   type UsageDay,
   type UsageRun,
+  connectionViewSchema,
+  type ConnectionView,
 } from '@majarra/shared';
 import {
   BotRuleError,
   BudgetReachedError,
   CapReachedError,
   BusyError,
+  ConnectionRuleError,
   JobRuleError,
   NotFoundError,
   NotImplementedError,
@@ -84,6 +90,7 @@ export {
   BudgetReachedError,
   BusyError,
   CapReachedError,
+  ConnectionRuleError,
   JobRuleError,
   NotFoundError,
   NotImplementedError,
@@ -168,6 +175,8 @@ export interface HandlerContext {
   scheduleClock?: { now: () => Date; timeZone: () => string };
   /** Goal mode (P11-F1). Without it, job.* answer NOT_IMPLEMENTED. */
   jobs?: JobsForIpc;
+  /** Connector sign-ins (P6-B2). Without it, connection.* answer NOT_IMPLEMENTED. */
+  connections?: ConnectionsForIpc;
 }
 
 /**
@@ -766,6 +775,98 @@ function jobHandlers(
   };
 }
 
+/**
+ * What the connection.* handlers may use (P6-B2). `connect` runs the whole sign-in in the
+ * person's browser and keeps the tokens in the encrypted store; nothing it returns holds one.
+ */
+export interface ConnectionsForIpc {
+  list(): readonly ConnectionInfo[];
+  connect(input: { serverUrl: string; name: string }): Promise<ConnectionInfo>;
+  revoke(id: string): boolean;
+  revokeAll(): number;
+}
+
+/** A connection as the renderer sees it, rebuilt field by field and checked: nothing else can cross. */
+export function toConnectionView(info: ConnectionInfo): ConnectionView | null {
+  const parsed = connectionViewSchema.safeParse({
+    id: info.id,
+    name: info.name,
+    serverUrl: info.serverUrl,
+    status: info.status,
+    scope: info.scope,
+    expiresAt: info.expiresAt,
+    connectedAt: info.connectedAt,
+  });
+  return parsed.success ? parsed.data : null;
+}
+
+/**
+ * Why a sign-in did not finish, as a code the renderer can show. The error's own text never
+ * crosses: it may quote a server's answer.
+ */
+export function connectionFailure(error: unknown): Error {
+  if (error instanceof ConnectionStoreError) {
+    return error.code === 'UNAVAILABLE' ? new SecretUnavailableError() : new Error(`Connection store failed: ${error.code}`);
+  }
+  if (error instanceof McpError) {
+    switch (error.code) {
+      case 'AUTH_REQUIRED':
+      case 'ABORTED':
+        return new ConnectionRuleError('CONNECT_DENIED');
+      case 'TIMEOUT':
+        return new ConnectionRuleError('CONNECT_TIMEOUT');
+      case 'PROTOCOL':
+        return new ConnectionRuleError('CONNECT_UNSUPPORTED');
+      default:
+        return new ConnectionRuleError('CONNECT_FAILED');
+    }
+  }
+  if (error instanceof ConnectionRuleError || error instanceof SecretUnavailableError) return error;
+  return new ConnectionRuleError('CONNECT_FAILED');
+}
+
+function connectionHandlers(
+  connections: ConnectionsForIpc | undefined,
+  audit: AuditForIpc | undefined,
+  notYet: (channel: string) => () => Promise<never>,
+): Pick<IpcHandlers, 'connection.list' | 'connection.connect' | 'connection.revoke' | 'connection.revokeAll'> {
+  if (!connections) {
+    return {
+      'connection.list': notYet('connection.list'),
+      'connection.connect': notYet('connection.connect'),
+      'connection.revoke': notYet('connection.revoke'),
+      'connection.revokeAll': notYet('connection.revokeAll'),
+    };
+  }
+  return {
+    'connection.list': async () => ({ connections: connections.list().flatMap((c) => toConnectionView(c) ?? []) }),
+    'connection.connect': async ({ serverUrl, name }) => {
+      let info: ConnectionInfo;
+      try {
+        info = await connections.connect({ serverUrl, name });
+      } catch (error) {
+        throw connectionFailure(error);
+      }
+      const view = toConnectionView(info);
+      if (!view) throw new Error('Connection row has the wrong shape');
+      // The audit log has no connection kind yet: a kept sign-in is a stored secret, by name only.
+      audit?.record({ kind: 'secret_put', summary: `${view.name} sign-in` });
+      return view;
+    },
+    'connection.revoke': async ({ id }) => {
+      const name = connections.list().find((c) => c.id === id)?.name;
+      const revoked = connections.revoke(id);
+      if (revoked) audit?.record({ kind: 'secret_delete', summary: `${name ?? 'connector'} sign-in` });
+      return { revoked };
+    },
+    'connection.revokeAll': async () => {
+      const revoked = connections.revokeAll();
+      if (revoked > 0) audit?.record({ kind: 'secret_delete', summary: `every connector sign-in (${revoked})` });
+      return { revoked };
+    },
+  };
+}
+
 /** Only state and version cross to the renderer, whatever the detector returned. */
 function safeDetectResult(raw: EngineDetectResult): EngineDetectResult {
   const parsed = engineDetectSchema.safeParse({ state: raw.state, version: raw.version });
@@ -845,6 +946,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   const audit = auditHandlers(ctx.audit, ctx.saveAuditCopy, ctx.now ?? (() => new Date()), notYet);
   const routine = routineHandlers(ctx, notYet);
   const job = jobHandlers(ctx.jobs, notYet);
+  const connection = connectionHandlers(ctx.connections, ctx.audit, notYet);
 
   const threads = ctx.threads;
   if (!threads) {
@@ -857,6 +959,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       ...audit,
       ...routine,
       ...job,
+      ...connection,
       'app.ping': ping,
       'engine.detect': detect,
       'settings.getLocale': getLocale,
@@ -925,6 +1028,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     ...audit,
     ...routine,
     ...job,
+    ...connection,
     'app.ping': ping,
     'engine.detect': detect,
     'settings.getLocale': getLocale,

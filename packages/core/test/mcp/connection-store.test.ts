@@ -1,0 +1,223 @@
+/**
+ * P6-B2: connector sign-ins are kept encrypted, refreshed and rotated, and forgotten on revoke.
+ * No token is readable in the database, the list, an error or (once masked) any text.
+ */
+import type { DatabaseSync } from 'node:sqlite';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { ConnectionStore, ConnectionStoreError } from '../../src/mcp/client/connection-store.js';
+import type { SignInResult } from '../../src/mcp/client/mcp-oauth.js';
+import { createRedactor } from '../../src/secrets/redact.js';
+import type { SecretCipher } from '../../src/secrets/secret-store.js';
+import { MIGRATIONS, migrateDown, openDatabase, runMigrations } from '../../src/store/index.js';
+
+let available = true;
+const cipher: SecretCipher = {
+  isAvailable: () => available,
+  encrypt: (plain) => Buffer.from(`v10${Buffer.from(plain).toString('hex')}`),
+  decrypt: (blob) => Buffer.from(blob.subarray(3).toString(), 'hex').toString(),
+};
+
+const ACCESS = 'mcp-access-7f3a9c1e5b2d4f60';
+const REFRESH = 'mcp-refresh-1b8e4d2a9c7f3e05';
+const CLIENT_SECRET = 'mcp-client-secret-4c2e9a7b1d';
+const SERVER = 'https://mcp.example.test/mcp';
+const AUTH = {
+  issuer: 'https://auth.example.test',
+  authorizationEndpoint: 'https://auth.example.test/authorize',
+  tokenEndpoint: 'https://auth.example.test/token',
+};
+const NOW = 1_800_000_000_000;
+
+type TokenOverrides = { [K in keyof SignInResult['tokens']]?: SignInResult['tokens'][K] | undefined };
+/** An override of undefined drops that field, as a server that sends no expiry or refresh token would. */
+const signIn = (over: TokenOverrides = {}, clientSecret?: string): SignInResult => {
+  const tokens: Record<string, unknown> = { accessToken: ACCESS, tokenType: 'Bearer', expiresAt: NOW + 3_600_000, refreshToken: REFRESH, scope: 'read', ...over };
+  for (const key of Object.keys(tokens)) if (tokens[key] === undefined) Reflect.deleteProperty(tokens, key);
+  return {
+    discovery: { resource: SERVER, authServer: AUTH },
+    client: { clientId: 'client-1', ...(clientSecret !== undefined && { clientSecret }) },
+    tokens: tokens as unknown as SignInResult['tokens'],
+  };
+};
+
+type TokenAnswer = { status: number; body: Record<string, unknown> };
+let db: DatabaseSync;
+let clock: number;
+let requests: URLSearchParams[];
+let answers: TokenAnswer[];
+const tokenFetch = (async (_url: string, init: RequestInit) => {
+  requests.push(new URLSearchParams(String(init.body)));
+  const next = answers.shift() ?? { status: 500, body: {} };
+  return new Response(JSON.stringify(next.body), { status: next.status, headers: { 'content-type': 'application/json' } });
+}) as unknown as typeof fetch;
+
+const store = () => new ConnectionStore({ db, cipher, oauth: { fetch: tokenFetch, now: () => clock } });
+const dumpAll = (): string =>
+  ['connection', 'connection_secret']
+    .map((t) => JSON.stringify(db.prepare(`SELECT * FROM ${t}`).all(), (_k, v: unknown) => (v instanceof Uint8Array ? Buffer.from(v).toString('latin1') : v)))
+    .join('\n');
+
+beforeEach(() => {
+  db = openDatabase(':memory:');
+  runMigrations(db);
+  available = true;
+  clock = NOW;
+  requests = [];
+  answers = [];
+});
+afterEach(() => db.close());
+
+describe('ConnectionStore (P6-B2)', () => {
+  it('keeps a sign-in encrypted and lists it without any token', () => {
+    const s = store();
+    const info = s.save({ serverUrl: SERVER, name: '  Notion  ', result: signIn({}, CLIENT_SECRET) });
+    expect(info).toEqual({
+      id: info.id,
+      name: 'Notion',
+      serverUrl: SERVER,
+      status: 'connected',
+      scope: 'read',
+      expiresAt: NOW + 3_600_000,
+      connectedAt: expect.any(String) as string,
+    });
+    expect(s.list()).toEqual([info]);
+    const shown = JSON.stringify(s.list());
+    for (const secret of [ACCESS, REFRESH, CLIENT_SECRET]) {
+      expect(shown).not.toContain(secret);
+      expect(dumpAll()).not.toContain(secret);
+    }
+    expect(s.client(info.id)).toEqual({ clientId: 'client-1', clientSecret: CLIENT_SECRET });
+  });
+
+  it('signing in again to the same server keeps its id and replaces the tokens', async () => {
+    const s = store();
+    const first = s.save({ serverUrl: SERVER, name: 'Notion', result: signIn() });
+    const again = s.save({ serverUrl: SERVER, name: 'Notion', result: signIn({ accessToken: 'mcp-access-second-0000' }) });
+    expect(again.id).toBe(first.id);
+    expect(s.list()).toHaveLength(1);
+    expect(await s.authorization(first.id)).toBe('Bearer mcp-access-second-0000');
+  });
+
+  it('gives the bearer token while it lasts, and refreshes it once it ends, keeping a rotated refresh token', async () => {
+    const s = store();
+    const { id } = s.save({ serverUrl: SERVER, name: 'Notion', result: signIn() });
+    expect(await s.authorization(id)).toBe(`Bearer ${ACCESS}`);
+    expect(requests).toHaveLength(0);
+
+    clock = NOW + 3_600_000;
+    answers.push({ status: 200, body: { access_token: 'mcp-access-new-1111', token_type: 'Bearer', expires_in: 3600, refresh_token: 'mcp-refresh-new-2222' } });
+    // Requests in parallel share one refresh: a rotated refresh token is spent once.
+    const [a, b] = await Promise.all([s.authorization(id), s.authorization(id)]);
+    expect([a, b]).toEqual(['Bearer mcp-access-new-1111', 'Bearer mcp-access-new-1111']);
+    expect(requests).toHaveLength(1);
+    expect(Object.fromEntries(requests[0] ?? [])).toMatchObject({ grant_type: 'refresh_token', refresh_token: REFRESH, resource: SERVER, client_id: 'client-1' });
+    expect(s.get(id)?.expiresAt).toBe(clock + 3_600_000);
+
+    clock += 3_600_000;
+    answers.push({ status: 200, body: { access_token: 'mcp-access-third-3333', token_type: 'Bearer', expires_in: 3600 } });
+    expect(await s.authorization(id)).toBe('Bearer mcp-access-third-3333');
+    expect(requests[1]?.get('refresh_token')).toBe('mcp-refresh-new-2222');
+    // The server did not rotate this time: the last refresh token is kept, and nothing is readable at rest.
+    clock += 3_600_000;
+    answers.push({ status: 200, body: { access_token: 'mcp-access-fourth-4444', token_type: 'Bearer', expires_in: 3600 } });
+    await s.authorization(id);
+    expect(requests[2]?.get('refresh_token')).toBe('mcp-refresh-new-2222');
+    expect(dumpAll()).not.toContain('mcp-access-fourth-4444');
+    expect(dumpAll()).not.toContain('mcp-refresh-new-2222');
+  });
+
+  it('a dead refresh token means signing in again: the tokens are dropped and the status says so', async () => {
+    const s = store();
+    const { id } = s.save({ serverUrl: SERVER, name: 'Notion', result: signIn() });
+    clock = NOW + 3_600_000;
+    answers.push({ status: 400, body: { error: 'invalid_grant' } });
+    expect(await s.authorization(id)).toBeNull();
+    expect(s.get(id)?.status).toBe('needs_sign_in');
+    expect(db.prepare('SELECT COUNT(*) AS n FROM connection_secret').get()).toEqual({ n: 0 });
+    expect(await s.authorization(id)).toBeNull();
+    expect(requests).toHaveLength(1);
+  });
+
+  it('a server that cannot be reached keeps the sign-in for the next try', async () => {
+    const s = store();
+    const { id } = s.save({ serverUrl: SERVER, name: 'Notion', result: signIn() });
+    clock = NOW + 3_600_000;
+    answers.push({ status: 503, body: {} });
+    await expect(s.authorization(id)).rejects.toMatchObject({ code: 'HTTP' });
+    expect(s.get(id)?.status).toBe('connected');
+    answers.push({ status: 200, body: { access_token: 'mcp-access-later-5555', token_type: 'Bearer' } });
+    expect(await s.authorization(id)).toBe('Bearer mcp-access-later-5555');
+  });
+
+  it('a token with no end and no refresh token is used as is; one that ended with no refresh token asks to sign in', async () => {
+    const s = store();
+    const forever = s.save({ serverUrl: SERVER, name: 'A', result: signIn({ expiresAt: undefined, refreshToken: undefined }) });
+    clock = NOW + 10 * 3_600_000;
+    expect(await s.authorization(forever.id)).toBe(`Bearer ${ACCESS}`);
+    const ended = s.save({ serverUrl: 'https://other.example.test/mcp', name: 'B', result: signIn({ refreshToken: undefined }) });
+    expect(await s.authorization(ended.id)).toBeNull();
+    expect(s.get(ended.id)?.status).toBe('needs_sign_in');
+    s.markNeedsSignIn(forever.id);
+    expect(await s.authorization(forever.id)).toBeNull();
+  });
+
+  it('revoke forgets one connection; revokeAll leaves no row and no ciphertext', async () => {
+    const s = store();
+    const a = s.save({ serverUrl: SERVER, name: 'A', result: signIn() });
+    s.save({ serverUrl: 'https://two.example.test/mcp', name: 'B', result: signIn() });
+    s.save({ serverUrl: 'https://three.example.test/mcp', name: 'C', result: signIn() });
+    expect(s.revoke(a.id)).toBe(true);
+    expect(s.revoke(a.id)).toBe(false);
+    expect(await s.authorization(a.id)).toBeNull();
+    expect(s.list().map((c) => c.name)).toEqual(['B', 'C']);
+    expect(s.revokeAll()).toBe(2);
+    expect(s.list()).toEqual([]);
+    expect(db.prepare('SELECT (SELECT COUNT(*) FROM connection) AS c, (SELECT COUNT(*) FROM connection_secret) AS s').get()).toEqual({ c: 0, s: 0 });
+    expect(s.knownValues()).toEqual([]);
+  });
+
+  it('masks every token and client secret wherever the redactor runs, the replaced ones too', async () => {
+    const s = store();
+    const { id } = s.save({ serverUrl: SERVER, name: 'Notion', result: signIn({}, CLIENT_SECRET) });
+    const redact = createRedactor(() => s.knownValues());
+    const line = `GET /x Authorization: ${ACCESS} refresh=${REFRESH} secret=${CLIENT_SECRET}`;
+    const masked = redact.text(line);
+    for (const secret of [ACCESS, REFRESH, CLIENT_SECRET]) expect(masked).not.toContain(secret);
+
+    clock = NOW + 3_600_000;
+    answers.push({ status: 200, body: { access_token: 'mcp-access-rotated-6666', token_type: 'Bearer', refresh_token: 'mcp-refresh-rotated-7777' } });
+    await s.authorization(id);
+    const after = redact.text(`${ACCESS} mcp-access-rotated-6666 mcp-refresh-rotated-7777`);
+    expect(after).not.toContain(ACCESS);
+    expect(after).not.toContain('mcp-access-rotated-6666');
+    expect(after).not.toContain('mcp-refresh-rotated-7777');
+    // A fresh store (the next app start) reads them back from the encrypted rows.
+    expect(store().knownValues()).toEqual(expect.arrayContaining(['mcp-access-rotated-6666', 'mcp-refresh-rotated-7777', CLIENT_SECRET]));
+  });
+
+  it('refuses to keep a sign-in without OS encryption, and says so without any token', () => {
+    available = false;
+    const s = store();
+    let error: unknown;
+    try {
+      s.save({ serverUrl: SERVER, name: 'Notion', result: signIn() });
+    } catch (e) {
+      error = e;
+    }
+    expect(error).toBeInstanceOf(ConnectionStoreError);
+    expect((error as ConnectionStoreError).code).toBe('UNAVAILABLE');
+    expect(String((error as Error).message)).not.toContain(ACCESS);
+    expect(s.list()).toEqual([]);
+    expect(s.knownValues()).toEqual([]);
+  });
+
+  it('migration 18 adds both tables and rolls back cleanly', () => {
+    expect(MIGRATIONS.find((m) => m.name === 'connections')?.version).toBe(18);
+    const tables = () => (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'connection%' ORDER BY name").all() as { name: string }[]).map((t) => t.name);
+    expect(tables()).toEqual(['connection', 'connection_secret']);
+    migrateDown(db, 16);
+    expect(tables()).toEqual([]);
+    runMigrations(db);
+    expect(tables()).toEqual(['connection', 'connection_secret']);
+  });
+});

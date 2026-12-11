@@ -133,6 +133,14 @@ export {
   type SignInResult,
 } from './mcp/client/mcp-oauth.js';
 export {
+  ConnectionStore,
+  ConnectionStoreError,
+  type ConnectionInfo,
+  type ConnectionStatus,
+  type ConnectionStoreErrorCode,
+  type ConnectionStoreOptions,
+} from './mcp/client/connection-store.js';
+export {
   CANCEL_DEADLINE_MS,
   EngineInputError,
   type EngineAdapter,

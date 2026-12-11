@@ -11,6 +11,7 @@ import type {
 } from './routine.js';
 import type { EngineDetectResult } from './engine.js';
 import type { JobAnswerResponse, JobCancelResponse, JobView } from './job.js';
+import type { ConnectionListResponse, ConnectionRevokeAllResponse, ConnectionRevokeResponse, ConnectionView } from './connection.js';
 import type { ApprovalListPendingResponse } from './approval.js';
 import type {
   SecretDeleteResponse,
@@ -147,4 +148,8 @@ export interface IpcResponses {
   'job.get': JobView | null;
   'job.answer': JobAnswerResponse;
   'job.cancel': JobCancelResponse;
+  'connection.list': ConnectionListResponse;
+  'connection.connect': ConnectionView;
+  'connection.revoke': ConnectionRevokeResponse;
+  'connection.revokeAll': ConnectionRevokeAllResponse;
 }

@@ -11,6 +11,7 @@ import {
   type RoomErrorCode,
   type RoutineErrorCode,
   type JobErrorCode,
+  type ConnectionErrorCode,
   parseIpcRequest,
   type IpcChannel,
   type IpcIssue,
@@ -36,6 +37,7 @@ export type IpcResponseErrorCode =
   | RoomErrorCode
   | RoutineErrorCode
   | JobErrorCode
+  | ConnectionErrorCode
   | 'INTERNAL';
 
 export type IpcResponse =
@@ -153,6 +155,22 @@ const JOB_RULE_MESSAGES: Record<JobErrorCode, string> = {
   JOB_OPEN: 'This thread already has an unfinished job',
 };
 
+/** Thrown by connection.connect when a sign-in did not finish (P6-B2). Carries a code only. */
+export class ConnectionRuleError extends Error {
+  constructor(readonly code: ConnectionErrorCode) {
+    super(code);
+    this.name = 'ConnectionRuleError';
+  }
+}
+
+const CONNECTION_RULE_MESSAGES: Record<ConnectionErrorCode, string> = {
+  CONNECT_DENIED: 'The sign-in was refused or closed',
+  CONNECT_TIMEOUT: 'The sign-in took too long',
+  CONNECT_BUSY: 'Another sign-in is still open',
+  CONNECT_UNSUPPORTED: 'This server does not offer a sign-in this app can use',
+  CONNECT_FAILED: 'The server could not be reached or answered wrongly',
+};
+
 /** Thrown by stub handlers whose feature has not landed yet. */
 export class NotImplementedError extends Error {
   constructor(channel: string) {
@@ -218,6 +236,9 @@ export function createIpcDispatcher(handlers: IpcHandlers, options: DispatcherOp
       }
       if (error instanceof JobRuleError) {
         return { ok: false, error: { code: error.code, message: JOB_RULE_MESSAGES[error.code] } };
+      }
+      if (error instanceof ConnectionRuleError) {
+        return { ok: false, error: { code: error.code, message: CONNECTION_RULE_MESSAGES[error.code] } };
       }
       if (error instanceof SecretUnavailableError) {
         return {

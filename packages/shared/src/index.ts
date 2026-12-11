@@ -345,3 +345,21 @@ export {
   type JobUpdatedParseResult,
   type JobView,
 } from './job.js';
+export {
+  CONNECTION_ERROR_CODES,
+  CONNECTION_NAME_MAX,
+  CONNECTION_STATUSES,
+  CONNECTION_URL_MAX,
+  connectionNameSchema,
+  connectionRequestSchemas,
+  connectionResponseSchemas,
+  connectionUrlSchema,
+  connectionViewSchema,
+  isConnectionUrl,
+  type ConnectionChannel,
+  type ConnectionErrorCode,
+  type ConnectionListResponse,
+  type ConnectionRevokeAllResponse,
+  type ConnectionRevokeResponse,
+  type ConnectionView,
+} from './connection.js';

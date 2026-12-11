@@ -70,4 +70,8 @@ export const EXPECTED_CHANNELS: readonly string[] = [
   'job.get',
   'job.answer',
   'job.cancel',
+  'connection.list',
+  'connection.connect',
+  'connection.revoke',
+  'connection.revokeAll',
 ];
