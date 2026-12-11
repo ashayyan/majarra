@@ -1,59 +1,19 @@
 # Majarra handover
 
-Written 2026-12-11 (UTC) when the owner asked to stop. All background work is stopped.
+First written 2026-12-11 (UTC) when the owner asked to stop; updated the same evening after the unfinished work was merged.
 
-## Where everything is
+## State on 2026-12-11, evening (UTC)
 
-- **Branch:** `claude/festive-cori-s4fe1t`.
-- **Draft PR:** [#45](https://github.com/ashayyan/majarra/pull/45). Nothing is merged to `main`; the owner reviews and merges.
-- **Head before this handover:** `e180fe4`. This handover commit sits on top of it.
-- **Plan documents:**
-  - `docs/PLAN.md`: decisions D21–D28.
-  - `docs/ROADMAP.md`: R0, the "finish the job" north star, then R1–R8.
-  - `docs/TASKS.md`: every task with its status.
-  - `docs/research/engines-2026-12.md`: engines, terms, T3 Code / Hermes, payments.
-- **Unfinished work:** `docs/handover/wip/*.patch`, described below. It is not applied.
-
-## CI status (read this first)
-
-- The **last fully green Windows run** was `6379600`, the routine scheduler.
-- **`e180fe4`, latest:** Windows fails on one renderer unit test:
-  - The test is `test/RoutineEditor.test.tsx` › "refuses a broken draft … a bad cap opens Advanced".
-  - After an invalid daily cap, focus should move to the cap field but stays on "Create routine".
-  - It passes locally (6 of 6), so it is a timing race in `RoutineEditor.tsx`. The likely spots are the 400 ms parse debounce versus `save()` awaiting `read()`, and the no-deps `focusNext` effect.
-  - The agent on it found only that the submit button uses `aria-disabled`, not `disabled`, so the busy state can't block a click. There is no fix yet.
-- **Next after that fix:** the e2e step can run on Windows again. The `visual.spec.ts` baselines then need one refresh, because the galaxy home and the routines rail section changed the shell. The procedure is below.
-- **Fixed already in `85ab823`:**
-  - Five Windows-only e2e failures (budget/team specs). The runner's 1024×768 screen gave a 1023 px window, so the rail fell back to its compact layout. The fix is `useWideLayout()` in `e2e/team.ts`.
-  - The visual spec now uses reduced motion, so the galaxy holds still for screenshots.
-- **Known flaky renderer smoke test:** `smoke/shell.spec.ts:73`, the theme-toggle focus ring. It fails about 2 runs in 20 on the base as well. Its cause has not been found yet; the half-done fix patch below was meant to cover it.
-
-## Merged this session (newest first)
-
-| Commit | What |
-|---|---|
-| e180fe4 | Engine research doc and accepted roadmap changes (P3-B9..B11, D28, payment and domain picks) |
-| 9cced96 | P5-F4 routines UI: comets in the rail, one-sentence schedule editor with next 3 runs, Advanced, notices, palette |
-| 691c86e | Real chat-log scroll bug (a pending scroll could be undone mid-render); per-bot spend now counts room runs |
-| e80937a | North star "finish the job" (D25–D27), Phase 11 tasks; **ux-araby** skill in `.claude/skills/ux-araby` |
-| 85ab823 | e2e: rail specs pinned to the wide layout; visual spec uses reduced motion |
-| 421a26f | P2-F1 galaxy home: you as the Sun, bots as planets, rooms as constellations, planet menu, "Hold the sky" |
-| 71870f9 | P5-F2 first-run welcome (4 steps, ar/en, resumable); native startup dialogs follow the UI language |
-| 6379600 | P5-B1 routine scheduler: cron, interval, one-time, DST, catch-up, wake lock, routine caps, ar/en sentence parsing |
-| 683e92b | P2-Q1 Electron e2e for AC9/AC14/AC16; room daily cap field; usage runs carry their own bot |
-| 731de40 and earlier | Rooms UI, approval levels, redaction + audit log, room caps, bot editor, budgets, memory panel, usage screen, virtualized log and more. See `git log` |
-
-## Unfinished work (patches in `docs/handover/wip/`)
-
-Each patch is a full diff against the base commit named below. To pick one up, check out that base on a new branch, run `git apply docs/handover/wip/<file>.patch`, and continue.
-
-| Patch | Base | State |
-|---|---|---|
-| `P4-F1-logbook.patch` | 85ab823 | **Nearly done.** The Logbook screen (audit viewer + live action feed, filters, export through main) had a commit, and the renderer Vitest passed. The full smoke suite and screenshot review were not run. Re-check, then rebase onto head. |
-| `UX-AR1-arabic-audit.patch` | 9cced96 | **Partly done.** About 40 files of Arabic rewritten to plain Standard Arabic (فصحى مبسطة) following ux-araby: no dialect, no تم+مصدر, no قم بـ. It was still on core count strings, starter-team names and startup strings. The patch includes `docs/ARABIC.md`; the root `CLAUDE.md` was not written yet. Test assertions with Arabic text need updating. |
-| `P3-B8-acp-adapter.patch` | e180fe4 | **Partly done.** Generic ACP (Agent Client Protocol) engine adapter in `packages/core/src/engines/acp/` with an agent registry; it was adding exports. Tests and the ADR still need finishing. Every agent stays disabled until its terms row exists (`termsChecked`). |
-| `P3-B1-codex-adapter.patch` | e180fe4 | **Early.** Codex `app-server` adapter: protocol reading and fixtures. Not wired; needs its tests and the T-B1 signed-in re-run on a real PC. |
-| `fix-theme-toggle-flake-and-schedule-in-main.patch` | e180fe4 | **Partly done.** (1) Root cause of the `shell.spec.ts:73` flake. (2) Move routine next-run math into main (`routine.parseSchedule` returns `nextRuns`), so the renderer no longer mirrors the cron and zoned-time logic. (3) The Windows RoutineEditor focus race above, still under investigation. The schedule-in-main part touches shared, core, main and the channel lists. Delete the debug file `apps/desktop/renderer/test/zzprobe.test.tsx` before using the patch. |
+- **Everything from the first handover is merged to `main`** (#45 at `21d4bd1`, through #46): the Logbook (P4-F1), the
+  Arabic rewrite (UX-AR1, `docs/ARABIC.md`, root `CLAUDE.md`), the routine schedule maths in main, the RoutineEditor
+  focus-race fix, the ACP adapter (P3-B8) and the Codex adapter (P3-B1). The `docs/handover/wip/` patches are applied
+  and kept only as history.
+- **CI:** Windows, Ubuntu e2e, packaging, pinned actions, token audit and a new **Ubuntu renderer smoke** job
+  (`apps/desktop/renderer/smoke` on Chromium) were all green on `c98ab62`. Visual baselines match the Arabic copy.
+- **Not wired yet:** the ACP and Codex adapters exist in `packages/core` but main still only knows the `claude`
+  engine. Wiring them (P3-B9, P3-F1) is next.
+- **Plan documents:** `docs/PLAN.md` (D21–D28), `docs/ROADMAP.md` (R0 north star, with the owner's second brief of
+  2026-12-11: the full product, not only v1), `docs/TASKS.md`, `docs/research/engines-2026-12.md`.
 
 ## Hard blocks only the owner can clear
 
@@ -99,12 +59,13 @@ Each patch is a full diff against the base commit named below. To pick one up, c
 
 ## Suggested next steps, in order
 
-1. Fix the RoutineEditor focus race and get Windows CI green. Then refresh the visual baselines.
-2. Land the Logbook patch, then finish the Arabic audit and land it.
-3. Finish the ACP adapter, then Copilot first. Engine policy (P3-B9), terms rows (P3-B10) and ledger cost status (P3-B11) follow.
-4. Finish the Codex adapter.
-5. Phase 6 connections (MCP client), then Phase 11 "finish the job": goal mode, hard-block cards, catalogue, payments, domains, deploy.
-6. The public benchmark (D27, P9-B1/P11-Q2) against bare engines, T3 Code and Hermes.
+1. Wire the ACP adapter into main, Copilot first, with the engine policy (P3-B9), terms rows (P3-B10) and ledger
+   cost status (P3-B11); then the engine picker (P3-F1).
+2. Wire the Codex adapter (SQLite `CodexState`, engine choice, plan limits); T-B1 still needs a real signed-in PC.
+3. The speed and efficiency benchmark (D27): harness overhead per turn in CI first, then tokens per finished task on
+   real CLIs (P9-B1, P11-Q2).
+4. Phase 6 connections (MCP client), then Phase 11 "finish the job": goal mode, hard-block cards, catalogue,
+   payments, domains, deploy.
 
 ## Working notes
 

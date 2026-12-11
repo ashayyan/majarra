@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   APPROVAL_LEVELS,
+  AVAILABLE_BOT_ENGINES,
   BOT_AVATARS,
   BOT_BUDGET_MAX_USD,
   BOT_CHANNELS,
@@ -45,7 +46,8 @@ describe('bot.* channels (P2-B1)', () => {
   it('match the sprite kit, the policy levels and PLAN tones', () => {
     expect(BOT_AVATARS).toEqual(['sky', 'oasis', 'rose', 'gold', 'ember']);
     expect(APPROVAL_LEVELS).toEqual(['ask_always', 'ask_risky', 'just_do_it']);
-    expect(BOT_ENGINES).toEqual(['claude', 'codex']);
+    expect(BOT_ENGINES).toEqual(['claude', 'codex', 'copilot']);
+    expect(AVAILABLE_BOT_ENGINES).toEqual(['claude', 'codex', 'copilot']);
     expect(BOT_TONES).toEqual(['fusha', 'khaleeji', 'brief']);
     expect(MAX_BOTS).toBe(8);
   });
@@ -101,8 +103,8 @@ describe('bot.* channels (P2-B1)', () => {
   it('checks avatar, engine, model, approval level, budget and tone', () => {
     const base = { name: 'x', avatar: 'sky' };
     expect(ok('bot.create', { ...base, avatar: 'moon' })).toBe(false);
-    // Codex is in the enum for stored bots but cannot be picked yet.
-    expect(ok('bot.create', { ...base, engine: 'codex' })).toBe(false);
+    expect(ok('bot.create', { ...base, engine: 'copilot' })).toBe(true);
+    expect(ok('bot.create', { ...base, engine: 'codex', model: 'gpt-5.1-codex' })).toBe(true);
     expect(ok('bot.create', { ...base, engine: 'gpt' })).toBe(false);
     expect(ok('bot.create', { ...base, model: '--bare' })).toBe(false);
     expect(ok('bot.create', { ...base, model: 'a b' })).toBe(false);
@@ -123,7 +125,7 @@ describe('bot.* channels (P2-B1)', () => {
     expect(ok('bot.update', { botId: BOT_ID, name: ' Renamed ' })).toBe(true);
     expect(ok('bot.update', { botId: BOT_ID })).toBe(false);
     expect(ok('bot.update', { botId: BOT_ID, name: '' })).toBe(false);
-    expect(ok('bot.update', { botId: BOT_ID, engine: 'codex' })).toBe(false);
+    expect(ok('bot.update', { botId: BOT_ID, engine: 'codex' })).toBe(true);
     expect(ok('bot.update', { botId: BOT_ID, createdAt: 'x' })).toBe(false);
     expect(ok('bot.update', { rolePrompt: 'new' })).toBe(false);
   });

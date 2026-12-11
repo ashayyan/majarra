@@ -1,0 +1,68 @@
+import { findAcpAgent } from './acp/agents.js';
+
+/**
+ * What each bot engine may do (P3-B9, D24): whether its terms were checked (so a bot may use it at
+ * all), whether routines and other unattended runs may use it, and which models a third-party app
+ * may pick on it. ACP engines take these from their agent row in `acp/agents.ts`; the native
+ * engines are listed here.
+ */
+export interface EnginePolicy {
+  readonly engine: string;
+  /** The ACP agent behind this engine; null for a native engine (Claude, Codex). */
+  readonly acpAgentId: string | null;
+  readonly termsChecked: boolean;
+  readonly allowUnattended: boolean;
+  /** Model ids (`*` wildcard) a bot may pick; null = no extra limit. */
+  readonly allowedModels: readonly string[] | null;
+}
+
+/** Bot engine id → ACP agent id (BOT_ENGINES in shared/bot.ts). */
+export const ACP_BOT_ENGINES: Readonly<Record<string, string>> = Object.freeze({ copilot: 'github-copilot-cli' });
+
+const NATIVE: Readonly<Record<string, EnginePolicy>> = Object.freeze({
+  // The engine Majarra was built on: chat and routines. D28 still asks Anthropic before release.
+  claude: { engine: 'claude', acpAgentId: null, termsChecked: true, allowUnattended: true, allowedModels: null },
+  // The person's own Codex CLI, signed in by them (RESEARCH 1.2): OpenAI allows ChatGPT sign-in in
+  // local apps, never in a hosted or commercial service, so the desktop app may drive it and a
+  // hosted runtime must use API keys. Chat only until that is confirmed for scheduled runs.
+  codex: { engine: 'codex', acpAgentId: null, termsChecked: true, allowUnattended: false, allowedModels: null },
+});
+
+export function enginePolicy(engine: string): EnginePolicy | undefined {
+  const native = NATIVE[engine];
+  if (native) return native;
+  const agentId = ACP_BOT_ENGINES[engine];
+  const agent = agentId === undefined ? undefined : findAcpAgent(agentId);
+  if (!agent) return undefined;
+  return {
+    engine,
+    acpAgentId: agent.id,
+    termsChecked: agent.termsChecked,
+    allowUnattended: agent.allowUnattended,
+    allowedModels: agent.allowedModels,
+  };
+}
+
+/** True when `model` matches one of the patterns (`*` = any run of characters), or there is no list. */
+export function modelAllowed(patterns: readonly string[] | null, model: string): boolean {
+  if (patterns === null) return true;
+  return patterns.some((p) => {
+    const re = new RegExp(`^${p.split('*').map((s) => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`);
+    return re.test(model);
+  });
+}
+
+export type EngineUseRefusal = 'ENGINE_UNKNOWN' | 'ENGINE_TERMS_NOT_CHECKED' | 'ENGINE_NOT_UNATTENDED' | 'ENGINE_MODEL_NOT_ALLOWED';
+
+/** Why this use of an engine is refused, or null when it is allowed. */
+export function checkEngineUse(
+  engine: string,
+  use: { readonly unattended?: boolean; readonly model?: string | null },
+): EngineUseRefusal | null {
+  const policy = enginePolicy(engine);
+  if (!policy) return 'ENGINE_UNKNOWN';
+  if (!policy.termsChecked) return 'ENGINE_TERMS_NOT_CHECKED';
+  if (use.unattended === true && !policy.allowUnattended) return 'ENGINE_NOT_UNATTENDED';
+  if (use.model != null && !modelAllowed(policy.allowedModels, use.model)) return 'ENGINE_MODEL_NOT_ALLOWED';
+  return null;
+}

@@ -15,9 +15,14 @@ const BOT_MODEL_MAX = 100;
 
 /** Planet colours of the sprite kit, in brand order (BRAND.md §3, renderer sprites/art.ts). */
 export const BOT_AVATARS = Object.freeze(['sky', 'oasis', 'rose', 'gold', 'ember'] as const);
-/** Engines a stored bot may name. Codex is listed for P3; new bots can pick AVAILABLE_BOT_ENGINES only. */
-export const BOT_ENGINES = Object.freeze(['claude', 'codex'] as const);
-export const AVAILABLE_BOT_ENGINES = Object.freeze(['claude'] as const);
+/**
+ * Engines a stored bot may name (D26). New bots can pick AVAILABLE_BOT_ENGINES only: an engine
+ * joins that list once the app can run it and its terms row is checked (D24). `copilot` is the
+ * GitHub Copilot CLI over ACP (agent `github-copilot-cli`); `codex` is the person's Codex CLI
+ * driven as `codex app-server` (P3-B1).
+ */
+export const BOT_ENGINES = Object.freeze(['claude', 'codex', 'copilot'] as const);
+export const AVAILABLE_BOT_ENGINES = Object.freeze(['claude', 'codex', 'copilot'] as const);
 /** PLAN §3: Ask every time / Ask for risky / Just do it (the bot table's CHECK). */
 export const APPROVAL_LEVELS = Object.freeze(['ask_always', 'ask_risky', 'just_do_it'] as const);
 /** PLAN §5 per-bot tone override: فصحى / خليجي / مختصر. Null keeps the app default. */

@@ -30,6 +30,16 @@ export {
   type AcpPlatform,
 } from './engines/acp/agents.js';
 export { ACP_PROTOCOL_VERSION, acpFingerprint } from './engines/acp/acp-mapper.js';
+export { createAcpBotEngine, resolveAcpLaunch, type AcpBotEngineOptions } from './engines/acp/bot-engine.js';
+export { EngineRouter, type EngineRouterOptions, type EngineSource } from './engines/engine-router.js';
+export {
+  ACP_BOT_ENGINES,
+  checkEngineUse,
+  enginePolicy,
+  modelAllowed,
+  type EnginePolicy,
+  type EngineUseRefusal,
+} from './engines/engine-policy.js';
 export type { AcpLogEntry } from './engines/acp/json-rpc.js';
 export { spawnSpecFor, type AcpCommand, type SpawnSpec } from './engines/acp/spawn-spec.js';
 export {
@@ -47,6 +57,8 @@ export {
   type CodexStoredThread,
 } from './engines/codex/codex-state.js';
 export { codexFingerprint } from './engines/codex/codex-mapper.js';
+export { SqliteCodexState } from './engines/codex/sqlite-codex-state.js';
+export { createCodexBotEngine, type CodexBotEngineOptions } from './engines/codex/bot-engine.js';
 export type { CodexLogEntry } from './engines/codex/rpc.js';
 export { hasExited, killTree, waitForExit } from './engines/process-tree.js';
 export { buildClaudeArgs, type ClaudeArgsOptions } from './engines/claude/claude-args.js';
@@ -63,6 +75,7 @@ export {
 export { detectClaudeCli, detectInstalledClaude, type DetectInstalledOptions } from './engines/claude/detect-claude.js';
 export {
   resolveClaudeCommand,
+  resolveCliCommand,
   systemResolveDeps,
   type ClaudeCommand,
   type ResolveClaudeDeps,

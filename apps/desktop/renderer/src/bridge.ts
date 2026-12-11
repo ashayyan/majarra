@@ -411,12 +411,15 @@ export const BOT_TONES = Object.freeze(['fusha', 'khaleeji', 'brief'] as const);
 export type BotAvatar = (typeof BOT_AVATARS)[number];
 export type ApprovalLevel = (typeof APPROVAL_LEVELS)[number];
 export type BotTone = (typeof BOT_TONES)[number];
+/** Engines a bot can be set to, in picker order (AVAILABLE_BOT_ENGINES in shared, D26). */
+export const BOT_ENGINE_CHOICES = Object.freeze(['claude', 'codex', 'copilot'] as const);
+export type BotEngineChoice = (typeof BOT_ENGINE_CHOICES)[number];
 
 /** The optional fields of bot.create and bot.update. */
 export interface BotFields {
   rolePrompt?: string;
-  /** Only 'claude' can be picked today; stored bots may say 'codex' later (P3). */
-  engine?: 'claude';
+  /** An engine a bot can be set to (AVAILABLE_BOT_ENGINES in shared). */
+  engine?: BotEngineChoice;
   model?: string | null;
   approvalLevel?: ApprovalLevel;
   budgetDaily?: number | null;
@@ -429,7 +432,7 @@ export interface BotSummary {
   name: string;
   avatar: BotAvatar;
   rolePrompt: string;
-  engine: 'claude' | 'codex';
+  engine: 'claude' | 'codex' | 'copilot';
   model: string | null;
   approvalLevel: ApprovalLevel;
   budgetDaily: number | null;
@@ -658,7 +661,7 @@ export function readBot(raw: unknown): BotSummary | null {
   if (typeof name !== 'string' || name === '' || name.length > BOT_NAME_MAX) return null;
   if (!oneOf(BOT_AVATARS, avatar) || !oneOf(APPROVAL_LEVELS, approvalLevel)) return null;
   if (typeof rolePrompt !== 'string' || rolePrompt.length > BOT_ROLE_PROMPT_MAX) return null;
-  if (engine !== 'claude' && engine !== 'codex') return null;
+  if (engine !== 'claude' && engine !== 'codex' && engine !== 'copilot') return null;
   if (model !== null && typeof model !== 'string') return null;
   if (!isNullableUsd(budgetDaily) || (tone !== null && !oneOf(BOT_TONES, tone))) return null;
   if (typeof createdAt !== 'string' || typeof updatedAt !== 'string') return null;

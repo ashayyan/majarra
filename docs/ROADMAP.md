@@ -20,6 +20,27 @@ Majarra is not a chat bot. Ask it for a website and it builds the site, deploys 
 approve the purchase, buys it with the card you saved, points the domain at the site and reports back with the live
 link. The owner's words: "something that can get the job done, from 0 to 100%".
 
+**The owner's brief, 2026-12-11 (second note).** "I don't want you to stop until you ship the full product, not only a
+version 1." The target is a bot that can do anything once the right tools are connected:
+
+- **"Build me a website":** it builds the site from scratch, designs with Canva or Figma, deploys it, finds a domain,
+  asks to buy it, buys it with the saved card after approval, and reports the live link.
+- **"I need an iPhone app":** it plans the app, tells the person which tools it needs (for example an Apple Developer
+  account, a cloud build service, an App Store Connect key), asks them to connect each one, builds, tests on a
+  simulator or cloud device, and prepares the submission. Signing up, paying Apple and accepting Apple's terms stay
+  the person's steps.
+- **"Start a SaaS company":** it plans the product and the business, builds and deploys the product, sets up billing,
+  domain, email and analytics, and prepares the company paperwork. Anything that signs, files or accepts terms in
+  the person's name is handed to them to sign.
+
+"Asks for the tools" is part of the job: when a step needs an app that isn't connected, the bot names the app, says
+why, and offers the connect card (R1, P11-B3), then carries on once it is connected.
+
+The bar is the leaders in this category: T3 Code for a fast, many-engine workspace (R2) and Hermes Agent for a
+self-improving agent that reaches the person anywhere (R3). Majarra should match them where they are strong and beat
+them on finishing the job, speed and cost (D27). Version 1 (Phases 0–5) is a milestone, not the finish line: the
+phases after it (6–11) are the product.
+
 **What "done" means for a bot run**
 
 1. **Plan, then work to the end.** A job becomes a checklist the person can see. The bot works through it, retries

@@ -12,8 +12,14 @@ import {
   type BotPatch,
   type BotTone,
 } from '@majarra/shared';
+import { checkEngineUse } from '../engines/engine-policy.js';
 
 export type BotStoreErrorCode = 'BOT_INVALID' | 'BOT_LIMIT' | 'BOT_NAME_TAKEN' | 'BOT_NOT_FOUND';
+
+/** P3-B9: a bot's engine must be one the app may run, with a model that engine allows. */
+function assertEngineUse(bot: Pick<Bot, 'engine' | 'model'>): void {
+  if (checkEngineUse(bot.engine, { model: bot.model }) !== null) throw new BotStoreError('BOT_INVALID');
+}
 
 /** Carries a code only: never the name or prompt that was refused. */
 export class BotStoreError extends Error {
@@ -36,6 +42,8 @@ export interface ThreadBotConfig {
   readonly botId: string;
   readonly instructions?: string;
   readonly model?: string;
+  /** The bot's engine (BOT_ENGINES id); the orchestrator sends it with each turn (D26). */
+  readonly engine?: string;
   /** Read by the orchestrator at each run start; the PolicyEngine applies it (P2-B8). */
   readonly approvalLevel: ApprovalLevel;
 }
@@ -153,6 +161,7 @@ export class BotStore {
       createdAt: at,
       updatedAt: at,
     };
+    assertEngineUse(bot);
     return inSavepoint(this.db, () => {
       const { n } = this.db.prepare('SELECT COUNT(*) AS n FROM bot WHERE archived_at IS NULL').get() as { n: number };
       if (n >= MAX_BOTS) throw new BotStoreError('BOT_LIMIT');
@@ -206,6 +215,7 @@ export class BotStore {
         ...(p.tone !== undefined && { tone: p.tone }),
         updatedAt: this.now().toISOString(),
       };
+      if (p.engine !== undefined || p.model !== undefined) assertEngineUse(next);
       if (p.name !== undefined) this.#assertNameFree(next.name, id);
       try {
         this.db
@@ -264,16 +274,17 @@ export class BotStore {
   threadConfig(threadId: string): ThreadBotConfig | undefined {
     const row = this.db
       .prepare(
-        `SELECT b.id AS id, b.role_prompt AS role_prompt, b.model AS model, b.approval_level AS approval_level
+        `SELECT b.id AS id, b.role_prompt AS role_prompt, b.model AS model, b.engine AS engine, b.approval_level AS approval_level
          FROM thread t JOIN bot b ON b.id = t.bot_id
          WHERE t.id = ? AND b.archived_at IS NULL`,
       )
-      .get(threadId) as Pick<BotRow, 'id' | 'role_prompt' | 'model' | 'approval_level'> | undefined;
+      .get(threadId) as Pick<BotRow, 'id' | 'role_prompt' | 'model' | 'engine' | 'approval_level'> | undefined;
     if (!row) return undefined;
     return {
       botId: row.id,
       ...(row.role_prompt !== '' && { instructions: row.role_prompt }),
       ...(row.model !== null && { model: row.model }),
+      engine: row.engine,
       approvalLevel: row.approval_level as ApprovalLevel,
     };
   }

@@ -157,6 +157,37 @@ describe('P2-F2 bot editor: create', () => {
     expect(calls(invoke, 'bot.create')[0]).toMatchObject({ model: 'claude-opus-4-1' });
   });
 
+  it('picks the engine the bot runs on; on Copilot only its default or a typed model are offered', async () => {
+    const { user, dialog, invoke } = await openEditor();
+    await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Pilot');
+    const engines = within(dialog).getByRole('group', { name: 'Runs on' });
+    expect(within(engines).getByRole('radio', { name: 'Claude Code' })).toBeChecked();
+    await user.click(within(dialog).getByRole('radio', { name: 'Sonnet' }));
+    await user.click(within(engines).getByRole('radio', { name: 'GitHub Copilot' }));
+    expect(within(dialog).queryByRole('radio', { name: 'Sonnet' })).toBeNull();
+    expect(within(dialog).getByRole('radio', { name: "Copilot's default" })).toBeChecked();
+    await user.click(within(dialog).getByRole('button', { name: 'Create bot' }));
+    expect(calls(invoke, 'bot.create')[0]).toMatchObject({ engine: 'copilot', model: null });
+  });
+
+  it('a bot can run on Codex with a model its ChatGPT plan offers', async () => {
+    const { user, dialog, invoke } = await openEditor();
+    await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Builder');
+    await user.click(within(within(dialog).getByRole('group', { name: 'Runs on' })).getByRole('radio', { name: 'Codex' }));
+    expect(within(dialog).getByRole('radio', { name: "Codex's default" })).toBeChecked();
+    expect(within(dialog).getByText('Leave the default, or type a model your ChatGPT plan offers in Codex.')).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('radio', { name: 'Another model' }));
+    await user.type(within(dialog).getByRole('textbox', { name: 'Model name' }), 'gpt-5.1-codex');
+    await user.click(within(dialog).getByRole('button', { name: 'Create bot' }));
+    expect(calls(invoke, 'bot.create')[0]).toMatchObject({ engine: 'codex', model: 'gpt-5.1-codex' });
+  });
+
+  it('names the engine choice in Arabic', async () => {
+    const { dialog } = await openEditor({ locale: 'ar' });
+    const engines = within(dialog).getByRole('group', { name: 'يعمل على' });
+    expect(within(engines).getByRole('radio', { name: 'GitHub Copilot' }).closest('label')).toHaveAttribute('lang', 'en');
+  });
+
   it('explains each approval level, and warns honestly about Just do it', async () => {
     const { user, dialog } = await openEditor();
     expect(within(dialog).getByRole('radio', { name: /Ask me for risky steps/ })).toBeChecked();

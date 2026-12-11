@@ -6,6 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { DatabaseSync } from 'node:sqlite';
 import type { EngineEvent } from '@majarra/shared';
+import { EngineRouter } from '../../src/engines/engine-router.js';
 import { FakeEngine } from '../../src/engines/fake-engine.js';
 import type { EngineAdapter, EngineRunRequest, EngineWarmRequest } from '../../src/engines/types.js';
 import { Orchestrator, type OrchestratorOptions } from '../../src/orchestrator/orchestrator.js';
@@ -63,10 +64,24 @@ describe('Orchestrator with bots (P2-B1)', () => {
     await orch.prewarm(threadId);
 
     expect(engine.runs[0]).toMatchObject({ instructions: 'You research.', model: 'haiku' });
-    expect(engine.warms).toEqual([{ threadId, instructions: 'You research.', model: 'haiku' }]);
+    expect(engine.warms).toEqual([{ threadId, instructions: 'You research.', model: 'haiku', engine: 'claude' }]);
     expect(db.prepare('SELECT bot_id, model FROM run').all()).toEqual([{ bot_id: bot.id, model: 'haiku' }]);
     expect(db.prepare("SELECT DISTINCT bot_id FROM message WHERE role = 'assistant'").all()).toEqual([{ bot_id: bot.id }]);
     expect(db.prepare('SELECT DISTINCT bot_id, model FROM usage_event').all()).toEqual([{ bot_id: bot.id, model: 'haiku' }]);
+  });
+
+  it("a bot's turns and warms name its engine; the run and usage rows record the engine that ran (D26)", async () => {
+    const copilot = bots.create({ name: 'C', avatar: 'sky', engine: 'copilot' });
+    const threadId = threads.create({ title: 't', botId: copilot.id }).id;
+    const inner = new RecordingEngine();
+    const engine = new EngineRouter({ defaultEngine: 'claude', engines: { claude: new FakeEngine(), copilot: inner } });
+    const orch = make(engine);
+    await orch.prewarm(threadId);
+    await orch.send({ threadId, text: 'hello' }).done;
+    expect(inner.runs[0]?.engine).toBe('copilot');
+    expect(inner.warms[0]?.engine).toBe('copilot');
+    expect(db.prepare('SELECT engine FROM run').all()).toEqual([{ engine: 'copilot' }]);
+    expect(db.prepare('SELECT DISTINCT engine FROM usage_event').all()).toEqual([{ engine: 'copilot' }]);
   });
 
   it('a plain thread keeps the orchestrator defaults and sends no model', async () => {
@@ -75,6 +90,7 @@ describe('Orchestrator with bots (P2-B1)', () => {
     const orch = make(engine, { model: 'default-model', instructionsFor: () => 'fallback role' });
     await orch.send({ threadId, text: 'hello' }).done;
     expect(engine.runs[0]).not.toHaveProperty('model');
+    expect(engine.runs[0]).not.toHaveProperty('engine');
     expect(engine.runs[0]?.instructions).toBe('fallback role');
     expect(db.prepare('SELECT bot_id, model FROM run').all()).toEqual([{ bot_id: null, model: 'default-model' }]);
   });

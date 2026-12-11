@@ -212,6 +212,8 @@ interface ThreadRunConfig {
   readonly model?: string;
   /** Written to run and usage_event rows: the bot's model, else the orchestrator's. */
   readonly runModel: string | null;
+  /** The bot's engine (D26), sent with each turn; absent runs on the engine's default. */
+  readonly engine?: string;
 }
 
 /** What one run sends the engine. */
@@ -425,7 +427,7 @@ export class Orchestrator {
       .prepare(
         "INSERT INTO run (id, thread_id, bot_id, engine, model, status, started_at) VALUES (?, ?, ?, ?, ?, 'running', ?)",
       )
-      .run(runId, threadId, config.botId, this.#engine.id, config.runModel, this.#stamp());
+      .run(runId, threadId, config.botId, this.#engineIdOf(config), config.runModel, this.#stamp());
     try {
       this.#onRunStarted?.({ threadId, runId, botId: config.botId });
     } catch {
@@ -622,7 +624,7 @@ export class Orchestrator {
     } catch {
       return false;
     }
-    const { instructions, model } = config;
+    const { instructions, model, engine: engineId } = config;
     const askEveryTool = this.#levelFor(threadId, config) === 'ask_always';
     try {
       return await engine.prewarm({
@@ -630,6 +632,7 @@ export class Orchestrator {
         ...(instructions !== undefined && { instructions }),
         ...(model !== undefined && { model }),
         ...(askEveryTool && { askEveryTool }),
+        ...(engineId !== undefined && { engine: engineId }),
       });
     } catch {
       return false;
@@ -840,6 +843,7 @@ export class Orchestrator {
       ...(instructions !== undefined && { instructions }),
       ...(bot?.model !== undefined && { model: bot.model }),
       runModel: bot?.model ?? this.#model,
+      ...(bot?.engine !== undefined && { engine: bot.engine }),
     };
     this.#configs.set(threadId, config);
     return config;
@@ -861,22 +865,33 @@ export class Orchestrator {
       instructions: roomMemberInstructions(member.name, member.instructions),
       ...(member.model !== undefined && { model: member.model }),
       runModel: member.model ?? this.#model,
+      ...(member.engine !== undefined && { engine: member.engine }),
     };
     this.#configs.set(key, config);
     return config;
+  }
+
+  /** The engine id the run and usage rows record: the one this config's turns actually run on. */
+  #engineIdOf(config: ThreadRunConfig): string {
+    return this.#engine.engineIdFor?.(config.engine) ?? this.#engine.id;
   }
 
   #stamp(): string {
     return this.#now().toISOString();
   }
 
-  /** The thread's earlier user and assistant turns, oldest first, without the message just sent. */
+  /**
+   * The thread's earlier user and assistant turns, oldest first, without the message just sent.
+   * Ordered like the thread view (created_at, then rowid) so the message_thread index serves
+   * the newest rows directly: a rowid order made SQLite sort the whole thread on every turn (D27
+   * bench: a 2000-turn thread doubled the harness's time per turn).
+   */
   #history(threadId: string, currentMessageId: string): HistoryTurn[] {
     const rows = this.#db
       .prepare(
         `SELECT role, text FROM message
          WHERE thread_id = ? AND id != ? AND role IN ('user', 'assistant') AND text != ''
-         ORDER BY rowid DESC LIMIT ?`,
+         ORDER BY created_at DESC, rowid DESC LIMIT ?`,
       )
       .all(threadId, currentMessageId, HISTORY_MESSAGE_LIMIT) as unknown as HistoryTurn[];
     return rows.reverse().map((r) => ({ role: r.role, text: r.text }));
@@ -981,7 +996,7 @@ export class Orchestrator {
       }
     };
     const onTiming = (mark: EngineTimingMark): void => speed.mark(mark);
-    const { instructions, model } = config;
+    const { instructions, model, engine } = config;
     const request = {
       runId,
       threadId: config.engineThreadId,
@@ -994,6 +1009,7 @@ export class Orchestrator {
       ...(recoveryPrompt !== undefined && { recoveryPrompt }),
       // ask_always (P2-B8): the engine routes every tool call to us, reads included.
       ...(level === 'ask_always' && { askEveryTool: true }),
+      ...(engine !== undefined && { engine }),
     };
     const stream = this.#engine.start(request, signal)[Symbol.asyncIterator]();
     try {
@@ -1033,7 +1049,7 @@ export class Orchestrator {
                 this.#newId(),
                 runId,
                 config.botId,
-                this.#engine.id,
+                this.#engineIdOf(config),
                 config.runModel,
                 event.inputTokens,
                 event.outputTokens,

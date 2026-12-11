@@ -14,7 +14,7 @@ import { readSignal } from '../../src/jobs/job-protocol.js';
 import { JobRunner } from '../../src/jobs/job-runner.js';
 import { JobBusyError, type Job } from '../../src/jobs/job-store.js';
 import { Orchestrator } from '../../src/orchestrator/orchestrator.js';
-import { ThreadStore, openDatabase, runMigrations } from '../../src/store/index.js';
+import { MIGRATIONS, ThreadStore, migrateDown, openDatabase, runMigrations } from '../../src/store/index.js';
 
 type Reply = { readonly text: string; readonly costUsd?: number; readonly waitFor?: Promise<void> };
 type Handler = (prompt: string, turn: number) => Reply;
@@ -276,6 +276,17 @@ describe('JobRunner (P11-B1)', () => {
     await busy.done;
     await runner.idle();
     expect(runner.store.get(job.id)?.status).toBe('done');
+  });
+});
+
+describe('migration 16: goal mode', () => {
+  it('adds the goal tables next to the routines\' own job table, and rolls back cleanly', () => {
+    expect(MIGRATIONS.find((m) => m.name === 'jobs')?.version).toBe(16);
+    const names = () => (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'goal_%'").all() as { name: string }[]).map((r) => r.name).sort();
+    expect(names()).toEqual(['goal_item', 'goal_job', 'goal_run']);
+    migrateDown(db, 15);
+    expect(names()).toEqual([]);
+    expect(db.prepare("SELECT name FROM sqlite_master WHERE name = 'job'").get()).toEqual({ name: 'job' });
   });
 });
 

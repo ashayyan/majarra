@@ -175,6 +175,17 @@ describe('BotStore.delete', () => {
   });
 });
 
+describe('BotStore engines (D26, P3-B9)', () => {
+  it('a bot may run on Copilot or Codex; an unknown engine is refused', () => {
+    const copilot = bots.create({ name: 'c', avatar: 'sky', engine: 'copilot', model: 'gpt-5' });
+    expect(copilot.engine).toBe('copilot');
+    expect(new ThreadStore(db).create({ title: 't', botId: copilot.id }) && bots.get(copilot.id)?.engine).toBe('copilot');
+    expect(codeOf(() => bots.create({ name: 'x', avatar: 'sky', engine: 'grok' as 'claude' }))).toBe('BOT_INVALID');
+    expect(bots.update(copilot.id, { engine: 'codex' }).engine).toBe('codex');
+    expect(bots.update(copilot.id, { engine: 'claude' }).engine).toBe('claude');
+  });
+});
+
 describe('BotStore.threadConfig', () => {
   it("gives a bot thread its bot's role prompt, model and approval level", () => {
     const bot = bots.create({ name: 'x', avatar: 'sky', rolePrompt: 'Be brief.', model: 'haiku', approvalLevel: 'ask_always' });
@@ -184,6 +195,7 @@ describe('BotStore.threadConfig', () => {
       botId: bot.id,
       instructions: 'Be brief.',
       model: 'haiku',
+      engine: 'claude',
       approvalLevel: 'ask_always',
     });
   });
@@ -191,7 +203,7 @@ describe('BotStore.threadConfig', () => {
   it('leaves out an empty role prompt and a default model', () => {
     const bot = bots.create({ name: 'x', avatar: 'sky' });
     const thread = new ThreadStore(db).create({ title: 't', botId: bot.id });
-    expect(bots.threadConfig(thread.id)).toEqual({ botId: bot.id, approvalLevel: 'ask_risky' });
+    expect(bots.threadConfig(thread.id)).toEqual({ botId: bot.id, engine: 'claude', approvalLevel: 'ask_risky' });
   });
 
   it('none for a plain thread, an unknown thread, or a thread whose bot was archived', () => {

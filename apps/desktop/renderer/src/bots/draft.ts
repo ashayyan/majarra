@@ -8,6 +8,7 @@ import {
   BOT_ROLE_PROMPT_MAX,
   type ApprovalLevel,
   type BotAvatar,
+  type BotEngineChoice,
   type BotFields,
   type BotSummary,
   type BotTone,
@@ -23,6 +24,10 @@ const BOT_MODEL_MAX = 100;
  */
 export const MODEL_CHOICES = Object.freeze(['default', 'opus', 'sonnet', 'haiku', 'other'] as const);
 export type ModelChoice = (typeof MODEL_CHOICES)[number];
+/** The aliases are Claude's; on another engine only its default or a typed id make sense. */
+export function modelChoicesFor(engine: BotEngineChoice): readonly ModelChoice[] {
+  return engine === 'claude' ? MODEL_CHOICES : ['default', 'other'];
+}
 const ALIASES: readonly string[] = ['opus', 'sonnet', 'haiku'];
 
 /** Same rule as the Claude argv builder and the shared schema: never starts with '-'. */
@@ -37,6 +42,7 @@ export interface BotDraft {
   name: string;
   avatar: BotAvatar;
   rolePrompt: string;
+  engine: BotEngineChoice;
   model: ModelChoice;
   /** The id typed under "Other". */
   modelOther: string;
@@ -57,6 +63,7 @@ export function draftFor(bot: BotSummary | null, avatar: BotAvatar = 'sky'): Bot
       name: '',
       avatar,
       rolePrompt: '',
+      engine: 'claude',
       model: 'default',
       modelOther: '',
       approvalLevel: 'ask_risky',
@@ -65,11 +72,14 @@ export function draftFor(bot: BotSummary | null, avatar: BotAvatar = 'sky'): Bot
       tone: 'default',
     };
   }
-  const model: ModelChoice = bot.model === null ? 'default' : ALIASES.includes(bot.model) ? (bot.model as ModelChoice) : 'other';
+  const engine: BotEngineChoice = bot.engine;
+  const alias = engine === 'claude' && bot.model !== null && ALIASES.includes(bot.model);
+  const model: ModelChoice = bot.model === null ? 'default' : alias ? (bot.model as ModelChoice) : 'other';
   return {
     name: bot.name,
     avatar: bot.avatar,
     rolePrompt: bot.rolePrompt,
+    engine,
     model,
     modelOther: model === 'other' ? (bot.model ?? '') : '',
     approvalLevel: bot.approvalLevel,
@@ -77,6 +87,11 @@ export function draftFor(bot: BotSummary | null, avatar: BotAvatar = 'sky'): Bot
     budget: bot.budgetDaily === null ? '' : String(bot.budgetDaily),
     tone: bot.tone ?? 'default',
   };
+}
+
+/** The draft on another engine: a Claude alias does not carry over, so the model goes back to the default. */
+export function withEngine(d: BotDraft, engine: BotEngineChoice): BotDraft {
+  return { ...d, engine, model: modelChoicesFor(engine).includes(d.model) ? d.model : 'default' };
 }
 
 /** Arabic-Indic and Persian digits and the Arabic decimal separator, as Latin. */
@@ -116,7 +131,7 @@ function fieldsOf(d: BotDraft): Fields {
     name: d.name.trim().slice(0, BOT_NAME_MAX),
     avatar: d.avatar,
     rolePrompt: d.rolePrompt.slice(0, BOT_ROLE_PROMPT_MAX),
-    engine: 'claude',
+    engine: d.engine,
     model: modelOf(d),
     approvalLevel: d.approvalLevel,
     budgetDaily: d.noCap ? null : parseBudget(d.budget),
@@ -133,7 +148,7 @@ export function createPayload(d: BotDraft): Fields {
 export function patchFor(bot: BotSummary, d: BotDraft): (BotFields & { name?: string; avatar?: BotAvatar }) | null {
   const next = fieldsOf(d);
   const patch: Record<string, unknown> = {};
-  const keys = ['name', 'avatar', 'rolePrompt', 'model', 'approvalLevel', 'budgetDaily', 'tone'] as const;
+  const keys = ['name', 'avatar', 'rolePrompt', 'engine', 'model', 'approvalLevel', 'budgetDaily', 'tone'] as const;
   for (const key of keys) if (next[key] !== bot[key]) patch[key] = next[key];
   return Object.keys(patch).length > 0 ? (patch as BotFields & { name?: string; avatar?: BotAvatar }) : null;
 }
