@@ -7,7 +7,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { EvidenceChecker } from '../../src/jobs/evidence.js';
 import { itemPrompt, planPrompt } from '../../src/jobs/job-protocol.js';
-import { SCRIPT_CHECKS, createScriptChecks, runScriptCheck, scriptCannotFail, scriptEnv, scriptHidesFailure } from '../../src/jobs/script-checks.js';
+import { SCRIPT_CHECKS, createScriptChecks, partShown, runScriptCheck, scriptCannotFail, scriptEnv, scriptHidesFailure } from '../../src/jobs/script-checks.js';
 
 const workspace = (scripts?: Record<string, string>): string => {
   const dir = mkdtempSync(path.join(tmpdir(), 'majarra-checks-'));
@@ -89,6 +89,46 @@ describe('script checks (P11-B1)', () => {
     }
   });
 
+  it('knows a placeholder in the shell dialect it runs in', async () => {
+    // cmd.exe: ";" and "^|" are words of the echo, so these print a message and pass.
+    for (const s of ['echo No tests; add tests', 'echo Tests ^| CI', 'echo a && echo b', '@echo off', 'exit /b 0']) {
+      expect(scriptCannotFail(s, 'win32'), s).toBe(true);
+    }
+    for (const s of ['echo start && vitest run', 'jest; echo done', 'exit /b 1']) expect(scriptCannotFail(s, 'win32'), s).toBe(false);
+    // POSIX sh: the same ";" joins two commands, which is refused as hiding a failure instead.
+    expect(scriptCannotFail('echo No tests; add tests', 'linux')).toBe(false);
+    expect(scriptHidesFailure('echo No tests; add tests', 'linux')).toBe('";"');
+    expect(scriptCannotFail('echo a && echo b # nothing yet', 'linux')).toBe(true);
+    const result = await runScriptCheck('test', { cwd: workspace({ test: 'echo No tests; add tests' }), platform: 'win32' }, undefined, yes);
+    expect(result).toMatchObject({ ok: false });
+    expect(result.detail).toContain('cannot fail, so it proves nothing');
+  });
+
+  it('skips a POSIX comment but not the line after it', () => {
+    for (const s of ['rimraf coverage # CI only; keep local reports', 'jest #a|b&c', '# only a note']) {
+      expect(scriptHidesFailure(s, 'linux'), s).toBeNull();
+    }
+    expect(scriptHidesFailure('jest # note\necho ok', 'linux')).toBe('a new line');
+    expect(scriptHidesFailure('jest; # note', 'linux')).toBe('";"');
+    // "#" inside a word or quotes starts no comment.
+    expect(scriptHidesFailure('echo a#b; jest', 'linux')).toBe('";"');
+    expect(scriptHidesFailure("echo '#'; jest", 'linux')).toBe('";"');
+    // cmd.exe has no comments inside a line.
+    expect(scriptHidesFailure('jest # CI only & echo done', 'win32')).toBe('"&"');
+  });
+
+  it('shows each part on one line, so two different sets of scripts never read the same', async () => {
+    expect(partShown('vitest run')).toBe('vitest run');
+    expect(partShown('node -e "a\nposttest: b"')).toBe(JSON.stringify('node -e "a\nposttest: b"'));
+    expect(partShown('"quoted" start')).toBe(JSON.stringify('"quoted" start'));
+    expect(partShown('a\u2028b')).toBe('"a\\u2028b"');
+    const quoted = node('process.exit(0)\n');
+    const one = workspace({ test: quoted });
+    const asked = await runScriptCheck('test', { cwd: one });
+    expect(asked.approval?.runs).toBe(`test: ${JSON.stringify(quoted)}`);
+    expect(asked.approval?.runs).not.toContain('\n');
+  });
+
   it('refuses a pre or post script that can hide a failure, before asking to run anything', async () => {
     const dir = workspace({
       test: node("require('fs').writeFileSync('ran.txt', 'x')"),
@@ -139,6 +179,9 @@ describe('script checks (P11-B1)', () => {
     const asked = await runScriptCheck('test', { cwd: empty });
     expect(asked.approval?.runs).toBe(`test: ${node('0')}`);
     expect(await runScriptCheck('test', { cwd: empty }, undefined, yes)).toMatchObject({ ok: true });
+    // Any other hook is kept exactly as written, spaces and all.
+    const spaced = workspace({ test: node('0'), posttest: `${node('0')}  ` });
+    expect((await runScriptCheck('test', { cwd: spaced })).approval?.runs).toBe(`test: ${node('0')}\nposttest: ${node('0')}  `);
 
     const early = workspace({ pretest: node('process.exit(2)'), test: node("require('fs').writeFileSync('ran.txt', 'x')") });
     const first = await runScriptCheck('test', { cwd: early }, undefined, yes);
