@@ -108,3 +108,58 @@ describe('ThreadList review fixes', () => {
   });
 
 });
+
+describe('helpers under the chat that asked (P8-B5)', () => {
+  const at = (m: number) => `2026-12-11T10:${String(m).padStart(2, '0')}:00.000Z`;
+  const threads = [
+    { id: 'top', title: 'Launch plan', createdAt: at(0), updatedAt: at(1) },
+    { id: 'h1', title: 'Research (for Launch plan)', createdAt: at(2), updatedAt: at(5), parentThreadId: 'top' },
+    { id: 'h2', title: 'Copy (for Launch plan)', createdAt: at(2), updatedAt: at(4), parentThreadId: 'top' },
+    { id: 'other', title: 'Other chat', createdAt: at(0), updatedAt: at(3) },
+    { id: 'orphan', title: 'Lost helper', createdAt: at(0), updatedAt: at(2), parentThreadId: 'gone' },
+  ];
+  const answering = (data: unknown): MajarraBridge => ({ channels: BRIDGE_CHANNELS, invoke: vi.fn(() => Promise.resolve({ ok: true, data })) });
+
+  it('groups helpers under their chat and keeps a lost helper on its own', async () => {
+    const { groupThreads, railOrder } = await import('../src/ThreadList');
+    const sorted = [...threads].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    expect(groupThreads(sorted).map((g) => [g.thread.id, g.helpers.map((h) => h.id)])).toEqual([
+      ['other', []],
+      ['orphan', []],
+      ['top', ['h1', 'h2']],
+    ]);
+    expect(railOrder(sorted).map((t) => t.id)).toEqual(['other', 'orphan', 'top', 'h1', 'h2']);
+  });
+
+  it('shows the helpers as a labelled list under their chat, each marked as a helper, and opens one', async () => {
+    const onSelect = vi.fn();
+    const onLoaded = vi.fn();
+    render(
+      <I18nProvider locale="ar">
+        <ThreadList bridge={answering(threads)} onSelect={onSelect} onLoaded={onLoaded} />
+      </I18nProvider>,
+    );
+    const helpers = await screen.findByRole('list', { name: ar.threadHelpers });
+    const rows = within(helpers).getAllByRole('button');
+    expect(rows.map((r) => r.textContent)).toEqual([
+      expect.stringContaining(`${ar.threadHelper}: Research (for Launch plan)`),
+      expect.stringContaining(`${ar.threadHelper}: Copy (for Launch plan)`),
+    ]);
+    // The helpers' list sits inside the asking chat's row.
+    expect(helpers.closest('li')).toHaveTextContent('Launch plan');
+    await userEvent.click(rows[0] as HTMLElement);
+    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: 'h1' }));
+    expect(onLoaded).toHaveBeenLastCalledWith([
+      expect.objectContaining({ id: 'other' }),
+      expect.objectContaining({ id: 'orphan' }),
+      expect.objectContaining({ id: 'top' }),
+      expect.objectContaining({ id: 'h1' }),
+      expect.objectContaining({ id: 'h2' }),
+    ]);
+  });
+
+  it('refuses a thread list whose parent is not text', async () => {
+    renderList(answering([{ id: 'x', title: 't', createdAt: at(0), updatedAt: at(0), parentThreadId: 7 }]));
+    expect(await screen.findByText(ar.threadsError)).toBeInTheDocument();
+  });
+});

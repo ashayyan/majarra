@@ -47,6 +47,8 @@ export interface ThreadSummary {
   mode?: ChatMode;
   /** The chat's own model, picked when it started; absent keeps the bot's or the default. */
   model?: string;
+  /** Set on a helper's chat (P8-B5): the chat whose bot handed it this part; absent otherwise. */
+  parentThreadId?: string;
 }
 
 export type MessageRole = 'user' | 'assistant' | 'system' | 'tool';

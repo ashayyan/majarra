@@ -31,6 +31,8 @@
   "threadsNav": "المحادثات",
   "threadsLoading": "نحمّل المحادثات…",
   "threadsEmpty": "لا محادثات بعد. أول رسالة تكتبها تبدأ محادثة.",
+  "threadHelper": "مساعد",
+  "threadHelpers": "مساعدو هذه المحادثة",
   "threadsError": "تعذّر تحميل محادثاتك.",
   "threadsUnavailable": "تظهر المحادثات داخل التطبيق فقط.",
   "threadsNotReady": "تصل المحادثات في التحديث القادم.",

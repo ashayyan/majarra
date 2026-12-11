@@ -199,6 +199,15 @@ describe('delegate (P8-B5)', () => {
     expect(readBudget(0.5)).toBe(0.5);
   });
 
+  it('the thread list names the parent of each helper chat, and nothing else', async () => {
+    const parent = threads.create({ title: 'Top' }).id;
+    const result = await delegator.run({ threadId: parent, tasks: tasks('a', 'b'), budgetUsd: 1 });
+    const list = threads.list();
+    for (const t of result.tasks) expect(list.find((x) => x.id === t.threadId)?.parentThreadId).toBe(parent);
+    expect(list.find((x) => x.id === parent)).not.toHaveProperty('parentThreadId');
+    expect(list).toHaveLength(3);
+  });
+
   it('a helper title fits a thread title', () => {
     expect(helperTitle('Research', 'Launch')).toBe('Research (for Launch)');
     const long = helperTitle('R'.repeat(80), 'L'.repeat(300));

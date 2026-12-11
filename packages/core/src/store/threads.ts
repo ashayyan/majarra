@@ -43,6 +43,8 @@ interface ThreadRow {
   model: string | null;
   created_at: string;
   updated_at: string;
+  /** The chat that handed this one its part (P8-B5), read by list(). */
+  parent_thread_id?: string | null;
 }
 
 interface MessageRow {
@@ -88,6 +90,7 @@ const toSummary = (r: ThreadRow): ThreadSummary => ({
   ...(r.room_id !== null && { roomId: r.room_id }),
   ...(r.mode !== null && { mode: r.mode }),
   ...(r.model !== null && { model: r.model }),
+  ...(typeof r.parent_thread_id === 'string' && { parentThreadId: r.parent_thread_id }),
 });
 
 const toMessage = (r: MessageRow): ThreadMessage => ({
@@ -176,7 +179,11 @@ export class ThreadStore {
 
   list(): ThreadSummary[] {
     const rows = this.db
-      .prepare('SELECT id, title, bot_id, room_id, mode, model, created_at, updated_at FROM thread ORDER BY updated_at DESC, rowid DESC')
+      .prepare(
+        `SELECT t.id, t.title, t.bot_id, t.room_id, t.mode, t.model, t.created_at, t.updated_at, d.parent_thread_id
+         FROM thread t LEFT JOIN delegate_task d ON d.child_thread_id = t.id
+         ORDER BY t.updated_at DESC, t.rowid DESC`,
+      )
       .all() as unknown as ThreadRow[];
     return rows.map(toSummary);
   }
