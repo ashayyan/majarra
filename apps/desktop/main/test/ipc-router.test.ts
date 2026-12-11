@@ -129,6 +129,11 @@ function makeHandlers(): IpcHandlers {
     'browser.handBack': vi.fn(async () => BROWSER),
     'browser.close': vi.fn(async () => ({ open: false, url: '', control: 'stopped' as const, step: null })),
     'browser.place': vi.fn(async () => ({ placed: true })),
+    'pc.get': vi.fn(async () => ({ ready: false, active: [] })),
+    'pc.apps': vi.fn(async ({ botId }: { botId: string }) => ({ botId, apps: [] })),
+    'pc.setApps': vi.fn(async ({ botId, apps }: { botId: string; apps: string[] }) => ({ botId, apps })),
+    'pc.start': vi.fn(async () => ({ ready: false, active: [] })),
+    'pc.stop': vi.fn(async () => ({ ready: false, active: [] })),
   };
 }
 

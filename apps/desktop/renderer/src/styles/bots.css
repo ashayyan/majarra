@@ -700,3 +700,69 @@
     margin-inline-start: 0;
   }
 }
+
+/* P11-B10: the PC apps a bot may use, in its editor. */
+.pc-app-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pc-app {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+}
+
+.pc-app-name {
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+}
+
+.pc-add {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+}
+
+.pc-add-row {
+  display: flex;
+  gap: var(--s-2);
+  align-items: center;
+}
+
+.pc-none,
+.pc-not-ready {
+  margin: 0;
+}
+
+/* The bar while a bot controls the PC: fixed, so it never moves the shell's layout. */
+.pc-bar {
+  position: fixed;
+  inset-block-end: var(--s-4);
+  inset-inline-start: 50%;
+  transform: translateX(-50%);
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--ember);
+  border-radius: 0;
+  background: var(--surface);
+  color: var(--canopus);
+}
+
+[dir='rtl'] .pc-bar {
+  transform: translateX(50%);
+}
+
+.pc-bar-dot {
+  inline-size: 0.6rem;
+  block-size: 0.6rem;
+  border-radius: 0;
+  background: var(--ember);
+}

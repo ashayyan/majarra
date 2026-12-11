@@ -39,6 +39,7 @@ import { RoutineEditor, type RoutineEditorDone } from './routines/RoutineEditor'
 import { RoutineNotices } from './routines/RoutineNotices';
 import { JobNotices } from './jobs/JobNotices';
 import { useRoutines } from './routines/useRoutines';
+import { PcBar } from './pc/PcBar';
 import type { Token } from './sprites/art';
 
 interface OpenChat {
@@ -404,6 +405,8 @@ export function App({
         {...(openUsage ? { onOpenUsage: openUsage } : {})}
         usageOpen={view === 'usage'}
       />
+
+      <PcBar bridge={bridge} />
 
       <GalaxyRail
         bots={railBots}

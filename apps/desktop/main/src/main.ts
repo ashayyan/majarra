@@ -50,6 +50,7 @@ import {
   BrowserTools,
   withBrowserTools,
   PcControl,
+  BotStoreError,
   PcTools,
   UNAVAILABLE_PC_DRIVER,
   withPcTools,
@@ -518,6 +519,7 @@ if (!app.requestSingleInstanceLock()) {
         {
           stopAll: async () => {
             const cancelledJobs = jobs.cancelAll();
+            pcControl.killSwitch();
             await browserHost.close();
             const result = await orchestrator.stopAll();
             return { stopped: result.stopped + cancelledJobs };
@@ -535,6 +537,7 @@ if (!app.requestSingleInstanceLock()) {
       scheduler.stop();
       // Jobs keep their state for the next start; the turns abortAll cancels do not cancel them.
       jobs.suspend();
+      pcControl.killSwitch();
       void browserHost.close();
       connections.abort();
       catalogue.abort();
@@ -597,6 +600,22 @@ if (!app.requestSingleInstanceLock()) {
           phone,
           // P11-B9: watch Majarra's own browser, take and hand back control, close it.
           browser: browserHost,
+          // P11-B10: the person allows apps per bot and starts or stops control; never a bot.
+          pc: {
+            state: () => ({ ready: false, active: [...pcControl.active] }),
+            apps: (botId) => {
+              if (store.bots.get(botId) === null) throw new BotStoreError('BOT_NOT_FOUND');
+              return store.pcApps.list(botId);
+            },
+            setApps: (botId, apps) => store.pcApps.set(botId, apps),
+            start: (botId) => {
+              if (store.bots.get(botId) === null) throw new BotStoreError('BOT_NOT_FOUND');
+              if (store.pcApps.list(botId).length === 0) return false;
+              pcControl.start(botId);
+              return true;
+            },
+            stop: (botId) => pcControl.stop(botId),
+          },
         }),
       ),
       isTrustedSender,

@@ -15,6 +15,7 @@ import type { ConnectionListResponse, ConnectionRevokeAllResponse, ConnectionRev
 import type { CatalogueRefreshResponse, CatalogueSearchResponse } from './catalogue.js';
 import type { PhoneSettings, PhoneTestResponse } from './phone.js';
 import type { BrowserPlaceResponse, BrowserState } from './browser.js';
+import type { BotPcAppsView, PcState } from './pc.js';
 import type { ApprovalListPendingResponse } from './approval.js';
 import type {
   SecretDeleteResponse,
@@ -169,4 +170,9 @@ export interface IpcResponses {
   'browser.handBack': BrowserState;
   'browser.close': BrowserState;
   'browser.place': BrowserPlaceResponse;
+  'pc.get': PcState;
+  'pc.apps': BotPcAppsView;
+  'pc.setApps': BotPcAppsView;
+  'pc.start': PcState;
+  'pc.stop': PcState;
 }

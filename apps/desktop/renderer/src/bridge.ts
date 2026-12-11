@@ -76,6 +76,11 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'browser.handBack',
   'browser.close',
   'browser.place',
+  'pc.get',
+  'pc.apps',
+  'pc.setApps',
+  'pc.start',
+  'pc.stop',
 ] as const);
 
 /** Mirrors THREAD_PAGE_MAX in packages/shared/src/tool.ts: most messages one thread.get page holds. */
@@ -293,6 +298,32 @@ export interface BridgeRequests {
   'browser.close': Record<string, never>;
   /** Where the view sits in the window, in CSS pixels, or hidden. Resolves { placed }. */
   'browser.place': { visible: boolean; x: number; y: number; width: number; height: number };
+  /** Control of the PC (P11-B10). Resolves PcView. */
+  'pc.get': Record<string, never>;
+  /** The apps one bot may use. Resolves BotPcApps. */
+  'pc.apps': { botId: string };
+  /** Replace that list with program files. Resolves BotPcApps; NOT_FOUND for an unknown bot. */
+  'pc.setApps': { botId: string; apps: string[] };
+  /** Start control for a bot with apps allowed. Resolves PcView. */
+  'pc.start': { botId: string };
+  /** Stop one bot, or all when none is named. Resolves PcView. */
+  'pc.stop': { botId?: string };
+}
+
+/** Mirrors packages/shared/src/pc.ts (P11-B10). */
+export const PC_APPS_MAX = 32;
+export const PC_APP_INPUT_MAX = 260;
+
+export interface PcView {
+  /** False while the PC cannot be controlled on this computer yet. */
+  ready: boolean;
+  /** Bots that hold control now. */
+  active: string[];
+}
+
+export interface BotPcApps {
+  botId: string;
+  apps: string[];
 }
 
 /** Mirrors packages/shared/src/browser.ts (P11-B9). */

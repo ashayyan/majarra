@@ -1,4 +1,5 @@
 import {
+  PC_APPS_MAX,
   APPROVAL_LEVELS,
   AUDIT_KINDS,
   AUDIT_LIST_MAX,
@@ -55,6 +56,7 @@ import {
   type RoutineSummary,
   type ThreadSummary,
 } from './bridge';
+import { pcAppName } from './pc/api';
 import type { EngineDetectResult } from './engines/detect';
 import { toolTarget } from './chat/tools';
 import type { Locale } from './i18n/locales';
@@ -368,6 +370,10 @@ export interface MockBridgeOptions {
   phoneTestError?: string;
   /** Majarra's own browser as the mock starts it (P11-B9). Default: closed. */
   browser?: BrowserView;
+  /** Control of the PC (P11-B10): apps per bot id, bots holding control, driver ready. Default none, none, not ready. */
+  pcApps?: Readonly<Record<string, readonly string[]>>;
+  pcActive?: readonly string[];
+  pcReady?: boolean;
   threads?: readonly ThreadSummary[];
   /** Stored messages per thread id, oldest first. */
   messages?: Readonly<
@@ -1095,6 +1101,18 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   let browserPlace: { visible: boolean; x: number; y: number; width: number; height: number } | null = null;
   const isCoord = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= BROWSER_PLACE_MAX;
   let phoneTopics = 0;
+  // Control of the PC (P11-B10), as main keeps it: apps per bot, and the bots holding control.
+  const pcApps = new Map<string, string[]>(Object.entries(options.pcApps ?? {}).map(([k, v]) => [k, [...v]]));
+  let pcActive: string[] = [...(options.pcActive ?? [])];
+  const pcReady = options.pcReady ?? false;
+  const pcView = () => ({ ready: pcReady, active: [...pcActive] });
+  const pcBot = (payload: unknown, keys: string[]): Record<string, unknown> | null => {
+    if (typeof payload !== 'object' || payload === null) return null;
+    const p = payload as Record<string, unknown>;
+    if (!Object.keys(p).every((k) => keys.includes(k))) return null;
+    if (p.botId !== undefined && typeof p.botId !== 'string') return null;
+    return p;
+  };
   const catalogueSearch = (query: string) => {
     const q = query.trim().toLowerCase();
     const hit = (e: CatalogueEntryView) => q === '' || `${e.title} ${e.id} ${e.description}`.toLowerCase().includes(q);
@@ -1321,6 +1339,8 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
           return { ok: false, error: { code: 'INVALID_PAYLOAD', message: 'Invalid payload for run.stopAll' } };
         }
         stops += 1;
+        // P11-B10: the kill switch also ends every bot's control of the PC.
+        pcActive = [];
         const runIds = [...live.keys()];
         for (const runId of runIds) cancelRun(runId);
         return { ok: true, data: { stopped: runIds.length } };
@@ -1766,6 +1786,40 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         if (![p.x, p.y, p.width, p.height].every(isCoord)) return badSecret(channel);
         browserPlace = { visible: p.visible, x: p.x as number, y: p.y as number, width: p.width as number, height: p.height as number };
         return { ok: true, data: { placed: browserState.open } };
+      }
+      case 'pc.get':
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        return { ok: true, data: pcView() };
+      case 'pc.apps': {
+        const p = pcBot(payload, ['botId']);
+        if (!p || typeof p.botId !== 'string') return badSecret(channel);
+        if (!bots.some((b) => b.id === p.botId)) return botError('NOT_FOUND');
+        return { ok: true, data: { botId: p.botId, apps: [...(pcApps.get(p.botId) ?? [])] } };
+      }
+      case 'pc.setApps': {
+        const p = pcBot(payload, ['botId', 'apps']);
+        if (!p || typeof p.botId !== 'string' || !Array.isArray(p.apps) || p.apps.length > PC_APPS_MAX) return badSecret(channel);
+        const names = (p.apps as unknown[]).map((a) => (typeof a === 'string' ? pcAppName(a) : null));
+        if (names.some((n) => n === null)) return badSecret(channel);
+        if (!bots.some((b) => b.id === p.botId)) return botError('NOT_FOUND');
+        const kept = [...new Set(names as string[])].sort();
+        pcApps.set(p.botId, kept);
+        if (kept.length === 0) pcActive = pcActive.filter((id) => id !== p.botId);
+        audit('bot_change', kept.length === 0 ? 'PC apps: none' : `PC apps: ${kept.join(', ')}`, { botId: p.botId });
+        return { ok: true, data: { botId: p.botId, apps: [...kept] } };
+      }
+      case 'pc.start': {
+        const p = pcBot(payload, ['botId']);
+        if (!p || typeof p.botId !== 'string') return badSecret(channel);
+        if (!bots.some((b) => b.id === p.botId)) return botError('NOT_FOUND');
+        if ((pcApps.get(p.botId) ?? []).length > 0 && !pcActive.includes(p.botId)) pcActive.push(p.botId);
+        return { ok: true, data: pcView() };
+      }
+      case 'pc.stop': {
+        const p = pcBot(payload, ['botId']);
+        if (!p) return badSecret(channel);
+        pcActive = p.botId === undefined ? [] : pcActive.filter((id) => id !== p.botId);
+        return { ok: true, data: pcView() };
       }
       case 'routine.list':
         if (!hasKeys(payload, [])) return badSecret(channel);
