@@ -5,6 +5,7 @@ import {
   type EngineErrorCode,
   type EngineEvent,
   type EngineInput,
+  type PendingApproval,
   type RunEventPayload,
   type ThreadMessage,
 } from '@majarra/shared';
@@ -210,6 +211,24 @@ export class Orchestrator {
     } catch {
       return false;
     }
+  }
+
+  /**
+   * The thread's approvals still waiting on the person, oldest first (P1-B9), so the chat view
+   * can show their cards again after a thread switch or reload. Only live runs count: a run that
+   * ended (done, cancelled, crashed) has had its approvals denied. Throws ThreadNotFoundError
+   * for an unknown thread.
+   */
+  pendingApprovals(threadId: string): PendingApproval[] {
+    if (this.#db.prepare('SELECT 1 FROM thread WHERE id = ?').get(threadId) === undefined) {
+      throw new ThreadNotFoundError();
+    }
+    const list: PendingApproval[] = [];
+    for (const [runId, run] of this.#live) {
+      // A cancelled run still settling has nobody left to answer its cards.
+      if (run.threadId === threadId && !run.controller.signal.aborted) list.push(...this.#policy.pendingFor(runId));
+    }
+    return list;
   }
 
   /** Abort a live run. False when it is not live. */

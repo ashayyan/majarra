@@ -189,6 +189,84 @@ describe('approval.decide', () => {
   });
 });
 
+describe('approval.listPending (P1-B9)', () => {
+  let db: DatabaseSync;
+  let threads: ThreadStore;
+  let pushed: RunEventPayload[];
+  beforeEach(() => {
+    db = openDatabase(':memory:');
+    runMigrations(db);
+    threads = new ThreadStore(db);
+    pushed = [];
+  });
+  afterEach(() => db.close());
+
+  const approvalIdOf = (threadId: string): string => {
+    const ev = pushed.find((p) => p.threadId === threadId && p.event.type === 'approval_request')?.event;
+    return ev?.type === 'approval_request' ? ev.approvalId : '';
+  };
+
+  it('is not implemented without an orchestrator', async () => {
+    const id = '00000000-0000-4000-8000-000000000000';
+    await expect(createDefaultHandlers({ appVersion: '0.0.0' })['approval.listPending']({ threadId: id })).rejects.toBeInstanceOf(
+      NotImplementedError,
+    );
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', threads });
+    await expect(handlers['approval.listPending']({ threadId: id })).rejects.toBeInstanceOf(NotImplementedError);
+  });
+
+  it("lists the thread's waiting approval with the card fields, and drops it once decided", async () => {
+    const orchestrator = new Orchestrator({ db, threads, engine: new FakeEngine(), onEvent: (p) => pushed.push(p) });
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', threads, orchestrator });
+    const thread = threads.create({ title: 't' });
+    const other = threads.create({ title: 'o' });
+    await handlers['thread.send']({ threadId: thread.id, text: 'approval' });
+    await vi.waitFor(() => expect(approvalIdOf(thread.id)).not.toBe(''));
+    const { id: runId } = db.prepare('SELECT id FROM run').get() as { id: string };
+
+    await expect(handlers['approval.listPending']({ threadId: thread.id })).resolves.toEqual({
+      approvals: [
+        { approvalId: approvalIdOf(thread.id), runId, toolCallId: 'tc-shell', tool: 'shell', summary: 'dir', risk: 'high' },
+      ],
+    });
+    await expect(handlers['approval.listPending']({ threadId: other.id })).resolves.toEqual({ approvals: [] });
+
+    await handlers['approval.decide']({ approvalId: approvalIdOf(thread.id), decision: 'deny' });
+    await expect(handlers['approval.listPending']({ threadId: thread.id })).resolves.toEqual({ approvals: [] });
+    await orchestrator.cancelAll();
+  });
+
+  it('passes on only the card fields, whatever else the orchestrator returns', async () => {
+    const leaky = {
+      pendingApprovals: () => [
+        {
+          approvalId: 'ap-1',
+          runId: 'run-1',
+          toolCallId: 'tc-1',
+          tool: 'Bash',
+          summary: 'ls',
+          risk: 'high',
+          input: { token: 'sk-ant-x' },
+        },
+      ],
+    } as unknown as Orchestrator;
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', threads, orchestrator: leaky });
+    const answer = await handlers['approval.listPending']({ threadId: threads.create({ title: 't' }).id });
+    expect(answer).toEqual({
+      approvals: [{ approvalId: 'ap-1', runId: 'run-1', toolCallId: 'tc-1', tool: 'Bash', summary: 'ls', risk: 'high' }],
+    });
+    expect(JSON.stringify(answer)).not.toContain('sk-ant-x');
+  });
+
+  it('an unknown thread is NOT_FOUND', async () => {
+    const orchestrator = new Orchestrator({ db, threads, engine: new FakeEngine(), onEvent: () => undefined });
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', threads, orchestrator });
+    await expect(
+      handlers['approval.listPending']({ threadId: '00000000-0000-4000-8000-000000000000' }),
+    ).rejects.toBeInstanceOf(NotFoundError);
+  });
+});
+
 describe('run.reportPaint (P1.5-B5)', () => {
   let db: DatabaseSync;
   let threads: ThreadStore;

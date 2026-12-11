@@ -1,4 +1,10 @@
-import { BRIDGE_CHANNELS, type BridgeChannel, type MajarraBridge, type ThreadSummary } from './bridge';
+import {
+  BRIDGE_CHANNELS,
+  type BridgeChannel,
+  type MajarraBridge,
+  type PendingApproval,
+  type ThreadSummary,
+} from './bridge';
 import type { EngineDetectResult } from './engines/detect';
 import type { Locale } from './i18n/locales';
 import { planetColorFor, type BotView, type GalaxyView, type RoomView } from './galaxy/model';
@@ -127,8 +133,11 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   const stepMs = options.stepMs ?? 400;
   let runs = 0;
   let locale: Locale = options.locale ?? 'ar';
-  /** Runs stopped at an approval gate, by runId. */
-  const waiting = new Map<string, { threadId: string; approvalId: string; nextSeq: number; text: string }>();
+  /** Runs stopped at an approval gate, by runId. `shown` once its approval_request went out. */
+  const waiting = new Map<
+    string,
+    { threadId: string; approvalId: string; nextSeq: number; text: string; shown: boolean }
+  >();
 
   function now() {
     return new Date().toISOString();
@@ -155,6 +164,8 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
       setTimeout(
         () => {
           if (event.type === 'result') store(threadId, 'assistant', reply);
+          const gate = waiting.get(runId);
+          if (event.type === 'approval_request' && gate) gate.shown = true;
           emit({ threadId, event: { ...event, runId, seq: from + i } });
         },
         stepMs * (i + 1),
@@ -169,7 +180,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     if (reply === 'approval') {
       const before = APPROVAL_SCRIPT.before;
       const text = schedule(threadId, runId, before, 0, '');
-      waiting.set(runId, { threadId, approvalId: 'ap-shell', nextSeq: before.length, text });
+      waiting.set(runId, { threadId, approvalId: 'ap-shell', nextSeq: before.length, text, shown: false });
       return;
     }
     const events: Record<string, unknown>[] = [
@@ -261,6 +272,27 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         }
         prewarmed.push(p.threadId);
         return { ok: true, data: { warmed: true } };
+      }
+      case 'approval.listPending': {
+        // Same strict shape as main's schema: { threadId } and nothing else.
+        const p = payload as Record<string, unknown> | null;
+        const keys = p && typeof p === 'object' ? Object.keys(p) : [];
+        if (!p || keys.length !== 1 || keys[0] !== 'threadId' || typeof p.threadId !== 'string') {
+          return { ok: false, error: { code: 'INVALID_PAYLOAD', message: 'Invalid payload for approval.listPending' } };
+        }
+        // Like main: only approvals whose card already went out and nobody has decided.
+        const request = APPROVAL_SCRIPT.before[2];
+        const approvals: PendingApproval[] = [...waiting]
+          .filter(([, w]) => w.threadId === p.threadId && w.shown)
+          .map(([runId, w]) => ({
+            approvalId: w.approvalId,
+            runId,
+            toolCallId: request.toolCallId,
+            tool: request.tool,
+            summary: request.summary,
+            risk: request.risk,
+          }));
+        return { ok: true, data: { approvals } };
       }
     }
   };

@@ -20,6 +20,7 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'settings.setLocale',
   'run.reportPaint',
   'engine.prewarm',
+  'approval.listPending',
 ] as const);
 
 export type BridgeChannel = (typeof BRIDGE_CHANNELS)[number];
@@ -41,6 +42,21 @@ export interface BridgeRequests {
    * or the composer gets its first keystroke. Never sends a prompt. Resolves { warmed }.
    */
   'engine.prewarm': { threadId: string };
+  /**
+   * The thread's approvals still waiting on the person (P1-B9), oldest first, to show their cards
+   * again after a thread switch or reload. Resolves { approvals: PendingApproval[] }.
+   */
+  'approval.listPending': { threadId: string };
+}
+
+/** Same shape as PendingApproval in @majarra/shared: the approval_request fields a card shows. */
+export interface PendingApproval {
+  approvalId: string;
+  runId: string;
+  toolCallId: string;
+  tool: string;
+  summary: string;
+  risk: 'low' | 'medium' | 'high';
 }
 
 export interface MajarraBridge {

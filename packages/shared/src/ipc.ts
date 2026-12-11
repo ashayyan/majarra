@@ -41,6 +41,9 @@ export const ipcRequestSchemas = {
   // Start the thread's engine process ahead of its next message (P1.5-B4). Only the thread id:
   // main picks the config, and nothing here can carry a prompt.
   'engine.prewarm': z.strictObject({ threadId }),
+  // The thread's approvals still waiting on the person (P1-B9), so the chat view can show their
+  // cards again after a thread switch or reload. Only the thread id.
+  'approval.listPending': z.strictObject({ threadId }),
 } as const satisfies Record<IpcChannelName, z.ZodType>;
 
 // Fails to compile if a schema exists for a name that channels.ts does not list.

@@ -9,6 +9,7 @@ describe('IPC allowlist', () => {
       [
         'app.ping',
         'approval.decide',
+        'approval.listPending',
         'engine.detect',
         'engine.prewarm',
         'run.reportPaint',
@@ -142,6 +143,26 @@ describe('run.reportPaint request (P1.5-B5)', () => {
     'rejects %j',
     (payload) => {
       expect(parseIpcRequest('run.reportPaint', payload)).toMatchObject({ ok: false, error: { code: 'INVALID_PAYLOAD' } });
+    },
+  );
+});
+
+describe('approval.listPending request (P1-B9)', () => {
+  it('takes a thread id only', () => {
+    expect(parseIpcRequest('approval.listPending', { threadId: THREAD_ID })).toEqual({
+      ok: true,
+      channel: 'approval.listPending',
+      payload: { threadId: THREAD_ID },
+    });
+  });
+
+  it.each([{}, { threadId: 'not-a-uuid' }, { threadId: 7 }, { threadId: THREAD_ID, runId: 'r-1' }, null])(
+    'rejects %j',
+    (payload) => {
+      expect(parseIpcRequest('approval.listPending', payload)).toMatchObject({
+        ok: false,
+        error: { code: 'INVALID_PAYLOAD' },
+      });
     },
   );
 });

@@ -59,7 +59,7 @@ describe('getBridge', () => {
 });
 
 describe('mock bridge', () => {
-  it('exposes the same eleven channels as the preload', () => {
+  it('exposes the same twelve channels as the preload', () => {
     expect([...createMockBridge().channels]).toEqual([
       'app.ping',
       'engine.detect',
@@ -72,7 +72,52 @@ describe('mock bridge', () => {
       'settings.setLocale',
       'run.reportPaint',
       'engine.prewarm',
+      'approval.listPending',
     ]);
+  });
+
+  it("lists a thread's waiting approval once its card was shown, and drops it once decided (P1-B9)", async () => {
+    vi.useFakeTimers();
+    try {
+      const bridge = createMockBridge({ threads: SAMPLE_THREADS, reply: 'approval', stepMs: 10 });
+      const id = SAMPLE_THREADS[0]?.id ?? '';
+      const otherId = SAMPLE_THREADS[1]?.id ?? '';
+      await bridge.invoke('thread.send', { threadId: id, text: 'شغّل' });
+      await expect(bridge.invoke('approval.listPending', { threadId: id })).resolves.toEqual({
+        ok: true,
+        data: { approvals: [] },
+      });
+      await vi.advanceTimersByTimeAsync(100);
+      await expect(bridge.invoke('approval.listPending', { threadId: id })).resolves.toEqual({
+        ok: true,
+        data: {
+          approvals: [
+            { approvalId: 'ap-shell', runId: 'mock-run-1', toolCallId: 'tc-shell', tool: 'shell', summary: 'dir', risk: 'high' },
+          ],
+        },
+      });
+      await expect(bridge.invoke('approval.listPending', { threadId: otherId })).resolves.toEqual({
+        ok: true,
+        data: { approvals: [] },
+      });
+      await bridge.invoke('approval.decide', { approvalId: 'ap-shell', decision: 'deny' });
+      await expect(bridge.invoke('approval.listPending', { threadId: id })).resolves.toEqual({
+        ok: true,
+        data: { approvals: [] },
+      });
+      await vi.advanceTimersByTimeAsync(100);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('answers approval.listPending for a thread id only, like main', async () => {
+    const bridge = createMockBridge();
+    // @ts-expect-error: extra fields are refused, like main's strict schema
+    await expect(bridge.invoke('approval.listPending', { threadId: 'x', runId: 'r' })).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'INVALID_PAYLOAD' },
+    });
   });
 
   it('answers engine.prewarm for a thread id only, like main (P1.5-B4)', async () => {

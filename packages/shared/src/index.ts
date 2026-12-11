@@ -73,4 +73,11 @@ export type {
   ThreadSummary,
 } from './thread.js';
 
+export {
+  approvalListPendingResponseSchema,
+  pendingApprovalSchema,
+  type ApprovalListPendingResponse,
+  type PendingApproval,
+} from './approval.js';
+
 export { LOCALES, localeSchema, type Locale, type LocaleResponse } from './settings.js';

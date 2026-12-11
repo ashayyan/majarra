@@ -33,7 +33,13 @@ function make(extra: Partial<PolicyEngineOptions> = {}): PolicyEngine {
 }
 
 const shellCall = { toolCallId: 'tc-shell', name: 'Bash', input: { command: 'rm -rf build' } };
-const shellApproval = { approvalId: 'ap-shell', toolCallId: 'tc-shell', tool: 'Bash', risk: 'high' as const };
+const shellApproval = {
+  approvalId: 'ap-shell',
+  toolCallId: 'tc-shell',
+  tool: 'Bash',
+  summary: 'rm -rf build',
+  risk: 'high' as const,
+};
 
 beforeEach(() => {
   db = openDatabase(':memory:');

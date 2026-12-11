@@ -5,7 +5,12 @@ import {
   type Orchestrator,
   type ThreadStore,
 } from '@majarra/core';
-import { engineDetectSchema, type EngineDetectResult } from '@majarra/shared';
+import {
+  engineDetectSchema,
+  pendingApprovalSchema,
+  type EngineDetectResult,
+  type PendingApproval,
+} from '@majarra/shared';
 import { BusyError, NotFoundError, NotImplementedError, type IpcHandlers } from './ipc-router.js';
 import type { LocaleSettings } from './locale.js';
 
@@ -32,6 +37,14 @@ export interface HandlerContext {
 function safeDetectResult(raw: EngineDetectResult): EngineDetectResult {
   const parsed = engineDetectSchema.safeParse({ state: raw.state, version: raw.version });
   return parsed.success ? parsed.data : { state: 'not_installed' };
+}
+
+/** Only the card fields cross to the renderer (P1-B9); an entry of the wrong shape is dropped. */
+function safePendingApprovals(raw: readonly PendingApproval[]): PendingApproval[] {
+  return raw.flatMap(({ approvalId, runId, toolCallId, tool, summary, risk }) => {
+    const parsed = pendingApprovalSchema.safeParse({ approvalId, runId, toolCallId, tool, summary, risk });
+    return parsed.success ? [parsed.data] : [];
+  });
 }
 
 /** v0 handlers: app.ping always works; thread.* are backed by the local database when one is given. */
@@ -78,6 +91,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       'approval.decide': notYet('approval.decide'),
       'run.reportPaint': notYet('run.reportPaint'),
       'engine.prewarm': notYet('engine.prewarm'),
+      'approval.listPending': notYet('approval.listPending'),
     };
   }
 
@@ -110,6 +124,16 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
         }
       }
     : notYet('engine.prewarm');
+  const listPending: IpcHandlers['approval.listPending'] = orchestrator
+    ? async ({ threadId }) => {
+        try {
+          return { approvals: safePendingApprovals(orchestrator.pendingApprovals(threadId)) };
+        } catch (error) {
+          if (error instanceof ThreadNotFoundError) throw new NotFoundError();
+          throw error;
+        }
+      }
+    : notYet('approval.listPending');
   return {
     'app.ping': ping,
     'engine.detect': detect,
@@ -131,5 +155,6 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     'approval.decide': decide,
     'run.reportPaint': reportPaint,
     'engine.prewarm': prewarm,
+    'approval.listPending': listPending,
   };
 }

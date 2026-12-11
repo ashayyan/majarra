@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import type { EngineInput } from '@majarra/shared';
+import type { APPROVAL_RISKS, EngineInput, PendingApproval } from '@majarra/shared';
 
 /** How long a pending approval waits for the user before it is denied. */
 export const APPROVAL_TIMEOUT_MS = 5 * 60_000;
@@ -40,7 +40,9 @@ export interface ApprovalRecord {
   readonly approvalId: string;
   readonly toolCallId: string;
   readonly tool: string;
-  readonly risk: string;
+  /** The text the approval card shows (approval_request.summary). */
+  readonly summary: string;
+  readonly risk: (typeof APPROVAL_RISKS)[number];
 }
 
 interface Pending {
@@ -49,6 +51,8 @@ interface Pending {
   readonly engineApprovalId: string;
   readonly toolRunId: string;
   readonly timer: ReturnType<typeof setTimeout>;
+  /** What the card was built from, so it can be shown again (P1-B9). */
+  readonly request: ApprovalRecord;
 }
 
 function engineKey(runId: string, engineApprovalId: string): string {
@@ -81,7 +85,7 @@ export class PolicyEngine {
   readonly #newId: () => string;
   /** toolCallId → tool_run id, per run. */
   readonly #toolRuns = new Map<string, Map<string, string>>();
-  /** Our approval id (the one the renderer sees) → pending approval. */
+  /** Our approval id (the one the renderer sees) → pending approval, in the order raised. */
   readonly #pending = new Map<string, Pending>();
   /** runId + engine approval id → our approval id, so a repeated request is not held twice. */
   readonly #byEngineId = new Map<string, string>();
@@ -96,6 +100,21 @@ export class PolicyEngine {
 
   isPending(approvalId: string): boolean {
     return this.#pending.has(approvalId);
+  }
+
+  /**
+   * The run's approvals still waiting on a decision, oldest first, with the fields their cards
+   * show (P1-B9). Decided, timed-out and ended ones are gone from the map, so never listed.
+   * Never the tool input.
+   */
+  pendingFor(runId: string): PendingApproval[] {
+    const list: PendingApproval[] = [];
+    for (const [approvalId, pending] of this.#pending) {
+      if (pending.runId !== runId) continue;
+      const { toolCallId, tool, summary, risk } = pending.request;
+      list.push({ approvalId, runId, toolCallId, tool, summary, risk });
+    }
+    return list;
   }
 
   /** Store a tool call the engine announced. Returns the tool_run id. */
@@ -140,7 +159,7 @@ export class PolicyEngine {
       void this.#settle(approvalId, 'deny', 'timeout');
     }, this.#timeoutMs);
     timer.unref?.();
-    this.#pending.set(approvalId, { runId, engineApprovalId: request.approvalId, toolRunId, timer });
+    this.#pending.set(approvalId, { runId, engineApprovalId: request.approvalId, toolRunId, timer, request });
     this.#byEngineId.set(key, approvalId);
     return approvalId;
   }

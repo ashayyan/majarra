@@ -1,4 +1,5 @@
 import type { EngineDetectResult } from './engine.js';
+import type { ApprovalListPendingResponse } from './approval.js';
 import type { LocaleResponse } from './settings.js';
 
 /** Response shapes for the thread.* IPC channels. Timestamps are ISO 8601 UTC. */
@@ -59,4 +60,5 @@ export interface IpcResponses {
   'settings.setLocale': LocaleResponse;
   'run.reportPaint': ReportPaintResponse;
   'engine.prewarm': PrewarmResponse;
+  'approval.listPending': ApprovalListPendingResponse;
 }

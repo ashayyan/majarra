@@ -30,6 +30,7 @@ function makeHandlers(): IpcHandlers {
     'settings.setLocale': vi.fn(async (p: { locale: 'ar' | 'en' }) => ({ locale: p.locale })),
     'run.reportPaint': vi.fn(async () => ({ recorded: true })),
     'engine.prewarm': vi.fn(async () => ({ warmed: true })),
+    'approval.listPending': vi.fn(async () => ({ approvals: [] })),
   };
 }
 
