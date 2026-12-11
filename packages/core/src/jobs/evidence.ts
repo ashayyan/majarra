@@ -6,10 +6,29 @@ import type { Evidence } from '@majarra/shared';
 export interface EvidenceResult {
   readonly ok: boolean;
   readonly detail: string;
+  /**
+   * The check runs something on the person's computer (a workspace script) and has no yes for it
+   * yet: nothing ran. The runner asks the person, and passes their yes back through CheckContext.
+   */
+  readonly approval?: CheckApproval;
+}
+
+export interface CheckApproval {
+  /** Stands for exactly what would run; a changed script is a new key. */
+  readonly key: string;
+  /** The check's script name (`test`…). */
+  readonly check: string;
+  /** What would run, shown to the person as is. */
+  readonly runs: string;
+}
+
+/** What the runner tells a check: which approval keys the person said yes to for this job. */
+export interface CheckContext {
+  approved(key: string): boolean;
 }
 
 /** A check the app registers by name; `signal` aborts when the job is cancelled. */
-export type NamedCheck = (signal?: AbortSignal) => Promise<EvidenceResult>;
+export type NamedCheck = (signal?: AbortSignal, context?: CheckContext) => Promise<EvidenceResult>;
 
 export interface EvidenceCheckerOptions {
   /** Folders a file check may look in; a relative path is read from the first. */
@@ -37,14 +56,14 @@ export class EvidenceChecker {
     return Object.keys(this.#options.checks ?? {}).sort();
   }
 
-  async check(evidence: Evidence, options: { readonly signal?: AbortSignal } = {}): Promise<EvidenceResult> {
+  async check(evidence: Evidence, options: { readonly signal?: AbortSignal; readonly context?: CheckContext } = {}): Promise<EvidenceResult> {
     try {
       if (evidence.kind === 'file') return await this.#file(evidence.path);
       if (evidence.kind === 'url') return await this.#url(evidence.url);
       const named = this.#options.checks?.[evidence.name];
       if (!named) return { ok: false, detail: `no check named "${evidence.name}" is set up` };
-      const result = await named(options.signal);
-      return { ok: result.ok, detail: short(result.detail) };
+      const result = await named(options.signal, options.context);
+      return { ok: result.ok, detail: short(result.detail), ...(result.approval && { approval: result.approval }) };
     } catch (error) {
       return { ok: false, detail: short(`the check failed: ${error instanceof Error ? error.message : String(error)}`) };
     }

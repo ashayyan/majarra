@@ -201,6 +201,7 @@ const JOB_BLOCK: Readonly<Record<string, MessageKey>> = {
   decision: 'logJobBlockDecision',
   cap: 'logJobBlockCap',
   stuck: 'logJobBlockStuck',
+  run_check: 'logJobBlockRunCheck',
 };
 
 const JOB_EVENT: Readonly<Record<string, MessageKey>> = {

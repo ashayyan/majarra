@@ -228,6 +228,25 @@ describe('job panel states', () => {
     await waitFor(() => expect(bridge.jobAnswers).toEqual([{ jobId: 'job-1', text: 'Green' }]));
   });
 
+  it('a script the check would run: shown as it runs, and only Run it says yes', async () => {
+    const runs = 'pretest: node setup.js\ntest: vitest run';
+    const block = { kind: 'run_check' as const, question: 'To check step 3, I need to run the "test" script. Can I run it?', prepared: runs, position: 2 };
+    const bridge = mock([view({ status: 'blocked', block })]);
+    open(bridge);
+    const card = await panel();
+    expect(card).toHaveTextContent(en.jobRunCheckLine);
+    const code = within(card).getByText((_, el) => el?.tagName === 'PRE' && el.textContent === runs);
+    expect(code).toHaveAttribute('dir', 'ltr');
+    expect(within(card).queryByRole('textbox')).toBeNull();
+    const user = userEvent.setup();
+    await user.click(within(card).getByRole('button', { name: en.jobRunCheckRefuse }));
+    await waitFor(() => expect(bridge.jobAnswers).toEqual([{ jobId: 'job-1', text: en.jobRunCheckRefuseText, approve: false }]));
+
+    act(() => bridge.setJob(view({ status: 'blocked', updatedAt: LATER, block })));
+    await user.click(await within(card).findByRole('button', { name: en.jobRunCheckAllow }));
+    await waitFor(() => expect(bridge.jobAnswers.at(-1)).toEqual({ jobId: 'job-1', text: en.jobRunCheckAllowText, approve: true }));
+  });
+
   it('a cap block takes a new budget, or none when the field is left empty', async () => {
     const bridge = mock([view({ status: 'blocked', spentUsd: 5, block: { kind: 'cap', question: 'The job used its budget. Go on?' } })]);
     open(bridge);

@@ -756,8 +756,11 @@ function jobHandlers(
       const job = jobs.latestFor(threadId);
       return job ? toJobView(job) : null;
     },
-    'job.answer': async ({ jobId, text, budgetUsd }) => ({
-      answered: jobs.answer(jobId, text, budgetUsd === undefined ? {} : { budgetUsd }),
+    'job.answer': async ({ jobId, text, budgetUsd, approve }) => ({
+      answered: jobs.answer(jobId, text, {
+        ...(budgetUsd !== undefined && { budgetUsd }),
+        ...(approve !== undefined && { approve }),
+      }),
     }),
     'job.cancel': async ({ jobId }) => ({ cancelled: jobs.cancel(jobId) }),
   };

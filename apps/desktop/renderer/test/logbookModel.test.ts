@@ -116,6 +116,7 @@ describe('logbook words', () => {
       ['Build the site: step 3 failed', "Build the site: step 3 didn't pass its check", 'Build the site: لم تجتز الخطوة 3 فحصها'],
       ['Build the site: blocked (payment)', 'Build the site: waiting on you for a payment', 'Build the site: ينتظرك من أجل دفعة'],
       ['Build the site: blocked (stuck)', 'Build the site: waiting on you for a step that keeps failing', 'Build the site: ينتظرك من أجل خطوة تتعثّر'],
+      ['Build the site: blocked (run_check)', 'Build the site: waiting on you for permission to run a workspace script', 'Build the site: ينتظرك من أجل إذن بتشغيل سكربت من مساحة العمل'],
       ['Build the site: answered', 'Build the site: your answer came in, so it went on', 'Build the site: وصل ردّك فتابع العمل'],
       ['Build the site: done', 'Build the site: done, every step proven', 'Build the site: اكتمل، وكل خطوة مثبتة'],
       ['Build the site: failed', 'Build the site: ended without finishing', 'Build the site: انتهى دون أن يكتمل'],
