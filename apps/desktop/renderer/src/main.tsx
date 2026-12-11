@@ -17,6 +17,7 @@ import './styles/usage.css';
 import './styles/bots.css';
 import './styles/rooms.css';
 import './styles/onboarding.css';
+import './styles/galaxy.css';
 import { App } from './App';
 import { LocaleRoot } from './i18n';
 import { getBridge, initialLocale, type MajarraBridge } from './bridge';

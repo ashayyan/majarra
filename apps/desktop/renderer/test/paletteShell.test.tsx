@@ -35,7 +35,7 @@ async function renderShell(props: Parameters<typeof Shell>[0] = {}) {
   if (props.bridge !== false) {
     await screen.findByRole('button', { name: new RegExp(RAIL[0]) });
     // P2-F2: the rail's bots come from bot.list; the palette offers them once they are there.
-    await screen.findByRole('button', { name: /^General/ });
+    await within(screen.getByRole('navigation')).findByRole('button', { name: /^General/ });
   }
   return user;
 }
@@ -88,7 +88,8 @@ describe('UX-5 keymap wired into the shell', () => {
   it('Ctrl+9 past the end of the list does nothing', async () => {
     await renderShell();
     fireEvent.keyDown(document.body, { key: '9', code: 'Digit9', ctrlKey: true });
-    expect(chatTitle()).toHaveTextContent('محادثة جديدة');
+    // P2-F1: no thread open is the galaxy home.
+    expect(chatTitle()).toHaveTextContent('سماك');
   });
 
   it('Ctrl+N starts a new chat', async () => {
@@ -96,7 +97,7 @@ describe('UX-5 keymap wired into the shell', () => {
     await user.click(screen.getByRole('button', { name: new RegExp(RAIL[2]) }));
     await waitFor(() => expect(chatTitle()).toHaveTextContent(RAIL[2]));
     fireEvent.keyDown(document.body, { key: 'n', code: 'KeyN', ctrlKey: true });
-    await waitFor(() => expect(chatTitle()).toHaveTextContent('محادثة جديدة'));
+    await waitFor(() => expect(chatTitle()).toHaveTextContent('سماك'));
   });
 
   it('Ctrl+Shift+. stops all bots, also while the palette is open', async () => {
@@ -158,6 +159,7 @@ describe('UX-5 palette commands in the shell', () => {
     expect(actions.map((o) => o.querySelector('.palette-label')?.textContent)).toEqual([
       'New chat',
       'Go to the message box',
+      'Galaxy',
       'Memory: what Majarra remembers',
       'Open usage',
       'New bot',

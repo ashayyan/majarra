@@ -18,6 +18,8 @@ export interface AppCommandInput {
   toggleTheme: () => void;
   setLocale: (locale: Locale) => void;
   stopAll: () => void;
+  /** P2-F1: show the galaxy home. Left out without the app bridge (no bots to draw). */
+  openGalaxy?: () => void;
   /** P2-F3: open the memory panel. Without it (no app bridge) the palette has no memory row. */
   openMemory?: () => void;
   /** Opens the usage screen (P1-F3); left out without the app bridge, which the screen reads. */
@@ -68,6 +70,17 @@ export function appCommands(input: AppCommandInput): PaletteCommand[] {
       },
       { id: 'composer', group: 'actions', icon: 'composer', ...both('cmdFocusComposer'), run: input.focusComposer },
     );
+  }
+
+  if (input.openGalaxy) {
+    commands.push({
+      id: 'galaxy',
+      group: 'actions',
+      icon: 'planet',
+      label: translate(locale, 'cmdGalaxy'),
+      alt: [translate(other, 'cmdGalaxy'), translate(locale, 'cmdGalaxyAlt'), translate(other, 'cmdGalaxyAlt')],
+      run: input.openGalaxy,
+    });
   }
 
   if (input.openMemory) {

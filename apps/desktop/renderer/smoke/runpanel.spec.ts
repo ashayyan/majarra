@@ -67,7 +67,11 @@ async function stubPreload(page: Page): Promise<void> {
           case 'run.cancel':
             for (const t of timers) clearTimeout(t);
             ended = true;
-            for (const l of listeners) l({ threadId: thread.id, event: { type: 'result', status: 'cancelled', runId, seq: seq++ } });
+            // One payload for every listener, as main sends it (the shell and the galaxy both listen, P2-F1).
+            {
+              const payload = { threadId: thread.id, event: { type: 'result', status: 'cancelled', runId, seq: seq++ } };
+              for (const l of listeners) l(payload);
+            }
             return { ok: true, data: { cancelled: true } };
           default:
             return { ok: false, error: { code: 'NOT_IMPLEMENTED', message: 'stub' } };

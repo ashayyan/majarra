@@ -182,6 +182,11 @@ interface ChatViewProps {
   speakers?: readonly Speaker[] | undefined;
   /** P5-F2: what the composer starts with (the welcome's starter suggestion). Nothing is sent. */
   initialDraft?: string | undefined;
+  /**
+   * P2-F1: the home (the galaxy) shown in place of the empty thread while nothing is sent yet,
+   * under `homeTitle`. The composer stays below it: the first prompt starts a plain chat.
+   */
+  home?: { title: string; body: ReactNode } | undefined;
 }
 
 /**
@@ -201,6 +206,7 @@ export function ChatView({
   room,
   speakers,
   initialDraft,
+  home,
 }: ChatViewProps) {
   const t = useT();
   const locale = useLocale();
@@ -518,6 +524,7 @@ export function ChatView({
   }
 
   const heading = loadedTitle ?? title ?? (threadId && threadId !== createdId ? '' : t('chatNew'));
+  const showHome = Boolean(home) && !state.threadId && state.load === 'ready' && rows.length === 0;
   const phase = runPhase(state);
   // P2-F2: in a room the run line says whose turn it is and who waits.
   const turn = room && state.run?.botId ? { botId: state.run.botId, queued: state.queue } : null;
@@ -620,7 +627,9 @@ export function ChatView({
     <section className="card chat" aria-labelledby={headingId} aria-busy={state.load === 'loading' || running}>
       <header className="chat-head">
         <h2 id={headingId} className="title chat-title">
-          {room && heading === t('chatNew') ? (
+          {showHome && home ? (
+            home.title
+          ) : room && heading === t('chatNew') ? (
             <BotTitle template={t('roomChatIn')} name={room.name} />
           ) : bot && heading === t('chatNew') ? (
             <BotTitle template={t('botChatWith')} name={bot.name} />
@@ -661,7 +670,8 @@ export function ChatView({
 
       {state.load === 'loading' && <Skeleton variant="thread" />}
 
-      {state.load === 'ready' && rows.length === 0 && <ChatEmpty onPick={pickStarter} />}
+      {showHome && home?.body}
+      {state.load === 'ready' && rows.length === 0 && !showHome && <ChatEmpty onPick={pickStarter} />}
 
       {rows.length > 0 && (
         <div className="chat-log-wrap">

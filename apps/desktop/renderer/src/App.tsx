@@ -29,6 +29,10 @@ import type { Speaker } from './rooms/RoomSky';
 import type { RoomChat } from './chat/ChatView';
 import { Onboarding } from './onboarding/Onboarding';
 import { useOnboarding } from './onboarding/useOnboarding';
+import { GalaxyHome } from './galaxy/GalaxyHome';
+import { useSkyLive } from './galaxy/useSkyLive';
+import { useBotSpend } from './galaxy/useBotSpend';
+import type { MessageKey } from './i18n';
 
 interface OpenChat {
   /** Bumped when the person opens another thread or a new chat, so the view starts fresh. */
@@ -43,6 +47,8 @@ interface OpenChat {
   roomId?: string;
   /** P5-F2: text the new composer starts with (the welcome's starter suggestion). */
   draft?: string;
+  /** P2-F1: opened as the galaxy (palette): focus goes to the sky, not the composer. */
+  focusGalaxy?: boolean;
 }
 
 interface AppProps {
@@ -98,14 +104,20 @@ export function App({
   const [editor, setEditor] = useState<{ bot: BotSummary | null } | null>(null);
   const [botStatus, setBotStatus] = useState('');
   const liveBots = bridge ? botsState.bots : null;
-  const railBots: readonly BotView[] = liveBots
-    ? liveBots.map((b) => ({
-        id: b.id,
-        name: b.name,
-        color: b.avatar,
-        state: galaxy.bots.find((g) => g.id === b.id)?.state ?? 'idle',
-      }))
-    : galaxy.bots;
+  // P2-F1: who is working or waiting, live from run.event; the galaxy prop still lends the dev page's demo states.
+  const sky = useSkyLive(bridge, threads);
+  const railBots: readonly BotView[] = useMemo(
+    () =>
+      liveBots
+        ? liveBots.map((b) => ({
+            id: b.id,
+            name: b.name,
+            color: b.avatar,
+            state: sky.states.get(b.id) ?? galaxy.bots.find((g) => g.id === b.id)?.state ?? 'idle',
+          }))
+        : galaxy.bots,
+    [liveBots, sky.states, galaxy.bots],
+  );
   const openEditor = (bot: BotSummary | null) => {
     setBotStatus('');
     setEditor({ bot });
@@ -235,6 +247,20 @@ export function App({
   useEffect(() => {
     if (chat.focusComposer) focusComposer();
   }, [chat.view, chat.focusComposer]);
+  useEffect(() => {
+    if (chat.focusGalaxy) document.querySelector<HTMLElement>('.galaxy-list [tabindex="0"]')?.focus();
+  }, [chat.view, chat.focusGalaxy]);
+
+  // P2-F1: the galaxy is home: a plain new chat with nothing sent shows it above the composer.
+  const atHome = bridge !== null && view === 'chat' && !chat.threadId && !chat.bot && !chat.roomId;
+  const spend = useBotSpend(atHome ? bridge : null, threads);
+  const [greeting] = useState<MessageKey>(() =>
+    new Date().getHours() < 12 ? 'galaxyHomeMorning' : 'galaxyHomeEvening',
+  );
+  const openGalaxy = () => {
+    setView('chat');
+    setChat((c) => ({ view: c.view + 1, threadId: null, focusGalaxy: true }));
+  };
 
   const openThread = (thread: ThreadSummary) => {
     setView('chat');
@@ -375,6 +401,39 @@ export function App({
             room={openRoom}
             speakers={speakers}
             initialDraft={chat.draft}
+            home={
+              atHome
+                ? {
+                    title: t('galaxyHomeTitle'),
+                    body: (
+                      <GalaxyHome
+                        greeting={t(greeting)}
+                        bots={railBots}
+                        rooms={railRooms}
+                        threads={threads}
+                        handoffs={sky.handoffs}
+                        spend={spend}
+                        onOpenMemory={openMemory}
+                        memoryOpen={memoryOpen}
+                        onOpenThread={openThread}
+                        onChatBot={(id) => {
+                          const bot = findBot(id);
+                          if (bot) chatWithBot(bot);
+                        }}
+                        onEditBot={(id) => {
+                          const bot = findBot(id);
+                          if (bot) openEditor(bot);
+                        }}
+                        onChatRoom={(id) => {
+                          const room = findRoom(id);
+                          if (room) chatInRoom(room);
+                        }}
+                        onAddBot={liveBots ? () => openEditor(null) : undefined}
+                      />
+                    ),
+                  }
+                : undefined
+            }
           />
         ) : (
           <section className="card empty" aria-labelledby="empty-title">
@@ -414,6 +473,7 @@ export function App({
             toggleTheme,
             setLocale,
             stopAll: onStopAll,
+            ...(bridge ? { openGalaxy } : {}),
             ...(openMemory ? { openMemory } : {}),
             ...(openUsage ? { openUsage } : {}),
             ...(bridge ? { showWelcome: onboarding.reopen } : {}),

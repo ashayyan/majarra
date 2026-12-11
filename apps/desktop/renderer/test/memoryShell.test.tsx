@@ -54,7 +54,8 @@ describe('P2-F3 memory panel in the shell', () => {
 
   it('Escape in the panel never reaches the thread (no run cancel) and Ctrl+K stays shut while it is open', async () => {
     const user = await renderShell('en');
-    await user.click(screen.getByRole('button', { name: 'You: what Majarra remembers' }));
+    // P2-F1: the galaxy home's Sun opens it too; take the rail's.
+    await user.click(within(screen.getByRole('navigation')).getByRole('button', { name: 'You: what Majarra remembers' }));
     await screen.findByRole('dialog', { name: 'What Majarra remembers' });
     fireEvent.keyDown(document.activeElement ?? document.body, { key: 'k', code: 'KeyK', ctrlKey: true });
     expect(screen.queryByRole('dialog', { name: 'Commands' })).toBeNull();

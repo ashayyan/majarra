@@ -122,7 +122,7 @@ test('Arabic, keyboard only: open from the Sun, add, edit, see the earlier versi
   page,
 }) => {
   await page.goto('/');
-  const sun = page.getByRole('button', { name: 'أنت: ما تتذكره مجرة عنك' });
+  const sun = page.getByRole('navigation').getByRole('button', { name: 'أنت: ما تتذكره مجرة عنك' });
   await expect(sun).toBeVisible();
   await sun.focus();
   await page.keyboard.press('Enter');
@@ -181,7 +181,7 @@ test('Arabic, keyboard only: open from the Sun, add, edit, see the earlier versi
 
 test('English: Ctrl+K opens memory, arrows pick a bot by its planet, add to that bot only', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'أنت: ما تتذكره مجرة عنك' }).waitFor();
+  await page.getByRole('navigation').getByRole('button', { name: 'أنت: ما تتذكره مجرة عنك' }).waitFor();
   // Switch the UI to English from the palette, then open memory from it.
   await page.keyboard.press('Control+KeyK');
   await page.getByRole('combobox').fill('English');
@@ -223,7 +223,7 @@ test('English: Ctrl+K opens memory, arrows pick a bot by its planet, add to that
 test('reduced motion: the sheet opens without animation', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
-  await page.getByRole('button', { name: 'أنت: ما تتذكره مجرة عنك' }).click();
+  await page.getByRole('navigation').getByRole('button', { name: 'أنت: ما تتذكره مجرة عنك' }).click();
   const dialog = sheet(page, 'ما تتذكره مجرة');
   await expect(dialog).toHaveAttribute('data-motion', 'still');
   expect(await dialog.evaluate((el) => getComputedStyle(el).animationName)).toBe('none');
@@ -232,7 +232,7 @@ test('reduced motion: the sheet opens without animation', async ({ page }) => {
 test('360px: the sheet takes the window, no sideways scroll, Tab stays inside it', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto('/');
-  await page.getByRole('button', { name: 'أنت: ما تتذكره مجرة عنك' }).click();
+  await page.getByRole('navigation').getByRole('button', { name: 'أنت: ما تتذكره مجرة عنك' }).click();
   const dialog = sheet(page, 'ما تتذكره مجرة');
   await expect(facts(page, 'المحفوظ')).toHaveCount(2);
   const box = await dialog.boundingBox();

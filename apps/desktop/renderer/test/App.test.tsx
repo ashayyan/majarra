@@ -88,7 +88,9 @@ describe('App chat (P1-F1b)', () => {
   it('opens a new chat in the main area when the app bridge is there', () => {
     render(<App bridge={createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual' })} />);
     const main = screen.getByRole('main');
-    expect(within(main).getByRole('heading', { level: 2 })).toHaveTextContent('محادثة جديدة');
+    // P2-F1: a new chat with nothing sent is the galaxy home, the composer under it.
+    expect(within(main).getByRole('heading', { level: 2 })).toHaveTextContent('سماك');
+    expect(within(main).getByRole('list', { name: 'سماك: أنت وبوتاتك وغرفك' })).toBeInTheDocument();
     expect(within(main).getByRole('textbox', { name: 'رسالتك' })).toBeInTheDocument();
   });
 
@@ -101,7 +103,7 @@ describe('App chat (P1-F1b)', () => {
     const main = screen.getByRole('main');
     expect(within(main).getByRole('heading', { level: 2 })).toHaveTextContent('Fix CI on Windows runner');
     await user.click(within(main).getByRole('button', { name: 'محادثة جديدة' }));
-    expect(within(main).getByRole('heading', { level: 2 })).toHaveTextContent('محادثة جديدة');
+    expect(within(main).getByRole('heading', { level: 2 })).toHaveTextContent('سماك');
     expect(screen.getByRole('button', { name: /Fix CI on Windows runner/ })).not.toHaveAttribute('aria-current');
   });
 
