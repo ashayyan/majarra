@@ -1,4 +1,4 @@
-import type { BotSummary, RoomSummary, ThreadSummary } from '../bridge';
+import type { BotSummary, RoomSummary, RoutineSummary, ThreadSummary } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
 import { translate, type Locale, type MessageKey } from '../i18n';
 import { SHORTCUTS, THREAD_KEYS, threadShortcut } from '../keymap/keymap';
@@ -42,6 +42,12 @@ export interface AppCommandInput {
     newRoom: () => void;
     edit: (room: RoomSummary) => void;
     chat: (room: RoomSummary) => void;
+  };
+  /** P5-F4: routines and their editor. Without them (no app bridge) the palette has no routine rows. */
+  routines?: {
+    list: readonly RoutineSummary[];
+    newRoutine: () => void;
+    edit: (routine: RoutineSummary) => void;
   };
 }
 
@@ -119,6 +125,17 @@ export function appCommands(input: AppCommandInput): PaletteCommand[] {
     });
   }
 
+  if (input.routines) {
+    commands.push({
+      id: 'new-routine',
+      group: 'actions',
+      icon: 'new',
+      label: translate(locale, 'cmdNewRoutine'),
+      alt: [translate(other, 'cmdNewRoutine'), translate(locale, 'cmdNewRoutineAlt'), translate(other, 'cmdNewRoutineAlt')],
+      run: input.routines.newRoutine,
+    });
+  }
+
   const themeKey: MessageKey = input.theme === 'dark' ? 'cmdThemeLight' : 'cmdThemeDark';
   commands.push({ id: 'theme', group: 'actions', icon: 'theme', ...both(themeKey), run: input.toggleTheme });
 
@@ -181,6 +198,20 @@ export function appCommands(input: AppCommandInput): PaletteCommand[] {
     if (room.memberIds.length > 0) {
       commands.push({ id: `room-chat-${room.id}`, group: 'rooms', icon: 'thread', ...row('roomChatIn'), run: () => rooms?.chat(room) });
     }
+  }
+
+  // Each routine opens its editor, found by its name (the template's words in either language too).
+  const routines = input.routines;
+  for (const routine of routines?.list ?? []) {
+    commands.push({
+      id: `routine-edit-${routine.id}`,
+      group: 'routines',
+      icon: 'comet',
+      label: fillTemplate(translate(locale, 'cmdEditRoutine'), { name: routine.name }),
+      alt: [fillTemplate(translate(other, 'cmdEditRoutine'), { name: routine.name })],
+      bot: { name: routine.name, template: translate(locale, 'cmdEditRoutine'), avatar: 'routine' },
+      run: () => routines?.edit(routine),
+    });
   }
 
   input.threads.slice(0, THREAD_KEYS).forEach((thread, i) => {

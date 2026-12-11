@@ -1,9 +1,12 @@
-import { useId, type ReactNode } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import { useLocale, useT, type Locale, type MessageKey } from '../i18n';
 import { MAX_BOTS } from '../bridge';
 import { Constellation, Orbit, PixelIcon, Planet, SaduBand, Suhail } from '../sprites';
 import type { Token } from '../sprites/art';
 import { fillTemplate, roomMembers, type BotState, type BotView, type RoomView } from '../galaxy/model';
+import type { RoutineRunStatus } from '../bridge';
+import { RoutineMark, type RoutineTarget } from '../routines/RoutineMark';
+import { formatWhen } from '../routines/schedule';
 
 const STATE_WORD: Record<BotState, MessageKey> = {
   idle: 'botStateIdle',
@@ -30,7 +33,41 @@ interface GalaxyRailProps {
   botActions?: BotActions;
   /** P2-F2: rooms can be made, edited and chatted in. Without these the rows are plain. */
   roomActions?: RoomActions;
+  /** P5-F4: routines from routine.list. Without actions (no app bridge) the section is not shown. */
+  routines?: readonly RoutineView[];
+  routineActions?: RoutineActions;
 }
+
+/** A routine as the rail shows it (P5-F4). */
+export interface RoutineView {
+  id: string;
+  /** The person's own name for it (user data). */
+  name: string;
+  enabled: boolean;
+  /** Its bot's planet or its room's stars; 'none' when that bot or room is gone. */
+  target: RoutineTarget;
+  /** The bot's or room's name; null when it is gone. */
+  targetName: string | null;
+  /** Next scheduled time (ISO); null when paused or a one-shot already ran. */
+  nextRunAt: string | null;
+  lastStatus: RoutineRunStatus | null;
+}
+
+export interface RoutineActions {
+  onAdd: () => void;
+  onEdit: (routineId: string) => void;
+  /** Polite line after a create, an edit or a delete. */
+  status?: string;
+  /** The routine whose editor is open, or 'new'. */
+  open?: string | null;
+}
+
+/** Last outcomes the rail marks quietly: a failed run, a missed time, a limit that held it back. */
+const LAST_MARK: Partial<Record<RoutineRunStatus, { key: MessageKey; tone: 'ember' | 'muted' }>> = {
+  error: { key: 'routineLastFailed', tone: 'ember' },
+  missed: { key: 'routineLastMissed', tone: 'muted' },
+  refused: { key: 'routineLastCapped', tone: 'muted' },
+};
 
 export interface RoomActions {
   onAdd: () => void;
@@ -59,7 +96,17 @@ export interface BotActions {
  * bot row opens its editor and its speech bubble starts a new chat with it; the head counts the
  * planets ("3 of 8") and adds one. Rooms are not pickable until P2-B2.
  */
-export function GalaxyRail({ bots, rooms, children, onOpenMemory, memoryOpen = false, botActions, roomActions }: GalaxyRailProps) {
+export function GalaxyRail({
+  bots,
+  rooms,
+  children,
+  onOpenMemory,
+  memoryOpen = false,
+  botActions,
+  roomActions,
+  routines = [],
+  routineActions,
+}: GalaxyRailProps) {
   const t = useT();
   const sun = (
     <>
@@ -88,6 +135,7 @@ export function GalaxyRail({ bots, rooms, children, onOpenMemory, memoryOpen = f
         )}
         <BotOrbit bots={bots} actions={botActions} />
         {(rooms.length > 0 || roomActions) && <RoomList rooms={rooms} bots={bots} actions={roomActions} />}
+        {routineActions && <RoutineList routines={routines} actions={routineActions} />}
       </div>
       <div className="rail-threads">{children}</div>
     </nav>
@@ -334,6 +382,103 @@ function RoomList({
           {actions.status}
         </p>
       )}
+    </section>
+  );
+}
+
+/** Re-render every minute, so "in 12 minutes" stays true. */
+function useMinute(): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
+  return now;
+}
+
+/**
+ * P5-F4: routines as comets on their orbits. Each row opens its editor; it says the target and
+ * the next run in plain words. A paused routine is dim and says so; a failed, missed or capped
+ * last run wears a quiet dot, said in words to screen readers and the tooltip.
+ */
+function RoutineList({ routines, actions }: { routines: readonly RoutineView[]; actions: RoutineActions }) {
+  const t = useT();
+  const locale = useLocale();
+  const headingId = useId();
+  const rowId = useId();
+  const now = useMinute();
+  return (
+    <section className="rail-section rail-routines" aria-labelledby={headingId}>
+      <div className="rail-bots-head rail-rooms-head rail-routines-head">
+        <h2 id={headingId} className="rail-heading">
+          {t('routinesNav')}
+        </h2>
+        <button
+          type="button"
+          className="btn btn-ghost btn-small rail-bot-add rail-routine-add"
+          data-routine-add=""
+          aria-haspopup="dialog"
+          aria-expanded={actions.open === 'new'}
+          title={t('routineNew')}
+          onClick={actions.onAdd}
+        >
+          <PixelIcon name="plus" scale={2} />
+          <span className="rail-bot-add-label">{t('routineNew')}</span>
+        </button>
+      </div>
+      {routines.length === 0 ? (
+        <p className="rail-rooms-empty rail-routines-empty">{t('routinesEmpty')}</p>
+      ) : (
+        <ul className="room-list routine-list" aria-labelledby={headingId}>
+          {routines.map((routine, i) => {
+            const at = routine.nextRunAt === null ? Number.NaN : Date.parse(routine.nextRunAt);
+            const when = !routine.enabled
+              ? t('routinePaused')
+              : Number.isFinite(at)
+                ? formatWhen(at, locale, now)
+                : t('routineNoNextRun');
+            const mark = routine.lastStatus ? LAST_MARK[routine.lastStatus] : undefined;
+            const detailsId = `${rowId}-${i}`;
+            const target = routine.targetName ?? t('routineTargetMissing');
+            return (
+              <li key={routine.id} className="routine" data-enabled={routine.enabled}>
+                <button
+                  type="button"
+                  className="room-pick routine-pick"
+                  aria-label={fillTemplate(t('routineRowLabel'), { name: routine.name })}
+                  aria-describedby={detailsId}
+                  aria-haspopup="dialog"
+                  aria-expanded={actions.open === routine.id}
+                  title={[routine.name, target, when, mark ? t(mark.key) : ''].filter(Boolean).join(' · ')}
+                  onClick={() => actions.onEdit(routine.id)}
+                >
+                  <RoutineMark target={routine.target} enabled={routine.enabled} scale={2} />
+                  <span className="room-text routine-text">
+                    <span className="room-name routine-name" dir="auto">
+                      {routine.name}
+                    </span>
+                    <span id={detailsId} className="routine-details">
+                      <span className="routine-target-line">
+                        <span className="sr-only">{t('routineTargetWord')} </span>
+                        <bdi>{target}</bdi>
+                      </span>
+                      <span className="routine-when-line">
+                        {mark && <span className="routine-last" data-tone={mark.tone} aria-hidden="true" />}
+                        <span className="sr-only">{routine.enabled ? `${t('routineNextWord')} ` : ''}</span>
+                        <span>{when}</span>
+                        {mark && <span className="sr-only">{`. ${t(mark.key)}`}</span>}
+                      </span>
+                    </span>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <p role="status" className="rail-bots-status">
+        {actions.status}
+      </p>
     </section>
   );
 }

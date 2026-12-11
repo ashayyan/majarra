@@ -18,6 +18,7 @@ import './styles/bots.css';
 import './styles/rooms.css';
 import './styles/onboarding.css';
 import './styles/galaxy.css';
+import './styles/routines.css';
 import { App } from './App';
 import { LocaleRoot } from './i18n';
 import { getBridge, initialLocale, type MajarraBridge } from './bridge';
@@ -66,6 +67,8 @@ async function resolveBridge(): Promise<{ bridge: MajarraBridge | null; galaxy?:
         ...(search.get('bots') === 'full' ? { bots: mock.FULL_SKY_BOTS } : {}),
         // P5-F2: ?welcome=meet|engine|team|message opens the first-run welcome at that step.
         ...(onboardingStep ? { onboarding: { done: false, step: onboardingStep } } : {}),
+        // P5-F4: sample routines in the rail; ?routines=none starts with none.
+        ...(search.get('routines') === 'none' ? {} : { routines: mock.SAMPLE_ROUTINES }),
         // ?engine=missing shows the connect card (Claude Code not installed).
         ...(search.get('engine') === 'missing' ? { detect: { state: 'not_installed' as const } } : {}),
         ...(search.get('engine') === 'signedout' ? { detect: { state: 'signed_out' as const } } : {}),

@@ -44,6 +44,7 @@ import type { Locale } from './i18n/locales';
 import type { BotView, GalaxyView, RoomView } from './galaxy/model';
 import type { SampleUsage } from './usage/sampleUsage';
 import { routeRoomMessage } from './rooms/mentions';
+import { nextRuns } from './routines/schedule';
 
 /** Sample data for tests and the plain Vite dev page. Mixed Arabic and English titles on purpose. */
 export const SAMPLE_THREADS: readonly ThreadSummary[] = Object.freeze([
@@ -129,6 +130,71 @@ export const SAMPLE_ROOMS: readonly RoomSummary[] = Object.freeze([
   },
 ] satisfies RoomSummary[]);
 
+/**
+ * The dev page's routines (P5-F4), as routine.list answers them: a morning summary to الباحث, a
+ * weekly report to the starter room whose last run failed, and a paused hourly check. Their next
+ * times are filled in from now when the mock starts. Names are user data, mixed on purpose.
+ */
+export const SAMPLE_ROUTINES: readonly RoutineSummary[] = Object.freeze([
+  {
+    id: '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1c01',
+    name: 'ملخص الصباح',
+    botId: '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1a02',
+    roomId: null,
+    prompt: 'لخّص لي أهم أخبار التقنية اليوم في خمس نقاط.',
+    schedule: { kind: 'cron', expr: '0 9 * * *' },
+    timezone: 'Asia/Riyadh',
+    enabled: true,
+    capDaily: 0.5,
+    catchUp: 'run_once',
+    threadMode: 'same',
+    threadId: null,
+    lastRunAt: '2026-12-10T06:00:00.000Z',
+    lastStatus: 'done',
+    nextRunAt: null,
+    createdAt: '2026-12-08T09:00:04.000Z',
+    updatedAt: '2026-12-08T09:00:04.000Z',
+  },
+  {
+    id: '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1c02',
+    name: 'Weekly launch report',
+    botId: null,
+    roomId: '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1b01',
+    prompt: 'Where are we on the launch? One paragraph each.',
+    schedule: { kind: 'cron', expr: '30 16 * * 4' },
+    timezone: 'Asia/Riyadh',
+    enabled: true,
+    capDaily: null,
+    catchUp: 'skip',
+    threadMode: 'new',
+    threadId: null,
+    lastRunAt: '2026-12-04T13:30:00.000Z',
+    lastStatus: 'error',
+    nextRunAt: null,
+    createdAt: '2026-12-08T09:00:05.000Z',
+    updatedAt: '2026-12-08T09:00:05.000Z',
+  },
+  {
+    id: '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1c03',
+    name: 'فحص الخوادم',
+    botId: '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1a03',
+    roomId: null,
+    prompt: 'Check the build server and tell me only if something is down.',
+    schedule: { kind: 'interval', minutes: 60 },
+    timezone: 'Asia/Riyadh',
+    enabled: false,
+    capDaily: null,
+    catchUp: 'skip',
+    threadMode: 'same',
+    threadId: null,
+    lastRunAt: null,
+    lastStatus: null,
+    nextRunAt: null,
+    createdAt: '2026-12-08T09:00:06.000Z',
+    updatedAt: '2026-12-08T09:00:06.000Z',
+  },
+] satisfies RoutineSummary[]);
+
 /** A chat in the starter room (P2-F2 dev page): two members answered in turn, each reply tagged. */
 export const SAMPLE_ROOM_THREAD: ThreadSummary = Object.freeze({
   id: '3f1c2a8e-6b1d-4c1e-9f3a-1a2b3c4d5e04',
@@ -179,6 +245,74 @@ export const FULL_SKY_BOTS: readonly BotSummary[] = Object.freeze([
     }),
   ),
 ]);
+
+type MockParsed = { schedule: RoutineSchedule; echo: { ar: string; en: string } };
+
+/**
+ * A small slice of main's sentence grammar (core parse-schedule.ts), so the dev page and tests can
+ * type a few natural sentences: every day / workday at a time, every N minutes or hours, tomorrow
+ * at a time, in Arabic or English. Anything else is SCHEDULE_NOT_UNDERSTOOD, never a guess.
+ */
+function mockParse(raw: string, monFri: boolean): MockParsed | 'OUT_OF_RANGE' | null {
+  const text = raw
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[ًٌٍَُِّْ]/g, '')
+    .replace(/[أإآ]/g, 'ا')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+  const interval = (minutes: number, en: string, ar: string): MockParsed | 'OUT_OF_RANGE' =>
+    minutes < ROUTINE_INTERVAL_MIN_MINUTES || minutes > ROUTINE_INTERVAL_MAX_MINUTES
+      ? 'OUT_OF_RANGE'
+      : { schedule: { kind: 'interval', minutes }, echo: { en, ar } };
+  let m = /^(?:every|each) (\d+) minutes?$/.exec(text) ?? /^كل (\d+) (?:دقيقة|دقايق|دقائق)$/.exec(text);
+  if (m) return interval(Number(m[1]), `Every ${m[1]} minutes`, `كل ${m[1]} دقيقة`);
+  if (/^(?:every hour|hourly|كل ساعة)$/.test(text)) return interval(60, 'Every hour', 'كل ساعة');
+  if (/^كل ساعتين$/.test(text)) return interval(120, 'Every 2 hours', 'كل ساعتين');
+  m = /^(?:every|each) (\d+) hours?$/.exec(text) ?? /^كل (\d+) (?:ساعات|ساعة)$/.exec(text);
+  if (m) return interval(Number(m[1]) * 60, `Every ${m[1]} hours`, `كل ${m[1]} ساعات`);
+
+  const time = String.raw`(\d{1,2})(?::(\d{2}))?\s*(am|pm|a\.m\.|p\.m\.|الصبح|صباحا|مساء|بالليل|العصر|الظهر|م|ص)?`;
+  const forms: [RegExp, 'day' | 'work' | 'tomorrow'][] = [
+    [new RegExp(`^(?:every day|daily) at ${time}$`), 'day'],
+    [new RegExp(`^every (?:weekday|workday) at ${time}$`), 'work'],
+    [new RegExp(`^tomorrow at ${time}$`), 'tomorrow'],
+    [new RegExp(`^(?:كل يوم|يوميا) الساع[ةه] ${time}$`), 'day'],
+    [new RegExp(`^(?:كل يوم عمل|ايام العمل) الساع[ةه] ${time}$`), 'work'],
+    [new RegExp(`^(?:بكره|بكرة|غدا) الساع[ةه] ${time}$`), 'tomorrow'],
+  ];
+  for (const [re, kind] of forms) {
+    const hit = re.exec(text);
+    if (!hit) continue;
+    let hour = Number(hit[1]);
+    const minute = Number(hit[2] ?? '0');
+    const period = hit[3] ?? '';
+    const pm = /^(pm|p\.m\.|مساء|بالليل|العصر|م)$/.test(period) || (period === 'الظهر' && hour < 6);
+    const am = /^(am|a\.m\.|الصبح|صباحا|ص)$/.test(period);
+    if ((period !== '' && hour > 12) || hour > 23 || minute > 59) return 'OUT_OF_RANGE';
+    if (pm && hour < 12) hour += 12;
+    if (am && hour === 12) hour = 0;
+    const mm = String(minute).padStart(2, '0');
+    const h12 = hour % 12 === 0 ? 12 : hour % 12;
+    const enAt = `${h12}:${mm} ${hour < 12 ? 'AM' : 'PM'}`;
+    const arAt = `${h12}:${mm} ${hour < 12 ? 'صباحًا' : 'مساءً'}`;
+    if (kind === 'tomorrow') {
+      const d = new Date();
+      const at = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, hour, minute);
+      return { schedule: { kind: 'once', at: at.toISOString() }, echo: { en: `Once, tomorrow at ${enAt}`, ar: `مرة واحدة، غدًا الساعة ${arAt}` } };
+    }
+    if (kind === 'work') {
+      return {
+        schedule: { kind: 'cron', expr: `${minute} ${hour} * * ${monFri ? '1-5' : '0-4'}` },
+        echo: monFri
+          ? { en: `Every weekday (Monday to Friday) at ${enAt}`, ar: `كل يوم عمل (من الاثنين إلى الجمعة) الساعة ${arAt}` }
+          : { en: `Every workday (Sunday to Thursday) at ${enAt}`, ar: `كل يوم عمل (من الأحد إلى الخميس) الساعة ${arAt}` },
+      };
+    }
+    return { schedule: { kind: 'cron', expr: `${minute} ${hour} * * *` }, echo: { en: `Every day at ${enAt}`, ar: `كل يوم الساعة ${arAt}` } };
+  }
+  return null;
+}
 
 /** The FakeEngine's plain reply, split the way it streams it (two text deltas). */
 export const SAMPLE_REPLY: readonly string[] = Object.freeze(['أهلًا! أنا محرك تجريبي، ', 'وهذا ردّ قصير.']);
@@ -251,6 +385,8 @@ export interface MockBridgeOptions {
   bots?: readonly BotSummary[];
   /** Rooms room.list starts with (P2-B2). Default SAMPLE_ROOMS. */
   rooms?: readonly RoomSummary[];
+  /** Routines routine.list starts with (P5-B1). Default none; the dev page passes SAMPLE_ROUTINES. */
+  routines?: readonly RoutineSummary[];
 }
 
 export type MockMemoryFact = MemoryFact;
@@ -756,10 +892,20 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   const archivedRooms = new Set<string>();
   const liveRooms = () => rooms.filter((r) => !archivedRooms.has(r.id));
 
+  /** The next run as main schedules it (the renderer's mirror of core's next-run rules). */
+  function nextRunOfZone(schedule: RoutineSchedule, timezone: string): string | null {
+    const [next] = nextRuns(schedule, timezone, Date.now(), 1);
+    return next === undefined ? null : new Date(next).toISOString();
+  }
+
   // Routines (P5-B1): the same rules as the shared schemas and RoutineStore, enough for the dev
-  // page. The mock schedules nothing on its own: nextRunAt is a one-shot's time, now + an
-  // interval, or null for cron; routine.runNow fires at once and pushes routine.fired.
-  const routines: RoutineSummary[] = [];
+  // page. The mock schedules nothing on its own: nextRunAt is computed as main would (P5-F4);
+  // routine.runNow fires at once, pushes routine.fired 'running', and 'done' once the reply ends.
+  const routines: RoutineSummary[] = (options.routines ?? []).map((r) => ({
+    ...r,
+    schedule: { ...r.schedule },
+    nextRunAt: r.enabled ? (r.nextRunAt ?? nextRunOfZone(r.schedule, r.timezone)) : null,
+  }));
   const routineListeners = new Set<(payload: unknown) => void>();
   const ROUTINE_KEYS = ['routineId', 'name', 'botId', 'roomId', 'prompt', 'schedule', 'timezone', 'enabled', 'capDaily', 'catchUp', 'threadMode'];
   const CRON = /^\S+ \S+ \S+ \S+ \S+$/;
@@ -802,11 +948,8 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   }
   const targetLive = (p: Record<string, unknown>) =>
     (p.botId === undefined || bots.some((b) => b.id === p.botId)) && (p.roomId === undefined || liveRooms().some((r) => r.id === p.roomId));
-  const nextRunOf = (schedule: RoutineSchedule, enabled: boolean): string | null => {
-    if (!enabled || schedule.kind === 'cron') return null;
-    if (schedule.kind === 'once') return Date.parse(schedule.at) > Date.now() ? new Date(schedule.at).toISOString() : null;
-    return new Date(Date.now() + schedule.minutes * 60_000).toISOString();
-  };
+  const nextRunOf = (schedule: RoutineSchedule, enabled: boolean, timezone = Intl.DateTimeFormat().resolvedOptions().timeZone): string | null =>
+    enabled ? nextRunOfZone(schedule, timezone) : null;
   const copyRoutine = (r: RoutineSummary): RoutineSummary => ({ ...r, schedule: { ...r.schedule } });
   /** The sentences the mock's routine.parseSchedule knows (main reads many more forms). */
   const MOCK_SCHEDULES: Record<string, { schedule: RoutineSchedule; echo: { ar: string; en: string } }> = {
@@ -1273,7 +1416,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
           threadId: null,
           lastRunAt: null,
           lastStatus: null,
-          nextRunAt: nextRunOf(schedule, enabled),
+          nextRunAt: nextRunOf(schedule, enabled, (p.timezone as string | undefined) ?? Intl.DateTimeFormat().resolvedOptions().timeZone),
           createdAt: at,
           updatedAt: at,
         };
@@ -1293,7 +1436,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
           ...(roomId !== undefined && { roomId, botId: null, threadId: null }),
           updatedAt: now(),
         });
-        if ('schedule' in p || 'enabled' in p) routine.nextRunAt = nextRunOf(routine.schedule, routine.enabled);
+        if ('schedule' in p || 'enabled' in p || 'timezone' in p) routine.nextRunAt = nextRunOf(routine.schedule, routine.enabled, routine.timezone);
         audit('routine_change', `updated: ${routine.name}`);
         return { ok: true, data: copyRoutine(routine) };
       }
@@ -1336,6 +1479,14 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         Object.assign(routine, { threadId, lastRunAt: at, lastStatus: 'running' });
         audit('routine_run', `${routine.name}: running (manual)`);
         emitRoutineFired({ routineId: routine.id, name: routine.name, trigger: 'manual', status: 'running', threadId, runId, at });
+        // A plain reply settles after its last event: push 'done' like main does.
+        if (Array.isArray(reply)) {
+          setTimeout(() => {
+            if (live.has(runId)) return;
+            Object.assign(routine, { lastStatus: 'done' });
+            emitRoutineFired({ routineId: routine.id, name: routine.name, trigger: 'manual', status: 'done', threadId, runId, at: now() });
+          }, stepMs * (reply.length + 2) + 50);
+        }
         return { ok: true, data: { threadId, runId } };
       }
       case 'routine.parseSchedule': {
@@ -1352,7 +1503,8 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         ) {
           return badSecret(channel);
         }
-        const known = MOCK_SCHEDULES[p.text.trim().replace(/\s+/g, ' ').toLowerCase()];
+        const known = MOCK_SCHEDULES[p.text.trim().replace(/\s+/g, ' ').toLowerCase()] ?? mockParse(p.text, p.workWeek === 'mon_fri');
+        if (known === 'OUT_OF_RANGE') return botError('SCHEDULE_OUT_OF_RANGE');
         if (!known) return botError('SCHEDULE_NOT_UNDERSTOOD');
         return { ok: true, data: { schedule: { ...known.schedule }, echo: { ...known.echo } } };
       }

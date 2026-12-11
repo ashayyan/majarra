@@ -2,9 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocale, useSetLocale, useT } from './i18n';
 import { Starfield, Suhail } from './sprites';
 import { useTheme } from './theme';
-import type { BotSummary, MajarraBridge, RoomSummary, ThreadSummary } from './bridge';
+import type { BotSummary, MajarraBridge, RoomSummary, RoutineFired, RoutineSummary, ThreadSummary } from './bridge';
 import { EMPTY_GALAXY, fillTemplate, type BotView, type GalaxyView, type RoomView } from './galaxy/model';
-import { GalaxyRail } from './shell/GalaxyRail';
+import { GalaxyRail, type RoutineView } from './shell/GalaxyRail';
 import { Topbar } from './shell/Topbar';
 import { useShellLayout } from './shell/useShellLayout';
 import { useTodayUsage } from './shell/useTodayUsage';
@@ -33,6 +33,10 @@ import { GalaxyHome } from './galaxy/GalaxyHome';
 import { useSkyLive } from './galaxy/useSkyLive';
 import { useBotSpend } from './galaxy/useBotSpend';
 import type { MessageKey } from './i18n';
+import { RoutineEditor, type RoutineEditorDone } from './routines/RoutineEditor';
+import { RoutineNotices } from './routines/RoutineNotices';
+import { useRoutines } from './routines/useRoutines';
+import type { Token } from './sprites/art';
 
 interface OpenChat {
   /** Bumped when the person opens another thread or a new chat, so the view starts fresh. */
@@ -208,6 +212,68 @@ export function App({
     refocusRoomAdd.current = false;
     if (document.activeElement === document.body) document.querySelector<HTMLElement>('[data-room-add]')?.focus();
   }, [liveRooms]);
+  // P5-F4: routines from main (routine.list) and the routine editor; null routine = a new one.
+  const { routines: routineList, reload: reloadRoutines } = useRoutines(bridge);
+  const routinesShown = bridge !== null && liveBots !== null && liveRooms !== null;
+  const liveRoutines = useMemo(() => (routinesShown ? (routineList ?? []) : null), [routinesShown, routineList]);
+  const [routineEditor, setRoutineEditor] = useState<{ routine: RoutineSummary | null } | null>(null);
+  const [routineStatus, setRoutineStatus] = useState('');
+  const railRoutines: readonly RoutineView[] = useMemo(
+    () =>
+      (liveRoutines ?? []).map((r): RoutineView => {
+        const bot = r.botId ? liveBots?.find((b) => b.id === r.botId) : undefined;
+        const room = r.roomId ? liveRooms?.find((x) => x.id === r.roomId) : undefined;
+        const stars = room?.memberIds.flatMap((id) => (liveBots ?? []).filter((b) => b.id === id)).map((b): Token => `var(--art-${b.avatar})`);
+        return {
+          id: r.id,
+          name: r.name,
+          enabled: r.enabled,
+          target: bot ? { kind: 'bot', color: bot.avatar } : room ? { kind: 'room', colors: stars ?? [] } : { kind: 'none' },
+          targetName: bot?.name ?? room?.name ?? null,
+          nextRunAt: r.nextRunAt,
+          lastStatus: r.lastStatus,
+        };
+      }),
+    [liveRoutines, liveBots, liveRooms],
+  );
+  const openRoutineEditor = (routine: RoutineSummary | null) => {
+    setRoutineStatus('');
+    setRoutineEditor({ routine });
+  };
+  const findRoutine = (id: string) => liveRoutines?.find((r) => r.id === id);
+  const routineDone = (done: RoutineEditorDone) => {
+    reloadRoutines();
+    switch (done.kind) {
+      case 'created':
+        setRoutineStatus(fillTemplate(t('routineCreated'), { name: done.routine.name }));
+        break;
+      case 'saved':
+        setRoutineStatus(fillTemplate(t('routineSaved'), { name: done.routine.name }));
+        break;
+      case 'deleted':
+        setRoutineStatus(fillTemplate(t('routineDeleted'), { name: done.routine.name }));
+        refocusRoutineAdd.current = true;
+        break;
+      case 'gone':
+        setRoutineStatus(t('routineGone'));
+        break;
+    }
+  };
+  const refocusRoutineAdd = useRef(false);
+  useEffect(() => {
+    if (!refocusRoutineAdd.current) return;
+    refocusRoutineAdd.current = false;
+    if (document.activeElement === document.body) document.querySelector<HTMLElement>('[data-routine-add]')?.focus();
+  }, [routineList]);
+  /** AC10: Open on a routine's notice shows the thread that firing used. */
+  const openFired = (fired: RoutineFired) => {
+    if (!fired.threadId) return;
+    const roomId = (routineList ?? []).find((r) => r.id === fired.routineId)?.roomId ?? null;
+    setView('chat');
+    setChat((c) => ({ view: c.view + 1, threadId: fired.threadId, title: fired.name, focusComposer: true, ...(roomId && { roomId }) }));
+    refreshList();
+  };
+
   // After a delete the rail re-renders; if the New bot button focus went to was replaced (the
   // last bot left: the empty state's button takes its place), focus the new one.
   const refocusAdd = useRef(false);
@@ -357,6 +423,20 @@ export function App({
               },
             }
           : {})}
+        {...(liveRoutines
+          ? {
+              routines: railRoutines,
+              routineActions: {
+                onAdd: () => openRoutineEditor(null),
+                onEdit: (id: string) => {
+                  const routine = findRoutine(id);
+                  if (routine) openRoutineEditor(routine);
+                },
+                status: routineStatus,
+                open: routineEditor ? (routineEditor.routine?.id ?? 'new') : null,
+              },
+            }
+          : {})}
       >
         <ThreadList
           bridge={bridge}
@@ -481,6 +561,9 @@ export function App({
             ...(liveRooms && liveBots
               ? { rooms: { list: liveRooms, newRoom: () => openRoomEditor(null), edit: openRoomEditor, chat: chatInRoom } }
               : {}),
+            ...(liveRoutines
+              ? { routines: { list: liveRoutines, newRoutine: () => openRoutineEditor(null), edit: openRoutineEditor } }
+              : {}),
           })}
         />
       )}
@@ -520,6 +603,32 @@ export function App({
           onDone={roomDone}
           onClose={() => setRoomEditor(null)}
           onNewChat={chatInRoom}
+        />
+      )}
+
+      {bridge && liveBots && liveRooms && routineEditor && (
+        <RoutineEditor
+          bridge={bridge}
+          routine={routineEditor.routine}
+          bots={liveBots}
+          rooms={liveRooms}
+          onDone={routineDone}
+          onClose={() => setRoutineEditor(null)}
+          onRan={() => {
+            reloadRoutines();
+            refreshList();
+          }}
+        />
+      )}
+
+      {bridge && (
+        <RoutineNotices
+          bridge={bridge}
+          onOpen={openFired}
+          onFired={() => {
+            reloadRoutines();
+            refreshList();
+          }}
         />
       )}
     </div>

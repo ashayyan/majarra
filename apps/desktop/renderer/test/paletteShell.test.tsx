@@ -164,6 +164,7 @@ describe('UX-5 palette commands in the shell', () => {
       'Open usage',
       'New bot',
       'New room',
+      'New routine',
       'Switch to light mode',
       'Switch language to العربية',
       'Show the welcome again',

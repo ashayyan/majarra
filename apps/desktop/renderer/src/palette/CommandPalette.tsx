@@ -7,7 +7,7 @@ import { SaduBand, Suhail } from '../sprites';
 import { filterCommands } from './fuzzy';
 import { BotTitle } from '../bots/BotTitle';
 
-export type PaletteGroup = 'actions' | 'bots' | 'rooms' | 'threads';
+export type PaletteGroup = 'actions' | 'bots' | 'rooms' | 'routines' | 'threads';
 export type PaletteIcon =
   | 'new'
   | 'composer'
@@ -19,7 +19,8 @@ export type PaletteIcon =
   | 'usage'
   | 'planet'
   | 'constellation'
-  | 'welcome';
+  | 'welcome'
+  | 'comet';
 
 export interface PaletteCommand {
   id: string;
@@ -41,6 +42,7 @@ const GROUPS: readonly { group: PaletteGroup; title: MessageKey }[] = [
   { group: 'actions', title: 'paletteActions' },
   { group: 'bots', title: 'botsNav' },
   { group: 'rooms', title: 'roomsNav' },
+  { group: 'routines', title: 'routinesNav' },
   { group: 'threads', title: 'threadsNav' },
 ];
 
