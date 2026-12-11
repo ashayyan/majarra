@@ -139,7 +139,7 @@ Frontend, against typed mocks first; wiring follows the backend task named in "N
 | ID | Owner | Task | Acceptance | Needs | Status |
 |---|---|---|---|---|---|
 | UX-1 | Frontend | App shell: galaxy rail (Sun, bot planets with state, room constellations, threads), header KPI (today tokens/cost + budget bar), Stop-all button, responsive 1280/1024/360 | Vitest + Playwright both languages and themes; no horizontal scroll at 360; Stop all reachable by keyboard | P1.5-F3 | todo |
-| UX-2 | Frontend | Pixel sprite kit: Suhail idle/thinking, 5 planets, comet, Sadu tile, starfield; stepped motion, reduced-motion first frame | Vitest per sprite; reduced-motion → no running animation; crisp at x2/x3/x4 (snapshot) | – | todo |
+| UX-2 | Frontend | Pixel sprite kit: Suhail idle/thinking, 5 planets, comet, Sadu tile, starfield; stepped motion, reduced-motion first frame | Vitest per sprite; reduced-motion → no running animation; crisp at x2/x3/x4 (snapshot) | – | done: `src/sprites/` (Suhail, Planet, Comet, SaduBand, Starfield, Orbit), stepped motion, reduced-motion first frame, fixed `--art-*` planet palette |
 | UX-3 | Frontend | Thread polish: per-reply chips (tokens · cost · latency), pixel caret while streaming, collapsed tool rows, run state line | Vitest on chip formatting both locales; Playwright streaming with FakeEngine | P1.5-B2 | todo |
 | UX-4 | Frontend | Run panel / Activity view from `run.event` (steps, tools, approvals, usage) | Playwright with FakeEngine tool + approval scripts | P1-B4 | todo |
 | UX-5 | Frontend | Command palette `Ctrl+K` + keymap (`Ctrl+1..9`, `Esc` cancel, `Ctrl+Shift+.` stop all) | Vitest keymap; Playwright palette jump | UX-1 | todo |
