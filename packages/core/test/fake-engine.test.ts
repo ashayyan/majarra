@@ -1,11 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { FAKE_SCRIPTS, FakeEngine, type FakeScript } from '../src/engines/fake-engine.js';
+import { COSTED_TURN_USD, FAKE_SCRIPTS, FakeEngine, type FakeScript } from '../src/engines/fake-engine.js';
 import { EngineInputError } from '../src/engines/types.js';
 import { collect } from './contract/engine-contract.js';
 
 describe('FakeEngine', () => {
-  it('ships the six recorded scripts', () => {
-    expect(Object.keys(FAKE_SCRIPTS).sort()).toEqual(['approval', 'error', 'plain', 'slow', 'timed', 'tool_call']);
+  it('ships the seven recorded scripts', () => {
+    expect(Object.keys(FAKE_SCRIPTS).sort()).toEqual(['approval', 'costed', 'error', 'plain', 'slow', 'timed', 'tool_call']);
+  });
+
+  it('costed: a priced turn whose usage carries COSTED_TURN_USD (P2-Q1)', async () => {
+    const events = await collect(new FakeEngine(), 'costed', { runId: 'r1' });
+    expect(events.map((e) => e.type)).toEqual(['text_delta', 'text_delta', 'usage', 'result']);
+    expect(events[2]).toMatchObject({ type: 'usage', costUsd: COSTED_TURN_USD });
+    expect(COSTED_TURN_USD).toBe(0.02);
   });
 
   it('reports timing marks through onTiming, never as events (P1.5-B5)', async () => {

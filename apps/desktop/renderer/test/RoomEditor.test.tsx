@@ -3,7 +3,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { I18nProvider, type Locale } from '../src/i18n';
-import { RoomEditor, roomPatch, roomProblems, toggleMember, type RoomEditorDone } from '../src/rooms/RoomEditor';
+import { capOf, RoomEditor, roomDraftFor, roomPatch, roomProblems, toggleMember, type RoomEditorDone } from '../src/rooms/RoomEditor';
 import { createMockBridge, SAMPLE_BOTS, SAMPLE_ROOMS, type MockBridgeOptions } from '../src/mockBridge';
 import type { BridgeChannel, MajarraBridge, RoomSummary } from '../src/bridge';
 
@@ -45,15 +45,36 @@ async function openEditor(opts: { room?: RoomSummary | null; locale?: Locale; mo
   return { user, dialog, onDone, onNewChat, calls };
 }
 
+const NO_CAP = { noCap: true, cap: '' } as const;
+
 describe('room draft rules', () => {
   it('needs a name without hidden marks and at least one member', () => {
-    expect(roomProblems({ name: ' ', memberIds: [], leadId: null })).toEqual({ name: 'nameBlank', members: 'noMembers' });
-    expect(roomProblems({ name: 'a‮b', memberIds: ['x'], leadId: 'x' })).toEqual({ name: 'nameUnsafe' });
-    expect(roomProblems({ name: 'ok', memberIds: ['x'], leadId: 'x' })).toEqual({});
+    expect(roomProblems({ name: ' ', memberIds: [], leadId: null, ...NO_CAP })).toEqual({ name: 'nameBlank', members: 'noMembers' });
+    expect(roomProblems({ name: 'a‮b', memberIds: ['x'], leadId: 'x', ...NO_CAP })).toEqual({ name: 'nameUnsafe' });
+    expect(roomProblems({ name: 'ok', memberIds: ['x'], leadId: 'x', ...NO_CAP })).toEqual({});
+  });
+
+  it('a daily cap is no cap or an amount from 0 to 1000 (P2-B7)', () => {
+    const base = { name: 'ok', memberIds: ['x'], leadId: 'x', noCap: false };
+    expect(capOf({ ...base, noCap: true, cap: 'junk' })).toBeNull();
+    expect(capOf({ ...base, cap: '0' })).toBe(0);
+    expect(capOf({ ...base, cap: '٢٫٥' })).toBe(2.5);
+    expect(capOf({ ...base, cap: '1000' })).toBe(1000);
+    for (const bad of ['', '1000.01', '-1', 'two', '1e3']) {
+      expect(capOf({ ...base, cap: bad })).toBeUndefined();
+      expect(roomProblems({ ...base, cap: bad })).toEqual({ cap: 'capInvalid' });
+    }
+  });
+
+  it('a stored room opens with its cap', () => {
+    const live = new Set(STARTER.memberIds);
+    expect(roomDraftFor({ ...STARTER, capDaily: 3.5 }, live)).toMatchObject({ noCap: false, cap: '3.5' });
+    expect(roomDraftFor({ ...STARTER, capDaily: null }, live)).toMatchObject({ noCap: true, cap: '' });
+    expect(roomDraftFor(null, live)).toEqual({ name: '', memberIds: [], leadId: null, noCap: true, cap: '' });
   });
 
   it('toggling keeps the pick order and hands the lead to the first member left', () => {
-    let d = toggleMember({ name: '', memberIds: [], leadId: null }, 'b');
+    let d = toggleMember({ name: '', memberIds: [], leadId: null, ...NO_CAP }, 'b');
     expect(d).toMatchObject({ memberIds: ['b'], leadId: 'b' });
     d = toggleMember(d, 'a');
     expect(d).toMatchObject({ memberIds: ['b', 'a'], leadId: 'b' });
@@ -62,12 +83,16 @@ describe('room draft rules', () => {
   });
 
   it('patches only what changed', () => {
-    expect(roomPatch(STARTER, { name: STARTER.name, memberIds: STARTER.memberIds, leadId: STARTER.leadBotId })).toBeNull();
-    expect(roomPatch(STARTER, { name: ' New ', memberIds: [OPERATOR], leadId: OPERATOR })).toEqual({
+    expect(roomPatch(STARTER, { name: STARTER.name, memberIds: STARTER.memberIds, leadId: STARTER.leadBotId, ...NO_CAP })).toBeNull();
+    expect(roomPatch(STARTER, { name: ' New ', memberIds: [OPERATOR], leadId: OPERATOR, ...NO_CAP })).toEqual({
       name: 'New',
       memberIds: [OPERATOR],
       leadBotId: OPERATOR,
     });
+    const same = { name: STARTER.name, memberIds: STARTER.memberIds, leadId: STARTER.leadBotId };
+    expect(roomPatch(STARTER, { ...same, noCap: false, cap: '5' })).toEqual({ capDaily: 5 });
+    expect(roomPatch({ ...STARTER, capDaily: 5 }, { ...same, noCap: false, cap: '5.00' })).toBeNull();
+    expect(roomPatch({ ...STARTER, capDaily: 5 }, { ...same, ...NO_CAP })).toEqual({ capDaily: null });
   });
 });
 
@@ -138,6 +163,49 @@ describe('RoomEditor (P2-F2)', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Delete room' }));
     await user.click(within(dialog).getByRole('button', { name: 'Delete it' }));
     expect(onDone).toHaveBeenCalledWith({ kind: 'deleted', room: STARTER, archived: false });
+  });
+
+  it('creates a room with a daily cap, the same control as a bot budget', async () => {
+    const { user, dialog, calls } = await openEditor();
+    await user.keyboard('Capped');
+    await user.click(within(dialog).getByRole('checkbox', { name: 'General' }));
+    const cap = within(dialog).getByRole('group', { name: "Room's daily cap" });
+    expect(within(cap).getByRole('radio', { name: 'No cap' })).toBeChecked();
+    expect(within(dialog).queryByRole('textbox', { name: 'US dollars a day' })).toBeNull();
+    await user.click(within(cap).getByRole('radio', { name: 'Daily cap' }));
+    const amount = within(dialog).getByRole('textbox', { name: 'US dollars a day' });
+    expect(amount).toHaveFocus();
+    expect(amount).toHaveAccessibleDescription(expect.stringContaining('From 0 to 1000.'));
+    await user.keyboard('2.5');
+    await user.click(within(dialog).getByRole('button', { name: 'Create room' }));
+    expect(calls('room.create')).toEqual([{ name: 'Capped', memberIds: [GENERAL], leadBotId: GENERAL, capDaily: 2.5 }]);
+  });
+
+  it('a cap out of range is said inline in Arabic and nothing is sent', async () => {
+    const { user, dialog, calls } = await openEditor({ room: STARTER, locale: 'ar' });
+    const cap = within(dialog).getByRole('group', { name: 'الحد اليومي للغرفة' });
+    await user.click(within(cap).getByRole('radio', { name: 'حدّ يومي' }));
+    await user.keyboard('5000');
+    await user.click(within(dialog).getByRole('button', { name: 'احفظ التغييرات' }));
+    const amount = within(dialog).getByRole('textbox', { name: 'دولار أمريكي في اليوم' });
+    expect(amount).toHaveAttribute('aria-invalid', 'true');
+    expect(amount).toHaveFocus();
+    expect(within(dialog).getByText('اكتب مبلغًا من 0 إلى 1000، مثل 2 أو 2.5.')).toBeInTheDocument();
+    expect(calls('room.update')).toEqual([]);
+    await user.clear(amount);
+    await user.keyboard('٣');
+    await user.click(within(dialog).getByRole('button', { name: 'احفظ التغييرات' }));
+    expect(calls('room.update')).toEqual([{ roomId: STARTER.id, capDaily: 3 }]);
+  });
+
+  it('a capped room opens with its amount, and No cap clears it', async () => {
+    const room = { ...STARTER, capDaily: 4 };
+    const { user, dialog, calls } = await openEditor({ room, mock: { rooms: [room] } });
+    expect(within(dialog).getByRole('radio', { name: 'Daily cap' })).toBeChecked();
+    expect(within(dialog).getByRole('textbox', { name: 'US dollars a day' })).toHaveValue('4');
+    await user.click(within(dialog).getByRole('radio', { name: 'No cap' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+    expect(calls('room.update')).toEqual([{ roomId: STARTER.id, capDaily: null }]);
   });
 
   it('starts a new chat in the room from the editor', async () => {

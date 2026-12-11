@@ -397,6 +397,7 @@ export class UsageLedger {
           engine: run.engine,
           model: u.model ?? run.model,
           purpose: u.purpose,
+          botId: run.bot_id,
           ...u.usage,
         },
       ];

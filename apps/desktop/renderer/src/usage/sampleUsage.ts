@@ -62,6 +62,7 @@ export function sampleUsage(threadIds: readonly string[], now: Date = new Date()
         engine: 'claude',
         model: background ? 'claude-haiku-4-5' : cancelled ? null : (MODELS[n % MODELS.length] ?? null),
         purpose: background ? 'background' : 'foreground',
+        botId: null,
         inputTokens: input,
         outputTokens: output,
         cacheReadTokens: read,

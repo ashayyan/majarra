@@ -373,6 +373,7 @@ describe('UsageLedger queries', () => {
       engine: 'claude',
       model: null,
       purpose: 'foreground',
+      botId: null,
       inputTokens: 10,
       outputTokens: 20,
       cacheReadTokens: 300,
@@ -384,6 +385,30 @@ describe('UsageLedger queries', () => {
       reconciliation: 'match',
     });
     expect(ledger.runs('unknown')).toEqual([]);
+  });
+
+  it("runs names each run's own bot, so a room thread's members stay apart (P2-Q1)", () => {
+    const at = '2026-12-11T08:00:00.000Z';
+    for (const [id, name] of [
+      ['b1', 'General'],
+      ['b2', 'Researcher'],
+    ]) {
+      db.prepare(
+        "INSERT INTO bot (id, name, avatar, role_prompt, engine, approval_level, created_at, updated_at) VALUES (?, ?, 'sky', '', 'claude', 'ask_risky', ?, ?)",
+      ).run(id ?? '', name ?? '', at, at);
+    }
+    for (const [runId, botId, cost] of [
+      ['m1', 'b1', 0.02],
+      ['m2', 'b2', 0.03],
+    ] as const) {
+      run(runId, at);
+      db.prepare('UPDATE run SET bot_id = ? WHERE id = ?').run(botId, runId);
+      usage({ runId, input: 1, cost });
+    }
+    expect(ledger.runs(THREAD).map((r) => [r.runId, r.botId, r.costUsd])).toEqual([
+      ['m1', 'b1', 0.02],
+      ['m2', 'b2', 0.03],
+    ]);
   });
 
   it('refreshOnStart rebuilds every day when the rollup is empty, then only today and yesterday', () => {

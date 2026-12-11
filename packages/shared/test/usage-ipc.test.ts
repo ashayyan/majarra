@@ -98,7 +98,14 @@ describe('usage responses (P1-B5)', () => {
     for (const r of ['match', 'mismatch', 'result_only', 'otel_only']) {
       expect(usageResponseSchemas['usage.runs'].safeParse({ runs: [{ ...run, reconciliation: r }] }).success).toBe(true);
     }
+    // P2-Q1: a room member's run names its bot; a plain chat's is null; older mains leave it out.
+    for (const botId of ['7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1a01', null]) {
+      expect(usageResponseSchemas['usage.runs'].parse({ runs: [{ ...run, botId }] })).toEqual({ runs: [{ ...run, botId }] });
+    }
     for (const bad of [
+      { ...run, botId: '' },
+      { ...run, botId: 7 },
+      { ...run, botId: 'x'.repeat(129) },
       { ...run, reconciliation: 'summed' },
       { ...run, costSource: 'api' },
       { ...run, prompt: 'hello' },

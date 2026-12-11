@@ -7,7 +7,7 @@ import type { MajarraBridge } from '../src/bridge';
 import type { TodayUsage } from '../src/galaxy/model';
 import { I18nProvider, type Locale } from '../src/i18n';
 import { createMockBridge, SAMPLE_THREADS, type MockBridge } from '../src/mockBridge';
-import { readUsageDay, readUsageRun, type UsageRun } from '../src/usage/api';
+import { fetchRecentRuns, readUsageDay, readUsageRun, type UsageRun } from '../src/usage/api';
 import { sampleUsage } from '../src/usage/sampleUsage';
 import { UsageScreen } from '../src/usage/UsageScreen';
 
@@ -45,6 +45,43 @@ describe('usage readers', () => {
     const day = sampleUsage(IDS, NOW).daily(1)[0];
     expect(readUsageDay(day)).toEqual(day);
     expect(readUsageDay({ ...day, day: '11/12/2026' })).toBeNull();
+  });
+
+  it("read each run's own bot, so a room's runs name their members (P2-Q1)", async () => {
+    const older: Record<string, unknown> = { ...run };
+    delete older.botId;
+    expect(readUsageRun(older)).toEqual({ ...run, botId: null });
+    expect(readUsageRun({ ...run, botId: 'bot-1' })?.botId).toBe('bot-1');
+    for (const bad of ['', 7, 'x'.repeat(129)]) expect(readUsageRun({ ...run, botId: bad })).toBeNull();
+
+    const roomThread = { id: 'room-thread', title: 'Plan the launch', botId: null, roomId: 'room-1', createdAt: 'a', updatedAt: 'a' };
+    const botThread = { id: 'bot-thread', title: 'Notes', botId: 'b2', roomId: null, createdAt: 'a', updatedAt: 'a' };
+    const runsOf: Record<string, unknown[]> = {
+      'room-thread': [
+        { ...run, runId: 'r1', startedAt: '2026-12-11T10:00:00.000Z', botId: 'b1', costUsd: 0.02 },
+        { ...run, runId: 'r2', startedAt: '2026-12-11T10:00:01.000Z', botId: 'b2', costUsd: 0.03 },
+      ],
+      'bot-thread': [{ ...run, runId: 'r3', startedAt: '2026-12-11T09:00:00.000Z', botId: null }],
+    };
+    const bots = [
+      { id: 'b1', name: 'العام' },
+      { id: 'b2', name: 'Researcher' },
+    ].map((b) => ({ ...b, avatar: 'sky', rolePrompt: '', engine: 'claude', model: null, approvalLevel: 'ask_risky', budgetDaily: null, tone: null, createdAt: 'a', updatedAt: 'a' }));
+    const bridge = {
+      channels: [],
+      invoke: vi.fn(async (channel: string, payload: { threadId?: string }) => {
+        if (channel === 'thread.list') return { ok: true, data: [roomThread, botThread] };
+        if (channel === 'bot.list') return { ok: true, data: { bots } };
+        if (channel === 'usage.runs') return { ok: true, data: { runs: runsOf[payload.threadId ?? ''] ?? [] } };
+        return { ok: false, error: { code: 'NOT_IMPLEMENTED' } };
+      }),
+    } as unknown as MajarraBridge;
+    const views = await fetchRecentRuns(bridge);
+    expect(views?.map((v) => [v.runId, v.botName, v.costUsd])).toEqual([
+      ['r2', 'Researcher', 0.03],
+      ['r1', 'العام', 0.02],
+      ['r3', 'Researcher', run.costUsd],
+    ]);
   });
 });
 

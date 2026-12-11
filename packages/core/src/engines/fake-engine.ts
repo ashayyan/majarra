@@ -38,6 +38,9 @@ const toolResult = (toolCallId: string, status: 'done' | 'error' = 'done'): Fake
 const timing = (mark: EngineTimingMark): FakeStep => ({ kind: 'timing', mark });
 const done = emit({ type: 'result', status: 'completed' });
 
+/** What one turn of the `costed` script costs, in USD. */
+export const COSTED_TURN_USD = 0.02;
+
 export const FAKE_SCRIPTS = {
   plain: [
     emit({ type: 'text_delta', text: 'أهلًا! ' }),
@@ -94,6 +97,18 @@ export const FAKE_SCRIPTS = {
     emit({ type: 'text_delta', text: 'ثم الباقي.' }),
     emit({ type: 'usage', inputTokens: 5, outputTokens: 6, cacheReadTokens: 30, cacheWriteTokens: 5 }),
     delay(5),
+    done,
+  ],
+  /**
+   * A priced turn (P2-Q1): the usage carries a cost, like Claude's result, so per-bot spend, the
+   * daily budget (P2-B5) and the per-bot cost breakdown can be driven end to end. Every turn costs
+   * COSTED_TURN_USD.
+   */
+  costed: [
+    emit({ type: 'text_delta', text: 'تمّت المهمة، ' }),
+    delay(5),
+    emit({ type: 'text_delta', text: 'وهذه كلفتها.' }),
+    emit({ type: 'usage', inputTokens: 20, outputTokens: 10, costUsd: COSTED_TURN_USD }),
     done,
   ],
   slow: [...Array.from({ length: 20 }, () => [delay(50), emit({ type: 'text_delta', text: 'كلمة ' })]).flat(), done],

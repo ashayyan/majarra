@@ -46,6 +46,11 @@ export const usageRunSchema = z.strictObject({
   engine: z.string().min(1).max(64),
   model: z.string().max(128).nullable(),
   purpose: z.enum(['foreground', 'background']),
+  /**
+   * The bot that ran it (P2-Q1): a room thread's runs belong to different members, so the usage
+   * table names each run's own bot. Null for a plain chat; absent from older mains.
+   */
+  botId: z.string().min(1).max(MAX_ID).nullable().optional(),
   inputTokens: tokens,
   outputTokens: tokens,
   cacheReadTokens: tokens,

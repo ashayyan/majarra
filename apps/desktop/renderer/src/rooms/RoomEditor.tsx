@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { ROOM_NAME_MAX, type BotSummary, type MajarraBridge, type RoomSummary } from '../bridge';
+import { ROOM_CAP_MAX_USD, ROOM_NAME_MAX, type BotSummary, type MajarraBridge, type RoomSummary } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
 import { useT, type MessageKey } from '../i18n';
 import { SHORTCUTS } from '../keymap/keymap';
@@ -8,6 +8,7 @@ import { Keys } from '../palette/CommandPalette';
 import { PixelIcon, Planet, Starfield, Suhail, useReducedMotion } from '../sprites';
 import { SuhailNote } from '../states/SuhailNote';
 import { BotTitle } from '../bots/BotTitle';
+import { parseBudget } from '../bots/draft';
 import { createRoom, deleteRoom, updateRoom } from './api';
 import { RoomSky, SkyLink } from './RoomSky';
 
@@ -22,22 +23,47 @@ export interface RoomDraft {
   /** In room order: the order they were picked in. */
   memberIds: readonly string[];
   leadId: string | null;
+  /** No daily cap: capDaily null (P2-B7). */
+  noCap: boolean;
+  /** The cap as typed; Arabic-Indic digits are fine. */
+  cap: string;
 }
 
-export type RoomProblem = 'nameBlank' | 'nameUnsafe' | 'noMembers';
+export type RoomProblem = 'nameBlank' | 'nameUnsafe' | 'noMembers' | 'capInvalid';
 
 const PROBLEM_TEXT: Readonly<Record<RoomProblem, MessageKey>> = {
   nameBlank: 'roomNameBlank',
   nameUnsafe: 'roomNameUnsafe',
   noMembers: 'roomNoMembers',
+  capInvalid: 'roomCapInvalid',
 };
 
+/** The draft's daily cap: null for no cap, undefined when the typed amount is not 0 to 1000. */
+export function capOf(draft: RoomDraft): number | null | undefined {
+  if (draft.noCap) return null;
+  const n = parseBudget(draft.cap);
+  return n !== null && n <= ROOM_CAP_MAX_USD ? n : undefined;
+}
+
+/** The draft for a stored room, or a new one (no cap). */
+export function roomDraftFor(room: RoomSummary | null, live: ReadonlySet<string>): RoomDraft {
+  if (!room) return { name: '', memberIds: [], leadId: null, noCap: true, cap: '' };
+  return {
+    name: room.name,
+    memberIds: room.memberIds.filter((id) => live.has(id)),
+    leadId: room.leadBotId,
+    noCap: room.capDaily === null,
+    cap: room.capDaily === null ? '' : String(room.capDaily),
+  };
+}
+
 /** What stops a save, by field; checked before any call so main never sees a broken room. */
-export function roomProblems(draft: RoomDraft): { name?: RoomProblem; members?: RoomProblem } {
+export function roomProblems(draft: RoomDraft): { name?: RoomProblem; members?: RoomProblem; cap?: RoomProblem } {
   const name = draft.name.trim();
   return {
     ...(name === '' ? { name: 'nameBlank' as const } : UNSAFE_NAME_CHARS.test(name) ? { name: 'nameUnsafe' as const } : {}),
     ...(draft.memberIds.length === 0 ? { members: 'noMembers' as const } : {}),
+    ...(capOf(draft) === undefined ? { cap: 'capInvalid' as const } : {}),
   };
 }
 
@@ -51,12 +77,17 @@ export function toggleMember(draft: RoomDraft, botId: string): RoomDraft {
 }
 
 /** room.update fields that changed, or null when nothing did. */
-export function roomPatch(room: RoomSummary, draft: RoomDraft): { name?: string; memberIds?: string[]; leadBotId?: string } | null {
-  const patch: { name?: string; memberIds?: string[]; leadBotId?: string } = {};
+export function roomPatch(
+  room: RoomSummary,
+  draft: RoomDraft,
+): { name?: string; memberIds?: string[]; leadBotId?: string; capDaily?: number | null } | null {
+  const patch: { name?: string; memberIds?: string[]; leadBotId?: string; capDaily?: number | null } = {};
   const name = draft.name.trim();
   if (name !== room.name) patch.name = name;
   if (draft.memberIds.join('\n') !== room.memberIds.join('\n')) patch.memberIds = [...draft.memberIds];
   if (draft.leadId !== null && draft.leadId !== room.leadBotId) patch.leadBotId = draft.leadId;
+  const cap = capOf(draft);
+  if (cap !== undefined && cap !== room.capDaily) patch.capDaily = cap;
   return Object.keys(patch).length > 0 ? patch : null;
 }
 
@@ -99,6 +130,9 @@ export function RoomEditor({ bridge, room, bots, onDone, onClose, onNewChat }: R
     membersError: useId(),
     lead: useId(),
     leadHint: useId(),
+    cap: useId(),
+    capHint: useId(),
+    capError: useId(),
     confirm: useId(),
     sky: useId(),
   };
@@ -107,11 +141,7 @@ export function RoomEditor({ bridge, room, bots, onDone, onClose, onNewChat }: R
   const focusNext = useRef<string | null>(null);
 
   const live = new Set(bots.map((b) => b.id));
-  const [draft, setDraft] = useState<RoomDraft>(() =>
-    room
-      ? { name: room.name, memberIds: room.memberIds.filter((id) => live.has(id)), leadId: room.leadBotId }
-      : { name: '', memberIds: [], leadId: null },
-  );
+  const [draft, setDraft] = useState<RoomDraft>(() => roomDraftFor(room, live));
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<MessageKey | null>(null);
@@ -121,6 +151,7 @@ export function RoomEditor({ bridge, room, bots, onDone, onClose, onNewChat }: R
   const problems = roomProblems(draft);
   const nameError = tried && problems.name ? t(PROBLEM_TEXT[problems.name]) : null;
   const membersError = tried && problems.members ? t(PROBLEM_TEXT[problems.members]) : null;
+  const capError = tried && problems.cap ? t(PROBLEM_TEXT[problems.cap]) : null;
   const members = draft.memberIds.flatMap((id) => bots.filter((b) => b.id === id));
   const lead = members.find((m) => m.id === draft.leadId) ?? null;
 
@@ -164,12 +195,13 @@ export function RoomEditor({ bridge, room, bots, onDone, onClose, onNewChat }: R
     if (busy) return;
     setTried(true);
     setNote(null);
-    if (problems.name || problems.members) {
-      focusNext.current = problems.name ? 'name' : `member:${bots[0]?.id ?? ''}`;
+    if (problems.name || problems.members || problems.cap) {
+      focusNext.current = problems.name ? 'name' : problems.members ? `member:${bots[0]?.id ?? ''}` : 'cap';
       setDraft((d) => ({ ...d }));
       return;
     }
     const leadBotId = draft.leadId ?? undefined;
+    const capDaily = capOf(draft) ?? null;
     if (room) {
       const patch = roomPatch(room, draft);
       if (!patch) return close();
@@ -183,6 +215,7 @@ export function RoomEditor({ bridge, room, bots, onDone, onClose, onNewChat }: R
       name: draft.name.trim(),
       memberIds: [...draft.memberIds],
       ...(leadBotId !== undefined && { leadBotId }),
+      ...(capDaily !== null && { capDaily }),
     });
     setBusy(false);
     return result.ok ? finish({ kind: 'created', room: result.value }) : failed(result.code);
@@ -384,6 +417,65 @@ export function RoomEditor({ bridge, room, bots, onDone, onClose, onNewChat }: R
                       <span dir="auto">{m.name}</span>
                     </label>
                   ))}
+                </div>
+              )}
+            </fieldset>
+
+            {/* P2-B7: the room's own daily cap, the same control as a bot's daily budget. */}
+            <fieldset className="bot-field bot-choices">
+              <legend className="field-label">{t('roomCapLabel')}</legend>
+              <div className="chip-row">
+                <label className="chip">
+                  <input
+                    type="radio"
+                    name={`${ids.title}-cap`}
+                    checked={draft.noCap}
+                    onChange={() => change((d) => ({ ...d, noCap: true }))}
+                  />
+                  <span>{t('botBudgetNoCap')}</span>
+                </label>
+                <label className="chip">
+                  <input
+                    type="radio"
+                    name={`${ids.title}-cap`}
+                    checked={!draft.noCap}
+                    onChange={() => {
+                      change((d) => ({ ...d, noCap: false }));
+                      focusNext.current = 'cap';
+                    }}
+                  />
+                  <span>{t('botBudgetCap')}</span>
+                </label>
+              </div>
+              {!draft.noCap && (
+                <div className="bot-subfield bot-budget">
+                  <label htmlFor={ids.cap} className="field-label">
+                    {t('botBudgetAmount')}
+                  </label>
+                  <div className="bot-budget-row" dir="ltr">
+                    <span className="bot-budget-unit" aria-hidden="true">
+                      $
+                    </span>
+                    <input
+                      id={ids.cap}
+                      className="bot-input bot-input--money num-small"
+                      inputMode="decimal"
+                      autoComplete="off"
+                      value={draft.cap}
+                      data-focus="cap"
+                      aria-invalid={capError !== null || undefined}
+                      aria-describedby={describe(capError !== null && ids.capError, ids.capHint)}
+                      onChange={(e) => change((d) => ({ ...d, cap: e.target.value }))}
+                    />
+                  </div>
+                  <p id={ids.capHint} className="field-hint">
+                    {t('roomCapHint')}
+                  </p>
+                  {capError !== null && (
+                    <p id={ids.capError} className="field-error">
+                      {capError}
+                    </p>
+                  )}
                 </div>
               )}
             </fieldset>

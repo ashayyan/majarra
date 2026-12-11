@@ -55,7 +55,7 @@ describe('usage.* handlers', () => {
     await expect(handlers['usage.today']({})).resolves.toEqual(TODAY);
     const { runs } = await handlers['usage.runs']({ threadId: THREAD_ID });
     expect(runs).toHaveLength(1);
-    expect(runs[0]).toMatchObject({ runId: 'r1', tokens: 30, costUsd: 0.1, reconciliation: 'result_only' });
+    expect(runs[0]).toMatchObject({ runId: 'r1', botId: null, tokens: 30, costUsd: 0.1, reconciliation: 'result_only' });
     const { days } = await handlers['usage.daily']({ days: 7 });
     expect(days).toHaveLength(7);
     expect(days.at(-1)).toMatchObject({ tokens: 30, costUsd: 0.1, runs: 1 });

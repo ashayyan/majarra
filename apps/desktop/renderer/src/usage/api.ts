@@ -20,6 +20,8 @@ export interface UsageRun {
   engine: string;
   model: string | null;
   purpose: 'foreground' | 'background';
+  /** The bot that ran it (a room member, P2-Q1); null for a plain chat or an older main. */
+  botId: string | null;
   inputTokens: number;
   outputTokens: number;
   cacheReadTokens: number;
@@ -35,7 +37,7 @@ export interface UsageRun {
 export interface UsageRunView extends UsageRun {
   threadId: string;
   threadTitle: string;
-  /** The bot that owns the thread; null for a plain chat. User data: shown as is. */
+  /** The bot that ran it, else the bot that owns the thread; null for a plain chat. User data: shown as is. */
   botName: string | null;
 }
 
@@ -69,12 +71,13 @@ const TOKEN_FIELDS = ['inputTokens', 'outputTokens', 'cacheReadTokens', 'cacheWr
 /** Check one entry of usage.runs. Anything off-shape is null. */
 export function readUsageRun(raw: unknown): UsageRun | null {
   if (!isRecord(raw)) return null;
-  const { runId, startedAt, endedAt, status, engine, model, purpose, costUsd, costSource, otelCostUsd, reconciliation } = raw;
+  const { runId, startedAt, endedAt, status, engine, model, purpose, botId, costUsd, costSource, otelCostUsd, reconciliation } = raw;
   if (!isText(runId, 128) || runId === '' || !isText(startedAt, 64)) return null;
   if (endedAt !== null && !isText(endedAt, 64)) return null;
   if (!oneOf(RUN_STATUSES, status) || !isText(engine, 64) || engine === '') return null;
   if (model !== null && !isText(model, 128)) return null;
   if (purpose !== 'foreground' && purpose !== 'background') return null;
+  if (botId !== undefined && botId !== null && (!isText(botId, 128) || botId === '')) return null;
   if (!TOKEN_FIELDS.every((f) => isCount(raw[f]))) return null;
   if (costUsd !== null && !isUsd(costUsd)) return null;
   if (costSource !== null && costSource !== 'result' && costSource !== 'otel') return null;
@@ -88,6 +91,7 @@ export function readUsageRun(raw: unknown): UsageRun | null {
     engine,
     model,
     purpose,
+    botId: typeof botId === 'string' ? botId : null,
     inputTokens: raw.inputTokens as number,
     outputTokens: raw.outputTokens as number,
     cacheReadTokens: raw.cacheReadTokens as number,
@@ -165,8 +169,11 @@ export async function fetchRecentRuns(
   const perThread = await Promise.all(
     threads.map(async (thread) => {
       const runs = (await fetchUsageRuns(bridge, thread.id)) ?? [];
-      const botName = thread.botId ? (bots.get(thread.botId)?.name ?? null) : null;
-      return runs.map((run): UsageRunView => ({ ...run, threadId: thread.id, threadTitle: thread.title, botName }));
+      // A room thread's runs belong to its members: each run names its own bot (P2-Q1).
+      const nameOf = (id: string | null) => (id ? (bots.get(id)?.name ?? null) : null);
+      return runs.map(
+        (run): UsageRunView => ({ ...run, threadId: thread.id, threadTitle: thread.title, botName: nameOf(run.botId ?? thread.botId ?? null) }),
+      );
     }),
   );
   return perThread.flat().sort((a, b) => b.startedAt.localeCompare(a.startedAt));

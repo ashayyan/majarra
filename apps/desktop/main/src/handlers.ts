@@ -183,6 +183,7 @@ function safeUsageRun(r: UsageRun): UsageRun[] {
     engine: r.engine,
     model: r.model,
     purpose: r.purpose,
+    botId: r.botId ?? null,
     inputTokens: r.inputTokens,
     outputTokens: r.outputTokens,
     cacheReadTokens: r.cacheReadTokens,
