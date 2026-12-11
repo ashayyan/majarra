@@ -35,6 +35,7 @@ import {
   detectInstalledClaude,
   EngineRouter,
   EvidenceChecker,
+  createScriptChecks,
   JobRunner,
   SqliteCodexState,
   createCodexBotEngine,
@@ -408,6 +409,8 @@ if (!app.requestSingleInstanceLock()) {
       checker: new EvidenceChecker({
         workspaceDirs: [workDir],
         fetch: (url, init) => fetch(url, init),
+        // A step can be proven by the workspace's own test, build, lint or typecheck script.
+        checks: createScriptChecks({ cwd: workDir }),
       }),
       onChange: (job) => {
         const view = toJobView(job);

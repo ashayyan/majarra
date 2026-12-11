@@ -121,6 +121,46 @@ const BLOCK_LINE: Partial<Record<JobBlock['kind'], MessageKey>> = {
 /** Kinds where the step was the person's to do elsewhere: Continue alone is the answer. */
 const answerOptional = (kind: JobBlock['kind']) => kind === 'login' || kind === 'payment' || kind === 'captcha' || kind === 'cap';
 
+/**
+ * A `run_check` block: the job's check would run a workspace script on the person's computer.
+ * The script is shown exactly as it would run, and only "Run it" lets it run.
+ */
+function RunCheckQuestion({ block, state }: { block: JobBlock; state: JobState }) {
+  const t = useT();
+  const id = useId();
+  const reply = (approve: boolean) => {
+    if (state.busy) return;
+    void state.answer(t(approve ? 'jobRunCheckAllowText' : 'jobRunCheckRefuseText'), undefined, approve);
+  };
+  return (
+    <section className="job-ask" aria-labelledby={`${id}-h`}>
+      <h4 id={`${id}-h`} className="job-ask-title">
+        {t('jobQuestionHeading')}
+      </h4>
+      <p className="job-ask-question">
+        <bdi>{block.question}</bdi>
+      </p>
+      <p className="job-ask-line">{t('jobRunCheckLine')}</p>
+      {block.prepared && (
+        <div className="job-prepared">
+          <p className="field-label">{t('jobRunCheckRuns')}</p>
+          <pre className="job-prepared-text job-prepared-code" dir="ltr">
+            {block.prepared}
+          </pre>
+        </div>
+      )}
+      <div className="job-actions">
+        <button type="button" className="btn btn-primary" aria-disabled={state.busy} onClick={() => reply(true)}>
+          {t('jobRunCheckAllow')}
+        </button>
+        <button type="button" className="btn" aria-disabled={state.busy} onClick={() => reply(false)}>
+          {t('jobRunCheckRefuse')}
+        </button>
+      </div>
+    </section>
+  );
+}
+
 function JobQuestion({ job, block, state }: { job: JobView; block: JobBlock; state: JobState }) {
   const t = useT();
   const id = useId();
@@ -379,7 +419,11 @@ export function JobPanel({ state, formOpen, onFormClose, draft }: JobPanelProps)
         </ol>
       )}
       {job.status === 'blocked' && job.block && (
-        <JobQuestion key={`${job.id}:${job.block.kind}:${job.block.position ?? ''}:${job.block.question}`} job={job} block={job.block} state={state} />
+        job.block.kind === 'run_check' ? (
+          <RunCheckQuestion key={`${job.id}:run_check:${job.block.position ?? ''}:${job.block.prepared ?? ''}`} block={job.block} state={state} />
+        ) : (
+          <JobQuestion key={`${job.id}:${job.block.kind}:${job.block.position ?? ''}:${job.block.question}`} job={job} block={job.block} state={state} />
+        )
       )}
       {problem && (
         <p role="alert" className="job-problem">

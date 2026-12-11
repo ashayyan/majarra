@@ -18,6 +18,7 @@ const REASON: Readonly<Record<JobBlockKind, MessageKey>> = {
   decision: 'jobNoticeDecision',
   cap: 'jobNoticeCap',
   stuck: 'jobNoticeStuck',
+  run_check: 'jobNoticeRunCheck',
 };
 
 /**

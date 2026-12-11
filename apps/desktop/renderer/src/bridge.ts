@@ -240,7 +240,7 @@ export interface BridgeRequests {
    * The person's answer to the job's one question (1..JOB_ANSWER_MAX chars, not blank). budgetUsd
    * answers a `cap` block: a new budget, or null for none. Resolves { answered } (false: it no longer waits).
    */
-  'job.answer': { jobId: string; text: string; budgetUsd?: number | null };
+  'job.answer': { jobId: string; text: string; budgetUsd?: number | null; approve?: boolean };
   /** Stop the job and its running turn. Resolves { cancelled } (false: it had already ended). */
   'job.cancel': { jobId: string };
 }
@@ -258,8 +258,8 @@ export const JOB_DETAIL_MAX = 500;
 export const JOB_CHECK_NAME = /^[a-z][a-z0-9-]{0,39}$/;
 export const JOB_STATUSES = Object.freeze(['planning', 'running', 'blocked', 'done', 'failed', 'cancelled'] as const);
 export const JOB_ITEM_STATUSES = Object.freeze(['open', 'done', 'failed'] as const);
-/** Why a job waits on the person. `cap` and `stuck` are the runner's own. */
-export const JOB_BLOCK_KINDS = Object.freeze(['login', 'payment', 'captcha', 'decision', 'cap', 'stuck'] as const);
+/** Why a job waits on the person. `cap`, `stuck` and `run_check` are the runner's own. */
+export const JOB_BLOCK_KINDS = Object.freeze(['login', 'payment', 'captcha', 'decision', 'cap', 'stuck', 'run_check'] as const);
 /** Why job.start was refused (JOB_ERROR_CODES in shared). */
 export const JOB_ERROR_CODES = Object.freeze(['JOB_OPEN'] as const);
 export type JobStatus = (typeof JOB_STATUSES)[number];
