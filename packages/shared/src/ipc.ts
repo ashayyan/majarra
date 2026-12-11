@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { MAX_CLIPBOARD_TEXT, type IpcChannelName } from './channels.js';
 import { memoryRequestSchemas } from './memory.js';
+import { botRequestSchemas } from './bot.js';
 import { secretRequestSchemas } from './secret.js';
 import { localeSchema } from './settings.js';
 import { usageRequestSchemas } from './usage.js';
@@ -24,7 +25,8 @@ export const ipcRequestSchemas = {
   // No arguments: main decides which CLI to probe, so the renderer can never name a program.
   'engine.detect': z.strictObject({}),
   'thread.list': z.strictObject({}),
-  'thread.create': z.strictObject({ title: z.string().trim().min(1).max(MAX_TITLE) }),
+  // A thread may belong to a bot (P2-B1): its turns carry that bot's role prompt and model.
+  'thread.create': z.strictObject({ title: z.string().trim().min(1).max(MAX_TITLE), botId: z.uuid().optional() }),
   'thread.get': z.strictObject({ threadId }),
   'thread.send': z.strictObject({
     threadId,
@@ -59,6 +61,8 @@ export const ipcRequestSchemas = {
   ...usageRequestSchemas,
   // Memory (P2-B3): list, add, edit (supersede) and forget facts, per user or bot scope.
   ...memoryRequestSchemas,
+  // Bots (P2-B1): list, get, create, update and delete (archive when the bot has history).
+  ...botRequestSchemas,
 } as const satisfies Record<IpcChannelName, z.ZodType>;
 
 // Fails to compile if a schema exists for a name that channels.ts does not list.

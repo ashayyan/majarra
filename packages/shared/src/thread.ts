@@ -1,3 +1,4 @@
+import type { Bot, BotDeleteResponse, BotListResponse } from './bot.js';
 import type { EngineDetectResult } from './engine.js';
 import type { ApprovalListPendingResponse } from './approval.js';
 import type {
@@ -21,6 +22,8 @@ export interface ThreadSummary {
   title: string;
   createdAt: string;
   updatedAt: string;
+  /** Set when the thread belongs to a bot (P2-B1); absent for a plain chat. */
+  botId?: string;
 }
 
 export type MessageRole = 'user' | 'assistant' | 'system' | 'tool';
@@ -97,4 +100,9 @@ export interface IpcResponses {
   'memory.add': MemoryAddResponse;
   'memory.update': MemoryUpdateResponse;
   'memory.forget': MemoryForgetResponse;
+  'bot.list': BotListResponse;
+  'bot.get': Bot | null;
+  'bot.create': Bot;
+  'bot.update': Bot;
+  'bot.delete': BotDeleteResponse;
 }

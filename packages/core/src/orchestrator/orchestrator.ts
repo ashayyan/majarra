@@ -12,6 +12,7 @@ import {
 import type { BackgroundScheduler } from '../background/background-queue.js';
 import type { EngineAdapter, EngineTimingMark, HistoryTurn } from '../engines/types.js';
 import { PolicyEngine, type ApprovalChoice, type ApprovalOutcome } from '../policy/policy-engine.js';
+import type { ThreadBotConfig } from '../store/bots.js';
 import { ThreadNotFoundError, type ThreadStore } from '../store/threads.js';
 
 /**
@@ -82,11 +83,17 @@ export interface OrchestratorOptions {
   /** How long an approval waits before it is denied. Default APPROVAL_TIMEOUT_MS (5 min). */
   approvalTimeoutMs?: number;
   /**
-   * The role/system text for a thread (P1.5-B4). Asked once per thread; the answer is kept and
-   * sent byte-identical on every turn and prewarm, so the engine's prompt prefix (and its warm
-   * process) stays the same. Undefined sends none. Bots (P2) will replace this per thread.
+   * The role/system text for a thread (P1.5-B4) that has no bot, or whose bot has no role
+   * prompt. Asked once per thread, like threadConfigFor. Undefined sends none.
    */
   instructionsFor?: (threadId: string) => string | undefined;
+  /**
+   * The bot a thread belongs to (P2-B1): its id, role prompt and model, BotStore.threadConfig.
+   * Asked once per thread; the answer is kept and sent byte-identical on every turn and prewarm,
+   * so the engine's prompt prefix (and its warm process) stays the same until forgetBot or
+   * forgetThread drops it. Undefined: a plain thread, run with botId/model above.
+   */
+  threadConfigFor?: (threadId: string) => ThreadBotConfig | undefined;
   /**
    * Small-model jobs off the critical path (P1.5-B6). Told when each reply starts and ends, so
    * jobs wait while one is in flight, and of each run that ended with `result: completed`.
@@ -105,6 +112,18 @@ export interface StartedRun {
   readonly runId: string;
   /** Settles (never rejects) once the run row has its final status. */
   readonly done: Promise<RunOutcome>;
+}
+
+/** What a thread's turns run with, fixed per thread until forgotten. */
+interface ThreadRunConfig {
+  /** Written to run, message and usage_event rows. */
+  readonly botId: string | null;
+  /** Sent to the engine; absent sends none. */
+  readonly instructions?: string;
+  /** The bot's model, sent to the engine; absent leaves the engine's default. */
+  readonly model?: string;
+  /** Written to run and usage_event rows: the bot's model, else the orchestrator's. */
+  readonly runModel: string | null;
 }
 
 /** Lets abortAll write a run's pending text frame. #drive sets `flush` while it runs. */
@@ -140,8 +159,9 @@ export class Orchestrator {
   readonly #live = new Map<string, LiveRun>();
   readonly #policy: PolicyEngine;
   readonly #instructionsFor: ((threadId: string) => string | undefined) | undefined;
-  /** Thread id → its role text, fixed at first use (see instructionsFor). */
-  readonly #instructions = new Map<string, string | undefined>();
+  readonly #threadConfigFor: OrchestratorOptions['threadConfigFor'];
+  /** Thread id → what its turns run with, fixed at first use until forgotten (see threadConfigFor). */
+  readonly #configs = new Map<string, ThreadRunConfig>();
   readonly #background: BackgroundScheduler | undefined;
   readonly #onRunEnded: OrchestratorOptions['onRunEnded'];
 
@@ -157,6 +177,7 @@ export class Orchestrator {
     this.#frameTimers = options.frameTimers ?? systemFrameTimers;
     this.#newId = options.newId ?? (() => randomUUID());
     this.#instructionsFor = options.instructionsFor;
+    this.#threadConfigFor = options.threadConfigFor;
     this.#background = options.background;
     this.#onRunEnded = options.onRunEnded;
     this.#policy = new PolicyEngine({
@@ -173,8 +194,8 @@ export class Orchestrator {
     for (const run of this.#live.values()) {
       if (run.threadId === input.threadId) throw new ThreadBusyError();
     }
-    // Fix the thread's role text before writing anything: a failing source then writes nothing.
-    this.#instructionsOf(input.threadId);
+    // Fix the thread's config before writing anything: a failing source then writes nothing.
+    const config = this.#configOf(input.threadId);
     const message = this.#threads.send(input);
     const runId = this.#newId();
     const startedAt = this.#monotonicNow();
@@ -182,7 +203,7 @@ export class Orchestrator {
       .prepare(
         "INSERT INTO run (id, thread_id, bot_id, engine, model, status, started_at) VALUES (?, ?, ?, ?, ?, 'running', ?)",
       )
-      .run(runId, input.threadId, this.#botId, this.#engine.id, this.#model, this.#stamp());
+      .run(runId, input.threadId, config.botId, this.#engine.id, config.runModel, this.#stamp());
 
     this.#runStarts.set(runId, startedAt);
     if (this.#runStarts.size > PAINT_WINDOW_RUNS) {
@@ -195,7 +216,7 @@ export class Orchestrator {
     const frame: FrameHook = { flush: () => undefined };
     // Background jobs hold off while this reply is in flight (P1.5-B6).
     const releaseForeground = this.#background?.foreground();
-    const done = this.#drive(runId, input.threadId, input.text, history, controller.signal, startedAt, frame)
+    const done = this.#drive(runId, input.threadId, input.text, history, controller.signal, startedAt, frame, config)
       .finally(() => {
         this.#live.delete(runId);
         this.#policy.endRun(runId);
@@ -209,6 +230,23 @@ export class Orchestrator {
   }
 
   /**
+   * Drop the kept config of every thread of this bot (P2-B1): call after the bot was changed or
+   * deleted. The next turn or prewarm asks threadConfigFor again; a new role prompt or model
+   * changes the engine's config fingerprint, so that turn starts a new process (with recovery).
+   * A turn already running keeps the config it started with.
+   */
+  forgetBot(botId: string): void {
+    for (const [threadId, config] of this.#configs) {
+      if (config.botId === botId) this.#configs.delete(threadId);
+    }
+  }
+
+  /** Drop one thread's kept config; its next turn asks threadConfigFor again. */
+  forgetThread(threadId: string): void {
+    this.#configs.delete(threadId);
+  }
+
+  /**
    * Start the thread's engine process ahead of its next message (P1.5-B4), with the same role
    * text the turn will carry, so that turn reuses it. Sends no prompt and writes no rows. False
    * when the engine has no prewarm or could not warm; throws ThreadNotFoundError for an unknown thread.
@@ -219,9 +257,13 @@ export class Orchestrator {
     }
     const engine = this.#engine;
     if (!engine.prewarm) return false;
-    const instructions = this.#instructionsOf(threadId);
+    const { instructions, model } = this.#configOf(threadId);
     try {
-      return await engine.prewarm({ threadId, ...(instructions !== undefined && { instructions }) });
+      return await engine.prewarm({
+        threadId,
+        ...(instructions !== undefined && { instructions }),
+        ...(model !== undefined && { model }),
+      });
     } catch {
       return false;
     }
@@ -377,9 +419,19 @@ export class Orchestrator {
     }
   }
 
-  #instructionsOf(threadId: string): string | undefined {
-    if (!this.#instructions.has(threadId)) this.#instructions.set(threadId, this.#instructionsFor?.(threadId));
-    return this.#instructions.get(threadId);
+  #configOf(threadId: string): ThreadRunConfig {
+    const cached = this.#configs.get(threadId);
+    if (cached) return cached;
+    const bot = this.#threadConfigFor?.(threadId);
+    const instructions = bot?.instructions ?? this.#instructionsFor?.(threadId);
+    const config: ThreadRunConfig = {
+      botId: bot?.botId ?? this.#botId,
+      ...(instructions !== undefined && { instructions }),
+      ...(bot?.model !== undefined && { model: bot.model }),
+      runModel: bot?.model ?? this.#model,
+    };
+    this.#configs.set(threadId, config);
+    return config;
   }
 
   #stamp(): string {
@@ -406,6 +458,7 @@ export class Orchestrator {
     signal: AbortSignal,
     startedAt: number,
     frameHook: FrameHook,
+    config: ThreadRunConfig,
   ): Promise<RunOutcome> {
     /** Next seq the engine must send. */
     let engineSeq = 0;
@@ -445,7 +498,7 @@ export class Orchestrator {
       frame = [];
       frameChars = 0;
       lastFlushAt = this.#monotonicNow();
-      assistantId = this.#appendAssistant(runId, threadId, assistantId, text);
+      assistantId = this.#appendAssistant(runId, threadId, config.botId, assistantId, text);
       push({ type: 'text_delta', runId, seq: 0, text });
     };
     frameHook.flush = flush;
@@ -493,7 +546,7 @@ export class Orchestrator {
       }
     };
     const onTiming = (mark: EngineTimingMark): void => speed.mark(mark);
-    const instructions = this.#instructionsOf(threadId);
+    const { instructions, model } = config;
     const request = {
       runId,
       threadId,
@@ -502,6 +555,7 @@ export class Orchestrator {
       onToolResult,
       onTiming,
       ...(instructions !== undefined && { instructions }),
+      ...(model !== undefined && { model }),
     };
     const stream = this.#engine.start(request, signal)[Symbol.asyncIterator]();
     try {
@@ -540,9 +594,9 @@ export class Orchestrator {
               .run(
                 this.#newId(),
                 runId,
-                this.#botId,
+                config.botId,
                 this.#engine.id,
-                this.#model,
+                config.runModel,
                 event.inputTokens,
                 event.outputTokens,
                 event.cacheReadTokens ?? 0,
@@ -584,7 +638,7 @@ export class Orchestrator {
     }
   }
 
-  #appendAssistant(runId: string, threadId: string, id: string | null, text: string): string {
+  #appendAssistant(runId: string, threadId: string, botId: string | null, id: string | null, text: string): string {
     if (id) {
       this.#db.prepare('UPDATE message SET text = text || ? WHERE id = ?').run(text, id);
       return id;
@@ -595,7 +649,7 @@ export class Orchestrator {
       .prepare(
         "INSERT INTO message (id, thread_id, run_id, bot_id, role, text, created_at) VALUES (?, ?, ?, ?, 'assistant', ?, ?)",
       )
-      .run(newId, threadId, runId, this.#botId, text, at);
+      .run(newId, threadId, runId, botId, text, at);
     this.#db.prepare('UPDATE thread SET updated_at = ? WHERE id = ?').run(at, threadId);
     return newId;
   }

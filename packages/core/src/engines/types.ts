@@ -35,6 +35,11 @@ export interface EngineRunRequest {
    */
   readonly instructions?: string;
   /**
+   * Model for this turn (a bot's, P2-B1), in place of the adapter's default. Part of the config
+   * fingerprint like instructions: a different value starts a fresh session.
+   */
+  readonly model?: string;
+  /**
    * Called when a tool the run announced has finished running (Claude reports this as a
    * tool_result). Core-only: it never becomes an engine event, so the renderer stream is unchanged.
    */
@@ -55,6 +60,8 @@ export interface EngineWarmRequest {
   readonly threadId: string;
   /** Same meaning as EngineRunRequest.instructions; pass the exact same text the turn will. */
   readonly instructions?: string;
+  /** Same meaning as EngineRunRequest.model. */
+  readonly model?: string;
 }
 
 /**

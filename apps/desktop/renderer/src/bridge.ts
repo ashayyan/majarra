@@ -34,6 +34,11 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'memory.add',
   'memory.update',
   'memory.forget',
+  'bot.list',
+  'bot.get',
+  'bot.create',
+  'bot.update',
+  'bot.delete',
 ] as const);
 
 /** Mirrors SECRET_LABEL_PATTERN and MAX_SECRET_VALUE_BYTES in packages/shared/src/secret.ts. */
@@ -118,6 +123,56 @@ export interface BridgeRequests {
   'memory.update': { id: string; text: string };
   /** Privacy: delete the fact and its earlier versions. Resolves { forgotten }. */
   'memory.forget': { id: string };
+  /** Live bots, oldest first (P2-B1). Resolves { bots: BotSummary[] }, checked with listBots. */
+  'bot.list': Record<string, never>;
+  /** One live bot, or null. */
+  'bot.get': { botId: string };
+  /**
+   * A new bot. Resolves the stored bot, or the errors BOT_LIMIT (MAX_BOTS live bots already) and
+   * BOT_NAME_TAKEN (same name ignoring case).
+   */
+  'bot.create': BotFields & { name: string; avatar: BotAvatar };
+  /** Change at least one field. Same errors as bot.create, and NOT_FOUND. */
+  'bot.update': BotFields & { botId: string; name?: string; avatar?: BotAvatar };
+  /** Resolves { deleted: true, archived } (archived: the bot had threads or runs, kept as history). */
+  'bot.delete': { botId: string };
+}
+
+/** Mirrors packages/shared/src/bot.ts (P2-B1). */
+export const MAX_BOTS = 8;
+export const BOT_NAME_MAX = 40;
+export const BOT_ROLE_PROMPT_MAX = 4000;
+export const BOT_AVATARS = Object.freeze(['sky', 'oasis', 'rose', 'gold', 'ember'] as const);
+export const APPROVAL_LEVELS = Object.freeze(['ask_always', 'ask_risky', 'just_do_it'] as const);
+export const BOT_TONES = Object.freeze(['fusha', 'khaleeji', 'brief'] as const);
+export type BotAvatar = (typeof BOT_AVATARS)[number];
+export type ApprovalLevel = (typeof APPROVAL_LEVELS)[number];
+export type BotTone = (typeof BOT_TONES)[number];
+
+/** The optional fields of bot.create and bot.update. */
+export interface BotFields {
+  rolePrompt?: string;
+  /** Only 'claude' can be picked today; stored bots may say 'codex' later (P3). */
+  engine?: 'claude';
+  model?: string | null;
+  approvalLevel?: ApprovalLevel;
+  budgetDaily?: number | null;
+  tone?: BotTone | null;
+}
+
+/** Same shape as Bot in @majarra/shared. Names are user data: shown as is, never translated. */
+export interface BotSummary {
+  id: string;
+  name: string;
+  avatar: BotAvatar;
+  rolePrompt: string;
+  engine: 'claude' | 'codex';
+  model: string | null;
+  approvalLevel: ApprovalLevel;
+  budgetDaily: number | null;
+  tone: BotTone | null;
+  createdAt: string;
+  updatedAt: string;
 }
 
 /** Same shape as PendingApproval in @majarra/shared: the approval_request fields a card shows. */
@@ -165,6 +220,8 @@ export interface ThreadSummary {
   title: string;
   createdAt: string;
   updatedAt: string;
+  /** Set when the thread belongs to a bot (P2-B1). */
+  botId?: string;
 }
 
 /** Same limit as THREAD_TITLE_MAX in @majarra/shared (thread-updated.ts). */
@@ -310,4 +367,44 @@ export async function saveLocale(bridge: MajarraBridge, locale: Locale): Promise
  */
 export async function initialLocale(bridge: MajarraBridge | null): Promise<Locale> {
   return (bridge ? await readLocale(bridge) : null) ?? 'ar';
+}
+
+const oneOf = <T extends string>(list: readonly T[], v: unknown): v is T =>
+  typeof v === 'string' && (list as readonly string[]).includes(v);
+const isNullableUsd = (v: unknown): v is number | null => v === null || isUsd(v);
+
+/** Check one bot from main (bot.get, bot.create, bot.update, an entry of bot.list). Off-shape: null. */
+export function readBot(raw: unknown): BotSummary | null {
+  if (!isRecord(raw)) return null;
+  const { id, name, avatar, rolePrompt, engine, model, approvalLevel, budgetDaily, tone, createdAt, updatedAt } = raw;
+  if (typeof id !== 'string' || id === '') return null;
+  if (typeof name !== 'string' || name === '' || name.length > BOT_NAME_MAX) return null;
+  if (!oneOf(BOT_AVATARS, avatar) || !oneOf(APPROVAL_LEVELS, approvalLevel)) return null;
+  if (typeof rolePrompt !== 'string' || rolePrompt.length > BOT_ROLE_PROMPT_MAX) return null;
+  if (engine !== 'claude' && engine !== 'codex') return null;
+  if (model !== null && typeof model !== 'string') return null;
+  if (!isNullableUsd(budgetDaily) || (tone !== null && !oneOf(BOT_TONES, tone))) return null;
+  if (typeof createdAt !== 'string' || typeof updatedAt !== 'string') return null;
+  return { id, name, avatar, rolePrompt, engine, model, approvalLevel, budgetDaily, tone, createdAt, updatedAt };
+}
+
+export type BotListResult = { ok: true; bots: BotSummary[] } | { ok: false; code: string };
+
+/** Read bot.list (P2-B1). Never throws; codes as listThreads (main's, or UNAVAILABLE / BAD_RESPONSE). */
+export async function listBots(bridge: MajarraBridge): Promise<BotListResult> {
+  let answer: unknown;
+  try {
+    answer = await bridge.invoke('bot.list', {});
+  } catch {
+    return { ok: false, code: 'UNAVAILABLE' };
+  }
+  if (!isRecord(answer) || typeof answer.ok !== 'boolean') return { ok: false, code: 'BAD_RESPONSE' };
+  if (!answer.ok) {
+    const code = isRecord(answer.error) && typeof answer.error.code === 'string' ? answer.error.code : 'BAD_RESPONSE';
+    return { ok: false, code };
+  }
+  if (!isRecord(answer.data) || !Array.isArray(answer.data.bots)) return { ok: false, code: 'BAD_RESPONSE' };
+  const bots = answer.data.bots.map(readBot);
+  if (bots.some((b) => b === null)) return { ok: false, code: 'BAD_RESPONSE' };
+  return { ok: true, bots: bots as BotSummary[] };
 }

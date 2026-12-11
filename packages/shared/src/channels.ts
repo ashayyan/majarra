@@ -28,6 +28,11 @@ export const IPC_CHANNEL_NAMES = Object.freeze([
   'memory.add',
   'memory.update',
   'memory.forget',
+  'bot.list',
+  'bot.get',
+  'bot.create',
+  'bot.update',
+  'bot.delete',
 ] as const);
 
 export type IpcChannelName = (typeof IPC_CHANNEL_NAMES)[number];

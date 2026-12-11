@@ -1,8 +1,15 @@
 import {
+  APPROVAL_LEVELS,
+  BOT_AVATARS,
+  BOT_NAME_MAX,
+  BOT_ROLE_PROMPT_MAX,
+  BOT_TONES,
   BRIDGE_CHANNELS,
+  MAX_BOTS,
   MAX_SECRET_VALUE_BYTES,
   MEMORY_TEXT_MAX,
   SECRET_LABEL_PATTERN,
+  type BotSummary,
   type BridgeChannel,
   type MajarraBridge,
   type MemoryFact,
@@ -11,7 +18,7 @@ import {
 } from './bridge';
 import type { EngineDetectResult } from './engines/detect';
 import type { Locale } from './i18n/locales';
-import { planetColorFor, type BotView, type GalaxyView, type RoomView } from './galaxy/model';
+import type { BotView, GalaxyView, RoomView } from './galaxy/model';
 
 /** Sample data for tests and the plain Vite dev page. Mixed Arabic and English titles on purpose. */
 export const SAMPLE_THREADS: readonly ThreadSummary[] = Object.freeze([
@@ -34,6 +41,52 @@ export const SAMPLE_THREADS: readonly ThreadSummary[] = Object.freeze([
     updatedAt: '2026-12-10T06:10:00.000Z',
   },
 ]);
+
+/**
+ * The dev galaxy's bots (P2-B1), as bot.list answers them: the starter team (P2-B6) with mixed
+ * Arabic and English names, in brand planet order. SAMPLE_GALAXY draws the same bots.
+ */
+export const SAMPLE_BOTS: readonly BotSummary[] = Object.freeze([
+  {
+    id: '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1a01',
+    name: 'General',
+    avatar: 'sky',
+    rolePrompt: "You are General, the person's all-round assistant in Majarra.",
+    engine: 'claude',
+    model: null,
+    approvalLevel: 'ask_risky',
+    budgetDaily: null,
+    tone: null,
+    createdAt: '2026-12-08T09:00:00.000Z',
+    updatedAt: '2026-12-08T09:00:00.000Z',
+  },
+  {
+    id: '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1a02',
+    name: 'الباحث',
+    avatar: 'oasis',
+    rolePrompt: 'أنت «الباحث». ابحث عن المعلومات وتحقّق منها ولخّصها.',
+    engine: 'claude',
+    model: null,
+    approvalLevel: 'ask_risky',
+    budgetDaily: 2,
+    tone: 'khaleeji',
+    createdAt: '2026-12-08T09:00:01.000Z',
+    updatedAt: '2026-12-08T09:00:01.000Z',
+  },
+  {
+    id: '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1a03',
+    name: 'Computer operator',
+    avatar: 'rose',
+    rolePrompt: "You are Computer operator. You carry out tasks on the person's computer step by step.",
+    engine: 'claude',
+    model: null,
+    approvalLevel: 'ask_always',
+    budgetDaily: null,
+    tone: null,
+    createdAt: '2026-12-08T09:00:02.000Z',
+    updatedAt: '2026-12-08T09:00:02.000Z',
+  },
+] satisfies BotSummary[]);
 
 /** The FakeEngine's plain reply, split the way it streams it (two text deltas). */
 export const SAMPLE_REPLY: readonly string[] = Object.freeze(['أهلًا! أنا محرك تجريبي، ', 'وهذا ردّ قصير.']);
@@ -231,6 +284,7 @@ interface StoredMessage {
 export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   // Own copies: a rename or a new reply must never change the caller's (shared, sample) objects.
   const threads: ThreadSummary[] = (options.threads ?? []).map((t) => ({ ...t }));
+  const bots: BotSummary[] = SAMPLE_BOTS.map((b) => ({ ...b }));
   const stored = new Map<string, StoredMessage[]>();
   for (const [threadId, list] of Object.entries(options.messages ?? {})) {
     stored.set(
@@ -386,6 +440,58 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     return fact;
   };
   const notFound = { ok: false, error: { code: 'NOT_FOUND', message: 'Not found' } };
+  // Bots (P2-B1): the same rules as the shared schemas and BotStore, enough for the dev page.
+  const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:\-[\]]{0,99}$/;
+  const BOT_FIELDS = ['name', 'avatar', 'rolePrompt', 'engine', 'model', 'approvalLevel', 'budgetDaily', 'tone'];
+  const inList = (list: readonly string[], v: unknown) => typeof v === 'string' && list.includes(v);
+  const nameKey = (n: string) => n.trim().normalize('NFC').toLowerCase();
+  /** The checked fields of a bot.create / bot.update payload, or null when one is off. */
+  function botFields(p: Record<string, unknown>): Partial<BotSummary> | null {
+    const out: Partial<BotSummary> = {};
+    if ('name' in p) {
+      const name = typeof p.name === 'string' ? p.name.trim() : '';
+      if (name === '' || name.length > BOT_NAME_MAX) return null;
+      out.name = name;
+    }
+    if ('avatar' in p) {
+      if (!inList(BOT_AVATARS, p.avatar)) return null;
+      out.avatar = p.avatar as BotSummary['avatar'];
+    }
+    if ('rolePrompt' in p) {
+      if (typeof p.rolePrompt !== 'string' || p.rolePrompt.length > BOT_ROLE_PROMPT_MAX) return null;
+      out.rolePrompt = p.rolePrompt;
+    }
+    if ('engine' in p && p.engine !== 'claude') return null;
+    if ('model' in p) {
+      if (p.model !== null && !(typeof p.model === 'string' && MODEL_ID.test(p.model))) return null;
+      out.model = p.model as string | null;
+    }
+    if ('approvalLevel' in p) {
+      if (!inList(APPROVAL_LEVELS, p.approvalLevel)) return null;
+      out.approvalLevel = p.approvalLevel as BotSummary['approvalLevel'];
+    }
+    if ('budgetDaily' in p) {
+      const b = p.budgetDaily;
+      if (b !== null && !(typeof b === 'number' && Number.isFinite(b) && b >= 0 && b <= 1000)) return null;
+      out.budgetDaily = b as number | null;
+    }
+    if ('tone' in p) {
+      if (p.tone !== null && !inList(BOT_TONES, p.tone)) return null;
+      out.tone = p.tone as BotSummary['tone'];
+    }
+    return out;
+  }
+  const botPayload = (payload: unknown, required: readonly string[]): Record<string, unknown> | null => {
+    if (payload === null || typeof payload !== 'object') return null;
+    const p = payload as Record<string, unknown>;
+    const allowed = new Set([...required, ...BOT_FIELDS]);
+    if (!Object.keys(p).every((k) => allowed.has(k)) || !required.every((k) => k in p)) return null;
+    if ('botId' in p && !(typeof p.botId === 'string' && UUID.test(p.botId))) return null;
+    return p;
+  };
+  const nameTaken = (name: string, except: string | null) =>
+    bots.some((b) => b.id !== except && nameKey(b.name) === nameKey(name));
+  const botError = (code: string) => ({ ok: false, error: { code, message: 'Request failed' } });
 
   const painted = new Set<string>();
   const invoke = async (channel: BridgeChannel, payload: unknown) => {
@@ -407,7 +513,9 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         return { ok: true, data: threads.map((t) => ({ ...t })) };
       case 'thread.create': {
         const at = now();
-        const thread = { id: crypto.randomUUID(), title: (payload as { title: string }).title, createdAt: at, updatedAt: at };
+        const { title, botId } = payload as { title: string; botId?: string };
+        if (botId !== undefined && !bots.some((b) => b.id === botId)) return botError('NOT_FOUND');
+        const thread = { id: crypto.randomUUID(), title, createdAt: at, updatedAt: at, ...(botId !== undefined && { botId }) };
         threads.push(thread);
         return { ok: true, data: { ...thread } };
       }
@@ -585,6 +693,58 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         memory.splice(0, memory.length, ...memory.filter((f) => !doomed.has(f.id)));
         return { ok: true, data: { forgotten: memory.length < before } };
       }
+      case 'bot.list':
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        return { ok: true, data: { bots: bots.map((b) => ({ ...b })) } };
+      case 'bot.get': {
+        const p = botPayload(payload, ['botId']);
+        if (!p || Object.keys(p).length !== 1) return badSecret(channel);
+        const bot = bots.find((b) => b.id === p.botId);
+        return { ok: true, data: bot ? { ...bot } : null };
+      }
+      case 'bot.create': {
+        const p = botPayload(payload, ['name', 'avatar']);
+        const fields = p && !('botId' in p) ? botFields(p) : null;
+        if (!fields?.name || !fields.avatar) return badSecret(channel);
+        if (bots.length >= MAX_BOTS) return botError('BOT_LIMIT');
+        if (nameTaken(fields.name, null)) return botError('BOT_NAME_TAKEN');
+        const at = now();
+        const bot: BotSummary = {
+          id: crypto.randomUUID(),
+          name: fields.name,
+          avatar: fields.avatar,
+          rolePrompt: fields.rolePrompt ?? '',
+          engine: 'claude',
+          model: fields.model ?? null,
+          approvalLevel: fields.approvalLevel ?? 'ask_risky',
+          budgetDaily: fields.budgetDaily ?? null,
+          tone: fields.tone ?? null,
+          createdAt: at,
+          updatedAt: at,
+        };
+        bots.push(bot);
+        return { ok: true, data: { ...bot } };
+      }
+      case 'bot.update': {
+        const p = botPayload(payload, ['botId']);
+        const fields = p ? botFields(p) : null;
+        if (!p || !fields || Object.keys(p).length < 2) return badSecret(channel);
+        const index = bots.findIndex((b) => b.id === p.botId);
+        const current = bots[index];
+        if (!current) return botError('NOT_FOUND');
+        if (fields.name !== undefined && nameTaken(fields.name, current.id)) return botError('BOT_NAME_TAKEN');
+        const next = { ...current, ...fields, updatedAt: now() };
+        bots[index] = next;
+        return { ok: true, data: { ...next } };
+      }
+      case 'bot.delete': {
+        const p = botPayload(payload, ['botId']);
+        if (!p || Object.keys(p).length !== 1) return badSecret(channel);
+        const index = bots.findIndex((b) => b.id === p.botId);
+        if (index < 0) return botError('NOT_FOUND');
+        const [gone] = bots.splice(index, 1);
+        return { ok: true, data: { deleted: true, archived: threads.some((t) => t.botId === gone?.id) } };
+      }
     }
   };
 
@@ -638,18 +798,25 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
 }
 
 /**
- * Sample galaxy for the plain Vite dev page and tests (UX-1). Bots and rooms have no backend
- * until Phase 2, so this lives beside the mock bridge, not behind a channel. Names are user
+ * Sample galaxy for the plain Vite dev page and tests (UX-1). Its bots are SAMPLE_BOTS, which
+ * the mock's bot.list answers too (P2-B1); rooms have no channel until P2-B2. Names are user
  * data and mixed Arabic/English on purpose, like the threads above.
  */
 export const SAMPLE_GALAXY: GalaxyView = Object.freeze({
-  bots: Object.freeze([
-    { id: 'bot-general', name: 'General', color: planetColorFor(0), state: 'idle' },
-    { id: 'bot-researcher', name: 'الباحث', color: planetColorFor(1), state: 'thinking' },
-    { id: 'bot-operator', name: 'Computer operator', color: planetColorFor(2), state: 'waiting' },
-  ] satisfies BotView[]),
+  bots: Object.freeze(
+    SAMPLE_BOTS.map((b, i): BotView => ({
+      id: b.id,
+      name: b.name,
+      color: b.avatar,
+      state: (['idle', 'thinking', 'waiting'] as const)[i] ?? 'idle',
+    })),
+  ),
   rooms: Object.freeze([
-    { id: 'room-launch', name: 'غرفة الإطلاق', botIds: ['bot-researcher', 'bot-operator', 'bot-general'] },
+    {
+      id: 'room-launch',
+      name: 'غرفة الإطلاق',
+      botIds: [SAMPLE_BOTS[1], SAMPLE_BOTS[2], SAMPLE_BOTS[0]].flatMap((b) => (b ? [b.id] : [])),
+    },
   ] satisfies RoomView[]),
   today: Object.freeze({
     tokens: SAMPLE_USAGE_TODAY.tokens,

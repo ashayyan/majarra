@@ -1,5 +1,7 @@
 import {
   IPC_CHANNELS,
+  MAX_BOTS,
+  type BotErrorCode,
   parseIpcRequest,
   type IpcChannel,
   type IpcIssue,
@@ -19,6 +21,7 @@ export type IpcResponseErrorCode =
   | 'NOT_FOUND'
   | 'BUSY'
   | 'SECRET_STORE_UNAVAILABLE'
+  | BotErrorCode
   | 'INTERNAL';
 
 export type IpcResponse =
@@ -50,6 +53,19 @@ export class SecretUnavailableError extends Error {
     this.name = 'SecretUnavailableError';
   }
 }
+
+/** Thrown by bot.* handlers for a broken team rule (P2-B1): too many bots, or a name in use. */
+export class BotRuleError extends Error {
+  constructor(readonly code: BotErrorCode) {
+    super(code);
+    this.name = 'BotRuleError';
+  }
+}
+
+const BOT_RULE_MESSAGES: Record<BotErrorCode, string> = {
+  BOT_LIMIT: `A team has at most ${MAX_BOTS} bots`,
+  BOT_NAME_TAKEN: 'Another bot already has that name',
+};
 
 /** Thrown by stub handlers whose feature has not landed yet. */
 export class NotImplementedError extends Error {
@@ -90,6 +106,9 @@ export function createIpcDispatcher(handlers: IpcHandlers, options: DispatcherOp
       }
       if (error instanceof BusyError) {
         return { ok: false, error: { code: 'BUSY', message: 'A reply is still running' } };
+      }
+      if (error instanceof BotRuleError) {
+        return { ok: false, error: { code: error.code, message: BOT_RULE_MESSAGES[error.code] } };
       }
       if (error instanceof SecretUnavailableError) {
         return {

@@ -1,0 +1,134 @@
+import { z } from 'zod';
+
+/**
+ * Bots (P2-B1, PLAN §3): a name, a planet avatar, a role prompt, an engine and model, an approval
+ * level, a daily budget and a tone. Up to MAX_BOTS live bots (PLAN §2 v1 limits).
+ */
+
+/** v1 limit (PLAN §2): live bots; archived ones do not count. */
+export const MAX_BOTS = 8;
+export const BOT_NAME_MAX = 40;
+export const BOT_ROLE_PROMPT_MAX = 4000;
+/** Highest daily budget a bot may have, in US dollars. */
+export const BOT_BUDGET_MAX_USD = 1000;
+const BOT_MODEL_MAX = 100;
+
+/** Planet colours of the sprite kit, in brand order (BRAND.md §3, renderer sprites/art.ts). */
+export const BOT_AVATARS = Object.freeze(['sky', 'oasis', 'rose', 'gold', 'ember'] as const);
+/** Engines a stored bot may name. Codex is listed for P3; new bots can pick AVAILABLE_BOT_ENGINES only. */
+export const BOT_ENGINES = Object.freeze(['claude', 'codex'] as const);
+export const AVAILABLE_BOT_ENGINES = Object.freeze(['claude'] as const);
+/** PLAN §3: Ask every time / Ask for risky / Just do it (the bot table's CHECK). */
+export const APPROVAL_LEVELS = Object.freeze(['ask_always', 'ask_risky', 'just_do_it'] as const);
+/** PLAN §5 per-bot tone override: فصحى / خليجي / مختصر. Null keeps the app default. */
+export const BOT_TONES = Object.freeze(['fusha', 'khaleeji', 'brief'] as const);
+
+export type BotAvatar = (typeof BOT_AVATARS)[number];
+export type BotEngine = (typeof BOT_ENGINES)[number];
+export type ApprovalLevel = (typeof APPROVAL_LEVELS)[number];
+export type BotTone = (typeof BOT_TONES)[number];
+
+/** Same rule as the Claude argv builder: never starts with '-', so it cannot pose as a flag. */
+const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:\-[\]]*$/;
+
+export function isBotModelId(value: unknown): value is string {
+  return typeof value === 'string' && value.length <= BOT_MODEL_MAX && MODEL_ID.test(value);
+}
+
+/** C0/C1 controls and the bidi embedding, override and isolate marks, which can disguise a name. */
+// eslint-disable-next-line no-control-regex
+const UNSAFE_NAME_CHARS = /[\u0000-\u001f\u007f-\u009f‪-‮⁦-⁩]/;
+
+export const botNameSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(BOT_NAME_MAX)
+  .refine((n) => !UNSAFE_NAME_CHARS.test(n), { message: 'Name has control characters' });
+
+const fields = {
+  avatar: z.enum(BOT_AVATARS),
+  rolePrompt: z.string().max(BOT_ROLE_PROMPT_MAX),
+  model: z.string().max(BOT_MODEL_MAX).regex(MODEL_ID).nullable(),
+  approvalLevel: z.enum(APPROVAL_LEVELS),
+  budgetDaily: z.number().finite().min(0).max(BOT_BUDGET_MAX_USD).nullable(),
+  tone: z.enum(BOT_TONES).nullable(),
+};
+
+/** What a new bot may set. Omitted: empty role prompt, Claude, CLI default model, ask_risky, no budget, default tone. */
+export const botCreateSchema = z.strictObject({
+  name: botNameSchema,
+  avatar: fields.avatar,
+  rolePrompt: fields.rolePrompt.optional(),
+  engine: z.enum(AVAILABLE_BOT_ENGINES).optional(),
+  model: fields.model.optional(),
+  approvalLevel: fields.approvalLevel.optional(),
+  budgetDaily: fields.budgetDaily.optional(),
+  tone: fields.tone.optional(),
+});
+
+const patchFields = {
+  name: botNameSchema.optional(),
+  avatar: fields.avatar.optional(),
+  rolePrompt: fields.rolePrompt.optional(),
+  engine: z.enum(AVAILABLE_BOT_ENGINES).optional(),
+  model: fields.model.optional(),
+  approvalLevel: fields.approvalLevel.optional(),
+  budgetDaily: fields.budgetDaily.optional(),
+  tone: fields.tone.optional(),
+};
+
+const hasAField = (patch: Record<string, unknown>): boolean => Object.keys(patch).some((k) => k !== 'botId');
+
+/** The fields bot.update changes; at least one. */
+export const botPatchSchema = z
+  .strictObject(patchFields)
+  .refine((p) => hasAField(p), { message: 'Nothing to update' });
+
+const botId = z.uuid();
+
+export const botRequestSchemas = {
+  // Live bots, oldest first. No arguments.
+  'bot.list': z.strictObject({}),
+  'bot.get': z.strictObject({ botId }),
+  'bot.create': botCreateSchema,
+  'bot.update': z.strictObject({ botId, ...patchFields }).refine((p) => hasAField(p), { message: 'Nothing to update' }),
+  // A bot with history (threads or runs) is archived, not erased; one without is removed.
+  'bot.delete': z.strictObject({ botId }),
+} as const;
+
+export const botSchema = z.strictObject({
+  id: z.string().min(1).max(128),
+  name: z.string().min(1).max(BOT_NAME_MAX),
+  avatar: fields.avatar,
+  rolePrompt: fields.rolePrompt,
+  engine: z.enum(BOT_ENGINES),
+  model: fields.model,
+  approvalLevel: fields.approvalLevel,
+  budgetDaily: fields.budgetDaily,
+  tone: fields.tone,
+  createdAt: z.string().max(64),
+  updatedAt: z.string().max(64),
+});
+
+export const botResponseSchemas = {
+  'bot.list': z.strictObject({ bots: z.array(botSchema).max(MAX_BOTS) }),
+  'bot.get': botSchema.nullable(),
+  'bot.create': botSchema,
+  'bot.update': botSchema,
+  /** archived: the bot had history, so its row stays (hidden) and its threads keep their messages. */
+  'bot.delete': z.strictObject({ deleted: z.literal(true), archived: z.boolean() }),
+} as const;
+
+export type BotChannel = keyof typeof botRequestSchemas;
+export const BOT_CHANNELS: readonly BotChannel[] = Object.freeze(Object.keys(botRequestSchemas) as BotChannel[]);
+
+export type Bot = z.output<typeof botSchema>;
+export type BotCreateInput = z.output<typeof botCreateSchema>;
+export type BotPatch = z.output<typeof botPatchSchema>;
+export type BotListResponse = z.output<(typeof botResponseSchemas)['bot.list']>;
+export type BotDeleteResponse = z.output<(typeof botResponseSchemas)['bot.delete']>;
+
+/** Error codes the bot.* channels answer with, besides the shared ones (NOT_FOUND, INVALID_PAYLOAD). */
+export const BOT_ERROR_CODES = Object.freeze(['BOT_LIMIT', 'BOT_NAME_TAKEN'] as const);
+export type BotErrorCode = (typeof BOT_ERROR_CODES)[number];

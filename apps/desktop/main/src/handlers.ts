@@ -6,12 +6,15 @@ import {
   ThreadNotFoundError,
   type MemoryFact,
   type MemoryStore,
+  BotStoreError,
+  type BotStore,
   type Orchestrator,
   type SecretStore,
   type ThreadStore,
   type UsageLedger,
 } from '@majarra/core';
 import {
+  botSchema,
   engineDetectSchema,
   isSecretLabel,
   memoryFactSchema,
@@ -19,6 +22,7 @@ import {
   usageDaySchema,
   usageRunSchema,
   usageTodaySchema,
+  type Bot,
   type EngineDetectResult,
   type MemoryFactView,
   type PendingApproval,
@@ -26,6 +30,7 @@ import {
   type UsageRun,
 } from '@majarra/shared';
 import {
+  BotRuleError,
   BusyError,
   NotFoundError,
   NotImplementedError,
@@ -34,7 +39,10 @@ import {
 } from './ipc-router.js';
 import type { LocaleSettings } from './locale.js';
 
-export { BusyError, NotFoundError, NotImplementedError, SecretUnavailableError };
+export { BotRuleError, BusyError, NotFoundError, NotImplementedError, SecretUnavailableError };
+
+/** What the bot.* handlers may use (P2-B1). */
+export type BotsForIpc = Pick<BotStore, 'list' | 'get' | 'create' | 'update' | 'delete'>;
 
 /** What the secret.* handlers may use. No get: values never leave main over IPC (P0-B5). */
 export type SecretsForIpc = Pick<SecretStore, 'put' | 'has' | 'delete' | 'list'>;
@@ -60,6 +68,8 @@ export interface HandlerContext {
   usage?: Pick<UsageLedger, 'today' | 'runs' | 'daily'>;
   /** The memory store (P2-B3). Without it, memory.* answer NOT_IMPLEMENTED. */
   memory?: Pick<MemoryStore, 'list' | 'add' | 'supersede' | 'forget'>;
+  /** Bots (P2-B1). Without it, bot.* answer NOT_IMPLEMENTED. */
+  bots?: BotsForIpc;
 }
 
 /**
@@ -217,6 +227,81 @@ function safeMemoryFact(f: MemoryFact): MemoryFactView[] {
   return parsed.success ? [parsed.data] : [];
 }
 
+/** Only bot fields cross to the renderer, rebuilt one by one; a row of the wrong shape is dropped. */
+function safeBot(b: Bot): Bot[] {
+  const parsed = botSchema.safeParse({
+    id: b.id,
+    name: b.name,
+    avatar: b.avatar,
+    rolePrompt: b.rolePrompt,
+    engine: b.engine,
+    model: b.model,
+    approvalLevel: b.approvalLevel,
+    budgetDaily: b.budgetDaily,
+    tone: b.tone,
+    createdAt: b.createdAt,
+    updatedAt: b.updatedAt,
+  });
+  return parsed.success ? [parsed.data] : [];
+}
+
+function oneBot(b: Bot): Bot {
+  const [bot] = safeBot(b);
+  if (!bot) throw new Error('Bot row has the wrong shape');
+  return bot;
+}
+
+/** Store refusals become IPC codes; BOT_INVALID cannot pass the IPC schema, so it stays INTERNAL. */
+function botCall<T>(fn: () => T): T {
+  try {
+    return fn();
+  } catch (error) {
+    if (error instanceof BotStoreError) {
+      if (error.code === 'BOT_NOT_FOUND') throw new NotFoundError();
+      if (error.code === 'BOT_LIMIT' || error.code === 'BOT_NAME_TAKEN') throw new BotRuleError(error.code);
+    }
+    throw error;
+  }
+}
+
+/**
+ * Bot CRUD (P2-B1). After an update or delete, the orchestrator drops the bot's threads' kept
+ * config, so their next turn runs with the new role prompt and model (a new engine process).
+ */
+function botHandlers(
+  bots: BotsForIpc | undefined,
+  orchestrator: Orchestrator | undefined,
+  notYet: (channel: string) => () => Promise<never>,
+): Pick<IpcHandlers, 'bot.list' | 'bot.get' | 'bot.create' | 'bot.update' | 'bot.delete'> {
+  if (!bots) {
+    return {
+      'bot.list': notYet('bot.list'),
+      'bot.get': notYet('bot.get'),
+      'bot.create': notYet('bot.create'),
+      'bot.update': notYet('bot.update'),
+      'bot.delete': notYet('bot.delete'),
+    };
+  }
+  return {
+    'bot.list': async () => ({ bots: bots.list().flatMap((b) => safeBot(b)) }),
+    'bot.get': async ({ botId }) => {
+      const bot = bots.get(botId);
+      return bot ? oneBot(bot) : null;
+    },
+    'bot.create': async (input) => oneBot(botCall(() => bots.create(input))),
+    'bot.update': async ({ botId, ...patch }) => {
+      const bot = botCall(() => bots.update(botId, patch));
+      orchestrator?.forgetBot(botId);
+      return oneBot(bot);
+    },
+    'bot.delete': async ({ botId }) => {
+      const { archived } = botCall(() => bots.delete(botId));
+      orchestrator?.forgetBot(botId);
+      return { deleted: true, archived };
+    },
+  };
+}
+
 /** Only state and version cross to the renderer, whatever the detector returned. */
 function safeDetectResult(raw: EngineDetectResult): EngineDetectResult {
   const parsed = engineDetectSchema.safeParse({ state: raw.state, version: raw.version });
@@ -279,6 +364,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   const secret = secretHandlers(ctx.secrets, notYet);
   const usage = usageHandlers(ctx.usage, notYet);
   const memory = memoryHandlers(ctx.memory, notYet);
+  const bot = botHandlers(ctx.bots, ctx.orchestrator, notYet);
 
   const threads = ctx.threads;
   if (!threads) {
@@ -286,6 +372,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       ...secret,
       ...usage,
       ...memory,
+      ...bot,
       'app.ping': ping,
       'engine.detect': detect,
       'settings.getLocale': getLocale,
@@ -346,12 +433,13 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     ...secret,
     ...usage,
     ...memory,
+    ...bot,
     'app.ping': ping,
     'engine.detect': detect,
     'settings.getLocale': getLocale,
     'settings.setLocale': setLocale,
     'thread.list': async () => threads.list(),
-    'thread.create': async ({ title }) => threads.create({ title }),
+    'thread.create': async ({ title, botId }) => botCall(() => threads.create({ title, botId })),
     'thread.get': async ({ threadId }) => threads.get(threadId),
     'thread.send': async ({ threadId, text }) => {
       try {

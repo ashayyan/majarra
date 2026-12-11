@@ -181,6 +181,31 @@ describe('ClaudeAdapter cache-stable prefix (P1.5-B4)', () => {
   });
 });
 
+describe('ClaudeAdapter model per turn (P2-B1)', () => {
+  const modelOf = (argv: readonly string[]): string | undefined => argv[argv.indexOf('--model') + 1];
+
+  it("a turn's model (a bot's) replaces the adapter default in argv; changing it starts a new process", async () => {
+    const engine = make({ model: 'opus' });
+    const one = echoOf(await turn(engine, 't1', 'echo one'));
+    const two = echoOf(await turn(engine, 't2', 'echo two', { model: 'haiku' }));
+    const same = echoOf(await turn(engine, 't2', 'echo three', { model: 'haiku' }));
+    const three = echoOf(await turn(engine, 't2', 'echo four', { model: 'sonnet' }));
+    expect(same.pid).toBe(two.pid);
+    expect(three.pid).not.toBe(two.pid);
+    const byPid = new Map(spawns().map((s) => [s.pid, modelOf(s.argv)]));
+    expect([byPid.get(one.pid), byPid.get(two.pid), byPid.get(three.pid)]).toEqual(['opus', 'haiku', 'sonnet']);
+  });
+
+  it('prewarm with the same model is reused by the turn', async () => {
+    const engine = make();
+    await engine.prewarm({ threadId: 't1', instructions: ROLE, model: 'haiku' });
+    const [warm] = await waitSpawns(1);
+    expect(modelOf(warm?.argv ?? [])).toBe('haiku');
+    const one = echoOf(await turn(engine, 't1', 'echo one', { instructions: ROLE, model: 'haiku' }));
+    expect(one.pid).toBe(warm?.pid);
+  });
+});
+
 describe('ClaudeAdapter.prewarm (P1.5-B4)', () => {
   it('spawns the thread\'s process and never writes to its stdin', async () => {
     const engine = make();

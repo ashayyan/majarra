@@ -1,0 +1,161 @@
+import { describe, expect, it } from 'vitest';
+import {
+  APPROVAL_LEVELS,
+  BOT_AVATARS,
+  BOT_BUDGET_MAX_USD,
+  BOT_CHANNELS,
+  BOT_ENGINES,
+  BOT_NAME_MAX,
+  BOT_ROLE_PROMPT_MAX,
+  BOT_TONES,
+  MAX_BOTS,
+  botCreateSchema,
+  botResponseSchemas,
+  botSchema,
+  isBotModelId,
+} from '../src/bot.js';
+import { IPC_CHANNEL_NAMES } from '../src/channels.js';
+import { parseIpcRequest } from '../src/ipc.js';
+
+/** P2-B1: bot CRUD over IPC. Requests and responses are strict; nothing extra crosses. */
+const BOT_ID = '6f1c2a4e-8b3d-4c5e-9f7a-1b2c3d4e5f60';
+
+const bot = {
+  id: BOT_ID,
+  name: 'الباحث',
+  avatar: 'oasis',
+  rolePrompt: 'You research.',
+  engine: 'claude',
+  model: null,
+  approvalLevel: 'ask_risky',
+  budgetDaily: 2,
+  tone: null,
+  createdAt: '2026-12-11T08:00:00.000Z',
+  updatedAt: '2026-12-11T08:00:00.000Z',
+};
+
+const ok = (channel: string, payload: unknown) => parseIpcRequest(channel, payload).ok;
+
+describe('bot.* channels (P2-B1)', () => {
+  it('are allowlisted', () => {
+    expect([...BOT_CHANNELS].sort()).toEqual(['bot.create', 'bot.delete', 'bot.get', 'bot.list', 'bot.update']);
+    for (const c of BOT_CHANNELS) expect(IPC_CHANNEL_NAMES).toContain(c);
+  });
+
+  it('match the sprite kit, the policy levels and PLAN tones', () => {
+    expect(BOT_AVATARS).toEqual(['sky', 'oasis', 'rose', 'gold', 'ember']);
+    expect(APPROVAL_LEVELS).toEqual(['ask_always', 'ask_risky', 'just_do_it']);
+    expect(BOT_ENGINES).toEqual(['claude', 'codex']);
+    expect(BOT_TONES).toEqual(['fusha', 'khaleeji', 'brief']);
+    expect(MAX_BOTS).toBe(8);
+  });
+
+  it('bot.list takes no arguments; bot.get and bot.delete a bot id only', () => {
+    expect(ok('bot.list', {})).toBe(true);
+    expect(ok('bot.list', { all: true })).toBe(false);
+    for (const c of ['bot.get', 'bot.delete']) {
+      expect(ok(c, { botId: BOT_ID })).toBe(true);
+      expect(ok(c, { botId: 'bot-general' })).toBe(false);
+      expect(ok(c, { botId: BOT_ID, hard: true })).toBe(false);
+      expect(ok(c, {})).toBe(false);
+    }
+  });
+
+  it('bot.create needs a name and an avatar; the rest is optional', () => {
+    expect(parseIpcRequest('bot.create', { name: '  General  ', avatar: 'sky' })).toEqual({
+      ok: true,
+      channel: 'bot.create',
+      payload: { name: 'General', avatar: 'sky' },
+    });
+    expect(ok('bot.create', { name: 'General' })).toBe(false);
+    expect(ok('bot.create', { avatar: 'sky' })).toBe(false);
+    expect(
+      ok('bot.create', {
+        name: 'مشغّل الحاسوب',
+        avatar: 'rose',
+        rolePrompt: 'x'.repeat(BOT_ROLE_PROMPT_MAX),
+        engine: 'claude',
+        model: 'claude-sonnet-4-5[1m]',
+        approvalLevel: 'ask_always',
+        budgetDaily: 0,
+        tone: 'khaleeji',
+      }),
+    ).toBe(true);
+    expect(ok('bot.create', { name: 'a', avatar: 'sky', id: BOT_ID })).toBe(false);
+  });
+
+  it('bot names are trimmed, 1 to 40 characters, no control or bidi override characters', () => {
+    const name = (n: string) => ok('bot.create', { name: n, avatar: 'sky' });
+    expect(name('ب'.repeat(BOT_NAME_MAX))).toBe(true);
+    expect(name(`  ${'b'.repeat(BOT_NAME_MAX)}  `)).toBe(true);
+    expect(name('b'.repeat(BOT_NAME_MAX + 1))).toBe(false);
+    expect(name('   ')).toBe(false);
+    expect(name('')).toBe(false);
+    expect(name('a\nb')).toBe(false);
+    expect(name('evil‮gnp.exe')).toBe(false);
+    expect(name('⁧x')).toBe(false);
+    // ZWNJ is ordinary in Arabic-script names.
+    expect(name('می‌خواهم')).toBe(true);
+  });
+
+  it('checks avatar, engine, model, approval level, budget and tone', () => {
+    const base = { name: 'x', avatar: 'sky' };
+    expect(ok('bot.create', { ...base, avatar: 'moon' })).toBe(false);
+    // Codex is in the enum for stored bots but cannot be picked yet.
+    expect(ok('bot.create', { ...base, engine: 'codex' })).toBe(false);
+    expect(ok('bot.create', { ...base, engine: 'gpt' })).toBe(false);
+    expect(ok('bot.create', { ...base, model: '--bare' })).toBe(false);
+    expect(ok('bot.create', { ...base, model: 'a b' })).toBe(false);
+    expect(ok('bot.create', { ...base, model: 'x'.repeat(101) })).toBe(false);
+    expect(ok('bot.create', { ...base, model: null })).toBe(true);
+    expect(ok('bot.create', { ...base, approvalLevel: 'yolo' })).toBe(false);
+    expect(ok('bot.create', { ...base, budgetDaily: -0.01 })).toBe(false);
+    expect(ok('bot.create', { ...base, budgetDaily: BOT_BUDGET_MAX_USD })).toBe(true);
+    expect(ok('bot.create', { ...base, budgetDaily: BOT_BUDGET_MAX_USD + 1 })).toBe(false);
+    expect(ok('bot.create', { ...base, budgetDaily: Number.NaN })).toBe(false);
+    expect(ok('bot.create', { ...base, budgetDaily: null })).toBe(true);
+    expect(ok('bot.create', { ...base, tone: 'shouty' })).toBe(false);
+    expect(ok('bot.create', { ...base, rolePrompt: 'x'.repeat(BOT_ROLE_PROMPT_MAX + 1) })).toBe(false);
+  });
+
+  it('bot.update takes the id and at least one field', () => {
+    expect(ok('bot.update', { botId: BOT_ID, rolePrompt: 'new' })).toBe(true);
+    expect(ok('bot.update', { botId: BOT_ID, name: ' Renamed ' })).toBe(true);
+    expect(ok('bot.update', { botId: BOT_ID })).toBe(false);
+    expect(ok('bot.update', { botId: BOT_ID, name: '' })).toBe(false);
+    expect(ok('bot.update', { botId: BOT_ID, engine: 'codex' })).toBe(false);
+    expect(ok('bot.update', { botId: BOT_ID, createdAt: 'x' })).toBe(false);
+    expect(ok('bot.update', { rolePrompt: 'new' })).toBe(false);
+  });
+
+  it('isBotModelId accepts Claude ids and aliases only', () => {
+    for (const m of ['sonnet', 'opus', 'claude-opus-4-1-20250805', 'claude-sonnet-4-5[1m]']) expect(isBotModelId(m)).toBe(true);
+    for (const m of ['', '-x', 'a/b', 'a b', 'x'.repeat(101)]) expect(isBotModelId(m)).toBe(false);
+  });
+
+  it('botCreateSchema is the same schema bot.create uses', () => {
+    expect(botCreateSchema.safeParse({ name: 'x', avatar: 'sky' }).success).toBe(true);
+  });
+
+  it('responses are strict', () => {
+    expect(botSchema.parse(bot)).toEqual(bot);
+    expect(botSchema.safeParse({ ...bot, roleSecret: 'x' }).success).toBe(false);
+    expect(botSchema.safeParse({ ...bot, engine: 'codex' }).success).toBe(true);
+    expect(botResponseSchemas['bot.list'].parse({ bots: [bot] })).toEqual({ bots: [bot] });
+    expect(botResponseSchemas['bot.list'].safeParse({ bots: Array(MAX_BOTS + 1).fill(bot) }).success).toBe(false);
+    expect(botResponseSchemas['bot.get'].parse(null)).toBeNull();
+    expect(botResponseSchemas['bot.delete'].parse({ deleted: true, archived: true })).toEqual({
+      deleted: true,
+      archived: true,
+    });
+    expect(botResponseSchemas['bot.delete'].safeParse({ deleted: true }).success).toBe(false);
+  });
+});
+
+describe('thread.create with a bot (P2-B1)', () => {
+  it('takes an optional bot id', () => {
+    expect(ok('thread.create', { title: 't', botId: BOT_ID })).toBe(true);
+    expect(ok('thread.create', { title: 't' })).toBe(true);
+    expect(ok('thread.create', { title: 't', botId: 'bot-general' })).toBe(false);
+  });
+});

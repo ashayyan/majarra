@@ -245,7 +245,7 @@ export class ClaudeAdapter implements EngineAdapter {
     this.#options = options;
     this.#clock = options.clock ?? systemClock;
     // Validate the configuration now rather than on the first turn.
-    this.#argv(undefined);
+    this.#argv(undefined, undefined);
   }
 
   detect(): Promise<EngineDetectResult> {
@@ -309,7 +309,7 @@ export class ClaudeAdapter implements EngineAdapter {
   async prewarm(request: EngineWarmRequest): Promise<boolean> {
     if (isShellShim(this.#options.command)) return false;
     const { threadId } = request;
-    const argv = this.#argv(request.instructions);
+    const argv = this.#argv(request.instructions, request.model);
     const fingerprint = JSON.stringify(argv);
     let session = this.#sessions.get(threadId);
     if (session && !session.closed) {
@@ -347,8 +347,10 @@ export class ClaudeAdapter implements EngineAdapter {
     return { ...process.env, ...this.#options.env };
   }
 
-  #argv(instructions: string | undefined): string[] {
-    const { mcpConfig, tools, model, maxBudgetUsd } = this.#options;
+  /** A turn's own model (a bot's, P2-B1) wins over the adapter default. */
+  #argv(instructions: string | undefined, turnModel: string | undefined): string[] {
+    const { mcpConfig, tools, maxBudgetUsd } = this.#options;
+    const model = turnModel ?? this.#options.model;
     return buildClaudeArgs({
       mcpConfig,
       tools,
@@ -539,7 +541,7 @@ export class ClaudeAdapter implements EngineAdapter {
       return;
     }
 
-    const argv = this.#argv(request.instructions);
+    const argv = this.#argv(request.instructions, request.model);
     const fingerprint = JSON.stringify(argv);
     if (existing && (existing.closed || existing.fingerprint !== fingerprint)) {
       this.#close(existing);

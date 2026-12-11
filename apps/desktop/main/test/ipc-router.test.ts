@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { IPC_CHANNELS } from '@majarra/shared';
 import {
+  BotRuleError,
   BusyError,
   NotFoundError,
   NotImplementedError,
@@ -49,10 +50,45 @@ function makeHandlers(): IpcHandlers {
       throw new Error('unused');
     }),
     'memory.forget': vi.fn(async () => ({ forgotten: false })),
+    'bot.list': vi.fn(async () => ({ bots: [] })),
+    'bot.get': vi.fn(async () => null),
+    'bot.create': vi.fn(async () => {
+      throw new BotRuleError('BOT_LIMIT');
+    }),
+    'bot.update': vi.fn(async () => {
+      throw new BotRuleError('BOT_NAME_TAKEN');
+    }),
+    'bot.delete': vi.fn(async () => ({ deleted: true as const, archived: false })),
   };
 }
 
 describe('createIpcDispatcher', () => {
+  it('validates bot.* payloads and answers team rule codes (P2-B1)', async () => {
+    const handlers = makeHandlers();
+    const dispatch = createIpcDispatcher(handlers);
+    await expect(dispatch('bot.create', { name: 'x', avatar: 'sky' })).resolves.toEqual({
+      ok: false,
+      error: { code: 'BOT_LIMIT', message: 'A team has at most 8 bots' },
+    });
+    await expect(dispatch('bot.update', { botId: THREAD, name: 'y' })).resolves.toEqual({
+      ok: false,
+      error: { code: 'BOT_NAME_TAKEN', message: 'Another bot already has that name' },
+    });
+    for (const [channel, payload] of [
+      ['bot.create', { name: 'x', avatar: 'moon' }],
+      ['bot.create', { name: 'x', avatar: 'sky', engine: 'codex' }],
+      ['bot.update', { botId: THREAD }],
+      ['bot.get', { botId: 'bot-general' }],
+      ['bot.delete', { botId: THREAD, force: true }],
+      ['bot.list', { archived: true }],
+    ] as const) {
+      await expect(dispatch(channel, payload)).resolves.toMatchObject({ ok: false, error: { code: 'INVALID_PAYLOAD' } });
+    }
+    expect(handlers['bot.get']).not.toHaveBeenCalled();
+    expect(handlers['bot.delete']).not.toHaveBeenCalled();
+    expect(handlers['bot.list']).not.toHaveBeenCalled();
+  });
+
   it('validates usage.* payloads before the ledger sees them (P1-B5)', async () => {
     const handlers = makeHandlers();
     const dispatch = createIpcDispatcher(handlers);

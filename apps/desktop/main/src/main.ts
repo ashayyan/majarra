@@ -44,7 +44,7 @@ import {
 import { openLocaleSettings } from './locale.js';
 import { createSafeStorageCipher } from './safe-storage-cipher.js';
 import { createStartupLogger, type Logger } from './log.js';
-import { openAppStore, type AppStore } from './store.js';
+import { openAppStore, seedStarterTeam, type AppStore } from './store.js';
 import {
   APP_ORIGIN,
   APP_SCHEME,
@@ -158,6 +158,10 @@ if (!app.requestSingleInstanceLock()) {
       app.exit(1);
       return;
     }
+    // D21: first run follows the Windows display language; the in-app switch is saved.
+    const locale = openLocaleSettings(app.getPath('userData'), () => app.getPreferredSystemLanguages());
+    // P2-B6: a fresh database gets the starter team, named in the UI language. Once, ever.
+    seedStarterTeam(store, locale.get(), log);
     // Shipped builds run the user's own Claude Code (P1-B6b); E2E builds keep the scripted
     // FakeEngine. Either way every approval passes the PolicyEngine inside the orchestrator (P1-B6).
     let bridge: McpBridge | null = null;
@@ -228,6 +232,8 @@ if (!app.requestSingleInstanceLock()) {
       }),
       background,
       onRunEnded: ({ runId }) => usageChanged(runId),
+      // P2-B1: a bot's thread runs with its role prompt and model; bot.update/delete forget it.
+      threadConfigFor: (threadId) => store.bots.threadConfig(threadId),
     });
     // Kill switch (P1-B7): Ctrl+Shift+. stops every run and engine process even when no Majarra
     // window has focus. A chord another app holds is logged; the header button and keymap remain.
@@ -254,8 +260,7 @@ if (!app.requestSingleInstanceLock()) {
           threads: store.threads,
           orchestrator,
           detectEngine: () => detectInstalledClaude(),
-          // D21: first run follows the Windows display language; the in-app switch is saved.
-          locale: openLocaleSettings(app.getPath('userData'), () => app.getPreferredSystemLanguages()),
+          locale,
           // P1.5-Q1: a seeded slow paint path for the CI speed budget; E2E builds only.
           beforePaintReport: __MAJARRA_E2E__ ? createE2ePaintDelay(process.env, log) : undefined,
           // P0-B5: API keys under safeStorage; no channel reads a value back.
@@ -264,6 +269,8 @@ if (!app.requestSingleInstanceLock()) {
           usage: ledger,
           // P2-B3: memory facts for the memory panel; prompts get them with P2-B4.
           memory: new MemoryStore(store.db),
+          // P2-B1: bot CRUD, limit 8.
+          bots: store.bots,
         }),
       ),
       isTrustedSender,

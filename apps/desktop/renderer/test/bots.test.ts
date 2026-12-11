@@ -1,0 +1,89 @@
+import { describe, expect, it } from 'vitest';
+import { BRIDGE_CHANNELS, MAX_BOTS, listBots, readBot, type MajarraBridge } from '../src/bridge';
+import { SAMPLE_BOTS, SAMPLE_GALAXY, createMockBridge } from '../src/mockBridge';
+
+/** P2-B1: bot.* on the bridge mirror and the mock. */
+const answerOf = async (bridge: MajarraBridge, channel: Parameters<MajarraBridge['invoke']>[0], payload: unknown) =>
+  (await bridge.invoke(channel, payload as never)) as { ok: boolean; data?: unknown; error?: { code: string } };
+
+describe('bot channels on the bridge', () => {
+  it('are mirrored', () => {
+    for (const c of ['bot.list', 'bot.get', 'bot.create', 'bot.update', 'bot.delete']) {
+      expect(BRIDGE_CHANNELS).toContain(c);
+    }
+    expect(MAX_BOTS).toBe(8);
+  });
+
+  it('readBot keeps a well-formed bot and drops anything else', () => {
+    const [bot] = SAMPLE_BOTS;
+    expect(readBot(bot)).toEqual(bot);
+    expect(readBot({ ...bot, avatar: 'moon' })).toBeNull();
+    expect(readBot({ ...bot, name: '' })).toBeNull();
+    expect(readBot(null)).toBeNull();
+  });
+
+  it('listBots answers the bots, or a code; never throws', async () => {
+    await expect(listBots(createMockBridge())).resolves.toEqual({ ok: true, bots: [...SAMPLE_BOTS] });
+    await expect(listBots(createMockBridge({ fail: { 'bot.list': 'NOT_IMPLEMENTED' } }))).resolves.toEqual({
+      ok: false,
+      code: 'NOT_IMPLEMENTED',
+    });
+    const throwing: MajarraBridge = { channels: BRIDGE_CHANNELS, invoke: () => Promise.reject(new Error('x')) };
+    await expect(listBots(throwing)).resolves.toEqual({ ok: false, code: 'UNAVAILABLE' });
+    const bad: MajarraBridge = { channels: BRIDGE_CHANNELS, invoke: async () => ({ ok: true, data: { bots: [{}] } }) };
+    await expect(listBots(bad)).resolves.toEqual({ ok: false, code: 'BAD_RESPONSE' });
+  });
+});
+
+describe('mock bot.* (P2-B1)', () => {
+  it('lists the same bots the dev galaxy shows', async () => {
+    const res = await answerOf(createMockBridge(), 'bot.list', {});
+    expect(res).toEqual({ ok: true, data: { bots: SAMPLE_BOTS.map((b) => ({ ...b })) } });
+    expect(SAMPLE_BOTS.map((b) => [b.id, b.name, b.avatar])).toEqual(
+      SAMPLE_GALAXY.bots.map((b) => [b.id, b.name, b.color]),
+    );
+    expect(SAMPLE_BOTS.map((b) => b.name)).toEqual(['General', 'الباحث', 'Computer operator']);
+  });
+
+  it('create, get, update and delete like main, with its error codes', async () => {
+    const bridge = createMockBridge();
+    const created = await answerOf(bridge, 'bot.create', { name: '  Writer ', avatar: 'gold' });
+    expect(created).toMatchObject({ ok: true, data: { name: 'Writer', avatar: 'gold', approvalLevel: 'ask_risky' } });
+    const id = (created.data as { id: string }).id;
+    expect(await answerOf(bridge, 'bot.get', { botId: id })).toMatchObject({ ok: true, data: { name: 'Writer' } });
+    expect(await answerOf(bridge, 'bot.create', { name: 'writer', avatar: 'sky' })).toMatchObject({
+      ok: false,
+      error: { code: 'BOT_NAME_TAKEN' },
+    });
+    expect(await answerOf(bridge, 'bot.update', { botId: id, rolePrompt: 'Write.' })).toMatchObject({
+      ok: true,
+      data: { rolePrompt: 'Write.' },
+    });
+    expect(await answerOf(bridge, 'bot.update', { botId: id })).toMatchObject({ ok: false, error: { code: 'INVALID_PAYLOAD' } });
+    expect(await answerOf(bridge, 'bot.delete', { botId: id })).toEqual({ ok: true, data: { deleted: true, archived: false } });
+    expect(await answerOf(bridge, 'bot.get', { botId: id })).toEqual({ ok: true, data: null });
+    expect(await answerOf(bridge, 'bot.delete', { botId: id })).toMatchObject({ ok: false, error: { code: 'NOT_FOUND' } });
+    expect(await answerOf(bridge, 'bot.create', { name: 'x', avatar: 'moon' })).toMatchObject({
+      ok: false,
+      error: { code: 'INVALID_PAYLOAD' },
+    });
+  });
+
+  it(`refuses bot ${MAX_BOTS + 1} with BOT_LIMIT`, async () => {
+    const bridge = createMockBridge();
+    for (let i = SAMPLE_BOTS.length; i < MAX_BOTS; i += 1) {
+      expect(await answerOf(bridge, 'bot.create', { name: `b${i}`, avatar: 'sky' })).toMatchObject({ ok: true });
+    }
+    expect(await answerOf(bridge, 'bot.create', { name: 'ninth', avatar: 'sky' })).toMatchObject({
+      ok: false,
+      error: { code: 'BOT_LIMIT' },
+    });
+  });
+
+  it('never changes the shared sample objects', async () => {
+    const bridge = createMockBridge();
+    const [first] = SAMPLE_BOTS;
+    await answerOf(bridge, 'bot.update', { botId: first?.id, name: 'Renamed' });
+    expect(first?.name).toBe('General');
+  });
+});
