@@ -13,6 +13,9 @@ const CARD = { name: 'البوت يستأذنك' };
 const emit = (bridge: MockBridge, event: Record<string, unknown>) =>
   act(() => bridge.emit({ threadId: THREAD.id, event: { runId: 'run-1', ...event } }));
 
+/** Let one animation frame run: streamed text is committed once per frame (P1.5-F1). */
+const nextFrame = () => act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+
 async function waitingOnApproval(options: Parameters<typeof createMockBridge>[0] = {}) {
   const bridge = createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual', ...options });
   render(<ChatView bridge={bridge} threadId={THREAD.id} />);
@@ -108,6 +111,7 @@ describe('ChatView approvals (P1-F2b)', () => {
   it('locks the card as expired when the run goes past the gate without a decision', async () => {
     const { bridge } = await waitingOnApproval();
     emit(bridge, { type: 'text_delta', seq: 2, text: 'لم يُنفَّذ الأمر.' });
+    await nextFrame();
     const card = screen.getByRole('region', CARD);
     expect(card).toHaveAttribute('data-decision', 'expired');
     expect(within(card).getByRole('button', { name: 'ارفض' })).toHaveAttribute('aria-disabled', 'true');

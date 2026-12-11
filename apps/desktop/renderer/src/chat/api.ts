@@ -137,3 +137,11 @@ export async function sendPrompt(
   const r = await call(() => bridge.invoke('thread.send', { threadId, text }));
   return r.ok ? { ok: true } : r;
 }
+
+/**
+ * Tell main a run's first text is on screen (P1.5-F1); main stamps t_first_paint on arrival and
+ * keeps only the first report. Telemetry only: never throws and the answer is not used.
+ */
+export async function reportPaint(bridge: MajarraBridge, runId: string): Promise<void> {
+  await call(() => bridge.invoke('run.reportPaint', { runId }));
+}

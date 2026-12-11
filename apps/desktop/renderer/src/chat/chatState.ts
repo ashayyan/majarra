@@ -84,6 +84,11 @@ export interface ChatState {
   sendError: string | null;
   /** Approval cards in this thread, oldest first. */
   approvals: readonly ApprovalEntry[];
+  /**
+   * The latest run whose text is on screen, streaming or finished; null until a run shows text.
+   * The view reports that run's first paint to main once (P1.5-F1).
+   */
+  textRunId: string | null;
 }
 
 export type ChatAction =
@@ -94,6 +99,8 @@ export type ChatAction =
   | { type: 'submit'; localId: string; text: string }
   | { type: 'sendFailed'; localId: string; code: string }
   | { type: 'event'; event: RunEvent }
+  /** Events gathered over one animation frame, applied in arrival order (P1.5-F1). */
+  | { type: 'events'; events: readonly RunEvent[] }
   | { type: 'deciding'; approvalId: string }
   | { type: 'decided'; approvalId: string; outcome: 'approved' | 'denied' }
   | { type: 'decideFailed'; approvalId: string; code: string };
@@ -108,6 +115,7 @@ export function initialChat(threadId: string | null): ChatState {
     runError: null,
     sendError: null,
     approvals: [],
+    textRunId: null,
   };
 }
 
@@ -128,9 +136,11 @@ function finish(state: ChatState, run: RunState, end: RunEvent, approvals: reado
   const id = run.runId ?? end.runId;
   const messages = run.text ? [...state.messages, { id, role: 'assistant' as const, text: run.text }] : state.messages;
   const settled = passGates(approvals, end.runId);
-  if (end.type === 'error') return { ...state, messages, run: null, notice: null, runError: end.code, approvals: settled };
+  const textRunId = run.text ? id : state.textRunId;
+  if (end.type === 'error')
+    return { ...state, messages, run: null, notice: null, runError: end.code, approvals: settled, textRunId };
   const notice = end.type === 'result' && end.status === 'cancelled' ? 'cancelled' : 'done';
-  return { ...state, messages, run: null, notice, approvals: settled };
+  return { ...state, messages, run: null, notice, approvals: settled, textRunId };
 }
 
 function applyEvent(state: ChatState, event: RunEvent): ChatState {
@@ -157,7 +167,8 @@ function applyEvent(state: ChatState, event: RunEvent): ChatState {
     }
     next = { ...next, nextSeq: next.nextSeq + 1, text: e.type === 'text_delta' ? next.text + e.text : next.text };
   }
-  return { ...state, run: next, approvals };
+  const textRunId = next.text ? runId : state.textRunId;
+  return { ...state, run: next, approvals, textRunId };
 }
 
 function settle(state: ChatState, approvalId: string, change: (a: ApprovalEntry) => ApprovalEntry): ChatState {
@@ -194,6 +205,8 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
       };
     case 'event':
       return applyEvent(state, action.event);
+    case 'events':
+      return action.events.reduce(applyEvent, state);
     case 'deciding':
       return settle(state, action.approvalId, (a) => (a.status === 'pending' ? { ...a, status: 'sending' } : a));
     case 'decided':

@@ -1,7 +1,8 @@
-import { memo, type ReactNode } from 'react';
+import { memo, useMemo, useState, type ReactNode } from 'react';
 import { useT } from '../i18n';
 import { segmentLine } from './bidi';
-import { parseInline, parseMarkdown, type Block, type Inline } from './markdown';
+import { createBlockStream } from './blockStream';
+import { parseInline, type Block, type Inline } from './markdown';
 
 export type MessageRole = 'user' | 'assistant';
 
@@ -125,12 +126,14 @@ const BlockView = memo(function BlockView({ block, index }: { block: Block; inde
 }, sameBlock);
 
 function sameBlock(a: { block: Block; index: number }, b: { block: Block; index: number }) {
-  return a.index === b.index && JSON.stringify(a.block) === JSON.stringify(b.block);
+  return a.index === b.index && (a.block === b.block || JSON.stringify(a.block) === JSON.stringify(b.block));
 }
 
 export function Message({ role, text, streaming = false }: MessageProps) {
   const t = useT();
-  const blocks = parseMarkdown(text);
+  // While streaming, finished blocks are parsed once and only the open last block again (P1.5-F1).
+  const [stream] = useState(createBlockStream);
+  const blocks = useMemo(() => stream.update(text), [stream, text]);
   return (
     <article
       className={`msg msg--${role}`}

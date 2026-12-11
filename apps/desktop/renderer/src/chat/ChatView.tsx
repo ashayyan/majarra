@@ -16,8 +16,17 @@ import { useT, type MessageKey } from '../i18n';
 import { Message } from '../messages/Message';
 import { ApprovalCard } from '../approval/ApprovalCard';
 import { riskClassFor } from '../approval/riskClass';
-import { createThread, decideApproval, getThread, readRunEvent, sendPrompt, type ApprovalDecision } from './api';
-import { chatReducer, initialChat, type ApprovalEntry, type EngineErrorCode } from './chatState';
+import {
+  createThread,
+  decideApproval,
+  getThread,
+  readRunEvent,
+  reportPaint,
+  sendPrompt,
+  type ApprovalDecision,
+} from './api';
+import { chatReducer, initialChat, type ApprovalEntry, type EngineErrorCode, type RunEvent } from './chatState';
+import { afterNextPaint, createFrameBatch } from './frameBatch';
 
 const RUN_ERROR_COPY: Record<EngineErrorCode, MessageKey> = {
   AUTH_REQUIRED: 'runErrAuth',
@@ -64,14 +73,33 @@ export function ChatView({ bridge, threadId, title, onThreadCreated, onActivity,
 
   const live = Boolean(bridge?.onRunEvent);
 
+  // P1.5-F1: deltas wait outside React state and are committed at most once per animation
+  // frame. Any other event (tool call, approval, end of run) commits the waiting deltas and
+  // itself at once, so order holds and nothing but text is held back.
   useEffect(() => {
     if (!bridge?.onRunEvent) return;
-    return bridge.onRunEvent((payload) => {
+    const batch = createFrameBatch<RunEvent>((events) => dispatch({ type: 'events', events }));
+    const off = bridge.onRunEvent((payload) => {
       const read = readRunEvent(payload);
       if (!read || read.threadId !== threadRef.current) return;
-      dispatch({ type: 'event', event: read.event });
+      batch.push(read.event);
+      if (read.event.type !== 'text_delta') batch.flush();
     });
+    return () => {
+      off();
+      batch.dispose();
+    };
   }, [bridge]);
+
+  // Speed telemetry (P1.5-B5): once a run's first text is on screen, tell main after the paint.
+  // Once per run; a run with no text is never reported.
+  const reported = useRef(new Set<string>());
+  const textRunId = state.textRunId;
+  useEffect(() => {
+    if (!bridge || !textRunId || reported.current.has(textRunId)) return;
+    reported.current.add(textRunId);
+    afterNextPaint(() => void reportPaint(bridge, textRunId));
+  }, [bridge, textRunId]);
 
   // A thread this view created already holds everything said in it; loading it again would
   // race the reply that is streaming in.

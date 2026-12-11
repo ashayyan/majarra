@@ -27,6 +27,9 @@ function bridgeWithHistory(): MockBridge {
 const emit = (bridge: MockBridge, event: Record<string, unknown>, threadId = THREAD.id) =>
   act(() => bridge.emit({ threadId, event: { runId: 'run-1', ...event } }));
 
+/** Let one animation frame run: streamed text is committed once per frame (P1.5-F1). */
+const nextFrame = () => act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+
 async function sendFromKeyboard(text = PROMPT) {
   const user = userEvent.setup();
   const box = screen.getByRole('textbox', { name: 'رسالتك' });
@@ -65,6 +68,7 @@ describe('ChatView', () => {
 
     emit(bridge, { type: 'text_delta', seq: 0, text: 'أهلًا! ' });
     emit(bridge, { type: 'text_delta', seq: 1, text: 'أنا محرك تجريبي.' });
+    await nextFrame();
     const streaming = lastArticle();
     expect(streaming).toHaveAttribute('aria-busy', 'true');
     expect(streaming).toHaveTextContent('أهلًا! أنا محرك تجريبي.');
@@ -156,6 +160,7 @@ describe('ChatView', () => {
     const id = onThreadCreated.mock.calls[0]?.[0] as string;
     await waitFor(() => expect(bridge.sent).toEqual([{ threadId: id, text: PROMPT }]));
     emit(bridge, { type: 'text_delta', seq: 0, text: 'هلا' }, id);
+    await nextFrame();
     expect(lastArticle()).toHaveTextContent('هلا');
   });
 

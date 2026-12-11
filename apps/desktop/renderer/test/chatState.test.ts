@@ -94,3 +94,32 @@ describe('chatReducer', () => {
     expect(s.sendError).toBeNull();
   });
 });
+
+describe('chatReducer frame batches (P1.5-F1)', () => {
+  it('applies a batch of events in one step, the same as one by one', () => {
+    const events = [delta(1, 'ب'), delta(0, 'أ'), usage(2), delta(3, 'ج')];
+    const batched = chatReducer(sending(), { type: 'events', events });
+    expect(batched.run?.text).toBe('أبج');
+    expect(batched).toEqual(feed(sending(), ...events));
+  });
+
+  it('names the run whose text is on screen, only once it has text', () => {
+    let s = chatReducer(sending(), { type: 'events', events: [delta(0, ''), usage(1)] });
+    expect(s.textRunId).toBeNull();
+    s = chatReducer(s, { type: 'events', events: [delta(2, 'هلا')] });
+    expect(s.textRunId).toBe(RUN);
+    s = feed(s, done(3));
+    expect(s.textRunId).toBe(RUN);
+  });
+
+  it('names a run that ends in the same batch as its first text', () => {
+    const s = chatReducer(sending(), { type: 'events', events: [delta(0, 'تم'), done(1)] });
+    expect(s.run).toBeNull();
+    expect(s.textRunId).toBe(RUN);
+  });
+
+  it('names no run when it ends without text', () => {
+    const s = chatReducer(sending(), { type: 'events', events: [usage(0), done(1)] });
+    expect(s.textRunId).toBeNull();
+  });
+});
