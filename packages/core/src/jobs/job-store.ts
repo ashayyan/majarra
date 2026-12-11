@@ -1,0 +1,250 @@
+import { randomUUID } from 'node:crypto';
+import type { DatabaseSync } from 'node:sqlite';
+import { RUN_COST_SQL, runCostFrom } from '../ledger/bot-budget.js';
+import { evidenceSchema, jobBlockSchema, type Evidence, type JobBlock, type JobPlan } from '@majarra/shared';
+
+export type JobStatus = 'planning' | 'running' | 'blocked' | 'done' | 'failed' | 'cancelled';
+export type JobItemStatus = 'open' | 'done' | 'failed';
+
+export interface JobItem {
+  readonly position: number;
+  readonly title: string;
+  readonly evidence: Evidence;
+  readonly status: JobItemStatus;
+  readonly attempts: number;
+  readonly lastFailure: string | null;
+  /** What the check found when it passed. */
+  readonly proof: string | null;
+}
+
+export interface Job {
+  readonly id: string;
+  readonly threadId: string;
+  readonly goal: string;
+  readonly status: JobStatus;
+  readonly budgetUsd: number | null;
+  readonly planAttempts: number;
+  readonly block: JobBlock | null;
+  readonly answer: string | null;
+  readonly items: readonly JobItem[];
+  /** USD reported by the job's runs so far (runs that report no money add nothing). */
+  readonly spentUsd: number;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export class JobBusyError extends Error {
+  constructor() {
+    super('This thread already has an unfinished job');
+    this.name = 'JobBusyError';
+  }
+}
+
+interface JobRow {
+  id: string;
+  thread_id: string;
+  goal: string;
+  status: JobStatus;
+  budget_usd: number | null;
+  plan_attempts: number;
+  block_json: string | null;
+  answer: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+interface ItemRow {
+  position: number;
+  title: string;
+  evidence_json: string;
+  status: JobItemStatus;
+  attempts: number;
+  last_failure: string | null;
+  proof_json: string | null;
+}
+
+const parseJson = (text: string): unknown => {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+};
+
+/** Jobs and their checklists (migration 16). Every write stamps updated_at. */
+export class JobStore {
+  readonly #db: DatabaseSync;
+  readonly #now: () => Date;
+  readonly #newId: () => string;
+
+  constructor(db: DatabaseSync, options: { readonly now?: () => Date; readonly newId?: () => string } = {}) {
+    this.#db = db;
+    this.#now = options.now ?? (() => new Date());
+    this.#newId = options.newId ?? randomUUID;
+  }
+
+  #stamp(): string {
+    return this.#now().toISOString();
+  }
+
+  create(input: { readonly threadId: string; readonly goal: string; readonly budgetUsd?: number | null }): Job {
+    const id = this.#newId();
+    const at = this.#stamp();
+    try {
+      this.#db
+        .prepare(
+          `INSERT INTO goal_job (id, thread_id, goal, status, budget_usd, created_at, updated_at)
+           VALUES (?, ?, ?, 'planning', ?, ?, ?)`,
+        )
+        .run(id, input.threadId, input.goal, input.budgetUsd ?? null, at, at);
+    } catch (error) {
+      if (error instanceof Error && /UNIQUE constraint failed: goal_job\.thread_id/.test(error.message)) throw new JobBusyError();
+      throw error;
+    }
+    return this.get(id) as Job;
+  }
+
+  get(id: string): Job | null {
+    const row = this.#db.prepare('SELECT * FROM goal_job WHERE id = ?').get(id) as JobRow | undefined;
+    return row ? this.#toJob(row) : null;
+  }
+
+  /** Jobs the runner should keep working (after a restart, too). */
+  active(): Job[] {
+    const rows = this.#db
+      .prepare("SELECT * FROM goal_job WHERE status IN ('planning', 'running') ORDER BY created_at, rowid")
+      .all() as unknown as JobRow[];
+    return rows.map((r) => this.#toJob(r));
+  }
+
+  /** The thread's unfinished job, if any. */
+  openFor(threadId: string): Job | null {
+    const row = this.#db
+      .prepare("SELECT * FROM goal_job WHERE thread_id = ? AND status IN ('planning', 'running', 'blocked')")
+      .get(threadId) as JobRow | undefined;
+    return row ? this.#toJob(row) : null;
+  }
+
+  setPlan(id: string, plan: JobPlan): void {
+    const at = this.#stamp();
+    this.#db.exec('BEGIN');
+    try {
+      this.#db.prepare('DELETE FROM goal_item WHERE job_id = ?').run(id);
+      const insert = this.#db.prepare(
+        `INSERT INTO goal_item (job_id, position, title, evidence_json, status, updated_at) VALUES (?, ?, ?, ?, 'open', ?)`,
+      );
+      plan.forEach((item, position) => insert.run(id, position, item.title, JSON.stringify(item.evidence), at));
+      this.#db.prepare("UPDATE goal_job SET status = 'running', updated_at = ? WHERE id = ?").run(at, id);
+      this.#db.exec('COMMIT');
+    } catch (error) {
+      this.#db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+
+  countPlanAttempt(id: string): number {
+    this.#db.prepare('UPDATE goal_job SET plan_attempts = plan_attempts + 1, updated_at = ? WHERE id = ?').run(this.#stamp(), id);
+    return this.get(id)?.planAttempts ?? 0;
+  }
+
+  linkRun(id: string, runId: string, position: number | null): void {
+    this.#db.prepare('INSERT OR IGNORE INTO goal_run (run_id, job_id, position) VALUES (?, ?, ?)').run(runId, id, position);
+  }
+
+  itemPassed(id: string, position: number, proof: string): void {
+    this.#db
+      .prepare("UPDATE goal_item SET status = 'done', attempts = attempts + 1, last_failure = NULL, proof_json = ?, updated_at = ? WHERE job_id = ? AND position = ?")
+      .run(JSON.stringify({ detail: proof }), this.#stamp(), id, position);
+  }
+
+  /** One more failed attempt; returns the item's attempt count. */
+  itemFailed(id: string, position: number, failure: string, final: boolean): number {
+    this.#db
+      .prepare(
+        `UPDATE goal_item SET attempts = attempts + 1, last_failure = ?, status = CASE WHEN ? THEN 'failed' ELSE status END, updated_at = ?
+         WHERE job_id = ? AND position = ?`,
+      )
+      .run(failure.slice(0, 500), final ? 1 : 0, this.#stamp(), id, position);
+    return this.get(id)?.items.find((i) => i.position === position)?.attempts ?? 0;
+  }
+
+  block(id: string, block: JobBlock): void {
+    this.#db
+      .prepare("UPDATE goal_job SET status = 'blocked', block_json = ?, answer = NULL, updated_at = ? WHERE id = ?")
+      .run(JSON.stringify(jobBlockSchema.parse(block)), this.#stamp(), id);
+  }
+
+  /** The person's reply to a block: the job goes back to work, a failed item gets a fresh try. */
+  answer(id: string, text: string): void {
+    const at = this.#stamp();
+    this.#db.exec('BEGIN');
+    try {
+      const job = this.get(id);
+      const position = job?.block?.position;
+      if (position !== undefined) {
+        this.#db
+          .prepare("UPDATE goal_item SET status = 'open', attempts = 0, updated_at = ? WHERE job_id = ? AND position = ? AND status = 'failed'")
+          .run(at, id, position);
+      }
+      const next = job && job.items.length > 0 ? 'running' : 'planning';
+      this.#db
+        .prepare("UPDATE goal_job SET status = ?, block_json = NULL, answer = ?, plan_attempts = 0, updated_at = ? WHERE id = ? AND status = 'blocked'")
+        .run(next, text.slice(0, 4000), at, id);
+      this.#db.exec('COMMIT');
+    } catch (error) {
+      this.#db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+
+  /** The answer was given to a turn; it is not repeated on the next one. */
+  clearAnswer(id: string): void {
+    this.#db.prepare('UPDATE goal_job SET answer = NULL WHERE id = ?').run(id);
+  }
+
+  finish(id: string, status: 'done' | 'failed' | 'cancelled'): void {
+    this.#db.prepare('UPDATE goal_job SET status = ?, updated_at = ? WHERE id = ?').run(status, this.#stamp(), id);
+  }
+
+  #toJob(row: JobRow): Job {
+    const items = (
+      this.#db
+        .prepare('SELECT position, title, evidence_json, status, attempts, last_failure, proof_json FROM goal_item WHERE job_id = ? ORDER BY position')
+        .all(row.id) as unknown as ItemRow[]
+    ).flatMap((r): JobItem[] => {
+      const evidence = evidenceSchema.safeParse(parseJson(r.evidence_json));
+      if (!evidence.success) return [];
+      const proof = r.proof_json === null ? null : (parseJson(r.proof_json) as { detail?: unknown } | null);
+      return [
+        {
+          position: r.position,
+          title: r.title,
+          evidence: evidence.data,
+          status: r.status,
+          attempts: r.attempts,
+          lastFailure: r.last_failure,
+          proof: typeof proof?.detail === 'string' ? proof.detail : null,
+        },
+      ];
+    });
+    const block = row.block_json === null ? null : jobBlockSchema.safeParse(parseJson(row.block_json));
+    // Each run counted once, like the budgets: its result cost, else its OTel cost (P2-B5).
+    const runCost = this.#db.prepare(RUN_COST_SQL);
+    const runIds = this.#db.prepare('SELECT run_id FROM goal_run WHERE job_id = ?').all(row.id) as { run_id: string }[];
+    const spent = { usd: runIds.reduce((sum, r) => (Math.round(sum * 1e9) + Math.round(runCostFrom(runCost, r.run_id) * 1e9)) / 1e9, 0) };
+    return {
+      id: row.id,
+      threadId: row.thread_id,
+      goal: row.goal,
+      status: row.status,
+      budgetUsd: row.budget_usd,
+      planAttempts: row.plan_attempts,
+      block: block?.success ? block.data : null,
+      answer: row.answer,
+      items,
+      spentUsd: spent.usd,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    };
+  }
+}
