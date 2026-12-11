@@ -1,6 +1,6 @@
 # COMPETITORS.md — gap study and how Majarra wins
 
-Owner: Architect. Date: 2026-12-11. Status: **proposed, waiting on Ahmad's decisions (§6)**.
+Owner: Architect. Date: 2026-12-11. Status: **decided 2026-12-11** (§6 answers recorded as D21–D24 in PLAN §9; tasks in TASKS.md Phase 1.5).
 Full reports with sources: [`docs/research/competitors/`](research/competitors/). Facts the researchers could
 only see in search snippets (many vendor sites were blocked from the research sandbox) are marked *(unverified)* there.
 
@@ -113,7 +113,7 @@ Measured here: `claude` spawn → `system/init` = **281–359 ms** on a Linux VM
 
 ---
 
-## 6. Decisions needed from Ahmad before the plans are rewritten
+## 6. Decisions (asked 2026-12-11; Ahmad chose the recommendation on 1–4)
 
 1. **Default language:** (a) English default, Arabic one click away, or (b) follow the Windows display language,
    both equal. Recommendation: **(b)**, zero extra cost.

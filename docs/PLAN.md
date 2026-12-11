@@ -1,7 +1,8 @@
 # PLAN.md — Majarra (مجرة) v1 build plan
 
 Owner: Ahmad Hayyan. Authors: Architect (v1 spec + reconciliation D1-D20 + trial results) + dusk (research corrections), 2026-12-10.
-Companion doc: [`RESEARCH.md`](./RESEARCH.md) — every correction below cites it.
+Companion docs: [`RESEARCH.md`](./RESEARCH.md) — every correction below cites it;
+[`COMPETITORS.md`](./COMPETITORS.md) — gap study and positioning (2026-12-11, decisions D21–D24 in §9).
 This plan supersedes the uncorrected v1 spec where they conflict; conflicts are listed
 in §9 so nothing is lost silently.
 
@@ -9,42 +10,52 @@ in §9 so nothing is lost silently.
 
 ## 1. What we are building
 
-An Arabic-first desktop agent for Windows that runs the user's **own** AI subscriptions
-through their **official** CLIs, wraps them in a bot/team/rooms workspace, meters every
-token and dirham, and controls the user's PC safely on request.
+The fastest, safest desktop agent for Windows. It runs the user's **own** AI subscriptions
+through their **official** CLIs (plus API keys and local models), wraps them in a bot/team/rooms
+workspace, meters every token and riyal with hard caps, and controls the user's PC safely on request.
+English and Arabic are equal first-class languages; the app follows the Windows display language (D21).
+Open source under Apache-2.0 (D22).
 
-One line: *"مجرة — فريق وكلاء عربي على سطح مكتبك، بحسابك أنت."*
+One line: *"Your AI team on your desktop, on your own account."* / *"مجرة — فريق وكلاء على سطح مكتبك، بحسابك أنت."*
 
 ### Primary flow v1 must nail
-1. Install, app opens in Arabic RTL.
+1. Install, app opens in the Windows display language (Arabic RTL or English LTR).
 2. Connect one engine (detected CLI login, API key, or Ollama).
 3. App creates a starter team: the user (Sun) plus 3 planets: General, Researcher, Computer operator.
-4. User writes in Arabic: "رتب ملفات التنزيلات وارسل لي ملخص".
-5. Bot plans, asks approval for risky steps, does it, reports in Arabic with tokens and cost.
-6. User turns it into a routine in one sentence ("كل يوم الساعة 9").
+4. User writes: "tidy my Downloads folder and send me a summary" / "رتب ملفات التنزيلات وارسل لي ملخص".
+5. The first words of the reply appear at model speed (warm engine, live streaming); the bot plans, asks
+   approval for risky steps, does it, and reports with tokens and cost.
+6. User turns it into a routine in one sentence ("every day at 9" / "كل يوم الساعة 9").
 
 ### Table stakes
 Streaming chat, markdown/code, file attach, model picker, history with search, web
 search/fetch, MCP client, light/dark theme.
 
-Not a dusk/Manus clone: no hosted login, no resold credits, no hidden proxy.
+Not a dusk/Manus clone: no account, no relay server, no telemetry, no resold credits (dusk resells
+none either, but needs an account, routes OAuth through its own domain and sends telemetry by default; COMPETITORS §2).
 
-### Differentiators (ordered by moat)
-1. **Exact usage ledger** — tokens, cost, cache-hit rate, failures per provider, from
-   first-party telemetry (Claude Code OTel). Nobody in this category shows real numbers.
-2. **Arabic-first, not translated** — RTL-native layout, Gulf/formal tone per bot,
-   logical-property CSS, Arabic typography.
-3. **Own-account economics** — user pays providers directly; Majarra sells the workspace,
-   not tokens. Structurally cheaper and legally cleaner than credit-resale clones.
-4. **Safety by default** — kill switch, per-app allow lists, audited actions.
+### Differentiators (ordered by moat; evidence in COMPETITORS.md §3)
+1. **Fastest bots** — engines stay warm per thread, replies stream token by token, nothing boots in a
+   cloud VM; every run records its own latency (Phase 1.5).
+2. **Smallest context bill** — zero tokens while idle (event triggers, no LLM heartbeat), lean byte-stable
+   prompt, tools loaded on demand, compaction that keeps exact ids, paths and errors.
+3. **Exact usage ledger with hard caps** — tokens, cost, cache-hit rate, failures per message, bot, room
+   and routine, from first-party telemetry; caps stop the bot. Competitors show estimates or nothing.
+4. **Any subscription, one app** — Claude Code, Codex, Grok Build and other ACP agents, API keys, Ollama.
+   OpenAI, xAI and Meta lock users to their own models.
+5. **Safe by default on the user's own PC** — approval for risky steps, kill switch within 1 s, audit log.
+   dusk and T3 default to full access; Hermes lets a second model auto-approve.
+6. **Light, stable Windows app** — per-user installer, no Python/WSL/account.
+7. **Bilingual done right** — real RTL and Arabic typography, not a translation layer (no competitor has it).
 
 ---
 
 ## 2. Target user & scope
 
-- Primary: Gulf/MENA knowledge workers and small teams who already pay for Claude/ChatGPT/
-  Gemini and want an Arabic workspace that uses those plans.
-- v1: Windows 10/11 desktop, single user per machine, Arabic + English UI.
+- Primary: people and small teams who already pay for Claude/ChatGPT/Grok/Gemini (or run local
+  models) and want one fast, safe workspace of bots that uses those plans, with exact cost. First
+  market Gulf/MENA (bilingual), but the product is built for any English or Arabic user.
+- v1: Windows 10/11 desktop, single user per machine, English + Arabic UI following the Windows language.
 - v1 limits: up to 8 bots; DM and group rooms; Windows 10/11 per-user install, no admin.
 - Later (v1.x/v2): app-event triggers (Gmail/Telegram), Windows Sandbox mode, voice, skills
   marketplace, native Sign in with ChatGPT, cloud sync, native iOS.
@@ -103,7 +114,19 @@ Not a dusk/Manus clone: no hosted login, no resold credits, no hidden proxy.
 - Tool output and UIA trees truncated with an "expand" handle; accessibility tree before screenshots.
 - Prompt caching on Anthropic/OpenAI APIs (stable prefix first).
 - Router: per bot, rules pick a light or heavy model; the user can pin one.
-- Budgets: daily cap per bot; at the cap the bot stops and says so in Arabic.
+- Budgets: daily cap per bot; at the cap the bot stops and says so in the UI language.
+
+### 3a.1 Speed core (Phase 1.5, D23; detail in COMPETITORS §4 and research/competitors/speed.md)
+- **History:** a thread keeps its conversation; today each message starts a blank `claude` process (bug, fixed in P1.5-B1).
+- **Warm engines:** one long-lived `claude` process per active thread over stream-json stdin (`result` = end of
+  turn, `interrupt` to cancel, idle close after 10–15 min); one shared `codex app-server` with thread/turn/steer.
+  Pre-warm when a thread opens or the user starts typing; never warm with a dummy prompt.
+- **Live streaming:** `--include-partial-messages`, `text_delta` mapped; deltas batched into 16–33 ms frames in main
+  before DB write and IPC; renderer paints on `requestAnimationFrame`.
+- **Cache-stable prefix:** model, tools, MCP config and role prompt fixed per thread; volatile context after the user text.
+- **Small model off the critical path:** titles, summaries, memory extraction, room routing run after the reply on
+  the cheapest configured model.
+- **Measured:** every run records spawn, init, first token, first paint, result and cache-read ratio; CI budgets fail on regression.
 
 ---
 
@@ -141,6 +164,7 @@ Not a dusk/Manus clone: no hosted login, no resold credits, no hidden proxy.
 | OpenAI-compatible (OpenAI, DeepSeek, MiniMax, OpenRouter) | HTTP | user API key | One adapter, base URL per provider |
 | Local | Ollama on localhost | none | Offline and zero-cost path |
 | OpenCode | `opencode run` | user, inside OpenCode | Fallback runtime; inherits the provider terms above |
+| ACP agents (Grok Build, others) | one Agent Client Protocol adapter (D24) | user signs in inside each CLI | Phase 3; each added only after its terms allow third-party driving |
 
 Correction vs v1 spec: **`gemini` CLI replaced by a Gemini API key (guaranteed) plus `agy`
 (only if T1 passes)**; the free Google account path in Gemini CLI is gone (RESEARCH §1.3).
@@ -164,9 +188,10 @@ cloud tier cannot run ChatGPT plans (R6).
 
 ---
 
-## 5. Arabic/RTL design system (build rules)
+## 5. Bilingual / RTL design system (build rules)
 
-- `dir="rtl"` at document root; all spacing/borders via logical properties; no
+- Language at first run follows the Windows display language (`app.getPreferredSystemLanguages()`); Arabic → `dir="rtl"`, otherwise English `dir="ltr"`; switchable in settings (D21).
+- Root `dir` set from the active language; all spacing/borders via logical properties; no
   `left`/`right` except for genuinely physical things (drop shadows, icons in LTR runs).
 - Bundle IBM Plex Sans Arabic + Latin companion (final pick after trial 3); numerals
   Western by default, toggleable.
@@ -200,6 +225,12 @@ thread model, markdown+code rendering in RTL, OTel ingest to ledger, usage scree
 PolicyEngine v0 gating Claude Code's native tools through the MCP permission handler, kill switch.
 Exit: real conversation + accurate cost; a shell command from Claude Code shows an approval card and Deny blocks it.
 
+### Phase 1.5 — Speed core (1 week, D23)
+Conversation history, warm Claude process per thread, live token streaming, delta batching, pre-warm,
+speed telemetry with CI budgets, cache-stable prefix, Codex app-server warm path design (built in P3-B1).
+Exit: on Windows CI with recorded streams, a second message in a thread reuses the same process, earlier turns are
+in context, and Majarra's own overhead to first painted token on a warm thread is under 150 ms.
+
 ### Phase 2 — Bots, teams, rooms (1 week)
 Bot definitions (name, avatar, tone, model, tools, permissions), rooms with multiple
 bots, @mentions, routing (cheapest capable model first), per-bot usage split.
@@ -207,7 +238,7 @@ Memory store + context budgeter + per-bot daily budget (§3a).
 Exit: a 3-bot team answers a user task with a visible cost breakdown.
 
 ### Phase 3 — More providers + routing (1 week)
-Codex, Gemini API key, Anthropic API, OpenAI-compatible, Ollama adapters; `agy` only if T1 passed;
+Codex, Gemini API key, Anthropic API, OpenAI-compatible, Ollama adapters, one ACP adapter (Grok Build and others, D24); `agy` only if T1 passed;
 health checks; fallback chains; model picker that shows real per-run cost. Exit: switching provider on one thread preserves context.
 
 ### Phase 4 — Computer control (1.5 weeks)
@@ -220,16 +251,16 @@ approved first and Deny stopping it. Manual on Ahmad's PC: "open Excel and fill 
 ### Phase 5 — Scheduler, dashboard polish, packaging (1 week)
 Routines (daily briefs, watch tasks), dashboard (tokens/cost/cache/failures over time),
 installer (NSIS, per-user, no admin; unsigned with a SmartScreen note until Ahmad approves a
-code-signing certificate), auto-update from GitHub Releases, first-run onboarding in Arabic.
+code-signing certificate), auto-update from GitHub Releases, first-run onboarding in the UI language (English and Arabic).
 Exit: installer on a clean Windows VM (signed once a cert is approved).
 
-Total: ~6–7 weeks solo, one provider path proven before breadth.
+Total: ~7–8 weeks solo, one provider path proven and made fast before breadth.
 
 ---
 
 ## 7. Acceptance criteria (v1)
 
-1. Fresh Windows 11 install → Arabic onboarding → first real Claude reply in < 10 min.
+1. Fresh Windows 11 install → onboarding in the Windows language (tested in both) → first real Claude reply in < 10 min.
 2. Every model call produces a `usage_event` row with provider, model, tokens, cost.
 3. Claude Code: ledger tokens match the run's own stream-json `result` usage exactly, and
    OTel cost within ±2%. API-key engines: monthly totals within ±2% of the provider console.
@@ -237,17 +268,20 @@ Total: ~6–7 weeks solo, one provider path proven before breadth.
 5. No subscription token is ever read, stored, or logged by Majarra (auditable).
 6. All UI strings externalized; full Arabic + English; no clipped RTL text at 125–200% DPI.
 7. Mixed AR/EN/URL/code rendering correct (bidi test suite passes).
-8. Provider failure (expired login, quota) surfaces an actionable Arabic message, never a stack trace.
+8. Provider failure (expired login, quota) surfaces an actionable message in the UI language, never a stack trace.
 9. Room with 3 bots produces a routed answer with per-bot cost shown.
 10. Scheduler runs a daily task unattended and reports via in-app notification.
 11. Uninstall offers to delete all app data; when chosen, no encrypted secrets or DB remain.
-12. Installer runs per-user without admin; app opens in Arabic RTL in under 5 s.
-13. Same Arabic prompt works on one API-key engine and on Ollama, with tokens in the ledger.
+12. Installer runs per-user without admin; app opens in the Windows display language (Arabic RTL or English) in under 5 s, cached thread list painted in under 1.5 s.
+13. Same prompt (one English, one Arabic) works on one API-key engine and on Ollama, with tokens in the ledger.
 14. In a 2-bot room, "@الباحث" routes only to Researcher; untagged goes to the room lead.
 15. Computer operator Notepad flow (Phase 4 exit) passes on the Windows CI runner.
-16. Per-bot daily budget reached: the bot stops and says so in Arabic.
+16. Per-bot daily budget reached: the bot stops and says so in the UI language.
 17. No secret in logs, DB plaintext or the renderer (Reviewer audit); E2E suite green on
     Windows CI; core unit coverage at least 80%; RTL visual snapshots pass.
+18. Speed: on a warm thread Majarra adds under 150 ms between the engine's first token and its paint; a follow-up
+    message reuses the warm engine and keeps the conversation; speed budgets are enforced in CI.
+19. Idle cost: bots with no trigger firing spend zero tokens (no LLM heartbeat), checked by the ledger over 24 h.
 
 ---
 
@@ -278,6 +312,14 @@ Total: ~6–7 weeks solo, one provider path proven before breadth.
 | 5 | iPhone PWA in v1.1 | Unchanged | No $99 Apple cert; test on own device first |
 | 6 | Codex: official CLI, user's own login | Unchanged, runtime now `codex app-server --stdio`; "local-only/FOSS-only" removed as a constraint (not in current OpenAI docs); native Sign in with ChatGPT integration is v1.x | learn.chatgpt.com/docs/sign-in-with-chatgpt |
 
+### Decisions 2026-12-11 (Ahmad, after the competitor study in COMPETITORS.md)
+| # | Decision | Effect |
+|---|---|---|
+| D21 | Default language follows the Windows display language; English and Arabic equal | Arabic-first is no longer the headline; i18n and RTL stay; onboarding, errors and budget messages in the UI language |
+| D22 | Desktop app released open source under Apache-2.0; cloud-tier service code stays private | LICENSE + NOTICE task (P5-B5); third-party notices already required by ROADMAP R5 |
+| D23 | New Phase 1.5 "Speed core" right after Phase 1, before bots and rooms | §3a.1; tasks P1.5-* in TASKS.md; parts of Phase 9 move forward |
+| D24 | More official agent CLIs (Grok Build and other ACP agents) through one ACP adapter in Phase 3 | P7-B3 moves to P3-B8; each CLI only after its terms allow it |
+
 ---
 
 ### Trial results (2026-12-10, write-ups in docs/trials/)
@@ -305,6 +347,8 @@ R2 ideas from T3 Code (MIT; event-sourced runs, worktrees and diffs, permission 
 R3 Hermes Agent feature map (have / add / skip), R4 learning loop (memory, learned skills, prompt proposals; a learned
 skill never gives itself new permissions), R5 Engine efficiency (measure first, permissive licences only; Phase 9), R6 cloud tier for bots (v2, Phase 10: BYO VPS free, Cloud 49 SAR shared, Pro 99 SAR; API keys only in the managed cloud, no ChatGPT plans there; load test and PDPL review before prices go out).
 None of it starts before Phase 1 exits.
+Competitor gap study (2026-12-11): docs/COMPETITORS.md — dusk bot, OpenAI dots + ChatGPT desktop, Grok Bot, Meta Muse /
+nanoMuse, OpenClaw and clones, Hermes Agent 1.0, T3 Code; ROADMAP R7 maps each gap to a phase.
 
 ---
 

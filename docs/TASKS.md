@@ -21,6 +21,13 @@ IDs: P<phase>-<owner letter><n>. B = Backend, F = Frontend, Q = QA, R = Reviewer
 
 ---
 
+## Plan update (2026-12-11): competitor study and decisions D21–D24
+
+See docs/COMPETITORS.md and PLAN §9. Effects on this list: new **Phase 1.5 — Speed core** between Phase 1 and Phase 2
+(it also fixes a verified bug: bots get no conversation history); language follows Windows (P1.5-F3); ACP adapter
+moves to Phase 3 (P3-B8, was P7-B3); new P2-B7 (room and routine caps), P5-B5 (open-source release, Apache-2.0),
+P5-F3 (landing page, after v1). Arabic-only wording in messages now means "in the UI language".
+
 ## Current state (2026-12-10, 18:20 Riyadh)
 
 Main is at 6944b5d. Merged since 7c2df34: P1-B2 (#18), P1-B4 (#19), P1-F2a-copy (#20), P1-F4a (#21), P0-Q5 (#22), P0-Q3 (#24), P1-Q2 (#25), P1-F1b (#26), P1-Q1 first half (#27), P1-B3 (#28), the roadmap after v1 (#23, 8d65127; Phases 6–10 below), P1-B6 (#32, af47b11), P1-F4b (#31, c026e00), P1-B6a (#33, c303d89), P1-B8 (#34, bfbc780; PR titled "P1-B6c"), the TASKS refresh (#29, 47b92bb) and P1-F2b (#35, 6944b5d). Phase 0 left: P0-B5, P0-B6, P0-B8, P0-Q4.
@@ -101,6 +108,30 @@ Exit: real conversation with accurate cost; Deny blocks a Claude shell command (
 
 ---
 
+## Phase 1.5 — Speed core (D23; design in PLAN §3a.1, COMPETITORS §4, research/competitors/speed.md)
+
+Can start now: P1-B6b merged (#41), so the warm process keeps the MCP bridge and PolicyEngine path. Runs before Phase 2 so
+bots, rooms and routines are built on warm, streaming, measured engines.
+
+| ID | Owner | Task | Acceptance (test that proves it) | Needs | Status |
+|---|---|---|---|---|---|
+| P1.5-R1 | Architect | ADR: how a thread recovers after a crash or idle close: rebuild from our own message history/summary, or `--session-id`/`--resume` (CLI keeps transcripts; we still never read them). Also: idle timeout, max warm processes, memory cap per process | ADR merged in docs/adr/; Backend and Reviewer sign | – | **ready** |
+| P1.5-B1 | Backend | **History fix + warm Claude process per thread:** one long-lived `claude` per active thread over stream-json stdin; `result` ends a turn, not the process; cancel with the stream-json `interrupt` control message, kill only as fallback; idle close (fake clock); recovery per P1.5-R1. Kill switch still ends every process within 1 s | Unit with the recorded fake-claude: 2nd message in a thread goes to the same pid and the model input holds turn 1; cancel leaves the process usable; idle close fires at the timeout; crash → next message recovers with history; P1-B7 test still passes | P1-B6b, P1.5-R1 | todo |
+| P1.5-B2 | Backend | Live token streaming: `--include-partial-messages`; map `stream_event` `content_block_delta`/`text_delta` to `EngineEvent.text_delta`; the final assistant message must not repeat text already streamed | Recorded stream fixture: first `text_delta` emitted before the assistant message arrives; joined deltas equal the final text exactly once; contract suite green | P1-B2 | **ready** |
+| P1.5-B3 | Backend | Delta batching in main: coalesce deltas into 16–33 ms frames before the SQLite update and the `run.event` IPC send; one schema check per frame | Unit: 500 deltas in 100 ms → ≤ 8 DB writes and ≤ 8 IPC sends, order kept, final text identical; `seq` stays gapless per run | P1.5-B2 | todo |
+| P1.5-B4 | Backend | Cache-stable prefix + pre-warm: model, effort, `--tools`, MCP config and role prompt fixed per thread (changing them starts a new process); volatile context after the user text; IPC `engine.prewarm(threadId)` spawns and waits for `system/init` when a thread opens or the user starts typing; never sends a prompt | Unit: argv and injected prefix byte-identical across 3 turns; prewarm then send → no second spawn; prewarm never writes to stdin; token audit green | P1.5-B1 | todo |
+| P1.5-B5 | Backend | Speed telemetry: per run `t_spawn`, `t_init`, `t_first_token`, `t_first_paint` (reported by renderer), `t_result`, `cache_read_ratio` in the `run` table (migration) | Migration test; integration with FakeEngine timed script writes all 6 values in order | P1-B4 | **ready** |
+| P1.5-B6 | Backend | Background job queue for small-model work off the critical path (thread titles now; summaries, memory extraction and room routing later), runs only after `result`, cheapest configured engine, own budget line in the ledger | Unit: job never starts before the run's `result`; reply latency unchanged with the queue full; job usage recorded with `purpose=background` | P1-B5 | todo |
+| P1.5-F1 | Frontend | Paint streamed text on `requestAnimationFrame`; re-parse only the last markdown block while streaming; report first paint to main for `t_first_paint` | Vitest: 1,000 deltas → ≤ 1 markdown parse of earlier blocks; first-paint event sent once per run | P1.5-B3 | todo |
+| P1.5-F2 | Frontend | Virtualized message list with bounded history pages; tool output collapsed and loaded only when expanded (T3 rules); moved forward from P7-F3 | Vitest: 2,000-message thread renders ≤ 60 message nodes; expanding a tool row fetches its output once | P1-F1b | todo |
+| P1.5-F3 | Frontend | Language follows Windows (D21): main reads `app.getPreferredSystemLanguages()` on first run, Arabic → `ar`/RTL, else `en`/LTR; settings switch persists; onboarding and errors in both | Unit for the mapping (ar-SA, ar-AE, en-US, fr-FR → en); Playwright launches with each locale; RTL snapshots unchanged for `ar` | P0-F2 | **ready** |
+| P1.5-Q1 | QA | Speed budgets in CI: Electron E2E with a timed FakeEngine stream; Majarra overhead from engine first token to paint < 150 ms (p95 of 20 runs); a follow-up message reuses the warm engine; numbers posted in the job summary; a regression fails the job | Green on Windows CI; a seeded slow path (sleep in main) fails it | P1.5-B5, P1.5-F1 | todo |
+| P1.5-Q2 | QA | Real-CLI speed note on Ahmad's PC: cold vs warm first token with real Claude, using `docs/research/competitors/bench/init.mjs` extended to a full turn | docs/trials/T15-speed.md with Windows numbers | P1.5-B1 | todo |
+
+Exit (AC18): a second message in a thread reuses the warm process with turn 1 in context; live streaming; overhead budget green in CI.
+
+---
+
 ## Phase 2 — Bots, teams, rooms, memory
 
 | ID | Owner | Task | Test that proves it | Needs |
@@ -108,8 +139,9 @@ Exit: real conversation with accurate cost; Deny blocks a Claude shell command (
 | P2-B1 | Backend | Bot CRUD (name, planet avatar, role prompt, engine, model, approval_level, budget_daily, tone), limit 8 | Unit: 9th bot rejected; zod validation | P1-B4 |
 | P2-B2 | Backend | Rooms + members + @mention routing; untagged → room lead | AC14 integration with 2 FakeEngine bots | P2-B1 |
 | P2-B3 | Backend | Memory store (FTS5, scope user/bot, supersede) + retrieval top 5 | Unit: supersede hides old fact; query returns top 5 | P0-B4 |
-| P2-B4 | Backend | Context budgeter: token cap, running summary by cheapest model | Unit: over-cap history summarized; prompt under cap | P2-B3 |
-| P2-B5 | Backend | Per-bot daily budget: stop at cap with Arabic message | AC16 integration | P1-B5, P2-B1 |
+| P2-B4 | Backend | Context budgeter: token cap, running summary by cheapest model (via P1.5-B6 queue, at turn end while the cache is warm); summary keeps an index of exact ids, paths and error lines (Hermes idea); per-member compaction in rooms | Unit: over-cap history summarized; prompt under cap; every id/path/error in the fixture survives the summary | P2-B3, P1.5-B6 |
+| P2-B5 | Backend | Per-bot daily budget: stop at cap with a message in the UI language | AC16 integration | P1-B5, P2-B1 |
+| P2-B7 | Backend | Hard caps per room and per routine (not only per bot), checked before each run and between tool steps; a cap hit stops the run cleanly and records why | Unit: room cap stops the 2nd bot's run; routine cap stops mid-run between steps; ledger row has `stopped_by=cap` | P2-B5 |
 | P2-B6 | Backend | Starter team on first run: General, Researcher, Computer operator | Integration: fresh DB → 3 bots + 1 room | P2-B1 |
 | P2-F1 | Frontend | Galaxy home: user as Sun, bots as pixel planets with stepped orbit, thinking pulse, comet hand-off; reduced-motion off | Playwright: reduced-motion → no animation; snapshot | P2-B1 |
 | P2-F2 | Frontend | Bot editor + room view with @mention autocomplete (Arabic names) | Playwright: create bot, mention routes (FakeEngine) | P2-B2 |
@@ -124,13 +156,14 @@ Exit: a 3-bot team answers a task with a visible per-bot cost breakdown.
 
 | ID | Owner | Task | Test that proves it | Needs |
 |---|---|---|---|---|
-| P3-B1 | Backend | Codex adapter via `codex app-server --stdio`, approvals mapped to PolicyEngine | Contract suite on recorded app-server streams | P1-B1, T-B1 |
+| P3-B1 | Backend | Codex adapter via one shared, warm `codex app-server --stdio` (started after first paint): `thread/start` per thread, `turn/start` per message, `turn/steer` mid-turn, `turn/interrupt` to cancel, `thread/resume` after restart; approvals mapped to PolicyEngine | Contract suite on recorded app-server streams; 2nd thread reuses the same process | P1-B1, T-B1, P1.5-B1 |
 | P3-B2 | Backend | Gemini API-key adapter | Contract suite; exact tokens + list-price cost | P1-B1 |
 | P3-B3 | Backend | Anthropic API adapter with prompt caching | Contract suite; cache-hit tokens recorded | P1-B1 |
 | P3-B4 | Backend | OpenAI-compatible adapter (base URL per provider) | Contract suite against recorded OpenAI and DeepSeek streams | P1-B1 |
 | P3-B5 | Backend | Ollama adapter | Contract suite; AC13 with recorded stream | P1-B1 |
 | P3-B6 | Backend | OpenCode fallback runtime | Contract suite | P1-B1 |
 | P3-B7 | Backend | Health checks, fallback chains, light/heavy router per bot | Unit: failing engine falls back; pinned model respected | P3-B1..B5 |
+| P3-B8 | Backend | ACP adapter (moved from P7-B3, D24) for Grok Build and other Agent Client Protocol CLIs; each CLI enabled only after a terms check in RESEARCH.md | Contract suite on a recorded ACP stream; a CLI without a terms row cannot be enabled | P1-B1 |
 | P3-F1 | Frontend | Model picker with real per-run cost; connect screens for each engine (API key entry via main only) | Playwright; key never appears in renderer state | P3-B7 |
 | P3-Q1 | QA | E2E: switch provider mid-thread keeps context; AC8 Arabic error on expired login | Green on Windows CI | P3-F1 |
 
@@ -162,8 +195,10 @@ Exit: P4-Q1 green and P4-Q2 signed. `packages/uia` is not done before P4-Q2.
 | P5-B2 | Backend | Fair-use guard: warn before a routine exceeds the daily cap on a subscription CLI | Unit | P5-B1, P1-B5 |
 | P5-B3 | Backend | Auto-update from GitHub Releases; uninstall data wipe option | AC11 on CI runner | P0-Q1 |
 | P5-F1 | Frontend | Usage dashboard: tokens, cost, cache-hit, failures over time; Hijri toggle | Snapshot + Vitest on aggregates | P1-F3 |
-| P5-F2 | Frontend | Arabic first-run onboarding (primary flow steps 1 to 3) | Playwright fresh profile | P2-B6, P1-F4 |
+| P5-F2 | Frontend | First-run onboarding in the UI language, English and Arabic (primary flow steps 1 to 3) | Playwright fresh profile in both locales | P2-B6, P1-F4, P1.5-F3 |
 | P5-Q1 | QA | NSIS per-user installer job, productName and install folder set deliberately; clean VM install as non-admin | AC12 + AC1 recorded | P5-B3 |
+| P5-B5 | Backend | Open-source release (D22): Apache-2.0 `LICENSE` + `NOTICE` + third-party notices, licence check in CI, CONTRIBUTING and SECURITY files, secret scan of the full git history before the repo goes public | CI licence job green; history scan report clean; Ahmad signs before visibility changes | P5-B3 |
+| P5-F3 | Frontend | Landing page (after v1 ships; static site, not a bot web app): what it is, our CI speed and cost numbers, download, GitHub link | Lighthouse ≥ 95 on performance and accessibility; both languages | P5-B5 |
 | P5-R1 | Reviewer | Release gate: AC1 to AC17, secret audit (AC5, AC17), coverage ≥ 80% | Signed release checklist | all |
 
 Exit: installer on a clean Windows VM; unsigned with SmartScreen note until Ahmad approves a code-signing certificate.
@@ -193,7 +228,7 @@ Not started. None of these begins before Phase 1 exits; none changes a Phase 0�
 |---|---|---|---|---|
 | P7-B1 | Backend | Event-sourced runs: append-only `run_event` table, thread rebuilt by replay; checkpoint + "edit from here" fork; queued and steering messages during a run | Unit: replay equals live state; fork from event N keeps 1..N; queued message sent after `result` | P1-B4 |
 | P7-B2 | Backend | Spike: Claude via Claude Agent SDK vs `claude -p` stream-json (cancel, approvals, usage accuracy, licence and bundle size) | docs/trials/T7-agent-sdk.md with a go/no-go | P1-B2 |
-| P7-B3 | Backend | ACP adapter for agents that speak Agent Client Protocol | Contract suite on a recorded ACP stream | P1-B1 |
+| P7-B3 | Backend | Moved to P3-B8 (D24) | – | – |
 | P7-B4 | Backend | Git worktree per coding thread; per-turn diff; commit / push / open PR through the GitHub connector (ask before push) | Integration on a temp repo: worktree created, diff matches, push blocked until approved | P7-B1, P6-B3 |
 | P7-B5 | Backend | Permission presets per bot: Supervised (default), Auto-accept edits, Auto, Full (opt-in, warning) mapped onto PolicyEngine | Unit: each preset's allow/ask table; Full never set by default or by a skill | P1-B6 |
 | P7-B6 | Backend | Terminal panel backend (`node-pty`) for coding bots, behind PolicyEngine | Unit: spawn, resize, kill; kill switch ends it within 1 s | P1-B7 |
@@ -254,9 +289,10 @@ Bundling rule: only MIT / Apache-2.0 / BSD (checked in R5). context-mode (ELv2) 
 
 ## Ready queue (pick in order, top first)
 
-- **Backend:** P1-B6b → P1-B9, then P0-B8 → P0-B5 → P0-B6 → P1-B7 → P1-B5 (after P0-B6).
-- **Frontend:** P1-F4c (in review, #36). Then P1-F2c after P1-B9, P1-F3 after P1-B5.
-- **QA:** P1-Q1 second half (#30, in review). Then P0-Q4 after P0-B8.
+- **Architect:** P1.5-R1 (warm-process recovery ADR) now.
+- **Backend:** (P1-B6b merged #41, P0-B8 merged #42; table rows above still need a status sync) P1.5-B2 (streaming, small, independent) → P1-B9 → P1.5-B1 (history + warm process) → P1.5-B4 → P1.5-B5 → P1.5-B3, then P0-B5 → P0-B6 → P1-B7 → P1-B5 → P1.5-B6.
+- **Frontend:** P1-F4c (in review, #36) → P1.5-F3 (language follows Windows) → P1-F2c after P1-B9 → P1.5-F1 → P1.5-F2; P1-F3 after P1-B5.
+- **QA:** P1-Q1 second half (#30, in review) → P1.5-Q1 after P1.5-B5/F1. P0-Q4 is unblocked (P0-B8 merged).
 - **Reviewer:** each new PR; Windows CI green required.
 - **After v1:** Phases 6–10 in docs/ROADMAP.md (connections, T3 Code ideas, Hermes-style learning loop, engine efficiency with measurement first, cloud tier after v1 ships); not before Phase 1 exits.
 - **Parked:** T-B1 (Codex signed-in re-run), blocks only P3-B1.
