@@ -339,7 +339,11 @@ export type JobItemStatus = (typeof JOB_ITEM_STATUSES)[number];
 export type JobBlockKind = (typeof JOB_BLOCK_KINDS)[number];
 
 /** What proves an item done: a file in the workspace, a page that loads, or a registered check. */
-export type JobEvidence = { kind: 'file'; path: string } | { kind: 'url'; url: string } | { kind: 'check'; name: string };
+export type JobEvidence =
+  | { kind: 'file'; path: string }
+  | { kind: 'url'; url: string }
+  | { kind: 'check'; name: string }
+  | { kind: 'site'; url: string; contains?: string };
 
 /** Same shape as JobBlock in @majarra/shared: the one question a job waits on. */
 export interface JobBlock {

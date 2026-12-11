@@ -774,6 +774,7 @@
   "jobItemNotDone": "لم تكتمل",
   "jobEvidenceFile": "دليلها وجود الملف {value}",
   "jobEvidenceUrl": "دليلها أن تفتح هذه الصفحة: {value}",
+  "jobEvidenceSite": "دليلها أن يستجيب هذا الموقع المنشور: {value}",
   "jobEvidenceCheck": "دليلها نجاح الفحص: {value}",
   "jobProof": "الإثبات: {value}",
   "jobLastFailure": "فشلت آخر محاولة: {value}",

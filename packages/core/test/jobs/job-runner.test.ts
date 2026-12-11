@@ -12,6 +12,7 @@ import type { EngineAdapter, EngineRunRequest } from '../../src/engines/types.js
 import { AuditLog } from '../../src/audit/audit-log.js';
 import { EvidenceChecker, type NamedCheck } from '../../src/jobs/evidence.js';
 import { readSignal } from '../../src/jobs/job-protocol.js';
+import type { SitePage } from '../../src/jobs/site-check.js';
 import { createScriptChecks } from '../../src/jobs/script-checks.js';
 import { JobRunner } from '../../src/jobs/job-runner.js';
 import { JobBusyError, type Job } from '../../src/jobs/job-store.js';
@@ -70,7 +71,10 @@ beforeEach(() => {
 });
 afterEach(() => db.close());
 
-function setup(engine: ScriptEngine, extra: { audit?: AuditLog; fetchStatus?: number; checks?: Record<string, NamedCheck>; maxAttempts?: number } = {}) {
+function setup(
+  engine: ScriptEngine,
+  extra: { audit?: AuditLog; fetchStatus?: number; checks?: Record<string, NamedCheck>; maxAttempts?: number; site?: () => Promise<SitePage> } = {},
+) {
   const orchestrator = new Orchestrator({ db, threads, engine, onEvent: () => undefined });
   const changes: Job[] = [];
   const runner = new JobRunner({
@@ -80,6 +84,7 @@ function setup(engine: ScriptEngine, extra: { audit?: AuditLog; fetchStatus?: nu
       workspaceDirs: [work],
       fetch: () => Promise.resolve({ status: extra.fetchStatus ?? 200 }),
       ...(extra.checks && { checks: extra.checks }),
+      ...(extra.site && { site: extra.site }),
     }),
     ...(extra.maxAttempts !== undefined && { maxAttempts: extra.maxAttempts }),
     ...(extra.audit && { audit: extra.audit }),
@@ -577,6 +582,31 @@ describe('migration 16: goal mode', () => {
     migrateDown(db, 15);
     expect(names()).toEqual([]);
     expect(db.prepare("SELECT name FROM sqlite_master WHERE name = 'job'").get()).toEqual({ name: 'job' });
+  });
+});
+
+describe('website jobs (P11-B6)', () => {
+  it('a deploy step is not done until the live site answers 200 with the page that was built', async () => {
+    const answers: SitePage[] = [
+      { status: 503, text: 'Deploying', finalUrl: 'https://acme.example/' },
+      { status: 200, text: '<h1>Parked domain</h1>', finalUrl: 'https://acme.example/' },
+      { status: 200, text: '<h1>Acme Bakery</h1>', finalUrl: 'https://acme.example/' },
+    ];
+    let reads = 0;
+    const engine = new ScriptEngine((prompt) =>
+      stepOf(prompt) === null
+        ? { text: fence('plan', [{ title: 'Deploy to Vercel', evidence: { kind: 'site', url: 'https://acme.example/', contains: 'Acme Bakery' } }]) }
+        : { text: DONE },
+    );
+    const { runner } = setup(engine, { site: () => Promise.resolve(answers[Math.min(reads++, answers.length - 1)] as SitePage) });
+    const job = runner.start({ threadId, goal: 'Build and deploy a bakery website' });
+    await runner.idle();
+    const end = runner.store.get(job.id);
+    expect(end?.status).toBe('done');
+    expect(end?.items[0]).toMatchObject({ status: 'done', attempts: 3, proof: 'https://acme.example/ answered 200 and shows "Acme Bakery"' });
+    // Each retry was told why the last attempt did not pass.
+    expect(engine.prompts[2]).toContain('answered 503, not 200');
+    expect(engine.prompts[3]).toContain('does not show "Acme Bakery"');
   });
 });
 

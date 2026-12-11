@@ -93,6 +93,12 @@ describe('readJobView', () => {
     expect(readJobView(view({ budgetUsd: null, items: [], status: 'planning' }))).not.toBeNull();
   });
 
+  it('accepts a live-site item, with or without the text it must show (P11-B6)', () => {
+    const site = (evidence: JobItemView['evidence']) => readJobView(view({ items: [item(0, { evidence })] }))?.items[0]?.evidence;
+    expect(site({ kind: 'site', url: 'https://acme.example/', contains: 'Acme Bakery' })).toEqual({ kind: 'site', url: 'https://acme.example/', contains: 'Acme Bakery' });
+    expect(site({ kind: 'site', url: 'https://acme.example/' })).toEqual({ kind: 'site', url: 'https://acme.example/' });
+  });
+
   it.each([
     ['not an object', null],
     ['an extra key', { ...view(), extra: 1 }],
@@ -103,6 +109,8 @@ describe('readJobView', () => {
     ['an unknown block kind', view({ block: { kind: 'card', question: 'Card number?' } as never })],
     ['an empty question', view({ block: { kind: 'decision', question: '' } })],
     ['a url that is not http', view({ items: [item(0, { evidence: { kind: 'url', url: 'ftp://example.com/' } })] })],
+    ['a site that is not https', view({ items: [item(0, { evidence: { kind: 'site', url: 'http://example.com/' } })] })],
+    ['a site with empty text to show', view({ items: [item(0, { evidence: { kind: 'site', url: 'https://example.com/', contains: '' } })] })],
     ['a check name that is a command', view({ items: [item(0, { evidence: { kind: 'check', name: 'rm -rf /' } })] })],
     ['an unknown item status', view({ items: [item(0, { status: 'skipped' as never })] })],
     ['too many items', view({ items: Array.from({ length: 21 }, (_, i) => item(i % 20)) })],
@@ -185,6 +193,12 @@ describe('job panel states', () => {
     expect(second).toHaveTextContent(fillTemplate(en.jobAttempts, { count: '2' }));
     expect(third).toHaveTextContent(en.jobItemOpen);
     expect(third).toHaveTextContent(fillTemplate(en.jobEvidenceCheck, { value: 'tests' }));
+  });
+
+  it('a live-site step shows the address that has to answer (P11-B6)', async () => {
+    open(mock([view({ items: [item(0, { title: 'Deploy to Vercel', evidence: { kind: 'site', url: 'https://acme.example/', contains: 'Acme' } })] })]));
+    await panel();
+    expect(steps()[0]).toHaveTextContent(fillTemplate(en.jobEvidenceSite, { value: 'https://acme.example/' }));
   });
 
   it('blocked on a payment: the question, what the bot prepared, that the step is theirs; Continue answers', async () => {

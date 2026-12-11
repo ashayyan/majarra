@@ -1,6 +1,7 @@
 import { stat } from 'node:fs/promises';
 import path from 'node:path';
 import type { Evidence } from '@majarra/shared';
+import { fetchPublicPage, foldText, pageText, SiteCheckError, type SitePage } from './site-check.js';
 
 /** What a check found. `detail` is short English for the next prompt and the job view. */
 export interface EvidenceResult {
@@ -38,6 +39,9 @@ export interface EvidenceCheckerOptions {
   /** Checks the app registers by name (P11-B1: `tests`, `build`…). A bot can only name them. */
   readonly checks?: Readonly<Record<string, NamedCheck>>;
   readonly urlTimeoutMs?: number;
+  /** For site checks (P11-B6). Default: fetchPublicPage, public https addresses only. */
+  readonly site?: (url: string, signal: AbortSignal) => Promise<SitePage>;
+  readonly siteTimeoutMs?: number;
 }
 
 const DETAIL_MAX = 200;
@@ -60,6 +64,7 @@ export class EvidenceChecker {
     try {
       if (evidence.kind === 'file') return await this.#file(evidence.path);
       if (evidence.kind === 'url') return await this.#url(evidence.url);
+      if (evidence.kind === 'site') return await this.#site(evidence.url, evidence.contains, options.signal);
       const named = this.#options.checks?.[evidence.name];
       if (!named) return { ok: false, detail: `no check named "${evidence.name}" is set up` };
       const result = await named(options.signal, options.context);
@@ -83,6 +88,22 @@ export class EvidenceChecker {
     if (!info.isFile()) return { ok: false, detail: `${file} is not a file` };
     if (info.size === 0) return { ok: false, detail: `${file} is empty` };
     return { ok: true, detail: `${file} exists (${info.size} bytes)` };
+  }
+
+  async #site(url: string, contains: string | undefined, outer: AbortSignal | undefined): Promise<EvidenceResult> {
+    const signal = AbortSignal.any([AbortSignal.timeout(this.#options.siteTimeoutMs ?? 20_000), ...(outer ? [outer] : [])]);
+    const read = this.#options.site ?? ((u: string, s: AbortSignal) => fetchPublicPage(u, { signal: s }));
+    let page: SitePage;
+    try {
+      page = await read(url, signal);
+    } catch (error) {
+      return { ok: false, detail: short(`${url} ${error instanceof SiteCheckError ? error.message : 'did not load'}`) };
+    }
+    if (page.status !== 200) return { ok: false, detail: short(`${url} answered ${page.status}, not 200`) };
+    if (contains !== undefined && !foldText(pageText(page.text)).includes(foldText(contains))) {
+      return { ok: false, detail: short(`${url} answered 200 but its page does not show "${contains}"`) };
+    }
+    return { ok: true, detail: short(`${url} answered 200${contains !== undefined ? ` and shows "${contains}"` : ''}`) };
   }
 
   async #url(url: string): Promise<EvidenceResult> {
