@@ -1,0 +1,108 @@
+import { useId } from 'react';
+import { CHAT_MODES, type ChatMode } from '../bridge';
+import { useT, type MessageKey } from '../i18n';
+
+/**
+ * What a new chat picks before its first prompt (owner, 2026-12-11): its mode, and for a plain
+ * chat its model. A bot's chat may keep the bot's own level ("As the bot is set") and always keeps
+ * the bot's model, which the bot editor sets. A room has no picks: its members keep their own.
+ */
+
+/** Claude Code's own model names, which always point at the newest of each. Empty: the default. */
+export const CHAT_MODELS = Object.freeze(['', 'opus', 'sonnet', 'haiku'] as const);
+export type ChatModel = (typeof CHAT_MODELS)[number];
+
+export interface ChatPicksValue {
+  /** null: the bot's own level (bot chats only). */
+  readonly mode: ChatMode | null;
+  readonly model: ChatModel;
+}
+
+const MODE_KEYS: Record<ChatMode, MessageKey> = {
+  ask_always: 'chatModeAskAlways',
+  ask_risky: 'chatModeAskRisky',
+  full_access: 'chatModeFull',
+};
+
+const MODEL_KEYS: Record<ChatModel, MessageKey> = {
+  '': 'chatModelDefault',
+  opus: 'chatModelOpus',
+  sonnet: 'chatModelSonnet',
+  haiku: 'chatModelHaiku',
+};
+
+/** A plain chat starts asking for risky steps, as before; a bot's chat starts as its bot is set. */
+export function initialPicks(forBot: boolean): ChatPicksValue {
+  return { mode: forBot ? null : 'ask_risky', model: '' };
+}
+
+/** What thread.create gets from the picks. */
+export function picksPayload(value: ChatPicksValue, forBot: boolean): { mode?: ChatMode; model?: string } {
+  return {
+    ...(value.mode !== null && { mode: value.mode }),
+    ...(!forBot && value.model !== '' && { model: value.model }),
+  };
+}
+
+export function ChatPicks({
+  value,
+  onChange,
+  forBot,
+}: {
+  value: ChatPicksValue;
+  onChange: (next: ChatPicksValue) => void;
+  forBot: boolean;
+}) {
+  const t = useT();
+  const modeId = useId();
+  const modelId = useId();
+  const hintId = useId();
+  return (
+    <div className="chat-picks">
+      <label htmlFor={modeId} className="chat-pick">
+        <span className="muted small">{t('chatModeLabel')}</span>
+        <select
+          id={modeId}
+          value={value.mode ?? ''}
+          aria-describedby={value.mode === 'full_access' ? hintId : undefined}
+          onChange={(e) => {
+            const v = e.target.value;
+            const mode = (CHAT_MODES as readonly string[]).includes(v) ? (v as ChatMode) : null;
+            onChange({ ...value, mode: forBot ? mode : (mode ?? 'ask_risky') });
+          }}
+        >
+          {forBot && <option value="">{t('chatModeBot')}</option>}
+          {CHAT_MODES.map((m) => (
+            <option key={m} value={m}>
+              {t(MODE_KEYS[m])}
+            </option>
+          ))}
+        </select>
+      </label>
+      {!forBot && (
+        <label htmlFor={modelId} className="chat-pick">
+          <span className="muted small">{t('chatModelLabel')}</span>
+          <select
+            id={modelId}
+            value={value.model}
+            onChange={(e) => {
+              const v = e.target.value;
+              onChange({ ...value, model: (CHAT_MODELS as readonly string[]).includes(v) ? (v as ChatModel) : '' });
+            }}
+          >
+            {CHAT_MODELS.map((m) => (
+              <option key={m} value={m}>
+                {t(MODEL_KEYS[m])}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {value.mode === 'full_access' && (
+        <p id={hintId} className="muted small chat-pick-hint">
+          {t('chatModeFullHint')}
+        </p>
+      )}
+    </div>
+  );
+}

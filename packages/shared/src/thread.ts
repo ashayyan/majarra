@@ -1,4 +1,4 @@
-import type { Bot, BotDeleteResponse, BotListResponse } from './bot.js';
+import type { Bot, BotDeleteResponse, BotListResponse, ChatMode } from './bot.js';
 import type { Room, RoomDeleteResponse, RoomListResponse } from './room.js';
 import type { AuditExportResponse, AuditListResponse } from './audit.js';
 import type {
@@ -42,6 +42,10 @@ export interface ThreadSummary {
   botId?: string;
   /** Set when the thread belongs to a room (P2-B2); absent otherwise. */
   roomId?: string;
+  /** The chat's own mode, picked when it started; absent keeps the bot's level. */
+  mode?: ChatMode;
+  /** The chat's own model, picked when it started; absent keeps the bot's or the default. */
+  model?: string;
 }
 
 export type MessageRole = 'user' | 'assistant' | 'system' | 'tool';

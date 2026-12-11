@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import { toolTarget, type APPROVAL_RISKS, type ApprovalLevel, type EngineInput, type PendingApproval } from '@majarra/shared';
+import { toolTarget, type APPROVAL_RISKS, type EngineInput, type PendingApproval, type PolicyLevel } from '@majarra/shared';
 import type { AuditLog } from '../audit/audit-log.js';
 import { patternRedactor, type Redactor } from '../secrets/redact.js';
 import type { McpToolHints } from '../mcp/client/mcp-client.js';
@@ -19,13 +19,13 @@ export type ApprovalChoice = 'approve' | 'deny';
 export type ApprovalOutcome = 'approved' | 'denied';
 /**
  * Who settled an approval, as stored in approval.decided_by. 'policy': the bot's approval level
- * let the call run without asking (P2-B8, just_do_it only).
+ * or the chat's mode let the call run without asking (P2-B8 just_do_it, or Full access).
  */
 export type ApprovalDecider = 'user' | 'timeout' | 'run_ended' | 'policy';
 
 /** What one run's approvals are judged by (P2-B8). Fixed when the run starts. */
 export interface RunPolicy {
-  readonly level: ApprovalLevel;
+  readonly level: PolicyLevel;
   /** The thread read untrusted content before this run (see PolicyEngine.threadTainted). */
   readonly tainted: boolean;
   readonly workspaceDirs: readonly string[];

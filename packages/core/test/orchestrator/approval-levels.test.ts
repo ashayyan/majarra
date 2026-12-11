@@ -34,6 +34,7 @@ function gated(id: string, tool: string, input: unknown, risk: 'low' | 'medium' 
 const SCRIPTS: Record<string, FakeScript> = {
   'script-read': [...gated('read', 'Read', { file_path: `${WS}/notes.md` }, 'low'), done],
   'script-medium': [...gated('todo', 'TodoWrite', { todos: [{ content: 'tea', status: 'pending' }] }, 'medium'), done],
+  'script-shell': [...gated('sh', 'Bash', { command: 'npm test' }, 'high'), done],
   'script-floor': [...gated('keys', 'list_files', { path: '/home/u/.ssh' }, 'medium'), done],
   'script-web': [
     ...gated('web', 'WebFetch', { url: 'https://example.com/page' }, 'medium', [
@@ -87,6 +88,7 @@ const make = (extra: Partial<OrchestratorOptions> = {}): Orchestrator =>
     engine,
     onEvent: (p) => pushed.push(p),
     threadConfigFor: (id) => bots.threadConfig(id),
+    threadChoiceFor: (id) => threads.choice(id),
     roomFor: (id) => rooms.routing(id),
     workspaceDirs: [WS],
     ...extra,
@@ -272,5 +274,61 @@ describe('approval levels through the orchestrator (P2-B8)', () => {
     await orch.stopAll();
     await expect(run.done).resolves.toBe('cancelled');
     expect(decisions()).toEqual([{ tool: 'list_files', decision: 'denied', by: 'run_ended' }]);
+  });
+});
+
+describe("a chat's own mode and model (owner, 2026-12-11)", () => {
+  it('Full access runs a command without a card, recorded as approved by policy', async () => {
+    const threadId = threads.create({ title: 't', mode: 'full_access' }).id;
+    const orch = make();
+    const run = orch.send({ threadId, text: 'script-shell' });
+    await expect(run.done).resolves.toBe('done');
+    expect(cards()).toEqual([]);
+    expect(decisions()).toEqual([{ tool: 'Bash', decision: 'approved', by: 'policy' }]);
+  });
+
+  it('Full access still asks for a floor call', async () => {
+    const threadId = threads.create({ title: 't', mode: 'full_access' }).id;
+    const orch = make();
+    const run = orch.send({ threadId, text: 'script-floor' });
+    await waitFor(() => cards(run.runId).length === 1);
+    await orch.decide(approvalOf(run.runId, 'keys'), 'deny');
+    await expect(run.done).resolves.toBe('done');
+  });
+
+  it("the chat's mode wins over its bot's level, and its model over the bot's model", async () => {
+    const botId = bots.create({ name: 'Picky', avatar: 'sky', approvalLevel: 'just_do_it', model: 'bot-model' }).id;
+    const threadId = threads.create({ title: 't', botId, mode: 'ask_always', model: 'chat-model' }).id;
+    const orch = make();
+    const run = orch.send({ threadId, text: 'script-read' });
+    await waitFor(() => cards(run.runId).length === 1);
+    expect(engine.runs[0]?.askEveryTool).toBe(true);
+    expect(engine.runs[0]?.model).toBe('chat-model');
+    await orch.decide(approvalOf(run.runId, 'read'), 'approve');
+    await expect(run.done).resolves.toBe('done');
+  });
+
+  it("a chat with no pick keeps its bot's level and model", async () => {
+    const botId = bots.create({ name: 'Plain', avatar: 'sky', approvalLevel: 'just_do_it', model: 'bot-model' }).id;
+    const threadId = threads.create({ title: 't', botId }).id;
+    const orch = make();
+    const run = orch.send({ threadId, text: 'script-medium' });
+    await expect(run.done).resolves.toBe('done');
+    expect(cards()).toEqual([]);
+    expect(engine.runs[0]?.model).toBe('bot-model');
+  });
+
+  it('a pick that cannot be read asks every time', async () => {
+    const threadId = threads.create({ title: 't' }).id;
+    const orch = make({
+      threadChoiceFor: () => {
+        throw new Error('db gone');
+      },
+    });
+    const run = orch.send({ threadId, text: 'script-read' });
+    await waitFor(() => cards(run.runId).length === 1);
+    expect(engine.runs[0]?.askEveryTool).toBe(true);
+    await orch.decide(approvalOf(run.runId, 'read'), 'approve');
+    await expect(run.done).resolves.toBe('done');
   });
 });

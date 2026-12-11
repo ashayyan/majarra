@@ -161,3 +161,20 @@ describe('thread.create with a bot (P2-B1)', () => {
     expect(ok('thread.create', { title: 't', botId: 'bot-general' })).toBe(false);
   });
 });
+
+describe("thread.create with the chat's own mode and model (owner, 2026-12-11)", () => {
+  it('takes one of the three chat modes and a model id', () => {
+    for (const mode of ['ask_always', 'ask_risky', 'full_access']) expect(ok('thread.create', { title: 't', mode })).toBe(true);
+    expect(ok('thread.create', { title: 't', mode: 'full_access', model: 'claude-opus-5-5' })).toBe(true);
+    expect(ok('thread.create', { title: 't', botId: BOT_ID, mode: 'ask_always', model: 'sonnet' })).toBe(true);
+  });
+
+  it('refuses any other mode, a model that could pose as a flag, and a pick on a room', () => {
+    expect(ok('thread.create', { title: 't', mode: 'just_do_it' })).toBe(false);
+    expect(ok('thread.create', { title: 't', mode: 'bypass' })).toBe(false);
+    expect(ok('thread.create', { title: 't', model: '--dangerously-skip-permissions' })).toBe(false);
+    expect(ok('thread.create', { title: 't', model: '' })).toBe(false);
+    expect(ok('thread.create', { title: 't', roomId: BOT_ID, mode: 'ask_always' })).toBe(false);
+    expect(ok('thread.create', { title: 't', roomId: BOT_ID, model: 'sonnet' })).toBe(false);
+  });
+});

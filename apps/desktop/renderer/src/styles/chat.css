@@ -198,6 +198,25 @@
   min-inline-size: 96px;
 }
 
+/* A new chat's mode and model, picked before its first prompt. */
+.chat-picks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--s-3);
+}
+
+.chat-pick {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+}
+
+.chat-pick-hint {
+  flex-basis: 100%;
+  margin: 0;
+}
+
 /* Thread rows become buttons when the chat view can open them. */
 .thread-pick {
   display: flex;

@@ -377,6 +377,8 @@ if (!app.requestSingleInstanceLock()) {
       onRunStarted: (run) => routineRuns.runStarted(run),
       // P2-B1: a bot's thread runs with its role prompt and model; bot.update/delete forget it.
       threadConfigFor: (threadId) => store.bots.threadConfig(threadId),
+      // A chat's own mode and model, picked when it started.
+      threadChoiceFor: (threadId) => store.threads.choice(threadId),
       // P2-B5: a bot at its daily budget is refused before a run, and stopped mid-run past it.
       budget: new BotBudget({ db: store.db }),
       // P2-B7: a room at its daily cap is refused before a message, and stopped mid-run past it.

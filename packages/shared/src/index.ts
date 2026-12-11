@@ -179,6 +179,8 @@ export {
 
 export {
   APPROVAL_LEVELS,
+  CHAT_MODES,
+  POLICY_LEVELS,
   AVAILABLE_BOT_ENGINES,
   BOT_AVATARS,
   BOT_BUDGET_MAX_USD,
@@ -197,6 +199,8 @@ export {
   botSchema,
   isBotModelId,
   type ApprovalLevel,
+  type ChatMode,
+  type PolicyLevel,
   type Bot,
   type BotAvatar,
   type BotChannel,

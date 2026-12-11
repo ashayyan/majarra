@@ -1145,8 +1145,18 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         return { ok: true, data: threads.map((t) => ({ ...t })) };
       case 'thread.create': {
         const at = now();
-        const { title, botId, roomId } = payload as { title: string; botId?: string; roomId?: string };
+        const { title, botId, roomId, mode, model } = payload as {
+          title: string;
+          botId?: string;
+          roomId?: string;
+          mode?: string;
+          model?: string;
+        };
         if (botId !== undefined && roomId !== undefined) return badSecret(channel);
+        // Like main (shared ipc.ts): a known mode, a model id, and neither on a room's chat.
+        if (mode !== undefined && !['ask_always', 'ask_risky', 'full_access'].includes(mode)) return badSecret(channel);
+        if (model !== undefined && !/^[A-Za-z0-9][A-Za-z0-9._:[\]-]{0,99}$/.test(model)) return badSecret(channel);
+        if (roomId !== undefined && (mode !== undefined || model !== undefined)) return badSecret(channel);
         if (botId !== undefined && !bots.some((b) => b.id === botId)) return botError('NOT_FOUND');
         if (roomId !== undefined && !liveRooms().some((r) => r.id === roomId)) return botError('NOT_FOUND');
         const thread = {
@@ -1156,6 +1166,8 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
           updatedAt: at,
           ...(botId !== undefined && { botId }),
           ...(roomId !== undefined && { roomId }),
+          ...(mode !== undefined && { mode }),
+          ...(model !== undefined && { model }),
         };
         threads.push(thread);
         return { ok: true, data: { ...thread } };
