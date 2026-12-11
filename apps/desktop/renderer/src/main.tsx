@@ -11,6 +11,7 @@ import './styles/sprites.css';
 import './styles/shell.css';
 import './styles/palette.css';
 import './styles/states.css';
+import './styles/runpanel.css';
 import { App } from './App';
 import { LocaleRoot } from './i18n';
 import { getBridge, initialLocale, type MajarraBridge } from './bridge';
@@ -27,9 +28,9 @@ async function resolveBridge(): Promise<{ bridge: MajarraBridge | null; galaxy?:
     const mock = await import('./mockBridge');
     const search = new URLSearchParams(window.location.search);
     // UX-3/UX-6 dev states: ?demo=thread plays a reply with tool calls and costed usage, ?demo=fail
-    // one that fails midway; ?step= sets the pace in ms; ?slow= holds thread answers (loading
+    // one that fails midway, ?demo=approval the FakeEngine approval script (UX-4 run panel); ?step= sets the pace in ms; ?slow= holds thread answers (loading
     // skeletons) and ?slow=list holds the list instead; ?fail=thread.get or ?fail=thread.list shows that error state.
-    const demo = ({ thread: 'demo', fail: 'demoFail' } as const)[search.get('demo') ?? ''];
+    const demo = ({ thread: 'demo', fail: 'demoFail', approval: 'approval' } as const)[search.get('demo') ?? ''];
     const step = Number(search.get('step'));
     const slow = search.get('slow');
     const fail = search.get('fail');

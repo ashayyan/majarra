@@ -42,9 +42,10 @@
 
 .shell--compact {
   grid-template-columns: 96px minmax(0, 1fr);
-  grid-template-rows: auto auto 1fr;
+  grid-template-rows: auto auto auto 1fr;
   grid-template-areas:
     'top top'
+    'rail run'
     'rail main'
     'rail threads';
 }
@@ -54,6 +55,7 @@
   grid-template-areas:
     'top'
     'rail'
+    'run'
     'main'
     'threads';
   align-content: start;
@@ -556,8 +558,11 @@
 
 .run-slot {
   grid-area: run;
+  min-inline-size: 0;
+  min-block-size: 0;
 }
 
+/* The panel itself: runpanel.css (UX-4). */
 .run-slot:empty {
   display: none;
 }

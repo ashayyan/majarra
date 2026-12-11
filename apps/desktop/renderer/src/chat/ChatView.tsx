@@ -38,6 +38,8 @@ import {
   type ToolEntry,
 } from './chatState';
 import { afterNextPaint, createFrameBatch } from './frameBatch';
+import { activityView } from './activity';
+import type { RunPanelSnapshot } from '../runpanel/RunPanel';
 import { PREWARM_TYPING_DEBOUNCE_MS, prewarmerFor } from './prewarm';
 import { fillTemplate } from '../galaxy/model';
 import { Suhail } from '../sprites';
@@ -107,6 +109,11 @@ interface ChatViewProps {
   /** A run finished: the thread list can refresh its order. */
   onActivity?: (() => void) | undefined;
   onNewChat?: (() => void) | undefined;
+  /**
+   * The run panel's view of this thread (UX-4), derived from the same run events. Called when a
+   * step changes, never for streamed text.
+   */
+  onRunSnapshot?: ((snapshot: RunPanelSnapshot) => void) | undefined;
 }
 
 /**
@@ -114,7 +121,7 @@ interface ChatViewProps {
  * reply streams in on run.event. Only the start and end of a reply are announced (status
  * line), never each delta, so screen readers are not flooded.
  */
-export function ChatView({ bridge, threadId, title, onThreadCreated, onActivity, onNewChat }: ChatViewProps) {
+export function ChatView({ bridge, threadId, title, onThreadCreated, onActivity, onNewChat, onRunSnapshot }: ChatViewProps) {
   const t = useT();
   const headingId = useId();
   const [state, dispatch] = useReducer(chatReducer, threadId, initialChat);
@@ -205,6 +212,15 @@ export function ChatView({ bridge, threadId, title, onThreadCreated, onActivity,
     const log = logRef.current;
     if (log) pinned.current = log.scrollHeight - log.scrollTop - log.clientHeight < 48;
   };
+
+  // UX-4: hand the run panel this thread's steps. activityView gives the same object back until a
+  // step or an approval changes, so text deltas publish nothing.
+  const panelView = activityView(state);
+  const hasHistory = state.messages.length > 0;
+  const panelThread = state.threadId;
+  useLayoutEffect(() => {
+    onRunSnapshot?.({ threadId: panelThread, view: panelView, hasHistory });
+  }, [onRunSnapshot, panelThread, panelView, hasHistory]);
 
   const notify = useEffectEvent(() => onActivity?.());
   const finished = state.notice === 'done' || state.notice === 'cancelled' || state.runError !== null;

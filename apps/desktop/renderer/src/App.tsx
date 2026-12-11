@@ -15,6 +15,7 @@ import type { KeyAction } from './keymap/keymap';
 import { focusComposer, threadScope, useKeymap } from './keymap/useKeymap';
 import { CommandPalette } from './palette/CommandPalette';
 import { appCommands } from './palette/appCommands';
+import { createRunPanelStore, RunPanel } from './runpanel/RunPanel';
 
 interface OpenChat {
   /** Bumped when the person opens another thread or a new chat, so the view starts fresh. */
@@ -69,6 +70,8 @@ export function App({
   const [paletteOpen, setPaletteOpen] = useState(false);
   // P1-B5: today's ledger totals from main, live; the galaxy's numbers until main answers.
   const today = useTodayUsage(bridge, galaxy.today);
+  // UX-4: the open thread's run, as ChatView derived it. One store for the app's life.
+  const [runPanel] = useState(createRunPanelStore);
 
   // A thread opened or a chat started from the keyboard puts the cursor in the new composer,
   // once the chat view for it is on screen.
@@ -148,6 +151,7 @@ export function App({
             }}
             onActivity={refreshList}
             onNewChat={() => setChat((c) => ({ view: c.view + 1, threadId: null }))}
+            onRunSnapshot={runPanel.set}
           />
         ) : (
           <section className="card empty" aria-labelledby="empty-title">
@@ -172,8 +176,10 @@ export function App({
         )}
       </main>
 
-      {/* Run panel / Activity view lands with UX-4. The slot is reserved and empty until then. */}
-      <div className="run-slot" data-slot="run-panel" />
+      {/* Run panel / Activity view (UX-4): side panel, folding panel or drawer by window width. */}
+      <div className="run-slot" data-slot="run-panel">
+        <RunPanel store={runPanel} layout={layout} onStop={onCancelRun} />
+      </div>
 
       {paletteOpen && (
         <CommandPalette

@@ -21,17 +21,18 @@ function renderShell(
 const rail = (name = 'المجرة') => screen.getByRole('navigation', { name });
 
 describe('UX-1 shell structure (UX.md §2)', () => {
-  it('has the header, the galaxy rail on the inline-start side, the thread and a collapsed run slot', () => {
+  it('has the header, the galaxy rail on the inline-start side, the thread and the run slot', () => {
     const { container } = renderShell({ galaxy: SAMPLE_GALAXY });
     const shell = one(container, '.shell');
     const kids = Array.from(shell.children).filter((el) => !el.classList.contains('sky'));
     expect(kids.map((el) => el.tagName.toLowerCase())).toEqual(['header', 'nav', 'main', 'div']);
     expect(screen.getByRole('banner')).toHaveClass('topbar');
     expect(rail()).toHaveClass('rail');
-    // The run panel (UX-4) has a slot and nothing in it yet: no fake content.
+    // UX-4: the run panel fills the slot; with no thread open it is Suhail's empty note, no fake run.
     const slot = container.querySelector('[data-slot="run-panel"]');
     expect(slot).not.toBeNull();
-    expect(slot).toBeEmptyDOMElement();
+    expect(slot?.querySelector('.run-panel .run-empty')).not.toBeNull();
+    expect(slot?.querySelector('.run-steps')).toBeNull();
   });
 
   it('paints a decorative starfield behind the app, hidden from assistive tech', () => {
@@ -44,7 +45,7 @@ describe('UX-1 shell structure (UX.md §2)', () => {
   it('keeps the Sadu band to the header and the empty state', () => {
     const { container } = renderShell({ galaxy: SAMPLE_GALAXY });
     for (const band of container.querySelectorAll('.sprite-sadu')) {
-      expect(band.closest('header, .galaxy-empty, .empty')).not.toBeNull();
+      expect(band.closest('header, .galaxy-empty, .empty, .run-empty')).not.toBeNull();
     }
     expect(container.querySelector('header .sprite-sadu')).not.toBeNull();
   });

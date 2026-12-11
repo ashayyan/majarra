@@ -6,6 +6,7 @@
  * seq counts every event of a run, so ordering is done across all types, not just text.
  */
 import type { PendingApproval } from '../bridge';
+import { endActivity, resumedActivity, startActivity, stepActivity, type RunActivity } from './activity';
 
 export type EngineErrorCode =
   | 'AUTH_REQUIRED'
@@ -147,6 +148,8 @@ export interface ChatState {
    * The view reports that run's first paint to main once (P1.5-F1).
    */
   textRunId: string | null;
+  /** Step log of the current or last run, for the run panel (UX-4); null before the first prompt. */
+  activity: RunActivity | null;
 }
 
 export type ChatAction =
@@ -180,6 +183,7 @@ export function initialChat(threadId: string | null): ChatState {
     sendError: null,
     approvals: [],
     textRunId: null,
+    activity: null,
   };
 }
 
@@ -215,6 +219,7 @@ function finish(
   end: RunEvent,
   approvals: readonly ApprovalEntry[],
   at: number | undefined,
+  activity: RunActivity,
 ): ChatState {
   const id = run.runId ?? end.runId;
   const completed = end.type === 'result' && end.status === 'completed';
@@ -241,9 +246,10 @@ function finish(
       runErrorKept: run.text !== '',
       approvals: settled,
       textRunId,
+      activity: endActivity(activity, end, at),
     };
   const notice = end.type === 'result' && end.status === 'cancelled' ? 'cancelled' : 'done';
-  return { ...state, messages, run: null, notice, approvals: settled, textRunId };
+  return { ...state, messages, run: null, notice, approvals: settled, textRunId, activity: endActivity(activity, end, at) };
 }
 
 /** Every tool call before the latest event is past; a gate for the running tool keeps it running. */
@@ -275,9 +281,11 @@ function applyEvent(state: ChatState, event: RunEvent, at?: number): ChatState {
   pending.set(event.seq, event);
   let next: RunState = { ...run, runId, pending, nextSeq: from, resumed: false };
   let approvals = state.approvals;
+  let activity = state.activity ?? startActivity(runId, undefined);
   for (let e = pending.get(next.nextSeq); e; e = pending.get(next.nextSeq)) {
     pending.delete(next.nextSeq);
-    if (e.type === 'result' || e.type === 'error') return finish(state, next, e, approvals, at);
+    if (e.type === 'result' || e.type === 'error') return finish(state, next, e, approvals, at, activity);
+    activity = stepActivity(activity, e, at);
     // Any event after a gate means the run is past it.
     approvals = passGates(approvals, runId, e.type === 'approval_request' ? e.approvalId : undefined);
     if (e.type === 'approval_request' && !approvals.some((a) => a.approvalId === e.approvalId)) {
@@ -308,7 +316,7 @@ function applyEvent(state: ChatState, event: RunEvent, at?: number): ChatState {
     };
   }
   const textRunId = next.text ? runId : state.textRunId;
-  return { ...state, run: next, approvals, textRunId };
+  return { ...state, run: next, approvals, textRunId, activity };
 }
 
 /**
@@ -348,7 +356,8 @@ function restore(state: ChatState, pending: readonly PendingApproval[]): ChatSta
     promptId,
     resumed: true,
   };
-  return { ...state, approvals, run };
+  const activity = state.run ? state.activity : resumedActivity(last.runId, last);
+  return { ...state, approvals, run, activity };
 }
 
 function settle(state: ChatState, approvalId: string, change: (a: ApprovalEntry) => ApprovalEntry): ChatState {
@@ -382,6 +391,7 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
           resumed: false,
         },
         notice: 'writing',
+        activity: startActivity(action.localId, action.at),
         runError: null,
         runErrorKept: false,
         sendError: null,
@@ -392,6 +402,7 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
         messages: state.messages.filter((m) => m.id !== action.localId),
         run: null,
         notice: null,
+        activity: null,
         sendError: action.code,
       };
     case 'event':
