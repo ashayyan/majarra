@@ -1,0 +1,80 @@
+import { type Pixel, type Token } from './art';
+import { Pixels, wholeScale } from './Pixels';
+
+/**
+ * Small pixel icons for the thread (UX-3): tool kinds, the reply chips and the starter mark.
+ * Drawn for this project on an 8x8 or 7x7 grid; decorative, the text beside them carries the meaning.
+ */
+type Palette = Readonly<Record<string, Token>>;
+
+function fromRows(rows: readonly string[], palette: Palette): Pixel[] {
+  return rows.flatMap((row, y) =>
+    [...row].flatMap((ch, x) => {
+      const fill = palette[ch];
+      return fill ? [{ x, y, fill }] : [];
+    }),
+  );
+}
+
+const INK: Palette = { '#': 'var(--sand)', g: 'var(--gold)' };
+
+const ICONS = {
+  // A terminal window with a prompt.
+  shell: fromRows(['########', '#......#', '#g.....#', '#.g....#', '#g..gg.#', '#......#', '########', '........'], INK),
+  // A page with a folded corner and two lines of text.
+  file: fromRows(['.####...', '.#..##..', '.#...##.', '.#gg..#.', '.#....#.', '.#ggg.#.', '.#....#.', '.######.'], INK),
+  // A magnifier.
+  search: fromRows(['.###....', '#ggg#...', '#ggg#...', '#ggg#...', '.###....', '....#...', '.....##.', '......##'], INK),
+  // A globe with a meridian and the equator.
+  web: fromRows(['..####..', '.#.g#.#.', '#..g...#', '#gggggg#', '#..g...#', '.#.g..#.', '..####..', '........'], INK),
+  // Any other tool: a small four-point star, Suhail's shape.
+  other: fromRows(['...g....', '...g....', '..ggg...', 'ggg#ggg.', '..ggg...', '...g....', '...g....', '........'], INK),
+  // Chips: a tile stack for tokens, a dinar for cost, an hourglass of sand for time.
+  tokens: fromRows(['##.##..', '##.##..', '.......', '##.##..', '##.gg..', '.......', '.......'], INK),
+  cost: fromRows(['..ggg..', '.gGGGg.', 'gGg.gGg', 'gG.g.Gg', 'gGg.gGg', '.gGGGg.', '..ggg..'], {
+    g: 'var(--art-gold)',
+    G: 'var(--art-gold-lo)',
+  }),
+  time: fromRows(['#######', '.#...#.', '..#.#..', '...g...', '..#g#..', '.#ggg#.', '#######'], INK),
+  // Disclosure chevron, pointing to the inline end in LTR art (mirrored in RTL by CSS).
+  chevron: fromRows(['#....', '##...', '###..', '##...', '#....'], { '#': 'var(--sand)' }),
+  // Starter mark: Suhail in miniature.
+  starter: fromRows(['...g...', '...g...', '..ggg..', 'gggHggg', '..ggg..', '...g...', '...g...'], {
+    g: 'var(--gold)',
+    H: 'var(--canopus)',
+  }),
+} as const;
+
+export type IconName = keyof typeof ICONS;
+
+const SIZE: Record<IconName, number> = {
+  shell: 8,
+  file: 8,
+  search: 8,
+  web: 8,
+  other: 8,
+  tokens: 7,
+  cost: 7,
+  time: 7,
+  starter: 7,
+  chevron: 5,
+};
+
+export function PixelIcon({ name, scale = 2, className }: { name: IconName; scale?: number; className?: string }) {
+  const s = wholeScale(scale);
+  const size = SIZE[name];
+  return (
+    <svg
+      className={['sprite', 'sprite-icon', className ?? ''].filter(Boolean).join(' ')}
+      data-icon={name}
+      width={size * s}
+      height={size * s}
+      viewBox={`0 0 ${size} ${size}`}
+      shapeRendering="crispEdges"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <Pixels pixels={ICONS[name]} />
+    </svg>
+  );
+}

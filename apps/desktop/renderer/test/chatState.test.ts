@@ -48,7 +48,7 @@ describe('chatReducer', () => {
   it('turns the streamed text into a stored reply when the run completes', () => {
     const s = feed(sending(), delta(0, 'أهلًا'), usage(1), done(2));
     expect(s.run).toBeNull();
-    expect(s.messages.at(-1)).toEqual({ id: RUN, role: 'assistant', text: 'أهلًا' });
+    expect(s.messages.at(-1)).toEqual({ id: RUN, role: 'assistant', text: 'أهلًا', meta: { tokens: 21 } });
     expect(s.notice).toBe('done');
     expect(s.runError).toBeNull();
   });

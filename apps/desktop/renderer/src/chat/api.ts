@@ -26,7 +26,11 @@ function hasEventFields(e: Record<string, unknown>): boolean {
     case 'approval_request':
       return isId(e.approvalId) && isId(e.toolCallId) && isText(e.tool) && isText(e.summary) && isText(e.risk);
     case 'usage':
-      return typeof e.inputTokens === 'number' && typeof e.outputTokens === 'number';
+      return (
+        typeof e.inputTokens === 'number' &&
+        typeof e.outputTokens === 'number' &&
+        (e.costUsd === undefined || (typeof e.costUsd === 'number' && e.costUsd >= 0))
+      );
     case 'result':
       return e.status === 'completed' || e.status === 'cancelled';
     case 'error':

@@ -58,6 +58,8 @@
   --sky: #79B2E6;
   --rose: #D58AB0;
   --comet-head: #FFF4D6;
+  /* Near dune of the empty-state horizon (UX-6): a night silhouette. */
+  --dune-near: #17142E;
 }
 
 [data-theme='light'] {
@@ -76,4 +78,6 @@
   --sky: #2A5F95;
   --rose: #8E3D66;
   --comet-head: #8A5A00;
+  /* Near dune by day: warm sand, a step darker than the sky. */
+  --dune-near: #F1E5CC;
 }

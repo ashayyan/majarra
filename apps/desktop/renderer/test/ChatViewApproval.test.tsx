@@ -50,7 +50,8 @@ describe('ChatView approvals (P1-F2b)', () => {
     expect(within(card).getByRole('region', { name: 'الخطوة' })).toHaveTextContent('dir');
     expect(within(card).getByText('يشغّل أمرًا على جهازك')).toHaveAttribute('data-risk', 'shell');
     expect(within(card).getByRole('button', { name: 'ارفض' })).toHaveFocus();
-    expect(screen.getByRole('status')).toHaveTextContent('البوت يكتب');
+    // UX-3: the run line says the bot is waiting on this card.
+    expect(screen.getByRole('status')).toHaveTextContent('البوت ينتظر موافقتك');
     expect(screen.getByRole('button', { name: 'أرسل' })).toHaveAttribute('aria-disabled', 'true');
   });
 

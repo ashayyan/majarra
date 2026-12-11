@@ -10,6 +10,7 @@ import './styles/chat.css';
 import './styles/sprites.css';
 import './styles/shell.css';
 import './styles/palette.css';
+import './styles/states.css';
 import { App } from './App';
 import { LocaleRoot } from './i18n';
 import { getBridge, initialLocale, type MajarraBridge } from './bridge';
@@ -25,8 +26,22 @@ async function resolveBridge(): Promise<{ bridge: MajarraBridge | null; galaxy?:
   if (import.meta.env.DEV) {
     const mock = await import('./mockBridge');
     const search = new URLSearchParams(window.location.search);
+    // UX-3/UX-6 dev states: ?demo=thread plays a reply with tool calls and costed usage, ?demo=fail
+    // one that fails midway; ?step= sets the pace in ms; ?slow= holds thread answers (loading
+    // skeletons) and ?slow=list holds the list instead; ?fail=thread.get or ?fail=thread.list shows that error state.
+    const demo = ({ thread: 'demo', fail: 'demoFail' } as const)[search.get('demo') ?? ''];
+    const step = Number(search.get('step'));
+    const slow = search.get('slow');
+    const fail = search.get('fail');
     return {
-      bridge: mock.createMockBridge({ threads: mock.SAMPLE_THREADS, locale: search.get('lang') === 'en' ? 'en' : 'ar' }),
+      bridge: mock.createMockBridge({
+        threads: mock.SAMPLE_THREADS,
+        locale: search.get('lang') === 'en' ? 'en' : 'ar',
+        ...(demo ? { reply: demo } : {}),
+        ...(step > 0 ? { stepMs: step } : {}),
+        ...(slow ? { delayMs: { [slow === 'list' ? 'thread.list' : 'thread.get']: 60_000 } } : {}),
+        ...(fail === 'thread.get' || fail === 'thread.list' ? { fail: { [fail]: 'INTERNAL' } } : {}),
+      }),
       // ?galaxy=empty shows the no-bots state on the dev page.
       ...(search.get('galaxy') === 'empty' ? {} : { galaxy: mock.SAMPLE_GALAXY }),
     };

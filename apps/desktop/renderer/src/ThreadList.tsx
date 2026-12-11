@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useEffectEvent, useId, useState } from 'react';
 import { listThreads, type MajarraBridge, type ThreadSummary } from './bridge';
 import { useLocale, useT, type Locale } from './i18n';
+import { Skeleton } from './states/Skeleton';
 
 type State =
   | { kind: 'loading' }
@@ -91,9 +92,12 @@ export function ThreadList({ bridge, onSelect, selectedId = null, reloadKey = 0,
       </h2>
 
       {state.kind === 'loading' && (
-        <p role="status" className="muted">
-          {t('threadsLoading')}
-        </p>
+        <>
+          <p role="status" className="sr-only">
+            {t('threadsLoading')}
+          </p>
+          <Skeleton variant="list" />
+        </>
       )}
 
       {state.kind === 'unavailable' && <p className="muted">{t('threadsUnavailable')}</p>}

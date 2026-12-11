@@ -132,3 +132,232 @@
   outline: var(--focus-width) solid var(--gold);
   outline-offset: -2px;
 }
+
+/* ---------- UX-3: a reply, its steps and its chips ---------- */
+
+.chat-row--assistant {
+  gap: 0;
+}
+
+.tool-list {
+  list-style: none;
+  margin: 0;
+  padding: var(--s-1);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: var(--night);
+  border: 2px solid var(--line);
+  min-inline-size: 0;
+}
+
+.msg + .tool-list {
+  border-block-start: 0;
+}
+
+.tool-row {
+  min-inline-size: 0;
+}
+
+.tool-line {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  column-gap: var(--s-2);
+  inline-size: 100%;
+  min-block-size: 36px;
+  padding-block: var(--s-1);
+  padding-inline: var(--s-2);
+  color: var(--canopus);
+  font: 400 14px/1.4 var(--f-body);
+  text-align: start;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+
+.tool-toggle {
+  cursor: pointer;
+}
+
+.tool-toggle:hover,
+.tool-row[data-open] .tool-toggle {
+  background: var(--surface);
+}
+
+.tool-toggle:focus-visible {
+  outline: var(--focus-width) solid var(--gold);
+  outline-offset: -4px;
+}
+
+.tool-name {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.tool-target {
+  display: block;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--sand);
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-size: 13px;
+}
+
+/* The target is LTR text; in an Arabic row it still lines up with the row's start (its own end). */
+.tool-line:dir(rtl) > .tool-target {
+  text-align: end;
+}
+
+/* A one-line row with no target still keeps status at the end. */
+.tool-line > .tool-status {
+  grid-column: 4;
+}
+
+.tool-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--gold);
+}
+
+.tool-status[data-status='done'] {
+  color: var(--oasis);
+}
+
+.tool-status[data-status='denied'],
+.tool-status[data-status='stopped'] {
+  color: var(--ember);
+}
+
+/* Status mark: filled when settled, hollow while it waits for you, blinking while it runs. */
+.tool-status-mark {
+  inline-size: 8px;
+  block-size: 8px;
+  background: currentColor;
+}
+
+.tool-status[data-status='waiting'] .tool-status-mark {
+  background: transparent;
+  box-shadow: inset 0 0 0 2px currentColor;
+}
+
+.tool-status[data-status='running'] .tool-status-mark {
+  animation: msg-blink 1s steps(2, start) infinite;
+}
+
+.tool-status[data-motion='still'] .tool-status-mark {
+  animation: none;
+}
+
+.tool-chevron {
+  grid-column: 5;
+}
+
+.tool-chevron:dir(rtl) {
+  transform: scaleX(-1);
+}
+
+.tool-row[data-open] .tool-chevron {
+  transform: rotate(90deg);
+}
+
+.tool-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  padding: var(--s-2);
+  padding-block-start: 0;
+}
+
+.tool-detail[hidden] {
+  display: none;
+}
+
+.tool-detail-label {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.tool-detail pre {
+  margin: 0;
+  max-block-size: 16rem;
+  overflow: auto;
+  padding: var(--s-2) var(--s-3);
+  font: 400 13px/1.5 ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  color: var(--canopus);
+  background: var(--surface);
+  border: 2px solid var(--line);
+  text-align: start;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.tool-detail pre:focus-visible {
+  outline: var(--focus-width) solid var(--gold);
+  outline-offset: 2px;
+}
+
+.reply-chips {
+  list-style: none;
+  margin: 0;
+  padding-block: var(--s-2) 0;
+  padding-inline: var(--s-3);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1) var(--s-4);
+  font: 400 12px/1.4 var(--f-body);
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.reply-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* ---------- UX-3: the run line, said by Suhail ---------- */
+
+.run-line {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-block-size: 24px;
+}
+
+.run-line:has(.run-line-star) {
+  min-block-size: 42px;
+  padding-inline: var(--s-1);
+}
+
+.run-line:not(:has(.run-line-star)):has(.run-line-text:empty) {
+  display: none;
+}
+
+.run-line-text {
+  margin: 0;
+  font: 400 14px/1.4 var(--f-body);
+  color: var(--muted);
+}
+
+.run-line:has(.run-line-star) .run-line-text {
+  font-family: var(--f-display);
+  font-weight: 600;
+  color: var(--sand);
+}
+
+.run-line[data-phase='waiting'] .run-line-text {
+  color: var(--gold);
+}
+
+.shell--wide .chat-empty {
+  flex: 1 1 auto;
+  justify-content: center;
+}

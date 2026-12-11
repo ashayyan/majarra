@@ -25,8 +25,25 @@ import {
   sendPrompt,
   type ApprovalDecision,
 } from './api';
-import { chatReducer, initialChat, type ApprovalEntry, type EngineErrorCode, type RunEvent } from './chatState';
+import {
+  chatReducer,
+  initialChat,
+  runPhase,
+  type ApprovalEntry,
+  type EngineErrorCode,
+  type ReplyMeta,
+  type RunEvent,
+  type RunPhase,
+  type ToolEntry,
+} from './chatState';
 import { afterNextPaint, createFrameBatch } from './frameBatch';
+import { fillTemplate } from '../galaxy/model';
+import { Suhail } from '../sprites';
+import { Skeleton } from '../states/Skeleton';
+import { SuhailNote } from '../states/SuhailNote';
+import { ChatEmpty } from './ChatEmpty';
+import { ReplyChips } from './ReplyChips';
+import { ToolRow, type ToolStatus } from './ToolRow';
 
 const RUN_ERROR_COPY: Record<EngineErrorCode, MessageKey> = {
   AUTH_REQUIRED: 'runErrAuth',
@@ -38,6 +55,45 @@ const RUN_ERROR_COPY: Record<EngineErrorCode, MessageKey> = {
 };
 
 const NOTICE_COPY = { writing: 'chatWriting', done: 'chatReplyDone', cancelled: 'chatCancelled' } as const;
+
+const PHASE_COPY: Record<Exclude<RunPhase['kind'], 'tool'>, MessageKey> = {
+  thinking: 'runThinking',
+  writing: 'chatWriting',
+  waiting: 'runWaiting',
+};
+
+/** A tool's status in words: its approval card, when it has one, says more than the run does. */
+function toolStatus(tool: ToolEntry, approvals: readonly ApprovalEntry[]): ToolStatus {
+  const gate = approvals.find((a) => a.toolCallId === tool.toolCallId);
+  if (gate?.status === 'denied') return 'denied';
+  if (tool.state === 'running' && (gate?.status === 'pending' || gate?.status === 'sending')) return 'waiting';
+  return tool.state;
+}
+
+interface ReplyExtrasProps {
+  tools: readonly ToolEntry[] | undefined;
+  meta: ReplyMeta | undefined;
+  approvals: readonly ApprovalEntry[];
+  label: string;
+}
+
+/** Tool rows and chips under a reply; kept out of the message article so streaming markup holds. */
+function ReplyExtras({ tools, meta, approvals, label }: ReplyExtrasProps) {
+  return (
+    <>
+      {tools && tools.length > 0 && (
+        <ul className="tool-list" aria-label={label}>
+          {tools.map((tool) => (
+            <li key={tool.toolCallId}>
+              <ToolRow name={tool.name} input={tool.input} status={toolStatus(tool, approvals)} />
+            </li>
+          ))}
+        </ul>
+      )}
+      {meta && <ReplyChips meta={meta} />}
+    </>
+  );
+}
 
 interface ChatViewProps {
   bridge: MajarraBridge | null;
@@ -64,6 +120,10 @@ export function ChatView({ bridge, threadId, title, onThreadCreated, onActivity,
   const [loadedTitle, setLoadedTitle] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const boxRef = useRef<HTMLTextAreaElement>(null);
+  // The log follows the newest reply while the person is at its end, and stays put once they
+  // scroll up to read. One scrollHeight read per commit, so at most once per frame (P1.5-F1).
+  const logRef = useRef<HTMLUListElement>(null);
+  const pinned = useRef(true);
   // The thread events belong to. Updated before paint so a run started from a new thread
   // is never filtered out by a stale id.
   const threadRef = useRef(state.threadId);
@@ -78,7 +138,8 @@ export function ChatView({ bridge, threadId, title, onThreadCreated, onActivity,
   // itself at once, so order holds and nothing but text is held back.
   useEffect(() => {
     if (!bridge?.onRunEvent) return;
-    const batch = createFrameBatch<RunEvent>((events) => dispatch({ type: 'events', events }));
+    // The commit time stamps the end of a run for the reply time chip (UX-3).
+    const batch = createFrameBatch<RunEvent>((events) => dispatch({ type: 'events', events, at: performance.now() }));
     const off = bridge.onRunEvent((payload) => {
       const read = readRunEvent(payload);
       if (!read || read.threadId !== threadRef.current) return;
@@ -123,6 +184,16 @@ export function ChatView({ bridge, threadId, title, onThreadCreated, onActivity,
     };
   }, [bridge, threadId, attempt]);
 
+  useLayoutEffect(() => {
+    const log = logRef.current;
+    if (log && pinned.current) log.scrollTop = log.scrollHeight;
+  }, [state.messages, state.run, state.approvals]);
+
+  const onLogScroll = () => {
+    const log = logRef.current;
+    if (log) pinned.current = log.scrollHeight - log.scrollTop - log.clientHeight < 48;
+  };
+
   const notify = useEffectEvent(() => onActivity?.());
   const finished = state.notice === 'done' || state.notice === 'cancelled' || state.runError !== null;
   useEffect(() => {
@@ -137,7 +208,8 @@ export function ChatView({ bridge, threadId, title, onThreadCreated, onActivity,
     const text = draft;
     const localId = `local-${crypto.randomUUID()}`;
     setDraft('');
-    dispatch({ type: 'submit', localId, text });
+    dispatch({ type: 'submit', localId, text, at: performance.now() });
+    pinned.current = true;
     // A click on Send would leave focus on the button; the next prompt starts in the box.
     boxRef.current?.focus();
     const giveBack = (code: string) => {
@@ -185,6 +257,15 @@ export function ChatView({ bridge, threadId, title, onThreadCreated, onActivity,
     [bridge],
   );
 
+  const pickStarter = (text: string) => {
+    setDraft(text);
+    const box = boxRef.current;
+    if (!box) return;
+    box.focus();
+    // Caret at the end, ready to add to the starter or send it.
+    requestAnimationFrame(() => box.setSelectionRange(text.length, text.length));
+  };
+
   const retry = () => {
     dispatch({ type: 'reload' });
     setAttempt((n) => n + 1);
@@ -202,12 +283,19 @@ export function ChatView({ bridge, threadId, title, onThreadCreated, onActivity,
   }
 
   const heading = loadedTitle ?? title ?? (threadId && threadId !== createdId ? '' : t('chatNew'));
+  const phase = runPhase(state);
   const status =
-    state.load === 'loading' ? t('chatLoading') : state.notice ? t(NOTICE_COPY[state.notice]) : '';
-  const alert = state.runError
-    ? t(RUN_ERROR_COPY[state.runError])
-    : state.approvals.some((a) => a.status === 'pending' && a.failures > 0)
-      ? t('approvalSendFailed')
+    state.load === 'loading'
+      ? t('chatLoading')
+      : phase
+        ? phase.kind === 'tool'
+          ? fillTemplate(t('runTool'), { tool: phase.name })
+          : t(PHASE_COPY[phase.kind])
+        : state.notice
+          ? t(NOTICE_COPY[state.notice])
+          : '';
+  const alert = state.approvals.some((a) => a.status === 'pending' && a.failures > 0)
+    ? t('approvalSendFailed')
     : state.sendError === 'BUSY'
       ? t('chatBusy')
       : state.sendError
@@ -237,10 +325,14 @@ export function ChatView({ bridge, threadId, title, onThreadCreated, onActivity,
   // One flat list of rows, so a card moving from the live reply to the stored one keeps its state.
   const shown = new Set<string>();
   const rows: ReactNode[] = [];
+  const stepsLabel = t('toolsLabel');
   for (const m of state.messages) {
     rows.push(
       <li key={m.id} className={`chat-row chat-row--${m.role}`}>
-        <Message role={m.role} text={m.text} />
+        {(m.text || m.role === 'user') && <Message role={m.role} text={m.text} />}
+        {m.role === 'assistant' && (
+          <ReplyExtras tools={m.tools} meta={m.meta} approvals={state.approvals} label={stepsLabel} />
+        )}
       </li>,
     );
     if (m.role !== 'assistant') continue;
@@ -250,10 +342,11 @@ export function ChatView({ bridge, threadId, title, onThreadCreated, onActivity,
       rows.push(approvalRow(a));
     }
   }
-  if (state.run?.text) {
+  if (state.run && (state.run.text || state.run.tools.length > 0)) {
     rows.push(
       <li key="streaming" className="chat-row chat-row--assistant">
-        <Message role="assistant" text={state.run.text} streaming />
+        {state.run.text && <Message role="assistant" text={state.run.text} streaming />}
+        <ReplyExtras tools={state.run.tools} meta={undefined} approvals={state.approvals} label={stepsLabel} />
       </li>,
     );
   }
@@ -274,27 +367,42 @@ export function ChatView({ bridge, threadId, title, onThreadCreated, onActivity,
       </header>
 
       {state.load === 'error' && (
-        <div role="alert" className="chat-alert">
-          <p className="sand">{t('chatLoadError')}</p>
-          <button type="button" className="btn btn-ghost" onClick={retry}>
-            {t('retry')}
-          </button>
-        </div>
+        <SuhailNote
+          action={
+            <button type="button" className="btn btn-ghost" onClick={retry}>
+              {t('retry')}
+            </button>
+          }
+        >
+          <p className="suhail-note-text">{t('chatLoadError')}</p>
+        </SuhailNote>
       )}
 
-      {state.load === 'ready' && rows.length === 0 && (
-        <p className="muted chat-empty">{t('chatEmpty')}</p>
-      )}
+      {state.load === 'loading' && <Skeleton variant="thread" />}
+
+      {state.load === 'ready' && rows.length === 0 && <ChatEmpty onPick={pickStarter} />}
 
       {rows.length > 0 && (
-        <ul className="chat-log" aria-label={t('chatMessages')}>
+        <ul ref={logRef} className="chat-log" aria-label={t('chatMessages')} onScroll={onLogScroll}>
           {rows}
         </ul>
       )}
 
-      <p role="status" className="muted small chat-notice">
-        {status}
-      </p>
+      <div className="run-line" data-phase={phase?.kind ?? state.notice ?? undefined}>
+        {(phase || state.load === 'loading') && (
+          <Suhail state={phase?.kind === 'waiting' ? 'idle' : 'thinking'} scale={2} className="run-line-star" />
+        )}
+        <p role="status" className="run-line-text chat-notice">
+          {status}
+        </p>
+      </div>
+
+      {state.runError && (
+        <SuhailNote>
+          <p className="suhail-note-text">{t(RUN_ERROR_COPY[state.runError])}</p>
+          {state.runErrorKept && <p className="suhail-note-aside">{t('runErrKept')}</p>}
+        </SuhailNote>
+      )}
 
       {alert && (
         <p role="alert" className="sand chat-alert">

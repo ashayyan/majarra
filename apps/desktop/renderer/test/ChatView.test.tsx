@@ -64,11 +64,12 @@ describe('ChatView', () => {
     expect(box).toHaveFocus();
     await waitFor(() => expect(bridge.sent).toEqual([{ threadId: THREAD.id, text: PROMPT }]));
     expect(screen.getByText(PROMPT)).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('البوت يكتب');
+    expect(screen.getByRole('status')).toHaveTextContent('البوت يفكّر');
 
     emit(bridge, { type: 'text_delta', seq: 0, text: 'أهلًا! ' });
     emit(bridge, { type: 'text_delta', seq: 1, text: 'أنا محرك تجريبي.' });
     await nextFrame();
+    expect(screen.getByRole('status')).toHaveTextContent('البوت يكتب');
     const streaming = lastArticle();
     expect(streaming).toHaveAttribute('aria-busy', 'true');
     expect(streaming).toHaveTextContent('أهلًا! أنا محرك تجريبي.');
@@ -131,7 +132,7 @@ describe('ChatView', () => {
   it('explains BUSY from main and gives the prompt back', async () => {
     const bridge = createMockBridge({ threads: SAMPLE_THREADS, fail: { 'thread.send': 'BUSY' }, reply: 'manual' });
     render(<ChatView bridge={bridge} threadId={THREAD.id} />);
-    await screen.findByText('اكتب رسالتك وابدأ.');
+    await screen.findByText('ما فيه رسائل بعد. اكتب أول رسالة تحت.');
     const { box } = await sendFromKeyboard();
     expect(await screen.findByRole('alert')).toHaveTextContent('البوت لسّه يرد على رسالتك السابقة');
     expect(box).toHaveValue(PROMPT);
@@ -145,7 +146,7 @@ describe('ChatView', () => {
     emit(bridge, { type: 'text_delta', seq: 0, text: 'لحظة…' });
     emit(bridge, { type: 'error', seq: 1, code: 'RATE_LIMITED', message: 'HTTP 429 from vendor', retryable: true });
     const alert = screen.getByRole('alert');
-    expect(alert).toHaveTextContent('وصلت لحد الاستخدام');
+    expect(alert).toHaveTextContent('خلصت حصة المحرك');
     expect(alert).not.toHaveTextContent('429');
     expect(lastArticle()).toHaveTextContent('لحظة…');
   });
@@ -168,7 +169,7 @@ describe('ChatView', () => {
     const bridge = createMockBridge({ threads: SAMPLE_THREADS, fail: { 'thread.get': 'INTERNAL' } });
     render(<ChatView bridge={bridge} threadId={THREAD.id} />);
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('ما قدرنا نجيب الرسائل');
+    expect(alert).toHaveTextContent('ما قدرت أفتح هذي المحادثة');
     expect(within(alert).getByRole('button', { name: 'حاول مرة ثانية' })).toBeInTheDocument();
   });
 

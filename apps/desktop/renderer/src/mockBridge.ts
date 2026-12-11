@@ -45,14 +45,18 @@ export interface MockBridgeOptions {
   /**
    * What thread.send plays back on run.event: text deltas (default SAMPLE_REPLY), then usage
    * and a completed result, stepMs apart. 'approval' plays the FakeEngine approval script and
-   * waits for approval.decide. 'manual' plays nothing; tests call emit() instead.
+   * waits for approval.decide. 'demo' plays a reply with tool calls and a costed usage event
+   * (UX-3 dev page, ?demo=thread); 'demoFail' starts a reply and fails on a dropped connection
+   * (?demo=fail). 'manual' plays nothing; tests call emit() instead.
    */
-  reply?: 'manual' | 'approval' | readonly string[];
+  reply?: 'manual' | 'approval' | 'demo' | 'demoFail' | readonly string[];
   stepMs?: number;
   /** What engine.detect answers. Default: ready, version 2.1.0. */
   detect?: EngineDetectResult;
   /** What settings.getLocale answers until a switch. Default: ar. */
   locale?: Locale;
+  /** Hold a channel's answer this long, in ms, to look at loading states on the dev page. */
+  delayMs?: Partial<Record<BridgeChannel, number>>;
 }
 
 export interface MockDecision {
@@ -102,6 +106,30 @@ const APPROVAL_SCRIPT = {
     { type: 'result', status: 'completed' },
   ],
 } as const;
+
+/** A reply that reads a file, searches, runs a command and reports usage with a cost (UX-3 demo). */
+const DEMO_SCRIPT: readonly Record<string, unknown>[] = [
+  { type: 'text_delta', text: 'Let me read the roadmap first.\n\n' },
+  { type: 'tool_call', toolCallId: 'tc-read', name: 'Read', input: { file_path: 'docs/ROADMAP.md' } },
+  { type: 'tool_call', toolCallId: 'tc-grep', name: 'Grep', input: { pattern: 'Phase 1.5', path: 'docs' } },
+  { type: 'text_delta', text: 'The plan has three parts:\n\n- **Phase 1.5**: speed, first paint within one frame.\n' },
+  { type: 'text_delta', text: '- **UX track**: the galaxy shell and thread polish.\n- **Phase 2**: bots, rooms and budgets.\n\n' },
+  {
+    type: 'tool_call',
+    toolCallId: 'tc-test',
+    name: 'Bash',
+    input: { command: 'pnpm --filter @majarra/desktop-renderer test', description: 'Run renderer tests' },
+  },
+  { type: 'text_delta', text: 'The renderer tests pass, so the next step is the run panel.' },
+  { type: 'usage', inputTokens: 1840, outputTokens: 412, costUsd: 0.0186 },
+  { type: 'result', status: 'completed' },
+];
+
+const DEMO_FAIL_SCRIPT: readonly Record<string, unknown>[] = [
+  { type: 'text_delta', text: 'Starting with the roadmap. The first part is ' },
+  { type: 'tool_call', toolCallId: 'tc-read', name: 'Read', input: { file_path: 'docs/ROADMAP.md' } },
+  { type: 'error', code: 'NETWORK', message: 'ECONNRESET', retryable: true },
+];
 
 interface StoredMessage {
   id: string;
@@ -174,9 +202,13 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     return text;
   }
 
-  function play(threadId: string, reply: 'approval' | readonly string[]) {
+  function play(threadId: string, reply: 'approval' | 'demo' | 'demoFail' | readonly string[]) {
     runs += 1;
     const runId = `mock-run-${runs}`;
+    if (reply === 'demo' || reply === 'demoFail') {
+      schedule(threadId, runId, reply === 'demo' ? DEMO_SCRIPT : DEMO_FAIL_SCRIPT, 0, '');
+      return;
+    }
     if (reply === 'approval') {
       const before = APPROVAL_SCRIPT.before;
       const text = schedule(threadId, runId, before, 0, '');
@@ -196,6 +228,8 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     if (!(BRIDGE_CHANNELS as readonly string[]).includes(channel)) {
       return { ok: false, error: { code: 'UNKNOWN_CHANNEL', message: 'Channel is not allowlisted' } };
     }
+    const delay = options.delayMs?.[channel];
+    if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
     const failCode = options.fail?.[channel];
     if (failCode) return { ok: false, error: { code: failCode, message: 'Request failed' } };
     switch (channel) {

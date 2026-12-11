@@ -1,5 +1,6 @@
 import { memo, useMemo, useState, type ReactNode } from 'react';
 import { useT } from '../i18n';
+import { useReducedMotion } from '../sprites/motion';
 import { segmentLine } from './bidi';
 import { createBlockStream } from './blockStream';
 import { parseInline, type Block, type Inline } from './markdown';
@@ -134,6 +135,8 @@ export function Message({ role, text, streaming = false }: MessageProps) {
   // While streaming, finished blocks are parsed once and only the open last block again (P1.5-F1).
   const [stream] = useState(createBlockStream);
   const blocks = useMemo(() => stream.update(text), [stream, text]);
+  // UX-3: the caret blinks in steps; with reduced motion it is a still block.
+  const still = useReducedMotion();
   return (
     <article
       className={`msg msg--${role}`}
@@ -143,7 +146,7 @@ export function Message({ role, text, streaming = false }: MessageProps) {
       {blocks.map((block, i) => (
         <BlockView key={i} block={block} index={i} />
       ))}
-      {streaming && <span className="msg-caret" aria-hidden="true" />}
+      {streaming && <span className="msg-caret" data-motion={still ? 'still' : 'blink'} aria-hidden="true" />}
     </article>
   );
 }

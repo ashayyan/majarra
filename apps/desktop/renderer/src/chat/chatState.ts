@@ -30,15 +30,50 @@ export type RunEvent = Envelope &
         summary: string;
         risk: string;
       }
-    | { type: 'usage'; inputTokens: number; outputTokens: number }
+    | {
+        type: 'usage';
+        inputTokens: number;
+        outputTokens: number;
+        cacheReadTokens?: number;
+        cacheWriteTokens?: number;
+        /** Only some engines report it; a reply without it shows no cost chip. */
+        costUsd?: number;
+      }
     | { type: 'result'; status: 'completed' | 'cancelled' }
     | { type: 'error'; code: EngineErrorCode; message: string; retryable: boolean }
   );
+
+/**
+ * One tool call of a run (UX-3 tool rows). running: the latest step and the run is still on it.
+ * done: a later event arrived, or the run completed. stopped: the run was cancelled or failed on it.
+ */
+export type ToolState = 'running' | 'done' | 'stopped';
+
+export interface ToolEntry {
+  toolCallId: string;
+  name: string;
+  input: unknown;
+  state: ToolState;
+}
+
+/**
+ * What a finished live run measured (UX-3 chips). Each field is there only when the engine
+ * reported it (tokens, cost) or the run completed with a send time known (ms).
+ */
+export interface ReplyMeta {
+  tokens?: number;
+  costUsd?: number;
+  /** From the prompt going out to the end of the reply, in ms. */
+  ms?: number;
+}
 
 export interface ChatMessage {
   id: string;
   role: 'user' | 'assistant';
   text: string;
+  /** Tool calls the run made, in order. Only replies streamed in this view have them. */
+  tools?: readonly ToolEntry[];
+  meta?: ReplyMeta;
 }
 
 /**
@@ -70,6 +105,11 @@ export interface RunState {
   text: string;
   /** Events that arrived ahead of their turn, keyed by seq. */
   pending: ReadonlyMap<number, RunEvent>;
+  tools: readonly ToolEntry[];
+  /** Sum of the run's usage events; null until one arrives. */
+  usage: { tokens: number; costUsd: number | null } | null;
+  /** performance.now() when the prompt went out, when the view passed it. */
+  startedAt: number | null;
 }
 
 export type Notice = 'writing' | 'done' | 'cancelled' | null;
@@ -81,6 +121,8 @@ export interface ChatState {
   run: RunState | null;
   notice: Notice;
   runError: EngineErrorCode | null;
+  /** The failed run left part of a reply on screen (UX-6: the alert says it is kept). */
+  runErrorKept: boolean;
   sendError: string | null;
   /** Approval cards in this thread, oldest first. */
   approvals: readonly ApprovalEntry[];
@@ -96,11 +138,15 @@ export type ChatAction =
   | { type: 'loadFailed' }
   | { type: 'reload' }
   | { type: 'created'; threadId: string }
-  | { type: 'submit'; localId: string; text: string }
+  /** `at` is performance.now() at send, for the reply time chip. */
+  | { type: 'submit'; localId: string; text: string; at?: number }
   | { type: 'sendFailed'; localId: string; code: string }
-  | { type: 'event'; event: RunEvent }
-  /** Events gathered over one animation frame, applied in arrival order (P1.5-F1). */
-  | { type: 'events'; events: readonly RunEvent[] }
+  | { type: 'event'; event: RunEvent; at?: number }
+  /**
+   * Events gathered over one animation frame, applied in arrival order (P1.5-F1). `at` is
+   * performance.now() at commit: a run's end commits at once, so it times the reply.
+   */
+  | { type: 'events'; events: readonly RunEvent[]; at?: number }
   | { type: 'deciding'; approvalId: string }
   | { type: 'decided'; approvalId: string; outcome: 'approved' | 'denied' }
   | { type: 'decideFailed'; approvalId: string; code: string };
@@ -113,6 +159,7 @@ export function initialChat(threadId: string | null): ChatState {
     run: null,
     notice: null,
     runError: null,
+    runErrorKept: false,
     sendError: null,
     approvals: [],
     textRunId: null,
@@ -132,18 +179,74 @@ function passGates(approvals: readonly ApprovalEntry[], runId: string, keep?: st
   );
 }
 
-function finish(state: ChatState, run: RunState, end: RunEvent, approvals: readonly ApprovalEntry[]): ChatState {
+function measured(run: RunState, end: RunEvent, at: number | undefined): ReplyMeta | undefined {
+  const meta: ReplyMeta = {};
+  if (run.usage) {
+    meta.tokens = run.usage.tokens;
+    if (run.usage.costUsd !== null) meta.costUsd = run.usage.costUsd;
+  }
+  // Only a completed reply is timed: a cancelled or failed one has no meaningful reply time.
+  if (end.type === 'result' && end.status === 'completed' && run.startedAt !== null && at !== undefined) {
+    meta.ms = Math.max(0, at - run.startedAt);
+  }
+  return Object.keys(meta).length > 0 ? meta : undefined;
+}
+
+function finish(
+  state: ChatState,
+  run: RunState,
+  end: RunEvent,
+  approvals: readonly ApprovalEntry[],
+  at: number | undefined,
+): ChatState {
   const id = run.runId ?? end.runId;
-  const messages = run.text ? [...state.messages, { id, role: 'assistant' as const, text: run.text }] : state.messages;
+  const completed = end.type === 'result' && end.status === 'completed';
+  const tools = run.tools.map((t) => (t.state === 'running' ? { ...t, state: completed ? 'done' : 'stopped' } : t)) as ToolEntry[];
+  const meta = measured(run, end, at);
+  const reply: ChatMessage = {
+    id,
+    role: 'assistant',
+    text: run.text,
+    ...(tools.length > 0 ? { tools } : {}),
+    ...(meta ? { meta } : {}),
+  };
+  const kept = run.text !== '' || tools.length > 0;
+  const messages = kept ? [...state.messages, reply] : state.messages;
   const settled = passGates(approvals, end.runId);
   const textRunId = run.text ? id : state.textRunId;
   if (end.type === 'error')
-    return { ...state, messages, run: null, notice: null, runError: end.code, approvals: settled, textRunId };
+    return {
+      ...state,
+      messages,
+      run: null,
+      notice: null,
+      runError: end.code,
+      runErrorKept: run.text !== '',
+      approvals: settled,
+      textRunId,
+    };
   const notice = end.type === 'result' && end.status === 'cancelled' ? 'cancelled' : 'done';
   return { ...state, messages, run: null, notice, approvals: settled, textRunId };
 }
 
-function applyEvent(state: ChatState, event: RunEvent): ChatState {
+/** Every tool call before the latest event is past; a gate for the running tool keeps it running. */
+function stepTools(tools: readonly ToolEntry[], e: RunEvent): readonly ToolEntry[] {
+  const keep = e.type === 'approval_request' ? e.toolCallId : null;
+  const past = tools.some((t) => t.state === 'running' && t.toolCallId !== keep)
+    ? tools.map((t) => (t.state === 'running' && t.toolCallId !== keep ? { ...t, state: 'done' as const } : t))
+    : tools;
+  if (e.type !== 'tool_call' || past.some((t) => t.toolCallId === e.toolCallId)) return past;
+  return [...past, { toolCallId: e.toolCallId, name: e.name, input: e.input, state: 'running' }];
+}
+
+function addUsage(usage: RunState['usage'], e: RunEvent): RunState['usage'] {
+  if (e.type !== 'usage') return usage;
+  const tokens = (usage?.tokens ?? 0) + e.inputTokens + e.outputTokens;
+  const cost = typeof e.costUsd === 'number' ? (usage?.costUsd ?? 0) + e.costUsd : (usage?.costUsd ?? null);
+  return { tokens, costUsd: cost };
+}
+
+function applyEvent(state: ChatState, event: RunEvent, at?: number): ChatState {
   const run = state.run;
   if (!run) return state;
   const runId = run.runId ?? event.runId;
@@ -155,7 +258,7 @@ function applyEvent(state: ChatState, event: RunEvent): ChatState {
   let approvals = state.approvals;
   for (let e = pending.get(next.nextSeq); e; e = pending.get(next.nextSeq)) {
     pending.delete(next.nextSeq);
-    if (e.type === 'result' || e.type === 'error') return finish(state, next, e, approvals);
+    if (e.type === 'result' || e.type === 'error') return finish(state, next, e, approvals, at);
     // Any event after a gate means the run is past it.
     approvals = passGates(approvals, runId, e.type === 'approval_request' ? e.approvalId : undefined);
     if (e.type === 'approval_request' && !approvals.some((a) => a.approvalId === e.approvalId)) {
@@ -165,7 +268,13 @@ function applyEvent(state: ChatState, event: RunEvent): ChatState {
         { runId, approvalId, toolCallId, tool, summary, risk, status: 'pending', failures: 0, passed: false },
       ];
     }
-    next = { ...next, nextSeq: next.nextSeq + 1, text: e.type === 'text_delta' ? next.text + e.text : next.text };
+    next = {
+      ...next,
+      nextSeq: next.nextSeq + 1,
+      text: e.type === 'text_delta' ? next.text + e.text : next.text,
+      tools: stepTools(next.tools, e),
+      usage: addUsage(next.usage, e),
+    };
   }
   const textRunId = next.text ? runId : state.textRunId;
   return { ...state, run: next, approvals, textRunId };
@@ -190,9 +299,18 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
       return {
         ...state,
         messages: [...state.messages, { id: action.localId, role: 'user', text: action.text }],
-        run: { runId: null, nextSeq: 0, text: '', pending: new Map() },
+        run: {
+          runId: null,
+          nextSeq: 0,
+          text: '',
+          pending: new Map(),
+          tools: [],
+          usage: null,
+          startedAt: action.at ?? null,
+        },
         notice: 'writing',
         runError: null,
+        runErrorKept: false,
         sendError: null,
       };
     case 'sendFailed':
@@ -204,9 +322,9 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
         sendError: action.code,
       };
     case 'event':
-      return applyEvent(state, action.event);
+      return applyEvent(state, action.event, action.at);
     case 'events':
-      return action.events.reduce(applyEvent, state);
+      return action.events.reduce((s, e) => applyEvent(s, e, action.at), state);
     case 'deciding':
       return settle(state, action.approvalId, (a) => (a.status === 'pending' ? { ...a, status: 'sending' } : a));
     case 'decided':
@@ -219,4 +337,23 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
         return { ...a, status: 'pending', failures: a.failures + 1 };
       });
   }
+}
+
+/** What the run line says while a run is live (UX-3). Null when nothing runs. */
+export type RunPhase =
+  | { kind: 'thinking' }
+  | { kind: 'writing' }
+  | { kind: 'tool'; name: string }
+  | { kind: 'waiting' };
+
+export function runPhase(state: ChatState): RunPhase | null {
+  const run = state.run;
+  if (!run) return null;
+  const open = state.approvals.some(
+    (a) => !a.passed && (a.status === 'pending' || a.status === 'sending') && (run.runId === null || a.runId === run.runId),
+  );
+  if (open) return { kind: 'waiting' };
+  const active = run.tools.findLast((t) => t.state === 'running');
+  if (active) return { kind: 'tool', name: active.name };
+  return run.text ? { kind: 'writing' } : { kind: 'thinking' };
 }

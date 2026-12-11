@@ -31,7 +31,7 @@ describe('ThreadList', () => {
   it('is a labelled region', async () => {
     renderList(createMockBridge());
     expect(screen.getByRole('region', { name: 'المحادثات' })).toBeInTheDocument();
-    await screen.findByText('ما فيه محادثات بعد.');
+    await screen.findByText('ما فيه محادثات بعد. أول رسالة تكتبها تبدأ وحدة.');
   });
 
   it('shows a busy loading state while thread.list is pending', async () => {
@@ -41,7 +41,7 @@ describe('ThreadList', () => {
     expect(region).toHaveAttribute('aria-busy', 'true');
     expect(within(region).getByRole('status')).toHaveTextContent('نجيب المحادثات');
     resolve({ ok: true, data: [] });
-    await screen.findByText('ما فيه محادثات بعد.');
+    await screen.findByText('ما فيه محادثات بعد. أول رسالة تكتبها تبدأ وحدة.');
     expect(region).toHaveAttribute('aria-busy', 'false');
   });
 
@@ -69,7 +69,7 @@ describe('ThreadList', () => {
 
   it('shows the empty state when there are no threads', async () => {
     renderList(createMockBridge({ threads: [] }));
-    expect(await screen.findByText('ما فيه محادثات بعد.')).toBeInTheDocument();
+    expect(await screen.findByText('ما فيه محادثات بعد. أول رسالة تكتبها تبدأ وحدة.')).toBeInTheDocument();
     expect(screen.queryByRole('list')).not.toBeInTheDocument();
   });
 
@@ -81,7 +81,7 @@ describe('ThreadList', () => {
       .mockResolvedValueOnce({ ok: true, data: SAMPLE_THREADS });
     renderList({ channels: BRIDGE_CHANNELS, invoke });
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('ما قدرنا نجيب المحادثات.');
+    expect(alert).toHaveTextContent('ما قدرت أجيب محادثاتك.');
     await user.click(within(alert).getByRole('button', { name: 'حاول مرة ثانية' }));
     expect(await screen.findByRole('list', { name: 'المحادثات' })).toBeInTheDocument();
     expect(invoke).toHaveBeenCalledTimes(2);
