@@ -1,9 +1,8 @@
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { existsSync, realpathSync } from 'node:fs';
 import path from 'node:path';
+import { APP_TITLE, EXPECTED_BRIDGE_KEYS, EXPECTED_CHANNELS } from '../bridge-contract.js';
 import { launchApp, type LaunchedApp } from '../launch-app.js';
-
-const APP_TITLE = 'مجرة';
 
 interface BridgeLike {
   channels: readonly string[];
@@ -73,45 +72,8 @@ test('the renderer sees only the bridge, not Node', async () => {
   });
   expect(seen.require).toBe('undefined');
   expect(seen.process).toBe('undefined');
-  expect(seen.bridgeKeys).toEqual(['channels', 'copyText', 'invoke', 'onRunEvent', 'onThreadUpdated', 'onUsageUpdated']);
-  expect(seen.channels).toEqual([
-    'app.ping',
-    'engine.detect',
-    'thread.list',
-    'thread.create',
-    'thread.get',
-    'thread.send',
-    'approval.decide',
-    'settings.getLocale',
-    'settings.setLocale',
-    'run.reportPaint',
-    'engine.prewarm',
-    'approval.listPending',
-    'run.stopAll',
-    'run.cancel',
-    'tool.get',
-    'secret.put',
-    'secret.delete',
-    'secret.list',
-    'secret.has',
-    'usage.today',
-    'usage.runs',
-    'usage.daily',
-    'memory.list',
-    'memory.add',
-    'memory.update',
-    'memory.forget',
-    'bot.list',
-    'bot.get',
-    'bot.create',
-    'bot.update',
-    'bot.delete',
-    'room.list',
-    'room.get',
-    'room.create',
-    'room.update',
-    'room.delete',
-  ]);
+  expect(seen.bridgeKeys).toEqual(EXPECTED_BRIDGE_KEYS);
+  expect(seen.channels).toEqual(EXPECTED_CHANNELS);
   expect(seen.unknown).toMatchObject({ ok: false, error: { code: 'UNKNOWN_CHANNEL' } });
   expect(seen.badPayload).toMatchObject({ ok: false, error: { code: 'INVALID_PAYLOAD' } });
 });

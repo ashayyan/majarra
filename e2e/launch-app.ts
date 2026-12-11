@@ -38,6 +38,11 @@ export interface LaunchOptions {
    * follows app.getPreferredSystemLanguages().
    */
   readonly locale?: 'ar' | 'en' | 'system';
+  /**
+   * Launch this packaged exe (e.g. the NSIS-installed Majarra.exe, P0-Q4) instead of the pinned
+   * Electron running apps/desktop/main. The packaged app loads its own asar, so no app path is passed.
+   */
+  readonly executablePath?: string;
 }
 
 export function assertBuilt(): void {
@@ -58,7 +63,7 @@ function removeProfile(dir: string): void {
 }
 
 export async function launchApp(options: LaunchOptions = {}): Promise<LaunchedApp> {
-  assertBuilt();
+  if (options.executablePath === undefined) assertBuilt();
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(process.env)) {
     if (value !== undefined && key !== FAKE_SCRIPT_ENV) env[key] = value;
@@ -70,9 +75,10 @@ export async function launchApp(options: LaunchOptions = {}): Promise<LaunchedAp
   if (locale !== 'system') writeFileSync(path.join(profileDir, SETTINGS_FILE_NAME), JSON.stringify({ locale }));
   let app: ElectronApplication | undefined;
   try {
+    const profileArg = `--user-data-dir=${profileDir}`;
     app = await electron.launch({
-      executablePath: electronPath,
-      args: [mainDir, `--user-data-dir=${profileDir}`],
+      executablePath: options.executablePath ?? electronPath,
+      args: options.executablePath === undefined ? [mainDir, profileArg] : [profileArg],
       env,
       timeout: 30_000,
     });
