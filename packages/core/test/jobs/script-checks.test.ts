@@ -134,6 +134,12 @@ describe('script checks (P11-B1)', () => {
     expect(late.ok).toBe(false);
     expect(late.detail).toMatch(/^the "posttest" script .* failed \(exit 1\): coverage 40% < 80%$/);
 
+    // An empty hook is skipped, as npm skips it, and is not part of what the person allows.
+    const empty = workspace({ pretest: '', test: node('0'), posttest: '  ' });
+    const asked = await runScriptCheck('test', { cwd: empty });
+    expect(asked.approval?.runs).toBe(`test: ${node('0')}`);
+    expect(await runScriptCheck('test', { cwd: empty }, undefined, yes)).toMatchObject({ ok: true });
+
     const early = workspace({ pretest: node('process.exit(2)'), test: node("require('fs').writeFileSync('ran.txt', 'x')") });
     const first = await runScriptCheck('test', { cwd: early }, undefined, yes);
     expect(first.detail).toMatch(/^the "pretest" script .* failed \(exit 2\)$/);
