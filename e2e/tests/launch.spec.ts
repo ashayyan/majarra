@@ -106,6 +106,11 @@ test('the renderer sees only the bridge, not Node', async () => {
     'bot.create',
     'bot.update',
     'bot.delete',
+    'room.list',
+    'room.get',
+    'room.create',
+    'room.update',
+    'room.delete',
   ]);
   expect(seen.unknown).toMatchObject({ ok: false, error: { code: 'UNKNOWN_CHANNEL' } });
   expect(seen.badPayload).toMatchObject({ ok: false, error: { code: 'INVALID_PAYLOAD' } });

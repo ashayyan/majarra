@@ -60,12 +60,20 @@ volatile part is the recovery block, paid in full (cold cache) on each new proce
 8. **Writes are optimistic.** A summary is stored only if the stored one is still the one the plan extended (same
    covered message and `updated_at`), so two jobs cannot overwrite each other with older coverage.
 
-## Rooms (P2-B2, not built)
+## Rooms (P2-B2)
 
-Per-member compaction is a hook, not code: `RoomMemberCompaction.memberMessages(threadId, botId, afterMessageId)`
-gives one member's view of the room, and its summary is stored under `scope_key` = that bot's id. The rooms router
-implements the view; the budgeter will then plan one summary per member, so one chatty member never bloats
-another's context (Hermes needs a manual "Compress history" button per member).
+Per-member compaction is built. `RoomMemberCompaction.memberMessages(threadId, botId, afterMessageId)` is
+implemented by `RoomConversation`: one member's view of the room is every user and assistant message, where an
+assistant message written by another member carries that member's name as `speaker` (the member's own replies and the
+person's messages carry none). Quoted lines then read `{"role","speaker","text"}`, with one header line saying what
+`speaker` means. The budgeter keeps one running summary per member under `scope_key` = that bot's id: a member's
+completed run asks the queue for that member's plan (`runCompleted({threadId, runId, botId})`, job key
+`summary:<thread>:<bot>`), the plan folds that member's view, and a new process of that member starts from its own
+summary, index and the turns after it, with bot-scoped memory facts. The thread-wide summary (`''`) is not used in
+room threads. Each member also has its own warm process (engine session key `thread:bot`, ADR 0001), so a warm turn
+of a member sends only what it missed since its own last reply (a `<room_messages>` block, quoted like the recovery
+block, newest kept first under 24,000 characters) and then the new text; a new process of that member gets the
+budgeted block instead (the orchestrator's builder ignores the catch-up, so nothing is quoted twice).
 
 ## Consequences
 

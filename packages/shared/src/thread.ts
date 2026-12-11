@@ -1,4 +1,5 @@
 import type { Bot, BotDeleteResponse, BotListResponse } from './bot.js';
+import type { Room, RoomDeleteResponse, RoomListResponse } from './room.js';
 import type { EngineDetectResult } from './engine.js';
 import type { ApprovalListPendingResponse } from './approval.js';
 import type {
@@ -25,6 +26,8 @@ export interface ThreadSummary {
   updatedAt: string;
   /** Set when the thread belongs to a bot (P2-B1); absent for a plain chat. */
   botId?: string;
+  /** Set when the thread belongs to a room (P2-B2); absent otherwise. */
+  roomId?: string;
 }
 
 export type MessageRole = 'user' | 'assistant' | 'system' | 'tool';
@@ -37,6 +40,8 @@ export interface ThreadMessage {
   createdAt: string;
   /** A reply's tool calls, oldest first (P1.5-F2): name, target and status only; tool.get has the input. */
   tools?: ToolSummary[];
+  /** The bot that wrote an assistant message (P2-B2: who answered in a room); absent otherwise. */
+  botId?: string;
 }
 
 export interface ThreadDetail extends ThreadSummary {
@@ -111,4 +116,9 @@ export interface IpcResponses {
   'bot.create': Bot;
   'bot.update': Bot;
   'bot.delete': BotDeleteResponse;
+  'room.list': RoomListResponse;
+  'room.get': Room | null;
+  'room.create': Room;
+  'room.update': Room;
+  'room.delete': RoomDeleteResponse;
 }

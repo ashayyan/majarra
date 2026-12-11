@@ -1,0 +1,100 @@
+import { z } from 'zod';
+import { MAX_BOTS } from './bot.js';
+
+/**
+ * Rooms (P2-B2, PLAN §3): a named group of bots with one lead. A message in a room thread goes to
+ * every member it @mentions, in mention order; a message with no mention goes to the lead.
+ */
+
+export const ROOM_NAME_MAX = 60;
+/** Every live bot may sit in one room. */
+export const MAX_ROOM_MEMBERS = MAX_BOTS;
+
+/** C0/C1 controls and the bidi embedding, override and isolate marks, as for bot names. */
+// eslint-disable-next-line no-control-regex
+const UNSAFE_NAME_CHARS = /[\u0000-\u001f\u007f-\u009f‪-‮⁦-⁩]/;
+
+export const roomNameSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(ROOM_NAME_MAX)
+  .refine((n) => !UNSAFE_NAME_CHARS.test(n), { message: 'Name has control characters' });
+
+const roomId = z.uuid();
+const botId = z.uuid();
+
+/** Members in order (the order the room view lists them); no bot twice. */
+const memberIds = z
+  .array(botId)
+  .min(1)
+  .max(MAX_ROOM_MEMBERS)
+  .refine((ids) => new Set(ids).size === ids.length, { message: 'A bot is listed twice' });
+
+const leadIsMember = (r: { memberIds?: readonly string[] | undefined; leadBotId?: string | undefined }): boolean =>
+  r.memberIds === undefined || r.leadBotId === undefined || r.memberIds.includes(r.leadBotId);
+
+/** A new room: name and members; the lead defaults to the first member. */
+export const roomCreateSchema = z
+  .strictObject({ name: roomNameSchema, memberIds, leadBotId: botId.optional() })
+  .refine(leadIsMember, { message: 'The lead must be a member', path: ['leadBotId'] });
+
+const patchFields = { name: roomNameSchema.optional(), memberIds: memberIds.optional(), leadBotId: botId.optional() };
+
+/**
+ * The fields room.update changes; at least one. `memberIds` replaces the whole member list (add,
+ * remove, reorder); a lead that is no longer a member hands over to the first member.
+ */
+export const roomPatchSchema = z
+  .strictObject(patchFields)
+  .refine((p) => Object.keys(p).length > 0, { message: 'Nothing to update' })
+  .refine(leadIsMember, { message: 'The lead must be a member', path: ['leadBotId'] });
+
+export const roomRequestSchemas = {
+  // Live rooms, oldest first. No arguments.
+  'room.list': z.strictObject({}),
+  'room.get': z.strictObject({ roomId }),
+  'room.create': roomCreateSchema,
+  'room.update': z
+    .strictObject({ roomId, ...patchFields })
+    .refine((p) => Object.keys(p).some((k) => k !== 'roomId'), { message: 'Nothing to update' })
+    .refine(leadIsMember, { message: 'The lead must be a member', path: ['leadBotId'] }),
+  // A room with threads is archived (its threads keep working), one without is removed.
+  'room.delete': z.strictObject({ roomId }),
+} as const;
+
+export const roomSchema = z.strictObject({
+  id: z.string().min(1).max(128),
+  name: z.string().min(1).max(ROOM_NAME_MAX),
+  /** Live members in order. Empty only once every member was deleted. */
+  memberIds: z.array(z.string().min(1).max(128)).max(MAX_ROOM_MEMBERS),
+  /** The member an untagged message goes to; null only for a room with no members left. */
+  leadBotId: z.string().min(1).max(128).nullable(),
+  createdAt: z.string().max(64),
+  updatedAt: z.string().max(64),
+});
+
+export const roomResponseSchemas = {
+  'room.list': z.strictObject({ rooms: z.array(roomSchema).max(1000) }),
+  'room.get': roomSchema.nullable(),
+  'room.create': roomSchema,
+  'room.update': roomSchema,
+  'room.delete': z.strictObject({ deleted: z.literal(true), archived: z.boolean() }),
+} as const;
+
+export type RoomChannel = keyof typeof roomRequestSchemas;
+export const ROOM_CHANNELS: readonly RoomChannel[] = Object.freeze(Object.keys(roomRequestSchemas) as RoomChannel[]);
+
+export type Room = z.output<typeof roomSchema>;
+export type RoomCreateInput = z.output<typeof roomCreateSchema>;
+export type RoomPatch = z.output<typeof roomPatchSchema>;
+export type RoomListResponse = z.output<(typeof roomResponseSchemas)['room.list']>;
+export type RoomDeleteResponse = z.output<(typeof roomResponseSchemas)['room.delete']>;
+
+/**
+ * Error codes of room.* and of thread.send in a room, besides the shared ones (NOT_FOUND for an
+ * unknown room or member bot, INVALID_PAYLOAD). ROOM_LEAD_NOT_MEMBER: room.update named a lead
+ * outside the member list. ROOM_EMPTY: a message to a room with no members left.
+ */
+export const ROOM_ERROR_CODES = Object.freeze(['ROOM_LEAD_NOT_MEMBER', 'ROOM_EMPTY'] as const);
+export type RoomErrorCode = (typeof ROOM_ERROR_CODES)[number];

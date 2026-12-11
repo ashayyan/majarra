@@ -5,6 +5,7 @@ import {
   BusyError,
   NotFoundError,
   NotImplementedError,
+  RoomRuleError,
   SecretUnavailableError,
   createIpcDispatcher,
   registerIpcHandlers,
@@ -60,6 +61,20 @@ function makeHandlers(): IpcHandlers {
       throw new BotRuleError('BOT_NAME_TAKEN');
     }),
     'bot.delete': vi.fn(async () => ({ deleted: true as const, archived: false })),
+    'room.list': vi.fn(async () => ({ rooms: [] })),
+    'room.get': vi.fn(async () => null),
+    'room.create': vi.fn(async () => ({
+      id: THREAD,
+      name: 'Team',
+      memberIds: [THREAD],
+      leadBotId: THREAD,
+      createdAt: AT,
+      updatedAt: AT,
+    })),
+    'room.update': vi.fn(async () => {
+      throw new RoomRuleError('ROOM_LEAD_NOT_MEMBER');
+    }),
+    'room.delete': vi.fn(async () => ({ deleted: true as const, archived: true })),
   };
 }
 
@@ -88,6 +103,29 @@ describe('createIpcDispatcher', () => {
     expect(handlers['bot.get']).not.toHaveBeenCalled();
     expect(handlers['bot.delete']).not.toHaveBeenCalled();
     expect(handlers['bot.list']).not.toHaveBeenCalled();
+  });
+
+  it('validates room.* payloads and answers room rule codes (P2-B2)', async () => {
+    const handlers = makeHandlers();
+    const dispatch = createIpcDispatcher(handlers);
+    await expect(dispatch('room.create', { name: 'Team', memberIds: [THREAD] })).resolves.toMatchObject({ ok: true });
+    await expect(dispatch('room.update', { roomId: THREAD, leadBotId: THREAD })).resolves.toEqual({
+      ok: false,
+      error: { code: 'ROOM_LEAD_NOT_MEMBER', message: 'The lead must be a member of the room' },
+    });
+    for (const [channel, payload] of [
+      ['room.create', { name: 'Team', memberIds: [] }],
+      ['room.create', { name: 'Team', memberIds: [THREAD], leadBotId: '9f2504e0-4f89-41d3-9a0c-0305e82c3301' }],
+      ['room.update', { roomId: THREAD }],
+      ['room.get', { roomId: 'room-1' }],
+      ['room.delete', { roomId: THREAD, force: true }],
+      ['room.list', { archived: true }],
+    ] as const) {
+      await expect(dispatch(channel, payload)).resolves.toMatchObject({ ok: false, error: { code: 'INVALID_PAYLOAD' } });
+    }
+    expect(handlers['room.get']).not.toHaveBeenCalled();
+    expect(handlers['room.delete']).not.toHaveBeenCalled();
+    expect(handlers['room.list']).not.toHaveBeenCalled();
   });
 
   it('validates usage.* payloads before the ledger sees them (P1-B5)', async () => {

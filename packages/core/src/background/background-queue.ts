@@ -31,8 +31,11 @@ export type BackgroundJobKind = 'title' | 'summary';
  * exact index and the stored row; the queue owns when, the cap and the ledger.
  */
 export interface SummaryJobSource<P> {
-  /** Null when the thread needs no summary now. Called after the run's rows are written. */
-  prepareSummary(threadId: string): P | null;
+  /**
+   * Null when the thread needs no summary now. Called after the run's rows are written. With
+   * `botId` (a room member's run, P2-B2) the summary is that member's own.
+   */
+  prepareSummary(threadId: string, botId?: string): P | null;
   summaryRequest(plan: P): { readonly prompt: string; readonly instructions: string };
   /** Store the summary; false when nothing was written (empty reply, stale plan). */
   applySummary(plan: P, output: string): boolean;
@@ -49,8 +52,8 @@ export interface BackgroundLogEntry {
 export interface BackgroundScheduler {
   /** A reply started. Jobs wait until every returned release has been called. */
   foreground(): () => void;
-  /** A run ended with `result: completed` and its rows are written. */
-  runCompleted(info: { readonly threadId: string; readonly runId: string }): void;
+  /** A run ended with `result: completed` and its rows are written. `botId`: a room member's run (P2-B2). */
+  runCompleted(info: { readonly threadId: string; readonly runId: string; readonly botId?: string }): void;
   /** App quit: abort the running job, drop the rest and refuse new ones. */
   closeAll(): Promise<void>;
   /**
@@ -182,7 +185,7 @@ export class BackgroundQueue implements BackgroundScheduler {
     };
   }
 
-  runCompleted(info: { readonly threadId: string; readonly runId: string }): void {
+  runCompleted(info: { readonly threadId: string; readonly runId: string; readonly botId?: string }): void {
     try {
       const row = this.#db
         .prepare("SELECT COUNT(*) AS n FROM run WHERE thread_id = ? AND status = 'done'")
@@ -192,22 +195,23 @@ export class BackgroundQueue implements BackgroundScheduler {
     } catch {
       // Store gone (quit): nothing to queue.
     }
-    this.#enqueueSummary(info.threadId);
+    this.#enqueueSummary(info.threadId, info.botId);
   }
 
   /** Queue the thread's running summary when the budgeter says its history passed the trigger. */
-  #enqueueSummary(threadId: string): void {
+  #enqueueSummary(threadId: string, botId?: string): void {
     const source = this.#summaries;
     if (this.#closed || this.#engine === null || source === undefined) return;
     let plan: unknown;
     try {
-      plan = source.prepareSummary(threadId);
+      plan = source.prepareSummary(threadId, botId);
     } catch {
       this.#log({ event: 'background-job-failed', kind: 'summary', reason: 'plan' });
       return;
     }
     if (plan === null) return;
-    this.#enqueue({ key: `summary:${threadId}`, kind: 'summary', threadId, plan });
+    const key = botId === undefined ? `summary:${threadId}` : `summary:${threadId}:${botId}`;
+    this.#enqueue({ key, kind: 'summary', threadId, plan });
   }
 
   /**

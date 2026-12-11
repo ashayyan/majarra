@@ -12,10 +12,14 @@ import {
 } from '@majarra/shared';
 import type { BackgroundScheduler } from '../background/background-queue.js';
 import type { RecoveryContextSource } from '../context/context-budgeter.js';
+import { buildRecoveryPrompt } from '../engines/recovery-prompt.js';
 import type { EngineAdapter, EngineTimingMark, HistoryTurn } from '../engines/types.js';
 import { BotBudgetReachedError, type BotBudgetSource } from '../ledger/bot-budget.js';
 import { PolicyEngine, type ApprovalChoice, type ApprovalOutcome } from '../policy/policy-engine.js';
+import { routeRoomMessage } from '../rooms/mentions.js';
+import { RoomConversation, buildRoomCatchUp, roomMemberInstructions, unseenTurns } from '../rooms/room-view.js';
 import type { ThreadBotConfig } from '../store/bots.js';
+import type { RoomMemberConfig, RoomRouting } from '../store/rooms.js';
 import { ThreadNotFoundError, type ThreadStore } from '../store/threads.js';
 
 /**
@@ -62,6 +66,14 @@ export class ThreadBusyError extends Error {
   constructor() {
     super('A run is already live on this thread');
     this.name = 'ThreadBusyError';
+  }
+}
+
+/** A message to a room thread whose room has no live member left (P2-B2). */
+export class RoomEmptyError extends Error {
+  constructor() {
+    super('The room has no members');
+    this.name = 'RoomEmptyError';
   }
 }
 
@@ -121,18 +133,37 @@ export interface OrchestratorOptions {
    * with stopped_by = 'budget' and the stop on its result. Absent: no bot has a budget.
    */
   budget?: BotBudgetSource;
+  /**
+   * Rooms (P2-B2): how a room thread routes its messages, RoomStore.routing. Asked on every
+   * message (members and lead may change); undefined for a thread outside a room. A room message
+   * goes to each member it @mentions, in order, else to the lead: one run per member, one after
+   * the other, each with that member's role prompt and model and its own warm engine process.
+   */
+  roomFor?: (threadId: string) => RoomRouting | undefined;
 }
 
 export interface StartedRun {
   /** The stored user message. */
   readonly message: ThreadMessage;
+  /** The first run (the only one outside rooms). */
   readonly runId: string;
-  /** Settles (never rejects) once the run row has its final status. */
+  /**
+   * Settles (never rejects) once every run of the message has its final status: in a room,
+   * after the last member's run, or `cancelled` as soon as the chain was cancelled. With several
+   * members it is `error` when any run failed and none was cancelled.
+   */
   readonly done: Promise<RunOutcome>;
+  /** Rooms (P2-B2): the members this message went to, in the order they answer. */
+  readonly botIds?: readonly string[];
 }
 
-/** What a thread's turns run with, fixed per thread until forgotten. */
+/** What a thread's turns run with, fixed per thread (per member in a room) until forgotten. */
 interface ThreadRunConfig {
+  readonly threadId: string;
+  /** The engine's session key: the thread, or `thread:bot` for a room member (warm process per member). */
+  readonly engineThreadId: string;
+  /** Set for a room member's turn (P2-B2). */
+  readonly member?: { readonly botId: string; readonly name: string };
   /** Written to run, message and usage_event rows. */
   readonly botId: string | null;
   /** Sent to the engine; absent sends none. */
@@ -141,6 +172,13 @@ interface ThreadRunConfig {
   readonly model?: string;
   /** Written to run and usage_event rows: the bot's model, else the orchestrator's. */
   readonly runModel: string | null;
+}
+
+/** What one run sends the engine. */
+interface Turn {
+  readonly prompt: string;
+  readonly history: readonly HistoryTurn[];
+  readonly recoveryPrompt?: (prompt: string) => string;
 }
 
 /** Lets abortAll write a run's pending text frame. #drive sets `flush` while it runs. */
@@ -160,9 +198,18 @@ interface BudgetGuard {
 interface LiveRun {
   readonly threadId: string;
   readonly frame: FrameHook;
+  /** This run only: a budget stop (P2-B5) ends it and the next room member still answers. */
   readonly controller: AbortController;
+  /** The message's chain: cancel and the kill switch stop this run and the members still waiting. */
+  readonly chain: AbortController;
   readonly done: Promise<RunOutcome>;
   readonly guard: BudgetGuard | null;
+}
+
+/** The runs one message started on a thread (one, or one per room member), run in order. */
+interface Chain {
+  readonly controller: AbortController;
+  readonly done: Promise<RunOutcome>;
 }
 
 const NANO = 1e9;
@@ -188,11 +235,15 @@ export class Orchestrator {
   readonly #runStarts = new Map<string, number>();
   readonly #newId: () => string;
   readonly #live = new Map<string, LiveRun>();
+  /** Thread id → the message whose runs are in progress there. One per thread (ThreadBusyError). */
+  readonly #chains = new Map<string, Chain>();
   readonly #policy: PolicyEngine;
   readonly #instructionsFor: ((threadId: string) => string | undefined) | undefined;
   readonly #threadConfigFor: OrchestratorOptions['threadConfigFor'];
-  /** Thread id → what its turns run with, fixed at first use until forgotten (see threadConfigFor). */
+  /** Thread id (or thread + member) → what its turns run with, fixed at first use until forgotten. */
   readonly #configs = new Map<string, ThreadRunConfig>();
+  readonly #roomFor: OrchestratorOptions['roomFor'];
+  readonly #rooms: RoomConversation;
   readonly #background: BackgroundScheduler | undefined;
   readonly #onRunEnded: OrchestratorOptions['onRunEnded'];
   readonly #context: RecoveryContextSource | undefined;
@@ -215,6 +266,8 @@ export class Orchestrator {
     this.#onRunEnded = options.onRunEnded;
     this.#context = options.context;
     this.#budget = options.budget;
+    this.#roomFor = options.roomFor;
+    this.#rooms = new RoomConversation(options.db);
     this.#policy = new PolicyEngine({
       db: this.#db,
       send: (runId, input) => this.#engine.send(runId, input),
@@ -225,24 +278,88 @@ export class Orchestrator {
   }
 
   /**
-   * Store the user message and start a run. Throws ThreadNotFoundError, ThreadBusyError or
-   * BotBudgetReachedError (P2-B5), writing nothing.
+   * Store the user message and start its run. In a room thread (P2-B2) the message goes to every
+   * member it @mentions, in mention order, else to the lead: one run per member, one after the
+   * other. Throws ThreadNotFoundError, ThreadBusyError or RoomEmptyError, or BotBudgetReachedError (P2-B5)
+   * when a routed bot is at its daily cap, writing nothing.
    */
   send(input: { threadId: string; text: string }): StartedRun {
-    for (const run of this.#live.values()) {
-      if (run.threadId === input.threadId) throw new ThreadBusyError();
+    const { threadId } = input;
+    if (this.#chains.has(threadId)) throw new ThreadBusyError();
+    // Fix the configs before writing anything: a failing source then writes nothing.
+    const room = this.#roomFor?.(threadId);
+    let configs: ThreadRunConfig[];
+    if (room) {
+      const members = new Map(room.members.map((m) => [m.botId, m]));
+      configs = routeRoomMessage(input.text, room).flatMap((botId) => {
+        const m = members.get(botId);
+        return m ? [this.#memberConfig(threadId, m)] : [];
+      });
+      if (configs.length === 0) throw new RoomEmptyError();
+    } else {
+      configs = [this.#configOf(threadId)];
     }
-    // Fix the thread's config before writing anything: a failing source then writes nothing.
-    const config = this.#configOf(input.threadId);
-    const guard = this.#budgetGuard(config.botId);
+    // P2-B5: every routed bot must be under its daily cap, else the whole message is refused
+    // (BotBudgetReachedError names that bot) and nothing is written.
+    const [firstGuard] = configs.map((c) => this.#budgetGuard(c.botId));
     const message = this.#threads.send(input);
+    const controller = new AbortController();
+    const [firstConfig, ...rest] = configs as [ThreadRunConfig, ...ThreadRunConfig[]];
+    const first = this.#startRun(input, message, firstConfig, controller, firstGuard ?? null);
+    const done = (async (): Promise<RunOutcome> => {
+      const outcomes: RunOutcome[] = [await first.done];
+      for (const config of rest) {
+        if (controller.signal.aborted) break;
+        let guard: BudgetGuard | null;
+        try {
+          // Checked again at its turn: a member that reached its cap meanwhile is skipped.
+          guard = this.#budgetGuard(config.botId);
+        } catch {
+          continue;
+        }
+        try {
+          outcomes.push(await this.#startRun(input, message, config, controller, guard).done);
+        } catch {
+          // The store failed (or closed on quit): nothing more can run or be recorded.
+          outcomes.push('error');
+          break;
+        }
+      }
+      if (controller.signal.aborted || outcomes.includes('cancelled')) return 'cancelled';
+      return outcomes.includes('error') ? 'error' : 'done';
+    })().finally(() => {
+      if (this.#chains.get(threadId)?.done === done) this.#chains.delete(threadId);
+    });
+    this.#chains.set(threadId, { controller, done });
+    return {
+      message,
+      runId: first.runId,
+      done,
+      ...(room && { botIds: configs.map((c) => c.member?.botId ?? '') }),
+    };
+  }
+
+  /** Write one run's row and drive it. Settles once the row has its final status. */
+  #startRun(
+    input: { threadId: string; text: string },
+    message: ThreadMessage,
+    config: ThreadRunConfig,
+    chain: AbortController,
+    guard: BudgetGuard | null,
+  ): { runId: string; done: Promise<RunOutcome> } {
+    const { threadId } = input;
+    // Its own controller, so a budget stop ends this member only; the chain still stops it.
+    const controller = new AbortController();
+    const onChainAbort = (): void => controller.abort();
+    if (chain.signal.aborted) controller.abort();
+    else chain.signal.addEventListener('abort', onChainAbort, { once: true });
     const runId = this.#newId();
     const startedAt = this.#monotonicNow();
     this.#db
       .prepare(
         "INSERT INTO run (id, thread_id, bot_id, engine, model, status, started_at) VALUES (?, ?, ?, ?, ?, 'running', ?)",
       )
-      .run(runId, input.threadId, config.botId, this.#engine.id, config.runModel, this.#stamp());
+      .run(runId, threadId, config.botId, this.#engine.id, config.runModel, this.#stamp());
 
     this.#runStarts.set(runId, startedAt);
     if (this.#runStarts.size > PAINT_WINDOW_RUNS) {
@@ -250,23 +367,57 @@ export class Orchestrator {
       if (oldest !== undefined) this.#runStarts.delete(oldest);
     }
 
-    const history = this.#history(input.threadId, message.id);
-    const recoveryPrompt = this.#recoveryPrompt(input.threadId, message.id, history);
-    const controller = new AbortController();
+    const turn = config.member
+      ? this.#memberTurn(threadId, message.id, input.text, config.member.botId)
+      : this.#plainTurn(threadId, message.id, input.text);
     const frame: FrameHook = { flush: () => undefined };
     // Background jobs hold off while this reply is in flight (P1.5-B6).
     const releaseForeground = this.#background?.foreground();
-    const done = this.#drive(runId, input.threadId, input.text, history, controller.signal, startedAt, frame, config, guard, recoveryPrompt)
+    const done = this.#drive(runId, threadId, turn, controller.signal, startedAt, frame, config, guard)
       .finally(() => {
+        chain.signal.removeEventListener('abort', onChainAbort);
         this.#live.delete(runId);
         this.#policy.endRun(runId);
       })
       .then((outcome) => {
-        this.#afterRun(releaseForeground, input.threadId, runId, outcome);
+        this.#afterRun(releaseForeground, threadId, runId, outcome, config.member?.botId);
         return outcome;
       });
-    this.#live.set(runId, { threadId: input.threadId, frame, controller, done, guard });
-    return { message, runId, done };
+    this.#live.set(runId, { threadId, frame, controller, chain, done, guard });
+    return { runId, done };
+  }
+
+  /** A plain or bot thread's turn: the new text, with the thread's history for a new process. */
+  #plainTurn(threadId: string, messageId: string, text: string): Turn {
+    const history = this.#history(threadId, messageId);
+    const recoveryPrompt = this.#recoveryPrompt({ threadId, currentMessageId: messageId, history });
+    return { prompt: text, history, ...(recoveryPrompt !== undefined && { recoveryPrompt }) };
+  }
+
+  /**
+   * A room member's turn (P2-B2). A warm process of the member gets what it missed since its
+   * last reply (labelled by speaker), then the new text. A new process gets the whole room from
+   * the member's point of view instead, through the context budgeter (its own summary, scope_key
+   * = bot id) or, without one, the plain recovery block.
+   */
+  #memberTurn(threadId: string, messageId: string, text: string, botId: string): Turn {
+    const view: HistoryTurn[] = this.#rooms
+      .memberMessages(threadId, botId, null)
+      .filter((m) => m.id !== messageId)
+      .slice(-HISTORY_MESSAGE_LIMIT)
+      .map((m) => ({ role: m.role, text: m.text, ...(m.speaker !== undefined && { speaker: m.speaker }) }));
+    const unseen = unseenTurns(view);
+    const source = this.#recoveryPrompt({ threadId, currentMessageId: messageId, history: view, botId });
+    // The builder gets the plain text: the view already holds everything the catch-up quotes.
+    const recoveryPrompt = (): string => {
+      try {
+        if (source) return source(text);
+      } catch {
+        // Fall through to the plain block.
+      }
+      return buildRecoveryPrompt(view, text);
+    };
+    return { prompt: buildRoomCatchUp(unseen, text), history: view.slice(0, view.length - unseen.length), recoveryPrompt };
   }
 
   /**
@@ -309,14 +460,16 @@ export class Orchestrator {
    * A turn already running keeps the config it started with.
    */
   forgetBot(botId: string): void {
-    for (const [threadId, config] of this.#configs) {
-      if (config.botId === botId) this.#configs.delete(threadId);
+    for (const [key, config] of this.#configs) {
+      if (config.botId === botId) this.#configs.delete(key);
     }
   }
 
-  /** Drop one thread's kept config; its next turn asks threadConfigFor again. */
+  /** Drop one thread's kept config (every member's in a room); its next turn asks again. */
   forgetThread(threadId: string): void {
-    this.#configs.delete(threadId);
+    for (const [key, config] of this.#configs) {
+      if (config.threadId === threadId) this.#configs.delete(key);
+    }
   }
 
   /**
@@ -330,10 +483,20 @@ export class Orchestrator {
     }
     const engine = this.#engine;
     if (!engine.prewarm) return false;
-    const { instructions, model } = this.#configOf(threadId);
+    // A room warms its lead, the member an untagged message goes to (P2-B2).
+    let config: ThreadRunConfig;
+    try {
+      const room = this.#roomFor?.(threadId);
+      const lead = room?.members.find((m) => m.botId === room.leadBotId);
+      if (room && !lead) return false;
+      config = lead ? this.#memberConfig(threadId, lead) : this.#configOf(threadId);
+    } catch {
+      return false;
+    }
+    const { instructions, model } = config;
     try {
       return await engine.prewarm({
-        threadId,
+        threadId: config.engineThreadId,
         ...(instructions !== undefined && { instructions }),
         ...(model !== undefined && { model }),
       });
@@ -360,20 +523,24 @@ export class Orchestrator {
     return list;
   }
 
-  /** Abort a live run. False when it is not live. */
+  /** Abort a live run, and the room members still waiting to answer the same message. False when it is not live. */
   cancel(runId: string): boolean {
     const run = this.#live.get(runId);
     if (!run || run.controller.signal.aborted) return false;
-    run.controller.abort();
+    run.chain.abort();
     return true;
   }
 
-  /** Abort the thread's live run (IPC run.cancel). False when it has none, or it is already cancelling. */
+  /**
+   * Abort the thread's live run (IPC run.cancel); in a room, every member's run for the message
+   * (the running one ends cancelled, the waiting ones never start). False when it has none, or
+   * it is already cancelling.
+   */
   cancelThread(threadId: string): boolean {
-    for (const [runId, run] of this.#live) {
-      if (run.threadId === threadId) return this.cancel(runId);
-    }
-    return false;
+    const chain = this.#chains.get(threadId);
+    if (!chain || chain.controller.signal.aborted) return false;
+    chain.controller.abort();
+    return true;
   }
 
   /**
@@ -385,6 +552,8 @@ export class Orchestrator {
    */
   async stopAll(): Promise<{ stopped: number }> {
     const runs = [...this.#live.values()];
+    const chains = [...this.#chains.values()];
+    for (const chain of chains) chain.controller.abort();
     for (const run of runs) run.controller.abort();
     const settle = (work: () => Promise<unknown> | undefined): Promise<unknown> => {
       try {
@@ -399,6 +568,7 @@ export class Orchestrator {
         settle(() => this.#engine.closeAll?.()),
         settle(() => this.#background?.stopAll()),
         ...runs.map((r) => r.done),
+        ...chains.map((c) => c.done),
       ]),
       new Promise<void>((resolve) => {
         timer = setTimeout(resolve, STOP_ALL_WAIT_MS);
@@ -443,8 +613,14 @@ export class Orchestrator {
   /** Abort every live run and wait for their rows to settle (app quit). */
   async cancelAll(): Promise<void> {
     const runs = [...this.#live.values()];
+    const chains = [...this.#chains.values()];
+    for (const chain of chains) chain.controller.abort();
     for (const run of runs) run.controller.abort();
-    await Promise.all([...runs.map((r) => r.done), this.#background?.closeAll().catch(() => undefined)]);
+    await Promise.all([
+      ...runs.map((r) => r.done),
+      ...chains.map((c) => c.done),
+      this.#background?.closeAll().catch(() => undefined),
+    ]);
   }
 
   /**
@@ -456,6 +632,9 @@ export class Orchestrator {
     void this.#engine.closeAll?.().catch(() => undefined);
     // Queued background jobs are dropped and a running one is aborted (P1.5-B6).
     void this.#background?.closeAll().catch(() => undefined);
+    // Room members still waiting never start (P2-B2).
+    for (const chain of this.#chains.values()) chain.controller.abort();
+    this.#chains.clear();
     for (const [runId, run] of this.#live) {
       run.controller.abort();
       this.#policy.endRun(runId);
@@ -477,7 +656,13 @@ export class Orchestrator {
   }
 
   /** A run settled: let background jobs go again, and queue the ones a completed run earns. */
-  #afterRun(release: (() => void) | undefined, threadId: string, runId: string, outcome: RunOutcome): void {
+  #afterRun(
+    release: (() => void) | undefined,
+    threadId: string,
+    runId: string,
+    outcome: RunOutcome,
+    memberBotId: string | undefined,
+  ): void {
     try {
       this.#onRunEnded?.({ threadId, runId, outcome });
     } catch {
@@ -486,20 +671,24 @@ export class Orchestrator {
     try {
       release?.();
       // Only after the run's `result: completed`; never after a cancelled or failed run.
-      if (outcome === 'done') this.#background?.runCompleted({ threadId, runId });
+      // A room member's run earns that member's own summary (P2-B2, per-member compaction).
+      if (outcome === 'done') {
+        this.#background?.runCompleted({ threadId, runId, ...(memberBotId !== undefined && { botId: memberBotId }) });
+      }
     } catch {
       // Background work must never affect the reply.
     }
   }
 
   /** The context budgeter's first-message builder for this turn (P2-B4); none if it fails. */
-  #recoveryPrompt(
-    threadId: string,
-    currentMessageId: string,
-    history: readonly HistoryTurn[],
-  ): ((prompt: string) => string) | undefined {
+  #recoveryPrompt(input: {
+    threadId: string;
+    currentMessageId: string;
+    history: readonly HistoryTurn[];
+    botId?: string;
+  }): ((prompt: string) => string) | undefined {
     try {
-      return this.#context?.recoveryPrompt({ threadId, currentMessageId, history });
+      return this.#context?.recoveryPrompt(input);
     } catch {
       // The engine quotes the history itself.
       return undefined;
@@ -512,12 +701,35 @@ export class Orchestrator {
     const bot = this.#threadConfigFor?.(threadId);
     const instructions = bot?.instructions ?? this.#instructionsFor?.(threadId);
     const config: ThreadRunConfig = {
+      threadId,
+      engineThreadId: threadId,
       botId: bot?.botId ?? this.#botId,
       ...(instructions !== undefined && { instructions }),
       ...(bot?.model !== undefined && { model: bot.model }),
       runModel: bot?.model ?? this.#model,
     };
     this.#configs.set(threadId, config);
+    return config;
+  }
+
+  /**
+   * A room member's config (P2-B2), kept per (thread, member) like a thread's: its role prompt
+   * plus the fixed room line, its model, and its own engine session key.
+   */
+  #memberConfig(threadId: string, member: RoomMemberConfig): ThreadRunConfig {
+    const key = `${threadId}\u0000${member.botId}`;
+    const cached = this.#configs.get(key);
+    if (cached) return cached;
+    const config: ThreadRunConfig = {
+      threadId,
+      engineThreadId: `${threadId}:${member.botId}`,
+      member: { botId: member.botId, name: member.name },
+      botId: member.botId,
+      instructions: roomMemberInstructions(member.name, member.instructions),
+      ...(member.model !== undefined && { model: member.model }),
+      runModel: member.model ?? this.#model,
+    };
+    this.#configs.set(key, config);
     return config;
   }
 
@@ -540,15 +752,15 @@ export class Orchestrator {
   async #drive(
     runId: string,
     threadId: string,
-    prompt: string,
-    history: readonly HistoryTurn[],
+    turn: Turn,
     signal: AbortSignal,
     startedAt: number,
     frameHook: FrameHook,
     config: ThreadRunConfig,
     guard: BudgetGuard | null,
-    recoveryPrompt?: (prompt: string) => string,
   ): Promise<RunOutcome> {
+    const { prompt, history, recoveryPrompt } = turn;
+    const memberBotId = config.member?.botId;
     /** Next seq the engine must send. */
     let engineSeq = 0;
     /** Next seq pushed out; differs from engineSeq once deltas are merged. */
@@ -561,7 +773,7 @@ export class Orchestrator {
       const out = { ...event, seq: outSeq } as EngineEvent;
       outSeq += 1;
       try {
-        this.#onEvent({ threadId, event: out });
+        this.#onEvent({ threadId, event: out, ...(memberBotId !== undefined && { botId: memberBotId }) });
       } catch {
         // A closed window must not break the run or its rows.
       }
@@ -638,7 +850,7 @@ export class Orchestrator {
     const { instructions, model } = config;
     const request = {
       runId,
-      threadId,
+      threadId: config.engineThreadId,
       prompt,
       history,
       onToolResult,

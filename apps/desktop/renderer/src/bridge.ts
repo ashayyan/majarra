@@ -40,6 +40,11 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'bot.create',
   'bot.update',
   'bot.delete',
+  'room.list',
+  'room.get',
+  'room.create',
+  'room.update',
+  'room.delete',
 ] as const);
 
 /** Mirrors THREAD_PAGE_MAX in packages/shared/src/tool.ts: most messages one thread.get page holds. */
@@ -73,7 +78,8 @@ export interface BridgeRequests {
   'app.ping': { nonce?: string };
   'engine.detect': Record<string, never>;
   'thread.list': Record<string, never>;
-  'thread.create': { title: string };
+  /** botId: a bot's thread (P2-B1); roomId: a room thread (P2-B2). Never both. */
+  'thread.create': { title: string; botId?: string; roomId?: string };
   /**
    * A thread with its messages. With limit (1..THREAD_PAGE_MAX), one page of history (P1.5-F2): the
    * newest `limit` messages, or those just before the `before` message id; hasMore says older ones exist.
@@ -147,6 +153,38 @@ export interface BridgeRequests {
   'bot.update': BotFields & { botId: string; name?: string; avatar?: BotAvatar };
   /** Resolves { deleted: true, archived } (archived: the bot had threads or runs, kept as history). */
   'bot.delete': { botId: string };
+  /** Live rooms, oldest first (P2-B2). Resolves { rooms: RoomSummary[] }, checked with listRooms. */
+  'room.list': Record<string, never>;
+  /** One live room, or null. */
+  'room.get': { roomId: string };
+  /**
+   * A new room: 1..MAX_ROOM_MEMBERS distinct live bots; the lead (an untagged message goes to it)
+   * defaults to the first. An unknown bot is NOT_FOUND.
+   */
+  'room.create': { name: string; memberIds: string[]; leadBotId?: string };
+  /**
+   * Change at least one field. memberIds replaces the list (a lead left out moves to the first
+   * member); a lead outside the members is ROOM_LEAD_NOT_MEMBER; NOT_FOUND for an unknown room or bot.
+   */
+  'room.update': { roomId: string; name?: string; memberIds?: string[]; leadBotId?: string };
+  /** Resolves { deleted: true, archived } (archived: the room had threads, which keep working). */
+  'room.delete': { roomId: string };
+}
+
+/** Mirrors packages/shared/src/room.ts (P2-B2). */
+export const ROOM_NAME_MAX = 60;
+export const MAX_ROOM_MEMBERS = 8;
+
+/** Same shape as Room in @majarra/shared. Names are user data: shown as is, never translated. */
+export interface RoomSummary {
+  id: string;
+  name: string;
+  /** Live members in room order. */
+  memberIds: string[];
+  /** Who answers an untagged message; null only when no member is left. */
+  leadBotId: string | null;
+  createdAt: string;
+  updatedAt: string;
 }
 
 /** Mirrors packages/shared/src/bot.ts (P2-B1). */
@@ -233,6 +271,8 @@ export interface ThreadSummary {
   updatedAt: string;
   /** Set when the thread belongs to a bot (P2-B1). */
   botId?: string;
+  /** Set when the thread belongs to a room (P2-B2): messages go to @mentioned members, else the lead. */
+  roomId?: string;
 }
 
 /** Same limit as THREAD_TITLE_MAX in @majarra/shared (thread-updated.ts). */
@@ -418,4 +458,38 @@ export async function listBots(bridge: MajarraBridge): Promise<BotListResult> {
   const bots = answer.data.bots.map(readBot);
   if (bots.some((b) => b === null)) return { ok: false, code: 'BAD_RESPONSE' };
   return { ok: true, bots: bots as BotSummary[] };
+}
+
+/** Check one room from main (room.get, room.create, room.update, an entry of room.list). Off-shape: null. */
+export function readRoom(raw: unknown): RoomSummary | null {
+  if (!isRecord(raw)) return null;
+  const { id, name, memberIds, leadBotId, createdAt, updatedAt } = raw;
+  if (typeof id !== 'string' || id === '') return null;
+  if (typeof name !== 'string' || name === '' || name.length > ROOM_NAME_MAX) return null;
+  if (!Array.isArray(memberIds) || memberIds.length > MAX_ROOM_MEMBERS) return null;
+  if (!memberIds.every((m): m is string => typeof m === 'string' && m !== '')) return null;
+  if (leadBotId !== null && !(typeof leadBotId === 'string' && memberIds.includes(leadBotId))) return null;
+  if (typeof createdAt !== 'string' || typeof updatedAt !== 'string') return null;
+  return { id, name, memberIds: [...memberIds], leadBotId, createdAt, updatedAt };
+}
+
+export type RoomListResult = { ok: true; rooms: RoomSummary[] } | { ok: false; code: string };
+
+/** Read room.list (P2-B2). Never throws; codes as listBots. */
+export async function listRooms(bridge: MajarraBridge): Promise<RoomListResult> {
+  let answer: unknown;
+  try {
+    answer = await bridge.invoke('room.list', {});
+  } catch {
+    return { ok: false, code: 'UNAVAILABLE' };
+  }
+  if (!isRecord(answer) || typeof answer.ok !== 'boolean') return { ok: false, code: 'BAD_RESPONSE' };
+  if (!answer.ok) {
+    const code = isRecord(answer.error) && typeof answer.error.code === 'string' ? answer.error.code : 'BAD_RESPONSE';
+    return { ok: false, code };
+  }
+  if (!isRecord(answer.data) || !Array.isArray(answer.data.rooms)) return { ok: false, code: 'BAD_RESPONSE' };
+  const rooms = answer.data.rooms.map(readRoom);
+  if (rooms.some((r) => r === null)) return { ok: false, code: 'BAD_RESPONSE' };
+  return { ok: true, rooms: rooms as RoomSummary[] };
 }

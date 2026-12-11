@@ -7,6 +7,11 @@ export const CANCEL_DEADLINE_MS = 1_000;
 export interface HistoryTurn {
   readonly role: 'user' | 'assistant';
   readonly text: string;
+  /**
+   * Rooms (P2-B2): the name of the room member who wrote this assistant message, when it was not
+   * the member whose turn this is. Absent for the person's messages and the member's own replies.
+   */
+  readonly speaker?: string;
 }
 
 /**

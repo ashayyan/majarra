@@ -8,7 +8,10 @@ import {
   type MemoryFact,
   type MemoryStore,
   BotStoreError,
+  RoomEmptyError,
+  RoomStoreError,
   type BotStore,
+  type RoomStore,
   type Orchestrator,
   type SecretStore,
   type ThreadStore,
@@ -17,6 +20,7 @@ import {
 import {
   botBudgetSchema,
   botSchema,
+  roomSchema,
   engineDetectSchema,
   isSecretLabel,
   memoryFactSchema,
@@ -25,6 +29,7 @@ import {
   usageRunSchema,
   usageTodaySchema,
   type Bot,
+  type Room,
   type EngineDetectResult,
   type MemoryFactView,
   type PendingApproval,
@@ -37,15 +42,19 @@ import {
   BusyError,
   NotFoundError,
   NotImplementedError,
+  RoomRuleError,
   SecretUnavailableError,
   type IpcHandlers,
 } from './ipc-router.js';
 import type { LocaleSettings } from './locale.js';
 
-export { BotRuleError, BudgetReachedError, BusyError, NotFoundError, NotImplementedError, SecretUnavailableError };
+export { BotRuleError, BudgetReachedError, BusyError, NotFoundError, NotImplementedError, RoomRuleError, SecretUnavailableError };
 
 /** What the bot.* handlers may use (P2-B1). */
 export type BotsForIpc = Pick<BotStore, 'list' | 'get' | 'create' | 'update' | 'delete'>;
+
+/** What the room.* handlers may use (P2-B2). */
+export type RoomsForIpc = Pick<RoomStore, 'list' | 'get' | 'create' | 'update' | 'delete'>;
 
 /** What the secret.* handlers may use. No get: values never leave main over IPC (P0-B5). */
 export type SecretsForIpc = Pick<SecretStore, 'put' | 'has' | 'delete' | 'list'>;
@@ -73,6 +82,8 @@ export interface HandlerContext {
   memory?: Pick<MemoryStore, 'list' | 'add' | 'supersede' | 'forget'>;
   /** Bots (P2-B1). Without it, bot.* answer NOT_IMPLEMENTED. */
   bots?: BotsForIpc;
+  /** Rooms (P2-B2). Without it, room.* answer NOT_IMPLEMENTED. */
+  rooms?: RoomsForIpc;
 }
 
 /**
@@ -305,6 +316,67 @@ function botHandlers(
   };
 }
 
+/** Only room fields cross to the renderer, rebuilt one by one; a row of the wrong shape is dropped. */
+function safeRoom(r: Room): Room[] {
+  const parsed = roomSchema.safeParse({
+    id: r.id,
+    name: r.name,
+    memberIds: [...r.memberIds],
+    leadBotId: r.leadBotId,
+    createdAt: r.createdAt,
+    updatedAt: r.updatedAt,
+  });
+  return parsed.success ? [parsed.data] : [];
+}
+
+function oneRoom(r: Room): Room {
+  const [room] = safeRoom(r);
+  if (!room) throw new Error('Room row has the wrong shape');
+  return room;
+}
+
+/** Room and thread store refusals become IPC codes; ROOM_INVALID cannot pass the IPC schema, so it stays INTERNAL. */
+function roomCall<T>(fn: () => T): T {
+  try {
+    return botCall(fn);
+  } catch (error) {
+    if (error instanceof RoomStoreError) {
+      if (error.code === 'ROOM_NOT_FOUND' || error.code === 'BOT_NOT_FOUND') throw new NotFoundError();
+      if (error.code === 'ROOM_LEAD_NOT_MEMBER') throw new RoomRuleError(error.code);
+    }
+    throw error;
+  }
+}
+
+/** Room CRUD (P2-B2). Routing reads the store on every message, so nothing needs forgetting. */
+function roomHandlers(
+  rooms: RoomsForIpc | undefined,
+  notYet: (channel: string) => () => Promise<never>,
+): Pick<IpcHandlers, 'room.list' | 'room.get' | 'room.create' | 'room.update' | 'room.delete'> {
+  if (!rooms) {
+    return {
+      'room.list': notYet('room.list'),
+      'room.get': notYet('room.get'),
+      'room.create': notYet('room.create'),
+      'room.update': notYet('room.update'),
+      'room.delete': notYet('room.delete'),
+    };
+  }
+  return {
+    'room.list': async () => ({ rooms: rooms.list().flatMap((r) => safeRoom(r)) }),
+    'room.get': async ({ roomId }) => {
+      const room = rooms.get(roomId);
+      return room ? oneRoom(room) : null;
+    },
+    'room.create': async (input) => oneRoom(roomCall(() => rooms.create(input))),
+    'room.update': async ({ roomId, ...patch }) => oneRoom(roomCall(() => rooms.update(roomId, patch))),
+    'room.delete': async ({ roomId }) => {
+      const { archived } = roomCall(() => rooms.delete(roomId));
+      return { deleted: true, archived };
+    },
+  };
+}
+
 /** Only state and version cross to the renderer, whatever the detector returned. */
 function safeDetectResult(raw: EngineDetectResult): EngineDetectResult {
   const parsed = engineDetectSchema.safeParse({ state: raw.state, version: raw.version });
@@ -368,6 +440,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   const usage = usageHandlers(ctx.usage, notYet);
   const memory = memoryHandlers(ctx.memory, notYet);
   const bot = botHandlers(ctx.bots, ctx.orchestrator, notYet);
+  const room = roomHandlers(ctx.rooms, notYet);
 
   const threads = ctx.threads;
   if (!threads) {
@@ -376,6 +449,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       ...usage,
       ...memory,
       ...bot,
+      ...room,
       'app.ping': ping,
       'engine.detect': detect,
       'settings.getLocale': getLocale,
@@ -438,12 +512,13 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     ...usage,
     ...memory,
     ...bot,
+    ...room,
     'app.ping': ping,
     'engine.detect': detect,
     'settings.getLocale': getLocale,
     'settings.setLocale': setLocale,
     'thread.list': async () => threads.list(),
-    'thread.create': async ({ title, botId }) => botCall(() => threads.create({ title, botId })),
+    'thread.create': async ({ title, botId, roomId }) => roomCall(() => threads.create({ title, botId, roomId })),
     // P1.5-F2: one bounded page when the renderer asks for one; the whole thread otherwise.
     'thread.get': async ({ threadId, limit, before }) =>
       threads.get(threadId, limit === undefined ? undefined : { limit, before }),
@@ -460,6 +535,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
           const figures = botBudgetSchema.safeParse(error.figures);
           if (figures.success) throw new BudgetReachedError(figures.data);
         }
+        if (error instanceof RoomEmptyError) throw new RoomRuleError('ROOM_EMPTY');
         throw error;
       }
     },

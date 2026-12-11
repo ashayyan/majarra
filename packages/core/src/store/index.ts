@@ -18,6 +18,14 @@ export {
   type ThreadBotConfig,
 } from './bots.js';
 export {
+  RoomStore,
+  RoomStoreError,
+  type RoomMemberConfig,
+  type RoomRouting,
+  type RoomStoreErrorCode,
+  type RoomStoreOptions,
+} from './rooms.js';
+export {
   STARTER_ROOM_NAME,
   STARTER_TEAM,
   STARTER_TEAM_FLAG,

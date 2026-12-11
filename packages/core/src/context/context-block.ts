@@ -1,3 +1,4 @@
+import { SPEAKER_HEADER } from '../engines/recovery-prompt.js';
 import type { HistoryTurn } from '../engines/types.js';
 import type { ContextIndex } from './context-index.js';
 import { estimateTokens } from './token-estimate.js';
@@ -51,7 +52,8 @@ const SUMMARY_HEADER = [
 
 /** `<` is escaped so quoted text can never open or close a tag of ours. */
 const escape = (json: string): string => json.replace(/</g, '\\u003c');
-const encodeTurn = (role: HistoryTurn['role'], text: string): string => escape(JSON.stringify({ role, text }));
+const encodeTurn = (role: HistoryTurn['role'], text: string, speaker?: string): string =>
+  escape(JSON.stringify({ role, ...(speaker !== undefined && { speaker }), text }));
 /** Tokens a line costs, its newline included. Per-line ceilings sum to at least the whole. */
 const cost = (line: string): number => estimateTokens(`${line}\n`);
 
@@ -67,7 +69,7 @@ function tailEntry(turn: HistoryTurn, limit: number): string | null {
     const n = Math.floor((lo + hi) / 2);
     let start = turn.text.length - n;
     if (start < turn.text.length && isLowSurrogate(turn.text.charCodeAt(start))) start += 1;
-    const entry = encodeTurn(turn.role, `…${turn.text.slice(start)}`);
+    const entry = encodeTurn(turn.role, `…${turn.text.slice(start)}`, turn.speaker);
     if (cost(entry) <= limit) {
       best = entry;
       lo = n + 1;
@@ -103,12 +105,15 @@ export function buildContextBlock(input: ContextBlockInput): ContextBlock {
   if (turns.length > 0 || summary !== null) {
     const omittedLine = (n: number): string =>
       summary !== null ? `(${n} messages between the summary and these omitted)` : `(${n} earlier messages omitted)`;
-    let head = [OPEN, ...HEADER];
+    // A room (P2-B2): say what "speaker" means.
+    const speakers = turns.some((t) => t.speaker !== undefined) ? [SPEAKER_HEADER] : [];
+    let head = [OPEN, ...HEADER, ...speakers];
     let fixed = [...head, omittedLine(turns.length), CLOSE].reduce((s, l) => s + cost(l), 0) + 1;
     if (summary !== null) {
       const summaryHead = [
         OPEN,
         ...SUMMARY_HEADER,
+        ...speakers,
         escape(JSON.stringify({ summary: summary.text, covers: summary.coveredMessages })),
         escape(JSON.stringify({ index: summary.index })),
       ];
@@ -122,7 +127,7 @@ export function buildContextBlock(input: ContextBlockInput): ContextBlock {
     let left = room - fixed;
     for (let i = turns.length - 1; i >= 0; i -= 1) {
       const turn = turns[i] as HistoryTurn;
-      const entry = encodeTurn(turn.role, turn.text);
+      const entry = encodeTurn(turn.role, turn.text, turn.speaker);
       if (cost(entry) <= left) {
         kept.unshift(entry);
         left -= cost(entry);

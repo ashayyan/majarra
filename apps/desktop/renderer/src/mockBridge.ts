@@ -6,8 +6,10 @@ import {
   BOT_TONES,
   BRIDGE_CHANNELS,
   MAX_BOTS,
+  MAX_ROOM_MEMBERS,
   MAX_SECRET_VALUE_BYTES,
   MEMORY_TEXT_MAX,
+  ROOM_NAME_MAX,
   SECRET_LABEL_PATTERN,
   THREAD_PAGE_MAX,
   type BotSummary,
@@ -15,6 +17,7 @@ import {
   type MajarraBridge,
   type MemoryFact,
   type PendingApproval,
+  type RoomSummary,
   type ThreadSummary,
 } from './bridge';
 import type { EngineDetectResult } from './engines/detect';
@@ -90,6 +93,21 @@ export const SAMPLE_BOTS: readonly BotSummary[] = Object.freeze([
     updatedAt: '2026-12-08T09:00:02.000Z',
   },
 ] satisfies BotSummary[]);
+
+/**
+ * The dev galaxy's room (P2-B2), as room.list answers it: the starter team's room with all three
+ * bots, General as lead (an untagged message goes to it).
+ */
+export const SAMPLE_ROOMS: readonly RoomSummary[] = Object.freeze([
+  {
+    id: '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1b01',
+    name: 'فريق البداية',
+    memberIds: SAMPLE_BOTS.map((b) => b.id),
+    leadBotId: SAMPLE_BOTS[0]?.id ?? null,
+    createdAt: '2026-12-08T09:00:03.000Z',
+    updatedAt: '2026-12-08T09:00:03.000Z',
+  },
+] satisfies RoomSummary[]);
 
 /** The FakeEngine's plain reply, split the way it streams it (two text deltas). */
 export const SAMPLE_REPLY: readonly string[] = Object.freeze(['أهلًا! أنا محرك تجريبي، ', 'وهذا ردّ قصير.']);
@@ -335,6 +353,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   // Own copies: a rename or a new reply must never change the caller's (shared, sample) objects.
   const threads: ThreadSummary[] = (options.threads ?? []).map((t) => ({ ...t }));
   const bots: BotSummary[] = SAMPLE_BOTS.map((b) => ({ ...b }));
+  const rooms: RoomSummary[] = SAMPLE_ROOMS.map((r) => ({ ...r, memberIds: [...r.memberIds] }));
   const stored = new Map<string, StoredMessage[]>();
   for (const [threadId, list] of Object.entries(options.messages ?? {})) {
     stored.set(
@@ -555,6 +574,31 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   const nameTaken = (name: string, except: string | null) =>
     bots.some((b) => b.id !== except && nameKey(b.name) === nameKey(name));
   const botError = (code: string) => ({ ok: false, error: { code, message: 'Request failed' } });
+  // Rooms (P2-B2): the same rules as the shared schemas and RoomStore.
+  const ROOM_KEYS = ['roomId', 'name', 'memberIds', 'leadBotId'];
+  const isUuid = (v: unknown): v is string => typeof v === 'string' && UUID.test(v);
+  /** A checked room.create / room.update payload, or null when a field is off. */
+  function roomPayload(payload: unknown, required: readonly string[]): Record<string, unknown> | null {
+    if (payload === null || typeof payload !== 'object') return null;
+    const p = { ...(payload as Record<string, unknown>) };
+    if (!Object.keys(p).every((k) => ROOM_KEYS.includes(k)) || !required.every((k) => k in p)) return null;
+    if ('roomId' in p && !isUuid(p.roomId)) return null;
+    if ('name' in p) {
+      const name = typeof p.name === 'string' ? p.name.trim() : '';
+      if (name === '' || name.length > ROOM_NAME_MAX) return null;
+      p.name = name;
+    }
+    if ('memberIds' in p) {
+      const ids = p.memberIds;
+      if (!Array.isArray(ids) || ids.length === 0 || ids.length > MAX_ROOM_MEMBERS || !ids.every(isUuid)) return null;
+      if (new Set(ids).size !== ids.length) return null;
+    }
+    if ('leadBotId' in p && !isUuid(p.leadBotId)) return null;
+    if (Array.isArray(p.memberIds) && 'leadBotId' in p && !p.memberIds.includes(p.leadBotId)) return null;
+    return p;
+  }
+  const archivedRooms = new Set<string>();
+  const liveRooms = () => rooms.filter((r) => !archivedRooms.has(r.id));
 
   const painted = new Set<string>();
   const invoke = async (channel: BridgeChannel, payload: unknown) => {
@@ -577,9 +621,18 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         return { ok: true, data: threads.map((t) => ({ ...t })) };
       case 'thread.create': {
         const at = now();
-        const { title, botId } = payload as { title: string; botId?: string };
+        const { title, botId, roomId } = payload as { title: string; botId?: string; roomId?: string };
+        if (botId !== undefined && roomId !== undefined) return badSecret(channel);
         if (botId !== undefined && !bots.some((b) => b.id === botId)) return botError('NOT_FOUND');
-        const thread = { id: crypto.randomUUID(), title, createdAt: at, updatedAt: at, ...(botId !== undefined && { botId }) };
+        if (roomId !== undefined && !liveRooms().some((r) => r.id === roomId)) return botError('NOT_FOUND');
+        const thread = {
+          id: crypto.randomUUID(),
+          title,
+          createdAt: at,
+          updatedAt: at,
+          ...(botId !== undefined && { botId }),
+          ...(roomId !== undefined && { roomId }),
+        };
         threads.push(thread);
         return { ok: true, data: { ...thread } };
       }
@@ -839,7 +892,66 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         const index = bots.findIndex((b) => b.id === p.botId);
         if (index < 0) return botError('NOT_FOUND');
         const [gone] = bots.splice(index, 1);
+        // It leaves its rooms; a lead moves to the next member.
+        for (const room of rooms) {
+          room.memberIds = room.memberIds.filter((m) => m !== gone?.id);
+          if (room.leadBotId === gone?.id) room.leadBotId = room.memberIds[0] ?? null;
+        }
         return { ok: true, data: { deleted: true, archived: threads.some((t) => t.botId === gone?.id) } };
+      }
+      case 'room.list':
+        if (!roomPayload(payload, []) || Object.keys(payload as object).length > 0) return badSecret(channel);
+        return { ok: true, data: { rooms: liveRooms().map((r) => ({ ...r, memberIds: [...r.memberIds] })) } };
+      case 'room.get': {
+        const p = roomPayload(payload, ['roomId']);
+        if (!p || Object.keys(p).length !== 1) return badSecret(channel);
+        const room = liveRooms().find((r) => r.id === p.roomId);
+        return { ok: true, data: room ? { ...room, memberIds: [...room.memberIds] } : null };
+      }
+      case 'room.create': {
+        const p = roomPayload(payload, ['name', 'memberIds']);
+        if (!p || 'roomId' in p) return badSecret(channel);
+        const memberIds = p.memberIds as string[];
+        if (!memberIds.every((id) => bots.some((b) => b.id === id))) return botError('NOT_FOUND');
+        const at = now();
+        const room: RoomSummary = {
+          id: crypto.randomUUID(),
+          name: p.name as string,
+          memberIds: [...memberIds],
+          leadBotId: (p.leadBotId as string | undefined) ?? memberIds[0] ?? null,
+          createdAt: at,
+          updatedAt: at,
+        };
+        rooms.push(room);
+        return { ok: true, data: { ...room, memberIds: [...room.memberIds] } };
+      }
+      case 'room.update': {
+        const p = roomPayload(payload, ['roomId']);
+        if (!p || Object.keys(p).length < 2) return badSecret(channel);
+        const room = liveRooms().find((r) => r.id === p.roomId);
+        if (!room) return botError('NOT_FOUND');
+        const memberIds = (p.memberIds as string[] | undefined) ?? room.memberIds;
+        if (!memberIds.every((id) => bots.some((b) => b.id === id))) return botError('NOT_FOUND');
+        const lead = p.leadBotId as string | undefined;
+        if (lead !== undefined && !memberIds.includes(lead)) return botError('ROOM_LEAD_NOT_MEMBER');
+        const keep = lead ?? room.leadBotId;
+        Object.assign(room, {
+          ...(p.name !== undefined && { name: p.name as string }),
+          memberIds: [...memberIds],
+          leadBotId: keep !== null && memberIds.includes(keep) ? keep : (memberIds[0] ?? null),
+          updatedAt: now(),
+        });
+        return { ok: true, data: { ...room, memberIds: [...room.memberIds] } };
+      }
+      case 'room.delete': {
+        const p = roomPayload(payload, ['roomId']);
+        if (!p || Object.keys(p).length !== 1) return badSecret(channel);
+        const room = liveRooms().find((r) => r.id === p.roomId);
+        if (!room) return botError('NOT_FOUND');
+        const archived = threads.some((t) => t.roomId === room.id);
+        if (archived) archivedRooms.add(room.id);
+        else rooms.splice(rooms.indexOf(room), 1);
+        return { ok: true, data: { deleted: true, archived } };
       }
     }
   };
@@ -896,7 +1008,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
 
 /**
  * Sample galaxy for the plain Vite dev page and tests (UX-1). Its bots are SAMPLE_BOTS, which
- * the mock's bot.list answers too (P2-B1); rooms have no channel until P2-B2. Names are user
+ * the mock's bot.list answers too (P2-B1); room.list answers SAMPLE_ROOMS (P2-B2). Names are user
  * data and mixed Arabic/English on purpose, like the threads above.
  */
 export const SAMPLE_GALAXY: GalaxyView = Object.freeze({

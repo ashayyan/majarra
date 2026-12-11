@@ -250,6 +250,8 @@ if (!app.requestSingleInstanceLock()) {
       threadConfigFor: (threadId) => store.bots.threadConfig(threadId),
       // P2-B5: a bot at its daily budget is refused before a run, and stopped mid-run past it.
       budget: new BotBudget({ db: store.db }),
+      // P2-B2: a room thread's message goes to the members it @mentions, else to the lead.
+      roomFor: (threadId) => store.rooms.routing(threadId),
     });
     orchestratorRef = orchestrator;
     // Kill switch (P1-B7): Ctrl+Shift+. stops every run and engine process even when no Majarra
@@ -288,6 +290,8 @@ if (!app.requestSingleInstanceLock()) {
           memory,
           // P2-B1: bot CRUD, limit 8.
           bots: store.bots,
+          // P2-B2: rooms with members and a lead.
+          rooms: store.rooms,
         }),
       ),
       isTrustedSender,

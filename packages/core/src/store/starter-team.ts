@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import type { ApprovalLevel, BotAvatar, Locale } from '@majarra/shared';
 import { inSavepoint, type BotStore } from './bots.js';
+import { RoomStore } from './rooms.js';
 
 /** app_meta key set once the starter team was made (or skipped because bots already existed). */
 export const STARTER_TEAM_FLAG = 'starter_team_created';
@@ -68,7 +69,7 @@ export interface StarterTeamResult {
  * holding all three. A flag in app_meta makes this happen once per database: deleting every bot
  * later does not bring them back. A database that already has bots (live or archived) gets no
  * team, only the flag. All or nothing: a failure part way writes nothing, flag included.
- * Room routing is P2-B2; this writes the room and its members only.
+ * General is the room's lead (P2-B2): an untagged message there goes to it.
  */
 export function ensureStarterTeam(db: DatabaseSync, bots: BotStore, options: StarterTeamOptions): StarterTeamResult {
   const now = options.now ?? (() => new Date());
@@ -96,10 +97,8 @@ export function ensureStarterTeam(db: DatabaseSync, bots: BotStore, options: Sta
           approvalLevel: b.approvalLevel,
         }).id,
     );
-    const roomId = newId();
-    db.prepare('INSERT INTO room (id, name, created_at) VALUES (?, ?, ?)').run(roomId, STARTER_ROOM_NAME[locale], at);
-    const member = db.prepare('INSERT INTO room_member (room_id, bot_id) VALUES (?, ?)');
-    for (const botId of botIds) member.run(roomId, botId);
+    // General leads: an untagged message in the room goes to it (P2-B2).
+    new RoomStore(db, { now, newId }).create({ name: STARTER_ROOM_NAME[locale], memberIds: botIds, leadBotId: botIds[0] });
     setFlag(at);
     return { created: true };
   });

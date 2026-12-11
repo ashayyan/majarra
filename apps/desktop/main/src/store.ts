@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
-import { BotStore, ThreadStore, ensureStarterTeam, openDatabase, runMigrations } from '@majarra/core';
+import { BotStore, RoomStore, ThreadStore, ensureStarterTeam, openDatabase, runMigrations } from '@majarra/core';
 import type { Locale } from '@majarra/shared';
 
 export const DB_FILE_NAME = 'majarra.db';
@@ -12,6 +12,8 @@ export interface AppStore {
   threads: ThreadStore;
   /** Bots (P2-B1). */
   bots: BotStore;
+  /** Rooms (P2-B2). */
+  rooms: RoomStore;
   close(): void;
 }
 
@@ -29,7 +31,7 @@ export function openAppStore(dataDir: string): AppStore {
     db.close();
     throw error;
   }
-  return { db, threads: new ThreadStore(db), bots: new BotStore(db), close: () => db.close() };
+  return { db, threads: new ThreadStore(db), bots: new BotStore(db), rooms: new RoomStore(db), close: () => db.close() };
 }
 
 /**

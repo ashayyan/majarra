@@ -98,6 +98,11 @@ describe('mock bridge', () => {
       'bot.create',
       'bot.update',
       'bot.delete',
+      'room.list',
+      'room.get',
+      'room.create',
+      'room.update',
+      'room.delete',
     ]);
   });
 

@@ -51,6 +51,7 @@ export {
   DELTA_FRAME_MS,
   HISTORY_MESSAGE_LIMIT,
   Orchestrator,
+  RoomEmptyError,
   ThreadBusyError,
   type FrameTimers,
   type OrchestratorOptions,
@@ -81,6 +82,8 @@ export {
   type SummaryJobSource,
 } from './background/background-queue.js';
 export * from './store/index.js';
+export { parseMentions, routeRoomMessage, type MentionCandidate } from './rooms/mentions.js';
+export { ROOM_VIEW_LIMIT, RoomConversation, buildRoomCatchUp, roomMemberInstructions, unseenTurns } from './rooms/room-view.js';
 export {
   DEFAULT_CONTEXT_CAP_TOKENS,
   RECENT_KEEP_RATIO,
@@ -91,6 +94,7 @@ export {
   type RecoveryContextSource,
   type RecoveryInput,
   type RoomMemberCompaction,
+  type RoomMemberMessage,
   type StoredSummary,
   type SummaryPlan,
 } from './context/context-budgeter.js';

@@ -246,6 +246,8 @@ export class BotStore {
       const history =
         this.db.prepare('SELECT 1 FROM thread WHERE bot_id = ? LIMIT 1').get(id) !== undefined ||
         this.db.prepare('SELECT 1 FROM run WHERE bot_id = ? LIMIT 1').get(id) !== undefined;
+      // Its rooms' lead moves to their first member (P2-B2); membership goes below or by cascade.
+      this.db.prepare('UPDATE room SET lead_bot_id = NULL WHERE lead_bot_id = ?').run(id);
       if (!history) {
         this.db.prepare('DELETE FROM bot WHERE id = ?').run(id);
         return { archived: false };

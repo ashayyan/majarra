@@ -3,6 +3,7 @@ import { isMostlyArabic, type SummaryJobSource } from '../background/background-
 import { buildRecoveryPrompt } from '../engines/recovery-prompt.js';
 import type { HistoryTurn } from '../engines/types.js';
 import { renderMemoryBlock, type MemoryStore } from '../memory/memory-store.js';
+import { RoomConversation } from '../rooms/room-view.js';
 import { buildContextBlock } from './context-block.js';
 import { emptyIndex, extractIndex, mergeIndex, type ContextIndex } from './context-index.js';
 import { estimateTokens } from './token-estimate.js';
@@ -33,25 +34,26 @@ const DECISION_MAX_CHARS = 300;
 /** Facts retrieved for a new process's first message (P2-B3 top 5). */
 const MEMORY_FACTS = 5;
 
-/**
- * Thread-wide summary. TODO(P2-B2): rooms keep one summary per member under scope_key = that
- * bot's id, built from the turns that member saw (see RoomMemberCompaction).
- */
+/** Thread-wide summary. A room member's own summary uses its bot id as scope_key (P2-B2). */
 const THREAD_SCOPE = '';
 
+/** One message of a room member's view: `speaker` names another member who wrote it. */
+export interface RoomMemberMessage {
+  readonly id: string;
+  readonly role: 'user' | 'assistant';
+  readonly text: string;
+  readonly speaker?: string;
+}
+
 /**
- * TODO(P2-B2) hook: per-member compaction in rooms. Each room member gets its own running
- * summary (thread_summary.scope_key = bot id) over the turns routed to it, so one chatty member
- * never bloats another's context (Hermes' manual "Compress history" per member, automated).
- * The rooms router will implement this and the budgeter will plan one summary per member.
+ * Per-member compaction in rooms (P2-B2, ADR 0002). Each room member gets its own running
+ * summary (thread_summary.scope_key = bot id) over its own view of the room, with speaker
+ * labels, so members never share one summary written from another's point of view (Hermes'
+ * manual "Compress history" per member, automated). RoomConversation implements it.
  */
 export interface RoomMemberCompaction {
   /** The room member's own view of the thread, oldest first, after `afterMessageId` (null = from the start). */
-  memberMessages(
-    threadId: string,
-    botId: string,
-    afterMessageId: string | null,
-  ): readonly { readonly id: string; readonly role: 'user' | 'assistant'; readonly text: string }[];
+  memberMessages(threadId: string, botId: string, afterMessageId: string | null): readonly RoomMemberMessage[];
 }
 
 export interface StoredSummary {
@@ -67,11 +69,14 @@ interface MessageRow {
   readonly id: string;
   readonly role: 'user' | 'assistant';
   readonly text: string;
+  readonly speaker?: string;
 }
 
 /** What a summary job folds, decided after the run's `result` from our own rows. */
 export interface SummaryPlan {
   readonly threadId: string;
+  /** '' for the thread, a bot id for one room member's own summary (P2-B2). */
+  readonly scopeKey: string;
   /** The summary this plan extends; the write is refused if it changed meanwhile. */
   readonly previous: StoredSummary | null;
   /** Messages folded into the summary, oldest first. */
@@ -89,6 +94,8 @@ export interface ContextBudgeterOptions {
   /** Cap on the first message's context, in estimated tokens. Default DEFAULT_CONTEXT_CAP_TOKENS. */
   capTokens?: number;
   now?: () => Date;
+  /** Room members' views (P2-B2). Default: RoomConversation over `db`. */
+  rooms?: RoomMemberCompaction;
 }
 
 /** What the orchestrator asks of a context source, once per turn (it builds nothing until called). */
@@ -102,9 +109,12 @@ export interface RecoveryInput {
   readonly currentMessageId: string;
   /** The orchestrator's history (newest messages, oldest first), used while no summary exists. */
   readonly history: readonly HistoryTurn[];
+  /** A room member's turn (P2-B2): its own summary, view and bot-scoped memory are used. */
+  readonly botId?: string;
 }
 
-const encode = (m: { role: string; text: string }): string => JSON.stringify({ role: m.role, text: m.text });
+const encode = (m: { role: string; text: string; speaker?: string | undefined }): string =>
+  JSON.stringify({ role: m.role, ...(m.speaker !== undefined && { speaker: m.speaker }), text: m.text });
 
 /** Cut text to `maxTokens` (estimated), ending in an ellipsis when cut. */
 function cutToTokens(text: string, maxTokens: number): string {
@@ -149,9 +159,11 @@ export class ContextBudgeter implements RecoveryContextSource, SummaryJobSource<
   readonly #memory: MemoryStore | null;
   readonly #cap: number;
   readonly #now: () => Date;
+  readonly #rooms: RoomMemberCompaction;
 
   constructor(options: ContextBudgeterOptions) {
     this.#db = options.db;
+    this.#rooms = options.rooms ?? new RoomConversation(options.db);
     this.#memory = options.memory ?? null;
     this.#cap = Math.max(256, Math.trunc(options.capTokens ?? DEFAULT_CONTEXT_CAP_TOKENS));
     this.#now = options.now ?? (() => new Date());
@@ -176,13 +188,14 @@ export class ContextBudgeter implements RecoveryContextSource, SummaryJobSource<
     };
   }
 
-  summaryOf(threadId: string): StoredSummary | null {
+  /** The thread's summary, or with `botId` one room member's own summary (P2-B2). */
+  summaryOf(threadId: string, botId?: string): StoredSummary | null {
     const row = this.#db
       .prepare(
         `SELECT summary, index_json, covered_through_message_id, covered_messages, token_estimate, updated_at
          FROM thread_summary WHERE thread_id = ? AND scope_key = ?`,
       )
-      .get(threadId, THREAD_SCOPE) as
+      .get(threadId, botId ?? THREAD_SCOPE) as
       | {
           summary: string;
           index_json: string;
@@ -205,11 +218,13 @@ export class ContextBudgeter implements RecoveryContextSource, SummaryJobSource<
 
   /**
    * Called after a run's `result: completed` (background queue). Null while the turns the
-   * summary does not cover fit SUMMARY_TRIGGER_RATIO of the cap.
+   * summary does not cover fit SUMMARY_TRIGGER_RATIO of the cap. With `botId` (a room member's
+   * run, P2-B2) the plan is that member's own summary over its view of the room.
    */
-  prepareSummary(threadId: string): SummaryPlan | null {
-    const previous = this.summaryOf(threadId);
-    const rows = this.#uncovered(threadId, previous?.coveredThroughId ?? null, null);
+  prepareSummary(threadId: string, botId?: string): SummaryPlan | null {
+    const previous = this.summaryOf(threadId, botId);
+    const after = previous?.coveredThroughId ?? null;
+    const rows = botId === undefined ? this.#uncovered(threadId, after, null) : this.#member(threadId, botId, after, null);
     const costs = rows.map((r) => estimateTokens(encode(r)));
     const total = costs.reduce((a, b) => a + b, 0);
     if (total <= this.#cap * SUMMARY_TRIGGER_RATIO) return null;
@@ -227,6 +242,7 @@ export class ContextBudgeter implements RecoveryContextSource, SummaryJobSource<
     if (!last) return null;
     return {
       threadId,
+      scopeKey: botId ?? THREAD_SCOPE,
       previous,
       fold,
       coveredThroughId: last.id,
@@ -250,7 +266,7 @@ export class ContextBudgeter implements RecoveryContextSource, SummaryJobSource<
     let room = SUMMARY_INPUT_MAX_CHARS;
     for (let i = plan.fold.length - 1; i >= 0; i -= 1) {
       const m = plan.fold[i] as MessageRow;
-      const line = encode({ role: m.role, text: cutMiddle(m.text, SUMMARY_MESSAGE_MAX_CHARS) });
+      const line = encode({ role: m.role, speaker: m.speaker, text: cutMiddle(m.text, SUMMARY_MESSAGE_MAX_CHARS) });
       if (line.length + 1 > room) break;
       lines.unshift(line);
       room -= line.length + 1;
@@ -286,7 +302,7 @@ export class ContextBudgeter implements RecoveryContextSource, SummaryJobSource<
                    covered_messages, token_estimate, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                  ON CONFLICT (thread_id, scope_key) DO NOTHING`,
               )
-              .run(plan.threadId, THREAD_SCOPE, text, indexJson, plan.coveredThroughId, plan.coveredMessages, tokens, at)
+              .run(plan.threadId, plan.scopeKey, text, indexJson, plan.coveredThroughId, plan.coveredMessages, tokens, at)
           : this.#db
               .prepare(
                 `UPDATE thread_summary SET summary = ?, index_json = ?, covered_through_message_id = ?,
@@ -301,7 +317,7 @@ export class ContextBudgeter implements RecoveryContextSource, SummaryJobSource<
                 tokens,
                 at,
                 plan.threadId,
-                THREAD_SCOPE,
+                plan.scopeKey,
                 plan.previous.coveredThroughId,
                 plan.previous.updatedAt,
               );
@@ -329,6 +345,15 @@ export class ContextBudgeter implements RecoveryContextSource, SummaryJobSource<
     return rows.reverse().map((r) => ({ id: r.id, role: r.role, text: r.text }));
   }
 
+  /** A room member's view after `afterId`, without `excludeId`, newest MAX_UNCOVERED_READ. */
+  #member(threadId: string, botId: string, afterId: string | null, excludeId: string | null): MessageRow[] {
+    return this.#rooms
+      .memberMessages(threadId, botId, afterId)
+      .filter((m) => m.id !== excludeId)
+      .slice(-MAX_UNCOVERED_READ)
+      .map((m) => ({ id: m.id, role: m.role, text: m.text, ...(m.speaker !== undefined && { speaker: m.speaker }) }));
+  }
+
   /** The thread's bot, or null. Bots (P2-B1) may not be wired yet: no bot means user scope. */
   #botOf(threadId: string): string | null {
     try {
@@ -341,9 +366,9 @@ export class ContextBudgeter implements RecoveryContextSource, SummaryJobSource<
     }
   }
 
-  #memoryBlock(threadId: string, prompt: string): string {
+  #memoryBlock(threadId: string, prompt: string, member?: string): string {
     if (this.#memory === null) return '';
-    const botId = this.#botOf(threadId);
+    const botId = member ?? this.#botOf(threadId);
     const facts = this.#memory.retrieve(prompt, {
       ...(botId !== null ? { scope: 'bot' as const, botId } : { scope: 'user' as const }),
       limit: MEMORY_FACTS,
@@ -352,15 +377,16 @@ export class ContextBudgeter implements RecoveryContextSource, SummaryJobSource<
   }
 
   #build(input: RecoveryInput, prompt: string): string {
-    const summary = this.summaryOf(input.threadId);
-    const turns: readonly HistoryTurn[] = summary
-      ? this.#uncovered(input.threadId, summary.coveredThroughId, input.currentMessageId)
-      : input.history;
+    const { botId } = input;
+    const summary = this.summaryOf(input.threadId, botId);
+    let turns: readonly HistoryTurn[] = input.history;
+    if (summary && botId !== undefined) turns = this.#member(input.threadId, botId, summary.coveredThroughId, input.currentMessageId);
+    else if (summary) turns = this.#uncovered(input.threadId, summary.coveredThroughId, input.currentMessageId);
     return buildContextBlock({
       text: prompt,
       turns,
       summary: summary && { text: summary.text, index: summary.index, coveredMessages: summary.coveredMessages },
-      memory: this.#memoryBlock(input.threadId, prompt),
+      memory: this.#memoryBlock(input.threadId, prompt, botId),
       capTokens: this.#cap,
     }).prompt;
   }

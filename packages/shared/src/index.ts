@@ -193,3 +193,23 @@ export {
   type ToolRunStatus,
   type ToolSummary,
 } from './tool.js';
+
+export {
+  MAX_ROOM_MEMBERS,
+  ROOM_CHANNELS,
+  ROOM_ERROR_CODES,
+  ROOM_NAME_MAX,
+  roomCreateSchema,
+  roomNameSchema,
+  roomPatchSchema,
+  roomRequestSchemas,
+  roomResponseSchemas,
+  roomSchema,
+  type Room,
+  type RoomChannel,
+  type RoomCreateInput,
+  type RoomDeleteResponse,
+  type RoomErrorCode,
+  type RoomListResponse,
+  type RoomPatch,
+} from './room.js';

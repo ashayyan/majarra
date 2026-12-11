@@ -12,6 +12,7 @@ import {
   type ToolSummary,
 } from '@majarra/shared';
 import { BotStoreError } from './bots.js';
+import { RoomStoreError } from './rooms.js';
 
 export class ThreadNotFoundError extends Error {
   constructor() {
@@ -29,6 +30,7 @@ interface ThreadRow {
   id: string;
   title: string;
   bot_id: string | null;
+  room_id: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -37,6 +39,7 @@ interface MessageRow {
   id: string;
   thread_id: string;
   run_id?: string | null;
+  bot_id?: string | null;
   role: MessageRole;
   text: string;
   created_at: string;
@@ -72,6 +75,7 @@ const toSummary = (r: ThreadRow): ThreadSummary => ({
   createdAt: r.created_at,
   updatedAt: r.updated_at,
   ...(r.bot_id !== null && { botId: r.bot_id }),
+  ...(r.room_id !== null && { roomId: r.room_id }),
 });
 
 const toMessage = (r: MessageRow): ThreadMessage => ({
@@ -80,6 +84,7 @@ const toMessage = (r: MessageRow): ThreadMessage => ({
   role: r.role,
   text: r.text,
   createdAt: r.created_at,
+  ...(r.role === 'assistant' && typeof r.bot_id === 'string' && { botId: r.bot_id }),
 });
 
 /**
@@ -100,24 +105,38 @@ export class ThreadStore {
 
   /**
    * A thread, optionally belonging to a live bot (P2-B1): its turns then carry that bot's role
-   * prompt and model. An unknown or archived bot throws BotStoreError BOT_NOT_FOUND, writing nothing.
+   * prompt and model. Or to a live room (P2-B2): each message goes to the members it @mentions,
+   * else to the lead. An unknown or archived bot throws BotStoreError BOT_NOT_FOUND, an unknown or
+   * archived room RoomStoreError ROOM_NOT_FOUND, both at once ROOM_INVALID; nothing is written.
    */
-  create(input: { title: string; botId?: string | undefined }): ThreadSummary {
+  create(input: { title: string; botId?: string | undefined; roomId?: string | undefined }): ThreadSummary {
     const botId = input.botId ?? null;
+    const roomId = input.roomId ?? null;
+    if (botId !== null && roomId !== null) throw new RoomStoreError('ROOM_INVALID');
     if (botId !== null && this.db.prepare('SELECT 1 FROM bot WHERE id = ? AND archived_at IS NULL').get(botId) === undefined) {
       throw new BotStoreError('BOT_NOT_FOUND');
     }
+    if (roomId !== null && this.db.prepare('SELECT 1 FROM room WHERE id = ? AND archived_at IS NULL').get(roomId) === undefined) {
+      throw new RoomStoreError('ROOM_NOT_FOUND');
+    }
     const at = this.now().toISOString();
-    const row: ThreadRow = { id: this.newId(), title: input.title, bot_id: botId, created_at: at, updated_at: at };
+    const row: ThreadRow = {
+      id: this.newId(),
+      title: input.title,
+      bot_id: botId,
+      room_id: roomId,
+      created_at: at,
+      updated_at: at,
+    };
     this.db
-      .prepare('INSERT INTO thread (id, title, bot_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
-      .run(row.id, row.title, row.bot_id, row.created_at, row.updated_at);
+      .prepare('INSERT INTO thread (id, title, bot_id, room_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(row.id, row.title, row.bot_id, row.room_id, row.created_at, row.updated_at);
     return toSummary(row);
   }
 
   list(): ThreadSummary[] {
     const rows = this.db
-      .prepare('SELECT id, title, bot_id, created_at, updated_at FROM thread ORDER BY updated_at DESC, rowid DESC')
+      .prepare('SELECT id, title, bot_id, room_id, created_at, updated_at FROM thread ORDER BY updated_at DESC, rowid DESC')
       .all() as unknown as ThreadRow[];
     return rows.map(toSummary);
   }
@@ -129,7 +148,7 @@ export class ThreadStore {
    */
   get(id: string, page?: ThreadPage): ThreadDetail | null {
     const row = this.db
-      .prepare('SELECT id, title, bot_id, created_at, updated_at FROM thread WHERE id = ?')
+      .prepare('SELECT id, title, bot_id, room_id, created_at, updated_at FROM thread WHERE id = ?')
       .get(id) as unknown as ThreadRow | undefined;
     if (!row) return null;
     let rows: MessageRow[];
@@ -137,7 +156,7 @@ export class ThreadStore {
     if (!page) {
       rows = this.db
         .prepare(
-          'SELECT id, thread_id, run_id, role, text, created_at FROM message WHERE thread_id = ? ORDER BY created_at, rowid',
+          'SELECT id, thread_id, run_id, bot_id, role, text, created_at FROM message WHERE thread_id = ? ORDER BY created_at, rowid',
         )
         .all(id) as unknown as MessageRow[];
     } else {
@@ -152,12 +171,12 @@ export class ThreadStore {
         cursor === null
           ? this.db
               .prepare(
-                'SELECT id, thread_id, run_id, role, text, created_at FROM message WHERE thread_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?',
+                'SELECT id, thread_id, run_id, bot_id, role, text, created_at FROM message WHERE thread_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?',
               )
               .all(id, page.limit + 1)
           : this.db
               .prepare(
-                `SELECT id, thread_id, run_id, role, text, created_at FROM message
+                `SELECT id, thread_id, run_id, bot_id, role, text, created_at FROM message
                  WHERE thread_id = ? AND (created_at < ? OR (created_at = ? AND rowid < ?))
                  ORDER BY created_at DESC, rowid DESC LIMIT ?`,
               )

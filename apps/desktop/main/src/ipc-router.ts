@@ -4,6 +4,7 @@ import {
   MAX_BOTS,
   type BotBudgetFigures,
   type BotErrorCode,
+  type RoomErrorCode,
   parseIpcRequest,
   type IpcChannel,
   type IpcIssue,
@@ -25,6 +26,7 @@ export type IpcResponseErrorCode =
   | 'SECRET_STORE_UNAVAILABLE'
   | BotErrorCode
   | typeof BOT_BUDGET_REACHED
+  | RoomErrorCode
   | 'INTERNAL';
 
 export type IpcResponse =
@@ -90,6 +92,19 @@ const BOT_RULE_MESSAGES: Record<BotErrorCode, string> = {
   BOT_NAME_TAKEN: 'Another bot already has that name',
 };
 
+/** Thrown by room.* and thread.send for a broken room rule (P2-B2). */
+export class RoomRuleError extends Error {
+  constructor(readonly code: RoomErrorCode) {
+    super(code);
+    this.name = 'RoomRuleError';
+  }
+}
+
+const ROOM_RULE_MESSAGES: Record<RoomErrorCode, string> = {
+  ROOM_LEAD_NOT_MEMBER: 'The lead must be a member of the room',
+  ROOM_EMPTY: 'The room has no members',
+};
+
 /** Thrown by stub handlers whose feature has not landed yet. */
 export class NotImplementedError extends Error {
   constructor(channel: string) {
@@ -139,6 +154,9 @@ export function createIpcDispatcher(handlers: IpcHandlers, options: DispatcherOp
       }
       if (error instanceof BotRuleError) {
         return { ok: false, error: { code: error.code, message: BOT_RULE_MESSAGES[error.code] } };
+      }
+      if (error instanceof RoomRuleError) {
+        return { ok: false, error: { code: error.code, message: ROOM_RULE_MESSAGES[error.code] } };
       }
       if (error instanceof SecretUnavailableError) {
         return {

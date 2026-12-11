@@ -12,7 +12,7 @@ import { FakeEngine, type FakeScript } from '../../src/engines/fake-engine.js';
 import { BotBudget, BotBudgetReachedError } from '../../src/ledger/bot-budget.js';
 import { UsageLedger } from '../../src/ledger/usage-ledger.js';
 import { Orchestrator, type OrchestratorOptions } from '../../src/orchestrator/orchestrator.js';
-import { BotStore, ThreadStore, openDatabase, runMigrations } from '../../src/store/index.js';
+import { BotStore, RoomStore, ThreadStore, openDatabase, runMigrations } from '../../src/store/index.js';
 
 let db: DatabaseSync;
 let threads: ThreadStore;
@@ -194,5 +194,34 @@ describe('per-bot daily budget (P2-B5, AC16)', () => {
     const t0 = performance.now();
     for (let i = 0; i < rounds; i += 1) budget.check(bot.id);
     expect((performance.now() - t0) / rounds).toBeLessThan(1);
+  });
+});
+
+describe('per-bot budget in rooms (P2-B2 + P2-B5)', () => {
+  it("each routed member runs under its own bot's cap; a capped member stops alone, the next one still answers", async () => {
+    const rooms = new RoomStore(db);
+    const capped = bots.create({ name: 'Capped', avatar: 'sky', budgetDaily: 0.05 });
+    const free = bots.create({ name: 'Free', avatar: 'oasis' });
+    const threadId = threads.create({ title: 'room', roomId: rooms.create({ name: 'R', memberIds: [capped.id, free.id] }).id }).id;
+    const orch = make({ roomFor: (id) => rooms.routing(id) });
+    const runs = () => db.prepare('SELECT bot_id, status, stopped_by FROM run ORDER BY rowid').all();
+
+    expect(await orch.send({ threadId, text: '@Capped @Free one' }).done).toBe('done');
+    // The capped bot crosses its cap mid-run ($0.06): only its run stops; Free still answers.
+    expect(await orch.send({ threadId, text: '@Capped @Free two' }).done).toBe('cancelled');
+    expect(runs()).toEqual([
+      { bot_id: capped.id, status: 'done', stopped_by: null },
+      { bot_id: free.id, status: 'done', stopped_by: null },
+      { bot_id: capped.id, status: 'cancelled', stopped_by: 'budget' },
+      { bot_id: free.id, status: 'done', stopped_by: null },
+    ]);
+
+    // At its cap: a message routed to it is refused whole, nothing written.
+    const before = count('message');
+    expect(() => orch.send({ threadId, text: '@Free @Capped three' })).toThrow(BotBudgetReachedError);
+    expect(() => orch.send({ threadId, text: 'untagged goes to the lead, Capped' })).toThrow(BotBudgetReachedError);
+    expect(count('message')).toBe(before);
+    // Other members are unaffected.
+    expect(await orch.send({ threadId, text: '@Free four' }).done).toBe('done');
   });
 });

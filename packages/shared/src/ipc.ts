@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { MAX_CLIPBOARD_TEXT, type IpcChannelName } from './channels.js';
 import { memoryRequestSchemas } from './memory.js';
 import { botRequestSchemas } from './bot.js';
+import { roomRequestSchemas } from './room.js';
 import { secretRequestSchemas } from './secret.js';
 import { localeSchema } from './settings.js';
 import { usageRequestSchemas } from './usage.js';
@@ -26,8 +27,11 @@ export const ipcRequestSchemas = {
   // No arguments: main decides which CLI to probe, so the renderer can never name a program.
   'engine.detect': z.strictObject({}),
   'thread.list': z.strictObject({}),
-  // A thread may belong to a bot (P2-B1): its turns carry that bot's role prompt and model.
-  'thread.create': z.strictObject({ title: z.string().trim().min(1).max(MAX_TITLE), botId: z.uuid().optional() }),
+  // A thread may belong to a bot (P2-B1): its turns carry that bot's role prompt and model. Or to
+  // a room (P2-B2): each message goes to the members it @mentions, else to the room's lead.
+  'thread.create': z
+    .strictObject({ title: z.string().trim().min(1).max(MAX_TITLE), botId: z.uuid().optional(), roomId: z.uuid().optional() })
+    .refine((t) => t.botId === undefined || t.roomId === undefined, { message: 'A thread has a bot or a room, not both' }),
   // One bounded page of history (P1.5-F2): the newest `limit` messages, or those just before the
   // `before` message. A cursor needs a page size. Without either, the whole thread (main's callers).
   'thread.get': z
@@ -74,6 +78,8 @@ export const ipcRequestSchemas = {
   ...memoryRequestSchemas,
   // Bots (P2-B1): list, get, create, update and delete (archive when the bot has history).
   ...botRequestSchemas,
+  // Rooms (P2-B2): list, get, create, update (name, members, lead) and delete.
+  ...roomRequestSchemas,
 } as const satisfies Record<IpcChannelName, z.ZodType>;
 
 // Fails to compile if a schema exists for a name that channels.ts does not list.
