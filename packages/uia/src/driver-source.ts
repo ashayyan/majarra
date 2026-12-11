@@ -329,6 +329,9 @@ public static class Driver {
       }
     }
     Send(batch.ToArray());
+    // SendInput only queues the keys; give the app a moment to take them, so a look right after
+    // sees the text. Waiting longer than this would only slow every step down.
+    System.Threading.Thread.Sleep(Math.Min(100 + 2 * text.Length, 1000));
   }
 
   static bool Extended(int vk) { return (vk >= 0x21 && vk <= 0x28) || vk == 0x2D || vk == 0x2E; }

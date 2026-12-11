@@ -96,7 +96,12 @@ describe.runIf(WINDOWS)('the Windows helper, live', () => {
     expect(app.id).toMatch(/^\d+:\d+$/);
     expect(await driver.passwordFocused(app, signal)).toBe(false);
     await driver.type(app, ARABIC, signal);
-    const look = await driver.look(app, signal);
+    // Typed keys reach the app through its input queue, so the text can land a moment later.
+    let look = '';
+    for (let tries = 0; tries < 20 && !look.includes(ARABIC); tries++) {
+      look = await driver.look(app, signal);
+      if (!look.includes(ARABIC)) await new Promise((r) => setTimeout(r, 250));
+    }
     expect(look).toContain('Notepad');
     expect(look).toContain(ARABIC);
     await driver.key(app, 'End', signal);
