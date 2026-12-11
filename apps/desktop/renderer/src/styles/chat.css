@@ -394,3 +394,11 @@
     display: none;
   }
 }
+
+/* Very short (a connect card above, a small window): a clipped list of starters reads as broken,
+   and the composer right below already invites the first message. Show the words only. */
+@container chat-empty (max-height: 260px) {
+  .chat-empty .starters {
+    display: none;
+  }
+}
