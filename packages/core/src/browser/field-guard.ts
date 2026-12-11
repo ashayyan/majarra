@@ -1,0 +1,60 @@
+/**
+ * Which page fields a bot may never type into (P11-B9, R9). A password, a card number, its
+ * security code or expiry, and a one-time sign-in code are the person's to enter: the bot hands
+ * that step back with take-control instead. The check reads the field's own attributes, so a
+ * page cannot hide a card box behind a friendly label alone.
+ */
+
+/** What the browser reports about a field before the bot types into it. */
+export interface FieldInfo {
+  readonly tag?: string;
+  readonly type?: string;
+  readonly autocomplete?: string;
+  readonly name?: string;
+  readonly id?: string;
+  readonly label?: string;
+  readonly placeholder?: string;
+  readonly inputMode?: string;
+}
+
+export type GuardedField = 'password' | 'card-number' | 'card-code' | 'card-expiry' | 'one-time-code';
+
+const AUTOCOMPLETE: ReadonlyArray<readonly [RegExp, GuardedField]> = [
+  [/\b(current|new)-password\b/, 'password'],
+  [/\bcc-number\b/, 'card-number'],
+  [/\bcc-csc\b/, 'card-code'],
+  [/\bcc-exp(-month|-year)?\b/, 'card-expiry'],
+  [/\bone-time-code\b/, 'one-time-code'],
+];
+
+/** Words in a name, id, label or placeholder, English and Arabic. Order matters: most specific first. */
+const WORDS: ReadonlyArray<readonly [RegExp, GuardedField]> = [
+  [/\b(cvv2?|cvc2?|csc|cid|security[\s_-]?code|card[\s_-]?code)\b|رمز الأمان|الرمز السري للبطاقة/i, 'card-code'],
+  [/\b(card|cc|credit|debit)[\s_-]?(number|num|no)\b|\bcardnumber\b|\bpan\b|رقم البطاقة/i, 'card-number'],
+  [/\b(exp(iry|iration)?|valid[\s_-]?thru)([\s_-]?(date|month|year|mm|yy))?\b|تاريخ الانتهاء/i, 'card-expiry'],
+  [/\b(otp|one[\s_-]?time|verification[\s_-]?code|2fa|mfa|totp)\b|رمز التحقق/i, 'one-time-code'],
+  [/\b(pass(word|wd|code)?|pin)\b|كلمة (السر|المرور)/i, 'password'],
+];
+
+/**
+ * The kind of guarded field this is, or null when a bot may type into it.
+ * A field the bot cannot read at all is not guessed at: the caller passes what it has.
+ */
+export function guardedField(field: FieldInfo): GuardedField | null {
+  const type = (field.type ?? '').toLowerCase();
+  if (type === 'password') return 'password';
+  const auto = (field.autocomplete ?? '').toLowerCase();
+  for (const [re, kind] of AUTOCOMPLETE) if (re.test(auto)) return kind;
+  const words = [field.name, field.id, field.label, field.placeholder]
+    .filter((w): w is string => typeof w === 'string' && w !== '')
+    .map((w) => w.replace(/([a-z])([A-Z])/g, '$1 $2'))
+    .join(' ');
+  if (words === '') return null;
+  for (const [re, kind] of WORDS) if (re.test(words)) return kind;
+  return null;
+}
+
+/** True when a bot may type into this field. */
+export function botMayType(field: FieldInfo): boolean {
+  return guardedField(field) === null;
+}
