@@ -25,6 +25,8 @@ type Handler = (prompt: string, turn: number) => Reply;
 class ScriptEngine implements EngineAdapter {
   readonly id = 'script';
   readonly prompts: string[] = [];
+  /** Each turn's goal objective (EngineRunRequest.goal), null for a plain turn. */
+  readonly goals: (string | null)[] = [];
   handler: Handler;
   constructor(handler: Handler) {
     this.handler = handler;
@@ -33,6 +35,7 @@ class ScriptEngine implements EngineAdapter {
   send = (): Promise<void> => Promise.resolve();
   async *start(request: EngineRunRequest, signal: AbortSignal): AsyncIterable<EngineEvent> {
     this.prompts.push(request.prompt);
+    this.goals.push(request.goal?.objective ?? null);
     const reply = this.handler(request.prompt, this.prompts.length - 1);
     const runId = request.runId;
     let seq = 0;
@@ -135,6 +138,9 @@ describe('JobRunner (P11-B1)', () => {
     const retry = engine.prompts.find((p) => stepOf(p) === 1 && /did not pass/.test(p));
     expect(retry).toContain('site/style.css does not exist');
     expect(retry).toContain('Try a different approach');
+    // The plan is one plain turn; every step (retries too) may run as the engine's own goal.
+    expect(engine.goals[0]).toBeNull();
+    expect(engine.goals.slice(1)).toEqual(engine.prompts.slice(1));
   });
 
   it('an item without evidence stays open whatever the bot says, then the job asks the person', async () => {

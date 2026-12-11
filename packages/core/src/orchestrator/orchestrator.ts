@@ -221,6 +221,8 @@ interface Turn {
   readonly prompt: string;
   readonly history: readonly HistoryTurn[];
   readonly recoveryPrompt?: (prompt: string) => string;
+  /** Work the prompt as a goal where the engine has one (EngineRunRequest.goal). */
+  readonly goal?: { readonly objective: string };
 }
 
 /** Lets abortAll write a run's pending text frame. #drive sets `flush` while it runs. */
@@ -345,8 +347,11 @@ export class Orchestrator {
    * other. Throws ThreadNotFoundError, ThreadBusyError or RoomEmptyError, BotBudgetReachedError (P2-B5)
    * when a routed bot is at its daily cap, or SpendingCapReachedError (P2-B7) when the room (or
    * another cap scope) is at its cap, writing nothing.
+   *
+   * `goal` (P11-B1, a job's step): the engine may work the text as a goal across several of its
+   * own turns (Codex `thread/goal/*`); one run either way. Not used in room threads.
    */
-  send(input: { threadId: string; text: string }): StartedRun {
+  send(input: { threadId: string; text: string; goal?: boolean }): StartedRun {
     const { threadId } = input;
     if (this.#chains.has(threadId)) throw new ThreadBusyError();
     // Fix the configs before writing anything: a failing source then writes nothing.
@@ -365,7 +370,7 @@ export class Orchestrator {
     // P2-B7 then P2-B5: every cap scope and every routed bot must be under its cap, else the
     // whole message is refused (the error names the room or bot) and nothing is written.
     const [firstGuard] = configs.map((c) => this.#guard(threadId, c.botId));
-    const message = this.#threads.send(input);
+    const message = this.#threads.send({ threadId, text: input.text });
     const controller = new AbortController();
     const [firstConfig, ...rest] = configs as [ThreadRunConfig, ...ThreadRunConfig[]];
     const first = this.#startRun(input, message, firstConfig, controller, firstGuard ?? null);
@@ -409,7 +414,7 @@ export class Orchestrator {
 
   /** Write one run's row and drive it. Settles once the row has its final status. */
   #startRun(
-    input: { threadId: string; text: string },
+    input: { threadId: string; text: string; goal?: boolean },
     message: ThreadMessage,
     config: ThreadRunConfig,
     chain: AbortController,
@@ -442,7 +447,7 @@ export class Orchestrator {
 
     const turn = config.member
       ? this.#memberTurn(threadId, message.id, input.text, config.member.botId)
-      : this.#plainTurn(threadId, message.id, input.text);
+      : this.#plainTurn(threadId, message.id, input.text, input.goal === true);
     // P2-B8: the approval level is read now, for this run only, from the bot row; a change in the
     // editor applies to the next run. The thread's earlier untrusted reads carry over (P4-B2).
     const level = this.#levelFor(threadId, config);
@@ -490,10 +495,10 @@ export class Orchestrator {
   }
 
   /** A plain or bot thread's turn: the new text, with the thread's history for a new process. */
-  #plainTurn(threadId: string, messageId: string, text: string): Turn {
+  #plainTurn(threadId: string, messageId: string, text: string, goal = false): Turn {
     const history = this.#history(threadId, messageId);
     const recoveryPrompt = this.#recoveryPrompt({ threadId, currentMessageId: messageId, history });
-    return { prompt: text, history, ...(recoveryPrompt !== undefined && { recoveryPrompt }) };
+    return { prompt: text, history, ...(recoveryPrompt !== undefined && { recoveryPrompt }), ...(goal && { goal: { objective: text } }) };
   }
 
   /**
@@ -1010,6 +1015,7 @@ export class Orchestrator {
       // ask_always (P2-B8): the engine routes every tool call to us, reads included.
       ...(level === 'ask_always' && { askEveryTool: true }),
       ...(engine !== undefined && { engine }),
+      ...(turn.goal !== undefined && { goal: turn.goal }),
     };
     const stream = this.#engine.start(request, signal)[Symbol.asyncIterator]();
     try {

@@ -18,6 +18,13 @@
  *   FAKE_CODEX_SIGNED_OUT=1    account/read answers "no account"
  *   FAKE_CODEX_UNKNOWN_THREADS=1  thread/resume fails (the thread is gone)
  *   FAKE_CODEX_EXIT_ON_START=1 exit at once (a broken install)
+ *   FAKE_CODEX_NO_GOALS=1      thread/goal/* fail as behind the experimentalApi capability
+ *
+ * Thread goals (thread/goal/set with status active) start turns on their own, played from the
+ * last paragraph of the objective: goal_done (two turns, then complete), goal_late (the turn
+ * ends, then the goal turns complete), goal_blocked, goal_usage, goal_idle (one turn, then
+ * nothing while the goal stays active), goal_forever (a new turn after every turn), goal_slow
+ * (a turn that runs until interrupted), goal_fail (a failed turn), goal_approval.
  */
 import { appendFileSync } from 'node:fs';
 import process from 'node:process';
@@ -28,6 +35,7 @@ if (process.env.FAKE_CODEX_EXIT_ON_START === '1') process.exit(3);
 const LOG = process.env.FAKE_CODEX_LOG;
 const signedOut = process.env.FAKE_CODEX_SIGNED_OUT === '1';
 const unknownThreads = process.env.FAKE_CODEX_UNKNOWN_THREADS === '1';
+const noGoals = process.env.FAKE_CODEX_NO_GOALS === '1';
 const pid = process.pid;
 
 const send = (msg) => process.stdout.write(`${JSON.stringify(msg)}\n`);
@@ -264,8 +272,109 @@ async function runTurn(threadId, turnId, text) {
   }
 }
 
+// ------------------------------------------------------------------------------------ goals
+
+function goalObject(threadId, goal) {
+  return { threadId, objective: goal.objective, status: goal.status, tokenBudget: null, tokensUsed: 0, timeUsedSeconds: 0, createdAt: 1765400000, updatedAt: 1765400000 };
+}
+
+function setGoalStatus(threadId, status, turnId = null) {
+  const thread = threads.get(threadId);
+  if (!thread?.goal) return;
+  thread.goal.status = status;
+  notify('thread/goal/updated', { threadId, turnId, goal: goalObject(threadId, thread.goal) });
+}
+
+/** One turn Codex starts on its own for the goal. Resolves when the turn has ended. */
+async function goalTurn(threadId, body) {
+  const thread = threads.get(threadId);
+  const turnId = `turn_${nextTurn++}`;
+  thread.active = { id: turnId, interrupt: () => undefined, steer: () => undefined, cancelled: false };
+  notify('turn/started', { threadId, turn: turnObject(turnId, 'inProgress') });
+  const status = (await body(turnId)) ?? 'completed';
+  addUsage(thread, threadId, turnId, usage(100, 10, 20, 5));
+  complete(threadId, turnId, status, status === 'failed' ? { message: 'Something broke', codexErrorInfo: 'other', additionalDetails: null, misalignment: null } : null);
+  return status;
+}
+
+const goalActive = (threadId) => threads.get(threadId)?.goal?.status === 'active';
+
+async function runGoal(threadId) {
+  const thread = threads.get(threadId);
+  const scenario = (thread.goal.objective.split('\n\n').at(-1) ?? '').trim();
+  await sleep(5);
+  switch (scenario) {
+    case 'goal_done':
+      await goalTurn(threadId, (t) => agentMessage(threadId, t, ['Step one.']));
+      if (!goalActive(threadId)) return;
+      await goalTurn(threadId, async (t) => {
+        await agentMessage(threadId, t, ['Step two.']);
+        setGoalStatus(threadId, 'complete', t);
+      });
+      return;
+    case 'goal_late':
+      await goalTurn(threadId, (t) => agentMessage(threadId, t, ['All done.']));
+      await sleep(30);
+      return setGoalStatus(threadId, 'complete');
+    case 'goal_blocked':
+      await goalTurn(threadId, async (t) => {
+        await agentMessage(threadId, t, ['I need a key.']);
+        setGoalStatus(threadId, 'blocked', t);
+      });
+      return;
+    case 'goal_usage':
+      await goalTurn(threadId, async (t) => {
+        await agentMessage(threadId, t, ['Out of usage.']);
+        setGoalStatus(threadId, 'usageLimited', t);
+      });
+      return;
+    case 'goal_idle':
+      await goalTurn(threadId, (t) => agentMessage(threadId, t, ['Thinking.']));
+      return;
+    case 'goal_forever':
+      for (let i = 0; goalActive(threadId); i += 1) {
+        await goalTurn(threadId, (t) => agentMessage(threadId, t, [`Turn ${i}.`]));
+        await sleep(5); // Lets stdin be read: a pause stops the loop.
+      }
+      return;
+    case 'goal_slow':
+      while (goalActive(threadId)) {
+        await goalTurn(threadId, async (t) => {
+          const stop = new Promise((resolve) => (thread.active.interrupt = resolve));
+          await agentMessage(threadId, t, ['Working slowly.']);
+          await stop;
+          return 'interrupted';
+        });
+      }
+      return;
+    case 'goal_fail':
+      await goalTurn(threadId, () => 'failed');
+      return;
+    case 'goal_approval':
+      await goalTurn(threadId, (t) => agentMessage(threadId, t, ['First.']));
+      if (!goalActive(threadId)) return;
+      await goalTurn(threadId, async (t) => {
+        const id = `call_${nextItem++}`;
+        notify('item/started', command(threadId, t, id, 'npm test', 'inProgress'));
+        const answer = await request('item/commandExecution/requestApproval', {
+          kind: 'command', threadId, turnId: t, itemId: id, startedAtMs: Date.now(), approvalId: null, environmentId: null,
+          reason: 'Run the tests', command: 'npm test', cwd: '/work', commandActions: [],
+        });
+        const ok = answer?.result?.decision === 'accept';
+        notify('item/completed', { ...command(threadId, t, id, 'npm test', ok ? 'completed' : 'declined', ok ? 0 : null), completedAtMs: Date.now() });
+        setGoalStatus(threadId, 'complete', t);
+      });
+      return;
+    default:
+      await goalTurn(threadId, async (t) => {
+        await agentMessage(threadId, t, [`unknown goal: ${scenario}`]);
+        setGoalStatus(threadId, 'complete', t);
+      });
+  }
+}
+
 function startThread(id) {
-  const thread = { total: zero(), active: null };
+  const thread = { total: zero(), active: null, goal: null };
   threads.set(id, thread);
   return thread;
 }
@@ -330,6 +439,31 @@ function handleRequest(msg) {
       reply({ turn: turnObject(turnId, 'inProgress') });
       const text = (params.input ?? []).map((i) => i.text ?? '').join('');
       void runTurn(params.threadId, turnId, text);
+      return;
+    }
+    case 'thread/goal/clear':
+    case 'thread/goal/set': {
+      if (noGoals) return fail(-32600, `${method} requires experimentalApi capability`);
+      const threadId = params?.threadId;
+      const thread = threads.get(threadId);
+      if (!thread) return fail(-32600, 'thread not found');
+      if (method === 'thread/goal/clear') {
+        const had = thread.goal !== null;
+        thread.goal = null;
+        reply({ cleared: had });
+        return notify('thread/goal/cleared', { threadId });
+      }
+      if (typeof params.objective === 'string') {
+        if (params.objective.length === 0 || params.objective.length > 4000) return fail(-32602, 'objective must be 1 to 4000 characters');
+        thread.goal = { objective: params.objective, status: params.status ?? 'active' };
+      } else if (thread.goal && params.status) {
+        thread.goal.status = params.status;
+      } else {
+        return fail(-32600, 'no goal');
+      }
+      reply({ goal: goalObject(threadId, thread.goal) });
+      notify('thread/goal/updated', { threadId, turnId: null, goal: goalObject(threadId, thread.goal) });
+      if (thread.goal.status === 'active' && !thread.active && typeof params.objective === 'string') void runGoal(threadId);
       return;
     }
     case 'turn/steer': {
