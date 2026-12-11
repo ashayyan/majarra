@@ -36,6 +36,10 @@ import {
   type BotSummary,
   type BridgeChannel,
   type ConnectionView,
+  type CatalogueEntryView,
+  type CatalogueStatusView,
+  CATALOGUE_PAGE_MAX,
+  CATALOGUE_QUERY_MAX,
   type JobView,
   type MajarraBridge,
   type MemoryFact,
@@ -339,7 +343,20 @@ interface StoredTool extends MockStoredTool {
   id: string;
 }
 
+/** A few catalogue entries for the browser preview (P11-F3): checked apps, then community ones. */
+export const SAMPLE_CATALOGUE: readonly CatalogueEntryView[] = Object.freeze([
+  { id: 'com.notion/mcp', title: 'Notion', description: 'Search, read and update your Notion pages and databases.', url: 'https://mcp.notion.com/mcp', tier: 'vetted', category: 'docs', websiteUrl: 'https://www.notion.so', ownDomain: true },
+  { id: 'com.figma.mcp/mcp', title: 'Figma', description: 'Read your Figma designs and turn frames into code.', url: 'https://mcp.figma.com/mcp', tier: 'vetted', category: 'design', websiteUrl: 'https://www.figma.com', ownDomain: true },
+  { id: 'com.stripe/mcp', title: 'Stripe', description: 'Payments, customers and invoices in your Stripe account.', url: 'https://mcp.stripe.com', tier: 'vetted', category: 'payments', websiteUrl: 'https://stripe.com', ownDomain: true },
+  { id: 'io.github.someone/weather', title: 'Weather', description: 'Forecasts for any city.', url: 'https://weather.example.com/mcp', tier: 'community', category: 'other', websiteUrl: null, ownDomain: false },
+  { id: 'io.github.someone/recipes', title: 'Recipes', description: 'Find recipes by what is in your kitchen.', url: 'https://recipes.example.com/mcp', tier: 'community', category: 'other', websiteUrl: null, ownDomain: false },
+] satisfies CatalogueEntryView[]);
+
 export interface MockBridgeOptions {
+  /** The connector catalogue (P11-F3). Default SAMPLE_CATALOGUE. */
+  catalogue?: readonly CatalogueEntryView[];
+  /** When set, catalogue.refresh answers this code. */
+  catalogueRefreshError?: string;
   threads?: readonly ThreadSummary[];
   /** Stored messages per thread id, oldest first. */
   messages?: Readonly<
@@ -526,6 +543,8 @@ export interface MockBridge extends MajarraBridge {
   readonly jobCancels: readonly string[];
   /** Connector sign-ins the mock holds (P6-B2); connect adds one, revoke and revokeAll remove them. */
   readonly connections: readonly ConnectionView[];
+  /** How many catalogue.refresh calls the mock answered (P11-F3). */
+  catalogueRefreshes(): number;
   jobListenerCount(): number;
   /** Every accepted audit.export, in order (P4-F1). The mock writes no file. */
   readonly exports: readonly { from: number; through: number; kinds?: readonly AuditKind[]; botId?: string; count: number }[];
@@ -1047,6 +1066,19 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   const jobAnswers: { jobId: string; text: string; budgetUsd?: number | null; approve?: boolean }[] = [];
   const jobCancels: string[] = [];
   const connections: ConnectionView[] = [];
+  // Connector catalogue (P11-B3): checked apps first, then community by title, like main.
+  const catalogue = (options.catalogue ?? SAMPLE_CATALOGUE).map((e) => ({ ...e }));
+  let catalogueStatus: CatalogueStatusView = { count: catalogue.filter((e) => e.tier === 'community').length, syncedAt: null, fullAt: null };
+  let catalogueRefreshes = 0;
+  const catalogueSearch = (query: string) => {
+    const q = query.trim().toLowerCase();
+    const hit = (e: CatalogueEntryView) => q === '' || `${e.title} ${e.id} ${e.description}`.toLowerCase().includes(q);
+    const vetted = catalogue.filter((e) => e.tier === 'vetted' && hit(e));
+    const community = catalogue
+      .filter((e) => e.tier === 'community' && hit(e))
+      .sort((a, b) => a.title.localeCompare(b.title, 'en', { sensitivity: 'base' }) || a.id.localeCompare(b.id));
+    return [...vetted, ...community];
+  };
   const jobActive = (j: JobView) => j.status === 'planning' || j.status === 'running' || j.status === 'blocked';
   const isJobRef = (v: unknown): v is string => typeof v === 'string' && v !== '' && v.length <= 128;
   const isJobBudget = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0 && v <= JOB_BUDGET_MAX_USD;
@@ -1636,6 +1668,25 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         connections.splice(0);
         return { ok: true, data: { revoked } };
       }
+      case 'catalogue.search': {
+        const p = payload as Record<string, unknown> | null;
+        const allowed = ['query', 'offset', 'limit'];
+        if (!p || typeof p !== 'object' || Object.keys(p).some((k) => !allowed.includes(k))) return badSecret(channel);
+        const { query = '', offset = 0, limit = 50 } = p;
+        if (typeof query !== 'string' || query.length > CATALOGUE_QUERY_MAX) return badSecret(channel);
+        if (typeof offset !== 'number' || !Number.isInteger(offset) || offset < 0) return badSecret(channel);
+        if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1 || limit > CATALOGUE_PAGE_MAX) return badSecret(channel);
+        const all = catalogueSearch(query);
+        return { ok: true, data: { entries: all.slice(offset, offset + limit).map((e) => ({ ...e })), total: all.length, status: { ...catalogueStatus } } };
+      }
+      case 'catalogue.refresh': {
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        catalogueRefreshes += 1;
+        if (options.catalogueRefreshError) return { ok: false, error: { code: options.catalogueRefreshError, message: 'Refresh failed' } };
+        const at = new Date().toISOString();
+        catalogueStatus = { ...catalogueStatus, syncedAt: at, fullAt: catalogueStatus.fullAt ?? at };
+        return { ok: true, data: { ...catalogueStatus } };
+      }
       case 'routine.list':
         if (!hasKeys(payload, [])) return badSecret(channel);
         return { ok: true, data: { routines: routines.map(copyRoutine) } };
@@ -1856,6 +1907,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     jobAnswers,
     jobCancels,
     connections,
+    catalogueRefreshes: () => catalogueRefreshes,
     jobListenerCount: () => jobListeners.size,
     appendAudit,
     exports,

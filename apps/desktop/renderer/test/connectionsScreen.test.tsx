@@ -26,6 +26,11 @@ const TOKEN = 'mcp-access-SEEDED-9f8e7d';
 
 type Answer = unknown | Promise<unknown>;
 
+/** The catalogue below the list (P11-F3), empty and fresh, so these tests see only the list. */
+const QUIET_CATALOGUE: Partial<Record<BridgeChannel, () => unknown>> = {
+  'catalogue.search': () => ({ ok: true, data: { entries: [], total: 0, status: { count: 0, syncedAt: new Date().toISOString(), fullAt: null } } }),
+};
+
 /** A bridge that answers each channel from `answers`, recording every call. */
 function fakeBridge(answers: Partial<Record<BridgeChannel, (payload: unknown) => Answer>>) {
   const calls: [BridgeChannel, unknown][] = [];
@@ -33,7 +38,7 @@ function fakeBridge(answers: Partial<Record<BridgeChannel, (payload: unknown) =>
     channels: [],
     invoke: vi.fn(async (channel: BridgeChannel, payload: unknown) => {
       calls.push([channel, payload]);
-      const answer = answers[channel];
+      const answer = answers[channel] ?? QUIET_CATALOGUE[channel];
       return answer ? answer(payload) : { ok: false, error: { code: 'NOT_HANDLED' } };
     }) as MajarraBridge['invoke'],
     onRunEvent: () => () => undefined,

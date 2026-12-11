@@ -65,6 +65,8 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'connection.connect',
   'connection.revoke',
   'connection.revokeAll',
+  'catalogue.search',
+  'catalogue.refresh',
 ] as const);
 
 /** Mirrors THREAD_PAGE_MAX in packages/shared/src/tool.ts: most messages one thread.get page holds. */
@@ -258,6 +260,42 @@ export interface BridgeRequests {
   'connection.revoke': { id: string };
   /** Forget every sign-in. Resolves { revoked: count }. */
   'connection.revokeAll': Record<string, never>;
+  /**
+   * The connector catalogue on the device (P11-B3): vetted first, then community by title.
+   * Resolves { entries: CatalogueEntryView[], total, status }. query: plain text, no wildcards.
+   */
+  'catalogue.search': { query?: string; offset?: number; limit?: number };
+  /** Read the official MCP registry now and keep it. Resolves the status; CATALOGUE_UNAVAILABLE when it could not. */
+  'catalogue.refresh': Record<string, never>;
+}
+
+/** Mirrors packages/shared/src/catalogue.ts (P11-B3). */
+export const CATALOGUE_QUERY_MAX = 100;
+export const CATALOGUE_PAGE_MAX = 100;
+export const CATALOGUE_TIERS = Object.freeze(['vetted', 'community'] as const);
+export const CATALOGUE_CATEGORY_NAMES = Object.freeze(['docs', 'projects', 'code', 'design', 'sites', 'data', 'payments', 'email', 'automation', 'other'] as const);
+export type CatalogueTier = (typeof CATALOGUE_TIERS)[number];
+export type CatalogueCategoryName = (typeof CATALOGUE_CATEGORY_NAMES)[number];
+
+/** One connector the person can add. Community text is the publisher's: shown as text only. */
+export interface CatalogueEntryView {
+  id: string;
+  title: string;
+  description: string;
+  /** The server's https address; Connect signs in there, in the person's browser. */
+  url: string;
+  tier: CatalogueTier;
+  category: CatalogueCategoryName;
+  websiteUrl: string | null;
+  /** The address is on the publisher's own domain. */
+  ownDomain: boolean;
+}
+
+export interface CatalogueStatusView {
+  /** Community entries kept on the device. */
+  count: number;
+  syncedAt: string | null;
+  fullAt: string | null;
 }
 
 /** Mirrors packages/shared/src/connection.ts (P6-B2). */

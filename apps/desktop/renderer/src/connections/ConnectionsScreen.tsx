@@ -6,6 +6,7 @@ import { PixelIcon } from '../sprites';
 import { Skeleton } from '../states/Skeleton';
 import { SuhailNote } from '../states/SuhailNote';
 import { CONNECTION_URL_MAX, connect, isConnectionUrl, listConnections, revokeAllConnections, revokeConnection } from './api';
+import { CatalogueSection } from './CatalogueSection';
 
 interface ConnectionsScreenProps {
   bridge: MajarraBridge;
@@ -56,6 +57,8 @@ export function ConnectionsScreen({ bridge, onClose }: ConnectionsScreenProps) {
   /** A row's id, or 'all', waiting for the second press that removes it. */
   const [confirming, setConfirming] = useState<string | null>(null);
   const [rowError, setRowError] = useState<{ id: string; words: MessageKey } | null>(null);
+  /** A Connect from the catalogue that did not finish, by server address. */
+  const [catalogueError, setCatalogueError] = useState<{ url: string; words: MessageKey } | null>(null);
   const [notice, setNotice] = useState('');
   const alive = useRef(true);
   const section = useRef<HTMLElement>(null);
@@ -103,10 +106,12 @@ export function ConnectionsScreen({ bridge, onClose }: ConnectionsScreenProps) {
   const drop = (id: string | 'all') =>
     setList((l) => (l.status === 'ready' ? { status: 'ready', items: id === 'all' ? [] : l.items.filter((c) => c.id !== id) } : l));
 
+  /** row: a connection's id (sign in again), 'catalogue' (Connect in the list), or none (the form). */
   const signIn = async (serverUrl: string, label: string, row?: string) => {
     setPending(serverUrl);
     setNotice(t('connWaiting'));
     setRowError(null);
+    setCatalogueError(null);
     if (!row) setFormError(null);
     const result = await connect(bridge, serverUrl, label);
     if (!alive.current) return;
@@ -121,7 +126,8 @@ export function ConnectionsScreen({ bridge, onClose }: ConnectionsScreenProps) {
       return;
     }
     setNotice('');
-    if (row) setRowError({ id: row, words: errorWords(result.code) });
+    if (row === 'catalogue') setCatalogueError({ url: serverUrl, words: errorWords(result.code) });
+    else if (row) setRowError({ id: row, words: errorWords(result.code) });
     else setFormError(errorWords(result.code));
   };
 
@@ -346,6 +352,14 @@ export function ConnectionsScreen({ bridge, onClose }: ConnectionsScreenProps) {
           </div>
         </>
       )}
+
+      <CatalogueSection
+        bridge={bridge}
+        connected={new Set(items.map((c) => c.serverUrl))}
+        pending={pending}
+        error={catalogueError && { url: catalogueError.url, words: t(catalogueError.words) }}
+        onConnect={(entry) => void signIn(entry.url, entry.title, 'catalogue')}
+      />
     </section>
   );
 }

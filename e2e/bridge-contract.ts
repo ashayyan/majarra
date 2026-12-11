@@ -74,4 +74,6 @@ export const EXPECTED_CHANNELS: readonly string[] = [
   'connection.connect',
   'connection.revoke',
   'connection.revokeAll',
+  'catalogue.search',
+  'catalogue.refresh',
 ];

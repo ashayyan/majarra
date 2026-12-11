@@ -363,3 +363,20 @@ export {
   type ConnectionRevokeResponse,
   type ConnectionView,
 } from './connection.js';
+export {
+  CATALOGUE_CATEGORY_NAMES,
+  CATALOGUE_ERROR_CODES,
+  CATALOGUE_OFFSET_MAX,
+  CATALOGUE_PAGE_MAX,
+  CATALOGUE_QUERY_MAX,
+  CATALOGUE_TIERS,
+  catalogueEntryViewSchema,
+  catalogueRequestSchemas,
+  catalogueResponseSchemas,
+  type CatalogueChannel,
+  type CatalogueEntryView,
+  type CatalogueErrorCode,
+  type CatalogueRefreshResponse,
+  type CatalogueSearchResponse,
+  type CatalogueStatusView,
+} from './catalogue.js';
