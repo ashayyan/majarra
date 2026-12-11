@@ -870,13 +870,18 @@ export class Orchestrator {
     return this.#now().toISOString();
   }
 
-  /** The thread's earlier user and assistant turns, oldest first, without the message just sent. */
+  /**
+   * The thread's earlier user and assistant turns, oldest first, without the message just sent.
+   * Ordered like the thread view (created_at, then rowid) so the message_thread index serves
+   * the newest rows directly: a rowid order made SQLite sort the whole thread on every turn (D27
+   * bench: a 2000-turn thread doubled the harness's time per turn).
+   */
   #history(threadId: string, currentMessageId: string): HistoryTurn[] {
     const rows = this.#db
       .prepare(
         `SELECT role, text FROM message
          WHERE thread_id = ? AND id != ? AND role IN ('user', 'assistant') AND text != ''
-         ORDER BY rowid DESC LIMIT ?`,
+         ORDER BY created_at DESC, rowid DESC LIMIT ?`,
       )
       .all(threadId, currentMessageId, HISTORY_MESSAGE_LIMIT) as unknown as HistoryTurn[];
     return rows.reverse().map((r) => ({ role: r.role, text: r.text }));

@@ -10,7 +10,8 @@
   "scripts": {
     "test": "vitest run",
     "lint": "eslint .",
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json",
+    "bench": "vitest run test/bench --silent=false"
   },
   "dependencies": {
     "@majarra/shared": "workspace:*"
