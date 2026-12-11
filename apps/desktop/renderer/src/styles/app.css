@@ -250,20 +250,6 @@ body {
   border-color: var(--gold);
 }
 
-.suhail {
-  image-rendering: pixelated;
-  animation: twinkle 2.4s steps(2, jump-none) infinite;
-}
-
-@keyframes twinkle {
-  from {
-    opacity: 1;
-  }
-  to {
-    opacity: 0.7;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

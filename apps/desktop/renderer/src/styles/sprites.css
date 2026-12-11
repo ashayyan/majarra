@@ -1,0 +1,186 @@
+/* UX-2 pixel sprite kit. Art: docs/brand/brand-board.html. Rules: BRAND.md §5 (crisp, whole-number
+   scale) and §6 (stepped motion only, transform/opacity only, first frame when motion is reduced).
+   Every loop starts on its resting frame, so `animation-name: none` shows the right picture. */
+
+.sprite {
+  display: block;
+  flex: none;
+  image-rendering: pixelated;
+}
+
+svg.sprite,
+.sprite svg {
+  shape-rendering: crispEdges;
+  overflow: visible;
+}
+
+/* Suhail idle: 2-frame twinkle, 2.4 s. */
+.sprite-suhail--idle {
+  animation: sprite-twinkle 2.4s steps(1) infinite;
+}
+
+@keyframes sprite-twinkle {
+  0% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+  100% {
+    opacity: 0.55;
+  }
+}
+
+/* Thinking: halo opacity pulse, 4 frames in 1.2 s. */
+.sprite-halo--pulse {
+  animation: sprite-pulse 1.2s steps(1) infinite;
+}
+
+@keyframes sprite-pulse {
+  0% {
+    opacity: 1;
+  }
+  25% {
+    opacity: 0.6;
+  }
+  50% {
+    opacity: 0.25;
+  }
+  75% {
+    opacity: 0.6;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+/* Comet: 3 s, 12 steps, from inline-start toward inline-end (right to left in RTL). */
+.sprite-comet {
+  --comet-dir: -1;
+  position: relative;
+  overflow: hidden;
+}
+
+.sprite-comet:dir(ltr) {
+  --comet-dir: 1;
+}
+
+.sprite-comet__body {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  animation: sprite-comet 3s steps(12) infinite;
+}
+
+.sprite-comet__art {
+  display: block;
+}
+
+.sprite-comet:dir(ltr) .sprite-comet__art {
+  transform: scaleX(-1);
+}
+
+@keyframes sprite-comet {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(calc(var(--comet-travel) * var(--comet-dir)));
+  }
+}
+
+/* Orbit: 24 s per turn, 48 steps, turning with the reading direction. The box already holds
+   the bodies (Orbit's `reach`); clipping at it keeps the turning arm's rotated bounds out of
+   the page's scroll size. */
+.sprite-orbit {
+  --orbit-dir: -1;
+  position: relative;
+  overflow: clip;
+}
+
+.sprite-orbit:dir(ltr) {
+  --orbit-dir: 1;
+}
+
+.sprite-orbit__ring {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  display: block;
+}
+
+.sprite-orbit__center {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+/* The arm is a 0x0 pivot at the centre: a turning full-size box would poke its corners out
+   and widen the page. Slots are 0x0 points on the ring; flex centring overflows evenly both
+   ways, so a body sits centred on its point in RTL and LTR alike. */
+.sprite-orbit__arm {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: 50%;
+  inline-size: 0;
+  block-size: 0;
+  pointer-events: none;
+  animation: sprite-orbit 24s steps(48) infinite;
+}
+
+.sprite-orbit__slot {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sprite-orbit__body {
+  flex: none;
+  pointer-events: auto;
+  animation: sprite-orbit-counter 24s steps(48) infinite;
+}
+
+.sprite-orbit__center > * {
+  pointer-events: auto;
+}
+
+@keyframes sprite-orbit {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(calc(360deg * var(--orbit-dir)));
+  }
+}
+
+@keyframes sprite-orbit-counter {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(calc(-360deg * var(--orbit-dir)));
+  }
+}
+
+/* Backgrounds. */
+.sprite-sadu {
+  inline-size: 100%;
+}
+
+.sprite-starfield {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sprite-anim {
+    animation: none;
+  }
+}

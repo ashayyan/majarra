@@ -18,6 +18,29 @@
   --shadow-card: 8px;
 }
 
+/* Sprite art palette (UX-2), from docs/brand/brand-board.html. Theme-independent on purpose:
+   a planet keeps its colour in both themes so a bot is always recognisable (BRAND.md §3).
+   Halos, orbit rings, comet tails, Sadu and stars use the theme tokens below instead. */
+:root {
+  --art-canopus: #FFF4D6;
+  --art-sand: #D9CBB0;
+  --art-gold: #E8B04B;
+  --art-gold-hi: #F6D58A;
+  --art-gold-lo: #9A6A1E;
+  --art-sky: #79B2E6;
+  --art-sky-hi: #BFE0FF;
+  --art-sky-lo: #2F5F8F;
+  --art-oasis: #4FB89A;
+  --art-oasis-hi: #9BE3C9;
+  --art-oasis-lo: #1F5E4D;
+  --art-rose: #D58AB0;
+  --art-rose-hi: #F5C4DD;
+  --art-rose-lo: #7A3A5C;
+  --art-ember: #EE7A5F;
+  --art-ember-hi: #FFB8A3;
+  --art-ember-lo: #8A3423;
+}
+
 :root,
 [data-theme='dark'] {
   color-scheme: dark;
@@ -34,6 +57,7 @@
   --ember: #EE7A5F;
   --sky: #79B2E6;
   --rose: #D58AB0;
+  --comet-head: #FFF4D6;
 }
 
 [data-theme='light'] {
@@ -51,4 +75,5 @@
   --ember: #B23A22;
   --sky: #2A5F95;
   --rose: #8E3D66;
+  --comet-head: #8A5A00;
 }

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useT } from './i18n';
-import { Suhail } from './Suhail';
+import { Suhail } from './sprites';
 import { useTheme } from './theme';
 import type { MajarraBridge } from './bridge';
 import { KpiNumber } from './KpiNumber';
@@ -28,7 +28,7 @@ export function App({ bridge = null }: { bridge?: MajarraBridge | null }) {
     <div className="shell">
       <header className="topbar">
         <div className="brand">
-          <Suhail size={30} />
+          <Suhail scale={2} />
           <h1 className="brand-name">
             {t('appName')}
             <span className="wordmark" lang="en" dir="ltr">
@@ -86,7 +86,7 @@ export function App({ bridge = null }: { bridge?: MajarraBridge | null }) {
           />
         ) : (
           <section className="card empty" aria-labelledby="empty-title">
-            <Suhail size={60} />
+            <Suhail scale={4} />
             <h2 id="empty-title" className="title">
               {t('noBotsYet')}
             </h2>

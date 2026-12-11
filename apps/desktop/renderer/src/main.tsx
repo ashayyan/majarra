@@ -7,6 +7,7 @@ import './styles/messages.css';
 import './styles/approval.css';
 import './styles/engines.css';
 import './styles/chat.css';
+import './styles/sprites.css';
 import { App } from './App';
 import { LocaleRoot } from './i18n';
 import { getBridge, initialLocale, type MajarraBridge } from './bridge';
