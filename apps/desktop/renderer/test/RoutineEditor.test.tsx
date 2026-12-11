@@ -17,6 +17,7 @@ import {
 } from '../src/routines/RoutineEditor';
 import { createMockBridge, SAMPLE_BOTS, SAMPLE_ROOMS, SAMPLE_ROUTINES, type MockBridgeOptions } from '../src/mockBridge';
 import type { BridgeChannel, MajarraBridge, RoutineSummary } from '../src/bridge';
+import ar from '../src/i18n/ar.json';
 
 const [GENERAL, RESEARCHER] = SAMPLE_BOTS.map((b) => b.id) as [string, string, string];
 const STARTER = SAMPLE_ROOMS[0]?.id ?? '';
@@ -146,20 +147,20 @@ describe('RoutineEditor', () => {
 
   it('reads an Arabic sentence and answers in Arabic', async () => {
     const { user, dialog } = await openEditor({ locale: 'ar' });
-    await user.type(within(dialog).getByRole('textbox', { name: 'متى تشتغل' }), 'كل يوم الساعة 9');
+    await user.type(within(dialog).getByRole('textbox', { name: ar.routineScheduleLabel }), 'كل يوم الساعة 9');
     const echo = await within(dialog).findByText('كل يوم الساعة 9:00 صباحًا', {}, { timeout: 2000 });
-    expect(echo.closest('[role="status"]')).toHaveTextContent('فهمت: كل يوم الساعة 9:00 صباحًا');
+    expect(echo.closest('[role="status"]')).toHaveTextContent(`${ar.routineUnderstood} كل يوم الساعة 9:00 صباحًا`);
     expect(within(within(dialog).getByRole('list')).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
       'اليوم الساعة 9:00',
       'غدًا الساعة 9:00',
       'يوم الأحد الساعة 9:00',
     ]);
-    expect(within(dialog).getByText(/المهام تشتغل بس والجهاز شغّال ومجرة مفتوحة\./)).toBeInTheDocument();
+    expect(within(dialog).getByText(new RegExp(ar.routineHonest.replace('.', '\\.')))).toBeInTheDocument();
   });
 
   it.each([
     ['en', 'When it runs', 'Examples you can pick', ['every day at 9am', 'every weekday at 7pm', 'every 2 hours'], 'Every 2 hours'],
-    ['ar', 'متى تشتغل', 'أمثلة تقدر تختارها', ['كل يوم الساعة 9 الصبح', 'كل يوم عمل الساعة 7 مساءً', 'كل ساعتين'], 'كل ساعتين'],
+    ['ar', ar.routineScheduleLabel, ar.routineExamplesLabel, ['كل يوم الساعة 9 صباحًا', 'كل يوم عمل الساعة 7 مساءً', 'كل ساعتين'], 'كل ساعتين'],
   ] as const)('%s: a sentence not understood offers 3 examples to pick', async (locale, label, group, examples, echo) => {
     const { user, dialog } = await openEditor({ locale });
     const box = within(dialog).getByRole('textbox', { name: label });

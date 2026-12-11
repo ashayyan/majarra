@@ -9,6 +9,7 @@ import { I18nProvider, type Locale } from '../src/i18n';
 import { Message } from '../src/messages/Message';
 import { createMockBridge, SAMPLE_THREADS, type MockBridge } from '../src/mockBridge';
 import { ReducedMotionProvider } from '../src/sprites';
+import ar from '../src/i18n/ar.json';
 
 // UX-3: chips under finished replies, the pixel caret, tool rows and the run state line.
 
@@ -106,7 +107,7 @@ describe('tool row', () => {
     const user = userEvent.setup();
     render(inLocale('ar', <ToolRow name="Read" input={{ file_path: 'src/app.ts' }} status="done" />));
     const toggle = screen.getByRole('button', { name: /Read/ });
-    expect(toggle).toHaveTextContent('خلص');
+    expect(toggle).toHaveTextContent(ar.toolDone);
     await user.tab();
     expect(toggle).toHaveFocus();
     await user.keyboard('{Enter}');

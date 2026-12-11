@@ -397,11 +397,15 @@ function enList(items: readonly string[]): string {
   return `${items.slice(0, -1).join(', ')} and ${items.at(-1) ?? ''}`;
 }
 
-/** Arabic count + noun: 1 ساعة, 2 ساعتين, 3-10 ساعات, 11+ ساعة. */
+/**
+ * Arabic count + noun after كل (docs/ARABIC.md §4): 1 ساعة, 2 ساعتين, 3-10 ساعات, 11+ ساعة.
+ * The plural follows the last two digits, so 103 takes ساعات like 3.
+ */
 function arCount(n: number, one: string, dual: string, plural: string): string {
   if (n === 1) return one;
   if (n === 2) return dual;
-  if (n >= 3 && n <= 10) return `${n} ${plural}`;
+  const lastTwo = n % 100;
+  if (lastTwo >= 3 && lastTwo <= 10) return `${n} ${plural}`;
   return `${n} ${one}`;
 }
 

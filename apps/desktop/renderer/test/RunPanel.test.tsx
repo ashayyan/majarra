@@ -15,6 +15,7 @@ import { activityView } from '../src/chat/activity';
 import { createRunPanelStore, RunPanel } from '../src/runpanel/RunPanel';
 import { I18nProvider, type Locale } from '../src/i18n';
 import { createMockBridge, SAMPLE_THREADS, type MockBridge } from '../src/mockBridge';
+import ar from '../src/i18n/ar.json';
 
 const THREAD = SAMPLE_THREADS[0] as ThreadSummary;
 
@@ -202,11 +203,11 @@ function renderSnapshot(state: ChatState, locale: Locale) {
 describe('UX-4 run panel: status in words, both languages', () => {
   it.each([
     ['en', null, ['Thinking', 'Done', 'Waiting for you'], 'Running'],
-    ['ar', null, ['يفكّر', 'خلص', 'ينتظرك'], 'شغّال'],
+    ['ar', null, ['يفكّر', ar.toolDone, 'ينتظرك'], ar.runStateLive],
     ['en', 'approved', ['Allowed', 'Finished'], 'Finished'],
-    ['ar', 'approved', ['سمحت به', 'خلص التشغيل'], 'خلص التشغيل'],
+    ['ar', 'approved', ['سمحت به', ar.runFinished], ar.runFinished],
     ['en', 'denied', ['Denied'], 'Finished'],
-    ['ar', 'denied', ['رفضته'], 'خلص التشغيل'],
+    ['ar', 'denied', ['رفضته'], ar.runFinished],
   ] as const)('%s, decision %s', (locale, decision, words, state) => {
     renderSnapshot(scripted(decision), locale);
     const label = locale === 'en' ? 'Run activity' : 'نشاط التشغيل';
@@ -232,7 +233,7 @@ describe('UX-4 run panel: status in words, both languages', () => {
     const aside = screen.getByRole('complementary', { name: 'نشاط التشغيل' });
     // No run yet: folded to the strip even on a roomy window; opening it shows Suhail's line.
     fireEvent.click(within(aside).getByRole('button', { expanded: false }));
-    expect(aside).toHaveTextContent('ما فيه تشغيل بعد في هذه المحادثة');
+    expect(aside).toHaveTextContent('لا تشغيل بعد في هذه المحادثة');
   });
 });
 

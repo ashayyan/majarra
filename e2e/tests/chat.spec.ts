@@ -19,8 +19,8 @@ const AR = {
   writing: 'البوت يكتب…',
   done: 'وصل الرد.',
   waiting: 'البوت ينتظر موافقتك.',
-  rateLimited: 'البوت وقف: خلصت حصة المحرك. انتظر شوي وجرّب مرة ثانية.',
-  kept: 'اللي كتبه البوت قبل ما يوقف باقي فوق.',
+  rateLimited: 'توقّف البوت: استنفد المحرك حصته. انتظر قليلًا، ثم حاول مرة أخرى.',
+  kept: 'ما كتبه البوت قبل أن يتوقّف باقٍ في الأعلى.',
 } as const;
 
 // Replies as FAKE_SCRIPTS (packages/core/src/engines/fake-engine.ts) stream them.

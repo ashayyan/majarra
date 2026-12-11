@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import ar from '../src/i18n/ar.json';
 import { formatCost, formatLatency, replyChips } from '../src/chat/replyMeta';
 import { toolInputText, toolKind, toolTarget } from '../src/chat/tools';
 
@@ -15,13 +16,30 @@ describe('reply chips (UX-3)', () => {
     expect(replyChips({ tokens: 1234, costUsd: 0.0042, ms: 4210 }, 'ar')).toEqual([
       { kind: 'tokens', text: '1.2K توكن', label: 'التوكنات' },
       { kind: 'cost', text: '$0.004', label: 'التكلفة' },
-      { kind: 'time', text: '4.2 ث', label: 'وقت الرد' },
+      { kind: 'time', text: '4.2 ث', label: ar.chipTimeLabel },
     ]);
   });
 
   it('says one token in the singular', () => {
     expect(replyChips({ tokens: 1 }, 'en')[0]?.text).toBe('1 token');
     expect(replyChips({ tokens: 21 }, 'en')[0]?.text).toBe('21 tokens');
+  });
+
+  it('agrees the Arabic noun with 1, 2, 3-10, 11-99 and 100+ (docs/ARABIC.md §4)', () => {
+    const text = (tokens: number) => replyChips({ tokens }, 'ar')[0]?.text;
+    expect(text(1)).toBe('توكن واحد');
+    expect(text(2)).toBe('توكنان');
+    expect(text(5)).toBe('5 توكنات');
+    expect(text(10)).toBe('10 توكنات');
+    expect(text(15)).toBe('15 توكنًا');
+    expect(text(99)).toBe('99 توكنًا');
+    expect(text(100)).toBe('100 توكن');
+    expect(text(250)).toBe('250 توكنًا');
+    expect(text(1234)).toBe('1.2K توكن');
+    expect(text(103)).toBe('103 توكنات');
+    expect(text(0)).toBe('0 توكن');
+    expect(replyChips({ tokens: 2 }, 'en')[0]?.text).toBe('2 tokens');
+    expect(replyChips({ tokens: 5 }, 'en')[0]?.text).toBe('5 tokens');
   });
 
   it('leaves out a chip whose value is unknown instead of showing a fake', () => {

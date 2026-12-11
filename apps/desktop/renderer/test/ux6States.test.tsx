@@ -9,6 +9,7 @@ import { createMockBridge, SAMPLE_THREADS, type MockBridge } from '../src/mockBr
 import { ReducedMotionProvider } from '../src/sprites';
 import { ThreadList } from '../src/ThreadList';
 import { readSrc } from './sprites/helpers';
+import ar from '../src/i18n/ar.json';
 
 // UX-6: empty, loading and error states in Suhail's voice (docs/UX.md §4), both languages.
 
@@ -17,16 +18,16 @@ const inLocale = (locale: Locale, ui: ReactNode) => <I18nProvider locale={locale
 
 const COPY = {
   ar: {
-    empty: 'ما فيه رسائل بعد. اكتب أول رسالة تحت.',
-    starters: 'أو ابدأ من هنا',
+    empty: ar.chatEmptyTitle,
+    starters: ar.chatStartersLabel,
     box: 'رسالتك',
-    loading: 'نجيب الرسائل…',
-    loadError: 'ما قدرت أفتح هذي المحادثة.',
-    retry: 'حاول مرة ثانية',
-    runFailed: 'البوت وقف: انقطع الاتصال.',
-    kept: 'اللي كتبه البوت قبل ما يوقف باقي فوق.',
-    threadsEmpty: 'ما فيه محادثات بعد. أول رسالة تكتبها تبدأ وحدة.',
-    threadsError: 'ما قدرت أجيب محادثاتك.',
+    loading: ar.chatLoading,
+    loadError: ar.chatLoadError,
+    retry: ar.retry,
+    runFailed: 'توقّف البوت: انقطع الاتصال.',
+    kept: ar.runErrKept,
+    threadsEmpty: ar.threadsEmpty,
+    threadsError: ar.threadsError,
   },
   en: {
     empty: 'Nothing here yet. Write the first message below.',

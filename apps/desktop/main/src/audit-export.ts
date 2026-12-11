@@ -41,7 +41,7 @@ export interface AuditCopy {
 export type AuditSaver = (copy: AuditCopy) => Promise<boolean>;
 
 const WORDS: Readonly<Record<Locale, { title: string; button: string; filter: string }>> = Object.freeze({
-  ar: { title: 'احفظ نسخة من السجل', button: 'احفظ', filter: 'ملف JSON' },
+  ar: { title: 'حفظ نسخة من السجل', button: 'احفظ', filter: 'ملف JSON' },
   en: { title: 'Save a copy of the logbook', button: 'Save', filter: 'JSON file' },
 });
 

@@ -6,6 +6,7 @@ import { EMPTY_GALAXY, type GalaxyView } from '../src/galaxy/model';
 import { I18nProvider, type Locale } from '../src/i18n';
 import { createMockBridge, SAMPLE_GALAXY, SAMPLE_THREADS } from '../src/mockBridge';
 import { one } from './sprites/helpers';
+import ar from '../src/i18n/ar.json';
 
 function renderShell(
   props: { galaxy?: GalaxyView; onStopAll?: () => void; bridge?: ReturnType<typeof createMockBridge> | null } = {},
@@ -78,7 +79,7 @@ describe('header KPI: today tokens and cost', () => {
       expect(n).toHaveAttribute('dir', 'ltr');
     }
     expect(tokens).toHaveAttribute('value', '12400');
-    const bar = within(kpi).getByRole('meter', { name: 'حد اليوم' });
+    const bar = within(kpi).getByRole('meter', { name: ar.budgetLabel });
     expect(bar).toHaveAttribute('aria-valuenow', '16');
     expect(bar.getAttribute('aria-valuetext')).toContain('$2.00');
     expect(bar.querySelectorAll('[data-cell="on"]')).toHaveLength(2);
@@ -174,7 +175,7 @@ describe('no bots yet: Suhail speaks (UX.md §4)', () => {
   it('Arabic', () => {
     renderShell();
     const empty = within(rail()).getByRole('region', { name: 'البوتات' });
-    expect(empty).toHaveTextContent('ما عندك بوتات بعد. سهيل يقدر يجهز لك فريق بداية.');
+    expect(empty).toHaveTextContent(ar.galaxyNoBots);
     expect(empty.querySelector('.sprite-sadu')).not.toBeNull();
     expect(within(rail()).queryByRole('list', { name: 'البوتات' })).toBeNull();
   });

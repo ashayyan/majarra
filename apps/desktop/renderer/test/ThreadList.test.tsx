@@ -5,6 +5,7 @@ import { I18nProvider } from '../src/i18n';
 import { BRIDGE_CHANNELS, type MajarraBridge } from '../src/bridge';
 import { createMockBridge, SAMPLE_THREADS } from '../src/mockBridge';
 import { ThreadList } from '../src/ThreadList';
+import ar from '../src/i18n/ar.json';
 
 const renderList = (bridge: MajarraBridge | null) =>
   render(
@@ -31,7 +32,7 @@ describe('ThreadList', () => {
   it('is a labelled region', async () => {
     renderList(createMockBridge());
     expect(screen.getByRole('region', { name: 'المحادثات' })).toBeInTheDocument();
-    await screen.findByText('ما فيه محادثات بعد. أول رسالة تكتبها تبدأ وحدة.');
+    await screen.findByText(ar.threadsEmpty);
   });
 
   it('shows a busy loading state while thread.list is pending', async () => {
@@ -39,9 +40,9 @@ describe('ThreadList', () => {
     renderList(bridge);
     const region = screen.getByRole('region', { name: 'المحادثات' });
     expect(region).toHaveAttribute('aria-busy', 'true');
-    expect(within(region).getByRole('status')).toHaveTextContent('نجيب المحادثات');
+    expect(within(region).getByRole('status')).toHaveTextContent(ar.threadsLoading);
     resolve({ ok: true, data: [] });
-    await screen.findByText('ما فيه محادثات بعد. أول رسالة تكتبها تبدأ وحدة.');
+    await screen.findByText(ar.threadsEmpty);
     expect(region).toHaveAttribute('aria-busy', 'false');
   });
 
@@ -69,7 +70,7 @@ describe('ThreadList', () => {
 
   it('shows the empty state when there are no threads', async () => {
     renderList(createMockBridge({ threads: [] }));
-    expect(await screen.findByText('ما فيه محادثات بعد. أول رسالة تكتبها تبدأ وحدة.')).toBeInTheDocument();
+    expect(await screen.findByText(ar.threadsEmpty)).toBeInTheDocument();
     expect(screen.queryByRole('list')).not.toBeInTheDocument();
   });
 
@@ -81,17 +82,17 @@ describe('ThreadList', () => {
       .mockResolvedValueOnce({ ok: true, data: SAMPLE_THREADS });
     renderList({ channels: BRIDGE_CHANNELS, invoke });
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('ما قدرت أجيب محادثاتك.');
-    await user.click(within(alert).getByRole('button', { name: 'حاول مرة ثانية' }));
+    expect(alert).toHaveTextContent(ar.threadsError);
+    await user.click(within(alert).getByRole('button', { name: ar.retry }));
     expect(await screen.findByRole('list', { name: 'المحادثات' })).toBeInTheDocument();
     expect(invoke).toHaveBeenCalledTimes(2);
   });
 
   it('explains when the app bridge is missing, with no retry', () => {
     renderList(null);
-    const note = screen.getByText('المحادثات تظهر داخل التطبيق فقط.');
+    const note = screen.getByText(ar.threadsUnavailable);
     expect(note).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'حاول مرة ثانية' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: ar.retry })).not.toBeInTheDocument();
   });
 });
 
@@ -101,9 +102,9 @@ describe('ThreadList review fixes', () => {
       .fn<MajarraBridge['invoke']>()
       .mockResolvedValue({ ok: false, error: { code: 'NOT_IMPLEMENTED', message: 'x' } });
     renderList({ channels: BRIDGE_CHANNELS, invoke });
-    expect(await screen.findByText('المحادثات تشتغل في التحديث الجاي.')).toBeInTheDocument();
+    expect(await screen.findByText(ar.threadsNotReady)).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'حاول مرة ثانية' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: ar.retry })).not.toBeInTheDocument();
   });
 
 });

@@ -150,6 +150,6 @@ test('check again asks main a second time and clears the card once ready', async
   });
   await page.goto('/');
   await expect(card(page)).toBeVisible();
-  await page.getByRole('button', { name: 'تحقّق مرة ثانية' }).click();
+  await page.getByRole('button', { name: 'تحقّق مرة أخرى' }).click();
   await expect(card(page)).toHaveCount(0);
 });

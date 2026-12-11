@@ -111,7 +111,7 @@ test('1280: the side panel follows the run through the approval to the end', asy
   expect(p && main && p.x + p.width <= main.x + 1).toBe(true);
 
   await page.getByRole('button', { name: 'اسمح' }).click();
-  await expect(steps.last()).toContainText('خلص التشغيل');
+  await expect(steps.last()).toContainText('اكتمل التشغيل');
   await expect(panel.getByRole('group', { name: 'استهلاك هذا التشغيل' })).toContainText('2,252');
   await expect(panel.getByRole('button', { name: 'أوقف هذا التشغيل' })).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
@@ -134,7 +134,7 @@ test('360: a strip opens the panel as a drawer, and Esc brings focus back', asyn
   await open.click();
   const dialog = page.getByRole('dialog', { name: 'نشاط التشغيل' });
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByRole('button', { name: 'سكّر' })).toBeFocused();
+  await expect(dialog.getByRole('button', { name: 'إغلاق' })).toBeFocused();
   await expect(dialog.getByRole('list', { name: 'خطوات هذا التشغيل' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);

@@ -6,6 +6,7 @@ import { App } from '../src/App';
 import { I18nProvider, type Locale } from '../src/i18n';
 import { createMockBridge, SAMPLE_THREADS } from '../src/mockBridge';
 import { one } from './sprites/helpers';
+import ar from '../src/i18n/ar.json';
 
 // Rail order: newest first (thread.list sorts by updatedAt).
 const RAIL = ['مراجعة تصميم Suhail', 'خطة إطلاق النسخة الأولى', 'Fix CI on Windows runner'] as const;
@@ -89,7 +90,7 @@ describe('UX-5 keymap wired into the shell', () => {
     await renderShell();
     fireEvent.keyDown(document.body, { key: '9', code: 'Digit9', ctrlKey: true });
     // P2-F1: no thread open is the galaxy home.
-    expect(chatTitle()).toHaveTextContent('سماك');
+    expect(chatTitle()).toHaveTextContent(ar.galaxyHomeTitle);
   });
 
   it('Ctrl+N starts a new chat', async () => {
@@ -97,7 +98,7 @@ describe('UX-5 keymap wired into the shell', () => {
     await user.click(screen.getByRole('button', { name: new RegExp(RAIL[2]) }));
     await waitFor(() => expect(chatTitle()).toHaveTextContent(RAIL[2]));
     fireEvent.keyDown(document.body, { key: 'n', code: 'KeyN', ctrlKey: true });
-    await waitFor(() => expect(chatTitle()).toHaveTextContent('سماك'));
+    await waitFor(() => expect(chatTitle()).toHaveTextContent(ar.galaxyHomeTitle));
   });
 
   it('Ctrl+Shift+. stops all bots, also while the palette is open', async () => {

@@ -9,7 +9,7 @@ exports[`ApprovalCard (P1-F2a) > matches the dark theme snapshot 1`] = `
     class="approval-title"
     id="ID"
   >
-    البوت يستأذنك
+    يستأذنك البوت
   </h3>
   <dl
     class="approval-meta"
@@ -86,7 +86,7 @@ exports[`ApprovalCard (P1-F2a) > matches the light theme snapshot 1`] = `
     class="approval-title"
     id="ID"
   >
-    البوت يستأذنك
+    يستأذنك البوت
   </h3>
   <dl
     class="approval-meta"

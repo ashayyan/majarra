@@ -116,7 +116,7 @@ const PROBLEM_TEXT: Readonly<Record<RoutineProblem, MessageKey>> = {
 
 /** Sentences main reads, offered when one was not understood (and as the field's examples). */
 export const SCHEDULE_EXAMPLES: Readonly<Record<Locale, readonly string[]>> = {
-  ar: ['كل يوم الساعة 9 الصبح', 'كل يوم عمل الساعة 7 مساءً', 'كل ساعتين'],
+  ar: ['كل يوم الساعة 9 صباحًا', 'كل يوم عمل الساعة 7 مساءً', 'كل ساعتين'],
   en: ['every day at 9am', 'every weekday at 7pm', 'every 2 hours'],
 };
 

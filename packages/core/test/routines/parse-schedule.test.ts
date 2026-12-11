@@ -166,6 +166,9 @@ describe('echo in both languages (P5-B1)', () => {
       ar: 'حسب جدول cron: 0 */2 1 * *',
     });
     expect(describeSchedule({ kind: 'interval', minutes: 90 }, 'UTC')).toEqual({ en: 'Every 90 minutes', ar: 'كل 90 دقيقة' });
+    // The Arabic plural follows the last two digits: 103 like 3, 111 like 11.
+    expect(describeSchedule({ kind: 'interval', minutes: 103 }, 'UTC').ar).toBe('كل 103 دقائق');
+    expect(describeSchedule({ kind: 'interval', minutes: 111 }, 'UTC').ar).toBe('كل 111 دقيقة');
   });
 });
 

@@ -61,7 +61,7 @@ describe('P4-F1 logbook screen', () => {
       expect(push?.querySelector('.logbook-detail bdi')).toHaveAttribute('dir', 'ltr');
       expect(push?.textContent).toContain('‹secret:github-token›');
       // A bot that is gone says so instead of an id.
-      expect(screen.getAllByText(locale === 'en' ? 'A planet that left your sky' : 'كوكب طلع من سماك').length).toBeGreaterThan(0);
+      expect(screen.getAllByText(locale === 'en' ? 'A planet that left your sky' : 'كوكب غادر سماءك').length).toBeGreaterThan(0);
       expect(document.body.textContent).not.toMatch(/7b0c1d2e/);
     });
   }
@@ -118,7 +118,7 @@ describe('P4-F1 logbook screen', () => {
       });
       expect(lines()[0]).toBe(locale === 'en' ? 'Saved the key anthropic' : 'حفظت المفتاح anthropic');
       expect(entries()[0]).toHaveAttribute('data-fresh', 'true');
-      expect(document.querySelector('[aria-live="polite"]')).toHaveTextContent(locale === 'en' ? '1 new in the logbook' : '1 جديد في السجل');
+      expect(document.querySelector('[aria-live="polite"]')).toHaveTextContent(locale === 'en' ? '1 new in the logbook' : 'جديد في السجل: 1');
       // An off-shape push is dropped.
       act(() => bridge.emitAuditAppended({ id: 99, kind: 'made_up' }));
       expect(entries()).toHaveLength(19);
@@ -126,7 +126,7 @@ describe('P4-F1 logbook screen', () => {
       // On the road: a run's tool step, then its approval, then gone with its result.
       const thread = SAMPLE_THREADS[0]?.id ?? '';
       act(() => bridge.emit({ threadId: thread, botId: OPERATOR?.id, event: { runId: 'r9', seq: 0, type: 'tool_call', toolCallId: 'a', name: 'Bash', input: { command: 'dir' } } }));
-      const road = () => screen.queryByRole('region', { name: locale === 'en' ? 'On the road now' : 'على الدرب الحين' });
+      const road = () => screen.queryByRole('region', { name: locale === 'en' ? 'On the road now' : 'على الدرب الآن' });
       expect(road()).toHaveTextContent(locale === 'en' ? 'Using Bash' : 'يستخدم Bash');
       expect(road()).toHaveTextContent('dir');
       expect(road()).toHaveTextContent(OPERATOR?.name ?? '');
@@ -188,7 +188,7 @@ describe('P4-F1 logbook screen', () => {
     expect(document.querySelector('.logbook-save-status')).toHaveTextContent('');
     answer = { ok: false, error: { code: 'INTERNAL', message: 'disk full at C:\\secret' } };
     await user.click(screen.getByRole('button', { name: 'احفظ نسخة' }));
-    await waitFor(() => expect(screen.getByText('ما قدرت أحفظ النسخة. جرّب مرة ثانية.')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('تعذّر حفظ النسخة. حاول مرة أخرى.')).toBeInTheDocument());
     expect(document.body.textContent).not.toContain('disk full');
   });
 
@@ -221,14 +221,14 @@ describe('P4-F1 logbook screen', () => {
       const bridge = logBridge([]);
       const { unmount } = renderScreen(bridge, locale);
       expect(
-        await screen.findByRole('heading', { level: 3, name: locale === 'en' ? 'The logbook is still blank' : 'السجل لسّه فاضي' }),
+        await screen.findByRole('heading', { level: 3, name: locale === 'en' ? 'The logbook is still blank' : 'السجل ما زال فارغًا' }),
       ).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: locale === 'en' ? 'Save a copy' : 'احفظ نسخة' })).toBeNull();
       unmount();
 
       const failing = createMockBridge({ fail: { 'audit.list': 'INTERNAL' } });
       renderScreen(failing, locale);
-      expect(await screen.findByRole('alert')).toHaveTextContent(locale === 'en' ? "I couldn't open the logbook" : 'ما قدرت أفتح السجل');
+      expect(await screen.findByRole('alert')).toHaveTextContent(locale === 'en' ? "I couldn't open the logbook" : 'تعذّر فتح السجل');
     });
   }
 

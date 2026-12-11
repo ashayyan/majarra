@@ -81,7 +81,7 @@ async function stubPreload(page: Page): Promise<void> {
   );
 }
 
-const sky = (page: Page, name = 'سماك: أنت وبوتاتك وغرفك') => page.getByRole('main').getByRole('list', { name });
+const sky = (page: Page, name = 'سماؤك: أنت وبوتاتك وغرفك') => page.getByRole('main').getByRole('list', { name });
 const emit = (page: Page, payload: unknown) =>
   page.evaluate((p) => (window as unknown as { galaxyStub: { emit: (p: unknown) => void } }).galaxyStub.emit(p), payload);
 const run = (botId: string, runId: string, type: string, seq: number, threadId = '9b8a7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d') => ({
@@ -98,18 +98,18 @@ test('Arabic home: a list of planets with their states; arrows in reading order;
   await stubPreload(page);
   await page.goto('/');
   const list = sky(page);
-  await expect(page.getByRole('main').getByRole('heading', { level: 2 })).toHaveText('سماك');
+  await expect(page.getByRole('main').getByRole('heading', { level: 2 })).toHaveText('سماؤك');
   // The approval left waiting before the app opened shows as a gold ring, said in words.
   await expect(list.getByRole('button', { name: 'Computer operator، ينتظرك' })).toBeVisible();
   await expect(page.getByRole('main').getByText('Computer operator ينتظر موافقتك.')).toBeVisible();
 
   // Live: a room member's run lights its planet, the next member's run flies a comet.
   await emit(page, run(BOTS[0]?.id ?? '', 'r1', 'text_delta', 0));
-  await expect(list.getByRole('button', { name: 'General، يشتغل' })).toBeVisible();
+  await expect(list.getByRole('button', { name: 'General، يعمل' })).toBeVisible();
   await emit(page, { ...run(BOTS[0]?.id ?? '', 'r1', 'result', 1), event: { type: 'result', status: 'completed', runId: 'r1', seq: 1 } });
   await emit(page, run(BOTS[1]?.id ?? '', 'r2', 'text_delta', 0));
   await expect(page.locator('.galaxy-comet')).toHaveCount(1);
-  await expect(list.getByRole('button', { name: 'الباحث، يشتغل' })).toBeVisible();
+  await expect(list.getByRole('button', { name: 'الباحث، يعمل' })).toBeVisible();
   await expect(page.locator('.galaxy-comet')).toHaveCount(0, { timeout: 5_000 });
 
   // One tab stop: Tab from the hold button's neighbour lands on the Sun; arrows go forward with ArrowLeft in Arabic.
@@ -117,7 +117,7 @@ test('Arabic home: a list of planets with their states; arrows in reading order;
   await page.keyboard.press('ArrowLeft');
   await expect(list.getByRole('button', { name: 'General، ساكن' })).toBeFocused();
   await page.keyboard.press('ArrowLeft');
-  await expect(list.getByRole('button', { name: 'الباحث، يشتغل' })).toBeFocused();
+  await expect(list.getByRole('button', { name: 'الباحث، يعمل' })).toBeFocused();
   await page.keyboard.press('ArrowRight');
   await expect(list.getByRole('button', { name: 'General، ساكن' })).toBeFocused();
   await expect(list.locator('button[tabindex="0"]')).toHaveCount(1);
@@ -178,7 +178,7 @@ test('reduced motion: nothing animates, the orbits hold, a hand-off is a still m
   await emit(page, run(BOTS[0]?.id ?? '', 'r1', 'text_delta', 0));
   await emit(page, { ...run(BOTS[0]?.id ?? '', 'r1', 'result', 1), event: { type: 'result', status: 'completed', runId: 'r1', seq: 1 } });
   await emit(page, run(BOTS[1]?.id ?? '', 'r2', 'text_delta', 0));
-  await expect(list.getByRole('button', { name: 'الباحث، يشتغل' })).toBeVisible();
+  await expect(list.getByRole('button', { name: 'الباحث، يعمل' })).toBeVisible();
   await expect(page.locator('.galaxy-comet[data-still]')).toHaveCount(1);
   const where = () => page.locator('.galaxy-planet').evaluateAll((els) => els.map((e) => (e as HTMLElement).style.cssText).join('|'));
   const before = await where();

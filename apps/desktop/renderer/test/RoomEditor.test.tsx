@@ -6,6 +6,7 @@ import { I18nProvider, type Locale } from '../src/i18n';
 import { capOf, RoomEditor, roomDraftFor, roomPatch, roomProblems, toggleMember, type RoomEditorDone } from '../src/rooms/RoomEditor';
 import { createMockBridge, SAMPLE_BOTS, SAMPLE_ROOMS, type MockBridgeOptions } from '../src/mockBridge';
 import type { BridgeChannel, MajarraBridge, RoomSummary } from '../src/bridge';
+import ar from '../src/i18n/ar.json';
 
 const [GENERAL, RESEARCHER, OPERATOR] = SAMPLE_BOTS.map((b) => b.id) as [string, string, string];
 const STARTER = SAMPLE_ROOMS[0] as RoomSummary;
@@ -184,7 +185,7 @@ describe('RoomEditor (P2-F2)', () => {
   it('a cap out of range is said inline in Arabic and nothing is sent', async () => {
     const { user, dialog, calls } = await openEditor({ room: STARTER, locale: 'ar' });
     const cap = within(dialog).getByRole('group', { name: 'الحد اليومي للغرفة' });
-    await user.click(within(cap).getByRole('radio', { name: 'حدّ يومي' }));
+    await user.click(within(cap).getByRole('radio', { name: ar.botBudgetCap }));
     await user.keyboard('5000');
     await user.click(within(dialog).getByRole('button', { name: 'احفظ التغييرات' }));
     const amount = within(dialog).getByRole('textbox', { name: 'دولار أمريكي في اليوم' });

@@ -88,12 +88,12 @@ describe('chatReducer and the room cap (P2-B7)', () => {
 
 const COPY: Record<Locale, { before: RegExp; during: RegExp; reset: RegExp; raise: RegExp; others: RegExp; status: RegExp }> = {
   ar: {
-    before: /الغرفة «فريق البداية» وصلت حد اليوم \(\$0\.05\)/,
-    during: /وقّفت هنا: الغرفة «فريق البداية» وصلت حد اليوم/,
+    before: /بلغت الغرفة «فريق البداية» حدها اليومي \(\$0\.05\)/,
+    during: /أوقفنا الرد هنا لأن الغرفة «فريق البداية» بلغت حدها اليومي/,
     reset: /منتصف الليل/,
     raise: /ارفع الحد اليومي من إعدادات الغرفة/,
-    others: /باقي البوتات/,
-    status: /وقف عند حد الغرفة لليوم/,
+    others: /بقية البوتات/,
+    status: /توقّف عند الحد اليومي للغرفة/,
   },
   en: {
     before: /The room “فريق البداية” reached today's cap \(\$0\.05\)/,

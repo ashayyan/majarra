@@ -84,10 +84,10 @@ describe('logbook words', () => {
       [entry('tool_call', 'Bash: git status'), 'Used Bash', 'استخدم Bash'],
       [entry('approval_decision', 'Bash: approved by user'), 'You allowed Bash', 'سمحت بـ Bash'],
       [entry('approval_decision', 'Write: denied by user'), 'You said no to Write', 'رفضت Write'],
-      [entry('approval_decision', 'Bash: denied by timeout'), 'Bash was declined: no answer in time', 'انرفض Bash: ما وصل رد في وقته'],
-      [entry('approval_decision', 'Edit: approved by policy'), "Edit went ahead under the bot's approval level", 'مشى Edit على مستوى الموافقة حق البوت'],
-      [entry('run_stop', 'kill switch: 3 running'), 'You stopped everything (3 running)', 'أوقفت كل شي (3 شغّال)'],
-      [entry('run_stop', 'stopped: cap'), 'Stopped at the daily cap', 'وقف عند الحد اليومي'],
+      [entry('approval_decision', 'Bash: denied by timeout'), 'Bash was declined: no answer in time', 'رُفضت Bash: لم يصل رد في الوقت'],
+      [entry('approval_decision', 'Edit: approved by policy'), "Edit went ahead under the bot's approval level", 'مضت Edit وفق مستوى موافقة البوت'],
+      [entry('run_stop', 'kill switch: 3 running'), 'You stopped everything (3 running)', 'أوقفت كل شيء (التشغيلات الجارية: 3)'],
+      [entry('run_stop', 'stopped: cap'), 'Stopped at the daily cap', 'توقّف عند الحد اليومي'],
       [entry('run_stop', 'cancelled'), 'You stopped this run', 'أوقفت هذا التشغيل'],
       [entry('secret_put', 'openai'), 'Saved the key openai', 'حفظت المفتاح openai'],
       [entry('secret_delete', 'openai'), 'Removed the key openai', 'حذفت المفتاح openai'],
@@ -97,7 +97,7 @@ describe('logbook words', () => {
       [entry('room_change', 'created: Launch'), 'Drew the constellation Launch', 'رسمت الكوكبة Launch'],
       [entry('room_change', 'deleted'), 'Removed a constellation', 'حذفت كوكبة'],
       [entry('routine_change', 'deleted: Morning brief'), 'Removed the scheduled task Morning brief', 'حذفت المهمة المجدولة Morning brief'],
-      [entry('routine_run', 'ملخص: done (catch_up)'), 'ملخص: finished, catching up a missed time', 'ملخص: خلصت، تعويض عن موعد فات'],
+      [entry('routine_run', 'ملخص: done (catch_up)'), 'ملخص: finished, catching up a missed time', 'ملخص: اكتملت، تعوّض موعدًا فاتها'],
     ];
     for (const [e, en, ar] of cases) {
       expect(say(e, 'en'), e.summary).toBe(en);
@@ -113,7 +113,7 @@ describe('logbook words', () => {
     expect(describeEntry(entry('tool_call', 'Read: a.md'), 'en').icon).toBe('file');
     const refused = describeEntry(entry('routine_run', 'Brief: refused (schedule, ROOM_CAP_REACHED)'), 'ar');
     expect(refused.detail).toBe('ROOM_CAP_REACHED');
-    expect(lineText(refused, 'ar')).toBe('Brief: ما بدأت، في موعدها');
+    expect(lineText(refused, 'ar')).toBe('Brief: لم تبدأ، في موعدها');
   });
 
   it('shows anything else exactly as main wrote it, never a guess', () => {

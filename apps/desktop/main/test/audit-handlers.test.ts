@@ -189,7 +189,7 @@ describe('logbook filters, export and live push (P4-F1)', () => {
       defaultDir: () => '/home/me/Documents',
     });
     await expect(save({ suggestedName: auditCopyName(NOW), json: '{}' })).resolves.toBe(true);
-    expect(asked[0]).toMatchObject({ title: 'احفظ نسخة من السجل', defaultPath: '/home/me/Documents/majarra-logbook-2026-12-11.json' });
+    expect(asked[0]).toMatchObject({ title: 'حفظ نسخة من السجل', defaultPath: '/home/me/Documents/majarra-logbook-2026-12-11.json' });
     expect(writes).toEqual([['/home/me/Documents/log.json', '{}']]);
     // A name that is not a plain file name is not used for the default path.
     await save({ suggestedName: '../../etc/passwd', json: '{}' });

@@ -39,7 +39,7 @@ describe('ensureStarterTeam (P2-B6)', () => {
   it('names follow the UI language at creation', () => {
     expect(start('ar')).toEqual({
       created: true,
-      bots: ['العام', 'الباحث', 'مشغّل الحاسوب'],
+      bots: ['المساعد', 'الباحث', 'مشغّل الحاسوب'],
       rooms: [{ name: 'فريق البداية', members: 3 }],
     });
   });

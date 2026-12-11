@@ -28,7 +28,7 @@ export function say(locale: Locale, key: string, values: Readonly<Record<string,
 
 /** The starter team's names in the UI language it was seeded in; General leads the room. */
 export const STARTER = {
-  ar: { general: 'العام', researcher: 'الباحث', operator: 'مشغّل الحاسوب', room: 'فريق البداية' },
+  ar: { general: 'المساعد', researcher: 'الباحث', operator: 'مشغّل الحاسوب', room: 'فريق البداية' },
   en: { general: 'General', researcher: 'Researcher', operator: 'Computer operator', room: 'Starter team' },
 } as const satisfies Record<Locale, Record<string, string>>;
 

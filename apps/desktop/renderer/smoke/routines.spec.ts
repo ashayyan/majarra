@@ -35,7 +35,7 @@ async function stubPreload(page: Page): Promise<void> {
       const twoHours = { schedule: { kind: 'interval', minutes: 120 }, echo: { ar: 'كل ساعتين', en: 'Every 2 hours' } };
       const parse = (text: string) => {
         const t = text.trim().toLowerCase();
-        if (/^(every day at 9 ?am|كل يوم الساعة 9 الصبح)$/.test(t)) return daily;
+        if (/^(every day at 9 ?am|كل يوم الساعة 9 صباحًا)$/.test(t)) return daily;
         if (/^(every 2 hours|كل ساعتين)$/.test(t)) return twoHours;
         return null;
       };
@@ -162,27 +162,27 @@ test('Arabic, keyboard only: create a routine from one sentence; it shows in the
   await expect(dialog.getByRole('textbox', { name: 'الرسالة' })).toBeFocused();
   await page.keyboard.type('لخّص لي أخبار التقنية.');
   await page.keyboard.press('Tab');
-  const when = dialog.getByRole('textbox', { name: 'متى تشتغل' });
+  const when = dialog.getByRole('textbox', { name: 'متى تعمل' });
   await expect(when).toBeFocused();
 
   // A sentence it can't read: the error and three examples; picking one reads it.
   await page.keyboard.type('بعد العشاء');
-  await expect(dialog.getByText('ما فهمت هالموعد. جرّب صيغة مثل هذي:')).toBeVisible();
-  const examples = dialog.getByRole('group', { name: 'أمثلة تقدر تختارها' }).getByRole('button');
-  await expect(examples).toHaveText(['كل يوم الساعة 9 الصبح', 'كل يوم عمل الساعة 7 مساءً', 'كل ساعتين']);
+  await expect(dialog.getByText('لم نفهم هذا الموعد. جرّب صيغة مثل هذه:')).toBeVisible();
+  const examples = dialog.getByRole('group', { name: 'أمثلة جاهزة' }).getByRole('button');
+  await expect(examples).toHaveText(['كل يوم الساعة 9 صباحًا', 'كل يوم عمل الساعة 7 مساءً', 'كل ساعتين']);
   await page.keyboard.press('Tab');
   await expect(examples.first()).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(when).toHaveValue('كل يوم الساعة 9 الصبح');
-  const echo = dialog.getByRole('status').filter({ hasText: 'فهمت:' });
+  await expect(when).toHaveValue('كل يوم الساعة 9 صباحًا');
+  const echo = dialog.getByRole('status').filter({ hasText: 'فهمنا:' });
   await expect(echo).toContainText('كل يوم الساعة 9:00 صباحًا');
   await expect(dialog.locator('.routine-next-item')).toHaveCount(3);
-  await expect(dialog.getByText('المهام تشتغل بس والجهاز شغّال ومجرة مفتوحة.')).toBeVisible();
+  await expect(dialog.getByText('لا تعمل المهام المجدولة إلا والجهاز يعمل ومجرة مفتوحة.')).toBeVisible();
 
   await tabTo(page, dialog.getByRole('button', { name: 'أنشئ المهمة' }));
   await page.keyboard.press('Enter');
   await expect(dialog).toHaveCount(0);
-  await expect(region.getByRole('status')).toHaveText('أُنشئت «ملخص الصباح». صارت مذنّبًا يدور في سمائك.');
+  await expect(region.getByRole('status')).toHaveText('أطلقنا «ملخص الصباح» مذنّبًا يدور في سمائك.');
   const row = region.getByRole('button', { name: 'ملخص الصباح، مهمة مجدولة: تعديل' });
   await expect(row).toBeVisible();
   await expect(row).toContainText('الباحث');
@@ -195,7 +195,7 @@ test('Arabic, keyboard only: create a routine from one sentence; it shows in the
 test('English: a sentence echoes, Advanced sets the thread mode; a fired notice explains', async ({ page }) => {
   await stubPreload(page);
   await page.goto('/');
-  await routinesRegion(page, 'المهام المجدولة').getByRole('button', { name: 'مهمة جديدة' }).waitFor();
+  await routinesRegion(page, 'المهام المجدولة').getByRole('button', { name: 'مهمة مجدولة جديدة' }).waitFor();
   await palette(page, 'English');
   const region = routinesRegion(page, 'Routines');
   await region.getByRole('button', { name: 'New routine' }).click();

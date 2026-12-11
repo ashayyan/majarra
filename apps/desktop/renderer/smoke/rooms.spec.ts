@@ -145,7 +145,7 @@ test('Arabic: create a room, mention a member through autocomplete, the routed r
   await expect(dialog.locator('.room-hero .room-sky-star')).toHaveCount(2);
   await dialog.getByRole('button', { name: 'أنشئ الغرفة' }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(region.getByRole('status')).toHaveText('أُنشئت «فريق الإطلاق». صارت كوكبة في سمائك.');
+  await expect(region.getByRole('status')).toHaveText('أضفنا «فريق الإطلاق» كوكبةً جديدة في سمائك.');
   expect((await stub(page)).rooms).toMatchObject([{ name: 'فريق الإطلاق', memberIds: [BOTS[0]?.id, BOTS[1]?.id], leadBotId: BOTS[0]?.id }]);
 
   // New chat in the room; the hint names the lead.

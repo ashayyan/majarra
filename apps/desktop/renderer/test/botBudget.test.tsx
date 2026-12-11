@@ -90,11 +90,11 @@ describe('chatReducer and the budget (P2-B5)', () => {
 
 const COPY: Record<Locale, { before: RegExp; during: RegExp; reset: RegExp; raise: RegExp; status: RegExp }> = {
   ar: {
-    before: /البوت وصل حد اليوم \(\$0\.05\)/,
-    during: /وقّفت البوت هنا/,
+    before: /بلغ البوت حده اليومي \(\$0\.05\)/,
+    during: /أوقفنا البوت هنا/,
     reset: /منتصف الليل/,
-    raise: /ارفع الحد اليومي من إعدادات البوت/,
-    status: /وقف عند حد اليوم/,
+    raise: /ارفع حده اليومي من إعدادات البوت/,
+    status: /توقّف عند الحد اليومي/,
   },
   en: {
     before: /This bot reached today's budget \(\$0\.05\)/,

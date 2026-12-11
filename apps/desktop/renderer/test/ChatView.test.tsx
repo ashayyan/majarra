@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { ChatView } from '../src/chat/ChatView';
 import type { ThreadSummary } from '../src/bridge';
 import { createMockBridge, SAMPLE_THREADS, type MockBridge } from '../src/mockBridge';
+import ar from '../src/i18n/ar.json';
 
 const lastArticle = () => screen.getAllByRole('article').at(-1) as HTMLElement;
 
@@ -47,7 +48,7 @@ async function openThread(bridge: MockBridge) {
 describe('ChatView', () => {
   it('loads the thread and shows its messages in order', async () => {
     render(<ChatView bridge={bridgeWithHistory()} threadId={THREAD.id} />);
-    expect(screen.getByRole('status')).toHaveTextContent('نجيب الرسائل');
+    expect(screen.getByRole('status')).toHaveTextContent(ar.chatLoading);
     const log = await screen.findByRole('list', { name: 'الرسائل' });
     const items = within(log).getAllByRole('article');
     expect(items.map((a) => a.getAttribute('aria-label'))).toEqual(['رسالتك', 'رد البوت']);
@@ -132,9 +133,9 @@ describe('ChatView', () => {
   it('explains BUSY from main and gives the prompt back', async () => {
     const bridge = createMockBridge({ threads: SAMPLE_THREADS, fail: { 'thread.send': 'BUSY' }, reply: 'manual' });
     render(<ChatView bridge={bridge} threadId={THREAD.id} />);
-    await screen.findByText('ما فيه رسائل بعد. اكتب أول رسالة تحت.');
+    await screen.findByText(ar.chatEmptyTitle);
     const { box } = await sendFromKeyboard();
-    expect(await screen.findByRole('alert')).toHaveTextContent('البوت لسّه يرد على رسالتك السابقة');
+    expect(await screen.findByRole('alert')).toHaveTextContent(ar.chatBusy);
     expect(box).toHaveValue(PROMPT);
     expect(screen.queryAllByRole('article')).toHaveLength(0);
   });
@@ -146,7 +147,7 @@ describe('ChatView', () => {
     emit(bridge, { type: 'text_delta', seq: 0, text: 'لحظة…' });
     emit(bridge, { type: 'error', seq: 1, code: 'RATE_LIMITED', message: 'HTTP 429 from vendor', retryable: true });
     const alert = screen.getByRole('alert');
-    expect(alert).toHaveTextContent('خلصت حصة المحرك');
+    expect(alert).toHaveTextContent(ar.runWhyRateLimited.replace(/\.$/, ''));
     expect(alert).not.toHaveTextContent('429');
     expect(lastArticle()).toHaveTextContent('لحظة…');
   });
@@ -169,13 +170,13 @@ describe('ChatView', () => {
     const bridge = createMockBridge({ threads: SAMPLE_THREADS, fail: { 'thread.get': 'INTERNAL' } });
     render(<ChatView bridge={bridge} threadId={THREAD.id} />);
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('ما قدرت أفتح هذي المحادثة');
-    expect(within(alert).getByRole('button', { name: 'حاول مرة ثانية' })).toBeInTheDocument();
+    expect(alert).toHaveTextContent(ar.chatLoadError);
+    expect(within(alert).getByRole('button', { name: ar.retry })).toBeInTheDocument();
   });
 
   it('explains that chat needs the app when there is no bridge', () => {
     render(<ChatView bridge={null} threadId={null} />);
-    expect(screen.getByText('المحادثة تشتغل داخل التطبيق فقط.')).toBeInTheDocument();
+    expect(screen.getByText(ar.chatUnavailable)).toBeInTheDocument();
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
   });
 

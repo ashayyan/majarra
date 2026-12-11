@@ -165,7 +165,7 @@ for (const theme of ['dark', 'light'] as const) {
       await goLive(page);
       await expect(entries(page)).toHaveCount(13);
       await expect(entries(page).first()).toHaveAttribute('data-fresh', 'true');
-      await expect(page.getByRole('region', { name: en ? 'On the road now' : 'على الدرب الحين' })).toContainText(
+      await expect(page.getByRole('region', { name: en ? 'On the road now' : 'على الدرب الآن' })).toContainText(
         en ? 'Waiting for your approval: Bash' : 'ينتظر موافقتك: Bash',
       );
       expect(await overflow(page)).toBeLessThanOrEqual(0);
@@ -176,7 +176,7 @@ for (const theme of ['dark', 'light'] as const) {
       await page.locator('.logbook-filters').getByRole('button', { name: 'Computer operator' }).click();
       await expect(entries(page)).toHaveCount(2);
       await page.getByRole('button', { name: en ? 'Save a copy' : 'احفظ نسخة' }).click();
-      await expect(page.getByText(en ? 'Copy saved: 2 entries.' : 'انحفظت النسخة: 2 سطر.')).toBeVisible();
+      await expect(page.getByText(en ? 'Copy saved: 2 entries.' : 'حفظنا النسخة. السطور: 2.')).toBeVisible();
     });
   }
 }
@@ -217,7 +217,7 @@ test('keyboard only: palette by "history", a filter, arrows through entries, Esc
   await expect(entries(page)).toHaveCount(12);
   // Title → back → the kind chips: Everything, then Tools.
   await page.keyboard.press('Tab');
-  await expect(page.getByRole('button', { name: 'ارجع للمحادثة' })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'عد إلى المحادثة' })).toBeFocused();
   await page.keyboard.press('Tab');
   await page.keyboard.press('Tab');
   const tools = page.getByRole('button', { name: 'الأدوات' });

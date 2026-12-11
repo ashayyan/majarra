@@ -3,7 +3,8 @@ import type { Locale } from '@majarra/shared';
 /**
  * Words main shows on its own when the renderer cannot (P1.5-F3 follow-up): native startup
  * dialogs and the load error page. Chosen like the UI language (saved choice, else Windows).
- * Suhail's voice: what happened, then what to do; no exclamation marks.
+ * Suhail's voice: what happened, then what to do; no exclamation marks. Arabic follows
+ * docs/ARABIC.md (failures as تعذّر + masdar).
  */
 export interface StartupStrings {
   /** Title of a native dialog. */
@@ -21,10 +22,10 @@ export interface StartupStrings {
 const STRINGS: Readonly<Record<Locale, StartupStrings>> = Object.freeze({
   ar: Object.freeze({
     title: 'مجرة',
-    databaseFailed: 'تعذّر فتح قاعدة البيانات المحلية، لذا لن يعمل التطبيق الآن.',
-    uiFailed: 'تعذّر تحميل واجهة مجرة. أغلق التطبيق وافتحه من جديد، وإذا تكرر الخطأ فأعد تثبيت مجرة.',
+    databaseFailed: 'تعذّر فتح قاعدة البيانات المحلية، فلا يمكن تشغيل مجرة الآن.',
+    uiFailed: 'تعذّر تحميل واجهة مجرة. أغلق التطبيق وافتحه من جديد، وإن تكرر الخطأ فأعد تثبيت مجرة.',
     loadErrorTitle: 'تعذّر تحميل واجهة مجرة',
-    loadErrorBody: 'لم نتمكن من فتح ملفات الواجهة. أغلق التطبيق وافتحه من جديد، وإذا تكرر الخطأ فأعد تثبيت مجرة.',
+    loadErrorBody: 'تعذّر فتح ملفات الواجهة. أغلق التطبيق وافتحه من جديد، وإن تكرر الخطأ فأعد تثبيت مجرة.',
   }),
   en: Object.freeze({
     title: 'Majarra',

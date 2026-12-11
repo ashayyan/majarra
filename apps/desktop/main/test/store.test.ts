@@ -93,7 +93,7 @@ describe('starter team on first run (P2-B6)', () => {
 
   it('an Arabic first run names the team in Arabic', () => {
     const { store, result } = snapshot(tempDir(), 'ar');
-    expect(result.bots).toEqual(['العام', 'الباحث', 'مشغّل الحاسوب']);
+    expect(result.bots).toEqual(['المساعد', 'الباحث', 'مشغّل الحاسوب']);
     store.close();
   });
 
