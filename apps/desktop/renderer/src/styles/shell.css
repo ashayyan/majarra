@@ -1,0 +1,816 @@
+/* UX-1 app shell (docs/UX.md §2). Logical properties only: the galaxy rail sits on the
+   inline-start side, the right in Arabic and the left in English. Layout classes come from
+   useShellLayout: shell--wide (>= 1024), shell--compact (< 1024), shell--narrow (< 600). */
+
+.sr-only {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ---------- Frame ---------- */
+
+.shell {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  min-block-size: 100vh;
+}
+
+/* Night sky behind everything: sparse stars under 20% opacity (BRAND.md §5). */
+.sky {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+
+.shell--wide {
+  block-size: 100vh;
+  grid-template-columns: 304px minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas:
+    'top top top'
+    'rail main run';
+}
+
+.shell--compact {
+  grid-template-columns: 96px minmax(0, 1fr);
+  grid-template-rows: auto auto 1fr;
+  grid-template-areas:
+    'top top'
+    'rail main'
+    'rail threads';
+}
+
+.shell--narrow {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas:
+    'top'
+    'rail'
+    'main'
+    'threads';
+  align-content: start;
+}
+
+/* ---------- Header ---------- */
+
+.topbar {
+  grid-area: top;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    'brand kpi actions'
+    'sadu sadu sadu';
+  align-items: center;
+  column-gap: var(--s-6);
+  row-gap: var(--s-3);
+  padding-block-start: var(--s-3);
+  padding-inline: var(--s-5);
+}
+
+.brand {
+  grid-area: brand;
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+.brand-mark {
+  margin-inline-start: calc(-1 * var(--s-2));
+}
+
+.brand-name {
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-3);
+  white-space: nowrap;
+}
+
+.brand-ar {
+  font: 700 36px/1 var(--f-display);
+  color: var(--canopus);
+  /* Display type wears a 4px hard pixel shadow in raised (BRAND.md §4). */
+  text-shadow: 4px 4px 0 var(--raised);
+}
+
+.wordmark {
+  font: 600 16px/1 var(--f-pixel);
+  color: var(--gold);
+  letter-spacing: 0.12em;
+}
+
+.topbar-sadu {
+  grid-area: sadu;
+  display: block;
+  opacity: 0.8;
+}
+
+/* Today tile: the one place the day's totals live. */
+.kpi-today {
+  grid-area: kpi;
+  display: flex;
+  align-items: center;
+  gap: var(--s-5);
+  padding-block: var(--s-2);
+  padding-inline: var(--s-4);
+  background: var(--surface);
+  border: var(--border-card) solid var(--raised);
+  box-shadow: var(--s-1) var(--s-1) 0 0 rgb(0 0 0 / 0.35);
+  min-inline-size: 0;
+}
+
+.kpi-today-label {
+  font: 700 16px/1.2 var(--f-display);
+  color: var(--sand);
+  padding-inline-end: var(--s-4);
+  border-inline-end: 2px solid var(--raised);
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+}
+
+.kpi-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.kpi-stat-label {
+  font-size: 14px;
+  line-height: 1.2;
+  color: var(--sand);
+}
+
+.kpi-stat .num-pixel {
+  color: var(--canopus);
+}
+
+.budget {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+}
+
+.budget--none {
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.budget-bar {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  background: var(--night);
+  border: 2px solid var(--line);
+  inline-size: max-content;
+}
+
+.budget-cell {
+  inline-size: 8px;
+  block-size: 12px;
+  background: var(--raised);
+}
+
+.budget-cell[data-cell='on'] {
+  background: var(--gold);
+}
+
+.budget-bar[data-near-cap] .budget-cell[data-cell='on'] {
+  background: var(--ember);
+}
+
+.budget-caption {
+  font-size: 12px;
+  line-height: 1.2;
+  color: var(--sand);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.budget-bar[data-near-cap] + .budget-caption {
+  color: var(--ember);
+}
+
+/* Controls: settings first (the theme toggle is the first keyboard stop), then commands. */
+.topbar-actions {
+  grid-area: actions;
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+}
+
+.topbar-settings {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+.btn-icon {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 40px;
+  padding: 0;
+}
+
+.lang-switch {
+  display: flex;
+}
+
+.lang-switch .btn {
+  font-size: 14px;
+  padding-inline: var(--s-3);
+}
+
+.lang-switch .btn + .btn {
+  margin-inline-start: -2px;
+}
+
+.lang-switch .btn[aria-pressed='true'] {
+  background: var(--raised);
+  border-color: var(--muted);
+}
+
+.btn-palette {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  font-size: 14px;
+}
+
+.btn-palette[aria-disabled='true'] {
+  color: var(--sand);
+}
+
+.keys {
+  display: inline-flex;
+  gap: var(--s-1);
+}
+
+.keys kbd {
+  font: 400 16px/1 var(--f-pixel);
+  padding-block: 2px;
+  padding-inline: var(--s-1);
+  color: var(--canopus);
+  background: var(--raised);
+  box-shadow: 0 2px 0 0 var(--line);
+}
+
+.btn-stop {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  background: transparent;
+  color: var(--ember);
+  border: 2px solid var(--ember);
+  white-space: nowrap;
+}
+
+.btn-stop:hover {
+  background: var(--raised);
+}
+
+.stop-glyph {
+  inline-size: 8px;
+  block-size: 8px;
+  background: var(--ember);
+}
+
+/* ---------- Galaxy rail ---------- */
+
+.rail {
+  grid-area: rail;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-5);
+  min-inline-size: 0;
+  overflow-y: auto;
+  padding-block: var(--s-5);
+  padding-inline: var(--s-5) var(--s-4);
+}
+
+.rail-galaxy {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+  min-inline-size: 0;
+}
+
+.rail-sun {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--s-3);
+}
+
+.rail-sun .sprite-suhail {
+  justify-self: center;
+}
+
+.rail-sun-name {
+  font: 700 24px/1.2 var(--f-display);
+  text-shadow: 2px 2px 0 var(--raised);
+}
+
+.rail-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  min-inline-size: 0;
+}
+
+/* Section titles wear the board's small two-tone pixel square. */
+.rail-heading {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  font: 700 14px/1.4 var(--f-display);
+  color: var(--sand);
+}
+
+.rail-heading::before {
+  content: '';
+  flex: none;
+  inline-size: 8px;
+  block-size: 8px;
+  background: var(--gold);
+  box-shadow: 2px 2px 0 0 var(--art-gold-lo);
+}
+
+/* Bots on the orbit line: a dotted pixel spine through the planet centres. */
+.orbit-list {
+  position: relative;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.orbit-list::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 22px;
+  inline-size: 4px;
+  background: linear-gradient(var(--line) 4px, transparent 4px) 0 0 / 4px 8px repeat-y;
+}
+
+.orbit-bot {
+  position: relative;
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--s-3);
+  padding-block: var(--s-1);
+}
+
+/* The planet's frame is see-through, so the spine runs into each planet and out again. */
+.orbit-planet {
+  display: block;
+}
+
+.orbit-text,
+.room-text {
+  display: flex;
+  flex-direction: column;
+  /* Names set their own direction (dir=auto) and shrink-wrap, so they still sit at the UI's start. */
+  align-items: flex-start;
+  min-inline-size: 0;
+}
+
+.bot-name {
+  max-inline-size: 100%;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bot-state {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--sand);
+}
+
+.state-dot {
+  flex: none;
+  inline-size: 8px;
+  block-size: 8px;
+  background: var(--muted);
+}
+
+[data-state='thinking'] .state-dot {
+  background: var(--oasis);
+}
+
+[data-state='waiting'] .state-dot {
+  background: var(--gold);
+}
+
+[data-state='waiting'] .bot-state {
+  color: var(--gold);
+}
+
+[data-state='error'] .state-dot {
+  background: var(--ember);
+}
+
+[data-state='error'] .bot-state {
+  color: var(--ember);
+}
+
+/* Rooms: constellations. */
+.room-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+
+.room {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--s-3);
+}
+
+.room .constellation {
+  justify-self: center;
+}
+
+.room-name {
+  max-inline-size: 100%;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.4;
+}
+
+.room-members {
+  max-inline-size: 100%;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--sand);
+}
+
+/* No bots yet: an empty orbit and Suhail's line. */
+.galaxy-empty {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--s-3);
+  row-gap: var(--s-3);
+}
+
+.galaxy-empty-orbit {
+  justify-self: center;
+}
+
+.galaxy-empty-text {
+  margin: 0;
+  font-size: 14px;
+  color: var(--sand);
+}
+
+.galaxy-empty .sprite-sadu {
+  grid-column: 1 / -1;
+}
+
+/* Threads sit in the rail on the sky, not in a box of their own. */
+.rail-threads {
+  min-inline-size: 0;
+}
+
+.rail .threads {
+  background: none;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+  padding-block-start: var(--s-4);
+  border-block-start: 2px dashed var(--line);
+}
+
+.rail .threads .section-title {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  font-size: 14px;
+}
+
+.rail .threads .section-title::before {
+  content: '';
+  flex: none;
+  inline-size: 8px;
+  block-size: 8px;
+  background: var(--gold);
+  box-shadow: 2px 2px 0 0 var(--art-gold-lo);
+}
+
+.rail .thread-item {
+  padding-block: 0;
+  border-block-end: 0;
+}
+
+.rail .thread-pick {
+  padding-block: var(--s-2);
+  padding-inline: var(--s-3);
+}
+
+/* ---------- Thread and run slot ---------- */
+
+.content {
+  grid-area: main;
+  min-inline-size: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+  padding-block: var(--s-5);
+  padding-inline: var(--s-2) var(--s-5);
+}
+
+/* The engine gate stays mounted (aria-busy is read by tests) but takes no room once ready. */
+.content > .engine-gate:empty {
+  display: none;
+}
+
+.content > .empty {
+  flex: 1 0 auto;
+  justify-content: center;
+}
+
+.run-slot {
+  grid-area: run;
+}
+
+.run-slot:empty {
+  display: none;
+}
+
+/* Wide: the window is the app. Header fixed, rail and thread scroll on their own, composer at the foot. */
+.shell--wide .content {
+  overflow-y: auto;
+}
+
+.shell--wide .content > .chat {
+  flex: 1 1 auto;
+  min-block-size: 320px;
+}
+
+.shell--wide .chat-log {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  overflow-y: auto;
+}
+
+.shell--wide .chat-composer {
+  margin-block-start: auto;
+}
+
+/* ---------- Compact (< 1024): the rail shows planets only ---------- */
+
+/* Below 1280 the header row cannot hold brand, totals and controls: the totals take a second row. */
+.shell--compact .topbar {
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas:
+    'brand actions'
+    'kpi kpi'
+    'sadu sadu';
+}
+
+@media (max-width: 1279.98px) {
+  .shell--wide .topbar {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      'brand actions'
+      'kpi kpi'
+      'sadu sadu';
+  }
+}
+
+.shell--wide .topbar-actions,
+.shell--compact .topbar-actions {
+  justify-self: end;
+}
+
+.shell--compact .kpi-today,
+.shell--wide .kpi-today {
+  justify-self: start;
+}
+
+@media (min-width: 1280px) {
+  .shell--wide .kpi-today {
+    justify-self: center;
+  }
+}
+
+.shell--compact .palette-label,
+.shell--narrow .palette-label {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.shell--compact .rail,
+.shell--narrow .rail {
+  display: contents;
+}
+
+.shell--compact .rail-galaxy {
+  grid-area: rail;
+  align-self: start;
+  position: sticky;
+  inset-block-start: 0;
+  align-items: center;
+  padding-block: var(--s-5);
+  padding-inline: var(--s-4) 0;
+}
+
+.shell--compact .rail-sun {
+  grid-template-columns: 48px;
+  justify-items: center;
+  gap: var(--s-1);
+}
+
+.shell--compact .rail-sun-name {
+  font-size: 14px;
+  text-shadow: none;
+}
+
+.shell--compact .rail-heading,
+.shell--compact .orbit-text,
+.shell--compact .room-text,
+.shell--compact .galaxy-empty-text,
+.shell--narrow .rail-heading,
+.shell--narrow .room-members,
+.shell--narrow .galaxy-empty .sprite-sadu {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.shell--compact .orbit-bot,
+.shell--compact .room,
+.shell--compact .galaxy-empty {
+  grid-template-columns: 48px;
+}
+
+.shell--compact .room-list {
+  padding-block-start: var(--s-3);
+  border-block-start: 2px dashed var(--line);
+}
+
+.shell--compact .galaxy-empty .sprite-sadu {
+  display: none;
+}
+
+.shell--compact .rail-threads,
+.shell--narrow .rail-threads {
+  grid-area: threads;
+  padding-block-end: var(--s-5);
+  padding-inline: var(--s-2) var(--s-5);
+}
+
+/* ---------- Narrow (< 600): one column, a top strip of planets ---------- */
+
+.shell--narrow .topbar {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'brand theme'
+    'kpi kpi'
+    'lang palette'
+    'stop stop'
+    'sadu sadu';
+  column-gap: var(--s-3);
+  padding-inline: var(--s-4);
+}
+
+/* Narrow: the controls take their own rows, in the same order as the keyboard reaches them. */
+.shell--narrow .topbar-actions,
+.shell--narrow .topbar-settings {
+  display: contents;
+}
+
+.shell--narrow .btn-icon {
+  grid-area: theme;
+}
+
+.shell--narrow .lang-switch {
+  grid-area: lang;
+}
+
+.shell--narrow .btn-palette {
+  grid-area: palette;
+}
+
+.shell--narrow .btn-stop {
+  grid-area: stop;
+  justify-content: center;
+}
+
+.shell--narrow .brand-ar {
+  font-size: 28px;
+  text-shadow: 3px 3px 0 var(--raised);
+}
+
+.shell--narrow .wordmark {
+  display: none;
+}
+
+.shell--narrow .kpi-today {
+  justify-self: stretch;
+  flex-wrap: wrap;
+  row-gap: var(--s-2);
+  column-gap: var(--s-4);
+}
+
+.shell--narrow .rail-galaxy {
+  grid-area: rail;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: var(--s-2);
+  overflow-x: auto;
+  padding-block: var(--s-4) var(--s-2);
+  padding-inline: var(--s-4);
+}
+
+.shell--narrow .rail-section,
+.shell--narrow .orbit-list,
+.shell--narrow .room-list {
+  flex-direction: row;
+  gap: var(--s-2);
+}
+
+.shell--narrow .orbit-list::before {
+  display: none;
+}
+
+.shell--narrow .rail-sun,
+.shell--narrow .orbit-bot,
+.shell--narrow .room {
+  flex: none;
+  inline-size: 60px;
+  grid-template-columns: 1fr;
+  justify-items: center;
+  text-align: center;
+  gap: var(--s-1);
+}
+
+.shell--narrow .rail-sun-name {
+  font-size: 14px;
+  text-shadow: none;
+}
+
+.shell--narrow .orbit-text,
+.shell--narrow .room-text {
+  align-items: center;
+  inline-size: 100%;
+}
+
+.shell--narrow .bot-name,
+.shell--narrow .room-name {
+  font-size: 14px;
+  max-inline-size: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shell--narrow .bot-state {
+  font-size: 12px;
+  gap: var(--s-1);
+}
+
+.shell--narrow .galaxy-empty {
+  grid-template-columns: 48px minmax(0, 1fr);
+}
+
+.shell--narrow .content {
+  padding-inline: var(--s-4);
+  padding-block: var(--s-2) var(--s-4);
+}
+
+.shell--narrow .rail-threads {
+  padding-inline: var(--s-4);
+}

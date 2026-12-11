@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
 const tokens = read('../src/styles/tokens.css');
 const app = read('../src/styles/app.css');
+const shell = read('../src/styles/shell.css');
 const html = read('../index.html');
 const fonts = read('../src/fonts.ts');
 
@@ -36,6 +37,7 @@ describe('brand and RTL rules (BRAND.md §3, §4, §7)', () => {
     const physical = /\b(margin|padding|border)-(left|right)\b|(^|[\s;{])(left|right)\s*:|text-align:\s*(left|right)|float:\s*(left|right)/m;
     expect(tokens).not.toMatch(physical);
     expect(app).not.toMatch(physical);
+    expect(shell).not.toMatch(physical);
   });
 
   it('sizes pixel numbers 36px main and 24px secondary (BRAND.md §4, CI run 48476064589)', () => {
@@ -48,7 +50,7 @@ describe('brand and RTL rules (BRAND.md §3, §4, §7)', () => {
   });
 
   it('never sets digits under 24px in a pixel font', () => {
-    const rules = app.match(/\.num-pixel[\w-]*\s*{[^}]*}/g) ?? [];
+    const rules = [app, shell].flatMap((css) => css.match(/\.num-pixel[\w-]*\s*{[^}]*}/g) ?? []);
     expect(rules.length).toBeGreaterThan(0);
     for (const rule of rules) {
       for (const m of rule.matchAll(/font-size:\s*(\d+)px/g)) {

@@ -8,34 +8,42 @@ import './styles/approval.css';
 import './styles/engines.css';
 import './styles/chat.css';
 import './styles/sprites.css';
+import './styles/shell.css';
 import { App } from './App';
 import { LocaleRoot } from './i18n';
 import { getBridge, initialLocale, type MajarraBridge } from './bridge';
+import type { GalaxyView } from './galaxy/model';
 
 // Inside Electron the preload provides window.majarra. On the plain Vite dev server only,
 // fall back to the typed mock so the thread list has something to show. The import is
 // dynamic and behind import.meta.env.DEV, so production builds never contain the mock.
-async function resolveBridge(): Promise<MajarraBridge | null> {
+// UX-1: the same goes for the sample galaxy (bots and rooms have no backend until Phase 2).
+async function resolveBridge(): Promise<{ bridge: MajarraBridge | null; galaxy?: GalaxyView }> {
   const real = getBridge();
-  if (real) return real;
+  if (real) return { bridge: real };
   if (import.meta.env.DEV) {
     const mock = await import('./mockBridge');
-    return mock.createMockBridge({ threads: mock.SAMPLE_THREADS });
+    const search = new URLSearchParams(window.location.search);
+    return {
+      bridge: mock.createMockBridge({ threads: mock.SAMPLE_THREADS, locale: search.get('lang') === 'en' ? 'en' : 'ar' }),
+      // ?galaxy=empty shows the no-bots state on the dev page.
+      ...(search.get('galaxy') === 'empty' ? {} : { galaxy: mock.SAMPLE_GALAXY }),
+    };
   }
-  return null;
+  return { bridge: null };
 }
 
 const root = document.getElementById('root');
 if (!root) throw new Error('missing #root');
 const mount = root;
 
-void resolveBridge().then(async (bridge) => {
+void resolveBridge().then(async ({ bridge, galaxy }) => {
   // D21: ask main for the UI language before the first paint, so it never flips after load.
   const locale = await initialLocale(bridge);
   createRoot(mount).render(
     <StrictMode>
       <LocaleRoot initialLocale={locale} bridge={bridge}>
-        <App bridge={bridge} />
+        <App bridge={bridge} {...(galaxy ? { galaxy } : {})} />
       </LocaleRoot>
     </StrictMode>,
   );

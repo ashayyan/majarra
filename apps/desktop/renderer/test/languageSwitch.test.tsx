@@ -40,7 +40,7 @@ describe('language switch (D21)', () => {
 
     expect(html()).toHaveAttribute('dir', 'ltr');
     expect(html()).toHaveAttribute('lang', 'en');
-    expect(screen.getByRole('navigation', { name: 'Bots' })).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Galaxy' })).toBeInTheDocument();
     const group = screen.getByRole('group', { name: 'Language' });
     expect(within(group).getByRole('button', { name: 'English' })).toHaveAttribute('aria-pressed', 'true');
     await waitFor(() => expect(bridge.locale()).toBe('en'));
@@ -57,7 +57,7 @@ describe('language switch (D21)', () => {
 
     expect(html()).toHaveAttribute('dir', 'rtl');
     expect(html()).toHaveAttribute('lang', 'ar');
-    expect(screen.getByRole('navigation', { name: 'البوتات' })).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'المجرة' })).toBeInTheDocument();
     await waitFor(() => expect(bridge.locale()).toBe('ar'));
   });
 

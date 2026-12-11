@@ -1,6 +1,7 @@
 import { BRIDGE_CHANNELS, type BridgeChannel, type MajarraBridge, type ThreadSummary } from './bridge';
 import type { EngineDetectResult } from './engines/detect';
 import type { Locale } from './i18n/locales';
+import { planetColorFor, type BotView, type GalaxyView, type RoomView } from './galaxy/model';
 
 /** Sample data for tests and the plain Vite dev page. Mixed Arabic and English titles on purpose. */
 export const SAMPLE_THREADS: readonly ThreadSummary[] = Object.freeze([
@@ -274,3 +275,20 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     locale: () => locale,
   });
 }
+
+/**
+ * Sample galaxy for the plain Vite dev page and tests (UX-1). Bots and rooms have no backend
+ * until Phase 2, so this lives beside the mock bridge, not behind a channel. Names are user
+ * data and mixed Arabic/English on purpose, like the threads above.
+ */
+export const SAMPLE_GALAXY: GalaxyView = Object.freeze({
+  bots: Object.freeze([
+    { id: 'bot-general', name: 'General', color: planetColorFor(0), state: 'idle' },
+    { id: 'bot-researcher', name: 'الباحث', color: planetColorFor(1), state: 'thinking' },
+    { id: 'bot-operator', name: 'Computer operator', color: planetColorFor(2), state: 'waiting' },
+  ] satisfies BotView[]),
+  rooms: Object.freeze([
+    { id: 'room-launch', name: 'غرفة الإطلاق', botIds: ['bot-researcher', 'bot-operator', 'bot-general'] },
+  ] satisfies RoomView[]),
+  today: Object.freeze({ tokens: 12_400, costUsd: 0.31, capUsd: 2 }),
+});

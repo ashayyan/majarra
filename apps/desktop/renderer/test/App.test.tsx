@@ -10,8 +10,8 @@ describe('App shell', () => {
     render(<App />);
     expect(screen.getByRole('banner')).toBeInTheDocument();
     expect(screen.getByRole('main')).toBeInTheDocument();
-    const nav = screen.getByRole('navigation', { name: 'البوتات' });
-    expect(nav).toBeInTheDocument();
+    const nav = screen.getByRole('navigation', { name: 'المجرة' });
+    expect(within(nav).getByRole('region', { name: 'البوتات' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1, name: /مجرة/ })).toBeInTheDocument();
   });
 
@@ -54,17 +54,16 @@ describe('App shell', () => {
     expect(document.documentElement).toHaveAttribute('data-theme', 'light');
   });
 
-  it('shows the KPI number in the main pixel number style with its label', () => {
+  it('shows today\'s usage in the header in the 24px pixel number style', () => {
     render(<App />);
-    const kpi = screen.getByRole('group', { name: 'رسائل اليوم' });
-    const value = within(kpi).getByText('0');
-    expect(value).toHaveClass('num-pixel', 'num-pixel--main');
+    const kpi = within(screen.getByRole('banner')).getByRole('group', { name: 'اليوم' });
+    expect(within(kpi).getByText('0')).toHaveClass('num-pixel', 'num-pixel--secondary');
   });
 
-  it('shows the thread list in the sidebar, read through the bridge', async () => {
+  it('shows the thread list in the galaxy rail, read through the bridge', async () => {
     render(<App bridge={createMockBridge({ threads: SAMPLE_THREADS })} />);
     const region = screen.getByRole('region', { name: 'المحادثات' });
-    expect(region.closest('aside')).not.toBeNull();
+    expect(region.closest('nav.rail')).not.toBeNull();
     const list = await within(region).findByRole('list', { name: 'المحادثات' });
     expect(within(list).getAllByRole('listitem')).toHaveLength(SAMPLE_THREADS.length);
   });

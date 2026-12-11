@@ -6,3 +6,5 @@ export { SaduBand, Starfield, type SaduBandProps, type StarfieldProps } from './
 export { Orbit, type OrbitProps } from './Orbit';
 export { PLANET_COLORS, type PlanetColor } from './art';
 export { ReducedMotionProvider, useReducedMotion } from './motion';
+export { Constellation, type ConstellationProps } from './Constellation';
+export { Moon, SunGlyph } from './Glyphs';

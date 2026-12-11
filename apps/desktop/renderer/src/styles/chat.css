@@ -78,7 +78,8 @@
   padding: var(--s-2) var(--s-3);
   color: var(--canopus);
   background: var(--night);
-  border: 2px solid var(--line);
+  /* Input borders are muted, 3:1 or more (BRAND.md §3); line is for decoration only. */
+  border: 2px solid var(--muted);
   border-radius: 0;
   font: 400 16px/1.7 var(--f-body);
 }

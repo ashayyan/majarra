@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { useT } from './i18n';
-import { Suhail } from './sprites';
+import { Starfield, Suhail } from './sprites';
 import { useTheme } from './theme';
 import type { MajarraBridge } from './bridge';
-import { KpiNumber } from './KpiNumber';
-import { LanguageSwitch } from './LanguageSwitch';
+import { EMPTY_GALAXY, type GalaxyView } from './galaxy/model';
+import { GalaxyRail } from './shell/GalaxyRail';
+import { Topbar } from './shell/Topbar';
+import { useShellLayout } from './shell/useShellLayout';
 import { ThreadList } from './ThreadList';
 import { ChatView } from './chat/ChatView';
 import { EngineGate } from './engines/EngineGate';
@@ -16,46 +18,36 @@ interface OpenChat {
   title?: string;
 }
 
-/** bridge: window.majarra inside Electron; null on a plain Vite page. */
-export function App({ bridge = null }: { bridge?: MajarraBridge | null }) {
+interface AppProps {
+  /** window.majarra inside Electron; null on a plain Vite page. */
+  bridge?: MajarraBridge | null;
+  /** Bots, rooms and today's usage. Empty until the Phase 2 backend; the dev page passes SAMPLE_GALAXY. */
+  galaxy?: GalaxyView;
+  /** Kill switch from the header button and Ctrl+Shift+. */
+  onStopAll?: () => void;
+}
+
+// TODO(P1-B7): wire to the stop-all IPC once main has it. Until then the button is there and
+// reachable, and does nothing rather than claim a stop that did not happen.
+const stopAllNotWired = () => undefined;
+
+export function App({ bridge = null, galaxy = EMPTY_GALAXY, onStopAll = stopAllNotWired }: AppProps) {
   const t = useT();
   const [theme, toggleTheme] = useTheme();
+  const layout = useShellLayout();
   const [chat, setChat] = useState<OpenChat>({ view: 0, threadId: null });
   const [reloadKey, setReloadKey] = useState(0);
   const refreshList = () => setReloadKey((n) => n + 1);
 
   return (
-    <div className="shell">
-      <header className="topbar">
-        <div className="brand">
-          <Suhail scale={2} />
-          <h1 className="brand-name">
-            {t('appName')}
-            <span className="wordmark" lang="en" dir="ltr">
-              {t('wordmark')}
-            </span>
-          </h1>
-        </div>
-        <div className="topbar-actions">
-          <button
-            type="button"
-            className="btn btn-ghost"
-            aria-pressed={theme === 'light'}
-            onClick={toggleTheme}
-          >
-            {t('lightMode')}
-          </button>
-          {/* After the theme toggle, so that stays the first stop from the keyboard. */}
-          <LanguageSwitch />
-        </div>
-      </header>
+    <div className={`shell shell--${layout}`}>
+      <div className="sky" aria-hidden="true">
+        <Starfield scale={4} />
+      </div>
 
-      <aside className="sidebar">
-        <nav aria-label={t('botsNav')} className="card">
-          <h2 className="section-title">{t('botsNav')}</h2>
-          <p className="muted">{t('noBotsYet')}</p>
-        </nav>
-        <KpiNumber label={t('messagesToday')} value={0} />
+      <Topbar today={galaxy.today} theme={theme} onToggleTheme={toggleTheme} onStopAll={onStopAll} />
+
+      <GalaxyRail bots={galaxy.bots} rooms={galaxy.rooms}>
         <ThreadList
           bridge={bridge}
           selectedId={chat.threadId}
@@ -66,7 +58,7 @@ export function App({ bridge = null }: { bridge?: MajarraBridge | null }) {
               : undefined
           }
         />
-      </aside>
+      </GalaxyRail>
 
       <main className="content">
         {bridge && <EngineGate bridge={bridge} />}
@@ -106,6 +98,9 @@ export function App({ bridge = null }: { bridge?: MajarraBridge | null }) {
           </section>
         )}
       </main>
+
+      {/* Run panel / Activity view lands with UX-4. The slot is reserved and empty until then. */}
+      <div className="run-slot" data-slot="run-panel" />
     </div>
   );
 }
