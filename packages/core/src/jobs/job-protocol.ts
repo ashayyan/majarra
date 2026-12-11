@@ -1,5 +1,6 @@
 import {
   JOB_ITEMS_MAX,
+  appKey,
   botBlockSchema,
   planSchema,
   type BotBlock,
@@ -66,7 +67,22 @@ const checksHelp = (checks: readonly string[]): string[] => {
 
 
 const SITE_HELP =
-  'When the goal puts something on the web, a later step deploys it with the deploy tools of the apps the person connected (Vercel, Netlify, Cloudflare), and that step\'s evidence is the site check on the live address, with "contains" set to text from the page you built, so a parked or old page does not count. If no such app is connected, ask with a login block that names the app.';
+  'When the goal puts something on the web, a later step deploys it with the deploy tools of the apps the person connected (Vercel, Netlify, Cloudflare), and that step\'s evidence is the site check on the live address, with "contains" set to text from the page you built, so a parked or old page does not count.';
+
+/** Most connected app names the plan prompt lists. */
+const APPS_LISTED_MAX = 40;
+
+/** P11-B8: what the plan says about the apps each step needs and the steps that book or buy. */
+const appsHelp = (apps: readonly string[]): string[] => {
+  const keys = [...new Set(apps.map(appKey).filter((k) => k.length > 0))].slice(0, APPS_LISTED_MAX);
+  return [
+    keys.length > 0
+      ? `Apps the person connected, by the names steps use: ${keys.map((k) => `"${k}"`).join(', ')}.`
+      : 'The person has not connected any apps yet.',
+    'Goals are not only code: a goal can be a booking, an order, a purchase or work in the person\'s apps. For each step that works in an app or site (a design tool, a database, a host, a shop, a booking site, a calendar), list it in "needs" with a short lower-case name (letters, digits, -), using the connected name when it is one of those. If no connected app can do a step, still plan it and name the app it needs: I ask the person to connect what is missing before any work starts, so never leave a step out or fake it because an app is missing.',
+    'Mark a step "pays": true when it books, orders or buys anything, or puts money down. Such a step waits for the person\'s yes to the exact purchase before it goes through.',
+  ];
+};
 
 const BLOCKED_HELP = `If you cannot go on without the person (a sign-in, a payment, a human check, or a decision only they can make), do everything you can first, then end with:
 \`\`\`majarra-blocked
@@ -74,8 +90,24 @@ const BLOCKED_HELP = `If you cannot go on without the person (a sign-in, a payme
 \`\`\`
 Never type a password, card number or one-time code yourself.`;
 
-/** The first turn: turn the goal into a checklist with a provable check per item. */
-export function planPrompt(goal: string, checks: readonly string[], options: { readonly retry?: boolean; readonly answer?: string | null } = {}): string {
+const PAY_PREPARE = `This step books or buys something, so it needs the person's yes first. Get everything ready up to the last button that pays, books or orders, and do not press it. Then end with a majarra-blocked block of kind "payment" whose "prepared" says what it is, from whom, the exact total with tax and fees, and the date or delivery if there is one. If an earlier attempt already went through, say so instead of buying again.`;
+
+const PAY_APPROVED = `The person said yes to the purchase shown to them. Complete exactly that purchase once. If the item, seller or total is not what they saw, do not pay: end with a new majarra-blocked block of kind "payment" that shows what changed.`;
+
+/**
+ * The first turn: turn the goal into a checklist with a provable check per item. `apps` are the
+ * connected apps' names; `missing` the apps an earlier plan needed that the person did not connect.
+ */
+export function planPrompt(
+  goal: string,
+  checks: readonly string[],
+  options: {
+    readonly retry?: boolean;
+    readonly answer?: string | null;
+    readonly apps?: readonly string[];
+    readonly missing?: readonly string[];
+  } = {},
+): string {
   const named = checks.length > 0 ? ` or {"kind": "check", "name": one of ${checks.map((c) => `"${c}"`).join(', ')}}` : '';
   return [
     `Goal: ${goal}`,
@@ -83,11 +115,18 @@ export function planPrompt(goal: string, checks: readonly string[], options: { r
     `Work this goal to the end. First, break it into at most ${JOB_ITEMS_MAX} steps in order. Each step needs evidence I can check myself: {"kind": "file", "path": a file in the workspace}, {"kind": "url", "url": a page that must load}, {"kind": "site", "url": a live https address, "contains": text the page must show}${named}.`,
     ...checksHelp(checks),
     SITE_HELP,
+    ...appsHelp(options.apps ?? []),
     'Reply with the plan only, ending with the block below. If you cannot plan without the person, use the majarra-blocked block instead.',
     '```majarra-plan',
-    '[{"title": "…", "evidence": {…}}]',
+    '[{"title": "…", "evidence": {…}, "needs": ["app"], "pays": false}]',
     '```',
     ...(options.answer ? ['', `The person answered your question: ${options.answer}`] : []),
+    ...(options.missing && options.missing.length > 0
+      ? [
+          '',
+          `Your last plan needed ${options.missing.map((k) => `"${k}"`).join(', ')}, and the person did not connect ${options.missing.length === 1 ? 'it' : 'them'}. Plan another way without ${options.missing.length === 1 ? 'it' : 'them'} where you can; a step that cannot be done without one still names it in "needs".`,
+        ]
+      : []),
     ...(options.retry ? ['', 'Your last reply had no plan in that exact format. Send it again.'] : []),
     '',
     BLOCKED_HELP,
@@ -103,6 +142,13 @@ export function itemPrompt(input: {
   readonly total: number;
   readonly failure?: string | null;
   readonly answer?: string | null;
+  /**
+   * P11-B8, a step that books or buys: `prepare` gets everything ready and stops before paying;
+   * `approved` goes through with the purchase the person said yes to.
+   */
+  readonly pays?: 'prepare' | 'approved';
+  /** P11-B8: apps the step needs that the person did not connect. */
+  readonly missing?: readonly string[];
 }): string {
   return [
     `Goal: ${input.goal}`,
@@ -110,6 +156,11 @@ export function itemPrompt(input: {
     `It counts as done when ${describeEvidence(input.evidence)}; I check that myself.`,
     ...(input.answer ? ['', `The person answered your question: ${input.answer}`] : []),
     ...(input.failure ? ['', `The last attempt did not pass: ${input.failure}. Try a different approach this time.`] : []),
+    ...(input.missing && input.missing.length > 0
+      ? ['', `The person has not connected ${input.missing.map((k) => `"${k}"`).join(', ')}. Do the step another way if you can; if not, ask with a login block that names the app.`]
+      : []),
+    ...(input.pays === 'prepare' ? ['', PAY_PREPARE] : []),
+    ...(input.pays === 'approved' ? ['', PAY_APPROVED] : []),
     '',
     'Do the work now. When the step is done, end with:',
     '```majarra-done',

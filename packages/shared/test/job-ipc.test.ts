@@ -8,10 +8,10 @@ const VIEW = {
   goal: 'Build me a website',
   status: 'blocked',
   budgetUsd: 5,
-  block: { kind: 'payment', question: 'Buy example.com for $12?', prepared: 'Cart ready.', position: 1 },
+  block: { kind: 'purchase', question: 'Buy example.com for $12?', prepared: 'Cart ready.', position: 1 },
   items: [
-    { position: 0, title: 'Home page', evidence: { kind: 'file', path: 'site/index.html' }, status: 'done', attempts: 1, lastFailure: null, proof: 'site/index.html, 120 bytes' },
-    { position: 1, title: 'Buy the domain', evidence: { kind: 'url', url: 'https://example.com/' }, status: 'open', attempts: 0, lastFailure: null, proof: null },
+    { position: 0, title: 'Home page', evidence: { kind: 'file', path: 'site/index.html' }, status: 'done', attempts: 1, lastFailure: null, proof: 'site/index.html, 120 bytes', needs: [], pays: false },
+    { position: 1, title: 'Buy the domain', evidence: { kind: 'url', url: 'https://example.com/' }, status: 'open', attempts: 0, lastFailure: null, proof: null, needs: ['cloudflare'], pays: true },
   ],
   spentUsd: 0.42,
   createdAt: '2026-12-11T10:00:00Z',
@@ -24,6 +24,12 @@ describe('job view (P11-F1)', () => {
     expect(jobViewSchema.safeParse({ ...VIEW, answer: 'secret' }).success).toBe(false);
     expect(jobViewSchema.safeParse({ ...VIEW, block: { ...VIEW.block, cardNumber: '4242' } }).success).toBe(false);
     expect(jobViewSchema.safeParse({ ...VIEW, items: [{ ...VIEW.items[0], command: 'rm -rf' }] }).success).toBe(false);
+    // P11-B8: a connect block names apps as steps do, and nothing else.
+    const connect = { kind: 'connect', question: 'Connect Figma?', apps: ['figma'] };
+    expect(jobViewSchema.safeParse({ ...VIEW, block: connect }).success).toBe(true);
+    expect(jobViewSchema.safeParse({ ...VIEW, block: { ...connect, apps: ['https://evil.test'] } }).success).toBe(false);
+    expect(jobViewSchema.safeParse({ ...VIEW, block: { ...connect, apps: [] } }).success).toBe(false);
+    expect(jobViewSchema.safeParse({ ...VIEW, items: [{ ...VIEW.items[0], pays: 'yes' }] }).success).toBe(false);
     const dropped = parseJobUpdatedPayload({ ...VIEW, status: 'paused' });
     expect(dropped.ok).toBe(false);
     if (!dropped.ok) expect(dropped.issues[0]?.path).toBe('status');

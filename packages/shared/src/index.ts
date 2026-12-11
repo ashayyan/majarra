@@ -317,6 +317,10 @@ export {
 } from './routine.js';
 export {
   BLOCK_KINDS,
+  APP_KEY,
+  STEP_APPS_MAX,
+  CONNECT_APPS_MAX,
+  appKey,
   BLOCK_PREPARED_MAX,
   BLOCK_QUESTION_MAX,
   CHECK_NAME,

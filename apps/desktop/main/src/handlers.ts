@@ -754,6 +754,8 @@ export function toJobView(job: Job): JobView | null {
       attempts: i.attempts,
       lastFailure: clip(i.lastFailure),
       proof: clip(i.proof),
+      needs: [...i.needs],
+      pays: i.pays,
     })),
     spentUsd: job.spentUsd,
     createdAt: job.createdAt,

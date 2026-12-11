@@ -6,6 +6,9 @@ import {
   BLOCK_PREPARED_MAX,
   BLOCK_QUESTION_MAX,
   JOB_BLOCK_KINDS,
+  JOB_APP_KEY,
+  JOB_STEP_APPS_MAX,
+  JOB_CONNECT_APPS_MAX,
   JOB_BUDGET_MAX_USD,
   JOB_CHECK_NAME,
   JOB_DETAIL_MAX,
@@ -50,23 +53,31 @@ function readEvidence(raw: unknown): JobEvidence | null {
   return null;
 }
 
+/** A list of app keys, at most `max` long (`min` 0 for a step's needs). */
+const readApps = (v: unknown, max: number, min: number): string[] | null =>
+  Array.isArray(v) && v.length >= min && v.length <= max && v.every((a) => typeof a === 'string' && JOB_APP_KEY.test(a)) ? [...(v as string[])] : null;
+
 function readBlock(raw: unknown): JobBlock | null {
-  if (!isRecord(raw) || !hasOnly(raw, ['kind', 'question', 'prepared', 'position'])) return null;
+  if (!isRecord(raw) || !hasOnly(raw, ['kind', 'question', 'prepared', 'position', 'apps'])) return null;
   const { kind, question, prepared, position } = raw;
   if (!oneOf(JOB_BLOCK_KINDS, kind) || !isText(question, BLOCK_QUESTION_MAX, 1)) return null;
   if (prepared !== undefined && !isText(prepared, BLOCK_PREPARED_MAX)) return null;
   if (position !== undefined && !isCount(position)) return null;
-  return { kind, question, ...(prepared !== undefined && { prepared }), ...(position !== undefined && { position }) };
+  const apps = raw.apps === undefined ? undefined : readApps(raw.apps, JOB_CONNECT_APPS_MAX, 1);
+  if (apps === null) return null;
+  return { kind, question, ...(prepared !== undefined && { prepared }), ...(position !== undefined && { position }), ...(apps !== undefined && { apps }) };
 }
 
 function readItem(raw: unknown): JobItemView | null {
-  if (!isRecord(raw) || !hasOnly(raw, ['position', 'title', 'evidence', 'status', 'attempts', 'lastFailure', 'proof'])) return null;
+  if (!isRecord(raw) || !hasOnly(raw, ['position', 'title', 'evidence', 'status', 'attempts', 'lastFailure', 'proof', 'needs', 'pays'])) return null;
   const { position, title, status, attempts, lastFailure, proof } = raw;
   const evidence = readEvidence(raw.evidence);
   if (!evidence || !isCount(position) || position > JOB_ITEMS_MAX || !isText(title, JOB_ITEM_TITLE_MAX, 1)) return null;
   if (!oneOf(JOB_ITEM_STATUSES, status) || !isCount(attempts)) return null;
   if (!(lastFailure === null || isText(lastFailure, JOB_DETAIL_MAX)) || !(proof === null || isText(proof, JOB_DETAIL_MAX))) return null;
-  return { position, title, evidence, status, attempts, lastFailure, proof };
+  const needs = readApps(raw.needs, JOB_STEP_APPS_MAX, 0);
+  if (needs === null || typeof raw.pays !== 'boolean') return null;
+  return { position, title, evidence, status, attempts, lastFailure, proof, needs, pays: raw.pays };
 }
 
 const JOB_KEYS = ['id', 'threadId', 'goal', 'status', 'budgetUsd', 'block', 'items', 'spentUsd', 'createdAt', 'updatedAt'];
