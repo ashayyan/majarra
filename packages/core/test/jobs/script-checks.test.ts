@@ -62,14 +62,43 @@ describe('script checks (P11-B1)', () => {
       ['jest | tee out.txt', '"|"'],
       ['jest\necho done', 'a new line'],
     ];
-    for (const [script, why] of hides) expect(scriptHidesFailure(script), script).toBe(why);
-    for (const s of ['vitest run', 'tsc -p . && echo built', 'jest 2>&1', 'jest &> log.txt', 'node -e "a(); b()"', "node -e 'x || y'", 'echo "a|b" && jest']) {
-      expect(scriptHidesFailure(s), s).toBeNull();
+    for (const [script, why] of hides) expect(scriptHidesFailure(script, 'linux'), script).toBe(why);
+    for (const s of ['vitest run', 'tsc -p . && echo built', 'jest 2>&1', 'jest &> log.txt', 'node -e "a(); b()"', "node -e 'x || y'", 'echo "a|b" && jest', 'echo a\\|b && jest']) {
+      expect(scriptHidesFailure(s, 'linux'), s).toBeNull();
     }
-    const dir = workspace({ test: `${node('process.exit(1)')}; echo Finished` });
+    // POSIX sh: a caret escapes nothing.
+    expect(scriptHidesFailure('echo Tests ^| CI && vitest run', 'linux')).toBe('"|"');
+    const dir = workspace({ test: `${node('process.exit(1)')} || echo Finished` });
     const result = await runScriptCheck('test', { cwd: dir }, undefined, yes);
     expect(result).toMatchObject({ ok: false });
-    expect(result.detail).toContain('uses ";", which can hide a failure');
+    expect(result.detail).toContain('uses "||", which can hide a failure');
+  });
+
+  it('reads a script on Windows the way cmd.exe does', () => {
+    const hides: [string, string][] = [
+      ['jest & echo done', '"&"'],
+      ['jest | more', '"|"'],
+      ['vitest run || exit 0', '"||"'],
+      ["node -e 'x || y'", '"||"'], // single quotes quote nothing in cmd.exe
+      ['jest\r\necho done', 'a new line'],
+    ];
+    for (const [script, why] of hides) expect(scriptHidesFailure(script, 'win32'), script).toBe(why);
+    // A caret makes the next character literal, quotes hold any joiner, and ";" joins nothing.
+    for (const s of ['echo Tests ^| CI && vitest run', 'echo a ^& b && jest', 'echo "a|b ^" && jest', 'jest; echo done', 'jest 2>&1']) {
+      expect(scriptHidesFailure(s, 'win32'), s).toBeNull();
+    }
+  });
+
+  it('refuses a pre or post script that can hide a failure, before asking to run anything', async () => {
+    const dir = workspace({
+      test: node("require('fs').writeFileSync('ran.txt', 'x')"),
+      posttest: `${node('process.exit(1)')} || echo cleaned up`,
+    });
+    const result = await runScriptCheck('test', { cwd: dir });
+    expect(result.ok).toBe(false);
+    expect(result.approval).toBeUndefined();
+    expect(result.detail).toMatch(/^the "posttest" script .*, which runs with the "test" script .*, uses "\|\|", which can hide a failure/);
+    expect(existsSync(path.join(dir, 'ran.txt'))).toBe(false);
   });
 
   it('runs nothing until the person allows these exact scripts', async () => {

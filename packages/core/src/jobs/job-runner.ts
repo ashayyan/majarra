@@ -3,7 +3,7 @@ import { BLOCK_PREPARED_MAX, JOB_GOAL_MAX, type JobBlock } from '@majarra/shared
 import { BotBudgetReachedError } from '../ledger/bot-budget.js';
 import { SpendingCapReachedError } from '../ledger/spending-caps.js';
 import { ThreadBusyError, type Orchestrator, type RunOutcome } from '../orchestrator/orchestrator.js';
-import type { EvidenceChecker } from './evidence.js';
+import type { EvidenceChecker, EvidenceResult } from './evidence.js';
 import { itemPrompt, planPrompt, readSignal } from './job-protocol.js';
 import { JobStore, type Job, type JobItem } from './job-store.js';
 
@@ -70,6 +70,11 @@ export class JobRunner {
   readonly #asking = new Map<string, string>();
   /** Jobs whose next step is the check alone: the person just allowed it, so no bot turn first. */
   readonly #checkNext = new Set<string>();
+  /**
+   * An answer to a script question asked before the app restarted, when the key it was asked under
+   * is gone: it holds for the script only if that script still shows exactly the text the person saw.
+   */
+  readonly #answeredText = new Map<string, { readonly approve: boolean; readonly runs: string }>();
   #suspended = false;
 
   constructor(options: JobRunnerOptions) {
@@ -121,11 +126,9 @@ export class JobRunner {
     if (job.block?.kind === 'run_check') {
       const key = this.#asking.get(jobId);
       this.#asking.delete(jobId);
-      if (key !== undefined) {
-        const into = options.approve === true ? this.#allowed : this.#refused;
-        const set = into.get(jobId) ?? new Set<string>();
-        set.add(key);
-        into.set(jobId, set);
+      if (key !== undefined) this.#decide(jobId, key, options.approve === true);
+      else if (job.block.prepared !== undefined) {
+        this.#answeredText.set(jobId, { approve: options.approve === true, runs: job.block.prepared });
       }
       if (options.approve === true) this.#checkNext.add(jobId);
     }
@@ -186,20 +189,23 @@ export class JobRunner {
       if (this.#suspended) return;
       const job = this.#store.get(jobId);
       if (!job || (job.status !== 'planning' && job.status !== 'running')) return;
-      if (job.budgetUsd !== null && job.spentUsd >= job.budgetUsd) {
-        this.#block(job, { kind: 'cap', question: `This job has used its $${job.budgetUsd} budget. Should it keep going with a higher one?` });
-        return;
-      }
-      if (job.status === 'planning') {
-        await this.#plan(job);
-        continue;
-      }
-      const item = job.items.find((i) => i.status === 'open');
-      if (!item) {
+      const item = job.status === 'running' ? job.items.find((i) => i.status === 'open') : undefined;
+      if (job.status === 'running' && !item) {
         this.#store.finish(jobId, job.items.every((i) => i.status === 'done') ? 'done' : 'failed');
         this.#forget(jobId);
         this.#changed(jobId);
         return;
+      }
+      // The budget gates paid bot turns, not a check the person just allowed, which costs nothing.
+      // A failed check still comes back here, so it cannot lead to a paid retry past the cap.
+      const checkOnly = item !== undefined && this.#checkNext.has(jobId);
+      if (!checkOnly && job.budgetUsd !== null && job.spentUsd >= job.budgetUsd) {
+        this.#block(job, { kind: 'cap', question: `This job has used its $${job.budgetUsd} budget. Should it keep going with a higher one?` });
+        return;
+      }
+      if (!item) {
+        await this.#plan(job);
+        continue;
       }
       await this.#work(job, item);
     }
@@ -249,13 +255,23 @@ export class JobRunner {
     // The evidence decides, whatever the bot said: a done step without the marker still counts.
     const controller = new AbortController();
     this.#checks.set(job.id, controller);
-    const allowed = this.#allowed.get(job.id);
+    const run = (): Promise<EvidenceResult> =>
+      this.#checker.check(item.evidence, {
+        signal: controller.signal,
+        context: { approved: (key) => this.#allowed.get(job.id)?.has(key) === true },
+      });
     let result;
     try {
-      result = await this.#checker.check(item.evidence, {
-        signal: controller.signal,
-        context: { approved: (key) => allowed?.has(key) === true },
-      });
+      result = await run();
+      // An answer given before a restart: it holds only for the exact text the person was shown.
+      const earlier = this.#answeredText.get(job.id);
+      if (earlier && result.approval) {
+        this.#answeredText.delete(job.id);
+        if (earlier.runs === result.approval.runs) {
+          this.#decide(job.id, result.approval.key, earlier.approve);
+          if (earlier.approve && !this.#suspended) result = await run();
+        }
+      }
     } finally {
       this.#checks.delete(job.id);
     }
@@ -267,17 +283,23 @@ export class JobRunner {
       return;
     }
     // The check would run a workspace script the person has not seen: ask before anything runs.
-    if (result.approval && !this.#refused.get(job.id)?.has(result.approval.key)) {
+    // A script too long to show whole is never put to the person: a yes would cover lines unseen.
+    const tooLong = result.approval !== undefined && result.approval.runs.length > BLOCK_PREPARED_MAX;
+    if (result.approval && !tooLong && !this.#refused.get(job.id)?.has(result.approval.key)) {
       this.#asking.set(job.id, result.approval.key);
       this.#block(job, {
         kind: 'run_check',
         question: `To check step ${item.position + 1} ("${item.title.slice(0, 120)}"), I need to run the workspace's "${result.approval.check}" script on your computer. Can I run it?`,
-        prepared: result.approval.runs.slice(0, BLOCK_PREPARED_MAX),
+        prepared: result.approval.runs,
         position: item.position,
       });
       return;
     }
-    const why = result.approval ? `you did not allow the "${result.approval.check}" script to run, so the step cannot be checked that way` : result.detail;
+    const why = !result.approval
+      ? result.detail
+      : tooLong
+        ? `the "${result.approval.check}" script with its pre and post scripts is too long to show you in full (over ${BLOCK_PREPARED_MAX} characters), so I did not ask to run it; a shorter script can be checked`
+        : `you did not allow the "${result.approval.check}" script to run, so the step cannot be checked that way`;
     const failure = turn?.outcome === 'error' ? `the turn ended with an error, and ${why}` : why;
     const final = item.attempts + 1 >= this.#maxAttempts;
     this.#store.itemFailed(job.id, item.position, failure, final);
@@ -338,6 +360,14 @@ export class JobRunner {
     this.#refused.delete(jobId);
     this.#asking.delete(jobId);
     this.#checkNext.delete(jobId);
+    this.#answeredText.delete(jobId);
+  }
+
+  #decide(jobId: string, key: string, approve: boolean): void {
+    const into = approve ? this.#allowed : this.#refused;
+    const set = into.get(jobId) ?? new Set<string>();
+    set.add(key);
+    into.set(jobId, set);
   }
 
   /** The person stopped the turn: the job stops with it. */

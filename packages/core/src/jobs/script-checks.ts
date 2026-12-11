@@ -109,22 +109,25 @@ const ALWAYS_PASSES = /^(true|:|exit(\s+0)?|echo(\s[^&|;\r\n]*)?|rem(\s[^&|;\r\n
 
 /**
  * Where a script joins commands so that the last one's exit status can stand for the whole even
- * when an earlier one failed: `;`, a new line, a lone `&` (background on POSIX, sequence on
- * Windows), a pipe and `||`. Quotes are respected (`node -e "a; b"` is one command). Null when
+ * when an earlier one failed. Read in the dialect of the shell the launcher uses: on POSIX `sh`,
+ * `;`, a new line, a lone `&` (background), a pipe and `||`, with single and double quotes and
+ * backslash escapes; on Windows `cmd.exe`, a new line, a lone `&` (sequence), a pipe and `||`,
+ * with double quotes and caret escapes (`^|` is a literal pipe, and `;` joins nothing). Null when
  * the only joiner is `&&`.
  */
-export function scriptHidesFailure(script: string): string | null {
+export function scriptHidesFailure(script: string, platform: NodeJS.Platform = process.platform): string | null {
+  const cmd = platform === 'win32';
   let quote: '"' | "'" | null = null;
   for (let i = 0; i < script.length; i++) {
     const c = script[i];
     if (quote) {
-      if (c === '\\' && quote === '"') i++;
+      if (!cmd && c === '\\' && quote === '"') i++;
       else if (c === quote) quote = null;
       continue;
     }
-    if (c === '"' || c === "'") quote = c;
-    else if (c === '\\') i++;
-    else if (c === ';') return '";"';
+    if (c === '"' || (!cmd && c === "'")) quote = c;
+    else if (c === (cmd ? '^' : '\\')) i++;
+    else if (c === ';' && !cmd) return '";"';
     else if (c === '\n' || c === '\r') return 'a new line';
     else if (c === '&') {
       if (script[i + 1] === '&') i++;
@@ -181,6 +184,15 @@ async function readScripts(cwd: string, script: string): Promise<Scripts | { rea
   return { main, ...(pre !== undefined && { pre }), ...(post !== undefined && { post }) };
 }
 
+/** The parts that run, in order: pre, main, post. */
+function parts(script: string, scripts: Scripts): [string, string][] {
+  const all: [string, string][] = [];
+  if (scripts.pre !== undefined) all.push([`pre${script}`, scripts.pre]);
+  all.push([script, scripts.main]);
+  if (scripts.post !== undefined) all.push([`post${script}`, scripts.post]);
+  return all;
+}
+
 /** What the person is asked to allow: every part that will run, in order. */
 function scriptsShown(script: string, scripts: Scripts): string {
   const lines: string[] = [];
@@ -212,8 +224,15 @@ export async function runScriptCheck(
   if ('missing' in found) return { ok: false, detail: found.missing };
   const label = `the "${script}" script (${shown(found.main)})`;
   if (scriptCannotFail(found.main)) return { ok: false, detail: `${label} cannot fail, so it proves nothing` };
-  const hides = scriptHidesFailure(found.main);
-  if (hides) return { ok: false, detail: `${label} uses ${hides}, which can hide a failure, so it proves nothing (join commands with "&&")` };
+  const platform = options.platform ?? process.platform;
+  // Every part that will run is read the same way: a hook that ends in a cleanup after ";" would
+  // let the cleanup's success stand for a failed check.
+  for (const [name, text] of parts(script, found)) {
+    const hides = scriptHidesFailure(text, platform);
+    if (!hides) continue;
+    const which = name === script ? label : `the "${name}" script (${shown(text)}), which runs with ${label},`;
+    return { ok: false, detail: `${which} uses ${hides}, which can hide a failure, so it proves nothing (join commands with "&&")` };
+  }
   const key = approvalKey(options.cwd, script, found);
   if (!context?.approved(key)) {
     return { ok: false, detail: `${label} has not been allowed to run`, approval: { key, check: script, runs: scriptsShown(script, found) } };
@@ -222,11 +241,7 @@ export async function runScriptCheck(
 
   const timeoutMs = options.timeoutMs ?? 10 * 60_000;
   const deadline = Date.now() + timeoutMs;
-  const parts: [string, string][] = [];
-  if (found.pre !== undefined) parts.push([`pre${script}`, found.pre]);
-  parts.push([script, found.main]);
-  if (found.post !== undefined) parts.push([`post${script}`, found.post]);
-  for (const [name, text] of parts) {
+  for (const [name, text] of parts(script, found)) {
     const partLabel = name === script ? label : `the "${name}" script (${shown(text)})`;
     const result = await runOne(text, partLabel, options, deadline, timeoutMs, signal);
     if (!result.ok) return result;
