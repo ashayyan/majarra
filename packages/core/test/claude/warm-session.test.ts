@@ -50,6 +50,23 @@ const alive = (pid: number): boolean => {
   }
 };
 
+/** Our own child is gone only once Node reaped it (and so ran its `exit` handlers): no zombie pass. */
+async function waitReaped(pid: number, ms: number): Promise<boolean> {
+  const until = performance.now() + ms;
+  const exists = (): boolean => {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  while (exists() && performance.now() < until) await new Promise((r) => setTimeout(r, 20));
+  // Let the `exit` handlers queued with the reap run before the next turn starts.
+  await new Promise((r) => setImmediate(r));
+  return !exists();
+}
+
 async function waitGone(pids: readonly number[], ms: number): Promise<boolean> {
   const until = performance.now() + ms;
   while (performance.now() < until) {
@@ -333,7 +350,7 @@ describe('ClaudeAdapter warm session per thread (P1.5-B1)', () => {
     const engine = make({ MAJARRA_REPLAY_PIDFILE: pidfile });
     const first = await turn(engine, 't1', 'orphan-exit');
     const one = echoOf(first);
-    expect(await waitGone([one.pid], 3_000)).toBe(true);
+    expect(await waitReaped(one.pid, 3_000)).toBe(true);
     const grandchild = Number(readFileSync(pidfile, 'utf8').trim().split(' ')[1]);
 
     const next = await Promise.race([
