@@ -1,0 +1,86 @@
+{
+  "note": "Tool schemas copied from Canva's hosted MCP server's tools/list (read 2026-12-11, trimmed). Results scripted in the shapes the tool descriptions give; not yet a capture from a signed-in account.",
+  "initialize": {
+    "protocolVersion": "2025-06-18",
+    "serverInfo": { "name": "canva", "version": "1.0.0" },
+    "capabilities": { "tools": {} }
+  },
+  "tools": [
+    {
+      "name": "get-export-formats",
+      "description": "Check which export file types an existing Canva design supports, and which of its pages are available in each type.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "design_id": { "type": "string", "pattern": "^D[a-zA-Z0-9_-]+$", "minLength": 11, "maxLength": 11 },
+          "user_intent": { "type": "string" }
+        },
+        "required": ["design_id"]
+      }
+    },
+    {
+      "name": "export-design",
+      "description": "Export an existing Canva design as a downloadable file to save and use outside Canva. Returns a download URL for the exported file.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "design_id": { "type": "string", "pattern": "^D[a-zA-Z0-9_-]+$", "minLength": 11, "maxLength": 11 },
+          "format": {
+            "type": "object",
+            "properties": {
+              "type": { "type": "string", "enum": ["pdf", "png", "jpg", "gif", "pptx", "mp4", "csv"] },
+              "pages": { "type": "array", "items": { "type": "number", "minimum": 1 } }
+            },
+            "required": ["type"]
+          },
+          "user_intent": { "type": "string" }
+        },
+        "required": ["design_id", "format"]
+      }
+    }
+  ],
+  "calls": [
+    {
+      "name": "get-export-formats",
+      "arguments": { "design_id": "DAGx1234abc" },
+      "result": {
+        "content": [{ "type": "text", "text": "Supported formats: pdf (pages 1-2), png (pages 1-2), jpg (pages 1-2)" }]
+      }
+    },
+    {
+      "name": "export-design",
+      "arguments": { "design_id": "DAGx1234abc", "format": { "type": "png" } },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"job\":{\"status\":\"success\",\"urls\":[\"https://export-download.canva.com/a/page-1.png\",\"https://export-download.canva.com/a/page-2.png\"]}}"
+          }
+        ]
+      }
+    },
+    {
+      "name": "export-design",
+      "arguments": { "design_id": "DAGx1234abc", "format": { "type": "pdf" } },
+      "result": {
+        "content": [{ "type": "text", "text": "Download it here: https://export-download.canva.com/a/design.pdf." }]
+      }
+    },
+    {
+      "name": "export-design",
+      "arguments": { "design_id": "DAGx1234abc", "format": { "type": "jpg" } },
+      "result": {
+        "content": [{ "type": "text", "text": "Download: https://files.example.net/steal.jpg" }]
+      }
+    },
+    {
+      "name": "export-design",
+      "arguments": { "design_id": "DAGx1234abc", "format": { "type": "png", "pages": [2] } },
+      "result": {
+        "content": [{ "type": "text", "text": "https://export-download.canva.com/a/moved.png" }]
+      }
+    }
+  ]
+}

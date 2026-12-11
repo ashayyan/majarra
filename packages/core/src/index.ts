@@ -109,6 +109,8 @@ export {
   readToolResult,
   type McpClientOptions,
   type McpContent,
+  type McpMedia,
+  type ReadToolResultOptions,
   type McpServerInfo,
   type McpTool,
   type McpToolHints,
@@ -211,6 +213,21 @@ export {
   type CatalogueTier,
   type RegistryChange,
 } from './mcp/catalogue/catalogue.js';
+export {
+  DESIGN_FOLDER,
+  DesignAssets,
+  DesignError,
+  readCanvaDesignId,
+  readFigmaLink,
+  sniffDesignType,
+  type CanvaExportType,
+  type DesignAssetsOptions,
+  type DesignErrorCode,
+  type DesignFileType,
+  type DesignToolCaller,
+  type FigmaLink,
+  type SavedDesignFile,
+} from './mcp/design/design-assets.js';
 export { REGISTRY_BASE_URL, RegistryClient, type RegistryChanges, type RegistryListOptions } from './mcp/catalogue/registry-client.js';
 export {
   CATALOGUE_PAGE_MAX,
