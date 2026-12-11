@@ -9,12 +9,15 @@ import {
   routineDraftFor,
   routinePatch,
   routineProblems,
+  scheduleAskKey,
+  scheduleAskOf,
   scheduleOf,
   type ParseState,
   type RoutineEditorDone,
 } from '../src/routines/RoutineEditor';
 import { createMockBridge, SAMPLE_BOTS, SAMPLE_ROOMS, SAMPLE_ROUTINES, type MockBridgeOptions } from '../src/mockBridge';
 import type { BridgeChannel, MajarraBridge, RoutineSummary } from '../src/bridge';
+import ar from '../src/i18n/ar.json';
 
 const [GENERAL, RESEARCHER] = SAMPLE_BOTS.map((b) => b.id) as [string, string, string];
 const STARTER = SAMPLE_ROOMS[0]?.id ?? '';
@@ -45,7 +48,7 @@ function Harness(props: { bridge: MajarraBridge; routine: RoutineSummary | null;
 }
 
 async function openEditor(opts: { routine?: RoutineSummary | null; locale?: Locale; mock?: MockBridgeOptions } = {}) {
-  const mock = createMockBridge({ routines: SAMPLE_ROUTINES, reply: 'manual', ...opts.mock });
+  const mock = createMockBridge({ routines: SAMPLE_ROUTINES, reply: 'manual', scheduleNow: () => NOW, ...opts.mock });
   const invoke = vi.fn((channel: BridgeChannel, payload: unknown) => mock.invoke(channel, payload as never));
   const bridge: MajarraBridge = { channels: mock.channels, invoke: invoke as MajarraBridge['invoke'] };
   const onDone = vi.fn<(d: RoutineEditorDone) => void>();
@@ -57,11 +60,14 @@ async function openEditor(opts: { routine?: RoutineSummary | null; locale?: Loca
   return { user, dialog, onDone, calls, mock };
 }
 
-const OK_PARSE = (text: string): ParseState => ({
+/** The key of the ask a draft with these words makes (zone and week as routineDraftFor's). */
+const SENTENCE_KEY = (text: string, draft = routineDraftFor(null, 'Asia/Riyadh')) => scheduleAskKey(scheduleAskOf({ ...draft, sentence: text }, null));
+const OK_PARSE = (text: string, schedule: RoutineSummary['schedule'] = { kind: 'cron', expr: '0 9 * * *' }): ParseState => ({
   status: 'ok',
-  text,
-  parsed: { schedule: { kind: 'cron', expr: '0 9 * * *' }, echo: { ar: 'كل يوم الساعة 9:00 صباحًا', en: 'Every day at 9:00 AM' } },
+  key: SENTENCE_KEY(text),
+  parsed: { schedule, echo: { ar: 'كل يوم الساعة 9:00 صباحًا', en: 'Every day at 9:00 AM' }, nextRuns: [] },
 });
+const PREVIEW_KEY = (draft: ReturnType<typeof routineDraftFor>) => scheduleAskKey(scheduleAskOf(draft, null));
 const TARGETS = new Set([`bot:${GENERAL}`, `room:${STARTER}`]);
 
 describe('routine draft rules', () => {
@@ -77,10 +83,10 @@ describe('routine draft rules', () => {
     expect(routineProblems(full, OK_PARSE('every day at 9'), null, TARGETS)).toEqual({});
     // An answer for other words does not count; a pending read is not a schedule yet.
     expect(routineProblems(full, OK_PARSE('every day at 8'), null, TARGETS)).toEqual({ schedule: 'scheduleMissing' });
-    expect(routineProblems(full, { status: 'error', text: 'every day at 9', code: 'SCHEDULE_NOT_UNDERSTOOD' }, null, TARGETS)).toEqual({
+    expect(routineProblems(full, { status: 'error', key: SENTENCE_KEY('every day at 9'), code: 'SCHEDULE_NOT_UNDERSTOOD' }, null, TARGETS)).toEqual({
       schedule: 'scheduleNotUnderstood',
     });
-    expect(routineProblems(full, { status: 'error', text: 'every day at 9', code: 'SCHEDULE_OUT_OF_RANGE' }, null, TARGETS)).toEqual({
+    expect(routineProblems(full, { status: 'error', key: SENTENCE_KEY('every day at 9'), code: 'SCHEDULE_OUT_OF_RANGE' }, null, TARGETS)).toEqual({
       schedule: 'scheduleOutOfRange',
     });
     expect(routineProblems({ ...full, target: 'bot:gone' }, OK_PARSE('every day at 9'), null, TARGETS)).toEqual({ target: 'noTarget' });
@@ -91,9 +97,18 @@ describe('routine draft rules', () => {
     const draft = routineDraftFor(MORNING);
     expect(draft).toMatchObject({ name: MORNING.name, target: `bot:${RESEARCHER}`, cron: '0 9 * * *', noCap: false, cap: '0.5', mode: 'sentence', sentence: '' });
     expect(scheduleOf(draft, { status: 'idle' }, MORNING.schedule)).toEqual({ schedule: MORNING.schedule });
-    expect(scheduleOf({ ...draft, mode: 'cron', cron: ' 30  7 * * 0-4 ' }, { status: 'idle' }, null)).toEqual({ schedule: { kind: 'cron', expr: '30 7 * * 0-4' } });
-    expect(scheduleOf({ ...draft, mode: 'cron', cron: '0 25 * * *' }, { status: 'idle' }, null)).toEqual({ problem: 'cronInvalid' });
-    expect(scheduleOf({ ...draft, mode: 'interval', minutes: '٤٥' }, { status: 'idle' }, null)).toEqual({ schedule: { kind: 'interval', minutes: 45 } });
+    // Main judges a cron or an interval: one counts once main has answered for exactly it.
+    const cron = { ...draft, mode: 'cron' as const, cron: ' 30  7 * * 0-4 ' };
+    expect(scheduleAskOf(cron, null)).toEqual({ kind: 'preview', schedule: { kind: 'cron', expr: '30 7 * * 0-4' }, timezone: draft.timezone });
+    expect(scheduleOf(cron, { status: 'pending', key: PREVIEW_KEY(cron) }, null)).toEqual({ problem: 'scheduleMissing' });
+    const tidied = { kind: 'cron' as const, expr: '30 7 * * 0-4' };
+    const answered: ParseState = { status: 'ok', key: PREVIEW_KEY(cron), parsed: { schedule: tidied, echo: { ar: '', en: '' }, nextRuns: [] } };
+    expect(scheduleOf(cron, answered, null)).toEqual({ schedule: tidied });
+    const bad = { ...draft, mode: 'cron' as const, cron: '0 25 * * *' };
+    expect(scheduleOf(bad, { status: 'error', key: PREVIEW_KEY(bad), code: 'SCHEDULE_NOT_UNDERSTOOD' }, null)).toEqual({ problem: 'cronInvalid' });
+    expect(scheduleOf({ ...draft, mode: 'cron', cron: '  ' }, { status: 'idle' }, null)).toEqual({ problem: 'cronInvalid' });
+    const minutes = { ...draft, mode: 'interval' as const, minutes: '٤٥' };
+    expect(scheduleAskOf(minutes, null)).toEqual({ kind: 'preview', schedule: { kind: 'interval', minutes: 45 }, timezone: draft.timezone });
     expect(scheduleOf({ ...draft, mode: 'interval', minutes: '3' }, { status: 'idle' }, null)).toEqual({ problem: 'minutesInvalid' });
   });
 
@@ -132,20 +147,20 @@ describe('RoutineEditor', () => {
 
   it('reads an Arabic sentence and answers in Arabic', async () => {
     const { user, dialog } = await openEditor({ locale: 'ar' });
-    await user.type(within(dialog).getByRole('textbox', { name: 'متى تشتغل' }), 'كل يوم الساعة 9');
+    await user.type(within(dialog).getByRole('textbox', { name: ar.routineScheduleLabel }), 'كل يوم الساعة 9');
     const echo = await within(dialog).findByText('كل يوم الساعة 9:00 صباحًا', {}, { timeout: 2000 });
-    expect(echo.closest('[role="status"]')).toHaveTextContent('فهمت: كل يوم الساعة 9:00 صباحًا');
+    expect(echo.closest('[role="status"]')).toHaveTextContent(`${ar.routineUnderstood} كل يوم الساعة 9:00 صباحًا`);
     expect(within(within(dialog).getByRole('list')).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
       'اليوم الساعة 9:00',
       'غدًا الساعة 9:00',
       'يوم الأحد الساعة 9:00',
     ]);
-    expect(within(dialog).getByText(/المهام تشتغل بس والجهاز شغّال ومجرة مفتوحة\./)).toBeInTheDocument();
+    expect(within(dialog).getByText(new RegExp(ar.routineHonest.replace('.', '\\.')))).toBeInTheDocument();
   });
 
   it.each([
     ['en', 'When it runs', 'Examples you can pick', ['every day at 9am', 'every weekday at 7pm', 'every 2 hours'], 'Every 2 hours'],
-    ['ar', 'متى تشتغل', 'أمثلة تقدر تختارها', ['كل يوم الساعة 9 الصبح', 'كل يوم عمل الساعة 7 مساءً', 'كل ساعتين'], 'كل ساعتين'],
+    ['ar', ar.routineScheduleLabel, ar.routineExamplesLabel, ['كل يوم الساعة 9 صباحًا', 'كل يوم عمل الساعة 7 مساءً', 'كل ساعتين'], 'كل ساعتين'],
   ] as const)('%s: a sentence not understood offers 3 examples to pick', async (locale, label, group, examples, echo) => {
     const { user, dialog } = await openEditor({ locale });
     const box = within(dialog).getByRole('textbox', { name: label });
@@ -233,16 +248,17 @@ describe('RoutineEditor', () => {
     expect(cron).toHaveFocus();
     expect(within(dialog).queryByRole('textbox', { name: 'When it runs' })).toBeNull();
     await user.type(cron, '30 7 * * 0-4');
-    expect(within(dialog).getByText('Every workday (Sunday to Thursday) at 7:30')).toBeInTheDocument();
+    // Main reads it once typing rests, and tells it back.
+    expect(await within(dialog).findByText('Every workday (Sunday to Thursday) at 7:30')).toBeInTheDocument();
     await user.clear(cron);
     await user.type(cron, '0 25 * * *');
     await user.click(within(dialog).getByRole('button', { name: 'Create routine' }));
-    expect(within(dialog).getByText("That's not a valid cron. Write 5 fields, like 0 9 * * *.")).toBeInTheDocument();
+    expect(await within(dialog).findByText("That's not a valid cron. Write 5 fields, like 0 9 * * *.")).toBeInTheDocument();
 
     await user.click(within(dialog).getByRole('radio', { name: 'Every few minutes' }));
     const minutes = within(dialog).getByRole('textbox', { name: 'Every how many minutes' });
     await user.type(minutes, '45');
-    expect(within(dialog).getByText('Every 45 minutes')).toBeInTheDocument();
+    expect(await within(dialog).findByText('Every 45 minutes')).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: 'Write it as a sentence instead' }));
     expect(within(dialog).getByRole('textbox', { name: 'When it runs' })).toHaveFocus();
   });

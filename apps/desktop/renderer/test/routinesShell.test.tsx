@@ -5,6 +5,7 @@ import { App } from '../src/App';
 import { I18nProvider, type Locale } from '../src/i18n';
 import { createMockBridge, SAMPLE_ROUTINES, SAMPLE_THREADS, type MockBridgeOptions } from '../src/mockBridge';
 import type { BridgeChannel, MajarraBridge } from '../src/bridge';
+import ar from '../src/i18n/ar.json';
 
 /** P5-F4: routines wired into the shell: rail comets, the editor, the palette, the fired notices. */
 
@@ -54,8 +55,8 @@ describe('routines in the rail', () => {
   it('says so in both languages when there are none', async () => {
     const { rail } = await renderShell({ locale: 'ar', mock: { routines: [] } });
     const region = await routinesRegion(rail);
-    expect(region).toHaveTextContent('ما عندك مهام مجدولة بعد.');
-    expect(within(region).getByRole('button', { name: 'مهمة جديدة' })).toBeInTheDocument();
+    expect(region).toHaveTextContent('لا مهام مجدولة بعد.');
+    expect(within(region).getByRole('button', { name: ar.routineNew })).toBeInTheDocument();
   });
 
   it('a row opens its editor', async () => {
@@ -70,16 +71,16 @@ describe('routines in the rail', () => {
   it('New routine creates one from a sentence; the rail re-reads and says so (Arabic)', async () => {
     const { rail, user, calls } = await renderShell({ locale: 'ar', mock: { routines: [] } });
     const region = await routinesRegion(rail);
-    await user.click(await within(region).findByRole('button', { name: 'مهمة جديدة' }));
+    await user.click(await within(region).findByRole('button', { name: ar.routineNew }));
     const dialog = screen.getByRole('dialog', { name: 'أطلق مذنّبًا جديدًا' });
     await user.keyboard('ملخص المساء');
     await user.click(within(dialog).getByRole('radio', { name: 'الباحث' }));
     await user.type(within(dialog).getByRole('textbox', { name: 'الرسالة' }), 'لخّص يومي');
-    await user.type(within(dialog).getByRole('textbox', { name: 'متى تشتغل' }), 'كل يوم الساعة 9 الصبح');
-    await waitFor(() => expect(within(dialog).getByText('فهمت:')).toBeInTheDocument(), { timeout: 3000 });
+    await user.type(within(dialog).getByRole('textbox', { name: ar.routineScheduleLabel }), 'كل يوم الساعة 9 صباحًا');
+    await waitFor(() => expect(within(dialog).getByText(ar.routineUnderstood)).toBeInTheDocument(), { timeout: 3000 });
     await user.click(within(dialog).getByRole('button', { name: 'أنشئ المهمة' }));
     expect(await within(region).findByRole('button', { name: 'ملخص المساء، مهمة مجدولة: تعديل' })).toBeInTheDocument();
-    expect(within(region).getByRole('status')).toHaveTextContent('أُنشئت «ملخص المساء». صارت مذنّبًا يدور في سمائك.');
+    expect(within(region).getByRole('status')).toHaveTextContent('أطلقنا «ملخص المساء» مذنّبًا يدور في سمائك.');
     expect(calls('routine.create')).toEqual([
       expect.objectContaining({ name: 'ملخص المساء', prompt: 'لخّص يومي', schedule: { kind: 'cron', expr: '0 9 * * *' } }),
     ]);
@@ -140,8 +141,8 @@ describe('routine.fired notices (AC10)', () => {
       }),
     );
     const notices = screen.getByRole('region', { name: 'تنبيهات المهام المجدولة' });
-    expect(notices).toHaveTextContent('ما اشتغلت.');
-    expect(notices).toHaveTextContent('وصلت حدها اليومي. الحد يتجدد منتصف الليل.');
+    expect(notices).toHaveTextContent('لم تعمل «');
+    expect(notices).toHaveTextContent(ar.routineFiredCap);
     expect(within(notices).queryByRole('button', { name: /^افتح/ })).toBeNull();
     await user.click(within(notices).getByRole('button', { name: `أخفِ تنبيه ${WEEKLY.name}` }));
     expect(screen.queryByRole('region', { name: 'تنبيهات المهام المجدولة' })).toBeNull();

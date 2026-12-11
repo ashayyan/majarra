@@ -16,6 +16,7 @@ export {
 } from './ipc.js';
 
 export {
+  AUDIT_APPENDED_CHANNEL,
   CLIPBOARD_WRITE_CHANNEL,
   IPC_CHANNEL_NAMES,
   IPC_PUSH_CHANNEL_NAMES,
@@ -237,14 +238,19 @@ export {
 export {
   AUDIT_CHANNELS,
   AUDIT_KINDS,
+  AUDIT_EXPORT_MAX,
   AUDIT_LIST_MAX,
   AUDIT_SUMMARY_MAX,
   auditEventSchema,
+  parseAuditAppendedPayload,
   auditRequestSchemas,
   auditResponseSchemas,
   type AuditChannel,
   type AuditEvent,
   type AuditKind,
+  type AuditAppendedParseResult,
+  type AuditExportResponse,
+  type AuditFilter,
   type AuditListResponse,
 } from './audit.js';
 
@@ -263,6 +269,7 @@ export {
   ROUTINE_RUN_STATUSES,
   ROUTINE_THREAD_MODES,
   ROUTINE_TRIGGERS,
+  SCHEDULE_PREVIEW_RUNS,
   SCHEDULE_TEXT_MAX,
   WORK_WEEKS,
   isTimeZone,
@@ -274,10 +281,13 @@ export {
   routineRequestSchemas,
   routineResponseSchemas,
   routineSchema,
+  scheduleDraftSchema,
   scheduleEchoSchema,
+  scheduleReadingSchema,
   scheduleSchema,
   timeZoneSchema,
   type ParseScheduleResponse,
+  type PreviewScheduleResponse,
   type Routine,
   type RoutineCatchUp,
   type RoutineChannel,
@@ -293,6 +303,7 @@ export {
   type RoutineThreadMode,
   type RoutineTrigger,
   type Schedule,
+  type ScheduleDraft,
   type ScheduleEcho,
   type WorkWeek,
 } from './routine.js';

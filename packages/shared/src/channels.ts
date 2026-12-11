@@ -42,6 +42,7 @@ export const IPC_CHANNEL_NAMES = Object.freeze([
   'room.update',
   'room.delete',
   'audit.list',
+  'audit.export',
   'routine.list',
   'routine.get',
   'routine.create',
@@ -49,6 +50,7 @@ export const IPC_CHANNEL_NAMES = Object.freeze([
   'routine.delete',
   'routine.runNow',
   'routine.parseSchedule',
+  'routine.previewSchedule',
 ] as const);
 
 export type IpcChannelName = (typeof IPC_CHANNEL_NAMES)[number];
@@ -87,12 +89,19 @@ export const USAGE_UPDATED_CHANNEL = 'usage.updated';
  */
 export const ROUTINE_FIRED_CHANNEL = 'routine.fired';
 
+/**
+ * Main pushes each audit log entry here as it is written (P4-F1), redacted like audit.list
+ * answers it, so the logbook shows actions as they happen. The preload exposes it as onAuditAppended.
+ */
+export const AUDIT_APPENDED_CHANNEL = 'audit.appended';
+
 /** Channels main pushes on. The renderer never invokes them. */
 export const IPC_PUSH_CHANNEL_NAMES = Object.freeze([
   RUN_EVENT_CHANNEL,
   THREAD_UPDATED_CHANNEL,
   USAGE_UPDATED_CHANNEL,
   ROUTINE_FIRED_CHANNEL,
+  AUDIT_APPENDED_CHANNEL,
 ] as const);
 
 export type IpcPushChannelName = (typeof IPC_PUSH_CHANNEL_NAMES)[number];

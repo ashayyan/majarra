@@ -10,6 +10,45 @@ export {
   type SessionClock,
 } from './engines/claude/claude-adapter.js';
 export { RECOVERY_BUDGET_CHARS, buildRecoveryPrompt } from './engines/recovery-prompt.js';
+export {
+  ACP_INIT_TIMEOUT_MS,
+  AcpEngine,
+  type AcpClientFs,
+  type AcpEngineOptions,
+  type AcpSessionStore,
+  type AcpStoredSession,
+} from './engines/acp/acp-engine.js';
+export {
+  ACP_AGENTS,
+  AcpAgentNotAllowedError,
+  AcpAgentRegistry,
+  acpLaunchCandidates,
+  findAcpAgent,
+  type AcpAgentNotAllowedCode,
+  type AcpAgentSpec,
+  type AcpLaunch,
+  type AcpPlatform,
+} from './engines/acp/agents.js';
+export { ACP_PROTOCOL_VERSION, acpFingerprint } from './engines/acp/acp-mapper.js';
+export type { AcpLogEntry } from './engines/acp/json-rpc.js';
+export { spawnSpecFor, type AcpCommand, type SpawnSpec } from './engines/acp/spawn-spec.js';
+export {
+  CODEX_CRASHED,
+  CODEX_INIT_TIMEOUT_MS,
+  CODEX_NOT_SIGNED_IN,
+  CodexEngine,
+  type CodexEngineOptions,
+} from './engines/codex/codex-engine.js';
+export {
+  MemoryCodexState,
+  type CodexPlanSnapshot,
+  type CodexRateWindow,
+  type CodexState,
+  type CodexStoredThread,
+} from './engines/codex/codex-state.js';
+export { codexFingerprint } from './engines/codex/codex-mapper.js';
+export type { CodexLogEntry } from './engines/codex/rpc.js';
+export { hasExited, killTree, waitForExit } from './engines/process-tree.js';
 export { buildClaudeArgs, type ClaudeArgsOptions } from './engines/claude/claude-args.js';
 export { CLAUDE_METRIC_EXPORT_INTERVAL_MS, claudeTelemetryEnv } from './engines/claude/claude-telemetry.js';
 export {
@@ -174,7 +213,7 @@ export {
   type RedactOptions,
   type Redactor,
 } from './secrets/redact.js';
-export { AuditLog, type AuditLogOptions, type AuditPage, type AuditRecord } from './audit/audit-log.js';
+export { AuditLog, type AuditListFilter, type AuditLogOptions, type AuditPage, type AuditRecord } from './audit/audit-log.js';
 export {
   SecretStore,
   SecretStoreError,
@@ -182,9 +221,10 @@ export {
   type SecretStoreErrorCode,
   type SecretStoreOptions,
 } from './secrets/secret-store.js';
-export { nextCronTime, nextRunAfter, type NextRunInput } from './routines/next-run.js';
+export { nextCronTime, nextRunAfter, upcomingRuns, type NextRunInput } from './routines/next-run.js';
 export {
   ScheduleParseError,
+  checkSchedule,
   describeSchedule,
   normalizeScheduleText,
   parseScheduleText,

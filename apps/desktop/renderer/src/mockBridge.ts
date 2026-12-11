@@ -1,5 +1,6 @@
 import {
   APPROVAL_LEVELS,
+  AUDIT_KINDS,
   AUDIT_LIST_MAX,
   BOT_AVATARS,
   BOT_NAME_MAX,
@@ -21,6 +22,7 @@ import {
   ROUTINE_NAME_MAX,
   ROUTINE_PROMPT_MAX,
   ROUTINE_THREAD_MODES,
+  SCHEDULE_PREVIEW_RUNS,
   SCHEDULE_TEXT_MAX,
   WORK_WEEKS,
   SECRET_LABEL_PATTERN,
@@ -44,7 +46,8 @@ import type { Locale } from './i18n/locales';
 import type { BotView, GalaxyView, RoomView } from './galaxy/model';
 import type { SampleUsage } from './usage/sampleUsage';
 import { routeRoomMessage } from './rooms/mentions';
-import { nextRuns } from './routines/schedule';
+import { describeSchedule, nextRuns, parseCron } from './mock/scheduleMirror';
+import { isIntervalMinutes, isTimeZone, systemTimeZone } from './routines/schedule';
 
 /** Sample data for tests and the plain Vite dev page. Mixed Arabic and English titles on purpose. */
 export const SAMPLE_THREADS: readonly ThreadSummary[] = Object.freeze([
@@ -372,6 +375,8 @@ export interface MockBridgeOptions {
   onboarding?: OnboardingState;
   /** Hold a channel's answer this long, in ms, to look at loading states on the dev page. */
   delayMs?: Partial<Record<BridgeChannel, number>>;
+  /** The clock routine.parseSchedule and routine.previewSchedule count next times from. Default Date.now. */
+  scheduleNow?: () => number;
   /** What usage.today answers (P1-B5). Default SAMPLE_USAGE_TODAY, the dev page's numbers. */
   usageToday?: MockUsageToday;
   /**
@@ -387,6 +392,8 @@ export interface MockBridgeOptions {
   rooms?: readonly RoomSummary[];
   /** Routines routine.list starts with (P5-B1). Default none; the dev page passes SAMPLE_ROUTINES. */
   routines?: readonly RoutineSummary[];
+  /** Audit entries the log starts with, oldest first (P4-F1 logbook). Ids are renumbered 1, 2, … */
+  audit?: readonly Omit<AuditEntry, 'id'>[];
 }
 
 export type MockMemoryFact = MemoryFact;
@@ -490,6 +497,13 @@ export interface MockBridge extends MajarraBridge {
   onRoutineFired(listener: (payload: unknown) => void): () => void;
   /** Push one raw routine.fired payload, as main would (no checks: tests send bad ones too). */
   emitRoutineFired(payload: unknown): void;
+  onAuditAppended(listener: (payload: unknown) => void): () => void;
+  /** Push one raw audit.appended payload (no checks: tests send bad ones too). */
+  emitAuditAppended(payload: unknown): void;
+  /** Append one entry to the log and push it on audit.appended, as main's AuditLog does (P4-F1). */
+  appendAudit(entry: Omit<AuditEntry, 'id' | 'at'> & { at?: string }): AuditEntry;
+  /** Every accepted audit.export, in order (P4-F1). The mock writes no file. */
+  readonly exports: readonly { from: number; through: number; kinds?: readonly AuditKind[]; botId?: string; count: number }[];
   /** Every thread.send call, in order. */
   readonly sent: readonly { threadId: string; text: string }[];
   /** Every approval.decide call that was accepted, in order. With reply 'manual' every call is. */
@@ -639,19 +653,31 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   }
 
   // Audit log (P4-B3): like main, secret and team changes are appended; audit.list only reads.
-  const auditLog: AuditEntry[] = [];
-  function audit(kind: AuditKind, summary: string, ids: { botId?: string; roomId?: string } = {}): void {
-    auditLog.push({
-      id: auditLog.length + 1,
-      at: now(),
-      kind,
-      threadId: null,
-      runId: null,
-      botId: ids.botId ?? null,
-      roomId: ids.roomId ?? null,
-      summary,
-    });
+  // P4-F1: each entry is pushed on audit.appended as it is written, like main's AuditLog.
+  const auditLog: AuditEntry[] = (options.audit ?? []).map((e, i) => ({ ...e, id: i + 1 }));
+  const auditListeners = new Set<(payload: unknown) => void>();
+  const exports: { from: number; through: number; kinds?: readonly AuditKind[]; botId?: string; count: number }[] = [];
+  function appendAudit(entry: Omit<AuditEntry, 'id' | 'at'> & { at?: string }): AuditEntry {
+    const stored: AuditEntry = { ...entry, id: (auditLog.at(-1)?.id ?? 0) + 1, at: entry.at ?? now() };
+    auditLog.push(stored);
+    for (const listener of [...auditListeners]) listener({ ...stored });
+    return stored;
   }
+  function audit(kind: AuditKind, summary: string, ids: { botId?: string; roomId?: string } = {}): void {
+    appendAudit({ kind, threadId: null, runId: null, botId: ids.botId ?? null, roomId: ids.roomId ?? null, summary });
+  }
+  /** The P4-F1 filters, checked like the shared schema: kinds (each once), one bot id. */
+  function auditFilter(p: Record<string, unknown>): { kinds?: AuditKind[]; botId?: string } | null {
+    const { kinds, botId } = p;
+    if (kinds !== undefined) {
+      if (!Array.isArray(kinds) || kinds.length === 0 || kinds.length > AUDIT_KINDS.length) return null;
+      if (!kinds.every((k) => AUDIT_KINDS.includes(k as AuditKind)) || new Set(kinds).size !== kinds.length) return null;
+    }
+    if (botId !== undefined && (typeof botId !== 'string' || botId === '' || botId.length > 128)) return null;
+    return { ...(kinds !== undefined && { kinds: kinds as AuditKind[] }), ...(botId !== undefined && { botId: botId as string }) };
+  }
+  const passes = (e: AuditEntry, f: { kinds?: readonly AuditKind[]; botId?: string }) =>
+    (f.kinds === undefined || f.kinds.includes(e.kind)) && (f.botId === undefined || e.botId === f.botId);
 
   function store(threadId: string, role: StoredRole, text: string, botId?: string): StoredMessage {
     const message = { id: crypto.randomUUID(), threadId, role, text, createdAt: now(), ...(botId ? { botId } : {}) };
@@ -701,6 +727,18 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
           const gate = waiting.get(runId);
           if (event.type === 'approval_request' && gate) gate.shown = true;
           emit({ threadId, event: { ...event, runId, seq: from + i }, ...(botId ? { botId } : {}) });
+          // P4-F1: like PolicyEngine, each tool call lands in the audit log as it starts.
+          if (event.type === 'tool_call') {
+            const target = toolTarget(event.input);
+            appendAudit({
+              kind: 'tool_call',
+              threadId,
+              runId,
+              botId: botId ?? threads.find((t) => t.id === threadId)?.botId ?? null,
+              roomId: null,
+              summary: target === null ? String(event.name) : `${String(event.name)}: ${target}`,
+            });
+          }
         },
         offsetMs + stepMs * (i + 1),
       );
@@ -891,6 +929,14 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   }
   const archivedRooms = new Set<string>();
   const liveRooms = () => rooms.filter((r) => !archivedRooms.has(r.id));
+
+  const scheduleNow = options.scheduleNow ?? Date.now;
+  /** parseSchedule's and previewSchedule's answer: the next times counted as main counts them. */
+  function scheduleReading(schedule: RoutineSchedule, echo: { ar: string; en: string }, timezone: unknown) {
+    const zone = typeof timezone === 'string' && isTimeZone(timezone) ? timezone : systemTimeZone();
+    const runs = nextRuns(schedule, zone, scheduleNow(), SCHEDULE_PREVIEW_RUNS);
+    return { schedule, echo, nextRuns: runs.map((at) => new Date(at).toISOString()) };
+  }
 
   /** The next run as main schedules it (the renderer's mirror of core's next-run rules). */
   function nextRunOfZone(schedule: RoutineSchedule, timezone: string): string | null {
@@ -1367,12 +1413,15 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         return { ok: true, data: { deleted: true, archived } };
       }
       case 'audit.list': {
-        // Same rules as the shared schema: limit 1..AUDIT_LIST_MAX, an optional positive integer cursor.
+        // Same rules as the shared schema: limit 1..AUDIT_LIST_MAX, an optional positive integer
+        // cursor, and P4-F1's optional kinds and bot.
         const p = payload as { limit?: unknown; before?: unknown } | null;
         const intIn = (v: unknown, max: number) => typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= max;
+        const filter = p && typeof p === 'object' ? auditFilter(p) : null;
         if (
           !p ||
-          !Object.keys(p).every((k) => k === 'limit' || k === 'before') ||
+          !filter ||
+          !Object.keys(p).every((k) => ['limit', 'before', 'kinds', 'botId'].includes(k)) ||
           !intIn(p.limit, AUDIT_LIST_MAX) ||
           (p.before !== undefined && !intIn(p.before, Number.MAX_SAFE_INTEGER))
         ) {
@@ -1380,8 +1429,29 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         }
         const limit = p.limit as number;
         const before = p.before as number | undefined;
-        const older = auditLog.filter((e) => before === undefined || e.id < before).reverse();
+        const older = auditLog.filter((e) => (before === undefined || e.id < before) && passes(e, filter)).reverse();
         return { ok: true, data: { events: older.slice(0, limit).map((e) => ({ ...e })), hasMore: older.length > limit } };
+      }
+      case 'audit.export': {
+        // P4-F1: main would show its save dialog and write the file; the mock only counts.
+        const p = payload as { from?: unknown; through?: unknown } | null;
+        const intIn = (v: unknown) => typeof v === 'number' && Number.isInteger(v) && v >= 1;
+        const filter = p && typeof p === 'object' ? auditFilter(p) : null;
+        if (
+          !p ||
+          !filter ||
+          !Object.keys(p).every((k) => ['from', 'through', 'kinds', 'botId'].includes(k)) ||
+          !intIn(p.from) ||
+          !intIn(p.through) ||
+          (p.from as number) > (p.through as number)
+        ) {
+          return badSecret(channel);
+        }
+        const from = p.from as number;
+        const through = p.through as number;
+        const count = auditLog.filter((e) => e.id >= from && e.id <= through && passes(e, filter)).length;
+        exports.push({ from, through, ...filter, count });
+        return { ok: true, data: { saved: true, count } };
       }
       case 'routine.list':
         if (!hasKeys(payload, [])) return badSecret(channel);
@@ -1506,7 +1576,41 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         const known = MOCK_SCHEDULES[p.text.trim().replace(/\s+/g, ' ').toLowerCase()] ?? mockParse(p.text, p.workWeek === 'mon_fri');
         if (known === 'OUT_OF_RANGE') return botError('SCHEDULE_OUT_OF_RANGE');
         if (!known) return botError('SCHEDULE_NOT_UNDERSTOOD');
-        return { ok: true, data: { schedule: { ...known.schedule }, echo: { ...known.echo } } };
+        return { ok: true, data: scheduleReading({ ...known.schedule }, { ...known.echo }, p.timezone) };
+      }
+      case 'routine.previewSchedule': {
+        const p = payload as Record<string, unknown> | null;
+        const draft = p && typeof p === 'object' ? (p.schedule as Record<string, unknown> | null) : null;
+        if (
+          !p ||
+          typeof p !== 'object' ||
+          !Object.keys(p).every((k) => k === 'schedule' || k === 'timezone') ||
+          (p.timezone !== undefined && typeof p.timezone !== 'string') ||
+          !draft ||
+          typeof draft !== 'object' ||
+          !(
+            (draft.kind === 'cron' && typeof draft.expr === 'string' && draft.expr.length <= 100) ||
+            (draft.kind === 'interval' && Number.isInteger(draft.minutes) && (draft.minutes as number) >= 0) ||
+            (draft.kind === 'once' && typeof draft.at === 'string' && Number.isFinite(Date.parse(draft.at)))
+          )
+        ) {
+          return badSecret(channel);
+        }
+        // As main's checkSchedule: a cron that doesn't read is not understood, an interval out of range is.
+        let schedule: RoutineSchedule;
+        if (draft.kind === 'cron') {
+          const expr = (draft.expr as string).trim().replace(/\s+/g, ' ');
+          if (!parseCron(expr)) return botError('SCHEDULE_NOT_UNDERSTOOD');
+          schedule = { kind: 'cron', expr };
+        } else if (draft.kind === 'interval') {
+          if (!isIntervalMinutes(draft.minutes as number)) return botError('SCHEDULE_OUT_OF_RANGE');
+          schedule = { kind: 'interval', minutes: draft.minutes as number };
+        } else {
+          schedule = { kind: 'once', at: draft.at as string };
+        }
+        const at = scheduleNow();
+        const echo = { ar: describeSchedule(schedule, 'ar', at), en: describeSchedule(schedule, 'en', at) };
+        return { ok: true, data: scheduleReading(schedule, echo, p.timezone) };
       }
     }
   };
@@ -1545,6 +1649,17 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
       };
     },
     emitRoutineFired,
+    onAuditAppended(listener: (payload: unknown) => void) {
+      auditListeners.add(listener);
+      return () => {
+        auditListeners.delete(listener);
+      };
+    },
+    emitAuditAppended(payload: unknown) {
+      for (const listener of [...auditListeners]) listener(payload);
+    },
+    appendAudit,
+    exports,
     renameThread(threadId: string, title: string) {
       const thread = threads.find((t) => t.id === threadId);
       if (thread) Object.assign(thread, { title });

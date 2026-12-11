@@ -14,7 +14,7 @@ import type { ActivityView, StepStatus, StepView } from '../chat/activity';
 import type { EngineErrorCode } from '../chat/chatState';
 import type { ToolKind } from '../chat/tools';
 import type { ShellLayout } from '../shell/useShellLayout';
-import { SaduBand, Suhail } from '../sprites';
+import { PixelIcon, SaduBand, Suhail } from '../sprites';
 import { StepNode, type NodeShape, type NodeTone } from './StepNode';
 import type { Speaker } from '../rooms/RoomSky';
 
@@ -321,9 +321,11 @@ interface BodyProps {
   /** Announce step changes (the panel is on screen). */
   speak: boolean;
   onStop: (threadId: string | null) => void;
+  /** P4-F1: the quiet way to the logbook, under the steps (every past step lives there). */
+  onOpenLogbook?: (() => void) | undefined;
 }
 
-function PanelBody({ snap, head, speak, onStop }: BodyProps) {
+function PanelBody({ snap, head, speak, onStop, onOpenLogbook }: BodyProps) {
   const t = useT();
   const locale = useLocale();
   const { view, threadId, hasHistory } = snap;
@@ -371,6 +373,7 @@ function PanelBody({ snap, head, speak, onStop }: BodyProps) {
           <SaduBand className="run-empty-sadu" scale={2} />
         </div>
       )}
+      {onOpenLogbook && <LogbookLink onOpen={onOpenLogbook} />}
       {/* Only once there is a run: an empty thread has nothing to announce (and Stop all shows no result). */}
       {speak && view && (
         <p role="status" aria-live="polite" className="sr-only">
@@ -378,6 +381,17 @@ function PanelBody({ snap, head, speak, onStop }: BodyProps) {
         </p>
       )}
     </>
+  );
+}
+
+/** P4-F1: the run panel shows one run; the logbook keeps every step of every run. */
+function LogbookLink({ onOpen }: { onOpen: () => void }) {
+  const t = useT();
+  return (
+    <button type="button" className="run-logbook" onClick={onOpen}>
+      <PixelIcon name="time" scale={2} />
+      {t('runPanelLogbook')}
+    </button>
   );
 }
 
@@ -417,20 +431,28 @@ interface RunPanelProps {
   layout: ShellLayout;
   /** "Stop this run": cancel the run of this thread (run.cancel). */
   onStop: (threadId: string | null) => void;
+  /** P4-F1: open the logbook. Without it (no app bridge) the panel has no logbook link. */
+  onOpenLogbook?: () => void;
 }
 
-export function RunPanel({ store, layout, onStop }: RunPanelProps) {
+export function RunPanel({ store, layout, onStop, onOpenLogbook }: RunPanelProps) {
   const snap = useSyncExternalStore(store.subscribe, store.get, store.get);
   const mode = useRunPanelMode(layout);
-  if (mode === 'drawer') return <RunDrawer snap={snap} onStop={onStop} />;
+  if (mode === 'drawer') return <RunDrawer snap={snap} onStop={onStop} onOpenLogbook={onOpenLogbook} />;
   // With no run yet there is nothing to show but a hint, so even a roomy window keeps the strip and
   // gives the chat (and its empty state) the width. The full panel opens with the first run.
-  if (mode === 'collapsible' || snap.view === null) return <FoldingPanel snap={snap} onStop={onStop} />;
+  if (mode === 'collapsible' || snap.view === null) return <FoldingPanel snap={snap} onStop={onStop} onOpenLogbook={onOpenLogbook} />;
   return (
     <SidePanel mode="side">
-      <PanelBody snap={snap} head="title" speak onStop={onStop} />
+      <PanelBody snap={snap} head="title" speak onStop={onStop} onOpenLogbook={onOpenLogbook} />
     </SidePanel>
   );
+}
+
+interface ModeProps {
+  snap: RunPanelSnapshot;
+  onStop: (threadId: string | null) => void;
+  onOpenLogbook?: (() => void) | undefined;
 }
 
 function SidePanel({ mode, open, children }: { mode: RunPanelMode; open?: boolean; children: ReactNode }) {
@@ -443,7 +465,7 @@ function SidePanel({ mode, open, children }: { mode: RunPanelMode; open?: boolea
 }
 
 /** 1024–1279: the panel folds to a strip with Suhail on it; a disclosure button opens it. */
-function FoldingPanel({ snap, onStop }: { snap: RunPanelSnapshot; onStop: (threadId: string | null) => void }) {
+function FoldingPanel({ snap, onStop, onOpenLogbook }: ModeProps) {
   const t = useT();
   const bodyId = useId();
   const [open, setOpen] = useState(false);
@@ -472,7 +494,7 @@ function FoldingPanel({ snap, onStop }: { snap: RunPanelSnapshot; onStop: (threa
         </div>
       )}
       <div id={bodyId} className="run-fold-body" hidden={!open}>
-        {open && <PanelBody snap={snap} head="none" speak onStop={onStop} />}
+        {open && <PanelBody snap={snap} head="none" speak onStop={onStop} onOpenLogbook={onOpenLogbook} />}
       </div>
     </SidePanel>
   );
@@ -481,7 +503,7 @@ function FoldingPanel({ snap, onStop }: { snap: RunPanelSnapshot; onStop: (threa
 const FOCUSABLE = 'button:not([disabled]), [href], input, textarea, select, [tabindex]:not([tabindex="-1"])';
 
 /** < 1024: a strip says where the run is; its button opens the whole panel as a modal drawer. */
-function RunDrawer({ snap, onStop }: { snap: RunPanelSnapshot; onStop: (threadId: string | null) => void }) {
+function RunDrawer({ snap, onStop, onOpenLogbook }: ModeProps) {
   const t = useT();
   // The run the drawer was opened for: another run or thread closes it.
   const [openFor, setOpenFor] = useState<string | null>(null);
@@ -573,7 +595,20 @@ function RunDrawer({ snap, onStop }: { snap: RunPanelSnapshot; onStop: (threadId
               </button>
             </div>
             <SidePanel mode="drawer">
-              <PanelBody snap={snap} head="state" speak onStop={onStop} />
+              <PanelBody
+                snap={snap}
+                head="state"
+                speak
+                onStop={onStop}
+                // The drawer closes first: the logbook takes the whole column.
+                onOpenLogbook={
+                  onOpenLogbook &&
+                  (() => {
+                    setOpenFor(null);
+                    onOpenLogbook();
+                  })
+                }
+              />
             </SidePanel>
           </div>
         </>

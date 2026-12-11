@@ -8,6 +8,7 @@ export const EXPECTED_BRIDGE_KEYS: readonly string[] = [
   'channels',
   'copyText',
   'invoke',
+  'onAuditAppended',
   'onRoutineFired',
   'onRunEvent',
   'onThreadUpdated',
@@ -55,6 +56,7 @@ export const EXPECTED_CHANNELS: readonly string[] = [
   'room.update',
   'room.delete',
   'audit.list',
+  'audit.export',
   'routine.list',
   'routine.get',
   'routine.create',
@@ -62,4 +64,5 @@ export const EXPECTED_CHANNELS: readonly string[] = [
   'routine.delete',
   'routine.runNow',
   'routine.parseSchedule',
+  'routine.previewSchedule',
 ];

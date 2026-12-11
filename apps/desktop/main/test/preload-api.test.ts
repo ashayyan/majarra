@@ -21,12 +21,13 @@ describe('createRendererApi', () => {
     expect(invoke).not.toHaveBeenCalled();
   });
 
-  it('exposes only invoke, onRunEvent, onThreadUpdated, onUsageUpdated, onRoutineFired, copyText and a frozen channel list', () => {
+  it('exposes only invoke, the five push listeners, copyText and a frozen channel list', () => {
     const api = createRendererApi(vi.fn(), noSubscribe);
     expect(Object.keys(api).sort()).toEqual([
       'channels',
       'copyText',
       'invoke',
+      'onAuditAppended',
       'onRoutineFired',
       'onRunEvent',
       'onThreadUpdated',
@@ -53,6 +54,24 @@ describe('onRoutineFired (P5-B1)', () => {
     // A throwing listener never breaks delivery.
     expect(() => handler?.({ routineId: 'r', status: 'running' })).not.toThrow();
     expect(listener).toHaveBeenCalledWith({ routineId: 'r', status: 'running' });
+  });
+});
+
+describe('onAuditAppended (P4-F1)', () => {
+  it('subscribes on audit.appended only and hands the listener just the payload', () => {
+    let handler: ((payload: unknown) => void) | undefined;
+    const subscribe = vi.fn((_channel: string, h: (payload: unknown) => void) => {
+      handler = h;
+      return () => undefined;
+    });
+    const api = createRendererApi(vi.fn(), subscribe);
+    const listener = vi.fn(() => {
+      throw new Error('renderer bug');
+    });
+    api.onAuditAppended(listener);
+    expect(subscribe).toHaveBeenCalledWith('audit.appended', expect.any(Function));
+    expect(() => handler?.({ id: 1, kind: 'tool_call' })).not.toThrow();
+    expect(listener).toHaveBeenCalledWith({ id: 1, kind: 'tool_call' });
   });
 });
 

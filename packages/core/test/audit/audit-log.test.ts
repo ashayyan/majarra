@@ -106,3 +106,60 @@ describe('Orchestrator audit events (P4-B3)', () => {
     expect(await run('slow')).toEqual([{ kind: 'run_stop', summary: 'cancelled' }]);
   });
 });
+
+describe('AuditLog filters, export window and live listener (P4-F1)', () => {
+  function seed(audit: AuditLog): void {
+    audit.record({ kind: 'tool_call', botId: 'b1', summary: 'Bash: ls' }); // 1
+    audit.record({ kind: 'approval_decision', botId: 'b1', summary: 'Bash: approved by user' }); // 2
+    audit.record({ kind: 'tool_call', botId: 'b2', summary: 'Read: a.md' }); // 3
+    audit.record({ kind: 'secret_put', summary: 'openai' }); // 4
+    audit.record({ kind: 'bot_change', botId: 'b1', summary: 'created: Rawi' }); // 5
+    audit.record({ kind: 'tool_call', botId: 'b1', summary: 'Bash: pwd' }); // 6
+  }
+
+  it('pages only the kinds and the bot asked for, still `limit` matching entries a page', () => {
+    const audit = new AuditLog({ db });
+    seed(audit);
+    const tools = audit.list({ limit: 2, kinds: ['tool_call'] });
+    expect(tools.events.map((e) => e.id)).toEqual([6, 3]);
+    expect(tools.hasMore).toBe(true);
+    expect(audit.list({ limit: 2, kinds: ['tool_call'], before: 3 })).toMatchObject({ events: [{ id: 1 }], hasMore: false });
+    expect(audit.list({ limit: 10, botId: 'b1' }).events.map((e) => e.id)).toEqual([6, 5, 2, 1]);
+    expect(audit.list({ limit: 10, botId: 'b1', kinds: ['tool_call', 'approval_decision'] }).events.map((e) => e.id)).toEqual([6, 2, 1]);
+    expect(audit.list({ limit: 10, botId: 'nobody' })).toEqual({ events: [], hasMore: false });
+    // A quote in a bot id is a value, not SQL.
+    expect(audit.list({ limit: 10, botId: "b1' OR 1=1 --" }).events).toEqual([]);
+  });
+
+  it('reads an export window, both ends included, newest first and capped', () => {
+    const audit = new AuditLog({ db });
+    seed(audit);
+    expect(audit.range({ from: 2, through: 5, max: 100 }).map((e) => e.id)).toEqual([5, 4, 3, 2]);
+    expect(audit.range({ from: 1, through: 6, max: 100, kinds: ['tool_call'], botId: 'b1' }).map((e) => e.id)).toEqual([6, 1]);
+    expect(audit.range({ from: 1, through: 6, max: 2 }).map((e) => e.id)).toEqual([6, 5]);
+  });
+
+  it('hands each stored entry, redacted, to onRecord; a throwing listener changes nothing', () => {
+    const seen: unknown[] = [];
+    const audit = new AuditLog({
+      db,
+      now: () => NOW,
+      redactor: createRedactor(() => [VAULT_VALUE]),
+      onRecord: (e) => seen.push(e),
+    });
+    audit.record({ kind: 'bot_change', botId: 'b1', summary: `created: ${VAULT_VALUE}` });
+    expect(seen).toEqual([
+      { id: 1, at: NOW.toISOString(), kind: 'bot_change', threadId: null, runId: null, botId: 'b1', roomId: null, summary: 'created: ‹secret:vault›' },
+    ]);
+    expect(seen[0]).toEqual(audit.list({ limit: 1 }).events[0]);
+
+    const loud = new AuditLog({
+      db,
+      onRecord: () => {
+        throw new Error('window gone');
+      },
+    });
+    expect(loud.record({ kind: 'secret_delete', summary: 'old' })).toBe(true);
+    expect(loud.list({ limit: 1 }).events[0]?.summary).toBe('old');
+  });
+});

@@ -46,7 +46,7 @@ describe('rooms in the rail', () => {
     await user.click(await within(dialog).findByRole('checkbox', { name: 'General' }));
     await user.click(within(dialog).getByRole('button', { name: 'أنشئ الغرفة' }));
     expect(await within(region).findByRole('button', { name: 'الفريق الصغير، غرفة: تعديل' })).toBeInTheDocument();
-    expect(within(region).getByRole('status')).toHaveTextContent('أُنشئت «الفريق الصغير». صارت كوكبة في سمائك.');
+    expect(within(region).getByRole('status')).toHaveTextContent('أضفنا «الفريق الصغير» كوكبةً جديدة في سمائك.');
     expect(calls('room.list').length).toBeGreaterThanOrEqual(2);
   });
 

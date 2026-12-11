@@ -1,6 +1,7 @@
 name: CI
 
 # P0-Q1: Windows CI for the pnpm workspace, rebuilt from trial T4 (docs/trials/T4.md).
+# Renderer smoke: the dev-page Playwright suite (apps/desktop/renderer/smoke) on Ubuntu Chromium.
 # P0-Q2: Electron launch smoke (e2e/) against the built main process on Windows and Ubuntu.
 # P0-Q3: RTL visual snapshots (e2e/tests/visual.spec.ts) run in the same e2e step, Windows only.
 # P1-Q2: FakeEngine harness. The shipped build is checked to strip the MAJARRA_FAKE_SCRIPT selector,
@@ -180,6 +181,43 @@ jobs:
           path: |
             e2e/playwright-report
             e2e/test-results
+          retention-days: 7
+
+  renderer-smoke:
+    name: ubuntu-latest renderer smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install (frozen lockfile)
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Chromium for Playwright
+        working-directory: apps/desktop/renderer
+        run: pnpm exec playwright install --with-deps chromium
+
+      # The browser smoke against the dev page (apps/desktop/renderer/smoke): every screen in
+      # ar/en, dark/light, 1280 and 360, keyboard only.
+      - name: Renderer smoke (Chromium)
+        working-directory: apps/desktop/renderer
+        run: pnpm smoke
+
+      - name: Upload Playwright results
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: renderer-smoke
+          path: apps/desktop/renderer/test-results
           retention-days: 7
 
   package:

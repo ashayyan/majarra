@@ -18,9 +18,10 @@ import { appCommands } from './palette/appCommands';
 import { createRunPanelStore, RunPanel } from './runpanel/RunPanel';
 import { MemoryPanel } from './memory/MemoryPanel';
 import { UsageScreen } from './usage/UsageScreen';
+import { LogbookScreen } from './logbook/LogbookScreen';
 
-/** What the main column shows: the conversation, or the usage screen over it (P1-F3). */
-type MainView = 'chat' | 'usage';
+/** What the main column shows: the conversation, or the usage screen (P1-F3) or logbook (P4-F1) over it. */
+type MainView = 'chat' | 'usage' | 'logbook';
 import { BotEditor, type BotEditorDone } from './bots/BotEditor';
 import { useBots } from './bots/useBots';
 import { RoomEditor, type RoomEditorDone } from './rooms/RoomEditor';
@@ -298,7 +299,9 @@ export function App({
   // P1-F3: the usage screen covers the chat without unmounting it, so a reply keeps streaming.
   const [view, setView] = useState<MainView>('chat');
   const openUsage = bridge ? () => setView('usage') : undefined;
-  // Back from the usage screen: the cursor goes to the message box once the chat shows again.
+  // P4-F1: the logbook (audit log) covers the chat the same way; from the palette or the run panel.
+  const openLogbook = bridge ? () => setView('logbook') : undefined;
+  // Back from the usage screen or logbook: the cursor goes to the message box once the chat shows again.
   const [usageClosed, setUsageClosed] = useState(0);
   const closeUsage = () => {
     setView('chat');
@@ -459,9 +462,12 @@ export function App({
         />
       </GalaxyRail>
 
-      {/* Esc cancels a run only while the thread is on screen; on the usage screen it goes back. */}
+      {/* Esc cancels a run only while the thread is on screen; on the usage screen or logbook it goes back. */}
       <main className="content" data-view={view} {...(view === 'chat' ? threadScope : {})}>
         {bridge && view === 'usage' && <UsageScreen bridge={bridge} today={today} onClose={closeUsage} />}
+        {bridge && view === 'logbook' && (
+          <LogbookScreen bridge={bridge} bots={liveBots} rooms={liveRooms} threads={threads} onClose={closeUsage} />
+        )}
         {bridge && <EngineGate bridge={bridge} />}
         {bridge ? (
           <ChatView
@@ -536,7 +542,7 @@ export function App({
 
       {/* Run panel / Activity view (UX-4): side panel, folding panel or drawer by window width. */}
       <div className="run-slot" data-slot="run-panel">
-        <RunPanel store={runPanel} layout={layout} onStop={onCancelRun} />
+        <RunPanel store={runPanel} layout={layout} onStop={onCancelRun} {...(openLogbook ? { onOpenLogbook: openLogbook } : {})} />
       </div>
 
       {paletteOpen && (
@@ -556,6 +562,7 @@ export function App({
             ...(bridge ? { openGalaxy } : {}),
             ...(openMemory ? { openMemory } : {}),
             ...(openUsage ? { openUsage } : {}),
+            ...(openLogbook ? { openLogbook } : {}),
             ...(bridge ? { showWelcome: onboarding.reopen } : {}),
             ...(liveBots ? { bots: { list: liveBots, newBot: () => openEditor(null), edit: openEditor, chat: chatWithBot } } : {}),
             ...(liveRooms && liveBots

@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { App } from '../src/App';
 import { THEME_KEY } from '../src/theme';
 import { createMockBridge, SAMPLE_THREADS } from '../src/mockBridge';
+import ar from '../src/i18n/ar.json';
 
 describe('App shell', () => {
   it('renders the Arabic shell landmarks', () => {
@@ -18,7 +19,7 @@ describe('App shell', () => {
   it('shows the empty state with one primary action', () => {
     render(<App />);
     const main = screen.getByRole('main');
-    expect(within(main).getByText('ما عندك بوتات بعد.')).toBeInTheDocument();
+    expect(within(main).getByText(ar.noBotsYet)).toBeInTheDocument();
     expect(within(main).getByRole('button', { name: 'أضف أول بوت' })).toBeInTheDocument();
   });
 
@@ -70,7 +71,7 @@ describe('App shell', () => {
 
   it('runs without the app bridge (plain Vite page)', () => {
     render(<App />);
-    expect(screen.getByText('المحادثات تظهر داخل التطبيق فقط.')).toBeInTheDocument();
+    expect(screen.getByText(ar.threadsUnavailable)).toBeInTheDocument();
   });
 });
 
@@ -79,8 +80,8 @@ describe('Add first bot without the app bridge (bots live in main)', () => {
     render(<App />);
     const btn = screen.getByRole('button', { name: 'أضف أول بوت' });
     expect(btn).toHaveAttribute('aria-disabled', 'true');
-    expect(btn).toHaveAccessibleDescription('تُضاف البوتات من داخل تطبيق مجرة.');
-    expect(screen.getByText('تُضاف البوتات من داخل تطبيق مجرة.')).toBeVisible();
+    expect(btn).toHaveAccessibleDescription(ar.botsNeedApp);
+    expect(screen.getByText(ar.botsNeedApp)).toBeVisible();
   });
 });
 
@@ -89,8 +90,8 @@ describe('App chat (P1-F1b)', () => {
     render(<App bridge={createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual' })} />);
     const main = screen.getByRole('main');
     // P2-F1: a new chat with nothing sent is the galaxy home, the composer under it.
-    expect(within(main).getByRole('heading', { level: 2 })).toHaveTextContent('سماك');
-    expect(within(main).getByRole('list', { name: 'سماك: أنت وبوتاتك وغرفك' })).toBeInTheDocument();
+    expect(within(main).getByRole('heading', { level: 2 })).toHaveTextContent(ar.galaxyHomeTitle);
+    expect(within(main).getByRole('list', { name: ar.galaxySkyLabel })).toBeInTheDocument();
     expect(within(main).getByRole('textbox', { name: 'رسالتك' })).toBeInTheDocument();
   });
 
@@ -103,7 +104,7 @@ describe('App chat (P1-F1b)', () => {
     const main = screen.getByRole('main');
     expect(within(main).getByRole('heading', { level: 2 })).toHaveTextContent('Fix CI on Windows runner');
     await user.click(within(main).getByRole('button', { name: 'محادثة جديدة' }));
-    expect(within(main).getByRole('heading', { level: 2 })).toHaveTextContent('سماك');
+    expect(within(main).getByRole('heading', { level: 2 })).toHaveTextContent(ar.galaxyHomeTitle);
     expect(screen.getByRole('button', { name: /Fix CI on Windows runner/ })).not.toHaveAttribute('aria-current');
   });
 

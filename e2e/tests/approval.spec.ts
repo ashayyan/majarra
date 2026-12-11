@@ -19,7 +19,7 @@ const DB_FILE_NAME = 'majarra.db';
 const AR = {
   promptLabel: 'رسالتك',
   done: 'وصل الرد.',
-  approvalTitle: 'البوت يستأذنك',
+  approvalTitle: 'يستأذنك البوت',
   threads: 'المحادثات',
   waiting: 'البوت ينتظر موافقتك.',
   send: 'أرسل',

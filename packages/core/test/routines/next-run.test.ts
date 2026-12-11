@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nextRunAfter } from '../../src/routines/next-run.js';
+import { nextRunAfter, upcomingRuns } from '../../src/routines/next-run.js';
 import { resolveWallTime, wallTimeOf } from '../../src/routines/zoned-time.js';
 
 /**
@@ -172,5 +172,23 @@ describe('interval and one-shot schedules (P5-B1)', () => {
   it('a cron that cannot parse has no next run', () => {
     const after = at('2026-12-11T00:00:00Z');
     expect(nextRunAfter(cron('nope'), { after, anchor: after, timezone: 'UTC' })).toBeNull();
+  });
+});
+
+describe('upcomingRuns (P5-F4: the editor\'s next times, from main)', () => {
+  const now = at('2026-12-11T05:00:00Z'); // Friday, 08:00 in Riyadh
+  const list = (schedule: Parameters<typeof upcomingRuns>[0], tz = 'Asia/Riyadh', count = 3) =>
+    upcomingRuns(schedule, { now, timezone: tz }, count).map((ms) => iso(ms));
+
+  it('follows nextRunAfter from now: cron in the zone, an interval from now, a one-shot once', () => {
+    expect(list(cron('0 19 * * 0-4'))).toEqual(['2026-12-13T16:00:00.000Z', '2026-12-14T16:00:00.000Z', '2026-12-15T16:00:00.000Z']);
+    expect(list(cron('0 19 * * 0-4'), 'UTC', 2)).toEqual(['2026-12-13T19:00:00.000Z', '2026-12-14T19:00:00.000Z']);
+    expect(list({ kind: 'interval', minutes: 30 })).toEqual(['2026-12-11T05:30:00.000Z', '2026-12-11T06:00:00.000Z', '2026-12-11T06:30:00.000Z']);
+    expect(list({ kind: 'once', at: '2026-12-12T07:00:00.000Z' })).toEqual(['2026-12-12T07:00:00.000Z']);
+  });
+
+  it('is empty for a one-shot already past and for no count', () => {
+    expect(list({ kind: 'once', at: '2026-12-01T07:00:00.000Z' })).toEqual([]);
+    expect(list(cron('0 9 * * *'), 'UTC', 0)).toEqual([]);
   });
 });

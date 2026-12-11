@@ -24,6 +24,8 @@ export interface AppCommandInput {
   openMemory?: () => void;
   /** Opens the usage screen (P1-F3); left out without the app bridge, which the screen reads. */
   openUsage?: () => void;
+  /** P4-F1: open the logbook (audit log). Left out without the app bridge, which it reads. */
+  openLogbook?: () => void;
   /** P5-F2: open the first-run welcome again, at step 1. Left out without the app bridge. */
   showWelcome?: () => void;
   /**
@@ -101,6 +103,17 @@ export function appCommands(input: AppCommandInput): PaletteCommand[] {
   }
   if (input.openUsage) {
     commands.push({ id: 'usage', group: 'actions', icon: 'usage', ...both('cmdUsage'), run: input.openUsage });
+  }
+  if (input.openLogbook) {
+    // Found as "Logbook" / «السجل», and by audit, history or activity in either language.
+    commands.push({
+      id: 'logbook',
+      group: 'actions',
+      icon: 'logbook',
+      label: translate(locale, 'cmdLogbook'),
+      alt: [translate(other, 'cmdLogbook'), translate(locale, 'cmdLogbookAlt'), translate(other, 'cmdLogbookAlt')],
+      run: input.openLogbook,
+    });
   }
 
   if (input.bots) {

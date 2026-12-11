@@ -12,7 +12,7 @@ describe('startupStrings (P1.5-F3 follow-up)', () => {
     expect(en.title).toBe('Majarra');
     expect(en.databaseFailed).toMatch(/database/i);
     expect(en.uiFailed).toMatch(/reinstall/i);
-    expect(ar.databaseFailed).toBe('تعذّر فتح قاعدة البيانات المحلية، لذا لن يعمل التطبيق الآن.');
+    expect(ar.databaseFailed).toBe('تعذّر فتح قاعدة البيانات المحلية، فلا يمكن تشغيل مجرة الآن.');
   });
 
   it('never ends a message with an exclamation mark (Suhail voice)', () => {

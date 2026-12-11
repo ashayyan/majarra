@@ -13,6 +13,7 @@ import {
   type IpcMainInvokeEvent,
 } from 'electron';
 import { mkdirSync } from 'node:fs';
+import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import {
   AuditLog,
@@ -43,7 +44,9 @@ import { createWindowOpenHandler } from './external-links.js';
 import { createE2eEngine, createE2ePaintDelay } from './fake-script.js';
 import { createDefaultHandlers } from './handlers.js';
 import { createStopAll, registerKillSwitch } from './kill-switch.js';
+import { createAuditSaver } from './audit-export.js';
 import {
+  createAuditAppendedSender,
   createRoutineFiredSender,
   createRunEventSender,
   createThreadUpdatedSender,
@@ -197,7 +200,14 @@ if (!app.requestSingleInstanceLock()) {
     // P0-B5: API keys under safeStorage; no channel reads a value back.
     secrets = new SecretStore({ db: store.db, cipher: createSafeStorageCipher() });
     // P4-B3: append-only audit log of tool calls, decisions, stops, secret and team changes.
-    const audit = new AuditLog({ db: store.db, redactor });
+    // P4-F1: each entry, once stored, is pushed on audit.appended for the logbook's live feed.
+    const audit = new AuditLog({
+      db: store.db,
+      redactor,
+      onRecord: createAuditAppendedSender(() => BrowserWindow.getAllWindows().map((w) => w.webContents), {
+        onDrop: (issues) => log({ event: 'audit-appended-dropped', issues }),
+      }),
+    });
     // P2-B6: a fresh database gets the starter team, named in the UI language. Once, ever.
     seedStarterTeam(store, locale.get(), log);
     // Shipped builds run the user's own Claude Code (P1-B6b); E2E builds keep the scripted
@@ -363,6 +373,16 @@ if (!app.requestSingleInstanceLock()) {
           rooms: store.rooms,
           // P4-B3: secret and team changes are audited; audit.list reads the log.
           audit,
+          // P4-F1: "Save a copy" of the logbook, through main's own save dialog.
+          saveAuditCopy: createAuditSaver({
+            showSaveDialog: (options) => {
+              const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
+              return win ? dialog.showSaveDialog(win, options) : dialog.showSaveDialog(options);
+            },
+            writeFile: (filePath, contents) => writeFile(filePath, contents, 'utf8'),
+            locale: () => uiLocale(locale),
+            defaultDir: () => app.getPath('documents'),
+          }),
           // P5-B1: routine CRUD, run now and one-sentence schedules; changes re-arm the scheduler.
           routines,
           scheduler,

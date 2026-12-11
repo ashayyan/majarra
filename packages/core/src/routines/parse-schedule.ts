@@ -1,7 +1,9 @@
 import {
   ROUTINE_INTERVAL_MAX_MINUTES,
   ROUTINE_INTERVAL_MIN_MINUTES,
+  scheduleSchema,
   type Schedule,
+  type ScheduleDraft,
   type ScheduleEcho,
   type WorkWeek,
 } from '@majarra/shared';
@@ -52,6 +54,19 @@ const notUnderstood = (): never => {
 const outOfRange = (): never => {
   throw new ScheduleParseError('SCHEDULE_OUT_OF_RANGE');
 };
+
+/**
+ * A schedule set directly (Advanced cron or interval, or a stored one) → the schedule as saved, or
+ * ScheduleParseError: SCHEDULE_NOT_UNDERSTOOD for a cron that does not read (or can never fire),
+ * SCHEDULE_OUT_OF_RANGE for an interval outside 5 minutes to 31 days. A cron's spacing is tidied.
+ * A one-shot already past is not refused here (a stored one may have run); saving one is.
+ */
+export function checkSchedule(draft: ScheduleDraft): Schedule {
+  const candidate = draft.kind === 'cron' ? { kind: 'cron' as const, expr: draft.expr.trim().replace(/\s+/g, ' ') } : draft;
+  const parsed = scheduleSchema.safeParse(candidate);
+  if (parsed.success) return parsed.data;
+  return draft.kind === 'interval' ? outOfRange() : notUnderstood();
+}
 
 /** Lower case, Western digits, no harakat or tatweel, one alef/ha/ya form, single spaces. */
 export function normalizeScheduleText(text: string): string {
@@ -382,11 +397,15 @@ function enList(items: readonly string[]): string {
   return `${items.slice(0, -1).join(', ')} and ${items.at(-1) ?? ''}`;
 }
 
-/** Arabic count + noun: 1 ساعة, 2 ساعتين, 3-10 ساعات, 11+ ساعة. */
+/**
+ * Arabic count + noun after كل (docs/ARABIC.md §4): 1 ساعة, 2 ساعتين, 3-10 ساعات, 11+ ساعة.
+ * The plural follows the last two digits, so 103 takes ساعات like 3.
+ */
 function arCount(n: number, one: string, dual: string, plural: string): string {
   if (n === 1) return one;
   if (n === 2) return dual;
-  if (n >= 3 && n <= 10) return `${n} ${plural}`;
+  const lastTwo = n % 100;
+  if (lastTwo >= 3 && lastTwo <= 10) return `${n} ${plural}`;
   return `${n} ${one}`;
 }
 

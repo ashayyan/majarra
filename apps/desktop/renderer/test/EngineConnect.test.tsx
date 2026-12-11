@@ -8,6 +8,7 @@ import { ENGINE_DETECT_STATES as SHARED_STATES, engineDetectSchema } from '../..
 import { I18nProvider, type Locale } from '../src/i18n';
 import { EngineConnect, type ConnectStatus } from '../src/engines/EngineConnect';
 import { ENGINES, ENGINE_DETECT_STATES, stubDetect, type EngineDetectState } from '../src/engines/detect';
+import ar from '../src/i18n/ar.json';
 
 const claude = ENGINES.claude;
 
@@ -54,7 +55,7 @@ describe('EngineConnect (P1-F4a)', () => {
     expect(link).toHaveAttribute('target', '_blank');
     expect(link).toHaveAttribute('rel', expect.stringContaining('noopener'));
     expect(claude.installUrl).toMatch(/^https:\/\//);
-    await user.click(screen.getByRole('button', { name: 'تحقّق مرة ثانية' }));
+    await user.click(screen.getByRole('button', { name: ar.engineRecheck }));
     expect(onRecheck).toHaveBeenCalledTimes(1);
   });
 
@@ -62,7 +63,7 @@ describe('EngineConnect (P1-F4a)', () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     const { user } = renderConnect(detected('signed_out', '2.1.0'));
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
-    expect(screen.getByText('مثبّت، لكنك ما سجّلت دخولك فيه بعد.')).toBeInTheDocument();
+    expect(screen.getByText(ar.engineSignedOut)).toBeInTheDocument();
     const steps = screen.getByRole('list');
     expect(within(steps).getAllByRole('listitem')).toHaveLength(3);
     const command = within(steps).getByText(claude.signInCommand);
@@ -70,8 +71,8 @@ describe('EngineConnect (P1-F4a)', () => {
     expect(command).toHaveAttribute('dir', 'ltr');
     await user.click(screen.getByRole('button', { name: 'انسخ الأمر' }));
     expect(writeText).toHaveBeenCalledWith(claude.signInCommand);
-    expect(await screen.findByRole('status')).toHaveTextContent('نسخت الأمر.');
-    expect(screen.getByText('مجرة ما تطلب كلمة مرورك ولا تحفظها.')).toBeInTheDocument();
+    expect(await screen.findByRole('status')).toHaveTextContent(ar.engineCopied);
+    expect(screen.getByText(ar.engineNoPassword)).toBeInTheDocument();
   });
 
   it('signed_out: says to copy by hand when the clipboard refuses', async () => {
@@ -79,12 +80,12 @@ describe('EngineConnect (P1-F4a)', () => {
     const { user } = renderConnect(detected('signed_out'));
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     await user.click(screen.getByRole('button', { name: 'انسخ الأمر' }));
-    expect(await screen.findByRole('status')).toHaveTextContent('ما قدرنا ننسخ. حدّد الأمر وانسخه بنفسك.');
+    expect(await screen.findByRole('status')).toHaveTextContent(ar.engineCopyFailed);
   });
 
   it('unsupported_version: warns, shows the installed version and the update command', () => {
     renderConnect(detected('unsupported_version', '0.9.3'));
-    expect(screen.getByText('نسختك قديمة وما تشتغل مع مجرة.')).toBeInTheDocument();
+    expect(screen.getByText(ar.engineOldVersion)).toBeInTheDocument();
     expect(screen.getByText('0.9.3')).toHaveAttribute('dir', 'ltr');
     expect(screen.getByText(claude.updateCommand)).toHaveAttribute('dir', 'ltr');
     expect(screen.getByRole('button', { name: 'انسخ الأمر' })).toBeInTheDocument();
@@ -110,8 +111,8 @@ describe('EngineConnect (P1-F4a)', () => {
 
   it('error: says the check failed and offers a retry', async () => {
     const { user, onRecheck } = renderConnect({ kind: 'error' });
-    expect(screen.getByRole('alert')).toHaveTextContent('ما قدرنا نتحقّق من البرنامج.');
-    await user.click(screen.getByRole('button', { name: 'تحقّق مرة ثانية' }));
+    expect(screen.getByRole('alert')).toHaveTextContent(ar.engineCheckFailed);
+    await user.click(screen.getByRole('button', { name: ar.engineRecheck }));
     expect(onRecheck).toHaveBeenCalledTimes(1);
   });
 

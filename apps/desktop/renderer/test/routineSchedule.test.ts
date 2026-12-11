@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { countWords, describeSchedule, formatWhen, nextRuns, parseCron, parseMinutes } from '../src/routines/schedule';
+import { countWords, formatWhen, parseMinutes } from '../src/routines/schedule';
+import { describeSchedule, nextRuns, parseCron } from '../src/mock/scheduleMirror';
 
 // P5-F4: the renderer's mirror of shared cron.ts and core next-run.ts, and the plain words.
 

@@ -5,7 +5,17 @@
  */
 import { fillTemplate, formatTokens } from '../galaxy/model';
 import { translate, type Locale } from '../i18n';
+import { pluralKey, type PluralKeys } from '../i18n/plural';
 import type { ReplyMeta } from './chatState';
+
+/** توكن واحد، توكنان، 5 توكنات، 15 توكنًا، 100 توكن (docs/ARABIC.md §4). */
+const TOKEN_FORMS: PluralKeys = {
+  one: 'chipTokenOne',
+  two: 'chipTokenTwo',
+  few: 'chipTokensFew',
+  many: 'chipTokensMany',
+  other: 'chipTokens',
+};
 
 export type ChipKind = 'tokens' | 'cost' | 'time';
 
@@ -49,7 +59,9 @@ export function formatLatency(ms: number, locale: Locale): string {
 export function replyChips(meta: ReplyMeta, locale: Locale): Chip[] {
   const chips: Chip[] = [];
   if (known(meta.tokens)) {
-    const template = translate(locale, meta.tokens === 1 ? 'chipTokenOne' : 'chipTokens');
+    // From 1000 the chip shows 1.2K: the noun then follows ألف/مليون, the `other` form.
+    const key = meta.tokens >= 1000 ? TOKEN_FORMS.other : pluralKey(locale, meta.tokens, TOKEN_FORMS);
+    const template = translate(locale, key);
     chips.push({ kind: 'tokens', text: fillTemplate(template, { n: formatTokens(meta.tokens) }), label: translate(locale, 'chipTokensLabel') });
   }
   if (known(meta.costUsd)) {

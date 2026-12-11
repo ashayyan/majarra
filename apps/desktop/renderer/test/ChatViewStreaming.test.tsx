@@ -6,6 +6,7 @@ import { ChatView } from '../src/chat/ChatView';
 import type { MajarraBridge, ThreadSummary } from '../src/bridge';
 import { createMockBridge, SAMPLE_THREADS, type MockBridge } from '../src/mockBridge';
 import { parseMarkdown } from '../src/messages/markdown';
+import ar from '../src/i18n/ar.json';
 
 const THREAD = SAMPLE_THREADS[0] as ThreadSummary;
 
@@ -39,7 +40,7 @@ describe('ChatView streaming (P1.5-F1)', () => {
         <ChatView bridge={bridge} threadId={THREAD.id} />
       </Profiler>,
     );
-    await screen.findByText('ما فيه رسائل بعد. اكتب أول رسالة تحت.');
+    await screen.findByText(ar.chatEmptyTitle);
     await sendPrompt();
     await waitFor(() => expect(bridge.sent).toHaveLength(1));
     await nextFrame();
@@ -58,7 +59,7 @@ describe('ChatView streaming (P1.5-F1)', () => {
   it('shows the end of a run at once, with every delta before it', async () => {
     const { bridge } = spiedBridge();
     render(<ChatView bridge={bridge} threadId={THREAD.id} />);
-    await screen.findByText('ما فيه رسائل بعد. اكتب أول رسالة تحت.');
+    await screen.findByText(ar.chatEmptyTitle);
     await sendPrompt();
     act(() => {
       emit(bridge, 'run-1', { type: 'text_delta', seq: 0, text: 'تم ' });
@@ -73,7 +74,7 @@ describe('ChatView streaming (P1.5-F1)', () => {
   it('reports the first painted text of a run once, and again for the next run', async () => {
     const { bridge, paints } = spiedBridge();
     render(<ChatView bridge={bridge} threadId={THREAD.id} />);
-    await screen.findByText('ما فيه رسائل بعد. اكتب أول رسالة تحت.');
+    await screen.findByText(ar.chatEmptyTitle);
     await sendPrompt();
 
     act(() => emit(bridge, 'run-1', { type: 'text_delta', seq: 0, text: 'أول' }));
@@ -97,7 +98,7 @@ describe('ChatView streaming (P1.5-F1)', () => {
   it('never reports a paint for a run with no text', async () => {
     const { bridge, paints } = spiedBridge();
     render(<ChatView bridge={bridge} threadId={THREAD.id} />);
-    await screen.findByText('ما فيه رسائل بعد. اكتب أول رسالة تحت.');
+    await screen.findByText(ar.chatEmptyTitle);
     await sendPrompt();
     act(() => {
       emit(bridge, 'run-1', { type: 'text_delta', seq: 0, text: '' });
@@ -114,7 +115,7 @@ describe('ChatView streaming (P1.5-F1)', () => {
   it('renders a long streamed reply the same as the finished message', async () => {
     const { bridge } = spiedBridge();
     render(<ChatView bridge={bridge} threadId={THREAD.id} />);
-    await screen.findByText('ما فيه رسائل بعد. اكتب أول رسالة تحت.');
+    await screen.findByText(ar.chatEmptyTitle);
     await sendPrompt();
     const text = Array.from({ length: 30 }, (_, i) =>
       i % 3 === 0 ? `## قسم ${i}\nفقرة **${i}** مع Visual Studio.` : i % 3 === 1 ? `- بند ${i}\n- item ${i}` : `\`\`\`ts\nconst x${i} = 1;\n\nlet y;\n\`\`\``,

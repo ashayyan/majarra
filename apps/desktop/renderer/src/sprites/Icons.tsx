@@ -51,6 +51,13 @@ const ICONS = {
   edit: fromRows(['.....##', '....###', '...###.', '..###..', '.###...', '##.....', '###....'], { '#': 'var(--icon-ink)' }),
   resume: fromRows(['..#....', '.##....', '#######', '.##...#', '..#...#', '......#', '..#####'], { '#': 'var(--icon-ink)' }),
   crown: fromRows(['g..g..g', 'gg.g.gg', 'ggggggg', 'gGgGgGg', 'ggggggg'], { g: 'var(--art-gold)', G: 'var(--art-gold-lo)' }),
+  // P4-F1 logbook kinds. An approval gate (two posts, a gold bar), a stop block, a key, a ringed
+  // planet (a bot), three joined stars (a room).
+  gate: fromRows(['#.....#', '#.....#', '#ggggg#', '#.....#', '#ggggg#', '#.....#', '#.....#'], INK),
+  halt: fromRows(['.......', '.#####.', '.#ggg#.', '.#ggg#.', '.#ggg#.', '.#####.', '.......'], INK),
+  key: fromRows(['.###...', '#g..#..', '#...#..', '.###...', '..#....', '..##...', '..#g...'], INK),
+  planet: fromRows(['.......', '..###..', '.#####.', 'ggggggg', '.#####.', '..###..', '.......'], INK),
+  stars: fromRows(['g......', '.#.....', '..#..g.', '...##..', '...#...', '...#...', '...g...'], INK),
 } as const;
 
 export type IconName = keyof typeof ICONS;
@@ -71,6 +78,11 @@ const SIZE: Record<IconName, number> = {
   edit: 7,
   resume: 7,
   crown: 7,
+  gate: 7,
+  halt: 7,
+  key: 7,
+  planet: 7,
+  stars: 7,
 };
 
 export function PixelIcon({ name, scale = 2, className }: { name: IconName; scale?: number; className?: string }) {

@@ -74,7 +74,7 @@ describe('@mention autocomplete (combobox + listbox)', () => {
 
   it('filters Arabic names in the Arabic UI and Enter inserts without sending', async () => {
     const { user, bridge } = renderRoom({ locale: 'ar' });
-    await screen.findByText(/الرسالة اللي ما فيها @اسم تروح/);
+    await screen.findByText(/الرسالة الخالية من @اسم تذهب/);
     const input = box('ar');
     await user.click(input);
     await user.keyboard('@الب');
@@ -198,10 +198,10 @@ describe('room notices', () => {
       locale: 'ar',
       mock: { fail: { 'thread.send': { code: 'BOT_BUDGET_REACHED', budget: { botId: RESEARCHER.id, capUsd: 1, spentUsd: 1.2 } } } },
     });
-    await screen.findByText(/الرسالة اللي ما فيها @اسم تروح/);
+    await screen.findByText(/الرسالة الخالية من @اسم تذهب/);
     await user.click(box('ar'));
     await user.keyboard('مرحبا{Enter}');
-    expect(await screen.findByText(/«الباحث» وصل حد اليوم \(\$1\.00\)، فما أرسلت رسالتك لأحد في الغرفة/)).toBeInTheDocument();
+    expect(await screen.findByText(/بلغ «الباحث» حده اليومي \(\$1\.00\)، فلم نرسل رسالتك إلى أحد في الغرفة/)).toBeInTheDocument();
   });
 
   it('a mid-run budget stop ends that member only; the next still answers', async () => {

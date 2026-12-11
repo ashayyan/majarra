@@ -5,12 +5,13 @@ import { ChatView } from '../src/chat/ChatView';
 import { listPendingApprovals } from '../src/chat/api';
 import type { MajarraBridge, ThreadSummary } from '../src/bridge';
 import { createMockBridge, SAMPLE_THREADS, type MockBridge } from '../src/mockBridge';
+import ar from '../src/i18n/ar.json';
 
 // P1-F2c: pending approval cards come back after a thread switch or reload, and the two #35
 // MINORs (card anchor when its run left no reply; focus after a failed decision).
 
 const THREAD = SAMPLE_THREADS[0] as ThreadSummary;
-const CARD = { name: 'البوت يستأذنك' };
+const CARD = { name: ar.approvalTitle };
 const STEP_MS = 5;
 
 const settle = (ms = STEP_MS * 10) => act(() => new Promise<void>((r) => setTimeout(r, ms)));
@@ -157,7 +158,7 @@ describe('#35 MINORs', () => {
     const deny = within(screen.getByRole('region', CARD)).getByRole('button', { name: 'ارفض' });
     await user.click(deny);
     act(() => box.focus());
-    expect(await screen.findByRole('alert')).toHaveTextContent('ما وصل قرارك. حاول مرة ثانية.');
+    expect(await screen.findByRole('alert')).toHaveTextContent(ar.approvalSendFailed);
     expect(box).toHaveFocus();
     expect(within(screen.getByRole('region', CARD)).getByRole('button', { name: 'ارفض' })).not.toHaveAttribute(
       'aria-disabled',

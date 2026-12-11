@@ -7,6 +7,7 @@ import type { BotView, RoomView } from '../src/galaxy/model';
 import { App } from '../src/App';
 import { createMockBridge, SAMPLE_BOTS, SAMPLE_THREADS } from '../src/mockBridge';
 import type { MajarraBridge } from '../src/bridge';
+import ar from '../src/i18n/ar.json';
 
 const BOTS: BotView[] = [
   { id: 'b1', name: 'General', color: 'sky', state: 'idle' },
@@ -33,7 +34,7 @@ function renderHome(locale: Locale = 'ar', props: Partial<GalaxyHomeProps> = {})
 }
 
 const sky = (locale: Locale = 'ar') =>
-  screen.getByRole('list', { name: locale === 'ar' ? 'سماك: أنت وبوتاتك وغرفك' : 'Your sky: you, your bots and your rooms' });
+  screen.getByRole('list', { name: locale === 'ar' ? ar.galaxySkyLabel : 'Your sky: you, your bots and your rooms' });
 
 afterEach(() => {
   vi.useRealTimers();
@@ -48,11 +49,11 @@ describe('P2-F1 galaxy home', () => {
     expect(names).toEqual([
       MEMORY_AR,
       'General، ساكن',
-      'الباحث، يشتغل',
+      'الباحث، يعمل',
       'Computer operator، ينتظرك',
-      'فريق البداية، غرفة فيها الباحث وComputer operator',
+      'فريق البداية، غرفة تضم الباحث وComputer operator',
     ]);
-    expect(screen.getByRole('button', { name: 'الباحث، يشتغل' })).toHaveAttribute('aria-haspopup', 'menu');
+    expect(screen.getByRole('button', { name: 'الباحث، يعمل' })).toHaveAttribute('aria-haspopup', 'menu');
   });
 
   it('says in Suhail’s voice who waits for you and who works', () => {
@@ -81,7 +82,7 @@ describe('P2-F1 galaxy home', () => {
     await user.keyboard('{ArrowLeft}');
     expect(screen.getByRole('button', { name: 'General، ساكن' })).toHaveFocus();
     await user.keyboard('{ArrowDown}');
-    expect(screen.getByRole('button', { name: 'الباحث، يشتغل' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'الباحث، يعمل' })).toHaveFocus();
     await user.keyboard('{ArrowRight}');
     expect(screen.getByRole('button', { name: 'General، ساكن' })).toHaveFocus();
     await user.keyboard('{End}');

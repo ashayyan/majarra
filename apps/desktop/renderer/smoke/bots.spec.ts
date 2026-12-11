@@ -134,7 +134,7 @@ test('Arabic, keyboard only: create, name taken, edit, delete', async ({ page })
   await page.keyboard.press('Enter');
   await expect(dialog).toHaveCount(0);
   await expect(region.getByRole('button', { name: /^المترجم، / })).toBeVisible();
-  await expect(region.getByRole('status')).toHaveText('أُنشئ «المترجم». صار كوكبًا في سمائك.');
+  await expect(region.getByRole('status')).toHaveText('أضفنا «المترجم» كوكبًا جديدًا في سمائك.');
   await expect(region.getByText('4 من 8')).toBeVisible();
   expect((await stub(page)).bots.at(-1)).toMatchObject({ name: 'المترجم', avatar: 'ember' });
 
@@ -143,14 +143,14 @@ test('Arabic, keyboard only: create, name taken, edit, delete', async ({ page })
   await page.keyboard.type('general');
   await page.keyboard.press('Enter');
   const again = page.getByRole('dialog', { name: 'سمِّ كوكبًا جديدًا' });
-  await expect(again.getByText('عندك بوت اسمه «general». اختر اسمًا آخر.')).toBeVisible();
+  await expect(again.getByText('لديك بوت اسمه «general». اختر اسمًا آخر.')).toBeVisible();
   await expect(again.getByRole('textbox', { name: 'الاسم' })).toBeFocused();
   await expect(again.getByRole('textbox', { name: 'الاسم' })).toHaveAttribute('aria-invalid', 'true');
   await page.keyboard.press('Escape');
   await expect(again).toHaveCount(0);
 
   // Edit from the palette: rename and pick Just do it, which warns.
-  await palette(page, 'تعديل المترجم');
+  await palette(page, 'عدّل المترجم');
   const edit = page.getByRole('dialog', { name: 'تعديل المترجم' });
   await expect(edit).toBeVisible();
   await page.keyboard.press('Control+A');
@@ -172,14 +172,14 @@ test('Arabic, keyboard only: create, name taken, edit, delete', async ({ page })
   await del.getByRole('button', { name: 'احذف البوت' }).focus();
   await page.keyboard.press('Enter');
   const question = del.getByRole('group', { name: 'حذف «المترجم الفوري»؟' });
-  await expect(question).toContainText('إن كانت له محادثات فهي تبقى في قائمتك');
+  await expect(question).toContainText('إن كانت له محادثات فستبقى في قائمتك');
   await expect(question).toContainText('ويخرج من كل غرفة هو فيها');
   await expect(question.getByRole('button', { name: 'أبقِه' })).toBeFocused();
   await page.keyboard.press('Tab');
   await page.keyboard.press('Enter');
   await expect(del).toHaveCount(0);
   await expect(region.getByRole('button', { name: /^المترجم الفوري، / })).toHaveCount(0);
-  await expect(region.getByRole('status')).toHaveText('حُذف «المترجم الفوري» من سمائك.');
+  await expect(region.getByRole('status')).toHaveText('حذفنا «المترجم الفوري» من سمائك.');
   await expect(region.getByRole('button', { name: 'بوت جديد' })).toBeFocused();
 });
 

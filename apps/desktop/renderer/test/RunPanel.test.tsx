@@ -15,6 +15,7 @@ import { activityView } from '../src/chat/activity';
 import { createRunPanelStore, RunPanel } from '../src/runpanel/RunPanel';
 import { I18nProvider, type Locale } from '../src/i18n';
 import { createMockBridge, SAMPLE_THREADS, type MockBridge } from '../src/mockBridge';
+import ar from '../src/i18n/ar.json';
 
 const THREAD = SAMPLE_THREADS[0] as ThreadSummary;
 
@@ -202,11 +203,11 @@ function renderSnapshot(state: ChatState, locale: Locale) {
 describe('UX-4 run panel: status in words, both languages', () => {
   it.each([
     ['en', null, ['Thinking', 'Done', 'Waiting for you'], 'Running'],
-    ['ar', null, ['يفكّر', 'خلص', 'ينتظرك'], 'شغّال'],
+    ['ar', null, ['يفكّر', ar.toolDone, 'ينتظرك'], ar.runStateLive],
     ['en', 'approved', ['Allowed', 'Finished'], 'Finished'],
-    ['ar', 'approved', ['سمحت به', 'خلص التشغيل'], 'خلص التشغيل'],
+    ['ar', 'approved', ['سمحت به', ar.runFinished], ar.runFinished],
     ['en', 'denied', ['Denied'], 'Finished'],
-    ['ar', 'denied', ['رفضته'], 'خلص التشغيل'],
+    ['ar', 'denied', ['رفضته'], ar.runFinished],
   ] as const)('%s, decision %s', (locale, decision, words, state) => {
     renderSnapshot(scripted(decision), locale);
     const label = locale === 'en' ? 'Run activity' : 'نشاط التشغيل';
@@ -232,7 +233,7 @@ describe('UX-4 run panel: status in words, both languages', () => {
     const aside = screen.getByRole('complementary', { name: 'نشاط التشغيل' });
     // No run yet: folded to the strip even on a roomy window; opening it shows Suhail's line.
     fireEvent.click(within(aside).getByRole('button', { expanded: false }));
-    expect(aside).toHaveTextContent('ما فيه تشغيل بعد في هذه المحادثة');
+    expect(aside).toHaveTextContent('لا تشغيل بعد في هذه المحادثة');
   });
 });
 
@@ -300,13 +301,15 @@ describe('UX-4 run panel: responsive', () => {
     expect(close).toHaveFocus();
     expect(within(dialog).getByRole('complementary', { name: 'Run activity' })).toBeInTheDocument();
 
-    // Tab cycles inside the drawer: close → stop → close.
+    // Tab cycles inside the drawer: close → stop → the logbook link (P4-F1) → close.
     await user.tab();
     expect(within(dialog).getByRole('button', { name: 'Stop this run' })).toHaveFocus();
+    await user.tab();
+    expect(within(dialog).getByRole('button', { name: 'Every past step is in the logbook' })).toHaveFocus();
     await user.tab();
     expect(close).toHaveFocus();
     await user.tab({ shift: true });
-    expect(within(dialog).getByRole('button', { name: 'Stop this run' })).toHaveFocus();
+    expect(within(dialog).getByRole('button', { name: 'Every past step is in the logbook' })).toHaveFocus();
 
     fireEvent.keyDown(document.activeElement as Element, { key: 'Escape', code: 'Escape' });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();

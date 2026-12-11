@@ -135,18 +135,18 @@ test('Arabic, keyboard only: open from the Sun, add, edit, see the earlier versi
 
   // Add: Tab to the box, type, Enter.
   await page.keyboard.press('Tab');
-  await expect(dialog.getByRole('textbox', { name: 'شي تبيني أتذكره' })).toBeFocused();
+  await expect(dialog.getByRole('textbox', { name: 'ما تريد أن نتذكّره' })).toBeFocused();
   await page.keyboard.type('يشرب القهوة بدون سكر');
   await page.keyboard.press('Enter');
   await expect(facts(page, 'المحفوظ')).toHaveCount(3);
   await expect(facts(page, 'المحفوظ').first()).toContainText('يشرب القهوة بدون سكر');
-  await expect(dialog.getByRole('status')).toHaveText('حفظتها.');
+  await expect(dialog.getByRole('status')).toHaveText('حفظناها.');
 
   // Edit the new fact: its Edit button, new wording, Enter.
   const first = facts(page, 'المحفوظ').first();
   await first.getByRole('button', { name: 'عدّل' }).focus();
   await page.keyboard.press('Enter');
-  const box = dialog.getByRole('textbox', { name: 'عدّل هذي الذكرى' });
+  const box = dialog.getByRole('textbox', { name: 'تعديل هذه الذكرى' });
   await expect(box).toBeFocused();
   await box.fill('يشرب القهوة بسكر خفيف');
   await page.keyboard.press('Enter');
@@ -163,13 +163,13 @@ test('Arabic, keyboard only: open from the Sun, add, edit, see the earlier versi
   // Forget: the question says every earlier version goes and there is no undo; Keep it has focus.
   await facts(page, 'المحفوظ').first().getByRole('button', { name: 'انسَها' }).focus();
   await page.keyboard.press('Enter');
-  const question = dialog.getByRole('group', { name: 'أنساها للأبد؟' });
-  await expect(question).toContainText('بحذفها هي وكل نسخها السابقة، وما فيه تراجع.');
-  await expect(question.getByRole('button', { name: 'خلّها' })).toBeFocused();
+  const question = dialog.getByRole('group', { name: 'ننساها نهائيًا؟' });
+  await expect(question).toContainText('سنحذفها مع كل نسخها السابقة، ولا يمكن التراجع.');
+  await expect(question.getByRole('button', { name: 'أبقِها' })).toBeFocused();
   await page.keyboard.press('Tab');
   await page.keyboard.press('Enter');
   await expect(facts(page, 'المحفوظ')).toHaveCount(2);
-  await expect(dialog.getByRole('status')).toHaveText('نسيتها، هي وكل نسخها السابقة.');
+  await expect(dialog.getByRole('status')).toHaveText('نسيناها مع كل نسخها السابقة.');
   const left = await stored(page);
   expect(left.map((f) => f.text)).not.toContain('يشرب القهوة بدون سكر');
   expect(left.map((f) => f.text)).not.toContain('يشرب القهوة بسكر خفيف');

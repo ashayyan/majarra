@@ -91,7 +91,7 @@ test('1280: a 2,000-message thread opens at its end with few rows mounted, and p
   const atEnd = await log.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
   expect(atEnd).toBeLessThan(48);
   expect(await rowCount(page)).toBeLessThanOrEqual(60);
-  await expect(page.getByRole('button', { name: 'إلى آخر رسالة' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'انتقل إلى آخر رسالة' })).toHaveCount(0);
 
   // Scroll to the top of the first page: the page before comes in front, rows stay bounded.
   for (let i = 0; i < 3; i++) {
@@ -104,7 +104,7 @@ test('1280: a 2,000-message thread opens at its end with few rows mounted, and p
   expect(await rowCount(page)).toBeLessThanOrEqual(60);
 
   // Scrolled up: jump to latest brings the end back and follows again.
-  const jump = page.getByRole('button', { name: 'إلى آخر رسالة' });
+  const jump = page.getByRole('button', { name: 'انتقل إلى آخر رسالة' });
   await expect(jump).toBeVisible();
   await jump.click();
   await expect(jump).toHaveCount(0);
