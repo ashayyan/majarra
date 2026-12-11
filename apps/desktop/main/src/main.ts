@@ -29,8 +29,10 @@ import {
   Orchestrator,
   SecretStore,
   UsageLedger,
+  createAcpBotEngine,
   createRedactor,
   detectInstalledClaude,
+  EngineRouter,
   resolveClaudeCommand,
   startMcpBridge,
   startOtlpReceiver,
@@ -281,14 +283,28 @@ if (!app.requestSingleInstanceLock()) {
     const orchestrator = new Orchestrator({
       db: store.db,
       threads: store.threads,
+      // D26: each turn runs on its bot's engine. Claude is the default; Copilot (ACP) is built on
+      // the first turn that needs it, from the CLI the person installed (never downloaded here).
       engine: __MAJARRA_E2E__
         ? createE2eEngine(process.env, log)
-        : createClaudeEngine({
-            resolve: () => resolveClaudeCommand(systemResolveDeps()),
-            // Without the bridge Claude still runs, just with no MCP servers at all.
-            mcpConfig: bridge?.mcpConfig() ?? '{"mcpServers":{}}',
-            cwd: workDir,
-            ...(otlp !== null && { telemetry: otlp }),
+        : new EngineRouter({
+            defaultEngine: 'claude',
+            engines: {
+              claude: createClaudeEngine({
+                resolve: () => resolveClaudeCommand(systemResolveDeps()),
+                // Without the bridge Claude still runs, just with no MCP servers at all.
+                mcpConfig: bridge?.mcpConfig() ?? '{"mcpServers":{}}',
+                cwd: workDir,
+                ...(otlp !== null && { telemetry: otlp }),
+              }),
+              // Majarra's own MCP tools are not passed to ACP agents yet (Phase 6 connections).
+              copilot: () =>
+                createAcpBotEngine('copilot', {
+                  resolveDeps: systemResolveDeps(),
+                  cwd: workDir,
+                  log: (entry) => log({ ...entry, event: `acp-${entry.event}`, engine: 'copilot' }),
+                }),
+            },
           }),
       onEvent: createRunEventSender(windows, {
         onDrop: (issues) => log({ event: 'run-event-dropped', issues }),

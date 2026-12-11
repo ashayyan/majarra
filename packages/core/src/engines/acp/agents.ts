@@ -12,9 +12,9 @@ import type { AcpCommand } from './spawn-spec.js';
  * Order follows research A.4: Copilot first (clearest terms), then Google, then the rest.
  *
  * Rules:
- * - `termsChecked` is false for every agent: an agent can be enabled only once a terms row in
- *   docs/RESEARCH.md says its vendor lets a third-party app drive it (D24). Flip it in the same
- *   change that adds that row.
+ * - `termsChecked` stays false until a terms row in docs/RESEARCH.md says the vendor lets a
+ *   third-party app drive it (D24); flip it in the same change that adds that row. Checked so
+ *   far: GitHub Copilot CLI (2026-12-11).
  * - Nothing is enabled by default.
  * - Sign-in stays inside each agent (AC5): Majarra never reads, stores or passes vendor tokens.
  *   It can only trigger an auth method the agent itself advertises (`AcpEngine.authenticate`).
@@ -103,7 +103,13 @@ export const ACP_AGENTS: readonly AcpAgentSpec[] = [
     // `--stdio` (the default transport) and `--port`; we keep the registry's args.
     launch: npmCli('copilot', '@github/copilot@1.0.124', ['--acp']),
     auth: { how: `${AGENT_AUTH} (GitHub sign-in in the \`copilot\` CLI, the person's Copilot plan)`, verified: false },
-    ...UNCHECKED,
+    // Terms row: docs/RESEARCH.md "GitHub Copilot CLI" (2026-12-11). GitHub's SDK auth docs name
+    // desktop apps where the person signs in with GitHub; automation is described with tokens
+    // only, so routines stay off until that is checked.
+    termsChecked: true,
+    termsCheckedOn: '2026-12-11',
+    allowUnattended: false,
+    allowedModels: null,
   },
   {
     id: 'gemini',

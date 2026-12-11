@@ -17,6 +17,7 @@ const REASON: Readonly<Record<string, MessageKey>> = {
   ROOM_EMPTY: 'routineFiredRoomEmpty',
   TARGET_NOT_FOUND: 'routineFiredTargetGone',
   NOT_FOUND: 'routineFiredTargetGone',
+  ENGINE_NOT_UNATTENDED: 'routineFiredEngine',
 };
 
 /** The notice's sentence ("{name}" is the routine's own name) and whether something went wrong. */

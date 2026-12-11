@@ -30,6 +30,16 @@ export {
   type AcpPlatform,
 } from './engines/acp/agents.js';
 export { ACP_PROTOCOL_VERSION, acpFingerprint } from './engines/acp/acp-mapper.js';
+export { createAcpBotEngine, resolveAcpLaunch, type AcpBotEngineOptions } from './engines/acp/bot-engine.js';
+export { EngineRouter, type EngineRouterOptions, type EngineSource } from './engines/engine-router.js';
+export {
+  ACP_BOT_ENGINES,
+  checkEngineUse,
+  enginePolicy,
+  modelAllowed,
+  type EnginePolicy,
+  type EngineUseRefusal,
+} from './engines/engine-policy.js';
 export type { AcpLogEntry } from './engines/acp/json-rpc.js';
 export { spawnSpecFor, type AcpCommand, type SpawnSpec } from './engines/acp/spawn-spec.js';
 export {

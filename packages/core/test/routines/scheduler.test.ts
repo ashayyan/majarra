@@ -364,3 +364,32 @@ describe('wake lock and audit (P5-B1)', () => {
     expect(orch.sent).toEqual([]);
   });
 });
+
+describe('engine policy for routines (P3-B9)', () => {
+  it('a scheduled routine refuses a bot whose engine may not run unattended; Run now still runs it', async () => {
+    const copilot = bots.create({ name: 'Copilot', avatar: 'rose', engine: 'copilot' }).id;
+    const r = routines.create({ name: 'Nightly', botId: copilot, prompt: 'x', schedule: daily9 });
+    const s = start();
+    clock.advance(HOUR);
+    await settle();
+    expect(orch.sent).toEqual([]);
+    expect(fired.at(-1)).toMatchObject({ status: 'refused', code: 'ENGINE_NOT_UNATTENDED' });
+    expect(routines.get(r.id)?.lastStatus).toBe('refused');
+
+    s.runNow(r.id);
+    expect(orch.sent).toHaveLength(1);
+    orch.finish();
+    await settle();
+  });
+
+  it('a room routine is refused when any live member is on such an engine', async () => {
+    const copilot = bots.create({ name: 'Copilot', avatar: 'rose', engine: 'copilot' }).id;
+    const room = rooms.create({ name: 'Team', memberIds: [botId, copilot] });
+    routines.create({ name: 'Room nightly', roomId: room.id, prompt: 'x', schedule: daily9 });
+    start();
+    clock.advance(HOUR);
+    await settle();
+    expect(orch.sent).toEqual([]);
+    expect(fired.at(-1)).toMatchObject({ status: 'refused', code: 'ENGINE_NOT_UNATTENDED' });
+  });
+});

@@ -3,11 +3,13 @@ import { createPortal } from 'react-dom';
 import {
   APPROVAL_LEVELS,
   BOT_AVATARS,
+  BOT_ENGINE_CHOICES,
   BOT_NAME_MAX,
   BOT_ROLE_PROMPT_MAX,
   MAX_BOTS,
   type ApprovalLevel,
   type BotAvatar,
+  type BotEngineChoice,
   type BotSummary,
   type MajarraBridge,
 } from '../bridge';
@@ -23,8 +25,9 @@ import {
   createPayload,
   draftFor,
   draftProblems,
-  MODEL_CHOICES,
+  modelChoicesFor,
   patchFor,
+  withEngine,
   type BotDraft,
   type DraftProblem,
   type ModelChoice,
@@ -38,6 +41,9 @@ export const PLANET_NAME: Readonly<Record<BotAvatar, MessageKey>> = {
   gold: 'planetGold',
   ember: 'planetEmber',
 };
+
+/** Product names: the same in every language. */
+const ENGINE_NAME: Readonly<Record<BotEngineChoice, string>> = { claude: 'Claude Code', copilot: 'GitHub Copilot' };
 
 const MODEL_LABEL: Readonly<Record<ModelChoice, MessageKey>> = {
   default: 'modelDefault',
@@ -166,6 +172,10 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat }: Bot
 
   const set = <K extends keyof BotDraft>(key: K, value: BotDraft[K]) => {
     setDraft((d) => ({ ...d, [key]: value }));
+    setNote(null);
+  };
+  const setEngine = (engine: BotEngineChoice) => {
+    setDraft((d) => withEngine(d, engine));
     setNote(null);
   };
 
@@ -448,11 +458,30 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat }: Bot
               </div>
             </div>
 
+            {/* D26: the coding tool on this PC that runs the bot's turns. */}
+            <fieldset className="bot-field bot-choices">
+              <legend className="field-label">{t('botEngineLabel')}</legend>
+              <p className="field-hint">{t('botEngineHint')}</p>
+              <div className="chip-row">
+                {BOT_ENGINE_CHOICES.map((engine) => (
+                  <Choice
+                    key={engine}
+                    name={`${ids.title}-engine`}
+                    checked={draft.engine === engine}
+                    onChange={() => setEngine(engine)}
+                    lang="en"
+                  >
+                    {ENGINE_NAME[engine]}
+                  </Choice>
+                ))}
+              </div>
+            </fieldset>
+
             <fieldset className="bot-field bot-choices">
               <legend className="field-label">{t('botModelLabel')}</legend>
-              <p className="field-hint">{t('botModelHint')}</p>
+              <p className="field-hint">{t(draft.engine === 'copilot' ? 'botModelHintCopilot' : 'botModelHint')}</p>
               <div className="chip-row">
-                {MODEL_CHOICES.map((choice) => (
+                {modelChoicesFor(draft.engine).map((choice) => (
                   <Choice
                     key={choice}
                     name={`${ids.title}-model`}
@@ -460,7 +489,7 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat }: Bot
                     onChange={() => set('model', choice)}
                     lang={choice === 'default' || choice === 'other' ? undefined : 'en'}
                   >
-                    {t(MODEL_LABEL[choice])}
+                    {t(choice === 'default' && draft.engine === 'copilot' ? 'modelDefaultCopilot' : MODEL_LABEL[choice])}
                   </Choice>
                 ))}
               </div>
