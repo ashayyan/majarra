@@ -1,0 +1,303 @@
+import { describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { App } from '../src/App';
+import type { BridgeChannel, ConnectionView, MajarraBridge } from '../src/bridge';
+import { connect, isConnectionUrl, listConnections, readConnection, revokeAllConnections, revokeConnection } from '../src/connections/api';
+import { ConnectionsScreen, defaultName } from '../src/connections/ConnectionsScreen';
+import { I18nProvider, type Locale } from '../src/i18n';
+import { createMockBridge, SAMPLE_THREADS, type MockBridge } from '../src/mockBridge';
+
+// P6-F1: the connected apps screen, its reader and its styles.
+const NOTION: ConnectionView = {
+  id: 'c-1',
+  name: 'Notion',
+  serverUrl: 'https://mcp.notion.example/mcp',
+  status: 'connected',
+  scope: 'read',
+  expiresAt: null,
+  connectedAt: '2026-12-11T10:00:00.000Z',
+};
+const LINEAR: ConnectionView = { ...NOTION, id: 'c-2', name: 'Linear', serverUrl: 'https://mcp.linear.example/sse', status: 'needs_sign_in' };
+const TOKEN = 'mcp-access-SEEDED-9f8e7d';
+
+type Answer = unknown | Promise<unknown>;
+
+/** The catalogue below the list (P11-F3), empty and fresh, so these tests see only the list. */
+const QUIET_CATALOGUE: Partial<Record<BridgeChannel, () => unknown>> = {
+  'catalogue.search': () => ({ ok: true, data: { entries: [], total: 0, status: { count: 0, syncedAt: new Date().toISOString(), fullAt: null } } }),
+};
+
+/** A bridge that answers each channel from `answers`, recording every call. */
+function fakeBridge(answers: Partial<Record<BridgeChannel, (payload: unknown) => Answer>>) {
+  const calls: [BridgeChannel, unknown][] = [];
+  const bridge: MajarraBridge = {
+    channels: [],
+    invoke: vi.fn(async (channel: BridgeChannel, payload: unknown) => {
+      calls.push([channel, payload]);
+      const answer = answers[channel] ?? QUIET_CATALOGUE[channel];
+      return answer ? answer(payload) : { ok: false, error: { code: 'NOT_HANDLED' } };
+    }) as MajarraBridge['invoke'],
+    onRunEvent: () => () => undefined,
+  } as unknown as MajarraBridge;
+  return { bridge, calls };
+}
+
+const ok = (data: unknown) => ({ ok: true, data });
+const fail = (code: string) => ({ ok: false, error: { code, message: 'x' } });
+
+function renderScreen(bridge: MajarraBridge, locale: Locale = 'en', onClose = vi.fn()) {
+  const utils = render(
+    <I18nProvider locale={locale}>
+      <main>
+        <ConnectionsScreen bridge={bridge} onClose={onClose} />
+      </main>
+    </I18nProvider>,
+  );
+  return { ...utils, onClose };
+}
+
+const rows = () => [...document.querySelectorAll<HTMLElement>('[data-connection]')];
+
+describe('P6-F1 connections reader', () => {
+  it('accepts https and loopback http, and nothing with a user, a fragment or another scheme', () => {
+    for (const u of ['https://mcp.notion.com/mcp', 'http://127.0.0.1:3000/mcp', 'http://localhost:8080', 'http://[::1]:9/x']) {
+      expect(isConnectionUrl(u), u).toBe(true);
+    }
+    for (const u of ['', 'http://mcp.example.com', 'https://user:pw@mcp.example.com', 'https://a.example/#x', 'ftp://a.example', 'notion', `https://a.example/${'x'.repeat(2000)}`]) {
+      expect(isConnectionUrl(u), u).toBe(false);
+    }
+  });
+
+  it('copies only the known fields, so a token from main never reaches renderer state', () => {
+    const view = readConnection({ ...NOTION, accessToken: TOKEN, refreshToken: TOKEN, clientSecret: TOKEN });
+    expect(view).toEqual(NOTION);
+    expect(Object.keys(view ?? {}).sort()).toEqual(['connectedAt', 'expiresAt', 'id', 'name', 'scope', 'serverUrl', 'status']);
+    expect(JSON.stringify(view)).not.toContain(TOKEN);
+    expect(readConnection({ ...NOTION, status: 'maybe' })).toBeNull();
+    expect(readConnection({ ...NOTION, serverUrl: 'http://evil.example' })).toBeNull();
+    expect(readConnection({ ...NOTION, name: '' })).toBeNull();
+  });
+
+  it('never throws: a failed call, a refusal and an off-shape answer each come back as a code', async () => {
+    const thrown = { channels: [], invoke: () => Promise.reject(new Error('gone')) } as unknown as MajarraBridge;
+    expect(await listConnections(thrown)).toEqual({ ok: false, code: 'UNAVAILABLE' });
+    const { bridge, calls } = fakeBridge({
+      'connection.list': () => ok({ connections: [NOTION, { nope: true }] }),
+      'connection.connect': () => fail('CONNECT_DENIED'),
+      'connection.revoke': () => ok({ revoked: false }),
+      'connection.revokeAll': () => ok({ revoked: 2 }),
+    });
+    expect(await listConnections(bridge)).toEqual({ ok: false, code: 'BAD_RESPONSE' });
+    expect(await connect(bridge, NOTION.serverUrl, '  Notion  ')).toEqual({ ok: false, code: 'CONNECT_DENIED' });
+    expect(calls.at(-1)).toEqual(['connection.connect', { serverUrl: NOTION.serverUrl, name: 'Notion' }]);
+    expect(await revokeConnection(bridge, 'c-1')).toEqual({ ok: false, code: 'NOT_FOUND' });
+    expect(await revokeAllConnections(bridge)).toEqual({ ok: true, value: 2 });
+  });
+
+  it('names a connection after its host when the person gives no name', () => {
+    expect(defaultName('https://mcp.notion.com/mcp')).toBe('mcp.notion.com');
+    expect(defaultName('http://127.0.0.1:3000/mcp')).toBe('127.0.0.1:3000');
+    expect(defaultName('nope')).toBe('');
+  });
+});
+
+describe('P6-F1 connections screen', () => {
+  for (const locale of ['en', 'ar'] as const) {
+    it(`${locale}: lists each app with its name, address and state, and says when there are none`, async () => {
+      const { bridge } = fakeBridge({ 'connection.list': () => ok({ connections: [NOTION, LINEAR] }) });
+      renderScreen(bridge, locale);
+      await waitFor(() => expect(rows()).toHaveLength(2));
+      const [first, second] = rows();
+      expect(first?.querySelector('bdi')).toHaveTextContent('Notion');
+      expect(first?.querySelector('.connection-url')).toHaveAttribute('dir', 'ltr');
+      expect(first?.querySelector('.connection-tag')).toHaveTextContent(locale === 'en' ? 'Connected' : 'متصل');
+      expect(second?.dataset.status).toBe('needs_sign_in');
+      expect(second?.querySelector('.connection-tag')).toHaveTextContent(locale === 'en' ? 'Needs sign-in' : 'يحتاج تسجيل دخول');
+      // Only an ended sign-in offers to sign in again.
+      const again = locale === 'en' ? 'Sign in again' : 'سجّل الدخول مجددًا';
+      expect(within(first as HTMLElement).queryByRole('button', { name: again })).toBeNull();
+      expect(within(second as HTMLElement).getByRole('button', { name: again })).toBeInTheDocument();
+    });
+  }
+
+  it('shows the empty state, and a retry when the list fails', async () => {
+    const empty = fakeBridge({ 'connection.list': () => ok({ connections: [] }) });
+    const view = renderScreen(empty.bridge);
+    expect(await screen.findByText(/No apps connected yet/)).toBeInTheDocument();
+    view.unmount();
+
+    let calls = 0;
+    const flaky = fakeBridge({ 'connection.list': () => (++calls === 1 ? fail('INTERNAL') : ok({ connections: [NOTION] })) });
+    renderScreen(flaky.bridge);
+    expect(await screen.findByRole('alert')).toHaveTextContent("We couldn't load your connected apps");
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(rows()).toHaveLength(1));
+  });
+
+  it('says plainly when the device has no encryption for saved sign-ins', async () => {
+    const { bridge } = fakeBridge({ 'connection.list': () => fail('SECRET_STORE_UNAVAILABLE') });
+    renderScreen(bridge);
+    expect(await screen.findByRole('alert')).toHaveTextContent('This device has no encryption for saved sign-ins');
+  });
+
+  it('connects in the browser: waits, then adds the app, with its host as the name when none is given', async () => {
+    let finish: (value: unknown) => void = () => undefined;
+    const { bridge, calls } = fakeBridge({
+      'connection.list': () => ok({ connections: [] }),
+      'connection.connect': (p) =>
+        new Promise((resolve) => {
+          const { serverUrl, name } = p as { serverUrl: string; name: string };
+          finish = () => resolve(ok({ ...NOTION, serverUrl, name }));
+        }),
+    });
+    renderScreen(bridge);
+    await screen.findByText(/No apps connected yet/);
+    await userEvent.type(screen.getByLabelText("App's server address"), 'https://mcp.notion.example/mcp');
+    await userEvent.click(screen.getByRole('button', { name: 'Connect' }));
+    expect(calls.at(-1)).toEqual(['connection.connect', { serverUrl: 'https://mcp.notion.example/mcp', name: 'mcp.notion.example' }]);
+    expect(screen.getByRole('status')).toHaveTextContent('Finish signing in in your browser');
+    expect(screen.getByRole('button', { name: 'Waiting for your browser' })).toBeDisabled();
+    finish(undefined);
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    expect(screen.getByRole('status')).toHaveTextContent('Connected to mcp.notion.example.');
+    expect(screen.getByLabelText("App's server address")).toHaveValue('');
+  });
+
+  it('refuses an address that is not https before asking main, and shows main’s refusals in words', async () => {
+    const { bridge, calls } = fakeBridge({
+      'connection.list': () => ok({ connections: [] }),
+      'connection.connect': () => fail('CONNECT_UNSUPPORTED'),
+    });
+    renderScreen(bridge);
+    await screen.findByText(/No apps connected yet/);
+    const address = screen.getByLabelText("App's server address");
+    await userEvent.type(address, 'http://mcp.example.com');
+    await userEvent.click(screen.getByRole('button', { name: 'Connect' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('it has to start with https://');
+    expect(address).toHaveAttribute('aria-invalid', 'true');
+    expect(calls.some(([c]) => c === 'connection.connect')).toBe(false);
+
+    await userEvent.clear(address);
+    await userEvent.type(address, 'https://mcp.example.com');
+    await userEvent.type(screen.getByLabelText('Name (optional)'), 'Example');
+    await userEvent.click(screen.getByRole('button', { name: 'Connect' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent("doesn't offer a sign-in Majarra can use");
+    expect(calls.at(-1)).toEqual(['connection.connect', { serverUrl: 'https://mcp.example.com', name: 'Example' }]);
+  });
+
+  it('signs in again from a row whose sign-in ended, keeping its name', async () => {
+    const { bridge, calls } = fakeBridge({
+      'connection.list': () => ok({ connections: [LINEAR] }),
+      'connection.connect': () => ok({ ...LINEAR, status: 'connected' }),
+    });
+    renderScreen(bridge);
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in again' }));
+    expect(calls.at(-1)).toEqual(['connection.connect', { serverUrl: LINEAR.serverUrl, name: 'Linear' }]);
+    await waitFor(() => expect(rows()[0]?.dataset.status).toBe('connected'));
+  });
+
+  it('removes one app after a second press, and all of them the same way; Esc steps back first', async () => {
+    const mock: MockBridge = createMockBridge();
+    const bridge = { ...mock, invoke: vi.fn(mock.invoke) } as MockBridge;
+    for (const [url, name] of [
+      ['https://a.example/mcp', 'Alpha'],
+      ['https://b.example/mcp', 'Beta'],
+      ['https://c.example/mcp', 'Gamma'],
+    ] as const) {
+      await bridge.invoke('connection.connect', { serverUrl: url, name });
+    }
+    const { onClose } = renderScreen(bridge);
+    await waitFor(() => expect(rows()).toHaveLength(3));
+
+    const alpha = rows()[0] as HTMLElement;
+    await userEvent.click(within(alpha).getByRole('button', { name: 'Remove' }));
+    // Esc takes back the first press, and does not close the screen.
+    await userEvent.keyboard('{Escape}');
+    expect(onClose).not.toHaveBeenCalled();
+    expect(within(alpha).queryByRole('button', { name: 'Remove Alpha' })).toBeNull();
+    await userEvent.click(within(alpha).getByRole('button', { name: 'Remove' }));
+    await userEvent.click(within(alpha).getByRole('button', { name: 'Remove Alpha' }));
+    await waitFor(() => expect(rows()).toHaveLength(2));
+    expect(screen.getByRole('status')).toHaveTextContent('Removed the sign-in for Alpha.');
+    expect(mock.connections.map((c) => c.name)).toEqual(['Beta', 'Gamma']);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Remove all' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Remove all 2' }));
+    await waitFor(() => expect(rows()).toHaveLength(0));
+    expect(mock.connections).toHaveLength(0);
+    expect(screen.getByText(/No apps connected yet/)).toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it('keeps no token anywhere on screen even when main sends one', async () => {
+    const { bridge } = fakeBridge({
+      'connection.list': () => ok({ connections: [{ ...NOTION, accessToken: TOKEN }] }),
+    });
+    renderScreen(bridge);
+    // The extra field makes no difference to what is drawn: the row is read field by field.
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    expect(document.body.innerHTML).not.toContain(TOKEN);
+  });
+});
+
+describe('P6-F1 connected apps in the shell', () => {
+  function Shell({ start, bridge }: { start: Locale; bridge: MockBridge }) {
+    const [locale, setLocale] = useState<Locale>(start);
+    return (
+      <I18nProvider locale={locale} onLocaleChange={setLocale}>
+        <App bridge={bridge} />
+      </I18nProvider>
+    );
+  }
+
+  for (const [locale, query] of [
+    ['en', 'connectors'],
+    ['en', 'mcp'],
+    ['ar', 'التطبيقات المتصلة'],
+    ['ar', 'connected apps'],
+  ] as const) {
+    it(`${locale}: the palette finds connected apps by "${query}" and opens them; Esc goes back to the chat`, async () => {
+      const bridge = createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual' });
+      const user = userEvent.setup();
+      render(<Shell start={locale} bridge={bridge} />);
+      await within(screen.getByRole('navigation')).findByRole('button', { name: /^General/ });
+      fireEvent.keyDown(document.body, { key: 'k', code: 'KeyK', ctrlKey: true });
+      await user.type(screen.getByRole('combobox'), query);
+      expect(screen.getAllByRole('option')[0]).toHaveTextContent(locale === 'en' ? 'Open connected apps' : 'افتح التطبيقات المتصلة');
+      await user.keyboard('{Enter}');
+      const title = await screen.findByRole('heading', { level: 2, name: locale === 'en' ? 'Connected apps' : 'التطبيقات المتصلة' });
+      await waitFor(() => expect(title).toHaveFocus());
+      expect(document.querySelector('.shell')).toHaveAttribute('data-view', 'connections');
+      fireEvent.keyDown(title, { key: 'Escape' });
+      await waitFor(() => expect(document.querySelector('.shell')).toHaveAttribute('data-view', 'chat'));
+    });
+  }
+});
+
+describe('P6-F1 connections styles (BRAND.md §3-§8)', () => {
+  const read = (path: string) => readFileSync(join(process.cwd(), path), 'utf8');
+  const css = read('src/styles/connections.css').replace(/\/\*[\s\S]*?\*\//g, '');
+
+  it('is loaded by the app', () => {
+    expect(read('src/main.tsx')).toContain("import './styles/connections.css'");
+  });
+
+  it('uses logical sides only, and colours only through the tokens', () => {
+    expect(css).not.toMatch(
+      /\b(margin|padding|border)-(left|right)\b|(^|[\s;{])(left|right)\s*:|text-align:\s*(left|right)|float:\s*(left|right)/m,
+    );
+    expect(css).not.toMatch(/#[0-9a-f]{3,8}\b/i);
+    expect(css).not.toMatch(/\b(rgb|hsl)a?\(/);
+  });
+
+  it('does not move, and shows focus in gold', () => {
+    expect(css).not.toMatch(/animation:|transition:/);
+    expect(css).toMatch(/\.connections-input:focus-visible\s*\{\s*outline:\s*var\(--focus-width\) solid var\(--gold\)/);
+  });
+});

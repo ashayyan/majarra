@@ -30,6 +30,9 @@ import {
   JobBusyError,
   type Job,
   type JobRunner,
+  ConnectionStoreError,
+  McpError,
+  type ConnectionInfo,
 } from '@majarra/core';
 import {
   auditEventSchema,
@@ -61,12 +64,19 @@ import {
   type PendingApproval,
   type UsageDay,
   type UsageRun,
+  type UsageToday,
+  connectionViewSchema,
+  type ConnectionView,
+  catalogueEntryViewSchema,
+  type CatalogueEntryView,
 } from '@majarra/shared';
 import {
   BotRuleError,
   BudgetReachedError,
   CapReachedError,
   BusyError,
+  CatalogueRuleError,
+  ConnectionRuleError,
   JobRuleError,
   NotFoundError,
   NotImplementedError,
@@ -84,6 +94,8 @@ export {
   BudgetReachedError,
   BusyError,
   CapReachedError,
+  CatalogueRuleError,
+  ConnectionRuleError,
   JobRuleError,
   NotFoundError,
   NotImplementedError,
@@ -168,6 +180,10 @@ export interface HandlerContext {
   scheduleClock?: { now: () => Date; timeZone: () => string };
   /** Goal mode (P11-F1). Without it, job.* answer NOT_IMPLEMENTED. */
   jobs?: JobsForIpc;
+  /** Connector sign-ins (P6-B2). Without it, connection.* answer NOT_IMPLEMENTED. */
+  connections?: ConnectionsForIpc;
+  /** The connector catalogue (P11-B3). Without it, catalogue.* answer NOT_IMPLEMENTED. */
+  catalogue?: CatalogueForIpc;
 }
 
 /**
@@ -235,11 +251,25 @@ function usageHandlers(
   }
   return {
     'usage.today': async () => {
-      const { tokens, costUsd, backgroundCostUsd, capUsd } = usage.today();
-      return usageTodaySchema.parse({ tokens, costUsd, backgroundCostUsd, capUsd });
+      return usageTodaySchema.parse(pickUsageToday(usage.today()));
     },
     'usage.runs': async ({ threadId }) => ({ runs: usage.runs(threadId).flatMap((r) => safeUsageRun(r)) }),
     'usage.daily': async ({ days }) => ({ days: usage.daily(days).flatMap((d) => safeUsageDay(d)) }),
+  };
+}
+
+/** Today's totals, field by field (P3-B11 adds how far the cost can be trusted and plan units). */
+export function pickUsageToday(t: UsageToday): UsageToday {
+  return {
+    tokens: t.tokens,
+    costUsd: t.costUsd,
+    backgroundCostUsd: t.backgroundCostUsd,
+    capUsd: t.capUsd,
+    ...(t.costEstimated !== undefined && { costEstimated: t.costEstimated }),
+    ...(t.uncostedRuns !== undefined && { uncostedRuns: t.uncostedRuns }),
+    ...(t.planUnits !== undefined && {
+      planUnits: t.planUnits.map((u) => ({ engine: u.engine, unit: u.unit, amount: u.amount })),
+    }),
   };
 }
 
@@ -262,6 +292,8 @@ function safeUsageRun(r: UsageRun): UsageRun[] {
     costSource: r.costSource,
     otelCostUsd: r.otelCostUsd,
     reconciliation: r.reconciliation,
+    ...(r.costStatus !== undefined && { costStatus: r.costStatus }),
+    ...(r.planUnits !== undefined && { planUnits: r.planUnits.map((u) => ({ unit: u.unit, amount: u.amount })) }),
   });
   return parsed.success ? [parsed.data] : [];
 }
@@ -277,6 +309,8 @@ function safeUsageDay(d: UsageDay): UsageDay[] {
     costUsd: d.costUsd,
     backgroundCostUsd: d.backgroundCostUsd,
     runs: d.runs,
+    ...(d.costEstimated !== undefined && { costEstimated: d.costEstimated }),
+    ...(d.uncostedRuns !== undefined && { uncostedRuns: d.uncostedRuns }),
   });
   return parsed.success ? [parsed.data] : [];
 }
@@ -766,6 +800,147 @@ function jobHandlers(
   };
 }
 
+/**
+ * What the connection.* handlers may use (P6-B2). `connect` runs the whole sign-in in the
+ * person's browser and keeps the tokens in the encrypted store; nothing it returns holds one.
+ */
+export interface ConnectionsForIpc {
+  list(): readonly ConnectionInfo[];
+  connect(input: { serverUrl: string; name: string }): Promise<ConnectionInfo>;
+  revoke(id: string): boolean;
+  revokeAll(): number;
+}
+
+/** A connection as the renderer sees it, rebuilt field by field and checked: nothing else can cross. */
+export function toConnectionView(info: ConnectionInfo): ConnectionView | null {
+  const parsed = connectionViewSchema.safeParse({
+    id: info.id,
+    name: info.name,
+    serverUrl: info.serverUrl,
+    status: info.status,
+    scope: info.scope,
+    expiresAt: info.expiresAt,
+    connectedAt: info.connectedAt,
+  });
+  return parsed.success ? parsed.data : null;
+}
+
+/**
+ * Why a sign-in did not finish, as a code the renderer can show. The error's own text never
+ * crosses: it may quote a server's answer.
+ */
+export function connectionFailure(error: unknown): Error {
+  if (error instanceof ConnectionStoreError) {
+    return error.code === 'UNAVAILABLE' ? new SecretUnavailableError() : new Error(`Connection store failed: ${error.code}`);
+  }
+  if (error instanceof McpError) {
+    switch (error.code) {
+      case 'AUTH_REQUIRED':
+      case 'ABORTED':
+        return new ConnectionRuleError('CONNECT_DENIED');
+      case 'TIMEOUT':
+        return new ConnectionRuleError('CONNECT_TIMEOUT');
+      case 'PROTOCOL':
+        return new ConnectionRuleError('CONNECT_UNSUPPORTED');
+      default:
+        return new ConnectionRuleError('CONNECT_FAILED');
+    }
+  }
+  if (error instanceof ConnectionRuleError || error instanceof SecretUnavailableError) return error;
+  return new ConnectionRuleError('CONNECT_FAILED');
+}
+
+function connectionHandlers(
+  connections: ConnectionsForIpc | undefined,
+  audit: AuditForIpc | undefined,
+  notYet: (channel: string) => () => Promise<never>,
+): Pick<IpcHandlers, 'connection.list' | 'connection.connect' | 'connection.revoke' | 'connection.revokeAll'> {
+  if (!connections) {
+    return {
+      'connection.list': notYet('connection.list'),
+      'connection.connect': notYet('connection.connect'),
+      'connection.revoke': notYet('connection.revoke'),
+      'connection.revokeAll': notYet('connection.revokeAll'),
+    };
+  }
+  return {
+    'connection.list': async () => ({ connections: connections.list().flatMap((c) => toConnectionView(c) ?? []) }),
+    'connection.connect': async ({ serverUrl, name }) => {
+      let info: ConnectionInfo;
+      try {
+        info = await connections.connect({ serverUrl, name });
+      } catch (error) {
+        throw connectionFailure(error);
+      }
+      const view = toConnectionView(info);
+      if (!view) throw new Error('Connection row has the wrong shape');
+      // The audit log has no connection kind yet: a kept sign-in is a stored secret, by name only.
+      audit?.record({ kind: 'secret_put', summary: `${view.name} sign-in` });
+      return view;
+    },
+    'connection.revoke': async ({ id }) => {
+      const name = connections.list().find((c) => c.id === id)?.name;
+      const revoked = connections.revoke(id);
+      if (revoked) audit?.record({ kind: 'secret_delete', summary: `${name ?? 'connector'} sign-in` });
+      return { revoked };
+    },
+    'connection.revokeAll': async () => {
+      const revoked = connections.revokeAll();
+      if (revoked > 0) audit?.record({ kind: 'secret_delete', summary: `every connector sign-in (${revoked})` });
+      return { revoked };
+    },
+  };
+}
+
+export interface CatalogueStatusForIpc {
+  readonly count: number;
+  readonly syncedAt: string | null;
+  readonly fullAt: string | null;
+}
+
+export interface CatalogueForIpc {
+  search(input: { query?: string | undefined; offset?: number | undefined; limit?: number | undefined }): {
+    readonly entries: readonly unknown[];
+    readonly total: number;
+    readonly status: CatalogueStatusForIpc;
+  };
+  refresh(): Promise<CatalogueStatusForIpc>;
+}
+
+const statusView = (s: CatalogueStatusForIpc) => ({ count: s.count, syncedAt: s.syncedAt, fullAt: s.fullAt });
+
+function catalogueHandlers(
+  catalogue: CatalogueForIpc | undefined,
+  notYet: (channel: string) => () => Promise<never>,
+): Pick<IpcHandlers, 'catalogue.search' | 'catalogue.refresh'> {
+  if (!catalogue) return { 'catalogue.search': notYet('catalogue.search'), 'catalogue.refresh': notYet('catalogue.refresh') };
+  return {
+    'catalogue.search': async (input) => {
+      const found = catalogue.search(input);
+      // Only fields the schema knows cross; an entry that does not fit it is left out.
+      const entries = found.entries.flatMap((e): CatalogueEntryView[] => {
+        const parsed = catalogueEntryViewSchema.safeParse(pickEntry(e));
+        return parsed.success ? [parsed.data] : [];
+      });
+      return { entries, total: found.total, status: statusView(found.status) };
+    },
+    'catalogue.refresh': async () => {
+      try {
+        return statusView(await catalogue.refresh());
+      } catch {
+        // CatalogueError codes (offline, slow, too large, bad answer) and anything else from below.
+        throw new CatalogueRuleError('CATALOGUE_UNAVAILABLE');
+      }
+    },
+  };
+}
+
+function pickEntry(raw: unknown): unknown {
+  if (typeof raw !== 'object' || raw === null) return raw;
+  const e = raw as Record<string, unknown>;
+  return { id: e.id, title: e.title, description: e.description, url: e.url, tier: e.tier, category: e.category, websiteUrl: e.websiteUrl, ownDomain: e.ownDomain };
+}
+
 /** Only state and version cross to the renderer, whatever the detector returned. */
 function safeDetectResult(raw: EngineDetectResult): EngineDetectResult {
   const parsed = engineDetectSchema.safeParse({ state: raw.state, version: raw.version });
@@ -845,6 +1020,8 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   const audit = auditHandlers(ctx.audit, ctx.saveAuditCopy, ctx.now ?? (() => new Date()), notYet);
   const routine = routineHandlers(ctx, notYet);
   const job = jobHandlers(ctx.jobs, notYet);
+  const connection = connectionHandlers(ctx.connections, ctx.audit, notYet);
+  const catalogue = catalogueHandlers(ctx.catalogue, notYet);
 
   const threads = ctx.threads;
   if (!threads) {
@@ -857,6 +1034,8 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       ...audit,
       ...routine,
       ...job,
+      ...connection,
+      ...catalogue,
       'app.ping': ping,
       'engine.detect': detect,
       'settings.getLocale': getLocale,
@@ -925,6 +1104,8 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     ...audit,
     ...routine,
     ...job,
+    ...connection,
+    ...catalogue,
     'app.ping': ping,
     'engine.detect': detect,
     'settings.getLocale': getLocale,

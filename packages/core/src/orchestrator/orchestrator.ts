@@ -1042,8 +1042,8 @@ export class Orchestrator {
             this.#db
               .prepare(
                 `INSERT INTO usage_event (id, run_id, bot_id, engine, model, source, input_tokens, output_tokens,
-                   cache_read_tokens, cache_write_tokens, cost_usd, created_at)
-                 VALUES (?, ?, ?, ?, ?, 'result', ?, ?, ?, ?, ?, ?)`,
+                   cache_read_tokens, cache_write_tokens, cost_usd, created_at, cost_estimated, plan_unit, plan_units)
+                 VALUES (?, ?, ?, ?, ?, 'result', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
               )
               .run(
                 this.#newId(),
@@ -1057,6 +1057,10 @@ export class Orchestrator {
                 event.cacheWriteTokens ?? 0,
                 event.costUsd ?? null,
                 this.#stamp(),
+                // P3-B11: an estimate stays marked as one; plan units are kept as the engine gave them.
+                event.costUsd !== undefined && event.costEstimated === true ? 1 : 0,
+                event.planUnits?.unit ?? null,
+                event.planUnits?.amount ?? null,
               );
             speed.usage(event.inputTokens, event.cacheReadTokens ?? 0, event.cacheWriteTokens ?? 0);
             // P2-B5 / P2-B7: past the bot's budget or a cap, the run stops before its next step.

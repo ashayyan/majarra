@@ -1,5 +1,7 @@
 import path from 'node:path';
 import { APPROVAL_LEVELS, type ApprovalLevel } from '@majarra/shared';
+import type { McpToolHints } from '../mcp/client/mcp-client.js';
+import { classifyConnectorTool, connectorTool } from './connector-policy.js';
 
 /**
  * Approval levels (P2-B8): what a bot's stored `approvalLevel` does to a tool call the engine
@@ -28,9 +30,14 @@ import { APPROVAL_LEVELS, type ApprovalLevel } from '@majarra/shared';
  * A file edit whose every path resolves inside the workspace, with no floor hit, is medium, so
  * just_do_it lets it run until the thread is tainted.
  *
+ * Connector tools (`mcp__<server>__<tool>`, P6-B4, connector-policy.ts) are judged by what they
+ * do: a read is low, so just_do_it runs it even on a tainted thread (it goes to the person's own
+ * account); a write, a send, a delete and any tool we cannot show to be a read are high, so they
+ * ask at every level. The floors still apply to their input (a filesystem server's paths are local).
+ *
  * The level comes from the bot row at run start; neither the engine nor the model can change it.
  * The engine's own risk label is only ever raised by our classification, never lowered, except
- * for the in-workspace file edit above, which we check from the input ourselves.
+ * for the in-workspace file edit above and a connector read, which we judge ourselves.
  */
 
 export type PolicyRisk = 'low' | 'medium' | 'high';
@@ -53,6 +60,10 @@ export interface ApprovalCall {
   readonly engineRisk: PolicyRisk;
   /** The tool input from the engine's tool_call; undefined when none was seen for this call. */
   readonly input: unknown;
+  /** A connector tool's hints from its server (P6-B4). Untrusted: they can only make it ask more. */
+  readonly hints?: McpToolHints;
+  /** The server is a tested connector (P11-B3): its readOnlyHint may mark an unnamed tool a read. */
+  readonly trustHints?: boolean;
 }
 
 export interface ApprovalVerdict {
@@ -286,6 +297,8 @@ function writeStaysInside(call: ApprovalCall, workspaceDirs: readonly string[]):
 
 /** The policy's risk for a call: the engine's label raised by ours (see the file comment). */
 export function riskFor(call: ApprovalCall, workspaceDirs: readonly string[]): PolicyRisk {
+  const connector = connectorTool(call.tool);
+  if (connector) return classifyConnectorTool(connector.name, call.hints, call.trustHints === true) === 'read' ? 'low' : 'high';
   if (isWriteTool(call.tool) && call.input !== undefined && writeStaysInside(call, workspaceDirs)) return 'medium';
   return maxRisk(call.engineRisk, classifyTool(call.tool));
 }

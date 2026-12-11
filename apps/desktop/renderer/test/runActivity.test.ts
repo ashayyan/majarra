@@ -63,7 +63,7 @@ describe('run activity (UX-4)', () => {
     expect(shell?.tool).toEqual({ name: 'shell', target: 'dir', kind: 'shell' });
     expect(view?.steps[3]?.summary).toBe('dir');
     expect(view?.elapsedMs).toBe(4000);
-    expect(view?.usage).toEqual({ inputTokens: 30, outputTokens: 10, cacheTokens: 200, costUsd: 0.0042 });
+    expect(view?.usage).toEqual({ inputTokens: 30, outputTokens: 10, cacheTokens: 200, costUsd: 0.0042, costEstimated: false, planUnits: [] });
   });
 
   it('shows a denied gate and its tool as denied', () => {
@@ -112,7 +112,32 @@ describe('run activity (UX-4)', () => {
 
   it('adds usage events up, cache reads and writes together', () => {
     const s = feed(sending(), 1100, usage(0, { cacheWriteTokens: 5 }), usage(1, { cacheReadTokens: 7, costUsd: 0.01 }));
-    expect(activityView(s)?.usage).toEqual({ inputTokens: 60, outputTokens: 20, cacheTokens: 12, costUsd: 0.01 });
+    expect(activityView(s)?.usage).toEqual({
+      inputTokens: 60,
+      outputTokens: 20,
+      cacheTokens: 12,
+      costUsd: 0.01,
+      costEstimated: false,
+      planUnits: [],
+    });
+  });
+
+  it('marks an estimated cost and sums plan units per unit (P3-B11)', () => {
+    const s = feed(
+      sending(),
+      1100,
+      usage(0, { costUsd: 0.02, costEstimated: true, planUnits: { unit: 'premium_request', amount: 1 } }),
+      usage(1, { planUnits: { unit: 'premium_request', amount: 0.5 } }),
+      usage(2, { planUnits: { unit: 'acu', amount: 2 } }),
+    );
+    expect(activityView(s)?.usage).toMatchObject({
+      costUsd: 0.02,
+      costEstimated: true,
+      planUnits: [
+        { unit: 'premium_request', amount: 1.5 },
+        { unit: 'acu', amount: 2 },
+      ],
+    });
   });
 
   it('leaves times out when the view gave none', () => {

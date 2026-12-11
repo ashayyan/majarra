@@ -77,6 +77,8 @@ export function sampleUsage(threadIds: readonly string[], now: Date = new Date()
               ? Math.round(cost * 1.07 * 1e6) / 1e6
               : cost,
         reconciliation,
+        costStatus: cancelled ? 'estimated' : 'reported',
+        planUnits: [],
       };
       (byThread[threadId] ??= []).push(run);
       all.push(run);
@@ -100,6 +102,8 @@ export function sampleUsage(threadIds: readonly string[], now: Date = new Date()
         costUsd: nano((x) => x.costUsd ?? 0),
         backgroundCostUsd: nano((x) => (x.purpose === 'background' ? (x.costUsd ?? 0) : 0)),
         runs: runs.length,
+        costEstimated: runs.some((x) => x.costStatus === 'estimated'),
+        uncostedRuns: runs.filter((x) => x.costStatus === 'unknown').length,
       };
     });
 

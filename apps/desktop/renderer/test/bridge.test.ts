@@ -130,6 +130,12 @@ describe('mock bridge', () => {
       'job.get',
       'job.answer',
       'job.cancel',
+      'connection.list',
+      'connection.connect',
+      'connection.revoke',
+      'connection.revokeAll',
+      'catalogue.search',
+      'catalogue.refresh',
     ]);
   });
 

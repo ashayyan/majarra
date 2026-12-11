@@ -134,6 +134,9 @@ describe('AC3: ledger on a warm multi-turn Claude session', () => {
       costUsd: Math.round(TURNS * RESULT.total_cost_usd * 1e9) / 1e9,
       backgroundCostUsd: 0,
       capUsd: null,
+      costEstimated: false,
+      uncostedRuns: 0,
+      planUnits: [],
     });
     const [day] = ledger.daily(1);
     expect(day).toMatchObject({ tokens, runs: TURNS, inputTokens: recorded.i, outputTokens: recorded.o });

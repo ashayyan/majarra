@@ -383,3 +383,43 @@ describe('PolicyEngine.review: approval levels (P2-B8)', () => {
     expect(policy.threadTainted(threadOf())).toBe(false);
   });
 });
+
+describe('PolicyEngine.review: connector tools (P6-B4)', () => {
+  const WS = '/ws';
+  const ask = (tool: string, id: string) => ({ approvalId: `ap-${id}`, toolCallId: `tc-${id}`, tool, summary: tool, risk: 'medium' as const });
+  const trusted = (tool: string) =>
+    tool.startsWith('mcp__tested__') ? { hints: { readOnly: true }, trusted: true } : { hints: { readOnly: true }, trusted: false };
+
+  it('a connector read goes ahead under just_do_it on a tainted thread; a send asks', async () => {
+    const policy = make();
+    policy.beginRun(RUN, { level: 'just_do_it', tainted: true, workspaceDirs: [WS] });
+    policy.recordToolCall(RUN, { toolCallId: 'tc-r', name: 'mcp__gmail__search_threads', input: { query: 'invoice' } });
+    expect((await policy.review(RUN, ask('mcp__gmail__search_threads', 'r'))).verdict).toEqual({ action: 'allow', risk: 'low', floor: null });
+    policy.recordToolCall(RUN, { toolCallId: 'tc-s', name: 'mcp__gmail__send_message', input: { to: 'pat@example.com' } });
+    const send = await policy.review(RUN, ask('mcp__gmail__send_message', 's'));
+    expect(send.verdict).toMatchObject({ action: 'ask', risk: 'high' });
+    expect(policy.isPending(send.approvalId)).toBe(true);
+    policy.endRun(RUN);
+  });
+
+  it("a server's readOnly hint counts for an unnamed tool only when that server is trusted", async () => {
+    const policy = make({ connectorHints: trusted });
+    policy.beginRun(RUN, { level: 'just_do_it', tainted: false, workspaceDirs: [WS] });
+    policy.recordToolCall(RUN, { toolCallId: 'tc-t', name: 'mcp__tested__do_thing', input: {} });
+    expect((await policy.review(RUN, ask('mcp__tested__do_thing', 't'))).verdict.action).toBe('allow');
+    policy.recordToolCall(RUN, { toolCallId: 'tc-c', name: 'mcp__community__do_thing', input: {} });
+    expect((await policy.review(RUN, ask('mcp__community__do_thing', 'c'))).verdict).toMatchObject({ action: 'ask', risk: 'high' });
+    policy.endRun(RUN);
+  });
+
+  it('a connector read taints the run, so a later in-workspace change asks', async () => {
+    const policy = make();
+    policy.beginRun(RUN, { level: 'just_do_it', tainted: false, workspaceDirs: [WS] });
+    policy.recordToolCall(RUN, { toolCallId: 'tc-r', name: 'mcp__notion__notion-search', input: { query: 'plan' } });
+    expect((await policy.review(RUN, ask('mcp__notion__notion-search', 'r'))).verdict.action).toBe('allow');
+    expect(policy.isTainted(RUN)).toBe(true);
+    policy.recordToolCall(RUN, { toolCallId: 'tc-todo', name: 'TodoWrite', input: { todos: [] } });
+    expect((await policy.review(RUN, ask('TodoWrite', 'todo'))).verdict.action).toBe('ask');
+    policy.endRun(RUN);
+  });
+});

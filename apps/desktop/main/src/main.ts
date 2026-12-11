@@ -29,6 +29,7 @@ import {
   MemoryStore,
   Orchestrator,
   SecretStore,
+  ConnectionStore,
   UsageLedger,
   createAcpBotEngine,
   createRedactor,
@@ -51,6 +52,8 @@ import { registerClipboardHandler } from './clipboard.js';
 import { createWindowOpenHandler } from './external-links.js';
 import { createE2eEngine, createE2ePaintDelay } from './fake-script.js';
 import { createDefaultHandlers, toJobView } from './handlers.js';
+import { createConnectionService } from './connections.js';
+import { createCatalogueService } from './catalogue.js';
 import { createStopAll, registerKillSwitch } from './kill-switch.js';
 import { createAuditSaver } from './audit-export.js';
 import { createJobAlerter } from './job-alerts.js';
@@ -187,7 +190,9 @@ if (!app.requestSingleInstanceLock()) {
     // P4-B3: one redactor for every place tool input, engine text or a log line is stored or
     // leaves main: token shapes, plus every value in the secret store once it is open.
     let secrets: SecretStore | null = null;
-    const redactor = createRedactor(() => secrets?.knownValues() ?? []);
+    // P6-B2: connector sign-ins are masked the same way as vault values.
+    let connectionStore: ConnectionStore | null = null;
+    const redactor = createRedactor(() => [...(secrets?.knownValues() ?? []), ...(connectionStore?.knownValues() ?? [])]);
     const log = createStartupLogger(() => app.getPath('logs'), undefined, redactor);
     const root = rendererDir();
     // P5-F2: the first-run welcome's state, next to the language in settings.json.
@@ -209,6 +214,11 @@ if (!app.requestSingleInstanceLock()) {
     }
     // P0-B5: API keys under safeStorage; no channel reads a value back.
     secrets = new SecretStore({ db: store.db, cipher: createSafeStorageCipher() });
+    // P6-B2: connector sign-ins, encrypted with the same OS cipher in their own tables.
+    connectionStore = new ConnectionStore({ db: store.db, cipher: createSafeStorageCipher() });
+    const connections = createConnectionService({ store: connectionStore, openExternal: (url) => shell.openExternal(url) });
+    // P11-B3: the connector catalogue, kept on the device and refreshed from the official MCP registry.
+    const catalogue = createCatalogueService({ db: store.db });
     // P4-B3: append-only audit log of tool calls, decisions, stops, secret and team changes.
     // P4-F1: each entry, once stored, is pushed on audit.appended for the logbook's live feed.
     const audit = new AuditLog({
@@ -450,6 +460,8 @@ if (!app.requestSingleInstanceLock()) {
       scheduler.stop();
       // Jobs keep their state for the next start; the turns abortAll cancels do not cancel them.
       jobs.suspend();
+      connections.abort();
+      catalogue.abort();
       orchestrator.abortAll();
       void otlp?.close();
       store.close();
@@ -500,6 +512,10 @@ if (!app.requestSingleInstanceLock()) {
             cancelAll: () => jobs.cancelAll(),
             latestFor: (threadId) => jobs.store.latestFor(threadId),
           },
+          // P6-B2: connector sign-ins in the person's browser; tokens stay in main, encrypted.
+          connections,
+          // P11-B3: search the connector catalogue on the device; refresh it from the registry.
+          catalogue,
         }),
       ),
       isTrustedSender,

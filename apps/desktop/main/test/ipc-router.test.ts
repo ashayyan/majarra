@@ -3,6 +3,8 @@ import { IPC_CHANNELS } from '@majarra/shared';
 import {
   BotRuleError,
   BusyError,
+  CatalogueRuleError,
+  ConnectionRuleError,
   JobRuleError,
   NotFoundError,
   NotImplementedError,
@@ -106,6 +108,16 @@ function makeHandlers(): IpcHandlers {
     'job.get': vi.fn(async () => null),
     'job.answer': vi.fn(async () => ({ answered: false })),
     'job.cancel': vi.fn(async () => ({ cancelled: false })),
+    'connection.list': vi.fn(async () => ({ connections: [] })),
+    'connection.connect': vi.fn(async () => {
+      throw new ConnectionRuleError('CONNECT_DENIED');
+    }),
+    'connection.revoke': vi.fn(async () => ({ revoked: false })),
+    'connection.revokeAll': vi.fn(async () => ({ revoked: 0 })),
+    'catalogue.search': vi.fn(async () => ({ entries: [], total: 0, status: { count: 0, syncedAt: null, fullAt: null } })),
+    'catalogue.refresh': vi.fn(async () => {
+      throw new CatalogueRuleError('CATALOGUE_UNAVAILABLE');
+    }),
   };
 }
 
@@ -214,6 +226,28 @@ describe('createIpcDispatcher', () => {
       await expect(dispatch(channel, payload)).resolves.toMatchObject({ ok: false, error: { code: 'INVALID_PAYLOAD' } });
     }
     expect(handlers['job.start']).toHaveBeenCalledTimes(1);
+  });
+
+  it('validates connection.* payloads and maps a sign-in that did not finish to a code (P6-B2)', async () => {
+    const handlers = makeHandlers();
+    const dispatch = createIpcDispatcher(handlers);
+    await expect(dispatch('connection.list', {})).resolves.toEqual({ ok: true, data: { connections: [] } });
+    await expect(dispatch('connection.connect', { serverUrl: 'https://mcp.example.test/mcp', name: 'Notion' })).resolves.toEqual({
+      ok: false,
+      error: { code: 'CONNECT_DENIED', message: 'The sign-in was refused or closed' },
+    });
+    await expect(dispatch('connection.revoke', { id: 'c1' })).resolves.toEqual({ ok: true, data: { revoked: false } });
+    await expect(dispatch('connection.revokeAll', {})).resolves.toEqual({ ok: true, data: { revoked: 0 } });
+    for (const [channel, payload] of [
+      ['connection.connect', { serverUrl: 'http://mcp.example.test/mcp', name: 'x' }],
+      ['connection.connect', { serverUrl: 'https://mcp.example.test/mcp', name: '  ' }],
+      ['connection.connect', { serverUrl: 'https://mcp.example.test/mcp', name: 'x', accessToken: 'abc' }],
+      ['connection.revoke', { id: '' }],
+      ['connection.revokeAll', { all: true }],
+    ] as const) {
+      await expect(dispatch(channel, payload)).resolves.toMatchObject({ ok: false, error: { code: 'INVALID_PAYLOAD' } });
+    }
+    expect(handlers['connection.connect']).toHaveBeenCalledTimes(1);
   });
 
   it('validates routine.* payloads and maps routine refusals to codes (P5-B1)', async () => {

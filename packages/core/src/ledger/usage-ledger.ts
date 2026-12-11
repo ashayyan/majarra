@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import type { CapScope, UsageDay, UsageReconciliation, UsageRun, UsageToday } from '@majarra/shared';
+import type { CapScope, CostStatus, EnginePlanUnits, PlanUnit, PlanUnitAmount, UsageDay, UsageReconciliation, UsageRun, UsageToday } from '@majarra/shared';
 
 /**
  * P1-B5 usage ledger (PLAN AC3): exact tokens and cost per run, per local day.
@@ -16,6 +16,11 @@ import type { CapScope, UsageDay, UsageReconciliation, UsageRun, UsageToday } fr
  * - A run belongs to the local day it started on; a row with no run (background jobs) to the
  *   local day it was written. usage_daily holds one row per day, bot, engine, model and purpose,
  *   rebuilt from usage_event in one transaction, so a rollup can be repeated at will.
+ * - P3-B11: every run carries a cost status. `reported` is the engine's own bill; `estimated` is
+ *   OTel's figure or a cost the engine marked as its estimate; `unknown` means nothing reported a
+ *   cost, and that run is left out of a total rather than counted as $0. Plan units (premium
+ *   requests, ACUs, credits) are summed as reported, per run and per day and engine, and never
+ *   turned into dollars.
  */
 
 /** OTel cost within this share of the result cost is a match. */
@@ -33,6 +38,8 @@ export interface UsageTotals {
   cacheWriteTokens: number;
   /** Null when no row of this source carried a cost. */
   costUsd: number | null;
+  /** P3-B11: a row with a cost marked it as the engine's own estimate. */
+  costEstimated?: boolean;
 }
 
 export interface ReconciledUsage {
@@ -45,6 +52,8 @@ export interface ReconciledUsage {
   costSource: 'result' | 'otel' | null;
   otelCostUsd: number | null;
   reconciliation: UsageReconciliation;
+  /** P3-B11: reported, estimated (OTel or the engine's own estimate) or unknown (no cost at all). */
+  costStatus: CostStatus;
 }
 
 const tokensOf = (t: UsageTotals): number => t.inputTokens + t.outputTokens + t.cacheReadTokens + t.cacheWriteTokens;
@@ -82,6 +91,9 @@ export function reconcileRun(result: UsageTotals | null, otel: UsageTotals | nul
     // No cost on one side: the token counts are what can still be compared.
     reconciliation = within(tokensOf(otel), tokensOf(result)) ? 'match' : 'mismatch';
   }
+  let costStatus: CostStatus = 'unknown';
+  if (costSource === 'otel') costStatus = 'estimated';
+  else if (costSource === 'result') costStatus = result?.costEstimated === true ? 'estimated' : 'reported';
   return {
     inputTokens: base.inputTokens,
     outputTokens: base.outputTokens,
@@ -92,6 +104,7 @@ export function reconcileRun(result: UsageTotals | null, otel: UsageTotals | nul
     costSource,
     otelCostUsd,
     reconciliation,
+    costStatus,
   };
 }
 
@@ -132,6 +145,8 @@ interface SourceRow {
   cache_read: number;
   cache_write: number;
   cost: number | null;
+  /** 1 when a row with a cost marked it as an estimate. */
+  estimated: number;
   model: string | null;
   purpose: 'foreground' | 'background';
 }
@@ -171,7 +186,16 @@ interface DailyAcc extends DailyKey {
   cacheWrite: number;
   costNano: number;
   otelCostRuns: number;
+  estimatedCostRuns: number;
+  unknownCostRuns: number;
 }
+
+/** Plan units in a stable order: engine, then the unit's place in PLAN_UNITS. */
+const UNIT_ORDER: Record<PlanUnit, number> = { premium_request: 0, acu: 1, credit: 2 };
+const byUnit = (a: { unit: PlanUnit }, b: { unit: PlanUnit }): number => UNIT_ORDER[a.unit] - UNIT_ORDER[b.unit];
+
+/** Rounded to millionths, so summed fractions of a unit print without float noise. */
+const roundUnits = (amount: number): number => Math.round(amount * 1e6) / 1e6;
 
 /** Per-run sums of each kind of row; 'api' rows are authoritative like 'result' ones. */
 const SOURCE_SUMS = `
@@ -180,6 +204,7 @@ const SOURCE_SUMS = `
          SUM(u.input_tokens) AS input, SUM(u.output_tokens) AS output,
          SUM(u.cache_read_tokens) AS cache_read, SUM(u.cache_write_tokens) AS cache_write,
          CASE WHEN COUNT(u.cost_usd) = 0 THEN NULL ELSE SUM(u.cost_usd) END AS cost,
+         MAX(CASE WHEN u.cost_usd IS NULL THEN 0 ELSE u.cost_estimated END) AS estimated,
          MIN(u.model) AS model, MAX(u.purpose) AS purpose
   FROM usage_event u`;
 
@@ -202,7 +227,7 @@ export class UsageLedger {
       const id = JSON.stringify([key.bot, key.engine, key.model, key.purpose]);
       let acc = accs.get(id);
       if (!acc) {
-        acc = { ...key, runs: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, costNano: 0, otelCostRuns: 0 };
+        acc = { ...key, runs: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, costNano: 0, otelCostRuns: 0, estimatedCostRuns: 0, unknownCostRuns: 0 };
         accs.set(id, acc);
       }
       acc.runs += 1;
@@ -212,6 +237,8 @@ export class UsageLedger {
       acc.cacheWrite += u.cacheWriteTokens;
       acc.costNano += u.costUsd === null ? 0 : toNano(u.costUsd);
       if (u.costSource === 'otel') acc.otelCostRuns += 1;
+      if (u.costStatus === 'estimated') acc.estimatedCostRuns += 1;
+      if (u.costStatus === 'unknown') acc.unknownCostRuns += 1;
     };
 
     const runs = this.#db
@@ -249,7 +276,8 @@ export class UsageLedger {
     const loose = this.#db
       .prepare(
         `SELECT bot_id, engine, model, purpose, input_tokens AS input, output_tokens AS output,
-                cache_read_tokens AS cache_read, cache_write_tokens AS cache_write, cost_usd AS cost
+                cache_read_tokens AS cache_read, cache_write_tokens AS cache_write, cost_usd AS cost,
+                CASE WHEN cost_usd IS NULL THEN 0 ELSE cost_estimated END AS estimated
          FROM usage_event WHERE run_id IS NULL AND source != 'otel' AND created_at >= ? AND created_at < ?
          ORDER BY created_at, id`,
       )
@@ -259,16 +287,36 @@ export class UsageLedger {
       if (u) add({ bot: row.bot_id ?? '', engine: row.engine, model: row.model ?? '', purpose: row.purpose }, u);
     }
 
+    // P3-B11: plan units per engine, bucketed like the runs above (by run start, else by row).
+    const units = this.#db
+      .prepare(
+        `SELECT engine, unit, SUM(amount) AS amount FROM (
+           SELECT r.engine AS engine, u.plan_unit AS unit, u.plan_units AS amount
+           FROM usage_event u JOIN run r ON r.id = u.run_id
+           WHERE r.started_at >= ? AND r.started_at < ? AND u.source != 'otel' AND u.plan_unit IS NOT NULL
+           UNION ALL
+           SELECT engine, plan_unit, plan_units FROM usage_event
+           WHERE run_id IS NULL AND source != 'otel' AND plan_unit IS NOT NULL AND created_at >= ? AND created_at < ?
+         ) GROUP BY engine, unit`,
+      )
+      .all(start, end, start, end) as { engine: string; unit: PlanUnit; amount: number }[];
+
     this.#transaction(() => {
       this.#db.prepare('DELETE FROM usage_daily WHERE day = ?').run(day);
       const insert = this.#db.prepare(
         `INSERT INTO usage_daily (day, bot_id, engine, model, purpose, runs, input_tokens, output_tokens,
-           cache_read_tokens, cache_write_tokens, cost_usd, otel_cost_runs)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           cache_read_tokens, cache_write_tokens, cost_usd, otel_cost_runs, estimated_cost_runs, unknown_cost_runs)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       );
       for (const a of accs.values()) {
-        insert.run(day, a.bot, a.engine, a.model, a.purpose, a.runs, a.input, a.output, a.cacheRead, a.cacheWrite, fromNano(a.costNano), a.otelCostRuns);
+        insert.run(
+          day, a.bot, a.engine, a.model, a.purpose, a.runs, a.input, a.output, a.cacheRead, a.cacheWrite,
+          fromNano(a.costNano), a.otelCostRuns, a.estimatedCostRuns, a.unknownCostRuns,
+        );
       }
+      this.#db.prepare('DELETE FROM usage_units_daily WHERE day = ?').run(day);
+      const unit = this.#db.prepare('INSERT INTO usage_units_daily (day, engine, unit, amount) VALUES (?, ?, ?, ?)');
+      for (const u of units) unit.run(day, u.engine, u.unit, roundUnits(u.amount));
       this.#db.prepare('DELETE FROM cap_spend_daily WHERE day = ?').run(day);
       const scoped = this.#db.prepare('INSERT INTO cap_spend_daily (day, scope, scope_id, runs, cost_usd) VALUES (?, ?, ?, ?, ?)');
       for (const a of scopes.values()) scoped.run(day, a.scope, a.id, a.runs, fromNano(a.costNano));
@@ -315,21 +363,35 @@ export class UsageLedger {
 
   /** Today's totals (local day), from the rollup. */
   today(): UsageToday {
+    const day = localDay(this.#now());
     const rows = this.#db
       .prepare(
-        `SELECT purpose, input_tokens + output_tokens + cache_read_tokens + cache_write_tokens AS tokens, cost_usd AS cost
+        `SELECT purpose, input_tokens + output_tokens + cache_read_tokens + cache_write_tokens AS tokens, cost_usd AS cost,
+                estimated_cost_runs AS estimated, unknown_cost_runs AS unknown
          FROM usage_daily WHERE day = ? ORDER BY purpose, bot_id, engine, model`,
       )
-      .all(localDay(this.#now())) as { purpose: string; tokens: number; cost: number }[];
+      .all(day) as { purpose: string; tokens: number; cost: number; estimated: number; unknown: number }[];
     let tokens = 0;
     let costNano = 0;
     let backgroundNano = 0;
+    let estimated = 0;
+    let uncostedRuns = 0;
     for (const r of rows) {
       tokens += r.tokens;
       costNano += toNano(r.cost);
       if (r.purpose === 'background') backgroundNano += toNano(r.cost);
+      estimated += r.estimated;
+      uncostedRuns += r.unknown;
     }
-    return { tokens, costUsd: fromNano(costNano), backgroundCostUsd: fromNano(backgroundNano), capUsd: this.#capUsd() };
+    return {
+      tokens,
+      costUsd: fromNano(costNano),
+      backgroundCostUsd: fromNano(backgroundNano),
+      capUsd: this.#capUsd(),
+      costEstimated: estimated > 0,
+      uncostedRuns,
+      planUnits: this.#unitsOf(day),
+    };
   }
 
   /** The last `days` local days (1..90), today included, oldest first; days without usage are zeros. */
@@ -340,7 +402,8 @@ export class UsageLedger {
     const rows = this.#db
       .prepare(
         `SELECT day, purpose, runs, input_tokens AS input, output_tokens AS output, cache_read_tokens AS cache_read,
-                cache_write_tokens AS cache_write, cost_usd AS cost
+                cache_write_tokens AS cache_write, cost_usd AS cost, estimated_cost_runs AS estimated,
+                unknown_cost_runs AS unknown
          FROM usage_daily WHERE day >= ? AND day <= ? ORDER BY day, purpose, bot_id, engine, model`,
       )
       .all(list[0] ?? '', list.at(-1) ?? '') as {
@@ -352,8 +415,12 @@ export class UsageLedger {
       cache_read: number;
       cache_write: number;
       cost: number;
+      estimated: number;
+      unknown: number;
     }[];
-    const byDay = new Map(list.map((day) => [day, { day, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, costNano: 0, bgNano: 0, runs: 0 }]));
+    const byDay = new Map(
+      list.map((day) => [day, { day, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, costNano: 0, bgNano: 0, runs: 0, estimated: 0, unknown: 0 }]),
+    );
     for (const r of rows) {
       const acc = byDay.get(r.day);
       if (!acc) continue;
@@ -364,6 +431,8 @@ export class UsageLedger {
       acc.costNano += toNano(r.cost);
       if (r.purpose === 'background') acc.bgNano += toNano(r.cost);
       acc.runs += r.runs;
+      acc.estimated += r.estimated;
+      acc.unknown += r.unknown;
     }
     return [...byDay.values()].map((a) => ({
       day: a.day,
@@ -375,7 +444,32 @@ export class UsageLedger {
       costUsd: fromNano(a.costNano),
       backgroundCostUsd: fromNano(a.bgNano),
       runs: a.runs,
+      costEstimated: a.estimated > 0,
+      uncostedRuns: a.unknown,
     }));
+  }
+
+  /** P3-B11: a day's plan units, per engine, from the rollup. */
+  #unitsOf(day: string): EnginePlanUnits[] {
+    const rows = this.#db
+      .prepare('SELECT engine, unit, amount FROM usage_units_daily WHERE day = ? ORDER BY engine')
+      .all(day) as unknown as EnginePlanUnits[];
+    return rows
+      .map((r) => ({ engine: r.engine, unit: r.unit, amount: r.amount }))
+      .sort((a, b) => (a.engine === b.engine ? byUnit(a, b) : a.engine < b.engine ? -1 : 1));
+  }
+
+  /** P3-B11: plan units per run for the runs `sql` selects, each run's list in PLAN_UNITS order. */
+  #unitsByRun(sql: string, ...args: string[]): Map<string, PlanUnitAmount[]> {
+    const rows = this.#db.prepare(sql).all(...args) as { run_id: string; unit: PlanUnit; amount: number }[];
+    const out = new Map<string, PlanUnitAmount[]>();
+    for (const r of rows) {
+      const list = out.get(r.run_id) ?? [];
+      list.push({ unit: r.unit, amount: roundUnits(r.amount) });
+      out.set(r.run_id, list);
+    }
+    for (const list of out.values()) list.sort(byUnit);
+    return out;
   }
 
   /** The thread's runs that have usage, oldest first, each reconciled. */
@@ -387,6 +481,12 @@ export class UsageLedger {
       .all(threadId) as unknown as RunRow[];
     const usage = this.#usageByRun(
       `${SOURCE_SUMS} JOIN run r ON r.id = u.run_id WHERE r.thread_id = ? GROUP BY u.run_id, kind`,
+      threadId,
+    );
+    const units = this.#unitsByRun(
+      `SELECT u.run_id AS run_id, u.plan_unit AS unit, SUM(u.plan_units) AS amount
+       FROM usage_event u JOIN run r ON r.id = u.run_id
+       WHERE r.thread_id = ? AND u.source != 'otel' AND u.plan_unit IS NOT NULL GROUP BY u.run_id, u.plan_unit`,
       threadId,
     );
     return runs.flatMap((run) => {
@@ -403,6 +503,7 @@ export class UsageLedger {
           purpose: u.purpose,
           botId: run.bot_id,
           ...u.usage,
+          planUnits: units.get(run.id) ?? [],
         },
       ];
     });
@@ -448,6 +549,7 @@ function totalsOf(row: {
   cache_read: number;
   cache_write: number;
   cost: number | null;
+  estimated?: number;
 }): UsageTotals {
   return {
     inputTokens: row.input,
@@ -456,5 +558,6 @@ function totalsOf(row: {
     cacheWriteTokens: row.cache_write,
     // Rounded to whole nano-dollars: the exact decimal sum of the rows, without float noise.
     costUsd: row.cost === null ? null : fromNano(toNano(row.cost)),
+    costEstimated: row.estimated === 1,
   };
 }

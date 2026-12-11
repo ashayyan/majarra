@@ -90,6 +90,57 @@ export {
 } from './engines/claude/stream-mapper.js';
 export { MCP_SERVER_NAME, startMcpBridge, type McpBridge, type McpBridgeOptions } from './mcp/mcp-bridge.js';
 export {
+  McpClient,
+  MCP_PROTOCOL_VERSION,
+  MCP_PROTOCOL_VERSIONS,
+  MCP_TOOL_NAME,
+  MCP_MAX_TOOLS,
+  MCP_RESULT_TEXT_MAX,
+  readTool,
+  readToolResult,
+  type McpClientOptions,
+  type McpContent,
+  type McpServerInfo,
+  type McpTool,
+  type McpToolHints,
+  type McpToolResult,
+} from './mcp/client/mcp-client.js';
+export { withDeadline, type McpChannel } from './mcp/client/mcp-channel.js';
+export { McpError, type McpErrorCode } from './mcp/client/mcp-errors.js';
+export { MCP_BASE_ENV, mcpServerEnv, openStdioChannel, type McpStdioOptions } from './mcp/client/mcp-stdio.js';
+export { checkMcpUrl, MCP_HTTP_MAX_BYTES, openHttpChannel, resourceMetadataFrom, SseParser, type McpHttpOptions, type SseEvent } from './mcp/client/mcp-http.js';
+export {
+  authServerMetadataUrls,
+  buildAuthorizationUrl,
+  canonicalResource,
+  createPkce,
+  discoverMcpAuth,
+  exchangeCode,
+  OAUTH_SIGN_IN_TIMEOUT_MS,
+  protectedResourceMetadataUrls,
+  readAuthServerMetadata,
+  refreshTokens,
+  registerClient,
+  signInToMcpServer,
+  startLoopbackRedirect,
+  tokenExpired,
+  type AuthServerMetadata,
+  type LoopbackRedirect,
+  type McpAuthDiscovery,
+  type OAuthClient,
+  type OAuthTokens,
+  type Pkce,
+  type SignInResult,
+} from './mcp/client/mcp-oauth.js';
+export {
+  ConnectionStore,
+  ConnectionStoreError,
+  type ConnectionInfo,
+  type ConnectionStatus,
+  type ConnectionStoreErrorCode,
+  type ConnectionStoreOptions,
+} from './mcp/client/connection-store.js';
+export {
   CANCEL_DEADLINE_MS,
   EngineInputError,
   type EngineAdapter,
@@ -135,6 +186,30 @@ export {
   type FloorReason,
   type PolicyRisk,
 } from './policy/approval-policy.js';
+export { classifyConnectorTool, connectorTool, toolWords, type ConnectorKind } from './policy/connector-policy.js';
+export {
+  CATALOGUE_CATEGORIES,
+  CatalogueError,
+  VETTED,
+  mergeCatalogue,
+  readRegistryChange,
+  readRegistryPage,
+  trustsHints,
+  vettedFor,
+  type CatalogueCategory,
+  type CatalogueEntry,
+  type CatalogueErrorCode,
+  type CatalogueTier,
+  type RegistryChange,
+} from './mcp/catalogue/catalogue.js';
+export { REGISTRY_BASE_URL, RegistryClient, type RegistryChanges, type RegistryListOptions } from './mcp/catalogue/registry-client.js';
+export {
+  CATALOGUE_PAGE_MAX,
+  CATALOGUE_QUERY_MAX,
+  CatalogueStore,
+  type CatalogueSearch,
+  type CatalogueStatus,
+} from './mcp/catalogue/catalogue-store.js';
 export {
   BACKGROUND_DAILY_CAP_USD,
   BACKGROUND_JOB_TIMEOUT_MS,

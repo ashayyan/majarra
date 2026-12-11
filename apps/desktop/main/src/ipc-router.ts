@@ -11,6 +11,8 @@ import {
   type RoomErrorCode,
   type RoutineErrorCode,
   type JobErrorCode,
+  type ConnectionErrorCode,
+  type CatalogueErrorCode,
   parseIpcRequest,
   type IpcChannel,
   type IpcIssue,
@@ -36,6 +38,8 @@ export type IpcResponseErrorCode =
   | RoomErrorCode
   | RoutineErrorCode
   | JobErrorCode
+  | ConnectionErrorCode
+  | CatalogueErrorCode
   | 'INTERNAL';
 
 export type IpcResponse =
@@ -153,6 +157,34 @@ const JOB_RULE_MESSAGES: Record<JobErrorCode, string> = {
   JOB_OPEN: 'This thread already has an unfinished job',
 };
 
+/** Thrown by connection.connect when a sign-in did not finish (P6-B2). Carries a code only. */
+export class ConnectionRuleError extends Error {
+  constructor(readonly code: ConnectionErrorCode) {
+    super(code);
+    this.name = 'ConnectionRuleError';
+  }
+}
+
+const CONNECTION_RULE_MESSAGES: Record<ConnectionErrorCode, string> = {
+  CONNECT_DENIED: 'The sign-in was refused or closed',
+  CONNECT_TIMEOUT: 'The sign-in took too long',
+  CONNECT_BUSY: 'Another sign-in is still open',
+  CONNECT_UNSUPPORTED: 'This server does not offer a sign-in this app can use',
+  CONNECT_FAILED: 'The server could not be reached or answered wrongly',
+};
+
+/** Thrown by catalogue.refresh when the registry could not be read (P11-B3). Carries a code only. */
+export class CatalogueRuleError extends Error {
+  constructor(readonly code: CatalogueErrorCode) {
+    super(code);
+    this.name = 'CatalogueRuleError';
+  }
+}
+
+const CATALOGUE_RULE_MESSAGES: Record<CatalogueErrorCode, string> = {
+  CATALOGUE_UNAVAILABLE: 'The connector list could not be read just now',
+};
+
 /** Thrown by stub handlers whose feature has not landed yet. */
 export class NotImplementedError extends Error {
   constructor(channel: string) {
@@ -218,6 +250,12 @@ export function createIpcDispatcher(handlers: IpcHandlers, options: DispatcherOp
       }
       if (error instanceof JobRuleError) {
         return { ok: false, error: { code: error.code, message: JOB_RULE_MESSAGES[error.code] } };
+      }
+      if (error instanceof ConnectionRuleError) {
+        return { ok: false, error: { code: error.code, message: CONNECTION_RULE_MESSAGES[error.code] } };
+      }
+      if (error instanceof CatalogueRuleError) {
+        return { ok: false, error: { code: error.code, message: CATALOGUE_RULE_MESSAGES[error.code] } };
       }
       if (error instanceof SecretUnavailableError) {
         return {

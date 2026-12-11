@@ -26,6 +26,8 @@ const day = (d: string, costUsd: number, tokens: number, runs = 1): UsageDayView
   costUsd,
   backgroundCostUsd: 0,
   runs,
+  costEstimated: false,
+  uncostedRuns: 0,
 });
 
 describe('formatCount', () => {

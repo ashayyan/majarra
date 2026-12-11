@@ -7,6 +7,7 @@
  * imports when the renderer takes that dependency.
  */
 import type { Locale } from './i18n/locales';
+import { PLAN_UNIT_NAMES, type EnginePlanUnitsView, type PlanUnitName } from './galaxy/model';
 
 export const BRIDGE_CHANNELS = Object.freeze([
   'app.ping',
@@ -61,6 +62,12 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'job.get',
   'job.answer',
   'job.cancel',
+  'connection.list',
+  'connection.connect',
+  'connection.revoke',
+  'connection.revokeAll',
+  'catalogue.search',
+  'catalogue.refresh',
 ] as const);
 
 /** Mirrors THREAD_PAGE_MAX in packages/shared/src/tool.ts: most messages one thread.get page holds. */
@@ -243,6 +250,71 @@ export interface BridgeRequests {
   'job.answer': { jobId: string; text: string; budgetUsd?: number | null; approve?: boolean };
   /** Stop the job and its running turn. Resolves { cancelled } (false: it had already ended). */
   'job.cancel': { jobId: string };
+  /** Connector sign-ins (P6-B2). Resolves { connections: ConnectionView[] }. No token ever comes back. */
+  'connection.list': Record<string, never>;
+  /**
+   * Opens the server's sign-in page in the person's browser and resolves the ConnectionView once
+   * they finish there. serverUrl: https, or http on this machine. Refusals: CONNECTION_ERROR_CODES.
+   */
+  'connection.connect': { serverUrl: string; name: string };
+  /** Forget one sign-in. Resolves { revoked } (false: there was none). */
+  'connection.revoke': { id: string };
+  /** Forget every sign-in. Resolves { revoked: count }. */
+  'connection.revokeAll': Record<string, never>;
+  /**
+   * The connector catalogue on the device (P11-B3): vetted first, then community by title.
+   * Resolves { entries: CatalogueEntryView[], total, status }. query: plain text, no wildcards.
+   */
+  'catalogue.search': { query?: string; offset?: number; limit?: number };
+  /** Read the official MCP registry now and keep it. Resolves the status; CATALOGUE_UNAVAILABLE when it could not. */
+  'catalogue.refresh': Record<string, never>;
+}
+
+/** Mirrors packages/shared/src/catalogue.ts (P11-B3). */
+export const CATALOGUE_QUERY_MAX = 100;
+export const CATALOGUE_PAGE_MAX = 100;
+export const CATALOGUE_TIERS = Object.freeze(['vetted', 'community'] as const);
+export const CATALOGUE_CATEGORY_NAMES = Object.freeze(['docs', 'projects', 'code', 'design', 'sites', 'data', 'payments', 'email', 'automation', 'other'] as const);
+export type CatalogueTier = (typeof CATALOGUE_TIERS)[number];
+export type CatalogueCategoryName = (typeof CATALOGUE_CATEGORY_NAMES)[number];
+
+/** One connector the person can add. Community text is the publisher's: shown as text only. */
+export interface CatalogueEntryView {
+  id: string;
+  title: string;
+  description: string;
+  /** The server's https address; Connect signs in there, in the person's browser. */
+  url: string;
+  tier: CatalogueTier;
+  category: CatalogueCategoryName;
+  websiteUrl: string | null;
+  /** The address is on the publisher's own domain. */
+  ownDomain: boolean;
+}
+
+export interface CatalogueStatusView {
+  /** Community entries kept on the device. */
+  count: number;
+  syncedAt: string | null;
+  fullAt: string | null;
+}
+
+/** Mirrors packages/shared/src/connection.ts (P6-B2). */
+export const CONNECTION_NAME_MAX = 100;
+export const CONNECTION_STATUSES = Object.freeze(['connected', 'needs_sign_in'] as const);
+export const CONNECTION_ERROR_CODES = Object.freeze(['CONNECT_DENIED', 'CONNECT_TIMEOUT', 'CONNECT_BUSY', 'CONNECT_UNSUPPORTED', 'CONNECT_FAILED'] as const);
+export type ConnectionStatus = (typeof CONNECTION_STATUSES)[number];
+
+/** Same shape as ConnectionView in @majarra/shared: no token, no secret. */
+export interface ConnectionView {
+  id: string;
+  name: string;
+  serverUrl: string;
+  status: ConnectionStatus;
+  scope: string | null;
+  /** When the access token ends (ms since the epoch); null when the server gave no end. */
+  expiresAt: number | null;
+  connectedAt: string;
 }
 
 /** Mirrors packages/shared/src/job.ts (P11-B1, P11-B2, P11-F1). */
@@ -620,6 +692,24 @@ export interface UsageTodayView {
   tokens: number;
   costUsd: number;
   capUsd: number | null;
+  costEstimated?: boolean;
+  uncostedRuns?: number;
+  planUnits?: readonly EnginePlanUnitsView[];
+}
+
+/** P3-B11: a list of plan units per engine, or null when any entry is off-shape. */
+export function readEnginePlanUnits(raw: unknown): EnginePlanUnitsView[] | null {
+  if (!Array.isArray(raw) || raw.length > 64) return null;
+  const out: EnginePlanUnitsView[] = [];
+  for (const item of raw as unknown[]) {
+    if (typeof item !== 'object' || item === null) return null;
+    const { engine, unit, amount } = item as Record<string, unknown>;
+    if (typeof engine !== 'string' || engine === '' || engine.length > 64) return null;
+    if (typeof unit !== 'string' || !(PLAN_UNIT_NAMES as readonly string[]).includes(unit)) return null;
+    if (typeof amount !== 'number' || !Number.isFinite(amount) || amount < 0) return null;
+    out.push({ engine, unit: unit as PlanUnitName, amount });
+  }
+  return out;
 }
 
 const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0;
@@ -631,10 +721,22 @@ const isUsd = (v: unknown): v is number => typeof v === 'number' && Number.isFin
  */
 export function readUsageToday(raw: unknown): UsageTodayView | null {
   if (typeof raw !== 'object' || raw === null) return null;
-  const { tokens, costUsd, backgroundCostUsd, capUsd } = raw as Record<string, unknown>;
+  const { tokens, costUsd, backgroundCostUsd, capUsd, costEstimated, uncostedRuns, planUnits } = raw as Record<string, unknown>;
   if (!isCount(tokens) || !isUsd(costUsd) || !isUsd(backgroundCostUsd)) return null;
   if (capUsd !== null && !isUsd(capUsd)) return null;
-  return { tokens, costUsd, capUsd };
+  // P3-B11 fields are optional (older mains), but checked when present.
+  if (costEstimated !== undefined && typeof costEstimated !== 'boolean') return null;
+  if (uncostedRuns !== undefined && !isCount(uncostedRuns)) return null;
+  const units = planUnits === undefined ? undefined : readEnginePlanUnits(planUnits);
+  if (units === null) return null;
+  return {
+    tokens,
+    costUsd,
+    capUsd,
+    ...(costEstimated !== undefined && { costEstimated }),
+    ...(uncostedRuns !== undefined && { uncostedRuns }),
+    ...(units !== undefined && { planUnits: units }),
+  };
 }
 
 /** Today's totals from main, or null when it has none (older main, an error, a bad shape). Never throws. */

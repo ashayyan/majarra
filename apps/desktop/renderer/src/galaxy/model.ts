@@ -26,11 +26,30 @@ export interface RoomView {
   botIds: readonly string[];
 }
 
+/** Mirrors PLAN_UNITS (P3-B11): plan units an engine reports instead of dollars. */
+export const PLAN_UNIT_NAMES = Object.freeze(['premium_request', 'acu', 'credit'] as const);
+export type PlanUnitName = (typeof PLAN_UNIT_NAMES)[number];
+
+export interface PlanUnitsView {
+  unit: PlanUnitName;
+  amount: number;
+}
+
+export interface EnginePlanUnitsView extends PlanUnitsView {
+  engine: string;
+}
+
 export interface TodayUsage {
   tokens: number;
   costUsd: number;
   /** Daily spending cap in US dollars; null when the person set none. */
   capUsd: number | null;
+  /** P3-B11: part of costUsd is an estimate, so it shows as approximate. Absent from older mains. */
+  costEstimated?: boolean;
+  /** P3-B11: today's runs that reported no cost; costUsd leaves them out. */
+  uncostedRuns?: number;
+  /** P3-B11: plan units used today, per engine. */
+  planUnits?: readonly EnginePlanUnitsView[];
 }
 
 export interface GalaxyView {

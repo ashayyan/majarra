@@ -652,14 +652,14 @@ describe('JobRunner audit log (P11-B1)', () => {
   });
 });
 
-describe('migration 17: jobs in the audit log', () => {
+describe('migration 21: jobs in the audit log', () => {
   it('adds job_change, keeps every row and the append-only triggers, and rolls back', () => {
     const audit = new AuditLog({ db });
     audit.record({ kind: 'routine_run', summary: 'Brief: done (schedule)' });
     audit.record({ kind: 'job_change', summary: 'Ship it: started' });
     expect(() => db.prepare("UPDATE audit_event SET summary = 'x'").run()).toThrow(/append-only/);
     expect(() => db.prepare('DELETE FROM audit_event').run()).toThrow(/append-only/);
-    migrateDown(db, 16);
+    migrateDown(db, 20);
     const kinds = () => (db.prepare('SELECT kind FROM audit_event ORDER BY id').all() as { kind: string }[]).map((r) => r.kind);
     expect(kinds()).toEqual(['routine_run']);
     expect(() => db.prepare("INSERT INTO audit_event (at, kind, summary) VALUES ('t', 'job_change', 's')").run()).toThrow();
