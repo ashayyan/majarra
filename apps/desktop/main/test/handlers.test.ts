@@ -188,3 +188,26 @@ describe('approval.decide', () => {
     );
   });
 });
+
+describe('settings.getLocale / settings.setLocale (D21)', () => {
+  it('are not implemented without locale settings', async () => {
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0' });
+    await expect(handlers['settings.getLocale']({})).rejects.toBeInstanceOf(NotImplementedError);
+    await expect(handlers['settings.setLocale']({ locale: 'en' })).rejects.toBeInstanceOf(NotImplementedError);
+  });
+
+  it('read and save the locale, with or without a thread store', async () => {
+    let saved: 'ar' | 'en' = 'ar';
+    const locale = { get: () => saved, set: (l: 'ar' | 'en') => (saved = l) };
+    for (const handlers of [
+      createDefaultHandlers({ appVersion: '0.0.0', locale }),
+      createDefaultHandlers({ appVersion: '0.0.0', locale, threads: {} as ThreadStore }),
+    ]) {
+      saved = 'ar';
+      await expect(handlers['settings.getLocale']({})).resolves.toEqual({ locale: 'ar' });
+      await expect(handlers['settings.setLocale']({ locale: 'en' })).resolves.toEqual({ locale: 'en' });
+      expect(saved).toBe('en');
+      await expect(handlers['settings.getLocale']({})).resolves.toEqual({ locale: 'en' });
+    }
+  });
+});

@@ -8,8 +8,8 @@ import './styles/approval.css';
 import './styles/engines.css';
 import './styles/chat.css';
 import { App } from './App';
-import { I18nProvider } from './i18n';
-import { getBridge, type MajarraBridge } from './bridge';
+import { LocaleRoot } from './i18n';
+import { getBridge, initialLocale, type MajarraBridge } from './bridge';
 
 // Inside Electron the preload provides window.majarra. On the plain Vite dev server only,
 // fall back to the typed mock so the thread list has something to show. The import is
@@ -28,12 +28,14 @@ const root = document.getElementById('root');
 if (!root) throw new Error('missing #root');
 const mount = root;
 
-void resolveBridge().then((bridge) => {
+void resolveBridge().then(async (bridge) => {
+  // D21: ask main for the UI language before the first paint, so it never flips after load.
+  const locale = await initialLocale(bridge);
   createRoot(mount).render(
     <StrictMode>
-      <I18nProvider locale="ar">
+      <LocaleRoot initialLocale={locale} bridge={bridge}>
         <App bridge={bridge} />
-      </I18nProvider>
+      </LocaleRoot>
     </StrictMode>,
   );
 });

@@ -1,5 +1,5 @@
 import { _electron as electron, type ElectronApplication, type Page } from '@playwright/test';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
@@ -26,9 +26,18 @@ export interface LaunchedApp {
   close(): Promise<void>;
 }
 
+/** Main's settings file in the profile (apps/desktop/main/src/locale.ts). */
+export const SETTINGS_FILE_NAME = 'settings.json';
+
 export interface LaunchOptions {
   /** FakeEngine script every run plays (E2E builds only). Never inherited from the shell. */
   readonly fakeScript?: string;
+  /**
+   * UI language saved in the profile before launch (D21). Default 'ar', so specs do not depend
+   * on the runner's Windows language. 'system' saves nothing: a true first run, where main
+   * follows app.getPreferredSystemLanguages().
+   */
+  readonly locale?: 'ar' | 'en' | 'system';
 }
 
 export function assertBuilt(): void {
@@ -57,6 +66,8 @@ export async function launchApp(options: LaunchOptions = {}): Promise<LaunchedAp
   if (options.fakeScript !== undefined) env[FAKE_SCRIPT_ENV] = options.fakeScript;
 
   const profileDir = mkdtempSync(path.join(os.tmpdir(), 'majarra-e2e-'));
+  const locale = options.locale ?? 'ar';
+  if (locale !== 'system') writeFileSync(path.join(profileDir, SETTINGS_FILE_NAME), JSON.stringify({ locale }));
   let app: ElectronApplication | undefined;
   try {
     app = await electron.launch({

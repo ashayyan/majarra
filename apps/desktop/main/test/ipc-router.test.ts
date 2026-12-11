@@ -26,6 +26,8 @@ function makeHandlers(): IpcHandlers {
     'thread.get': vi.fn(async () => null),
     'thread.send': vi.fn(async () => ({ id: THREAD, threadId: THREAD, role: 'user' as const, text: 'x', createdAt: AT })),
     'approval.decide': vi.fn(async (p: { approvalId: string }) => ({ approvalId: p.approvalId, decision: 'denied' as const })),
+    'settings.getLocale': vi.fn(async () => ({ locale: 'ar' as const })),
+    'settings.setLocale': vi.fn(async (p: { locale: 'ar' | 'en' }) => ({ locale: p.locale })),
   };
 }
 
@@ -56,6 +58,17 @@ describe('createIpcDispatcher', () => {
     const res = await dispatch('thread.send', { threadId: THREAD, text: 'hi', extra: 1 });
     expect(res).toMatchObject({ ok: false, error: { code: 'INVALID_PAYLOAD' } });
     expect(handlers['thread.send']).not.toHaveBeenCalled();
+  });
+
+  it('never saves an unknown locale or one with extra fields', async () => {
+    const handlers = makeHandlers();
+    const dispatch = createIpcDispatcher(handlers);
+    for (const payload of [{ locale: 'fr' }, { locale: 'en', dir: 'ltr' }, {}]) {
+      const res = await dispatch('settings.setLocale', payload);
+      expect(res).toMatchObject({ ok: false, error: { code: 'INVALID_PAYLOAD' } });
+    }
+    expect(handlers['settings.setLocale']).not.toHaveBeenCalled();
+    await expect(dispatch('settings.setLocale', { locale: 'en' })).resolves.toEqual({ ok: true, data: { locale: 'en' } });
   });
 
   it('turns a handler crash into INTERNAL without leaking its message', async () => {

@@ -59,7 +59,7 @@ describe('getBridge', () => {
 });
 
 describe('mock bridge', () => {
-  it('exposes the same seven channels as the preload', () => {
+  it('exposes the same nine channels as the preload', () => {
     expect([...createMockBridge().channels]).toEqual([
       'app.ping',
       'engine.detect',
@@ -68,6 +68,8 @@ describe('mock bridge', () => {
       'thread.get',
       'thread.send',
       'approval.decide',
+      'settings.getLocale',
+      'settings.setLocale',
     ]);
   });
 

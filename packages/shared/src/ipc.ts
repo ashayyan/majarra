@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { MAX_CLIPBOARD_TEXT, type IpcChannelName } from './channels.js';
+import { localeSchema } from './settings.js';
 import type { IpcResponses } from './thread.js';
 
 /** Upper bounds keep a misbehaving renderer from pushing huge payloads into main. */
@@ -32,6 +33,9 @@ export const ipcRequestSchemas = {
     approvalId: z.string().min(1).max(MAX_ID),
     decision: z.enum(['approve', 'deny']),
   }),
+  // UI language (D21). Main answers with the saved choice, or the Windows language on first run.
+  'settings.getLocale': z.strictObject({}),
+  'settings.setLocale': z.strictObject({ locale: localeSchema }),
 } as const satisfies Record<IpcChannelName, z.ZodType>;
 
 // Fails to compile if a schema exists for a name that channels.ts does not list.

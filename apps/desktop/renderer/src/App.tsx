@@ -4,6 +4,7 @@ import { Suhail } from './Suhail';
 import { useTheme } from './theme';
 import type { MajarraBridge } from './bridge';
 import { KpiNumber } from './KpiNumber';
+import { LanguageSwitch } from './LanguageSwitch';
 import { ThreadList } from './ThreadList';
 import { ChatView } from './chat/ChatView';
 import { EngineGate } from './engines/EngineGate';
@@ -35,14 +36,18 @@ export function App({ bridge = null }: { bridge?: MajarraBridge | null }) {
             </span>
           </h1>
         </div>
-        <button
-          type="button"
-          className="btn btn-ghost"
-          aria-pressed={theme === 'light'}
-          onClick={toggleTheme}
-        >
-          {t('lightMode')}
-        </button>
+        <div className="topbar-actions">
+          <button
+            type="button"
+            className="btn btn-ghost"
+            aria-pressed={theme === 'light'}
+            onClick={toggleTheme}
+          >
+            {t('lightMode')}
+          </button>
+          {/* After the theme toggle, so that stays the first stop from the keyboard. */}
+          <LanguageSwitch />
+        </div>
       </header>
 
       <aside className="sidebar">

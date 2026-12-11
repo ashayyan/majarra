@@ -77,5 +77,8 @@
   "engineOpenFailed": "ما قدرنا نفتح المتصفح. انسخ الرابط وافتحه بنفسك:",
   "engineCopyLink": "انسخ الرابط",
   "engineLinkCopied": "نسخت الرابط.",
-  "engineLinkCopyFailed": "ما قدرنا ننسخ. حدّد الرابط وانسخه بنفسك."
+  "engineLinkCopyFailed": "ما قدرنا ننسخ. حدّد الرابط وانسخه بنفسك.",
+  "language": "اللغة",
+  "languageArabic": "العربية",
+  "languageEnglish": "English"
 }

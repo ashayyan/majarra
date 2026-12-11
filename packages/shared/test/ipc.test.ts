@@ -6,7 +6,17 @@ const THREAD_ID = '6f1c2a4e-8b3d-4c5e-9f7a-1b2c3d4e5f60';
 describe('IPC allowlist', () => {
   it('lists exactly the v0 channels', () => {
     expect([...IPC_CHANNELS].sort()).toEqual(
-      ['app.ping', 'approval.decide', 'engine.detect', 'thread.create', 'thread.get', 'thread.list', 'thread.send'].sort(),
+      [
+        'app.ping',
+        'approval.decide',
+        'engine.detect',
+        'settings.getLocale',
+        'settings.setLocale',
+        'thread.create',
+        'thread.get',
+        'thread.list',
+        'thread.send',
+      ].sort(),
     );
   });
 

@@ -6,6 +6,8 @@
  * and, once PR #7 lands, packages/shared/src/thread.ts (ThreadSummary). Switch these to
  * imports when the renderer takes that dependency.
  */
+import type { Locale } from './i18n/locales';
+
 export const BRIDGE_CHANNELS = Object.freeze([
   'app.ping',
   'engine.detect',
@@ -14,6 +16,8 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'thread.get',
   'thread.send',
   'approval.decide',
+  'settings.getLocale',
+  'settings.setLocale',
 ] as const);
 
 export type BridgeChannel = (typeof BRIDGE_CHANNELS)[number];
@@ -26,6 +30,8 @@ export interface BridgeRequests {
   'thread.get': { threadId: string };
   'thread.send': { threadId: string; text: string };
   'approval.decide': { approvalId: string; decision: 'approve' | 'deny' };
+  'settings.getLocale': Record<string, never>;
+  'settings.setLocale': { locale: Locale };
 }
 
 export interface MajarraBridge {
@@ -94,4 +100,38 @@ export async function listThreads(bridge: MajarraBridge): Promise<ThreadListResu
   if (!Array.isArray(answer.data) || !answer.data.every(isThreadSummary)) return { ok: false, code: 'BAD_RESPONSE' };
   const threads = [...(answer.data as ThreadSummary[])].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   return { ok: true, threads };
+}
+
+const isLocale = (v: unknown): v is Locale => v === 'ar' || v === 'en';
+
+/**
+ * The saved UI language from main (D21: on first run main picks it from the Windows language).
+ * Null when main has no answer (an older preload, an error or a bad shape). Never throws.
+ */
+export async function readLocale(bridge: MajarraBridge): Promise<Locale | null> {
+  try {
+    const answer: unknown = await bridge.invoke('settings.getLocale', {});
+    if (!isRecord(answer) || answer.ok !== true || !isRecord(answer.data)) return null;
+    return isLocale(answer.data.locale) ? answer.data.locale : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Save the UI language in main. Resolves true when main stored it; never throws. */
+export async function saveLocale(bridge: MajarraBridge, locale: Locale): Promise<boolean> {
+  try {
+    const answer: unknown = await bridge.invoke('settings.setLocale', { locale });
+    return isRecord(answer) && answer.ok === true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The language for the first render. Main decides it (saved choice, else the Windows language);
+ * with no bridge or no answer the shell stays in Arabic, as before D21.
+ */
+export async function initialLocale(bridge: MajarraBridge | null): Promise<Locale> {
+  return (bridge ? await readLocale(bridge) : null) ?? 'ar';
 }

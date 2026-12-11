@@ -61,3 +61,5 @@ export type {
   ThreadMessage,
   ThreadSummary,
 } from './thread.js';
+
+export { LOCALES, localeSchema, type Locale, type LocaleResponse } from './settings.js';

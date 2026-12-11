@@ -77,5 +77,8 @@
   "engineOpenFailed": "We couldn't open your browser. Copy the link and open it yourself:",
   "engineCopyLink": "Copy the link",
   "engineLinkCopied": "Link copied.",
-  "engineLinkCopyFailed": "We couldn't copy. Select the link and copy it yourself."
+  "engineLinkCopyFailed": "We couldn't copy. Select the link and copy it yourself.",
+  "language": "Language",
+  "languageArabic": "العربية",
+  "languageEnglish": "English"
 }

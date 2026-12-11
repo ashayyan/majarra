@@ -7,6 +7,7 @@ import {
 } from '@majarra/core';
 import { engineDetectSchema, type EngineDetectResult } from '@majarra/shared';
 import { BusyError, NotFoundError, NotImplementedError, type IpcHandlers } from './ipc-router.js';
+import type { LocaleSettings } from './locale.js';
 
 export { BusyError, NotFoundError, NotImplementedError };
 
@@ -18,6 +19,8 @@ export interface HandlerContext {
   orchestrator?: Orchestrator;
   /** Probes the user's engine CLI (P1-B3). Without it, engine.detect answers NOT_IMPLEMENTED. */
   detectEngine?: () => Promise<EngineDetectResult>;
+  /** The saved UI language (D21). Without it, settings.* answer NOT_IMPLEMENTED. */
+  locale?: LocaleSettings;
 }
 
 /** Only state and version cross to the renderer, whatever the detector returned. */
@@ -48,11 +51,21 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       }
     : notYet('engine.detect');
 
+  const localeSettings = ctx.locale;
+  const getLocale: IpcHandlers['settings.getLocale'] = localeSettings
+    ? async () => ({ locale: localeSettings.get() })
+    : notYet('settings.getLocale');
+  const setLocale: IpcHandlers['settings.setLocale'] = localeSettings
+    ? async ({ locale }) => ({ locale: localeSettings.set(locale) })
+    : notYet('settings.setLocale');
+
   const threads = ctx.threads;
   if (!threads) {
     return {
       'app.ping': ping,
       'engine.detect': detect,
+      'settings.getLocale': getLocale,
+      'settings.setLocale': setLocale,
       'thread.list': notYet('thread.list'),
       'thread.create': notYet('thread.create'),
       'thread.get': notYet('thread.get'),
@@ -76,6 +89,8 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   return {
     'app.ping': ping,
     'engine.detect': detect,
+    'settings.getLocale': getLocale,
+    'settings.setLocale': setLocale,
     'thread.list': async () => threads.list(),
     'thread.create': async ({ title }) => threads.create({ title }),
     'thread.get': async ({ threadId }) => threads.get(threadId),

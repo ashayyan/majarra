@@ -1,5 +1,6 @@
 import { BRIDGE_CHANNELS, type BridgeChannel, type MajarraBridge, type ThreadSummary } from './bridge';
 import type { EngineDetectResult } from './engines/detect';
+import type { Locale } from './i18n/locales';
 
 /** Sample data for tests and the plain Vite dev page. Mixed Arabic and English titles on purpose. */
 export const SAMPLE_THREADS: readonly ThreadSummary[] = Object.freeze([
@@ -43,6 +44,8 @@ export interface MockBridgeOptions {
   stepMs?: number;
   /** What engine.detect answers. Default: ready, version 2.1.0. */
   detect?: EngineDetectResult;
+  /** What settings.getLocale answers until a switch. Default: ar. */
+  locale?: Locale;
 }
 
 export interface MockDecision {
@@ -62,6 +65,8 @@ export interface MockBridge extends MajarraBridge {
   openExternal(url: string): Promise<unknown>;
   /** Every url handed to openExternal, in order. */
   readonly opened: readonly string[];
+  /** The UI language the mock holds now, as main would have saved it. */
+  locale(): Locale;
 }
 
 /** FakeEngine's approval script (packages/core engines/fake-engine.ts), as the mock plays it. */
@@ -117,6 +122,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   const decisions: MockDecision[] = [];
   const stepMs = options.stepMs ?? 400;
   let runs = 0;
+  let locale: Locale = options.locale ?? 'ar';
   /** Runs stopped at an approval gate, by runId. */
   const waiting = new Map<string, { threadId: string; approvalId: string; nextSeq: number; text: string }>();
 
@@ -222,6 +228,18 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         }
         return { ok: true, data: { approvalId: d.approvalId, decision: outcome } };
       }
+      case 'settings.getLocale':
+        return { ok: true, data: { locale } };
+      case 'settings.setLocale': {
+        // Same strict check as main's zod schema: only { locale: 'ar' | 'en' }.
+        const p = payload as Record<string, unknown> | null;
+        const keys = p && typeof p === 'object' ? Object.keys(p) : [];
+        if (!p || keys.length !== 1 || keys[0] !== 'locale' || (p.locale !== 'ar' && p.locale !== 'en')) {
+          return { ok: false, error: { code: 'INVALID_PAYLOAD', message: 'Invalid payload for settings.setLocale' } };
+        }
+        locale = p.locale;
+        return { ok: true, data: { locale } };
+      }
     }
   };
 
@@ -245,5 +263,6 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
       return { ok: true, data: null };
     },
     opened,
+    locale: () => locale,
   });
 }

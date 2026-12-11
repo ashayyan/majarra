@@ -32,6 +32,7 @@ import {
   rendererEntryExists,
   rendererResponse,
 } from './load-failure.js';
+import { openLocaleSettings } from './locale.js';
 import { createStartupLogger, type Logger } from './log.js';
 import { openAppStore, type AppStore } from './store.js';
 import {
@@ -193,6 +194,8 @@ if (!app.requestSingleInstanceLock()) {
           threads: store.threads,
           orchestrator,
           detectEngine: () => detectInstalledClaude(),
+          // D21: first run follows the Windows display language; the in-app switch is saved.
+          locale: openLocaleSettings(app.getPath('userData'), () => app.getPreferredSystemLanguages()),
         }),
       ),
       isTrustedSender,

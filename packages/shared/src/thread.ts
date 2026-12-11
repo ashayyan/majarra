@@ -1,4 +1,5 @@
 import type { EngineDetectResult } from './engine.js';
+import type { LocaleResponse } from './settings.js';
 
 /** Response shapes for the thread.* IPC channels. Timestamps are ISO 8601 UTC. */
 export interface ThreadSummary {
@@ -44,4 +45,6 @@ export interface IpcResponses {
   'thread.get': ThreadDetail | null;
   'thread.send': ThreadMessage;
   'approval.decide': ApprovalDecideResponse;
+  'settings.getLocale': LocaleResponse;
+  'settings.setLocale': LocaleResponse;
 }

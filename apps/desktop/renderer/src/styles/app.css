@@ -232,6 +232,14 @@ body {
   box-shadow: inset 4px -4px 0 0 rgb(0 0 0 / 0.22);
 }
 
+.topbar-actions,
+.lang-switch {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  flex-wrap: wrap;
+}
+
 .btn-ghost {
   background: transparent;
   color: var(--canopus);
