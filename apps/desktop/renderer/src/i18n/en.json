@@ -787,5 +787,20 @@
   "jobErrBadResponse": "We got an answer we couldn't read. Try again.",
   "jobErrOther": "We couldn't do that just now. Try again.",
   "jobErrStaleAnswer": "This job isn't waiting on an answer anymore.",
-  "jobErrStaleCancel": "This job had already ended."
+  "jobErrStaleCancel": "This job had already ended.",
+  "jobNoticesLabel": "Job notices",
+  "jobNoticeBlocked": "{name} is waiting on you.",
+  "jobNoticeDone": "{name} is done. Every step passed its check.",
+  "jobNoticeFailed": "{name} stopped: a step couldn't be finished.",
+  "jobNoticeLogin": "It needs a sign-in that only you can do.",
+  "jobNoticePayment": "It needs a payment that only you can make.",
+  "jobNoticeCaptcha": "It needs a human check that only you can pass.",
+  "jobNoticeDecision": "It needs a decision from you.",
+  "jobNoticeCap": "It reached its spending limit.",
+  "jobNoticeStuck": "It tried a step several times and needs your help.",
+  "jobNoticeRunCheck": "It needs your OK to run a script from the workspace.",
+  "jobNoticeOpen": "Open",
+  "jobNoticeOpenLabel": "Open the conversation for {name}",
+  "jobNoticeDismiss": "Dismiss",
+  "jobNoticeDismissLabel": "Dismiss the notice for {name}"
 }
