@@ -110,6 +110,29 @@ export { McpError, type McpErrorCode } from './mcp/client/mcp-errors.js';
 export { MCP_BASE_ENV, mcpServerEnv, openStdioChannel, type McpStdioOptions } from './mcp/client/mcp-stdio.js';
 export { checkMcpUrl, MCP_HTTP_MAX_BYTES, openHttpChannel, resourceMetadataFrom, SseParser, type McpHttpOptions, type SseEvent } from './mcp/client/mcp-http.js';
 export {
+  authServerMetadataUrls,
+  buildAuthorizationUrl,
+  canonicalResource,
+  createPkce,
+  discoverMcpAuth,
+  exchangeCode,
+  OAUTH_SIGN_IN_TIMEOUT_MS,
+  protectedResourceMetadataUrls,
+  readAuthServerMetadata,
+  refreshTokens,
+  registerClient,
+  signInToMcpServer,
+  startLoopbackRedirect,
+  tokenExpired,
+  type AuthServerMetadata,
+  type LoopbackRedirect,
+  type McpAuthDiscovery,
+  type OAuthClient,
+  type OAuthTokens,
+  type Pkce,
+  type SignInResult,
+} from './mcp/client/mcp-oauth.js';
+export {
   CANCEL_DEADLINE_MS,
   EngineInputError,
   type EngineAdapter,
