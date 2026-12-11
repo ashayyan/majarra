@@ -17,6 +17,7 @@ const room = {
   name: 'فريق البداية',
   memberIds: [A, B],
   leadBotId: A,
+  capDaily: null,
   createdAt: '2026-12-11T08:00:00.000Z',
   updatedAt: '2026-12-11T08:00:00.000Z',
 };

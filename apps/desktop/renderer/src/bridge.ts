@@ -161,12 +161,12 @@ export interface BridgeRequests {
    * A new room: 1..MAX_ROOM_MEMBERS distinct live bots; the lead (an untagged message goes to it)
    * defaults to the first. An unknown bot is NOT_FOUND.
    */
-  'room.create': { name: string; memberIds: string[]; leadBotId?: string };
+  'room.create': { name: string; memberIds: string[]; leadBotId?: string; capDaily?: number | null };
   /**
    * Change at least one field. memberIds replaces the list (a lead left out moves to the first
    * member); a lead outside the members is ROOM_LEAD_NOT_MEMBER; NOT_FOUND for an unknown room or bot.
    */
-  'room.update': { roomId: string; name?: string; memberIds?: string[]; leadBotId?: string };
+  'room.update': { roomId: string; name?: string; memberIds?: string[]; leadBotId?: string; capDaily?: number | null };
   /** Resolves { deleted: true, archived } (archived: the room had threads, which keep working). */
   'room.delete': { roomId: string };
 }
@@ -174,6 +174,8 @@ export interface BridgeRequests {
 /** Mirrors packages/shared/src/room.ts (P2-B2). */
 export const ROOM_NAME_MAX = 60;
 export const MAX_ROOM_MEMBERS = 8;
+/** Mirrors ROOM_CAP_MAX_USD in packages/shared/src/budget.ts (P2-B7). */
+export const ROOM_CAP_MAX_USD = 1000;
 
 /** Same shape as Room in @majarra/shared. Names are user data: shown as is, never translated. */
 export interface RoomSummary {
@@ -183,6 +185,8 @@ export interface RoomSummary {
   memberIds: string[];
   /** Who answers an untagged message; null only when no member is left. */
   leadBotId: string | null;
+  /** The room's daily spending cap in USD (P2-B7); null: none. */
+  capDaily: number | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -463,14 +467,15 @@ export async function listBots(bridge: MajarraBridge): Promise<BotListResult> {
 /** Check one room from main (room.get, room.create, room.update, an entry of room.list). Off-shape: null. */
 export function readRoom(raw: unknown): RoomSummary | null {
   if (!isRecord(raw)) return null;
-  const { id, name, memberIds, leadBotId, createdAt, updatedAt } = raw;
+  const { id, name, memberIds, leadBotId, capDaily, createdAt, updatedAt } = raw;
   if (typeof id !== 'string' || id === '') return null;
   if (typeof name !== 'string' || name === '' || name.length > ROOM_NAME_MAX) return null;
   if (!Array.isArray(memberIds) || memberIds.length > MAX_ROOM_MEMBERS) return null;
   if (!memberIds.every((m): m is string => typeof m === 'string' && m !== '')) return null;
   if (leadBotId !== null && !(typeof leadBotId === 'string' && memberIds.includes(leadBotId))) return null;
+  if (!(capDaily === null || (isUsd(capDaily) && capDaily <= ROOM_CAP_MAX_USD))) return null;
   if (typeof createdAt !== 'string' || typeof updatedAt !== 'string') return null;
-  return { id, name, memberIds: [...memberIds], leadBotId, createdAt, updatedAt };
+  return { id, name, memberIds: [...memberIds], leadBotId, capDaily, createdAt, updatedAt };
 }
 
 export type RoomListResult = { ok: true; rooms: RoomSummary[] } | { ok: false; code: string };

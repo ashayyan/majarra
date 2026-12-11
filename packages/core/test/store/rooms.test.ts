@@ -52,6 +52,17 @@ describe('RoomStore (P2-B2)', () => {
     expect(rooms.create({ name: 'T2', memberIds: [a, b], leadBotId: b }).leadBotId).toBe(b);
   });
 
+  it('keeps a daily cap (P2-B7): none by default, set on create or update, null removes it', () => {
+    const room = rooms.create({ name: 'Capped', memberIds: [a] });
+    expect(room.capDaily).toBeNull();
+    expect(rooms.create({ name: 'C2', memberIds: [a], capDaily: 2.5 }).capDaily).toBe(2.5);
+    expect(rooms.update(room.id, { capDaily: 0.75 })).toMatchObject({ name: 'Capped', capDaily: 0.75 });
+    expect(rooms.update(room.id, { name: 'Renamed' }).capDaily).toBe(0.75);
+    expect(rooms.update(room.id, { capDaily: null }).capDaily).toBeNull();
+    expect(code(() => rooms.update(room.id, { capDaily: -1 }))).toBe('ROOM_INVALID');
+    expect(code(() => rooms.create({ name: 'C3', memberIds: [a], capDaily: 1001 }))).toBe('ROOM_INVALID');
+  });
+
   it('refuses a bad input, an unknown or archived bot, and a lead outside the members', () => {
     expect(code(() => rooms.create({ name: '', memberIds: [a] }))).toBe('ROOM_INVALID');
     expect(code(() => rooms.create({ name: 'T', memberIds: [a, a] }))).toBe('ROOM_INVALID');

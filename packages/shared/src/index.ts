@@ -46,11 +46,20 @@ export {
 
 export {
   BOT_BUDGET_REACHED,
+  CAP_REACHED_CODES,
+  CAP_SCOPES,
+  ROOM_CAP_MAX_USD,
+  ROOM_CAP_REACHED,
+  ROUTINE_CAP_REACHED,
   RUN_STOP_REASONS,
   botBudgetSchema,
   runStopSchema,
+  spendingCapSchema,
   type BotBudgetFigures,
+  type CapReachedCode,
+  type CapScope,
   type RunStop,
+  type SpendingCapFigures,
 } from './budget.js';
 
 export {

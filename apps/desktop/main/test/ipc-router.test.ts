@@ -68,6 +68,7 @@ function makeHandlers(): IpcHandlers {
       name: 'Team',
       memberIds: [THREAD],
       leadBotId: THREAD,
+      capDaily: null,
       createdAt: AT,
       updatedAt: AT,
     })),

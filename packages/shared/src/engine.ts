@@ -78,7 +78,7 @@ export const resultEventSchema = z
     status: z.enum(['completed', 'cancelled']),
     /**
      * Set by the orchestrator, never by an engine: the app stopped this run (P2-B5: the bot's
-     * daily budget). Only on a cancelled run.
+     * daily budget; P2-B7: a room's or routine's cap). Only on a cancelled run.
      */
     stop: runStopSchema.optional(),
   })

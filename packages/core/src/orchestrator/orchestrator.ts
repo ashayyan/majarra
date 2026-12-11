@@ -15,6 +15,7 @@ import type { RecoveryContextSource } from '../context/context-budgeter.js';
 import { buildRecoveryPrompt } from '../engines/recovery-prompt.js';
 import type { EngineAdapter, EngineTimingMark, HistoryTurn } from '../engines/types.js';
 import { BotBudgetReachedError, type BotBudgetSource } from '../ledger/bot-budget.js';
+import { SpendingCapReachedError, type SpendingCapSource } from '../ledger/spending-caps.js';
 import { PolicyEngine, type ApprovalChoice, type ApprovalOutcome } from '../policy/policy-engine.js';
 import { routeRoomMessage } from '../rooms/mentions.js';
 import { RoomConversation, buildRoomCatchUp, roomMemberInstructions, unseenTurns } from '../rooms/room-view.js';
@@ -134,6 +135,16 @@ export interface OrchestratorOptions {
    */
   budget?: BotBudgetSource;
   /**
+   * Hard spending caps keyed by a cap scope (P2-B7; main: RoomCaps, P5-B1 adds routines with
+   * combineCaps). The same mechanism as `budget`: before a message, a scope at or over its cap
+   * refuses it with SpendingCapReachedError, writing nothing; each member's run is checked again
+   * at its turn and on every usage update. A cap hit stops the run between steps with
+   * stopped_by = 'cap' and the stop on its result, and the message's later members never run.
+   * When a bot budget and a cap are crossed by the same update, the bot budget is reported; before
+   * a message, a reached cap is reported ahead of a reached bot budget.
+   */
+  caps?: SpendingCapSource;
+  /**
    * Rooms (P2-B2): how a room thread routes its messages, RoomStore.routing. Asked on every
    * message (members and lead may change); undefined for a thread outside a room. A room message
    * goes to each member it @mentions, in order, else to the lead: one run per member, one after
@@ -186,12 +197,20 @@ interface FrameHook {
   flush: () => void;
 }
 
-/** A capped bot's run (P2-B5): its cap, the spend before it started, and why it was stopped. */
-interface BudgetGuard {
-  readonly botId: string;
+/** One spending limit on a run: a bot's daily budget (P2-B5) or a scope's cap (P2-B7). */
+interface RunLimit {
   readonly capUsd: number;
+  /** Today's spend before the run started; the run's own cost so far is added to it. */
   readonly spentBeforeUsd: number;
-  /** Set when the run crossed the cap and was cancelled for it. */
+  /** A cap stops the message's later members too; a bot budget only this member's run. */
+  readonly endsMessage: boolean;
+  readonly stop: (spentUsd: number) => RunStop;
+}
+
+/** A limited run: its limits in check order (bot budget first, then caps), and why it was stopped. */
+interface RunGuard {
+  readonly limits: readonly RunLimit[];
+  /** Set when the run crossed a limit and was cancelled for it. */
   stop: RunStop | null;
 }
 
@@ -203,7 +222,7 @@ interface LiveRun {
   /** The message's chain: cancel and the kill switch stop this run and the members still waiting. */
   readonly chain: AbortController;
   readonly done: Promise<RunOutcome>;
-  readonly guard: BudgetGuard | null;
+  readonly guard: RunGuard | null;
 }
 
 /** The runs one message started on a thread (one, or one per room member), run in order. */
@@ -248,6 +267,7 @@ export class Orchestrator {
   readonly #onRunEnded: OrchestratorOptions['onRunEnded'];
   readonly #context: RecoveryContextSource | undefined;
   readonly #budget: BotBudgetSource | undefined;
+  readonly #caps: SpendingCapSource | undefined;
 
   constructor(options: OrchestratorOptions) {
     this.#db = options.db;
@@ -266,6 +286,7 @@ export class Orchestrator {
     this.#onRunEnded = options.onRunEnded;
     this.#context = options.context;
     this.#budget = options.budget;
+    this.#caps = options.caps;
     this.#roomFor = options.roomFor;
     this.#rooms = new RoomConversation(options.db);
     this.#policy = new PolicyEngine({
@@ -280,8 +301,9 @@ export class Orchestrator {
   /**
    * Store the user message and start its run. In a room thread (P2-B2) the message goes to every
    * member it @mentions, in mention order, else to the lead: one run per member, one after the
-   * other. Throws ThreadNotFoundError, ThreadBusyError or RoomEmptyError, or BotBudgetReachedError (P2-B5)
-   * when a routed bot is at its daily cap, writing nothing.
+   * other. Throws ThreadNotFoundError, ThreadBusyError or RoomEmptyError, BotBudgetReachedError (P2-B5)
+   * when a routed bot is at its daily cap, or SpendingCapReachedError (P2-B7) when the room (or
+   * another cap scope) is at its cap, writing nothing.
    */
   send(input: { threadId: string; text: string }): StartedRun {
     const { threadId } = input;
@@ -299,9 +321,9 @@ export class Orchestrator {
     } else {
       configs = [this.#configOf(threadId)];
     }
-    // P2-B5: every routed bot must be under its daily cap, else the whole message is refused
-    // (BotBudgetReachedError names that bot) and nothing is written.
-    const [firstGuard] = configs.map((c) => this.#budgetGuard(c.botId));
+    // P2-B7 then P2-B5: every cap scope and every routed bot must be under its cap, else the
+    // whole message is refused (the error names the room or bot) and nothing is written.
+    const [firstGuard] = configs.map((c) => this.#guard(threadId, c.botId));
     const message = this.#threads.send(input);
     const controller = new AbortController();
     const [firstConfig, ...rest] = configs as [ThreadRunConfig, ...ThreadRunConfig[]];
@@ -310,11 +332,16 @@ export class Orchestrator {
       const outcomes: RunOutcome[] = [await first.done];
       for (const config of rest) {
         if (controller.signal.aborted) break;
-        let guard: BudgetGuard | null;
+        let guard: RunGuard | null;
         try {
-          // Checked again at its turn: a member that reached its cap meanwhile is skipped.
-          guard = this.#budgetGuard(config.botId);
-        } catch {
+          // Checked again at its turn: a member that reached its budget meanwhile is skipped; a
+          // room (or other scope) that reached its cap meanwhile refuses every member left (P2-B7).
+          guard = this.#guard(threadId, config.botId);
+        } catch (error) {
+          if (error instanceof SpendingCapReachedError) {
+            outcomes.push('cancelled');
+            break;
+          }
           continue;
         }
         try {
@@ -345,7 +372,7 @@ export class Orchestrator {
     message: ThreadMessage,
     config: ThreadRunConfig,
     chain: AbortController,
-    guard: BudgetGuard | null,
+    guard: RunGuard | null,
   ): { runId: string; done: Promise<RunOutcome> } {
     const { threadId } = input;
     // Its own controller, so a budget stop ends this member only; the chain still stops it.
@@ -422,35 +449,64 @@ export class Orchestrator {
 
   /**
    * Usage rows for a live run landed outside its stream (OTel, P0-B6): check its bot's budget
-   * now (P2-B5). True when this call stopped the run; false for a run that is not live, has no
-   * capped bot, is already stopping, or is still under its cap. Never throws.
+   * (P2-B5) and its caps (P2-B7) now. True when this call stopped the run; false for a run that
+   * is not live, has no limit, is already stopping, or is still under every limit. Never throws.
    */
   checkBudget(runId: string): boolean {
     const run = this.#live.get(runId);
-    if (!run?.guard || run.guard.stop || run.controller.signal.aborted || !this.#budget) return false;
+    const source = this.#budget ?? this.#caps;
+    if (!run?.guard || run.guard.stop || run.controller.signal.aborted || !source) return false;
     let costUsd: number;
     try {
-      costUsd = this.#budget.runCostUsd(runId);
+      costUsd = source.runCostUsd(runId);
     } catch {
       // The store is failing; the run's own writes will end it.
       return false;
     }
-    const { botId, capUsd, spentBeforeUsd } = run.guard;
-    const spentUsd = addUsd(spentBeforeUsd, costUsd);
-    if (spentUsd < capUsd) return false;
-    run.guard.stop = { reason: 'budget', botId, capUsd, spentUsd };
-    // The run.cancel path: the engine ends the turn between steps with `result: cancelled`.
-    run.controller.abort();
-    return true;
+    // In order: the bot's budget first, then the caps. The first one crossed is the one reported.
+    for (const limit of run.guard.limits) {
+      const spentUsd = addUsd(limit.spentBeforeUsd, costUsd);
+      if (spentUsd < limit.capUsd) continue;
+      run.guard.stop = limit.stop(spentUsd);
+      // A cap refuses the message's later members too; a bot budget ends this member only.
+      if (limit.endsMessage) run.chain.abort();
+      // The run.cancel path: the engine ends the turn between steps with `result: cancelled`.
+      run.controller.abort();
+      return true;
+    }
+    return false;
   }
 
-  /** The budget a bot's run starts with; throws BotBudgetReachedError at or over the cap. */
-  #budgetGuard(botId: string | null): BudgetGuard | null {
-    if (botId === null || !this.#budget) return null;
-    const figures = this.#budget.check(botId);
-    if (!figures) return null;
-    if (figures.spentUsd >= figures.capUsd) throw new BotBudgetReachedError(figures);
-    return { botId, capUsd: figures.capUsd, spentBeforeUsd: figures.spentUsd, stop: null };
+  /**
+   * The limits a run starts with: its caps (P2-B7) and its bot's budget (P2-B5), with the spend
+   * before it. Throws SpendingCapReachedError for a cap already reached, else BotBudgetReachedError
+   * for a budget already reached. Null when nothing limits the run.
+   */
+  #guard(threadId: string, botId: string | null): RunGuard | null {
+    const caps = this.#caps?.capsFor({ threadId, botId }) ?? [];
+    const reached = caps.find((c) => c.spentUsd >= c.capUsd);
+    if (reached) throw new SpendingCapReachedError(reached);
+    const limits: RunLimit[] = [];
+    const figures = botId === null ? null : (this.#budget?.check(botId) ?? null);
+    if (botId !== null && figures) {
+      if (figures.spentUsd >= figures.capUsd) throw new BotBudgetReachedError(figures);
+      const { capUsd } = figures;
+      limits.push({
+        capUsd,
+        spentBeforeUsd: figures.spentUsd,
+        endsMessage: false,
+        stop: (spentUsd) => ({ reason: 'budget', botId, capUsd, spentUsd }),
+      });
+    }
+    for (const { scope, scopeId, capUsd, spentUsd } of caps) {
+      limits.push({
+        capUsd,
+        spentBeforeUsd: spentUsd,
+        endsMessage: true,
+        stop: (spent) => ({ reason: 'cap', scope, scopeId, capUsd, spentUsd: spent }),
+      });
+    }
+    return limits.length > 0 ? { limits, stop: null } : null;
   }
 
   /**
@@ -757,7 +813,7 @@ export class Orchestrator {
     startedAt: number,
     frameHook: FrameHook,
     config: ThreadRunConfig,
-    guard: BudgetGuard | null,
+    guard: RunGuard | null,
   ): Promise<RunOutcome> {
     const { prompt, history, recoveryPrompt } = turn;
     const memberBotId = config.member?.botId;
@@ -907,7 +963,7 @@ export class Orchestrator {
                 this.#stamp(),
               );
             speed.usage(event.inputTokens, event.cacheReadTokens ?? 0, event.cacheWriteTokens ?? 0);
-            // P2-B5: past the bot's cap, the run stops before its next step.
+            // P2-B5 / P2-B7: past the bot's budget or a cap, the run stops before its next step.
             this.checkBudget(runId);
             break;
           case 'result': {

@@ -1,6 +1,7 @@
 import {
   ApprovalNotFoundError,
   BotBudgetReachedError,
+  SpendingCapReachedError,
   MemoryNotFoundError,
   SecretStoreError,
   ThreadBusyError,
@@ -19,6 +20,7 @@ import {
 } from '@majarra/core';
 import {
   botBudgetSchema,
+  spendingCapSchema,
   botSchema,
   roomSchema,
   engineDetectSchema,
@@ -39,6 +41,7 @@ import {
 import {
   BotRuleError,
   BudgetReachedError,
+  CapReachedError,
   BusyError,
   NotFoundError,
   NotImplementedError,
@@ -48,7 +51,7 @@ import {
 } from './ipc-router.js';
 import type { LocaleSettings } from './locale.js';
 
-export { BotRuleError, BudgetReachedError, BusyError, NotFoundError, NotImplementedError, RoomRuleError, SecretUnavailableError };
+export { BotRuleError, BudgetReachedError, BusyError, CapReachedError, NotFoundError, NotImplementedError, RoomRuleError, SecretUnavailableError };
 
 /** What the bot.* handlers may use (P2-B1). */
 export type BotsForIpc = Pick<BotStore, 'list' | 'get' | 'create' | 'update' | 'delete'>;
@@ -323,6 +326,7 @@ function safeRoom(r: Room): Room[] {
     name: r.name,
     memberIds: [...r.memberIds],
     leadBotId: r.leadBotId,
+    capDaily: r.capDaily,
     createdAt: r.createdAt,
     updatedAt: r.updatedAt,
   });
@@ -534,6 +538,11 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
         if (error instanceof BotBudgetReachedError) {
           const figures = botBudgetSchema.safeParse(error.figures);
           if (figures.success) throw new BudgetReachedError(figures.data);
+        }
+        // P2-B7: the room (or another cap scope) is at its cap; same rule, only checked figures.
+        if (error instanceof SpendingCapReachedError) {
+          const figures = spendingCapSchema.safeParse(error.figures);
+          if (figures.success) throw new CapReachedError(figures.data);
         }
         if (error instanceof RoomEmptyError) throw new RoomRuleError('ROOM_EMPTY');
         throw error;

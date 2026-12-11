@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import type { UsageDay, UsageReconciliation, UsageRun, UsageToday } from '@majarra/shared';
+import type { CapScope, UsageDay, UsageReconciliation, UsageRun, UsageToday } from '@majarra/shared';
 
 /**
  * P1-B5 usage ledger (PLAN AC3): exact tokens and cost per run, per local day.
@@ -138,6 +138,8 @@ interface SourceRow {
 
 interface RunRow {
   id: string;
+  /** The room of the run's thread (P2-B7 room caps); null outside rooms. */
+  room_id: string | null;
   bot_id: string | null;
   engine: string;
   model: string | null;
@@ -211,8 +213,22 @@ export class UsageLedger {
     };
 
     const runs = this.#db
-      .prepare('SELECT id, bot_id, engine, model, status, started_at, ended_at FROM run WHERE started_at >= ? AND started_at < ? ORDER BY id')
+      .prepare(
+        `SELECT r.id AS id, t.room_id AS room_id, r.bot_id AS bot_id, r.engine AS engine, r.model AS model,
+                r.status AS status, r.started_at AS started_at, r.ended_at AS ended_at
+         FROM run r LEFT JOIN thread t ON t.id = r.thread_id
+         WHERE r.started_at >= ? AND r.started_at < ? ORDER BY r.id`,
+      )
       .all(start, end) as unknown as RunRow[];
+    // P2-B7: each cap scope's foreground spend (cap_spend_daily). Rooms here; P5-B1 adds routines.
+    const scopes = new Map<string, { scope: CapScope; id: string; runs: number; costNano: number }>();
+    const addScope = (scope: CapScope, id: string, u: ReconciledUsage): void => {
+      const key = JSON.stringify([scope, id]);
+      const acc = scopes.get(key) ?? { scope, id, runs: 0, costNano: 0 };
+      acc.runs += 1;
+      acc.costNano += u.costUsd === null ? 0 : toNano(u.costUsd);
+      scopes.set(key, acc);
+    };
     const usage = this.#usageByRun(
       `${SOURCE_SUMS} JOIN run r ON r.id = u.run_id WHERE r.started_at >= ? AND r.started_at < ? GROUP BY u.run_id, kind`,
       start,
@@ -222,6 +238,7 @@ export class UsageLedger {
       const u = usage.get(run.id);
       if (!u) continue;
       add({ bot: run.bot_id ?? '', engine: run.engine, model: u.model ?? run.model ?? '', purpose: u.purpose }, u.usage);
+      if (u.purpose === 'foreground' && run.room_id !== null) addScope('room', run.room_id, u.usage);
     }
 
     // Rows with no run: background jobs. Each row is its own unit; OTel ones are never counted.
@@ -248,6 +265,9 @@ export class UsageLedger {
       for (const a of accs.values()) {
         insert.run(day, a.bot, a.engine, a.model, a.purpose, a.runs, a.input, a.output, a.cacheRead, a.cacheWrite, fromNano(a.costNano), a.otelCostRuns);
       }
+      this.#db.prepare("DELETE FROM cap_spend_daily WHERE day = ? AND scope = 'room'").run(day);
+      const scoped = this.#db.prepare('INSERT INTO cap_spend_daily (day, scope, scope_id, runs, cost_usd) VALUES (?, ?, ?, ?, ?)');
+      for (const a of scopes.values()) scoped.run(day, a.scope, a.id, a.runs, fromNano(a.costNano));
     });
   }
 

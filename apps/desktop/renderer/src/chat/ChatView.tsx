@@ -12,7 +12,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from 'react';
-import { onThreadUpdated, type MajarraBridge } from '../bridge';
+import { onThreadUpdated, readRoom, type MajarraBridge } from '../bridge';
 import { useT, type MessageKey } from '../i18n';
 import { Message } from '../messages/Message';
 import { ApprovalCard } from '../approval/ApprovalCard';
@@ -33,6 +33,7 @@ import {
   initialChat,
   runPhase,
   type ApprovalEntry,
+  type CapFigures,
   type ChatMessage,
   type EngineErrorCode,
   type ReplyMeta,
@@ -79,6 +80,7 @@ const NOTICE_COPY = {
   done: 'chatReplyDone',
   cancelled: 'chatCancelled',
   budget: 'chatBudgetStopped',
+  cap: 'chatCapStopped',
 } as const;
 
 const PHASE_COPY: Record<Exclude<RunPhase['kind'], 'tool'>, MessageKey> = {
@@ -281,12 +283,17 @@ export function ChatView({
 
   const notify = useEffectEvent(() => onActivity?.());
   const finished =
-    state.notice === 'done' || state.notice === 'cancelled' || state.notice === 'budget' || state.runError !== null;
+    state.notice === 'done' ||
+    state.notice === 'cancelled' ||
+    state.notice === 'budget' ||
+    state.notice === 'cap' ||
+    state.runError !== null;
   useEffect(() => {
     if (finished) notify();
   }, [finished]);
 
   const running = state.run !== null;
+  const capNote = useCapRoomName(bridge, state.budget?.cap);
 
   // P1.5-B4: start the thread's engine before the person sends: once the opened thread has
   // loaded, and again shortly after they type. Never while a turn of this thread is running.
@@ -374,8 +381,8 @@ export function ChatView({
     logToEnd();
     // A click on Send would leave focus on the button; the next prompt starts in the box.
     boxRef.current?.focus();
-    const giveBack = (code: string, budget?: { capUsd: number; spentUsd: number }) => {
-      dispatch({ type: 'sendFailed', localId, code, ...(budget && { budget }) });
+    const giveBack = (code: string, budget?: { capUsd: number; spentUsd: number }, cap?: CapFigures) => {
+      dispatch({ type: 'sendFailed', localId, code, ...(budget && { budget }), ...(cap && { cap }) });
       setDraft((now) => (now === '' ? text : now));
     };
     let id = state.threadId;
@@ -390,7 +397,7 @@ export function ChatView({
       onThreadCreated?.(id);
     }
     const sent = await sendPrompt(bridge, id, text);
-    if (!sent.ok) giveBack(sent.code, sent.budget);
+    if (!sent.ok) giveBack(sent.code, sent.budget, sent.cap);
   }, [bridge, canSend, draft, state.threadId, onThreadCreated, logToEnd, bot?.id]);
 
   const onSubmit = (e: FormEvent) => {
@@ -627,13 +634,29 @@ export function ChatView({
         </SuhailNote>
       )}
 
-      {state.budget && (
+      {state.budget && !state.budget.cap && (
         // P2-B5: the bot's daily budget, said calmly: what happened, when it resets, how to raise it.
         <SuhailNote tone="notice">
           <p className="suhail-note-text">
             {fillTemplate(t(state.budget.when === 'before' ? 'budgetReachedBefore' : 'budgetReachedDuring'), {
               cap: formatUsd(state.budget.capUsd),
             })}
+          </p>
+        </SuhailNote>
+      )}
+
+      {state.budget?.cap && capNote.ready && (
+        // P2-B7: the room's daily cap, in the same calm note, naming the room.
+        <SuhailNote tone="notice">
+          <p className="suhail-note-text">
+            {capNote.room !== null
+              ? fillTemplate(t(state.budget.when === 'before' ? 'roomCapReachedBefore' : 'roomCapReachedDuring'), {
+                  room: capNote.room,
+                  cap: formatUsd(state.budget.capUsd),
+                })
+              : fillTemplate(t(state.budget.when === 'before' ? 'capReachedBefore' : 'capReachedDuring'), {
+                  cap: formatUsd(state.budget.capUsd),
+                })}
           </p>
         </SuhailNote>
       )}
@@ -673,4 +696,36 @@ export function ChatView({
       </form>
     </section>
   );
+}
+
+/**
+ * P2-B7: the name of the room whose cap a note is about (room.get). `ready` once main answered
+ * (or failed: the note then reads without a name); a routine cap has no room to name.
+ */
+function useCapRoomName(
+  bridge: MajarraBridge | null | undefined,
+  cap: { scope: 'room' | 'routine'; scopeId: string } | undefined,
+): { ready: boolean; room: string | null } {
+  const roomId = cap?.scope === 'room' ? cap.scopeId : null;
+  const [answer, setAnswer] = useState<{ roomId: string; name: string | null } | null>(null);
+  useEffect(() => {
+    if (roomId === null || !bridge) return;
+    let live = true;
+    void (async () => {
+      let name: string | null;
+      try {
+        const res = (await bridge.invoke('room.get', { roomId })) as { ok?: unknown; data?: unknown } | null;
+        name = res?.ok === true ? (readRoom(res.data)?.name ?? null) : null;
+      } catch {
+        name = null;
+      }
+      if (live) setAnswer({ roomId, name });
+    })();
+    return () => {
+      live = false;
+    };
+  }, [bridge, roomId]);
+  if (!cap) return { ready: false, room: null };
+  if (roomId === null || !bridge) return { ready: true, room: null };
+  return answer?.roomId === roomId ? { ready: true, room: answer.name } : { ready: false, room: null };
 }

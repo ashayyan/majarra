@@ -9,6 +9,7 @@ import {
   MAX_ROOM_MEMBERS,
   MAX_SECRET_VALUE_BYTES,
   MEMORY_TEXT_MAX,
+  ROOM_CAP_MAX_USD,
   ROOM_NAME_MAX,
   SECRET_LABEL_PATTERN,
   THREAD_PAGE_MAX,
@@ -104,6 +105,7 @@ export const SAMPLE_ROOMS: readonly RoomSummary[] = Object.freeze([
     name: 'فريق البداية',
     memberIds: SAMPLE_BOTS.map((b) => b.id),
     leadBotId: SAMPLE_BOTS[0]?.id ?? null,
+    capDaily: null,
     createdAt: '2026-12-08T09:00:03.000Z',
     updatedAt: '2026-12-08T09:00:03.000Z',
   },
@@ -159,9 +161,20 @@ export interface MockBridgeOptions {
   messages?: Readonly<Record<string, readonly { role: StoredRole; text: string; tools?: readonly MockStoredTool[] }[]>>;
   /**
    * Make a channel answer with this main-side error code. The object form adds main's budget
-   * figures, as thread.send's BOT_BUDGET_REACHED carries them (P2-B5).
+   * figures, as thread.send's BOT_BUDGET_REACHED carries them (P2-B5), or a room's cap figures,
+   * as its ROOM_CAP_REACHED does (P2-B7).
    */
-  fail?: Partial<Record<BridgeChannel, string | { code: string; budget?: { botId: string; capUsd: number; spentUsd: number } }>>;
+  fail?: Partial<
+    Record<
+      BridgeChannel,
+      | string
+      | {
+          code: string;
+          budget?: { botId: string; capUsd: number; spentUsd: number };
+          cap?: { scope: 'room' | 'routine'; scopeId: string; capUsd: number; spentUsd: number };
+        }
+    >
+  >;
   /**
    * What thread.send plays back on run.event: text deltas (default SAMPLE_REPLY), then usage
    * and a completed result, stepMs apart. 'approval' plays the FakeEngine approval script and
@@ -605,7 +618,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     bots.some((b) => b.id !== except && nameKey(b.name) === nameKey(name));
   const botError = (code: string) => ({ ok: false, error: { code, message: 'Request failed' } });
   // Rooms (P2-B2): the same rules as the shared schemas and RoomStore.
-  const ROOM_KEYS = ['roomId', 'name', 'memberIds', 'leadBotId'];
+  const ROOM_KEYS = ['roomId', 'name', 'memberIds', 'leadBotId', 'capDaily'];
   const isUuid = (v: unknown): v is string => typeof v === 'string' && UUID.test(v);
   /** A checked room.create / room.update payload, or null when a field is off. */
   function roomPayload(payload: unknown, required: readonly string[]): Record<string, unknown> | null {
@@ -624,6 +637,11 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
       if (new Set(ids).size !== ids.length) return null;
     }
     if ('leadBotId' in p && !isUuid(p.leadBotId)) return null;
+    // P2-B7: a daily cap of 0..ROOM_CAP_MAX_USD dollars, or null for none.
+    if ('capDaily' in p) {
+      const c = p.capDaily;
+      if (c !== null && !(typeof c === 'number' && Number.isFinite(c) && c >= 0 && c <= ROOM_CAP_MAX_USD)) return null;
+    }
     if (Array.isArray(p.memberIds) && 'leadBotId' in p && !p.memberIds.includes(p.leadBotId)) return null;
     return p;
   }
@@ -949,6 +967,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
           name: p.name as string,
           memberIds: [...memberIds],
           leadBotId: (p.leadBotId as string | undefined) ?? memberIds[0] ?? null,
+          capDaily: (p.capDaily as number | null | undefined) ?? null,
           createdAt: at,
           updatedAt: at,
         };
@@ -967,6 +986,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         const keep = lead ?? room.leadBotId;
         Object.assign(room, {
           ...(p.name !== undefined && { name: p.name as string }),
+          ...(p.capDaily !== undefined && { capDaily: p.capDaily as number | null }),
           memberIds: [...memberIds],
           leadBotId: keep !== null && memberIds.includes(keep) ? keep : (memberIds[0] ?? null),
           updatedAt: now(),

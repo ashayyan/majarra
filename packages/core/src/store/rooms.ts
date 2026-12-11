@@ -36,6 +36,7 @@ interface RoomRow {
   id: string;
   name: string;
   lead_bot_id: string | null;
+  cap_daily: number | null;
   created_at: string;
   updated_at: string | null;
 }
@@ -63,7 +64,7 @@ export class RoomStore {
   list(): Room[] {
     const rows = this.db
       .prepare(
-        'SELECT id, name, lead_bot_id, created_at, updated_at FROM room WHERE archived_at IS NULL ORDER BY created_at, rowid',
+        'SELECT id, name, lead_bot_id, cap_daily, created_at, updated_at FROM room WHERE archived_at IS NULL ORDER BY created_at, rowid',
       )
       .all() as unknown as RoomRow[];
     return rows.map((r) => this.#toRoom(r));
@@ -72,7 +73,7 @@ export class RoomStore {
   /** A live room, or null (unknown or archived). */
   get(id: string): Room | null {
     const row = this.db
-      .prepare('SELECT id, name, lead_bot_id, created_at, updated_at FROM room WHERE id = ? AND archived_at IS NULL')
+      .prepare('SELECT id, name, lead_bot_id, cap_daily, created_at, updated_at FROM room WHERE id = ? AND archived_at IS NULL')
       .get(id) as unknown as RoomRow | undefined;
     return row ? this.#toRoom(row) : null;
   }
@@ -87,15 +88,15 @@ export class RoomStore {
     return inSavepoint(this.db, () => {
       this.#assertLive(v.memberIds);
       this.db
-        .prepare('INSERT INTO room (id, name, lead_bot_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
-        .run(id, v.name, v.leadBotId ?? v.memberIds[0] ?? null, at, at);
+        .prepare('INSERT INTO room (id, name, lead_bot_id, cap_daily, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)')
+        .run(id, v.name, v.leadBotId ?? v.memberIds[0] ?? null, v.capDaily ?? null, at, at);
       this.#writeMembers(id, v.memberIds);
       return this.get(id) as Room;
     });
   }
 
   /**
-   * Change the given fields. `memberIds` replaces the member list; a lead left outside it moves
+   * Change the given fields. `capDaily` null removes the cap (P2-B7). `memberIds` replaces the member list; a lead left outside it moves
    * to the first member. Throws RoomStoreError: ROOM_INVALID, ROOM_NOT_FOUND, BOT_NOT_FOUND, or
    * ROOM_LEAD_NOT_MEMBER for a lead that is not among the (new) members.
    */
@@ -112,8 +113,8 @@ export class RoomStore {
       if (p.leadBotId !== undefined && !members.includes(p.leadBotId)) throw new RoomStoreError('ROOM_LEAD_NOT_MEMBER');
       if (lead === null || !members.includes(lead)) lead = members[0] ?? null;
       this.db
-        .prepare('UPDATE room SET name = ?, lead_bot_id = ?, updated_at = ? WHERE id = ?')
-        .run(p.name ?? current.name, lead, this.now().toISOString(), id);
+        .prepare('UPDATE room SET name = ?, lead_bot_id = ?, cap_daily = ?, updated_at = ? WHERE id = ?')
+        .run(p.name ?? current.name, lead, p.capDaily === undefined ? current.capDaily : p.capDaily, this.now().toISOString(), id);
       if (p.memberIds !== undefined) this.#writeMembers(id, p.memberIds);
       return this.get(id) as Room;
     });
@@ -208,6 +209,14 @@ export class RoomStore {
         .all(r.id) as { id: string }[]
     ).map((m) => m.id);
     const lead = r.lead_bot_id !== null && memberIds.includes(r.lead_bot_id) ? r.lead_bot_id : (memberIds[0] ?? null);
-    return { id: r.id, name: r.name, memberIds, leadBotId: lead, createdAt: r.created_at, updatedAt: r.updated_at ?? r.created_at };
+    return {
+      id: r.id,
+      name: r.name,
+      memberIds,
+      leadBotId: lead,
+      capDaily: r.cap_daily,
+      createdAt: r.created_at,
+      updatedAt: r.updated_at ?? r.created_at,
+    };
   }
 }

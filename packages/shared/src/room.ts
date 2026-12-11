@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { MAX_BOTS } from './bot.js';
+import { ROOM_CAP_MAX_USD } from './budget.js';
 
 /**
  * Rooms (P2-B2, PLAN §3): a named group of bots with one lead. A message in a room thread goes to
@@ -34,15 +35,26 @@ const memberIds = z
 const leadIsMember = (r: { memberIds?: readonly string[] | undefined; leadBotId?: string | undefined }): boolean =>
   r.memberIds === undefined || r.leadBotId === undefined || r.memberIds.includes(r.leadBotId);
 
-/** A new room: name and members; the lead defaults to the first member. */
+/**
+ * P2-B7: the room's daily spending cap in USD (null: none). Every foreground run in the room's
+ * threads counts, whichever member ran it; reset at local midnight, the ledger's day boundary.
+ */
+const capDaily = z.number().finite().min(0).max(ROOM_CAP_MAX_USD).nullable();
+
+/** A new room: name and members; the lead defaults to the first member; no cap unless given. */
 export const roomCreateSchema = z
-  .strictObject({ name: roomNameSchema, memberIds, leadBotId: botId.optional() })
+  .strictObject({ name: roomNameSchema, memberIds, leadBotId: botId.optional(), capDaily: capDaily.optional() })
   .refine(leadIsMember, { message: 'The lead must be a member', path: ['leadBotId'] });
 
-const patchFields = { name: roomNameSchema.optional(), memberIds: memberIds.optional(), leadBotId: botId.optional() };
+const patchFields = {
+  name: roomNameSchema.optional(),
+  memberIds: memberIds.optional(),
+  leadBotId: botId.optional(),
+  capDaily: capDaily.optional(),
+};
 
 /**
- * The fields room.update changes; at least one. `memberIds` replaces the whole member list (add,
+ * The fields room.update changes; at least one. `capDaily` null removes the cap. `memberIds` replaces the whole member list (add,
  * remove, reorder); a lead that is no longer a member hands over to the first member.
  */
 export const roomPatchSchema = z
@@ -70,6 +82,8 @@ export const roomSchema = z.strictObject({
   memberIds: z.array(z.string().min(1).max(128)).max(MAX_ROOM_MEMBERS),
   /** The member an untagged message goes to; null only for a room with no members left. */
   leadBotId: z.string().min(1).max(128).nullable(),
+  /** The daily spending cap in USD (P2-B7); null: none. */
+  capDaily,
   createdAt: z.string().max(64),
   updatedAt: z.string().max(64),
 });

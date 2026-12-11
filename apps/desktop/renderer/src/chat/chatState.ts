@@ -16,19 +16,41 @@ export type EngineErrorCode =
   | 'INVALID_OUTPUT'
   | 'UNKNOWN';
 
-/** Why main stopped a run, as on the shared result event (P2-B5). */
-export interface RunStop {
-  reason: 'budget';
-  botId: string;
+/** A room's (or routine's) spending cap and today's spend, as main sends it (P2-B7). */
+export interface CapFigures {
+  scope: 'room' | 'routine';
+  /** The room id for scope 'room'. */
+  scopeId: string;
   capUsd: number;
   spentUsd: number;
 }
 
-/** A bot's daily budget was reached (P2-B5): before the run (refused) or during it (stopped). */
+/** Why main stopped a run, as on the shared result event: a bot's budget (P2-B5) or a cap (P2-B7). */
+export type RunStop =
+  | {
+      reason: 'budget';
+      botId: string;
+      capUsd: number;
+      spentUsd: number;
+    }
+  | ({ reason: 'cap' } & CapFigures);
+
+/**
+ * A bot's daily budget (P2-B5) or a room's daily cap (P2-B7) was reached: before the run
+ * (refused) or during it (stopped). `cap` names the room (or routine) when it was a cap.
+ */
 export interface BudgetNote {
   when: 'before' | 'during';
   capUsd: number;
   spentUsd: number;
+  cap?: { scope: CapFigures['scope']; scopeId: string };
+}
+
+function budgetNote(when: BudgetNote['when'], figures: RunStop | CapFigures | { capUsd: number; spentUsd: number }): BudgetNote {
+  const { capUsd, spentUsd } = figures;
+  return 'scope' in figures
+    ? { when, capUsd, spentUsd, cap: { scope: figures.scope, scopeId: figures.scopeId } }
+    : { when, capUsd, spentUsd };
 }
 
 interface Envelope {
@@ -60,7 +82,7 @@ export type RunEvent = Envelope &
     | {
         type: 'result';
         status: 'completed' | 'cancelled';
-        /** Main stopped the run (P2-B5: the bot reached its daily budget). Only on cancelled. */
+        /** Main stopped the run (P2-B5: the bot's daily budget; P2-B7: a room's cap). Only on cancelled. */
         stop?: RunStop;
       }
     | { type: 'error'; code: EngineErrorCode; message: string; retryable: boolean }
@@ -157,7 +179,7 @@ export interface RunState {
   resumed: boolean;
 }
 
-export type Notice = 'writing' | 'done' | 'cancelled' | 'budget' | null;
+export type Notice = 'writing' | 'done' | 'cancelled' | 'budget' | 'cap' | null;
 
 export interface ChatState {
   threadId: string | null;
@@ -169,7 +191,7 @@ export interface ChatState {
   /** The failed run left part of a reply on screen (UX-6: the alert says it is kept). */
   runErrorKept: boolean;
   sendError: string | null;
-  /** The bot's daily budget stopped or refused the last prompt (P2-B5); null otherwise. */
+  /** The bot's daily budget (P2-B5) or the room's cap (P2-B7) stopped or refused the last prompt; null otherwise. */
   budget: BudgetNote | null;
   /** Approval cards in this thread, oldest first. */
   approvals: readonly ApprovalEntry[];
@@ -204,8 +226,11 @@ export type ChatAction =
   | { type: 'created'; threadId: string }
   /** `at` is performance.now() at send, for the reply time chip. */
   | { type: 'submit'; localId: string; text: string; at?: number }
-  /** `budget`: main refused with BOT_BUDGET_REACHED and sent the figures (P2-B5). */
-  | { type: 'sendFailed'; localId: string; code: string; budget?: { capUsd: number; spentUsd: number } }
+  /**
+   * `budget`: main refused with BOT_BUDGET_REACHED and sent the figures (P2-B5). `cap`: main
+   * refused with ROOM_CAP_REACHED and sent the room and figures (P2-B7).
+   */
+  | { type: 'sendFailed'; localId: string; code: string; budget?: { capUsd: number; spentUsd: number }; cap?: CapFigures }
   | { type: 'event'; event: RunEvent; at?: number }
   /**
    * Events gathered over one animation frame, applied in arrival order (P1.5-F1). `at` is
@@ -296,8 +321,8 @@ function finish(
       activity: endActivity(activity, end, at),
     };
   const stop = end.type === 'result' && end.status === 'cancelled' ? end.stop : undefined;
-  const budget: BudgetNote | null = stop ? { when: 'during', capUsd: stop.capUsd, spentUsd: stop.spentUsd } : null;
-  const notice = stop ? 'budget' : end.type === 'result' && end.status === 'cancelled' ? 'cancelled' : 'done';
+  const budget: BudgetNote | null = stop ? budgetNote('during', stop) : null;
+  const notice = stop ? (stop.reason === 'cap' ? 'cap' : 'budget') : end.type === 'result' && end.status === 'cancelled' ? 'cancelled' : 'done';
   return {
     ...state,
     messages,
@@ -485,7 +510,7 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
         notice: null,
         activity: null,
         sendError: action.code,
-        budget: action.budget ? { when: 'before', ...action.budget } : null,
+        budget: action.cap ? budgetNote('before', action.cap) : action.budget ? budgetNote('before', action.budget) : null,
       };
     case 'event':
       return applyEvent(state, action.event, action.at);

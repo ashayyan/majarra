@@ -1,8 +1,11 @@
 import {
   BOT_BUDGET_REACHED,
+  CAP_REACHED_CODES,
   IPC_CHANNELS,
   MAX_BOTS,
   type BotBudgetFigures,
+  type CapReachedCode,
+  type SpendingCapFigures,
   type BotErrorCode,
   type RoomErrorCode,
   parseIpcRequest,
@@ -26,6 +29,7 @@ export type IpcResponseErrorCode =
   | 'SECRET_STORE_UNAVAILABLE'
   | BotErrorCode
   | typeof BOT_BUDGET_REACHED
+  | CapReachedCode
   | RoomErrorCode
   | 'INTERNAL';
 
@@ -39,6 +43,8 @@ export type IpcResponse =
         issues?: IpcIssue[];
         /** BOT_BUDGET_REACHED only (P2-B5): which bot, its cap and today's spend, for the UI's message. */
         budget?: BotBudgetFigures;
+        /** ROOM_CAP_REACHED (and ROUTINE_CAP_REACHED, P5-B1) only (P2-B7): which scope, its cap and today's spend. */
+        cap?: SpendingCapFigures;
       };
     };
 
@@ -84,6 +90,17 @@ export class BudgetReachedError extends Error {
   constructor(readonly budget: BotBudgetFigures) {
     super('The bot reached its daily budget');
     this.name = 'BudgetReachedError';
+  }
+}
+
+/**
+ * Thrown by thread.send when the room (or another cap scope) is at or over its daily cap
+ * (P2-B7). Carries only the scope, its id and two amounts, already checked against the shared schema.
+ */
+export class CapReachedError extends Error {
+  constructor(readonly cap: SpendingCapFigures) {
+    super(`The ${cap.scope} reached today's cap`);
+    this.name = 'CapReachedError';
   }
 }
 
@@ -150,6 +167,13 @@ export function createIpcDispatcher(handlers: IpcHandlers, options: DispatcherOp
         return {
           ok: false,
           error: { code: BOT_BUDGET_REACHED, message: 'The bot reached its daily budget', budget: { botId, capUsd, spentUsd } },
+        };
+      }
+      if (error instanceof CapReachedError) {
+        const { scope, scopeId, capUsd, spentUsd } = error.cap;
+        return {
+          ok: false,
+          error: { code: CAP_REACHED_CODES[scope], message: `The ${scope} reached today's cap`, cap: { scope, scopeId, capUsd, spentUsd } },
         };
       }
       if (error instanceof BotRuleError) {

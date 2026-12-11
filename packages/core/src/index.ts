@@ -140,6 +140,14 @@ export {
   type BotBudgetSource,
 } from './ledger/bot-budget.js';
 export {
+  RoomCaps,
+  SpendingCapReachedError,
+  combineCaps,
+  type CapRun,
+  type RoomCapsOptions,
+  type SpendingCapSource,
+} from './ledger/spending-caps.js';
+export {
   SecretStore,
   SecretStoreError,
   type SecretCipher,

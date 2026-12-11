@@ -16,9 +16,10 @@ describe('per-bot daily budget (P2-B5)', () => {
     expect(botBudgetSchema.safeParse({ ...budget, botId: '' }).success).toBe(false);
   });
 
-  it("a stop says why: only 'budget' for now", () => {
+  it("a stop says why: 'budget' (a bot) or 'cap' (P2-B7)", () => {
     expect(runStopSchema.parse({ reason: 'budget', ...budget })).toEqual({ reason: 'budget', ...budget });
     expect(runStopSchema.safeParse({ reason: 'other', ...budget }).success).toBe(false);
+    expect(runStopSchema.safeParse({ reason: 'cap', ...budget }).success).toBe(false);
   });
 
   it('a cancelled result may carry the stop; a plain result still parses', () => {

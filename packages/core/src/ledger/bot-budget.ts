@@ -44,9 +44,20 @@ export interface BotBudgetOptions {
 const CAP_SQL = 'SELECT budget_daily AS cap FROM bot WHERE id = ?';
 const SPENT_SQL = `SELECT COALESCE(SUM(cost_usd), 0) AS spent FROM usage_daily
   WHERE day = ? AND bot_id = ? AND purpose = 'foreground'`;
-const RUN_SQL = `SELECT CASE source WHEN 'otel' THEN 'otel' ELSE 'result' END AS kind,
+export const RUN_COST_SQL = `SELECT CASE source WHEN 'otel' THEN 'otel' ELSE 'result' END AS kind,
     COUNT(cost_usd) AS priced, COALESCE(SUM(cost_usd), 0) AS cost
   FROM usage_event WHERE run_id = ? GROUP BY kind`;
+
+/**
+ * One run's cost so far with a prepared RUN_COST_SQL: its `result` (or `api`) cost, else its OTel
+ * cost; 0 with neither. Shared by the per-bot budget and the spending caps (P2-B7).
+ */
+export function runCostFrom(statement: StatementSync, runId: string): number {
+  const rows = statement.all(runId) as { kind: 'result' | 'otel'; priced: number; cost: number }[];
+  const result = rows.find((r) => r.kind === 'result' && r.priced > 0);
+  const otel = rows.find((r) => r.kind === 'otel' && r.priced > 0);
+  return exact((result ?? otel)?.cost ?? 0);
+}
 
 export class BotBudget implements BotBudgetSource {
   readonly #db: DatabaseSync;
@@ -60,7 +71,7 @@ export class BotBudget implements BotBudgetSource {
     this.#now = options.now ?? (() => new Date());
     this.#cap = this.#db.prepare(CAP_SQL);
     this.#spent = this.#db.prepare(SPENT_SQL);
-    this.#run = this.#db.prepare(RUN_SQL);
+    this.#run = this.#db.prepare(RUN_COST_SQL);
   }
 
   check(botId: string): BotBudgetFigures | null {
@@ -71,16 +82,13 @@ export class BotBudget implements BotBudgetSource {
   }
 
   runCostUsd(runId: string): number {
-    const rows = this.#run.all(runId) as { kind: 'result' | 'otel'; priced: number; cost: number }[];
-    const result = rows.find((r) => r.kind === 'result' && r.priced > 0);
-    const otel = rows.find((r) => r.kind === 'otel' && r.priced > 0);
-    return exact((result ?? otel)?.cost ?? 0);
+    return runCostFrom(this.#run, runId);
   }
 
   /** EXPLAIN QUERY PLAN of each hot-path query, for the index test. */
   queryPlans(): string[] {
     const plan = (sql: string, ...args: string[]): string =>
       (this.#db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...args) as { detail: string }[]).map((r) => r.detail).join('; ');
-    return [plan(CAP_SQL, 'x'), plan(SPENT_SQL, 'd', 'x'), plan(RUN_SQL, 'x')];
+    return [plan(CAP_SQL, 'x'), plan(SPENT_SQL, 'd', 'x'), plan(RUN_COST_SQL, 'x')];
   }
 }

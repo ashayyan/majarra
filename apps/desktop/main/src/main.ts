@@ -15,6 +15,7 @@ import path from 'node:path';
 import {
   BackgroundQueue,
   BotBudget,
+  RoomCaps,
   ContextBudgeter,
   MemoryStore,
   Orchestrator,
@@ -196,7 +197,7 @@ if (!app.requestSingleInstanceLock()) {
         otlp = await startOtlpReceiver({
           db: store.db,
           log: (entry) => log({ ...entry }),
-          // P2-B5: OTel cost mid-turn can put a bot over its daily budget.
+          // P2-B5 / P2-B7: OTel cost mid-turn can put a bot over its budget or a room over its cap.
           onUsage: createOtlpUsageHandler(usageChanged, () => orchestratorRef),
         });
       } catch {
@@ -250,6 +251,8 @@ if (!app.requestSingleInstanceLock()) {
       threadConfigFor: (threadId) => store.bots.threadConfig(threadId),
       // P2-B5: a bot at its daily budget is refused before a run, and stopped mid-run past it.
       budget: new BotBudget({ db: store.db }),
+      // P2-B7: a room at its daily cap is refused before a message, and stopped mid-run past it.
+      caps: new RoomCaps({ db: store.db }),
       // P2-B2: a room thread's message goes to the members it @mentions, else to the lead.
       roomFor: (threadId) => store.rooms.routing(threadId),
     });

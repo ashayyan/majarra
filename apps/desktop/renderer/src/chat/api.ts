@@ -1,5 +1,5 @@
 import type { MajarraBridge, PendingApproval } from '../bridge';
-import type { ChatMessage, EngineErrorCode, RunEvent, ToolEntry } from './chatState';
+import type { CapFigures, ChatMessage, EngineErrorCode, RunEvent, ToolEntry } from './chatState';
 
 /** Same limit main applies to a thread title (thread.create). */
 export const TITLE_MAX = 60;
@@ -19,9 +19,20 @@ const isId = (v: unknown): v is string => typeof v === 'string' && v.length > 0;
 
 const isUsd = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0;
 
-/** A budget stop (P2-B5) as main sends it: only on a cancelled result. */
+const CAP_SCOPES: readonly string[] = ['room', 'routine'];
+
+/** A room or routine cap's figures (P2-B7), as main sends them; null when off-shape. */
+function readCap(v: unknown): CapFigures | null {
+  if (!isRecord(v) || !(isText(v.scope) && CAP_SCOPES.includes(v.scope)) || !isId(v.scopeId)) return null;
+  if (!isUsd(v.capUsd) || !isUsd(v.spentUsd)) return null;
+  return { scope: v.scope as CapFigures['scope'], scopeId: v.scopeId, capUsd: v.capUsd, spentUsd: v.spentUsd };
+}
+
+/** A budget stop (P2-B5) or a cap stop (P2-B7) as main sends it: only on a cancelled result. */
 function isRunStop(v: unknown, status: unknown): boolean {
-  return status === 'cancelled' && isRecord(v) && v.reason === 'budget' && isId(v.botId) && isUsd(v.capUsd) && isUsd(v.spentUsd);
+  if (status !== 'cancelled' || !isRecord(v)) return false;
+  if (v.reason === 'cap') return Object.keys(v).length === 5 && readCap(v) !== null;
+  return v.reason === 'budget' && isId(v.botId) && isUsd(v.capUsd) && isUsd(v.spentUsd);
 }
 
 /** BOT_BUDGET_REACHED's figures (P2-B5); null when main sent none or an off-shape one. */
@@ -66,7 +77,7 @@ export function readRunEvent(raw: unknown): { threadId: string; event: RunEvent 
   return { threadId: raw.threadId, event: e as unknown as RunEvent };
 }
 
-type Called = { ok: true; data: unknown } | { ok: false; code: string; budget?: unknown };
+type Called = { ok: true; data: unknown } | { ok: false; code: string; budget?: unknown; cap?: unknown };
 
 /** Never throws, and never passes main's error text on: the UI only gets a code. */
 async function call(run: () => Promise<unknown>): Promise<Called> {
@@ -81,6 +92,10 @@ async function call(run: () => Promise<unknown>): Promise<Called> {
     const code = isRecord(answer.error) && isText(answer.error.code) ? answer.error.code : 'BAD_RESPONSE';
     // P2-B5: a budget refusal carries the figures the note shows; nothing else is passed on.
     if (code === 'BOT_BUDGET_REACHED' && isRecord(answer.error)) return { ok: false, code, budget: answer.error.budget };
+    // P2-B7: a room (or routine) cap refusal carries the scope and figures, likewise.
+    if ((code === 'ROOM_CAP_REACHED' || code === 'ROUTINE_CAP_REACHED') && isRecord(answer.error)) {
+      return { ok: false, code, cap: answer.error.cap };
+    }
     return { ok: false, code };
   }
   return { ok: true, data: answer.data };
@@ -198,15 +213,20 @@ export async function decideApproval(
 
 /**
  * thread.send stores the prompt and starts the run; the reply arrives on run.event. A bot at its
- * daily budget (P2-B5) answers BOT_BUDGET_REACHED with its cap and today's spend.
+ * daily budget (P2-B5) answers BOT_BUDGET_REACHED with its cap and today's spend; a room at its
+ * daily cap (P2-B7) answers ROOM_CAP_REACHED with the room id, its cap and today's spend.
  */
 export async function sendPrompt(
   bridge: MajarraBridge,
   threadId: string,
   text: string,
-): Promise<{ ok: true } | { ok: false; code: string; budget?: { capUsd: number; spentUsd: number } }> {
+): Promise<
+  { ok: true } | { ok: false; code: string; budget?: { capUsd: number; spentUsd: number }; cap?: CapFigures }
+> {
   const r = await call(() => bridge.invoke('thread.send', { threadId, text }));
   if (r.ok) return { ok: true };
+  const cap = readCap(r.cap);
+  if (cap) return { ok: false, code: r.code, cap };
   const budget = readBudget(r.budget);
   return budget ? { ok: false, code: r.code, budget } : { ok: false, code: r.code };
 }
