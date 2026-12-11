@@ -420,6 +420,16 @@
   gap: 6px;
 }
 
+/* P11-F4: the live writing speed under a streaming reply; the same look as a finished chip. */
+.live-speed {
+  margin: 0;
+  padding-block: var(--s-2) 0;
+  padding-inline: var(--s-3);
+  font: 400 12px/1.4 var(--f-body);
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
 /* ---------- UX-3: the run line, said by Suhail ---------- */
 
 .run-line {

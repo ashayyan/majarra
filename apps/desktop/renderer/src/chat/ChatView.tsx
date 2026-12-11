@@ -43,6 +43,7 @@ import {
 } from './chatState';
 import { afterNextPaint, createFrameBatch } from './frameBatch';
 import { activityView } from './activity';
+import { LiveSpeed } from './LiveSpeed';
 import type { RunPanelSnapshot } from '../runpanel/RunPanel';
 import { PREWARM_TYPING_DEBOUNCE_MS, prewarmerFor } from './prewarm';
 import { fillTemplate, formatUsd } from '../galaxy/model';
@@ -611,6 +612,7 @@ export function ChatView({
         <>
           {room && <SpeakerTag speaker={speakerOf(run.botId)} live />}
           {run.text && <Message role="assistant" text={run.text} streaming />}
+          {run.text && <LiveSpeed text={run.text} firstTextAt={run.firstTextAt} />}
           <ReplyExtras tools={run.tools} meta={undefined} approvals={state.approvals} label={stepsLabel} details={details} />
         </>
       );
