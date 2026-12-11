@@ -173,7 +173,7 @@ test('Ctrl+K finds the usage screen in English while the UI is Arabic', async ({
   await page.goto('/');
   await expect(page.getByRole('button', { name: 'افتح الاستهلاك' })).toBeVisible();
   await page.keyboard.press('Control+KeyK');
-  await page.getByRole('combobox').fill('usage');
+  await page.getByRole('combobox', { name: /^(الأوامر|Commands)$/ }).fill('usage');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { level: 2, name: 'الاستهلاك' })).toBeVisible();
 });

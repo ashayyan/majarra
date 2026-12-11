@@ -188,7 +188,7 @@ test('English: an untagged message goes to the lead, two mentions answer in turn
   await page.goto('/');
   await roomsRegion(page, 'الغرف').getByRole('button', { name: 'غرفة جديدة' }).waitFor();
   await page.keyboard.press('Control+KeyK');
-  await page.getByRole('combobox').fill('English');
+  await page.getByRole('combobox', { name: /^(الأوامر|Commands)$/ }).fill('English');
   await page.keyboard.press('Enter');
   const region = roomsRegion(page, 'Rooms');
   await region.getByRole('button', { name: 'New room' }).click();

@@ -63,8 +63,10 @@ export function ChatPicks({
   const hintId = useId();
   return (
     <div className="chat-picks">
-      <label htmlFor={modeId} className="chat-pick">
-        <span className="muted small">{t('chatModeLabel')}</span>
+      <div className="chat-pick">
+        <label htmlFor={modeId} className="muted small">
+          {t('chatModeLabel')}
+        </label>
         <select
           id={modeId}
           value={value.mode ?? ''}
@@ -82,10 +84,12 @@ export function ChatPicks({
             </option>
           ))}
         </select>
-      </label>
+      </div>
       {!forBot && (
-        <label htmlFor={modelId} className="chat-pick">
-          <span className="muted small">{t('chatModelLabel')}</span>
+        <div className="chat-pick">
+          <label htmlFor={modelId} className="muted small">
+            {t('chatModelLabel')}
+          </label>
           <select
             id={modelId}
             value={value.model}
@@ -100,7 +104,7 @@ export function ChatPicks({
               </option>
             ))}
           </select>
-        </label>
+        </div>
       )}
       {value.mode === 'full_access' && (
         <p id={hintId} className="muted small chat-pick-hint">

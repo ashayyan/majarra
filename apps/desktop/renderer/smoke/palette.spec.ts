@@ -59,10 +59,10 @@ test('Ctrl+K, type, Enter jumps to the thread and gives the composer focus', asy
   await page.keyboard.press('Control+KeyK');
   const dialog = page.getByRole('dialog', { name: 'الأوامر' });
   await expect(dialog).toBeVisible();
-  const combo = page.getByRole('combobox');
+  const combo = page.getByRole('combobox', { name: /^(الأوامر|Commands)$/ });
   await expect(combo).toBeFocused();
   await combo.fill('windows');
-  await expect(page.getByRole('option')).toHaveCount(1);
+  await expect(page.getByRole('listbox').getByRole('option')).toHaveCount(1);
   await page.keyboard.press('Enter');
   await expect(dialog).toHaveCount(0);
   await expect(chatTitle(page)).toHaveText('Fix CI on Windows runner');
@@ -72,7 +72,7 @@ test('Ctrl+K, type, Enter jumps to the thread and gives the composer focus', asy
 test('arrows walk the options and Esc gives focus back to the header button', async ({ page }) => {
   const button = page.getByRole('button', { name: /الأوامر/ });
   await button.click();
-  const combo = page.getByRole('combobox');
+  const combo = page.getByRole('combobox', { name: /^(الأوامر|Commands)$/ });
   const active = () =>
     combo.evaluate((el) => document.getElementById(el.getAttribute('aria-activedescendant') ?? '')?.textContent);
   const first = await active();
