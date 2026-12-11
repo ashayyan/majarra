@@ -7,6 +7,7 @@ import {
   BOT_ROLE_PROMPT_MAX,
   BOT_TONES,
   BRIDGE_CHANNELS,
+  CONNECTION_NAME_MAX,
   JOB_ANSWER_MAX,
   JOB_BUDGET_MAX_USD,
   JOB_GOAL_MAX,
@@ -34,6 +35,7 @@ import {
   type AuditKind,
   type BotSummary,
   type BridgeChannel,
+  type ConnectionView,
   type JobView,
   type MajarraBridge,
   type MemoryFact,
@@ -522,6 +524,8 @@ export interface MockBridge extends MajarraBridge {
   readonly jobAnswers: readonly { jobId: string; text: string; budgetUsd?: number | null }[];
   /** Every job id passed to an accepted job.cancel, in order. */
   readonly jobCancels: readonly string[];
+  /** Connector sign-ins the mock holds (P6-B2); connect adds one, revoke and revokeAll remove them. */
+  readonly connections: readonly ConnectionView[];
   jobListenerCount(): number;
   /** Every accepted audit.export, in order (P4-F1). The mock writes no file. */
   readonly exports: readonly { from: number; through: number; kinds?: readonly AuditKind[]; botId?: string; count: number }[];
@@ -1042,6 +1046,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   const jobListeners = new Set<(payload: unknown) => void>();
   const jobAnswers: { jobId: string; text: string; budgetUsd?: number | null }[] = [];
   const jobCancels: string[] = [];
+  const connections: ConnectionView[] = [];
   const jobActive = (j: JobView) => j.status === 'planning' || j.status === 'running' || j.status === 'blocked';
   const isJobRef = (v: unknown): v is string => typeof v === 'string' && v !== '' && v.length <= 128;
   const isJobBudget = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0 && v <= JOB_BUDGET_MAX_USD;
@@ -1577,6 +1582,54 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         touchJob(job, { status: 'cancelled', block: null });
         return { ok: true, data: { cancelled: true } };
       }
+      case 'connection.list':
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        return { ok: true, data: { connections: connections.map((c) => ({ ...c })) } };
+      case 'connection.connect': {
+        const p = payload as Record<string, unknown> | null;
+        if (
+          !p ||
+          typeof p !== 'object' ||
+          !hasKeys(p, ['serverUrl', 'name']) ||
+          Object.keys(p).length !== 2 ||
+          typeof p.serverUrl !== 'string' ||
+          !/^https:\/\/[^/@\s]+/.test(p.serverUrl) ||
+          typeof p.name !== 'string' ||
+          p.name.trim() === '' ||
+          p.name.trim().length > CONNECTION_NAME_MAX
+        ) {
+          return badSecret(channel);
+        }
+        const at = new Date().toISOString();
+        const existing = connections.find((c) => c.serverUrl === p.serverUrl);
+        const view: ConnectionView = {
+          id: existing?.id ?? crypto.randomUUID(),
+          name: p.name.trim(),
+          serverUrl: p.serverUrl,
+          status: 'connected',
+          scope: null,
+          expiresAt: null,
+          connectedAt: existing?.connectedAt ?? at,
+        };
+        if (existing) connections.splice(connections.indexOf(existing), 1, view);
+        else connections.push(view);
+        return { ok: true, data: { ...view } };
+      }
+      case 'connection.revoke': {
+        const p = payload as Record<string, unknown> | null;
+        if (!p || typeof p !== 'object' || Object.keys(p).length !== 1 || typeof p.id !== 'string' || p.id === '' || p.id.length > 64) {
+          return badSecret(channel);
+        }
+        const at = connections.findIndex((c) => c.id === p.id);
+        if (at >= 0) connections.splice(at, 1);
+        return { ok: true, data: { revoked: at >= 0 } };
+      }
+      case 'connection.revokeAll': {
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        const revoked = connections.length;
+        connections.splice(0);
+        return { ok: true, data: { revoked } };
+      }
       case 'routine.list':
         if (!hasKeys(payload, [])) return badSecret(channel);
         return { ok: true, data: { routines: routines.map(copyRoutine) } };
@@ -1796,6 +1849,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     },
     jobAnswers,
     jobCancels,
+    connections,
     jobListenerCount: () => jobListeners.size,
     appendAudit,
     exports,

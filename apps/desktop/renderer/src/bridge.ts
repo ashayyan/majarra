@@ -61,6 +61,10 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'job.get',
   'job.answer',
   'job.cancel',
+  'connection.list',
+  'connection.connect',
+  'connection.revoke',
+  'connection.revokeAll',
 ] as const);
 
 /** Mirrors THREAD_PAGE_MAX in packages/shared/src/tool.ts: most messages one thread.get page holds. */
@@ -243,6 +247,35 @@ export interface BridgeRequests {
   'job.answer': { jobId: string; text: string; budgetUsd?: number | null };
   /** Stop the job and its running turn. Resolves { cancelled } (false: it had already ended). */
   'job.cancel': { jobId: string };
+  /** Connector sign-ins (P6-B2). Resolves { connections: ConnectionView[] }. No token ever comes back. */
+  'connection.list': Record<string, never>;
+  /**
+   * Opens the server's sign-in page in the person's browser and resolves the ConnectionView once
+   * they finish there. serverUrl: https, or http on this machine. Refusals: CONNECTION_ERROR_CODES.
+   */
+  'connection.connect': { serverUrl: string; name: string };
+  /** Forget one sign-in. Resolves { revoked } (false: there was none). */
+  'connection.revoke': { id: string };
+  /** Forget every sign-in. Resolves { revoked: count }. */
+  'connection.revokeAll': Record<string, never>;
+}
+
+/** Mirrors packages/shared/src/connection.ts (P6-B2). */
+export const CONNECTION_NAME_MAX = 100;
+export const CONNECTION_STATUSES = Object.freeze(['connected', 'needs_sign_in'] as const);
+export const CONNECTION_ERROR_CODES = Object.freeze(['CONNECT_DENIED', 'CONNECT_TIMEOUT', 'CONNECT_BUSY', 'CONNECT_UNSUPPORTED', 'CONNECT_FAILED'] as const);
+export type ConnectionStatus = (typeof CONNECTION_STATUSES)[number];
+
+/** Same shape as ConnectionView in @majarra/shared: no token, no secret. */
+export interface ConnectionView {
+  id: string;
+  name: string;
+  serverUrl: string;
+  status: ConnectionStatus;
+  scope: string | null;
+  /** When the access token ends (ms since the epoch); null when the server gave no end. */
+  expiresAt: number | null;
+  connectedAt: string;
 }
 
 /** Mirrors packages/shared/src/job.ts (P11-B1, P11-B2, P11-F1). */
