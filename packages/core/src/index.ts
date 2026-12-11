@@ -5,6 +5,7 @@ export {
   ClaudeAdapter,
   IDLE_CLOSE_MS,
   MAX_WARM_SESSIONS,
+  PREWARM_READY_MS,
   type ClaudeAdapterOptions,
   type SessionClock,
 } from './engines/claude/claude-adapter.js';
@@ -33,6 +34,7 @@ export {
   type EngineInputErrorCode,
   type EngineRunRequest,
   type EngineTimingMark,
+  type EngineWarmRequest,
   type HistoryTurn,
 } from './engines/types.js';
 export {

@@ -8,7 +8,13 @@ import {
   type EngineEventBody,
   type EngineInput,
 } from '@majarra/shared';
-import { CANCEL_DEADLINE_MS, EngineInputError, type EngineAdapter, type EngineRunRequest } from '../types.js';
+import {
+  CANCEL_DEADLINE_MS,
+  EngineInputError,
+  type EngineAdapter,
+  type EngineRunRequest,
+  type EngineWarmRequest,
+} from '../types.js';
 import { buildRecoveryPrompt } from '../recovery-prompt.js';
 import { buildClaudeArgs } from './claude-args.js';
 import { detectClaudeCli } from './detect-claude.js';
@@ -47,6 +53,12 @@ export interface ClaudeAdapterOptions {
 export const IDLE_CLOSE_MS = 10 * 60_000;
 /** At most this many warm sessions; opening one more closes the least recently used idle one. */
 export const MAX_WARM_SESSIONS = 4;
+
+/**
+ * Longest a prewarm waits for the CLI to show it has loaded (its first stdout line) before it
+ * settles anyway. The process keeps starting in the background; the next turn simply uses it.
+ */
+export const PREWARM_READY_MS = 5_000;
 
 /** How long a closed session's CLI gets to exit on its own after stdin closes, before it is killed. */
 const EXIT_GRACE_MS = 2_000;
@@ -109,7 +121,14 @@ interface Session {
   readonly child: ChildProcessWithoutNullStreams;
   /** argv, including injected role text: everything that shapes the prompt prefix. */
   readonly fingerprint: string;
+  /**
+   * Settles once the CLI printed its first line (it has loaded), or ended. Claude Code prints
+   * `system/init` only after the first user message, so this is the earliest honest "ready".
+   */
+  readonly loaded: Promise<void>;
   turn: Turn | null;
+  /** Turns started on this process. The first one carries the recovery block (ADR 0001 §6). */
+  turns: number;
   lastUsed: number;
   idleTimer: unknown;
   /** Set once the process exited or we started closing it; it takes no more turns. */
@@ -268,6 +287,53 @@ export class ClaudeAdapter implements EngineAdapter {
     await Promise.all(sessions.map((s) => waitForExit(s.child, KILL_WAIT_MS)));
   }
 
+  /**
+   * Pre-warm (P1.5-B4, ADR 0001 §7): start the thread's process with the config its next turn
+   * will use, without writing anything to its stdin. Claude Code (2.1.345, checked by hand)
+   * prints `system/init` only after the first user message arrives, and the only other way to
+   * get it early would be a prompt, which costs tokens and pollutes history. So this resolves
+   * once the CLI has loaded (its first stdout line, at ~340 ms on Linux) rather than on init;
+   * MCP connect and init still happen when the first turn arrives. The process counts toward
+   * MAX_WARM_SESSIONS (evicting the least recently used idle one, never a busy one) and closes
+   * after IDLE_CLOSE_MS if no turn comes.
+   */
+  async prewarm(request: EngineWarmRequest): Promise<boolean> {
+    if (isShellShim(this.#options.command)) return false;
+    const { threadId } = request;
+    const argv = this.#argv(request.instructions);
+    const fingerprint = JSON.stringify(argv);
+    let session = this.#sessions.get(threadId);
+    if (session && !session.closed) {
+      // A running turn is never disturbed; a different config waits for that turn's end.
+      if (session.turn) return session.fingerprint === fingerprint;
+      if (session.fingerprint !== fingerprint) {
+        this.#close(session);
+        session = undefined;
+      }
+    } else {
+      session = undefined;
+    }
+    if (session) {
+      // About to be used: keep it off the LRU end and give it a full idle window.
+      session.lastUsed = this.#clock.now();
+      this.#armIdle(session);
+    } else {
+      if (!this.#makeRoom()) return false;
+      session = this.#spawn(threadId, argv, fingerprint);
+      this.#armIdle(session);
+    }
+    let timer: NodeJS.Timeout | undefined;
+    await Promise.race([
+      session.loaded,
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, PREWARM_READY_MS);
+        timer.unref();
+      }),
+    ]);
+    clearTimeout(timer);
+    return !session.closed;
+  }
+
   #env(): NodeJS.ProcessEnv {
     return { ...process.env, ...this.#options.env };
   }
@@ -294,11 +360,15 @@ export class ClaudeAdapter implements EngineAdapter {
       env: this.#env(),
       ...(cwd !== undefined && { cwd }),
     });
+    let markLoaded = (): void => undefined;
+    const loaded = new Promise<void>((resolve) => (markLoaded = resolve));
     const session: Session = {
       threadId,
       child,
       fingerprint,
+      loaded,
       turn: null,
+      turns: 0,
       lastUsed: this.#clock.now(),
       idleTimer: null,
       closed: false,
@@ -308,7 +378,12 @@ export class ClaudeAdapter implements EngineAdapter {
     // Process events go to whichever turn is running; between turns there is no one to tell.
     let started = false;
     child.once('spawn', () => (started = true));
-    child.on('error', () => session.turn?.inbox.push({ kind: 'spawn_error', started }));
+    child.on('error', () => {
+      markLoaded();
+      // A running turn reports it and drops the session; a prewarmed one is dropped here.
+      if (session.turn) session.turn.inbox.push({ kind: 'spawn_error', started });
+      else this.#drop(session);
+    });
     // Death is `exit`, not `close`: something the CLI started can keep stdout open long after
     // the CLI is gone, and `close` waits for that. `close` only says stdout has drained.
     let drained = false;
@@ -322,6 +397,7 @@ export class ClaudeAdapter implements EngineAdapter {
       session.turn?.inbox.push({ kind: 'exit', code: child.exitCode });
     };
     child.on('exit', () => {
+      markLoaded();
       this.#drop(session);
       this.#closing.delete(session);
       // Whatever it started dies with it, so nothing holds stdout open.
@@ -339,6 +415,8 @@ export class ClaudeAdapter implements EngineAdapter {
     // stderr may carry account details; drain it and never surface it.
     child.stderr.resume();
     createInterface({ input: child.stdout, crlfDelay: Infinity }).on('line', (line) => {
+      markLoaded();
+      // Lines before the first turn (the CLI's own state lines, no init) have no one to go to.
       if (line.trim().length > 0) session.turn?.inbox.push({ kind: 'line', line });
     });
     this.#sessions.set(threadId, session);
@@ -370,14 +448,28 @@ export class ClaudeAdapter implements EngineAdapter {
     child.once('exit', () => clearTimeout(timer));
   }
 
-  /** Before opening a session: at the cap, close the least recently used idle one (never a busy one). */
-  #makeRoom(): void {
-    if (this.#sessions.size < MAX_WARM_SESSIONS) return;
+  /**
+   * Before opening a session: at the cap, close the least recently used idle one (never a busy
+   * one). False when every session is busy, so the new one would go over the cap.
+   */
+  #makeRoom(): boolean {
+    if (this.#sessions.size < MAX_WARM_SESSIONS) return true;
     let oldest: Session | null = null;
     for (const s of this.#sessions.values()) {
       if (s.turn === null && (oldest === null || s.lastUsed < oldest.lastUsed)) oldest = s;
     }
-    if (oldest) this.#close(oldest);
+    if (!oldest) return false;
+    this.#close(oldest);
+    return true;
+  }
+
+  /** (Re)start the idle timer of a session with no turn running. */
+  #armIdle(session: Session): void {
+    if (session.idleTimer !== null) this.#clock.clearTimeout(session.idleTimer);
+    session.idleTimer = this.#clock.setTimeout(() => {
+      session.idleTimer = null;
+      if (session.turn === null && !session.closed) this.#close(session);
+    }, IDLE_CLOSE_MS);
   }
 
   /** The turn is over; a kept session waits for the next one, with the idle timer running. */
@@ -389,10 +481,7 @@ export class ClaudeAdapter implements EngineAdapter {
       killTree(session.child);
       return;
     }
-    session.idleTimer = this.#clock.setTimeout(() => {
-      session.idleTimer = null;
-      if (session.turn === null && !session.closed) this.#close(session);
-    }, IDLE_CLOSE_MS);
+    this.#armIdle(session);
   }
 
   async *#run(request: EngineRunRequest, signal: AbortSignal): AsyncGenerator<EngineEvent> {
@@ -431,16 +520,19 @@ export class ClaudeAdapter implements EngineAdapter {
       existing = undefined;
     }
     let session: Session;
-    let content = request.prompt;
     if (existing) {
       session = existing;
     } else {
       this.#makeRoom();
       session = this.#spawn(threadId, argv, fingerprint);
       request.onTiming?.('spawn');
-      // A new process has seen nothing of this thread: rebuild it from our own history.
-      content = buildRecoveryPrompt(request.history ?? [], request.prompt);
     }
+    // A process that has seen nothing of this thread yet (new, or prewarmed) is rebuilt from our
+    // own history. The block is this process's first user message, so it becomes fixed history:
+    // it never touches argv or the system prompt, and later turns leave it byte-identical.
+    const content =
+      session.turns === 0 ? buildRecoveryPrompt(request.history ?? [], request.prompt) : request.prompt;
+    session.turns += 1;
     if (session.idleTimer !== null) this.#clock.clearTimeout(session.idleTimer);
     session.idleTimer = null;
     const turn: Turn = { runId, inbox: new Inbox(), waiting: null };
@@ -467,7 +559,8 @@ export class ClaudeAdapter implements EngineAdapter {
 
     const mapper = new ClaudeStreamMapper({ costBaselineUsd: session.costBaselineUsd });
     let cancelling = false;
-    // Speed telemetry (P1.5-B5): only the turn that started the process reports its init.
+    // Speed telemetry (P1.5-B5): only the turn that started the process reports its init. A turn
+    // on a prewarmed process reports neither spawn nor init: both were paid off the critical path.
     let awaitingInit = existing === undefined;
     try {
       for (;;) {

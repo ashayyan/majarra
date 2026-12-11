@@ -116,6 +116,21 @@ describe('createClaudeEngine (P1-B6b)', () => {
     expect(two).toBe(one);
   });
 
+  it('prewarm starts the thread\'s CLI and the next message reuses it (P1.5-B4)', async () => {
+    const engine = make({ resolve: () => replay, mcpConfig: MCP });
+    await expect(engine.prewarm?.({ threadId: 't1', instructions: 'role' })).resolves.toBe(true);
+    const signal = new AbortController().signal;
+    const events = await collect(engine.start({ runId: 'r1', threadId: 't1', prompt: 'echo one', instructions: 'role' }, signal));
+    const echo = JSON.parse(events.map((e) => (e.type === 'text_delta' ? e.text : '')).join('').slice(4)) as { turn: number };
+    // The prewarmed process took the turn as its first: no prompt was written before it.
+    expect(echo.turn).toBe(1);
+  });
+
+  it('prewarm with no CLI installed is false, never a throw', async () => {
+    const engine = make({ resolve: () => null, mcpConfig: MCP });
+    await expect(engine.prewarm?.({ threadId: 't1' })).resolves.toBe(false);
+  });
+
   it('closeAll kills every warm CLI (kill switch / app quit)', async () => {
     const engine = make({ resolve: () => replay, mcpConfig: MCP });
     const signal = new AbortController().signal;

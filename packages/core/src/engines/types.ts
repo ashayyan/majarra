@@ -48,6 +48,16 @@ export interface EngineRunRequest {
 }
 
 /**
+ * Pre-warm one thread's engine process (P1.5-B4). Carries everything that shapes the process's
+ * config fingerprint, so the turn that follows with the same values reuses the process.
+ */
+export interface EngineWarmRequest {
+  readonly threadId: string;
+  /** Same meaning as EngineRunRequest.instructions; pass the exact same text the turn will. */
+  readonly instructions?: string;
+}
+
+/**
  * One interface for every runtime (PLAN §3, P1-B1).
  *
  * Stream rules, enforced by the shared contract suite:
@@ -68,6 +78,14 @@ export interface EngineAdapter {
    * without long-lived processes have nothing to close.
    */
   closeAll?(): Promise<void>;
+  /**
+   * Start the thread's engine process ahead of its next turn, so that turn pays no spawn or
+   * load time (P1.5-B4). Never sends a prompt and never costs tokens. Resolves true once a
+   * process with this config is up for the thread, false when none could be started (no free
+   * slot, the thread is busy with another config, the engine failed to start). Never rejects.
+   * Optional: adapters without long-lived processes (Codex today) leave it out.
+   */
+  prewarm?(request: EngineWarmRequest): Promise<boolean>;
 }
 
 export type EngineInputErrorCode =

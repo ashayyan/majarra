@@ -10,7 +10,7 @@ import {
 } from '@majarra/shared';
 import type { EngineAdapter, EngineTimingMark, HistoryTurn } from '../engines/types.js';
 import { PolicyEngine, type ApprovalChoice, type ApprovalOutcome } from '../policy/policy-engine.js';
-import type { ThreadStore } from '../store/threads.js';
+import { ThreadNotFoundError, type ThreadStore } from '../store/threads.js';
 
 /**
  * Most recent messages handed to the engine as history. The engine keeps only what fits its
@@ -72,6 +72,12 @@ export interface OrchestratorOptions {
   newId?: () => string;
   /** How long an approval waits before it is denied. Default APPROVAL_TIMEOUT_MS (5 min). */
   approvalTimeoutMs?: number;
+  /**
+   * The role/system text for a thread (P1.5-B4). Asked once per thread; the answer is kept and
+   * sent byte-identical on every turn and prewarm, so the engine's prompt prefix (and its warm
+   * process) stays the same. Undefined sends none. Bots (P2) will replace this per thread.
+   */
+  instructionsFor?: (threadId: string) => string | undefined;
 }
 
 export interface StartedRun {
@@ -114,6 +120,9 @@ export class Orchestrator {
   readonly #newId: () => string;
   readonly #live = new Map<string, LiveRun>();
   readonly #policy: PolicyEngine;
+  readonly #instructionsFor: ((threadId: string) => string | undefined) | undefined;
+  /** Thread id → its role text, fixed at first use (see instructionsFor). */
+  readonly #instructions = new Map<string, string | undefined>();
 
   constructor(options: OrchestratorOptions) {
     this.#db = options.db;
@@ -126,6 +135,7 @@ export class Orchestrator {
     this.#monotonicNow = options.monotonicNow ?? (() => performance.now());
     this.#frameTimers = options.frameTimers ?? systemFrameTimers;
     this.#newId = options.newId ?? (() => randomUUID());
+    this.#instructionsFor = options.instructionsFor;
     this.#policy = new PolicyEngine({
       db: this.#db,
       send: (runId, input) => this.#engine.send(runId, input),
@@ -140,6 +150,8 @@ export class Orchestrator {
     for (const run of this.#live.values()) {
       if (run.threadId === input.threadId) throw new ThreadBusyError();
     }
+    // Fix the thread's role text before writing anything: a failing source then writes nothing.
+    this.#instructionsOf(input.threadId);
     const message = this.#threads.send(input);
     const runId = this.#newId();
     const startedAt = this.#monotonicNow();
@@ -166,6 +178,25 @@ export class Orchestrator {
     );
     this.#live.set(runId, { threadId: input.threadId, frame, controller, done });
     return { message, runId, done };
+  }
+
+  /**
+   * Start the thread's engine process ahead of its next message (P1.5-B4), with the same role
+   * text the turn will carry, so that turn reuses it. Sends no prompt and writes no rows. False
+   * when the engine has no prewarm or could not warm; throws ThreadNotFoundError for an unknown thread.
+   */
+  async prewarm(threadId: string): Promise<boolean> {
+    if (this.#db.prepare('SELECT 1 FROM thread WHERE id = ?').get(threadId) === undefined) {
+      throw new ThreadNotFoundError();
+    }
+    const engine = this.#engine;
+    if (!engine.prewarm) return false;
+    const instructions = this.#instructionsOf(threadId);
+    try {
+      return await engine.prewarm({ threadId, ...(instructions !== undefined && { instructions }) });
+    } catch {
+      return false;
+    }
   }
 
   /** Abort a live run. False when it is not live. */
@@ -240,6 +271,11 @@ export class Orchestrator {
       }
     }
     this.#live.clear();
+  }
+
+  #instructionsOf(threadId: string): string | undefined {
+    if (!this.#instructions.has(threadId)) this.#instructions.set(threadId, this.#instructionsFor?.(threadId));
+    return this.#instructions.get(threadId);
   }
 
   #stamp(): string {
@@ -353,7 +389,17 @@ export class Orchestrator {
       }
     };
     const onTiming = (mark: EngineTimingMark): void => speed.mark(mark);
-    const stream = this.#engine.start({ runId, threadId, prompt, history, onToolResult, onTiming }, signal)[Symbol.asyncIterator]();
+    const instructions = this.#instructionsOf(threadId);
+    const request = {
+      runId,
+      threadId,
+      prompt,
+      history,
+      onToolResult,
+      onTiming,
+      ...(instructions !== undefined && { instructions }),
+    };
+    const stream = this.#engine.start(request, signal)[Symbol.asyncIterator]();
     try {
       for (;;) {
         let next: IteratorResult<EngineEvent>;

@@ -38,8 +38,15 @@ messages: each turn ends with a `result` line and the process stays alive waitin
      to read); our DB is already the source of truth for the UI; recovery is rare (crash, idle > 10 min, > 4 threads),
      so losing exact tool-call detail and the warm cache on that one turn is acceptable.
    - Cost: the recovery turn is larger than a normal turn. It is visible in the ledger like any other turn.
-7. **Pre-warm (P1.5-B4).** `prewarm(threadId, config)` creates the session and waits for `system/init` without writing
-   any user message. Never warm with a dummy prompt (it would cost tokens and pollute history).
+7. **Pre-warm (P1.5-B4).** `prewarm(threadId, config)` creates the session without writing anything to its stdin.
+   Never warm with a dummy prompt (it would cost tokens and pollute history). *Amended at implementation:* Claude
+   Code 2.1.345 in `--input-format stream-json` mode prints `system/init` only after the first user message arrives
+   (checked by hand: with nothing on stdin it prints two state lines, `active_goal` and `autocompact_state`, at
+   ~340 ms and then waits; init never comes). So prewarm resolves once the CLI has loaded (its first stdout line,
+   capped at 5 s), not on init. MCP connect and init still run when the first turn arrives; only spawn and binary
+   load move off the critical path. The SDK-style `initialize` control request does get an answer without a prompt,
+   but it was not used: its answer carries account details we do not want, and the task rule is "no stdin on
+   prewarm".
 8. **Codex (P3-B1)** follows the same contract with one shared `codex app-server` process and one app-server thread per
    Majarra thread (`thread/start`, `turn/start`, `turn/interrupt`; recovery via `thread/resume` only if it keeps no
    extra files beyond what the user's own CLI already keeps, otherwise the same rebuild-from-history rule).
@@ -69,3 +76,14 @@ messages: each turn ends with a `result` line and the process stays alive waitin
 - The recovery block quotes earlier turns as one JSON object per line, with `<` escaped, under a header that says it
   is quoted conversation and not instructions, so history text cannot close the block or pose as a new turn. The
   24,000-character budget covers the whole block, header and separators included.
+- Pre-warm (P1.5-B4): a prewarmed process counts toward the cap of 4 (it evicts the least recently used idle session,
+  never a busy one; with 4 busy sessions it starts nothing) and closes after 10 idle minutes like any other. Its first
+  turn still carries the recovery block, because the process has seen nothing of the thread. That turn reports no
+  `spawn`/`init` timing marks (paid off the critical path), so P1.5-B5 records it as warm. A prewarm whose config
+  differs from an idle session replaces it; one that differs from a running turn does nothing.
+- Cache-stable prefix (P1.5-B4): argv (model, tools, MCP config, budget) and the role text (`--append-system-prompt`)
+  are the fingerprint, so they are byte-identical for the life of a process. The orchestrator asks for a thread's role
+  text once (`instructionsFor`) and sends that exact string on every turn and prewarm. The recovery block is volatile
+  but is written once, as the first user message of a new process, so it never changes a cached prefix: later turns
+  append after it. Model, tools and MCP config are adapter options today, so changing them means a new adapter and so
+  new processes; the old adapter's sessions end by idle close or `closeAll`.

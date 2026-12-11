@@ -19,6 +19,7 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'settings.getLocale',
   'settings.setLocale',
   'run.reportPaint',
+  'engine.prewarm',
 ] as const);
 
 export type BridgeChannel = (typeof BRIDGE_CHANNELS)[number];
@@ -35,6 +36,11 @@ export interface BridgeRequests {
   'settings.setLocale': { locale: Locale };
   /** First paint of a run's text, for speed telemetry (P1.5-B5); main stamps the time. */
   'run.reportPaint': { runId: string };
+  /**
+   * Start the thread's engine process before the user sends (P1.5-B4): call when a thread opens
+   * or the composer gets its first keystroke. Never sends a prompt. Resolves { warmed }.
+   */
+  'engine.prewarm': { threadId: string };
 }
 
 export interface MajarraBridge {

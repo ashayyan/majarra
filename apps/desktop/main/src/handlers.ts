@@ -72,6 +72,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       'thread.send': notYet('thread.send'),
       'approval.decide': notYet('approval.decide'),
       'run.reportPaint': notYet('run.reportPaint'),
+      'engine.prewarm': notYet('engine.prewarm'),
     };
   }
 
@@ -90,6 +91,16 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   const reportPaint: IpcHandlers['run.reportPaint'] = orchestrator
     ? async ({ runId }) => ({ recorded: orchestrator.reportPaint(runId) })
     : notYet('run.reportPaint');
+  const prewarm: IpcHandlers['engine.prewarm'] = orchestrator
+    ? async ({ threadId }) => {
+        try {
+          return { warmed: await orchestrator.prewarm(threadId) };
+        } catch (error) {
+          if (error instanceof ThreadNotFoundError) throw new NotFoundError();
+          throw error;
+        }
+      }
+    : notYet('engine.prewarm');
   return {
     'app.ping': ping,
     'engine.detect': detect,
@@ -110,5 +121,6 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     },
     'approval.decide': decide,
     'run.reportPaint': reportPaint,
+    'engine.prewarm': prewarm,
   };
 }

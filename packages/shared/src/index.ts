@@ -57,6 +57,7 @@ export type {
   ApprovalDecideResponse,
   IpcResponses,
   MessageRole,
+  PrewarmResponse,
   ReportPaintResponse,
   ThreadDetail,
   ThreadMessage,

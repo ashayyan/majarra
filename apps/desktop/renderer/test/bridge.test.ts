@@ -59,7 +59,7 @@ describe('getBridge', () => {
 });
 
 describe('mock bridge', () => {
-  it('exposes the same ten channels as the preload', () => {
+  it('exposes the same eleven channels as the preload', () => {
     expect([...createMockBridge().channels]).toEqual([
       'app.ping',
       'engine.detect',
@@ -71,7 +71,21 @@ describe('mock bridge', () => {
       'settings.getLocale',
       'settings.setLocale',
       'run.reportPaint',
+      'engine.prewarm',
     ]);
+  });
+
+  it('answers engine.prewarm for a thread id only, like main (P1.5-B4)', async () => {
+    const bridge = createMockBridge();
+    await expect(bridge.invoke('engine.prewarm', { threadId: '6f1c2a4e-8b3d-4c5e-9f7a-1b2c3d4e5f60' })).resolves.toEqual({
+      ok: true,
+      data: { warmed: true },
+    });
+    // @ts-expect-error: extra fields are refused, like main's strict schema
+    await expect(bridge.invoke('engine.prewarm', { threadId: 'x', prompt: 'hi' })).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'INVALID_PAYLOAD' },
+    });
   });
 
   it('answers run.reportPaint once per run, like main', async () => {

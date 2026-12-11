@@ -5,6 +5,7 @@ import {
   type ClaudeCommand,
   type EngineAdapter,
   type EngineRunRequest,
+  type EngineWarmRequest,
 } from '@majarra/core';
 import type { EngineDetectResult, EngineEvent, EngineInput } from '@majarra/shared';
 
@@ -79,6 +80,11 @@ export function createClaudeEngine(options: ClaudeEngineOptions): EngineAdapter 
       const adapter = live.get(runId);
       if (!adapter) return Promise.reject(new EngineInputError('UNKNOWN_RUN', 'No live run with that id'));
       return adapter.send(runId, input);
+    },
+    // Starts the thread's CLI ahead of its next message (P1.5-B4); no CLI installed: nothing to warm.
+    async prewarm(request: EngineWarmRequest): Promise<boolean> {
+      const cmd = options.resolve();
+      return cmd === null ? false : adapterFor(cmd).prewarm(request);
     },
     // Kill switch / app quit: every warm Claude process ends, with its process tree (ADR 0001).
     async closeAll(): Promise<void> {

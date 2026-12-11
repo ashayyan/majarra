@@ -21,11 +21,16 @@
  *   100 ms later: the CLI is gone but its stdout stays open (the grandchild's pid goes to the pidfile).
  * Like the real CLI, `total_cost_usd` on result lines is a running total for the process.
  * MAJARRA_REPLAY_IGNORE_EOF=1: stay alive after stdin closes (a CLI that lingers on close).
+ * MAJARRA_REPLAY_ARGV_LOG: append one line {"pid","argv"} per process started (P1.5-B4).
+ * MAJARRA_REPLAY_STDIN_LOG: append one line {"pid","line"} per line read from stdin (P1.5-B4).
+ * Like Claude Code 2.1.345, it prints a few non-`system` state lines (`active_goal`,
+ * `autocompact_state`) as soon as it has loaded, and its `system/init` line only once the first
+ * user message arrives: nothing on stdin, no init.
  * MAJARRA_REPLAY_PIDFILE: write "<own pid>" there, plus " <grandchild pid>" in the stuck
  * scenario, so tests can prove a cancel kills the whole process tree.
  */
 import { spawn } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 
@@ -68,6 +73,13 @@ const out = (line) => {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const json = (value) => out(JSON.stringify(value));
 
+if (process.env.MAJARRA_REPLAY_ARGV_LOG) {
+  appendFileSync(process.env.MAJARRA_REPLAY_ARGV_LOG, `${JSON.stringify({ pid: process.pid, argv: args })}\n`);
+}
+// What 2.1.345 prints on load, before any input (no init yet). Shapes as observed, values made up.
+json({ type: 'active_goal', value: null, uuid: 'replay-goal', session_id: 'replay', written_at: 0 });
+json({ type: 'autocompact_state', value: null, uuid: 'replay-compact', session_id: 'replay', written_at: 0 });
+
 const rl = createInterface({ input: process.stdin, crlfDelay: Infinity });
 const inbox = [];
 let waiter = null;
@@ -85,6 +97,9 @@ const wake = () => {
   w?.();
 };
 rl.on('line', (l) => {
+  if (process.env.MAJARRA_REPLAY_STDIN_LOG) {
+    appendFileSync(process.env.MAJARRA_REPLAY_STDIN_LOG, `${JSON.stringify({ pid: process.pid, line: l })}\n`);
+  }
   if (!l.trim()) return;
   const msg = JSON.parse(l);
   // Interrupts are handled as they arrive, like the real CLI, even mid-turn.

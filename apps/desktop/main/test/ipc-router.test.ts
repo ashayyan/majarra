@@ -29,6 +29,7 @@ function makeHandlers(): IpcHandlers {
     'settings.getLocale': vi.fn(async () => ({ locale: 'ar' as const })),
     'settings.setLocale': vi.fn(async (p: { locale: 'ar' | 'en' }) => ({ locale: p.locale })),
     'run.reportPaint': vi.fn(async () => ({ recorded: true })),
+    'engine.prewarm': vi.fn(async () => ({ warmed: true })),
   };
 }
 

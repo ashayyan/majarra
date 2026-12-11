@@ -38,6 +38,9 @@ export const ipcRequestSchemas = {
   'settings.setLocale': z.strictObject({ locale: localeSchema }),
   // The renderer painted a run's first text (P1.5-B5). Main stamps the time on its own clock.
   'run.reportPaint': z.strictObject({ runId: z.string().min(1).max(MAX_ID) }),
+  // Start the thread's engine process ahead of its next message (P1.5-B4). Only the thread id:
+  // main picks the config, and nothing here can carry a prompt.
+  'engine.prewarm': z.strictObject({ threadId }),
 } as const satisfies Record<IpcChannelName, z.ZodType>;
 
 // Fails to compile if a schema exists for a name that channels.ts does not list.

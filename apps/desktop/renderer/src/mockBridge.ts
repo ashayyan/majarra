@@ -62,6 +62,8 @@ export interface MockBridge extends MajarraBridge {
   readonly sent: readonly { threadId: string; text: string }[];
   /** Every approval.decide call that was accepted, in order. With reply 'manual' every call is. */
   readonly decisions: readonly MockDecision[];
+  /** Thread ids passed to engine.prewarm, in order (P1.5-B4). */
+  readonly prewarmed: readonly string[];
   listenerCount(): number;
   openExternal(url: string): Promise<unknown>;
   /** Every url handed to openExternal, in order. */
@@ -121,6 +123,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   const sent: { threadId: string; text: string }[] = [];
   const opened: string[] = [];
   const decisions: MockDecision[] = [];
+  const prewarmed: string[] = [];
   const stepMs = options.stepMs ?? 400;
   let runs = 0;
   let locale: Locale = options.locale ?? 'ar';
@@ -249,6 +252,16 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         painted.add(runId);
         return { ok: true, data: { recorded } };
       }
+      case 'engine.prewarm': {
+        // Same strict shape as main's schema: { threadId } and nothing else. No engine here to warm.
+        const p = payload as Record<string, unknown> | null;
+        const keys = p && typeof p === 'object' ? Object.keys(p) : [];
+        if (!p || keys.length !== 1 || keys[0] !== 'threadId' || typeof p.threadId !== 'string') {
+          return { ok: false, error: { code: 'INVALID_PAYLOAD', message: 'Invalid payload for engine.prewarm' } };
+        }
+        prewarmed.push(p.threadId);
+        return { ok: true, data: { warmed: true } };
+      }
     }
   };
 
@@ -264,6 +277,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     emit,
     sent,
     decisions,
+    prewarmed,
     listenerCount: () => listeners.size,
     // Like main's https-only allowlist: anything but https is refused.
     async openExternal(url: string) {

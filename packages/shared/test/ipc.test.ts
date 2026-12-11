@@ -10,6 +10,7 @@ describe('IPC allowlist', () => {
         'app.ping',
         'approval.decide',
         'engine.detect',
+        'engine.prewarm',
         'run.reportPaint',
         'settings.getLocale',
         'settings.setLocale',
@@ -104,6 +105,27 @@ describe('parseIpcRequest', () => {
   it('keeps surrounding whitespace in a real message', () => {
     const result = parseIpcRequest('thread.send', { threadId: THREAD_ID, text: '  مرحبا  ' });
     expect(result).toMatchObject({ ok: true, payload: { text: '  مرحبا  ' } });
+  });
+});
+
+describe('engine.prewarm request (P1.5-B4)', () => {
+  it('takes a thread id only', () => {
+    expect(parseIpcRequest('engine.prewarm', { threadId: THREAD_ID })).toEqual({
+      ok: true,
+      channel: 'engine.prewarm',
+      payload: { threadId: THREAD_ID },
+    });
+  });
+
+  it.each([
+    {},
+    { threadId: 'not-a-uuid' },
+    { threadId: 7 },
+    { threadId: THREAD_ID, prompt: 'hi' },
+    { threadId: THREAD_ID, instructions: 'role' },
+    null,
+  ])('rejects %j', (payload) => {
+    expect(parseIpcRequest('engine.prewarm', payload)).toMatchObject({ ok: false, error: { code: 'INVALID_PAYLOAD' } });
   });
 });
 

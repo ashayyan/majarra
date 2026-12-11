@@ -41,6 +41,11 @@ export interface ReportPaintResponse {
   recorded: boolean;
 }
 
+/** What engine.prewarm did: false when the engine has no warm process for the thread (none could be started). */
+export interface PrewarmResponse {
+  warmed: boolean;
+}
+
 /** What each channel's handler resolves to, so main and renderer agree on response shapes. */
 export interface IpcResponses {
   'app.ping': AppPingResponse;
@@ -53,4 +58,5 @@ export interface IpcResponses {
   'settings.getLocale': LocaleResponse;
   'settings.setLocale': LocaleResponse;
   'run.reportPaint': ReportPaintResponse;
+  'engine.prewarm': PrewarmResponse;
 }

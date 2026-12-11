@@ -220,6 +220,60 @@ describe('run.reportPaint (P1.5-B5)', () => {
   });
 });
 
+describe('engine.prewarm (P1.5-B4)', () => {
+  let db: DatabaseSync;
+  let threads: ThreadStore;
+  beforeEach(() => {
+    db = openDatabase(':memory:');
+    runMigrations(db);
+    threads = new ThreadStore(db);
+  });
+  afterEach(() => db.close());
+
+  const warmingEngine = (warmed: string[]): FakeEngine =>
+    Object.assign(new FakeEngine(), {
+      prewarm: async ({ threadId }: { threadId: string }) => {
+        warmed.push(threadId);
+        return true;
+      },
+    });
+
+  it('is not implemented without an orchestrator', async () => {
+    await expect(createDefaultHandlers({ appVersion: '0.0.0' })['engine.prewarm']({ threadId: 'x' })).rejects.toBeInstanceOf(
+      NotImplementedError,
+    );
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', threads });
+    await expect(handlers['engine.prewarm']({ threadId: 'x' })).rejects.toBeInstanceOf(NotImplementedError);
+  });
+
+  it('warms the thread through the orchestrator and writes nothing', async () => {
+    const warmed: string[] = [];
+    const orchestrator = new Orchestrator({ db, threads, engine: warmingEngine(warmed), onEvent: () => undefined });
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', threads, orchestrator });
+    const thread = threads.create({ title: 't' });
+    await expect(handlers['engine.prewarm']({ threadId: thread.id })).resolves.toEqual({ warmed: true });
+    expect(warmed).toEqual([thread.id]);
+    expect(db.prepare('SELECT COUNT(*) AS n FROM run').get()).toEqual({ n: 0 });
+  });
+
+  it('answers warmed: false for an engine that cannot prewarm', async () => {
+    const orchestrator = new Orchestrator({ db, threads, engine: new FakeEngine(), onEvent: () => undefined });
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', threads, orchestrator });
+    const thread = threads.create({ title: 't' });
+    await expect(handlers['engine.prewarm']({ threadId: thread.id })).resolves.toEqual({ warmed: false });
+  });
+
+  it('an unknown thread is NOT_FOUND', async () => {
+    const warmed: string[] = [];
+    const orchestrator = new Orchestrator({ db, threads, engine: warmingEngine(warmed), onEvent: () => undefined });
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', threads, orchestrator });
+    await expect(
+      handlers['engine.prewarm']({ threadId: '00000000-0000-4000-8000-000000000000' }),
+    ).rejects.toBeInstanceOf(NotFoundError);
+    expect(warmed).toEqual([]);
+  });
+});
+
 describe('settings.getLocale / settings.setLocale (D21)', () => {
   it('are not implemented without locale settings', async () => {
     const handlers = createDefaultHandlers({ appVersion: '0.0.0' });
