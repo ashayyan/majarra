@@ -1,5 +1,6 @@
 // P1-Q2: fail when a shipped (non-E2E) main bundle still carries the test-only FakeEngine
-// script selector. scripts/build.mjs drops it unless MAJARRA_E2E_BUILD=1.
+// script selector (or the P1.5-Q1 seeded slow paint path). scripts/build.mjs drops both unless
+// MAJARRA_E2E_BUILD=1.
 // Usage: node .github/scripts/check-shipped-bundle.mjs apps/desktop/main/dist/main.cjs
 import { readFileSync } from 'node:fs';
 
@@ -9,7 +10,7 @@ if (!file) {
   process.exit(2);
 }
 const code = readFileSync(file, 'utf8');
-const banned = ['MAJARRA_FAKE_SCRIPT', 'fake-script-unknown', 'createE2eEngine', '__MAJARRA_E2E__'];
+const banned = ['MAJARRA_FAKE_SCRIPT', 'MAJARRA_E2E_SLOW_PAINT_MS', 'createE2ePaintDelay', 'fake-script-unknown', 'createE2eEngine', '__MAJARRA_E2E__'];
 const found = banned.filter((s) => code.includes(s));
 if (found.length > 0) {
   console.error(`::error file=${file}::shipped bundle still contains test-only code: ${found.join(', ')}`);

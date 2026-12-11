@@ -21,6 +21,11 @@ export interface HandlerContext {
   detectEngine?: () => Promise<EngineDetectResult>;
   /** The saved UI language (D21). Without it, settings.* answer NOT_IMPLEMENTED. */
   locale?: LocaleSettings;
+  /**
+   * E2E builds only (P1.5-Q1): awaited before a first paint is recorded, to seed a slow paint
+   * path and prove the CI speed budget fails. main.ts passes it only when __MAJARRA_E2E__.
+   */
+  beforePaintReport?: (() => Promise<void>) | undefined;
 }
 
 /** Only state and version cross to the renderer, whatever the detector returned. */
@@ -88,8 +93,12 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
         }
       }
     : notYet('approval.decide');
+  const beforePaintReport = ctx.beforePaintReport;
   const reportPaint: IpcHandlers['run.reportPaint'] = orchestrator
-    ? async ({ runId }) => ({ recorded: orchestrator.reportPaint(runId) })
+    ? async ({ runId }) => {
+        if (beforePaintReport) await beforePaintReport();
+        return { recorded: orchestrator.reportPaint(runId) };
+      }
     : notYet('run.reportPaint');
   const prewarm: IpcHandlers['engine.prewarm'] = orchestrator
     ? async ({ threadId }) => {

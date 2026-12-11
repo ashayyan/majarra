@@ -23,7 +23,7 @@ import {
 import { BACKGROUND_CLAUDE_MODEL, createBackgroundClaudeEngine, createClaudeEngine } from './claude-engine.js';
 import { registerClipboardHandler } from './clipboard.js';
 import { createWindowOpenHandler } from './external-links.js';
-import { createE2eEngine } from './fake-script.js';
+import { createE2eEngine, createE2ePaintDelay } from './fake-script.js';
 import { createDefaultHandlers } from './handlers.js';
 import { createRunEventSender, createThreadUpdatedSender } from './run-events.js';
 import { createIpcDispatcher, registerIpcHandlers } from './ipc-router.js';
@@ -212,6 +212,8 @@ if (!app.requestSingleInstanceLock()) {
           detectEngine: () => detectInstalledClaude(),
           // D21: first run follows the Windows display language; the in-app switch is saved.
           locale: openLocaleSettings(app.getPath('userData'), () => app.getPreferredSystemLanguages()),
+          // P1.5-Q1: a seeded slow paint path for the CI speed budget; E2E builds only.
+          beforePaintReport: __MAJARRA_E2E__ ? createE2ePaintDelay(process.env, log) : undefined,
         }),
       ),
       isTrustedSender,

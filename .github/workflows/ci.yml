@@ -8,12 +8,20 @@ name: CI
 # P0-B8: package job builds the per-user NSIS installer from the shipped build, checks its fuses,
 #        installs, launches and uninstalls it, and keeps the installer as an artifact.
 #        The Playwright smoke against the installed exe as a standard user is still P0-Q4.
+# P1.5-Q1: speed budget (e2e/tests/speed.spec.ts) runs inside the e2e step on both OSes and posts
+#          p50/p95/max to the job summary. To prove the guard, run this workflow by hand with
+#          slow_paint_ms (e.g. 300): E2E builds then sleep in main's paint path and the job must fail.
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      slow_paint_ms:
+        description: 'P1.5-Q1 guard check: ms main sleeps before recording each first paint (E2E builds only; non-zero must fail the speed budget)'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -85,6 +93,8 @@ jobs:
         run: pnpm build
 
       - name: Electron launch smoke (e2e)
+        env:
+          MAJARRA_E2E_SLOW_PAINT_MS: ${{ inputs.slow_paint_ms }}
         run: pnpm --filter @majarra/e2e e2e
 
       # Prints the actual RTL snapshots as base64 so a deliberate baseline update can be taken from the
@@ -156,6 +166,8 @@ jobs:
         run: pnpm build
 
       - name: Electron launch smoke (e2e, xvfb)
+        env:
+          MAJARRA_E2E_SLOW_PAINT_MS: ${{ inputs.slow_paint_ms }}
         run: xvfb-run -a pnpm --filter @majarra/e2e e2e
 
       - name: Upload Playwright report

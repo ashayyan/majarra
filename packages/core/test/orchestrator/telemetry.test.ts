@@ -164,4 +164,19 @@ describe('run speed telemetry', () => {
     expect(t.cache_read_ratio).toBeCloseTo(0.75, 10);
     expect(t.warm).toBe(0);
   });
+
+  it('integration (P1.5-Q1): a follow-up on the same thread runs on the warm FakeEngine, warm = 1', async () => {
+    const orch = new Orchestrator({ db, threads, engine: new FakeEngine(), onEvent: () => undefined });
+    const first = orch.send({ threadId, text: 'timed' });
+    await expect(first.done).resolves.toBe('done');
+    const second = orch.send({ threadId, text: 'timed' });
+    await expect(second.done).resolves.toBe('done');
+    expect(telemetry(first.runId)).toMatchObject({ warm: 0, t_spawn: expect.any(Number), t_init: expect.any(Number) });
+    expect(telemetry(second.runId)).toMatchObject({
+      warm: 1,
+      t_spawn: null,
+      t_init: null,
+      t_first_token: expect.any(Number),
+    });
+  });
 });

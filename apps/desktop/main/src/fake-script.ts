@@ -28,3 +28,31 @@ export function createE2eEngine(env: Readonly<Record<string, string | undefined>
   // FakeEngine plays `plain` for any prompt it has no script for; make that the chosen one.
   return new FakeEngine({ scripts: { plain: FAKE_SCRIPTS[name] } });
 }
+
+/**
+ * P1.5-Q1: test-only seeded slow paint path. In E2E builds, MAJARRA_E2E_SLOW_PAINT_MS=<ms> makes
+ * main sleep that long before it records a run's first paint, so the measured overhead
+ * (t_first_paint - t_first_token) grows by that much and e2e/tests/speed.spec.ts must fail.
+ * Dropped from the shipped build with the rest of this module.
+ */
+export const SLOW_PAINT_ENV = 'MAJARRA_E2E_SLOW_PAINT_MS';
+/** Longest seeded delay honoured; anything above is clamped. */
+export const MAX_SLOW_PAINT_MS = 10_000;
+
+/** Whole milliseconds from the env value; 0 when unset, empty or not a plain non-negative integer. */
+export function parseSlowPaintMs(env: Readonly<Record<string, string | undefined>>): number {
+  const raw = env[SLOW_PAINT_ENV]?.trim();
+  if (raw === undefined || !/^\d{1,6}$/.test(raw)) return 0;
+  return Math.min(Number(raw), MAX_SLOW_PAINT_MS);
+}
+
+/** The delay to run before each paint report, or undefined when none is seeded. */
+export function createE2ePaintDelay(
+  env: Readonly<Record<string, string | undefined>>,
+  log?: Logger,
+): (() => Promise<void>) | undefined {
+  const ms = parseSlowPaintMs(env);
+  if (ms === 0) return undefined;
+  log?.({ event: 'e2e-slow-paint', ms });
+  return () => new Promise((resolve) => setTimeout(resolve, ms));
+}

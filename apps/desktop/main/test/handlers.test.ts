@@ -218,6 +218,25 @@ describe('run.reportPaint (P1.5-B5)', () => {
     expect(row.t_first_paint).toEqual(expect.any(Number));
     await orchestrator.cancelAll();
   });
+
+  it('awaits the E2E-only beforePaintReport hook before recording (P1.5-Q1)', async () => {
+    const orchestrator = new Orchestrator({ db, threads, engine: new FakeEngine(), onEvent: () => undefined });
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', threads, orchestrator, beforePaintReport: () => gate });
+    const thread = threads.create({ title: 't' });
+    await handlers['thread.send']({ threadId: thread.id, text: 'plain' });
+    const { id: runId } = db.prepare('SELECT id FROM run').get() as { id: string };
+    const paint = () => (db.prepare('SELECT t_first_paint FROM run WHERE id = ?').get(runId) as { t_first_paint: number | null }).t_first_paint;
+
+    const reported = handlers['run.reportPaint']({ runId });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(paint()).toBeNull();
+    release();
+    await expect(reported).resolves.toEqual({ recorded: true });
+    expect(paint()).toEqual(expect.any(Number));
+    await orchestrator.cancelAll();
+  });
 });
 
 describe('engine.prewarm (P1.5-B4)', () => {

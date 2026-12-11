@@ -80,7 +80,10 @@ export const FAKE_SCRIPTS = {
     emit({ type: 'text_delta', text: 'لحظة…' }),
     emit({ type: 'error', code: 'RATE_LIMITED', message: 'Fake rate limit', retryable: true }),
   ],
-  /** A cold start with measurable gaps, for speed telemetry (P1.5-B5, P1.5-Q1). */
+  /**
+   * A cold start with measurable gaps, for speed telemetry (P1.5-B5, P1.5-Q1). On a thread that
+   * already had a turn the engine is warm, so the spawn and init marks are skipped (see FakeEngine).
+   */
   timed: [
     timing('spawn'),
     delay(20),
@@ -125,6 +128,11 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
  * Scripted engine for tests and the E2E harness. The prompt picks the script by name;
  * an unknown prompt plays `plain`. Each script is one turn; history is accepted and ignored. Every event is checked against the shared schema
  * before it is yielded, so a bad script surfaces as an INVALID_OUTPUT error.
+ *
+ * Warm notion (ADR 0001, P1.5-Q1): like the Claude adapter, which reports spawn and init only for
+ * the turn that started its process, a thread's first turn here is cold and every later turn on
+ * the same thread is warm: its `spawn` and `init` timing steps are skipped, so the orchestrator
+ * records warm = 1. There is no idle close or cap; a thread stays warm for the engine's lifetime.
  */
 export class FakeEngine implements EngineAdapter {
   readonly id = 'fake';
@@ -133,6 +141,8 @@ export class FakeEngine implements EngineAdapter {
   readonly #runs = new Map<string, RunState>();
   /** Threads with a turn running: like a warm engine, one turn per thread at a time (ADR 0001). */
   readonly #busyThreads = new Set<string>();
+  /** Threads that already started a turn: their "process" is warm, so spawn/init are not reported. */
+  readonly #warmThreads = new Set<string>();
 
   constructor(options: FakeEngineOptions = {}) {
     this.#scripts = options.scripts ?? FAKE_SCRIPTS;
@@ -174,6 +184,8 @@ export class FakeEngine implements EngineAdapter {
     const state: RunState = { waiting: null };
     this.#runs.set(runId, state);
     this.#busyThreads.add(request.threadId);
+    const warm = this.#warmThreads.has(request.threadId);
+    this.#warmThreads.add(request.threadId);
     let seq = 0;
 
     /** Stamp and validate; a bad body becomes the run's INVALID_OUTPUT error. */
@@ -200,7 +212,7 @@ export class FakeEngine implements EngineAdapter {
           continue;
         }
         if (step.kind === 'timing') {
-          request.onTiming?.(step.mark);
+          if (!warm) request.onTiming?.(step.mark);
           continue;
         }
         const event = stamp(step.kind === 'emit' ? step.event : step.request);

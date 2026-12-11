@@ -19,6 +19,23 @@ describe('FakeEngine', () => {
     expect(events).toEqual(['text_delta', 'text_delta', 'usage', 'result']);
   });
 
+  it('a later turn on the same thread is warm: no spawn/init marks (P1.5-Q1)', async () => {
+    const engine = new FakeEngine();
+    const marksOf = async (runId: string, threadId: string): Promise<string[]> => {
+      const marks: string[] = [];
+      const signal = new AbortController().signal;
+      for await (const e of engine.start({ runId, threadId, prompt: 'timed', onTiming: (m) => marks.push(m) }, signal)) {
+        void e;
+      }
+      return marks;
+    };
+    expect(await marksOf('r1', 't1')).toEqual(['spawn', 'init']);
+    expect(await marksOf('r2', 't1')).toEqual([]);
+    expect(await marksOf('r3', 't1')).toEqual([]);
+    // Another thread starts cold.
+    expect(await marksOf('r4', 't2')).toEqual(['spawn', 'init']);
+  });
+
   it('replays the plain script exactly, stamping runId and seq', async () => {
     const events = await collect(new FakeEngine(), 'plain', { runId: 'r1' });
     const bodies = FAKE_SCRIPTS.plain.filter((s) => s.kind === 'emit').map((s) => s.event);
