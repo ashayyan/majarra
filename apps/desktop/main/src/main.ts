@@ -75,6 +75,7 @@ import { createWindowOpenHandler } from './external-links.js';
 import { createE2eEngine, createE2ePaintDelay } from './fake-script.js';
 import { createE2ePointer, createE2eShortcuts } from './e2e-hooks.js';
 import { createDefaultHandlers, toJobView } from './handlers.js';
+import { CHECKED_PACK_KEYS } from './bot-pack-keys.js';
 import { createConnectionService } from './connections.js';
 import { createCatalogueService } from './catalogue.js';
 import { createStopAll, registerKillSwitch } from './kill-switch.js';
@@ -687,6 +688,9 @@ if (!app.requestSingleInstanceLock()) {
           bots: store.bots,
           // P12-B10: the small model drafts a bot from words; the words alone do when it cannot.
           askSmallModel: (request) => background.ask(request),
+          // P12-B13: a bot pack holding a vault value is refused; packs signed with these keys show as checked.
+          knownSecrets: () => [...(secrets?.knownValues() ?? []), ...(connectionStore?.knownValues() ?? [])],
+          checkedPackKeys: CHECKED_PACK_KEYS,
           // P2-B2: rooms with members and a lead.
           rooms: store.rooms,
           // P4-B3: secret and team changes are audited; audit.list reads the log.

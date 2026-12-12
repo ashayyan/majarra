@@ -2,6 +2,11 @@ import type { AskBarStarted } from './ask-bar.js';
 import {
   ApprovalNotFoundError,
   draftBot,
+  BotPackError,
+  exportPack,
+  importInputs,
+  previewPack,
+  readPack,
   BotBudgetReachedError,
   SpendingCapReachedError,
   MemoryNotFoundError,
@@ -40,6 +45,8 @@ import {
   auditEventSchema,
   botBudgetSchema,
   botDraftSchema,
+  botPackPreviewSchema,
+  MAX_BOTS,
   spendingCapSchema,
   botSchema,
   roomSchema,
@@ -172,6 +179,13 @@ export interface HandlerContext {
    * Without it a draft is built from the words alone.
    */
   askSmallModel?: (request: { prompt: string; instructions: string; maxOutputChars: number }) => Promise<string | null>;
+  /**
+   * P12-B13: the vault's values (secrets and connection tokens), so a bot pack that holds one is
+   * refused on export and import. Without it only token shapes are caught.
+   */
+  knownSecrets?: () => Iterable<string>;
+  /** P12-B13: Majarra's Ed25519 public keys (PEM): a pack they signed shows as checked. */
+  checkedPackKeys?: readonly string[];
   /** Rooms (P2-B2). Without it, room.* answer NOT_IMPLEMENTED. */
   rooms?: RoomsForIpc;
   /**
@@ -476,6 +490,78 @@ function botHandlers(
     'bot.draft': async ({ description }) => {
       const draft = await draftBot(description, { takenNames: bots.list().map((b) => b.name) }, askSmallModel);
       return botDraftSchema.parse(draft);
+    },
+  };
+}
+
+/** A pack refusal becomes its IPC code. */
+function packCall<T>(fn: () => T): T {
+  try {
+    return fn();
+  } catch (error) {
+    if (error instanceof BotPackError) throw new BotRuleError(error.code);
+    throw error;
+  }
+}
+
+/**
+ * Bot packs (P12-B13). Export reads the chosen bots and refuses one whose text holds a secret.
+ * Preview creates nothing. Import creates every bot of the pack at Ask every time, or none: it is
+ * refused when they do not all fit, and bots already made are taken back if a later one fails.
+ */
+function botPackHandlers(
+  bots: BotsForIpc | undefined,
+  audit: AuditForIpc | undefined,
+  notYet: (channel: string) => () => Promise<never>,
+  known: () => Iterable<string>,
+  keys: readonly string[],
+): Pick<IpcHandlers, 'bot.packExport' | 'bot.packPreview' | 'bot.packImport'> {
+  if (!bots) {
+    return {
+      'bot.packExport': notYet('bot.packExport'),
+      'bot.packPreview': notYet('bot.packPreview'),
+      'bot.packImport': notYet('bot.packImport'),
+    };
+  }
+  const secrets = (): string[] => {
+    try {
+      return [...known()];
+    } catch {
+      return [];
+    }
+  };
+  return {
+    'bot.packExport': async ({ botIds, title }) => {
+      const chosen = [...new Set(botIds)].map((id) => {
+        const bot = bots.get(id);
+        if (!bot) throw new NotFoundError();
+        return oneBot(bot);
+      });
+      return { text: packCall(() => exportPack(chosen, title, { known: secrets() })) };
+    },
+    'bot.packPreview': async ({ text }) => {
+      const { pack, tier } = packCall(() => readPack(text, { keys, known: secrets() }));
+      return botPackPreviewSchema.parse(previewPack(pack, tier, bots.list().length));
+    },
+    'bot.packImport': async ({ text }) => {
+      const { pack, tier } = packCall(() => readPack(text, { keys, known: secrets() }));
+      const live = bots.list();
+      if (live.length + pack.bots.length > MAX_BOTS) throw new BotRuleError('BOT_LIMIT');
+      const created: Bot[] = [];
+      try {
+        for (const input of importInputs(pack, live.map((b) => b.name))) created.push(oneBot(botCall(() => bots.create(input))));
+      } catch (error) {
+        for (const bot of created) {
+          try {
+            bots.delete(bot.id);
+          } catch {
+            // Taking back is best effort; the person sees the bot and can remove it.
+          }
+        }
+        throw error;
+      }
+      for (const bot of created) audit?.record({ kind: 'bot_change', botId: bot.id, summary: `imported: ${bot.name} (${tier} pack)` });
+      return { bots: created };
     },
   };
 }
@@ -1249,6 +1335,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   const usage = usageHandlers(ctx.usage, notYet);
   const memory = memoryHandlers(ctx.memory, notYet);
   const bot = botHandlers(ctx.bots, ctx.orchestrator, ctx.audit, notYet, ctx.askSmallModel ?? null);
+  const botPack = botPackHandlers(ctx.bots, ctx.audit, notYet, ctx.knownSecrets ?? (() => []), ctx.checkedPackKeys ?? []);
   const room = roomHandlers(ctx.rooms, ctx.audit, notYet);
   const audit = auditHandlers(ctx.audit, ctx.saveAuditCopy, ctx.now ?? (() => new Date()), notYet);
   const routine = routineHandlers(ctx, notYet);
@@ -1267,6 +1354,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       ...usage,
       ...memory,
       ...bot,
+      ...botPack,
       ...room,
       ...audit,
       ...routine,
@@ -1341,6 +1429,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     ...usage,
     ...memory,
     ...bot,
+    ...botPack,
     ...room,
     ...audit,
     ...routine,

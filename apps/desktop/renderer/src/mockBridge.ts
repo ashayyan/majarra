@@ -9,6 +9,8 @@ import {
   BOT_AVATARS,
   BOT_DESCRIPTION_MAX,
   BOT_NAME_MAX,
+  BOT_PACK_TEXT_MAX,
+  BOT_PACK_TITLE_MAX,
   BOT_ROLE_PROMPT_MAX,
   BOT_TONES,
   BRIDGE_CHANNELS,
@@ -61,6 +63,8 @@ import {
   type RoutineSchedule,
   type RoutineSummary,
   type ThreadSummary,
+  readBotPackPreview,
+  type BotPackBot,
 } from './bridge';
 import { pcAppName } from './pc/api';
 import type { EngineDetectResult } from './engines/detect';
@@ -1590,6 +1594,72 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
           },
         };
       }
+      // P12-B13: bot packs. The dev page signs nothing, so every pack is 'community'.
+      case 'bot.packExport': {
+        const p = payload as Record<string, unknown> | null;
+        if (!p || typeof p !== 'object' || Object.keys(p).length !== 2) return badSecret(channel);
+        const { botIds, title } = p;
+        if (!Array.isArray(botIds) || botIds.length === 0 || botIds.length > MAX_BOTS) return badSecret(channel);
+        if (typeof title !== 'string' || title.trim() === '' || title.length > BOT_PACK_TITLE_MAX) return badSecret(channel);
+        const chosen = botIds.map((id) => bots.find((b) => b.id === id));
+        if (chosen.some((b) => !b)) return botError('NOT_FOUND');
+        const pack = {
+          format: 'majarra.bot-pack',
+          version: 1,
+          title: title.trim(),
+          bots: (chosen as BotSummary[]).map((b) => ({
+            name: b.name,
+            avatar: b.avatar,
+            description: b.description,
+            rolePrompt: b.rolePrompt,
+            tone: b.tone,
+            engine: b.engine,
+            model: b.model,
+            apps: [],
+            approvalLevel: b.approvalLevel,
+          })),
+        };
+        if (PACK_SECRET.test(JSON.stringify(pack))) return botError('BOT_PACK_SECRET');
+        return { ok: true, data: { text: JSON.stringify(pack, null, 2) } };
+      }
+      case 'bot.packPreview':
+      case 'bot.packImport': {
+        const p = payload as Record<string, unknown> | null;
+        if (!p || typeof p !== 'object' || Object.keys(p).length !== 1 || typeof p.text !== 'string') return badSecret(channel);
+        if (p.text === '' || p.text.length > BOT_PACK_TEXT_MAX) return badSecret(channel);
+        if (PACK_SECRET.test(p.text)) return botError('BOT_PACK_SECRET');
+        const pack = readMockPack(p.text);
+        if (!pack) return botError('BOT_PACK_INVALID');
+        if (channel === 'bot.packPreview') {
+          const apps = [...new Set(pack.bots.flatMap((b) => b.apps))];
+          return { ok: true, data: { title: pack.title, tier: 'community', bots: pack.bots, apps, room: Math.max(0, MAX_BOTS - bots.length) } };
+        }
+        if (bots.length + pack.bots.length > MAX_BOTS) return botError('BOT_LIMIT');
+        const added: BotSummary[] = [];
+        for (const b of pack.bots) {
+          let name = b.name;
+          for (let n = 2; nameTaken(name, null) && n < 100; n += 1) name = `${b.name.slice(0, BOT_NAME_MAX - 3)} ${n}`;
+          const at = now();
+          const bot: BotSummary = {
+            id: crypto.randomUUID(),
+            name,
+            avatar: b.avatar,
+            rolePrompt: b.rolePrompt,
+            description: b.description,
+            engine: b.engine,
+            model: b.model,
+            approvalLevel: 'ask_always',
+            budgetDaily: null,
+            tone: b.tone,
+            createdAt: at,
+            updatedAt: at,
+          };
+          bots.push(bot);
+          added.push({ ...bot });
+          audit('bot_change', `imported: ${bot.name} (community pack)`, { botId: bot.id });
+        }
+        return { ok: true, data: { bots: added } };
+      }
       case 'room.list':
         if (!roomPayload(payload, []) || Object.keys(payload as object).length > 0) return badSecret(channel);
         return { ok: true, data: { rooms: liveRooms().map((r) => ({ ...r, memberIds: [...r.memberIds] })) } };
@@ -2317,3 +2387,23 @@ export const SAMPLE_GALAXY: GalaxyView = Object.freeze({
     capUsd: SAMPLE_USAGE_TODAY.capUsd,
   }),
 });
+
+/** P12-B13: what looks like a key or a card number; a pack holding one is refused (main uses redactSecrets). */
+const PACK_SECRET = /\b(?:sk-[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|(?:\d[ -]?){13,19})\b/;
+
+/** P12-B13: a pack as main's schema reads it, loosely: enough for the dev page. */
+function readMockPack(text: string): { title: string; bots: BotPackBot[] } | null {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (typeof raw !== 'object' || raw === null) return null;
+  const pack = raw as Record<string, unknown>;
+  if (pack.format !== 'majarra.bot-pack' || pack.version !== 1) return null;
+  if (typeof pack.title !== 'string' || pack.title === '' || pack.title.length > BOT_PACK_TITLE_MAX) return null;
+  if (!Array.isArray(pack.bots) || pack.bots.length === 0 || pack.bots.length > MAX_BOTS) return null;
+  const preview = readBotPackPreview({ title: pack.title, tier: 'community', bots: pack.bots, apps: [], room: 0 });
+  return preview ? { title: preview.title, bots: preview.bots } : null;
+}

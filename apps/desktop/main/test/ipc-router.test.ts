@@ -79,6 +79,13 @@ function makeHandlers(): IpcHandlers {
       tone: null,
       source: 'words' as const,
     })),
+    'bot.packExport': vi.fn(async () => ({ text: '{}' })),
+    'bot.packPreview': vi.fn(async () => {
+      throw new BotRuleError('BOT_PACK_SECRET');
+    }),
+    'bot.packImport': vi.fn(async () => {
+      throw new BotRuleError('BOT_PACK_INVALID');
+    }),
     'room.list': vi.fn(async () => ({ rooms: [] })),
     'room.get': vi.fn(async () => null),
     'room.create': vi.fn(async () => ({

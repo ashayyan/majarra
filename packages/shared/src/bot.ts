@@ -174,6 +174,9 @@ export type BotListResponse = z.output<(typeof botResponseSchemas)['bot.list']>;
 export type BotDeleteResponse = z.output<(typeof botResponseSchemas)['bot.delete']>;
 export type BotDraft = z.output<typeof botDraftSchema>;
 
-/** Error codes the bot.* channels answer with, besides the shared ones (NOT_FOUND, INVALID_PAYLOAD). */
-export const BOT_ERROR_CODES = Object.freeze(['BOT_LIMIT', 'BOT_NAME_TAKEN'] as const);
+/**
+ * Error codes the bot.* channels answer with, besides the shared ones (NOT_FOUND, INVALID_PAYLOAD).
+ * P12-B13: a bot pack Majarra does not read, or one that holds something shaped like a secret.
+ */
+export const BOT_ERROR_CODES = Object.freeze(['BOT_LIMIT', 'BOT_NAME_TAKEN', 'BOT_PACK_INVALID', 'BOT_PACK_SECRET'] as const);
 export type BotErrorCode = (typeof BOT_ERROR_CODES)[number];
