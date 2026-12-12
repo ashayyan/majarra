@@ -968,7 +968,7 @@ export interface AskBarForIpc {
   /** False when Majarra's window could not take the draft. */
   submit(text: string, withItem?: boolean): boolean;
   /** P12-B4: start a chat answered in the bar; null when no chat can start here. */
-  ask(text: string, withItem?: boolean): { threadId: string; runId: string } | null;
+  ask(text: string, withItem?: boolean, botId?: string | null): { threadId: string; runId: string } | null;
   /** P12-B4: show a chat the bar started in Majarra's window; false otherwise. */
   openThread(threadId: string): boolean;
 }
@@ -1019,11 +1019,13 @@ function askBarHandlers(
       return { sent: true as const };
     },
     // P12-B4: the answer streams on run.event like any chat's; busy, budget and cap answer as thread.send does.
-    'askBar.ask': async ({ text, withItem }) => {
+    'askBar.ask': async ({ text, withItem, botId }) => {
       let started: { threadId: string; runId: string } | null;
       try {
-        started = askBar.ask(text, withItem ?? true);
+        started = askBar.ask(text, withItem ?? true, botId ?? null);
       } catch (error) {
+        // P12-B4b: a bot archived since the bar listed it.
+        if (error instanceof BotStoreError && error.code === 'BOT_NOT_FOUND') throw new NotFoundError();
         throw sendError(error);
       }
       if (!started) throw new NotImplementedError('askBar.ask');

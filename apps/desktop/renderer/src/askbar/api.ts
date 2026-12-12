@@ -78,10 +78,15 @@ const isRunRef = (v: unknown): v is string => typeof v === 'string' && v.length 
  * P12-B4: start a chat with the text, answered in the bar. NOT_IMPLEMENTED means no chat can start
  * here (no engine); the bar then hands the text over as a draft instead.
  */
-export async function askAskBar(bridge: MajarraBridge, text: string, withItem = true): Promise<AskBarAskResult> {
+export async function askAskBar(
+  bridge: MajarraBridge,
+  text: string,
+  withItem = true,
+  botId: string | null = null,
+): Promise<AskBarAskResult> {
   let answer: unknown;
   try {
-    answer = await bridge.invoke('askBar.ask', { text, withItem });
+    answer = await bridge.invoke('askBar.ask', { text, withItem, ...(botId !== null && { botId }) });
   } catch {
     return { ok: false, code: 'UNAVAILABLE' };
   }

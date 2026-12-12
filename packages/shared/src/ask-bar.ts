@@ -163,6 +163,8 @@ export const askBarRequestSchemas = {
     text: z.string().trim().min(1).max(ASK_BAR_TEXT_MAX),
     /** False when the person took the item off the bar; it is then left out. */
     withItem: z.boolean().optional(),
+    /** The bot to ask; left out for Majarra's default engine. Main checks that it exists. */
+    botId: z.string().min(1).max(128).optional(),
   }),
   /** P12-B4, from the bar: show a chat it started in Majarra's window, then hide the bar. */
   'askBar.open': z.strictObject({ threadId: z.uuid() }),

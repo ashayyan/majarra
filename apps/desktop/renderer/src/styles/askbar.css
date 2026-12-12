@@ -170,3 +170,17 @@
   margin-block: 8px;
   max-inline-size: 100%;
 }
+
+/* P12-B4b: who answers, above the box. */
+.ask-bar-bot {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  color: var(--canopus);
+  font-size: 0.875rem;
+}
+
+.ask-bar-bot select {
+  min-inline-size: 0;
+  max-inline-size: 60%;
+}
