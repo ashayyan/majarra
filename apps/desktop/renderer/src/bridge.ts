@@ -192,8 +192,20 @@ export interface BriefView {
   meetings: { title: string; at: string }[];
   deadlines: string[];
   waiting: number;
+  /** P12-G5: Slack messages sent to the person, Notion pages with action items, and what to look at first. */
+  messages: { where: string | null; text: string }[];
+  notes: string[];
+  first: BriefFirstView[];
   calendar: boolean;
   mail: boolean;
+  chat: boolean;
+  notebook: boolean;
+}
+export const BRIEF_FIRST_KINDS = ['waiting', 'meeting', 'deadline', 'message', 'note'] as const;
+export interface BriefFirstView {
+  kind: (typeof BRIEF_FIRST_KINDS)[number];
+  title: string | null;
+  at: string | null;
 }
 
 /** P12-G1: something coming that Majarra offers to take. The title is the person's own calendar or mail: data. */

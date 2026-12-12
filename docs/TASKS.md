@@ -413,7 +413,7 @@ rules hold on every surface: paying, sending, deleting outside the project and p
 | P12-G2 | Backend | Follow up on unfinished chats and jobs [58] | Unit: stale item raises one notice | P11-B2 | review (hourly: a job blocked for a day, or a chat whose last reply failed or hit a cap a day ago with nothing said since; one desktop notice and phone push per item, at most 5 a look, nothing older than a week) |
 | P12-G3 | Backend | Answer a decision from the phone [60] (ntfy action or mobile companion), same approval rules. Built: a decision with an answer ready gets one "Go with what is ready" button; it posts a one-use 24h token to the answers topic, read every 30 s only while a button waits. Payment, purchase, login, captcha, cap, run_check, connect, clarify and stuck never get one | Integration: answer resumes the job; spend still needs the card | P11-B2 | review |
 | P12-G4 | Backend | Morning brief [61] at a set time from connected apps | Integration with stubs: brief posted once a day | P12-G1 | review |
-| P12-G5 | Backend | Chief of Staff bot [62]: reads Slack, mail, calendar and notes and surfaces what matters | Integration with stubs | P12-G4, P12-B14 | todo |
+| P12-G5 | Backend | Chief of Staff bot [62]: reads Slack, mail, calendar and notes and surfaces what matters. Built in the morning brief: it also reads Slack (messages to the person) and Notion (pages with action items) through their search tools, and puts up to three things first in a fixed order with no model. The chief of staff bot template (B14) is unchanged. The Slack query `to:me` is not yet checked against a live Slack connector | Integration with stubs | P12-G4, P12-B14 | review |
 
 **Slice 6 — Where you reach it**
 

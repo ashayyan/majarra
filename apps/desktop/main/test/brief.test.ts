@@ -14,8 +14,17 @@ const BRIEF: Brief = {
   meetings: [{ title: 'Weekly sync', at: '2026-12-12T07:00:00.000Z' }],
   deadlines: ['Report due by Thursday'],
   waiting: 2,
+  messages: [{ where: 'launch', text: 'Can you sign off the press note today?' }],
+  notes: ['Launch sync notes'],
+  first: [
+    { kind: 'waiting', title: null, at: null },
+    { kind: 'meeting', title: 'Weekly sync', at: '2026-12-12T07:00:00.000Z' },
+    { kind: 'deadline', title: 'Report due by Thursday', at: null },
+  ],
   calendar: true,
   mail: true,
+  chat: true,
+  notebook: true,
 };
 
 let dirs: string[] = [];

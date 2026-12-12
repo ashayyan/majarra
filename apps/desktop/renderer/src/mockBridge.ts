@@ -539,7 +539,7 @@ export function sampleOffers(now: Date = new Date()): OfferView[] {
   ];
 }
 
-/** P12-G4: the dev page's sample brief: two meetings, one deadline mail and one waiting job. */
+/** P12-G4: the dev page's sample brief: two meetings, one deadline mail and one waiting job; P12-G5: one Slack message and one note. */
 export function sampleBrief(now: Date = new Date()): BriefView {
   const at = (hours: number) => {
     const d = new Date(now.getTime() + hours * 60 * 60_000);
@@ -556,8 +556,17 @@ export function sampleBrief(now: Date = new Date()): BriefView {
     ],
     deadlines: ['Grant report due by Thursday'],
     waiting: 1,
+    messages: [{ where: 'marketing', text: 'Can you send the campaign numbers before the sync?' }],
+    notes: ['Marketing sync: action items'],
+    first: [
+      { kind: 'waiting', title: null, at: null },
+      { kind: 'meeting', title: 'Weekly marketing sync', at: at(1) },
+      { kind: 'deadline', title: 'Grant report due by Thursday', at: null },
+    ],
     calendar: true,
     mail: true,
+    chat: true,
+    notebook: true,
   };
 }
 

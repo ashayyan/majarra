@@ -36,6 +36,10 @@ export interface OfferSources {
   readonly calendar?: (fromIso: string, toIso: string, signal: AbortSignal) => Promise<OfferToolResult>;
   /** A Gmail-style search. */
   readonly mail?: (query: string, signal: AbortSignal) => Promise<OfferToolResult>;
+  /** P12-G5: a chat app's message search (Slack). */
+  readonly chat?: (query: string, signal: AbortSignal) => Promise<OfferToolResult>;
+  /** P12-G5: a notes app's search (Notion). */
+  readonly notes?: (query: string, signal: AbortSignal) => Promise<OfferToolResult>;
 }
 
 /** Keys already taken or set aside. */
@@ -150,6 +154,40 @@ export function readMailItems(result: OfferToolResult): MailItem[] {
     const title = offerTitle(subject ?? '');
     if (id === undefined || title === '') continue;
     out.push({ id, subject: title });
+  }
+  return out;
+}
+
+export interface ChatItem {
+  /** The channel or conversation, when the answer names one. */
+  readonly where: string | null;
+  readonly text: string;
+}
+
+/** P12-G5: messages in a chat search's answer: where and a one-line text only. */
+export function readChatItems(result: OfferToolResult): ChatItem[] {
+  if (result.isError === true) return [];
+  const out: ChatItem[] = [];
+  for (const item of listIn(result, ['messages', 'matches', 'results', 'items'])) {
+    if (!isRecord(item)) continue;
+    const text = offerTitle(stringOf(item, ['text', 'message', 'preview']) ?? '');
+    if (text === '') continue;
+    const channel = item.channel;
+    const name = isRecord(channel) ? stringOf(channel, ['name']) : typeof channel === 'string' ? channel : stringOf(item, ['channel_name', 'channelName']);
+    const where = name === undefined ? null : offerTitle(name.replace(/^#/, '')) || null;
+    out.push({ where, text });
+  }
+  return out;
+}
+
+/** P12-G5: pages in a notes search's answer: titles only. */
+export function readNoteItems(result: OfferToolResult): string[] {
+  if (result.isError === true) return [];
+  const out: string[] = [];
+  for (const item of listIn(result, ['results', 'pages', 'items', 'data'])) {
+    if (!isRecord(item)) continue;
+    const title = offerTitle(stringOf(item, ['title', 'name']) ?? '');
+    if (title !== '') out.push(title);
   }
   return out;
 }
