@@ -84,6 +84,8 @@ describe('IPC allowlist', () => {
         'tool.get',
         'memory.add',
         'memory.forget',
+        'memory.importPick',
+        'memory.importApply',
         'memory.list',
         'memory.update',
         'phone.get',

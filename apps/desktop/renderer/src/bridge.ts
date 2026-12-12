@@ -56,6 +56,8 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'memory.add',
   'memory.update',
   'memory.forget',
+  'memory.importPick',
+  'memory.importApply',
   'bot.list',
   'bot.get',
   'bot.create',
@@ -126,6 +128,8 @@ export const MAX_SECRET_VALUE_BYTES = 8192;
 
 /** Mirrors MEMORY_TEXT_MAX in packages/shared/src/memory.ts: longest fact, after trimming. */
 export const MEMORY_TEXT_MAX = 500;
+/** P12-M2: most candidates one import shows (shared MEMORY_IMPORT_MAX). */
+export const MEMORY_IMPORT_MAX = 300;
 
 /** Same shape as memoryFactSchema in @majarra/shared (P2-B3). */
 export interface MemoryFact {
@@ -245,6 +249,9 @@ export interface BridgeRequests {
   'memory.update': { id: string; text: string };
   /** Privacy: delete the fact and its earlier versions. Resolves { forgotten }. */
   'memory.forget': { id: string };
+  // P12-M2: main opens its own file dialog; nothing is kept until importApply.
+  'memory.importPick': Record<string, never>;
+  'memory.importApply': ({ scope: 'user' } | { scope: 'bot'; botId: string }) & { previewId: string; picks: number[] };
   /** Live bots, oldest first (P2-B1). Resolves { bots: BotSummary[] }, checked with listBots. */
   'bot.list': Record<string, never>;
   /** One live bot, or null. */

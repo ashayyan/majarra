@@ -104,3 +104,88 @@ describe('memory.* handlers (P2-B3)', () => {
     expect(fake.forget).not.toHaveBeenCalled();
   });
 });
+
+describe('memory.importPick / importApply (P12-M2)', () => {
+  const recorded: { kind: string; summary?: string; botId?: string }[] = [];
+  const auditSink = {
+    record: (e: { kind: string; summary?: string; botId?: string }) => {
+      recorded.push({ ...e });
+      return true;
+    },
+    list: () => ({ entries: [], nextBefore: null }) as never,
+    range: () => [] as never,
+  };
+  const exportText = ['Lives in Riyadh', 'Always answer in English', 'Plays oud', 'Has two cats'].join('\n');
+  const withPicker = (file: { name: string; text: string; tooLarge?: true } | null) =>
+    createDefaultHandlers({ appVersion: '0.0.0', memory, audit: auditSink as never, pickMemoryExport: async () => file });
+
+  beforeEach(() => {
+    recorded.length = 0;
+  });
+
+  it('are not implemented without a picker, and apply needs a preview', async () => {
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', memory });
+    await expect(handlers['memory.importPick']({})).rejects.toBeInstanceOf(NotImplementedError);
+    await expect(
+      handlers['memory.importApply']({ scope: 'user', previewId: '00000000-0000-4000-8000-000000000000', picks: [0] }),
+    ).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  it('a closed dialog gives no preview', async () => {
+    await expect(withPicker(null)['memory.importPick']({})).resolves.toEqual({ preview: null });
+  });
+
+  it('shows what was found, keeps only the picked facts, and logs only the count', async () => {
+    const handlers = withPicker({ name: 'chatgpt-memories.txt', text: exportText });
+    const { preview } = await handlers['memory.importPick']({});
+    expect(preview).toMatchObject({ origin: 'chatgpt', items: ['Lives in Riyadh', 'Plays oud', 'Has two cats'], instructions: 1 });
+    if (!preview) throw new Error('no preview');
+    await expect(handlers['memory.importApply']({ scope: 'user', previewId: preview.id, picks: [0, 2, 2, 9] })).resolves.toEqual({
+      added: 2,
+    });
+    const facts = (await handlers['memory.list']({ scope: 'user' })).facts;
+    expect(facts.map((f) => f.text).sort()).toEqual(['Has two cats', 'Lives in Riyadh']);
+    expect(facts.every((f) => f.source === 'user')).toBe(true);
+    expect(recorded).toEqual([{ kind: 'bot_change', summary: 'memory: imported 2 facts' }]);
+    expect(JSON.stringify(recorded)).not.toContain('Riyadh');
+    // A preview is used once.
+    await expect(handlers['memory.importApply']({ scope: 'user', previewId: preview.id, picks: [1] })).rejects.toBeInstanceOf(
+      NotFoundError,
+    );
+  });
+
+  it('keeps facts for one bot, and an unknown bot is NOT_FOUND', async () => {
+    const handlers = withPicker({ name: 'facts.txt', text: exportText });
+    const first = (await handlers['memory.importPick']({})).preview;
+    if (!first) throw new Error('no preview');
+    await handlers['memory.importApply']({ scope: 'bot', botId: 'bot-a', previewId: first.id, picks: [1] });
+    expect((await handlers['memory.list']({ scope: 'bot', botId: 'bot-a' })).facts.map((f) => f.text)).toEqual(['Plays oud']);
+    const second = (await handlers['memory.importPick']({})).preview;
+    if (!second) throw new Error('no preview');
+    await expect(
+      handlers['memory.importApply']({ scope: 'bot', botId: 'nope', previewId: second.id, picks: [0] }),
+    ).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  it('keeps only the newest three previews and flags a file too large to read', async () => {
+    const handlers = withPicker({ name: 'facts.txt', text: exportText });
+    const ids: string[] = [];
+    for (let i = 0; i < 4; i += 1) ids.push((await handlers['memory.importPick']({})).preview?.id ?? '');
+    await expect(handlers['memory.importApply']({ scope: 'user', previewId: ids[0] ?? '', picks: [0] })).rejects.toBeInstanceOf(
+      NotFoundError,
+    );
+    await expect(handlers['memory.importApply']({ scope: 'user', previewId: ids[3] ?? '', picks: [0] })).resolves.toEqual({ added: 1 });
+    const big = await withPicker({ name: 'conversations.json', text: '', tooLarge: true })['memory.importPick']({});
+    expect(big.preview).toMatchObject({ items: [], tooLarge: true });
+  });
+
+  it('the dispatcher refuses picks out of range', async () => {
+    const dispatch = createIpcDispatcher(withPicker({ name: 'facts.txt', text: exportText }));
+    await expect(
+      dispatch('memory.importApply', { scope: 'user', previewId: '00000000-0000-4000-8000-000000000000', picks: [300] }),
+    ).resolves.toMatchObject({ ok: false });
+    await expect(
+      dispatch('memory.importApply', { scope: 'user', previewId: '00000000-0000-4000-8000-000000000000', picks: [] }),
+    ).resolves.toMatchObject({ ok: false });
+  });
+});

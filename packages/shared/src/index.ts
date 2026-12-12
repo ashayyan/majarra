@@ -176,15 +176,22 @@ export {
 
 export {
   MEMORY_CHANNELS,
+  MEMORY_IMPORT_MAX,
+  MEMORY_IMPORT_ORIGINS,
   MEMORY_LIST_MAX,
   MEMORY_TEXT_MAX,
   memoryFactSchema,
+  memoryImportPreviewSchema,
   memoryRequestSchemas,
   memoryResponseSchemas,
   type MemoryAddResponse,
   type MemoryChannel,
   type MemoryFactView,
   type MemoryForgetResponse,
+  type MemoryImportApplyResponse,
+  type MemoryImportOrigin,
+  type MemoryImportPickResponse,
+  type MemoryImportPreview,
   type MemoryListResponse,
   type MemoryUpdateResponse,
 } from './memory.js';

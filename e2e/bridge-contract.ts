@@ -66,6 +66,8 @@ export const EXPECTED_CHANNELS: readonly string[] = [
   'memory.add',
   'memory.update',
   'memory.forget',
+  'memory.importPick',
+  'memory.importApply',
   'bot.list',
   'bot.get',
   'bot.create',

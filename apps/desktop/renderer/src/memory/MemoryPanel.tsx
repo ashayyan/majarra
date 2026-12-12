@@ -19,6 +19,7 @@ import {
 } from './api';
 import { SkillsSection } from '../skills/SkillsSection';
 import { FactItem, type FactMode } from './FactItem';
+import { MemoryImport } from './MemoryImport';
 
 /** 'user', or the id of the bot whose memory shows. */
 type ScopeKey = 'user' | (string & {});
@@ -396,6 +397,15 @@ export function MemoryPanel({ bridge, onClose }: MemoryPanelProps) {
               </p>
             )}
           </form>
+
+          <MemoryImport
+            bridge={bridge}
+            scope={toScope(scope)}
+            onAdded={(added) => {
+              setStatus(fillTemplate(t('memoryImportAdded'), { count: String(added) }));
+              setListReload((n) => n + 1);
+            }}
+          />
 
           {note && (
             <SuhailNote>

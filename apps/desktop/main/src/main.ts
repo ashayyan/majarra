@@ -17,7 +17,7 @@ import {
   type IpcMainInvokeEvent,
 } from 'electron';
 import { mkdirSync } from 'node:fs';
-import { writeFile } from 'node:fs/promises';
+import { readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import {
   AuditLog,
@@ -88,6 +88,7 @@ import { createStopAll, registerKillSwitch } from './kill-switch.js';
 import { AskBar, askBarBounds, askBarTitle, openAskBarSettings, sendAskBarDraft, sendAskBarOpen } from './ask-bar.js';
 import { DeepLinkInbox, findDeepLink } from './deep-links.js';
 import { createAuditSaver } from './audit-export.js';
+import { createMemoryExportPicker } from './memory-import-dialog.js';
 import { createJobAlerter } from './job-alerts.js';
 import { createPhone, openPhoneSettings } from './phone.js';
 import { openFollowUpSeen, startFollowUps } from './follow-ups.js';
@@ -830,6 +831,17 @@ if (!app.requestSingleInstanceLock()) {
             writeFile: (filePath, contents) => writeFile(filePath, contents, 'utf8'),
             locale: () => uiLocale(locale),
             defaultDir: () => app.getPath('documents'),
+          }),
+          // P12-M2: memory from another assistant, through main's own open dialog.
+          pickMemoryExport: createMemoryExportPicker({
+            showOpenDialog: (options) => {
+              const win = getMainWindow();
+              return win ? dialog.showOpenDialog(win, options) : dialog.showOpenDialog(options);
+            },
+            fileSize: async (filePath) => (await stat(filePath)).size,
+            readFile: (filePath) => readFile(filePath, 'utf8'),
+            locale: () => uiLocale(locale),
+            defaultDir: () => app.getPath('downloads'),
           }),
           // P5-B1: routine CRUD, run now and one-sentence schedules; changes re-arm the scheduler.
           routines,

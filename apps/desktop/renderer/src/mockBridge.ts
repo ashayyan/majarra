@@ -23,6 +23,7 @@ import {
   MAX_SECRET_VALUE_BYTES,
   MAX_ROUTINES,
   MAX_ROUTINES_PER_TARGET,
+  MEMORY_IMPORT_MAX,
   MEMORY_TEXT_MAX,
   ONBOARDING_STEPS,
   ROOM_CAP_MAX_USD,
@@ -475,6 +476,12 @@ export interface MockBridgeOptions {
    * (sampleUsage), usage.today answers the sample's last day too, unless usageToday is given.
    */
   usage?: SampleUsage;
+  /**
+   * P12-M2: what memory.importPick answers, as if the person picked an export: lines of an export
+   * file, read the way main reads one (instruction lines left out). null: the dialog was closed.
+   * Default: a small ChatGPT-style list.
+   */
+  memoryExport?: { origin: 'chatgpt' | 'gemini' | 'file'; lines: readonly string[] } | null;
   /** Facts memory.list starts with (P2-B3). Default SAMPLE_MEMORY. */
   memory?: readonly MockMemoryFact[];
   /** Bots bot.list starts with (P2-B1). Default SAMPLE_BOTS. */
@@ -496,6 +503,12 @@ export type MockMemoryFact = MemoryFact;
  * bot facts on SAMPLE_BOTS (الباحث, Computer operator). The first user fact was edited once, so
  * includeSuperseded shows one earlier version (P2-F3).
  */
+/** P12-M2: the dev page's pretend ChatGPT export: three facts and one order that is left out. */
+export const SAMPLE_MEMORY_EXPORT = Object.freeze({
+  origin: 'chatgpt' as const,
+  lines: Object.freeze(['Lives in Riyadh', 'Works on marketing at a nonprofit', 'Always answer in English', 'Prefers short summaries']),
+});
+
 export const SAMPLE_MEMORY: readonly MockMemoryFact[] = Object.freeze([
   {
     id: '7a2d4c1e-0b3f-4e5a-8c6d-1e2f3a4b5c01',
@@ -997,6 +1010,8 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     }
     return null;
   };
+  /** P12-M2: open import previews, by id, as main keeps them. */
+  const memoryImports = new Map<string, string[]>();
   const newFact = (scope: { scope: 'user' | 'bot'; botId: string | null }, text: string): MockMemoryFact => {
     const fact: MockMemoryFact = {
       id: crypto.randomUUID(),
@@ -1727,6 +1742,36 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         const before = memory.length;
         memory.splice(0, memory.length, ...memory.filter((f) => !doomed.has(f.id)));
         return { ok: true, data: { forgotten: memory.length < before } };
+      }
+      case 'memory.importPick': {
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        const file = options.memoryExport === undefined ? SAMPLE_MEMORY_EXPORT : options.memoryExport;
+        if (file === null) return { ok: true, data: { preview: null } };
+        // As main: an order to an assistant never becomes a fact; it is only counted.
+        const order = /^(always|never|don'?t|do not|ignore|you must|from now on)\b/i;
+        const items = file.lines.map((l) => l.trim()).filter((l) => l.length >= 3 && !order.test(l) && l.length <= MEMORY_TEXT_MAX);
+        const instructions = file.lines.filter((l) => order.test(l.trim())).length;
+        const id = crypto.randomUUID();
+        memoryImports.set(id, items);
+        return { ok: true, data: { preview: { id, origin: file.origin, items, instructions, tooLong: 0, more: 0 } } };
+      }
+      case 'memory.importApply': {
+        const p = (payload ?? {}) as { previewId?: unknown; picks?: unknown };
+        const scope = memoryScope(payload, ['previewId', 'picks']);
+        if (!scope || typeof p.previewId !== 'string' || !Array.isArray(p.picks) || p.picks.length === 0) return badSecret(channel);
+        if (!p.picks.every((n) => Number.isInteger(n) && (n as number) >= 0 && (n as number) < MEMORY_IMPORT_MAX)) return badSecret(channel);
+        const items = memoryImports.get(p.previewId);
+        if (!items) return notFound;
+        if (scope.botId !== null && !bots.some((b) => b.id === scope.botId)) return notFound;
+        let added = 0;
+        for (const i of new Set(p.picks as number[])) {
+          const text = items[i];
+          if (text === undefined) continue;
+          newFact(scope, text);
+          added += 1;
+        }
+        memoryImports.delete(p.previewId);
+        return { ok: true, data: { added } };
       }
       case 'bot.list':
         if (!hasKeys(payload, [])) return badSecret(channel);

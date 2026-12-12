@@ -49,6 +49,8 @@ export const IPC_CHANNEL_NAMES = Object.freeze([
   'memory.add',
   'memory.update',
   'memory.forget',
+  'memory.importPick',
+  'memory.importApply',
   'bot.list',
   'bot.get',
   'bot.create',

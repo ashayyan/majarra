@@ -403,7 +403,7 @@ rules hold on every surface: paying, sending, deleting outside the project and p
 | ID | Owner | Task | Test that proves it | Needs | Status |
 |---|---|---|---|---|---|
 | P12-M1 | Backend | Remember files and logins [49]: file references and site sessions in the bot browser's partition, never passwords | Unit: no password stored; session revocable | P8-B1, P11-B9 | todo |
-| P12-M2 | Backend | Import memory from other assistants [53] (ChatGPT and Gemini exports, others by file); imported items need approval | Unit on export fixtures; instructions in imports never become rules | P8-B7 | todo |
+| P12-M2 | Backend | Import memory from other assistants [53] (ChatGPT and Gemini exports, others by file); imported items need approval | Unit on export fixtures; instructions in imports never become rules | P8-B7 | review |
 | P12-T0 | Backend | Team accounts (cloud tier): members, roles, shared bots | Integration on the cloud host | P10-B1, P11-F5 | todo |
 | P12-T1 | Backend | Team-shared skills [48] with review before they reach the team | Unit: skill reaches others only after approval | P12-T0, P8-B3 | todo |
 | P12-T2 | Backend | Team bots learn from several people [54]; a manager approves memory before the team gets it [55] | Unit: proposed team memory waits for a manager | P12-T0 | todo |

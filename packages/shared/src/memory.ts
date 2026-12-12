@@ -11,6 +11,10 @@ import { z } from 'zod';
 export const MEMORY_TEXT_MAX = 500;
 /** Most facts memory.list answers with. */
 export const MEMORY_LIST_MAX = 1000;
+/** P12-M2: most candidates one import shows. Mirrors MEMORY_IMPORT_MAX in core. */
+export const MEMORY_IMPORT_MAX = 300;
+/** Where an import came from. */
+export const MEMORY_IMPORT_ORIGINS = ['chatgpt', 'gemini', 'file'] as const;
 
 const MAX_ID = 128;
 const botId = z.string().min(1).max(MAX_ID);
@@ -33,7 +37,28 @@ export const memoryRequestSchemas = {
   'memory.update': z.strictObject({ id: factId, text: factText }),
   // Privacy: delete the fact and its earlier versions, search index included.
   'memory.forget': z.strictObject({ id: factId }),
+  // P12-M2: main opens its own file dialog and reads the export; the renderer never sends a path or
+  // a file. The answer is a preview: nothing is kept yet.
+  'memory.importPick': z.strictObject({}),
+  // The person's yes: these candidates (by place in the preview) become facts in one scope.
+  'memory.importApply': z.discriminatedUnion('scope', [
+    z.strictObject({ previewId: z.uuid(), picks: z.array(z.int().min(0).max(MEMORY_IMPORT_MAX - 1)).min(1).max(MEMORY_IMPORT_MAX), scope: z.literal('user') }),
+    z.strictObject({ previewId: z.uuid(), picks: z.array(z.int().min(0).max(MEMORY_IMPORT_MAX - 1)).min(1).max(MEMORY_IMPORT_MAX), scope: z.literal('bot'), botId }),
+  ]),
 } as const;
+
+/** P12-M2: what an export held, before anything is kept. */
+export const memoryImportPreviewSchema = z.strictObject({
+  id: z.uuid(),
+  origin: z.enum(MEMORY_IMPORT_ORIGINS),
+  items: z.array(z.string().min(1).max(MEMORY_TEXT_MAX)).max(MEMORY_IMPORT_MAX),
+  /** Lines left out because they read like instructions to an assistant. */
+  instructions: z.int().min(0),
+  tooLong: z.int().min(0),
+  more: z.int().min(0),
+  /** The file was over the size limit and was not read. */
+  tooLarge: z.literal(true).optional(),
+});
 
 export const memoryFactSchema = z.strictObject({
   id: factId,
@@ -51,6 +76,9 @@ export const memoryResponseSchemas = {
   'memory.add': z.strictObject({ fact: memoryFactSchema }),
   'memory.update': z.strictObject({ fact: memoryFactSchema }),
   'memory.forget': z.strictObject({ forgotten: z.boolean() }),
+  // null when the person closed the dialog.
+  'memory.importPick': z.strictObject({ preview: memoryImportPreviewSchema.nullable() }),
+  'memory.importApply': z.strictObject({ added: z.int().min(0).max(MEMORY_IMPORT_MAX) }),
 } as const;
 
 export type MemoryChannel = keyof typeof memoryRequestSchemas;
@@ -64,3 +92,7 @@ export type MemoryListResponse = z.output<(typeof memoryResponseSchemas)['memory
 export type MemoryAddResponse = z.output<(typeof memoryResponseSchemas)['memory.add']>;
 export type MemoryUpdateResponse = z.output<(typeof memoryResponseSchemas)['memory.update']>;
 export type MemoryForgetResponse = z.output<(typeof memoryResponseSchemas)['memory.forget']>;
+export type MemoryImportPreview = z.output<typeof memoryImportPreviewSchema>;
+export type MemoryImportOrigin = (typeof MEMORY_IMPORT_ORIGINS)[number];
+export type MemoryImportPickResponse = z.output<(typeof memoryResponseSchemas)['memory.importPick']>;
+export type MemoryImportApplyResponse = z.output<(typeof memoryResponseSchemas)['memory.importApply']>;

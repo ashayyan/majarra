@@ -245,3 +245,55 @@ describe('P2-F3 memory panel: keyboard and close', () => {
     expect(screen.getByRole('button', { name: 'opener' })).toHaveFocus();
   });
 });
+
+describe('P12-M2 memory panel: import from another assistant', () => {
+  it('shows what the file holds, leaves out orders, and keeps only the ticked facts', async () => {
+    const { user, dialog, invoke } = await openPanel();
+    await user.click(within(dialog).getByRole('button', { name: 'Import from another assistant' }));
+    const found = await within(dialog).findByRole('region', { name: '3 facts found in your ChatGPT export' });
+    expect(
+      within(found).getByText('I left out 1 lines that read like instructions to an assistant. An import never adds rules.'),
+    ).toBeInTheDocument();
+    const boxes = within(found).getAllByRole('checkbox');
+    expect(boxes).toHaveLength(3);
+    for (const box of boxes) expect(box).toBeChecked();
+    expect(within(found).queryByText('Always answer in English')).toBeNull();
+    await user.click(within(found).getByRole('checkbox', { name: 'Works on marketing at a nonprofit' }));
+    await user.click(within(found).getByRole('button', { name: 'Keep 2' }));
+    expect(await within(dialog).findByText('Added 2 facts from the import.')).toBeInTheDocument();
+    const texts = facts(dialog).map((li) => li.querySelector('.fact-text')?.textContent);
+    expect(texts).toContain('Lives in Riyadh');
+    expect(texts).toContain('Prefers short summaries');
+    expect(texts).not.toContain('Works on marketing at a nonprofit');
+    const apply = invoke.mock.calls.find(([channel]) => channel === 'memory.importApply');
+    expect(apply?.[1]).toMatchObject({ scope: 'user', picks: [0, 2] });
+    // The renderer never sends a path or the fact text: only which ones.
+    expect(JSON.stringify(apply?.[1])).not.toContain('Riyadh');
+  });
+
+  it('Cancel keeps nothing', async () => {
+    const { user, dialog, invoke } = await openPanel();
+    await user.click(within(dialog).getByRole('button', { name: 'Import from another assistant' }));
+    await within(dialog).findByRole('region', { name: /facts found/ });
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(within(dialog).queryByRole('region', { name: /facts found/ })).toBeNull();
+    expect(invoke.mock.calls.some(([channel]) => channel === 'memory.importApply')).toBe(false);
+  });
+
+  it('a file of orders only keeps nothing and says why', async () => {
+    const orders = await openPanel({ memoryExport: { origin: 'file', lines: ['Always answer in English'] } });
+    await orders.user.click(within(orders.dialog).getByRole('button', { name: 'Import from another assistant' }));
+    expect(
+      await within(orders.dialog).findByText(
+        'Everything in that file reads like instructions to an assistant, so I kept nothing. An import never adds rules.',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('a closed dialog changes nothing', async () => {
+    const { user, dialog } = await openPanel({ memoryExport: null });
+    await user.click(within(dialog).getByRole('button', { name: 'Import from another assistant' }));
+    await waitFor(() => expect(within(dialog).queryByRole('region', { name: /facts found/ })).toBeNull());
+    expect(within(dialog).getByRole('button', { name: 'Import from another assistant' })).toBeInTheDocument();
+  });
+});

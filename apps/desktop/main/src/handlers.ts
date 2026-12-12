@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { AskBarStarted } from './ask-bar.js';
 import {
   ApprovalNotFoundError,
@@ -15,6 +16,7 @@ import {
   BotBudgetReachedError,
   SpendingCapReachedError,
   MemoryNotFoundError,
+  readMemoryExport,
   SecretStoreError,
   ThreadBusyError,
   ThreadNotFoundError,
@@ -197,6 +199,12 @@ export interface HandlerContext {
   usage?: Pick<UsageLedger, 'today' | 'runs' | 'daily' | 'bots' | 'week'>;
   /** The memory store (P2-B3). Without it, memory.* answer NOT_IMPLEMENTED. */
   memory?: Pick<MemoryStore, 'list' | 'add' | 'supersede' | 'forget'>;
+  /**
+   * P12-M2: main's own open dialog for an export from another assistant. Answers the file's name and
+   * text, or null when the person closed the dialog. Without it memory.importPick answers
+   * NOT_IMPLEMENTED.
+   */
+  pickMemoryExport?: () => Promise<{ readonly name: string; readonly text: string; readonly tooLarge?: true } | null>;
   /** Bots (P2-B1). Without it, bot.* answer NOT_IMPLEMENTED. */
   bots?: BotsForIpc;
   /**
@@ -428,15 +436,23 @@ function safeUsageDay(d: UsageDay): UsageDay[] {
 function memoryHandlers(
   memory: HandlerContext['memory'],
   notYet: (channel: string) => () => Promise<never>,
-): Pick<IpcHandlers, 'memory.list' | 'memory.add' | 'memory.update' | 'memory.forget'> {
+  pickExport: HandlerContext['pickMemoryExport'],
+  audit: AuditForIpc | undefined,
+): Pick<IpcHandlers, 'memory.list' | 'memory.add' | 'memory.update' | 'memory.forget' | 'memory.importPick' | 'memory.importApply'> {
   if (!memory) {
     return {
       'memory.list': notYet('memory.list'),
       'memory.add': notYet('memory.add'),
       'memory.update': notYet('memory.update'),
       'memory.forget': notYet('memory.forget'),
+      'memory.importPick': notYet('memory.importPick'),
+      'memory.importApply': notYet('memory.importApply'),
     };
   }
+  // P12-M2: the newest few previews, kept in main by id, so the renderer only ever names which
+  // candidates to keep, never the text: an import can't be used to slip in a fact unseen.
+  const previews = new Map<string, readonly string[]>();
+  const PREVIEWS_KEPT = 3;
   const one = (fact: MemoryFact): MemoryFactView => {
     const [safe] = safeMemoryFact(fact);
     if (!safe) throw new Error('Memory fact has the wrong shape');
@@ -447,6 +463,43 @@ function memoryHandlers(
     'memory.add': async (input) => ({ fact: one(memoryCall(() => memory.add(input))) }),
     'memory.update': async ({ id, text }) => ({ fact: one(memoryCall(() => memory.supersede(id, text))) }),
     'memory.forget': async ({ id }) => ({ forgotten: memory.forget(id) }),
+    'memory.importPick': pickExport
+      ? async () => {
+          const file = await pickExport();
+          if (!file) return { preview: null };
+          const reading = readMemoryExport(file.name, file.text);
+          const id = randomUUID();
+          previews.set(id, reading.items);
+          while (previews.size > PREVIEWS_KEPT) previews.delete(previews.keys().next().value as string);
+          return {
+            preview: {
+              id,
+              origin: reading.origin,
+              items: [...reading.items],
+              instructions: reading.instructions,
+              tooLong: reading.tooLong,
+              more: reading.more,
+              ...(file.tooLarge && { tooLarge: true as const }),
+            },
+          };
+        }
+      : notYet('memory.importPick'),
+    'memory.importApply': async (input) => {
+      const items = previews.get(input.previewId);
+      if (!items) throw new NotFoundError();
+      const ref = input.scope === 'bot' ? { scope: 'bot' as const, botId: input.botId } : { scope: 'user' as const };
+      let added = 0;
+      for (const pick of new Set(input.picks)) {
+        const text = items[pick];
+        if (text === undefined) continue;
+        memoryCall(() => memory.add({ ...ref, text }));
+        added += 1;
+      }
+      previews.delete(input.previewId);
+      // The count only: what the facts say stays out of the log.
+      if (added > 0) audit?.record({ kind: 'bot_change', summary: `memory: imported ${added} facts`, ...(input.scope === 'bot' && { botId: input.botId }) });
+      return { added };
+    },
   };
 }
 
@@ -1487,7 +1540,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
 
   const secret = secretHandlers(ctx.secrets, ctx.audit, notYet);
   const usage = usageHandlers(ctx.usage, notYet);
-  const memory = memoryHandlers(ctx.memory, notYet);
+  const memory = memoryHandlers(ctx.memory, notYet, ctx.pickMemoryExport, ctx.audit);
   const bot = botHandlers(ctx.bots, ctx.orchestrator, ctx.audit, notYet, ctx.askSmallModel ?? null);
   const botPack = botPackHandlers(ctx.bots, ctx.audit, notYet, ctx.knownSecrets ?? (() => []), ctx.checkedPackKeys ?? []);
   const room = roomHandlers(ctx.rooms, ctx.audit, notYet);

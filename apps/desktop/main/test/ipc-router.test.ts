@@ -88,6 +88,8 @@ function makeHandlers(): IpcHandlers {
       throw new Error('unused');
     }),
     'memory.forget': vi.fn(async () => ({ forgotten: false })),
+    'memory.importPick': vi.fn(async () => ({ preview: null })),
+    'memory.importApply': vi.fn(async () => ({ added: 0 })),
     'bot.list': vi.fn(async () => ({ bots: [] })),
     'bot.get': vi.fn(async () => null),
     'bot.create': vi.fn(async () => {
