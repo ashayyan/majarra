@@ -92,6 +92,24 @@ describe('ask bar pointing (P12-F1)', () => {
     expect(askBarDraftPayloadSchema.safeParse({ text: 'x'.repeat(ASK_BAR_DRAFT_MAX) }).success).toBe(true);
     expect(askBarDraftPayloadSchema.safeParse({ text: 'x'.repeat(ASK_BAR_DRAFT_MAX + 1) }).success).toBe(false);
   });
+
+  it('asks with or without the item, and opens a chat by its id (P12-B4)', () => {
+    const id = '0b6f3c43-1c9e-4b8e-9a52-6f1d2c3b4a59';
+    expect(parseIpcRequest('askBar.ask', { text: ' hi ' }).ok).toBe(true);
+    expect(parseIpcRequest('askBar.ask', { text: 'hi', withItem: true }).ok).toBe(true);
+    expect(parseIpcRequest('askBar.ask', { text: '   ' }).ok).toBe(false);
+    expect(parseIpcRequest('askBar.ask', { text: 'hi', withItem: 'yes' }).ok).toBe(false);
+    expect(parseIpcRequest('askBar.ask', { text: 'hi', context: 'x' }).ok).toBe(false);
+    expect(parseIpcRequest('askBar.open', { threadId: id }).ok).toBe(true);
+    expect(parseIpcRequest('askBar.open', { threadId: 'not-a-uuid' }).ok).toBe(false);
+  });
+
+  it('pushes either a draft or a chat to open, never both', () => {
+    const id = '0b6f3c43-1c9e-4b8e-9a52-6f1d2c3b4a59';
+    expect(askBarDraftPayloadSchema.safeParse({ threadId: id }).success).toBe(true);
+    expect(askBarDraftPayloadSchema.safeParse({ threadId: 'x' }).success).toBe(false);
+    expect(askBarDraftPayloadSchema.safeParse({ threadId: id, text: 'hi' }).success).toBe(false);
+  });
 });
 
 describe('ask bar IPC (P12-B1)', () => {

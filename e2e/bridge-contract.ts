@@ -95,4 +95,6 @@ export const EXPECTED_CHANNELS: readonly string[] = [
   'askBar.item',
   'askBar.close',
   'askBar.submit',
+  'askBar.ask',
+  'askBar.open',
 ];

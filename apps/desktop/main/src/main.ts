@@ -75,7 +75,7 @@ import { createDefaultHandlers, toJobView } from './handlers.js';
 import { createConnectionService } from './connections.js';
 import { createCatalogueService } from './catalogue.js';
 import { createStopAll, registerKillSwitch } from './kill-switch.js';
-import { AskBar, askBarBounds, openAskBarSettings, sendAskBarDraft } from './ask-bar.js';
+import { AskBar, askBarBounds, askBarTitle, openAskBarSettings, sendAskBarDraft, sendAskBarOpen } from './ask-bar.js';
 import { createAuditSaver } from './audit-export.js';
 import { createJobAlerter } from './job-alerts.js';
 import { createPhone, openPhoneSettings } from './phone.js';
@@ -572,7 +572,29 @@ if (!app.requestSingleInstanceLock()) {
           },
           hide: () => bar.hide(),
           destroy: () => bar.destroy(),
+          // P12-B4: the bar grows downwards to show an answer, keeping its place on the screen.
+          setTall: (tall) => {
+            const { x, y } = bar.getBounds();
+            const area = screen.getDisplayMatching(bar.getBounds()).workArea;
+            const size = askBarBounds(area, tall);
+            bar.setBounds({ x, y, width: size.width, height: Math.min(size.height, area.y + area.height - y) });
+          },
         };
+      },
+      // P12-B4: "Ask" starts a plain chat on the default engine, answered in the bar. The item
+      // goes with the first message as outside text; the orchestrator quotes and marks it.
+      startAsk: ({ text, context }) => {
+        const thread = store.threads.create({ title: askBarTitle(text) });
+        const started = orchestrator.send({ threadId: thread.id, text, ...(context && { context }) });
+        return { threadId: thread.id, runId: started.runId };
+      },
+      openThread: (threadId) => {
+        const win = getMainWindow();
+        if (!win || !sendAskBarOpen(win.webContents, threadId)) return false;
+        if (win.isMinimized()) win.restore();
+        win.show();
+        win.focus();
+        return true;
       },
       sendDraft: (text) => {
         const win = getMainWindow();

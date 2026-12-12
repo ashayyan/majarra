@@ -274,8 +274,12 @@ export class ThreadStore {
     });
   }
 
-  /** Append a user message and mark the thread active. Unknown thread: nothing is written. */
-  send(input: { threadId: string; text: string }): ThreadMessage {
+  /**
+   * Append a user message and mark the thread active. Unknown thread: nothing is written.
+   * `untrusted` (P12-B4): the message carries outside text, so the thread is marked untrusted
+   * from now on, in the same write.
+   */
+  send(input: { threadId: string; text: string; untrusted?: boolean }): ThreadMessage {
     const row: MessageRow = {
       id: this.newId(),
       thread_id: input.threadId,
@@ -285,9 +289,11 @@ export class ThreadStore {
     };
     this.db.exec('BEGIN IMMEDIATE;');
     try {
-      const touched = this.db
-        .prepare('UPDATE thread SET updated_at = ? WHERE id = ?')
-        .run(row.created_at, row.thread_id);
+      const touched = input.untrusted === true
+        ? this.db
+            .prepare('UPDATE thread SET updated_at = ?, untrusted_at = COALESCE(untrusted_at, ?) WHERE id = ?')
+            .run(row.created_at, row.created_at, row.thread_id)
+        : this.db.prepare('UPDATE thread SET updated_at = ? WHERE id = ?').run(row.created_at, row.thread_id);
       if (Number(touched.changes) === 0) throw new ThreadNotFoundError();
       this.db
         .prepare('INSERT INTO message (id, thread_id, role, text, created_at) VALUES (?, ?, ?, ?, ?)')

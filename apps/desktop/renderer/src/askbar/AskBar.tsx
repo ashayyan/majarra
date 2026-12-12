@@ -2,7 +2,20 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 
 import { ASK_BAR_TEXT_MAX, type AskBarItem, type MajarraBridge } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
 import { useT } from '../i18n';
-import { closeAskBar, getAskBarItem, submitAskBar } from './api';
+import { readRunEvent } from '../chat/api';
+import { answerEnded, applyAnswerEvent, startAnswer, type AskBarAnswer, type AskBarPhase } from './answer';
+import { askAskBar, closeAskBar, getAskBarItem, openAskBarThread, submitAskBar } from './api';
+
+const PHASE_KEY = {
+  thinking: 'askBarStateThinking',
+  reading: 'askBarStateReading',
+  working: 'askBarStateWorking',
+  approval: 'askBarStateApproval',
+  writing: 'askBarStateWriting',
+  done: 'askBarStateDone',
+  stopped: 'askBarStateStopped',
+  failed: 'askBarStateFailed',
+} as const satisfies Record<AskBarPhase, string>;
 
 /** The app's name on the chip: its program file without ".exe". */
 export function chipApp(item: AskBarItem): string {
@@ -17,9 +30,10 @@ export function chipText(item: AskBarItem): string {
 
 /**
  * The ask bar (P12-B1): what shows in the small window the global hotkey opens over any app.
- * Enter hands the text to Majarra's window as a new chat's draft, where the person sends it;
- * Shift+Enter adds a line; Esc hides the bar. Each time the bar comes back the text is selected,
- * so typing replaces it.
+ * Enter asks (P12-B4): a new chat starts and its answer shows under the box, with a state line
+ * and "Open in Majarra". Ctrl+Enter hands the text to Majarra's window as a new chat's draft
+ * instead, as does Enter where no chat can start here. Shift+Enter adds a line; Esc hides the
+ * bar. Each time the bar comes back it starts fresh, with the text selected so typing replaces it.
  */
 export function AskBar({ bridge }: { bridge: MajarraBridge | null }) {
   const t = useT();
@@ -28,11 +42,25 @@ export function AskBar({ bridge }: { bridge: MajarraBridge | null }) {
   const [sending, setSending] = useState(false);
   // P12-F1: what the bar read as it opened, shown as a chip the person can take off.
   const [item, setItem] = useState<AskBarItem | null>(null);
+  // P12-B4: the run the bar started, folded from its events.
+  const [answer, setAnswer] = useState<AskBarAnswer | null>(null);
+  const [askFailed, setAskFailed] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    if (!bridge?.onRunEvent) return undefined;
+    return bridge.onRunEvent((raw) => {
+      const payload = readRunEvent(raw);
+      if (payload) setAnswer((a) => (a === null ? a : applyAnswerEvent(a, payload)));
+    });
+  }, [bridge]);
 
   useEffect(() => {
     let alive = true;
     const onFocus = () => {
+      // Main hides the bar whenever it loses the focus, so coming back is a fresh start.
+      setAnswer(null);
+      setAskFailed(false);
       box.current?.focus();
       box.current?.select();
       if (!bridge) return;
@@ -48,7 +76,7 @@ export function AskBar({ bridge }: { bridge: MajarraBridge | null }) {
     };
   }, [bridge]);
 
-  const send = async () => {
+  const draft = async () => {
     const value = text.trim();
     if (!bridge || value === '' || sending) return;
     setSending(true);
@@ -61,9 +89,35 @@ export function AskBar({ bridge }: { bridge: MajarraBridge | null }) {
     }
   };
 
+  const ask = async () => {
+    const value = text.trim();
+    if (!bridge || value === '' || sending) return;
+    setSending(true);
+    setAskFailed(false);
+    const started = await askAskBar(bridge, value, item !== null);
+    setSending(false);
+    if (started.ok) {
+      setAnswer(startAnswer(started.threadId, started.runId));
+      setText('');
+      setItem(null);
+      return;
+    }
+    // No chat can start here (no engine): hand it over as a draft, as before P12-B4.
+    if (started.code === 'NOT_IMPLEMENTED') {
+      await draft();
+      return;
+    }
+    setAskFailed(true);
+  };
+
+  const openInMajarra = async () => {
+    if (!bridge || !answer) return;
+    if (!(await openAskBarThread(bridge, answer.threadId))) setAskFailed(true);
+  };
+
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
-    void send();
+    void ask();
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -73,9 +127,11 @@ export function AskBar({ bridge }: { bridge: MajarraBridge | null }) {
       if (bridge) void closeAskBar(bridge);
     } else if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault();
-      void send();
+      void (event.ctrlKey || event.metaKey ? draft() : ask());
     }
   };
+
+  const hint = failed ? t('askBarSendFailed') : askFailed ? t('askBarAskFailed') : t('askBarHint');
 
   return (
     <form className="ask-bar" onSubmit={onSubmit} aria-label={t('askBarLabel')}>
@@ -114,9 +170,30 @@ export function AskBar({ bridge }: { bridge: MajarraBridge | null }) {
         }}
         onKeyDown={onKeyDown}
       />
-      <p id="ask-bar-hint" className={failed ? 'ask-bar-hint ask-bar-failed' : 'ask-bar-hint'} role={failed ? 'alert' : undefined}>
-        {failed ? t('askBarSendFailed') : t('askBarHint')}
+      <p
+        id="ask-bar-hint"
+        className={failed || askFailed ? 'ask-bar-hint ask-bar-failed' : 'ask-bar-hint'}
+        role={failed || askFailed ? 'alert' : undefined}
+      >
+        {hint}
       </p>
+      {answer !== null && (
+        <section className="ask-bar-answer" aria-label={t('askBarAnswerLabel')}>
+          <div className="ask-bar-answer-head">
+            <p className={`ask-bar-state ask-bar-state-${answer.phase}`} role="status" aria-live="polite">
+              {t(PHASE_KEY[answer.phase])}
+            </p>
+            <button type="button" className="ask-bar-open" onClick={() => void openInMajarra()}>
+              {t('askBarOpenInMajarra')}
+            </button>
+          </div>
+          {answer.text !== '' && (
+            <div className="ask-bar-answer-text" dir="auto" aria-busy={!answerEnded(answer)}>
+              {answer.text}
+            </div>
+          )}
+        </section>
+      )}
     </form>
   );
 }

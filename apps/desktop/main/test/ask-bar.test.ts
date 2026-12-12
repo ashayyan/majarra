@@ -8,10 +8,13 @@ import type { PcPointer, PointMode, PointRead } from '@majarra/core';
 import {
   AskBar,
   askBarBounds,
+  askBarContext,
   askBarDraft,
+  askBarTitle,
   keptPointApps,
   openAskBarSettings,
   sendAskBarDraft,
+  sendAskBarOpen,
   type AskBarChoice,
   type AskBarSettings,
   type AskBarWindowLike,
@@ -48,6 +51,10 @@ class FakeWindow implements AskBarWindowLike {
   visible = false;
   destroyed = false;
   presented = 0;
+  tall: boolean[] = [];
+  setTall = (tall: boolean) => {
+    this.tall.push(tall);
+  };
   isDestroyed = () => this.destroyed;
   isVisible = () => this.visible;
   present = () => {
@@ -102,7 +109,12 @@ const notepad = (over: Partial<PointRead> = {}): PointRead => ({
 
 const POINTING: AskBarChoice = { enabled: true, accelerator: 'Control+Alt+Space', point: true, pointApps: ['notepad.exe'] };
 
-function setup(start?: AskBarChoice, pointer?: PcPointer, pointTimeoutMs?: number) {
+interface AskWiring {
+  startAsk?: NonNullable<ConstructorParameters<typeof AskBar>[0]['startAsk']>;
+  openThread?: NonNullable<ConstructorParameters<typeof AskBar>[0]['openThread']>;
+}
+
+function setup(start?: AskBarChoice, pointer?: PcPointer, pointTimeoutMs?: number, wiring: AskWiring = {}) {
   const shortcuts = new FakeShortcuts();
   const settings = memorySettings(start);
   const windows: FakeWindow[] = [];
@@ -125,6 +137,7 @@ function setup(start?: AskBarChoice, pointer?: PcPointer, pointTimeoutMs?: numbe
     },
     ...(pointer && { pointer }),
     ...(pointTimeoutMs !== undefined && { pointTimeoutMs }),
+    ...wiring,
   });
   return { bar, shortcuts, settings, windows, drafts, logs, noWindow: () => (windowTakesDrafts = false) };
 }
@@ -467,5 +480,131 @@ describe('askBarDraft (P12-F1)', () => {
 
   it('is just the text with no item', () => {
     expect(askBarDraft('hello', null)).toBe('hello');
+  });
+});
+
+const THREAD = '11111111-1111-4111-8111-111111111111';
+const RUN = '22222222-2222-4222-8222-222222222222';
+
+describe('ask bar answers (P12-B4)', () => {
+  function asking(start: AskBarChoice = POINTING, pointer: PcPointer = new FakePointer({ pointer: notepad() })) {
+    const asked: { text: string; context: unknown }[] = [];
+    const opened: string[] = [];
+    const s = setup(start, pointer, undefined, {
+      startAsk: (input) => {
+        asked.push(input);
+        return { threadId: THREAD, runId: RUN };
+      },
+      openThread: (threadId) => {
+        opened.push(threadId);
+        return true;
+      },
+    });
+    return { ...s, asked, opened };
+  }
+
+  it('starts a chat with the text and the item as outside text, and grows to show the answer', async () => {
+    const { bar, asked, windows, logs } = asking();
+    await bar.open();
+    expect(bar.ask('  Is this right?  ')).toEqual({ threadId: THREAD, runId: RUN });
+    expect(asked).toEqual([
+      { text: 'Is this right?', context: { source: 'notepad.exe · notes.txt - Notepad', text: 'edit: Text editor\n\nInvoice total 1,250 SAR' } },
+    ]);
+    // The item went with this question only; the bar stays open, now tall.
+    expect(bar.item()).toBeNull();
+    expect(windows[0]?.visible).toBe(true);
+    expect(windows[0]?.tall).toEqual([true]);
+    expect(logs).toContainEqual({ event: 'ask-bar-ask', length: 14, item: true });
+    expect(JSON.stringify(logs)).not.toContain('Invoice');
+  });
+
+  it('leaves the item out when the person took the chip off, or when nothing was read', async () => {
+    const { bar, asked } = asking();
+    await bar.open();
+    bar.ask('Just this', false);
+    const plain = asking({ ...POINTING, point: false });
+    await plain.bar.open();
+    plain.bar.ask('Plain');
+    expect(asked[0]?.context).toBeNull();
+    expect(plain.asked[0]?.context).toBeNull();
+  });
+
+  it('closing goes back to the short bar', async () => {
+    const { bar, windows } = asking();
+    await bar.open();
+    bar.ask('Is this right?');
+    bar.close();
+    expect(windows[0]?.tall).toEqual([true, false]);
+  });
+
+  it('says it cannot ask where no chat can start, and refuses empty text', async () => {
+    const { bar } = setup(POINTING, new FakePointer({ pointer: notepad() }));
+    await bar.open();
+    expect(bar.ask('Is this right?')).toBeNull();
+    // The item stays for the draft path.
+    expect(bar.item()).not.toBeNull();
+    expect(() => bar.ask('   ')).toThrow(TypeError);
+  });
+
+  it('passes on what the orchestrator throws and keeps the item', async () => {
+    const busy = new Error('busy');
+    const s = setup(POINTING, new FakePointer({ pointer: notepad() }), undefined, {
+      startAsk: () => {
+        throw busy;
+      },
+    });
+    await s.bar.open();
+    expect(() => s.bar.ask('Is this right?')).toThrow(busy);
+    expect(s.bar.item()).not.toBeNull();
+  });
+
+  it('opens in Majarra only a chat it started, then hides', async () => {
+    const { bar, opened, windows } = asking();
+    await bar.open();
+    expect(bar.openThread(THREAD)).toBe(false);
+    bar.ask('Is this right?');
+    expect(bar.openThread('33333333-3333-4333-8333-333333333333')).toBe(false);
+    expect(bar.openThread(THREAD)).toBe(true);
+    expect(opened).toEqual([THREAD]);
+    expect(windows[0]?.visible).toBe(false);
+  });
+
+  it('stays open when Majarra’s window cannot show the chat', async () => {
+    const s = setup(POINTING, new FakePointer({ pointer: notepad() }), undefined, {
+      startAsk: () => ({ threadId: THREAD, runId: RUN }),
+      openThread: () => false,
+    });
+    await s.bar.open();
+    s.bar.ask('Is this right?');
+    expect(s.bar.openThread(THREAD)).toBe(false);
+    expect(s.windows[0]?.visible).toBe(true);
+  });
+});
+
+describe('askBarContext and askBarTitle (P12-B4)', () => {
+  it('names the app and window, then the control, then its text', () => {
+    expect(askBarContext({ exe: 'a.exe', title: 'W', kind: 'edit', name: 'Box', text: 'one\ntwo' })).toEqual({
+      source: 'a.exe · W',
+      text: 'edit: Box\n\none\ntwo',
+    });
+    expect(askBarContext({ exe: 'a.exe', title: '', kind: '', name: '', text: 'just text' })).toEqual({ source: 'a.exe', text: 'just text' });
+    expect(askBarContext({ exe: 'a.exe', title: 'W', kind: 'button', name: 'Pay', text: '' })).toEqual({ source: 'a.exe · W', text: 'button: Pay' });
+  });
+
+  it('titles the chat with the first line of the question, cut at 60', () => {
+    expect(askBarTitle('  What is this?\nmore')).toBe('What is this?');
+    expect(askBarTitle('x'.repeat(80))).toBe(`${'x'.repeat(59)}…`);
+  });
+});
+
+describe('sendAskBarOpen (P12-B4)', () => {
+  it('pushes the chat to show on the draft channel, and refuses a bad id or a gone window', () => {
+    const sent: unknown[] = [];
+    const target = { isDestroyed: () => false, send: (_c: string, p: unknown) => sent.push(p) };
+    expect(sendAskBarOpen(target, THREAD)).toBe(true);
+    expect(sent).toEqual([{ threadId: THREAD }]);
+    expect(sendAskBarOpen(target, 'not-an-id')).toBe(false);
+    expect(sendAskBarOpen(null, THREAD)).toBe(false);
+    expect(sendAskBarOpen({ isDestroyed: () => true, send: () => undefined }, THREAD)).toBe(false);
   });
 });

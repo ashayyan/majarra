@@ -1,6 +1,7 @@
 /**
- * The ask bar over the bridge (P12-B1). Checked and never throws, like pc/api.ts. The bar hands
- * its text to Majarra's own window as a new chat's draft; nothing is sent to an engine from here.
+ * The ask bar over the bridge (P12-B1). Checked and never throws, like pc/api.ts. The bar either
+ * asks (P12-B4: a new chat answered in the bar) or hands its text to Majarra's own window as a
+ * new chat's draft.
  */
 import {
   ASK_BAR_ACCELERATOR_MAX,
@@ -36,6 +37,22 @@ export function onAskBarDraft(bridge: MajarraBridge, listener: (text: string) =>
   });
 }
 
+/** One askBar.draft payload that asks to show a chat the bar started (P12-B4), or null. */
+export function readAskBarOpen(raw: unknown): string | null {
+  if (!isRecord(raw) || Object.keys(raw).length !== 1) return null;
+  const { threadId } = raw;
+  return typeof threadId === 'string' && threadId.length > 0 && threadId.length <= 64 ? threadId : null;
+}
+
+/** Listen for a chat the ask bar asks Majarra's window to show; a no-op without the push. */
+export function onAskBarOpen(bridge: MajarraBridge, listener: (threadId: string) => void): () => void {
+  if (!bridge.onAskBarDraft) return () => undefined;
+  return bridge.onAskBarDraft((payload) => {
+    const threadId = readAskBarOpen(payload);
+    if (threadId !== null) listener(threadId);
+  });
+}
+
 async function ok(run: () => Promise<unknown>): Promise<boolean> {
   try {
     const answer = await run();
@@ -51,6 +68,37 @@ async function ok(run: () => Promise<unknown>): Promise<boolean> {
  */
 export function submitAskBar(bridge: MajarraBridge, text: string, withItem = true): Promise<boolean> {
   return ok(() => bridge.invoke('askBar.submit', { text, withItem }));
+}
+
+export type AskBarAskResult = { ok: true; threadId: string; runId: string } | { ok: false; code: string };
+
+const isRunRef = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 64;
+
+/**
+ * P12-B4: start a chat with the text, answered in the bar. NOT_IMPLEMENTED means no chat can start
+ * here (no engine); the bar then hands the text over as a draft instead.
+ */
+export async function askAskBar(bridge: MajarraBridge, text: string, withItem = true): Promise<AskBarAskResult> {
+  let answer: unknown;
+  try {
+    answer = await bridge.invoke('askBar.ask', { text, withItem });
+  } catch {
+    return { ok: false, code: 'UNAVAILABLE' };
+  }
+  if (!isRecord(answer) || typeof answer.ok !== 'boolean') return { ok: false, code: 'BAD_RESPONSE' };
+  if (!answer.ok) {
+    return { ok: false, code: isRecord(answer.error) && typeof answer.error.code === 'string' ? answer.error.code : 'BAD_RESPONSE' };
+  }
+  const data = answer.data;
+  if (!isRecord(data) || Object.keys(data).length !== 2 || !isRunRef(data.threadId) || !isRunRef(data.runId)) {
+    return { ok: false, code: 'BAD_RESPONSE' };
+  }
+  return { ok: true, threadId: data.threadId, runId: data.runId };
+}
+
+/** P12-B4: show the chat the bar started in Majarra's window. False when it did not open. */
+export function openAskBarThread(bridge: MajarraBridge, threadId: string): Promise<boolean> {
+  return ok(() => bridge.invoke('askBar.open', { threadId }));
 }
 
 const ITEM_LIMITS: Record<keyof AskBarItem, number> = { exe: 261, title: 201, kind: 65, name: 301, text: 2001 };
