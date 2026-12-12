@@ -9,6 +9,8 @@ import { I18nProvider, type Locale } from '../src/i18n';
 import { createMockBridge, SAMPLE_THREADS, type MockBridge } from '../src/mockBridge';
 import { fetchRecentRuns, readUsageDay, readUsageRun, type UsageRun } from '../src/usage/api';
 import { sampleUsage } from '../src/usage/sampleUsage';
+import { runSpeed } from '../src/usage/format';
+import { formatRate } from '../src/chat/speed';
 import { UsageScreen } from '../src/usage/UsageScreen';
 
 // P1-F3: the usage screen. A fixed "now" keeps the sample ledger the same on every run.
@@ -136,7 +138,7 @@ describe('UsageScreen', () => {
     renderScreen(sampleBridge());
     const runs = await screen.findByRole('table', { name: 'Runs on Fri 11 Dec' });
     const heads = within(runs).getAllByRole('columnheader').map((h) => h.textContent);
-    expect(heads).toEqual(['Time', 'Conversation', 'Model', 'Input', 'Output', 'Cache read', 'Cache write', 'Cost', 'Check']);
+    expect(heads).toEqual(['Time', 'Conversation', 'Model', 'Input', 'Output', 'Speed', 'Cache read', 'Cache write', 'Cost', 'Check']);
     const rows = within(runs).getAllByRole('row').slice(1);
     expect(rows).toHaveLength(3);
     // Newest first; the thread title is the row header.
@@ -149,6 +151,38 @@ describe('UsageScreen', () => {
     expect(wed).toHaveAttribute('aria-pressed', 'true');
     const other = screen.getByRole('table', { name: 'Runs on Wed 9 Dec' });
     expect(within(other).getAllByRole('row')).toHaveLength(7);
+  });
+
+  it("gives each finished run its writing speed and marks the rest as not reported (P11-F4)", async () => {
+    const all = Object.values(sampleUsage(IDS, NOW).runs).flat();
+    renderScreen(sampleBridge());
+    const runs = await screen.findByRole('table', { name: 'Runs on Fri 11 Dec' });
+    const speedCol = within(runs).getAllByRole('columnheader').findIndex((h) => h.textContent === 'Speed');
+    expect(within(runs).getAllByRole('columnheader')[speedCol]).toHaveAttribute('title', 'Output tokens per second over the whole run, tools included');
+    let shown = 0;
+    for (const row of within(runs).getAllByRole('row').slice(1)) {
+      const started = row.querySelector('time')?.getAttribute('dateTime');
+      const run = all.find((r) => r.startedAt === started);
+      if (!run) throw new Error('no run for row');
+      const cell = row.querySelectorAll('th, td')[speedCol] as HTMLElement;
+      const speed = runSpeed(run);
+      if (speed === null) expect(cell).toHaveTextContent('Not reported');
+      else {
+        shown += 1;
+        expect(cell).toHaveTextContent(`${formatRate(speed)} tok/s`);
+      }
+    }
+    expect(shown).toBeGreaterThan(0);
+  });
+
+  it('works out a run speed only for a finished run of a second or more that wrote something', () => {
+    const run = { startedAt: '2026-12-11T10:00:00.000Z', endedAt: '2026-12-11T10:00:04.000Z', status: 'done' as const, outputTokens: 200 };
+    expect(runSpeed(run)).toBe(50);
+    expect(runSpeed({ ...run, endedAt: null })).toBeNull();
+    expect(runSpeed({ ...run, status: 'cancelled' })).toBeNull();
+    expect(runSpeed({ ...run, outputTokens: 0 })).toBeNull();
+    expect(runSpeed({ ...run, endedAt: '2026-12-11T10:00:00.900Z' })).toBeNull();
+    expect(runSpeed({ ...run, endedAt: 'not a time' })).toBeNull();
   });
 
   it('explains all four checks in a legend', async () => {

@@ -186,7 +186,7 @@ describe('job panel states', () => {
   });
 
   it('planning: the goal and the status in words, no checklist yet, Stop offered', async () => {
-    open(mock([view({ status: 'planning', items: [], budgetUsd: null })]));
+    open(mock([view({ status: 'planning', items: [], budgetUsd: null, spentUsd: 0 })]));
     const card = await panel();
     expect(card).toHaveTextContent('Build and deploy a one-page site');
     expect(card).toHaveTextContent(en.jobStatusPlanning);
@@ -334,7 +334,9 @@ describe('job panel states', () => {
     act(() => bridge.setJob(view({ status: 'blocked', budgetUsd: 20, spentUsd: 20, updatedAt: LATER, block: { kind: 'cap', question: 'Again?' } })));
     await user.click(await within(card).findByRole('button', { name: en.jobContinue }));
     await waitFor(() => expect(bridge.jobAnswers.at(-1)).toEqual({ jobId: 'job-1', text: en.jobAnswerDefault, budgetUsd: null }));
-    await waitFor(() => expect(card).not.toHaveTextContent(/Spent/));
+    // With no budget left the spend still shows, now without a limit (P11-F4).
+    await waitFor(() => expect(card).toHaveTextContent(fillTemplate(en.jobSpentNoBudget, { spent: formatUsd(20) })));
+    expect(card).not.toHaveTextContent(/Spent \$20\.00 of/);
   });
 
   it('done: every step proven, no Stop, and a new job can be started', async () => {
@@ -529,6 +531,16 @@ describe('job usage (P11-F4)', () => {
     act(() => bridge.setJob(view({ usage: USED, updatedAt: LATER })));
     const used = fillTemplate(en.jobUsage, { input: formatCount(12_400, 'en'), output: formatCount(3_000, 'en'), time: formatLatency(60_000, 'en') });
     await waitFor(() => expect(card).toHaveTextContent(`${used} · ${fillTemplate(en.chipSpeed, { n: formatRate(50) })}`));
+  });
+
+  it('shows what a job without a budget has spent, small amounts included, and nothing before it spends', async () => {
+    const bridge = mock([view({ budgetUsd: null, spentUsd: 0 })]);
+    open(bridge);
+    const card = await panel();
+    expect(card).not.toHaveTextContent(/Spent/);
+    act(() => bridge.setJob(view({ budgetUsd: null, spentUsd: 0.042, usage: USED, updatedAt: LATER })));
+    await waitFor(() => expect(card).toHaveTextContent(fillTemplate(en.jobSpentNoBudget, { spent: '$0.042' })));
+    expect(card).not.toHaveTextContent(/Spent \$0\.042 of/);
   });
 
   it('writes the line in Arabic, without a speed when the work was too short', () => {

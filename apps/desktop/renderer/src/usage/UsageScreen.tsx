@@ -21,9 +21,11 @@ import {
   metricOf,
   planUnitsText,
   runsOnDay,
+  runSpeed,
   type UsageMetric,
 } from './format';
 import { useUsage } from './useUsage';
+import { formatRate } from '../chat/speed';
 
 /** Plot height in CSS px: 40 art pixels. */
 export const PLOT_PX = 160;
@@ -456,6 +458,9 @@ function RunsTable({ day, runs }: { day: string; runs: readonly UsageRunView[] }
               <th scope="col" className="num">
                 {t('usageColOutput')}
               </th>
+              <th scope="col" className="num" title={t('usageColSpeedHint')}>
+                {t('usageColSpeed')}
+              </th>
               <th scope="col" className="num">
                 {t('usageColCacheRead')}
               </th>
@@ -474,6 +479,7 @@ function RunsTable({ day, runs }: { day: string; runs: readonly UsageRunView[] }
               const cost =
                 run.costStatus === 'unknown' ? null : markEstimate(formatRunCost(run.costUsd) ?? '', run.costStatus === 'estimated');
               const units = run.planUnits.length > 0 ? planUnitsText(run.planUnits, locale) : null;
+              const speed = runSpeed(run);
               return (
                 <tr key={run.runId}>
                   <td className="usage-time">
@@ -501,6 +507,7 @@ function RunsTable({ day, runs }: { day: string; runs: readonly UsageRunView[] }
                   </td>
                   <td className="num">{formatCount(run.inputTokens, locale)}</td>
                   <td className="num">{formatCount(run.outputTokens, locale)}</td>
+                  <td className="num">{speed === null ? notReported : <bdi>{fillTemplate(t('chipSpeed'), { n: formatRate(speed) })}</bdi>}</td>
                   <td className="num">{formatCount(run.cacheReadTokens, locale)}</td>
                   <td className="num">{formatCount(run.cacheWriteTokens, locale)}</td>
                   <td

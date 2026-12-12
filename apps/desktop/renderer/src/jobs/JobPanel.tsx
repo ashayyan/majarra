@@ -2,7 +2,7 @@ import { useEffect, useId, useState, type FormEvent } from 'react';
 import { JOB_ANSWER_MAX, JOB_BUDGET_MAX_USD, JOB_GOAL_MAX, type JobBlock, type JobItemView, type JobView } from '../bridge';
 import { useLocale, useT, type Locale, type MessageKey } from '../i18n';
 import { fillTemplate, formatUsd } from '../galaxy/model';
-import { formatLatency } from '../chat/replyMeta';
+import { formatCost, formatLatency } from '../chat/replyMeta';
 import { formatRate } from '../chat/speed';
 import { formatCount } from '../usage/format';
 import { isJobActive } from './api';
@@ -454,8 +454,10 @@ export function JobPanel({ state, formOpen, onFormClose, draft }: JobPanelProps)
       <p className="job-status" aria-live="polite">
         {jobStatusText(job, t)}
       </p>
-      {job.budgetUsd !== null && (
+      {job.budgetUsd !== null ? (
         <p className="job-spend">{fillTemplate(t('jobSpent'), { spent: formatUsd(job.spentUsd), budget: formatUsd(job.budgetUsd) })}</p>
+      ) : (
+        job.spentUsd > 0 && <p className="job-spend">{fillTemplate(t('jobSpentNoBudget'), { spent: formatCost(job.spentUsd) })}</p>
       )}
       {job.usage.runs > 0 && <JobUsageLine job={job} />}
       {job.items.length > 0 && (
