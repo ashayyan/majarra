@@ -7,6 +7,7 @@ import { botPackRequestSchemas } from './bot-pack.js';
 import { roomRequestSchemas } from './room.js';
 import { routineRequestSchemas } from './routine.js';
 import { jobRequestSchemas } from './job.js';
+import { siteWarningsRequestSchemas } from './site-warnings.js';
 import { connectionRequestSchemas } from './connection.js';
 import { catalogueRequestSchemas } from './catalogue.js';
 import { phoneRequestSchemas } from './phone.js';
@@ -118,6 +119,8 @@ export const ipcRequestSchemas = {
   ...routineRequestSchemas,
   // Goal mode (P11-B1, P11-F1): start a job on a thread, read it, answer its question, stop it.
   ...jobRequestSchemas,
+  // Sites in a job's goal that often stop automated browsers (P12-D3).
+  ...siteWarningsRequestSchemas,
   // Connector sign-ins (P6-B2): list, connect in the person's browser, revoke one or all.
   ...connectionRequestSchemas,
   // Connector catalogue (P11-B3, P11-F3): search the copy on the device, refresh it from the registry.

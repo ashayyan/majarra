@@ -88,6 +88,7 @@ import {
   type AskBarState,
   type PhoneSettings,
   type DeepLink,
+  type SiteWarning,
 } from '@majarra/shared';
 import {
   BotRuleError,
@@ -237,6 +238,8 @@ export interface HandlerContext {
   askBar?: AskBarForIpc;
   /** Deep links (P12-I5): hands over a link that arrived before the window listened. */
   deepLinks?: { take(): DeepLink | null };
+  /** Sites in a job's goal that often stop automated browsers (P12-D3). */
+  siteWarnings?: { warningsFor(goal: string): SiteWarning[] };
 }
 
 /**
@@ -1415,6 +1418,10 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   const takeDeepLink: IpcHandlers['deepLink.take'] = deepLinks
     ? async () => ({ link: deepLinks.take() })
     : notYet('deepLink.take');
+  const siteWarnings = ctx.siteWarnings;
+  const jobSiteWarnings: IpcHandlers['job.siteWarnings'] = siteWarnings
+    ? async ({ goal }) => ({ warnings: siteWarnings.warningsFor(goal) })
+    : notYet('job.siteWarnings');
 
   const threads = ctx.threads;
   if (!threads) {
@@ -1435,6 +1442,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       ...pcControl,
       ...askBar,
       'deepLink.take': takeDeepLink,
+      'job.siteWarnings': jobSiteWarnings,
       'app.ping': ping,
       'engine.detect': detect,
       'settings.getLocale': getLocale,
@@ -1528,6 +1536,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     ...pcControl,
     ...askBar,
     'deepLink.take': takeDeepLink,
+    'job.siteWarnings': jobSiteWarnings,
     'app.ping': ping,
     'engine.detect': detect,
     'settings.getLocale': getLocale,

@@ -39,6 +39,7 @@ describe('IPC allowlist', () => {
         'catalogue.search',
         'job.answer',
         'job.cancel',
+        'job.siteWarnings',
         'job.get',
         'job.start',
         'run.cancel',

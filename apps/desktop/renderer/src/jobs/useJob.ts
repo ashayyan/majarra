@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { JobView, MajarraBridge } from '../bridge';
-import { answerJob, cancelJob, getJob, onJobUpdated, startJob } from './api';
+import { answerJob, cancelJob, getJob, getSiteWarnings, onJobUpdated, startJob, type SiteWarningView } from './api';
 
 /** What the person last asked for that did not go through, in main's or the renderer's codes. */
 export type JobProblem =
@@ -23,6 +23,8 @@ export interface JobState {
   answer: (text: string, budgetUsd?: number | null, approve?: boolean) => Promise<boolean>;
   cancel: () => Promise<void>;
   clearProblem: () => void;
+  /** P12-D3: sites in a goal that often stop automated browsers; empty when unknown. Never throws. */
+  siteWarnings?: (goal: string) => Promise<SiteWarningView[]>;
 }
 
 /** A newer view of the same job, or another job: never step back to an older view of one job. */
@@ -132,5 +134,14 @@ export function useJob(bridge: MajarraBridge | null, threadId: string | null): J
 
   const clearProblem = useCallback(() => setProblem(null), []);
 
-  return { job, busy, problem, start, answer, cancel, clearProblem };
+  const siteWarnings = useCallback(
+    async (goal: string): Promise<SiteWarningView[]> => {
+      if (!bridge || goal.trim() === '') return [];
+      const r = await getSiteWarnings(bridge, goal);
+      return r.ok ? r.value : [];
+    },
+    [bridge],
+  );
+
+  return { job, busy, problem, start, answer, cancel, clearProblem, siteWarnings };
 }

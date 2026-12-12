@@ -193,6 +193,30 @@ export const answerJob = (bridge: MajarraBridge, input: BridgeRequests['job.answ
 export const cancelJob = (bridge: MajarraBridge, jobId: string) =>
   call(bridge, 'job.cancel', { jobId }, (data) => (isRecord(data) && typeof data.cancelled === 'boolean' ? { cancelled: data.cancelled } : null));
 
+/** P12-D3: a site in the goal that often stops automated browsers, and why the app thinks so. */
+export interface SiteWarningView {
+  host: string;
+  reason: 'known' | 'learned';
+}
+
+const SITE_WARNINGS_MAX = 5;
+const SITE_HOST_MAX = 253;
+
+function readSiteWarning(raw: unknown): SiteWarningView | null {
+  if (!isRecord(raw) || !hasOnly(raw, ['host', 'reason'])) return null;
+  const { host, reason } = raw;
+  if (!isText(host, SITE_HOST_MAX, 1) || (reason !== 'known' && reason !== 'learned')) return null;
+  return { host, reason };
+}
+
+/** P12-D3: up to five sites in a goal that often stop automated browsers. Never blocks a start. */
+export const getSiteWarnings = (bridge: MajarraBridge, goal: string) =>
+  call(bridge, 'job.siteWarnings', { goal: goal.slice(0, JOB_GOAL_MAX) }, (data): SiteWarningView[] | null => {
+    if (!isRecord(data) || !hasOnly(data, ['warnings']) || !Array.isArray(data.warnings) || data.warnings.length > SITE_WARNINGS_MAX) return null;
+    const warnings = data.warnings.map(readSiteWarning);
+    return warnings.some((w) => w === null) ? null : (warnings as SiteWarningView[]);
+  });
+
 /** Listen for checked job.updated pushes. A no-op on a preload without the channel. */
 export function onJobUpdated(bridge: MajarraBridge, listener: (job: JobView) => void): () => void {
   if (!bridge.onJobUpdated) return () => undefined;
