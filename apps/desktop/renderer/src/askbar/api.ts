@@ -70,7 +70,10 @@ export function submitAskBar(bridge: MajarraBridge, text: string, withItem = tru
   return ok(() => bridge.invoke('askBar.submit', { text, withItem }));
 }
 
-export type AskBarAskResult = { ok: true; threadId: string; runId: string } | { ok: false; code: string };
+export type AskBarAskResult =
+  | { ok: true; threadId: string; runId: string }
+  | { ok: true; threadId: string; jobId: string }
+  | { ok: false; code: string };
 
 const isRunRef = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 64;
 
@@ -83,10 +86,11 @@ export async function askAskBar(
   text: string,
   withItem = true,
   botId: string | null = null,
+  job = false,
 ): Promise<AskBarAskResult> {
   let answer: unknown;
   try {
-    answer = await bridge.invoke('askBar.ask', { text, withItem, ...(botId !== null && { botId }) });
+    answer = await bridge.invoke('askBar.ask', { text, withItem, ...(botId !== null && { botId }), ...(job && { job }) });
   } catch {
     return { ok: false, code: 'UNAVAILABLE' };
   }
@@ -95,10 +99,13 @@ export async function askAskBar(
     return { ok: false, code: isRecord(answer.error) && typeof answer.error.code === 'string' ? answer.error.code : 'BAD_RESPONSE' };
   }
   const data = answer.data;
-  if (!isRecord(data) || Object.keys(data).length !== 2 || !isRunRef(data.threadId) || !isRunRef(data.runId)) {
-    return { ok: false, code: 'BAD_RESPONSE' };
+  if (!isRecord(data) || Object.keys(data).length !== 2 || !isRunRef(data.threadId)) return { ok: false, code: 'BAD_RESPONSE' };
+  if (isRunRef(data.runId)) return { ok: true, threadId: data.threadId, runId: data.runId };
+  // P12-B5: a job; its id is up to 128 characters, like main's.
+  if (typeof data.jobId === 'string' && data.jobId.length > 0 && data.jobId.length <= 128) {
+    return { ok: true, threadId: data.threadId, jobId: data.jobId };
   }
-  return { ok: true, threadId: data.threadId, runId: data.runId };
+  return { ok: false, code: 'BAD_RESPONSE' };
 }
 
 /** P12-B4: show the chat the bar started in Majarra's window. False when it did not open. */

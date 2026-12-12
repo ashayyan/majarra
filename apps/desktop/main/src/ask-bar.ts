@@ -75,6 +75,9 @@ export function openAskBarSettings(dataDir: string): AskBarSettings {
 }
 
 /** The bar's window as AskBar uses it, so tests can stand in for a BrowserWindow. */
+/** What a question from the bar started: one run to follow, or (P12-B5) a job. */
+export type AskBarStarted = { threadId: string; runId: string } | { threadId: string; jobId: string };
+
 export interface AskBarWindowLike {
   isDestroyed(): boolean;
   isVisible(): boolean;
@@ -126,7 +129,12 @@ export interface AskBarOptions {
    * P12-B4: start a new chat with the text and its first run; the item, when there is one, goes
    * with it as outside text. Throws what the orchestrator throws (busy, budget, cap).
    */
-  readonly startAsk?: (input: { text: string; context: UntrustedContext | null; botId: string | null }) => { threadId: string; runId: string };
+  readonly startAsk?: (input: {
+    text: string;
+    context: UntrustedContext | null;
+    botId: string | null;
+    job: boolean;
+  }) => AskBarStarted;
   /** P12-B4: show a chat in Majarra's own window and bring it forward. False if there is none. */
   readonly openThread?: (threadId: string) => boolean;
   readonly log: Logger;
@@ -322,16 +330,17 @@ export class AskBar {
    * off. Null when the bar cannot start a chat here (no engine); throws what the orchestrator
    * throws (busy, budget, cap), writing nothing.
    */
-  ask(text: string, withItem = true, botId: string | null = null): { threadId: string; runId: string } | null {
+  ask(text: string, withItem = true, botId: string | null = null, job = false): AskBarStarted | null {
     const trimmed = text.trim();
     const start = this.#options.startAsk;
     if (trimmed.length === 0) throw new TypeError('Nothing to ask');
     if (!start) return null;
     const item = withItem ? this.#item : null;
-    const started = start({ text: trimmed, context: item ? askBarContext(item) : null, botId });
-    this.#options.log({ event: 'ask-bar-ask', length: trimmed.length, item: item !== null, bot: botId !== null });
+    const started = start({ text: trimmed, context: item ? askBarContext(item) : null, botId, job });
+    this.#options.log({ event: 'ask-bar-ask', length: trimmed.length, item: item !== null, bot: botId !== null, job });
     this.#asked = [...this.#asked.filter((id) => id !== started.threadId), started.threadId].slice(-ASKED_KEPT);
-    this.#running = started.runId;
+    // A job's runs come and go; the bar only follows a single answer (P12-B5).
+    this.#running = 'runId' in started ? started.runId : null;
     this.#item = null;
     try {
       const win = this.#window;

@@ -5,6 +5,7 @@ import {
   ASK_BAR_DRAFT_MAX,
   ASK_BAR_TEXT_MAX,
   askBarItemSchema,
+  askBarResponseSchemas,
   askBarDraftPayloadSchema,
   askBarStateSchema,
   isAskBarAccelerator,
@@ -102,6 +103,8 @@ describe('ask bar pointing (P12-F1)', () => {
     expect(parseIpcRequest('askBar.ask', { text: 'hi', context: 'x' }).ok).toBe(false);
     expect(parseIpcRequest('askBar.ask', { text: 'hi', botId: 'bot-1' }).ok).toBe(true);
     expect(parseIpcRequest('askBar.ask', { text: 'hi', botId: '' }).ok).toBe(false);
+    expect(parseIpcRequest('askBar.ask', { text: 'hi', job: true }).ok).toBe(true);
+    expect(parseIpcRequest('askBar.ask', { text: 'hi', job: 'yes' }).ok).toBe(false);
     expect(parseIpcRequest('askBar.ask', { text: 'hi', botId: 'x'.repeat(129) }).ok).toBe(false);
     expect(parseIpcRequest('askBar.open', { threadId: id }).ok).toBe(true);
     expect(parseIpcRequest('askBar.open', { threadId: 'not-a-uuid' }).ok).toBe(false);
@@ -136,5 +139,15 @@ describe('ask bar IPC (P12-B1)', () => {
   it('checks the draft main pushes to the window', () => {
     expect(askBarDraftPayloadSchema.safeParse({ text: 'hi' }).success).toBe(true);
     expect(askBarDraftPayloadSchema.safeParse({ text: '' }).success).toBe(false);
+  });
+
+  it('answers a run to follow or a job, never both (P12-B5)', () => {
+    const threadId = '0b6f3c43-1c9e-4b8e-9a52-6f1d2c3b4a59';
+    const runId = '1b6f3c43-1c9e-4b8e-9a52-6f1d2c3b4a59';
+    const schema = askBarResponseSchemas['askBar.ask'];
+    expect(schema.safeParse({ threadId, runId }).success).toBe(true);
+    expect(schema.safeParse({ threadId, jobId: 'job-1' }).success).toBe(true);
+    expect(schema.safeParse({ threadId, runId, jobId: 'job-1' }).success).toBe(false);
+    expect(schema.safeParse({ threadId, jobId: '' }).success).toBe(false);
   });
 });

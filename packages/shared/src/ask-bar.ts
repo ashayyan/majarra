@@ -165,6 +165,8 @@ export const askBarRequestSchemas = {
     withItem: z.boolean().optional(),
     /** The bot to ask; left out for Majarra's default engine. Main checks that it exists. */
     botId: z.string().min(1).max(128).optional(),
+    /** P12-B5: work on it as a job (plan, steps, checks) until it is done, not one answer. */
+    job: z.boolean().optional(),
   }),
   /** P12-B4, from the bar: show a chat it started in Majarra's window, then hide the bar. */
   'askBar.open': z.strictObject({ threadId: z.uuid() }),
@@ -176,7 +178,11 @@ export const askBarResponseSchemas = {
   'askBar.item': z.strictObject({ item: askBarItemSchema.nullable() }),
   'askBar.close': z.strictObject({ closed: z.literal(true) }),
   'askBar.submit': z.strictObject({ sent: z.literal(true) }),
-  'askBar.ask': z.strictObject({ threadId: z.uuid(), runId: z.uuid() }),
+  // A run to follow, or (P12-B5) a job; the job's own runs show in Majarra's window.
+  'askBar.ask': z.union([
+    z.strictObject({ threadId: z.uuid(), runId: z.uuid() }),
+    z.strictObject({ threadId: z.uuid(), jobId: z.string().min(1).max(128) }),
+  ]),
   'askBar.open': z.strictObject({ opened: z.literal(true) }),
 } as const;
 
