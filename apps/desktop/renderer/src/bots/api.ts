@@ -7,9 +7,11 @@ import {
   readBot,
   readBotPackPreview,
   readBotSuggestion,
+  readBotTemplates,
   readImportedBots,
   readPackText,
   type BotPackPreview,
+  type BotTemplate,
   type BotSuggestion,
   type BotSummary,
   type BridgeChannel,
@@ -70,4 +72,7 @@ export const previewBotPack = (bridge: MajarraBridge, text: string) =>
 export const importBotPack = (bridge: MajarraBridge, text: string) =>
   call(bridge, 'bot.packImport', { text }, readImportedBots);
 
-export type { BotSummary, BotSuggestion, BotPackPreview };
+/** P12-B14: the job and industry templates the app ships. */
+export const listBotTemplates = (bridge: MajarraBridge) => call(bridge, 'bot.templates', {}, readBotTemplates);
+
+export type { BotSummary, BotSuggestion, BotPackPreview, BotTemplate };

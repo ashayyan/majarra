@@ -459,6 +459,36 @@
   flex-shrink: 0;
 }
 
+/* P12-B14: the app's templates, one button each, before the box for a shared pack. */
+.bot-templates {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+
+.bot-template-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: var(--s-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bot-template {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  inline-size: 100%;
+  block-size: 100%;
+  text-align: start;
+  white-space: normal;
+}
+
+.bot-template-name {
+  font-weight: 600;
+}
+
 /* P12-B13: bots someone shared, as a pack: pasted, checked, read, then added. */
 .bot-pack {
   align-items: flex-start;

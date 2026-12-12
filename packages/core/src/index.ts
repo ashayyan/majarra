@@ -282,6 +282,7 @@ export {
   type BotDraftContext,
 } from './bots/bot-draft.js';
 export { BotPackError, canonicalJson, exportPack, holdsSecret, importInputs, packTier, previewPack, readPack, signPack, type BotPackErrorCode, type PackOptions } from './bots/bot-pack.js';
+export { botTemplates, type BotTemplate } from './bots/bot-templates.js';
 export { parseMentions, routeRoomMessage, type MentionCandidate } from './rooms/mentions.js';
 export { ROOM_VIEW_LIMIT, RoomConversation, buildRoomCatchUp, roomMemberInstructions, unseenTurns } from './rooms/room-view.js';
 export {

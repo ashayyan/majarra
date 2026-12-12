@@ -1,11 +1,11 @@
-import { useId, useState } from 'react';
-import { BOT_PACK_TEXT_MAX, type BotPackPreview, type BotSummary, type MajarraBridge } from '../bridge';
+import { useEffect, useId, useState } from 'react';
+import { BOT_PACK_TEXT_MAX, type BotPackPreview, type BotSummary, type BotTemplate, type MajarraBridge } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
 import { useLocale, useT, type MessageKey } from '../i18n';
 import { pluralKey } from '../i18n/plural';
 import { Planet } from '../sprites';
 import { SuhailNote } from '../states/SuhailNote';
-import { importBotPack, previewBotPack } from './api';
+import { importBotPack, listBotTemplates, previewBotPack } from './api';
 
 /** Main's codes for a pack, in the person's words. */
 export function packErrorKey(code: string): MessageKey {
@@ -21,6 +21,18 @@ export function packErrorKey(code: string): MessageKey {
       return 'botPackError';
   }
 }
+
+/** P12-B14: each built-in template's name and line, in the person's language. */
+const TEMPLATE_TEXT: Readonly<Record<string, { name: MessageKey; line: MessageKey }>> = {
+  'sales-outbound': { name: 'botTemplateSales', line: 'botTemplateSalesLine' },
+  'talent-scout': { name: 'botTemplateTalent', line: 'botTemplateTalentLine' },
+  'paid-media': { name: 'botTemplateMedia', line: 'botTemplateMediaLine' },
+  'expense-manager': { name: 'botTemplateExpenses', line: 'botTemplateExpensesLine' },
+  'bug-reproduction': { name: 'botTemplateBugs', line: 'botTemplateBugsLine' },
+  'chief-of-staff': { name: 'botTemplateChief', line: 'botTemplateChiefLine' },
+  support: { name: 'botTemplateSupport', line: 'botTemplateSupportLine' },
+  'finance-ops': { name: 'botTemplateFinance', line: 'botTemplateFinanceLine' },
+};
 
 const COUNT = {
   one: 'botPackCountOne',
@@ -44,24 +56,40 @@ interface BotPackImportProps {
 export function BotPackImport({ bridge, onImported }: BotPackImportProps) {
   const t = useT();
   const locale = useLocale();
-  const ids = { section: useId(), text: useId(), file: useId(), hint: useId(), title: useId() };
+  const ids = { section: useId(), text: useId(), file: useId(), hint: useId(), title: useId(), templates: useId() };
   const [open, setOpen] = useState(false);
   const [text, setText] = useState('');
   const [preview, setPreview] = useState<BotPackPreview | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<MessageKey | null>(null);
+  /** P12-B14: the app's templates, read once the section opens; null until then or on failure. */
+  const [templates, setTemplates] = useState<BotTemplate[] | null>(null);
+  /** The template the text came from, so its name shows in the person's language. */
+  const [templateId, setTemplateId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open || templates !== null) return;
+    let live = true;
+    void listBotTemplates(bridge).then((result) => {
+      if (live && result.ok) setTemplates(result.value);
+    });
+    return () => {
+      live = false;
+    };
+  }, [open, templates, bridge]);
 
   const change = (next: string) => {
     setText(next);
+    setTemplateId(null);
     setPreview(null);
     setNote(null);
   };
 
-  const check = async () => {
-    if (busy || text.trim() === '') return;
+  const check = async (pack = text) => {
+    if (busy || pack.trim() === '') return;
     setBusy(true);
     setNote(null);
-    const result = await previewBotPack(bridge, text);
+    const result = await previewBotPack(bridge, pack);
     setBusy(false);
     if (result.ok) setPreview(result.value);
     else setNote(packErrorKey(result.code));
@@ -73,7 +101,7 @@ export function BotPackImport({ bridge, onImported }: BotPackImportProps) {
     setNote(null);
     const result = await importBotPack(bridge, text);
     setBusy(false);
-    if (result.ok) onImported(preview.title, result.value);
+    if (result.ok) onImported(shownTitle(preview), result.value);
     else setNote(packErrorKey(result.code));
   };
 
@@ -90,6 +118,10 @@ export function BotPackImport({ bridge, onImported }: BotPackImportProps) {
     }
   };
 
+  const shownTitle = (p: BotPackPreview) => {
+    const words = templateId === null ? undefined : TEMPLATE_TEXT[templateId];
+    return words && p.tier === 'checked' ? t(words.name) : p.title;
+  };
   const count = preview ? fillTemplate(t(pluralKey(locale, preview.bots.length, COUNT)), { count: String(preview.bots.length) }) : '';
   const tooMany = preview !== null && preview.bots.length > preview.room;
 
@@ -106,6 +138,35 @@ export function BotPackImport({ bridge, onImported }: BotPackImportProps) {
       </button>
       {open && (
         <div id={ids.section} className="bot-pack-body">
+          {templates !== null && templates.length > 0 && (
+            <div className="bot-templates" role="group" aria-labelledby={ids.templates}>
+              <p id={ids.templates} className="field-label">
+                {t('botTemplatesLabel')}
+              </p>
+              <ul className="bot-template-list">
+                {templates.map((tpl) => {
+                  const words = TEMPLATE_TEXT[tpl.id];
+                  return (
+                    <li key={tpl.id}>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-small bot-template"
+                        disabled={busy}
+                        onClick={() => {
+                          change(tpl.text);
+                          setTemplateId(tpl.id);
+                          void check(tpl.text);
+                        }}
+                      >
+                        <span className="bot-template-name">{words ? t(words.name) : tpl.title}</span>
+                        {words && <span className="field-hint bot-template-line">{t(words.line)}</span>}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
           <label htmlFor={ids.text} className="field-label">
             {t('botPackTextLabel')}
           </label>
@@ -147,7 +208,7 @@ export function BotPackImport({ bridge, onImported }: BotPackImportProps) {
           {preview && (
             <section className="bot-pack-preview" aria-labelledby={ids.title} role="region">
               <h3 id={ids.title} className="bot-pack-title" dir="auto">
-                {preview.title}
+                {shownTitle(preview)}
               </h3>
               <p className="field-hint" data-tier={preview.tier}>
                 {t(preview.tier === 'checked' ? 'botPackChecked' : 'botPackCommunity')}

@@ -86,6 +86,7 @@ function makeHandlers(): IpcHandlers {
     'bot.packImport': vi.fn(async () => {
       throw new BotRuleError('BOT_PACK_INVALID');
     }),
+    'bot.templates': vi.fn(async () => ({ templates: [] })),
     'room.list': vi.fn(async () => ({ rooms: [] })),
     'room.get': vi.fn(async () => null),
     'room.create': vi.fn(async () => ({

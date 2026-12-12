@@ -224,6 +224,9 @@ export {
   BOT_PACK_TIERS,
   BOT_PACK_TITLE_MAX,
   BOT_PACK_VERSION,
+  BOT_TEMPLATE_ID,
+  BOT_TEMPLATES_MAX,
+  botTemplateSchema,
   botPackBotSchema,
   botPackPreviewSchema,
   botPackRequestSchemas,
@@ -236,6 +239,8 @@ export {
   type BotPackImportResponse,
   type BotPackPreview,
   type BotPackTier,
+  type BotTemplateSummary,
+  type BotTemplatesResponse,
 } from './bot-pack.js';
 
 export {

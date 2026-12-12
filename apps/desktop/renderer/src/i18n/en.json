@@ -1061,5 +1061,22 @@
   "botPackCopied": "Copied. Anyone you share it with gets this bot at Ask every time, without your keys or budget.",
   "botPackCopyError": "I couldn't put the pack on your clipboard. Try again in a moment.",
   "botPackExportSecret": "Its instructions hold something that looks like a password or key, so I didn't copy it. Take that out and try again.",
-  "botPackImported": "Added the bots from {title}. Each one asks you before every step."
+  "botPackImported": "Added the bots from {title}. Each one asks you before every step.",
+  "botTemplatesLabel": "Start from a template",
+  "botTemplateSales": "Sales outbound",
+  "botTemplateSalesLine": "Finds leads and drafts first emails.",
+  "botTemplateTalent": "Talent scout",
+  "botTemplateTalentLine": "Finds candidates and sets up interviews.",
+  "botTemplateMedia": "Paid media",
+  "botTemplateMediaLine": "Reads ad results and suggests changes.",
+  "botTemplateExpenses": "Expense manager",
+  "botTemplateExpensesLine": "Collects receipts and prepares expense reports.",
+  "botTemplateBugs": "Bug reproduction",
+  "botTemplateBugsLine": "Turns a bug report into steps and a failing test.",
+  "botTemplateChief": "Chief of staff",
+  "botTemplateChiefLine": "Lists what needs you today and drafts the replies.",
+  "botTemplateSupport": "Customer support",
+  "botTemplateSupportLine": "Sorts tickets and drafts replies.",
+  "botTemplateFinance": "Finance and ops",
+  "botTemplateFinanceLine": "Matches payments, lists overdue invoices, watches renewals."
 }

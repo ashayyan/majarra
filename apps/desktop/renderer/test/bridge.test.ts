@@ -115,6 +115,7 @@ describe('mock bridge', () => {
       'bot.packExport',
       'bot.packPreview',
       'bot.packImport',
+      'bot.templates',
       'room.list',
       'room.get',
       'room.create',
