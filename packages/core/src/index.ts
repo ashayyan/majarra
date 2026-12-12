@@ -200,6 +200,7 @@ export {
   type UntrustedContext,
   fitUntrustedContext, withUntrustedContext,
 } from './orchestrator/orchestrator.js';
+export { PLAIN_CHAT_INSTRUCTIONS, plainChatInstructionsFor, type PlainChatThreads } from './orchestrator/plain-chat.js';
 export {
   APPROVAL_TIMEOUT_MS,
   ApprovalNotFoundError,
@@ -274,6 +275,15 @@ export {
   type FigmaLink,
   type SavedDesignFile,
 } from './mcp/design/design-assets.js';
+export {
+  DESIGN_TOOL_PREFIX,
+  DesignTools,
+  isCanvaServer,
+  isFigmaServer,
+  withDesignTools,
+  type DesignApp,
+  type DesignToolsOptions,
+} from './mcp/design/design-tools.js';
 export { REGISTRY_BASE_URL, RegistryClient, type RegistryChanges, type RegistryListOptions } from './mcp/catalogue/registry-client.js';
 export {
   CATALOGUE_PAGE_MAX,

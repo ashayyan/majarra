@@ -180,6 +180,15 @@ export class ThreadStore {
     return toSummary(row);
   }
 
+  /**
+   * True for a plain chat: no bot (live or archived) and no room. Such a chat runs with Majarra's
+   * plain-chat instructions (orchestrator/plain-chat.ts). An unknown thread is false.
+   */
+  isPlain(id: string): boolean {
+    const row = this.db.prepare('SELECT bot_id, room_id FROM thread WHERE id = ?').get(id) as Pick<ThreadRow, 'bot_id' | 'room_id'> | undefined;
+    return row !== undefined && row.bot_id === null && row.room_id === null;
+  }
+
   /** The chat's own mode and model, picked when it started; absent ones keep the bot's or the default. */
   choice(id: string): { readonly mode?: ChatMode; readonly model?: string } | undefined {
     const row = this.db.prepare('SELECT mode, model FROM thread WHERE id = ?').get(id) as Pick<ThreadRow, 'mode' | 'model'> | undefined;
