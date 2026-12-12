@@ -101,6 +101,7 @@ export type {
   ReportPaintResponse,
   StopAllResponse,
   ThreadDetail,
+  ThreadForkResponse,
   ThreadMessage,
   ThreadSummary,
 } from './thread.js';

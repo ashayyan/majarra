@@ -10,7 +10,7 @@ export {
 } from './migrations.js';
 export { BotPcApps } from './bot-pc-apps.js';
 export { BotFiles, type BotFileAdd, type BotFileRef } from './bot-files.js';
-export { ThreadNotFoundError, ThreadStore, type ThreadPage, type ThreadStoreOptions } from './threads.js';
+export { ThreadForkError, ThreadNotFoundError, ThreadStore, type ThreadPage, type ThreadStoreOptions } from './threads.js';
 export {
   BotStore,
   BotStoreError,

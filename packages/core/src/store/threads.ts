@@ -23,6 +23,18 @@ export class ThreadNotFoundError extends Error {
   }
 }
 
+/**
+ * P7-B1 "edit from here": a fork was refused. MESSAGE_NOT_FOUND: the message is not the person's
+ * own message in that thread. ROOM: a room thread is not forked (its members' turns follow who saw
+ * what). BOT_GONE: the thread's bot was archived or deleted.
+ */
+export class ThreadForkError extends Error {
+  constructor(readonly code: 'MESSAGE_NOT_FOUND' | 'ROOM' | 'BOT_GONE') {
+    super(`Thread fork refused: ${code}`);
+    this.name = 'ThreadForkError';
+  }
+}
+
 export interface ThreadStoreOptions {
   now?: () => Date;
   newId?: () => string;
@@ -282,6 +294,75 @@ export class ThreadStore {
       const list = r.run_id && lastReply.get(r.run_id) === i ? tools.get(r.run_id) : undefined;
       return list ? { ...message, tools: list } : message;
     });
+  }
+
+  /**
+   * P7-B1 "edit from here": a new chat holding the messages written before `beforeMessageId` (one
+   * of the person's own messages in this thread), so the person can say that message again
+   * differently. The original thread stays as it was. The copy keeps the chat's bot, mode and model,
+   * and a thread that ever carried outside text gives its copy the same mark, so its runs start
+   * tainted too. Only the words are copied: no runs, tools or approvals. One transaction.
+   */
+  fork(input: { threadId: string; beforeMessageId: string }): ThreadSummary {
+    const source = this.db
+      .prepare('SELECT id, title, bot_id, room_id, mode, model, untrusted_at FROM thread WHERE id = ?')
+      .get(input.threadId) as (ThreadRow & { untrusted_at: string | null }) | undefined;
+    if (!source) throw new ThreadNotFoundError();
+    if (source.room_id !== null) throw new ThreadForkError('ROOM');
+    const target = this.db
+      .prepare("SELECT created_at, rowid AS r FROM message WHERE id = ? AND thread_id = ? AND role = 'user'")
+      .get(input.beforeMessageId, input.threadId) as { created_at: string; r: number } | undefined;
+    if (!target) throw new ThreadForkError('MESSAGE_NOT_FOUND');
+    if (source.bot_id !== null && this.db.prepare('SELECT 1 FROM bot WHERE id = ? AND archived_at IS NULL').get(source.bot_id) === undefined) {
+      throw new ThreadForkError('BOT_GONE');
+    }
+    const earlier = this.db
+      .prepare(
+        `SELECT bot_id, role, text, created_at FROM message
+         WHERE thread_id = ? AND role IN ('user', 'assistant') AND (created_at < ? OR (created_at = ? AND rowid < ?))
+         ORDER BY created_at, rowid`,
+      )
+      .all(input.threadId, target.created_at, target.created_at, target.r) as unknown as Pick<
+      MessageRow,
+      'bot_id' | 'role' | 'text' | 'created_at'
+    >[];
+    const at = this.now().toISOString();
+    const row: ThreadRow = {
+      id: this.newId(),
+      title: source.title,
+      bot_id: source.bot_id,
+      room_id: null,
+      mode: source.mode,
+      model: source.model,
+      created_at: at,
+      updated_at: at,
+    };
+    this.db.exec('BEGIN IMMEDIATE;');
+    try {
+      this.db
+        .prepare(
+          'INSERT INTO thread (id, title, bot_id, room_id, mode, model, created_at, updated_at, untrusted_at) VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?)',
+        )
+        .run(row.id, row.title, row.bot_id, row.mode, row.model, row.created_at, row.updated_at, source.untrusted_at);
+      const insert = this.db.prepare('INSERT INTO message (id, thread_id, bot_id, role, text, created_at) VALUES (?, ?, ?, ?, ?, ?)');
+      for (const m of earlier) insert.run(this.newId(), row.id, m.bot_id ?? null, m.role, m.text, m.created_at);
+      this.db.exec('COMMIT;');
+    } catch (error) {
+      this.db.exec('ROLLBACK;');
+      throw error;
+    }
+    return toSummary(row);
+  }
+
+  /**
+   * P7-B1: take back a fork whose first message was refused (a cap), so no empty copy is left.
+   * Only a thread with no runs goes; anything else is kept. True when it went.
+   */
+  dropUnused(threadId: string): boolean {
+    const r = this.db
+      .prepare('DELETE FROM thread WHERE id = ? AND NOT EXISTS (SELECT 1 FROM run WHERE run.thread_id = thread.id)')
+      .run(threadId);
+    return Number(r.changes) > 0;
   }
 
   /**

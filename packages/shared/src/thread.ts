@@ -137,6 +137,12 @@ export interface CancelRunResponse {
   cancelled: boolean;
 }
 
+/** What thread.fork made (P7-B1): the new chat and the person's message stored in it. */
+export interface ThreadForkResponse {
+  thread: ThreadSummary;
+  message: ThreadMessage;
+}
+
 /** What each channel's handler resolves to, so main and renderer agree on response shapes. */
 export interface IpcResponses {
   'app.ping': AppPingResponse;
@@ -145,6 +151,7 @@ export interface IpcResponses {
   'thread.create': ThreadSummary;
   'thread.get': ThreadDetail | null;
   'thread.send': ThreadMessage;
+  'thread.fork': ThreadForkResponse;
   'approval.decide': ApprovalDecideResponse;
   'settings.getLocale': LocaleResponse;
   'settings.setLocale': LocaleResponse;

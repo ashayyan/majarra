@@ -20,6 +20,7 @@ import {
   readMemoryExport,
   SecretStoreError,
   ThreadBusyError,
+  ThreadForkError,
   ThreadNotFoundError,
   type MemoryFact,
   type MemoryStore,
@@ -2023,6 +2024,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       'thread.create': notYet('thread.create'),
       'thread.get': notYet('thread.get'),
       'thread.send': notYet('thread.send'),
+      'thread.fork': notYet('thread.fork'),
       'approval.decide': notYet('approval.decide'),
       'approval.alwaysOffer': notYet('approval.alwaysOffer'),
       'approval.privateCheck': notYet('approval.privateCheck'),
@@ -2182,6 +2184,18 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
         return message;
       } catch (error) {
         // P2-B5 / P2-B7: only schema-checked budget and cap figures cross; anything off-shape stays INTERNAL.
+        throw sendError(error);
+      }
+    },
+    // P7-B1 "edit from here": a new chat with the messages before the person's message, then the
+    // new words sent there. A message that can't be forked (a reply, a room, a gone bot) is NOT_FOUND.
+    'thread.fork': async ({ threadId, messageId, text }) => {
+      if (!orchestrator) throw new NotImplementedError('thread.fork');
+      try {
+        const { thread, message } = orchestrator.fork({ threadId, messageId, text });
+        return { thread, message };
+      } catch (error) {
+        if (error instanceof ThreadForkError) throw new NotFoundError();
         throw sendError(error);
       }
     },
