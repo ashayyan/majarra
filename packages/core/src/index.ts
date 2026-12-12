@@ -599,6 +599,21 @@ export {
 } from './team/delegate.js';
 export { DelegateTools, TEAM_TOOL_PREFIX, withDelegateTools } from './team/delegate-tools.js';
 export {
+  HANDOFF_CONTEXT_MAX,
+  HANDOFF_DONE_MAX,
+  HANDOFF_GOAL_MAX,
+  HANDOFF_TITLE_MAX,
+  Handoff,
+  HandoffError,
+  briefText,
+  lowerLevel,
+  readBrief,
+  type HandoffBrief,
+  type HandoffErrorCode,
+  type HandoffOptions,
+  type HandoffResult,
+} from './team/handoff.js';
+export {
   parseSkillFile,
   renderSkillFile,
   SKILL_BODY_MAX,
