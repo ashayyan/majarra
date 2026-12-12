@@ -18,6 +18,10 @@ import {
  * OS (the same cipher as the vault). Nothing here returns a token except `authorization()`, which
  * main hands to the MCP client for each request; no IPC channel reaches it. `knownValues()` feeds
  * the redactor so a token that shows up in a tool result, a log line or the audit log is masked.
+ *
+ * The OS cipher is asynchronous, so `open()` decrypts every sign-in once at start and keeps it in
+ * memory (they were already kept there for redaction). Until `open()` finds OS encryption, the
+ * store reads and keeps nothing.
  */
 
 export type ConnectionStatus = 'connected' | 'needs_sign_in';
@@ -89,8 +93,13 @@ export class ConnectionStore {
   readonly #now: () => Date;
   /** One refresh at a time per connection: parallel requests share it, and a rotated refresh token is used once. */
   readonly #refreshing = new Map<string, Promise<string | null>>();
-  /** id → secret, loaded on the first knownValues() call and kept in step with every write. */
-  #known: Map<string, Secret> | null = null;
+  /** id → the current secret, read by open() and kept in step with every write. Null until encryption is found. */
+  #secrets: Map<string, Secret> | null = null;
+  /** Connections whose blob did not decrypt at open(). */
+  #unreadable = new Set<string>();
+  /** Every secret to mask, old tokens after a refresh included. */
+  readonly #known = new Map<string, Secret>();
+  #opening: Promise<boolean> | null = null;
 
   constructor(options: ConnectionStoreOptions) {
     this.#db = options.db;
@@ -99,16 +108,68 @@ export class ConnectionStore {
     this.#now = options.now ?? (() => new Date());
   }
 
+  /** True once open() found OS encryption. */
   isAvailable(): boolean {
+    return this.#secrets !== null;
+  }
+
+  /**
+   * Checks for OS encryption and decrypts every sign-in once. A blob the OS asks to have encrypted
+   * again is written back fresh. Safe to call again: false (no encryption) tries again.
+   */
+  open(): Promise<boolean> {
+    if (this.#secrets !== null) return Promise.resolve(true);
+    this.#opening ??= this.#load().finally(() => {
+      this.#opening = null;
+    });
+    return this.#opening;
+  }
+
+  async #load(): Promise<boolean> {
+    let available: boolean;
     try {
-      return this.#cipher.isAvailable();
+      available = (await this.#cipher.isAvailable()) === true;
     } catch {
-      return false;
+      available = false;
     }
+    if (!available) return false;
+    const rows = this.#db.prepare('SELECT connection_id AS id, ciphertext FROM connection_secret').all() as { id: string; ciphertext: Uint8Array }[];
+    const secrets = new Map<string, Secret>();
+    const unreadable = new Set<string>();
+    const stale: { id: string; secret: Secret }[] = [];
+    for (const row of rows) {
+      try {
+        const out = await this.#cipher.decrypt(Buffer.from(row.ciphertext));
+        const secret = parseSecret(out.value);
+        secrets.set(row.id, secret);
+        if (out.shouldReEncrypt === true) stale.push({ id: row.id, secret });
+      } catch {
+        unreadable.add(row.id);
+      }
+    }
+    this.#secrets = secrets;
+    this.#unreadable = unreadable;
+    for (const [id, secret] of secrets) this.#known.set(id, secret);
+    for (const { id, secret } of stale) {
+      let blob: Buffer;
+      try {
+        blob = await this.#encrypt(secret);
+      } catch {
+        continue; // The old blob still reads; try again next start.
+      }
+      // Signed in again, refreshed or revoked since we read it: that write wins.
+      if (this.#secrets.get(id) !== secret) continue;
+      try {
+        this.#writeSecret(id, blob, this.#now().toISOString());
+      } catch {
+        // Kept as it was.
+      }
+    }
+    return true;
   }
 
   /** Keeps a finished sign-in. A server connected before is signed in again in place (same id). */
-  save(input: { serverUrl: string; name: string; result: SignInResult }): ConnectionInfo {
+  async save(input: { serverUrl: string; name: string; result: SignInResult }): Promise<ConnectionInfo> {
     const name = input.name.trim().slice(0, NAME_MAX);
     const { discovery, client, tokens } = input.result;
     if (name.length === 0 || input.serverUrl.length === 0 || input.serverUrl.length > 2000) throw new ConnectionStoreError('INVALID');
@@ -117,7 +178,7 @@ export class ConnectionStore {
       ...(tokens.refreshToken !== undefined && { refreshToken: tokens.refreshToken }),
       ...(client.clientSecret !== undefined && { clientSecret: client.clientSecret }),
     };
-    const blob = this.#encrypt(secret);
+    const blob = await this.#encrypt(secret);
     const at = this.#now().toISOString();
     const authServer = JSON.stringify(discovery.authServer);
     this.#db.exec('BEGIN IMMEDIATE;');
@@ -139,7 +200,9 @@ export class ConnectionStore {
       this.#db.exec('ROLLBACK;');
       throw error;
     }
-    this.#known?.set(id, secret);
+    this.#secrets?.set(id, secret);
+    this.#unreadable.delete(id);
+    this.#known.set(id, secret);
     return this.get(id) as ConnectionInfo;
   }
 
@@ -195,7 +258,9 @@ export class ConnectionStore {
   /** Forgets this connection and its tokens. False when there was none. */
   revoke(id: string): boolean {
     const deleted = Number(this.#db.prepare('DELETE FROM connection WHERE id = ?').run(id).changes) > 0;
-    this.#known?.delete(id);
+    this.#secrets?.delete(id);
+    this.#unreadable.delete(id);
+    this.#known.delete(id);
     return deleted;
   }
 
@@ -211,27 +276,17 @@ export class ConnectionStore {
       this.#db.exec('ROLLBACK;');
       throw error;
     }
-    this.#known?.clear();
+    this.#secrets?.clear();
+    this.#unreadable.clear();
+    this.#known.clear();
     return count;
   }
 
   /**
-   * Every token and client secret, for redaction only. Never throws: with encryption unavailable
-   * it is empty (and tried again on the next call), and a blob that fails to decrypt is left out.
+   * Every token and client secret, for redaction only. Never throws: before open() finds
+   * encryption it is empty, and a blob that failed to decrypt is left out.
    */
   knownValues(): string[] {
-    if (this.#known === null) {
-      if (!this.isAvailable()) return [];
-      const known = new Map<string, Secret>();
-      for (const row of this.#db.prepare('SELECT connection_id AS id, ciphertext FROM connection_secret').all() as { id: string; ciphertext: Uint8Array }[]) {
-        try {
-          known.set(row.id, parseSecret(this.#cipher.decrypt(Buffer.from(row.ciphertext))));
-        } catch {
-          // Unreadable blob: nothing to mask with.
-        }
-      }
-      this.#known = known;
-    }
     const values: string[] = [];
     for (const s of this.#known.values()) {
       values.push(s.accessToken);
@@ -259,16 +314,16 @@ export class ConnectionStore {
       if (error instanceof McpError && error.code === 'AUTH_REQUIRED') return this.#needsSignIn(row.id);
       throw error;
     }
-    // Revoked while the refresh ran: keep nothing.
-    if (!this.#row(row.id)) return null;
     const next: Secret = {
       accessToken: tokens.accessToken,
       // A server that does not rotate keeps the refresh token it gave before.
       refreshToken: tokens.refreshToken ?? refreshToken,
       ...(secret.clientSecret !== undefined && { clientSecret: secret.clientSecret }),
     };
+    const blob = await this.#encrypt(next);
+    // Revoked while the refresh ran: keep nothing.
+    if (!this.#row(row.id)) return null;
     const at = this.#now().toISOString();
-    const blob = this.#encrypt(next);
     this.#db.exec('BEGIN IMMEDIATE;');
     try {
       this.#db
@@ -281,14 +336,17 @@ export class ConnectionStore {
       throw error;
     }
     // The old tokens stay masked too: they may sit in earlier output.
-    if (this.#known) this.#known.set(`${row.id}#${at}`, secret);
-    this.#known?.set(row.id, next);
+    this.#known.set(`${row.id}#${at}`, secret);
+    this.#known.set(row.id, next);
+    this.#secrets?.set(row.id, next);
     return `Bearer ${next.accessToken}`;
   }
 
   #needsSignIn(id: string): null {
     this.#db.prepare("UPDATE connection SET status = 'needs_sign_in', updated_at = ? WHERE id = ?").run(this.#now().toISOString(), id);
     this.#db.prepare('DELETE FROM connection_secret WHERE connection_id = ?').run(id);
+    // Still masked through #known: the token may sit in earlier output.
+    this.#secrets?.delete(id);
     return null;
   }
 
@@ -297,21 +355,19 @@ export class ConnectionStore {
   }
 
   #readSecret(id: string): Secret | null {
-    const row = this.#db.prepare('SELECT ciphertext FROM connection_secret WHERE connection_id = ?').get(id) as { ciphertext: Uint8Array } | undefined;
-    if (!row) return null;
-    if (!this.isAvailable()) throw new ConnectionStoreError('UNAVAILABLE');
-    try {
-      return parseSecret(this.#cipher.decrypt(Buffer.from(row.ciphertext)));
-    } catch {
-      throw new ConnectionStoreError('DECRYPT_FAILED');
-    }
+    const row = this.#db.prepare('SELECT 1 FROM connection_secret WHERE connection_id = ?').get(id);
+    if (row === undefined) return null;
+    if (this.#secrets === null) throw new ConnectionStoreError('UNAVAILABLE');
+    const secret = this.#secrets.get(id);
+    if (secret === undefined) throw new ConnectionStoreError('DECRYPT_FAILED');
+    return secret;
   }
 
-  #encrypt(secret: Secret): Buffer {
-    if (!this.isAvailable()) throw new ConnectionStoreError('UNAVAILABLE');
+  async #encrypt(secret: Secret): Promise<Buffer> {
+    if (this.#secrets === null) throw new ConnectionStoreError('UNAVAILABLE');
     let blob: Buffer;
     try {
-      blob = this.#cipher.encrypt(JSON.stringify(secret));
+      blob = await this.#cipher.encrypt(JSON.stringify(secret));
     } catch {
       throw new ConnectionStoreError('ENCRYPT_FAILED');
     }

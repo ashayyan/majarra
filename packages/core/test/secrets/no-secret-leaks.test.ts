@@ -18,9 +18,9 @@ import { BotStore, ThreadStore, openDatabase, runMigrations } from '../../src/st
 import { SEEDED_TOKENS, VAULT_VALUE } from './seeded-secrets.js';
 
 const cipher: SecretCipher = {
-  isAvailable: () => true,
-  encrypt: (plain) => Buffer.from(`v10${Buffer.from(plain).toString('hex')}`),
-  decrypt: (blob) => Buffer.from(blob.subarray(3).toString(), 'hex').toString(),
+  isAvailable: async () => true,
+  encrypt: async (plain) => Buffer.from(`v10${Buffer.from(plain).toString('hex')}`),
+  decrypt: async (blob) => ({ value: Buffer.from(blob.subarray(3).toString(), 'hex').toString(), shouldReEncrypt: false }),
 };
 
 /** Every secret the tests seed: the vault value, each token, and the values of its assignments. */
@@ -69,7 +69,8 @@ function leakyScript(): FakeScript {
 describe('no seeded secret leaks (P4-B3)', () => {
   it('tool_run, approval, audit_event, tool.get and run events hold no secret', async () => {
     const secrets = new SecretStore({ db, cipher });
-    secrets.put('deploy-key', VAULT_VALUE);
+    await secrets.open();
+    await secrets.put('deploy-key', VAULT_VALUE);
     const redactor = createRedactor(() => secrets.knownValues());
     const audit = new AuditLog({ db, redactor });
     const threads = new ThreadStore(db, { redactor });
@@ -115,7 +116,8 @@ describe('no seeded secret leaks (P4-B3)', () => {
 
   it('under just_do_it (P2-B8) the policy auto-allow and the floor ask both store redacted and are audited', async () => {
     const secrets = new SecretStore({ db, cipher });
-    secrets.put('deploy-key', VAULT_VALUE);
+    await secrets.open();
+    await secrets.put('deploy-key', VAULT_VALUE);
     const redactor = createRedactor(() => secrets.knownValues());
     const threads = new ThreadStore(db, { redactor });
     const bots = new BotStore(db);
@@ -165,9 +167,10 @@ describe('no seeded secret leaks (P4-B3)', () => {
     expect(audits).toEqual([{ summary: 'TodoWrite: approved by policy' }, { summary: 'list_files: denied by user' }]);
   });
 
-  it('tool.get redacts vault values in rows stored before P4-B3', () => {
+  it('tool.get redacts vault values in rows stored before P4-B3', async () => {
     const secrets = new SecretStore({ db, cipher });
-    secrets.put('deploy-key', VAULT_VALUE);
+    await secrets.open();
+    await secrets.put('deploy-key', VAULT_VALUE);
     const threads = new ThreadStore(db, { redactor: createRedactor(() => secrets.knownValues()) });
     const threadId = threads.create({ title: 'old' }).id;
     db.prepare("INSERT INTO run (id, thread_id, engine, status, started_at) VALUES ('r', ?, 'fake', 'done', 'x')").run(threadId);
@@ -181,7 +184,8 @@ describe('no seeded secret leaks (P4-B3)', () => {
 
   it('the summary job input and stored index hold no secret', async () => {
     const secrets = new SecretStore({ db, cipher });
-    secrets.put('deploy-key', VAULT_VALUE);
+    await secrets.open();
+    await secrets.put('deploy-key', VAULT_VALUE);
     const redactor = createRedactor(() => secrets.knownValues());
     const threads = new ThreadStore(db);
     const threadId = threads.create({ title: 'long' }).id;

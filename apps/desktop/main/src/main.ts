@@ -355,6 +355,9 @@ if (!app.requestSingleInstanceLock()) {
     secrets = new SecretStore({ db: store.db, cipher: createSafeStorageCipher() });
     // P6-B2: connector sign-ins, encrypted with the same OS cipher in their own tables.
     connectionStore = new ConnectionStore({ db: store.db, cipher: createSafeStorageCipher() });
+    // The OS cipher is async: decrypt every value once, before anything reads or masks with them.
+    // No encryption means both stay closed, as before.
+    await Promise.all([secrets.open(), connectionStore.open()]);
     // P11-B3: the connected apps' tools, offered to the bots through the MCP bridge. The token
     // stays in main; every call is judged by the PolicyEngine by the tool's own name.
     const signIns = connectionStore;

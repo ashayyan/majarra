@@ -19,9 +19,9 @@ import { createIpcDispatcher } from '../src/ipc-router.js';
 
 const VALUE = `vault-only/${'Qm9vbXNoYWth'}+value=`;
 const cipher: SecretCipher = {
-  isAvailable: () => true,
-  encrypt: (plain) => Buffer.from(`v10${Buffer.from(plain).toString('hex')}`),
-  decrypt: (blob) => Buffer.from(blob.subarray(3).toString(), 'hex').toString(),
+  isAvailable: async () => true,
+  encrypt: async (plain) => Buffer.from(`v10${Buffer.from(plain).toString('hex')}`),
+  decrypt: async (blob) => ({ value: Buffer.from(blob.subarray(3).toString(), 'hex').toString(), shouldReEncrypt: false }),
 };
 
 let db: DatabaseSync;
@@ -33,8 +33,9 @@ afterEach(() => db.close());
 
 const NOW = new Date(2026, 11, 11, 9, 30);
 
-function setup(saveAuditCopy?: (copy: AuditCopy) => Promise<boolean>) {
+async function setup(saveAuditCopy?: (copy: AuditCopy) => Promise<boolean>) {
   const secrets = new SecretStore({ db, cipher });
+  await secrets.open();
   const audit = new AuditLog({ db, redactor: createRedactor(() => secrets.knownValues()) });
   const handlers = createDefaultHandlers({
     appVersion: '0.0.0',
@@ -51,7 +52,7 @@ function setup(saveAuditCopy?: (copy: AuditCopy) => Promise<boolean>) {
 
 describe('audit log handlers (P4-B3)', () => {
   it('records secret saves and deletes by label, never the value', async () => {
-    const { handlers } = setup();
+    const { handlers } = await setup();
     await handlers['secret.put']({ label: 'openai', value: VALUE });
     await handlers['secret.delete']({ label: 'openai' });
     // Nothing deleted: nothing recorded.
@@ -65,7 +66,7 @@ describe('audit log handlers (P4-B3)', () => {
   });
 
   it('records bot and room changes, and pages newest first', async () => {
-    const { handlers } = setup();
+    const { handlers } = await setup();
     const bot = await handlers['bot.create']({ name: 'Researcher', avatar: 'oasis' });
     await handlers['bot.update']({ botId: bot.id, name: 'الباحث', rolePrompt: 'Be brief' });
     const room = await handlers['room.create']({ name: 'Team', memberIds: [bot.id] });
@@ -124,7 +125,7 @@ describe('audit log handlers (P4-B3)', () => {
 });
 
 describe('logbook filters, export and live push (P4-F1)', () => {
-  async function team(handlers: ReturnType<typeof setup>['handlers']) {
+  async function team(handlers: Awaited<ReturnType<typeof setup>>['handlers']) {
     const a = await handlers['bot.create']({ name: 'Rawi', avatar: 'oasis' });
     const b = await handlers['bot.create']({ name: 'Najm', avatar: 'sky' });
     await handlers['secret.put']({ label: 'openai', value: VALUE });
@@ -133,7 +134,7 @@ describe('logbook filters, export and live push (P4-F1)', () => {
   }
 
   it('audit.list filters by kind and by bot', async () => {
-    const { handlers } = setup();
+    const { handlers } = await setup();
     const { a, b } = await team(handlers);
     const keys = await handlers['audit.list']({ limit: 10, kinds: ['secret_put', 'secret_delete'] });
     expect(keys.events.map((e) => e.kind)).toEqual(['secret_put']);
@@ -145,7 +146,7 @@ describe('logbook filters, export and live push (P4-F1)', () => {
 
   it('audit.export writes the filtered window as JSON through main, redacted, and says how many', async () => {
     const copies: AuditCopy[] = [];
-    const { handlers } = setup(async (copy) => {
+    const { handlers } = await setup(async (copy) => {
       copies.push(copy);
       return true;
     });
@@ -166,10 +167,10 @@ describe('logbook filters, export and live push (P4-F1)', () => {
   });
 
   it('a closed dialog saves nothing; without a saver export is not implemented', async () => {
-    const { handlers } = setup(async () => false);
+    const { handlers } = await setup(async () => false);
     await team(handlers);
     await expect(handlers['audit.export']({ from: 1, through: 9 })).resolves.toEqual({ saved: false, count: 0 });
-    const plain = setup().handlers;
+    const plain = (await setup()).handlers;
     await expect(plain['audit.export']({ from: 1, through: 1 })).rejects.toBeInstanceOf(NotImplementedError);
   });
 

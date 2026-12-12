@@ -694,9 +694,9 @@ describe('settings.getBotToBot / settings.setBotToBot (P12-H5)', () => {
 describe('secret.* (P0-B5)', () => {
   const VALUE = 'sk-live-handler-NEVER-ECHO';
   const xor: SecretCipher = {
-    isAvailable: () => true,
-    encrypt: (p) => Buffer.from(Buffer.from(p, 'utf8').map((b) => b ^ 0x33)),
-    decrypt: (b) => Buffer.from(b.map((x) => x ^ 0x33)).toString('utf8'),
+    isAvailable: async () => true,
+    encrypt: async (p) => Buffer.from(Buffer.from(p, 'utf8').map((b) => b ^ 0x33)),
+    decrypt: async (b) => ({ value: Buffer.from(b.map((x) => x ^ 0x33)).toString('utf8'), shouldReEncrypt: false }),
   };
   let db: DatabaseSync;
   beforeEach(() => {
@@ -713,6 +713,7 @@ describe('secret.* (P0-B5)', () => {
 
   it('put, has, list and delete by label; responses carry no value', async () => {
     const secrets = new SecretStore({ db, cipher: xor });
+    await secrets.open();
     const handlers = createDefaultHandlers({ appVersion: '0.0.0', secrets });
     const responses = [
       await handlers['secret.put']({ label: 'openai', value: VALUE }),
@@ -735,6 +736,7 @@ describe('secret.* (P0-B5)', () => {
 
   it('stores the value so main can read it back, without exposing get as a channel', async () => {
     const secrets = new SecretStore({ db, cipher: xor });
+    await secrets.open();
     const handlers = createDefaultHandlers({ appVersion: '0.0.0', secrets });
     await handlers['secret.put']({ label: 'openai', value: VALUE });
     expect(secrets.get('openai')).toBe(VALUE);
@@ -747,7 +749,8 @@ describe('secret.* (P0-B5)', () => {
   });
 
   it('refuses put with SecretUnavailableError when OS encryption is missing', async () => {
-    const secrets = new SecretStore({ db, cipher: { ...xor, isAvailable: () => false } });
+    const secrets = new SecretStore({ db, cipher: { ...xor, isAvailable: async () => false } });
+    await secrets.open();
     const handlers = createDefaultHandlers({ appVersion: '0.0.0', secrets });
     await expect(handlers['secret.put']({ label: 'openai', value: VALUE })).rejects.toBeInstanceOf(
       SecretUnavailableError,
@@ -758,11 +761,11 @@ describe('secret.* (P0-B5)', () => {
   it('hands main a bare error with no value and no cause when the cipher fails', async () => {
     const cipher: SecretCipher = {
       ...xor,
-      encrypt: () => {
-        throw new Error(`keychain said no to ${VALUE}`);
-      },
+      encrypt: () => Promise.reject(new Error(`keychain said no to ${VALUE}`)),
     };
-    const handlers = createDefaultHandlers({ appVersion: '0.0.0', secrets: new SecretStore({ db, cipher }) });
+    const failing = new SecretStore({ db, cipher });
+    await failing.open();
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', secrets: failing });
     const error = await handlers['secret.put']({ label: 'openai', value: VALUE }).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(Error);
     expect(String(error)).not.toContain(VALUE);
@@ -772,9 +775,7 @@ describe('secret.* (P0-B5)', () => {
 
   it('a store that throws something unexpected still leaks nothing', async () => {
     const secrets = {
-      put: () => {
-        throw new Error(`raw ${VALUE}`);
-      },
+      put: () => Promise.reject(new Error(`raw ${VALUE}`)),
       has: () => false,
       delete: () => false,
       list: () => [],
@@ -786,7 +787,7 @@ describe('secret.* (P0-B5)', () => {
   });
 
   it('passes on only labels that match the pattern from list', async () => {
-    const secrets = { put: () => {}, has: () => false, delete: () => false, list: () => ['openai', VALUE, 'Bad'] };
+    const secrets = { put: async () => {}, has: () => false, delete: () => false, list: () => ['openai', VALUE, 'Bad'] };
     const handlers = createDefaultHandlers({ appVersion: '0.0.0', secrets });
     await expect(handlers['secret.list']({})).resolves.toEqual({ labels: ['openai'] });
   });

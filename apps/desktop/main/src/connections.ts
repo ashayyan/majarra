@@ -53,7 +53,7 @@ export function createConnectionService(options: ConnectionServiceOptions): Conn
             await options.openExternal(url);
           },
         });
-        const saved = options.store.save({ serverUrl, name, result });
+        const saved = await options.store.save({ serverUrl, name, result });
         options.onChanged?.(saved.id);
         return saved;
       } finally {
