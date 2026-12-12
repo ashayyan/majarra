@@ -50,6 +50,10 @@ import {
   WAITING_JOBS_SQL,
   newPhoneTopic,
   sendPhonePush,
+  PhoneAnswers,
+  phoneAnswerable,
+  phoneBlockKey,
+  pollPhoneAnswers,
   SqliteCodexState,
   createCodexBotEngine,
   resolveClaudeCommand,
@@ -103,7 +107,7 @@ import { createJobAlerter, type JobAlert } from './job-alerts.js';
 import { openNotificationSettings } from './notification-settings.js';
 import { createBotSessions } from './bot-sessions.js';
 import { createBotFileService } from './bot-files.js';
-import { createPhone, openPhoneSettings } from './phone.js';
+import { PHONE_ANSWER_TEXT, createPhone, openPhoneSettings } from './phone.js';
 import { openFollowUpSeen, startFollowUps } from './follow-ups.js';
 import { calendarConnected, connectedOfferSources, openOfferSeen, startOffers } from './offers.js';
 import { openBriefSettings, startBrief } from './brief.js';
@@ -681,7 +685,20 @@ if (!app.requestSingleInstanceLock()) {
       settings: openPhoneSettings(app.getPath('userData'), () => newPhoneTopic()),
       send: (target, push) => sendPhonePush(target, push),
       locale: () => uiLocale(locale),
+      // P12-G3: a decision with an answer ready can be answered from the phone. The button posts a
+      // one-use token to the answers topic; only a token handed out for that same question counts.
+      answers: new PhoneAnswers(),
+      poll: (target, since) => pollPhoneAnswers(target, since, { fetch: (url, init) => fetch(url, init) }),
+      answerJob: (jobId, blockKey) => {
+        const job = jobs.store.get(jobId);
+        if (job?.status !== 'blocked' || !job.block || !phoneAnswerable(job.block)) return false;
+        if (phoneBlockKey(job.block) !== blockKey) return false;
+        return jobs.answer(jobId, PHONE_ANSWER_TEXT);
+      },
+      log,
     });
+    // P12-G3: look for phone answers every 30 seconds, only while a button waits.
+    setInterval(() => void phone.checkAnswers(), 30_000).unref();
     const jobAlert = createJobAlerter({
       notify: showAlert('jobs'),
       isFocused: () => BrowserWindow.getFocusedWindow() !== null,

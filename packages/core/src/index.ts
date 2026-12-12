@@ -273,6 +273,16 @@ export {
   type PushOptions,
 } from './notify/phone-push.js';
 export {
+  PHONE_ANSWER_MS,
+  PHONE_ANSWERS_MAX,
+  PhoneAnswers,
+  phoneAnswerable,
+  phoneAnswersTopic,
+  phoneBlockKey,
+  pollPhoneAnswers,
+  type PhoneAnswerMessage,
+} from './notify/phone-answers.js';
+export {
   BACKGROUND_DAILY_CAP_USD,
   BACKGROUND_JOB_TIMEOUT_MS,
   BACKGROUND_MAX_QUEUED,

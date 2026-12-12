@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { JobView } from '@majarra/shared';
+import { PhoneAnswers } from '@majarra/core';
 import { createPhone, openPhoneSettings, phoneAlert, type PhoneSender } from '../src/phone.js';
 import { createJobAlerter } from '../src/job-alerts.js';
 
@@ -130,5 +131,79 @@ describe('phone pushes (P11-B2)', () => {
     expect(failures).toEqual(['PHONE_REFUSED']);
     await expect(phone.test()).rejects.toMatchObject({ code: 'PHONE_REFUSED' });
     expect(send.mock.calls.at(-1)?.[1].title).toBe('مجرة');
+  });
+});
+
+describe('answering a decision from the phone (P12-G3)', () => {
+  const decision = (over: Partial<JobView> = {}) =>
+    job({ block: { kind: 'decision', question: 'Which logo?', prepared: 'The blue one', position: 1 }, ...over });
+
+  function setup(answerJob = vi.fn<(jobId: string, key: string) => boolean>(() => true)) {
+    const send = vi.fn<PhoneSender>(async () => undefined);
+    const settings = openPhoneSettings(tempDir(), topics);
+    settings.set({ enabled: true, server: 'https://ntfy.sh', showGoal: false });
+    const answers = new PhoneAnswers();
+    const poll = vi.fn<(target: { server: string; topic: string }, since: string | null) => Promise<{ messages: { id: string; text: string }[]; last: string | null }>>(async () => ({
+      messages: [],
+      last: null,
+    }));
+    const logs: unknown[] = [];
+    const phone = createPhone({ settings, send, locale: () => 'en', answers, poll, answerJob, log: (e) => logs.push(e) });
+    return { send, settings, answers, poll, phone, answerJob, logs };
+  }
+
+  it('puts one answer button only on a decision with an answer ready, never on a payment', () => {
+    const { send, phone, answers } = setup();
+    phone.alert(job());
+    expect(send.mock.calls[0]?.[1]).not.toHaveProperty('answer');
+    phone.alert(decision({ id: 'job-2', block: { kind: 'decision', question: 'Which logo?', position: 1 } }));
+    expect(send.mock.calls[1]?.[1]).not.toHaveProperty('answer');
+    phone.alert(decision({ id: 'job-3' }));
+    const push = send.mock.calls[2]?.[1];
+    expect(push?.answer?.label).toBe('Go with what is ready');
+    expect(push?.answer?.token).toMatch(/^[A-Za-z0-9_-]{22}$/);
+    expect(JSON.stringify(push)).not.toContain('blue');
+    expect(answers.waiting).toBe(1);
+    phone.alert(decision({ id: 'job-3', status: 'done', block: null }));
+    expect(answers.waiting).toBe(0);
+  });
+
+  it('answers the job once for its own token, and ignores other text', async () => {
+    const { send, phone, poll, answerJob, logs } = setup();
+    phone.alert(decision());
+    const token = send.mock.calls[0]?.[1].answer?.token ?? '';
+    poll.mockResolvedValueOnce({ messages: [{ id: 'a', text: 'go ahead' }, { id: 'b', text: token }], last: 'b' });
+    expect(await phone.checkAnswers()).toBe(1);
+    expect(answerJob).toHaveBeenCalledTimes(1);
+    expect(answerJob.mock.calls[0]?.[0]).toBe('job-1');
+    // Spent: the same token read again does nothing, and nothing is polled while no button waits.
+    poll.mockResolvedValueOnce({ messages: [{ id: 'c', text: token }], last: 'c' });
+    expect(await phone.checkAnswers()).toBe(0);
+    expect(poll).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(logs)).not.toContain(token);
+  });
+
+  it('reads from where it left off, and does nothing while pushes are off', async () => {
+    const { send, phone, poll, settings } = setup();
+    phone.alert(decision());
+    phone.alert(decision({ id: 'job-2' }));
+    poll.mockResolvedValueOnce({ messages: [], last: 'm1' });
+    await phone.checkAnswers();
+    await phone.checkAnswers();
+    expect(poll.mock.calls[0]?.[1]).toBeNull();
+    expect(poll.mock.calls[1]?.[1]).toBe('m1');
+    expect(poll.mock.calls[0]?.[0]).toEqual({ server: 'https://ntfy.sh', topic: settings.get().topic });
+    settings.set({ enabled: false, server: 'https://ntfy.sh', showGoal: false });
+    await phone.checkAnswers();
+    expect(poll).toHaveBeenCalledTimes(2);
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it('survives a failed read', async () => {
+    const { phone, poll, logs } = setup();
+    phone.alert(decision());
+    poll.mockRejectedValueOnce(new Error('offline'));
+    expect(await phone.checkAnswers()).toBe(0);
+    expect(logs).toContainEqual({ event: 'phone-answers-failed' });
   });
 });
