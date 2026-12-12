@@ -575,7 +575,7 @@ yet; new = no row or code before this section. Counts: have 12, partly 35, plann
 | 46 | Follow along once, then it saves the workflow as a routine | new | – | Follow-along once, then save as routine | P12-S7 |
 | 47 | An email a routine starts waits as a draft until you press Send | partly | Connector sends always ask for approval | Email draft-then-Send flow; Gmail connector (P6-B5) | P12-S8 |
 | 48 | Skills are shared with the team when someone teaches a better way | new | – | Team-shared skills | P12-T1 |
-| 49 | Long-term memory of your preferences, files and logins | partly | Memory facts (user/bot) in prompts; secrets in vault | Remembered files and logins; P8-B1 split | P8-B1, P12-M1 |
+| 49 | Long-term memory of your preferences, files and logins | partly | Memory facts (user/bot) in prompts; secrets in vault; the bots' browser keeps sign-ins, listed and revocable in Settings | Remembered files (P12-M1b); P8-B1 split | P8-B1, P12-M1 |
 | 50 | Remembers your corrections and applies them next time | planned | – | Learning from corrections | P8-B2 |
 | 51 | Shows a visible "Saved to memory" chip | planned | – | "Saved to memory" / Learned card | P8-F1 |
 | 52 | Suggests changes to its own setup ("Default renewals to annual?" Update / Not now) | planned | – | Suggested setup changes with Update / Not now | P8-B2, P8-F1 |
