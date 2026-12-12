@@ -273,6 +273,8 @@ describe('UsageScreen', () => {
       document.documentElement.setAttribute('data-theme', theme);
       const { container } = renderScreen(sampleBridge());
       await screen.findByRole('table', { name: 'Runs on Fri 11 Dec' });
+      // P12-O4: the spend-by-bot section loads on its own; wait for it so the snapshot is stable.
+      await screen.findByRole('group', { name: 'This week' });
       for (const el of container.querySelectorAll('[datetime]')) el.removeAttribute('datetime');
       for (const attr of ['id', 'aria-labelledby', 'aria-describedby']) {
         for (const el of container.querySelectorAll(`[${attr}]`)) el.setAttribute(attr, 'x');

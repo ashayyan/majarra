@@ -1,5 +1,19 @@
 import type { DatabaseSync } from 'node:sqlite';
-import type { CapScope, CostStatus, EnginePlanUnits, PlanUnit, PlanUnitAmount, UsageDay, UsageReconciliation, UsageRun, UsageToday } from '@majarra/shared';
+import {
+  USAGE_BOTS_MAX,
+  USAGE_WEEK_DAYS,
+  type CapScope,
+  type CostStatus,
+  type EnginePlanUnits,
+  type PlanUnit,
+  type PlanUnitAmount,
+  type UsageBot,
+  type UsageDay,
+  type UsageReconciliation,
+  type UsageRun,
+  type UsageToday,
+  type UsageWeek,
+} from '@majarra/shared';
 
 /**
  * P1-B5 usage ledger (PLAN AC3): exact tokens and cost per run, per local day.
@@ -449,6 +463,117 @@ export class UsageLedger {
     }));
   }
 
+  /**
+   * P12-O4: totals per bot over the last `days` local days (1..90), today included, from the same
+   * rollup as daily(), so the rows add up to daily() over those days. Plain chats and loose
+   * background rows are the null bot. Most spent first, then most tokens, then by id.
+   */
+  bots(days: number): UsageBot[] {
+    if (!Number.isInteger(days) || days < 1 || days > 90) throw new RangeError('days must be 1..90');
+    const now = this.#now();
+    const byBot = this.#totalsByBot(shiftDay(now, 1 - days), localDay(now));
+    return [...byBot.entries()]
+      .map(([bot, a]) => ({ botId: bot === '' ? null : bot, ...a }))
+      .sort(
+        (x, y) =>
+          y.costNano - x.costNano ||
+          tokenSum(y) - tokenSum(x) ||
+          (x.botId === null ? 1 : y.botId === null ? -1 : x.botId < y.botId ? -1 : x.botId > y.botId ? 1 : 0),
+      )
+      .slice(0, USAGE_BOTS_MAX)
+      .map((a) => ({
+        botId: a.botId,
+        runs: a.runs,
+        tokens: tokenSum(a),
+        inputTokens: a.input,
+        outputTokens: a.output,
+        cacheReadTokens: a.cacheRead,
+        cacheWriteTokens: a.cacheWrite,
+        costUsd: fromNano(a.costNano),
+        backgroundCostUsd: fromNano(a.bgNano),
+        costEstimated: a.estimated > 0,
+        uncostedRuns: a.unknown,
+      }));
+  }
+
+  /**
+   * P12-O4: the weekly meter. This week is today and the 6 local days before; the week before is
+   * the 7 days ahead of it. The cap is seven times the daily cap, a guide and never a limit.
+   */
+  week(): UsageWeek {
+    const now = this.#now();
+    const from = shiftDay(now, 1 - USAGE_WEEK_DAYS);
+    const to = localDay(now);
+    const sum = (map: Map<string, BotAcc>): BotAcc => {
+      const total = emptyBotAcc();
+      for (const a of map.values()) {
+        total.runs += a.runs;
+        total.input += a.input;
+        total.output += a.output;
+        total.cacheRead += a.cacheRead;
+        total.cacheWrite += a.cacheWrite;
+        total.costNano += a.costNano;
+        total.bgNano += a.bgNano;
+        total.estimated += a.estimated;
+        total.unknown += a.unknown;
+      }
+      return total;
+    };
+    const current = sum(this.#totalsByBot(from, to));
+    const previous = sum(this.#totalsByBot(shiftDay(now, 1 - 2 * USAGE_WEEK_DAYS), shiftDay(now, -USAGE_WEEK_DAYS)));
+    const cap = this.#capUsd();
+    return {
+      from,
+      to,
+      costUsd: fromNano(current.costNano),
+      tokens: tokenSum(current),
+      runs: current.runs,
+      costEstimated: current.estimated > 0,
+      uncostedRuns: current.unknown,
+      previousCostUsd: fromNano(previous.costNano),
+      previousTokens: tokenSum(previous),
+      capUsd: cap === null ? null : fromNano(toNano(cap) * USAGE_WEEK_DAYS),
+    };
+  }
+
+  /** Rollup rows from `from` to `to` (local days, both included), summed per bot ('' for none). */
+  #totalsByBot(from: string, to: string): Map<string, BotAcc> {
+    const rows = this.#db
+      .prepare(
+        `SELECT bot_id AS bot, purpose, runs, input_tokens AS input, output_tokens AS output,
+                cache_read_tokens AS cache_read, cache_write_tokens AS cache_write, cost_usd AS cost,
+                estimated_cost_runs AS estimated, unknown_cost_runs AS unknown
+         FROM usage_daily WHERE day >= ? AND day <= ? ORDER BY bot_id, day, purpose, engine, model`,
+      )
+      .all(from, to) as {
+      bot: string;
+      purpose: string;
+      runs: number;
+      input: number;
+      output: number;
+      cache_read: number;
+      cache_write: number;
+      cost: number;
+      estimated: number;
+      unknown: number;
+    }[];
+    const out = new Map<string, BotAcc>();
+    for (const r of rows) {
+      const acc = out.get(r.bot) ?? emptyBotAcc();
+      acc.runs += r.runs;
+      acc.input += r.input;
+      acc.output += r.output;
+      acc.cacheRead += r.cache_read;
+      acc.cacheWrite += r.cache_write;
+      acc.costNano += toNano(r.cost);
+      if (r.purpose === 'background') acc.bgNano += toNano(r.cost);
+      acc.estimated += r.estimated;
+      acc.unknown += r.unknown;
+      out.set(r.bot, acc);
+    }
+    return out;
+  }
+
   /** P3-B11: a day's plan units, per engine, from the rollup. */
   #unitsOf(day: string): EnginePlanUnits[] {
     const rows = this.#db
@@ -542,6 +667,21 @@ export class UsageLedger {
     }
   }
 }
+
+interface BotAcc {
+  runs: number;
+  input: number;
+  output: number;
+  cacheRead: number;
+  cacheWrite: number;
+  costNano: number;
+  bgNano: number;
+  estimated: number;
+  unknown: number;
+}
+
+const emptyBotAcc = (): BotAcc => ({ runs: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, costNano: 0, bgNano: 0, estimated: 0, unknown: 0 });
+const tokenSum = (a: Pick<BotAcc, 'input' | 'output' | 'cacheRead' | 'cacheWrite'>): number => a.input + a.output + a.cacheRead + a.cacheWrite;
 
 function totalsOf(row: {
   input: number;

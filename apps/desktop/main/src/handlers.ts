@@ -64,9 +64,12 @@ import {
   isSecretLabel,
   memoryFactSchema,
   pendingApprovalSchema,
+  usageBotSchema,
   usageDaySchema,
   usageRunSchema,
   usageTodaySchema,
+  usageWeekSchema,
+  type UsageBot,
   jobViewSchema,
   JOB_DETAIL_MAX,
   type JobView,
@@ -191,7 +194,7 @@ export interface HandlerContext {
   /** The secret store (P0-B5). Without it, secret.* answer NOT_IMPLEMENTED. */
   secrets?: SecretsForIpc;
   /** The usage ledger (P1-B5). Without it, usage.* answer NOT_IMPLEMENTED. */
-  usage?: Pick<UsageLedger, 'today' | 'runs' | 'daily'>;
+  usage?: Pick<UsageLedger, 'today' | 'runs' | 'daily' | 'bots' | 'week'>;
   /** The memory store (P2-B3). Without it, memory.* answer NOT_IMPLEMENTED. */
   memory?: Pick<MemoryStore, 'list' | 'add' | 'supersede' | 'forget'>;
   /** Bots (P2-B1). Without it, bot.* answer NOT_IMPLEMENTED. */
@@ -308,9 +311,15 @@ function secretHandlers(
 function usageHandlers(
   usage: HandlerContext['usage'],
   notYet: (channel: string) => () => Promise<never>,
-): Pick<IpcHandlers, 'usage.today' | 'usage.runs' | 'usage.daily'> {
+): Pick<IpcHandlers, 'usage.today' | 'usage.runs' | 'usage.daily' | 'usage.bots' | 'usage.week'> {
   if (!usage) {
-    return { 'usage.today': notYet('usage.today'), 'usage.runs': notYet('usage.runs'), 'usage.daily': notYet('usage.daily') };
+    return {
+      'usage.today': notYet('usage.today'),
+      'usage.runs': notYet('usage.runs'),
+      'usage.daily': notYet('usage.daily'),
+      'usage.bots': notYet('usage.bots'),
+      'usage.week': notYet('usage.week'),
+    };
   }
   return {
     'usage.today': async () => {
@@ -318,7 +327,41 @@ function usageHandlers(
     },
     'usage.runs': async ({ threadId }) => ({ runs: usage.runs(threadId).flatMap((r) => safeUsageRun(r)) }),
     'usage.daily': async ({ days }) => ({ days: usage.daily(days).flatMap((d) => safeUsageDay(d)) }),
+    // P12-O4: per-bot totals and the weekly meter, field by field.
+    'usage.bots': async ({ days }) => ({ bots: usage.bots(days).flatMap((b) => safeUsageBot(b)) }),
+    'usage.week': async () => {
+      const w = usage.week();
+      return usageWeekSchema.parse({
+        from: w.from,
+        to: w.to,
+        costUsd: w.costUsd,
+        tokens: w.tokens,
+        runs: w.runs,
+        costEstimated: w.costEstimated,
+        uncostedRuns: w.uncostedRuns,
+        previousCostUsd: w.previousCostUsd,
+        previousTokens: w.previousTokens,
+        capUsd: w.capUsd,
+      });
+    },
   };
+}
+
+function safeUsageBot(b: UsageBot): UsageBot[] {
+  const parsed = usageBotSchema.safeParse({
+    botId: b.botId,
+    runs: b.runs,
+    tokens: b.tokens,
+    inputTokens: b.inputTokens,
+    outputTokens: b.outputTokens,
+    cacheReadTokens: b.cacheReadTokens,
+    cacheWriteTokens: b.cacheWriteTokens,
+    costUsd: b.costUsd,
+    backgroundCostUsd: b.backgroundCostUsd,
+    costEstimated: b.costEstimated,
+    uncostedRuns: b.uncostedRuns,
+  });
+  return parsed.success ? [parsed.data] : [];
 }
 
 /** Today's totals, field by field (P3-B11 adds how far the cost can be trusted and plan units). */

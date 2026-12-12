@@ -25,6 +25,7 @@ import {
   type UsageMetric,
 } from './format';
 import { useUsage } from './useUsage';
+import { BotUsage } from './BotUsage';
 import { formatRate } from '../chat/speed';
 
 /** Plot height in CSS px: 40 art pixels. */
@@ -99,7 +100,7 @@ export function UsageScreen({ bridge, today, onClose }: UsageScreenProps) {
         (isEmpty(state.days, state.runs) ? (
           <UsageEmpty />
         ) : (
-          <UsageReady days={state.days} runs={state.runs} today={today} />
+          <UsageReady days={state.days} runs={state.runs} today={today} bridge={bridge} />
         ))}
     </section>
   );
@@ -108,7 +109,17 @@ export function UsageScreen({ bridge, today, onClose }: UsageScreenProps) {
 const isEmpty = (days: readonly UsageDayView[], runs: readonly UsageRunView[]) =>
   runs.length === 0 && days.every((d) => d.runs === 0 && d.tokens === 0);
 
-function UsageReady({ days, runs, today }: { days: readonly UsageDayView[]; runs: readonly UsageRunView[]; today: TodayUsage }) {
+function UsageReady({
+  days,
+  runs,
+  today,
+  bridge,
+}: {
+  days: readonly UsageDayView[];
+  runs: readonly UsageRunView[];
+  today: TodayUsage;
+  bridge: MajarraBridge;
+}) {
   // Main sends the days oldest first, today last: its clock decides which day is today.
   const todayDay = days.at(-1)?.day ?? '';
   const [selected, setSelected] = useState(todayDay);
@@ -127,6 +138,7 @@ function UsageReady({ days, runs, today }: { days: readonly UsageDayView[]; runs
         metric={metric}
         onMetric={setMetric}
       />
+      <BotUsage bridge={bridge} />
       <RunsTable day={picked} runs={runsOnDay(runs, picked)} />
       <CheckLegend />
     </>

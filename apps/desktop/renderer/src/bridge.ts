@@ -50,6 +50,8 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'usage.today',
   'usage.runs',
   'usage.daily',
+  'usage.bots',
+  'usage.week',
   'memory.list',
   'memory.add',
   'memory.update',
@@ -228,6 +230,10 @@ export interface BridgeRequests {
   'usage.runs': { threadId: string };
   /** The last `days` local days (1..90), oldest first. Resolves { days }. */
   'usage.daily': { days: number };
+  /** P12-O4: totals per bot over the last `days` local days (1..90). Resolves { bots }. */
+  'usage.bots': { days: number };
+  /** P12-O4: this week against the week before. Resolves the meter's figures. */
+  'usage.week': Record<string, never>;
   /**
    * Memory (P2-B3): one scope's facts, newest first; botId with scope 'bot' only.
    * includeSuperseded adds edited-away versions (audit). Resolves { facts: MemoryFact[] }.

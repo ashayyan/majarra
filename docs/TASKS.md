@@ -460,7 +460,7 @@ rules hold on every surface: paying, sending, deleting outside the project and p
 | P12-O1 | Backend | Write documents and slide decks [107] (docx, pptx, PDF) as job evidence | Unit: file produced and opens | P11-B1 | todo |
 | P12-O2 | Backend | Interactive pages edited together, kept updated on request [108] | Integration: page updates from a routine | P11-F5 | todo |
 | P12-O3 | Frontend | Attach files in the composer and the bar; review and edit what the bot delivers [109] | Vitest; attached files marked untrusted | P1-F2a | todo |
-| P12-O4 | Frontend | Per-bot usage analytics and a weekly meter [110] | Vitest; numbers match the ledger | P5-F1, P9-F1 | todo |
+| P12-O4 | Frontend | Per-bot usage analytics and a weekly meter [110] | Vitest; numbers match the ledger | P5-F1, P9-F1 | review (2026-12-12): `UsageLedger.bots(days)` and `week()` read the same rollup as `daily()`, so the bot rows add up to the day bars; new channels `usage.bots` and `usage.week`; the usage screen shows spend by bot over 14 days (runs, tokens, cost, share) and this week against the week before, with seven days of the daily cap as a guide when one is set. Tests: `core/test/ledger/bot-usage.test.ts`, `shared/test/usage-bots.test.ts`, `main/test/usage.test.ts`, `renderer/test/botUsage.test.tsx` |
 | P12-W1 | Frontend | Referral program [12] on the web dashboard | Playwright | P11-F5, P10-B3 | todo |
 
 ---

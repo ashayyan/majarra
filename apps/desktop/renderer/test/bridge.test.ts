@@ -118,6 +118,8 @@ describe('mock bridge', () => {
       'usage.today',
       'usage.runs',
       'usage.daily',
+      'usage.bots',
+      'usage.week',
       'memory.list',
       'memory.add',
       'memory.update',

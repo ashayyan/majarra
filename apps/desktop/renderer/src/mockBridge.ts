@@ -1660,6 +1660,27 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         }
         return { ok: true, data: { days: options.usage?.daily(days as number) ?? [] } };
       }
+      // P12-O4: per-bot totals and the weekly meter from the same sample runs.
+      case 'usage.bots': {
+        const days = (payload as { days?: unknown } | null)?.days;
+        if (!hasKeys(payload, ['days']) || !Number.isInteger(days) || (days as number) < 1 || (days as number) > 90) {
+          return badUsage(channel);
+        }
+        return { ok: true, data: { bots: options.usage?.bots?.(days as number) ?? [] } };
+      }
+      case 'usage.week': {
+        if (!hasKeys(payload, [])) return badUsage(channel);
+        if (options.usage?.week) return { ok: true, data: options.usage.week() };
+        const day = (back: number) => {
+          const d = new Date();
+          const at = new Date(d.getFullYear(), d.getMonth(), d.getDate() - back);
+          return `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`;
+        };
+        return {
+          ok: true,
+          data: { from: day(6), to: day(0), costUsd: 0, tokens: 0, runs: 0, costEstimated: false, uncostedRuns: 0, previousCostUsd: 0, previousTokens: 0, capUsd: null },
+        };
+      }
       case 'memory.list': {
         const scope = memoryScope(payload, [], ['includeSuperseded']);
         const include = (payload as { includeSuperseded?: unknown } | null)?.includeSuperseded;
