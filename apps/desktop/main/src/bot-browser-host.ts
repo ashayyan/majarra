@@ -25,6 +25,8 @@ export interface BrowserHostOptions {
   readonly attach: (view: BotViewLike) => void;
   readonly detach: (view: BotViewLike) => void;
   readonly log?: (entry: BrowserLogEntry) => void;
+  /** A page read like a human check (P12-D3): its address, to learn the site. */
+  readonly onBlocked?: (url: string) => void;
 }
 
 export interface BrowserPlace {
@@ -64,6 +66,7 @@ export class BrowserHost {
     this.#browser = new BotBrowser({
       driver: new ElectronBotDriver(view.webContents),
       ...(this.#options.log && { log: this.#options.log }),
+      ...(this.#options.onBlocked && { onBlocked: this.#options.onBlocked }),
     });
     return this.#browser;
   }

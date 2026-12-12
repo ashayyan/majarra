@@ -36,6 +36,7 @@ import type {
 } from './memory.js';
 import type { ToolDetail, ToolSummary } from './tool.js';
 import type { UsageDailyResponse, UsageRunsResponse, UsageTodayResponse } from './usage.js';
+import type { SiteWarningsResponse } from './site-warnings.js';
 
 /** Response shapes for the thread.* IPC channels. Timestamps are ISO 8601 UTC. */
 export interface ThreadSummary {
@@ -173,6 +174,7 @@ export interface IpcResponses {
   'job.get': JobView | null;
   'job.answer': JobAnswerResponse;
   'job.cancel': JobCancelResponse;
+  'job.siteWarnings': SiteWarningsResponse;
   'connection.list': ConnectionListResponse;
   'connection.connect': ConnectionView;
   'connection.revoke': ConnectionRevokeResponse;

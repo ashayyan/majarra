@@ -380,6 +380,8 @@ export const SAMPLE_CATALOGUE: readonly CatalogueEntryView[] = Object.freeze([
 ] satisfies CatalogueEntryView[]);
 
 export interface MockBridgeOptions {
+  /** P12-D3: what job.siteWarnings answers, as main would after its checks. Default none. */
+  siteWarnings?: unknown[];
   /** P12-I5: a `majarra://` link waiting for deepLink.take, as main holds the one that started it (no checks). */
   deepLink?: unknown;
   /** The ask bar's saved chord (P12-B1). Default Control+Alt+Space. */
@@ -606,6 +608,8 @@ export interface MockBridge extends MajarraBridge {
   readonly jobAnswers: readonly { jobId: string; text: string; budgetUsd?: number | null; approve?: boolean }[];
   /** Every job id passed to an accepted job.cancel, in order. */
   readonly jobCancels: readonly string[];
+  /** P12-D3: every goal passed to job.siteWarnings, in order. */
+  readonly siteWarningGoals: readonly string[];
   /** Connector sign-ins the mock holds (P6-B2); connect adds one, revoke and revokeAll remove them. */
   readonly connections: readonly ConnectionView[];
   /** How many catalogue.refresh calls the mock answered (P11-F3). */
@@ -1219,6 +1223,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   // Chords "another app" holds in the mock: the start one when askBarTaken, and any typed with "Shift+Q".
   const askBarHeldElsewhere = (chord: string) => (options.askBarTaken === true && chord === askBarView.accelerator) || chord.endsWith('+Q');
   const askBarListeners = new Set<(payload: unknown) => void>();
+  const siteWarningGoals: string[] = [];
   const deepLinkListeners = new Set<(payload: unknown) => void>();
   let waitingDeepLink: unknown = options.deepLink ?? null;
   const askBarDrafts: string[] = [];
@@ -2148,6 +2153,12 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         askBarAsks.push({ threadId: thread.id, text: body, ...(botId !== undefined && { botId }), ...checking });
         return { ok: true, data: { threadId: thread.id, runId } };
       }
+      case 'job.siteWarnings': {
+        const p = payload as Record<string, unknown>;
+        if (!hasKeys(payload, ['goal']) || typeof p.goal !== 'string' || p.goal.length > JOB_GOAL_MAX) return badSecret(channel);
+        siteWarningGoals.push(p.goal);
+        return { ok: true, data: { warnings: p.goal.trim() === '' ? [] : [...(options.siteWarnings ?? [])] } };
+      }
       case 'deepLink.take': {
         if (!hasKeys(payload, [])) return badSecret(channel);
         const link = waitingDeepLink;
@@ -2437,6 +2448,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     },
     jobAnswers,
     jobCancels,
+    siteWarningGoals,
     connections,
     catalogueRefreshes: () => catalogueRefreshes,
     phoneSettings: () => ({ ...phone }),

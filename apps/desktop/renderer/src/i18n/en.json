@@ -799,6 +799,8 @@
   "jobStartOpen": "Start a job",
   "jobStartTitle": "Work a goal to the end",
   "jobStartHint": "The bot plans the steps and works through them one by one. We check the proof for each step before we call it done.",
+  "jobSiteWarningKnown": "{host} often stops automated browsers, so the bot may need you for a step there.",
+  "jobSiteWarningLearned": "{host} stopped the bot's browser before, so it may need you for a step there.",
   "jobGoalLabel": "Goal",
   "jobGoalEmpty": "Write the goal first.",
   "jobBudgetLabel": "Spending limit in USD (optional)",

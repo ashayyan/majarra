@@ -5,7 +5,7 @@ import { fillTemplate, formatUsd } from '../galaxy/model';
 import { formatCost, formatLatency } from '../chat/replyMeta';
 import { formatRate } from '../chat/speed';
 import { formatCount, markEstimate } from '../usage/format';
-import { isJobActive } from './api';
+import { isJobActive, type SiteWarningView } from './api';
 import type { JobProblem, JobState } from './useJob';
 
 /** A translated line with one bot- or person-written value in it, isolated in its own direction. */
@@ -317,12 +317,33 @@ function JobQuestion({ job, block, state }: { job: JobView; block: JobBlock; sta
   );
 }
 
+/** P12-D3: how long the start form waits after typing before it checks the goal's sites. */
+const SITE_WARNING_DELAY_MS = 400;
+
 function JobStartForm({ state, draft, onClose }: { state: JobState; draft: string; onClose: () => void }) {
   const t = useT();
   const id = useId();
   const [goal, setGoal] = useState(draft.slice(0, JOB_GOAL_MAX));
   const [budget, setBudget] = useState('');
   const [error, setError] = useState<'goal' | 'budget' | null>(null);
+  const [warnings, setWarnings] = useState<SiteWarningView[]>([]);
+  const lookUp = state.siteWarnings;
+
+  // P12-D3: a short pause after typing, then ask main which sites in the goal often stop bots.
+  useEffect(() => {
+    if (!lookUp) return;
+    let live = true;
+    const timer = setTimeout(() => {
+      void lookUp(goal).then((found) => {
+        if (live) setWarnings(found);
+      });
+    }, SITE_WARNING_DELAY_MS);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [goal, lookUp]);
+  const shownWarnings = goal.trim() === '' ? [] : warnings;
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -386,6 +407,15 @@ function JobStartForm({ state, draft, onClose }: { state: JobState; draft: strin
           {error === 'budget' ? t('jobBudgetInvalid') : t('jobBudgetHint')}
         </p>
       </div>
+      {shownWarnings.length > 0 && (
+        <ul className="job-site-warnings" aria-live="polite">
+          {shownWarnings.map((w) => (
+            <li key={w.host} className="field-hint">
+              {fillTemplate(t(w.reason === 'learned' ? 'jobSiteWarningLearned' : 'jobSiteWarningKnown'), { host: w.host })}
+            </li>
+          ))}
+        </ul>
+      )}
       {state.problem?.action === 'start' && (
         <p role="alert" className="job-problem">
           {t(problemKey(state.problem))}
