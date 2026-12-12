@@ -65,7 +65,8 @@ describe('deep links in Majarra’s window (P12-I5)', () => {
   it('opens a new chat with the linked bot and the draft, and sends nothing', async () => {
     const { bridge, invoke } = bridgeWith({ deepLink: { kind: 'new', botId: BOT, text: 'Find me three flights' } });
     renderApp(bridge);
-    expect(await screen.findByText(/New chat with/)).toBeInTheDocument();
+    // The whole app mounts first; a slow Windows runner can take more than the default second.
+    expect(await screen.findByText(/New chat with/, undefined, { timeout: 5000 })).toBeInTheDocument();
     const box = await screen.findByRole('textbox', { name: /message/i });
     await waitFor(() => expect(box).toHaveValue('Find me three flights'));
     expect(invoke).not.toHaveBeenCalledWith('thread.send', expect.anything());
@@ -88,7 +89,7 @@ describe('deep links in Majarra’s window (P12-I5)', () => {
     // The bot list is in once the bots show.
     expect((await screen.findAllByText(SAMPLE_BOTS[1]?.name ?? '')).length).toBeGreaterThan(0);
     act(() => mock.emitDeepLink({ kind: 'bot', botId: BOT }));
-    expect(await screen.findByText(/New chat with/)).toBeInTheDocument();
+    expect(await screen.findByText(/New chat with/, undefined, { timeout: 5000 })).toBeInTheDocument();
     act(() => mock.emitDeepLink({ kind: 'new', botId: '99999999-2222-4333-8444-555555555555', text: 'Hello' }));
     const box = await screen.findByRole('textbox', { name: /message/i });
     await waitFor(() => expect(box).toHaveValue('Hello'));

@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent
 import { useT, type MessageKey } from '../i18n';
 import { fillTemplate } from '../galaxy/model';
 import type { AllowScopeView } from './alwaysAllow';
+import type { PrivateDataKind } from './privateCheck';
 
 /** Risky action classes from PLAN.md §5; the PolicyEngine (P1-B6) decides which one a call is. */
 export type RiskClass = 'shell' | 'file_write' | 'password' | 'payment' | 'app_launch';
@@ -53,7 +54,18 @@ interface ApprovalCardProps {
   onAlwaysAllow?: (() => void) | undefined;
   /** P12-L2: Always allow was chosen but no rule could be saved (the list is full, or saving failed). */
   alwaysNotSaved?: boolean | undefined;
+  /** P12-L9: kinds of private data main found in this public post. */
+  privateData?: readonly PrivateDataKind[] | undefined;
 }
+
+const PRIVATE_COPY: Record<PrivateDataKind, MessageKey> = {
+  email: 'privateKindEmail',
+  phone: 'privateKindPhone',
+  card: 'privateKindCard',
+  iban: 'privateKindIban',
+  secret: 'privateKindSecret',
+  id_number: 'privateKindIdNumber',
+};
 
 const SCOPE_COPY: Record<AllowScopeView['kind'], MessageKey> = {
   command: 'alwaysAllowCommand',
@@ -83,11 +95,14 @@ export function ApprovalCard({
   alwaysScope = null,
   onAlwaysAllow,
   alwaysNotSaved = false,
+  privateData = [],
 }: ApprovalCardProps) {
   const t = useT();
   const titleId = useId();
   const commandId = useId();
   const alwaysId = useId();
+  const privateId = useId();
+  const warned = privateData.length > 0 && decision === null;
   const offered = alwaysScope !== null && onAlwaysAllow !== undefined;
   const denyRef = useRef<HTMLButtonElement>(null);
   const decidedRef = useRef(false);
@@ -201,6 +216,16 @@ export function ApprovalCard({
           {fillTemplate(t(SCOPE_COPY[alwaysScope.kind]), { tool: alwaysScope.tool, value: alwaysScope.value })}
         </p>
       )}
+      {warned && (
+        <div id={privateId} className="approval-private" role="note">
+          <p>{t('privateCheckTitle')}</p>
+          <ul>
+            {privateData.map((kind) => (
+              <li key={kind}>{t(PRIVATE_COPY[kind])}</li>
+            ))}
+          </ul>
+        </div>
+      )}
       <div className="approval-actions">
         <button
           ref={denyRef}
@@ -211,7 +236,13 @@ export function ApprovalCard({
         >
           {t('approvalDeny')}
         </button>
-        <button type="button" className="btn btn-primary" aria-disabled={locked || undefined} onClick={decide(onApprove)}>
+        <button
+          type="button"
+          className="btn btn-primary"
+          aria-disabled={locked || undefined}
+          aria-describedby={warned ? privateId : undefined}
+          onClick={decide(onApprove)}
+        >
           {t(offered ? 'approvalAllowOnce' : 'approvalApprove')}
         </button>
         {offered && (

@@ -394,6 +394,8 @@ export interface MockBridgeOptions {
   autoReview?: boolean;
   /** P12-L2: the scope approval.alwaysOffer answers for any approval (no checks). Default null. */
   alwaysOffer?: unknown;
+  /** P12-L9: the kinds approval.privateCheck answers for any approval (no checks). Default []. */
+  privateCheck?: unknown;
   /** P12-L2: the saved Always allow rules settings.listAllowRules starts with (no checks). */
   allowRules?: unknown[];
   /** When true, another app holds the saved chord, so the bar starts unregistered with an offer. */
@@ -1406,6 +1408,11 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         const p = payload as Record<string, unknown>;
         if (!hasKeys(payload, ['approvalId']) || typeof p.approvalId !== 'string') return badSecret(channel);
         return { ok: true, data: { scope: options.alwaysOffer ?? null } };
+      }
+      case 'approval.privateCheck': {
+        const p = payload as Record<string, unknown>;
+        if (!hasKeys(payload, ['approvalId']) || typeof p.approvalId !== 'string') return badSecret(channel);
+        return { ok: true, data: { kinds: options.privateCheck ?? [] } };
       }
       case 'settings.listAllowRules':
         if (!hasKeys(payload, [])) return badSecret(channel);

@@ -211,6 +211,7 @@ export {
 export { classifyConnectorTool, connectorTool, toolWords, type ConnectorKind } from './policy/connector-policy.js';
 export { EARLIER_YES_MS } from './policy/earlier-yes.js';
 export { allowScopeFor, ANY as ANY_TOOL_OR_BOT, askRuleMatches, sameScope, MemoryAllowRules, type AllowRuleStore } from './policy/always-allow.js';
+export { findPrivateData, isPublicPost, publicPostFindings } from './policy/public-check.js';
 export {
   AUTO_REVIEW_TIMEOUT_MS,
   buildAutoReviewRequest,

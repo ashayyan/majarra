@@ -279,6 +279,16 @@ describe('Always allow (P12-L2)', () => {
     await expect(handlers['settings.addAskRule']({ botId: null, scope })).resolves.toEqual({ rule: null });
   });
 
+  it('approval.privateCheck answers the kinds found in a public post (P12-L9)', async () => {
+    const privateCheck = vi.fn(() => ['email', 'phone']);
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', threads, orchestrator: stub({ privateCheck }) });
+    await expect(handlers['approval.privateCheck']({ approvalId: 'ap-1' })).resolves.toEqual({ kinds: ['email', 'phone'] });
+    expect(privateCheck).toHaveBeenCalledWith('ap-1');
+    await expect(createDefaultHandlers({ appVersion: '0.0.0' })['approval.privateCheck']({ approvalId: 'ap-1' })).rejects.toBeInstanceOf(
+      NotImplementedError,
+    );
+  });
+
   it('answers NOT_IMPLEMENTED without an orchestrator or a rule store', async () => {
     const handlers = createDefaultHandlers({ appVersion: '0.0.0' });
     await expect(handlers['approval.alwaysOffer']({ approvalId: 'ap-1' })).rejects.toBeInstanceOf(NotImplementedError);

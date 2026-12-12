@@ -40,6 +40,7 @@ function makeHandlers(): IpcHandlers {
     'settings.getAutoReview': vi.fn(async () => ({ enabled: false })),
     'settings.setAutoReview': vi.fn(async () => ({ enabled: false })),
     'approval.alwaysOffer': vi.fn(async () => ({ scope: null })),
+    'approval.privateCheck': vi.fn(async () => ({ kinds: [] })),
     'settings.listAllowRules': vi.fn(async () => ({ rules: [] })),
     'settings.removeAllowRule': vi.fn(async () => ({ removed: false })),
     'settings.addAskRule': vi.fn(async () => ({ rule: null })),

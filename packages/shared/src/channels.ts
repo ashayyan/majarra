@@ -18,6 +18,7 @@ export const IPC_CHANNEL_NAMES = Object.freeze([
   'settings.listAllowRules',
   'settings.removeAllowRule',
   'settings.addAskRule',
+  'approval.privateCheck',
   'settings.getLocale',
   'settings.setLocale',
   'settings.getOnboarding',

@@ -87,3 +87,19 @@
   font-weight: 600;
   color: var(--canopus);
 }
+
+/* P12-L9: a public post that looks like it holds private data says what was found. */
+.approval-private {
+  border-inline-start: 3px solid var(--ember);
+  padding-inline-start: var(--s-3);
+  color: var(--ember);
+}
+
+.approval-private p,
+.approval-private ul {
+  margin: 0;
+}
+
+.approval-private ul {
+  padding-inline-start: var(--s-4);
+}

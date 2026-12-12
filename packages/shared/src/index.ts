@@ -551,6 +551,7 @@ export {
   type AllowRulesResponse,
   type RemoveAllowRuleResponse,
 } from './always-allow.js';
+export { PRIVATE_DATA_KINDS, publicCheckRequestSchemas, type PrivateDataKind, type PrivateCheckResponse } from './public-check.js';
 export {
   DEEP_LINK_MAX,
   DEEP_LINK_SCHEME,

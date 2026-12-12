@@ -3,6 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import {
   parseEngineEvent,
   type AllowScope,
+  type PrivateDataKind,
   type ChatMode,
   type EngineErrorCode,
   type EngineEvent,
@@ -864,6 +865,11 @@ export class Orchestrator {
   /** P12-L2: the Always allow scope this approval's card may offer; null when none. */
   alwaysOffer(approvalId: string): AllowScope | null {
     return this.#policy.alwaysOffer(approvalId);
+  }
+
+  /** Kinds of private data found in this approval's public post (P12-L9). */
+  privateCheck(approvalId: string): PrivateDataKind[] {
+    return this.#policy.privateCheck(approvalId);
   }
 
   /**
