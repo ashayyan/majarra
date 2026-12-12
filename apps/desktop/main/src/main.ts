@@ -360,7 +360,7 @@ if (!app.requestSingleInstanceLock()) {
       },
     });
     // P11-B9: the bots reach that browser as tools on the same bridge, for sites no app covers.
-    const browserTools = new BrowserTools({ browser: () => browserHost.browser() });
+    const browserTools = new BrowserTools({ browser: () => browserHost.browser(), lastPage: () => browserHost.takeLastPage() });
     // P11-B10: control of the PC, off by default and per bot. On Windows the UIA driver (P4-B1)
     // clicks and types; elsewhere, and in the e2e build, every action says it is not ready.
     // P12-Q1: E2E builds hold chords in memory, pressed from the spec, never through the OS.
@@ -720,7 +720,8 @@ if (!app.requestSingleInstanceLock()) {
             const cancelledJobs = jobs.cancelAll();
             askBar.close();
             pcControl.killSwitch();
-            await browserHost.close();
+            // P12-C4: the kill switch forgets the page too, so nothing goes back to it.
+            await browserHost.close({ forget: true });
             const result = await orchestrator.stopAll();
             return { stopped: result.stopped + cancelledJobs };
           },

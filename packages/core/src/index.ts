@@ -464,6 +464,14 @@ export {
   type BrowserRefusal,
 } from './browser/bot-browser.js';
 export {
+  RESUME_FIELDS_MAX,
+  RESUME_TEXT_MAX,
+  keepableText,
+  resumableUrl,
+  type PageResume,
+  type PageResumeField,
+} from './browser/page-resume.js';
+export {
   closedApp,
   PC_COORD_MAX,
   PC_KEY_MAX,

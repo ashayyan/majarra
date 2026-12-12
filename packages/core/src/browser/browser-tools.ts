@@ -1,6 +1,7 @@
 import type { McpToolHints } from '../mcp/client/mcp-client.js';
 import type { BridgeCallContext } from '../mcp/mcp-bridge.js';
 import { BLANK, BrowserRefusedError, type BotBrowser } from './bot-browser.js';
+import type { PageResume } from './page-resume.js';
 
 /**
  * Majarra's own browser offered to the bots as tools on the MCP bridge (P11-B9), for sites no
@@ -26,6 +27,11 @@ export const BROWSER_ASK_MAX = 200;
 /** Where the bots' browser comes from (BrowserHost.browser in the app). */
 export interface BrowserToolsOptions {
   readonly browser: () => BotBrowser;
+  /**
+   * P12-C4: the page that was open when the browser last closed, handed over once (BrowserHost in
+   * the app). Absent: resume has nothing to go back to.
+   */
+  readonly lastPage?: () => PageResume | null;
 }
 
 interface ToolSpec {
@@ -69,6 +75,12 @@ const TOOLS: Readonly<Record<string, ToolSpec>> = {
     },
     hints: { readOnly: false, openWorld: true },
   },
+  resume: {
+    description:
+      "Majarra's browser: go back to the page that was open before the browser closed, with the plain fields you had typed filled in again. Password, card and code fields are never kept.",
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    hints: { readOnly: false, openWorld: true },
+  },
   ask_person: {
     description:
       "Majarra's browser: hand control to the person for one step only they may do (a sign-in, a password, a card, a check that they are human). Then call where until they hand back.",
@@ -101,9 +113,11 @@ export function untrustedPageText(url: string, text: string): string {
 
 export class BrowserTools {
   readonly #browser: () => BotBrowser;
+  readonly #lastPage: (() => PageResume | null) | undefined;
 
   constructor(options: BrowserToolsOptions) {
     this.#browser = options.browser;
+    this.#lastPage = options.lastPage;
   }
 
   /** The browser's tools as the bridge lists them. */
@@ -172,6 +186,13 @@ export class BrowserTools {
         if (target === null || text === null) return failed('Give target, a CSS selector, and text.');
         await browser.type(target, text);
         return ok(`Typed ${text.length} characters.`);
+      }
+      case 'resume': {
+        const page = this.#lastPage?.() ?? null;
+        if (page === null) return failed('There is no earlier page to go back to.');
+        const { filled, skipped } = await browser.restore(page);
+        const left = skipped > 0 ? ` ${skipped} could not be filled again and were left empty.` : '';
+        return ok(`Back on ${browser.url}. Filled ${filled} field${filled === 1 ? '' : 's'} again.${left}`);
       }
       case 'ask_person': {
         const step = stringArg(args, 'step', BROWSER_ASK_MAX);

@@ -1,5 +1,6 @@
 import { botAddressProblem } from './address-policy.js';
 import { guardedField, type FieldInfo, type GuardedField } from './field-guard.js';
+import { keepableText, resumableUrl, RESUME_FIELDS_MAX, type PageResume } from './page-resume.js';
 import { looksBlocked } from './site-warnings.js';
 
 /**
@@ -94,6 +95,8 @@ export class BotBrowser {
   readonly #onBlocked: ((url: string) => void) | undefined;
   #control: BrowserControl = 'bot';
   #step: string | null = null;
+  /** P12-C4: plain fields the bot typed into on the page open now, for going back after a pause. */
+  readonly #typed = new Map<string, string>();
 
   constructor(options: BotBrowserOptions) {
     this.#driver = options.driver;
@@ -120,6 +123,7 @@ export class BotBrowser {
     const problem = botAddressProblem(url);
     if (problem !== null) this.#refuse('open', { reason: 'address', detail: problem });
     this.#log({ kind: 'open', url: new URL(url).href });
+    this.#typed.clear();
     await this.#driver.open(url);
     this.#checkWhereWeLanded('open');
   }
@@ -127,7 +131,9 @@ export class BotBrowser {
   async click(target: string): Promise<void> {
     this.#ready('click');
     this.#log({ kind: 'click', target });
+    const before = this.#driver.url();
     await this.#driver.click(target);
+    if (this.#driver.url() !== before) this.#typed.clear();
     this.#checkWhereWeLanded('click');
   }
 
@@ -141,6 +147,50 @@ export class BotBrowser {
     this.#ready('type');
     this.#log({ kind: 'type', target, chars: text.length });
     await this.#driver.type(target, text);
+    this.#typed.delete(target);
+    if (keepableText(text) && this.#typed.size < RESUME_FIELDS_MAX) this.#typed.set(target, text);
+  }
+
+  /**
+   * P12-C4: where to go back to after a pause: the page open now and the plain fields the bot typed
+   * on it. Null with no page open.
+   */
+  snapshot(): PageResume | null {
+    let url: string;
+    try {
+      url = this.#driver.url();
+      if (url === BLANK || botAddressProblem(url) !== null) return null;
+      url = resumableUrl(url);
+    } catch {
+      return null;
+    }
+    return { url, fields: [...this.#typed].map(([target, text]) => ({ target, text })) };
+  }
+
+  /**
+   * Open the page again and type the kept fields back. Each field is checked again on the live page:
+   * one that is now a password, card or code field, or is gone, is left empty and counted.
+   */
+  async restore(state: PageResume): Promise<{ readonly filled: number; readonly skipped: number }> {
+    await this.open(state.url);
+    let filled = 0;
+    let skipped = 0;
+    for (const field of state.fields.slice(0, RESUME_FIELDS_MAX)) {
+      if (!keepableText(field.text)) {
+        skipped += 1;
+        continue;
+      }
+      try {
+        await this.type(field.target, field.text);
+        filled += 1;
+      } catch (error) {
+        if (!(error instanceof BrowserRefusedError)) throw error;
+        const reason = error.refusal.reason;
+        if (reason !== 'guarded-field' && reason !== 'unknown-field') throw error;
+        skipped += 1;
+      }
+    }
+    return { filled, skipped };
   }
 
   async read(): Promise<string> {
