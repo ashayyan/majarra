@@ -66,6 +66,7 @@ import {
   type BriefView,
   type BriefSettingsView,
   type NotificationSettingsView,
+  type BotSessionSiteView,
   type OnboardingState,
   type PendingApproval,
   type RoomSummary,
@@ -494,6 +495,8 @@ export interface MockBridgeOptions {
   brief?: { settings?: BriefSettingsView; today?: BriefView | null };
   /** P12-O3: what attach.pick answers. Default: the person closed the dialog. */
   attachPick?: { files: { id: string; name: string; cut?: true }[]; refused: { name: string; reason: string }[] };
+  /** Sites the bots' browser is signed in to (P12-M1). */
+  botSessions?: BotSessionSiteView[];
   /** Facts memory.list starts with (P2-B3). Default SAMPLE_MEMORY. */
   memory?: readonly MockMemoryFact[];
   /** Bots bot.list starts with (P2-B1). Default SAMPLE_BOTS. */
@@ -855,6 +858,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   };
   let botToBot = options.botToBot ?? true;
   let notifications: NotificationSettingsView = options.notifications ?? { jobs: true, followUps: true, offers: true, brief: true, quiet: null };
+  let botSessions: BotSessionSiteView[] = (options.botSessions ?? []).map((s) => ({ ...s }));
   // P12-H3: each room chat's owner, and its changes newest first.
   const roomOwners = new Map<string, string>();
   const roomOwnerLogs = new Map<string, { fromBotId: string | null; toBotId: string; at: string }[]>();
@@ -1841,6 +1845,22 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
       case 'attach.pick': {
         if (!hasKeys(payload, [])) return badSecret(channel);
         return { ok: true, data: options.attachPick ?? { files: [], refused: [] } };
+      }
+      case 'botSessions.list':
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        return { ok: true, data: { sites: botSessions.map((s) => ({ ...s })) } };
+      case 'botSessions.signOut': {
+        const p = (payload ?? {}) as { site?: unknown };
+        if (!hasKeys(payload, ['site']) || typeof p.site !== 'string' || !/^(?=.*\.)[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(p.site)) return badSecret(channel);
+        const gone = botSessions.find((s) => s.site === p.site);
+        botSessions = botSessions.filter((s) => s.site !== p.site);
+        return { ok: true, data: { removed: gone?.cookies ?? 0 } };
+      }
+      case 'botSessions.signOutAll': {
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        const removed = botSessions.reduce((n, s) => n + s.cookies, 0);
+        botSessions = [];
+        return { ok: true, data: { removed } };
       }
       case 'brief.now': {
         if (!hasKeys(payload, [])) return badSecret(channel);

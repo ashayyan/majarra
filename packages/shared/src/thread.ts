@@ -1,6 +1,7 @@
 import type { Bot, BotDeleteResponse, BotDraft, BotListResponse, ChatMode } from './bot.js';
 import type { BotPackExportResponse, BotPackImportResponse, BotPackPreview, BotTemplatesResponse } from './bot-pack.js';
 import type { Room, RoomDeleteResponse, RoomListResponse, RoomOwner } from './room.js';
+import type { BotSessionsListResponse, BotSessionsSignOutResponse } from './bot-sessions.js';
 import type { AuditExportResponse, AuditListResponse } from './audit.js';
 import type {
   ParseScheduleResponse,
@@ -183,6 +184,9 @@ export interface IpcResponses {
   'brief.set': BriefSetResponse;
   'brief.now': BriefNowResponse;
   'attach.pick': AttachPickResponse;
+  'botSessions.list': BotSessionsListResponse;
+  'botSessions.signOut': BotSessionsSignOutResponse;
+  'botSessions.signOutAll': BotSessionsSignOutResponse;
   'bot.list': BotListResponse;
   'bot.get': Bot | null;
   'bot.create': Bot;

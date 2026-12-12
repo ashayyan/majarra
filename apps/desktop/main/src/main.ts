@@ -98,6 +98,7 @@ import { createMemoryExportPicker } from './memory-import-dialog.js';
 import { createAttachmentPicker } from './attachment-dialog.js';
 import { createJobAlerter, type JobAlert } from './job-alerts.js';
 import { openNotificationSettings } from './notification-settings.js';
+import { createBotSessions } from './bot-sessions.js';
 import { createPhone, openPhoneSettings } from './phone.js';
 import { openFollowUpSeen, startFollowUps } from './follow-ups.js';
 import { calendarConnected, connectedOfferSources, openOfferSeen, startOffers } from './offers.js';
@@ -849,6 +850,7 @@ if (!app.requestSingleInstanceLock()) {
           allowRules,
           botToBot,
           notifications,
+          botSessions: createBotSessions(session.fromPartition(BOT_PARTITION)),
           skills: { store: skillStore, botExists: (botId) => store.bots.get(botId) !== null },
           // P1.5-Q1: a seeded slow paint path for the CI speed budget; E2E builds only.
           beforePaintReport: __MAJARRA_E2E__ ? createE2ePaintDelay(process.env, log) : undefined,

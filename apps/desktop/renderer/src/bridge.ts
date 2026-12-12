@@ -66,6 +66,9 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'brief.set',
   'brief.now',
   'attach.pick',
+  'botSessions.list',
+  'botSessions.signOut',
+  'botSessions.signOutAll',
   'bot.list',
   'bot.get',
   'bot.create',
@@ -148,6 +151,12 @@ export interface NotificationSettingsView {
   offers: boolean;
   brief: boolean;
   quiet: { from: string; to: string } | null;
+}
+
+/** A site the bots' browser is signed in to (P12-M1): its name and how many cookies it keeps. */
+export interface BotSessionSiteView {
+  site: string;
+  cookies: number;
 }
 
 export interface BriefSettingsView {
@@ -315,6 +324,9 @@ export interface BridgeRequests {
    * { name, reason }[] }; never a path.
    */
   'attach.pick': Record<string, never>;
+  'botSessions.list': Record<string, never>;
+  'botSessions.signOut': { site: string };
+  'botSessions.signOutAll': Record<string, never>;
   /** Live bots, oldest first (P2-B1). Resolves { bots: BotSummary[] }, checked with listBots. */
   'bot.list': Record<string, never>;
   /** One live bot, or null. */

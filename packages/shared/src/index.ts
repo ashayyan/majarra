@@ -128,6 +128,18 @@ export {
 } from './settings.js';
 
 export {
+  BOT_SESSIONS_MAX,
+  BOT_SITE_MAX,
+  botSessionRequestSchemas,
+  botSessionResponseSchemas,
+  botSessionSiteSchema,
+  botSiteSchema,
+  type BotSessionSite,
+  type BotSessionsListResponse,
+  type BotSessionsSignOutResponse,
+} from './bot-sessions.js';
+
+export {
   MAX_SECRET_VALUE_BYTES,
   SECRET_CHANNELS,
   SECRET_LABEL_PATTERN,

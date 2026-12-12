@@ -129,6 +129,7 @@ import type { OnboardingSettings } from './onboarding.js';
 import type { AutoReviewSettings, YesRulesSettings } from './yes-rules.js';
 import type { BotToBotSettings } from './bot-to-bot.js';
 import type { NotificationSettingsStore } from './notification-settings.js';
+import type { BotSessions } from './bot-sessions.js';
 
 export {
   BotRuleError,
@@ -196,6 +197,8 @@ export interface HandlerContext {
   botToBot?: BotToBotSettings;
   /** P12-F3: notification preferences. Without it, settings.*Notifications answer NOT_IMPLEMENTED. */
   notifications?: Pick<NotificationSettingsStore, 'get' | 'set'>;
+  /** Sign-ins the bots' browser keeps (P12-M1). Without it, botSessions.* answer NOT_IMPLEMENTED. */
+  botSessions?: BotSessions;
   /** Saved skills (P8-B3, P12-S3). Without it, skills.* answer NOT_IMPLEMENTED. */
   skills?: { store: SkillStore; botExists: (botId: string) => boolean };
   /**
@@ -1521,6 +1524,14 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   const setNotifications: IpcHandlers['settings.setNotifications'] = notificationSettings
     ? async (settings) => notificationSettings.set(settings)
     : notYet('settings.setNotifications');
+  const botSessionsCtx = ctx.botSessions;
+  const listBotSessions: IpcHandlers['botSessions.list'] = botSessionsCtx ? async () => botSessionsCtx.list() : notYet('botSessions.list');
+  const signOutBotSession: IpcHandlers['botSessions.signOut'] = botSessionsCtx
+    ? async ({ site }) => botSessionsCtx.signOut(site)
+    : notYet('botSessions.signOut');
+  const signOutAllBotSessions: IpcHandlers['botSessions.signOutAll'] = botSessionsCtx
+    ? async () => botSessionsCtx.signOutAll()
+    : notYet('botSessions.signOutAll');
   const skillsCtx = ctx.skills;
   // A bot that is gone reads as one with no skills of its own; saving for it is refused.
   const liveBot = (botId: string | null): string | null => (botId !== null && skillsCtx?.botExists(botId) === true ? botId : null);
@@ -1671,6 +1682,9 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       'settings.setBotToBot': setBotToBot,
       'settings.getNotifications': getNotifications,
       'settings.setNotifications': setNotifications,
+      'botSessions.list': listBotSessions,
+      'botSessions.signOut': signOutBotSession,
+      'botSessions.signOutAll': signOutAllBotSessions,
       'thread.list': notYet('thread.list'),
       'thread.create': notYet('thread.create'),
       'thread.get': notYet('thread.get'),
@@ -1780,6 +1794,9 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     'settings.setBotToBot': setBotToBot,
     'settings.getNotifications': getNotifications,
     'settings.setNotifications': setNotifications,
+    'botSessions.list': listBotSessions,
+    'botSessions.signOut': signOutBotSession,
+    'botSessions.signOutAll': signOutAllBotSessions,
     'thread.list': async () => threads.list(),
     'thread.create': async ({ title, botId, roomId, mode, model }) => roomCall(() => threads.create({ title, botId, roomId, mode, model })),
     // P1.5-F2: one bounded page when the renderer asks for one; the whole thread otherwise.
