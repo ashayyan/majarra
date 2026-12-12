@@ -384,8 +384,10 @@ export interface MockBridgeOptions {
   askBarAccelerator?: string;
   /** P12-L1: which actions need a yes at start (default: each bot's level; spend and passwords ask). */
   yesRules?: Partial<YesRulesView>;
-  /** P12-L1: false leaves settings.*YesRules out, like an older main. */
+  /** P12-L1: false leaves settings.*YesRules out, like an older main (and settings.*AutoReview). */
   yesRulesAvailable?: boolean;
+  /** P12-L3: whether the auto review starts on. Default off. */
+  autoReview?: boolean;
   /** When true, another app holds the saved chord, so the bar starts unregistered with an offer. */
   askBarTaken?: boolean;
   /** P12-F1: what askBar.item answers, as if the bar read it on opening. Default none. */
@@ -749,6 +751,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   let stops = 0;
   let locale: Locale = options.locale ?? 'ar';
   let onboarding: OnboardingState = { ...(options.onboarding ?? { done: true, step: 'meet' }) };
+  let autoReview = options.autoReview === true;
   let yesRules: YesRulesView = {
     send: 'bot_level',
     publish: 'bot_level',
@@ -1389,6 +1392,14 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         }
         yesRules = { ...(p as unknown as YesRulesView) };
         return { ok: true, data: { ...yesRules } };
+      }
+      case 'settings.getAutoReview':
+        return { ok: true, data: { enabled: autoReview } };
+      case 'settings.setAutoReview': {
+        const p = payload as Record<string, unknown> | null;
+        if (!hasKeys(payload, ['enabled']) || typeof p?.enabled !== 'boolean') return badSecret(channel);
+        autoReview = p.enabled;
+        return { ok: true, data: { enabled: autoReview } };
       }
       case 'settings.getOnboarding':
         return { ok: true, data: { ...onboarding } };
@@ -2320,7 +2331,13 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   return Object.freeze({
     channels:
       options.yesRulesAvailable === false
-        ? BRIDGE_CHANNELS.filter((c) => c !== 'settings.getYesRules' && c !== 'settings.setYesRules')
+        ? BRIDGE_CHANNELS.filter(
+            (c) =>
+              c !== 'settings.getYesRules' &&
+              c !== 'settings.setYesRules' &&
+              c !== 'settings.getAutoReview' &&
+              c !== 'settings.setAutoReview',
+          )
         : BRIDGE_CHANNELS,
     invoke: invoke as MajarraBridge['invoke'],
     onRunEvent(listener: (payload: unknown) => void) {

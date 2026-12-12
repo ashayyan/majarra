@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { DEFAULT_YES_RULES } from '@majarra/shared';
-import { openYesRulesSettings } from '../src/yes-rules.js';
+import { openAutoReviewSettings, openYesRulesSettings } from '../src/yes-rules.js';
 
 const dirs: string[] = [];
 function dataDir(): string {
@@ -41,5 +41,17 @@ describe('yes rules settings (P12-L1)', () => {
     const file = JSON.parse(readFileSync(path.join(dir, 'settings.json'), 'utf8')) as Record<string, unknown>;
     expect(file.locale).toBe('ar');
     expect((file.yesRules as Record<string, unknown>).delete).toBe('ask');
+  });
+});
+
+describe('auto review setting (P12-L3)', () => {
+  it('is off by default, saves, and reads anything but a stored true as off', () => {
+    const dir = dataDir();
+    expect(openAutoReviewSettings(dir).get()).toEqual({ enabled: false });
+    openAutoReviewSettings(dir).set({ enabled: true });
+    expect(openAutoReviewSettings(dir).get()).toEqual({ enabled: true });
+    expect(JSON.parse(readFileSync(path.join(dir, 'settings.json'), 'utf8')).yesRules).toBeUndefined();
+    writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({ autoReview: { enabled: 'yes' } }));
+    expect(openAutoReviewSettings(dir).get()).toEqual({ enabled: false });
   });
 });

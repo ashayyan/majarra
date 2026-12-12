@@ -94,3 +94,25 @@ describe('Which actions need a yes (P12-L1)', () => {
     expect(within(write).getByRole('radio', { name: ar.yesRulesNoAsk })).toBeChecked();
   });
 });
+
+describe('auto review toggle (P12-L3)', () => {
+  it('starts off, turns on, and says it can only make a step ask', async () => {
+    const { invoke, user } = setup();
+    const box = await screen.findByRole('checkbox', { name: en.autoReviewLabel });
+    expect(box).not.toBeChecked();
+    expect(box).toHaveAccessibleDescription(en.autoReviewHint);
+    await user.click(box);
+    await waitFor(() => expect(box).toBeChecked());
+    expect(invoke).toHaveBeenCalledWith('settings.setAutoReview', { enabled: true });
+  });
+
+  it('shows the saved state in Arabic, and is hidden when main has no such setting', async () => {
+    setup({ autoReview: true }, 'ar');
+    expect(await screen.findByRole('checkbox', { name: ar.autoReviewLabel })).toBeChecked();
+  });
+
+  it('is hidden on an older main', async () => {
+    setup({ yesRulesAvailable: false });
+    await waitFor(() => expect(screen.queryByRole('checkbox')).toBeNull());
+  });
+});

@@ -37,6 +37,8 @@ function makeHandlers(): IpcHandlers {
     'settings.getLocale': vi.fn(async () => ({ locale: 'ar' as const })),
     'settings.setLocale': vi.fn(async (p: { locale: 'ar' | 'en' }) => ({ locale: p.locale })),
     'settings.getYesRules': vi.fn(async () => DEFAULT_YES_RULES),
+    'settings.getAutoReview': vi.fn(async () => ({ enabled: false })),
+    'settings.setAutoReview': vi.fn(async () => ({ enabled: false })),
     'settings.setYesRules': vi.fn(async () => DEFAULT_YES_RULES),
     'settings.getOnboarding': vi.fn(async () => ({ done: false, step: 'meet' as const })),
     'settings.setOnboarding': vi.fn(async (p: { done: boolean; step: 'meet' | 'engine' | 'team' | 'message' }) => p),

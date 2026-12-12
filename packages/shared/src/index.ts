@@ -516,9 +516,12 @@ export {
   LOCKED_ACTION_CLASSES,
   YES_RULE_CHOICES,
   readYesRules,
+  autoReviewSettingSchema,
+  DEFAULT_AUTO_REVIEW,
   yesRulesRequestSchemas,
   yesRulesSchema,
   type ActionClass,
   type YesRuleChoice,
   type YesRules,
+  type AutoReviewSetting,
 } from './yes-rules.js';

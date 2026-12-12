@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { MajarraBridge, YesRuleChoice, YesRulesView } from '../bridge';
 import { useT, type MessageKey } from '../i18n';
 import { Skeleton } from '../states/Skeleton';
-import { EDITABLE_ACTIONS, getYesRules, setYesRules, type EditableAction } from './yesRules';
+import { EDITABLE_ACTIONS, getAutoReview, getYesRules, setAutoReview, setYesRules, type EditableAction } from './yesRules';
 
 /**
  * "Which actions need a yes" (P12-L1): for sending, posting in public, deleting and changing things
@@ -120,11 +120,71 @@ export function YesRulesSection({ bridge }: { bridge: MajarraBridge }) {
         <li>{t('yesRulesSpendLocked')}</li>
         <li>{t('yesRulesPasswordLocked')}</li>
       </ul>
+      <AutoReviewToggle bridge={bridge} />
       {failed && (
         <p className="connections-error" role="alert">
           {t('yesRulesSaveFailed')}
         </p>
       )}
     </section>
+  );
+}
+
+/**
+ * Auto review (P12-L3): a cheap model's second opinion before a step that would go ahead without
+ * asking. It can only make the step ask. Off by default; hidden when main has no such setting.
+ */
+function AutoReviewToggle({ bridge }: { bridge: MajarraBridge }) {
+  const t = useT();
+  const hintId = useId();
+  const [enabled, setEnabled] = useState<boolean | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const alive = useRef(true);
+
+  useEffect(() => {
+    alive.current = true;
+    void (async () => {
+      const result = await getAutoReview(bridge);
+      if (alive.current && result.ok) setEnabled(result.enabled);
+    })();
+    return () => {
+      alive.current = false;
+    };
+  }, [bridge]);
+
+  if (enabled === null) return null;
+  const toggle = async (next: boolean) => {
+    setBusy(true);
+    const result = await setAutoReview(bridge, next);
+    if (!alive.current) return;
+    setBusy(false);
+    if (result.ok) {
+      setFailed(false);
+      setEnabled(result.enabled);
+    } else setFailed(true);
+  };
+
+  return (
+    <div className="auto-review">
+      <label className="phone-check">
+        <input
+          type="checkbox"
+          checked={enabled}
+          disabled={busy}
+          aria-describedby={hintId}
+          onChange={(e) => void toggle(e.target.checked)}
+        />
+        <span>{t('autoReviewLabel')}</span>
+      </label>
+      <p id={hintId} className="field-hint">
+        {t('autoReviewHint')}
+      </p>
+      {failed && (
+        <p className="connections-error" role="alert">
+          {t('yesRulesSaveFailed')}
+        </p>
+      )}
+    </div>
   );
 }

@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { readYesRules, type YesRules } from '@majarra/shared';
+import { readYesRules, type AutoReviewSetting, type YesRules } from '@majarra/shared';
 import { SETTINGS_FILE_NAME, readSettingsFile, writeSettingsKey } from './locale.js';
 
 export interface YesRulesSettings {
@@ -9,6 +9,27 @@ export interface YesRulesSettings {
 }
 
 const SETTINGS_KEY = 'yesRules';
+const AUTO_REVIEW_KEY = 'autoReview';
+
+export interface AutoReviewSettings {
+  get(): AutoReviewSetting;
+  set(setting: AutoReviewSetting): AutoReviewSetting;
+}
+
+/** Auto review on or off (P12-L3), in settings.json. Anything but a stored true reads as off. */
+export function openAutoReviewSettings(dataDir: string): AutoReviewSettings {
+  const file = path.join(dataDir, SETTINGS_FILE_NAME);
+  const stored = readSettingsFile(file)?.[AUTO_REVIEW_KEY] as { enabled?: unknown } | undefined;
+  let enabled = typeof stored === 'object' && stored !== null && stored.enabled === true;
+  return {
+    get: () => ({ enabled }),
+    set(setting) {
+      enabled = setting.enabled === true;
+      writeSettingsKey(dataDir, file, AUTO_REVIEW_KEY, { enabled });
+      return { enabled };
+    },
+  };
+}
 
 /**
  * Which actions need a yes (P12-L1), in `dataDir/settings.json` next to the UI language. Read once

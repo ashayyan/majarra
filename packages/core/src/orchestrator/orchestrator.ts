@@ -112,6 +112,8 @@ export interface OrchestratorOptions {
   connectorHints?: PolicyEngineOptions['connectorHints'];
   /** P12-L1: the person's rules for which actions need a yes, read at every review. */
   yesRules?: PolicyEngineOptions['yesRules'];
+  /** The auto review's model while the setting is on (P12-L3). */
+  autoReview?: PolicyEngineOptions['autoReview'];
   /**
    * The role/system text for a thread (P1.5-B4) that has no bot, or whose bot has no role
    * prompt. Asked once per thread, like threadConfigFor. Undefined sends none.
@@ -400,6 +402,7 @@ export class Orchestrator {
       ...(options.approvalTimeoutMs !== undefined && { timeoutMs: options.approvalTimeoutMs }),
       ...(options.connectorHints !== undefined && { connectorHints: options.connectorHints }),
       ...(options.yesRules !== undefined && { yesRules: options.yesRules }),
+      ...(options.autoReview !== undefined && { autoReview: options.autoReview }),
     });
   }
 
@@ -560,7 +563,13 @@ export class Orchestrator {
       tainted = true;
     }
     // P12-L5: a yes is remembered per thread, so a later run of the same job is not asked twice.
-    this.#policy.beginRun(runId, { level, tainted, workspaceDirs: this.#workspaceDirs, job: threadId });
+    this.#policy.beginRun(runId, {
+      level,
+      tainted,
+      workspaceDirs: this.#workspaceDirs,
+      job: threadId,
+      request: input.text,
+    });
     const frame: FrameHook = { flush: () => undefined };
     // Background jobs hold off while this reply is in flight (P1.5-B6).
     const releaseForeground = this.#background?.foreground();

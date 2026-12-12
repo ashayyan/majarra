@@ -209,6 +209,16 @@ export {
   type PolicyRisk,
 } from './policy/approval-policy.js';
 export { classifyConnectorTool, connectorTool, toolWords, type ConnectorKind } from './policy/connector-policy.js';
+export { EARLIER_YES_MS } from './policy/earlier-yes.js';
+export {
+  AUTO_REVIEW_TIMEOUT_MS,
+  buildAutoReviewRequest,
+  parseAutoReview,
+  runAutoReview,
+  type AutoReviewAnswer,
+  type AutoReviewModel,
+  type AutoReviewStep,
+} from './policy/auto-review.js';
 export {
   CATALOGUE_CATEGORIES,
   CatalogueError,

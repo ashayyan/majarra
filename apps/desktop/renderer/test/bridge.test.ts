@@ -87,6 +87,8 @@ describe('mock bridge', () => {
       'approval.decide',
       'settings.getYesRules',
       'settings.setYesRules',
+      'settings.getAutoReview',
+      'settings.setAutoReview',
       'settings.getLocale',
       'settings.setLocale',
       'settings.getOnboarding',
