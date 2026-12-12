@@ -23,7 +23,7 @@ type View =
   | { kind: 'edit'; isNew: boolean; name: string; description: string; body: string; recorded?: true }
   | { kind: 'confirm'; name: string };
 
-const PROBLEM_TEXT: Readonly<Record<SkillProblem, MessageKey>> = {
+export const PROBLEM_TEXT: Readonly<Record<SkillProblem, MessageKey>> = {
   name: 'skillProblemName',
   description: 'skillProblemDescription',
   steps: 'skillProblemSteps',

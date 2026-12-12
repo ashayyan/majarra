@@ -18,6 +18,7 @@ import {
   SpendingCapReachedError,
   MemoryNotFoundError,
   readMemoryExport,
+  type ClaudeCodeReading,
   SecretStoreError,
   ThreadBusyError,
   ThreadForkError,
@@ -273,6 +274,13 @@ export interface HandlerContext {
    * NOT_IMPLEMENTED.
    */
   pickMemoryExport?: () => Promise<{ readonly name: string; readonly text: string; readonly tooLarge?: true } | null>;
+  /**
+   * P8-B7: main's own folder dialog for a Claude Code folder, read by core's readClaudeCodeFolder
+   * (only CLAUDE.md files and skills, by exact path). Answers the folder's own name and what was
+   * found, or null when the person closed the dialog. Without it memory.claudeCodePick answers
+   * NOT_IMPLEMENTED.
+   */
+  pickClaudeCodeFolder?: () => Promise<{ readonly folder: string; readonly reading: ClaudeCodeReading } | null>;
   /**
    * P12-O3: files to attach to a message. `pick` opens main's own dialog and keeps the files'
    * text; `read` hands that text back as outside text for the message that carries it (throwing
@@ -579,12 +587,24 @@ function safeUsageDay(d: UsageDay): UsageDay[] {
  * Memory facts (P2-B3). The renderer only adds user-entered facts; an edit supersedes. An unknown
  * fact or bot is NOT_FOUND. Each fact is rebuilt field by field and checked; a bad one is dropped.
  */
+type MemoryChannelName =
+  | 'memory.list'
+  | 'memory.add'
+  | 'memory.update'
+  | 'memory.forget'
+  | 'memory.importPick'
+  | 'memory.importApply'
+  | 'memory.claudeCodePick'
+  | 'memory.claudeCodeApply';
+
 function memoryHandlers(
   memory: HandlerContext['memory'],
   notYet: (channel: string) => () => Promise<never>,
   pickExport: HandlerContext['pickMemoryExport'],
   audit: AuditForIpc | undefined,
-): Pick<IpcHandlers, 'memory.list' | 'memory.add' | 'memory.update' | 'memory.forget' | 'memory.importPick' | 'memory.importApply'> {
+  pickClaudeCode: HandlerContext['pickClaudeCodeFolder'],
+  skills: HandlerContext['skills'],
+): Pick<IpcHandlers, MemoryChannelName> {
   if (!memory) {
     return {
       'memory.list': notYet('memory.list'),
@@ -593,6 +613,8 @@ function memoryHandlers(
       'memory.forget': notYet('memory.forget'),
       'memory.importPick': notYet('memory.importPick'),
       'memory.importApply': notYet('memory.importApply'),
+      'memory.claudeCodePick': notYet('memory.claudeCodePick'),
+      'memory.claudeCodeApply': notYet('memory.claudeCodeApply'),
     };
   }
   // P12-M2: the newest few previews, kept in main by id, so the renderer only ever names which
@@ -645,6 +667,105 @@ function memoryHandlers(
       // The count only: what the facts say stays out of the log.
       if (added > 0) audit?.record({ kind: 'bot_change', summary: `memory: imported ${added} facts`, ...(input.scope === 'bot' && { botId: input.botId }) });
       return { added };
+    },
+    ...claudeCodeImportHandlers(memory, notYet, pickClaudeCode, skills, audit),
+  };
+}
+
+/**
+ * P8-B7: CLAUDE.md facts and skills from a Claude Code folder. As with P12-M2, the preview stays in
+ * main and the renderer only names which candidates to keep. Facts are kept like any fact the
+ * person added; a skill is kept with `origin: imported`, only its name, description and steps
+ * (its permissions, model and hooks were dropped when read, S1), so it never gets more access
+ * than a skill the person wrote. A skill core marked as not keepable (a key in it, no steps) is
+ * refused here too, whatever the renderer asks.
+ */
+function claudeCodeImportHandlers(
+  memory: NonNullable<HandlerContext['memory']>,
+  notYet: (channel: string) => () => Promise<never>,
+  pick: HandlerContext['pickClaudeCodeFolder'],
+  skills: HandlerContext['skills'],
+  audit: AuditForIpc | undefined,
+): Pick<IpcHandlers, 'memory.claudeCodePick' | 'memory.claudeCodeApply'> {
+  const previews = new Map<string, ClaudeCodeReading>();
+  const PREVIEWS_KEPT = 3;
+  return {
+    'memory.claudeCodePick': pick
+      ? async () => {
+          const picked = await pick();
+          if (!picked) return { preview: null };
+          const { reading } = picked;
+          const id = randomUUID();
+          previews.set(id, reading);
+          while (previews.size > PREVIEWS_KEPT) previews.delete(previews.keys().next().value as string);
+          return {
+            preview: {
+              id,
+              folder: picked.folder.slice(0, 255),
+              files: reading.files.map((f) => f.slice(0, 300)),
+              facts: [...reading.facts.items],
+              instructions: reading.facts.instructions,
+              tooLong: reading.facts.tooLong,
+              more: reading.facts.more,
+              links: reading.links,
+              skills: reading.skills.map((sk) => ({
+                name: sk.name,
+                description: sk.description,
+                body: sk.body,
+                dropped: sk.dropped.slice(0, 50).map((k) => k.slice(0, 64)),
+                otherFiles: sk.otherFiles,
+                problem: sk.problem,
+              })),
+              skipped: reading.skipped,
+              moreSkills: reading.moreSkills,
+            },
+          };
+        }
+      : notYet('memory.claudeCodePick'),
+    'memory.claudeCodeApply': async (input) => {
+      const reading = previews.get(input.previewId);
+      if (!reading) throw new NotFoundError();
+      const botId = input.scope === 'bot' ? input.botId : null;
+      const skillPicks = [...new Set(input.skills)].filter((i) => reading.skills[i] !== undefined);
+      if (skillPicks.length > 0 && !skills) throw new NotImplementedError('memory.claudeCodeApply');
+      // An unknown bot keeps nothing at all.
+      if (botId !== null && skills && !skills.botExists(botId)) throw new NotFoundError();
+      const ref = botId !== null ? { scope: 'bot' as const, botId } : { scope: 'user' as const };
+      let facts = 0;
+      for (const i of new Set(input.facts)) {
+        const text = reading.facts.items[i];
+        if (text === undefined) continue;
+        memoryCall(() => memory.add({ ...ref, text }));
+        facts += 1;
+      }
+      let kept = 0;
+      const dropped = new Set<string>();
+      const refused: { name: string; problem: SkillError['code'] }[] = [];
+      for (const i of skillPicks) {
+        const sk = reading.skills[i];
+        if (!sk || !skills) continue;
+        if (sk.problem !== null) {
+          refused.push({ name: sk.name, problem: sk.problem });
+          continue;
+        }
+        try {
+          skills.store.save({ name: sk.name, description: sk.description, body: sk.body, botId, origin: 'imported' });
+          kept += 1;
+          for (const k of sk.dropped) dropped.add(k);
+        } catch (error) {
+          if (error instanceof SkillError) refused.push({ name: sk.name, problem: error.code });
+          else throw error;
+        }
+      }
+      previews.delete(input.previewId);
+      // Counts and key names only: what the facts and steps say stays out of the log.
+      const who = botId !== null ? { botId } : {};
+      if (facts > 0) audit?.record({ kind: 'bot_change', summary: `memory: imported ${facts} facts from Claude Code`, ...who });
+      if (kept > 0) {
+        const keys = dropped.size > 0 ? `; dropped keys: ${[...dropped].slice(0, 20).join(', ')}` : '';
+        audit?.record({ kind: 'bot_change', summary: `skills: imported ${kept} from Claude Code${keys}`, ...who });
+      }
+      return { facts, skills: kept, refused };
     },
   };
 }
@@ -1939,7 +2060,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
 
   const secret = secretHandlers(ctx.secrets, ctx.audit, notYet);
   const usage = usageHandlers(ctx.usage, notYet);
-  const memory = memoryHandlers(ctx.memory, notYet, ctx.pickMemoryExport, ctx.audit);
+  const memory = memoryHandlers(ctx.memory, notYet, ctx.pickMemoryExport, ctx.audit, ctx.pickClaudeCodeFolder, ctx.skills);
   // P12-G1: offers are read and closed only; taking one puts a draft in the renderer, nothing runs here.
   const offers: Pick<IpcHandlers, 'offers.list' | 'offers.close'> = {
     'offers.list': async () => ({

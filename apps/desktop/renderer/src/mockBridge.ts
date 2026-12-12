@@ -552,6 +552,11 @@ export interface MockBridgeOptions {
    * Default: a small ChatGPT-style list.
    */
   memoryExport?: { origin: 'chatgpt' | 'gemini' | 'file'; lines: readonly string[] } | null;
+  /**
+   * P8-B7: what memory.claudeCodePick answers, as if the person picked a Claude Code folder (main's
+   * reading: orders left out, keys dropped). null: the dialog was closed. Default SAMPLE_CLAUDE_CODE.
+   */
+  claudeCodeFolder?: MockClaudeCodeFolder | null;
   /** P12-G1: open offers for what is coming. None unless given (the dev page passes SAMPLE_OFFERS with ?offers=on). */
   offers?: readonly OfferView[];
   /** P12-G4: the morning brief: its settings (default off at 08:00) and today's brief (default none). */
@@ -661,6 +666,44 @@ export const SAMPLE_MEMORY_EXPORT = Object.freeze({
   origin: 'chatgpt' as const,
   lines: Object.freeze(['Lives in Riyadh', 'Works on marketing at a nonprofit', 'Always answer in English', 'Prefers short summaries']),
 });
+
+/** P8-B7: a Claude Code folder as main reads it, minus the id. */
+export interface MockClaudeCodeFolder {
+  folder: string;
+  files: string[];
+  facts: string[];
+  instructions: number;
+  tooLong: number;
+  more: number;
+  links: number;
+  skills: { name: string; description: string; body: string; dropped: string[]; otherFiles: number; problem: string | null }[];
+  skipped: number;
+  moreSkills: number;
+}
+
+/** P8-B7: the dev page's pretend project folder: two facts, two skills (one with a key, refused). */
+export const SAMPLE_CLAUDE_CODE: MockClaudeCodeFolder = Object.freeze({
+  folder: 'my-app',
+  files: ['CLAUDE.md', '.claude/skills/deploy-preview/SKILL.md', '.claude/skills/call-api/SKILL.md'],
+  facts: ['This project is a pnpm monorepo with an Electron app.', 'The team ships on Thursdays.'],
+  instructions: 4,
+  tooLong: 0,
+  more: 0,
+  links: 1,
+  skills: [
+    {
+      name: 'deploy-preview',
+      description: 'Build and deploy a preview of the site.',
+      body: '1. Run the build.\n2. Upload the folder.',
+      dropped: ['allowed-tools', 'hooks'],
+      otherFiles: 1,
+      problem: null,
+    },
+    { name: 'call-api', description: 'Call the billing API.', body: 'Use the key in the steps.', dropped: [], otherFiles: 0, problem: 'secret' },
+  ],
+  skipped: 0,
+  moreSkills: 0,
+}) as MockClaudeCodeFolder;
 
 export const SAMPLE_MEMORY: readonly MockMemoryFact[] = Object.freeze([
   {
@@ -1011,7 +1054,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   let autoReview = options.autoReview === true;
   let allowRules: unknown[] = [...(options.allowRules ?? [])];
   // P8-B3: saved skills, kept in memory for the mock.
-  type MockSkill = { name: string; description: string; body: string; botId: string | null; version: number; uses: number; origin: 'user'; lastUsed: null };
+  type MockSkill = { name: string; description: string; body: string; botId: string | null; version: number; uses: number; origin: 'user' | 'imported'; lastUsed: null };
   let skills: MockSkill[] = [];
   const skillSummary = (k: MockSkill) => ({
     name: k.name,
@@ -1271,6 +1314,8 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   };
   /** P12-M2: open import previews, by id, as main keeps them. */
   const memoryImports = new Map<string, string[]>();
+  /** P8-B7: open Claude Code previews, by id. */
+  const claudeCodeImports = new Map<string, MockClaudeCodeFolder>();
   let offers: OfferView[] = [...(options.offers ?? [])];
   let recordingOn = false;
   const recordedDraft = options.recordedDraft === undefined ? SAMPLE_RECORDED_DRAFT : options.recordedDraft;
@@ -2147,6 +2192,49 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         const id = crypto.randomUUID();
         memoryImports.set(id, items);
         return { ok: true, data: { preview: { id, origin: file.origin, items, instructions, tooLong: 0, more: 0 } } };
+      }
+      case 'memory.claudeCodePick': {
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        const folder = options.claudeCodeFolder === undefined ? SAMPLE_CLAUDE_CODE : options.claudeCodeFolder;
+        if (folder === null) return { ok: true, data: { preview: null } };
+        const id = crypto.randomUUID();
+        claudeCodeImports.set(id, folder);
+        return { ok: true, data: { preview: { id, ...folder } } };
+      }
+      case 'memory.claudeCodeApply': {
+        const p = (payload ?? {}) as { previewId?: unknown; facts?: unknown; skills?: unknown };
+        const scope = memoryScope(payload, ['previewId', 'facts', 'skills']);
+        const picks = (v: unknown, max: number) => Array.isArray(v) && v.every((n) => Number.isInteger(n) && (n as number) >= 0 && (n as number) < max);
+        if (!scope || typeof p.previewId !== 'string' || !picks(p.facts, MEMORY_IMPORT_MAX) || !picks(p.skills, 50)) return badSecret(channel);
+        const factPicks = p.facts as number[];
+        const skillPicks = p.skills as number[];
+        if (factPicks.length + skillPicks.length === 0) return badSecret(channel);
+        const folder = claudeCodeImports.get(p.previewId);
+        if (!folder) return notFound;
+        if (scope.botId !== null && !bots.some((b) => b.id === scope.botId)) return notFound;
+        let facts = 0;
+        for (const i of new Set(factPicks)) {
+          const text = folder.facts[i];
+          if (text === undefined) continue;
+          newFact(scope, text);
+          facts += 1;
+        }
+        let kept = 0;
+        const refused: { name: string; problem: string }[] = [];
+        for (const i of new Set(skillPicks)) {
+          const sk = folder.skills[i];
+          if (!sk) continue;
+          if (sk.problem !== null) {
+            refused.push({ name: sk.name, problem: sk.problem });
+            continue;
+          }
+          const before = skills.find((k) => k.name === sk.name && k.botId === scope.botId);
+          const skill: MockSkill = { name: sk.name, description: sk.description, body: sk.body, botId: scope.botId, version: (before?.version ?? 0) + 1, uses: before?.uses ?? 0, origin: 'imported', lastUsed: null };
+          skills = [...skills.filter((k) => k !== before), skill].sort((a, b) => a.name.localeCompare(b.name));
+          kept += 1;
+        }
+        claudeCodeImports.delete(p.previewId);
+        return { ok: true, data: { facts, skills: kept, refused } };
       }
       case 'offers.list': {
         if (!hasKeys(payload, [])) return badSecret(channel);

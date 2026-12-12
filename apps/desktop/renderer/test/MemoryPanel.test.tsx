@@ -297,3 +297,52 @@ describe('P12-M2 memory panel: import from another assistant', () => {
     expect(within(dialog).getByRole('button', { name: 'Import from another assistant' })).toBeInTheDocument();
   });
 });
+
+describe('P8-B7 memory panel: import from Claude Code', () => {
+  it('shows facts and skills with what was left out, and keeps only what is ticked', async () => {
+    const { user, dialog, invoke } = await openPanel();
+    await user.click(within(dialog).getByRole('button', { name: 'Import from Claude Code' }));
+    const found = await within(dialog).findByRole('region', { name: 'From my-app: 2 facts and 2 skills' });
+    expect(within(found).getByText('I left out 4 lines that read like instructions to an assistant. An import never adds rules.')).toBeInTheDocument();
+    expect(within(found).getByText('@ links to other files, not followed: 1.')).toBeInTheDocument();
+    // Every fact and every keepable skill starts ticked; one with a key cannot be ticked.
+    const deploy = within(found).getByRole('checkbox', { name: /deploy-preview/ });
+    const keyed = within(found).getByRole('checkbox', { name: /call-api/ });
+    expect(deploy).toBeChecked();
+    expect(keyed).not.toBeChecked();
+    expect(keyed).toBeDisabled();
+    expect(within(found).getByText("A skill can't hold a key, token, card or bank number. Keep those in the vault.")).toBeInTheDocument();
+    expect(within(found).getByText('allowed-tools, hooks')).toBeInTheDocument();
+    expect(within(found).getByText('Skills you keep are shared with every bot.')).toBeInTheDocument();
+    await user.click(within(found).getByRole('checkbox', { name: 'The team ships on Thursdays.' }));
+    await user.click(within(found).getByRole('button', { name: 'Keep 2' }));
+    expect(await within(dialog).findByText('Added 1 facts and 1 skills from Claude Code.')).toBeInTheDocument();
+    const apply = invoke.mock.calls.find(([channel]) => channel === 'memory.claudeCodeApply');
+    expect(apply?.[1]).toMatchObject({ scope: 'user', facts: [0], skills: [0] });
+    // Only places, never the text.
+    expect(JSON.stringify(apply?.[1])).not.toContain('monorepo');
+    const texts = facts(dialog).map((li) => li.querySelector('.fact-text')?.textContent);
+    expect(texts).toContain('This project is a pnpm monorepo with an Electron app.');
+    expect(texts).not.toContain('The team ships on Thursdays.');
+    expect(await within(dialog).findByText('deploy-preview')).toBeInTheDocument();
+  });
+
+  it('Cancel keeps nothing', async () => {
+    const { user, dialog, invoke } = await openPanel();
+    await user.click(within(dialog).getByRole('button', { name: 'Import from Claude Code' }));
+    await within(dialog).findByRole('region', { name: /From my-app/ });
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(within(dialog).queryByRole('region', { name: /From my-app/ })).toBeNull();
+    expect(invoke.mock.calls.some(([channel]) => channel === 'memory.claudeCodeApply')).toBe(false);
+  });
+
+  it('an empty folder says what to pick', async () => {
+    const none = await openPanel({
+      claudeCodeFolder: { folder: 'x', files: [], facts: [], instructions: 0, tooLong: 0, more: 0, links: 0, skills: [], skipped: 0, moreSkills: 0 },
+    });
+    await none.user.click(within(none.dialog).getByRole('button', { name: 'Import from Claude Code' }));
+    expect(
+      await within(none.dialog).findByText('I found no CLAUDE.md or skills in that folder. Pick a project folder, your .claude folder or a skills folder.'),
+    ).toBeInTheDocument();
+  });
+});

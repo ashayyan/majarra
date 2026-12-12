@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { IPC_CHANNEL_NAMES } from '../src/channels.js';
 import { parseIpcRequest } from '../src/ipc.js';
-import { MEMORY_CHANNELS, MEMORY_IMPORT_MAX, MEMORY_TEXT_MAX, memoryFactSchema, memoryResponseSchemas } from '../src/memory.js';
+import { CLAUDE_CODE_SKILLS_MAX, MEMORY_CHANNELS, MEMORY_IMPORT_MAX, MEMORY_TEXT_MAX, memoryFactSchema, memoryResponseSchemas } from '../src/memory.js';
 
 /** P2-B3: memory over IPC. Requests are strict; scope and botId must agree. */
 const ID = '6f1c2a4e-8b3d-4c5e-9f7a-1b2c3d4e5f60';
@@ -23,6 +23,8 @@ describe('memory.* channels (P2-B3)', () => {
   it('are allowlisted', () => {
     expect([...MEMORY_CHANNELS].sort()).toEqual([
       'memory.add',
+      'memory.claudeCodeApply',
+      'memory.claudeCodePick',
       'memory.forget',
       'memory.importApply',
       'memory.importPick',
@@ -118,5 +120,51 @@ describe('memory import over IPC (P12-M2)', () => {
     expect(memoryResponseSchemas['memory.importPick'].safeParse({ preview: { ...preview, path: '/x' } }).success).toBe(false);
     expect(memoryResponseSchemas['memory.importApply'].safeParse({ added: 2 }).success).toBe(true);
     expect(memoryResponseSchemas['memory.importApply'].safeParse({ added: -1 }).success).toBe(false);
+  });
+});
+
+describe('Claude Code import over IPC (P8-B7)', () => {
+  const skill = { name: 'deploy', description: 'Deploy it.', body: 'Run the build.', dropped: ['allowed-tools'], otherFiles: 1, problem: null };
+  const preview = {
+    id: ID,
+    folder: 'my-app',
+    files: ['CLAUDE.md', '.claude/skills/deploy/SKILL.md'],
+    facts: ['Uses pnpm'],
+    instructions: 2,
+    tooLong: 0,
+    more: 0,
+    links: 1,
+    skills: [skill],
+    skipped: 0,
+    moreSkills: 0,
+  };
+
+  it('memory.claudeCodePick takes nothing: main opens its own folder dialog', () => {
+    expect(ok('memory.claudeCodePick', {})).toBe(true);
+    expect(ok('memory.claudeCodePick', { path: '/home/me/.claude' })).toBe(false);
+  });
+
+  it('memory.claudeCodeApply names a preview and which facts and skills, never their text', () => {
+    expect(ok('memory.claudeCodeApply', { scope: 'user', previewId: ID, facts: [0], skills: [0, 3] })).toBe(true);
+    expect(ok('memory.claudeCodeApply', { scope: 'bot', botId: 'bot-a', previewId: ID, facts: [], skills: [1] })).toBe(true);
+    expect(ok('memory.claudeCodeApply', { scope: 'user', previewId: ID, facts: [], skills: [] })).toBe(false);
+    expect(ok('memory.claudeCodeApply', { scope: 'user', previewId: ID, facts: [0], skills: [CLAUDE_CODE_SKILLS_MAX] })).toBe(false);
+    expect(ok('memory.claudeCodeApply', { scope: 'user', previewId: ID, facts: [MEMORY_IMPORT_MAX], skills: [] })).toBe(false);
+    expect(ok('memory.claudeCodeApply', { scope: 'user', previewId: ID, facts: [0], skills: [], body: 'x' })).toBe(false);
+    expect(ok('memory.claudeCodeApply', { scope: 'bot', previewId: ID, facts: [0], skills: [] })).toBe(false);
+  });
+
+  it('Claude Code import responses are strict', () => {
+    const pick = memoryResponseSchemas['memory.claudeCodePick'];
+    expect(pick.safeParse({ preview }).success).toBe(true);
+    expect(pick.safeParse({ preview: null }).success).toBe(true);
+    expect(pick.safeParse({ preview: { ...preview, path: '/home/me' } }).success).toBe(false);
+    expect(pick.safeParse({ preview: { ...preview, skills: [{ ...skill, problem: 'secret' }] } }).success).toBe(true);
+    expect(pick.safeParse({ preview: { ...preview, skills: [{ ...skill, name: 'Bad Name' }] } }).success).toBe(false);
+    expect(pick.safeParse({ preview: { ...preview, skills: [{ ...skill, allowedTools: ['Bash'] }] } }).success).toBe(false);
+    const apply = memoryResponseSchemas['memory.claudeCodeApply'];
+    expect(apply.safeParse({ facts: 1, skills: 1, refused: [] }).success).toBe(true);
+    expect(apply.safeParse({ facts: 0, skills: 0, refused: [{ name: 'deploy', problem: 'too_many' }] }).success).toBe(true);
+    expect(apply.safeParse({ facts: -1, skills: 0, refused: [] }).success).toBe(false);
   });
 });

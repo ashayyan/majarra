@@ -70,6 +70,8 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'memory.forget',
   'memory.importPick',
   'memory.importApply',
+  'memory.claudeCodePick',
+  'memory.claudeCodeApply',
   'offers.list',
   'offers.close',
   'brief.get',
@@ -190,6 +192,8 @@ export const MAX_SECRET_VALUE_BYTES = 8192;
 export const MEMORY_TEXT_MAX = 500;
 /** P12-M2: most candidates one import shows (shared MEMORY_IMPORT_MAX). */
 export const MEMORY_IMPORT_MAX = 300;
+/** P8-B7: most skills one Claude Code import shows (shared CLAUDE_CODE_SKILLS_MAX). */
+export const CLAUDE_CODE_SKILLS_MAX = 50;
 
 /** Same shape as memoryFactSchema in @majarra/shared (P2-B3). */
 /** P12-G4: the morning brief. Titles are the person's own calendar and mail: data. */
@@ -472,6 +476,9 @@ export interface BridgeRequests {
   // P12-M2: main opens its own file dialog; nothing is kept until importApply.
   'memory.importPick': Record<string, never>;
   'memory.importApply': ({ scope: 'user' } | { scope: 'bot'; botId: string }) & { previewId: string; picks: number[] };
+  // P8-B7: main opens its own folder dialog; nothing is kept until claudeCodeApply.
+  'memory.claudeCodePick': Record<string, never>;
+  'memory.claudeCodeApply': ({ scope: 'user' } | { scope: 'bot'; botId: string }) & { previewId: string; facts: number[]; skills: number[] };
   /** P12-G1: what is coming that Majarra offers to take. Resolves { offers: OfferView[] }. */
   'offers.list': Record<string, never>;
   /** Taken or set aside; never offered again. Resolves { closed }. */

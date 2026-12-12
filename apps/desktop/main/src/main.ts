@@ -72,6 +72,7 @@ import {
   withApiPluginTools,
   ApiPluginTools,
   SkillStore,
+  readClaudeCodeFolder,
   SkillTools,
   withSkillTools,
   DocumentTools,
@@ -117,6 +118,7 @@ import { AskBar, askBarBounds, askBarTitle, openAskBarSettings, sendAskBarDraft,
 import { DeepLinkInbox, findDeepLink } from './deep-links.js';
 import { createAuditSaver } from './audit-export.js';
 import { createMemoryExportPicker } from './memory-import-dialog.js';
+import { createClaudeCodeFolderPicker } from './claude-code-import-dialog.js';
 import { createAttachmentPicker } from './attachment-dialog.js';
 import { createJobAlerter, type JobAlert } from './job-alerts.js';
 import { inQuietHours, openNotificationSettings } from './notification-settings.js';
@@ -1232,6 +1234,16 @@ if (!app.requestSingleInstanceLock()) {
             readFile: (filePath) => readFile(filePath, 'utf8'),
             locale: () => uiLocale(locale),
             defaultDir: () => app.getPath('downloads'),
+          }),
+          // P8-B7: CLAUDE.md facts and skills from a folder the person picks in main's own dialog.
+          pickClaudeCodeFolder: createClaudeCodeFolderPicker({
+            showOpenDialog: (options) => {
+              const win = getMainWindow();
+              return win ? dialog.showOpenDialog(win, options) : dialog.showOpenDialog(options);
+            },
+            read: (folder) => readClaudeCodeFolder(folder),
+            locale: () => uiLocale(locale),
+            defaultDir: () => app.getPath('home'),
           }),
           // P12-O3: files attached to a message, through main's own open dialog; only text is kept.
           attachments: {

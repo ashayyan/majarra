@@ -386,7 +386,15 @@ export {
   type MemorySource,
   type MemoryStoreOptions,
 } from './memory/memory-store.js';
-export { looksLikeInstruction, MEMORY_IMPORT_MAX, readMemoryExport, type MemoryImportOrigin, type MemoryImportReading } from './memory/memory-import.js';
+export { factsFromLines, looksLikeInstruction, MEMORY_IMPORT_MAX, readMemoryExport, type MemoryImportFacts, type MemoryImportOrigin, type MemoryImportReading } from './memory/memory-import.js';
+export {
+  CLAUDE_CODE_FILE_MAX,
+  CLAUDE_CODE_SKILLS_MAX,
+  readClaudeCodeFolder,
+  type ClaudeCodeFs,
+  type ClaudeCodeReading,
+  type ClaudeCodeSkillCandidate,
+} from './skills/claude-code-import.js';
 export {
   RECONCILE_TOLERANCE,
   UsageLedger,

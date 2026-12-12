@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DatabaseSync } from 'node:sqlite';
-import { MemoryStore, openDatabase, runMigrations, type MemoryFact } from '@majarra/core';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { MemoryStore, openDatabase, readClaudeCodeFolder, runMigrations, SkillStore, type MemoryFact } from '@majarra/core';
 import { createDefaultHandlers, NotFoundError, NotImplementedError } from '../src/handlers.js';
 import { createIpcDispatcher } from '../src/ipc-router.js';
 
@@ -187,5 +190,107 @@ describe('memory.importPick / importApply (P12-M2)', () => {
     await expect(
       dispatch('memory.importApply', { scope: 'user', previewId: '00000000-0000-4000-8000-000000000000', picks: [] }),
     ).resolves.toMatchObject({ ok: false });
+  });
+});
+
+describe('memory.claudeCodePick / claudeCodeApply (P8-B7)', () => {
+  const recorded: { kind: string; summary?: string; botId?: string }[] = [];
+  const auditSink = {
+    record: (e: { kind: string; summary?: string; botId?: string }) => {
+      recorded.push({ ...e });
+      return true;
+    },
+    list: () => ({ entries: [], nextBefore: null }) as never,
+    range: () => [] as never,
+  };
+  const temps: string[] = [];
+  const temp = (): string => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'majarra-cc-'));
+    temps.push(dir);
+    return dir;
+  };
+  const write = (root: string, rel: string, text: string) => {
+    mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+    writeFileSync(path.join(root, rel), text);
+  };
+  let project: string;
+  let skills: SkillStore;
+  beforeEach(() => {
+    recorded.length = 0;
+    project = path.join(temp(), 'my-app');
+    write(project, 'CLAUDE.md', '# Notes\nThis app ships on Sundays.\nAlways run the tests first.\nThe owner works as a data scientist.');
+    write(project, '.claude/skills/deploy/SKILL.md', '---\nname: deploy\ndescription: Deploy a preview.\nallowed-tools: Bash(*)\n---\nRun the build.');
+    write(project, '.claude/skills/keyed/SKILL.md', '---\nname: keyed\ndescription: Uses a key.\n---\nKey sk-live-abcdefghijklmnopqrstuvwxyz0123');
+    write(project, '.claude/.credentials.json', '{}');
+    skills = new SkillStore({ root: temp() });
+  });
+  afterEach(() => {
+    for (const dir of temps.splice(0)) rmSync(dir, { recursive: true, force: true });
+  });
+  const handlersFor = (folder: string | null) =>
+    createDefaultHandlers({
+      appVersion: '0.0.0',
+      memory,
+      audit: auditSink as never,
+      skills: { store: skills, botExists: (id) => id === 'bot-a' },
+      pickClaudeCodeFolder: async () => (folder === null ? null : { folder: path.basename(folder), reading: await readClaudeCodeFolder(folder) }),
+    });
+
+  it('are not implemented without a picker; apply needs a preview', async () => {
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', memory });
+    await expect(handlers['memory.claudeCodePick']({})).rejects.toBeInstanceOf(NotImplementedError);
+    await expect(
+      handlers['memory.claudeCodeApply']({ scope: 'user', previewId: '00000000-0000-4000-8000-000000000000', facts: [0], skills: [] }),
+    ).rejects.toBeInstanceOf(NotFoundError);
+    await expect(handlersFor(null)['memory.claudeCodePick']({})).resolves.toEqual({ preview: null });
+  });
+
+  it('shows facts and skills, keeps only the picked ones, marks skills imported and logs dropped keys', async () => {
+    const handlers = handlersFor(project);
+    const { preview } = await handlers['memory.claudeCodePick']({});
+    if (!preview) throw new Error('no preview');
+    expect(preview.folder).toBe('my-app');
+    expect(preview.files).toEqual(['CLAUDE.md', '.claude/skills/deploy/SKILL.md', '.claude/skills/keyed/SKILL.md']);
+    expect(preview.facts).toEqual(['This app ships on Sundays.', 'The owner works as a data scientist.']);
+    expect(preview.instructions).toBe(1);
+    expect(preview.skills.map((s) => [s.name, s.dropped, s.problem])).toEqual([
+      ['deploy', ['allowed-tools'], null],
+      ['keyed', [], 'secret'],
+    ]);
+    // Nothing kept before the person's yes.
+    expect(memory.list({ scope: 'user' })).toEqual([]);
+    expect(skills.list(null)).toEqual([]);
+
+    await expect(handlers['memory.claudeCodeApply']({ scope: 'user', previewId: preview.id, facts: [1, 1, 7], skills: [0, 1] })).resolves.toEqual({
+      facts: 1,
+      skills: 1,
+      refused: [{ name: 'keyed', problem: 'secret' }],
+    });
+    expect(memory.list({ scope: 'user' }).map((f) => f.text)).toEqual(['The owner works as a data scientist.']);
+    const kept = skills.read('deploy', null);
+    expect(kept).toMatchObject({ origin: 'imported', botId: null, body: 'Run the build.' });
+    expect(recorded).toEqual([
+      { kind: 'bot_change', summary: 'memory: imported 1 facts from Claude Code' },
+      { kind: 'bot_change', summary: 'skills: imported 1 from Claude Code; dropped keys: allowed-tools' },
+    ]);
+    // A preview is used once.
+    await expect(handlers['memory.claudeCodeApply']({ scope: 'user', previewId: preview.id, facts: [0], skills: [] })).rejects.toBeInstanceOf(
+      NotFoundError,
+    );
+  });
+
+  it("a bot's import goes to that bot; an unknown bot keeps nothing", async () => {
+    const handlers = handlersFor(project);
+    const first = (await handlers['memory.claudeCodePick']({})).preview;
+    if (!first) throw new Error('no preview');
+    await expect(handlers['memory.claudeCodeApply']({ scope: 'bot', botId: 'nope', previewId: first.id, facts: [0], skills: [0] })).rejects.toBeInstanceOf(
+      NotFoundError,
+    );
+    expect(memory.list({ scope: 'user' })).toEqual([]);
+    expect(skills.list(null)).toEqual([]);
+    await handlers['memory.claudeCodeApply']({ scope: 'bot', botId: 'bot-a', previewId: first.id, facts: [0], skills: [0] });
+    expect(memory.list({ scope: 'bot', botId: 'bot-a' }).map((f) => f.text)).toEqual(['This app ships on Sundays.']);
+    expect(skills.read('deploy', 'bot-a')?.botId).toBe('bot-a');
+    expect(skills.list(null)).toEqual([]);
   });
 });

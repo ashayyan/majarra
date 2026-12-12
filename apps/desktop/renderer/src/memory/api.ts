@@ -3,7 +3,8 @@
  * panel gets a value or a code. Codes are main's (NOT_FOUND, INVALID_PAYLOAD, ...) or the
  * renderer's UNAVAILABLE (the call itself failed) and BAD_RESPONSE (an answer of the wrong shape).
  */
-import { MEMORY_IMPORT_MAX, MEMORY_TEXT_MAX, type BridgeChannel, type BridgeRequests, type MajarraBridge, type MemoryFact } from '../bridge';
+import { CLAUDE_CODE_SKILLS_MAX, MEMORY_IMPORT_MAX, MEMORY_TEXT_MAX, type BridgeChannel, type BridgeRequests, type MajarraBridge, type MemoryFact } from '../bridge';
+import { SKILL_PROBLEMS, type SkillProblem } from '../skills/api';
 
 export type MemoryScope = { scope: 'user' } | { scope: 'bot'; botId: string };
 export type MemoryResult<T> = { ok: true; value: T } | { ok: false; code: string };
@@ -145,4 +146,105 @@ export function applyMemoryImport(bridge: MajarraBridge, scope: MemoryScope, pre
   return call(bridge, 'memory.importApply', { ...scope, previewId, picks }, (data) =>
     isRecord(data) && count(data.added) ? data.added : null,
   );
+}
+
+/** P8-B7: one skill found in a Claude Code folder. */
+export interface ClaudeCodeSkillPreview {
+  name: string;
+  description: string;
+  body: string;
+  /** Frontmatter keys dropped when read: permissions, model, hooks and the like. */
+  dropped: string[];
+  /** Files beside its SKILL.md that were not brought over. */
+  otherFiles: number;
+  /** Why it may not be kept, or null. */
+  problem: SkillProblem | null;
+}
+
+/** P8-B7: what a Claude Code folder held, as main read it. Nothing is kept until applyClaudeCodeImport. */
+export interface ClaudeCodePreview {
+  id: string;
+  folder: string;
+  files: string[];
+  facts: string[];
+  instructions: number;
+  tooLong: number;
+  more: number;
+  links: number;
+  skills: ClaudeCodeSkillPreview[];
+  skipped: number;
+  moreSkills: number;
+}
+
+const SKILL_NAME = /^[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?$/;
+const shortText = (max: number) => (v: unknown): v is string => typeof v === 'string' && v.length <= max;
+const problemOf = (v: unknown): v is SkillProblem => (SKILL_PROBLEMS as readonly unknown[]).includes(v);
+
+function readCodeSkill(raw: unknown): ClaudeCodeSkillPreview | null {
+  if (!isRecord(raw)) return null;
+  const { name, description, body, dropped, otherFiles, problem } = raw;
+  if (typeof name !== 'string' || !SKILL_NAME.test(name) || !shortText(1024)(description) || !shortText(20_000)(body)) return null;
+  if (!Array.isArray(dropped) || dropped.length > 50 || !dropped.every(shortText(64)) || !count(otherFiles)) return null;
+  if (problem !== null && !problemOf(problem)) return null;
+  return { name, description, body, dropped, otherFiles, problem };
+}
+
+/** A Claude Code preview from main, field by field; anything off-shape is null. */
+export function readClaudeCodePreview(raw: unknown): ClaudeCodePreview | null {
+  if (!isRecord(raw)) return null;
+  const { id, folder, files, facts, instructions, tooLong, more, links, skills, skipped, moreSkills } = raw;
+  if (!isId(id) || !shortText(255)(folder)) return null;
+  if (!Array.isArray(files) || files.length > 60 || !files.every(shortText(300))) return null;
+  if (!Array.isArray(facts) || facts.length > MEMORY_IMPORT_MAX) return null;
+  if (!facts.every((f): f is string => typeof f === 'string' && f !== '' && f.length <= MEMORY_TEXT_MAX)) return null;
+  if (![instructions, tooLong, more, links, skipped, moreSkills].every(count)) return null;
+  if (!Array.isArray(skills) || skills.length > CLAUDE_CODE_SKILLS_MAX) return null;
+  const read = skills.map(readCodeSkill);
+  if (read.some((s) => s === null)) return null;
+  return {
+    id,
+    folder,
+    files,
+    facts,
+    instructions: instructions as number,
+    tooLong: tooLong as number,
+    more: more as number,
+    links: links as number,
+    skills: read as ClaudeCodeSkillPreview[],
+    skipped: skipped as number,
+    moreSkills: moreSkills as number,
+  };
+}
+
+/** Main opens its own folder dialog and reads Claude Code's places in it; null when closed. */
+export function pickClaudeCodeImport(bridge: MajarraBridge): Promise<MemoryResult<ClaudeCodePreview | null>> {
+  return call(bridge, 'memory.claudeCodePick', {}, (data) => {
+    if (!isRecord(data) || !('preview' in data)) return null;
+    if (data.preview === null) return { none: true as const };
+    const preview = readClaudeCodePreview(data.preview);
+    return preview ? { preview } : null;
+  }).then((r) => (r.ok ? { ok: true, value: 'none' in r.value ? null : r.value.preview } : r));
+}
+
+export interface ClaudeCodeApplied {
+  facts: number;
+  skills: number;
+  refused: { name: string; problem: SkillProblem }[];
+}
+
+/** The person's yes: keep these facts and skills (by place) in one scope. */
+export function applyClaudeCodeImport(
+  bridge: MajarraBridge,
+  scope: MemoryScope,
+  previewId: string,
+  facts: number[],
+  skills: number[],
+): Promise<MemoryResult<ClaudeCodeApplied>> {
+  return call(bridge, 'memory.claudeCodeApply', { ...scope, previewId, facts, skills }, (data) => {
+    if (!isRecord(data) || !count(data.facts) || !count(data.skills) || !Array.isArray(data.refused)) return null;
+    const refused = data.refused.flatMap((r) =>
+      isRecord(r) && typeof r.name === 'string' && SKILL_NAME.test(r.name) && problemOf(r.problem) ? [{ name: r.name, problem: r.problem }] : [],
+    );
+    return { facts: data.facts, skills: data.skills, refused };
+  });
 }

@@ -251,6 +251,9 @@ export {
 } from './voice.js';
 
 export {
+  CLAUDE_CODE_SKILLS_MAX,
+  claudeCodePreviewSchema,
+  claudeCodeSkillSchema,
   MEMORY_CHANNELS,
   MEMORY_IMPORT_MAX,
   MEMORY_IMPORT_ORIGINS,
@@ -260,6 +263,10 @@ export {
   memoryImportPreviewSchema,
   memoryRequestSchemas,
   memoryResponseSchemas,
+  type ClaudeCodeApplyResponse,
+  type ClaudeCodePickResponse,
+  type ClaudeCodePreview,
+  type ClaudeCodeSkillPreview,
   type MemoryAddResponse,
   type MemoryChannel,
   type MemoryFactView,

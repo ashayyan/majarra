@@ -80,6 +80,8 @@ export const EXPECTED_CHANNELS: readonly string[] = [
   'memory.forget',
   'memory.importPick',
   'memory.importApply',
+  'memory.claudeCodePick',
+  'memory.claudeCodeApply',
   'offers.list',
   'offers.close',
   'brief.get',

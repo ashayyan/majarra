@@ -118,6 +118,8 @@ function makeHandlers(): IpcHandlers {
     'memory.forget': vi.fn(async () => ({ forgotten: false })),
     'memory.importPick': vi.fn(async () => ({ preview: null })),
     'memory.importApply': vi.fn(async () => ({ added: 0 })),
+    'memory.claudeCodePick': vi.fn(async () => ({ preview: null })),
+    'memory.claudeCodeApply': vi.fn(async () => ({ facts: 0, skills: 0, refused: [] })),
     'offers.list': vi.fn(async () => ({ offers: [] })),
     'offers.close': vi.fn(async () => ({ closed: false })),
     'brief.get': vi.fn(async () => ({ settings: { enabled: false, time: '08:00' }, today: null })),

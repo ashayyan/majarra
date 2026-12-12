@@ -614,7 +614,7 @@
   min-inline-size: 0;
 }
 .skills-name {
-  font-family: var(--font-mono, monospace);
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
   unicode-bidi: isolate;
 }
 .skills-description {
@@ -663,6 +663,37 @@
   gap: var(--s-2);
   align-items: flex-start;
   padding-block: var(--s-1);
+}
+/* P8-B7: import from Claude Code. */
+.memory-import-group {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-inline-size: 0;
+}
+.memory-import-group > legend {
+  font-weight: 600;
+  padding: 0;
+  margin-block-end: var(--s-1);
+}
+.memory-import-skill {
+  padding-block-end: var(--s-2);
+}
+.memory-import-skill .field-hint,
+.memory-import-skill .field-error,
+.memory-import-steps {
+  margin-block: var(--s-1) 0;
+  margin-inline-start: var(--s-5);
+}
+.memory-import-skill-name {
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+}
+.memory-import-steps pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-block-size: 30vh;
+  overflow-y: auto;
+  margin: var(--s-1) 0 0;
 }
 .memory-import-actions {
   display: flex;

@@ -22,6 +22,7 @@ import { recordedDraft } from '../skills/recorded-draft';
 import { SkillsSection } from '../skills/SkillsSection';
 import { FactItem, type FactMode } from './FactItem';
 import { MemoryImport } from './MemoryImport';
+import { ClaudeCodeImport } from './ClaudeCodeImport';
 
 /** 'user', or the id of the bot whose memory shows. */
 type ScopeKey = 'user' | (string & {});
@@ -77,6 +78,8 @@ export function MemoryPanel({ bridge, onClose, onRecord, onTry, onRoutine }: Mem
   });
   const [showEarlier, setShowEarlier] = useState(false);
   const [listReload, setListReload] = useState(0);
+  // P8-B7: skills kept from an import show at once.
+  const [skillsReload, setSkillsReload] = useState(0);
   /** The last answer, with the request it answers; an older one shows as loading. */
   const [loaded, setLoaded] = useState<{ key: string; list: Exclude<ListState, { state: 'loading' }> } | null>(null);
   const [mode, setMode] = useState<{ id: string; kind: Exclude<FactMode, 'view'> } | null>(null);
@@ -418,6 +421,15 @@ export function MemoryPanel({ bridge, onClose, onRecord, onTry, onRoutine }: Mem
               setListReload((n) => n + 1);
             }}
           />
+          <ClaudeCodeImport
+            bridge={bridge}
+            scope={toScope(scope)}
+            onAdded={(applied) => {
+              setStatus(fillTemplate(t('claudeCodeImportAdded'), { facts: String(applied.facts), skills: String(applied.skills) }));
+              setListReload((n) => n + 1);
+              setSkillsReload((n) => n + 1);
+            }}
+          />
 
           {note && (
             <SuhailNote>
@@ -485,7 +497,7 @@ export function MemoryPanel({ bridge, onClose, onRecord, onTry, onRoutine }: Mem
             </ol>
           )}
           <SkillsSection
-            key={scope}
+            key={`${scope}|${String(skillsReload)}`}
             bridge={bridge}
             botId={scope === 'user' ? null : scope}
             {...(onRecord ? { onRecord } : {})}

@@ -40,6 +40,8 @@ import type { AddAskRuleResponse, AllowRulesResponse, AlwaysOfferResponse, Remov
 import type { PrivateCheckResponse } from './public-check.js';
 import type { SkillDraftResponse, SkillGetResponse, SkillRemoveResponse, SkillSaveResponse, SkillsListResponse } from './skills.js';
 import type {
+  ClaudeCodeApplyResponse,
+  ClaudeCodePickResponse,
   MemoryAddResponse,
   MemoryForgetResponse,
   MemoryImportApplyResponse,
@@ -208,6 +210,8 @@ export interface IpcResponses {
   'memory.forget': MemoryForgetResponse;
   'memory.importPick': MemoryImportPickResponse;
   'memory.importApply': MemoryImportApplyResponse;
+  'memory.claudeCodePick': ClaudeCodePickResponse;
+  'memory.claudeCodeApply': ClaudeCodeApplyResponse;
   'offers.list': OffersListResponse;
   'offers.close': OffersCloseResponse;
   'brief.get': BriefGetResponse;

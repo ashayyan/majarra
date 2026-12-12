@@ -147,6 +147,8 @@ describe('mock bridge', () => {
       'memory.forget',
       'memory.importPick',
       'memory.importApply',
+      'memory.claudeCodePick',
+      'memory.claudeCodeApply',
       'offers.list',
       'offers.close',
       'brief.get',

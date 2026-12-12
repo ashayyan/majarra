@@ -146,8 +146,27 @@ export function readMemoryExport(fileName: string, text: string): MemoryImportRe
     lines = body.split(/\r?\n/);
   }
 
+  const facts = factsFromLines(lines);
+  return { origin, ...facts, instructions: instructions + facts.instructions };
+}
+
+/** Lines found in an import, as the person will see them. */
+export interface MemoryImportFacts {
+  readonly items: readonly string[];
+  readonly instructions: number;
+  readonly tooLong: number;
+  readonly more: number;
+}
+
+/**
+ * Lines of an import into candidate facts: cleaned, repeats dropped, orders to an assistant and
+ * over-long lines left out and counted, at most MEMORY_IMPORT_MAX kept. Also used by the Claude
+ * Code import (P8-B7).
+ */
+export function factsFromLines(lines: Iterable<string>): MemoryImportFacts {
   const seen = new Set<string>();
   const items: string[] = [];
+  let instructions = 0;
   let tooLong = 0;
   let more = 0;
   for (const raw of lines) {
@@ -170,5 +189,5 @@ export function readMemoryExport(fileName: string, text: string): MemoryImportRe
     }
     items.push(line);
   }
-  return { origin, items, instructions, tooLong, more };
+  return { items, instructions, tooLong, more };
 }
