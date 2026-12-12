@@ -1,4 +1,6 @@
+import { AnthropicApiEngine } from '../src/engines/api/anthropic-messages.js';
 import { OpenAiCompatEngine } from '../src/engines/api/openai-compat.js';
+import { anthropicFetch } from './api/anthropic-recorded.js';
 import { runEngineContract } from './contract/engine-contract.js';
 import { fakeFetch, fakeTools, type Flavor } from './api/recorded.js';
 
@@ -29,3 +31,22 @@ for (const flavor of Object.keys(PROVIDERS) as Flavor[]) {
     { plain: 'plain', toolCall: 'tool_call', approval: 'approval', error: 'error', slow: 'slow' },
   );
 }
+
+runEngineContract(
+  'AnthropicApiEngine (Anthropic Messages streams)',
+  () =>
+    new AnthropicApiEngine({
+      id: 'api-anthropic',
+      provider: {
+        id: 'anthropic',
+        baseUrl: 'https://api.anthropic.com/v1',
+        place: 'cloud',
+        apiKey: async () => 'sk-ant-test',
+        defaultModel: 'claude-haiku-4-5',
+        billing: 'list_price',
+      },
+      tools: fakeTools(),
+      fetch: anthropicFetch(),
+    }),
+  { plain: 'plain', toolCall: 'tool_call', approval: 'approval', error: 'error', slow: 'slow' },
+);

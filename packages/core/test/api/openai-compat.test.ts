@@ -93,10 +93,10 @@ describe('readSse', () => {
 
 describe('readUsage and wireToolNames', () => {
   it('reads OpenAI and DeepSeek cache counts, never more than the prompt', () => {
-    expect(readUsage({ prompt_tokens: 100, completion_tokens: 5, prompt_tokens_details: { cached_tokens: 64 } })).toEqual({ prompt: 100, completion: 5, cached: 64 });
-    expect(readUsage({ prompt_tokens: 100, completion_tokens: 5, prompt_cache_hit_tokens: 30 })).toEqual({ prompt: 100, completion: 5, cached: 30 });
-    expect(readUsage({ prompt_tokens: 10, completion_tokens: 1, prompt_cache_hit_tokens: 99 })).toEqual({ prompt: 10, completion: 1, cached: 10 });
-    expect(readUsage({ prompt_tokens: -3, completion_tokens: 'x' })).toEqual({ prompt: 0, completion: 0, cached: 0 });
+    expect(readUsage({ prompt_tokens: 100, completion_tokens: 5, prompt_tokens_details: { cached_tokens: 64 } })).toEqual({ input: 36, output: 5, cacheRead: 64, cacheWrite: 0 });
+    expect(readUsage({ prompt_tokens: 100, completion_tokens: 5, prompt_cache_hit_tokens: 30 })).toEqual({ input: 70, output: 5, cacheRead: 30, cacheWrite: 0 });
+    expect(readUsage({ prompt_tokens: 10, completion_tokens: 1, prompt_cache_hit_tokens: 99 })).toEqual({ input: 0, output: 1, cacheRead: 10, cacheWrite: 0 });
+    expect(readUsage({ prompt_tokens: -3, completion_tokens: 'x' })).toEqual({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0 });
     expect(readUsage(null)).toBeNull();
   });
   it('makes function names the APIs accept and keeps them apart', () => {
