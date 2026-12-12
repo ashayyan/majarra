@@ -187,7 +187,7 @@ describe('routine.* (P5-B1)', () => {
     for (let i = 0; i < 50; i++) routines.create({ name: `R${i}`, botId, prompt: 'p', schedule: daily9 });
     await expect(dispatch('routine.create', { name: 'x', botId, prompt: 'p', schedule: daily9 })).resolves.toMatchObject({
       ok: false,
-      error: { code: 'ROUTINE_LIMIT', message: 'At most 50 routines' },
+      error: { code: 'ROUTINE_LIMIT', message: 'At most 50 routines per bot or room' },
     });
   });
 

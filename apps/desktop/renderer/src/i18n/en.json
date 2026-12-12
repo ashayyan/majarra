@@ -573,7 +573,7 @@
   "routineMinutesInvalid": "Write a number of minutes from 5 to 44640, like 30.",
   "routineCapInvalid": "Write an amount from 0 to 1000, like 2 or 2.5.",
   "routineTargetGone": "The bot or room you picked is gone. Pick another.",
-  "routineLimit": "You have 50 routines, which is the limit. Delete one you don't need, then add this one.",
+  "routineLimit": "This bot or room already has 50 routines, which is the limit. Delete one you don't need, or give this one to another bot.",
   "routineSaveError": "I couldn't save the routine. Your changes are still here; try again.",
   "routineRunStarted": "Started. You'll find it in its chat, and a notice comes when it's done.",
   "routineRunBusy": "It's running right now. Wait for it to finish, then run it again.",

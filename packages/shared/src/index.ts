@@ -302,6 +302,7 @@ export { CRON_MAX_LENGTH, isCronExpression, parseCron, type CronFields } from '.
 
 export {
   MAX_ROUTINES,
+  MAX_ROUTINES_PER_TARGET,
   ROUTINE_CAP_MAX_USD,
   ROUTINE_CATCH_UP,
   ROUTINE_CHANNELS,
