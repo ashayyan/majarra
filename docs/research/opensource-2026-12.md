@@ -302,7 +302,7 @@ Where a person would still pick Majarra:
 - **Arabic and RTL**: none of the four pages mentions Arabic or RTL support. On-PC Arabic voice is a real differentiator.
 - **Light Windows app**: an Electron app with no Python or Docker, unlike Hermes (Python) and OpenClaw (Node gateway plus companions).
 - **Truly open source, Apache-2.0**: OpenBot (PolyForm Noncommercial) and dusk bot both need a paid licence for work use; Grok Bot is closed and costs $120 to $300 a month.
-- **Asks before acting**: OpenBot's agents act without asking each time; Majarra asks before every send, spend and delete.
+- **You choose what runs on its own**: in Majarra routine steps (commands, files, browsing) can run freely through Always allow and per-bot Ask first rules, and only steps that can't be undone (send, pay, delete) stop for a yes. OpenBot draws no such line.
 
 Where Majarra is behind (honest list):
 - **Reach and trust signals**: OpenClaw and Hermes have hundreds of thousands of stars, big skill ecosystems and many contributors; Majarra is new.
