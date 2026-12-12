@@ -365,3 +365,33 @@ textarea.job-input {
 .job-helper[data-status='budget'] .job-helper-state {
   color: var(--ember);
 }
+
+/* P12-K4: connect the apps a job needs from its question. */
+.job-connect-list,
+.job-connect-choices {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.job-connect-app {
+  margin-block-end: var(--s-2);
+}
+
+.job-connect-name {
+  margin: 0 0 var(--s-1);
+  font-weight: 600;
+}
+
+.job-connect-choice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+  margin-block-end: var(--s-1);
+}
+
+.job-connect-choice .connection-words {
+  flex: 1 1 12rem;
+}
+
