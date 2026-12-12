@@ -50,6 +50,9 @@ electronFuses:
   onlyLoadAppFromAsar: true
   enableNodeOptionsEnvironmentVariable: false
   grantFileProtocolExtraPrivileges: false
+  # P12-P1: flipping fuses breaks the macOS bundle's ad-hoc signature, and Apple silicon will not run an
+  # unsigned binary. With no signing identity (below) this re-signs Majarra.app ad hoc. Only acts on a .app.
+  resetAdHocDarwinSignature: true
 
 # P12-I5: `majarra://` links. macOS and Linux read this list; on Windows main registers the scheme
 # for the current user at start (app.setAsDefaultProtocolClient), since a per-user install has no
@@ -64,6 +67,33 @@ win:
     - target: nsis
       arch: [x64]
   artifactName: Majarra-Setup-${version}.${ext}
+
+# P12-P2: Linux. An AppImage runs on most distributions without installing or root; the CI job
+# extracts it and drives the app inside with the installed-app smoke (P0-Q4's spec).
+linux:
+  target:
+    - target: AppImage
+      arch: [x64]
+  category: Office
+  executableName: majarra
+  artifactName: Majarra-${version}-x86_64.${ext}
+
+# P12-P1: macOS. Unsigned and not notarized until an Apple Developer ID is approved, like the Windows
+# certificate: Gatekeeper asks on first open (right-click, Open). One build per chip; the CI job drives
+# the Apple silicon app with the installed-app smoke.
+mac:
+  target:
+    - target: dmg
+      arch: [arm64, x64]
+    - target: zip
+      arch: [arm64, x64]
+  category: public.app-category.productivity
+  identity: null
+  hardenedRuntime: false
+  artifactName: Majarra-${version}-mac-${arch}.${ext}
+
+dmg:
+  writeUpdateInfo: false
 
 nsis:
   oneClick: true

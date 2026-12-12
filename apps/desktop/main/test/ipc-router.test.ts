@@ -5,6 +5,7 @@ import {
   BusyError,
   CatalogueRuleError,
   PhoneRuleError,
+  SlackRuleError,
   ConnectionRuleError,
   JobRuleError,
   NotFoundError,
@@ -190,6 +191,12 @@ function makeHandlers(): IpcHandlers {
     'phone.test': vi.fn(async () => {
       throw new PhoneRuleError('PHONE_TIMEOUT');
     }),
+    'slack.get': vi.fn(async () => SLACK),
+    'slack.set': vi.fn(async () => SLACK),
+    'slack.pasteToken': vi.fn(async () => {
+      throw new SlackRuleError('SLACK_TOKEN_SHAPE');
+    }),
+    'slack.forget': vi.fn(async () => SLACK),
     'browser.get': vi.fn(async () => BROWSER),
     'browser.takeControl': vi.fn(async () => ({ ...BROWSER, control: 'person' as const, step: 'You took control' })),
     'browser.handBack': vi.fn(async () => BROWSER),
@@ -228,6 +235,7 @@ function makeHandlers(): IpcHandlers {
 const BROWSER = { open: true, url: 'https://example.com/', control: 'bot' as const, step: null };
 
 const ASK_BAR = { enabled: true, accelerator: 'Control+Alt+Space', registered: true, problem: null, offer: null, point: false, pointApps: [] };
+const SLACK = { enabled: false, ownerId: '', botId: null, appToken: false, botToken: false, state: 'off' as const, failure: null };
 const PHONE = { enabled: false, server: 'https://ntfy.sh', topic: 'majarra-AbCdEfGhIjKlMnOpQrStUv_-', showGoal: false };
 
 describe('createIpcDispatcher', () => {
@@ -241,6 +249,18 @@ describe('createIpcDispatcher', () => {
     const bad = await dispatch('phone.set', { enabled: true, server: 'https://ntfy.sh', showGoal: false, topic: PHONE.topic });
     expect(bad.ok).toBe(false);
     expect(handlers['phone.set']).not.toHaveBeenCalled();
+  });
+
+  it('answers a wrong Slack token with its code, and never takes a token in a payload (P12-I1)', async () => {
+    const handlers = makeHandlers();
+    const dispatch = createIpcDispatcher(handlers);
+    await expect(dispatch('slack.pasteToken', { kind: 'bot' })).resolves.toEqual({
+      ok: false,
+      error: { code: 'SLACK_TOKEN_SHAPE', message: 'What is copied is not that Slack token' },
+    });
+    const bad = await dispatch('slack.pasteToken', { kind: 'bot', value: 'xoxb-123' });
+    expect(bad.ok).toBe(false);
+    expect(handlers['slack.pasteToken']).toHaveBeenCalledTimes(1);
   });
 
   it('validates bot.* payloads and answers team rule codes (P2-B1)', async () => {

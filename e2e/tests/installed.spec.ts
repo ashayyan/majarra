@@ -8,6 +8,8 @@ import { FAKE_SCRIPT_ENV, launchApp, type LaunchedApp } from '../launch-app.js';
 // P0-Q4: the P0-Q2 smoke against the app the NSIS installer put on disk, not the built main.
 // CI (package job) installs per-user, points MAJARRA_INSTALLED_EXE at
 // %LOCALAPPDATA%\Programs\majarra\Majarra.exe and runs this file alone; everywhere else it is skipped.
+// P12-P2: the Linux package job points it at the app inside the extracted AppImage.
+// P12-P1: the macOS package job points it at Majarra.app/Contents/MacOS/Majarra in the unpacked build.
 // The app runs on a throw-away profile (--user-data-dir, via launchApp) so it never touches %APPDATA%\majarra.
 
 const INSTALLED_EXE_ENV = 'MAJARRA_INSTALLED_EXE';
@@ -18,6 +20,14 @@ const WINDOW_READY_BUDGET_MS = 5_000;
 
 /** Same markers as .github/scripts/check-shipped-bundle.mjs: test-only code a shipped bundle must not carry. */
 const TEST_ONLY_MARKERS = [FAKE_SCRIPT_ENV, 'MAJARRA_E2E_SLOW_PAINT_MS', 'createE2ePaintDelay', 'createE2eEngine'];
+
+/** Where the packaged app keeps app.asar and the renderer: next to the exe, or Contents/Resources in a macOS bundle. */
+function resourcesDir(exe: string): string {
+  const marker = `.app${path.sep}Contents${path.sep}MacOS${path.sep}`;
+  const at = exe.indexOf(marker);
+  if (at === -1) return path.join(path.dirname(exe), 'resources');
+  return path.join(exe.slice(0, at + '.app'.length), 'Contents', 'Resources');
+}
 
 /** Read one file out of an asar archive (header layout as in .github/scripts/check-fuses.cjs). */
 function readAsarFile(asarPath: string, file: string): string {
@@ -83,10 +93,11 @@ test.describe('installed app (NSIS, per-user)', () => {
       appPath: electronApp.getAppPath(),
       userData: electronApp.getPath('userData'),
     }));
-    const installDir = path.dirname(realpathSync.native(installedExe));
     expect(seen.isPackaged).toBe(true);
     expect(realpathSync.native(seen.exe)).toBe(realpathSync.native(installedExe));
-    expect(realpathSync.native(seen.appPath)).toBe(path.join(installDir, 'resources', 'app.asar'));
+    expect(realpathSync.native(seen.appPath)).toBe(
+      path.join(resourcesDir(realpathSync.native(installedExe)), 'app.asar'),
+    );
     // realpath on both sides: Windows runners hand out 8.3 short temp paths (RUNNER~1).
     expect(realpathSync.native(seen.userData)).toBe(realpathSync.native(launched?.profileDir ?? ''));
   });
@@ -126,7 +137,7 @@ test.describe('installed app (NSIS, per-user)', () => {
   });
 
   test('the installed bundle carries no test-only hooks and ignores MAJARRA_FAKE_SCRIPT', async () => {
-    const asar = path.join(path.dirname(installedExe), 'resources', 'app.asar');
+    const asar = path.join(resourcesDir(installedExe), 'app.asar');
     const mainBundle = readAsarFile(asar, 'dist/main.cjs');
     expect(TEST_ONLY_MARKERS.filter((marker) => mainBundle.includes(marker))).toEqual([]);
 

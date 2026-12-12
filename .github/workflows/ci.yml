@@ -322,3 +322,160 @@ jobs:
             echo "::error::Pin the actions above to a full commit SHA"; exit 1
           fi
           echo "all actions pinned"
+
+  package-linux:
+    # P12-P2: the Linux AppImage from the shipped build; the app inside it runs P0-Q4's installed-app smoke.
+    name: ubuntu-latest package (AppImage)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Cache Electron and electron-builder downloads
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/.cache/electron
+            ~/.cache/electron-builder
+          key: electron-builder-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+
+      - name: Install (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+
+      - name: Allow Chromium sandbox
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      - name: Build (shipped)
+        run: pnpm -r --if-present build
+
+      - name: Shipped build strips the FakeEngine selector
+        run: node .github/scripts/check-shipped-bundle.mjs apps/desktop/main/dist/main.cjs
+
+      - name: Package AppImage
+        run: pnpm --filter @majarra/desktop-main package:linux
+
+      - name: Fuses, asar contents and renderer location
+        working-directory: apps/desktop/main
+        run: node ../../../.github/scripts/check-fuses.cjs release/linux-unpacked/majarra
+
+      - name: Upload AppImage
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: majarra-appimage
+          path: apps/desktop/main/release/Majarra-*.AppImage
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Extract the AppImage
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          images=(apps/desktop/main/release/Majarra-*.AppImage)
+          if [ "${#images[@]}" -ne 1 ]; then echo "expected one AppImage, found ${#images[@]}"; exit 1; fi
+          image="$(realpath "${images[0]}")"
+          mkdir -p "$RUNNER_TEMP/appimage"
+          (cd "$RUNNER_TEMP/appimage" && "$image" --appimage-extract > /dev/null)
+          echo "MAJARRA_INSTALLED_EXE=$RUNNER_TEMP/appimage/squashfs-root/majarra" >> "$GITHUB_ENV"
+
+      - name: Packaged-app smoke (e2e, xvfb)
+        timeout-minutes: 5
+        run: |
+          test -x "$MAJARRA_INSTALLED_EXE"
+          xvfb-run -a pnpm --filter @majarra/e2e e2e tests/installed.spec.ts
+
+      - name: Upload packaged-app report
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: packaged-app-linux
+          path: |
+            e2e/playwright-report
+            e2e/test-results
+          if-no-files-found: ignore
+          retention-days: 7
+
+  package-mac:
+    # P12-P1: unsigned macOS builds (dmg and zip, Apple silicon and Intel) from the shipped build; the
+    # Apple silicon app runs P0-Q4's installed-app smoke straight from the unpacked bundle.
+    name: macos-latest package (dmg)
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Cache Electron and electron-builder downloads
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/Library/Caches/electron
+            ~/Library/Caches/electron-builder
+          key: electron-builder-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+
+      - name: Install (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+
+      - name: Build (shipped)
+        run: pnpm -r --if-present build
+
+      - name: Shipped build strips the FakeEngine selector
+        run: node .github/scripts/check-shipped-bundle.mjs apps/desktop/main/dist/main.cjs
+
+      - name: Package dmg and zip
+        env:
+          # No Developer ID yet: never look for one in the runner's keychain.
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: pnpm --filter @majarra/desktop-main package:mac
+
+      - name: Fuses, asar contents and renderer location
+        working-directory: apps/desktop/main
+        run: |
+          node ../../../.github/scripts/check-fuses.cjs release/mac-arm64/Majarra.app/Contents/MacOS/Majarra
+          node ../../../.github/scripts/check-fuses.cjs release/mac/Majarra.app/Contents/MacOS/Majarra
+
+      - name: Apple silicon app keeps a valid ad-hoc signature
+        working-directory: apps/desktop/main
+        run: codesign --verify --deep --strict --verbose=2 release/mac-arm64/Majarra.app
+
+      - name: Upload dmg and zip
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: majarra-mac
+          path: |
+            apps/desktop/main/release/Majarra-*-mac-*.dmg
+            apps/desktop/main/release/Majarra-*-mac-*.zip
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Point the smoke at the Apple silicon app
+        run: echo "MAJARRA_INSTALLED_EXE=$GITHUB_WORKSPACE/apps/desktop/main/release/mac-arm64/Majarra.app/Contents/MacOS/Majarra" >> "$GITHUB_ENV"
+
+      - name: Packaged-app smoke (e2e)
+        timeout-minutes: 5
+        run: |
+          test -x "$MAJARRA_INSTALLED_EXE"
+          pnpm --filter @majarra/e2e e2e tests/installed.spec.ts
+
+      - name: Upload packaged-app report
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: packaged-app-mac
+          path: |
+            e2e/playwright-report
+            e2e/test-results
+          if-no-files-found: ignore
+          retention-days: 7

@@ -19,6 +19,7 @@ import { siteWarningsRequestSchemas } from './site-warnings.js';
 import { connectionRequestSchemas } from './connection.js';
 import { catalogueRequestSchemas } from './catalogue.js';
 import { phoneRequestSchemas } from './phone.js';
+import { slackRequestSchemas } from './slack.js';
 import { browserRequestSchemas } from './browser.js';
 import { pcRequestSchemas } from './pc.js';
 import { askBarRequestSchemas } from './ask-bar.js';
@@ -154,6 +155,8 @@ export const ipcRequestSchemas = {
   ...catalogueRequestSchemas,
   // Job news on the phone (P11-B2): read and save the push settings, send a test push.
   ...phoneRequestSchemas,
+  // Bots in Slack (P12-I1): settings, tokens from the clipboard into the vault, forget them.
+  ...slackRequestSchemas,
   // Majarra's own browser (P11-B9): watch it, take and hand back control, close it, place the view.
   ...browserRequestSchemas,
   // Control of the PC (P11-B10): allowed apps per bot, start and stop. Only the person sets these.
