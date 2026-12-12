@@ -13,6 +13,7 @@ import {
   pcAppExe,
   type AskBarItem,
   type AskBarState,
+  type AttachPickResponse,
 } from '@majarra/shared';
 import { readPointed, type PcPointer, type UntrustedContext } from '@majarra/core';
 import type { GlobalShortcutLike } from './kill-switch.js';
@@ -139,6 +140,11 @@ export interface AskBarOptions {
   }) => AskBarStarted;
   /** P12-B4: show a chat in Majarra's own window and bring it forward. False if there is none. */
   readonly openThread?: (threadId: string) => boolean;
+  /**
+   * P12-O3b: main's own open dialog for files, over the bar. The bar stays open while it shows (a
+   * click in the dialog is not a click elsewhere). Without it, askBar.attach answers NOT_IMPLEMENTED.
+   */
+  readonly pickFiles?: () => Promise<AttachPickResponse>;
   readonly log: Logger;
 }
 
@@ -173,6 +179,15 @@ export function askBarContext(item: AskBarItem): UntrustedContext {
   return { source, text };
 }
 
+/**
+ * P12-O3b: the item and the attached files as one piece of outside text: each part keeps its own
+ * source line, and the orchestrator quotes the whole and marks it as data.
+ */
+export function joinAskBarContexts(item: UntrustedContext | null, files: UntrustedContext | null): UntrustedContext | null {
+  if (!item || !files) return item ?? files;
+  return { source: `${item.source} and ${files.source}`, text: `From ${item.source}:\n${item.text}\n\nFrom ${files.source}:\n${files.text}` };
+}
+
 /** A short title for a chat the bar starts: the first line of the question, cut. */
 export function askBarTitle(text: string): string {
   const first = text.trim().split('\n')[0]?.trim() ?? '';
@@ -193,6 +208,8 @@ export class AskBar {
   #running: string | null = null;
   /** Chats the bar started (P12-B4), newest last. */
   #asked: string[] = [];
+  /** P12-O3b: true while main's file dialog shows over the bar, so its focus going there keeps the bar. */
+  #picking = false;
 
   constructor(options: AskBarOptions) {
     this.#options = options;
@@ -313,6 +330,29 @@ export class AskBar {
     return this.#choice.point && this.#choice.pointApps.length > 0 && Boolean(this.#options.pointer);
   }
 
+  /** The bar lost the focus: hide it, unless the focus went to the file dialog over it (P12-O3b). */
+  blur(): void {
+    if (!this.#picking) this.close();
+  }
+
+  /**
+   * P12-O3b: main's own dialog for files to send with the next question, over the bar. Null when
+   * there is no dialog here. One at a time: a second press while it shows gets no files.
+   */
+  async attach(): Promise<AttachPickResponse | null> {
+    const pick = this.#options.pickFiles;
+    if (!pick) return null;
+    if (this.#picking) return { files: [], refused: [] };
+    this.#picking = true;
+    try {
+      const picked = await pick();
+      this.#options.log({ event: 'ask-bar-attach', files: picked.files.length, refused: picked.refused.length });
+      return picked;
+    } finally {
+      this.#picking = false;
+    }
+  }
+
   /** Hide the bar (Esc, a click elsewhere, after sending, the kill switch). Never throws. */
   close(): void {
     this.#item = null;
@@ -332,7 +372,14 @@ export class AskBar {
    * off. Null when the bar cannot start a chat here (no engine); throws what the orchestrator
    * throws (busy, budget, cap), writing nothing.
    */
-  ask(text: string, withItem = true, botId: string | null = null, job = false, factCheck = false): AskBarStarted | null {
+  ask(
+    text: string,
+    withItem = true,
+    botId: string | null = null,
+    job = false,
+    factCheck = false,
+    files: UntrustedContext | null = null,
+  ): AskBarStarted | null {
     const trimmed = text.trim();
     const start = this.#options.startAsk;
     if (trimmed.length === 0) throw new TypeError('Nothing to ask');
@@ -343,11 +390,14 @@ export class AskBar {
     const figures = factCheck ? extractFigures(item?.text ?? '') : [];
     if (factCheck && figures.length === 0) throw new TypeError('No figures to check');
     const question = factCheck ? `${trimmed}\n\n${factCheckInstructions(figures)}` : trimmed;
-    const started = start({ text: question, context: item ? askBarContext(item) : null, botId, job });
+    // P12-O3b: attached files go as outside text too, beside the item.
+    const context = joinAskBarContexts(item ? askBarContext(item) : null, files);
+    const started = start({ text: question, context, botId, job });
     this.#options.log({
       event: 'ask-bar-ask',
       length: trimmed.length,
       item: item !== null,
+      files: files !== null,
       bot: botId !== null,
       job,
       ...(factCheck && { figures: figures.length }),

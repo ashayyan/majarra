@@ -246,6 +246,7 @@ export interface IpcResponses {
   'askBar.close': { closed: true };
   'askBar.submit': { sent: true };
   'askBar.ask': { threadId: string; runId: string } | { threadId: string; jobId: string };
+  'askBar.attach': AttachPickResponse;
   'askBar.open': { opened: true };
   'deepLink.take': { link: DeepLink | null };
 }

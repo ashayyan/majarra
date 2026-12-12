@@ -1124,6 +1124,7 @@
   "askBarBotLabel": "اسأل",
   "askBarBotDefault": "مجرة",
   "askBarJobLabel": "واصل حتى ينتهي",
+  "askBarAttachOnlyAsk": "تذهب الملفات مع «اسأل» فقط. اضغط Enter لتسأل، أو أزِلها لتُسلَّم الكتابة مسودةً.",
   "askBarFactCheck": "تحقق من الأرقام",
   "askBarFactCheckQuestion": "هل الأرقام في هذا صحيحة؟",
   "askBarAnswerLabel": "الإجابة",

@@ -23,6 +23,8 @@ import { onJobUpdated } from '../jobs/api';
 import type { RunEvent } from '../chat/chatState';
 import { hasFigures } from './figures';
 import { askAskBar, closeAskBar, getAskBarItem, openAskBarThread, submitAskBar } from './api';
+import { ATTACH_FILES_MAX, addAttached, pickAttachments, type AttachedFileView } from '../chat/attachments';
+import { AttachedFiles } from '../chat/AttachedFiles';
 
 const PHASE_KEY = {
   thinking: 'askBarStateThinking',
@@ -70,6 +72,9 @@ export function AskBar({ bridge }: { bridge: MajarraBridge | null }) {
   const [botId, setBotId] = useState<string | null>(null);
   // P12-B5: work on it as a job until it is done, rather than one answer.
   const [asJob, setAsJob] = useState(false);
+  // P12-O3b: files to send with the question, by id and name only; main keeps their text.
+  const [attached, setAttached] = useState<AttachedFileView[]>([]);
+  const [attachNote, setAttachNote] = useState<string | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   // P12-Q1: run events heard while a question is on its way to main.
   const early = useRef<{ threadId: string; event: RunEvent }[]>([]);
@@ -121,6 +126,11 @@ export function AskBar({ bridge }: { bridge: MajarraBridge | null }) {
   const draft = async () => {
     const value = text.trim();
     if (!bridge || value === '' || sending) return;
+    // A draft carries text only: files go with Ask.
+    if (attached.length > 0) {
+      setAttachNote(t('askBarAttachOnlyAsk'));
+      return;
+    }
     setSending(true);
     const sent = await submitAskBar(bridge, value, item !== null);
     setSending(false);
@@ -138,9 +148,12 @@ export function AskBar({ bridge }: { bridge: MajarraBridge | null }) {
     setSending(true);
     setAskFailed(false);
     early.current = [];
-    const started = await askAskBar(bridge, value, item !== null, botId, asJob, factCheck);
+    const ids = attached.map((f) => f.id);
+    const started = await askAskBar(bridge, value, item !== null, botId, asJob, factCheck, ids);
     setSending(false);
     if (started.ok) {
+      setAttached([]);
+      setAttachNote(null);
       setAnswer(
         'jobId' in started
           ? startJobAnswer(started.threadId, started.jobId)
@@ -156,6 +169,12 @@ export function AskBar({ bridge }: { bridge: MajarraBridge | null }) {
       await draft();
       return;
     }
+    // Kept too long, or already sent: the files have to be picked again.
+    if (started.code === 'NOT_FOUND' && ids.length > 0) {
+      setAttached([]);
+      setAttachNote(t('chatAttachGone'));
+      return;
+    }
     setAskFailed(true);
   };
 
@@ -169,6 +188,24 @@ export function AskBar({ bridge }: { bridge: MajarraBridge | null }) {
       return r.ok ? answerDecided(a, approvalId, r.outcome) : answerDecideFailed(a, approvalId);
     });
     if (r.ok) box.current?.focus();
+  };
+
+  const attachFiles = async () => {
+    if (!bridge) return;
+    if (attached.length >= ATTACH_FILES_MAX) {
+      setAttachNote(fillTemplate(t('chatAttachFull'), { count: String(ATTACH_FILES_MAX) }));
+      return;
+    }
+    const picked = await pickAttachments(bridge, 'askBar');
+    box.current?.focus();
+    if (!picked.ok) {
+      setAttachNote(t('chatAttachFailed'));
+      return;
+    }
+    setAttached((kept) => addAttached(kept, picked.files));
+    setAttachNote(
+      picked.refused.length > 0 ? fillTemplate(t('chatAttachRefused'), { names: picked.refused.map((r) => r.name).join(', ') }) : null,
+    );
   };
 
   const openInMajarra = async () => {
@@ -244,6 +281,21 @@ export function AskBar({ bridge }: { bridge: MajarraBridge | null }) {
         }}
         onKeyDown={onKeyDown}
       />
+      <AttachedFiles
+        files={attached}
+        onRemove={(id) => {
+          setAttached((kept) => kept.filter((f) => f.id !== id));
+          box.current?.focus();
+        }}
+      />
+      {attachNote !== null && (
+        <p className="muted small ask-bar-attach-note" role="status">
+          {attachNote}
+        </p>
+      )}
+      <button type="button" className="ask-bar-attach" disabled={!bridge || sending} onClick={() => void attachFiles()}>
+        {t('chatAttach')}
+      </button>
       <label className="ask-bar-job">
         <input type="checkbox" checked={asJob} onChange={(event) => setAsJob(event.target.checked)} />
         <span>{t('askBarJobLabel')}</span>

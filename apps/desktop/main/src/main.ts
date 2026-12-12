@@ -772,6 +772,20 @@ if (!app.requestSingleInstanceLock()) {
     // the app in front; its text becomes a new chat's draft in this window, so nothing runs until
     // the person sends it there. Esc, a click elsewhere and the kill switch hide it.
     const preloadPath = path.join(app.getAppPath(), 'dist', 'preload.cjs');
+    // P12-O3: main's own dialog for attached files, over the window that asked; only ids and names go back.
+    const attachPicker = (parent: () => BrowserWindow | null) =>
+      createAttachmentPicker({
+        showOpenDialog: (options) => {
+          const win = parent();
+          return win && !win.isDestroyed() ? dialog.showOpenDialog(win, options) : dialog.showOpenDialog(options);
+        },
+        fileSize: async (filePath) => (await stat(filePath)).size,
+        readFile: (filePath) => readFile(filePath),
+        store: attachmentStore,
+        locale: () => uiLocale(locale),
+        defaultDir: () => app.getPath('documents'),
+      });
+    let askBarWindow: BrowserWindow | null = null;
     const askBar: AskBar = new AskBar({
       globalShortcut: shortcuts,
       settings: openAskBarSettings(app.getPath('userData')),
@@ -781,7 +795,9 @@ if (!app.requestSingleInstanceLock()) {
       log,
       createWindow: () => {
         const bar = new BrowserWindow(buildAskBarWindowOptions(preloadPath));
-        bar.on('blur', () => askBar.close());
+        // P12-O3b: the file dialog over the bar takes the focus without hiding the bar.
+        bar.on('blur', () => askBar.blur());
+        askBarWindow = bar;
         bar.loadURL(`${APP_ORIGIN}/index.html#ask-bar`).catch(() => log({ event: 'ask-bar-load-failed' }));
         return {
           isDestroyed: () => bar.isDestroyed(),
@@ -833,6 +849,8 @@ if (!app.requestSingleInstanceLock()) {
         win.focus();
         return true;
       },
+      // P12-O3b: files to send with the bar's question, picked in a dialog over the bar.
+      pickFiles: attachPicker(() => askBarWindow),
     });
     askBarRef = askBar;
     askBar.start();
@@ -940,17 +958,7 @@ if (!app.requestSingleInstanceLock()) {
           }),
           // P12-O3: files attached to a message, through main's own open dialog; only text is kept.
           attachments: {
-            pick: createAttachmentPicker({
-              showOpenDialog: (options) => {
-                const win = getMainWindow();
-                return win ? dialog.showOpenDialog(win, options) : dialog.showOpenDialog(options);
-              },
-              fileSize: async (filePath) => (await stat(filePath)).size,
-              readFile: (filePath) => readFile(filePath),
-              store: attachmentStore,
-              locale: () => uiLocale(locale),
-              defaultDir: () => app.getPath('documents'),
-            }),
+            pick: attachPicker(() => getMainWindow()),
             read: (ids) => attachmentStore.read(ids),
             forget: (ids) => attachmentStore.forget(ids),
           },

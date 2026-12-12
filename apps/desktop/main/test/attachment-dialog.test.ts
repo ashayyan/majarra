@@ -85,3 +85,71 @@ describe('thread.send with attachments (P12-O3)', () => {
     await expect(handlers['thread.send']({ threadId, text: 'x', attachments: [crypto.randomUUID()] })).rejects.toThrow();
   });
 });
+
+describe('askBar.ask with attachments (P12-O3b)', () => {
+  const threadId = '0f8fad5b-d9cb-469f-a165-70867728950e';
+  const runId = '1f8fad5b-d9cb-469f-a165-70867728950e';
+
+  function bar(ask = vi.fn((..._args: unknown[]): { threadId: string; runId: string } | null => ({ threadId, runId }))) {
+    return {
+      ask,
+      askBar: {
+        state: vi.fn(),
+        set: vi.fn(),
+        item: () => null,
+        close: vi.fn(),
+        submit: () => true,
+        ask,
+        attach: vi.fn(async () => ({ files: [{ id: '2f8fad5b-d9cb-469f-a165-70867728950e', name: 'plan.txt' }], refused: [] })),
+        openThread: () => true,
+      } as unknown as NonNullable<Parameters<typeof createDefaultHandlers>[0]['askBar']>,
+    };
+  }
+
+  it('hands the files to the bar as outside text, then forgets them', async () => {
+    const store = new AttachmentStore();
+    const added = store.add('plan.txt', utf8('Ship on Friday'));
+    if (!('file' in added)) throw new Error('refused');
+    const { ask, askBar } = bar();
+    const handlers = createDefaultHandlers({
+      appVersion: '0.0.0',
+      askBar,
+      attachments: { pick: async () => ({ files: [], refused: [] }), read: (ids) => store.read(ids), forget: (ids) => store.forget(ids) },
+    });
+    await expect(handlers['askBar.ask']({ text: 'Check this', attachments: [added.file.id] })).resolves.toEqual({ threadId, runId });
+    expect(ask).toHaveBeenCalledWith('Check this', true, null, false, false, {
+      source: 'a file the person attached',
+      text: 'File: plan.txt\nShip on Friday',
+    });
+    // Sent once: the same ids again are no longer kept.
+    await expect(handlers['askBar.ask']({ text: 'again', attachments: [added.file.id] })).rejects.toBeInstanceOf(NotFoundError);
+    expect(ask).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the files when the question is refused, and passes none without ids', async () => {
+    const store = new AttachmentStore();
+    const added = store.add('plan.txt', utf8('Ship on Friday'));
+    if (!('file' in added)) throw new Error('refused');
+    const refusing = vi.fn((): { threadId: string; runId: string } | null => {
+      throw new Error('busy');
+    });
+    const handlers = createDefaultHandlers({
+      appVersion: '0.0.0',
+      askBar: bar(refusing).askBar,
+      attachments: { pick: async () => ({ files: [], refused: [] }), read: (ids) => store.read(ids), forget: (ids) => store.forget(ids) },
+    });
+    await expect(handlers['askBar.ask']({ text: 'Check this', attachments: [added.file.id] })).rejects.toThrow();
+    expect(() => store.read([added.file.id])).not.toThrow();
+    const { ask, askBar } = bar();
+    const plain = createDefaultHandlers({ appVersion: '0.0.0', askBar });
+    await plain['askBar.ask']({ text: 'Plain' });
+    expect(ask).toHaveBeenCalledWith('Plain', true, null, false, false, null);
+    await expect(plain['askBar.ask']({ text: 'x', attachments: [added.file.id] })).rejects.toThrow();
+  });
+
+  it('opens the bar’s own dialog, and has none without a bar', async () => {
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', askBar: bar().askBar });
+    await expect(handlers['askBar.attach']({})).resolves.toEqual({ files: [{ id: '2f8fad5b-d9cb-469f-a165-70867728950e', name: 'plan.txt' }], refused: [] });
+    await expect(createDefaultHandlers({ appVersion: '0.0.0' })['askBar.attach']({})).rejects.toThrow();
+  });
+});

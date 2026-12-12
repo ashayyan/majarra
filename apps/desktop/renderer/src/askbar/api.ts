@@ -88,6 +88,7 @@ export async function askAskBar(
   botId: string | null = null,
   job = false,
   factCheck = false,
+  attachments: readonly string[] = [],
 ): Promise<AskBarAskResult> {
   let answer: unknown;
   try {
@@ -97,6 +98,7 @@ export async function askAskBar(
       ...(botId !== null && { botId }),
       ...(job && { job }),
       ...(factCheck && { factCheck }),
+      ...(attachments.length > 0 && { attachments: [...attachments] }),
     });
   } catch {
     return { ok: false, code: 'UNAVAILABLE' };

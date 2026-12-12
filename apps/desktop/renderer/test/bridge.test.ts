@@ -195,6 +195,7 @@ describe('mock bridge', () => {
       'askBar.close',
       'askBar.submit',
       'askBar.ask',
+      'askBar.attach',
       'askBar.open',
       'deepLink.take',
     ]);

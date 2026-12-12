@@ -127,6 +127,7 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'askBar.close',
   'askBar.submit',
   'askBar.ask',
+  'askBar.attach',
   'askBar.open',
   'deepLink.take',
 ] as const);
@@ -487,7 +488,9 @@ export interface BridgeRequests {
   /** From the bar: hand the text to Majarra's window as a new chat's draft. Resolves { sent: true }. */
   'askBar.submit': { text: string; withItem?: boolean };
   /** P12-B4, from the bar: start a chat with the text and answer it in the bar. Resolves { threadId, runId }. */
-  'askBar.ask': { text: string; withItem?: boolean; botId?: string; job?: boolean; factCheck?: boolean };
+  'askBar.ask': { text: string; withItem?: boolean; botId?: string; job?: boolean; factCheck?: boolean; attachments?: string[] };
+  /** P12-O3b, from the bar: main's own dialog for files to send with the question. Resolves { files, refused }. */
+  'askBar.attach': Record<string, never>;
   /** P12-B4, from the bar: show that chat in Majarra's window. Resolves { opened: true }. */
   'askBar.open': { threadId: string };
   /** P12-I5: a `majarra://` link that arrived before the window could listen. Resolves { link | null }. */

@@ -1124,6 +1124,7 @@
   "askBarBotLabel": "Ask",
   "askBarBotDefault": "Majarra",
   "askBarJobLabel": "Keep going until it's done",
+  "askBarAttachOnlyAsk": "Files go only with Ask. Press Enter to ask, or remove them to hand the text over as a draft.",
   "askBarFactCheck": "Check the figures",
   "askBarFactCheckQuestion": "Are the figures in this right?",
   "askBarAnswerLabel": "Answer",

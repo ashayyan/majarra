@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { PC_APPS_MAX, PC_APP_INPUT_MAX, pcAppExe } from './pc.js';
+import { attachedFileSchema, attachmentIdsSchema, attachRefusalSchema, ATTACH_FILES_MAX } from './attachments.js';
 
 /**
  * The ask bar (P12-B1, ROADMAP R10 "Point at it"): a global hotkey opens a small bar over the app
@@ -172,7 +173,14 @@ export const askBarRequestSchemas = {
      * the figures from the item and adds them to the question; it refuses when the item has none.
      */
     factCheck: z.boolean().optional(),
+    /** P12-O3b: files picked with askBar.attach, by id. Their text goes as outside text too. */
+    attachments: attachmentIdsSchema.optional(),
   }),
+  /**
+   * P12-O3b, from the bar: main's own open dialog, over the bar, for files to send with the
+   * question. The bar stays open while it shows; only ids and names come back.
+   */
+  'askBar.attach': z.strictObject({}),
   /** P12-B4, from the bar: show a chat it started in Majarra's window, then hide the bar. */
   'askBar.open': z.strictObject({ threadId: z.uuid() }),
 } as const;
@@ -188,6 +196,10 @@ export const askBarResponseSchemas = {
     z.strictObject({ threadId: z.uuid(), runId: z.uuid() }),
     z.strictObject({ threadId: z.uuid(), jobId: z.string().min(1).max(128) }),
   ]),
+  'askBar.attach': z.strictObject({
+    files: z.array(attachedFileSchema).max(ATTACH_FILES_MAX),
+    refused: z.array(attachRefusalSchema).max(ATTACH_FILES_MAX),
+  }),
   'askBar.open': z.strictObject({ opened: z.literal(true) }),
 } as const;
 
