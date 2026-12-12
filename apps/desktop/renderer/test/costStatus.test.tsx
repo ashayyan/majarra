@@ -36,6 +36,12 @@ describe('cost status readers', () => {
     expect(readUsageRun({ ...base, costStatus: 'guess' })).toBeNull();
     expect(readUsageRun({ ...base, planUnits: [{ unit: 'tokens', amount: 1 }] })).toBeNull();
     expect(readUsageRun({ ...base, planUnits: [{ unit: 'acu', amount: -1 }] })).toBeNull();
+    // P5-B5: a list price only for a run with no cost of its own.
+    const uncosted = { ...base, costUsd: null, costSource: null, otelCostUsd: null, costStatus: 'unknown', planUnits: [] };
+    expect(readUsageRun({ ...uncosted, listPriceUsd: 0.4 })?.listPriceUsd).toBe(0.4);
+    expect(readUsageRun(uncosted)?.listPriceUsd).toBeNull();
+    expect(readUsageRun({ ...base, costUsd: 0.1, listPriceUsd: 0.4 })).toBeNull();
+    expect(readUsageRun({ ...uncosted, listPriceUsd: '0.4' })).toBeNull();
   });
 
   it('read the day and today flags, and refuse them off-shape', () => {
@@ -58,6 +64,16 @@ describe('cost status readers', () => {
       uncostedRuns: 1,
       planUnits: [{ engine: 'copilot', unit: 'premium_request', amount: 2 }],
     });
+    expect(readUsageToday({ ...today, listPriceUsd: 2.25, listPricedRuns: 1 })).toEqual({
+      tokens: 1,
+      costUsd: 0.5,
+      capUsd: null,
+      listPriceUsd: 2.25,
+      listPricedRuns: 1,
+    });
+    // P5-B5: a list price comes with its run count, or not at all.
+    expect(readUsageToday({ ...today, listPriceUsd: 2.25 })).toBeNull();
+    expect(readUsageToday({ ...today, listPriceUsd: -1, listPricedRuns: 1 })).toBeNull();
     expect(readUsageToday({ ...today, costEstimated: 'yes' })).toBeNull();
     expect(readUsageToday({ ...today, planUnits: [{ engine: '', unit: 'acu', amount: 1 }] })).toBeNull();
   });
@@ -133,5 +149,34 @@ describe('cost status on screen', () => {
     expect(byStatus['unknown']).toContain('Not reported');
     expect(byStatus['unknown']).toContain('Premium requests 2');
     expect(byStatus['unknown']).not.toContain('$');
+  });
+
+  it('shows what uncosted runs would cost at list price, apart from the total (P5-B5)', async () => {
+    const thread = IDS[0] ?? '';
+    const at = new Date(NOW.getTime() - 60_000).toISOString();
+    const runs: UsageRun[] = [
+      { ...base, runId: 'codex', startedAt: at, costUsd: null, costSource: null, otelCostUsd: null, costStatus: 'unknown', planUnits: [], listPriceUsd: 2.25 },
+    ];
+    const sample = sampleUsage(IDS, NOW);
+    const bridge = createMockBridge({ threads: SAMPLE_THREADS, usage: { runs: { [thread]: runs }, daily: sample.daily } });
+    const today: TodayUsage = { tokens: 100, costUsd: 0, capUsd: null, uncostedRuns: 1, listPriceUsd: 2.25, listPricedRuns: 1 };
+    for (const [locale, note, cell] of [
+      ['en', 'At list prices, 1 of those runs would cost about $2.25. That is not a bill: plans charge per month.', 'about $2.25 at list price'],
+      ['ar', 'بالأسعار المعلنة، تكلّف 1 من هذه التشغيلات نحو $2.25. هذه ليست فاتورة، فالاشتراكات تُحاسَب شهريًا.', 'نحو $2.25 بالسعر المعلن'],
+    ] as const) {
+      const { container, unmount } = render(
+        <I18nProvider locale={locale}>
+          <main>
+            <UsageScreen bridge={bridge} today={today} onClose={() => {}} />
+          </main>
+        </I18nProvider>,
+      );
+      expect((await within(container).findByText(note)).hasAttribute('data-list-price')).toBe(true);
+      // The total stays what was billed.
+      expect(container.querySelector('.usage-stat--main')?.textContent).not.toContain('2.25');
+      const cell2 = await within(container).findByText(cell);
+      expect(cell2.closest('[data-cost-status]')?.getAttribute('data-cost-status')).toBe('unknown');
+      unmount();
+    }
   });
 });

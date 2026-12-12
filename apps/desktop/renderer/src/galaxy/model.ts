@@ -50,6 +50,9 @@ export interface TodayUsage {
   uncostedRuns?: number;
   /** P3-B11: plan units used today, per engine. */
   planUnits?: readonly EnginePlanUnitsView[];
+  /** P5-B5: today's uncosted runs at their models' list prices; never part of costUsd. */
+  listPriceUsd?: number;
+  listPricedRuns?: number;
 }
 
 export interface GalaxyView {

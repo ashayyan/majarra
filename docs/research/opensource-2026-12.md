@@ -76,7 +76,7 @@ Sources read: https://github.com/CursorTouch/Windows-MCP , https://github.com/mi
 
 | Project | Licence | Stack | Activity | Verdict and why |
 |---|---|---|---|---|
-| croner https://github.com/Hexagon/croner | MIT | TypeScript, zero dependencies | 2.6k stars (Sep 2026 copy), docs show v10 | **ADOPT**: tiny, handles time zones and daylight saving correctly, has overrun protection and pause/resume; Majarra keeps its own SQLite job table and uses croner only to compute next run times. |
+| croner https://github.com/Hexagon/croner | MIT | TypeScript, zero dependencies | 2.6k stars (Sep 2026 copy), docs show v10 | **ADOPT**: tiny, handles time zones and daylight saving correctly, has overrun protection and pause/resume; Majarra keeps its own SQLite job table and uses croner only to compute next run times. **ADOPTED** 11.1.0 in PR 158. |
 | Vercel Workflow (`workflow`) https://github.com/vercel/workflow | Apache-2.0 | TypeScript | 2.6k stars (Dec 2026 copy) | **REFERENCE**: durable steps that suspend while waiting are exactly Majarra's "jobs", but the page only shows Next.js usage and self-hosting on Postgres. |
 | DBOS Transact TS https://github.com/dbos-inc/dbos-transact-ts | MIT | TypeScript | 1.4k stars (Oct 2026 copy) | **REFERENCE**: excellent durable workflows, queues, cron and durable sleep, but Postgres only, which is wrong for a light desktop app. |
 | durably https://github.com/coji/durably | MIT | TypeScript, SQLite/libSQL/Postgres | 20 stars (Sep 2026 copy) | **REFERENCE**: same idea on SQLite with lease-based recovery, but too young to depend on. |
@@ -192,8 +192,8 @@ Sources read: https://www.electronjs.org/docs/latest/api/safe-storage , https://
 
 | Project | Licence | Stack | Activity | Verdict and why |
 |---|---|---|---|---|
-| LiteLLM price table `model_prices_and_context_window.json` https://github.com/BerriAI/litellm | licence type not shown on the page I read (unverified: MIT outside an enterprise folder) | JSON file, 3.89 MB | repo 61.3k stars (Oct 2026 copy) | **ADOPT** (data only, after checking the LICENSE file): the de facto shared price list; pin a revision and ship a trimmed copy, as ccusage does. |
-| ccusage https://github.com/ryoppippi/ccusage | MIT | TypeScript + Rust | 19.5k stars (Nov 2026 copy) | **ADAPT**: it already parses local logs of Claude Code, Codex, Copilot CLI, Gemini CLI, OpenCode, Hermes Agent, OpenClaw and more; reuse its log readers to show exact cost per bot even for subscription engines. |
+| LiteLLM price table `model_prices_and_context_window.json` https://github.com/BerriAI/litellm | licence type not shown on the page I read (unverified: MIT outside an enterprise folder) | JSON file, 3.89 MB | repo 61.3k stars (Oct 2026 copy) | **ADOPT** (data only, after checking the LICENSE file): the de facto shared price list; pin a revision and ship a trimmed copy, as ccusage does. **ADOPTED** in PR 158: LiteLLM 1.113.3 from PyPI, licence checked (MIT outside `litellm/enterprise/`), trimmed to six providers. |
+| ccusage https://github.com/ryoppippi/ccusage | MIT | TypeScript + Rust | 19.5k stars (Nov 2026 copy) | **ADAPT**: it already parses local logs of Claude Code, Codex, Copilot CLI, Gemini CLI, OpenCode, Hermes Agent, OpenClaw and more; reuse its log readers to show exact cost per bot even for subscription engines. **SKIPPED** (Dec 12): the readers open `~/.claude` and `~/.codex`, which the token audit forbids, and ccusage 20 ships as a native binary. List prices from the pinned price file cover the same need. |
 | tokencost https://github.com/AgentOps-AI/tokencost | MIT | Python | 2.0k stars | **REFERENCE**: Python, own price table. |
 
 Sources read: https://github.com/BerriAI/litellm , https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json , https://github.com/ryoppippi/ccusage , https://github.com/AgentOps-AI/tokencost

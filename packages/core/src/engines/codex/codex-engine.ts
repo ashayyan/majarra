@@ -861,7 +861,8 @@ export class CodexEngine implements EngineAdapter {
       const goalMaxTurns = this.#options.goalMaxTurns ?? GOAL_MAX_TURNS;
       /** The goal stopped and no turn of it is running: the run is over. */
       const goalOver = (g: GoalRun): boolean => !g.turnOpen && g.live && (g.cleared || (g.status !== null && GOAL_STOPPED_STATUSES.has(g.status)));
-      const usageSoFar = (): EngineEventBody[] => (run.startTokens && run.endTokens ? [usageBody(subtractTokens(run.endTokens, run.startTokens))] : []);
+      const usageSoFar = (): EngineEventBody[] =>
+        run.startTokens && run.endTokens ? [usageBody(subtractTokens(run.endTokens, run.startTokens), model)] : [];
       /** How a goal run that stopped cleanly ends: Codex's own usage limit reads as one. */
       const goalEnd = (g: GoalRun): EngineEventBody =>
         g.status === 'usageLimited'
@@ -1052,7 +1053,7 @@ export class CodexEngine implements EngineAdapter {
                 const turn = isRecord(params['turn']) ? params['turn'] : {};
                 if (run.turnId !== null && turn['id'] !== run.turnId) break;
                 turnOpen = false;
-                if (run.startTokens && run.endTokens) yield stamp(usageBody(subtractTokens(run.endTokens, run.startTokens)));
+                if (run.startTokens && run.endTokens) yield stamp(usageBody(subtractTokens(run.endTokens, run.startTokens), model));
                 const status = turn['status'];
                 if (run.cancelling || status === 'interrupted') {
                   yield stamp({ type: 'result', status: 'cancelled' });

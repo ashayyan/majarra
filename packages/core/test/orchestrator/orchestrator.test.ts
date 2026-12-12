@@ -365,6 +365,12 @@ describe('Orchestrator guards against a misbehaving engine', () => {
     own.close();
   });
 
+  it('keeps the model an engine says it used when the run asked for none (P5-B5)', async () => {
+    const orch = make(scripted((r) => [{ type: 'usage', runId: r.runId, seq: 0, inputTokens: 1, outputTokens: 1, model: 'gpt-5.1-codex' }]));
+    await orch.send({ threadId, text: 'x' }).done;
+    expect(db.prepare('SELECT model FROM usage_event').all()).toEqual([{ model: 'gpt-5.1-codex' }]);
+  });
+
   it('keeps going when the renderer sink throws', async () => {
     const orch = new Orchestrator({
       db,

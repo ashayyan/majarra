@@ -40,6 +40,8 @@ export interface UsageRun {
   costStatus: CostStatus;
   /** P3-B11: plan units the run used; empty when none. */
   planUnits: readonly PlanUnitsView[];
+  /** P5-B5: a run with no cost, at its model's list price; null when there is none. */
+  listPriceUsd: number | null;
 }
 
 /** A run with the conversation it belongs to, as the table shows it. */
@@ -154,6 +156,9 @@ export function readUsageRun(raw: unknown): UsageRun | null {
   if ((said === 'reported' || said === 'estimated') && costUsd === null) return null;
   const planUnits = readPlanUnits(raw.planUnits);
   if (planUnits === null) return null;
+  const list = raw.listPriceUsd;
+  // A list price belongs only to a run with no cost of its own.
+  if (list !== undefined && list !== null && (!isUsd(list) || costUsd !== null)) return null;
   const costStatus: CostStatus = said ?? (costUsd === null ? 'unknown' : costSource === 'otel' ? 'estimated' : 'reported');
   return {
     runId,
@@ -175,6 +180,7 @@ export function readUsageRun(raw: unknown): UsageRun | null {
     reconciliation,
     costStatus,
     planUnits,
+    listPriceUsd: isUsd(list) ? list : null,
   };
 }
 

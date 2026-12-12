@@ -42,8 +42,9 @@ it faster to finish and better than our own:
    our hand-written Latin-only writer is now only the fallback. Same release: the async `safeStorage` calls on Windows and
    macOS (done in PR 156), because the sync ones are removed in Electron 46. Linux stays on the sync calls for now: Electron
    cannot tell us which async provider it picked there, and it may be a fallback with a built-in key.
-5. **croner** (MIT) for cron times and **ccusage** (MIT) with a pinned **LiteLLM price file** for cost, so the
-   cost we show matches what the vendor charges.
+5. **croner** (MIT) for cron times and a pinned **LiteLLM price file** for cost (done, PR 158). Runs that report no
+   cost now show what they would cost at list price, kept apart from the total and from caps. ccusage's log readers
+   are skipped: they read Claude Code's and Codex's own log folders, which Majarra never opens.
 
 **Why Majarra.** You choose what runs on its own and what stops for a yes, exact cost with caps that stop, any subscription in one app,
 real Arabic and right-to-left, a light Windows app, and a true open-source licence. Grok Bot is closed, Grok-only
@@ -96,7 +97,9 @@ review in TASKS.md; "partly" means a first slice is merged.
 - **Cost and speed.** Every token and dollar per run, live tokens per second, cost per finished job, per-bot usage
   and a weekly meter. Built (P1-B5, P11-F4, P12-O4). Bases: **ccusage** (MIT) reads the local logs of Claude Code,
   Codex, Copilot, Gemini CLI and others; **LiteLLM's price file** is the shared price list (check its licence file
-  before shipping). Verdict: **ADAPT** ccusage's log readers, **ADOPT** a pinned, trimmed price file.
+  is MIT outside its enterprise folder). Verdict: **ADOPTED** a pinned, trimmed price file (LiteLLM 1.113.3, PR 158) for
+  list prices of runs with no cost. **SKIPPED** ccusage's log readers: they read `~/.claude` and `~/.codex`, which the
+  token audit forbids, and ccusage 20 ships as a native binary.
 
 ### D
 - **Documents.** Bots write Word, PowerPoint and PDF files as job evidence, and the person reviews them before they
@@ -205,7 +208,8 @@ review in TASKS.md; "partly" means a first slice is merged.
   AGPL. Verdict: **ADAPT** Playwright's locator choices; **REFERENCE** Workflow Use.
 - **Routines.** One-sentence schedules in Arabic or English ("كل يوم الساعة 9"), up to 50 per bot, missed-run
   catch-up, mail drafts wait for Send. Built (P5-B1, P5-F4, P12-S4, S5, S8). Base: **croner** (MIT) computes next run
-  times with time zones and daylight saving. Verdict: **ADOPT croner** under our own SQLite job table.
+  times with time zones and daylight saving. Verdict: **ADOPTED croner** 11.1.0 under our own SQLite job table (PR 158).
+  A time inside the hour that daylight saving skips now runs at the first valid time after the jump, as cron does.
 
 ### S
 - **Secrets vault.** OS-encrypted vault; secret values never reach the screen code or the model. Built (P0-B5).
@@ -262,9 +266,11 @@ review in TASKS.md; "partly" means a first slice is merged.
 3. **printToPDF** for PDF (done, PR 155) and the **async safeStorage** calls (done on Windows and macOS, PR 156):
    small changes, fix Arabic PDFs and the Electron 46 break.
 4. **sherpa-onnx** to finish voice input (P12-B3), already chosen in the spike.
-5. **croner**, **ccusage readers** and a pinned **price file** for routines and exact cost.
+5. **croner** and a pinned **price file** for routines and list prices (done, PR 158). ccusage's readers are
+   skipped (they would read the vendors' log folders).
 
-Each needs its licence file checked at the pinned version and a line in NOTICE before it ships (P5-B5).
+Each needs its licence file checked at the pinned version and an entry in THIRD_PARTY_NOTICES.md before it ships
+(P5-B5). croner and the LiteLLM price data are listed there.
 
 ---
 

@@ -34,6 +34,9 @@ extraResources:
     to: renderer
     filter:
       - '**/*'
+  # P5-B5: licences of what is bundled (croner, LiteLLM's price data).
+  - from: ../../../THIRD_PARTY_NOTICES.md
+    to: THIRD_PARTY_NOTICES.md
 
 asar: true
 # Everything is bundled by esbuild; there is nothing native to rebuild.

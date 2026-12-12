@@ -192,6 +192,14 @@ function TodayPanel({ today, todayRow }: { today: TodayUsage; todayRow: UsageDay
           {fillTemplate(t('usageUncosted'), { n: formatCount(today.uncostedRuns ?? 0, locale) })}
         </p>
       )}
+      {today.listPriceUsd !== undefined && (today.listPricedRuns ?? 0) > 0 && (
+        <p className="usage-today-note sand small" data-list-price>
+          {fillTemplate(t('usageListPrice'), {
+            n: formatCount(today.listPricedRuns ?? 0, locale),
+            cost: formatDayCost(today.listPriceUsd),
+          })}
+        </p>
+      )}
       {today.planUnits && today.planUnits.length > 0 && (
         <div className="usage-today-note sand small" data-plan-units>
           <span>{t('usagePlanUnitsTitle')}</span>
@@ -533,6 +541,11 @@ function RunsTable({ day, runs }: { day: string; runs: readonly UsageRunView[] }
                     title={run.costStatus === 'estimated' ? t('costEstimatedHint') : undefined}
                   >
                     {cost ?? notReported}
+                    {cost === null && run.listPriceUsd !== null && (
+                      <span className="usage-run-list-price" data-list-price title={t('usageListPriceHint')}>
+                        <bdi>{fillTemplate(t('usageRunListPrice'), { cost: formatRunCost(run.listPriceUsd) ?? '' })}</bdi>
+                      </span>
+                    )}
                     {run.costStatus === 'estimated' && <span className="sr-only"> {t('costEstimatedWord')}</span>}
                     {units !== null && (
                       <span className="usage-run-units">

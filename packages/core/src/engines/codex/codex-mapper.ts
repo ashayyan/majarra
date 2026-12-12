@@ -114,7 +114,7 @@ export function subtractTokens(a: Tokens, b: Tokens): Tokens {
  * `inputTokens`; Majarra keeps them apart so a ledger sum counts each token once. Reasoning output
  * is already inside `outputTokens`. No costUsd: Codex reports no money, and cost is never invented.
  */
-export function usageBody(delta: Tokens): Extract<EngineEventBody, { type: 'usage' }> {
+export function usageBody(delta: Tokens, model?: string | null): Extract<EngineEventBody, { type: 'usage' }> {
   const cached = delta.cachedInputTokens;
   const written = delta.cacheWriteInputTokens;
   return {
@@ -123,6 +123,8 @@ export function usageBody(delta: Tokens): Extract<EngineEventBody, { type: 'usag
     outputTokens: delta.outputTokens,
     cacheReadTokens: cached,
     cacheWriteTokens: written,
+    // The model the turn ran on, which Codex picks itself when the run names none.
+    ...(model ? { model } : {}),
   };
 }
 
