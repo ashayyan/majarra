@@ -744,6 +744,9 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   let locale: Locale = options.locale ?? 'ar';
   let onboarding: OnboardingState = { ...(options.onboarding ?? { done: true, step: 'meet' }) };
   let botToBot = options.botToBot ?? true;
+  // P12-H3: each room chat's owner, and its changes newest first.
+  const roomOwners = new Map<string, string>();
+  const roomOwnerLogs = new Map<string, { fromBotId: string | null; toBotId: string; at: string }[]>();
   /** Runs still playing or waiting at an approval gate, by runId: their timers and next seq. */
   const live = new Map<
     string,
@@ -1312,7 +1315,8 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
           if (members.length === 0) return botError('ROOM_EMPTY');
           const route = routeRoomMessage(text, {
             members: members.map((b) => ({ botId: b.id, name: b.name })),
-            leadBotId: room?.leadBotId ?? null,
+            // P12-H3: the chat's owner, if it handed on and is still a member, else the room's lead.
+            leadBotId: ((o) => (o !== undefined && room?.memberIds.includes(o) ? o : null))(roomOwners.get(threadId)) ?? room?.leadBotId ?? null,
           });
           sent.push({ threadId, text });
           const message = store(threadId, 'user', text);
@@ -1738,6 +1742,31 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         else rooms.splice(rooms.indexOf(room), 1);
         audit('room_change', archived ? 'archived' : 'deleted', { roomId: room.id });
         return { ok: true, data: { deleted: true, archived } };
+      }
+      case 'room.owner':
+      case 'room.setOwner': {
+        // P12-H3: a room chat's owner, the room's lead until someone hands it on.
+        const p = payload as Record<string, unknown> | null;
+        const want = channel === 'room.owner' ? 'threadId' : 'botId,threadId';
+        if (!p || typeof p !== 'object' || Object.keys(p).sort().join(',') !== want) return badSecret(channel);
+        const thread = threads.find((t) => t.id === p.threadId);
+        const room = thread?.roomId ? rooms.find((r) => r.id === thread.roomId) : undefined;
+        if (!thread || !room) return botError('NOT_FOUND');
+        const log = roomOwnerLogs.get(thread.id) ?? [];
+        const stored = roomOwners.get(thread.id);
+        const current = stored !== undefined && room.memberIds.includes(stored) ? stored : room.leadBotId;
+        if (channel === 'room.setOwner') {
+          const botId = p.botId as string;
+          if (!room.memberIds.includes(botId)) return botError('ROOM_LEAD_NOT_MEMBER');
+          if (botId !== current) {
+            roomOwners.set(thread.id, botId);
+            log.unshift({ fromBotId: current, toBotId: botId, at: now() });
+            roomOwnerLogs.set(thread.id, log);
+            audit('room_change', 'chat owner changed', { roomId: room.id });
+            return { ok: true, data: { threadId: thread.id, ownerBotId: botId, log: log.slice(0, 20).map((l) => ({ ...l })) } };
+          }
+        }
+        return { ok: true, data: { threadId: thread.id, ownerBotId: current, log: log.slice(0, 20).map((l) => ({ ...l })) } };
       }
       case 'audit.list': {
         // Same rules as the shared schema: limit 1..AUDIT_LIST_MAX, an optional positive integer

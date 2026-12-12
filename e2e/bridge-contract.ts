@@ -64,6 +64,8 @@ export const EXPECTED_CHANNELS: readonly string[] = [
   'room.create',
   'room.update',
   'room.delete',
+  'room.owner',
+  'room.setOwner',
   'audit.list',
   'audit.export',
   'routine.list',

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BRIDGE_CHANNELS, MAX_ROOM_MEMBERS, listRooms, readRoom, type MajarraBridge } from '../src/bridge';
 import { SAMPLE_BOTS, SAMPLE_ROOMS, createMockBridge } from '../src/mockBridge';
+import { readRoomOwner } from '../src/rooms/api';
 
 /** P2-B2: room.* on the bridge mirror and the mock. */
 const answerOf = async (bridge: MajarraBridge, channel: Parameters<MajarraBridge['invoke']>[0], payload: unknown) =>
@@ -62,5 +63,17 @@ describe('mock room.* (P2-B2)', () => {
     expect(thread).toMatchObject({ ok: true, data: { roomId: id } });
     expect(await answerOf(bridge, 'room.delete', { roomId: id })).toEqual({ ok: true, data: { deleted: true, archived: true } });
     expect(await answerOf(bridge, 'room.get', { roomId: id })).toEqual({ ok: true, data: null });
+  });
+});
+
+describe('readRoomOwner (P12-H3)', () => {
+  it('reads main’s answer field by field', () => {
+    const ok = { threadId: 't', ownerBotId: 'b', log: [{ fromBotId: null, toBotId: 'b', at: '2026-12-12T00:00:00.000Z' }] };
+    expect(readRoomOwner(ok)).toEqual(ok);
+    expect(readRoomOwner({ ...ok, ownerBotId: null, log: [] })).toEqual({ threadId: 't', ownerBotId: null, log: [] });
+    expect(readRoomOwner({ ...ok, extra: 1 })).toBeNull();
+    expect(readRoomOwner({ ...ok, ownerBotId: 7 })).toBeNull();
+    expect(readRoomOwner({ ...ok, log: [{ fromBotId: null, toBotId: '', at: 'x' }] })).toBeNull();
+    expect(readRoomOwner({ ...ok, log: Array.from({ length: 21 }, () => ok.log[0]) })).toBeNull();
   });
 });
