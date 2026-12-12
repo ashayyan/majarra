@@ -496,3 +496,11 @@
 .documents-note:empty {
   display: none;
 }
+
+/* P12-J3/J4: a meeting's summary keeps the bot's line breaks. */
+.meetings-summary {
+  max-inline-size: 40rem;
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
