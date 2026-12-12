@@ -87,6 +87,7 @@ describe('IPC allowlist', () => {
         'askBar.submit',
         'askBar.ask',
         'askBar.open',
+        'deepLink.take',
         'usage.daily',
         'usage.runs',
         'usage.today',

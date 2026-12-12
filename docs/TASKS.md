@@ -425,7 +425,7 @@ rules hold on every surface: paying, sending, deleting outside the project and p
 | P12-I2 | Backend | Microsoft Teams [74] | As P12-I1 | P12-I1 | todo |
 | P12-I3 | Backend | Tag the bot on X [75] (API cost check first) | Spike doc; integration with a stub | P12-I1 | todo |
 | P12-I4 | Backend | Call your bot [76] (voice call on the PC or phone) | Spike doc on realtime speech in Arabic | P12-B3 | todo |
-| P12-I5 | Backend | Deep links [78] (`majarra://` to a bot, thread or job) | Unit: links parsed and validated; no link starts a run by itself | P0-B4 | todo |
+| P12-I5 | Backend | Deep links [78] (`majarra://` to a bot, thread or job) | Unit: links parsed and validated; no link starts a run by itself | P0-B4 | review |
 | P12-F3 | Frontend | Settings screen and notification preferences [79] | Vitest per section; ar/en | P1.5-F3 | todo |
 | P12-J1 | Backend | Join Meet, Zoom or Teams from a link [80], announcing itself; recording only where the person confirms everyone was told | Spike doc on each platform's rules | P11-B9 | todo |
 | P12-J2 | Backend | Answer in the meeting chat [81] (each message is a send and follows send rules) | Integration with a stub | P12-J1 | todo |

@@ -102,4 +102,5 @@ export const EXPECTED_CHANNELS: readonly string[] = [
   'askBar.submit',
   'askBar.ask',
   'askBar.open',
+  'deepLink.take',
 ];

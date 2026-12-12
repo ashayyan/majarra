@@ -1,4 +1,4 @@
-import { JOB_GOAL_MAX } from '@majarra/shared';
+import { DEEP_LINK_SCHEME, JOB_GOAL_MAX } from '@majarra/shared';
 import {
   app,
   BrowserWindow,
@@ -80,6 +80,7 @@ import { createConnectionService } from './connections.js';
 import { createCatalogueService } from './catalogue.js';
 import { createStopAll, registerKillSwitch } from './kill-switch.js';
 import { AskBar, askBarBounds, askBarTitle, openAskBarSettings, sendAskBarDraft, sendAskBarOpen } from './ask-bar.js';
+import { DeepLinkInbox, findDeepLink } from './deep-links.js';
 import { createAuditSaver } from './audit-export.js';
 import { createJobAlerter } from './job-alerts.js';
 import { createPhone, openPhoneSettings } from './phone.js';
@@ -181,6 +182,25 @@ function getMainWindow(): BrowserWindow | null {
   return mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
 }
 
+/** P12-I5: `majarra://` links wait here until Majarra's window asks for them. */
+const deepLinks = new DeepLinkInbox(() => getMainWindow()?.webContents ?? null);
+
+/**
+ * P12-I5: make Windows hand `majarra://` links to this copy of Majarra. A copy started from source
+ * (electron .) passes its entry script too, so the link reaches the same app.
+ */
+function registerDeepLinkScheme(log: Logger): void {
+  try {
+    const entry = process.argv[1];
+    const ok = process.defaultApp
+      ? Boolean(entry) && app.setAsDefaultProtocolClient(DEEP_LINK_SCHEME, process.execPath, [path.resolve(entry ?? '.')])
+      : app.setAsDefaultProtocolClient(DEEP_LINK_SCHEME);
+    if (!ok) log({ event: 'deep-link-scheme-not-registered' });
+  } catch {
+    log({ event: 'deep-link-scheme-not-registered' });
+  }
+}
+
 async function createMainWindow(root: string, log: Logger, locale: LocaleSettings): Promise<void> {
   const win = new BrowserWindow(buildWindowOptions(path.join(app.getAppPath(), 'dist', 'preload.cjs')));
   mainWindow = win;
@@ -190,6 +210,8 @@ async function createMainWindow(root: string, log: Logger, locale: LocaleSetting
     app.quit();
   });
   win.once('ready-to-show', () => win.show());
+  // A new page has no listener until it asks for waiting links again (P12-I5).
+  win.webContents.on('did-start-loading', () => deepLinks.reset());
 
   const showErrorPage = (): void => {
     win
@@ -227,12 +249,24 @@ async function createMainWindow(root: string, log: Logger, locale: LocaleSetting
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on('second-instance', () => {
+  // P12-I5: a `majarra://` link that started Majarra waits until the window asks for it.
+  const launchLink = findDeepLink(process.argv);
+  if (launchLink) deepLinks.receive(launchLink);
+  app.on('second-instance', (_event, argv) => {
     const win = getMainWindow();
     if (win) {
       if (win.isMinimized()) win.restore();
       win.focus();
     }
+    // Clicking a link while Majarra runs starts a second copy with the link; it lands here.
+    const link = findDeepLink(argv);
+    if (link) deepLinks.receive(link);
+  });
+  // macOS hands links over this way; Windows uses the command line above.
+  app.on('open-url', (event, url) => {
+    event.preventDefault();
+    const link = findDeepLink([url]);
+    if (link) deepLinks.receive(link);
   });
 
   void app.whenReady().then(async () => {
@@ -243,6 +277,8 @@ if (!app.requestSingleInstanceLock()) {
     let connectionStore: ConnectionStore | null = null;
     const redactor = createRedactor(() => [...(secrets?.knownValues() ?? []), ...(connectionStore?.knownValues() ?? [])]);
     const log = createStartupLogger(() => app.getPath('logs'), undefined, redactor);
+    // P12-I5: E2E builds never touch the OS's link handlers; the spec pushes links itself.
+    if (!__MAJARRA_E2E__) registerDeepLinkScheme(log);
     const root = rendererDir();
     // P5-F2: the first-run welcome's state, next to the language in settings.json.
     const onboarding = openOnboardingSettings(app.getPath('userData'));
@@ -742,6 +778,8 @@ if (!app.requestSingleInstanceLock()) {
           },
           // P12-B1: the ask bar's hotkey setting, and close and submit from the bar itself.
           askBar,
+          // P12-I5: a link that arrived before the window listened.
+          deepLinks,
         }),
       ),
       isTrustedSender,

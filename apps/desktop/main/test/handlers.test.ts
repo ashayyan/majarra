@@ -489,6 +489,20 @@ describe('settings.getLocale / settings.setLocale (D21)', () => {
   });
 });
 
+describe('deepLink.take (P12-I5)', () => {
+  it('is not implemented without the inbox', async () => {
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0' });
+    await expect(handlers['deepLink.take']({})).rejects.toBeInstanceOf(NotImplementedError);
+  });
+
+  it('hands over what the inbox held', async () => {
+    const take = vi.fn(() => ({ kind: 'new' as const, text: 'hi' }));
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', deepLinks: { take } });
+    await expect(handlers['deepLink.take']({})).resolves.toEqual({ link: { kind: 'new', text: 'hi' } });
+    expect(take).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('settings.getOnboarding / settings.setOnboarding (P5-F2)', () => {
   it('are not implemented without onboarding settings', async () => {
     const handlers = createDefaultHandlers({ appVersion: '0.0.0' });

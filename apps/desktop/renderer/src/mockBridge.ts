@@ -378,6 +378,8 @@ export const SAMPLE_CATALOGUE: readonly CatalogueEntryView[] = Object.freeze([
 ] satisfies CatalogueEntryView[]);
 
 export interface MockBridgeOptions {
+  /** P12-I5: a `majarra://` link waiting for deepLink.take, as main holds the one that started it (no checks). */
+  deepLink?: unknown;
   /** The ask bar's saved chord (P12-B1). Default Control+Alt+Space. */
   askBarAccelerator?: string;
   /** When true, another app holds the saved chord, so the bar starts unregistered with an offer. */
@@ -577,6 +579,9 @@ export interface MockBridge extends MajarraBridge {
   emitAskBarDraft(payload: unknown): void;
   /** Texts askBar.submit took, oldest first. */
   askBarDrafts(): string[];
+  onDeepLink(listener: (payload: unknown) => void): () => void;
+  /** P12-I5: push one raw deepLink.open payload, as main would (no checks: tests send bad ones too). */
+  emitDeepLink(payload: unknown): void;
   /** P12-B4: chats askBar.ask started and their first message, oldest first. */
   askBarAsks(): { threadId: string; text: string; botId?: string; job?: true; factCheck?: true }[];
   onJobUpdated(listener: (payload: unknown) => void): () => void;
@@ -1191,6 +1196,8 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   // Chords "another app" holds in the mock: the start one when askBarTaken, and any typed with "Shift+Q".
   const askBarHeldElsewhere = (chord: string) => (options.askBarTaken === true && chord === askBarView.accelerator) || chord.endsWith('+Q');
   const askBarListeners = new Set<(payload: unknown) => void>();
+  const deepLinkListeners = new Set<(payload: unknown) => void>();
+  let waitingDeepLink: unknown = options.deepLink ?? null;
   const askBarDrafts: string[] = [];
   const askBarAsks: { threadId: string; text: string; botId?: string; job?: true; factCheck?: true }[] = [];
   function emitAskBarDraft(payload: unknown) {
@@ -2062,6 +2069,12 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         askBarAsks.push({ threadId: thread.id, text: body, ...(botId !== undefined && { botId }), ...checking });
         return { ok: true, data: { threadId: thread.id, runId } };
       }
+      case 'deepLink.take': {
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        const link = waitingDeepLink;
+        waitingDeepLink = null;
+        return { ok: true, data: { link } };
+      }
       case 'askBar.open': {
         const p = payload as Record<string, unknown>;
         if (!hasKeys(payload, ['threadId']) || typeof p.threadId !== 'string') return badSecret(channel);
@@ -2317,6 +2330,15 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     },
     emitAskBarDraft,
     askBarDrafts: () => [...askBarDrafts],
+    onDeepLink(listener: (payload: unknown) => void) {
+      deepLinkListeners.add(listener);
+      return () => {
+        deepLinkListeners.delete(listener);
+      };
+    },
+    emitDeepLink(payload: unknown) {
+      for (const listener of [...deepLinkListeners]) listener(payload);
+    },
     askBarAsks: () => askBarAsks.map((a) => ({ ...a })),
     onJobUpdated(listener: (payload: unknown) => void) {
       jobListeners.add(listener);

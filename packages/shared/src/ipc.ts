@@ -13,6 +13,7 @@ import { phoneRequestSchemas } from './phone.js';
 import { browserRequestSchemas } from './browser.js';
 import { pcRequestSchemas } from './pc.js';
 import { askBarRequestSchemas } from './ask-bar.js';
+import { deepLinkRequestSchemas } from './deep-link.js';
 import { secretRequestSchemas } from './secret.js';
 import { localeSchema, onboardingStateSchema } from './settings.js';
 import { usageRequestSchemas } from './usage.js';
@@ -122,6 +123,8 @@ export const ipcRequestSchemas = {
   ...pcRequestSchemas,
   // The ask bar (P12-B1): its hotkey setting, and close / submit from the bar itself.
   ...askBarRequestSchemas,
+  // Deep links (P12-I5): a link that arrived before the window could listen.
+  ...deepLinkRequestSchemas,
 } as const satisfies Record<IpcChannelName, z.ZodType>;
 
 // Fails to compile if a schema exists for a name that channels.ts does not list.
