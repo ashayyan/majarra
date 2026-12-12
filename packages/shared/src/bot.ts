@@ -123,12 +123,30 @@ export function fallbackRepeatsMain(main: { engine: string; model: string | null
   return list.some((f) => f.engine === main.engine && (f.model ?? null) === (main.model ?? null));
 }
 
+/** Whether an engine calls a model's own API or a model server on this PC (not a subscription CLI). */
+export function isApiEngine(engine: string): engine is ApiEngineId {
+  return (API_ENGINES as readonly string[]).includes(engine);
+}
+
+/**
+ * P3-B7 / P9-B8: why a bot's light model can't be kept: only an API engine may switch models
+ * between turns (a subscription CLI is never rerouted), and a light model that is the bot's own
+ * model would change nothing. Null when it is fine or there is none.
+ */
+export function lightModelProblem(bot: { engine: string; model: string | null; lightModel: string | null }): 'notApi' | 'same' | null {
+  if (bot.lightModel === null) return null;
+  if (!isApiEngine(bot.engine)) return 'notApi';
+  return bot.lightModel === bot.model ? 'same' : null;
+}
+
 const fields = {
   avatar: z.enum(BOT_AVATARS),
   rolePrompt: z.string().max(BOT_ROLE_PROMPT_MAX),
   description: z.string().trim().max(BOT_ABOUT_MAX),
   model: modelField,
   fallbacks: botFallbacksSchema,
+  /** P3-B7: the model an API engine answers short messages with, and every message near the bot's budget; null: none. */
+  lightModel: modelField,
   approvalLevel: z.enum(APPROVAL_LEVELS),
   budgetDaily: z.number().finite().min(0).max(BOT_BUDGET_MAX_USD).nullable(),
   tone: z.enum(BOT_TONES).nullable(),
@@ -143,6 +161,7 @@ export const botCreateSchema = z.strictObject({
   engine: z.enum(AVAILABLE_BOT_ENGINES).optional(),
   model: fields.model.optional(),
   fallbacks: fields.fallbacks.optional(),
+  lightModel: fields.lightModel.optional(),
   approvalLevel: fields.approvalLevel.optional(),
   budgetDaily: fields.budgetDaily.optional(),
   tone: fields.tone.optional(),
@@ -156,6 +175,7 @@ const patchFields = {
   engine: z.enum(AVAILABLE_BOT_ENGINES).optional(),
   model: fields.model.optional(),
   fallbacks: fields.fallbacks.optional(),
+  lightModel: fields.lightModel.optional(),
   approvalLevel: fields.approvalLevel.optional(),
   budgetDaily: fields.budgetDaily.optional(),
   tone: fields.tone.optional(),
@@ -210,6 +230,7 @@ export const botSchema = z.strictObject({
   engine: z.enum(BOT_ENGINES),
   model: fields.model,
   fallbacks: fields.fallbacks,
+  lightModel: fields.lightModel,
   approvalLevel: fields.approvalLevel,
   budgetDaily: fields.budgetDaily,
   tone: fields.tone,

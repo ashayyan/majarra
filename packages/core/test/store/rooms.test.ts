@@ -141,6 +141,15 @@ describe('RoomStore (P2-B2)', () => {
     expect(rooms.routing(threads.create({ title: 'plain' }).id)).toBeUndefined();
   });
 
+  it('a member keeps its backups and light model in a room (P3-B7)', () => {
+    const l = bots.create({ name: 'Light', avatar: 'gold', engine: 'openai', model: 'gpt-5', lightModel: 'gpt-5-mini', fallbacks: [{ engine: 'groq', model: null }] }).id;
+    const room = rooms.create({ name: 'T', memberIds: [l, a] });
+    const members = rooms.routing(threads.create({ title: 't', roomId: room.id }).id)?.members;
+    expect(members?.[0]).toMatchObject({ botId: l, model: 'gpt-5', lightModel: 'gpt-5-mini', fallbacks: [{ engine: 'groq', model: null }] });
+    expect(members?.[1]).not.toHaveProperty('lightModel');
+    expect(members?.[1]).not.toHaveProperty('fallbacks');
+  });
+
   it('the starter team room has General as its lead and members in team order', () => {
     const fresh = openDatabase(':memory:');
     runMigrations(fresh);

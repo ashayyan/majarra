@@ -32,6 +32,7 @@ export {
 export { ACP_PROTOCOL_VERSION, acpFingerprint } from './engines/acp/acp-mapper.js';
 export { createAcpBotEngine, resolveAcpLaunch, type AcpBotEngineOptions } from './engines/acp/bot-engine.js';
 export { EngineRouter, type EngineRouterOptions, type EngineSource } from './engines/engine-router.js';
+export { routeTurn, isShortTurn, LIGHT_ROUTE_BUDGET_SHARE, LIGHT_ROUTE_SHORT_CHARS, LIGHT_ROUTE_SHORT_LINES, type LightRouteReason, type RouteTurnInput, type RouteTurnKind, type RouteTurnResult } from './engines/light-router.js';
 export {
   ApiEngine,
   API_MAX_TOOL_STEPS,

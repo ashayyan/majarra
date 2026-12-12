@@ -1184,6 +1184,8 @@ export interface BotFields {
   model?: string | null;
   /** P3-B7: backups tried in order when the engine fails before answering. */
   fallbacks?: BotFallbackView[];
+  /** P3-B7: an API engine's model for short messages and a nearly spent budget; null: none. */
+  lightModel?: string | null;
   approvalLevel?: ApprovalLevel;
   budgetDaily?: number | null;
   tone?: BotTone | null;
@@ -1224,6 +1226,8 @@ export interface BotSummary {
   model: string | null;
   /** P3-B7: backups in the order they are tried; empty when none. */
   fallbacks: BotFallbackView[];
+  /** P3-B7: the light model for short messages (API engines only); null when none. */
+  lightModel: string | null;
   approvalLevel: ApprovalLevel;
   budgetDaily: number | null;
   tone: BotTone | null;
@@ -1641,6 +1645,9 @@ export function readBot(raw: unknown): BotSummary | null {
   // An older main sends no backups: none.
   const fallbacks = raw.fallbacks === undefined ? [] : readBotFallbacks(raw.fallbacks);
   if (fallbacks === null) return null;
+  // An older main sends no light model: none.
+  const lightModel = raw.lightModel === undefined ? null : raw.lightModel;
+  if (lightModel !== null && !(typeof lightModel === 'string' && BOT_MODEL_ID.test(lightModel))) return null;
   if (typeof id !== 'string' || id === '') return null;
   if (typeof name !== 'string' || name === '' || name.length > BOT_NAME_MAX) return null;
   if (!oneOf(BOT_AVATARS, avatar) || !oneOf(APPROVAL_LEVELS, approvalLevel)) return null;
@@ -1650,7 +1657,7 @@ export function readBot(raw: unknown): BotSummary | null {
   if (model !== null && typeof model !== 'string') return null;
   if (!isNullableUsd(budgetDaily) || (tone !== null && !oneOf(BOT_TONES, tone))) return null;
   if (typeof createdAt !== 'string' || typeof updatedAt !== 'string') return null;
-  return { id, name, avatar, rolePrompt, description, engine, model, fallbacks, approvalLevel, budgetDaily, tone, createdAt, updatedAt };
+  return { id, name, avatar, rolePrompt, description, engine, model, fallbacks, lightModel, approvalLevel, budgetDaily, tone, createdAt, updatedAt };
 }
 
 export type BotListResult = { ok: true; bots: BotSummary[] } | { ok: false; code: string };

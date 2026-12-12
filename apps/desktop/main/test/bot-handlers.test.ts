@@ -53,6 +53,11 @@ describe('bot.* (P2-B1)', () => {
     expect(withBackups.fallbacks).toEqual(backups);
     await expect(handlers['bot.get']({ botId: created.id })).resolves.toMatchObject({ fallbacks: backups });
 
+    // P3-B7: a light model travels both ways on an API engine.
+    const light = await handlers['bot.update']({ botId: created.id, engine: 'openai', model: 'gpt-5', lightModel: 'gpt-5-mini', fallbacks: [] });
+    expect(light).toMatchObject({ engine: 'openai', model: 'gpt-5', lightModel: 'gpt-5-mini' });
+    await expect(handlers['bot.get']({ botId: created.id })).resolves.toMatchObject({ lightModel: 'gpt-5-mini' });
+
     await expect(handlers['bot.delete']({ botId: created.id })).resolves.toEqual({ deleted: true, archived: false });
     await expect(handlers['bot.list']({})).resolves.toEqual({ bots: [] });
   });
@@ -117,6 +122,7 @@ function sample(): Bot {
     engine: 'claude',
     model: null,
     fallbacks: [],
+    lightModel: null,
     approvalLevel: 'ask_risky',
     budgetDaily: null,
     tone: null,

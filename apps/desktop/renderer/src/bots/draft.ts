@@ -4,6 +4,7 @@
  * bot.update patch. Main checks everything again; this only lets the form answer inline.
  */
 import {
+  API_ENGINE_IDS,
   BOT_ABOUT_MAX,
   BOT_FALLBACKS_MAX,
   type BotFallbackView,
@@ -34,6 +35,9 @@ export function modelChoicesFor(engine: BotEngineChoice): readonly ModelChoice[]
 }
 const ALIASES: readonly string[] = ['opus', 'sonnet', 'haiku'];
 
+/** Whether a bot on this engine may have a light model (API engines only). */
+export const isApiEngineChoice = (engine: BotEngineChoice): boolean => (API_ENGINE_IDS as readonly string[]).includes(engine);
+
 /** Same rule as the Claude argv builder and the shared schema: never starts with '-'. */
 const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:\-[\]/]*$/;
 /** Same characters the shared name schema refuses: C0/C1 controls and bidi embeddings/overrides/isolates. */
@@ -54,6 +58,8 @@ export interface BotDraft {
   modelOther: string;
   /** P3-B7: backups in order; a blank model is that engine's default. */
   fallbacks: FallbackDraft[];
+  /** P3-B7: the light model as typed; blank: none. Kept only on an API engine. */
+  lightModel: string;
   approvalLevel: ApprovalLevel;
   /** No daily cap: budgetDaily null. */
   noCap: boolean;
@@ -62,8 +68,16 @@ export interface BotDraft {
   tone: ToneChoice;
 }
 
-export type DraftProblem = 'nameBlank' | 'nameUnsafe' | 'modelInvalid' | 'budgetInvalid' | 'fallbackInvalid' | 'fallbackRepeat';
-export type DraftField = 'name' | 'model' | 'budget' | 'fallbacks';
+export type DraftProblem =
+  | 'nameBlank'
+  | 'nameUnsafe'
+  | 'modelInvalid'
+  | 'budgetInvalid'
+  | 'fallbackInvalid'
+  | 'fallbackRepeat'
+  | 'lightInvalid'
+  | 'lightSame';
+export type DraftField = 'name' | 'model' | 'budget' | 'fallbacks' | 'light';
 
 /** P3-B7: one backup as the form holds it: an engine and the model as typed (blank: its default). */
 export interface FallbackDraft {
@@ -82,6 +96,7 @@ export function draftFor(bot: BotSummary | null, avatar: BotAvatar = 'sky'): Bot
       model: 'default',
       modelOther: '',
       fallbacks: [],
+      lightModel: '',
       approvalLevel: 'ask_risky',
       noCap: true,
       budget: '',
@@ -100,6 +115,7 @@ export function draftFor(bot: BotSummary | null, avatar: BotAvatar = 'sky'): Bot
     model,
     modelOther: model === 'other' ? (bot.model ?? '') : '',
     fallbacks: bot.fallbacks.map((f) => ({ engine: f.engine, model: f.model ?? '' })),
+    lightModel: bot.lightModel ?? '',
     approvalLevel: bot.approvalLevel,
     noCap: bot.budgetDaily === null,
     budget: bot.budgetDaily === null ? '' : String(bot.budgetDaily),
@@ -121,6 +137,7 @@ export function fromSuggestion(s: BotSuggestion): BotDraft {
     model: 'default',
     modelOther: '',
     fallbacks: [],
+    lightModel: '',
     approvalLevel: s.approvalLevel,
     noCap: s.budgetDaily === null,
     budget: s.budgetDaily === null ? '' : String(s.budgetDaily),
@@ -130,7 +147,8 @@ export function fromSuggestion(s: BotSuggestion): BotDraft {
 
 /** The draft on another engine: a Claude alias does not carry over, so the model goes back to the default. */
 export function withEngine(d: BotDraft, engine: BotEngineChoice): BotDraft {
-  return { ...d, engine, model: modelChoicesFor(engine).includes(d.model) ? d.model : 'default' };
+  // A light model is only for API engines: a subscription CLI is never rerouted.
+  return { ...d, engine, model: modelChoicesFor(engine).includes(d.model) ? d.model : 'default', lightModel: isApiEngineChoice(engine) ? d.lightModel : '' };
 }
 
 /** Arabic-Indic and Persian digits and the Arabic decimal separator, as Latin. */
@@ -151,6 +169,7 @@ export function parseBudget(text: string): number | null {
 export const isModelId = (v: string): boolean => v.length <= BOT_MODEL_MAX && MODEL_ID.test(v);
 
 const modelOf = (d: BotDraft): string | null => (d.model === 'default' ? null : d.model === 'other' ? d.modelOther.trim() : d.model);
+const lightOf = (d: BotDraft): string | null => (isApiEngineChoice(d.engine) && d.lightModel.trim() !== '' ? d.lightModel.trim() : null);
 const fallbacksOf = (d: BotDraft): BotFallbackView[] =>
   d.fallbacks.slice(0, BOT_FALLBACKS_MAX).map((f) => ({ engine: f.engine, model: f.model.trim() === '' ? null : f.model.trim() }));
 
@@ -169,6 +188,9 @@ export function draftProblems(d: BotDraft): Partial<Record<DraftField, DraftProb
     const keys = [`${d.engine}\u0000${modelOf(d) ?? ''}`, ...backups.map((f) => `${f.engine}\u0000${f.model ?? ''}`)];
     if (new Set(keys).size !== keys.length) out.fallbacks = 'fallbackRepeat';
   }
+  const light = lightOf(d);
+  if (light !== null && !isModelId(light)) out.light = 'lightInvalid';
+  else if (light !== null && light === modelOf(d)) out.light = 'lightSame';
   return out;
 }
 
@@ -183,6 +205,7 @@ function fieldsOf(d: BotDraft): Fields {
     engine: d.engine,
     model: modelOf(d),
     fallbacks: fallbacksOf(d),
+    lightModel: lightOf(d),
     approvalLevel: d.approvalLevel,
     budgetDaily: d.noCap ? null : parseBudget(d.budget),
     tone: d.tone === 'default' ? null : d.tone,
@@ -198,7 +221,7 @@ export function createPayload(d: BotDraft): Fields {
 export function patchFor(bot: BotSummary, d: BotDraft): (BotFields & { name?: string; avatar?: BotAvatar }) | null {
   const next = fieldsOf(d);
   const patch: Record<string, unknown> = {};
-  const keys = ['name', 'avatar', 'rolePrompt', 'description', 'engine', 'model', 'approvalLevel', 'budgetDaily', 'tone'] as const;
+  const keys = ['name', 'avatar', 'rolePrompt', 'description', 'engine', 'model', 'lightModel', 'approvalLevel', 'budgetDaily', 'tone'] as const;
   for (const key of keys) if (next[key] !== bot[key]) patch[key] = next[key];
   if (JSON.stringify(next.fallbacks) !== JSON.stringify(bot.fallbacks)) patch.fallbacks = next.fallbacks;
   return Object.keys(patch).length > 0 ? (patch as BotFields & { name?: string; avatar?: BotAvatar }) : null;

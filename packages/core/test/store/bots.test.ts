@@ -42,6 +42,7 @@ describe('BotStore.create', () => {
       engine: 'claude',
       model: null,
       fallbacks: [],
+      lightModel: null,
       approvalLevel: 'ask_risky',
       budgetDaily: null,
       tone: null,
@@ -219,6 +220,34 @@ describe('BotStore backups (P3-B7)', () => {
     expect(readFallbacks('not json')).toEqual([]);
     expect(readFallbacks(null)).toEqual([]);
     expect(readFallbacks('[]')).toEqual([]);
+  });
+});
+
+describe('BotStore light model (P3-B7, P9-B8)', () => {
+  it('keeps a light model on an API engine and gives it to its threads', () => {
+    const bot = bots.create({ name: 'l', avatar: 'sky', engine: 'openai', model: 'gpt-5', lightModel: 'gpt-5-mini' });
+    expect(bots.get(bot.id)?.lightModel).toBe('gpt-5-mini');
+    const thread = new ThreadStore(db).create({ title: 't', botId: bot.id });
+    expect(bots.threadConfig(thread.id)?.lightModel).toBe('gpt-5-mini');
+    expect(bots.update(bot.id, { lightModel: null }).lightModel).toBeNull();
+    expect(bots.threadConfig(thread.id)).not.toHaveProperty('lightModel');
+    expect(bots.create({ name: 'n', avatar: 'sky' }).lightModel).toBeNull();
+  });
+
+  it('refuses a light model on a subscription CLI or the same as the bot model', () => {
+    expect(codeOf(() => bots.create({ name: 'c', avatar: 'sky', lightModel: 'haiku' }))).toBe('BOT_INVALID');
+    expect(codeOf(() => bots.create({ name: 'x', avatar: 'sky', engine: 'codex', lightModel: 'gpt-5-mini' }))).toBe('BOT_INVALID');
+    expect(codeOf(() => bots.create({ name: 's', avatar: 'sky', engine: 'openai', model: 'gpt-5', lightModel: 'gpt-5' }))).toBe('BOT_INVALID');
+    const bot = bots.create({ name: 'o', avatar: 'sky', engine: 'openai', model: 'gpt-5' });
+    expect(codeOf(() => bots.update(bot.id, { lightModel: 'gpt-5' }))).toBe('BOT_INVALID');
+    expect(codeOf(() => bots.update(bot.id, { engine: 'claude', lightModel: 'haiku' }))).toBe('BOT_INVALID');
+  });
+
+  it('a move to a subscription CLI drops the light model; a move between API engines keeps it', () => {
+    const bot = bots.create({ name: 'm', avatar: 'sky', engine: 'openai', model: 'gpt-5', lightModel: 'gpt-5-mini' });
+    expect(bots.update(bot.id, { engine: 'openrouter', model: 'openai/gpt-5' }).lightModel).toBe('gpt-5-mini');
+    expect(bots.update(bot.id, { engine: 'claude', model: null }).lightModel).toBeNull();
+    expect(bots.get(bot.id)?.lightModel).toBeNull();
   });
 });
 

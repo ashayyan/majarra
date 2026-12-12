@@ -10,7 +10,7 @@ import {
   type RoomOwner,
   type RoomPatch,
 } from '@majarra/shared';
-import { botInstructions, inSavepoint, type ThreadBotConfig } from './bots.js';
+import { botInstructions, inSavepoint, readFallbacks, type ThreadBotConfig } from './bots.js';
 
 export type RoomStoreErrorCode = 'ROOM_INVALID' | 'ROOM_NOT_FOUND' | 'ROOM_LEAD_NOT_MEMBER' | 'BOT_NOT_FOUND' | 'THREAD_NOT_IN_ROOM';
 
@@ -174,19 +174,34 @@ export class RoomStore {
     if (!room) return undefined;
     const rows = this.db
       .prepare(
-        `SELECT b.id AS id, b.name AS name, b.role_prompt AS role_prompt, b.description AS description, b.model AS model, b.engine AS engine, b.approval_level AS approval_level
+        `SELECT b.id AS id, b.name AS name, b.role_prompt AS role_prompt, b.description AS description, b.model AS model, b.engine AS engine,
+           b.fallbacks AS fallbacks, b.light_model AS light_model, b.approval_level AS approval_level
          FROM room_member m JOIN bot b ON b.id = m.bot_id
          WHERE m.room_id = ? AND b.archived_at IS NULL ORDER BY m.position, m.rowid`,
       )
-      .all(room.id) as { id: string; name: string; role_prompt: string; description: string; model: string | null; engine: string; approval_level: string }[];
+      .all(room.id) as {
+      id: string;
+      name: string;
+      role_prompt: string;
+      description: string;
+      model: string | null;
+      engine: string;
+      fallbacks: string;
+      light_model: string | null;
+      approval_level: string;
+    }[];
     const members: RoomMemberConfig[] = rows.map((r) => {
       const instructions = botInstructions(r.role_prompt, r.description);
+      // P3-B7: a member keeps its backups and light model in a room, as in its own chat.
+      const fallbacks = readFallbacks(r.fallbacks);
       return {
         botId: r.id,
         name: r.name,
         ...(instructions !== undefined && { instructions }),
         ...(r.model !== null && { model: r.model }),
         engine: r.engine,
+        ...(fallbacks.length > 0 && { fallbacks }),
+        ...(r.light_model !== null && { lightModel: r.light_model }),
         approvalLevel: r.approval_level as ApprovalLevel,
       };
     });
