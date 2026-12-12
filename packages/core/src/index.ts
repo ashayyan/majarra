@@ -472,6 +472,21 @@ export {
   type PageResumeField,
 } from './browser/page-resume.js';
 export {
+  API_ANSWER_MAX,
+  API_OPERATIONS_MAX,
+  API_PLUGIN_PREFIX,
+  API_SPEC_MAX_BYTES,
+  ApiPluginError,
+  ApiPluginTools,
+  readApiPlugin,
+  withApiPluginTools,
+  type ApiOperation,
+  type ApiPlugin,
+  type ApiPluginAuth,
+  type ApiPluginConfig,
+  type ApiPluginToolsOptions,
+} from './plugins/openapi-tools.js';
+export {
   closedApp,
   PC_COORD_MAX,
   PC_KEY_MAX,
