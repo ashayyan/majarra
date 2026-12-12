@@ -152,6 +152,10 @@ const SESSION_MAX_CHARS = 400_000;
 const TEXT_DELTA_MAX = 64_000;
 const ERROR_TEXT_MAX = 300;
 const LOCAL_DETECT_MS = 1_500;
+const CLOUD_CHECK_MS = 8_000;
+
+/** What a health check found (P3-B7), as Settings shows it. */
+export type ApiHealth = 'ready' | 'no_key' | 'key_refused' | 'not_running' | 'unreachable';
 
 /** Words the model reads when the person says no to a step. */
 const DENIED =
@@ -259,6 +263,37 @@ export class ApiEngine implements EngineAdapter {
     }
   }
 
+  /**
+   * A health check for Settings (P3-B7): lists the provider's models with the saved key, which
+   * sends no prompt and costs nothing. Never throws, and never reports the key or the reply.
+   */
+  async check(): Promise<ApiHealth> {
+    const provider = this.#provider;
+    if (providerUrlProblem(provider.baseUrl, provider.place) !== null) return 'unreachable';
+    let key: string | null = null;
+    if (provider.apiKey) {
+      try {
+        key = await provider.apiKey();
+      } catch {
+        key = null;
+      }
+      if (key === null) return 'no_key';
+    }
+    try {
+      const res = await this.#fetch(providerEndpoint(provider.baseUrl, this.#dialect.modelsPath), {
+        headers: this.#dialect.headers(provider, key),
+        signal: AbortSignal.timeout(provider.place === 'local' ? LOCAL_DETECT_MS : CLOUD_CHECK_MS),
+        redirect: 'error',
+      });
+      await res.body?.cancel();
+      if (res.ok) return 'ready';
+      if (res.status === 401 || res.status === 403) return 'key_refused';
+      return provider.place === 'local' ? 'not_running' : 'unreachable';
+    } catch {
+      return provider.place === 'local' ? 'not_running' : 'unreachable';
+    }
+  }
+
   async send(runId: string, input: EngineInput): Promise<void> {
     const parsed = engineInputSchema.safeParse(input);
     if (!parsed.success) throw new EngineInputError('INVALID_INPUT', 'Input does not match the schema');
@@ -303,6 +338,10 @@ export class ApiEngine implements EngineAdapter {
       const fail = (code: EngineErrorCode, message: string, retryable: boolean): EngineEvent =>
         stamp({ type: 'error', code, message, retryable });
 
+      if (model === '') {
+        yield fail('UNKNOWN', `No model is picked for ${provider.id}: pick one in Settings, or name one on the bot`, false);
+        return;
+      }
       const urlProblem = providerUrlProblem(provider.baseUrl, provider.place);
       if (urlProblem !== null) {
         yield fail('UNKNOWN', `The ${provider.id} address ${urlProblem}`, false);

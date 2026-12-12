@@ -15,7 +15,10 @@ import {
   type BotEngineChoice,
   type BotSummary,
   type MajarraBridge,
+  API_ENGINE_IDS,
+  type ApiEngineId,
 } from '../bridge';
+import { API_ENGINE_NAME } from '../connections/modelApi';
 import { PcAppsSection } from '../pc/PcAppsSection';
 import { BotFilesSection } from './BotFilesSection';
 import { fillTemplate } from '../galaxy/model';
@@ -49,19 +52,26 @@ export const PLANET_NAME: Readonly<Record<BotAvatar, MessageKey>> = {
   ember: 'planetEmber',
 };
 
+/** One message for the cloud model APIs and one for the model servers on this PC (P3-F1). */
+function apiEngineKeys(cloud: MessageKey, local: MessageKey): Record<ApiEngineId, MessageKey> {
+  return Object.fromEntries(API_ENGINE_IDS.map((id) => [id, id === 'ollama' || id === 'lmstudio' ? local : cloud])) as Record<ApiEngineId, MessageKey>;
+}
+
 /** Product names: the same in every language. */
-const ENGINE_NAME: Readonly<Record<BotEngineChoice, string>> = { claude: 'Claude Code', codex: 'Codex', copilot: 'GitHub Copilot' };
+const ENGINE_NAME: Readonly<Record<BotEngineChoice, string>> = { claude: 'Claude Code', codex: 'Codex', copilot: 'GitHub Copilot', ...API_ENGINE_NAME };
 
 /** What the model field says on each engine: Claude has aliases; the others take their default or a typed id. */
 const MODEL_HINT: Readonly<Record<BotEngineChoice, MessageKey>> = {
   claude: 'botModelHint',
   codex: 'botModelHintCodex',
   copilot: 'botModelHintCopilot',
+  ...apiEngineKeys('botModelHintApi', 'botModelHintLocal'),
 };
 const ENGINE_DEFAULT_MODEL: Readonly<Record<BotEngineChoice, MessageKey>> = {
   claude: 'modelDefault',
   codex: 'modelDefaultCodex',
   copilot: 'modelDefaultCopilot',
+  ...apiEngineKeys('modelDefaultApi', 'modelDefaultApi'),
 };
 
 const MODEL_LABEL: Readonly<Record<ModelChoice, MessageKey>> = {

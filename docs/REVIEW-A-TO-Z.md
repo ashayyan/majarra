@@ -113,7 +113,7 @@ review in TASKS.md; "partly" means a first slice is merged.
   CLIs (Grok Build and others), each enabled only after its terms are checked. Built for Claude, Codex, ACP (P1-B2,
   P1.5-B1, P3-B1, P3-B8); the OpenAI-compatible and local (Ollama, LM Studio) adapter is built (P3-B4, P3-B5, Dec 12)
   with Anthropic's own API (prompt caching, P3-B3) and Gemini through its OpenAI-compatible endpoint (P3-B2) on the
-  same engine; they wait for the model picker to be chosen in the app (P3-F1). Bases: **ACP
+  same engine; since Dec 12 each is a "Runs on" choice, with its key pasted and its model set in Settings (P3-F1). Bases: **ACP
   TypeScript SDK** (adopted in PR 152); **Ollama** and **llama.cpp** (MIT) detected on the PC for local
   models. The Claude Agent SDK is under Anthropic's Commercial Terms, not an open-source licence, so we keep calling
   the installed CLI. Verdict: **ADOPTED** the ACP SDK for every ACP engine, Copilot included; **ADOPT**
@@ -288,8 +288,8 @@ What is left, biggest first:
 
 1. **A real release.** Auto-update, licence notices, the release gate and a clean-machine install test (P5-B3,
    P5-B5, P5-Q1, P5-R1). Without these, people cannot install and stay current.
-2. **More engines.** Gemini, Anthropic API, OpenAI-compatible, Ollama and a fallback runtime (P3-B2 to B7), with the
-   model picker (P3-F1). Section 3 makes this cheaper.
+2. **More engines.** Gemini, Anthropic API, OpenAI-compatible and Ollama are in the app (Dec 12); fallback chains,
+   the light/heavy router and per-run cost in the picker are left (P3-B6, P3-B7, P3-F1).
 3. **The learning loop.** Pinned profile memory, background review that proposes memory and skills, "Learned" cards
    (P8). Hermes is ahead of us here.
 4. **Token savings.** The benchmark baseline, then cache-stable prompts and output trimming (P9). Needed before we

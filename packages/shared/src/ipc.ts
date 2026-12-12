@@ -20,6 +20,7 @@ import { connectionRequestSchemas } from './connection.js';
 import { catalogueRequestSchemas } from './catalogue.js';
 import { phoneRequestSchemas } from './phone.js';
 import { slackRequestSchemas } from './slack.js';
+import { apiProviderRequestSchemas } from './api-providers.js';
 import { meetingRequestSchemas } from './meetings.js';
 import { browserRequestSchemas } from './browser.js';
 import { pcRequestSchemas } from './pc.js';
@@ -161,6 +162,8 @@ export const ipcRequestSchemas = {
   ...phoneRequestSchemas,
   // Bots in Slack (P12-I1): settings, tokens from the clipboard into the vault, forget them.
   ...slackRequestSchemas,
+  // Model APIs (P3-F1): keys from the clipboard into the vault, the model each runs, a health check.
+  ...apiProviderRequestSchemas,
   ...meetingRequestSchemas,
   // Majarra's own browser (P11-B9): watch it, take and hand back control, close it, place the view.
   ...browserRequestSchemas,

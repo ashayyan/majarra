@@ -49,8 +49,22 @@ describe('bot.* channels (P2-B1)', () => {
   it('match the sprite kit, the policy levels and PLAN tones', () => {
     expect(BOT_AVATARS).toEqual(['sky', 'oasis', 'rose', 'gold', 'ember']);
     expect(APPROVAL_LEVELS).toEqual(['ask_always', 'ask_risky', 'just_do_it']);
-    expect(BOT_ENGINES).toEqual(['claude', 'codex', 'copilot']);
-    expect(AVAILABLE_BOT_ENGINES).toEqual(['claude', 'codex', 'copilot']);
+    expect(BOT_ENGINES).toEqual([
+      'claude',
+      'codex',
+      'copilot',
+      'anthropic',
+      'openai',
+      'gemini',
+      'deepseek',
+      'xai',
+      'mistral',
+      'groq',
+      'openrouter',
+      'ollama',
+      'lmstudio',
+    ]);
+    expect(AVAILABLE_BOT_ENGINES).toEqual(BOT_ENGINES);
     expect(BOT_TONES).toEqual(['fusha', 'khaleeji', 'brief']);
     expect(MAX_BOTS).toBe(8);
   });
@@ -133,9 +147,9 @@ describe('bot.* channels (P2-B1)', () => {
     expect(ok('bot.update', { rolePrompt: 'new' })).toBe(false);
   });
 
-  it('isBotModelId accepts Claude ids and aliases only', () => {
-    for (const m of ['sonnet', 'opus', 'claude-opus-4-1-20250805', 'claude-sonnet-4-5[1m]']) expect(isBotModelId(m)).toBe(true);
-    for (const m of ['', '-x', 'a/b', 'a b', 'x'.repeat(101)]) expect(isBotModelId(m)).toBe(false);
+  it('isBotModelId accepts model ids and aliases, vendor/model included, and nothing that poses as a flag', () => {
+    for (const m of ['sonnet', 'opus', 'claude-opus-4-1-20250805', 'claude-sonnet-4-5[1m]', 'qwen3:8b', 'a/b']) expect(isBotModelId(m)).toBe(true);
+    for (const m of ['', '-x', '/a', 'a b', 'x'.repeat(101)]) expect(isBotModelId(m)).toBe(false);
   });
 
   it('botCreateSchema is the same schema bot.create uses', () => {

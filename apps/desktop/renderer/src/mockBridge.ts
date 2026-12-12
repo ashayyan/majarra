@@ -63,6 +63,10 @@ import {
   type CatalogueStatusView,
   type PhoneSettingsView,
   type SlackView,
+  API_ENGINE_IDS,
+  BOT_ENGINE_CHOICES,
+  type ApiProviderHealth,
+  type ApiProviderView,
   type MeetingActionView,
   type MeetingDecisionView,
   CATALOGUE_PAGE_MAX,
@@ -457,6 +461,10 @@ export interface MockBridgeOptions {
   phone?: PhoneSettingsView;
   /** When set, phone.test answers this code. */
   phoneTestError?: string;
+  /** Model APIs to start from (P3-F1), what the clipboard holds for apiProviders.pasteKey, and what a check finds. */
+  apiProviders?: ApiProviderView[];
+  apiClipboard?: string;
+  apiHealth?: ApiProviderHealth;
   /** Slack settings to start from (P12-I1), and what the mock's clipboard holds for slack.pasteToken. */
   slack?: SlackView;
   slackClipboard?: string;
@@ -768,6 +776,8 @@ export interface MockBridge extends MajarraBridge {
   phoneTests(): number;
   /** Slack as the mock holds it (P12-I1). */
   slackView(): SlackView;
+  /** Model APIs as the mock holds them (P3-F1). Never a key. */
+  apiProvidersView(): ApiProviderView[];
   /** The meetings the mock still keeps (P12-J3/J4). */
   meetingsKept(): MockMeeting[];
   /** The browser as the mock holds it, and the last place the renderer gave the view (P11-B9). */
@@ -1170,7 +1180,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   };
   const notFound = { ok: false, error: { code: 'NOT_FOUND', message: 'Not found' } };
   // Bots (P2-B1): the same rules as the shared schemas and BotStore, enough for the dev page.
-  const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:\-[\]]{0,99}$/;
+  const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:\-[\]/]{0,99}$/;
   const BOT_FIELDS = ['name', 'avatar', 'rolePrompt', 'description', 'engine', 'model', 'approvalLevel', 'budgetDaily', 'tone'];
   const inList = (list: readonly string[], v: unknown) => typeof v === 'string' && list.includes(v);
   const nameKey = (n: string) => n.trim().normalize('NFC').toLowerCase();
@@ -1195,8 +1205,8 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
       out.description = p.description.trim();
     }
     if ('engine' in p) {
-      if (p.engine !== 'claude' && p.engine !== 'codex' && p.engine !== 'copilot') return null;
-      out.engine = p.engine;
+      if (typeof p.engine !== 'string' || !(BOT_ENGINE_CHOICES as readonly string[]).includes(p.engine)) return null;
+      out.engine = p.engine as BotSummary['engine'];
     }
     if ('model' in p) {
       if (p.model !== null && !(typeof p.model === 'string' && MODEL_ID.test(p.model))) return null;
@@ -1360,6 +1370,10 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     ...(options.slack ?? { enabled: false, ownerId: '', botId: null, appToken: false, botToken: false, state: 'off', failure: null }),
   };
   let slackClipboard = options.slackClipboard ?? '';
+  const apiProviders: ApiProviderView[] = (
+    options.apiProviders ?? API_ENGINE_IDS.map((id) => ({ id, place: id === 'ollama' || id === 'lmstudio' ? 'local' : 'cloud', hasKey: false, model: '' }) as ApiProviderView)
+  ).map((p) => ({ ...p }));
+  let apiClipboard = options.apiClipboard ?? '';
   let meetings: MockMeeting[] = [...(options.meetings ?? [])];
   const seriesKey = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase();
   const inSeries = (s: string) => meetings.filter((m) => seriesKey(m.series) === seriesKey(s)).sort((a, b) => b.heldOn.localeCompare(a.heldOn));
@@ -2606,6 +2620,37 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         slack = kind === 'app' ? { ...slack, appToken: true } : { ...slack, botToken: true };
         return { ok: true, data: { ...slack } };
       }
+      case 'apiProviders.get':
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        return { ok: true, data: { providers: apiProviders.map((p) => ({ ...p })) } };
+      case 'apiProviders.pasteKey':
+      case 'apiProviders.forget':
+      case 'apiProviders.check': {
+        if (!hasKeys(payload, ['id'])) return badSecret(channel);
+        const id = (payload as Record<string, unknown>).id;
+        const provider = apiProviders.find((p) => p.id === id);
+        if (!provider) return badSecret(channel);
+        if (channel === 'apiProviders.check') return { ok: true, data: { id: provider.id, health: options.apiHealth ?? 'ready' } };
+        if (provider.place === 'local') return { ok: false, error: { code: 'API_PROVIDER_NO_KEY_NEEDED', message: 'A model server on this PC takes no key' } };
+        if (channel === 'apiProviders.forget') {
+          provider.hasKey = false;
+          return { ok: true, data: { providers: apiProviders.map((p) => ({ ...p })) } };
+        }
+        const text = apiClipboard.trim();
+        if (text === '') return { ok: false, error: { code: 'API_PROVIDER_CLIPBOARD_EMPTY', message: 'Nothing is copied' } };
+        if (/\s/.test(text) || text.length < 20) return { ok: false, error: { code: 'API_PROVIDER_KEY_SHAPE', message: 'What is copied is not a key for that model API' } };
+        apiClipboard = '';
+        provider.hasKey = true;
+        return { ok: true, data: { providers: apiProviders.map((p) => ({ ...p })) } };
+      }
+      case 'apiProviders.setModel': {
+        if (!hasKeys(payload, ['id', 'model'])) return badSecret(channel);
+        const p = payload as Record<string, unknown>;
+        const provider = apiProviders.find((x) => x.id === p.id);
+        if (!provider || typeof p.model !== 'string' || (p.model !== '' && !/^[A-Za-z0-9][A-Za-z0-9._:[\]/-]{0,99}$/.test(p.model))) return badSecret(channel);
+        provider.model = p.model;
+        return { ok: true, data: { providers: apiProviders.map((x) => ({ ...x })) } };
+      }
       case 'slack.forget':
         if (!hasKeys(payload, [])) return badSecret(channel);
         slack = { ...slack, enabled: false, appToken: false, botToken: false, state: 'off', failure: null };
@@ -3152,6 +3197,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     phoneSettings: () => ({ ...phone }),
     phoneTests: () => phoneTests,
     slackView: () => ({ ...slack }),
+    apiProvidersView: () => apiProviders.map((p) => ({ ...p })),
     meetingsKept: () => [...meetings],
     browserState: () => ({ ...browserState }),
     browserPlace: () => (browserPlace === null ? null : { ...browserPlace }),

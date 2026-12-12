@@ -1,3 +1,4 @@
+import { API_ENGINES } from '@majarra/shared';
 import { findAcpAgent } from './acp/agents.js';
 
 /**
@@ -26,6 +27,11 @@ const NATIVE: Readonly<Record<string, EnginePolicy>> = Object.freeze({
   // local apps, never in a hosted or commercial service, so the desktop app may drive it and a
   // hosted runtime must use API keys. Chat only until that is confirmed for scheduled runs.
   codex: { engine: 'codex', acpAgentId: null, termsChecked: true, allowUnattended: false, allowedModels: null },
+  // P3-F1: a model's own API with the person's own key, paid per token under the provider's API
+  // terms, which allow automated use; or a model server on this PC. Spend counts toward budgets.
+  ...Object.fromEntries(
+    API_ENGINES.map((engine) => [engine, { engine, acpAgentId: null, termsChecked: true, allowUnattended: true, allowedModels: null }]),
+  ),
 });
 
 export function enginePolicy(engine: string): EnginePolicy | undefined {
