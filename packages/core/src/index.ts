@@ -614,6 +614,22 @@ export {
   type HandoffResult,
 } from './team/handoff.js';
 export {
+  PIPELINE_OUTPUT_MAX,
+  PIPELINE_SEND_BACKS,
+  Pipeline,
+  PipelineError,
+  SEND_BACK,
+  sentBack,
+  stepTitle,
+  type PipelineErrorCode,
+  type PipelineOptions,
+  type PipelineResult,
+  type PipelineStatus,
+  type PipelineStepOutcome,
+  type PipelineStepStatus,
+  type StartedPipeline,
+} from './team/pipeline.js';
+export {
   parseSkillFile,
   renderSkillFile,
   SKILL_BODY_MAX,

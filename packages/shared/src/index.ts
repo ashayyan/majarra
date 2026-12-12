@@ -140,6 +140,17 @@ export {
 } from './bot-sessions.js';
 
 export {
+  PIPELINE_GOAL_MAX,
+  PIPELINE_STEPS_MAX,
+  PIPELINE_STEPS_MIN,
+  PIPELINE_TITLE_MAX,
+  pipelineRequestSchemas,
+  pipelineResponseSchemas,
+  type PipelineStartRequest,
+  type PipelineStartResponse,
+} from './pipeline.js';
+
+export {
   MAX_SECRET_VALUE_BYTES,
   SECRET_CHANNELS,
   SECRET_LABEL_PATTERN,

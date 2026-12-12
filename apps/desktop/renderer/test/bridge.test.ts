@@ -137,6 +137,7 @@ describe('mock bridge', () => {
       'botSessions.list',
       'botSessions.signOut',
       'botSessions.signOutAll',
+      'pipeline.start',
       'bot.list',
       'bot.get',
       'bot.create',

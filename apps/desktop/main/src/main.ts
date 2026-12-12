@@ -72,6 +72,8 @@ import {
   Delegator,
   DelegateTools,
   Handoff,
+  Pipeline,
+  PipelineError,
   withDelegateTools,
   startOtlpReceiver,
   systemResolveDeps,
@@ -117,7 +119,7 @@ import {
 } from './run-events.js';
 import { createRoutineWakeLock } from './wake-lock.js';
 import { createOtlpUsageHandler, createUsageNotifier } from './usage.js';
-import { createIpcDispatcher, registerIpcHandlers } from './ipc-router.js';
+import { NotFoundError, createIpcDispatcher, registerIpcHandlers } from './ipc-router.js';
 import {
   LOAD_ERROR_URL,
   createLoadFailureHandler,
@@ -435,6 +437,32 @@ if (!app.requestSingleInstanceLock()) {
       botToBot: () => botToBot.on(),
     });
     const delegateTools = new DelegateTools({ delegator, handoff });
+    // P12-H4: bots in order, each step in a chat of its own; the last one reviews.
+    const pipeline = new Pipeline({
+      db: store.db,
+      threads: store.threads,
+      bots: store.bots,
+      orchestrator: {
+        send: (input) => {
+          if (teamOrchestrator === null) throw new Error('not ready');
+          return teamOrchestrator.send(input);
+        },
+        cancelThread: (threadId) => teamOrchestrator?.cancelThread(threadId) ?? false,
+      },
+    });
+    const pipelines = {
+      start: (input: { title: string; goal: string; botIds: readonly string[] }) => {
+        try {
+          const started = pipeline.start(input);
+          // Only counts and the end state are logged: never the goal, a name or an answer.
+          void started.done.then((result) => log({ event: 'pipeline-ended', status: result.status, steps: result.steps.length, sentBack: result.sentBack }));
+          return { threadIds: [...started.threadIds] };
+        } catch (error) {
+          if (error instanceof PipelineError && error.code === 'NO_BOT') throw new NotFoundError();
+          throw error;
+        }
+      },
+    };
     // P12-O1: Word, PowerPoint and PDF files written into the bots' workspace from their words.
     // P12-O3: attached files' text, until the message that carries them is sent.
   const attachmentStore = new AttachmentStore();
@@ -866,6 +894,7 @@ if (!app.requestSingleInstanceLock()) {
           botToBot,
           notifications,
           botSessions: createBotSessions(session.fromPartition(BOT_PARTITION)),
+          pipelines,
           skills: { store: skillStore, botExists: (botId) => store.bots.get(botId) !== null },
           // P1.5-Q1: a seeded slow paint path for the CI speed budget; E2E builds only.
           beforePaintReport: __MAJARRA_E2E__ ? createE2ePaintDelay(process.env, log) : undefined,

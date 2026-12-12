@@ -594,7 +594,7 @@ yet; new = no row or code before this section. Counts: have 12, partly 35, plann
 | 65 | Group chats with several Bots | have | Rooms with up to 8 bots, lead, @mention autocomplete | – | – |
 | 66 | Bots assign ownership among themselves | partly | Room lead takes untagged messages | Bots assigning ownership among themselves | P12-H3 |
 | 67 | A generalist Bot forwards out-of-scope work to a specialist | planned | – | Generalist forwarding to a specialist bot | P11-B11, P12-H1 |
-| 68 | A pipeline: one Bot pulls numbers, one drafts, one reviews, then it reaches you | planned | Parallel helpers with shared budget | Pull → draft → review pipeline across bots | P12-H4 |
+| 68 | A pipeline: one Bot pulls numbers, one drafts, one reviews, then it reaches you | have | Pipelines of 2 to 5 bots from the palette; each step in its own chat; the last bot reviews and can send work back | Saved pipelines to run again | P12-H4 |
 | 69 | You can see every step of a handoff | have | Helpers in rail and job view; logbook; run panel | – | – |
 | 70 | Admins can turn off Bot-to-Bot messaging | new | – | Admin switch for bot-to-bot messaging | P12-H5 |
 | 71 | Desktop app for macOS, Windows and Linux | partly | Windows desktop app, per-user installer | macOS and Linux builds (PLAN "v1.2", no row) | P12-P1, P12-P2 |

@@ -1856,6 +1856,32 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         botSessions = botSessions.filter((s) => s.site !== p.site);
         return { ok: true, data: { removed: gone?.cookies ?? 0 } };
       }
+      case 'pipeline.start': {
+        const p = (payload ?? {}) as { title?: unknown; goal?: unknown; botIds?: unknown };
+        const ok =
+          hasKeys(payload, ['title', 'goal', 'botIds']) &&
+          typeof p.title === 'string' &&
+          p.title.trim().length >= 1 &&
+          p.title.trim().length <= 80 &&
+          typeof p.goal === 'string' &&
+          p.goal.trim().length >= 1 &&
+          p.goal.trim().length <= 4_000 &&
+          Array.isArray(p.botIds) &&
+          p.botIds.length >= 2 &&
+          p.botIds.length <= 5;
+        if (!ok) return badSecret(channel);
+        const ids = p.botIds as unknown[];
+        const steps = ids.map((id) => bots.find((b) => b.id === id));
+        if (steps.some((b) => b === undefined)) return botError('NOT_FOUND');
+        const at = now();
+        const title = (p.title as string).trim();
+        const made = steps.map((b, i) => {
+          const thread = { id: crypto.randomUUID(), title: `${title} (${String(i + 1)}/${String(steps.length)}: ${b?.name ?? ''})`, createdAt: at, updatedAt: at, botId: b?.id ?? '' };
+          threads.push(thread);
+          return thread.id;
+        });
+        return { ok: true, data: { threadIds: made } };
+      }
       case 'botSessions.signOutAll': {
         if (!hasKeys(payload, [])) return badSecret(channel);
         const removed = botSessions.reduce((n, s) => n + s.cookies, 0);

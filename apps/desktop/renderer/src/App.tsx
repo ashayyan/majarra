@@ -21,9 +21,10 @@ import { UsageScreen } from './usage/UsageScreen';
 import { LogbookScreen } from './logbook/LogbookScreen';
 import { ConnectionsScreen } from './connections/ConnectionsScreen';
 import { SettingsScreen } from './settings/SettingsScreen';
+import { PipelineScreen } from './pipeline/PipelineScreen';
 
 /** What the main column shows: the conversation, or the usage screen (P1-F3) or logbook (P4-F1) over it. */
-type MainView = 'chat' | 'usage' | 'logbook' | 'connections' | 'settings';
+type MainView = 'chat' | 'usage' | 'logbook' | 'connections' | 'settings' | 'pipeline';
 import { BotEditor, type BotEditorDone } from './bots/BotEditor';
 import { useBots } from './bots/useBots';
 import { RoomEditor, type RoomEditorDone } from './rooms/RoomEditor';
@@ -316,6 +317,7 @@ export function App({
   const openConnections = bridge ? () => setView('connections') : undefined;
   // P12-F3: settings cover the chat the same way; from the palette.
   const openSettings = bridge ? () => setView('settings') : undefined;
+  const openPipeline = bridge ? () => setView('pipeline') : undefined;
   // Back from the usage screen or logbook: the cursor goes to the message box once the chat shows again.
   const [usageClosed, setUsageClosed] = useState(0);
   const closeUsage = () => {
@@ -429,6 +431,14 @@ export function App({
       focusComposer: true,
       ...(thread.roomId && { roomId: thread.roomId }),
     }));
+  };
+  /** P12-H4: a pipeline started; its first step's chat opens and the rail picks up the rest. */
+  const openPipelineChat = (threadIds: readonly string[]) => {
+    const first = threadIds[0];
+    if (first === undefined) return;
+    setView('chat');
+    setChat((c) => ({ view: c.view + 1, threadId: first, focusComposer: true }));
+    refreshList();
   };
   const newChat = () => {
     setView('chat');
@@ -561,6 +571,9 @@ export function App({
         )}
         {bridge && view === 'connections' && <ConnectionsScreen bridge={bridge} onClose={closeUsage} />}
         {bridge && view === 'settings' && <SettingsScreen bridge={bridge} onClose={closeUsage} />}
+        {bridge && view === 'pipeline' && (
+          <PipelineScreen bridge={bridge} bots={liveBots ?? []} onClose={closeUsage} onStarted={openPipelineChat} />
+        )}
         {bridge && <EngineGate bridge={bridge} />}
         {bridge ? (
           <ChatView
@@ -658,6 +671,7 @@ export function App({
             ...(openLogbook ? { openLogbook } : {}),
             ...(openConnections ? { openConnections } : {}),
             ...(openSettings ? { openSettings } : {}),
+            ...(openPipeline && liveBots ? { openPipeline } : {}),
             ...(bridge ? { showWelcome: onboarding.reopen } : {}),
             ...(liveBots ? { bots: { list: liveBots, newBot: () => openEditor(null), edit: openEditor, chat: chatWithBot } } : {}),
             ...(liveRooms && liveBots
