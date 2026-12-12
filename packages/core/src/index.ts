@@ -207,6 +207,7 @@ export {
   type PolicyEngineOptions,
   type ReviewResult,
   type RunPolicy,
+  threadTaintedIn,
 } from './policy/policy-engine.js';
 export {
   classifyTool,
@@ -311,8 +312,25 @@ export {
   type BackgroundLogEntry,
   type BackgroundQueueOptions,
   type BackgroundScheduler,
+  type ReviewJobSource,
   type SummaryJobSource,
 } from './background/background-queue.js';
+export {
+  LEARN_DECIDED_KEEP_DAYS,
+  LEARN_MEMORIES_MAX,
+  LEARN_MIN_EXCHANGE_CHARS,
+  LEARN_PENDING_MAX,
+  LEARN_REVIEW_INSTRUCTIONS,
+  LearnReview,
+  learnableFact,
+  learnableSkill,
+  type LearnKeepResult,
+  type LearnProposal,
+  type LearnProposalKind,
+  type LearnProposalStatus,
+  type LearnReviewOptions,
+  type LearnReviewPlan,
+} from './learning/learn-review.js';
 export * from './store/index.js';
 export {
   BOT_DRAFT_OUTPUT_MAX,

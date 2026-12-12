@@ -26,6 +26,7 @@ import {
   AuditLog,
   fitUntrustedContext,
   BackgroundQueue,
+  LearnReview,
   BotBudget,
   RoomCaps,
   RoutineRuns,
@@ -118,6 +119,7 @@ import { createAttachmentPicker } from './attachment-dialog.js';
 import { createJobAlerter, type JobAlert } from './job-alerts.js';
 import { inQuietHours, openNotificationSettings } from './notification-settings.js';
 import { UpdateChecker, openUpdateSettings } from './updates.js';
+import { createLearnService, openLearnSettings } from './learning.js';
 import { createBotSessions } from './bot-sessions.js';
 import { createBotFileService } from './bot-files.js';
 import { createPageRecording } from './page-recording.js';
@@ -619,6 +621,17 @@ if (!app.requestSingleInstanceLock()) {
     // turns under DEFAULT_CONTEXT_CAP_TOKENS; summaries are background jobs (ADR 0002).
     const memory = new MemoryStore(store.db);
     const context = new ContextBudgeter({ db: store.db, memory, redactor });
+    // P8-B2: after each completed run the cheap model may propose memories and a skill. They wait
+    // for the person's keep or discard; a chat that read outside content is never reviewed.
+    const learnSettings = openLearnSettings(app.getPath('userData'));
+    const learnReview = new LearnReview({ db: store.db, memory, skills: skillStore, enabled: () => learnSettings.review() });
+    const learn = createLearnService({
+      review: learnReview,
+      settings: learnSettings,
+      botName: (botId) => store.bots.get(botId)?.name ?? null,
+      skillExists: (name, botId) => skillStore.read(name, botId) !== null,
+      log: (entry) => log({ ...entry }),
+    });
     // Thread titles and running summaries, off the critical path (P1.5-B6). E2E builds run
     // none, so scripted runs keep their titles. Default daily cap: BACKGROUND_DAILY_CAP_USD.
     const background = new BackgroundQueue({
@@ -633,6 +646,7 @@ if (!app.requestSingleInstanceLock()) {
       log: (entry) => log({ ...entry }),
       onUsage: () => usageChanged(null),
       summaries: context,
+      reviews: learnReview,
       redactor,
     });
     // P3-F1: model APIs with the person's own key (from the clipboard into the vault), or a model
@@ -1111,6 +1125,7 @@ if (!app.requestSingleInstanceLock()) {
           botToBot,
           notifications,
           updates,
+          learn,
           voice,
           botSessions: createBotSessions(session.fromPartition(BOT_PARTITION)),
           pipelines,
