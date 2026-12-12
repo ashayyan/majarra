@@ -484,32 +484,6 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat }: Bot
               </div>
             </div>
 
-            {/* P12-B12: how the bot describes itself; it answers "who are you?" from this. */}
-            <div className="bot-field">
-              <label htmlFor={ids.about} className="field-label">
-                {t('botAboutLabel')}
-              </label>
-              <input
-                id={ids.about}
-                className="bot-input bot-about"
-                dir="auto"
-                autoComplete="off"
-                maxLength={BOT_ABOUT_MAX}
-                value={draft.description}
-                data-focus="about"
-                aria-describedby={describe(ids.aboutHint, ids.aboutCount)}
-                onChange={(e) => set('description', e.target.value)}
-              />
-              <div className="bot-field-row">
-                <p id={ids.aboutHint} className="field-hint">
-                  {t('botAboutHint')}
-                </p>
-                <span id={ids.aboutCount} className="field-count num-small" dir="ltr">
-                  {fillTemplate(t('fieldCount'), { count: String(draft.description.length), max: String(BOT_ABOUT_MAX) })}
-                </span>
-              </div>
-            </div>
-
             <div className="bot-field">
               <span id={ids.avatar} className="field-label">
                 {t('botAvatarLabel')}
@@ -569,6 +543,32 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat }: Bot
                     count: String(draft.rolePrompt.length),
                     max: String(BOT_ROLE_PROMPT_MAX),
                   })}
+                </span>
+              </div>
+            </div>
+
+            {/* P12-B12: how the bot describes itself; it answers "who are you?" from this. */}
+            <div className="bot-field">
+              <label htmlFor={ids.about} className="field-label">
+                {t('botAboutLabel')}
+              </label>
+              <input
+                id={ids.about}
+                className="bot-input bot-about"
+                dir="auto"
+                autoComplete="off"
+                maxLength={BOT_ABOUT_MAX}
+                value={draft.description}
+                data-focus="about"
+                aria-describedby={describe(ids.aboutHint, ids.aboutCount)}
+                onChange={(e) => set('description', e.target.value)}
+              />
+              <div className="bot-field-row">
+                <p id={ids.aboutHint} className="field-hint">
+                  {t('botAboutHint')}
+                </p>
+                <span id={ids.aboutCount} className="field-count num-small" dir="ltr">
+                  {fillTemplate(t('fieldCount'), { count: String(draft.description.length), max: String(BOT_ABOUT_MAX) })}
                 </span>
               </div>
             </div>
