@@ -259,6 +259,15 @@ interface RoutineEditorProps {
   onRan?: () => void;
   /** Injectable clock for the next-run preview (tests). */
   now?: () => number;
+  /** P12-S7: a new routine's name, prompt and bot, from a recording the person tried. */
+  start?: RoutineStart;
+}
+
+/** P12-S7: what a new routine starts with; the person still picks when it runs and saves it. */
+export interface RoutineStart {
+  name: string;
+  prompt: string;
+  botId: string | null;
 }
 
 /** Codes Run now and save may answer, in words. */
@@ -278,7 +287,7 @@ const RUN_NOW_TEXT: Readonly<Record<string, MessageKey>> = {
  * UI language + the next 3 runs, or examples to pick), Advanced (cron or interval directly, time
  * zone, work week, catch-up, thread, daily cap), on/off, Run now, delete with a question first.
  */
-export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, onRan, now = Date.now }: RoutineEditorProps) {
+export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, onRan, now = Date.now, start }: RoutineEditorProps) {
   const t = useT();
   const locale = useLocale();
   const still = useReducedMotion();
@@ -317,7 +326,16 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
   const opener = useRef<HTMLElement | null>(null);
   const focusNext = useRef<string | null>(null);
 
-  const [draft, setDraft] = useState<RoutineDraft>(() => routineDraftFor(routine));
+  const [draft, setDraft] = useState<RoutineDraft>(() => {
+    const blank = routineDraftFor(routine);
+    if (routine !== null || start === undefined) return blank;
+    return {
+      ...blank,
+      name: start.name.slice(0, ROUTINE_NAME_MAX),
+      prompt: start.prompt,
+      target: start.botId === null ? null : `bot:${start.botId}`,
+    };
+  });
   // main's last answer, for the ask it answered.
   const [answer, setAnswer] = useState<{ key: string; state: ParseState } | null>(null);
   const parseSeq = useRef(0);

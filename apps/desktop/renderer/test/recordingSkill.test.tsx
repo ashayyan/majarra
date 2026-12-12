@@ -83,11 +83,35 @@ describe('P12-S2 a recording becomes a draft skill that is tried before it is sa
     expect(text).toContain('2. Ask me to type my password into "Password" myself. Never type it.');
     expect(calls(invoke, 'skills.save')).toHaveLength(0);
     expect(screen.queryByText('Try it once in a chat before you save it.')).not.toBeInTheDocument();
+    // No routine button without a way to open the routine editor.
+    expect(screen.queryByRole('button', { name: 'Save as a routine' })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Save skill' }));
     expect(await screen.findByText('Saved the skill reorder-coffee-beans.')).toBeInTheDocument();
     expect(calls(invoke, 'skills.save')).toHaveLength(1);
     expect(recordedDraft()).toBeNull();
+  });
+
+  it('P12-S7: offers a tried recording as a routine, with its steps and bot', async () => {
+    const { bridge, invoke } = makeBridge();
+    setRecordedDraft({ phase: 'draft', botId: 'bot-1', name: 'x-steps', description: 'X', body: '1. Open it.', secret: 0, tried: false });
+    const onRoutine = vi.fn<(start: { name: string; prompt: string; botId: string | null }) => void>();
+    const user = userEvent.setup();
+    render(
+      <I18nProvider locale="en">
+        <SkillsSection bridge={bridge} botId="bot-1" onRecord={vi.fn<() => void>()} onTry={vi.fn<(d: string) => void>()} onRoutine={onRoutine} />
+      </I18nProvider>,
+    );
+    expect(screen.queryByRole('button', { name: 'Save as a routine' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Try it in a chat' }));
+    await user.click(screen.getByRole('button', { name: 'Save as a routine' }));
+    expect(onRoutine).toHaveBeenCalledWith({
+      name: 'x-steps',
+      prompt: "Follow these steps I recorded. If a page looks different, stop and ask me. Don't send, pay, book or sign in without asking me.\n\n1. Open it.",
+      botId: 'bot-1',
+    });
+    expect(calls(invoke, 'skills.save')).toHaveLength(0);
+    expect(recordedDraft()).toMatchObject({ phase: 'draft', tried: true });
   });
 
   it('says so when nothing was recorded, and Close clears the bar', async () => {
