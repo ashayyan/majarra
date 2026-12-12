@@ -102,6 +102,8 @@ export interface Phone {
   test(): Promise<void>;
   /** Push this job's moment if pushes are on. Never throws and never waits. */
   alert(job: JobView): void;
+  /** Push a follow-up (P12-G2) if pushes are on; its title is hidden unless chosen. Never throws. */
+  notice(alert: JobAlert): void;
 }
 
 export function createPhone(deps: PhoneDeps): Phone {
@@ -128,6 +130,17 @@ export function createPhone(deps: PhoneDeps): Phone {
         deps.send(target(), push).catch((error: unknown) => deps.onFailure?.(phoneErrorCode(error)));
       } catch {
         // A push that could not be built is not the job's problem.
+      }
+    },
+    notice(alert) {
+      try {
+        const settings = deps.settings.get();
+        if (!settings.enabled) return;
+        const locale = deps.locale();
+        const push = { title: settings.showGoal ? alert.title : (TEST_WORDS[locale] ?? TEST_WORDS.en).title, body: alert.body };
+        deps.send(target(), push).catch((error: unknown) => deps.onFailure?.(phoneErrorCode(error)));
+      } catch {
+        // A push that could not be built is nobody's problem.
       }
     },
   };

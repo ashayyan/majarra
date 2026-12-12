@@ -103,6 +103,20 @@ describe('phone pushes (P11-B2)', () => {
     expect(send).toHaveBeenCalledTimes(1);
   });
 
+  it('pushes a follow-up only while on, with its title hidden unless shown (P12-G2)', () => {
+    const send = vi.fn<PhoneSender>(async () => undefined);
+    const phone = createPhone({ settings: openPhoneSettings(tempDir(), topics), send, locale: () => 'en' });
+    const alert = { title: 'Renew the parking permit', body: 'Still waiting on you since yesterday.' };
+    phone.notice(alert);
+    expect(send).not.toHaveBeenCalled();
+    phone.set({ enabled: true, server: 'https://ntfy.sh', showGoal: false });
+    phone.notice(alert);
+    expect(send.mock.calls[0]?.[1]).toEqual({ title: 'Majarra', body: alert.body });
+    phone.set({ enabled: true, server: 'https://ntfy.sh', showGoal: true });
+    phone.notice(alert);
+    expect(send.mock.calls[1]?.[1]).toEqual(alert);
+  });
+
   it('reports a failed push by code only, and a failed test push as an error with that code', async () => {
     const failures: string[] = [];
     const send = vi.fn<PhoneSender>(async () => {
