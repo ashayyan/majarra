@@ -91,6 +91,19 @@ export const evidenceSchema = z.discriminatedUnion('kind', [
    * after the step started waiting. The step waits up to `hours`, then asks the person.
    */
   z.strictObject({ kind: z.literal('queue'), queue: z.string().regex(CHECK_NAME), hours: waitHours }),
+  /**
+   * P12-O1: a Word, PowerPoint or PDF file in the workspace that opens as one (its parts are all
+   * there), and shows `contains` when given.
+   */
+  z.strictObject({
+    kind: z.literal('document'),
+    path: z
+      .string()
+      .min(5)
+      .max(500)
+      .refine((p) => /\.(docx|pptx|pdf)$/i.test(p), 'a .docx, .pptx or .pdf file'),
+    contains: z.string().trim().min(1).max(SITE_CONTAINS_MAX).optional(),
+  }),
 ]);
 export type Evidence = z.infer<typeof evidenceSchema>;
 

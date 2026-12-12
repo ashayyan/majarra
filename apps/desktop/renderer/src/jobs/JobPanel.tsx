@@ -86,11 +86,12 @@ const EVIDENCE_COPY = {
   site: 'jobEvidenceSite',
   mail: 'jobEvidenceMail',
   queue: 'jobEvidenceQueue',
+  document: 'jobEvidenceDocument',
 } as const;
 
 /** The part of a step's evidence the panel shows after its words. */
 function evidenceValue(e: JobEvidence): string {
-  if (e.kind === 'file') return e.path;
+  if (e.kind === 'file' || e.kind === 'document') return e.path;
   if (e.kind === 'url' || e.kind === 'site') return e.url;
   if (e.kind === 'mail') return [e.from, e.subject].filter((v): v is string => v !== undefined).join(' · ');
   if (e.kind === 'queue') return e.queue;

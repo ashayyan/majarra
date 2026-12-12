@@ -70,6 +70,10 @@ function readEvidence(raw: unknown): JobEvidence | null {
   if (raw.kind === 'queue' && hasOnly(raw, ['kind', 'queue', 'hours']) && hoursOk && typeof raw.queue === 'string' && JOB_CHECK_NAME.test(raw.queue)) {
     return { kind: 'queue', queue: raw.queue, ...(typeof hours === 'number' && { hours }) };
   }
+  if (raw.kind === 'document' && hasOnly(raw, ['kind', 'path', 'contains']) && isText(raw.path, 500, 5) && /\.(docx|pptx|pdf)$/i.test(raw.path)) {
+    if (raw.contains === undefined) return { kind: 'document', path: raw.path };
+    return isText(raw.contains, 200, 1) ? { kind: 'document', path: raw.path, contains: raw.contains } : null;
+  }
   if (raw.kind === 'check' && hasOnly(raw, ['kind', 'name']) && typeof raw.name === 'string' && JOB_CHECK_NAME.test(raw.name)) {
     return { kind: 'check', name: raw.name };
   }

@@ -1276,5 +1276,6 @@
   "briefDraftDeadlines": "بريد يذكر موعدًا نهائيًا: {list}.",
   "briefDraftWaiting": "مهام تنتظرني في مجرة: {count}.",
   "briefDraftClose": "اقترح ترتيبًا ليومي وما أحتاج إلى تحضيره. لا ترسل ولا تحجز ولا تغيّر شيئًا دون أن تسألني.",
-  "briefCardTitle": "موجز اليوم"
+  "briefCardTitle": "موجز اليوم",
+  "jobEvidenceDocument": "دليلها المستند {value} وأن يُفتح"
 }

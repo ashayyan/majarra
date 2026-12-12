@@ -1276,5 +1276,6 @@
   "briefDraftDeadlines": "Mail that names a deadline: {list}.",
   "briefDraftWaiting": "Jobs waiting on me in Majarra: {count}.",
   "briefDraftClose": "Suggest an order for my day and what to prepare. Don't send, book or change anything without asking me.",
-  "briefCardTitle": "Today's brief"
+  "briefCardTitle": "Today's brief",
+  "jobEvidenceDocument": "Proved by the document {value}, which must open"
 }
