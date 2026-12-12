@@ -17,6 +17,7 @@ describe('IPC allowlist', () => {
         'settings.listAllowRules',
         'settings.removeAllowRule',
         'settings.addAskRule',
+        'approval.privateCheck',
         'audit.list',
         'audit.export',
         'approval.listPending',

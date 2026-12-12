@@ -9,6 +9,7 @@ import {
   type EngineInput,
   type PendingApproval,
   type PolicyLevel,
+  type PrivateDataKind,
   type YesRules,
 } from '@majarra/shared';
 import type { AuditLog } from '../audit/audit-log.js';
@@ -18,6 +19,7 @@ import { actionClassFor, decideApproval, isUntrustedSource, type ApprovalCall, t
 import { callFingerprint, EarlierYes, EARLIER_YES_MS } from './earlier-yes.js';
 import { AUTO_REVIEW_TIMEOUT_MS, runAutoReview, type AutoReviewModel } from './auto-review.js';
 import { allowScopeFor, ANY, askRuleMatches, sameScope, type AllowRuleStore } from './always-allow.js';
+import { publicPostFindings } from './public-check.js';
 
 /** How long a pending approval waits for the user before it is denied. */
 export const APPROVAL_TIMEOUT_MS = 5 * 60_000;
@@ -68,6 +70,8 @@ export interface ReviewResult {
   readonly secondOpinion?: 'ask';
   /** An Ask first rule made this step ask (P12-L4). */
   readonly askFirst?: true;
+  /** A public post holds what looks like private data, so the step asks (P12-L9). */
+  readonly privateData?: readonly PrivateDataKind[];
 }
 
 interface RunState {
@@ -147,6 +151,8 @@ interface Pending {
   readonly remember?: Remember;
   /** Set when the card may offer Always allow, for this bot and scope (P12-L2). */
   readonly offer?: Offer;
+  /** P12-L9: kinds of private data found in a public post. */
+  readonly privateData?: readonly PrivateDataKind[];
 }
 
 interface Offer {
@@ -325,7 +331,7 @@ export class PolicyEngine {
    * id: engines may reuse theirs across runs (FakeEngine always says ap-shell), so the renderer
    * only ever sees ours.
    */
-  requestApproval(runId: string, raw: ApprovalRecord, remember?: Remember, offer?: Offer): string {
+  requestApproval(runId: string, raw: ApprovalRecord, remember?: Remember, offer?: Offer, privateData?: readonly PrivateDataKind[]): string {
     const request: ApprovalRecord = { ...raw, summary: this.redactSummary(raw.summary) };
     const key = engineKey(runId, request.approvalId);
     const existing = this.#byEngineId.get(key);
@@ -360,6 +366,7 @@ export class PolicyEngine {
       request,
       ...(remember && { remember }),
       ...(offer && { offer }),
+      ...(privateData && privateData.length > 0 && { privateData: [...privateData] }),
     });
     this.#byEngineId.set(key, approvalId);
     return approvalId;
@@ -398,6 +405,12 @@ export class PolicyEngine {
       const held = this.requestApproval(runId, request);
       return { approvalId: held, verdict: { ...verdict, action: 'ask' }, askFirst: true };
     }
+    // P12-L9: a public post that looks like it holds private data asks, like an Ask first rule.
+    const privateData = publicPostFindings(call);
+    if (privateData.length > 0) {
+      const held = this.requestApproval(runId, request, undefined, undefined, privateData);
+      return { approvalId: held, verdict: { ...verdict, action: 'ask' }, privateData };
+    }
     const remember = this.#rememberable(job, state.policy, call, seen !== undefined && seen.name === request.tool, verdict, yesRules, reads);
     const offer = this.#alwaysOfferFor(state.policy, call, seen !== undefined && seen.name === request.tool, verdict, yesRules, tainted);
     const approvalId = this.requestApproval(runId, request, remember, offer);
@@ -432,6 +445,13 @@ export class PolicyEngine {
     const outcome = await this.#settle(approvalId, choice, 'user');
     if (outcome === null) throw new ApprovalNotFoundError();
     return outcome;
+  }
+
+  /** Kinds of private data found in this approval's public post (P12-L9); empty when none. */
+  privateCheck(approvalId: string, runId?: string): PrivateDataKind[] {
+    const pending = this.#pending.get(approvalId);
+    if (!pending || (runId !== undefined && pending.runId !== runId)) return [];
+    return [...(pending.privateData ?? [])];
   }
 
   /** The Always allow scope this approval's card may offer (P12-L2); null when none. */

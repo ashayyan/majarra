@@ -1470,6 +1470,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       'thread.send': notYet('thread.send'),
       'approval.decide': notYet('approval.decide'),
       'approval.alwaysOffer': notYet('approval.alwaysOffer'),
+      'approval.privateCheck': notYet('approval.privateCheck'),
       'run.reportPaint': notYet('run.reportPaint'),
       'engine.prewarm': notYet('engine.prewarm'),
       'approval.listPending': notYet('approval.listPending'),
@@ -1499,6 +1500,9 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   const alwaysOffer: IpcHandlers['approval.alwaysOffer'] = orchestrator
     ? async ({ approvalId }) => ({ scope: orchestrator.alwaysOffer(approvalId) })
     : notYet('approval.alwaysOffer');
+  const privateCheck: IpcHandlers['approval.privateCheck'] = orchestrator
+    ? async ({ approvalId }) => ({ kinds: orchestrator.privateCheck(approvalId) })
+    : notYet('approval.privateCheck');
   const beforePaintReport = ctx.beforePaintReport;
   const reportPaint: IpcHandlers['run.reportPaint'] = orchestrator
     ? async ({ runId }) => {
@@ -1576,6 +1580,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     },
     'approval.decide': decide,
     'approval.alwaysOffer': alwaysOffer,
+    'approval.privateCheck': privateCheck,
     'run.reportPaint': reportPaint,
     'engine.prewarm': prewarm,
     'approval.listPending': listPending,

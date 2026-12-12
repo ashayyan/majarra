@@ -25,6 +25,7 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'settings.listAllowRules',
   'settings.removeAllowRule',
   'settings.addAskRule',
+  'approval.privateCheck',
   'settings.getLocale',
   'settings.setLocale',
   'settings.getOnboarding',
@@ -166,6 +167,7 @@ export interface BridgeRequests {
   'settings.listAllowRules': Record<string, never>;
   'settings.removeAllowRule': { id: string };
   /** P12-L4: an Ask first rule for one bot (null: chats with no bot). */
+  'approval.privateCheck': { approvalId: string };
   'settings.addAskRule': { botId: string | null; scope: { kind: 'tool' | 'host' | 'command'; tool: string; value: string } };
   'settings.getLocale': Record<string, never>;
   'settings.setLocale': { locale: Locale };

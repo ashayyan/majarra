@@ -450,7 +450,7 @@ rules hold on every surface: paying, sending, deleting outside the project and p
 | P12-L6 | Frontend | Masked secret fields [98]: the person types a secret into a field that goes to the vault, never the model or the transcript | Vitest; unit: value never in logs or IPC to engine | P0-B5 | todo |
 | P12-L7 | Backend | Saved card at checkout [101], opt-in, off by default: a tokenised card pays only after the purchase approval card for that exact amount (owner confirmed 2026-12-12) | Unit: no charge without the card; caps apply; no card number in any schema | P11-B4, P11-F2 | todo |
 | P12-L8 | Backend | Batch payment approval [102], opt-in, off by default: one card lists up to 500 payments for up to 24 hours; each charge must match a line exactly; stoppable and ended by the kill switch (owner confirmed 2026-12-12) | Unit: a charge off the list asks; expiry and stop end the batch | P12-L7 | todo |
-| P12-L9 | Backend | Public channel check [103]: before posting to a public channel, the bot checks for private data and asks | Unit on fixtures | P6-B4 | todo |
+| P12-L9 | Backend | Public channel check [103]: before posting to a public channel, the bot checks for private data and asks | Unit on fixtures | P6-B4 | review |
 | P12-E3 | Backend | Enterprise: SSO and Okta, inference hooks, DLP rules [106] | Integration with a stub IdP | P12-T0 | todo |
 
 **Slice 8 — Outputs, analytics and growth**

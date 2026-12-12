@@ -93,6 +93,7 @@ describe('mock bridge', () => {
       'settings.listAllowRules',
       'settings.removeAllowRule',
       'settings.addAskRule',
+      'approval.privateCheck',
       'settings.getLocale',
       'settings.setLocale',
       'settings.getOnboarding',

@@ -196,3 +196,23 @@ describe('Always allow on the card (P12-L2)', () => {
     expect(await within(card).findByText(ar.alwaysAllowNotSaved)).toBeVisible();
   });
 });
+
+describe('Public channel check on the card (P12-L9)', () => {
+  it('lists the kinds of private data found, and Approve is described by them', async () => {
+    const { card } = await waitingOnApproval({ privateCheck: ['email', 'phone'] });
+    const note = await within(card).findByRole('note');
+    expect(within(note).getByText(ar.privateCheckTitle)).toBeVisible();
+    expect(within(note).getByText(ar.privateKindEmail)).toBeVisible();
+    expect(within(note).getByText(ar.privateKindPhone)).toBeVisible();
+    expect(within(card).getByRole('button', { name: ar.approvalApprove })).toHaveAccessibleDescription(
+      [ar.privateCheckTitle, ar.privateKindEmail, ar.privateKindPhone].join(' '),
+    );
+  });
+
+  it('shows nothing for an off-shape answer or when nothing was found', async () => {
+    const { card } = await waitingOnApproval({ privateCheck: ['email', 'mother_maiden_name'] });
+    await waitFor(() => expect(within(card).getByRole('button', { name: ar.approvalApprove })).toBeVisible());
+    await new Promise((r) => setTimeout(r, 50));
+    expect(within(card).queryByRole('note')).toBeNull();
+  });
+});

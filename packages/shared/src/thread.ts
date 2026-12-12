@@ -29,6 +29,7 @@ import type {
 import type { BotToBotSetting, LocaleResponse, OnboardingState } from './settings.js';
 import type { AutoReviewSetting, YesRules } from './yes-rules.js';
 import type { AddAskRuleResponse, AllowRulesResponse, AlwaysOfferResponse, RemoveAllowRuleResponse } from './always-allow.js';
+import type { PrivateCheckResponse } from './public-check.js';
 import type {
   MemoryAddResponse,
   MemoryForgetResponse,
@@ -131,6 +132,7 @@ export interface IpcResponses {
   'settings.listAllowRules': AllowRulesResponse;
   'settings.removeAllowRule': RemoveAllowRuleResponse;
   'settings.addAskRule': AddAskRuleResponse;
+  'approval.privateCheck': PrivateCheckResponse;
   'settings.getOnboarding': OnboardingState;
   'settings.setOnboarding': OnboardingState;
   'settings.getBotToBot': BotToBotSetting;
