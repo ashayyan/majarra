@@ -14,6 +14,7 @@ import {
   scheduleOf,
   type ParseState,
   type RoutineEditorDone,
+  type RoutineStart,
 } from '../src/routines/RoutineEditor';
 import { createMockBridge, SAMPLE_BOTS, SAMPLE_ROOMS, SAMPLE_ROUTINES, type MockBridgeOptions } from '../src/mockBridge';
 import type { BridgeChannel, MajarraBridge, RoutineSummary } from '../src/bridge';
@@ -25,7 +26,13 @@ const MORNING = SAMPLE_ROUTINES[0] as RoutineSummary;
 // Friday 11 December 2026, 08:00 on the computer's clock.
 const NOW = new Date(2026, 11, 11, 8, 0).getTime();
 
-function Harness(props: { bridge: MajarraBridge; routine: RoutineSummary | null; locale: Locale; onDone: (d: RoutineEditorDone) => void }) {
+function Harness(props: {
+  bridge: MajarraBridge;
+  routine: RoutineSummary | null;
+  locale: Locale;
+  onDone: (d: RoutineEditorDone) => void;
+  start?: RoutineStart;
+}) {
   const [open, setOpen] = useState(false);
   return (
     <I18nProvider locale={props.locale}>
@@ -41,19 +48,28 @@ function Harness(props: { bridge: MajarraBridge; routine: RoutineSummary | null;
           onDone={props.onDone}
           onClose={() => setOpen(false)}
           now={() => NOW}
+          {...(props.start ? { start: props.start } : {})}
         />
       )}
     </I18nProvider>
   );
 }
 
-async function openEditor(opts: { routine?: RoutineSummary | null; locale?: Locale; mock?: MockBridgeOptions } = {}) {
+async function openEditor(opts: { routine?: RoutineSummary | null; locale?: Locale; mock?: MockBridgeOptions; start?: RoutineStart } = {}) {
   const mock = createMockBridge({ routines: SAMPLE_ROUTINES, reply: 'manual', scheduleNow: () => NOW, ...opts.mock });
   const invoke = vi.fn((channel: BridgeChannel, payload: unknown) => mock.invoke(channel, payload as never));
   const bridge: MajarraBridge = { channels: mock.channels, invoke: invoke as MajarraBridge['invoke'] };
   const onDone = vi.fn<(d: RoutineEditorDone) => void>();
   const user = userEvent.setup();
-  render(<Harness bridge={bridge} routine={opts.routine ?? null} locale={opts.locale ?? 'en'} onDone={onDone} />);
+  render(
+    <Harness
+      bridge={bridge}
+      routine={opts.routine ?? null}
+      locale={opts.locale ?? 'en'}
+      onDone={onDone}
+      {...(opts.start ? { start: opts.start } : {})}
+    />,
+  );
   await user.click(screen.getByRole('button', { name: 'opener' }));
   const dialog = screen.getByRole('dialog');
   const calls = (channel: BridgeChannel) => invoke.mock.calls.filter(([c]) => c === channel).map(([, p]) => p);
@@ -221,6 +237,20 @@ describe('RoutineEditor', () => {
         capDaily: 2.5,
       },
     ]);
+  });
+
+  it('P12-S7: starts from a tried recording, and is kept only when the person picks a time and creates it', async () => {
+    const prompt = "Follow these steps I recorded.\n\n1. Open https://shop.example.com/orders.";
+    const { user, dialog, calls, onDone } = await openEditor({ start: { name: 'reorder-coffee-beans', prompt, botId: GENERAL } });
+    expect(within(dialog).getByRole('textbox', { name: /^Name/ })).toHaveValue('reorder-coffee-beans');
+    expect(within(dialog).getByRole('textbox', { name: 'The message' })).toHaveValue(prompt);
+    expect(within(dialog).getByRole('radio', { name: 'General' })).toBeChecked();
+    expect(calls('routine.create')).toEqual([]);
+    await user.type(within(dialog).getByRole('textbox', { name: 'When it runs' }), 'every weekday at 7pm');
+    await within(dialog).findByText('Every workday (Sunday to Thursday) at 7:00 PM', {}, { timeout: 2000 });
+    await user.click(within(dialog).getByRole('button', { name: 'Create routine' }));
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith(expect.objectContaining({ kind: 'created' })));
+    expect(calls('routine.create')).toEqual([expect.objectContaining({ name: 'reorder-coffee-beans', botId: GENERAL, prompt })]);
   });
 
   it('refuses a broken draft without a call, focusing the first problem; a bad cap opens Advanced', async () => {

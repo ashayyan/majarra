@@ -41,17 +41,21 @@ const PROBLEM_TEXT: Readonly<Record<SkillProblem, MessageKey>> = {
  * P12-S2: with `onRecord` and `onTry`, "Record steps" records what the person does in Majarra's
  * browser. The draft it makes opens here, and Save waits until the person has tried it once in a
  * chat (`onTry` starts that chat's draft; nothing is sent until they send it).
+ * P12-S7: once tried, `onRoutine` offers it as a routine instead; the routine editor still asks
+ * when it runs, and nothing is kept until the person saves the routine there.
  */
 export function SkillsSection({
   bridge,
   botId,
   onRecord,
   onTry,
+  onRoutine,
 }: {
   bridge: MajarraBridge;
   botId: string | null;
   onRecord?: () => void;
   onTry?: (draft: string) => void;
+  onRoutine?: (start: { name: string; prompt: string; botId: string | null }) => void;
 }) {
   const t = useT();
   const headingId = useId();
@@ -323,6 +327,19 @@ export function SkillsSection({
             >
               {t('skillSave')}
             </button>
+            {view.recorded && recordedHere !== null && recordedHere.tried && onRoutine && (
+              <button
+                type="button"
+                className="btn btn-ghost btn-small"
+                disabled={busy}
+                onClick={() => {
+                  setRecordedDraft({ ...recordedHere, name: view.name, description: view.description, body: view.body });
+                  onRoutine({ name: view.name, prompt: fillTemplate(t('skillRoutinePrompt'), { steps: view.body }), botId });
+                }}
+              >
+                {t('skillAsRoutine')}
+              </button>
+            )}
             {view.recorded && recordedHere !== null && onTry && (
               <button type="button" className="btn btn-ghost btn-small" disabled={busy} onClick={() => tryIt(view)}>
                 {t('skillTry')}

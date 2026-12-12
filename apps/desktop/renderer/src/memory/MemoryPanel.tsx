@@ -17,6 +17,7 @@ import {
   type FactEntry,
   type MemoryScope,
 } from './api';
+import type { RoutineStart } from '../routines/RoutineEditor';
 import { recordedDraft } from '../skills/recorded-draft';
 import { SkillsSection } from '../skills/SkillsSection';
 import { FactItem, type FactMode } from './FactItem';
@@ -35,6 +36,8 @@ interface MemoryPanelProps {
   onRecord?: () => void;
   /** P12-S2: try a recorded draft in a new chat's draft. */
   onTry?: (draft: string) => void;
+  /** P12-S7: open the routine editor with a tried recording's steps. */
+  onRoutine?: (start: RoutineStart) => void;
 }
 
 const toScope = (key: ScopeKey): MemoryScope => (key === 'user' ? { scope: 'user' } : { scope: 'bot', botId: key });
@@ -49,7 +52,7 @@ const TABBABLE = 'button:not([disabled]), textarea:not([disabled]), input:not([d
  * opens on the inline-start side, where the Sun sits in the rail. Mount it only while open: it
  * remembers what had focus and gives it back on close.
  */
-export function MemoryPanel({ bridge, onClose, onRecord, onTry }: MemoryPanelProps) {
+export function MemoryPanel({ bridge, onClose, onRecord, onTry, onRoutine }: MemoryPanelProps) {
   const t = useT();
   const locale = useLocale();
   const still = useReducedMotion();
@@ -487,6 +490,7 @@ export function MemoryPanel({ bridge, onClose, onRecord, onTry }: MemoryPanelPro
             botId={scope === 'user' ? null : scope}
             {...(onRecord ? { onRecord } : {})}
             {...(onTry ? { onTry } : {})}
+            {...(onRoutine ? { onRoutine } : {})}
           />
         </div>
 

@@ -38,7 +38,7 @@ import { GalaxyHome } from './galaxy/GalaxyHome';
 import { useSkyLive } from './galaxy/useSkyLive';
 import { useBotSpend } from './galaxy/useBotSpend';
 import type { MessageKey } from './i18n';
-import { RoutineEditor, type RoutineEditorDone } from './routines/RoutineEditor';
+import { RoutineEditor, type RoutineEditorDone, type RoutineStart } from './routines/RoutineEditor';
 import { RoutineNotices } from './routines/RoutineNotices';
 import { JobNotices } from './jobs/JobNotices';
 import { OfferNotices } from './offers/OfferNotices';
@@ -46,6 +46,7 @@ import { BriefCard } from './brief/BriefCard';
 import { useRoutines } from './routines/useRoutines';
 import { PcBar } from './pc/PcBar';
 import { RecordingBar } from './skills/RecordingBar';
+import { setRecordedDraft } from './skills/recorded-draft';
 import { onAskBarDraft, onAskBarOpen } from './askbar/api';
 import { onDeepLink, takeDeepLink, type DeepLinkView } from './links/deepLinks';
 import type { Token } from './sprites/art';
@@ -231,7 +232,7 @@ export function App({
   const { routines: routineList, reload: reloadRoutines } = useRoutines(bridge);
   const routinesShown = bridge !== null && liveBots !== null && liveRooms !== null;
   const liveRoutines = useMemo(() => (routinesShown ? (routineList ?? []) : null), [routinesShown, routineList]);
-  const [routineEditor, setRoutineEditor] = useState<{ routine: RoutineSummary | null } | null>(null);
+  const [routineEditor, setRoutineEditor] = useState<{ routine: RoutineSummary | null; start?: RoutineStart } | null>(null);
   const [routineStatus, setRoutineStatus] = useState('');
   const railRoutines: readonly RoutineView[] = useMemo(
     () =>
@@ -714,6 +715,11 @@ export function App({
             setMemoryOpen(false);
             startDraft(draft);
           }}
+          onRoutine={(start) => {
+            setMemoryOpen(false);
+            setRoutineStatus('');
+            setRoutineEditor({ routine: null, start });
+          }}
         />
       )}
 
@@ -743,9 +749,14 @@ export function App({
         <RoutineEditor
           bridge={bridge}
           routine={routineEditor.routine}
+          {...(routineEditor.start ? { start: routineEditor.start } : {})}
           bots={liveBots}
           rooms={liveRooms}
-          onDone={routineDone}
+          onDone={(done) => {
+            // P12-S7: a recording saved as a routine is done with; its draft goes.
+            if (routineEditor.start && done.kind === 'created') setRecordedDraft(null);
+            routineDone(done);
+          }}
           onClose={() => setRoutineEditor(null)}
           onRan={() => {
             reloadRoutines();
