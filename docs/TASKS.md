@@ -439,7 +439,7 @@ rules hold on every surface: paying, sending, deleting outside the project and p
 | P12-K1 | Backend | One-click Notion, Granola and Teams connectors [84] beside P6-B3 and P6-B5 | Recorded-session tests | P6-B3 | todo |
 | P12-K2 | Backend | Plugin library [85]: AWS, SageMaker, Browserbase, Composio, Context7 in the checked tier | Catalogue entries validated | P11-B3 | todo |
 | P12-K3 | Backend | Plain API plugins [86]: an OpenAPI file becomes tools; writes ask | Unit on a fixture spec | P6-B4 | review (OpenAPI 3 JSON files in the app data folder api-plugins; https public servers only; GET runs as a read, other methods ask; key from the vault by label, header only; no redirects; a settings screen to add files is not built yet) |
-| P12-K4 | Backend | Connect from the question [88]: the connect card appears where the bot needs the app | Integration: job pauses, connect, resumes | P11-B8 | todo |
+| P12-K4 | Backend | Connect from the question [88]: the connect card appears where the bot needs the app | Integration: job pauses, connect, resumes | P11-B8 | review |
 | P12-K5 | Backend | Small business connector set [89] | Catalogue entries | P11-B3 | todo |
 | P12-K6 | Backend | Zendesk, 1Password and Shop Pay [91, 100]: 1Password fills sign-ins without the bot seeing the password; Shop Pay as a payment rail behind P11-B4 | Unit: no password or card reaches the model; payment still needs the card | P11-B4, P11-B9 | todo |
 | P12-L1 | Backend | Choose which actions need a yes [92] (send, spend, delete, publish); spend and passwords can never be set to no | Unit: settings table; spend stays ask | P2-B8 | review |

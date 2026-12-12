@@ -1276,5 +1276,12 @@
   "briefDraftDeadlines": "Mail that names a deadline: {list}.",
   "briefDraftWaiting": "Jobs waiting on me in Majarra: {count}.",
   "briefDraftClose": "Suggest an order for my day and what to prepare. Don't send, book or change anything without asking me.",
-  "briefCardTitle": "Today's brief"
+  "briefCardTitle": "Today's brief",
+  "jobBlockConnectHere": "Connect these apps here and the job goes on. If you'd rather not, say so below and the job plans another way.",
+  "jobConnectList": "Apps the job needs",
+  "jobConnectFinding": "Looking for it in the app list…",
+  "jobConnectFindFailed": "I couldn't read the app list. You can connect it on the Connections screen.",
+  "jobConnectNone": "It isn't in the app list. You can add it on the Connections screen by its address.",
+  "jobConnectHint": "Each app's own sign-in page opens. When every app here is connected, the job goes on by itself.",
+  "jobConnectedAnswer": "I connected {apps}. Please continue."
 }
