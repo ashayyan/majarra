@@ -95,6 +95,8 @@ export type RunEvent = Envelope &
         status: 'completed' | 'cancelled';
         /** Main stopped the run (P2-B5: the bot's daily budget; P2-B7: a room's cap). Only on cancelled. */
         stop?: RunStop;
+        /** Main says a bot's backup answered this turn, and why (P3-B7). */
+        fallback?: RunFallback;
       }
     | { type: 'error'; code: EngineErrorCode; message: string; retryable: boolean }
   );
@@ -124,7 +126,16 @@ export interface ToolEntry {
  * What a finished live run measured (UX-3 chips). Each field is there only when the engine
  * reported it (tokens, cost) or the run completed with a send time known (ms).
  */
+/** P3-B7: why a bot's own engine handed the turn to a backup. */
+export type FallbackReason = 'AUTH_REQUIRED' | 'RATE_LIMITED' | 'NETWORK' | 'ENGINE_CRASHED' | 'UNKNOWN';
+export interface RunFallback {
+  engine: string;
+  reason: FallbackReason;
+}
+
 export interface ReplyMeta {
+  /** P3-B7: a backup engine wrote this reply. */
+  answeredBy?: RunFallback;
   tokens?: number;
   costUsd?: number;
   /** P3-B11: part of costUsd is an estimate, so the chip marks it. */
@@ -348,6 +359,7 @@ function measured(run: RunState, end: RunEvent, at: number | undefined): ReplyMe
       if (run.usage.costEstimated) meta.costEstimated = true;
     }
   }
+  if (end.type === 'result' && end.fallback) meta.answeredBy = end.fallback;
   // Only a completed reply is timed: a cancelled or failed one has no meaningful reply time.
   if (end.type === 'result' && end.status === 'completed' && run.startedAt !== null && at !== undefined) {
     meta.ms = Math.max(0, at - run.startedAt);

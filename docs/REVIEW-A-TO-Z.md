@@ -355,7 +355,8 @@ Honest gaps, and the row that closes each:
   phone relay bases).
 - **Backup model**: OpenBot moves an agent to a backup model when its plan hits a limit or its provider is down,
   and marks the switch in the chat. Majarra now has the opt-in part (Dec 12): up to two backups per bot, tried in order
-  when the engine fails before answering, never with more access than the bot. Marking the switch in the chat is left.
+  when the engine fails before answering, never with more access than the bot, and the reply says which backup
+  answered and why.
 - **Browser extension and teammates**: OpenBot puts agents beside any page through a Chrome extension and lets
   human teammates share channels with agents.
 - **Reach**: OpenClaw (about 395k stars) and Hermes (about 264k) have huge communities and skill libraries. We need

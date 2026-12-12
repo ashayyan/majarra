@@ -74,6 +74,16 @@ describe('engineEventSchema', () => {
   });
 });
 
+describe('result fallback (P3-B7)', () => {
+  it('names the backup that answered and why, and nothing else', () => {
+    const result = { ...base, type: 'result', status: 'completed' };
+    expect(engineEventSchema.safeParse({ ...result, fallback: { engine: 'codex', reason: 'AUTH_REQUIRED' } }).success).toBe(true);
+    expect(engineEventSchema.safeParse({ ...result, fallback: { engine: 'codex', reason: 'INVALID_OUTPUT' } }).success).toBe(false);
+    expect(engineEventSchema.safeParse({ ...result, fallback: { engine: '', reason: 'NETWORK' } }).success).toBe(false);
+    expect(engineEventSchema.safeParse({ ...result, fallback: { engine: 'codex', reason: 'NETWORK', key: 'x' } }).success).toBe(false);
+  });
+});
+
 describe('engineDetectSchema', () => {
   it('has the four detect states', () => {
     expect([...ENGINE_DETECT_STATES]).toEqual(['not_installed', 'signed_out', 'ready', 'unsupported_version']);

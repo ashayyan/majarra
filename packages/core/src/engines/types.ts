@@ -1,4 +1,4 @@
-import type { EngineDetectResult, EngineEvent, EngineInput } from '@majarra/shared';
+import type { EngineDetectResult, EngineErrorCode, EngineEvent, EngineInput } from '@majarra/shared';
 
 /** Every adapter must end a run within this long after its AbortSignal fires. */
 export const CANCEL_DEADLINE_MS = 1_000;
@@ -75,7 +75,7 @@ export interface EngineRunRequest {
    */
   readonly fallbacks?: readonly EngineFallback[];
   /** Called by EngineRouter when a backup takes the turn over, before any of its events. Core-only. */
-  readonly onEngineSwitch?: (engine: string, model: string | undefined) => void;
+  readonly onEngineSwitch?: (engine: string, model: string | undefined, reason: EngineErrorCode) => void;
   /**
    * Work the turn as a goal (P11-B1): an engine with its own goal loop (Codex `thread/goal/*`)
    * keeps taking turns on `objective` until it calls the goal done, blocked or out of budget, and

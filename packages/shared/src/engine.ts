@@ -40,6 +40,20 @@ export const ENGINE_ERROR_CODES = [
 
 export const APPROVAL_RISKS = ['low', 'medium', 'high'] as const;
 
+/**
+ * P3-B7: why a bot's backup took a turn over: the bot's own engine was not signed in, hit a
+ * limit, could not be reached, crashed, or is not available here (UNKNOWN).
+ */
+export const FALLBACK_REASONS = ['AUTH_REQUIRED', 'RATE_LIMITED', 'NETWORK', 'ENGINE_CRASHED', 'UNKNOWN'] as const;
+export type FallbackReason = (typeof FALLBACK_REASONS)[number];
+
+/** P3-B7: the backup engine that answered the turn, and why. */
+export const runFallbackSchema = z.strictObject({
+  engine: z.string().min(1).max(MAX_NAME),
+  reason: z.enum(FALLBACK_REASONS),
+});
+export type RunFallback = z.output<typeof runFallbackSchema>;
+
 export const textDeltaEventSchema = z.strictObject({
   ...envelope,
   type: z.literal('text_delta'),
@@ -103,6 +117,8 @@ export const resultEventSchema = z
      * daily budget; P2-B7: a room's or routine's cap). Only on a cancelled run.
      */
     stop: runStopSchema.optional(),
+    /** Set by the orchestrator, never by an engine (P3-B7): a backup engine answered this turn. */
+    fallback: runFallbackSchema.optional(),
   })
   .refine((e) => e.stop === undefined || e.status === 'cancelled', { message: 'Only a cancelled run is stopped', path: ['stop'] });
 

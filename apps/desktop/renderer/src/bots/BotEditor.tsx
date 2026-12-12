@@ -19,7 +19,7 @@ import {
   API_ENGINE_IDS,
   type ApiEngineId,
 } from '../bridge';
-import { API_ENGINE_NAME } from '../connections/modelApi';
+import { ENGINE_NAME } from './engineNames';
 import { PcAppsSection } from '../pc/PcAppsSection';
 import { BotFilesSection } from './BotFilesSection';
 import { fillTemplate } from '../galaxy/model';
@@ -59,8 +59,6 @@ function apiEngineKeys(cloud: MessageKey, local: MessageKey): Record<ApiEngineId
   return Object.fromEntries(API_ENGINE_IDS.map((id) => [id, id === 'ollama' || id === 'lmstudio' ? local : cloud])) as Record<ApiEngineId, MessageKey>;
 }
 
-/** Product names: the same in every language. */
-const ENGINE_NAME: Readonly<Record<BotEngineChoice, string>> = { claude: 'Claude Code', codex: 'Codex', copilot: 'GitHub Copilot', ...API_ENGINE_NAME };
 
 /** What the model field says on each engine: Claude has aliases; the others take their default or a typed id. */
 const MODEL_HINT: Readonly<Record<BotEngineChoice, MessageKey>> = {
