@@ -17,6 +17,7 @@ import {
   type FactEntry,
   type MemoryScope,
 } from './api';
+import { recordedDraft } from '../skills/recorded-draft';
 import { SkillsSection } from '../skills/SkillsSection';
 import { FactItem, type FactMode } from './FactItem';
 import { MemoryImport } from './MemoryImport';
@@ -30,6 +31,10 @@ interface MemoryPanelProps {
   bridge: MajarraBridge;
   /** Asks the owner to unmount the panel. Focus is already back on the opener by then. */
   onClose: () => void;
+  /** P12-S2: a recording started from the skills section; the panel closes so the person can work. */
+  onRecord?: () => void;
+  /** P12-S2: try a recorded draft in a new chat's draft. */
+  onTry?: (draft: string) => void;
 }
 
 const toScope = (key: ScopeKey): MemoryScope => (key === 'user' ? { scope: 'user' } : { scope: 'bot', botId: key });
@@ -44,7 +49,7 @@ const TABBABLE = 'button:not([disabled]), textarea:not([disabled]), input:not([d
  * opens on the inline-start side, where the Sun sits in the rail. Mount it only while open: it
  * remembers what had focus and gives it back on close.
  */
-export function MemoryPanel({ bridge, onClose }: MemoryPanelProps) {
+export function MemoryPanel({ bridge, onClose, onRecord, onTry }: MemoryPanelProps) {
   const t = useT();
   const locale = useLocale();
   const still = useReducedMotion();
@@ -62,7 +67,11 @@ export function MemoryPanel({ bridge, onClose }: MemoryPanelProps) {
   const [bots, setBots] = useState<readonly BotSummary[]>([]);
   const [botsFailed, setBotsFailed] = useState(false);
   const [botsReload, setBotsReload] = useState(0);
-  const [scope, setScope] = useState<ScopeKey>('user');
+  // A recorded draft opens on its bot's tab (P12-S2).
+  const [scope, setScope] = useState<ScopeKey>(() => {
+    const kept = recordedDraft();
+    return kept !== null && kept.phase === 'draft' && kept.botId !== null ? kept.botId : 'user';
+  });
   const [showEarlier, setShowEarlier] = useState(false);
   const [listReload, setListReload] = useState(0);
   /** The last answer, with the request it answers; an older one shows as loading. */
@@ -472,7 +481,13 @@ export function MemoryPanel({ bridge, onClose }: MemoryPanelProps) {
               })}
             </ol>
           )}
-          <SkillsSection key={scope} bridge={bridge} botId={scope === 'user' ? null : scope} />
+          <SkillsSection
+            key={scope}
+            bridge={bridge}
+            botId={scope === 'user' ? null : scope}
+            {...(onRecord ? { onRecord } : {})}
+            {...(onTry ? { onTry } : {})}
+          />
         </div>
 
         <footer className="memory-foot">

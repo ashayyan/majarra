@@ -506,6 +506,8 @@ export interface MockBridgeOptions {
   botFiles?: Record<string, { name: string; missing?: boolean }[]>;
   /** P12-M1b: what main's dialog answers for botFiles.add and botFiles.repick, in order; names only. Empty: closed. */
   botFilePicks?: string[][];
+  /** P12-S2: the draft recording.stop hands back. Default a three-step sample; null: nothing was kept. */
+  recordedDraft?: { name: string; description: string; body: string } | null;
   /** P12-O3b: documents the bots delivered, newest first, with their words. Default none. */
   documents?: { document: DeliveredDocumentView; words: DocumentWordsView }[];
   /** Facts memory.list starts with (P2-B3). Default SAMPLE_MEMORY. */
@@ -569,6 +571,20 @@ export function sampleBrief(now: Date = new Date()): BriefView {
     notebook: true,
   };
 }
+
+/** P12-S2: the dev page's pretend recording, as a draft skill: three steps, one of them a password. */
+export const SAMPLE_RECORDED_DRAFT = Object.freeze({
+  name: 'reorder-coffee-beans',
+  description: 'Reorder coffee beans: 3 recorded steps, starting on shop.example.com.',
+  body: [
+    'Steps I recorded once. Follow them in order; if a page looks different, stop and ask me.',
+    'Ask me before anything that sends, pays, books or signs in.',
+    '',
+    '1. Open https://shop.example.com/orders.',
+    '2. Ask me to type my password into "Password" myself. Never type it.',
+    '3. Click the button "Buy again".',
+  ].join('\n'),
+});
 
 /** P12-M2: the dev page's pretend ChatGPT export: three facts and one order that is left out. */
 export const SAMPLE_MEMORY_EXPORT = Object.freeze({
@@ -1093,6 +1109,8 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   /** P12-M2: open import previews, by id, as main keeps them. */
   const memoryImports = new Map<string, string[]>();
   let offers: OfferView[] = [...(options.offers ?? [])];
+  let recordingOn = false;
+  const recordedDraft = options.recordedDraft === undefined ? SAMPLE_RECORDED_DRAFT : options.recordedDraft;
   let briefSettings: BriefSettingsView = { ...(options.brief?.settings ?? { enabled: false, time: '08:00' }) };
   let briefToday: BriefView | null = options.brief?.today ?? null;
   const newFact = (scope: { scope: 'user' | 'bot'; botId: string | null }, text: string): MockMemoryFact => {
@@ -1981,6 +1999,19 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         }
         botFiles.set(botId, list);
         return { ok: true, data: { botId, files: view(), refused } };
+      }
+      case 'recording.start': {
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        recordingOn = true;
+        return { ok: true, data: { recording: true } };
+      }
+      case 'recording.stop': {
+        const p = (payload ?? {}) as { title?: unknown };
+        if (Object.keys(p).some((k) => k !== 'title') || (p.title !== undefined && typeof p.title !== 'string')) return badSecret(channel);
+        const was = recordingOn;
+        recordingOn = false;
+        const draft = was ? recordedDraft : null;
+        return { ok: true, data: { draft: draft && { ...draft }, steps: draft ? draft.body.split('\n').filter((l) => /^\d+\. /.test(l)).length : 0, secret: draft && /Never type it/.test(draft.body) ? 1 : 0 } };
       }
       case 'botSessions.signOutAll': {
         if (!hasKeys(payload, [])) return badSecret(channel);

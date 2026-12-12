@@ -50,11 +50,13 @@ import {
   type ConnectionInfo,
   type AllowRuleStore,
   type Brief,
+  type Recording,
   type BriefSettings,
   AttachmentNotFoundError,
   DocumentNotFoundError,
   type DocumentTools,
   type UntrustedContext,
+  draftSkillFromRecording,
 } from '@majarra/core';
 import {
   type SkillSummary,
@@ -220,6 +222,8 @@ export interface HandlerContext {
    * NOT_IMPLEMENTED and new chats go without files.
    */
   botFiles?: Pick<BotFileService, 'list' | 'add' | 'repick' | 'remove' | 'forNewChat'>;
+  /** P12-S1, P12-S2: record the person's steps in Majarra's browser; stop hands back a draft skill. */
+  recording?: { start(): void; stop(): Promise<Recording> };
   /** Saved skills (P8-B3, P12-S3). Without it, skills.* answer NOT_IMPLEMENTED. */
   skills?: { store: SkillStore; botExists: (botId: string) => boolean };
   /**
@@ -1612,6 +1616,24 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   const listBotFiles: IpcHandlers['botFiles.list'] = files ? async ({ botId }) => botKnown(() => files.list(botId)) : notYet('botFiles.list');
   const addBotFiles: IpcHandlers['botFiles.add'] = files ? async ({ botId }) => botKnown(() => files.add(botId)) : notYet('botFiles.add');
   const repickBotFile: IpcHandlers['botFiles.repick'] = files ? async ({ botId, id }) => botKnown(() => files.repick(botId, id)) : notYet('botFiles.repick');
+  // P12-S2: a recording becomes a draft skill only; nothing is kept until skills.save.
+  const recordingOf = ctx.recording;
+  const startRecording: IpcHandlers['recording.start'] = recordingOf
+    ? async () => {
+        recordingOf.start();
+        return { recording: true };
+      }
+    : notYet('recording.start');
+  const stopRecording: IpcHandlers['recording.stop'] = recordingOf
+    ? async ({ title }) => {
+        const recording = await recordingOf.stop();
+        return {
+          draft: draftSkillFromRecording(recording, title),
+          steps: recording.steps.length,
+          secret: recording.steps.filter((s) => s.secret !== null).length,
+        };
+      }
+    : notYet('recording.stop');
   const removeBotFile: IpcHandlers['botFiles.remove'] = files ? async ({ botId, id }) => botKnown(() => files.remove(botId, id)) : notYet('botFiles.remove');
   const pipelinesCtx = ctx.pipelines;
   const startPipeline: IpcHandlers['pipeline.start'] = pipelinesCtx
@@ -1784,6 +1806,8 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       'botFiles.add': addBotFiles,
       'botFiles.repick': repickBotFile,
       'botFiles.remove': removeBotFile,
+      'recording.start': startRecording,
+      'recording.stop': stopRecording,
       'thread.list': notYet('thread.list'),
       'thread.create': notYet('thread.create'),
       'thread.get': notYet('thread.get'),
@@ -1905,6 +1929,8 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     'botFiles.add': addBotFiles,
     'botFiles.repick': repickBotFile,
     'botFiles.remove': removeBotFile,
+    'recording.start': startRecording,
+    'recording.stop': stopRecording,
     'thread.list': async () => threads.list(),
     'thread.create': async ({ title, botId, roomId, mode, model }) => roomCall(() => threads.create({ title, botId, roomId, mode, model })),
     // P1.5-F2: one bounded page when the renderer asks for one; the whole thread otherwise.

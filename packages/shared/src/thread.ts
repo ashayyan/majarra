@@ -2,6 +2,7 @@ import type { Bot, BotDeleteResponse, BotDraft, BotListResponse, ChatMode } from
 import type { BotPackExportResponse, BotPackImportResponse, BotPackPreview, BotTemplatesResponse } from './bot-pack.js';
 import type { Room, RoomDeleteResponse, RoomListResponse, RoomOwner } from './room.js';
 import type { BotFilesAddResponse, BotFilesListResponse, BotFilesRepickResponse } from './bot-files.js';
+import type { RecordingStartResponse, RecordingStopResponse } from './recording.js';
 import type { BotSessionsListResponse, BotSessionsSignOutResponse } from './bot-sessions.js';
 import type { PipelineStartResponse } from './pipeline.js';
 import type { AuditExportResponse, AuditListResponse } from './audit.js';
@@ -198,6 +199,8 @@ export interface IpcResponses {
   'botFiles.add': BotFilesAddResponse;
   'botFiles.repick': BotFilesRepickResponse;
   'botFiles.remove': BotFilesListResponse;
+  'recording.start': RecordingStartResponse;
+  'recording.stop': RecordingStopResponse;
   'pipeline.start': PipelineStartResponse;
   'bot.list': BotListResponse;
   'bot.get': Bot | null;

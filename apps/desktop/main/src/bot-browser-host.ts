@@ -73,6 +73,13 @@ export class BrowserHost {
     return this.#browser;
   }
 
+  /** P12-S1: the open page, for recording what the person does in it; null when closed. */
+  contents(): BotContentsLike | null {
+    const view = this.#view;
+    if (view === null || this.#browser === null || this.#browser.control === 'stopped') return null;
+    return view.webContents.isDestroyed() ? null : view.webContents;
+  }
+
   state(): BrowserState {
     const b = this.#browser;
     if (b === null || this.#view === null || b.control === 'stopped') {

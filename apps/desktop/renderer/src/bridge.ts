@@ -77,6 +77,8 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'botFiles.add',
   'botFiles.repick',
   'botFiles.remove',
+  'recording.start',
+  'recording.stop',
   'pipeline.start',
   'bot.list',
   'bot.get',
@@ -377,6 +379,10 @@ export interface BridgeRequests {
   'botFiles.repick': { botId: string; id: string };
   /** Forget one file; the file is not touched. Resolves { botId, files }. */
   'botFiles.remove': { botId: string; id: string };
+  /** P12-S1, P12-S2: record the person's steps in Majarra's browser. Resolves { recording: true }. */
+  'recording.start': Record<string, never>;
+  /** Stop and get a draft skill. Resolves { draft: { name, description, body } | null, steps, secret }; nothing is kept. */
+  'recording.stop': { title?: string };
   /**
    * P12-H4: bots in order, each step in a chat of its own. Resolves { threadIds: string[] }, the
    * steps' chats in order; NOT_FOUND when a bot is gone.

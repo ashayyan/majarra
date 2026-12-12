@@ -1419,5 +1419,15 @@
   "jobConnectFindFailed": "I couldn't read the app list. You can connect it on the Connections screen.",
   "jobConnectNone": "It isn't in the app list. You can add it on the Connections screen by its address.",
   "jobConnectHint": "Each app's own sign-in page opens. When every app here is connected, the job goes on by itself.",
-  "jobConnectedAnswer": "I connected {apps}. Please continue."
+  "jobConnectedAnswer": "I connected {apps}. Please continue.",
+  "skillRecord": "Record steps",
+  "skillRecordingNote": "Recording your steps in Majarra's browser. Passwords, card numbers and codes are never kept.",
+  "skillRecordingStop": "Stop and draft",
+  "skillRecordingEmpty": "Nothing was recorded. Do the steps in Majarra's browser, then stop.",
+  "skillRecordingClose": "Close",
+  "skillRecordError": "Recording didn't work. Try again.",
+  "skillRecordedSecret": "Steps that ask you to type a password, card number or code yourself: {count}.",
+  "skillTryFirst": "Try it once in a chat before you save it.",
+  "skillTry": "Try it in a chat",
+  "skillTryDraft": "Follow these recorded steps once so I can check them before I save them as a skill. Don't send, pay, book or sign in without asking me.\n\n{steps}"
 }

@@ -891,3 +891,9 @@
   border-radius: 0;
   background: var(--ember);
 }
+
+/* P12-S2: the recording bar sits above the PC bar so both can show. */
+.recording-bar {
+  inset-block-end: calc(var(--s-4) + 3rem);
+  border-color: var(--line);
+}

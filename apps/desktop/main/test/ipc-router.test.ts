@@ -217,6 +217,8 @@ function makeHandlers(): IpcHandlers {
     'botFiles.add': vi.fn(async ({ botId }: { botId: string }) => ({ botId, files: [], refused: [] })),
     'botFiles.repick': vi.fn(async ({ botId }: { botId: string }) => ({ botId, files: [], refused: null })),
     'botFiles.remove': vi.fn(async ({ botId }: { botId: string }) => ({ botId, files: [] })),
+    'recording.start': vi.fn(async () => ({ recording: true as const })),
+    'recording.stop': vi.fn(async () => ({ draft: null, steps: 0, secret: 0 })),
     'askBar.open': vi.fn(async () => ({ opened: true as const })),
     'deepLink.take': vi.fn(async () => ({ link: null })),
     'job.siteWarnings': vi.fn(async () => ({ warnings: [] })),

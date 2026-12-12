@@ -105,6 +105,8 @@ describe('IPC allowlist', () => {
         'botFiles.add',
         'botFiles.repick',
         'botFiles.remove',
+        'recording.start',
+        'recording.stop',
         'pipeline.start',
         'memory.list',
         'memory.update',

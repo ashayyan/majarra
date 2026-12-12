@@ -8,17 +8,19 @@ import {
   listSkills,
   removeSkill,
   saveSkill,
+  startRecording,
   SKILL_BODY_LIMIT,
   SKILL_DESCRIPTION_LIMIT,
   type SkillProblem,
   type SkillView,
 } from './api';
+import { recordedDraft, setRecordedDraft, useRecordedDraft } from './recorded-draft';
 
 type ListState = { state: 'loading' } | { state: 'error' } | { state: 'ready'; skills: SkillView[] };
 type View =
   | { kind: 'list' }
   | { kind: 'write'; instructions: string }
-  | { kind: 'edit'; isNew: boolean; name: string; description: string; body: string }
+  | { kind: 'edit'; isNew: boolean; name: string; description: string; body: string; recorded?: true }
   | { kind: 'confirm'; name: string };
 
 const PROBLEM_TEXT: Readonly<Record<SkillProblem, MessageKey>> = {
@@ -35,8 +37,22 @@ const PROBLEM_TEXT: Readonly<Record<SkillProblem, MessageKey>> = {
  * Skills (P8-B3, P12-S3) inside the memory panel: shared skills on the "you" tab, one bot's on
  * its tab. Write instructions in your own words and Majarra drafts a skill; nothing is kept until
  * you save it. Mount it with a key per tab so each tab starts fresh.
+ *
+ * P12-S2: with `onRecord` and `onTry`, "Record steps" records what the person does in Majarra's
+ * browser. The draft it makes opens here, and Save waits until the person has tried it once in a
+ * chat (`onTry` starts that chat's draft; nothing is sent until they send it).
  */
-export function SkillsSection({ bridge, botId }: { bridge: MajarraBridge; botId: string | null }) {
+export function SkillsSection({
+  bridge,
+  botId,
+  onRecord,
+  onTry,
+}: {
+  bridge: MajarraBridge;
+  botId: string | null;
+  onRecord?: () => void;
+  onTry?: (draft: string) => void;
+}) {
   const t = useT();
   const headingId = useId();
   const writeId = useId();
@@ -45,7 +61,13 @@ export function SkillsSection({ bridge, botId }: { bridge: MajarraBridge; botId:
   const bodyId = useId();
   const [reload, setReload] = useState(0);
   const [loaded, setLoaded] = useState<{ key: number; list: ListState } | null>(null);
-  const [view, setView] = useState<View>({ kind: 'list' });
+  const [view, setView] = useState<View>(() => {
+    const kept = recordedDraft();
+    if (kept === null || kept.phase !== 'draft' || kept.botId !== botId) return { kind: 'list' };
+    return { kind: 'edit', isNew: true, name: kept.name, description: kept.description, body: kept.body, recorded: true };
+  });
+  const recorded = useRecordedDraft();
+  const recordedHere = recorded !== null && recorded.phase === 'draft' && recorded.botId === botId ? recorded : null;
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<MessageKey | null>(null);
   const [status, setStatus] = useState('');
@@ -68,7 +90,28 @@ export function SkillsSection({ bridge, botId }: { bridge: MajarraBridge; botId:
 
   const back = () => {
     setProblem(null);
+    if (view.kind === 'edit' && view.recorded) setRecordedDraft(null);
     setView({ kind: 'list' });
+  };
+
+  const record = async () => {
+    if (!onRecord) return;
+    setBusy(true);
+    setProblem(null);
+    const result = await startRecording(bridge);
+    setBusy(false);
+    if (!result.ok) {
+      setProblem('skillRecordError');
+      return;
+    }
+    setRecordedDraft({ phase: 'recording', botId });
+    onRecord();
+  };
+
+  const tryIt = (form: { name: string; description: string; body: string }) => {
+    if (!onTry || recordedHere === null) return;
+    setRecordedDraft({ ...recordedHere, name: form.name, description: form.description, body: form.body, tried: true });
+    onTry(fillTemplate(t('skillTryDraft'), { steps: form.body }));
   };
 
   const draft = async (instructions: string) => {
@@ -109,6 +152,7 @@ export function SkillsSection({ bridge, botId }: { bridge: MajarraBridge; botId:
       setProblem(PROBLEM_TEXT[result.value.problem]);
       return;
     }
+    if (view.kind === 'edit' && view.recorded) setRecordedDraft(null);
     setStatus(fillTemplate(t('skillSaved'), { name: result.value.saved.name }));
     setView({ kind: 'list' });
     setReload((n) => n + 1);
@@ -198,6 +242,11 @@ export function SkillsSection({ bridge, botId }: { bridge: MajarraBridge; botId:
           >
             {t('skillNew')}
           </button>
+          {onRecord && onTry && bridge.channels.includes('recording.start') && (
+            <button type="button" className="btn btn-ghost btn-small" disabled={busy} onClick={() => void record()}>
+              {t('skillRecord')}
+            </button>
+          )}
         </>
       )}
 
@@ -238,6 +287,10 @@ export function SkillsSection({ bridge, botId }: { bridge: MajarraBridge; botId:
           }}
         >
           <p className="muted small">{t(view.isNew ? 'skillDraftNote' : 'skillEditNote')}</p>
+          {view.recorded && recordedHere !== null && recordedHere.secret > 0 && (
+            <p className="muted small">{fillTemplate(t('skillRecordedSecret'), { count: String(recordedHere.secret) })}</p>
+          )}
+          {view.recorded && recordedHere !== null && !recordedHere.tried && <p className="muted small">{t('skillTryFirst')}</p>}
           <label htmlFor={nameId}>{t('skillNameLabel')}</label>
           <input
             id={nameId}
@@ -263,9 +316,18 @@ export function SkillsSection({ bridge, botId }: { bridge: MajarraBridge; botId:
             onChange={(e) => setView({ ...view, body: e.target.value })}
           />
           <div className="skills-actions">
-            <button type="submit" className="btn btn-primary btn-small" disabled={busy}>
+            <button
+              type="submit"
+              className="btn btn-primary btn-small"
+              disabled={busy || (view.recorded === true && (recordedHere === null || !recordedHere.tried))}
+            >
               {t('skillSave')}
             </button>
+            {view.recorded && recordedHere !== null && onTry && (
+              <button type="button" className="btn btn-ghost btn-small" disabled={busy} onClick={() => tryIt(view)}>
+                {t('skillTry')}
+              </button>
+            )}
             <button type="button" className="btn btn-ghost btn-small" disabled={busy} onClick={back}>
               {t('memoryCancel')}
             </button>

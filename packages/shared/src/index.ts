@@ -139,6 +139,8 @@ export {
   type BotSessionsSignOutResponse,
 } from './bot-sessions.js';
 export { BOT_FILES_MAX, BOT_FILE_REFUSALS, botFileRequestSchemas, botFileResponseSchemas, botFileSchema } from './bot-files.js';
+export { recordingRequestSchemas, recordingResponseSchemas } from './recording.js';
+export type { RecordingChannel, RecordingStartResponse, RecordingStopResponse } from './recording.js';
 export type { BotFileChannel, BotFileRefusalReason, BotFileView, BotFilesAddResponse, BotFilesListResponse, BotFilesRepickResponse } from './bot-files.js';
 
 export {
