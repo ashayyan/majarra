@@ -53,6 +53,8 @@ import {
   startMcpBridge,
   BrowserTools,
   withBrowserTools,
+  withApiPluginTools,
+  ApiPluginTools,
   PcControl,
   BotStoreError,
   PcTools,
@@ -86,6 +88,7 @@ import { createAuditSaver } from './audit-export.js';
 import { createJobAlerter } from './job-alerts.js';
 import { createPhone, openPhoneSettings } from './phone.js';
 import { openFollowUpSeen, startFollowUps } from './follow-ups.js';
+import { loadApiPlugins } from './api-plugins.js';
 import {
   createAuditAppendedSender,
   createJobUpdatedSender,
@@ -360,6 +363,9 @@ if (!app.requestSingleInstanceLock()) {
       },
     });
     // P11-B9: the bots reach that browser as tools on the same bridge, for sites no app covers.
+    // P12-K3: plain API plugins from OpenAPI files; keys come from the vault at call time.
+    const apiPlugins = loadApiPlugins(app.getPath('userData'), (skip) => log({ event: 'api-plugin-skipped', reason: skip.reason }));
+    const apiTools = new ApiPluginTools({ plugins: () => apiPlugins, secret: (label) => secrets?.get(label) ?? null });
     const browserTools = new BrowserTools({ browser: () => browserHost.browser(), lastPage: () => browserHost.takeLastPage() });
     // P11-B10: control of the PC, off by default and per bot. On Windows the UIA driver (P4-B1)
     // clicks and types; elsewhere, and in the e2e build, every action says it is not ready.
@@ -392,7 +398,7 @@ if (!app.requestSingleInstanceLock()) {
       try {
         bridge = await startMcpBridge({
           version: app.getVersion(),
-          tools: withDelegateTools(withPcTools(withBrowserTools(connectorTools, browserTools), pcTools), delegateTools),
+          tools: withDelegateTools(withPcTools(withBrowserTools(withApiPluginTools(connectorTools, apiTools), browserTools), pcTools), delegateTools),
         });
       } catch {
         log({ event: 'mcp-bridge-failed' });
@@ -525,7 +531,7 @@ if (!app.requestSingleInstanceLock()) {
       redactor,
       audit,
       // P11-B3: a connected app's own read-only or destructive hints, believed only where trusted.
-      connectorHints: (tool) => delegateTools.hints(tool) ?? pcTools.hints(tool) ?? browserTools.hints(tool) ?? connectorTools.hints(tool),
+      connectorHints: (tool) => delegateTools.hints(tool) ?? pcTools.hints(tool) ?? browserTools.hints(tool) ?? apiTools.hints(tool) ?? connectorTools.hints(tool),
       // P12-L1: which actions need a yes, read at every review so a change applies at once.
       yesRules: () => yesRules.get(),
       autoReview: () => (autoReview.get().enabled ? (request) => background.ask(request) : null),
