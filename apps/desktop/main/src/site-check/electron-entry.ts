@@ -29,6 +29,9 @@ function previous(): ReturnType<typeof readReport> {
 }
 
 app.disableHardwareAcceleration();
+// Each site gets a fresh window, so between sites there is a moment with none open. Without this
+// listener Electron quits then, and the next window is made on a quitting app, which crashes it.
+app.on('window-all-closed', () => {});
 
 void app.whenReady().then(async () => {
   const bots = session.fromPartition(BOT_PARTITION);
