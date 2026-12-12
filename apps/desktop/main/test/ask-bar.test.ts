@@ -566,6 +566,28 @@ describe('ask bar answers (P12-B4)', () => {
     expect(windows[0]?.tall).toEqual([true, false]);
   });
 
+  it('adds the figures read from the item to a fact-check, and logs only their count (P12-B6)', async () => {
+    const { bar, asked, logs } = asking();
+    await bar.open();
+    bar.ask('Is this right?', true, null, false, true);
+    const input = asked[0] as { text: string; context: { text: string } | null };
+    expect(input.text.startsWith('Is this right?\n\nCheck each figure below')).toBe(true);
+    expect(input.text).toContain('1. invoice total: 1,250 SAR');
+    expect(input.context?.text).toContain('Invoice total 1,250 SAR');
+    expect(logs).toContainEqual({ event: 'ask-bar-ask', length: 14, item: true, bot: false, job: false, figures: 1 });
+    expect(JSON.stringify(logs)).not.toContain('1,250');
+  });
+
+  it('refuses a fact-check with no figures to check, starting nothing (P12-B6)', async () => {
+    const { bar, asked } = asking(POINTING, new FakePointer({ pointer: notepad({ selection: 'no numbers', value: 'no numbers' }) }));
+    await bar.open();
+    expect(() => bar.ask('Is this right?', true, null, false, true)).toThrow(TypeError);
+    const off = asking();
+    await off.bar.open();
+    expect(() => off.bar.ask('Is this right?', false, null, false, true)).toThrow(TypeError);
+    expect([...asked, ...off.asked]).toEqual([]);
+  });
+
   it('leaves the item out when the person took the chip off, or when nothing was read', async () => {
     const { bar, asked } = asking();
     await bar.open();

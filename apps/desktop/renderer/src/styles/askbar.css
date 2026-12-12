@@ -194,6 +194,27 @@
   font-size: 0.875rem;
 }
 
+/* P12-B6: offered only when the item has figures. */
+.ask-bar-factcheck {
+  align-self: flex-start;
+  padding: var(--s-1) var(--s-2);
+  font: 600 13px/1.2 var(--f-body);
+  color: var(--canopus);
+  background: transparent;
+  border: 2px solid var(--line);
+  border-radius: 0;
+  cursor: pointer;
+}
+
+.ask-bar-factcheck:hover:not(:disabled) {
+  border-color: var(--gold);
+}
+
+.ask-bar-factcheck:focus-visible {
+  outline: var(--focus-width) solid var(--gold);
+  outline-offset: 2px;
+}
+
 .ask-bar-state-blocked {
   color: var(--gold);
 }

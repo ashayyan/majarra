@@ -167,6 +167,11 @@ export const askBarRequestSchemas = {
     botId: z.string().min(1).max(128).optional(),
     /** P12-B5: work on it as a job (plan, steps, checks) until it is done, not one answer. */
     job: z.boolean().optional(),
+    /**
+     * P12-B6: check the figures in the item against the files and mail the bot can read. Main reads
+     * the figures from the item and adds them to the question; it refuses when the item has none.
+     */
+    factCheck: z.boolean().optional(),
   }),
   /** P12-B4, from the bar: show a chat it started in Majarra's window, then hide the bar. */
   'askBar.open': z.strictObject({ threadId: z.uuid() }),

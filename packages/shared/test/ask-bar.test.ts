@@ -105,6 +105,9 @@ describe('ask bar pointing (P12-F1)', () => {
     expect(parseIpcRequest('askBar.ask', { text: 'hi', botId: '' }).ok).toBe(false);
     expect(parseIpcRequest('askBar.ask', { text: 'hi', job: true }).ok).toBe(true);
     expect(parseIpcRequest('askBar.ask', { text: 'hi', job: 'yes' }).ok).toBe(false);
+    // P12-B6
+    expect(parseIpcRequest('askBar.ask', { text: 'hi', factCheck: true }).ok).toBe(true);
+    expect(parseIpcRequest('askBar.ask', { text: 'hi', factCheck: 1 }).ok).toBe(false);
     expect(parseIpcRequest('askBar.ask', { text: 'hi', botId: 'x'.repeat(129) }).ok).toBe(false);
     expect(parseIpcRequest('askBar.open', { threadId: id }).ok).toBe(true);
     expect(parseIpcRequest('askBar.open', { threadId: 'not-a-uuid' }).ok).toBe(false);

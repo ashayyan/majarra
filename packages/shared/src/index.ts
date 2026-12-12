@@ -462,3 +462,15 @@ export {
   type AskBarItem,
   type AskBarState,
 } from './ask-bar.js';
+export {
+  FIGURES_MAX,
+  checkFigures,
+  extractFigures,
+  factCheckInstructions,
+  normaliseDigits,
+  type FactCheck,
+  type FactFinding,
+  type FactSource,
+  type FactVerdict,
+  type Figure,
+} from './figures.js';
