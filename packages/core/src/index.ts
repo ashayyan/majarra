@@ -272,6 +272,15 @@ export {
   type SummaryJobSource,
 } from './background/background-queue.js';
 export * from './store/index.js';
+export {
+  BOT_DRAFT_OUTPUT_MAX,
+  botDraftFromWords,
+  botDraftRequest,
+  capLevel,
+  draftBot,
+  parseBotDraft,
+  type BotDraftContext,
+} from './bots/bot-draft.js';
 export { parseMentions, routeRoomMessage, type MentionCandidate } from './rooms/mentions.js';
 export { ROOM_VIEW_LIMIT, RoomConversation, buildRoomCatchUp, roomMemberInstructions, unseenTurns } from './rooms/room-view.js';
 export {

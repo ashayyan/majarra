@@ -10,7 +10,9 @@ import {
   BOT_ROLE_PROMPT_MAX,
   BOT_TONES,
   MAX_BOTS,
+  BOT_DESCRIPTION_MAX,
   botCreateSchema,
+  botDraftSchema,
   botResponseSchemas,
   botSchema,
   isBotModelId,
@@ -39,7 +41,7 @@ const ok = (channel: string, payload: unknown) => parseIpcRequest(channel, paylo
 
 describe('bot.* channels (P2-B1)', () => {
   it('are allowlisted', () => {
-    expect([...BOT_CHANNELS].sort()).toEqual(['bot.create', 'bot.delete', 'bot.get', 'bot.list', 'bot.update']);
+    expect([...BOT_CHANNELS].sort()).toEqual(['bot.create', 'bot.delete', 'bot.draft', 'bot.get', 'bot.list', 'bot.update']);
     for (const c of BOT_CHANNELS) expect(IPC_CHANNEL_NAMES).toContain(c);
   });
 
@@ -176,5 +178,35 @@ describe("thread.create with the chat's own mode and model (owner, 2026-12-11)",
     expect(ok('thread.create', { title: 't', model: '' })).toBe(false);
     expect(ok('thread.create', { title: 't', roomId: BOT_ID, mode: 'ask_always' })).toBe(false);
     expect(ok('thread.create', { title: 't', roomId: BOT_ID, model: 'sonnet' })).toBe(false);
+  });
+});
+
+describe('bot.draft (P12-B10)', () => {
+  it('takes one trimmed description of 1 to BOT_DESCRIPTION_MAX characters', () => {
+    expect(parseIpcRequest('bot.draft', { description: '  Books my dentist  ' })).toEqual({
+      ok: true,
+      channel: 'bot.draft',
+      payload: { description: 'Books my dentist' },
+    });
+    expect(ok('bot.draft', { description: '   ' })).toBe(false);
+    expect(ok('bot.draft', { description: 'x'.repeat(BOT_DESCRIPTION_MAX + 1) })).toBe(false);
+    expect(ok('bot.draft', { description: 'x', name: 'y' })).toBe(false);
+  });
+
+  it('answers a draft with a source and no id, so it cannot pass for a stored bot', () => {
+    const draft = {
+      name: 'Dentist',
+      avatar: 'sky',
+      rolePrompt: 'Books visits.',
+      engine: 'claude',
+      approvalLevel: 'ask_risky',
+      budgetDaily: null,
+      tone: null,
+      source: 'words',
+    };
+    expect(botResponseSchemas['bot.draft'].safeParse(draft).success).toBe(true);
+    expect(botDraftSchema.safeParse({ ...draft, id: 'x' }).success).toBe(false);
+    expect(botDraftSchema.safeParse({ ...draft, source: 'other' }).success).toBe(false);
+    expect(botDraftSchema.safeParse({ ...draft, engine: 'devin' }).success).toBe(false);
   });
 });

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import {
   APPROVAL_LEVELS,
   BOT_AVATARS,
+  BOT_DESCRIPTION_MAX,
   BOT_ENGINE_CHOICES,
   BOT_NAME_MAX,
   BOT_ROLE_PROMPT_MAX,
@@ -20,12 +21,13 @@ import { SHORTCUTS } from '../keymap/keymap';
 import { Keys } from '../palette/CommandPalette';
 import { Planet, Starfield, Suhail, useReducedMotion } from '../sprites';
 import { SuhailNote } from '../states/SuhailNote';
-import { createBot, deleteBot, updateBot } from './api';
+import { createBot, deleteBot, draftBotFromWords, updateBot } from './api';
 import { BotTitle } from './BotTitle';
 import {
   createPayload,
   draftFor,
   draftProblems,
+  fromSuggestion,
   modelChoicesFor,
   patchFor,
   withEngine,
@@ -145,6 +147,9 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat }: Bot
     warning: useId(),
     full: useId(),
     confirm: useId(),
+    describe: useId(),
+    describeHint: useId(),
+    drafted: useId(),
   };
   const sheet = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLElement | null>(null);
@@ -158,6 +163,10 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat }: Bot
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<MessageKey | null>(null);
   const [confirming, setConfirming] = useState(false);
+  /** P12-B10: the person's words for a new bot, and where the last draft came from. */
+  const [description, setDescription] = useState('');
+  const [drafting, setDrafting] = useState(false);
+  const [drafted, setDrafted] = useState<'model' | 'words' | null>(null);
 
   const creating = bot === null;
   const full = creating && bots.length >= MAX_BOTS;
@@ -233,6 +242,25 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat }: Bot
     setBusy(false);
     if (result.ok) return finish({ kind: 'created', bot: result.value });
     failed(result.code);
+  };
+
+  /** P12-B10: fill the form from the person's words. Nothing is created until they press Create. */
+  const draftFromWords = async () => {
+    const words = description.trim();
+    if (drafting || busy || full || words === '') return;
+    setDrafting(true);
+    setNote(null);
+    const result = await draftBotFromWords(bridge, words);
+    setDrafting(false);
+    if (!result.ok) {
+      setNote('botDraftError');
+      return;
+    }
+    setDraft(fromSuggestion(result.value));
+    setDrafted(result.value.source);
+    setTakenName(null);
+    setTried(false);
+    focusNext.current = 'name';
   };
 
   const failed = (code: string) => {
@@ -373,6 +401,50 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat }: Bot
                 <SuhailNote>
                   <p className="suhail-note-text">{t('botsFull')}</p>
                 </SuhailNote>
+              </div>
+            )}
+
+            {creating && !full && (
+              <div className="bot-field bot-describe">
+                <label htmlFor={ids.describe} className="field-label">
+                  {t('botDescribeLabel')}
+                </label>
+                <textarea
+                  id={ids.describe}
+                  className="memory-input bot-describe-input"
+                  dir="auto"
+                  rows={2}
+                  maxLength={BOT_DESCRIPTION_MAX}
+                  value={description}
+                  data-focus="describe"
+                  aria-describedby={describe(ids.describeHint, drafted !== null && ids.drafted)}
+                  onChange={(e) => setDescription(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.nativeEvent.isComposing) {
+                      e.preventDefault();
+                      void draftFromWords();
+                    }
+                  }}
+                />
+                <div className="bot-field-row">
+                  <p id={ids.describeHint} className="field-hint">
+                    {t('botDescribeHint')}
+                  </p>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-small bot-draft-button"
+                    disabled={drafting || description.trim() === ''}
+                    aria-busy={drafting || undefined}
+                    onClick={() => void draftFromWords()}
+                  >
+                    {drafting ? t('botDrafting') : t('botDraftIt')}
+                  </button>
+                </div>
+                {drafted !== null && (
+                  <p id={ids.drafted} className="field-hint bot-drafted" role="status">
+                    {t(drafted === 'model' ? 'botDraftedModel' : 'botDraftedWords')}
+                  </p>
+                )}
               </div>
             )}
 

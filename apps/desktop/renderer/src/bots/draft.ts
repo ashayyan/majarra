@@ -10,6 +10,7 @@ import {
   type BotAvatar,
   type BotEngineChoice,
   type BotFields,
+  type BotSuggestion,
   type BotSummary,
   type BotTone,
 } from '../bridge';
@@ -86,6 +87,25 @@ export function draftFor(bot: BotSummary | null, avatar: BotAvatar = 'sky'): Bot
     noCap: bot.budgetDaily === null,
     budget: bot.budgetDaily === null ? '' : String(bot.budgetDaily),
     tone: bot.tone ?? 'default',
+  };
+}
+
+/**
+ * P12-B10: the editor's form filled from a drafted bot. The model stays the engine's default, and
+ * the approval level is the drafted one, which main already kept at or below the default.
+ */
+export function fromSuggestion(s: BotSuggestion): BotDraft {
+  return {
+    name: s.name,
+    avatar: s.avatar,
+    rolePrompt: s.rolePrompt,
+    engine: s.engine,
+    model: 'default',
+    modelOther: '',
+    approvalLevel: s.approvalLevel,
+    noCap: s.budgetDaily === null,
+    budget: s.budgetDaily === null ? '' : String(s.budgetDaily),
+    tone: s.tone ?? 'default',
   };
 }
 

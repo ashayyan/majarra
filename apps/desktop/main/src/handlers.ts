@@ -1,6 +1,7 @@
 import type { AskBarStarted } from './ask-bar.js';
 import {
   ApprovalNotFoundError,
+  draftBot,
   BotBudgetReachedError,
   SpendingCapReachedError,
   MemoryNotFoundError,
@@ -38,6 +39,7 @@ import {
 import {
   auditEventSchema,
   botBudgetSchema,
+  botDraftSchema,
   spendingCapSchema,
   botSchema,
   roomSchema,
@@ -165,6 +167,11 @@ export interface HandlerContext {
   memory?: Pick<MemoryStore, 'list' | 'add' | 'supersede' | 'forget'>;
   /** Bots (P2-B1). Without it, bot.* answer NOT_IMPLEMENTED. */
   bots?: BotsForIpc;
+  /**
+   * P12-B10: the small model's one-shot (BackgroundQueue.ask), for drafting a bot from words.
+   * Without it a draft is built from the words alone.
+   */
+  askSmallModel?: (request: { prompt: string; instructions: string; maxOutputChars: number }) => Promise<string | null>;
   /** Rooms (P2-B2). Without it, room.* answer NOT_IMPLEMENTED. */
   rooms?: RoomsForIpc;
   /**
@@ -429,7 +436,8 @@ function botHandlers(
   orchestrator: Orchestrator | undefined,
   audit: AuditForIpc | undefined,
   notYet: (channel: string) => () => Promise<never>,
-): Pick<IpcHandlers, 'bot.list' | 'bot.get' | 'bot.create' | 'bot.update' | 'bot.delete'> {
+  askSmallModel: Parameters<typeof draftBot>[2],
+): Pick<IpcHandlers, 'bot.list' | 'bot.get' | 'bot.create' | 'bot.update' | 'bot.delete' | 'bot.draft'> {
   if (!bots) {
     return {
       'bot.list': notYet('bot.list'),
@@ -437,6 +445,7 @@ function botHandlers(
       'bot.create': notYet('bot.create'),
       'bot.update': notYet('bot.update'),
       'bot.delete': notYet('bot.delete'),
+      'bot.draft': notYet('bot.draft'),
     };
   }
   return {
@@ -461,6 +470,11 @@ function botHandlers(
       orchestrator?.forgetBot(botId);
       audit?.record({ kind: 'bot_change', botId, summary: archived ? 'archived' : 'deleted' });
       return { deleted: true, archived };
+    },
+    // P12-B10: a draft for the editor; it creates nothing, so nothing is audited.
+    'bot.draft': async ({ description }) => {
+      const draft = await draftBot(description, { takenNames: bots.list().map((b) => b.name) }, askSmallModel);
+      return botDraftSchema.parse(draft);
     },
   };
 }
@@ -1233,7 +1247,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   const secret = secretHandlers(ctx.secrets, ctx.audit, notYet);
   const usage = usageHandlers(ctx.usage, notYet);
   const memory = memoryHandlers(ctx.memory, notYet);
-  const bot = botHandlers(ctx.bots, ctx.orchestrator, ctx.audit, notYet);
+  const bot = botHandlers(ctx.bots, ctx.orchestrator, ctx.audit, notYet, ctx.askSmallModel ?? null);
   const room = roomHandlers(ctx.rooms, ctx.audit, notYet);
   const audit = auditHandlers(ctx.audit, ctx.saveAuditCopy, ctx.now ?? (() => new Date()), notYet);
   const routine = routineHandlers(ctx, notYet);

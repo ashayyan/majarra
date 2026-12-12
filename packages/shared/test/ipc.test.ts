@@ -14,6 +14,7 @@ describe('IPC allowlist', () => {
         'approval.listPending',
         'bot.create',
         'bot.delete',
+        'bot.draft',
         'bot.get',
         'bot.list',
         'bot.update',

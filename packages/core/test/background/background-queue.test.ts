@@ -604,3 +604,56 @@ describe('BackgroundQueue: reply latency', () => {
     expect(median(loaded) - median(baseline)).toBeLessThan(100);
   });
 });
+
+describe('BackgroundQueue: ask (P12-B10)', () => {
+  const request = { prompt: 'Describe: a bot that books my dentist', instructions: 'Answer in JSON.', maxOutputChars: 12 };
+
+  it('answers at once on its own one-shot session, with usage as background work', async () => {
+    const bg = bgEngine(titleScript('{"name":"Dentist helper"}'));
+    const queue = makeQueue(bg);
+    await expect(queue.ask(request)).resolves.toBe('{"name":"Den');
+    expect(bg.requests).toHaveLength(1);
+    expect(bg.requests[0]?.threadId).toMatch(/^background-/);
+    expect(bg.requests[0]?.instructions).toBe('Answer in JSON.');
+    const rows = db.prepare('SELECT purpose FROM usage_event').all() as { purpose: string }[];
+    expect(rows).toEqual([{ purpose: 'background' }]);
+  });
+
+  it('is null without an engine, over the daily cap, after closeAll, or when the engine fails', async () => {
+    await expect(makeQueue(null).ask(request)).resolves.toBeNull();
+
+    const capped = makeQueue(bgEngine(), { dailyCapUsd: 0.01 });
+    db.prepare(
+      "INSERT INTO usage_event (id, engine, source, cost_usd, created_at, purpose) VALUES ('u-cap', 'fake', 'result', 0.02, ?, 'background')",
+    ).run(NOW.toISOString());
+    await expect(capped.ask(request)).resolves.toBeNull();
+
+    const closed = makeQueue(bgEngine());
+    await closed.closeAll();
+    await expect(closed.ask(request)).resolves.toBeNull();
+
+    const gate = new GatedEngine('error');
+    const answer = makeQueue(gate).ask(request);
+    gate.open();
+    await expect(answer).resolves.toBeNull();
+    expect(logs).toContainEqual({ event: 'background-job-failed', kind: 'ask', reason: 'RATE_LIMITED' });
+  });
+
+  it("stops with the caller's signal and with closeAll", async () => {
+    const slow: FakeScript = [...Array.from({ length: 50 }, () => [delay(20), emit({ type: 'text_delta', text: 'w ' })]).flat()];
+    const bg = bgEngine(slow);
+    const queue = makeQueue(bg);
+    const caller = new AbortController();
+    const first = queue.ask(request, caller.signal);
+    await tick();
+    caller.abort();
+    await expect(first).resolves.toBeNull();
+    expect(bg.signals[0]?.aborted).toBe(true);
+
+    const second = queue.ask(request);
+    await tick();
+    await queue.closeAll();
+    await expect(second).resolves.toBeNull();
+    expect(bg.signals[1]?.aborted).toBe(true);
+  });
+});

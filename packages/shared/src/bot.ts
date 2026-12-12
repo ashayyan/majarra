@@ -103,6 +103,24 @@ export const botPatchSchema = z
 
 const botId = z.uuid();
 
+/** P12-B10: longest description a bot may be drafted from. */
+export const BOT_DESCRIPTION_MAX = 2000;
+
+/**
+ * P12-B10: a bot drafted from the person's words, for the editor to show. Nothing is created until
+ * they press Create there. `source` says whether the model drafted it or only their words did.
+ */
+export const botDraftSchema = z.strictObject({
+  name: z.string().min(1).max(BOT_NAME_MAX),
+  avatar: fields.avatar,
+  rolePrompt: fields.rolePrompt,
+  engine: z.enum(AVAILABLE_BOT_ENGINES),
+  approvalLevel: fields.approvalLevel,
+  budgetDaily: fields.budgetDaily,
+  tone: fields.tone,
+  source: z.enum(['model', 'words']),
+});
+
 export const botRequestSchemas = {
   // Live bots, oldest first. No arguments.
   'bot.list': z.strictObject({}),
@@ -111,6 +129,8 @@ export const botRequestSchemas = {
   'bot.update': z.strictObject({ botId, ...patchFields }).refine((p) => hasAField(p), { message: 'Nothing to update' }),
   // A bot with history (threads or runs) is archived, not erased; one without is removed.
   'bot.delete': z.strictObject({ botId }),
+  // P12-B10: a draft from the person's words; it creates nothing.
+  'bot.draft': z.strictObject({ description: z.string().trim().min(1).max(BOT_DESCRIPTION_MAX) }),
 } as const;
 
 export const botSchema = z.strictObject({
@@ -134,6 +154,7 @@ export const botResponseSchemas = {
   'bot.update': botSchema,
   /** archived: the bot had history, so its row stays (hidden) and its threads keep their messages. */
   'bot.delete': z.strictObject({ deleted: z.literal(true), archived: z.boolean() }),
+  'bot.draft': botDraftSchema,
 } as const;
 
 export type BotChannel = keyof typeof botRequestSchemas;
@@ -144,6 +165,7 @@ export type BotCreateInput = z.output<typeof botCreateSchema>;
 export type BotPatch = z.output<typeof botPatchSchema>;
 export type BotListResponse = z.output<(typeof botResponseSchemas)['bot.list']>;
 export type BotDeleteResponse = z.output<(typeof botResponseSchemas)['bot.delete']>;
+export type BotDraft = z.output<typeof botDraftSchema>;
 
 /** Error codes the bot.* channels answer with, besides the shared ones (NOT_FOUND, INVALID_PAYLOAD). */
 export const BOT_ERROR_CODES = Object.freeze(['BOT_LIMIT', 'BOT_NAME_TAKEN'] as const);

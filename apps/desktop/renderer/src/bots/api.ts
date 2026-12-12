@@ -5,6 +5,8 @@
  */
 import {
   readBot,
+  readBotSuggestion,
+  type BotSuggestion,
   type BotSummary,
   type BridgeChannel,
   type BridgeRequests,
@@ -48,4 +50,8 @@ export const deleteBot = (bridge: MajarraBridge, botId: string) =>
     isRecord(data) && data.deleted === true && typeof data.archived === 'boolean' ? { archived: data.archived } : null,
   );
 
-export type { BotSummary };
+/** P12-B10: a draft from the person's words, for the editor to fill in. Creates nothing. */
+export const draftBotFromWords = (bridge: MajarraBridge, description: string) =>
+  call(bridge, 'bot.draft', { description }, readBotSuggestion);
+
+export type { BotSummary, BotSuggestion };
