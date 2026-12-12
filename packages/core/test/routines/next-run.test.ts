@@ -222,27 +222,37 @@ describe('croner reads our cron expressions as our parser does (P5-B1)', () => {
   /** Fixed offsets, in minutes, of zones without DST since long before 2026. */
   const FIXED: Record<string, number> = { 'Asia/Riyadh': 180, 'Asia/Kolkata': 330, UTC: 0, 'Asia/Tokyo': 540 };
 
-  /** The reference: walk minute by minute in a zone without DST, where every wall time is one instant. */
+  /**
+   * The reference: in a zone without DST, where every wall time is one instant, walk day by day
+   * and try every listed hour and minute of a matching day in order.
+   */
   function bruteNext(expr: string, after: number, tz: string): number | null {
     const fields = parseCron(expr);
     if (!fields) return null;
     const offset = (FIXED[tz] ?? 0) * 60_000;
-    let t = Math.floor(after / 60_000) * 60_000 + 60_000;
-    for (let i = 0; i < 4 * 366 * 24 * 60; i++, t += 60_000) {
-      const w = new Date(t + offset);
-      const minute = w.getUTCMinutes();
-      const hour = w.getUTCHours();
-      const month = w.getUTCMonth() + 1;
-      if (!fields.minutes.includes(minute) || !fields.hours.includes(hour) || !fields.months.includes(month)) continue;
+    const first = Math.floor(after / 60_000) * 60_000 + 60_000;
+    const DAY_MS = 24 * 60 * 60_000;
+    let dayStart = Math.floor((first + offset) / DAY_MS) * DAY_MS;
+    const hours = [...fields.hours].sort((a, b) => a - b);
+    const minutes = [...fields.minutes].sort((a, b) => a - b);
+    for (let i = 0; i < 5 * 366; i++, dayStart += DAY_MS) {
+      const w = new Date(dayStart);
+      if (!fields.months.includes(w.getUTCMonth() + 1)) continue;
       const byDay = fields.days.includes(w.getUTCDate());
       const byWeekday = fields.weekdays.includes(w.getUTCDay());
       const dayOk = fields.anyDay && fields.anyWeekday ? true : fields.anyDay ? byWeekday : fields.anyWeekday ? byDay : byDay || byWeekday;
-      if (dayOk) return t;
+      if (!dayOk) continue;
+      for (const h of hours) {
+        for (const m of minutes) {
+          const t = dayStart + (h * 60 + m) * 60_000 - offset;
+          if (t >= first) return t;
+        }
+      }
     }
     return null;
   }
 
-  it('matches a minute-by-minute search for 300 random expressions and instants', () => {
+  it('matches a day-by-day search for 300 random expressions and instants', () => {
     const r = rng(20261212);
     let checked = 0;
     for (let n = 0; n < 300; n++) {
@@ -256,6 +266,20 @@ describe('croner reads our cron expressions as our parser does (P5-B1)', () => {
       checked++;
     }
     expect(checked).toBeGreaterThan(200);
+  });
+
+  it('runs a time skipped by a jump past midnight at the jump, then on its usual days', () => {
+    // Nuuk, 28 March 2026: the clocks go from 22:59 straight to 00:00 on the 29th, so 23:30 on the 28th never shows.
+    const runs = upcomingRuns(cron('30 23 * * *'), { now: Date.UTC(2026, 2, 27, 12), timezone: 'America/Nuuk' }, 3);
+    expect(runs.map((t) => new Date(t).toISOString())).toEqual([
+      '2026-03-28T01:30:00.000Z',
+      '2026-03-29T01:00:00.000Z',
+      '2026-03-30T00:30:00.000Z',
+    ]);
+    // A routine at 22:30 is not in the skipped hour, and is left alone.
+    expect(nextRunAfter(cron('30 22 * * *'), { after: Date.UTC(2026, 2, 28, 12), anchor: 0, timezone: 'America/Nuuk' })).toBe(
+      Date.UTC(2026, 2, 29, 0, 30),
+    );
   });
 
   it('gives no next run, rather than throwing, for a zone the runtime does not know', () => {

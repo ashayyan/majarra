@@ -170,6 +170,8 @@ describe('CodexEngine: usage and plan', () => {
     // Codex counts cached input inside input; Majarra keeps them apart so totals add up once.
     expect(usage[0]).toMatchObject({ inputTokens: 100, cacheReadTokens: 20, cacheWriteTokens: 0, outputTokens: 30 });
     expect(usage[0]).not.toHaveProperty('costUsd');
+    // P5-B5: with no model asked for, the usage names the one Codex picked, for its list price.
+    expect(usage[0]).toMatchObject({ model: 'gpt-5.5-codex' });
   });
 
   it('sums every model call of a turn, from the thread totals', async () => {

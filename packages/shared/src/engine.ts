@@ -82,6 +82,11 @@ export const usageEventSchema = z.strictObject({
    * dollars (Copilot premium requests, Devin ACUs, credits). Never turned into dollars.
    */
   planUnits: z.strictObject({ unit: z.enum(PLAN_UNITS), amount: z.number().nonnegative().finite() }).optional(),
+  /**
+   * P5-B5: the model the engine itself picked for this turn, when the run asked for none (Codex's
+   * default). Used only to look up a list price; a model the run asked for always wins.
+   */
+  model: z.string().min(1).max(MAX_NAME).optional(),
 }).refine((e) => e.costEstimated === undefined || e.costUsd !== undefined, {
   message: 'An estimate needs a cost',
   path: ['costEstimated'],

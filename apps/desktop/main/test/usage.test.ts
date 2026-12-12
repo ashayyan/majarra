@@ -76,6 +76,27 @@ describe('usage.* handlers', () => {
     });
     const { days } = await handlers['usage.daily']({ days: 7 });
     expect(days).toHaveLength(7);
+    expect(days.at(-1)).toMatchObject({ tokens: 30 });
+  });
+
+  it('pass on the list price of a run with no cost, for the run and for today (P5-B5)', async () => {
+    db.prepare(
+      `INSERT INTO usage_event (id, run_id, engine, model, source, input_tokens, output_tokens, cost_usd, created_at)
+       VALUES (?, 'r1', 'codex', 'gpt-5.1-codex', 'result', 1000000, 100000, NULL, ?)`,
+    ).run(crypto.randomUUID(), NOW.toISOString());
+    ledger.runChanged('r1');
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', usage: ledger });
+    await expect(handlers['usage.today']({})).resolves.toMatchObject({ costUsd: 0, listPriceUsd: 2.25, listPricedRuns: 1 });
+    const { runs } = await handlers['usage.runs']({ threadId: THREAD_ID });
+    expect(runs[0]).toMatchObject({ costUsd: null, costStatus: 'unknown', listPriceUsd: 2.25 });
+  });
+
+  it('answer a day series from the ledger', async () => {
+    addResult();
+    ledger.runChanged('r1');
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', usage: ledger });
+    const { days } = await handlers['usage.daily']({ days: 7 });
+    expect(days).toHaveLength(7);
     expect(days.at(-1)).toMatchObject({ tokens: 30, costUsd: 0.1, runs: 1, costEstimated: false, uncostedRuns: 0 });
   });
 

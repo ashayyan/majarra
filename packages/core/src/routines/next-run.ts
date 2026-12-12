@@ -1,12 +1,13 @@
 import { Cron } from 'croner';
 import { parseCron, type CronFields, type Schedule } from '@majarra/shared';
+import { offsetMinutes, wallTimeOf } from './zoned-time.js';
 
 /**
  * P5-B1: when a schedule fires next. No jitter: a routine due at 09:00 is due at 09:00.
  *
  * - cron: fields read as wall-clock time in the routine's zone, computed by croner (MIT). Once per
  *   wall time: a time the clocks repeat (fall back) runs at its first occurrence only; a time they
- *   skip (spring forward) runs right after the jump, on the same day. Our own parser checks the
+ *   skip (spring forward) runs right after the jump, even when the jump crosses midnight. Our own parser checks the
  *   expression; croner is handed the values it found, as plain lists, so both read it alike.
  * - interval: real minutes from the anchor (the last scheduled time, or when the schedule was
  *   set), so a late firing never drifts the series and a long gap yields the first time still
@@ -103,9 +104,59 @@ function cronFor(fields: CronFields, timezone: string): Cron {
 export function nextCronTime(fields: CronFields, after: number, timezone: string): number | null {
   try {
     const next = cronFor(fields, timezone).nextRun(new Date(after));
-    return next ? next.getTime() : null;
+    if (!next) return null;
+    return skippedAcrossMidnight(fields, after, next.getTime(), timezone) ?? next.getTime();
   } catch {
     // An unknown zone, or an expression croner refuses: no next run rather than a crash.
     return null;
   }
+}
+
+const DAY = 24 * 60 * MINUTE;
+
+function dayMatches(fields: CronFields, year: number, month: number, day: number): boolean {
+  if (!fields.months.includes(month)) return false;
+  const byDay = fields.days.includes(day);
+  const byWeekday = fields.weekdays.includes(new Date(Date.UTC(year, month - 1, day)).getUTCDay());
+  if (fields.anyDay && fields.anyWeekday) return true;
+  if (fields.anyDay) return byWeekday;
+  if (fields.anyWeekday) return byDay;
+  return byDay || byWeekday;
+}
+
+/**
+ * Croner moves a skipped wall time to the jump only when the jump lands on the same date. Where
+ * the clocks jump past midnight (America/Nuuk: 22:59 to 00:00 the next day), a time in the
+ * skipped part of the old date would be lost; this finds that case between `after` and croner's
+ * answer and gives the instant of the jump, as for any other skipped time.
+ */
+function skippedAcrossMidnight(fields: CronFields, after: number, until: number, timezone: string): number | null {
+  let from = after;
+  let fromOffset = offsetMinutes(from, timezone);
+  while (from < until) {
+    const to = Math.min(from + DAY, until);
+    const toOffset = offsetMinutes(to, timezone);
+    if (toOffset > fromOffset) {
+      // The jump is in (from, to]: find its first minute.
+      let lo = from;
+      let hi = to;
+      while (hi - lo > MINUTE) {
+        const mid = lo + Math.floor((hi - lo) / 2 / MINUTE) * MINUTE;
+        if (offsetMinutes(mid, timezone) > fromOffset) hi = mid;
+        else lo = mid;
+      }
+      const jump = Math.floor(hi / MINUTE) * MINUTE;
+      const before = wallTimeOf(jump - MINUTE, timezone);
+      const landed = wallTimeOf(jump, timezone);
+      const crossed = landed.day !== before.day || landed.month !== before.month || landed.year !== before.year;
+      if (crossed && jump > after && jump < until && dayMatches(fields, before.year, before.month, before.day)) {
+        const lastShown = before.hour * 60 + before.minute;
+        const skipped = fields.hours.some((h) => fields.minutes.some((m) => h * 60 + m > lastShown));
+        if (skipped) return jump;
+      }
+    }
+    from = to;
+    fromOffset = toOffset;
+  }
+  return null;
 }

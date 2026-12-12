@@ -458,6 +458,9 @@ export function pickUsageToday(t: UsageToday): UsageToday {
     ...(t.planUnits !== undefined && {
       planUnits: t.planUnits.map((u) => ({ engine: u.engine, unit: u.unit, amount: u.amount })),
     }),
+    // P5-B5: the list price of uncosted runs comes with its run count, or not at all.
+    ...(t.listPriceUsd !== undefined &&
+      t.listPricedRuns !== undefined && { listPriceUsd: t.listPriceUsd, listPricedRuns: t.listPricedRuns }),
   };
 }
 
@@ -482,6 +485,7 @@ function safeUsageRun(r: UsageRun): UsageRun[] {
     reconciliation: r.reconciliation,
     ...(r.costStatus !== undefined && { costStatus: r.costStatus }),
     ...(r.planUnits !== undefined && { planUnits: r.planUnits.map((u) => ({ unit: u.unit, amount: u.amount })) }),
+    ...(r.listPriceUsd !== undefined && { listPriceUsd: r.listPriceUsd }),
   });
   return parsed.success ? [parsed.data] : [];
 }

@@ -1213,7 +1213,8 @@ export class Orchestrator {
                 runId,
                 config.botId,
                 this.#engineIdOf(config),
-                config.runModel,
+                // P5-B5: the model the run asked for; with none, the one the engine says it used.
+                config.runModel ?? event.model ?? null,
                 event.inputTokens,
                 event.outputTokens,
                 event.cacheReadTokens ?? 0,
