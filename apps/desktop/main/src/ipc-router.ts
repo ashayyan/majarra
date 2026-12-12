@@ -14,6 +14,7 @@ import {
   type ConnectionErrorCode,
   type CatalogueErrorCode,
   type PhoneErrorCode,
+  type SlackErrorCode,
   parseIpcRequest,
   type IpcChannel,
   type IpcIssue,
@@ -42,6 +43,7 @@ export type IpcResponseErrorCode =
   | ConnectionErrorCode
   | CatalogueErrorCode
   | PhoneErrorCode
+  | SlackErrorCode
   | 'INTERNAL';
 
 export type IpcResponse =
@@ -197,6 +199,21 @@ export class PhoneRuleError extends Error {
   }
 }
 
+/** Thrown by slack.set and slack.pasteToken (P12-I1). Carries a code only, never clipboard text. */
+export class SlackRuleError extends Error {
+  constructor(readonly code: SlackErrorCode) {
+    super(code);
+    this.name = 'SlackRuleError';
+  }
+}
+
+const SLACK_RULE_MESSAGES: Record<SlackErrorCode, string> = {
+  SLACK_CLIPBOARD_EMPTY: 'Nothing is copied',
+  SLACK_TOKEN_SHAPE: 'What is copied is not that Slack token',
+  SLACK_NEEDS_OWNER: 'Add your Slack member ID first',
+  SLACK_NEEDS_TOKENS: 'Paste both Slack tokens first',
+};
+
 const PHONE_RULE_MESSAGES: Record<PhoneErrorCode, string> = {
   PHONE_UNREACHABLE: 'The push server could not be reached',
   PHONE_REFUSED: 'The push server refused the message',
@@ -277,6 +294,9 @@ export function createIpcDispatcher(handlers: IpcHandlers, options: DispatcherOp
       }
       if (error instanceof PhoneRuleError) {
         return { ok: false, error: { code: error.code, message: PHONE_RULE_MESSAGES[error.code] } };
+      }
+      if (error instanceof SlackRuleError) {
+        return { ok: false, error: { code: error.code, message: SLACK_RULE_MESSAGES[error.code] } };
       }
       if (error instanceof SecretUnavailableError) {
         return {

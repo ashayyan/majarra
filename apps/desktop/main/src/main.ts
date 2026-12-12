@@ -33,6 +33,7 @@ import {
   MemoryStore,
   Orchestrator,
   SecretStore,
+  SlackBridge,
   ConnectionStore,
   ConnectorTools,
   trustsHints,
@@ -110,6 +111,7 @@ import { createBotSessions } from './bot-sessions.js';
 import { createBotFileService } from './bot-files.js';
 import { createPageRecording } from './page-recording.js';
 import { PHONE_ANSWER_TEXT, createPhone, openPhoneSettings } from './phone.js';
+import { SLACK_APP_TOKEN_LABEL, SLACK_BOT_TOKEN_LABEL, createSlack, type Slack } from './slack.js';
 import { openFollowUpSeen, startFollowUps } from './follow-ups.js';
 import { calendarConnected, chatConnected, connectedOfferSources, notesConnected, openOfferSeen, startOffers } from './offers.js';
 import { openBriefSettings, startBrief } from './brief.js';
@@ -512,6 +514,8 @@ if (!app.requestSingleInstanceLock()) {
     let orchestratorRef: Orchestrator | null = null;
     // P12-B5: built further down; runs can end (resumed jobs) before it exists.
     let askBarRef: AskBar | null = null;
+    // P12-I1: built after the ask bar; a run Slack started posts its answer when it ends.
+    let slackRef: Slack | null = null;
     let otlp: OtlpReceiver | null = null;
     if (!__MAJARRA_E2E__) {
       try {
@@ -599,6 +603,7 @@ if (!app.requestSingleInstanceLock()) {
       onRunEnded: ({ runId }) => {
         usageChanged(runId);
         askBarRef?.runEnded(runId);
+        slackRef?.runEnded(runId);
       },
       // P5-B1: a routine's runs are linked to it as they start, for its cap and the ledger.
       onRunStarted: (run) => routineRuns.runStarted(run),
@@ -882,6 +887,39 @@ if (!app.requestSingleInstanceLock()) {
     });
     askBarRef = askBar;
     askBar.start();
+    // P12-I1: bots in Slack. Only the owner's direct messages to their own Slack app start or
+    // continue a chat, as an unattended run: sends wait for Send here and approvals stay on the PC.
+    // The answer goes back to that direct message only. Tokens live in the vault, never in a log.
+    const slack = createSlack({
+      dataDir: app.getPath('userData'),
+      vault: () => secrets,
+      readClipboard: () => clipboard.readText(),
+      clearClipboard: () => clipboard.clear(),
+      botExists: (botId) => store.bots.isLive(botId),
+      makeBridge: (ownerId, botId) =>
+        new SlackBridge({
+          tokens: () => ({
+            app: secrets?.get(SLACK_APP_TOKEN_LABEL) ?? null,
+            bot: secrets?.get(SLACK_BOT_TOKEN_LABEL) ?? null,
+          }),
+          ownerId,
+          chat: {
+            start: (text) => {
+              const thread = store.threads.create({ title: askBarTitle(text), ...(botId !== null && { botId }) });
+              return { threadId: thread.id, runId: orchestrator.send({ threadId: thread.id, text, unattended: true }).runId };
+            },
+            continue: (threadId, text) => ({ runId: orchestrator.send({ threadId, text, unattended: true }).runId }),
+            replyFor: (runId) => store.threads.lastReply(runId),
+          },
+          fetch: (url, init) => fetch(url, init),
+          openSocket: (url) => new WebSocket(url),
+          log: (entry) => log({ ...entry }),
+        }),
+      log: (entry) => log({ ...entry }),
+      audit: (kind, summary) => audit.record({ kind, summary }),
+    });
+    slackRef = slack;
+    if (!__MAJARRA_E2E__) slack.start();
     // Kill switch (P1-B7): Ctrl+Shift+. stops every run and engine process even when no Majarra
     // window has focus. A chord another app holds is logged; the header button and keymap remain.
     const unregisterKillSwitch = registerKillSwitch({
@@ -892,6 +930,8 @@ if (!app.requestSingleInstanceLock()) {
           stopAll: async () => {
             const cancelledJobs = jobs.cancelAll();
             askBar.close();
+            // P12-I1: Slack stops listening until Majarra starts again or the person saves its settings.
+            slack.dispose();
             pcControl.killSwitch();
             // P12-C4: the kill switch forgets the page too, so nothing goes back to it.
             await browserHost.close({ forget: true });
@@ -909,6 +949,7 @@ if (!app.requestSingleInstanceLock()) {
     app.on('will-quit', () => {
       unregisterKillSwitch();
       askBar.dispose();
+      slack.dispose();
       scheduler.stop();
       // Jobs keep their state for the next start; the turns abortAll cancels do not cancel them.
       jobs.suspend();
@@ -1034,6 +1075,8 @@ if (!app.requestSingleInstanceLock()) {
           catalogue,
           // P11-B2: job news on the phone: settings and a test push.
           phone,
+          // P12-I1: bots in Slack: settings, tokens from the clipboard, forget.
+          slack,
           // P11-B9: watch Majarra's own browser, take and hand back control, close it.
           browser: browserHost,
           // P11-B10: the person allows apps per bot and starts or stops control; never a bot.
