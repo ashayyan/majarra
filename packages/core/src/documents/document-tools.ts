@@ -23,7 +23,8 @@ import {
 import type { ServedTools } from '../browser/browser-tools.js';
 import type { McpToolHints } from '../mcp/client/mcp-client.js';
 import { inspectDocument } from './inspect.js';
-import { pdfUnsupported, writeDocument } from './write.js';
+import { documentHtml } from './html.js';
+import { pdfUnsupported, writeDocument, type DocumentWords as WrittenWords } from './write.js';
 
 /**
  * P12-O1: `documents__write` on the MCP bridge. The bot gives a document's words and shape; this
@@ -86,6 +87,12 @@ export interface DocumentToolsOptions {
   readonly workspaceDir: string;
   readonly now?: () => number;
   readonly newId?: () => string;
+  /**
+   * Prints an HTML page to PDF (Chromium's print, in the desktop app), so a PDF takes any script,
+   * Arabic included. Without it, or when it fails on Latin text, Majarra's own Latin-only writer is
+   * used. It gets a page with no script and nothing to load.
+   */
+  readonly printPdf?: (html: string) => Promise<Uint8Array>;
 }
 
 /** P12-O3b: a document id the review no longer knows (discarded, or pushed out by newer ones). */
@@ -125,6 +132,8 @@ async function exists(file: string): Promise<boolean> {
   }
 }
 
+const LATIN_ONLY = 'The document was not written: a .pdf here takes Latin text only. Write it as .docx instead, which keeps Arabic and other scripts.';
+
 /** Words for a spec the schema refused, short enough for the bot to fix it. */
 function refusal(error: { issues: readonly { path: readonly PropertyKey[]; message: string }[] }): string {
   const first = error.issues.slice(0, 3).map((i) => `${i.path.map(String).join('.') || 'document'}: ${i.message}`);
@@ -135,6 +144,7 @@ export class DocumentTools {
   readonly #dir: string;
   readonly #now: () => number;
   readonly #newId: () => string;
+  readonly #printPdf: ((html: string) => Promise<Uint8Array>) | undefined;
   /** P12-O3b: what the bots delivered this session, newest last, for the person to review. */
   #delivered: Delivered[] = [];
 
@@ -142,6 +152,7 @@ export class DocumentTools {
     this.#dir = options.workspaceDir;
     this.#now = options.now ?? Date.now;
     this.#newId = options.newId ?? randomUUID;
+    this.#printPdf = options.printPdf;
   }
 
   list(): Promise<{ name: string; description: string; inputSchema: Readonly<Record<string, unknown>> }[]> {
@@ -151,7 +162,9 @@ export class DocumentTools {
         description:
           'Write a Word document (.docx), slide deck (.pptx) or PDF (.pdf) into the workspace from its words. ' +
           'Give blocks (headings, paragraphs, bullet lists) for .docx and .pdf, or slides (a title and up to 12 bullets each) for .pptx. ' +
-          'Arabic is set right to left in .docx and .pptx; a .pdf takes Latin text only, so write Arabic as .docx. ' +
+          (this.#printPdf
+            ? 'Arabic is set right to left in all three. '
+            : 'Arabic is set right to left in .docx and .pptx; a .pdf takes Latin text only, so write Arabic as .docx. ') +
           'To prove a job step, use evidence {"kind": "document", "path": the same path}.',
         inputSchema: INPUT_SCHEMA,
       },
@@ -247,11 +260,9 @@ export class DocumentTools {
     }
     const full = path.resolve(base, spec.path);
     if (!inside(base, full)) return failed('The document was not written: the path must be inside the workspace.');
-    if (format === 'pdf') {
-      const words = [spec.title, ...(spec.blocks ?? []).flatMap((b) => (b.kind === 'bullets' ? b.items : [b.text]))].join('\n');
-      const bad = pdfUnsupported(words);
-      if (bad.length > 0) return failed('The document was not written: a .pdf here takes Latin text only. Write it as .docx instead, which keeps Arabic and other scripts.');
-    }
+    const latinOnly =
+      format === 'pdf' && pdfUnsupported([spec.title, ...(spec.blocks ?? []).flatMap((b) => (b.kind === 'bullets' ? b.items : [b.text]))].join('\n')).length === 0;
+    if (format === 'pdf' && !latinOnly && !this.#printPdf) return failed(LATIN_ONLY);
     try {
       await mkdir(path.dirname(full), { recursive: true });
       // A folder on the way that links out of the workspace would put the file elsewhere.
@@ -260,7 +271,17 @@ export class DocumentTools {
       }
       if (!spec.replace && (await exists(full))) return failed(`The document was not written: ${spec.path} already exists. Pass "replace": true to write over it.`);
       if ((await exists(full)) && (await lstat(full)).isSymbolicLink()) return failed('The document was not written: the path is a link.');
-      const bytes = writeDocument(format, { title: spec.title, ...(spec.blocks && { blocks: spec.blocks }), ...(spec.slides && { slides: spec.slides }) });
+      const words: WrittenWords = { title: spec.title, ...(spec.blocks && { blocks: spec.blocks }), ...(spec.slides && { slides: spec.slides }) };
+      let bytes: Buffer;
+      if (format === 'pdf' && this.#printPdf) {
+        const printed = await this.#printPdf(documentHtml(words)).then(
+          (b) => Buffer.from(b.buffer, b.byteOffset, b.byteLength),
+          () => null,
+        );
+        // Printing failed: Latin text still has the built-in writer; any other script has nothing.
+        if (printed === null && !latinOnly) return failed('The document was not written: the PDF could not be printed. Write it as .docx instead, which keeps Arabic and other scripts.');
+        bytes = printed ?? writeDocument('pdf', words);
+      } else bytes = writeDocument(format, words);
       if (bytes.length > DOCUMENT_BYTES_MAX) return failed('The document was not written: it would be too large.');
       const check = inspectDocument(bytes, format);
       if (!check.ok) return failed(`The document was not written: ${check.detail}.`);

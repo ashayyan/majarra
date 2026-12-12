@@ -38,8 +38,8 @@ it faster to finish and better than our own:
    asks for the 2025-11-25 spec first; the SDK's 2026-07-28 discovery stays off until servers offer it.
 3. **sherpa-onnx** (Apache-2.0) with Whisper models, plus **whisper.cpp** (MIT) for heavy machines, to finish voice
    input on the PC. It also runs an Arabic voice for reading answers aloud.
-4. **Electron's own `printToPDF`** for PDFs. Chromium already shapes Arabic and lays out right to left; our
-   hand-written PDF writer is Latin-only. Same release: move to the async `safeStorage` calls, because the sync
+4. **Electron's own `printToPDF`** for PDFs (done in PR 155). Chromium shapes Arabic and lays out right to left;
+   our hand-written Latin-only writer is now only the fallback. Same release: move to the async `safeStorage` calls, because the sync
    ones are removed in Electron 46.
 5. **croner** (MIT) for cron times and **ccusage** (MIT) with a pinned **LiteLLM price file** for cost, so the
    cost we show matches what the vendor charges.
@@ -100,7 +100,7 @@ review in TASKS.md; "partly" means a first slice is merged.
 ### D
 - **Documents.** Bots write Word, PowerPoint and PDF files as job evidence, and the person reviews them before they
   are kept. Built (P12-O1, O3). Bases: Electron **`printToPDF`** for PDF; **PptxGenJS** (MIT) writes right-to-left
-  runs in slides; **docx** (MIT) does not mention RTL. Verdict: **ADOPT printToPDF** (fixes Arabic PDFs),
+  runs in slides; **docx** (MIT) does not mention RTL. Verdict: **ADOPTED printToPDF** (PR 155: Arabic PDFs),
   **ADAPT** PptxGenJS's RTL handling, **KEEP OURS** for Word.
 - **Deep links.** `majarra://` to a bot, chat or job; never starts a run. Built (P12-I5). Verdict: **KEEP OURS**.
 
@@ -257,8 +257,8 @@ review in TASKS.md; "partly" means a first slice is merged.
 1. **ACP SDK** for engines (done, PR 152): less code to keep. Codex stays on its native app-server and Copilot
    stays on ACP, because codex-acp and the Copilot SDK each bring their own agent runtime.
 2. **MCP TypeScript SDK v2** under our connection store (done, PR 154): we stay on the current spec.
-3. **printToPDF** for PDF and the **async safeStorage** calls: small changes, fix Arabic PDFs and the Electron 46
-   break.
+3. **printToPDF** for PDF (done, PR 155) and the **async safeStorage** calls: small changes, fix Arabic PDFs and
+   the Electron 46 break.
 4. **sherpa-onnx** to finish voice input (P12-B3), already chosen in the spike.
 5. **croner**, **ccusage readers** and a pinned **price file** for routines and exact cost.
 

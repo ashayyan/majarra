@@ -1,5 +1,5 @@
-import { inflateSync } from 'node:zlib';
 import type { DocumentFormat } from '@majarra/shared';
+import { pdfWords } from './pdf-text.js';
 import { readZip } from './zip.js';
 
 /**
@@ -47,43 +47,13 @@ function office(bytes: Uint8Array, format: 'docx' | 'pptx'): DocumentCheck {
   return { ok: true, text: slides.map((n) => xmlWords(parts.get(n)?.toString('utf8') ?? '', 'a:t')).join(' ') };
 }
 
-/** Literal strings shown with Tj or TJ in a content stream. */
-function pdfStreamWords(stream: string): string {
-  const out: string[] = [];
-  for (const m of stream.matchAll(/\(((?:\\.|[^\\)])*)\)\s*Tj|\[((?:\((?:\\.|[^\\)])*\)|[^\]])*)\]\s*TJ/g)) {
-    const pieces = m[1] !== undefined ? [m[1]] : [...(m[2] ?? '').matchAll(/\(((?:\\.|[^\\)])*)\)/g)].map((p) => p[1] ?? '');
-    out.push(pieces.map((p) => p.replace(/\\([()\\])/g, '$1').replace(/\\n/g, '\n')).join(''));
-  }
-  return out.join(' ');
-}
-
 function pdf(bytes: Uint8Array): DocumentCheck {
   const buf = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (buf.subarray(0, 5).toString('latin1') !== '%PDF-') return { ok: false, detail: 'it does not start like a PDF' };
   const tail = buf.subarray(Math.max(0, buf.length - 2048)).toString('latin1');
   if (!tail.includes('%%EOF') || !tail.includes('startxref')) return { ok: false, detail: 'the PDF is cut off before its end' };
-  const body = buf.toString('latin1');
-  if (!/\/Type\s*\/Page[^s]/.test(body)) return { ok: false, detail: 'the PDF has no pages' };
-  const words: string[] = [];
-  let opened = 0;
-  for (const m of body.matchAll(/<<([^]*?)>>\s*stream\r?\n/g)) {
-    const start = (m.index ?? 0) + m[0].length;
-    const end = body.indexOf('endstream', start);
-    if (end < 0) break;
-    const raw = buf.subarray(start, end);
-    let data: Buffer = raw;
-    if (/\/FlateDecode/.test(m[1] ?? '')) {
-      try {
-        data = inflateSync(raw, { maxOutputLength: 10 * 1024 * 1024 });
-      } catch {
-        continue;
-      }
-    } else if (/\/Filter/.test(m[1] ?? '')) continue;
-    opened += data.length;
-    if (opened > INSPECT_OPEN_MAX) break;
-    words.push(pdfStreamWords(data.toString('latin1')));
-  }
-  return { ok: true, text: words.filter(Boolean).join(' ') };
+  if (!/\/Type\s*\/Page[^s]/.test(buf.toString('latin1'))) return { ok: false, detail: 'the PDF has no pages' };
+  return { ok: true, text: pdfWords(buf, INSPECT_OPEN_MAX) };
 }
 
 export function inspectDocument(bytes: Uint8Array, format: DocumentFormat): DocumentCheck {
