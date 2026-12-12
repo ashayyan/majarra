@@ -264,11 +264,12 @@ Sources read: https://github.com/ollama/ollama , https://github.com/ggml-org/lla
 
 ---
 
-## Free alternatives: OpenClaw, dusk bot, Hermes Agent, Grok Bot
+## Free alternatives: OpenBot, dusk bot, OpenClaw, Hermes Agent, Grok Bot
 
-What the owner's names most likely mean:
-- **"OpenBot"** is almost certainly **OpenClaw** (github.com/openclaw/openclaw, formerly Clawdbot and Moltbot).
-- **"DiskBot"** is almost certainly **dusk bot** (dusk.bot, github.com/DuskBotAI/duskbot). Its feature list (named bots with their own job, memory and computer, routines, approvals before risky steps, rooms with handoffs, login vault, MCP) is the closest match to Majarra of anything I found.
+The owner confirmed the names on 2026-12-12:
+- **"OpenBot"** is **OpenBot at openbot.run** (Synthetify Labs, Poland). The first draft guessed OpenClaw; that was
+  wrong. OpenClaw stays below as a separate free option.
+- **"DiskBot"** is **dusk bot** (dusk.bot, github.com/DuskBotAI/duskbot), as guessed. Its feature list (named bots with their own job, memory and computer, routines, approvals before risky steps, rooms with handoffs, login vault, MCP) is the closest match to Majarra of anything I found.
 
 | | OpenClaw | dusk bot | Hermes Agent | Grok Bot (SpaceXAI with Cursor) |
 |---|---|---|---|---|
@@ -280,8 +281,17 @@ What the owner's names most likely mean:
 | Activity | about 394.9k stars, 130k+ commits (Nov 2026 copy) | 6 stars, v0.2.12 (Nov 2026 copy) | about 263.7k stars (Nov 2026 copy) | early beta from 11 Aug 2026 |
 
 What each does well:
+- **OpenBot** (openbot.run, home page read 2026-12-12): free desktop app for a team of agents on your own computer
+  (Mac 13+, Windows 10+, Linux AppImage x64/arm64), iOS and Android apps that connect to the PC, a Chrome extension,
+  WhatsApp guide. Engines: Codex, Claude Code, Gemini, Grok, OpenCode, Cursor, Cline, any ACP agent (Goose, Qwen
+  Code), OpenAI-compatible endpoints, Ollama, LM Studio; subscriptions used directly. Agents hand off work, queue
+  messages, share channels with human teammates, run workflows with approval steps, and switch to a backup model
+  when a plan hits its limit. Agents read and change files, run commands, use the network and drive the browser
+  without asking each time; the page says to give only trusted tasks and keep backups, and describes no sandbox.
+  Licence PolyForm Noncommercial 1.0.0; personal use $0, work licence and OpenBot for Teams (managed always-on
+  servers) priced on request.
 - **OpenClaw**: by far the biggest community, 20+ chat channels, phone and desktop "nodes" with voice and camera, MIT licence. Best if you want to text your agent from WhatsApp or Signal.
-- **dusk bot**: almost the same product idea as Majarra, already shipping on Windows, Mac, Linux and phone, with an optional cloud so bots run while the PC sleeps, and 60+ app connections.
+- **dusk bot** (home page read 2026-12-12): almost the same product idea as Majarra, already shipping on Windows, Mac, Linux and phone, with an optional cloud so bots run while the PC sleeps, and 60+ app connections. Free $0 on your PC; Plus $20 a month and Pro $50 a month run bots in its cloud; work use needs Pro (one person) or a team licence ($30 a month for 2 seats, $20 per extra member).
 - **Hermes Agent**: strongest "learns over time" story (agent-curated memory, session search, skills it writes and improves itself), native Windows, many sandbox backends, built-in scheduler with delivery to chat apps.
 - **Grok Bot**: polished, always-on cloud computers per bot, teach-by-showing routines, a "Chief of Staff" bot that delegates, backed by Cursor.
 
@@ -291,14 +301,16 @@ Where a person would still pick Majarra:
 - **Any subscription in one app**: shared with dusk bot and partly Hermes; Grok Bot gives no model choice.
 - **Arabic and RTL**: none of the four pages mentions Arabic or RTL support. On-PC Arabic voice is a real differentiator.
 - **Light Windows app**: an Electron app with no Python or Docker, unlike Hermes (Python) and OpenClaw (Node gateway plus companions).
-- **Truly open source, Apache-2.0**: dusk bot is noncommercial source-available, so a company cannot use it freely; Grok Bot is closed and costs $120 to $300 a month.
+- **Truly open source, Apache-2.0**: OpenBot (PolyForm Noncommercial) and dusk bot both need a paid licence for work use; Grok Bot is closed and costs $120 to $300 a month.
+- **Asks before acting**: OpenBot's agents act without asking each time; Majarra asks before every send, spend and delete.
 
 Where Majarra is behind (honest list):
 - **Reach and trust signals**: OpenClaw and Hermes have hundreds of thousands of stars, big skill ecosystems and many contributors; Majarra is new.
 - **Always-on**: dusk bot and Grok Bot keep bots running in the cloud when the PC sleeps; Majarra stops when the PC does.
 - **Channels**: OpenClaw (20+) and Hermes (Telegram, Discord, Slack, WhatsApp, Signal, email) reach far more chat apps than Majarra's Slack DM bots.
-- **Mobile**: OpenClaw, dusk bot, Grok Bot and Hermes all have phone apps or phone access; Majarra has none yet.
+- **Mobile**: OpenBot, OpenClaw, dusk bot, Grok Bot and Hermes all have phone apps or phone access; Majarra has none yet.
+- **Backup model and browser extension**: OpenBot falls back to another model when a plan runs out and has a Chrome extension; Majarra has neither.
 - **Self-improving skills**: Hermes writes and refines its own skills; Majarra records skills but does not yet improve them automatically.
 - **Polish of teach-by-showing**: Grok Bot's routine teaching and Chief of Staff delegation are similar to Majarra's skills and rooms, but backed by a large team.
 
-Sources read: https://github.com/openclaw/openclaw , https://docs.openclaw.ai/tools/exec-approvals , https://unit42.paloaltonetworks.com/openclaw-ai-supply-chain-risk/ , https://dusk.bot/ , https://www.everydev.ai/tools/dusk-bot , https://github.com/DuskBotAI/duskbot , https://hermesagent.com/ , https://github.com/NousResearch/hermes-agent , https://venturebeat.com/marketing-tech/spacexais-grok-bot-turns-agents-into-persistent-digital-coworkers-that-can-operate-your-apps-for-120-per-month
+Sources read: https://openbot.run/ , https://github.com/openclaw/openclaw , https://docs.openclaw.ai/tools/exec-approvals , https://unit42.paloaltonetworks.com/openclaw-ai-supply-chain-risk/ , https://dusk.bot/ , https://www.everydev.ai/tools/dusk-bot , https://github.com/DuskBotAI/duskbot , https://hermesagent.com/ , https://github.com/NousResearch/hermes-agent , https://venturebeat.com/marketing-tech/spacexais-grok-bot-turns-agents-into-persistent-digital-coworkers-that-can-operate-your-apps-for-120-per-month
