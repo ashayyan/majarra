@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { lstat, mkdir, realpath, rename, unlink, writeFile } from 'node:fs/promises';
+import { constants as fsConstants } from 'node:fs';
+import { copyFile, link, lstat, mkdir, realpath, rename, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import {
   DELIVERED_DOCUMENTS_MAX,
@@ -23,7 +24,8 @@ import {
 import type { ServedTools } from '../browser/browser-tools.js';
 import type { McpToolHints } from '../mcp/client/mcp-client.js';
 import { inspectDocument } from './inspect.js';
-import { pdfUnsupported, writeDocument } from './write.js';
+import { documentHtml } from './html.js';
+import { pdfUnsupported, writeDocument, type DocumentWords as WrittenWords } from './write.js';
 
 /**
  * P12-O1: `documents__write` on the MCP bridge. The bot gives a document's words and shape; this
@@ -86,6 +88,12 @@ export interface DocumentToolsOptions {
   readonly workspaceDir: string;
   readonly now?: () => number;
   readonly newId?: () => string;
+  /**
+   * Prints an HTML page to PDF (Chromium's print, in the desktop app), so a PDF takes any script,
+   * Arabic included. Without it, or when it fails on Latin text, Majarra's own Latin-only writer is
+   * used. It gets a page with no script and nothing to load.
+   */
+  readonly printPdf?: (html: string, signal?: AbortSignal) => Promise<Uint8Array>;
 }
 
 /** P12-O3b: a document id the review no longer knows (discarded, or pushed out by newer ones). */
@@ -125,6 +133,33 @@ async function exists(file: string): Promise<boolean> {
   }
 }
 
+const CANCELLED = 'The call was cancelled.';
+
+/**
+ * Puts the finished temp file at `full` only if nothing is there yet, in one step: a hard link
+ * fails when the name exists, so a write that started earlier is never overwritten. Where the
+ * disk takes no links, an exclusive copy does the same. False when the file already exists.
+ */
+async function publishNew(temp: string, full: string): Promise<boolean> {
+  try {
+    await link(temp, full);
+    return true;
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === 'EEXIST') return false;
+    if (code !== 'EPERM' && code !== 'ENOTSUP' && code !== 'EXDEV' && code !== 'ENOSYS' && code !== 'EOPNOTSUPP') throw error;
+  }
+  try {
+    await copyFile(temp, full, fsConstants.COPYFILE_EXCL);
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'EEXIST') return false;
+    throw error;
+  }
+}
+
+const LATIN_ONLY = 'The document was not written: a .pdf here takes Latin text only. Write it as .docx instead, which keeps Arabic and other scripts.';
+
 /** Words for a spec the schema refused, short enough for the bot to fix it. */
 function refusal(error: { issues: readonly { path: readonly PropertyKey[]; message: string }[] }): string {
   const first = error.issues.slice(0, 3).map((i) => `${i.path.map(String).join('.') || 'document'}: ${i.message}`);
@@ -135,6 +170,7 @@ export class DocumentTools {
   readonly #dir: string;
   readonly #now: () => number;
   readonly #newId: () => string;
+  readonly #printPdf: ((html: string, signal?: AbortSignal) => Promise<Uint8Array>) | undefined;
   /** P12-O3b: what the bots delivered this session, newest last, for the person to review. */
   #delivered: Delivered[] = [];
 
@@ -142,6 +178,7 @@ export class DocumentTools {
     this.#dir = options.workspaceDir;
     this.#now = options.now ?? Date.now;
     this.#newId = options.newId ?? randomUUID;
+    this.#printPdf = options.printPdf;
   }
 
   list(): Promise<{ name: string; description: string; inputSchema: Readonly<Record<string, unknown>> }[]> {
@@ -151,7 +188,9 @@ export class DocumentTools {
         description:
           'Write a Word document (.docx), slide deck (.pptx) or PDF (.pdf) into the workspace from its words. ' +
           'Give blocks (headings, paragraphs, bullet lists) for .docx and .pdf, or slides (a title and up to 12 bullets each) for .pptx. ' +
-          'Arabic is set right to left in .docx and .pptx; a .pdf takes Latin text only, so write Arabic as .docx. ' +
+          (this.#printPdf
+            ? 'Arabic is set right to left in all three. '
+            : 'Arabic is set right to left in .docx and .pptx; a .pdf takes Latin text only, so write Arabic as .docx. ') +
           'To prove a job step, use evidence {"kind": "document", "path": the same path}.',
         inputSchema: INPUT_SCHEMA,
       },
@@ -168,10 +207,10 @@ export class DocumentTools {
 
   async call(name: string, args: Readonly<Record<string, unknown>>, signal?: AbortSignal): Promise<Result> {
     if (!this.owns(name)) return failed('Majarra has no such document tool.');
-    if (signal?.aborted) return failed('The call was cancelled.');
+    if (signal?.aborted) return failed(CANCELLED);
     const parsed = documentSpecSchema.safeParse(args);
     if (!parsed.success) return failed(refusal(parsed.error));
-    const written = await this.write(parsed.data);
+    const written = await this.write(parsed.data, signal);
     if (!written.isError) this.#deliver(parsed.data);
     return written;
   }
@@ -236,7 +275,7 @@ export class DocumentTools {
     this.#delivered = this.#delivered.filter((x) => x.id !== id);
   }
 
-  async write(spec: DocumentSpec): Promise<Result> {
+  async write(spec: DocumentSpec, signal?: AbortSignal): Promise<Result> {
     const format = documentFormatOf(spec.path);
     if (format === null) return failed('The document was not written: the path must end in .docx, .pptx or .pdf.');
     let base: string;
@@ -247,11 +286,9 @@ export class DocumentTools {
     }
     const full = path.resolve(base, spec.path);
     if (!inside(base, full)) return failed('The document was not written: the path must be inside the workspace.');
-    if (format === 'pdf') {
-      const words = [spec.title, ...(spec.blocks ?? []).flatMap((b) => (b.kind === 'bullets' ? b.items : [b.text]))].join('\n');
-      const bad = pdfUnsupported(words);
-      if (bad.length > 0) return failed('The document was not written: a .pdf here takes Latin text only. Write it as .docx instead, which keeps Arabic and other scripts.');
-    }
+    const latinOnly =
+      format === 'pdf' && pdfUnsupported([spec.title, ...(spec.blocks ?? []).flatMap((b) => (b.kind === 'bullets' ? b.items : [b.text]))].join('\n')).length === 0;
+    if (format === 'pdf' && !latinOnly && !this.#printPdf) return failed(LATIN_ONLY);
     try {
       await mkdir(path.dirname(full), { recursive: true });
       // A folder on the way that links out of the workspace would put the file elsewhere.
@@ -260,13 +297,35 @@ export class DocumentTools {
       }
       if (!spec.replace && (await exists(full))) return failed(`The document was not written: ${spec.path} already exists. Pass "replace": true to write over it.`);
       if ((await exists(full)) && (await lstat(full)).isSymbolicLink()) return failed('The document was not written: the path is a link.');
-      const bytes = writeDocument(format, { title: spec.title, ...(spec.blocks && { blocks: spec.blocks }), ...(spec.slides && { slides: spec.slides }) });
+      const words: WrittenWords = { title: spec.title, ...(spec.blocks && { blocks: spec.blocks }), ...(spec.slides && { slides: spec.slides }) };
+      let bytes: Buffer;
+      if (format === 'pdf' && this.#printPdf) {
+        const printed = await this.#printPdf(documentHtml(words), signal).then(
+          (b) => Buffer.from(b.buffer, b.byteOffset, b.byteLength),
+          () => null,
+        );
+        if (signal?.aborted) return failed(CANCELLED);
+        // Printing failed: Latin text still has the built-in writer; any other script has nothing.
+        if (printed === null && !latinOnly) return failed('The document was not written: the PDF could not be printed. Write it as .docx instead, which keeps Arabic and other scripts.');
+        bytes = printed ?? writeDocument('pdf', words);
+      } else bytes = writeDocument(format, words);
       if (bytes.length > DOCUMENT_BYTES_MAX) return failed('The document was not written: it would be too large.');
       const check = inspectDocument(bytes, format);
       if (!check.ok) return failed(`The document was not written: ${check.detail}.`);
-      const temp = `${full}.majarra-${process.pid}.tmp`;
+      // Stopped while it waited to print: write nothing, least of all over a file.
+      if (signal?.aborted) return failed(CANCELLED);
+      // Its own temp file: two writes to one path never share one.
+      const temp = `${full}.majarra-${randomUUID()}.tmp`;
       await writeFile(temp, bytes);
-      await rename(temp, full);
+      try {
+        if (spec.replace) await rename(temp, full);
+        else if (!(await publishNew(temp, full))) {
+          // Another write made the file while this one was printing.
+          return failed(`The document was not written: ${spec.path} already exists. Pass "replace": true to write over it.`);
+        }
+      } finally {
+        await unlink(temp).catch(() => undefined);
+      }
       const count = format === 'pptx' ? `${String(spec.slides?.length ?? 0)} slides` : `${String(spec.blocks?.length ?? 0)} blocks`;
       return { text: `Wrote ${spec.path} (${count}, ${String(bytes.length)} bytes). It opens; prove the step with {"kind": "document", "path": "${spec.path}"}.`, isError: false };
     } catch (error) {

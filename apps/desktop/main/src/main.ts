@@ -131,6 +131,7 @@ import {
   createUsageUpdatedSender,
 } from './run-events.js';
 import { createRoutineWakeLock } from './wake-lock.js';
+import { createPdfPrinter, PRINT_PARTITION, type PrintSession, type PrintWindow } from './pdf-printer.js';
 import { createOtlpUsageHandler, createUsageNotifier } from './usage.js';
 import { NotFoundError, createIpcDispatcher, registerIpcHandlers } from './ipc-router.js';
 import {
@@ -486,7 +487,13 @@ if (!app.requestSingleInstanceLock()) {
     // P12-O1: Word, PowerPoint and PDF files written into the bots' workspace from their words.
     // P12-O3: attached files' text, until the message that carries them is sent.
   const attachmentStore = new AttachmentStore();
-  const documentTools = new DocumentTools({ workspaceDir: path.join(app.getPath('userData'), 'workspace') });
+  // PDFs are printed by Chromium in a locked-down hidden window, so they take Arabic too.
+  const printPdf = createPdfPrinter({
+    session: session.fromPartition(PRINT_PARTITION) as unknown as PrintSession,
+    newWindow: (options) => new BrowserWindow(options) as unknown as PrintWindow,
+    tempDir: app.getPath('temp'),
+  });
+  const documentTools = new DocumentTools({ workspaceDir: path.join(app.getPath('userData'), 'workspace'), printPdf });
   // P12-J3/J4: meetings the bots record from the person's notes, and the decisions in force per series.
   const meetingStore = new MeetingStore(store.db);
   const meetingTools = new MeetingTools(meetingStore);

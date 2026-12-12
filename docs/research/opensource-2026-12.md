@@ -138,7 +138,7 @@ Sources read: https://github.com/k2-fsa/sherpa-onnx , https://github.com/ggml-or
 
 | Project | Licence | Stack | Activity | Verdict and why |
 |---|---|---|---|---|
-| Electron `webContents.printToPDF` https://www.electronjs.org/docs/latest/api/web-contents | MIT (part of Electron) | built in | Dec 2026 docs | **ADOPT**: Majarra already ships Chromium, which shapes Arabic and lays out RTL correctly; render HTML and print with header/footer templates, tagged PDF and outline options, instead of a hand-written PDF writer for Arabic. |
+| Electron `webContents.printToPDF` https://www.electronjs.org/docs/latest/api/web-contents | MIT (part of Electron) | built in | Dec 2026 docs | **ADOPTED** (PR 155): documents are printed from escaped HTML in a hidden window with JavaScript off, in a session that loads only that page, as tagged PDFs with an outline; the hand-written Latin-only writer is the fallback. |
 | docx https://github.com/dolanmiu/docx | MIT | TypeScript | 6.0k stars (Nov 2026 copy), v9 in examples | **KEEP OURS** unless the in-house writer hits gaps; the README does not mention RTL or bidi, so it does not solve Arabic on its own. |
 | PptxGenJS https://github.com/gitbrent/PptxGenJS | MIT | TypeScript, JSZip | 6.4k stars (Dec 2026 copy) | **ADAPT**: it lists "RTL text" as a feature, so study how it writes RTL runs into slide XML, or adopt it if the in-house pptx writer grows. |
 | pdfmake https://github.com/bpampuch/pdfmake | MIT | JavaScript | 12.4k stars (Dec 2026 copy) | **KEEP OURS**: no RTL or Arabic shaping mentioned. |

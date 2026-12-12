@@ -696,6 +696,8 @@ export type { ZipPart } from './documents/zip.js';
 export { isRtl, pdfUnsupported, writeDocument, writeDocx, writePdf, writePptx, xmlText } from './documents/write.js';
 export type { DocumentWords } from './documents/write.js';
 export { documentHolds, INSPECT_OPEN_MAX, inspectDocument } from './documents/inspect.js';
+export { documentHtml, htmlText } from './documents/html.js';
+export { pdfWords } from './documents/pdf-text.js';
 export type { DocumentCheck } from './documents/inspect.js';
 export { DOCUMENT_TOOL_PREFIX, DocumentNotFoundError, DocumentTools, withDocumentTools } from './documents/document-tools.js';
 export type { DocumentToolsOptions } from './documents/document-tools.js';
