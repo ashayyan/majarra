@@ -1,5 +1,5 @@
 import { useEffect, useId, useState, type FormEvent } from 'react';
-import { JOB_ANSWER_MAX, JOB_BUDGET_MAX_USD, JOB_GOAL_MAX, type JobBlock, type JobItemView, type JobView } from '../bridge';
+import { JOB_ANSWER_MAX, JOB_BUDGET_MAX_USD, JOB_GOAL_MAX, type JobBlock, type JobHelperStatus, type JobHelperView, type JobItemView, type JobView } from '../bridge';
 import { useLocale, useT, type Locale, type MessageKey } from '../i18n';
 import { fillTemplate, formatUsd } from '../galaxy/model';
 import { formatCost, formatLatency } from '../chat/replyMeta';
@@ -404,6 +404,45 @@ export function JobStartButton({ state, open, onOpen }: { state: JobState; open:
   );
 }
 
+const HELPER_WORDS: Record<JobHelperStatus, MessageKey> = {
+  running: 'jobHelperRunning',
+  done: 'jobHelperDone',
+  error: 'jobHelperError',
+  cancelled: 'jobHelperCancelled',
+  budget: 'jobHelperBudget',
+};
+
+/**
+ * P11-B11: the helpers the job's runs handed parts to, each with its title, how it stands and what
+ * it spent. Their spend and usage are already in the job's lines above.
+ */
+function JobHelpers({ helpers }: { helpers: readonly JobHelperView[] }) {
+  const t = useT();
+  const id = useId();
+  return (
+    <div className="job-helpers">
+      <h4 id={id} className="job-helpers-title">
+        {t('jobHelpersLabel')}
+      </h4>
+      <ul aria-labelledby={id}>
+        {helpers.map((h) => (
+          <li key={h.threadId} className="job-helper" data-status={h.status}>
+            <bdi className="job-helper-name" dir="auto">
+              {h.title}
+            </bdi>
+            <span className="job-helper-state">{t(HELPER_WORDS[h.status])}</span>
+            {h.costUsd > 0 && (
+              <bdi className="job-helper-cost" dir="ltr">
+                {formatCost(h.costUsd)}
+              </bdi>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 interface JobPanelProps {
   state: JobState;
   /** The start form is open (the header button). */
@@ -469,6 +508,7 @@ export function JobPanel({ state, formOpen, onFormClose, draft }: JobPanelProps)
         )
       )}
       {job.usage.runs > 0 && <JobUsageLine job={job} />}
+      {job.helpers.length > 0 && <JobHelpers helpers={job.helpers} />}
       {job.items.length > 0 && (
         <ol className="job-items" aria-label={t('jobStepsLabel')}>
           {job.items.map((item, index) => (

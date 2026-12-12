@@ -217,11 +217,15 @@ export class Delegator {
     });
     const id = this.#newId();
     const at = this.#now().toISOString();
+    // P11-B11: the run that asked is the parent chat's run still going (a chat runs one turn at a time).
+    const asking = this.#db
+      .prepare("SELECT id FROM run WHERE thread_id = ? AND status = 'running' ORDER BY started_at DESC, rowid DESC LIMIT 1")
+      .get(parentId) as { id: string } | undefined;
     this.#db
       .prepare(
-        "INSERT INTO delegate_task (id, parent_thread_id, child_thread_id, run_id, title, status, created_at, updated_at) VALUES (?, ?, ?, NULL, ?, 'running', ?, ?)",
+        "INSERT INTO delegate_task (id, parent_thread_id, child_thread_id, run_id, parent_run_id, title, status, created_at, updated_at) VALUES (?, ?, ?, NULL, ?, ?, 'running', ?, ?)",
       )
-      .run(id, parentId, child.id, task.title, at, at);
+      .run(id, parentId, child.id, asking?.id ?? null, task.title, at, at);
     const entry: Started = { threadId: child.id, runId: null };
     started.push(entry);
     const finish = (status: DelegateStatus, reply: string): DelegateOutcome => {

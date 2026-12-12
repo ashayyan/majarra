@@ -390,7 +390,7 @@ export {
   type ScriptChecksOptions,
 } from './jobs/script-checks.js';
 export { itemPrompt, planPrompt, readSignal, type BotSignal } from './jobs/job-protocol.js';
-export { JobBusyError, JobStore, type Job, type JobItem, type JobItemStatus, type JobStatus, type JobUsage } from './jobs/job-store.js';
+export { JobBusyError, JobStore, type Job, type JobItem, type JobItemStatus, type JobStatus, type JobUsage, type JobHelper } from './jobs/job-store.js';
 export { JobGoalError, JobRunner, type JobRunnerOptions } from './jobs/job-runner.js';
 export { botMayType, guardedField, type FieldInfo, type GuardedField } from './browser/field-guard.js';
 export { BOT_PARTITION, botAddressProblem, botMayOpen } from './browser/address-policy.js';

@@ -1626,6 +1626,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
           spentUsd: 0,
           spentEstimated: false,
           usage: { inputTokens: 0, outputTokens: 0, workMs: 0, runs: 0 },
+          helpers: [],
           createdAt: at,
           updatedAt: at,
         };

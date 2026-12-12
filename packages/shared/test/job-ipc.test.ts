@@ -1,6 +1,6 @@
 /** P11-F1: the job view crosses main → renderer only through these strict schemas. */
 import { describe, expect, it } from 'vitest';
-import { jobRequestSchemas, jobViewSchema, parseJobUpdatedPayload } from '../src/index.js';
+import { JOB_HELPERS_MAX, jobRequestSchemas, jobViewSchema, parseJobUpdatedPayload } from '../src/index.js';
 
 const VIEW = {
   id: 'j1',
@@ -16,6 +16,7 @@ const VIEW = {
   spentUsd: 0.42,
   spentEstimated: false,
   usage: { inputTokens: 1200, outputTokens: 340, workMs: 8000, runs: 2 },
+  helpers: [{ title: 'Compare registrars', status: 'done', threadId: 'thread-h1', costUsd: 0.05 }],
   createdAt: '2026-12-11T10:00:00Z',
   updatedAt: '2026-12-11T10:05:00Z',
 };
@@ -35,6 +36,16 @@ describe('job view (P11-F1)', () => {
     const dropped = parseJobUpdatedPayload({ ...VIEW, status: 'paused' });
     expect(dropped.ok).toBe(false);
     if (!dropped.ok) expect(dropped.issues[0]?.path).toBe('status');
+  });
+
+  it('lists helpers with title, state, chat and cost only, and never too many (P11-B11)', () => {
+    const helper = VIEW.helpers[0];
+    expect(jobViewSchema.safeParse({ ...VIEW, helpers: [] }).success).toBe(true);
+    expect(jobViewSchema.safeParse({ ...VIEW, helpers: [{ ...helper, prompt: 'secret' }] }).success).toBe(false);
+    expect(jobViewSchema.safeParse({ ...VIEW, helpers: [{ ...helper, status: 'paused' }] }).success).toBe(false);
+    expect(jobViewSchema.safeParse({ ...VIEW, helpers: [{ ...helper, title: '' }] }).success).toBe(false);
+    expect(jobViewSchema.safeParse({ ...VIEW, helpers: [{ ...helper, costUsd: -1 }] }).success).toBe(false);
+    expect(jobViewSchema.safeParse({ ...VIEW, helpers: Array.from({ length: JOB_HELPERS_MAX + 1 }, () => helper) }).success).toBe(false);
   });
 
   it('says whether the spend is an estimate, as a plain yes or no (P11-F4)', () => {

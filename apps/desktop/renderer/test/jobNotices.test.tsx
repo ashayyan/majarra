@@ -30,6 +30,7 @@ function view(over: Partial<JobView> = {}): JobView {
     spentUsd: 0,
     spentEstimated: false,
     usage: { inputTokens: 0, outputTokens: 0, workMs: 0, runs: 0 },
+    helpers: [],
     createdAt: AT,
     updatedAt: AT,
     ...over,

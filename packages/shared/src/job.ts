@@ -151,6 +151,22 @@ export const jobUsageSchema = z.strictObject({
 });
 export type JobUsageView = z.infer<typeof jobUsageSchema>;
 
+/** P11-B11: at most this many helpers in a job's view, the latest (a delegate call hands out at most 6). */
+export const JOB_HELPERS_MAX = 60;
+/** P11-B11: a helper's title, as the delegate tool takes it. */
+export const JOB_HELPER_TITLE_MAX = 80;
+export const JOB_HELPER_STATUSES = Object.freeze(['running', 'done', 'error', 'cancelled', 'budget'] as const);
+export type JobHelperStatus = (typeof JOB_HELPER_STATUSES)[number];
+
+/** P11-B11: one part a job's run handed to a helper: its title, how it stands, its chat and its cost. */
+export const jobHelperSchema = z.strictObject({
+  title: z.string().min(1).max(JOB_HELPER_TITLE_MAX),
+  status: z.enum(JOB_HELPER_STATUSES),
+  threadId: jobRef,
+  costUsd: z.number().min(0),
+});
+export type JobHelperView = z.infer<typeof jobHelperSchema>;
+
 export const jobViewSchema = z.strictObject({
   id: jobRef,
   threadId: jobRef,
@@ -164,6 +180,8 @@ export const jobViewSchema = z.strictObject({
   spentEstimated: z.boolean(),
   /** P11-F4: tokens and working time across the job's runs. */
   usage: jobUsageSchema,
+  /** P11-B11: the helpers the job's runs started, oldest first; their spend and usage are in the totals above. */
+  helpers: z.array(jobHelperSchema).max(JOB_HELPERS_MAX),
   createdAt: z.string().max(64),
   updatedAt: z.string().max(64),
 });

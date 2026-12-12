@@ -208,6 +208,18 @@ describe('delegate (P8-B5)', () => {
     expect(list).toHaveLength(3);
   });
 
+  it('each part remembers the run that asked, so a job can find its helpers (P11-B11)', async () => {
+    const parent = threads.create({ title: 'Top' }).id;
+    db.prepare("INSERT INTO run (id, thread_id, engine, status, started_at) VALUES ('asking', ?, 'fake', 'running', ?)").run(parent, new Date().toISOString());
+    await delegator.run({ threadId: parent, tasks: tasks('a', 'b'), budgetUsd: 1 });
+    const asked = db.prepare('SELECT parent_run_id AS id FROM delegate_task ORDER BY created_at, rowid').all() as { id: string | null }[];
+    expect(asked).toEqual([{ id: 'asking' }, { id: 'asking' }]);
+    // With no turn running on the chat, the part belongs to no run.
+    db.prepare("UPDATE run SET status = 'done', ended_at = ? WHERE id = 'asking'").run(new Date().toISOString());
+    await delegator.run({ threadId: parent, tasks: tasks('c'), budgetUsd: 1 });
+    expect((db.prepare("SELECT parent_run_id AS id FROM delegate_task WHERE title = 'Title c'").get() as { id: string | null }).id).toBeNull();
+  });
+
   it('a helper title fits a thread title', () => {
     expect(helperTitle('Research', 'Launch')).toBe('Research (for Launch)');
     const long = helperTitle('R'.repeat(80), 'L'.repeat(300));
@@ -216,8 +228,8 @@ describe('delegate (P8-B5)', () => {
   });
 
   it('the migration goes down and up', () => {
-    const last = MIGRATIONS.at(-1)?.version ?? 0;
-    migrateDown(db, last - 1);
+    migrateDown(db, 24);
+    expect(MIGRATIONS.some((m) => m.version === 25 && m.name === 'delegate-task')).toBe(true);
     expect(db.prepare("SELECT name FROM sqlite_master WHERE name = 'delegate_task'").get()).toBeUndefined();
     runMigrations(db);
     expect(db.prepare("SELECT name FROM sqlite_master WHERE name = 'delegate_task'").get()).toBeDefined();

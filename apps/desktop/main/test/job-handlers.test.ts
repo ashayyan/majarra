@@ -217,6 +217,7 @@ describe('job.* (P11-F1)', () => {
       spentUsd: 0,
       spentEstimated: true,
       usage: { inputTokens: 900, outputTokens: 120, workMs: 4000, runs: 1 },
+      helpers: [{ title: 'Compare prices', status: 'done', threadId: 'c6c0f6d4-6f2e-4a4e-9d43-2f3f7c1e9b10', costUsd: 0.02 }],
       createdAt: 'a',
       updatedAt: 'b',
     };
@@ -225,6 +226,8 @@ describe('job.* (P11-F1)', () => {
     expect(toJobView(job)?.usage).toEqual({ inputTokens: 900, outputTokens: 120, workMs: 4000, runs: 1 });
     // P11-F4: so does whether part of the spend is an estimate.
     expect(toJobView(job)?.spentEstimated).toBe(true);
+    // P11-B11: and the helpers, each with its title, state, chat and cost.
+    expect(toJobView(job)?.helpers).toEqual([{ title: 'Compare prices', status: 'done', threadId: 'c6c0f6d4-6f2e-4a4e-9d43-2f3f7c1e9b10', costUsd: 0.02 }]);
     expect(toJobView({ ...job, goal: '' })).toBeNull();
   });
 });
