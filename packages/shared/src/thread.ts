@@ -1,4 +1,4 @@
-import type { Bot, BotDeleteResponse, BotListResponse, ChatMode } from './bot.js';
+import type { Bot, BotDeleteResponse, BotDraft, BotListResponse, ChatMode } from './bot.js';
 import type { Room, RoomDeleteResponse, RoomListResponse } from './room.js';
 import type { AuditExportResponse, AuditListResponse } from './audit.js';
 import type {
@@ -140,6 +140,7 @@ export interface IpcResponses {
   'bot.create': Bot;
   'bot.update': Bot;
   'bot.delete': BotDeleteResponse;
+  'bot.draft': BotDraft;
   'room.list': RoomListResponse;
   'room.get': Room | null;
   'room.create': Room;

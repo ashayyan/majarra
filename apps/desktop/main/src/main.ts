@@ -685,6 +685,8 @@ if (!app.requestSingleInstanceLock()) {
           memory,
           // P2-B1: bot CRUD, limit 8.
           bots: store.bots,
+          // P12-B10: the small model drafts a bot from words; the words alone do when it cannot.
+          askSmallModel: (request) => background.ask(request),
           // P2-B2: rooms with members and a lead.
           rooms: store.rooms,
           // P4-B3: secret and team changes are audited; audit.list reads the log.

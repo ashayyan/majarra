@@ -6,6 +6,7 @@ import {
   AUDIT_KINDS,
   AUDIT_LIST_MAX,
   BOT_AVATARS,
+  BOT_DESCRIPTION_MAX,
   BOT_NAME_MAX,
   BOT_ROLE_PROMPT_MAX,
   BOT_TONES,
@@ -1552,6 +1553,31 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         const archived = threads.some((t) => t.botId === gone?.id);
         if (gone) audit('bot_change', archived ? 'archived' : 'deleted', { botId: gone.id });
         return { ok: true, data: { deleted: true, archived } };
+      }
+      case 'bot.draft': {
+        // P12-B10: the dev page has no model, so the draft is the words' (source 'words'), as in main without one.
+        const p = payload as Record<string, unknown> | null;
+        const description = p && typeof p === 'object' && typeof p.description === 'string' ? p.description.trim() : '';
+        if (!p || Object.keys(p).length !== 1 || description === '' || description.length > BOT_DESCRIPTION_MAX) {
+          return badSecret(channel);
+        }
+        const words = description.split(/\s+/).map((w) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '')).filter(Boolean);
+        let name = words.slice(0, 3).join(' ').slice(0, BOT_NAME_MAX).trim() || 'Bot';
+        for (let n = 2; nameTaken(name, null) && n < 100; n += 1) name = `${words.slice(0, 3).join(' ').slice(0, BOT_NAME_MAX - 3).trim() || 'Bot'} ${n}`;
+        const avatar = BOT_AVATARS[[...name].reduce((h, c) => (h * 31 + (c.codePointAt(0) ?? 0)) >>> 0, 0) % BOT_AVATARS.length] ?? 'sky';
+        return {
+          ok: true,
+          data: {
+            name,
+            avatar,
+            rolePrompt: description.slice(0, BOT_ROLE_PROMPT_MAX),
+            engine: 'claude',
+            approvalLevel: 'ask_risky',
+            budgetDaily: null,
+            tone: null,
+            source: 'words',
+          },
+        };
       }
       case 'room.list':
         if (!roomPayload(payload, []) || Object.keys(payload as object).length > 0) return badSecret(channel);

@@ -360,7 +360,7 @@ rules hold on every surface: paying, sending, deleting outside the project and p
 
 | ID | Owner | Task | Test that proves it | Needs | Status |
 |---|---|---|---|---|---|
-| P12-B10 | Backend | Create a bot from plain words [3]: the main bot drafts name, role, engine, approval level and budget; the person confirms on a card | Integration: description → draft card → bot created only on confirm; never a higher level than the person's default | P2-B1 | todo |
+| P12-B10 | Backend | Create a bot from plain words [3]: the main bot drafts name, role, engine, approval level and budget; the person confirms on a card | Integration: description → draft card → bot created only on confirm; never a higher level than the person's default | P2-B1 | review |
 | P12-B11 | Backend | Clarify then plan [4]: before a job's plan, up to 3 questions on a `clarify` card (P8-F2) | Integration: questions asked once, plan uses the answers | P11-B1, P8-F2 | todo |
 | P12-B12 | Backend | A bot describes itself [5] and a separate description field [1] | Unit: description stored; "who are you" answered from it | P2-B1 | todo |
 | P12-B13 | Backend | Bot marketplace [9]: export and import bot packs (role, skills, connectors list, no secrets), signed checked packs vs community; imported bots start at Ask every time | Unit: pack with a secret rejected; community pack cannot raise approval level | P12-B10, P8-B3 | todo |

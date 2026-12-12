@@ -43,6 +43,7 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'bot.create',
   'bot.update',
   'bot.delete',
+  'bot.draft',
   'room.list',
   'room.get',
   'room.create',
@@ -201,6 +202,8 @@ export interface BridgeRequests {
   'bot.update': BotFields & { botId: string; name?: string; avatar?: BotAvatar };
   /** Resolves { deleted: true, archived } (archived: the bot had threads or runs, kept as history). */
   'bot.delete': { botId: string };
+  /** P12-B10: a bot drafted from the person's words (readBotSuggestion). Creates nothing. */
+  'bot.draft': { description: string };
   /** Live rooms, oldest first (P2-B2). Resolves { rooms: RoomSummary[] }, checked with listRooms. */
   'room.list': Record<string, never>;
   /** One live room, or null. */
@@ -1031,6 +1034,34 @@ export async function initialLocale(bridge: MajarraBridge | null): Promise<Local
 const oneOf = <T extends string>(list: readonly T[], v: unknown): v is T =>
   typeof v === 'string' && (list as readonly string[]).includes(v);
 const isNullableUsd = (v: unknown): v is number | null => v === null || isUsd(v);
+
+/** P12-B10: longest description a bot may be drafted from (BOT_DESCRIPTION_MAX in shared). */
+export const BOT_DESCRIPTION_MAX = 2000;
+
+/** P12-B10: a bot drafted from the person's words (botDraftSchema in shared). 'words': no model helped. */
+export interface BotSuggestion {
+  name: string;
+  avatar: BotAvatar;
+  rolePrompt: string;
+  engine: BotEngineChoice;
+  approvalLevel: ApprovalLevel;
+  budgetDaily: number | null;
+  tone: BotTone | null;
+  source: 'model' | 'words';
+}
+
+/** Check a bot.draft answer. Off-shape: null. */
+export function readBotSuggestion(raw: unknown): BotSuggestion | null {
+  if (!isRecord(raw)) return null;
+  const { name, avatar, rolePrompt, engine, approvalLevel, budgetDaily, tone, source } = raw;
+  if (Object.keys(raw).length !== 8) return null;
+  if (typeof name !== 'string' || name === '' || name.length > BOT_NAME_MAX) return null;
+  if (!oneOf(BOT_AVATARS, avatar) || !oneOf(APPROVAL_LEVELS, approvalLevel)) return null;
+  if (typeof rolePrompt !== 'string' || rolePrompt.length > BOT_ROLE_PROMPT_MAX) return null;
+  if (!oneOf(BOT_ENGINE_CHOICES, engine) || (source !== 'model' && source !== 'words')) return null;
+  if (!isNullableUsd(budgetDaily) || (tone !== null && !oneOf(BOT_TONES, tone))) return null;
+  return { name, avatar, rolePrompt, engine, approvalLevel, budgetDaily, tone, source };
+}
 
 /** Check one bot from main (bot.get, bot.create, bot.update, an entry of bot.list). Off-shape: null. */
 export function readBot(raw: unknown): BotSummary | null {

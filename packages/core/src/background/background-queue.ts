@@ -23,7 +23,7 @@ const MAX_OUTPUT_CHARS = 2_000;
 /** Most characters of a summary job's output kept (P2-B4); the budgeter cuts it to its own cap. */
 const MAX_SUMMARY_OUTPUT_CHARS = 12_000;
 
-export type BackgroundJobKind = 'title' | 'summary';
+export type BackgroundJobKind = 'title' | 'summary' | 'ask';
 
 /**
  * A thread's running summary as a background job (P2-B4). The queue asks for a plan after a
@@ -151,6 +151,8 @@ export class BackgroundQueue implements BackgroundScheduler {
   #foreground = 0;
   #running: Running | null = null;
   #closed = false;
+  /** P12-B10: asks in flight, stopped with the queue. */
+  readonly #asks = new Set<AbortController>();
   /** Jobs that were running when the kill switch fired: their abort is not a failure to log. */
   readonly #stopped = new WeakSet<AbortController>();
 
@@ -257,6 +259,7 @@ export class BackgroundQueue implements BackgroundScheduler {
     this.#queue.length = 0;
     const running = this.#running;
     running?.controller.abort();
+    for (const ask of this.#asks) ask.abort();
     await Promise.all([running?.done, this.#engine?.closeAll?.().catch(() => undefined)]);
   }
 
@@ -359,10 +362,40 @@ export class BackgroundQueue implements BackgroundScheduler {
   }
 
   async #execute(job: Job, signal: AbortSignal): Promise<void> {
-    const engine = this.#engine;
-    if (engine === null) return;
+    if (this.#engine === null) return;
     const spec = job.kind === 'title' ? this.#titleSpec(job) : this.#summarySpec(job);
+    const text = await this.#oneShot(spec, signal);
+    if (text === null) return;
+    spec.finish(text);
+  }
 
+  /**
+   * P12-B10: one small-model answer the person is waiting for (a bot drafted from their words). It
+   * runs now, not after queued jobs, on the same engine, with its usage in the ledger as background
+   * work; the daily cap still applies. Null when there is no engine, the cap is reached, or the
+   * engine fails, times out or is stopped: the caller then does without.
+   */
+  async ask(request: { prompt: string; instructions: string; maxOutputChars: number }, signal?: AbortSignal): Promise<string | null> {
+    if (this.#engine === null || this.#closed || this.#overCap()) return null;
+    const controller = new AbortController();
+    const stop = () => controller.abort();
+    signal?.addEventListener('abort', stop, { once: true });
+    this.#asks.add(controller);
+    try {
+      return await this.#oneShot({ ...request, finish: () => undefined }, controller.signal);
+    } catch (error: unknown) {
+      this.#log({ event: 'background-job-failed', kind: 'ask', reason: error instanceof JobFailed ? error.reason : 'exception' });
+      return null;
+    } finally {
+      signal?.removeEventListener('abort', stop);
+      this.#asks.delete(controller);
+    }
+  }
+
+  /** The engine's text for one spec, or null once the queue closed. Throws JobFailed. */
+  async #oneShot(spec: JobSpec, signal: AbortSignal): Promise<string | null> {
+    const engine = this.#engine;
+    if (engine === null) return null;
     const jobId = this.#newId();
     const request: EngineRunRequest = {
       runId: jobId,
@@ -403,10 +436,10 @@ export class BackgroundQueue implements BackgroundScheduler {
     } finally {
       clearTimeout(timer);
     }
-    if (this.#closed) return;
+    if (this.#closed) return null;
     if (status === null) throw new JobFailed('no-result');
     if (status === 'cancelled') throw new JobFailed(timeout.signal.aborted ? 'timeout' : 'cancelled');
-    spec.finish(text);
+    return text;
   }
 
   #recordUsage(event: {

@@ -152,3 +152,55 @@ describe('thread.create with a bot (P2-B1)', () => {
     expect(runs.map((r) => r.instructions)).toEqual(['old', 'new', undefined]);
   });
 });
+
+describe('bot.draft (P12-B10)', () => {
+  const answer = (v: Record<string, unknown>) => JSON.stringify(v);
+
+  it('drafts from the words and creates nothing until bot.create', async () => {
+    const asks: { prompt: string }[] = [];
+    const handlers = createDefaultHandlers({
+      appVersion: '0.0.0',
+      threads,
+      bots,
+      askSmallModel: async (request) => {
+        asks.push(request);
+        return answer({ name: 'Invoice watcher', role: 'You watch the inbox for invoices.', approval: 'ask_always', budget: 2 });
+      },
+    });
+    const draft = await handlers['bot.draft']({ description: 'Watch my inbox for invoices' });
+    expect(asks[0]?.prompt).toContain('Watch my inbox for invoices');
+    expect(draft).toMatchObject({ name: 'Invoice watcher', approvalLevel: 'ask_always', budgetDaily: 2, source: 'model' });
+    await expect(handlers['bot.list']({})).resolves.toEqual({ bots: [] });
+
+    const { name, avatar, rolePrompt, engine, approvalLevel, budgetDaily, tone } = draft;
+    const created = await handlers['bot.create']({ name, avatar, rolePrompt, engine, approvalLevel, budgetDaily, tone });
+    expect(created).toMatchObject({ name: 'Invoice watcher', approvalLevel: 'ask_always', budgetDaily: 2 });
+    await expect(handlers['bot.list']({})).resolves.toEqual({ bots: [created] });
+  });
+
+  it('never drafts a level above the default, even when the model asks for full access', async () => {
+    const handlers = createDefaultHandlers({
+      appVersion: '0.0.0',
+      threads,
+      bots,
+      askSmallModel: async () => answer({ name: 'Free hand', role: 'Do anything.', approval: 'just_do_it' }),
+    });
+    await expect(handlers['bot.draft']({ description: 'Do anything without asking' })).resolves.toMatchObject({
+      approvalLevel: 'ask_risky',
+    });
+  });
+
+  it('falls back to the words without a model, and picks a free name', async () => {
+    await bots.create({ name: 'Book my', avatar: 'sky' });
+    const dispatch = createIpcDispatcher(createDefaultHandlers({ appVersion: '0.0.0', threads, bots }));
+    const result = await dispatch('bot.draft', { description: 'Book my dentist every month' });
+    expect(result).toMatchObject({
+      ok: true,
+      data: { name: 'Book my dentist', rolePrompt: 'Book my dentist every month', source: 'words', approvalLevel: 'ask_risky' },
+    });
+    const taken = await dispatch('bot.draft', { description: 'Book my' });
+    expect(taken).toMatchObject({ ok: true, data: { name: 'Book my 2' } });
+    expect(await dispatch('bot.draft', { description: '   ' })).toMatchObject({ ok: false, error: { code: 'INVALID_PAYLOAD' } });
+    expect(await dispatch('bot.draft', { description: 'x'.repeat(2001) })).toMatchObject({ ok: false, error: { code: 'INVALID_PAYLOAD' } });
+  });
+});

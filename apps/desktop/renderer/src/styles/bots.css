@@ -431,7 +431,8 @@
 }
 
 .bot-input:focus-visible,
-.bot-role:focus-visible {
+.bot-role:focus-visible,
+.bot-describe-input:focus-visible {
   outline: var(--focus-width) solid var(--gold);
   outline-offset: 2px;
 }
@@ -442,6 +443,20 @@
 
 .bot-role {
   min-block-size: 112px;
+}
+
+/* P12-B10: the words a new bot is drafted from, set apart above the form they fill. */
+.bot-describe {
+  padding: var(--s-3);
+  border: 2px dashed var(--line);
+}
+
+.bot-describe-input {
+  min-block-size: 64px;
+}
+
+.bot-draft-button {
+  flex-shrink: 0;
 }
 
 .bot-subfield {

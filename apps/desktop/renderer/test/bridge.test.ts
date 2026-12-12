@@ -111,6 +111,7 @@ describe('mock bridge', () => {
       'bot.create',
       'bot.update',
       'bot.delete',
+      'bot.draft',
       'room.list',
       'room.get',
       'room.create',

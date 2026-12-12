@@ -345,3 +345,94 @@ describe('P2-F2 bot editor: edit and delete', () => {
     expect(screen.getByRole('button', { name: 'opener' })).toHaveFocus();
   });
 });
+
+describe('P12-B10 bot editor: draft from your words', () => {
+  it('fills the form from the words, creates nothing until Create bot, then creates what was shown', async () => {
+    const { user, dialog, invoke, onDone } = await openEditor();
+    const words = within(dialog).getByRole('textbox', { name: 'Describe the bot' });
+    const draftIt = within(dialog).getByRole('button', { name: 'Draft it' });
+    expect(draftIt).toBeDisabled();
+    await user.type(words, 'Watch my inbox for invoices');
+    await user.click(draftIt);
+
+    expect(calls(invoke, 'bot.draft')).toEqual([{ description: 'Watch my inbox for invoices' }]);
+    expect(calls(invoke, 'bot.create')).toHaveLength(0);
+    expect(onDone).not.toHaveBeenCalled();
+    const name = within(dialog).getByRole('textbox', { name: 'Name' });
+    expect(name).toHaveValue('Watch my inbox');
+    expect(name).toHaveFocus();
+    expect(within(dialog).getByRole('textbox', { name: 'Role' })).toHaveValue('Watch my inbox for invoices');
+    expect(within(dialog).getByRole('status')).toHaveTextContent('Filled from your words as written.');
+
+    await user.click(within(dialog).getByRole('button', { name: 'Create bot' }));
+    expect(calls(invoke, 'bot.create')).toEqual([
+      expect.objectContaining({ name: 'Watch my inbox', rolePrompt: 'Watch my inbox for invoices', approvalLevel: 'ask_risky' }),
+    ]);
+    expect(onDone).toHaveBeenCalledWith({ kind: 'created', bot: expect.objectContaining({ name: 'Watch my inbox' }) });
+  });
+
+  it("shows the model's level, budget, engine and tone in the form for the person to check", async () => {
+    const mock = createMockBridge({ bots: SAMPLE_BOTS });
+    const invoke = vi.fn(async (channel: BridgeChannel, payload: unknown) =>
+      channel === 'bot.draft'
+        ? {
+            ok: true,
+            data: {
+              name: 'Trip planner',
+              avatar: 'oasis',
+              rolePrompt: 'You plan trips.',
+              engine: 'codex',
+              approvalLevel: 'ask_always',
+              budgetDaily: 4,
+              tone: 'khaleeji',
+              source: 'model',
+            },
+          }
+        : mock.invoke(channel, payload as never),
+    );
+    const bridge: MajarraBridge = { channels: mock.channels, invoke: invoke as MajarraBridge['invoke'] };
+    const user = userEvent.setup();
+    render(
+      <Harness bridge={bridge} bot={null} bots={SAMPLE_BOTS} locale="en" onDone={vi.fn()} onNewChat={vi.fn()} />,
+    );
+    await user.click(screen.getByRole('button', { name: 'opener' }));
+    const dialog = screen.getByRole('dialog');
+    await user.type(within(dialog).getByRole('textbox', { name: 'Describe the bot' }), 'plans my trips');
+    await user.keyboard('{Control>}{Enter}{/Control}');
+
+    expect(within(dialog).getByRole('textbox', { name: 'Name' })).toHaveValue('Trip planner');
+    expect(within(dialog).getByRole('radio', { name: 'Oasis' })).toHaveAttribute('aria-checked', 'true');
+    expect(within(dialog).getByRole('radio', { name: /Ask me every time/ })).toBeChecked();
+    expect(within(dialog).getByRole('radio', { name: 'Daily cap' })).toBeChecked();
+    expect(within(dialog).getByRole('textbox', { name: 'US dollars a day' })).toHaveValue('4');
+    expect(within(dialog).getByRole('status')).toHaveTextContent('Drafted from your words.');
+    expect(calls(invoke, 'bot.create')).toHaveLength(0);
+  });
+
+  it('keeps the form and says so when the draft fails', async () => {
+    const mock = createMockBridge({ bots: SAMPLE_BOTS });
+    const invoke = vi.fn(async (channel: BridgeChannel, payload: unknown) =>
+      channel === 'bot.draft' ? Promise.reject(new Error('gone')) : mock.invoke(channel, payload as never),
+    );
+    const bridge: MajarraBridge = { channels: mock.channels, invoke: invoke as MajarraBridge['invoke'] };
+    const user = userEvent.setup();
+    render(<Harness bridge={bridge} bot={null} bots={SAMPLE_BOTS} locale="ar" onDone={vi.fn()} onNewChat={vi.fn()} />);
+    await user.click(screen.getByRole('button', { name: 'opener' }));
+    const dialog = screen.getByRole('dialog');
+    await user.type(within(dialog).getByRole('textbox', { name: 'الاسم' }), 'مساعد');
+    await user.type(within(dialog).getByRole('textbox', { name: 'صف البوت' }), 'يحجز مواعيدي');
+    await user.click(within(dialog).getByRole('button', { name: 'اكتب المسودة' }));
+    expect(within(dialog).getByText('لم أستطع كتابة مسودة هذا البوت. يمكنك ملء النموذج بنفسك.')).toBeInTheDocument();
+    expect(within(dialog).getByRole('textbox', { name: 'الاسم' })).toHaveValue('مساعد');
+  });
+
+  it('is only for a new bot', async () => {
+    const edit = await openEditor({ bot: GENERAL });
+    expect(within(edit.dialog).queryByRole('textbox', { name: 'Describe the bot' })).toBeNull();
+  });
+
+  it('is not offered when the sky is full', async () => {
+    const { dialog } = await openEditor({ bots: FULL_SKY_BOTS });
+    expect(within(dialog).queryByRole('textbox', { name: 'Describe the bot' })).toBeNull();
+  });
+});

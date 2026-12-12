@@ -68,6 +68,16 @@ function makeHandlers(): IpcHandlers {
       throw new BotRuleError('BOT_NAME_TAKEN');
     }),
     'bot.delete': vi.fn(async () => ({ deleted: true as const, archived: false })),
+    'bot.draft': vi.fn(async () => ({
+      name: 'Helper',
+      avatar: 'sky' as const,
+      rolePrompt: 'Helps',
+      engine: 'claude' as const,
+      approvalLevel: 'ask_risky' as const,
+      budgetDaily: null,
+      tone: null,
+      source: 'words' as const,
+    })),
     'room.list': vi.fn(async () => ({ rooms: [] })),
     'room.get': vi.fn(async () => null),
     'room.create': vi.fn(async () => ({
