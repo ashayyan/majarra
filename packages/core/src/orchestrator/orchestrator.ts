@@ -21,7 +21,7 @@ import { BotBudgetReachedError, type BotBudgetSource } from '../ledger/bot-budge
 import { SpendingCapReachedError, type SpendingCapSource } from '../ledger/spending-caps.js';
 import { resolveApprovalLevel, resolveChatMode } from '../policy/approval-policy.js';
 import { PolicyEngine, type ApprovalChoice, type ApprovalOutcome, type PolicyEngineOptions } from '../policy/policy-engine.js';
-import { routeRoomMessage } from '../rooms/mentions.js';
+import { ROOM_MENTION_HOPS, mentionedTurnText, mentionsInReply, routeRoomMessage } from '../rooms/mentions.js';
 import { patternRedactor, type Redactor } from '../secrets/redact.js';
 import { RoomConversation, buildRoomCatchUp, roomMemberInstructions, unseenTurns } from '../rooms/room-view.js';
 import type { ThreadBotConfig } from '../store/bots.js';
@@ -429,9 +429,40 @@ export class Orchestrator {
     const controller = new AbortController();
     const [firstConfig, ...rest] = configs as [ThreadRunConfig, ...ThreadRunConfig[]];
     const first = this.#startRun(turnInput, message, firstConfig, controller, firstGuard ?? null);
+    // P12-H2: in a room, a member whose reply @mentions another member hands it the turn, up to
+    // ROOM_MENTION_HOPS times for this message. The named member gets the person's words again
+    // with a note of who asked; the other member's words reach it only as quoted room messages.
+    const queue: { config: ThreadRunConfig; input: typeof turnInput }[] = rest.map((config) => ({ config, input: turnInput }));
+    let hops = 0;
+    const followMentions = (runId: string, speaker: ThreadRunConfig): void => {
+      const by = speaker.member;
+      if (!room || !by || hops >= ROOM_MENTION_HOPS) return;
+      let named: string[];
+      try {
+        named = mentionsInReply(this.#rooms.replyText(runId), by.botId, room.members);
+      } catch {
+        return;
+      }
+      const members = new Map(room.members.map((m) => [m.botId, m]));
+      for (const botId of named) {
+        if (hops >= ROOM_MENTION_HOPS) break;
+        // Already waiting for its turn on this message: it answers once there.
+        if (queue.some((q) => q.config.member?.botId === botId)) continue;
+        const member = members.get(botId);
+        if (!member) continue;
+        hops += 1;
+        queue.push({
+          config: this.#memberConfig(threadId, member),
+          input: { ...turnInput, text: mentionedTurnText(turnInput.text, by.name) },
+        });
+      }
+    };
     const done = (async (): Promise<RunOutcome> => {
-      const outcomes: RunOutcome[] = [await first.done];
-      for (const config of rest) {
+      const firstOutcome = await first.done;
+      const outcomes: RunOutcome[] = [firstOutcome];
+      if (firstOutcome === 'done') followMentions(first.runId, firstConfig);
+      for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
+        const { config, input: runInput } = next;
         if (controller.signal.aborted) break;
         let guard: RunGuard | null;
         try {
@@ -446,7 +477,10 @@ export class Orchestrator {
           continue;
         }
         try {
-          outcomes.push(await this.#startRun(turnInput, message, config, controller, guard).done);
+          const started = this.#startRun(runInput, message, config, controller, guard);
+          const outcome = await started.done;
+          outcomes.push(outcome);
+          if (outcome === 'done') followMentions(started.runId, config);
         } catch {
           // The store failed (or closed on quit): nothing more can run or be recorded.
           outcomes.push('error');

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import {
   MAX_ROUTINES,
+  MAX_ROUTINES_PER_TARGET,
   routineCreateSchema,
   routinePatchSchema,
   scheduleSchema,
@@ -97,8 +98,7 @@ export class RoutineStore {
     if (!parsed.success) throw new RoutineStoreError('ROUTINE_INVALID');
     const r = parsed.data;
     this.#checkTarget(r.botId, r.roomId);
-    const count = (this.#db.prepare('SELECT COUNT(*) AS n FROM routine').get() as { n: number }).n;
-    if (count >= MAX_ROUTINES) throw new RoutineStoreError('ROUTINE_LIMIT');
+    this.#checkRoom(r.botId ?? null, r.roomId ?? null, null);
     const now = this.#now();
     const timezone = r.timezone ?? this.#defaultTimeZone();
     const enabled = r.enabled ?? true;
@@ -134,7 +134,13 @@ export class RoutineStore {
     if (!parsed.success) throw new RoutineStoreError('ROUTINE_INVALID');
     const p = parsed.data;
     const current = this.#require(id);
-    if (p.botId !== undefined || p.roomId !== undefined) this.#checkTarget(p.botId, p.roomId);
+    if (p.botId !== undefined || p.roomId !== undefined) {
+      this.#checkTarget(p.botId, p.roomId);
+      // Moved to another bot or room: that one must have room for it too (P12-S5).
+      const bot = p.botId ?? null;
+      const room = p.roomId ?? null;
+      if (bot !== current.botId || room !== current.roomId) this.#checkRoom(bot, room, id);
+    }
     const schedule = p.schedule ?? current.schedule;
     const timezone = p.timezone ?? current.timezone;
     const enabled = p.enabled ?? current.enabled;
@@ -289,4 +295,20 @@ export class RoutineStore {
       },
     ];
   }
+
+  /**
+   * P12-S5: at most MAX_ROUTINES_PER_TARGET routines run on one bot or one room, and at most
+   * MAX_ROUTINES in all. `except` is the routine being moved, which does not count against itself.
+   */
+  #checkRoom(botId: string | null, roomId: string | null, except: string | null): void {
+    const total = (this.#db.prepare('SELECT COUNT(*) AS n FROM routine WHERE id IS NOT ?').get(except) as { n: number }).n;
+    if (total >= MAX_ROUTINES) throw new RoutineStoreError('ROUTINE_LIMIT');
+    const onTarget = (
+      this.#db
+        .prepare('SELECT COUNT(*) AS n FROM routine WHERE id IS NOT ? AND (bot_id = ? OR room_id = ?)')
+        .get(except, botId, roomId) as { n: number }
+    ).n;
+    if (onTarget >= MAX_ROUTINES_PER_TARGET) throw new RoutineStoreError('ROUTINE_LIMIT');
+  }
+
 }

@@ -134,3 +134,18 @@ describe('RoutineStore (P5-B1)', () => {
     expect(store.get(r.id)).toBeNull();
   });
 });
+
+describe('routines per bot (P12-S5)', () => {
+  it('each bot runs up to 50; another bot still has room; moving onto a full bot is refused', () => {
+    const other = bots.create({ name: 'Second', avatar: 'sky' }).id;
+    for (let i = 0; i < 50; i++) store.create({ name: `R${i}`, botId, prompt: 'x', schedule: daily9 });
+    expect(code(() => store.create({ name: 'one too many', botId, prompt: 'x', schedule: daily9 }))).toBe('ROUTINE_LIMIT');
+    const mine = store.create({ name: 'Theirs', botId: other, prompt: 'x', schedule: daily9 });
+    expect(code(() => store.update(mine.id, { botId }))).toBe('ROUTINE_LIMIT');
+    expect(store.get(mine.id)?.botId).toBe(other);
+    // A routine already on the full bot can still be edited.
+    const first = store.list()[0];
+    expect(first && store.update(first.id, { name: 'Renamed', botId })).toMatchObject({ name: 'Renamed' });
+    expect(store.list()).toHaveLength(51);
+  });
+});

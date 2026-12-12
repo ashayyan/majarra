@@ -250,7 +250,7 @@ export interface BridgeRequests {
   'routine.get': { routineId: string };
   /**
    * A new routine: exactly one of botId / roomId. Defaults: the computer's zone, enabled,
-   * catchUp 'run_once', threadMode 'same', no cap. ROUTINE_LIMIT at MAX_ROUTINES; NOT_FOUND for
+   * catchUp 'run_once', threadMode 'same', no cap. ROUTINE_LIMIT at MAX_ROUTINES_PER_TARGET on one bot or room; NOT_FOUND for
    * an unknown bot or room; SCHEDULE_OUT_OF_RANGE for a one-shot time already past.
    */
   'routine.create': { name: string; botId?: string; roomId?: string; prompt: string; schedule: RoutineSchedule } & RoutineOptions;
@@ -579,8 +579,9 @@ export interface JobView {
   updatedAt: string;
 }
 
-/** Mirrors packages/shared/src/routine.ts (P5-B1). */
-export const MAX_ROUTINES = 50;
+/** Mirrors packages/shared/src/routine.ts (P5-B1, P12-S5): per bot or room, and in all. */
+export const MAX_ROUTINES_PER_TARGET = 50;
+export const MAX_ROUTINES = 400;
 /** How many upcoming times parseSchedule and previewSchedule tell. */
 export const SCHEDULE_PREVIEW_RUNS = 3;
 export const ROUTINE_NAME_MAX = 60;

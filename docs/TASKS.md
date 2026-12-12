@@ -366,7 +366,7 @@ rules hold on every surface: paying, sending, deleting outside the project and p
 | P12-B13 | Backend | Bot marketplace [9]: export and import bot packs (role, skills, connectors list, no secrets), signed checked packs vs community; imported bots start at Ask every time | Unit: pack with a secret rejected; community pack cannot raise approval level | P12-B10, P8-B3 | review (skills join packs once the skill store, P8-B3, exists; no signing key ships yet, so every pack shows as community) |
 | P12-B14 | Backend | Job and industry templates [10, 11]: sales outbound, talent scout, paid media, expense manager, bug reproduction, chief of staff, support, finance and ops | Unit: each template validates and lists the apps it needs | P12-B13 | review |
 | P12-H1 | Backend | Bot to bot handoff [63, 67]: a bot passes a task to another bot with a structured brief; the receiver never gets more access than either bot | Integration: handoff visible in both threads; access is the lower of the two | P11-B11 | todo |
-| P12-H2 | Backend | Bots @-mention each other in rooms [64], with a loop limit per message | Unit: mention routes; a mention loop stops at the limit | P2-B2 | todo |
+| P12-H2 | Backend | Bots @-mention each other in rooms [64], with a loop limit per message | Unit: mention routes; a mention loop stops at the limit | P2-B2 | review |
 | P12-H3 | Backend | Ownership among bots [66]: a room task has one owner bot, shown in the room | Unit: one owner; reassign logged | P12-H2 | todo |
 | P12-H4 | Backend | Pipelines [68]: ordered bots (pull, draft, review) with each step's output shown before it reaches the person | Integration with FakeEngine: 3 steps in order, review can send back | P12-H1 | todo |
 | P12-H5 | Backend | Switch to turn off bot-to-bot messaging [70] (per account; per team with P12-T0) | Unit: off blocks handoff and mentions between bots | P12-H1 | todo |
@@ -393,7 +393,7 @@ rules hold on every surface: paying, sending, deleting outside the project and p
 | P12-S2 | Backend | Recording to a draft skill [40] in the P8-B3 format, kept only after approval and a replay | Integration: draft skill replays the fixture workflow | P12-S1, P8-B3 | todo |
 | P12-S3 | Backend | Skill from written instructions [41] | Unit: instructions become a skill draft with approval | P8-B3 | todo |
 | P12-S4 | Backend | Routines run a skill [43] | Integration: scheduled skill run | P5-B1, P8-B3 | todo |
-| P12-S5 | Backend | Up to 50 routines per bot [44] | Unit: per-bot cap | P5-B1 | todo |
+| P12-S5 | Backend | Up to 50 routines per bot [44] | Unit: per-bot cap | P5-B1 | review (50 per bot or room, 400 in all; moving a routine onto a full bot is refused) |
 | P12-S6 | Backend | Event triggers [45]: webhook endpoint (local, then cloud), Slack, GitHub, Teams, Linear, Sentry, PagerDuty, Gmail; trigger text is untrusted | Integration with stubbed events: routine starts, sends still ask | P12-S4, P6-B3 | todo |
 | P12-S7 | Backend | Follow along once, then save as a routine [46] | Integration: recorded job saved as a routine after approval | P12-S2 | todo |
 | P12-S8 | Backend | Mail a routine writes waits as a draft until Send [47] | Unit: no routine sends mail without the Send press | P6-B4 | todo |

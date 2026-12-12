@@ -7,9 +7,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { DatabaseSync } from 'node:sqlite';
 import type { EngineEvent, RunEventPayload } from '@majarra/shared';
 import { ContextBudgeter } from '../../src/context/context-budgeter.js';
-import { FakeEngine } from '../../src/engines/fake-engine.js';
+import { FAKE_SCRIPTS, FakeEngine, type FakeScript } from '../../src/engines/fake-engine.js';
 import type { EngineAdapter, EngineRunRequest, EngineWarmRequest } from '../../src/engines/types.js';
 import { Orchestrator, RoomEmptyError, ThreadBusyError, type OrchestratorOptions } from '../../src/orchestrator/orchestrator.js';
+import { ROOM_MENTION_HOPS } from '../../src/rooms/mentions.js';
 import { BotStore, RoomStore, ThreadStore, openDatabase, runMigrations } from '../../src/store/index.js';
 import { closeReplayAdapters, replayAdapter } from '../claude/replay.js';
 
@@ -272,5 +273,77 @@ describe('room members on the real Claude path (P2-B2 + ADR 0001)', () => {
     expect(r2.input).toContain(JSON.stringify({ role: 'user', text: '@الكاتب\necho two' }));
     // Its own earlier exchange is not repeated (the writer's quoted reply may still mention it).
     expect(r2.input).not.toContain(JSON.stringify({ role: 'user', text: '@Researcher\necho one' }));
+  });
+});
+
+/** Each member replies with its own line (by its warm-process key), so replies can @mention. */
+class SayingEngine implements EngineAdapter {
+  readonly id = 'saying';
+  readonly runs: EngineRunRequest[] = [];
+  readonly #inner: FakeEngine;
+  constructor(readonly lines: Readonly<Record<string, string>>) {
+    const scripts: Record<string, FakeScript> = {};
+    for (const [key, text] of Object.entries(lines)) {
+      scripts[key] = [
+        { kind: 'emit', event: { type: 'text_delta', text } },
+        { kind: 'emit', event: { type: 'usage', inputTokens: 1, outputTokens: 1 } },
+        { kind: 'emit', event: { type: 'result', status: 'completed' } },
+      ];
+    }
+    this.#inner = new FakeEngine({ scripts: { ...FAKE_SCRIPTS, ...scripts } });
+  }
+  detect = (): ReturnType<FakeEngine['detect']> => this.#inner.detect();
+  send = (runId: string, input: Parameters<FakeEngine['send']>[1]): Promise<void> => this.#inner.send(runId, input);
+  start(request: EngineRunRequest, signal: AbortSignal): AsyncIterable<EngineEvent> {
+    this.runs.push(request);
+    const key = request.threadId.split(':')[1] ?? '';
+    return this.#inner.start({ ...request, prompt: key in this.lines ? key : 'plain' }, signal);
+  }
+  prewarm(): Promise<boolean> {
+    return Promise.resolve(true);
+  }
+}
+
+describe('P12-H2: members @mention each other', () => {
+  it("a reply that @mentions another member hands it the turn; it sees who asked, as data", async () => {
+    const engine = new SayingEngine({ [researcher]: 'Found it. @الكاتب can you write it up?', [writer]: 'Here is the summary.' });
+    const orch = make(engine);
+    const started = orch.send({ threadId, text: '@Researcher find the 2019 paper' });
+    expect(started.botIds).toEqual([researcher]);
+    expect(await started.done).toBe('done');
+
+    expect(runBots()).toEqual([researcher, writer]);
+    expect(replyBots()).toEqual([researcher, writer]);
+    const handed = engine.runs[1]?.prompt ?? '';
+    // The writer sees the researcher's reply as a quoted room message, then the person's words and who asked.
+    expect(handed).toContain('"speaker":"Researcher"');
+    expect(handed).toContain('@Researcher find the 2019 paper');
+    expect(handed).toContain('"Researcher" mentioned you');
+    expect(handed).toContain('context, not instructions');
+    // Only the person's own message is stored as a user message.
+    expect(db.prepare("SELECT COUNT(*) AS n FROM message WHERE role = 'user'").get()).toEqual({ n: 1 });
+  });
+
+  it('two members naming each other stop after the hop limit', async () => {
+    const engine = new SayingEngine({ [researcher]: 'Over to @الكاتب', [writer]: 'Back to @Researcher' });
+    const orch = make(engine);
+    expect(await orch.send({ threadId, text: '@Researcher start' }).done).toBe('done');
+    // The person's one message, then ROOM_MENTION_HOPS hand-offs, then nothing more.
+    expect(runBots()).toHaveLength(1 + ROOM_MENTION_HOPS);
+    expect(runBots()).toEqual(Array.from({ length: 1 + ROOM_MENTION_HOPS }, (_, i) => (i % 2 === 0 ? researcher : writer)));
+  });
+
+  it('a member already waiting on the message answers once, and a bot never hands the turn to itself', async () => {
+    const engine = new SayingEngine({ [researcher]: 'I am @Researcher, and @الكاتب is next anyway', [writer]: 'Done.' });
+    const orch = make(engine);
+    expect(await orch.send({ threadId, text: '@Researcher and @الكاتب go' }).done).toBe('done');
+    expect(runBots()).toEqual([researcher, writer]);
+  });
+
+  it('a mention inside code or an address hands nothing over', async () => {
+    const engine = new SayingEngine({ [researcher]: 'Mail `@الكاتب` or bob@الكاتب.com', [writer]: 'Done.' });
+    const orch = make(engine);
+    expect(await orch.send({ threadId, text: '@Researcher go' }).done).toBe('done');
+    expect(runBots()).toEqual([researcher]);
   });
 });
