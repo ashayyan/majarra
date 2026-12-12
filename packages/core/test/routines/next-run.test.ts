@@ -282,6 +282,17 @@ describe('croner reads our cron expressions as our parser does (P5-B1)', () => {
     );
   });
 
+  it('finds the next run from a time that is not on a whole minute, when that run is on a clock jump', () => {
+    // Berlin, 28 March 2027: 02:00 CET jumps to 03:00 CEST at 01:00Z, which is when a daily 03:00 runs.
+    // A tick a millisecond past the hour used to leave the jump search stuck between two bounds.
+    expect(nextRunAfter(cron('0 3 * * *'), { after: Date.UTC(2027, 2, 27, 2, 0, 0, 1), anchor: 0, timezone: 'Europe/Berlin' })).toBe(
+      Date.UTC(2027, 2, 28, 1),
+    );
+    expect(nextRunAfter(cron('30 23 * * *'), { after: Date.UTC(2026, 2, 27, 12, 0, 0, 1), anchor: 0, timezone: 'America/Nuuk' })).toBe(
+      Date.UTC(2026, 2, 28, 1, 30),
+    );
+  });
+
   it('gives no next run, rather than throwing, for a zone the runtime does not know', () => {
     expect(nextRunAfter(cron('0 9 * * *'), { after: Date.UTC(2026, 0, 1), anchor: 0, timezone: 'Not/AZone' })).toBeNull();
   });

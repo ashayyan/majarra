@@ -137,11 +137,12 @@ function skippedAcrossMidnight(fields: CronFields, after: number, until: number,
     const to = Math.min(from + DAY, until);
     const toOffset = offsetMinutes(to, timezone);
     if (toOffset > fromOffset) {
-      // The jump is in (from, to]: find its first minute.
+      // The jump is in (from, to]: narrow it to within a minute. The midpoint is taken in
+      // milliseconds so it always falls strictly between the bounds, whatever `after` is.
       let lo = from;
       let hi = to;
       while (hi - lo > MINUTE) {
-        const mid = lo + Math.floor((hi - lo) / 2 / MINUTE) * MINUTE;
+        const mid = lo + Math.floor((hi - lo) / 2);
         if (offsetMinutes(mid, timezone) > fromOffset) hi = mid;
         else lo = mid;
       }
