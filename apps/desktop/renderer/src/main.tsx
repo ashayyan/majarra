@@ -80,6 +80,8 @@ async function resolveBridge(): Promise<{ bridge: MajarraBridge | null; galaxy?:
         ...(search.get('bots') === 'full' ? { bots: mock.FULL_SKY_BOTS } : {}),
         // P5-F2: ?welcome=meet|engine|team|message opens the first-run welcome at that step.
         ...(onboardingStep ? { onboarding: { done: false, step: onboardingStep } } : {}),
+        // P12-G1: ?offers=on shows two sample offers beside the notices.
+        ...(search.get('offers') === 'on' ? { offers: mock.sampleOffers() } : {}),
         // P5-F4: sample routines in the rail; ?routines=none starts with none.
         ...(search.get('routines') === 'none' ? {} : { routines: mock.SAMPLE_ROUTINES }),
         // ?engine=missing shows the connect card (Claude Code not installed).

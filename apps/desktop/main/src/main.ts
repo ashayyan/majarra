@@ -45,6 +45,7 @@ import {
   createScriptChecks,
   JobRunner,
   FollowUps,
+  Foresight,
   newPhoneTopic,
   sendPhonePush,
   SqliteCodexState,
@@ -92,6 +93,7 @@ import { createMemoryExportPicker } from './memory-import-dialog.js';
 import { createJobAlerter } from './job-alerts.js';
 import { createPhone, openPhoneSettings } from './phone.js';
 import { openFollowUpSeen, startFollowUps } from './follow-ups.js';
+import { calendarConnected, connectedOfferSources, openOfferSeen, startOffers } from './offers.js';
 import { loadApiPlugins } from './api-plugins.js';
 import { applyNetworkSettings, loadNetworkSettings, type NetworkSettings } from './network-rules.js';
 import { connectedMailWatch, mailConnected, openWaitQueues } from './wait-sources.js';
@@ -678,6 +680,34 @@ if (!app.requestSingleInstanceLock()) {
       locale: () => uiLocale(locale),
       toPhone: (alert) => phone.notice(alert),
     });
+    // P12-G1: every half hour, what is coming on the connected calendar and in Gmail is offered once.
+    // An offer never acts: taking it puts a draft in a new chat for the person to send.
+    const foresight = new Foresight({
+      seen: openOfferSeen(app.getPath('userData')),
+      sources: () =>
+        connectedOfferSources(connectorTools, () => {
+          const connections = signIns.list();
+          return { calendar: calendarConnected(connections), mail: mailConnected(connections) };
+        }),
+    });
+    void startOffers({
+      foresight,
+      notify: (alert, onClick) => {
+        if (!Notification.isSupported()) return;
+        const note = new Notification({ title: alert.title, body: alert.body });
+        if (!winActivation) {
+          shownAlerts.add(note);
+          note.on('click', () => {
+            shownAlerts.delete(note);
+            onClick();
+          });
+          note.on('close', () => shownAlerts.delete(note));
+        }
+        note.show();
+      },
+      focus: focusWindow,
+      locale: () => uiLocale(locale),
+    })();
     // P12-B1: the ask bar. A global hotkey (Ctrl+Alt+Space unless changed) opens a small bar over
     // the app in front; its text becomes a new chat's draft in this window, so nothing runs until
     // the person sends it there. Esc, a click elsewhere and the kill switch hide it.
@@ -833,6 +863,7 @@ if (!app.requestSingleInstanceLock()) {
             defaultDir: () => app.getPath('documents'),
           }),
           // P12-M2: memory from another assistant, through main's own open dialog.
+          offers: foresight,
           pickMemoryExport: createMemoryExportPicker({
             showOpenDialog: (options) => {
               const win = getMainWindow();

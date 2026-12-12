@@ -58,6 +58,8 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'memory.forget',
   'memory.importPick',
   'memory.importApply',
+  'offers.list',
+  'offers.close',
   'bot.list',
   'bot.get',
   'bot.create',
@@ -132,6 +134,16 @@ export const MEMORY_TEXT_MAX = 500;
 export const MEMORY_IMPORT_MAX = 300;
 
 /** Same shape as memoryFactSchema in @majarra/shared (P2-B3). */
+/** P12-G1: something coming that Majarra offers to take. The title is the person's own calendar or mail: data. */
+export const OFFER_SOURCES = ['calendar', 'mail'] as const;
+export interface OfferView {
+  key: string;
+  source: (typeof OFFER_SOURCES)[number];
+  title: string;
+  /** When it starts (ISO), or null for a mail. */
+  at: string | null;
+}
+
 export interface MemoryFact {
   id: string;
   scope: 'user' | 'bot';
@@ -252,6 +264,10 @@ export interface BridgeRequests {
   // P12-M2: main opens its own file dialog; nothing is kept until importApply.
   'memory.importPick': Record<string, never>;
   'memory.importApply': ({ scope: 'user' } | { scope: 'bot'; botId: string }) & { previewId: string; picks: number[] };
+  /** P12-G1: what is coming that Majarra offers to take. Resolves { offers: OfferView[] }. */
+  'offers.list': Record<string, never>;
+  /** Taken or set aside; never offered again. Resolves { closed }. */
+  'offers.close': { key: string; taken: boolean };
   /** Live bots, oldest first (P2-B1). Resolves { bots: BotSummary[] }, checked with listBots. */
   'bot.list': Record<string, never>;
   /** One live bot, or null. */

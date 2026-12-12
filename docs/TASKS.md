@@ -408,7 +408,7 @@ rules hold on every surface: paying, sending, deleting outside the project and p
 | P12-T1 | Backend | Team-shared skills [48] with review before they reach the team | Unit: skill reaches others only after approval | P12-T0, P8-B3 | todo |
 | P12-T2 | Backend | Team bots learn from several people [54]; a manager approves memory before the team gets it [55] | Unit: proposed team memory waits for a manager | P12-T0 | todo |
 | P12-T3 | Backend | Each person's permissions in shared spaces [104]: a bot answers a person only from what that person can open | Integration: a doc one member cannot open never reaches them | P12-T0 | todo |
-| P12-G1 | Backend | Notice what is coming and offer to take it [57, 59] from calendar, mail and deadlines; offers only, never acts | Integration with stubs: an offer card, no action without yes | P6-B3 | todo |
+| P12-G1 | Backend | Notice what is coming and offer to take it [57, 59] from calendar, mail and deadlines; offers only, never acts | Integration with stubs: an offer card, no action without yes | P6-B3 | review |
 | P12-G2 | Backend | Follow up on unfinished chats and jobs [58] | Unit: stale item raises one notice | P11-B2 | review (hourly: a job blocked for a day, or a chat whose last reply failed or hit a cap a day ago with nothing said since; one desktop notice and phone push per item, at most 5 a look, nothing older than a week) |
 | P12-G3 | Backend | Answer a decision from the phone [60] (ntfy action or mobile companion), same approval rules | Integration: answer resumes the job; spend still needs the card | P11-B2 | todo |
 | P12-G4 | Backend | Morning brief [61] at a set time from connected apps | Integration with stubs: brief posted once a day | P12-G1 | todo |
