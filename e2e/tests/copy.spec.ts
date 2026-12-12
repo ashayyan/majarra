@@ -60,7 +60,7 @@ test('the Copy button on the sign-in card copies the command and says so', async
   await expect(card.locator('code', { hasText: SIGN_IN_COMMAND }).first()).toBeVisible();
   await card.getByRole('button', { name: 'انسخ الأمر' }).click();
 
-  await expect(card.getByRole('status').filter({ hasText: 'نسخت الأمر.' })).toBeVisible();
+  await expect(card.getByRole('status').filter({ hasText: 'نسخنا الأمر.' })).toBeVisible();
   await expect.poll(readClipboard).toBe(SIGN_IN_COMMAND);
-  await expect(card.getByText('ما قدرنا ننسخ. حدّد الأمر وانسخه بنفسك.')).toHaveCount(0);
+  await expect(card.getByText('تعذّر النسخ. حدّد الأمر وانسخه بنفسك.')).toHaveCount(0);
 });
