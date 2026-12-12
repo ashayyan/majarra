@@ -367,6 +367,13 @@ Sources: [60] https://github.com/ryoppippi/ccusage · [61] https://github.com/rt
 
 ## R6. Cloud tier for bots (v2; design, prices not final)
 
+> **Reshaped 2026-12-12 (docs/WHY-MAJARRA.md).** OpenAI dots and Claude Duet now come free with the vendors' plans and
+> keep working while the laptop is off, so "bots keep running while your PC is off" is no longer a reason to pay.
+> The single-person Cloud (49 SAR) and Pro (99 SAR) tiers below are dropped. Free covers the desktop, any other
+> computer the person owns (P5-B6) and their own server (P10-B5). The paid product becomes **Majarra Teams**: shared
+> bots and skills, admin approvals, one audit trail, hosting in the Kingdom, SAR invoices with mada, priced per
+> seat after P10-Q1 and P10-Q2. The unit-cost and provider-terms notes below still apply to the hosted part.
+
 Goal: bots keep running while the user's PC is off (messaging gateways, schedules, webhook triggers, phone control,
 remote terminal backends, optional Composio cloud connectors from R1). Numbers below come from the pricing brief [75];
 the math is ours. Nothing here is published before P10-Q1 (load test) and P10-Q2 (PDPL review) pass.

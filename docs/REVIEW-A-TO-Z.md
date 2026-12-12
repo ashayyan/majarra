@@ -318,6 +318,9 @@ Waiting on the owner or an outside party:
 
 ## 5. Why people would pick Majarra
 
+See also docs/WHY-MAJARRA.md (2026-12-12): the honest answer to "why Majarra when my ChatGPT or Claude plan already
+includes an always-on agent (OpenAI dots, Claude Duet)?", and the reshaped paid plan.
+
 | | Majarra | Grok Bot | OpenBot (openbot.run) | dusk bot (dusk.bot) | OpenClaw | Hermes Agent |
 |---|---|---|---|---|---|---|
 | Price | Free on your PC | $120 to $300 a month | Free for personal use; work licence and Teams priced on request | Free personal; Plus $20, Pro $50 a month; team licence $30 a month for 2 seats | Free | Free; optional paid portal |
