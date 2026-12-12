@@ -159,6 +159,7 @@ import type { BotToBotSettings } from './bot-to-bot.js';
 import type { NotificationSettingsStore } from './notification-settings.js';
 import type { UpdateChecker } from './updates.js';
 import type { LearnService } from './learning.js';
+import type { WorktreeService } from './worktrees.js';
 import type { BotSessions } from './bot-sessions.js';
 import type { SlackForIpc } from './slack.js';
 import type { ApiProvidersForIpc } from './api-providers.js';
@@ -252,6 +253,8 @@ export interface HandlerContext {
   updates?: Pick<UpdateChecker, 'status' | 'setCheck' | 'checkNow' | 'openPage'>;
   /** P8-B2: the learning loop's proposals and switch. Without it, learn.* answer NOT_IMPLEMENTED. */
   learn?: LearnService;
+  /** P7-B4: a chat's own git worktree and its diff. Without it, worktree.* answer NOT_IMPLEMENTED. */
+  worktrees?: WorktreeService;
   /** Sign-ins the bots' browser keeps (P12-M1). Without it, botSessions.* answer NOT_IMPLEMENTED. */
   botSessions?: BotSessions;
   /**
@@ -1903,6 +1906,28 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
         'learn.discard': notYet('learn.discard'),
         'learn.setReview': notYet('learn.setReview'),
       };
+  // P7-B4: apply and discard reach here only with confirm: true, the person's second press.
+  const worktreesOf = ctx.worktrees;
+  const worktrees: Pick<
+    IpcHandlers,
+    'worktree.get' | 'worktree.create' | 'worktree.diff' | 'worktree.commit' | 'worktree.apply' | 'worktree.discard'
+  > = worktreesOf
+    ? {
+        'worktree.get': async ({ threadId }) => worktreesOf.get(threadId),
+        'worktree.create': async ({ threadId }) => worktreesOf.create(threadId),
+        'worktree.diff': async ({ threadId, runId }) => worktreesOf.diff(threadId, runId),
+        'worktree.commit': async ({ threadId, message }) => worktreesOf.commit(threadId, message),
+        'worktree.apply': async ({ threadId }) => worktreesOf.apply(threadId),
+        'worktree.discard': async ({ threadId }) => worktreesOf.discard(threadId),
+      }
+    : {
+        'worktree.get': notYet('worktree.get'),
+        'worktree.create': notYet('worktree.create'),
+        'worktree.diff': notYet('worktree.diff'),
+        'worktree.commit': notYet('worktree.commit'),
+        'worktree.apply': notYet('worktree.apply'),
+        'worktree.discard': notYet('worktree.discard'),
+      };
   const botSessionsCtx = ctx.botSessions;
   const listBotSessions: IpcHandlers['botSessions.list'] = botSessionsCtx ? async () => botSessionsCtx.list() : notYet('botSessions.list');
   const signOutBotSession: IpcHandlers['botSessions.signOut'] = botSessionsCtx
@@ -2136,6 +2161,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       'settings.setBackground': setBackground,
       ...updates,
       ...learn,
+      ...worktrees,
       'thread.queue.add': notYet('thread.queue.add'),
       'thread.queue.list': notYet('thread.queue.list'),
       'thread.queue.remove': notYet('thread.queue.remove'),
@@ -2315,6 +2341,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     ...updates,
     ...learn,
     ...queue,
+    ...worktrees,
     'botSessions.list': listBotSessions,
     'botSessions.signOut': signOutBotSession,
     'botSessions.signOutAll': signOutAllBotSessions,

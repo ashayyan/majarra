@@ -324,6 +324,8 @@ export function App({
   const openPipeline = bridge ? () => setView('pipeline') : undefined;
   // P12-O3b: what the bots delivered, to review before keeping; from the palette.
   const openDocuments = bridge ? () => setView('documents') : undefined;
+  // P7-F1: each request opens the open chat's git copy panel (a saved chat outside a room only).
+  const [codeRequest, setCodeRequest] = useState(0);
   const openMeetings = bridge ? () => setView('meetings') : undefined;
   // Back from the usage screen or logbook: the cursor goes to the message box once the chat shows again.
   const [usageClosed, setUsageClosed] = useState(0);
@@ -603,6 +605,7 @@ export function App({
             room={openRoom}
             speakers={speakers}
             initialDraft={chat.draft}
+            codeRequest={codeRequest}
             home={
               atHome
                 ? {
@@ -683,6 +686,7 @@ export function App({
             ...(openSettings ? { openSettings } : {}),
             ...(openPipeline && liveBots ? { openPipeline } : {}),
             ...(openDocuments ? { openDocuments } : {}),
+            ...(bridge && view === 'chat' && chat.threadId && !openRoom ? { openCode: () => setCodeRequest((n) => n + 1) } : {}),
             ...(openMeetings ? { openMeetings } : {}),
             ...(bridge ? { showWelcome: onboarding.reopen } : {}),
             ...(liveBots ? { bots: { list: liveBots, newBot: () => openEditor(null), edit: openEditor, chat: chatWithBot } } : {}),

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MIGRATIONS, migrateDown, openDatabase, runMigrations } from '../../src/store/index.js';
-import { SCHEMA_V43 } from '../../src/store/schema-v43.js';
+import { SCHEMA_V44 } from '../../src/store/schema-v44.js';
 
 /** P8-B1: pinned memory, outside marks, memory-tool proposals and the session search index. */
 type Db = ReturnType<typeof openDatabase>;
@@ -12,8 +12,8 @@ const columns = (db: Db, table: string): string[] =>
 
 describe('migration: memory split (P8-B1)', () => {
   it('is registered as memory-split', () => {
-    expect(MIGRATIONS).toContain(SCHEMA_V43);
-    expect(SCHEMA_V43.name).toBe('memory-split');
+    expect(MIGRATIONS).toContain(SCHEMA_V44);
+    expect(SCHEMA_V44.name).toBe('memory-split');
   });
 
   it('adds pinned and outside to memory and the memory-tool columns to learn_proposal', () => {
@@ -29,7 +29,7 @@ describe('migration: memory split (P8-B1)', () => {
 
   it('pins existing facts newest first while they fit under the caps', () => {
     const db = openDatabase(':memory:');
-    runMigrations(db, upTo(42));
+    runMigrations(db, upTo(43));
     db.prepare("INSERT INTO bot (id, name, avatar, engine, created_at, updated_at) VALUES ('b1', 'B', 'a', 'claude', ?, ?)").run(at, at);
     const insert = db.prepare('INSERT INTO memory (id, scope, bot_id, text, search_text, source, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)');
     // 4 user facts of 450 chars: 3 fit under 1,500, the oldest does not.
@@ -57,11 +57,11 @@ describe('migration: memory split (P8-B1)', () => {
   it('rolls back cleanly', () => {
     const db = openDatabase(':memory:');
     runMigrations(db);
-    migrateDown(db, 42);
+    migrateDown(db, 43);
     expect(columns(db, 'memory')).not.toContain('pinned');
     expect(columns(db, 'learn_proposal')).not.toContain('action');
     expect(db.prepare("SELECT name FROM sqlite_master WHERE name LIKE 'message_fts%'").all()).toEqual([]);
-    expect(runMigrations(db)).toEqual([43]);
+    expect(runMigrations(db)).toEqual([44]);
     db.close();
   });
 });

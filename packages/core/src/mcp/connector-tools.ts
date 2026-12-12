@@ -191,6 +191,32 @@ export class ConnectorTools {
     return { hints: target.tool.hints, trusted: this.#options.trustsHints?.(target.serverUrl) ?? false };
   }
 
+  /**
+   * P11-B7: a raw caller for the first connected app whose address `match` accepts, for Majarra's
+   * own tools that need an app's result as it came (pictures included) rather than the text a bot
+   * reads. Null when no such app is connected. A refused token marks the connection for a new
+   * sign-in, as a bot's call does; the error is passed on.
+   */
+  callerFor(match: (serverUrl: string) => boolean): {
+    callTool(name: string, args?: Readonly<Record<string, unknown>>, options?: { signal?: AbortSignal; timeoutMs?: number; keepMediaBytes?: number }): Promise<McpToolResult>;
+  } | null {
+    const connection = this.#connected().find((c) => match(c.serverUrl));
+    if (!connection) return null;
+    return {
+      callTool: async (name, args, options) => {
+        try {
+          const client = await this.#client(connection);
+          return await client.callTool(name, args ?? {}, { timeoutMs: this.#options.callTimeoutMs ?? CALL_TIMEOUT_MS, ...options });
+        } catch (error) {
+          const code = error instanceof McpError ? error.code : 'UNKNOWN';
+          this.#failed(connection.id, code);
+          this.#options.onProblem?.({ kind: code === 'AUTH_REQUIRED' ? 'needs_sign_in' : 'call_failed', connectionId: connection.id, code });
+          throw error;
+        }
+      },
+    };
+  }
+
   /** A connection was removed or signed in again: drop its client and tools. */
   forget(connectionId: string): void {
     void this.#drop(connectionId);

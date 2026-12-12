@@ -1,7 +1,7 @@
 /**
  * P8-B1: `session_search`, the bots' search over earlier chats (ROADMAP R3, Hermes' FTS5 session
  * search: no model, a few milliseconds). Messages are indexed lazily into `message_fts` (migration
- * 43) over the same folded text as memory, from a watermark on, so a reply is indexed once it is
+ * 44) over the same folded text as memory, from a watermark on, so a reply is indexed once it is
  * finished; a deleted chat leaves the index by trigger.
  *
  * What a bot may find: only its own chats (a chat with no bot finds plain chats), never the chat

@@ -115,6 +115,22 @@ const appsHelp = (apps: readonly string[]): string[] => {
   ];
 };
 
+/**
+ * P11-B7: with Figma or Canva connected, a step that uses a design brings it into the workspace with
+ * Majarra's design tools, so the job checks a file instead of the bot's word.
+ */
+const designHelp = (apps: readonly string[]): string[] => {
+  const keys = new Set(apps.map(appKey));
+  const tools = [
+    ...(keys.has('figma') ? ['design__save_figma_frame (a picture of a frame) and design__save_figma_variables (its colours, type and spacing)'] : []),
+    ...(keys.has('canva') ? ['design__save_canva_design (an export of a Canva design)'] : []),
+  ];
+  if (tools.length === 0) return [];
+  return [
+    `When a step uses a design from the person's design app, that step saves it into the workspace with ${tools.join(' or ')}, and its evidence is {"kind": "file", "path": "design/<name>.<type>"} with the name you will give the tool. Later steps build from that file.`,
+  ];
+};
+
 const BLOCKED_HELP = `If you cannot go on without the person (a sign-in, a payment, a human check, or a decision only they can make), do everything you can first, then end with:
 \`\`\`majarra-blocked
 {"kind": "login" | "payment" | "captcha" | "decision", "question": "one short question", "prepared": "what you already got ready"}
@@ -169,6 +185,7 @@ export function planPrompt(
     ...waitHelp(options.mail === true, options.queues ?? []),
     SITE_HELP,
     ...appsHelp(options.apps ?? []),
+    ...designHelp(options.apps ?? []),
     'Reply with the plan only, ending with the block below. If you cannot plan without the person, use the majarra-blocked block instead.',
     '```majarra-plan',
     '[{"title": "…", "evidence": {…}, "needs": ["app"], "pays": false}]',

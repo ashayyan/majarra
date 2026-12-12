@@ -33,7 +33,7 @@ describe('migration: memory store (P2-B3)', () => {
       'source_run_id',
       'superseded_by',
       'created_at',
-      // P8-B1 (migration 43).
+      // P8-B1 (migration 44).
       'pinned',
       'outside',
     ]);
