@@ -46,7 +46,7 @@ const day = {
 
 describe('usage.* channels (P1-B5)', () => {
   it('are allowlisted', () => {
-    expect([...USAGE_CHANNELS].sort()).toEqual(['usage.daily', 'usage.runs', 'usage.today']);
+    expect([...USAGE_CHANNELS].sort()).toEqual(['usage.bots', 'usage.daily', 'usage.runs', 'usage.today', 'usage.week']);
     for (const c of USAGE_CHANNELS) expect(IPC_CHANNEL_NAMES).toContain(c);
   });
 

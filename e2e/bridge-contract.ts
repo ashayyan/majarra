@@ -60,6 +60,8 @@ export const EXPECTED_CHANNELS: readonly string[] = [
   'usage.today',
   'usage.runs',
   'usage.daily',
+  'usage.bots',
+  'usage.week',
   'memory.list',
   'memory.add',
   'memory.update',

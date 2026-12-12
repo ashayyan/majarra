@@ -54,6 +54,8 @@ describe('usage.* handlers', () => {
     await expect(handlers['usage.today']({})).rejects.toBeInstanceOf(NotImplementedError);
     await expect(handlers['usage.runs']({ threadId: THREAD_ID })).rejects.toBeInstanceOf(NotImplementedError);
     await expect(handlers['usage.daily']({ days: 7 })).rejects.toBeInstanceOf(NotImplementedError);
+    await expect(handlers['usage.bots']({ days: 7 })).rejects.toBeInstanceOf(NotImplementedError);
+    await expect(handlers['usage.week']({})).rejects.toBeInstanceOf(NotImplementedError);
   });
 
   it("answer today's totals, the thread's runs and a day series from the ledger", async () => {
@@ -75,6 +77,43 @@ describe('usage.* handlers', () => {
     const { days } = await handlers['usage.daily']({ days: 7 });
     expect(days).toHaveLength(7);
     expect(days.at(-1)).toMatchObject({ tokens: 30, costUsd: 0.1, runs: 1, costEstimated: false, uncostedRuns: 0 });
+  });
+
+  it('answer per-bot totals and the weekly meter from the same ledger (P12-O4)', async () => {
+    addResult();
+    ledger.runChanged('r1');
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', usage: ledger });
+    const { bots } = await handlers['usage.bots']({ days: 7 });
+    expect(bots).toEqual([
+      {
+        botId: null,
+        runs: 1,
+        tokens: 30,
+        inputTokens: 10,
+        outputTokens: 20,
+        cacheReadTokens: 0,
+        cacheWriteTokens: 0,
+        costUsd: 0.1,
+        backgroundCostUsd: 0,
+        costEstimated: false,
+        uncostedRuns: 0,
+      },
+    ]);
+    await expect(handlers['usage.week']({})).resolves.toMatchObject({ costUsd: 0.1, tokens: 30, runs: 1, previousCostUsd: 0, capUsd: null });
+  });
+
+  it('drop a bot row off the schema and pass no extra fields (P12-O4)', async () => {
+    const row = { botId: 'b1', runs: 1, tokens: 3, inputTokens: 3, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: 0.1, backgroundCostUsd: 0, costEstimated: false, uncostedRuns: 0 };
+    const leaky = {
+      today: () => TODAY,
+      runs: () => [],
+      daily: () => [],
+      bots: () => [{ ...row, name: 'secret name' }, { ...row, tokens: -1 }],
+      week: () => ({ from: '2026-12-06', to: '2026-12-12', costUsd: 0, tokens: 0, runs: 0, costEstimated: false, uncostedRuns: 0, previousCostUsd: 0, previousTokens: 0, capUsd: null, note: 'x' }),
+    };
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', usage: leaky as unknown as UsageLedger });
+    await expect(handlers['usage.bots']({ days: 7 })).resolves.toEqual({ bots: [row] });
+    await expect(handlers['usage.week']({})).resolves.not.toHaveProperty('note');
   });
 
   it('pass on only the schema fields, whatever the ledger returns', async () => {

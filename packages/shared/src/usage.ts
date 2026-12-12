@@ -44,7 +44,16 @@ export const usageRequestSchemas = {
   'usage.runs': z.strictObject({ threadId: z.uuid() }),
   // The last `days` local days, today included, oldest first.
   'usage.daily': z.strictObject({ days: z.number().int().min(1).max(USAGE_DAILY_MAX_DAYS) }),
+  // P12-O4: totals per bot over the last `days` local days, today included.
+  'usage.bots': z.strictObject({ days: z.number().int().min(1).max(USAGE_DAILY_MAX_DAYS) }),
+  // P12-O4: the weekly meter, this week (today and the 6 days before) against the week before.
+  'usage.week': z.strictObject({}),
 } as const;
+
+/** Most bots one usage.bots answer lists. */
+export const USAGE_BOTS_MAX = 500;
+/** Days in the weekly meter's week. */
+export const USAGE_WEEK_DAYS = 7;
 
 export const usageTodaySchema = z.strictObject({
   /** All tokens the models read and wrote today: input, output, cache read and cache write. */
@@ -109,10 +118,48 @@ export const usageDaySchema = z.strictObject({
   uncostedRuns: tokens.optional(),
 });
 
+/**
+ * P12-O4: one bot's totals over a period, straight from the ledger's rollup, so the rows add up to
+ * usage.daily over the same days. botId null is everything no bot ran: plain chats and loose
+ * background rows.
+ */
+export const usageBotSchema = z.strictObject({
+  botId: z.string().min(1).max(MAX_ID).nullable(),
+  runs: tokens,
+  tokens,
+  inputTokens: tokens,
+  outputTokens: tokens,
+  cacheReadTokens: tokens,
+  cacheWriteTokens: tokens,
+  costUsd: usd,
+  backgroundCostUsd: usd,
+  costEstimated: z.boolean(),
+  uncostedRuns: tokens,
+});
+
+/** P12-O4: the weekly meter. */
+export const usageWeekSchema = z.strictObject({
+  /** First local day of this week, YYYY-MM-DD; the week ends today. */
+  from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  costUsd: usd,
+  tokens,
+  runs: tokens,
+  costEstimated: z.boolean(),
+  uncostedRuns: tokens,
+  /** The 7 days before, for the comparison. */
+  previousCostUsd: usd,
+  previousTokens: tokens,
+  /** Seven times the daily cap, as a guide; null while no daily cap is set. */
+  capUsd: usd.nullable(),
+});
+
 export const usageResponseSchemas = {
   'usage.today': usageTodaySchema,
   'usage.runs': z.strictObject({ runs: z.array(usageRunSchema) }),
   'usage.daily': z.strictObject({ days: z.array(usageDaySchema).max(USAGE_DAILY_MAX_DAYS) }),
+  'usage.bots': z.strictObject({ bots: z.array(usageBotSchema).max(USAGE_BOTS_MAX) }),
+  'usage.week': usageWeekSchema,
 } as const;
 
 export type UsageChannel = keyof typeof usageRequestSchemas;
@@ -127,6 +174,10 @@ export type EnginePlanUnits = z.output<typeof enginePlanUnits>;
 export type UsageTodayResponse = z.output<(typeof usageResponseSchemas)['usage.today']>;
 export type UsageRunsResponse = z.output<(typeof usageResponseSchemas)['usage.runs']>;
 export type UsageDailyResponse = z.output<(typeof usageResponseSchemas)['usage.daily']>;
+export type UsageBot = z.output<typeof usageBotSchema>;
+export type UsageWeek = z.output<typeof usageWeekSchema>;
+export type UsageBotsResponse = z.output<(typeof usageResponseSchemas)['usage.bots']>;
+export type UsageWeekResponse = z.output<(typeof usageResponseSchemas)['usage.week']>;
 
 /** Payload of the `usage.updated` push channel: today's totals after a rollup, as usage.today answers. */
 export type UsageUpdatedPayload = UsageToday;

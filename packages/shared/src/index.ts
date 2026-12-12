@@ -141,19 +141,25 @@ export {
 
 export {
   USAGE_CHANNELS,
+  USAGE_BOTS_MAX,
   USAGE_DAILY_MAX_DAYS,
   USAGE_RECONCILIATIONS,
+  USAGE_WEEK_DAYS,
   parseUsageUpdatedPayload,
   COST_STATUSES,
   PLAN_UNIT_ROWS_MAX,
+  usageBotSchema,
   usageDaySchema,
   usageRequestSchemas,
   usageResponseSchemas,
   usageRunSchema,
   usageTodaySchema,
+  usageWeekSchema,
   type CostStatus,
   type EnginePlanUnits,
   type PlanUnitAmount,
+  type UsageBot,
+  type UsageBotsResponse,
   type UsageChannel,
   type UsageDailyResponse,
   type UsageDay,
@@ -164,6 +170,8 @@ export {
   type UsageTodayResponse,
   type UsageUpdatedParseResult,
   type UsageUpdatedPayload,
+  type UsageWeek,
+  type UsageWeekResponse,
 } from './usage.js';
 
 export {

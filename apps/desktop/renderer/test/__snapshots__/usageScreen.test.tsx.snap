@@ -1940,6 +1940,22 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
         </table>
       </details>
     </figure>
+    <section
+      aria-labelledby="x"
+      class="usage-bots"
+    >
+      <h3
+        class="usage-h3"
+        id="x"
+      >
+        Spend by bot, last 14 days
+      </h3>
+      <p
+        class="sand small"
+      >
+        Counting the runs…
+      </p>
+    </section>
     <div
       class="usage-runs"
     >
@@ -4314,6 +4330,148 @@ exports[`UsageScreen > matches the snapshot (light) 1`] = `
         </table>
       </details>
     </figure>
+    <section
+      aria-labelledby="x"
+      class="usage-bots"
+    >
+      <h3
+        class="usage-h3"
+        id="x"
+      >
+        Spend by bot, last 14 days
+      </h3>
+      <div
+        aria-labelledby="x"
+        class="usage-week"
+        data-change="up"
+        role="group"
+      >
+        <span
+          class="usage-stat-label"
+          id="x"
+        >
+          This week
+        </span>
+        <p
+          class="usage-week-range sand small"
+        >
+          Sat 5 Dec to Fri 11 Dec
+        </p>
+        <div
+          class="usage-week-figures"
+        >
+          <data
+            class="num-pixel num-pixel--secondary"
+            dir="ltr"
+            value="0.72277425"
+          >
+            ≈$0.72
+          </data>
+          <span
+            class="sand small"
+          >
+            581.9K tokens over 24 runs
+          </span>
+        </div>
+        <p
+          class="usage-week-compare small"
+        >
+          158% more than the week before ($0.28).
+        </p>
+        <p
+          class="sand small"
+        >
+          Set a daily cap to see this week against it.
+        </p>
+      </div>
+      <div
+        aria-label="Spend by bot table"
+        class="usage-table-wrap"
+        role="region"
+        tabindex="0"
+      >
+        <table
+          class="usage-table usage-table--bots"
+        >
+          <thead>
+            <tr>
+              <th
+                scope="col"
+              >
+                Bot
+              </th>
+              <th
+                class="num"
+                scope="col"
+              >
+                Runs
+              </th>
+              <th
+                class="num"
+                scope="col"
+              >
+                Tokens
+              </th>
+              <th
+                class="num"
+                scope="col"
+              >
+                Cost
+              </th>
+              <th
+                scope="col"
+              >
+                Share
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              data-bot="none"
+            >
+              <th
+                scope="row"
+              >
+                <bdi>
+                  Chats without a bot
+                </bdi>
+              </th>
+              <td
+                class="num"
+                dir="ltr"
+              >
+                34
+              </td>
+              <td
+                class="num"
+                dir="ltr"
+              >
+                864,649
+              </td>
+              <td
+                class="num"
+                dir="ltr"
+              >
+                ≈$1.00
+              </td>
+              <td>
+                <span
+                  aria-hidden="true"
+                  class="usage-bots-share"
+                  style="--share: 100%;"
+                />
+                <span
+                  class="usage-bots-share-text"
+                  dir="ltr"
+                >
+                  100%
+                </span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
     <div
       class="usage-runs"
     >

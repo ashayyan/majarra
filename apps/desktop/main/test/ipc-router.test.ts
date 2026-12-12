@@ -67,6 +67,19 @@ function makeHandlers(): IpcHandlers {
     'usage.today': vi.fn(async () => ({ tokens: 0, costUsd: 0, backgroundCostUsd: 0, capUsd: null })),
     'usage.runs': vi.fn(async () => ({ runs: [] })),
     'usage.daily': vi.fn(async () => ({ days: [] })),
+    'usage.bots': vi.fn(async () => ({ bots: [] })),
+    'usage.week': vi.fn(async () => ({
+      from: '2026-12-06',
+      to: '2026-12-12',
+      costUsd: 0,
+      tokens: 0,
+      runs: 0,
+      costEstimated: false,
+      uncostedRuns: 0,
+      previousCostUsd: 0,
+      previousTokens: 0,
+      capUsd: null,
+    })),
     'memory.list': vi.fn(async () => ({ facts: [] })),
     'memory.add': vi.fn(async () => {
       throw new Error('unused');

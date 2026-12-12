@@ -3,7 +3,7 @@
  * threads, and the days rolled up from those same runs, so the bars, the table and the header
  * agree the way the real ledger does. Only mockBridge imports this (dev page and tests).
  */
-import type { UsageDayView, UsageRun } from './api';
+import type { UsageBotView, UsageDayView, UsageRun, UsageWeekView } from './api';
 import { localDay } from './format';
 
 export interface SampleUsage {
@@ -11,6 +11,10 @@ export interface SampleUsage {
   runs: Readonly<Record<string, readonly UsageRun[]>>;
   /** usage.daily for `count` days ending today, oldest first. */
   daily: (count: number) => UsageDayView[];
+  /** P12-O4: usage.bots over the same runs, most spent first. */
+  bots?: (count: number) => UsageBotView[];
+  /** P12-O4: usage.week over the same runs; no cap. */
+  week?: () => UsageWeekView;
 }
 
 /** Runs per day, oldest (13 days ago) to today. Two quiet days on the weekend. */
@@ -32,7 +36,11 @@ const between = (r: () => number, lo: number, hi: number) => Math.round(lo + r()
 const costOf = (input: number, output: number, read: number, write: number) =>
   Math.round(((input * 3 + output * 15 + read * 0.3 + write * 3.75) / 1e6) * 1e6) / 1e6;
 
-export function sampleUsage(threadIds: readonly string[], now: Date = new Date()): SampleUsage {
+/**
+ * `botIds`: bots the sample's runs are spread over (P12-O4), with every fourth run a plain chat.
+ * Default none, so every run is a plain chat as before.
+ */
+export function sampleUsage(threadIds: readonly string[], now: Date = new Date(), botIds: readonly string[] = []): SampleUsage {
   const r = random(7);
   const byThread: Record<string, UsageRun[]> = {};
   const all: UsageRun[] = [];
@@ -62,7 +70,7 @@ export function sampleUsage(threadIds: readonly string[], now: Date = new Date()
         engine: 'claude',
         model: background ? 'claude-haiku-4-5' : cancelled ? null : (MODELS[n % MODELS.length] ?? null),
         purpose: background ? 'background' : 'foreground',
-        botId: null,
+        botId: botIds.length === 0 || n % 4 === 0 ? null : (botIds[n % botIds.length] ?? null),
         inputTokens: input,
         outputTokens: output,
         cacheReadTokens: read,
@@ -107,5 +115,55 @@ export function sampleUsage(threadIds: readonly string[], now: Date = new Date()
       };
     });
 
-  return { runs: byThread, daily };
+  const nanoSum = (xs: readonly UsageRun[], pick: (x: UsageRun) => number) =>
+    Math.round(xs.reduce((s, x) => s + Math.round(pick(x) * 1e9), 0)) / 1e9;
+  const inDays = (count: number, endBack = 0) => {
+    const days = new Set(
+      Array.from({ length: count }, (_, i) =>
+        localDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() - endBack - i, 12).toISOString()),
+      ),
+    );
+    return all.filter((x) => days.has(localDay(x.startedAt)));
+  };
+
+  const bots = (count: number): UsageBotView[] => {
+    const groups = new Map<string, UsageRun[]>();
+    for (const x of inDays(count)) groups.set(x.botId ?? '', [...(groups.get(x.botId ?? '') ?? []), x]);
+    return [...groups.entries()]
+      .map(([id, xs]) => ({
+        botId: id === '' ? null : id,
+        runs: xs.length,
+        tokens: xs.reduce((s, x) => s + x.tokens, 0),
+        inputTokens: xs.reduce((s, x) => s + x.inputTokens, 0),
+        outputTokens: xs.reduce((s, x) => s + x.outputTokens, 0),
+        cacheReadTokens: xs.reduce((s, x) => s + x.cacheReadTokens, 0),
+        cacheWriteTokens: xs.reduce((s, x) => s + x.cacheWriteTokens, 0),
+        costUsd: nanoSum(xs, (x) => x.costUsd ?? 0),
+        backgroundCostUsd: nanoSum(xs, (x) => (x.purpose === 'background' ? (x.costUsd ?? 0) : 0)),
+        costEstimated: xs.some((x) => x.costStatus === 'estimated'),
+        uncostedRuns: xs.filter((x) => x.costStatus === 'unknown').length,
+      }))
+      .sort((a, b) => b.costUsd - a.costUsd || b.tokens - a.tokens);
+  };
+
+  const week = (): UsageWeekView => {
+    const current = inDays(7);
+    const previous = inDays(7, 7);
+    const day = (back: number) =>
+      localDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() - back, 12).toISOString()) ?? '';
+    return {
+      from: day(6),
+      to: day(0),
+      costUsd: nanoSum(current, (x) => x.costUsd ?? 0),
+      tokens: current.reduce((s, x) => s + x.tokens, 0),
+      runs: current.length,
+      costEstimated: current.some((x) => x.costStatus === 'estimated'),
+      uncostedRuns: current.filter((x) => x.costStatus === 'unknown').length,
+      previousCostUsd: nanoSum(previous, (x) => x.costUsd ?? 0),
+      previousTokens: previous.reduce((s, x) => s + x.tokens, 0),
+      capUsd: null,
+    };
+  };
+
+  return { runs: byThread, daily, bots, week };
 }

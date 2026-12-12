@@ -65,7 +65,8 @@ async function resolveBridge(): Promise<{ bridge: MajarraBridge | null; galaxy?:
       bridge: mock.createMockBridge({
         threads,
         // ?usage=empty: no runs counted yet (the usage screen's empty state).
-        ...(emptyUsage ? {} : { usage: sampleUsage(threads.map((t) => t.id)) }),
+        // P12-O4: the sample's runs are spread over the sample bots, so the per-bot table has rows.
+        ...(emptyUsage ? {} : { usage: sampleUsage(threads.map((t) => t.id), new Date(), mock.SAMPLE_BOTS.map((b) => b.id)) }),
         // P4-F1: a sample logbook; ?log=empty starts with none (the logbook's empty state).
         ...(search.get('log') === 'empty' || search.get('galaxy') === 'empty' ? {} : { audit: sampleAudit() }),
         locale: search.get('lang') === 'en' ? 'en' : 'ar',

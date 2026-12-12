@@ -189,3 +189,32 @@ export function runSpeed(run: Pick<UsageRunView, 'startedAt' | 'endedAt' | 'stat
   const ms = Date.parse(run.endedAt) - Date.parse(run.startedAt);
   return Number.isFinite(ms) && ms >= 1000 ? run.outputTokens / (ms / 1000) : null;
 }
+
+/** P12-O4: how this week's spend compares with the week before. */
+export type WeekChange =
+  | { kind: 'first' }
+  | { kind: 'same' }
+  | { kind: 'up'; percent: number }
+  | { kind: 'down'; percent: number };
+
+/** Within 5% either way reads as the same; nothing the week before has no percent at all. */
+export function weekChange(costUsd: number, previousCostUsd: number): WeekChange {
+  if (!(previousCostUsd > 0)) return { kind: 'first' };
+  const ratio = (costUsd - previousCostUsd) / previousCostUsd;
+  if (Math.abs(ratio) < 0.05) return { kind: 'same' };
+  const percent = Math.round(Math.abs(ratio) * 100);
+  return ratio > 0 ? { kind: 'up', percent } : { kind: 'down', percent };
+}
+
+/**
+ * P12-O4: each bot's share of the period, in whole percent: of the cost when anything cost money,
+ * else of the tokens. The shares are for the bars only, so they need not add up to exactly 100.
+ */
+export function botShares(rows: readonly { costUsd: number; tokens: number }[]): number[] {
+  const cost = rows.reduce((s, r) => s + r.costUsd, 0);
+  const tokens = rows.reduce((s, r) => s + r.tokens, 0);
+  return rows.map((r) => {
+    const share = cost > 0 ? r.costUsd / cost : tokens > 0 ? r.tokens / tokens : 0;
+    return Math.round(share * 100);
+  });
+}

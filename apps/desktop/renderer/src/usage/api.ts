@@ -67,6 +67,45 @@ export interface UsageDayView {
   uncostedRuns: number;
 }
 
+/** P12-O4: one bot's totals over a period (usage.bots). botId null: plain chats and loose background work. */
+export interface UsageBotView {
+  botId: string | null;
+  runs: number;
+  tokens: number;
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+  costUsd: number;
+  backgroundCostUsd: number;
+  costEstimated: boolean;
+  uncostedRuns: number;
+}
+
+/** A bot row with its name, as the screen shows it. User data: shown as is. */
+export interface UsageBotRowView extends UsageBotView {
+  /** Null for plain chats, or for a bot that was deleted since. */
+  botName: string | null;
+}
+
+/** P12-O4: the weekly meter (usage.week). */
+export interface UsageWeekView {
+  from: string;
+  to: string;
+  costUsd: number;
+  tokens: number;
+  runs: number;
+  costEstimated: boolean;
+  uncostedRuns: number;
+  previousCostUsd: number;
+  previousTokens: number;
+  /** Seven times the daily cap, a guide; null with no daily cap. */
+  capUsd: number | null;
+}
+
+/** Days the per-bot table covers: the same two weeks as the bars. */
+export const USAGE_BOT_DAYS = 14;
+
 /** Days the screen draws: two weeks, today included. */
 export const USAGE_DAYS = 14;
 /** Threads whose runs the table reads, most recently active first. */
@@ -164,6 +203,41 @@ export function readUsageDay(raw: unknown): UsageDayView | null {
   };
 }
 
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Check one entry of usage.bots (P12-O4). Anything off-shape is null. */
+export function readUsageBot(raw: unknown): UsageBotView | null {
+  if (!isRecord(raw)) return null;
+  const { botId, runs, costUsd, backgroundCostUsd, costEstimated, uncostedRuns } = raw;
+  if (botId !== null && (!isText(botId, 128) || botId === '')) return null;
+  if (!TOKEN_FIELDS.every((f) => isCount(raw[f])) || !isCount(runs) || !isCount(uncostedRuns)) return null;
+  if (!isUsd(costUsd) || !isUsd(backgroundCostUsd) || typeof costEstimated !== 'boolean') return null;
+  return {
+    botId,
+    runs,
+    tokens: raw.tokens as number,
+    inputTokens: raw.inputTokens as number,
+    outputTokens: raw.outputTokens as number,
+    cacheReadTokens: raw.cacheReadTokens as number,
+    cacheWriteTokens: raw.cacheWriteTokens as number,
+    costUsd,
+    backgroundCostUsd,
+    costEstimated,
+    uncostedRuns,
+  };
+}
+
+/** Check the usage.week answer (P12-O4). Anything off-shape is null. */
+export function readUsageWeek(raw: unknown): UsageWeekView | null {
+  if (!isRecord(raw)) return null;
+  const { from, to, costUsd, tokens, runs, costEstimated, uncostedRuns, previousCostUsd, previousTokens, capUsd } = raw;
+  if (typeof from !== 'string' || !DAY.test(from) || typeof to !== 'string' || !DAY.test(to)) return null;
+  if (!isUsd(costUsd) || !isUsd(previousCostUsd) || (capUsd !== null && !isUsd(capUsd))) return null;
+  if (!isCount(tokens) || !isCount(runs) || !isCount(uncostedRuns) || !isCount(previousTokens)) return null;
+  if (typeof costEstimated !== 'boolean') return null;
+  return { from, to, costUsd, tokens, runs, costEstimated, uncostedRuns, previousCostUsd, previousTokens, capUsd };
+}
+
 /** The data of an { ok: true, data } answer, or undefined for an error, a throw or a bad envelope. */
 async function ask(call: () => Promise<unknown>): Promise<unknown> {
   try {
@@ -216,4 +290,24 @@ export async function fetchRecentRuns(
     }),
   );
   return perThread.flat().sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+}
+
+/**
+ * P12-O4: totals per bot over the last `days` days, each with its bot's name, and the weekly
+ * meter. Null when either answer is missing or off-shape; a failed bot list only drops the names.
+ */
+export async function fetchBotUsage(
+  bridge: MajarraBridge,
+  days: number = USAGE_BOT_DAYS,
+): Promise<{ bots: UsageBotRowView[]; week: UsageWeekView } | null> {
+  const [botsData, weekData, botList] = await Promise.all([
+    ask(() => bridge.invoke('usage.bots', { days })),
+    ask(() => bridge.invoke('usage.week', {})),
+    listBots(bridge),
+  ]);
+  const bots = readList(botsData, 'bots', readUsageBot);
+  const week = readUsageWeek(weekData);
+  if (!bots || !week) return null;
+  const names = new Map<string, string>(botList.ok ? botList.bots.map((b) => [b.id, b.name]) : []);
+  return { bots: bots.map((b) => ({ ...b, botName: b.botId === null ? null : (names.get(b.botId) ?? null) })), week };
 }

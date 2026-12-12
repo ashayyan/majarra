@@ -794,3 +794,87 @@
   font-size: 12px;
   color: var(--muted);
 }
+
+/* ---------- Spend by bot and the weekly meter (P12-O4) ---------- */
+
+.usage-bots {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  padding-block: var(--s-5);
+  border-block-start: 4px solid var(--raised);
+}
+
+.usage-bots-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-3);
+}
+
+.usage-week {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  max-inline-size: 36rem;
+}
+
+.usage-week-range,
+.usage-week-compare {
+  margin: 0;
+}
+
+.usage-week-figures {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s-3);
+}
+
+.usage-week-figures .num-pixel--secondary {
+  color: var(--canopus);
+}
+
+.usage-week[data-change='up'] .usage-week-compare {
+  color: var(--ember);
+}
+
+.usage-week[data-change='down'] .usage-week-compare,
+.usage-week[data-change='same'] .usage-week-compare,
+.usage-week[data-change='first'] .usage-week-compare {
+  color: var(--sand);
+}
+
+.usage-table--bots {
+  max-inline-size: 44rem;
+}
+
+.usage-table--bots tbody th bdi {
+  display: block;
+  max-inline-size: 14rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.usage-bots-uncosted {
+  display: block;
+}
+
+.usage-bots-share {
+  display: inline-block;
+  vertical-align: middle;
+  inline-size: 6rem;
+  block-size: 8px;
+  margin-inline-end: var(--s-2);
+  background: linear-gradient(to right, var(--gold) var(--share), var(--raised) var(--share));
+}
+
+.usage-bots-share:dir(rtl) {
+  background: linear-gradient(to left, var(--gold) var(--share), var(--raised) var(--share));
+}
+
+.usage-bots-share-text {
+  color: var(--sand);
+  font-size: 12px;
+}

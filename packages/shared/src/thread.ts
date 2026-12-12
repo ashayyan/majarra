@@ -38,7 +38,13 @@ import type {
   MemoryUpdateResponse,
 } from './memory.js';
 import type { ToolDetail, ToolSummary } from './tool.js';
-import type { UsageDailyResponse, UsageRunsResponse, UsageTodayResponse } from './usage.js';
+import type {
+  UsageBotsResponse,
+  UsageDailyResponse,
+  UsageRunsResponse,
+  UsageTodayResponse,
+  UsageWeekResponse,
+} from './usage.js';
 import type { SiteWarningsResponse } from './site-warnings.js';
 
 /** Response shapes for the thread.* IPC channels. Timestamps are ISO 8601 UTC. */
@@ -156,6 +162,8 @@ export interface IpcResponses {
   'usage.today': UsageTodayResponse;
   'usage.runs': UsageRunsResponse;
   'usage.daily': UsageDailyResponse;
+  'usage.bots': UsageBotsResponse;
+  'usage.week': UsageWeekResponse;
   'memory.list': MemoryListResponse;
   'memory.add': MemoryAddResponse;
   'memory.update': MemoryUpdateResponse;
