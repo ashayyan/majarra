@@ -90,7 +90,7 @@ describe('askBar.ask with attachments (P12-O3b)', () => {
   const threadId = '0f8fad5b-d9cb-469f-a165-70867728950e';
   const runId = '1f8fad5b-d9cb-469f-a165-70867728950e';
 
-  function bar(ask = vi.fn((..._args: unknown[]): { threadId: string; runId: string } | null => ({ threadId, runId }))) {
+  function bar(ask = vi.fn((): { threadId: string; runId: string } | null => ({ threadId, runId }))) {
     return {
       ask,
       askBar: {

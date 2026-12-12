@@ -51,6 +51,8 @@ import {
   type Brief,
   type BriefSettings,
   AttachmentNotFoundError,
+  DocumentNotFoundError,
+  type DocumentTools,
   type UntrustedContext,
 } from '@majarra/core';
 import {
@@ -204,6 +206,12 @@ export interface HandlerContext {
    * NotFoundError for a bot that is gone. Without it, pipeline.start answers NOT_IMPLEMENTED.
    */
   pipelines?: { start: (input: { title: string; goal: string; botIds: readonly string[] }) => { threadIds: string[] } };
+  /**
+   * Documents a bot delivered (P12-O3b), reviewed and edited before keeping; core DocumentTools fits
+   * it. Edits change the file only and never reach the bot. Throws DocumentNotFoundError for an id it
+   * no longer knows. Without it, documents.* answer NOT_IMPLEMENTED.
+   */
+  documents?: Pick<DocumentTools, 'delivered' | 'words' | 'keep' | 'discard'>;
   /** Saved skills (P8-B3, P12-S3). Without it, skills.* answer NOT_IMPLEMENTED. */
   skills?: { store: SkillStore; botExists: (botId: string) => boolean };
   /**
@@ -1566,6 +1574,24 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   const signOutAllBotSessions: IpcHandlers['botSessions.signOutAll'] = botSessionsCtx
     ? async () => botSessionsCtx.signOutAll()
     : notYet('botSessions.signOutAll');
+  const docs = ctx.documents;
+  const known = async <T>(call: () => T | Promise<T>): Promise<T> => {
+    try {
+      return await call();
+    } catch (error) {
+      if (error instanceof DocumentNotFoundError) throw new NotFoundError();
+      throw error;
+    }
+  };
+  const listDocuments: IpcHandlers['documents.list'] = docs ? async () => ({ documents: docs.delivered() }) : notYet('documents.list');
+  const getDocument: IpcHandlers['documents.get'] = docs ? async ({ id }) => known(() => docs.words(id)) : notYet('documents.get');
+  const keepDocument: IpcHandlers['documents.keep'] = docs ? async ({ id, words }) => known(() => docs.keep(id, words)) : notYet('documents.keep');
+  const discardDocument: IpcHandlers['documents.discard'] = docs
+    ? async ({ id }) => known(async () => {
+        await docs.discard(id);
+        return { discarded: true as const };
+      })
+    : notYet('documents.discard');
   const pipelinesCtx = ctx.pipelines;
   const startPipeline: IpcHandlers['pipeline.start'] = pipelinesCtx
     ? async ({ title, goal, botIds }) => pipelinesCtx.start({ title, goal, botIds })
@@ -1724,6 +1750,10 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       'botSessions.signOut': signOutBotSession,
       'botSessions.signOutAll': signOutAllBotSessions,
       'pipeline.start': startPipeline,
+      'documents.list': listDocuments,
+      'documents.get': getDocument,
+      'documents.keep': keepDocument,
+      'documents.discard': discardDocument,
       'thread.list': notYet('thread.list'),
       'thread.create': notYet('thread.create'),
       'thread.get': notYet('thread.get'),
@@ -1837,6 +1867,10 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     'botSessions.signOut': signOutBotSession,
     'botSessions.signOutAll': signOutAllBotSessions,
     'pipeline.start': startPipeline,
+    'documents.list': listDocuments,
+    'documents.get': getDocument,
+    'documents.keep': keepDocument,
+    'documents.discard': discardDocument,
     'thread.list': async () => threads.list(),
     'thread.create': async ({ title, botId, roomId, mode, model }) => roomCall(() => threads.create({ title, botId, roomId, mode, model })),
     // P1.5-F2: one bounded page when the renderer asks for one; the whole thread otherwise.

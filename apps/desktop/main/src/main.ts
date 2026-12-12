@@ -913,6 +913,8 @@ if (!app.requestSingleInstanceLock()) {
           notifications,
           botSessions: createBotSessions(session.fromPartition(BOT_PARTITION)),
           pipelines,
+          // P12-O3b: what the bots delivered, for the person to review, edit, keep or discard.
+          documents: documentTools,
           skills: { store: skillStore, botExists: (botId) => store.bots.get(botId) !== null },
           // P1.5-Q1: a seeded slow paint path for the CI speed budget; E2E builds only.
           beforePaintReport: __MAJARRA_E2E__ ? createE2ePaintDelay(process.env, log) : undefined,

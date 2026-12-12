@@ -77,6 +77,8 @@ import {
   type BotAvatar,
   type BotPackBot,
   type YesRulesView,
+  type DeliveredDocumentView,
+  type DocumentWordsView,
 } from './bridge';
 import { pcAppName } from './pc/api';
 import type { EngineDetectResult } from './engines/detect';
@@ -497,6 +499,8 @@ export interface MockBridgeOptions {
   attachPick?: { files: { id: string; name: string; cut?: true }[]; refused: { name: string; reason: string }[] };
   /** Sites the bots' browser is signed in to (P12-M1). */
   botSessions?: BotSessionSiteView[];
+  /** P12-O3b: documents the bots delivered, newest first, with their words. Default none. */
+  documents?: { document: DeliveredDocumentView; words: DocumentWordsView }[];
   /** Facts memory.list starts with (P2-B3). Default SAMPLE_MEMORY. */
   memory?: readonly MockMemoryFact[];
   /** Bots bot.list starts with (P2-B1). Default SAMPLE_BOTS. */
@@ -667,6 +671,8 @@ export interface MockBridge extends MajarraBridge {
   emitDeepLink(payload: unknown): void;
   /** P12-B4: chats askBar.ask started and their first message, oldest first. */
   askBarAsks(): { threadId: string; text: string; botId?: string; job?: true; factCheck?: true; attachments?: string[] }[];
+  /** P12-O3b: the documents as they stand now, with any kept edits. */
+  documentsNow(): { document: DeliveredDocumentView; words: DocumentWordsView }[];
   onJobUpdated(listener: (payload: unknown) => void): () => void;
   /** Push one raw job.updated payload, as main would (no checks: tests send bad ones too). */
   emitJobUpdated(payload: unknown): void;
@@ -822,6 +828,8 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     return last ? { tokens: last.tokens, costUsd: last.costUsd, backgroundCostUsd: last.backgroundCostUsd, capUsd: 2 } : null;
   };
   const sent: { threadId: string; text: string; attachments?: string[] }[] = [];
+  // P12-O3b: documents the bots delivered, newest first.
+  let documents = structuredClone(options.documents ?? []);
   // P12-O3b: files the bar's dialog gave out and askBar.ask has not used yet.
   let askBarPicked: { id: string; name: string }[] = [];
   const opened: string[] = [];
@@ -1844,6 +1852,32 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         briefSettings = { enabled: p.enabled, time: p.time };
         return { ok: true, data: { settings: briefSettings } };
       }
+      case 'documents.list':
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        return { ok: true, data: { documents: documents.map((d) => ({ ...d.document })) } };
+      case 'documents.get':
+      case 'documents.discard': {
+        const p = (payload ?? {}) as { id?: unknown };
+        if (!hasKeys(payload, ['id']) || typeof p.id !== 'string') return badSecret(channel);
+        const found = documents.find((d) => d.document.id === p.id);
+        if (!found) return { ok: false, error: { code: 'NOT_FOUND', message: 'Not found' } };
+        if (channel === 'documents.get') return { ok: true, data: structuredClone(found) };
+        documents = documents.filter((d) => d !== found);
+        return { ok: true, data: { discarded: true } };
+      }
+      case 'documents.keep': {
+        const p = (payload ?? {}) as { id?: unknown; words?: unknown };
+        if (!hasKeys(payload, ['id', 'words']) || typeof p.id !== 'string' || typeof p.words !== 'object' || p.words === null) return badSecret(channel);
+        const found = documents.find((d) => d.document.id === p.id);
+        if (!found) return { ok: false, error: { code: 'NOT_FOUND', message: 'Not found' } };
+        const words = structuredClone(p.words) as DocumentWordsView;
+        // Like main: a PDF takes Latin text only (the mock checks for Arabic and Hebrew).
+        const all = [words.title, ...(words.blocks ?? []).flatMap((b) => (b.kind === 'bullets' ? b.items : [b.text]))].join(' ');
+        if (found.document.format === 'pdf' && /[\u0590-\u08ff]/.test(all)) return { ok: true, data: { problem: 'pdf_latin' } };
+        found.words = words;
+        found.document = { ...found.document, title: words.title, kept: true };
+        return { ok: true, data: { document: { ...found.document } } };
+      }
       case 'askBar.attach': {
         // P12-O3b: like main, the bar's own dialog; the files are kept for askBar.ask.
         if (!hasKeys(payload, [])) return badSecret(channel);
@@ -2817,6 +2851,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
       for (const listener of [...deepLinkListeners]) listener(payload);
     },
     askBarAsks: () => askBarAsks.map((a) => ({ ...a })),
+    documentsNow: () => structuredClone(documents),
     onJobUpdated(listener: (payload: unknown) => void) {
       jobListeners.add(listener);
       return () => {

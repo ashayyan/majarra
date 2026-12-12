@@ -1,6 +1,8 @@
-import { lstat, mkdir, realpath, rename, writeFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { lstat, mkdir, realpath, rename, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import {
+  DELIVERED_DOCUMENTS_MAX,
   DOCUMENT_BLOCKS_MAX,
   DOCUMENT_BULLETS_MAX,
   DOCUMENT_BYTES_MAX,
@@ -12,7 +14,11 @@ import {
   documentSpecSchema,
   SLIDE_BULLETS_MAX,
   SLIDE_LINE_MAX,
+  type DeliveredDocument,
+  type DocumentFormat,
+  type DocumentKeepProblem,
   type DocumentSpec,
+  type DocumentWords,
 } from '@majarra/shared';
 import type { ServedTools } from '../browser/browser-tools.js';
 import type { McpToolHints } from '../mcp/client/mcp-client.js';
@@ -78,7 +84,32 @@ const INPUT_SCHEMA = {
 export interface DocumentToolsOptions {
   /** The workspace folder documents are written in. */
   readonly workspaceDir: string;
+  readonly now?: () => number;
+  readonly newId?: () => string;
 }
+
+/** P12-O3b: a document id the review no longer knows (discarded, or pushed out by newer ones). */
+export class DocumentNotFoundError extends Error {
+  constructor() {
+    super('Document not found');
+    this.name = 'DocumentNotFoundError';
+  }
+}
+
+interface Delivered {
+  readonly id: string;
+  readonly path: string;
+  readonly format: DocumentFormat;
+  words: DocumentWords;
+  readonly at: number;
+  kept: boolean;
+}
+
+const wordsOf = (spec: DocumentSpec): DocumentWords => ({
+  title: spec.title,
+  ...(spec.blocks && { blocks: spec.blocks }),
+  ...(spec.slides && { slides: spec.slides }),
+});
 
 const inside = (base: string, full: string): boolean => {
   const rel = path.relative(base, full);
@@ -102,9 +133,15 @@ function refusal(error: { issues: readonly { path: readonly PropertyKey[]; messa
 
 export class DocumentTools {
   readonly #dir: string;
+  readonly #now: () => number;
+  readonly #newId: () => string;
+  /** P12-O3b: what the bots delivered this session, newest last, for the person to review. */
+  #delivered: Delivered[] = [];
 
   constructor(options: DocumentToolsOptions) {
     this.#dir = options.workspaceDir;
+    this.#now = options.now ?? Date.now;
+    this.#newId = options.newId ?? randomUUID;
   }
 
   list(): Promise<{ name: string; description: string; inputSchema: Readonly<Record<string, unknown>> }[]> {
@@ -134,7 +171,69 @@ export class DocumentTools {
     if (signal?.aborted) return failed('The call was cancelled.');
     const parsed = documentSpecSchema.safeParse(args);
     if (!parsed.success) return failed(refusal(parsed.error));
-    return this.write(parsed.data);
+    const written = await this.write(parsed.data);
+    if (!written.isError) this.#deliver(parsed.data);
+    return written;
+  }
+
+  #deliver(spec: DocumentSpec): void {
+    const format = documentFormatOf(spec.path);
+    if (format === null) return;
+    const where = path.normalize(spec.path);
+    // Written again at the same path: one entry, now waiting for review again.
+    const kept = this.#delivered.filter((d) => d.path !== where);
+    this.#delivered = [...kept, { id: this.#newId(), path: where, format, words: wordsOf(spec), at: this.#now(), kept: false }].slice(-DELIVERED_DOCUMENTS_MAX);
+  }
+
+  #view(d: Delivered): DeliveredDocument {
+    return { id: d.id, name: path.basename(d.path), format: d.format, title: d.words.title, at: new Date(d.at).toISOString(), kept: d.kept };
+  }
+
+  #find(id: string): Delivered {
+    const found = this.#delivered.find((d) => d.id === id);
+    if (!found) throw new DocumentNotFoundError();
+    return found;
+  }
+
+  /** P12-O3b: the documents delivered this session, newest first. Names only, never paths. */
+  delivered(): DeliveredDocument[] {
+    return [...this.#delivered].reverse().map((d) => this.#view(d));
+  }
+
+  /** P12-O3b: one delivered document's words, for the person to read and edit. */
+  words(id: string): { document: DeliveredDocument; words: DocumentWords } {
+    const d = this.#find(id);
+    return { document: this.#view(d), words: structuredClone(d.words) };
+  }
+
+  /**
+   * P12-O3b: keep a delivered document, with the person's edits written over the file. The edits
+   * change the file only: nothing here reaches the bot or its chat.
+   */
+  async keep(id: string, words: DocumentWords): Promise<{ document: DeliveredDocument } | { problem: DocumentKeepProblem }> {
+    const d = this.#find(id);
+    if ((d.format === 'pptx') !== (words.slides !== undefined)) return { problem: 'not_written' };
+    const written = await this.write({ path: d.path, ...words, replace: true });
+    if (written.isError) return { problem: written.text.includes('Latin text only') ? 'pdf_latin' : 'not_written' };
+    d.words = structuredClone(words);
+    d.kept = true;
+    return { document: this.#view(d) };
+  }
+
+  /** P12-O3b: delete a delivered document's file and forget it. A file already gone is fine. */
+  async discard(id: string): Promise<void> {
+    const d = this.#find(id);
+    const base = await realpath(this.#dir);
+    const full = path.resolve(base, d.path);
+    if (!inside(base, full)) throw new DocumentNotFoundError();
+    try {
+      // Never through a link, the file's or a folder's on the way: only the file Majarra wrote.
+      const real = path.join(await realpath(path.dirname(full)), path.basename(full));
+      if (inside(base, real) && !(await lstat(full)).isSymbolicLink()) await unlink(full);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    }
+    this.#delivered = this.#delivered.filter((x) => x.id !== id);
   }
 
   async write(spec: DocumentSpec): Promise<Result> {

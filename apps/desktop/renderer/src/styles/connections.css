@@ -453,3 +453,46 @@
 .pipeline-note:empty {
   display: none;
 }
+
+/* P12-O3b: documents a bot delivered, reviewed and edited before keeping. */
+.documents-list,
+.documents-parts,
+.documents-problems {
+  display: grid;
+  gap: var(--s-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.documents-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+}
+.documents-item-words {
+  display: grid;
+  gap: var(--s-1);
+  min-inline-size: 0;
+}
+.documents-item-name {
+  overflow-wrap: anywhere;
+}
+.documents-form {
+  display: grid;
+  gap: var(--s-4);
+  max-inline-size: 40rem;
+}
+.documents-part {
+  display: grid;
+  gap: var(--s-1);
+}
+.documents-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+.documents-note:empty {
+  display: none;
+}
