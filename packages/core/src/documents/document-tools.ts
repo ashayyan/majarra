@@ -315,7 +315,8 @@ export class DocumentTools {
       // Stopped while it waited to print: write nothing, least of all over a file.
       if (signal?.aborted) return failed(CANCELLED);
       // Its own temp file: two writes to one path never share one.
-      const temp = `${full}.majarra-${randomUUID()}.tmp`;
+      // Beside the file but with a short name of its own, so a name near the length limit still saves.
+      const temp = path.join(path.dirname(full), `.majarra-${randomUUID()}.tmp`);
       await writeFile(temp, bytes);
       try {
         if (spec.replace) await rename(temp, full);
