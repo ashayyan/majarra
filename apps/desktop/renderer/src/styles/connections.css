@@ -390,6 +390,37 @@
   gap: 8px;
 }
 
+/* P8-F1: the learning review's suggestions, one card each. */
+.learned-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--s-3);
+}
+
+.learned-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  padding: var(--s-3);
+  border: 2px solid var(--muted);
+}
+
+.learned-kind {
+  margin: 0;
+  font: 600 14px/1.4 var(--f-display);
+  color: var(--sand);
+}
+
+.learned-steps pre {
+  margin: var(--s-2) 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 400 14px/1.6 var(--f-body);
+  color: var(--canopus);
+}
+
 /* P5-B3: the update check's buttons, side by side. */
 .update-actions {
   display: flex;

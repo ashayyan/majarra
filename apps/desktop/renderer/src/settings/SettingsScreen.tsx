@@ -14,6 +14,7 @@ import { BotSessionsSection } from './BotSessionsSection';
 import { VoiceSection } from './VoiceSection';
 import { ModelApisSection } from './ModelApisSection';
 import { UpdatesSection } from './UpdatesSection';
+import { LearnedSection } from './LearnedSection';
 
 /**
  * P12-F3: one place for how Majarra behaves: language, notifications, what needs a yes, the
@@ -62,6 +63,8 @@ export function SettingsScreen({ bridge, onClose }: { bridge: MajarraBridge; onC
       </section>
 
       <NotificationsSection bridge={bridge} />
+
+      <LearnedSection bridge={bridge} />
 
       <YesRulesSection bridge={bridge} />
 
