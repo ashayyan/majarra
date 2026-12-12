@@ -347,3 +347,21 @@ describe('P12-H2: members @mention each other', () => {
     expect(runBots()).toEqual([researcher]);
   });
 });
+
+describe('P12-H5: the person can turn bots bringing each other in off', () => {
+  it('off blocks mentions between bots; the person\'s own @mentions still pick who answers', async () => {
+    const engine = new SayingEngine({ [researcher]: 'Over to @الكاتب', [writer]: 'Done.' });
+    let on = false;
+    const orch = make(engine, { botToBot: () => on });
+    expect(await orch.send({ threadId, text: '@Researcher start' }).done).toBe('done');
+    expect(runBots()).toEqual([researcher]);
+
+    expect(await orch.send({ threadId, text: '@Researcher and @الكاتب go' }).done).toBe('done');
+    expect(runBots()).toEqual([researcher, researcher, writer]);
+
+    // Read on every message: turned back on, the hand-off works again.
+    on = true;
+    expect(await orch.send({ threadId, text: '@Researcher again' }).done).toBe('done');
+    expect(runBots().slice(3)).toEqual([researcher, writer]);
+  });
+});

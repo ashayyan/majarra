@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { IPC_CHANNEL_NAMES } from '../src/channels.js';
 import { parseIpcRequest } from '../src/ipc.js';
-import { LOCALES, ONBOARDING_STEPS, localeSchema, onboardingStateSchema } from '../src/settings.js';
+import { LOCALES, ONBOARDING_STEPS, botToBotSettingSchema, localeSchema, onboardingStateSchema } from '../src/settings.js';
 import * as indexExports from '../src/index.js';
 
 describe('UI locale (D21)', () => {
@@ -117,5 +117,30 @@ describe('onboarding state (P5-F2)', () => {
     expect(onboardingStateSchema.safeParse({ done: false, step: 'team' }).success).toBe(true);
     expect(onboardingStateSchema.safeParse({ done: false, step: 'team', x: 1 }).success).toBe(false);
     expect(indexExports.onboardingStateSchema).toBe(onboardingStateSchema);
+  });
+});
+
+describe('bots bringing each other in (P12-H5)', () => {
+  it('settings.getBotToBot takes an empty object only', () => {
+    expect(IPC_CHANNEL_NAMES).toContain('settings.getBotToBot');
+    expect(parseIpcRequest('settings.getBotToBot', {}).ok).toBe(true);
+    for (const payload of [undefined, null, { on: true }]) {
+      expect(parseIpcRequest('settings.getBotToBot', payload).ok).toBe(false);
+    }
+  });
+
+  it('settings.setBotToBot takes exactly { on }', () => {
+    expect(IPC_CHANNEL_NAMES).toContain('settings.setBotToBot');
+    for (const on of [true, false]) {
+      expect(parseIpcRequest('settings.setBotToBot', { on })).toEqual({
+        ok: true,
+        channel: 'settings.setBotToBot',
+        payload: { on },
+      });
+    }
+    for (const payload of [undefined, null, {}, { on: 'yes' }, { on: 1 }, { on: true, x: 1 }]) {
+      expect(parseIpcRequest('settings.setBotToBot', payload).ok, JSON.stringify(payload)).toBe(false);
+    }
+    expect(indexExports.botToBotSettingSchema).toBe(botToBotSettingSchema);
   });
 });

@@ -9,6 +9,7 @@ import { CONNECTION_URL_MAX, connect, isConnectionUrl, listConnections, revokeAl
 import { CatalogueSection } from './CatalogueSection';
 import { PhoneSection } from './PhoneSection';
 import { AskBarSection } from '../askbar/AskBarSection';
+import { BotToBotSection } from '../rooms/BotToBotSection';
 
 interface ConnectionsScreenProps {
   bridge: MajarraBridge;
@@ -366,6 +367,8 @@ export function ConnectionsScreen({ bridge, onClose }: ConnectionsScreenProps) {
       <PhoneSection bridge={bridge} />
 
       <AskBarSection bridge={bridge} />
+
+      <BotToBotSection bridge={bridge} />
     </section>
   );
 }

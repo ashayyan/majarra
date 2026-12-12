@@ -102,6 +102,7 @@ import {
 } from './load-failure.js';
 import { openLocaleSettings, type LocaleSettings } from './locale.js';
 import { openOnboardingSettings } from './onboarding.js';
+import { openBotToBotSettings } from './bot-to-bot.js';
 import { startupStrings } from './startup-strings.js';
 import { createSafeStorageCipher } from './safe-storage-cipher.js';
 import { createStartupLogger, type Logger } from './log.js';
@@ -246,6 +247,8 @@ if (!app.requestSingleInstanceLock()) {
     const root = rendererDir();
     // P5-F2: the first-run welcome's state, next to the language in settings.json.
     const onboarding = openOnboardingSettings(app.getPath('userData'));
+    // P12-H5: whether bots may bring each other in by @mention. Read on every room message.
+    const botToBot = openBotToBotSettings(app.getPath('userData'));
     // D21: first run follows the Windows display language; the in-app switch is saved. Native
     // dialogs and the load error page use it too (P1.5-F3 follow-up).
     const locale = openLocaleSettings(app.getPath('userData'), () => app.getPreferredSystemLanguages());
@@ -462,6 +465,7 @@ if (!app.requestSingleInstanceLock()) {
       caps: combineCaps(new RoomCaps({ db: store.db }), routineRuns),
       // P2-B2: a room thread's message goes to the members it @mentions, else to the lead.
       roomFor: (threadId) => store.rooms.routing(threadId),
+      botToBot: () => botToBot.on(),
       // P2-B8: under Just do it, any path outside the bots' workspace (Claude's cwd) still asks.
       workspaceDirs: [workDir],
       // P4-B3: tool inputs stored and sent redacted; tool calls, decisions and stops audited.
@@ -676,6 +680,7 @@ if (!app.requestSingleInstanceLock()) {
           detectEngine: () => detectInstalledClaude(),
           locale,
           onboarding,
+          botToBot,
           // P1.5-Q1: a seeded slow paint path for the CI speed budget; E2E builds only.
           beforePaintReport: __MAJARRA_E2E__ ? createE2ePaintDelay(process.env, log) : undefined,
           // P0-B5: API keys under safeStorage; no channel reads a value back.

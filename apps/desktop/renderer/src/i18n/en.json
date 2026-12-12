@@ -1078,5 +1078,13 @@
   "botTemplateSupport": "Customer support",
   "botTemplateSupportLine": "Sorts tickets and drafts replies.",
   "botTemplateFinance": "Finance and ops",
-  "botTemplateFinanceLine": "Matches payments, lists overdue invoices, watches renewals."
+  "botTemplateFinanceLine": "Matches payments, lists overdue invoices, watches renewals.",
+  "botToBotTitle": "Bots talking to each other",
+  "botToBotIntro": "In a room, a bot can @mention another bot in its reply to bring it in. You still approve anything either bot wants to do.",
+  "botToBotLoading": "Loading this setting",
+  "botToBotLoadFailed": "This setting could not be read.",
+  "botToBotLabel": "Let bots bring each other in",
+  "botToBotOnHint": "On: a bot you mention can hand the turn to another, up to 4 times per message.",
+  "botToBotOffHint": "Off: only your own @mentions pick which bots answer.",
+  "botToBotSaveFailed": "Your change could not be saved. Try again."
 }
