@@ -11,6 +11,7 @@ import { catalogueRequestSchemas } from './catalogue.js';
 import { phoneRequestSchemas } from './phone.js';
 import { browserRequestSchemas } from './browser.js';
 import { pcRequestSchemas } from './pc.js';
+import { askBarRequestSchemas } from './ask-bar.js';
 import { secretRequestSchemas } from './secret.js';
 import { localeSchema, onboardingStateSchema } from './settings.js';
 import { usageRequestSchemas } from './usage.js';
@@ -116,6 +117,8 @@ export const ipcRequestSchemas = {
   ...browserRequestSchemas,
   // Control of the PC (P11-B10): allowed apps per bot, start and stop. Only the person sets these.
   ...pcRequestSchemas,
+  // The ask bar (P12-B1): its hotkey setting, and close / submit from the bar itself.
+  ...askBarRequestSchemas,
 } as const satisfies Record<IpcChannelName, z.ZodType>;
 
 // Fails to compile if a schema exists for a name that channels.ts does not list.

@@ -9,6 +9,7 @@ import {
   powerMonitor,
   powerSaveBlocker,
   protocol,
+  screen,
   session,
   shell,
   WebContentsView,
@@ -74,6 +75,7 @@ import { createDefaultHandlers, toJobView } from './handlers.js';
 import { createConnectionService } from './connections.js';
 import { createCatalogueService } from './catalogue.js';
 import { createStopAll, registerKillSwitch } from './kill-switch.js';
+import { AskBar, askBarBounds, openAskBarSettings, sendAskBarDraft } from './ask-bar.js';
 import { createAuditSaver } from './audit-export.js';
 import { createJobAlerter } from './job-alerts.js';
 import { createPhone, openPhoneSettings } from './phone.js';
@@ -103,6 +105,7 @@ import { openAppStore, seedStarterTeam, type AppStore } from './store.js';
 import {
   APP_ORIGIN,
   APP_SCHEME,
+  buildAskBarWindowOptions,
   buildWindowOptions,
   isAllowedNavigation,
 } from './security.js';
@@ -167,8 +170,21 @@ function uiLocale(locale: LocaleSettings): 'ar' | 'en' {
   }
 }
 
+/** Majarra's own window. The ask bar (P12-B1) is a second window, so code that means this one asks for it by name. */
+let mainWindow: BrowserWindow | null = null;
+
+function getMainWindow(): BrowserWindow | null {
+  return mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
+}
+
 async function createMainWindow(root: string, log: Logger, locale: LocaleSettings): Promise<void> {
   const win = new BrowserWindow(buildWindowOptions(path.join(app.getAppPath(), 'dist', 'preload.cjs')));
+  mainWindow = win;
+  // The hidden ask bar is a window too, so closing this one would not end the app by itself.
+  win.on('closed', () => {
+    mainWindow = null;
+    app.quit();
+  });
   win.once('ready-to-show', () => win.show());
 
   const showErrorPage = (): void => {
@@ -208,7 +224,7 @@ if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on('second-instance', () => {
-    const [win] = BrowserWindow.getAllWindows();
+    const win = getMainWindow();
     if (win) {
       if (win.isMinimized()) win.restore();
       win.focus();
@@ -279,8 +295,8 @@ if (!app.requestSingleInstanceLock()) {
     // P11-B9: Majarra's own browser, shown in the window where the renderer places it.
     const browserHost = new BrowserHost({
       createView: () => new WebContentsView({ webPreferences: { ...BOT_VIEW_PREFERENCES } }),
-      attach: (view) => BrowserWindow.getAllWindows()[0]?.contentView.addChildView(view as WebContentsView),
-      detach: (view) => BrowserWindow.getAllWindows()[0]?.contentView.removeChildView(view as WebContentsView),
+      attach: (view) => getMainWindow()?.contentView.addChildView(view as WebContentsView),
+      detach: (view) => getMainWindow()?.contentView.removeChildView(view as WebContentsView),
       log: (entry) => log({ event: 'bot-browser', kind: entry.kind }),
     });
     // P11-B9: the bots reach that browser as tools on the same bridge, for sites no app covers.
@@ -470,7 +486,7 @@ if (!app.requestSingleInstanceLock()) {
     // P11-B2: a job that waits on the person, finishes or fails while the window is not in front
     // is told once by a desktop notification, and a click brings the window forward.
     const focusWindow = (): void => {
-      const [win] = BrowserWindow.getAllWindows();
+      const win = getMainWindow();
       if (!win) return;
       if (win.isMinimized()) win.restore();
       win.show();
@@ -531,6 +547,40 @@ if (!app.requestSingleInstanceLock()) {
     });
     const resumedJobs = jobs.resume();
     if (resumedJobs > 0) log({ event: 'jobs-resumed', count: resumedJobs });
+    // P12-B1: the ask bar. A global hotkey (Ctrl+Alt+Space unless changed) opens a small bar over
+    // the app in front; its text becomes a new chat's draft in this window, so nothing runs until
+    // the person sends it there. Esc, a click elsewhere and the kill switch hide it.
+    const preloadPath = path.join(app.getAppPath(), 'dist', 'preload.cjs');
+    const askBar: AskBar = new AskBar({
+      globalShortcut,
+      settings: openAskBarSettings(app.getPath('userData')),
+      log,
+      createWindow: () => {
+        const bar = new BrowserWindow(buildAskBarWindowOptions(preloadPath));
+        bar.on('blur', () => askBar.close());
+        bar.loadURL(`${APP_ORIGIN}/index.html#ask-bar`).catch(() => log({ event: 'ask-bar-load-failed' }));
+        return {
+          isDestroyed: () => bar.isDestroyed(),
+          isVisible: () => bar.isVisible(),
+          present: () => {
+            bar.setBounds(askBarBounds(screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea));
+            bar.show();
+            bar.focus();
+          },
+          hide: () => bar.hide(),
+          destroy: () => bar.destroy(),
+        };
+      },
+      sendDraft: (text) => {
+        const win = getMainWindow();
+        if (!win || !sendAskBarDraft(win.webContents, text)) return false;
+        if (win.isMinimized()) win.restore();
+        win.show();
+        win.focus();
+        return true;
+      },
+    });
+    askBar.start();
     // Kill switch (P1-B7): Ctrl+Shift+. stops every run and engine process even when no Majarra
     // window has focus. A chord another app holds is logged; the header button and keymap remain.
     const unregisterKillSwitch = registerKillSwitch({
@@ -540,6 +590,7 @@ if (!app.requestSingleInstanceLock()) {
         {
           stopAll: async () => {
             const cancelledJobs = jobs.cancelAll();
+            askBar.close();
             pcControl.killSwitch();
             await browserHost.close();
             const result = await orchestrator.stopAll();
@@ -555,6 +606,7 @@ if (!app.requestSingleInstanceLock()) {
     // deferring quit from will-quit made shutdown hang in the CI e2e run.
     app.on('will-quit', () => {
       unregisterKillSwitch();
+      askBar.dispose();
       scheduler.stop();
       // Jobs keep their state for the next start; the turns abortAll cancels do not cancel them.
       jobs.suspend();
@@ -596,7 +648,7 @@ if (!app.requestSingleInstanceLock()) {
           // P4-F1: "Save a copy" of the logbook, through main's own save dialog.
           saveAuditCopy: createAuditSaver({
             showSaveDialog: (options) => {
-              const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
+              const win = getMainWindow();
               return win ? dialog.showSaveDialog(win, options) : dialog.showSaveDialog(options);
             },
             writeFile: (filePath, contents) => writeFile(filePath, contents, 'utf8'),
@@ -638,6 +690,8 @@ if (!app.requestSingleInstanceLock()) {
             },
             stop: (botId) => pcControl.stop(botId),
           },
+          // P12-B1: the ask bar's hotkey setting, and close and submit from the bar itself.
+          askBar,
         }),
       ),
       isTrustedSender,

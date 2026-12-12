@@ -81,6 +81,10 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'pc.setApps',
   'pc.start',
   'pc.stop',
+  'askBar.get',
+  'askBar.set',
+  'askBar.close',
+  'askBar.submit',
 ] as const);
 
 /** Mirrors THREAD_PAGE_MAX in packages/shared/src/tool.ts: most messages one thread.get page holds. */
@@ -308,7 +312,32 @@ export interface BridgeRequests {
   'pc.start': { botId: string };
   /** Stop one bot, or all when none is named. Resolves PcView. */
   'pc.stop': { botId?: string };
+  /** The ask bar (P12-B1). Resolves AskBarView. */
+  'askBar.get': Record<string, never>;
+  /** Turn the hotkey on or off and choose its chord. Resolves AskBarView. */
+  'askBar.set': { enabled: boolean; accelerator: string };
+  /** From the bar: hide it. Resolves { closed: true }. */
+  'askBar.close': Record<string, never>;
+  /** From the bar: hand the text to Majarra's window as a new chat's draft. Resolves { sent: true }. */
+  'askBar.submit': { text: string };
 }
+
+/** Mirrors packages/shared/src/ask-bar.ts (P12-B1). */
+export const ASK_BAR_TEXT_MAX = 4000;
+
+export interface AskBarView {
+  enabled: boolean;
+  accelerator: string;
+  /** False while the bar is on but another app holds the chord. */
+  registered: boolean;
+  /** Why the last change was not made: "taken" when the new chord is held elsewhere. */
+  problem: 'taken' | null;
+  /** When the chord is held elsewhere: a free one main found, to offer instead. */
+  offer: string | null;
+}
+
+/** Mirrors ASK_BAR_ACCELERATOR_MAX in packages/shared/src/ask-bar.ts. */
+export const ASK_BAR_ACCELERATOR_MAX = 60;
 
 /** Mirrors packages/shared/src/pc.ts (P11-B10). */
 export const PC_APPS_MAX = 32;
@@ -770,6 +799,12 @@ export interface MajarraBridge {
    * preload still loads the shell.
    */
   onJobUpdated?(listener: (payload: unknown) => void): () => void;
+  /**
+   * Subscribe to the askBar.draft push channel (ASK_BAR_DRAFT_CHANNEL in shared, P12-B1): text
+   * typed in the ask bar, for a new chat's draft, checked with readAskBarDraft. Optional so an
+   * older preload still loads the shell.
+   */
+  onAskBarDraft?(listener: (payload: unknown) => void): () => void;
   /**
    * Optional preload hook to open an https vendor page in the default browser, resolving to the
    * usual { ok } envelope. Today's preload (P1-B6) has none: main's window-open handler sends

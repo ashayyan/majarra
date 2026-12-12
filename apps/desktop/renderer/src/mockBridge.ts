@@ -1,4 +1,5 @@
 import {
+  ASK_BAR_TEXT_MAX,
   PC_APPS_MAX,
   APPROVAL_LEVELS,
   AUDIT_KINDS,
@@ -32,6 +33,7 @@ import {
   WORK_WEEKS,
   SECRET_LABEL_PATTERN,
   THREAD_PAGE_MAX,
+  type AskBarView,
   type AuditEntry,
   type AuditKind,
   type BotSummary,
@@ -360,6 +362,10 @@ export const SAMPLE_CATALOGUE: readonly CatalogueEntryView[] = Object.freeze([
 ] satisfies CatalogueEntryView[]);
 
 export interface MockBridgeOptions {
+  /** The ask bar's saved chord (P12-B1). Default Control+Alt+Space. */
+  askBarAccelerator?: string;
+  /** When true, another app holds the saved chord, so the bar starts unregistered with an offer. */
+  askBarTaken?: boolean;
   /** The connector catalogue (P11-F3). Default SAMPLE_CATALOGUE. */
   catalogue?: readonly CatalogueEntryView[];
   /** When set, catalogue.refresh answers this code. */
@@ -544,6 +550,11 @@ export interface MockBridge extends MajarraBridge {
   emitAuditAppended(payload: unknown): void;
   /** Append one entry to the log and push it on audit.appended, as main's AuditLog does (P4-F1). */
   appendAudit(entry: Omit<AuditEntry, 'id' | 'at'> & { at?: string }): AuditEntry;
+  onAskBarDraft(listener: (payload: unknown) => void): () => void;
+  /** Push one raw askBar.draft payload, as main would after askBar.submit (no checks). */
+  emitAskBarDraft(payload: unknown): void;
+  /** Texts askBar.submit took, oldest first. */
+  askBarDrafts(): string[];
   onJobUpdated(listener: (payload: unknown) => void): () => void;
   /** Push one raw job.updated payload, as main would (no checks: tests send bad ones too). */
   emitJobUpdated(payload: unknown): void;
@@ -1125,6 +1136,21 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   const jobActive = (j: JobView) => j.status === 'planning' || j.status === 'running' || j.status === 'blocked';
   const isJobRef = (v: unknown): v is string => typeof v === 'string' && v !== '' && v.length <= 128;
   const isJobBudget = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0 && v <= JOB_BUDGET_MAX_USD;
+  // The ask bar (P12-B1): its hotkey setting, and a submit that pushes the text as main would.
+  let askBarView: AskBarView = {
+    enabled: true,
+    accelerator: options.askBarAccelerator ?? 'Control+Alt+Space',
+    registered: !options.askBarTaken,
+    problem: null,
+    offer: options.askBarTaken ? 'Control+Alt+M' : null,
+  };
+  // Chords "another app" holds in the mock: the start one when askBarTaken, and any typed with "Shift+Q".
+  const askBarHeldElsewhere = (chord: string) => (options.askBarTaken === true && chord === askBarView.accelerator) || chord.endsWith('+Q');
+  const askBarListeners = new Set<(payload: unknown) => void>();
+  const askBarDrafts: string[] = [];
+  function emitAskBarDraft(payload: unknown) {
+    for (const listener of [...askBarListeners]) listener(payload);
+  }
   function emitJobUpdated(payload: unknown) {
     for (const listener of [...jobListeners]) listener(payload);
   }
@@ -1790,6 +1816,31 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         browserPlace = { visible: p.visible, x: p.x as number, y: p.y as number, width: p.width as number, height: p.height as number };
         return { ok: true, data: { placed: browserState.open } };
       }
+      case 'askBar.get':
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        return { ok: true, data: { ...askBarView } };
+      case 'askBar.set': {
+        if (!hasKeys(payload, ['enabled', 'accelerator'])) return badSecret(channel);
+        const p = payload as Record<string, unknown>;
+        if (typeof p.enabled !== 'boolean' || typeof p.accelerator !== 'string' || !/^.{1,60}$/.test(p.accelerator)) return badSecret(channel);
+        if (p.enabled && p.accelerator !== askBarView.accelerator && askBarHeldElsewhere(p.accelerator)) {
+          return { ok: true, data: { ...askBarView, problem: 'taken', offer: 'Control+Alt+M' } };
+        }
+        const taken = p.enabled && askBarHeldElsewhere(p.accelerator);
+        askBarView = { enabled: p.enabled, accelerator: p.accelerator, registered: p.enabled && !taken, problem: taken ? 'taken' : null, offer: taken ? 'Control+Alt+M' : null };
+        return { ok: true, data: { ...askBarView } };
+      }
+      case 'askBar.close':
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        return { ok: true, data: { closed: true } };
+      case 'askBar.submit': {
+        if (!hasKeys(payload, ['text'])) return badSecret(channel);
+        const text = (payload as Record<string, unknown>).text;
+        if (typeof text !== 'string' || text.trim() === '' || text.length > ASK_BAR_TEXT_MAX) return badSecret(channel);
+        askBarDrafts.push(text.trim());
+        emitAskBarDraft({ text: text.trim() });
+        return { ok: true, data: { sent: true } };
+      }
       case 'pc.get':
         if (!hasKeys(payload, [])) return badSecret(channel);
         return { ok: true, data: pcView() };
@@ -2029,6 +2080,14 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     emitAuditAppended(payload: unknown) {
       for (const listener of [...auditListeners]) listener(payload);
     },
+    onAskBarDraft(listener: (payload: unknown) => void) {
+      askBarListeners.add(listener);
+      return () => {
+        askBarListeners.delete(listener);
+      };
+    },
+    emitAskBarDraft,
+    askBarDrafts: () => [...askBarDrafts],
     onJobUpdated(listener: (payload: unknown) => void) {
       jobListeners.add(listener);
       return () => {

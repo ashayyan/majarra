@@ -8,6 +8,7 @@ export const EXPECTED_BRIDGE_KEYS: readonly string[] = [
   'channels',
   'copyText',
   'invoke',
+  'onAskBarDraft',
   'onAuditAppended',
   'onJobUpdated',
   'onRoutineFired',
@@ -89,4 +90,8 @@ export const EXPECTED_CHANNELS: readonly string[] = [
   'pc.setApps',
   'pc.start',
   'pc.stop',
+  'askBar.get',
+  'askBar.set',
+  'askBar.close',
+  'askBar.submit',
 ];

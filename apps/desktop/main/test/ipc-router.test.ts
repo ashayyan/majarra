@@ -134,11 +134,16 @@ function makeHandlers(): IpcHandlers {
     'pc.setApps': vi.fn(async ({ botId, apps }: { botId: string; apps: string[] }) => ({ botId, apps })),
     'pc.start': vi.fn(async () => ({ ready: false, active: [] })),
     'pc.stop': vi.fn(async () => ({ ready: false, active: [] })),
+    'askBar.get': vi.fn(async () => ASK_BAR),
+    'askBar.set': vi.fn(async () => ASK_BAR),
+    'askBar.close': vi.fn(async () => ({ closed: true as const })),
+    'askBar.submit': vi.fn(async () => ({ sent: true as const })),
   };
 }
 
 const BROWSER = { open: true, url: 'https://example.com/', control: 'bot' as const, step: null };
 
+const ASK_BAR = { enabled: true, accelerator: 'Control+Alt+Space', registered: true, problem: null, offer: null };
 const PHONE = { enabled: false, server: 'https://ntfy.sh', topic: 'majarra-AbCdEfGhIjKlMnOpQrStUv_-', showGoal: false };
 
 describe('createIpcDispatcher', () => {

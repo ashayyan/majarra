@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   APP_ORIGIN,
   CONTENT_SECURITY_POLICY,
+  buildAskBarWindowOptions,
   buildWindowOptions,
   isAllowedNavigation,
 } from '../src/security.js';
@@ -34,6 +35,22 @@ describe('buildWindowOptions', () => {
 
   it('rejects a relative preload path', () => {
     expect(() => buildWindowOptions('dist/preload.cjs')).toThrow(/absolute/);
+  });
+});
+
+describe('buildAskBarWindowOptions (P12-B1)', () => {
+  const opts = buildAskBarWindowOptions('/app/dist/preload.cjs');
+
+  it('locks the bar down exactly like the main window', () => {
+    expect(opts.webPreferences).toEqual(buildWindowOptions('/app/dist/preload.cjs').webPreferences);
+  });
+
+  it('is a small frameless bar above other apps, out of the taskbar, hidden until the hotkey', () => {
+    expect(opts).toMatchObject({ frame: false, alwaysOnTop: true, skipTaskbar: true, resizable: false, show: false });
+  });
+
+  it('rejects a relative preload path', () => {
+    expect(() => buildAskBarWindowOptions('dist/preload.cjs')).toThrow(/absolute/);
   });
 });
 
