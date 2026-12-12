@@ -29,9 +29,25 @@ describe('P2-F2 bot draft', () => {
       budgetDaily: null,
       tone: null,
       fallbacks: [],
+      lightModel: null,
     });
     expect(createPayload({ ...d, model: 'other', modelOther: ' claude-opus-4-1 ', noCap: false, budget: '٢٫٥', tone: 'brief' }))
       .toMatchObject({ model: 'claude-opus-4-1', budgetDaily: 2.5, tone: 'brief' });
+  });
+
+  it('keeps a light model only on an API engine, checked like a model id (P3-B7)', () => {
+    const d = { ...draftFor(null), name: 'x', engine: 'openai' as const, model: 'other' as const, modelOther: 'gpt-5' };
+    expect(createPayload({ ...d, lightModel: ' gpt-5-mini ' }).lightModel).toBe('gpt-5-mini');
+    expect(createPayload({ ...d, lightModel: '' }).lightModel).toBeNull();
+    expect(draftProblems({ ...d, lightModel: '--x' }).light).toBe('lightInvalid');
+    expect(draftProblems({ ...d, lightModel: 'gpt-5' }).light).toBe('lightSame');
+    // A Claude Code bot sends none, whatever is typed.
+    expect(createPayload({ ...d, engine: 'claude', model: 'default', lightModel: 'haiku' }).lightModel).toBeNull();
+    expect(withEngine({ ...d, lightModel: 'gpt-5-mini' }, 'copilot').lightModel).toBe('');
+    expect(withEngine({ ...d, lightModel: 'gpt-5-mini' }, 'groq').lightModel).toBe('gpt-5-mini');
+    const stored = { ...RESEARCHER, engine: 'openai' as const, model: 'gpt-5', lightModel: 'gpt-5-mini' };
+    expect(draftFor(stored).lightModel).toBe('gpt-5-mini');
+    expect(patchFor(stored, { ...draftFor(stored), lightModel: '' })).toEqual({ lightModel: null });
   });
 
   it('checks the name, model id and budget like the shared schema', () => {

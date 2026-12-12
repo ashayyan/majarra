@@ -24,6 +24,7 @@ import type { RecoveryContextSource } from '../context/context-budgeter.js';
 import { buildRecoveryPrompt } from '../engines/recovery-prompt.js';
 import type { EngineAdapter, EngineFallback, EngineTimingMark, HistoryTurn } from '../engines/types.js';
 import { checkEngineUse } from '../engines/engine-policy.js';
+import { routeTurn, type LightRouteReason } from '../engines/light-router.js';
 import { BotBudgetReachedError, type BotBudgetSource } from '../ledger/bot-budget.js';
 import { SpendingCapReachedError, type SpendingCapSource } from '../ledger/spending-caps.js';
 import { resolveApprovalLevel, resolveChatMode } from '../policy/approval-policy.js';
@@ -159,6 +160,11 @@ export interface OrchestratorOptions {
    */
   onRunStarted?: (run: { readonly threadId: string; readonly runId: string; readonly botId: string | null }) => void;
   /**
+   * P3-B7 / P9-B8: a run went to its bot's light model, and why. Never told the person's words.
+   * A failing hook never affects the run.
+   */
+  onLightRoute?: (run: { readonly runId: string; readonly engine: string; readonly reason: LightRouteReason }) => void;
+  /**
    * Context budgeter (P2-B4): builds a new engine process's first message (memory facts,
    * running summary, newest turns, under a token cap). The engine calls it only when it starts a
    * process, so warm turns carry nothing extra. Absent: the engine quotes `history` itself.
@@ -244,6 +250,22 @@ interface ThreadRunConfig {
   readonly engine?: string;
   /** P3-B7: the bot's backups the engine policy still allows, in order; absent: none. */
   readonly fallbacks?: readonly EngineFallback[];
+  /** P3-B7 / P9-B8: the bot's light model, if the engine policy allows it; absent: none. */
+  readonly lightModel?: string;
+  /** True when the person picked this chat's model: the router keeps it. */
+  readonly pinned?: boolean;
+}
+
+/** P3-B7 / P9-B8: the bot's light model, when its engine may still run it. Spread into a config. */
+function usableLightModel(engine: string | undefined, lightModel: string | undefined): { lightModel?: string } {
+  if (lightModel === undefined || engine === undefined) return {};
+  return checkEngineUse(engine, { model: lightModel }) === null ? { lightModel } : {};
+}
+
+/** The highest share of a run's budget or caps already spent before it; null when nothing limits it. */
+function spentShare(guard: RunGuard | null): number | null {
+  if (!guard || guard.limits.length === 0) return null;
+  return Math.max(...guard.limits.map((l) => (l.capUsd > 0 ? l.spentBeforeUsd / l.capUsd : 1)));
 }
 
 /**
@@ -390,6 +412,7 @@ export class Orchestrator {
   readonly #background: BackgroundScheduler | undefined;
   readonly #onRunEnded: OrchestratorOptions['onRunEnded'];
   readonly #onRunStarted: OrchestratorOptions['onRunStarted'];
+  readonly #onLightRoute: OrchestratorOptions['onLightRoute'];
   readonly #context: RecoveryContextSource | undefined;
   readonly #budget: BotBudgetSource | undefined;
   readonly #caps: SpendingCapSource | undefined;
@@ -415,6 +438,7 @@ export class Orchestrator {
     this.#background = options.background;
     this.#onRunEnded = options.onRunEnded;
     this.#onRunStarted = options.onRunStarted;
+    this.#onLightRoute = options.onLightRoute;
     this.#context = options.context;
     this.#budget = options.budget;
     this.#caps = options.caps;
@@ -473,7 +497,7 @@ export class Orchestrator {
     // P12-B4: outside text (what the ask bar read) goes under the person's words, quoted and
     // marked as data, and the thread is untrusted from this message on: its runs start tainted.
     const { context, ...plain } = input;
-    const turnInput = context ? { ...plain, text: withUntrustedContext(input.text, context) } : plain;
+    const turnInput = context ? { ...plain, text: withUntrustedContext(input.text, context), attached: true } : plain;
     const message = this.#threads.send({ threadId, text: turnInput.text, ...(context && { untrusted: true }) });
     const controller = new AbortController();
     const [firstConfig, ...rest] = configs as [ThreadRunConfig, ...ThreadRunConfig[]];
@@ -554,13 +578,17 @@ export class Orchestrator {
 
   /** Write one run's row and drive it. Settles once the row has its final status. */
   #startRun(
-    input: { threadId: string; text: string; goal?: boolean; unattended?: boolean },
+    input: { threadId: string; text: string; goal?: boolean; unattended?: boolean; attached?: boolean },
     message: ThreadMessage,
-    config: ThreadRunConfig,
+    chosen: ThreadRunConfig,
     chain: AbortController,
     guard: RunGuard | null,
   ): { runId: string; done: Promise<RunOutcome> } {
     const { threadId } = input;
+    // P3-B7 / P9-B8: a short turn, or one near the budget, may go to the bot's light model.
+    const route = this.#route(input, chosen, guard);
+    const config: ThreadRunConfig =
+      route.light === null || route.model === undefined ? chosen : { ...chosen, model: route.model, runModel: route.model };
     // Its own controller, so a budget stop ends this member only; the chain still stops it.
     const controller = new AbortController();
     const onChainAbort = (): void => controller.abort();
@@ -577,6 +605,13 @@ export class Orchestrator {
       this.#onRunStarted?.({ threadId, runId, botId: config.botId });
     } catch {
       // A hook's failure must never affect the reply.
+    }
+    if (route.light !== null) {
+      try {
+        this.#onLightRoute?.({ runId, engine: this.#engineIdOf(config), reason: route.light });
+      } catch {
+        // A hook's failure must never affect the reply.
+      }
     }
 
     this.#runStarts.set(runId, startedAt);
@@ -1026,6 +1061,8 @@ export class Orchestrator {
       runModel: model ?? this.#model,
       ...(bot?.engine !== undefined && { engine: bot.engine }),
       ...usableFallbacks(bot?.fallbacks),
+      ...usableLightModel(bot?.engine, bot?.lightModel),
+      ...(chosenModel !== undefined && { pinned: true }),
     };
     this.#configs.set(threadId, config);
     return config;
@@ -1049,9 +1086,29 @@ export class Orchestrator {
       runModel: member.model ?? this.#model,
       ...(member.engine !== undefined && { engine: member.engine }),
       ...usableFallbacks(member.fallbacks),
+      ...usableLightModel(member.engine, member.lightModel),
     };
     this.#configs.set(key, config);
     return config;
+  }
+
+  /** P3-B7 / P9-B8: the model this turn runs on: the bot's own, or its light model (light-router.ts). */
+  #route(
+    input: { text: string; goal?: boolean; unattended?: boolean; attached?: boolean },
+    config: ThreadRunConfig,
+    guard: RunGuard | null,
+  ): { model: string | undefined; light: LightRouteReason | null } {
+    if (config.lightModel === undefined) return { model: config.model, light: null };
+    return routeTurn({
+      engine: this.#engineIdOf(config),
+      model: config.model,
+      lightModel: config.lightModel,
+      pinned: config.pinned === true,
+      kind: input.goal === true ? 'goal' : input.unattended === true ? 'routine' : 'chat',
+      text: input.text,
+      attached: input.attached === true,
+      budgetShare: spentShare(guard),
+    });
   }
 
   /** The engine id the run and usage rows record: the one this config's turns actually run on. */

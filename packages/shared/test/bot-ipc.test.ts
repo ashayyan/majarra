@@ -11,6 +11,8 @@ import {
   BOT_TONES,
   MAX_BOTS,
   fallbackRepeatsMain,
+  isApiEngine,
+  lightModelProblem,
   BOT_DESCRIPTION_MAX,
   botCreateSchema,
   botDraftSchema,
@@ -33,6 +35,7 @@ const bot = {
   engine: 'claude',
   model: null,
   fallbacks: [],
+  lightModel: null,
   approvalLevel: 'ask_risky',
   budgetDaily: 2,
   tone: null,
@@ -139,6 +142,10 @@ describe('bot.* channels (P2-B1)', () => {
     expect(ok('bot.update', { botId: BOT_ID, fallbacks: [] })).toBe(true);
     expect(fallbackRepeatsMain({ engine: 'claude', model: null }, [{ engine: 'claude', model: null }])).toBe(true);
     expect(fallbackRepeatsMain({ engine: 'claude', model: null }, [{ engine: 'claude', model: 'opus' }])).toBe(false);
+    // P3-B7: a light model is a model id like the bot's own, or none.
+    expect(ok('bot.create', { ...base, engine: 'openai', model: 'gpt-5', lightModel: 'gpt-5-mini' })).toBe(true);
+    expect(ok('bot.create', { ...base, lightModel: '--x' })).toBe(false);
+    expect(ok('bot.update', { botId: BOT_ID, lightModel: null })).toBe(true);
     expect(ok('bot.create', { ...base, approvalLevel: 'yolo' })).toBe(false);
     expect(ok('bot.create', { ...base, budgetDaily: -0.01 })).toBe(false);
     expect(ok('bot.create', { ...base, budgetDaily: BOT_BUDGET_MAX_USD })).toBe(true);
@@ -236,5 +243,23 @@ describe('bot.draft (P12-B10)', () => {
     expect(botDraftSchema.safeParse({ ...draft, id: 'x' }).success).toBe(false);
     expect(botDraftSchema.safeParse({ ...draft, source: 'other' }).success).toBe(false);
     expect(botDraftSchema.safeParse({ ...draft, engine: 'devin' }).success).toBe(false);
+  });
+});
+
+describe('light model (P3-B7, P9-B8)', () => {
+  it('is only for API engines and must differ from the bot model', () => {
+    expect(isApiEngine('openai')).toBe(true);
+    expect(isApiEngine('ollama')).toBe(true);
+    expect(isApiEngine('claude')).toBe(false);
+    expect(isApiEngine('codex')).toBe(false);
+    expect(isApiEngine('copilot')).toBe(false);
+    expect(lightModelProblem({ engine: 'openai', model: 'gpt-5', lightModel: null })).toBeNull();
+    expect(lightModelProblem({ engine: 'openai', model: 'gpt-5', lightModel: 'gpt-5-mini' })).toBeNull();
+    expect(lightModelProblem({ engine: 'openai', model: null, lightModel: 'gpt-5-mini' })).toBeNull();
+    expect(lightModelProblem({ engine: 'openai', model: 'gpt-5', lightModel: 'gpt-5' })).toBe('same');
+    // A subscription CLI is never rerouted.
+    expect(lightModelProblem({ engine: 'claude', model: null, lightModel: 'haiku' })).toBe('notApi');
+    expect(lightModelProblem({ engine: 'codex', model: null, lightModel: 'gpt-5-mini' })).toBe('notApi');
+    expect(lightModelProblem({ engine: 'copilot', model: null, lightModel: 'x' })).toBe('notApi');
   });
 });

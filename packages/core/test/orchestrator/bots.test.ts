@@ -133,6 +133,58 @@ describe('Orchestrator with bots (P2-B1)', () => {
     expect(engine.runs[0]?.fallbacks).toEqual([{ engine: 'openai' }, { engine: 'codex', model: 'o3' }]);
   });
 
+  it("short messages on an API engine go to the bot's light model; long ones and goals stay heavy (P3-B7)", async () => {
+    const bot = bots.create({ name: 'L', avatar: 'sky', engine: 'openai', model: 'gpt-5', lightModel: 'gpt-5-mini' });
+    const threadId = threads.create({ title: 't', botId: bot.id }).id;
+    const openai = new RecordingEngine();
+    const routed: { engine: string; reason: string }[] = [];
+    const orch = make(new EngineRouter({ defaultEngine: 'claude', engines: { claude: new FakeEngine(), openai } }), {
+      onLightRoute: ({ engine, reason }) => routed.push({ engine, reason }),
+    });
+    await orch.send({ threadId, text: 'thanks!' }).done;
+    await orch.send({ threadId, text: 'Please write a plan.\n'.repeat(20) }).done;
+    await orch.send({ threadId, text: 'ok', goal: true }).done;
+    expect(openai.runs.map((r) => r.model)).toEqual(['gpt-5-mini', 'gpt-5', 'gpt-5']);
+    expect(routed).toEqual([{ engine: 'openai', reason: 'short' }]);
+    expect(db.prepare('SELECT model FROM run ORDER BY rowid').all()).toEqual([{ model: 'gpt-5-mini' }, { model: 'gpt-5' }, { model: 'gpt-5' }]);
+    expect(db.prepare('SELECT DISTINCT model FROM usage_event ORDER BY model').all()).toEqual([{ model: 'gpt-5' }, { model: 'gpt-5-mini' }]);
+  });
+
+  it('a model picked for the chat is never rerouted, nor are attached files (P3-B7)', async () => {
+    const bot = bots.create({ name: 'L', avatar: 'sky', engine: 'openai', model: 'gpt-5', lightModel: 'gpt-5-mini' });
+    const pinnedThread = threads.create({ title: 'p', botId: bot.id }).id;
+    const openai = new RecordingEngine();
+    const engine = new EngineRouter({ defaultEngine: 'claude', engines: { claude: new FakeEngine(), openai } });
+    await make(engine, { threadChoiceFor: (id) => (id === pinnedThread ? { model: 'gpt-5.1' } : undefined) }).send({ threadId: pinnedThread, text: 'hi' }).done;
+    const other = threads.create({ title: 'a', botId: bot.id }).id;
+    await make(engine).send({ threadId: other, text: 'hi', context: { source: 'notes.txt', text: 'x' } }).done;
+    expect(openai.runs.map((r) => r.model)).toEqual(['gpt-5.1', 'gpt-5']);
+  });
+
+  it('near the budget every turn goes light (P3-B7, P9-B8)', async () => {
+    const bot = bots.create({ name: 'L', avatar: 'sky', engine: 'openai', model: 'gpt-5', lightModel: 'gpt-5-mini' });
+    const threadId = threads.create({ title: 't', botId: bot.id }).id;
+    const openai = new RecordingEngine();
+    let spentUsd = 0.5;
+    const budget = { check: () => ({ botId: bot.id, capUsd: 1, spentUsd }), runCostUsd: () => 0 };
+    const orch = make(new EngineRouter({ defaultEngine: 'claude', engines: { claude: new FakeEngine(), openai } }), { budget });
+    const long = 'Please write a plan.\n'.repeat(20);
+    await orch.send({ threadId, text: long }).done;
+    spentUsd = 0.85;
+    await orch.send({ threadId, text: long }).done;
+    expect(openai.runs.map((r) => r.model)).toEqual(['gpt-5', 'gpt-5-mini']);
+  });
+
+  it('a subscription CLI bot is never rerouted (P9-B8)', async () => {
+    const bot = bots.create({ name: 'C', avatar: 'sky', model: 'sonnet' });
+    // The store refuses a light model on a CLI; a row written around it is still not rerouted.
+    db.prepare('UPDATE bot SET light_model = ? WHERE id = ?').run('haiku', bot.id);
+    const threadId = threads.create({ title: 't', botId: bot.id }).id;
+    const engine = new RecordingEngine();
+    await make(engine).send({ threadId, text: 'hi' }).done;
+    expect(engine.runs[0]?.model).toBe('sonnet');
+  });
+
   it('a plain thread keeps the orchestrator defaults and sends no model', async () => {
     const threadId = threads.create({ title: 'plain' }).id;
     const engine = new RecordingEngine();

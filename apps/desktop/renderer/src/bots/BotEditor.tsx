@@ -36,6 +36,7 @@ import {
   draftFor,
   draftProblems,
   fromSuggestion,
+  isApiEngineChoice,
   modelChoicesFor,
   patchFor,
   withEngine,
@@ -102,6 +103,8 @@ const PROBLEM_TEXT: Readonly<Record<DraftProblem, MessageKey>> = {
   budgetInvalid: 'botBudgetInvalid',
   fallbackInvalid: 'botFallbackInvalid',
   fallbackRepeat: 'botFallbackRepeat',
+  lightInvalid: 'botLightInvalid',
+  lightSame: 'botLightSame',
 };
 
 /** Elements Tab can reach inside the sheet, in document order. */
@@ -159,6 +162,9 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat }: Bot
     roleCount: useId(),
     modelOther: useId(),
     modelError: useId(),
+    light: useId(),
+    lightHint: useId(),
+    lightError: useId(),
     fallbackHint: useId(),
     fallbackError: useId(),
     budget: useId(),
@@ -200,6 +206,7 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat }: Bot
   const modelError = tried && problems.model ? t(PROBLEM_TEXT[problems.model]) : null;
   const budgetError = tried && problems.budget ? t(PROBLEM_TEXT[problems.budget]) : null;
   const fallbackError = tried && problems.fallbacks ? t(PROBLEM_TEXT[problems.fallbacks]) : null;
+  const lightError = tried && problems.light ? t(PROBLEM_TEXT[problems.light]) : null;
 
   useLayoutEffect(() => {
     opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -263,9 +270,9 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat }: Bot
     if (busy || full) return;
     setTried(true);
     setNote(null);
-    const first = (['name', 'model', 'fallbacks', 'budget'] as const).find((f) => problems[f]);
+    const first = (['name', 'model', 'light', 'fallbacks', 'budget'] as const).find((f) => problems[f]);
     if (first) {
-      focusNext.current = first === 'model' ? 'model-other' : first === 'fallbacks' ? 'fallback-0' : first;
+      focusNext.current = first === 'model' ? 'model-other' : first === 'fallbacks' ? 'fallback-0' : first === 'light' ? 'light-model' : first;
       // Re-render so the focus effect runs even when nothing else changed.
       setDraft((d) => ({ ...d }));
       return;
@@ -699,6 +706,38 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat }: Bot
                 </div>
               )}
             </fieldset>
+
+            {/* P3-B7 / P9-B8: only an API engine may switch models between turns; a subscription CLI never is. */}
+            {isApiEngineChoice(draft.engine) && (
+              <div className="bot-field">
+                <label htmlFor={ids.light} className="field-label">
+                  {t('botLightLabel')}
+                </label>
+                <p id={ids.lightHint} className="field-hint">
+                  {t('botLightHint')}
+                </p>
+                <input
+                  id={ids.light}
+                  className="bot-input"
+                  dir="ltr"
+                  lang="en"
+                  autoComplete="off"
+                  spellCheck={false}
+                  maxLength={100}
+                  value={draft.lightModel}
+                  placeholder={t('botLightBlank')}
+                  data-focus="light-model"
+                  aria-invalid={lightError !== null || undefined}
+                  aria-describedby={describe(ids.lightHint, lightError !== null ? ids.lightError : undefined)}
+                  onChange={(e) => set('lightModel', e.target.value)}
+                />
+                {lightError !== null && (
+                  <p id={ids.lightError} className="field-error">
+                    {lightError}
+                  </p>
+                )}
+              </div>
+            )}
 
             {/* P3-B7: core tries these in order when the bot's own engine fails before it answers. */}
             <fieldset className="bot-field bot-fallbacks" aria-describedby={describe(ids.fallbackHint, fallbackError !== null ? ids.fallbackError : undefined)}>

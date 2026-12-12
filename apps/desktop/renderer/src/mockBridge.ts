@@ -149,6 +149,7 @@ export const SAMPLE_BOTS: readonly BotSummary[] = Object.freeze([
     engine: 'claude',
     model: null,
     fallbacks: [],
+    lightModel: null,
     approvalLevel: 'ask_risky',
     budgetDaily: null,
     tone: null,
@@ -164,6 +165,7 @@ export const SAMPLE_BOTS: readonly BotSummary[] = Object.freeze([
     engine: 'claude',
     model: null,
     fallbacks: [],
+    lightModel: null,
     approvalLevel: 'ask_risky',
     budgetDaily: 2,
     tone: 'khaleeji',
@@ -179,6 +181,7 @@ export const SAMPLE_BOTS: readonly BotSummary[] = Object.freeze([
     engine: 'claude',
     model: null,
     fallbacks: [],
+    lightModel: null,
     approvalLevel: 'ask_always',
     budgetDaily: null,
     tone: null,
@@ -312,6 +315,7 @@ export const FULL_SKY_BOTS: readonly BotSummary[] = Object.freeze([
       engine: 'claude',
       model: null,
       fallbacks: [],
+      lightModel: null,
       approvalLevel: 'ask_risky',
       budgetDaily: null,
       tone: null,
@@ -1186,7 +1190,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   const notFound = { ok: false, error: { code: 'NOT_FOUND', message: 'Not found' } };
   // Bots (P2-B1): the same rules as the shared schemas and BotStore, enough for the dev page.
   const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:\-[\]/]{0,99}$/;
-  const BOT_FIELDS = ['name', 'avatar', 'rolePrompt', 'description', 'engine', 'model', 'fallbacks', 'approvalLevel', 'budgetDaily', 'tone'];
+  const BOT_FIELDS = ['name', 'avatar', 'rolePrompt', 'description', 'engine', 'model', 'fallbacks', 'lightModel', 'approvalLevel', 'budgetDaily', 'tone'];
   const inList = (list: readonly string[], v: unknown) => typeof v === 'string' && list.includes(v);
   const nameKey = (n: string) => n.trim().normalize('NFC').toLowerCase();
   /** The checked fields of a bot.create / bot.update payload, or null when one is off. */
@@ -1221,6 +1225,10 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
       const list = readBotFallbacks(p.fallbacks);
       if (list === null || new Set(list.map((f) => `${f.engine}:${f.model ?? ''}`)).size !== list.length) return null;
       out.fallbacks = list;
+    }
+    if ('lightModel' in p) {
+      if (p.lightModel !== null && !(typeof p.lightModel === 'string' && MODEL_ID.test(p.lightModel))) return null;
+      out.lightModel = p.lightModel as string | null;
     }
     if ('approvalLevel' in p) {
       if (!inList(APPROVAL_LEVELS, p.approvalLevel)) return null;
@@ -2174,6 +2182,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
           engine: fields.engine ?? 'claude',
           model: fields.model ?? null,
           fallbacks: fields.fallbacks ?? [],
+          lightModel: fields.lightModel ?? null,
           approvalLevel: fields.approvalLevel ?? 'ask_risky',
           budgetDaily: fields.budgetDaily ?? null,
           tone: fields.tone ?? null,
@@ -2297,6 +2306,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
             engine: b.engine,
             model: b.model,
             fallbacks: [],
+            lightModel: null,
             approvalLevel: 'ask_always',
             budgetDaily: null,
             tone: b.tone,

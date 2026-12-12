@@ -342,6 +342,8 @@ export {
   botFallbackSchema,
   botFallbacksSchema,
   fallbackRepeatsMain,
+  isApiEngine,
+  lightModelProblem,
   type BotFallback,
 } from './bot.js';
 export {

@@ -32,6 +32,13 @@ describe('bot channels on the bridge', () => {
     expect(readBot({ ...bot, fallbacks: [{ engine: 'codex', model: '--yolo' }] })).toBeNull();
     expect(readBot({ ...bot, fallbacks: [{ engine: 'codex', model: null, key: 'x' }] })).toBeNull();
     expect(readBot({ ...bot, fallbacks: [1, 2, 3] })).toBeNull();
+    // P3-B7: a light model is a model id or null; an older main that sends none reads as none.
+    const noLight: Record<string, unknown> = { ...bot };
+    delete noLight.lightModel;
+    expect(readBot(noLight)?.lightModel).toBeNull();
+    expect(readBot({ ...bot, lightModel: 'gpt-5-mini' })?.lightModel).toBe('gpt-5-mini');
+    expect(readBot({ ...bot, lightModel: '--x' })).toBeNull();
+    expect(readBot({ ...bot, lightModel: 3 })).toBeNull();
   });
 
   it('listBots answers the bots, or a code; never throws', async () => {

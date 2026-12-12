@@ -714,6 +714,8 @@ if (!app.requestSingleInstanceLock()) {
       },
       // P5-B1: a routine's runs are linked to it as they start, for its cap and the ledger.
       onRunStarted: (run) => routineRuns.runStarted(run),
+      // P3-B7 / P9-B8: a turn went to its bot's light model; engine id and reason only, never the words.
+      onLightRoute: ({ engine, reason }) => log({ event: 'light-route', engine, reason }),
       // P2-B1: a bot's thread runs with its role prompt and model; bot.update/delete forget it.
       threadConfigFor: (threadId) => store.bots.threadConfig(threadId),
       // A chat's own mode and model, picked when it started.

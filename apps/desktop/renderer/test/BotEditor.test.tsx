@@ -111,6 +111,7 @@ describe('P2-F2 bot editor: create', () => {
         budgetDaily: 3.5,
         tone: 'brief',
         fallbacks: [],
+        lightModel: null,
       },
     ]);
     expect(onDone).toHaveBeenCalledWith({ kind: 'created', bot: expect.objectContaining({ name: 'المترجم' }) });
@@ -253,6 +254,49 @@ describe('P3-B7 bot editor: backups', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Add a backup' }));
     await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
     expect(calls(invoke, 'bot.update')).toEqual([{ botId: RESEARCHER.id, fallbacks: [{ engine: 'codex', model: null }] }]);
+  });
+});
+
+describe('P3-B7 bot editor: light model', () => {
+  it('offers a light model only on an API engine and sends it with the bot', async () => {
+    const { user, dialog, invoke } = await openEditor();
+    await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Quick');
+    // A subscription CLI is never rerouted, so Claude Code has no light model.
+    expect(within(dialog).queryByRole('textbox', { name: 'For short messages, use' })).toBeNull();
+    const engines = within(dialog).getByRole('group', { name: 'Runs on' });
+    await user.click(within(engines).getByRole('radio', { name: 'OpenAI API' }));
+    await user.click(within(dialog).getByRole('radio', { name: 'Another model' }));
+    await user.type(within(dialog).getByRole('textbox', { name: 'Model name' }), 'gpt-5');
+    await user.type(within(dialog).getByRole('textbox', { name: 'For short messages, use' }), 'gpt-5-mini');
+    await user.click(within(dialog).getByRole('button', { name: 'Create bot' }));
+    expect(calls(invoke, 'bot.create')[0]).toMatchObject({ engine: 'openai', model: 'gpt-5', lightModel: 'gpt-5-mini' });
+  });
+
+  it('refuses a light model that is the bot model, shows why and puts focus on it', async () => {
+    const { user, dialog, invoke } = await openEditor();
+    await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Quick');
+    await user.click(within(within(dialog).getByRole('group', { name: 'Runs on' })).getByRole('radio', { name: 'Ollama' }));
+    await user.click(within(dialog).getByRole('radio', { name: 'Another model' }));
+    await user.type(within(dialog).getByRole('textbox', { name: 'Model name' }), 'qwen3:4b');
+    const light = within(dialog).getByRole('textbox', { name: 'For short messages, use' });
+    await user.type(light, 'qwen3:4b');
+    await user.click(within(dialog).getByRole('button', { name: 'Create bot' }));
+    expect(calls(invoke, 'bot.create')).toHaveLength(0);
+    expect(within(dialog).getByText("The light model must differ from the bot's own model.")).toBeInTheDocument();
+    expect(light).toHaveAttribute('aria-invalid', 'true');
+    expect(light).toHaveFocus();
+  });
+
+  it('moving to a subscription CLI drops the light model', async () => {
+    const { user, dialog, invoke } = await openEditor();
+    await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Quick');
+    const engines = within(dialog).getByRole('group', { name: 'Runs on' });
+    await user.click(within(engines).getByRole('radio', { name: 'Groq' }));
+    await user.type(within(dialog).getByRole('textbox', { name: 'For short messages, use' }), 'llama-3.1-8b-instant');
+    await user.click(within(engines).getByRole('radio', { name: 'Codex' }));
+    expect(within(dialog).queryByRole('textbox', { name: 'For short messages, use' })).toBeNull();
+    await user.click(within(dialog).getByRole('button', { name: 'Create bot' }));
+    expect(calls(invoke, 'bot.create')[0]).toMatchObject({ engine: 'codex', lightModel: null });
   });
 });
 
