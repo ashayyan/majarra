@@ -218,6 +218,64 @@ describe('approval.decide', () => {
   });
 });
 
+describe('Always allow (P12-L2)', () => {
+  const stub = (over: Record<string, unknown>) => over as unknown as Orchestrator;
+  let db: DatabaseSync;
+  let threads: ThreadStore;
+  beforeEach(() => {
+    db = openDatabase(':memory:');
+    runMigrations(db);
+    threads = new ThreadStore(db);
+  });
+  afterEach(() => db.close());
+
+  it('approval.decide with always saves the rule through the orchestrator', async () => {
+    const decideAlways = vi.fn(async () => ({ outcome: 'approved' as const, saved: true }));
+    const decide = vi.fn();
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', threads, orchestrator: stub({ decideAlways, decide }) });
+    await expect(handlers['approval.decide']({ approvalId: 'ap-1', decision: 'approve', always: true })).resolves.toEqual({
+      approvalId: 'ap-1',
+      decision: 'approved',
+      saved: true,
+    });
+    expect(decideAlways).toHaveBeenCalledWith('ap-1');
+    expect(decide).not.toHaveBeenCalled();
+  });
+
+  it('a Deny never saves a rule, even with always', async () => {
+    const decideAlways = vi.fn();
+    const decide = vi.fn(async () => 'denied' as const);
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', threads, orchestrator: stub({ decideAlways, decide }) });
+    await expect(handlers['approval.decide']({ approvalId: 'ap-1', decision: 'deny', always: true })).resolves.toEqual({
+      approvalId: 'ap-1',
+      decision: 'denied',
+    });
+    expect(decideAlways).not.toHaveBeenCalled();
+  });
+
+  it('approval.alwaysOffer answers the scope, and the rule list can be read and trimmed', async () => {
+    const scope = { kind: 'command' as const, tool: 'Bash', value: 'npm test' };
+    const rule = { id: '00000000-0000-4000-8000-000000000001', botId: 'bot-a', scope, createdAt: '2026-12-12T00:00:00.000Z' };
+    const remove = vi.fn(() => true);
+    const handlers = createDefaultHandlers({
+      appVersion: '0.0.0',
+      threads,
+      orchestrator: stub({ alwaysOffer: vi.fn(() => scope) }),
+      allowRules: { list: () => [rule], add: vi.fn(), remove },
+    });
+    await expect(handlers['approval.alwaysOffer']({ approvalId: 'ap-1' })).resolves.toEqual({ scope });
+    await expect(handlers['settings.listAllowRules']({})).resolves.toEqual({ rules: [rule] });
+    await expect(handlers['settings.removeAllowRule']({ id: rule.id })).resolves.toEqual({ removed: true });
+    expect(remove).toHaveBeenCalledWith(rule.id);
+  });
+
+  it('answers NOT_IMPLEMENTED without an orchestrator or a rule store', async () => {
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0' });
+    await expect(handlers['approval.alwaysOffer']({ approvalId: 'ap-1' })).rejects.toBeInstanceOf(NotImplementedError);
+    await expect(handlers['settings.listAllowRules']({})).rejects.toBeInstanceOf(NotImplementedError);
+  });
+});
+
 describe('approval.listPending (P1-B9)', () => {
   let db: DatabaseSync;
   let threads: ThreadStore;

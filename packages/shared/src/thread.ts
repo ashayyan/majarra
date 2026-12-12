@@ -28,6 +28,7 @@ import type {
 } from './secret.js';
 import type { BotToBotSetting, LocaleResponse, OnboardingState } from './settings.js';
 import type { AutoReviewSetting, YesRules } from './yes-rules.js';
+import type { AllowRulesResponse, AlwaysOfferResponse, RemoveAllowRuleResponse } from './always-allow.js';
 import type {
   MemoryAddResponse,
   MemoryForgetResponse,
@@ -86,6 +87,8 @@ export interface AppPingResponse {
 export interface ApprovalDecideResponse {
   approvalId: string;
   decision: 'approved' | 'denied';
+  /** P12-L2: present when Always allow was asked for; false when no rule could be saved. */
+  saved?: boolean;
 }
 
 /** What run.reportPaint did: false when the run is unknown or its first paint was already stored. */
@@ -123,6 +126,9 @@ export interface IpcResponses {
   'settings.setYesRules': YesRules;
   'settings.getAutoReview': AutoReviewSetting;
   'settings.setAutoReview': AutoReviewSetting;
+  'approval.alwaysOffer': AlwaysOfferResponse;
+  'settings.listAllowRules': AllowRulesResponse;
+  'settings.removeAllowRule': RemoveAllowRuleResponse;
   'settings.getOnboarding': OnboardingState;
   'settings.setOnboarding': OnboardingState;
   'settings.getBotToBot': BotToBotSetting;

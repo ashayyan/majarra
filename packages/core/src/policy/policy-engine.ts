@@ -5,6 +5,7 @@ import {
   LOCKED_ACTION_CLASSES,
   toolTarget,
   type APPROVAL_RISKS,
+  type AllowScope,
   type EngineInput,
   type PendingApproval,
   type PolicyLevel,
@@ -16,6 +17,7 @@ import type { McpToolHints } from '../mcp/client/mcp-client.js';
 import { actionClassFor, decideApproval, isUntrustedSource, type ApprovalCall, type ApprovalVerdict } from './approval-policy.js';
 import { callFingerprint, EarlierYes, EARLIER_YES_MS } from './earlier-yes.js';
 import { AUTO_REVIEW_TIMEOUT_MS, runAutoReview, type AutoReviewModel } from './auto-review.js';
+import { allowScopeFor, sameScope, type AllowRuleStore } from './always-allow.js';
 
 /** How long a pending approval waits for the user before it is denied. */
 export const APPROVAL_TIMEOUT_MS = 5 * 60_000;
@@ -32,8 +34,9 @@ export type ApprovalOutcome = 'approved' | 'denied';
  * Who settled an approval, as stored in approval.decided_by. 'policy': the bot's approval level
  * or the chat's mode let the call run without asking (P2-B8 just_do_it, or Full access).
  * 'earlier_yes': the person already said yes to this exact call in the same job (P12-L5).
+ * 'always_allow': a rule the person saved with Always allow covers the step (P12-L2).
  */
-export type ApprovalDecider = 'user' | 'timeout' | 'run_ended' | 'policy' | 'earlier_yes';
+export type ApprovalDecider = 'user' | 'timeout' | 'run_ended' | 'policy' | 'earlier_yes' | 'always_allow';
 
 /** What one run's approvals are judged by (P2-B8). Fixed when the run starts. */
 export interface RunPolicy {
@@ -48,6 +51,8 @@ export interface RunPolicy {
   readonly job?: string;
   /** What the person asked in this run, for the auto review's second opinion (P12-L3). */
   readonly request?: string;
+  /** The bot answering this run, for its Always allow rules (P12-L2); null or absent: no bot. */
+  readonly botId?: string | null;
 }
 
 /** A run that never got a RunPolicy is judged as ask_risky: every routed call asks. */
@@ -109,6 +114,8 @@ export interface PolicyEngineOptions {
    */
   autoReview?: () => AutoReviewModel | null;
   autoReviewTimeoutMs?: number;
+  /** Always allow rules (P12-L2). Absent: never offered, never applied. */
+  allowRules?: AllowRuleStore;
 }
 
 export interface ToolCallRecord {
@@ -136,6 +143,13 @@ interface Pending {
   readonly request: ApprovalRecord;
   /** Set when the person's answer may be remembered for the same call (P12-L5). */
   readonly remember?: Remember;
+  /** Set when the card may offer Always allow, for this bot and scope (P12-L2). */
+  readonly offer?: Offer;
+}
+
+interface Offer {
+  readonly botId: string | null;
+  readonly scope: AllowScope;
 }
 
 interface Remember {
@@ -192,6 +206,7 @@ export class PolicyEngine {
   readonly #jobReads = new Map<string, number>();
   readonly #autoReview: PolicyEngineOptions['autoReview'];
   readonly #autoReviewTimeoutMs: number;
+  readonly #allowRules: AllowRuleStore | undefined;
 
   constructor(options: PolicyEngineOptions) {
     this.#db = options.db;
@@ -206,6 +221,7 @@ export class PolicyEngine {
     this.#earlierYes = new EarlierYes(options.earlierYesMs ?? EARLIER_YES_MS);
     this.#autoReview = options.autoReview;
     this.#autoReviewTimeoutMs = options.autoReviewTimeoutMs ?? AUTO_REVIEW_TIMEOUT_MS;
+    this.#allowRules = options.allowRules;
   }
 
   /** Forget the remembered yeses of one job, or of all (P12-L5): the kill switch, a reset. */
@@ -307,7 +323,7 @@ export class PolicyEngine {
    * id: engines may reuse theirs across runs (FakeEngine always says ap-shell), so the renderer
    * only ever sees ours.
    */
-  requestApproval(runId: string, raw: ApprovalRecord, remember?: Remember): string {
+  requestApproval(runId: string, raw: ApprovalRecord, remember?: Remember, offer?: Offer): string {
     const request: ApprovalRecord = { ...raw, summary: this.redactSummary(raw.summary) };
     const key = engineKey(runId, request.approvalId);
     const existing = this.#byEngineId.get(key);
@@ -341,6 +357,7 @@ export class PolicyEngine {
       timer,
       request,
       ...(remember && { remember }),
+      ...(offer && { offer }),
     });
     this.#byEngineId.set(key, approvalId);
     return approvalId;
@@ -375,21 +392,26 @@ export class PolicyEngine {
     }
     const reads = this.#jobReads.get(job) ?? 0;
     const remember = this.#rememberable(job, state.policy, call, seen !== undefined && seen.name === request.tool, verdict, yesRules, reads);
-    const approvalId = this.requestApproval(runId, request, remember);
+    const offer = this.#alwaysOfferFor(state.policy, call, seen !== undefined && seen.name === request.tool, verdict, yesRules, tainted);
+    const approvalId = this.requestApproval(runId, request, remember, offer);
+    let decider: ApprovalDecider = 'policy';
     if (verdict.action !== 'allow') {
       if (remember && this.#earlierYes.covers(job, remember.fingerprint, this.#now().getTime(), readsBefore)) {
         const outcome = (await this.#settle(approvalId, 'approve', 'earlier_yes')) ?? 'denied';
         if (outcome === 'approved') this.#earlierYes.ranAgain(job, remember.fingerprint, reads);
         return { approvalId, verdict: { ...verdict, action: 'allow' }, outcome };
       }
-      return { approvalId, verdict };
+      if (!offer || !this.#ruleCovers(offer)) return { approvalId, verdict };
+      // P12-L2: a saved Always allow rule stands in for the person's yes; the auto review below
+      // can still make it ask.
+      decider = 'always_allow';
     }
     // P12-L3: a second opinion on a step about to run with nobody's yes. Reads are left alone.
     if (verdict.risk !== 'low' && (await this.#secondOpinionAsks(state.policy, call))) {
       return { approvalId, verdict: { ...verdict, action: 'ask' }, secondOpinion: 'ask' };
     }
-    const outcome = (await this.#settle(approvalId, 'approve', 'policy')) ?? 'denied';
-    return { approvalId, verdict, outcome };
+    const outcome = (await this.#settle(approvalId, 'approve', decider)) ?? 'denied';
+    return { approvalId, verdict: { ...verdict, action: 'allow' }, outcome };
   }
 
   /**
@@ -403,6 +425,34 @@ export class PolicyEngine {
     const outcome = await this.#settle(approvalId, choice, 'user');
     if (outcome === null) throw new ApprovalNotFoundError();
     return outcome;
+  }
+
+  /** The Always allow scope this approval's card may offer (P12-L2); null when none. */
+  alwaysOffer(approvalId: string, runId?: string): AllowScope | null {
+    const pending = this.#pending.get(approvalId);
+    if (!pending || (runId !== undefined && pending.runId !== runId)) return null;
+    return pending.offer ? { ...pending.offer.scope } : null;
+  }
+
+  /**
+   * Approve with Always allow (P12-L2): save a rule for the scope the card offered, then approve
+   * this step. saved is false when nothing was offered, the rules are full or saving failed;
+   * the step is approved either way. Throws ApprovalNotFoundError like decide().
+   */
+  async decideAlways(approvalId: string, runId?: string): Promise<{ outcome: ApprovalOutcome; saved: boolean }> {
+    const pending = this.#pending.get(approvalId);
+    if (!pending || (runId !== undefined && pending.runId !== runId)) throw new ApprovalNotFoundError();
+    let saved = false;
+    if (pending.offer && this.#allowRules) {
+      try {
+        saved = this.#allowRules.add(pending.offer.botId, pending.offer.scope) !== 'full';
+      } catch {
+        saved = false;
+      }
+    }
+    const outcome = await this.#settle(approvalId, 'approve', 'user');
+    if (outcome === null) throw new ApprovalNotFoundError();
+    return { outcome, saved };
   }
 
   /**
@@ -471,6 +521,40 @@ export class PolicyEngine {
     const fingerprint = callFingerprint(call.tool, call.input);
     if (fingerprint === null) return undefined;
     return { job, fingerprint, reads };
+  }
+
+  /**
+   * The Always allow scope for this call, if one may be offered or applied (P12-L2). Never on
+   * Always ask, never past a floor, never for spend, passwords or deletes, never for a class the
+   * person set to Always ask, never once the chat read outside content, never without the exact
+   * input, and never for a step that cannot be scoped safely.
+   */
+  #alwaysOfferFor(
+    policy: RunPolicy,
+    call: ApprovalCall,
+    inputKnown: boolean,
+    verdict: ApprovalVerdict,
+    yesRules: YesRules,
+    tainted: boolean,
+  ): Offer | undefined {
+    if (!this.#allowRules || !inputKnown || call.input === undefined || tainted) return undefined;
+    if (policy.level === 'ask_always' || verdict.floor !== null) return undefined;
+    const action = actionClassFor(call, verdict.floor);
+    if (action) {
+      if ((LOCKED_ACTION_CLASSES as readonly string[]).includes(action.cls) || action.cls === 'delete') return undefined;
+      if (yesRules[action.cls] === 'ask') return undefined;
+    }
+    const scope = allowScopeFor(call.tool, call.input);
+    return scope ? { botId: policy.botId ?? null, scope } : undefined;
+  }
+
+  /** A saved rule for this bot covers the scope. A store that throws covers nothing. */
+  #ruleCovers(offer: Offer): boolean {
+    try {
+      return this.#allowRules?.list().some((rule) => rule.botId === offer.botId && sameScope(rule.scope, offer.scope)) ?? false;
+    } catch {
+      return false;
+    }
   }
 
   /** True when the auto review is on and anything but a plain OK came back. */

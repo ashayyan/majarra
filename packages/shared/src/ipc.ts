@@ -14,6 +14,7 @@ import { browserRequestSchemas } from './browser.js';
 import { pcRequestSchemas } from './pc.js';
 import { askBarRequestSchemas } from './ask-bar.js';
 import { yesRulesRequestSchemas } from './yes-rules.js';
+import { alwaysAllowRequestSchemas } from './always-allow.js';
 import { deepLinkRequestSchemas } from './deep-link.js';
 import { secretRequestSchemas } from './secret.js';
 import { botToBotSettingSchema, localeSchema, onboardingStateSchema } from './settings.js';
@@ -71,6 +72,8 @@ export const ipcRequestSchemas = {
   'approval.decide': z.strictObject({
     approvalId: z.string().min(1).max(MAX_ID),
     decision: z.enum(['approve', 'deny']),
+    // P12-L2: with approve, also save an Always allow rule for the scope approval.alwaysOffer named.
+    always: z.literal(true).optional(),
   }),
   // UI language (D21). Main answers with the saved choice, or the Windows language on first run.
   'settings.getLocale': z.strictObject({}),
@@ -129,6 +132,7 @@ export const ipcRequestSchemas = {
   ...askBarRequestSchemas,
   // Which actions need a yes (P12-L1). Spend and passwords always ask.
   ...yesRulesRequestSchemas,
+  ...alwaysAllowRequestSchemas,
   // Deep links (P12-I5): a link that arrived before the window could listen.
   ...deepLinkRequestSchemas,
 } as const satisfies Record<IpcChannelName, z.ZodType>;

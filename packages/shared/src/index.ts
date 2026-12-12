@@ -532,6 +532,22 @@ export {
   type AutoReviewSetting,
 } from './yes-rules.js';
 export {
+  ALLOW_RULES_MAX,
+  ALLOW_SCOPE_KINDS,
+  ALLOW_TOOL_MAX,
+  ALLOW_VALUE_MAX,
+  ALLOW_BOT_MAX,
+  allowScopeSchema,
+  allowRuleSchema,
+  alwaysAllowRequestSchemas,
+  type AllowScope,
+  type AllowScopeKind,
+  type AllowRule,
+  type AlwaysOfferResponse,
+  type AllowRulesResponse,
+  type RemoveAllowRuleResponse,
+} from './always-allow.js';
+export {
   DEEP_LINK_MAX,
   DEEP_LINK_SCHEME,
   DEEP_LINK_TEXT_MAX,

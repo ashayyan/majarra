@@ -41,6 +41,7 @@ import {
   ConnectionStoreError,
   McpError,
   type ConnectionInfo,
+  type AllowRuleStore,
 } from '@majarra/core';
 import {
   auditEventSchema,
@@ -170,6 +171,8 @@ export interface HandlerContext {
   yesRules?: YesRulesSettings;
   /** Auto review on or off (P12-L3). Without it, settings.*AutoReview answer NOT_IMPLEMENTED. */
   autoReview?: AutoReviewSettings;
+  /** Always allow rules (P12-L2). Without it, settings.*AllowRule(s) answer NOT_IMPLEMENTED. */
+  allowRules?: AllowRuleStore;
   /** Bots bringing each other in (P12-H5). Without it, settings.*BotToBot answer NOT_IMPLEMENTED. */
   botToBot?: BotToBotSettings;
   /**
@@ -1345,6 +1348,13 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   const setAutoReview: IpcHandlers['settings.setAutoReview'] = autoReviewSettings
     ? async (setting) => autoReviewSettings.set(setting)
     : notYet('settings.setAutoReview');
+  const allowRuleStore = ctx.allowRules;
+  const listAllowRules: IpcHandlers['settings.listAllowRules'] = allowRuleStore
+    ? async () => ({ rules: allowRuleStore.list().map((r) => ({ ...r, scope: { ...r.scope } })) })
+    : notYet('settings.listAllowRules');
+  const removeAllowRule: IpcHandlers['settings.removeAllowRule'] = allowRuleStore
+    ? async ({ id }) => ({ removed: allowRuleStore.remove(id) })
+    : notYet('settings.removeAllowRule');
   const onboardingSettings = ctx.onboarding;
   const getOnboarding: IpcHandlers['settings.getOnboarding'] = onboardingSettings
     ? async () => onboardingSettings.get()
@@ -1433,6 +1443,8 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       'settings.setYesRules': setYesRules,
       'settings.getAutoReview': getAutoReview,
       'settings.setAutoReview': setAutoReview,
+      'settings.listAllowRules': listAllowRules,
+      'settings.removeAllowRule': removeAllowRule,
       'settings.getOnboarding': getOnboarding,
       'settings.setOnboarding': setOnboarding,
       'settings.getBotToBot': getBotToBot,
@@ -1442,6 +1454,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       'thread.get': notYet('thread.get'),
       'thread.send': notYet('thread.send'),
       'approval.decide': notYet('approval.decide'),
+      'approval.alwaysOffer': notYet('approval.alwaysOffer'),
       'run.reportPaint': notYet('run.reportPaint'),
       'engine.prewarm': notYet('engine.prewarm'),
       'approval.listPending': notYet('approval.listPending'),
@@ -1453,8 +1466,13 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
 
   const orchestrator = ctx.orchestrator;
   const decide: IpcHandlers['approval.decide'] = orchestrator
-    ? async ({ approvalId, decision }) => {
+    ? async ({ approvalId, decision, always }) => {
         try {
+          // P12-L2: Always allow saves the scope the card offered, then approves this step.
+          if (always === true && decision === 'approve') {
+            const { outcome, saved } = await orchestrator.decideAlways(approvalId);
+            return { approvalId, decision: outcome, saved };
+          }
           return { approvalId, decision: await orchestrator.decide(approvalId, decision) };
         } catch (error) {
           // Unknown, already decided or timed out: the card is stale.
@@ -1463,6 +1481,9 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
         }
       }
     : notYet('approval.decide');
+  const alwaysOffer: IpcHandlers['approval.alwaysOffer'] = orchestrator
+    ? async ({ approvalId }) => ({ scope: orchestrator.alwaysOffer(approvalId) })
+    : notYet('approval.alwaysOffer');
   const beforePaintReport = ctx.beforePaintReport;
   const reportPaint: IpcHandlers['run.reportPaint'] = orchestrator
     ? async ({ runId }) => {
@@ -1515,6 +1536,8 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     'settings.setYesRules': setYesRules,
     'settings.getAutoReview': getAutoReview,
     'settings.setAutoReview': setAutoReview,
+    'settings.listAllowRules': listAllowRules,
+    'settings.removeAllowRule': removeAllowRule,
     'settings.getOnboarding': getOnboarding,
     'settings.setOnboarding': setOnboarding,
     'settings.getBotToBot': getBotToBot,
@@ -1535,6 +1558,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       }
     },
     'approval.decide': decide,
+    'approval.alwaysOffer': alwaysOffer,
     'run.reportPaint': reportPaint,
     'engine.prewarm': prewarm,
     'approval.listPending': listPending,
