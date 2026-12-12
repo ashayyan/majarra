@@ -157,9 +157,12 @@ test('keyboard: Tab reaches a day, its numbers show, Enter picks it, Esc goes ba
   const bars = page.locator('.usage-bar-btn');
   await expect(bars).toHaveCount(14);
   const first = bars.first();
-  // From the title: the back button, the two metric buttons, then the first day.
+  // From the title, Tab walks the header (back, Hijri dates), the over-time switches and the two
+  // metric buttons before it reaches the first day; count the stops rather than hard-code them.
   await expect(page.getByRole('heading', { level: 2, name: 'الاستهلاك' })).toBeFocused();
-  for (let i = 0; i < 4; i += 1) await page.keyboard.press('Tab');
+  for (let i = 0; i < 40 && !(await first.evaluate((el) => el === document.activeElement)); i += 1) {
+    await page.keyboard.press('Tab');
+  }
   await expect(first).toBeFocused();
   await expect(first.locator('.usage-tip')).toBeVisible();
   expect(await first.evaluate((el) => getComputedStyle(el).outlineWidth)).toBe('4px');

@@ -40,6 +40,7 @@ function makeHandlers(): IpcHandlers {
       thread: { id: THREAD, title: 't', createdAt: AT, updatedAt: AT },
       message: { id: THREAD, threadId: THREAD, role: 'user' as const, text: 'x', createdAt: AT },
     })),
+    'thread.setModel': vi.fn(async () => ({ id: THREAD, title: 't', createdAt: AT, updatedAt: AT })),
     'approval.decide': vi.fn(async (p: { approvalId: string }) => ({ approvalId: p.approvalId, decision: 'denied' as const })),
     'settings.getLocale': vi.fn(async () => ({ locale: 'ar' as const })),
     'settings.setLocale': vi.fn(async (p: { locale: 'ar' | 'en' }) => ({ locale: p.locale })),
@@ -95,6 +96,7 @@ function makeHandlers(): IpcHandlers {
     'usage.bots': vi.fn(async () => ({ bots: [] })),
     'usage.engines': vi.fn(async () => ({ engines: [] })),
     'usage.plans': vi.fn(async () => ({ plans: [] })),
+    'usage.series': vi.fn(async () => ({ days: [] })),
     'usage.week': vi.fn(async () => ({
       from: '2026-12-06',
       to: '2026-12-12',
@@ -189,6 +191,9 @@ function makeHandlers(): IpcHandlers {
     }),
     'routine.previewSchedule': vi.fn(async () => {
       throw new RoutineRuleError('SCHEDULE_OUT_OF_RANGE');
+    }),
+    'routine.forecast': vi.fn(async () => {
+      throw new NotFoundError();
     }),
     'job.start': vi.fn(async () => {
       throw new JobRuleError('JOB_OPEN');
@@ -500,6 +505,7 @@ describe('createIpcDispatcher', () => {
       ['routine.previewSchedule', { schedule: { kind: 'once', at: 'tomorrow' } }],
       ['routine.previewSchedule', { schedule: { kind: 'cron', expr: '0 9 * * *' }, timezone: 'Mars/Olympus' }],
       ['routine.runNow', { routineId: ROUTINE, now: true }],
+      ['routine.forecast', { routineId: ROUTINE, days: 30 }],
     ] as const) {
       await expect(dispatch(channel, payload)).resolves.toMatchObject({ ok: false, error: { code: 'INVALID_PAYLOAD' } });
     }

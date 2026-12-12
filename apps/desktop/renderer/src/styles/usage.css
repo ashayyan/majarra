@@ -902,3 +902,98 @@
   color: var(--sand);
   font-size: 12px;
 }
+
+/* ---------- Over time: 7, 30 or 90 days (P5-F1) ---------- */
+
+.usage-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-3);
+}
+
+.usage-hijri {
+  border: 2px solid var(--muted);
+}
+
+.usage-trend {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  padding-block: var(--s-5);
+  border-block-start: 4px solid var(--raised);
+}
+
+.usage-trend-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-3);
+}
+
+.usage-trend-figure {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  margin: 0;
+}
+
+.usage-trend-plot {
+  display: flex;
+  align-items: stretch;
+  gap: var(--s-2);
+}
+
+/* The scale's two ends; the plot itself carries no text, so it can stretch to any width. */
+.usage-trend-scale {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-inline-size: 3.5rem;
+  font: 12px/1 var(--f-body);
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  text-align: end;
+}
+
+.usage-trend-svg {
+  display: block;
+  flex: 1;
+  min-inline-size: 0;
+  block-size: 160px;
+}
+
+/* Days in a quiet colour that still reads on both themes; today in gold, the one accent. */
+.usage-trend-bar {
+  fill: var(--muted);
+}
+
+.usage-trend-bar[data-today='true'] {
+  fill: var(--gold);
+}
+
+.usage-trend-base {
+  stroke: var(--muted);
+  stroke-width: 2px;
+  vector-effect: non-scaling-stroke;
+}
+
+.usage-trend-grid {
+  stroke: var(--line);
+  stroke-width: 1px;
+  stroke-dasharray: 4 4;
+  vector-effect: non-scaling-stroke;
+}
+
+/* The first day at the start of the reading direction, today at its end. */
+.usage-trend-axis {
+  display: flex;
+  justify-content: space-between;
+  margin-inline-start: calc(3.5rem + var(--s-2));
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--sand);
+}
+
+.usage-trend-days .usage-table {
+  max-inline-size: 48rem;
+}

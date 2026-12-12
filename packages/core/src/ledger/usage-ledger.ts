@@ -14,6 +14,7 @@ import {
   type UsageEngine,
   type UsageReconciliation,
   type UsageRun,
+  type UsageSeriesDay,
   type UsageToday,
   type UsageWeek,
 } from '@majarra/shared';
@@ -228,6 +229,16 @@ const SOURCE_SUMS = `
          MIN(u.model) AS model, MAX(u.purpose) AS purpose
   FROM usage_event u`;
 
+/** The rollup lines of a range of local days (daily(), series()). */
+const DAILY_SQL = `
+  SELECT day, purpose, runs, input_tokens AS input, output_tokens AS output, cache_read_tokens AS cache_read,
+         cache_write_tokens AS cache_write, cost_usd AS cost, estimated_cost_runs AS estimated,
+         unknown_cost_runs AS unknown
+  FROM usage_daily WHERE day >= ? AND day <= ? ORDER BY day, purpose, bot_id, engine, model`;
+
+/** P5-F1: start times of the runs that ended in error in a range of instants (run_started index). */
+const FAILED_SQL = `SELECT started_at AS at FROM run WHERE started_at >= ? AND started_at < ? AND status = 'error'`;
+
 export class UsageLedger {
   readonly #db: DatabaseSync;
   readonly #now: () => Date;
@@ -434,12 +445,7 @@ export class UsageLedger {
     const now = this.#now();
     const list = Array.from({ length: days }, (_, i) => shiftDay(now, i - days + 1));
     const rows = this.#db
-      .prepare(
-        `SELECT day, purpose, runs, input_tokens AS input, output_tokens AS output, cache_read_tokens AS cache_read,
-                cache_write_tokens AS cache_write, cost_usd AS cost, estimated_cost_runs AS estimated,
-                unknown_cost_runs AS unknown
-         FROM usage_daily WHERE day >= ? AND day <= ? ORDER BY day, purpose, bot_id, engine, model`,
-      )
+      .prepare(DAILY_SQL)
       .all(list[0] ?? '', list.at(-1) ?? '') as {
       day: string;
       purpose: string;
@@ -481,6 +487,54 @@ export class UsageLedger {
       costEstimated: a.estimated > 0,
       uncostedRuns: a.unknown,
     }));
+  }
+
+  /**
+   * P5-F1: the usage dashboard's series over the last `days` local days (1..90), today included,
+   * oldest first. Tokens, cost and runs are daily()'s own; cacheShare is cache read tokens over all
+   * input tokens (input + cache read + cache write), null on a day with none; failedRuns counts the
+   * runs that started that local day and ended in error, whether or not they reported usage.
+   */
+  series(days: number): UsageSeriesDay[] {
+    const list = this.daily(days);
+    const first = list[0]?.day;
+    const last = list.at(-1)?.day;
+    const failed = new Map<string, number>();
+    if (first !== undefined && last !== undefined) {
+      const rows = this.#db
+        .prepare(FAILED_SQL)
+        .all(localDayBounds(first).start, localDayBounds(last).end) as { at: string }[];
+      for (const { at } of rows) {
+        const when = new Date(at);
+        if (Number.isNaN(when.getTime())) continue;
+        const day = localDay(when);
+        failed.set(day, (failed.get(day) ?? 0) + 1);
+      }
+    }
+    return list.map((d) => {
+      const prompt = d.inputTokens + d.cacheReadTokens + d.cacheWriteTokens;
+      return {
+        day: d.day,
+        tokens: d.tokens,
+        inputTokens: d.inputTokens,
+        outputTokens: d.outputTokens,
+        cacheReadTokens: d.cacheReadTokens,
+        cacheWriteTokens: d.cacheWriteTokens,
+        costUsd: d.costUsd,
+        costEstimated: d.costEstimated ?? false,
+        uncostedRuns: d.uncostedRuns ?? 0,
+        runs: d.runs,
+        failedRuns: failed.get(d.day) ?? 0,
+        cacheShare: prompt > 0 ? d.cacheReadTokens / prompt : null,
+      };
+    });
+  }
+
+  /** P5-F1: the query plans of series(), so a test can see they search an index and never scan. */
+  queryPlans(): string[] {
+    const plan = (sql: string, ...args: string[]): string =>
+      (this.#db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...args) as { detail: string }[]).map((r) => r.detail).join('; ');
+    return [plan(DAILY_SQL, 'a', 'b'), plan(FAILED_SQL, 'a', 'b')];
   }
 
   /**

@@ -44,6 +44,23 @@ test.describe('E2E build', () => {
     ]);
   });
 
+  test('MAJARRA_FAKE_SCRIPT=todo and clarify (P8-F2): the checklist and the question reach the chat, unanswered', async () => {
+    launched = await launchApp({ fakeScript: 'todo' });
+    const todo = await converse(launched.page, ARABIC_PROMPT);
+    expectOrderedRun(todo.events);
+    expect(todo.events.filter((e) => e.type === 'tool_call').map((e) => e.name)).toEqual(['TodoWrite', 'TodoWrite']);
+    expect(todo.events.at(-1)).toMatchObject({ type: 'result', status: 'completed' });
+    await launched.close();
+
+    launched = await launchApp({ fakeScript: 'clarify' });
+    const clarify = await converse(launched.page, ARABIC_PROMPT);
+    expect(clarify.events.filter((e) => e.type === 'tool_call').map((e) => e.name)).toEqual(['AskUserQuestion']);
+    expect(clarify.events.some((e) => e.type === 'approval_request')).toBe(false);
+    expect(clarify.events.at(-1)).toMatchObject({ type: 'result', status: 'completed' });
+    // Never answered for the person: their prompt is the only message of theirs.
+    expect(clarify.messages.filter((m) => m.role === 'user')).toEqual([{ role: 'user', text: ARABIC_PROMPT }]);
+  });
+
   test('the variable wins over a prompt that names another script', async () => {
     launched = await launchApp({ fakeScript: 'error' });
     const { events, messages } = await converse(launched.page, 'plain');

@@ -141,6 +141,8 @@ export interface LoadedThread {
   messages: ChatMessage[];
   /** Older messages exist before this page (P1.5-F2). */
   hasMore: boolean;
+  /** The chat's own model (owner, 2026-12-11; P8-F2 /model); absent: the bot's or the default. */
+  model?: string;
 }
 
 /** One history page (P1.5-F2): the newest `limit` messages, or those just before `before`. */
@@ -196,7 +198,22 @@ export async function getThread(
     }
     messages.push(message);
   }
-  return { ok: true, thread: { id: d.id, title: d.title, messages, hasMore: d.hasMore === true } };
+  return {
+    ok: true,
+    thread: { id: d.id, title: d.title, messages, hasMore: d.hasMore === true, ...(isText(d.model) && d.model !== '' && { model: d.model }) },
+  };
+}
+
+/** P8-F2 `/model`: a plain chat's model for its later messages; null is the default. Never throws. */
+export async function setThreadModel(
+  bridge: MajarraBridge,
+  threadId: string,
+  model: string | null,
+): Promise<{ ok: true; model: string | null } | { ok: false; code: string }> {
+  const r = await call(() => bridge.invoke('thread.setModel', { threadId, model }));
+  if (!r.ok) return r;
+  if (!isRecord(r.data) || r.data.id !== threadId) return { ok: false, code: 'BAD_RESPONSE' };
+  return { ok: true, model: isText(r.data.model) && r.data.model !== '' ? r.data.model : null };
 }
 
 /** An opened stored tool row's full input (tool.get, P1.5-F2). Never throws. */

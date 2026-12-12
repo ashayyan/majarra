@@ -52,6 +52,8 @@ export const usageRequestSchemas = {
   'usage.engines': z.strictObject({ days: z.number().int().min(1).max(USAGE_DAILY_MAX_DAYS) }),
   // P3-B12: what each subscription tool last said about its plan's room. No arguments.
   'usage.plans': z.strictObject({}),
+  // P5-F1: the dashboard's series over the last `days` local days, today included, oldest first.
+  'usage.series': z.strictObject({ days: z.number().int().min(1).max(USAGE_DAILY_MAX_DAYS) }),
 } as const;
 
 /** Most bots one usage.bots answer lists. */
@@ -209,6 +211,27 @@ export const usagePlanSchema = z.strictObject({
   full: z.boolean(),
 });
 
+/**
+ * P5-F1: one local day of the usage dashboard. The token and cost figures are usage.daily's own
+ * (the same rollup); cacheShare is cache read tokens over all input tokens (input + cache read +
+ * cache write), null on a day with no input at all; failedRuns counts the runs that started that
+ * day and ended in error, from the run table, usage or not.
+ */
+export const usageSeriesDaySchema = z.strictObject({
+  day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  tokens,
+  inputTokens: tokens,
+  outputTokens: tokens,
+  cacheReadTokens: tokens,
+  cacheWriteTokens: tokens,
+  costUsd: usd,
+  costEstimated: z.boolean(),
+  uncostedRuns: tokens,
+  runs: tokens,
+  failedRuns: tokens,
+  cacheShare: z.number().min(0).max(1).nullable(),
+});
+
 export const usageResponseSchemas = {
   'usage.today': usageTodaySchema,
   'usage.runs': z.strictObject({ runs: z.array(usageRunSchema) }),
@@ -217,6 +240,7 @@ export const usageResponseSchemas = {
   'usage.week': usageWeekSchema,
   'usage.engines': z.strictObject({ engines: z.array(usageEngineSchema).max(USAGE_ENGINES_MAX) }),
   'usage.plans': z.strictObject({ plans: z.array(usagePlanSchema).max(USAGE_PLANS_MAX) }),
+  'usage.series': z.strictObject({ days: z.array(usageSeriesDaySchema).max(USAGE_DAILY_MAX_DAYS) }),
 } as const;
 
 export type UsageChannel = keyof typeof usageRequestSchemas;
@@ -239,6 +263,8 @@ export type UsageEngine = z.output<typeof usageEngineSchema>;
 export type UsageEnginesResponse = z.output<(typeof usageResponseSchemas)['usage.engines']>;
 export type UsagePlan = z.output<typeof usagePlanSchema>;
 export type UsagePlansResponse = z.output<(typeof usageResponseSchemas)['usage.plans']>;
+export type UsageSeriesDay = z.output<typeof usageSeriesDaySchema>;
+export type UsageSeriesResponse = z.output<(typeof usageResponseSchemas)['usage.series']>;
 
 /** Payload of the `usage.updated` push channel: today's totals after a rollup, as usage.today answers. */
 export type UsageUpdatedPayload = UsageToday;

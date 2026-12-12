@@ -17,6 +17,7 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'thread.get',
   'thread.send',
   'thread.fork',
+  'thread.setModel',
   'approval.decide',
   'settings.getYesRules',
   'settings.setYesRules',
@@ -57,6 +58,7 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'usage.week',
   'usage.engines',
   'usage.plans',
+  'usage.series',
   'voice.status',
   'voice.set',
   'voice.download',
@@ -128,6 +130,7 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'routine.runNow',
   'routine.parseSchedule',
   'routine.previewSchedule',
+  'routine.forecast',
   'job.start',
   'job.get',
   'job.answer',
@@ -373,6 +376,8 @@ export interface BridgeRequests {
    * Resolves { thread, message }; the source chat stays as it was.
    */
   'thread.fork': { threadId: string; messageId: string; text: string };
+  /** P8-F2 `/model`: a plain chat's model for its later messages; null is the default. */
+  'thread.setModel': { threadId: string; model: string | null };
   'approval.decide': { approvalId: string; decision: 'approve' | 'deny'; always?: true };
   /** P12-L1: which actions need a yes. Resolves YesRulesView. */
   'settings.getYesRules': Record<string, never>;
@@ -455,6 +460,7 @@ export interface BridgeRequests {
   'usage.engines': { days: number };
   /** P3-B12: what each subscription tool last said of its plan's room. Resolves { plans }. */
   'usage.plans': Record<string, never>;
+  'usage.series': { days: number };
   /**
    * Memory (P2-B3): one scope's facts, newest first; botId with scope 'bot' only.
    * includeSuperseded adds edited-away versions (audit). Resolves { facts: MemoryFact[] }.
@@ -621,6 +627,12 @@ export interface BridgeRequests {
    * SCHEDULE_OUT_OF_RANGE. Main is the only judge of a schedule: the renderer keeps no cron rules.
    */
   'routine.previewSchedule': { schedule: RoutineSchedule; timezone?: string };
+  /**
+   * P5-B2: the fair-use forecast. Resolves { routineId, runsNext24h, runsLeftToday, avgCostUsd,
+   * runsAveraged, cap: { source: 'routine' | 'bot', capUsd, spentUsd } | null, projectedUsd,
+   * overCap, passesAtRun, onPlan } (RoutineForecastView); NOT_FOUND for an unknown routine.
+   */
+  'routine.forecast': { routineId: string };
   /**
    * Goal mode (P11-F1): start a job on a thread, worked to the end item by item. Resolves the
    * JobView; JOB_OPEN when the thread already has an unfinished job, NOT_FOUND for an unknown

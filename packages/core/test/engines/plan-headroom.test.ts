@@ -133,13 +133,13 @@ describe('PlanHeadroom (P3-B12)', () => {
   });
 });
 
-describe('migration 41: plan headroom', () => {
+describe('migration 42: plan headroom', () => {
   const UP_TO = MIGRATIONS.findIndex((m) => m.name === 'plan-headroom') + 1;
   const columns = (d: DatabaseSync, table: string): string[] =>
     (d.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name);
 
   it('adds bot.skip_full_plan (off for existing bots) and engine_plan_state, and migrates back down', () => {
-    expect(MIGRATIONS[UP_TO - 1]?.version).toBe(41);
+    expect(MIGRATIONS[UP_TO - 1]?.version).toBe(42);
     const d = openDatabase(':memory:');
     runMigrations(d, MIGRATIONS.slice(0, UP_TO - 1));
     d.exec(
@@ -152,7 +152,7 @@ describe('migration 41: plan headroom', () => {
     expect(() => d.exec(`INSERT INTO engine_plan_state (engine, updated_at) VALUES ('openai', 'x')`)).toThrow(/CHECK/);
     expect(() => d.exec(`INSERT INTO engine_plan_state (engine, used_percent, updated_at) VALUES ('claude', -1, 'x')`)).toThrow(/CHECK/);
     const before = MIGRATIONS[UP_TO - 2]?.version ?? 0;
-    expect(migrateDown(d, before, MIGRATIONS.slice(0, UP_TO))).toEqual([41]);
+    expect(migrateDown(d, before, MIGRATIONS.slice(0, UP_TO))).toEqual([42]);
     expect(currentVersion(d)).toBe(before);
     expect(columns(d, 'bot')).not.toContain('skip_full_plan');
     expect(columns(d, 'engine_plan_state')).toEqual([]);

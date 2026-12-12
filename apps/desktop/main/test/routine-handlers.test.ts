@@ -7,6 +7,7 @@ import {
   FakeEngine,
   Orchestrator,
   RoomCaps,
+  RoutineForecaster,
   RoutineRuns,
   RoutineScheduler,
   RoutineStore,
@@ -124,6 +125,48 @@ describe('routine.previewSchedule (P5-F4)', () => {
     }
     await expect(dispatch('routine.previewSchedule', { schedule: { kind: 'interval', minutes: 5 } })).resolves.toMatchObject({ ok: true });
     await expect(dispatch('routine.previewSchedule', { schedule: { kind: 'interval', minutes: 44_640 } })).resolves.toMatchObject({ ok: true });
+  });
+});
+
+describe('routine.forecast (P5-B2)', () => {
+  it('answers the checked forecast; unknown is NOT_FOUND; a bad request never reaches it', async () => {
+    const forecaster = new RoutineForecaster({ db, routines, now: () => NOW });
+    const dispatch = createIpcDispatcher(handlersWith({ forecaster }));
+    const r = routines.create({ name: 'Every 4h', botId, prompt: 'x', schedule: { kind: 'interval', minutes: 240 }, capDaily: 2 });
+    await expect(dispatch('routine.forecast', { routineId: r.id })).resolves.toEqual({
+      ok: true,
+      data: {
+        routineId: r.id,
+        runsNext24h: 6,
+        // Before midnight on this PC's own clock, the day caps count on.
+        runsLeftToday: expect.any(Number),
+        avgCostUsd: null,
+        runsAveraged: 0,
+        cap: { source: 'routine', capUsd: 2, spentUsd: 0 },
+        projectedUsd: null,
+        overCap: false,
+        passesAtRun: null,
+        onPlan: true,
+      },
+    });
+    await expect(dispatch('routine.forecast', { routineId: UNKNOWN })).resolves.toMatchObject({ ok: false, error: { code: 'NOT_FOUND' } });
+    await expect(dispatch('routine.forecast', { routineId: r.id, days: 7 })).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'INVALID_PAYLOAD' },
+    });
+  });
+
+  it('a forecast of the wrong shape never crosses', async () => {
+    const forecaster = { forecast: () => ({ routineId: 'x', runsNext24h: -1 }) as never };
+    const dispatch = createIpcDispatcher(handlersWith({ forecaster }));
+    const r = routines.create({ name: 'R', botId, prompt: 'x', schedule: daily9 });
+    await expect(dispatch('routine.forecast', { routineId: r.id })).resolves.toMatchObject({ ok: false, error: { code: 'INTERNAL' } });
+  });
+
+  it('without a forecaster it is not implemented', async () => {
+    const dispatch = createIpcDispatcher(handlersWith());
+    const r = routines.create({ name: 'R', botId, prompt: 'x', schedule: daily9 });
+    await expect(dispatch('routine.forecast', { routineId: r.id })).resolves.toMatchObject({ ok: false, error: { code: 'NOT_IMPLEMENTED' } });
   });
 });
 

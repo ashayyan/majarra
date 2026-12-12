@@ -3,7 +3,7 @@
  * threads, and the days rolled up from those same runs, so the bars, the table and the header
  * agree the way the real ledger does. Only mockBridge imports this (dev page and tests).
  */
-import type { UsageBotView, UsageDayView, UsageEngineView, UsageRun, UsageWeekView } from './api';
+import type { UsageBotView, UsageDayView, UsageEngineView, UsageRun, UsageSeriesDayView, UsageWeekView } from './api';
 import { localDay } from './format';
 import type { UsagePlanView } from './plans';
 
@@ -20,7 +20,15 @@ export interface SampleUsage {
   engines?: (count: number) => UsageEngineView[];
   /** P3-B12: usage.plans, each subscription plan as its tool last reported it. */
   plans?: () => UsagePlanView[];
+  /** P5-F1: usage.series over the same days, with a few failed runs. */
+  series?: (count: number) => UsageSeriesDayView[];
 }
+
+/**
+ * P5-F1: runs that ended in error, per day back from today (index 0 is today). A failed run often
+ * reports no usage, so these stand apart from the sample's runs.
+ */
+const FAILED_BACK = [0, 1, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 1] as const;
 
 /** Runs per day, oldest (13 days ago) to today. Two quiet days on the weekend. */
 const RUNS_PER_DAY = [2, 0, 3, 1, 4, 0, 0, 2, 5, 3, 1, 6, 4, 3] as const;
@@ -195,5 +203,25 @@ export function sampleUsage(threadIds: readonly string[], now: Date = new Date()
     { engine: 'claude', usedPercent: 41, windowMins: 300, resetsAt: at + 120 * 60_000, reportedAt: at - 20 * 60_000, limitedAt: null, limitedUntil: null, full: false },
     { engine: 'codex', usedPercent: 100, windowMins: 300, resetsAt: at + 70 * 60_000, reportedAt: at - 50 * 60_000, limitedAt: at - 50 * 60_000, limitedUntil: at + 70 * 60_000, full: true },
   ];
-  return { runs: byThread, daily, bots, week, engines, plans };
+
+  const series = (count: number): UsageSeriesDayView[] =>
+    daily(count).map((d, i) => {
+      const prompt = d.inputTokens + d.cacheReadTokens + d.cacheWriteTokens;
+      return {
+        day: d.day,
+        tokens: d.tokens,
+        inputTokens: d.inputTokens,
+        outputTokens: d.outputTokens,
+        cacheReadTokens: d.cacheReadTokens,
+        cacheWriteTokens: d.cacheWriteTokens,
+        costUsd: d.costUsd,
+        costEstimated: d.costEstimated,
+        uncostedRuns: d.uncostedRuns,
+        runs: d.runs,
+        failedRuns: FAILED_BACK[count - 1 - i] ?? 0,
+        cacheShare: prompt > 0 ? d.cacheReadTokens / prompt : null,
+      };
+    });
+
+  return { runs: byThread, daily, bots, week, engines, plans, series };
 }

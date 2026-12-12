@@ -131,6 +131,20 @@ describe('ClaudeAdapter process handling', () => {
   });
 });
 
+describe('ClaudeAdapter and AskUserQuestion (P8-F2)', () => {
+  it('shows the question as a tool call, never answers it, and tells Claude the person answers next', async () => {
+    const events = await collect(replayAdapter({ tools: ['Read', 'AskUserQuestion'] }), 'ask');
+    const call = events.find((e) => e.type === 'tool_call');
+    expect(call).toMatchObject({ name: 'AskUserQuestion', input: { questions: [{ question: 'Which colour?' }] } });
+    expect(events.some((e) => e.type === 'approval_request')).toBe(false);
+    const text = events.flatMap((e) => (e.type === 'text_delta' ? [e.text] : [])).join('');
+    const answered = JSON.parse(text.slice(text.indexOf('ASKED') + 'ASKED'.length)) as { behavior: string; message: string };
+    expect(answered.behavior).toBe('deny');
+    expect(answered.message).toMatch(/next message/);
+    expect(events.at(-1)).toMatchObject({ type: 'result', status: 'completed' });
+  });
+});
+
 describe('ClaudeAdapter.detect', () => {
   it('reports ready with the CLI version', async () => {
     await expect(replayAdapter().detect()).resolves.toEqual({ state: 'ready', version: '2.1.337' });

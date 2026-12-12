@@ -61,6 +61,7 @@ describe('IPC allowlist', () => {
         'room.update',
         'routine.create',
         'routine.delete',
+        'routine.forecast',
         'routine.get',
         'routine.list',
         'routine.parseSchedule',
@@ -84,6 +85,7 @@ describe('IPC allowlist', () => {
         'thread.get',
         'thread.list',
         'thread.send',
+        'thread.setModel',
         'tool.get',
         'memory.add',
         'memory.forget',
@@ -164,6 +166,7 @@ describe('IPC allowlist', () => {
         'usage.week',
         'usage.engines',
         'usage.plans',
+        'usage.series',
         'voice.status',
         'voice.set',
         'voice.download',
@@ -209,6 +212,15 @@ describe('parseIpcRequest', () => {
     expect(parseIpcRequest('thread.fork', { threadId: THREAD_ID, messageId: THREAD_ID, text: 'again' }).ok).toBe(true);
     expect(parseIpcRequest('thread.fork', { threadId: THREAD_ID, messageId: 'local-1', text: 'again' }).ok).toBe(false);
     expect(parseIpcRequest('thread.fork', { threadId: THREAD_ID, messageId: THREAD_ID, text: '  ' }).ok).toBe(false);
+  });
+
+  it('thread.setModel (P8-F2 /model) takes a model id, or null for the default, and nothing that could pose as a flag', () => {
+    expect(parseIpcRequest('thread.setModel', { threadId: THREAD_ID, model: 'sonnet' }).ok).toBe(true);
+    expect(parseIpcRequest('thread.setModel', { threadId: THREAD_ID, model: null }).ok).toBe(true);
+    expect(parseIpcRequest('thread.setModel', { threadId: THREAD_ID, model: '--dangerously-skip-permissions' }).ok).toBe(false);
+    expect(parseIpcRequest('thread.setModel', { threadId: THREAD_ID, model: '' }).ok).toBe(false);
+    expect(parseIpcRequest('thread.setModel', { threadId: THREAD_ID }).ok).toBe(false);
+    expect(parseIpcRequest('thread.setModel', { threadId: 'x', model: 'opus' }).ok).toBe(false);
   });
 
   it('rejects an unknown channel', () => {

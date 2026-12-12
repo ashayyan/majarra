@@ -153,3 +153,54 @@ export const parseSchedule = (bridge: MajarraBridge, input: BridgeRequests['rout
 
 export const previewSchedule = (bridge: MajarraBridge, input: BridgeRequests['routine.previewSchedule']) =>
   call(bridge, 'routine.previewSchedule', input, readReading);
+
+/** P5-B2: the fair-use forecast for one routine (mirrors shared RoutineForecast). */
+export interface RoutineForecastView {
+  routineId: string;
+  /** Firings in the next 24 hours; null for an event routine. */
+  runsNext24h: number | null;
+  /** Firings from now to the end of today; null for an event routine. */
+  runsLeftToday: number | null;
+  /** What one run cost on average over the last 30 days; null with no runs. */
+  avgCostUsd: number | null;
+  runsAveraged: number;
+  /** The cap that leaves less room today: the routine's own, or its bot's daily budget. */
+  cap: { source: 'routine' | 'bot'; capUsd: number; spentUsd: number } | null;
+  projectedUsd: number | null;
+  overCap: boolean;
+  /** Which firing from now would pass the cap (1: the next one). */
+  passesAtRun: number | null;
+  /** The target runs on a subscription CLI: the dollars are the vendor's estimate. */
+  onPlan: boolean;
+}
+
+const count = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0;
+const usd = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+const orNull = <T>(v: unknown, check: (v: unknown) => v is T): v is T | null => v === null || check(v);
+
+function readForecast(data: unknown): RoutineForecastView | null {
+  if (!isRecord(data) || !isId(data.routineId)) return null;
+  const { runsNext24h, runsLeftToday, avgCostUsd, runsAveraged, cap, projectedUsd, overCap, passesAtRun, onPlan } = data;
+  if (!orNull(runsNext24h, count) || !orNull(runsLeftToday, count) || !orNull(avgCostUsd, usd) || !count(runsAveraged)) return null;
+  if (!orNull(projectedUsd, usd) || !orNull(passesAtRun, count) || typeof overCap !== 'boolean' || typeof onPlan !== 'boolean') return null;
+  let capView: RoutineForecastView['cap'] = null;
+  if (cap !== null) {
+    if (!isRecord(cap) || (cap.source !== 'routine' && cap.source !== 'bot') || !usd(cap.capUsd) || !usd(cap.spentUsd)) return null;
+    capView = { source: cap.source, capUsd: cap.capUsd, spentUsd: cap.spentUsd };
+  }
+  return {
+    routineId: data.routineId,
+    runsNext24h,
+    runsLeftToday,
+    avgCostUsd,
+    runsAveraged,
+    cap: capView,
+    projectedUsd,
+    overCap,
+    passesAtRun,
+    onPlan,
+  };
+}
+
+export const fetchRoutineForecast = (bridge: MajarraBridge, routineId: string) =>
+  call(bridge, 'routine.forecast', { routineId }, readForecast);

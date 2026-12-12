@@ -195,6 +195,7 @@ export {
   usageBotSchema,
   usageDaySchema,
   usageEngineSchema,
+  usageSeriesDaySchema,
   usageRequestSchemas,
   usageResponseSchemas,
   usageRunSchema,
@@ -219,6 +220,8 @@ export {
   type UsageUpdatedPayload,
   type UsageWeek,
   type UsageWeekResponse,
+  type UsageSeriesDay,
+  type UsageSeriesResponse,
 } from './usage.js';
 
 export {
@@ -469,6 +472,10 @@ export {
   routineRequestSchemas,
   routineResponseSchemas,
   routineSchema,
+  routineForecastSchema,
+  ROUTINE_FORECAST_RUNS_MAX,
+  ROUTINE_FORECAST_HISTORY_MAX,
+  type RoutineForecast,
   scheduleDraftSchema,
   scheduleEchoSchema,
   scheduleReadingSchema,

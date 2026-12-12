@@ -78,6 +78,24 @@ describe('CodexEngine: handshake and threads', () => {
     expect(pids(fake).size).toBe(1);
   });
 
+  it('turns each plan update into an update_plan tool call, each finished at once (P8-F2 todo card)', async () => {
+    const fake = fakeCodex();
+    const results: [string, string][] = [];
+    const events = await collect(fake.engine, 'plan', { onToolResult: (id: string, status: string) => results.push([id, status]) });
+    const plans = events.filter((e) => e.type === 'tool_call');
+    expect(plans).toHaveLength(2);
+    expect(plans[0]).toMatchObject({
+      name: 'update_plan',
+      input: { explanation: 'Two steps', plan: [{ step: 'Read the notes', status: 'inProgress' }, { step: 'Write the summary', status: 'pending' }] },
+    });
+    expect(plans[1]).toMatchObject({ name: 'update_plan', input: { plan: [{ status: 'completed' }, { status: 'inProgress' }] } });
+    expect(plans[1]).not.toHaveProperty('input.explanation');
+    const ids = plans.map((p) => (p.type === 'tool_call' ? p.toolCallId : ''));
+    expect(new Set(ids).size).toBe(2);
+    expect(results).toEqual(ids.map((id) => [id, 'done']));
+    expect(events.at(-1)).toMatchObject({ type: 'result', status: 'completed' });
+  });
+
   it('keeps one Codex thread per Majarra thread across turns and stores its id', async () => {
     const state = new MemoryCodexState();
     const fake = fakeCodex({ state });

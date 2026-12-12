@@ -5,7 +5,9 @@ import { useLocale, useT, type MessageKey } from '../i18n';
 import { Dunes, PixelIcon, Starfield, Suhail, motionStyle, useReducedMotion } from '../sprites';
 import { Skeleton } from '../states/Skeleton';
 import { SuhailNote } from '../states/SuhailNote';
-import { RECONCILIATIONS, type Reconciliation, type UsageDayView, type UsageRunView } from './api';
+import { RECONCILIATIONS, USAGE_RANGE_DEFAULT, type Reconciliation, type UsageDayView, type UsageRange, type UsageRunView } from './api';
+import { CalendarContext, useCalendarSetting, useDayCalendar } from './calendar';
+import { UsageTrend } from './UsageTrend';
 import {
   barHeights,
   chartTakeaway,
@@ -50,6 +52,7 @@ export function UsageScreen({ bridge, today, onClose }: UsageScreenProps) {
   const t = useT();
   const titleId = useId();
   const { state, reload } = useUsage(bridge);
+  const [calendar, setCalendar] = useCalendarSetting();
   const heading = useRef<HTMLHeadingElement>(null);
   // Opened from the header or the palette: start reading at the screen's title.
   useEffect(() => heading.current?.focus(), []);
@@ -62,48 +65,62 @@ export function UsageScreen({ bridge, today, onClose }: UsageScreenProps) {
   };
 
   return (
-    <section className="usage" aria-labelledby={titleId} onKeyDown={onKeyDown}>
-      <header className="usage-head">
-        <div className="usage-head-words">
-          <h2 id={titleId} className="usage-title" ref={heading} tabIndex={-1}>
-            {t('usageTitle')}
-          </h2>
-          <p className="sand small">{t('usageIntro')}</p>
-        </div>
-        <button type="button" className="btn btn-ghost usage-back" onClick={onClose} aria-keyshortcuts="Escape">
-          <PixelIcon name="chevron" scale={2} className="usage-back-mark" />
-          {t('usageBack')}
-        </button>
-      </header>
-
-      {state.status === 'loading' && (
-        <div className="usage-loading">
-          <p role="status" className="sand small">
-            {t('usageLoading')}
-          </p>
-          <Skeleton variant="list" />
-        </div>
-      )}
-
-      {state.status === 'error' && (
-        <SuhailNote
-          action={
-            <button type="button" className="btn btn-ghost" onClick={reload}>
-              {t('usageRetry')}
+    <CalendarContext.Provider value={calendar}>
+      <section className="usage" aria-labelledby={titleId} onKeyDown={onKeyDown}>
+        <header className="usage-head">
+          <div className="usage-head-words">
+            <h2 id={titleId} className="usage-title" ref={heading} tabIndex={-1}>
+              {t('usageTitle')}
+            </h2>
+            <p className="sand small">{t('usageIntro')}</p>
+          </div>
+          <div className="usage-head-actions">
+            {/* P5-F1: dates in the Umm al-Qura calendar, kept on this device like the theme. */}
+            <button
+              type="button"
+              className="usage-metric-btn usage-hijri"
+              aria-pressed={calendar === 'hijri'}
+              title={t('usageHijriHint')}
+              onClick={() => setCalendar(calendar === 'hijri' ? 'gregory' : 'hijri')}
+            >
+              {t('usageHijri')}
             </button>
-          }
-        >
-          <p className="suhail-note-text">{t('usageError')}</p>
-        </SuhailNote>
-      )}
+            <button type="button" className="btn btn-ghost usage-back" onClick={onClose} aria-keyshortcuts="Escape">
+              <PixelIcon name="chevron" scale={2} className="usage-back-mark" />
+              {t('usageBack')}
+            </button>
+          </div>
+        </header>
 
-      {state.status === 'ready' &&
-        (isEmpty(state.days, state.runs) ? (
-          <UsageEmpty />
-        ) : (
-          <UsageReady days={state.days} runs={state.runs} today={today} bridge={bridge} />
-        ))}
-    </section>
+        {state.status === 'loading' && (
+          <div className="usage-loading">
+            <p role="status" className="sand small">
+              {t('usageLoading')}
+            </p>
+            <Skeleton variant="list" />
+          </div>
+        )}
+
+        {state.status === 'error' && (
+          <SuhailNote
+            action={
+              <button type="button" className="btn btn-ghost" onClick={reload}>
+                {t('usageRetry')}
+              </button>
+            }
+          >
+            <p className="suhail-note-text">{t('usageError')}</p>
+          </SuhailNote>
+        )}
+
+        {state.status === 'ready' &&
+          (isEmpty(state.days, state.runs) ? (
+            <UsageEmpty />
+          ) : (
+            <UsageReady days={state.days} runs={state.runs} today={today} bridge={bridge} />
+          ))}
+      </section>
+    </CalendarContext.Provider>
   );
 }
 
@@ -125,12 +142,16 @@ function UsageReady({
   const todayDay = days.at(-1)?.day ?? '';
   const [selected, setSelected] = useState(todayDay);
   const [metric, setMetric] = useState<UsageMetric>('cost');
+  const [range, setRange] = useState<UsageRange>(USAGE_RANGE_DEFAULT);
   const todayRow = days.at(-1);
   const picked = days.some((d) => d.day === selected) ? selected : todayDay;
 
   return (
     <>
       <TodayPanel today={today} todayRow={todayRow} />
+      {/* P5-F1: the range drives the trend and the split by bot under it. */}
+      <UsageTrend bridge={bridge} range={range} onRange={setRange} />
+      <BotUsage bridge={bridge} days={range} />
       <DayBars
         days={days}
         todayDay={todayDay}
@@ -139,7 +160,6 @@ function UsageReady({
         metric={metric}
         onMetric={setMetric}
       />
-      <BotUsage bridge={bridge} />
       <PlansBlock bridge={bridge} />
       <RunsTable day={picked} runs={runsOnDay(runs, picked)} />
       <CheckLegend />
@@ -277,6 +297,7 @@ const METRICS: readonly { metric: UsageMetric; label: MessageKey }[] = [
 function DayBars({ days, todayDay, selected, onSelect, metric, onMetric }: DayBarsProps) {
   const t = useT();
   const locale = useLocale();
+  const calendar = useDayCalendar();
   const titleId = useId();
   const takeawayId = useId();
   const still = useReducedMotion();
@@ -284,7 +305,7 @@ function DayBars({ days, todayDay, selected, onSelect, metric, onMetric }: DayBa
     days.map((d) => metricOf(d, metric)),
     PLOT_PX,
   );
-  const takeaway = chartTakeaway(days, metric, locale, todayDay);
+  const takeaway = chartTakeaway(days, metric, locale, todayDay, calendar);
   const last = days.length - 1;
 
   return (
@@ -321,7 +342,7 @@ function DayBars({ days, todayDay, selected, onSelect, metric, onMetric }: DayBa
           {days.map((d, i) => {
             const on = d.day === selected;
             const label = fillTemplate(t('usageBarLabel'), {
-              day: formatDayLong(d.day, locale),
+              day: formatDayLong(d.day, locale, calendar),
               cost: formatDayCost(d.costUsd),
               tokens: formatCount(d.tokens, locale),
               runs: formatCount(d.runs, locale),
@@ -349,7 +370,7 @@ function DayBars({ days, todayDay, selected, onSelect, metric, onMetric }: DayBa
                       <span className="usage-bar-none" />
                     )}
                     <span className="usage-tip" data-edge={edge}>
-                      <span className="usage-tip-day">{formatDayLong(d.day, locale)}</span>
+                      <span className="usage-tip-day">{formatDayLong(d.day, locale, calendar)}</span>
                       <span className="usage-tip-row">
                         <span>{t('usageColCost')}</span>
                         <span dir="ltr">{formatDayCost(d.costUsd)}</span>
@@ -365,7 +386,7 @@ function DayBars({ days, todayDay, selected, onSelect, metric, onMetric }: DayBa
                     </span>
                   </span>
                   <span className="usage-bar-day" aria-hidden="true">
-                    {formatDayNumber(d.day)}
+                    {formatDayNumber(d.day, calendar)}
                   </span>
                 </button>
                 {d.day === todayDay && (
@@ -395,6 +416,7 @@ function DayBars({ days, todayDay, selected, onSelect, metric, onMetric }: DayBa
 function DaysTable({ days }: { days: readonly UsageDayView[] }) {
   const t = useT();
   const locale = useLocale();
+  const calendar = useDayCalendar();
   return (
     <table className="usage-table usage-table--days">
       <caption className="sr-only">{fillTemplate(t('usageDaysTitle'), { days: String(days.length) })}</caption>
@@ -415,7 +437,7 @@ function DaysTable({ days }: { days: readonly UsageDayView[] }) {
       <tbody>
         {[...days].reverse().map((d) => (
           <tr key={d.day}>
-            <th scope="row">{formatDayLong(d.day, locale)}</th>
+            <th scope="row">{formatDayLong(d.day, locale, calendar)}</th>
             <td className="num">{formatCount(d.runs, locale)}</td>
             <td className="num">{formatCount(d.tokens, locale)}</td>
             <td className="num" dir="ltr">
@@ -447,7 +469,8 @@ const CHECK_HINT: Readonly<Record<Reconciliation, MessageKey>> = {
 function RunsTable({ day, runs }: { day: string; runs: readonly UsageRunView[] }) {
   const t = useT();
   const locale = useLocale();
-  const dayName = formatDayLong(day, locale);
+  const calendar = useDayCalendar();
+  const dayName = formatDayLong(day, locale, calendar);
   const title = fillTemplate(t('usageRunsTitle'), { day: dayName });
   if (runs.length === 0) {
     return (

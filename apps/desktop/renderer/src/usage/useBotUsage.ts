@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { onUsageUpdated, type MajarraBridge } from '../bridge';
-import { fetchBotUsage, type UsageBotRowView, type UsageWeekView } from './api';
+import { fetchBotUsage, USAGE_BOT_DAYS, type UsageBotRowView, type UsageWeekView } from './api';
 
 export type BotUsageState =
   | { status: 'loading' }
@@ -11,17 +11,17 @@ export type BotUsageState =
  * P12-O4: spend per bot and the weekly meter, read from the ledger (usage.bots, usage.week) and
  * read again after every usage.updated push. An answer older than the newest request is dropped.
  */
-export function useBotUsage(bridge: MajarraBridge): { state: BotUsageState; reload: () => void } {
+export function useBotUsage(bridge: MajarraBridge, days: number = USAGE_BOT_DAYS): { state: BotUsageState; reload: () => void } {
   const [state, setState] = useState<BotUsageState>({ status: 'loading' });
   const latest = useRef(0);
 
   const load = useCallback(() => {
     const ticket = ++latest.current;
-    void fetchBotUsage(bridge).then((got) => {
+    void fetchBotUsage(bridge, days).then((got) => {
       if (ticket !== latest.current) return;
       setState(got ? { status: 'ready', bots: got.bots, week: got.week } : { status: 'error' });
     });
-  }, [bridge]);
+  }, [bridge, days]);
 
   useEffect(() => {
     load();
