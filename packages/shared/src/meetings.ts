@@ -86,3 +86,67 @@ export interface MeetingSeriesState {
 export function meetingSeriesKey(series: string): string {
   return series.trim().replace(/\s+/g, ' ').toLocaleLowerCase('en');
 }
+
+/** P12-J3/J4 in the app: the person reads and forgets what the bots recorded. */
+const seriesName = text(MEETING_SERIES_MAX);
+const meetingId = z.uuid();
+
+export const meetingSeriesViewSchema = z.strictObject({ series: seriesName, meetings: z.number().int().min(1), lastHeld: day });
+export const meetingDecisionViewSchema = z.strictObject({
+  id: z.uuid(),
+  text: z.string().min(1).max(MEETING_ITEM_TEXT_MAX),
+  decidedOn: day,
+  replaced: z.string().min(1).max(MEETING_ITEM_TEXT_MAX).optional(),
+});
+export const meetingActionViewSchema = z.strictObject({
+  id: z.uuid(),
+  text: z.string().min(1).max(MEETING_ITEM_TEXT_MAX),
+  owner: z.string().min(1).max(MEETING_OWNER_MAX).optional(),
+  due: day.optional(),
+  setOn: day,
+});
+export const meetingListedSchema = z.strictObject({
+  id: meetingId,
+  title: z.string().min(1).max(MEETING_TITLE_MAX),
+  heldOn: day,
+  decisions: z.number().int().min(0),
+  actions: z.number().int().min(0),
+});
+export type MeetingListedView = z.infer<typeof meetingListedSchema>;
+
+export const meetingRequestSchemas = {
+  // The series recorded, the most recently held first.
+  'meetings.series': z.strictObject({}),
+  // One series: decisions in force, open actions and its meetings, newest first.
+  'meetings.get': z.strictObject({ series: seriesName }),
+  // One meeting's summary.
+  'meetings.summary': z.strictObject({ id: meetingId }),
+  // Forget one meeting with its decisions and actions.
+  'meetings.forget': z.strictObject({ id: meetingId }),
+  // Forget every meeting of a series.
+  'meetings.forgetSeries': z.strictObject({ series: seriesName }),
+} as const;
+
+export const meetingResponseSchemas = {
+  'meetings.series': z.strictObject({ series: z.array(meetingSeriesViewSchema) }),
+  'meetings.get': z.strictObject({
+    series: seriesName,
+    decisions: z.array(meetingDecisionViewSchema).max(MEETING_LOOK_MAX),
+    openActions: z.array(meetingActionViewSchema).max(MEETING_LOOK_MAX),
+    meetings: z.array(meetingListedSchema).max(MEETINGS_PER_SERIES_MAX),
+  }),
+  'meetings.summary': z.strictObject({
+    id: meetingId,
+    series: seriesName,
+    title: z.string().min(1).max(MEETING_TITLE_MAX),
+    heldOn: day,
+    summary: z.string().min(1).max(MEETING_SUMMARY_MAX),
+  }),
+  'meetings.forget': z.strictObject({ forgotten: z.literal(true) }),
+  'meetings.forgetSeries': z.strictObject({ forgotten: z.number().int().min(0) }),
+} as const;
+
+export type MeetingChannel = keyof typeof meetingRequestSchemas;
+export type MeetingsSeriesResponse = z.output<(typeof meetingResponseSchemas)['meetings.series']>;
+export type MeetingsGetResponse = z.output<(typeof meetingResponseSchemas)['meetings.get']>;
+export type MeetingsSummaryResponse = z.output<(typeof meetingResponseSchemas)['meetings.summary']>;

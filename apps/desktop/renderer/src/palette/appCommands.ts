@@ -34,6 +34,8 @@ export interface AppCommandInput {
   openPipeline?: () => void;
   /** P12-O3b: review the documents the bots delivered. Left out without the app bridge. */
   openDocuments?: () => void;
+  /** P12-J3/J4: read and forget the meetings the bots recorded. Left out without the app bridge. */
+  openMeetings?: () => void;
   /** P5-F2: open the first-run welcome again, at step 1. Left out without the app bridge. */
   showWelcome?: () => void;
   /**
@@ -165,6 +167,17 @@ export function appCommands(input: AppCommandInput): PaletteCommand[] {
       label: translate(locale, 'cmdDocuments'),
       alt: [translate(other, 'cmdDocuments'), translate(locale, 'cmdDocumentsAlt'), translate(other, 'cmdDocumentsAlt')],
       run: input.openDocuments,
+    });
+  }
+  if (input.openMeetings) {
+    // Found as "Meetings" / «الاجتماعات», and by notes, decisions or actions in either language.
+    commands.push({
+      id: 'meetings',
+      group: 'actions',
+      icon: 'logbook',
+      label: translate(locale, 'cmdMeetings'),
+      alt: [translate(other, 'cmdMeetings'), translate(locale, 'cmdMeetingsAlt'), translate(other, 'cmdMeetingsAlt')],
+      run: input.openMeetings,
     });
   }
 

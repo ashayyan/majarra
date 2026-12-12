@@ -55,6 +55,8 @@ import {
   type CatalogueStatusView,
   type PhoneSettingsView,
   type SlackView,
+  type MeetingActionView,
+  type MeetingDecisionView,
   CATALOGUE_PAGE_MAX,
   CATALOGUE_QUERY_MAX,
   PHONE_SERVER_DEFAULT,
@@ -395,6 +397,17 @@ export const SAMPLE_CATALOGUE: readonly CatalogueEntryView[] = Object.freeze([
   { id: 'io.github.someone/recipes', title: 'Recipes', description: 'Find recipes by what is in your kitchen.', url: 'https://recipes.example.com/mcp', tier: 'community', category: 'other', websiteUrl: null, ownDomain: false },
 ] satisfies CatalogueEntryView[]);
 
+/** One recorded meeting for the mock (P12-J3/J4). */
+export interface MockMeeting {
+  id: string;
+  series: string;
+  title: string;
+  heldOn: string;
+  summary: string;
+  decisions: MeetingDecisionView[];
+  actions: MeetingActionView[];
+}
+
 export interface MockBridgeOptions {
   /** P12-D3: what job.siteWarnings answers, as main would after its checks. Default none. */
   siteWarnings?: unknown[];
@@ -433,6 +446,8 @@ export interface MockBridgeOptions {
   /** Slack settings to start from (P12-I1), and what the mock's clipboard holds for slack.pasteToken. */
   slack?: SlackView;
   slackClipboard?: string;
+  /** Meetings the bots recorded (P12-J3/J4). The decisions listed are the ones in force. Default none. */
+  meetings?: readonly MockMeeting[];
   /** Majarra's own browser as the mock starts it (P11-B9). Default: closed. */
   browser?: BrowserView;
   /** Control of the PC (P11-B10): apps per bot id, bots holding control, driver ready. Default none, none, not ready. */
@@ -735,6 +750,8 @@ export interface MockBridge extends MajarraBridge {
   phoneTests(): number;
   /** Slack as the mock holds it (P12-I1). */
   slackView(): SlackView;
+  /** The meetings the mock still keeps (P12-J3/J4). */
+  meetingsKept(): MockMeeting[];
   /** The browser as the mock holds it, and the last place the renderer gave the view (P11-B9). */
   browserState(): BrowserView;
   browserPlace(): { visible: boolean; x: number; y: number; width: number; height: number } | null;
@@ -1325,6 +1342,9 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     ...(options.slack ?? { enabled: false, ownerId: '', botId: null, appToken: false, botToken: false, state: 'off', failure: null }),
   };
   let slackClipboard = options.slackClipboard ?? '';
+  let meetings: MockMeeting[] = [...(options.meetings ?? [])];
+  const seriesKey = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase();
+  const inSeries = (s: string) => meetings.filter((m) => seriesKey(m.series) === seriesKey(s)).sort((a, b) => b.heldOn.localeCompare(a.heldOn));
   const closedBrowser: BrowserView = { open: false, url: '', control: 'stopped', step: null };
   let browserState: BrowserView = { ...(options.browser ?? closedBrowser) };
   let browserPlace: { visible: boolean; x: number; y: number; width: number; height: number } | null = null;
@@ -2547,6 +2567,54 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         if (!hasKeys(payload, [])) return badSecret(channel);
         slack = { ...slack, enabled: false, appToken: false, botToken: false, state: 'off', failure: null };
         return { ok: true, data: { ...slack } };
+      case 'meetings.series': {
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        const keys = [...new Set(meetings.map((m) => seriesKey(m.series)))];
+        const series = keys
+          .map((k) => {
+            const all = inSeries(k);
+            const newest = all[0];
+            return newest ? { series: newest.series, meetings: all.length, lastHeld: newest.heldOn } : null;
+          })
+          .filter((s) => s !== null)
+          .sort((a, b) => b.lastHeld.localeCompare(a.lastHeld));
+        return { ok: true, data: { series } };
+      }
+      case 'meetings.get': {
+        const p = payload as { series?: unknown };
+        if (!hasKeys(payload, ['series']) || typeof p.series !== 'string' || p.series.trim() === '') return badSecret(channel);
+        const all = inSeries(p.series);
+        const oldestFirst = [...all].reverse();
+        return {
+          ok: true,
+          data: {
+            series: all[0]?.series ?? p.series,
+            decisions: oldestFirst.flatMap((m) => m.decisions),
+            openActions: oldestFirst.flatMap((m) => m.actions),
+            meetings: all.map((m) => ({ id: m.id, title: m.title, heldOn: m.heldOn, decisions: m.decisions.length, actions: m.actions.length })),
+          },
+        };
+      }
+      case 'meetings.summary':
+      case 'meetings.forget': {
+        const p = payload as { id?: unknown };
+        if (!hasKeys(payload, ['id']) || typeof p.id !== 'string') return badSecret(channel);
+        const found = meetings.find((m) => m.id === p.id);
+        if (!found) return notFound;
+        if (channel === 'meetings.forget') {
+          meetings = meetings.filter((m) => m.id !== found.id);
+          return { ok: true, data: { forgotten: true } };
+        }
+        return { ok: true, data: { id: found.id, series: found.series, title: found.title, heldOn: found.heldOn, summary: found.summary } };
+      }
+      case 'meetings.forgetSeries': {
+        const p = payload as { series?: unknown };
+        if (!hasKeys(payload, ['series']) || typeof p.series !== 'string' || p.series.trim() === '') return badSecret(channel);
+        const before = meetings.length;
+        const key = seriesKey(p.series);
+        meetings = meetings.filter((m) => seriesKey(m.series) !== key);
+        return { ok: true, data: { forgotten: before - meetings.length } };
+      }
       case 'browser.get':
         if (!hasKeys(payload, [])) return badSecret(channel);
         return { ok: true, data: { ...browserState } };
@@ -3003,6 +3071,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     phoneSettings: () => ({ ...phone }),
     phoneTests: () => phoneTests,
     slackView: () => ({ ...slack }),
+    meetingsKept: () => [...meetings],
     browserState: () => ({ ...browserState }),
     browserPlace: () => (browserPlace === null ? null : { ...browserPlace }),
     jobListenerCount: () => jobListeners.size,

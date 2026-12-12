@@ -752,7 +752,24 @@ export {
   MEETINGS_PER_SERIES_MAX,
   meetingActionInputSchema,
   meetingDecisionInputSchema,
+  meetingActionViewSchema,
+  meetingDecisionViewSchema,
+  meetingListedSchema,
   meetingRecordSchema,
+  meetingRequestSchemas,
+  meetingResponseSchemas,
   meetingSeriesKey,
+  meetingSeriesViewSchema,
 } from './meetings.js';
-export type { MeetingActionView, MeetingDecisionView, MeetingRecord, MeetingSeriesState, MeetingSeriesView } from './meetings.js';
+export type {
+  MeetingActionView,
+  MeetingChannel,
+  MeetingDecisionView,
+  MeetingListedView,
+  MeetingRecord,
+  MeetingSeriesState,
+  MeetingSeriesView,
+  MeetingsGetResponse,
+  MeetingsSeriesResponse,
+  MeetingsSummaryResponse,
+} from './meetings.js';

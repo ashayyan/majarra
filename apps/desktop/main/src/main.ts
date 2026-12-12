@@ -482,7 +482,8 @@ if (!app.requestSingleInstanceLock()) {
   const attachmentStore = new AttachmentStore();
   const documentTools = new DocumentTools({ workspaceDir: path.join(app.getPath('userData'), 'workspace') });
   // P12-J3/J4: meetings the bots record from the person's notes, and the decisions in force per series.
-  const meetingTools = new MeetingTools(new MeetingStore(store.db));
+  const meetingStore = new MeetingStore(store.db);
+  const meetingTools = new MeetingTools(meetingStore);
     let bridge: McpBridge | null = null;
     if (!__MAJARRA_E2E__) {
       try {
@@ -1085,6 +1086,8 @@ if (!app.requestSingleInstanceLock()) {
           phone,
           // P12-I1: bots in Slack: settings, tokens from the clipboard, forget.
           slack,
+          // P12-J3/J4: the person reads and forgets the meetings the bots recorded.
+          meetings: meetingStore,
           // P11-B9: watch Majarra's own browser, take and hand back control, close it.
           browser: browserHost,
           // P11-B10: the person allows apps per bot and starts or stops control; never a bot.
