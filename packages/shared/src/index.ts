@@ -17,6 +17,7 @@ export {
 
 export {
   AUDIT_APPENDED_CHANNEL,
+  ASK_BAR_DRAFT_CHANNEL,
   JOB_UPDATED_CHANNEL,
   CLIPBOARD_WRITE_CHANNEL,
   IPC_CHANNEL_NAMES,
@@ -442,3 +443,18 @@ export {
   type PcChannel,
   type PcState,
 } from './pc.js';
+export {
+  ASK_BAR_ACCELERATOR_DEFAULT,
+  ASK_BAR_ACCELERATOR_MAX,
+  ASK_BAR_TEXT_MAX,
+  ASK_BAR_OFFERS,
+  askBarDraftPayloadSchema,
+  askBarRequestSchemas,
+  askBarResponseSchemas,
+  askBarStateSchema,
+  isAskBarAccelerator,
+  normaliseAccelerator,
+  type AskBarChannel,
+  type AskBarDraftPayload,
+  type AskBarState,
+} from './ask-bar.js';

@@ -149,6 +149,10 @@ describe('mock bridge', () => {
       'pc.setApps',
       'pc.start',
       'pc.stop',
+      'askBar.get',
+      'askBar.set',
+      'askBar.close',
+      'askBar.submit',
     ]);
   });
 

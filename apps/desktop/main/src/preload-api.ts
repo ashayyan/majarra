@@ -1,5 +1,6 @@
 import type { IpcChannel, IpcRequest } from '@majarra/shared';
 import {
+  ASK_BAR_DRAFT_CHANNEL,
   AUDIT_APPENDED_CHANNEL,
   IPC_CHANNEL_NAMES,
   JOB_UPDATED_CHANNEL,
@@ -21,7 +22,8 @@ export type SubscribeFn = (
     | typeof USAGE_UPDATED_CHANNEL
     | typeof ROUTINE_FIRED_CHANNEL
     | typeof AUDIT_APPENDED_CHANNEL
-    | typeof JOB_UPDATED_CHANNEL,
+    | typeof JOB_UPDATED_CHANNEL
+    | typeof ASK_BAR_DRAFT_CHANNEL,
   handler: (payload: unknown) => void,
 ) => () => void;
 
@@ -65,6 +67,11 @@ export interface RendererApi {
    */
   onJobUpdated(listener: (payload: unknown) => void): () => void;
   /**
+   * Receive askBar.draft payloads ({ text }, P12-B1): text typed in the ask bar, for a new chat's
+   * draft. Main validated them with askBarDraftPayloadSchema. Returns an unsubscribe.
+   */
+  onAskBarDraft(listener: (payload: unknown) => void): () => void;
+  /**
    * Copy plain text to the system clipboard through main. Resolves true when it was copied,
    * false otherwise (never rejects). Text must be 1..8192 characters.
    */
@@ -90,6 +97,7 @@ export function createRendererApi(invoke: InvokeFn, subscribe: SubscribeFn, copy
     onRoutineFired: (listener: (payload: unknown) => void) => listen(subscribe, ROUTINE_FIRED_CHANNEL, listener),
     onAuditAppended: (listener: (payload: unknown) => void) => listen(subscribe, AUDIT_APPENDED_CHANNEL, listener),
     onJobUpdated: (listener: (payload: unknown) => void) => listen(subscribe, JOB_UPDATED_CHANNEL, listener),
+    onAskBarDraft: (listener: (payload: unknown) => void) => listen(subscribe, ASK_BAR_DRAFT_CHANNEL, listener),
     copyText: async (text: string): Promise<boolean> => {
       if (typeof text !== 'string' || text.length === 0 || text.length > MAX_CLIPBOARD_TEXT) return false;
       try {

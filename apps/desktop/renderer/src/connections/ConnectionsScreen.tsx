@@ -8,6 +8,7 @@ import { SuhailNote } from '../states/SuhailNote';
 import { CONNECTION_URL_MAX, connect, isConnectionUrl, listConnections, revokeAllConnections, revokeConnection } from './api';
 import { CatalogueSection } from './CatalogueSection';
 import { PhoneSection } from './PhoneSection';
+import { AskBarSection } from '../askbar/AskBarSection';
 
 interface ConnectionsScreenProps {
   bridge: MajarraBridge;
@@ -363,6 +364,8 @@ export function ConnectionsScreen({ bridge, onClose }: ConnectionsScreenProps) {
       />
 
       <PhoneSection bridge={bridge} />
+
+      <AskBarSection bridge={bridge} />
     </section>
   );
 }

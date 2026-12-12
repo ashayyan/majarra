@@ -36,20 +36,50 @@ export function buildWindowOptions(preloadPath: string): BrowserWindowConstructo
     show: false,
     title: 'مجرة',
     autoHideMenuBar: true,
-    webPreferences: {
-      preload: preloadPath,
-      contextIsolation: true,
-      sandbox: true,
-      nodeIntegration: false,
-      nodeIntegrationInWorker: false,
-      nodeIntegrationInSubFrames: false,
-      webSecurity: true,
-      allowRunningInsecureContent: false,
-      webviewTag: false,
-      experimentalFeatures: false,
-      navigateOnDragDrop: false,
-      spellcheck: false,
-    },
+    webPreferences: lockedWebPreferences(preloadPath),
+  };
+}
+
+/**
+ * The ask bar's window (P12-B1): small, frameless, above other apps, out of the taskbar, with the
+ * same locked-down renderer as the main window. Shown on the hotkey, hidden on Esc or a click elsewhere.
+ */
+export function buildAskBarWindowOptions(preloadPath: string): BrowserWindowConstructorOptions {
+  if (!path.isAbsolute(preloadPath)) {
+    throw new Error('Preload path must be absolute');
+  }
+  return {
+    width: 640,
+    height: 132,
+    show: false,
+    frame: false,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    resizable: false,
+    movable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    title: 'مجرة',
+    autoHideMenuBar: true,
+    webPreferences: lockedWebPreferences(preloadPath),
+  };
+}
+
+function lockedWebPreferences(preloadPath: string): NonNullable<BrowserWindowConstructorOptions['webPreferences']> {
+  return {
+    preload: preloadPath,
+    contextIsolation: true,
+    sandbox: true,
+    nodeIntegration: false,
+    nodeIntegrationInWorker: false,
+    nodeIntegrationInSubFrames: false,
+    webSecurity: true,
+    allowRunningInsecureContent: false,
+    webviewTag: false,
+    experimentalFeatures: false,
+    navigateOnDragDrop: false,
+    spellcheck: false,
   };
 }
 

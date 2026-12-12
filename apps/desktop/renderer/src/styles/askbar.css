@@ -1,0 +1,48 @@
+/* The ask bar (P12-B1): the small frameless window the global hotkey opens over any app.
+   It fills its window. Logical properties only (RTL first); colours only through the tokens;
+   square pixels; nothing moves. Gold is the focus ring; ember marks a send that didn't go. */
+
+.ask-bar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  box-sizing: border-box;
+  block-size: 100vh;
+  inline-size: 100%;
+  padding: var(--s-3);
+  background: var(--surface);
+  border: 2px solid var(--line);
+  border-radius: 0;
+}
+
+.ask-bar-input {
+  flex: 1 1 auto;
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: 0;
+  padding-block: var(--s-2);
+  padding-inline: var(--s-3);
+  font: 400 16px/1.6 var(--f-body);
+  color: var(--canopus);
+  background: var(--night);
+  border: 2px solid var(--muted);
+  border-radius: 0;
+  resize: none;
+  overflow-wrap: anywhere;
+}
+
+.ask-bar-input:focus-visible {
+  outline: var(--focus-width) solid var(--gold);
+  outline-offset: 2px;
+}
+
+.ask-bar-hint {
+  margin: 0;
+  font: 400 13px/1.4 var(--f-body);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.ask-bar-hint.ask-bar-failed {
+  color: var(--ember);
+}

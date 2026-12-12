@@ -74,6 +74,10 @@ export const IPC_CHANNEL_NAMES = Object.freeze([
   'pc.setApps',
   'pc.start',
   'pc.stop',
+  'askBar.get',
+  'askBar.set',
+  'askBar.close',
+  'askBar.submit',
 ] as const);
 
 export type IpcChannelName = (typeof IPC_CHANNEL_NAMES)[number];
@@ -124,6 +128,12 @@ export const AUDIT_APPENDED_CHANNEL = 'audit.appended';
  */
 export const JOB_UPDATED_CHANNEL = 'job.updated';
 
+/**
+ * Main pushes text typed in the ask bar (P12-B1) to Majarra's own window, which opens a new chat
+ * with it as the draft. Never sent to the bar itself. The preload exposes it as onAskBarDraft.
+ */
+export const ASK_BAR_DRAFT_CHANNEL = 'askBar.draft';
+
 /** Channels main pushes on. The renderer never invokes them. */
 export const IPC_PUSH_CHANNEL_NAMES = Object.freeze([
   RUN_EVENT_CHANNEL,
@@ -132,6 +142,7 @@ export const IPC_PUSH_CHANNEL_NAMES = Object.freeze([
   ROUTINE_FIRED_CHANNEL,
   AUDIT_APPENDED_CHANNEL,
   JOB_UPDATED_CHANNEL,
+  ASK_BAR_DRAFT_CHANNEL,
 ] as const);
 
 export type IpcPushChannelName = (typeof IPC_PUSH_CHANNEL_NAMES)[number];

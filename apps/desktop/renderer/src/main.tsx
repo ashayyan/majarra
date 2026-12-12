@@ -22,7 +22,10 @@ import './styles/routines.css';
 import './styles/logbook.css';
 import './styles/jobs.css';
 import './styles/connections.css';
+import './styles/askbar.css';
 import { App } from './App';
+import { AskBar } from './askbar/AskBar';
+import { isAskBarWindow } from './askbar/api';
 import { LocaleRoot } from './i18n';
 import { getBridge, initialLocale, type MajarraBridge } from './bridge';
 import type { GalaxyView } from './galaxy/model';
@@ -103,7 +106,12 @@ void resolveBridge().then(async ({ bridge, galaxy }) => {
   createRoot(mount).render(
     <StrictMode>
       <LocaleRoot initialLocale={locale} bridge={bridge}>
-        <App bridge={bridge} {...(galaxy ? { galaxy } : {})} />
+        {/* P12-B1: main loads the same page as #ask-bar in the hotkey's small window. */}
+        {isAskBarWindow(window.location.hash) ? (
+          <AskBar bridge={bridge} />
+        ) : (
+          <App bridge={bridge} {...(galaxy ? { galaxy } : {})} />
+        )}
       </LocaleRoot>
     </StrictMode>,
   );

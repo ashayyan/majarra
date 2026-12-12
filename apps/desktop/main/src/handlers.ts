@@ -71,6 +71,7 @@ import {
   type CatalogueEntryView,
   type BrowserState,
   type PcState,
+  type AskBarState,
   type PhoneSettings,
 } from '@majarra/shared';
 import {
@@ -195,6 +196,8 @@ export interface HandlerContext {
   browser?: BrowserForIpc;
   /** Control of the PC (P11-B10). Without it, pc.* answer NOT_IMPLEMENTED. */
   pc?: PcForIpc;
+  /** The ask bar (P12-B1). Without it, askBar.* answer NOT_IMPLEMENTED. */
+  askBar?: AskBarForIpc;
 }
 
 /**
@@ -954,6 +957,50 @@ function phoneHandlers(
   };
 }
 
+/** The ask bar's hotkey and the bar's own close and submit (P12-B1); main's AskBar fits it. */
+export interface AskBarForIpc {
+  state(): AskBarState;
+  set(choice: { enabled: boolean; accelerator: string }): AskBarState;
+  close(): void;
+  /** False when Majarra's window could not take the draft. */
+  submit(text: string): boolean;
+}
+
+const pickAskBar = (s: AskBarState): AskBarState => ({
+  enabled: s.enabled,
+  accelerator: s.accelerator,
+  registered: s.registered,
+  problem: s.problem,
+  offer: s.offer,
+});
+
+function askBarHandlers(
+  askBar: AskBarForIpc | undefined,
+  notYet: (channel: string) => () => Promise<never>,
+): Pick<IpcHandlers, 'askBar.get' | 'askBar.set' | 'askBar.close' | 'askBar.submit'> {
+  if (!askBar) {
+    return {
+      'askBar.get': notYet('askBar.get'),
+      'askBar.set': notYet('askBar.set'),
+      'askBar.close': notYet('askBar.close'),
+      'askBar.submit': notYet('askBar.submit'),
+    };
+  }
+  return {
+    'askBar.get': async () => pickAskBar(askBar.state()),
+    'askBar.set': async ({ enabled, accelerator }) => pickAskBar(askBar.set({ enabled, accelerator })),
+    'askBar.close': async () => {
+      askBar.close();
+      return { closed: true as const };
+    },
+    'askBar.submit': async ({ text }) => {
+      // No Majarra window to take the draft: an INTERNAL error, so the bar keeps the text.
+      if (!askBar.submit(text)) throw new Error('No window took the draft');
+      return { sent: true as const };
+    },
+  };
+}
+
 /** Majarra's own browser for the window (P11-B9); main's BrowserHost fits it. */
 export interface BrowserForIpc {
   state(): BrowserState;
@@ -1157,6 +1204,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   const phone = phoneHandlers(ctx.phone, notYet);
   const browser = browserHandlers(ctx.browser, notYet);
   const pcControl = pcHandlers(ctx.pc, ctx.audit, notYet);
+  const askBar = askBarHandlers(ctx.askBar, notYet);
 
   const threads = ctx.threads;
   if (!threads) {
@@ -1174,6 +1222,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       ...phone,
       ...browser,
       ...pcControl,
+      ...askBar,
       'app.ping': ping,
       'engine.detect': detect,
       'settings.getLocale': getLocale,
@@ -1247,6 +1296,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     ...phone,
     ...browser,
     ...pcControl,
+    ...askBar,
     'app.ping': ping,
     'engine.detect': detect,
     'settings.getLocale': getLocale,

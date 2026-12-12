@@ -21,12 +21,13 @@ describe('createRendererApi', () => {
     expect(invoke).not.toHaveBeenCalled();
   });
 
-  it('exposes only invoke, the six push listeners, copyText and a frozen channel list', () => {
+  it('exposes only invoke, the seven push listeners, copyText and a frozen channel list', () => {
     const api = createRendererApi(vi.fn(), noSubscribe);
     expect(Object.keys(api).sort()).toEqual([
       'channels',
       'copyText',
       'invoke',
+      'onAskBarDraft',
       'onAuditAppended',
       'onJobUpdated',
       'onRoutineFired',
@@ -91,6 +92,22 @@ describe('onJobUpdated (P11-F1)', () => {
     expect(subscribe).toHaveBeenCalledWith('job.updated', expect.any(Function));
     expect(() => handler?.({ id: 'j', status: 'running' })).not.toThrow();
     expect(listener).toHaveBeenCalledWith({ id: 'j', status: 'running' });
+  });
+});
+
+describe('onAskBarDraft (P12-B1)', () => {
+  it('subscribes on askBar.draft only and hands the listener just the payload', () => {
+    let handler: ((payload: unknown) => void) | undefined;
+    const subscribe = vi.fn((_channel: string, h: (payload: unknown) => void) => {
+      handler = h;
+      return () => undefined;
+    });
+    const api = createRendererApi(vi.fn(), subscribe);
+    const listener = vi.fn();
+    api.onAskBarDraft(listener);
+    expect(subscribe).toHaveBeenCalledWith('askBar.draft', expect.any(Function));
+    handler?.({ text: 'What is this?' });
+    expect(listener).toHaveBeenCalledWith({ text: 'What is this?' });
   });
 });
 

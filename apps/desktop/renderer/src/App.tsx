@@ -40,6 +40,7 @@ import { RoutineNotices } from './routines/RoutineNotices';
 import { JobNotices } from './jobs/JobNotices';
 import { useRoutines } from './routines/useRoutines';
 import { PcBar } from './pc/PcBar';
+import { onAskBarDraft } from './askbar/api';
 import type { Token } from './sprites/art';
 
 interface OpenChat {
@@ -315,6 +316,16 @@ export function App({
   useEffect(() => {
     if (usageClosed > 0) focusComposer();
   }, [usageClosed]);
+
+  // P12-B1: text typed in the ask bar arrives as a new chat's draft. Nothing is sent until the
+  // person sends it here, so the hotkey never starts a run by itself.
+  useEffect(() => {
+    if (!bridge) return undefined;
+    return onAskBarDraft(bridge, (text) => {
+      setView('chat');
+      setChat((c) => ({ view: c.view + 1, threadId: null, focusComposer: true, draft: text }));
+    });
+  }, [bridge]);
 
   // A thread opened or a chat started from the keyboard puts the cursor in the new composer,
   // once the chat view for it is on screen.
