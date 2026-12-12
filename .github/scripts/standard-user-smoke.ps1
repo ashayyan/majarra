@@ -77,10 +77,11 @@ try {
   if (-not $r.dbCreated) { $problems += 'the installed app never created majarra.db in its profile' }
   if (-not $r.appAliveAfterStart) { $problems += "the installed app exited early (exit code $($r.appExitCode))" }
   if (-not $r.uninstalled) { $problems += 'uninstall as the standard user did not finish' }
+  if ($r.uninstalled -and $r.appDataWiped -ne $true) { $problems += 'uninstall with --delete-app-data left the data folder' }
   if (Get-MajarraUninstallKey 'HKLM') { $problems += 'an HKLM uninstall entry for Majarra exists' }
   if (Get-MajarraUninstallKey 'HKCU') { $problems += "the runner user's HKCU has a Majarra entry; the install went to the wrong hive" }
   if ($problems) { throw ("standard-user install smoke failed:`n- " + ($problems -join "`n- ")) }
-  Write-Host "standard user: install $($r.installSeconds) s, app started, uninstall clean"
+  Write-Host "standard user: install $($r.installSeconds) s, app started, uninstall clean, data wiped on request"
 } finally {
   New-Item -ItemType Directory -Path $logs -Force | Out-Null
   foreach ($name in 'result.json', 'as-user.log') {

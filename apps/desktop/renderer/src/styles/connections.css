@@ -390,6 +390,13 @@
   gap: 8px;
 }
 
+/* P5-B3: the update check's buttons, side by side. */
+.update-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+
 .bot-sessions-list {
   list-style: none;
   margin: 0;

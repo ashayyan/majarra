@@ -48,6 +48,7 @@ import type {
 } from './memory.js';
 import type { OffersCloseResponse, OffersListResponse } from './offers.js';
 import type { BriefGetResponse, BriefNowResponse, BriefSetResponse } from './brief.js';
+import type { UpdateOpenPageResponse, UpdateStatus } from './updates.js';
 import type { AttachPickResponse } from './attachments.js';
 import type { DocumentsGetResponse, DocumentsKeepResponse, DocumentsListResponse } from './documents.js';
 import type { ToolDetail, ToolSummary } from './tool.js';
@@ -199,6 +200,10 @@ export interface IpcResponses {
   'brief.get': BriefGetResponse;
   'brief.set': BriefSetResponse;
   'brief.now': BriefNowResponse;
+  'updates.status': UpdateStatus;
+  'updates.setCheck': UpdateStatus;
+  'updates.checkNow': UpdateStatus;
+  'updates.openPage': UpdateOpenPageResponse;
   'attach.pick': AttachPickResponse;
   'documents.list': DocumentsListResponse;
   'documents.get': DocumentsGetResponse;

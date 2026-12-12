@@ -13,11 +13,13 @@ import { NotificationsSection } from './NotificationsSection';
 import { BotSessionsSection } from './BotSessionsSection';
 import { VoiceSection } from './VoiceSection';
 import { ModelApisSection } from './ModelApisSection';
+import { UpdatesSection } from './UpdatesSection';
 
 /**
  * P12-F3: one place for how Majarra behaves: language, notifications, what needs a yes, the
- * phone, the morning brief, the ask bar, bots talking to each other and the sites the bots stay
- * signed in to. Each section saves on its own; Esc goes back to the conversation.
+ * phone, the morning brief, the ask bar, bots talking to each other, the sites the bots stay
+ * signed in to and checking for a new version. Each section saves on its own; Esc goes back to the
+ * conversation.
  */
 export function SettingsScreen({ bridge, onClose }: { bridge: MajarraBridge; onClose: () => void }) {
   const t = useT();
@@ -78,6 +80,8 @@ export function SettingsScreen({ bridge, onClose }: { bridge: MajarraBridge; onC
       <BotToBotSection bridge={bridge} />
 
       <BotSessionsSection bridge={bridge} />
+
+      <UpdatesSection bridge={bridge} />
     </section>
   );
 }

@@ -831,3 +831,22 @@ export type {
   MeetingsSeriesResponse,
   MeetingsSummaryResponse,
 } from './meetings.js';
+export {
+  DEFAULT_UPDATE_SETTINGS,
+  RELEASE_VERSION_PATTERN,
+  UPDATE_CHANNELS,
+  UPDATE_CHECK_INTERVAL_MS,
+  UPDATE_REPOSITORY,
+  UPDATE_STATES,
+  isNewerRelease,
+  releasePageUrl,
+  updateRequestSchemas,
+  updateResponseSchemas,
+  updateSettingsSchema,
+  updateStatusSchema,
+  type UpdateChannel,
+  type UpdateOpenPageResponse,
+  type UpdateSettings,
+  type UpdateState,
+  type UpdateStatus,
+} from './updates.js';

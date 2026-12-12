@@ -109,8 +109,10 @@ nsis:
   oneClick: true
   perMachine: false
   allowElevation: false
-  # Per-user uninstall entry under HKCU only. Data wipe on uninstall is P5-B3.
+  # Per-user uninstall entry under HKCU only. P5-B3: the data stays unless the person says Yes to
+  # build/installer.nsh's question, or a silent uninstall passes --delete-app-data.
   deleteAppDataOnUninstall: false
+  include: build/installer.nsh
   shortcutName: Majarra
   uninstallDisplayName: Majarra
 

@@ -72,6 +72,10 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'brief.get',
   'brief.set',
   'brief.now',
+  'updates.status',
+  'updates.setCheck',
+  'updates.checkNow',
+  'updates.openPage',
   'attach.pick',
   'documents.list',
   'documents.get',
@@ -184,6 +188,17 @@ export interface NotificationSettingsView {
   offers: boolean;
   brief: boolean;
   quiet: { from: string; to: string } | null;
+}
+
+/** P5-B3: the check for a newer published version (packages/shared/src/updates.ts). */
+export const UPDATE_STATES = ['off', 'checking', 'current', 'available', 'failed'] as const;
+export type UpdateStateView = (typeof UPDATE_STATES)[number];
+export interface UpdateStatusView {
+  check: boolean;
+  state: UpdateStateView;
+  current: string;
+  latest: string | null;
+  checkedAt: number | null;
 }
 
 /** Mirrors packages/shared/src/voice.ts (P12-B3). */
@@ -415,6 +430,14 @@ export interface BridgeRequests {
   'brief.set': BriefSettingsView;
   /** Make today's brief now. Resolves { today }. */
   'brief.now': Record<string, never>;
+  /** P5-B3: whether the check is on and what it last found. Resolves UpdateStatusView. */
+  'updates.status': Record<string, never>;
+  /** Turn the daily check on (also checks once now) or off. Resolves UpdateStatusView. */
+  'updates.setCheck': { check: boolean };
+  /** Check now, on the person's press. Resolves UpdateStatusView. */
+  'updates.checkNow': Record<string, never>;
+  /** Main opens the newer version's release page in the browser. Resolves { opened }. */
+  'updates.openPage': Record<string, never>;
   /**
    * P12-O3: main's own dialog for files to attach. Resolves { files: { id, name, cut? }[], refused:
    * { name, reason }[] }; never a path.

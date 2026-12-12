@@ -116,7 +116,8 @@ import { createAuditSaver } from './audit-export.js';
 import { createMemoryExportPicker } from './memory-import-dialog.js';
 import { createAttachmentPicker } from './attachment-dialog.js';
 import { createJobAlerter, type JobAlert } from './job-alerts.js';
-import { openNotificationSettings } from './notification-settings.js';
+import { inQuietHours, openNotificationSettings } from './notification-settings.js';
+import { UpdateChecker, openUpdateSettings } from './updates.js';
 import { createBotSessions } from './bot-sessions.js';
 import { createBotFileService } from './bot-files.js';
 import { createPageRecording } from './page-recording.js';
@@ -783,20 +784,23 @@ if (!app.requestSingleInstanceLock()) {
     const shownAlerts = new Set<Notification>();
     // P12-F3: each kind of moment can be turned off, and quiet hours keep them all off; the phone
     // has its own switch.
+    const showNote = (alert: JobAlert, onClick: () => void): void => {
+      if (!Notification.isSupported()) return;
+      const note = new Notification({ title: alert.title, body: alert.body });
+      if (!winActivation) {
+        shownAlerts.add(note);
+        note.on('click', () => {
+          shownAlerts.delete(note);
+          onClick();
+        });
+        note.on('close', () => shownAlerts.delete(note));
+      }
+      note.show();
+    };
     const showAlert =
       (kind: NotifyKind) =>
       (alert: JobAlert, onClick: () => void): void => {
-        if (!notifications.allows(kind, new Date()) || !Notification.isSupported()) return;
-        const note = new Notification({ title: alert.title, body: alert.body });
-        if (!winActivation) {
-          shownAlerts.add(note);
-          note.on('click', () => {
-            shownAlerts.delete(note);
-            onClick();
-          });
-          note.on('close', () => shownAlerts.delete(note));
-        }
-        note.show();
+        if (notifications.allows(kind, new Date())) showNote(alert, onClick);
       };
     // P11-B2: the same moments also go to the person's phone through ntfy, once they turn it on.
     const phone = createPhone({
@@ -1030,6 +1034,20 @@ if (!app.requestSingleInstanceLock()) {
     });
     slackRef = slack;
     if (!__MAJARRA_E2E__) slack.start();
+    // P5-B3: the check for a newer published version. Off until turned on in Settings, and it never
+    // downloads or installs anything: a newer version opens its release page in the person's browser.
+    const updates = new UpdateChecker({
+      settings: openUpdateSettings(app.getPath('userData')),
+      currentVersion: app.getVersion(),
+      fetch: (url, init) => fetch(url, init),
+      openExternal: (url) => shell.openExternal(url),
+      notify: (alert) => {
+        if (!inQuietHours(notifications.get().quiet, new Date())) showNote(alert, focusWindow);
+      },
+      locale: () => uiLocale(locale),
+      log: (entry) => log({ ...entry }),
+    });
+    if (!__MAJARRA_E2E__) updates.start();
     // Kill switch (P1-B7): Ctrl+Shift+. stops every run and engine process even when no Majarra
     // window has focus. A chord another app holds is logged; the header button and keymap remain.
     const unregisterKillSwitch = registerKillSwitch({
@@ -1061,6 +1079,7 @@ if (!app.requestSingleInstanceLock()) {
       voice.close();
       askBar.dispose();
       slack.dispose();
+      updates.stop();
       scheduler.stop();
       // Jobs keep their state for the next start; the turns abortAll cancels do not cancel them.
       jobs.suspend();
@@ -1091,6 +1110,7 @@ if (!app.requestSingleInstanceLock()) {
           allowRules,
           botToBot,
           notifications,
+          updates,
           voice,
           botSessions: createBotSessions(session.fromPartition(BOT_PARTITION)),
           pipelines,
