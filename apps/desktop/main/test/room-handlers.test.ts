@@ -92,3 +92,29 @@ describe('room.* (P2-B2)', () => {
     });
   });
 });
+
+describe('room.owner / room.setOwner (P12-H3)', () => {
+  it('hands a room chat to another member, logs it, and routes untagged messages there', async () => {
+    const recorded: { kind: string; roomId?: string; summary: string }[] = [];
+    const audit = { record: (e: { kind: string; roomId?: string; summary: string }) => void recorded.push(e) };
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', threads, bots, rooms, audit: audit as never });
+    const a = bots.create({ name: 'Researcher', avatar: 'oasis' }).id;
+    const b = bots.create({ name: 'الكاتب', avatar: 'sky' }).id;
+    const outsider = bots.create({ name: 'Operator', avatar: 'rose' }).id;
+    const room = rooms.create({ name: 'Team', memberIds: [a, b] });
+    const threadId = threads.create({ title: 't', roomId: room.id }).id;
+    const solo = threads.create({ title: 'solo', botId: a }).id;
+
+    await expect(handlers['room.owner']({ threadId })).resolves.toEqual({ threadId, ownerBotId: a, log: [] });
+    const moved = await handlers['room.setOwner']({ threadId, botId: b });
+    expect(moved).toMatchObject({ ownerBotId: b, log: [{ fromBotId: a, toBotId: b }] });
+    expect(recorded).toEqual([{ kind: 'room_change', roomId: room.id, summary: 'chat owner changed' }]);
+    // The same owner again changes and records nothing.
+    await handlers['room.setOwner']({ threadId, botId: b });
+    expect(recorded).toHaveLength(1);
+    expect(rooms.routing(threadId)?.leadBotId).toBe(b);
+
+    await expect(handlers['room.setOwner']({ threadId, botId: outsider })).rejects.toBeInstanceOf(RoomRuleError);
+    await expect(handlers['room.owner']({ threadId: solo })).rejects.toBeInstanceOf(NotFoundError);
+  });
+});

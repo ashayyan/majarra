@@ -367,7 +367,7 @@ rules hold on every surface: paying, sending, deleting outside the project and p
 | P12-B14 | Backend | Job and industry templates [10, 11]: sales outbound, talent scout, paid media, expense manager, bug reproduction, chief of staff, support, finance and ops | Unit: each template validates and lists the apps it needs | P12-B13 | review |
 | P12-H1 | Backend | Bot to bot handoff [63, 67]: a bot passes a task to another bot with a structured brief; the receiver never gets more access than either bot | Integration: handoff visible in both threads; access is the lower of the two | P11-B11 | todo |
 | P12-H2 | Backend | Bots @-mention each other in rooms [64], with a loop limit per message | Unit: mention routes; a mention loop stops at the limit | P2-B2 | review |
-| P12-H3 | Backend | Ownership among bots [66]: a room task has one owner bot, shown in the room | Unit: one owner; reassign logged | P12-H2 | todo |
+| P12-H3 | Backend | Ownership among bots [66]: a room task has one owner bot, shown in the room | Unit: one owner; reassign logged | P12-H2 | review (each room chat has one owner, the room's lead until handed on; untagged messages go to the owner; picked in the chat header; schema v30 keeps every change, newest shown; audited as a room change) |
 | P12-H4 | Backend | Pipelines [68]: ordered bots (pull, draft, review) with each step's output shown before it reaches the person | Integration with FakeEngine: 3 steps in order, review can send back | P12-H1 | todo |
 | P12-H5 | Backend | Switch to turn off bot-to-bot messaging [70] (per account; per team with P12-T0) | Unit: off blocks handoff and mentions between bots | P12-H1 | review (account switch in Connections, on by default; mentions blocked now; P12-H1 handoff must read the same `botToBot` option; per team waits for P12-T0) |
 
@@ -425,7 +425,7 @@ rules hold on every surface: paying, sending, deleting outside the project and p
 | P12-I2 | Backend | Microsoft Teams [74] | As P12-I1 | P12-I1 | todo |
 | P12-I3 | Backend | Tag the bot on X [75] (API cost check first) | Spike doc; integration with a stub | P12-I1 | todo |
 | P12-I4 | Backend | Call your bot [76] (voice call on the PC or phone) | Spike doc on realtime speech in Arabic | P12-B3 | todo |
-| P12-I5 | Backend | Deep links [78] (`majarra://` to a bot, thread or job) | Unit: links parsed and validated; no link starts a run by itself | P0-B4 | todo |
+| P12-I5 | Backend | Deep links [78] (`majarra://` to a bot, thread or job) | Unit: links parsed and validated; no link starts a run by itself | P0-B4 | review |
 | P12-F3 | Frontend | Settings screen and notification preferences [79] | Vitest per section; ar/en | P1.5-F3 | todo |
 | P12-J1 | Backend | Join Meet, Zoom or Teams from a link [80], announcing itself; recording only where the person confirms everyone was told | Spike doc on each platform's rules | P11-B9 | todo |
 | P12-J2 | Backend | Answer in the meeting chat [81] (each message is a send and follows send rules) | Integration with a stub | P12-J1 | todo |

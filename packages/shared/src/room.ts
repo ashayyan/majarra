@@ -24,6 +24,28 @@ export const roomNameSchema = z
 
 const roomId = z.uuid();
 const botId = z.uuid();
+const threadId = z.string().min(1).max(128);
+
+/** How many of a room chat's newest owner changes room.owner returns (P12-H3). */
+export const ROOM_OWNER_LOG_MAX = 20;
+
+/** One owner change: who had the work (null: nobody yet), who got it, and when. */
+export const roomOwnerChangeSchema = z.strictObject({
+  fromBotId: z.string().min(1).max(128).nullable(),
+  toBotId: z.string().min(1).max(128),
+  at: z.string().max(64),
+});
+
+/**
+ * P12-H3: a room chat's owner, the member its untagged messages go to and who answers for the
+ * work. It starts as the room's lead; null only when the room has no members left.
+ */
+export const roomOwnerSchema = z.strictObject({
+  threadId,
+  ownerBotId: z.string().min(1).max(128).nullable(),
+  /** Newest first, at most ROOM_OWNER_LOG_MAX. */
+  log: z.array(roomOwnerChangeSchema).max(ROOM_OWNER_LOG_MAX),
+});
 
 /** Members in order (the order the room view lists them); no bot twice. */
 const memberIds = z
@@ -73,6 +95,10 @@ export const roomRequestSchemas = {
     .refine(leadIsMember, { message: 'The lead must be a member', path: ['leadBotId'] }),
   // A room with threads is archived (its threads keep working), one without is removed.
   'room.delete': z.strictObject({ roomId }),
+  // P12-H3: who owns a room chat's work, and the changes so far.
+  'room.owner': z.strictObject({ threadId }),
+  // Hand a room chat's work to another member. Logged.
+  'room.setOwner': z.strictObject({ threadId, botId }),
 } as const;
 
 export const roomSchema = z.strictObject({
@@ -94,6 +120,8 @@ export const roomResponseSchemas = {
   'room.create': roomSchema,
   'room.update': roomSchema,
   'room.delete': z.strictObject({ deleted: z.literal(true), archived: z.boolean() }),
+  'room.owner': roomOwnerSchema,
+  'room.setOwner': roomOwnerSchema,
 } as const;
 
 export type RoomChannel = keyof typeof roomRequestSchemas;
@@ -104,11 +132,14 @@ export type RoomCreateInput = z.output<typeof roomCreateSchema>;
 export type RoomPatch = z.output<typeof roomPatchSchema>;
 export type RoomListResponse = z.output<(typeof roomResponseSchemas)['room.list']>;
 export type RoomDeleteResponse = z.output<(typeof roomResponseSchemas)['room.delete']>;
+export type RoomOwner = z.output<typeof roomOwnerSchema>;
+export type RoomOwnerChange = z.output<typeof roomOwnerChangeSchema>;
 
 /**
  * Error codes of room.* and of thread.send in a room, besides the shared ones (NOT_FOUND for an
  * unknown room or member bot, INVALID_PAYLOAD). ROOM_LEAD_NOT_MEMBER: room.update named a lead
- * outside the member list. ROOM_EMPTY: a message to a room with no members left.
+ * outside the member list (room.setOwner: named a bot outside the room). ROOM_EMPTY: a message to a
+ * room with no members left.
  */
 export const ROOM_ERROR_CODES = Object.freeze(['ROOM_LEAD_NOT_MEMBER', 'ROOM_EMPTY'] as const);
 export type RoomErrorCode = (typeof ROOM_ERROR_CODES)[number];

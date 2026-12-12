@@ -61,6 +61,7 @@ import { PixelIcon } from '../sprites';
 import { ChatPicks, initialPicks, picksPayload } from './ChatPicks';
 import { useLocale } from '../i18n';
 import { routeRoomMessage } from '../rooms/mentions';
+import { RoomOwner } from '../rooms/RoomOwner';
 import { RoomSky, SpeakerTag, type Speaker } from '../rooms/RoomSky';
 import { useMentions } from '../rooms/useMentions';
 import { useJob } from '../jobs/useJob';
@@ -223,9 +224,15 @@ export function ChatView({
   const [loadedTitle, setLoadedTitle] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const boxRef = useRef<HTMLTextAreaElement>(null);
+  // P12-H3: the chat's owner, as main reports it; untagged messages go there. Null: the room's lead.
+  const [owner, setOwner] = useState<{ threadId: string; botId: string | null } | null>(null);
+  const ownerId = owner && owner.threadId === state.threadId ? owner.botId : null;
+  const leadId = room ? (ownerId !== null && room.members.some((m) => m.id === ownerId) ? ownerId : room.leadId) : null;
+  const threadNow = state.threadId;
+  const onOwner = useCallback((botId: string | null) => setOwner({ threadId: threadNow ?? '', botId }), [threadNow]);
   const mentions = useMentions({
     members: room ? room.members : null,
-    leadId: room?.leadId ?? null,
+    leadId,
     draft,
     setDraft,
     boxRef,
@@ -458,7 +465,7 @@ export function ChatView({
     setDraft('');
     // P2-F2: in a room, who answers and in what order, by main's own rules (mentions, else the lead).
     const route = room
-      ? routeRoomMessage(text, { members: room.members.map((m) => ({ botId: m.id, name: m.name })), leadBotId: room.leadId })
+      ? routeRoomMessage(text, { members: room.members.map((m) => ({ botId: m.id, name: m.name })), leadBotId: leadId })
       : undefined;
     dispatch({ type: 'submit', localId, text, at: performance.now(), ...(route && { route }) });
     logToEnd();
@@ -484,7 +491,7 @@ export function ChatView({
     }
     const sent = await sendPrompt(bridge, id, text);
     if (!sent.ok) giveBack(sent.code, sent.budget, sent.cap);
-  }, [bridge, canSend, draft, state.threadId, onThreadCreated, logToEnd, bot, room, picks]);
+  }, [bridge, canSend, draft, state.threadId, onThreadCreated, logToEnd, bot, room, picks, leadId]);
 
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -662,13 +669,22 @@ export function ChatView({
         {room && room.members.length > 0 && (
           // The room's constellation: its members, the lead crowned. Said in words for everyone.
           <div className="chat-room">
-            <RoomSky members={room.members} leadId={room.leadId} size="head" />
+            <RoomSky members={room.members} leadId={leadId} size="head" />
             <p className="chat-room-members">
               {fillTemplate(t('roomHeadMembers'), {
                 names: names(room.members.map((m) => m.id)),
-                lead: speakerOf(room.leadId)?.name ?? '',
+                lead: speakerOf(leadId)?.name ?? '',
               })}
             </p>
+            {state.threadId && (
+              <RoomOwner
+                bridge={bridge}
+                threadId={state.threadId}
+                members={room.members}
+                nameOf={(id) => speakerOf(id)?.name ?? t('roomSpeakerGone')}
+                onOwner={onOwner}
+              />
+            )}
           </div>
         )}
       </header>
@@ -834,12 +850,12 @@ export function ChatView({
         )}
         <div className="chat-actions">
           <p id={hintId} className="muted small">
-            {room && room.leadId && (
+            {room && leadId && (
               // P2-F2: where an untagged message goes, before it goes there.
               <span className="room-hint">
                 <PixelIcon name="crown" scale={2} />
                 <span>
-                  <BotTitle template={t('roomComposerHint')} name={speakerOf(room.leadId)?.name ?? ''} />
+                  <BotTitle template={t('roomComposerHint')} name={speakerOf(leadId)?.name ?? ''} />
                 </span>
               </span>
             )}

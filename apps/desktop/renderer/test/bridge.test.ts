@@ -125,6 +125,8 @@ describe('mock bridge', () => {
       'room.create',
       'room.update',
       'room.delete',
+      'room.owner',
+      'room.setOwner',
       'audit.list',
       'audit.export',
       'routine.list',
@@ -165,6 +167,7 @@ describe('mock bridge', () => {
       'askBar.submit',
       'askBar.ask',
       'askBar.open',
+      'deepLink.take',
     ]);
   });
 

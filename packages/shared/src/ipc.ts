@@ -14,6 +14,7 @@ import { browserRequestSchemas } from './browser.js';
 import { pcRequestSchemas } from './pc.js';
 import { askBarRequestSchemas } from './ask-bar.js';
 import { yesRulesRequestSchemas } from './yes-rules.js';
+import { deepLinkRequestSchemas } from './deep-link.js';
 import { secretRequestSchemas } from './secret.js';
 import { botToBotSettingSchema, localeSchema, onboardingStateSchema } from './settings.js';
 import { usageRequestSchemas } from './usage.js';
@@ -128,6 +129,8 @@ export const ipcRequestSchemas = {
   ...askBarRequestSchemas,
   // Which actions need a yes (P12-L1). Spend and passwords always ask.
   ...yesRulesRequestSchemas,
+  // Deep links (P12-I5): a link that arrived before the window could listen.
+  ...deepLinkRequestSchemas,
 } as const satisfies Record<IpcChannelName, z.ZodType>;
 
 // Fails to compile if a schema exists for a name that channels.ts does not list.
