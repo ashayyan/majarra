@@ -803,6 +803,7 @@
   "jobStatusFailed": "Couldn't finish this job",
   "jobStatusCancelled": "Stopped: you stopped this job",
   "jobSpent": "Spent {spent} of {budget}",
+  "jobUsage": "Used {input} tokens in and {output} out over {time}",
   "jobStepsLabel": "Steps",
   "jobItemOpen": "Not started",
   "jobItemCurrent": "In progress",

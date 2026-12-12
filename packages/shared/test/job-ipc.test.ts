@@ -14,6 +14,7 @@ const VIEW = {
     { position: 1, title: 'Buy the domain', evidence: { kind: 'url', url: 'https://example.com/' }, status: 'open', attempts: 0, lastFailure: null, proof: null, needs: ['cloudflare'], pays: true },
   ],
   spentUsd: 0.42,
+  usage: { inputTokens: 1200, outputTokens: 340, workMs: 8000, runs: 2 },
   createdAt: '2026-12-11T10:00:00Z',
   updatedAt: '2026-12-11T10:05:00Z',
 };
@@ -33,6 +34,14 @@ describe('job view (P11-F1)', () => {
     const dropped = parseJobUpdatedPayload({ ...VIEW, status: 'paused' });
     expect(dropped.ok).toBe(false);
     if (!dropped.ok) expect(dropped.issues[0]?.path).toBe('status');
+  });
+
+  it('carries the job usage as whole, non-negative numbers and nothing more (P11-F4)', () => {
+    expect(jobViewSchema.safeParse({ ...VIEW, usage: { ...VIEW.usage, outputTokens: -1 } }).success).toBe(false);
+    expect(jobViewSchema.safeParse({ ...VIEW, usage: { ...VIEW.usage, workMs: 1.5 } }).success).toBe(false);
+    expect(jobViewSchema.safeParse({ ...VIEW, usage: { ...VIEW.usage, model: 'opus' } }).success).toBe(false);
+    const noUsage = Object.fromEntries(Object.entries(VIEW).filter(([k]) => k !== 'usage'));
+    expect(jobViewSchema.safeParse(noUsage).success).toBe(false);
   });
 
   it('bounds the requests: goal, answer, budget', () => {

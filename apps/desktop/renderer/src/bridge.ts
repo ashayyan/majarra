@@ -459,6 +459,15 @@ export interface JobItemView {
   pays: boolean;
 }
 
+/** Same shape as JobUsageView in @majarra/shared (P11-F4). */
+export interface JobUsageView {
+  inputTokens: number;
+  outputTokens: number;
+  /** Milliseconds the job's runs spent working. */
+  workMs: number;
+  runs: number;
+}
+
 /** Same shape as JobView in @majarra/shared (job.start, job.get and the job.updated push). */
 export interface JobView {
   id: string;
@@ -469,6 +478,8 @@ export interface JobView {
   block: JobBlock | null;
   items: JobItemView[];
   spentUsd: number;
+  /** P11-F4: tokens and working time across the job's runs. */
+  usage: JobUsageView;
   createdAt: string;
   updatedAt: string;
 }
