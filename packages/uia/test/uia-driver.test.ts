@@ -10,7 +10,7 @@ import { PassThrough, Writable } from 'node:stream';
 import { PcDriverError, type PcApp } from '@majarra/core';
 import { describe, expect, it, vi } from 'vitest';
 import { CSHARP_SOURCE, helperScript } from '../src/driver-source.js';
-import { decodeResponse, encodeRequest, parseForeground, UiaDriver, type HelperProcess } from '../src/uia-driver.js';
+import { decodeResponse, encodeRequest, parseForeground, parsePoint, UiaDriver, type HelperProcess } from '../src/uia-driver.js';
 import * as uia from '../src/index.js';
 
 const b64 = (t: string): string => Buffer.from(t, 'utf8').toString('base64');
@@ -225,5 +225,53 @@ describe('UiaDriver', () => {
   it('is exported from the package', () => {
     expect(uia.UiaDriver).toBe(UiaDriver);
     expect(uia.PACKAGE_NAME).toBe('@majarra/uia');
+  });
+});
+
+describe('pointing (P12-B2)', () => {
+  const line = (...fields: string[]) => fields.map(b64).join(' ');
+
+  it('reads what is pointed at, field by field', () => {
+    expect(parsePoint(line('132842:9876', 'notepad.exe', 'notes - Notepad', 'document', 'Text editor', 'all of it', 'just this', '0'))).toEqual({
+      app: { id: '132842:9876', exe: 'notepad.exe', title: 'notes - Notepad' },
+      kind: 'document',
+      name: 'Text editor',
+      value: 'all of it',
+      selection: 'just this',
+      password: false,
+    });
+  });
+
+  it('never carries a password field’s name, value or selection, whatever the line says', () => {
+    expect(parsePoint(line('1:2', 'app.exe', 'Sign in', 'edit', 'Password', 'hunter2', 'hunter2', '1'))).toEqual({
+      app: { id: '1:2', exe: 'app.exe', title: 'Sign in' },
+      kind: 'edit',
+      name: '',
+      value: '',
+      selection: '',
+      password: true,
+    });
+  });
+
+  it('reads nothing from an empty or malformed answer', () => {
+    expect(parsePoint('')).toBeNull();
+    expect(parsePoint(line('1:2', 'app.exe', 't', 'k', 'n', 'v', 's'))).toBeNull();
+    expect(parsePoint(line('x', 'app.exe', 't', 'k', 'n', 'v', 's', '0'))).toBeNull();
+    expect(parsePoint(line('1:2', '', 't', 'k', 'n', 'v', 's', '0'))).toBeNull();
+    expect(parsePoint(line('1:2', 'app.exe', 't', 'k', 'n', 'v', 's', 'yes'))).toBeNull();
+    expect(parsePoint('not base64! at all here ok ok ok')).toBeNull();
+  });
+
+  it('asks the helper to point and only reads; the C# never reads a password field’s text', async () => {
+    const { driver, spawned } = await setup((op) =>
+      op === 'point' ? { ok: true, text: line('9:8', 'notepad.exe', 'n', 'edit', 'Body', 'hello', '', '0') } : { ok: true, text: '' },
+    );
+    expect(await driver.point('focus', signal())).toMatchObject({ app: { exe: 'notepad.exe' }, value: 'hello' });
+    expect(spawned[0]?.helper.requests).toEqual([{ op: 'point', args: ['focus'] }]);
+    const point = CSHARP_SOURCE.slice(CSHARP_SOURCE.indexOf('static string Point('), CSHARP_SOURCE.indexOf('static void Send('));
+    expect(point).toMatch(/if \(password\) \{\s*return string\.Join\(" ", new string\[\] \{ E\(target\), E\(exe\), E\(title\.ToString\(\)\), E\(kind\), E\(""\), E\(""\), E\(""\), E\("1"\) \}\);/);
+    expect(point.indexOf('if (password)')).toBeLessThan(point.indexOf('Str(el, ValueValue)'));
+    expect(point).not.toMatch(/SendInput|SetCursorPos|Click\(/);
+    driver.close();
   });
 });
