@@ -5,7 +5,7 @@
  * that is gone, the wake lock, and the audit log.
  */
 import type { DatabaseSync } from 'node:sqlite';
-import type { ThreadMessage } from '@majarra/shared';
+import type { Routine, ThreadMessage } from '@majarra/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { AuditLog } from '../../src/audit/audit-log.js';
 import { SpendingCapReachedError } from '../../src/ledger/spending-caps.js';
@@ -14,6 +14,7 @@ import { RoutineRuns } from '../../src/routines/routine-runs.js';
 import { RoutineStore } from '../../src/routines/routine-store.js';
 import { RoutineScheduler, type RoutineFiring } from '../../src/routines/scheduler.js';
 import { BotStore, RoomStore, ThreadStore, openDatabase, runMigrations } from '../../src/store/index.js';
+import { routineSkillName, routineSkillText } from '../../src/skills/routine-skill.js';
 import { FakeClock } from './fake-clock.js';
 
 /** A stub orchestrator: each send starts a run that stays live until `finish`. */
@@ -82,9 +83,10 @@ afterEach(() => {
   db.close();
 });
 
-function start(): RoutineScheduler {
+function start(skillsFor?: (r: Routine) => readonly string[]): RoutineScheduler {
   scheduler?.stop();
   scheduler = new RoutineScheduler({
+    ...(skillsFor !== undefined && { skillsFor }),
     db,
     routines,
     runs,
@@ -393,5 +395,25 @@ describe('engine policy for routines (P3-B9)', () => {
     await settle();
     expect(orch.sent).toEqual([]);
     expect(fired.at(-1)).toMatchObject({ status: 'refused', code: 'ENGINE_NOT_UNATTENDED' });
+  });
+});
+
+describe('routines run a skill (P12-S4)', () => {
+  it('a scheduled /skill routine asks its bot to load that skill; an unknown name stays as written', () => {
+    const seen: (string | null)[] = [];
+    const r = routines.create({ name: 'Expenses', botId, prompt: '/expense-report for this week', schedule: daily9 });
+    start((routine) => {
+      seen.push(routine.botId);
+      return ['expense-report'];
+    });
+    clock.advance(HOUR);
+    expect(orch.sent[0]?.text).toBe(
+      'Use your saved skill "expense-report": load its steps with skills__use first, then follow them.\n\nfor this week',
+    );
+    expect(orch.sent[0]?.unattended).toBe(true);
+    expect(seen).toEqual([botId]);
+    expect(r.prompt).toBe('/expense-report for this week');
+    expect(routineSkillText('/expense-reprot for this week', ['expense-report'])).toBe('/expense-reprot for this week');
+    expect(routineSkillName('no slash here')).toBeNull();
   });
 });

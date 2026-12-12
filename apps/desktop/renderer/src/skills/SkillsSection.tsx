@@ -1,0 +1,291 @@
+import { useEffect, useId, useState } from 'react';
+import type { MajarraBridge } from '../bridge';
+import { fillTemplate } from '../galaxy/model';
+import { useT, type MessageKey } from '../i18n';
+import {
+  draftSkill,
+  getSkillBody,
+  listSkills,
+  removeSkill,
+  saveSkill,
+  SKILL_BODY_LIMIT,
+  SKILL_DESCRIPTION_LIMIT,
+  type SkillProblem,
+  type SkillView,
+} from './api';
+
+type ListState = { state: 'loading' } | { state: 'error' } | { state: 'ready'; skills: SkillView[] };
+type View =
+  | { kind: 'list' }
+  | { kind: 'write'; instructions: string }
+  | { kind: 'edit'; isNew: boolean; name: string; description: string; body: string }
+  | { kind: 'confirm'; name: string };
+
+const PROBLEM_TEXT: Readonly<Record<SkillProblem, MessageKey>> = {
+  name: 'skillProblemName',
+  description: 'skillProblemDescription',
+  steps: 'skillProblemSteps',
+  too_long: 'skillProblemTooLong',
+  secret: 'skillProblemSecret',
+  too_many: 'skillProblemTooMany',
+  bot: 'skillProblemBot',
+};
+
+/**
+ * Skills (P8-B3, P12-S3) inside the memory panel: shared skills on the "you" tab, one bot's on
+ * its tab. Write instructions in your own words and Majarra drafts a skill; nothing is kept until
+ * you save it. Mount it with a key per tab so each tab starts fresh.
+ */
+export function SkillsSection({ bridge, botId }: { bridge: MajarraBridge; botId: string | null }) {
+  const t = useT();
+  const headingId = useId();
+  const writeId = useId();
+  const nameId = useId();
+  const descriptionId = useId();
+  const bodyId = useId();
+  const [reload, setReload] = useState(0);
+  const [loaded, setLoaded] = useState<{ key: number; list: ListState } | null>(null);
+  const [view, setView] = useState<View>({ kind: 'list' });
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<MessageKey | null>(null);
+  const [status, setStatus] = useState('');
+
+  useEffect(() => {
+    let live = true;
+    void listSkills(bridge, botId).then((result) => {
+      if (!live) return;
+      setLoaded({ key: reload, list: result.ok ? { state: 'ready', skills: result.value } : { state: 'error' } });
+    });
+    return () => {
+      live = false;
+    };
+  }, [bridge, botId, reload]);
+
+  if (!bridge.channels.includes('skills.list')) return null;
+  const list: ListState = loaded === null || loaded.key !== reload ? { state: 'loading' } : loaded.list;
+  // On a bot's tab, its own skills; shared ones show on the "you" tab.
+  const shown = list.state === 'ready' ? list.skills.filter((s) => s.botId === botId) : [];
+
+  const back = () => {
+    setProblem(null);
+    setView({ kind: 'list' });
+  };
+
+  const draft = async (instructions: string) => {
+    setBusy(true);
+    setProblem(null);
+    const result = await draftSkill(bridge, instructions);
+    setBusy(false);
+    if (!result.ok || result.value === null) {
+      setProblem(result.ok ? 'skillProblemSteps' : 'skillDraftError');
+      return;
+    }
+    setView({ kind: 'edit', isNew: true, ...result.value });
+  };
+
+  const edit = async (skill: SkillView) => {
+    setBusy(true);
+    setProblem(null);
+    const result = await getSkillBody(bridge, skill.name, botId);
+    setBusy(false);
+    if (!result.ok || result.value === null) {
+      setProblem('skillOpenError');
+      return;
+    }
+    setView({ kind: 'edit', isNew: false, name: skill.name, description: skill.description, body: result.value });
+  };
+
+  const save = async (form: { name: string; description: string; body: string }) => {
+    setBusy(true);
+    setProblem(null);
+    // Only these four keys: main's schema refuses any other.
+    const result = await saveSkill(bridge, { name: form.name.trim(), description: form.description.trim(), body: form.body, botId });
+    setBusy(false);
+    if (!result.ok) {
+      setProblem('skillSaveError');
+      return;
+    }
+    if ('problem' in result.value) {
+      setProblem(PROBLEM_TEXT[result.value.problem]);
+      return;
+    }
+    setStatus(fillTemplate(t('skillSaved'), { name: result.value.saved.name }));
+    setView({ kind: 'list' });
+    setReload((n) => n + 1);
+  };
+
+  const remove = async (name: string) => {
+    setBusy(true);
+    const result = await removeSkill(bridge, name, botId);
+    setBusy(false);
+    if (!result.ok) {
+      setProblem('skillRemoveError');
+      return;
+    }
+    setStatus(fillTemplate(t('skillRemoved'), { name }));
+    setView({ kind: 'list' });
+    setReload((n) => n + 1);
+  };
+
+  return (
+    <section className="skills-section" aria-labelledby={headingId}>
+      <h3 id={headingId} className="skills-title">
+        {t('skillsTitle')}
+      </h3>
+      <p className="muted small">{t(botId === null ? 'skillsHintShared' : 'skillsHintBot')}</p>
+      <p className="skills-status" aria-live="polite">
+        {status}
+      </p>
+      {problem !== null && (
+        <p role="alert" className="skills-problem">
+          {t(problem)}
+        </p>
+      )}
+
+      {view.kind === 'list' && (
+        <>
+          {list.state === 'loading' && <p className="muted small">{t('skillsLoading')}</p>}
+          {list.state === 'error' && (
+            <p className="muted small">
+              {t('skillsListError')}{' '}
+              <button type="button" className="btn btn-ghost btn-small" onClick={() => setReload((n) => n + 1)}>
+                {t('retry')}
+              </button>
+            </p>
+          )}
+          {list.state === 'ready' && shown.length === 0 && <p className="muted small">{t('skillsEmpty')}</p>}
+          {shown.length > 0 && (
+            <ul className="skills-list" aria-label={t('skillsTitle')}>
+              {shown.map((skill) => (
+                <li key={skill.name} className="skills-item">
+                  <div className="skills-item-text">
+                    <span className="skills-name" dir="ltr">
+                      {skill.name}
+                    </span>
+                    <span className="skills-description">{skill.description}</span>
+                    <span className="muted small">
+                      {fillTemplate(t('skillMeta'), { version: String(skill.version), uses: String(skill.uses) })}
+                    </span>
+                  </div>
+                  <div className="skills-actions">
+                    <button type="button" className="btn btn-ghost btn-small" disabled={busy} onClick={() => void edit(skill)}>
+                      {t('skillEdit')}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-small"
+                      disabled={busy}
+                      onClick={() => {
+                        setProblem(null);
+                        setView({ kind: 'confirm', name: skill.name });
+                      }}
+                    >
+                      {t('skillRemove')}
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+          <button
+            type="button"
+            className="btn btn-primary btn-small"
+            disabled={busy}
+            onClick={() => {
+              setProblem(null);
+              setView({ kind: 'write', instructions: '' });
+            }}
+          >
+            {t('skillNew')}
+          </button>
+        </>
+      )}
+
+      {view.kind === 'write' && (
+        <form
+          className="skills-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (view.instructions.trim() !== '') void draft(view.instructions);
+          }}
+        >
+          <label htmlFor={writeId}>{t('skillWriteLabel')}</label>
+          <textarea
+            id={writeId}
+            rows={6}
+            maxLength={SKILL_BODY_LIMIT}
+            value={view.instructions}
+            placeholder={t('skillWritePlaceholder')}
+            onChange={(e) => setView({ kind: 'write', instructions: e.target.value })}
+          />
+          <div className="skills-actions">
+            <button type="submit" className="btn btn-primary btn-small" disabled={busy || view.instructions.trim() === ''}>
+              {t('skillDraft')}
+            </button>
+            <button type="button" className="btn btn-ghost btn-small" disabled={busy} onClick={back}>
+              {t('memoryCancel')}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {view.kind === 'edit' && (
+        <form
+          className="skills-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void save(view);
+          }}
+        >
+          <p className="muted small">{t(view.isNew ? 'skillDraftNote' : 'skillEditNote')}</p>
+          <label htmlFor={nameId}>{t('skillNameLabel')}</label>
+          <input
+            id={nameId}
+            dir="ltr"
+            value={view.name}
+            readOnly={!view.isNew}
+            maxLength={64}
+            onChange={(e) => setView({ ...view, name: e.target.value })}
+          />
+          <label htmlFor={descriptionId}>{t('skillDescriptionLabel')}</label>
+          <input
+            id={descriptionId}
+            value={view.description}
+            maxLength={SKILL_DESCRIPTION_LIMIT}
+            onChange={(e) => setView({ ...view, description: e.target.value })}
+          />
+          <label htmlFor={bodyId}>{t('skillStepsLabel')}</label>
+          <textarea
+            id={bodyId}
+            rows={8}
+            value={view.body}
+            maxLength={SKILL_BODY_LIMIT}
+            onChange={(e) => setView({ ...view, body: e.target.value })}
+          />
+          <div className="skills-actions">
+            <button type="submit" className="btn btn-primary btn-small" disabled={busy}>
+              {t('skillSave')}
+            </button>
+            <button type="button" className="btn btn-ghost btn-small" disabled={busy} onClick={back}>
+              {t('memoryCancel')}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {view.kind === 'confirm' && (
+        <div className="skills-confirm" role="group" aria-label={t('skillRemove')}>
+          <p>{fillTemplate(t('skillRemoveQuestion'), { name: view.name })}</p>
+          <div className="skills-actions">
+            <button type="button" className="btn btn-ember btn-small" disabled={busy} onClick={() => void remove(view.name)}>
+              {t('skillRemove')}
+            </button>
+            <button type="button" className="btn btn-ghost btn-small" disabled={busy} onClick={back}>
+              {t('skillKeep')}
+            </button>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}

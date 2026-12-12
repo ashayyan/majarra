@@ -565,3 +565,22 @@ export {
   type DelegatorOptions,
 } from './team/delegate.js';
 export { DelegateTools, TEAM_TOOL_PREFIX, withDelegateTools } from './team/delegate-tools.js';
+export {
+  parseSkillFile,
+  renderSkillFile,
+  SKILL_BODY_MAX,
+  SKILL_DESCRIPTION_MAX,
+  SKILL_FILE,
+  SKILL_NAME_MAX,
+  SKILL_PROBLEM_CODES,
+  SkillError,
+  skillProblem,
+  SKILLS_MAX,
+  SkillStore,
+} from './skills/skill-store.js';
+export type { ParsedSkill, Skill, SkillMeta, SkillOrigin, SkillProblemCode, SkillStoreOptions } from './skills/skill-store.js';
+export { findSkills, SKILL_TOOL_PREFIX, SkillTools, SKILLS_FOUND_MAX, SKILLS_LISTED_MAX, withSkillTools } from './skills/skill-tools.js';
+export type { SkillToolsOptions } from './skills/skill-tools.js';
+export { draftSkillFromInstructions, SKILL_INSTRUCTIONS_MAX, skillNameFrom } from './skills/skill-draft.js';
+export type { SkillDraft } from './skills/skill-draft.js';
+export { routineSkillName, routineSkillText } from './skills/routine-skill.js';
