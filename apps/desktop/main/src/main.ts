@@ -353,6 +353,8 @@ if (!app.requestSingleInstanceLock()) {
     });
     // Claude Code's OTel cost and token counters land in usage_event as source 'otel' (P0-B6).
     let orchestratorRef: Orchestrator | null = null;
+    // P12-B5: built further down; runs can end (resumed jobs) before it exists.
+    let askBarRef: AskBar | null = null;
     let otlp: OtlpReceiver | null = null;
     if (!__MAJARRA_E2E__) {
       try {
@@ -437,7 +439,10 @@ if (!app.requestSingleInstanceLock()) {
       }),
       background,
       context,
-      onRunEnded: ({ runId }) => usageChanged(runId),
+      onRunEnded: ({ runId }) => {
+        usageChanged(runId);
+        askBarRef?.runEnded(runId);
+      },
       // P5-B1: a routine's runs are linked to it as they start, for its cap and the ledger.
       onRunStarted: (run) => routineRuns.runStarted(run),
       // P2-B1: a bot's thread runs with its role prompt and model; bot.update/delete forget it.
@@ -605,6 +610,7 @@ if (!app.requestSingleInstanceLock()) {
         return true;
       },
     });
+    askBarRef = askBar;
     askBar.start();
     // Kill switch (P1-B7): Ctrl+Shift+. stops every run and engine process even when no Majarra
     // window has focus. A chord another app holds is logged; the header button and keymap remain.
