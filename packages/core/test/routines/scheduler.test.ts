@@ -387,6 +387,16 @@ describe('engine policy for routines (P3-B9)', () => {
     await settle();
   });
 
+  it('a scheduled routine refuses a bot whose backup may not run unattended (P3-B7)', async () => {
+    const backed = bots.create({ name: 'Backed', avatar: 'gold', engine: 'claude', fallbacks: [{ engine: 'copilot', model: null }] }).id;
+    routines.create({ name: 'Nightly backed', botId: backed, prompt: 'x', schedule: daily9 });
+    start();
+    clock.advance(HOUR);
+    await settle();
+    expect(orch.sent).toEqual([]);
+    expect(fired.at(-1)).toMatchObject({ status: 'refused', code: 'ENGINE_NOT_UNATTENDED' });
+  });
+
   it('a room routine is refused when any live member is on such an engine', async () => {
     const copilot = bots.create({ name: 'Copilot', avatar: 'rose', engine: 'copilot' }).id;
     const room = rooms.create({ name: 'Team', memberIds: [botId, copilot] });

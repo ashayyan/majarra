@@ -334,6 +334,11 @@ export {
   type BotListResponse,
   type BotPatch,
   type BotTone,
+  BOT_FALLBACKS_MAX,
+  botFallbackSchema,
+  botFallbacksSchema,
+  fallbackRepeatsMain,
+  type BotFallback,
 } from './bot.js';
 export {
   BOT_PACK_APPS_MAX,

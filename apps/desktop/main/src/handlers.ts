@@ -626,6 +626,7 @@ function safeBot(b: Bot): Bot[] {
     description: b.description,
     engine: b.engine,
     model: b.model,
+    fallbacks: b.fallbacks,
     approvalLevel: b.approvalLevel,
     budgetDaily: b.budgetDaily,
     tone: b.tone,

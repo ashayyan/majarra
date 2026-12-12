@@ -67,6 +67,7 @@ import {
   BOT_ENGINE_CHOICES,
   type ApiProviderHealth,
   type ApiProviderView,
+  readBotFallbacks,
   type MeetingActionView,
   type MeetingDecisionView,
   CATALOGUE_PAGE_MAX,
@@ -147,6 +148,7 @@ export const SAMPLE_BOTS: readonly BotSummary[] = Object.freeze([
     description: 'I help with any task and point you to the right teammate.',
     engine: 'claude',
     model: null,
+    fallbacks: [],
     approvalLevel: 'ask_risky',
     budgetDaily: null,
     tone: null,
@@ -161,6 +163,7 @@ export const SAMPLE_BOTS: readonly BotSummary[] = Object.freeze([
     description: 'أبحث عن المعلومات وأتحقق منها وأذكر مصادرها.',
     engine: 'claude',
     model: null,
+    fallbacks: [],
     approvalLevel: 'ask_risky',
     budgetDaily: 2,
     tone: 'khaleeji',
@@ -175,6 +178,7 @@ export const SAMPLE_BOTS: readonly BotSummary[] = Object.freeze([
     description: 'I carry out tasks on your computer step by step.',
     engine: 'claude',
     model: null,
+    fallbacks: [],
     approvalLevel: 'ask_always',
     budgetDaily: null,
     tone: null,
@@ -307,6 +311,7 @@ export const FULL_SKY_BOTS: readonly BotSummary[] = Object.freeze([
       description: '',
       engine: 'claude',
       model: null,
+      fallbacks: [],
       approvalLevel: 'ask_risky',
       budgetDaily: null,
       tone: null,
@@ -1181,7 +1186,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   const notFound = { ok: false, error: { code: 'NOT_FOUND', message: 'Not found' } };
   // Bots (P2-B1): the same rules as the shared schemas and BotStore, enough for the dev page.
   const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:\-[\]/]{0,99}$/;
-  const BOT_FIELDS = ['name', 'avatar', 'rolePrompt', 'description', 'engine', 'model', 'approvalLevel', 'budgetDaily', 'tone'];
+  const BOT_FIELDS = ['name', 'avatar', 'rolePrompt', 'description', 'engine', 'model', 'fallbacks', 'approvalLevel', 'budgetDaily', 'tone'];
   const inList = (list: readonly string[], v: unknown) => typeof v === 'string' && list.includes(v);
   const nameKey = (n: string) => n.trim().normalize('NFC').toLowerCase();
   /** The checked fields of a bot.create / bot.update payload, or null when one is off. */
@@ -1211,6 +1216,11 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     if ('model' in p) {
       if (p.model !== null && !(typeof p.model === 'string' && MODEL_ID.test(p.model))) return null;
       out.model = p.model as string | null;
+    }
+    if ('fallbacks' in p) {
+      const list = readBotFallbacks(p.fallbacks);
+      if (list === null || new Set(list.map((f) => `${f.engine}:${f.model ?? ''}`)).size !== list.length) return null;
+      out.fallbacks = list;
     }
     if ('approvalLevel' in p) {
       if (!inList(APPROVAL_LEVELS, p.approvalLevel)) return null;
@@ -2161,8 +2171,9 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
           avatar: fields.avatar,
           rolePrompt: fields.rolePrompt ?? '',
           description: fields.description ?? '',
-          engine: 'claude',
+          engine: fields.engine ?? 'claude',
           model: fields.model ?? null,
+          fallbacks: fields.fallbacks ?? [],
           approvalLevel: fields.approvalLevel ?? 'ask_risky',
           budgetDaily: fields.budgetDaily ?? null,
           tone: fields.tone ?? null,
@@ -2285,6 +2296,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
             description: b.description,
             engine: b.engine,
             model: b.model,
+            fallbacks: [],
             approvalLevel: 'ask_always',
             budgetDaily: null,
             tone: b.tone,

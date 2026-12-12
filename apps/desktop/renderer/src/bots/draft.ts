@@ -5,6 +5,8 @@
  */
 import {
   BOT_ABOUT_MAX,
+  BOT_FALLBACKS_MAX,
+  type BotFallbackView,
   BOT_NAME_MAX,
   BOT_ROLE_PROMPT_MAX,
   type ApprovalLevel,
@@ -50,6 +52,8 @@ export interface BotDraft {
   model: ModelChoice;
   /** The id typed under "Other". */
   modelOther: string;
+  /** P3-B7: backups in order; a blank model is that engine's default. */
+  fallbacks: FallbackDraft[];
   approvalLevel: ApprovalLevel;
   /** No daily cap: budgetDaily null. */
   noCap: boolean;
@@ -58,8 +62,14 @@ export interface BotDraft {
   tone: ToneChoice;
 }
 
-export type DraftProblem = 'nameBlank' | 'nameUnsafe' | 'modelInvalid' | 'budgetInvalid';
-export type DraftField = 'name' | 'model' | 'budget';
+export type DraftProblem = 'nameBlank' | 'nameUnsafe' | 'modelInvalid' | 'budgetInvalid' | 'fallbackInvalid' | 'fallbackRepeat';
+export type DraftField = 'name' | 'model' | 'budget' | 'fallbacks';
+
+/** P3-B7: one backup as the form holds it: an engine and the model as typed (blank: its default). */
+export interface FallbackDraft {
+  engine: BotEngineChoice;
+  model: string;
+}
 
 export function draftFor(bot: BotSummary | null, avatar: BotAvatar = 'sky'): BotDraft {
   if (!bot) {
@@ -71,6 +81,7 @@ export function draftFor(bot: BotSummary | null, avatar: BotAvatar = 'sky'): Bot
       engine: 'claude',
       model: 'default',
       modelOther: '',
+      fallbacks: [],
       approvalLevel: 'ask_risky',
       noCap: true,
       budget: '',
@@ -88,6 +99,7 @@ export function draftFor(bot: BotSummary | null, avatar: BotAvatar = 'sky'): Bot
     engine,
     model,
     modelOther: model === 'other' ? (bot.model ?? '') : '',
+    fallbacks: bot.fallbacks.map((f) => ({ engine: f.engine, model: f.model ?? '' })),
     approvalLevel: bot.approvalLevel,
     noCap: bot.budgetDaily === null,
     budget: bot.budgetDaily === null ? '' : String(bot.budgetDaily),
@@ -108,6 +120,7 @@ export function fromSuggestion(s: BotSuggestion): BotDraft {
     engine: s.engine,
     model: 'default',
     modelOther: '',
+    fallbacks: [],
     approvalLevel: s.approvalLevel,
     noCap: s.budgetDaily === null,
     budget: s.budgetDaily === null ? '' : String(s.budgetDaily),
@@ -138,6 +151,8 @@ export function parseBudget(text: string): number | null {
 export const isModelId = (v: string): boolean => v.length <= BOT_MODEL_MAX && MODEL_ID.test(v);
 
 const modelOf = (d: BotDraft): string | null => (d.model === 'default' ? null : d.model === 'other' ? d.modelOther.trim() : d.model);
+const fallbacksOf = (d: BotDraft): BotFallbackView[] =>
+  d.fallbacks.slice(0, BOT_FALLBACKS_MAX).map((f) => ({ engine: f.engine, model: f.model.trim() === '' ? null : f.model.trim() }));
 
 /** What is wrong with the draft, by field; empty when it can be saved. */
 export function draftProblems(d: BotDraft): Partial<Record<DraftField, DraftProblem>> {
@@ -147,6 +162,13 @@ export function draftProblems(d: BotDraft): Partial<Record<DraftField, DraftProb
   else if (UNSAFE_NAME_CHARS.test(name)) out.name = 'nameUnsafe';
   if (d.model === 'other' && !isModelId(d.modelOther.trim())) out.model = 'modelInvalid';
   if (!d.noCap && parseBudget(d.budget) === null) out.budget = 'budgetInvalid';
+  const backups = fallbacksOf(d);
+  if (d.fallbacks.some((f) => f.model.trim() !== '' && !isModelId(f.model.trim()))) out.fallbacks = 'fallbackInvalid';
+  else {
+    // A backup on the bot's own engine and model, or listed twice, would only fail the same way.
+    const keys = [`${d.engine}\u0000${modelOf(d) ?? ''}`, ...backups.map((f) => `${f.engine}\u0000${f.model ?? ''}`)];
+    if (new Set(keys).size !== keys.length) out.fallbacks = 'fallbackRepeat';
+  }
   return out;
 }
 
@@ -160,6 +182,7 @@ function fieldsOf(d: BotDraft): Fields {
     description: d.description.trim().slice(0, BOT_ABOUT_MAX),
     engine: d.engine,
     model: modelOf(d),
+    fallbacks: fallbacksOf(d),
     approvalLevel: d.approvalLevel,
     budgetDaily: d.noCap ? null : parseBudget(d.budget),
     tone: d.tone === 'default' ? null : d.tone,
@@ -177,5 +200,6 @@ export function patchFor(bot: BotSummary, d: BotDraft): (BotFields & { name?: st
   const patch: Record<string, unknown> = {};
   const keys = ['name', 'avatar', 'rolePrompt', 'description', 'engine', 'model', 'approvalLevel', 'budgetDaily', 'tone'] as const;
   for (const key of keys) if (next[key] !== bot[key]) patch[key] = next[key];
+  if (JSON.stringify(next.fallbacks) !== JSON.stringify(bot.fallbacks)) patch.fallbacks = next.fallbacks;
   return Object.keys(patch).length > 0 ? (patch as BotFields & { name?: string; avatar?: BotAvatar }) : null;
 }

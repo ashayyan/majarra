@@ -3,11 +3,14 @@ import type { DatabaseSync } from 'node:sqlite';
 import {
   MAX_BOTS,
   botCreateSchema,
+  botFallbacksSchema,
+  fallbackRepeatsMain,
   botPatchSchema,
   type ApprovalLevel,
   type Bot,
   type BotAvatar,
   type BotCreateInput,
+  type BotFallback,
   type BotEngine,
   type BotPatch,
   type BotTone,
@@ -17,8 +20,24 @@ import { checkEngineUse } from '../engines/engine-policy.js';
 export type BotStoreErrorCode = 'BOT_INVALID' | 'BOT_LIMIT' | 'BOT_NAME_TAKEN' | 'BOT_NOT_FOUND';
 
 /** P3-B9: a bot's engine must be one the app may run, with a model that engine allows. */
-function assertEngineUse(bot: Pick<Bot, 'engine' | 'model'>): void {
+function assertEngineUse(bot: Pick<Bot, 'engine' | 'model' | 'fallbacks'>): void {
   if (checkEngineUse(bot.engine, { model: bot.model }) !== null) throw new BotStoreError('BOT_INVALID');
+  // P3-B7: each backup follows the same rule, and none repeats the bot's own engine and model.
+  for (const f of bot.fallbacks) if (checkEngineUse(f.engine, { model: f.model }) !== null) throw new BotStoreError('BOT_INVALID');
+  if (fallbackRepeatsMain(bot, bot.fallbacks)) throw new BotStoreError('BOT_INVALID');
+}
+
+/** A stored backup list; one that no longer parses (an engine since removed) reads as none. */
+export function readFallbacks(raw: string | null | undefined): BotFallback[] {
+  if (raw == null) return [];
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    return [];
+  }
+  const parsed = botFallbacksSchema.safeParse(value);
+  return parsed.success ? parsed.data : [];
 }
 
 /** Carries a code only: never the name or prompt that was refused. */
@@ -44,6 +63,8 @@ export interface ThreadBotConfig {
   readonly model?: string;
   /** The bot's engine (BOT_ENGINES id); the orchestrator sends it with each turn (D26). */
   readonly engine?: string;
+  /** P3-B7: backups tried in order when the engine fails before answering; absent or empty: none. */
+  readonly fallbacks?: readonly BotFallback[];
   /** Read by the orchestrator at each run start; the PolicyEngine applies it (P2-B8). */
   readonly approvalLevel: ApprovalLevel;
 }
@@ -56,6 +77,7 @@ interface BotRow {
   description: string;
   engine: string;
   model: string | null;
+  fallbacks: string;
   approval_level: string;
   budget_daily: number | null;
   tone: string | null;
@@ -64,7 +86,7 @@ interface BotRow {
 }
 
 const COLUMNS =
-  'id, name, avatar, role_prompt, description, engine, model, approval_level, budget_daily, tone, created_at, updated_at';
+  'id, name, avatar, role_prompt, description, engine, model, fallbacks, approval_level, budget_daily, tone, created_at, updated_at';
 
 const toBot = (r: BotRow): Bot => ({
   id: r.id,
@@ -74,6 +96,7 @@ const toBot = (r: BotRow): Bot => ({
   description: r.description,
   engine: r.engine as BotEngine,
   model: r.model,
+  fallbacks: readFallbacks(r.fallbacks),
   approvalLevel: r.approval_level as ApprovalLevel,
   budgetDaily: r.budget_daily,
   tone: r.tone as BotTone | null,
@@ -172,6 +195,7 @@ export class BotStore {
       description: v.description ?? '',
       engine: v.engine ?? 'claude',
       model: v.model ?? null,
+      fallbacks: v.fallbacks ?? [],
       approvalLevel: v.approvalLevel ?? 'ask_risky',
       budgetDaily: v.budgetDaily ?? null,
       tone: v.tone ?? null,
@@ -186,9 +210,9 @@ export class BotStore {
       try {
         this.db
           .prepare(
-            `INSERT INTO bot (id, name, name_key, avatar, role_prompt, description, engine, model, approval_level, budget_daily,
-               tone, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            `INSERT INTO bot (id, name, name_key, avatar, role_prompt, description, engine, model, fallbacks, approval_level,
+               budget_daily, tone, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           )
           .run(
             bot.id,
@@ -199,6 +223,7 @@ export class BotStore {
             bot.description,
             bot.engine,
             bot.model,
+            JSON.stringify(bot.fallbacks),
             bot.approvalLevel,
             bot.budgetDaily,
             bot.tone,
@@ -229,18 +254,19 @@ export class BotStore {
         ...(p.description !== undefined && { description: p.description }),
         ...(p.engine !== undefined && { engine: p.engine }),
         ...(p.model !== undefined && { model: p.model }),
+        ...(p.fallbacks !== undefined && { fallbacks: p.fallbacks }),
         ...(p.approvalLevel !== undefined && { approvalLevel: p.approvalLevel }),
         ...(p.budgetDaily !== undefined && { budgetDaily: p.budgetDaily }),
         ...(p.tone !== undefined && { tone: p.tone }),
         updatedAt: this.now().toISOString(),
       };
-      if (p.engine !== undefined || p.model !== undefined) assertEngineUse(next);
+      if (p.engine !== undefined || p.model !== undefined || p.fallbacks !== undefined) assertEngineUse(next);
       if (p.name !== undefined) this.#assertNameFree(next.name, id);
       try {
         this.db
           .prepare(
             `UPDATE bot SET name = ?, name_key = ?, avatar = ?, role_prompt = ?, description = ?, engine = ?, model = ?,
-               approval_level = ?, budget_daily = ?, tone = ?, updated_at = ?
+               fallbacks = ?, approval_level = ?, budget_daily = ?, tone = ?, updated_at = ?
              WHERE id = ? AND archived_at IS NULL`,
           )
           .run(
@@ -251,6 +277,7 @@ export class BotStore {
             next.description,
             next.engine,
             next.model,
+            JSON.stringify(next.fallbacks),
             next.approvalLevel,
             next.budgetDaily,
             next.tone,
@@ -297,18 +324,20 @@ export class BotStore {
     const row = this.db
       .prepare(
         `SELECT b.id AS id, b.role_prompt AS role_prompt, b.description AS description, b.model AS model, b.engine AS engine,
-           b.approval_level AS approval_level
+           b.fallbacks AS fallbacks, b.approval_level AS approval_level
          FROM thread t JOIN bot b ON b.id = t.bot_id
          WHERE t.id = ? AND b.archived_at IS NULL`,
       )
-      .get(threadId) as Pick<BotRow, 'id' | 'role_prompt' | 'description' | 'model' | 'engine' | 'approval_level'> | undefined;
+      .get(threadId) as Pick<BotRow, 'id' | 'role_prompt' | 'description' | 'model' | 'engine' | 'fallbacks' | 'approval_level'> | undefined;
     if (!row) return undefined;
     const instructions = botInstructions(row.role_prompt, row.description);
+    const fallbacks = readFallbacks(row.fallbacks);
     return {
       botId: row.id,
       ...(instructions !== undefined && { instructions }),
       ...(row.model !== null && { model: row.model }),
       engine: row.engine,
+      ...(fallbacks.length > 0 && { fallbacks }),
       approvalLevel: row.approval_level as ApprovalLevel,
     };
   }

@@ -47,6 +47,12 @@ describe('bot.* (P2-B1)', () => {
     const updated = await handlers['bot.update']({ botId: created.id, tone: 'khaleeji' });
     expect(updated).toMatchObject({ id: created.id, tone: 'khaleeji' });
 
+    // P3-B7: backups travel both ways, in order.
+    const backups = [{ engine: 'codex', model: 'gpt-5-mini' }, { engine: 'openai', model: null }] as const;
+    const withBackups = await handlers['bot.update']({ botId: created.id, fallbacks: [...backups] });
+    expect(withBackups.fallbacks).toEqual(backups);
+    await expect(handlers['bot.get']({ botId: created.id })).resolves.toMatchObject({ fallbacks: backups });
+
     await expect(handlers['bot.delete']({ botId: created.id })).resolves.toEqual({ deleted: true, archived: false });
     await expect(handlers['bot.list']({})).resolves.toEqual({ bots: [] });
   });
@@ -110,6 +116,7 @@ function sample(): Bot {
     description: '',
     engine: 'claude',
     model: null,
+    fallbacks: [],
     approvalLevel: 'ask_risky',
     budgetDaily: null,
     tone: null,

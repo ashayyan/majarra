@@ -20,6 +20,18 @@ describe('bot channels on the bridge', () => {
     expect(readBot({ ...bot, avatar: 'moon' })).toBeNull();
     expect(readBot({ ...bot, name: '' })).toBeNull();
     expect(readBot(null)).toBeNull();
+    // P3-B7: backups in order; an older main that sends none reads as none.
+    const older: Record<string, unknown> = { ...bot };
+    delete older.fallbacks;
+    expect(readBot(older)?.fallbacks).toEqual([]);
+    expect(readBot({ ...bot, fallbacks: [{ engine: 'openai', model: 'gpt-5-mini' }, { engine: 'codex', model: null }] })?.fallbacks).toEqual([
+      { engine: 'openai', model: 'gpt-5-mini' },
+      { engine: 'codex', model: null },
+    ]);
+    expect(readBot({ ...bot, fallbacks: [{ engine: 'cursor', model: null }] })).toBeNull();
+    expect(readBot({ ...bot, fallbacks: [{ engine: 'codex', model: '--yolo' }] })).toBeNull();
+    expect(readBot({ ...bot, fallbacks: [{ engine: 'codex', model: null, key: 'x' }] })).toBeNull();
+    expect(readBot({ ...bot, fallbacks: [1, 2, 3] })).toBeNull();
   });
 
   it('listBots answers the bots, or a code; never throws', async () => {

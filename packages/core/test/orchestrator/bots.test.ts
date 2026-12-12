@@ -84,6 +84,34 @@ describe('Orchestrator with bots (P2-B1)', () => {
     expect(db.prepare('SELECT DISTINCT engine FROM usage_event').all()).toEqual([{ engine: 'copilot' }]);
   });
 
+  it("a bot's backups go with its turns; when one takes over, the run and usage rows name it (P3-B7)", async () => {
+    const bot = bots.create({ name: 'B', avatar: 'sky', model: 'sonnet', fallbacks: [{ engine: 'openai', model: 'gpt-5-mini' }] });
+    const threadId = threads.create({ title: 't', botId: bot.id }).id;
+    const down: EngineAdapter = {
+      id: 'claude',
+      detect: () => new FakeEngine().detect(),
+      send: () => Promise.resolve(),
+      async *start(request: EngineRunRequest) {
+        yield { runId: request.runId, seq: 0, type: 'error', code: 'RATE_LIMITED', message: 'busy', retryable: true } as EngineEvent;
+      },
+    };
+    const openai = new RecordingEngine();
+    const engine = new EngineRouter({ defaultEngine: 'claude', engines: { claude: down, openai } });
+    const orch = make(engine);
+    await orch.send({ threadId, text: 'hello' }).done;
+    expect(openai.runs[0]).toMatchObject({ engine: 'openai', model: 'gpt-5-mini', prompt: 'hello' });
+    expect(db.prepare('SELECT engine, model, status FROM run').all()).toEqual([{ engine: 'openai', model: 'gpt-5-mini', status: 'done' }]);
+    expect(db.prepare('SELECT DISTINCT engine, model FROM usage_event').all()).toEqual([{ engine: 'openai', model: 'gpt-5-mini' }]);
+  });
+
+  it("a bot's backups go with each turn in order, a default model as none (P3-B7)", async () => {
+    const bot = bots.create({ name: 'B', avatar: 'sky', fallbacks: [{ engine: 'openai', model: null }, { engine: 'codex', model: 'o3' }] });
+    const threadId = threads.create({ title: 't', botId: bot.id }).id;
+    const engine = new RecordingEngine();
+    await make(engine).send({ threadId, text: 'hello' }).done;
+    expect(engine.runs[0]?.fallbacks).toEqual([{ engine: 'openai' }, { engine: 'codex', model: 'o3' }]);
+  });
+
   it('a plain thread keeps the orchestrator defaults and sends no model', async () => {
     const threadId = threads.create({ title: 'plain' }).id;
     const engine = new RecordingEngine();

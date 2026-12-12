@@ -20,6 +20,12 @@ export interface HistoryTurn {
  */
 export type EngineTimingMark = 'spawn' | 'init';
 
+/** P3-B7: one backup for a turn: an engine and, when set, its model (else that engine's default). */
+export interface EngineFallback {
+  readonly engine: string;
+  readonly model?: string;
+}
+
 export interface EngineRunRequest {
   /** Caller-chosen id, unique among live runs on this adapter. */
   readonly runId: string;
@@ -63,6 +69,13 @@ export interface EngineRunRequest {
    * a single adapter ignores it. Absent: the router's default engine.
    */
   readonly engine?: string;
+  /**
+   * P3-B7: backups, by BOT_ENGINES id and model, tried in order when the turn's engine fails
+   * before it has answered (EngineRouter). Read only by EngineRouter; a single adapter ignores it.
+   */
+  readonly fallbacks?: readonly EngineFallback[];
+  /** Called by EngineRouter when a backup takes the turn over, before any of its events. Core-only. */
+  readonly onEngineSwitch?: (engine: string, model: string | undefined) => void;
   /**
    * Work the turn as a goal (P11-B1): an engine with its own goal loop (Codex `thread/goal/*`)
    * keeps taking turns on `objective` until it calls the goal done, blocked or out of budget, and

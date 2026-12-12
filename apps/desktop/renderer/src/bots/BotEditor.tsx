@@ -6,6 +6,7 @@ import {
   BOT_AVATARS,
   BOT_DESCRIPTION_MAX,
   BOT_ENGINE_CHOICES,
+  BOT_FALLBACKS_MAX,
   BOT_NAME_MAX,
   BOT_PACK_TITLE_MAX,
   BOT_ROLE_PROMPT_MAX,
@@ -40,6 +41,7 @@ import {
   withEngine,
   type BotDraft,
   type DraftProblem,
+  type FallbackDraft,
   type ModelChoice,
   type ToneChoice,
 } from './draft';
@@ -100,6 +102,8 @@ const PROBLEM_TEXT: Readonly<Record<DraftProblem, MessageKey>> = {
   nameUnsafe: 'botNameUnsafe',
   modelInvalid: 'botModelInvalid',
   budgetInvalid: 'botBudgetInvalid',
+  fallbackInvalid: 'botFallbackInvalid',
+  fallbackRepeat: 'botFallbackRepeat',
 };
 
 /** Elements Tab can reach inside the sheet, in document order. */
@@ -157,6 +161,8 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat }: Bot
     roleCount: useId(),
     modelOther: useId(),
     modelError: useId(),
+    fallbackHint: useId(),
+    fallbackError: useId(),
     budget: useId(),
     budgetHint: useId(),
     budgetError: useId(),
@@ -195,6 +201,7 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat }: Bot
   const nameError = nameProblem ? t(PROBLEM_TEXT[nameProblem]) : nameTaken ? fillTemplate(t('botNameTaken'), { name: takenName }) : null;
   const modelError = tried && problems.model ? t(PROBLEM_TEXT[problems.model]) : null;
   const budgetError = tried && problems.budget ? t(PROBLEM_TEXT[problems.budget]) : null;
+  const fallbackError = tried && problems.fallbacks ? t(PROBLEM_TEXT[problems.fallbacks]) : null;
 
   useLayoutEffect(() => {
     opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -214,6 +221,24 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat }: Bot
   const set = <K extends keyof BotDraft>(key: K, value: BotDraft[K]) => {
     setDraft((d) => ({ ...d, [key]: value }));
     setNote(null);
+  };
+  const setFallback = (index: number, next: Partial<FallbackDraft>) =>
+    set(
+      'fallbacks',
+      draft.fallbacks.map((f, i) => (i === index ? { ...f, ...next } : f)),
+    );
+  const addFallback = () => {
+    if (draft.fallbacks.length >= BOT_FALLBACKS_MAX) return;
+    const engine = BOT_ENGINE_CHOICES.find((e) => e !== draft.engine && !draft.fallbacks.some((f) => f.engine === e)) ?? draft.engine;
+    focusNext.current = `fallback-${draft.fallbacks.length}`;
+    set('fallbacks', [...draft.fallbacks, { engine, model: '' }]);
+  };
+  const removeFallback = (index: number) => {
+    focusNext.current = draft.fallbacks.length > 1 ? `fallback-${Math.max(0, index - 1)}` : 'fallback-add';
+    set(
+      'fallbacks',
+      draft.fallbacks.filter((_, i) => i !== index),
+    );
   };
   const setEngine = (engine: BotEngineChoice) => {
     setDraft((d) => withEngine(d, engine));
@@ -240,9 +265,9 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat }: Bot
     if (busy || full) return;
     setTried(true);
     setNote(null);
-    const first = (['name', 'model', 'budget'] as const).find((f) => problems[f]);
+    const first = (['name', 'model', 'fallbacks', 'budget'] as const).find((f) => problems[f]);
     if (first) {
-      focusNext.current = first === 'model' ? 'model-other' : first;
+      focusNext.current = first === 'model' ? 'model-other' : first === 'fallbacks' ? 'fallback-0' : first;
       // Re-render so the focus effect runs even when nothing else changed.
       setDraft((d) => ({ ...d }));
       return;
@@ -674,6 +699,72 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat }: Bot
                     </p>
                   )}
                 </div>
+              )}
+            </fieldset>
+
+            {/* P3-B7: core tries these in order when the bot's own engine fails before it answers. */}
+            <fieldset className="bot-field bot-fallbacks" aria-describedby={describe(ids.fallbackHint, fallbackError !== null ? ids.fallbackError : undefined)}>
+              <legend className="field-label">{t('botFallbackLabel')}</legend>
+              <p id={ids.fallbackHint} className="field-hint">
+                {t('botFallbackHint')}
+              </p>
+              {draft.fallbacks.length > 0 && (
+                <ol className="bot-fallback-list">
+                  {draft.fallbacks.map((f, index) => {
+                    const n = String(index + 1);
+                    return (
+                      <li key={index} className="bot-fallback">
+                        <label className="bot-fallback-part">
+                          <span className="field-label">{fillTemplate(t('botFallbackEngine'), { n })}</span>
+                          <select
+                            className="bot-input"
+                            value={f.engine}
+                            data-focus={`fallback-${index}`}
+                            aria-invalid={fallbackError !== null || undefined}
+                            onChange={(e) => {
+                              const picked = BOT_ENGINE_CHOICES.find((c) => c === e.target.value);
+                              if (picked) setFallback(index, { engine: picked });
+                            }}
+                          >
+                            {BOT_ENGINE_CHOICES.map((engine) => (
+                              <option key={engine} value={engine} lang="en">
+                                {ENGINE_NAME[engine]}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label className="bot-fallback-part">
+                          <span className="field-label">{fillTemplate(t('botFallbackModel'), { n })}</span>
+                          <input
+                            className="bot-input"
+                            dir="ltr"
+                            lang="en"
+                            autoComplete="off"
+                            spellCheck={false}
+                            maxLength={100}
+                            placeholder={t('botFallbackModelBlank')}
+                            value={f.model}
+                            aria-invalid={fallbackError !== null || undefined}
+                            onChange={(e) => setFallback(index, { model: e.target.value })}
+                          />
+                        </label>
+                        <button type="button" className="btn btn-ghost btn-small" onClick={() => removeFallback(index)}>
+                          {fillTemplate(t('botFallbackRemove'), { n })}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ol>
+              )}
+              {draft.fallbacks.length < BOT_FALLBACKS_MAX && (
+                <button type="button" className="btn btn-ghost btn-small" data-focus="fallback-add" onClick={addFallback}>
+                  {t('botFallbackAdd')}
+                </button>
+              )}
+              {fallbackError !== null && (
+                <p id={ids.fallbackError} className="field-error">
+                  {fallbackError}
+                </p>
               )}
             </fieldset>
 
