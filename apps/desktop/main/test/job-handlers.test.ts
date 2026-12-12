@@ -214,7 +214,7 @@ describe('job.* (P11-F1)', () => {
       clarified: false,
       block: null,
       answer: null,
-      items: [{ position: 0, title: 't', evidence: { kind: 'check', name: 'tests' }, status: 'open', attempts: 1, lastFailure: 'x'.repeat(900), proof: null, needs: [], pays: false }],
+      items: [{ position: 0, title: 't', evidence: { kind: 'check', name: 'tests' }, status: 'open', attempts: 1, lastFailure: 'x'.repeat(900), proof: null, needs: [], pays: false, waitSince: null }],
       spentUsd: 0,
       spentEstimated: true,
       usage: { inputTokens: 900, outputTokens: 120, workMs: 4000, runs: 1 },
@@ -230,5 +230,13 @@ describe('job.* (P11-F1)', () => {
     // P11-B11: and the helpers, each with its title, state, chat and cost.
     expect(toJobView(job)?.helpers).toEqual([{ title: 'Compare prices', status: 'done', threadId: 'c6c0f6d4-6f2e-4a4e-9d43-2f3f7c1e9b10', costUsd: 0.02 }]);
     expect(toJobView({ ...job, goal: '' })).toBeNull();
+    // P12-D1: a waiting step shows only that it waits, never since when.
+    expect(toJobView(job)?.items[0]).not.toHaveProperty('waiting');
+    const first = job.items[0];
+    if (!first) throw new Error('no item');
+    const waiting = { ...job, items: [{ ...first, waitSince: '2026-12-12T08:00:00.000Z' }] };
+    expect(toJobView(waiting)?.items[0]?.waiting).toBe(true);
+    expect(toJobView(waiting)?.items[0]).not.toHaveProperty('waitSince');
+    expect(toJobView({ ...waiting, items: [{ ...first, status: 'done' as const, waitSince: 'x' }] })?.items[0]).not.toHaveProperty('waiting');
   });
 });

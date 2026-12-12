@@ -1,10 +1,10 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { BLOCK_PREPARED_MAX, CONNECT_APPS_MAX, JOB_GOAL_MAX, appKey, type JobBlock } from '@majarra/shared';
+import { BLOCK_PREPARED_MAX, CONNECT_APPS_MAX, JOB_GOAL_MAX, WAIT_HOURS_DEFAULT, appKey, type Evidence, type JobBlock } from '@majarra/shared';
 import type { AuditRecord } from '../audit/audit-log.js';
 import { BotBudgetReachedError } from '../ledger/bot-budget.js';
 import { SpendingCapReachedError } from '../ledger/spending-caps.js';
 import { ThreadBusyError, type Orchestrator, type RunOutcome } from '../orchestrator/orchestrator.js';
-import type { EvidenceChecker, EvidenceResult } from './evidence.js';
+import { mailWhat, type EvidenceChecker, type EvidenceResult } from './evidence.js';
 import { clarifyAnswer, itemPrompt, planPrompt, readSignal } from './job-protocol.js';
 import { JobStore, type Job, type JobItem } from './job-store.js';
 
@@ -35,7 +35,19 @@ export interface JobRunnerOptions {
    * connects it. Without it no app counts as connected. Errors count as none connected.
    */
   readonly apps?: () => readonly string[];
+  /**
+   * P12-D1: how often a step that waits for mail or a queue looks again. The wait itself costs no
+   * bot turn. Default one minute.
+   */
+  readonly waitPollMs?: number;
+  /** The clock for waits (tests). Default Date.now. */
+  readonly now?: () => number;
 }
+
+/** P12-D1: a step whose evidence is something that has to arrive. */
+type WaitEvidence = Extract<Evidence, { readonly kind: 'mail' | 'queue' }>;
+const isWait = (e: Evidence): e is WaitEvidence => e.kind === 'mail' || e.kind === 'queue';
+const HOUR_MS = 3_600_000;
 
 export class JobGoalError extends Error {
   constructor() {
@@ -105,6 +117,8 @@ export class JobRunner {
   /** Apps the last plan needed that the person did not connect: the new plan is told to avoid them. */
   readonly #replanWithout = new Map<string, readonly string[]>();
   readonly #apps: () => readonly string[];
+  readonly #waitPollMs: number;
+  readonly #now: () => number;
   #suspended = false;
 
   constructor(options: JobRunnerOptions) {
@@ -120,6 +134,8 @@ export class JobRunner {
     this.#onChange = options.onChange;
     this.#audit = options.audit;
     this.#apps = options.apps ?? (() => []);
+    this.#waitPollMs = options.waitPollMs ?? 60_000;
+    this.#now = options.now ?? Date.now;
   }
 
   get store(): JobStore {
@@ -244,7 +260,8 @@ export class JobRunner {
       }
       // The budget gates paid bot turns, not a check the person just allowed, which costs nothing.
       // A failed check still comes back here, so it cannot lead to a paid retry past the cap.
-      const checkOnly = item !== undefined && this.#checkNext.has(jobId);
+      // P12-D1: a step already waiting for mail or a queue needs no turn either.
+      const checkOnly = item !== undefined && (this.#checkNext.has(jobId) || (isWait(item.evidence) && item.waitSince !== null));
       // P11-B8: before the first step, every app the plan needs; later, the step's own apps.
       let missing: string[] = [];
       if (item && !checkOnly) {
@@ -321,6 +338,8 @@ export class JobRunner {
       apps,
       ...(missing && { missing }),
       ...(clarify && { clarify }),
+      mail: this.#checker.hasMail(),
+      queues: this.#checker.queueNames(),
     });
     const turn = await this.#turn(job, prompt, null);
     if (!turn) return;
@@ -353,7 +372,11 @@ export class JobRunner {
 
   async #work(job: Job, item: JobItem, missing: readonly string[] = []): Promise<void> {
     // The person just allowed the step's script: check now, without another bot turn first.
-    const checkOnly = this.#checkNext.delete(job.id);
+    // P12-D1: a step already waiting goes back to waiting, after a restart too: its work is done.
+    const resumeWait = isWait(item.evidence) && item.waitSince !== null;
+    const checkOnly = this.#checkNext.delete(job.id) || resumeWait;
+    // A wait counts what arrives from just before the step's turn, so a fast reply is not missed.
+    const since = item.waitSince ?? new Date(this.#now()).toISOString();
     let turn: Exclude<Turn, { readonly blocked: JobBlock }> | null = null;
     // P11-B8: a step that books or buys runs with a yes once; the yes is used up by this turn.
     const approved = item.pays && this.#payApproved.get(job.id)?.delete(item.position) === true;
@@ -386,6 +409,7 @@ export class JobRunner {
       }
       turn = next;
     }
+    if (isWait(item.evidence)) return this.#wait(job, item, item.evidence, since, resumeWait, turn);
     // The evidence decides, whatever the bot said: a done step without the marker still counts.
     const controller = new AbortController();
     this.#checks.set(job.id, controller);
@@ -437,6 +461,83 @@ export class JobRunner {
         : `you did not allow the "${result.approval.check}" script to run, so the step cannot be checked that way`;
     const failure = turn?.outcome === 'error' ? `the turn ended with an error, and ${why}` : why;
     this.#failed(job, item, failure);
+  }
+
+  /**
+   * P12-D1: the step's work is done; look for its mail or queue item every `waitPollMs` until it
+   * comes or the step's hours run out. Looking costs no bot turn. The wait is stored, so after a
+   * restart the job goes back to waiting without doing the step again; cancel or quit stop it.
+   */
+  async #wait(
+    job: Job,
+    item: JobItem,
+    evidence: WaitEvidence,
+    since: string,
+    resumed: boolean,
+    turn: Exclude<Turn, { readonly blocked: JobBlock }> | null,
+  ): Promise<void> {
+    if (!resumed) {
+      this.#store.itemWaiting(job.id, item.position, since);
+      this.#record(job, `step ${item.position + 1} waiting`);
+      this.#changed(job.id);
+    }
+    const hours = evidence.hours ?? WAIT_HOURS_DEFAULT;
+    const until = Date.parse(since) + hours * HOUR_MS;
+    const controller = new AbortController();
+    this.#checks.set(job.id, controller);
+    let result: EvidenceResult;
+    try {
+      for (;;) {
+        result = await this.#checker.check(evidence, {
+          signal: controller.signal,
+          context: { approved: () => false, since },
+        });
+        if (controller.signal.aborted || result.ok || result.wait !== true) break;
+        const left = until - this.#now();
+        if (left <= 0) break;
+        await this.#pause(Math.min(this.#waitPollMs, left), controller.signal);
+        if (controller.signal.aborted) break;
+      }
+    } finally {
+      this.#checks.delete(job.id);
+    }
+    // Cancelled or quitting while it waited: the stored wait stays for resume().
+    if (this.#suspended || this.#store.get(job.id)?.status !== 'running') return;
+    if (result.ok) {
+      this.#store.itemPassed(job.id, item.position, result.detail);
+      this.#record(job, `step ${item.position + 1} passed`);
+      this.#changed(job.id);
+      return;
+    }
+    if (result.wait === true) {
+      // Out of time: the person decides. Their answer starts the step again with it.
+      this.#store.itemWaiting(job.id, item.position, null);
+      const what = evidence.kind === 'mail' ? mailWhat(evidence) : `an item on the "${evidence.queue}" queue`;
+      this.#block(job, {
+        kind: 'stuck',
+        question: `Step ${item.position + 1} ("${item.title.slice(0, 120)}"): I waited ${hours} ${hours === 1 ? 'hour' : 'hours'} for ${what} and it has not come. Should I keep waiting, or try another way?`,
+        position: item.position,
+      });
+      return;
+    }
+    // The wait cannot be checked here (no mail, no such queue): a failed try like any other.
+    const failure = turn?.outcome === 'error' ? `the turn ended with an error, and ${result.detail}` : result.detail;
+    this.#failed(job, item, failure);
+  }
+
+  /** A pause the job's cancel or the app's quit can cut short. */
+  async #pause(ms: number, signal: AbortSignal): Promise<void> {
+    if (signal.aborted) return;
+    let onAbort: (() => void) | undefined;
+    const aborted = new Promise<void>((resolve) => {
+      onAbort = () => resolve();
+      signal.addEventListener('abort', onAbort, { once: true });
+    });
+    try {
+      await Promise.race([this.#sleep(ms), aborted]);
+    } finally {
+      if (onAbort) signal.removeEventListener('abort', onAbort);
+    }
   }
 
   /** P11-B8: the purchase the bot got ready, put to the person; nothing is paid until they say yes. */

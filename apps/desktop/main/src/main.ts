@@ -93,6 +93,7 @@ import { createPhone, openPhoneSettings } from './phone.js';
 import { openFollowUpSeen, startFollowUps } from './follow-ups.js';
 import { loadApiPlugins } from './api-plugins.js';
 import { applyNetworkSettings, loadNetworkSettings, type NetworkSettings } from './network-rules.js';
+import { connectedMailWatch, mailConnected, openWaitQueues } from './wait-sources.js';
 import {
   createAuditAppendedSender,
   createJobUpdatedSender,
@@ -619,6 +620,8 @@ if (!app.requestSingleInstanceLock()) {
       locale: () => uiLocale(locale),
       toPhone: (job) => phone.alert(job),
     });
+    // P12-D1: named queues a step may wait on, only when wait-queues.json sets them up.
+    const waitQueues = await openWaitQueues(app.getPath('userData'), (reason) => log({ event: 'wait-queues-skipped', reason }));
     const jobs = new JobRunner({
       db: store.db,
       orchestrator,
@@ -629,6 +632,10 @@ if (!app.requestSingleInstanceLock()) {
         fetch: (url, init) => fetch(url, init),
         // A step can be proven by the workspace's own test, build, lint or typecheck script.
         checks: createScriptChecks({ cwd: workDir }),
+        // P12-D1: a step may wait for a mail in the connected Gmail, or an item on a named queue.
+        mail: connectedMailWatch(connectorTools),
+        mailReady: () => mailConnected(signIns.list()),
+        queues: waitQueues.inbox,
       }),
       // P11-B8: the apps signed in now; a plan that needs any other asks to connect it first.
       apps: () => signIns.list().filter((c) => c.status === 'connected').map((c) => c.name),
@@ -763,6 +770,7 @@ if (!app.requestSingleInstanceLock()) {
       scheduler.stop();
       // Jobs keep their state for the next start; the turns abortAll cancels do not cancel them.
       jobs.suspend();
+      void waitQueues.receiver?.close();
       pcControl.killSwitch();
       pcDriver?.close();
       void browserHost.close();

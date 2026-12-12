@@ -12,6 +12,11 @@ export interface EvidenceResult {
    * yet: nothing ran. The runner asks the person, and passes their yes back through CheckContext.
    */
   readonly approval?: CheckApproval;
+  /**
+   * P12-D1: a mail or queue check that has not seen its item yet. Not a failure: the runner keeps
+   * looking until the step's time runs out.
+   */
+  readonly wait?: true;
 }
 
 export interface CheckApproval {
@@ -26,6 +31,23 @@ export interface CheckApproval {
 /** What the runner tells a check: which approval keys the person said yes to for this job. */
 export interface CheckContext {
   approved(key: string): boolean;
+  /** P12-D1: when the step started waiting (ISO time); a mail or queue item must come after it. */
+  readonly since?: string;
+}
+
+/**
+ * P12-D1: looks in the person's connected mail for a message after `since`. It answers only
+ * whether one matched: the mail's own words never reach the bot or the job view.
+ */
+export type MailWatch = (
+  query: { readonly from?: string; readonly subject?: string; readonly since: string },
+  signal: AbortSignal,
+) => Promise<boolean>;
+
+/** P12-D1: the app's named queues; counts what arrived on one after `since`. */
+export interface QueueWatch {
+  names(): readonly string[];
+  arrivals(name: string, since: string): number;
 }
 
 /** A check the app registers by name; `signal` aborts when the job is cancelled. */
@@ -42,6 +64,13 @@ export interface EvidenceCheckerOptions {
   /** For site checks (P11-B6). Default: fetchPublicPage, public https addresses only. */
   readonly site?: (url: string, signal: AbortSignal) => Promise<SitePage>;
   readonly siteTimeoutMs?: number;
+  /** P12-D1: mail checks; without it a mail step cannot be checked. */
+  readonly mail?: MailWatch;
+  /** P12-D1: whether mail can be read now (a mail app is connected). Default: `mail` is set. */
+  readonly mailReady?: () => boolean;
+  readonly mailTimeoutMs?: number;
+  /** P12-D1: queue checks; without it a queue step cannot be checked. */
+  readonly queues?: QueueWatch;
 }
 
 const DETAIL_MAX = 200;
@@ -60,11 +89,28 @@ export class EvidenceChecker {
     return Object.keys(this.#options.checks ?? {}).sort();
   }
 
+  /** P12-D1: a plan may wait for mail only when mail can be read. */
+  hasMail(): boolean {
+    if (this.#options.mail === undefined) return false;
+    try {
+      return this.#options.mailReady?.() ?? true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** P12-D1: the queues a plan may wait on. */
+  queueNames(): string[] {
+    return [...(this.#options.queues?.names() ?? [])].sort();
+  }
+
   async check(evidence: Evidence, options: { readonly signal?: AbortSignal; readonly context?: CheckContext } = {}): Promise<EvidenceResult> {
     try {
       if (evidence.kind === 'file') return await this.#file(evidence.path);
       if (evidence.kind === 'url') return await this.#url(evidence.url);
       if (evidence.kind === 'site') return await this.#site(evidence.url, evidence.contains, options.signal);
+      if (evidence.kind === 'mail') return await this.#mail(evidence, options.context?.since, options.signal);
+      if (evidence.kind === 'queue') return this.#queue(evidence.queue, options.context?.since);
       const named = this.#options.checks?.[evidence.name];
       if (!named) return { ok: false, detail: `no check named "${evidence.name}" is set up` };
       const result = await named(options.signal, options.context);
@@ -88,6 +134,36 @@ export class EvidenceChecker {
     if (!info.isFile()) return { ok: false, detail: `${file} is not a file` };
     if (info.size === 0) return { ok: false, detail: `${file} is empty` };
     return { ok: true, detail: `${file} exists (${info.size} bytes)` };
+  }
+
+  async #mail(
+    e: { readonly from?: string | undefined; readonly subject?: string | undefined },
+    since: string | undefined,
+    outer: AbortSignal | undefined,
+  ): Promise<EvidenceResult> {
+    const watch = this.#options.mail;
+    if (!watch) return { ok: false, detail: 'no connected mail to look in' };
+    const what = mailWhat(e);
+    if (since === undefined) return { ok: false, detail: `nothing to wait from for ${what}` };
+    const signal = AbortSignal.any([AbortSignal.timeout(this.#options.mailTimeoutMs ?? 30_000), ...(outer ? [outer] : [])]);
+    let found: boolean;
+    try {
+      found = await watch({ ...(e.from !== undefined && { from: e.from }), ...(e.subject !== undefined && { subject: e.subject }), since }, signal);
+    } catch {
+      // A mail look that failed is not a no: the runner looks again on the next round.
+      return { ok: false, wait: true, detail: short(`could not look for ${what} just now`) };
+    }
+    return found ? { ok: true, detail: short(`${what} arrived`) } : { ok: false, wait: true, detail: short(`${what} has not arrived yet`) };
+  }
+
+  #queue(name: string, since: string | undefined): EvidenceResult {
+    const queues = this.#options.queues;
+    if (!queues?.names().includes(name)) return { ok: false, detail: `no queue named "${name}" is set up` };
+    if (since === undefined) return { ok: false, detail: `nothing to wait from for the "${name}" queue` };
+    const n = queues.arrivals(name, since);
+    return n > 0
+      ? { ok: true, detail: `${n === 1 ? 'an item' : `${n} items`} arrived on the "${name}" queue` }
+      : { ok: false, wait: true, detail: `nothing has arrived on the "${name}" queue yet` };
   }
 
   async #site(url: string, contains: string | undefined, outer: AbortSignal | undefined): Promise<EvidenceResult> {
@@ -122,4 +198,11 @@ export class EvidenceChecker {
       clearTimeout(timer);
     }
   }
+}
+
+/** P12-D1: a mail wait in words, from the plan's own terms (never from a mail's text). */
+export function mailWhat(e: { readonly from?: string | undefined; readonly subject?: string | undefined }): string {
+  const from = e.from !== undefined ? ` from ${e.from}` : '';
+  const subject = e.subject !== undefined ? ` with "${e.subject}" in its subject` : '';
+  return `a mail${from}${subject}`;
 }

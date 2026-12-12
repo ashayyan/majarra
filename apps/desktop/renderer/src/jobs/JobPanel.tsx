@@ -1,5 +1,5 @@
 import { useEffect, useId, useState, type FormEvent } from 'react';
-import { JOB_ANSWER_MAX, JOB_BUDGET_MAX_USD, JOB_GOAL_MAX, type JobBlock, type JobHelperStatus, type JobHelperView, type JobItemView, type JobView } from '../bridge';
+import { JOB_ANSWER_MAX, JOB_BUDGET_MAX_USD, JOB_GOAL_MAX, type JobBlock, type JobEvidence, type JobHelperStatus, type JobHelperView, type JobItemView, type JobView } from '../bridge';
 import { useLocale, useT, type Locale, type MessageKey } from '../i18n';
 import { fillTemplate, formatUsd } from '../galaxy/model';
 import { formatCost, formatLatency } from '../chat/replyMeta';
@@ -79,17 +79,28 @@ export function itemStateKey(job: JobView, item: JobItemView, index: number): Me
   return 'jobItemOpen';
 }
 
-const EVIDENCE_COPY = { file: 'jobEvidenceFile', url: 'jobEvidenceUrl', check: 'jobEvidenceCheck', site: 'jobEvidenceSite' } as const;
+const EVIDENCE_COPY = {
+  file: 'jobEvidenceFile',
+  url: 'jobEvidenceUrl',
+  check: 'jobEvidenceCheck',
+  site: 'jobEvidenceSite',
+  mail: 'jobEvidenceMail',
+  queue: 'jobEvidenceQueue',
+} as const;
+
+/** The part of a step's evidence the panel shows after its words. */
+function evidenceValue(e: JobEvidence): string {
+  if (e.kind === 'file') return e.path;
+  if (e.kind === 'url' || e.kind === 'site') return e.url;
+  if (e.kind === 'mail') return [e.from, e.subject].filter((v): v is string => v !== undefined).join(' · ');
+  if (e.kind === 'queue') return e.queue;
+  return e.name;
+}
 
 function JobItem({ job, item, index }: { job: JobView; item: JobItemView; index: number }) {
   const t = useT();
   const state = itemStateKey(job, item, index);
-  const evidence =
-    item.evidence.kind === 'file'
-      ? item.evidence.path
-      : item.evidence.kind === 'url' || item.evidence.kind === 'site'
-        ? item.evidence.url
-        : item.evidence.name;
+  const evidence = evidenceValue(item.evidence);
   return (
     <li className="job-item" data-status={item.status} data-state={state}>
       <span className="job-item-mark" aria-hidden="true" />
@@ -107,6 +118,7 @@ function JobItem({ job, item, index }: { job: JobView; item: JobItemView; index:
           </p>
         )}
         {item.pays && <p className="job-item-pays">{t('jobItemPays')}</p>}
+        {item.waiting === true && item.status === 'open' && <p className="job-item-waiting">{t('jobItemWaiting')}</p>}
         {item.status === 'done' && item.proof && (
           <p className="job-item-proof">
             <Slotted template={t('jobProof')} slot="value" value={item.proof} />
