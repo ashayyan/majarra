@@ -50,6 +50,8 @@ export const EXPECTED_CHANNELS: readonly string[] = [
   'settings.setBotToBot',
   'settings.getNotifications',
   'settings.setNotifications',
+  'settings.getBackground',
+  'settings.setBackground',
   'run.reportPaint',
   'engine.prewarm',
   'approval.listPending',

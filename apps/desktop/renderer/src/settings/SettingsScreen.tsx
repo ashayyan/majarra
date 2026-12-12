@@ -10,6 +10,7 @@ import { BriefSection } from '../brief/BriefSection';
 import { AskBarSection } from '../askbar/AskBarSection';
 import { BotToBotSection } from '../rooms/BotToBotSection';
 import { NotificationsSection } from './NotificationsSection';
+import { BackgroundSection } from './BackgroundSection';
 import { BotSessionsSection } from './BotSessionsSection';
 import { VoiceSection } from './VoiceSection';
 import { ModelApisSection } from './ModelApisSection';
@@ -17,9 +18,9 @@ import { UpdatesSection } from './UpdatesSection';
 import { LearnedSection } from './LearnedSection';
 
 /**
- * P12-F3: one place for how Majarra behaves: language, notifications, what needs a yes, the
- * phone, the morning brief, the ask bar, bots talking to each other, the sites the bots stay
- * signed in to and checking for a new version. Each section saves on its own; Esc goes back to the
+ * P12-F3: one place for how Majarra behaves: language, notifications, working in the background
+ * (P5-B6), what needs a yes, the phone, the morning brief, the ask bar, bots talking to each
+ * other, the sites the bots stay signed in to and checking for a new version. Each section saves on its own; Esc goes back to the
  * conversation.
  */
 export function SettingsScreen({ bridge, onClose }: { bridge: MajarraBridge; onClose: () => void }) {
@@ -63,6 +64,8 @@ export function SettingsScreen({ bridge, onClose }: { bridge: MajarraBridge; onC
       </section>
 
       <NotificationsSection bridge={bridge} />
+
+      <BackgroundSection bridge={bridge} />
 
       <LearnedSection bridge={bridge} />
 

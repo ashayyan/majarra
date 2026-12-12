@@ -33,7 +33,7 @@ import type {
   SecretListResponse,
   SecretPutResponse,
 } from './secret.js';
-import type { BotToBotSetting, LocaleResponse, NotificationSettings, OnboardingState } from './settings.js';
+import type { BackgroundSettingsView, BotToBotSetting, LocaleResponse, NotificationSettings, OnboardingState } from './settings.js';
 import type { AutoReviewSetting, YesRules } from './yes-rules.js';
 import type { AddAskRuleResponse, AllowRulesResponse, AlwaysOfferResponse, RemoveAllowRuleResponse } from './always-allow.js';
 import type { PrivateCheckResponse } from './public-check.js';
@@ -176,6 +176,8 @@ export interface IpcResponses {
   'settings.setBotToBot': BotToBotSetting;
   'settings.getNotifications': NotificationSettings;
   'settings.setNotifications': NotificationSettings;
+  'settings.getBackground': BackgroundSettingsView;
+  'settings.setBackground': BackgroundSettingsView;
   'run.reportPaint': ReportPaintResponse;
   'engine.prewarm': PrewarmResponse;
   'approval.listPending': ApprovalListPendingResponse;

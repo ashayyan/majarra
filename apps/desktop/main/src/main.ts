@@ -6,6 +6,8 @@ import {
   dialog,
   globalShortcut,
   ipcMain,
+  Menu,
+  nativeImage,
   Notification,
   powerMonitor,
   powerSaveBlocker,
@@ -13,6 +15,7 @@ import {
   screen,
   session,
   shell,
+  Tray,
   WebContentsView,
   type IpcMainInvokeEvent,
 } from 'electron';
@@ -141,6 +144,12 @@ import {
   createUsageUpdatedSender,
 } from './run-events.js';
 import { createRoutineWakeLock } from './wake-lock.js';
+import { createBackgroundMode, loginItemKind, startsInBackground, type BackgroundMode } from './background-mode.js';
+import { openBackgroundSettings } from './background-settings.js';
+import { createDueWakeKeeper } from './due-wake.js';
+import { openRoutinePause } from './routine-pause.js';
+import { suhailPng } from './tray-icon.js';
+import { trayStrings } from './tray-strings.js';
 import { createPdfPrinter, PRINT_PARTITION, type PrintSession, type PrintWindow } from './pdf-printer.js';
 import { createOtlpUsageHandler, createUsageNotifier } from './usage.js';
 import { NotFoundError, createIpcDispatcher, registerIpcHandlers } from './ipc-router.js';
@@ -285,15 +294,28 @@ function registerDeepLinkScheme(log: Logger): void {
   }
 }
 
-async function createMainWindow(root: string, log: Logger, locale: LocaleSettings): Promise<void> {
+async function createMainWindow(
+  root: string,
+  log: Logger,
+  locale: LocaleSettings,
+  options: { show: boolean; background: BackgroundMode },
+): Promise<void> {
   const win = new BrowserWindow(buildWindowOptions(path.join(app.getAppPath(), 'dist', 'preload.cjs')));
   mainWindow = win;
+  // P5-B6: with keep working on, closing hides the window (the tray icon brings it back) until
+  // Majarra is really quitting. Windows signing out or shutting down counts as quitting.
+  options.background.attachWindow(win);
+  win.on('query-session-end', () => options.background.markQuitting());
+  win.on('session-end', () => options.background.markQuitting());
   // The hidden ask bar is a window too, so closing this one would not end the app by itself.
   win.on('closed', () => {
     mainWindow = null;
     app.quit();
   });
-  win.once('ready-to-show', () => win.show());
+  // P5-B6: a start at sign-in with keep working on stays in the tray until the person opens it.
+  win.once('ready-to-show', () => {
+    if (options.show) win.show();
+  });
   // A new page has no listener until it asks for waiting links again (P12-I5).
   win.webContents.on('did-start-loading', () => deepLinks.reset());
 
@@ -340,6 +362,8 @@ if (!app.requestSingleInstanceLock()) {
     const win = getMainWindow();
     if (win) {
       if (win.isMinimized()) win.restore();
+      // P5-B6: it may be hidden in the tray.
+      win.show();
       win.focus();
     }
     // Clicking a link while Majarra runs starts a second copy with the link; it lands here.
@@ -847,6 +871,64 @@ if (!app.requestSingleInstanceLock()) {
     };
     // P12-G3: look for phone answers every 30 seconds, only while a button waits.
     loopInterval(() => void phone.checkAnswers(), 30_000).unref();
+    // P5-B6: keep working when the window is closed, a tray icon, and start with the computer.
+    // Off by default; then closing the window quits as before. Any computer the person owns and
+    // leaves on can be their always-on computer, with their own subscriptions on it.
+    const loginKind = loginItemKind(process.platform);
+    const backgroundSettings = openBackgroundSettings(app.getPath('userData'), loginKind);
+    // Keep the PC from suspending only from a few minutes before a routine is due (the scheduler's
+    // own lock holds while it runs); never the screen, never with nothing due.
+    const dueWake = createDueWakeKeeper({
+      blocker: powerSaveBlocker,
+      enabled: () => backgroundSettings.get().keepWorking,
+      nextDueAt: () => routines.nextDueAt(),
+      log,
+    });
+    const routinePause = openRoutinePause({
+      dataDir: app.getPath('userData'),
+      routines,
+      rearm: () => scheduler.tick(),
+      audit,
+      log,
+    });
+    const backgroundMode = createBackgroundMode({
+      settings: backgroundSettings,
+      // E2E builds never touch the OS's startup list.
+      setLoginItem: (settings) => {
+        if (!__MAJARRA_E2E__) app.setLoginItemSettings(settings);
+      },
+      where: { kind: loginKind, execPath: process.execPath, defaultApp: Boolean(process.defaultApp), entry: process.argv[1] },
+      makeTray: () => {
+        const icon = nativeImage.createFromBuffer(suhailPng(1), { scaleFactor: 1 });
+        icon.addRepresentation({ scaleFactor: 2, buffer: suhailPng(2) });
+        return new Tray(icon);
+      },
+      buildMenu: (items) => Menu.buildFromTemplate(items),
+      words: () => trayStrings(uiLocale(locale)),
+      activity: () => ({ chats: orchestrator.busyThreadCount, routines: scheduler.activeCount }),
+      routines: routinePause,
+      showWindow: focusWindow,
+      quit: () => app.quit(),
+      onFirstHide: () => {
+        const words = trayStrings(uiLocale(locale));
+        if (!inQuietHours(notifications.get().quiet, new Date())) showNote({ title: words.hiddenTitle, body: words.hiddenBody }, focusWindow);
+      },
+      onChange: () => dueWake.check(),
+      log: (entry) => log({ ...entry }),
+    });
+    backgroundMode.start();
+    dueWake.check();
+    // The tray's "running now" and the wake keeper look again every 10 seconds.
+    loopInterval(() => {
+      dueWake.check();
+      backgroundMode.refresh();
+    }, 10_000).unref();
+    app.on('before-quit', () => backgroundMode.markQuitting());
+    powerMonitor.on('shutdown', () => backgroundMode.markQuitting());
+    // macOS: a click on the Dock icon brings a hidden window back.
+    app.on('activate', () => {
+      if (getMainWindow()) focusWindow();
+    });
     const jobAlert = createJobAlerter({
       notify: showAlert('jobs'),
       isFocused: () => BrowserWindow.getFocusedWindow() !== null,
@@ -1105,6 +1187,8 @@ if (!app.requestSingleInstanceLock()) {
     // deferring quit from will-quit made shutdown hang in the CI e2e run.
     app.on('will-quit', () => {
       for (const timer of loopTimers) clearInterval(timer);
+      backgroundMode.dispose();
+      dueWake.release();
       unregisterKillSwitch();
       voice.close();
       askBar.dispose();
@@ -1140,6 +1224,8 @@ if (!app.requestSingleInstanceLock()) {
           allowRules,
           botToBot,
           notifications,
+          // P5-B6: keep working when the window is closed; start with the computer.
+          background: backgroundMode,
           updates,
           learn,
           voice,
@@ -1273,7 +1359,14 @@ if (!app.requestSingleInstanceLock()) {
     );
     // Copy buttons: plain text through main, since the session denies clipboard permissions.
     registerClipboardHandler(ipcMain, (text) => clipboard.writeText(text), isTrustedSender);
-    await createMainWindow(root, log, locale);
+    // P5-B6: started at sign-in with both switches on, the window waits in the tray.
+    const startHidden = startsInBackground({
+      settings: backgroundSettings.get(),
+      kind: loginKind,
+      argv: process.argv,
+      openedAtLogin: () => app.getLoginItemSettings().wasOpenedAtLogin,
+    });
+    await createMainWindow(root, log, locale, { show: !startHidden, background: backgroundMode });
   });
 
   app.on('window-all-closed', () => app.quit());

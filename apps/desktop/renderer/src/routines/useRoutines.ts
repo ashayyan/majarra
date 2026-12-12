@@ -28,5 +28,14 @@ export function useRoutines(bridge: MajarraBridge | null): RoutinesState {
     };
   }, [bridge, key]);
 
+  // P5-B6: the tray's Pause all / Resume changes routines while the window is hidden, so read
+  // them again when the window comes back.
+  useEffect(() => {
+    if (!bridge) return;
+    const again = () => setKey((n) => n + 1);
+    window.addEventListener('focus', again);
+    return () => window.removeEventListener('focus', again);
+  }, [bridge]);
+
   return { ...state, reload: () => setKey((n) => n + 1) };
 }

@@ -63,6 +63,8 @@ function makeHandlers(): IpcHandlers {
     'settings.setBotToBot': vi.fn(async (p: { on: boolean }) => p),
     'settings.getNotifications': vi.fn(async () => ({ jobs: true, followUps: true, offers: true, brief: true, quiet: null })),
     'settings.setNotifications': vi.fn(async (p) => p),
+    'settings.getBackground': vi.fn(async () => ({ keepWorking: false, startAtLogin: false, loginItem: 'windows' as const })),
+    'settings.setBackground': vi.fn(async (p: { keepWorking: boolean; startAtLogin: boolean }) => ({ ...p, loginItem: 'windows' as const })),
     'updates.status': vi.fn(async () => ({ check: false, state: 'off' as const, current: '0.0.0', latest: null, checkedAt: null })),
     'updates.setCheck': vi.fn(async () => ({ check: false, state: 'off' as const, current: '0.0.0', latest: null, checkedAt: null })),
     'updates.checkNow': vi.fn(async () => ({ check: false, state: 'off' as const, current: '0.0.0', latest: null, checkedAt: null })),

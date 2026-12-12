@@ -966,6 +966,11 @@ export class Orchestrator {
     return true;
   }
 
+  /** P5-B6: how many threads have a reply in progress now (the tray's "running now"). */
+  get busyThreadCount(): number {
+    return this.#chains.size;
+  }
+
   /**
    * Kill switch (P1-B7, AC4): abort every live run, have the engine kill every process tree it
    * keeps (mid-turn, warm and prewarmed sessions) and drop background jobs. Runs end as

@@ -34,7 +34,7 @@ import { publicCheckRequestSchemas } from './public-check.js';
 import { skillsRequestSchemas } from './skills.js';
 import { deepLinkRequestSchemas } from './deep-link.js';
 import { secretRequestSchemas } from './secret.js';
-import { botToBotSettingSchema, localeSchema, notificationSettingsSchema, onboardingStateSchema } from './settings.js';
+import { backgroundSettingsSchema, botToBotSettingSchema, localeSchema, notificationSettingsSchema, onboardingStateSchema } from './settings.js';
 import { usageRequestSchemas } from './usage.js';
 import { voiceRequestSchemas } from './voice.js';
 import type { IpcResponses } from './thread.js';
@@ -114,6 +114,9 @@ export const ipcRequestSchemas = {
   // P12-F3: which moments notify on this PC, and quiet hours.
   'settings.getNotifications': z.strictObject({}),
   'settings.setNotifications': notificationSettingsSchema,
+  // P5-B6: keep working when the window is closed; start with the computer, in the background.
+  'settings.getBackground': z.strictObject({}),
+  'settings.setBackground': backgroundSettingsSchema,
   // The renderer painted a run's first text (P1.5-B5). Main stamps the time on its own clock.
   'run.reportPaint': z.strictObject({ runId: z.string().min(1).max(MAX_ID) }),
   // Start the thread's engine process ahead of its next message (P1.5-B4). Only the thread id:
