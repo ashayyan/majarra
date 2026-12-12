@@ -46,6 +46,8 @@ import {
   JobRunner,
   FollowUps,
   Foresight,
+  MorningBrief,
+  WAITING_JOBS_SQL,
   newPhoneTopic,
   sendPhonePush,
   SqliteCodexState,
@@ -94,6 +96,7 @@ import { createJobAlerter } from './job-alerts.js';
 import { createPhone, openPhoneSettings } from './phone.js';
 import { openFollowUpSeen, startFollowUps } from './follow-ups.js';
 import { calendarConnected, connectedOfferSources, openOfferSeen, startOffers } from './offers.js';
+import { openBriefSettings, startBrief } from './brief.js';
 import { loadApiPlugins } from './api-plugins.js';
 import { applyNetworkSettings, loadNetworkSettings, type NetworkSettings } from './network-rules.js';
 import { connectedMailWatch, mailConnected, openWaitQueues } from './wait-sources.js';
@@ -708,6 +711,37 @@ if (!app.requestSingleInstanceLock()) {
       focus: focusWindow,
       locale: () => uiLocale(locale),
     })();
+    // P12-G4: the morning brief, off until the person turns it on. Made in main without a model.
+    const offerSources = () =>
+      connectedOfferSources(connectorTools, () => {
+        const connections = signIns.list();
+        return { calendar: calendarConnected(connections), mail: mailConnected(connections) };
+      });
+    const briefSettings = openBriefSettings(app.getPath('userData'));
+    const morningBrief = startBrief({
+      brief: new MorningBrief({
+        sources: offerSources,
+        waiting: () => (store.db.prepare(WAITING_JOBS_SQL).get() as { n: number }).n,
+      }),
+      settings: briefSettings,
+      notify: (alert, onClick) => {
+        if (!Notification.isSupported()) return;
+        const note = new Notification({ title: alert.title, body: alert.body });
+        if (!winActivation) {
+          shownAlerts.add(note);
+          note.on('click', () => {
+            shownAlerts.delete(note);
+            onClick();
+          });
+          note.on('close', () => shownAlerts.delete(note));
+        }
+        note.show();
+      },
+      focus: focusWindow,
+      locale: () => uiLocale(locale),
+      toPhone: (alert) => phone.notice(alert),
+    });
+    void morningBrief.look();
     // P12-B1: the ask bar. A global hotkey (Ctrl+Alt+Space unless changed) opens a small bar over
     // the app in front; its text becomes a new chat's draft in this window, so nothing runs until
     // the person sends it there. Esc, a click elsewhere and the kill switch hide it.
@@ -864,6 +898,7 @@ if (!app.requestSingleInstanceLock()) {
           }),
           // P12-M2: memory from another assistant, through main's own open dialog.
           offers: foresight,
+          brief: { settings: briefSettings, today: morningBrief.today, makeNow: morningBrief.makeNow },
           pickMemoryExport: createMemoryExportPicker({
             showOpenDialog: (options) => {
               const win = getMainWindow();

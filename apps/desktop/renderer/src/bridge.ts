@@ -60,6 +60,9 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'memory.importApply',
   'offers.list',
   'offers.close',
+  'brief.get',
+  'brief.set',
+  'brief.now',
   'bot.list',
   'bot.get',
   'bot.create',
@@ -134,6 +137,22 @@ export const MEMORY_TEXT_MAX = 500;
 export const MEMORY_IMPORT_MAX = 300;
 
 /** Same shape as memoryFactSchema in @majarra/shared (P2-B3). */
+/** P12-G4: the morning brief. Titles are the person's own calendar and mail: data. */
+export interface BriefSettingsView {
+  enabled: boolean;
+  /** Local time, HH:MM. */
+  time: string;
+}
+export interface BriefView {
+  day: string;
+  madeAt: string;
+  meetings: { title: string; at: string }[];
+  deadlines: string[];
+  waiting: number;
+  calendar: boolean;
+  mail: boolean;
+}
+
 /** P12-G1: something coming that Majarra offers to take. The title is the person's own calendar or mail: data. */
 export const OFFER_SOURCES = ['calendar', 'mail'] as const;
 export interface OfferView {
@@ -268,6 +287,12 @@ export interface BridgeRequests {
   'offers.list': Record<string, never>;
   /** Taken or set aside; never offered again. Resolves { closed }. */
   'offers.close': { key: string; taken: boolean };
+  /** P12-G4: the morning brief's settings and today's brief, if made. */
+  'brief.get': Record<string, never>;
+  /** Turn it on or off and set its local time (HH:MM). Resolves { settings }. */
+  'brief.set': BriefSettingsView;
+  /** Make today's brief now. Resolves { today }. */
+  'brief.now': Record<string, never>;
   /** Live bots, oldest first (P2-B1). Resolves { bots: BotSummary[] }, checked with listBots. */
   'bot.list': Record<string, never>;
   /** One live bot, or null. */

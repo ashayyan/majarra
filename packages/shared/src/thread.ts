@@ -40,6 +40,7 @@ import type {
   MemoryUpdateResponse,
 } from './memory.js';
 import type { OffersCloseResponse, OffersListResponse } from './offers.js';
+import type { BriefGetResponse, BriefNowResponse, BriefSetResponse } from './brief.js';
 import type { ToolDetail, ToolSummary } from './tool.js';
 import type {
   UsageBotsResponse,
@@ -175,6 +176,9 @@ export interface IpcResponses {
   'memory.importApply': MemoryImportApplyResponse;
   'offers.list': OffersListResponse;
   'offers.close': OffersCloseResponse;
+  'brief.get': BriefGetResponse;
+  'brief.set': BriefSetResponse;
+  'brief.now': BriefNowResponse;
   'bot.list': BotListResponse;
   'bot.get': Bot | null;
   'bot.create': Bot;

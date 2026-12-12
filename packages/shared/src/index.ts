@@ -209,6 +209,22 @@ export {
   type OffersCloseResponse,
   type OffersListResponse,
 } from './offers.js';
+export {
+  BRIEF_CHANNELS,
+  BRIEF_DEADLINES_MAX,
+  BRIEF_MEETINGS_MAX,
+  BRIEF_TIME,
+  briefRequestSchemas,
+  briefResponseSchemas,
+  briefSettingsSchema,
+  briefViewSchema,
+  type BriefChannel,
+  type BriefGetResponse,
+  type BriefNowResponse,
+  type BriefSetResponse,
+  type BriefSettings,
+  type BriefView,
+} from './brief.js';
 
 export {
   APPROVAL_LEVELS,

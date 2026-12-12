@@ -1,0 +1,119 @@
+/**
+ * P12-G4: the morning brief. Settings in Connections (off by default, a local time, "show now");
+ * the card lists meetings, deadline mail and waiting jobs; "Plan my day" only puts a draft in a new
+ * chat. English and Arabic.
+ */
+import { describe, expect, it, vi } from 'vitest';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { BridgeChannel, BriefView, MajarraBridge } from '../src/bridge';
+import { I18nProvider, type Locale } from '../src/i18n';
+import { BriefCard, briefDraft } from '../src/brief/BriefCard';
+import { BriefSection } from '../src/brief/BriefSection';
+import { readBrief, readBriefSettings } from '../src/brief/api';
+import { createMockBridge, sampleBrief } from '../src/mockBridge';
+import ar from '../src/i18n/ar.json';
+import en from '../src/i18n/en.json';
+
+const NOW = new Date();
+const BRIEF = sampleBrief(NOW);
+
+function setup(today: BriefView | null = BRIEF, locale: Locale = 'en', withSection = false) {
+  const mock = createMockBridge({ brief: { today } });
+  const invoke = vi.fn((channel: BridgeChannel, payload: unknown) => mock.invoke(channel, payload as never));
+  const bridge: MajarraBridge = { channels: mock.channels, invoke: invoke as MajarraBridge['invoke'] };
+  const onPlan = vi.fn();
+  render(
+    <I18nProvider locale={locale}>
+      {withSection && <BriefSection bridge={bridge} />}
+      <BriefCard bridge={bridge} onPlan={onPlan} />
+    </I18nProvider>,
+  );
+  return { invoke, onPlan, user: userEvent.setup() };
+}
+
+describe('P12-G4 morning brief card', () => {
+  it("lists today's meetings, deadline mail and waiting jobs", async () => {
+    setup();
+    const card = await screen.findByRole('region', { name: en.briefCardTitle });
+    expect(within(card).getByText('Weekly marketing sync')).toBeInTheDocument();
+    expect(within(card).getByText('اجتماع خطة التسويق')).toBeInTheDocument();
+    expect(within(card).getByText('Grant report due by Thursday')).toBeInTheDocument();
+    expect(within(card).getByText('Jobs waiting on you: 1.')).toBeInTheDocument();
+  });
+
+  it('Plan my day gives a draft to a new chat and sends nothing', async () => {
+    const { invoke, onPlan, user } = setup();
+    await user.click(await screen.findByRole('button', { name: en.briefPlan }));
+    expect(onPlan).toHaveBeenCalledTimes(1);
+    const draft = onPlan.mock.calls[0]?.[0] as string;
+    expect(draft).toContain('"Weekly marketing sync"');
+    expect(draft).toContain('"Grant report due by Thursday"');
+    expect(draft).toContain("Don't send, book or change anything without asking me.");
+    expect(invoke.mock.calls.some(([channel]) => channel === 'thread.send' || channel === 'thread.create')).toBe(false);
+  });
+
+  it('Dismiss hides it', async () => {
+    const { user } = setup();
+    await user.click(await screen.findByRole('button', { name: en.briefDismiss }));
+    expect(screen.queryByRole('region', { name: en.briefCardTitle })).toBeNull();
+  });
+
+  it('shows nothing before a brief is made', async () => {
+    const { invoke } = setup(null);
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith('brief.get', {}));
+    expect(screen.queryByRole('region', { name: en.briefCardTitle })).toBeNull();
+  });
+
+  it('asks to connect a calendar or Gmail when neither could be read', async () => {
+    setup({ ...BRIEF, meetings: [], deadlines: [], calendar: false, mail: false, waiting: 0 });
+    const card = await screen.findByRole('region', { name: en.briefCardTitle });
+    expect(within(card).getByText(en.briefNoApps)).toBeInTheDocument();
+    expect(within(card).queryByText(en.briefMeetings)).toBeNull();
+  });
+
+  it('says it in Arabic', async () => {
+    setup(BRIEF, 'ar');
+    const card = await screen.findByRole('region', { name: ar.briefCardTitle });
+    expect(within(card).getByRole('button', { name: ar.briefPlan })).toBeInTheDocument();
+  });
+});
+
+describe('P12-G4 morning brief settings', () => {
+  it('is off by default; turning it on and setting a time saves both', async () => {
+    const { invoke, user } = setup(null, 'en', true);
+    const box = await screen.findByRole('checkbox', { name: en.briefOn });
+    expect(box).not.toBeChecked();
+    await user.click(box);
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith('brief.set', { enabled: true, time: '08:00' }));
+    expect(await screen.findByText(en.briefSaved)).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: en.briefOn })).toBeChecked();
+  });
+
+  it("Show today's brief makes it now and the card appears", async () => {
+    const { invoke, user } = setup(null, 'en', true);
+    await user.click(await screen.findByRole('button', { name: en.briefNow }));
+    expect(invoke).toHaveBeenCalledWith('brief.now', {});
+    expect(await screen.findByRole('region', { name: en.briefCardTitle })).toBeInTheDocument();
+    expect(screen.getByText(en.briefMade)).toBeInTheDocument();
+  });
+});
+
+describe('P12-G4 brief reading', () => {
+  it('reads settings and briefs strictly', () => {
+    expect(readBriefSettings({ enabled: true, time: '07:30' })).toEqual({ enabled: true, time: '07:30' });
+    expect(readBriefSettings({ enabled: true, time: '7:30' })).toBeNull();
+    expect(readBriefSettings({ enabled: 'yes', time: '07:30' })).toBeNull();
+    expect(readBrief(BRIEF)).toEqual(BRIEF);
+    expect(readBrief({ ...BRIEF, waiting: -1 })).toBeNull();
+    expect(readBrief({ ...BRIEF, meetings: [{ title: '', at: BRIEF.madeAt }] })).toBeNull();
+    expect(readBrief({ ...BRIEF, day: 'today' })).toBeNull();
+  });
+
+  it('the draft leaves out parts with nothing in them', () => {
+    const t = (key: keyof typeof en) => en[key];
+    expect(briefDraft({ ...BRIEF, meetings: [], deadlines: [], waiting: 0 }, t, 'en')).toBe(
+      "Help me plan today. Suggest an order for my day and what to prepare. Don't send, book or change anything without asking me.",
+    );
+  });
+});

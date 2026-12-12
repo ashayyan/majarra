@@ -411,7 +411,7 @@ rules hold on every surface: paying, sending, deleting outside the project and p
 | P12-G1 | Backend | Notice what is coming and offer to take it [57, 59] from calendar, mail and deadlines; offers only, never acts | Integration with stubs: an offer card, no action without yes | P6-B3 | review |
 | P12-G2 | Backend | Follow up on unfinished chats and jobs [58] | Unit: stale item raises one notice | P11-B2 | review (hourly: a job blocked for a day, or a chat whose last reply failed or hit a cap a day ago with nothing said since; one desktop notice and phone push per item, at most 5 a look, nothing older than a week) |
 | P12-G3 | Backend | Answer a decision from the phone [60] (ntfy action or mobile companion), same approval rules | Integration: answer resumes the job; spend still needs the card | P11-B2 | todo |
-| P12-G4 | Backend | Morning brief [61] at a set time from connected apps | Integration with stubs: brief posted once a day | P12-G1 | todo |
+| P12-G4 | Backend | Morning brief [61] at a set time from connected apps | Integration with stubs: brief posted once a day | P12-G1 | review |
 | P12-G5 | Backend | Chief of Staff bot [62]: reads Slack, mail, calendar and notes and surfaces what matters | Integration with stubs | P12-G4, P12-B14 | todo |
 
 **Slice 6 — Where you reach it**

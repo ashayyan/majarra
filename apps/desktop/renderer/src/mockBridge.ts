@@ -63,6 +63,8 @@ import {
   type MajarraBridge,
   type MemoryFact,
   type OfferView,
+  type BriefView,
+  type BriefSettingsView,
   type OnboardingState,
   type PendingApproval,
   type RoomSummary,
@@ -485,6 +487,8 @@ export interface MockBridgeOptions {
   memoryExport?: { origin: 'chatgpt' | 'gemini' | 'file'; lines: readonly string[] } | null;
   /** P12-G1: open offers for what is coming. None unless given (the dev page passes SAMPLE_OFFERS with ?offers=on). */
   offers?: readonly OfferView[];
+  /** P12-G4: the morning brief: its settings (default off at 08:00) and today's brief (default none). */
+  brief?: { settings?: BriefSettingsView; today?: BriefView | null };
   /** Facts memory.list starts with (P2-B3). Default SAMPLE_MEMORY. */
   memory?: readonly MockMemoryFact[];
   /** Bots bot.list starts with (P2-B1). Default SAMPLE_BOTS. */
@@ -514,6 +518,28 @@ export function sampleOffers(now: Date = new Date()): OfferView[] {
     { key: 'calendar:sample-sync@' + at.toISOString(), source: 'calendar', title: 'Weekly marketing sync', at: at.toISOString() },
     { key: 'mail:sample-report', source: 'mail', title: 'Grant report due by Thursday', at: null },
   ];
+}
+
+/** P12-G4: the dev page's sample brief: two meetings, one deadline mail and one waiting job. */
+export function sampleBrief(now: Date = new Date()): BriefView {
+  const at = (hours: number) => {
+    const d = new Date(now.getTime() + hours * 60 * 60_000);
+    d.setUTCSeconds(0, 0);
+    return d.toISOString();
+  };
+  const day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  return {
+    day,
+    madeAt: now.toISOString(),
+    meetings: [
+      { title: 'Weekly marketing sync', at: at(1) },
+      { title: 'اجتماع خطة التسويق', at: at(3) },
+    ],
+    deadlines: ['Grant report due by Thursday'],
+    waiting: 1,
+    calendar: true,
+    mail: true,
+  };
 }
 
 /** P12-M2: the dev page's pretend ChatGPT export: three facts and one order that is left out. */
@@ -1026,6 +1052,8 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   /** P12-M2: open import previews, by id, as main keeps them. */
   const memoryImports = new Map<string, string[]>();
   let offers: OfferView[] = [...(options.offers ?? [])];
+  let briefSettings: BriefSettingsView = { ...(options.brief?.settings ?? { enabled: false, time: '08:00' }) };
+  let briefToday: BriefView | null = options.brief?.today ?? null;
   const newFact = (scope: { scope: 'user' | 'bot'; botId: string | null }, text: string): MockMemoryFact => {
     const fact: MockMemoryFact = {
       id: crypto.randomUUID(),
@@ -1772,6 +1800,23 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
       case 'offers.list': {
         if (!hasKeys(payload, [])) return badSecret(channel);
         return { ok: true, data: { offers: offers.slice(0, 10) } };
+      }
+      case 'brief.get': {
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        return { ok: true, data: { settings: briefSettings, today: briefToday } };
+      }
+      case 'brief.set': {
+        const p = (payload ?? {}) as { enabled?: unknown; time?: unknown };
+        if (!hasKeys(payload, ['enabled', 'time']) || typeof p.enabled !== 'boolean' || typeof p.time !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(p.time)) {
+          return badSecret(channel);
+        }
+        briefSettings = { enabled: p.enabled, time: p.time };
+        return { ok: true, data: { settings: briefSettings } };
+      }
+      case 'brief.now': {
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        briefToday = sampleBrief();
+        return { ok: true, data: { today: briefToday } };
       }
       case 'offers.close': {
         const p = (payload ?? {}) as { key?: unknown; taken?: unknown };
