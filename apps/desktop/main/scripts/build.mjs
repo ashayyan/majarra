@@ -22,3 +22,9 @@ const common = {
 };
 
 await build({ ...common, entryPoints: { main: 'src/main.ts', preload: 'src/preload.ts' } });
+
+// P12-D2: the nightly real-site check of the bots' browser. Built only on request, to its own file,
+// which electron-builder never packs (its files list names main.cjs and preload.cjs only).
+if (process.env['MAJARRA_SITE_CHECK_BUILD'] === '1') {
+  await build({ ...common, entryPoints: { 'site-check': 'src/site-check/electron-entry.ts' } });
+}
