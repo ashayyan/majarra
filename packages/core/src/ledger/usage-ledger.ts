@@ -2,6 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { listPriceUsd } from './prices.js';
 import {
   USAGE_BOTS_MAX,
+  USAGE_ENGINES_MAX,
   USAGE_WEEK_DAYS,
   type CapScope,
   type CostStatus,
@@ -10,6 +11,7 @@ import {
   type PlanUnitAmount,
   type UsageBot,
   type UsageDay,
+  type UsageEngine,
   type UsageReconciliation,
   type UsageRun,
   type UsageToday,
@@ -552,6 +554,41 @@ export class UsageLedger {
       previousTokens: tokenSum(previous),
       capUsd: cap === null ? null : fromNano(toNano(cap) * USAGE_WEEK_DAYS),
     };
+  }
+
+  /**
+   * P3-F1: runs and cost per engine and model over the last `days` local days (1..90), today
+   * included, foreground and background together, from the same rollup as daily(). costUsd sums
+   * only the runs that reported a cost; costedRuns counts them, so an average never treats a run
+   * with no cost as $0. Ordered by engine, then model.
+   */
+  engines(days: number): UsageEngine[] {
+    if (!Number.isInteger(days) || days < 1 || days > 90) throw new RangeError('days must be 1..90');
+    const now = this.#now();
+    const rows = this.#db
+      .prepare(
+        `SELECT engine, model, runs, unknown_cost_runs AS unknown, estimated_cost_runs AS estimated, cost_usd AS cost
+         FROM usage_daily WHERE day >= ? AND day <= ? ORDER BY engine, model, day, bot_id, purpose`,
+      )
+      .all(shiftDay(now, 1 - days), localDay(now)) as { engine: string; model: string; runs: number; unknown: number; estimated: number; cost: number }[];
+    const out = new Map<string, { engine: string; model: string; runs: number; unknown: number; estimated: number; costNano: number }>();
+    for (const r of rows) {
+      const key = JSON.stringify([r.engine, r.model]);
+      const acc = out.get(key) ?? { engine: r.engine, model: r.model, runs: 0, unknown: 0, estimated: 0, costNano: 0 };
+      acc.runs += r.runs;
+      acc.unknown += r.unknown;
+      acc.estimated += r.estimated;
+      acc.costNano += toNano(r.cost);
+      out.set(key, acc);
+    }
+    return [...out.values()].slice(0, USAGE_ENGINES_MAX).map((a) => ({
+      engine: a.engine,
+      model: a.model,
+      runs: a.runs,
+      costedRuns: Math.max(0, a.runs - a.unknown),
+      costUsd: fromNano(a.costNano),
+      costEstimated: a.estimated > 0,
+    }));
   }
 
   /** Rollup rows from `from` to `to` (local days, both included), summed per bot ('' for none). */

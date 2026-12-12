@@ -56,6 +56,7 @@ describe('usage.* handlers', () => {
     await expect(handlers['usage.daily']({ days: 7 })).rejects.toBeInstanceOf(NotImplementedError);
     await expect(handlers['usage.bots']({ days: 7 })).rejects.toBeInstanceOf(NotImplementedError);
     await expect(handlers['usage.week']({})).rejects.toBeInstanceOf(NotImplementedError);
+    await expect(handlers['usage.engines']({ days: 30 })).rejects.toBeInstanceOf(NotImplementedError);
   });
 
   it("answer today's totals, the thread's runs and a day series from the ledger", async () => {
@@ -121,6 +122,29 @@ describe('usage.* handlers', () => {
       },
     ]);
     await expect(handlers['usage.week']({})).resolves.toMatchObject({ costUsd: 0.1, tokens: 30, runs: 1, previousCostUsd: 0, capUsd: null });
+  });
+
+  it('answer runs and cost per engine and model (P3-F1)', async () => {
+    addResult();
+    ledger.runChanged('r1');
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', usage: ledger });
+    await expect(handlers['usage.engines']({ days: 30 })).resolves.toEqual({
+      engines: [{ engine: 'claude', model: '', runs: 1, costedRuns: 1, costUsd: 0.1, costEstimated: false }],
+    });
+  });
+
+  it('drop an engine row off the schema and pass no extra fields (P3-F1)', async () => {
+    const row = { engine: 'openai', model: 'gpt-5-mini', runs: 2, costedRuns: 2, costUsd: 0.02, costEstimated: true };
+    const leaky = {
+      today: () => TODAY,
+      runs: () => [],
+      daily: () => [],
+      bots: () => [],
+      week: () => ({}),
+      engines: () => [{ ...row, botId: 'b1' }, { ...row, engine: '' }, { ...row, costUsd: Number.NaN }],
+    };
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', usage: leaky as unknown as UsageLedger });
+    await expect(handlers['usage.engines']({ days: 30 })).resolves.toEqual({ engines: [row] });
   });
 
   it('drop a bot row off the schema and pass no extra fields (P12-O4)', async () => {

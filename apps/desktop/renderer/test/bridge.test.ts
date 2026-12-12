@@ -122,6 +122,7 @@ describe('mock bridge', () => {
       'usage.daily',
       'usage.bots',
       'usage.week',
+      'usage.engines',
       'voice.status',
       'voice.set',
       'voice.download',

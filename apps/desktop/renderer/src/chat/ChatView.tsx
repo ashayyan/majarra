@@ -67,6 +67,7 @@ import { useMentions } from '../rooms/useMentions';
 import { useJob } from '../jobs/useJob';
 import { JobPanel, JobStartButton } from '../jobs/JobPanel';
 import { AttachedFiles } from './AttachedFiles';
+import { useEngineUsage } from '../usage/RunCostLine';
 import { MicButton } from '../voice/MicButton';
 import { withTranscript } from '../voice/api';
 import { ATTACH_FILES_MAX, addAttached, pickAttachments, type AttachedFileView } from './attachments';
@@ -303,6 +304,8 @@ export function ChatView({
   // race the reply that is streaming in.
   const createdHere = useRef<string | null>(null);
   const [createdId, setCreatedId] = useState<string | null>(null);
+  /** P3-F1: per-run cost for a new plain chat's model pick, read only while the picks show. */
+  const engineUsage = useEngineUsage(!room && bot === undefined && !state.threadId && !createdId ? bridge : null);
 
   useEffect(() => {
     if (!bridge || !threadId || threadId === createdHere.current) return;
@@ -887,7 +890,7 @@ export function ChatView({
           </p>
         )}
         {!room && !state.threadId && !createdId && (
-          <ChatPicks value={picks} onChange={setPicks} forBot={bot !== undefined} />
+          <ChatPicks value={picks} onChange={setPicks} forBot={bot !== undefined} costs={engineUsage} />
         )}
         <div className="chat-actions">
           <p id={hintId} className="muted small">

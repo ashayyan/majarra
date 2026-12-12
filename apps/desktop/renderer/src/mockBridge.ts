@@ -1913,6 +1913,14 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         }
         return { ok: true, data: { bots: options.usage?.bots?.(days as number) ?? [] } };
       }
+      // P3-F1: runs and cost per engine and model, for the model picker.
+      case 'usage.engines': {
+        const days = (payload as { days?: unknown } | null)?.days;
+        if (!hasKeys(payload, ['days']) || !Number.isInteger(days) || (days as number) < 1 || (days as number) > 90) {
+          return badUsage(channel);
+        }
+        return { ok: true, data: { engines: options.usage?.engines?.(days as number) ?? [] } };
+      }
       case 'usage.week': {
         if (!hasKeys(payload, [])) return badUsage(channel);
         if (options.usage?.week) return { ok: true, data: options.usage.week() };

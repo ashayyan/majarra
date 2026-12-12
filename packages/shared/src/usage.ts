@@ -48,12 +48,16 @@ export const usageRequestSchemas = {
   'usage.bots': z.strictObject({ days: z.number().int().min(1).max(USAGE_DAILY_MAX_DAYS) }),
   // P12-O4: the weekly meter, this week (today and the 6 days before) against the week before.
   'usage.week': z.strictObject({}),
+  // P3-F1: runs and cost per engine and model over the last `days` local days, for the model picker.
+  'usage.engines': z.strictObject({ days: z.number().int().min(1).max(USAGE_DAILY_MAX_DAYS) }),
 } as const;
 
 /** Most bots one usage.bots answer lists. */
 export const USAGE_BOTS_MAX = 500;
 /** Days in the weekly meter's week. */
 export const USAGE_WEEK_DAYS = 7;
+/** Most engine and model rows one usage.engines answer lists. */
+export const USAGE_ENGINES_MAX = 200;
 
 export const usageTodaySchema = z.strictObject({
   /** All tokens the models read and wrote today: input, output, cache read and cache write. */
@@ -164,12 +168,27 @@ export const usageWeekSchema = z.strictObject({
   capUsd: usd.nullable(),
 });
 
+/**
+ * P3-F1: one engine and model's runs over a period, from the ledger's rollup, so the model picker
+ * can show what a run really cost. costUsd sums only the runs that reported a cost (costedRuns);
+ * a run with no cost is never counted as $0. model is '' when the engine named none.
+ */
+export const usageEngineSchema = z.strictObject({
+  engine: z.string().min(1).max(64),
+  model: z.string().max(128),
+  runs: tokens,
+  costedRuns: tokens,
+  costUsd: usd,
+  costEstimated: z.boolean(),
+});
+
 export const usageResponseSchemas = {
   'usage.today': usageTodaySchema,
   'usage.runs': z.strictObject({ runs: z.array(usageRunSchema) }),
   'usage.daily': z.strictObject({ days: z.array(usageDaySchema).max(USAGE_DAILY_MAX_DAYS) }),
   'usage.bots': z.strictObject({ bots: z.array(usageBotSchema).max(USAGE_BOTS_MAX) }),
   'usage.week': usageWeekSchema,
+  'usage.engines': z.strictObject({ engines: z.array(usageEngineSchema).max(USAGE_ENGINES_MAX) }),
 } as const;
 
 export type UsageChannel = keyof typeof usageRequestSchemas;
@@ -188,6 +207,8 @@ export type UsageBot = z.output<typeof usageBotSchema>;
 export type UsageWeek = z.output<typeof usageWeekSchema>;
 export type UsageBotsResponse = z.output<(typeof usageResponseSchemas)['usage.bots']>;
 export type UsageWeekResponse = z.output<(typeof usageResponseSchemas)['usage.week']>;
+export type UsageEngine = z.output<typeof usageEngineSchema>;
+export type UsageEnginesResponse = z.output<(typeof usageResponseSchemas)['usage.engines']>;
 
 /** Payload of the `usage.updated` push channel: today's totals after a rollup, as usage.today answers. */
 export type UsageUpdatedPayload = UsageToday;

@@ -35,6 +35,16 @@ export function modelChoicesFor(engine: BotEngineChoice): readonly ModelChoice[]
 }
 const ALIASES: readonly string[] = ['opus', 'sonnet', 'haiku'];
 
+/**
+ * P3-F1: the model the draft picks, as the cost line matches it: an alias as is, a typed id
+ * trimmed, and null for the engine's default (or nothing typed yet).
+ */
+export function pickedModel(d: Pick<BotDraft, 'model' | 'modelOther'>): string | null {
+  if (d.model === 'default') return null;
+  if (d.model === 'other') return d.modelOther.trim() === '' ? null : d.modelOther.trim();
+  return d.model;
+}
+
 /** Whether a bot on this engine may have a light model (API engines only). */
 export const isApiEngineChoice = (engine: BotEngineChoice): boolean => (API_ENGINE_IDS as readonly string[]).includes(engine);
 

@@ -1,6 +1,8 @@
 import { useId } from 'react';
 import { CHAT_MODES, type ChatMode } from '../bridge';
 import { useT, type MessageKey } from '../i18n';
+import type { UsageEngineView } from '../usage/api';
+import { RunCostLine } from '../usage/RunCostLine';
 
 /**
  * What a new chat picks before its first prompt (owner, 2026-12-11): its mode, and for a plain
@@ -52,15 +54,19 @@ export function ChatPicks({
   value,
   onChange,
   forBot,
+  costs,
 }: {
   value: ChatPicksValue;
   onChange: (next: ChatPicksValue) => void;
   forBot: boolean;
+  /** P3-F1: runs and cost per engine and model lately; a plain chat runs on Claude Code. */
+  costs?: readonly UsageEngineView[] | null | undefined;
 }) {
   const t = useT();
   const modeId = useId();
   const modelId = useId();
   const hintId = useId();
+  const costId = useId();
   return (
     <div className="chat-picks">
       <div className="chat-pick">
@@ -95,6 +101,7 @@ export function ChatPicks({
             id={modelId}
             className="bot-input chat-pick-select"
             value={value.model}
+            aria-describedby={costs ? costId : undefined}
             onChange={(e) => {
               const v = e.target.value;
               onChange({ ...value, model: (CHAT_MODELS as readonly string[]).includes(v) ? (v as ChatModel) : '' });
@@ -106,6 +113,7 @@ export function ChatPicks({
               </option>
             ))}
           </select>
+          <RunCostLine id={costId} rows={costs} engine="claude" model={value.model === '' ? null : value.model} />
         </div>
       )}
       {value.mode === 'full_access' && (

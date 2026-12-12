@@ -3,7 +3,7 @@
  * threads, and the days rolled up from those same runs, so the bars, the table and the header
  * agree the way the real ledger does. Only mockBridge imports this (dev page and tests).
  */
-import type { UsageBotView, UsageDayView, UsageRun, UsageWeekView } from './api';
+import type { UsageBotView, UsageDayView, UsageEngineView, UsageRun, UsageWeekView } from './api';
 import { localDay } from './format';
 
 export interface SampleUsage {
@@ -15,6 +15,8 @@ export interface SampleUsage {
   bots?: (count: number) => UsageBotView[];
   /** P12-O4: usage.week over the same runs; no cap. */
   week?: () => UsageWeekView;
+  /** P3-F1: usage.engines over the same runs. */
+  engines?: (count: number) => UsageEngineView[];
 }
 
 /** Runs per day, oldest (13 days ago) to today. Two quiet days on the weekend. */
@@ -166,5 +168,23 @@ export function sampleUsage(threadIds: readonly string[], now: Date = new Date()
     };
   };
 
-  return { runs: byThread, daily, bots, week };
+  const engines = (count: number): UsageEngineView[] => {
+    const groups = new Map<string, UsageRun[]>();
+    for (const x of inDays(count)) {
+      const key = JSON.stringify([x.engine, x.model ?? '']);
+      groups.set(key, [...(groups.get(key) ?? []), x]);
+    }
+    return [...groups.values()]
+      .map((xs) => ({
+        engine: xs[0]?.engine ?? '',
+        model: xs[0]?.model ?? '',
+        runs: xs.length,
+        costedRuns: xs.filter((x) => x.costStatus !== 'unknown').length,
+        costUsd: nanoSum(xs, (x) => x.costUsd ?? 0),
+        costEstimated: xs.some((x) => x.costStatus === 'estimated'),
+      }))
+      .sort((a, b) => (a.engine === b.engine ? (a.model < b.model ? -1 : 1) : a.engine < b.engine ? -1 : 1));
+  };
+
+  return { runs: byThread, daily, bots, week, engines };
 }

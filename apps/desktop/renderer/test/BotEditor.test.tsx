@@ -300,6 +300,42 @@ describe('P3-B7 bot editor: light model', () => {
   });
 });
 
+describe('P3-F1 bot editor: per-run cost', () => {
+  const ENGINES = [
+    { engine: 'claude', model: 'claude-opus-4-5', runs: 2, costedRuns: 2, costUsd: 0.5, costEstimated: false },
+    { engine: 'claude', model: 'claude-sonnet-4-5', runs: 4, costedRuns: 4, costUsd: 0.2, costEstimated: false },
+    { engine: 'codex', model: 'gpt-5-codex', runs: 3, costedRuns: 0, costUsd: 0, costEstimated: false },
+    { engine: 'openai', model: 'gpt-5-mini', runs: 5, costedRuns: 4, costUsd: 0.04, costEstimated: true },
+  ];
+  const cost = (dialog: HTMLElement) => within(dialog).getByTestId('run-cost');
+
+  it('shows what a run on the picked engine and model cost over the last 30 days', async () => {
+    const { user, dialog, invoke } = await openEditor({ mock: { usage: { runs: {}, daily: () => [], engines: () => ENGINES } } });
+    expect(calls(invoke, 'usage.engines')).toEqual([{ days: 30 }]);
+    // Claude Code's default: every Claude model it ran.
+    expect(await within(dialog).findByText('About $0.117 a run, the average of 6 runs in the last 30 days.')).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('radio', { name: 'Opus' }));
+    expect(cost(dialog)).toHaveTextContent('About $0.25 a run, the average of 2 runs in the last 30 days.');
+    await user.click(within(dialog).getByRole('radio', { name: 'Haiku' }));
+    expect(cost(dialog)).toHaveTextContent("No runs in the last 30 days, so there's no cost to show yet.");
+    const engines = within(dialog).getByRole('group', { name: 'Runs on' });
+    // Only the runs that reported a cost count, and an estimate says so.
+    await user.click(within(engines).getByRole('radio', { name: 'OpenAI API' }));
+    expect(cost(dialog)).toHaveTextContent('About $0.01 a run, the average of 4 runs in the last 30 days. This is an estimate.');
+    await user.click(within(engines).getByRole('radio', { name: 'Codex' }));
+    expect(cost(dialog)).toHaveTextContent("Your plan covers it: Codex doesn't report a cost per run.");
+    await user.click(within(engines).getByRole('radio', { name: 'Groq' }));
+    expect(cost(dialog)).toHaveTextContent("No runs in the last 30 days. Each run is billed to your key at Groq's prices.");
+    await user.click(within(engines).getByRole('radio', { name: 'Ollama' }));
+    expect(cost(dialog)).toHaveTextContent('Free: it runs on this PC.');
+  });
+
+  it('says it in Arabic with the right number form', async () => {
+    const { dialog } = await openEditor({ locale: 'ar', mock: { usage: { runs: {}, daily: () => [], engines: () => ENGINES.slice(0, 1) } } });
+    expect(await within(dialog).findByText('نحو $0.25 لكل تشغيل، وهو متوسط تشغيلين في آخر 30 يومًا.')).toBeInTheDocument();
+  });
+});
+
 describe('P2-F2 bot editor: planet picker', () => {
   it('is a radio group with one tab stop; arrows follow the reading direction (LTR)', async () => {
     const { user, dialog } = await openEditor({ bots: [] });

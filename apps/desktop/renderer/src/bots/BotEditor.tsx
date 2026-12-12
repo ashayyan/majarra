@@ -23,6 +23,7 @@ import { ENGINE_NAME } from './engineNames';
 import { PcAppsSection } from '../pc/PcAppsSection';
 import { BotFilesSection } from './BotFilesSection';
 import { fillTemplate } from '../galaxy/model';
+import { RunCostLine, useEngineUsage } from '../usage/RunCostLine';
 import { LOCALE_DIR, useLocale, useT, type MessageKey } from '../i18n';
 import { SHORTCUTS } from '../keymap/keymap';
 import { Keys } from '../palette/CommandPalette';
@@ -38,6 +39,7 @@ import {
   fromSuggestion,
   isApiEngineChoice,
   modelChoicesFor,
+  pickedModel,
   patchFor,
   withEngine,
   type BotDraft,
@@ -196,6 +198,8 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat }: Bot
   const [description, setDescription] = useState('');
   const [drafting, setDrafting] = useState(false);
   const [drafted, setDrafted] = useState<'model' | 'words' | null>(null);
+  /** P3-F1: runs and cost per engine and model over the last 30 days, for the cost line. */
+  const engineUsage = useEngineUsage(bridge);
 
   const creating = bot === null;
   const full = creating && bots.length >= MAX_BOTS;
@@ -705,6 +709,8 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat }: Bot
                   )}
                 </div>
               )}
+              {/* P3-F1: what a run on this engine and model really cost lately, from the usage ledger. */}
+              <RunCostLine rows={engineUsage} engine={draft.engine} model={pickedModel(draft)} />
             </fieldset>
 
             {/* P3-B7 / P9-B8: only an API engine may switch models between turns; a subscription CLI never is. */}

@@ -149,6 +149,7 @@ describe('IPC allowlist', () => {
         'usage.daily',
         'usage.bots',
         'usage.week',
+        'usage.engines',
         'voice.status',
         'voice.set',
         'voice.download',

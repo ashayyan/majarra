@@ -54,6 +54,7 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'usage.daily',
   'usage.bots',
   'usage.week',
+  'usage.engines',
   'voice.status',
   'voice.set',
   'voice.download',
@@ -388,6 +389,8 @@ export interface BridgeRequests {
   'usage.bots': { days: number };
   /** P12-O4: this week against the week before. Resolves the meter's figures. */
   'usage.week': Record<string, never>;
+  /** P3-F1: runs and cost per engine and model over the last `days` local days (1..90). Resolves { engines }. */
+  'usage.engines': { days: number };
   /**
    * Memory (P2-B3): one scope's facts, newest first; botId with scope 'bot' only.
    * includeSuperseded adds edited-away versions (audit). Resolves { facts: MemoryFact[] }.
