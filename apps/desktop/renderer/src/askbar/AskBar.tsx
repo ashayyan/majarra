@@ -12,12 +12,15 @@ import {
   answerEnded,
   applyAnswerEvent,
   applyJobUpdate,
+  ASK_BAR_EARLY_MAX,
+  foldEarlyEvents,
   startAnswer,
   startJobAnswer,
   type AskBarAnswer,
   type AskBarPhase,
 } from './answer';
 import { onJobUpdated } from '../jobs/api';
+import type { RunEvent } from '../chat/chatState';
 import { hasFigures } from './figures';
 import { askAskBar, closeAskBar, getAskBarItem, openAskBarThread, submitAskBar } from './api';
 
@@ -68,12 +71,17 @@ export function AskBar({ bridge }: { bridge: MajarraBridge | null }) {
   // P12-B5: work on it as a job until it is done, rather than one answer.
   const [asJob, setAsJob] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
+  // P12-Q1: run events heard while a question is on its way to main.
+  const early = useRef<{ threadId: string; event: RunEvent }[]>([]);
 
   useEffect(() => {
     if (!bridge?.onRunEvent) return undefined;
     return bridge.onRunEvent((raw) => {
       const payload = readRunEvent(raw);
-      if (payload) setAnswer((a) => (a === null ? a : applyAnswerEvent(a, payload)));
+      if (!payload) return;
+      // Held until main answers with the run's id; see foldEarlyEvents.
+      early.current = [...early.current, payload].slice(-ASK_BAR_EARLY_MAX);
+      setAnswer((a) => (a === null ? a : applyAnswerEvent(a, payload)));
     });
   }, [bridge]);
 
@@ -129,10 +137,16 @@ export function AskBar({ bridge }: { bridge: MajarraBridge | null }) {
     if (!bridge || value === '' || sending) return;
     setSending(true);
     setAskFailed(false);
+    early.current = [];
     const started = await askAskBar(bridge, value, item !== null, botId, asJob, factCheck);
     setSending(false);
     if (started.ok) {
-      setAnswer('jobId' in started ? startJobAnswer(started.threadId, started.jobId) : startAnswer(started.threadId, started.runId));
+      setAnswer(
+        'jobId' in started
+          ? startJobAnswer(started.threadId, started.jobId)
+          : foldEarlyEvents(startAnswer(started.threadId, started.runId), early.current),
+      );
+      early.current = [];
       setText('');
       setItem(null);
       return;

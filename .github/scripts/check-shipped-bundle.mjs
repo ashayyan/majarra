@@ -10,7 +10,19 @@ if (!file) {
   process.exit(2);
 }
 const code = readFileSync(file, 'utf8');
-const banned = ['MAJARRA_FAKE_SCRIPT', 'MAJARRA_E2E_SLOW_PAINT_MS', 'createE2ePaintDelay', 'fake-script-unknown', 'createE2eEngine', '__MAJARRA_E2E__'];
+const banned = [
+  'MAJARRA_FAKE_SCRIPT',
+  'MAJARRA_E2E_SLOW_PAINT_MS',
+  'createE2ePaintDelay',
+  'fake-script-unknown',
+  'createE2eEngine',
+  '__MAJARRA_E2E__',
+  // P12-Q1: the fake pointer and the in-memory chords.
+  'MAJARRA_FAKE_POINT',
+  '__majarraE2ePress',
+  'createE2eShortcuts',
+  'fake-point-unreadable',
+];
 const found = banned.filter((s) => code.includes(s));
 if (found.length > 0) {
   console.error(`::error file=${file}::shipped bundle still contains test-only code: ${found.join(', ')}`);

@@ -17,6 +17,8 @@ const electronPath = createRequire(path.join(mainDir, 'package.json'))('electron
 
 /** Test-only FakeEngine script selector, honoured by E2E builds only (P1-Q2). */
 export const FAKE_SCRIPT_ENV = 'MAJARRA_FAKE_SCRIPT';
+/** Test-only stand-in for what is under the pointer and in focus, E2E builds only (P12-Q1). */
+export const FAKE_POINT_ENV = 'MAJARRA_FAKE_POINT';
 
 export interface LaunchedApp {
   readonly app: ElectronApplication;
@@ -48,6 +50,10 @@ export interface LaunchOptions {
    * Electron running apps/desktop/main. The packaged app loads its own asar, so no app path is passed.
    */
   readonly executablePath?: string;
+  /** P12-Q1: what the ask bar reads under the pointer and in focus (E2E builds only). Never inherited. */
+  readonly fakePoint?: { readonly pointer?: unknown; readonly focus?: unknown };
+  /** P12-Q1: more keys for main's settings file, such as `askBar`. */
+  readonly settings?: Readonly<Record<string, unknown>>;
 }
 
 export function assertBuilt(): void {
@@ -71,15 +77,17 @@ export async function launchApp(options: LaunchOptions = {}): Promise<LaunchedAp
   if (options.executablePath === undefined) assertBuilt();
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(process.env)) {
-    if (value !== undefined && key !== FAKE_SCRIPT_ENV) env[key] = value;
+    if (value !== undefined && key !== FAKE_SCRIPT_ENV && key !== FAKE_POINT_ENV) env[key] = value;
   }
   if (options.fakeScript !== undefined) env[FAKE_SCRIPT_ENV] = options.fakeScript;
+  if (options.fakePoint !== undefined) env[FAKE_POINT_ENV] = JSON.stringify(options.fakePoint);
 
   const profileDir = mkdtempSync(path.join(os.tmpdir(), 'majarra-e2e-'));
   const locale = options.locale ?? 'ar';
   const settings: Record<string, unknown> = {};
   if (locale !== 'system') settings.locale = locale;
   if ((options.onboarding ?? 'done') === 'done') settings.onboarding = { done: true, step: 'meet' };
+  Object.assign(settings, options.settings);
   if (Object.keys(settings).length > 0) writeFileSync(path.join(profileDir, SETTINGS_FILE_NAME), JSON.stringify(settings));
   let app: ElectronApplication | undefined;
   try {
