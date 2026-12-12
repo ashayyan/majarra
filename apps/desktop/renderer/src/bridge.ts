@@ -87,6 +87,12 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'thread.queue.list',
   'thread.queue.remove',
   'thread.queue.sendNext',
+  'worktree.get',
+  'worktree.create',
+  'worktree.diff',
+  'worktree.commit',
+  'worktree.apply',
+  'worktree.discard',
   'attach.pick',
   'documents.list',
   'documents.get',
@@ -509,6 +515,18 @@ export interface BridgeRequests {
   'thread.queue.remove': { threadId: string; id: string };
   /** Sends the oldest now (after a stop or an error); nothing while a run is live. Resolves { queued, runId }. */
   'thread.queue.sendNext': { threadId: string };
+  /** P7-B4: the chat's own git worktree, or { worktree: null }. */
+  'worktree.get': { threadId: string };
+  /** Main asks for the folder in its own dialog. Resolves { worktree, problem }. */
+  'worktree.create': { threadId: string };
+  /** runId null: the whole copy against where it started. Resolves { files, truncated, problem }. */
+  'worktree.diff': { threadId: string; runId: string | null };
+  /** Commits everything on the chat's own branch. Resolves { worktree, problem }. */
+  'worktree.commit': { threadId: string; message: string };
+  /** Into the person's branch: only after their second press. Resolves { worktree, problem }. */
+  'worktree.apply': { threadId: string; confirm: true };
+  /** Deletes the copy and its branch: only after their second press. Resolves { removed, problem }. */
+  'worktree.discard': { threadId: string; confirm: true };
   /**
    * P12-O3: main's own dialog for files to attach. Resolves { files: { id, name, cut? }[], refused:
    * { name, reason }[] }; never a path.

@@ -52,6 +52,14 @@ import type { BriefGetResponse, BriefNowResponse, BriefSetResponse } from './bri
 import type { UpdateOpenPageResponse, UpdateStatus } from './updates.js';
 import type { LearnDiscardResponse, LearnKeepResponse, LearnState } from './learn.js';
 import type { QueueAddResponse, QueueListResponse, QueueRemoveResponse, QueueSendNextResponse } from './queue.js';
+import type {
+  WorktreeApplyResponse,
+  WorktreeCommitResponse,
+  WorktreeCreateResponse,
+  WorktreeDiffResponse,
+  WorktreeDiscardResponse,
+  WorktreeGetResponse,
+} from './worktree.js';
 import type { AttachPickResponse } from './attachments.js';
 import type { DocumentsGetResponse, DocumentsKeepResponse, DocumentsListResponse } from './documents.js';
 import type { ToolDetail, ToolSummary } from './tool.js';
@@ -225,6 +233,12 @@ export interface IpcResponses {
   'thread.queue.list': QueueListResponse;
   'thread.queue.remove': QueueRemoveResponse;
   'thread.queue.sendNext': QueueSendNextResponse;
+  'worktree.get': WorktreeGetResponse;
+  'worktree.create': WorktreeCreateResponse;
+  'worktree.diff': WorktreeDiffResponse;
+  'worktree.commit': WorktreeCommitResponse;
+  'worktree.apply': WorktreeApplyResponse;
+  'worktree.discard': WorktreeDiscardResponse;
   'attach.pick': AttachPickResponse;
   'documents.list': DocumentsListResponse;
   'documents.get': DocumentsGetResponse;

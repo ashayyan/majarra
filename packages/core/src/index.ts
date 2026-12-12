@@ -786,3 +786,8 @@ export type {
   VoiceServiceOptions,
   VoiceSettingsStore,
 } from './voice/voice-service.js';
+// P7-B4: a chat's own git worktree, its diffs (whole copy and per turn), commit, apply and discard.
+export { WorktreeManager, type WorktreeManagerOptions } from './coding/worktree-manager.js';
+export { TURN_SNAPSHOT_WAIT_MS, withWorktreeTurns, type TurnSnapshots } from './coding/worktree-turns.js';
+export { parseUnifiedDiff, unquoteGitPath, type ParseLimits, type ParsedDiff } from './coding/diff-parse.js';
+export { GitUnavailableError, runGit, type GitResult, type GitRunOptions } from './coding/git.js';

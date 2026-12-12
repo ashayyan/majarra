@@ -21,6 +21,7 @@ import './styles/galaxy.css';
 import './styles/routines.css';
 import './styles/logbook.css';
 import './styles/jobs.css';
+import './styles/code.css';
 import './styles/connections.css';
 import './styles/askbar.css';
 import { App } from './App';
