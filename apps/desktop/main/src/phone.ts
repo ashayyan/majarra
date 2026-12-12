@@ -7,6 +7,7 @@ import {
   type PhoneErrorCode,
   type PhoneSettings,
 } from '@majarra/shared';
+import { phoneAnswerable, phoneBlockKey, type PhoneAnswerMessage, type PhoneAnswers } from '@majarra/core';
 import { SETTINGS_FILE_NAME, readSettingsFile, writeSettingsKey } from './locale.js';
 import { jobAlert, type JobAlert } from './job-alerts.js';
 
@@ -59,6 +60,8 @@ export interface PhonePushRequest {
   readonly title: string;
   readonly body: string;
   readonly urgent?: boolean;
+  /** P12-G3: one button that answers the job's decision with what is ready. */
+  readonly answer?: { readonly label: string; readonly token: string };
 }
 
 /** Sends one push; rejects with an error that carries a PhoneErrorCode in `code`. */
@@ -70,7 +73,22 @@ export interface PhoneDeps {
   readonly locale: () => Locale;
   /** Told the code of a push that failed. Never the topic or the words. */
   readonly onFailure?: (code: PhoneErrorCode) => void;
+  /**
+   * P12-G3: decisions answered from the phone. `answers` hands out one-use tokens for the buttons,
+   * `poll` reads the answers topic, and `answerJob` answers the job with its ready answer only if
+   * it still waits on that same block. Without them, pushes carry no button.
+   */
+  readonly answers?: PhoneAnswers;
+  readonly poll?: (target: { server: string; topic: string }, since: string | null) => Promise<{ messages: PhoneAnswerMessage[]; last: string | null }>;
+  readonly answerJob?: (jobId: string, blockKey: string) => boolean;
+  /** Counts only: never a token, a topic or a job's words. */
+  readonly log?: (entry: { readonly event: string; readonly [key: string]: unknown }) => void;
 }
+
+const ANSWER_LABEL: Readonly<Record<Locale, string>> = Object.freeze({ en: 'Go with what is ready', ar: '\u0627\u0645\u0636\u0650 \u0628\u0645\u0627 \u062c\u064f\u0647\u0651\u0632' });
+
+/** The words a job hears when its decision is answered from the phone. */
+export const PHONE_ANSWER_TEXT = 'Yes, go ahead with what you prepared. (Answered from my phone.)';
 
 const TEST_WORDS: Readonly<Record<Locale, PhonePushRequest>> = Object.freeze({
   en: { title: 'Majarra', body: 'This phone will hear when a job waits on you, finishes or stops.' },
@@ -104,6 +122,11 @@ export interface Phone {
   alert(job: JobView): void;
   /** Push a follow-up (P12-G2) if pushes are on; its title is hidden unless chosen. Never throws. */
   notice(alert: JobAlert): void;
+  /**
+   * P12-G3: read the answers topic once and answer the jobs whose buttons were pressed. Does
+   * nothing while pushes are off or no button waits. Resolves how many jobs it answered; never throws.
+   */
+  checkAnswers(): Promise<number>;
 }
 
 export function createPhone(deps: PhoneDeps): Phone {
@@ -111,6 +134,8 @@ export function createPhone(deps: PhoneDeps): Phone {
     const s = deps.settings.get();
     return { server: s.server, topic: s.topic };
   };
+  let since: string | null = null;
+  let checking = false;
   return {
     get: () => deps.settings.get(),
     set: (choice) => deps.settings.set(choice),
@@ -125,12 +150,38 @@ export function createPhone(deps: PhoneDeps): Phone {
       try {
         const settings = deps.settings.get();
         if (!settings.enabled) return;
-        const push = phoneAlert(job, deps.locale(), settings.showGoal);
-        if (!push) return;
+        const alerted = phoneAlert(job, deps.locale(), settings.showGoal);
+        if (!alerted) return;
+        let push: PhonePushRequest = alerted;
+        if (deps.answers && deps.answerJob && job.status === 'blocked' && job.block && phoneAnswerable(job.block)) {
+          const token = deps.answers.offer(job.id, phoneBlockKey(job.block));
+          push = { ...alerted, answer: { label: ANSWER_LABEL[deps.locale()] ?? ANSWER_LABEL.en, token } };
+        } else deps.answers?.drop(job.id);
         deps.send(target(), push).catch((error: unknown) => deps.onFailure?.(phoneErrorCode(error)));
       } catch {
         // A push that could not be built is not the job's problem.
       }
+    },
+    async checkAnswers() {
+      const { answers, poll, answerJob } = deps;
+      if (!answers || !poll || !answerJob || checking) return 0;
+      if (!deps.settings.get().enabled || answers.waiting === 0) return 0;
+      checking = true;
+      let answered = 0;
+      try {
+        const read = await poll(target(), since);
+        since = read.last ?? since;
+        for (const m of read.messages) {
+          const offer = answers.take(m.text);
+          if (offer && answerJob(offer.jobId, offer.blockKey)) answered += 1;
+        }
+        deps.log?.({ event: 'phone-answers', read: read.messages.length, answered });
+      } catch {
+        deps.log?.({ event: 'phone-answers-failed' });
+      } finally {
+        checking = false;
+      }
+      return answered;
     },
     notice(alert) {
       try {

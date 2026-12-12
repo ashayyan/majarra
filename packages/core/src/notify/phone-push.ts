@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { PHONE_TOPIC_PATTERN, isPhoneServer, type PhoneErrorCode } from '@majarra/shared';
+import { phoneAnswersTopic } from './phone-answers.js';
 
 /**
  * One push to the person's phone through an ntfy server (P11-B2). A single JSON POST to the
@@ -18,6 +19,11 @@ export interface PhonePush {
   readonly body: string;
   /** High buzzes even when the phone is set to quiet for ordinary pushes. */
   readonly urgent?: boolean;
+  /**
+   * P12-G3: one button that answers a job's decision: pressing it posts `token` to the person's
+   * answers topic on the same server. Nothing else is in the button.
+   */
+  readonly answer?: { readonly label: string; readonly token: string };
 }
 
 export interface PhoneTarget {
@@ -70,6 +76,18 @@ export async function sendPhonePush(target: PhoneTarget, push: PhonePush, option
         title: plain(push.title, PUSH_TITLE_MAX),
         message: plain(push.body, PUSH_BODY_MAX),
         priority: push.urgent ? 4 : 3,
+        ...(push.answer && {
+          actions: [
+            {
+              action: 'http',
+              label: plain(push.answer.label, 40),
+              url: new URL(`/${phoneAnswersTopic(target.topic)}`, root).toString(),
+              method: 'POST',
+              body: push.answer.token,
+              clear: true,
+            },
+          ],
+        }),
       }),
       redirect: 'error',
       signal: controller.signal,
