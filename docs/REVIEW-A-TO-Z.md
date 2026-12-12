@@ -39,8 +39,9 @@ it faster to finish and better than our own:
 3. **sherpa-onnx** (Apache-2.0) with Whisper models, plus **whisper.cpp** (MIT) for heavy machines, to finish voice
    input on the PC. It also runs an Arabic voice for reading answers aloud.
 4. **Electron's own `printToPDF`** for PDFs (done in PR 155). Chromium shapes Arabic and lays out right to left;
-   our hand-written Latin-only writer is now only the fallback. Same release: move to the async `safeStorage` calls, because the sync
-   ones are removed in Electron 46.
+   our hand-written Latin-only writer is now only the fallback. Same release: the async `safeStorage` calls on Windows and
+   macOS (done in PR 156), because the sync ones are removed in Electron 46. Linux stays on the sync calls for now: Electron
+   cannot tell us which async provider it picked there, and it may be a fallback with a built-in key.
 5. **croner** (MIT) for cron times and **ccusage** (MIT) with a pinned **LiteLLM price file** for cost, so the
    cost we show matches what the vendor charges.
 
@@ -210,7 +211,8 @@ review in TASKS.md; "partly" means a first slice is merged.
 - **Secrets vault.** OS-encrypted vault; secret values never reach the screen code or the model. Built (P0-B5).
   Masked secret fields for the person to type into are held for the owner's call (P12-L6). Base: Electron
   `safeStorage` async calls; **1Password SDK** (MIT) as an optional connector that fills sign-ins without the bot
-  seeing the password (P12-K6). Verdict: **ADOPT** the async calls before Electron 46.
+  seeing the password (P12-K6). Verdict: **ADOPTED** the async calls on Windows and macOS (PR 156). Linux keeps the
+  sync calls and must find a provider it can check before Electron 46.
 - **Skills.** Recorded or written skills in the shared `SKILL.md` format, checked before use, never carrying
   permissions or secrets. Built (P12-S1 to S3). Bases: the **Agent Skills** format (anthropics/skills) and
   **Superpowers** (MIT) as an importable pack for coding bots. Verdict: **ADOPT** the format (done), **ADAPT**
@@ -257,8 +259,8 @@ review in TASKS.md; "partly" means a first slice is merged.
 1. **ACP SDK** for engines (done, PR 152): less code to keep. Codex stays on its native app-server and Copilot
    stays on ACP, because codex-acp and the Copilot SDK each bring their own agent runtime.
 2. **MCP TypeScript SDK v2** under our connection store (done, PR 154): we stay on the current spec.
-3. **printToPDF** for PDF (done, PR 155) and the **async safeStorage** calls: small changes, fix Arabic PDFs and
-   the Electron 46 break.
+3. **printToPDF** for PDF (done, PR 155) and the **async safeStorage** calls (done on Windows and macOS, PR 156):
+   small changes, fix Arabic PDFs and the Electron 46 break.
 4. **sherpa-onnx** to finish voice input (P12-B3), already chosen in the spike.
 5. **croner**, **ccusage readers** and a pinned **price file** for routines and exact cost.
 
