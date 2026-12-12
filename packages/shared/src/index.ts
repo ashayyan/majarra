@@ -549,6 +549,16 @@ export {
   type PhoneTestResponse,
 } from './phone.js';
 export {
+  SLACK_ERROR_CODES,
+  SLACK_FAILURES,
+  SLACK_OWNER_PATTERN,
+  SLACK_STATES,
+  slackRequestSchemas,
+  slackResponseSchemas,
+  slackViewSchema,
+} from './slack.js';
+export type { SlackChannel, SlackErrorCode, SlackStateView, SlackView } from './slack.js';
+export {
   BROWSER_CONTROLS,
   BROWSER_PLACE_MAX,
   BROWSER_STEP_MAX,
@@ -731,3 +741,35 @@ export {
   attachRefusalSchema,
 } from './attachments.js';
 export type { AttachedFile, AttachmentChannel, AttachPickResponse, AttachRefusal } from './attachments.js';
+export {
+  MEETING_ITEMS_MAX,
+  MEETING_ITEM_TEXT_MAX,
+  MEETING_LOOK_MAX,
+  MEETING_OWNER_MAX,
+  MEETING_SERIES_MAX,
+  MEETING_SUMMARY_MAX,
+  MEETING_TITLE_MAX,
+  MEETINGS_PER_SERIES_MAX,
+  meetingActionInputSchema,
+  meetingDecisionInputSchema,
+  meetingActionViewSchema,
+  meetingDecisionViewSchema,
+  meetingListedSchema,
+  meetingRecordSchema,
+  meetingRequestSchemas,
+  meetingResponseSchemas,
+  meetingSeriesKey,
+  meetingSeriesViewSchema,
+} from './meetings.js';
+export type {
+  MeetingActionView,
+  MeetingChannel,
+  MeetingDecisionView,
+  MeetingListedView,
+  MeetingRecord,
+  MeetingSeriesState,
+  MeetingSeriesView,
+  MeetingsGetResponse,
+  MeetingsSeriesResponse,
+  MeetingsSummaryResponse,
+} from './meetings.js';

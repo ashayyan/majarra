@@ -54,10 +54,14 @@ import {
   type CatalogueEntryView,
   type CatalogueStatusView,
   type PhoneSettingsView,
+  type SlackView,
+  type MeetingActionView,
+  type MeetingDecisionView,
   CATALOGUE_PAGE_MAX,
   CATALOGUE_QUERY_MAX,
   PHONE_SERVER_DEFAULT,
   PHONE_SERVER_MAX,
+  SLACK_OWNER_PATTERN,
   BROWSER_PLACE_MAX,
   type BrowserView,
   type JobView,
@@ -393,6 +397,17 @@ export const SAMPLE_CATALOGUE: readonly CatalogueEntryView[] = Object.freeze([
   { id: 'io.github.someone/recipes', title: 'Recipes', description: 'Find recipes by what is in your kitchen.', url: 'https://recipes.example.com/mcp', tier: 'community', category: 'other', websiteUrl: null, ownDomain: false },
 ] satisfies CatalogueEntryView[]);
 
+/** One recorded meeting for the mock (P12-J3/J4). */
+export interface MockMeeting {
+  id: string;
+  series: string;
+  title: string;
+  heldOn: string;
+  summary: string;
+  decisions: MeetingDecisionView[];
+  actions: MeetingActionView[];
+}
+
 export interface MockBridgeOptions {
   /** P12-D3: what job.siteWarnings answers, as main would after its checks. Default none. */
   siteWarnings?: unknown[];
@@ -428,6 +443,11 @@ export interface MockBridgeOptions {
   phone?: PhoneSettingsView;
   /** When set, phone.test answers this code. */
   phoneTestError?: string;
+  /** Slack settings to start from (P12-I1), and what the mock's clipboard holds for slack.pasteToken. */
+  slack?: SlackView;
+  slackClipboard?: string;
+  /** Meetings the bots recorded (P12-J3/J4). The decisions listed are the ones in force. Default none. */
+  meetings?: readonly MockMeeting[];
   /** Majarra's own browser as the mock starts it (P11-B9). Default: closed. */
   browser?: BrowserView;
   /** Control of the PC (P11-B10): apps per bot id, bots holding control, driver ready. Default none, none, not ready. */
@@ -728,6 +748,10 @@ export interface MockBridge extends MajarraBridge {
   /** The phone settings as the mock holds them, and how many test pushes it answered (P11-B2). */
   phoneSettings(): PhoneSettingsView;
   phoneTests(): number;
+  /** Slack as the mock holds it (P12-I1). */
+  slackView(): SlackView;
+  /** The meetings the mock still keeps (P12-J3/J4). */
+  meetingsKept(): MockMeeting[];
   /** The browser as the mock holds it, and the last place the renderer gave the view (P11-B9). */
   browserState(): BrowserView;
   browserPlace(): { visible: boolean; x: number; y: number; width: number; height: number } | null;
@@ -1314,6 +1338,13 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   // Phone pushes (P11-B2): main makes the topic; the mock counts a new one with a number.
   let phone: PhoneSettingsView = { ...(options.phone ?? { enabled: false, server: PHONE_SERVER_DEFAULT, topic: 'majarra-MockTopicForThePreview00', showGoal: false }) };
   let phoneTests = 0;
+  let slack: SlackView = {
+    ...(options.slack ?? { enabled: false, ownerId: '', botId: null, appToken: false, botToken: false, state: 'off', failure: null }),
+  };
+  let slackClipboard = options.slackClipboard ?? '';
+  let meetings: MockMeeting[] = [...(options.meetings ?? [])];
+  const seriesKey = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase();
+  const inSeries = (s: string) => meetings.filter((m) => seriesKey(m.series) === seriesKey(s)).sort((a, b) => b.heldOn.localeCompare(a.heldOn));
   const closedBrowser: BrowserView = { open: false, url: '', control: 'stopped', step: null };
   let browserState: BrowserView = { ...(options.browser ?? closedBrowser) };
   let browserPlace: { visible: boolean; x: number; y: number; width: number; height: number } | null = null;
@@ -2504,6 +2535,86 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         phoneTests += 1;
         if (options.phoneTestError) return { ok: false, error: { code: options.phoneTestError, message: 'Push failed' } };
         return { ok: true, data: { sent: true } };
+      case 'slack.get':
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        return { ok: true, data: { ...slack } };
+      case 'slack.set': {
+        if (!hasKeys(payload, ['enabled', 'ownerId', 'botId'])) return badSecret(channel);
+        const p = payload as Record<string, unknown>;
+        if (typeof p.enabled !== 'boolean' || typeof p.ownerId !== 'string' || !SLACK_OWNER_PATTERN.test(p.ownerId)) return badSecret(channel);
+        if (p.botId !== null && typeof p.botId !== 'string') return badSecret(channel);
+        if (p.enabled && p.ownerId === '') return { ok: false, error: { code: 'SLACK_NEEDS_OWNER', message: 'Add your Slack member ID first' } };
+        if (p.enabled && !(slack.appToken && slack.botToken)) {
+          return { ok: false, error: { code: 'SLACK_NEEDS_TOKENS', message: 'Paste both Slack tokens first' } };
+        }
+        slack = { ...slack, enabled: p.enabled, ownerId: p.ownerId, botId: p.botId, state: p.enabled ? 'on' : 'off', failure: null };
+        return { ok: true, data: { ...slack } };
+      }
+      case 'slack.pasteToken': {
+        if (!hasKeys(payload, ['kind'])) return badSecret(channel);
+        const kind = (payload as Record<string, unknown>).kind;
+        if (kind !== 'app' && kind !== 'bot') return badSecret(channel);
+        const text = slackClipboard.trim();
+        if (text === '') return { ok: false, error: { code: 'SLACK_CLIPBOARD_EMPTY', message: 'Nothing is copied' } };
+        if (!text.startsWith(kind === 'app' ? 'xapp-' : 'xoxb-')) {
+          return { ok: false, error: { code: 'SLACK_TOKEN_SHAPE', message: 'What is copied is not that Slack token' } };
+        }
+        slackClipboard = '';
+        slack = kind === 'app' ? { ...slack, appToken: true } : { ...slack, botToken: true };
+        return { ok: true, data: { ...slack } };
+      }
+      case 'slack.forget':
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        slack = { ...slack, enabled: false, appToken: false, botToken: false, state: 'off', failure: null };
+        return { ok: true, data: { ...slack } };
+      case 'meetings.series': {
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        const keys = [...new Set(meetings.map((m) => seriesKey(m.series)))];
+        const series = keys
+          .map((k) => {
+            const all = inSeries(k);
+            const newest = all[0];
+            return newest ? { series: newest.series, meetings: all.length, lastHeld: newest.heldOn } : null;
+          })
+          .filter((s) => s !== null)
+          .sort((a, b) => b.lastHeld.localeCompare(a.lastHeld));
+        return { ok: true, data: { series } };
+      }
+      case 'meetings.get': {
+        const p = payload as { series?: unknown };
+        if (!hasKeys(payload, ['series']) || typeof p.series !== 'string' || p.series.trim() === '') return badSecret(channel);
+        const all = inSeries(p.series);
+        const oldestFirst = [...all].reverse();
+        return {
+          ok: true,
+          data: {
+            series: all[0]?.series ?? p.series,
+            decisions: oldestFirst.flatMap((m) => m.decisions),
+            openActions: oldestFirst.flatMap((m) => m.actions),
+            meetings: all.map((m) => ({ id: m.id, title: m.title, heldOn: m.heldOn, decisions: m.decisions.length, actions: m.actions.length })),
+          },
+        };
+      }
+      case 'meetings.summary':
+      case 'meetings.forget': {
+        const p = payload as { id?: unknown };
+        if (!hasKeys(payload, ['id']) || typeof p.id !== 'string') return badSecret(channel);
+        const found = meetings.find((m) => m.id === p.id);
+        if (!found) return notFound;
+        if (channel === 'meetings.forget') {
+          meetings = meetings.filter((m) => m.id !== found.id);
+          return { ok: true, data: { forgotten: true } };
+        }
+        return { ok: true, data: { id: found.id, series: found.series, title: found.title, heldOn: found.heldOn, summary: found.summary } };
+      }
+      case 'meetings.forgetSeries': {
+        const p = payload as { series?: unknown };
+        if (!hasKeys(payload, ['series']) || typeof p.series !== 'string' || p.series.trim() === '') return badSecret(channel);
+        const before = meetings.length;
+        const key = seriesKey(p.series);
+        meetings = meetings.filter((m) => seriesKey(m.series) !== key);
+        return { ok: true, data: { forgotten: before - meetings.length } };
+      }
       case 'browser.get':
         if (!hasKeys(payload, [])) return badSecret(channel);
         return { ok: true, data: { ...browserState } };
@@ -2959,6 +3070,8 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     catalogueRefreshes: () => catalogueRefreshes,
     phoneSettings: () => ({ ...phone }),
     phoneTests: () => phoneTests,
+    slackView: () => ({ ...slack }),
+    meetingsKept: () => [...meetings],
     browserState: () => ({ ...browserState }),
     browserPlace: () => (browserPlace === null ? null : { ...browserPlace }),
     jobListenerCount: () => jobListeners.size,

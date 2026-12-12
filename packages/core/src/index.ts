@@ -695,6 +695,9 @@ export { documentHolds, INSPECT_OPEN_MAX, inspectDocument } from './documents/in
 export type { DocumentCheck } from './documents/inspect.js';
 export { DOCUMENT_TOOL_PREFIX, DocumentNotFoundError, DocumentTools, withDocumentTools } from './documents/document-tools.js';
 export type { DocumentToolsOptions } from './documents/document-tools.js';
+export { MEETING_SERIES_LIST_MAX, MeetingStore } from './meetings/meeting-store.js';
+export type { MeetingListed, MeetingRecordRefusal, MeetingRecorded } from './meetings/meeting-store.js';
+export { MEETING_TOOL_PREFIX, MeetingTools, meetingStateText, withMeetingTools } from './meetings/meeting-tools.js';
 export {
   ATTACH_KEEP_MAX,
   ATTACH_KEEP_MS,
@@ -706,3 +709,25 @@ export {
 export { draftSkillFromInstructions, SKILL_INSTRUCTIONS_MAX, skillNameFrom } from './skills/skill-draft.js';
 export type { SkillDraft } from './skills/skill-draft.js';
 export { routineSkillName, routineSkillText } from './skills/routine-skill.js';
+export {
+  isSlackSocketUrl,
+  readOwnerAsk,
+  SLACK_ANSWER_MAX,
+  SLACK_APP_TOKEN_PATTERN,
+  SLACK_ASK_MAX,
+  SLACK_BOT_TOKEN_PATTERN,
+  SLACK_RECONNECT_SECONDS,
+  SLACK_THREADS_MAX,
+  SLACK_USER_ID_PATTERN,
+  SLACK_WORDS,
+  slackAnswerText,
+  SlackBridge,
+} from './slack/slack-bridge.js';
+export type {
+  SlackBridgeOptions,
+  SlackChat,
+  SlackFailure,
+  SlackFetch,
+  SlackSocket,
+  SlackState,
+} from './slack/slack-bridge.js';

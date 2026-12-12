@@ -55,6 +55,7 @@ import {
   AttachmentNotFoundError,
   DocumentNotFoundError,
   type DocumentTools,
+  type MeetingStore,
   type UntrustedContext,
   draftSkillFromRecording,
 } from '@majarra/core';
@@ -135,6 +136,7 @@ import type { AutoReviewSettings, YesRulesSettings } from './yes-rules.js';
 import type { BotToBotSettings } from './bot-to-bot.js';
 import type { NotificationSettingsStore } from './notification-settings.js';
 import type { BotSessions } from './bot-sessions.js';
+import type { SlackForIpc } from './slack.js';
 
 export {
   BotRuleError,
@@ -308,6 +310,10 @@ export interface HandlerContext {
   catalogue?: CatalogueForIpc;
   /** Job news on the phone (P11-B2). Without it, phone.* answer NOT_IMPLEMENTED. */
   phone?: PhoneForIpc;
+  /** Bots in Slack (P12-I1). Without it, slack.* answer NOT_IMPLEMENTED. */
+  slack?: SlackForIpc;
+  /** Meetings the bots recorded (P12-J3/J4), read and forgotten by the person. Without it, meetings.* answer NOT_IMPLEMENTED. */
+  meetings?: MeetingsForIpc;
   /** Majarra's own browser (P11-B9). Without it, browser.* answer NOT_IMPLEMENTED. */
   browser?: BrowserForIpc;
   /** Control of the PC (P11-B10). Without it, pc.* answer NOT_IMPLEMENTED. */
@@ -1264,6 +1270,70 @@ function phoneHandlers(
   };
 }
 
+/** Bots in Slack (P12-I1): main's Slack fits it. No answer ever carries a token. */
+function slackHandlers(
+  slack: SlackForIpc | undefined,
+  notYet: (channel: string) => () => Promise<never>,
+): Pick<IpcHandlers, 'slack.get' | 'slack.set' | 'slack.pasteToken' | 'slack.forget'> {
+  if (!slack) {
+    return {
+      'slack.get': notYet('slack.get'),
+      'slack.set': notYet('slack.set'),
+      'slack.pasteToken': notYet('slack.pasteToken'),
+      'slack.forget': notYet('slack.forget'),
+    };
+  }
+  return {
+    'slack.get': async () => slack.get(),
+    'slack.set': async ({ enabled, ownerId, botId }) => slack.set({ enabled, ownerId, botId }),
+    'slack.pasteToken': async ({ kind }) => slack.pasteToken(kind),
+    'slack.forget': async () => slack.forget(),
+  };
+}
+
+/** Core MeetingStore fits it. */
+export type MeetingsForIpc = Pick<MeetingStore, 'series' | 'state' | 'meetings' | 'summary' | 'forgetMeeting' | 'forgetSeries'>;
+
+type MeetingHandlerChannel = 'meetings.series' | 'meetings.get' | 'meetings.summary' | 'meetings.forget' | 'meetings.forgetSeries';
+
+/** Meetings the bots recorded (P12-J3/J4). An unknown series reads as empty; an unknown meeting is NOT_FOUND. */
+function meetingHandlers(
+  meetings: MeetingsForIpc | undefined,
+  notYet: (channel: string) => () => Promise<never>,
+): Pick<IpcHandlers, MeetingHandlerChannel> {
+  if (!meetings) {
+    return {
+      'meetings.series': notYet('meetings.series'),
+      'meetings.get': notYet('meetings.get'),
+      'meetings.summary': notYet('meetings.summary'),
+      'meetings.forget': notYet('meetings.forget'),
+      'meetings.forgetSeries': notYet('meetings.forgetSeries'),
+    };
+  }
+  return {
+    'meetings.series': async () => ({ series: meetings.series() }),
+    'meetings.get': async ({ series }) => {
+      const state = meetings.state(series);
+      return {
+        series: state?.series ?? series,
+        decisions: [...(state?.decisions ?? [])],
+        openActions: [...(state?.openActions ?? [])],
+        meetings: meetings.meetings(series),
+      };
+    },
+    'meetings.summary': async ({ id }) => {
+      const found = meetings.summary(id);
+      if (found === null) throw new NotFoundError();
+      return { id, ...found };
+    },
+    'meetings.forget': async ({ id }) => {
+      if (!meetings.forgetMeeting(id)) throw new NotFoundError();
+      return { forgotten: true as const };
+    },
+    'meetings.forgetSeries': async ({ series }) => ({ forgotten: meetings.forgetSeries(series) }),
+  };
+}
+
 /** The ask bar's hotkey and the bar's own close and submit (P12-B1); main's AskBar fits it. */
 export interface AskBarForIpc {
   state(): AskBarState;
@@ -1740,6 +1810,8 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   const connection = connectionHandlers(ctx.connections, ctx.audit, notYet);
   const catalogue = catalogueHandlers(ctx.catalogue, notYet);
   const phone = phoneHandlers(ctx.phone, notYet);
+  const slack = slackHandlers(ctx.slack, notYet);
+  const meetingsIpc = meetingHandlers(ctx.meetings, notYet);
   const browser = browserHandlers(ctx.browser, notYet);
   const pcControl = pcHandlers(ctx.pc, ctx.audit, notYet);
   const askBar = askBarHandlers(ctx.askBar, notYet, ctx.attachments);
@@ -1772,6 +1844,8 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       ...connection,
       ...catalogue,
       ...phone,
+      ...slack,
+      ...meetingsIpc,
       ...browser,
       ...pcControl,
       ...askBar,
@@ -1895,6 +1969,8 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     ...connection,
     ...catalogue,
     ...phone,
+    ...slack,
+    ...meetingsIpc,
     ...browser,
     ...pcControl,
     ...askBar,

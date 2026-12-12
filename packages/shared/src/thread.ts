@@ -20,6 +20,8 @@ import type { ConnectionListResponse, ConnectionRevokeAllResponse, ConnectionRev
 import type { CatalogueRefreshResponse, CatalogueSearchResponse } from './catalogue.js';
 import type { AskBarItem, AskBarState } from './ask-bar.js';
 import type { PhoneSettings, PhoneTestResponse } from './phone.js';
+import type { SlackView } from './slack.js';
+import type { MeetingsGetResponse, MeetingsSeriesResponse, MeetingsSummaryResponse } from './meetings.js';
 import type { BrowserPlaceResponse, BrowserState } from './browser.js';
 import type { BotPcAppsView, PcState } from './pc.js';
 import type { DeepLink } from './deep-link.js';
@@ -243,6 +245,15 @@ export interface IpcResponses {
   'phone.get': PhoneSettings;
   'phone.set': PhoneSettings;
   'phone.test': PhoneTestResponse;
+  'slack.get': SlackView;
+  'slack.set': SlackView;
+  'slack.pasteToken': SlackView;
+  'slack.forget': SlackView;
+  'meetings.series': MeetingsSeriesResponse;
+  'meetings.get': MeetingsGetResponse;
+  'meetings.summary': MeetingsSummaryResponse;
+  'meetings.forget': { forgotten: true };
+  'meetings.forgetSeries': { forgotten: number };
   'browser.get': BrowserState;
   'browser.takeControl': BrowserState;
   'browser.handBack': BrowserState;

@@ -121,6 +121,15 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'phone.get',
   'phone.set',
   'phone.test',
+  'slack.get',
+  'slack.set',
+  'slack.pasteToken',
+  'slack.forget',
+  'meetings.series',
+  'meetings.get',
+  'meetings.summary',
+  'meetings.forget',
+  'meetings.forgetSeries',
   'browser.get',
   'browser.takeControl',
   'browser.handBack',
@@ -511,6 +520,24 @@ export interface BridgeRequests {
   'phone.set': { enabled: boolean; server: string; showGoal: boolean; newTopic?: boolean };
   /** Send one test push now. Resolves { sent: true }; PHONE_UNREACHABLE / PHONE_REFUSED / PHONE_TIMEOUT. */
   'phone.test': Record<string, never>;
+  /** Bots in Slack (P12-I1). Resolves SlackView; no answer ever carries a token. */
+  'slack.get': Record<string, never>;
+  /** Save the choices. Turning on needs an owner and both tokens: SLACK_NEEDS_OWNER / SLACK_NEEDS_TOKENS. */
+  'slack.set': { enabled: boolean; ownerId: string; botId: string | null };
+  /** Main reads the clipboard once and keeps the token if it fits; SLACK_CLIPBOARD_EMPTY / SLACK_TOKEN_SHAPE. */
+  'slack.pasteToken': { kind: 'app' | 'bot' };
+  /** Turn off and delete both tokens. Resolves SlackView. */
+  'slack.forget': Record<string, never>;
+  /** Meeting series the bots recorded (P12-J3/J4). Resolves { series: MeetingSeriesView[] }. */
+  'meetings.series': Record<string, never>;
+  /** One series: decisions in force, open actions and its meetings. Resolves MeetingsView. */
+  'meetings.get': { series: string };
+  /** One meeting's summary. Resolves MeetingSummaryView; NOT_FOUND once forgotten. */
+  'meetings.summary': { id: string };
+  /** Forget one meeting with its decisions and actions. Resolves { forgotten: true }; NOT_FOUND. */
+  'meetings.forget': { id: string };
+  /** Forget a whole series. Resolves { forgotten: number }. */
+  'meetings.forgetSeries': { series: string };
   /** Majarra's own browser (P11-B9). Resolves BrowserView. */
   'browser.get': Record<string, never>;
   /** The person takes control; the bots wait. Resolves BrowserView. */
@@ -625,6 +652,74 @@ export interface PhoneSettingsView {
   /** The ntfy topic the phone subscribes to. Anyone who has it can read the pushes. */
   topic: string;
   showGoal: boolean;
+}
+
+/** Mirrors packages/shared/src/slack.ts (P12-I1). */
+export const SLACK_OWNER_PATTERN = /^([UW][A-Z0-9]{2,20})?$/;
+export const SLACK_STATES = Object.freeze(['off', 'connecting', 'on', 'failed'] as const);
+export const SLACK_FAILURES = Object.freeze(['SLACK_AUTH', 'SLACK_NO_TOKENS', 'SLACK_NOT_SOCKET_MODE'] as const);
+
+export interface SlackView {
+  enabled: boolean;
+  /** The Slack member ID whose direct messages count as asks; empty when not set. */
+  ownerId: string;
+  botId: string | null;
+  /** Whether each token is in the vault. Never the token. */
+  appToken: boolean;
+  botToken: boolean;
+  state: (typeof SLACK_STATES)[number];
+  failure: (typeof SLACK_FAILURES)[number] | null;
+}
+
+/** Mirrors packages/shared/src/meetings.ts (P12-J3/J4). Words came from meeting notes: shown as text only. */
+export const MEETING_SERIES_MAX = 120;
+export const MEETING_TITLE_MAX = 200;
+export const MEETING_SUMMARY_MAX = 4000;
+export const MEETING_ITEM_TEXT_MAX = 500;
+export const MEETING_OWNER_MAX = 120;
+
+export interface MeetingSeriesView {
+  series: string;
+  meetings: number;
+  lastHeld: string;
+}
+
+export interface MeetingDecisionView {
+  id: string;
+  text: string;
+  decidedOn: string;
+  replaced?: string;
+}
+
+export interface MeetingActionView {
+  id: string;
+  text: string;
+  owner?: string;
+  due?: string;
+  setOn: string;
+}
+
+export interface MeetingListedView {
+  id: string;
+  title: string;
+  heldOn: string;
+  decisions: number;
+  actions: number;
+}
+
+export interface MeetingsView {
+  series: string;
+  decisions: MeetingDecisionView[];
+  openActions: MeetingActionView[];
+  meetings: MeetingListedView[];
+}
+
+export interface MeetingSummaryView {
+  id: string;
+  series: string;
+  title: string;
+  heldOn: string;
+  summary: string;
 }
 
 /** Mirrors packages/shared/src/catalogue.ts (P11-B3). */
