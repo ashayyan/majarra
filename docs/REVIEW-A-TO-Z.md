@@ -236,10 +236,11 @@ review in TASKS.md; "partly" means a first slice is merged.
 
 ### V
 - **Voice.** Hold-to-talk in the bar and composer, transcript shown before sending, audio never leaves the PC; a
-  local voice call later. In progress (P12-B3 spike done, P12-I4 spike done). Bases: **sherpa-onnx** (Apache-2.0)
-  with Whisper models; **whisper.cpp** (MIT, Vulkan and AMD builds); Piper's Arabic voice through sherpa-onnx (the
-  Piper engine itself is now GPL). Verdict: **ADOPT sherpa-onnx**, model downloaded only on the person's yes with a
-  pinned hash, as the spike already decided.
+  local voice call later. Built on **sherpa-onnx** (Apache-2.0) with Whisper turbo as the default, Cohere
+  Transcribe for the best Arabic and Whisper small for slow PCs (P12-B3; the comparison is in
+  docs/trials/T12-voice.md). The mic stays hidden until the model files' hashes are pinned, because this build's
+  network cannot reach Hugging Face. **whisper.cpp** (MIT, Vulkan) stays the later GPU path; Piper's Arabic voice
+  through sherpa-onnx for reading answers aloud (the Piper engine itself is now GPL).
 
 ### W
 - **Wait on mail and queues.** A job step can wait for a mail to arrive or a local queue item. Built (P12-D1).
@@ -265,7 +266,7 @@ review in TASKS.md; "partly" means a first slice is merged.
 2. **MCP TypeScript SDK v2** under our connection store (done, PR 154): we stay on the current spec.
 3. **printToPDF** for PDF (done, PR 155) and the **async safeStorage** calls (done on Windows and macOS, PR 156):
    small changes, fix Arabic PDFs and the Electron 46 break.
-4. **sherpa-onnx** to finish voice input (P12-B3), already chosen in the spike.
+4. **sherpa-onnx** for voice input (built, P12-B3). The model hashes still have to be pinned before the mic shows.
 5. **croner** and a pinned **price file** for routines and list prices (done, PR 158). ccusage's readers are
    skipped (they would read the vendors' log folders).
 

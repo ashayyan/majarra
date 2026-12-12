@@ -16,10 +16,13 @@ import {
   WebContentsView,
   type IpcMainInvokeEvent,
 } from 'electron';
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import { readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import {
+  VoiceModelStore,
+  VoiceService,
+  type TranscriberFactory,
   AuditLog,
   fitUntrustedContext,
   BackgroundQueue,
@@ -145,6 +148,16 @@ import { openOnboardingSettings } from './onboarding.js';
 import { openAutoReviewSettings, openYesRulesSettings } from './yes-rules.js';
 import { openAllowRules } from './allow-rules.js';
 import { openBotToBotSettings } from './bot-to-bot.js';
+import {
+  loadSherpa,
+  micPermissionCheck,
+  micPermissionRequest,
+  openVoiceSettings,
+  sherpaBase,
+  sherpaTranscriber,
+  type MicRule,
+  type SherpaModule,
+} from './voice.js';
 import { openLearnedSites } from './site-blocks.js';
 import { startupStrings } from './startup-strings.js';
 import { createSafeStorageCipher } from './safe-storage-cipher.js';
@@ -178,9 +191,11 @@ function serveRenderer(root: string, log: Logger, locale: LocaleSettings): void 
   protocol.handle(APP_SCHEME, (request) => rendererResponse(root, request.url, { log, locale: () => uiLocale(locale) }));
 }
 
-function lockDownSessions(network: NetworkSettings, log: Logger): void {
-  session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
-  session.defaultSession.setPermissionCheckHandler(() => false);
+function lockDownSessions(network: NetworkSettings, log: Logger, mic: MicRule): void {
+  // Every permission is refused, except the microphone alone for Majarra's own two windows while
+  // voice input is on and a speech model is ready (P12-B3).
+  session.defaultSession.setPermissionRequestHandler(micPermissionRequest(mic));
+  session.defaultSession.setPermissionCheckHandler(micPermissionCheck(mic));
 
   // Majarra's own browser (P11-B9): the bots' partition gets its own, stricter rules.
   const botSession = session.fromPartition(BOT_PARTITION);
@@ -222,6 +237,23 @@ function uiLocale(locale: LocaleSettings): 'ar' | 'en' {
 
 /** Majarra's own window. The ask bar (P12-B1) is a second window, so code that means this one asks for it by name. */
 let mainWindow: BrowserWindow | null = null;
+/** The ask bar's window, once made: with the main window, the only ones voice input may use. */
+const askBarWindows = new WeakSet<BrowserWindow>();
+
+/**
+ * P12-B3: the speech engine, loaded the first time someone speaks. Available only where its
+ * folder is shipped for this PC; otherwise voice shows as not available and the mic stays hidden.
+ */
+function speechEngine(log: Logger): TranscriberFactory | null {
+  const base = sherpaBase(app.isPackaged, process.resourcesPath, app.getAppPath());
+  if (!existsSync(path.join(path.dirname(base), 'node_modules', 'sherpa-onnx-node'))) return null;
+  let sherpa: SherpaModule | null = null;
+  return async (model, paths, language) => {
+    sherpa ??= loadSherpa(base, log);
+    if (sherpa === null) throw new Error('engine');
+    return sherpaTranscriber(sherpa)(model, paths, language);
+  };
+}
 
 function getMainWindow(): BrowserWindow | null {
   return mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
@@ -340,7 +372,24 @@ if (!app.requestSingleInstanceLock()) {
     // dialogs and the load error page use it too (P1.5-F3 follow-up).
     const locale = openLocaleSettings(app.getPath('userData'), () => app.getPreferredSystemLanguages());
     const network = loadNetworkSettings(app.getPath('userData'), (reason) => log({ event: 'network-rules-skipped', reason }));
-    lockDownSessions(network, log);
+    // P12-B3: voice input. Off until turned on; models are downloaded only on the person's yes and
+    // checked against pinned hashes. Speech is turned into text on this PC and never sent anywhere.
+    const voice = new VoiceService({
+      settings: openVoiceSettings(app.getPath('userData'), () => uiLocale(locale)),
+      store: new VoiceModelStore({ root: path.join(app.getPath('userData'), 'voice-models'), fetch: globalThis.fetch }),
+      engine: speechEngine(log),
+      log,
+    });
+    void voice.status().catch(() => undefined);
+    lockDownSessions(network, log, {
+      ownWindow: (contents) => {
+        const win = contents === null ? null : BrowserWindow.getAllWindows().find((w) => w.webContents === contents);
+        return win !== undefined && win !== null && (win === mainWindow || askBarWindows.has(win));
+      },
+      ready: () => voice.micAllowed(),
+      readyNow: () => voice.readyNow(),
+      isOwnPage: isAllowedNavigation,
+    });
     serveRenderer(root, log, locale);
     let store: AppStore;
     try {
@@ -856,6 +905,7 @@ if (!app.requestSingleInstanceLock()) {
         // P12-O3b: the file dialog over the bar takes the focus without hiding the bar.
         bar.on('blur', () => askBar.blur());
         askBarWindow = bar;
+        askBarWindows.add(bar);
         bar.loadURL(`${APP_ORIGIN}/index.html#ask-bar`).catch(() => log({ event: 'ask-bar-load-failed' }));
         return {
           isDestroyed: () => bar.isDestroyed(),
@@ -973,6 +1023,7 @@ if (!app.requestSingleInstanceLock()) {
     // deferring quit from will-quit made shutdown hang in the CI e2e run.
     app.on('will-quit', () => {
       unregisterKillSwitch();
+      voice.close();
       askBar.dispose();
       slack.dispose();
       scheduler.stop();
@@ -1005,6 +1056,7 @@ if (!app.requestSingleInstanceLock()) {
           allowRules,
           botToBot,
           notifications,
+          voice,
           botSessions: createBotSessions(session.fromPartition(BOT_PARTITION)),
           pipelines,
           // P12-O3b: what the bots delivered, for the person to review, edit, keep or discard.

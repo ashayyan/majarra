@@ -58,6 +58,8 @@ import {
   type MeetingStore,
   type UntrustedContext,
   draftSkillFromRecording,
+  VoiceError,
+  type VoiceService,
 } from '@majarra/core';
 import {
   type SkillSummary,
@@ -112,6 +114,7 @@ import {
   OFFERS_OPEN_MAX,
   type BriefView,
   type AttachPickResponse,
+  type IpcRequest,
 } from '@majarra/shared';
 import {
   BotRuleError,
@@ -127,6 +130,7 @@ import {
   RoomRuleError,
   RoutineRuleError,
   SecretUnavailableError,
+  VoiceRuleError,
   type IpcHandlers,
 } from './ipc-router.js';
 import type { LocaleSettings } from './locale.js';
@@ -202,6 +206,11 @@ export interface HandlerContext {
   allowRules?: AllowRuleStore;
   /** Bots bringing each other in (P12-H5). Without it, settings.*BotToBot answer NOT_IMPLEMENTED. */
   botToBot?: BotToBotSettings;
+  /**
+   * P12-B3: voice input on the PC (setting, model downloads, speech to text). Without it, voice.*
+   * answer NOT_IMPLEMENTED and the mic stays hidden.
+   */
+  voice?: VoiceService;
   /** P12-F3: notification preferences. Without it, settings.*Notifications answer NOT_IMPLEMENTED. */
   notifications?: Pick<NotificationSettingsStore, 'get' | 'set'>;
   /** Sign-ins the bots' browser keeps (P12-M1). Without it, botSessions.* answer NOT_IMPLEMENTED. */
@@ -1653,6 +1662,31 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   const setBotToBot: IpcHandlers['settings.setBotToBot'] = botToBotSettings
     ? async ({ on }) => botToBotSettings.set({ on })
     : notYet('settings.setBotToBot');
+  const voice = ctx.voice;
+  // VoiceError carries a code only; the router turns it into the answer the renderer reads.
+  const voiceCall =
+    <A, R>(run: (service: VoiceService, payload: A) => Promise<R>) =>
+    async (payload: A): Promise<R> => {
+      if (!voice) throw new NotImplementedError('voice');
+      try {
+        return await run(voice, payload);
+      } catch (error) {
+        if (error instanceof VoiceError) throw new VoiceRuleError(error.code);
+        throw error;
+      }
+    };
+  const voiceStatus: IpcHandlers['voice.status'] = voiceCall((s) => s.status());
+  const voiceSet: IpcHandlers['voice.set'] = voiceCall((s, setting: IpcRequest<'voice.set'>) => s.set(setting));
+  const voiceDownload: IpcHandlers['voice.download'] = voiceCall((s, { model }: IpcRequest<'voice.download'>) =>
+    s.startDownload(model),
+  );
+  const voiceCancelDownload: IpcHandlers['voice.cancelDownload'] = voiceCall((s) => s.cancelDownload());
+  const voiceRemove: IpcHandlers['voice.remove'] = voiceCall((s, { model }: IpcRequest<'voice.remove'>) => s.remove(model));
+  // The text goes back to the window that asked, which puts it in its own text box. It is never
+  // sent from here, and the samples are dropped once the call returns.
+  const voiceTranscribe: IpcHandlers['voice.transcribe'] = voiceCall((s, { pcm }: IpcRequest<'voice.transcribe'>) =>
+    s.transcribe(pcm),
+  );
   const notificationSettings = ctx.notifications;
   const getNotifications: IpcHandlers['settings.getNotifications'] = notificationSettings
     ? async () => notificationSettings.get()
@@ -1878,6 +1912,12 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       'settings.setOnboarding': setOnboarding,
       'settings.getBotToBot': getBotToBot,
       'settings.setBotToBot': setBotToBot,
+      'voice.status': voiceStatus,
+      'voice.set': voiceSet,
+      'voice.download': voiceDownload,
+      'voice.cancelDownload': voiceCancelDownload,
+      'voice.remove': voiceRemove,
+      'voice.transcribe': voiceTranscribe,
       'settings.getNotifications': getNotifications,
       'settings.setNotifications': setNotifications,
       'botSessions.list': listBotSessions,
@@ -2003,6 +2043,12 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     'settings.setOnboarding': setOnboarding,
     'settings.getBotToBot': getBotToBot,
     'settings.setBotToBot': setBotToBot,
+    'voice.status': voiceStatus,
+    'voice.set': voiceSet,
+    'voice.download': voiceDownload,
+    'voice.cancelDownload': voiceCancelDownload,
+    'voice.remove': voiceRemove,
+    'voice.transcribe': voiceTranscribe,
     'settings.getNotifications': getNotifications,
     'settings.setNotifications': setNotifications,
     'botSessions.list': listBotSessions,

@@ -738,3 +738,15 @@ export type {
   SlackSocket,
   SlackState,
 } from './slack/slack-bridge.js';
+export { downloadBytes, findVoiceModel, isPinned, isVoiceDownloadHost, VOICE_MODELS } from './voice/models.js';
+export type { VoiceFileRole, VoiceModel, VoiceModelFile, VoiceModelKind } from './voice/models.js';
+export { VoiceDownloadFailed, VoiceModelStore } from './voice/model-store.js';
+export type { DownloadProgress, VoiceDownloadError, VoiceModelStoreOptions } from './voice/model-store.js';
+export { recognizerConfig, VoiceError, VoiceService } from './voice/voice-service.js';
+export type {
+  Transcriber,
+  TranscriberFactory,
+  VoiceModelPaths,
+  VoiceServiceOptions,
+  VoiceSettingsStore,
+} from './voice/voice-service.js';

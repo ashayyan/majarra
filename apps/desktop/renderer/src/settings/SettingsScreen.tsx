@@ -11,6 +11,7 @@ import { AskBarSection } from '../askbar/AskBarSection';
 import { BotToBotSection } from '../rooms/BotToBotSection';
 import { NotificationsSection } from './NotificationsSection';
 import { BotSessionsSection } from './BotSessionsSection';
+import { VoiceSection } from './VoiceSection';
 
 /**
  * P12-F3: one place for how Majarra behaves: language, notifications, what needs a yes, the
@@ -68,6 +69,8 @@ export function SettingsScreen({ bridge, onClose }: { bridge: MajarraBridge; onC
       <BriefSection bridge={bridge} />
 
       <AskBarSection bridge={bridge} />
+
+      <VoiceSection bridge={bridge} />
 
       <BotToBotSection bridge={bridge} />
 

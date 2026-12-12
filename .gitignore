@@ -164,6 +164,8 @@ apps/desktop/renderer/playwright-report/
 
 # electron-builder output (P0-B8)
 release/
+# Speech engine staged for packaging (P12-B3)
+apps/desktop/main/build-native/
 
 # Agent worktrees (local only)
 .claude/worktrees/

@@ -6,6 +6,7 @@ import {
   CatalogueRuleError,
   PhoneRuleError,
   SlackRuleError,
+  VoiceRuleError,
   ConnectionRuleError,
   JobRuleError,
   NotFoundError,
@@ -236,8 +237,24 @@ function makeHandlers(): IpcHandlers {
     'askBar.open': vi.fn(async () => ({ opened: true as const })),
     'deepLink.take': vi.fn(async () => ({ link: null })),
     'job.siteWarnings': vi.fn(async () => ({ warnings: [] })),
+    'voice.status': vi.fn(async () => VOICE),
+    'voice.set': vi.fn(async () => VOICE),
+    'voice.download': vi.fn(async () => {
+      throw new VoiceRuleError('VOICE_NOT_AVAILABLE');
+    }),
+    'voice.cancelDownload': vi.fn(async () => VOICE),
+    'voice.remove': vi.fn(async () => VOICE),
+    'voice.transcribe': vi.fn(async () => ({ text: 'hello' })),
   };
 }
+
+const VOICE = {
+  setting: { on: false, model: 'whisper-turbo' as const, language: 'ar' as const },
+  engine: true,
+  models: [],
+  download: null,
+  ready: false,
+};
 
 const BROWSER = { open: true, url: 'https://example.com/', control: 'bot' as const, step: null };
 
@@ -268,6 +285,22 @@ describe('createIpcDispatcher', () => {
     const bad = await dispatch('slack.pasteToken', { kind: 'bot', value: 'xoxb-123' });
     expect(bad.ok).toBe(false);
     expect(handlers['slack.pasteToken']).toHaveBeenCalledTimes(1);
+  });
+
+  it('answers voice rule codes, and takes only 16 kHz float samples to transcribe (P12-B3)', async () => {
+    const handlers = makeHandlers();
+    const dispatch = createIpcDispatcher(handlers);
+    await expect(dispatch('voice.download', { model: 'whisper-turbo' })).resolves.toEqual({
+      ok: false,
+      error: { code: 'VOICE_NOT_AVAILABLE', message: 'This speech model is not available yet' },
+    });
+    await expect(dispatch('voice.transcribe', { pcm: new Float32Array(16_000) })).resolves.toEqual({ ok: true, data: { text: 'hello' } });
+    for (const pcm of [[0.1, 0.2], new Float64Array(16_000), new Float32Array(10), new Float32Array(16_000 * 31), 'audio']) {
+      expect((await dispatch('voice.transcribe', { pcm })).ok).toBe(false);
+    }
+    expect((await dispatch('voice.download', { model: 'other' })).ok).toBe(false);
+    expect(handlers['voice.transcribe']).toHaveBeenCalledTimes(1);
+    expect(handlers['voice.download']).toHaveBeenCalledTimes(1);
   });
 
   it('validates bot.* payloads and answers team rule codes (P2-B1)', async () => {

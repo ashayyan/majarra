@@ -130,6 +130,8 @@ Sources read: https://github.com/openai/openai-agents-js , https://github.com/ma
 | Moonshine https://github.com/moonshine-ai/moonshine | MIT code and most models; some legacy non-English models under a non-commercial licence | C++/Python/JS | 11.3k stars (Oct 2026 copy) | **REFERENCE**: fast streaming STT, but the page does not mention Arabic, so do not rely on it for Arabic. |
 | faster-whisper https://github.com/SYSTRAN/faster-whisper | MIT | Python, CUDA only for GPU | 26.2k stars (Oct 2026 copy) | **KEEP OURS / skip**: Python and NVIDIA-only GPU, a poor fit for an AMD Windows desktop. |
 
+Dec 12 update: voice input is built on sherpa-onnx (npm `sherpa-onnx-node` 2.0.4, 16.6k stars) with Whisper turbo, Cohere Transcribe and Whisper small; Moonshine's Arabic models are non-commercial, so they are out. docs/trials/T12-voice.md has the full comparison.
+
 Check the licence and quality of the specific Arabic Piper voice before shipping it; the Hugging Face page I read shows only the repo-level MIT tag. Kokoro's Arabic support was not confirmed on any page I read.
 
 Sources read: https://github.com/k2-fsa/sherpa-onnx , https://github.com/ggml-org/whisper.cpp , https://github.com/OHF-Voice/piper1-gpl , https://huggingface.co/rhasspy/piper-voices/tree/main/ar/ar_JO/kareem , https://github.com/moonshine-ai/moonshine , https://github.com/SYSTRAN/faster-whisper

@@ -19,6 +19,14 @@ import {
   JOB_ANSWER_MAX,
   JOB_BUDGET_MAX_USD,
   JOB_GOAL_MAX,
+  VOICE_LANGUAGES,
+  VOICE_MAX_SECONDS,
+  VOICE_MIN_SAMPLES,
+  VOICE_MODEL_IDS,
+  VOICE_SAMPLE_RATE,
+  type VoiceModelIdView,
+  type VoiceSettingView,
+  type VoiceStatusView,
   MAX_BOTS,
   MAX_ROOM_MEMBERS,
   MAX_SECRET_VALUE_BYTES,
@@ -409,6 +417,12 @@ export interface MockMeeting {
 }
 
 export interface MockBridgeOptions {
+  /**
+   * P12-B3: voice input. `ready` starts with the chosen model downloaded and voice on; `engine`
+   * false is a build without the speech engine; `transcript` is what voice.transcribe answers.
+   * Default: voice off, every model available to download (unlike main until hashes are pinned).
+   */
+  voice?: { ready?: boolean; engine?: boolean; transcript?: string; unavailable?: readonly string[] };
   /** P12-D3: what job.siteWarnings answers, as main would after its checks. Default none. */
   siteWarnings?: unknown[];
   /** P12-I5: a `majarra://` link waiting for deepLink.take, as main holds the one that started it (no checks). */
@@ -741,6 +755,10 @@ export interface MockBridge extends MajarraBridge {
   readonly jobCancels: readonly string[];
   /** P12-D3: every goal passed to job.siteWarnings, in order. */
   readonly siteWarningGoals: readonly string[];
+  /** P12-B3: how many samples each accepted voice.transcribe carried, in order (never the sound). */
+  readonly voiceTranscribes: readonly number[];
+  /** P12-B3: every model passed to an accepted voice.download, in order. */
+  readonly voiceDownloads: readonly string[];
   /** Connector sign-ins the mock holds (P6-B2); connect adds one, revoke and revokeAll remove them. */
   readonly connections: readonly ConnectionView[];
   /** How many catalogue.refresh calls the mock answered (P11-F3). */
@@ -1401,6 +1419,31 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   const askBarHeldElsewhere = (chord: string) => (options.askBarTaken === true && chord === askBarView.accelerator) || chord.endsWith('+Q');
   const askBarListeners = new Set<(payload: unknown) => void>();
   const siteWarningGoals: string[] = [];
+  // P12-B3: voice input, as main holds it. A download finishes at once.
+  const VOICE_BYTES: Readonly<Record<VoiceModelIdView, number>> = {
+    'whisper-turbo': 1_040_000_000,
+    'cohere-transcribe': 2_700_000_000,
+    'whisper-small': 510_000_000,
+  };
+  const voiceOptions = options.voice ?? {};
+  let voiceSetting: VoiceSettingView = { on: voiceOptions.ready === true, model: 'whisper-turbo', language: 'en' };
+  const voiceInstalled = new Set<VoiceModelIdView>(voiceOptions.ready === true ? ['whisper-turbo'] : []);
+  const voiceTranscribes: number[] = [];
+  const voiceDownloads: string[] = [];
+  const voiceEngine = voiceOptions.engine ?? true;
+  const voiceStatus = (): VoiceStatusView => {
+    const models = VOICE_MODEL_IDS.map((id) => ({
+      id,
+      bytes: VOICE_BYTES[id],
+      available: !(voiceOptions.unavailable ?? []).includes(id),
+      installed: voiceInstalled.has(id),
+      needsLanguage: id === 'cohere-transcribe',
+    }));
+    const ready = voiceSetting.on && voiceEngine && voiceInstalled.has(voiceSetting.model);
+    return { setting: { ...voiceSetting }, engine: voiceEngine, models, download: null, ready };
+  };
+  const isVoiceModel = (v: unknown): v is VoiceModelIdView => typeof v === 'string' && (VOICE_MODEL_IDS as readonly string[]).includes(v);
+  const voiceError = (code: string, message: string) => ({ ok: false, error: { code, message } });
   const deepLinkListeners = new Set<(payload: unknown) => void>();
   let waitingDeepLink: unknown = options.deepLink ?? null;
   const askBarDrafts: string[] = [];
@@ -2761,6 +2804,42 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         siteWarningGoals.push(p.goal);
         return { ok: true, data: { warnings: p.goal.trim() === '' ? [] : [...(options.siteWarnings ?? [])] } };
       }
+      case 'voice.status':
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        return { ok: true, data: voiceStatus() };
+      case 'voice.set': {
+        const p = payload as Record<string, unknown>;
+        if (!hasKeys(payload, ['on', 'model', 'language']) || typeof p.on !== 'boolean' || !isVoiceModel(p.model)) return badSecret(channel);
+        if (typeof p.language !== 'string' || !(VOICE_LANGUAGES as readonly string[]).includes(p.language)) return badSecret(channel);
+        voiceSetting = { on: p.on, model: p.model, language: p.language as VoiceSettingView['language'] };
+        return { ok: true, data: voiceStatus() };
+      }
+      case 'voice.download': {
+        const p = payload as Record<string, unknown>;
+        if (!hasKeys(payload, ['model']) || !isVoiceModel(p.model)) return badSecret(channel);
+        if ((voiceOptions.unavailable ?? []).includes(p.model)) return voiceError('VOICE_NOT_AVAILABLE', 'This speech model is not available yet');
+        voiceDownloads.push(p.model);
+        voiceInstalled.add(p.model);
+        return { ok: true, data: voiceStatus() };
+      }
+      case 'voice.cancelDownload':
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        return { ok: true, data: voiceStatus() };
+      case 'voice.remove': {
+        const p = payload as Record<string, unknown>;
+        if (!hasKeys(payload, ['model']) || !isVoiceModel(p.model)) return badSecret(channel);
+        voiceInstalled.delete(p.model);
+        return { ok: true, data: voiceStatus() };
+      }
+      case 'voice.transcribe': {
+        const p = payload as Record<string, unknown>;
+        const pcm = p.pcm;
+        if (!hasKeys(payload, ['pcm']) || !(pcm instanceof Float32Array)) return badSecret(channel);
+        if (pcm.length < VOICE_MIN_SAMPLES || pcm.length > VOICE_SAMPLE_RATE * VOICE_MAX_SECONDS) return badSecret(channel);
+        if (!voiceStatus().ready) return voiceError('VOICE_NOT_READY', 'Voice input is not ready');
+        voiceTranscribes.push(pcm.length);
+        return { ok: true, data: { text: voiceOptions.transcript ?? 'Book a table for two tonight' } };
+      }
       case 'deepLink.take': {
         if (!hasKeys(payload, [])) return badSecret(channel);
         const link = waitingDeepLink;
@@ -3066,6 +3145,8 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     jobAnswers,
     jobCancels,
     siteWarningGoals,
+    voiceTranscribes,
+    voiceDownloads,
     connections,
     catalogueRefreshes: () => catalogueRefreshes,
     phoneSettings: () => ({ ...phone }),
