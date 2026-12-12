@@ -4,9 +4,11 @@ Owner's ask (2026-12-12): go through the whole app, list what makes Majarra a go
 whether a free open-source project already does it better ("a good ice cream base, we only add the flavour"),
 say where we stand and what is left, and say why people would pick Majarra over Grok Bot, "OpenBot" and "DiskBot".
 
-How I read the names: **"OpenBot" is OpenClaw** (github.com/openclaw/openclaw, MIT, formerly Clawdbot) and
-**"DiskBot" is dusk bot** (dusk.bot). Both readings are guesses from the sound of the names; dusk bot is also the
-closest twin to Majarra that exists. Hermes Agent is included because it is the other big free option.
+Which products: the owner named them on 2026-12-12 as **OpenBot at openbot.run** (Synthetify Labs) and **dusk bot
+at dusk.bot**. The first draft of this review guessed OpenClaw for "OpenBot"; that was wrong, so OpenBot now has its
+own column and OpenClaw stays as a separate big free option. dusk bot is the closest twin to Majarra that exists.
+Hermes Agent is included because it is the other big free option. OpenBot and dusk bot facts come from their own
+home pages read on 2026-12-12.
 
 The research behind every verdict, with licences, star counts and the pages read, is in
 [`research/opensource-2026-12.md`](research/opensource-2026-12.md). Star counts come from page copies dated
@@ -44,9 +46,11 @@ it faster to finish and better than our own:
 
 **Why Majarra.** Safety you can see on your own PC, exact cost with caps that stop, any subscription in one app,
 real Arabic and right-to-left, a light Windows app, and a true open-source licence. Grok Bot is closed, Grok-only
-and $120 to $300 a month; OpenClaw is free but runs host tools unsandboxed by default and its skill hub has had
-hundreds of malicious skills; dusk bot is the same idea as ours but its licence forbids commercial use. Where we
-are behind: no always-on cloud, no phone app, fewer chat channels, and a tiny community so far (section 5).
+and $120 to $300 a month; OpenBot is free for personal use but lets its agents run commands, change files and
+drive its browser without asking each time, and needs a paid licence for work; dusk bot is the same idea as ours
+and also needs a paid plan for work; OpenClaw is free but runs host tools unsandboxed by default and its skill hub
+has had hundreds of malicious skills. Where we are behind: no always-on cloud, no phone app, no browser extension,
+no automatic switch to a backup model, fewer chat channels, and a tiny community so far (section 5).
 
 ---
 
@@ -295,34 +299,46 @@ Waiting on the owner or an outside party:
 
 ## 5. Why people would pick Majarra
 
-| | Majarra | Grok Bot | OpenClaw ("OpenBot") | dusk bot ("DiskBot") | Hermes Agent |
-|---|---|---|---|---|---|
-| Price | Free on your PC | $120 to $300 a month | Free | Free personal; paid plans; no commercial use | Free; optional paid portal |
-| Licence | Apache-2.0 | Closed | MIT | PolyForm Noncommercial | MIT |
-| Engines | Claude, Codex, Copilot, ACP CLIs (more planned) | Grok only, not selectable | Many | Many | Many |
-| Runs | Your Windows PC (Linux, Mac builds in CI) | Cloud computers | Your PC or server | Your PC plus optional cloud | Your PC |
-| Safety on your PC | Ask rules, caps, kill switch, audit, no passwords typed | No concrete controls described | Host tools unsandboxed by default; skill hub had malware | Approval before send, buy, delete | Command approvals, container backends |
-| Exact cost with caps | Yes, per bot, room, routine | Usage limits unclear | No | Not described | Not described |
-| Arabic and RTL | Full | Not mentioned | Not mentioned | Not mentioned | Not mentioned |
-| Always-on when the PC sleeps | Not yet | Yes | If on a server | With its cloud | If on a server |
-| Phone | Alerts only | Yes | Yes | Yes | Yes |
-| Chat channels | Slack DMs | Slack | 20+ | Some | Telegram, Discord, Slack, WhatsApp, Signal, email |
+| | Majarra | Grok Bot | OpenBot (openbot.run) | dusk bot (dusk.bot) | OpenClaw | Hermes Agent |
+|---|---|---|---|---|---|---|
+| Price | Free on your PC | $120 to $300 a month | Free for personal use; work licence and Teams priced on request | Free personal; Plus $20, Pro $50 a month; team licence $30 a month for 2 seats | Free | Free; optional paid portal |
+| Licence | Apache-2.0 | Closed | PolyForm Noncommercial 1.0.0 | Free for personal use only; work needs Pro or a team licence | MIT | MIT |
+| Engines | Claude, Codex, Copilot, ACP CLIs (more planned) | Grok only, not selectable | Codex, Claude Code, Gemini, Grok, OpenCode, Cursor, Cline, any ACP agent, OpenAI-compatible, Ollama, LM Studio | Claude, ChatGPT, Gemini, Grok, Cursor, Copilot, DeepSeek, Kimi, Qwen, OpenCode, Cline, API keys, own models | Many | Many |
+| Runs | Your Windows PC (Linux, Mac builds in CI) | Cloud computers | Your PC; managed or self-hosted server | Your PC, its cloud or your server | Your PC or server | Your PC |
+| Safety on your PC | Ask rules, caps, kill switch, audit, no passwords typed | No concrete controls described | Agents run commands, change files and drive the browser without asking each time; no sandbox described; approval steps only inside workflows | Approval before send, buy, delete; live view and take control | Host tools unsandboxed by default; skill hub had malware | Command approvals, container backends |
+| Exact cost with caps | Yes, per bot, room, routine | Usage limits unclear | Not described | Not described | No | Not described |
+| Out of quota | Stops and tells you | Not described | Switches to a backup model and marks it in the chat | Not described | Not described | Not described |
+| Arabic and RTL | Full | Not mentioned | Not mentioned | Not mentioned | Not mentioned | Not mentioned |
+| Always-on when the PC sleeps | Not yet | Yes | With its managed or own server | With its cloud or own server | If on a server | If on a server |
+| Phone | Alerts only | Yes | iOS and Android apps that connect to your PC | Yes | Yes | Yes |
+| Browser | Its own browser in the app | Each bot's own computer | Built-in browser plus a Chrome extension | Each bot's own browser and desktop | Browser tool | Browser tool |
+| Chat channels | Slack DMs | Slack | Phone apps, WhatsApp | In-app group threads | 20+ | Telegram, Discord, Slack, WhatsApp, Signal, email |
+| Human teammates | No | No | Yes, shared channels | Team licence | No | No |
 
 Reasons to choose Majarra, in the order a person feels them:
 
 1. **It is safe to let it work on your own PC.** Every send, spend and delete asks; caps really stop; a kill switch
    really stops; nothing outside is ever an instruction; and the log shows everything without keeping your text.
+   OpenBot, the closest free desktop rival, lets its agents act without asking each time and tells you to keep
+   backups.
 2. **You see exactly what it costs** per message, bot, room and routine, and you set the ceiling.
 3. **Use what you already pay for.** Claude, ChatGPT/Codex, Copilot and ACP engines in one app, instead of one
    vendor's model.
 4. **It speaks Arabic properly**, layout, fonts and soon voice on the PC, which no alternative mentions.
 5. **It is light and free on Windows.** One per-user installer, no Python, Docker or WSL, no account.
-6. **It is truly open.** Apache-2.0 lets a company use it, unlike dusk bot, and unlike Grok Bot you can read it.
+6. **It is truly open.** Apache-2.0 lets a company use it for free, unlike OpenBot and dusk bot, which both need a
+   paid licence for work, and unlike Grok Bot you can read it.
 
 Honest gaps, and the row that closes each:
 
-- **Always-on and phone**: dusk bot and Grok Bot keep working when the laptop is closed and have phone apps
-  (cloud tier, P12-C1, P12-P3; section 3's phone relay bases).
+- **Always-on and phone**: dusk bot, Grok Bot and OpenBot (with a server) keep working when the laptop is closed
+  and have phone apps; OpenBot's iOS and Android apps talk to the PC (cloud tier, P12-C1, P12-P3; section 3's
+  phone relay bases).
+- **Backup model**: OpenBot moves an agent to a backup model when its plan hits a limit or its provider is down,
+  and marks the switch in the chat. Majarra stops; an opt-in fallback that respects the bot's caps is worth adding
+  (ROADMAP R2 engine routing).
+- **Browser extension and teammates**: OpenBot puts agents beside any page through a Chrome extension and lets
+  human teammates share channels with agents.
 - **Reach**: OpenClaw (about 395k stars) and Hermes (about 264k) have huge communities and skill libraries. We need
   the public release and landing page first (P5-B5, P5-F3).
 - **Channels**: OpenClaw and Hermes reach far more chat apps (grammY for Telegram is a quick first step).
