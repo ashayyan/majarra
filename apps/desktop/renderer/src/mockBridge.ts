@@ -84,6 +84,7 @@ import {
   type BriefView,
   type BriefSettingsView,
   type NotificationSettingsView,
+  type BackgroundSettingsView,
   type UpdateStatusView,
   type LearnProposalView,
   QUEUE_MAX_PER_THREAD,
@@ -535,6 +536,8 @@ export interface MockBridgeOptions {
   botToBot?: boolean;
   /** P12-F3: notification preferences. Default all on, no quiet hours. */
   notifications?: NotificationSettingsView;
+  /** P5-B6: keep working in the background. Default both off, on Windows. */
+  background?: BackgroundSettingsView;
   /** Hold a channel's answer this long, in ms, to look at loading states on the dev page. */
   delayMs?: Partial<Record<BridgeChannel, number>>;
   /** The clock routine.parseSchedule and routine.previewSchedule count next times from. Default Date.now. */
@@ -1035,6 +1038,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   };
   let botToBot = options.botToBot ?? true;
   let notifications: NotificationSettingsView = options.notifications ?? { jobs: true, followUps: true, offers: true, brief: true, quiet: null };
+  let background: BackgroundSettingsView = options.background ?? { keepWorking: false, startAtLogin: false, loginItem: 'windows' };
   const updateCurrent = options.updates?.current ?? '0.1.0';
   let updateStatus: UpdateStatusView = {
     check: options.updates?.check ?? false,
@@ -1948,6 +1952,27 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         }
         notifications = p as unknown as NotificationSettingsView;
         return { ok: true, data: { ...notifications } };
+      }
+      case 'settings.getBackground':
+        return { ok: true, data: { ...background } };
+      case 'settings.setBackground': {
+        const p = payload as Record<string, unknown> | null;
+        if (
+          !p ||
+          typeof p !== 'object' ||
+          Object.keys(p).sort().join(',') !== 'keepWorking,startAtLogin' ||
+          typeof p.keepWorking !== 'boolean' ||
+          typeof p.startAtLogin !== 'boolean'
+        ) {
+          return { ok: false, error: { code: 'INVALID_PAYLOAD', message: 'Invalid payload for settings.setBackground' } };
+        }
+        // As main: starting with the computer needs keep working, and a platform that can.
+        background = {
+          keepWorking: p.keepWorking,
+          startAtLogin: p.keepWorking && p.startAtLogin && background.loginItem !== 'none',
+          loginItem: background.loginItem,
+        };
+        return { ok: true, data: { ...background } };
       }
       case 'settings.getBotToBot':
         return { ok: true, data: { on: botToBot } };

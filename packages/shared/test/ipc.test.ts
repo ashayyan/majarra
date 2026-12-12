@@ -80,6 +80,8 @@ describe('IPC allowlist', () => {
         'settings.setBotToBot',
         'settings.getNotifications',
         'settings.setNotifications',
+        'settings.getBackground',
+        'settings.setBackground',
         'thread.create',
         'thread.fork',
         'thread.get',

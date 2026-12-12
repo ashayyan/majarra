@@ -41,6 +41,8 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'settings.setBotToBot',
   'settings.getNotifications',
   'settings.setNotifications',
+  'settings.getBackground',
+  'settings.setBackground',
   'run.reportPaint',
   'engine.prewarm',
   'approval.listPending',
@@ -200,6 +202,17 @@ export interface NotificationSettingsView {
   offers: boolean;
   brief: boolean;
   quiet: { from: string; to: string } | null;
+}
+
+/** P5-B6: how this PC can start Majarra at sign-in (shared LOGIN_ITEM_KINDS). */
+export const LOGIN_ITEM_KINDS = ['windows', 'mac', 'none'] as const;
+export type LoginItemKind = (typeof LOGIN_ITEM_KINDS)[number];
+
+/** P5-B6: keep working when the window is closed; start with the computer, in the background. */
+export interface BackgroundSettingsView {
+  keepWorking: boolean;
+  startAtLogin: boolean;
+  loginItem: LoginItemKind;
 }
 
 /** P5-B3: the check for a newer published version (packages/shared/src/updates.ts). */
@@ -414,6 +427,10 @@ export interface BridgeRequests {
   'settings.getNotifications': Record<string, never>;
   /** Save them all at once. Resolves the saved NotificationSettingsView. */
   'settings.setNotifications': NotificationSettingsView;
+  /** P5-B6: keep working in the background. Resolves BackgroundSettingsView. */
+  'settings.getBackground': Record<string, never>;
+  /** Save both switches. Resolves what is in effect (start at sign-in needs keep working). */
+  'settings.setBackground': { keepWorking: boolean; startAtLogin: boolean };
   /** First paint of a run's text, for speed telemetry (P1.5-B5); main stamps the time. */
   'run.reportPaint': { runId: string };
   /**

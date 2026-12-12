@@ -124,6 +124,8 @@ import {
   type BriefView,
   type AttachPickResponse,
   type IpcRequest,
+  type BackgroundSettings,
+  type BackgroundSettingsView,
 } from '@majarra/shared';
 import {
   BotRuleError,
@@ -228,6 +230,12 @@ export interface HandlerContext {
   voice?: VoiceService;
   /** P12-F3: notification preferences. Without it, settings.*Notifications answer NOT_IMPLEMENTED. */
   notifications?: Pick<NotificationSettingsStore, 'get' | 'set'>;
+  /**
+   * P5-B6: keep working when the window is closed and start with the computer (main's background
+   * mode: saving also adds or removes the tray icon and the startup entry). Without it,
+   * settings.*Background answer NOT_IMPLEMENTED.
+   */
+  background?: { get(): BackgroundSettingsView; set(next: BackgroundSettings): BackgroundSettingsView };
   /** P5-B3: the check for a newer published version. Without it, updates.* answer NOT_IMPLEMENTED. */
   updates?: Pick<UpdateChecker, 'status' | 'setCheck' | 'checkNow' | 'openPage'>;
   /** P8-B2: the learning loop's proposals and switch. Without it, learn.* answer NOT_IMPLEMENTED. */
@@ -1790,6 +1798,13 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   const setNotifications: IpcHandlers['settings.setNotifications'] = notificationSettings
     ? async (settings) => notificationSettings.set(settings)
     : notYet('settings.setNotifications');
+  const backgroundMode = ctx.background;
+  const getBackground: IpcHandlers['settings.getBackground'] = backgroundMode
+    ? async () => backgroundMode.get()
+    : notYet('settings.getBackground');
+  const setBackground: IpcHandlers['settings.setBackground'] = backgroundMode
+    ? async (settings) => backgroundMode.set(settings)
+    : notYet('settings.setBackground');
   // P5-B3: only main's own checker answers; nothing from the renderer names a version or an address.
   const updatesOf = ctx.updates;
   const updates: Pick<IpcHandlers, 'updates.status' | 'updates.setCheck' | 'updates.checkNow' | 'updates.openPage'> = updatesOf
@@ -2048,6 +2063,8 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       'voice.transcribe': voiceTranscribe,
       'settings.getNotifications': getNotifications,
       'settings.setNotifications': setNotifications,
+      'settings.getBackground': getBackground,
+      'settings.setBackground': setBackground,
       ...updates,
       ...learn,
       'thread.queue.add': notYet('thread.queue.add'),
@@ -2223,6 +2240,8 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     'voice.transcribe': voiceTranscribe,
     'settings.getNotifications': getNotifications,
     'settings.setNotifications': setNotifications,
+    'settings.getBackground': getBackground,
+    'settings.setBackground': setBackground,
     ...updates,
     ...learn,
     ...queue,

@@ -67,3 +67,32 @@ export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = Object.freeze
   brief: true,
   quiet: null,
 });
+
+/**
+ * P5-B6: keep working in the background. With keepWorking on, closing the window hides it and a
+ * tray icon stays; bots and routines carry on while this PC is on. startAtLogin starts Majarra
+ * with the computer, without showing the window; it needs keepWorking (a hidden window with no
+ * tray icon could not be reached). Both off by default.
+ */
+export const backgroundSettingsSchema = z.strictObject({ keepWorking: z.boolean(), startAtLogin: z.boolean() });
+
+/** settings.setBackground's payload. */
+export type BackgroundSettings = z.output<typeof backgroundSettingsSchema>;
+
+export const DEFAULT_BACKGROUND_SETTINGS: BackgroundSettings = Object.freeze({ keepWorking: false, startAtLogin: false });
+
+/**
+ * How this PC can start Majarra at sign-in: 'windows' (a Run entry with the background argument),
+ * 'mac' (a login item; Majarra stays hidden when macOS says it opened it at login), 'none' (Linux:
+ * Electron cannot add a startup entry, so the switch is off and the screen says why).
+ */
+export const LOGIN_ITEM_KINDS = Object.freeze(['windows', 'mac', 'none'] as const);
+export type LoginItemKind = (typeof LOGIN_ITEM_KINDS)[number];
+
+/** Both settings.*Background channels' answer. */
+export interface BackgroundSettingsView extends BackgroundSettings {
+  readonly loginItem: LoginItemKind;
+}
+
+/** The command-line argument a start at sign-in carries on Windows, so the window stays hidden. */
+export const BACKGROUND_ARG = '--background';
