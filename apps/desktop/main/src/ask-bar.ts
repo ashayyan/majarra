@@ -12,7 +12,7 @@ import {
   type AskBarItem,
   type AskBarState,
 } from '@majarra/shared';
-import { readPointed, type PcPointer } from '@majarra/core';
+import { readPointed, type PcPointer, type UntrustedContext } from '@majarra/core';
 import type { GlobalShortcutLike } from './kill-switch.js';
 import { SETTINGS_FILE_NAME, readSettingsFile, writeSettingsKey } from './locale.js';
 import type { Logger } from './log.js';
@@ -22,7 +22,8 @@ import type { PushTarget } from './run-events.js';
  * The ask bar (P12-B1, ROADMAP R10 "Point at it"): a global hotkey opens a small bar over the app
  * in front; Esc, a click elsewhere or the kill switch hides it. What the person types goes to
  * Majarra's own window as a new chat's draft, so nothing runs until they send it there. Reading the
- * item under the pointer (P12-B2) and answering in the bar (P12-B4) build on this.
+ * item under the pointer (P12-B2) builds on this. P12-B4: "Ask" starts a new chat instead and the
+ * bar shows its answer; the item goes with it as outside text, and the chat opens in Majarra.
  */
 
 export interface AskBarChoice {
@@ -81,6 +82,8 @@ export interface AskBarWindowLike {
   present(): void;
   hide(): void;
   destroy(): void;
+  /** P12-B4: make room for an answer (tall), or go back to the bar alone. */
+  setTall?(tall: boolean): void;
 }
 
 export interface Rect {
@@ -93,11 +96,13 @@ export interface Rect {
 export const ASK_BAR_WIDTH = 640;
 // Room for the chip (P12-F1), two lines of text and the hint.
 export const ASK_BAR_HEIGHT = 168;
+// P12-B4: with an answer under the text box.
+export const ASK_BAR_TALL_HEIGHT = 420;
 
 /** Where the bar sits on a screen's work area: centred, a quarter of the way down, inside the edges. */
-export function askBarBounds(workArea: Rect): Rect {
+export function askBarBounds(workArea: Rect, tall = false): Rect {
   const width = Math.max(320, Math.min(ASK_BAR_WIDTH, workArea.width - 32));
-  const height = Math.min(ASK_BAR_HEIGHT, workArea.height);
+  const height = Math.min(tall ? ASK_BAR_TALL_HEIGHT : ASK_BAR_HEIGHT, workArea.height);
   return {
     x: Math.round(workArea.x + (workArea.width - width) / 2),
     y: Math.round(workArea.y + Math.min(workArea.height * 0.25, workArea.height - height)),
@@ -117,8 +122,18 @@ export interface AskBarOptions {
   readonly pointer?: PcPointer | null;
   /** Longest wait for that read before the bar opens without an item. */
   readonly pointTimeoutMs?: number;
+  /**
+   * P12-B4: start a new chat with the text and its first run; the item, when there is one, goes
+   * with it as outside text. Throws what the orchestrator throws (busy, budget, cap).
+   */
+  readonly startAsk?: (input: { text: string; context: UntrustedContext | null }) => { threadId: string; runId: string };
+  /** P12-B4: show a chat in Majarra's own window and bring it forward. False if there is none. */
+  readonly openThread?: (threadId: string) => boolean;
   readonly log: Logger;
 }
+
+/** Chats the bar remembers having started, so it opens only those. */
+const ASKED_KEPT = 20;
 
 export const ASK_BAR_POINT_TIMEOUT_MS = 700;
 
@@ -137,6 +152,23 @@ export function askBarDraft(text: string, item: AskBarItem | null): string {
   return draft.length > ASK_BAR_DRAFT_MAX ? `${draft.slice(0, ASK_BAR_DRAFT_MAX - 1)}…` : draft;
 }
 
+/**
+ * The item as outside text for a run (P12-B4): where it came from (app and window), then what kind
+ * of control it is and its name, then its text. The orchestrator quotes it and marks it as data.
+ */
+export function askBarContext(item: AskBarItem): UntrustedContext {
+  const source = [item.exe, item.title].filter((v) => v !== '').join(' · ');
+  const label = [item.kind, item.name].filter((v) => v !== '').join(': ');
+  const text = [label, item.text].filter((v) => v !== '').join('\n\n');
+  return { source, text };
+}
+
+/** A short title for a chat the bar starts: the first line of the question, cut. */
+export function askBarTitle(text: string): string {
+  const first = text.trim().split('\n')[0]?.trim() ?? '';
+  return first.length > 60 ? `${first.slice(0, 59)}…` : first;
+}
+
 export class AskBar {
   readonly #options: AskBarOptions;
   #choice: AskBarChoice;
@@ -147,6 +179,8 @@ export class AskBar {
   #item: AskBarItem | null = null;
   /** True while the bar is reading before it shows, so a second press does not read twice. */
   #opening = false;
+  /** Chats the bar started (P12-B4), newest last. */
+  #asked: string[] = [];
 
   constructor(options: AskBarOptions) {
     this.#options = options;
@@ -271,9 +305,44 @@ export class AskBar {
     if (!win || win.isDestroyed()) return;
     try {
       if (win.isVisible()) win.hide();
+      win.setTall?.(false);
     } catch {
       // Closing anyway.
     }
+  }
+
+  /**
+   * P12-B4: start a new chat with the text and answer it in the bar, which grows to show the
+   * answer. The item read as the bar opened goes with it as outside text unless the person took it
+   * off. Null when the bar cannot start a chat here (no engine); throws what the orchestrator
+   * throws (busy, budget, cap), writing nothing.
+   */
+  ask(text: string, withItem = true): { threadId: string; runId: string } | null {
+    const trimmed = text.trim();
+    const start = this.#options.startAsk;
+    if (trimmed.length === 0) throw new TypeError('Nothing to ask');
+    if (!start) return null;
+    const item = withItem ? this.#item : null;
+    const started = start({ text: trimmed, context: item ? askBarContext(item) : null });
+    this.#options.log({ event: 'ask-bar-ask', length: trimmed.length, item: item !== null });
+    this.#asked = [...this.#asked.filter((id) => id !== started.threadId), started.threadId].slice(-ASKED_KEPT);
+    this.#item = null;
+    try {
+      const win = this.#window;
+      if (win && !win.isDestroyed()) win.setTall?.(true);
+    } catch {
+      // The answer still streams; it just has less room.
+    }
+    return started;
+  }
+
+  /** P12-B4: show a chat the bar started in Majarra's window, then hide the bar. False otherwise. */
+  openThread(threadId: string): boolean {
+    if (!this.#asked.includes(threadId) || !this.#options.openThread) return false;
+    const opened = this.#options.openThread(threadId);
+    this.#options.log({ event: 'ask-bar-open-thread', opened });
+    if (opened) this.close();
+    return opened;
   }
 
   /** Text typed in the bar goes to Majarra's window as a draft; nothing is sent to an engine here. */
@@ -381,6 +450,18 @@ export class AskBar {
     } catch {
       // Already gone.
     }
+  }
+}
+
+/** P12-B4: tell Majarra's own window to show a chat the bar started. False when the window is gone. */
+export function sendAskBarOpen(target: PushTarget | null, threadId: string): boolean {
+  const parsed = askBarDraftPayloadSchema.safeParse({ threadId });
+  if (!parsed.success || !target || target.isDestroyed()) return false;
+  try {
+    target.send(ASK_BAR_DRAFT_CHANNEL, parsed.data);
+    return true;
+  } catch {
+    return false;
   }
 }
 

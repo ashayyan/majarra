@@ -86,6 +86,8 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'askBar.item',
   'askBar.close',
   'askBar.submit',
+  'askBar.ask',
+  'askBar.open',
 ] as const);
 
 /** Mirrors THREAD_PAGE_MAX in packages/shared/src/tool.ts: most messages one thread.get page holds. */
@@ -323,6 +325,10 @@ export interface BridgeRequests {
   'askBar.close': Record<string, never>;
   /** From the bar: hand the text to Majarra's window as a new chat's draft. Resolves { sent: true }. */
   'askBar.submit': { text: string; withItem?: boolean };
+  /** P12-B4, from the bar: start a chat with the text and answer it in the bar. Resolves { threadId, runId }. */
+  'askBar.ask': { text: string; withItem?: boolean };
+  /** P12-B4, from the bar: show that chat in Majarra's window. Resolves { opened: true }. */
+  'askBar.open': { threadId: string };
 }
 
 /** Mirrors packages/shared/src/ask-bar.ts (P12-B1). */

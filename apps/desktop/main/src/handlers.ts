@@ -967,6 +967,10 @@ export interface AskBarForIpc {
   close(): void;
   /** False when Majarra's window could not take the draft. */
   submit(text: string, withItem?: boolean): boolean;
+  /** P12-B4: start a chat answered in the bar; null when no chat can start here. */
+  ask(text: string, withItem?: boolean): { threadId: string; runId: string } | null;
+  /** P12-B4: show a chat the bar started in Majarra's window; false otherwise. */
+  openThread(threadId: string): boolean;
 }
 
 const pickAskBar = (s: AskBarState): AskBarState => ({
@@ -986,7 +990,7 @@ const pickAskBarItem = (i: AskBarItem | null): AskBarItem | null =>
 function askBarHandlers(
   askBar: AskBarForIpc | undefined,
   notYet: (channel: string) => () => Promise<never>,
-): Pick<IpcHandlers, 'askBar.get' | 'askBar.set' | 'askBar.item' | 'askBar.close' | 'askBar.submit'> {
+): Pick<IpcHandlers, 'askBar.get' | 'askBar.set' | 'askBar.item' | 'askBar.close' | 'askBar.submit' | 'askBar.ask' | 'askBar.open'> {
   if (!askBar) {
     return {
       'askBar.get': notYet('askBar.get'),
@@ -994,6 +998,8 @@ function askBarHandlers(
       'askBar.item': notYet('askBar.item'),
       'askBar.close': notYet('askBar.close'),
       'askBar.submit': notYet('askBar.submit'),
+      'askBar.ask': notYet('askBar.ask'),
+      'askBar.open': notYet('askBar.open'),
     };
   }
   return {
@@ -1011,6 +1017,22 @@ function askBarHandlers(
       // No Majarra window to take the draft: an INTERNAL error, so the bar keeps the text.
       if (!askBar.submit(text, withItem ?? true)) throw new Error('No window took the draft');
       return { sent: true as const };
+    },
+    // P12-B4: the answer streams on run.event like any chat's; busy, budget and cap answer as thread.send does.
+    'askBar.ask': async ({ text, withItem }) => {
+      let started: { threadId: string; runId: string } | null;
+      try {
+        started = askBar.ask(text, withItem ?? true);
+      } catch (error) {
+        throw sendError(error);
+      }
+      if (!started) throw new NotImplementedError('askBar.ask');
+      return { threadId: started.threadId, runId: started.runId };
+    },
+    'askBar.open': async ({ threadId }) => {
+      // Not a chat the bar started, or no window: NOT_FOUND, and the bar stays as it is.
+      if (!askBar.openThread(threadId)) throw new NotFoundError();
+      return { opened: true as const };
     },
   };
 }

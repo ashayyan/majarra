@@ -79,6 +79,8 @@ export const IPC_CHANNEL_NAMES = Object.freeze([
   'askBar.item',
   'askBar.close',
   'askBar.submit',
+  'askBar.ask',
+  'askBar.open',
 ] as const);
 
 export type IpcChannelName = (typeof IPC_CHANNEL_NAMES)[number];

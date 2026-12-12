@@ -80,6 +80,8 @@ describe('IPC allowlist', () => {
         'askBar.item',
         'askBar.close',
         'askBar.submit',
+        'askBar.ask',
+        'askBar.open',
         'usage.daily',
         'usage.runs',
         'usage.today',

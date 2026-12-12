@@ -154,6 +154,8 @@ describe('mock bridge', () => {
       'askBar.item',
       'askBar.close',
       'askBar.submit',
+      'askBar.ask',
+      'askBar.open',
     ]);
   });
 

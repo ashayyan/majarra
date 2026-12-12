@@ -155,6 +155,17 @@ export const askBarRequestSchemas = {
     /** False when the person took the item off the bar; it is then left out of the draft. */
     withItem: z.boolean().optional(),
   }),
+  /**
+   * P12-B4, from the bar: start a new chat with the text and answer it in the bar. The item the bar
+   * read goes with it as outside text, quoted and marked as data; the bar stays open.
+   */
+  'askBar.ask': z.strictObject({
+    text: z.string().trim().min(1).max(ASK_BAR_TEXT_MAX),
+    /** False when the person took the item off the bar; it is then left out. */
+    withItem: z.boolean().optional(),
+  }),
+  /** P12-B4, from the bar: show a chat it started in Majarra's window, then hide the bar. */
+  'askBar.open': z.strictObject({ threadId: z.uuid() }),
 } as const;
 
 export const askBarResponseSchemas = {
@@ -163,10 +174,18 @@ export const askBarResponseSchemas = {
   'askBar.item': z.strictObject({ item: askBarItemSchema.nullable() }),
   'askBar.close': z.strictObject({ closed: z.literal(true) }),
   'askBar.submit': z.strictObject({ sent: z.literal(true) }),
+  'askBar.ask': z.strictObject({ threadId: z.uuid(), runId: z.uuid() }),
+  'askBar.open': z.strictObject({ opened: z.literal(true) }),
 } as const;
 
-/** What main pushes to Majarra's own window on ASK_BAR_DRAFT_CHANNEL. */
-export const askBarDraftPayloadSchema = z.strictObject({ text: z.string().min(1).max(ASK_BAR_DRAFT_MAX) });
+/**
+ * What main pushes to Majarra's own window on ASK_BAR_DRAFT_CHANNEL: a new chat's draft, or
+ * (P12-B4) a chat the bar started, to show.
+ */
+export const askBarDraftPayloadSchema = z.union([
+  z.strictObject({ text: z.string().min(1).max(ASK_BAR_DRAFT_MAX) }),
+  z.strictObject({ threadId: z.uuid() }),
+]);
 export type AskBarDraftPayload = z.output<typeof askBarDraftPayloadSchema>;
 
 export type AskBarChannel = keyof typeof askBarRequestSchemas;

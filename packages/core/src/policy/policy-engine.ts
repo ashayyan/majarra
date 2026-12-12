@@ -205,6 +205,11 @@ export class PolicyEngine {
    * the model read stays in its context or in the recovered history.
    */
   threadTainted(threadId: string): boolean {
+    // P12-B4: outside text handed in with a message (the ask bar's item) taints the thread too.
+    const marked = this.#db.prepare('SELECT untrusted_at FROM thread WHERE id = ?').get(threadId) as
+      | { untrusted_at: string | null }
+      | undefined;
+    if (marked?.untrusted_at != null) return true;
     const rows = this.#db
       .prepare(
         `SELECT DISTINCT tr.tool AS tool FROM tool_run tr JOIN run r ON r.id = tr.run_id

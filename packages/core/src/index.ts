@@ -178,6 +178,8 @@ export {
   type OrchestratorOptions,
   type RunOutcome,
   type StartedRun,
+  type UntrustedContext,
+  withUntrustedContext,
 } from './orchestrator/orchestrator.js';
 export {
   APPROVAL_TIMEOUT_MS,

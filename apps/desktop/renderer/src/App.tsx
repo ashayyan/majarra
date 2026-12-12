@@ -40,7 +40,7 @@ import { RoutineNotices } from './routines/RoutineNotices';
 import { JobNotices } from './jobs/JobNotices';
 import { useRoutines } from './routines/useRoutines';
 import { PcBar } from './pc/PcBar';
-import { onAskBarDraft } from './askbar/api';
+import { onAskBarDraft, onAskBarOpen } from './askbar/api';
 import type { Token } from './sprites/art';
 
 interface OpenChat {
@@ -324,6 +324,15 @@ export function App({
     return onAskBarDraft(bridge, (text) => {
       setView('chat');
       setChat((c) => ({ view: c.view + 1, threadId: null, focusComposer: true, draft: text }));
+    });
+  }, [bridge]);
+
+  // P12-B4: "Open in Majarra" from the bar shows the chat it started, with its answer.
+  useEffect(() => {
+    if (!bridge) return undefined;
+    return onAskBarOpen(bridge, (threadId) => {
+      setView('chat');
+      setChat((c) => ({ view: c.view + 1, threadId, focusComposer: true }));
     });
   }, [bridge]);
 
