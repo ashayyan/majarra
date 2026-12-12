@@ -8,10 +8,10 @@ const safeStorage = vi.hoisted(() => ({
     result: Buffer.from(b.subarray(3)).reverse().toString('utf8'),
     shouldReEncrypt: b.subarray(0, 3).toString() === 'v10',
   })),
-  // The deprecated sync calls: never used.
+  // The deprecated sync calls: Linux only.
   isEncryptionAvailable: vi.fn(() => true),
-  encryptString: vi.fn(),
-  decryptString: vi.fn(),
+  encryptString: vi.fn((s: string) => Buffer.concat([Buffer.from('v11'), Buffer.from(s, 'utf8')])),
+  decryptString: vi.fn((b: Buffer) => b.subarray(3).toString('utf8')),
 }));
 vi.mock('electron', () => ({ safeStorage }));
 
@@ -23,6 +23,10 @@ beforeEach(() => {
   safeStorage.getSelectedStorageBackend.mockReturnValue('gnome_libsecret');
   safeStorage.encryptStringAsync.mockClear();
   safeStorage.decryptStringAsync.mockClear();
+  safeStorage.isEncryptionAvailable.mockReset();
+  safeStorage.isEncryptionAvailable.mockReturnValue(true);
+  safeStorage.encryptString.mockClear();
+  safeStorage.decryptString.mockClear();
 });
 
 describe('safeStorage cipher (P0-B5)', () => {
@@ -59,8 +63,8 @@ describe('safeStorage cipher (P0-B5)', () => {
     expect(await cipher.isAvailable()).toBe(false);
     await expect(cipher.encrypt('sk-1')).rejects.toThrow(/not available/);
     await expect(cipher.decrypt(Buffer.from('v11x'))).rejects.toThrow(/not available/);
-    expect(safeStorage.encryptStringAsync).not.toHaveBeenCalled();
-    expect(safeStorage.decryptStringAsync).not.toHaveBeenCalled();
+    expect(safeStorage.encryptString).not.toHaveBeenCalled();
+    expect(safeStorage.decryptString).not.toHaveBeenCalled();
   });
 
   it("treats Linux 'unknown' backend as unavailable too", async () => {
@@ -68,25 +72,39 @@ describe('safeStorage cipher (P0-B5)', () => {
     expect(await createSafeStorageCipher(undefined, 'linux').isAvailable()).toBe(false);
   });
 
-  it('asks for the backend only after the async encryptor is ready, since that is what picks it on Linux', async () => {
-    const order: string[] = [];
-    safeStorage.isAsyncEncryptionAvailable.mockImplementation(async () => {
-      order.push('ready');
-      return true;
-    });
-    safeStorage.getSelectedStorageBackend.mockImplementation(() => {
-      order.push('backend');
-      return 'gnome_libsecret';
-    });
-    await createSafeStorageCipher(undefined, 'linux').isAvailable();
-    expect(order).toEqual(['ready', 'backend']);
-  });
-
-  it('accepts a real Linux keyring backend', async () => {
+  it('keeps Linux on the sync calls, whose backend can be checked, and never uses the async encryptor there', async () => {
     for (const backend of ['gnome_libsecret', 'kwallet5', 'kwallet6']) {
       safeStorage.getSelectedStorageBackend.mockReturnValue(backend);
-      expect(await createSafeStorageCipher(undefined, 'linux').isAvailable()).toBe(true);
+      const cipher = createSafeStorageCipher(undefined, 'linux');
+      expect(await cipher.isAvailable()).toBe(true);
+      const blob = await cipher.encrypt('sk-1');
+      expect(await cipher.decrypt(blob)).toEqual({ value: 'sk-1', shouldReEncrypt: false });
     }
+    expect(safeStorage.encryptString).toHaveBeenCalledWith('sk-1');
+    expect(safeStorage.isAsyncEncryptionAvailable).not.toHaveBeenCalled();
+    expect(safeStorage.encryptStringAsync).not.toHaveBeenCalled();
+    expect(safeStorage.decryptStringAsync).not.toHaveBeenCalled();
+  });
+
+  it('refuses to store on Linux once the sync calls are gone, rather than trust an unknown provider', async () => {
+    const asyncOnly = {
+      isAsyncEncryptionAvailable: safeStorage.isAsyncEncryptionAvailable,
+      encryptStringAsync: safeStorage.encryptStringAsync,
+      decryptStringAsync: safeStorage.decryptStringAsync,
+      getSelectedStorageBackend: safeStorage.getSelectedStorageBackend,
+    };
+    const cipher = createSafeStorageCipher(asyncOnly, 'linux');
+    expect(await cipher.isAvailable()).toBe(false);
+    await expect(cipher.encrypt('sk-1')).rejects.toThrow(/not available/);
+    expect(safeStorage.encryptStringAsync).not.toHaveBeenCalled();
+  });
+
+  it('reports a Linux keyring failure as a rejection, not a throw', async () => {
+    safeStorage.decryptString.mockImplementationOnce(() => {
+      throw new Error('Error while decrypting the ciphertext provided to safeStorage.decryptString.');
+    });
+    const cipher = createSafeStorageCipher(undefined, 'linux');
+    await expect(cipher.decrypt(Buffer.from('v11x'))).rejects.toThrow(/decrypting/);
   });
 
   it('ignores the backend check off Linux, where the method does not apply', async () => {
