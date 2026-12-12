@@ -2,7 +2,7 @@ import { spawn as nodeSpawn } from 'node:child_process';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Readable, Writable } from 'node:stream';
-import { PcDriverError, type PcApp, type PcDriver } from '@majarra/core';
+import { PcDriverError, type PcApp, type PcDriver, type PcPointer, type PointMode, type PointRead } from '@majarra/core';
 import { helperScript } from './driver-source.js';
 import { parseKey } from './keys.js';
 
@@ -59,6 +59,28 @@ export function parseForeground(text: string): PcApp | null {
   const [id, exe, ...title] = text.split('\t');
   if (!id || !/^-?\d+:\d+$/.test(id) || !exe) return null;
   return { id, exe, title: title.join(' ') };
+}
+
+/**
+ * What the helper read at the pointer or focus (P12-B2), or null when it read nothing there. Eight
+ * base64 fields: window, program, title, kind, name, value, selection, password flag. A password
+ * field never carries a name, value or selection, whatever the line says.
+ */
+export function parsePoint(text: string): PointRead | null {
+  if (text === '') return null;
+  const parts = text.split(' ');
+  if (parts.length !== 8 || parts.some((p) => !/^[A-Za-z0-9+/=]*$/.test(p))) return null;
+  const [id, exe, title, kind, name, value, selection, flag] = parts.map(unb64) as [string, string, string, string, string, string, string, string];
+  if (!/^-?\d+:\d+$/.test(id) || exe === '' || (flag !== '0' && flag !== '1')) return null;
+  const password = flag === '1';
+  return {
+    app: { id, exe, title },
+    kind,
+    name: password ? '' : name,
+    value: password ? '' : value,
+    selection: password ? '' : selection,
+    password,
+  };
 }
 
 function defaultSpawn(file: string, args: readonly string[]): HelperProcess {
@@ -153,7 +175,7 @@ class Helper {
   }
 }
 
-export class UiaDriver implements PcDriver {
+export class UiaDriver implements PcDriver, PcPointer {
   readonly #options: UiaDriverOptions;
   readonly #spawn: (file: string, args: readonly string[]) => HelperProcess;
   #helper: Helper | null = null;
@@ -236,6 +258,11 @@ export class UiaDriver implements PcDriver {
 
   look(app: PcApp, signal: AbortSignal): Promise<string> {
     return this.#request('look', [UiaDriver.#target(app)], signal, 10_000);
+  }
+
+  /** P12-B2: a read of what the person points at; never a click. */
+  async point(mode: PointMode, signal?: AbortSignal): Promise<PointRead | null> {
+    return parsePoint(await this.#request('point', [mode], signal));
   }
 
   async click(app: PcApp, x: number, y: number, signal: AbortSignal): Promise<void> {

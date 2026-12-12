@@ -434,6 +434,22 @@ export {
   type PcRefusal,
 } from './pc/pc-control.js';
 export {
+  POINT_APP_MAX,
+  POINT_KIND_MAX,
+  POINT_NAME_MAX,
+  POINT_TEXT_MAX,
+  POINT_TITLE_MAX,
+  pointExe,
+  readPointed,
+  type PcPointer,
+  type PointEmptyReason,
+  type PointMode,
+  type PointOptions,
+  type PointRead,
+  type PointResult,
+  type PointedItem,
+} from './pc/pointing.js';
+export {
   PC_TOOL_PREFIX,
   PcTools,
   PcUnavailableError,

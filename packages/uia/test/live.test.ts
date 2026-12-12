@@ -108,6 +108,21 @@ describe.runIf(WINDOWS)('the Windows helper, live', () => {
     await driver.click(app, 120, 160, signal);
   }, 120_000);
 
+  it('reads what has focus in Notepad, with its selection, and nothing in a password box (P12-B2)', async () => {
+    const app = await driver.foreground();
+    expect(app?.exe.toLowerCase()).toBe('notepad.exe');
+    if (!app) return;
+    await driver.key(app, 'Ctrl+A', signal);
+    let read = await driver.point('focus', signal);
+    for (let tries = 0; tries < 20 && !read?.selection.includes(ARABIC); tries++) {
+      await new Promise((r) => setTimeout(r, 250));
+      read = await driver.point('focus', signal);
+    }
+    expect(read?.app.exe.toLowerCase()).toBe('notepad.exe');
+    expect(read?.password).toBe(false);
+    expect(read?.selection).toContain(ARABIC);
+  }, 120_000);
+
   it('sees a password box as one, never reads its value, and refuses a window no longer in front', async () => {
     const notepad = await driver.foreground();
     const form = spawn(POWERSHELL, ps1(join(dir, 'form.ps1')), { stdio: 'ignore' });
@@ -117,6 +132,9 @@ describe.runIf(WINDOWS)('the Windows helper, live', () => {
     const look = await driver.look(app, signal);
     expect(look).toContain('password field');
     expect(look).not.toContain('hunter2');
+    const pointed = await driver.point('focus', signal);
+    expect(pointed?.password).toBe(true);
+    expect(JSON.stringify(pointed)).not.toContain('hunter2');
     if (notepad) await expect(driver.click(notepad, 10, 10, signal)).rejects.toThrow(/Another window came to the front/);
   }, 120_000);
 });

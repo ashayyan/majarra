@@ -32,7 +32,7 @@ public interface IUIAutomation {
   void _CompareRuntimeIds();
   void _GetRootElement();
   IUIAutomationElement ElementFromHandle(IntPtr hwnd);
-  void _ElementFromPoint();
+  IUIAutomationElement ElementFromPoint(UiaPoint pt);
   IUIAutomationElement GetFocusedElement();
   void _GetRootElementBuildCache();
   void _ElementFromHandleBuildCache();
@@ -53,6 +53,44 @@ public interface IUIAutomationElement {
   void _BuildUpdatedCache();
   [return: MarshalAs(UnmanagedType.Struct)]
   object GetCurrentPropertyValue(int propertyId);
+  void _GetCurrentPropertyValueEx();
+  void _GetCachedPropertyValue();
+  void _GetCachedPropertyValueEx();
+  void _GetCurrentPatternAs();
+  void _GetCachedPatternAs();
+  [return: MarshalAs(UnmanagedType.IUnknown)]
+  object GetCurrentPattern(int patternId);
+}
+
+[StructLayout(LayoutKind.Sequential)]
+public struct UiaPoint { public int X, Y; }
+
+[ComImport, Guid("32eba289-3583-42c9-9c59-3b6d9a1e9b6a"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface IUIAutomationTextPattern {
+  void _RangeFromPoint();
+  void _RangeFromChild();
+  IUIAutomationTextRangeArray GetSelection();
+}
+
+[ComImport, Guid("ce4ae76a-e717-4c98-81ea-47371d028eb6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface IUIAutomationTextRangeArray {
+  int get_Length();
+  IUIAutomationTextRange GetElement(int index);
+}
+
+[ComImport, Guid("a543cc6a-f4ae-494b-8239-c814481187a8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface IUIAutomationTextRange {
+  void _Clone();
+  void _Compare();
+  void _CompareEndpoints();
+  void _ExpandToEnclosingUnit();
+  void _FindAttribute();
+  void _FindText();
+  void _GetAttributeValue();
+  void _GetBoundingRectangles();
+  void _GetEnclosingElement();
+  [return: MarshalAs(UnmanagedType.BStr)]
+  string GetText(int maxLength);
 }
 
 [ComImport, Guid("4042c624-389c-4afc-a630-9df854a541fc"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
@@ -71,6 +109,7 @@ public static class Driver {
   const int BoundingRectangle = 30001, ProcessId = 30002, LocalizedControlType = 30004, Name = 30005,
     HasKeyboardFocus = 30008, IsEnabled = 30010, IsPassword = 30019, IsOffscreen = 30022, ValueValue = 30045;
   const int MaxNodes = 300, MaxDepth = 12, MaxValue = 500, MaxLook = 12000, Batch = 40;
+  const int TextPatternId = 10014, MaxPointText = 2000, MaxPointName = 300;
 
   static IUIAutomation uia;
 
@@ -92,10 +131,13 @@ public static class Driver {
   [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(POINT p);
   [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr hWnd, uint flags);
   [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] static extern bool GetCursorPos(out POINT p);
   [DllImport("user32.dll", SetLastError = true)] static extern uint SendInput(uint n, INPUT[] inputs, int size);
   [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint thread, ref GUITHREADINFO info);
   [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr hWnd, int index);
   [DllImport("user32.dll")] static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint msg, IntPtr w, IntPtr l, uint flags, uint timeout, out IntPtr result);
+  [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW")] static extern IntPtr SendMessageTimeoutSel(IntPtr hWnd, uint msg, out int start, out int end, uint flags, uint timeout, out IntPtr result);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "SendMessageTimeoutW")] static extern IntPtr SendMessageTimeoutText(IntPtr hWnd, uint msg, IntPtr w, StringBuilder l, uint flags, uint timeout, out IntPtr result);
   [DllImport("user32.dll")] static extern IntPtr SetProcessDpiAwarenessContext(IntPtr value);
   [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
   [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
@@ -120,6 +162,7 @@ public static class Driver {
         case "fg": result = Foreground(); break;
         case "pw": Need(f, 3); result = PasswordFocused(D(f[2])) ? "1" : "0"; break;
         case "look": Need(f, 3); result = Look(D(f[2])); break;
+        case "point": Need(f, 3); result = Point(D(f[2])); break;
         case "click": Need(f, 5); Click(D(f[2]), int.Parse(D(f[3])), int.Parse(D(f[4]))); result = ""; break;
         case "type": Need(f, 4); TypeText(D(f[2]), D(f[3])); result = ""; break;
         case "key": Need(f, 4); Key(D(f[2]), D(f[3])); result = ""; break;
@@ -271,6 +314,133 @@ public static class Driver {
       try { next = walker.GetNextSiblingElement(child); } catch (Exception) { }
       child = next;
     }
+  }
+
+  static string Cap(string s, int max) {
+    if (s == null) return "";
+    return s.Length > max ? s.Substring(0, max) : s;
+  }
+
+  /** The Win32 password style on the focused edit of a window's thread. */
+  static bool Win32Password(IntPtr h) {
+    GUITHREADINFO info = new GUITHREADINFO();
+    info.cbSize = Marshal.SizeOf(typeof(GUITHREADINFO));
+    uint pid;
+    uint thread = GetWindowThreadProcessId(h, out pid);
+    if (!GetGUIThreadInfo(thread, ref info) || info.hwndFocus == IntPtr.Zero) return false;
+    StringBuilder cls = new StringBuilder(256);
+    GetClassName(info.hwndFocus, cls, cls.Capacity);
+    if (cls.ToString().IndexOf("edit", StringComparison.OrdinalIgnoreCase) < 0) return false;
+    if ((GetWindowLong(info.hwndFocus, -16) & 0x20) != 0) return true;
+    IntPtr ch;
+    return SendMessageTimeout(info.hwndFocus, 0x00D2, IntPtr.Zero, IntPtr.Zero, 0x2, 500, out ch) != IntPtr.Zero && ch != IntPtr.Zero;
+  }
+
+  /**
+   * The text selected in an element, through its text pattern; else, for a classic edit box that
+   * has the focus in that window (and, when pointing, is the one under the pointer), through the
+   * edit box itself. Empty when it has none. Password boxes never get here.
+   */
+  static string Selection(IUIAutomationElement el, IntPtr root, IntPtr pointed) {
+    string viaUia = "";
+    try {
+      IUIAutomationTextPattern tp = el.GetCurrentPattern(TextPatternId) as IUIAutomationTextPattern;
+      if (tp != null) {
+        IUIAutomationTextRangeArray ranges = tp.GetSelection();
+        if (ranges != null && ranges.get_Length() > 0) {
+          IUIAutomationTextRange r = ranges.GetElement(0);
+          if (r != null) viaUia = Cap(r.GetText(MaxPointText), MaxPointText);
+        }
+      }
+    } catch (Exception) { viaUia = ""; }
+    return viaUia.Length > 0 ? viaUia : EditSelection(root, pointed);
+  }
+
+  static string EditSelection(IntPtr root, IntPtr pointed) {
+    try {
+      GUITHREADINFO info = new GUITHREADINFO();
+      info.cbSize = Marshal.SizeOf(typeof(GUITHREADINFO));
+      uint pid;
+      uint thread = GetWindowThreadProcessId(root, out pid);
+      if (!GetGUIThreadInfo(thread, ref info) || info.hwndFocus == IntPtr.Zero) return "";
+      IntPtr f = info.hwndFocus;
+      if (pointed != IntPtr.Zero && pointed != f) return "";
+      StringBuilder cls = new StringBuilder(256);
+      GetClassName(f, cls, cls.Capacity);
+      if (cls.ToString().IndexOf("edit", StringComparison.OrdinalIgnoreCase) < 0) return "";
+      if ((GetWindowLong(f, -16) & 0x20) != 0 || Win32Password(root)) return "";
+      int start, end;
+      IntPtr packed;
+      if (SendMessageTimeoutSel(f, 0x00B0, out start, out end, 0x2, 500, out packed) == IntPtr.Zero) return "";
+      if (start == 0 && end == 0) {
+        long v = packed.ToInt64();
+        start = (int)(v & 0xFFFF);
+        end = (int)((v >> 16) & 0xFFFF);
+      }
+      if (start < 0 || end <= start) return "";
+      IntPtr lenR;
+      if (SendMessageTimeout(f, 0x000E, IntPtr.Zero, IntPtr.Zero, 0x2, 500, out lenR) == IntPtr.Zero) return "";
+      long len = lenR.ToInt64();
+      if (len <= 0 || len > 1000000) return "";
+      StringBuilder all = new StringBuilder((int)len + 1);
+      IntPtr got;
+      if (SendMessageTimeoutText(f, 0x000D, new IntPtr(len + 1), all, 0x2, 1000, out got) == IntPtr.Zero) return "";
+      string text = all.ToString();
+      if (end > text.Length) end = text.Length;
+      if (start >= end) return "";
+      return Cap(text.Substring(start, end - start), MaxPointText);
+    } catch (Exception) { return ""; }
+  }
+
+  /**
+   * P12-B2: what the person points at, a read only. "pointer" reads the element under the mouse,
+   * "focus" the focused element of the window in front. Fields, each base64: the window
+   * (hwnd:pid), program, title, control kind, name, value, selection, and 1 for a password field.
+   * A password field gives only the first four and the flag: its name, value and selection are
+   * never read. An element of another process than its window gives nothing.
+   */
+  static string Point(string mode) {
+    IntPtr h;
+    IntPtr pointed = IntPtr.Zero;
+    IUIAutomationElement el;
+    bool win32Password = false;
+    if (mode == "pointer") {
+      POINT p;
+      if (!GetCursorPos(out p)) return "";
+      h = WindowFromPoint(p);
+      if (h == IntPtr.Zero) return "";
+      pointed = h;
+      h = GetAncestor(h, 2);
+      UiaPoint up = new UiaPoint();
+      up.X = p.X; up.Y = p.Y;
+      el = uia.ElementFromPoint(up);
+    } else if (mode == "focus") {
+      h = GetForegroundWindow();
+      if (h == IntPtr.Zero) return "";
+      win32Password = Win32Password(h);
+      el = uia.GetFocusedElement();
+    } else throw new PcFail("bad request");
+    if (h == IntPtr.Zero || el == null) return "";
+    uint pid;
+    GetWindowThreadProcessId(h, out pid);
+    if (pid == 0) return "";
+    object elPid = null;
+    try { elPid = el.GetCurrentPropertyValue(ProcessId); } catch (Exception) { }
+    if (!(elPid is int) || (uint)(int)elPid != pid) return "";
+    string exe = ExeOf(pid);
+    if (string.IsNullOrEmpty(exe)) return "";
+    StringBuilder title = new StringBuilder(512);
+    GetWindowText(h, title, title.Capacity);
+    string kind = Cap(Str(el, LocalizedControlType), 64);
+    string target = h.ToInt64().ToString() + ":" + pid.ToString();
+    bool password = win32Password || Flag(el, IsPassword);
+    if (password) {
+      return string.Join(" ", new string[] { E(target), E(exe), E(title.ToString()), E(kind), E(""), E(""), E(""), E("1") });
+    }
+    string name = Cap(Str(el, Name), MaxPointName);
+    string value = Cap(Str(el, ValueValue), MaxPointText);
+    string selection = Selection(el, h, pointed);
+    return string.Join(" ", new string[] { E(target), E(exe), E(title.ToString()), E(kind), E(name), E(value), E(selection), E("0") });
   }
 
   static void Send(INPUT[] inputs) {
