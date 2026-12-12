@@ -11,6 +11,11 @@ import { OFFER_TITLE_MAX } from './offers.js';
 
 export const BRIEF_MEETINGS_MAX = 20;
 export const BRIEF_DEADLINES_MAX = 10;
+/** P12-G5: Slack messages sent to the person, Notion pages with action items, and what to look at first. */
+export const BRIEF_MESSAGES_MAX = 10;
+export const BRIEF_NOTES_MAX = 10;
+export const BRIEF_FIRST_MAX = 3;
+export const BRIEF_FIRST_KINDS = ['waiting', 'meeting', 'deadline', 'message', 'note'] as const;
 export const BRIEF_TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 export const briefSettingsSchema = z.strictObject({
@@ -29,9 +34,17 @@ export const briefViewSchema = z.strictObject({
   deadlines: z.array(title).max(BRIEF_DEADLINES_MAX),
   /** Jobs waiting on the person now. */
   waiting: z.int().min(0),
+  messages: z.array(z.strictObject({ where: title.nullable(), text: title })).max(BRIEF_MESSAGES_MAX),
+  notes: z.array(title).max(BRIEF_NOTES_MAX),
+  /** What to look at first, in a fixed order: jobs waiting, a meeting soon, a deadline, a message, a note. */
+  first: z
+    .array(z.strictObject({ kind: z.enum(BRIEF_FIRST_KINDS), title: title.nullable(), at: z.iso.datetime({ offset: true }).nullable() }))
+    .max(BRIEF_FIRST_MAX),
   /** Which sources could be read: a brief with none says to connect an app. */
   calendar: z.boolean(),
   mail: z.boolean(),
+  chat: z.boolean(),
+  notebook: z.boolean(),
 });
 
 export const briefRequestSchemas = {

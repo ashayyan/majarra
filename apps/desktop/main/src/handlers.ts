@@ -1690,8 +1690,13 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     meetings: b.meetings.map((m) => ({ title: m.title, at: m.at })),
     deadlines: [...b.deadlines],
     waiting: b.waiting,
+    messages: b.messages.map((m) => ({ where: m.where, text: m.text })),
+    notes: [...b.notes],
+    first: b.first.map((f) => ({ kind: f.kind, title: f.title, at: f.at })),
     calendar: b.calendar,
     mail: b.mail,
+    chat: b.chat,
+    notebook: b.notebook,
   });
   const briefOf = ctx.brief;
   const brief: Pick<IpcHandlers, 'brief.get' | 'brief.set' | 'brief.now'> = briefOf

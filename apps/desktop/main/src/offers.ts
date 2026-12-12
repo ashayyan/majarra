@@ -66,8 +66,19 @@ export function rangeArgs(schema: Readonly<Record<string, unknown>> | undefined,
   return pair ? { [pair[0]]: from, [pair[1]]: to } : {};
 }
 
-/** The sources connected now: a calendar app with a list tool, and Gmail's search. */
-export function connectedOfferSources(tools: OfferTools, connected: () => { calendar: boolean; mail: boolean }): OfferSources {
+/** P12-G5: Slack's message search and Notion's search, as the connector bridge names them. */
+export const CHAT_SEARCH = /^slack[a-z0-9_]*__(search_messages|slack_search_public|slack_search_public_and_private|search_public)$/i;
+export const NOTES_SEARCH = /^notion[a-z0-9_]*__(notion-search|notion_search|search)$/i;
+
+export interface ConnectedSources {
+  readonly calendar: boolean;
+  readonly mail: boolean;
+  readonly chat?: boolean;
+  readonly notes?: boolean;
+}
+
+/** The sources connected now: a calendar app with a list tool, Gmail's search, and Slack's and Notion's (P12-G5). */
+export function connectedOfferSources(tools: OfferTools, connected: () => ConnectedSources): OfferSources {
   const now = connected();
   return {
     ...(now.calendar && {
@@ -84,8 +95,28 @@ export function connectedOfferSources(tools: OfferTools, connected: () => { cale
         return answer(await tools.call(tool.name, { query }, signal));
       },
     }),
+    ...(now.chat === true && {
+      chat: async (query: string, signal: AbortSignal) => {
+        const tool = (await tools.list()).find((t) => CHAT_SEARCH.test(t.name));
+        if (!tool) throw new Error('No chat search tool is connected');
+        return answer(await tools.call(tool.name, { query }, signal));
+      },
+    }),
+    ...(now.notes === true && {
+      notes: async (query: string, signal: AbortSignal) => {
+        const tool = (await tools.list()).find((t) => NOTES_SEARCH.test(t.name));
+        if (!tool) throw new Error('No notes search tool is connected');
+        return answer(await tools.call(tool.name, { query }, signal));
+      },
+    }),
   };
 }
+
+/** P12-G5: whether Slack or Notion is connected now. */
+export const chatConnected = (connections: readonly { readonly name: string; readonly status: string }[]): boolean =>
+  connections.some((c) => c.status === 'connected' && /slack/i.test(c.name));
+export const notesConnected = (connections: readonly { readonly name: string; readonly status: string }[]): boolean =>
+  connections.some((c) => c.status === 'connected' && /notion/i.test(c.name));
 
 /** Whether a calendar app is connected now. */
 export const calendarConnected = (connections: readonly { readonly name: string; readonly status: string }[]): boolean =>

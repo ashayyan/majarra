@@ -109,7 +109,7 @@ import { createBotSessions } from './bot-sessions.js';
 import { createBotFileService } from './bot-files.js';
 import { PHONE_ANSWER_TEXT, createPhone, openPhoneSettings } from './phone.js';
 import { openFollowUpSeen, startFollowUps } from './follow-ups.js';
-import { calendarConnected, connectedOfferSources, openOfferSeen, startOffers } from './offers.js';
+import { calendarConnected, chatConnected, connectedOfferSources, notesConnected, openOfferSeen, startOffers } from './offers.js';
 import { openBriefSettings, startBrief } from './brief.js';
 import { loadApiPlugins } from './api-plugins.js';
 import { applyNetworkSettings, loadNetworkSettings, type NetworkSettings } from './network-rules.js';
@@ -768,10 +768,16 @@ if (!app.requestSingleInstanceLock()) {
       locale: () => uiLocale(locale),
     })();
     // P12-G4: the morning brief, off until the person turns it on. Made in main without a model.
+    // P12-G5: the brief also reads Slack and Notion when they are connected (chief of staff).
     const offerSources = () =>
       connectedOfferSources(connectorTools, () => {
         const connections = signIns.list();
-        return { calendar: calendarConnected(connections), mail: mailConnected(connections) };
+        return {
+          calendar: calendarConnected(connections),
+          mail: mailConnected(connections),
+          chat: chatConnected(connections),
+          notes: notesConnected(connections),
+        };
       });
     const briefSettings = openBriefSettings(app.getPath('userData'));
     const morningBrief = startBrief({

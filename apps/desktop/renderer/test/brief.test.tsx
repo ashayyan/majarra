@@ -36,9 +36,9 @@ describe('P12-G4 morning brief card', () => {
   it("lists today's meetings, deadline mail and waiting jobs", async () => {
     setup();
     const card = await screen.findByRole('region', { name: en.briefCardTitle });
-    expect(within(card).getByText('Weekly marketing sync')).toBeInTheDocument();
+    expect(within(card).getAllByText('Weekly marketing sync')).toHaveLength(2);
     expect(within(card).getByText('اجتماع خطة التسويق')).toBeInTheDocument();
-    expect(within(card).getByText('Grant report due by Thursday')).toBeInTheDocument();
+    expect(within(card).getAllByText('Grant report due by Thursday')).toHaveLength(2);
     expect(within(card).getByText('Jobs waiting on you: 1.')).toBeInTheDocument();
   });
 
@@ -66,10 +66,36 @@ describe('P12-G4 morning brief card', () => {
   });
 
   it('asks to connect a calendar or Gmail when neither could be read', async () => {
-    setup({ ...BRIEF, meetings: [], deadlines: [], calendar: false, mail: false, waiting: 0 });
+    setup({ ...BRIEF, meetings: [], deadlines: [], messages: [], notes: [], first: [], calendar: false, mail: false, chat: false, notebook: false, waiting: 0 });
     const card = await screen.findByRole('region', { name: en.briefCardTitle });
     expect(within(card).getByText(en.briefNoApps)).toBeInTheDocument();
     expect(within(card).queryByText(en.briefMeetings)).toBeNull();
+  });
+
+  it('puts what matters first, then Slack messages and Notion pages (P12-G5)', async () => {
+    const { onPlan, user } = setup();
+    const card = await screen.findByRole('region', { name: en.briefCardTitle });
+    const first = within(card).getAllByRole('list')[0];
+    if (!first) throw new Error('no first list');
+    const items = within(first).getAllByRole('listitem').map((li) => li.textContent);
+    expect(items[0]).toBe('Jobs waiting on you: 1');
+    expect(items[1]).toMatch(/^Meeting at .+: Weekly marketing sync$/);
+    expect(items[2]).toBe('Deadline in mail: Grant report due by Thursday');
+    expect(within(card).getByText(en.briefMessages)).toBeInTheDocument();
+    expect(within(card).getByText('Can you send the campaign numbers before the sync?')).toBeInTheDocument();
+    expect(within(card).getByText('#marketing')).toBeInTheDocument();
+    expect(within(card).getByText('Marketing sync: action items')).toBeInTheDocument();
+    await user.click(within(card).getByRole('button', { name: en.briefPlan }));
+    const draft = onPlan.mock.calls[0]?.[0] as string;
+    expect(draft).toContain('Slack messages to me: #marketing "Can you send the campaign numbers before the sync?".');
+    expect(draft).toContain('Notion pages with action items: "Marketing sync: action items".');
+  });
+
+  it('reads a brief field by field and refuses one with an unknown first kind', () => {
+    expect(readBrief(BRIEF)).toEqual(BRIEF);
+    expect(readBrief({ ...BRIEF, first: [{ kind: 'urgent', title: 'x', at: null }] })).toBeNull();
+    expect(readBrief({ ...BRIEF, messages: [{ where: null, text: '' }] })).toBeNull();
+    expect(readBrief({ ...BRIEF, chat: undefined })).toBeNull();
   });
 
   it('says it in Arabic', async () => {
@@ -112,7 +138,7 @@ describe('P12-G4 brief reading', () => {
 
   it('the draft leaves out parts with nothing in them', () => {
     const t = (key: keyof typeof en) => en[key];
-    expect(briefDraft({ ...BRIEF, meetings: [], deadlines: [], waiting: 0 }, t, 'en')).toBe(
+    expect(briefDraft({ ...BRIEF, meetings: [], deadlines: [], messages: [], notes: [], waiting: 0 }, t, 'en')).toBe(
       "Help me plan today. Suggest an order for my day and what to prepare. Don't send, book or change anything without asking me.",
     );
   });

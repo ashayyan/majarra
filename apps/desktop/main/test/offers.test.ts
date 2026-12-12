@@ -7,8 +7,12 @@ import { createDefaultHandlers } from '../src/handlers.js';
 import { createIpcDispatcher } from '../src/ipc-router.js';
 import {
   CALENDAR_LIST,
+  CHAT_SEARCH,
+  NOTES_SEARCH,
   calendarConnected,
+  chatConnected,
   connectedOfferSources,
+  notesConnected,
   offerAlert,
   openOfferSeen,
   rangeArgs,
@@ -61,6 +65,34 @@ describe('offer sources (P12-G1)', () => {
     expect(connectedOfferSources(t, () => ({ calendar: false, mail: false }))).toEqual({});
     expect(calendarConnected([{ name: 'Google Calendar', status: 'connected' }])).toBe(true);
     expect(calendarConnected([{ name: 'Google Calendar', status: 'expired' }, { name: 'Gmail', status: 'connected' }])).toBe(false);
+  });
+});
+
+describe('chief of staff sources (P12-G5)', () => {
+  it('reads Slack and Notion only through their search tools, and only when connected', async () => {
+    expect(CHAT_SEARCH.test('slack__slack_search_public')).toBe(true);
+    expect(CHAT_SEARCH.test('slack__send_message')).toBe(false);
+    expect(NOTES_SEARCH.test('notion__notion-search')).toBe(true);
+    expect(NOTES_SEARCH.test('notion__notion-update-page')).toBe(false);
+    const call = vi.fn<OfferTools['call']>(async (name) => ({
+      isError: false,
+      text: NOTE + (name.startsWith('slack') ? JSON.stringify({ messages: [{ text: 'hi' }] }) : JSON.stringify({ results: [{ title: 'Notes' }] })),
+    }));
+    const t: OfferTools = {
+      list: async () => [{ name: 'slack__slack_search_public' }, { name: 'slack__slack_send_message' }, { name: 'notion__notion-search' }],
+      call,
+    };
+    const signal = new AbortController().signal;
+    const sources = connectedOfferSources(t, () => ({ calendar: false, mail: false, chat: true, notes: true }));
+    await expect(sources.chat?.('to:me', signal)).resolves.toEqual({ isError: false, content: [{ type: 'text', text: '{"messages":[{"text":"hi"}]}' }] });
+    await sources.notes?.('action items', signal);
+    expect(call.mock.calls.map(([name, args]) => [name, args])).toEqual([
+      ['slack__slack_search_public', { query: 'to:me' }],
+      ['notion__notion-search', { query: 'action items' }],
+    ]);
+    expect(Object.keys(connectedOfferSources(t, () => ({ calendar: false, mail: false })))).toEqual([]);
+    expect(chatConnected([{ name: 'Slack', status: 'connected' }])).toBe(true);
+    expect(notesConnected([{ name: 'Notion', status: 'expired' }])).toBe(false);
   });
 });
 

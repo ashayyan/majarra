@@ -1,6 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
 import { openDatabase, runMigrations } from '../../src/index.js';
-import { briefDue, localDayOf, MorningBrief, OFFER_MAIL_QUERY, WAITING_JOBS_SQL } from '../../src/index.js';
+import {
+  BRIEF_CHAT_QUERY,
+  BRIEF_NOTES_QUERY,
+  briefDue,
+  briefFirst,
+  localDayOf,
+  MorningBrief,
+  OFFER_MAIL_QUERY,
+  readChatItems,
+  readNoteItems,
+  WAITING_JOBS_SQL,
+} from '../../src/index.js';
 
 /** P12-G4: the morning brief, made without a model, once a day at a set time. */
 const at = (h: number, m = 0, day = 12) => new Date(2026, 11, day, h, m);
@@ -45,8 +56,17 @@ describe('MorningBrief (P12-G4)', () => {
       ],
       deadlines: ['Report due by Thursday'],
       waiting: 2,
+      messages: [],
+      notes: [],
+      first: [
+        { kind: 'waiting', title: null, at: null },
+        { kind: 'meeting', title: 'Weekly sync', at: iso(at(10)) },
+        { kind: 'deadline', title: 'Report due by Thursday', at: null },
+      ],
       calendar: true,
       mail: true,
+      chat: false,
+      notebook: false,
     });
     expect(calendar).toHaveBeenCalledWith(iso(now), iso(new Date(2026, 11, 12, 23, 59, 59, 999)), expect.any(AbortSignal));
     expect(mail).toHaveBeenCalledWith(OFFER_MAIL_QUERY, expect.any(AbortSignal));
@@ -60,7 +80,7 @@ describe('MorningBrief (P12-G4)', () => {
       },
       now: () => now,
     }).make();
-    expect(brief).toMatchObject({ meetings: [], deadlines: [], waiting: 0, calendar: false, mail: false });
+    expect(brief).toMatchObject({ meetings: [], deadlines: [], waiting: 0, first: [], calendar: false, mail: false });
   });
 
   it('counts blocked jobs', () => {
@@ -68,5 +88,55 @@ describe('MorningBrief (P12-G4)', () => {
     runMigrations(db);
     expect((db.prepare(WAITING_JOBS_SQL).get() as { n: number }).n).toBe(0);
     db.close();
+  });
+});
+
+describe('chief of staff (P12-G5)', () => {
+  const now = at(8, 0);
+  const iso = (d: Date) => d.toISOString();
+
+  it('reads Slack messages to the person and Notion pages with action items, and puts three things first', async () => {
+    const chat = vi.fn(async () => ({
+      structuredContent: {
+        messages: [
+          { ts: '1', channel: { name: 'launch' }, text: 'Can you sign off the press note today?' },
+          { ts: '2', channel: 'D123', text: 'Can you sign off the press note today?' },
+          { ts: '3', channel_name: '#design', text: 'New logo  ready\nfor review' },
+          { ts: '4', text: '' },
+        ],
+      },
+    }));
+    const notes = vi.fn(async () => ({ content: [{ type: 'text', text: JSON.stringify({ results: [{ title: 'Launch sync notes' }, { name: 'Q1 plan' }, { id: 'x' }] }) }] }));
+    const calendar = async () => ({ structuredContent: { items: [{ id: 'a', summary: 'Weekly sync', start: { dateTime: iso(at(9, 30)) } }] } });
+    const brief = await new MorningBrief({ sources: () => ({ calendar, chat, notes }), waiting: () => 0, now: () => now }).make();
+    expect(chat).toHaveBeenCalledWith(BRIEF_CHAT_QUERY, expect.any(AbortSignal));
+    expect(notes).toHaveBeenCalledWith(BRIEF_NOTES_QUERY, expect.any(AbortSignal));
+    expect(brief.messages).toEqual([
+      { where: 'launch', text: 'Can you sign off the press note today?' },
+      { where: 'design', text: 'New logo ready for review' },
+    ]);
+    expect(brief.notes).toEqual(['Launch sync notes', 'Q1 plan']);
+    expect(brief).toMatchObject({ chat: true, notebook: true });
+    expect(brief.first).toEqual([
+      { kind: 'meeting', title: 'Weekly sync', at: iso(at(9, 30)) },
+      { kind: 'message', title: 'Can you sign off the press note today?', at: null },
+      { kind: 'note', title: 'Launch sync notes', at: null },
+    ]);
+  });
+
+  it('keeps a meeting more than two hours away out of the first things', () => {
+    const first = briefFirst({ waiting: 0, meetings: [{ title: 'Later', at: iso(at(10, 1)) }], deadlines: [], messages: [], notes: [] }, now);
+    expect(first).toEqual([]);
+  });
+
+  it('marks a failed chat or notes read as unread, and reads nothing from an error answer', async () => {
+    const brief = await new MorningBrief({
+      sources: () => ({ chat: async () => Promise.reject(new Error('offline')), notes: async () => ({ isError: true, structuredContent: { results: [{ title: 'x' }] } }) }),
+      waiting: () => 0,
+      now: () => now,
+    }).make();
+    expect(brief).toMatchObject({ messages: [], notes: [], chat: false, notebook: false });
+    expect(readChatItems({ isError: true, structuredContent: { messages: [{ text: 'x' }] } })).toEqual([]);
+    expect(readNoteItems({ content: [{ type: 'text', text: 'not json' }] })).toEqual([]);
   });
 });

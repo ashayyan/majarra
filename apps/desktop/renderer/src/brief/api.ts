@@ -2,7 +2,7 @@
  * P12-G4: the morning brief over the bridge. Every answer is read field by field; calls never
  * throw. Titles in a brief are the person's own calendar and mail: data, shown and quoted.
  */
-import type { BriefSettingsView, BriefView, MajarraBridge } from '../bridge';
+import { BRIEF_FIRST_KINDS, type BriefFirstView, type BriefSettingsView, type BriefView, type MajarraBridge } from '../bridge';
 
 export type BriefResult<T> = { ok: true; value: T } | { ok: false; code: string };
 
@@ -19,16 +19,40 @@ export function readBriefSettings(raw: unknown): BriefSettingsView | null {
   return { enabled: raw.enabled, time: raw.time };
 }
 
+const readFirst = (f: unknown): BriefFirstView | null => {
+  if (!isRecord(f) || !(BRIEF_FIRST_KINDS as readonly unknown[]).includes(f.kind)) return null;
+  if (!(f.title === null || isTitle(f.title)) || !(f.at === null || isIso(f.at))) return null;
+  return { kind: f.kind as BriefFirstView['kind'], title: f.title, at: f.at };
+};
+
 export function readBrief(raw: unknown): BriefView | null {
   if (!isRecord(raw)) return null;
-  const { day, madeAt, meetings, deadlines, waiting, calendar, mail } = raw;
+  const { day, madeAt, meetings, deadlines, waiting, messages, notes, first, calendar, mail, chat, notebook } = raw;
   if (typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day) || !isIso(madeAt)) return null;
   if (!Array.isArray(meetings) || meetings.length > 20 || !Array.isArray(deadlines) || deadlines.length > 10) return null;
+  if (!Array.isArray(messages) || messages.length > 10 || !Array.isArray(notes) || notes.length > 10) return null;
+  if (!Array.isArray(first) || first.length > 3) return null;
   if (typeof waiting !== 'number' || !Number.isInteger(waiting) || waiting < 0) return null;
-  if (typeof calendar !== 'boolean' || typeof mail !== 'boolean') return null;
+  if (typeof calendar !== 'boolean' || typeof mail !== 'boolean' || typeof chat !== 'boolean' || typeof notebook !== 'boolean') return null;
   const ms = meetings.map((m) => (isRecord(m) && isTitle(m.title) && isIso(m.at) ? { title: m.title, at: m.at } : null));
-  if (ms.some((m) => m === null) || !deadlines.every(isTitle)) return null;
-  return { day, madeAt, meetings: ms as { title: string; at: string }[], deadlines: [...deadlines], waiting, calendar, mail };
+  if (ms.some((m) => m === null) || !deadlines.every(isTitle) || !notes.every(isTitle)) return null;
+  const said = messages.map((m) => (isRecord(m) && isTitle(m.text) && (m.where === null || isTitle(m.where)) ? { where: m.where, text: m.text } : null));
+  const firsts = first.map(readFirst);
+  if (said.some((m) => m === null) || firsts.some((f) => f === null)) return null;
+  return {
+    day,
+    madeAt,
+    meetings: ms as { title: string; at: string }[],
+    deadlines: [...deadlines],
+    waiting,
+    messages: said as { where: string | null; text: string }[],
+    notes: [...notes],
+    first: firsts as BriefFirstView[],
+    calendar,
+    mail,
+    chat,
+    notebook,
+  };
 }
 
 async function call<T>(run: () => Promise<unknown>, read: (data: unknown) => T | null): Promise<BriefResult<T>> {
