@@ -14,6 +14,8 @@
     "bench": "vitest run test/bench --silent=false"
   },
   "dependencies": {
-    "@majarra/shared": "workspace:*"
+    "@agentclientprotocol/sdk": "2.14.0",
+    "@majarra/shared": "workspace:*",
+    "zod": "4.6.7"
   }
 }

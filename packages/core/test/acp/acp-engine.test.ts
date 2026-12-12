@@ -274,13 +274,11 @@ describe('AcpEngine: streaming', () => {
     expect(results).toEqual([['call-read', 'done']]);
   });
 
-  it('ignores malformed lines, logs them, and the turn still completes', async () => {
-    const logs: AcpLogEntry[] = [];
-    const events = await collect(fakeAcpEngine({ log: (e) => logs.push(e) }), 'malformed');
+  it('ignores malformed lines (the ACP SDK answers them with a parse error) and the turn still completes', async () => {
+    const events = await collect(fakeAcpEngine(), 'malformed');
     expectWellFormed(events);
     expect(text(events)).toBe('Before after.');
     expect(events.at(-1)).toMatchObject({ type: 'result', status: 'completed' });
-    expect(logs.filter((l) => l.event === 'malformed_line').length).toBeGreaterThanOrEqual(3);
   });
 
   it('an agent error answer to the prompt ends the run with one error event', async () => {

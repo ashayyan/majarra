@@ -38,7 +38,8 @@ import {
   type AcpToolInfo,
   type PermissionOption,
 } from './acp-mapper.js';
-import { JsonRpcClosedError, JsonRpcError, JsonRpcPeer, JSON_RPC_METHOD_NOT_FOUND, type AcpLogEntry } from './json-rpc.js';
+import { AcpPeer } from './acp-peer.js';
+import { JsonRpcClosedError, JsonRpcError, JSON_RPC_METHOD_NOT_FOUND, type AcpLogEntry } from './json-rpc.js';
 import { spawnSpecFor } from './spawn-spec.js';
 
 /** Client-side file access the agent may call (`fs/*`). Every call is approved first. */
@@ -172,7 +173,7 @@ interface Session {
 /** The one warm agent process this engine keeps. */
 interface AgentProcess {
   readonly child: ChildProcess;
-  readonly peer: JsonRpcPeer;
+  readonly peer: AcpPeer;
   readonly ready: Promise<ReadyResult>;
   init: InitInfo | null;
   gone: boolean;
@@ -389,11 +390,17 @@ export class AcpEngine implements EngineAdapter {
     });
     let resolveReady: (r: ReadyResult) => void = () => undefined;
     const ready = new Promise<ReadyResult>((resolve) => (resolveReady = resolve));
-    const peer = new JsonRpcPeer({
+    const peer = new AcpPeer({
       input: child.stdout,
       output: child.stdin,
       onRequest: (method, params) => this.#onAgentRequest(proc, method, params),
       onNotification: (method, params) => this.#onAgentNotification(proc, method, params),
+      // The agent's output ended: treat the process as gone even if its exit event comes later.
+      onClose: () => {
+        if (proc.gone) return;
+        killTree(child);
+        this.#gone(proc);
+      },
       log: (e) => this.#log(e),
     });
     const proc: AgentProcess = { child, peer, ready, init: null, gone: false, closing: false, sessions: new Map() };
