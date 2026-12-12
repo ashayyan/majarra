@@ -48,6 +48,8 @@ import {
   McpError,
   type ConnectionInfo,
   type AllowRuleStore,
+  type Brief,
+  type BriefSettings,
 } from '@majarra/core';
 import {
   type SkillSummary,
@@ -100,6 +102,7 @@ import {
   type DeepLink,
   type SiteWarning,
   OFFERS_OPEN_MAX,
+  type BriefView,
 } from '@majarra/shared';
 import {
   BotRuleError,
@@ -211,6 +214,12 @@ export interface HandlerContext {
    * list is empty: offers need a connected calendar or mail, and they never act.
    */
   offers?: { list(): readonly { key: string; source: 'calendar' | 'mail'; title: string; at: string | null }[]; close(key: string): boolean };
+  /** P12-G4: the morning brief's settings, today's brief, and making one now. */
+  brief?: {
+    settings: { get(): BriefSettings; set(settings: BriefSettings): BriefSettings };
+    today(): Brief | null;
+    makeNow(): Promise<Brief>;
+  };
   /** Bots (P2-B1). Without it, bot.* answer NOT_IMPLEMENTED. */
   bots?: BotsForIpc;
   /**
@@ -1554,6 +1563,27 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     }),
     'offers.close': async ({ key }) => ({ closed: ctx.offers?.close(key) ?? false }),
   };
+  // P12-G4: the brief only reads; making one spends no tokens and sends nothing.
+  const briefView = (b: Brief): BriefView => ({
+    day: b.day,
+    madeAt: b.madeAt,
+    meetings: b.meetings.map((m) => ({ title: m.title, at: m.at })),
+    deadlines: [...b.deadlines],
+    waiting: b.waiting,
+    calendar: b.calendar,
+    mail: b.mail,
+  });
+  const briefOf = ctx.brief;
+  const brief: Pick<IpcHandlers, 'brief.get' | 'brief.set' | 'brief.now'> = briefOf
+    ? {
+        'brief.get': async () => {
+          const today = briefOf.today();
+          return { settings: { ...briefOf.settings.get() }, today: today ? briefView(today) : null };
+        },
+        'brief.set': async ({ enabled, time }) => ({ settings: { ...briefOf.settings.set({ enabled, time }) } }),
+        'brief.now': async () => ({ today: briefView(await briefOf.makeNow()) }),
+      }
+    : { 'brief.get': notYet('brief.get'), 'brief.set': notYet('brief.set'), 'brief.now': notYet('brief.now') };
   const bot = botHandlers(ctx.bots, ctx.orchestrator, ctx.audit, notYet, ctx.askSmallModel ?? null);
   const botPack = botPackHandlers(ctx.bots, ctx.audit, notYet, ctx.knownSecrets ?? (() => []), ctx.checkedPackKeys ?? []);
   const room = roomHandlers(ctx.rooms, ctx.audit, notYet);
@@ -1582,6 +1612,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       ...usage,
       ...memory,
       ...offers,
+      ...brief,
       ...bot,
       ...botPack,
       ...room,
@@ -1687,6 +1718,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     ...usage,
     ...memory,
     ...offers,
+    ...brief,
     ...bot,
     ...botPack,
     ...room,

@@ -432,6 +432,18 @@ export {
   type OfferSources,
   type OfferToolResult,
 } from './foresight/offers.js';
+export {
+  BRIEF_DEADLINES_MAX,
+  BRIEF_MEETINGS_MAX,
+  DEFAULT_BRIEF_SETTINGS,
+  MorningBrief,
+  WAITING_JOBS_SQL,
+  briefDue,
+  localDayOf,
+  type Brief,
+  type BriefSettings,
+  type MorningBriefOptions,
+} from './foresight/brief.js';
 export { resolveWallTime, systemTimeZone, wallTimeOf, type WallTime } from './routines/zoned-time.js';
 export { EvidenceChecker, mailWhat, type EvidenceCheckerOptions, type EvidenceResult, type MailWatch, type NamedCheck, type QueueWatch } from './jobs/evidence.js';
 export { eventText, readEvent, SLACK_MAX_AGE_SECONDS, type EventReading, type IncomingEvent } from './routines/event-receiver.js';

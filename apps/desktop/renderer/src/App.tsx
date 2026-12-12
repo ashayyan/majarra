@@ -39,6 +39,7 @@ import { RoutineEditor, type RoutineEditorDone } from './routines/RoutineEditor'
 import { RoutineNotices } from './routines/RoutineNotices';
 import { JobNotices } from './jobs/JobNotices';
 import { OfferNotices } from './offers/OfferNotices';
+import { BriefCard } from './brief/BriefCard';
 import { useRoutines } from './routines/useRoutines';
 import { PcBar } from './pc/PcBar';
 import { onAskBarDraft, onAskBarOpen } from './askbar/api';
@@ -322,15 +323,19 @@ export function App({
     if (usageClosed > 0) focusComposer();
   }, [usageClosed]);
 
+  // A draft in a new chat, from the ask bar, an offer or the morning brief. Nothing is sent until
+  // the person sends it.
+  const startDraft = useCallback((text: string) => {
+    setView('chat');
+    setChat((c) => ({ view: c.view + 1, threadId: null, focusComposer: true, draft: text }));
+  }, []);
+
   // P12-B1: text typed in the ask bar arrives as a new chat's draft. Nothing is sent until the
   // person sends it here, so the hotkey never starts a run by itself.
   useEffect(() => {
     if (!bridge) return undefined;
-    return onAskBarDraft(bridge, (text) => {
-      setView('chat');
-      setChat((c) => ({ view: c.view + 1, threadId: null, focusComposer: true, draft: text }));
-    });
-  }, [bridge]);
+    return onAskBarDraft(bridge, startDraft);
+  }, [bridge, startDraft]);
 
   // P12-B4: "Open in Majarra" from the bar shows the chat it started, with its answer.
   useEffect(() => {
@@ -724,13 +729,8 @@ export function App({
             }}
           />
           <JobNotices bridge={bridge} openThreadId={view === 'chat' ? (chat.threadId ?? null) : null} onOpen={openJobThread} />
-          <OfferNotices
-            bridge={bridge}
-            onTake={(text) => {
-              setView('chat');
-              setChat((c) => ({ view: c.view + 1, threadId: null, focusComposer: true, draft: text }));
-            }}
-          />
+          <BriefCard bridge={bridge} onPlan={startDraft} />
+          <OfferNotices bridge={bridge} onTake={startDraft} />
         </div>
       )}
     </div>

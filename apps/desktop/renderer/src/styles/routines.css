@@ -561,3 +561,31 @@
     animation: none;
   }
 }
+
+/* P12-G4: the morning brief card. */
+.brief-card .suhail-note {
+  background: var(--surface);
+  box-shadow: var(--s-1) var(--s-1) 0 0 var(--night);
+}
+
+.brief-title {
+  margin: 0 0 var(--s-2);
+  font-size: 14px;
+}
+
+.brief-label {
+  margin: var(--s-2) 0 var(--s-1);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.brief-list {
+  margin: 0;
+  padding-inline-start: var(--s-4);
+}
+
+.brief-time {
+  font-variant-numeric: tabular-nums;
+  color: var(--gold);
+}
+

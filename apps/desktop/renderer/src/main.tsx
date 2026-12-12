@@ -82,6 +82,8 @@ async function resolveBridge(): Promise<{ bridge: MajarraBridge | null; galaxy?:
         ...(onboardingStep ? { onboarding: { done: false, step: onboardingStep } } : {}),
         // P12-G1: ?offers=on shows two sample offers beside the notices.
         ...(search.get('offers') === 'on' ? { offers: mock.sampleOffers() } : {}),
+        // P12-G4: ?brief=on shows today's sample brief in the corner, with the brief turned on.
+        ...(search.get('brief') === 'on' ? { brief: { settings: { enabled: true, time: '08:00' }, today: mock.sampleBrief() } } : {}),
         // P5-F4: sample routines in the rail; ?routines=none starts with none.
         ...(search.get('routines') === 'none' ? {} : { routines: mock.SAMPLE_ROUTINES }),
         // ?engine=missing shows the connect card (Claude Code not installed).

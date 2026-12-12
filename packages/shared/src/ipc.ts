@@ -3,6 +3,7 @@ import { MAX_CLIPBOARD_TEXT, type IpcChannelName } from './channels.js';
 import { auditRequestSchemas } from './audit.js';
 import { memoryRequestSchemas } from './memory.js';
 import { offerRequestSchemas } from './offers.js';
+import { briefRequestSchemas } from './brief.js';
 import { botRequestSchemas, CHAT_MODES, isBotModelId } from './bot.js';
 import { botPackRequestSchemas } from './bot-pack.js';
 import { roomRequestSchemas } from './room.js';
@@ -111,6 +112,7 @@ export const ipcRequestSchemas = {
   // Memory (P2-B3): list, add, edit (supersede) and forget facts, per user or bot scope.
   ...memoryRequestSchemas,
   ...offerRequestSchemas,
+  ...briefRequestSchemas,
   // Bots (P2-B1): list, get, create, update and delete (archive when the bot has history).
   ...botRequestSchemas,
   // Bot packs (P12-B13): export chosen bots, read a pack before importing, import at Ask every time.

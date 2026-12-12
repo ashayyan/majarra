@@ -92,6 +92,11 @@ function makeHandlers(): IpcHandlers {
     'memory.importApply': vi.fn(async () => ({ added: 0 })),
     'offers.list': vi.fn(async () => ({ offers: [] })),
     'offers.close': vi.fn(async () => ({ closed: false })),
+    'brief.get': vi.fn(async () => ({ settings: { enabled: false, time: '08:00' }, today: null })),
+    'brief.set': vi.fn(async () => ({ settings: { enabled: false, time: '08:00' } })),
+    'brief.now': vi.fn(async () => {
+      throw new Error('not used');
+    }),
     'bot.list': vi.fn(async () => ({ bots: [] })),
     'bot.get': vi.fn(async () => null),
     'bot.create': vi.fn(async () => {
