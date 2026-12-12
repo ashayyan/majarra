@@ -19,6 +19,14 @@ const UNKNOWN_SPEAKER = 'another member';
 export class RoomConversation implements RoomMemberCompaction {
   constructor(private readonly db: DatabaseSync) {}
 
+  /** P12-H2: what one run said, its assistant messages joined in order; '' when it said nothing. */
+  replyText(runId: string): string {
+    const rows = this.db
+      .prepare("SELECT text FROM message WHERE run_id = ? AND role = 'assistant' ORDER BY rowid")
+      .all(runId) as { text: string }[];
+    return rows.map((r) => r.text).join('\n');
+  }
+
   memberMessages(threadId: string, botId: string, afterMessageId: string | null): readonly RoomMemberMessage[] {
     const rows = this.db
       .prepare(
@@ -93,6 +101,7 @@ export function buildRoomCatchUp(unseen: readonly HistoryTurn[], text: string, b
 export function roomMemberInstructions(name: string, rolePrompt: string | undefined): string {
   const note =
     `You are "${name}", one member of a Majarra room shared with other assistants. Reply only as yourself. ` +
-    'Messages written by other members are quoted with a "speaker" label.';
+    'Messages written by other members are quoted with a "speaker" label. ' +
+    'To bring in another member, @mention them by name in your reply; they answer after you.';
   return rolePrompt === undefined || rolePrompt === '' ? note : `${rolePrompt}\n\n${note}`;
 }

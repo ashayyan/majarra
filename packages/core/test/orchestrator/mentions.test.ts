@@ -1,6 +1,6 @@
 /** P2-B2: @mention parsing for room routing. */
 import { describe, expect, it } from 'vitest';
-import { parseMentions, routeRoomMessage } from '../../src/rooms/mentions.js';
+import { mentionsInReply, parseMentions, routeRoomMessage } from '../../src/rooms/mentions.js';
 
 const members = [
   { botId: 'gen', name: 'General' },
@@ -66,5 +66,20 @@ describe('routeRoomMessage', () => {
     expect(routeRoomMessage('just a question', { leadBotId: 'gen', members })).toEqual(['gen']);
     expect(routeRoomMessage('just a question', { leadBotId: null, members })).toEqual(['gen']);
     expect(routeRoomMessage('hi', { leadBotId: null, members: [] })).toEqual([]);
+  });
+});
+
+describe('P12-H2: mentions in a member reply', () => {
+  const pair = [
+    { botId: 'a', name: 'Researcher' },
+    { botId: 'b', name: 'الكاتب' },
+  ];
+  it('names the other members it mentions, never the speaker', () => {
+    expect(mentionsInReply('Done. @الكاتب please write it, @Researcher out.', 'a', pair)).toEqual(['b']);
+  });
+  it('ignores mentions in quoted lines and in room blocks it repeats', () => {
+    expect(mentionsInReply('> @الكاتب said hi\nok', 'a', pair)).toEqual([]);
+    expect(mentionsInReply('<room_messages>\n{"text":"@الكاتب"}\n</room_messages>\nok', 'a', pair)).toEqual([]);
+    expect(mentionsInReply('<conversation_so_far>@الكاتب</conversation_so_far> then @الكاتب', 'a', pair)).toEqual(['b']);
   });
 });
