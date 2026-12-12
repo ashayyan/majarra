@@ -44,7 +44,11 @@ function fail(message) {
     else console.log(`ok   fuse ${name} = ${on}`);
   }
 
-  const resources = path.join(path.dirname(exe), 'resources');
+  // P12-P1: a macOS bundle keeps them in Majarra.app/Contents/Resources, not next to the binary.
+  const macBundle = exe.match(/^(.*\.app)[\\/]Contents[\\/]MacOS[\\/]/);
+  const resources = macBundle
+    ? path.join(macBundle[1], 'Contents', 'Resources')
+    : path.join(path.dirname(exe), 'resources');
   const asarPath = path.join(resources, 'app.asar');
   if (!fs.existsSync(asarPath)) fail('resources/app.asar missing');
   if (fs.existsSync(path.join(resources, 'app'))) fail('resources/app folder present next to app.asar');

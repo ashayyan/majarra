@@ -1468,6 +1468,8 @@
   "slackErrTokenShape": "What you copied is not that token. Check that the app token starts with xapp- and the bot token with xoxb-.",
   "slackErrNeedsOwner": "Add your Slack member ID first.",
   "slackErrNeedsTokens": "Paste both Slack tokens first.",
+  "skillAsRoutine": "Save as a routine",
+  "skillRoutinePrompt": "Follow these steps I recorded. If a page looks different, stop and ask me. Don't send, pay, book or sign in without asking me.\n\n{steps}",
   "cmdMeetings": "Meetings",
   "cmdMeetingsAlt": "meeting notes, decisions, actions, summary, series, forget",
   "meetTitle": "Meetings",
