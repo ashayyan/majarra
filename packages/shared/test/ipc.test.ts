@@ -11,6 +11,8 @@ describe('IPC allowlist', () => {
         'approval.decide',
         'settings.getYesRules',
         'settings.setYesRules',
+        'settings.getAutoReview',
+        'settings.setAutoReview',
         'audit.list',
         'audit.export',
         'approval.listPending',

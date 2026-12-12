@@ -46,3 +46,32 @@ export function getYesRules(bridge: MajarraBridge): Promise<YesRulesResult> {
 export function setYesRules(bridge: MajarraBridge, rules: YesRulesView): Promise<YesRulesResult> {
   return answer(() => bridge.invoke('settings.setYesRules', { ...rules, spend: 'ask', password: 'ask' }));
 }
+
+export type AutoReviewResult = { ok: true; enabled: boolean } | { ok: false; code: string };
+
+async function autoReviewAnswer(run: () => Promise<unknown>): Promise<AutoReviewResult> {
+  let reply: unknown;
+  try {
+    reply = await run();
+  } catch {
+    return { ok: false, code: 'UNAVAILABLE' };
+  }
+  if (!isRecord(reply) || typeof reply.ok !== 'boolean') return { ok: false, code: 'BAD_RESPONSE' };
+  if (!reply.ok) {
+    const code = isRecord(reply.error) && typeof reply.error.code === 'string' ? reply.error.code : 'BAD_RESPONSE';
+    return { ok: false, code };
+  }
+  const data = reply.data;
+  if (!isRecord(data) || Object.keys(data).length !== 1 || typeof data.enabled !== 'boolean') return { ok: false, code: 'BAD_RESPONSE' };
+  return { ok: true, enabled: data.enabled };
+}
+
+/** P12-L3: whether the auto review's second opinion is on. */
+export function getAutoReview(bridge: MajarraBridge): Promise<AutoReviewResult> {
+  if (!bridge.channels.includes('settings.getAutoReview')) return Promise.resolve({ ok: false, code: 'NOT_IMPLEMENTED' });
+  return autoReviewAnswer(() => bridge.invoke('settings.getAutoReview', {}));
+}
+
+export function setAutoReview(bridge: MajarraBridge, enabled: boolean): Promise<AutoReviewResult> {
+  return autoReviewAnswer(() => bridge.invoke('settings.setAutoReview', { enabled }));
+}

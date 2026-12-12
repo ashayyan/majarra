@@ -1104,6 +1104,8 @@
   "botToBotOnHint": "On: a bot you mention can hand the turn to another, up to 4 times per message.",
   "botToBotOffHint": "Off: only your own @mentions pick which bots answer.",
   "botToBotSaveFailed": "Your change could not be saved. Try again.",
+  "autoReviewLabel": "Get a second opinion before steps that go ahead without asking",
+  "autoReviewHint": "A small model checks each such step against what you asked. It can only make the bot stop and ask you, never let a step through, and it uses a little of your daily background budget.",
   "roomOwnerLabel": "Owns this chat",
   "roomOwnerMoved": "Handed from {from} to {to}.",
   "roomOwnerSet": "Handed to {to}.",

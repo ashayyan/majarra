@@ -512,6 +512,25 @@ describe('settings.getYesRules / settings.setYesRules (P12-L1)', () => {
   });
 });
 
+describe('settings.getAutoReview / settings.setAutoReview (P12-L3)', () => {
+  it('are not implemented without the setting, and read and save through it', async () => {
+    const none = createDefaultHandlers({ appVersion: '0.0.0' });
+    await expect(none['settings.getAutoReview']({})).rejects.toBeInstanceOf(NotImplementedError);
+    let enabled = false;
+    const autoReview = {
+      get: vi.fn(() => ({ enabled })),
+      set: vi.fn((s: { enabled: boolean }) => {
+        enabled = s.enabled;
+        return { enabled };
+      }),
+    };
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', autoReview });
+    await expect(handlers['settings.getAutoReview']({})).resolves.toEqual({ enabled: false });
+    await expect(handlers['settings.setAutoReview']({ enabled: true })).resolves.toEqual({ enabled: true });
+    expect(autoReview.set).toHaveBeenCalledWith({ enabled: true });
+  });
+});
+
 describe('deepLink.take (P12-I5)', () => {
   it('is not implemented without the inbox', async () => {
     const handlers = createDefaultHandlers({ appVersion: '0.0.0' });

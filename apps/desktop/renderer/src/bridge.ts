@@ -19,6 +19,8 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'approval.decide',
   'settings.getYesRules',
   'settings.setYesRules',
+  'settings.getAutoReview',
+  'settings.setAutoReview',
   'settings.getLocale',
   'settings.setLocale',
   'settings.getOnboarding',
@@ -151,6 +153,10 @@ export interface BridgeRequests {
   'settings.getYesRules': Record<string, never>;
   /** P12-L1: save them; spend and password must stay 'ask'. Resolves YesRulesView. */
   'settings.setYesRules': YesRulesView;
+  /** P12-L3: whether the auto review's second opinion is on. Resolves { enabled }. */
+  'settings.getAutoReview': Record<string, never>;
+  /** P12-L3: turn it on or off. Resolves { enabled }. */
+  'settings.setAutoReview': { enabled: boolean };
   'settings.getLocale': Record<string, never>;
   'settings.setLocale': { locale: Locale };
   /** First-run onboarding (P5-F2): resolves { done, step }. A fresh profile answers { done: false, step: 'meet' }. */

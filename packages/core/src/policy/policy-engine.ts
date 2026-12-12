@@ -15,6 +15,7 @@ import { patternRedactor, type Redactor } from '../secrets/redact.js';
 import type { McpToolHints } from '../mcp/client/mcp-client.js';
 import { actionClassFor, decideApproval, isUntrustedSource, type ApprovalCall, type ApprovalVerdict } from './approval-policy.js';
 import { callFingerprint, EarlierYes, EARLIER_YES_MS } from './earlier-yes.js';
+import { AUTO_REVIEW_TIMEOUT_MS, runAutoReview, type AutoReviewModel } from './auto-review.js';
 
 /** How long a pending approval waits for the user before it is denied. */
 export const APPROVAL_TIMEOUT_MS = 5 * 60_000;
@@ -45,6 +46,8 @@ export interface RunPolicy {
    * asked twice for the same call. Absent: the run alone.
    */
   readonly job?: string;
+  /** What the person asked in this run, for the auto review's second opinion (P12-L3). */
+  readonly request?: string;
 }
 
 /** A run that never got a RunPolicy is judged as ask_risky: every routed call asks. */
@@ -56,6 +59,8 @@ export interface ReviewResult {
   readonly verdict: ApprovalVerdict;
   /** Set for an allow: what the engine was told (an allow that cannot be recorded is a Deny). */
   readonly outcome?: ApprovalOutcome;
+  /** The auto review turned an allow into an ask (P12-L3). */
+  readonly secondOpinion?: 'ask';
 }
 
 interface RunState {
@@ -98,6 +103,12 @@ export interface PolicyEngineOptions {
   yesRules?: () => YesRules;
   /** How long a person's yes covers the same call again in the same job (P12-L5). */
   earlierYesMs?: number;
+  /**
+   * The auto review's model (P12-L3), read at every review; null or absent while the setting is
+   * off. It is asked only about a step the level would let run unasked, and can only make it ask.
+   */
+  autoReview?: () => AutoReviewModel | null;
+  autoReviewTimeoutMs?: number;
 }
 
 export interface ToolCallRecord {
@@ -179,6 +190,8 @@ export class PolicyEngine {
   readonly #earlierYes: EarlierYes;
   /** Outside reads per job since the app started (P12-L5): a new one ends an earlier yes's cover. */
   readonly #jobReads = new Map<string, number>();
+  readonly #autoReview: PolicyEngineOptions['autoReview'];
+  readonly #autoReviewTimeoutMs: number;
 
   constructor(options: PolicyEngineOptions) {
     this.#db = options.db;
@@ -191,6 +204,8 @@ export class PolicyEngine {
     this.#connectorHints = options.connectorHints;
     this.#yesRules = options.yesRules;
     this.#earlierYes = new EarlierYes(options.earlierYesMs ?? EARLIER_YES_MS);
+    this.#autoReview = options.autoReview;
+    this.#autoReviewTimeoutMs = options.autoReviewTimeoutMs ?? AUTO_REVIEW_TIMEOUT_MS;
   }
 
   /** Forget the remembered yeses of one job, or of all (P12-L5): the kill switch, a reset. */
@@ -369,6 +384,10 @@ export class PolicyEngine {
       }
       return { approvalId, verdict };
     }
+    // P12-L3: a second opinion on a step about to run with nobody's yes. Reads are left alone.
+    if (verdict.risk !== 'low' && (await this.#secondOpinionAsks(state.policy, call))) {
+      return { approvalId, verdict: { ...verdict, action: 'ask' }, secondOpinion: 'ask' };
+    }
     const outcome = (await this.#settle(approvalId, 'approve', 'policy')) ?? 'denied';
     return { approvalId, verdict, outcome };
   }
@@ -452,6 +471,23 @@ export class PolicyEngine {
     const fingerprint = callFingerprint(call.tool, call.input);
     if (fingerprint === null) return undefined;
     return { job, fingerprint, reads };
+  }
+
+  /** True when the auto review is on and anything but a plain OK came back. */
+  async #secondOpinionAsks(policy: RunPolicy, call: ApprovalCall): Promise<boolean> {
+    let model: AutoReviewModel | null | undefined;
+    try {
+      model = this.#autoReview?.();
+    } catch {
+      return true;
+    }
+    if (!model) return false;
+    const step = {
+      tool: call.tool,
+      input: this.redactInput(call.input),
+      ...(policy.request !== undefined && { request: this.#redactor.text(policy.request) }),
+    };
+    return (await runAutoReview(model, step, this.#autoReviewTimeoutMs)) !== 'ok';
   }
 
   #stateOf(runId: string): RunState {
