@@ -91,6 +91,8 @@ export interface AcpEngineOptions {
 
 /** Longest wait for `initialize` (an npx launch may download the agent first). */
 export const ACP_INIT_TIMEOUT_MS = 60_000;
+/** After the agent exits, how long its output may still be read before the process counts as gone. */
+export const ACP_EXIT_DRAIN_MS = 1_000;
 /** Part of CANCEL_DEADLINE_MS spent waiting for the agent to end the turn after session/cancel. */
 const CANCEL_WAIT_MS = 400;
 /** Part of CANCEL_DEADLINE_MS spent waiting for a killed tree to exit. */
@@ -418,7 +420,13 @@ export class AcpEngine implements EngineAdapter {
       resolveReady({ ok: false, reason: 'init' });
       // Whatever it started dies with it.
       killTree(child);
-      this.#gone(proc);
+      // New turns start a fresh process from now on.
+      this.#forget(proc);
+      // Let the connection read what the agent wrote before it exited (its last chunks and the
+      // prompt result): the peer closes at the end of its output, which marks the process gone.
+      // A descendant that keeps the output open cannot hold the run: give up after a short wait.
+      const drain = setTimeout(() => this.#gone(proc), ACP_EXIT_DRAIN_MS);
+      drain.unref();
     });
     child.stdin.on('error', () => undefined);
     // stderr may carry account details; drain it and never surface it.

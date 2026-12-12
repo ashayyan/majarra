@@ -281,6 +281,25 @@ describe('AcpEngine: streaming', () => {
     expect(events.at(-1)).toMatchObject({ type: 'result', status: 'completed' });
   });
 
+  it('keeps updates the schema calls incomplete: an untitled tool_call and a cost-only usage_update', async () => {
+    const events = await collect(fakeAcpEngine(), 'lenient');
+    expectWellFormed(events);
+    expect(events.filter((e) => e.type === 'tool_call')).toEqual([expect.objectContaining({ toolCallId: 'call-plain' })]);
+    const usage = events.filter((e) => e.type === 'usage');
+    expect(usage).toHaveLength(1);
+    expect((usage[0] as { costUsd: number }).costUsd).toBeCloseTo(0.05, 6);
+    expect(events.at(-1)).toMatchObject({ type: 'result', status: 'completed' });
+  });
+
+  it('an agent that writes its last chunks and result, then exits at once, still completes the turn', async () => {
+    for (let i = 0; i < 5; i += 1) {
+      const events = await collect(fakeAcpEngine(), 'flush_exit', { threadId: `F${i}` });
+      expectWellFormed(events);
+      expect(text(events)).toBe(Array.from({ length: 200 }, (_, n) => `w${n} `).join(''));
+      expect(events.at(-1)).toMatchObject({ type: 'result', status: 'completed' });
+    }
+  });
+
   it('an agent error answer to the prompt ends the run with one error event', async () => {
     const events = await collect(fakeAcpEngine(), 'error');
     expectWellFormed(events);

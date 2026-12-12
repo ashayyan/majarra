@@ -21,6 +21,9 @@
  *   the full prompt text, so tests can see which process and session saw what.
  * - `costed` sends usage_update with a cumulative session cost (+0.01 USD per turn) and an
  *   (unstable) PromptResponse.usage.
+ * - `lenient` sends updates the schema calls incomplete but the engine can use: a tool_call with
+ *   no title and a usage_update with only a cost (session total 0.05 USD).
+ * - `flush_exit` writes 200 chunks (`w0 ` to `w199 `) and the prompt result in one write, then exits at once.
  * Environment:
  *   FAKE_ACP_LOAD_SESSION=1  advertise loadSession; session/load replays the session's history.
  *   FAKE_ACP_SYSTEM_PROMPT=1 advertise sessionCapabilities.systemPrompt.
@@ -240,6 +243,21 @@ async function runPrompt(id, params) {
       return end('end_turn', {
         usage: { totalTokens: 37, inputTokens: 20, outputTokens: 10, thoughtTokens: 2, cachedReadTokens: 4, cachedWriteTokens: 1 },
       });
+    case scenario === 'lenient':
+      update(sessionId, { sessionUpdate: 'tool_call', toolCallId: 'call-plain', kind: 'read', status: 'pending', rawInput: { path: '/work/a.txt' } });
+      update(sessionId, { sessionUpdate: 'tool_call_update', toolCallId: 'call-plain', status: 'completed' });
+      reply('Lenient answer.');
+      session.cost = 0.05;
+      saveSessions();
+      update(sessionId, { sessionUpdate: 'usage_update', cost: { amount: 0.05, currency: 'USD' } });
+      return end('end_turn');
+    case scenario === 'flush_exit': {
+      running.delete(sessionId);
+      const chunk = (t) => JSON.stringify({ jsonrpc: '2.0', method: 'session/update', params: { sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: t } } } });
+      const words = Array.from({ length: 200 }, (_, i) => chunk(`w${i} `));
+      process.stdout.write(`${words.join('\n')}\n${JSON.stringify({ jsonrpc: '2.0', id, result: { stopReason: 'end_turn' } })}\n`, () => process.exit(0));
+      return undefined;
+    }
     default:
       reply(`Unknown scenario ${scenario}`);
       return end('end_turn');
