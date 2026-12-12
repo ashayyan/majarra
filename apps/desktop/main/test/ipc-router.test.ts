@@ -72,6 +72,7 @@ function makeHandlers(): IpcHandlers {
       name: 'Helper',
       avatar: 'sky' as const,
       rolePrompt: 'Helps',
+      description: '',
       engine: 'claude' as const,
       approvalLevel: 'ask_risky' as const,
       budgetDaily: null,

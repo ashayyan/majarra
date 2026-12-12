@@ -5,6 +5,7 @@ import {
   APPROVAL_LEVELS,
   AUDIT_KINDS,
   AUDIT_LIST_MAX,
+  BOT_ABOUT_MAX,
   BOT_AVATARS,
   BOT_DESCRIPTION_MAX,
   BOT_NAME_MAX,
@@ -106,6 +107,7 @@ export const SAMPLE_BOTS: readonly BotSummary[] = Object.freeze([
     name: 'General',
     avatar: 'sky',
     rolePrompt: "You are General, the person's all-round assistant in Majarra.",
+    description: 'I help with any task and point you to the right teammate.',
     engine: 'claude',
     model: null,
     approvalLevel: 'ask_risky',
@@ -119,6 +121,7 @@ export const SAMPLE_BOTS: readonly BotSummary[] = Object.freeze([
     name: 'الباحث',
     avatar: 'oasis',
     rolePrompt: 'أنت «الباحث». ابحث عن المعلومات وتحقّق منها ولخّصها.',
+    description: 'أبحث عن المعلومات وأتحقق منها وأذكر مصادرها.',
     engine: 'claude',
     model: null,
     approvalLevel: 'ask_risky',
@@ -132,6 +135,7 @@ export const SAMPLE_BOTS: readonly BotSummary[] = Object.freeze([
     name: 'Computer operator',
     avatar: 'rose',
     rolePrompt: "You are Computer operator. You carry out tasks on the person's computer step by step.",
+    description: 'I carry out tasks on your computer step by step.',
     engine: 'claude',
     model: null,
     approvalLevel: 'ask_always',
@@ -263,6 +267,7 @@ export const FULL_SKY_BOTS: readonly BotSummary[] = Object.freeze([
       name,
       avatar,
       rolePrompt: '',
+      description: '',
       engine: 'claude',
       model: null,
       approvalLevel: 'ask_risky',
@@ -942,7 +947,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   const notFound = { ok: false, error: { code: 'NOT_FOUND', message: 'Not found' } };
   // Bots (P2-B1): the same rules as the shared schemas and BotStore, enough for the dev page.
   const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:\-[\]]{0,99}$/;
-  const BOT_FIELDS = ['name', 'avatar', 'rolePrompt', 'engine', 'model', 'approvalLevel', 'budgetDaily', 'tone'];
+  const BOT_FIELDS = ['name', 'avatar', 'rolePrompt', 'description', 'engine', 'model', 'approvalLevel', 'budgetDaily', 'tone'];
   const inList = (list: readonly string[], v: unknown) => typeof v === 'string' && list.includes(v);
   const nameKey = (n: string) => n.trim().normalize('NFC').toLowerCase();
   /** The checked fields of a bot.create / bot.update payload, or null when one is off. */
@@ -960,6 +965,10 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     if ('rolePrompt' in p) {
       if (typeof p.rolePrompt !== 'string' || p.rolePrompt.length > BOT_ROLE_PROMPT_MAX) return null;
       out.rolePrompt = p.rolePrompt;
+    }
+    if ('description' in p) {
+      if (typeof p.description !== 'string' || p.description.trim().length > BOT_ABOUT_MAX) return null;
+      out.description = p.description.trim();
     }
     if ('engine' in p) {
       if (p.engine !== 'claude' && p.engine !== 'codex' && p.engine !== 'copilot') return null;
@@ -1514,6 +1523,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
           name: fields.name,
           avatar: fields.avatar,
           rolePrompt: fields.rolePrompt ?? '',
+          description: fields.description ?? '',
           engine: 'claude',
           model: fields.model ?? null,
           approvalLevel: fields.approvalLevel ?? 'ask_risky',
@@ -1571,6 +1581,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
             name,
             avatar,
             rolePrompt: description.slice(0, BOT_ROLE_PROMPT_MAX),
+            description: description.replace(/\s+/g, ' ').slice(0, BOT_ABOUT_MAX).trim(),
             engine: 'claude',
             approvalLevel: 'ask_risky',
             budgetDaily: null,

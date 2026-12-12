@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { roomCreateSchema, roomPatchSchema, type ApprovalLevel, type Room, type RoomCreateInput, type RoomPatch } from '@majarra/shared';
-import { inSavepoint, type ThreadBotConfig } from './bots.js';
+import { botInstructions, inSavepoint, type ThreadBotConfig } from './bots.js';
 
 export type RoomStoreErrorCode = 'ROOM_INVALID' | 'ROOM_NOT_FOUND' | 'ROOM_LEAD_NOT_MEMBER' | 'BOT_NOT_FOUND';
 
@@ -164,19 +164,22 @@ export class RoomStore {
     if (!room) return undefined;
     const rows = this.db
       .prepare(
-        `SELECT b.id AS id, b.name AS name, b.role_prompt AS role_prompt, b.model AS model, b.engine AS engine, b.approval_level AS approval_level
+        `SELECT b.id AS id, b.name AS name, b.role_prompt AS role_prompt, b.description AS description, b.model AS model, b.engine AS engine, b.approval_level AS approval_level
          FROM room_member m JOIN bot b ON b.id = m.bot_id
          WHERE m.room_id = ? AND b.archived_at IS NULL ORDER BY m.position, m.rowid`,
       )
-      .all(room.id) as { id: string; name: string; role_prompt: string; model: string | null; engine: string; approval_level: string }[];
-    const members: RoomMemberConfig[] = rows.map((r) => ({
-      botId: r.id,
-      name: r.name,
-      ...(r.role_prompt !== '' && { instructions: r.role_prompt }),
-      ...(r.model !== null && { model: r.model }),
-      engine: r.engine,
-      approvalLevel: r.approval_level as ApprovalLevel,
-    }));
+      .all(room.id) as { id: string; name: string; role_prompt: string; description: string; model: string | null; engine: string; approval_level: string }[];
+    const members: RoomMemberConfig[] = rows.map((r) => {
+      const instructions = botInstructions(r.role_prompt, r.description);
+      return {
+        botId: r.id,
+        name: r.name,
+        ...(instructions !== undefined && { instructions }),
+        ...(r.model !== null && { model: r.model }),
+        engine: r.engine,
+        approvalLevel: r.approval_level as ApprovalLevel,
+      };
+    });
     const lead = members.some((m) => m.botId === room.lead_bot_id) ? room.lead_bot_id : (members[0]?.botId ?? null);
     return { roomId: room.id, members, leadBotId: lead };
   }

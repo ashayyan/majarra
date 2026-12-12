@@ -132,7 +132,8 @@ describe('P5-F2 onboarding: the steps', () => {
     const team = await within(dialog).findByRole('list', { name: 'Your bots' });
     const rows = within(team).getAllByRole('listitem');
     expect(rows).toHaveLength(SAMPLE_BOTS.length);
-    expect(within(team).getByText("You carry out tasks on the person's computer step by step.")).toBeInTheDocument();
+    // P12-B12: each bot's own description is its line.
+    expect(within(team).getByText('I carry out tasks on your computer step by step.')).toBeInTheDocument();
     const roomName = within(dialog).getByText(SAMPLE_ROOMS[0]?.name ?? '', { selector: '.onb-room bdi' });
     expect(roomName.tagName).toBe('BDI');
     expect(roomName.previousElementSibling).toHaveTextContent('Room:');

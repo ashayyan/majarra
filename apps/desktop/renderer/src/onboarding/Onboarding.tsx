@@ -276,7 +276,8 @@ function TeamStep({
           </p>
           <ul className="onb-team" aria-labelledby={listId}>
             {bots.map((bot) => {
-              const line = roleLine(bot.rolePrompt);
+              // P12-B12: the bot's own description first, else the role prompt's opening line.
+              const line = bot.description.trim() || roleLine(bot.rolePrompt);
               return (
                 <li key={bot.id} className="onb-bot" data-planet={bot.avatar}>
                   <Planet color={bot.avatar} scale={2} />

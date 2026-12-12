@@ -210,3 +210,20 @@ describe('bot role prompt change on the real Claude path (P2-B1 + P1.5-B4)', () 
     expect(lastEcho(threadId).pid).not.toBe(first.pid);
   });
 });
+
+describe('a bot says who it is from its description (P12-B12)', () => {
+  it('"who are you?" runs with the description in the instructions, and a new description reaches the next turn', async () => {
+    const bot = bots.create({ name: 'Planner', avatar: 'sky', rolePrompt: 'Plan carefully.', description: 'I plan trips.' });
+    const threadId = threads.create({ title: 't', botId: bot.id }).id;
+    const engine = new RecordingEngine();
+    const orch = make(engine);
+    await orch.send({ threadId, text: 'who are you?' }).done;
+    expect(engine.runs[0]?.instructions).toMatch(/^Plan carefully\.\n\nAbout you, .*"I plan trips\."/);
+    expect(engine.runs[0]?.instructions).toContain('When someone asks who you are or what you do, answer from this description');
+
+    bots.update(bot.id, { description: 'I plan trips and book hotels.' });
+    orch.forgetBot(bot.id); // as bot.update does in main
+    await orch.send({ threadId, text: 'and now?' }).done;
+    expect(engine.runs[1]?.instructions).toContain('"I plan trips and book hotels."');
+  });
+});

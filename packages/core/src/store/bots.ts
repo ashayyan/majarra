@@ -53,6 +53,7 @@ interface BotRow {
   name: string;
   avatar: string;
   role_prompt: string;
+  description: string;
   engine: string;
   model: string | null;
   approval_level: string;
@@ -63,13 +64,14 @@ interface BotRow {
 }
 
 const COLUMNS =
-  'id, name, avatar, role_prompt, engine, model, approval_level, budget_daily, tone, created_at, updated_at';
+  'id, name, avatar, role_prompt, description, engine, model, approval_level, budget_daily, tone, created_at, updated_at';
 
 const toBot = (r: BotRow): Bot => ({
   id: r.id,
   name: r.name,
   avatar: r.avatar as BotAvatar,
   rolePrompt: r.role_prompt,
+  description: r.description,
   engine: r.engine as BotEngine,
   model: r.model,
   approvalLevel: r.approval_level as ApprovalLevel,
@@ -78,6 +80,20 @@ const toBot = (r: BotRow): Bot => ({
   createdAt: r.created_at,
   updatedAt: r.updated_at,
 });
+
+/**
+ * P12-B12: what a bot's turns run with: its role prompt, then, when it has one, its description of
+ * itself, so "who are you?" is answered from the person's words. Undefined when both are empty.
+ */
+export function botInstructions(rolePrompt: string, description: string): string | undefined {
+  const about = description.trim();
+  const self =
+    about === ''
+      ? ''
+      : `About you, as the person who set you up describes you: "${about}". When someone asks who you are or what you do, answer from this description, in their language.`;
+  const parts = [rolePrompt, self].filter((p) => p !== '');
+  return parts.length === 0 ? undefined : parts.join('\n\n');
+}
 
 /** How names are compared: same letters in any Unicode form and any case are one name. */
 export function botNameKey(name: string): string {
@@ -153,6 +169,7 @@ export class BotStore {
       name: v.name,
       avatar: v.avatar,
       rolePrompt: v.rolePrompt ?? '',
+      description: v.description ?? '',
       engine: v.engine ?? 'claude',
       model: v.model ?? null,
       approvalLevel: v.approvalLevel ?? 'ask_risky',
@@ -169,9 +186,9 @@ export class BotStore {
       try {
         this.db
           .prepare(
-            `INSERT INTO bot (id, name, name_key, avatar, role_prompt, engine, model, approval_level, budget_daily, tone,
-               created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            `INSERT INTO bot (id, name, name_key, avatar, role_prompt, description, engine, model, approval_level, budget_daily,
+               tone, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           )
           .run(
             bot.id,
@@ -179,6 +196,7 @@ export class BotStore {
             botNameKey(bot.name),
             bot.avatar,
             bot.rolePrompt,
+            bot.description,
             bot.engine,
             bot.model,
             bot.approvalLevel,
@@ -208,6 +226,7 @@ export class BotStore {
         ...(p.name !== undefined && { name: p.name }),
         ...(p.avatar !== undefined && { avatar: p.avatar }),
         ...(p.rolePrompt !== undefined && { rolePrompt: p.rolePrompt }),
+        ...(p.description !== undefined && { description: p.description }),
         ...(p.engine !== undefined && { engine: p.engine }),
         ...(p.model !== undefined && { model: p.model }),
         ...(p.approvalLevel !== undefined && { approvalLevel: p.approvalLevel }),
@@ -220,7 +239,7 @@ export class BotStore {
       try {
         this.db
           .prepare(
-            `UPDATE bot SET name = ?, name_key = ?, avatar = ?, role_prompt = ?, engine = ?, model = ?,
+            `UPDATE bot SET name = ?, name_key = ?, avatar = ?, role_prompt = ?, description = ?, engine = ?, model = ?,
                approval_level = ?, budget_daily = ?, tone = ?, updated_at = ?
              WHERE id = ? AND archived_at IS NULL`,
           )
@@ -229,6 +248,7 @@ export class BotStore {
             botNameKey(next.name),
             next.avatar,
             next.rolePrompt,
+            next.description,
             next.engine,
             next.model,
             next.approvalLevel,
@@ -276,15 +296,17 @@ export class BotStore {
   threadConfig(threadId: string): ThreadBotConfig | undefined {
     const row = this.db
       .prepare(
-        `SELECT b.id AS id, b.role_prompt AS role_prompt, b.model AS model, b.engine AS engine, b.approval_level AS approval_level
+        `SELECT b.id AS id, b.role_prompt AS role_prompt, b.description AS description, b.model AS model, b.engine AS engine,
+           b.approval_level AS approval_level
          FROM thread t JOIN bot b ON b.id = t.bot_id
          WHERE t.id = ? AND b.archived_at IS NULL`,
       )
-      .get(threadId) as Pick<BotRow, 'id' | 'role_prompt' | 'model' | 'engine' | 'approval_level'> | undefined;
+      .get(threadId) as Pick<BotRow, 'id' | 'role_prompt' | 'description' | 'model' | 'engine' | 'approval_level'> | undefined;
     if (!row) return undefined;
+    const instructions = botInstructions(row.role_prompt, row.description);
     return {
       botId: row.id,
-      ...(row.role_prompt !== '' && { instructions: row.role_prompt }),
+      ...(instructions !== undefined && { instructions }),
       ...(row.model !== null && { model: row.model }),
       engine: row.engine,
       approvalLevel: row.approval_level as ApprovalLevel,

@@ -22,6 +22,7 @@ describe('P2-F2 bot draft', () => {
       name: 'المترجم',
       avatar: 'sky',
       rolePrompt: 'ترجم',
+      description: '',
       engine: 'claude',
       model: null,
       approvalLevel: 'ask_risky',

@@ -104,6 +104,7 @@ describe('P2-F2 bot editor: create', () => {
         name: 'المترجم',
         avatar: 'ember',
         rolePrompt: 'Translate between Arabic and English.',
+        description: '',
         engine: 'claude',
         model: 'sonnet',
         approvalLevel: 'ask_always',
@@ -381,6 +382,7 @@ describe('P12-B10 bot editor: draft from your words', () => {
               name: 'Trip planner',
               avatar: 'oasis',
               rolePrompt: 'You plan trips.',
+              description: 'I plan trips.',
               engine: 'codex',
               approvalLevel: 'ask_always',
               budgetDaily: 4,
@@ -401,6 +403,7 @@ describe('P12-B10 bot editor: draft from your words', () => {
     await user.keyboard('{Control>}{Enter}{/Control}');
 
     expect(within(dialog).getByRole('textbox', { name: 'Name' })).toHaveValue('Trip planner');
+    expect(within(dialog).getByRole('textbox', { name: 'About' })).toHaveValue('I plan trips.');
     expect(within(dialog).getByRole('radio', { name: 'Oasis' })).toHaveAttribute('aria-checked', 'true');
     expect(within(dialog).getByRole('radio', { name: /Ask me every time/ })).toBeChecked();
     expect(within(dialog).getByRole('radio', { name: 'Daily cap' })).toBeChecked();
@@ -434,5 +437,28 @@ describe('P12-B10 bot editor: draft from your words', () => {
   it('is not offered when the sky is full', async () => {
     const { dialog } = await openEditor({ bots: FULL_SKY_BOTS });
     expect(within(dialog).queryByRole('textbox', { name: 'Describe the bot' })).toBeNull();
+  });
+});
+
+describe('P12-B12 bot editor: about', () => {
+  it('saves a new bot with its own line about itself', async () => {
+    const { user, dialog, invoke } = await openEditor();
+    await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Planner');
+    const about = within(dialog).getByRole('textbox', { name: 'About' });
+    expect(about).toHaveAttribute('maxlength', '300');
+    expect(about).toHaveAccessibleDescription(expect.stringContaining('It uses this when someone asks who it is.'));
+    await user.type(about, '  I plan trips.  ');
+    await user.click(within(dialog).getByRole('button', { name: 'Create bot' }));
+    expect(calls(invoke, 'bot.create')).toEqual([expect.objectContaining({ name: 'Planner', description: 'I plan trips.' })]);
+  });
+
+  it("shows a bot's line and sends only the line when only it changed", async () => {
+    const { user, dialog, invoke } = await openEditor({ bot: GENERAL });
+    const about = within(dialog).getByRole('textbox', { name: 'About' });
+    expect(about).toHaveValue(GENERAL.description);
+    await user.clear(about);
+    await user.type(about, 'I help with anything.');
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+    expect(calls(invoke, 'bot.update')).toEqual([{ botId: GENERAL.id, description: 'I help with anything.' }]);
   });
 });

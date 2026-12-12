@@ -362,7 +362,7 @@ rules hold on every surface: paying, sending, deleting outside the project and p
 |---|---|---|---|---|---|
 | P12-B10 | Backend | Create a bot from plain words [3]: the main bot drafts name, role, engine, approval level and budget; the person confirms on a card | Integration: description → draft card → bot created only on confirm; never a higher level than the person's default | P2-B1 | review |
 | P12-B11 | Backend | Clarify then plan [4]: before a job's plan, up to 3 questions on a `clarify` card (P8-F2) | Integration: questions asked once, plan uses the answers | P11-B1, P8-F2 | todo |
-| P12-B12 | Backend | A bot describes itself [5] and a separate description field [1] | Unit: description stored; "who are you" answered from it | P2-B1 | todo |
+| P12-B12 | Backend | A bot describes itself [5] and a separate description field [1] | Unit: description stored; "who are you" answered from it | P2-B1 | review |
 | P12-B13 | Backend | Bot marketplace [9]: export and import bot packs (role, skills, connectors list, no secrets), signed checked packs vs community; imported bots start at Ask every time | Unit: pack with a secret rejected; community pack cannot raise approval level | P12-B10, P8-B3 | todo |
 | P12-B14 | Backend | Job and industry templates [10, 11]: sales outbound, talent scout, paid media, expense manager, bug reproduction, chief of staff, support, finance and ops | Unit: each template validates and lists the apps it needs | P12-B13 | todo |
 | P12-H1 | Backend | Bot to bot handoff [63, 67]: a bot passes a task to another bot with a structured brief; the receiver never gets more access than either bot | Integration: handoff visible in both threads; access is the lower of the two | P11-B11 | todo |
