@@ -48,6 +48,7 @@ import {
   trustsHints,
   UsageLedger,
   createAcpBotEngine,
+  installedAcpEngines,
   createRedactor,
   detectInstalledClaude,
   EngineRouter,
@@ -713,9 +714,9 @@ if (!app.requestSingleInstanceLock()) {
     const orchestrator = new Orchestrator({
       db: store.db,
       threads: store.threads,
-      // D26: each turn runs on its bot's engine. Claude is the default; Codex and Copilot (ACP) are
-      // built on the first turn that needs them, from the CLI the person installed and signed in
-      // to themselves (never downloaded or signed in here, AC5).
+      // D26: each turn runs on its bot's engine. Claude is the default; Codex, Copilot and OpenCode
+      // (ACP) are built on the first turn that needs them, from the CLI the person installed and
+      // signed in to themselves (never downloaded or signed in here, AC5).
       engine: __MAJARRA_E2E__
         ? createE2eEngine(process.env, log)
         : new EngineRouter({
@@ -752,6 +753,15 @@ if (!app.requestSingleInstanceLock()) {
                   resolveDeps: systemResolveDeps(),
                   cwd: workDir,
                   log: (entry) => log({ ...entry, event: `acp-${entry.event}`, engine: 'copilot' }),
+                }),
+              // P3-B6: the person's own OpenCode over its documented ACP mode (`opencode acp`), as a
+              // bot's engine or a backup. Started only from the installed CLI on PATH (never
+              // installed or downloaded here); its sign-in and auth files stay OpenCode's own.
+              opencode: () =>
+                createAcpBotEngine('opencode', {
+                  resolveDeps: systemResolveDeps(),
+                  cwd: workDir,
+                  log: (entry) => log({ ...entry, event: `acp-${entry.event}`, engine: 'opencode' }),
                 }),
               // P3-F1: the model APIs, each with only Majarra's own bridge tools (no shell, no files).
               ...Object.fromEntries(API_ENGINES.map((id) => [id, () => apiEngineFor(id)])),
@@ -1248,6 +1258,8 @@ if (!app.requestSingleInstanceLock()) {
           threads: store.threads,
           orchestrator,
           detectEngine: () => detectInstalledClaude(),
+          // P3-B6: OpenCode is offered in the bot editor only once it is found on PATH (file checks only).
+          installedEngines: () => installedAcpEngines(systemResolveDeps()),
           locale,
           onboarding,
           yesRules,

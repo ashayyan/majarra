@@ -14,7 +14,7 @@ import type { AcpCommand } from './spawn-spec.js';
  * Rules:
  * - `termsChecked` stays false until a terms row in docs/RESEARCH.md says the vendor lets a
  *   third-party app drive it (D24); flip it in the same change that adds that row. Checked so
- *   far: GitHub Copilot CLI (2026-12-11).
+ *   far: GitHub Copilot CLI (2026-12-11), OpenCode (2026-12-12).
  * - Nothing is enabled by default.
  * - Sign-in stays inside each agent (AC5): Majarra never reads, stores or passes vendor tokens.
  *   It can only trigger an auth method the agent itself advertises (`AcpEngine.authenticate`).
@@ -179,13 +179,27 @@ export const ACP_AGENTS: readonly AcpAgentSpec[] = [
     id: 'opencode',
     displayName: 'OpenCode',
     vendor: 'Anomaly',
-    docsUrl: 'https://opencode.ai',
+    // P3-B6: OpenCode's own ACP page (read 2026-12-12) documents `opencode acp` over stdio,
+    // newline-delimited JSON-RPC, ACP protocol version 1, no network port; the client sets each
+    // session's absolute cwd in session/new. Per-prompt tokens come on the PromptResponse's
+    // `usage` (this session only), and `usage_update.cost` is the session's running USD total,
+    // so AcpEngine's defaults (per-turn tokens, cost as a per-turn delta) fit it as they are.
+    docsUrl: 'https://opencode.ai/docs/acp',
     termsUrl: 'https://github.com/anomalyco/opencode/blob/dev/LICENSE',
-    // Registry: binary `opencode acp` (opencode.exe on Windows). The npm package `opencode-ai`
-    // lags the registry's version, so there is no npx fallback.
+    // Registry and docs: binary `opencode acp` (opencode.exe on Windows). The npm package
+    // `opencode-ai` lags the registry's version, so there is no npx fallback, and Majarra never
+    // installs it: the bot engine is offered only once `opencode` is found on PATH.
     launch: nativeCli('opencode', ['acp']),
-    auth: { how: `${AGENT_AUTH} (provider sign-in through opencode's own auth)`, verified: false },
-    ...UNCHECKED,
+    // Docs: OpenCode uses the provider credentials it already has (`opencode auth login`); its one
+    // ACP auth method, `opencode-login`, collects no credentials. Unverified on a real install.
+    auth: { how: `${AGENT_AUTH} (the person signs in to providers with \`opencode auth login\`; Majarra never reads OpenCode's auth files)`, verified: false },
+    // Terms row: docs/RESEARCH.md 1.4 "OpenCode" (2026-12-12). MIT, built to be driven by editors
+    // over ACP. Chat only: what it runs on may be the person's ChatGPT or Claude plan sign-in,
+    // whose terms (1.1, 1.2) do not cover unattended use, and Majarra cannot see which.
+    termsChecked: true,
+    termsCheckedOn: '2026-12-12',
+    allowUnattended: false,
+    allowedModels: null,
   },
   {
     id: 'qwen-code',

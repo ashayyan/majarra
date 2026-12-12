@@ -6,6 +6,7 @@ import {
   BOT_AVATARS,
   BOT_DESCRIPTION_MAX,
   BOT_ENGINE_CHOICES,
+  INSTALLED_ONLY_ENGINES,
   BOT_FALLBACKS_MAX,
   BOT_NAME_MAX,
   BOT_PACK_TITLE_MAX,
@@ -20,6 +21,7 @@ import {
   type ApiEngineId,
 } from '../bridge';
 import { ENGINE_NAME } from './engineNames';
+import { installedEngines } from '../engines/api';
 import { PcAppsSection } from '../pc/PcAppsSection';
 import { BotFilesSection } from './BotFilesSection';
 import { fillTemplate } from '../galaxy/model';
@@ -36,6 +38,7 @@ import {
   createPayload,
   draftFor,
   draftProblems,
+  ENGINE_OWN_MODEL,
   fromSuggestion,
   isApiEngineChoice,
   modelChoicesFor,
@@ -69,12 +72,14 @@ const MODEL_HINT: Readonly<Record<BotEngineChoice, MessageKey>> = {
   claude: 'botModelHint',
   codex: 'botModelHintCodex',
   copilot: 'botModelHintCopilot',
+  opencode: 'botModelHintOpenCode',
   ...apiEngineKeys('botModelHintApi', 'botModelHintLocal'),
 };
 const ENGINE_DEFAULT_MODEL: Readonly<Record<BotEngineChoice, MessageKey>> = {
   claude: 'modelDefault',
   codex: 'modelDefaultCodex',
   copilot: 'modelDefaultCopilot',
+  opencode: 'modelDefaultOpenCode',
   ...apiEngineKeys('modelDefaultApi', 'modelDefaultApi'),
 };
 
@@ -202,6 +207,20 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat }: Bot
   const [drafted, setDrafted] = useState<'model' | 'words' | null>(null);
   /** P3-F1: runs and cost per engine and model over the last 30 days, for the cost line. */
   const engineUsage = useEngineUsage(bridge);
+  /** P3-B6: engines offered only once installed that main found on PATH. */
+  const [installed, setInstalled] = useState<readonly BotEngineChoice[]>([]);
+  useEffect(() => {
+    let live = true;
+    void installedEngines(bridge).then((found) => {
+      if (live) setInstalled(found);
+    });
+    return () => {
+      live = false;
+    };
+  }, [bridge]);
+  /** What the pickers offer: every engine, but an installed-only one only when found or already in use. */
+  const inUse = new Set<BotEngineChoice>([...(bot ? [bot.engine, ...bot.fallbacks.map((f) => f.engine)] : []), draft.engine, ...draft.fallbacks.map((f) => f.engine)]);
+  const offered = BOT_ENGINE_CHOICES.filter((e) => !INSTALLED_ONLY_ENGINES.includes(e) || installed.includes(e) || inUse.has(e));
 
   const creating = bot === null;
   const full = creating && bots.length >= MAX_BOTS;
@@ -240,7 +259,7 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat }: Bot
     );
   const addFallback = () => {
     if (draft.fallbacks.length >= BOT_FALLBACKS_MAX) return;
-    const engine = BOT_ENGINE_CHOICES.find((e) => e !== draft.engine && !draft.fallbacks.some((f) => f.engine === e)) ?? draft.engine;
+    const engine = offered.find((e) => e !== draft.engine && !draft.fallbacks.some((f) => f.engine === e)) ?? draft.engine;
     focusNext.current = `fallback-${draft.fallbacks.length}`;
     set('fallbacks', [...draft.fallbacks, { engine, model: '' }]);
   };
@@ -655,7 +674,7 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat }: Bot
               <legend className="field-label">{t('botEngineLabel')}</legend>
               <p className="field-hint">{t('botEngineHint')}</p>
               <div className="chip-row">
-                {BOT_ENGINE_CHOICES.map((engine) => (
+                {offered.map((engine) => (
                   <Choice
                     key={engine}
                     name={`${ids.title}-engine`}
@@ -768,10 +787,11 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat }: Bot
                             aria-invalid={fallbackError !== null || undefined}
                             onChange={(e) => {
                               const picked = BOT_ENGINE_CHOICES.find((c) => c === e.target.value);
-                              if (picked) setFallback(index, { engine: picked });
+                              // P3-B6: a backup on OpenCode runs on OpenCode's own model.
+                              if (picked) setFallback(index, ENGINE_OWN_MODEL.includes(picked) ? { engine: picked, model: '' } : { engine: picked });
                             }}
                           >
-                            {BOT_ENGINE_CHOICES.map((engine) => (
+                            {offered.map((engine) => (
                               <option key={engine} value={engine} lang="en">
                                 {ENGINE_NAME[engine]}
                               </option>
@@ -787,7 +807,8 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat }: Bot
                             autoComplete="off"
                             spellCheck={false}
                             maxLength={100}
-                            placeholder={t('botFallbackModelBlank')}
+                            placeholder={t(ENGINE_OWN_MODEL.includes(f.engine) ? ENGINE_DEFAULT_MODEL[f.engine] : 'botFallbackModelBlank')}
+                            disabled={ENGINE_OWN_MODEL.includes(f.engine)}
                             value={f.model}
                             aria-invalid={fallbackError !== null || undefined}
                             onChange={(e) => setFallback(index, { model: e.target.value })}

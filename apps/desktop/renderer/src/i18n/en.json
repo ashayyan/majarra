@@ -512,6 +512,8 @@
   "botModelHintCopilot": "Leave the default, or type a model your Copilot plan offers.",
   "modelDefault": "Claude Code's default",
   "modelDefaultCopilot": "Copilot's default",
+  "botModelHintOpenCode": "Uses the model you picked in OpenCode. To change it, change it in OpenCode.",
+  "modelDefaultOpenCode": "OpenCode's model",
   "botModelHintCodex": "Leave the default, or type a model your ChatGPT plan offers in Codex.",
   "modelDefaultCodex": "Codex's default",
   "modelOpus": "Opus",

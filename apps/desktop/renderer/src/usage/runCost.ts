@@ -17,6 +17,11 @@ export type RunCost =
 const LOCAL_ENGINES: readonly string[] = ['ollama', 'lmstudio'];
 /** Engines that call a model's API with the person's key, billed per run. */
 const KEYED_ENGINES: readonly string[] = ['anthropic', 'openai', 'gemini', 'deepseek', 'xai', 'mistral', 'groq', 'openrouter'];
+/**
+ * P3-B6: OpenCode may run on a key billed per run or on a plan sign-in, and Majarra can't tell
+ * which, so runs with no cost have no price to show, never "your plan covers it".
+ */
+const MIXED_ENGINES: readonly string[] = ['opencode'];
 /** Claude Code's own names, which point at the newest model of each line. */
 const CLAUDE_ALIASES: readonly string[] = ['opus', 'sonnet', 'haiku'];
 
@@ -40,7 +45,7 @@ export function runCostFor(rows: readonly UsageEngineView[] | null | undefined, 
   const runs = mine.reduce((s, r) => s + r.runs, 0);
   const costed = mine.reduce((s, r) => s + r.costedRuns, 0);
   if (runs === 0) return { kind: 'none', api: KEYED_ENGINES.includes(engine) };
-  if (costed === 0) return KEYED_ENGINES.includes(engine) ? { kind: 'unpriced' } : { kind: 'plan' };
+  if (costed === 0) return KEYED_ENGINES.includes(engine) || MIXED_ENGINES.includes(engine) ? { kind: 'unpriced' } : { kind: 'plan' };
   // Whole nano-dollars, like the ledger's sums.
   const nano = mine.reduce((s, r) => s + Math.round(r.costUsd * 1e9), 0);
   return {

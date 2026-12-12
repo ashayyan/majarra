@@ -17,8 +17,8 @@ export interface EnginePolicy {
   readonly allowedModels: readonly string[] | null;
 }
 
-/** Bot engine id → ACP agent id (BOT_ENGINES in shared/bot.ts). */
-export const ACP_BOT_ENGINES: Readonly<Record<string, string>> = Object.freeze({ copilot: 'github-copilot-cli' });
+/** Bot engine id → ACP agent id (BOT_ENGINES in shared/bot.ts). P3-B6: `opencode` is OpenCode's `opencode acp`. */
+export const ACP_BOT_ENGINES: Readonly<Record<string, string>> = Object.freeze({ copilot: 'github-copilot-cli', opencode: 'opencode' });
 
 const NATIVE: Readonly<Record<string, EnginePolicy>> = Object.freeze({
   // The engine Majarra was built on: chat and routines. D28 still asks Anthropic before release.

@@ -529,6 +529,8 @@ export interface MockBridgeOptions {
   stepMs?: number;
   /** What engine.detect answers. Default: ready, version 2.1.0. */
   detect?: EngineDetectResult;
+  /** P3-B6: what engine.installed answers. Default: none (OpenCode not installed). */
+  installedEngines?: readonly string[];
   /** What settings.getLocale answers until a switch. Default: ar. */
   locale?: Locale;
   /**
@@ -1631,6 +1633,8 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
       }
       case 'engine.detect':
         return { ok: true, data: { ...(options.detect ?? { state: 'ready', version: '2.1.0' }) } };
+      case 'engine.installed':
+        return { ok: true, data: { engines: [...(options.installedEngines ?? [])] } };
       case 'thread.list':
         return { ok: true, data: threads.map((t) => ({ ...t })) };
       case 'thread.create': {

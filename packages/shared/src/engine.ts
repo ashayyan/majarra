@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { BOT_ENGINES } from './bot.js';
 import { runStopSchema } from './budget.js';
 
 /**
@@ -173,6 +174,15 @@ export const engineDetectSchema = z.strictObject({
   version: z.string().min(1).max(64).optional(),
 });
 export type EngineDetectResult = z.output<typeof engineDetectSchema>;
+
+/**
+ * engine.installed (P3-B6): which engine CLIs that are offered only once installed main found on
+ * PATH. Engine ids only: never a path, a version or anything read from the CLI's own files.
+ */
+export const engineInstalledResponseSchema = z.strictObject({
+  engines: z.array(z.enum(BOT_ENGINES)).max(BOT_ENGINES.length),
+});
+export type EngineInstalledResponse = z.output<typeof engineInstalledResponseSchema>;
 
 /** Input sent into a live run: an approval decision or a follow-up message. */
 export const engineInputSchema = z.discriminatedUnion('type', [

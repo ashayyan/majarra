@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { IPC_CHANNEL_NAMES } from '../../../../packages/shared/src/channels';
 import { BRIDGE_CHANNELS, type MajarraBridge } from '../src/bridge';
 import { ENGINES } from '../src/engines/detect';
-import { detectEngine, isAllowedVendorUrl, openVendorPage } from '../src/engines/api';
+import { detectEngine, installedEngines, isAllowedVendorUrl, openVendorPage } from '../src/engines/api';
 import { createMockBridge } from '../src/mockBridge';
 
 function bridgeWith(invoke: MajarraBridge['invoke'], extra: Partial<MajarraBridge> = {}): MajarraBridge {
@@ -103,5 +103,19 @@ describe('mock bridge engine.detect', () => {
     const mock = createMockBridge();
     expect(await openVendorPage(mock, ENGINES.claude.installUrl)).toBe(true);
     expect(mock.opened).toEqual([ENGINES.claude.installUrl]);
+  });
+});
+
+describe('installedEngines (P3-B6)', () => {
+  it('asks engine.installed with an empty payload and keeps known engine ids only', async () => {
+    const invoke = vi.fn().mockResolvedValue({ ok: true, data: { engines: ['opencode', '/usr/bin/opencode', 'grok'] } });
+    expect(await installedEngines(bridgeWith(invoke))).toEqual(['opencode']);
+    expect(invoke).toHaveBeenCalledWith('engine.installed', {});
+  });
+
+  it('reads a refusal, a throw or an off-shape answer as none found', async () => {
+    expect(await installedEngines(bridgeWith(vi.fn().mockResolvedValue({ ok: false, error: { code: 'X', message: 'x' } })))).toEqual([]);
+    expect(await installedEngines(bridgeWith(vi.fn().mockRejectedValue(new Error('gone'))))).toEqual([]);
+    expect(await installedEngines(bridgeWith(vi.fn().mockResolvedValue({ ok: true, data: { engines: 'opencode' } })))).toEqual([]);
   });
 });

@@ -30,7 +30,7 @@ export {
   type AcpPlatform,
 } from './engines/acp/agents.js';
 export { ACP_PROTOCOL_VERSION, acpFingerprint } from './engines/acp/acp-mapper.js';
-export { createAcpBotEngine, resolveAcpLaunch, type AcpBotEngineOptions } from './engines/acp/bot-engine.js';
+export { createAcpBotEngine, installedAcpEngines, resolveAcpLaunch, type AcpBotEngineOptions } from './engines/acp/bot-engine.js';
 export { EngineRouter, type EngineRouterOptions, type EngineSource } from './engines/engine-router.js';
 export { routeTurn, isShortTurn, LIGHT_ROUTE_BUDGET_SHARE, LIGHT_ROUTE_SHORT_CHARS, LIGHT_ROUTE_SHORT_LINES, type LightRouteReason, type RouteTurnInput, type RouteTurnKind, type RouteTurnResult } from './engines/light-router.js';
 export { PlanHeadroom, PLAN_LIMIT_COOLDOWN_MS, type EnginePlanState, type PlanReading, type PlanRoomSource } from './engines/plan-headroom.js';

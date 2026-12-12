@@ -5,6 +5,7 @@
 export const IPC_CHANNEL_NAMES = Object.freeze([
   'app.ping',
   'engine.detect',
+  'engine.installed',
   'thread.list',
   'thread.create',
   'thread.get',
