@@ -21,6 +21,8 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'settings.setLocale',
   'settings.getOnboarding',
   'settings.setOnboarding',
+  'settings.getBotToBot',
+  'settings.setBotToBot',
   'run.reportPaint',
   'engine.prewarm',
   'approval.listPending',
@@ -145,6 +147,10 @@ export interface BridgeRequests {
   'settings.getOnboarding': Record<string, never>;
   /** Save where the person is, or that they finished or skipped. Strict: exactly { done, step }. */
   'settings.setOnboarding': OnboardingState;
+  /** Whether bots may bring each other in by @mention (P12-H5): resolves { on }. On by default. */
+  'settings.getBotToBot': Record<string, never>;
+  /** Turn bots bringing each other in on or off. Strict: exactly { on }. */
+  'settings.setBotToBot': { on: boolean };
   /** First paint of a run's text, for speed telemetry (P1.5-B5); main stamps the time. */
   'run.reportPaint': { runId: string };
   /**

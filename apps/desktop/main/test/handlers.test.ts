@@ -518,6 +518,29 @@ describe('settings.getOnboarding / settings.setOnboarding (P5-F2)', () => {
   });
 });
 
+describe('settings.getBotToBot / settings.setBotToBot (P12-H5)', () => {
+  it('are not implemented without the setting', async () => {
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0' });
+    await expect(handlers['settings.getBotToBot']({})).rejects.toBeInstanceOf(NotImplementedError);
+    await expect(handlers['settings.setBotToBot']({ on: false })).rejects.toBeInstanceOf(NotImplementedError);
+  });
+
+  it('read and save the switch, with or without a thread store', async () => {
+    let saved = true;
+    const botToBot = { get: () => ({ on: saved }), set: (s: { on: boolean }) => ((saved = s.on), { on: saved }), on: () => saved };
+    for (const handlers of [
+      createDefaultHandlers({ appVersion: '0.0.0', botToBot }),
+      createDefaultHandlers({ appVersion: '0.0.0', botToBot, threads: {} as ThreadStore }),
+    ]) {
+      saved = true;
+      await expect(handlers['settings.getBotToBot']({})).resolves.toEqual({ on: true });
+      await expect(handlers['settings.setBotToBot']({ on: false })).resolves.toEqual({ on: false });
+      expect(saved).toBe(false);
+      await expect(handlers['settings.getBotToBot']({})).resolves.toEqual({ on: false });
+    }
+  });
+});
+
 describe('secret.* (P0-B5)', () => {
   const VALUE = 'sk-live-handler-NEVER-ECHO';
   const xor: SecretCipher = {
