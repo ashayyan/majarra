@@ -997,5 +997,13 @@
   "askBarTaken": "تطبيق آخر يستخدم {chord} بالفعل.",
   "askBarOffer": "{chord} متاح على هذا الحاسوب.",
   "askBarNoOffer": "جرّب مفاتيح أخرى.",
-  "askBarUseOffer": "استخدم {chord}"
+  "askBarUseOffer": "استخدم {chord}",
+  "askBarChipLabel": "ما أشرت إليه",
+  "askBarChipRemove": "أزل {app} من السؤال",
+  "askBarPointEnabled": "اقرأ ما أشير إليه عند فتح الشريط",
+  "askBarPointHint": "من التطبيقات المذكورة أدناه فقط. لا تُقرأ أبدًا حقول كلمات المرور ولا مديرو كلمات المرور ولا تطبيقات البنوك ولا إعدادات الأمان.",
+  "askBarPointAppsLabel": "التطبيقات التي يقرأ منها الشريط",
+  "askBarPointAppsHint": "اسم ملف برنامج واحد في كل سطر، مثل notepad.exe.",
+  "askBarPointAppsSave": "احفظ التطبيقات",
+  "askBarPointNoApps": "أضف تطبيقًا واحدًا على الأقل، وإلا فلن يُقرأ شيء."
 }

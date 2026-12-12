@@ -83,6 +83,7 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'pc.stop',
   'askBar.get',
   'askBar.set',
+  'askBar.item',
   'askBar.close',
   'askBar.submit',
 ] as const);
@@ -315,11 +316,13 @@ export interface BridgeRequests {
   /** The ask bar (P12-B1). Resolves AskBarView. */
   'askBar.get': Record<string, never>;
   /** Turn the hotkey on or off and choose its chord. Resolves AskBarView. */
-  'askBar.set': { enabled: boolean; accelerator: string };
+  'askBar.set': { enabled: boolean; accelerator: string; point?: boolean; pointApps?: string[] };
+  /** From the bar: what it read as it opened. Resolves { item: AskBarItem | null }. */
+  'askBar.item': Record<string, never>;
   /** From the bar: hide it. Resolves { closed: true }. */
   'askBar.close': Record<string, never>;
   /** From the bar: hand the text to Majarra's window as a new chat's draft. Resolves { sent: true }. */
-  'askBar.submit': { text: string };
+  'askBar.submit': { text: string; withItem?: boolean };
 }
 
 /** Mirrors packages/shared/src/ask-bar.ts (P12-B1). */
@@ -334,7 +337,23 @@ export interface AskBarView {
   problem: 'taken' | null;
   /** When the chord is held elsewhere: a free one main found, to offer instead. */
   offer: string | null;
+  /** P12-F1: read what the person points at when the bar opens. Off until they turn it on. */
+  point: boolean;
+  /** The program files the bar may read from. */
+  pointApps: string[];
 }
+
+/** P12-F1: what the bar read as it opened, for its chip. Main has gated and capped it. */
+export interface AskBarItem {
+  exe: string;
+  title: string;
+  kind: string;
+  name: string;
+  text: string;
+}
+
+/** Mirrors ASK_BAR_DRAFT_MAX in packages/shared/src/ask-bar.ts: the text and the quoted item. */
+export const ASK_BAR_DRAFT_MAX = 8000;
 
 /** Mirrors ASK_BAR_ACCELERATOR_MAX in packages/shared/src/ask-bar.ts. */
 export const ASK_BAR_ACCELERATOR_MAX = 60;

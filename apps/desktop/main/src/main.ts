@@ -554,6 +554,9 @@ if (!app.requestSingleInstanceLock()) {
     const askBar: AskBar = new AskBar({
       globalShortcut,
       settings: openAskBarSettings(app.getPath('userData')),
+      // P12-F1: the same UIA helper reads what the person points at, only from apps they allowed
+      // for the bar, and never from a password field, a password manager, a bank or security settings.
+      pointer: pcDriver,
       log,
       createWindow: () => {
         const bar = new BrowserWindow(buildAskBarWindowOptions(preloadPath));

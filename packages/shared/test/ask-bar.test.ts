@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   ASK_BAR_ACCELERATOR_DEFAULT,
   ASK_BAR_OFFERS,
+  ASK_BAR_DRAFT_MAX,
   ASK_BAR_TEXT_MAX,
+  askBarItemSchema,
   askBarDraftPayloadSchema,
   askBarStateSchema,
   isAskBarAccelerator,
@@ -44,11 +46,51 @@ describe('ask bar hotkey (P12-B1)', () => {
   });
 
   it('checks the state main reports', () => {
-    const state = { enabled: true, accelerator: ASK_BAR_ACCELERATOR_DEFAULT, registered: false, problem: 'taken', offer: 'Control+Alt+M' };
+    const state = {
+      enabled: true,
+      accelerator: ASK_BAR_ACCELERATOR_DEFAULT,
+      registered: false,
+      problem: 'taken',
+      offer: 'Control+Alt+M',
+      point: false,
+      pointApps: [],
+    };
     expect(askBarStateSchema.safeParse({ ...state, offer: 'Control+Shift+.' }).success).toBe(false);
     expect(askBarStateSchema.safeParse(state).success).toBe(true);
     expect(askBarStateSchema.safeParse({ ...state, problem: 'other' }).success).toBe(false);
     expect(askBarStateSchema.safeParse({ ...state, extra: 1 }).success).toBe(false);
+    expect(askBarStateSchema.safeParse({ ...state, point: undefined }).success).toBe(false);
+  });
+});
+
+describe('ask bar pointing (P12-F1)', () => {
+  it('takes pointing settings as optional, and only program files', () => {
+    const base = { enabled: true, accelerator: ASK_BAR_ACCELERATOR_DEFAULT };
+    expect(parseIpcRequest('askBar.set', base).ok).toBe(true);
+    expect(parseIpcRequest('askBar.set', { ...base, point: true, pointApps: ['notepad.exe', 'C:\\Apps\\Excel.EXE'] }).ok).toBe(true);
+    expect(parseIpcRequest('askBar.set', { ...base, pointApps: ['not a program'] }).ok).toBe(false);
+    expect(parseIpcRequest('askBar.set', { ...base, pointApps: Array.from({ length: 33 }, (_, i) => `a${i}.exe`) }).ok).toBe(false);
+    expect(parseIpcRequest('askBar.set', { ...base, point: 'yes' }).ok).toBe(false);
+  });
+
+  it('asks for the item with nothing, and submits with or without it', () => {
+    expect(parseIpcRequest('askBar.item', {}).ok).toBe(true);
+    expect(parseIpcRequest('askBar.item', { exe: 'x' }).ok).toBe(false);
+    expect(parseIpcRequest('askBar.submit', { text: 'hi', withItem: false }).ok).toBe(true);
+    expect(parseIpcRequest('askBar.submit', { text: 'hi', withItem: 'no' }).ok).toBe(false);
+  });
+
+  it('checks the item main sends to the bar', () => {
+    const item = { exe: 'notepad.exe', title: 't', kind: 'edit', name: 'n', text: 'x' };
+    expect(askBarItemSchema.safeParse(item).success).toBe(true);
+    expect(askBarItemSchema.safeParse({ ...item, exe: '' }).success).toBe(false);
+    expect(askBarItemSchema.safeParse({ ...item, text: 'x'.repeat(2002) }).success).toBe(false);
+    expect(askBarItemSchema.safeParse({ ...item, password: true }).success).toBe(false);
+  });
+
+  it('lets a draft carry the quoted item, up to its own limit', () => {
+    expect(askBarDraftPayloadSchema.safeParse({ text: 'x'.repeat(ASK_BAR_DRAFT_MAX) }).success).toBe(true);
+    expect(askBarDraftPayloadSchema.safeParse({ text: 'x'.repeat(ASK_BAR_DRAFT_MAX + 1) }).success).toBe(false);
   });
 });
 

@@ -448,6 +448,9 @@ export {
   ASK_BAR_ACCELERATOR_MAX,
   ASK_BAR_TEXT_MAX,
   ASK_BAR_OFFERS,
+  ASK_BAR_POINT_APPS_MAX,
+  ASK_BAR_DRAFT_MAX,
+  askBarItemSchema,
   askBarDraftPayloadSchema,
   askBarRequestSchemas,
   askBarResponseSchemas,
@@ -456,5 +459,6 @@ export {
   normaliseAccelerator,
   type AskBarChannel,
   type AskBarDraftPayload,
+  type AskBarItem,
   type AskBarState,
 } from './ask-bar.js';

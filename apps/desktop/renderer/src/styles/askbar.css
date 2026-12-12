@@ -46,3 +46,54 @@
 .ask-bar-hint.ask-bar-failed {
   color: var(--ember);
 }
+
+/* P12-F1: the item the bar read as it opened, one line, removable. */
+.ask-bar-chip {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-inline-size: 0;
+  padding-block: var(--s-1);
+  padding-inline: var(--s-2);
+  font: 400 13px/1.4 var(--f-body);
+  color: var(--canopus);
+  background: var(--night);
+  border: 2px solid var(--line);
+  border-radius: 0;
+}
+
+.ask-bar-chip-app {
+  flex: 0 0 auto;
+  color: var(--gold);
+  font-weight: 600;
+}
+
+.ask-bar-chip-text {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ask-bar-chip-remove {
+  flex: 0 0 auto;
+  inline-size: 24px;
+  block-size: 24px;
+  padding: 0;
+  font: 400 16px/1 var(--f-body);
+  color: var(--muted);
+  background: transparent;
+  border: 2px solid transparent;
+  border-radius: 0;
+  cursor: pointer;
+}
+
+.ask-bar-chip-remove:hover {
+  color: var(--canopus);
+}
+
+.ask-bar-chip-remove:focus-visible {
+  outline: var(--focus-width) solid var(--gold);
+  outline-offset: 2px;
+}

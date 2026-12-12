@@ -50,7 +50,7 @@ export function buildAskBarWindowOptions(preloadPath: string): BrowserWindowCons
   }
   return {
     width: 640,
-    height: 132,
+    height: 168,
     show: false,
     frame: false,
     alwaysOnTop: true,

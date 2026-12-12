@@ -13,7 +13,7 @@ import type { EngineDetectResult } from './engine.js';
 import type { JobAnswerResponse, JobCancelResponse, JobView } from './job.js';
 import type { ConnectionListResponse, ConnectionRevokeAllResponse, ConnectionRevokeResponse, ConnectionView } from './connection.js';
 import type { CatalogueRefreshResponse, CatalogueSearchResponse } from './catalogue.js';
-import type { AskBarState } from './ask-bar.js';
+import type { AskBarItem, AskBarState } from './ask-bar.js';
 import type { PhoneSettings, PhoneTestResponse } from './phone.js';
 import type { BrowserPlaceResponse, BrowserState } from './browser.js';
 import type { BotPcAppsView, PcState } from './pc.js';
@@ -180,6 +180,7 @@ export interface IpcResponses {
   'pc.stop': PcState;
   'askBar.get': AskBarState;
   'askBar.set': AskBarState;
+  'askBar.item': { item: AskBarItem | null };
   'askBar.close': { closed: true };
   'askBar.submit': { sent: true };
 }
