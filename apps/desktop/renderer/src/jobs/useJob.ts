@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { JobView, MajarraBridge } from '../bridge';
-import { connectAppsTools, type ConnectAppsTools } from './connectApps';
+import { connectAppsTools, type ConnectAppsTools } from './appSuggestions';
 import { answerJob, cancelJob, getJob, getSiteWarnings, onJobUpdated, startJob, type SiteWarningView } from './api';
 
 /** What the person last asked for that did not go through, in main's or the renderer's codes. */

@@ -3,7 +3,7 @@ import type { CatalogueEntryView } from '../bridge';
 import { connectErrorKey } from '../connections/api';
 import { fillTemplate } from '../galaxy/model';
 import { useT } from '../i18n';
-import { appWords, type ConnectAppsTools } from './connectApps';
+import { appWords, type ConnectAppsTools } from './appSuggestions';
 
 type Found = { status: 'finding' } | { status: 'failed' } | { status: 'ready'; entries: CatalogueEntryView[] };
 

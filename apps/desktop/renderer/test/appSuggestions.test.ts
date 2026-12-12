@@ -1,7 +1,7 @@
 /** P12-K4: which catalogue entries are offered for an app a job needs. */
 import { describe, expect, it } from 'vitest';
 import type { CatalogueEntryView } from '../src/bridge';
-import { appKeyOf, appWords, CONNECT_CHOICES_MAX, rankForApp } from '../src/jobs/connectApps';
+import { appKeyOf, appWords, CONNECT_CHOICES_MAX, rankForApp } from '../src/jobs/appSuggestions';
 
 const entry = (title: string, tier: 'vetted' | 'community' = 'vetted', id = title): CatalogueEntryView => ({
   id: `x/${id}`,
