@@ -27,6 +27,7 @@ import {
   reportPaint,
   sendPrompt,
   forkThread,
+  setThreadModel,
   type ApprovalDecision,
 } from './api';
 import { listWaiting, queueMessage, removeWaiting, sendNextWaiting, type WaitingMessage } from './queue';
@@ -62,8 +63,13 @@ import { ToolRow, type ToolStatus } from './ToolRow';
 import { createToolDetails, type ToolDetails } from './toolDetails';
 import { useVirtualLog } from './useVirtualLog';
 import { PixelIcon } from '../sprites';
-import { ChatPicks, initialPicks, picksPayload } from './ChatPicks';
-import { useLocale } from '../i18n';
+import { CHAT_MODELS, ChatPicks, initialPicks, MODEL_KEYS, picksPayload, type ChatModel } from './ChatPicks';
+import { translate, useLocale } from '../i18n';
+import { LoadedClarify, LoadedTodo, type ClarifyState } from './ChatCards';
+import { isTodoTool, readTodos } from './todos';
+import { isClarifyTool } from './clarify';
+import { matchModel, readSlash, typingModel } from './slash';
+import { ModelSlash } from './ModelSlash';
 import { routeRoomMessage } from '../rooms/mentions';
 import { RoomOwner } from '../rooms/RoomOwner';
 import { RoomSky, SpeakerTag, type Speaker } from '../rooms/RoomSky';
@@ -109,6 +115,8 @@ export const HISTORY_PAGE = 100;
 /** One row of the log: a message, an approval card, or the reply streaming in. */
 type LogRow =
   | { key: string; kind: 'message'; message: ChatMessage }
+  /** P8-F2: a line the app writes in the chat, e.g. after /model. Shown here only, never sent. */
+  | { key: string; kind: 'note'; text: string }
   | { key: string; kind: 'approval'; approval: ApprovalEntry }
   | { key: 'streaming'; kind: 'streaming' };
 
@@ -150,29 +158,60 @@ interface ReplyExtrasProps {
   approvals: readonly ApprovalEntry[];
   label: string;
   details: ToolDetails | undefined;
+  /** P8-F2: where this reply's clarify cards stand, and how an answer goes out. */
+  clarify: ClarifyState;
+  onAnswer: (text: string) => void;
 }
 
-/** Tool rows and chips under a reply; kept out of the message article so streaming markup holds. */
-function ReplyExtras({ tools, meta, approvals, label, details }: ReplyExtrasProps) {
+/**
+ * P8-F2: the todo call whose list the card shows: a live reply's latest readable list, or a stored
+ * reply's latest call (its input is fetched to draw the card). Null: show the calls as rows.
+ */
+function latestTodo(tools: readonly ToolEntry[]): ToolEntry | null {
+  for (let i = tools.length - 1; i >= 0; i--) {
+    const tool = tools[i] as ToolEntry;
+    if (!isTodoTool(tool.name)) continue;
+    if (tool.storedId !== undefined || readTodos(tool.name, tool.input) !== null) return tool;
+  }
+  return null;
+}
+
+/**
+ * Tool rows and chips under a reply; kept out of the message article so streaming markup holds.
+ * P8-F2: TodoWrite-style calls become one checklist card that changes in place, and questions with
+ * choices (AskUserQuestion) a clarify card; what cannot be read stays a plain tool row.
+ */
+function ReplyExtras({ tools, meta, approvals, label, details, clarify, onAnswer }: ReplyExtrasProps) {
+  const all = tools ?? [];
+  const todo = latestTodo(all);
+  const todos = todo ? all.filter((t) => isTodoTool(t.name)) : [];
+  const asks = all.filter((t) => isClarifyTool(t.name));
+  const rest = all.filter((t) => !(todo && isTodoTool(t.name)) && !isClarifyTool(t.name));
+  const row = (tool: ToolEntry) => (
+    <li key={tool.toolCallId}>
+      <ToolRow
+        name={tool.name}
+        input={tool.input}
+        status={toolStatus(tool, approvals)}
+        target={tool.target}
+        storedId={tool.storedId}
+        details={details}
+        detailKey={tool.toolCallId}
+      />
+    </li>
+  );
+  const list = (items: readonly ToolEntry[]) => (
+    <ul className="tool-list" aria-label={label}>
+      {items.map(row)}
+    </ul>
+  );
   return (
     <>
-      {tools && tools.length > 0 && (
-        <ul className="tool-list" aria-label={label}>
-          {tools.map((tool) => (
-            <li key={tool.toolCallId}>
-              <ToolRow
-                name={tool.name}
-                input={tool.input}
-                status={toolStatus(tool, approvals)}
-                target={tool.target}
-                storedId={tool.storedId}
-                details={details}
-                detailKey={tool.toolCallId}
-              />
-            </li>
-          ))}
-        </ul>
-      )}
+      {todo && <LoadedTodo tool={todo} details={details} fallback={() => list(todos)} />}
+      {rest.length > 0 && list(rest)}
+      {asks.map((ask) => (
+        <LoadedClarify key={ask.toolCallId} tool={ask} details={details} state={clarify} onAnswer={onAnswer} fallback={() => list([ask])} />
+      ))}
       {meta && <ReplyChips meta={meta} />}
     </>
   );
@@ -237,6 +276,10 @@ export function ChatView({
   const [draft, setDraft] = useState(initialDraft ?? '');
   // A new chat's own mode and model (owner, 2026-12-11), sent once with thread.create.
   const [picks, setPicks] = useState(() => initialPicks(bot !== undefined));
+  /** P8-F2 /model: an opened chat's own model ('' is the default), the lines it wrote, and a note under the box. */
+  const [threadModel, setThreadModelNow] = useState<{ threadId: string; model: string } | null>(null);
+  const [notes, setNotes] = useState<readonly { id: string; threadId: string | null; after: string | null; text: string }[]>([]);
+  const [slashNote, setSlashNote] = useState<string | null>(null);
   // P12-O3: files that go with the next message (ids and names only), and a line about the last pick.
   const [attached, setAttached] = useState<AttachedFileView[]>([]);
   const [attachNote, setAttachNote] = useState<string | null>(null);
@@ -274,6 +317,11 @@ export function ChatView({
   useLayoutEffect(() => {
     threadRef.current = state.threadId;
   }, [state.threadId]);
+  /** P8-F2: the message a /model line goes after (the last one on screen when it was picked). */
+  const lastMessageId = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    lastMessageId.current = state.messages.at(-1)?.id ?? null;
+  });
 
   const live = Boolean(bridge?.onRunEvent);
 
@@ -330,7 +378,10 @@ export function ChatView({
   const createdHere = useRef<string | null>(null);
   const [createdId, setCreatedId] = useState<string | null>(null);
   /** P3-F1: per-run cost for a new plain chat's model pick, read only while the picks show. */
-  const engineUsage = useEngineUsage(!room && bot === undefined && !state.threadId && !createdId ? bridge : null);
+  // P8-F2: `/model` in the box opens the picker under it (a plain chat only), with the same costs.
+  const slashOpen = !room && bot === undefined && (typingModel(draft) || readSlash(draft)?.arg === '');
+  const engineUsage = useEngineUsage(!room && bot === undefined && ((!state.threadId && !createdId) || slashOpen) ? bridge : null);
+  const currentModel = state.threadId ? (threadModel?.threadId === state.threadId ? threadModel.model : '') : picks.model;
 
   useEffect(() => {
     if (!bridge || !threadId || threadId === createdHere.current) return;
@@ -345,6 +396,7 @@ export function ChatView({
       if (!current) return;
       if (r.ok) {
         setLoadedTitle(r.thread.title);
+        setThreadModelNow({ threadId, model: r.thread.model ?? '' });
         dispatch({ type: 'loaded', messages: r.thread.messages, pending, hasMore: r.thread.hasMore });
       } else {
         dispatch({ type: 'loadFailed' });
@@ -478,7 +530,8 @@ export function ChatView({
     }, PREWARM_TYPING_DEBOUNCE_MS);
   };
 
-  const canSend = live && !running && state.load === 'ready' && draft.trim() !== '';
+  const canSendNow = live && !running && state.load === 'ready';
+  const canSend = canSendNow && draft.trim() !== '';
   // P7-B1: while the bot answers, a new message waits in the queue (files go with a sent message only).
   const queueing = running && !room && state.threadId !== null;
   const canQueue = live && queueing && state.load === 'ready' && draft.trim() !== '' && attached.length === 0;
@@ -497,6 +550,16 @@ export function ChatView({
   for (const a of state.approvals) {
     if (a.promptId) byPrompt.set(a.promptId, [...(byPrompt.get(a.promptId) ?? []), a]);
   }
+  // P8-F2: this chat's /model lines, each after the message that was last when it was picked.
+  const chatNotes = notes.filter((n) => n.threadId === state.threadId);
+  const placed = new Set<string>();
+  const notesAfter = (id: string | null) => {
+    for (const n of chatNotes) {
+      if (placed.has(n.id) || (id !== null && n.after !== id)) continue;
+      placed.add(n.id);
+      rows.push({ key: `note-${n.id}`, kind: 'note', text: n.text });
+    }
+  };
   for (const m of state.messages) {
     rows.push({ key: m.id, kind: 'message', message: m });
     const candidates = m.role === 'assistant' ? approvalsByRun.get(m.id) : byPrompt.get(m.id);
@@ -506,10 +569,12 @@ export function ChatView({
       shown.add(a.approvalId);
       rows.push({ key: `approval-${a.approvalId}`, kind: 'approval', approval: a });
     }
+    notesAfter(m.id);
   }
   if (state.run && (state.run.text || state.run.tools.length > 0)) {
     rows.push({ key: 'streaming', kind: 'streaming' });
   }
+  notesAfter(null);
   for (const a of state.approvals) {
     if (!shown.has(a.approvalId)) rows.push({ key: `approval-${a.approvalId}`, kind: 'approval', approval: a });
   }
@@ -633,16 +698,91 @@ export function ChatView({
     }
   };
 
-  const submit = useCallback(async () => {
-    if (editing) return forkFrom(editing);
-    if (queueing) return void queueDraft();
-    if (!bridge || !canSend) return;
-    const text = draft;
-    const files = attached;
+  /**
+   * P8-F2 /model: the chat's model for its next messages. A new chat changes its pick (sent with
+   * thread.create); an opened plain chat asks main and writes a line in the chat. Nothing is sent
+   * to the engine. A bot's chat and a room keep their own models, so they only get a note.
+   */
+  const pickModel = useCallback(
+    async (model: ChatModel, typed: string) => {
+      setDraft('');
+      boxRef.current?.focus();
+      const name = t(MODEL_KEYS[model]);
+      const id = state.threadId;
+      if (!bridge) return;
+      if (!id) {
+        setPicks((now) => ({ ...now, model }));
+        setSlashNote(fillTemplate(t('slashModelPicked'), { model: name }));
+        return;
+      }
+      setSlashNote(null);
+      const r = await setThreadModel(bridge, id, model === '' ? null : model);
+      if (threadRef.current !== id) return;
+      if (!r.ok) {
+        setSlashNote(t('slashModelFailed'));
+        setDraft((now) => (now === '' ? typed : now));
+        return;
+      }
+      setThreadModelNow({ threadId: id, model: r.model ?? '' });
+      setNotes((now) => [
+        ...now,
+        { id: crypto.randomUUID(), threadId: id, after: lastMessageId.current, text: fillTemplate(t('chatModelChanged'), { model: name }) },
+      ]);
+      logToEnd();
+    },
+    [bridge, state.threadId, t, logToEnd],
+  );
+
+  /** P8-F2: a slash command in the box is handled here and never sent. True when it was one. */
+  const runSlash = useCallback(
+    (text: string): boolean => {
+      const slash = readSlash(text);
+      if (!slash) return false;
+      if (room || bot) {
+        setSlashNote(t(room ? 'slashModelRoom' : 'slashModelBot'));
+        return true;
+      }
+      // `/model` alone: the picker is open under the box; Enter does nothing more.
+      if (slash.arg === '') {
+        setSlashNote(t('slashModelChoose'));
+        return true;
+      }
+      const model = matchModel(slash.arg, (m) => [translate('ar', MODEL_KEYS[m]), translate('en', MODEL_KEYS[m])]);
+      if (model === null) {
+        setSlashNote(
+          fillTemplate(t('slashModelUnknown'), {
+            // The person's own words, isolated so they cannot reorder the sentence around them.
+            name: `\u2068${slash.arg.slice(0, 60)}\u2069`,
+            models: LISTS[locale].format(CHAT_MODELS.map((m) => t(MODEL_KEYS[m]))),
+          }),
+        );
+        return true;
+      }
+      void pickModel(model, text);
+      return true;
+    },
+    [room, bot, t, locale, pickModel],
+  );
+
+  /**
+   * Send the box's words, or `override` (P8-F2: a clarify card's answer, sent as the person's next
+   * message; the box and its files stay as they are).
+   */
+  const submit = useCallback(async (override?: string) => {
+    const own = override === undefined;
+    if (own && runSlash(draft)) return;
+    if (own && editing) return forkFrom(editing);
+    if (own && queueing) return void queueDraft();
+    if (!bridge || (own ? !canSend : !canSendNow || override.trim() === '')) return;
+    const text = own ? draft : override;
+    const files = own ? attached : [];
     const localId = `local-${crypto.randomUUID()}`;
-    setDraft('');
-    setAttached([]);
-    setAttachNote(null);
+    setSlashNote(null);
+    if (own) {
+      setDraft('');
+      setAttached([]);
+      setAttachNote(null);
+    }
     // P2-F2: in a room, who answers and in what order, by main's own rules (mentions, else the lead).
     const route = room
       ? routeRoomMessage(text, { members: room.members.map((m) => ({ botId: m.id, name: m.name })), leadBotId: leadId })
@@ -667,6 +807,7 @@ export function ChatView({
         : await createThread(bridge, text, bot?.id, picksPayload(picks, forBot));
       if (!created.ok) return giveBack(created.code);
       id = created.threadId;
+      if (!room && !bot) setThreadModelNow({ threadId: id, model: picks.model });
       threadRef.current = id;
       createdHere.current = id;
       setCreatedId(id);
@@ -677,7 +818,7 @@ export function ChatView({
     if (!sent.ok) return giveBack(sent.code, sent.budget, sent.cap);
     const stored = sent.messageId;
     if (stored !== undefined) setStoredIds((now) => new Map(now).set(localId, stored));
-  }, [editing, forkFrom, bridge, canSend, draft, attached, t, state.threadId, onThreadCreated, logToEnd, bot, room, picks, leadId, queueing, queueDraft]);
+  }, [editing, forkFrom, bridge, canSend, canSendNow, draft, attached, t, state.threadId, onThreadCreated, logToEnd, bot, room, picks, leadId, queueing, queueDraft, runSlash]);
 
   const attachFiles = async () => {
     if (!bridge) return;
@@ -805,6 +946,17 @@ export function ChatView({
     );
   };
   const stepsLabel = t('toolsLabel');
+  /**
+   * P8-F2: a reply's questions can be answered while it is the chat's last message and nothing is
+   * running or waiting to go; a later message of the person's answered them.
+   */
+  const lastUser = state.messages.findLastIndex((m) => m.role === 'user');
+  const clarifyStateOf = (replyId: string): ClarifyState => {
+    const at = state.messages.findIndex((m) => m.id === replyId);
+    if (at < lastUser) return 'answered';
+    return canSendNow && state.waiting.length === 0 && editing === null ? 'open' : 'waiting';
+  };
+  const answer = (text: string) => void submit(text);
   // P1.5-F2: only the rows the window plans are built; the rest are spacers.
   const renderRow = (row: LogRow, index: number) => {
     const className =
@@ -812,9 +964,13 @@ export function ChatView({
         ? `chat-row chat-row--${row.message.role}`
         : row.kind === 'approval'
           ? 'chat-row chat-row--approval'
-          : 'chat-row chat-row--assistant';
+          : row.kind === 'note'
+            ? 'chat-row chat-row--note'
+            : 'chat-row chat-row--assistant';
     let body: ReactNode;
-    if (row.kind === 'message') {
+    if (row.kind === 'note') {
+      body = <p className="chat-note-line">{row.text}</p>;
+    } else if (row.kind === 'message') {
       const m = row.message;
       const editId = canEdit ? editableId(m) : undefined;
       body = (
@@ -827,7 +983,15 @@ export function ChatView({
             </button>
           )}
           {m.role === 'assistant' && (
-            <ReplyExtras tools={m.tools} meta={m.meta} approvals={state.approvals} label={stepsLabel} details={details} />
+            <ReplyExtras
+              tools={m.tools}
+              meta={m.meta}
+              approvals={state.approvals}
+              label={stepsLabel}
+              details={details}
+              clarify={clarifyStateOf(m.id)}
+              onAnswer={answer}
+            />
           )}
         </>
       );
@@ -840,7 +1004,15 @@ export function ChatView({
           {room && <SpeakerTag speaker={speakerOf(run.botId)} live />}
           {run.text && <Message role="assistant" text={run.text} streaming />}
           {run.text && <LiveSpeed text={run.text} firstTextAt={run.firstTextAt} />}
-          <ReplyExtras tools={run.tools} meta={undefined} approvals={state.approvals} label={stepsLabel} details={details} />
+          <ReplyExtras
+            tools={run.tools}
+            meta={undefined}
+            approvals={state.approvals}
+            label={stepsLabel}
+            details={details}
+            clarify="waiting"
+            onAnswer={answer}
+          />
         </>
       );
     }
@@ -1060,6 +1232,7 @@ export function ChatView({
           {...mentions.boxProps}
           onChange={(e) => {
             setDraft(e.target.value);
+            setSlashNote(null);
             mentions.sync(e.target.value, e.target.selectionStart);
             warmOnTyping();
           }}
@@ -1067,6 +1240,12 @@ export function ChatView({
           onKeyDown={onKeyDown}
         />
         {mentions.list}
+        {slashOpen && <ModelSlash current={currentModel} costs={engineUsage} onPick={(m) => void pickModel(m, draft)} />}
+        {slashNote && (
+          <p className="muted small chat-slash-note" role="status">
+            {slashNote}
+          </p>
+        )}
         <AttachedFiles files={attached} onRemove={(id) => setAttached((kept) => kept.filter((f) => f.id !== id))} />
         {attachNote && (
           <p className="muted small chat-attach-note" role="status">

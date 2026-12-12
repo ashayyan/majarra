@@ -7,9 +7,11 @@ import { formatCost } from '../chat/replyMeta';
 import { fillTemplate, formatTokens, formatUsd } from '../galaxy/model';
 import { formatKpi } from '../KpiNumber';
 import { translate, type Locale } from '../i18n';
+import { pluralKey } from '../i18n/plural';
 import type { EnginePlanUnitsView, PlanUnitName, PlanUnitsView } from '../galaxy/model';
 import type { MessageKey } from '../i18n';
-import type { UsageDayView, UsageRunView } from './api';
+import type { UsageDayView, UsageRunView, UsageSeriesDayView } from './api';
+import type { DayCalendar } from './calendar';
 
 export type UsageMetric = 'cost' | 'tokens';
 
@@ -84,23 +86,55 @@ export function formatRunTime(iso: string, locale: Locale): string {
   return Number.isNaN(at.getTime()) ? '' : TIME[locale].format(at);
 }
 
-const DAY_LONG: Record<Locale, Intl.DateTimeFormat> = {
-  ar: new Intl.DateTimeFormat(TAG.ar, { weekday: 'long', day: 'numeric', month: 'long' }),
-  en: new Intl.DateTimeFormat(TAG.en, { weekday: 'short', day: 'numeric', month: 'short' }),
+/**
+ * P5-F1: the same days in the Umm al-Qura calendar, Latin digits in both languages: «الأربعاء 29
+ * جمادى الآخرة», "Wed 29 Jum. II".
+ */
+const HIJRI_TAG: Readonly<Record<Locale, string>> = {
+  ar: 'ar-SA-u-ca-islamic-umalqura-nu-latn',
+  en: 'en-GB-u-ca-islamic-umalqura',
 };
+
+type DayFormats = Readonly<Record<DayCalendar, Readonly<Record<Locale, Intl.DateTimeFormat>>>>;
+
+const formatters = (options: Readonly<Record<Locale, Intl.DateTimeFormatOptions>>): DayFormats => ({
+  gregory: {
+    ar: new Intl.DateTimeFormat(TAG.ar, options.ar),
+    en: new Intl.DateTimeFormat(TAG.en, options.en),
+  },
+  hijri: {
+    ar: new Intl.DateTimeFormat(HIJRI_TAG.ar, options.ar),
+    en: new Intl.DateTimeFormat(HIJRI_TAG.en, options.en),
+  },
+});
+
+const DAY_LONG = formatters({
+  ar: { weekday: 'long', day: 'numeric', month: 'long' },
+  en: { weekday: 'short', day: 'numeric', month: 'short' },
+});
+const DAY_SHORT = formatters({ ar: { day: 'numeric', month: 'long' }, en: { day: 'numeric', month: 'short' } });
+const DAY_NUMBER = formatters({ ar: { day: 'numeric' }, en: { day: 'numeric' } });
 
 function parseDay(day: string): Date {
   const [y, m, d] = day.split('-').map(Number);
   return new Date(y ?? 1970, (m ?? 1) - 1, d ?? 1);
 }
 
-/** A day in words: "Wed 9 Dec", «الأربعاء 9 ديسمبر». */
-export function formatDayLong(day: string, locale: Locale): string {
-  return DAY_LONG[locale].format(parseDay(day)).replace(/,/g, '').replace(/،/g, '');
+const noCommas = (text: string): string => text.replace(/,/g, '').replace(/،/g, '');
+
+/** A day in words: "Wed 9 Dec", «الأربعاء 9 ديسمبر»; in Hijri "Wed 29 Jum. II", «الأربعاء 29 جمادى الآخرة». */
+export function formatDayLong(day: string, locale: Locale, calendar: DayCalendar = 'gregory'): string {
+  return noCommas(DAY_LONG[calendar][locale].format(parseDay(day)));
 }
 
-/** The day of the month under a bar: 9. */
-export const formatDayNumber = (day: string): string => String(parseDay(day).getDate());
+/** A day without its weekday, under the trend chart: "9 Dec", «29 جمادى الآخرة». */
+export function formatDayShort(day: string, locale: Locale, calendar: DayCalendar = 'gregory'): string {
+  return noCommas(DAY_SHORT[calendar][locale].format(parseDay(day)));
+}
+
+/** The day of the month under a bar: 9 (29 in Hijri). */
+export const formatDayNumber = (day: string, calendar: DayCalendar = 'gregory'): string =>
+  calendar === 'gregory' ? String(parseDay(day).getDate()) : DAY_NUMBER.hijri.en.format(parseDay(day));
 
 /** The value a metric reads from a day. */
 export const metricOf = (day: UsageDayView, metric: UsageMetric): number => (metric === 'cost' ? day.costUsd : day.tokens);
@@ -154,7 +188,13 @@ export function totals(days: readonly UsageDayView[]): UsageTotals {
  * The chart's takeaway in one or three sentences (BRAND.md §8: the aria-label states it): the
  * total, the busiest day, today.
  */
-export function chartTakeaway(days: readonly UsageDayView[], metric: UsageMetric, locale: Locale, today: string): string {
+export function chartTakeaway(
+  days: readonly UsageDayView[],
+  metric: UsageMetric,
+  locale: Locale,
+  today: string,
+  calendar: DayCalendar = 'gregory',
+): string {
   const sum = totals(days);
   const total = metric === 'cost' ? sum.costUsd : sum.tokens;
   const head = fillTemplate(translate(locale, metric === 'cost' ? 'usageTakeawayCost' : 'usageTakeawayTokens'), {
@@ -166,7 +206,7 @@ export function chartTakeaway(days: readonly UsageDayView[], metric: UsageMetric
   const parts = [
     head,
     fillTemplate(translate(locale, 'usageTakeawayMost'), {
-      day: formatDayLong(top.day, locale),
+      day: formatDayLong(top.day, locale, calendar),
       value: formatMetric(metricOf(top, metric), metric),
     }),
   ];
@@ -217,4 +257,121 @@ export function botShares(rows: readonly { costUsd: number; tokens: number }[]):
     const share = cost > 0 ? r.costUsd / cost : tokens > 0 ? r.tokens / tokens : 0;
     return Math.round(share * 100);
   });
+}
+
+/* ---------- P5-F1: the trend chart ---------- */
+
+/** What the trend chart draws per day. */
+export type TrendMeasure = 'cost' | 'tokens' | 'cache' | 'failures';
+
+/** A day's value for a measure; null where it has none (the cache share of a day with no input). */
+export function measureOf(day: UsageSeriesDayView, measure: TrendMeasure): number | null {
+  switch (measure) {
+    case 'cost':
+      return day.costUsd;
+    case 'tokens':
+      return day.tokens;
+    case 'cache':
+      return day.cacheShare;
+    case 'failures':
+      return day.failedRuns;
+  }
+}
+
+/** A number of days as a period: "30 days", «7 أيام», «30 يومًا» (docs/ARABIC.md §4). The range stops at 90. */
+export function periodWord(n: number, locale: Locale): string {
+  const key = pluralKey(locale, n, { few: 'usageDaysFew', many: 'usageDaysMany', other: 'usageDaysMany' });
+  return fillTemplate(translate(locale, key), { n: String(n) });
+}
+
+/** A share as whole percent, Latin digits: 62%. */
+export const formatShare = (share: number): string => `${Math.round(share * 100)}%`;
+
+/** A measure's value in a table or a label: exact cost, full counts, whole percent. */
+export function formatMeasure(value: number | null, measure: TrendMeasure, locale: Locale): string {
+  if (value === null) return translate(locale, 'usageNoValueMark');
+  switch (measure) {
+    case 'cost':
+      return formatDayCost(value);
+    case 'tokens':
+    case 'failures':
+      return formatCount(value, locale);
+    case 'cache':
+      return formatShare(value);
+  }
+}
+
+/** The top of the scale: 100% for a share, else a round number above the highest day. */
+export function trendMax(days: readonly UsageSeriesDayView[], measure: TrendMeasure): number {
+  if (measure === 'cache') return 1;
+  return niceCeil(Math.max(0, ...days.map((d) => measureOf(d, measure) ?? 0)));
+}
+
+/** The scale's ends as the axis writes them: compact tokens, cost to the cent, whole runs and percent. */
+export function formatTrendAxis(value: number, measure: TrendMeasure, locale: Locale): string {
+  if (measure === 'cost') return formatUsd(value);
+  if (measure === 'tokens') return formatTokens(value);
+  return formatMeasure(value, measure, locale);
+}
+
+/** The share of all input tokens over the days that was read from the cache; null with no input. */
+export function overallCacheShare(days: readonly UsageSeriesDayView[]): number | null {
+  const read = days.reduce((s, d) => s + d.cacheReadTokens, 0);
+  const all = days.reduce((s, d) => s + d.inputTokens + d.cacheReadTokens + d.cacheWriteTokens, 0);
+  return all > 0 ? read / all : null;
+}
+
+/**
+ * Where each day's column stands on a plot `width` wide, oldest first. Time flows with the
+ * reading direction: left to right in English, right to left in Arabic.
+ */
+export function trendColumns(count: number, width: number, rtl: boolean): { x: number; width: number }[] {
+  if (count <= 0) return [];
+  const step = width / count;
+  // A gap of a fifth of the step between columns, none once they get thinner than 3 units.
+  const bar = step >= 3 ? step * 0.8 : step;
+  return Array.from({ length: count }, (_, i) => {
+    const slot = rtl ? count - 1 - i : i;
+    return { x: slot * step + (step - bar) / 2, width: bar };
+  });
+}
+
+/** The chart's takeaway in a sentence or two (BRAND.md §8): the period's total or share, and its top day. */
+export function trendTakeaway(
+  days: readonly UsageSeriesDayView[],
+  measure: TrendMeasure,
+  locale: Locale,
+  calendar: DayCalendar = 'gregory',
+): string {
+  const n = { period: periodWord(days.length, locale) };
+  let top: UsageSeriesDayView | null = null;
+  for (const d of days) {
+    const v = measureOf(d, measure) ?? 0;
+    if (v > 0 && (top === null || v > (measureOf(top, measure) ?? 0))) top = d;
+  }
+  const most =
+    top === null
+      ? ''
+      : ` ${fillTemplate(translate(locale, 'usageTakeawayMost'), {
+          day: formatDayLong(top.day, locale, calendar),
+          value: formatMeasure(measureOf(top, measure), measure, locale),
+        })}`;
+  if (measure === 'cache') {
+    const share = overallCacheShare(days);
+    if (share === null) return fillTemplate(translate(locale, 'usageTrendNone'), n);
+    return fillTemplate(translate(locale, 'usageTrendCache'), { ...n, share: formatShare(share) }) + most;
+  }
+  if (measure === 'failures') {
+    const failed = days.reduce((s, d) => s + d.failedRuns, 0);
+    if (failed === 0) return fillTemplate(translate(locale, 'usageTrendNoFailures'), n);
+    return fillTemplate(translate(locale, 'usageTrendFailures'), { ...n, n: formatCount(failed, locale) }) + most;
+  }
+  const total =
+    measure === 'cost' ? days.reduce((s, d) => s + Math.round(d.costUsd * 1e9), 0) / 1e9 : days.reduce((s, d) => s + d.tokens, 0);
+  if (!(total > 0)) return fillTemplate(translate(locale, 'usageTrendNone'), n);
+  const head = fillTemplate(translate(locale, measure === 'cost' ? 'usageTrendCost' : 'usageTrendTokens'), {
+    ...n,
+    total: measure === 'cost' ? formatDayCost(total) : formatCount(total, locale),
+  });
+  return head + most;
 }

@@ -114,6 +114,7 @@ import type { SampleUsage } from './usage/sampleUsage';
 import { routeRoomMessage } from './rooms/mentions';
 import { describeSchedule, nextRuns, parseCron } from './mock/scheduleMirror';
 import { isIntervalMinutes, isTimeZone, systemTimeZone } from './routines/schedule';
+import type { RoutineForecastView } from './routines/api';
 
 /** P12-B6: the mock's stand-in for the figure list main adds to a fact-check question. */
 export const MOCK_FACT_CHECK = 'Check each figure in the item against the files and mail you can read.';
@@ -516,9 +517,11 @@ export interface MockBridgeOptions {
    * and a completed result, stepMs apart. 'approval' plays the FakeEngine approval script and
    * waits for approval.decide. 'demo' plays a reply with tool calls and a costed usage event
    * (UX-3 dev page, ?demo=thread); 'demoFail' starts a reply and fails on a dropped connection
-   * (?demo=fail). 'manual' plays nothing; tests call emit() instead.
+   * (?demo=fail). 'todo' and 'clarify' play the FakeEngine scripts of those names (P8-F2): a
+   * TodoWrite list updated in place, and an AskUserQuestion with choices; both replies keep their
+   * tool calls for thread.get and tool.get. 'manual' plays nothing; tests call emit() instead.
    */
-  reply?: 'manual' | 'approval' | 'demo' | 'demoFail' | readonly string[];
+  reply?: 'manual' | 'approval' | 'demo' | 'demoFail' | 'todo' | 'clarify' | readonly string[];
   stepMs?: number;
   /** What engine.detect answers. Default: ready, version 2.1.0. */
   detect?: EngineDetectResult;
@@ -583,6 +586,11 @@ export interface MockBridgeOptions {
   rooms?: readonly RoomSummary[];
   /** Routines routine.list starts with (P5-B1). Default none; the dev page passes SAMPLE_ROUTINES. */
   routines?: readonly RoutineSummary[];
+  /**
+   * What routine.forecast answers per routine id (P5-B2). A routine not listed answers no runs yet:
+   * no average, its own cap with nothing spent.
+   */
+  routineForecasts?: Readonly<Record<string, RoutineForecastView>>;
   /** Audit entries the log starts with, oldest first (P4-F1 logbook). Ids are renumbered 1, 2, … */
   audit?: readonly Omit<AuditEntry, 'id'>[];
   /** Jobs (P11-F1) the mock starts with, oldest first; job.get answers a thread's newest. Default none. */
@@ -819,6 +827,8 @@ export interface MockBridge extends MajarraBridge {
   readonly prewarmed: readonly string[];
   /** Tool run ids asked for on tool.get, in order (P1.5-F2). */
   readonly toolGets: readonly string[];
+  /** P8-F2: accepted thread.setModel calls, in order. */
+  readonly modelSets: readonly { threadId: string; model: string | null }[];
   /** How many accepted run.stopAll calls the mock got (P1-B7). */
   stopAllCalls(): number;
   listenerCount(): number;
@@ -876,6 +886,46 @@ const DEMO_SCRIPT: readonly Record<string, unknown>[] = [
   },
   { type: 'text_delta', text: 'The renderer tests pass, so the next step is the run panel.' },
   { type: 'usage', inputTokens: 1840, outputTokens: 412, costUsd: 0.0186 },
+  { type: 'result', status: 'completed' },
+];
+
+/** FakeEngine's todo script (P8-F2): a TodoWrite checklist sent twice, the second one further on. */
+const TODO_ITEMS = (first: string, second: string) => [
+  { content: 'قراءة الملاحظات', status: first, activeForm: 'أقرأ الملاحظات' },
+  { content: 'كتابة الملخص', status: second, activeForm: 'أكتب الملخص' },
+  { content: 'Send the summary', status: 'pending', activeForm: 'Sending the summary' },
+];
+export const TODO_SCRIPT: readonly Record<string, unknown>[] = [
+  { type: 'text_delta', text: 'سأرتّب العمل في قائمة.' },
+  { type: 'tool_call', toolCallId: 'tc-todo-1', name: 'TodoWrite', input: { todos: TODO_ITEMS('in_progress', 'pending') } },
+  { type: 'tool_call', toolCallId: 'tc-todo-2', name: 'TodoWrite', input: { todos: TODO_ITEMS('completed', 'in_progress') } },
+  { type: 'text_delta', text: 'أنهيت القراءة وأكتب الملخص الآن.' },
+  { type: 'usage', inputTokens: 30, outputTokens: 12 },
+  { type: 'result', status: 'completed' },
+];
+
+/** FakeEngine's clarify script (P8-F2): one question with two choices; the turn ends unanswered. */
+export const CLARIFY_SCRIPT: readonly Record<string, unknown>[] = [
+  { type: 'text_delta', text: 'قبل أن أبدأ، سؤال واحد.' },
+  {
+    type: 'tool_call',
+    toolCallId: 'tc-ask',
+    name: 'AskUserQuestion',
+    input: {
+      questions: [
+        {
+          question: 'أي صيغة تفضّل للتقرير؟',
+          header: 'الصيغة',
+          multiSelect: false,
+          options: [
+            { label: 'ملخص قصير', description: 'صفحة واحدة' },
+            { label: 'تقرير مفصّل', description: 'مع الجداول' },
+          ],
+        },
+      ],
+    },
+  },
+  { type: 'usage', inputTokens: 20, outputTokens: 8 },
   { type: 'result', status: 'completed' },
 ];
 
@@ -954,6 +1004,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   const decisions: MockDecision[] = [];
   const prewarmed: string[] = [];
   const toolGets: string[] = [];
+  const modelSets: { threadId: string; model: string | null }[] = [];
   const copied: string[] = [];
   const stepMs = options.stepMs ?? 400;
   let runs = 0;
@@ -1084,22 +1135,27 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     events: readonly Record<string, unknown>[],
     from: number,
     before: string,
-    room: { offsetMs?: number; botId?: string } = {},
+    room: { offsetMs?: number; botId?: string; keepTools?: boolean } = {},
   ) {
     let text = before;
-    const { offsetMs = 0, botId } = room;
+    const { offsetMs = 0, botId, keepTools = false } = room;
+    // P8-F2: the todo and clarify replies keep their tool calls, as main's tool_run does.
+    const tools: StoredTool[] = [];
     // A run counts as started at once, except a room member still waiting for its turn.
     const run = live.get(runId) ?? { threadId, timers: [], nextSeq: from, started: offsetMs === 0 };
     live.set(runId, run);
     run.timers = [];
     events.forEach((event, i) => {
       if (event.type === 'text_delta') text += event.text as string;
+      if (keepTools && event.type === 'tool_call') tools.push({ id: crypto.randomUUID(), name: String(event.name), input: event.input, status: 'done' });
       const reply = text;
+      const kept = [...tools];
       const timer = setTimeout(
         () => {
           run.started = true;
           if (event.type === 'result') {
-            store(threadId, 'assistant', reply, botId);
+            const message = store(threadId, 'assistant', reply, botId);
+            if (kept.length > 0) message.tools = kept;
             live.delete(runId);
           }
           run.nextSeq = from + i + 1;
@@ -1142,9 +1198,13 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     });
   }
 
-  function play(threadId: string, reply: 'approval' | 'demo' | 'demoFail' | readonly string[]): string {
+  function play(threadId: string, reply: 'approval' | 'demo' | 'demoFail' | 'todo' | 'clarify' | readonly string[]): string {
     runs += 1;
     const runId = `mock-run-${runs}`;
+    if (reply === 'todo' || reply === 'clarify') {
+      schedule(threadId, runId, reply === 'todo' ? TODO_SCRIPT : CLARIFY_SCRIPT, 0, '', { keepTools: true });
+      return runId;
+    }
     if (reply === 'demo' || reply === 'demoFail') {
       schedule(threadId, runId, reply === 'demo' ? DEMO_SCRIPT : DEMO_FAIL_SCRIPT, 0, '');
       return runId;
@@ -1613,6 +1673,18 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         const start = typeof limit === 'number' ? Math.max(0, end - limit) : 0;
         return { ok: true, data: { ...thread, messages: all.slice(start, end).map(messageView), hasMore: start > 0 } };
       }
+      case 'thread.setModel': {
+        // P8-F2 /model: like main, only a plain chat; a model id or null for the default.
+        if (!hasKeys(payload, ['threadId', 'model'])) return badSecret(channel);
+        const { threadId, model } = payload as { threadId: unknown; model: unknown };
+        if (model !== null && (typeof model !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:[\]-]{0,99}$/.test(model))) return badSecret(channel);
+        const thread = threads.find((t) => t.id === threadId);
+        if (!thread || thread.botId !== undefined || thread.roomId !== undefined) return botError('NOT_FOUND');
+        if (model === null) delete (thread as { model?: string }).model;
+        else Object.assign(thread, { model });
+        modelSets.push({ threadId: thread.id, model });
+        return { ok: true, data: { ...thread } };
+      }
       case 'tool.get': {
         if (!hasKeys(payload, ['toolRunId']) || typeof (payload as { toolRunId: unknown }).toolRunId !== 'string') {
           return { ok: false, error: { code: 'INVALID_PAYLOAD', message: 'Invalid payload for tool.get' } };
@@ -2024,6 +2096,14 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
           return badUsage(channel);
         }
         return { ok: true, data: { engines: options.usage?.engines?.(days as number) ?? [] } };
+      }
+      // P5-F1: the dashboard's series from the same sample days.
+      case 'usage.series': {
+        const days = (payload as { days?: unknown } | null)?.days;
+        if (!hasKeys(payload, ['days']) || !Number.isInteger(days) || (days as number) < 1 || (days as number) > 90) {
+          return badUsage(channel);
+        }
+        return { ok: true, data: { days: options.usage?.series?.(days as number) ?? [] } };
       }
       case 'usage.week': {
         if (!hasKeys(payload, [])) return badUsage(channel);
@@ -3253,6 +3333,30 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         }
         return { ok: true, data: { threadId, runId } };
       }
+      case 'routine.forecast': {
+        const p = routinePayload(payload, ['routineId']);
+        if (!p || Object.keys(p).length !== 1) return badSecret(channel);
+        const routine = routines.find((r) => r.id === p.routineId);
+        if (!routine) return botError('NOT_FOUND');
+        const given = options.routineForecasts?.[routine.id];
+        if (given) return { ok: true, data: { ...given, cap: given.cap && { ...given.cap } } };
+        const event = routine.schedule.kind === 'event';
+        return {
+          ok: true,
+          data: {
+            routineId: routine.id,
+            runsNext24h: event ? null : 1,
+            runsLeftToday: event ? null : 1,
+            avgCostUsd: null,
+            runsAveraged: 0,
+            cap: routine.capDaily === null ? null : { source: 'routine', capUsd: routine.capDaily, spentUsd: 0 },
+            projectedUsd: null,
+            overCap: false,
+            passesAtRun: null,
+            onPlan: true,
+          },
+        };
+      }
       case 'routine.parseSchedule': {
         const p = payload as Record<string, unknown> | null;
         if (
@@ -3428,6 +3532,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     decisions,
     prewarmed,
     toolGets,
+    modelSets,
     stopAllCalls: () => stops,
     listenerCount: () => listeners.size,
     // Like main's https-only allowlist: anything but https is refused.

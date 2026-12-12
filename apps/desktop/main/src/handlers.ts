@@ -38,6 +38,7 @@ import {
   upcomingRuns,
   type AuditLog,
   type BotStore,
+  type RoutineForecaster,
   type RoutineScheduler,
   type RoutineStore,
   type RoomStore,
@@ -76,6 +77,7 @@ import {
   botSchema,
   roomSchema,
   routineSchema,
+  routineForecastSchema,
   SCHEDULE_PREVIEW_RUNS,
   engineDetectSchema,
   isSecretLabel,
@@ -84,6 +86,7 @@ import {
   usageBotSchema,
   usageEngineSchema,
   usageDaySchema,
+  usageSeriesDaySchema,
   usageRunSchema,
   usageTodaySchema,
   usageWeekSchema,
@@ -103,6 +106,7 @@ import {
   type MemoryFactView,
   type PendingApproval,
   type UsageDay,
+  type UsageSeriesDay,
   type UsageRun,
   type UsageToday,
   connectionViewSchema,
@@ -176,6 +180,9 @@ export type RoomsForIpc = Pick<RoomStore, 'list' | 'get' | 'create' | 'update' |
 
 /** What the routine.* handlers may use (P5-B1). */
 export type RoutinesForIpc = Pick<RoutineStore, 'list' | 'get' | 'create' | 'update' | 'delete'>;
+
+/** What routine.forecast asks for (P5-B2). */
+export type ForecasterForIpc = Pick<RoutineForecaster, 'forecast'>;
 
 /** What the routine.* handlers ask of the scheduler (P5-B1): fire now, and look again after a change. */
 export type SchedulerForIpc = Pick<RoutineScheduler, 'runNow' | 'tick'>;
@@ -265,7 +272,7 @@ export interface HandlerContext {
   /** The secret store (P0-B5). Without it, secret.* answer NOT_IMPLEMENTED. */
   secrets?: SecretsForIpc;
   /** The usage ledger (P1-B5). Without it, usage.* answer NOT_IMPLEMENTED. */
-  usage?: Pick<UsageLedger, 'today' | 'runs' | 'daily' | 'bots' | 'week' | 'engines'>;
+  usage?: Pick<UsageLedger, 'today' | 'runs' | 'daily' | 'bots' | 'week' | 'engines' | 'series'>;
   /** The memory store (P2-B3). Without it, memory.* answer NOT_IMPLEMENTED. */
   memory?: Pick<MemoryStore, 'list' | 'add' | 'supersede' | 'forget'>;
   /**
@@ -329,6 +336,8 @@ export interface HandlerContext {
   routines?: RoutinesForIpc;
   /** The routine scheduler (P5-B1): runNow fires through it; changes re-arm it. Without it, runNow answers NOT_IMPLEMENTED. */
   scheduler?: SchedulerForIpc;
+  /** P5-B2: the fair-use forecast. Without it, routine.forecast answers NOT_IMPLEMENTED. */
+  forecaster?: ForecasterForIpc;
   /** Clock and zone for routine.parseSchedule ("tomorrow at 10") and previewSchedule. Default: the system's. */
   scheduleClock?: { now: () => Date; timeZone: () => string };
   /** Goal mode (P11-F1). Without it, job.* answer NOT_IMPLEMENTED. */
@@ -424,7 +433,7 @@ function secretHandlers(
 function usageHandlers(
   usage: HandlerContext['usage'],
   notYet: (channel: string) => () => Promise<never>,
-): Pick<IpcHandlers, 'usage.today' | 'usage.runs' | 'usage.daily' | 'usage.bots' | 'usage.week' | 'usage.engines'> {
+): Pick<IpcHandlers, 'usage.today' | 'usage.runs' | 'usage.daily' | 'usage.bots' | 'usage.week' | 'usage.engines' | 'usage.series'> {
   if (!usage) {
     return {
       'usage.today': notYet('usage.today'),
@@ -433,6 +442,7 @@ function usageHandlers(
       'usage.bots': notYet('usage.bots'),
       'usage.week': notYet('usage.week'),
       'usage.engines': notYet('usage.engines'),
+      'usage.series': notYet('usage.series'),
     };
   }
   return {
@@ -460,6 +470,8 @@ function usageHandlers(
     },
     // P3-F1: per engine and model, for the model picker's per-run cost.
     'usage.engines': async ({ days }) => ({ engines: usage.engines(days).flatMap((e) => safeUsageEngine(e)) }),
+    // P5-F1: the dashboard's series, field by field.
+    'usage.series': async ({ days }) => ({ days: usage.series(days).flatMap((d) => safeUsageSeriesDay(d)) }),
   };
 }
 
@@ -532,6 +544,24 @@ function safeUsageRun(r: UsageRun): UsageRun[] {
     ...(r.costStatus !== undefined && { costStatus: r.costStatus }),
     ...(r.planUnits !== undefined && { planUnits: r.planUnits.map((u) => ({ unit: u.unit, amount: u.amount })) }),
     ...(r.listPriceUsd !== undefined && { listPriceUsd: r.listPriceUsd }),
+  });
+  return parsed.success ? [parsed.data] : [];
+}
+
+function safeUsageSeriesDay(d: UsageSeriesDay): UsageSeriesDay[] {
+  const parsed = usageSeriesDaySchema.safeParse({
+    day: d.day,
+    tokens: d.tokens,
+    inputTokens: d.inputTokens,
+    outputTokens: d.outputTokens,
+    cacheReadTokens: d.cacheReadTokens,
+    cacheWriteTokens: d.cacheWriteTokens,
+    costUsd: d.costUsd,
+    costEstimated: d.costEstimated,
+    uncostedRuns: d.uncostedRuns,
+    runs: d.runs,
+    failedRuns: d.failedRuns,
+    cacheShare: d.cacheShare,
   });
   return parsed.success ? [parsed.data] : [];
 }
@@ -1035,6 +1065,7 @@ function routineHandlers(
   | 'routine.runNow'
   | 'routine.parseSchedule'
   | 'routine.previewSchedule'
+  | 'routine.forecast'
 > {
   const clock = ctx.scheduleClock ?? { now: () => new Date(), timeZone: systemTimeZone };
   /** The schedule, its echo and its next times from now, by the scheduler's own rules. */
@@ -1054,9 +1085,19 @@ function routineHandlers(
     const schedule = routineCall(() => checkSchedule(draft));
     return reading(schedule, describeSchedule(schedule, zone), clock.now().getTime(), zone);
   };
+  const forecaster = ctx.forecaster;
+  // P5-B2: only the checked figures cross; a forecast of the wrong shape is an internal error.
+  const forecast: IpcHandlers['routine.forecast'] = forecaster
+    ? async ({ routineId }) => {
+        const answer = forecaster.forecast(routineId);
+        if (answer === null) throw new NotFoundError();
+        return routineForecastSchema.parse(answer);
+      }
+    : notYet('routine.forecast');
   const routines = ctx.routines;
   if (!routines) {
     return {
+      'routine.forecast': forecast,
       'routine.list': notYet('routine.list'),
       'routine.get': notYet('routine.get'),
       'routine.create': notYet('routine.create'),
@@ -1111,6 +1152,7 @@ function routineHandlers(
       : notYet('routine.runNow'),
     'routine.parseSchedule': parseSchedule,
     'routine.previewSchedule': previewSchedule,
+    'routine.forecast': forecast,
   };
 }
 
@@ -2048,6 +2090,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       'thread.get': notYet('thread.get'),
       'thread.send': notYet('thread.send'),
       'thread.fork': notYet('thread.fork'),
+      'thread.setModel': notYet('thread.setModel'),
       'approval.decide': notYet('approval.decide'),
       'approval.alwaysOffer': notYet('approval.alwaysOffer'),
       'approval.privateCheck': notYet('approval.privateCheck'),
@@ -2222,6 +2265,18 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     'thread.get': async ({ threadId, limit, before }) =>
       threads.get(threadId, limit === undefined ? undefined : { limit, before }),
     'tool.get': async ({ toolRunId }) => threads.toolDetail(toolRunId),
+    // P8-F2 `/model`: only a plain chat; a bot's chat keeps its bot's model, a room its members'.
+    'thread.setModel': async ({ threadId, model }) => {
+      let summary: ReturnType<ThreadStore['setModel']>;
+      try {
+        summary = threads.setModel(threadId, model);
+      } catch (error) {
+        if (error instanceof RoomStoreError) throw new NotFoundError();
+        throw error;
+      }
+      if (!summary) throw new NotFoundError();
+      return summary;
+    },
     'thread.send': async ({ threadId, text, attachments }) => {
       // P12-O3: attached files go as outside text, so the chat is untrusted from this message on.
       let context: UntrustedContext | undefined;

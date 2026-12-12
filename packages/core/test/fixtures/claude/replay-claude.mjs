@@ -9,7 +9,7 @@
  * Like the real CLI it is one long-lived process per session (ADR 0001): every stream-json user
  * message on stdin is one turn, each turn ends with a `result` line, and the process stays alive
  * until stdin closes. The last line of each user message picks that turn's scenario:
- *   plain | tool_call | partial | approval | error | slow | stuck | crash | echo…
+ *   plain | tool_call | partial | approval | ask | error | slow | stuck | crash | echo…
  * - `partial` replays a stream with --include-partial-messages stream_event lines (P1.5-B2).
  * - `echo…` replies `ECHO{"turn","pid","earlier","input"}`: the turn number in this process, its
  *   pid, the texts of the earlier user messages this process received, and this message's full
@@ -250,6 +250,31 @@ async function play(content) {
       lines(behavior === 'allow' ? 'approval-approve.jsonl' : 'approval-deny.jsonl')
         .map((l) => (toolUseId ? l.replace(/"tool_use_id":"toolu_[A-Za-z0-9]+"/g, `"tool_use_id":"${toolUseId}"`) : l))
         .forEach(out);
+      return;
+    }
+    case 'ask': {
+      // P8-F2: Claude Code's AskUserQuestion goes to the permission prompt. The reply text echoes
+      // how it was answered (ASKED{"behavior","message"}), so tests see that Majarra never answers it.
+      json(init);
+      const questions = [{ question: 'Which colour?', header: 'Colour', multiSelect: false, options: [{ label: 'Blue', description: 'Calm' }, { label: 'Gold' }] }];
+      const toolUseId = 'toolu_ask1';
+      json({ type: 'assistant', message: { id: `msg_ask_${turn}`, role: 'assistant', content: [{ type: 'tool_use', id: toolUseId, name: 'AskUserQuestion', input: { questions } }] } });
+      const request = { type: 'control_request', request_id: 'req-ask-1', request: { subtype: 'can_use_tool', tool_name: 'AskUserQuestion', input: { questions }, tool_use_id: toolUseId } };
+      json(request);
+      const reply = await next(true);
+      if (reply === null) {
+        interruptedResult();
+        return;
+      }
+      const r = reply?.response;
+      if (reply?.type !== 'control_response' || r?.request_id !== request.request_id) {
+        process.stderr.write('replay-claude: expected a control_response for the question\n');
+        process.exit(3);
+      }
+      const answered = { behavior: r.response?.behavior, message: r.response?.message ?? null };
+      json({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: toolUseId, is_error: answered.behavior !== 'allow', content: answered.message ?? '' }] } });
+      json({ type: 'assistant', message: { id: `msg_ask_done_${turn}`, role: 'assistant', content: [{ type: 'text', text: `ASKED${JSON.stringify(answered)}` }] } });
+      json(success);
       return;
     }
     case 'crash':

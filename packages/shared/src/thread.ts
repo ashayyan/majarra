@@ -11,6 +11,7 @@ import type {
   PreviewScheduleResponse,
   Routine,
   RoutineDeleteResponse,
+  RoutineForecast,
   RoutineListResponse,
   RoutineRunNowResponse,
 } from './routine.js';
@@ -61,6 +62,7 @@ import type {
   UsageTodayResponse,
   UsageWeekResponse,
   UsageEnginesResponse,
+  UsageSeriesResponse,
 } from './usage.js';
 import type { SiteWarningsResponse } from './site-warnings.js';
 import type { VoiceStatus, VoiceTranscript } from './voice.js';
@@ -153,6 +155,7 @@ export interface IpcResponses {
   'thread.get': ThreadDetail | null;
   'thread.send': ThreadMessage;
   'thread.fork': ThreadForkResponse;
+  'thread.setModel': ThreadSummary;
   'approval.decide': ApprovalDecideResponse;
   'settings.getLocale': LocaleResponse;
   'settings.setLocale': LocaleResponse;
@@ -194,6 +197,7 @@ export interface IpcResponses {
   'usage.bots': UsageBotsResponse;
   'usage.week': UsageWeekResponse;
   'usage.engines': UsageEnginesResponse;
+  'usage.series': UsageSeriesResponse;
   'voice.status': VoiceStatus;
   'voice.set': VoiceStatus;
   'voice.download': VoiceStatus;
@@ -265,6 +269,7 @@ export interface IpcResponses {
   'routine.runNow': RoutineRunNowResponse;
   'routine.parseSchedule': ParseScheduleResponse;
   'routine.previewSchedule': PreviewScheduleResponse;
+  'routine.forecast': RoutineForecast;
   'job.start': JobView;
   'job.get': JobView | null;
   'job.answer': JobAnswerResponse;

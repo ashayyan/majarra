@@ -9,6 +9,8 @@ export interface SeenEvent {
   seq: number;
   runId: string;
   text?: string;
+  /** tool_call only: the tool's name. */
+  name?: string;
   status?: string;
   code?: string;
   inputTokens?: number;

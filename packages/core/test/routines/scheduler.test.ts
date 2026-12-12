@@ -84,10 +84,14 @@ afterEach(() => {
   db.close();
 });
 
-function start(skillsFor?: (r: Routine) => readonly string[]): RoutineScheduler {
+function start(
+  skillsFor?: (r: Routine) => readonly string[],
+  beforeSend?: (r: Routine, trigger: string) => void,
+): RoutineScheduler {
   scheduler?.stop();
   scheduler = new RoutineScheduler({
     ...(skillsFor !== undefined && { skillsFor }),
+    ...(beforeSend !== undefined && { beforeSend }),
     db,
     routines,
     runs,
@@ -330,6 +334,25 @@ describe('threads, targets and refusals (P5-B1)', () => {
     orch.refuse = null;
     clock.advance(DAY);
     expect(orch.sent).toHaveLength(1);
+  });
+});
+
+describe('before a firing is sent (P5-B2)', () => {
+  it('beforeSend hears each firing that passed its checks, with its trigger, and a throw never stops it', () => {
+    const r = routines.create({ name: 'Morning', botId, prompt: 'x', schedule: daily9 });
+    const heard: string[] = [];
+    start(undefined, (routine, trigger) => {
+      heard.push(`${routine.id}:${trigger}`);
+      throw new Error('listener failed');
+    });
+    clock.advance(HOUR);
+    expect(heard).toEqual([`${r.id}:schedule`]);
+    expect(orch.sent).toHaveLength(1);
+    // A firing refused before the send (its target gone) is not heard.
+    db.prepare('UPDATE bot SET archived_at = ? WHERE id = ?').run('2026-12-11T07:00:00Z', botId);
+    orch.finish();
+    clock.advance(DAY);
+    expect(heard).toHaveLength(1);
   });
 });
 

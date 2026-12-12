@@ -13,6 +13,15 @@ export type ClaudeToolRisk = 'low' | 'medium' | 'high';
 const LOW = new Set(['Read', 'Grep', 'Glob', 'NotebookRead']);
 const HIGH = new Set(['Bash', 'PowerShell', 'Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
 
+/** Claude Code's question tool (P8-F2): the person answers it in the chat, never Majarra. */
+export const ASK_PERSON_TOOL = 'AskUserQuestion';
+
+/**
+ * Tools that never get an ask rule, even at ask_always (P8-F2): TodoWrite only keeps the run's
+ * own checklist, and AskUserQuestion is handed to the person whatever the level.
+ */
+export const NEVER_ASK_TOOLS: ReadonlySet<string> = new Set(['TodoWrite', ASK_PERSON_TOOL]);
+
 /** Risk shown on the approval card. Unknown and MCP tools are medium, never low. */
 export function classifyClaudeTool(name: string): ClaudeToolRisk {
   if (LOW.has(name)) return 'low';
@@ -39,6 +48,12 @@ export interface MapResult {
   readonly approval?: PendingApproval;
   /** request_id of a control request we do not handle; the adapter answers it with an error. */
   readonly unsupportedControl?: string;
+  /**
+   * request_id of an AskUserQuestion permission prompt (P8-F2). Its tool call already went out
+   * and shows as a clarify card; the adapter never answers the question, it tells Claude that the
+   * person answers in their next message. No approval card: there is nothing to approve.
+   */
+  readonly askPerson?: string;
   /** Tools that finished on this line. Never an engine event: the run.event contract stays as it is. */
   readonly toolResults?: readonly ToolResult[];
   /** A result line's `total_cost_usd` as reported: the process's running total, the next turn's baseline. */
@@ -204,6 +219,7 @@ export class ClaudeStreamMapper {
       return { events: [], terminal: false, unsupportedControl: requestId };
     }
     const tool = str(request['tool_name']) ?? 'unknown';
+    if (tool === ASK_PERSON_TOOL) return { events: [], terminal: false, askPerson: requestId };
     const input = request['input'] ?? {};
     return {
       events: [

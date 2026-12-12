@@ -643,3 +643,226 @@
 .chat-editing p {
   margin: 0;
 }
+
+/* ---------- P8-F2: /model picker, todo card, clarify card, app lines ---------- */
+
+.model-slash {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  padding: var(--s-2);
+  background: var(--night);
+  border: 2px solid var(--line);
+}
+
+.model-slash-title {
+  margin: 0;
+  font-weight: 600;
+}
+
+.model-slash-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+
+.model-slash-list > li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-inline-size: 16rem;
+}
+
+.model-slash-option[aria-pressed='true'] {
+  border-color: var(--gold);
+  color: var(--gold);
+}
+
+.chat-slash-note {
+  margin: 0;
+}
+
+.chat-row--note {
+  align-items: center;
+}
+
+.chat-note-line {
+  margin: 0;
+  padding-block: var(--s-1);
+  color: var(--sand);
+  font-size: 13px;
+  text-align: center;
+}
+
+.todo-card,
+.clarify-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  padding: var(--s-2) var(--s-3);
+  background: var(--night);
+  border: 2px solid var(--line);
+  min-inline-size: 0;
+}
+
+.todo-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--s-2);
+  margin: 0;
+  font-weight: 600;
+}
+
+.todo-card-count {
+  color: var(--sand);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.todo-card-note {
+  margin: 0;
+  color: var(--sand);
+  font-size: 13px;
+}
+
+.todo-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+}
+
+.todo-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--s-2);
+  color: var(--canopus);
+}
+
+/* Hollow while waiting, gold while worked on, filled green and struck through when done. */
+.todo-mark {
+  inline-size: 10px;
+  block-size: 10px;
+  box-shadow: inset 0 0 0 2px var(--sand);
+}
+
+.todo-item[data-status='in_progress'] .todo-mark {
+  background: var(--gold);
+  box-shadow: none;
+}
+
+.todo-item[data-status='done'] .todo-mark {
+  background: var(--oasis);
+  box-shadow: none;
+}
+
+.todo-item[data-status='done'] .todo-text {
+  color: var(--sand);
+  text-decoration: line-through;
+}
+
+.todo-text {
+  overflow-wrap: anywhere;
+}
+
+.todo-state {
+  color: var(--gold);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.clarify-title {
+  margin: 0;
+  font-size: 15px;
+}
+
+.clarify-question {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
+}
+
+.clarify-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0;
+  overflow-wrap: anywhere;
+}
+
+.clarify-header {
+  color: var(--sand);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.clarify-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+
+.clarify-option {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-block-size: 36px;
+  max-inline-size: 18rem;
+  padding: var(--s-1) var(--s-2);
+  color: var(--canopus);
+  font: 400 14px/1.4 var(--f-body);
+  text-align: start;
+  background: var(--surface);
+  border: 2px solid var(--line);
+  cursor: pointer;
+}
+
+.clarify-option[aria-pressed='true'] {
+  border-color: var(--gold);
+}
+
+.clarify-option:focus-visible {
+  outline: var(--focus-width) solid var(--gold);
+  outline-offset: 2px;
+}
+
+.clarify-option:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+
+.clarify-option-label {
+  font-weight: 600;
+}
+
+.clarify-option-note {
+  color: var(--sand);
+  font-size: 12px;
+}
+
+.clarify-own {
+  inline-size: 100%;
+  resize: vertical;
+}
+
+.clarify-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.clarify-state {
+  margin: 0;
+}

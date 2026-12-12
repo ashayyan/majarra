@@ -10,8 +10,12 @@ import {
 } from '@majarra/core';
 import type { EngineDetectResult, EngineEvent, EngineInput } from '@majarra/shared';
 
-/** Claude Code's built-in tools a run may ask for. Each call still waits for an approval. */
-export const CLAUDE_TOOLS: readonly string[] = ['Read', 'Glob', 'Grep', 'Bash', 'Edit', 'Write'];
+/**
+ * Claude Code's built-in tools a run may ask for. Each call that acts still waits for an approval.
+ * P8-F2: TodoWrite only keeps the run's checklist (shown as the chat's todo card), and
+ * AskUserQuestion is handed to the person as a clarify card, never answered by Majarra.
+ */
+export const CLAUDE_TOOLS: readonly string[] = ['Read', 'Glob', 'Grep', 'Bash', 'Edit', 'Write', 'TodoWrite', 'AskUserQuestion'];
 
 export interface ClaudeEngineOptions {
   /** Finds the user's CLI; called per run so an install after launch is picked up. */
