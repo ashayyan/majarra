@@ -12,6 +12,7 @@ import {
   type ToolRunStatus,
   type ToolSummary,
 } from '@majarra/shared';
+import { threadTaintedIn } from '../policy/policy-engine.js';
 import { patternRedactor, type Redactor } from '../secrets/redact.js';
 import { BotStoreError } from './bots.js';
 import { RoomStoreError } from './rooms.js';
@@ -300,8 +301,9 @@ export class ThreadStore {
    * P7-B1 "edit from here": a new chat holding the messages written before `beforeMessageId` (one
    * of the person's own messages in this thread), so the person can say that message again
    * differently. The original thread stays as it was. The copy keeps the chat's bot, mode and model,
-   * and a thread that ever carried outside text gives its copy the same mark, so its runs start
-   * tainted too. Only the words are copied: no runs, tools or approvals. One transaction.
+   * and a thread that ever read outside content (a marked message, or an earlier run that used a web
+   * or connector tool) gives its copy the mark, so its runs start tainted too: the copied replies may
+   * carry what that content said. Only the words are copied: no runs, tools or approvals. One transaction.
    */
   fork(input: { threadId: string; beforeMessageId: string }): ThreadSummary {
     const source = this.db
@@ -327,6 +329,7 @@ export class ThreadStore {
       'bot_id' | 'role' | 'text' | 'created_at'
     >[];
     const at = this.now().toISOString();
+    const untrustedAt = source.untrusted_at ?? (threadTaintedIn(this.db, input.threadId) ? at : null);
     const row: ThreadRow = {
       id: this.newId(),
       title: source.title,
@@ -343,7 +346,7 @@ export class ThreadStore {
         .prepare(
           'INSERT INTO thread (id, title, bot_id, room_id, mode, model, created_at, updated_at, untrusted_at) VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?)',
         )
-        .run(row.id, row.title, row.bot_id, row.mode, row.model, row.created_at, row.updated_at, source.untrusted_at);
+        .run(row.id, row.title, row.bot_id, row.mode, row.model, row.created_at, row.updated_at, untrustedAt);
       const insert = this.db.prepare('INSERT INTO message (id, thread_id, bot_id, role, text, created_at) VALUES (?, ?, ?, ?, ?, ?)');
       for (const m of earlier) insert.run(this.newId(), row.id, m.bot_id ?? null, m.role, m.text, m.created_at);
       this.db.exec('COMMIT;');
