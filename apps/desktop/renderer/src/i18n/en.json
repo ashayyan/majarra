@@ -1605,5 +1605,20 @@
   "modelApiHealthUnreachable": "The provider didn't answer. Check your connection and try again.",
   "botModelHintApi": "Uses your key from Settings, Model APIs. Leave the default, or type a model this provider offers.",
   "botModelHintLocal": "Runs on a model server on this PC. Leave the default, or type a model you've downloaded.",
-  "modelDefaultApi": "The model picked in Settings"
+  "modelDefaultApi": "The model picked in Settings",
+  "updatesTitle": "Updates",
+  "updatesIntro": "Majarra can check once a day whether a newer version is published. It never downloads or installs anything by itself.",
+  "updatesLoading": "Loading the update settings…",
+  "updatesLoadFailed": "Couldn't load the update settings.",
+  "updatesCheck": "Check for new versions",
+  "updatesVersion": "This is version {version}.",
+  "updatesChecking": "Checking…",
+  "updatesCurrent": "You have the newest version.",
+  "updatesAvailable": "Version {version} is out.",
+  "updatesFailed": "Couldn't reach GitHub to check. Try again later.",
+  "updatesCheckNow": "Check now",
+  "updatesOpenPage": "Open the download page",
+  "updatesHowTo": "The page opens in your browser. Download the installer there and run it, and your chats and bots stay as they are.",
+  "updatesSaveFailed": "Couldn't check just now. Try again.",
+  "updatesOpenFailed": "Couldn't open the download page."
 }

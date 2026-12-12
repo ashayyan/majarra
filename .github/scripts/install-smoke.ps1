@@ -63,9 +63,19 @@ Wait-Until -TimeoutSeconds 20 -What 'every Majarra.exe to exit' -Condition {
 
 $key = Get-MajarraUninstallKey 'HKCU'
 if (-not $key) { throw 'no HKCU uninstall entry to run' }
+# P5-B3 (AC11): a plain silent uninstall keeps the person's data. The spec ran on a throw-away
+# profile, so leave a marker where the real data lives and check it is still there afterwards.
+$dataDir = Join-Path $env:APPDATA 'majarra'
+$dataDirExisted = Test-Path $dataDir
+New-Item -ItemType Directory -Path $dataDir -Force | Out-Null
+$marker = Join-Path $dataDir 'uninstall-keeps-data.txt'
+Set-Content -Path $marker -Value 'P5-B3' -Encoding ASCII
 Invoke-Uninstall $key
 Wait-Until -TimeoutSeconds 90 -What 'the install folder and the HKCU uninstall entry to go' -Condition {
   -not (Test-Path $expectedDir) -and -not (Get-MajarraUninstallKey 'HKCU')
 } | Out-Null
 if (Get-MajarraUninstallKey 'HKLM') { throw 'an HKLM uninstall entry for Majarra exists after uninstall' }
-Write-Host "uninstall: ok ($expectedDir and the HKCU entry are gone)"
+if (-not (Test-Path $marker)) { throw "a silent uninstall deleted $dataDir; it must keep the data unless asked" }
+Remove-Item $marker -Force
+if (-not $dataDirExisted) { Remove-Item $dataDir -Recurse -Force }
+Write-Host "uninstall: ok ($expectedDir and the HKCU entry are gone, $dataDir kept)"

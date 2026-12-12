@@ -84,6 +84,7 @@ import {
   type BriefView,
   type BriefSettingsView,
   type NotificationSettingsView,
+  type UpdateStatusView,
   type BotFileRefusal,
   type BotFileView,
   type BotSessionSiteView,
@@ -549,6 +550,11 @@ export interface MockBridgeOptions {
   offers?: readonly OfferView[];
   /** P12-G4: the morning brief: its settings (default off at 08:00) and today's brief (default none). */
   brief?: { settings?: BriefSettingsView; today?: BriefView | null };
+  /**
+   * P5-B3: the update check. `latest` is what a check finds (default: this is the newest);
+   * `current` is this build (default 0.1.0); `fails` makes every check fail.
+   */
+  updates?: { check?: boolean; current?: string; latest?: string | null; fails?: boolean };
   /** P12-O3: what attach.pick answers. Default: the person closed the dialog. */
   attachPick?: { files: { id: string; name: string; cut?: true }[]; refused: { name: string; reason: string }[] };
   /** Sites the bots' browser is signed in to (P12-M1). */
@@ -966,6 +972,22 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   };
   let botToBot = options.botToBot ?? true;
   let notifications: NotificationSettingsView = options.notifications ?? { jobs: true, followUps: true, offers: true, brief: true, quiet: null };
+  const updateCurrent = options.updates?.current ?? '0.1.0';
+  let updateStatus: UpdateStatusView = {
+    check: options.updates?.check ?? false,
+    state: options.updates?.check ? 'current' : 'off',
+    current: updateCurrent,
+    latest: null,
+    checkedAt: null,
+  };
+  const runUpdateCheck = (): UpdateStatusView => {
+    const found = options.updates?.latest === undefined ? updateCurrent : options.updates.latest;
+    const newer = found !== null && found !== updateCurrent && !found.includes('-');
+    updateStatus = options.updates?.fails
+      ? { ...updateStatus, state: 'failed', checkedAt: Date.now() }
+      : { ...updateStatus, state: newer ? 'available' : 'current', latest: found, checkedAt: Date.now() };
+    return { ...updateStatus };
+  };
   let botSessions: BotSessionSiteView[] = (options.botSessions ?? []).map((s) => ({ ...s }));
   // P12-H3: each room chat's owner, and its changes newest first.
   const roomOwners = new Map<string, string>();
@@ -2133,6 +2155,23 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         botSessions = [];
         return { ok: true, data: { removed } };
       }
+      case 'updates.status':
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        return { ok: true, data: { ...updateStatus } };
+      case 'updates.checkNow':
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        return { ok: true, data: runUpdateCheck() };
+      case 'updates.setCheck': {
+        const p = (payload ?? {}) as { check?: unknown };
+        if (!hasKeys(payload, ['check']) || typeof p.check !== 'boolean') return badSecret(channel);
+        updateStatus = { ...updateStatus, check: p.check };
+        if (p.check) return { ok: true, data: runUpdateCheck() };
+        if (updateStatus.checkedAt === null) updateStatus = { ...updateStatus, state: 'off' };
+        return { ok: true, data: { ...updateStatus } };
+      }
+      case 'updates.openPage':
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        return { ok: true, data: { opened: updateStatus.state === 'available' } };
       case 'brief.now': {
         if (!hasKeys(payload, [])) return badSecret(channel);
         briefToday = sampleBrief();

@@ -48,11 +48,16 @@ try {
     -not (Get-Process -Name 'Majarra' -ErrorAction SilentlyContinue)
   } | Out-Null
 
-  Invoke-Uninstall $key
+  # P5-B3 (AC11): `--delete-app-data` wipes the person's data folder as a standard user too.
+  $dataDir = Join-Path $env:APPDATA 'majarra'
+  New-Item -ItemType Directory -Path $dataDir -Force | Out-Null
+  Set-Content -Path (Join-Path $dataDir 'wipe-me.txt') -Value 'P5-B3' -Encoding ASCII
+  Invoke-Uninstall $key @('--delete-app-data')
   Wait-Until -TimeoutSeconds 90 -What 'the install folder and the HKCU uninstall entry to go' -Condition {
     -not (Test-Path $expectedDir) -and -not (Get-MajarraUninstallKey 'HKCU')
   } | Out-Null
   $r.uninstalled = $true
+  $r.appDataWiped = -not (Test-Path $dataDir)
 } catch {
   $r.error = ($_ | Out-String).Trim()
 } finally {

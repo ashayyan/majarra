@@ -56,7 +56,8 @@ function Wait-Until([scriptblock]$Condition, [int]$TimeoutSeconds, [string]$What
 
 # Run the uninstaller silently from the uninstall entry. The NSIS uninstaller copies itself to
 # %TEMP% and returns at once, so the caller polls for the folder and the key to go.
-function Invoke-Uninstall($Key) {
+# Extra arguments (P5-B3: --delete-app-data) go to the uninstaller after /S.
+function Invoke-Uninstall($Key, [string[]]$Extra = @()) {
   $command = $Key.QuietUninstallString
   if (-not $command) { $command = "$($Key.UninstallString) /S" }
   Write-Host "uninstall command: $command"
@@ -65,6 +66,7 @@ function Invoke-Uninstall($Key) {
   $uninstaller = $m.Groups[1].Value
   $arguments = @($m.Groups[2].Value -split '\s+' | Where-Object { $_ })
   if ($arguments -notcontains '/S') { $arguments += '/S' }
+  $arguments += $Extra
   if (-not (Test-Path $uninstaller)) { throw "uninstaller not found: $uninstaller" }
   $code = Invoke-Silently -FilePath $uninstaller -Arguments $arguments -TimeoutSeconds 120
   # Only the hand-off to the %TEMP% copy is timed here; whether the uninstall worked is what the caller polls.

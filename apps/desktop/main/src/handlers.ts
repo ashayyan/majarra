@@ -141,6 +141,7 @@ import type { OnboardingSettings } from './onboarding.js';
 import type { AutoReviewSettings, YesRulesSettings } from './yes-rules.js';
 import type { BotToBotSettings } from './bot-to-bot.js';
 import type { NotificationSettingsStore } from './notification-settings.js';
+import type { UpdateChecker } from './updates.js';
 import type { BotSessions } from './bot-sessions.js';
 import type { SlackForIpc } from './slack.js';
 import type { ApiProvidersForIpc } from './api-providers.js';
@@ -216,6 +217,8 @@ export interface HandlerContext {
   voice?: VoiceService;
   /** P12-F3: notification preferences. Without it, settings.*Notifications answer NOT_IMPLEMENTED. */
   notifications?: Pick<NotificationSettingsStore, 'get' | 'set'>;
+  /** P5-B3: the check for a newer published version. Without it, updates.* answer NOT_IMPLEMENTED. */
+  updates?: Pick<UpdateChecker, 'status' | 'setCheck' | 'checkNow' | 'openPage'>;
   /** Sign-ins the bots' browser keeps (P12-M1). Without it, botSessions.* answer NOT_IMPLEMENTED. */
   botSessions?: BotSessions;
   /**
@@ -1739,6 +1742,21 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   const setNotifications: IpcHandlers['settings.setNotifications'] = notificationSettings
     ? async (settings) => notificationSettings.set(settings)
     : notYet('settings.setNotifications');
+  // P5-B3: only main's own checker answers; nothing from the renderer names a version or an address.
+  const updatesOf = ctx.updates;
+  const updates: Pick<IpcHandlers, 'updates.status' | 'updates.setCheck' | 'updates.checkNow' | 'updates.openPage'> = updatesOf
+    ? {
+        'updates.status': async () => updatesOf.status(),
+        'updates.setCheck': async ({ check }) => updatesOf.setCheck(check),
+        'updates.checkNow': async () => updatesOf.checkNow({ automatic: false }),
+        'updates.openPage': async () => updatesOf.openPage(),
+      }
+    : {
+        'updates.status': notYet('updates.status'),
+        'updates.setCheck': notYet('updates.setCheck'),
+        'updates.checkNow': notYet('updates.checkNow'),
+        'updates.openPage': notYet('updates.openPage'),
+      };
   const botSessionsCtx = ctx.botSessions;
   const listBotSessions: IpcHandlers['botSessions.list'] = botSessionsCtx ? async () => botSessionsCtx.list() : notYet('botSessions.list');
   const signOutBotSession: IpcHandlers['botSessions.signOut'] = botSessionsCtx
@@ -1967,6 +1985,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       'voice.transcribe': voiceTranscribe,
       'settings.getNotifications': getNotifications,
       'settings.setNotifications': setNotifications,
+      ...updates,
       'botSessions.list': listBotSessions,
       'botSessions.signOut': signOutBotSession,
       'botSessions.signOutAll': signOutAllBotSessions,
@@ -2099,6 +2118,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     'voice.transcribe': voiceTranscribe,
     'settings.getNotifications': getNotifications,
     'settings.setNotifications': setNotifications,
+    ...updates,
     'botSessions.list': listBotSessions,
     'botSessions.signOut': signOutBotSession,
     'botSessions.signOutAll': signOutAllBotSessions,
