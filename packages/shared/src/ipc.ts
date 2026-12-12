@@ -7,6 +7,7 @@ import { briefRequestSchemas } from './brief.js';
 import { updateRequestSchemas } from './updates.js';
 import { learnRequestSchemas } from './learn.js';
 import { queueRequestSchemas } from './queue.js';
+import { worktreeRequestSchemas } from './worktree.js';
 import { attachmentIdsSchema, attachmentRequestSchemas } from './attachments.js';
 import { documentRequestSchemas } from './documents.js';
 import { botFileRequestSchemas } from './bot-files.js';
@@ -155,6 +156,8 @@ export const ipcRequestSchemas = {
   ...updateRequestSchemas,
   ...learnRequestSchemas,
   ...queueRequestSchemas,
+  // P7-B4: a chat's own git worktree, its diff, commit on its branch, apply and discard on a second press.
+  ...worktreeRequestSchemas,
   ...attachmentRequestSchemas,
   // Documents a bot delivered, reviewed and edited before keeping (P12-O3b).
   ...documentRequestSchemas,

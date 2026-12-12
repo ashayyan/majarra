@@ -30,6 +30,8 @@ import {
   fitUntrustedContext,
   BackgroundQueue,
   LearnReview,
+  WorktreeManager,
+  withWorktreeTurns,
   BotBudget,
   RoomCaps,
   RoutineForecaster,
@@ -40,6 +42,7 @@ import {
   ContextBudgeter,
   MemoryStore,
   Orchestrator,
+  plainChatInstructionsFor,
   QueuedMessages,
   SecretStore,
   SlackBridge,
@@ -81,6 +84,11 @@ import {
   SkillTools,
   withSkillTools,
   DocumentTools,
+  DesignAssets,
+  DesignTools,
+  isCanvaServer,
+  isFigmaServer,
+  withDesignTools,
   MeetingStore,
   MeetingTools,
   withDocumentTools,
@@ -129,6 +137,7 @@ import { inQuietHours, openNotificationSettings } from './notification-settings.
 import { createFairUseNotice } from './routine-fair-use.js';
 import { UpdateChecker, openUpdateSettings } from './updates.js';
 import { createLearnService, openLearnSettings } from './learning.js';
+import { createFolderPicker, createWorktreeService } from './worktrees.js';
 import { createBotSessions } from './bot-sessions.js';
 import { createBotFileService } from './bot-files.js';
 import { createPageRecording } from './page-recording.js';
@@ -612,19 +621,28 @@ if (!app.requestSingleInstanceLock()) {
     tempDir: app.getPath('temp'),
   });
   const documentTools = new DocumentTools({ workspaceDir: path.join(app.getPath('userData'), 'workspace'), printPdf });
+  // P11-B7: a job step brings a Figma frame or a Canva design into the bots' workspace through the
+  // person's own connection (read only, the token stays here), so the step proves it with a file.
+  const designTools = new DesignTools({
+    assets: new DesignAssets({ workspace: path.join(app.getPath('userData'), 'workspace') }),
+    caller: (design) => connectorTools.callerFor(design === 'figma' ? isFigmaServer : isCanvaServer),
+  });
   // P12-J3/J4: meetings the bots record from the person's notes, and the decisions in force per series.
   const meetingStore = new MeetingStore(store.db);
   const meetingTools = new MeetingTools(meetingStore);
     // Every tool Majarra's own bridge offers: Claude reaches it over MCP, the API engines call it directly.
-    const bridgeTools = withMeetingTools(
-      withDocumentTools(
-        withSkillTools(
-          withDelegateTools(withPcTools(withBrowserTools(withApiPluginTools(connectorTools, apiTools), browserTools), pcTools), delegateTools),
-          skillTools,
+    const bridgeTools = withDesignTools(
+      withMeetingTools(
+        withDocumentTools(
+          withSkillTools(
+            withDelegateTools(withPcTools(withBrowserTools(withApiPluginTools(connectorTools, apiTools), browserTools), pcTools), delegateTools),
+            skillTools,
+          ),
+          documentTools,
         ),
-        documentTools,
+        meetingTools,
       ),
-      meetingTools,
+      designTools,
     );
     let bridge: McpBridge | null = null;
     if (!__MAJARRA_E2E__) {
@@ -679,6 +697,9 @@ if (!app.requestSingleInstanceLock()) {
     } catch {
       log({ event: 'workspace-dir-failed' });
     }
+    // P7-B4: a chat may work in its own git worktree, a copy of a folder the person picks, kept
+    // under the bots' workspace (so Just do it treats it like the rest of the workspace).
+    const worktrees = new WorktreeManager({ db: store.db, rootDir: path.join(workDir, 'worktrees') });
     // P2-B4: a new engine process's first message is memory facts + running summary + newest
     // turns under DEFAULT_CONTEXT_CAP_TOKENS; summaries are background jobs (ADR 0002).
     const memory = new MemoryStore(store.db);
@@ -748,7 +769,8 @@ if (!app.requestSingleInstanceLock()) {
       // D26: each turn runs on its bot's engine. Claude is the default; Codex, Copilot and OpenCode
       // (ACP) are built on the first turn that needs them, from the CLI the person installed and
       // signed in to themselves (never downloaded or signed in here, AC5).
-      engine: __MAJARRA_E2E__
+      // P7-B4: a chat with its own worktree has it snapshotted before each turn, for the turn's diff.
+      engine: withWorktreeTurns(__MAJARRA_E2E__
         ? createE2eEngine(process.env, log)
         : new EngineRouter({
             defaultEngine: 'claude',
@@ -758,7 +780,8 @@ if (!app.requestSingleInstanceLock()) {
                 // Each thread gets its own key to the bridge, so a PC tool knows which bot calls it.
                 // Without the bridge Claude still runs, just with no MCP servers at all.
                 mcpConfig: openBridge ? (threadId) => openBridge.mcpConfigFor(threadId) : '{"mcpServers":{}}',
-                cwd: workDir,
+                // P7-B4: a chat with its own worktree runs there; every other chat in the workspace.
+                cwd: (threadId) => worktrees.cwdFor(threadId) ?? workDir,
                 ...(otlp !== null && { telemetry: otlp }),
                 // P3-B12: the plan window Claude Code reports with each turn; never a message or account.
                 onPlanReading: (reading) => {
@@ -799,13 +822,15 @@ if (!app.requestSingleInstanceLock()) {
             },
             // P3-B7: a bot's backup took a turn over; engine ids and the error code only.
             onFallback: ({ from, to, code }) => log({ event: 'engine-fallback', engine: from, to, code }),
-          }),
+          }), worktrees),
       onEvent: createRunEventSender(windows, {
         onDrop: (issues) => log({ event: 'run-event-dropped', issues }),
       }),
       background,
       context,
-      onRunEnded: ({ runId }) => {
+      onRunEnded: ({ threadId, runId }) => {
+        // P7-B4: what this turn changed in the chat's worktree, if it has one.
+        void worktrees.turnEnded(threadId, runId);
         usageChanged(runId);
         askBarRef?.runEnded(runId);
         slackRef?.runEnded(runId);
@@ -821,6 +846,9 @@ if (!app.requestSingleInstanceLock()) {
       plans,
       // P2-B1: a bot's thread runs with its role prompt and model; bot.update/delete forget it.
       threadConfigFor: (threadId) => store.bots.threadConfig(threadId),
+      // A plain chat (no bot, no room) runs with Majarra's fixed plain-chat instructions, sent
+      // byte-identical on every turn like a bot's role prompt; a bot's chat and a room are unchanged.
+      instructionsFor: plainChatInstructionsFor(store.threads),
       // A chat's own mode and model, picked when it started.
       threadChoiceFor: (threadId) => store.threads.choice(threadId),
       // P2-B5: a bot at its daily budget is refused before a run, and stopped mid-run past it.
@@ -837,7 +865,7 @@ if (!app.requestSingleInstanceLock()) {
       redactor,
       audit,
       // P11-B3: a connected app's own read-only or destructive hints, believed only where trusted.
-      connectorHints: (tool) => meetingTools.hints(tool) ?? documentTools.hints(tool) ?? skillTools.hints(tool) ?? delegateTools.hints(tool) ?? pcTools.hints(tool) ?? browserTools.hints(tool) ?? apiTools.hints(tool) ?? connectorTools.hints(tool),
+      connectorHints: (tool) => designTools.hints(tool) ?? meetingTools.hints(tool) ?? documentTools.hints(tool) ?? skillTools.hints(tool) ?? delegateTools.hints(tool) ?? pcTools.hints(tool) ?? browserTools.hints(tool) ?? apiTools.hints(tool) ?? connectorTools.hints(tool),
       // P12-L1: which actions need a yes, read at every review so a change applies at once.
       yesRules: () => yesRules.get(),
       autoReview: () => (autoReview.get().enabled ? (request) => background.ask(request) : null),
@@ -1302,6 +1330,18 @@ if (!app.requestSingleInstanceLock()) {
           background: backgroundMode,
           updates,
           learn,
+          // P7-B4: the folder is picked in main's own dialog; nothing is ever pushed.
+          worktrees: createWorktreeService({
+            manager: worktrees,
+            pickFolder: createFolderPicker({
+              showOpenDialog: (options) => {
+                const win = getMainWindow();
+                return win && !win.isDestroyed() ? dialog.showOpenDialog(win, options) : dialog.showOpenDialog(options);
+              },
+              locale: () => uiLocale(locale),
+            }),
+            log: (entry) => log({ ...entry }),
+          }),
           voice,
           botSessions: createBotSessions(session.fromPartition(BOT_PARTITION)),
           pipelines,

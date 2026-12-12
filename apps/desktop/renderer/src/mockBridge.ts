@@ -109,6 +109,7 @@ import {
   type DocumentWordsView,
 } from './bridge';
 import { pcAppName } from './pc/api';
+import type { DiffFile, Worktree } from './code/api';
 import type { EngineDetectResult } from './engines/detect';
 import { toolTarget } from './chat/tools';
 import type { Locale } from './i18n/locales';
@@ -1076,6 +1077,12 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   const queues = new Map<string, QueuedMessageView[]>();
   let queueSeq = 0;
   const queueOf = (threadId: string): QueuedMessageView[] => (queues.get(threadId) ?? []).map((q) => ({ ...q }));
+  // P7-B4: one sample git worktree per chat, made when asked; no folder, no git.
+  const worktrees = new Map<string, Worktree>();
+  const worktreeOf = (threadId: string): Worktree | null => {
+    const w = worktrees.get(threadId);
+    return w ? { ...w, turns: w.turns.map((t) => ({ ...t })) } : null;
+  };
   let learnReview = options.learn?.review ?? true;
   let learnProposals: LearnProposalView[] = (options.learn?.proposals ?? []).map((p) => ({ ...p }));
   const learnState = () => ({ review: learnReview, proposals: learnProposals.map((p) => ({ ...p })) });
@@ -2431,6 +2438,51 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         store(p.threadId, 'user', next.text);
         return { ok: true, data: { queued: queueOf(p.threadId), runId: `mock-queue-run-${++queueSeq}` } };
       }
+      case 'worktree.get': {
+        const p = (payload ?? {}) as { threadId?: unknown };
+        if (!hasKeys(payload, ['threadId']) || typeof p.threadId !== 'string') return badSecret(channel);
+        return { ok: true, data: { worktree: worktreeOf(p.threadId) } };
+      }
+      case 'worktree.create': {
+        const p = (payload ?? {}) as { threadId?: unknown };
+        if (!hasKeys(payload, ['threadId']) || typeof p.threadId !== 'string') return badSecret(channel);
+        if (worktrees.has(p.threadId)) return { ok: true, data: { worktree: worktreeOf(p.threadId), problem: 'exists' } };
+        worktrees.set(p.threadId, sampleWorktree(p.threadId));
+        return { ok: true, data: { worktree: worktreeOf(p.threadId), problem: null } };
+      }
+      case 'worktree.diff': {
+        const p = (payload ?? {}) as { threadId?: unknown; runId?: unknown };
+        if (!hasKeys(payload, ['threadId', 'runId']) || typeof p.threadId !== 'string' || (p.runId !== null && typeof p.runId !== 'string')) {
+          return badSecret(channel);
+        }
+        if (!worktrees.has(p.threadId)) return { ok: true, data: { files: [], truncated: false, problem: 'none' } };
+        const files = SAMPLE_DIFF.map((f) => ({ ...f, hunks: f.hunks.map((h) => ({ ...h, lines: h.lines.map((l) => ({ ...l })) })) }));
+        return { ok: true, data: { files: p.runId === null ? files : files.slice(0, 1), truncated: false, problem: null } };
+      }
+      case 'worktree.commit': {
+        const p = (payload ?? {}) as { threadId?: unknown; message?: unknown };
+        if (!hasKeys(payload, ['threadId', 'message']) || typeof p.threadId !== 'string' || typeof p.message !== 'string' || p.message.trim() === '') {
+          return badSecret(channel);
+        }
+        const w = worktrees.get(p.threadId);
+        if (!w) return { ok: true, data: { worktree: null, problem: 'none' } };
+        if (w.uncommitted === 0) return { ok: true, data: { worktree: worktreeOf(p.threadId), problem: 'nothing' } };
+        worktrees.set(p.threadId, { ...w, uncommitted: 0, commits: w.commits + 1 });
+        return { ok: true, data: { worktree: worktreeOf(p.threadId), problem: null } };
+      }
+      case 'worktree.apply': {
+        const p = (payload ?? {}) as { threadId?: unknown; confirm?: unknown };
+        if (!hasKeys(payload, ['threadId', 'confirm']) || typeof p.threadId !== 'string' || p.confirm !== true) return badSecret(channel);
+        const w = worktrees.get(p.threadId);
+        if (!w) return { ok: true, data: { worktree: null, problem: 'none' } };
+        const problem = w.uncommitted > 0 ? 'uncommitted' : w.commits === 0 ? 'nothing' : null;
+        return { ok: true, data: { worktree: worktreeOf(p.threadId), problem } };
+      }
+      case 'worktree.discard': {
+        const p = (payload ?? {}) as { threadId?: unknown; confirm?: unknown };
+        if (!hasKeys(payload, ['threadId', 'confirm']) || typeof p.threadId !== 'string' || p.confirm !== true) return badSecret(channel);
+        return { ok: true, data: { removed: worktrees.delete(p.threadId), problem: null } };
+      }
       case 'brief.now': {
         if (!hasKeys(payload, [])) return badSecret(channel);
         briefToday = sampleBrief();
@@ -3770,5 +3822,46 @@ const MOCK_TEMPLATES: readonly { id: string; title: string; apps: string[]; bots
     text: templatePack('Chief of staff', [
       templateBot('Chief of staff', 'sky', 'I list what needs you today and draft the replies.', ['gmail', 'google-calendar']),
     ]),
+  },
+];
+
+/** P7-B4: the mock's sample copy: two files changed by one reply, nothing committed yet. */
+function sampleWorktree(threadId: string): Worktree {
+  return {
+    repoName: 'majarra',
+    branch: `majarra/${threadId.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 8) || 'chat'}`,
+    baseBranch: 'main',
+    targetBranch: 'main',
+    uncommitted: 2,
+    commits: 0,
+    createdAt: '2026-12-12T09:00:00.000Z',
+    turns: [{ runId: 'mock-worktree-run-1', createdAt: '2026-12-12T09:05:00.000Z', files: 2 }],
+  };
+}
+
+const SAMPLE_DIFF: readonly DiffFile[] = [
+  {
+    path: 'src/greet.ts',
+    oldPath: null,
+    status: 'modified',
+    binary: false,
+    hunks: [
+      {
+        header: '@@ -1,4 +1,4 @@ export function greet(name: string) {',
+        lines: [
+          { kind: 'context', text: 'export function greet(name: string) {', oldNo: 1, newNo: 1 },
+          { kind: 'del', text: '  return `Hello ${name}`;', oldNo: 2, newNo: null },
+          { kind: 'add', text: '  return `مرحبًا ${name}`;', oldNo: null, newNo: 2 },
+          { kind: 'context', text: '}', oldNo: 3, newNo: 3 },
+        ],
+      },
+    ],
+  },
+  {
+    path: 'docs/notes.md',
+    oldPath: null,
+    status: 'added',
+    binary: false,
+    hunks: [{ header: '@@ -0,0 +1,2 @@', lines: [{ kind: 'add', text: '# Notes', oldNo: null, newNo: 1 }, { kind: 'add', text: 'ملاحظات', oldNo: null, newNo: 2 }] }],
   },
 ];

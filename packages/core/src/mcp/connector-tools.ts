@@ -246,6 +246,33 @@ export class ConnectorTools {
     return this.#readLocal(source);
   }
 
+  /**
+   * P11-B7: a raw caller for the first connected app whose address `match` accepts, for Majarra's
+   * own tools that need an app's result as it came (pictures included) rather than the text a bot
+   * reads. Null when no such app is connected. A refused token marks the connection for a new
+   * sign-in, as a bot's call does; the error is passed on.
+   */
+  callerFor(match: (serverUrl: string) => boolean): {
+    callTool(name: string, args?: Readonly<Record<string, unknown>>, options?: { signal?: AbortSignal; timeoutMs?: number; keepMediaBytes?: number }): Promise<McpToolResult>;
+  } | null {
+    // Connected apps only: a local server's address is never an app's.
+    const source = this.#sources(true).find((s) => !s.local && match(s.serverUrl));
+    if (!source) return null;
+    return {
+      callTool: async (name, args, options) => {
+        try {
+          const client = await this.#client(source);
+          return await client.callTool(name, args ?? {}, { timeoutMs: this.#options.callTimeoutMs ?? CALL_TIMEOUT_MS, ...options });
+        } catch (error) {
+          const code = error instanceof McpError ? error.code : 'UNKNOWN';
+          this.#failed(source, code);
+          this.#options.onProblem?.({ kind: code === 'AUTH_REQUIRED' ? 'needs_sign_in' : 'call_failed', connectionId: source.id, code });
+          throw error;
+        }
+      },
+    };
+  }
+
   /** A connection or local server was removed, changed or turned off: drop its client (ending its process) and tools. */
   forget(connectionId: string): void {
     this.#localFailedAt.delete(connectionId);

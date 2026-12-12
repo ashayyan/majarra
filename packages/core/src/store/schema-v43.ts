@@ -1,30 +1,35 @@
 import type { Migration } from './migrations.js';
 
 /**
- * Local MCP servers (P6-B1, stdio): programs on the person's PC that offer tools to the bots.
- *
- * One row per server the person added and confirmed in settings: the name they see, the program,
- * its arguments (a JSON list, started without a shell), the names of the variables it gets from
- * the vault (a JSON list of names; each value sits in the vault under its own label, never here),
- * the folder it runs in (null: the home folder) and whether it is on. Self-contained so it can be
- * renumbered at merge. `down` drops the table.
+ * P7-B4: a chat's own git worktree (a copy of a folder the person picked, on a branch of its
+ * own), and the snapshot trees around each reply that changed files, for the per-turn diff.
+ * Deleting the thread forgets the copy here; the folder and branch stay for the person. `down`
+ * drops both tables.
  */
 const up = `
-CREATE TABLE local_mcp_server (
-  id TEXT PRIMARY KEY CHECK (id GLOB 'local-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'),
-  name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 100),
-  command TEXT NOT NULL CHECK (length(command) BETWEEN 1 AND 1000),
-  args_json TEXT NOT NULL CHECK (json_valid(args_json) AND json_type(args_json) = 'array'),
-  env_names_json TEXT NOT NULL CHECK (json_valid(env_names_json) AND json_type(env_names_json) = 'array'),
-  cwd TEXT CHECK (cwd IS NULL OR length(cwd) BETWEEN 1 AND 1000),
-  enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
-  created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL
+CREATE TABLE thread_worktree (
+  thread_id TEXT PRIMARY KEY REFERENCES thread(id) ON DELETE CASCADE,
+  repo_dir TEXT NOT NULL,
+  dir TEXT NOT NULL UNIQUE,
+  branch TEXT NOT NULL,
+  base_branch TEXT,
+  base_commit TEXT NOT NULL,
+  created_at TEXT NOT NULL
 ) STRICT;
+CREATE TABLE worktree_turn (
+  run_id TEXT PRIMARY KEY REFERENCES run(id) ON DELETE CASCADE,
+  thread_id TEXT NOT NULL REFERENCES thread_worktree(thread_id) ON DELETE CASCADE,
+  before_tree TEXT NOT NULL,
+  after_tree TEXT NOT NULL,
+  files INTEGER NOT NULL CHECK (files >= 0),
+  created_at TEXT NOT NULL
+) STRICT;
+CREATE INDEX worktree_turn_thread ON worktree_turn(thread_id, created_at);
 `;
 
 const down = `
-DROP TABLE local_mcp_server;
+DROP TABLE worktree_turn;
+DROP TABLE thread_worktree;
 `;
 
-export const SCHEMA_V43: Migration = { version: 43, name: 'local-mcp-servers', up, down };
+export const SCHEMA_V43: Migration = { version: 43, name: 'thread-worktree', up, down };
