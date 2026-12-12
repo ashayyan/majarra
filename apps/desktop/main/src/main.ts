@@ -620,7 +620,7 @@ if (!app.requestSingleInstanceLock()) {
       locale: () => uiLocale(locale),
       toPhone: (job) => phone.alert(job),
     });
-    // P12-D1: named queues a step may wait on, only when wait-queues.json sets them up.
+    // P12-D1: named queues a step may wait on, only when inbound.json sets them up.
     const waitQueues = await openWaitQueues(app.getPath('userData'), (reason) => log({ event: 'wait-queues-skipped', reason }));
     const jobs = new JobRunner({
       db: store.db,

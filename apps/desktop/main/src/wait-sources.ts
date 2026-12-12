@@ -4,14 +4,14 @@ import path from 'node:path';
 import { searchMailWatch, startQueueReceiver, WaitInbox, type MailWatch, type QueueReceiver } from '@majarra/core';
 
 /**
- * P12-D1: the queues a job step may wait on, from `dataDir/wait-queues.json`:
+ * P12-D1: the queues a job step may wait on, from `dataDir/inbound.json`:
  * `{"queues": ["deploy-done", "form-reply"], "port": 47615}`. Without the file there are no
  * queues and no receiver: nothing listens. With it, a receiver listens on 127.0.0.1 only and
  * takes `POST /queue/<name>` with `Authorization: Bearer <token>`. The token is made once and kept
- * in `dataDir/wait-queue-token` for the person's own tools to read; it is never logged.
+ * in `dataDir/inbound-token` for the person's own tools to read; it is never logged.
  */
-export const WAIT_QUEUES_FILE = 'wait-queues.json';
-export const WAIT_QUEUE_TOKEN_FILE = 'wait-queue-token';
+export const WAIT_QUEUES_FILE = 'inbound.json';
+export const WAIT_QUEUE_TOKEN_FILE = 'inbound-token';
 
 export interface WaitQueues {
   readonly inbox: WaitInbox;
