@@ -24,6 +24,7 @@ async function stubPreload(page: Page): Promise<void> {
       const fullBots = bots.map((b) => ({
         ...b,
         rolePrompt: '',
+        description: '',
         engine: 'claude',
         model: null,
         approvalLevel: 'ask_risky',

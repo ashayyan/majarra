@@ -74,6 +74,7 @@ async function stubPreload(page: Page): Promise<void> {
                       ...bot,
                       avatar: 'rose',
                       rolePrompt: '',
+                      description: '',
                       engine: 'claude',
                       model: null,
                       approvalLevel: 'ask_always',

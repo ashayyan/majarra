@@ -11,6 +11,7 @@ const bot = (id: string, name: string, avatar: string, rolePrompt: string) => ({
   name,
   avatar,
   rolePrompt,
+  description: '',
   engine: 'claude',
   model: null,
   approvalLevel: 'ask_risky',
