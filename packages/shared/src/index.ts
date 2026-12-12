@@ -871,3 +871,17 @@ export {
   type LearnSettings,
   type LearnState,
 } from './learn.js';
+export {
+  QUEUE_CHANNELS,
+  QUEUE_MAX_PER_THREAD,
+  QUEUE_TEXT_MAX,
+  queueRequestSchemas,
+  queueResponseSchemas,
+  queuedMessageSchema,
+  type QueueAddResponse,
+  type QueueChannel,
+  type QueueListResponse,
+  type QueueRemoveResponse,
+  type QueueSendNextResponse,
+  type QueuedMessageView,
+} from './queue.js';

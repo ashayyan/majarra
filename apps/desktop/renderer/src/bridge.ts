@@ -80,6 +80,10 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'learn.keep',
   'learn.discard',
   'learn.setReview',
+  'thread.queue.add',
+  'thread.queue.list',
+  'thread.queue.remove',
+  'thread.queue.sendNext',
   'attach.pick',
   'documents.list',
   'documents.get',
@@ -203,6 +207,14 @@ export interface UpdateStatusView {
   current: string;
   latest: string | null;
   checkedAt: number | null;
+}
+
+/** P7-B1: messages waiting behind a live run (packages/shared/src/queue.ts). */
+export const QUEUE_MAX_PER_THREAD = 20;
+export interface QueuedMessageView {
+  id: string;
+  text: string;
+  createdAt: string;
 }
 
 /** P8-B2: what the learning review proposes (packages/shared/src/learn.ts). */
@@ -474,6 +486,17 @@ export interface BridgeRequests {
   'learn.discard': { id: string };
   /** Turn the review after each run on or off. Resolves LearnStateView. */
   'learn.setReview': { review: boolean };
+  /**
+   * P7-B1: a message written while a run is live waits; with none live it goes out now. Resolves
+   * { queued, runId (null while it waits), problem ('full' when 20 already wait, else null) }.
+   */
+  'thread.queue.add': { threadId: string; text: string };
+  /** The thread's waiting messages, oldest first. Resolves { queued }. */
+  'thread.queue.list': { threadId: string };
+  /** Takes one out without sending it. Resolves { queued, removed }. */
+  'thread.queue.remove': { threadId: string; id: string };
+  /** Sends the oldest now (after a stop or an error); nothing while a run is live. Resolves { queued, runId }. */
+  'thread.queue.sendNext': { threadId: string };
   /**
    * P12-O3: main's own dialog for files to attach. Resolves { files: { id, name, cut? }[], refused:
    * { name, reason }[] }; never a path.

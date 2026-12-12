@@ -6,6 +6,7 @@ import { offerRequestSchemas } from './offers.js';
 import { briefRequestSchemas } from './brief.js';
 import { updateRequestSchemas } from './updates.js';
 import { learnRequestSchemas } from './learn.js';
+import { queueRequestSchemas } from './queue.js';
 import { attachmentIdsSchema, attachmentRequestSchemas } from './attachments.js';
 import { documentRequestSchemas } from './documents.js';
 import { botFileRequestSchemas } from './bot-files.js';
@@ -135,6 +136,7 @@ export const ipcRequestSchemas = {
   // P5-B3: checking for a newer published version. Off by default; never downloads anything.
   ...updateRequestSchemas,
   ...learnRequestSchemas,
+  ...queueRequestSchemas,
   ...attachmentRequestSchemas,
   // Documents a bot delivered, reviewed and edited before keeping (P12-O3b).
   ...documentRequestSchemas,
