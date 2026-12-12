@@ -70,6 +70,8 @@ export const IPC_CHANNEL_NAMES = Object.freeze([
   'botFiles.add',
   'botFiles.repick',
   'botFiles.remove',
+  'recording.start',
+  'recording.stop',
   'pipeline.start',
   'bot.list',
   'bot.get',

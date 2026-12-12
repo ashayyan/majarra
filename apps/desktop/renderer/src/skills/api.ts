@@ -131,3 +131,32 @@ export function removeSkill(bridge: MajarraBridge, name: string, botId: string |
     (data) => (isRecord(data) && typeof data.removed === 'boolean' ? data.removed : null),
   );
 }
+
+/** P12-S1: start recording the person's steps in Majarra's browser. */
+export function startRecording(bridge: MajarraBridge): Promise<Answer<true>> {
+  if (!bridge.channels.includes('recording.start')) return missing();
+  return call(
+    () => bridge.invoke('recording.start', {}),
+    (data) => (isRecord(data) && data.recording === true ? true : null),
+  );
+}
+
+export interface RecordedDraft {
+  draft: SkillDraftView | null;
+  steps: number;
+  secret: number;
+}
+
+/** P12-S2: stop and get a draft skill; nothing is kept. */
+export function stopRecording(bridge: MajarraBridge): Promise<Answer<RecordedDraft>> {
+  if (!bridge.channels.includes('recording.stop')) return missing();
+  return call(
+    () => bridge.invoke('recording.stop', {}),
+    (data) => {
+      if (!isRecord(data) || !count(data.steps) || !count(data.secret)) return null;
+      if (data.draft === null) return { draft: null, steps: data.steps, secret: data.secret };
+      const draft = readDraft(data.draft);
+      return draft === null ? null : { draft, steps: data.steps, secret: data.secret };
+    },
+  );
+}

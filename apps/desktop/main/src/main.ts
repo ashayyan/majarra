@@ -50,6 +50,7 @@ import {
   WAITING_JOBS_SQL,
   newPhoneTopic,
   sendPhonePush,
+  WorkflowRecorder,
   PhoneAnswers,
   phoneAnswerable,
   phoneBlockKey,
@@ -107,6 +108,7 @@ import { createJobAlerter, type JobAlert } from './job-alerts.js';
 import { openNotificationSettings } from './notification-settings.js';
 import { createBotSessions } from './bot-sessions.js';
 import { createBotFileService } from './bot-files.js';
+import { createPageRecording } from './page-recording.js';
 import { PHONE_ANSWER_TEXT, createPhone, openPhoneSettings } from './phone.js';
 import { openFollowUpSeen, startFollowUps } from './follow-ups.js';
 import { calendarConnected, chatConnected, connectedOfferSources, notesConnected, openOfferSeen, startOffers } from './offers.js';
@@ -395,6 +397,8 @@ if (!app.requestSingleInstanceLock()) {
     // P12-K3: plain API plugins from OpenAPI files; keys come from the vault at call time.
     const apiPlugins = loadApiPlugins(app.getPath('userData'), (skip) => log({ event: 'api-plugin-skipped', reason: skip.reason }));
     const apiTools = new ApiPluginTools({ plugins: () => apiPlugins, secret: (label) => secrets?.get(label) ?? null });
+    // P12-S1: what the person does in that browser while recording; never a password or card.
+    const pageRecording = createPageRecording({ contents: () => browserHost.contents(), recorder: new WorkflowRecorder(), log });
     const browserTools = new BrowserTools({ browser: () => browserHost.browser(), lastPage: () => browserHost.takeLastPage() });
     // P11-B10: control of the PC, off by default and per bot. On Windows the UIA driver (P4-B1)
     // clicks and types; elsewhere, and in the e2e build, every action says it is not ready.
@@ -951,6 +955,20 @@ if (!app.requestSingleInstanceLock()) {
             log,
           }),
           skills: { store: skillStore, botExists: (botId) => store.bots.get(botId) !== null },
+          // P12-S1, P12-S2: the person does a task once in Majarra's browser, holding control.
+          recording: {
+            start: () => {
+              const browser = browserHost.browser();
+              if (browser.control !== 'person') browser.takeControl('Recording your steps');
+              pageRecording.start();
+            },
+            stop: async () => {
+              const recording = await pageRecording.stop();
+              const browser = browserHost.contents() ? browserHost.browser() : null;
+              if (browser?.control === 'person') browser.handBack();
+              return recording;
+            },
+          },
           // P1.5-Q1: a seeded slow paint path for the CI speed budget; E2E builds only.
           beforePaintReport: __MAJARRA_E2E__ ? createE2ePaintDelay(process.env, log) : undefined,
           // P0-B5: API keys under safeStorage; no channel reads a value back.

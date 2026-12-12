@@ -45,6 +45,7 @@ import { OfferNotices } from './offers/OfferNotices';
 import { BriefCard } from './brief/BriefCard';
 import { useRoutines } from './routines/useRoutines';
 import { PcBar } from './pc/PcBar';
+import { RecordingBar } from './skills/RecordingBar';
 import { onAskBarDraft, onAskBarOpen } from './askbar/api';
 import { onDeepLink, takeDeepLink, type DeepLinkView } from './links/deepLinks';
 import type { Token } from './sprites/art';
@@ -490,6 +491,7 @@ export function App({
       />
 
       <PcBar bridge={bridge} />
+      <RecordingBar bridge={bridge} onDraft={() => setMemoryOpen(true)} />
 
       <GalaxyRail
         bots={railBots}
@@ -703,7 +705,17 @@ export function App({
         />
       )}
 
-      {bridge && memoryOpen && <MemoryPanel bridge={bridge} onClose={() => setMemoryOpen(false)} />}
+      {bridge && memoryOpen && (
+        <MemoryPanel
+          bridge={bridge}
+          onClose={() => setMemoryOpen(false)}
+          onRecord={() => setMemoryOpen(false)}
+          onTry={(draft) => {
+            setMemoryOpen(false);
+            startDraft(draft);
+          }}
+        />
+      )}
 
       {bridge && liveBots && editor && (
         <BotEditor

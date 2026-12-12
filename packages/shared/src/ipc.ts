@@ -7,6 +7,7 @@ import { briefRequestSchemas } from './brief.js';
 import { attachmentIdsSchema, attachmentRequestSchemas } from './attachments.js';
 import { documentRequestSchemas } from './documents.js';
 import { botFileRequestSchemas } from './bot-files.js';
+import { recordingRequestSchemas } from './recording.js';
 import { botSessionRequestSchemas } from './bot-sessions.js';
 import { pipelineRequestSchemas } from './pipeline.js';
 import { botRequestSchemas, CHAT_MODES, isBotModelId } from './bot.js';
@@ -130,6 +131,7 @@ export const ipcRequestSchemas = {
   ...botSessionRequestSchemas,
   // Files a bot remembers (P12-M1b): names only; main keeps where they are.
   ...botFileRequestSchemas,
+  ...recordingRequestSchemas,
   // Pipelines (P12-H4): bots in order, each step in a chat of its own.
   ...pipelineRequestSchemas,
   // Bots (P2-B1): list, get, create, update and delete (archive when the bot has history).

@@ -145,6 +145,8 @@ describe('mock bridge', () => {
       'botFiles.add',
       'botFiles.repick',
       'botFiles.remove',
+      'recording.start',
+      'recording.stop',
       'pipeline.start',
       'bot.list',
       'bot.get',

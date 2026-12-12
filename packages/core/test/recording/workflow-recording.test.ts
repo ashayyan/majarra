@@ -6,7 +6,9 @@ import {
   RECORDER_STOP_SCRIPT,
   RECORDING_STEPS_MAX,
   WorkflowRecorder,
+  draftSkillFromRecording,
   looksLikeCardNumber,
+  skillProblem,
   recordedAddress,
   type RawRecordedEvent,
 } from '../../src/index.js';
@@ -144,5 +146,40 @@ describe('the page script (P12-S1)', () => {
     p.run(RECORDER_STOP_SCRIPT);
     p.fire('click', p.el('button', {}, '', 'Again'));
     expect(p.run(RECORDER_DRAIN_SCRIPT)).toEqual([]);
+  });
+});
+
+describe('a recording becomes a draft skill (P12-S2)', () => {
+  it('turns the fixture workflow into numbered steps a bot can follow, with no secret in them', () => {
+    const r = new WorkflowRecorder();
+    r.start();
+    const shop = (over: Partial<RawRecordedEvent>) => r.add({ source: 'browser', action: 'click', url: 'https://shop.example.com/cart?session=abc', ...over });
+    shop({ action: 'open' });
+    shop({ action: 'type', target: { role: 'searchbox', label: 'Search' }, value: 'blue mug' });
+    shop({ action: 'key', key: 'Enter' });
+    shop({ target: { role: 'button', text: 'Add to cart' } });
+    shop({ action: 'select', target: { label: 'Size' }, value: 'Large' });
+    shop({ action: 'type', target: { type: 'password', label: 'Password' }, value: 'hunter2' });
+    r.add({ source: 'pc', action: 'click', app: { exe: 'EXCEL.EXE', title: 'Budget.xlsx' }, target: { role: 'tab', name: 'Data' } });
+    const draft = draftSkillFromRecording(r.stop(), 'Reorder a mug');
+    expect(draft).toEqual({
+      name: 'reorder-a-mug',
+      description: 'Reorder a mug: 7 recorded steps, starting on shop.example.com.',
+      body: [
+        'Steps I recorded once. Follow them in order; if a page looks different, stop and ask me.',
+        'Ask me before anything that sends, pays, books or signs in.',
+        '',
+        '1. Open https://shop.example.com/cart.',
+        '2. Type "blue mug" into the searchbox "Search".',
+        '3. Press Enter.',
+        '4. Click the button "Add to cart".',
+        '5. Pick "Large" in "Size".',
+        '6. Ask me to type my password into "Password" myself. Never type it.',
+        '7. In excel, click the tab "Data".',
+      ].join('\n'),
+    });
+    expect(draft?.body).not.toContain('hunter2');
+    expect(draft && skillProblem(draft)).toBeNull();
+    expect(draftSkillFromRecording({ steps: [], dropped: { closedApp: 0, bad: 0, full: 0 } })).toBeNull();
   });
 });

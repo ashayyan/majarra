@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { RECORDER_DRAIN_SCRIPT, RECORDER_PAGE_SCRIPT, RECORDER_STOP_SCRIPT, WorkflowRecorder } from '@majarra/core';
 import { createPageRecording, pageEvent } from '../src/page-recording.js';
+import { createDefaultHandlers, NotImplementedError } from '../src/handlers.js';
 import { BOT_WORLD_ID } from '../src/bot-browser-view.js';
 
 /** P12-S1: recording the person's steps in Majarra's browser. */
@@ -77,5 +78,28 @@ describe('page recording (P12-S1)', () => {
     });
     expect(pageEvent({ action: 'click' })).toBeNull();
     expect(pageEvent({ action: 'run', url: 'https://a.example/' })).toBeNull();
+  });
+});
+
+describe('recording handlers (P12-S2)', () => {
+  it('start records; stop hands back a draft skill and counts, and keeps nothing', async () => {
+    const recorder = new WorkflowRecorder();
+    const handlers = createDefaultHandlers({
+      appVersion: '0.0.0',
+      recording: {
+        start: () => recorder.start(),
+        stop: async () => {
+          recorder.add({ source: 'browser', action: 'open', url: 'https://shop.example.com/' });
+          recorder.add({ source: 'browser', action: 'type', url: 'https://shop.example.com/', target: { type: 'password', label: 'Password' }, value: 'hunter2' });
+          return recorder.stop();
+        },
+      },
+    });
+    await expect(handlers['recording.start']({})).resolves.toEqual({ recording: true });
+    const stopped = await handlers['recording.stop']({ title: 'Sign in to the shop' });
+    expect(stopped).toMatchObject({ steps: 2, secret: 1, draft: { name: 'sign-in-to-the-shop' } });
+    expect(JSON.stringify(stopped)).not.toContain('hunter2');
+    expect(stopped.draft?.body).toContain('Ask me to type my password into "Password" myself. Never type it.');
+    await expect(createDefaultHandlers({ appVersion: '0.0.0' })['recording.start']({})).rejects.toBeInstanceOf(NotImplementedError);
   });
 });

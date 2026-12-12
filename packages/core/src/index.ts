@@ -504,6 +504,7 @@ export {
   type RecordedTarget,
   type Recording,
 } from './recording/workflow-recording.js';
+export { draftSkillFromRecording, recordedStepText } from './recording/recording-skill.js';
 export {
   KNOWN_STRICT_SITES,
   LEARNED_SITES_MAX,
