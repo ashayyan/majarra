@@ -275,6 +275,16 @@ export class ThreadStore {
   }
 
   /**
+   * P12-B5: mark a thread untrusted without a message, for a job whose goal carries outside text:
+   * every run on it then starts tainted. Idempotent; an unknown thread throws ThreadNotFoundError.
+   */
+  markUntrusted(threadId: string): void {
+    const at = this.now().toISOString();
+    const r = this.db.prepare('UPDATE thread SET untrusted_at = COALESCE(untrusted_at, ?) WHERE id = ?').run(at, threadId);
+    if (Number(r.changes) === 0) throw new ThreadNotFoundError();
+  }
+
+  /**
    * Append a user message and mark the thread active. Unknown thread: nothing is written.
    * `untrusted` (P12-B4): the message carries outside text, so the thread is marked untrusted
    * from now on, in the same write.

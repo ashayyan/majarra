@@ -512,13 +512,14 @@ describe('ask bar answers (P12-B4)', () => {
         text: 'Is this right?',
         context: { source: 'notepad.exe · notes.txt - Notepad', text: 'edit: Text editor\n\nInvoice total 1,250 SAR' },
         botId: null,
+        job: false,
       },
     ]);
     // The item went with this question only; the bar stays open, now tall.
     expect(bar.item()).toBeNull();
     expect(windows[0]?.visible).toBe(true);
     expect(windows[0]?.tall).toEqual([true]);
-    expect(logs).toContainEqual({ event: 'ask-bar-ask', length: 14, item: true, bot: false });
+    expect(logs).toContainEqual({ event: 'ask-bar-ask', length: 14, item: true, bot: false, job: false });
     expect(JSON.stringify(logs)).not.toContain('Invoice');
   });
 
@@ -544,8 +545,25 @@ describe('ask bar answers (P12-B4)', () => {
     await bar.open();
     bar.ask('Check the books', false, 'bot-accountant');
     expect(asked[0]).toMatchObject({ text: 'Check the books', context: null, botId: 'bot-accountant' });
-    expect(logs).toContainEqual({ event: 'ask-bar-ask', length: 15, item: false, bot: true });
+    expect(logs).toContainEqual({ event: 'ask-bar-ask', length: 15, item: false, bot: true, job: false });
     expect(JSON.stringify(logs)).not.toContain('bot-accountant');
+  });
+
+  it('starts a job when asked, and comes back short since the job shows in Majarra (P12-B5)', async () => {
+    const asked: unknown[] = [];
+    const { bar, windows, logs } = setup(POINTING, new FakePointer({ pointer: notepad() }), undefined, {
+      startAsk: (input) => {
+        asked.push(input);
+        return { threadId: THREAD, jobId: 'job-1' };
+      },
+    });
+    await bar.open();
+    expect(bar.ask('Book a table', true, null, true)).toEqual({ threadId: THREAD, jobId: 'job-1' });
+    expect(asked[0]).toMatchObject({ text: 'Book a table', job: true, botId: null });
+    expect(logs).toContainEqual({ event: 'ask-bar-ask', length: 12, item: true, bot: false, job: true });
+    bar.close();
+    await bar.open();
+    expect(windows[0]?.tall).toEqual([true, false]);
   });
 
   it('leaves the item out when the person took the chip off, or when nothing was read', async () => {

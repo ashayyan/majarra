@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { App } from '../src/App';
 import { I18nProvider, LocaleRoot } from '../src/i18n';
 import { createMockBridge, SAMPLE_BOTS, type MockBridgeOptions } from '../src/mockBridge';
-import { ASK_BAR_DRAFT_MAX, ASK_BAR_TEXT_MAX, type AskBarItem, type BridgeChannel, type MajarraBridge } from '../src/bridge';
+import { ASK_BAR_DRAFT_MAX, ASK_BAR_TEXT_MAX, type AskBarItem, type BridgeChannel, type JobView, type MajarraBridge } from '../src/bridge';
 import { AskBar, chipApp, chipText } from '../src/askbar/AskBar';
 import { AskBarSection } from '../src/askbar/AskBarSection';
 import {
@@ -26,7 +26,9 @@ import {
   answerDecideFailed,
   answerDeciding,
   applyAnswerEvent,
+  applyJobUpdate,
   startAnswer,
+  startJobAnswer,
 } from '../src/askbar/answer';
 import type { RunEvent } from '../src/chat/chatState';
 import en from '../src/i18n/en.json';
@@ -356,6 +358,61 @@ describe('choosing who answers in the bar (P12-B4b)', () => {
 
   it('every new word has Arabic copy', () => {
     for (const key of ['askBarBotLabel', 'askBarBotDefault'] as const) {
+      expect(ar[key]).toBeTruthy();
+      expect(ar[key]).not.toBe(en[key]);
+    }
+  });
+});
+
+describe('a job from the bar (P12-B5)', () => {
+  const renderBar = (opts: MockBridgeOptions = {}) => {
+    const mock = createMockBridge({ stepMs: 20, ...opts });
+    const invoke = vi.fn((channel: BridgeChannel, payload: unknown) => mock.invoke(channel, payload as never));
+    const bridge: MajarraBridge = { ...mock, invoke: invoke as MajarraBridge['invoke'] };
+    render(
+      <I18nProvider locale="en">
+        <AskBar bridge={bridge} />
+      </I18nProvider>,
+    );
+    return { mock, invoke, user: userEvent.setup() };
+  };
+
+  it('with "keep going" ticked, starts a job and follows its state from job updates', async () => {
+    const { mock, invoke, user } = renderBar();
+    await user.click(screen.getByRole('checkbox', { name: en.askBarJobLabel }));
+    await user.type(screen.getByRole('textbox', { name: en.askBarLabel }), 'Book a table for four{Enter}');
+    expect(invoke).toHaveBeenCalledWith('askBar.ask', { text: 'Book a table for four', withItem: false, job: true });
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(en.askBarStatePlanning));
+    const started = mock.askBarAsks()[0];
+    expect(started?.job).toBe(true);
+    const got = (await mock.invoke('job.get', { threadId: started?.threadId ?? '' })) as { data: JobView | null };
+    const job = got.data;
+    if (!job) throw new Error('the mock holds the job');
+    act(() => mock.setJob({ ...job, status: 'blocked' }));
+    expect(screen.getByRole('status')).toHaveTextContent(en.askBarStateBlocked);
+    act(() => mock.setJob({ ...job, status: 'done' }));
+    expect(screen.getByRole('status')).toHaveTextContent(en.askBarStateDone);
+    expect(screen.getByRole('button', { name: en.askBarOpenInMajarra })).toBeInTheDocument();
+  });
+
+  it('answers once without it, as before', async () => {
+    const { invoke, user } = renderBar();
+    await user.type(screen.getByRole('textbox', { name: en.askBarLabel }), 'Quick one{Enter}');
+    expect(invoke).toHaveBeenCalledWith('askBar.ask', { text: 'Quick one', withItem: false });
+  });
+
+  it('ignores other jobs, and a job answer reads no run events', () => {
+    const a = startJobAnswer('t1', 'j1');
+    const view = { id: 'j2', status: 'running' } as unknown as JobView;
+    expect(applyJobUpdate(a, view)).toBe(a);
+    expect(applyJobUpdate(a, { ...view, id: 'j1' }).phase).toBe('working');
+    expect(applyJobUpdate(startAnswer('t1', 'r1'), { ...view, id: 'j1' }).phase).toBe('thinking');
+    const ev = { threadId: 't1', event: { runId: 'r1', seq: 0, type: 'text_delta', text: 'x' } as unknown as RunEvent };
+    expect(applyAnswerEvent(a, ev)).toBe(a);
+  });
+
+  it('every new word has Arabic copy', () => {
+    for (const key of ['askBarJobLabel', 'askBarStatePlanning', 'askBarStateBlocked'] as const) {
       expect(ar[key]).toBeTruthy();
       expect(ar[key]).not.toBe(en[key]);
     }

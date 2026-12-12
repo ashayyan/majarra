@@ -1,3 +1,4 @@
+import { JOB_GOAL_MAX } from '@majarra/shared';
 import {
   app,
   BrowserWindow,
@@ -20,6 +21,7 @@ import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import {
   AuditLog,
+  fitUntrustedContext,
   BackgroundQueue,
   BotBudget,
   RoomCaps,
@@ -588,8 +590,16 @@ if (!app.requestSingleInstanceLock()) {
       },
       // P12-B4: "Ask" starts a plain chat on the default engine, answered in the bar. The item
       // goes with the first message as outside text; the orchestrator quotes and marks it.
-      startAsk: ({ text, context, botId }) => {
+      startAsk: ({ text, context, botId, job }) => {
+        // P12-B5: fit the job's goal first, so a question that cannot be a job leaves no empty chat.
+        const goal = job && context ? fitUntrustedContext(text, context, JOB_GOAL_MAX) : text;
+        if (goal === null) throw new TypeError('Too long to work on as a job');
         const thread = store.threads.create({ title: askBarTitle(text), ...(botId !== null && { botId }) });
+        if (job) {
+          // The outside text is in the goal, so every run of the job starts untrusted.
+          if (context) store.threads.markUntrusted(thread.id);
+          return { threadId: thread.id, jobId: jobs.start({ threadId: thread.id, goal }).id };
+        }
         const started = orchestrator.send({ threadId: thread.id, text, ...(context && { context }) });
         return { threadId: thread.id, runId: started.runId };
       },

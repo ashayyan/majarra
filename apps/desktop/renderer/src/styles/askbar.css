@@ -184,3 +184,16 @@
   min-inline-size: 0;
   max-inline-size: 60%;
 }
+
+/* P12-B5: work on the question as a job until it is done. */
+.ask-bar-job {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  color: var(--canopus);
+  font-size: 0.875rem;
+}
+
+.ask-bar-state-blocked {
+  color: var(--gold);
+}

@@ -8,7 +8,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { EngineEvent, EngineEventBody, RunEventPayload } from '@majarra/shared';
 import { FakeEngine, type FakeScript, type FakeStep } from '../../src/engines/fake-engine.js';
 import type { EngineAdapter, EngineRunRequest } from '../../src/engines/types.js';
-import { Orchestrator, withUntrustedContext } from '../../src/orchestrator/orchestrator.js';
+import { Orchestrator, fitUntrustedContext, withUntrustedContext } from '../../src/orchestrator/orchestrator.js';
 import { BotStore, ThreadStore, ThreadNotFoundError, openDatabase, runMigrations } from '../../src/store/index.js';
 
 const emit = (event: EngineEventBody): FakeStep => ({ kind: 'emit', event });
@@ -161,5 +161,33 @@ describe('a send with outside text (P12-B4)', () => {
   it('an unknown thread writes nothing', () => {
     expect(() => make().send({ threadId: crypto.randomUUID(), text: 'script-answer', context: ITEM })).toThrow(ThreadNotFoundError);
     expect(db.prepare('SELECT COUNT(*) AS n FROM message').get()).toEqual({ n: 0 });
+  });
+});
+
+describe('a job from the ask bar (P12-B5)', () => {
+  it('a thread marked untrusted without a message asks first on its very first run', async () => {
+    const threadId = trustingThread();
+    new ThreadStore(db).markUntrusted(threadId);
+    const at = marked(threadId);
+    expect(at).not.toBeNull();
+    new ThreadStore(db).markUntrusted(threadId);
+    expect(marked(threadId)).toBe(at);
+    const orch = make();
+    const run = orch.send({ threadId, text: 'script-medium' });
+    await waitFor(() => cards(run.runId).length === 1);
+    await orch.decide(approvalOf(run.runId, 'todo'), 'deny');
+    await run.done;
+    expect(() => new ThreadStore(db).markUntrusted(crypto.randomUUID())).toThrow(ThreadNotFoundError);
+  });
+
+  it('fits the goal in its limit by cutting the outside text from its end', () => {
+    const item = { source: 'excel.exe', text: 'row\n'.repeat(400) };
+    const whole = withUntrustedContext('Fix this', item);
+    expect(fitUntrustedContext('Fix this', item, whole.length)).toBe(whole);
+    const cut = fitUntrustedContext('Fix this', item, 600);
+    expect(cut?.length).toBeLessThanOrEqual(600);
+    expect(cut?.startsWith(withUntrustedContext('Fix this', { ...item, text: '' }).slice(0, -1))).toBe(true);
+    expect(cut?.endsWith('…')).toBe(true);
+    expect(fitUntrustedContext('x'.repeat(590), item, 600)).toBeNull();
   });
 });

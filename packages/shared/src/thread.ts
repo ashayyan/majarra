@@ -183,6 +183,6 @@ export interface IpcResponses {
   'askBar.item': { item: AskBarItem | null };
   'askBar.close': { closed: true };
   'askBar.submit': { sent: true };
-  'askBar.ask': { threadId: string; runId: string };
+  'askBar.ask': { threadId: string; runId: string } | { threadId: string; jobId: string };
   'askBar.open': { opened: true };
 }

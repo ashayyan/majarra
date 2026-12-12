@@ -11,10 +11,13 @@ import {
   answerDeciding,
   answerEnded,
   applyAnswerEvent,
+  applyJobUpdate,
   startAnswer,
+  startJobAnswer,
   type AskBarAnswer,
   type AskBarPhase,
 } from './answer';
+import { onJobUpdated } from '../jobs/api';
 import { askAskBar, closeAskBar, getAskBarItem, openAskBarThread, submitAskBar } from './api';
 
 const PHASE_KEY = {
@@ -23,6 +26,8 @@ const PHASE_KEY = {
   working: 'askBarStateWorking',
   approval: 'askBarStateApproval',
   writing: 'askBarStateWriting',
+  planning: 'askBarStatePlanning',
+  blocked: 'askBarStateBlocked',
   done: 'askBarStateDone',
   stopped: 'askBarStateStopped',
   failed: 'askBarStateFailed',
@@ -59,6 +64,8 @@ export function AskBar({ bridge }: { bridge: MajarraBridge | null }) {
   // P12-B4b: who answers. null is Majarra's default engine; the pick stays while the bar hides.
   const [bots, setBots] = useState<readonly BotSummary[]>([]);
   const [botId, setBotId] = useState<string | null>(null);
+  // P12-B5: work on it as a job until it is done, rather than one answer.
+  const [asJob, setAsJob] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
@@ -70,11 +77,16 @@ export function AskBar({ bridge }: { bridge: MajarraBridge | null }) {
   }, [bridge]);
 
   useEffect(() => {
+    if (!bridge) return undefined;
+    return onJobUpdated(bridge, (job) => setAnswer((a) => (a === null ? a : applyJobUpdate(a, job))));
+  }, [bridge]);
+
+  useEffect(() => {
     let alive = true;
     const onFocus = () => {
       // Main hides the bar whenever it loses the focus, so coming back is a fresh start, unless
       // the run is still going: then the bar comes back to it, approval card and all (P12-B5).
-      setAnswer((a) => (a === null || answerEnded(a) ? null : a));
+      setAnswer((a) => (a === null || answerEnded(a) || a.jobId !== null ? null : a));
       setAskFailed(false);
       box.current?.focus();
       box.current?.select();
@@ -115,10 +127,10 @@ export function AskBar({ bridge }: { bridge: MajarraBridge | null }) {
     if (!bridge || value === '' || sending) return;
     setSending(true);
     setAskFailed(false);
-    const started = await askAskBar(bridge, value, item !== null, botId);
+    const started = await askAskBar(bridge, value, item !== null, botId, asJob);
     setSending(false);
     if (started.ok) {
-      setAnswer(startAnswer(started.threadId, started.runId));
+      setAnswer('jobId' in started ? startJobAnswer(started.threadId, started.jobId) : startAnswer(started.threadId, started.runId));
       setText('');
       setItem(null);
       return;
@@ -216,6 +228,10 @@ export function AskBar({ bridge }: { bridge: MajarraBridge | null }) {
         }}
         onKeyDown={onKeyDown}
       />
+      <label className="ask-bar-job">
+        <input type="checkbox" checked={asJob} onChange={(event) => setAsJob(event.target.checked)} />
+        <span>{t('askBarJobLabel')}</span>
+      </label>
       <p
         id="ask-bar-hint"
         className={failed || askFailed ? 'ask-bar-hint ask-bar-failed' : 'ask-bar-hint'}
