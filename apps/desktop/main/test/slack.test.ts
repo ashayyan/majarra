@@ -23,7 +23,7 @@ function setup(clip = '') {
   const store = new Map<string, string>();
   const vault: SlackVault = {
     get: (l) => store.get(l) ?? null,
-    put: (l, v) => void store.set(l, v),
+    put: async (l, v) => void store.set(l, v),
     has: (l) => store.has(l),
     delete: (l) => store.delete(l),
   };

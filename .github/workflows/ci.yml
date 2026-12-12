@@ -80,6 +80,12 @@ jobs:
       - name: Unit tests
         run: pnpm -r test
 
+      # Secrets are kept with the async safeStorage calls; values saved by the old sync calls
+      # must still read. Checked here with real Windows encryption (DPAPI).
+      - name: safeStorage async calls read old values (real Electron)
+        working-directory: apps/desktop/main
+        run: node ../../../.github/scripts/run-safe-storage-check.cjs
+
       - name: Build
         run: pnpm -r --if-present build
 
