@@ -377,9 +377,44 @@ describe('job panel states', () => {
     open(bridge);
     const card = await panel();
     const ask = within(card).getByRole('form', { name: en.jobQuestionHeading });
-    expect(ask).toHaveTextContent(en.jobBlockConnect);
+    expect(ask).toHaveTextContent(en.jobBlockConnectHere);
     await userEvent.setup().click(within(ask).getByRole('button', { name: en.jobContinue }));
     await waitFor(() => expect(bridge.jobAnswers).toEqual([{ jobId: 'job-1', text: en.jobAnswerDefault }]));
+  });
+
+  it('connect from the question (P12-K4): finds the app, connects it on a press, and the job goes on', async () => {
+    const block = { kind: 'connect' as const, question: 'This job needs "figma" and "vercel".', apps: ['figma', 'vercel'], position: 0 };
+    const { bridge, invoke } = watched(mock([view({ status: 'blocked', block })]));
+    open(bridge);
+    const card = await panel();
+    const list = await within(card).findByRole('list', { name: en.jobConnectList });
+    expect(await within(list).findByText(en.jobConnectNone)).toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.click(await within(list).findByRole('button', { name: 'Connect Figma' }));
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith('connection.connect', { serverUrl: 'https://mcp.figma.com/mcp', name: 'Figma' }));
+    expect(await within(list).findByText(en.connConnected)).toBeInTheDocument();
+    // vercel is still missing, so nothing answers the job by itself.
+    expect(bridge.jobAnswers).toEqual([]);
+  });
+
+  it('connect from the question (P12-K4): once every app is connected the job is answered', async () => {
+    const block = { kind: 'connect' as const, question: 'This job needs "figma".', apps: ['figma'], position: 0 };
+    const bridge = mock([view({ status: 'blocked', block })]);
+    open(bridge);
+    const card = await panel();
+    await userEvent.setup().click(await within(card).findByRole('button', { name: 'Connect Figma' }));
+    await waitFor(() => expect(bridge.jobAnswers).toEqual([{ jobId: 'job-1', text: 'I connected figma. Please continue.' }]));
+  });
+
+  it('connect from the question (P12-K4): an app already connected shows as connected and is not offered', async () => {
+    const block = { kind: 'connect' as const, question: 'This job needs "notion".', apps: ['notion'], position: 0 };
+    const bridge = mock([view({ status: 'blocked', block })]);
+    await bridge.invoke('connection.connect', { serverUrl: 'https://mcp.notion.com/mcp', name: 'Notion' });
+    open(bridge);
+    const card = await panel();
+    const list = await within(card).findByRole('list', { name: en.jobConnectList });
+    expect(await within(list).findByText(en.connConnected)).toBeInTheDocument();
+    expect(within(list).queryByRole('button', { name: 'Connect Notion' })).toBeNull();
   });
 
   it('questions before the plan (P12-B11): numbered, and only a written answer continues', async () => {

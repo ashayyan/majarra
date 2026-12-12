@@ -5,7 +5,7 @@ import { useT, type MessageKey } from '../i18n';
 import { PixelIcon } from '../sprites';
 import { Skeleton } from '../states/Skeleton';
 import { SuhailNote } from '../states/SuhailNote';
-import { CONNECTION_URL_MAX, connect, isConnectionUrl, listConnections, revokeAllConnections, revokeConnection } from './api';
+import { CONNECTION_URL_MAX, connect, connectErrorKey, isConnectionUrl, listConnections, revokeAllConnections, revokeConnection } from './api';
 import { CatalogueSection } from './CatalogueSection';
 import { BriefSection } from '../brief/BriefSection';
 import { PhoneSection } from './PhoneSection';
@@ -19,18 +19,7 @@ interface ConnectionsScreenProps {
   onClose: () => void;
 }
 
-/** Words for a refused call, by main's code. Anything else reads as a plain failure. */
-const ERROR_WORDS: Readonly<Record<string, MessageKey>> = {
-  CONNECT_DENIED: 'connErrDenied',
-  CONNECT_TIMEOUT: 'connErrTimeout',
-  CONNECT_BUSY: 'connErrBusy',
-  CONNECT_UNSUPPORTED: 'connErrUnsupported',
-  CONNECT_FAILED: 'connErrFailed',
-  SECRET_STORE_UNAVAILABLE: 'connErrNoVault',
-  INVALID_PAYLOAD: 'connErrAddress',
-  NOT_FOUND: 'connErrGone',
-};
-const errorWords = (code: string): MessageKey => ERROR_WORDS[code] ?? 'connErrOther';
+const errorWords = connectErrorKey;
 
 type ListState = { status: 'loading' } | { status: 'error'; code: string } | { status: 'ready'; items: ConnectionView[] };
 

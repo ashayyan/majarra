@@ -15,6 +15,7 @@ import {
   type ConnectionView,
   type MajarraBridge,
 } from '../bridge';
+import type { MessageKey } from '../i18n';
 
 export type ConnectionResult<T> = { ok: true; value: T } | { ok: false; code: string };
 
@@ -107,3 +108,17 @@ export function revokeAllConnections(bridge: MajarraBridge): Promise<ConnectionR
     isRecord(data) && typeof data.revoked === 'number' && Number.isInteger(data.revoked) && data.revoked >= 0 ? data.revoked : null,
   );
 }
+
+/** Words for a refused call, by main's code. Anything else reads as a plain failure. */
+const ERROR_WORDS: Readonly<Record<string, MessageKey>> = {
+  CONNECT_DENIED: 'connErrDenied',
+  CONNECT_TIMEOUT: 'connErrTimeout',
+  CONNECT_BUSY: 'connErrBusy',
+  CONNECT_UNSUPPORTED: 'connErrUnsupported',
+  CONNECT_FAILED: 'connErrFailed',
+  SECRET_STORE_UNAVAILABLE: 'connErrNoVault',
+  INVALID_PAYLOAD: 'connErrAddress',
+  NOT_FOUND: 'connErrGone',
+};
+/** The words for a refused connection.connect, by main's code. */
+export const connectErrorKey = (code: string): MessageKey => ERROR_WORDS[code] ?? 'connErrOther';

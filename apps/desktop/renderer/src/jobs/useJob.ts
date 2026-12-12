@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { JobView, MajarraBridge } from '../bridge';
+import { connectAppsTools, type ConnectAppsTools } from './appSuggestions';
 import { answerJob, cancelJob, getJob, getSiteWarnings, onJobUpdated, startJob, type SiteWarningView } from './api';
 
 /** What the person last asked for that did not go through, in main's or the renderer's codes. */
@@ -25,6 +26,8 @@ export interface JobState {
   clearProblem: () => void;
   /** P12-D3: sites in a goal that often stop automated browsers; empty when unknown. Never throws. */
   siteWarnings?: (goal: string) => Promise<SiteWarningView[]>;
+  /** P12-K4: find and connect the apps a `connect` block names, from the question itself. */
+  connectApps?: ConnectAppsTools;
 }
 
 /** A newer view of the same job, or another job: never step back to an older view of one job. */
@@ -143,5 +146,7 @@ export function useJob(bridge: MajarraBridge | null, threadId: string | null): J
     [bridge],
   );
 
-  return { job, busy, problem, start, answer, cancel, clearProblem, siteWarnings };
+  const connectApps = useMemo(() => (bridge ? connectAppsTools(bridge) : undefined), [bridge]);
+
+  return { job, busy, problem, start, answer, cancel, clearProblem, siteWarnings, ...(connectApps && { connectApps }) };
 }

@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type FormEvent } from 'react';
+import { useEffect, useId, useMemo, useState, type FormEvent } from 'react';
 import { JOB_ANSWER_MAX, JOB_BUDGET_MAX_USD, JOB_GOAL_MAX, type JobBlock, type JobEvidence, type JobHelperStatus, type JobHelperView, type JobItemView, type JobView } from '../bridge';
 import { useLocale, useT, type Locale, type MessageKey } from '../i18n';
 import { fillTemplate, formatUsd } from '../galaxy/model';
@@ -7,6 +7,7 @@ import { formatRate } from '../chat/speed';
 import { formatCount, markEstimate } from '../usage/format';
 import { isJobActive, type SiteWarningView } from './api';
 import type { JobProblem, JobState } from './useJob';
+import { ConnectApps } from './ConnectApps';
 
 /** A translated line with one bot- or person-written value in it, isolated in its own direction. */
 function Slotted({ template, slot, value, ltr = false }: { template: string; slot: string; value: string; ltr?: boolean }) {
@@ -229,6 +230,10 @@ function JobQuestion({ job, block, state }: { job: JobView; block: JobBlock; sta
   const [error, setError] = useState<'text' | 'budget' | null>(null);
   const optional = answerOptional(block.kind);
   const cap = block.kind === 'cap';
+  // P12-K4: the apps a connect question names, connected right here when the catalogue has them.
+  const appList = block.kind === 'connect' ? (block.apps ?? []).join(',') : '';
+  const apps = useMemo(() => (appList === '' ? [] : appList.split(',')), [appList]);
+  const connectHere = apps.length > 0 && state.connectApps !== undefined;
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -246,9 +251,11 @@ function JobQuestion({ job, block, state }: { job: JobView; block: JobBlock; sta
     ? job.budgetUsd !== null
       ? fillTemplate(t('jobBlockCap'), { budget: formatUsd(job.budgetUsd) })
       : t('jobBlockCapNone')
-    : BLOCK_LINE[block.kind]
-      ? t(BLOCK_LINE[block.kind] as MessageKey)
-      : null;
+    : connectHere
+      ? t('jobBlockConnectHere')
+      : BLOCK_LINE[block.kind]
+        ? t(BLOCK_LINE[block.kind] as MessageKey)
+        : null;
 
   return (
     <form className="job-ask" aria-labelledby={`${id}-h`} onSubmit={(e) => void submit(e)} noValidate>
@@ -275,6 +282,14 @@ function JobQuestion({ job, block, state }: { job: JobView; block: JobBlock; sta
             {block.prepared}
           </p>
         </div>
+      )}
+      {connectHere && state.connectApps && (
+        <ConnectApps
+          apps={apps}
+          tools={state.connectApps}
+          busy={state.busy}
+          onAllConnected={(names) => void state.answer(fillTemplate(t('jobConnectedAnswer'), { apps: names.join(', ') }))}
+        />
       )}
       {cap && (
         <div className="job-field">
