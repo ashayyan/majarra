@@ -80,6 +80,7 @@ describe('IPC allowlist', () => {
         'settings.getNotifications',
         'settings.setNotifications',
         'thread.create',
+        'thread.fork',
         'thread.get',
         'thread.list',
         'thread.send',
@@ -204,6 +205,9 @@ describe('parseIpcRequest', () => {
     expect(parseIpcRequest('thread.create', { title: 'مرحبا' }).ok).toBe(true);
     expect(parseIpcRequest('thread.get', { threadId: THREAD_ID }).ok).toBe(true);
     expect(parseIpcRequest('thread.send', { threadId: THREAD_ID, text: 'hi' }).ok).toBe(true);
+    expect(parseIpcRequest('thread.fork', { threadId: THREAD_ID, messageId: THREAD_ID, text: 'again' }).ok).toBe(true);
+    expect(parseIpcRequest('thread.fork', { threadId: THREAD_ID, messageId: 'local-1', text: 'again' }).ok).toBe(false);
+    expect(parseIpcRequest('thread.fork', { threadId: THREAD_ID, messageId: THREAD_ID, text: '  ' }).ok).toBe(false);
   });
 
   it('rejects an unknown channel', () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { MajarraBridge } from '../src/bridge';
-import { createThread, getThread, getToolDetail, readRunEvent, sendPrompt } from '../src/chat/api';
+import { createThread, forkThread, getThread, getToolDetail, readRunEvent, sendPrompt } from '../src/chat/api';
 
 const TID = '3f1c2a8e-6b1d-4c1e-9f3a-1a2b3c4d5e01';
 
@@ -134,8 +134,25 @@ describe('thread calls', () => {
       ok: false,
       code: 'BUSY',
     });
+    // P7-B1: the stored prompt's id comes back, so it can be edited from here.
     expect(await sendPrompt(bridgeAnswering({ ok: true, data: { id: 'm' } }).bridge, TID, 'مرحبا')).toEqual({
       ok: true,
+      messageId: 'm',
+    });
+    expect(await sendPrompt(bridgeAnswering({ ok: true, data: null }).bridge, TID, 'مرحبا')).toEqual({ ok: true });
+  });
+
+  it('forkThread answers the new chat and the stored prompt, and refuses a broken answer (P7-B1)', async () => {
+    const good = bridgeAnswering({ ok: true, data: { thread: { id: 'n', title: 'خطة' }, message: { id: 'p' } } });
+    expect(await forkThread(good.bridge, TID, 'old', 'جديد')).toEqual({ ok: true, threadId: 'n', title: 'خطة', messageId: 'p' });
+    expect(good.invoke).toHaveBeenCalledWith('thread.fork', { threadId: TID, messageId: 'old', text: 'جديد' });
+    expect(await forkThread(bridgeAnswering({ ok: true, data: { thread: { id: 'n' } } }).bridge, TID, 'old', 'x')).toEqual({
+      ok: false,
+      code: 'BAD_RESPONSE',
+    });
+    expect(await forkThread(bridgeAnswering({ ok: false, error: { code: 'NOT_FOUND' } }).bridge, TID, 'old', 'x')).toEqual({
+      ok: false,
+      code: 'NOT_FOUND',
     });
   });
 });

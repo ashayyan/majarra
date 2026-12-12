@@ -26,6 +26,7 @@ import {
   readRunEvent,
   reportPaint,
   sendPrompt,
+  forkThread,
   type ApprovalDecision,
 } from './api';
 import { listWaiting, queueMessage, removeWaiting, sendNextWaiting, type WaitingMessage } from './queue';
@@ -262,6 +263,14 @@ export function ChatView({
   // The thread events belong to. Updated before paint so a run started from a new thread
   // is never filtered out by a stale id.
   const threadRef = useRef(state.threadId);
+  /** P7-B1: events of chats not shown here, kept only while an edit from here is on its way. */
+  const forkHeld = useRef<Map<string, RunEvent[]> | null>(null);
+  /** P7-B1: a prompt sent from this view, by its local id, to its stored id (from thread.send). */
+  const [storedIds, setStoredIds] = useState<ReadonlyMap<string, string>>(() => new Map());
+  /** P7-B1: messages kept after an edit from here: their ids are the source chat's, not this one's. */
+  const [sourceIds, setSourceIds] = useState<ReadonlySet<string>>(() => new Set());
+  /** P7-B1: the prompt being edited: its id on screen and its stored id. */
+  const [editing, setEditing] = useState<{ viewId: string; messageId: string } | null>(null);
   useLayoutEffect(() => {
     threadRef.current = state.threadId;
   }, [state.threadId]);
@@ -282,7 +291,13 @@ export function ChatView({
     const batch = createFrameBatch<RunEvent>((events) => dispatch({ type: 'events', events, at: performance.now() }));
     const off = bridge.onRunEvent((payload) => {
       const read = readRunEvent(payload);
-      if (!read || read.threadId !== threadRef.current) return;
+      if (!read) return;
+      if (read.threadId !== threadRef.current) {
+        // P7-B1: while an edit is on its way, the new chat's first events may come before its id.
+        const held = forkHeld.current;
+        if (held) held.set(read.threadId, [...(held.get(read.threadId) ?? []), read.event]);
+        return;
+      }
       batch.push(read.event);
       if (read.event.type !== 'text_delta') batch.flush();
     });
@@ -512,6 +527,68 @@ export function ChatView({
     toEnd: logToEnd,
   } = useVirtualLog({ keys: rows.map((r) => r.key), keep, onNearStart: loadOlder });
 
+  /**
+   * P7-B1: edit from here. The chat on screen keeps the words before the edited prompt and sends the
+   * new words; main puts them in a new chat and the source chat stays as it was. A refusal brings
+   * the source back on screen with the edit still in the box.
+   */
+  const forkFrom = useCallback(
+    async (edit: { viewId: string; messageId: string }) => {
+      const source = state.threadId;
+      if (!bridge || !canSend || !source) return;
+      const text = draft;
+      const localId = `local-${crypto.randomUUID()}`;
+      const before = { messages: state.messages, approvals: state.approvals, waiting: state.waiting, history: state.history };
+      setDraft('');
+      setEditing(null);
+      dispatch({ type: 'forkStart', editedId: edit.viewId, localId, text, at: performance.now() });
+      logToEnd();
+      boxRef.current?.focus();
+      forkHeld.current = new Map();
+      const r = await forkThread(bridge, source, edit.messageId, text);
+      const held = forkHeld.current;
+      forkHeld.current = null;
+      if (!r.ok) {
+        dispatch({ type: 'forkFailed', ...before, code: r.code });
+        setDraft((now) => (now === '' ? text : now));
+        setEditing(edit);
+        return;
+      }
+      setSourceIds((now) => new Set([...now, ...before.messages.map((m) => m.id)]));
+      setStoredIds((now) => new Map(now).set(localId, r.messageId));
+      threadRef.current = r.threadId;
+      createdHere.current = r.threadId;
+      setCreatedId(r.threadId);
+      setLoadedTitle(r.title);
+      dispatch({ type: 'created', threadId: r.threadId });
+      const early = held?.get(r.threadId);
+      if (early && early.length > 0) dispatch({ type: 'events', events: early, at: performance.now() });
+      onThreadCreated?.(r.threadId);
+    },
+    [bridge, canSend, draft, state.threadId, state.messages, state.approvals, state.waiting, state.history, logToEnd, onThreadCreated],
+  );
+
+  /** P7-B1: the stored id a prompt on screen can be edited from, if it has one in this chat. */
+  const editableId = (m: ChatMessage): string | undefined => {
+    if (m.role !== 'user' || room || sourceIds.has(m.id)) return undefined;
+    // A queued message shown going out has no stored id here yet; reopening the chat gives it one.
+    if (m.id.startsWith(QUEUED_ID) || m.id.startsWith(SENT_ID)) return undefined;
+    return m.id.startsWith('local-') ? storedIds.get(m.id) : m.id;
+  };
+  const canEdit = live && !running && state.load === 'ready' && state.threadId !== null && editing === null;
+  const startEdit = (m: ChatMessage, messageId: string) => {
+    setEditing({ viewId: m.id, messageId });
+    setDraft(m.text);
+    setAttached([]);
+    setAttachNote(null);
+    boxRef.current?.focus();
+  };
+  const cancelEdit = () => {
+    setEditing(null);
+    setDraft('');
+    boxRef.current?.focus();
+  };
+
   const queueDraft = useCallback(async () => {
     if (!bridge || !canQueue || !state.threadId) return;
     const text = draft;
@@ -557,6 +634,7 @@ export function ChatView({
   };
 
   const submit = useCallback(async () => {
+    if (editing) return forkFrom(editing);
     if (queueing) return void queueDraft();
     if (!bridge || !canSend) return;
     const text = draft;
@@ -596,8 +674,10 @@ export function ChatView({
       onThreadCreated?.(id);
     }
     const sent = await sendPrompt(bridge, id, text, files.map((f) => f.id));
-    if (!sent.ok) giveBack(sent.code, sent.budget, sent.cap);
-  }, [bridge, canSend, draft, attached, t, state.threadId, onThreadCreated, logToEnd, bot, room, picks, leadId, queueing, queueDraft]);
+    if (!sent.ok) return giveBack(sent.code, sent.budget, sent.cap);
+    const stored = sent.messageId;
+    if (stored !== undefined) setStoredIds((now) => new Map(now).set(localId, stored));
+  }, [editing, forkFrom, bridge, canSend, draft, attached, t, state.threadId, onThreadCreated, logToEnd, bot, room, picks, leadId, queueing, queueDraft]);
 
   const attachFiles = async () => {
     if (!bridge) return;
@@ -736,10 +816,16 @@ export function ChatView({
     let body: ReactNode;
     if (row.kind === 'message') {
       const m = row.message;
+      const editId = canEdit ? editableId(m) : undefined;
       body = (
         <>
           {room && m.role === 'assistant' && <SpeakerTag speaker={speakerOf(m.botId)} />}
           {(m.text || m.role === 'user') && <Message role={m.role} text={m.text} />}
+          {editId !== undefined && (
+            <button type="button" className="btn btn-ghost chat-edit" aria-label={t('chatEditOne')} onClick={() => startEdit(m, editId)}>
+              {t('chatEdit')}
+            </button>
+          )}
           {m.role === 'assistant' && (
             <ReplyExtras tools={m.tools} meta={m.meta} approvals={state.approvals} label={stepsLabel} details={details} />
           )}
@@ -951,6 +1037,15 @@ export function ChatView({
       )}
 
       <form className="chat-composer" onSubmit={onSubmit}>
+        {editing && (
+          // P7-B1: what Send does now, and the way back.
+          <div className="chat-editing" role="status">
+            <p className="muted small">{t('chatEditing')}</p>
+            <button type="button" className="btn btn-ghost" onClick={cancelEdit}>
+              {t('chatEditCancel')}
+            </button>
+          </div>
+        )}
         <label htmlFor={boxId} className="chat-label">
           {t('chatPromptLabel')}
         </label>
@@ -1031,7 +1126,7 @@ export function ChatView({
             )}
             {t('chatPromptHint')}
           </p>
-          <button type="button" className="btn btn-ghost" disabled={!bridge} onClick={() => void attachFiles()}>
+          <button type="button" className="btn btn-ghost" disabled={!bridge || editing !== null} onClick={() => void attachFiles()}>
             {t('chatAttach')}
           </button>
           <MicButton

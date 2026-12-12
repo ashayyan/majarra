@@ -16,6 +16,7 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'thread.create',
   'thread.get',
   'thread.send',
+  'thread.fork',
   'approval.decide',
   'settings.getYesRules',
   'settings.setYesRules',
@@ -366,6 +367,11 @@ export interface BridgeRequests {
   'tool.get': { toolRunId: string };
   /** P12-O3: with `attachments`, the ids attach.pick answered; their text goes as outside text. */
   'thread.send': { threadId: string; text: string; attachments?: string[] };
+  /**
+   * P7-B1: edit from here. A new chat with the words before `messageId`, then `text` sent in it.
+   * Resolves { thread, message }; the source chat stays as it was.
+   */
+  'thread.fork': { threadId: string; messageId: string; text: string };
   'approval.decide': { approvalId: string; decision: 'approve' | 'deny'; always?: true };
   /** P12-L1: which actions need a yes. Resolves YesRulesView. */
   'settings.getYesRules': Record<string, never>;

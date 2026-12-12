@@ -99,3 +99,29 @@ describe('composer queue (P7-B1)', () => {
     expect(s.waiting).toEqual([]);
   });
 });
+
+describe('edit from here and the queue (P7-B1)', () => {
+  it('a held queue stays with the source chat: the fork starts without it and a refusal brings it back', () => {
+    // A stop holds the two waiting messages for the person.
+    const held = feed(runningWithTwoWaiting(), done('run-1', 1, 'cancelled'));
+    expect(held.run).toBeNull();
+    expect(held.waiting.map((w) => w.id)).toEqual(['q1', 'q2']);
+
+    const forked = chatReducer(held, { type: 'forkStart', editedId: 'local-1', localId: 'local-2', text: 'أول، معدّل' });
+    expect(forked.waiting).toEqual([]);
+    expect(forked.messages.map((m) => m.id)).toEqual(['local-2']);
+
+    const back = chatReducer(forked, {
+      type: 'forkFailed',
+      messages: held.messages,
+      approvals: held.approvals,
+      waiting: held.waiting,
+      history: held.history,
+      code: 'NOT_FOUND',
+    });
+    expect(back.waiting).toEqual(held.waiting);
+    expect(back.messages).toEqual(held.messages);
+    expect(back.run).toBeNull();
+    expect(back.sendError).toBe('NOT_FOUND');
+  });
+});

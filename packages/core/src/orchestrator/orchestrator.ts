@@ -18,6 +18,7 @@ import {
   type RunStop,
   type QueuedMessageView,
   type ThreadMessage,
+  type ThreadSummary,
 } from '@majarra/shared';
 import type { AuditLog } from '../audit/audit-log.js';
 import type { BackgroundScheduler } from '../background/background-queue.js';
@@ -600,6 +601,22 @@ export class Orchestrator {
       done,
       ...(room && { botIds: configs.map((c) => c.member?.botId ?? '') }),
     };
+  }
+
+  /**
+   * P7-B1 "edit from here": a new chat with the messages before `messageId` (one of the person's
+   * own), then `text` sent in it as the person's next message. The original chat is not touched.
+   * If the send is refused (a cap), the new chat is taken back and the refusal thrown.
+   * Throws ThreadForkError, ThreadNotFoundError, or what send throws.
+   */
+  fork(input: { threadId: string; messageId: string; text: string }): StartedRun & { readonly thread: ThreadSummary } {
+    const thread = this.#threads.fork({ threadId: input.threadId, beforeMessageId: input.messageId });
+    try {
+      return { ...this.send({ threadId: thread.id, text: input.text }), thread };
+    } catch (error) {
+      this.#threads.dropUnused(thread.id);
+      throw error;
+    }
   }
 
   /**

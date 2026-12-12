@@ -88,6 +88,13 @@ export const ipcRequestSchemas = {
     // P12-O3: files attached through attach.pick, by id. Their text goes as outside text.
     attachments: attachmentIdsSchema.optional(),
   }),
+  // P7-B1 "edit from here": a new chat with the messages before `messageId` (one of the person's
+  // own in this thread), then `text` sent in it. The original chat is not changed.
+  'thread.fork': z.strictObject({
+    threadId,
+    messageId: z.uuid(),
+    text: z.string().max(MAX_TEXT).refine((t) => t.trim().length > 0, { message: 'Message is empty' }),
+  }),
   // The approval id comes from the approval_request event; main finds its run, so no runId here.
   'approval.decide': z.strictObject({
     approvalId: z.string().min(1).max(MAX_ID),
