@@ -3,7 +3,7 @@ import {
   CAP_REACHED_CODES,
   IPC_CHANNELS,
   MAX_BOTS,
-  MAX_ROUTINES,
+  MAX_ROUTINES_PER_TARGET,
   type BotBudgetFigures,
   type CapReachedCode,
   type SpendingCapFigures,
@@ -144,7 +144,7 @@ export class RoutineRuleError extends Error {
 }
 
 const ROUTINE_RULE_MESSAGES: Record<RoutineErrorCode, string> = {
-  ROUTINE_LIMIT: `At most ${MAX_ROUTINES} routines`,
+  ROUTINE_LIMIT: `At most ${MAX_ROUTINES_PER_TARGET} routines per bot or room`,
   SCHEDULE_NOT_UNDERSTOOD: 'The schedule was not understood',
   SCHEDULE_OUT_OF_RANGE: 'The schedule is out of range',
 };
