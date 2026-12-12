@@ -308,7 +308,7 @@ describe('RoutineEditor', () => {
     await user.type(within(dialog).getByRole('textbox', { name: 'The message' }), 'hi');
     await user.type(within(dialog).getByRole('textbox', { name: 'When it runs' }), 'every hour');
     await user.click(within(dialog).getByRole('button', { name: 'Create routine' }));
-    expect(await within(dialog).findByText(/You have 50 routines, which is the limit\./)).toBeInTheDocument();
+    expect(await within(dialog).findByText(/already has 50 routines, which is the limit\./)).toBeInTheDocument();
     expect(within(dialog).getByRole('textbox', { name: 'Name' })).toHaveValue('One more');
   });
 });

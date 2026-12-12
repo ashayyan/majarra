@@ -22,6 +22,7 @@ import {
   MAX_ROOM_MEMBERS,
   MAX_SECRET_VALUE_BYTES,
   MAX_ROUTINES,
+  MAX_ROUTINES_PER_TARGET,
   MEMORY_TEXT_MAX,
   ONBOARDING_STEPS,
   ROOM_CAP_MAX_USD,
@@ -2161,7 +2162,8 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         const p = routinePayload(payload, ['name', 'prompt', 'schedule']);
         if (!p || 'routineId' in p || ('botId' in p) === ('roomId' in p)) return badSecret(channel);
         if (!targetLive(p)) return botError('NOT_FOUND');
-        if (routines.length >= MAX_ROUTINES) return botError('ROUTINE_LIMIT');
+        const sameTarget = routines.filter((r) => (p.botId !== undefined ? r.botId === p.botId : r.roomId === p.roomId));
+        if (routines.length >= MAX_ROUTINES || sameTarget.length >= MAX_ROUTINES_PER_TARGET) return botError('ROUTINE_LIMIT');
         const schedule = p.schedule as RoutineSchedule;
         const enabled = (p.enabled as boolean | undefined) ?? true;
         if (schedule.kind === 'once' && Date.parse(schedule.at) <= Date.now()) return botError('SCHEDULE_OUT_OF_RANGE');
