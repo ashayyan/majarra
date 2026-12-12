@@ -110,6 +110,8 @@ export interface OrchestratorOptions {
   approvalTimeoutMs?: number;
   /** P11-B3: a connected app's tool hints, by the engine's full tool name (ConnectorTools.hints). */
   connectorHints?: PolicyEngineOptions['connectorHints'];
+  /** P12-L1: the person's rules for which actions need a yes, read at every review. */
+  yesRules?: PolicyEngineOptions['yesRules'];
   /**
    * The role/system text for a thread (P1.5-B4) that has no bot, or whose bot has no role
    * prompt. Asked once per thread, like threadConfigFor. Undefined sends none.
@@ -389,6 +391,7 @@ export class Orchestrator {
       ...(options.audit !== undefined && { audit: options.audit }),
       ...(options.approvalTimeoutMs !== undefined && { timeoutMs: options.approvalTimeoutMs }),
       ...(options.connectorHints !== undefined && { connectorHints: options.connectorHints }),
+      ...(options.yesRules !== undefined && { yesRules: options.yesRules }),
     });
   }
 

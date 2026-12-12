@@ -9,6 +9,8 @@ describe('IPC allowlist', () => {
       [
         'app.ping',
         'approval.decide',
+        'settings.getYesRules',
+        'settings.setYesRules',
         'audit.list',
         'audit.export',
         'approval.listPending',

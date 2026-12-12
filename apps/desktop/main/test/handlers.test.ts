@@ -489,6 +489,29 @@ describe('settings.getLocale / settings.setLocale (D21)', () => {
   });
 });
 
+describe('settings.getYesRules / settings.setYesRules (P12-L1)', () => {
+  it('are not implemented without the settings', async () => {
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0' });
+    await expect(handlers['settings.getYesRules']({})).rejects.toBeInstanceOf(NotImplementedError);
+  });
+
+  it('read and save through the settings', async () => {
+    let saved = { send: 'bot_level', publish: 'bot_level', delete: 'bot_level', write: 'bot_level', spend: 'ask', password: 'ask' } as const;
+    const yesRules = {
+      get: vi.fn(() => ({ ...saved })),
+      set: vi.fn((rules: typeof saved) => {
+        saved = { ...rules };
+        return { ...saved };
+      }),
+    };
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', yesRules });
+    await expect(handlers['settings.getYesRules']({})).resolves.toEqual(saved);
+    const next = { ...saved, send: 'ask' as const };
+    await expect(handlers['settings.setYesRules'](next)).resolves.toEqual(next);
+    expect(yesRules.set).toHaveBeenCalledWith(next);
+  });
+});
+
 describe('settings.getOnboarding / settings.setOnboarding (P5-F2)', () => {
   it('are not implemented without onboarding settings', async () => {
     const handlers = createDefaultHandlers({ appVersion: '0.0.0' });

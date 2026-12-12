@@ -105,6 +105,7 @@ import {
 import type { LocaleSettings } from './locale.js';
 import { auditCopyJson, auditCopyName, type AuditSaver } from './audit-export.js';
 import type { OnboardingSettings } from './onboarding.js';
+import type { YesRulesSettings } from './yes-rules.js';
 
 export {
   BotRuleError,
@@ -162,6 +163,8 @@ export interface HandlerContext {
   locale?: LocaleSettings;
   /** First-run onboarding state (P5-F2). Without it, settings.*Onboarding answer NOT_IMPLEMENTED. */
   onboarding?: OnboardingSettings;
+  /** Which actions need a yes (P12-L1). Without it, settings.*YesRules answer NOT_IMPLEMENTED. */
+  yesRules?: YesRulesSettings;
   /**
    * E2E builds only (P1.5-Q1): awaited before a first paint is recorded, to seed a slow paint
    * path and prove the CI speed budget fails. main.ts passes it only when __MAJARRA_E2E__.
@@ -1308,6 +1311,13 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   const setLocale: IpcHandlers['settings.setLocale'] = localeSettings
     ? async ({ locale }) => ({ locale: localeSettings.set(locale) })
     : notYet('settings.setLocale');
+  const yesRulesSettings = ctx.yesRules;
+  const getYesRules: IpcHandlers['settings.getYesRules'] = yesRulesSettings
+    ? async () => yesRulesSettings.get()
+    : notYet('settings.getYesRules');
+  const setYesRules: IpcHandlers['settings.setYesRules'] = yesRulesSettings
+    ? async (rules) => yesRulesSettings.set(rules)
+    : notYet('settings.setYesRules');
   const onboardingSettings = ctx.onboarding;
   const getOnboarding: IpcHandlers['settings.getOnboarding'] = onboardingSettings
     ? async () => onboardingSettings.get()
@@ -1380,6 +1390,8 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       'engine.detect': detect,
       'settings.getLocale': getLocale,
       'settings.setLocale': setLocale,
+      'settings.getYesRules': getYesRules,
+      'settings.setYesRules': setYesRules,
       'settings.getOnboarding': getOnboarding,
       'settings.setOnboarding': setOnboarding,
       'thread.list': notYet('thread.list'),
@@ -1455,6 +1467,8 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     'engine.detect': detect,
     'settings.getLocale': getLocale,
     'settings.setLocale': setLocale,
+    'settings.getYesRules': getYesRules,
+    'settings.setYesRules': setYesRules,
     'settings.getOnboarding': getOnboarding,
     'settings.setOnboarding': setOnboarding,
     'thread.list': async () => threads.list(),

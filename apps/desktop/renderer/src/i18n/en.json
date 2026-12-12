@@ -1078,5 +1078,20 @@
   "botTemplateSupport": "Customer support",
   "botTemplateSupportLine": "Sorts tickets and drafts replies.",
   "botTemplateFinance": "Finance and ops",
-  "botTemplateFinanceLine": "Matches payments, lists overdue invoices, watches renewals."
+  "botTemplateFinanceLine": "Matches payments, lists overdue invoices, watches renewals.",
+  "yesRulesTitle": "Which actions need a yes",
+  "yesRulesIntro": "Choose, for each kind of action in your connected apps, whether bots always ask you first, follow each bot's own setting, or go ahead.",
+  "yesRulesLoading": "Loading which actions need a yes…",
+  "yesRulesLoadFailed": "Majarra couldn't read these settings.",
+  "yesRulesSend": "Sending a message or mail",
+  "yesRulesPublish": "Posting in public",
+  "yesRulesDelete": "Deleting or cancelling",
+  "yesRulesWrite": "Changing things in an app",
+  "yesRulesAsk": "Always ask",
+  "yesRulesBotLevel": "Bot's setting decides",
+  "yesRulesNoAsk": "Don't ask",
+  "yesRulesNoAskHint": "Don't ask only applies to bots set to Just do it and chats in Full access. They still ask after reading a web page, a mail or another app's data, and before anything that touches a password, a key or files outside the workspace.",
+  "yesRulesSpendLocked": "Spending money always asks.",
+  "yesRulesPasswordLocked": "Anything with a password always asks.",
+  "yesRulesSaveFailed": "That change wasn't saved. Try again."
 }

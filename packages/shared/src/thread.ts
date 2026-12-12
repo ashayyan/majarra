@@ -26,6 +26,7 @@ import type {
   SecretPutResponse,
 } from './secret.js';
 import type { LocaleResponse, OnboardingState } from './settings.js';
+import type { YesRules } from './yes-rules.js';
 import type {
   MemoryAddResponse,
   MemoryForgetResponse,
@@ -117,6 +118,8 @@ export interface IpcResponses {
   'approval.decide': ApprovalDecideResponse;
   'settings.getLocale': LocaleResponse;
   'settings.setLocale': LocaleResponse;
+  'settings.getYesRules': YesRules;
+  'settings.setYesRules': YesRules;
   'settings.getOnboarding': OnboardingState;
   'settings.setOnboarding': OnboardingState;
   'run.reportPaint': ReportPaintResponse;

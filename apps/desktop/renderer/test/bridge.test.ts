@@ -85,6 +85,8 @@ describe('mock bridge', () => {
       'thread.get',
       'thread.send',
       'approval.decide',
+      'settings.getYesRules',
+      'settings.setYesRules',
       'settings.getLocale',
       'settings.setLocale',
       'settings.getOnboarding',

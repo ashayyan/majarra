@@ -102,6 +102,7 @@ import {
 } from './load-failure.js';
 import { openLocaleSettings, type LocaleSettings } from './locale.js';
 import { openOnboardingSettings } from './onboarding.js';
+import { openYesRulesSettings } from './yes-rules.js';
 import { startupStrings } from './startup-strings.js';
 import { createSafeStorageCipher } from './safe-storage-cipher.js';
 import { createStartupLogger, type Logger } from './log.js';
@@ -246,6 +247,8 @@ if (!app.requestSingleInstanceLock()) {
     const root = rendererDir();
     // P5-F2: the first-run welcome's state, next to the language in settings.json.
     const onboarding = openOnboardingSettings(app.getPath('userData'));
+    // P12-L1: which actions need a yes; spend and passwords always ask.
+    const yesRules = openYesRulesSettings(app.getPath('userData'));
     // D21: first run follows the Windows display language; the in-app switch is saved. Native
     // dialogs and the load error page use it too (P1.5-F3 follow-up).
     const locale = openLocaleSettings(app.getPath('userData'), () => app.getPreferredSystemLanguages());
@@ -469,6 +472,8 @@ if (!app.requestSingleInstanceLock()) {
       audit,
       // P11-B3: a connected app's own read-only or destructive hints, believed only where trusted.
       connectorHints: (tool) => delegateTools.hints(tool) ?? pcTools.hints(tool) ?? browserTools.hints(tool) ?? connectorTools.hints(tool),
+      // P12-L1: which actions need a yes, read at every review so a change applies at once.
+      yesRules: () => yesRules.get(),
     });
     orchestratorRef = orchestrator;
     teamOrchestrator = orchestrator;
@@ -676,6 +681,7 @@ if (!app.requestSingleInstanceLock()) {
           detectEngine: () => detectInstalledClaude(),
           locale,
           onboarding,
+          yesRules,
           // P1.5-Q1: a seeded slow paint path for the CI speed budget; E2E builds only.
           beforePaintReport: __MAJARRA_E2E__ ? createE2ePaintDelay(process.env, log) : undefined,
           // P0-B5: API keys under safeStorage; no channel reads a value back.
