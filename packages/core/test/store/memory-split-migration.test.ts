@@ -61,7 +61,7 @@ describe('migration: memory split (P8-B1)', () => {
     expect(columns(db, 'memory')).not.toContain('pinned');
     expect(columns(db, 'learn_proposal')).not.toContain('action');
     expect(db.prepare("SELECT name FROM sqlite_master WHERE name LIKE 'message_fts%'").all()).toEqual([]);
-    expect(runMigrations(db)).toEqual([44]);
+    expect(runMigrations(db, upTo(44))).toEqual([44]);
     db.close();
   });
 });
