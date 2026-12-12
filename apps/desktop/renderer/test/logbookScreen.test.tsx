@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
@@ -11,7 +11,16 @@ import { sampleAudit } from '../src/logbook/sampleLog';
 import { createMockBridge, SAMPLE_BOTS, SAMPLE_THREADS, type MockBridge } from '../src/mockBridge';
 
 // P4-F1: the logbook screen against the mock bridge, in both languages.
-const NOW = new Date();
+// The clock stands at noon today: before 08:50 the sample moves today's lines, and the
+// expected times would then fail every night after midnight. Only Date is faked; timers run.
+const real = new Date();
+const NOW = new Date(real.getFullYear(), real.getMonth(), real.getDate(), 12, 0, 0);
+beforeAll(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: NOW, shouldAdvanceTime: true });
+});
+afterAll(() => {
+  vi.useRealTimers();
+});
 const OPERATOR = SAMPLE_BOTS[2];
 const RESEARCHER = SAMPLE_BOTS[1];
 

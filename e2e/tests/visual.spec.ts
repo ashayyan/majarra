@@ -35,6 +35,10 @@ async function settle(theme: (typeof THEMES)[number], width: number): Promise<vo
   // P2-F1: the galaxy's orbits step on a timer; reduced motion holds the sky at its first frame,
   // so the baseline does not depend on when the shot was taken.
   await page.emulateMedia({ reducedMotion: 'reduce' });
+  // The home screen greets by the hour (morning before noon, evening after), so the clock is
+  // held at a fixed afternoon; otherwise a run after midnight shows another greeting than the
+  // baseline. Timers keep running, only Date is fixed.
+  await page.clock.setFixedTime(new Date(2026, 0, 15, 15, 0, 0));
   await page.evaluate(([key, value]) => window.localStorage.setItem(key, value), [THEME_KEY, theme] as const);
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');

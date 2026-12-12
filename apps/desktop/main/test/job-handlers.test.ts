@@ -215,6 +215,7 @@ describe('job.* (P11-F1)', () => {
       answer: null,
       items: [{ position: 0, title: 't', evidence: { kind: 'check', name: 'tests' }, status: 'open', attempts: 1, lastFailure: 'x'.repeat(900), proof: null, needs: [], pays: false }],
       spentUsd: 0,
+      spentEstimated: true,
       usage: { inputTokens: 900, outputTokens: 120, workMs: 4000, runs: 1 },
       createdAt: 'a',
       updatedAt: 'b',
@@ -222,6 +223,8 @@ describe('job.* (P11-F1)', () => {
     expect(toJobView(job)?.items[0]?.lastFailure).toHaveLength(500);
     // P11-F4: the usage goes to the view as it is.
     expect(toJobView(job)?.usage).toEqual({ inputTokens: 900, outputTokens: 120, workMs: 4000, runs: 1 });
+    // P11-F4: so does whether part of the spend is an estimate.
+    expect(toJobView(job)?.spentEstimated).toBe(true);
     expect(toJobView({ ...job, goal: '' })).toBeNull();
   });
 });

@@ -53,10 +53,19 @@ export const RUN_COST_SQL = `SELECT CASE source WHEN 'otel' THEN 'otel' ELSE 're
  * cost; 0 with neither. Shared by the per-bot budget and the spending caps (P2-B7).
  */
 export function runCostFrom(statement: StatementSync, runId: string): number {
+  return runCostDetail(statement, runId).cost;
+}
+
+/**
+ * runCostFrom with where the cost came from: `estimated` when it is the OTel figure because the
+ * run has no priced result (yet), so a screen can mark it as approximate (P3-B11).
+ */
+export function runCostDetail(statement: StatementSync, runId: string): { cost: number; estimated: boolean } {
   const rows = statement.all(runId) as { kind: 'result' | 'otel'; priced: number; cost: number }[];
   const result = rows.find((r) => r.kind === 'result' && r.priced > 0);
   const otel = rows.find((r) => r.kind === 'otel' && r.priced > 0);
-  return exact((result ?? otel)?.cost ?? 0);
+  if (result) return { cost: exact(result.cost), estimated: false };
+  return { cost: exact(otel?.cost ?? 0), estimated: otel !== undefined && otel.cost > 0 };
 }
 
 export class BotBudget implements BotBudgetSource {

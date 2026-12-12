@@ -478,6 +478,8 @@ export interface JobView {
   block: JobBlock | null;
   items: JobItemView[];
   spentUsd: number;
+  /** P11-F4: part of spentUsd is an estimate. */
+  spentEstimated: boolean;
   /** P11-F4: tokens and working time across the job's runs. */
   usage: JobUsageView;
   createdAt: string;

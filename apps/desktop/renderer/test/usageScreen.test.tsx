@@ -9,6 +9,8 @@ import { I18nProvider, type Locale } from '../src/i18n';
 import { createMockBridge, SAMPLE_THREADS, type MockBridge } from '../src/mockBridge';
 import { fetchRecentRuns, readUsageDay, readUsageRun, type UsageRun } from '../src/usage/api';
 import { sampleUsage } from '../src/usage/sampleUsage';
+import { runSpeed } from '../src/usage/format';
+import { formatRate } from '../src/chat/speed';
 import { UsageScreen } from '../src/usage/UsageScreen';
 
 // P1-F3: the usage screen. A fixed "now" keeps the sample ledger the same on every run.
@@ -149,6 +151,39 @@ describe('UsageScreen', () => {
     expect(wed).toHaveAttribute('aria-pressed', 'true');
     const other = screen.getByRole('table', { name: 'Runs on Wed 9 Dec' });
     expect(within(other).getAllByRole('row')).toHaveLength(7);
+  });
+
+  it('gives each finished run its writing speed under its output, and the rest none (P11-F4)', async () => {
+    const all = Object.values(sampleUsage(IDS, NOW).runs).flat();
+    renderScreen(sampleBridge());
+    const runs = await screen.findByRole('table', { name: 'Runs on Fri 11 Dec' });
+    const outputCol = within(runs).getAllByRole('columnheader').findIndex((h) => h.textContent === 'Output');
+    let shown = 0;
+    for (const row of within(runs).getAllByRole('row').slice(1)) {
+      const started = row.querySelector('time')?.getAttribute('dateTime');
+      const run = all.find((r) => r.startedAt === started);
+      if (!run) throw new Error('no run for row');
+      const cell = row.querySelectorAll('th, td')[outputCol] as HTMLElement;
+      const line = cell.querySelector('.usage-run-speed');
+      const speed = runSpeed(run);
+      if (speed === null) expect(line).toBeNull();
+      else {
+        shown += 1;
+        expect(line).toHaveTextContent(`${formatRate(speed)} tok/s`);
+        expect(line).toHaveAttribute('title', 'Output tokens per second over the whole run, tools included');
+      }
+    }
+    expect(shown).toBeGreaterThan(0);
+  });
+
+  it('works out a run speed only for a finished run of a second or more that wrote something', () => {
+    const run = { startedAt: '2026-12-11T10:00:00.000Z', endedAt: '2026-12-11T10:00:04.000Z', status: 'done' as const, outputTokens: 200 };
+    expect(runSpeed(run)).toBe(50);
+    expect(runSpeed({ ...run, endedAt: null })).toBeNull();
+    expect(runSpeed({ ...run, status: 'cancelled' })).toBeNull();
+    expect(runSpeed({ ...run, outputTokens: 0 })).toBeNull();
+    expect(runSpeed({ ...run, endedAt: '2026-12-11T10:00:00.900Z' })).toBeNull();
+    expect(runSpeed({ ...run, endedAt: 'not a time' })).toBeNull();
   });
 
   it('explains all four checks in a legend', async () => {
@@ -308,6 +343,7 @@ describe('opening the usage screen', () => {
         block: { kind: 'decision', question: 'Blue or green?' },
         items: [],
         spentUsd: 0,
+        spentEstimated: false,
         usage: { inputTokens: 0, outputTokens: 0, workMs: 0, runs: 0 },
         createdAt: '2026-12-11T08:00:00.000Z',
         updatedAt: new Date().toISOString(),

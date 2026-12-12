@@ -179,3 +179,13 @@ export function chartTakeaway(days: readonly UsageDayView[], metric: UsageMetric
 export function runsOnDay(runs: readonly UsageRunView[], day: string): UsageRunView[] {
   return runs.filter((r) => localDay(r.startedAt) === day).sort((a, b) => b.startedAt.localeCompare(a.startedAt));
 }
+
+/**
+ * P11-F4: a finished run's output tokens per second over its whole time, tools included; null
+ * while it runs, when it did not finish, wrote nothing or took under a second.
+ */
+export function runSpeed(run: Pick<UsageRunView, 'startedAt' | 'endedAt' | 'status' | 'outputTokens'>): number | null {
+  if (run.status !== 'done' || run.endedAt === null || run.outputTokens <= 0) return null;
+  const ms = Date.parse(run.endedAt) - Date.parse(run.startedAt);
+  return Number.isFinite(ms) && ms >= 1000 ? run.outputTokens / (ms / 1000) : null;
+}
