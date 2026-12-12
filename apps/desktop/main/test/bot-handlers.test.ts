@@ -205,3 +205,43 @@ describe('bot.draft (P12-B10)', () => {
     expect(await dispatch('bot.draft', { description: 'x'.repeat(2001) })).toMatchObject({ ok: false, error: { code: 'INVALID_PAYLOAD' } });
   });
 });
+
+describe('bot packs (P12-B13)', () => {
+  const dispatchFor = (extra: { known?: string[] } = {}) =>
+    createIpcDispatcher(createDefaultHandlers({ appVersion: '0.0.0', threads, bots, ...(extra.known && { knownSecrets: () => extra.known as string[] }) }));
+
+  it('exports chosen bots, and importing the pack makes them again at Ask every time', async () => {
+    const dispatch = dispatchFor();
+    const made = bots.create({ name: 'Writer', avatar: 'rose', rolePrompt: 'Write.', description: 'I write.', approvalLevel: 'just_do_it', budgetDaily: 9 });
+    const exported = await dispatch('bot.packExport', { botIds: [made.id], title: 'Mine' });
+    expect(exported.ok).toBe(true);
+    const text = (exported as { ok: true; data: { text: string } }).data.text;
+
+    const preview = await dispatch('bot.packPreview', { text });
+    expect(preview).toMatchObject({ ok: true, data: { title: 'Mine', tier: 'community', room: MAX_BOTS - 1, apps: [] } });
+    expect(bots.list()).toHaveLength(1);
+
+    const imported = await dispatch('bot.packImport', { text });
+    expect(imported).toMatchObject({ ok: true, data: { bots: [{ name: 'Writer 2', approvalLevel: 'ask_always', budgetDaily: null, description: 'I write.' }] } });
+    expect(bots.list().map((b) => b.name)).toEqual(['Writer', 'Writer 2']);
+  });
+
+  it('a secret in a bot or in a pack is refused, and a pack that does not fit creates nothing', async () => {
+    const dispatch = dispatchFor({ known: ['my-vault-value-1'] });
+    const leaky = bots.create({ name: 'Leaky', avatar: 'sky', rolePrompt: 'The password is my-vault-value-1' });
+    await expect(dispatch('bot.packExport', { botIds: [leaky.id], title: 'x' })).resolves.toMatchObject({ ok: false, error: { code: 'BOT_PACK_SECRET' } });
+    await expect(dispatch('bot.packExport', { botIds: [UNKNOWN], title: 'x' })).resolves.toMatchObject({ ok: false, error: { code: 'NOT_FOUND' } });
+    await expect(dispatch('bot.packPreview', { text: '{"nope":1}' })).resolves.toMatchObject({ ok: false, error: { code: 'BOT_PACK_INVALID' } });
+
+    const one = { name: 'A', avatar: 'sky', description: '', rolePrompt: '', tone: null, engine: 'claude', model: null, apps: [], approvalLevel: 'ask_risky' };
+    const pack = (n: number) => JSON.stringify({ format: 'majarra.bot-pack', version: 1, title: 'Big', bots: Array(n).fill(one) });
+    await expect(dispatch('bot.packImport', { text: JSON.stringify({ ...JSON.parse(pack(1)), title: 'sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789' }) })).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'BOT_PACK_SECRET' },
+    });
+    await expect(dispatch('bot.packImport', { text: pack(MAX_BOTS) })).resolves.toMatchObject({ ok: false, error: { code: 'BOT_LIMIT' } });
+    expect(bots.list()).toHaveLength(1);
+    await expect(dispatch('bot.packImport', { text: pack(MAX_BOTS - 1) })).resolves.toMatchObject({ ok: true });
+    expect(bots.list().map((b) => b.name)).toEqual(['Leaky', 'A', 'A 2', 'A 3', 'A 4', 'A 5', 'A 6', 'A 7']);
+  });
+});

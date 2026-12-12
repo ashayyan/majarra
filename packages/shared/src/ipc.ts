@@ -3,6 +3,7 @@ import { MAX_CLIPBOARD_TEXT, type IpcChannelName } from './channels.js';
 import { auditRequestSchemas } from './audit.js';
 import { memoryRequestSchemas } from './memory.js';
 import { botRequestSchemas, CHAT_MODES, isBotModelId } from './bot.js';
+import { botPackRequestSchemas } from './bot-pack.js';
 import { roomRequestSchemas } from './room.js';
 import { routineRequestSchemas } from './routine.js';
 import { jobRequestSchemas } from './job.js';
@@ -99,6 +100,8 @@ export const ipcRequestSchemas = {
   ...memoryRequestSchemas,
   // Bots (P2-B1): list, get, create, update and delete (archive when the bot has history).
   ...botRequestSchemas,
+  // Bot packs (P12-B13): export chosen bots, read a pack before importing, import at Ask every time.
+  ...botPackRequestSchemas,
   // Rooms (P2-B2): list, get, create, update (name, members, lead) and delete.
   ...roomRequestSchemas,
   // Audit log (P4-B3): read-only pages, newest first. Nothing over IPC writes or deletes an entry.

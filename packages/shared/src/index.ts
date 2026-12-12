@@ -217,6 +217,26 @@ export {
   type BotPatch,
   type BotTone,
 } from './bot.js';
+export {
+  BOT_PACK_APPS_MAX,
+  BOT_PACK_FORMAT,
+  BOT_PACK_TEXT_MAX,
+  BOT_PACK_TIERS,
+  BOT_PACK_TITLE_MAX,
+  BOT_PACK_VERSION,
+  botPackBotSchema,
+  botPackPreviewSchema,
+  botPackRequestSchemas,
+  botPackResponseSchemas,
+  botPackSchema,
+  type BotPack,
+  type BotPackBot,
+  type BotPackChannel,
+  type BotPackExportResponse,
+  type BotPackImportResponse,
+  type BotPackPreview,
+  type BotPackTier,
+} from './bot-pack.js';
 
 export {
   THREAD_PAGE_MAX,

@@ -118,6 +118,8 @@ export class CapReachedError extends Error {
 const BOT_RULE_MESSAGES: Record<BotErrorCode, string> = {
   BOT_LIMIT: `A team has at most ${MAX_BOTS} bots`,
   BOT_NAME_TAKEN: 'Another bot already has that name',
+  BOT_PACK_INVALID: 'Not a bot pack Majarra can read',
+  BOT_PACK_SECRET: 'The pack holds something shaped like a secret',
 };
 
 /** Thrown by room.* and thread.send for a broken room rule (P2-B2). */

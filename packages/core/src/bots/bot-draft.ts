@@ -66,14 +66,16 @@ function cleanName(raw: string): string {
   return raw.replace(UNSAFE, '').replace(/\s+/g, ' ').trim().slice(0, BOT_NAME_MAX).trim();
 }
 
-/** A name no live bot has, by adding 2, 3 and so on. */
-function freeName(name: string, taken: readonly string[]): string {
-  const used = new Set(taken.map((n) => n.trim().toLowerCase()));
-  if (!used.has(name.toLowerCase())) return name;
+const nameKey = (name: string): string => name.trim().normalize('NFC').toLowerCase();
+
+/** A name no live bot has, by adding 2, 3 and so on (compared as the bot store does). */
+export function freeName(name: string, taken: readonly string[]): string {
+  const used = new Set(taken.map(nameKey));
+  if (!used.has(nameKey(name))) return name;
   for (let n = 2; n < 100; n += 1) {
     const suffix = ` ${n}`;
     const candidate = `${name.slice(0, BOT_NAME_MAX - suffix.length).trimEnd()}${suffix}`;
-    if (!used.has(candidate.toLowerCase())) return candidate;
+    if (!used.has(nameKey(candidate))) return candidate;
   }
   return name;
 }
