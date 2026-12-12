@@ -9,6 +9,8 @@ import { z } from 'zod';
 export const MAX_BOTS = 8;
 export const BOT_NAME_MAX = 40;
 export const BOT_ROLE_PROMPT_MAX = 4000;
+/** P12-B12: a bot's short description of itself, shown on its card and used to say who it is. */
+export const BOT_ABOUT_MAX = 300;
 /** Highest daily budget a bot may have, in US dollars. */
 export const BOT_BUDGET_MAX_USD = 1000;
 const BOT_MODEL_MAX = 100;
@@ -65,6 +67,7 @@ export const botNameSchema = z
 const fields = {
   avatar: z.enum(BOT_AVATARS),
   rolePrompt: z.string().max(BOT_ROLE_PROMPT_MAX),
+  description: z.string().trim().max(BOT_ABOUT_MAX),
   model: z.string().max(BOT_MODEL_MAX).regex(MODEL_ID).nullable(),
   approvalLevel: z.enum(APPROVAL_LEVELS),
   budgetDaily: z.number().finite().min(0).max(BOT_BUDGET_MAX_USD).nullable(),
@@ -76,6 +79,7 @@ export const botCreateSchema = z.strictObject({
   name: botNameSchema,
   avatar: fields.avatar,
   rolePrompt: fields.rolePrompt.optional(),
+  description: fields.description.optional(),
   engine: z.enum(AVAILABLE_BOT_ENGINES).optional(),
   model: fields.model.optional(),
   approvalLevel: fields.approvalLevel.optional(),
@@ -87,6 +91,7 @@ const patchFields = {
   name: botNameSchema.optional(),
   avatar: fields.avatar.optional(),
   rolePrompt: fields.rolePrompt.optional(),
+  description: fields.description.optional(),
   engine: z.enum(AVAILABLE_BOT_ENGINES).optional(),
   model: fields.model.optional(),
   approvalLevel: fields.approvalLevel.optional(),
@@ -114,6 +119,7 @@ export const botDraftSchema = z.strictObject({
   name: z.string().min(1).max(BOT_NAME_MAX),
   avatar: fields.avatar,
   rolePrompt: fields.rolePrompt,
+  description: z.string().max(BOT_ABOUT_MAX),
   engine: z.enum(AVAILABLE_BOT_ENGINES),
   approvalLevel: fields.approvalLevel,
   budgetDaily: fields.budgetDaily,
@@ -138,6 +144,7 @@ export const botSchema = z.strictObject({
   name: z.string().min(1).max(BOT_NAME_MAX),
   avatar: fields.avatar,
   rolePrompt: fields.rolePrompt,
+  description: z.string().max(BOT_ABOUT_MAX),
   engine: z.enum(BOT_ENGINES),
   model: fields.model,
   approvalLevel: fields.approvalLevel,

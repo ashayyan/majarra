@@ -107,6 +107,7 @@ function sample(): Bot {
     name: 'General',
     avatar: 'sky',
     rolePrompt: '',
+    description: '',
     engine: 'claude',
     model: null,
     approvalLevel: 'ask_risky',
@@ -172,8 +173,8 @@ describe('bot.draft (P12-B10)', () => {
     expect(draft).toMatchObject({ name: 'Invoice watcher', approvalLevel: 'ask_always', budgetDaily: 2, source: 'model' });
     await expect(handlers['bot.list']({})).resolves.toEqual({ bots: [] });
 
-    const { name, avatar, rolePrompt, engine, approvalLevel, budgetDaily, tone } = draft;
-    const created = await handlers['bot.create']({ name, avatar, rolePrompt, engine, approvalLevel, budgetDaily, tone });
+    const { name, avatar, rolePrompt, description, engine, approvalLevel, budgetDaily, tone } = draft;
+    const created = await handlers['bot.create']({ name, avatar, rolePrompt, description, engine, approvalLevel, budgetDaily, tone });
     expect(created).toMatchObject({ name: 'Invoice watcher', approvalLevel: 'ask_always', budgetDaily: 2 });
     await expect(handlers['bot.list']({})).resolves.toEqual({ bots: [created] });
   });

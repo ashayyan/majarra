@@ -397,6 +397,7 @@ function safeBot(b: Bot): Bot[] {
     name: b.name,
     avatar: b.avatar,
     rolePrompt: b.rolePrompt,
+    description: b.description,
     engine: b.engine,
     model: b.model,
     approvalLevel: b.approvalLevel,

@@ -151,6 +151,7 @@ const FIELD: Readonly<Record<string, MessageKey>> = {
   name: 'logFieldName',
   avatar: 'logFieldAvatar',
   rolePrompt: 'logFieldRole',
+  description: 'logFieldAbout',
   model: 'logFieldModel',
   approvalLevel: 'logFieldApproval',
   budgetDaily: 'logFieldBudget',

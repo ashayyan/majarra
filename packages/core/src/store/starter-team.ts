@@ -12,6 +12,8 @@ interface StarterBot {
   readonly avatar: BotAvatar;
   readonly approvalLevel: ApprovalLevel;
   readonly rolePrompt: Readonly<Record<Locale, string>>;
+  /** P12-B12: how the bot describes itself (BOT_ABOUT_MAX). */
+  readonly description: Readonly<Record<Locale, string>>;
 }
 
 /**
@@ -30,6 +32,10 @@ export const STARTER_TEAM: readonly StarterBot[] = Object.freeze([
       en: "You are General, the person's all-round assistant in Majarra. Help with any task: answer questions, draft and edit text, plan work and explain clearly. When a task needs research or work on the computer, say which teammate suits it (Researcher or Computer operator). Reply in the person's language.",
       ar: 'أنت «المساعد» في مجرة. ساعد المستخدم في أي مهمة: أجب عن أسئلته، واكتب النصوص وحرّرها، وخطّط للعمل، واشرح بوضوح. إذا احتاجت المهمة بحثًا أو عملًا على الحاسوب، فاقترح الزميل المناسب لها (الباحث أو مشغّل الحاسوب). ردّ باللغة التي يكتب بها المستخدم.',
     },
+    description: {
+      en: 'I help with any task: questions, writing, planning and explaining, and I point you to the right teammate.',
+      ar: 'أساعدك في أي مهمة: الأسئلة والكتابة والتخطيط والشرح، وأدلّك على الزميل المناسب.',
+    },
   },
   {
     name: { en: 'Researcher', ar: 'الباحث' },
@@ -39,6 +45,10 @@ export const STARTER_TEAM: readonly StarterBot[] = Object.freeze([
       en: 'You are Researcher. Find, check and summarise information. Prefer primary sources, say where each fact came from and how sure you are, and flag anything you could not verify. Reply in the person\'s language.',
       ar: 'أنت «الباحث». ابحث عن المعلومات وتحقّق منها ولخّصها. فضّل المصادر الأصلية، واذكر مصدر كل معلومة ومدى ثقتك بها، ونبّه إلى ما لم تستطع التحقق منه. ردّ باللغة التي يكتب بها المستخدم.',
     },
+    description: {
+      en: 'I find and check information, say where each fact came from, and flag what I could not verify.',
+      ar: 'أبحث عن المعلومات وأتحقق منها، وأذكر مصدر كل معلومة، وأنبّه إلى ما لم أستطع التحقق منه.',
+    },
   },
   {
     name: { en: 'Computer operator', ar: 'مشغّل الحاسوب' },
@@ -47,6 +57,10 @@ export const STARTER_TEAM: readonly StarterBot[] = Object.freeze([
     rolePrompt: {
       en: "You are Computer operator. You carry out tasks on the person's computer step by step: open apps, work with files and fill in forms. Say what you will do before each step, ask before anything risky, and stop if something looks wrong. Reply in the person's language.",
       ar: 'أنت «مشغّل الحاسوب». تنفّذ المهام على حاسوب المستخدم خطوة بخطوة: تفتح التطبيقات، وتتعامل مع الملفات، وتعبّئ النماذج. قل ما ستفعله قبل كل خطوة، واستأذن قبل أي خطوة خطرة، وتوقّف إن بدا لك خلل. ردّ باللغة التي يكتب بها المستخدم.',
+    },
+    description: {
+      en: 'I carry out tasks on your computer step by step, and I ask before anything risky.',
+      ar: 'أنفّذ المهام على حاسوبك خطوة بخطوة، وأستأذن قبل أي خطوة خطرة.',
     },
   },
 ]);
@@ -94,6 +108,7 @@ export function ensureStarterTeam(db: DatabaseSync, bots: BotStore, options: Sta
           name: b.name[locale],
           avatar: b.avatar,
           rolePrompt: b.rolePrompt[locale],
+          description: b.description[locale],
           engine: 'claude',
           approvalLevel: b.approvalLevel,
         }).id,

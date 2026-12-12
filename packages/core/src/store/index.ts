@@ -13,6 +13,7 @@ export { ThreadNotFoundError, ThreadStore, type ThreadPage, type ThreadStoreOpti
 export {
   BotStore,
   BotStoreError,
+  botInstructions,
   botNameKey,
   type BotStoreErrorCode,
   type BotStoreOptions,

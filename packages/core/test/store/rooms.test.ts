@@ -152,3 +152,17 @@ describe('RoomStore (P2-B2)', () => {
     fresh.close();
   });
 });
+
+describe('room members describe themselves (P12-B12)', () => {
+  it("a member's description joins its role in the room instructions", () => {
+    const db2 = openDatabase(':memory:');
+    runMigrations(db2);
+    const store = new BotStore(db2);
+    const roomStore = new RoomStore(db2);
+    const member = store.create({ name: 'Planner', avatar: 'sky', description: 'I plan trips.' });
+    const room = roomStore.create({ name: 'Trip', memberIds: [member.id] });
+    const thread = new ThreadStore(db2).create({ title: 't', roomId: room.id });
+    expect(roomStore.routing(thread.id)?.members[0]?.instructions).toContain('"I plan trips."');
+    db2.close();
+  });
+});

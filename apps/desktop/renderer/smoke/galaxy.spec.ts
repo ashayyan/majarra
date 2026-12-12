@@ -18,6 +18,7 @@ async function stubPreload(page: Page): Promise<void> {
       const bots = seed.map((b) => ({
         ...b,
         rolePrompt: '',
+        description: '',
         engine: 'claude',
         model: null,
         approvalLevel: 'ask_risky',

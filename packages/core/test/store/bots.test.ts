@@ -1,8 +1,8 @@
 /** P2-B1: bot CRUD in the local database. */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { DatabaseSync } from 'node:sqlite';
-import { MAX_BOTS } from '@majarra/shared';
-import { BotStore, BotStoreError, ThreadStore, openDatabase, runMigrations } from '../../src/store/index.js';
+import { BOT_ABOUT_MAX, MAX_BOTS } from '@majarra/shared';
+import { BotStore, BotStoreError, ThreadStore, botInstructions, openDatabase, runMigrations } from '../../src/store/index.js';
 
 let db: DatabaseSync;
 let bots: BotStore;
@@ -38,6 +38,7 @@ describe('BotStore.create', () => {
       name: 'الباحث',
       avatar: 'oasis',
       rolePrompt: '',
+      description: '',
       engine: 'claude',
       model: null,
       approvalLevel: 'ask_risky',
@@ -236,5 +237,37 @@ describe('ThreadStore with bots', () => {
     bots.delete(bot.id);
     expect(() => threads.create({ title: 't', botId: bot.id })).toThrow(BotStoreError);
     expect(threads.list().map((t) => t.title)).toEqual(['keep']);
+  });
+});
+
+describe('a bot describes itself (P12-B12)', () => {
+  it('stores a description apart from the role prompt, trimmed, and changes it alone', () => {
+    const bot = bots.create({ name: 'Researcher', avatar: 'sky', rolePrompt: 'Cite sources.', description: '  I look things up.  ' });
+    expect(bot).toMatchObject({ rolePrompt: 'Cite sources.', description: 'I look things up.' });
+    expect(bots.get(bot.id)?.description).toBe('I look things up.');
+    const updated = bots.update(bot.id, { description: 'I research and cite.' });
+    expect(updated).toMatchObject({ rolePrompt: 'Cite sources.', description: 'I research and cite.' });
+    expect(bots.list()[0]?.description).toBe('I research and cite.');
+    expect(codeOf(() => bots.update(bot.id, { description: 'x'.repeat(BOT_ABOUT_MAX + 1) }))).toBe('BOT_INVALID');
+  });
+
+  it('answers "who are you" from it: the description joins the role in the instructions', () => {
+    const bot = bots.create({ name: 'R', avatar: 'sky', rolePrompt: 'Cite sources.', description: 'I look things up.' });
+    const thread = new ThreadStore(db).create({ title: 't', botId: bot.id });
+    const instructions = bots.threadConfig(thread.id)?.instructions ?? '';
+    expect(instructions.startsWith('Cite sources.\n\n')).toBe(true);
+    expect(instructions).toContain('"I look things up."');
+    expect(instructions).toContain('When someone asks who you are or what you do, answer from this description');
+  });
+
+  it('a description alone still gives instructions; neither gives none', () => {
+    expect(botInstructions('', 'I plan trips.')).toMatch(/^About you, .*"I plan trips\."/);
+    expect(botInstructions('Be brief.', '   ')).toBe('Be brief.');
+    expect(botInstructions('', '')).toBeUndefined();
+  });
+
+  it('existing bots get an empty description from the migration', () => {
+    const cols = db.prepare('PRAGMA table_info(bot)').all() as { name: string; dflt_value: string | null }[];
+    expect(cols.find((c) => c.name === 'description')?.dflt_value).toBe("''");
   });
 });

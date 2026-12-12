@@ -86,7 +86,7 @@ describe('job helpers (P11-B11)', () => {
 
   it('adds the migration that ties a helper to the run that asked, and takes it back', () => {
     const latest = MIGRATIONS.at(-1);
-    expect(latest?.version).toBe(27);
+    expect(latest?.version).toBe(28);
     const cols = (db.prepare('PRAGMA table_info(delegate_task)').all() as { name: string }[]).map((c) => c.name);
     expect(cols).toContain('parent_run_id');
     migrateDown(db, 25);

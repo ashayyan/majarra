@@ -739,6 +739,8 @@ export interface RoomSummary {
 export const MAX_BOTS = 8;
 export const BOT_NAME_MAX = 40;
 export const BOT_ROLE_PROMPT_MAX = 4000;
+/** P12-B12: a bot's short description of itself (BOT_ABOUT_MAX in shared). */
+export const BOT_ABOUT_MAX = 300;
 export const BOT_AVATARS = Object.freeze(['sky', 'oasis', 'rose', 'gold', 'ember'] as const);
 export const APPROVAL_LEVELS = Object.freeze(['ask_always', 'ask_risky', 'just_do_it'] as const);
 export const BOT_TONES = Object.freeze(['fusha', 'khaleeji', 'brief'] as const);
@@ -755,6 +757,8 @@ export type BotEngineChoice = (typeof BOT_ENGINE_CHOICES)[number];
 /** The optional fields of bot.create and bot.update. */
 export interface BotFields {
   rolePrompt?: string;
+  /** P12-B12: how the bot describes itself. */
+  description?: string;
   /** An engine a bot can be set to (AVAILABLE_BOT_ENGINES in shared). */
   engine?: BotEngineChoice;
   model?: string | null;
@@ -769,6 +773,8 @@ export interface BotSummary {
   name: string;
   avatar: BotAvatar;
   rolePrompt: string;
+  /** P12-B12: how the bot describes itself; empty when it has none. */
+  description: string;
   engine: 'claude' | 'codex' | 'copilot';
   model: string | null;
   approvalLevel: ApprovalLevel;
@@ -1043,6 +1049,7 @@ export interface BotSuggestion {
   name: string;
   avatar: BotAvatar;
   rolePrompt: string;
+  description: string;
   engine: BotEngineChoice;
   approvalLevel: ApprovalLevel;
   budgetDaily: number | null;
@@ -1053,29 +1060,31 @@ export interface BotSuggestion {
 /** Check a bot.draft answer. Off-shape: null. */
 export function readBotSuggestion(raw: unknown): BotSuggestion | null {
   if (!isRecord(raw)) return null;
-  const { name, avatar, rolePrompt, engine, approvalLevel, budgetDaily, tone, source } = raw;
-  if (Object.keys(raw).length !== 8) return null;
+  const { name, avatar, rolePrompt, description, engine, approvalLevel, budgetDaily, tone, source } = raw;
+  if (Object.keys(raw).length !== 9) return null;
   if (typeof name !== 'string' || name === '' || name.length > BOT_NAME_MAX) return null;
   if (!oneOf(BOT_AVATARS, avatar) || !oneOf(APPROVAL_LEVELS, approvalLevel)) return null;
   if (typeof rolePrompt !== 'string' || rolePrompt.length > BOT_ROLE_PROMPT_MAX) return null;
+  if (typeof description !== 'string' || description.length > BOT_ABOUT_MAX) return null;
   if (!oneOf(BOT_ENGINE_CHOICES, engine) || (source !== 'model' && source !== 'words')) return null;
   if (!isNullableUsd(budgetDaily) || (tone !== null && !oneOf(BOT_TONES, tone))) return null;
-  return { name, avatar, rolePrompt, engine, approvalLevel, budgetDaily, tone, source };
+  return { name, avatar, rolePrompt, description, engine, approvalLevel, budgetDaily, tone, source };
 }
 
 /** Check one bot from main (bot.get, bot.create, bot.update, an entry of bot.list). Off-shape: null. */
 export function readBot(raw: unknown): BotSummary | null {
   if (!isRecord(raw)) return null;
-  const { id, name, avatar, rolePrompt, engine, model, approvalLevel, budgetDaily, tone, createdAt, updatedAt } = raw;
+  const { id, name, avatar, rolePrompt, description, engine, model, approvalLevel, budgetDaily, tone, createdAt, updatedAt } = raw;
   if (typeof id !== 'string' || id === '') return null;
   if (typeof name !== 'string' || name === '' || name.length > BOT_NAME_MAX) return null;
   if (!oneOf(BOT_AVATARS, avatar) || !oneOf(APPROVAL_LEVELS, approvalLevel)) return null;
   if (typeof rolePrompt !== 'string' || rolePrompt.length > BOT_ROLE_PROMPT_MAX) return null;
+  if (typeof description !== 'string' || description.length > BOT_ABOUT_MAX) return null;
   if (engine !== 'claude' && engine !== 'codex' && engine !== 'copilot') return null;
   if (model !== null && typeof model !== 'string') return null;
   if (!isNullableUsd(budgetDaily) || (tone !== null && !oneOf(BOT_TONES, tone))) return null;
   if (typeof createdAt !== 'string' || typeof updatedAt !== 'string') return null;
-  return { id, name, avatar, rolePrompt, engine, model, approvalLevel, budgetDaily, tone, createdAt, updatedAt };
+  return { id, name, avatar, rolePrompt, description, engine, model, approvalLevel, budgetDaily, tone, createdAt, updatedAt };
 }
 
 export type BotListResult = { ok: true; bots: BotSummary[] } | { ok: false; code: string };

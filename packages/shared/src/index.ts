@@ -195,6 +195,7 @@ export {
   botCreateSchema,
   botDraftSchema,
   BOT_DESCRIPTION_MAX,
+  BOT_ABOUT_MAX,
   botNameSchema,
   botPatchSchema,
   botRequestSchemas,

@@ -4,6 +4,7 @@
  * bot.update patch. Main checks everything again; this only lets the form answer inline.
  */
 import {
+  BOT_ABOUT_MAX,
   BOT_NAME_MAX,
   BOT_ROLE_PROMPT_MAX,
   type ApprovalLevel,
@@ -43,6 +44,8 @@ export interface BotDraft {
   name: string;
   avatar: BotAvatar;
   rolePrompt: string;
+  /** P12-B12: how the bot describes itself. */
+  description: string;
   engine: BotEngineChoice;
   model: ModelChoice;
   /** The id typed under "Other". */
@@ -64,6 +67,7 @@ export function draftFor(bot: BotSummary | null, avatar: BotAvatar = 'sky'): Bot
       name: '',
       avatar,
       rolePrompt: '',
+      description: '',
       engine: 'claude',
       model: 'default',
       modelOther: '',
@@ -80,6 +84,7 @@ export function draftFor(bot: BotSummary | null, avatar: BotAvatar = 'sky'): Bot
     name: bot.name,
     avatar: bot.avatar,
     rolePrompt: bot.rolePrompt,
+    description: bot.description,
     engine,
     model,
     modelOther: model === 'other' ? (bot.model ?? '') : '',
@@ -99,6 +104,7 @@ export function fromSuggestion(s: BotSuggestion): BotDraft {
     name: s.name,
     avatar: s.avatar,
     rolePrompt: s.rolePrompt,
+    description: s.description,
     engine: s.engine,
     model: 'default',
     modelOther: '',
@@ -151,6 +157,7 @@ function fieldsOf(d: BotDraft): Fields {
     name: d.name.trim().slice(0, BOT_NAME_MAX),
     avatar: d.avatar,
     rolePrompt: d.rolePrompt.slice(0, BOT_ROLE_PROMPT_MAX),
+    description: d.description.trim().slice(0, BOT_ABOUT_MAX),
     engine: d.engine,
     model: modelOf(d),
     approvalLevel: d.approvalLevel,
@@ -168,7 +175,7 @@ export function createPayload(d: BotDraft): Fields {
 export function patchFor(bot: BotSummary, d: BotDraft): (BotFields & { name?: string; avatar?: BotAvatar }) | null {
   const next = fieldsOf(d);
   const patch: Record<string, unknown> = {};
-  const keys = ['name', 'avatar', 'rolePrompt', 'engine', 'model', 'approvalLevel', 'budgetDaily', 'tone'] as const;
+  const keys = ['name', 'avatar', 'rolePrompt', 'description', 'engine', 'model', 'approvalLevel', 'budgetDaily', 'tone'] as const;
   for (const key of keys) if (next[key] !== bot[key]) patch[key] = next[key];
   return Object.keys(patch).length > 0 ? (patch as BotFields & { name?: string; avatar?: BotAvatar }) : null;
 }

@@ -68,7 +68,7 @@ describe('usage readers', () => {
     const bots = [
       { id: 'b1', name: 'العام' },
       { id: 'b2', name: 'Researcher' },
-    ].map((b) => ({ ...b, avatar: 'sky', rolePrompt: '', engine: 'claude', model: null, approvalLevel: 'ask_risky', budgetDaily: null, tone: null, createdAt: 'a', updatedAt: 'a' }));
+    ].map((b) => ({ ...b, avatar: 'sky', rolePrompt: '', description: '', engine: 'claude', model: null, approvalLevel: 'ask_risky', budgetDaily: null, tone: null, createdAt: 'a', updatedAt: 'a' }));
     const bridge = {
       channels: [],
       invoke: vi.fn(async (channel: string, payload: { threadId?: string }) => {

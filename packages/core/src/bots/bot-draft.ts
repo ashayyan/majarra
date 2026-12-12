@@ -1,6 +1,7 @@
 import {
   APPROVAL_LEVELS,
   AVAILABLE_BOT_ENGINES,
+  BOT_ABOUT_MAX,
   BOT_AVATARS,
   BOT_BUDGET_MAX_USD,
   BOT_NAME_MAX,
@@ -49,6 +50,7 @@ export function botDraftRequest(description: string): { prompt: string; instruct
       'Answer with one JSON object and nothing else, with these keys:',
       `"name": a short name, at most ${BOT_NAME_MAX} characters, in the language of the description;`,
       '"role": the bot\'s instructions in the second person, what it does and how, at most 1500 characters;',
+      `"about": one sentence on what the bot does, in the first person, at most ${BOT_ABOUT_MAX} characters;`,
       `"engine": one of ${AVAILABLE_BOT_ENGINES.map((e) => `"${e}"`).join(', ')} ("claude" unless the description names another);`,
       '"approval": "ask_always" when its work touches money, people or anything hard to undo, otherwise "ask_risky";',
       `"budget": a daily budget in US dollars from 0 to ${BOT_BUDGET_MAX_USD}, or null when the description names none;`,
@@ -82,6 +84,13 @@ function avatarFor(name: string): (typeof BOT_AVATARS)[number] {
   return BOT_AVATARS[hash % BOT_AVATARS.length] ?? 'sky';
 }
 
+/** The first sentence of the words, on one line: a description to start from. */
+function firstSentence(words: string): string {
+  const line = words.replace(UNSAFE, ' ').replace(/\s+/g, ' ').trim();
+  const end = line.search(/[.!?؟。](\s|$)/u);
+  return (end < 0 ? line : line.slice(0, end + 1)).slice(0, BOT_ABOUT_MAX).trim();
+}
+
 function nameFromWords(description: string): string {
   const words = description
     .replace(UNSAFE, '')
@@ -93,7 +102,15 @@ function nameFromWords(description: string): string {
 }
 
 function finish(
-  fields: { name: string; rolePrompt: string; engine: string; approvalLevel: ApprovalLevel; budgetDaily: number | null; tone: BotDraft['tone'] },
+  fields: {
+    name: string;
+    rolePrompt: string;
+    description: string;
+    engine: string;
+    approvalLevel: ApprovalLevel;
+    budgetDaily: number | null;
+    tone: BotDraft['tone'];
+  },
   source: BotDraft['source'],
   context: BotDraftContext,
 ): BotDraft {
@@ -105,6 +122,7 @@ function finish(
     name,
     avatar: avatarFor(name),
     rolePrompt: fields.rolePrompt.slice(0, BOT_ROLE_PROMPT_MAX),
+    description: fields.description.slice(0, BOT_ABOUT_MAX).trim(),
     engine,
     approvalLevel: capLevel(fields.approvalLevel, context.defaultLevel ?? 'ask_risky'),
     budgetDaily: fields.budgetDaily,
@@ -117,7 +135,7 @@ function finish(
 export function botDraftFromWords(description: string, context: BotDraftContext = {}): BotDraft {
   const words = description.trim();
   return finish(
-    { name: nameFromWords(words), rolePrompt: words, engine: 'claude', approvalLevel: 'ask_risky', budgetDaily: null, tone: null },
+    { name: nameFromWords(words), rolePrompt: words, description: firstSentence(words), engine: 'claude', approvalLevel: 'ask_risky', budgetDaily: null, tone: null },
     'words',
     context,
   );
@@ -139,13 +157,14 @@ export function parseBotDraft(output: string, context: BotDraftContext = {}): Bo
   const name = typeof v['name'] === 'string' ? cleanName(v['name']) : '';
   const role = typeof v['role'] === 'string' ? v['role'].replace(UNSAFE, (c) => (c === '\n' || c === '\t' ? c : '')).trim() : '';
   if (name === '' || role === '') return null;
+  const about = typeof v['about'] === 'string' ? v['about'].replace(UNSAFE, ' ').replace(/\s+/g, ' ').trim() : '';
   const approval = APPROVAL_LEVELS.find((l) => l === v['approval']) ?? 'ask_risky';
   const budget = v['budget'];
   const budgetDaily =
     typeof budget === 'number' && Number.isFinite(budget) && budget >= 0 ? Math.min(Math.round(budget * 100) / 100, BOT_BUDGET_MAX_USD) : null;
   const tone = BOT_TONES.find((t) => t === v['tone']) ?? null;
   const engine = typeof v['engine'] === 'string' ? v['engine'] : 'claude';
-  return finish({ name, rolePrompt: role, engine, approvalLevel: approval, budgetDaily, tone }, 'model', context);
+  return finish({ name, rolePrompt: role, description: about, engine, approvalLevel: approval, budgetDaily, tone }, 'model', context);
 }
 
 /**
