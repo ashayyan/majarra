@@ -15,7 +15,7 @@ import {
 import type { AuditLog } from '../audit/audit-log.js';
 import { patternRedactor, type Redactor } from '../secrets/redact.js';
 import type { McpToolHints } from '../mcp/client/mcp-client.js';
-import { actionClassFor, decideApproval, isUntrustedSource, type ApprovalCall, type ApprovalVerdict } from './approval-policy.js';
+import { actionClassFor, decideApproval, isUntrustedSource, personOnlyTool, type ApprovalCall, type ApprovalVerdict } from './approval-policy.js';
 import { callFingerprint, EarlierYes, EARLIER_YES_MS } from './earlier-yes.js';
 import { AUTO_REVIEW_TIMEOUT_MS, runAutoReview, type AutoReviewModel } from './auto-review.js';
 import { allowScopeFor, ANY, askRuleMatches, sameScope, type AllowRuleStore } from './always-allow.js';
@@ -425,6 +425,11 @@ export class PolicyEngine {
       this.#countRead(state, runId, request.toolCallId);
     }
     const reads = this.#jobReads.get(job) ?? 0;
+    // P12-C3: a step only the person can say yes to asks, with nothing offered or remembered.
+    if (personOnlyTool(call.tool)) {
+      const held = this.requestApproval(runId, request);
+      return { approvalId: held, verdict: { ...verdict, action: 'ask' } };
+    }
     // P12-L4: an Ask first rule wins over every way a step could run unasked, and offers nothing.
     if (this.#askFirst(state.policy.botId ?? null, call)) {
       const held = this.requestApproval(runId, request);

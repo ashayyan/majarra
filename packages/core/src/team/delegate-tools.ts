@@ -15,6 +15,8 @@ import {
 import {
   HANDOFF_CONTEXT_MAX,
   HANDOFF_DONE_MAX,
+  HANDOFF_FILE_PATH_MAX,
+  HANDOFF_FILES_MAX,
   HANDOFF_GOAL_MAX,
   HANDOFF_NAME_MAX,
   HANDOFF_TITLE_MAX,
@@ -34,6 +36,15 @@ import {
 export const TEAM_TOOL_PREFIX = 'team__';
 const DELEGATE = 'delegate';
 const HANDOFF = 'handoff';
+const PASS_BROWSER = 'pass_browser';
+
+/** P12-C3: the one team tool that always waits for the person's yes, at every level and under every rule. */
+export const PASS_BROWSER_TOOL = `mcp__majarra__${TEAM_TOOL_PREFIX}${PASS_BROWSER}`;
+
+/** The screen's line (P12-C2), as the team tools use it. */
+export interface ScreenPass {
+  pass(from: string, to: string): boolean;
+}
 
 const DESCRIPTION =
   `Hand separate parts of your work to helpers that work at the same time (${String(DELEGATE_PARALLEL)} at once, up to ${String(DELEGATE_TASKS_MAX)} parts). ` +
@@ -67,7 +78,22 @@ const INPUT_SCHEMA: Readonly<Record<string, unknown>> = {
 const handoffDescription = (names: readonly string[]): string =>
   'Hand a whole task to another bot (P12-H1). It works in a new chat of its own, with its own role and tools, and never with more access than you or it has. ' +
   'It sees only your brief, so make the goal complete and say when the task is done. You do not wait for its answer: tell the person which chat it is in. ' +
-  `Bots you can hand to: ${names.length > 0 ? names.join(', ') : 'none yet'}.`;
+  `Bots you can hand to: ${names.length > 0 ? names.join(', ') : 'none yet'}. ` +
+  'To hand over files you made, list them in files by their path from your workspace folder; the other bot works in the same workspace.';
+
+const PASS_BROWSER_DESCRIPTION =
+  "Pass Majarra's browser, with its page and the sites it is signed in to as they are, to a chat you handed a task to (P12-C3). " +
+  'The person is always asked first. Use it only when that bot needs the page you are on; finish your own step before you pass it. ' +
+  'After it moves, your own browser steps wait their turn like any other chat.';
+
+const PASS_BROWSER_SCHEMA: Readonly<Record<string, unknown>> = {
+  type: 'object',
+  properties: {
+    title: { type: 'string', minLength: 1, maxLength: HANDOFF_TITLE_MAX, description: 'The title you gave that chat when you handed the task on.' },
+  },
+  required: ['title'],
+  additionalProperties: false,
+};
 
 const HANDOFF_SCHEMA: Readonly<Record<string, unknown>> = {
   type: 'object',
@@ -77,6 +103,12 @@ const HANDOFF_SCHEMA: Readonly<Record<string, unknown>> = {
     goal: { type: 'string', minLength: 1, maxLength: HANDOFF_GOAL_MAX },
     doneWhen: { type: 'string', maxLength: HANDOFF_DONE_MAX },
     context: { type: 'string', maxLength: HANDOFF_CONTEXT_MAX, description: 'What it needs to know that is not in the goal.' },
+    files: {
+      type: 'array',
+      maxItems: HANDOFF_FILES_MAX,
+      items: { type: 'string', minLength: 1, maxLength: HANDOFF_FILE_PATH_MAX },
+      description: 'Files in your workspace it should use, by their path from the workspace folder.',
+    },
   },
   required: ['to', 'title', 'goal'],
   additionalProperties: false,
@@ -93,9 +125,23 @@ export class DelegateTools {
 
   readonly #handoff: Handoff | undefined;
 
-  constructor(options: { readonly delegator: Delegator; readonly handoff?: Handoff }) {
+  readonly #screen: ScreenPass | undefined;
+
+  constructor(options: { readonly delegator: Delegator; readonly handoff?: Handoff; readonly screen?: ScreenPass }) {
     this.#delegator = options.delegator;
     this.#handoff = options.handoff;
+    this.#screen = options.screen;
+  }
+
+  /** P12-C3: the browser can be passed from this chat: it has a screen line and has handed a task on. */
+  #passAllowed(context: BridgeCallContext | undefined): boolean {
+    const threadId = context?.threadId;
+    if (threadId === undefined || this.#handoff === undefined || this.#screen === undefined) return false;
+    try {
+      return this.#handoff.hasHandedOn(threadId);
+    } catch {
+      return false;
+    }
   }
 
   #handoffAllowed(context: BridgeCallContext | undefined): boolean {
@@ -131,11 +177,16 @@ export class DelegateTools {
       }
       tools.push({ name: `${TEAM_TOOL_PREFIX}${HANDOFF}`, description: handoffDescription(names), inputSchema: HANDOFF_SCHEMA });
     }
+    if (this.#passAllowed(context)) {
+      tools.push({ name: `${TEAM_TOOL_PREFIX}${PASS_BROWSER}`, description: PASS_BROWSER_DESCRIPTION, inputSchema: PASS_BROWSER_SCHEMA });
+    }
     return Promise.resolve(tools);
   }
 
   owns(name: string): boolean {
-    return name === `${TEAM_TOOL_PREFIX}${DELEGATE}` || (this.#handoff !== undefined && name === `${TEAM_TOOL_PREFIX}${HANDOFF}`);
+    if (name === `${TEAM_TOOL_PREFIX}${DELEGATE}`) return true;
+    if (this.#handoff === undefined) return false;
+    return name === `${TEAM_TOOL_PREFIX}${HANDOFF}` || (this.#screen !== undefined && name === `${TEAM_TOOL_PREFIX}${PASS_BROWSER}`);
   }
 
   /** For PolicyEngine.connectorHints: our own hints, which Majarra itself vouches for. */
@@ -143,6 +194,8 @@ export class DelegateTools {
     if (fullName === `mcp__majarra__${TEAM_TOOL_PREFIX}${DELEGATE}`) return { hints: HINTS, trusted: true };
     // A handoff starts another bot's work (and its spending), so it is not read-only either.
     if (this.#handoff !== undefined && fullName === `mcp__majarra__${TEAM_TOOL_PREFIX}${HANDOFF}`) return { hints: HINTS, trusted: true };
+    // Passing the browser hands over signed-in sites: the policy always asks for it (personOnlyTool).
+    if (this.#handoff !== undefined && this.#screen !== undefined && fullName === PASS_BROWSER_TOOL) return { hints: HINTS, trusted: true };
     return undefined;
   }
 
@@ -151,6 +204,7 @@ export class DelegateTools {
     if (signal?.aborted) return failed('The call was cancelled.');
     const threadId = context?.threadId;
     if (name === `${TEAM_TOOL_PREFIX}${HANDOFF}`) return this.#callHandoff(args, threadId);
+    if (name === `${TEAM_TOOL_PREFIX}${PASS_BROWSER}`) return this.#callPassBrowser(args, threadId);
     if (threadId === undefined) return failed('Delegating works only from a chat.');
     try {
       const tasks = readTasks(args['tasks']);
@@ -171,6 +225,10 @@ export class DelegateTools {
     }
   }
 
+  #callPassBrowser(args: Readonly<Record<string, unknown>>, threadId: string | undefined): Result {
+    return passBrowser(this.#handoff, this.#screen, args, threadId);
+  }
+
   #callHandoff(args: Readonly<Record<string, unknown>>, threadId: string | undefined): Result {
     if (this.#handoff === undefined) return failed('Majarra has no such team tool.');
     if (threadId === undefined) return failed('Handing a task on works only from a chat.');
@@ -185,6 +243,35 @@ export class DelegateTools {
       return failed('The task could not be handed on.');
     }
   }
+}
+
+/** P12-C3 helpers kept outside the class so the class stays readable. */
+function passBrowser(
+  handoff: Handoff | undefined,
+  screen: ScreenPass | undefined,
+  args: Readonly<Record<string, unknown>>,
+  threadId: string | undefined,
+): Result {
+  if (handoff === undefined || screen === undefined) return failed('Majarra has no such team tool.');
+  if (threadId === undefined) return failed('Passing the browser works only from a chat.');
+  const title = args['title'];
+  if (typeof title !== 'string' || title.trim().length < 1 || title.length > HANDOFF_TITLE_MAX) {
+    return failed('Give the title of a chat you handed a task to.');
+  }
+  let to: string | null;
+  try {
+    to = handoff.handedTo(threadId, title);
+  } catch {
+    return failed('The browser could not be passed.');
+  }
+  if (to === null) return failed('You did not hand a task to a chat with that title. Use the title you gave it.');
+  if (!screen.pass(threadId, to)) {
+    return failed('The browser is not yours to pass right now: use it for a step first, and pass it once that step is done.');
+  }
+  return {
+    text: 'The browser, with its page and signed-in sites, is now with that chat. Your own browser steps wait their turn from here. Tell the person.',
+    isError: false,
+  };
 }
 
 /** The team tool beside the ones already served. A failing list below still offers it. */

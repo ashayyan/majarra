@@ -403,7 +403,8 @@ if (!app.requestSingleInstanceLock()) {
     // P12-S1: what the person does in that browser while recording; never a password or card.
     const pageRecording = createPageRecording({ contents: () => browserHost.contents(), recorder: new WorkflowRecorder(), log });
     // P12-C2: one chat at a time on the browser; another chat's step waits its turn.
-    const browserTools = new BrowserTools({ browser: () => browserHost.browser(), lastPage: () => browserHost.takeLastPage(), screen: new ScreenQueue() });
+    const screenQueue = new ScreenQueue();
+    const browserTools = new BrowserTools({ browser: () => browserHost.browser(), lastPage: () => browserHost.takeLastPage(), screen: screenQueue });
     // P11-B10: control of the PC, off by default and per bot. On Windows the UIA driver (P4-B1)
     // clicks and types; elsewhere, and in the e2e build, every action says it is not ready.
     // P12-Q1: E2E builds hold chords in memory, pressed from the spec, never through the OS.
@@ -448,8 +449,11 @@ if (!app.requestSingleInstanceLock()) {
         },
       },
       botToBot: () => botToBot.on(),
+      // P12-C3: a brief can name files in the bots' workspace for the other bot to use.
+      workspaceDir: path.join(app.getPath('userData'), 'workspace'),
     });
-    const delegateTools = new DelegateTools({ delegator, handoff });
+    // P12-C3: a bot can pass the browser to a chat it handed a task to, only with the person's yes.
+    const delegateTools = new DelegateTools({ delegator, handoff, screen: screenQueue });
     // P12-H4: bots in order, each step in a chat of its own; the last one reviews.
     const pipeline = new Pipeline({
       db: store.db,

@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { realpathSync, statSync } from 'node:fs';
+import path from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { CHAT_MODES, POLICY_LEVELS, type ChatMode, type PolicyLevel } from '@majarra/shared';
 import { BotBudgetReachedError } from '../ledger/bot-budget.js';
@@ -22,6 +24,9 @@ import type { ThreadStore } from '../store/threads.js';
  * - It reads the same setting as bots bringing each other into a room (P12-H5): off, no handoff.
  * - Every turn goes through the orchestrator, so the receiver's budget, the spending caps and the
  *   audit log hold as usual. The asking bot does not wait for the answer.
+ * - P12-C3: the brief can name files to hand over. Each must be a file inside the bots' workspace,
+ *   named by its path from the workspace folder, so the receiver, which works in the same
+ *   workspace, can open it. Nothing is copied and nothing outside the workspace is ever named.
  */
 
 export const HANDOFF_TITLE_MAX = 80;
@@ -31,6 +36,9 @@ export const HANDOFF_CONTEXT_MAX = 8_000;
 export const HANDOFF_NAME_MAX = 80;
 /** How many bot names the tool's description lists. */
 export const HANDOFF_LISTED_MAX = 20;
+/** P12-C3: how many files one handoff can name, and the longest path. */
+export const HANDOFF_FILES_MAX = 20;
+export const HANDOFF_FILE_PATH_MAX = 300;
 
 export type HandoffErrorCode =
   | 'NO_THREAD'
@@ -42,6 +50,7 @@ export type HandoffErrorCode =
   | 'AMBIGUOUS'
   | 'SAME_BOT'
   | 'BAD_BRIEF'
+  | 'BAD_FILES'
   | 'BUDGET'
   | 'NOT_STARTED';
 
@@ -55,6 +64,7 @@ const MESSAGES: Readonly<Record<HandoffErrorCode, string>> = {
   AMBIGUOUS: 'More than one bot has that name. Tell the person which bot could help instead.',
   SAME_BOT: 'That is you. Do the task yourself.',
   BAD_BRIEF: `Give a title of 1 to ${String(HANDOFF_TITLE_MAX)} characters on one line, a goal of 1 to ${String(HANDOFF_GOAL_MAX)}, and optionally doneWhen up to ${String(HANDOFF_DONE_MAX)} and context up to ${String(HANDOFF_CONTEXT_MAX)}.`,
+  BAD_FILES: `Each file must be a file inside your workspace, named by its path from the workspace folder (no leading slash, no ..), up to ${String(HANDOFF_FILES_MAX)} files.`,
   BUDGET: 'A spending limit stopped the other bot before it started. Tell the person.',
   NOT_STARTED: 'The other bot could not start. Tell the person.',
 };
@@ -73,6 +83,8 @@ export interface HandoffBrief {
   readonly goal: string;
   readonly doneWhen?: string;
   readonly context?: string;
+  /** P12-C3: files in the workspace the receiver should use, by their path from the workspace folder. */
+  readonly files?: readonly string[];
 }
 
 export interface HandoffResult {
@@ -91,6 +103,8 @@ export interface HandoffOptions {
   readonly orchestrator: Pick<Orchestrator, 'send'>;
   /** The person's bot-to-bot setting (P12-H5). Absent: on. A failing source: off. */
   readonly botToBot?: () => boolean;
+  /** P12-C3: the bots' workspace folder. Absent: a brief that names files is refused. */
+  readonly workspaceDir?: string;
   readonly now?: () => Date;
   readonly newId?: () => string;
 }
@@ -115,7 +129,53 @@ export function readBrief(input: Readonly<Record<string, unknown>>): HandoffBrie
   const context = text(input['context'], HANDOFF_CONTEXT_MAX, true);
   // A title names a chat and a name names a bot: one line each.
   if (!oneLine(title) || !oneLine(to)) throw new HandoffError('BAD_BRIEF');
-  return { to, title, goal, ...(doneWhen !== undefined && { doneWhen }), ...(context !== undefined && { context }) };
+  const files = readFiles(input['files']);
+  return {
+    to,
+    title,
+    goal,
+    ...(doneWhen !== undefined && { doneWhen }),
+    ...(context !== undefined && { context }),
+    ...(files !== undefined && { files }),
+  };
+}
+
+/** The brief's file list, trimmed and without repeats, or undefined when it names none. Throws BAD_FILES. */
+function readFiles(value: unknown): string[] | undefined {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value) || value.length > HANDOFF_FILES_MAX) throw new HandoffError('BAD_FILES');
+  const out: string[] = [];
+  for (const item of value) {
+    if (typeof item !== 'string') throw new HandoffError('BAD_FILES');
+    const v = item.trim().replace(/\\/g, '/');
+    if (v.length < 1 || v.length > HANDOFF_FILE_PATH_MAX || !oneLine(v)) throw new HandoffError('BAD_FILES');
+    if (v.startsWith('/') || /^[a-z]:/i.test(v) || v.split('/').includes('..')) throw new HandoffError('BAD_FILES');
+    if (!out.includes(v)) out.push(v);
+  }
+  return out.length > 0 ? out : undefined;
+}
+
+/**
+ * Whether every file is a plain file inside the workspace once links are followed. A link that
+ * leads out of the workspace, a folder or a missing file fails the whole list.
+ */
+export function filesInside(workspaceDir: string, files: readonly string[]): boolean {
+  let root: string;
+  try {
+    root = realpathSync(workspaceDir);
+  } catch {
+    return false;
+  }
+  return files.every((file) => {
+    try {
+      const real = realpathSync(path.resolve(root, file));
+      const rel = path.relative(root, real);
+      if (rel === '' || rel.startsWith('..') || path.isAbsolute(rel)) return false;
+      return statSync(real).isFile();
+    } catch {
+      return false;
+    }
+  });
 }
 
 const RANK = (level: PolicyLevel): number => POLICY_LEVELS.indexOf(level);
@@ -132,6 +192,7 @@ export function briefText(brief: HandoffBrief): string {
     `Goal: ${brief.goal}`,
     ...(brief.doneWhen !== undefined ? [`Done when: ${brief.doneWhen}`] : []),
     ...(brief.context !== undefined ? ['Notes:', brief.context] : []),
+    ...(brief.files !== undefined ? ['Files handed to you (in the workspace):', ...brief.files.map((f) => `- ${f}`)] : []),
   ].join('\n');
 }
 
@@ -141,6 +202,7 @@ export class Handoff {
   readonly #bots: HandoffOptions['bots'];
   readonly #orchestrator: HandoffOptions['orchestrator'];
   readonly #botToBot: HandoffOptions['botToBot'];
+  readonly #workspaceDir: string | undefined;
   readonly #now: () => Date;
   readonly #newId: () => string;
 
@@ -150,6 +212,7 @@ export class Handoff {
     this.#bots = options.bots;
     this.#orchestrator = options.orchestrator;
     this.#botToBot = options.botToBot;
+    this.#workspaceDir = options.workspaceDir;
     this.#now = options.now ?? (() => new Date());
     this.#newId = options.newId ?? randomUUID;
   }
@@ -165,6 +228,23 @@ export class Handoff {
   /** True for a chat a handoff started. */
   isHanded(threadId: string): boolean {
     return this.#db.prepare('SELECT 1 FROM bot_handoff WHERE to_thread_id = ?').get(threadId) !== undefined;
+  }
+
+  /**
+   * P12-C3: the newest chat this chat handed a task to under that title (case and spaces
+   * ignored), or null. Only a chat's own handoffs count.
+   */
+  handedTo(threadId: string, title: string): string | null {
+    const want = title.trim().replace(/\s+/g, ' ').toLowerCase();
+    const rows = this.#db
+      .prepare('SELECT to_thread_id, title FROM bot_handoff WHERE from_thread_id = ? ORDER BY created_at DESC, rowid DESC')
+      .all(threadId) as { to_thread_id: string; title: string }[];
+    return rows.find((r) => r.title.trim().replace(/\s+/g, ' ').toLowerCase() === want)?.to_thread_id ?? null;
+  }
+
+  /** P12-C3: whether this chat has handed any task on. */
+  hasHandedOn(threadId: string): boolean {
+    return this.#db.prepare('SELECT 1 FROM bot_handoff WHERE from_thread_id = ?').get(threadId) !== undefined;
   }
 
   /** Whether a thread may hand a task on. */
@@ -209,6 +289,9 @@ export class Handoff {
     const refused = this.check(input.threadId);
     if (refused !== null) throw new HandoffError(refused);
     const brief = readBrief({ ...input.brief });
+    if (brief.files !== undefined && (this.#workspaceDir === undefined || !filesInside(this.#workspaceDir, brief.files))) {
+      throw new HandoffError('BAD_FILES');
+    }
     const parent = this.#db.prepare('SELECT title, bot_id FROM thread WHERE id = ?').get(input.threadId) as {
       title: string;
       bot_id: string | null;
