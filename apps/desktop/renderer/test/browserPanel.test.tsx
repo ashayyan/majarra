@@ -3,6 +3,7 @@
  * where the page should be drawn, and passes control to and from the person; it never sends an
  * address or input for the page.
  */
+import { Profiler } from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readBrowserView, toPlace } from '../src/browser/api';
@@ -123,6 +124,29 @@ describe('BrowserPanel', () => {
       await vi.advanceTimersByTimeAsync(BROWSER_POLL_MS * 2);
     });
     expect(reads()).toBe(first + 2);
+  });
+
+  it('does not redraw when a read brings the same state (the chat around it stays still)', async () => {
+    const { wrapped } = recording(createMockBridge({ browser: OPEN }));
+    let commits = 0;
+    render(
+      <Profiler id="panel" onRender={() => commits++}>
+        <I18nProvider locale="en">
+          <BrowserPanel bridge={wrapped} />
+        </I18nProvider>
+      </Profiler>,
+    );
+    await settle();
+    // The first read and the first poll may still be landing; after that nothing changes.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(BROWSER_POLL_MS);
+    });
+    expect(screen.getByText(OPEN.url)).toBeInTheDocument();
+    const before = commits;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(BROWSER_POLL_MS * 3);
+    });
+    expect(commits).toBe(before);
   });
 
   it('shows the step the person was asked to do, in Arabic too', async () => {

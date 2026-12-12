@@ -206,8 +206,13 @@ describe('RoutineEditor', () => {
     const { user, dialog, calls, onDone } = await openEditor();
     await user.keyboard('Morning summary');
     await user.click(within(dialog).getByRole('radio', { name: 'General' }));
-    await user.type(within(dialog).getByRole('textbox', { name: 'The message' }), 'Summarise the news');
-    await user.type(within(dialog).getByRole('textbox', { name: 'When it runs' }), 'every weekday at 7pm');
+    // This test walks every field, so it pastes the two long texts: typing them a key at a time
+    // pushed it past the 5 s limit on the slower Windows runner, so it also gets a longer limit.
+    // The typing path has its own tests above.
+    await user.click(within(dialog).getByRole('textbox', { name: 'The message' }));
+    await user.paste('Summarise the news');
+    await user.click(within(dialog).getByRole('textbox', { name: 'When it runs' }));
+    await user.paste('every weekday at 7pm');
     await within(dialog).findByText('Every workday (Sunday to Thursday) at 7:00 PM', {}, { timeout: 2000 });
 
     const toggle = within(dialog).getByRole('button', { name: 'Advanced' });
@@ -237,7 +242,7 @@ describe('RoutineEditor', () => {
         capDaily: 2.5,
       },
     ]);
-  });
+  }, 15_000);
 
   it('P12-S7: starts from a tried recording, and is kept only when the person picks a time and creates it', async () => {
     const prompt = "Follow these steps I recorded.\n\n1. Open https://shop.example.com/orders.";

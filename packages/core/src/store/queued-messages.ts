@@ -1,0 +1,62 @@
+import { randomUUID } from 'node:crypto';
+import type { DatabaseSync } from 'node:sqlite';
+import { QUEUE_MAX_PER_THREAD, QUEUE_TEXT_MAX, type QueuedMessageView } from '@majarra/shared';
+
+/** Why a message could not join the queue. */
+export class QueueError extends Error {
+  constructor(readonly code: 'QUEUE_FULL' | 'QUEUE_INVALID' | 'THREAD_NOT_FOUND') {
+    super(code);
+    this.name = 'QueueError';
+  }
+}
+
+export interface QueuedMessagesOptions {
+  now?: () => Date;
+  newId?: () => string;
+}
+
+/**
+ * P7-B1 (part one): the person's messages waiting behind a live run (table queued_message, v40),
+ * oldest first. Only the person adds to it; the orchestrator takes the oldest when a run ends done.
+ */
+export class QueuedMessages {
+  readonly #db: DatabaseSync;
+  readonly #now: () => Date;
+  readonly #newId: () => string;
+
+  constructor(db: DatabaseSync, options: QueuedMessagesOptions = {}) {
+    this.#db = db;
+    this.#now = options.now ?? (() => new Date());
+    this.#newId = options.newId ?? (() => randomUUID());
+  }
+
+  list(threadId: string): QueuedMessageView[] {
+    const rows = this.#db
+      .prepare('SELECT id, text, created_at FROM queued_message WHERE thread_id = ? ORDER BY created_at, rowid')
+      .all(threadId) as { id: string; text: string; created_at: string }[];
+    return rows.map((r) => ({ id: r.id, text: r.text, createdAt: r.created_at }));
+  }
+
+  /** Adds the text at the end. Throws QUEUE_INVALID, QUEUE_FULL or THREAD_NOT_FOUND. */
+  add(threadId: string, text: string): QueuedMessageView {
+    if (text.trim() === '' || text.length > QUEUE_TEXT_MAX) throw new QueueError('QUEUE_INVALID');
+    if (this.#db.prepare('SELECT 1 FROM thread WHERE id = ?').get(threadId) === undefined) throw new QueueError('THREAD_NOT_FOUND');
+    const { n } = this.#db.prepare('SELECT COUNT(*) AS n FROM queued_message WHERE thread_id = ?').get(threadId) as { n: number };
+    if (n >= QUEUE_MAX_PER_THREAD) throw new QueueError('QUEUE_FULL');
+    const row = { id: this.#newId(), text, createdAt: this.#now().toISOString() };
+    this.#db
+      .prepare('INSERT INTO queued_message (id, thread_id, text, created_at) VALUES (?, ?, ?, ?)')
+      .run(row.id, threadId, row.text, row.createdAt);
+    return row;
+  }
+
+  /** The oldest waiting message, or null. */
+  oldest(threadId: string): QueuedMessageView | null {
+    return this.list(threadId)[0] ?? null;
+  }
+
+  /** False when the thread has no such message (already sent or removed). */
+  remove(threadId: string, id: string): boolean {
+    return this.#db.prepare('DELETE FROM queued_message WHERE thread_id = ? AND id = ?').run(threadId, id).changes > 0;
+  }
+}

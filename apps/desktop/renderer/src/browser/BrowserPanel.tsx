@@ -11,6 +11,11 @@ export const BROWSER_POLL_MS = 1000;
  * is drawn by main over the frame below, which this panel measures and reports. The person can
  * take control for a step (the bots wait), hand it back, or close the browser.
  */
+function sameView(a: BrowserView | null, b: BrowserView | null): boolean {
+  if (a === null || b === null) return a === b;
+  return a.open === b.open && a.url === b.url && a.control === b.control && a.step === b.step;
+}
+
 export function BrowserPanel({ bridge }: { bridge: MajarraBridge | null }) {
   const t = useT();
   const [view, setView] = useState<BrowserView | null>(null);
@@ -23,7 +28,8 @@ export function BrowserPanel({ bridge }: { bridge: MajarraBridge | null }) {
     let live = true;
     const read = async () => {
       const r = await getBrowser(bridge);
-      if (live && r.ok) setView(r.value);
+      // An unchanged answer keeps the same view, so the poll does not redraw the chat every second.
+      if (live && r.ok) setView((now) => (sameView(now, r.value) ? now : r.value));
     };
     void read();
     const timer = setInterval(() => void read(), BROWSER_POLL_MS);

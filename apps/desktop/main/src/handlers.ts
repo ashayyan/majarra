@@ -21,11 +21,13 @@ import {
   SecretStoreError,
   ThreadBusyError,
   ThreadForkError,
+  QueueError,
   ThreadNotFoundError,
   type MemoryFact,
   type MemoryStore,
   BotStoreError,
   RoomEmptyError,
+  QueueUnavailableError,
   RoomStoreError,
   RoutineStoreError,
   ScheduleParseError,
@@ -2006,6 +2008,10 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       'settings.setNotifications': setNotifications,
       ...updates,
       ...learn,
+      'thread.queue.add': notYet('thread.queue.add'),
+      'thread.queue.list': notYet('thread.queue.list'),
+      'thread.queue.remove': notYet('thread.queue.remove'),
+      'thread.queue.sendNext': notYet('thread.queue.sendNext'),
       'botSessions.list': listBotSessions,
       'botSessions.signOut': signOutBotSession,
       'botSessions.signOutAll': signOutAllBotSessions,
@@ -2043,6 +2049,41 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   }
 
   const orchestrator = ctx.orchestrator;
+  // P7-B1: messages written while a run is live wait in the thread's queue.
+  const queueOf = orchestrator;
+  const queue: Pick<IpcHandlers, 'thread.queue.add' | 'thread.queue.list' | 'thread.queue.remove' | 'thread.queue.sendNext'> = queueOf
+    ? {
+        'thread.queue.add': async ({ threadId, text }) => {
+          try {
+            const { queued, runId } = queueOf.queueMessage(threadId, text);
+            return { queued, runId, problem: null };
+          } catch (error) {
+            if (error instanceof QueueError && error.code === 'QUEUE_FULL') return { queued: queueOf.queuedMessages(threadId), runId: null, problem: 'full' as const };
+            if (error instanceof QueueError && error.code === 'THREAD_NOT_FOUND') throw new NotFoundError();
+            if (error instanceof QueueUnavailableError) throw new NotImplementedError('thread.queue.add');
+            throw sendError(error);
+          }
+        },
+        'thread.queue.list': async ({ threadId }) => ({ queued: queueOf.queuedMessages(threadId) }),
+        'thread.queue.remove': async ({ threadId, id }) => {
+          const removed = queueOf.removeQueued(threadId, id);
+          return { queued: queueOf.queuedMessages(threadId), removed };
+        },
+        'thread.queue.sendNext': async ({ threadId }) => {
+          try {
+            const started = queueOf.sendQueued(threadId);
+            return { queued: queueOf.queuedMessages(threadId), runId: started?.runId ?? null };
+          } catch (error) {
+            throw sendError(error);
+          }
+        },
+      }
+    : {
+        'thread.queue.add': notYet('thread.queue.add'),
+        'thread.queue.list': notYet('thread.queue.list'),
+        'thread.queue.remove': notYet('thread.queue.remove'),
+        'thread.queue.sendNext': notYet('thread.queue.sendNext'),
+      };
   const decide: IpcHandlers['approval.decide'] = orchestrator
     ? async ({ approvalId, decision, always }) => {
         try {
@@ -2141,6 +2182,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     'settings.setNotifications': setNotifications,
     ...updates,
     ...learn,
+    ...queue,
     'botSessions.list': listBotSessions,
     'botSessions.signOut': signOutBotSession,
     'botSessions.signOutAll': signOutAllBotSessions,
