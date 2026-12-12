@@ -159,6 +159,8 @@ vite.config.ts.timestamp-*
 # Playwright (e2e/)
 e2e/test-results/
 e2e/playwright-report/
+apps/desktop/renderer/test-results/
+apps/desktop/renderer/playwright-report/
 
 # electron-builder output (P0-B8)
 release/
