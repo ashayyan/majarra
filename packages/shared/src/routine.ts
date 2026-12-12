@@ -16,8 +16,10 @@ import { isCronExpression } from './cron.js';
 
 export const ROUTINE_NAME_MAX = 60;
 export const ROUTINE_PROMPT_MAX = 8000;
-/** Most routines one install keeps. */
-export const MAX_ROUTINES = 50;
+/** Most routines one bot, or one room, runs (P12-S5). */
+export const MAX_ROUTINES_PER_TARGET = 50;
+/** Most routines one install keeps: 50 for each bot the install can have. */
+export const MAX_ROUTINES = 400;
 /** Shortest interval, in minutes: a routine is not a polling loop. */
 export const ROUTINE_INTERVAL_MIN_MINUTES = 5;
 /** Longest interval, in minutes (31 days). */
