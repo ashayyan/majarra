@@ -1,9 +1,18 @@
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import { roomCreateSchema, roomPatchSchema, type ApprovalLevel, type Room, type RoomCreateInput, type RoomPatch } from '@majarra/shared';
+import {
+  ROOM_OWNER_LOG_MAX,
+  roomCreateSchema,
+  roomPatchSchema,
+  type ApprovalLevel,
+  type Room,
+  type RoomCreateInput,
+  type RoomOwner,
+  type RoomPatch,
+} from '@majarra/shared';
 import { botInstructions, inSavepoint, type ThreadBotConfig } from './bots.js';
 
-export type RoomStoreErrorCode = 'ROOM_INVALID' | 'ROOM_NOT_FOUND' | 'ROOM_LEAD_NOT_MEMBER' | 'BOT_NOT_FOUND';
+export type RoomStoreErrorCode = 'ROOM_INVALID' | 'ROOM_NOT_FOUND' | 'ROOM_LEAD_NOT_MEMBER' | 'BOT_NOT_FOUND' | 'THREAD_NOT_IN_ROOM';
 
 /** Carries a code only: never the name that was refused. */
 export class RoomStoreError extends Error {
@@ -28,7 +37,10 @@ export interface RoomRouting {
   readonly roomId: string;
   /** Live members in room order. */
   readonly members: readonly RoomMemberConfig[];
-  /** The member an untagged message goes to: the stored lead if still a member, else the first; null when empty. */
+  /**
+   * The member an untagged message goes to: the chat's owner (P12-H3) if still a member, else the
+   * room's lead if still a member, else the first; null when empty.
+   */
   readonly leadBotId: string | null;
 }
 
@@ -158,9 +170,7 @@ export class RoomStore {
    * routes, so its threads keep working.
    */
   routing(threadId: string): RoomRouting | undefined {
-    const room = this.db
-      .prepare('SELECT r.id AS id, r.lead_bot_id AS lead_bot_id FROM thread t JOIN room r ON r.id = t.room_id WHERE t.id = ?')
-      .get(threadId) as { id: string; lead_bot_id: string | null } | undefined;
+    const room = this.#roomOf(threadId);
     if (!room) return undefined;
     const rows = this.db
       .prepare(
@@ -180,8 +190,71 @@ export class RoomStore {
         approvalLevel: r.approval_level as ApprovalLevel,
       };
     });
-    const lead = members.some((m) => m.botId === room.lead_bot_id) ? room.lead_bot_id : (members[0]?.botId ?? null);
-    return { roomId: room.id, members, leadBotId: lead };
+    return { roomId: room.id, members, leadBotId: this.#effectiveOwner(room, members.map((m) => m.botId)) };
+  }
+
+  /**
+   * P12-H3: who owns a room chat's work, and its newest owner changes, newest first. Throws
+   * THREAD_NOT_IN_ROOM for a thread outside a room (or none).
+   */
+  owner(threadId: string): RoomOwner {
+    const room = this.#roomOf(threadId);
+    if (!room) throw new RoomStoreError('THREAD_NOT_IN_ROOM');
+    const rows = this.db
+      .prepare('SELECT from_bot_id, to_bot_id, at FROM room_owner_change WHERE thread_id = ? ORDER BY id DESC LIMIT ?')
+      .all(threadId, ROOM_OWNER_LOG_MAX) as { from_bot_id: string | null; to_bot_id: string; at: string }[];
+    return {
+      threadId,
+      ownerBotId: this.#effectiveOwner(room, this.#liveMemberIds(room.id)),
+      log: rows.map((r) => ({ fromBotId: r.from_bot_id, toBotId: r.to_bot_id, at: r.at })),
+    };
+  }
+
+  /**
+   * Hand a room chat's work to another member (P12-H3), and log who had it. The same owner again
+   * changes and logs nothing. Throws THREAD_NOT_IN_ROOM, or ROOM_LEAD_NOT_MEMBER for a bot that is
+   * not a live member of the chat's room.
+   */
+  setOwner(threadId: string, botId: string): RoomOwner {
+    return inSavepoint(this.db, () => {
+      const room = this.#roomOf(threadId);
+      if (!room) throw new RoomStoreError('THREAD_NOT_IN_ROOM');
+      const members = this.#liveMemberIds(room.id);
+      if (!members.includes(botId)) throw new RoomStoreError('ROOM_LEAD_NOT_MEMBER');
+      const from = this.#effectiveOwner(room, members);
+      if (from !== botId) {
+        this.db.prepare('UPDATE thread SET owner_bot_id = ? WHERE id = ?').run(botId, threadId);
+        this.db
+          .prepare('INSERT INTO room_owner_change (thread_id, from_bot_id, to_bot_id, at) VALUES (?, ?, ?, ?)')
+          .run(threadId, from, botId, this.now().toISOString());
+      }
+      return this.owner(threadId);
+    });
+  }
+
+  #roomOf(threadId: string): { id: string; lead_bot_id: string | null; owner_bot_id: string | null } | undefined {
+    return this.db
+      .prepare(
+        'SELECT r.id AS id, r.lead_bot_id AS lead_bot_id, t.owner_bot_id AS owner_bot_id FROM thread t JOIN room r ON r.id = t.room_id WHERE t.id = ?',
+      )
+      .get(threadId) as { id: string; lead_bot_id: string | null; owner_bot_id: string | null } | undefined;
+  }
+
+  #liveMemberIds(roomId: string): string[] {
+    return (
+      this.db
+        .prepare(
+          'SELECT m.bot_id AS id FROM room_member m JOIN bot b ON b.id = m.bot_id WHERE m.room_id = ? AND b.archived_at IS NULL ORDER BY m.position, m.rowid',
+        )
+        .all(roomId) as { id: string }[]
+    ).map((r) => r.id);
+  }
+
+  /** The chat's owner if still a member, else the room's lead if still one, else the first member. */
+  #effectiveOwner(room: { lead_bot_id: string | null; owner_bot_id: string | null }, members: readonly string[]): string | null {
+    if (room.owner_bot_id !== null && members.includes(room.owner_bot_id)) return room.owner_bot_id;
+    if (room.lead_bot_id !== null && members.includes(room.lead_bot_id)) return room.lead_bot_id;
+    return members[0] ?? null;
   }
 
   #mustGet(id: string): Room {

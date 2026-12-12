@@ -55,6 +55,8 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'room.create',
   'room.update',
   'room.delete',
+  'room.owner',
+  'room.setOwner',
   'audit.list',
   'audit.export',
   'routine.list',
@@ -239,6 +241,10 @@ export interface BridgeRequests {
   'room.update': { roomId: string; name?: string; memberIds?: string[]; leadBotId?: string; capDaily?: number | null };
   /** Resolves { deleted: true, archived } (archived: the room had threads, which keep working). */
   'room.delete': { roomId: string };
+  /** P12-H3: a room chat's owner and its newest changes: { threadId, ownerBotId, log }. */
+  'room.owner': { threadId: string };
+  /** Hand a room chat's work to another member. Answers like room.owner. */
+  'room.setOwner': { threadId: string; botId: string };
   /**
    * The audit log, read-only (P4-B3): newest first, `limit` (1..AUDIT_LIST_MAX) entries, or those
    * just older than entry `before`. Resolves { events: AuditEntry[], hasMore }.

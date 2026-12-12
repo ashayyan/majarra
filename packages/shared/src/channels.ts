@@ -48,6 +48,8 @@ export const IPC_CHANNEL_NAMES = Object.freeze([
   'room.create',
   'room.update',
   'room.delete',
+  'room.owner',
+  'room.setOwner',
   'audit.list',
   'audit.export',
   'routine.list',

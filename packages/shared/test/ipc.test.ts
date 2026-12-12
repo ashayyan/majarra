@@ -39,6 +39,8 @@ describe('IPC allowlist', () => {
         'run.stopAll',
         'room.create',
         'room.delete',
+        'room.owner',
+        'room.setOwner',
         'room.get',
         'room.list',
         'room.update',

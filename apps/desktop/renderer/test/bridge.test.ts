@@ -123,6 +123,8 @@ describe('mock bridge', () => {
       'room.create',
       'room.update',
       'room.delete',
+      'room.owner',
+      'room.setOwner',
       'audit.list',
       'audit.export',
       'routine.list',

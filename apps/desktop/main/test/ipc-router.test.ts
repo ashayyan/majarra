@@ -104,6 +104,8 @@ function makeHandlers(): IpcHandlers {
       throw new RoomRuleError('ROOM_LEAD_NOT_MEMBER');
     }),
     'room.delete': vi.fn(async () => ({ deleted: true as const, archived: true })),
+    'room.owner': vi.fn(async (p: { threadId: string }) => ({ threadId: p.threadId, ownerBotId: null, log: [] })),
+    'room.setOwner': vi.fn(async (p: { threadId: string; botId: string }) => ({ threadId: p.threadId, ownerBotId: p.botId, log: [] })),
     'audit.list': vi.fn(async () => ({ events: [], hasMore: false })),
     'audit.export': vi.fn(async () => ({ saved: true, count: 0 })),
     'routine.list': vi.fn(async () => ({ routines: [] })),

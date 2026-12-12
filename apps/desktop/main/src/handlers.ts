@@ -44,6 +44,7 @@ import {
 } from '@majarra/core';
 import {
   auditEventSchema,
+  roomOwnerSchema,
   botBudgetSchema,
   botDraftSchema,
   botPackPreviewSchema,
@@ -128,7 +129,7 @@ export {
 export type BotsForIpc = Pick<BotStore, 'list' | 'get' | 'create' | 'update' | 'delete'>;
 
 /** What the room.* handlers may use (P2-B2). */
-export type RoomsForIpc = Pick<RoomStore, 'list' | 'get' | 'create' | 'update' | 'delete'>;
+export type RoomsForIpc = Pick<RoomStore, 'list' | 'get' | 'create' | 'update' | 'delete' | 'owner' | 'setOwner' | 'routing'>;
 
 /** What the routine.* handlers may use (P5-B1). */
 export type RoutinesForIpc = Pick<RoutineStore, 'list' | 'get' | 'create' | 'update' | 'delete'>;
@@ -609,7 +610,7 @@ function roomCall<T>(fn: () => T): T {
     return botCall(fn);
   } catch (error) {
     if (error instanceof RoomStoreError) {
-      if (error.code === 'ROOM_NOT_FOUND' || error.code === 'BOT_NOT_FOUND') throw new NotFoundError();
+      if (error.code === 'ROOM_NOT_FOUND' || error.code === 'BOT_NOT_FOUND' || error.code === 'THREAD_NOT_IN_ROOM') throw new NotFoundError();
       if (error.code === 'ROOM_LEAD_NOT_MEMBER') throw new RoomRuleError(error.code);
     }
     throw error;
@@ -621,7 +622,7 @@ function roomHandlers(
   rooms: RoomsForIpc | undefined,
   audit: AuditForIpc | undefined,
   notYet: (channel: string) => () => Promise<never>,
-): Pick<IpcHandlers, 'room.list' | 'room.get' | 'room.create' | 'room.update' | 'room.delete'> {
+): Pick<IpcHandlers, 'room.list' | 'room.get' | 'room.create' | 'room.update' | 'room.delete' | 'room.owner' | 'room.setOwner'> {
   if (!rooms) {
     return {
       'room.list': notYet('room.list'),
@@ -629,6 +630,8 @@ function roomHandlers(
       'room.create': notYet('room.create'),
       'room.update': notYet('room.update'),
       'room.delete': notYet('room.delete'),
+      'room.owner': notYet('room.owner'),
+      'room.setOwner': notYet('room.setOwner'),
     };
   }
   return {
@@ -651,6 +654,15 @@ function roomHandlers(
       const { archived } = roomCall(() => rooms.delete(roomId));
       audit?.record({ kind: 'room_change', roomId, summary: archived ? 'archived' : 'deleted' });
       return { deleted: true, archived };
+    },
+    // P12-H3: who owns a room chat's work. Only schema fields cross to the renderer.
+    'room.owner': async ({ threadId }) => roomOwnerSchema.parse(roomCall(() => rooms.owner(threadId))),
+    'room.setOwner': async ({ threadId, botId }) => {
+      const before = roomCall(() => rooms.owner(threadId)).ownerBotId;
+      const owner = roomOwnerSchema.parse(roomCall(() => rooms.setOwner(threadId, botId)));
+      const roomId = rooms.routing(threadId)?.roomId;
+      if (roomId && before !== owner.ownerBotId) audit?.record({ kind: 'room_change', roomId, summary: 'chat owner changed' });
+      return owner;
     },
   };
 }

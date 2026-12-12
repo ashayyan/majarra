@@ -265,8 +265,11 @@ export {
   ROOM_CHANNELS,
   ROOM_ERROR_CODES,
   ROOM_NAME_MAX,
+  ROOM_OWNER_LOG_MAX,
   roomCreateSchema,
   roomNameSchema,
+  roomOwnerChangeSchema,
+  roomOwnerSchema,
   roomPatchSchema,
   roomRequestSchemas,
   roomResponseSchemas,
@@ -277,6 +280,8 @@ export {
   type RoomDeleteResponse,
   type RoomErrorCode,
   type RoomListResponse,
+  type RoomOwner,
+  type RoomOwnerChange,
   type RoomPatch,
 } from './room.js';
 

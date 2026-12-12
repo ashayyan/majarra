@@ -433,6 +433,19 @@
   color: var(--sand);
 }
 
+.chat-room-owner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-1) var(--s-2);
+  flex-basis: 100%;
+}
+
+.chat-room-owner-log {
+  margin: 0;
+  flex-basis: 100%;
+}
+
 .speaker {
   display: flex;
   align-items: center;

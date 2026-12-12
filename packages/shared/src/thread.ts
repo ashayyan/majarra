@@ -1,6 +1,6 @@
 import type { Bot, BotDeleteResponse, BotDraft, BotListResponse, ChatMode } from './bot.js';
 import type { BotPackExportResponse, BotPackImportResponse, BotPackPreview, BotTemplatesResponse } from './bot-pack.js';
-import type { Room, RoomDeleteResponse, RoomListResponse } from './room.js';
+import type { Room, RoomDeleteResponse, RoomListResponse, RoomOwner } from './room.js';
 import type { AuditExportResponse, AuditListResponse } from './audit.js';
 import type {
   ParseScheduleResponse,
@@ -154,6 +154,8 @@ export interface IpcResponses {
   'room.create': Room;
   'room.update': Room;
   'room.delete': RoomDeleteResponse;
+  'room.owner': RoomOwner;
+  'room.setOwner': RoomOwner;
   'audit.list': AuditListResponse;
   'audit.export': AuditExportResponse;
   'routine.list': RoutineListResponse;
