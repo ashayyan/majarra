@@ -98,6 +98,41 @@ describe('reading a Chromium PDF back', () => {
     expect(pdfWords(pdf, 1_000_000)).toBe('Shown text.');
   });
 
+  it('reads a page that names a resource /stream at the end of a line', () => {
+    const content = 'BT /F1 12 Tf 72 720 Td (Named stream text.) Tj ET';
+    const pdf = Buffer.from(
+      [
+        '%PDF-1.4',
+        '1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj',
+        '2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj',
+        '3 0 obj << /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /Font << /F1 6 0 R /stream',
+        '5 0 R >> >> >> endobj',
+        `4 0 obj << /Length ${String(content.length)} >> stream\n${content}\nendstream endobj`,
+        'trailer << /Root 1 0 R >>',
+        '%%EOF',
+      ].join('\n'),
+      'latin1',
+    );
+    expect(pdfWords(pdf, 1_000_000)).toBe('Named stream text.');
+  });
+
+  it('reads a page whose objects are padded with NUL bytes after endobj', () => {
+    const content = 'BT /F1 12 Tf 72 720 Td (Padded text.) Tj ET';
+    const pdf = Buffer.from(
+      [
+        '%PDF-1.4',
+        '1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj',
+        '2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj',
+        '3 0 obj << /Type /Page /Parent 2 0 R /Contents 4 0 R >> endobj\0\0\0',
+        `4 0 obj << /Length ${String(content.length)} >> stream\n${content}\nendstream endobj`,
+        'trailer << /Root 1 0 R >>',
+        '%%EOF',
+      ].join('\n'),
+      'latin1',
+    );
+    expect(pdfWords(pdf, 1_000_000)).toBe('Padded text.');
+  });
+
   it('reads a stream whose length is kept in another object, with a number of more than one digit', () => {
     const content = 'BT /F1 12 Tf 72 720 Td (Here is some text.) Tj ET';
     const pdf = Buffer.from(
@@ -167,18 +202,23 @@ describe('documents__write with a PDF printer', () => {
 
   it('never writes over a file another write made while this one was printing, unless told to replace', async () => {
     const fixture = await readFile(FIXTURE);
-    const waiting: Array<() => void> = [];
+    // Each print is let go by its own title, since the two may reach the printer in either order.
+    const waiting: Array<{ title: string; go: () => void }> = [];
     const t = new DocumentTools({
       workspaceDir: work,
-      printPdf: () => new Promise((resolve) => waiting.push(() => resolve(new Uint8Array(fixture)))),
+      printPdf: (html) =>
+        new Promise((resolve) =>
+          waiting.push({ title: html.includes('Second') ? 'Second' : 'First', go: () => resolve(new Uint8Array(fixture)) }),
+        ),
     });
+    const release = (title: string): void => waiting.find((w) => w.title === title)?.go();
     const first = t.call('documents__write', { path: 'summary.pdf', ...FIXTURE_WORDS });
     const second = t.call('documents__write', { path: 'summary.pdf', ...FIXTURE_WORDS, title: 'Second' });
     await vi.waitFor(() => expect(waiting).toHaveLength(2));
-    waiting[0]?.();
+    release('First');
     expect((await first).isError).toBe(false);
     const kept = await readFile(path.join(work, 'summary.pdf'));
-    waiting[1]?.();
+    release('Second');
     expect(await second).toMatchObject({ isError: true, text: expect.stringContaining('already exists') });
     expect((await readFile(path.join(work, 'summary.pdf'))).equals(kept)).toBe(true);
     // No temp file is left behind.
@@ -186,7 +226,7 @@ describe('documents__write with a PDF printer', () => {
     // With replace, the later write does go over it.
     const replaced = t.call('documents__write', { path: 'summary.pdf', ...FIXTURE_WORDS, replace: true });
     await vi.waitFor(() => expect(waiting).toHaveLength(3));
-    waiting[2]?.();
+    waiting[2]?.go();
     expect((await replaced).isError).toBe(false);
   });
 

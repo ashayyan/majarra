@@ -2,7 +2,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPdfPrinter, lockPrintSession, PRINT_OPTIONS, PRINT_PARTITION, type PrintSession, type PrintWindow } from '../src/pdf-printer.js';
 
 type Listener = (details: { url: string }, callback: (response: { cancel: boolean }) => void) => void;
@@ -173,7 +173,8 @@ describe('PDF printing in a locked-down hidden window', () => {
     const running = print('<p>first</p>', first.signal);
     const queued = print('<p>second</p>', waiting.signal);
     waiting.abort();
-    await new Promise((r) => setTimeout(r, 20));
+    // Stop the first only once its window is open, however slow the disk is.
+    await vi.waitFor(() => expect(windows).toBe(1));
     first.abort();
     await expect(running).rejects.toThrow('stopped');
     await expect(queued).rejects.toThrow('stopped');

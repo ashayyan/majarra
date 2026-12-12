@@ -50,12 +50,14 @@ function objects(buf: Buffer): Map<number, PdfObject> {
 }
 
 const LINE_END = /[\r\n]/g;
-const isDelimiter = (c: string | undefined): boolean => c === undefined || /[\s()<>[\]{}/%]/.test(c);
+// PDF white space (NUL, tab, line feed, form feed, carriage return, space) and delimiters.
+const DELIMITERS = new Set(['\0', '\t', '\n', '\f', '\r', ' ', '(', ')', '<', '>', '[', ']', '{', '}', '/', '%']);
+const isDelimiter = (c: string | undefined): boolean => c === undefined || DELIMITERS.has(c);
 
 /**
  * Where an object's body ends: at its `stream` keyword (with the line end after it) or at
- * `endobj`. Literal strings, hex strings and comments are stepped over, so a title that holds
- * the word "stream" or "endobj" is never taken for one.
+ * `endobj`. Literal strings, hex strings, names and comments are stepped over, so a title that
+ * holds the word "stream" or a resource named `/stream` is never taken for one.
  */
 function objectEnd(body: string, from: number): { index: number; end: number; stream: boolean } | null {
   let i = from;
@@ -87,6 +89,12 @@ function objectEnd(body: string, from: number): { index: number; end: number; st
       const close = body.indexOf('>', i + 1);
       if (close < 0) return null;
       i = close + 1;
+      continue;
+    }
+    if (c === '/') {
+      // A name such as /stream: its letters are never a keyword.
+      i++;
+      while (i < body.length && !isDelimiter(body[i])) i++;
       continue;
     }
     if (isDelimiter(body[i - 1])) {
