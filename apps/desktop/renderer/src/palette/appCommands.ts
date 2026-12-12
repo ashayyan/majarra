@@ -28,6 +28,8 @@ export interface AppCommandInput {
   openLogbook?: () => void;
   /** P6-F1: open connected apps. Left out without the app bridge, which it reads. */
   openConnections?: () => void;
+  /** P12-F3: open settings. Left out without the app bridge, which it reads. */
+  openSettings?: () => void;
   /** P5-F2: open the first-run welcome again, at step 1. Left out without the app bridge. */
   showWelcome?: () => void;
   /**
@@ -126,6 +128,17 @@ export function appCommands(input: AppCommandInput): PaletteCommand[] {
       label: translate(locale, 'cmdConnections'),
       alt: [translate(other, 'cmdConnections'), translate(locale, 'cmdConnectionsAlt'), translate(other, 'cmdConnectionsAlt')],
       run: input.openConnections,
+    });
+  }
+  if (input.openSettings) {
+    // Found as "Settings" / «الإعدادات», and by notifications, preferences or options in either language.
+    commands.push({
+      id: 'settings',
+      group: 'actions',
+      icon: 'theme',
+      label: translate(locale, 'cmdSettings'),
+      alt: [translate(other, 'cmdSettings'), translate(locale, 'cmdSettingsAlt'), translate(other, 'cmdSettingsAlt')],
+      run: input.openSettings,
     });
   }
 

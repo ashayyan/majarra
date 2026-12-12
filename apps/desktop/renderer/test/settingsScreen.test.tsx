@@ -1,0 +1,97 @@
+import { describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { BridgeChannel, MajarraBridge, NotificationSettingsView } from '../src/bridge';
+import { I18nProvider, type Locale } from '../src/i18n';
+import { SettingsScreen } from '../src/settings/SettingsScreen';
+import { NotificationsSection } from '../src/settings/NotificationsSection';
+import { readNotifications } from '../src/settings/notifications';
+import { createMockBridge } from '../src/mockBridge';
+import ar from '../src/i18n/ar.json';
+import en from '../src/i18n/en.json';
+
+const WORDS = { ar, en } as const;
+
+function setup(locale: Locale = 'en', notifications?: NotificationSettingsView) {
+  const mock = createMockBridge(notifications ? { notifications } : {});
+  const invoke = vi.fn((channel: BridgeChannel, payload: unknown) => mock.invoke(channel, payload as never));
+  const bridge: MajarraBridge = { channels: mock.channels, invoke: invoke as MajarraBridge['invoke'] };
+  const onClose = vi.fn();
+  render(
+    <I18nProvider locale={locale}>
+      <SettingsScreen bridge={bridge} onClose={onClose} />
+    </I18nProvider>,
+  );
+  return { invoke, onClose, user: userEvent.setup() };
+}
+
+const lastSaved = (invoke: ReturnType<typeof vi.fn>) =>
+  invoke.mock.calls.filter(([channel]) => channel === 'settings.setNotifications').at(-1)?.[1] as NotificationSettingsView | undefined;
+
+describe('P12-F3 settings screen', () => {
+  for (const locale of ['en', 'ar'] as const) {
+    it(`gathers language, notifications and the other settings (${locale})`, async () => {
+      const t = WORDS[locale];
+      setup(locale);
+      expect(screen.getByRole('heading', { level: 2, name: t.settingsTitle })).toHaveFocus();
+      expect(screen.getByRole('group', { name: t.language })).toBeInTheDocument();
+      const notify = await screen.findByRole('region', { name: t.notifyTitle });
+      for (const key of ['notifyJobs', 'notifyFollowUps', 'notifyOffers', 'notifyBrief'] as const) {
+        expect(within(notify).getByRole('checkbox', { name: t[key] })).toBeChecked();
+      }
+      expect(within(notify).getByRole('checkbox', { name: t.notifyQuiet })).not.toBeChecked();
+      expect(await screen.findByRole('region', { name: t.botToBotTitle })).toBeInTheDocument();
+    });
+  }
+
+  it('turns one kind off and saves at once', async () => {
+    const { invoke, user } = setup();
+    const notify = await screen.findByRole('region', { name: en.notifyTitle });
+    await user.click(within(notify).getByRole('checkbox', { name: en.notifyOffers }));
+    await waitFor(() => expect(lastSaved(invoke)).toEqual({ jobs: true, followUps: true, offers: false, brief: true, quiet: null }));
+    expect(within(notify).getByRole('checkbox', { name: en.notifyOffers })).not.toBeChecked();
+  });
+
+  it('sets quiet hours from 22:00 to 07:00 and changes them', async () => {
+    const { invoke, user } = setup();
+    const notify = await screen.findByRole('region', { name: en.notifyTitle });
+    await user.click(within(notify).getByRole('checkbox', { name: en.notifyQuiet }));
+    await waitFor(() => expect(lastSaved(invoke)?.quiet).toEqual({ from: '22:00', to: '07:00' }));
+    fireEvent.change(await within(notify).findByLabelText(en.notifyQuietFrom), { target: { value: '23:30' } });
+    await waitFor(() => expect(lastSaved(invoke)?.quiet).toEqual({ from: '23:30', to: '07:00' }));
+  });
+
+  it('refuses quiet hours that start and end at the same time, without saving', async () => {
+    const { invoke } = setup('en', { jobs: true, followUps: true, offers: true, brief: true, quiet: { from: '22:00', to: '07:00' } });
+    const notify = await screen.findByRole('region', { name: en.notifyTitle });
+    const before = invoke.mock.calls.length;
+    fireEvent.change(within(notify).getByLabelText(en.notifyQuietTo), { target: { value: '22:00' } });
+    expect(await within(notify).findByRole('alert')).toHaveTextContent(en.notifyQuietInvalid);
+    expect(invoke.mock.calls.slice(before).some(([c]) => c === 'settings.setNotifications')).toBe(false);
+  });
+
+  it('goes back on Esc', async () => {
+    const { onClose, user } = setup();
+    await user.keyboard('{Escape}');
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves the notifications section out where main has no such setting', async () => {
+    const mock = createMockBridge();
+    const bridge: MajarraBridge = { channels: mock.channels.filter((c) => c !== 'settings.getNotifications'), invoke: mock.invoke };
+    render(
+      <I18nProvider locale="en">
+        <NotificationsSection bridge={bridge} />
+      </I18nProvider>,
+    );
+    await waitFor(() => expect(screen.queryByRole('region', { name: en.notifyTitle })).toBeNull());
+  });
+
+  it('reads only well-formed answers', () => {
+    const good = { jobs: true, followUps: false, offers: true, brief: true, quiet: { from: '22:00', to: '07:00' } };
+    expect(readNotifications(good)).toEqual(good);
+    expect(readNotifications({ ...good, extra: 1 })).toBeNull();
+    expect(readNotifications({ ...good, quiet: { from: '25:00', to: '07:00' } })).toBeNull();
+    expect(readNotifications({ ...good, jobs: 'yes' })).toBeNull();
+  });
+});

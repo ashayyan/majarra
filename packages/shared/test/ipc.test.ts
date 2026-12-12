@@ -77,6 +77,8 @@ describe('IPC allowlist', () => {
         'settings.setOnboarding',
         'settings.getBotToBot',
         'settings.setBotToBot',
+        'settings.getNotifications',
+        'settings.setNotifications',
         'thread.create',
         'thread.get',
         'thread.list',

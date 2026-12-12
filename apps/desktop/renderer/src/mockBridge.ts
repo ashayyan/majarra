@@ -65,6 +65,7 @@ import {
   type OfferView,
   type BriefView,
   type BriefSettingsView,
+  type NotificationSettingsView,
   type OnboardingState,
   type PendingApproval,
   type RoomSummary,
@@ -468,6 +469,8 @@ export interface MockBridgeOptions {
   onboarding?: OnboardingState;
   /** Whether bots may bring each other in (P12-H5) until a save. Default: on. */
   botToBot?: boolean;
+  /** P12-F3: notification preferences. Default all on, no quiet hours. */
+  notifications?: NotificationSettingsView;
   /** Hold a channel's answer this long, in ms, to look at loading states on the dev page. */
   delayMs?: Partial<Record<BridgeChannel, number>>;
   /** The clock routine.parseSchedule and routine.previewSchedule count next times from. Default Date.now. */
@@ -851,6 +854,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     password: 'ask',
   };
   let botToBot = options.botToBot ?? true;
+  let notifications: NotificationSettingsView = options.notifications ?? { jobs: true, followUps: true, offers: true, brief: true, quiet: null };
   // P12-H3: each room chat's owner, and its changes newest first.
   const roomOwners = new Map<string, string>();
   const roomOwnerLogs = new Map<string, { fromBotId: string | null; toBotId: string; at: string }[]>();
@@ -1615,6 +1619,25 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         }
         onboarding = { done: p.done, step: p.step as OnboardingState['step'] };
         return { ok: true, data: { ...onboarding } };
+      }
+      case 'settings.getNotifications':
+        return { ok: true, data: { ...notifications } };
+      case 'settings.setNotifications': {
+        const p = payload as Record<string, unknown> | null;
+        const time = (v: unknown) => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
+        const quiet = p?.quiet as Record<string, unknown> | null | undefined;
+        const quietOk = quiet === null || (typeof quiet === 'object' && quiet !== undefined && time(quiet.from) && time(quiet.to) && quiet.from !== quiet.to);
+        if (
+          !p ||
+          typeof p !== 'object' ||
+          Object.keys(p).sort().join(',') !== 'brief,followUps,jobs,offers,quiet' ||
+          !['jobs', 'followUps', 'offers', 'brief'].every((k) => typeof p[k] === 'boolean') ||
+          !quietOk
+        ) {
+          return { ok: false, error: { code: 'INVALID_PAYLOAD', message: 'Invalid payload for settings.setNotifications' } };
+        }
+        notifications = p as unknown as NotificationSettingsView;
+        return { ok: true, data: { ...notifications } };
       }
       case 'settings.getBotToBot':
         return { ok: true, data: { on: botToBot } };

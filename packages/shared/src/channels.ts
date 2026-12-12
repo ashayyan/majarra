@@ -30,6 +30,8 @@ export const IPC_CHANNEL_NAMES = Object.freeze([
   'settings.setOnboarding',
   'settings.getBotToBot',
   'settings.setBotToBot',
+  'settings.getNotifications',
+  'settings.setNotifications',
   'run.reportPaint',
   'engine.prewarm',
   'approval.listPending',

@@ -128,6 +128,7 @@ import { auditCopyJson, auditCopyName, type AuditSaver } from './audit-export.js
 import type { OnboardingSettings } from './onboarding.js';
 import type { AutoReviewSettings, YesRulesSettings } from './yes-rules.js';
 import type { BotToBotSettings } from './bot-to-bot.js';
+import type { NotificationSettingsStore } from './notification-settings.js';
 
 export {
   BotRuleError,
@@ -193,6 +194,8 @@ export interface HandlerContext {
   allowRules?: AllowRuleStore;
   /** Bots bringing each other in (P12-H5). Without it, settings.*BotToBot answer NOT_IMPLEMENTED. */
   botToBot?: BotToBotSettings;
+  /** P12-F3: notification preferences. Without it, settings.*Notifications answer NOT_IMPLEMENTED. */
+  notifications?: Pick<NotificationSettingsStore, 'get' | 'set'>;
   /** Saved skills (P8-B3, P12-S3). Without it, skills.* answer NOT_IMPLEMENTED. */
   skills?: { store: SkillStore; botExists: (botId: string) => boolean };
   /**
@@ -1511,6 +1514,13 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   const setBotToBot: IpcHandlers['settings.setBotToBot'] = botToBotSettings
     ? async ({ on }) => botToBotSettings.set({ on })
     : notYet('settings.setBotToBot');
+  const notificationSettings = ctx.notifications;
+  const getNotifications: IpcHandlers['settings.getNotifications'] = notificationSettings
+    ? async () => notificationSettings.get()
+    : notYet('settings.getNotifications');
+  const setNotifications: IpcHandlers['settings.setNotifications'] = notificationSettings
+    ? async (settings) => notificationSettings.set(settings)
+    : notYet('settings.setNotifications');
   const skillsCtx = ctx.skills;
   // A bot that is gone reads as one with no skills of its own; saving for it is refused.
   const liveBot = (botId: string | null): string | null => (botId !== null && skillsCtx?.botExists(botId) === true ? botId : null);
@@ -1659,6 +1669,8 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       'settings.setOnboarding': setOnboarding,
       'settings.getBotToBot': getBotToBot,
       'settings.setBotToBot': setBotToBot,
+      'settings.getNotifications': getNotifications,
+      'settings.setNotifications': setNotifications,
       'thread.list': notYet('thread.list'),
       'thread.create': notYet('thread.create'),
       'thread.get': notYet('thread.get'),
@@ -1766,6 +1778,8 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     'settings.setOnboarding': setOnboarding,
     'settings.getBotToBot': getBotToBot,
     'settings.setBotToBot': setBotToBot,
+    'settings.getNotifications': getNotifications,
+    'settings.setNotifications': setNotifications,
     'thread.list': async () => threads.list(),
     'thread.create': async ({ title, botId, roomId, mode, model }) => roomCall(() => threads.create({ title, botId, roomId, mode, model })),
     // P1.5-F2: one bounded page when the renderer asks for one; the whole thread otherwise.
