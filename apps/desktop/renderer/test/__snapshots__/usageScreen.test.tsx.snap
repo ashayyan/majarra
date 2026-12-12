@@ -1989,13 +1989,6 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
               <th
                 class="num"
                 scope="col"
-                title="Output tokens per second over the whole run, tools included"
-              >
-                Speed
-              </th>
-              <th
-                class="num"
-                scope="col"
               >
                 Cache read
               </th>
@@ -2061,13 +2054,14 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                 class="num"
               >
                 890
-              </td>
-              <td
-                class="num"
-              >
-                <bdi>
-                  59 tok/s
-                </bdi>
+                <span
+                  class="usage-run-speed"
+                  title="Output tokens per second over the whole run, tools included"
+                >
+                  <bdi>
+                    59 tok/s
+                  </bdi>
+                </span>
               </td>
               <td
                 class="num"
@@ -2142,13 +2136,14 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                 class="num"
               >
                 1,174
-              </td>
-              <td
-                class="num"
-              >
-                <bdi>
-                  51 tok/s
-                </bdi>
+                <span
+                  class="usage-run-speed"
+                  title="Output tokens per second over the whole run, tools included"
+                >
+                  <bdi>
+                    51 tok/s
+                  </bdi>
+                </span>
               </td>
               <td
                 class="num"
@@ -2223,13 +2218,14 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                 class="num"
               >
                 258
-              </td>
-              <td
-                class="num"
-              >
-                <bdi>
-                  4.8 tok/s
-                </bdi>
+                <span
+                  class="usage-run-speed"
+                  title="Output tokens per second over the whole run, tools included"
+                >
+                  <bdi>
+                    4.8 tok/s
+                  </bdi>
+                </span>
               </td>
               <td
                 class="num"
@@ -4367,13 +4363,6 @@ exports[`UsageScreen > matches the snapshot (light) 1`] = `
               <th
                 class="num"
                 scope="col"
-                title="Output tokens per second over the whole run, tools included"
-              >
-                Speed
-              </th>
-              <th
-                class="num"
-                scope="col"
               >
                 Cache read
               </th>
@@ -4439,13 +4428,14 @@ exports[`UsageScreen > matches the snapshot (light) 1`] = `
                 class="num"
               >
                 890
-              </td>
-              <td
-                class="num"
-              >
-                <bdi>
-                  59 tok/s
-                </bdi>
+                <span
+                  class="usage-run-speed"
+                  title="Output tokens per second over the whole run, tools included"
+                >
+                  <bdi>
+                    59 tok/s
+                  </bdi>
+                </span>
               </td>
               <td
                 class="num"
@@ -4520,13 +4510,14 @@ exports[`UsageScreen > matches the snapshot (light) 1`] = `
                 class="num"
               >
                 1,174
-              </td>
-              <td
-                class="num"
-              >
-                <bdi>
-                  51 tok/s
-                </bdi>
+                <span
+                  class="usage-run-speed"
+                  title="Output tokens per second over the whole run, tools included"
+                >
+                  <bdi>
+                    51 tok/s
+                  </bdi>
+                </span>
               </td>
               <td
                 class="num"
@@ -4601,13 +4592,14 @@ exports[`UsageScreen > matches the snapshot (light) 1`] = `
                 class="num"
               >
                 258
-              </td>
-              <td
-                class="num"
-              >
-                <bdi>
-                  4.8 tok/s
-                </bdi>
+                <span
+                  class="usage-run-speed"
+                  title="Output tokens per second over the whole run, tools included"
+                >
+                  <bdi>
+                    4.8 tok/s
+                  </bdi>
+                </span>
               </td>
               <td
                 class="num"

@@ -788,7 +788,8 @@
   font-variant-numeric: tabular-nums;
 }
 
-.usage-run-units {
+.usage-run-units,
+.usage-run-speed {
   display: block;
   font-size: 12px;
   color: var(--muted);

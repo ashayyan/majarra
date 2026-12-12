@@ -458,9 +458,6 @@ function RunsTable({ day, runs }: { day: string; runs: readonly UsageRunView[] }
               <th scope="col" className="num">
                 {t('usageColOutput')}
               </th>
-              <th scope="col" className="num" title={t('usageColSpeedHint')}>
-                {t('usageColSpeed')}
-              </th>
               <th scope="col" className="num">
                 {t('usageColCacheRead')}
               </th>
@@ -506,8 +503,15 @@ function RunsTable({ day, runs }: { day: string; runs: readonly UsageRunView[] }
                     )}
                   </td>
                   <td className="num">{formatCount(run.inputTokens, locale)}</td>
-                  <td className="num">{formatCount(run.outputTokens, locale)}</td>
-                  <td className="num">{speed === null ? notReported : <bdi>{fillTemplate(t('chipSpeed'), { n: formatRate(speed) })}</bdi>}</td>
+                  <td className="num">
+                    {formatCount(run.outputTokens, locale)}
+                    {/* P11-F4: the run's speed under its output, so the table stays as wide as it was. */}
+                    {speed !== null && (
+                      <span className="usage-run-speed" title={t('usageSpeedHint')}>
+                        <bdi>{fillTemplate(t('chipSpeed'), { n: formatRate(speed) })}</bdi>
+                      </span>
+                    )}
+                  </td>
                   <td className="num">{formatCount(run.cacheReadTokens, locale)}</td>
                   <td className="num">{formatCount(run.cacheWriteTokens, locale)}</td>
                   <td

@@ -138,7 +138,7 @@ describe('UsageScreen', () => {
     renderScreen(sampleBridge());
     const runs = await screen.findByRole('table', { name: 'Runs on Fri 11 Dec' });
     const heads = within(runs).getAllByRole('columnheader').map((h) => h.textContent);
-    expect(heads).toEqual(['Time', 'Conversation', 'Model', 'Input', 'Output', 'Speed', 'Cache read', 'Cache write', 'Cost', 'Check']);
+    expect(heads).toEqual(['Time', 'Conversation', 'Model', 'Input', 'Output', 'Cache read', 'Cache write', 'Cost', 'Check']);
     const rows = within(runs).getAllByRole('row').slice(1);
     expect(rows).toHaveLength(3);
     // Newest first; the thread title is the row header.
@@ -153,23 +153,24 @@ describe('UsageScreen', () => {
     expect(within(other).getAllByRole('row')).toHaveLength(7);
   });
 
-  it("gives each finished run its writing speed and marks the rest as not reported (P11-F4)", async () => {
+  it('gives each finished run its writing speed under its output, and the rest none (P11-F4)', async () => {
     const all = Object.values(sampleUsage(IDS, NOW).runs).flat();
     renderScreen(sampleBridge());
     const runs = await screen.findByRole('table', { name: 'Runs on Fri 11 Dec' });
-    const speedCol = within(runs).getAllByRole('columnheader').findIndex((h) => h.textContent === 'Speed');
-    expect(within(runs).getAllByRole('columnheader')[speedCol]).toHaveAttribute('title', 'Output tokens per second over the whole run, tools included');
+    const outputCol = within(runs).getAllByRole('columnheader').findIndex((h) => h.textContent === 'Output');
     let shown = 0;
     for (const row of within(runs).getAllByRole('row').slice(1)) {
       const started = row.querySelector('time')?.getAttribute('dateTime');
       const run = all.find((r) => r.startedAt === started);
       if (!run) throw new Error('no run for row');
-      const cell = row.querySelectorAll('th, td')[speedCol] as HTMLElement;
+      const cell = row.querySelectorAll('th, td')[outputCol] as HTMLElement;
+      const line = cell.querySelector('.usage-run-speed');
       const speed = runSpeed(run);
-      if (speed === null) expect(cell).toHaveTextContent('Not reported');
+      if (speed === null) expect(line).toBeNull();
       else {
         shown += 1;
-        expect(cell).toHaveTextContent(`${formatRate(speed)} tok/s`);
+        expect(line).toHaveTextContent(`${formatRate(speed)} tok/s`);
+        expect(line).toHaveAttribute('title', 'Output tokens per second over the whole run, tools included');
       }
     }
     expect(shown).toBeGreaterThan(0);
