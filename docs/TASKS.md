@@ -383,7 +383,7 @@ rules hold on every surface: paying, sending, deleting outside the project and p
 | P12-D2 | QA | Browser reliability [28]: nightly real-site suite off CI, fewer hand-backs tracked per release | Report per run; regressions filed | P11-B9 | todo |
 | P12-D3 | Backend | Warn up front about sites that block automation [29] (known list plus learned from blocks) | Unit: a listed site warns before the job starts | P11-B2 | review |
 | P12-E1 | Backend | Admins recreate or delete members' bot computers [21] | Integration on the cloud host | P12-T0, P12-C1 | todo |
-| P12-E2 | Backend | Private networks [22]: system proxy, custom CA, allow and deny network rules for bots | Unit: denied host refused; custom CA trusted only where set | P11-B9 | todo |
+| P12-E2 | Backend | Private networks [22]: system proxy, custom CA, allow and deny network rules for bots | Unit: denied host refused; custom CA trusted only where set | P11-B9 | review (read from network-rules.json; rules only narrow P11-B9, so intranet and private hosts stay refused; no settings screen yet) |
 
 **Slice 4 — Skills, routines and triggers**
 

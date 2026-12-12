@@ -440,7 +440,24 @@ export {
   siteHost,
   siteWarningsFor,
 } from './browser/site-warnings.js';
-export { BOT_PARTITION, botAddressProblem, botMayOpen } from './browser/address-policy.js';
+export {
+  BOT_PARTITION,
+  botAddressProblem,
+  botMayOpen,
+  botNetworkRules,
+  NETWORK_RULES_MAX,
+  networkRuleHost,
+  NO_NETWORK_RULES,
+  setBotNetworkRules,
+} from './browser/address-policy.js';
+export type { BotNetworkRules } from './browser/address-policy.js';
+export {
+  cleanCustomCas,
+  CUSTOM_CA_MAX,
+  customCaTrusts,
+  UNKNOWN_AUTHORITY,
+} from './browser/network-trust.js';
+export type { CertCheck, CustomCa } from './browser/network-trust.js';
 export {
   BROWSER_ASK_MAX,
   BROWSER_TARGET_MAX,
