@@ -32,6 +32,8 @@ export interface AppCommandInput {
   openSettings?: () => void;
   /** P12-H4: start a pipeline of bots. Left out without the app bridge and its bots. */
   openPipeline?: () => void;
+  /** P12-O3b: review the documents the bots delivered. Left out without the app bridge. */
+  openDocuments?: () => void;
   /** P5-F2: open the first-run welcome again, at step 1. Left out without the app bridge. */
   showWelcome?: () => void;
   /**
@@ -152,6 +154,17 @@ export function appCommands(input: AppCommandInput): PaletteCommand[] {
       label: translate(locale, 'cmdPipeline'),
       alt: [translate(other, 'cmdPipeline'), translate(locale, 'cmdPipelineAlt'), translate(other, 'cmdPipelineAlt')],
       run: input.openPipeline,
+    });
+  }
+  if (input.openDocuments) {
+    // Found as "Review documents" / «مراجعة المستندات», and by Word, slides, PDF or edit in either language.
+    commands.push({
+      id: 'review-documents',
+      group: 'actions',
+      icon: 'logbook',
+      label: translate(locale, 'cmdDocuments'),
+      alt: [translate(other, 'cmdDocuments'), translate(locale, 'cmdDocumentsAlt'), translate(other, 'cmdDocumentsAlt')],
+      run: input.openDocuments,
     });
   }
 

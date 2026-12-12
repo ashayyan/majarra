@@ -194,7 +194,13 @@
   font-size: 0.875rem;
 }
 
+/* P12-O3b: files to send with the question, through main's own dialog. */
+.ask-bar-attach-note {
+  margin: 0;
+}
+
 /* P12-B6: offered only when the item has figures. */
+.ask-bar-attach,
 .ask-bar-factcheck {
   align-self: flex-start;
   padding: var(--s-1) var(--s-2);
@@ -206,10 +212,12 @@
   cursor: pointer;
 }
 
+.ask-bar-attach:hover:not(:disabled),
 .ask-bar-factcheck:hover:not(:disabled) {
   border-color: var(--gold);
 }
 
+.ask-bar-attach:focus-visible,
 .ask-bar-factcheck:focus-visible {
   outline: var(--focus-width) solid var(--gold);
   outline-offset: 2px;

@@ -22,9 +22,10 @@ import { LogbookScreen } from './logbook/LogbookScreen';
 import { ConnectionsScreen } from './connections/ConnectionsScreen';
 import { SettingsScreen } from './settings/SettingsScreen';
 import { PipelineScreen } from './pipeline/PipelineScreen';
+import { DocumentsScreen } from './documents/DocumentsScreen';
 
 /** What the main column shows: the conversation, or the usage screen (P1-F3) or logbook (P4-F1) over it. */
-type MainView = 'chat' | 'usage' | 'logbook' | 'connections' | 'settings' | 'pipeline';
+type MainView = 'chat' | 'usage' | 'logbook' | 'connections' | 'settings' | 'pipeline' | 'documents';
 import { BotEditor, type BotEditorDone } from './bots/BotEditor';
 import { useBots } from './bots/useBots';
 import { RoomEditor, type RoomEditorDone } from './rooms/RoomEditor';
@@ -318,6 +319,8 @@ export function App({
   // P12-F3: settings cover the chat the same way; from the palette.
   const openSettings = bridge ? () => setView('settings') : undefined;
   const openPipeline = bridge ? () => setView('pipeline') : undefined;
+  // P12-O3b: what the bots delivered, to review before keeping; from the palette.
+  const openDocuments = bridge ? () => setView('documents') : undefined;
   // Back from the usage screen or logbook: the cursor goes to the message box once the chat shows again.
   const [usageClosed, setUsageClosed] = useState(0);
   const closeUsage = () => {
@@ -574,6 +577,7 @@ export function App({
         {bridge && view === 'pipeline' && (
           <PipelineScreen bridge={bridge} bots={liveBots ?? []} onClose={closeUsage} onStarted={openPipelineChat} />
         )}
+        {bridge && view === 'documents' && <DocumentsScreen bridge={bridge} onClose={closeUsage} />}
         {bridge && <EngineGate bridge={bridge} />}
         {bridge ? (
           <ChatView
@@ -672,6 +676,7 @@ export function App({
             ...(openConnections ? { openConnections } : {}),
             ...(openSettings ? { openSettings } : {}),
             ...(openPipeline && liveBots ? { openPipeline } : {}),
+            ...(openDocuments ? { openDocuments } : {}),
             ...(bridge ? { showWelcome: onboarding.reopen } : {}),
             ...(liveBots ? { bots: { list: liveBots, newBot: () => openEditor(null), edit: openEditor, chat: chatWithBot } } : {}),
             ...(liveRooms && liveBots

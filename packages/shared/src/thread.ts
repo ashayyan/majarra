@@ -44,6 +44,7 @@ import type {
 import type { OffersCloseResponse, OffersListResponse } from './offers.js';
 import type { BriefGetResponse, BriefNowResponse, BriefSetResponse } from './brief.js';
 import type { AttachPickResponse } from './attachments.js';
+import type { DocumentsGetResponse, DocumentsKeepResponse, DocumentsListResponse } from './documents.js';
 import type { ToolDetail, ToolSummary } from './tool.js';
 import type {
   UsageBotsResponse,
@@ -185,6 +186,10 @@ export interface IpcResponses {
   'brief.set': BriefSetResponse;
   'brief.now': BriefNowResponse;
   'attach.pick': AttachPickResponse;
+  'documents.list': DocumentsListResponse;
+  'documents.get': DocumentsGetResponse;
+  'documents.keep': DocumentsKeepResponse;
+  'documents.discard': { discarded: true };
   'botSessions.list': BotSessionsListResponse;
   'botSessions.signOut': BotSessionsSignOutResponse;
   'botSessions.signOutAll': BotSessionsSignOutResponse;
@@ -246,6 +251,7 @@ export interface IpcResponses {
   'askBar.close': { closed: true };
   'askBar.submit': { sent: true };
   'askBar.ask': { threadId: string; runId: string } | { threadId: string; jobId: string };
+  'askBar.attach': AttachPickResponse;
   'askBar.open': { opened: true };
   'deepLink.take': { link: DeepLink | null };
 }

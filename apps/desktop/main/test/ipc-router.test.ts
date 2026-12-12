@@ -206,6 +206,13 @@ function makeHandlers(): IpcHandlers {
     'askBar.close': vi.fn(async () => ({ closed: true as const })),
     'askBar.submit': vi.fn(async () => ({ sent: true as const })),
     'askBar.ask': vi.fn(async () => ({ threadId: '00000000-0000-4000-8000-000000000001', runId: '00000000-0000-4000-8000-000000000002' })),
+    'askBar.attach': vi.fn(async () => ({ files: [], refused: [] })),
+    'documents.list': vi.fn(async () => ({ documents: [] })),
+    'documents.get': vi.fn(async () => {
+      throw new Error('none');
+    }),
+    'documents.keep': vi.fn(async () => ({ problem: 'not_written' as const })),
+    'documents.discard': vi.fn(async () => ({ discarded: true as const })),
     'askBar.open': vi.fn(async () => ({ opened: true as const })),
     'deepLink.take': vi.fn(async () => ({ link: null })),
     'job.siteWarnings': vi.fn(async () => ({ warnings: [] })),

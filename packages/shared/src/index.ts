@@ -689,8 +689,26 @@ export {
   SLIDE_BULLETS_MAX,
   SLIDE_LINE_MAX,
   slideSchema,
+  DELIVERED_DOCUMENTS_MAX,
+  DOCUMENT_KEEP_PROBLEMS,
+  deliveredDocumentSchema,
+  documentRequestSchemas,
+  documentResponseSchemas,
+  documentWordsSchema,
 } from './documents.js';
-export type { DocumentBlock, DocumentFormat, DocumentSpec, Slide } from './documents.js';
+export type {
+  DeliveredDocument,
+  DocumentBlock,
+  DocumentChannel,
+  DocumentFormat,
+  DocumentKeepProblem,
+  DocumentsGetResponse,
+  DocumentsKeepResponse,
+  DocumentsListResponse,
+  DocumentSpec,
+  DocumentWords,
+  Slide,
+} from './documents.js';
 export {
   ATTACH_FILES_MAX,
   ATTACH_FILE_BYTES_MAX,

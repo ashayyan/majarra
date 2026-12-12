@@ -76,6 +76,10 @@ export const EXPECTED_CHANNELS: readonly string[] = [
   'brief.set',
   'brief.now',
   'attach.pick',
+  'documents.list',
+  'documents.get',
+  'documents.keep',
+  'documents.discard',
   'botSessions.list',
   'botSessions.signOut',
   'botSessions.signOutAll',
@@ -137,6 +141,7 @@ export const EXPECTED_CHANNELS: readonly string[] = [
   'askBar.close',
   'askBar.submit',
   'askBar.ask',
+  'askBar.attach',
   'askBar.open',
   'deepLink.take',
 ];

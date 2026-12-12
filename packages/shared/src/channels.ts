@@ -59,6 +59,10 @@ export const IPC_CHANNEL_NAMES = Object.freeze([
   'brief.set',
   'brief.now',
   'attach.pick',
+  'documents.list',
+  'documents.get',
+  'documents.keep',
+  'documents.discard',
   'botSessions.list',
   'botSessions.signOut',
   'botSessions.signOutAll',
@@ -120,6 +124,7 @@ export const IPC_CHANNEL_NAMES = Object.freeze([
   'askBar.close',
   'askBar.submit',
   'askBar.ask',
+  'askBar.attach',
   'askBar.open',
   'deepLink.take',
 ] as const);

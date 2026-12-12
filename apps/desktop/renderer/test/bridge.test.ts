@@ -134,6 +134,10 @@ describe('mock bridge', () => {
       'brief.set',
       'brief.now',
       'attach.pick',
+      'documents.list',
+      'documents.get',
+      'documents.keep',
+      'documents.discard',
       'botSessions.list',
       'botSessions.signOut',
       'botSessions.signOutAll',
@@ -195,6 +199,7 @@ describe('mock bridge', () => {
       'askBar.close',
       'askBar.submit',
       'askBar.ask',
+      'askBar.attach',
       'askBar.open',
       'deepLink.take',
     ]);

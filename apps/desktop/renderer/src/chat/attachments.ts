@@ -39,11 +39,14 @@ function readRefusal(v: unknown): AttachRefusalView[] {
   return reason ? [{ name: v.name, reason }] : [];
 }
 
-/** attach.pick: the files the person picked, or { ok: false } when main could not ask. */
-export async function pickAttachments(bridge: MajarraBridge): Promise<AttachPicked> {
+/**
+ * attach.pick: the files the person picked, or { ok: false } when main could not ask. From the ask
+ * bar (P12-O3b), askBar.attach: the same dialog, shown over the bar so the bar stays open.
+ */
+export async function pickAttachments(bridge: MajarraBridge, from: 'composer' | 'askBar' = 'composer'): Promise<AttachPicked> {
   let answer: unknown;
   try {
-    answer = await bridge.invoke('attach.pick', {});
+    answer = await (from === 'askBar' ? bridge.invoke('askBar.attach', {}) : bridge.invoke('attach.pick', {}));
   } catch {
     return { ok: false };
   }

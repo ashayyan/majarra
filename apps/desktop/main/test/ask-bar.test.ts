@@ -18,6 +18,7 @@ import {
   type AskBarChoice,
   type AskBarSettings,
   type AskBarWindowLike,
+  joinAskBarContexts,
 } from '../src/ask-bar.js';
 
 const dirs: string[] = [];
@@ -519,7 +520,7 @@ describe('ask bar answers (P12-B4)', () => {
     expect(bar.item()).toBeNull();
     expect(windows[0]?.visible).toBe(true);
     expect(windows[0]?.tall).toEqual([true]);
-    expect(logs).toContainEqual({ event: 'ask-bar-ask', length: 14, item: true, bot: false, job: false });
+    expect(logs).toContainEqual({ event: 'ask-bar-ask', length: 14, item: true, files: false, bot: false, job: false });
     expect(JSON.stringify(logs)).not.toContain('Invoice');
   });
 
@@ -545,7 +546,7 @@ describe('ask bar answers (P12-B4)', () => {
     await bar.open();
     bar.ask('Check the books', false, 'bot-accountant');
     expect(asked[0]).toMatchObject({ text: 'Check the books', context: null, botId: 'bot-accountant' });
-    expect(logs).toContainEqual({ event: 'ask-bar-ask', length: 15, item: false, bot: true, job: false });
+    expect(logs).toContainEqual({ event: 'ask-bar-ask', length: 15, item: false, files: false, bot: true, job: false });
     expect(JSON.stringify(logs)).not.toContain('bot-accountant');
   });
 
@@ -560,7 +561,7 @@ describe('ask bar answers (P12-B4)', () => {
     await bar.open();
     expect(bar.ask('Book a table', true, null, true)).toEqual({ threadId: THREAD, jobId: 'job-1' });
     expect(asked[0]).toMatchObject({ text: 'Book a table', job: true, botId: null });
-    expect(logs).toContainEqual({ event: 'ask-bar-ask', length: 12, item: true, bot: false, job: true });
+    expect(logs).toContainEqual({ event: 'ask-bar-ask', length: 12, item: true, files: false, bot: false, job: true });
     bar.close();
     await bar.open();
     expect(windows[0]?.tall).toEqual([true, false]);
@@ -574,7 +575,7 @@ describe('ask bar answers (P12-B4)', () => {
     expect(input.text.startsWith('Is this right?\n\nCheck each figure below')).toBe(true);
     expect(input.text).toContain('1. invoice total: 1,250 SAR');
     expect(input.context?.text).toContain('Invoice total 1,250 SAR');
-    expect(logs).toContainEqual({ event: 'ask-bar-ask', length: 14, item: true, bot: false, job: false, figures: 1 });
+    expect(logs).toContainEqual({ event: 'ask-bar-ask', length: 14, item: true, files: false, bot: false, job: false, figures: 1 });
     expect(JSON.stringify(logs)).not.toContain('1,250');
   });
 
@@ -648,6 +649,82 @@ describe('ask bar answers (P12-B4)', () => {
     s.bar.ask('Is this right?');
     expect(s.bar.openThread(THREAD)).toBe(false);
     expect(s.windows[0]?.visible).toBe(true);
+  });
+});
+
+describe('ask bar attached files (P12-O3b)', () => {
+  const FILES = { source: 'a file the person attached', text: 'File: plan.txt\nShip on Friday' };
+
+  it('sends the files as outside text beside the item, and logs only that there were some', async () => {
+    const asked: { text: string; context: unknown }[] = [];
+    const s = setup(POINTING, new FakePointer({ pointer: notepad() }), undefined, {
+      startAsk: (input) => {
+        asked.push(input);
+        return { threadId: THREAD, runId: RUN };
+      },
+    });
+    await s.bar.open();
+    s.bar.ask('Does this match?', true, null, false, false, FILES);
+    expect(asked[0]?.text).toBe('Does this match?');
+    expect(asked[0]?.context).toEqual({
+      source: 'notepad.exe · notes.txt - Notepad and a file the person attached',
+      text: 'From notepad.exe · notes.txt - Notepad:\nedit: Text editor\n\nInvoice total 1,250 SAR\n\nFrom a file the person attached:\nFile: plan.txt\nShip on Friday',
+    });
+    expect(s.logs).toContainEqual({ event: 'ask-bar-ask', length: 16, item: true, files: true, bot: false, job: false });
+    expect(JSON.stringify(s.logs)).not.toContain('plan.txt');
+    expect(JSON.stringify(s.logs)).not.toContain('Friday');
+  });
+
+  it('sends the files alone when there is no item', async () => {
+    const asked: { context: unknown }[] = [];
+    const s = setup(undefined, undefined, undefined, {
+      startAsk: (input) => {
+        asked.push(input);
+        return { threadId: THREAD, runId: RUN };
+      },
+    });
+    s.bar.ask('Sum it up', true, null, false, false, FILES);
+    expect(asked[0]?.context).toEqual(FILES);
+    expect(joinAskBarContexts(null, null)).toBeNull();
+  });
+
+  it('stays open while the file dialog has the focus, and hides on a later blur', async () => {
+    let finish: (v: { files: { id: string; name: string }[]; refused: never[] }) => void = () => undefined;
+    const s = setup(POINTING, new FakePointer({ pointer: notepad() }), undefined, {});
+    const bar = new AskBar({
+      globalShortcut: s.shortcuts,
+      settings: memorySettings(POINTING),
+      log: (entry) => s.logs.push(entry),
+      createWindow: () => {
+        const win = new FakeWindow();
+        s.windows.push(win);
+        return win;
+      },
+      sendDraft: () => true,
+      pointer: new FakePointer({ pointer: notepad() }),
+      pickFiles: () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    });
+    await bar.open();
+    const win = s.windows.at(-1);
+    const picking = bar.attach();
+    bar.blur();
+    expect(win?.visible).toBe(true);
+    // A second press while the dialog shows gets nothing.
+    await expect(bar.attach()).resolves.toEqual({ files: [], refused: [] });
+    finish({ files: [{ id: '33333333-3333-4333-8333-333333333333', name: 'plan.txt' }], refused: [] });
+    await expect(picking).resolves.toEqual({ files: [{ id: '33333333-3333-4333-8333-333333333333', name: 'plan.txt' }], refused: [] });
+    expect(s.logs).toContainEqual({ event: 'ask-bar-attach', files: 1, refused: 0 });
+    expect(JSON.stringify(s.logs)).not.toContain('plan.txt');
+    bar.blur();
+    expect(win?.visible).toBe(false);
+  });
+
+  it('has no dialog where main gives none', async () => {
+    const s = setup();
+    await expect(s.bar.attach()).resolves.toBeNull();
   });
 });
 

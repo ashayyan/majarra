@@ -66,6 +66,10 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'brief.set',
   'brief.now',
   'attach.pick',
+  'documents.list',
+  'documents.get',
+  'documents.keep',
+  'documents.discard',
   'botSessions.list',
   'botSessions.signOut',
   'botSessions.signOutAll',
@@ -127,6 +131,7 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'askBar.close',
   'askBar.submit',
   'askBar.ask',
+  'askBar.attach',
   'askBar.open',
   'deepLink.take',
 ] as const);
@@ -325,6 +330,14 @@ export interface BridgeRequests {
    * { name, reason }[] }; never a path.
    */
   'attach.pick': Record<string, never>;
+  /** P12-O3b: documents the bots delivered this session, newest first. Resolves { documents }. */
+  'documents.list': Record<string, never>;
+  /** P12-O3b: one delivered document's words. Resolves { document, words }. */
+  'documents.get': { id: string };
+  /** P12-O3b: keep it with the person's edits; they change the file only. Resolves { document } or { problem }. */
+  'documents.keep': { id: string; words: DocumentWordsView };
+  /** P12-O3b: delete the file and forget it. Resolves { discarded: true }. */
+  'documents.discard': { id: string };
   'botSessions.list': Record<string, never>;
   'botSessions.signOut': { site: string };
   'botSessions.signOutAll': Record<string, never>;
@@ -487,7 +500,9 @@ export interface BridgeRequests {
   /** From the bar: hand the text to Majarra's window as a new chat's draft. Resolves { sent: true }. */
   'askBar.submit': { text: string; withItem?: boolean };
   /** P12-B4, from the bar: start a chat with the text and answer it in the bar. Resolves { threadId, runId }. */
-  'askBar.ask': { text: string; withItem?: boolean; botId?: string; job?: boolean; factCheck?: boolean };
+  'askBar.ask': { text: string; withItem?: boolean; botId?: string; job?: boolean; factCheck?: boolean; attachments?: string[] };
+  /** P12-O3b, from the bar: main's own dialog for files to send with the question. Resolves { files, refused }. */
+  'askBar.attach': Record<string, never>;
   /** P12-B4, from the bar: show that chat in Majarra's window. Resolves { opened: true }. */
   'askBar.open': { threadId: string };
   /** P12-I5: a `majarra://` link that arrived before the window could listen. Resolves { link | null }. */
@@ -1446,4 +1461,41 @@ export interface YesRulesView {
   write: YesRuleChoice;
   spend: 'ask';
   password: 'ask';
+}
+
+/**
+ * P12-O3b: a document a bot delivered, as shared/documents.ts deliveredDocumentSchema. Its name
+ * only, never its path.
+ */
+export const DOCUMENT_FORMATS = ['docx', 'pptx', 'pdf'] as const;
+export type DocumentFormatView = (typeof DOCUMENT_FORMATS)[number];
+export const DOCUMENT_TITLE_MAX = 200;
+export const DOCUMENT_TEXT_MAX = 5000;
+export const DOCUMENT_BULLETS_MAX = 50;
+export const SLIDE_BULLETS_MAX = 12;
+export const SLIDE_LINE_MAX = 300;
+
+export interface DeliveredDocumentView {
+  id: string;
+  name: string;
+  format: DocumentFormatView;
+  title: string;
+  at: string;
+  kept: boolean;
+}
+
+export type DocumentBlockView =
+  | { kind: 'heading'; text: string; level?: 1 | 2 }
+  | { kind: 'paragraph'; text: string }
+  | { kind: 'bullets'; items: string[] };
+
+export interface SlideView {
+  title: string;
+  bullets?: string[];
+}
+
+export interface DocumentWordsView {
+  title: string;
+  blocks?: DocumentBlockView[];
+  slides?: SlideView[];
 }

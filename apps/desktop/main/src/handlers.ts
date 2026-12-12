@@ -51,6 +51,8 @@ import {
   type Brief,
   type BriefSettings,
   AttachmentNotFoundError,
+  DocumentNotFoundError,
+  type DocumentTools,
   type UntrustedContext,
 } from '@majarra/core';
 import {
@@ -204,6 +206,12 @@ export interface HandlerContext {
    * NotFoundError for a bot that is gone. Without it, pipeline.start answers NOT_IMPLEMENTED.
    */
   pipelines?: { start: (input: { title: string; goal: string; botIds: readonly string[] }) => { threadIds: string[] } };
+  /**
+   * Documents a bot delivered (P12-O3b), reviewed and edited before keeping; core DocumentTools fits
+   * it. Edits change the file only and never reach the bot. Throws DocumentNotFoundError for an id it
+   * no longer knows. Without it, documents.* answer NOT_IMPLEMENTED.
+   */
+  documents?: Pick<DocumentTools, 'delivered' | 'words' | 'keep' | 'discard'>;
   /** Saved skills (P8-B3, P12-S3). Without it, skills.* answer NOT_IMPLEMENTED. */
   skills?: { store: SkillStore; botExists: (botId: string) => boolean };
   /**
@@ -1254,7 +1262,16 @@ export interface AskBarForIpc {
   /** False when Majarra's window could not take the draft. */
   submit(text: string, withItem?: boolean): boolean;
   /** P12-B4: start a chat answered in the bar; null when no chat can start here. */
-  ask(text: string, withItem?: boolean, botId?: string | null, job?: boolean, factCheck?: boolean): AskBarStarted | null;
+  ask(
+    text: string,
+    withItem?: boolean,
+    botId?: string | null,
+    job?: boolean,
+    factCheck?: boolean,
+    files?: UntrustedContext | null,
+  ): AskBarStarted | null;
+  /** P12-O3b: main's file dialog over the bar; null when there is none here. */
+  attach?(): Promise<AttachPickResponse | null>;
   /** P12-B4: show a chat the bar started in Majarra's window; false otherwise. */
   openThread(threadId: string): boolean;
 }
@@ -1276,7 +1293,8 @@ const pickAskBarItem = (i: AskBarItem | null): AskBarItem | null =>
 function askBarHandlers(
   askBar: AskBarForIpc | undefined,
   notYet: (channel: string) => () => Promise<never>,
-): Pick<IpcHandlers, 'askBar.get' | 'askBar.set' | 'askBar.item' | 'askBar.close' | 'askBar.submit' | 'askBar.ask' | 'askBar.open'> {
+  attachments: HandlerContext['attachments'],
+): Pick<IpcHandlers, 'askBar.get' | 'askBar.set' | 'askBar.item' | 'askBar.close' | 'askBar.submit' | 'askBar.ask' | 'askBar.attach' | 'askBar.open'> {
   if (!askBar) {
     return {
       'askBar.get': notYet('askBar.get'),
@@ -1285,6 +1303,7 @@ function askBarHandlers(
       'askBar.close': notYet('askBar.close'),
       'askBar.submit': notYet('askBar.submit'),
       'askBar.ask': notYet('askBar.ask'),
+      'askBar.attach': notYet('askBar.attach'),
       'askBar.open': notYet('askBar.open'),
     };
   }
@@ -1305,17 +1324,35 @@ function askBarHandlers(
       return { sent: true as const };
     },
     // P12-B4: the answer streams on run.event like any chat's; busy, budget and cap answer as thread.send does.
-    'askBar.ask': async ({ text, withItem, botId, job, factCheck }) => {
+    'askBar.ask': async ({ text, withItem, botId, job, factCheck, attachments: ids }) => {
+      // P12-O3b: files from askBar.attach go as outside text; ids no longer kept are NOT_FOUND.
+      let files: UntrustedContext | null = null;
+      if (ids) {
+        if (!attachments) throw new NotImplementedError('askBar.ask');
+        try {
+          files = attachments.read(ids);
+        } catch (error) {
+          if (error instanceof AttachmentNotFoundError) throw new NotFoundError();
+          throw error;
+        }
+      }
       let started: AskBarStarted | null;
       try {
-        started = askBar.ask(text, withItem ?? true, botId ?? null, job ?? false, factCheck ?? false);
+        started = askBar.ask(text, withItem ?? true, botId ?? null, job ?? false, factCheck ?? false, files);
       } catch (error) {
         // P12-B4b: a bot archived since the bar listed it.
         if (error instanceof BotStoreError && error.code === 'BOT_NOT_FOUND') throw new NotFoundError();
         throw sendError(error);
       }
       if (!started) throw new NotImplementedError('askBar.ask');
+      // Sent: the files are forgotten. A refused question keeps them for the next try.
+      if (ids) attachments?.forget(ids);
       return 'runId' in started ? { threadId: started.threadId, runId: started.runId } : { threadId: started.threadId, jobId: started.jobId };
+    },
+    'askBar.attach': async () => {
+      const picked = askBar.attach ? await askBar.attach() : null;
+      if (!picked) throw new NotImplementedError('askBar.attach');
+      return picked;
     },
     'askBar.open': async ({ threadId }) => {
       // Not a chat the bar started, or no window: NOT_FOUND, and the bar stays as it is.
@@ -1537,6 +1574,24 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   const signOutAllBotSessions: IpcHandlers['botSessions.signOutAll'] = botSessionsCtx
     ? async () => botSessionsCtx.signOutAll()
     : notYet('botSessions.signOutAll');
+  const docs = ctx.documents;
+  const known = async <T>(call: () => T | Promise<T>): Promise<T> => {
+    try {
+      return await call();
+    } catch (error) {
+      if (error instanceof DocumentNotFoundError) throw new NotFoundError();
+      throw error;
+    }
+  };
+  const listDocuments: IpcHandlers['documents.list'] = docs ? async () => ({ documents: docs.delivered() }) : notYet('documents.list');
+  const getDocument: IpcHandlers['documents.get'] = docs ? async ({ id }) => known(() => docs.words(id)) : notYet('documents.get');
+  const keepDocument: IpcHandlers['documents.keep'] = docs ? async ({ id, words }) => known(() => docs.keep(id, words)) : notYet('documents.keep');
+  const discardDocument: IpcHandlers['documents.discard'] = docs
+    ? async ({ id }) => known(async () => {
+        await docs.discard(id);
+        return { discarded: true as const };
+      })
+    : notYet('documents.discard');
   const pipelinesCtx = ctx.pipelines;
   const startPipeline: IpcHandlers['pipeline.start'] = pipelinesCtx
     ? async ({ title, goal, botIds }) => pipelinesCtx.start({ title, goal, botIds })
@@ -1639,7 +1694,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   const phone = phoneHandlers(ctx.phone, notYet);
   const browser = browserHandlers(ctx.browser, notYet);
   const pcControl = pcHandlers(ctx.pc, ctx.audit, notYet);
-  const askBar = askBarHandlers(ctx.askBar, notYet);
+  const askBar = askBarHandlers(ctx.askBar, notYet, ctx.attachments);
   const attachmentsOf = ctx.attachments;
   const attachPick: IpcHandlers['attach.pick'] = attachmentsOf ? async () => attachmentsOf.pick() : notYet('attach.pick');
   const deepLinks = ctx.deepLinks;
@@ -1695,6 +1750,10 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       'botSessions.signOut': signOutBotSession,
       'botSessions.signOutAll': signOutAllBotSessions,
       'pipeline.start': startPipeline,
+      'documents.list': listDocuments,
+      'documents.get': getDocument,
+      'documents.keep': keepDocument,
+      'documents.discard': discardDocument,
       'thread.list': notYet('thread.list'),
       'thread.create': notYet('thread.create'),
       'thread.get': notYet('thread.get'),
@@ -1808,6 +1867,10 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     'botSessions.signOut': signOutBotSession,
     'botSessions.signOutAll': signOutAllBotSessions,
     'pipeline.start': startPipeline,
+    'documents.list': listDocuments,
+    'documents.get': getDocument,
+    'documents.keep': keepDocument,
+    'documents.discard': discardDocument,
     'thread.list': async () => threads.list(),
     'thread.create': async ({ title, botId, roomId, mode, model }) => roomCall(() => threads.create({ title, botId, roomId, mode, model })),
     // P1.5-F2: one bounded page when the renderer asks for one; the whole thread otherwise.
