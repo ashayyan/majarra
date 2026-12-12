@@ -6,8 +6,12 @@ import { canonicalResource } from '../client/mcp-oauth.js';
  * - vetted: on Majarra's own list below. Each one is the vendor's own entry in the official MCP
  *   registry (registry.modelcontextprotocol.io), with its address on the vendor's own domain
  *   (Sentry publishes under its GitHub org; Neon as com.neon, serving from neon.tech). Checked
- *   against the registry on 2026-12-11. A vetted
+ *   against the registry on 2026-12-11 (Context7 and Composio, published under their GitHub orgs
+ *   and serving from context7.com and composio.dev, on 2026-12-12). A vetted
  *   server's tool hints (readOnlyHint) are believed for a tool whose name says nothing (P6-B4).
+ *   AWS, SageMaker and Browserbase were looked for too (P12-K2): on 2026-12-12 the registry had
+ *   no address hosted by those vendors (AWS lists ECS and EKS servers with none; Browserbase's
+ *   entry runs only on the person's own computer), so they stay off the list until it does.
  * - community: anything else the registry lists. It can be connected, but its hints are never
  *   believed, so every tool that is not plainly a read asks first; its output is untrusted, like
  *   every connector's (P4-B2).
@@ -77,7 +81,55 @@ const VETTED_LIST: readonly Vetted[] = [
   { id: 'com.paypal.mcp/mcp', title: 'PayPal', description: 'Invoices, orders and payments in PayPal.', url: 'https://mcp.paypal.com/mcp', category: 'payments' },
   { id: 'com.resend/mcp', title: 'Resend', description: 'Sending email through Resend.', url: 'https://mcp.resend.com/mcp', category: 'email' },
   { id: 'com.zapier/mcp', title: 'Zapier', description: 'Actions in thousands of apps through Zapier.', url: 'https://mcp.zapier.com/api/v1/connect', category: 'automation' },
+  { id: 'io.github.ComposioHQ/composio', title: 'Composio', description: 'Actions in hundreds of apps through Composio, which keeps the sign-ins.', url: 'https://connect.composio.dev/mcp', category: 'automation' },
+  { id: 'io.github.upstash/context7', title: 'Context7', description: 'Current docs and code examples for code libraries.', url: 'https://mcp.context7.com/mcp', category: 'code' },
 ];
+
+/**
+ * P12-K5: named sets of vetted apps. Searching a set's words (in English or Arabic) finds its
+ * apps, so "small business" brings up the shop, payments, site and bookkeeping-adjacent apps
+ * together. Only vetted ids belong here; a set never adds an app to the list.
+ */
+export const CATALOGUE_SETS = {
+  small_business: {
+    words: [
+      'small business',
+      'small-business',
+      'smb',
+      '\u0623\u0639\u0645\u0627\u0644 \u0635\u063a\u064a\u0631\u0629',
+      '\u0627\u0644\u0623\u0639\u0645\u0627\u0644 \u0627\u0644\u0635\u063a\u064a\u0631\u0629',
+      '\u0645\u0634\u0631\u0648\u0639 \u0635\u063a\u064a\u0631',
+    ],
+    ids: [
+      'com.stripe/mcp',
+      'com.paypal.mcp/mcp',
+      'com.wix/mcp',
+      'com.webflow/mcp',
+      'com.namecheap.mcp/namecheap',
+      'com.notion/mcp',
+      'com.monday/monday.com',
+      'com.airtable/mcp',
+      'com.canva.mcp/mcp',
+      'com.resend/mcp',
+      'com.zapier/mcp',
+    ],
+  },
+} as const satisfies Record<string, { readonly words: readonly string[]; readonly ids: readonly string[] }>;
+export type CatalogueSetName = keyof typeof CATALOGUE_SETS;
+
+const SET_WORDS_BY_ID = new Map<string, string>();
+for (const set of Object.values(CATALOGUE_SETS)) {
+  for (const id of set.ids) SET_WORDS_BY_ID.set(id, `${SET_WORDS_BY_ID.get(id) ?? ''} ${set.words.join(' ')}`);
+}
+
+/**
+ * The lower-case text a search matches: title, id and description, plus the words of any set a
+ * vetted entry is in. Community entries never carry set words.
+ */
+export function catalogueSearchText(entry: CatalogueEntry): string {
+  const sets = entry.tier === 'vetted' ? (SET_WORDS_BY_ID.get(entry.id) ?? '') : '';
+  return `${entry.title} ${entry.id} ${entry.description}${sets}`.toLowerCase();
+}
 
 export const VETTED: readonly CatalogueEntry[] = VETTED_LIST.map((entry) => ({
   ...entry,
@@ -250,14 +302,13 @@ export class CatalogueError extends Error {
 
 /**
  * Vetted first (in list order), then community entries by title; one entry per address, the
- * vetted one winning. Search matches title, id and description, case-insensitive.
+ * vetted one winning. Search matches title, id, description and set words, case-insensitive.
  */
 export function mergeCatalogue(community: readonly CatalogueEntry[], query = ''): CatalogueEntry[] {
   const seen = new Set<string>();
   const out: CatalogueEntry[] = [];
   const q = query.trim().toLowerCase();
-  const matches = (e: CatalogueEntry) =>
-    q === '' || e.title.toLowerCase().includes(q) || e.id.toLowerCase().includes(q) || e.description.toLowerCase().includes(q);
+  const matches = (e: CatalogueEntry) => q === '' || catalogueSearchText(e).includes(q);
   for (const entry of VETTED) {
     seen.add(canonical(entry.url) ?? entry.url);
     if (matches(entry)) out.push(entry);

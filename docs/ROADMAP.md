@@ -611,11 +611,11 @@ yet; new = no row or code before this section. Counts: have 12, partly 35, plann
 | 82 | Sends a summary after the meeting and follows through | new | – | Meeting summary and follow-through | P12-J3 |
 | 83 | Tracks decisions across meetings | new | – | Decision tracking across meetings | P12-J4 |
 | 84 | One-click connectors: Drive, Calendar, Gmail, Slack, Notion, Granola, Teams | partly | Generic MCP OAuth connect, connected apps screen, catalogue | Drive, Calendar, Gmail, Slack connectors (P6-B3, P6-B5 not started) | P6-B3, P6-B5, P12-K1 |
-| 85 | Plugin library: AWS Agents, SageMaker, Browserbase, Composio, Context7 | partly | Official MCP registry catalogue (18k), 19 vetted servers | Named plugin set (AWS, SageMaker, Browserbase, etc.) | P12-K2 |
+| 85 | Plugin library: AWS Agents, SageMaker, Browserbase, Composio, Context7 | partly | Official MCP registry catalogue (18k), 21 vetted servers incl. Composio and Context7 | AWS, SageMaker and Browserbase when they publish a hosted address | P12-K2 |
 | 86 | Custom plugins, any MCP server or API | partly | Add any MCP server by address (HTTP, stdio in core) | Plain API (non-MCP) plugins | P12-K3 |
 | 87 | Uses a connector when there is one and computer use when there isn't | partly | Job prompt uses browser only where no app covers a step | Not finished | P11-B9, P11-B8 |
 | 88 | Asks to connect only when a task needs it | partly | Runner asks once to connect missing apps before a job | Connecting from the question itself | P12-K4 |
-| 89 | Connectors for small businesses | partly | Catalogue includes Stripe, PayPal, Wix, monday.com, Airtable | Curated small-business set | P12-K5 |
+| 89 | Connectors for small businesses | partly | Small business set of 11 checked apps, one press in Find an app | Square, Shopify, HubSpot, QuickBooks, Xero once hosted by their vendors | P12-K5 |
 | 90 | Better Gmail, Calendar and GitHub | planned | – | Gmail, Calendar, GitHub connectors | P6-B3, P6-B5 |
 | 91 | Zendesk, 1Password and Shop Pay connections | new | – | Zendesk, 1Password, Shop Pay | P12-K6 |
 | 92 | You choose which actions need a yes: send, spend, delete, publish | partly | Per-bot and per-chat approval levels; risk classes | User choosing per action type (send, spend, delete, publish) | P12-L1 |
