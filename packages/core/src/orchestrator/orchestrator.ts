@@ -420,8 +420,11 @@ export class Orchestrator {
    *
    * `goal` (P11-B1, a job's step): the engine may work the text as a goal across several of its
    * own turns (Codex `thread/goal/*`); one run either way. Not used in room threads.
+   *
+   * `unattended` (P12-S8, a routine's firing): every run of this message, a room member's too,
+   * holds each message it would send or post on its card until the person presses Send.
    */
-  send(input: { threadId: string; text: string; goal?: boolean; context?: UntrustedContext }): StartedRun {
+  send(input: { threadId: string; text: string; goal?: boolean; context?: UntrustedContext; unattended?: boolean }): StartedRun {
     const { threadId } = input;
     if (this.#chains.has(threadId)) throw new ThreadBusyError();
     // Fix the configs before writing anything: a failing source then writes nothing.
@@ -524,7 +527,7 @@ export class Orchestrator {
 
   /** Write one run's row and drive it. Settles once the row has its final status. */
   #startRun(
-    input: { threadId: string; text: string; goal?: boolean },
+    input: { threadId: string; text: string; goal?: boolean; unattended?: boolean },
     message: ThreadMessage,
     config: ThreadRunConfig,
     chain: AbortController,
@@ -575,6 +578,8 @@ export class Orchestrator {
       job: threadId,
       request: input.text,
       botId: config.member?.botId ?? null,
+      // P12-S8: a routine's run sends nothing without the person's press.
+      ...(input.unattended === true && { unattended: true }),
     });
     const frame: FrameHook = { flush: () => undefined };
     // Background jobs hold off while this reply is in flight (P1.5-B6).

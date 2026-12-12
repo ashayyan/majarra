@@ -18,13 +18,13 @@ import { FakeClock } from './fake-clock.js';
 
 /** A stub orchestrator: each send starts a run that stays live until `finish`. */
 class StubOrchestrator {
-  readonly sent: { threadId: string; text: string; at: string }[] = [];
+  readonly sent: { threadId: string; text: string; unattended?: boolean; at: string }[] = [];
   readonly #open = new Map<string, (o: RunOutcome) => void>();
   refuse: Error | null = null;
   #n = 0;
   constructor(readonly clock: FakeClock) {}
 
-  send(input: { threadId: string; text: string }): StartedRun {
+  send(input: { threadId: string; text: string; unattended?: boolean }): StartedRun {
     if (this.refuse) throw this.refuse;
     if ([...this.#open.keys()].some((k) => k.startsWith(`${input.threadId}|`))) throw new ThreadBusyError();
     this.#n += 1;
@@ -126,6 +126,8 @@ describe('firing on time (P5-B1)', () => {
     clock.advance(1);
     expect(sentAt()).toEqual(['2026-12-11T06:00:00.000Z']);
     expect(orch.sent[0]?.text).toBe('brief me');
+    // P12-S8: nobody is watching a routine's run, so its mail waits for the person's Send.
+    expect(orch.sent[0]?.unattended).toBe(true);
     expect(routines.get(r.id)).toMatchObject({ nextRunAt: '2026-12-12T06:00:00.000Z', lastStatus: 'running', lastRunAt: '2026-12-11T06:00:00.000Z' });
     orch.finish('done');
     await settle();
