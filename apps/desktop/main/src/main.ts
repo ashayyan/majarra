@@ -1,4 +1,4 @@
-import { DEEP_LINK_SCHEME, JOB_GOAL_MAX } from '@majarra/shared';
+import { DEEP_LINK_SCHEME, JOB_GOAL_MAX, type NotifyKind } from '@majarra/shared';
 import {
   app,
   BrowserWindow,
@@ -96,7 +96,8 @@ import { DeepLinkInbox, findDeepLink } from './deep-links.js';
 import { createAuditSaver } from './audit-export.js';
 import { createMemoryExportPicker } from './memory-import-dialog.js';
 import { createAttachmentPicker } from './attachment-dialog.js';
-import { createJobAlerter } from './job-alerts.js';
+import { createJobAlerter, type JobAlert } from './job-alerts.js';
+import { openNotificationSettings } from './notification-settings.js';
 import { createPhone, openPhoneSettings } from './phone.js';
 import { openFollowUpSeen, startFollowUps } from './follow-ups.js';
 import { calendarConnected, connectedOfferSources, openOfferSeen, startOffers } from './offers.js';
@@ -316,6 +317,7 @@ if (!app.requestSingleInstanceLock()) {
     const allowRules = openAllowRules(app.getPath('userData'));
     // P12-H5: whether bots may bring each other in by @mention. Read on every room message.
     const botToBot = openBotToBotSettings(app.getPath('userData'));
+    const notifications = openNotificationSettings(app.getPath('userData'));
     // D21: first run follows the Windows display language; the in-app switch is saved. Native
     // dialogs and the load error page use it too (P1.5-F3 follow-up).
     const locale = openLocaleSettings(app.getPath('userData'), () => app.getPreferredSystemLanguages());
@@ -612,15 +614,12 @@ if (!app.requestSingleInstanceLock()) {
     if (winActivation && Notification.isSupported()) Notification.handleActivation(() => focusWindow());
     // Elsewhere a shown notification is kept until clicked or closed, so its click still lands.
     const shownAlerts = new Set<Notification>();
-    // P11-B2: the same moments also go to the person's phone through ntfy, once they turn it on.
-    const phone = createPhone({
-      settings: openPhoneSettings(app.getPath('userData'), () => newPhoneTopic()),
-      send: (target, push) => sendPhonePush(target, push),
-      locale: () => uiLocale(locale),
-    });
-    const jobAlert = createJobAlerter({
-      notify: (alert, onClick) => {
-        if (!Notification.isSupported()) return;
+    // P12-F3: each kind of moment can be turned off, and quiet hours keep them all off; the phone
+    // has its own switch.
+    const showAlert =
+      (kind: NotifyKind) =>
+      (alert: JobAlert, onClick: () => void): void => {
+        if (!notifications.allows(kind, new Date()) || !Notification.isSupported()) return;
         const note = new Notification({ title: alert.title, body: alert.body });
         if (!winActivation) {
           shownAlerts.add(note);
@@ -631,7 +630,15 @@ if (!app.requestSingleInstanceLock()) {
           note.on('close', () => shownAlerts.delete(note));
         }
         note.show();
-      },
+      };
+    // P11-B2: the same moments also go to the person's phone through ntfy, once they turn it on.
+    const phone = createPhone({
+      settings: openPhoneSettings(app.getPath('userData'), () => newPhoneTopic()),
+      send: (target, push) => sendPhonePush(target, push),
+      locale: () => uiLocale(locale),
+    });
+    const jobAlert = createJobAlerter({
+      notify: showAlert('jobs'),
       isFocused: () => BrowserWindow.getFocusedWindow() !== null,
       focus: focusWindow,
       locale: () => uiLocale(locale),
@@ -677,19 +684,7 @@ if (!app.requestSingleInstanceLock()) {
     const followUps = new FollowUps({ db: store.db, seen: openFollowUpSeen(app.getPath('userData')) });
     startFollowUps({
       due: () => followUps.due(),
-      notify: (alert, onClick) => {
-        if (!Notification.isSupported()) return;
-        const note = new Notification({ title: alert.title, body: alert.body });
-        if (!winActivation) {
-          shownAlerts.add(note);
-          note.on('click', () => {
-            shownAlerts.delete(note);
-            onClick();
-          });
-          note.on('close', () => shownAlerts.delete(note));
-        }
-        note.show();
-      },
+      notify: showAlert('followUps'),
       focus: focusWindow,
       locale: () => uiLocale(locale),
       toPhone: (alert) => phone.notice(alert),
@@ -706,19 +701,7 @@ if (!app.requestSingleInstanceLock()) {
     });
     void startOffers({
       foresight,
-      notify: (alert, onClick) => {
-        if (!Notification.isSupported()) return;
-        const note = new Notification({ title: alert.title, body: alert.body });
-        if (!winActivation) {
-          shownAlerts.add(note);
-          note.on('click', () => {
-            shownAlerts.delete(note);
-            onClick();
-          });
-          note.on('close', () => shownAlerts.delete(note));
-        }
-        note.show();
-      },
+      notify: showAlert('offers'),
       focus: focusWindow,
       locale: () => uiLocale(locale),
     })();
@@ -735,19 +718,7 @@ if (!app.requestSingleInstanceLock()) {
         waiting: () => (store.db.prepare(WAITING_JOBS_SQL).get() as { n: number }).n,
       }),
       settings: briefSettings,
-      notify: (alert, onClick) => {
-        if (!Notification.isSupported()) return;
-        const note = new Notification({ title: alert.title, body: alert.body });
-        if (!winActivation) {
-          shownAlerts.add(note);
-          note.on('click', () => {
-            shownAlerts.delete(note);
-            onClick();
-          });
-          note.on('close', () => shownAlerts.delete(note));
-        }
-        note.show();
-      },
+      notify: showAlert('brief'),
       focus: focusWindow,
       locale: () => uiLocale(locale),
       toPhone: (alert) => phone.notice(alert),
@@ -877,6 +848,7 @@ if (!app.requestSingleInstanceLock()) {
           autoReview,
           allowRules,
           botToBot,
+          notifications,
           skills: { store: skillStore, botExists: (botId) => store.bots.get(botId) !== null },
           // P1.5-Q1: a seeded slow paint path for the CI speed budget; E2E builds only.
           beforePaintReport: __MAJARRA_E2E__ ? createE2ePaintDelay(process.env, log) : undefined,

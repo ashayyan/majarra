@@ -35,3 +35,35 @@ export const botToBotSettingSchema = z.strictObject({ on: z.boolean() });
 
 /** settings.setBotToBot's payload and both channels' answer. */
 export type BotToBotSetting = z.output<typeof botToBotSettingSchema>;
+
+/**
+ * P12-F3: which moments show a notification on this PC, and quiet hours when none show. The
+ * phone keeps its own switch (P11-B2). All on, with no quiet hours, by default.
+ */
+export const NOTIFY_KINDS = ['jobs', 'followUps', 'offers', 'brief'] as const;
+export type NotifyKind = (typeof NOTIFY_KINDS)[number];
+
+const clockTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+
+export const notificationSettingsSchema = z.strictObject({
+  jobs: z.boolean(),
+  followUps: z.boolean(),
+  offers: z.boolean(),
+  brief: z.boolean(),
+  /** Local times; `from` after `to` runs past midnight. */
+  quiet: z
+    .strictObject({ from: clockTime, to: clockTime })
+    .refine((q) => q.from !== q.to, { message: 'Quiet hours need a start and an end' })
+    .nullable(),
+});
+
+/** settings.setNotifications' payload and both channels' answer. */
+export type NotificationSettings = z.output<typeof notificationSettingsSchema>;
+
+export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = Object.freeze({
+  jobs: true,
+  followUps: true,
+  offers: true,
+  brief: true,
+  quiet: null,
+});

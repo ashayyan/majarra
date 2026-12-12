@@ -7,11 +7,6 @@ import { Skeleton } from '../states/Skeleton';
 import { SuhailNote } from '../states/SuhailNote';
 import { CONNECTION_URL_MAX, connect, isConnectionUrl, listConnections, revokeAllConnections, revokeConnection } from './api';
 import { CatalogueSection } from './CatalogueSection';
-import { BriefSection } from '../brief/BriefSection';
-import { PhoneSection } from './PhoneSection';
-import { YesRulesSection } from '../approval/YesRulesSection';
-import { AskBarSection } from '../askbar/AskBarSection';
-import { BotToBotSection } from '../rooms/BotToBotSection';
 
 interface ConnectionsScreenProps {
   bridge: MajarraBridge;
@@ -365,16 +360,6 @@ export function ConnectionsScreen({ bridge, onClose }: ConnectionsScreenProps) {
         error={catalogueError && { url: catalogueError.url, words: t(catalogueError.words) }}
         onConnect={(entry) => void signIn(entry.url, entry.title, 'catalogue')}
       />
-
-      <YesRulesSection bridge={bridge} />
-
-      <PhoneSection bridge={bridge} />
-
-      <BriefSection bridge={bridge} />
-
-      <AskBarSection bridge={bridge} />
-
-      <BotToBotSection bridge={bridge} />
     </section>
   );
 }

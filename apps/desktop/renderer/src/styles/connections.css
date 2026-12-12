@@ -375,3 +375,11 @@
   margin: var(--s-2) 0 0;
   padding-inline-start: 1.2em;
 }
+
+/* P12-F3: quiet hours, two times side by side. */
+.notify-quiet {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}

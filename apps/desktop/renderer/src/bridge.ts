@@ -37,6 +37,8 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'settings.setOnboarding',
   'settings.getBotToBot',
   'settings.setBotToBot',
+  'settings.getNotifications',
+  'settings.setNotifications',
   'run.reportPaint',
   'engine.prewarm',
   'approval.listPending',
@@ -139,6 +141,15 @@ export const MEMORY_IMPORT_MAX = 300;
 
 /** Same shape as memoryFactSchema in @majarra/shared (P2-B3). */
 /** P12-G4: the morning brief. Titles are the person's own calendar and mail: data. */
+/** P12-F3: which moments show a notification on this PC, and quiet hours (local HH:MM). */
+export interface NotificationSettingsView {
+  jobs: boolean;
+  followUps: boolean;
+  offers: boolean;
+  brief: boolean;
+  quiet: { from: string; to: string } | null;
+}
+
 export interface BriefSettingsView {
   enabled: boolean;
   /** Local time, HH:MM. */
@@ -230,6 +241,10 @@ export interface BridgeRequests {
   'settings.getBotToBot': Record<string, never>;
   /** Turn bots bringing each other in on or off. Strict: exactly { on }. */
   'settings.setBotToBot': { on: boolean };
+  /** P12-F3: which moments notify on this PC, and quiet hours. Resolves NotificationSettingsView. */
+  'settings.getNotifications': Record<string, never>;
+  /** Save them all at once. Resolves the saved NotificationSettingsView. */
+  'settings.setNotifications': NotificationSettingsView;
   /** First paint of a run's text, for speed telemetry (P1.5-B5); main stamps the time. */
   'run.reportPaint': { runId: string };
   /**

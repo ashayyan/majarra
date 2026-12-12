@@ -20,9 +20,10 @@ import { MemoryPanel } from './memory/MemoryPanel';
 import { UsageScreen } from './usage/UsageScreen';
 import { LogbookScreen } from './logbook/LogbookScreen';
 import { ConnectionsScreen } from './connections/ConnectionsScreen';
+import { SettingsScreen } from './settings/SettingsScreen';
 
 /** What the main column shows: the conversation, or the usage screen (P1-F3) or logbook (P4-F1) over it. */
-type MainView = 'chat' | 'usage' | 'logbook' | 'connections';
+type MainView = 'chat' | 'usage' | 'logbook' | 'connections' | 'settings';
 import { BotEditor, type BotEditorDone } from './bots/BotEditor';
 import { useBots } from './bots/useBots';
 import { RoomEditor, type RoomEditorDone } from './rooms/RoomEditor';
@@ -313,6 +314,8 @@ export function App({
   const openLogbook = bridge ? () => setView('logbook') : undefined;
   // P6-F1: connected apps cover the chat the same way; from the palette.
   const openConnections = bridge ? () => setView('connections') : undefined;
+  // P12-F3: settings cover the chat the same way; from the palette.
+  const openSettings = bridge ? () => setView('settings') : undefined;
   // Back from the usage screen or logbook: the cursor goes to the message box once the chat shows again.
   const [usageClosed, setUsageClosed] = useState(0);
   const closeUsage = () => {
@@ -557,6 +560,7 @@ export function App({
           <LogbookScreen bridge={bridge} bots={liveBots} rooms={liveRooms} threads={threads} onClose={closeUsage} />
         )}
         {bridge && view === 'connections' && <ConnectionsScreen bridge={bridge} onClose={closeUsage} />}
+        {bridge && view === 'settings' && <SettingsScreen bridge={bridge} onClose={closeUsage} />}
         {bridge && <EngineGate bridge={bridge} />}
         {bridge ? (
           <ChatView
@@ -653,6 +657,7 @@ export function App({
             ...(openUsage ? { openUsage } : {}),
             ...(openLogbook ? { openLogbook } : {}),
             ...(openConnections ? { openConnections } : {}),
+            ...(openSettings ? { openSettings } : {}),
             ...(bridge ? { showWelcome: onboarding.reopen } : {}),
             ...(liveBots ? { bots: { list: liveBots, newBot: () => openEditor(null), edit: openEditor, chat: chatWithBot } } : {}),
             ...(liveRooms && liveBots

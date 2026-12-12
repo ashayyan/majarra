@@ -54,6 +54,8 @@ function makeHandlers(): IpcHandlers {
     'settings.setOnboarding': vi.fn(async (p: { done: boolean; step: 'meet' | 'engine' | 'team' | 'message' }) => p),
     'settings.getBotToBot': vi.fn(async () => ({ on: true })),
     'settings.setBotToBot': vi.fn(async (p: { on: boolean }) => p),
+    'settings.getNotifications': vi.fn(async () => ({ jobs: true, followUps: true, offers: true, brief: true, quiet: null })),
+    'settings.setNotifications': vi.fn(async (p) => p),
     'run.reportPaint': vi.fn(async () => ({ recorded: true })),
     'engine.prewarm': vi.fn(async () => ({ warmed: true })),
     'approval.listPending': vi.fn(async () => ({ approvals: [] })),
