@@ -1,7 +1,16 @@
 import path from 'node:path';
-import { APPROVAL_LEVELS, CHAT_MODES, type ApprovalLevel, type PolicyLevel } from '@majarra/shared';
+import {
+  APPROVAL_LEVELS,
+  CHAT_MODES,
+  DEFAULT_YES_RULES,
+  LOCKED_ACTION_CLASSES,
+  type ActionClass,
+  type ApprovalLevel,
+  type PolicyLevel,
+  type YesRules,
+} from '@majarra/shared';
 import type { McpToolHints } from '../mcp/client/mcp-client.js';
-import { classifyConnectorTool, connectorTool } from './connector-policy.js';
+import { classifyConnectorTool, connectorTool, toolWords, type ConnectorKind } from './connector-policy.js';
 
 /**
  * Approval levels (P2-B8): what a bot's stored `approvalLevel` does to a tool call the engine
@@ -41,6 +50,13 @@ import { classifyConnectorTool, connectorTool } from './connector-policy.js';
  * never saw), for a connector send or delete, which cannot be undone, and, once the thread read
  * untrusted content, for every high-risk call, so a page cannot steer a command or a payment.
  *
+ * Which actions need a yes (P12-L1, YesRules): after the table above, the person's rule for the
+ * call's kind of action (actionClassFor) is applied. 'ask' makes it ask at every level, Full access
+ * included. 'bot_level' keeps the table. 'no_ask' lets a connector send, post, delete or write run
+ * without asking, but only under just_do_it or full_access, with no floor hit, on a thread that has
+ * not read untrusted content, and only for a tool we can name the kind of. Spending money and
+ * passwords always ask, whatever is stored.
+ *
  * The level comes from the bot row, or the chat's own mode, at run start; neither the engine nor the model can change it.
  * The engine's own risk label is only ever raised by our classification, never lowered, except
  * for the in-workspace file edit above and a connector read, which we judge ourselves.
@@ -57,6 +73,8 @@ export interface ApprovalContext {
   readonly tainted: boolean;
   /** Folders the bot may work in (main: the app's workspace). Empty: every path counts as outside. */
   readonly workspaceDirs: readonly string[];
+  /** The person's rules for which actions need a yes (P12-L1). Absent: the defaults. */
+  readonly yesRules?: YesRules;
 }
 
 export interface ApprovalCall {
@@ -314,9 +332,80 @@ export function riskFor(call: ApprovalCall, workspaceDirs: readonly string[]): P
   return maxRisk(call.engineRisk, classifyTool(call.tool));
 }
 
-/** Ask or allow, per the table at the top of this file. Anything unexpected asks. */
+const PASSWORD_WORDS = new Set([
+  'password',
+  'passwords',
+  'passcode',
+  'passwd',
+  'credential',
+  'credentials',
+  'secret',
+  'secrets',
+  'otp',
+  'totp',
+  'mfa',
+  '2fa',
+  'vault',
+  'keychain',
+]);
+const SPEND_WORDS = new Set([
+  'pay',
+  'payment',
+  'payments',
+  'payout',
+  'buy',
+  'purchase',
+  'order',
+  'checkout',
+  'charge',
+  'transfer',
+  'subscribe',
+  'refund',
+  'donate',
+  'tip',
+  'spend',
+  'wire',
+  'withdraw',
+]);
+const PUBLISH_WORDS = new Set(['publish', 'tweet', 'retweet', 'broadcast', 'announce']);
+
+/** The kind of action a call is, for the person's yes rules (P12-L1), or null when no rule applies. */
+export function actionClassFor(call: ApprovalCall, floor: FloorReason | null): { readonly cls: ActionClass; readonly kind: ConnectorKind | null } | null {
+  const connector = connectorTool(call.tool);
+  if (floor === 'credential') return { cls: 'password', kind: null };
+  if (!connector) return null;
+  const words = toolWords(connector.name);
+  const kind = classifyConnectorTool(connector.name, call.hints, call.trustHints === true);
+  if (words.some((w) => PASSWORD_WORDS.has(w))) return { cls: 'password', kind };
+  if (kind === 'read') return null;
+  if (words.some((w) => SPEND_WORDS.has(w))) return { cls: 'spend', kind };
+  if (words.some((w) => PUBLISH_WORDS.has(w)) && (kind === 'send' || kind === 'write')) return { cls: 'publish', kind };
+  if (kind === 'send') return { cls: 'send', kind };
+  if (kind === 'destructive') return { cls: 'delete', kind };
+  return { cls: 'write', kind };
+}
+
+const isLocked = (cls: ActionClass): boolean => (LOCKED_ACTION_CLASSES as readonly ActionClass[]).includes(cls);
+
+/** Ask or allow, per the table at the top of this file and the person's yes rules. Anything unexpected asks. */
 export function decideApproval(context: ApprovalContext, call: ApprovalCall): ApprovalVerdict {
   const floor = floorFor(call, context.workspaceDirs);
+  const base = levelVerdict(context, call, floor);
+  const action = actionClassFor(call, floor);
+  if (!action) return base;
+  const rules = context.yesRules ?? DEFAULT_YES_RULES;
+  const rule = isLocked(action.cls) ? 'ask' : rules[action.cls];
+  if (rule === 'ask') return { action: 'ask', risk: base.risk, floor };
+  if (rule === 'bot_level') return base;
+  const levelAllows = context.level === 'just_do_it' || context.level === 'full_access';
+  if (levelAllows && floor === null && !context.tainted && action.kind !== 'unknown' && action.kind !== null) {
+    return { action: 'allow', risk: base.risk, floor };
+  }
+  return base;
+}
+
+/** The table at the top of this file, before the person's yes rules. */
+function levelVerdict(context: ApprovalContext, call: ApprovalCall, floor: FloorReason | null): ApprovalVerdict {
   const risk = riskFor(call, context.workspaceDirs);
   const ask: ApprovalVerdict = { action: 'ask', risk, floor };
   if (context.level === 'full_access') {

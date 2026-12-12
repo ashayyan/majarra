@@ -517,6 +517,18 @@ export {
   type Figure,
 } from './figures.js';
 export {
+  ACTION_CLASSES,
+  DEFAULT_YES_RULES,
+  LOCKED_ACTION_CLASSES,
+  YES_RULE_CHOICES,
+  readYesRules,
+  yesRulesRequestSchemas,
+  yesRulesSchema,
+  type ActionClass,
+  type YesRuleChoice,
+  type YesRules,
+} from './yes-rules.js';
+export {
   DEEP_LINK_MAX,
   DEEP_LINK_SCHEME,
   DEEP_LINK_TEXT_MAX,

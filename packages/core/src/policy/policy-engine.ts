@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import { toolTarget, type APPROVAL_RISKS, type EngineInput, type PendingApproval, type PolicyLevel } from '@majarra/shared';
+import { toolTarget, type APPROVAL_RISKS, type EngineInput, type PendingApproval, type PolicyLevel, type YesRules } from '@majarra/shared';
 import type { AuditLog } from '../audit/audit-log.js';
 import { patternRedactor, type Redactor } from '../secrets/redact.js';
 import type { McpToolHints } from '../mcp/client/mcp-client.js';
@@ -76,6 +76,8 @@ export interface PolicyEngineOptions {
    * tools/list (P6-B4); trusted only for a tested connector (P11-B3). Absent: names alone decide.
    */
   connectorHints?: (tool: string) => { readonly hints: McpToolHints; readonly trusted: boolean } | undefined;
+  /** The person's rules for which actions need a yes (P12-L1), read at every review. Absent: the defaults. */
+  yesRules?: () => YesRules;
 }
 
 export interface ToolCallRecord {
@@ -135,6 +137,7 @@ export class PolicyEngine {
   readonly #redactor: Redactor;
   readonly #audit: AuditLog | undefined;
   readonly #connectorHints: PolicyEngineOptions['connectorHints'];
+  readonly #yesRules: PolicyEngineOptions['yesRules'];
   /** toolCallId → tool_run id, per run. */
   readonly #toolRuns = new Map<string, Map<string, string>>();
   /** Our approval id (the one the renderer sees) → pending approval, in the order raised. */
@@ -153,6 +156,7 @@ export class PolicyEngine {
     this.#redactor = options.redactor ?? patternRedactor;
     this.#audit = options.audit;
     this.#connectorHints = options.connectorHints;
+    this.#yesRules = options.yesRules;
   }
 
   /** A tool input with its secrets masked (P4-B3): what is stored and what leaves main. */
@@ -285,7 +289,11 @@ export class PolicyEngine {
     const seen = state.inputs.get(request.toolCallId);
     const known = this.#connectorHints?.(request.tool);
     const verdict = decideApproval(
-      { ...state.policy, tainted: state.policy.tainted || state.tainted },
+      {
+        ...state.policy,
+        tainted: state.policy.tainted || state.tainted,
+        ...(this.#yesRules && { yesRules: this.#yesRules() }),
+      },
       {
         tool: request.tool,
         engineRisk: request.risk,

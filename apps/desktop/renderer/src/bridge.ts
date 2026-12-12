@@ -17,6 +17,8 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'thread.get',
   'thread.send',
   'approval.decide',
+  'settings.getYesRules',
+  'settings.setYesRules',
   'settings.getLocale',
   'settings.setLocale',
   'settings.getOnboarding',
@@ -145,6 +147,10 @@ export interface BridgeRequests {
   'tool.get': { toolRunId: string };
   'thread.send': { threadId: string; text: string };
   'approval.decide': { approvalId: string; decision: 'approve' | 'deny' };
+  /** P12-L1: which actions need a yes. Resolves YesRulesView. */
+  'settings.getYesRules': Record<string, never>;
+  /** P12-L1: save them; spend and password must stay 'ask'. Resolves YesRulesView. */
+  'settings.setYesRules': YesRulesView;
   'settings.getLocale': Record<string, never>;
   'settings.setLocale': { locale: Locale };
   /** First-run onboarding (P5-F2): resolves { done, step }. A fresh profile answers { done: false, step: 'meet' }. */
@@ -1283,4 +1289,19 @@ export async function listRooms(bridge: MajarraBridge): Promise<RoomListResult> 
   const rooms = answer.data.rooms.map(readRoom);
   if (rooms.some((r) => r === null)) return { ok: false, code: 'BAD_RESPONSE' };
   return { ok: true, rooms: rooms as RoomSummary[] };
+}
+
+/** Mirrors packages/shared/src/yes-rules.ts (P12-L1). */
+export const ACTION_CLASSES = ['send', 'publish', 'delete', 'write', 'spend', 'password'] as const;
+export type ActionClass = (typeof ACTION_CLASSES)[number];
+export const LOCKED_ACTION_CLASSES: readonly ActionClass[] = ['spend', 'password'];
+export const YES_RULE_CHOICES = ['ask', 'bot_level', 'no_ask'] as const;
+export type YesRuleChoice = (typeof YES_RULE_CHOICES)[number];
+export interface YesRulesView {
+  send: YesRuleChoice;
+  publish: YesRuleChoice;
+  delete: YesRuleChoice;
+  write: YesRuleChoice;
+  spend: 'ask';
+  password: 'ask';
 }
