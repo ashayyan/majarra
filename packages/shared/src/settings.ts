@@ -26,3 +26,12 @@ export type OnboardingStep = z.output<typeof onboardingStepSchema>;
 export const onboardingStateSchema = z.strictObject({ done: z.boolean(), step: onboardingStepSchema });
 
 export type OnboardingState = z.output<typeof onboardingStateSchema>;
+
+/**
+ * Whether bots may bring each other in (P12-H5): an @mention in one bot's reply starts that bot's
+ * turn. On by default. Off, only the person's own @mentions start a bot.
+ */
+export const botToBotSettingSchema = z.strictObject({ on: z.boolean() });
+
+/** settings.setBotToBot's payload and both channels' answer. */
+export type BotToBotSetting = z.output<typeof botToBotSettingSchema>;

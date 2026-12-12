@@ -10,6 +10,7 @@ import { CatalogueSection } from './CatalogueSection';
 import { PhoneSection } from './PhoneSection';
 import { YesRulesSection } from '../approval/YesRulesSection';
 import { AskBarSection } from '../askbar/AskBarSection';
+import { BotToBotSection } from '../rooms/BotToBotSection';
 
 interface ConnectionsScreenProps {
   bridge: MajarraBridge;
@@ -369,6 +370,8 @@ export function ConnectionsScreen({ bridge, onClose }: ConnectionsScreenProps) {
       <PhoneSection bridge={bridge} />
 
       <AskBarSection bridge={bridge} />
+
+      <BotToBotSection bridge={bridge} />
     </section>
   );
 }

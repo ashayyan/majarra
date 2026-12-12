@@ -447,6 +447,8 @@ export interface MockBridgeOptions {
    * dev page open on the shell; `{ done: false, step: 'meet' }` is a fresh profile.
    */
   onboarding?: OnboardingState;
+  /** Whether bots may bring each other in (P12-H5) until a save. Default: on. */
+  botToBot?: boolean;
   /** Hold a channel's answer this long, in ms, to look at loading states on the dev page. */
   delayMs?: Partial<Record<BridgeChannel, number>>;
   /** The clock routine.parseSchedule and routine.previewSchedule count next times from. Default Date.now. */
@@ -630,6 +632,8 @@ export interface MockBridge extends MajarraBridge {
   locale(): Locale;
   /** The onboarding state the mock holds now, as main would have saved it (P5-F2). */
   onboarding(): OnboardingState;
+  /** Whether bots may bring each other in, as main would have saved it (P12-H5). */
+  botToBot(): boolean;
 }
 
 /** FakeEngine's approval script (packages/core engines/fake-engine.ts), as the mock plays it. */
@@ -754,6 +758,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     spend: 'ask',
     password: 'ask',
   };
+  let botToBot = options.botToBot ?? true;
   /** Runs still playing or waiting at an approval gate, by runId: their timers and next seq. */
   const live = new Map<
     string,
@@ -1401,6 +1406,16 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         }
         onboarding = { done: p.done, step: p.step as OnboardingState['step'] };
         return { ok: true, data: { ...onboarding } };
+      }
+      case 'settings.getBotToBot':
+        return { ok: true, data: { on: botToBot } };
+      case 'settings.setBotToBot': {
+        const p = payload as Record<string, unknown> | null;
+        if (!p || typeof p !== 'object' || Object.keys(p).join(',') !== 'on' || typeof p.on !== 'boolean') {
+          return { ok: false, error: { code: 'INVALID_PAYLOAD', message: 'Invalid payload for settings.setBotToBot' } };
+        }
+        botToBot = p.on;
+        return { ok: true, data: { on: botToBot } };
       }
       case 'run.reportPaint': {
         // Main keeps only the first report per run.
@@ -2401,6 +2416,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     opened,
     locale: () => locale,
     onboarding: () => ({ ...onboarding }),
+    botToBot: () => botToBot,
   });
 }
 

@@ -15,7 +15,7 @@ import { pcRequestSchemas } from './pc.js';
 import { askBarRequestSchemas } from './ask-bar.js';
 import { yesRulesRequestSchemas } from './yes-rules.js';
 import { secretRequestSchemas } from './secret.js';
-import { localeSchema, onboardingStateSchema } from './settings.js';
+import { botToBotSettingSchema, localeSchema, onboardingStateSchema } from './settings.js';
 import { usageRequestSchemas } from './usage.js';
 import type { IpcResponses } from './thread.js';
 import { THREAD_PAGE_MAX } from './tool.js';
@@ -77,6 +77,9 @@ export const ipcRequestSchemas = {
   // First-run onboarding (P5-F2): where the person is, and whether it is finished or skipped.
   'settings.getOnboarding': z.strictObject({}),
   'settings.setOnboarding': onboardingStateSchema,
+  // Bots bringing each other in by @mention (P12-H5). On by default.
+  'settings.getBotToBot': z.strictObject({}),
+  'settings.setBotToBot': botToBotSettingSchema,
   // The renderer painted a run's first text (P1.5-B5). Main stamps the time on its own clock.
   'run.reportPaint': z.strictObject({ runId: z.string().min(1).max(MAX_ID) }),
   // Start the thread's engine process ahead of its next message (P1.5-B4). Only the thread id:

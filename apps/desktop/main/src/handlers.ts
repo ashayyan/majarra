@@ -106,6 +106,7 @@ import type { LocaleSettings } from './locale.js';
 import { auditCopyJson, auditCopyName, type AuditSaver } from './audit-export.js';
 import type { OnboardingSettings } from './onboarding.js';
 import type { YesRulesSettings } from './yes-rules.js';
+import type { BotToBotSettings } from './bot-to-bot.js';
 
 export {
   BotRuleError,
@@ -165,6 +166,8 @@ export interface HandlerContext {
   onboarding?: OnboardingSettings;
   /** Which actions need a yes (P12-L1). Without it, settings.*YesRules answer NOT_IMPLEMENTED. */
   yesRules?: YesRulesSettings;
+  /** Bots bringing each other in (P12-H5). Without it, settings.*BotToBot answer NOT_IMPLEMENTED. */
+  botToBot?: BotToBotSettings;
   /**
    * E2E builds only (P1.5-Q1): awaited before a first paint is recorded, to seed a slow paint
    * path and prove the CI speed budget fails. main.ts passes it only when __MAJARRA_E2E__.
@@ -1325,6 +1328,13 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   const setOnboarding: IpcHandlers['settings.setOnboarding'] = onboardingSettings
     ? async ({ done, step }) => onboardingSettings.set({ done, step })
     : notYet('settings.setOnboarding');
+  const botToBotSettings = ctx.botToBot;
+  const getBotToBot: IpcHandlers['settings.getBotToBot'] = botToBotSettings
+    ? async () => botToBotSettings.get()
+    : notYet('settings.getBotToBot');
+  const setBotToBot: IpcHandlers['settings.setBotToBot'] = botToBotSettings
+    ? async ({ on }) => botToBotSettings.set({ on })
+    : notYet('settings.setBotToBot');
 
   // Kill switch and Esc (P1-B7): with no orchestrator nothing runs, so there is nothing to stop.
   // run.stopAll never throws to the renderer: a stop that failed still answers.
@@ -1394,6 +1404,8 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       'settings.setYesRules': setYesRules,
       'settings.getOnboarding': getOnboarding,
       'settings.setOnboarding': setOnboarding,
+      'settings.getBotToBot': getBotToBot,
+      'settings.setBotToBot': setBotToBot,
       'thread.list': notYet('thread.list'),
       'thread.create': notYet('thread.create'),
       'thread.get': notYet('thread.get'),
@@ -1471,6 +1483,8 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     'settings.setYesRules': setYesRules,
     'settings.getOnboarding': getOnboarding,
     'settings.setOnboarding': setOnboarding,
+    'settings.getBotToBot': getBotToBot,
+    'settings.setBotToBot': setBotToBot,
     'thread.list': async () => threads.list(),
     'thread.create': async ({ title, botId, roomId, mode, model }) => roomCall(() => threads.create({ title, botId, roomId, mode, model })),
     // P1.5-F2: one bounded page when the renderer asks for one; the whole thread otherwise.

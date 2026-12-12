@@ -91,6 +91,8 @@ describe('mock bridge', () => {
       'settings.setLocale',
       'settings.getOnboarding',
       'settings.setOnboarding',
+      'settings.getBotToBot',
+      'settings.setBotToBot',
       'run.reportPaint',
       'engine.prewarm',
       'approval.listPending',

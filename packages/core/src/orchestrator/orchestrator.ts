@@ -179,6 +179,12 @@ export interface OrchestratorOptions {
    */
   roomFor?: (threadId: string) => RoomRouting | undefined;
   /**
+   * Whether a member may bring another in by @mentioning it in its reply (P12-H5, the person's
+   * setting). Asked after each member's reply. Absent: on. Off, only the person's own @mentions
+   * pick who answers.
+   */
+  botToBot?: () => boolean;
+  /**
    * Folders a bot may work in (P2-B8; main: the app's workspace, the engine's cwd). Under
    * just_do_it a call naming any path outside them always asks. Absent: every path is outside.
    */
@@ -343,6 +349,7 @@ export class Orchestrator {
   readonly #instructionsFor: ((threadId: string) => string | undefined) | undefined;
   readonly #threadConfigFor: OrchestratorOptions['threadConfigFor'];
   readonly #threadChoiceFor: OrchestratorOptions['threadChoiceFor'];
+  readonly #botToBot: OrchestratorOptions['botToBot'];
   /** Thread id (or thread + member) → what its turns run with, fixed at first use until forgotten. */
   readonly #configs = new Map<string, ThreadRunConfig>();
   readonly #roomFor: OrchestratorOptions['roomFor'];
@@ -371,6 +378,7 @@ export class Orchestrator {
     this.#instructionsFor = options.instructionsFor;
     this.#threadConfigFor = options.threadConfigFor;
     this.#threadChoiceFor = options.threadChoiceFor;
+    this.#botToBot = options.botToBot;
     this.#background = options.background;
     this.#onRunEnded = options.onRunEnded;
     this.#onRunStarted = options.onRunStarted;
@@ -442,6 +450,8 @@ export class Orchestrator {
       if (!room || !by || hops >= ROOM_MENTION_HOPS) return;
       let named: string[];
       try {
+        // P12-H5: the person turned bots bringing each other in off.
+        if (this.#botToBot?.() === false) return;
         named = mentionsInReply(this.#rooms.replyText(runId), by.botId, room.members);
       } catch {
         return;

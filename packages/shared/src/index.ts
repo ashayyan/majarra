@@ -110,9 +110,11 @@ export {
 export {
   LOCALES,
   ONBOARDING_STEPS,
+  botToBotSettingSchema,
   localeSchema,
   onboardingStateSchema,
   onboardingStepSchema,
+  type BotToBotSetting,
   type Locale,
   type LocaleResponse,
   type OnboardingState,
