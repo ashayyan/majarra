@@ -58,6 +58,7 @@ describe('bot.* channels (P2-B1)', () => {
       'claude',
       'codex',
       'copilot',
+      'opencode',
       'anthropic',
       'openai',
       'gemini',
@@ -126,6 +127,7 @@ describe('bot.* channels (P2-B1)', () => {
     const base = { name: 'x', avatar: 'sky' };
     expect(ok('bot.create', { ...base, avatar: 'moon' })).toBe(false);
     expect(ok('bot.create', { ...base, engine: 'copilot' })).toBe(true);
+    expect(ok('bot.create', { ...base, engine: 'opencode' })).toBe(true);
     expect(ok('bot.create', { ...base, engine: 'codex', model: 'gpt-5.1-codex' })).toBe(true);
     expect(ok('bot.create', { ...base, engine: 'gpt' })).toBe(false);
     expect(ok('bot.create', { ...base, model: '--bare' })).toBe(false);
@@ -253,6 +255,7 @@ describe('light model (P3-B7, P9-B8)', () => {
     expect(isApiEngine('claude')).toBe(false);
     expect(isApiEngine('codex')).toBe(false);
     expect(isApiEngine('copilot')).toBe(false);
+    expect(isApiEngine('opencode')).toBe(false);
     expect(lightModelProblem({ engine: 'openai', model: 'gpt-5', lightModel: null })).toBeNull();
     expect(lightModelProblem({ engine: 'openai', model: 'gpt-5', lightModel: 'gpt-5-mini' })).toBeNull();
     expect(lightModelProblem({ engine: 'openai', model: null, lightModel: 'gpt-5-mini' })).toBeNull();

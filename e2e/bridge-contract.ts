@@ -22,6 +22,7 @@ export const EXPECTED_BRIDGE_KEYS: readonly string[] = [
 export const EXPECTED_CHANNELS: readonly string[] = [
   'app.ping',
   'engine.detect',
+  'engine.installed',
   'thread.list',
   'thread.create',
   'thread.get',

@@ -31,6 +31,13 @@ describe('P3-F1 per-run cost', () => {
     expect(runCostFor(null, 'lmstudio', null)).toEqual({ kind: 'free' });
   });
 
+  it('OpenCode (P3-B6): averages the runs it priced; with none priced, says there is no price, never that a plan covers it', () => {
+    const row: UsageEngineView = { engine: 'opencode', model: '', runs: 3, costedRuns: 0, costUsd: 0, costEstimated: false };
+    expect(runCostFor([row], 'opencode', null)).toEqual({ kind: 'unpriced' });
+    expect(runCostFor([{ ...row, costedRuns: 2, costUsd: 0.04 }], 'opencode', null)).toEqual({ kind: 'average', usd: 0.02, runs: 2, estimated: false });
+    expect(runCostFor([], 'opencode', null)).toEqual({ kind: 'none', api: false });
+  });
+
   it('shows nothing for any other engine until main answers', () => {
     expect(runCostFor(undefined, 'claude', null)).toBeNull();
     expect(runCostFor(null, 'openai', 'gpt-5')).toBeNull();

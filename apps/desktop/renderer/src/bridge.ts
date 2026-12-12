@@ -12,6 +12,7 @@ import { PLAN_UNIT_NAMES, type EnginePlanUnitsView, type PlanUnitName } from './
 export const BRIDGE_CHANNELS = Object.freeze([
   'app.ping',
   'engine.detect',
+  'engine.installed',
   'thread.list',
   'thread.create',
   'thread.get',
@@ -356,6 +357,8 @@ export type BridgeChannel = (typeof BRIDGE_CHANNELS)[number];
 export interface BridgeRequests {
   'app.ping': { nonce?: string };
   'engine.detect': Record<string, never>;
+  /** P3-B6: which engines offered only once installed main found on PATH; ids only. */
+  'engine.installed': Record<string, never>;
   'thread.list': Record<string, never>;
   /** botId: a bot's thread (P2-B1); roomId: a room thread (P2-B2). Never both. */
   /** mode and model: the chat's own picks when it starts (never on a room). */
@@ -1274,8 +1277,13 @@ export const CHAT_MODES = Object.freeze(['ask_always', 'ask_risky', 'full_access
 export type ChatMode = (typeof CHAT_MODES)[number];
 export type BotTone = (typeof BOT_TONES)[number];
 /** Engines a bot can be set to, in picker order (AVAILABLE_BOT_ENGINES in shared, D26). */
-export const BOT_ENGINE_CHOICES = Object.freeze(['claude', 'codex', 'copilot', ...API_ENGINE_IDS] as const);
+export const BOT_ENGINE_CHOICES = Object.freeze(['claude', 'codex', 'copilot', 'opencode', ...API_ENGINE_IDS] as const);
 export type BotEngineChoice = (typeof BOT_ENGINE_CHOICES)[number];
+/**
+ * P3-B6: engines the picker offers only once main finds them installed (engine.installed), or
+ * when the bot already uses one. Majarra never installs them.
+ */
+export const INSTALLED_ONLY_ENGINES: readonly BotEngineChoice[] = Object.freeze(['opencode']);
 
 /** The optional fields of bot.create and bot.update. */
 export interface BotFields {

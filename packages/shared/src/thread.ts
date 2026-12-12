@@ -15,7 +15,7 @@ import type {
   RoutineListResponse,
   RoutineRunNowResponse,
 } from './routine.js';
-import type { EngineDetectResult } from './engine.js';
+import type { EngineDetectResult, EngineInstalledResponse } from './engine.js';
 import type { JobAnswerResponse, JobCancelResponse, JobView } from './job.js';
 import type { ConnectionListResponse, ConnectionRevokeAllResponse, ConnectionRevokeResponse, ConnectionView } from './connection.js';
 import type { CatalogueRefreshResponse, CatalogueSearchResponse } from './catalogue.js';
@@ -150,6 +150,7 @@ export interface ThreadForkResponse {
 export interface IpcResponses {
   'app.ping': AppPingResponse;
   'engine.detect': EngineDetectResult;
+  'engine.installed': EngineInstalledResponse;
   'thread.list': ThreadSummary[];
   'thread.create': ThreadSummary;
   'thread.get': ThreadDetail | null;

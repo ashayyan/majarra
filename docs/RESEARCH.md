@@ -80,6 +80,26 @@ Implication: OpenCode is a legitimate fallback runtime for providers we do not
 integrate natively, but the *same* Anthropic/OpenAI terms above still apply to what it
 does on our behalf. It does not launder the constraints.
 
+Terms row (D24, P3-B6, 2026-12-12). Sources: OpenCode's ACP page
+(<https://opencode.ai/docs/acp>, read 2026-12-12) and its MIT licence
+(<https://github.com/anomalyco/opencode/blob/dev/LICENSE>).
+
+- ACP mode is documented by OpenCode itself: `opencode acp` "runs OpenCode as an Agent
+  Client Protocol agent", over stdio with newline-delimited JSON-RPC, ACP protocol version
+  1, no network port. Its own docs show editors (Zed) launching it this way, so a
+  third-party client driving it is the intended use.
+- Sign-in stays inside OpenCode: it "uses the provider credentials it already has"
+  (`opencode auth login`), and its one ACP auth method collects no credentials.
+- Usage: per-prompt tokens on the prompt response, and the session's running USD cost on
+  `usage_update` (the usage spec is marked Preview/draft there).
+
+Decision (2026-12-12): the `opencode` ACP agent is `termsChecked: true` and is the
+`opencode` bot engine, offered only when `opencode` is found on PATH. Majarra never
+installs it, never reads its auth or config files and never signs in for it.
+`allowUnattended` stays **false**: OpenCode may be running on the person's ChatGPT or
+Claude plan sign-in (1.1, 1.2), which Majarra cannot see, so routines refuse an OpenCode
+bot or backup on a schedule. Re-check this row each release (P3-B10).
+
 ### 1.4b GitHub Copilot CLI — allowed for a signed-in person (terms row, D24/P3-B10)
 
 Source: GitHub Docs, "Authenticating with the Copilot SDK"
@@ -108,7 +128,7 @@ this row each release (P3-B10).
 | OpenAI | official Codex `codex` CLI | user, in CLI | Medium; local-only + FOSS only |
 | Google | official `agy` (Antigravity CLI) | user, in CLI | Low–Medium; consumer quota moved here |
 | DeepSeek / MiniMax / others | API key (user's own) | user key in OS keychain | Low |
-| OpenCode | `opencode` CLI | user | inherits 1.1/1.2 |
+| OpenCode | `opencode` CLI over ACP (`opencode acp`), only when installed | user, in CLI | inherits 1.1/1.2; chat only, no routines (1.4) |
 | GitHub | official `copilot` CLI over ACP (`--acp`) | user, in CLI | Low for chat (1.4b); no routines yet |
 
 Rule that keeps us safe: **Majarra orchestrates official binaries; it never becomes the

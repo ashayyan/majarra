@@ -173,6 +173,31 @@ describe('P2-F2 bot editor: create', () => {
     expect(calls(invoke, 'bot.create')[0]).toMatchObject({ engine: 'copilot', model: null });
   });
 
+  it('offers OpenCode only once main finds it installed (P3-B6)', async () => {
+    const { dialog } = await openEditor();
+    const engines = within(dialog).getByRole('group', { name: 'Runs on' });
+    expect(within(engines).queryByRole('radio', { name: 'OpenCode' })).toBeNull();
+  });
+
+  it('a bot can run on an installed OpenCode, on the model set in OpenCode (P3-B6)', async () => {
+    const { user, dialog, invoke } = await openEditor({ mock: { installedEngines: ['opencode'] } });
+    await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Coder');
+    const engines = within(dialog).getByRole('group', { name: 'Runs on' });
+    await user.click(await within(engines).findByRole('radio', { name: 'OpenCode' }));
+    expect(within(dialog).getByRole('radio', { name: "OpenCode's model" })).toBeChecked();
+    expect(within(dialog).queryByRole('radio', { name: 'Another model' })).toBeNull();
+    expect(within(dialog).getByText('Uses the model you picked in OpenCode. To change it, change it in OpenCode.')).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Create bot' }));
+    expect(calls(invoke, 'bot.create')[0]).toMatchObject({ engine: 'opencode', model: null });
+  });
+
+  it('keeps OpenCode on a bot that runs on it, even when it is not found now (P3-B6)', async () => {
+    const onOpenCode: BotSummary = { ...RESEARCHER, engine: 'opencode', model: null };
+    const { dialog } = await openEditor({ bot: onOpenCode, bots: [GENERAL, onOpenCode] });
+    const engines = within(dialog).getByRole('group', { name: 'Runs on' });
+    expect(within(engines).getByRole('radio', { name: 'OpenCode' })).toBeChecked();
+  });
+
   it('a bot can run on Codex with a model its ChatGPT plan offers', async () => {
     const { user, dialog, invoke } = await openEditor();
     await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Builder');
@@ -232,6 +257,30 @@ describe('P3-B7 bot editor: backups', () => {
     expect(within(dialog).getByRole('combobox', { name: 'Backup 1' })).toHaveFocus();
     await user.click(within(dialog).getByRole('button', { name: 'Create bot' }));
     expect(calls(invoke, 'bot.create')[0]).toMatchObject({ fallbacks: [{ engine: 'codex', model: 'gpt-5-mini' }] });
+  });
+
+  it('offers an installed OpenCode as a backup, on its own model (P3-B6)', async () => {
+    const { user, dialog, invoke } = await openEditor({ mock: { installedEngines: ['opencode'] } });
+    await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Writer');
+    // Wait until main has answered which engines are installed.
+    await within(within(dialog).getByRole('group', { name: 'Runs on' })).findByRole('radio', { name: 'OpenCode' });
+    await user.click(within(dialog).getByRole('button', { name: 'Add a backup' }));
+    const backup = within(dialog).getByRole('combobox', { name: 'Backup 1' });
+    expect(within(backup).getByRole('option', { name: 'OpenCode' })).toBeInTheDocument();
+    await user.type(within(dialog).getByRole('textbox', { name: 'Backup 1 model' }), 'gpt-5-mini');
+    await user.selectOptions(backup, 'opencode');
+    const model = within(dialog).getByRole('textbox', { name: 'Backup 1 model' });
+    expect(model).toBeDisabled();
+    expect(model).toHaveValue('');
+    await user.click(within(dialog).getByRole('button', { name: 'Create bot' }));
+    expect(calls(invoke, 'bot.create')[0]).toMatchObject({ fallbacks: [{ engine: 'opencode', model: null }] });
+  });
+
+  it('does not offer OpenCode as a backup when it is not installed (P3-B6)', async () => {
+    const { user, dialog } = await openEditor();
+    await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Writer');
+    await user.click(within(dialog).getByRole('button', { name: 'Add a backup' }));
+    expect(within(within(dialog).getByRole('combobox', { name: 'Backup 1' })).queryByRole('option', { name: 'OpenCode' })).toBeNull();
   });
 
   it('refuses a backup that repeats the bot itself, shows why and puts focus on it', async () => {

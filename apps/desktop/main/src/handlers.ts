@@ -79,7 +79,10 @@ import {
   routineSchema,
   routineForecastSchema,
   SCHEDULE_PREVIEW_RUNS,
+  BOT_ENGINES,
   engineDetectSchema,
+  engineInstalledResponseSchema,
+  type BotEngine,
   isSecretLabel,
   memoryFactSchema,
   pendingApprovalSchema,
@@ -209,6 +212,11 @@ export interface HandlerContext {
   orchestrator?: Orchestrator;
   /** Probes the user's engine CLI (P1-B3). Without it, engine.detect answers NOT_IMPLEMENTED. */
   detectEngine?: () => Promise<EngineDetectResult>;
+  /**
+   * P3-B6: bot engine ids whose CLI is on PATH and is offered only once installed (OpenCode). PATH
+   * lookups only. Without it, engine.installed answers no engines.
+   */
+  installedEngines?: () => readonly string[];
   /** The saved UI language (D21). Without it, settings.* answer NOT_IMPLEMENTED. */
   locale?: LocaleSettings;
   /** First-run onboarding state (P5-F2). Without it, settings.*Onboarding answer NOT_IMPLEMENTED. */
@@ -1710,6 +1718,21 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       }
     : notYet('engine.detect');
 
+  // P3-B6: engine ids only, each known and once; a failure to look reads as nothing found.
+  const installedEngines = ctx.installedEngines;
+  const installed: IpcHandlers['engine.installed'] = async () => {
+    let found: readonly string[];
+    try {
+      found = installedEngines?.() ?? [];
+    } catch {
+      found = [];
+    }
+    const known: readonly string[] = BOT_ENGINES;
+    const engines = [...new Set(found)].filter((e): e is BotEngine => known.includes(e));
+    const parsed = engineInstalledResponseSchema.safeParse({ engines });
+    return parsed.success ? parsed.data : { engines: [] };
+  };
+
   const localeSettings = ctx.locale;
   const getLocale: IpcHandlers['settings.getLocale'] = localeSettings
     ? async () => ({ locale: localeSettings.get() })
@@ -2027,6 +2050,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       'job.siteWarnings': jobSiteWarnings,
       'app.ping': ping,
       'engine.detect': detect,
+      'engine.installed': installed,
       'settings.getLocale': getLocale,
       'settings.setLocale': setLocale,
       'settings.getYesRules': getYesRules,
@@ -2202,6 +2226,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     'job.siteWarnings': jobSiteWarnings,
     'app.ping': ping,
     'engine.detect': detect,
+    'engine.installed': installed,
     'settings.getLocale': getLocale,
     'settings.setLocale': setLocale,
     'settings.getYesRules': getYesRules,

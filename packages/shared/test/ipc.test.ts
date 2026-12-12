@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { IPC_CHANNELS, isIpcChannel, parseIpcRequest } from '../src/ipc.js';
+import { engineInstalledResponseSchema } from '../src/engine.js';
 
 const THREAD_ID = '6f1c2a4e-8b3d-4c5e-9f7a-1b2c3d4e5f60';
 
@@ -37,6 +38,7 @@ describe('IPC allowlist', () => {
         'bot.list',
         'bot.update',
         'engine.detect',
+        'engine.installed',
         'engine.prewarm',
         'connection.connect',
         'connection.list',
@@ -192,6 +194,14 @@ describe('parseIpcRequest', () => {
       ok: false,
       error: { code: 'INVALID_PAYLOAD' },
     });
+  });
+
+  it('accepts engine.installed with an empty payload only, and answers known bot engines only (P3-B6)', () => {
+    expect(parseIpcRequest('engine.installed', {})).toEqual({ ok: true, channel: 'engine.installed', payload: {} });
+    expect(parseIpcRequest('engine.installed', { path: '/usr/bin' })).toMatchObject({ ok: false, error: { code: 'INVALID_PAYLOAD' } });
+    expect(engineInstalledResponseSchema.safeParse({ engines: ['opencode', 'copilot'] }).success).toBe(true);
+    expect(engineInstalledResponseSchema.safeParse({ engines: ['opencode'], path: '/usr/bin/opencode' }).success).toBe(false);
+    expect(engineInstalledResponseSchema.safeParse({ engines: ['/usr/bin/opencode'] }).success).toBe(false);
   });
 
   it('accepts a valid app.ping', () => {

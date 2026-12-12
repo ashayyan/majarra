@@ -32,7 +32,7 @@ describe('engine policy (P3-B9)', () => {
   it('every ACP agent a bot can pick is terms-checked (D24)', () => {
     const copilot = ACP_AGENTS.find((a) => a.id === 'github-copilot-cli');
     expect(copilot?.termsCheckedOn).toBe('2026-12-11');
-    // Only Copilot so far; the rest stay unchecked until their own terms rows land.
-    expect(ACP_AGENTS.filter((a) => a.termsChecked).map((a) => a.id)).toEqual(['github-copilot-cli']);
+    // Copilot and OpenCode so far; the rest stay unchecked until their own terms rows land.
+    expect(ACP_AGENTS.filter((a) => a.termsChecked).map((a) => a.id)).toEqual(['github-copilot-cli', 'opencode']);
   });
 });

@@ -89,6 +89,7 @@ describe('mock bridge', () => {
     expect([...createMockBridge().channels]).toEqual([
       'app.ping',
       'engine.detect',
+      'engine.installed',
       'thread.list',
       'thread.create',
       'thread.get',

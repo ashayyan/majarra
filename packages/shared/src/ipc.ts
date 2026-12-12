@@ -57,6 +57,8 @@ export const ipcRequestSchemas = {
   'app.ping': z.strictObject({ nonce: z.string().max(MAX_NONCE).optional() }),
   // No arguments: main decides which CLI to probe, so the renderer can never name a program.
   'engine.detect': z.strictObject({}),
+  // P3-B6: which optional engine CLIs are on PATH; main decides where to look.
+  'engine.installed': z.strictObject({}),
   'thread.list': z.strictObject({}),
   // A thread may belong to a bot (P2-B1): its turns carry that bot's role prompt and model. Or to
   // a room (P2-B2): each message goes to the members it @mentions, else to the room's lead.

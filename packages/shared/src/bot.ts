@@ -20,13 +20,15 @@ export const BOT_AVATARS = Object.freeze(['sky', 'oasis', 'rose', 'gold', 'ember
 /**
  * Engines a stored bot may name (D26). New bots can pick AVAILABLE_BOT_ENGINES only: an engine
  * joins that list once the app can run it and its terms row is checked (D24). `copilot` is the
- * GitHub Copilot CLI over ACP (agent `github-copilot-cli`); `codex` is the person's Codex CLI
- * driven as `codex app-server` (P3-B1).
+ * GitHub Copilot CLI over ACP (agent `github-copilot-cli`); `opencode` is the person's OpenCode
+ * CLI over ACP (`opencode acp`, P3-B6), offered only once it is found installed; `codex` is the
+ * person's Codex CLI driven as `codex app-server` (P3-B1).
  */
 export const BOT_ENGINES = Object.freeze([
   'claude',
   'codex',
   'copilot',
+  'opencode',
   'anthropic',
   'openai',
   'gemini',
