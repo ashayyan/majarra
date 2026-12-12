@@ -102,6 +102,7 @@ import { createAttachmentPicker } from './attachment-dialog.js';
 import { createJobAlerter, type JobAlert } from './job-alerts.js';
 import { openNotificationSettings } from './notification-settings.js';
 import { createBotSessions } from './bot-sessions.js';
+import { createBotFileService } from './bot-files.js';
 import { createPhone, openPhoneSettings } from './phone.js';
 import { openFollowUpSeen, startFollowUps } from './follow-ups.js';
 import { calendarConnected, connectedOfferSources, openOfferSeen, startOffers } from './offers.js';
@@ -915,6 +916,17 @@ if (!app.requestSingleInstanceLock()) {
           pipelines,
           // P12-O3b: what the bots delivered, for the person to review, edit, keep or discard.
           documents: documentTools,
+          // P12-M1b: files a bot remembers, picked in main's own dialog over the main window.
+          botFiles: createBotFileService({
+            store: store.botFiles,
+            showOpenDialog: (options) => {
+              const win = getMainWindow();
+              return win && !win.isDestroyed() ? dialog.showOpenDialog(win, options) : dialog.showOpenDialog(options);
+            },
+            locale: () => uiLocale(locale),
+            defaultDir: () => app.getPath('documents'),
+            log,
+          }),
           skills: { store: skillStore, botExists: (botId) => store.bots.get(botId) !== null },
           // P1.5-Q1: a seeded slow paint path for the CI speed budget; E2E builds only.
           beforePaintReport: __MAJARRA_E2E__ ? createE2ePaintDelay(process.env, log) : undefined,

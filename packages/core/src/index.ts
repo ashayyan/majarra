@@ -296,6 +296,7 @@ export {
   parseBotDraft,
   type BotDraftContext,
 } from './bots/bot-draft.js';
+export { botFileThere, readBotFiles, type BotFileFs, type BotFilesRead } from './bots/bot-file-reader.js';
 export { BotPackError, canonicalJson, exportPack, holdsSecret, importInputs, packTier, previewPack, readPack, signPack, type BotPackErrorCode, type PackOptions } from './bots/bot-pack.js';
 export { botTemplates, type BotTemplate } from './bots/bot-templates.js';
 export { parseMentions, routeRoomMessage, type MentionCandidate } from './rooms/mentions.js';

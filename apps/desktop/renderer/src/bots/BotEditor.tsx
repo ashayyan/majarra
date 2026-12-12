@@ -17,6 +17,7 @@ import {
   type MajarraBridge,
 } from '../bridge';
 import { PcAppsSection } from '../pc/PcAppsSection';
+import { BotFilesSection } from './BotFilesSection';
 import { fillTemplate } from '../galaxy/model';
 import { LOCALE_DIR, useLocale, useT, type MessageKey } from '../i18n';
 import { SHORTCUTS } from '../keymap/keymap';
@@ -760,6 +761,7 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat }: Bot
             </fieldset>
 
             {bot && <PcAppsSection bridge={bridge} botId={bot.id} />}
+            {bot && <BotFilesSection bridge={bridge} botId={bot.id} />}
 
             {note && (
               <SuhailNote tone={note === 'botPackCopied' ? 'notice' : 'error'}>

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import type { AskBarStarted } from './ask-bar.js';
+import { joinAskBarContexts, type AskBarStarted } from './ask-bar.js';
+import type { BotFileService } from './bot-files.js';
 import {
   ApprovalNotFoundError,
   draftBot,
@@ -212,6 +213,13 @@ export interface HandlerContext {
    * no longer knows. Without it, documents.* answer NOT_IMPLEMENTED.
    */
   documents?: Pick<DocumentTools, 'delivered' | 'words' | 'keep' | 'discard'>;
+  /**
+   * Files a bot remembers (P12-M1b): main's dialog picks them, only names cross IPC, and the files
+   * are read again as outside text with the first message of each new chat with that bot. Throws
+   * BotStoreError BOT_NOT_FOUND for a bot or file it does not know. Without it, botFiles.* answer
+   * NOT_IMPLEMENTED and new chats go without files.
+   */
+  botFiles?: Pick<BotFileService, 'list' | 'add' | 'repick' | 'remove' | 'forNewChat'>;
   /** Saved skills (P8-B3, P12-S3). Without it, skills.* answer NOT_IMPLEMENTED. */
   skills?: { store: SkillStore; botExists: (botId: string) => boolean };
   /**
@@ -1592,6 +1600,19 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
         return { discarded: true as const };
       })
     : notYet('documents.discard');
+  const files = ctx.botFiles;
+  const botKnown = async <T>(call: () => Promise<T>): Promise<T> => {
+    try {
+      return await call();
+    } catch (error) {
+      if (error instanceof BotStoreError && error.code === 'BOT_NOT_FOUND') throw new NotFoundError();
+      throw error;
+    }
+  };
+  const listBotFiles: IpcHandlers['botFiles.list'] = files ? async ({ botId }) => botKnown(() => files.list(botId)) : notYet('botFiles.list');
+  const addBotFiles: IpcHandlers['botFiles.add'] = files ? async ({ botId }) => botKnown(() => files.add(botId)) : notYet('botFiles.add');
+  const repickBotFile: IpcHandlers['botFiles.repick'] = files ? async ({ botId, id }) => botKnown(() => files.repick(botId, id)) : notYet('botFiles.repick');
+  const removeBotFile: IpcHandlers['botFiles.remove'] = files ? async ({ botId, id }) => botKnown(() => files.remove(botId, id)) : notYet('botFiles.remove');
   const pipelinesCtx = ctx.pipelines;
   const startPipeline: IpcHandlers['pipeline.start'] = pipelinesCtx
     ? async ({ title, goal, botIds }) => pipelinesCtx.start({ title, goal, botIds })
@@ -1754,6 +1775,10 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       'documents.get': getDocument,
       'documents.keep': keepDocument,
       'documents.discard': discardDocument,
+      'botFiles.list': listBotFiles,
+      'botFiles.add': addBotFiles,
+      'botFiles.repick': repickBotFile,
+      'botFiles.remove': removeBotFile,
       'thread.list': notYet('thread.list'),
       'thread.create': notYet('thread.create'),
       'thread.get': notYet('thread.get'),
@@ -1871,6 +1896,10 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     'documents.get': getDocument,
     'documents.keep': keepDocument,
     'documents.discard': discardDocument,
+    'botFiles.list': listBotFiles,
+    'botFiles.add': addBotFiles,
+    'botFiles.repick': repickBotFile,
+    'botFiles.remove': removeBotFile,
     'thread.list': async () => threads.list(),
     'thread.create': async ({ title, botId, roomId, mode, model }) => roomCall(() => threads.create({ title, botId, roomId, mode, model })),
     // P1.5-F2: one bounded page when the renderer asks for one; the whole thread otherwise.
@@ -1889,6 +1918,8 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
           throw error;
         }
       }
+      // P12-M1b: a new chat with a bot carries the files the person keeps for it, read now.
+      if (orchestrator && ctx.botFiles) context = joinAskBarContexts(await ctx.botFiles.forNewChat(threadId), context ?? null) ?? undefined;
       try {
         // The reply streams on run.event; the response stays the stored user message.
         if (!orchestrator) return threads.send({ threadId, text });
