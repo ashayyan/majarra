@@ -143,6 +143,7 @@ describe('mock bridge', () => {
       'job.get',
       'job.answer',
       'job.cancel',
+      'job.siteWarnings',
       'connection.list',
       'connection.connect',
       'connection.revoke',

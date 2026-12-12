@@ -1,5 +1,6 @@
 import { botAddressProblem } from './address-policy.js';
 import { guardedField, type FieldInfo, type GuardedField } from './field-guard.js';
+import { looksBlocked } from './site-warnings.js';
 
 /**
  * Majarra's own browser, as the bots see it (P11-B9, R9). The desktop app supplies a driver
@@ -80,17 +81,24 @@ export const BROWSER_READ_MAX = 20_000;
 export interface BotBrowserOptions {
   readonly driver: BrowserDriver;
   readonly log?: (entry: BrowserLogEntry) => void;
+  /**
+   * A page read like a human check or an automation block (P12-D3): its address, so the site can
+   * be warned about before the next job. Never the page's text.
+   */
+  readonly onBlocked?: (url: string) => void;
 }
 
 export class BotBrowser {
   readonly #driver: BrowserDriver;
   readonly #log: (entry: BrowserLogEntry) => void;
+  readonly #onBlocked: ((url: string) => void) | undefined;
   #control: BrowserControl = 'bot';
   #step: string | null = null;
 
   constructor(options: BotBrowserOptions) {
     this.#driver = options.driver;
     this.#log = options.log ?? (() => undefined);
+    this.#onBlocked = options.onBlocked;
   }
 
   get control(): BrowserControl {
@@ -139,6 +147,13 @@ export class BotBrowser {
     this.#ready('read');
     const text = (await this.#driver.read()).slice(0, BROWSER_READ_MAX);
     this.#log({ kind: 'read', chars: text.length });
+    if (this.#onBlocked && looksBlocked(text)) {
+      try {
+        this.#onBlocked(this.#driver.url());
+      } catch {
+        // Learning a site must never break the read.
+      }
+    }
     return text;
   }
 

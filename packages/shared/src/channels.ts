@@ -68,6 +68,7 @@ export const IPC_CHANNEL_NAMES = Object.freeze([
   'job.get',
   'job.answer',
   'job.cancel',
+  'job.siteWarnings',
   'connection.list',
   'connection.connect',
   'connection.revoke',

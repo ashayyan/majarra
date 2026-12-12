@@ -545,6 +545,22 @@ describe('deepLink.take (P12-I5)', () => {
   });
 });
 
+describe('job.siteWarnings (P12-D3)', () => {
+  it('is not implemented without the site list', async () => {
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0' });
+    await expect(handlers['job.siteWarnings']({ goal: 'post on linkedin' })).rejects.toBeInstanceOf(NotImplementedError);
+  });
+
+  it('answers what the site list warns about', async () => {
+    const warningsFor = vi.fn(() => [{ host: 'linkedin.com', reason: 'known' as const }]);
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', siteWarnings: { warningsFor } });
+    await expect(handlers['job.siteWarnings']({ goal: 'post on linkedin' })).resolves.toEqual({
+      warnings: [{ host: 'linkedin.com', reason: 'known' }],
+    });
+    expect(warningsFor).toHaveBeenCalledWith('post on linkedin');
+  });
+});
+
 describe('settings.getOnboarding / settings.setOnboarding (P5-F2)', () => {
   it('are not implemented without onboarding settings', async () => {
     const handlers = createDefaultHandlers({ appVersion: '0.0.0' });

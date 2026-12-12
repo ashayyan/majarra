@@ -75,6 +75,7 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'job.get',
   'job.answer',
   'job.cancel',
+  'job.siteWarnings',
   'connection.list',
   'connection.connect',
   'connection.revoke',
@@ -311,6 +312,8 @@ export interface BridgeRequests {
   'job.answer': { jobId: string; text: string; budgetUsd?: number | null; approve?: boolean };
   /** Stop the job and its running turn. Resolves { cancelled } (false: it had already ended). */
   'job.cancel': { jobId: string };
+  /** P12-D3: sites in a goal that often stop automated browsers. */
+  'job.siteWarnings': { goal: string };
   /** Connector sign-ins (P6-B2). Resolves { connections: ConnectionView[] }. No token ever comes back. */
   'connection.list': Record<string, never>;
   /**
