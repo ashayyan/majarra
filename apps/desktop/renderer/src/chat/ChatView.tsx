@@ -67,6 +67,8 @@ import { useMentions } from '../rooms/useMentions';
 import { useJob } from '../jobs/useJob';
 import { JobPanel, JobStartButton } from '../jobs/JobPanel';
 import { AttachedFiles } from './AttachedFiles';
+import { MicButton } from '../voice/MicButton';
+import { withTranscript } from '../voice/api';
 import { ATTACH_FILES_MAX, addAttached, pickAttachments, type AttachedFileView } from './attachments';
 
 /**
@@ -903,6 +905,14 @@ export function ChatView({
           <button type="button" className="btn btn-ghost" disabled={!bridge} onClick={() => void attachFiles()}>
             {t('chatAttach')}
           </button>
+          <MicButton
+            bridge={bridge}
+            disabled={!bridge}
+            onText={(heard) => {
+              setDraft((now) => withTranscript(now, heard));
+              boxRef.current?.focus();
+            }}
+          />
           <button type="submit" className="btn btn-primary" aria-disabled={!canSend}>
             {t('chatSend')}
           </button>

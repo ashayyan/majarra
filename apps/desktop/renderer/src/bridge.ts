@@ -54,6 +54,12 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'usage.daily',
   'usage.bots',
   'usage.week',
+  'voice.status',
+  'voice.set',
+  'voice.download',
+  'voice.cancelDownload',
+  'voice.remove',
+  'voice.transcribe',
   'memory.list',
   'memory.add',
   'memory.update',
@@ -172,6 +178,43 @@ export interface NotificationSettingsView {
   offers: boolean;
   brief: boolean;
   quiet: { from: string; to: string } | null;
+}
+
+/** Mirrors packages/shared/src/voice.ts (P12-B3). */
+export const VOICE_MODEL_IDS = ['whisper-turbo', 'cohere-transcribe', 'whisper-small'] as const;
+export type VoiceModelIdView = (typeof VOICE_MODEL_IDS)[number];
+export const VOICE_LANGUAGES = ['ar', 'en'] as const;
+export type VoiceLanguageView = (typeof VOICE_LANGUAGES)[number];
+export const VOICE_SAMPLE_RATE = 16_000;
+export const VOICE_MAX_SECONDS = 30;
+export const VOICE_MIN_SAMPLES = VOICE_SAMPLE_RATE / 10;
+export const VOICE_TEXT_MAX = 4000;
+export const VOICE_DOWNLOAD_ERRORS = ['network', 'checksum', 'disk', 'unavailable'] as const;
+export interface VoiceSettingView {
+  on: boolean;
+  model: VoiceModelIdView;
+  language: VoiceLanguageView;
+}
+export interface VoiceModelView {
+  id: VoiceModelIdView;
+  bytes: number;
+  available: boolean;
+  installed: boolean;
+  needsLanguage: boolean;
+}
+export interface VoiceDownloadView {
+  model: VoiceModelIdView;
+  state: 'running' | 'failed';
+  receivedBytes: number;
+  totalBytes: number;
+  error: (typeof VOICE_DOWNLOAD_ERRORS)[number] | null;
+}
+export interface VoiceStatusView {
+  setting: VoiceSettingView;
+  engine: boolean;
+  models: VoiceModelView[];
+  download: VoiceDownloadView | null;
+  ready: boolean;
 }
 
 /** Mirrors packages/shared/src/bot-files.ts (P12-M1b). */
@@ -496,6 +539,16 @@ export interface BridgeRequests {
   'job.cancel': { jobId: string };
   /** P12-D3: sites in a goal that often stop automated browsers. */
   'job.siteWarnings': { goal: string };
+  /** P12-B3: voice input. Resolves VoiceStatusView. */
+  'voice.status': Record<string, never>;
+  /** Turn voice on or off, pick the model and the language. Strict: exactly these three. */
+  'voice.set': VoiceSettingView;
+  /** Start downloading a model, after the person said yes to its size. Resolves VoiceStatusView. */
+  'voice.download': { model: VoiceModelIdView };
+  'voice.cancelDownload': Record<string, never>;
+  'voice.remove': { model: VoiceModelIdView };
+  /** One hold's samples, mono at 16 kHz. Resolves { text } for the text box; nothing is sent. */
+  'voice.transcribe': { pcm: Float32Array };
   /** Connector sign-ins (P6-B2). Resolves { connections: ConnectionView[] }. No token ever comes back. */
   'connection.list': Record<string, never>;
   /**

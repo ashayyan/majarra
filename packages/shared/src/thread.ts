@@ -58,6 +58,7 @@ import type {
   UsageWeekResponse,
 } from './usage.js';
 import type { SiteWarningsResponse } from './site-warnings.js';
+import type { VoiceStatus, VoiceTranscript } from './voice.js';
 
 /** Response shapes for the thread.* IPC channels. Timestamps are ISO 8601 UTC. */
 export interface ThreadSummary {
@@ -178,6 +179,12 @@ export interface IpcResponses {
   'usage.daily': UsageDailyResponse;
   'usage.bots': UsageBotsResponse;
   'usage.week': UsageWeekResponse;
+  'voice.status': VoiceStatus;
+  'voice.set': VoiceStatus;
+  'voice.download': VoiceStatus;
+  'voice.cancelDownload': VoiceStatus;
+  'voice.remove': VoiceStatus;
+  'voice.transcribe': VoiceTranscript;
   'memory.list': MemoryListResponse;
   'memory.add': MemoryAddResponse;
   'memory.update': MemoryUpdateResponse;

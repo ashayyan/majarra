@@ -25,6 +25,8 @@ import { hasFigures } from './figures';
 import { askAskBar, closeAskBar, getAskBarItem, openAskBarThread, submitAskBar } from './api';
 import { ATTACH_FILES_MAX, addAttached, pickAttachments, type AttachedFileView } from '../chat/attachments';
 import { AttachedFiles } from '../chat/AttachedFiles';
+import { MicButton } from '../voice/MicButton';
+import { withTranscript } from '../voice/api';
 
 const PHASE_KEY = {
   thinking: 'askBarStateThinking',
@@ -296,6 +298,15 @@ export function AskBar({ bridge }: { bridge: MajarraBridge | null }) {
       <button type="button" className="ask-bar-attach" disabled={!bridge || sending} onClick={() => void attachFiles()}>
         {t('chatAttach')}
       </button>
+      <MicButton
+        bridge={bridge}
+        className="ask-bar-mic"
+        disabled={!bridge || sending}
+        onText={(heard) => {
+          setText((now) => withTranscript(now, heard).slice(0, ASK_BAR_TEXT_MAX));
+          box.current?.focus();
+        }}
+      />
       <label className="ask-bar-job">
         <input type="checkbox" checked={asJob} onChange={(event) => setAsJob(event.target.checked)} />
         <span>{t('askBarJobLabel')}</span>

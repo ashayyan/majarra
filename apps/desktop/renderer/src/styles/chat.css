@@ -559,3 +559,29 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* P12-B3: hold to talk. Shown only when voice input is ready; the note under it says what is happening. */
+.mic {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+.mic-button {
+  touch-action: none;
+  user-select: none;
+}
+
+.mic-button.mic-listening {
+  border-color: var(--gold);
+  color: var(--gold);
+}
+
+.mic-status:empty {
+  display: none;
+}
+
+.ask-bar-mic {
+  align-self: flex-start;
+}

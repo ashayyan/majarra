@@ -32,6 +32,7 @@ import { deepLinkRequestSchemas } from './deep-link.js';
 import { secretRequestSchemas } from './secret.js';
 import { botToBotSettingSchema, localeSchema, notificationSettingsSchema, onboardingStateSchema } from './settings.js';
 import { usageRequestSchemas } from './usage.js';
+import { voiceRequestSchemas } from './voice.js';
 import type { IpcResponses } from './thread.js';
 import { THREAD_PAGE_MAX } from './tool.js';
 
@@ -122,6 +123,8 @@ export const ipcRequestSchemas = {
   ...secretRequestSchemas,
   // Usage ledger (P1-B5): today's totals, per-run usage of a thread, and a per-day series.
   ...usageRequestSchemas,
+  // Voice input (P12-B3): settings, model download, and turning one hold's samples into text.
+  ...voiceRequestSchemas,
   // Memory (P2-B3): list, add, edit (supersede) and forget facts, per user or bot scope.
   ...memoryRequestSchemas,
   ...offerRequestSchemas,

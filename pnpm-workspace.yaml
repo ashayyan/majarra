@@ -15,3 +15,9 @@ allowBuilds:
   esbuild: false
   # electron-builder pulls in electron-winstaller (Squirrel); we build NSIS only, so its script never runs.
   electron-winstaller: false
+
+# P12-B3: the macOS job packs one app per chip, so the speech engine's native package is installed
+# for both chips (scripts/stage-voice.mjs copies each into its app).
+supportedArchitectures:
+  os: [current]
+  cpu: [current, x64, arm64]

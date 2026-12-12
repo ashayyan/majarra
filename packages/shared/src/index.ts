@@ -207,6 +207,38 @@ export {
 } from './usage.js';
 
 export {
+  VOICE_DOWNLOAD_ERRORS,
+  VOICE_ERROR_CODES,
+  VOICE_DOWNLOAD_STATES,
+  VOICE_LANGUAGES,
+  VOICE_MAX_SAMPLES,
+  VOICE_MAX_SECONDS,
+  VOICE_MIN_SAMPLES,
+  VOICE_MODEL_IDS,
+  VOICE_SAMPLE_RATE,
+  VOICE_TEXT_MAX,
+  voiceDownloadSchema,
+  voiceLanguageSchema,
+  voiceModelIdSchema,
+  voiceModelViewSchema,
+  voiceRequestSchemas,
+  voiceResponseSchemas,
+  voiceSamplesSchema,
+  voiceSettingSchema,
+  voiceStatusSchema,
+  voiceTranscriptSchema,
+  type VoiceChannel,
+  type VoiceDownload,
+  type VoiceErrorCode,
+  type VoiceLanguage,
+  type VoiceModelId,
+  type VoiceModelView,
+  type VoiceSetting,
+  type VoiceStatus,
+  type VoiceTranscript,
+} from './voice.js';
+
+export {
   MEMORY_CHANNELS,
   MEMORY_IMPORT_MAX,
   MEMORY_IMPORT_ORIGINS,

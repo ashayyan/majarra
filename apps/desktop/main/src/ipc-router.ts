@@ -15,6 +15,7 @@ import {
   type CatalogueErrorCode,
   type PhoneErrorCode,
   type SlackErrorCode,
+  type VoiceErrorCode,
   parseIpcRequest,
   type IpcChannel,
   type IpcIssue,
@@ -44,6 +45,7 @@ export type IpcResponseErrorCode =
   | CatalogueErrorCode
   | PhoneErrorCode
   | SlackErrorCode
+  | VoiceErrorCode
   | 'INTERNAL';
 
 export type IpcResponse =
@@ -214,6 +216,21 @@ const SLACK_RULE_MESSAGES: Record<SlackErrorCode, string> = {
   SLACK_NEEDS_TOKENS: 'Paste both Slack tokens first',
 };
 
+/** Thrown by the voice.* handlers (P12-B3). Carries a code only, never what was said. */
+export class VoiceRuleError extends Error {
+  constructor(readonly code: VoiceErrorCode) {
+    super(code);
+    this.name = 'VoiceRuleError';
+  }
+}
+
+const VOICE_RULE_MESSAGES: Record<VoiceErrorCode, string> = {
+  VOICE_NOT_READY: 'Voice input is not ready',
+  VOICE_NOT_AVAILABLE: 'This speech model is not available yet',
+  VOICE_BUSY: 'A speech model is still downloading',
+  VOICE_FAILED: 'The speech could not be turned into text',
+};
+
 const PHONE_RULE_MESSAGES: Record<PhoneErrorCode, string> = {
   PHONE_UNREACHABLE: 'The push server could not be reached',
   PHONE_REFUSED: 'The push server refused the message',
@@ -297,6 +314,9 @@ export function createIpcDispatcher(handlers: IpcHandlers, options: DispatcherOp
       }
       if (error instanceof SlackRuleError) {
         return { ok: false, error: { code: error.code, message: SLACK_RULE_MESSAGES[error.code] } };
+      }
+      if (error instanceof VoiceRuleError) {
+        return { ok: false, error: { code: error.code, message: VOICE_RULE_MESSAGES[error.code] } };
       }
       if (error instanceof SecretUnavailableError) {
         return {

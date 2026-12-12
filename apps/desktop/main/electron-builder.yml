@@ -37,9 +37,16 @@ extraResources:
   # P5-B5: licences of what is bundled (croner, LiteLLM's price data).
   - from: ../../../THIRD_PARTY_NOTICES.md
     to: THIRD_PARTY_NOTICES.md
+  # P12-B3: the speech engine (sherpa-onnx), native, so outside the asar. Staged per chip by
+  # scripts/stage-voice.mjs during `build`; speech models are never packed, only downloaded on a yes.
+  - from: build-native/${arch}
+    to: voice
+    filter:
+      - '**/*'
 
 asar: true
-# Everything is bundled by esbuild; there is nothing native to rebuild.
+# Everything is bundled by esbuild; the one native part (the speech engine, above) ships prebuilt
+# for Node-API, so there is nothing to rebuild.
 npmRebuild: false
 nodeGypRebuild: false
 
