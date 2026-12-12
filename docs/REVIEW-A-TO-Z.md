@@ -44,10 +44,11 @@ it faster to finish and better than our own:
 5. **croner** (MIT) for cron times and **ccusage** (MIT) with a pinned **LiteLLM price file** for cost, so the
    cost we show matches what the vendor charges.
 
-**Why Majarra.** Safety you can see on your own PC, exact cost with caps that stop, any subscription in one app,
+**Why Majarra.** You choose what runs on its own and what stops for a yes, exact cost with caps that stop, any subscription in one app,
 real Arabic and right-to-left, a light Windows app, and a true open-source licence. Grok Bot is closed, Grok-only
-and $120 to $300 a month; OpenBot is free for personal use but lets its agents run commands, change files and
-drive its browser without asking each time, and needs a paid licence for work; dusk bot is the same idea as ours
+and $120 to $300 a month; OpenBot is free for personal use but gives you no line between routine steps and steps
+that can't be undone (its agents send, delete and run commands alike without a stop), and needs a paid licence
+for work; dusk bot is the same idea as ours
 and also needs a paid plan for work; OpenClaw is free but runs host tools unsandboxed by default and its skill hub
 has had hundreds of malicious skills. Where we are behind: no always-on cloud, no phone app, no browser extension,
 no automatic switch to a backup model, fewer chat channels, and a tiny community so far (section 5).
@@ -305,7 +306,7 @@ Waiting on the owner or an outside party:
 | Licence | Apache-2.0 | Closed | PolyForm Noncommercial 1.0.0 | Free for personal use only; work needs Pro or a team licence | MIT | MIT |
 | Engines | Claude, Codex, Copilot, ACP CLIs (more planned) | Grok only, not selectable | Codex, Claude Code, Gemini, Grok, OpenCode, Cursor, Cline, any ACP agent, OpenAI-compatible, Ollama, LM Studio | Claude, ChatGPT, Gemini, Grok, Cursor, Copilot, DeepSeek, Kimi, Qwen, OpenCode, Cline, API keys, own models | Many | Many |
 | Runs | Your Windows PC (Linux, Mac builds in CI) | Cloud computers | Your PC; managed or self-hosted server | Your PC, its cloud or your server | Your PC or server | Your PC |
-| Safety on your PC | Ask rules, caps, kill switch, audit, no passwords typed | No concrete controls described | Agents run commands, change files and drive the browser without asking each time; no sandbox described; approval steps only inside workflows | Approval before send, buy, delete; live view and take control | Host tools unsandboxed by default; skill hub had malware | Command approvals, container backends |
+| What runs on its own | You choose per bot: routine steps run freely; send, pay, delete stop for a yes; caps, kill switch, audit | No concrete controls described | Agents run commands, change files and drive the browser without asking each time; no sandbox described; approval steps only inside workflows | Approval before send, buy, delete; live view and take control | Host tools unsandboxed by default; skill hub had malware | Command approvals, container backends |
 | Exact cost with caps | Yes, per bot, room, routine | Usage limits unclear | Not described | Not described | No | Not described |
 | Out of quota | Stops and tells you | Not described | Switches to a backup model and marks it in the chat | Not described | Not described | Not described |
 | Arabic and RTL | Full | Not mentioned | Not mentioned | Not mentioned | Not mentioned | Not mentioned |
@@ -317,10 +318,12 @@ Waiting on the owner or an outside party:
 
 Reasons to choose Majarra, in the order a person feels them:
 
-1. **It is safe to let it work on your own PC.** Every send, spend and delete asks; caps really stop; a kill switch
-   really stops; nothing outside is ever an instruction; and the log shows everything without keeping your text.
-   OpenBot, the closest free desktop rival, lets its agents act without asking each time and tells you to keep
-   backups.
+1. **You choose what runs on its own.** Routine steps like running commands, reading files and browsing can go
+   ahead without asking, per bot, through Always allow and Ask first rules; only steps that can't be taken back,
+   like sending, paying or deleting, stop for a yes. Caps really stop, a kill switch really stops, nothing outside
+   is ever an instruction, and the log shows everything without keeping your text. OpenBot, the closest free
+   desktop rival, has no such line: its agents act without stopping and it tells you to keep backups. Asking
+   before every command is not the goal; automation is, with a stop only where it matters.
 2. **You see exactly what it costs** per message, bot, room and routine, and you set the ceiling.
 3. **Use what you already pay for.** Claude, ChatGPT/Codex, Copilot and ACP engines in one app, instead of one
    vendor's model.
