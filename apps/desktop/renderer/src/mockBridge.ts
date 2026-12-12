@@ -1,6 +1,7 @@
 import { hasFigures } from './askbar/figures';
 import {
   ASK_BAR_TEXT_MAX,
+  BOT_FILES_MAX,
   PC_APPS_MAX,
   APPROVAL_LEVELS,
   AUDIT_KINDS,
@@ -66,6 +67,8 @@ import {
   type BriefView,
   type BriefSettingsView,
   type NotificationSettingsView,
+  type BotFileRefusal,
+  type BotFileView,
   type BotSessionSiteView,
   type OnboardingState,
   type PendingApproval,
@@ -499,6 +502,10 @@ export interface MockBridgeOptions {
   attachPick?: { files: { id: string; name: string; cut?: true }[]; refused: { name: string; reason: string }[] };
   /** Sites the bots' browser is signed in to (P12-M1). */
   botSessions?: BotSessionSiteView[];
+  /** P12-M1b: files each bot remembers, by bot id. Default none. */
+  botFiles?: Record<string, { name: string; missing?: boolean }[]>;
+  /** P12-M1b: what main's dialog answers for botFiles.add and botFiles.repick, in order; names only. Empty: closed. */
+  botFilePicks?: string[][];
   /** P12-O3b: documents the bots delivered, newest first, with their words. Default none. */
   documents?: { document: DeliveredDocumentView; words: DocumentWordsView }[];
   /** Facts memory.list starts with (P2-B3). Default SAMPLE_MEMORY. */
@@ -830,6 +837,11 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   const sent: { threadId: string; text: string; attachments?: string[] }[] = [];
   // P12-O3b: documents the bots delivered, newest first.
   let documents = structuredClone(options.documents ?? []);
+  const botFiles = new Map<string, BotFileView[]>(
+    Object.entries(options.botFiles ?? {}).map(([botId, list]) => [botId, list.map((f) => ({ id: crypto.randomUUID(), name: f.name, missing: f.missing === true }))]),
+  );
+  const botFilePicks = (options.botFilePicks ?? []).map((p) => [...p]);
+  const botFileRefusal = (name: string): BotFileRefusal | null => (/\.(png|jpe?g|exe|zip)$/i.test(name) ? 'not_text' : null);
   // P12-O3b: files the bar's dialog gave out and askBar.ask has not used yet.
   let askBarPicked: { id: string; name: string }[] = [];
   const opened: string[] = [];
@@ -1924,6 +1936,42 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
           return thread.id;
         });
         return { ok: true, data: { threadIds: made } };
+      }
+      case 'botFiles.list':
+      case 'botFiles.add':
+      case 'botFiles.repick':
+      case 'botFiles.remove': {
+        const p = (payload ?? {}) as { botId?: unknown; id?: unknown };
+        const withId = channel === 'botFiles.repick' || channel === 'botFiles.remove';
+        if (!hasKeys(payload, withId ? ['botId', 'id'] : ['botId']) || typeof p.botId !== 'string' || (withId && typeof p.id !== 'string')) return badSecret(channel);
+        const botId = p.botId;
+        if (!bots.some((b) => b.id === botId)) return botError('NOT_FOUND');
+        const list = botFiles.get(botId) ?? [];
+        const view = () => (botFiles.get(botId) ?? []).map((f) => ({ ...f }));
+        if (channel === 'botFiles.list') return { ok: true, data: { botId, files: view() } };
+        if (channel === 'botFiles.remove') {
+          botFiles.set(botId, list.filter((f) => f.id !== p.id));
+          return { ok: true, data: { botId, files: view() } };
+        }
+        if (channel === 'botFiles.repick') {
+          const file = list.find((f) => f.id === p.id);
+          if (!file) return botError('NOT_FOUND');
+          const [name] = botFilePicks.shift() ?? [];
+          let refused: BotFileRefusal | null = null;
+          if (name !== undefined) {
+            refused = botFileRefusal(name) ?? (list.some((f) => f.name === name && f.id !== file.id) ? 'duplicate' : null);
+            if (refused === null) Object.assign(file, { name, missing: false });
+          }
+          return { ok: true, data: { botId, files: view(), refused } };
+        }
+        const refused: { name: string; reason: BotFileRefusal }[] = [];
+        for (const name of botFilePicks.shift() ?? []) {
+          const reason = botFileRefusal(name) ?? (list.some((f) => f.name === name) ? 'duplicate' : list.length >= BOT_FILES_MAX ? 'full' : null);
+          if (reason) refused.push({ name, reason });
+          else list.push({ id: crypto.randomUUID(), name, missing: false });
+        }
+        botFiles.set(botId, list);
+        return { ok: true, data: { botId, files: view(), refused } };
       }
       case 'botSessions.signOutAll': {
         if (!hasKeys(payload, [])) return badSecret(channel);

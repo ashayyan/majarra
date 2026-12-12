@@ -73,6 +73,10 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'botSessions.list',
   'botSessions.signOut',
   'botSessions.signOutAll',
+  'botFiles.list',
+  'botFiles.add',
+  'botFiles.repick',
+  'botFiles.remove',
   'pipeline.start',
   'bot.list',
   'bot.get',
@@ -157,6 +161,18 @@ export interface NotificationSettingsView {
   offers: boolean;
   brief: boolean;
   quiet: { from: string; to: string } | null;
+}
+
+/** Mirrors packages/shared/src/bot-files.ts (P12-M1b). */
+export const BOT_FILES_MAX = 10;
+export const BOT_FILE_REFUSALS = ['full', 'duplicate', 'too_large', 'not_text', 'unreadable'] as const;
+export type BotFileRefusal = (typeof BOT_FILE_REFUSALS)[number];
+
+/** A file one bot remembers: its name, and whether it is still where it was picked. Never its place. */
+export interface BotFileView {
+  id: string;
+  name: string;
+  missing: boolean;
 }
 
 /** A site the bots' browser is signed in to (P12-M1): its name and how many cookies it keeps. */
@@ -341,6 +357,14 @@ export interface BridgeRequests {
   'botSessions.list': Record<string, never>;
   'botSessions.signOut': { site: string };
   'botSessions.signOutAll': Record<string, never>;
+  /** P12-M1b: the files one bot remembers, by name. Resolves { botId, files: BotFileView[] }. */
+  'botFiles.list': { botId: string };
+  /** Main's own dialog picks files for the bot. Resolves { botId, files, refused }. */
+  'botFiles.add': { botId: string };
+  /** Pick a missing file again. Resolves { botId, files, refused: reason | null }. */
+  'botFiles.repick': { botId: string; id: string };
+  /** Forget one file; the file is not touched. Resolves { botId, files }. */
+  'botFiles.remove': { botId: string; id: string };
   /**
    * P12-H4: bots in order, each step in a chat of its own. Resolves { threadIds: string[] }, the
    * steps' chats in order; NOT_FOUND when a bot is gone.

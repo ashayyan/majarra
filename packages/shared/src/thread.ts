@@ -1,6 +1,7 @@
 import type { Bot, BotDeleteResponse, BotDraft, BotListResponse, ChatMode } from './bot.js';
 import type { BotPackExportResponse, BotPackImportResponse, BotPackPreview, BotTemplatesResponse } from './bot-pack.js';
 import type { Room, RoomDeleteResponse, RoomListResponse, RoomOwner } from './room.js';
+import type { BotFilesAddResponse, BotFilesListResponse, BotFilesRepickResponse } from './bot-files.js';
 import type { BotSessionsListResponse, BotSessionsSignOutResponse } from './bot-sessions.js';
 import type { PipelineStartResponse } from './pipeline.js';
 import type { AuditExportResponse, AuditListResponse } from './audit.js';
@@ -193,6 +194,10 @@ export interface IpcResponses {
   'botSessions.list': BotSessionsListResponse;
   'botSessions.signOut': BotSessionsSignOutResponse;
   'botSessions.signOutAll': BotSessionsSignOutResponse;
+  'botFiles.list': BotFilesListResponse;
+  'botFiles.add': BotFilesAddResponse;
+  'botFiles.repick': BotFilesRepickResponse;
+  'botFiles.remove': BotFilesListResponse;
   'pipeline.start': PipelineStartResponse;
   'bot.list': BotListResponse;
   'bot.get': Bot | null;
