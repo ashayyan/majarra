@@ -125,8 +125,8 @@ export {
 } from './mcp/client/mcp-client.js';
 export { withDeadline, type McpChannel } from './mcp/client/mcp-channel.js';
 export { McpError, type McpErrorCode } from './mcp/client/mcp-errors.js';
-export { MCP_BASE_ENV, mcpServerEnv, openStdioChannel, type McpStdioOptions } from './mcp/client/mcp-stdio.js';
-export { checkMcpUrl, MCP_HTTP_MAX_BYTES, openHttpChannel, resourceMetadataFrom, SseParser, type McpHttpOptions, type SseEvent } from './mcp/client/mcp-http.js';
+export { MCP_BASE_ENV, mcpServerEnv, McpStdioChannel, MCP_STDIO_MAX_BYTES, openStdioChannel, type McpStdioOptions } from './mcp/client/mcp-stdio.js';
+export { checkMcpUrl, McpHttpChannel, MCP_HTTP_MAX_BYTES, openHttpChannel, resourceMetadataFrom, type McpHttpOptions } from './mcp/client/mcp-http.js';
 export {
   authServerMetadataUrls,
   buildAuthorizationUrl,

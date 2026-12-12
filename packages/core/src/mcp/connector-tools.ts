@@ -236,9 +236,15 @@ export class ConnectorTools {
     }
   }
 
-  #client(connection: ConnectionInfo, signal?: AbortSignal): Promise<McpClient> {
+  async #client(connection: ConnectionInfo, signal?: AbortSignal): Promise<McpClient> {
     const open = this.#clients.get(connection.id);
-    if (open) return open;
+    if (open) {
+      const client = await open.catch(() => null);
+      if (client && !client.closed) return client;
+      // The connection closed itself (an answer past its size cap, a server that left): start a new one.
+      if (this.#clients.get(connection.id) === open) this.#clients.delete(connection.id);
+      return this.#client(connection, signal);
+    }
     const authorization = (): Promise<string | null> => this.#options.authorization(connection.id);
     const opener =
       this.#options.open ??

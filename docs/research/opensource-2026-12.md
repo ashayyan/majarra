@@ -42,7 +42,7 @@ Sources read: https://github.com/anthropic-experimental/sandbox-runtime , https:
 
 | Project | Licence | Stack | Activity | Verdict and why |
 |---|---|---|---|---|
-| MCP TypeScript SDK v2 (`@modelcontextprotocol/client`) https://github.com/modelcontextprotocol/typescript-sdk | Apache-2.0 for new code, older code MIT | TypeScript | 13.6k stars (Oct 2026 copy); v2 released 27 Jul 2026, implements the 2026-07-28 spec; v1.x gets fixes for 6 months | **ADOPT**: the reference client with OAuth helpers; moving to v2 now avoids a forced migration when v1 support ends (about Jan 2027). |
+| MCP TypeScript SDK v2 (`@modelcontextprotocol/client`) https://github.com/modelcontextprotocol/typescript-sdk | Apache-2.0 for new code, older code MIT | TypeScript | 13.6k stars (Oct 2026 copy); v2 released 27 Jul 2026, implements the 2026-07-28 spec; v1.x gets fixes for 6 months | **ADOPTED** (PR 154): the SDK's Client and Streamable HTTP transport now carry Majarra's MCP connections, behind Majarra's own fetch guard and stdio process rules. |
 | MCP Registry https://github.com/modelcontextprotocol/registry | licence file present, type not shown on page | Go | 7.5k stars (Dec 2026 copy), still "preview", API frozen at v0.1 since Oct 2025 | **ADAPT**: read its public API to fill Majarra's connector catalogue, but cache results because the page warns of breaking changes or data resets. |
 | MCP "Client Best Practices" guide https://modelcontextprotocol.io/docs/draft/develop/clients/client-best-practices | spec docs | n/a | Oct 2026 copy | **ADAPT**: follow its progressive discovery and caching advice (see area 17). |
 

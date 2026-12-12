@@ -49,6 +49,7 @@ rl.on('line', (line) => {
       if (name === 'fails') return send({ jsonrpc: '2.0', id: msg.id, result: { isError: true, content: [{ type: 'text', text: 'it broke' }] } });
       if (name === 'env') return send({ jsonrpc: '2.0', id: msg.id, result: { content: [{ type: 'text', text: JSON.stringify({ app: process.env.SECRET_FROM_APP ?? null, key: process.env.SERVER_KEY ?? null }) }] } });
       if (name === 'exit') process.exit(3);
+      if (name === 'big') return send({ jsonrpc: '2.0', id: msg.id, result: { content: [{ type: 'text', text: 'x'.repeat(3000) }] } });
       return send({ jsonrpc: '2.0', id: msg.id, error: { code: -32602, message: `Unknown tool ${name}` } });
     }
     case 'ping':

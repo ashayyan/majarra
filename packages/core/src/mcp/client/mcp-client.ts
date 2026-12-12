@@ -1,16 +1,18 @@
+import { Client, ProtocolError, SdkError, SdkErrorCode, type StandardSchemaV1 } from '@modelcontextprotocol/client';
 import { withDeadline, type McpChannel } from './mcp-channel.js';
 import { McpError } from './mcp-errors.js';
 
 /**
- * Majarra's MCP client (P6-B1, first slice): connect to a server over a channel (stdio or
- * Streamable HTTP), list its tools, call one. Every answer is checked before it is used, and
- * everything a server says (tool names, descriptions, results) is untrusted text: the client
- * caps it and passes it on as data, never as an instruction to Majarra.
+ * Majarra's MCP client (P6-B1): connect to a server over a channel (stdio or Streamable HTTP),
+ * list its tools, call one. The MCP SDK's Client speaks the protocol (the handshake, version
+ * negotiation, matching answers to requests, answering a server's ping); Majarra checks every
+ * answer before it is used, and everything a server says (tool names, descriptions, results) is
+ * untrusted text: the client caps it and passes it on as data, never as an instruction to Majarra.
  */
 
-/** The version the client asks for, and the ones it accepts back. */
-export const MCP_PROTOCOL_VERSION = '2025-06-18';
-export const MCP_PROTOCOL_VERSIONS: readonly string[] = Object.freeze(['2025-06-18', '2025-03-26', '2024-11-05']);
+/** The version the client asks for first, and the ones it accepts back. */
+export const MCP_PROTOCOL_VERSION = '2025-11-25';
+export const MCP_PROTOCOL_VERSIONS: readonly string[] = Object.freeze(['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']);
 
 export const MCP_TOOL_NAME = /^[A-Za-z0-9_.\-/]{1,128}$/;
 export const MCP_MAX_TOOLS = 1000;
@@ -185,12 +187,44 @@ export function readToolResult(raw: unknown, options: ReadToolResultOptions = {}
 
 const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
 
+/**
+ * The SDK checks each answer against a schema; this one passes any value through untouched, so the
+ * client's own readers (readTool, readToolResult) decide what to keep, as they always have.
+ */
+const ANY_RESULT: StandardSchemaV1<unknown, unknown> = {
+  '~standard': { version: 1, vendor: 'majarra', validate: (value: unknown) => ({ value }) },
+};
+
+/** The SDK's and the channel's failures, as the codes the rest of Majarra knows. */
+function toMcpError(error: unknown, channel: McpChannel): McpError {
+  if (error instanceof McpError) return error;
+  if (error instanceof ProtocolError) {
+    return new McpError('RPC', 'The server answered with an error', { rpcCode: error.code, detail: error.message });
+  }
+  if (error instanceof SdkError) {
+    switch (error.code) {
+      case SdkErrorCode.RequestTimeout:
+        return new McpError('TIMEOUT', 'No answer in time');
+      case SdkErrorCode.ConnectionClosed:
+      case SdkErrorCode.NotConnected:
+      case SdkErrorCode.SendFailed:
+        return channel.fault ?? new McpError('CLOSED', 'The server stopped');
+      default:
+        return new McpError('PROTOCOL', 'The server sent something unexpected');
+    }
+  }
+  if (channel.closed) return channel.fault ?? new McpError('CLOSED', 'The server stopped');
+  return new McpError('PROTOCOL', 'The server sent something unexpected');
+}
+
 export class McpClient {
+  readonly #client: Client;
   readonly #channel: McpChannel;
   readonly #timeoutMs: number;
   readonly server: McpServerInfo;
 
-  private constructor(channel: McpChannel, server: McpServerInfo, timeoutMs: number) {
+  private constructor(client: Client, channel: McpChannel, server: McpServerInfo, timeoutMs: number) {
+    this.#client = client;
     this.#channel = channel;
     this.server = server;
     this.#timeoutMs = timeoutMs;
@@ -202,43 +236,45 @@ export class McpClient {
    */
   static async connect(channel: McpChannel, options: McpClientOptions = {}, signal?: AbortSignal): Promise<McpClient> {
     const timeoutMs = options.timeoutMs ?? 60_000;
+    const client = new Client(
+      { name: options.clientName ?? 'majarra', version: options.clientVersion ?? '0.0.0' },
+      // No sampling, roots or elicitation: a server cannot ask Majarra to run a model or read files.
+      // The one request a server may make of the client is ping, which the SDK answers.
+      // The SDK's own logger is left silent: its lines could carry a server's words, which never reach a log.
+      { capabilities: {}, supportedProtocolVersions: [...MCP_PROTOCOL_VERSIONS], logger: {} },
+    );
     try {
-      const raw = await withDeadline(
-        (s) =>
-          channel.request(
-            'initialize',
-            {
-              protocolVersion: MCP_PROTOCOL_VERSION,
-              // No sampling, roots or elicitation: a server cannot ask Majarra to run a model or read files.
-              capabilities: {},
-              clientInfo: { name: options.clientName ?? 'majarra', version: options.clientVersion ?? '0.0.0' },
-            },
-            s,
-          ),
-        timeoutMs,
-        signal,
-      );
-      if (!isObject(raw)) throw new McpError('PROTOCOL', 'The initialize answer is not an object');
-      const version = raw['protocolVersion'];
-      if (typeof version !== 'string' || !MCP_PROTOCOL_VERSIONS.includes(version)) {
+      await withDeadline((s) => McpClient.#handshake(client, channel, s, timeoutMs), timeoutMs, signal);
+      const version = client.getNegotiatedProtocolVersion();
+      if (version === undefined || !MCP_PROTOCOL_VERSIONS.includes(version)) {
         throw new McpError('PROTOCOL', 'The server speaks a protocol version the client does not');
       }
-      const info = isObject(raw['serverInfo']) ? raw['serverInfo'] : {};
-      const capabilities = isObject(raw['capabilities']) ? raw['capabilities'] : {};
-      const instructions = str(raw['instructions'], MCP_DESCRIPTION_MAX);
+      const info = client.getServerVersion();
+      const capabilities = client.getServerCapabilities();
+      const instructions = str(client.getInstructions(), MCP_DESCRIPTION_MAX);
       const server: McpServerInfo = {
-        name: str(info['name'], 200) ?? '',
-        version: str(info['version'], 100) ?? '',
+        name: str(info?.name, 200) ?? '',
+        version: str(info?.version, 100) ?? '',
         protocolVersion: version,
-        tools: isObject(capabilities['tools']),
+        tools: isObject(capabilities?.tools),
         ...(instructions !== undefined && { instructions }),
       };
-      channel.setProtocolVersion(version);
-      await channel.notify('notifications/initialized', {});
-      return new McpClient(channel, server, timeoutMs);
+      return new McpClient(client, channel, server, timeoutMs);
     } catch (error) {
+      await client.close().catch(() => undefined);
       await channel.close().catch(() => undefined);
-      throw error;
+      throw toMcpError(error, channel);
+    }
+  }
+
+  static async #handshake(client: Client, channel: McpChannel, signal: AbortSignal, timeoutMs: number): Promise<void> {
+    try {
+      // The SDK's own deadline sits past ours, so ours decides; ours stopping cancels the SDK's.
+      await client.connect(channel, { signal, timeout: timeoutMs + 1000 });
+    } catch (error) {
+      // An unknown version is refused by the SDK in its own words: here it is PROTOCOL.
+      if (error instanceof SdkError || error instanceof ProtocolError || error instanceof McpError) throw error;
+      throw new McpError('PROTOCOL', 'The server speaks a protocol version the client does not');
     }
   }
 
@@ -291,12 +327,21 @@ export class McpClient {
     await this.#request('ping', {}, signal);
   }
 
-  close(): Promise<void> {
-    return this.#channel.close();
+  async close(): Promise<void> {
+    await this.#client.close().catch(() => undefined);
+    await this.#channel.close();
   }
 
-  #request(method: string, params: unknown, signal?: AbortSignal, timeoutMs?: number): Promise<unknown> {
-    if (this.#channel.closed) return Promise.reject(new McpError('CLOSED', 'The connection is closed'));
-    return withDeadline((s) => this.#channel.request(method, params, s), timeoutMs ?? this.#timeoutMs, signal);
+  #request(method: string, params: Record<string, unknown>, signal?: AbortSignal, timeoutMs?: number): Promise<unknown> {
+    if (this.#channel.closed) return Promise.reject(this.#channel.fault ?? new McpError('CLOSED', 'The connection is closed'));
+    const ms = timeoutMs ?? this.#timeoutMs;
+    return withDeadline(
+      (s) =>
+        this.#client.request({ method, params } as Parameters<Client['request']>[0], ANY_RESULT, { signal: s, timeout: ms + 1000 }).catch((error: unknown) => {
+          throw toMcpError(error, this.#channel);
+        }),
+      ms,
+      signal,
+    );
   }
 }

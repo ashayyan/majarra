@@ -34,8 +34,8 @@ it faster to finish and better than our own:
 
 1. **Agent Client Protocol SDK** (Apache-2.0) for every ACP engine, Copilot included (done in PR 152).
    New engines become a config row instead of a parser we write and keep up.
-2. **MCP TypeScript SDK v2** (Apache-2.0/MIT) for connectors. Our MCP client speaks the 2025-06-18 spec; v2 speaks
-   2026-07-28 and has the OAuth helpers, and v1-era clients stop getting fixes around January 2027.
+2. **MCP TypeScript SDK v2** (Apache-2.0/MIT) for connectors (done in PR 154). Our client now runs on the SDK and
+   asks for the 2025-11-25 spec first; the SDK's 2026-07-28 discovery stays off until servers offer it.
 3. **sherpa-onnx** (Apache-2.0) with Whisper models, plus **whisper.cpp** (MIT) for heavy machines, to finish voice
    input on the PC. It also runs an Arabic voice for reading answers aloud.
 4. **Electron's own `printToPDF`** for PDFs. Chromium already shapes Arabic and lays out right to left; our
@@ -89,8 +89,8 @@ review in TASKS.md; "partly" means a first slice is merged.
 ### C
 - **Connectors (apps).** MCP client with OAuth, vault-only tokens, a catalogue from the official registry, a
   checked list (Composio, Context7, AWS and others), plain OpenAPI plugins, connect right from a bot's question.
-  Partly built (P6-B1 to B4, P11-B3, P12-K2 to K5). Base: **MCP TypeScript SDK v2**. Verdict: **ADOPT** the SDK under
-  our connection store and policy, keep our catalogue and rules. Also **ADAPT** the MCP "progressive discovery"
+  Partly built (P6-B1 to B4, P11-B3, P12-K2 to K5). Base: **MCP TypeScript SDK v2**. Verdict: **ADOPTED** the SDK
+  under our connection store and policy (PR 154), keeping our catalogue and rules. Also **ADAPT** the MCP "progressive discovery"
   advice: give bots a tool search once the tool list grows past about 30 tools.
 - **Cost and speed.** Every token and dollar per run, live tokens per second, cost per finished job, per-bot usage
   and a weekly meter. Built (P1-B5, P11-F4, P12-O4). Bases: **ccusage** (MIT) reads the local logs of Claude Code,
@@ -256,7 +256,7 @@ review in TASKS.md; "partly" means a first slice is merged.
 
 1. **ACP SDK** for engines (done, PR 152): less code to keep. Codex stays on its native app-server and Copilot
    stays on ACP, because codex-acp and the Copilot SDK each bring their own agent runtime.
-2. **MCP TypeScript SDK v2** under our connection store: we stay on the current spec before v1-era fixes stop.
+2. **MCP TypeScript SDK v2** under our connection store (done, PR 154): we stay on the current spec.
 3. **printToPDF** for PDF and the **async safeStorage** calls: small changes, fix Arabic PDFs and the Electron 46
    break.
 4. **sherpa-onnx** to finish voice input (P12-B3), already chosen in the spike.

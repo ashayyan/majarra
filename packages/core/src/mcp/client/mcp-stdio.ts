@@ -1,13 +1,18 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { JsonRpcClosedError, JsonRpcError, JsonRpcPeer, JSON_RPC_METHOD_NOT_FOUND } from '../../engines/acp/json-rpc.js';
+import { ReadBuffer, serializeMessage, type JSONRPCMessage } from '@modelcontextprotocol/client';
 import { hasExited, killTree, waitForExit } from '../../engines/process-tree.js';
-import type { McpChannel } from './mcp-channel.js';
+import { NotificationHub, type McpChannel } from './mcp-channel.js';
 import { McpError } from './mcp-errors.js';
 
 /**
- * The stdio transport (MCP 2025-06-18, transports): the client starts the server as a child
- * process and they trade newline-delimited JSON-RPC on stdin and stdout. stderr is the server's
- * log; the client keeps its tail for a person to read, never for a log line.
+ * The stdio transport (MCP transports): the client starts the server as a child process and they
+ * trade newline-delimited JSON-RPC on stdin and stdout. stderr is the server's log; the client
+ * keeps its tail for a person to read, never for a log line.
+ *
+ * The framing is the MCP SDK's (ReadBuffer, serializeMessage); starting and stopping the process
+ * stays Majarra's own, because the SDK's StdioClientTransport passes its own default environment
+ * and does not end the process tree: here a server gets only MCP_BASE_ENV and its own variables,
+ * runs with no shell, and close() ends everything it started.
  */
 
 export interface McpStdioOptions {
@@ -24,7 +29,11 @@ export interface McpStdioOptions {
   readonly sourceEnv?: NodeJS.ProcessEnv;
   /** How long close() waits for the server to leave once stdin ends, before it kills the tree. */
   readonly closeGraceMs?: number;
+  /** Largest single message the client reads from the server, in bytes (default MCP_STDIO_MAX_BYTES). */
+  readonly maxBytes?: number;
 }
+
+export const MCP_STDIO_MAX_BYTES = 8 * 1024 * 1024;
 
 /** The system variables a server needs to run at all; nothing of the app's own leaks through. */
 export const MCP_BASE_ENV: readonly string[] = Object.freeze([
@@ -68,7 +77,7 @@ export function mcpServerEnv(source: NodeJS.ProcessEnv, extra: Readonly<Record<s
 }
 
 /** A channel to a server running as a child process; resolves once the process has started. */
-export function openStdioChannel(options: McpStdioOptions): Promise<McpChannel & { stderrTail(): string }> {
+export function openStdioChannel(options: McpStdioOptions): Promise<McpStdioChannel> {
   let child: ChildProcess;
   try {
     child = spawn(options.command, [...(options.args ?? [])], {
@@ -83,82 +92,127 @@ export function openStdioChannel(options: McpStdioOptions): Promise<McpChannel &
   } catch {
     return Promise.reject(new McpError('SPAWN_FAILED', 'The server could not be started'));
   }
-
+  const channel = new McpStdioChannel(child, options);
   return new Promise((resolve, reject) => {
-    let stderr = '';
-    child.stderr?.setEncoding('utf8');
-    child.stderr?.on('data', (chunk: string) => {
-      stderr = (stderr + chunk).slice(-STDERR_TAIL);
-    });
     child.once('error', () => {
-      peer.close();
+      void channel.close();
       reject(new McpError('SPAWN_FAILED', 'The server could not be started'));
     });
-
-    const listeners = new Set<(method: string, params: unknown) => void>();
-    const peer = new JsonRpcPeer({
-      input: child.stdout as NonNullable<ChildProcess['stdout']>,
-      output: child.stdin as NonNullable<ChildProcess['stdin']>,
-      onRequest: (method) => {
-        // The client offers no sampling, roots or elicitation; ping is the one request it answers.
-        if (method === 'ping') return {};
-        throw new JsonRpcError(JSON_RPC_METHOD_NOT_FOUND, 'Method not found');
-      },
-      onNotification: (method, params) => {
-        for (const listener of listeners) listener(method, params);
-      },
-    });
-    child.once('exit', () => peer.close());
-
-    const toMcpError = (error: unknown): McpError => {
-      if (error instanceof McpError) return error;
-      if (error instanceof JsonRpcError) return new McpError('RPC', 'The server answered with an error', { rpcCode: error.code, detail: error.message });
-      if (error instanceof JsonRpcClosedError) return new McpError('CLOSED', 'The server stopped');
-      return new McpError('PROTOCOL', 'The server sent something unexpected');
-    };
-
-    const channel: McpChannel & { stderrTail(): string } = {
-      get closed() {
-        return peer.closed;
-      },
-      request(method, params, signal) {
-        if (signal?.aborted) return Promise.reject(new McpError('ABORTED', 'The call was stopped'));
-        return new Promise((res, rej) => {
-          const onAbort = () => rej(new McpError('ABORTED', 'The call was stopped'));
-          signal?.addEventListener('abort', onAbort, { once: true });
-          peer.request(method, params).then(
-            (value) => {
-              signal?.removeEventListener('abort', onAbort);
-              res(value);
-            },
-            (error: unknown) => {
-              signal?.removeEventListener('abort', onAbort);
-              rej(toMcpError(error));
-            },
-          );
-        });
-      },
-      notify(method, params) {
-        peer.notify(method, params);
-        return Promise.resolve();
-      },
-      onNotification(listener) {
-        listeners.add(listener);
-        return () => listeners.delete(listener);
-      },
-      setProtocolVersion() {
-        // stdio carries no version header.
-      },
-      async close() {
-        peer.close();
-        child.stdin?.end();
-        if (!hasExited(child)) await waitForExit(child, options.closeGraceMs ?? 2000);
-        // Also after the server left: what it started can outlive it.
-        killTree(child);
-        if (!hasExited(child)) await waitForExit(child, 2000);
-      },
-      stderrTail: () => stderr,
-    };
     child.once('spawn', () => resolve(channel));
   });
+}
+
+/** An MCP SDK transport over a child process's stdin and stdout. */
+export class McpStdioChannel implements McpChannel {
+  onclose?: (() => void) | undefined;
+  onerror?: ((error: Error) => void) | undefined;
+  onmessage?: ((message: JSONRPCMessage) => void) | undefined;
+
+  readonly #child: ChildProcess;
+  readonly #options: McpStdioOptions;
+  readonly #buffer: ReadBuffer;
+  readonly #hub = new NotificationHub();
+  /** Messages that came before start(): handed over once the client listens. */
+  #early: JSONRPCMessage[] | null = [];
+  #stderr = '';
+  #closed = false;
+  #closing: Promise<void> | null = null;
+  #fault: McpError | undefined;
+
+  constructor(child: ChildProcess, options: McpStdioOptions) {
+    this.#child = child;
+    this.#options = options;
+    this.#buffer = new ReadBuffer({ maxBufferSize: options.maxBytes ?? MCP_STDIO_MAX_BYTES });
+    child.stderr?.setEncoding('utf8');
+    child.stderr?.on('data', (chunk: string) => {
+      this.#stderr = (this.#stderr + chunk).slice(-STDERR_TAIL);
+    });
+    child.stdout?.on('data', (chunk: Buffer) => this.#read(chunk));
+    // A broken pipe on a server that left is not a crash of the app.
+    child.stdin?.on('error', () => undefined);
+    child.once('exit', () => this.#end());
+  }
+
+  get closed(): boolean {
+    return this.#closed;
+  }
+
+  get fault(): McpError | undefined {
+    return this.#fault;
+  }
+
+  stderrTail(): string {
+    return this.#stderr;
+  }
+
+  onNotification(listener: (method: string, params: unknown) => void): () => void {
+    return this.#hub.add(listener);
+  }
+
+  start(): Promise<void> {
+    const early = this.#early ?? [];
+    this.#early = null;
+    for (const message of early) this.#deliver(message);
+    return Promise.resolve();
+  }
+
+  send(message: JSONRPCMessage): Promise<void> {
+    const stdin = this.#child.stdin;
+    if (this.#closed || !stdin || stdin.destroyed || stdin.writableEnded) return Promise.reject(new McpError('CLOSED', 'The server stopped'));
+    return new Promise((resolve, reject) => {
+      stdin.write(serializeMessage(message), (error) => (error ? reject(new McpError('CLOSED', 'The server stopped')) : resolve()));
+    });
+  }
+
+  close(): Promise<void> {
+    this.#closing ??= this.#shutDown();
+    return this.#closing;
+  }
+
+  async #shutDown(): Promise<void> {
+    this.#end();
+    const child = this.#child;
+    child.stdin?.end();
+    if (!hasExited(child)) await waitForExit(child, this.#options.closeGraceMs ?? 2000);
+    // Also after the server left: what it started can outlive it.
+    killTree(child);
+    if (!hasExited(child)) await waitForExit(child, 2000);
+  }
+
+  #read(chunk: Buffer): void {
+    if (this.#closed) return;
+    try {
+      this.#buffer.append(chunk);
+    } catch {
+      // One message past the cap: the server is broken or hostile; stop listening to it.
+      this.#fault = new McpError('TOO_LARGE', 'The answer is too large');
+      void this.close();
+      return;
+    }
+    for (;;) {
+      let message: JSONRPCMessage | null;
+      try {
+        message = this.#buffer.readMessage();
+      } catch {
+        // A line that is JSON but not JSON-RPC: left out, as a line that is not JSON is.
+        this.onerror?.(new McpError('PROTOCOL', 'The server sent something that is not JSON-RPC'));
+        continue;
+      }
+      if (message === null) return;
+      if (this.#early) this.#early.push(message);
+      else this.#deliver(message);
+    }
+  }
+
+  #deliver(message: JSONRPCMessage): void {
+    this.#hub.hear(message);
+    this.onmessage?.(message);
+  }
+
+  #end(): void {
+    if (this.#closed) return;
+    this.#closed = true;
+    this.#buffer.clear();
+    this.onclose?.();
+  }
 }
