@@ -488,6 +488,23 @@ export { JobBusyError, JobStore, type Job, type JobItem, type JobItemStatus, typ
 export { JobGoalError, JobRunner, type JobRunnerOptions } from './jobs/job-runner.js';
 export { botMayType, guardedField, type FieldInfo, type GuardedField } from './browser/field-guard.js';
 export {
+  RECORDED_ACTIONS,
+  RECORDER_DRAIN_SCRIPT,
+  RECORDER_PAGE_SCRIPT,
+  RECORDER_STOP_SCRIPT,
+  RECORDING_STEPS_MAX,
+  RECORDING_TEXT_MAX,
+  WorkflowRecorder,
+  looksLikeCardNumber,
+  recordedAddress,
+  type RawRecordedEvent,
+  type RecordOutcome,
+  type RecordedAction,
+  type RecordedStep,
+  type RecordedTarget,
+  type Recording,
+} from './recording/workflow-recording.js';
+export {
   KNOWN_STRICT_SITES,
   LEARNED_SITES_MAX,
   hostsInGoal,

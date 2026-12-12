@@ -389,7 +389,7 @@ rules hold on every surface: paying, sending, deleting outside the project and p
 
 | ID | Owner | Task | Test that proves it | Needs | Status |
 |---|---|---|---|---|---|
-| P12-S1 | Backend | Record a workflow [39]: browser and UIA events while the person works once; password and card fields never recorded | Unit: secret fields absent from the recording | P11-B9, P12-B2 | todo |
+| P12-S1 | Backend | Record a workflow [39]: browser and UIA events while the person works once; password and card fields never recorded. Built: the recorder (core) and the browser page recording (main). PC steps are accepted from UI Automation, but the UIA event hook and the Record button come with P12-S2 | Unit: secret fields absent from the recording | P11-B9, P12-B2 | review |
 | P12-S2 | Backend | Recording to a draft skill [40] in the P8-B3 format, kept only after approval and a replay | Integration: draft skill replays the fixture workflow | P12-S1, P8-B3 | todo |
 | P12-S3 | Backend | Skill from written instructions [41] | Unit: instructions become a skill draft with approval | P8-B3 | review (written instructions drafted in the memory panel; kept only on the person's Save; skill store from P8-B3 part one) |
 | P12-S4 | Backend | Routines run a skill [43] | Integration: scheduled skill run | P5-B1, P8-B3 | review (a routine prompt that starts with /skill-name loads that skill; unknown names stay as written) |
