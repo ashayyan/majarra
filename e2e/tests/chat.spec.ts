@@ -16,6 +16,8 @@ const DB_FILE_NAME = 'majarra.db';
 const AR = {
   promptLabel: 'رسالتك',
   send: 'أرسل',
+  // P7-B1: while a reply runs, the composer's button queues the next message.
+  queue: 'أضِف للانتظار',
   writing: 'البوت يكتب…',
   done: 'وصل الرد.',
   waiting: 'البوت ينتظر موافقتك.',
@@ -70,6 +72,7 @@ test.afterEach(async () => {
 
 const composer = (page: Page) => page.getByRole('textbox', { name: AR.promptLabel, exact: true });
 const sendButton = (page: Page) => page.getByRole('button', { name: AR.send, exact: true });
+const queueButton = (page: Page) => page.getByRole('button', { name: AR.queue, exact: true });
 const status = (page: Page) => page.locator('.chat-notice');
 const userMessages = (page: Page) => page.locator('.chat-log .msg--user');
 const botMessages = (page: Page) => page.locator('.chat-log .msg--assistant');
@@ -162,7 +165,7 @@ test('plain: an Arabic prompt typed in the composer gets a streamed reply on scr
   ]);
 });
 
-test('slow: the reply grows on screen delta by delta, and Send is held while it streams', async () => {
+test('slow: the reply grows on screen delta by delta, and Send is held (it queues) while it streams', async () => {
   launched = await launchApp({ fakeScript: 'slow' });
   const { page } = launched;
   await watchStream(page);
@@ -170,7 +173,8 @@ test('slow: the reply grows on screen delta by delta, and Send is held while it 
   await sendPrompt(page, ARABIC_PROMPT);
   await expect(streamingReply(page)).toBeVisible();
   await expect(status(page)).toHaveText(AR.writing);
-  await expect(sendButton(page)).toHaveAttribute('aria-disabled', 'true');
+  await expect(sendButton(page)).toHaveCount(0);
+  await expect(queueButton(page)).toHaveAttribute('aria-disabled', 'true');
 
   await expect(status(page)).toHaveText(AR.done);
   await expect(botMessages(page).first()).toHaveText(REPLY.slow);
@@ -235,7 +239,7 @@ test('approval: the run stops at the approval gate; nothing past it streams and 
   // Far longer than the engine needs to run past the gate (the script's delays are 5 ms).
   await page.waitForTimeout(1_000);
   await expect(streamingReply(page)).toHaveText(REPLY.approval);
-  await expect(sendButton(page)).toHaveAttribute('aria-disabled', 'true');
+  await expect(queueButton(page)).toHaveAttribute('aria-disabled', 'true');
 
   const stored = await readStore(launched);
   expect(stored.usage).toEqual([]);

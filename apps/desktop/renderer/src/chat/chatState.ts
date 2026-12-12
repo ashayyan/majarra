@@ -8,6 +8,7 @@
 import type { PendingApproval } from '../bridge';
 import { tokensPerSecond } from './speed';
 import { endActivity, resumedActivity, startActivity, stepActivity, type RunActivity } from './activity';
+import type { WaitingMessage } from './queue';
 
 export type EngineErrorCode =
   | 'AUTH_REQUIRED'
@@ -250,7 +251,20 @@ export interface ChatState {
   queue: readonly string[];
   /** A room message is being answered: a member's run may still start after `run` ends. */
   chain: boolean;
+  /**
+   * P7-B1: the person's messages waiting behind the live run, oldest first. When the run ends done,
+   * main sends the first; this view starts waiting for its run at once so it streams in here.
+   */
+  waiting: readonly WaitingMessage[];
 }
+
+/**
+ * Local ids of a waiting message on screen. `queued:` main sends it on its own after the run
+ * before it ends done (it may refuse, e.g. a cap: the view then checks and puts it back).
+ * `sent:` main already started its run.
+ */
+export const QUEUED_ID = 'queued:';
+export const SENT_ID = 'sent:';
 
 export interface HistoryState {
   hasMore: boolean;
@@ -294,7 +308,13 @@ export type ChatAction =
   | { type: 'events'; events: readonly RunEvent[]; at?: number }
   | { type: 'deciding'; approvalId: string }
   | { type: 'decided'; approvalId: string; outcome: 'approved' | 'denied' }
-  | { type: 'decideFailed'; approvalId: string; code: string };
+  | { type: 'decideFailed'; approvalId: string; code: string }
+  /** P7-B1: main's list of waiting messages (thread.queue.*). */
+  | { type: 'waiting'; waiting: readonly WaitingMessage[] }
+  /** P7-B1: main started a waiting message's run (sendNext, or add with no run live in main). */
+  | { type: 'queuedSent'; localId: string; text: string; at?: number }
+  /** P7-B1: main did not send the message this view expected next; it waits again. */
+  | { type: 'queueLapsed'; waiting: readonly WaitingMessage[] };
 
 export function initialChat(threadId: string | null): ChatState {
   return {
@@ -313,6 +333,7 @@ export function initialChat(threadId: string | null): ChatState {
     history: NO_HISTORY,
     queue: [],
     chain: false,
+    waiting: [],
   };
 }
 
@@ -419,17 +440,44 @@ function finish(
     next = { ...state, messages, run: null, notice, budget, approvals: settled, textRunId, activity: ended };
     // The person (or Stop all) stopped the message, or the room's cap was reached: the members
     // still waiting never start (main does not run them either).
-    if (cancelled || stop?.reason === 'cap') return { ...next, queue: [], chain: false };
+    if (cancelled || stop?.reason === 'cap') return nextWaiting({ ...next, queue: [], chain: false }, at);
   }
   // P2-F2: in a room the next member answers now; a budget stop or an error ends this one only.
   const [following, ...rest] = state.queue;
-  if (!state.chain || following === undefined) return { ...next, queue: [], chain: false };
+  if (!state.chain || following === undefined) return nextWaiting({ ...next, queue: [], chain: false }, at);
   return {
     ...next,
     run: freshRun(run.promptId, following, at ?? null, ended),
     queue: rest,
     notice: 'writing',
     activity: startActivity(`${run.promptId ?? id}:${following}`, at, turnOf(following, rest)),
+  };
+}
+
+/**
+ * P7-B1: the run ended. Main sends the oldest waiting message only after a run that ended done;
+ * one main already started goes on screen whatever this run's end. Its user message shows now and
+ * the view waits for its run, so the first event is adopted as before.
+ */
+function nextWaiting(state: ChatState, at: number | undefined): ChatState {
+  const [first, ...rest] = state.waiting;
+  if (state.run !== null || first === undefined) return state;
+  const sent = first.id.startsWith(SENT_ID);
+  if (!sent && state.notice !== 'done') return state;
+  return { ...startWaiting(state, sent ? first.id : `${QUEUED_ID}${first.id}`, first.text, at), waiting: rest };
+}
+
+/** A waiting message going out: on screen as the person's, with a run waiting for main's events. */
+function startWaiting(state: ChatState, localId: string, text: string, at: number | undefined): ChatState {
+  return {
+    ...state,
+    messages: [...state.messages, { id: localId, role: 'user', text }],
+    run: freshRun(localId, null, at ?? null, null),
+    notice: 'writing',
+    activity: startActivity(localId, at),
+    runError: null,
+    runErrorKept: false,
+    sendError: null,
   };
 }
 
@@ -657,6 +705,30 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
         if (action.code === 'NOT_FOUND' || a.passed) return { ...a, status: 'expired' };
         return { ...a, status: 'pending', failures: a.failures + 1 };
       });
+    case 'waiting': {
+      // A message already on screen went out (main may answer before it removed it); a `sent:` one
+      // is this view's own and stays until its run starts.
+      const shown = new Set(state.messages.map((m) => m.id));
+      const local = state.waiting.filter((w) => w.id.startsWith(SENT_ID));
+      const fresh = action.waiting.filter((w) => !shown.has(`${QUEUED_ID}${w.id}`));
+      return { ...state, waiting: [...local, ...fresh] };
+    }
+    case 'queuedSent':
+      if (state.run !== null) return { ...state, waiting: [{ id: action.localId, text: action.text }, ...state.waiting] };
+      return startWaiting(state, action.localId, action.text, action.at);
+    case 'queueLapsed': {
+      const run = state.run;
+      if (!run || run.runId !== null || !run.promptId?.startsWith(QUEUED_ID)) return state;
+      const promptId = run.promptId;
+      return {
+        ...state,
+        messages: state.messages.filter((m) => m.id !== promptId),
+        run: null,
+        notice: null,
+        activity: null,
+        waiting: action.waiting,
+      };
+    }
   }
 }
 
