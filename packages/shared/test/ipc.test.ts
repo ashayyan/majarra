@@ -18,6 +18,7 @@ describe('IPC allowlist', () => {
         'bot.packExport',
         'bot.packImport',
         'bot.packPreview',
+        'bot.templates',
         'bot.get',
         'bot.list',
         'bot.update',

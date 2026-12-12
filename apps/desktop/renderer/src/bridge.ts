@@ -47,6 +47,7 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'bot.packExport',
   'bot.packPreview',
   'bot.packImport',
+  'bot.templates',
   'room.list',
   'room.get',
   'room.create',
@@ -213,6 +214,8 @@ export interface BridgeRequests {
   'bot.packPreview': { text: string };
   /** P12-B13: creates the pack's bots, every one at Ask every time. Same errors, and BOT_LIMIT. */
   'bot.packImport': { text: string };
+  /** P12-B14: the job and industry templates the app ships (readBotTemplates). */
+  'bot.templates': Record<string, never>;
   /** Live rooms, oldest first (P2-B2). Resolves { rooms: RoomSummary[] }, checked with listRooms. */
   'room.list': Record<string, never>;
   /** One live room, or null. */
@@ -1147,6 +1150,34 @@ export function readPackText(raw: unknown): string | null {
   if (!isRecord(raw) || Object.keys(raw).length !== 1) return null;
   const { text } = raw;
   return typeof text === 'string' && text !== '' && text.length <= BOT_PACK_TEXT_MAX ? text : null;
+}
+
+/** P12-B14: a built-in template: a pack the app ships, with what the list shows of it. */
+export interface BotTemplate {
+  id: string;
+  title: string;
+  apps: string[];
+  bots: number;
+  text: string;
+}
+
+const TEMPLATE_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
+
+/** Check a bot.templates answer: { templates }. Off-shape: null. */
+export function readBotTemplates(raw: unknown): BotTemplate[] | null {
+  if (!isRecord(raw) || Object.keys(raw).length !== 1 || !Array.isArray(raw.templates) || raw.templates.length > 20) return null;
+  const out: BotTemplate[] = [];
+  for (const t of raw.templates as unknown[]) {
+    if (!isRecord(t) || Object.keys(t).length !== 5) return null;
+    const { id, title, apps, bots, text } = t;
+    if (typeof id !== 'string' || !TEMPLATE_ID.test(id)) return null;
+    if (typeof title !== 'string' || title === '' || title.length > BOT_PACK_TITLE_MAX) return null;
+    if (!Array.isArray(apps) || !apps.every((a) => typeof a === 'string' && JOB_APP_KEY.test(a))) return null;
+    if (typeof bots !== 'number' || !Number.isInteger(bots) || bots < 1 || bots > MAX_BOTS) return null;
+    if (typeof text !== 'string' || text === '' || text.length > BOT_PACK_TEXT_MAX) return null;
+    out.push({ id, title, apps: [...apps] as string[], bots, text });
+  }
+  return out;
 }
 
 /** Check a bot.packImport answer: { bots }. Off-shape: null. */

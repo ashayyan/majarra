@@ -96,6 +96,14 @@ export interface PackOptions {
   readonly keys?: readonly string[];
   /** The vault's values: a pack that holds one is refused like any other secret. */
   readonly known?: Iterable<string>;
+  /** P12-B14: packs the app itself ships (templates); one of these, unchanged, is "checked". */
+  readonly builtin?: readonly BotPack[];
+}
+
+/** True when the pack, signature aside, is exactly one the app ships. */
+function isBuiltin(pack: BotPack, builtin: readonly BotPack[]): boolean {
+  const text = canonicalJson(unsigned(pack));
+  return builtin.some((b) => canonicalJson(unsigned(b)) === text);
 }
 
 /** A pack read from text, checked, with its tier. Throws BotPackError. */
@@ -111,7 +119,8 @@ export function readPack(text: string, options: PackOptions = {}): { readonly pa
   if (holdsSecret(raw, options.known)) throw new BotPackError('BOT_PACK_SECRET');
   const parsed = botPackSchema.safeParse(raw);
   if (!parsed.success) throw new BotPackError('BOT_PACK_INVALID');
-  return { pack: parsed.data, tier: packTier(parsed.data, options.keys ?? []) };
+  const tier = isBuiltin(parsed.data, options.builtin ?? []) ? 'checked' : packTier(parsed.data, options.keys ?? []);
+  return { pack: parsed.data, tier };
 }
 
 /** The chosen bots as a pack's text, unsigned. Throws BOT_PACK_SECRET when a bot's text holds a secret. */

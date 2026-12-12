@@ -3,6 +3,7 @@ import {
   ApprovalNotFoundError,
   draftBot,
   BotPackError,
+  botTemplates,
   exportPack,
   importInputs,
   previewPack,
@@ -515,14 +516,18 @@ function botPackHandlers(
   notYet: (channel: string) => () => Promise<never>,
   known: () => Iterable<string>,
   keys: readonly string[],
-): Pick<IpcHandlers, 'bot.packExport' | 'bot.packPreview' | 'bot.packImport'> {
+): Pick<IpcHandlers, 'bot.packExport' | 'bot.packPreview' | 'bot.packImport' | 'bot.templates'> {
   if (!bots) {
     return {
       'bot.packExport': notYet('bot.packExport'),
       'bot.packPreview': notYet('bot.packPreview'),
       'bot.packImport': notYet('bot.packImport'),
+      'bot.templates': notYet('bot.templates'),
     };
   }
+  // P12-B14: the templates the app ships count as checked packs.
+  const templates = botTemplates();
+  const builtin = templates.map((t) => t.pack);
   const secrets = (): string[] => {
     try {
       return [...known()];
@@ -540,11 +545,11 @@ function botPackHandlers(
       return { text: packCall(() => exportPack(chosen, title, { known: secrets() })) };
     },
     'bot.packPreview': async ({ text }) => {
-      const { pack, tier } = packCall(() => readPack(text, { keys, known: secrets() }));
+      const { pack, tier } = packCall(() => readPack(text, { keys, known: secrets(), builtin }));
       return botPackPreviewSchema.parse(previewPack(pack, tier, bots.list().length));
     },
     'bot.packImport': async ({ text }) => {
-      const { pack, tier } = packCall(() => readPack(text, { keys, known: secrets() }));
+      const { pack, tier } = packCall(() => readPack(text, { keys, known: secrets(), builtin }));
       const live = bots.list();
       if (live.length + pack.bots.length > MAX_BOTS) throw new BotRuleError('BOT_LIMIT');
       const created: Bot[] = [];
@@ -563,6 +568,12 @@ function botPackHandlers(
       for (const bot of created) audit?.record({ kind: 'bot_change', botId: bot.id, summary: `imported: ${bot.name} (${tier} pack)` });
       return { bots: created };
     },
+    'bot.templates': async () => ({
+      templates: templates.map((t) => {
+        const { apps } = previewPack(t.pack, 'checked', 0);
+        return { id: t.id, title: t.pack.title, apps, bots: t.pack.bots.length, text: JSON.stringify(t.pack, null, 2) };
+      }),
+    }),
   };
 }
 

@@ -564,3 +564,38 @@ describe('P12-B13 bot packs', () => {
     expect(within(dialog).getByRole('status')).toHaveTextContent('Copied.');
   });
 });
+
+describe('P12-B14 job and industry templates', () => {
+  it('lists the templates in the person’s language; one press checks it as a checked pack, Add makes its bots', async () => {
+    const { user, dialog, invoke, onDone } = await openEditor({ locale: 'ar' });
+    await user.click(within(dialog).getByRole('button', { name: 'أضف بوتات من حزمة' }));
+    const group = await within(dialog).findByRole('group', { name: 'ابدأ من قالب' });
+    await user.click(within(group).getByRole('button', { name: /مدير المكتب/ }));
+
+    const preview = await within(dialog).findByRole('region', { name: 'مدير المكتب' });
+    expect(preview).toHaveTextContent('حزمة موثّقة');
+    expect(preview).toHaveTextContent('gmail, google-calendar');
+    expect(calls(invoke, 'bot.packImport')).toHaveLength(0);
+
+    await user.click(within(preview).getByRole('button', { name: 'أضف هذه البوتات' }));
+    expect(onDone).toHaveBeenCalledWith({
+      kind: 'imported',
+      title: 'مدير المكتب',
+      bots: [expect.objectContaining({ name: 'Chief of staff', approvalLevel: 'ask_always' })],
+    });
+  });
+
+  it('a template changed by hand is a community pack', async () => {
+    const { user, dialog } = await openEditor();
+    await user.click(within(dialog).getByRole('button', { name: 'Add bots from a pack' }));
+    const group = await within(dialog).findByRole('group', { name: 'Start from a template' });
+    await user.click(within(group).getByRole('button', { name: /Sales outbound/ }));
+    expect(await within(dialog).findByRole('region', { name: 'Sales outbound' })).toHaveTextContent('Checked pack');
+    const text = within(dialog).getByRole<HTMLTextAreaElement>('textbox', { name: 'Pack text' });
+    const mine = JSON.stringify({ ...(JSON.parse(text.value) as object), title: 'Sales outbound (mine)' });
+    await user.clear(text);
+    await user.paste(mine);
+    await user.click(within(dialog).getByRole('button', { name: 'Check the pack' }));
+    expect(await within(dialog).findByRole('region', { name: 'Sales outbound (mine)' })).toHaveTextContent('Community pack');
+  });
+});

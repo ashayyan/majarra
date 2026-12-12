@@ -1,5 +1,5 @@
 import type { Bot, BotDeleteResponse, BotDraft, BotListResponse, ChatMode } from './bot.js';
-import type { BotPackExportResponse, BotPackImportResponse, BotPackPreview } from './bot-pack.js';
+import type { BotPackExportResponse, BotPackImportResponse, BotPackPreview, BotTemplatesResponse } from './bot-pack.js';
 import type { Room, RoomDeleteResponse, RoomListResponse } from './room.js';
 import type { AuditExportResponse, AuditListResponse } from './audit.js';
 import type {
@@ -145,6 +145,7 @@ export interface IpcResponses {
   'bot.packExport': BotPackExportResponse;
   'bot.packPreview': BotPackPreview;
   'bot.packImport': BotPackImportResponse;
+  'bot.templates': BotTemplatesResponse;
   'room.list': RoomListResponse;
   'room.get': Room | null;
   'room.create': Room;

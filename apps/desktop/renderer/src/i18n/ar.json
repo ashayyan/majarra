@@ -1061,5 +1061,22 @@
   "botPackCopied": "نُسخ. من تشاركه معه يحصل على هذا البوت على «اسألني كل مرة»، بلا مفاتيحك ولا ميزانيتك.",
   "botPackCopyError": "لم أستطع وضع الحزمة في الحافظة. حاول بعد قليل.",
   "botPackExportSecret": "في تعليماته شيء يشبه كلمة سر أو مفتاحًا، لذا لم أنسخه. احذفه وحاول مجددًا.",
-  "botPackImported": "أضفنا بوتات «{title}». كل واحد منها يسألك قبل كل خطوة."
+  "botPackImported": "أضفنا بوتات «{title}». كل واحد منها يسألك قبل كل خطوة.",
+  "botTemplatesLabel": "ابدأ من قالب",
+  "botTemplateSales": "مبيعات وتواصل",
+  "botTemplateSalesLine": "يجد العملاء المحتملين ويكتب أول رسالة لهم.",
+  "botTemplateTalent": "باحث مواهب",
+  "botTemplateTalentLine": "يجد المرشحين ويرتّب المقابلات.",
+  "botTemplateMedia": "إعلانات مدفوعة",
+  "botTemplateMediaLine": "يقرأ نتائج الإعلانات ويقترح تغييرات.",
+  "botTemplateExpenses": "مدير المصروفات",
+  "botTemplateExpensesLine": "يجمع الإيصالات ويجهّز تقارير المصروفات.",
+  "botTemplateBugs": "إعادة إنتاج الأخطاء",
+  "botTemplateBugsLine": "يحوّل بلاغ الخطأ إلى خطوات واختبار يفشل.",
+  "botTemplateChief": "مدير المكتب",
+  "botTemplateChiefLine": "يذكر ما يحتاجك اليوم ويكتب مسودات الردود.",
+  "botTemplateSupport": "دعم العملاء",
+  "botTemplateSupportLine": "يرتّب التذاكر ويكتب مسودات الردود.",
+  "botTemplateFinance": "المالية والعمليات",
+  "botTemplateFinanceLine": "يطابق المدفوعات، ويذكر الفواتير المتأخرة، ويتابع التجديدات."
 }

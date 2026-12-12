@@ -64,6 +64,7 @@ import {
   type RoutineSummary,
   type ThreadSummary,
   readBotPackPreview,
+  type BotAvatar,
   type BotPackBot,
 } from './bridge';
 import { pcAppName } from './pc/api';
@@ -1622,6 +1623,9 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         if (PACK_SECRET.test(JSON.stringify(pack))) return botError('BOT_PACK_SECRET');
         return { ok: true, data: { text: JSON.stringify(pack, null, 2) } };
       }
+      case 'bot.templates':
+        if (!payload || typeof payload !== 'object' || Object.keys(payload).length > 0) return badSecret(channel);
+        return { ok: true, data: { templates: MOCK_TEMPLATES.map((t) => ({ ...t, apps: [...t.apps] })) } };
       case 'bot.packPreview':
       case 'bot.packImport': {
         const p = payload as Record<string, unknown> | null;
@@ -1632,7 +1636,8 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         if (!pack) return botError('BOT_PACK_INVALID');
         if (channel === 'bot.packPreview') {
           const apps = [...new Set(pack.bots.flatMap((b) => b.apps))];
-          return { ok: true, data: { title: pack.title, tier: 'community', bots: pack.bots, apps, room: Math.max(0, MAX_BOTS - bots.length) } };
+          const tier = MOCK_TEMPLATES.some((t) => t.text === p.text) ? 'checked' : 'community';
+          return { ok: true, data: { title: pack.title, tier, bots: pack.bots, apps, room: Math.max(0, MAX_BOTS - bots.length) } };
         }
         if (bots.length + pack.bots.length > MAX_BOTS) return botError('BOT_LIMIT');
         const added: BotSummary[] = [];
@@ -2407,3 +2412,39 @@ function readMockPack(text: string): { title: string; bots: BotPackBot[] } | nul
   const preview = readBotPackPreview({ title: pack.title, tier: 'community', bots: pack.bots, apps: [], room: 0 });
   return preview ? { title: preview.title, bots: preview.bots } : null;
 }
+
+/** P12-B14: two of main's templates, enough for the dev page (main ships eight). */
+const templateBot = (name: string, avatar: BotAvatar, description: string, apps: string[]) => ({
+  name,
+  avatar,
+  description,
+  rolePrompt: `${description}\n\nBefore you send, post, pay, book, delete or sign anything, stop and ask me.`,
+  tone: null,
+  engine: 'claude',
+  model: null,
+  apps,
+  approvalLevel: 'ask_always',
+});
+const templatePack = (title: string, packBots: ReturnType<typeof templateBot>[]) =>
+  JSON.stringify({ format: 'majarra.bot-pack', version: 1, title, bots: packBots }, null, 2);
+const MOCK_TEMPLATES: readonly { id: string; title: string; apps: string[]; bots: number; text: string }[] = [
+  {
+    id: 'sales-outbound',
+    title: 'Sales outbound',
+    apps: ['browser', 'hubspot', 'gmail'],
+    bots: 2,
+    text: templatePack('Sales outbound', [
+      templateBot('Lead finder', 'gold', 'I find companies that fit your ideal customer.', ['browser', 'hubspot']),
+      templateBot('Outreach writer', 'ember', 'I draft short first emails for your leads.', ['gmail', 'hubspot']),
+    ]),
+  },
+  {
+    id: 'chief-of-staff',
+    title: 'Chief of staff',
+    apps: ['gmail', 'google-calendar'],
+    bots: 1,
+    text: templatePack('Chief of staff', [
+      templateBot('Chief of staff', 'sky', 'I list what needs you today and draft the replies.', ['gmail', 'google-calendar']),
+    ]),
+  },
+];

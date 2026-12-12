@@ -71,6 +71,22 @@ export type BotPackPreview = z.infer<typeof botPackPreviewSchema>;
 
 const packText = z.string().min(1).max(BOT_PACK_TEXT_MAX);
 
+/** P12-B14: how many templates the app ships at most, and the shape of a template's id. */
+export const BOT_TEMPLATES_MAX = 20;
+export const BOT_TEMPLATE_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
+
+/** P12-B14: a built-in template: a pack the app ships, with what the list shows of it. */
+export const botTemplateSchema = z.strictObject({
+  id: z.string().regex(BOT_TEMPLATE_ID),
+  title: z.string().min(1).max(BOT_PACK_TITLE_MAX),
+  /** Every app its bots expect, once each. */
+  apps: z.array(z.string().regex(APP_KEY)).max(BOT_PACK_APPS_MAX * MAX_BOTS),
+  bots: z.number().int().min(1).max(MAX_BOTS),
+  /** The pack itself, to preview and import like any other. */
+  text: packText,
+});
+export type BotTemplateSummary = z.infer<typeof botTemplateSchema>;
+
 export const botPackRequestSchemas = {
   // The chosen bots as a pack, unsigned; refused when a bot's text holds a secret.
   'bot.packExport': z.strictObject({ botIds: z.array(z.uuid()).min(1).max(MAX_BOTS), title: packTitle }),
@@ -78,14 +94,18 @@ export const botPackRequestSchemas = {
   'bot.packPreview': z.strictObject({ text: packText }),
   // Creates the pack's bots, each at Ask every time.
   'bot.packImport': z.strictObject({ text: packText }),
+  // P12-B14: the job and industry templates the app ships.
+  'bot.templates': z.strictObject({}),
 } as const;
 
 export const botPackResponseSchemas = {
   'bot.packExport': z.strictObject({ text: packText }),
   'bot.packPreview': botPackPreviewSchema,
   'bot.packImport': z.strictObject({ bots: z.array(botSchema).min(1).max(MAX_BOTS) }),
+  'bot.templates': z.strictObject({ templates: z.array(botTemplateSchema).max(BOT_TEMPLATES_MAX) }),
 } as const;
 
 export type BotPackChannel = keyof typeof botPackRequestSchemas;
 export type BotPackExportResponse = z.output<(typeof botPackResponseSchemas)['bot.packExport']>;
+export type BotTemplatesResponse = z.output<(typeof botPackResponseSchemas)['bot.templates']>;
 export type BotPackImportResponse = z.output<(typeof botPackResponseSchemas)['bot.packImport']>;

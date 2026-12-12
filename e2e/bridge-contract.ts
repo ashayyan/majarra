@@ -56,6 +56,7 @@ export const EXPECTED_CHANNELS: readonly string[] = [
   'bot.packExport',
   'bot.packPreview',
   'bot.packImport',
+  'bot.templates',
   'room.list',
   'room.get',
   'room.create',

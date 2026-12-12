@@ -245,3 +245,32 @@ describe('bot packs (P12-B13)', () => {
     expect(bots.list().map((b) => b.name)).toEqual(['Leaky', 'A', 'A 2', 'A 3', 'A 4', 'A 5', 'A 6', 'A 7']);
   });
 });
+
+describe('job and industry templates (P12-B14)', () => {
+  it('lists the templates, each a checked pack that imports at Ask every time; a changed one is community', async () => {
+    const dispatch = createIpcDispatcher(createDefaultHandlers({ appVersion: '0.0.0', threads, bots }));
+    const listed = await dispatch('bot.templates', {});
+    expect(listed.ok).toBe(true);
+    const templates = (listed as { ok: true; data: { templates: { id: string; title: string; apps: string[]; bots: number; text: string }[] } }).data.templates;
+    expect(templates.map((t) => t.id)).toEqual([
+      'sales-outbound',
+      'talent-scout',
+      'paid-media',
+      'expense-manager',
+      'bug-reproduction',
+      'chief-of-staff',
+      'support',
+      'finance-ops',
+    ]);
+    for (const t of templates) expect(t.apps.length).toBeGreaterThan(0);
+
+    const sales = templates[0];
+    if (!sales) throw new Error('no template');
+    await expect(dispatch('bot.packPreview', { text: sales.text })).resolves.toMatchObject({ ok: true, data: { tier: 'checked', title: 'Sales outbound' } });
+    const changed = JSON.stringify({ ...JSON.parse(sales.text), title: 'Sales outbound (mine)' });
+    await expect(dispatch('bot.packPreview', { text: changed })).resolves.toMatchObject({ ok: true, data: { tier: 'community' } });
+
+    const imported = await dispatch('bot.packImport', { text: sales.text });
+    expect(imported).toMatchObject({ ok: true, data: { bots: [{ name: 'Lead finder', approvalLevel: 'ask_always' }, { name: 'Outreach writer' }] } });
+  });
+});

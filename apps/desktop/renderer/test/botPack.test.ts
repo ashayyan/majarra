@@ -33,3 +33,14 @@ describe('P12-B13 bot pack answers', () => {
     expect(readImportedBots({ bots: [{ id: 'x' }] })).toBeNull();
   });
 });
+
+describe('P12-B14 template answers', () => {
+  it('reads the template list and refuses one of the wrong shape', async () => {
+    const { readBotTemplates } = await import('../src/bridge');
+    const good = { id: 'support', title: 'Customer support', apps: ['zendesk'], bots: 2, text: '{}' };
+    expect(readBotTemplates({ templates: [good] })).toEqual([good]);
+    expect(readBotTemplates({ templates: [{ ...good, id: 'Bad Id' }] })).toBeNull();
+    expect(readBotTemplates({ templates: [{ ...good, bots: 0 }] })).toBeNull();
+    expect(readBotTemplates({ templates: [{ ...good, extra: true }] })).toBeNull();
+  });
+});
