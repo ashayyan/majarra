@@ -73,6 +73,7 @@ import { BACKGROUND_CLAUDE_MODEL, createBackgroundClaudeEngine, createClaudeEngi
 import { registerClipboardHandler } from './clipboard.js';
 import { createWindowOpenHandler } from './external-links.js';
 import { createE2eEngine, createE2ePaintDelay } from './fake-script.js';
+import { createE2ePointer, createE2eShortcuts } from './e2e-hooks.js';
 import { createDefaultHandlers, toJobView } from './handlers.js';
 import { createConnectionService } from './connections.js';
 import { createCatalogueService } from './catalogue.js';
@@ -305,6 +306,8 @@ if (!app.requestSingleInstanceLock()) {
     const browserTools = new BrowserTools({ browser: () => browserHost.browser() });
     // P11-B10: control of the PC, off by default and per bot. On Windows the UIA driver (P4-B1)
     // clicks and types; elsewhere, and in the e2e build, every action says it is not ready.
+    // P12-Q1: E2E builds hold chords in memory, pressed from the spec, never through the OS.
+    const shortcuts = __MAJARRA_E2E__ ? createE2eShortcuts() : globalShortcut;
     const pcDriver = process.platform === 'win32' && !__MAJARRA_E2E__ ? new UiaDriver({ scriptDir: path.join(app.getPath('userData'), 'pc') }) : null;
     const pcControl = new PcControl({
       driver: pcDriver ?? UNAVAILABLE_PC_DRIVER,
@@ -559,11 +562,11 @@ if (!app.requestSingleInstanceLock()) {
     // the person sends it there. Esc, a click elsewhere and the kill switch hide it.
     const preloadPath = path.join(app.getAppPath(), 'dist', 'preload.cjs');
     const askBar: AskBar = new AskBar({
-      globalShortcut,
+      globalShortcut: shortcuts,
       settings: openAskBarSettings(app.getPath('userData')),
       // P12-F1: the same UIA helper reads what the person points at, only from apps they allowed
       // for the bar, and never from a password field, a password manager, a bank or security settings.
-      pointer: pcDriver,
+      pointer: __MAJARRA_E2E__ ? createE2ePointer(process.env, log) : pcDriver,
       log,
       createWindow: () => {
         const bar = new BrowserWindow(buildAskBarWindowOptions(preloadPath));
@@ -625,7 +628,7 @@ if (!app.requestSingleInstanceLock()) {
     // Kill switch (P1-B7): Ctrl+Shift+. stops every run and engine process even when no Majarra
     // window has focus. A chord another app holds is logged; the header button and keymap remain.
     const unregisterKillSwitch = registerKillSwitch({
-      globalShortcut,
+      globalShortcut: shortcuts,
       // Goal-mode jobs stop first, so none starts another turn once the runs are stopped.
       stopAll: createStopAll(
         {

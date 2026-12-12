@@ -27,6 +27,7 @@ import {
   answerDecideFailed,
   answerDeciding,
   applyAnswerEvent,
+  foldEarlyEvents,
   applyJobUpdate,
   startAnswer,
   startJobAnswer,
@@ -552,7 +553,11 @@ describe('approvals in the bar (P12-B5)', () => {
 
 describe('the bar’s card, step by step (P12-B5)', () => {
   const request = { type: 'approval_request', approvalId: 'a1', toolCallId: 'tc', tool: 'Bash', summary: 'ls', risk: 'high' };
-  const at = (body: Record<string, unknown>) => ({ threadId: 't1', event: { runId: 'r1', seq: 0, ...body } as unknown as RunEvent });
+  // The request is seq 0; whatever the run does next comes later.
+  const at = (body: Record<string, unknown>) => ({
+    threadId: 't1',
+    event: { runId: 'r1', seq: body === request ? 0 : 1, ...body } as unknown as RunEvent,
+  });
   const stopped = () => applyAnswerEvent(startAnswer('t1', 'r1'), at(request));
 
   it('drops a card still waiting once the run goes on without it (decided in Majarra, timed out)', () => {
@@ -576,9 +581,10 @@ describe('the bar’s card, step by step (P12-B5)', () => {
 });
 
 describe('the bar’s answer, event by event (P12-B4)', () => {
+  let nextSeq = 0;
   const ev = (body: Record<string, unknown>, runId = 'r1'): { threadId: string; event: RunEvent } => ({
     threadId: 't1',
-    event: { runId, seq: 0, ...body } as unknown as RunEvent,
+    event: { runId, seq: nextSeq++, ...body } as unknown as RunEvent,
   });
   const fold = (...events: { threadId: string; event: RunEvent }[]) => events.reduce(applyAnswerEvent, startAnswer('t1', 'r1'));
 
@@ -601,6 +607,15 @@ describe('the bar’s answer, event by event (P12-B4)', () => {
   it('ignores every other run and thread', () => {
     const other = { threadId: 't2', event: { runId: 'r1', seq: 0, type: 'text_delta', text: 'x' } as unknown as RunEvent };
     expect(fold(ev({ type: 'text_delta', text: 'x' }, 'r2'), other)).toEqual(startAnswer('t1', 'r1'));
+  });
+
+  it('counts an event once, whether it came early, live or both (P12-Q1)', () => {
+    const hi = ev({ type: 'text_delta', text: 'Hi ' });
+    const there = ev({ type: 'text_delta', text: 'there' });
+    const early = foldEarlyEvents(startAnswer('t1', 'r1'), [ev({ type: 'text_delta', text: 'other run' }, 'r0'), hi]);
+    expect(early.text).toBe('Hi ');
+    const live = [hi, there].reduce(applyAnswerEvent, early);
+    expect(live).toMatchObject({ text: 'Hi there', phase: 'writing' });
   });
 
   it('keeps at most 20,000 characters', () => {

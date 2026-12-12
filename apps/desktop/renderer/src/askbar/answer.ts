@@ -40,6 +40,8 @@ export interface AskBarAnswer {
   readonly approval: AskBarApproval | null;
   /** P12-B5: set when the bar started a job; its runs show in Majarra's window, not here. */
   readonly jobId: string | null;
+  /** P12-Q1: the last event folded in, so an event seen twice (held early, then live) counts once. */
+  readonly seq: number;
 }
 
 /** Longest answer the bar keeps; the rest is in Majarra's window. */
@@ -49,7 +51,7 @@ export const ASK_BAR_ANSWER_MAX = 20_000;
 const READING = /(read|search|fetch|get|list|find|query|look|browse|open)/i;
 
 export function startAnswer(threadId: string, runId: string): AskBarAnswer {
-  return { threadId, runId, phase: 'thinking', text: '', approval: null, jobId: null };
+  return { threadId, runId, phase: 'thinking', text: '', approval: null, jobId: null, seq: -1 };
 }
 
 /** True once the run has ended, one way or another. */
@@ -65,13 +67,25 @@ function passGate(approval: AskBarApproval | null): AskBarApproval | null {
 export function applyAnswerEvent(answer: AskBarAnswer, payload: { threadId: string; event: RunEvent }): AskBarAnswer {
   const { event } = payload;
   if (payload.threadId !== answer.threadId || event.runId !== answer.runId || answerEnded(answer)) return answer;
+  if (event.seq <= answer.seq) return answer;
   if (event.type === 'approval_request') {
-    if (answer.approval?.approvalId === event.approvalId) return answer;
+    if (answer.approval?.approvalId === event.approvalId) return { ...answer, seq: event.seq };
     const { approvalId, tool, summary } = event;
-    return { ...answer, phase: 'approval', approval: { approvalId, tool, summary, status: 'pending', failures: 0 } };
+    return { ...answer, phase: 'approval', approval: { approvalId, tool, summary, status: 'pending', failures: 0 }, seq: event.seq };
   }
   const moved = answer.approval === null ? answer : { ...answer, approval: passGate(answer.approval) };
-  return applyRunStep(moved, event);
+  return { ...applyRunStep(moved, event), seq: event.seq };
+}
+
+/** Run events the bar holds while main starts the chat, newest last; the oldest go past this many. */
+export const ASK_BAR_EARLY_MAX = 200;
+
+/**
+ * P12-Q1: a run's first events can reach the bar before main has answered with the run's id, so
+ * the bar holds what it hears meanwhile and folds this run's share into the new answer.
+ */
+export function foldEarlyEvents(answer: AskBarAnswer, early: readonly { threadId: string; event: RunEvent }[]): AskBarAnswer {
+  return early.reduce(applyAnswerEvent, answer);
 }
 
 function applyRunStep(answer: AskBarAnswer, event: RunEvent): AskBarAnswer {
@@ -118,7 +132,7 @@ export function answerDecideFailed(answer: AskBarAnswer, approvalId: string): As
 
 /** P12-B5: a job the bar started. Its state comes from job.updated, not from run events. */
 export function startJobAnswer(threadId: string, jobId: string): AskBarAnswer {
-  return { threadId, runId: '', phase: 'planning', text: '', approval: null, jobId };
+  return { threadId, runId: '', phase: 'planning', text: '', approval: null, jobId, seq: -1 };
 }
 
 const JOB_PHASE: Record<JobView['status'], AskBarPhase> = {
