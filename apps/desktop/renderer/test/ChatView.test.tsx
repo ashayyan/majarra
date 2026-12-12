@@ -118,16 +118,22 @@ describe('ChatView', () => {
     expect(box).toHaveAccessibleDescription(/Shift\+Enter/);
   });
 
-  it('holds the next prompt while a reply is still running', async () => {
+  it('holds the next prompt while a reply is still running: it waits in the queue (P7-B1)', async () => {
     const bridge = bridgeWithHistory();
     await openThread(bridge);
     const { user } = await sendFromKeyboard();
-    const send = screen.getByRole('button', { name: 'أرسل' });
+    expect(screen.getByRole('button', { name: ar.chatQueue })).toHaveAttribute('aria-disabled', 'true');
     await user.keyboard('ثانية{Enter}');
-    expect(send).toHaveAttribute('aria-disabled', 'true');
     expect(bridge.sent).toHaveLength(1);
+    const queue = await screen.findByTestId('chat-queue');
+    expect(within(queue).getByText('ثانية')).toBeInTheDocument();
+    await user.click(within(queue).getByRole('button', { name: /ثانية/ }));
+    await waitFor(() => expect(screen.queryByTestId('chat-queue')).not.toBeInTheDocument());
+    await user.click(screen.getByRole('textbox', { name: 'رسالتك' }));
+    await user.keyboard('ثالثة');
     emit(bridge, { type: 'result', seq: 0, status: 'completed' });
-    expect(send).toHaveAttribute('aria-disabled', 'false');
+    expect(await screen.findByRole('button', { name: ar.chatSend })).toHaveAttribute('aria-disabled', 'false');
+    expect(bridge.sent).toHaveLength(1);
   });
 
   it('explains BUSY from main and gives the prompt back', async () => {

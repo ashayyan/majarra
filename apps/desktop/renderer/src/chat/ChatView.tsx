@@ -12,7 +12,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from 'react';
-import { onThreadUpdated, readRoom, type MajarraBridge } from '../bridge';
+import { onThreadUpdated, QUEUE_MAX_PER_THREAD, readRoom, type MajarraBridge } from '../bridge';
 import { useT, type MessageKey } from '../i18n';
 import { Message } from '../messages/Message';
 import { OfferedApprovalCard } from '../approval/OfferedApprovalCard';
@@ -29,10 +29,13 @@ import {
   forkThread,
   type ApprovalDecision,
 } from './api';
+import { listWaiting, queueMessage, removeWaiting, sendNextWaiting, type WaitingMessage } from './queue';
 import {
   chatReducer,
   initialChat,
+  QUEUED_ID,
   runPhase,
+  SENT_ID,
   type ApprovalEntry,
   type CapFigures,
   type ChatMessage,
@@ -79,6 +82,13 @@ import { ATTACH_FILES_MAX, addAttached, pickAttachments, type AttachedFileView }
  * starts later is still picked up.
  */
 export const HANDOFF_LAPSE_MS = 20_000;
+
+/**
+ * P7-B1: main sends the next waiting message as soon as the run before it ends done. If its run has
+ * not started after this long, the view asks main whether the message is still waiting (a cap
+ * refused it): then it goes back to the queue for the person.
+ */
+export const QUEUE_CHECK_MS = 1_500;
 
 /** A room thread (P2-F2): its live members, in room order, and the lead. */
 export interface RoomChat {
@@ -398,6 +408,37 @@ export function ChatView({
   const running = state.run !== null;
   const capNote = useCapRoomName(bridge, state.budget?.cap);
 
+  // P7-B1: the thread's waiting messages, once it is open (rooms answer by their own order: no queue).
+  const [queueNote, setQueueNote] = useState<string | null>(null);
+  const queueThread = bridge && !room && state.load === 'ready' ? state.threadId : null;
+  useEffect(() => {
+    if (!bridge || !queueThread) return;
+    let current = true;
+    void listWaiting(bridge, queueThread).then((r) => {
+      if (current && r.ok) dispatch({ type: 'waiting', waiting: r.data });
+    });
+    return () => {
+      current = false;
+    };
+  }, [bridge, queueThread]);
+
+  // P7-B1: main was to send the next waiting message; if its run has not started, ask main.
+  const expected = state.run && state.run.runId === null && state.run.promptId?.startsWith(QUEUED_ID) ? state.run.promptId : null;
+  useEffect(() => {
+    if (!bridge || !queueThread || !expected) return;
+    let current = true;
+    const timer = setTimeout(() => {
+      void listWaiting(bridge, queueThread).then((r) => {
+        if (!current || !r.ok) return;
+        if (r.data.some((w) => `${QUEUED_ID}${w.id}` === expected)) dispatch({ type: 'queueLapsed', waiting: r.data });
+      });
+    }, QUEUE_CHECK_MS);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [bridge, queueThread, expected]);
+
   // P2-F2: the next room member has not started; if main skipped it, stop waiting after a while.
   const waitingHandoff = state.run !== null && state.run.runId === null && state.run.handoff !== null;
   useEffect(() => {
@@ -438,6 +479,9 @@ export function ChatView({
   };
 
   const canSend = live && !running && state.load === 'ready' && draft.trim() !== '';
+  // P7-B1: while the bot answers, a new message waits in the queue (files go with a sent message only).
+  const queueing = running && !room && state.threadId !== null;
+  const canQueue = live && queueing && state.load === 'ready' && draft.trim() !== '' && attached.length === 0;
 
   // Each card sits right after the reply of the run that asked; the reply id is its runId. A run
   // that left no reply (yet) puts it right after the prompt that started it (#35 MINOR), so it
@@ -494,7 +538,7 @@ export function ChatView({
       if (!bridge || !canSend || !source) return;
       const text = draft;
       const localId = `local-${crypto.randomUUID()}`;
-      const before = { messages: state.messages, approvals: state.approvals, history: state.history };
+      const before = { messages: state.messages, approvals: state.approvals, waiting: state.waiting, history: state.history };
       setDraft('');
       setEditing(null);
       dispatch({ type: 'forkStart', editedId: edit.viewId, localId, text, at: performance.now() });
@@ -521,12 +565,14 @@ export function ChatView({
       if (early && early.length > 0) dispatch({ type: 'events', events: early, at: performance.now() });
       onThreadCreated?.(r.threadId);
     },
-    [bridge, canSend, draft, state.threadId, state.messages, state.approvals, state.history, logToEnd, onThreadCreated],
+    [bridge, canSend, draft, state.threadId, state.messages, state.approvals, state.waiting, state.history, logToEnd, onThreadCreated],
   );
 
   /** P7-B1: the stored id a prompt on screen can be edited from, if it has one in this chat. */
   const editableId = (m: ChatMessage): string | undefined => {
     if (m.role !== 'user' || room || sourceIds.has(m.id)) return undefined;
+    // A queued message shown going out has no stored id here yet; reopening the chat gives it one.
+    if (m.id.startsWith(QUEUED_ID) || m.id.startsWith(SENT_ID)) return undefined;
     return m.id.startsWith('local-') ? storedIds.get(m.id) : m.id;
   };
   const canEdit = live && !running && state.load === 'ready' && state.threadId !== null && editing === null;
@@ -543,8 +589,53 @@ export function ChatView({
     boxRef.current?.focus();
   };
 
+  const queueDraft = useCallback(async () => {
+    if (!bridge || !canQueue || !state.threadId) return;
+    const text = draft;
+    setDraft('');
+    setQueueNote(null);
+    boxRef.current?.focus();
+    const r = await queueMessage(bridge, state.threadId, text);
+    if (!r.ok || r.data.full) {
+      setDraft((now) => (now === '' ? text : now));
+      setQueueNote(r.ok ? fillTemplate(t('chatQueueFull'), { count: String(QUEUE_MAX_PER_THREAD) }) : t('chatQueueFailed'));
+      if (r.ok) dispatch({ type: 'waiting', waiting: r.data.waiting });
+      return;
+    }
+    dispatch({ type: 'waiting', waiting: r.data.waiting });
+    // Main had already finished the run and sent the message at once: show it going out.
+    if (r.data.runId !== null) dispatch({ type: 'queuedSent', localId: `${SENT_ID}${r.data.runId}`, text, at: performance.now() });
+  }, [bridge, canQueue, draft, state.threadId, t]);
+
+  const removeQueued = async (item: WaitingMessage) => {
+    if (!bridge || !state.threadId) return;
+    setQueueNote(null);
+    const r = await removeWaiting(bridge, state.threadId, item.id);
+    // The button is gone with the message: the next thing to do is write.
+    boxRef.current?.focus();
+    if (r.ok) dispatch({ type: 'waiting', waiting: r.data });
+    else setQueueNote(t('chatQueueFailed'));
+  };
+
+  const sendNextQueued = async () => {
+    const first = state.waiting[0];
+    if (!bridge || !state.threadId || running || !first) return;
+    setQueueNote(null);
+    const r = await sendNextWaiting(bridge, state.threadId);
+    if (!r.ok) {
+      setQueueNote(t('chatQueueFailed'));
+      return;
+    }
+    dispatch({ type: 'waiting', waiting: r.data.waiting });
+    if (r.data.runId !== null) {
+      dispatch({ type: 'queuedSent', localId: `${SENT_ID}${r.data.runId}`, text: first.text, at: performance.now() });
+      logToEnd();
+    }
+  };
+
   const submit = useCallback(async () => {
     if (editing) return forkFrom(editing);
+    if (queueing) return void queueDraft();
     if (!bridge || !canSend) return;
     const text = draft;
     const files = attached;
@@ -586,7 +677,7 @@ export function ChatView({
     if (!sent.ok) return giveBack(sent.code, sent.budget, sent.cap);
     const stored = sent.messageId;
     if (stored !== undefined) setStoredIds((now) => new Map(now).set(localId, stored));
-  }, [editing, forkFrom, bridge, canSend, draft, attached, t, state.threadId, onThreadCreated, logToEnd, bot, room, picks, leadId]);
+  }, [editing, forkFrom, bridge, canSend, draft, attached, t, state.threadId, onThreadCreated, logToEnd, bot, room, picks, leadId, queueing, queueDraft]);
 
   const attachFiles = async () => {
     if (!bridge) return;
@@ -985,6 +1076,43 @@ export function ChatView({
         {!room && !state.threadId && !createdId && (
           <ChatPicks value={picks} onChange={setPicks} forBot={bot !== undefined} costs={engineUsage} />
         )}
+        {queueNote && (
+          <p className="muted small" role="status">
+            {queueNote}
+          </p>
+        )}
+        {!room && state.waiting.length > 0 && (
+          <section className="chat-waiting" data-testid="chat-queue" aria-labelledby={`${boxId}-queue`}>
+            <p id={`${boxId}-queue`} className="small">
+              {fillTemplate(t('chatQueueTitle'), { count: String(state.waiting.length) })}
+            </p>
+            <p className="muted small">{running || state.notice === 'done' ? t('chatQueueHint') : t('chatQueueHeld')}</p>
+            <ol>
+              {state.waiting.map((w) => (
+                <li key={w.id}>
+                  <bdi className="chat-waiting-text" dir="auto">
+                    {w.text}
+                  </bdi>
+                  {!w.id.startsWith(SENT_ID) && (
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-small"
+                      aria-label={fillTemplate(t('chatQueueRemoveOne'), { text: w.text.slice(0, 60) })}
+                      onClick={() => void removeQueued(w)}
+                    >
+                      {t('chatQueueRemove')}
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ol>
+            {!running && (
+              <button type="button" className="btn btn-ghost" onClick={() => void sendNextQueued()}>
+                {t('chatQueueSendNext')}
+              </button>
+            )}
+          </section>
+        )}
         <div className="chat-actions">
           <p id={hintId} className="muted small">
             {room && leadId && (
@@ -1009,8 +1137,8 @@ export function ChatView({
               boxRef.current?.focus();
             }}
           />
-          <button type="submit" className="btn btn-primary" aria-disabled={!canSend}>
-            {t('chatSend')}
+          <button type="submit" className="btn btn-primary" aria-disabled={queueing ? !canQueue : !canSend}>
+            {queueing ? t('chatQueue') : t('chatSend')}
           </button>
         </div>
       </form>

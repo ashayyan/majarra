@@ -55,7 +55,7 @@ describe('ChatView pending approvals after a thread switch (P1-F2c)', () => {
     expect(screen.getAllByRole('region', CARD)).toHaveLength(1);
     expect(within(card).getByRole('region', { name: 'الخطوة' })).toHaveTextContent('dir');
     expect(screen.getByRole('status')).toHaveTextContent('البوت ينتظر موافقتك');
-    expect(screen.getByRole('button', { name: 'أرسل' })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('button', { name: 'أضِف للانتظار' })).toHaveAttribute('aria-disabled', 'true'); // P7-B1: a new message would wait
     // The card sits right after the prompt of its run.
     expect(card.closest('li')?.previousElementSibling).toHaveTextContent('شغّل الأمر dir');
 
