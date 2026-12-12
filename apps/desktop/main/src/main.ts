@@ -40,6 +40,7 @@ import {
   ContextBudgeter,
   MemoryStore,
   Orchestrator,
+  plainChatInstructionsFor,
   QueuedMessages,
   SecretStore,
   SlackBridge,
@@ -80,6 +81,11 @@ import {
   SkillTools,
   withSkillTools,
   DocumentTools,
+  DesignAssets,
+  DesignTools,
+  isCanvaServer,
+  isFigmaServer,
+  withDesignTools,
   MeetingStore,
   MeetingTools,
   withDocumentTools,
@@ -581,19 +587,28 @@ if (!app.requestSingleInstanceLock()) {
     tempDir: app.getPath('temp'),
   });
   const documentTools = new DocumentTools({ workspaceDir: path.join(app.getPath('userData'), 'workspace'), printPdf });
+  // P11-B7: a job step brings a Figma frame or a Canva design into the bots' workspace through the
+  // person's own connection (read only, the token stays here), so the step proves it with a file.
+  const designTools = new DesignTools({
+    assets: new DesignAssets({ workspace: path.join(app.getPath('userData'), 'workspace') }),
+    caller: (design) => connectorTools.callerFor(design === 'figma' ? isFigmaServer : isCanvaServer),
+  });
   // P12-J3/J4: meetings the bots record from the person's notes, and the decisions in force per series.
   const meetingStore = new MeetingStore(store.db);
   const meetingTools = new MeetingTools(meetingStore);
     // Every tool Majarra's own bridge offers: Claude reaches it over MCP, the API engines call it directly.
-    const bridgeTools = withMeetingTools(
-      withDocumentTools(
-        withSkillTools(
-          withDelegateTools(withPcTools(withBrowserTools(withApiPluginTools(connectorTools, apiTools), browserTools), pcTools), delegateTools),
-          skillTools,
+    const bridgeTools = withDesignTools(
+      withMeetingTools(
+        withDocumentTools(
+          withSkillTools(
+            withDelegateTools(withPcTools(withBrowserTools(withApiPluginTools(connectorTools, apiTools), browserTools), pcTools), delegateTools),
+            skillTools,
+          ),
+          documentTools,
         ),
-        documentTools,
+        meetingTools,
       ),
-      meetingTools,
+      designTools,
     );
     let bridge: McpBridge | null = null;
     if (!__MAJARRA_E2E__) {
@@ -790,6 +805,9 @@ if (!app.requestSingleInstanceLock()) {
       plans,
       // P2-B1: a bot's thread runs with its role prompt and model; bot.update/delete forget it.
       threadConfigFor: (threadId) => store.bots.threadConfig(threadId),
+      // A plain chat (no bot, no room) runs with Majarra's fixed plain-chat instructions, sent
+      // byte-identical on every turn like a bot's role prompt; a bot's chat and a room are unchanged.
+      instructionsFor: plainChatInstructionsFor(store.threads),
       // A chat's own mode and model, picked when it started.
       threadChoiceFor: (threadId) => store.threads.choice(threadId),
       // P2-B5: a bot at its daily budget is refused before a run, and stopped mid-run past it.
@@ -806,7 +824,7 @@ if (!app.requestSingleInstanceLock()) {
       redactor,
       audit,
       // P11-B3: a connected app's own read-only or destructive hints, believed only where trusted.
-      connectorHints: (tool) => meetingTools.hints(tool) ?? documentTools.hints(tool) ?? skillTools.hints(tool) ?? delegateTools.hints(tool) ?? pcTools.hints(tool) ?? browserTools.hints(tool) ?? apiTools.hints(tool) ?? connectorTools.hints(tool),
+      connectorHints: (tool) => designTools.hints(tool) ?? meetingTools.hints(tool) ?? documentTools.hints(tool) ?? skillTools.hints(tool) ?? delegateTools.hints(tool) ?? pcTools.hints(tool) ?? browserTools.hints(tool) ?? apiTools.hints(tool) ?? connectorTools.hints(tool),
       // P12-L1: which actions need a yes, read at every review so a change applies at once.
       yesRules: () => yesRules.get(),
       autoReview: () => (autoReview.get().enabled ? (request) => background.ask(request) : null),
