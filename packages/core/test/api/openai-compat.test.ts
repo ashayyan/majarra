@@ -1,0 +1,329 @@
+import type { EngineEvent } from '@majarra/shared';
+import { describe, expect, it } from 'vitest';
+import {
+  API_TOOL_RESULT_MAX,
+  OpenAiCompatEngine,
+  readUsage,
+  wireToolNames,
+  type ApiProvider,
+} from '../../src/engines/api/openai-compat.js';
+import { providerEndpoint, providerUrlProblem } from '../../src/engines/api/provider-url.js';
+import { readSse, SseLineTooLongError } from '../../src/engines/api/sse.js';
+import { collect } from '../contract/engine-contract.js';
+import { fakeFetch, fakeTools, sse, type FakeFetchLog, type Flavor } from './recorded.js';
+
+const OPENAI: ApiProvider = {
+  id: 'openai',
+  baseUrl: 'https://api.openai.com/v1',
+  place: 'cloud',
+  apiKey: async () => 'sk-test',
+  defaultModel: 'gpt-4.1-mini',
+  billing: 'list_price',
+};
+const OLLAMA: ApiProvider = { id: 'ollama', baseUrl: 'http://127.0.0.1:11434/v1', place: 'local', defaultModel: 'qwen3:8b', billing: 'free' };
+
+function engine(
+  flavor: Flavor = 'openai',
+  extra: { provider?: Partial<ApiProvider>; log?: FakeFetchLog[]; calls?: { name: string; args: unknown }[]; reply?: NonNullable<Parameters<typeof fakeFetch>[1]>['reply']; maxToolSteps?: number; fetch?: typeof fetch } = {},
+): OpenAiCompatEngine {
+  const base = flavor === 'ollama' ? OLLAMA : { ...OPENAI, id: flavor };
+  return new OpenAiCompatEngine({
+    id: `api-${flavor}`,
+    provider: { ...base, ...extra.provider },
+    tools: fakeTools(extra.calls),
+    fetch: extra.fetch ?? fakeFetch(flavor, { ...(extra.log && { log: extra.log }), ...(extra.reply && { reply: extra.reply }) }),
+    ...(extra.maxToolSteps !== undefined && { maxToolSteps: extra.maxToolSteps }),
+  });
+}
+
+const approveAll = (e: OpenAiCompatEngine) => async (event: EngineEvent): Promise<void> => {
+  if (event.type === 'approval_request') await e.send(event.runId, { type: 'approval_decision', approvalId: event.approvalId, decision: 'approve' });
+};
+
+async function* bytes(parts: readonly string[]): AsyncGenerator<Uint8Array> {
+  const enc = new TextEncoder();
+  for (const p of parts) yield enc.encode(p);
+}
+async function all(gen: AsyncIterable<string>): Promise<string[]> {
+  const out: string[] = [];
+  for await (const x of gen) out.push(x);
+  return out;
+}
+
+describe('providerUrlProblem', () => {
+  it('takes public https addresses for a cloud provider', () => {
+    expect(providerUrlProblem('https://api.openai.com/v1', 'cloud')).toBeNull();
+    expect(providerUrlProblem('https://api.deepseek.com', 'cloud')).toBeNull();
+  });
+  it.each([
+    ['http://api.openai.com/v1', 'is not an https address'],
+    ['https://user:pw@api.openai.com/v1', 'has a user name in it'],
+    ['https://api.openai.com/v1?x=1', 'has a query or fragment in it'],
+    ['https://10.0.0.5/v1', 'points to a private address'],
+    ['https://192.168.1.2/v1', 'points to a private address'],
+    ['https://127.0.0.1:11434/v1', 'points to a private address'],
+    ['https://llm.intranet/v1', 'is not a public address'],
+    ['https://gpu-box/v1', 'is not a public address'],
+    ['not a url', 'is not an address'],
+  ])('refuses %s for a cloud provider', (url, why) => {
+    expect(providerUrlProblem(url, 'cloud')).toBe(why);
+  });
+  it('takes only this PC for a local provider', () => {
+    expect(providerUrlProblem('http://127.0.0.1:11434/v1', 'local')).toBeNull();
+    expect(providerUrlProblem('http://localhost:1234/v1', 'local')).toBeNull();
+    expect(providerUrlProblem('http://[::1]:11434/v1', 'local')).toBeNull();
+    expect(providerUrlProblem('http://192.168.1.20:11434/v1', 'local')).toBe('is not on this PC');
+    expect(providerUrlProblem('http://ollama.lan:11434/v1', 'local')).toBe('is not on this PC');
+    expect(providerUrlProblem('file:///etc/passwd', 'local')).toBe('is not an http address');
+  });
+  it('joins paths with one slash', () => {
+    expect(providerEndpoint('https://api.openai.com/v1/', '/chat/completions')).toBe('https://api.openai.com/v1/chat/completions');
+  });
+});
+
+describe('readSse', () => {
+  it('joins split chunks, skips comments and other fields, takes CRLF and multi-line data', async () => {
+    const out = await all(readSse(bytes([': keep-alive\r\n', 'event: x\r\nda', 'ta: {"a":1}\r\n\r\n', 'data: one\ndata: two\n\n', 'data:[DONE]'])));
+    expect(out).toEqual(['{"a":1}', 'one\ntwo', '[DONE]']);
+  });
+  it('stops a line that never ends', async () => {
+    await expect(all(readSse(bytes(['data: ', 'x'.repeat(50), 'y'.repeat(50)]), 64))).rejects.toBeInstanceOf(SseLineTooLongError);
+  });
+});
+
+describe('readUsage and wireToolNames', () => {
+  it('reads OpenAI and DeepSeek cache counts, never more than the prompt', () => {
+    expect(readUsage({ prompt_tokens: 100, completion_tokens: 5, prompt_tokens_details: { cached_tokens: 64 } })).toEqual({ prompt: 100, completion: 5, cached: 64 });
+    expect(readUsage({ prompt_tokens: 100, completion_tokens: 5, prompt_cache_hit_tokens: 30 })).toEqual({ prompt: 100, completion: 5, cached: 30 });
+    expect(readUsage({ prompt_tokens: 10, completion_tokens: 1, prompt_cache_hit_tokens: 99 })).toEqual({ prompt: 10, completion: 1, cached: 10 });
+    expect(readUsage({ prompt_tokens: -3, completion_tokens: 'x' })).toEqual({ prompt: 0, completion: 0, cached: 0 });
+    expect(readUsage(null)).toBeNull();
+  });
+  it('makes function names the APIs accept and keeps them apart', () => {
+    const names = wireToolNames(['gmail__search', 'a.b/c', 'a_b_c', 'x'.repeat(80)]);
+    expect(names.map((n) => n.wire)).toEqual(['gmail__search', 'a_b_c', 'a_b_c_2', 'x'.repeat(60)]);
+    expect(names[0]).toEqual({ wire: 'gmail__search', bridge: 'gmail__search', full: 'mcp__majarra__gmail__search' });
+    for (const n of names) expect(n.wire).toMatch(/^[A-Za-z0-9_-]{1,64}$/);
+  });
+});
+
+describe('OpenAiCompatEngine', () => {
+  it('sends the key only as a bearer header to the provider, with no redirects, and streams usage', async () => {
+    const log: FakeFetchLog[] = [];
+    const events = await collect(engine('openai', { log }), 'plain');
+    expect(log).toHaveLength(1);
+    expect(log[0]?.url).toBe('https://api.openai.com/v1/chat/completions');
+    expect(log[0]?.headers['authorization']).toBe('Bearer sk-test');
+    expect(log[0]?.redirect).toBe('error');
+    expect(log[0]?.body).toMatchObject({ model: 'gpt-4.1-mini', stream: true, stream_options: { include_usage: true } });
+    expect(JSON.stringify(events)).not.toContain('sk-test');
+    expect(events.filter((e) => e.type === 'text_delta').map((e) => (e as { text: string }).text).join('')).toBe('أهلًا! This is a short reply.');
+    const usage = events.find((e) => e.type === 'usage');
+    // 24 input at $0.40/M and 9 output at $1.60/M, a list price: an estimate.
+    expect(usage).toMatchObject({ inputTokens: 24, outputTokens: 9, costUsd: 0.000024, costEstimated: true, model: 'gpt-4.1-mini-2025-04-14' });
+  });
+
+  it('counts cached input apart (OpenAI and DeepSeek) and prices it as a cache read', async () => {
+    for (const flavor of ['openai', 'deepseek'] as const) {
+      const e = engine(flavor, { provider: { defaultModel: flavor === 'openai' ? 'gpt-4.1-mini' : 'deepseek-chat' } });
+      const events = await collect(e, 'tool_call');
+      const second = events.filter((x) => x.type === 'usage')[1];
+      expect(second).toMatchObject({ inputTokens: 26, outputTokens: 7, cacheReadTokens: 64, costEstimated: true });
+    }
+  });
+
+  it('a local model costs nothing, and sends no key', async () => {
+    const log: FakeFetchLog[] = [];
+    const events = await collect(engine('ollama', { log }), 'plain');
+    expect(log[0]?.url).toBe('http://127.0.0.1:11434/v1/chat/completions');
+    expect(log[0]?.headers['authorization']).toBeUndefined();
+    expect(events.find((e) => e.type === 'usage')).toMatchObject({ inputTokens: 24, outputTokens: 9, costUsd: 0 });
+    expect(events.find((e) => e.type === 'usage')).not.toHaveProperty('costEstimated');
+  });
+
+  it('an unknown model has no cost rather than a wrong one; a model the run asked for wins', async () => {
+    const events = await collect(engine('openai'), 'plain', { model: 'my-finetune' });
+    expect(events.find((e) => e.type === 'usage')).toMatchObject({ model: 'my-finetune' });
+    const usage = events.find((e) => e.type === 'usage');
+    expect(usage).not.toHaveProperty('costUsd');
+  });
+
+  it('does not show DeepSeek reasoning as reply text', async () => {
+    const events = await collect(engine('deepseek', { provider: { defaultModel: 'deepseek-chat' } }), 'plain');
+    expect(JSON.stringify(events)).not.toContain('Say hello');
+  });
+
+  it('runs an approved tool through the bridge, by its bridge name, for this thread, and sends the result back', async () => {
+    const log: FakeFetchLog[] = [];
+    const calls: { name: string; args: unknown }[] = [];
+    const results: [string, string][] = [];
+    const e = engine('openai', { log, calls });
+    const events: EngineEvent[] = [];
+    for await (const ev of e.start({ runId: 'r-tool', threadId: 't-tool', prompt: 'approval', onToolResult: (id, s) => results.push([id, s]) }, new AbortController().signal)) {
+      events.push(ev);
+      await approveAll(e)(ev);
+    }
+    const call = events.find((x) => x.type === 'tool_call');
+    expect(call).toMatchObject({ name: 'mcp__majarra__documents__write', input: { name: 'note.md', text: 'hi' } });
+    expect(events.find((x) => x.type === 'approval_request')).toMatchObject({ tool: 'mcp__majarra__documents__write', toolCallId: 'call_save', risk: 'medium' });
+    expect(calls).toEqual([{ name: 'documents__write', args: { name: 'note.md', text: 'hi' } }]);
+    expect(results).toEqual([['call_save', 'done']]);
+    expect(log[0]?.body.tools).toEqual([
+      expect.objectContaining({ type: 'function', function: expect.objectContaining({ name: 'documents__write' }) }),
+    ]);
+    const sent = log[1]?.body.messages ?? [];
+    expect(sent.at(-2)).toMatchObject({ role: 'assistant', tool_calls: [{ id: 'call_save', function: { name: 'documents__write' } }] });
+    expect(sent.at(-1)).toEqual({ role: 'tool', tool_call_id: 'call_save', content: 'Saved note.md' });
+    expect(events.at(-1)).toMatchObject({ type: 'result', status: 'completed' });
+  });
+
+  it('a denied step never reaches the bridge, and the model hears that it was declined', async () => {
+    const log: FakeFetchLog[] = [];
+    const calls: { name: string; args: unknown }[] = [];
+    const e = engine('openai', { log, calls });
+    const events = await collect(e, 'approval', {
+      onEvent: async (ev) => {
+        if (ev.type === 'approval_request') await e.send(ev.runId, { type: 'approval_decision', approvalId: ev.approvalId, decision: 'deny' });
+      },
+    });
+    expect(calls).toEqual([]);
+    expect(log[1]?.body.messages.at(-1)?.content).toMatch(/^The person declined this step/);
+    expect(events.at(-1)).toMatchObject({ type: 'result', status: 'completed' });
+  });
+
+  it('cuts a long tool result before the model sees it', async () => {
+    const log: FakeFetchLog[] = [];
+    const e = new OpenAiCompatEngine({
+      id: 'api-openai',
+      provider: OPENAI,
+      tools: { ...fakeTools(), call: async () => ({ text: 'x'.repeat(API_TOOL_RESULT_MAX + 500), isError: false }) },
+      fetch: fakeFetch('openai', { log }),
+    });
+    await collect(e, 'approval', { onEvent: approveAll(e) });
+    expect(log[1]?.body.messages.at(-1)?.content?.length).toBe(API_TOOL_RESULT_MAX + 1);
+  });
+
+  it('bad arguments and unknown tools run nothing and ask nothing; the model hears why', async () => {
+    const log: FakeFetchLog[] = [];
+    const calls: { name: string; args: unknown }[] = [];
+    let step = 0;
+    const e = engine('openai', {
+      log,
+      calls,
+      reply: () =>
+        step++ === 0
+          ? { lines: sse('openai', [{ toolCalls: [{ index: 0, id: 'c1', name: 'documents__write', args: '{oops' }, { index: 1, id: 'c2', name: 'shell', args: '{"command":"del"}' }] }, { finish: 'tool_calls' }]) }
+          : { lines: sse('openai', [{ content: 'ok' }]) },
+    });
+    const events = await collect(e, 'x');
+    expect(events.some((x) => x.type === 'approval_request')).toBe(false);
+    expect(calls).toEqual([]);
+    expect(events.filter((x) => x.type === 'tool_call').map((x) => (x as { name: string }).name)).toEqual(['mcp__majarra__documents__write', 'shell']);
+    expect(log[1]?.body.messages.slice(-2).map((m) => m.content)).toEqual([
+      'Error: the arguments were not a JSON object.',
+      'Error: there is no tool named shell.',
+    ]);
+  });
+
+  it('stops a turn that keeps calling tools', async () => {
+    const e = engine('openai', {
+      maxToolSteps: 2,
+      reply: () => ({ lines: sse('openai', [{ toolCalls: [{ index: 0, id: `c${Math.random()}`, name: 'nope', args: '{}' }] }, { finish: 'tool_calls' }]) }),
+    });
+    const events = await collect(e, 'x');
+    expect(events.at(-1)).toMatchObject({ type: 'error', code: 'UNKNOWN', message: 'Stopped after 2 tool steps in one turn' });
+  });
+
+  it.each([
+    [401, 'AUTH_REQUIRED', false],
+    [403, 'AUTH_REQUIRED', false],
+    [429, 'RATE_LIMITED', true],
+    [503, 'NETWORK', true],
+    [400, 'UNKNOWN', false],
+  ])('maps HTTP %i to %s', async (status, code, retryable) => {
+    const events = await collect(engine('openai', { reply: () => ({ status, body: '{"error":{"message":"nope"}}' }) }), 'x');
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({ type: 'error', code, retryable });
+    expect((events[0] as { message: string }).message).toContain('nope');
+  });
+
+  it('a lost connection is NETWORK, a broken stream is INVALID_OUTPUT, an error chunk ends the run', async () => {
+    const down = await collect(engine('openai', { fetch: (async () => { throw new TypeError('fetch failed'); }) as typeof fetch }), 'x');
+    expect(down.at(-1)).toMatchObject({ type: 'error', code: 'NETWORK', retryable: true });
+    const broken = await collect(engine('openai', { reply: () => ({ lines: ['data: {not json\n\n'] }) }), 'x');
+    expect(broken.at(-1)).toMatchObject({ type: 'error', code: 'INVALID_OUTPUT' });
+    const cut = await collect(engine('openai', { reply: () => ({ lines: [] }) }), 'x');
+    expect(cut.at(-1)).toMatchObject({ type: 'result', status: 'completed' });
+    const midway = await collect(engine('openai', { reply: () => ({ lines: ['data: {"error":{"message":"overloaded"}}\n\n'] }) }), 'x');
+    expect(midway.at(-1)).toMatchObject({ type: 'error', code: 'ENGINE_CRASHED', retryable: true });
+  });
+
+  it('asks for a key before any request when none is saved, and refuses a bad address', async () => {
+    const log: FakeFetchLog[] = [];
+    const noKey = await collect(engine('openai', { log, provider: { apiKey: async () => null } }), 'plain');
+    expect(noKey).toEqual([expect.objectContaining({ type: 'error', code: 'AUTH_REQUIRED' })]);
+    const intranet = await collect(engine('openai', { log, provider: { baseUrl: 'https://llm.intranet/v1' } }), 'plain');
+    expect(intranet).toEqual([expect.objectContaining({ type: 'error', message: 'The openai address is not a public address' })]);
+    const lan = await collect(engine('ollama', { log, provider: { baseUrl: 'http://192.168.1.9:11434/v1' } }), 'plain');
+    expect(lan.at(-1)).toMatchObject({ type: 'error' });
+    expect(log).toHaveLength(0);
+  });
+
+  it('keeps a thread warm: the next turn extends the same messages; a new model or a cancel starts over', async () => {
+    const log: FakeFetchLog[] = [];
+    const first = new OpenAiCompatEngine({
+      id: 'api-openai',
+      provider: OPENAI,
+      tools: fakeTools(),
+      fetch: fakeFetch('openai', { log }),
+    });
+    const go = (prompt: string, model?: string) =>
+      collect(first, prompt, {
+        threadId: 'warm',
+        instructions: 'Be brief.',
+        ...(model !== undefined && { model }),
+      });
+    await go('plain');
+    await go('plain');
+    expect(log[0]?.body.messages.map((m) => m.role)).toEqual(['system', 'user']);
+    expect(log[1]?.body.messages.map((m) => m.role)).toEqual(['system', 'user', 'assistant', 'user']);
+    expect(log[1]?.body.messages.slice(0, 3)).toEqual(log[0]?.body.messages.concat([{ role: 'assistant', content: 'أهلًا! This is a short reply.' }]));
+    await go('plain', 'gpt-4o-mini');
+    expect(log[2]?.body.messages.map((m) => m.role)).toEqual(['system', 'user']);
+    await collect(first, 'slow', { threadId: 'warm', instructions: 'Be brief.', model: 'gpt-4o-mini', onEvent: (ev, run) => { if (ev.seq === 0) run.abort(); } });
+    await go('plain', 'gpt-4o-mini');
+    expect(log.at(-1)?.body.messages.map((m) => m.role)).toEqual(['system', 'user']);
+  });
+
+  it('builds a fresh session from the recovery prompt, and from history when it throws', async () => {
+    const log: FakeFetchLog[] = [];
+    const e = engine('openai', { log });
+    await collect(e, 'plain', { threadId: 'r1' });
+    const runs: string[] = [];
+    for await (const ev of e.start({ runId: 'rp', threadId: 'r2', prompt: 'plain', recoveryPrompt: (p) => `MEMORY\n${p}` }, new AbortController().signal)) runs.push(ev.type);
+    expect(log[1]?.body.messages.at(-1)?.content).toBe('MEMORY\nplain');
+    for await (const ev of e.start({ runId: 'rp2', threadId: 'r3', prompt: 'plain', history: [{ role: 'user', text: 'hi before' }], recoveryPrompt: () => { throw new Error('x'); } }, new AbortController().signal)) runs.push(ev.type);
+    expect(log[2]?.body.messages.at(-1)?.content).toContain('hi before');
+  });
+
+  it('send() waits only for the approval it asked, and takes no follow-up text', async () => {
+    const e = engine('openai');
+    const controller = new AbortController();
+    const iter = e.start({ runId: 'w1', threadId: 'w1', prompt: 'approval' }, controller.signal)[Symbol.asyncIterator]();
+    let ev: EngineEvent | undefined;
+    do ev = (await iter.next()).value as EngineEvent; while (ev.type !== 'approval_request');
+    await expect(e.send('w1', { type: 'approval_decision', approvalId: 'other', decision: 'approve' })).rejects.toMatchObject({ code: 'NOT_WAITING' });
+    await expect(e.send('w1', { type: 'user_text', text: 'also this' })).rejects.toMatchObject({ code: 'UNSUPPORTED' });
+    controller.abort();
+    for (let r = await iter.next(); !r.done; r = await iter.next());
+  });
+
+  it('detect: no key is signed out; a local server is ready only when it answers', async () => {
+    expect(await engine('openai', { provider: { apiKey: async () => null } }).detect()).toEqual({ state: 'signed_out' });
+    expect(await engine('openai').detect()).toEqual({ state: 'ready' });
+    expect(await engine('ollama').detect()).toEqual({ state: 'ready' });
+    const down = engine('ollama', { fetch: (async () => { throw new TypeError('ECONNREFUSED'); }) as typeof fetch });
+    expect(await down.detect()).toEqual({ state: 'not_installed' });
+    expect(await engine('ollama', { provider: { baseUrl: 'http://10.0.0.2:11434/v1' } }).detect()).toEqual({ state: 'not_installed' });
+  });
+});
