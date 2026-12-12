@@ -459,6 +459,86 @@
   flex-shrink: 0;
 }
 
+/* P12-B13: bots someone shared, as a pack: pasted, checked, read, then added. */
+.bot-pack {
+  align-items: flex-start;
+}
+
+.bot-pack-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  inline-size: 100%;
+  padding: var(--s-3);
+  border: 2px dashed var(--line);
+}
+
+.bot-pack-text {
+  min-block-size: 64px;
+  font: 400 13px/1.5 ui-monospace, monospace;
+}
+
+.bot-pack-text:focus-visible,
+.bot-pack-file input:focus-visible {
+  outline: var(--focus-width) solid var(--gold);
+  outline-offset: 2px;
+}
+
+.bot-pack-file {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  min-inline-size: 0;
+}
+
+.bot-pack-file input {
+  max-inline-size: 100%;
+}
+
+.bot-pack-preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  padding-block-start: var(--s-2);
+  border-block-start: 2px solid var(--line);
+}
+
+.bot-pack-title {
+  margin: 0;
+  font: 600 16px/1.4 var(--f-display);
+  overflow-wrap: anywhere;
+}
+
+.bot-pack-preview [data-tier='community'] {
+  color: var(--ember);
+}
+
+.bot-pack-bots {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bot-pack-bot {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: var(--s-2);
+  align-items: center;
+}
+
+.bot-pack-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.bot-pack-about {
+  grid-column: 2;
+  overflow-wrap: anywhere;
+}
+
 .bot-subfield {
   display: flex;
   flex-direction: column;

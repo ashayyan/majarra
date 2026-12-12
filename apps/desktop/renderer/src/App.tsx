@@ -153,6 +153,9 @@ export function App({
         refreshList();
         refocusAdd.current = true;
         break;
+      case 'imported':
+        setBotStatus(fillTemplate(t('botPackImported'), { title: done.title }));
+        break;
       case 'gone':
         setBotStatus(t('botGone'));
         break;

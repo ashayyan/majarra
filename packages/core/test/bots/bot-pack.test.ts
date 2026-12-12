@@ -53,6 +53,12 @@ const code = (fn: () => unknown): string | null => {
   }
 };
 
+const firstBot = () => {
+  const bot = pack().bots[0];
+  if (!bot) throw new Error('the sample pack has a bot');
+  return bot;
+};
+
 describe('export', () => {
   it('carries the bot, never its budget or id', () => {
     const text = exportPack([bot()], 'My team');
@@ -87,7 +93,7 @@ describe('export', () => {
 
 describe('import', () => {
   it('a pack with a secret anywhere is refused as a secret', () => {
-    const withKey = pack({ bots: [{ ...pack().bots[0]!, rolePrompt: 'token: ghp_abcdefghijklmnopqrstuvwxyz0123456789' }] });
+    const withKey = pack({ bots: [{ ...firstBot(), rolePrompt: 'token: ghp_abcdefghijklmnopqrstuvwxyz0123456789' }] });
     expect(code(() => readPack(JSON.stringify(withKey)))).toBe('BOT_PACK_SECRET');
     // Even in a field the schema would refuse.
     expect(code(() => readPack(JSON.stringify({ ...pack(), notes: 'AKIAABCDEFGHIJKLMNOP' })))).toBe('BOT_PACK_SECRET');
@@ -100,8 +106,8 @@ describe('import', () => {
     expect(code(() => readPack(JSON.stringify({ ...pack(), budgetDaily: 5 })))).toBe('BOT_PACK_INVALID');
     expect(code(() => readPack(JSON.stringify(pack({ bots: [] }))))).toBe('BOT_PACK_INVALID');
     expect(code(() => readPack(JSON.stringify(pack({ bots: Array(MAX_BOTS + 1).fill(pack().bots[0]) }))))).toBe('BOT_PACK_INVALID');
-    expect(code(() => readPack(JSON.stringify(pack({ bots: [{ ...pack().bots[0]!, apps: ['Not An App'] }] }))))).toBe('BOT_PACK_INVALID');
-    expect(code(() => readPack(JSON.stringify(pack({ bots: [{ ...pack().bots[0]!, pcApps: ['cmd.exe'] } as never] }))))).toBe('BOT_PACK_INVALID');
+    expect(code(() => readPack(JSON.stringify(pack({ bots: [{ ...firstBot(), apps: ['Not An App'] }] }))))).toBe('BOT_PACK_INVALID');
+    expect(code(() => readPack(JSON.stringify(pack({ bots: [{ ...firstBot(), pcApps: ['cmd.exe'] } as never] }))))).toBe('BOT_PACK_INVALID');
     expect(code(() => readPack(JSON.stringify(pack({ signature: 'nope' }))))).toBe('BOT_PACK_INVALID');
   });
 
@@ -132,7 +138,7 @@ describe('import', () => {
   });
 
   it('names stay free, and the preview lists every app once with the room left', () => {
-    const two = pack({ bots: [pack().bots[0]!, { ...pack().bots[0]!, apps: ['hubspot', 'slack'] }] });
+    const two = pack({ bots: [firstBot(), { ...firstBot(), apps: ['hubspot', 'slack'] }] });
     expect(importInputs(two, ['outbound']).map((b) => b.name)).toEqual(['Outbound 2', 'Outbound 3']);
     expect(importInputs(two, []).map((b) => b.name)).toEqual(['Outbound', 'Outbound 2']);
     expect(previewPack(two, 'community', 6)).toMatchObject({ apps: ['gmail', 'hubspot', 'slack'], room: 2, tier: 'community', title: 'Sales team' });

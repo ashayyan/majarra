@@ -5,7 +5,11 @@
  */
 import {
   readBot,
+  readBotPackPreview,
   readBotSuggestion,
+  readImportedBots,
+  readPackText,
+  type BotPackPreview,
   type BotSuggestion,
   type BotSummary,
   type BridgeChannel,
@@ -54,4 +58,16 @@ export const deleteBot = (bridge: MajarraBridge, botId: string) =>
 export const draftBotFromWords = (bridge: MajarraBridge, description: string) =>
   call(bridge, 'bot.draft', { description }, readBotSuggestion);
 
-export type { BotSummary, BotSuggestion };
+/** P12-B13: the chosen bots as pack text, to copy or save. Main refuses a bot whose text holds a secret. */
+export const exportBotPack = (bridge: MajarraBridge, botIds: string[], title: string) =>
+  call(bridge, 'bot.packExport', { botIds, title }, readPackText);
+
+/** P12-B13: what importing would do. Creates nothing. */
+export const previewBotPack = (bridge: MajarraBridge, text: string) =>
+  call(bridge, 'bot.packPreview', { text }, readBotPackPreview);
+
+/** P12-B13: creates the pack's bots, all at Ask every time, or none. */
+export const importBotPack = (bridge: MajarraBridge, text: string) =>
+  call(bridge, 'bot.packImport', { text }, readImportedBots);
+
+export type { BotSummary, BotSuggestion, BotPackPreview };

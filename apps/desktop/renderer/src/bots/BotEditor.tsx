@@ -7,6 +7,7 @@ import {
   BOT_DESCRIPTION_MAX,
   BOT_ENGINE_CHOICES,
   BOT_NAME_MAX,
+  BOT_PACK_TITLE_MAX,
   BOT_ROLE_PROMPT_MAX,
   MAX_BOTS,
   type ApprovalLevel,
@@ -22,7 +23,8 @@ import { SHORTCUTS } from '../keymap/keymap';
 import { Keys } from '../palette/CommandPalette';
 import { Planet, Starfield, Suhail, useReducedMotion } from '../sprites';
 import { SuhailNote } from '../states/SuhailNote';
-import { createBot, deleteBot, draftBotFromWords, updateBot } from './api';
+import { createBot, deleteBot, draftBotFromWords, exportBotPack, updateBot } from './api';
+import { BotPackImport, packErrorKey } from './BotPackImport';
 import { BotTitle } from './BotTitle';
 import {
   createPayload,
@@ -102,6 +104,8 @@ export type BotEditorDone =
   | { kind: 'created'; bot: BotSummary }
   | { kind: 'saved'; bot: BotSummary }
   | { kind: 'deleted'; bot: BotSummary; archived: boolean }
+  /** P12-B13: a pack's bots were added, every one at Ask every time. */
+  | { kind: 'imported'; title: string; bots: BotSummary[] }
   /** The bot was deleted elsewhere: the owner re-reads the list. */
   | { kind: 'gone' };
 
@@ -293,6 +297,27 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat }: Bot
     focusNext.current = 'delete';
   };
 
+  /** P12-B13: this bot as pack text on the clipboard, to share. Main refuses one whose text holds a secret. */
+  const copyPack = async () => {
+    if (!bot || busy) return;
+    setBusy(true);
+    setNote(null);
+    const result = await exportBotPack(bridge, [bot.id], bot.name.slice(0, BOT_PACK_TITLE_MAX));
+    if (!result.ok) {
+      setBusy(false);
+      if (result.code === 'NOT_FOUND') return finish({ kind: 'gone' });
+      setNote(result.code === 'BOT_PACK_SECRET' ? 'botPackExportSecret' : packErrorKey(result.code));
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(result.value);
+      setNote('botPackCopied');
+    } catch {
+      setNote('botPackCopyError');
+    }
+    setBusy(false);
+  };
+
   const onSheetKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.nativeEvent.isComposing) return;
     if (e.key === 'Escape') {
@@ -450,6 +475,11 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat }: Bot
                   </p>
                 )}
               </div>
+            )}
+
+            {/* P12-B13: or add bots someone shared, as a pack. */}
+            {creating && !full && (
+              <BotPackImport bridge={bridge} onImported={(title, added) => finish({ kind: 'imported', title, bots: added })} />
             )}
 
             <div className="bot-field">
@@ -732,7 +762,7 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat }: Bot
             {bot && <PcAppsSection bridge={bridge} botId={bot.id} />}
 
             {note && (
-              <SuhailNote>
+              <SuhailNote tone={note === 'botPackCopied' ? 'notice' : 'error'}>
                 <p className="suhail-note-text">{t(note)}</p>
               </SuhailNote>
             )}
@@ -794,6 +824,14 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat }: Bot
                         <BotTitle template={t('botChatWith')} name={bot.name} />
                       </button>
                     )}
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-small bot-share"
+                      aria-busy={busy || undefined}
+                      onClick={() => void copyPack()}
+                    >
+                      {t('botPackCopy')}
+                    </button>
                     <button
                       type="button"
                       className="btn btn-ghost btn-small bot-delete"

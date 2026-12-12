@@ -46,15 +46,16 @@ export function canonicalJson(value: unknown): string {
 }
 
 /** What a signature covers: the pack without its signature. */
-const signedBytes = (pack: BotPack): Buffer => {
-  const { signature: _signature, ...rest } = pack;
-  return Buffer.from(canonicalJson(rest), 'utf8');
+const unsigned = (pack: BotPack): Omit<BotPack, 'signature'> => {
+  const rest: Partial<BotPack> = { ...pack };
+  delete rest.signature;
+  return rest as Omit<BotPack, 'signature'>;
 };
+const signedBytes = (pack: BotPack): Buffer => Buffer.from(canonicalJson(unsigned(pack)), 'utf8');
 
 /** Signs a pack with an Ed25519 private key (release tooling and tests; the app never signs). */
 export function signPack(pack: BotPack, privateKey: KeyObject): BotPack {
-  const { signature: _signature, ...rest } = pack;
-  return { ...rest, signature: sign(null, signedBytes(pack), privateKey).toString('base64') };
+  return { ...unsigned(pack), signature: sign(null, signedBytes(pack), privateKey).toString('base64') };
 }
 
 /**

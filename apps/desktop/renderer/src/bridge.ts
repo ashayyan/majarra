@@ -44,6 +44,9 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'bot.update',
   'bot.delete',
   'bot.draft',
+  'bot.packExport',
+  'bot.packPreview',
+  'bot.packImport',
   'room.list',
   'room.get',
   'room.create',
@@ -204,6 +207,12 @@ export interface BridgeRequests {
   'bot.delete': { botId: string };
   /** P12-B10: a bot drafted from the person's words (readBotSuggestion). Creates nothing. */
   'bot.draft': { description: string };
+  /** P12-B13: the chosen bots as pack text (readPackText). Refused with BOT_PACK_SECRET when one holds a secret. */
+  'bot.packExport': { botIds: string[]; title: string };
+  /** P12-B13: what importing the pack would do (readBotPackPreview). Creates nothing. BOT_PACK_INVALID / BOT_PACK_SECRET. */
+  'bot.packPreview': { text: string };
+  /** P12-B13: creates the pack's bots, every one at Ask every time. Same errors, and BOT_LIMIT. */
+  'bot.packImport': { text: string };
   /** Live rooms, oldest first (P2-B2). Resolves { rooms: RoomSummary[] }, checked with listRooms. */
   'room.list': Record<string, never>;
   /** One live room, or null. */
@@ -1074,6 +1083,78 @@ export function readBotSuggestion(raw: unknown): BotSuggestion | null {
   if (!oneOf(BOT_ENGINE_CHOICES, engine) || (source !== 'model' && source !== 'words')) return null;
   if (!isNullableUsd(budgetDaily) || (tone !== null && !oneOf(BOT_TONES, tone))) return null;
   return { name, avatar, rolePrompt, description, engine, approvalLevel, budgetDaily, tone, source };
+}
+
+/** P12-B13: the longest pack text and pack title (BOT_PACK_TEXT_MAX / BOT_PACK_TITLE_MAX in shared). */
+export const BOT_PACK_TEXT_MAX = 100_000;
+export const BOT_PACK_TITLE_MAX = 80;
+/** checked: signed with a key this app trusts. community: anyone's. */
+export type BotPackTier = 'checked' | 'community';
+
+/** One bot in a pack, as the preview shows it. */
+export interface BotPackBot {
+  name: string;
+  avatar: BotAvatar;
+  description: string;
+  rolePrompt: string;
+  tone: BotTone | null;
+  engine: 'claude' | 'codex' | 'copilot';
+  model: string | null;
+  apps: string[];
+  approvalLevel: ApprovalLevel;
+}
+
+/** P12-B13: what importing a pack would do (botPackPreviewSchema in shared). */
+export interface BotPackPreview {
+  title: string;
+  tier: BotPackTier;
+  bots: BotPackBot[];
+  apps: string[];
+  /** How many more live bots there is room for now. */
+  room: number;
+}
+
+function readPackBot(raw: unknown): BotPackBot | null {
+  if (!isRecord(raw) || Object.keys(raw).length !== 9) return null;
+  const { name, avatar, description, rolePrompt, tone, engine, model, apps, approvalLevel } = raw;
+  if (typeof name !== 'string' || name === '' || name.length > BOT_NAME_MAX) return null;
+  if (!oneOf(BOT_AVATARS, avatar) || !oneOf(APPROVAL_LEVELS, approvalLevel)) return null;
+  if (typeof rolePrompt !== 'string' || rolePrompt.length > BOT_ROLE_PROMPT_MAX) return null;
+  if (typeof description !== 'string' || description.length > BOT_ABOUT_MAX) return null;
+  if (engine !== 'claude' && engine !== 'codex' && engine !== 'copilot') return null;
+  if (model !== null && typeof model !== 'string') return null;
+  if (tone !== null && !oneOf(BOT_TONES, tone)) return null;
+  if (!Array.isArray(apps) || !apps.every((a) => typeof a === 'string' && JOB_APP_KEY.test(a))) return null;
+  return { name, avatar, description, rolePrompt, tone, engine, model, apps: [...apps] as string[], approvalLevel };
+}
+
+/** Check a bot.packPreview answer. Off-shape: null. */
+export function readBotPackPreview(raw: unknown): BotPackPreview | null {
+  if (!isRecord(raw) || Object.keys(raw).length !== 5) return null;
+  const { title, tier, bots, apps, room } = raw;
+  if (typeof title !== 'string' || title === '' || title.length > BOT_PACK_TITLE_MAX) return null;
+  if (tier !== 'checked' && tier !== 'community') return null;
+  if (!Array.isArray(bots) || bots.length === 0 || bots.length > MAX_BOTS) return null;
+  const read = bots.map(readPackBot);
+  if (read.some((b) => b === null)) return null;
+  if (!Array.isArray(apps) || !apps.every((a) => typeof a === 'string' && JOB_APP_KEY.test(a))) return null;
+  if (typeof room !== 'number' || !Number.isInteger(room) || room < 0 || room > MAX_BOTS) return null;
+  return { title, tier, bots: read as BotPackBot[], apps: [...apps] as string[], room };
+}
+
+/** Check a bot.packExport answer: { text }. Off-shape: null. */
+export function readPackText(raw: unknown): string | null {
+  if (!isRecord(raw) || Object.keys(raw).length !== 1) return null;
+  const { text } = raw;
+  return typeof text === 'string' && text !== '' && text.length <= BOT_PACK_TEXT_MAX ? text : null;
+}
+
+/** Check a bot.packImport answer: { bots }. Off-shape: null. */
+export function readImportedBots(raw: unknown): BotSummary[] | null {
+  if (!isRecord(raw) || Object.keys(raw).length !== 1 || !Array.isArray(raw.bots)) return null;
+  if (raw.bots.length === 0 || raw.bots.length > MAX_BOTS) return null;
+  const bots = raw.bots.map(readBot);
+  return bots.some((b) => b === null) ? null : (bots as BotSummary[]);
 }
 
 /** Check one bot from main (bot.get, bot.create, bot.update, an entry of bot.list). Off-shape: null. */

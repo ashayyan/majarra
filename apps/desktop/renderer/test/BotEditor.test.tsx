@@ -462,3 +462,105 @@ describe('P12-B12 bot editor: about', () => {
     expect(calls(invoke, 'bot.update')).toEqual([{ botId: GENERAL.id, description: 'I help with anything.' }]);
   });
 });
+
+describe('P12-B13 bot packs', () => {
+  const PACK = JSON.stringify({
+    format: 'majarra.bot-pack',
+    version: 1,
+    title: 'Sales team',
+    bots: [
+      {
+        name: 'General',
+        avatar: 'gold',
+        description: 'Finds leads',
+        rolePrompt: 'Find leads.',
+        tone: null,
+        engine: 'claude',
+        model: null,
+        apps: ['hubspot'],
+        approvalLevel: 'just_do_it',
+      },
+      {
+        name: 'Closer',
+        avatar: 'ember',
+        description: '',
+        rolePrompt: 'Write follow-ups.',
+        tone: 'brief',
+        engine: 'codex',
+        model: null,
+        apps: [],
+        approvalLevel: 'ask_risky',
+      },
+    ],
+  });
+
+  it('checks a pasted pack, shows what it holds, creates nothing until Add, then adds each bot at Ask every time', async () => {
+    const { user, dialog, invoke, onDone } = await openEditor();
+    await user.click(within(dialog).getByRole('button', { name: 'Add bots from a pack' }));
+    const text = within(dialog).getByRole('textbox', { name: 'Pack text' });
+    await user.click(text);
+    await user.paste(PACK);
+    await user.click(within(dialog).getByRole('button', { name: 'Check the pack' }));
+
+    const preview = within(dialog).getByRole('region', { name: 'Sales team' });
+    expect(preview).toHaveTextContent('Community pack: anyone could have made it.');
+    expect(preview).toHaveTextContent('2 bots in this pack');
+    expect(preview).toHaveTextContent('These bots expect these apps: hubspot.');
+    expect(preview).toHaveTextContent('Every bot starts at Ask every time');
+    expect(calls(invoke, 'bot.packImport')).toHaveLength(0);
+
+    await user.click(within(preview).getByRole('button', { name: 'Add these bots' }));
+    expect(calls(invoke, 'bot.packImport')).toEqual([{ text: PACK }]);
+    const done = onDone.mock.calls[0]?.[0];
+    expect(done?.kind).toBe('imported');
+    if (done?.kind !== 'imported') return;
+    expect(done.title).toBe('Sales team');
+    // "General" is taken in the sky, so it gets a free name; the pack's level is never kept.
+    expect(done.bots.map((b) => [b.name, b.approvalLevel])).toEqual([
+      ['General 2', 'ask_always'],
+      ['Closer', 'ask_always'],
+    ]);
+  });
+
+  it('refuses a pack that is not one, or holds a key, in words, and adds nothing', async () => {
+    const { user, dialog, invoke } = await openEditor();
+    await user.click(within(dialog).getByRole('button', { name: 'Add bots from a pack' }));
+    const text = within(dialog).getByRole('textbox', { name: 'Pack text' });
+    await user.click(text);
+    await user.paste('{"hello": 1}');
+    await user.click(within(dialog).getByRole('button', { name: 'Check the pack' }));
+    expect(within(dialog).getByRole('alert')).toHaveTextContent("That isn't a Majarra bot pack");
+
+    await user.clear(text);
+    await user.paste(PACK.replace('Find leads.', 'Use sk-abcdefghijklmnopqrstuvwxyz'));
+    await user.click(within(dialog).getByRole('button', { name: 'Check the pack' }));
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('looks like a password or key');
+    expect(calls(invoke, 'bot.packImport')).toHaveLength(0);
+  });
+
+  it('will not add a pack bigger than the room left in the sky', async () => {
+    const bots = FULL_SKY_BOTS.slice(0, 7);
+    const { user, dialog, invoke } = await openEditor({ bots });
+    await user.click(within(dialog).getByRole('button', { name: 'Add bots from a pack' }));
+    await user.click(within(dialog).getByRole('textbox', { name: 'Pack text' }));
+    await user.paste(PACK);
+    await user.click(within(dialog).getByRole('button', { name: 'Check the pack' }));
+    const preview = within(dialog).getByRole('region', { name: 'Sales team' });
+    expect(preview).toHaveTextContent('Your sky has room for 1 more.');
+    const add = within(preview).getByRole('button', { name: 'Add these bots' });
+    expect(add).toHaveAttribute('aria-disabled', 'true');
+    await user.click(add);
+    expect(calls(invoke, 'bot.packImport')).toHaveLength(0);
+  });
+
+  it('copies one bot as a pack, with no budget or PC apps, and says so', async () => {
+    // user-event puts its own clipboard on navigator for the test.
+    const { user, dialog, invoke } = await openEditor({ bot: RESEARCHER });
+    await user.click(within(dialog).getByRole('button', { name: 'Copy as a pack' }));
+    expect(calls(invoke, 'bot.packExport')).toEqual([{ botIds: [RESEARCHER.id], title: RESEARCHER.name }]);
+    const copied = JSON.parse(await navigator.clipboard.readText()) as { bots: Record<string, unknown>[] };
+    expect(copied.bots[0]).toMatchObject({ name: RESEARCHER.name, apps: [] });
+    expect(copied.bots[0]).not.toHaveProperty('budgetDaily');
+    expect(within(dialog).getByRole('status')).toHaveTextContent('Copied.');
+  });
+});
