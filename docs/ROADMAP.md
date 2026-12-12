@@ -589,7 +589,7 @@ yet; new = no row or code before this section. Counts: have 12, partly 35, plann
 | 60 | Brings people in when a decision needs judgment | partly | Decision block asks once; app, desktop and phone notices | Answering from the phone; P11-B2 not done | P11-B2, P12-G3 |
 | 61 | A morning brief ("Four accounts renew next month…") | new | – | Morning brief | P12-G4 |
 | 62 | Chief of Staff: reads Slack, mail, calendar and notes, surfaces what matters | new | – | Chief of Staff over Slack, mail, calendar, notes | P12-G5 |
-| 63 | One Bot hands work to another | partly | Delegate helpers (same bot); room routing by mention | Bot-to-other-bot handoff; created specialist bots | P12-H1 |
+| 63 | One Bot hands work to another | partly | Delegate helpers (same bot); room routing by mention; handoff to another bot at the lower access level | Created specialist bots | P12-H1 |
 | 64 | Bots @-mention each other in threads | new | Users @-mention bots in rooms | Bots @-mentioning each other | P12-H2 |
 | 65 | Group chats with several Bots | have | Rooms with up to 8 bots, lead, @mention autocomplete | – | – |
 | 66 | Bots assign ownership among themselves | partly | Room lead takes untagged messages | Bots assigning ownership among themselves | P12-H3 |

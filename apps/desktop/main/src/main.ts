@@ -71,6 +71,7 @@ import {
   withPcTools,
   Delegator,
   DelegateTools,
+  Handoff,
   withDelegateTools,
   startOtlpReceiver,
   systemResolveDeps,
@@ -419,7 +420,21 @@ if (!app.requestSingleInstanceLock()) {
         cancelThread: (threadId) => teamOrchestrator?.cancelThread(threadId) ?? false,
       },
     });
-    const delegateTools = new DelegateTools({ delegator });
+    // P12-H1: a bot hands a whole task to another bot, in a new chat at the lower of the two
+    // access levels. Off with the same setting as bots bringing each other into a room.
+    const handoff = new Handoff({
+      db: store.db,
+      threads: store.threads,
+      bots: store.bots,
+      orchestrator: {
+        send: (input) => {
+          if (teamOrchestrator === null) throw new Error('not ready');
+          return teamOrchestrator.send(input);
+        },
+      },
+      botToBot: () => botToBot.on(),
+    });
+    const delegateTools = new DelegateTools({ delegator, handoff });
     // P12-O1: Word, PowerPoint and PDF files written into the bots' workspace from their words.
     // P12-O3: attached files' text, until the message that carries them is sent.
   const attachmentStore = new AttachmentStore();
