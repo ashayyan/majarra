@@ -448,8 +448,8 @@ rules hold on every surface: paying, sending, deleting outside the project and p
 | P12-L4 | Backend | Up to 20 Ask first and 20 Allow automatically rules [95], same limits as P12-L2 | Unit: caps and limits | P12-L2 |
 | P12-L5 | Backend | Knows an earlier yes [96]: the same action with the same target in the same job is not asked twice | Unit: changed amount or target asks again | P12-L1 |
 | P12-L6 | Frontend | Masked secret fields [98]: the person types a secret into a field that goes to the vault, never the model or the transcript | Vitest; unit: value never in logs or IPC to engine | P0-B5 |
-| P12-L7 | Backend | Saved card at checkout [101], opt-in, off by default: a tokenised card pays only after the purchase approval card for that exact amount (owner to confirm) | Unit: no charge without the card; caps apply; no card number in any schema | P11-B4, P11-F2 |
-| P12-L8 | Backend | Batch payment approval [102], opt-in, off by default: one card lists up to 500 payments for up to 24 hours; each charge must match a line exactly; stoppable and ended by the kill switch (owner to confirm) | Unit: a charge off the list asks; expiry and stop end the batch | P12-L7 |
+| P12-L7 | Backend | Saved card at checkout [101], opt-in, off by default: a tokenised card pays only after the purchase approval card for that exact amount (owner confirmed 2026-12-12) | Unit: no charge without the card; caps apply; no card number in any schema | P11-B4, P11-F2 |
+| P12-L8 | Backend | Batch payment approval [102], opt-in, off by default: one card lists up to 500 payments for up to 24 hours; each charge must match a line exactly; stoppable and ended by the kill switch (owner confirmed 2026-12-12) | Unit: a charge off the list asks; expiry and stop end the batch | P12-L7 |
 | P12-L9 | Backend | Public channel check [103]: before posting to a public channel, the bot checks for private data and asks | Unit on fixtures | P6-B4 |
 | P12-E3 | Backend | Enterprise: SSO and Okta, inference hooks, DLP rules [106] | Integration with a stub IdP | P12-T0 |
 
