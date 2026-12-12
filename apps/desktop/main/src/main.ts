@@ -588,8 +588,8 @@ if (!app.requestSingleInstanceLock()) {
       },
       // P12-B4: "Ask" starts a plain chat on the default engine, answered in the bar. The item
       // goes with the first message as outside text; the orchestrator quotes and marks it.
-      startAsk: ({ text, context }) => {
-        const thread = store.threads.create({ title: askBarTitle(text) });
+      startAsk: ({ text, context, botId }) => {
+        const thread = store.threads.create({ title: askBarTitle(text), ...(botId !== null && { botId }) });
         const started = orchestrator.send({ threadId: thread.id, text, ...(context && { context }) });
         return { threadId: thread.id, runId: started.runId };
       },

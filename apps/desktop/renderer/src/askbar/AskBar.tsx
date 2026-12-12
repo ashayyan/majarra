@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
-import { ASK_BAR_TEXT_MAX, type AskBarItem, type MajarraBridge } from '../bridge';
+import { ASK_BAR_TEXT_MAX, listBots, type AskBarItem, type BotSummary, type MajarraBridge } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
 import { useT } from '../i18n';
 import { decideApproval, readRunEvent } from '../chat/api';
@@ -56,6 +56,9 @@ export function AskBar({ bridge }: { bridge: MajarraBridge | null }) {
   // P12-B4: the run the bar started, folded from its events.
   const [answer, setAnswer] = useState<AskBarAnswer | null>(null);
   const [askFailed, setAskFailed] = useState(false);
+  // P12-B4b: who answers. null is Majarra's default engine; the pick stays while the bar hides.
+  const [bots, setBots] = useState<readonly BotSummary[]>([]);
+  const [botId, setBotId] = useState<string | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
@@ -78,6 +81,12 @@ export function AskBar({ bridge }: { bridge: MajarraBridge | null }) {
       if (!bridge) return;
       void getAskBarItem(bridge).then((read) => {
         if (alive) setItem(read);
+      });
+      void listBots(bridge).then((r) => {
+        if (!alive || !r.ok) return;
+        setBots(r.bots);
+        // A bot archived since the last pick: back to the default.
+        setBotId((id) => (id !== null && r.bots.some((b) => b.id === id) ? id : null));
       });
     };
     onFocus();
@@ -106,7 +115,7 @@ export function AskBar({ bridge }: { bridge: MajarraBridge | null }) {
     if (!bridge || value === '' || sending) return;
     setSending(true);
     setAskFailed(false);
-    const started = await askAskBar(bridge, value, item !== null);
+    const started = await askAskBar(bridge, value, item !== null, botId);
     setSending(false);
     if (started.ok) {
       setAnswer(startAnswer(started.threadId, started.runId));
@@ -177,6 +186,19 @@ export function AskBar({ bridge }: { bridge: MajarraBridge | null }) {
             <span aria-hidden="true">×</span>
           </button>
         </div>
+      )}
+      {bots.length > 0 && (
+        <label className="ask-bar-bot">
+          <span>{t('askBarBotLabel')}</span>
+          <select value={botId ?? ''} onChange={(event) => setBotId(event.target.value === '' ? null : event.target.value)}>
+            <option value="">{t('askBarBotDefault')}</option>
+            {bots.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.name}
+              </option>
+            ))}
+          </select>
+        </label>
       )}
       <textarea
         ref={box}

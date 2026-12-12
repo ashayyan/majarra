@@ -563,7 +563,7 @@ export interface MockBridge extends MajarraBridge {
   /** Texts askBar.submit took, oldest first. */
   askBarDrafts(): string[];
   /** P12-B4: chats askBar.ask started and their first message, oldest first. */
-  askBarAsks(): { threadId: string; text: string }[];
+  askBarAsks(): { threadId: string; text: string; botId?: string }[];
   onJobUpdated(listener: (payload: unknown) => void): () => void;
   /** Push one raw job.updated payload, as main would (no checks: tests send bad ones too). */
   emitJobUpdated(payload: unknown): void;
@@ -1173,7 +1173,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   const askBarHeldElsewhere = (chord: string) => (options.askBarTaken === true && chord === askBarView.accelerator) || chord.endsWith('+Q');
   const askBarListeners = new Set<(payload: unknown) => void>();
   const askBarDrafts: string[] = [];
-  const askBarAsks: { threadId: string; text: string }[] = [];
+  const askBarAsks: { threadId: string; text: string; botId?: string }[] = [];
   function emitAskBarDraft(payload: unknown) {
     for (const listener of [...askBarListeners]) listener(payload);
   }
@@ -1895,12 +1895,17 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
       case 'askBar.ask': {
         // P12-B4: like main, a new plain chat whose first message carries the item quoted under the text.
         const p = payload as Record<string, unknown>;
-        const withKey = p !== null && typeof p === 'object' && Object.hasOwn(p, 'withItem');
-        if (!hasKeys(payload, withKey ? ['text', 'withItem'] : ['text'])) return badSecret(channel);
+        const has = (key: string) => p !== null && typeof p === 'object' && Object.hasOwn(p, key);
+        const keys = ['text', ...(has('withItem') ? ['withItem'] : []), ...(has('botId') ? ['botId'] : [])];
+        if (!hasKeys(payload, keys)) return badSecret(channel);
         const text = p.text;
         if (typeof text !== 'string' || text.trim() === '' || text.length > ASK_BAR_TEXT_MAX) return badSecret(channel);
-        if (withKey && typeof p.withItem !== 'boolean') return badSecret(channel);
+        if (has('withItem') && typeof p.withItem !== 'boolean') return badSecret(channel);
+        if (has('botId') && (typeof p.botId !== 'string' || p.botId === '' || p.botId.length > 128)) return badSecret(channel);
         if (options.askBarAsk === 'off') return { ok: false, error: { code: 'NOT_IMPLEMENTED', message: 'Not implemented' } };
+        // P12-B4b: like main, a bot that is gone is NOT_FOUND and starts nothing.
+        const botId = typeof p.botId === 'string' ? p.botId : undefined;
+        if (botId !== undefined && !bots.some((b) => b.id === botId)) return { ok: false, error: { code: 'NOT_FOUND', message: 'Not found' } };
         const item = p.withItem === false ? null : askBarItem;
         askBarItem = null;
         const at = now();
@@ -1911,7 +1916,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         store(thread.id, 'user', body);
         const reply = options.reply ?? SAMPLE_REPLY;
         const runId = play(thread.id, reply === 'manual' ? [] : reply);
-        askBarAsks.push({ threadId: thread.id, text: body });
+        askBarAsks.push({ threadId: thread.id, text: body, ...(botId !== undefined && { botId }) });
         return { ok: true, data: { threadId: thread.id, runId } };
       }
       case 'askBar.open': {

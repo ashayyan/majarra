@@ -983,6 +983,8 @@
   "askBarHint": "Enter asks. Ctrl+Enter opens it as a draft in Majarra. Shift+Enter adds a line. Esc closes.",
   "askBarSendFailed": "Majarra's window didn't take it. Your text is still here, so try again.",
   "askBarAskFailed": "That didn't start. Your text is still here, so try again or press Ctrl+Enter to open it in Majarra.",
+  "askBarBotLabel": "Ask",
+  "askBarBotDefault": "Majarra",
   "askBarAnswerLabel": "Answer",
   "askBarOpenInMajarra": "Open in Majarra",
   "askBarStateThinking": "Thinking",

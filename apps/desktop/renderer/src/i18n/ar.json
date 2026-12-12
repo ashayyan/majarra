@@ -983,6 +983,8 @@
   "askBarHint": "Enter يسأل. Ctrl+Enter يفتحه مسودة في مجرة. Shift+Enter يضيف سطرًا. Esc يغلق.",
   "askBarSendFailed": "لم تستلمه نافذة مجرة. نصك ما زال هنا، فحاول مرة أخرى.",
   "askBarAskFailed": "لم يبدأ السؤال. نصك ما زال هنا، فحاول مرة أخرى أو اضغط Ctrl+Enter لفتحه في مجرة.",
+  "askBarBotLabel": "اسأل",
+  "askBarBotDefault": "مجرة",
   "askBarAnswerLabel": "الإجابة",
   "askBarOpenInMajarra": "افتح في مجرة",
   "askBarStateThinking": "يفكّر",

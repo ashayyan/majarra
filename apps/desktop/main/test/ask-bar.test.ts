@@ -508,13 +508,17 @@ describe('ask bar answers (P12-B4)', () => {
     await bar.open();
     expect(bar.ask('  Is this right?  ')).toEqual({ threadId: THREAD, runId: RUN });
     expect(asked).toEqual([
-      { text: 'Is this right?', context: { source: 'notepad.exe · notes.txt - Notepad', text: 'edit: Text editor\n\nInvoice total 1,250 SAR' } },
+      {
+        text: 'Is this right?',
+        context: { source: 'notepad.exe · notes.txt - Notepad', text: 'edit: Text editor\n\nInvoice total 1,250 SAR' },
+        botId: null,
+      },
     ]);
     // The item went with this question only; the bar stays open, now tall.
     expect(bar.item()).toBeNull();
     expect(windows[0]?.visible).toBe(true);
     expect(windows[0]?.tall).toEqual([true]);
-    expect(logs).toContainEqual({ event: 'ask-bar-ask', length: 14, item: true });
+    expect(logs).toContainEqual({ event: 'ask-bar-ask', length: 14, item: true, bot: false });
     expect(JSON.stringify(logs)).not.toContain('Invoice');
   });
 
@@ -533,6 +537,15 @@ describe('ask bar answers (P12-B4)', () => {
     bar.close();
     await bar.open();
     expect(windows[0]?.tall).toEqual([true, false, true, false, true, false]);
+  });
+
+  it('asks the bot the person picked (P12-B4b)', async () => {
+    const { bar, asked, logs } = asking();
+    await bar.open();
+    bar.ask('Check the books', false, 'bot-accountant');
+    expect(asked[0]).toMatchObject({ text: 'Check the books', context: null, botId: 'bot-accountant' });
+    expect(logs).toContainEqual({ event: 'ask-bar-ask', length: 15, item: false, bot: true });
+    expect(JSON.stringify(logs)).not.toContain('bot-accountant');
   });
 
   it('leaves the item out when the person took the chip off, or when nothing was read', async () => {

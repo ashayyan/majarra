@@ -4,7 +4,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App } from '../src/App';
 import { I18nProvider, LocaleRoot } from '../src/i18n';
-import { createMockBridge, type MockBridgeOptions } from '../src/mockBridge';
+import { createMockBridge, SAMPLE_BOTS, type MockBridgeOptions } from '../src/mockBridge';
 import { ASK_BAR_DRAFT_MAX, ASK_BAR_TEXT_MAX, type AskBarItem, type BridgeChannel, type MajarraBridge } from '../src/bridge';
 import { AskBar, chipApp, chipText } from '../src/askbar/AskBar';
 import { AskBarSection } from '../src/askbar/AskBarSection';
@@ -198,7 +198,7 @@ describe('the item the bar read (P12-F1)', () => {
 
   it('reads the item again each time the bar comes back', async () => {
     const { invoke } = renderBar();
-    await waitFor(() => expect(invoke).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(invoke.mock.calls.filter(([c]) => c === 'askBar.item')).toHaveLength(1));
     act(() => {
       window.dispatchEvent(new Event('focus'));
     });
@@ -308,6 +308,54 @@ describe('answers in the bar (P12-B4)', () => {
       'askBarAnswerLabel',
       'askBarAskFailed',
     ] as const) {
+      expect(ar[key]).toBeTruthy();
+      expect(ar[key]).not.toBe(en[key]);
+    }
+  });
+});
+
+describe('choosing who answers in the bar (P12-B4b)', () => {
+  const base = SAMPLE_BOTS[0];
+  if (!base) throw new Error('the mock has sample bots');
+  const BOTS = [
+    { ...base, id: 'bot-a', name: 'Researcher' },
+    { ...base, id: 'bot-b', name: 'Accountant' },
+  ];
+  const renderBar = (opts: MockBridgeOptions = {}) => {
+    const mock = createMockBridge({ reply: ['Done.'], stepMs: 20, bots: BOTS, ...opts });
+    const invoke = vi.fn((channel: BridgeChannel, payload: unknown) => mock.invoke(channel, payload as never));
+    const bridge: MajarraBridge = { ...mock, invoke: invoke as MajarraBridge['invoke'] };
+    render(
+      <I18nProvider locale="en">
+        <AskBar bridge={bridge} />
+      </I18nProvider>,
+    );
+    return { mock, invoke, user: userEvent.setup() };
+  };
+
+  it('asks Majarra by default, and the picked bot once chosen, keeping the pick', async () => {
+    const { mock, invoke, user } = renderBar();
+    const pick = await screen.findByRole('combobox', { name: en.askBarBotLabel });
+    expect(pick).toHaveValue('');
+    expect(within(pick).getAllByRole('option').map((o) => o.textContent)).toEqual([en.askBarBotDefault, 'Researcher', 'Accountant']);
+    const box = screen.getByRole('textbox', { name: en.askBarLabel });
+    await user.type(box, 'First{Enter}');
+    expect(invoke).toHaveBeenCalledWith('askBar.ask', { text: 'First', withItem: false });
+    await user.selectOptions(pick, 'bot-b');
+    await user.type(box, 'Second{Enter}');
+    expect(invoke).toHaveBeenCalledWith('askBar.ask', { text: 'Second', withItem: false, botId: 'bot-b' });
+    await waitFor(() => expect(mock.askBarAsks()[1]?.botId).toBe('bot-b'));
+    expect(pick).toHaveValue('bot-b');
+  });
+
+  it('shows no picker without bots', async () => {
+    renderBar({ bots: [] });
+    await screen.findByRole('textbox', { name: en.askBarLabel });
+    await waitFor(() => expect(screen.queryByRole('combobox', { name: en.askBarBotLabel })).not.toBeInTheDocument());
+  });
+
+  it('every new word has Arabic copy', () => {
+    for (const key of ['askBarBotLabel', 'askBarBotDefault'] as const) {
       expect(ar[key]).toBeTruthy();
       expect(ar[key]).not.toBe(en[key]);
     }
