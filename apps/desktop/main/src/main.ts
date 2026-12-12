@@ -30,6 +30,8 @@ import {
   fitUntrustedContext,
   BackgroundQueue,
   LearnReview,
+  WorktreeManager,
+  withWorktreeTurns,
   BotBudget,
   RoomCaps,
   RoutineForecaster,
@@ -128,6 +130,7 @@ import { inQuietHours, openNotificationSettings } from './notification-settings.
 import { createFairUseNotice } from './routine-fair-use.js';
 import { UpdateChecker, openUpdateSettings } from './updates.js';
 import { createLearnService, openLearnSettings } from './learning.js';
+import { createFolderPicker, createWorktreeService } from './worktrees.js';
 import { createBotSessions } from './bot-sessions.js';
 import { createBotFileService } from './bot-files.js';
 import { createPageRecording } from './page-recording.js';
@@ -648,6 +651,9 @@ if (!app.requestSingleInstanceLock()) {
     } catch {
       log({ event: 'workspace-dir-failed' });
     }
+    // P7-B4: a chat may work in its own git worktree, a copy of a folder the person picks, kept
+    // under the bots' workspace (so Just do it treats it like the rest of the workspace).
+    const worktrees = new WorktreeManager({ db: store.db, rootDir: path.join(workDir, 'worktrees') });
     // P2-B4: a new engine process's first message is memory facts + running summary + newest
     // turns under DEFAULT_CONTEXT_CAP_TOKENS; summaries are background jobs (ADR 0002).
     const memory = new MemoryStore(store.db);
@@ -717,7 +723,8 @@ if (!app.requestSingleInstanceLock()) {
       // D26: each turn runs on its bot's engine. Claude is the default; Codex, Copilot and OpenCode
       // (ACP) are built on the first turn that needs them, from the CLI the person installed and
       // signed in to themselves (never downloaded or signed in here, AC5).
-      engine: __MAJARRA_E2E__
+      // P7-B4: a chat with its own worktree has it snapshotted before each turn, for the turn's diff.
+      engine: withWorktreeTurns(__MAJARRA_E2E__
         ? createE2eEngine(process.env, log)
         : new EngineRouter({
             defaultEngine: 'claude',
@@ -727,7 +734,8 @@ if (!app.requestSingleInstanceLock()) {
                 // Each thread gets its own key to the bridge, so a PC tool knows which bot calls it.
                 // Without the bridge Claude still runs, just with no MCP servers at all.
                 mcpConfig: openBridge ? (threadId) => openBridge.mcpConfigFor(threadId) : '{"mcpServers":{}}',
-                cwd: workDir,
+                // P7-B4: a chat with its own worktree runs there; every other chat in the workspace.
+                cwd: (threadId) => worktrees.cwdFor(threadId) ?? workDir,
                 ...(otlp !== null && { telemetry: otlp }),
                 // P3-B12: the plan window Claude Code reports with each turn; never a message or account.
                 onPlanReading: (reading) => {
@@ -768,13 +776,15 @@ if (!app.requestSingleInstanceLock()) {
             },
             // P3-B7: a bot's backup took a turn over; engine ids and the error code only.
             onFallback: ({ from, to, code }) => log({ event: 'engine-fallback', engine: from, to, code }),
-          }),
+          }), worktrees),
       onEvent: createRunEventSender(windows, {
         onDrop: (issues) => log({ event: 'run-event-dropped', issues }),
       }),
       background,
       context,
-      onRunEnded: ({ runId }) => {
+      onRunEnded: ({ threadId, runId }) => {
+        // P7-B4: what this turn changed in the chat's worktree, if it has one.
+        void worktrees.turnEnded(threadId, runId);
         usageChanged(runId);
         askBarRef?.runEnded(runId);
         slackRef?.runEnded(runId);
@@ -1271,6 +1281,18 @@ if (!app.requestSingleInstanceLock()) {
           background: backgroundMode,
           updates,
           learn,
+          // P7-B4: the folder is picked in main's own dialog; nothing is ever pushed.
+          worktrees: createWorktreeService({
+            manager: worktrees,
+            pickFolder: createFolderPicker({
+              showOpenDialog: (options) => {
+                const win = getMainWindow();
+                return win && !win.isDestroyed() ? dialog.showOpenDialog(win, options) : dialog.showOpenDialog(options);
+              },
+              locale: () => uiLocale(locale),
+            }),
+            log: (entry) => log({ ...entry }),
+          }),
           voice,
           botSessions: createBotSessions(session.fromPartition(BOT_PARTITION)),
           pipelines,

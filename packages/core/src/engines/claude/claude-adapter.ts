@@ -52,7 +52,11 @@ export interface ClaudeAdapterOptions {
    * our own ledger (P2-B5, P2-B7), not by this flag.
    */
   readonly maxBudgetUsd?: number;
-  readonly cwd?: string;
+  /**
+   * The CLI's working folder. A function gives each thread its own (P7-B4: a chat's git worktree);
+   * undefined from it means the process's own. A thread whose folder changed gets a new process.
+   */
+  readonly cwd?: string | ((threadId: string) => string | undefined);
   /** Extra environment for the child, on top of process.env. */
   readonly env?: Readonly<Record<string, string>>;
   /** Default: the system clock. */
@@ -298,7 +302,8 @@ export class ClaudeAdapter implements EngineAdapter {
     if (isShellShim(this.#options.command)) return false;
     const { threadId } = request;
     const argv = this.#argv(request.threadId, request.instructions, request.model, request.askEveryTool === true);
-    const fingerprint = JSON.stringify(argv);
+    const cwd = this.#cwdOf(threadId);
+    const fingerprint = JSON.stringify([argv, cwd ?? null]);
     let session = this.#sessions.get(threadId);
     if (session && !session.closed) {
       // A running turn is never disturbed; a different config waits for that turn's end.
@@ -316,7 +321,7 @@ export class ClaudeAdapter implements EngineAdapter {
       this.#armIdle(session);
     } else {
       if (!this.#makeRoom()) return false;
-      session = this.#spawn(threadId, argv, fingerprint);
+      session = this.#spawn(threadId, argv, fingerprint, cwd);
       this.#armIdle(session);
     }
     let timer: NodeJS.Timeout | undefined;
@@ -354,8 +359,14 @@ export class ClaudeAdapter implements EngineAdapter {
     });
   }
 
-  #spawn(threadId: string, argv: readonly string[], fingerprint: string): Session {
-    const { command, commandPrefixArgs = [], cwd, telemetry } = this.#options;
+  /** The thread's working folder: the option's own, or what its function names for the thread. */
+  #cwdOf(threadId: string): string | undefined {
+    const given = this.#options.cwd;
+    return typeof given === 'function' ? given(threadId) : given;
+  }
+
+  #spawn(threadId: string, argv: readonly string[], fingerprint: string, cwd: string | undefined): Session {
+    const { command, commandPrefixArgs = [], telemetry } = this.#options;
     const lease = telemetry?.lease() ?? null;
     let child: ChildProcessWithoutNullStreams;
     try {
@@ -536,7 +547,8 @@ export class ClaudeAdapter implements EngineAdapter {
     }
 
     const argv = this.#argv(request.threadId, request.instructions, request.model, request.askEveryTool === true);
-    const fingerprint = JSON.stringify(argv);
+    const cwd = this.#cwdOf(threadId);
+    const fingerprint = JSON.stringify([argv, cwd ?? null]);
     if (existing && (existing.closed || existing.fingerprint !== fingerprint)) {
       this.#close(existing);
       existing = undefined;
@@ -546,7 +558,7 @@ export class ClaudeAdapter implements EngineAdapter {
       session = existing;
     } else {
       this.#makeRoom();
-      session = this.#spawn(threadId, argv, fingerprint);
+      session = this.#spawn(threadId, argv, fingerprint, cwd);
       request.onTiming?.('spawn');
     }
     // A process that has seen nothing of this thread yet (new, or prewarmed) is rebuilt from our

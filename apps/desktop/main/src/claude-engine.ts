@@ -23,7 +23,8 @@ export interface ClaudeEngineOptions {
   readonly resolve: () => ClaudeCommand | null;
   /** `--mcp-config` JSON (the localhost bridge), or each thread's own (P11-B10). */
   readonly mcpConfig: string | ((threadId: string) => string);
-  readonly cwd?: string;
+  /** The CLI's working folder, or each thread's own (P7-B4: a chat's git worktree). */
+  readonly cwd?: string | ((threadId: string) => string | undefined);
   readonly detect?: () => Promise<EngineDetectResult>;
   /** Loopback OTLP receiver (P0-B6): each CLI process reports its cost and tokens there. */
   readonly telemetry?: TelemetrySink;

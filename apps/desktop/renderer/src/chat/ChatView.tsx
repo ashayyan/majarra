@@ -76,6 +76,7 @@ import { RoomSky, SpeakerTag, type Speaker } from '../rooms/RoomSky';
 import { useMentions } from '../rooms/useMentions';
 import { useJob } from '../jobs/useJob';
 import { JobPanel, JobStartButton } from '../jobs/JobPanel';
+import { CodeButton, CodePanel, useWorktree } from '../code/CodePanel';
 import { AttachedFiles } from './AttachedFiles';
 import { useEngineUsage } from '../usage/RunCostLine';
 import { MicButton } from '../voice/MicButton';
@@ -248,6 +249,11 @@ interface ChatViewProps {
    * under `homeTitle`. The composer stays below it: the first prompt starts a plain chat.
    */
   home?: { title: string; body: ReactNode } | undefined;
+  /**
+   * P7-F1: the palette's "Work in a git copy" for this chat; each new value opens the code panel
+   * (to pick a folder, or to show the copy it has). 0: never asked.
+   */
+  codeRequest?: number | undefined;
 }
 
 /**
@@ -268,6 +274,7 @@ export function ChatView({
   speakers,
   initialDraft,
   home,
+  codeRequest = 0,
 }: ChatViewProps) {
   const t = useT();
   const locale = useLocale();
@@ -458,6 +465,15 @@ export function ChatView({
   }, [finished]);
 
   const running = state.run !== null;
+  // P7-F1: the chat's own git copy, read again when a reply ends; its panel opens from the header
+  // button (only once the chat has a copy) or from the palette.
+  const code = useWorktree(bridge, room ? null : state.threadId, running);
+  const [codeOpen, setCodeOpen] = useState(false);
+  const [codeAsked, setCodeAsked] = useState(codeRequest);
+  if (codeRequest !== codeAsked) {
+    setCodeAsked(codeRequest);
+    setCodeOpen(true);
+  }
   const capNote = useCapRoomName(bridge, state.budget?.cap);
 
   // P7-B1: the thread's waiting messages, once it is open (rooms answer by their own order: no queue).
@@ -1046,6 +1062,7 @@ export function ChatView({
           )}
         </h2>
         {state.threadId && <JobStartButton state={job} open={jobForm} onOpen={() => setJobForm((o) => !o)} />}
+        {state.threadId && !room && code.worktree && <CodeButton open={codeOpen} onToggle={() => setCodeOpen((o) => !o)} />}
         {threadId && onNewChat && (
           <button type="button" className="btn btn-ghost" onClick={onNewChat}>
             {t('chatNew')}
@@ -1075,6 +1092,15 @@ export function ChatView({
       </header>
 
       <JobPanel state={job} formOpen={jobForm} onFormClose={closeJobForm} draft={draft} />
+      {codeOpen && state.threadId && !room && (
+        <CodePanel
+          bridge={bridge}
+          threadId={state.threadId}
+          worktree={code.worktree}
+          onWorktree={code.setWorktree}
+          onClose={() => setCodeOpen(false)}
+        />
+      )}
       <BrowserPanel bridge={bridge} />
 
       {state.load === 'error' && (

@@ -1,0 +1,259 @@
+/* P7-F1: a chat's git copy and its diff, between the chat's header and its log. A raised card like
+   the job panel. The diff itself is left to right inside the RTL shell (code reads that way), in a
+   monospace face; added lines on an oasis tint, removed on an ember tint, each also marked + or −
+   and said in words to screen readers. Logical sides only; nothing is wider than the chat, so it
+   holds at 360 px: a long line scrolls inside its own file box, never the window. */
+
+.code {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  min-inline-size: 0;
+  padding-block: var(--s-3);
+  padding-inline: var(--s-4);
+  background: var(--raised);
+  border: 2px solid var(--line);
+}
+
+.code-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2) var(--s-3);
+}
+
+.code-title {
+  margin: 0;
+  font: 600 16px/1.4 var(--f-display);
+  color: var(--canopus);
+}
+
+.code-intro,
+.code-state,
+.code-warn,
+.code-quiet,
+.code-note {
+  margin: 0;
+  color: var(--sand);
+  overflow-wrap: anywhere;
+}
+
+.code-warn {
+  color: var(--gold);
+  font-weight: 600;
+}
+
+.code-note:empty {
+  display: none;
+}
+
+.code-note[data-tone='ok'] {
+  color: var(--oasis);
+}
+
+.code-note[data-tone='problem'] {
+  color: var(--ember);
+}
+
+.code-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2) var(--s-5);
+  margin: 0;
+}
+
+.code-facts div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  min-inline-size: 0;
+}
+
+.code-facts dt {
+  color: var(--muted);
+}
+
+.code-facts dd {
+  margin: 0;
+  color: var(--canopus);
+  overflow-wrap: anywhere;
+}
+
+.code-controls,
+.code-actions,
+.code-commit-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+}
+
+.code-pick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.code-select,
+.code-input {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  padding-block: var(--s-1);
+  padding-inline: var(--s-2);
+  font: 400 15px/1.6 var(--f-body);
+  color: var(--canopus);
+  background: var(--night);
+  /* Input borders are muted, 3:1 or more (BRAND.md §3). */
+  border: 2px solid var(--muted);
+  border-radius: 0;
+}
+
+.code-input {
+  flex: 1 1 12rem;
+}
+
+.code-select:focus-visible,
+.code-input:focus-visible {
+  outline: var(--focus-width) solid var(--gold);
+  outline-offset: 2px;
+}
+
+.code-layout {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1);
+}
+
+.code-layout [aria-pressed='true'] {
+  color: var(--on-gold);
+  background: var(--gold);
+}
+
+.code-commit {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+}
+
+.code-commit-label {
+  color: var(--sand);
+}
+
+.code-danger {
+  color: var(--ember);
+  border-color: var(--ember);
+}
+
+/* ---------- The diff ---------- */
+
+.diff {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  min-inline-size: 0;
+  max-block-size: 60vh;
+  overflow-y: auto;
+}
+
+.diff-file {
+  min-inline-size: 0;
+  background: var(--night);
+  border: 2px solid var(--line);
+}
+
+.diff-file-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1) var(--s-3);
+  padding-block: var(--s-1);
+  padding-inline: var(--s-2);
+  cursor: pointer;
+  color: var(--canopus);
+}
+
+.diff-file-head:focus-visible {
+  outline: var(--focus-width) solid var(--gold);
+  outline-offset: -4px;
+}
+
+.diff-path {
+  font-family: ui-monospace, monospace;
+  overflow-wrap: anywhere;
+}
+
+.diff-status {
+  color: var(--muted);
+}
+
+.diff-file[data-status='added'] .diff-status {
+  color: var(--oasis);
+}
+
+.diff-file[data-status='deleted'] .diff-status {
+  color: var(--ember);
+}
+
+.diff-scroll {
+  overflow-x: auto;
+}
+
+.diff-table {
+  border-collapse: collapse;
+  inline-size: 100%;
+  font: 400 13px/1.5 ui-monospace, monospace;
+  color: var(--canopus);
+}
+
+.diff-table td {
+  padding-block: 0;
+  padding-inline: var(--s-1);
+  vertical-align: top;
+}
+
+.diff-hunk td {
+  padding-block: var(--s-1);
+  color: var(--sky);
+  background: var(--surface);
+}
+
+.diff-no {
+  color: var(--muted);
+  text-align: end;
+  user-select: none;
+}
+
+.diff-mark {
+  user-select: none;
+}
+
+.diff-text {
+  white-space: pre;
+}
+
+[data-kind='add'] .diff-text,
+.diff-text[data-kind='add'],
+.diff-mark[data-kind='add'] {
+  background: color-mix(in srgb, var(--oasis) 22%, transparent);
+}
+
+[data-kind='del'] .diff-text,
+.diff-text[data-kind='del'],
+.diff-mark[data-kind='del'] {
+  background: color-mix(in srgb, var(--ember) 22%, transparent);
+}
+
+.diff-mark[data-kind='add'] {
+  color: var(--oasis);
+}
+
+.diff-mark[data-kind='del'] {
+  color: var(--ember);
+}
+
+.diff-no[data-kind='empty'] {
+  background: var(--surface);
+}

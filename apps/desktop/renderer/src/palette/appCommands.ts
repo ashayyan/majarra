@@ -34,6 +34,8 @@ export interface AppCommandInput {
   openPipeline?: () => void;
   /** P12-O3b: review the documents the bots delivered. Left out without the app bridge. */
   openDocuments?: () => void;
+  /** P7-F1: open the open chat's git copy panel. Only for a saved chat outside a room. */
+  openCode?: () => void;
   /** P12-J3/J4: read and forget the meetings the bots recorded. Left out without the app bridge. */
   openMeetings?: () => void;
   /** P5-F2: open the first-run welcome again, at step 1. Left out without the app bridge. */
@@ -167,6 +169,17 @@ export function appCommands(input: AppCommandInput): PaletteCommand[] {
       label: translate(locale, 'cmdDocuments'),
       alt: [translate(other, 'cmdDocuments'), translate(locale, 'cmdDocumentsAlt'), translate(other, 'cmdDocumentsAlt')],
       run: input.openDocuments,
+    });
+  }
+  if (input.openCode) {
+    // Found as "Work in a git copy" / «العمل في نسخة git», and by worktree, diff, branch or code.
+    commands.push({
+      id: 'git-copy',
+      group: 'actions',
+      icon: 'composer',
+      label: translate(locale, 'cmdCode'),
+      alt: [translate(other, 'cmdCode'), translate(locale, 'cmdCodeAlt'), translate(other, 'cmdCodeAlt')],
+      run: input.openCode,
     });
   }
   if (input.openMeetings) {

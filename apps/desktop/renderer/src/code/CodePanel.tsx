@@ -1,0 +1,445 @@
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import type { MajarraBridge } from '../bridge';
+import { fillTemplate } from '../galaxy/model';
+import { useLocale, useT, type MessageKey } from '../i18n';
+import type { Locale } from '../i18n/locales';
+import {
+  applyWorktree,
+  commitWorktree,
+  createWorktree,
+  discardWorktree,
+  getDiff,
+  getWorktree,
+  splitRows,
+  type ApplyProblem,
+  type CommitProblem,
+  type CreateProblem,
+  type DiffFile,
+  type DiffLine,
+  type Worktree,
+  type WorktreeDiff,
+} from './api';
+
+/**
+ * P7-F1 (ROADMAP R2, the T3 Code idea): a chat's own git copy and what changed in it. The diff is
+ * always left to right, inside the RTL shell, as code reads; the panel's own words follow the
+ * app's language. Commit stays on the chat's branch. Bringing the work into the person's branch
+ * and deleting the copy each take a second press that says what will happen. Nothing is pushed.
+ */
+
+const CREATE_WORDS: Readonly<Record<CreateProblem, MessageKey | null>> = {
+  cancelled: null,
+  exists: 'codeErrExists',
+  not_a_repo: 'codeErrNotRepo',
+  no_commits: 'codeErrNoCommits',
+  git_missing: 'codeErrGitMissing',
+  room: 'codeErrRoom',
+  failed: 'codeErrFailed',
+};
+const COMMIT_WORDS: Readonly<Record<CommitProblem, MessageKey>> = {
+  none: 'codeErrNone',
+  nothing: 'codeErrNothing',
+  no_identity: 'codeErrNoIdentity',
+  failed: 'codeErrFailed',
+};
+const APPLY_WORDS: Readonly<Record<ApplyProblem, MessageKey>> = {
+  none: 'codeErrNone',
+  uncommitted: 'codeErrUncommitted',
+  nothing: 'codeErrNothingToApply',
+  target_dirty: 'codeErrTargetDirty',
+  detached: 'codeErrDetached',
+  conflict: 'codeErrConflict',
+  failed: 'codeErrFailed',
+};
+const STATUS_WORDS: Readonly<Record<DiffFile['status'], MessageKey>> = {
+  added: 'codeStatusAdded',
+  deleted: 'codeStatusDeleted',
+  modified: 'codeStatusModified',
+  renamed: 'codeStatusRenamed',
+};
+
+const TIME: Record<Locale, Intl.DateTimeFormat> = {
+  ar: new Intl.DateTimeFormat('ar-u-nu-latn', { timeStyle: 'short' }),
+  en: new Intl.DateTimeFormat('en-GB', { timeStyle: 'short' }),
+};
+
+/** The chat's copy, read when the chat opens and again when a reply ends (its turn may be listed). */
+export function useWorktree(bridge: MajarraBridge | null, threadId: string | null, running: boolean) {
+  // Kept with the chat it belongs to, so another chat never shows it.
+  const [held, setHeld] = useState<{ threadId: string; worktree: Worktree | null } | null>(null);
+  useEffect(() => {
+    if (running || !bridge || !threadId) return;
+    let live = true;
+    void getWorktree(bridge, threadId).then((r) => {
+      if (live && r.ok) setHeld({ threadId, worktree: r.data });
+    });
+    return () => {
+      live = false;
+    };
+  }, [bridge, threadId, running]);
+  const setWorktree = useCallback((worktree: Worktree | null) => {
+    if (threadId) setHeld({ threadId, worktree });
+  }, [threadId]);
+  return { worktree: held !== null && held.threadId === threadId ? held.worktree : null, setWorktree };
+}
+
+/** The header button: only for a chat that has its copy. */
+export function CodeButton({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+  const t = useT();
+  return (
+    <button type="button" className="btn btn-ghost" aria-expanded={open} onClick={onToggle}>
+      {t('codeOpen')}
+    </button>
+  );
+}
+
+interface CodePanelProps {
+  bridge: MajarraBridge;
+  threadId: string;
+  worktree: Worktree | null;
+  onWorktree: (worktree: Worktree | null) => void;
+  onClose: () => void;
+}
+
+type Confirming = 'apply' | 'discard' | null;
+
+export function CodePanel({ bridge, threadId, worktree, onWorktree, onClose }: CodePanelProps) {
+  const t = useT();
+  const id = useId();
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<{ text: string; tone: 'ok' | 'problem' } | null>(null);
+  const [confirming, setConfirming] = useState<Confirming>(null);
+  const rootRef = useRef<HTMLElement>(null);
+
+  // The second press's button takes the focus as it appears.
+  useEffect(() => {
+    if (confirming !== null) rootRef.current?.querySelector<HTMLElement>('[data-confirm]')?.focus();
+  }, [confirming]);
+
+  const tell = (key: MessageKey, tone: 'ok' | 'problem', values: Record<string, string> = {}) =>
+    setNote({ text: fillTemplate(t(key), values), tone });
+
+  const act = async (work: () => Promise<void>) => {
+    if (busy) return;
+    setBusy(true);
+    setNote(null);
+    try {
+      await work();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const start = () =>
+    act(async () => {
+      const r = await createWorktree(bridge, threadId);
+      if (!r.ok) return tell('codeErrFailed', 'problem');
+      if (r.data.worktree) onWorktree(r.data.worktree);
+      const key = r.data.problem === null ? null : CREATE_WORDS[r.data.problem];
+      if (key) tell(key, 'problem');
+    });
+
+  return (
+    <section ref={rootRef} className="code" aria-labelledby={`${id}-h`}>
+      <div className="code-head">
+        <h3 id={`${id}-h`} className="code-title">
+          {t('codeHeading')}
+        </h3>
+        <button type="button" className="btn btn-ghost btn-small" onClick={onClose}>
+          {t('codeClose')}
+        </button>
+      </div>
+      {worktree === null ? (
+        <>
+          <p className="code-intro">{t('codeStartIntro')}</p>
+          <div className="code-actions">
+            <button type="button" className="btn btn-primary" aria-disabled={busy} onClick={() => void start()}>
+              {t('codeStartPick')}
+            </button>
+          </div>
+        </>
+      ) : (
+        <WorktreeBody
+          bridge={bridge}
+          threadId={threadId}
+          worktree={worktree}
+          busy={busy}
+          confirming={confirming}
+          setConfirming={setConfirming}
+          act={act}
+          tell={tell}
+          onWorktree={onWorktree}
+        />
+      )}
+      <p className="code-note" role="status" data-tone={note?.tone}>
+        {note?.text ?? ''}
+      </p>
+    </section>
+  );
+}
+
+interface BodyProps {
+  bridge: MajarraBridge;
+  threadId: string;
+  worktree: Worktree;
+  busy: boolean;
+  confirming: Confirming;
+  setConfirming: (c: Confirming) => void;
+  act: (work: () => Promise<void>) => Promise<void>;
+  tell: (key: MessageKey, tone: 'ok' | 'problem', values?: Record<string, string>) => void;
+  onWorktree: (worktree: Worktree | null) => void;
+}
+
+function WorktreeBody({ bridge, threadId, worktree, busy, confirming, setConfirming, act, tell, onWorktree }: BodyProps) {
+  const t = useT();
+  const locale = useLocale();
+  const id = useId();
+  const [runId, setRunId] = useState<string | null>(null);
+  const [layout, setLayout] = useState<'unified' | 'split'>('unified');
+  const [read, setRead] = useState<{ key: string; diff: WorktreeDiff | 'error' } | null>(null);
+  const [message, setMessage] = useState('');
+  const target = worktree.targetBranch ?? worktree.baseBranch ?? '';
+  // A new reply (a turn listed) or a commit reads the diff again.
+  const version = `${worktree.turns[0]?.runId ?? ''}:${worktree.commits}:${worktree.uncommitted}`;
+
+  const key = `${threadId}|${runId ?? ''}|${version}`;
+  const diff = read !== null && read.key === key ? read.diff : 'loading';
+  useEffect(() => {
+    let live = true;
+    void getDiff(bridge, threadId, runId).then((r) => {
+      if (live) setRead({ key, diff: r.ok ? r.data : 'error' });
+    });
+    return () => {
+      live = false;
+    };
+  }, [bridge, threadId, runId, key]);
+
+  const commit = (e: FormEvent) => {
+    e.preventDefault();
+    const text = message.trim();
+    if (text === '') return;
+    void act(async () => {
+      const r = await commitWorktree(bridge, threadId, text);
+      if (!r.ok) return tell('codeErrFailed', 'problem');
+      if (r.data.worktree) onWorktree(r.data.worktree);
+      if (r.data.problem !== null) return tell(COMMIT_WORDS[r.data.problem], 'problem');
+      setMessage('');
+      tell('codeCommitted', 'ok', { branch: worktree.branch });
+    });
+  };
+
+  const apply = () =>
+    act(async () => {
+      setConfirming(null);
+      const r = await applyWorktree(bridge, threadId);
+      if (!r.ok) return tell('codeErrFailed', 'problem');
+      if (r.data.worktree) onWorktree(r.data.worktree);
+      if (r.data.problem !== null) return tell(APPLY_WORDS[r.data.problem], 'problem');
+      tell('codeApplied', 'ok', { branch: target });
+    });
+
+  const discard = () =>
+    act(async () => {
+      setConfirming(null);
+      const r = await discardWorktree(bridge, threadId);
+      if (!r.ok || !r.data.removed) return tell('codeErrFailed', 'problem');
+      onWorktree(null);
+      tell('codeDiscarded', 'ok');
+    });
+
+  return (
+    <>
+      <dl className="code-facts">
+        <div>
+          <dt>{t('codeRepoLabel')}</dt>
+          <dd>
+            <bdi dir="auto">{worktree.repoName}</bdi>
+          </dd>
+        </div>
+        <div>
+          <dt>{t('codeBranchLabel')}</dt>
+          <dd>
+            <bdi dir="ltr">{worktree.branch}</bdi>
+          </dd>
+        </div>
+      </dl>
+      <p className="code-state">
+        {fillTemplate(t('codeUncommitted'), { count: String(worktree.uncommitted) })}
+        {' · '}
+        {fillTemplate(t('codeCommits'), { count: String(worktree.commits) })}
+      </p>
+
+      <div className="code-controls">
+        <label className="code-pick">
+          <span>{t('codeShow')}</span>
+          <select className="code-select" value={runId ?? ''} onChange={(e) => setRunId(e.target.value === '' ? null : e.target.value)}>
+            <option value="">{t('codeAllChanges')}</option>
+            {worktree.turns.map((turn) => (
+              <option key={turn.runId} value={turn.runId}>
+                {fillTemplate(t('codeTurn'), { time: TIME[locale].format(new Date(turn.createdAt)), count: String(turn.files) })}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="code-layout" role="group" aria-label={t('codeViewLabel')}>
+          {(['unified', 'split'] as const).map((l) => (
+            <button key={l} type="button" className="btn btn-ghost btn-small" aria-pressed={layout === l} onClick={() => setLayout(l)}>
+              {t(l === 'unified' ? 'codeUnified' : 'codeSplit')}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <DiffBody diff={diff} layout={layout} />
+
+      <form className="code-commit" onSubmit={commit}>
+        <label htmlFor={`${id}-msg`} className="code-commit-label">
+          {t('codeCommitLabel')}
+        </label>
+        <div className="code-commit-row">
+          <input
+            id={`${id}-msg`}
+            className="code-input"
+            type="text"
+            dir="auto"
+            maxLength={2000}
+            value={message}
+            onChange={(e) => setMessage(e.target.value)}
+          />
+          <button type="submit" className="btn btn-ghost" aria-disabled={busy || message.trim() === ''}>
+            {t('codeCommit')}
+          </button>
+        </div>
+      </form>
+
+      {confirming === 'apply' && <p className="code-warn">{fillTemplate(t('codeApplyWarn'), { branch: target })}</p>}
+      {confirming === 'discard' && <p className="code-warn">{t('codeDiscardWarn')}</p>}
+      <div className="code-actions">
+        {confirming === 'apply' ? (
+          <>
+            <button type="button" className="btn btn-primary" data-confirm aria-disabled={busy} onClick={() => void apply()}>
+              {fillTemplate(t('codeApplyConfirm'), { branch: target })}
+            </button>
+            <button type="button" className="btn btn-ghost" onClick={() => setConfirming(null)}>
+              {t('codeCancel')}
+            </button>
+          </>
+        ) : confirming === 'discard' ? (
+          <>
+            <button type="button" className="btn btn-ghost code-danger" data-confirm aria-disabled={busy} onClick={() => void discard()}>
+              {t('codeDiscardConfirm')}
+            </button>
+            <button type="button" className="btn btn-ghost" onClick={() => setConfirming(null)}>
+              {t('codeCancel')}
+            </button>
+          </>
+        ) : (
+          <>
+            {target !== '' && (
+              <button type="button" className="btn btn-ghost" aria-disabled={busy} onClick={() => !busy && setConfirming('apply')}>
+                {fillTemplate(t('codeApply'), { branch: target })}
+              </button>
+            )}
+            <button type="button" className="btn btn-ghost" aria-disabled={busy} onClick={() => !busy && setConfirming('discard')}>
+              {t('codeDiscard')}
+            </button>
+          </>
+        )}
+      </div>
+    </>
+  );
+}
+
+function DiffBody({ diff, layout }: { diff: WorktreeDiff | 'loading' | 'error'; layout: 'unified' | 'split' }) {
+  const t = useT();
+  if (diff === 'loading') return <p className="code-quiet">{t('codeLoading')}</p>;
+  if (diff === 'error' || diff.problem === 'failed') return <p className="code-quiet">{t('codeDiffFailed')}</p>;
+  if (diff.problem === 'gone') return <p className="code-quiet">{t('codeDiffGone')}</p>;
+  if (diff.files.length === 0) return <p className="code-quiet">{t('codeNoChanges')}</p>;
+  return (
+    <div className="diff" dir="ltr" data-layout={layout}>
+      {diff.files.map((file) => (
+        <FileDiff key={`${file.oldPath ?? ''}>${file.path}`} file={file} layout={layout} />
+      ))}
+      {diff.truncated && (
+        <p className="code-quiet" dir="auto">
+          {t('codeTruncated')}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function FileDiff({ file, layout }: { file: DiffFile; layout: 'unified' | 'split' }) {
+  const t = useT();
+  const status = fillTemplate(t(STATUS_WORDS[file.status]), { old: file.oldPath ?? '' });
+  return (
+    <details className="diff-file" open data-status={file.status}>
+      <summary className="diff-file-head">
+        <span className="diff-path">{file.path}</span>
+        <span className="diff-status" dir="auto">
+          {status}
+        </span>
+      </summary>
+      {file.binary ? (
+        <p className="code-quiet" dir="auto">
+          {t('codeBinary')}
+        </p>
+      ) : (
+        <div className="diff-scroll">
+          <table className="diff-table">
+            <tbody>
+              {file.hunks.map((hunk, h) => [
+                <tr key={`h${h}`} className="diff-hunk">
+                  <td colSpan={layout === 'split' ? 6 : 4}>{hunk.header}</td>
+                </tr>,
+                ...(layout === 'split'
+                  ? splitRows(hunk.lines).map((row, i) => (
+                      <tr key={`${h}-${i}`}>
+                        <Cells line={row.left} side="old" />
+                        <Cells line={row.right} side="new" />
+                      </tr>
+                    ))
+                  : hunk.lines.map((line, i) => (
+                      <tr key={`${h}-${i}`} data-kind={line.kind}>
+                        <td className="diff-no">{line.oldNo ?? ''}</td>
+                        <td className="diff-no">{line.newNo ?? ''}</td>
+                        <Mark kind={line.kind} />
+                        <td className="diff-text">{line.text}</td>
+                      </tr>
+                    ))),
+              ])}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </details>
+  );
+}
+
+function Mark({ kind }: { kind: DiffLine['kind'] }) {
+  const t = useT();
+  return (
+    <td className="diff-mark" data-kind={kind} aria-hidden={kind === 'context' ? true : undefined}>
+      {kind === 'add' ? '+' : kind === 'del' ? '-' : ' '}
+      {kind !== 'context' && <span className="sr-only">{t(kind === 'add' ? 'codeLineAdded' : 'codeLineRemoved')}</span>}
+    </td>
+  );
+}
+
+/** One side of a split row: a context line shows on both, a change on its own side only. */
+function Cells({ line, side }: { line: DiffLine | null; side: 'old' | 'new' }) {
+  if (!line) return <td className="diff-no" colSpan={3} data-kind="empty" />;
+  const kind = line.kind;
+  return (
+    <>
+      <td className="diff-no" data-kind={kind}>
+        {(side === 'old' ? line.oldNo : line.newNo) ?? ''}
+      </td>
+      <Mark kind={kind} />
+      <td className="diff-text" data-kind={kind}>
+        {line.text}
+      </td>
+    </>
+  );
+}
