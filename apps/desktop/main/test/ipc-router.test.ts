@@ -197,6 +197,13 @@ function makeHandlers(): IpcHandlers {
       throw new SlackRuleError('SLACK_TOKEN_SHAPE');
     }),
     'slack.forget': vi.fn(async () => SLACK),
+    'meetings.series': vi.fn(async () => ({ series: [] })),
+    'meetings.get': vi.fn(async () => ({ series: 'Board', decisions: [], openActions: [], meetings: [] })),
+    'meetings.summary': vi.fn(async () => {
+      throw new NotFoundError();
+    }),
+    'meetings.forget': vi.fn(async () => ({ forgotten: true as const })),
+    'meetings.forgetSeries': vi.fn(async () => ({ forgotten: 0 })),
     'browser.get': vi.fn(async () => BROWSER),
     'browser.takeControl': vi.fn(async () => ({ ...BROWSER, control: 'person' as const, step: 'You took control' })),
     'browser.handBack': vi.fn(async () => BROWSER),

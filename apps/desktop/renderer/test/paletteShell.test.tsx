@@ -168,6 +168,7 @@ describe('UX-5 palette commands in the shell', () => {
       'Open settings',
       'New pipeline',
       'Review documents',
+      'Meetings',
       'New bot',
       'New room',
       'New routine',
