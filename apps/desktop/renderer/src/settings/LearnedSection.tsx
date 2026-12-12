@@ -228,9 +228,16 @@ function LearnedCard({
         <LearnedEditor text={proposal.text} busy={busy} onSave={(text) => onKeep(text === proposal.text ? undefined : text)} onCancel={onCancel} />
       ) : (
         <>
+          {proposal.action === 'archive' && <p className="learned-change">{t('learnArchive')}</p>}
           <p id={textId} className="fact-text" dir="auto">
             {proposal.text}
           </p>
+          {proposal.action === 'replace' && proposal.before !== null && (
+            <p className="learned-change">
+              <bdi>{fillTemplate(t('learnReplace'), { before: proposal.before })}</bdi>
+            </p>
+          )}
+          {proposal.outside && <p className="learned-outside">{t('learnOutside')}</p>}
           {proposal.kind === 'skill' && proposal.skillSteps !== null && (
             <details className="learned-steps">
               <summary>{t('learnShowSteps')}</summary>
@@ -241,9 +248,11 @@ function LearnedCard({
             <button type="button" className="btn btn-primary btn-small" disabled={busy} aria-describedby={textId} onClick={() => onKeep()}>
               {t('learnKeep')}
             </button>
-            <button ref={editButton} type="button" className="btn btn-ghost btn-small" disabled={busy} aria-describedby={textId} onClick={onEdit}>
-              {t('learnEdit')}
-            </button>
+            {proposal.action !== 'archive' && (
+              <button ref={editButton} type="button" className="btn btn-ghost btn-small" disabled={busy} aria-describedby={textId} onClick={onEdit}>
+                {t('learnEdit')}
+              </button>
+            )}
             <button type="button" className="btn btn-ghost btn-small" disabled={busy} aria-describedby={textId} onClick={onDiscard}>
               {t('learnDiscard')}
             </button>

@@ -413,6 +413,19 @@
   color: var(--sand);
 }
 
+/* P8-B1: what a memory suggestion changes, and outside content. */
+.learned-change {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.learned-outside {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ember);
+}
+
 .learned-steps pre {
   margin: var(--s-2) 0 0;
   white-space: pre-wrap;

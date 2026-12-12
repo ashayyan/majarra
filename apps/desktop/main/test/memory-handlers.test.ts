@@ -74,19 +74,23 @@ describe('memory.* handlers (P2-B3)', () => {
       runId: null,
       createdAt: at,
       supersededBy: null,
+      pinned: false,
+      outside: false,
     };
     const fake = {
       list: vi.fn(() => [{ ...good, searchText: 'leak' } as MemoryFact, { ...good, id: 'not-a-uuid' }]),
       add: vi.fn(),
       supersede: vi.fn(),
       forget: vi.fn(),
+      pinnedUsage: vi.fn(() => ({ used: 0, max: 1500 })),
+      setPinned: vi.fn(),
     };
     const handlers = createDefaultHandlers({ appVersion: '0.0.0', memory: fake });
-    await expect(handlers['memory.list']({ scope: 'user' })).resolves.toEqual({ facts: [good] });
+    await expect(handlers['memory.list']({ scope: 'user' })).resolves.toEqual({ facts: [good], pinned: { used: 0, max: 1500 } });
   });
 
   it('the dispatcher rejects bad payloads before the store sees them', async () => {
-    const fake = { list: vi.fn(() => []), add: vi.fn(), supersede: vi.fn(), forget: vi.fn(() => false) };
+    const fake = { list: vi.fn(() => []), add: vi.fn(), supersede: vi.fn(), forget: vi.fn(() => false), pinnedUsage: vi.fn(), setPinned: vi.fn() };
     const dispatch = createIpcDispatcher(createDefaultHandlers({ appVersion: '0.0.0', memory: fake }));
     for (const [channel, payload] of [
       ['memory.list', { scope: 'bot' }],
@@ -95,6 +99,7 @@ describe('memory.* handlers (P2-B3)', () => {
       ['memory.add', { scope: 'user', text: 'x', source: 'extracted', runId: 'r1' }],
       ['memory.update', { id: 'x', text: 'y' }],
       ['memory.forget', { id: '6f1c2a4e-8b3d-4c5e-9f7a-1b2c3d4e5f60', cascade: true }],
+      ['memory.pin', { id: '6f1c2a4e-8b3d-4c5e-9f7a-1b2c3d4e5f60' }],
     ] as const) {
       await expect(dispatch(channel, payload)).resolves.toMatchObject({ ok: false, error: { code: 'INVALID_PAYLOAD' } });
     }
@@ -102,6 +107,43 @@ describe('memory.* handlers (P2-B3)', () => {
     expect(fake.add).not.toHaveBeenCalled();
     expect(fake.supersede).not.toHaveBeenCalled();
     expect(fake.forget).not.toHaveBeenCalled();
+    expect(fake.setPinned).not.toHaveBeenCalled();
+  });
+});
+
+describe('memory split (P8-B1)', () => {
+  it('a fact the person adds is always read while it fits, then goes to the archive', async () => {
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', memory });
+    for (const ch of ['a', 'b', 'c']) await handlers['memory.add']({ scope: 'user', text: ch.repeat(500) });
+    const { fact } = await handlers['memory.add']({ scope: 'user', text: 'Has two cats' });
+    expect(fact.pinned).toBe(false);
+    const listed = await handlers['memory.list']({ scope: 'user' });
+    expect(listed.pinned).toEqual({ used: 1500, max: 1500 });
+    expect(listed.facts.filter((f) => f.pinned)).toHaveLength(3);
+  });
+
+  it('memory.pin moves a fact in and out, and says full instead of passing the cap', async () => {
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', memory });
+    const { fact: big } = await handlers['memory.add']({ scope: 'bot', botId: 'bot-a', text: 'x'.repeat(500) });
+    for (const ch of ['a', 'b', 'c', 'd']) await handlers['memory.add']({ scope: 'bot', botId: 'bot-a', text: ch.repeat(500) });
+    const { fact: small } = await handlers['memory.add']({ scope: 'bot', botId: 'bot-a', text: 'Uses pnpm' });
+    expect(small.pinned).toBe(false);
+    await expect(handlers['memory.pin']({ id: small.id, pinned: true })).resolves.toEqual({ fact: null, full: true });
+    await expect(handlers['memory.pin']({ id: big.id, pinned: false })).resolves.toMatchObject({ fact: { pinned: false }, full: false });
+    await expect(handlers['memory.pin']({ id: small.id, pinned: true })).resolves.toMatchObject({ fact: { pinned: true }, full: false });
+    await expect(handlers['memory.pin']({ id: '00000000-0000-4000-8000-000000000000', pinned: true })).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  it('imported facts go to the archive, not the always-read memory', async () => {
+    const handlers = createDefaultHandlers({
+      appVersion: '0.0.0',
+      memory,
+      pickMemoryExport: async () => ({ name: 'facts.txt', text: 'Lives in Riyadh\nPlays oud' }),
+    });
+    const { preview } = await handlers['memory.importPick']({});
+    await handlers['memory.importApply']({ scope: 'user', previewId: preview?.id ?? '', picks: [0, 1] });
+    expect(memory.pinned({ scope: 'user' })).toEqual([]);
+    expect(memory.list({ scope: 'user' })).toHaveLength(2);
   });
 });
 

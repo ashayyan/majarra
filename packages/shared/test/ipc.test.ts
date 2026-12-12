@@ -135,6 +135,7 @@ describe('IPC allowlist', () => {
         'pipeline.start',
         'memory.list',
         'memory.update',
+        'memory.pin',
         'phone.get',
         'phone.set',
         'phone.test',

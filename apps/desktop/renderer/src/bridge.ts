@@ -71,6 +71,7 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'memory.list',
   'memory.add',
   'memory.update',
+  'memory.pin',
   'memory.forget',
   'memory.importPick',
   'memory.importApply',
@@ -267,6 +268,11 @@ export interface LearnProposalView {
   updatesSkill: boolean;
   threadId: string;
   createdAt: string;
+  /** P8-B1: add a fact, replace one (before: its text now), or move one out of the always-read memory. */
+  action: 'add' | 'replace' | 'archive';
+  before: string | null;
+  /** Suggested in a chat that read outside content. */
+  outside: boolean;
 }
 export interface LearnStateView {
   review: boolean;
@@ -377,6 +383,15 @@ export interface MemoryFact {
   createdAt: string;
   /** The fact that replaced this one after an edit; null while current. */
   supersededBy: string | null;
+  /** P8-B1: always read (pinned); false: in the searchable archive. */
+  pinned: boolean;
+  /** P8-B1: kept from a chat that read outside content. */
+  outside: boolean;
+}
+/** P8-B1: how full one scope's always-read memory is, in characters. */
+export interface MemoryPinnedUsage {
+  used: number;
+  max: number;
 }
 
 export type BridgeChannel = (typeof BRIDGE_CHANNELS)[number];
@@ -503,6 +518,8 @@ export interface BridgeRequests {
   'memory.add': { scope: 'user'; text: string } | { scope: 'bot'; botId: string; text: string };
   /** Edit = supersede: resolves { fact } (the new one); the old one is kept, hidden. Unknown id is NOT_FOUND. */
   'memory.update': { id: string; text: string };
+  /** P8-B1: always read or archived. Resolves { fact, full }; full (fact null) when it would pass the cap. */
+  'memory.pin': { id: string; pinned: boolean };
   /** Privacy: delete the fact and its earlier versions. Resolves { forgotten }. */
   'memory.forget': { id: string };
   // P12-M2: main opens its own file dialog; nothing is kept until importApply.

@@ -14,6 +14,9 @@ const fact: LearnProposalView = {
   updatesSkill: false,
   threadId: 't1',
   createdAt: '2026-12-12T12:00:00.000Z',
+  action: 'add',
+  before: null,
+  outside: false,
 };
 
 describe('mock learn.* (P8-B2)', () => {

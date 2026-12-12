@@ -272,6 +272,7 @@ export {
   MEMORY_LIST_MAX,
   MEMORY_TEXT_MAX,
   memoryFactSchema,
+  memoryPinnedUsageSchema,
   memoryImportPreviewSchema,
   memoryRequestSchemas,
   memoryResponseSchemas,
@@ -284,6 +285,8 @@ export {
   type MemoryImportPickResponse,
   type MemoryImportPreview,
   type MemoryListResponse,
+  type MemoryPinResponse,
+  type MemoryPinnedUsage,
   type MemoryUpdateResponse,
 } from './memory.js';
 export {
@@ -906,6 +909,7 @@ export {
   DEFAULT_LEARN_SETTINGS,
   LEARN_CHANNELS,
   LEARN_KEEP_PROBLEMS,
+  LEARN_PROPOSAL_ACTIONS,
   LEARN_PROPOSAL_KINDS,
   LEARN_STEPS_MAX,
   LEARN_TEXT_MAX,

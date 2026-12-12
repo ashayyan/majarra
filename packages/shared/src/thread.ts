@@ -46,6 +46,7 @@ import type {
   MemoryImportApplyResponse,
   MemoryImportPickResponse,
   MemoryListResponse,
+  MemoryPinResponse,
   MemoryUpdateResponse,
 } from './memory.js';
 import type { OffersCloseResponse, OffersListResponse } from './offers.js';
@@ -219,6 +220,7 @@ export interface IpcResponses {
   'memory.list': MemoryListResponse;
   'memory.add': MemoryAddResponse;
   'memory.update': MemoryUpdateResponse;
+  'memory.pin': MemoryPinResponse;
   'memory.forget': MemoryForgetResponse;
   'memory.importPick': MemoryImportPickResponse;
   'memory.importApply': MemoryImportApplyResponse;

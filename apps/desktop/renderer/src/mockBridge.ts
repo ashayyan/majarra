@@ -689,6 +689,8 @@ export const SAMPLE_MEMORY: readonly MockMemoryFact[] = Object.freeze([
     runId: null,
     createdAt: '2026-12-10T08:00:00.000Z',
     supersededBy: null,
+    pinned: true,
+    outside: false,
   },
   {
     id: '7a2d4c1e-0b3f-4e5a-8c6d-1e2f3a4b5c05',
@@ -699,6 +701,8 @@ export const SAMPLE_MEMORY: readonly MockMemoryFact[] = Object.freeze([
     runId: null,
     createdAt: '2026-12-09T09:00:00.000Z',
     supersededBy: '7a2d4c1e-0b3f-4e5a-8c6d-1e2f3a4b5c01',
+    pinned: true,
+    outside: false,
   },
   {
     id: '7a2d4c1e-0b3f-4e5a-8c6d-1e2f3a4b5c02',
@@ -709,6 +713,8 @@ export const SAMPLE_MEMORY: readonly MockMemoryFact[] = Object.freeze([
     runId: null,
     createdAt: '2026-12-09T08:00:00.000Z',
     supersededBy: null,
+    pinned: true,
+    outside: false,
   },
   {
     id: '7a2d4c1e-0b3f-4e5a-8c6d-1e2f3a4b5c03',
@@ -719,6 +725,8 @@ export const SAMPLE_MEMORY: readonly MockMemoryFact[] = Object.freeze([
     runId: 'run-sample-1',
     createdAt: '2026-12-10T07:00:00.000Z',
     supersededBy: null,
+    pinned: true,
+    outside: false,
   },
   {
     id: '7a2d4c1e-0b3f-4e5a-8c6d-1e2f3a4b5c04',
@@ -729,6 +737,8 @@ export const SAMPLE_MEMORY: readonly MockMemoryFact[] = Object.freeze([
     runId: null,
     createdAt: '2026-12-08T07:00:00.000Z',
     supersededBy: null,
+    pinned: true,
+    outside: false,
   },
 ] satisfies MockMemoryFact[]);
 
@@ -1311,10 +1321,16 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
       runId: null,
       createdAt: now(),
       supersededBy: null,
+      pinned: false,
+      outside: false,
     };
     memory.unshift(fact);
     return fact;
   };
+  // P8-B1: like core, the always-read memory holds 1,500 characters about the person and 2,500 per bot.
+  const pinCap = (scope: 'user' | 'bot') => (scope === 'user' ? 1500 : 2500);
+  const pinnedUsed = (scope: 'user' | 'bot', botId: string | null) =>
+    memory.filter((f) => f.scope === scope && f.botId === botId && f.pinned && f.supersededBy === null).reduce((n, f) => n + f.text.length, 0);
   const notFound = { ok: false, error: { code: 'NOT_FOUND', message: 'Not found' } };
   // Bots (P2-B1): the same rules as the shared schemas and BotStore, enough for the dev page.
   const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:\-[\]/]{0,99}$/;
@@ -2167,7 +2183,10 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         const facts = memory.filter(
           (f) => f.scope === scope.scope && f.botId === scope.botId && (include === true || f.supersededBy === null),
         );
-        return { ok: true, data: { facts: facts.map((f) => ({ ...f })) } };
+        return {
+          ok: true,
+          data: { facts: facts.map((f) => ({ ...f })), pinned: { used: pinnedUsed(scope.scope, scope.botId), max: pinCap(scope.scope) } },
+        };
       }
       case 'memory.add': {
         const scope = memoryScope(payload, ['text']);
@@ -2175,7 +2194,10 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         if (!scope || !isFactText(text)) return badSecret(channel);
         // Like main: a fact for a bot that is not (or no longer) there is NOT_FOUND.
         if (scope.botId !== null && !bots.some((b) => b.id === scope.botId)) return notFound;
-        return { ok: true, data: { fact: { ...newFact(scope, text) } } };
+        const fits = pinnedUsed(scope.scope, scope.botId) + text.trim().length <= pinCap(scope.scope);
+        const added = newFact(scope, text);
+        added.pinned = fits;
+        return { ok: true, data: { fact: { ...added } } };
       }
       case 'memory.update': {
         const p = (payload ?? {}) as { id?: unknown; text?: unknown };
@@ -2183,8 +2205,21 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         const old = memory.find((f) => f.id === p.id && f.supersededBy === null);
         if (!old) return notFound;
         const fact = newFact({ scope: old.scope, botId: old.botId }, p.text);
+        fact.pinned = old.pinned && pinnedUsed(old.scope, old.botId) - old.text.length + fact.text.length <= pinCap(old.scope);
+        fact.outside = old.outside;
         old.supersededBy = fact.id;
         return { ok: true, data: { fact: { ...fact } } };
+      }
+      case 'memory.pin': {
+        const p = (payload ?? {}) as { id?: unknown; pinned?: unknown };
+        if (!hasKeys(payload, ['id', 'pinned']) || !isFactId(p.id) || typeof p.pinned !== 'boolean') return badSecret(channel);
+        const fact = memory.find((f) => f.id === p.id && f.supersededBy === null);
+        if (!fact) return notFound;
+        if (p.pinned && !fact.pinned && pinnedUsed(fact.scope, fact.botId) + fact.text.length > pinCap(fact.scope)) {
+          return { ok: true, data: { fact: null, full: true } };
+        }
+        fact.pinned = p.pinned;
+        return { ok: true, data: { fact: { ...fact }, full: false } };
       }
       case 'memory.forget': {
         const id = (payload as { id?: unknown } | null)?.id;

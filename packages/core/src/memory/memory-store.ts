@@ -16,6 +16,15 @@ export const MEMORY_RETRIEVE_LIMIT = 5;
 export const MEMORY_RETRIEVE_MAX = 50;
 /** Hard cap on the rendered memory block, in characters (≈ 300–600 tokens, Arabic costs more). */
 export const MEMORY_BLOCK_MAX_CHARS = 1200;
+/**
+ * P8-B1 (ROADMAP R3/R4, Hermes' USER.md and MEMORY.md): pinned facts are always in context. The
+ * pinned facts about the person (the profile) may hold this many characters in all…
+ */
+export const USER_PROFILE_MAX_CHARS = 1500;
+/** …and one bot's pinned notes this many. The rest of memory is the archive, found by search. */
+export const BOT_MEMORY_MAX_CHARS = 2500;
+/** The cap on a scope's pinned facts. */
+export const pinnedCap = (scope: MemoryScope): number => (scope === 'user' ? USER_PROFILE_MAX_CHARS : BOT_MEMORY_MAX_CHARS);
 /** Most query words used; the rest are dropped so a pasted paragraph stays cheap. */
 const MAX_QUERY_TERMS = 32;
 
@@ -38,12 +47,21 @@ export interface MemoryFact {
   createdAt: string;
   /** The fact that replaced this one; null while it is current. */
   supersededBy: string | null;
+  /** P8-B1: always in context (the profile, or the bot's notes); false: in the archive. */
+  pinned: boolean;
+  /** P8-B1: kept from a chat that read outside content; later versions keep the mark. */
+  outside: boolean;
 }
+
+/** true pins (or throws MemoryFullError), 'if_room' pins only when it fits, false archives. */
+export type MemoryPin = boolean | 'if_room';
 
 export type MemoryAddInput = MemoryScopeRef & {
   text: string;
   source?: MemorySource;
   runId?: string;
+  pinned?: MemoryPin;
+  outside?: boolean;
 };
 
 export interface MemoryStoreOptions {
@@ -59,6 +77,17 @@ export class MemoryNotFoundError extends Error {
   }
 }
 
+/** Pinning this fact would pass its scope's cap. */
+export class MemoryFullError extends Error {
+  constructor(
+    readonly used: number,
+    readonly max: number,
+  ) {
+    super('Pinned memory is full');
+    this.name = 'MemoryFullError';
+  }
+}
+
 interface MemoryRow {
   id: string;
   scope: MemoryScope;
@@ -68,9 +97,11 @@ interface MemoryRow {
   source_run_id: string | null;
   created_at: string;
   superseded_by: string | null;
+  pinned: number;
+  outside: number;
 }
 
-const COLUMNS = 'm.id, m.scope, m.bot_id, m.text, m.source, m.source_run_id, m.created_at, m.superseded_by';
+const COLUMNS = 'm.id, m.scope, m.bot_id, m.text, m.source, m.source_run_id, m.created_at, m.superseded_by, m.pinned, m.outside';
 
 const toFact = (r: MemoryRow): MemoryFact => ({
   id: r.id,
@@ -81,6 +112,8 @@ const toFact = (r: MemoryRow): MemoryFact => ({
   runId: r.source_run_id,
   createdAt: r.created_at,
   supersededBy: r.superseded_by,
+  pinned: r.pinned === 1,
+  outside: r.outside === 1,
 });
 
 const ARABIC_WORD = /^[؀-ۿ]+$/;
@@ -110,7 +143,7 @@ export function normalizeForSearch(text: string): string {
 }
 
 /** Query words as quoted FTS5 strings joined by OR: input is never parsed as FTS5 syntax. */
-function toMatchExpression(query: string): string | null {
+export function toMatchExpression(query: string): string | null {
   const words = [...new Set(normalizeForSearch(query).match(/[\p{L}\p{N}]+/gu) ?? [])].slice(0, MAX_QUERY_TERMS);
   if (words.length === 0) return null;
   return words.map((w) => `"${w}"`).join(' OR ');
@@ -159,6 +192,14 @@ export class MemoryStore {
     if (runId !== null && !this.db.prepare('SELECT 1 FROM run WHERE id = ?').get(runId)) {
       throw new MemoryNotFoundError('run');
     }
+    const pin = input.pinned ?? false;
+    let pinned = false;
+    if (pin !== false) {
+      const usage = this.pinnedUsage(input);
+      const fits = usage.used + text.length <= usage.max;
+      if (pin === true && !fits) throw new MemoryFullError(usage.used, usage.max);
+      pinned = fits;
+    }
     const fact: MemoryFact = {
       id: this.newId(),
       scope: input.scope,
@@ -168,9 +209,47 @@ export class MemoryStore {
       runId,
       createdAt: this.now().toISOString(),
       supersededBy: null,
+      pinned,
+      outside: input.outside === true,
     };
     this.insert(fact);
     return fact;
+  }
+
+  /** Characters the scope's pinned facts hold now, and the cap. */
+  pinnedUsage(ref: MemoryScopeRef): { used: number; max: number } {
+    const [where, params] = scopeFilter(ref);
+    const row = this.db
+      .prepare(`SELECT COALESCE(SUM(length(m.text)), 0) AS used FROM memory m WHERE ${where} AND m.pinned = 1 AND m.superseded_by IS NULL`)
+      .get(...params) as { used: number };
+    return { used: Number(row.used), max: pinnedCap(ref.scope) };
+  }
+
+  /** The scope's current pinned facts, oldest first (a stable order keeps a prompt's start stable). */
+  pinned(ref: MemoryScopeRef): MemoryFact[] {
+    const [where, params] = scopeFilter(ref);
+    const rows = this.db
+      .prepare(`SELECT ${COLUMNS} FROM memory m WHERE ${where} AND m.pinned = 1 AND m.superseded_by IS NULL ORDER BY m.created_at, m.seq`)
+      .all(...params) as unknown as MemoryRow[];
+    return rows.map(toFact);
+  }
+
+  /** Pin a current fact (always read) or move it to the archive. Pinning past the cap throws. */
+  setPinned(id: string, pinned: boolean): MemoryFact {
+    const fact = this.current(id);
+    if (!fact) throw new MemoryNotFoundError('fact');
+    if (fact.pinned === pinned) return fact;
+    if (pinned) {
+      const usage = this.pinnedUsage(fact.botId === null ? { scope: 'user' } : { scope: 'bot', botId: fact.botId });
+      if (usage.used + fact.text.length > usage.max) throw new MemoryFullError(usage.used, usage.max);
+    }
+    this.db.prepare('UPDATE memory SET pinned = ? WHERE id = ?').run(pinned ? 1 : 0, id);
+    return { ...fact, pinned };
+  }
+
+  /** One current fact, or null. */
+  get(id: string): MemoryFact | null {
+    return this.current(id);
   }
 
   /**
@@ -178,7 +257,7 @@ export class MemoryStore {
    * linked to the new one, and drops out of list (by default) and retrieve. The new fact keeps
    * the old one's scope and bot.
    */
-  supersede(oldId: string, newText: string, options: { source?: MemorySource; runId?: string } = {}): MemoryFact {
+  supersede(oldId: string, newText: string, options: { source?: MemorySource; runId?: string; outside?: boolean } = {}): MemoryFact {
     const text = cleanText(newText);
     const old = this.current(oldId);
     if (!old) throw new MemoryNotFoundError('fact');
@@ -186,6 +265,12 @@ export class MemoryStore {
     const runId = options.runId ?? null;
     if ((source === 'extracted') !== (runId !== null)) {
       throw new RangeError('An extracted fact needs its run id; a user-entered fact has none');
+    }
+    // A pinned fact stays pinned when the new wording still fits; otherwise it moves to the archive.
+    let pinned = false;
+    if (old.pinned) {
+      const usage = this.pinnedUsage(old.botId === null ? { scope: 'user' } : { scope: 'bot', botId: old.botId });
+      pinned = usage.used - old.text.length + text.length <= usage.max;
     }
     const fact: MemoryFact = {
       id: this.newId(),
@@ -196,6 +281,8 @@ export class MemoryStore {
       runId,
       createdAt: this.now().toISOString(),
       supersededBy: null,
+      pinned,
+      outside: old.outside || options.outside === true,
     };
     this.db.exec('BEGIN IMMEDIATE;');
     try {
@@ -242,17 +329,18 @@ export class MemoryStore {
    * Scope 'user' searches the user's facts; scope 'bot' searches the user's facts plus that
    * bot's own, never another bot's. Superseded facts never come back.
    */
-  retrieve(query: string, ref: MemoryScopeRef & { limit?: number | undefined }): MemoryFact[] {
+  retrieve(query: string, ref: MemoryScopeRef & { limit?: number | undefined; pinned?: boolean | undefined }): MemoryFact[] {
     const match = toMatchExpression(query);
     if (match === null) return [];
     const limit = Math.min(Math.max(Math.trunc(ref.limit ?? MEMORY_RETRIEVE_LIMIT), 1), MEMORY_RETRIEVE_MAX);
     const scope =
       ref.scope === 'user' ? "m.scope = 'user'" : "(m.scope = 'user' OR (m.scope = 'bot' AND m.bot_id = ?))";
     const params: (string | number)[] = [match, ...(ref.scope === 'bot' ? [ref.botId] : []), limit];
+    const pinned = ref.pinned === undefined ? '' : ` AND m.pinned = ${ref.pinned ? 1 : 0}`;
     const rows = this.db
       .prepare(
         `SELECT ${COLUMNS} FROM memory_fts JOIN memory m ON m.seq = memory_fts.rowid
-         WHERE memory_fts MATCH ? AND m.superseded_by IS NULL AND ${scope}
+         WHERE memory_fts MATCH ? AND m.superseded_by IS NULL AND ${scope}${pinned}
          ORDER BY bm25(memory_fts), m.created_at DESC, m.seq DESC
          LIMIT ?`,
       )
@@ -270,8 +358,8 @@ export class MemoryStore {
   private insert(fact: MemoryFact): void {
     this.db
       .prepare(
-        `INSERT INTO memory (id, scope, bot_id, text, search_text, source, source_run_id, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO memory (id, scope, bot_id, text, search_text, source, source_run_id, created_at, pinned, outside)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         fact.id,
@@ -282,6 +370,8 @@ export class MemoryStore {
         fact.source,
         fact.runId,
         fact.createdAt,
+        fact.pinned ? 1 : 0,
+        fact.outside ? 1 : 0,
       );
   }
 }
@@ -317,5 +407,49 @@ export function renderMemoryBlock(
     factIds.push(fact.id);
   }
   if (factIds.length === 0) return { ...EMPTY_BLOCK, factIds: [] };
+  return { text, factIds, chars: text.length };
+}
+
+/** P8-B1: the parts of a fact the split block needs. */
+export type SplitFact = Pick<MemoryFact, 'id' | 'text' | 'outside'>;
+
+const OUTSIDE_NOTE = ' (from a chat that read outside content)';
+const SPLIT_HEADERS = {
+  profile: 'About the person (always kept):',
+  notes: 'Your own notes (always kept):',
+  related: 'Other saved facts that may help (may be out of date):',
+} as const;
+
+/**
+ * P8-B1: the always-read profile, the bot's always-read notes, then the archive's best matches,
+ * each under its own header, one line per fact. Pinned parts are already capped by the store;
+ * the related part keeps renderMemoryBlock's cap. A fact kept from a chat that read outside
+ * content says so on its line.
+ */
+export function renderMemorySplit(
+  parts: { readonly profile: readonly SplitFact[]; readonly notes: readonly SplitFact[]; readonly related: readonly SplitFact[] },
+  options: { relatedMaxChars?: number } = {},
+): MemoryBlock {
+  const lines: string[] = [];
+  const factIds: string[] = [];
+  const line = (f: SplitFact): string => `- ${f.text.replace(/\s+/gu, ' ').trim()}${f.outside ? OUTSIDE_NOTE : ''}`;
+  for (const key of ['profile', 'notes'] as const) {
+    if (parts[key].length === 0) continue;
+    lines.push(SPLIT_HEADERS[key], ...parts[key].map(line));
+    factIds.push(...parts[key].map((f) => f.id));
+  }
+  const max = options.relatedMaxChars ?? MEMORY_BLOCK_MAX_CHARS;
+  let room = max - SPLIT_HEADERS.related.length;
+  const related: string[] = [];
+  for (const f of parts.related) {
+    const l = line(f);
+    if (l.length + 1 > room) continue;
+    room -= l.length + 1;
+    related.push(l);
+    factIds.push(f.id);
+  }
+  if (related.length > 0) lines.push(SPLIT_HEADERS.related, ...related);
+  if (lines.length === 0) return { ...EMPTY_BLOCK, factIds: [] };
+  const text = lines.join('\n');
   return { text, factIds, chars: text.length };
 }

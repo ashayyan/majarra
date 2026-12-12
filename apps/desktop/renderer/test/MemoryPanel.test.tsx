@@ -246,6 +246,59 @@ describe('P2-F3 memory panel: keyboard and close', () => {
   });
 });
 
+describe('P8-B1 memory panel: always read', () => {
+  const id = (n: number) => `7a2d4c1e-0b3f-4e5a-8c6d-1e2f3a4b5c${String(n).padStart(2, '0')}`;
+  const base = { scope: 'user' as const, botId: null, source: 'user' as const, runId: null, createdAt: '2026-12-10T08:00:00.000Z', supersededBy: null };
+
+  it('says how full the always-read memory is and marks which facts are always read', async () => {
+    const memory = [
+      { ...base, id: id(1), text: 'Lives in Riyadh', pinned: true, outside: false },
+      { ...base, id: id(2), text: 'Visited Paris in 2019', pinned: false, outside: false },
+    ];
+    const mock = createMockBridge({ memory });
+    const user = userEvent.setup();
+    render(<Harness bridge={mock} />);
+    await user.click(screen.getByRole('button', { name: 'opener' }));
+    const dialog = await screen.findByRole('dialog', { name: 'What Majarra remembers' });
+    await within(dialog).findByText('Lives in Riyadh');
+    expect(within(dialog).getByText('Always read: 15 of 1,500 characters')).toBeInTheDocument();
+    const [riyadh, paris] = facts(dialog);
+    expect(within(must(riyadh)).getByRole('button', { name: 'Always read' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(must(paris)).getByRole('button', { name: 'Always read' })).toHaveAttribute('aria-pressed', 'false');
+
+    await user.click(within(must(riyadh)).getByRole('button', { name: 'Always read' }));
+    expect(await within(dialog).findByText('Always read: 0 of 1,500 characters')).toBeInTheDocument();
+    expect(within(must(facts(dialog)[0])).getByRole('button', { name: 'Always read' })).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('says so when the always-read memory is full, and changes nothing', async () => {
+    const memory = [
+      { ...base, id: id(1), text: 'a'.repeat(500), pinned: true, outside: false },
+      { ...base, id: id(2), text: 'b'.repeat(500), pinned: true, outside: false },
+      { ...base, id: id(3), text: 'c'.repeat(500), pinned: true, outside: false },
+      { ...base, id: id(4), text: 'Has two cats', pinned: false, outside: false },
+    ];
+    const user = userEvent.setup();
+    render(<Harness bridge={createMockBridge({ memory })} />);
+    await user.click(screen.getByRole('button', { name: 'opener' }));
+    const dialog = await screen.findByRole('dialog', { name: 'What Majarra remembers' });
+    const cats = (await within(dialog).findByText('Has two cats')).closest('li') as HTMLElement;
+    await user.click(within(cats).getByRole('button', { name: 'Always read' }));
+    expect(await within(dialog).findByText(/always-read memory is full/i)).toBeInTheDocument();
+    expect(within(cats).getByRole('button', { name: 'Always read' })).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('marks a fact kept from a chat that read outside content', async () => {
+    const memory = [{ ...base, id: id(1), text: 'Follows the Hilal club', source: 'extracted' as const, runId: 'run-1', pinned: true, outside: true }];
+    const user = userEvent.setup();
+    render(<Harness bridge={createMockBridge({ memory })} />);
+    await user.click(screen.getByRole('button', { name: 'opener' }));
+    const dialog = await screen.findByRole('dialog', { name: 'What Majarra remembers' });
+    await within(dialog).findByText('Follows the Hilal club');
+    expect(within(dialog).getByText('From a chat that read outside content')).toBeInTheDocument();
+  });
+});
+
 describe('P12-M2 memory panel: import from another assistant', () => {
   it('shows what the file holds, leaves out orders, and keeps only the ticked facts', async () => {
     const { user, dialog, invoke } = await openPanel();

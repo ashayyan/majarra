@@ -243,6 +243,8 @@ describe('renderMemoryBlock', () => {
     runId: null,
     createdAt: at,
     supersededBy: null,
+    pinned: false,
+    outside: false,
   });
 
   it('is empty when there is nothing to say', () => {

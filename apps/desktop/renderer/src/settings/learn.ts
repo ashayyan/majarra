@@ -14,7 +14,7 @@ import {
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isText = (v: unknown, max: number): v is string => typeof v === 'string' && v.length <= max;
-const PROPOSAL_KEYS = 'botName,createdAt,id,kind,scope,skillName,skillSteps,text,threadId,updatesSkill';
+const PROPOSAL_KEYS = 'action,before,botName,createdAt,id,kind,outside,scope,skillName,skillSteps,text,threadId,updatesSkill';
 
 export type LearnResult = { ok: true; state: LearnStateView } | { ok: false; code: string };
 export type LearnKeepResult = { ok: true; kept: true } | { ok: true; kept: false; problem: LearnKeepProblemView } | { ok: false; code: string };
@@ -26,6 +26,11 @@ export function readLearnProposal(raw: unknown): LearnProposalView | null {
   if (!isText(raw.text, LEARN_TEXT_MAX) || raw.text.trim() === '') return null;
   if (raw.botName !== null && !isText(raw.botName, 200)) return null;
   if (typeof raw.updatesSkill !== 'boolean') return null;
+  // P8-B1: what a memory suggestion does, the fact it changes, and whether it came from outside content.
+  if (raw.action !== 'add' && raw.action !== 'replace' && raw.action !== 'archive') return null;
+  if (raw.before !== null && !isText(raw.before, LEARN_TEXT_MAX)) return null;
+  if (typeof raw.outside !== 'boolean') return null;
+  if (raw.kind === 'skill' && raw.action !== 'add') return null;
   if (raw.kind === 'memory') {
     if ((raw.scope !== 'user' && raw.scope !== 'bot') || raw.skillName !== null || raw.skillSteps !== null || raw.updatesSkill) return null;
   } else if (raw.kind === 'skill') {
@@ -44,6 +49,9 @@ export function readLearnProposal(raw: unknown): LearnProposalView | null {
     updatesSkill: raw.updatesSkill,
     threadId: raw.threadId,
     createdAt: raw.createdAt,
+    action: raw.action,
+    before: raw.before,
+    outside: raw.outside,
   };
 }
 

@@ -83,6 +83,9 @@ import {
   SkillStore,
   SkillTools,
   withSkillTools,
+  MemoryTools,
+  SessionSearch,
+  withMemoryTools,
   DocumentTools,
   DesignAssets,
   DesignTools,
@@ -630,19 +633,30 @@ if (!app.requestSingleInstanceLock()) {
   // P12-J3/J4: meetings the bots record from the person's notes, and the decisions in force per series.
   const meetingStore = new MeetingStore(store.db);
   const meetingTools = new MeetingTools(meetingStore);
+    // P2-B3 / P8-B1: memory. Pinned facts (the profile, each bot's notes) are always read; the rest is searched.
+    const memory = new MemoryStore(store.db);
+    // P8-B2: after each completed run the cheap model may propose memories and a skill. They wait
+    // for the person's keep or discard; a chat that read outside content is never reviewed.
+    const learnSettings = openLearnSettings(app.getPath('userData'));
+    const learnReview = new LearnReview({ db: store.db, memory, skills: skillStore, enabled: () => learnSettings.review() });
+    // P8-B1: the bots' memory tool (suggestions only, kept on the person's press) and session search.
+    const memoryTools = new MemoryTools({ db: store.db, memory, proposals: learnReview, search: new SessionSearch(store.db) });
     // Every tool Majarra's own bridge offers: Claude reaches it over MCP, the API engines call it directly.
-    const bridgeTools = withDesignTools(
-      withMeetingTools(
-        withDocumentTools(
-          withSkillTools(
-            withDelegateTools(withPcTools(withBrowserTools(withApiPluginTools(connectorTools, apiTools), browserTools), pcTools), delegateTools),
-            skillTools,
+    const bridgeTools = withMemoryTools(
+      withDesignTools(
+        withMeetingTools(
+          withDocumentTools(
+            withSkillTools(
+              withDelegateTools(withPcTools(withBrowserTools(withApiPluginTools(connectorTools, apiTools), browserTools), pcTools), delegateTools),
+              skillTools,
+            ),
+            documentTools,
           ),
-          documentTools,
+          meetingTools,
         ),
-        meetingTools,
+        designTools,
       ),
-      designTools,
+      memoryTools,
     );
     let bridge: McpBridge | null = null;
     if (!__MAJARRA_E2E__) {
@@ -702,17 +716,13 @@ if (!app.requestSingleInstanceLock()) {
     const worktrees = new WorktreeManager({ db: store.db, rootDir: path.join(workDir, 'worktrees') });
     // P2-B4: a new engine process's first message is memory facts + running summary + newest
     // turns under DEFAULT_CONTEXT_CAP_TOKENS; summaries are background jobs (ADR 0002).
-    const memory = new MemoryStore(store.db);
     const context = new ContextBudgeter({ db: store.db, memory, redactor });
-    // P8-B2: after each completed run the cheap model may propose memories and a skill. They wait
-    // for the person's keep or discard; a chat that read outside content is never reviewed.
-    const learnSettings = openLearnSettings(app.getPath('userData'));
-    const learnReview = new LearnReview({ db: store.db, memory, skills: skillStore, enabled: () => learnSettings.review() });
     const learn = createLearnService({
       review: learnReview,
       settings: learnSettings,
       botName: (botId) => store.bots.get(botId)?.name ?? null,
       skillExists: (name, botId) => skillStore.read(name, botId) !== null,
+      factText: (id) => memory.get(id)?.text ?? null,
       log: (entry) => log({ ...entry }),
     });
     // Thread titles and running summaries, off the critical path (P1.5-B6). E2E builds run
@@ -865,7 +875,7 @@ if (!app.requestSingleInstanceLock()) {
       redactor,
       audit,
       // P11-B3: a connected app's own read-only or destructive hints, believed only where trusted.
-      connectorHints: (tool) => designTools.hints(tool) ?? meetingTools.hints(tool) ?? documentTools.hints(tool) ?? skillTools.hints(tool) ?? delegateTools.hints(tool) ?? pcTools.hints(tool) ?? browserTools.hints(tool) ?? apiTools.hints(tool) ?? connectorTools.hints(tool),
+      connectorHints: (tool) => memoryTools.hints(tool) ?? designTools.hints(tool) ?? meetingTools.hints(tool) ?? documentTools.hints(tool) ?? skillTools.hints(tool) ?? delegateTools.hints(tool) ?? pcTools.hints(tool) ?? browserTools.hints(tool) ?? apiTools.hints(tool) ?? connectorTools.hints(tool),
       // P12-L1: which actions need a yes, read at every review so a change applies at once.
       yesRules: () => yesRules.get(),
       autoReview: () => (autoReview.get().enabled ? (request) => background.ask(request) : null),
