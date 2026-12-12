@@ -189,6 +189,7 @@ export {
   HISTORY_MESSAGE_LIMIT,
   Orchestrator,
   RoomEmptyError,
+  QueueUnavailableError,
   ThreadBusyError,
   type FrameTimers,
   type OrchestratorOptions,

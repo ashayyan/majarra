@@ -36,6 +36,7 @@ import {
   ContextBudgeter,
   MemoryStore,
   Orchestrator,
+  QueuedMessages,
   SecretStore,
   SlackBridge,
   ConnectionStore,
@@ -729,6 +730,9 @@ if (!app.requestSingleInstanceLock()) {
       },
       // P5-B1: a routine's runs are linked to it as they start, for its cap and the ledger.
       onRunStarted: (run) => routineRuns.runStarted(run),
+      // P7-B1: the person's messages written during a run go out one by one after it ends done.
+      queue: new QueuedMessages(store.db),
+      onQueueSent: () => log({ event: 'queue-sent' }),
       // P3-B7 / P9-B8: a turn went to its bot's light model; engine id and reason only, never the words.
       onLightRoute: ({ engine, reason }) => log({ event: 'light-route', engine, reason }),
       // P2-B1: a bot's thread runs with its role prompt and model; bot.update/delete forget it.

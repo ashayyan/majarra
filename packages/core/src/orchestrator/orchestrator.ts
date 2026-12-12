@@ -16,6 +16,7 @@ import {
   type RunEventPayload,
   type RunFallback,
   type RunStop,
+  type QueuedMessageView,
   type ThreadMessage,
 } from '@majarra/shared';
 import type { AuditLog } from '../audit/audit-log.js';
@@ -33,6 +34,7 @@ import { ROOM_MENTION_HOPS, mentionedTurnText, mentionsInReply, routeRoomMessage
 import { patternRedactor, type Redactor } from '../secrets/redact.js';
 import { RoomConversation, buildRoomCatchUp, roomMemberInstructions, unseenTurns } from '../rooms/room-view.js';
 import type { ThreadBotConfig } from '../store/bots.js';
+import type { QueuedMessages } from '../store/queued-messages.js';
 import type { RoomMemberConfig, RoomRouting } from '../store/rooms.js';
 import { ThreadNotFoundError, type ThreadStore } from '../store/threads.js';
 
@@ -214,6 +216,21 @@ export interface OrchestratorOptions {
   redactor?: Redactor;
   /** Audit log (P4-B3): tool calls, approval decisions and run stops. Absent: nothing is audited. */
   audit?: AuditLog;
+  /**
+   * P7-B1: the person's messages waiting behind a live run. When a thread's message ends done, its
+   * oldest waiting message goes out as the next message. Absent: queueMessage is refused.
+   */
+  queue?: QueuedMessages;
+  /** A waiting message went out on its own (after the run before it ended done), so main can tell the window. */
+  onQueueSent?: (sent: { readonly threadId: string; readonly runId: string; readonly message: ThreadMessage }) => void;
+}
+
+/** P7-B1: queueMessage on an orchestrator built without a queue. */
+export class QueueUnavailableError extends Error {
+  constructor() {
+    super('This app has no message queue');
+    this.name = 'QueueUnavailableError';
+  }
 }
 
 export interface StartedRun {
@@ -400,6 +417,8 @@ export class Orchestrator {
   readonly #live = new Map<string, LiveRun>();
   /** Thread id → the message whose runs are in progress there. One per thread (ThreadBusyError). */
   readonly #chains = new Map<string, Chain>();
+  readonly #queue: QueuedMessages | undefined;
+  readonly #onQueueSent: OrchestratorOptions['onQueueSent'];
   readonly #policy: PolicyEngine;
   readonly #instructionsFor: ((threadId: string) => string | undefined) | undefined;
   readonly #threadConfigFor: OrchestratorOptions['threadConfigFor'];
@@ -439,6 +458,8 @@ export class Orchestrator {
     this.#onRunEnded = options.onRunEnded;
     this.#onRunStarted = options.onRunStarted;
     this.#onLightRoute = options.onLightRoute;
+    this.#queue = options.queue;
+    this.#onQueueSent = options.onQueueSent;
     this.#context = options.context;
     this.#budget = options.budget;
     this.#caps = options.caps;
@@ -568,12 +589,71 @@ export class Orchestrator {
       if (this.#chains.get(threadId)?.done === done) this.#chains.delete(threadId);
     });
     this.#chains.set(threadId, { controller, done });
+    // P7-B1: a message that ended done lets the next waiting one go. An error or a stop holds the
+    // queue for the person. Runs after the chain is gone, so the thread is free again.
+    void done.then((outcome) => {
+      if (outcome === 'done') this.#drainQueue(threadId);
+    });
     return {
       message,
       runId: first.runId,
       done,
       ...(room && { botIds: configs.map((c) => c.member?.botId ?? '') }),
     };
+  }
+
+  /**
+   * P7-B1: the person's message joins the thread's queue. With no run live it goes out now, as
+   * send would (a refusal then removes it again and is thrown, so nothing is left waiting).
+   * Throws QueueUnavailableError, or QueueError (full, empty, unknown thread).
+   */
+  queueMessage(threadId: string, text: string): { queued: QueuedMessageView[]; runId: string | null } {
+    const queue = this.#queue;
+    if (!queue) throw new QueueUnavailableError();
+    const added = queue.add(threadId, text);
+    let runId: string | null = null;
+    if (!this.#chains.has(threadId)) {
+      try {
+        runId = this.sendQueued(threadId)?.runId ?? null;
+      } catch (error) {
+        queue.remove(threadId, added.id);
+        throw error;
+      }
+    }
+    return { queued: queue.list(threadId), runId };
+  }
+
+  /** The thread's waiting messages, oldest first; empty without a queue. */
+  queuedMessages(threadId: string): QueuedMessageView[] {
+    return this.#queue?.list(threadId) ?? [];
+  }
+
+  /** Takes one waiting message out without sending it. */
+  removeQueued(threadId: string, id: string): boolean {
+    return this.#queue?.remove(threadId, id) ?? false;
+  }
+
+  /**
+   * Sends the oldest waiting message now. Null when a run is live or nothing waits. A refusal
+   * (spending cap, empty room) is thrown and the message stays in the queue.
+   */
+  sendQueued(threadId: string): StartedRun | null {
+    const queue = this.#queue;
+    if (!queue || this.#chains.has(threadId)) return null;
+    const next = queue.oldest(threadId);
+    if (!next) return null;
+    const started = this.send({ threadId, text: next.text });
+    queue.remove(threadId, next.id);
+    return started;
+  }
+
+  #drainQueue(threadId: string): void {
+    try {
+      const started = this.sendQueued(threadId);
+      if (started) this.#onQueueSent?.({ threadId, runId: started.runId, message: started.message });
+    } catch {
+      // A cap or a closed store: the message waits for the person.
+    }
   }
 
   /** Write one run's row and drive it. Settles once the row has its final status. */

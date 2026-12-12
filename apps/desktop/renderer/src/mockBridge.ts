@@ -86,6 +86,8 @@ import {
   type NotificationSettingsView,
   type UpdateStatusView,
   type LearnProposalView,
+  QUEUE_MAX_PER_THREAD,
+  type QueuedMessageView,
   type BotFileRefusal,
   type BotFileView,
   type BotSessionSiteView,
@@ -992,6 +994,11 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     return { ...updateStatus };
   };
   let botSessions: BotSessionSiteView[] = (options.botSessions ?? []).map((s) => ({ ...s }));
+  // P7-B1: messages waiting per thread. The mock has no live run to wait behind, so add waits
+  // only while options.reply is 'manual'; otherwise it goes out at once, like thread.send.
+  const queues = new Map<string, QueuedMessageView[]>();
+  let queueSeq = 0;
+  const queueOf = (threadId: string): QueuedMessageView[] => (queues.get(threadId) ?? []).map((q) => ({ ...q }));
   let learnReview = options.learn?.review ?? true;
   let learnProposals: LearnProposalView[] = (options.learn?.proposals ?? []).map((p) => ({ ...p }));
   const learnState = () => ({ review: learnReview, proposals: learnProposals.map((p) => ({ ...p })) });
@@ -2202,6 +2209,43 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         const found = learnProposals.some((x) => x.id === p.id);
         learnProposals = learnProposals.filter((x) => x.id !== p.id);
         return { ok: true, data: { discarded: found } };
+      }
+      case 'thread.queue.add': {
+        const p = (payload ?? {}) as { threadId?: unknown; text?: unknown };
+        if (!hasKeys(payload, ['threadId', 'text']) || typeof p.threadId !== 'string' || typeof p.text !== 'string') return badSecret(channel);
+        if (p.text.trim() === '' || p.text.length > 32_000) return badSecret(channel);
+        if (!threads.some((t) => t.id === p.threadId)) return { ok: false, error: { code: 'NOT_FOUND', message: 'Not found' } };
+        const list = queues.get(p.threadId) ?? [];
+        if (options.reply !== 'manual') {
+          store(p.threadId, 'user', p.text);
+          play(p.threadId, options.reply ?? SAMPLE_REPLY);
+          return { ok: true, data: { queued: queueOf(p.threadId), runId: `mock-queue-run-${++queueSeq}`, problem: null } };
+        }
+        if (list.length >= QUEUE_MAX_PER_THREAD) return { ok: true, data: { queued: queueOf(p.threadId), runId: null, problem: 'full' } };
+        queues.set(p.threadId, [...list, { id: `mock-queued-${++queueSeq}`, text: p.text, createdAt: new Date(0).toISOString() }]);
+        return { ok: true, data: { queued: queueOf(p.threadId), runId: null, problem: null } };
+      }
+      case 'thread.queue.list': {
+        const p = (payload ?? {}) as { threadId?: unknown };
+        if (!hasKeys(payload, ['threadId']) || typeof p.threadId !== 'string') return badSecret(channel);
+        return { ok: true, data: { queued: queueOf(p.threadId) } };
+      }
+      case 'thread.queue.remove': {
+        const p = (payload ?? {}) as { threadId?: unknown; id?: unknown };
+        if (!hasKeys(payload, ['threadId', 'id']) || typeof p.threadId !== 'string' || typeof p.id !== 'string') return badSecret(channel);
+        const list = queues.get(p.threadId) ?? [];
+        const kept = list.filter((q) => q.id !== p.id);
+        queues.set(p.threadId, kept);
+        return { ok: true, data: { queued: queueOf(p.threadId), removed: kept.length !== list.length } };
+      }
+      case 'thread.queue.sendNext': {
+        const p = (payload ?? {}) as { threadId?: unknown };
+        if (!hasKeys(payload, ['threadId']) || typeof p.threadId !== 'string') return badSecret(channel);
+        const [next, ...rest] = queues.get(p.threadId) ?? [];
+        if (!next) return { ok: true, data: { queued: [], runId: null } };
+        queues.set(p.threadId, rest);
+        store(p.threadId, 'user', next.text);
+        return { ok: true, data: { queued: queueOf(p.threadId), runId: `mock-queue-run-${++queueSeq}` } };
       }
       case 'brief.now': {
         if (!hasKeys(payload, [])) return badSecret(channel);
