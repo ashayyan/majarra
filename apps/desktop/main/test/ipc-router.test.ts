@@ -112,13 +112,14 @@ function makeHandlers(): IpcHandlers {
       previousTokens: 0,
       capUsd: null,
     })),
-    'memory.list': vi.fn(async () => ({ facts: [] })),
+    'memory.list': vi.fn(async () => ({ facts: [], pinned: { used: 0, max: 1500 } })),
     'memory.add': vi.fn(async () => {
       throw new Error('unused');
     }),
     'memory.update': vi.fn(async () => {
       throw new Error('unused');
     }),
+    'memory.pin': vi.fn(async () => ({ fact: null, full: false })),
     'memory.forget': vi.fn(async () => ({ forgotten: false })),
     'memory.importPick': vi.fn(async () => ({ preview: null })),
     'memory.importApply': vi.fn(async () => ({ added: 0 })),

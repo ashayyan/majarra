@@ -33,6 +33,9 @@ describe('migration: memory store (P2-B3)', () => {
       'source_run_id',
       'superseded_by',
       'created_at',
+      // P8-B1 (migration 43).
+      'pinned',
+      'outside',
     ]);
     const insert = db.prepare(
       'INSERT INTO memory (id, scope, text, search_text, source, source_run_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',

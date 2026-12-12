@@ -12,6 +12,8 @@ export const LEARN_TEXT_MAX = 500;
 export const LEARN_STEPS_MAX = 20_000;
 
 export const LEARN_PROPOSAL_KINDS = ['memory', 'skill'] as const;
+/** P8-B1: what a memory proposal does. */
+export const LEARN_PROPOSAL_ACTIONS = ['add', 'replace', 'archive'] as const;
 export type LearnProposalKindView = (typeof LEARN_PROPOSAL_KINDS)[number];
 
 /** Why keeping a proposal did not work: gone (kept, discarded or deleted), text, or a skill problem. */
@@ -35,6 +37,11 @@ export const learnProposalSchema = z.strictObject({
   updatesSkill: z.boolean(),
   threadId: id,
   createdAt: z.string().max(40),
+  /** P8-B1: add a fact, replace one (`before` is its text now), or move one out of the always-read memory. */
+  action: z.enum(LEARN_PROPOSAL_ACTIONS),
+  before: z.string().max(LEARN_TEXT_MAX).nullable(),
+  /** Suggested in a chat that read outside content; the kept fact keeps the mark. */
+  outside: z.boolean(),
 });
 export type LearnProposalView = z.output<typeof learnProposalSchema>;
 

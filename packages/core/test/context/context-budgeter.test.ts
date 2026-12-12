@@ -211,6 +211,30 @@ describe('ContextBudgeter recovery block (P2-B4)', () => {
     expect(prompt).not.toContain('red pipeline');
   });
 
+  it('memory (P8-B1): pinned facts are always there, whatever the message; the archive only when it matches', () => {
+    const at = '2026-12-11T00:00:00.000Z';
+    for (const id of ['b1', 'b2']) {
+      db.prepare("INSERT INTO bot (id, name, avatar, engine, created_at, updated_at) VALUES (?, ?, 'x', 'claude', ?, ?)").run(id, id, at, at);
+    }
+    const memory = new MemoryStore(db);
+    memory.add({ scope: 'user', text: 'Prefers answers in Gulf Arabic', pinned: true });
+    memory.add({ scope: 'bot', botId: 'b1', text: 'Reports go to the finance channel', pinned: true });
+    memory.add({ scope: 'bot', botId: 'b2', text: 'Uses the red template', pinned: true });
+    memory.add({ scope: 'user', text: 'Visited Paris in 2019' });
+    memory.add({ scope: 'user', text: 'Owns a falcon named Saqr' });
+    const budgeter = new ContextBudgeter({ db, memory });
+    const threadId = threads.create({ title: 't' }).id;
+    db.prepare("UPDATE thread SET bot_id = 'b1' WHERE id = ?").run(threadId);
+    const prompt = budgeter.recoveryPrompt({ threadId, currentMessageId: 'none', history: [] })('tell me about the falcon');
+    expect(prompt).toContain('Prefers answers in Gulf Arabic');
+    expect(prompt).toContain('Reports go to the finance channel');
+    expect(prompt).not.toContain('red template');
+    expect(prompt).toContain('Owns a falcon named Saqr');
+    expect(prompt).not.toContain('Paris');
+    // Pinned facts are not repeated among the matches.
+    expect(prompt.split('Gulf Arabic')).toHaveLength(2);
+  });
+
   it('no facts and no history: the text alone', () => {
     const budgeter = new ContextBudgeter({ db, memory: new MemoryStore(db) });
     const threadId = threads.create({ title: 't' }).id;

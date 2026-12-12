@@ -54,13 +54,14 @@ function setup() {
     settings,
     botName: (id) => (id === 'b1' ? 'Writer' : null),
     skillExists: (name, botId) => skills.read(name, botId) !== null,
+    factText: (id) => memory.get(id)?.text ?? null,
     log: (e) => logs.push(e),
   });
   const propose = () => {
     const plan = review.prepareReview({ threadId, runId: 'r1' });
     return plan === null ? 0 : review.applyReview(plan, OUT);
   };
-  return { dataDir, db, memory, skills, settings, service, propose, logs, threadId };
+  return { dataDir, db, memory, skills, settings, service, review, propose, logs, threadId };
 }
 
 describe('learning settings (P8-B2)', () => {
@@ -125,5 +126,15 @@ describe('learn service and handlers (P8-B2)', () => {
     expect((await handlers['learn.setReview']({ review: false })).review).toBe(false);
     expect(h.propose()).toBe(0);
     expect(h.service.state().proposals).toEqual([]);
+  });
+
+  it("shows a bot's memory-tool suggestion with what it changes and whether it came from outside content (P8-B1)", () => {
+    const h = setup();
+    const old = h.memory.add({ scope: 'user', text: 'Works at Aramco', pinned: true });
+    h.review.propose({ threadId: h.threadId, runId: 'r1', botId: 'b1', scope: 'user', action: 'replace', text: 'Works at SABIC', targetId: old.id, pinned: true, outside: true });
+    const [p] = h.service.state().proposals;
+    expect(p).toMatchObject({ action: 'replace', before: 'Works at Aramco', text: 'Works at SABIC', outside: true });
+    expect(h.service.keep(p?.id ?? '')).toEqual({ kept: true, problem: null });
+    expect(h.memory.pinned({ scope: 'user' })).toMatchObject([{ text: 'Works at SABIC', outside: true }]);
   });
 });

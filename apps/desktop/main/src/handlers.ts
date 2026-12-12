@@ -16,6 +16,7 @@ import {
   readPack,
   BotBudgetReachedError,
   SpendingCapReachedError,
+  MemoryFullError,
   MemoryNotFoundError,
   readMemoryExport,
   SecretStoreError,
@@ -287,7 +288,7 @@ export interface HandlerContext {
   /** P3-B12: each subscription plan's last known room. Without it, usage.plans answers NOT_IMPLEMENTED. */
   plans?: Pick<PlanHeadroom, 'list'>;
   /** The memory store (P2-B3). Without it, memory.* answer NOT_IMPLEMENTED. */
-  memory?: Pick<MemoryStore, 'list' | 'add' | 'supersede' | 'forget'>;
+  memory?: Pick<MemoryStore, 'list' | 'add' | 'supersede' | 'forget' | 'pinnedUsage' | 'setPinned'>;
   /**
    * P12-M2: main's own open dialog for an export from another assistant. Answers the file's name and
    * text, or null when the person closed the dialog. Without it memory.importPick answers
@@ -628,12 +629,13 @@ function memoryHandlers(
   notYet: (channel: string) => () => Promise<never>,
   pickExport: HandlerContext['pickMemoryExport'],
   audit: AuditForIpc | undefined,
-): Pick<IpcHandlers, 'memory.list' | 'memory.add' | 'memory.update' | 'memory.forget' | 'memory.importPick' | 'memory.importApply'> {
+): Pick<IpcHandlers, 'memory.list' | 'memory.add' | 'memory.update' | 'memory.pin' | 'memory.forget' | 'memory.importPick' | 'memory.importApply'> {
   if (!memory) {
     return {
       'memory.list': notYet('memory.list'),
       'memory.add': notYet('memory.add'),
       'memory.update': notYet('memory.update'),
+      'memory.pin': notYet('memory.pin'),
       'memory.forget': notYet('memory.forget'),
       'memory.importPick': notYet('memory.importPick'),
       'memory.importApply': notYet('memory.importApply'),
@@ -649,9 +651,21 @@ function memoryHandlers(
     return safe;
   };
   return {
-    'memory.list': async (ref) => ({ facts: memory.list(ref).flatMap((f) => safeMemoryFact(f)) }),
-    'memory.add': async (input) => ({ fact: one(memoryCall(() => memory.add(input))) }),
+    'memory.list': async (ref) => {
+      const usage = memory.pinnedUsage(ref);
+      return { facts: memory.list(ref).flatMap((f) => safeMemoryFact(f)), pinned: { used: usage.used, max: usage.max } };
+    },
+    // P8-B1: what the person types is always read while it fits under the cap; then it is archived.
+    'memory.add': async (input) => ({ fact: one(memoryCall(() => memory.add({ ...input, pinned: 'if_room' }))) }),
     'memory.update': async ({ id, text }) => ({ fact: one(memoryCall(() => memory.supersede(id, text))) }),
+    'memory.pin': async ({ id, pinned }) => {
+      try {
+        return { fact: one(memoryCall(() => memory.setPinned(id, pinned))), full: false };
+      } catch (error) {
+        if (error instanceof MemoryFullError) return { fact: null, full: true };
+        throw error;
+      }
+    },
     'memory.forget': async ({ id }) => ({ forgotten: memory.forget(id) }),
     'memory.importPick': pickExport
       ? async () => {
@@ -712,6 +726,8 @@ function safeMemoryFact(f: MemoryFact): MemoryFactView[] {
     runId: f.runId,
     createdAt: f.createdAt,
     supersededBy: f.supersededBy,
+    pinned: f.pinned,
+    outside: f.outside,
   });
   return parsed.success ? [parsed.data] : [];
 }

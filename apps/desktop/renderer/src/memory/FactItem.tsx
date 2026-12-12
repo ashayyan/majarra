@@ -35,6 +35,8 @@ interface FactItemProps {
   onBack: () => void;
   onSave: (text: string) => void;
   onForget: () => void;
+  /** P8-B1: turn Always read on or off. */
+  onPin: () => void;
 }
 
 /**
@@ -42,7 +44,7 @@ interface FactItemProps {
  * keeps its own direction (dir=auto) whatever the UI language. Edit and the forget question open
  * in place; Escape inside either backs out of that step only.
  */
-export function FactItem({ entry, mode, showEarlier, busy, onEdit, onAskForget, onBack, onSave, onForget }: FactItemProps) {
+export function FactItem({ entry, mode, showEarlier, busy, onEdit, onAskForget, onBack, onSave, onForget, onPin }: FactItemProps) {
   const t = useT();
   const { fact, earlier } = entry;
   const textId = useId();
@@ -54,7 +56,7 @@ export function FactItem({ entry, mode, showEarlier, busy, onEdit, onAskForget, 
   };
 
   return (
-    <li className="fact" data-mode={mode} data-source={fact.source}>
+    <li className="fact" data-mode={mode} data-source={fact.source} data-pinned={fact.pinned || undefined}>
       <PixelIcon name="starter" scale={2} className="fact-star" />
       {mode === 'edit' ? (
         <FactEditor fact={fact} busy={busy} onSave={onSave} onCancel={onBack} onKeyDown={backOnEscape} />
@@ -72,6 +74,19 @@ export function FactItem({ entry, mode, showEarlier, busy, onEdit, onAskForget, 
             <div className="fact-foot">
               <FactMeta fact={fact} />
               <div className="fact-actions">
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-small btn-pin"
+                  data-focus={`pin:${fact.id}`}
+                  aria-pressed={fact.pinned}
+                  aria-describedby={textId}
+                  aria-disabled={busy || undefined}
+                  onClick={() => {
+                    if (!busy) onPin();
+                  }}
+                >
+                  {t('memoryPin')}
+                </button>
                 <button
                   type="button"
                   className="btn btn-ghost btn-small"
@@ -106,6 +121,7 @@ function FactMeta({ fact }: { fact: MemoryFact }) {
     <p className="fact-meta">
       <FactDate at={fact.createdAt} />
       <span>{t(fact.source === 'user' ? 'memorySourceUser' : 'memorySourceExtracted')}</span>
+      {fact.outside && <span className="fact-outside">{t('memorySourceOutside')}</span>}
     </p>
   );
 }
