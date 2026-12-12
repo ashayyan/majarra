@@ -2,6 +2,7 @@ import type { McpToolHints } from '../mcp/client/mcp-client.js';
 import type { BridgeCallContext } from '../mcp/mcp-bridge.js';
 import { BLANK, BrowserRefusedError, type BotBrowser } from './bot-browser.js';
 import type { PageResume } from './page-resume.js';
+import type { ScreenQueue } from './screen-queue.js';
 
 /**
  * Majarra's own browser offered to the bots as tools on the MCP bridge (P11-B9), for sites no
@@ -32,7 +33,15 @@ export interface BrowserToolsOptions {
    * the app). Absent: resume has nothing to go back to.
    */
   readonly lastPage?: () => PageResume | null;
+  /**
+   * P12-C2: the screen's line. With it, one chat at a time uses the browser and another chat's
+   * step waits its turn. Absent: every step runs at once (tests, a single-chat host).
+   */
+  readonly screen?: ScreenQueue;
 }
+
+/** A step from outside any chat shares one place in the line. */
+const NO_CHAT = 'no-chat';
 
 interface ToolSpec {
   readonly description: string;
@@ -114,10 +123,12 @@ export function untrustedPageText(url: string, text: string): string {
 export class BrowserTools {
   readonly #browser: () => BotBrowser;
   readonly #lastPage: (() => PageResume | null) | undefined;
+  readonly #screen: ScreenQueue | undefined;
 
   constructor(options: BrowserToolsOptions) {
     this.#browser = options.browser;
     this.#lastPage = options.lastPage;
+    this.#screen = options.screen;
   }
 
   /** The browser's tools as the bridge lists them. */
@@ -140,11 +151,19 @@ export class BrowserTools {
     return spec ? { hints: spec.hints, trusted: true } : undefined;
   }
 
-  async call(name: string, args: Readonly<Record<string, unknown>>, signal?: AbortSignal): Promise<Result> {
+  async call(name: string, args: Readonly<Record<string, unknown>>, signal?: AbortSignal, context?: BridgeCallContext): Promise<Result> {
     if (!this.owns(name)) return failed('Majarra has no such browser tool.');
     if (signal?.aborted) return failed('The call was cancelled.');
+    const tool = name.slice(BROWSER_TOOL_PREFIX.length);
     try {
-      return await this.#run(name.slice(BROWSER_TOOL_PREFIX.length), args);
+      if (this.#screen === undefined) return await this.#run(tool, args);
+      const done = await this.#screen.run(context?.threadId ?? NO_CHAT, () => this.#run(tool, args), signal);
+      if (done.ok) return done.value;
+      if (signal?.aborted) return failed('The call was cancelled.');
+      const line = done.ahead === 0 ? '' : done.ahead === 1 ? ' 1 more chat waits ahead of this one.' : ` ${done.ahead} more chats wait ahead of this one.`;
+      return failed(
+        `Majarra's browser is busy with another chat.${line} Nothing was done. Try the step again in a minute, or tell the person you're waiting for the browser.`,
+      );
     } catch (error) {
       if (error instanceof BrowserRefusedError) return failed(error.message);
       return failed('The browser could not do that step. Nothing was typed or sent by Majarra.');
@@ -226,7 +245,7 @@ export function withBrowserTools(apps: ServedTools, browser: BrowserTools): Serv
       return [...own, ...theirs.filter((t) => !browser.owns(t.name))];
     },
     call(name, args, signal, context) {
-      return browser.owns(name) ? browser.call(name, args, signal) : apps.call(name, args, signal, context);
+      return browser.owns(name) ? browser.call(name, args, signal, context) : apps.call(name, args, signal, context);
     },
   };
 }

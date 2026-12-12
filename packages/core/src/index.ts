@@ -487,6 +487,7 @@ export { itemPrompt, planPrompt, readSignal, type BotSignal } from './jobs/job-p
 export { JobBusyError, JobStore, type Job, type JobItem, type JobItemStatus, type JobStatus, type JobUsage, type JobHelper } from './jobs/job-store.js';
 export { JobGoalError, JobRunner, type JobRunnerOptions } from './jobs/job-runner.js';
 export { botMayType, guardedField, type FieldInfo, type GuardedField } from './browser/field-guard.js';
+export { SCREEN_IDLE_MS, SCREEN_WAIT_MS, ScreenQueue, type ScreenQueueOptions, type ScreenTurn } from './browser/screen-queue.js';
 export {
   RECORDED_ACTIONS,
   RECORDER_DRAIN_SCRIPT,
