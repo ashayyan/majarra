@@ -8,6 +8,7 @@ import type { TodayUsage } from '../src/galaxy/model';
 import { I18nProvider, type Locale } from '../src/i18n';
 import { createMockBridge, SAMPLE_THREADS, type MockBridge } from '../src/mockBridge';
 import { fetchRecentRuns, readUsageDay, readUsageRun, type UsageRun } from '../src/usage/api';
+import type { UsagePlanView } from '../src/usage/plans';
 import { sampleUsage } from '../src/usage/sampleUsage';
 import { runSpeed } from '../src/usage/format';
 import { formatRate } from '../src/chat/speed';
@@ -271,10 +272,17 @@ describe('UsageScreen', () => {
   for (const theme of ['dark', 'light'] as const) {
     it(`matches the snapshot (${theme})`, async () => {
       document.documentElement.setAttribute('data-theme', theme);
-      const { container } = renderScreen(sampleBridge());
+      // P3-B12: plans whose lines do not depend on the clock: one out of room, one quiet.
+      const at = NOW.getTime();
+      const plans = (): UsagePlanView[] => [
+        { engine: 'codex', usedPercent: 100, windowMins: 300, resetsAt: at + 3_600_000, reportedAt: at, limitedAt: at, limitedUntil: at + 3_600_000, full: true },
+        { engine: 'claude', usedPercent: null, windowMins: null, resetsAt: null, reportedAt: null, limitedAt: null, limitedUntil: null, full: false },
+      ];
+      const { container } = renderScreen(sampleBridge({ usage: { ...sampleUsage(IDS, NOW), plans } }));
       await screen.findByRole('table', { name: 'Runs on Fri 11 Dec' });
       // P12-O4: the spend-by-bot section loads on its own; wait for it so the snapshot is stable.
       await screen.findByRole('group', { name: 'This week' });
+      await screen.findByText(/no limit seen lately/);
       for (const el of container.querySelectorAll('[datetime]')) el.removeAttribute('datetime');
       for (const attr of ['id', 'aria-labelledby', 'aria-describedby']) {
         for (const el of container.querySelectorAll(`[${attr}]`)) el.setAttribute(attr, 'x');

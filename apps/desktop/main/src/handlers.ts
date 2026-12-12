@@ -45,6 +45,7 @@ import {
   type SecretStore,
   type ThreadStore,
   type UsageLedger,
+  type PlanHeadroom,
   JobBusyError,
   type Job,
   type JobRunner,
@@ -83,6 +84,8 @@ import {
   pendingApprovalSchema,
   usageBotSchema,
   usageEngineSchema,
+  usagePlanSchema,
+  type UsagePlan,
   usageDaySchema,
   usageRunSchema,
   usageTodaySchema,
@@ -258,6 +261,8 @@ export interface HandlerContext {
   secrets?: SecretsForIpc;
   /** The usage ledger (P1-B5). Without it, usage.* answer NOT_IMPLEMENTED. */
   usage?: Pick<UsageLedger, 'today' | 'runs' | 'daily' | 'bots' | 'week' | 'engines'>;
+  /** P3-B12: each subscription plan's last known room. Without it, usage.plans answers NOT_IMPLEMENTED. */
+  plans?: Pick<PlanHeadroom, 'list'>;
   /** The memory store (P2-B3). Without it, memory.* answer NOT_IMPLEMENTED. */
   memory?: Pick<MemoryStore, 'list' | 'add' | 'supersede' | 'forget'>;
   /**
@@ -453,6 +458,29 @@ function usageHandlers(
     // P3-F1: per engine and model, for the model picker's per-run cost.
     'usage.engines': async ({ days }) => ({ engines: usage.engines(days).flatMap((e) => safeUsageEngine(e)) }),
   };
+}
+
+/** P3-B12: what each subscription tool last said of its plan; each row rebuilt field by field. */
+function plansHandler(
+  plans: HandlerContext['plans'],
+  notYet: (channel: string) => () => Promise<never>,
+): Pick<IpcHandlers, 'usage.plans'> {
+  if (!plans) return { 'usage.plans': notYet('usage.plans') };
+  return { 'usage.plans': async () => ({ plans: plans.list().flatMap((p) => safeUsagePlan(p)) }) };
+}
+
+function safeUsagePlan(p: UsagePlan): UsagePlan[] {
+  const parsed = usagePlanSchema.safeParse({
+    engine: p.engine,
+    usedPercent: p.usedPercent,
+    windowMins: p.windowMins,
+    resetsAt: p.resetsAt,
+    reportedAt: p.reportedAt,
+    limitedAt: p.limitedAt,
+    limitedUntil: p.limitedUntil,
+    full: p.full,
+  });
+  return parsed.success ? [parsed.data] : [];
 }
 
 function safeUsageEngine(e: UsageEngine): UsageEngine[] {
@@ -654,6 +682,7 @@ function safeBot(b: Bot): Bot[] {
     model: b.model,
     fallbacks: b.fallbacks,
     lightModel: b.lightModel,
+    skipFullPlan: b.skipFullPlan,
     approvalLevel: b.approvalLevel,
     budgetDaily: b.budgetDaily,
     tone: b.tone,
@@ -1896,7 +1925,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   });
 
   const secret = secretHandlers(ctx.secrets, ctx.audit, notYet);
-  const usage = usageHandlers(ctx.usage, notYet);
+  const usage = { ...usageHandlers(ctx.usage, notYet), ...plansHandler(ctx.plans, notYet) };
   const memory = memoryHandlers(ctx.memory, notYet, ctx.pickMemoryExport, ctx.audit);
   // P12-G1: offers are read and closed only; taking one puts a draft in the renderer, nothing runs here.
   const offers: Pick<IpcHandlers, 'offers.list' | 'offers.close'> = {

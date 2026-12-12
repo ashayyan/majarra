@@ -796,6 +796,29 @@
   color: var(--muted);
 }
 
+/* ---------- Your plans (P3-B12) ---------- */
+
+.usage-plans {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  padding-block: var(--s-5);
+  border-block-start: 4px solid var(--raised);
+}
+
+.usage-plans-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.usage-plans-item[data-full='true'] {
+  color: var(--gold);
+}
+
 /* ---------- Spend by bot and the weekly meter (P12-O4) ---------- */
 
 .usage-bots {

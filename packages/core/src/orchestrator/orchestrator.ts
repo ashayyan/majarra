@@ -27,6 +27,7 @@ import { buildRecoveryPrompt } from '../engines/recovery-prompt.js';
 import type { EngineAdapter, EngineFallback, EngineTimingMark, HistoryTurn } from '../engines/types.js';
 import { checkEngineUse } from '../engines/engine-policy.js';
 import { routeTurn, type LightRouteReason } from '../engines/light-router.js';
+import type { PlanRoomSource } from '../engines/plan-headroom.js';
 import { BotBudgetReachedError, type BotBudgetSource } from '../ledger/bot-budget.js';
 import { SpendingCapReachedError, type SpendingCapSource } from '../ledger/spending-caps.js';
 import { resolveApprovalLevel, resolveChatMode } from '../policy/approval-policy.js';
@@ -168,6 +169,12 @@ export interface OrchestratorOptions {
    */
   onLightRoute?: (run: { readonly runId: string; readonly engine: string; readonly reason: LightRouteReason }) => void;
   /**
+   * P3-B12: each subscription plan's last known room. Told when an engine answers RATE_LIMITED or
+   * answers at all; asked before a run of a bot that sends work to a backup with room when its own
+   * plan is out of room. Absent: no plan is ever counted as full. A failing source never affects a run.
+   */
+  plans?: PlanRoomSource;
+  /**
    * Context budgeter (P2-B4): builds a new engine process's first message (memory facts,
    * running summary, newest turns, under a token cap). The engine calls it only when it starts a
    * process, so warm turns carry nothing extra. Absent: the engine quotes `history` itself.
@@ -272,6 +279,10 @@ interface ThreadRunConfig {
   readonly lightModel?: string;
   /** True when the person picked this chat's model: the router keeps it. */
   readonly pinned?: boolean;
+  /** P3-B12: when the bot's plan is known to be out of room, a backup with room takes the turn at once. */
+  readonly skipFullPlan?: true;
+  /** P3-B12: set on a run's own config when a backup took the turn before it started, and why. */
+  readonly planSkip?: RunFallback;
 }
 
 /** P3-B7 / P9-B8: the bot's light model, when its engine may still run it. Spread into a config. */
@@ -433,6 +444,7 @@ export class Orchestrator {
   readonly #onRunEnded: OrchestratorOptions['onRunEnded'];
   readonly #onRunStarted: OrchestratorOptions['onRunStarted'];
   readonly #onLightRoute: OrchestratorOptions['onLightRoute'];
+  readonly #plans: PlanRoomSource | undefined;
   readonly #context: RecoveryContextSource | undefined;
   readonly #budget: BotBudgetSource | undefined;
   readonly #caps: SpendingCapSource | undefined;
@@ -459,6 +471,7 @@ export class Orchestrator {
     this.#onRunEnded = options.onRunEnded;
     this.#onRunStarted = options.onRunStarted;
     this.#onLightRoute = options.onLightRoute;
+    this.#plans = options.plans;
     this.#queue = options.queue;
     this.#onQueueSent = options.onQueueSent;
     this.#context = options.context;
@@ -684,8 +697,10 @@ export class Orchestrator {
     const { threadId } = input;
     // P3-B7 / P9-B8: a short turn, or one near the budget, may go to the bot's light model.
     const route = this.#route(input, chosen, guard);
-    const config: ThreadRunConfig =
+    const routed: ThreadRunConfig =
       route.light === null || route.model === undefined ? chosen : { ...chosen, model: route.model, runModel: route.model };
+    // P3-B12: a bot whose own plan is out of room may hand the turn to a backup with room now.
+    const config = this.#spreadPlans(input, routed) ?? routed;
     // Its own controller, so a budget stop ends this member only; the chain still stops it.
     const controller = new AbortController();
     const onChainAbort = (): void => controller.abort();
@@ -1159,6 +1174,7 @@ export class Orchestrator {
       ...(bot?.engine !== undefined && { engine: bot.engine }),
       ...usableFallbacks(bot?.fallbacks),
       ...usableLightModel(bot?.engine, bot?.lightModel),
+      ...(bot?.skipFullPlan === true && { skipFullPlan: true as const }),
       ...(chosenModel !== undefined && { pinned: true }),
     };
     this.#configs.set(threadId, config);
@@ -1184,6 +1200,7 @@ export class Orchestrator {
       ...(member.engine !== undefined && { engine: member.engine }),
       ...usableFallbacks(member.fallbacks),
       ...usableLightModel(member.engine, member.lightModel),
+      ...(member.skipFullPlan === true && { skipFullPlan: true as const }),
     };
     this.#configs.set(key, config);
     return config;
@@ -1206,6 +1223,57 @@ export class Orchestrator {
       attached: input.attached === true,
       budgetShare: spentShare(guard),
     });
+  }
+
+  /**
+   * P3-B12: when the bot asks for it and its own plan is known to be out of room, the run's config
+   * on its first backup that has room, with the backups after it; null to run as configured. Every
+   * fallback rule still holds: only the bot's own backups, in order, only those the engine policy
+   * allows for this run (an unattended run never gets one that may not run unattended), never for
+   * a chat whose model the person picked, and only before the run starts.
+   */
+  #spreadPlans(input: { unattended?: boolean }, config: ThreadRunConfig): ThreadRunConfig | null {
+    const plans = this.#plans;
+    if (config.skipFullPlan !== true || config.pinned === true || plans === undefined || !config.fallbacks?.length) return null;
+    const outOfRoom = (engine: string): { until: number | null } | null => {
+      try {
+        return plans.outOfRoom(engine);
+      } catch {
+        return null;
+      }
+    };
+    const own = this.#engineIdOf(config);
+    const full = outOfRoom(own);
+    if (full === null) return null;
+    const unattended = input.unattended === true;
+    const index = config.fallbacks.findIndex(
+      (f) => checkEngineUse(f.engine, { unattended, model: f.model ?? null }) === null && outOfRoom(f.engine) === null,
+    );
+    const backup = config.fallbacks[index];
+    if (backup === undefined) return null;
+    const rest = config.fallbacks.slice(index + 1);
+    const next: { -readonly [K in keyof ThreadRunConfig]: ThreadRunConfig[K] } = {
+      ...config,
+      engine: backup.engine,
+      runModel: backup.model ?? null,
+      planSkip: { engine: backup.engine, reason: 'PLAN_FULL', from: own, ...(full.until !== null && { until: full.until }) },
+    };
+    delete next.model;
+    delete next.lightModel;
+    delete next.fallbacks;
+    if (backup.model !== undefined) next.model = backup.model;
+    if (rest.length > 0) next.fallbacks = rest;
+    return next;
+  }
+
+  /** P3-B12: tell the plan source what an engine answered; never affects the run. */
+  #planNote(engine: string, what: 'limit' | 'answered'): void {
+    try {
+      if (what === 'limit') this.#plans?.limitHit(engine);
+      else this.#plans?.answered(engine);
+    } catch {
+      // Plan state is for routing and the usage screen only.
+    }
   }
 
   /** The engine id the run and usage rows record: the one this config's turns actually run on. */
@@ -1335,8 +1403,15 @@ export class Orchestrator {
     const onTiming = (mark: EngineTimingMark): void => speed.mark(mark);
     const { instructions, model, engine, fallbacks } = config;
     // P3-B7: what the run and usage rows record; a backup that takes over the turn changes both.
-    const ran: { engine: string; model: string | null; fallback?: RunFallback } = { engine: this.#engineIdOf(config), model: config.runModel };
+    const ran: { engine: string; model: string | null; fallback?: RunFallback } = {
+      engine: this.#engineIdOf(config),
+      model: config.runModel,
+      // P3-B12: a backup took the turn before it started because the bot's plan was out of room.
+      ...(config.planSkip !== undefined && { fallback: config.planSkip }),
+    };
     const onEngineSwitch = (switchedEngine: string, switchedModel: string | undefined, reason: EngineErrorCode): void => {
+      // P3-B12: the engine that gave up the turn hit its plan's limit.
+      if (reason === 'RATE_LIMITED') this.#planNote(ran.engine, 'limit');
       ran.engine = switchedEngine;
       ran.model = switchedModel ?? null;
       // P3-B7: the chat says which backup answered and why; a code outside the list reads as "not available".
@@ -1429,9 +1504,11 @@ export class Orchestrator {
             delete plain.fallback;
             event = { ...plain, ...(stop && { stop }), ...(ran.fallback && { fallback: ran.fallback }) };
             this.#finish(runId, event.status === 'completed' ? 'done' : 'cancelled', null, speed, stop);
+            if (event.status === 'completed') this.#planNote(ran.engine, 'answered');
             break;
           }
           case 'error':
+            if (event.code === 'RATE_LIMITED') this.#planNote(ran.engine, 'limit');
             this.#finish(runId, 'error', event.code, speed, guard?.stop ?? null);
             // An engine's message may quote stderr; it leaves main redacted (P4-B3).
             event = { ...event, message: cutText(this.#redactor.text(event.message), MAX_ERROR_MESSAGE) };

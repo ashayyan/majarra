@@ -62,6 +62,7 @@ import {
   phoneBlockKey,
   pollPhoneAnswers,
   SqliteCodexState,
+  PlanHeadroom,
   createCodexBotEngine,
   resolveClaudeCommand,
   startMcpBridge,
@@ -583,6 +584,8 @@ if (!app.requestSingleInstanceLock()) {
     // Usage ledger (P1-B5): every rollup ends with today's totals pushed on usage.updated. Days a
     // quit or crash cut off are rolled up again now. No daily cap setting yet: capUsd is null.
     const ledger = new UsageLedger({ db: store.db });
+    // P3-B12: each subscription plan's last known room (what its tool reported, and limits hit).
+    const plans = new PlanHeadroom(store.db);
     try {
       ledger.refreshOnStart();
     } catch {
@@ -695,6 +698,14 @@ if (!app.requestSingleInstanceLock()) {
                 mcpConfig: openBridge ? (threadId) => openBridge.mcpConfigFor(threadId) : '{"mcpServers":{}}',
                 cwd: workDir,
                 ...(otlp !== null && { telemetry: otlp }),
+                // P3-B12: the plan window Claude Code reports with each turn; never a message or account.
+                onPlanReading: (reading) => {
+                  try {
+                    plans.record('claude', reading);
+                  } catch {
+                    // Plan state is for routing and the usage screen only.
+                  }
+                },
               }),
               // P3-B1: one warm `codex app-server`; thread ids kept in the database so a thread
               // resumes after a restart. Majarra's MCP tools are not passed to it yet (Phase 6).
@@ -735,6 +746,8 @@ if (!app.requestSingleInstanceLock()) {
       onQueueSent: () => log({ event: 'queue-sent' }),
       // P3-B7 / P9-B8: a turn went to its bot's light model; engine id and reason only, never the words.
       onLightRoute: ({ engine, reason }) => log({ event: 'light-route', engine, reason }),
+      // P3-B12: a bot may hand a turn to a backup with room when its own plan is out of room.
+      plans,
       // P2-B1: a bot's thread runs with its role prompt and model; bot.update/delete forget it.
       threadConfigFor: (threadId) => store.bots.threadConfig(threadId),
       // A chat's own mode and model, picked when it started.
@@ -1179,6 +1192,7 @@ if (!app.requestSingleInstanceLock()) {
           secrets,
           // P1-B5: today's totals, per-run usage and the day series, from the ledger.
           usage: ledger,
+          plans,
           // P2-B3: memory facts for the memory panel; prompts get them through P2-B4's budgeter.
           memory,
           // P2-B1: bot CRUD, limit 8.

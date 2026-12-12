@@ -30,7 +30,11 @@ describe('P2-F2 bot draft', () => {
       tone: null,
       fallbacks: [],
       lightModel: null,
+      skipFullPlan: false,
     });
+    // P3-B12: the option goes only with a backup.
+    expect(createPayload({ ...d, skipFullPlan: true }).skipFullPlan).toBe(false);
+    expect(createPayload({ ...d, skipFullPlan: true, fallbacks: [{ engine: 'codex', model: '' }] }).skipFullPlan).toBe(true);
     expect(createPayload({ ...d, model: 'other', modelOther: ' claude-opus-4-1 ', noCap: false, budget: '٢٫٥', tone: 'brief' }))
       .toMatchObject({ model: 'claude-opus-4-1', budgetDaily: 2.5, tone: 'brief' });
   });

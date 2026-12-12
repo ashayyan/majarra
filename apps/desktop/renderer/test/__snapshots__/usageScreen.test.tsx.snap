@@ -2082,6 +2082,37 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
         </table>
       </div>
     </section>
+    <section
+      aria-labelledby="x"
+      class="usage-plans"
+    >
+      <h3
+        class="usage-h3"
+        id="x"
+      >
+        Your plans
+      </h3>
+      <p
+        class="sand small"
+      >
+        What each tool last reported, not a live reading.
+      </p>
+      <ul
+        class="usage-plans-list"
+      >
+        <li
+          class="usage-plans-item"
+          data-full="true"
+        >
+          ⁨Codex⁩: hit its limit at 18:30, room again at 19:30
+        </li>
+        <li
+          class="usage-plans-item"
+        >
+          ⁨Claude Code⁩: no limit seen lately
+        </li>
+      </ul>
+    </section>
     <div
       class="usage-runs"
     >
@@ -4597,6 +4628,37 @@ exports[`UsageScreen > matches the snapshot (light) 1`] = `
           </tbody>
         </table>
       </div>
+    </section>
+    <section
+      aria-labelledby="x"
+      class="usage-plans"
+    >
+      <h3
+        class="usage-h3"
+        id="x"
+      >
+        Your plans
+      </h3>
+      <p
+        class="sand small"
+      >
+        What each tool last reported, not a live reading.
+      </p>
+      <ul
+        class="usage-plans-list"
+      >
+        <li
+          class="usage-plans-item"
+          data-full="true"
+        >
+          ⁨Codex⁩: hit its limit at 18:30, room again at 19:30
+        </li>
+        <li
+          class="usage-plans-item"
+        >
+          ⁨Claude Code⁩: no limit seen lately
+        </li>
+      </ul>
     </section>
     <div
       class="usage-runs"

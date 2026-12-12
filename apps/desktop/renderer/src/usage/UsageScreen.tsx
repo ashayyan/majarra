@@ -26,6 +26,7 @@ import {
 } from './format';
 import { useUsage } from './useUsage';
 import { BotUsage } from './BotUsage';
+import { PlansBlock } from './PlansBlock';
 import { formatRate } from '../chat/speed';
 
 /** Plot height in CSS px: 40 art pixels. */
@@ -139,6 +140,7 @@ function UsageReady({
         onMetric={setMetric}
       />
       <BotUsage bridge={bridge} />
+      <PlansBlock bridge={bridge} />
       <RunsTable day={picked} runs={runsOnDay(runs, picked)} />
       <CheckLegend />
     </>

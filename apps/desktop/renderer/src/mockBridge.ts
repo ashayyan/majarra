@@ -154,6 +154,7 @@ export const SAMPLE_BOTS: readonly BotSummary[] = Object.freeze([
     model: null,
     fallbacks: [],
     lightModel: null,
+    skipFullPlan: false,
     approvalLevel: 'ask_risky',
     budgetDaily: null,
     tone: null,
@@ -170,6 +171,7 @@ export const SAMPLE_BOTS: readonly BotSummary[] = Object.freeze([
     model: null,
     fallbacks: [],
     lightModel: null,
+    skipFullPlan: false,
     approvalLevel: 'ask_risky',
     budgetDaily: 2,
     tone: 'khaleeji',
@@ -186,6 +188,7 @@ export const SAMPLE_BOTS: readonly BotSummary[] = Object.freeze([
     model: null,
     fallbacks: [],
     lightModel: null,
+    skipFullPlan: false,
     approvalLevel: 'ask_always',
     budgetDaily: null,
     tone: null,
@@ -320,6 +323,7 @@ export const FULL_SKY_BOTS: readonly BotSummary[] = Object.freeze([
       model: null,
       fallbacks: [],
       lightModel: null,
+      skipFullPlan: false,
       approvalLevel: 'ask_risky',
       budgetDaily: null,
       tone: null,
@@ -1232,7 +1236,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   const notFound = { ok: false, error: { code: 'NOT_FOUND', message: 'Not found' } };
   // Bots (P2-B1): the same rules as the shared schemas and BotStore, enough for the dev page.
   const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:\-[\]/]{0,99}$/;
-  const BOT_FIELDS = ['name', 'avatar', 'rolePrompt', 'description', 'engine', 'model', 'fallbacks', 'lightModel', 'approvalLevel', 'budgetDaily', 'tone'];
+  const BOT_FIELDS = ['name', 'avatar', 'rolePrompt', 'description', 'engine', 'model', 'fallbacks', 'lightModel', 'skipFullPlan', 'approvalLevel', 'budgetDaily', 'tone'];
   const inList = (list: readonly string[], v: unknown) => typeof v === 'string' && list.includes(v);
   const nameKey = (n: string) => n.trim().normalize('NFC').toLowerCase();
   /** The checked fields of a bot.create / bot.update payload, or null when one is off. */
@@ -1271,6 +1275,10 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     if ('lightModel' in p) {
       if (p.lightModel !== null && !(typeof p.lightModel === 'string' && MODEL_ID.test(p.lightModel))) return null;
       out.lightModel = p.lightModel as string | null;
+    }
+    if ('skipFullPlan' in p) {
+      if (typeof p.skipFullPlan !== 'boolean') return null;
+      out.skipFullPlan = p.skipFullPlan;
     }
     if ('approvalLevel' in p) {
       if (!inList(APPROVAL_LEVELS, p.approvalLevel)) return null;
@@ -1992,6 +2000,11 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         }
         return { ok: true, data: { bots: options.usage?.bots?.(days as number) ?? [] } };
       }
+      // P3-B12: what each subscription tool last said of its plan's room.
+      case 'usage.plans': {
+        if (!hasKeys(payload, [])) return badUsage(channel);
+        return { ok: true, data: { plans: options.usage?.plans?.() ?? [] } };
+      }
       // P3-F1: runs and cost per engine and model, for the model picker.
       case 'usage.engines': {
         const days = (payload as { days?: unknown } | null)?.days;
@@ -2349,6 +2362,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
           model: fields.model ?? null,
           fallbacks: fields.fallbacks ?? [],
           lightModel: fields.lightModel ?? null,
+          skipFullPlan: fields.skipFullPlan ?? false,
           approvalLevel: fields.approvalLevel ?? 'ask_risky',
           budgetDaily: fields.budgetDaily ?? null,
           tone: fields.tone ?? null,
@@ -2473,6 +2487,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
             model: b.model,
             fallbacks: [],
             lightModel: null,
+            skipFullPlan: false,
             approvalLevel: 'ask_always',
             budgetDaily: null,
             tone: b.tone,

@@ -112,6 +112,7 @@ describe('P2-F2 bot editor: create', () => {
         tone: 'brief',
         fallbacks: [],
         lightModel: null,
+        skipFullPlan: false,
       },
     ]);
     expect(onDone).toHaveBeenCalledWith({ kind: 'created', bot: expect.objectContaining({ name: 'المترجم' }) });
@@ -254,6 +255,55 @@ describe('P3-B7 bot editor: backups', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Add a backup' }));
     await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
     expect(calls(invoke, 'bot.update')).toEqual([{ botId: RESEARCHER.id, fallbacks: [{ engine: 'codex', model: null }] }]);
+  });
+});
+
+describe('P3-B12 bot editor: spread work across my plans', () => {
+  const OPTION = 'When its plan is out of room, use a backup right away';
+
+  it('offers the option only once the bot has a backup, off by default, and sends it with the bot', async () => {
+    const { user, dialog, invoke } = await openEditor();
+    await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Spread');
+    expect(within(dialog).queryByRole('checkbox', { name: OPTION })).toBeNull();
+    await user.click(within(dialog).getByRole('button', { name: 'Add a backup' }));
+    const option = within(dialog).getByRole('checkbox', { name: OPTION });
+    expect(option).not.toBeChecked();
+    expect(option).toHaveAccessibleDescription(/last reported/);
+    await user.click(option);
+    await user.click(within(dialog).getByRole('button', { name: 'Create bot' }));
+    expect(calls(invoke, 'bot.create')[0]).toMatchObject({ fallbacks: [{ engine: 'codex', model: null }], skipFullPlan: true });
+  });
+
+  it('an edit sends only the option; removing the last backup turns it off', async () => {
+    const { user, dialog, invoke } = await openEditor({
+      bot: { ...RESEARCHER, fallbacks: [{ engine: 'codex', model: null }], skipFullPlan: false },
+    });
+    await user.click(within(dialog).getByRole('checkbox', { name: OPTION }));
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+    expect(calls(invoke, 'bot.update')).toEqual([{ botId: RESEARCHER.id, skipFullPlan: true }]);
+  });
+
+  it('drops the option with the last backup', async () => {
+    const { user, dialog, invoke } = await openEditor({
+      bot: { ...RESEARCHER, fallbacks: [{ engine: 'codex', model: null }], skipFullPlan: true },
+    });
+    await user.click(within(dialog).getByRole('button', { name: 'Remove backup 1' }));
+    expect(within(dialog).queryByRole('checkbox', { name: OPTION })).toBeNull();
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+    expect(calls(invoke, 'bot.update')).toEqual([{ botId: RESEARCHER.id, fallbacks: [], skipFullPlan: false }]);
+  });
+
+  it('is not offered on a model API, which has no plan to run out of', async () => {
+    const { user, dialog } = await openEditor();
+    await user.click(within(within(dialog).getByRole('group', { name: 'Runs on' })).getByRole('radio', { name: 'OpenAI API' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Add a backup' }));
+    expect(within(dialog).queryByRole('checkbox', { name: OPTION })).toBeNull();
+  });
+
+  it('reads in Arabic', async () => {
+    const { user, dialog } = await openEditor({ locale: 'ar' });
+    await user.click(within(dialog).getByRole('button', { name: 'أضف احتياطيًا' }));
+    expect(within(dialog).getByRole('checkbox', { name: 'إذا نفدت سعة خطته، استخدم احتياطيًا فورًا' })).not.toBeChecked();
   });
 });
 

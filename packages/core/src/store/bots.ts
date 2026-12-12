@@ -72,6 +72,8 @@ export interface ThreadBotConfig {
   readonly fallbacks?: readonly BotFallback[];
   /** P3-B7 / P9-B8: an API engine's model for short messages and a nearly spent budget; absent: none. */
   readonly lightModel?: string;
+  /** P3-B12: when its plan is known to be out of room, a backup with room takes the turn at once; absent: off. */
+  readonly skipFullPlan?: true;
   /** Read by the orchestrator at each run start; the PolicyEngine applies it (P2-B8). */
   readonly approvalLevel: ApprovalLevel;
 }
@@ -86,6 +88,7 @@ interface BotRow {
   model: string | null;
   fallbacks: string;
   light_model: string | null;
+  skip_full_plan: number;
   approval_level: string;
   budget_daily: number | null;
   tone: string | null;
@@ -94,7 +97,7 @@ interface BotRow {
 }
 
 const COLUMNS =
-  'id, name, avatar, role_prompt, description, engine, model, fallbacks, light_model, approval_level, budget_daily, tone, created_at, updated_at';
+  'id, name, avatar, role_prompt, description, engine, model, fallbacks, light_model, skip_full_plan, approval_level, budget_daily, tone, created_at, updated_at';
 
 const toBot = (r: BotRow): Bot => ({
   id: r.id,
@@ -106,6 +109,7 @@ const toBot = (r: BotRow): Bot => ({
   model: r.model,
   fallbacks: readFallbacks(r.fallbacks),
   lightModel: r.light_model,
+  skipFullPlan: r.skip_full_plan === 1,
   approvalLevel: r.approval_level as ApprovalLevel,
   budgetDaily: r.budget_daily,
   tone: r.tone as BotTone | null,
@@ -206,6 +210,7 @@ export class BotStore {
       model: v.model ?? null,
       fallbacks: v.fallbacks ?? [],
       lightModel: v.lightModel ?? null,
+      skipFullPlan: v.skipFullPlan ?? false,
       approvalLevel: v.approvalLevel ?? 'ask_risky',
       budgetDaily: v.budgetDaily ?? null,
       tone: v.tone ?? null,
@@ -221,8 +226,8 @@ export class BotStore {
         this.db
           .prepare(
             `INSERT INTO bot (id, name, name_key, avatar, role_prompt, description, engine, model, fallbacks, light_model,
-               approval_level, budget_daily, tone, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+               skip_full_plan, approval_level, budget_daily, tone, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           )
           .run(
             bot.id,
@@ -235,6 +240,7 @@ export class BotStore {
             bot.model,
             JSON.stringify(bot.fallbacks),
             bot.lightModel,
+            bot.skipFullPlan ? 1 : 0,
             bot.approvalLevel,
             bot.budgetDaily,
             bot.tone,
@@ -269,6 +275,7 @@ export class BotStore {
         ...(p.lightModel !== undefined && { lightModel: p.lightModel }),
         // A move to a subscription CLI drops the light model, which only an API engine may use.
         ...(p.engine !== undefined && p.lightModel === undefined && !isApiEngine(p.engine) && { lightModel: null }),
+        ...(p.skipFullPlan !== undefined && { skipFullPlan: p.skipFullPlan }),
         ...(p.approvalLevel !== undefined && { approvalLevel: p.approvalLevel }),
         ...(p.budgetDaily !== undefined && { budgetDaily: p.budgetDaily }),
         ...(p.tone !== undefined && { tone: p.tone }),
@@ -280,7 +287,7 @@ export class BotStore {
         this.db
           .prepare(
             `UPDATE bot SET name = ?, name_key = ?, avatar = ?, role_prompt = ?, description = ?, engine = ?, model = ?,
-               fallbacks = ?, light_model = ?, approval_level = ?, budget_daily = ?, tone = ?, updated_at = ?
+               fallbacks = ?, light_model = ?, skip_full_plan = ?, approval_level = ?, budget_daily = ?, tone = ?, updated_at = ?
              WHERE id = ? AND archived_at IS NULL`,
           )
           .run(
@@ -293,6 +300,7 @@ export class BotStore {
             next.model,
             JSON.stringify(next.fallbacks),
             next.lightModel,
+            next.skipFullPlan ? 1 : 0,
             next.approvalLevel,
             next.budgetDaily,
             next.tone,
@@ -339,11 +347,11 @@ export class BotStore {
     const row = this.db
       .prepare(
         `SELECT b.id AS id, b.role_prompt AS role_prompt, b.description AS description, b.model AS model, b.engine AS engine,
-           b.fallbacks AS fallbacks, b.light_model AS light_model, b.approval_level AS approval_level
+           b.fallbacks AS fallbacks, b.light_model AS light_model, b.skip_full_plan AS skip_full_plan, b.approval_level AS approval_level
          FROM thread t JOIN bot b ON b.id = t.bot_id
          WHERE t.id = ? AND b.archived_at IS NULL`,
       )
-      .get(threadId) as Pick<BotRow, 'id' | 'role_prompt' | 'description' | 'model' | 'engine' | 'fallbacks' | 'light_model' | 'approval_level'> | undefined;
+      .get(threadId) as Pick<BotRow, 'id' | 'role_prompt' | 'description' | 'model' | 'engine' | 'fallbacks' | 'light_model' | 'skip_full_plan' | 'approval_level'> | undefined;
     if (!row) return undefined;
     const instructions = botInstructions(row.role_prompt, row.description);
     const fallbacks = readFallbacks(row.fallbacks);
@@ -354,6 +362,7 @@ export class BotStore {
       engine: row.engine,
       ...(fallbacks.length > 0 && { fallbacks }),
       ...(row.light_model !== null && { lightModel: row.light_model }),
+      ...(row.skip_full_plan === 1 && { skipFullPlan: true as const }),
       approvalLevel: row.approval_level as ApprovalLevel,
     };
   }

@@ -147,6 +147,11 @@ const fields = {
   fallbacks: botFallbacksSchema,
   /** P3-B7: the model an API engine answers short messages with, and every message near the bot's budget; null: none. */
   lightModel: modelField,
+  /**
+   * P3-B12: when the bot's own plan is known to be out of room (the tool said so, or it hit its
+   * limit lately), its first backup with room takes the turn at once. Off by default.
+   */
+  skipFullPlan: z.boolean(),
   approvalLevel: z.enum(APPROVAL_LEVELS),
   budgetDaily: z.number().finite().min(0).max(BOT_BUDGET_MAX_USD).nullable(),
   tone: z.enum(BOT_TONES).nullable(),
@@ -162,6 +167,7 @@ export const botCreateSchema = z.strictObject({
   model: fields.model.optional(),
   fallbacks: fields.fallbacks.optional(),
   lightModel: fields.lightModel.optional(),
+  skipFullPlan: fields.skipFullPlan.optional(),
   approvalLevel: fields.approvalLevel.optional(),
   budgetDaily: fields.budgetDaily.optional(),
   tone: fields.tone.optional(),
@@ -176,6 +182,7 @@ const patchFields = {
   model: fields.model.optional(),
   fallbacks: fields.fallbacks.optional(),
   lightModel: fields.lightModel.optional(),
+  skipFullPlan: fields.skipFullPlan.optional(),
   approvalLevel: fields.approvalLevel.optional(),
   budgetDaily: fields.budgetDaily.optional(),
   tone: fields.tone.optional(),
@@ -231,6 +238,7 @@ export const botSchema = z.strictObject({
   model: fields.model,
   fallbacks: fields.fallbacks,
   lightModel: fields.lightModel,
+  skipFullPlan: fields.skipFullPlan,
   approvalLevel: fields.approvalLevel,
   budgetDaily: fields.budgetDaily,
   tone: fields.tone,

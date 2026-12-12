@@ -39,6 +39,12 @@ describe('bot channels on the bridge', () => {
     expect(readBot({ ...bot, lightModel: 'gpt-5-mini' })?.lightModel).toBe('gpt-5-mini');
     expect(readBot({ ...bot, lightModel: '--x' })).toBeNull();
     expect(readBot({ ...bot, lightModel: 3 })).toBeNull();
+    // P3-B12: a yes or no; an older main that sends none reads as off.
+    const noSpread: Record<string, unknown> = { ...bot };
+    delete noSpread.skipFullPlan;
+    expect(readBot(noSpread)?.skipFullPlan).toBe(false);
+    expect(readBot({ ...bot, skipFullPlan: true })?.skipFullPlan).toBe(true);
+    expect(readBot({ ...bot, skipFullPlan: 'yes' })).toBeNull();
   });
 
   it('listBots answers the bots, or a code; never throws', async () => {

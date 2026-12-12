@@ -94,6 +94,7 @@ function makeHandlers(): IpcHandlers {
     'usage.daily': vi.fn(async () => ({ days: [] })),
     'usage.bots': vi.fn(async () => ({ bots: [] })),
     'usage.engines': vi.fn(async () => ({ engines: [] })),
+    'usage.plans': vi.fn(async () => ({ plans: [] })),
     'usage.week': vi.fn(async () => ({
       from: '2026-12-06',
       to: '2026-12-12',

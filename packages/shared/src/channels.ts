@@ -49,6 +49,7 @@ export const IPC_CHANNEL_NAMES = Object.freeze([
   'usage.bots',
   'usage.week',
   'usage.engines',
+  'usage.plans',
   'voice.status',
   'voice.set',
   'voice.download',

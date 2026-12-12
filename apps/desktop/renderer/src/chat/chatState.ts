@@ -127,11 +127,15 @@ export interface ToolEntry {
  * What a finished live run measured (UX-3 chips). Each field is there only when the engine
  * reported it (tokens, cost) or the run completed with a send time known (ms).
  */
-/** P3-B7: why a bot's own engine handed the turn to a backup. */
-export type FallbackReason = 'AUTH_REQUIRED' | 'RATE_LIMITED' | 'NETWORK' | 'ENGINE_CRASHED' | 'UNKNOWN';
+/** P3-B7: why a bot's own engine handed the turn to a backup. P3-B12: PLAN_FULL, its plan was out of room. */
+export type FallbackReason = 'AUTH_REQUIRED' | 'RATE_LIMITED' | 'NETWORK' | 'ENGINE_CRASHED' | 'UNKNOWN' | 'PLAN_FULL';
 export interface RunFallback {
   engine: string;
   reason: FallbackReason;
+  /** P3-B12: the engine whose plan was out of room. */
+  from?: string;
+  /** P3-B12: when that plan has room again, as its tool said (ms since 1970). */
+  until?: number;
 }
 
 export interface ReplyMeta {

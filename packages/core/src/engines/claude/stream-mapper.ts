@@ -43,7 +43,22 @@ export interface MapResult {
   readonly toolResults?: readonly ToolResult[];
   /** A result line's `total_cost_usd` as reported: the process's running total, the next turn's baseline. */
   readonly costTotalUsd?: number;
+  /** P3-B12: a rate_limit_event's plan window. Never an engine event; never anything but these fields. */
+  readonly planReading?: ClaudePlanReading;
 }
+
+/** P3-B12: what Claude Code's rate_limit_event says of the plan (times in ms since 1970). */
+export interface ClaudePlanReading {
+  /** Share of the window used, 0 to 100; null when not sent. */
+  readonly usedPercent: number | null;
+  readonly windowMins: number | null;
+  readonly resetsAt: number | null;
+  /** The CLI said the plan is out of room (status `rejected`). */
+  readonly limited: boolean;
+}
+
+/** Window lengths of the rate limit types the CLI names (docs/trials/T1.md). */
+const WINDOW_MINS: Readonly<Record<string, number>> = { five_hour: 300, seven_day: 10_080, seven_day_opus: 10_080, seven_day_sonnet: 10_080 };
 
 export interface ClaudeStreamMapperOptions {
   /**
@@ -58,6 +73,7 @@ type Json = Record<string, unknown>;
 
 const isObject = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v);
 const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
+const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
 const count = (v: unknown): number => (typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : 0);
 const cap = (s: string, n: number): string => (s.length > n ? s.slice(0, n) : s);
 
@@ -127,10 +143,37 @@ export class ClaudeStreamMapper {
         return this.#toolResults(msg);
       case 'stream_event':
         return this.#streamEvent(msg);
+      case 'rate_limit_event':
+        return this.#rateLimit(msg);
       default:
-        // system, rate_limit_event and future types.
+        // system and future types.
         return none;
     }
+  }
+
+  /**
+   * P3-B12: `rate_limit_info` carries the plan's status, the named window's reset and, on newer
+   * CLIs, `unifiedWindows` with each window's utilization (0 to 1). A rejected window is the one
+   * that counts; else the one named by `rateLimitType`.
+   */
+  #rateLimit(msg: Json): MapResult {
+    const info = msg['rate_limit_info'];
+    if (!isObject(info)) return none;
+    const windows: Json = isObject(info['unifiedWindows']) ? info['unifiedWindows'] : {};
+    const named = str(info['rateLimitType']);
+    let key = Object.keys(windows).find((k) => isObject(windows[k]) && windows[k]['status'] === 'rejected') ?? named;
+    if (key !== undefined && !isObject(windows[key]) && key !== named) key = named;
+    const found = key === undefined ? undefined : windows[key];
+    const window: Json | undefined = isObject(found) ? found : undefined;
+    const utilization = num(window?.['utilization']);
+    const resets = num(window?.['resetsAt']) ?? (key === named ? num(info['resetsAt']) : undefined);
+    const planReading: ClaudePlanReading = {
+      usedPercent: utilization === undefined ? null : Math.round(Math.max(0, utilization) * 10_000) / 100,
+      windowMins: key === undefined ? null : (WINDOW_MINS[key] ?? null),
+      resetsAt: resets === undefined || resets < 0 ? null : Math.round(resets * 1000),
+      limited: info['status'] === 'rejected' || window?.['status'] === 'rejected',
+    };
+    return { events: [], terminal: false, planReading };
   }
 
   #assistant(msg: Json): MapResult {
