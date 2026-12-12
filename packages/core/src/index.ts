@@ -194,6 +194,7 @@ export {
 } from './policy/policy-engine.js';
 export {
   classifyTool,
+  actionClassFor,
   decideApproval,
   floorFor,
   isInsideWorkspace,

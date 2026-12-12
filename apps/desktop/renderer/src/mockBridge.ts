@@ -67,6 +67,7 @@ import {
   readBotPackPreview,
   type BotAvatar,
   type BotPackBot,
+  type YesRulesView,
 } from './bridge';
 import { pcAppName } from './pc/api';
 import type { EngineDetectResult } from './engines/detect';
@@ -383,6 +384,10 @@ export interface MockBridgeOptions {
   deepLink?: unknown;
   /** The ask bar's saved chord (P12-B1). Default Control+Alt+Space. */
   askBarAccelerator?: string;
+  /** P12-L1: which actions need a yes at start (default: each bot's level; spend and passwords ask). */
+  yesRules?: Partial<YesRulesView>;
+  /** P12-L1: false leaves settings.*YesRules out, like an older main. */
+  yesRulesAvailable?: boolean;
   /** When true, another app holds the saved chord, so the bar starts unregistered with an offer. */
   askBarTaken?: boolean;
   /** P12-F1: what askBar.item answers, as if the bar read it on opening. Default none. */
@@ -749,6 +754,15 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   let stops = 0;
   let locale: Locale = options.locale ?? 'ar';
   let onboarding: OnboardingState = { ...(options.onboarding ?? { done: true, step: 'meet' }) };
+  let yesRules: YesRulesView = {
+    send: 'bot_level',
+    publish: 'bot_level',
+    delete: 'bot_level',
+    write: 'bot_level',
+    ...options.yesRules,
+    spend: 'ask',
+    password: 'ask',
+  };
   let botToBot = options.botToBot ?? true;
   // P12-H3: each room chat's owner, and its changes newest first.
   const roomOwners = new Map<string, string>();
@@ -1366,6 +1380,26 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         }
         locale = p.locale;
         return { ok: true, data: { locale } };
+      }
+      case 'settings.getYesRules':
+        return { ok: true, data: { ...yesRules } };
+      case 'settings.setYesRules': {
+        // Same strict check as main's zod schema: the six fields, spend and password only 'ask'.
+        const p = payload as Record<string, unknown> | null;
+        const isChoice = (v: unknown) => v === 'ask' || v === 'bot_level' || v === 'no_ask';
+        if (
+          !hasKeys(payload, ['send', 'publish', 'delete', 'write', 'spend', 'password']) ||
+          !isChoice(p?.send) ||
+          !isChoice(p?.publish) ||
+          !isChoice(p?.delete) ||
+          !isChoice(p?.write) ||
+          p?.spend !== 'ask' ||
+          p?.password !== 'ask'
+        ) {
+          return badSecret(channel);
+        }
+        yesRules = { ...(p as unknown as YesRulesView) };
+        return { ok: true, data: { ...yesRules } };
       }
       case 'settings.getOnboarding':
         return { ok: true, data: { ...onboarding } };
@@ -2326,7 +2360,10 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   };
 
   return Object.freeze({
-    channels: BRIDGE_CHANNELS,
+    channels:
+      options.yesRulesAvailable === false
+        ? BRIDGE_CHANNELS.filter((c) => c !== 'settings.getYesRules' && c !== 'settings.setYesRules')
+        : BRIDGE_CHANNELS,
     invoke: invoke as MajarraBridge['invoke'],
     onRunEvent(listener: (payload: unknown) => void) {
       listeners.add(listener);
