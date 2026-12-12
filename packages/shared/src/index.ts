@@ -18,6 +18,7 @@ export {
 export {
   AUDIT_APPENDED_CHANNEL,
   ASK_BAR_DRAFT_CHANNEL,
+  DEEP_LINK_CHANNEL,
   JOB_UPDATED_CHANNEL,
   CLIPBOARD_WRITE_CHANNEL,
   IPC_CHANNEL_NAMES,
@@ -515,3 +516,16 @@ export {
   type FactVerdict,
   type Figure,
 } from './figures.js';
+export {
+  DEEP_LINK_MAX,
+  DEEP_LINK_SCHEME,
+  DEEP_LINK_TEXT_MAX,
+  deepLinkPayloadSchema,
+  deepLinkRequestSchemas,
+  deepLinkResponseSchemas,
+  deepLinkSchema,
+  formatDeepLink,
+  parseDeepLink,
+  type DeepLink,
+  type DeepLinkPayload,
+} from './deep-link.js';

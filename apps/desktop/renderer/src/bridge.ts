@@ -97,6 +97,7 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'askBar.submit',
   'askBar.ask',
   'askBar.open',
+  'deepLink.take',
 ] as const);
 
 /** Mirrors THREAD_PAGE_MAX in packages/shared/src/tool.ts: most messages one thread.get page holds. */
@@ -356,6 +357,8 @@ export interface BridgeRequests {
   'askBar.ask': { text: string; withItem?: boolean; botId?: string; job?: boolean; factCheck?: boolean };
   /** P12-B4, from the bar: show that chat in Majarra's window. Resolves { opened: true }. */
   'askBar.open': { threadId: string };
+  /** P12-I5: a `majarra://` link that arrived before the window could listen. Resolves { link | null }. */
+  'deepLink.take': Record<string, never>;
 }
 
 /** Mirrors packages/shared/src/ask-bar.ts (P12-B1). */
@@ -869,6 +872,12 @@ export interface MajarraBridge {
    * older preload still loads the shell.
    */
   onAskBarDraft?(listener: (payload: unknown) => void): () => void;
+  /**
+   * Subscribe to the deepLink.open push channel (DEEP_LINK_CHANNEL in shared, P12-I5): a
+   * `majarra://` link the OS handed Majarra, checked with readDeepLink. It only opens a chat or a
+   * draft; nothing is sent. Optional so an older preload still loads the shell.
+   */
+  onDeepLink?(listener: (payload: unknown) => void): () => void;
   /**
    * Optional preload hook to open an https vendor page in the default browser, resolving to the
    * usual { ok } envelope. Today's preload (P1-B6) has none: main's window-open handler sends

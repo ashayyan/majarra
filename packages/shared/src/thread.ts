@@ -18,6 +18,7 @@ import type { AskBarItem, AskBarState } from './ask-bar.js';
 import type { PhoneSettings, PhoneTestResponse } from './phone.js';
 import type { BrowserPlaceResponse, BrowserState } from './browser.js';
 import type { BotPcAppsView, PcState } from './pc.js';
+import type { DeepLink } from './deep-link.js';
 import type { ApprovalListPendingResponse } from './approval.js';
 import type {
   SecretDeleteResponse,
@@ -195,4 +196,5 @@ export interface IpcResponses {
   'askBar.submit': { sent: true };
   'askBar.ask': { threadId: string; runId: string } | { threadId: string; jobId: string };
   'askBar.open': { opened: true };
+  'deepLink.take': { link: DeepLink | null };
 }

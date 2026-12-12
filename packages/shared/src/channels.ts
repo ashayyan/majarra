@@ -90,6 +90,7 @@ export const IPC_CHANNEL_NAMES = Object.freeze([
   'askBar.submit',
   'askBar.ask',
   'askBar.open',
+  'deepLink.take',
 ] as const);
 
 export type IpcChannelName = (typeof IPC_CHANNEL_NAMES)[number];
@@ -146,6 +147,12 @@ export const JOB_UPDATED_CHANNEL = 'job.updated';
  */
 export const ASK_BAR_DRAFT_CHANNEL = 'askBar.draft';
 
+/**
+ * Main pushes a `majarra://` link (P12-I5) that the OS handed it to Majarra's own window, already
+ * checked by parseDeepLink. The window only opens what it names; it never sends or starts a run.
+ */
+export const DEEP_LINK_CHANNEL = 'deepLink.open';
+
 /** Channels main pushes on. The renderer never invokes them. */
 export const IPC_PUSH_CHANNEL_NAMES = Object.freeze([
   RUN_EVENT_CHANNEL,
@@ -155,6 +162,7 @@ export const IPC_PUSH_CHANNEL_NAMES = Object.freeze([
   AUDIT_APPENDED_CHANNEL,
   JOB_UPDATED_CHANNEL,
   ASK_BAR_DRAFT_CHANNEL,
+  DEEP_LINK_CHANNEL,
 ] as const);
 
 export type IpcPushChannelName = (typeof IPC_PUSH_CHANNEL_NAMES)[number];

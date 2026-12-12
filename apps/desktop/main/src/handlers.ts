@@ -86,6 +86,7 @@ import {
   type AskBarItem,
   type AskBarState,
   type PhoneSettings,
+  type DeepLink,
 } from '@majarra/shared';
 import {
   BotRuleError,
@@ -226,6 +227,8 @@ export interface HandlerContext {
   pc?: PcForIpc;
   /** The ask bar (P12-B1). Without it, askBar.* answer NOT_IMPLEMENTED. */
   askBar?: AskBarForIpc;
+  /** Deep links (P12-I5): hands over a link that arrived before the window listened. */
+  deepLinks?: { take(): DeepLink | null };
 }
 
 /**
@@ -1379,6 +1382,10 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   const browser = browserHandlers(ctx.browser, notYet);
   const pcControl = pcHandlers(ctx.pc, ctx.audit, notYet);
   const askBar = askBarHandlers(ctx.askBar, notYet);
+  const deepLinks = ctx.deepLinks;
+  const takeDeepLink: IpcHandlers['deepLink.take'] = deepLinks
+    ? async () => ({ link: deepLinks.take() })
+    : notYet('deepLink.take');
 
   const threads = ctx.threads;
   if (!threads) {
@@ -1398,6 +1405,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       ...browser,
       ...pcControl,
       ...askBar,
+      'deepLink.take': takeDeepLink,
       'app.ping': ping,
       'engine.detect': detect,
       'settings.getLocale': getLocale,
@@ -1475,6 +1483,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     ...browser,
     ...pcControl,
     ...askBar,
+    'deepLink.take': takeDeepLink,
     'app.ping': ping,
     'engine.detect': detect,
     'settings.getLocale': getLocale,

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocale, useSetLocale, useT } from './i18n';
 import { Starfield, Suhail } from './sprites';
 import { useTheme } from './theme';
@@ -41,6 +41,7 @@ import { JobNotices } from './jobs/JobNotices';
 import { useRoutines } from './routines/useRoutines';
 import { PcBar } from './pc/PcBar';
 import { onAskBarDraft, onAskBarOpen } from './askbar/api';
+import { onDeepLink, takeDeepLink, type DeepLinkView } from './links/deepLinks';
 import type { Token } from './sprites/art';
 
 interface OpenChat {
@@ -338,6 +339,43 @@ export function App({
       setChat((c) => ({ view: c.view + 1, threadId, focusComposer: true }));
     });
   }, [bridge]);
+
+  // P12-I5: a `majarra://` link opens a bot's chat, a chat, the chat that holds a job, or a new
+  // chat with a draft. It never sends: the draft waits in the composer for the person to send.
+  const botsForLinks = useRef(liveBots);
+  useEffect(() => {
+    botsForLinks.current = liveBots;
+  }, [liveBots]);
+  const openDeepLink = useCallback((link: DeepLinkView) => {
+    const known = (id: string | undefined) => (id ? botsForLinks.current?.find((b) => b.id === id) : undefined);
+    setView('chat');
+    if (link.kind === 'chat' || link.kind === 'job') {
+      setChat((c) => ({ view: c.view + 1, threadId: link.threadId, focusComposer: true }));
+      return;
+    }
+    // A bot Majarra does not have (deleted, or from another PC) opens a plain new chat instead.
+    const bot = known(link.botId);
+    const draft = link.kind === 'new' ? link.text : undefined;
+    setChat((c) => ({
+      view: c.view + 1,
+      threadId: null,
+      focusComposer: true,
+      ...(bot && { bot: { id: bot.id, name: bot.name } }),
+      ...(draft !== undefined && { draft }),
+    }));
+  }, []);
+  useEffect(() => {
+    if (!bridge) return undefined;
+    return onDeepLink(bridge, openDeepLink);
+  }, [bridge, openDeepLink]);
+  // The link that started Majarra waits in main until the bot list is here to name its bot.
+  const botsKnown = liveBots !== null || botsState.failed;
+  useEffect(() => {
+    if (!bridge || !botsKnown) return;
+    void takeDeepLink(bridge).then((link) => {
+      if (link) openDeepLink(link);
+    });
+  }, [bridge, botsKnown, openDeepLink]);
 
   // A thread opened or a chat started from the keyboard puts the cursor in the new composer,
   // once the chat view for it is on screen.

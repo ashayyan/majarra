@@ -51,6 +51,14 @@ electronFuses:
   enableNodeOptionsEnvironmentVariable: false
   grantFileProtocolExtraPrivileges: false
 
+# P12-I5: `majarra://` links. macOS and Linux read this list; on Windows main registers the scheme
+# for the current user at start (app.setAsDefaultProtocolClient), since a per-user install has no
+# admin rights to write it here.
+protocols:
+  - name: Majarra link
+    schemes:
+      - majarra
+
 win:
   target:
     - target: nsis
