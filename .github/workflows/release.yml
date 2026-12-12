@@ -62,8 +62,11 @@ jobs:
           EVENT: ${{ github.event_name }}
           TAG: ${{ steps.version.outputs.tag }}
         run: |
-          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            if [ "$EVENT" = workflow_dispatch ]; then echo "::error::A release for $TAG already exists"; exit 1; fi
+          # gh release view can't find a draft by its tag (a draft has no tag yet),
+          # so list releases and match tag_name, which drafts carry too.
+          found=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq "[.[] | select(.tag_name == \"$TAG\")] | length")
+          if [ "$found" != 0 ]; then
+            if [ "$EVENT" = workflow_dispatch ]; then echo "::error::A release or draft for $TAG already exists"; exit 1; fi
             echo "::notice::A release for $TAG already exists (likely just published); nothing to build"
             echo "skip=true" >> "$GITHUB_OUTPUT"
             exit 0
