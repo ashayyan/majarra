@@ -403,6 +403,18 @@ export {
   type SchedulerTimers,
   type WakeLock,
 } from './routines/scheduler.js';
+export {
+  FOLLOW_UP_AFTER_MS,
+  FOLLOW_UP_BATCH,
+  FOLLOW_UP_MAX_AGE_MS,
+  FollowUps,
+  MemoryFollowUpSeen,
+  findFollowUps,
+  type FollowUp,
+  type FollowUpKind,
+  type FollowUpSeen,
+  type FollowUpsOptions,
+} from './followups/follow-ups.js';
 export { resolveWallTime, systemTimeZone, wallTimeOf, type WallTime } from './routines/zoned-time.js';
 export { EvidenceChecker, type EvidenceCheckerOptions, type EvidenceResult, type NamedCheck } from './jobs/evidence.js';
 export { fetchPublicPage, isPublicAddress, SiteCheckError, type SitePage } from './jobs/site-check.js';

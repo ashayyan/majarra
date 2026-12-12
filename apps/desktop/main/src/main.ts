@@ -44,6 +44,7 @@ import {
   EvidenceChecker,
   createScriptChecks,
   JobRunner,
+  FollowUps,
   newPhoneTopic,
   sendPhonePush,
   SqliteCodexState,
@@ -84,6 +85,7 @@ import { DeepLinkInbox, findDeepLink } from './deep-links.js';
 import { createAuditSaver } from './audit-export.js';
 import { createJobAlerter } from './job-alerts.js';
 import { createPhone, openPhoneSettings } from './phone.js';
+import { openFollowUpSeen, startFollowUps } from './follow-ups.js';
 import {
   createAuditAppendedSender,
   createJobUpdatedSender,
@@ -617,6 +619,28 @@ if (!app.requestSingleInstanceLock()) {
     });
     const resumedJobs = jobs.resume();
     if (resumedJobs > 0) log({ event: 'jobs-resumed', count: resumedJobs });
+    // P12-G2: once an hour, a job waiting on the person for a day or a chat whose reply stopped a
+    // day ago is told once, the same way a job's moment is.
+    const followUps = new FollowUps({ db: store.db, seen: openFollowUpSeen(app.getPath('userData')) });
+    startFollowUps({
+      due: () => followUps.due(),
+      notify: (alert, onClick) => {
+        if (!Notification.isSupported()) return;
+        const note = new Notification({ title: alert.title, body: alert.body });
+        if (!winActivation) {
+          shownAlerts.add(note);
+          note.on('click', () => {
+            shownAlerts.delete(note);
+            onClick();
+          });
+          note.on('close', () => shownAlerts.delete(note));
+        }
+        note.show();
+      },
+      focus: focusWindow,
+      locale: () => uiLocale(locale),
+      toPhone: (alert) => phone.notice(alert),
+    });
     // P12-B1: the ask bar. A global hotkey (Ctrl+Alt+Space unless changed) opens a small bar over
     // the app in front; its text becomes a new chat's draft in this window, so nothing runs until
     // the person sends it there. Esc, a click elsewhere and the kill switch hide it.
