@@ -705,3 +705,25 @@ export {
 export { draftSkillFromInstructions, SKILL_INSTRUCTIONS_MAX, skillNameFrom } from './skills/skill-draft.js';
 export type { SkillDraft } from './skills/skill-draft.js';
 export { routineSkillName, routineSkillText } from './skills/routine-skill.js';
+export {
+  isSlackSocketUrl,
+  readOwnerAsk,
+  SLACK_ANSWER_MAX,
+  SLACK_APP_TOKEN_PATTERN,
+  SLACK_ASK_MAX,
+  SLACK_BOT_TOKEN_PATTERN,
+  SLACK_RECONNECT_SECONDS,
+  SLACK_THREADS_MAX,
+  SLACK_USER_ID_PATTERN,
+  SLACK_WORDS,
+  slackAnswerText,
+  SlackBridge,
+} from './slack/slack-bridge.js';
+export type {
+  SlackBridgeOptions,
+  SlackChat,
+  SlackFailure,
+  SlackFetch,
+  SlackSocket,
+  SlackState,
+} from './slack/slack-bridge.js';

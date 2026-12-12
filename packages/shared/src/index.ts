@@ -549,6 +549,16 @@ export {
   type PhoneTestResponse,
 } from './phone.js';
 export {
+  SLACK_ERROR_CODES,
+  SLACK_FAILURES,
+  SLACK_OWNER_PATTERN,
+  SLACK_STATES,
+  slackRequestSchemas,
+  slackResponseSchemas,
+  slackViewSchema,
+} from './slack.js';
+export type { SlackChannel, SlackErrorCode, SlackStateView, SlackView } from './slack.js';
+export {
   BROWSER_CONTROLS,
   BROWSER_PLACE_MAX,
   BROWSER_STEP_MAX,

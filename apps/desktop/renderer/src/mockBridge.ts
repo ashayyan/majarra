@@ -54,10 +54,12 @@ import {
   type CatalogueEntryView,
   type CatalogueStatusView,
   type PhoneSettingsView,
+  type SlackView,
   CATALOGUE_PAGE_MAX,
   CATALOGUE_QUERY_MAX,
   PHONE_SERVER_DEFAULT,
   PHONE_SERVER_MAX,
+  SLACK_OWNER_PATTERN,
   BROWSER_PLACE_MAX,
   type BrowserView,
   type JobView,
@@ -428,6 +430,9 @@ export interface MockBridgeOptions {
   phone?: PhoneSettingsView;
   /** When set, phone.test answers this code. */
   phoneTestError?: string;
+  /** Slack settings to start from (P12-I1), and what the mock's clipboard holds for slack.pasteToken. */
+  slack?: SlackView;
+  slackClipboard?: string;
   /** Majarra's own browser as the mock starts it (P11-B9). Default: closed. */
   browser?: BrowserView;
   /** Control of the PC (P11-B10): apps per bot id, bots holding control, driver ready. Default none, none, not ready. */
@@ -728,6 +733,8 @@ export interface MockBridge extends MajarraBridge {
   /** The phone settings as the mock holds them, and how many test pushes it answered (P11-B2). */
   phoneSettings(): PhoneSettingsView;
   phoneTests(): number;
+  /** Slack as the mock holds it (P12-I1). */
+  slackView(): SlackView;
   /** The browser as the mock holds it, and the last place the renderer gave the view (P11-B9). */
   browserState(): BrowserView;
   browserPlace(): { visible: boolean; x: number; y: number; width: number; height: number } | null;
@@ -1314,6 +1321,10 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   // Phone pushes (P11-B2): main makes the topic; the mock counts a new one with a number.
   let phone: PhoneSettingsView = { ...(options.phone ?? { enabled: false, server: PHONE_SERVER_DEFAULT, topic: 'majarra-MockTopicForThePreview00', showGoal: false }) };
   let phoneTests = 0;
+  let slack: SlackView = {
+    ...(options.slack ?? { enabled: false, ownerId: '', botId: null, appToken: false, botToken: false, state: 'off', failure: null }),
+  };
+  let slackClipboard = options.slackClipboard ?? '';
   const closedBrowser: BrowserView = { open: false, url: '', control: 'stopped', step: null };
   let browserState: BrowserView = { ...(options.browser ?? closedBrowser) };
   let browserPlace: { visible: boolean; x: number; y: number; width: number; height: number } | null = null;
@@ -2504,6 +2515,38 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         phoneTests += 1;
         if (options.phoneTestError) return { ok: false, error: { code: options.phoneTestError, message: 'Push failed' } };
         return { ok: true, data: { sent: true } };
+      case 'slack.get':
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        return { ok: true, data: { ...slack } };
+      case 'slack.set': {
+        if (!hasKeys(payload, ['enabled', 'ownerId', 'botId'])) return badSecret(channel);
+        const p = payload as Record<string, unknown>;
+        if (typeof p.enabled !== 'boolean' || typeof p.ownerId !== 'string' || !SLACK_OWNER_PATTERN.test(p.ownerId)) return badSecret(channel);
+        if (p.botId !== null && typeof p.botId !== 'string') return badSecret(channel);
+        if (p.enabled && p.ownerId === '') return { ok: false, error: { code: 'SLACK_NEEDS_OWNER', message: 'Add your Slack member ID first' } };
+        if (p.enabled && !(slack.appToken && slack.botToken)) {
+          return { ok: false, error: { code: 'SLACK_NEEDS_TOKENS', message: 'Paste both Slack tokens first' } };
+        }
+        slack = { ...slack, enabled: p.enabled, ownerId: p.ownerId, botId: p.botId, state: p.enabled ? 'on' : 'off', failure: null };
+        return { ok: true, data: { ...slack } };
+      }
+      case 'slack.pasteToken': {
+        if (!hasKeys(payload, ['kind'])) return badSecret(channel);
+        const kind = (payload as Record<string, unknown>).kind;
+        if (kind !== 'app' && kind !== 'bot') return badSecret(channel);
+        const text = slackClipboard.trim();
+        if (text === '') return { ok: false, error: { code: 'SLACK_CLIPBOARD_EMPTY', message: 'Nothing is copied' } };
+        if (!text.startsWith(kind === 'app' ? 'xapp-' : 'xoxb-')) {
+          return { ok: false, error: { code: 'SLACK_TOKEN_SHAPE', message: 'What is copied is not that Slack token' } };
+        }
+        slackClipboard = '';
+        slack = kind === 'app' ? { ...slack, appToken: true } : { ...slack, botToken: true };
+        return { ok: true, data: { ...slack } };
+      }
+      case 'slack.forget':
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        slack = { ...slack, enabled: false, appToken: false, botToken: false, state: 'off', failure: null };
+        return { ok: true, data: { ...slack } };
       case 'browser.get':
         if (!hasKeys(payload, [])) return badSecret(channel);
         return { ok: true, data: { ...browserState } };
@@ -2959,6 +3002,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     catalogueRefreshes: () => catalogueRefreshes,
     phoneSettings: () => ({ ...phone }),
     phoneTests: () => phoneTests,
+    slackView: () => ({ ...slack }),
     browserState: () => ({ ...browserState }),
     browserPlace: () => (browserPlace === null ? null : { ...browserPlace }),
     jobListenerCount: () => jobListeners.size,
