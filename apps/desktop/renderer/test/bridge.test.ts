@@ -163,6 +163,7 @@ describe('mock bridge', () => {
       'askBar.submit',
       'askBar.ask',
       'askBar.open',
+      'deepLink.take',
     ]);
   });
 
