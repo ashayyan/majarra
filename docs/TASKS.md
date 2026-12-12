@@ -443,7 +443,7 @@ rules hold on every surface: paying, sending, deleting outside the project and p
 | P12-K5 | Backend | Small business connector set [89] | Catalogue entries | P11-B3 | todo |
 | P12-K6 | Backend | Zendesk, 1Password and Shop Pay [91, 100]: 1Password fills sign-ins without the bot seeing the password; Shop Pay as a payment rail behind P11-B4 | Unit: no password or card reaches the model; payment still needs the card | P11-B4, P11-B9 | todo |
 | P12-L1 | Backend | Choose which actions need a yes [92] (send, spend, delete, publish); spend and passwords can never be set to no | Unit: settings table; spend stays ask | P2-B8 | review |
-| P12-L2 | Frontend | Allow once, Deny, Always allow [93]; Always allow is scoped, listed and revocable, never for spend, passwords or deletes outside the project | Vitest; unit: rule refused for those classes | P12-L1 | todo |
+| P12-L2 | Frontend | Allow once, Deny, Always allow [93]; Always allow is scoped, listed and revocable, never for spend, passwords or deletes outside the project | Vitest; unit: rule refused for those classes | P12-L1 | review |
 | P12-L3 | Backend | Auto review [94]: a cheap model's second opinion that can only make a step ask, never let a pay, send, delete or password step through | Unit: reviewer cannot loosen a rule | P2-B8 | review |
 | P12-L4 | Backend | Up to 20 Ask first and 20 Allow automatically rules [95], same limits as P12-L2 | Unit: caps and limits | P12-L2 | todo |
 | P12-L5 | Backend | Knows an earlier yes [96]: the same action with the same target in the same job is not asked twice | Unit: changed amount or target asks again | P12-L1 | review |

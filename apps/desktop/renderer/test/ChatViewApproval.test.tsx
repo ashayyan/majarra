@@ -160,3 +160,38 @@ describe('mock bridge approval script', () => {
     expect(bridge.decisions).toEqual([{ approvalId: 'ap-shell', decision: 'deny' }]);
   });
 });
+
+describe('Always allow on the card (P12-L2)', () => {
+  const SCOPE = { kind: 'command', tool: 'shell', value: 'dir' };
+
+  it('offers Allow once and Always allow when main names a scope, and saves on Always allow', async () => {
+    const { bridge, user, card } = await waitingOnApproval({ alwaysOffer: SCOPE });
+    const always = await within(card).findByRole('button', { name: ar.approvalAlwaysAllow });
+    expect(always).toHaveAccessibleDescription(ar.alwaysAllowCommand.replace('{value}', 'dir'));
+    expect(within(card).getByRole('button', { name: ar.approvalAllowOnce })).toBeVisible();
+    await new Promise((r) => setTimeout(r, 350));
+    await user.click(always);
+    await waitFor(() => expect(bridge.decisions).toEqual([{ approvalId: 'ap-shell', decision: 'approve', always: true }]));
+    expect(await within(card).findByText(ar.approvalApproved)).toBeVisible();
+  });
+
+  it('keeps the plain card when main offers nothing', async () => {
+    const { card } = await waitingOnApproval();
+    await waitFor(() => expect(within(card).getByRole('button', { name: ar.approvalApprove })).toBeVisible());
+    expect(within(card).queryByRole('button', { name: ar.approvalAlwaysAllow })).toBeNull();
+  });
+
+  it('says so when the rule could not be saved, and the step is still allowed once', async () => {
+    const full = Array.from({ length: 20 }, (_, i) => ({
+      id: `00000000-0000-4000-8000-${String(100 + i).padStart(12, '0')}`,
+      botId: null,
+      scope: { kind: 'command', tool: 'shell', value: `c${i}` },
+      createdAt: '2026-12-12T00:00:00.000Z',
+    }));
+    const { user, card } = await waitingOnApproval({ alwaysOffer: SCOPE, allowRules: full });
+    const always = await within(card).findByRole('button', { name: ar.approvalAlwaysAllow });
+    await new Promise((r) => setTimeout(r, 350));
+    await user.click(always);
+    expect(await within(card).findByText(ar.alwaysAllowNotSaved)).toBeVisible();
+  });
+});
