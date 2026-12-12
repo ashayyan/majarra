@@ -126,6 +126,8 @@ describe('mock bridge', () => {
       'memory.forget',
       'memory.importPick',
       'memory.importApply',
+      'offers.list',
+      'offers.close',
       'bot.list',
       'bot.get',
       'bot.create',

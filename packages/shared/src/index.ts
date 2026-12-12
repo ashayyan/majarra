@@ -195,6 +195,20 @@ export {
   type MemoryListResponse,
   type MemoryUpdateResponse,
 } from './memory.js';
+export {
+  OFFER_CHANNELS,
+  OFFER_SOURCES,
+  OFFER_TITLE_MAX,
+  OFFERS_OPEN_MAX,
+  offerRequestSchemas,
+  offerResponseSchemas,
+  offerViewSchema,
+  type OfferChannel,
+  type OfferSource,
+  type OfferView,
+  type OffersCloseResponse,
+  type OffersListResponse,
+} from './offers.js';
 
 export {
   APPROVAL_LEVELS,

@@ -38,6 +38,7 @@ import type { MessageKey } from './i18n';
 import { RoutineEditor, type RoutineEditorDone } from './routines/RoutineEditor';
 import { RoutineNotices } from './routines/RoutineNotices';
 import { JobNotices } from './jobs/JobNotices';
+import { OfferNotices } from './offers/OfferNotices';
 import { useRoutines } from './routines/useRoutines';
 import { PcBar } from './pc/PcBar';
 import { onAskBarDraft, onAskBarOpen } from './askbar/api';
@@ -723,6 +724,13 @@ export function App({
             }}
           />
           <JobNotices bridge={bridge} openThreadId={view === 'chat' ? (chat.threadId ?? null) : null} onOpen={openJobThread} />
+          <OfferNotices
+            bridge={bridge}
+            onTake={(text) => {
+              setView('chat');
+              setChat((c) => ({ view: c.view + 1, threadId: null, focusComposer: true, draft: text }));
+            }}
+          />
         </div>
       )}
     </div>

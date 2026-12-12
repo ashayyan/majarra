@@ -62,6 +62,7 @@ import {
   type JobView,
   type MajarraBridge,
   type MemoryFact,
+  type OfferView,
   type OnboardingState,
   type PendingApproval,
   type RoomSummary,
@@ -482,6 +483,8 @@ export interface MockBridgeOptions {
    * Default: a small ChatGPT-style list.
    */
   memoryExport?: { origin: 'chatgpt' | 'gemini' | 'file'; lines: readonly string[] } | null;
+  /** P12-G1: open offers for what is coming. None unless given (the dev page passes SAMPLE_OFFERS with ?offers=on). */
+  offers?: readonly OfferView[];
   /** Facts memory.list starts with (P2-B3). Default SAMPLE_MEMORY. */
   memory?: readonly MockMemoryFact[];
   /** Bots bot.list starts with (P2-B1). Default SAMPLE_BOTS. */
@@ -503,6 +506,16 @@ export type MockMemoryFact = MemoryFact;
  * bot facts on SAMPLE_BOTS (الباحث, Computer operator). The first user fact was edited once, so
  * includeSuperseded shows one earlier version (P2-F3).
  */
+/** P12-G1: the dev page's sample offers: a meeting in two hours and a mail with a deadline. */
+export function sampleOffers(now: Date = new Date()): OfferView[] {
+  const at = new Date(now.getTime() + 2 * 60 * 60_000);
+  at.setUTCSeconds(0, 0);
+  return [
+    { key: 'calendar:sample-sync@' + at.toISOString(), source: 'calendar', title: 'Weekly marketing sync', at: at.toISOString() },
+    { key: 'mail:sample-report', source: 'mail', title: 'Grant report due by Thursday', at: null },
+  ];
+}
+
 /** P12-M2: the dev page's pretend ChatGPT export: three facts and one order that is left out. */
 export const SAMPLE_MEMORY_EXPORT = Object.freeze({
   origin: 'chatgpt' as const,
@@ -1012,6 +1025,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   };
   /** P12-M2: open import previews, by id, as main keeps them. */
   const memoryImports = new Map<string, string[]>();
+  let offers: OfferView[] = [...(options.offers ?? [])];
   const newFact = (scope: { scope: 'user' | 'bot'; botId: string | null }, text: string): MockMemoryFact => {
     const fact: MockMemoryFact = {
       id: crypto.randomUUID(),
@@ -1754,6 +1768,19 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         const id = crypto.randomUUID();
         memoryImports.set(id, items);
         return { ok: true, data: { preview: { id, origin: file.origin, items, instructions, tooLong: 0, more: 0 } } };
+      }
+      case 'offers.list': {
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        return { ok: true, data: { offers: offers.slice(0, 10) } };
+      }
+      case 'offers.close': {
+        const p = (payload ?? {}) as { key?: unknown; taken?: unknown };
+        if (!hasKeys(payload, ['key', 'taken']) || typeof p.key !== 'string' || !/^(calendar|mail):[\x21-\x7e]{1,180}$/.test(p.key) || typeof p.taken !== 'boolean') {
+          return badSecret(channel);
+        }
+        const before = offers.length;
+        offers = offers.filter((o) => o.key !== p.key);
+        return { ok: true, data: { closed: offers.length < before } };
       }
       case 'memory.importApply': {
         const p = (payload ?? {}) as { previewId?: unknown; picks?: unknown };

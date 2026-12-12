@@ -70,7 +70,7 @@ export async function openWaitQueues(
 }
 
 /** A connected mail app's search tool, as the connector bridge names it. Gmail's query syntax only. */
-const MAIL_SEARCH = /^gmail\d*__(search_threads|search_messages|search_emails)$/;
+export const MAIL_SEARCH = /^gmail\d*__(search_threads|search_messages|search_emails)$/;
 
 /** What the bridge needs to look for mail. */
 export interface MailTools {

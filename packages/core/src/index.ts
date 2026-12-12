@@ -416,6 +416,22 @@ export {
   type FollowUpSeen,
   type FollowUpsOptions,
 } from './followups/follow-ups.js';
+export {
+  Foresight,
+  MemoryOfferSeen,
+  OFFER_HORIZON_MS,
+  OFFER_MAIL_QUERY,
+  offerTitle,
+  readCalendarItems,
+  readMailItems,
+  type CalendarItem,
+  type ForesightOptions,
+  type MailItem,
+  type Offer,
+  type OfferSeen,
+  type OfferSources,
+  type OfferToolResult,
+} from './foresight/offers.js';
 export { resolveWallTime, systemTimeZone, wallTimeOf, type WallTime } from './routines/zoned-time.js';
 export { EvidenceChecker, mailWhat, type EvidenceCheckerOptions, type EvidenceResult, type MailWatch, type NamedCheck, type QueueWatch } from './jobs/evidence.js';
 export { eventText, readEvent, SLACK_MAX_AGE_SECONDS, type EventReading, type IncomingEvent } from './routines/event-receiver.js';

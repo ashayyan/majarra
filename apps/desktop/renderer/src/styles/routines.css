@@ -533,3 +533,31 @@
     animation: none;
   }
 }
+
+/* P12-G1: offers for what is coming, beside the routine and job notices. */
+.offer-notices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+
+.offer-notice {
+  animation: routine-notice-in 120ms steps(3, end) both;
+}
+
+.offer-notice .suhail-note {
+  background: var(--surface);
+  box-shadow: var(--s-1) var(--s-1) 0 0 var(--night);
+}
+
+.offer-notice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .offer-notice {
+    animation: none;
+  }
+}

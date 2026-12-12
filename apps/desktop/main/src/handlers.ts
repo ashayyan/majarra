@@ -99,6 +99,7 @@ import {
   type PhoneSettings,
   type DeepLink,
   type SiteWarning,
+  OFFERS_OPEN_MAX,
 } from '@majarra/shared';
 import {
   BotRuleError,
@@ -205,6 +206,11 @@ export interface HandlerContext {
    * NOT_IMPLEMENTED.
    */
   pickMemoryExport?: () => Promise<{ readonly name: string; readonly text: string; readonly tooLarge?: true } | null>;
+  /**
+   * P12-G1: what is coming that Majarra offers to take (core Foresight). Without it the offers
+   * list is empty: offers need a connected calendar or mail, and they never act.
+   */
+  offers?: { list(): readonly { key: string; source: 'calendar' | 'mail'; title: string; at: string | null }[]; close(key: string): boolean };
   /** Bots (P2-B1). Without it, bot.* answer NOT_IMPLEMENTED. */
   bots?: BotsForIpc;
   /**
@@ -1541,6 +1547,13 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   const secret = secretHandlers(ctx.secrets, ctx.audit, notYet);
   const usage = usageHandlers(ctx.usage, notYet);
   const memory = memoryHandlers(ctx.memory, notYet, ctx.pickMemoryExport, ctx.audit);
+  // P12-G1: offers are read and closed only; taking one puts a draft in the renderer, nothing runs here.
+  const offers: Pick<IpcHandlers, 'offers.list' | 'offers.close'> = {
+    'offers.list': async () => ({
+      offers: (ctx.offers?.list() ?? []).slice(0, OFFERS_OPEN_MAX).map((o) => ({ key: o.key, source: o.source, title: o.title, at: o.at })),
+    }),
+    'offers.close': async ({ key }) => ({ closed: ctx.offers?.close(key) ?? false }),
+  };
   const bot = botHandlers(ctx.bots, ctx.orchestrator, ctx.audit, notYet, ctx.askSmallModel ?? null);
   const botPack = botPackHandlers(ctx.bots, ctx.audit, notYet, ctx.knownSecrets ?? (() => []), ctx.checkedPackKeys ?? []);
   const room = roomHandlers(ctx.rooms, ctx.audit, notYet);
@@ -1568,6 +1581,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       ...secret,
       ...usage,
       ...memory,
+      ...offers,
       ...bot,
       ...botPack,
       ...room,
@@ -1672,6 +1686,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     ...secret,
     ...usage,
     ...memory,
+    ...offers,
     ...bot,
     ...botPack,
     ...room,

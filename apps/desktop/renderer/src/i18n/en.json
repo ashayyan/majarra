@@ -1240,5 +1240,16 @@
   "memoryImportTooLarge": "That file is over 200 MB, so I didn't open it.",
   "memoryImportNothing": "I didn't find any facts in that file.",
   "memoryImportOnlyInstructions": "Everything in that file reads like instructions to an assistant, so I kept nothing. An import never adds rules.",
-  "memoryImportExpired": "That import is no longer open. Choose the file again."
+  "memoryImportExpired": "That import is no longer open. Choose the file again.",
+  "offerNoticesLabel": "Offers for what is coming",
+  "offerCalendar": "\"{name}\" starts at {time}. Want me to get you ready?",
+  "offerCalendarTomorrow": "\"{name}\" is tomorrow at {time}. Want me to get you ready?",
+  "offerMail": "A mail names a deadline: \"{name}\". Want help with it?",
+  "offerHint": "I'll put a draft in a new chat. Nothing runs until you send it.",
+  "offerTake": "Take it",
+  "offerTakeLabel": "Take {name}",
+  "offerNotNow": "Not now",
+  "offerNotNowLabel": "Not now for {name}",
+  "offerDraftCalendar": "Help me get ready for my meeting \"{title}\" at {time}. Gather what I need from my connected apps and draft short notes. Don't send, book or change anything without asking me.",
+  "offerDraftMail": "Help me with the mail \"{title}\". Tell me what it asks for and by when, and draft a reply for me to check. Don't send anything without asking me."
 }
