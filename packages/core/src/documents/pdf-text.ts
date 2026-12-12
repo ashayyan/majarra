@@ -21,22 +21,19 @@ function objects(buf: Buffer): Map<number, PdfObject> {
   const lengthOf = (dict: string): number | null =>
     streamLength(dict, () => (integers ??= integerObjects(body)));
   const header = /(?:^|[\r\n\s])(\d+)\s+\d+\s+obj\b/g;
-  // The first of: the dictionary ending in a stream, or the object ending without one.
-  const next = /(?:>>|\s)stream\r?\n|endobj/g;
   let m: RegExpExecArray | null;
   while ((m = header.exec(body)) !== null) {
     const num = Number(m[1]);
     const start = m.index + m[0].length;
-    next.lastIndex = start;
-    const at = next.exec(body);
+    const at = objectEnd(body, start);
     if (!at) break;
-    if (at[0] === 'endobj') {
+    if (!at.stream) {
       found.set(num, { dict: body.slice(start, at.index) });
-      header.lastIndex = at.index + at[0].length;
+      header.lastIndex = at.end;
       continue;
     }
-    const dict = body.slice(start, at.index + (at[0].startsWith('>>') ? 2 : 0));
-    const dataStart = at.index + at[0].length;
+    const dict = body.slice(start, at.index);
+    const dataStart = at.end;
     // Read the stream by its length, so its bytes are never taken for endstream or endobj.
     const length = lengthOf(dict);
     let dataEnd = length === null ? -1 : dataStart + length;
@@ -50,6 +47,59 @@ function objects(buf: Buffer): Map<number, PdfObject> {
     header.lastIndex = close < 0 ? dataEnd : close + 'endobj'.length;
   }
   return found;
+}
+
+const LINE_END = /[\r\n]/g;
+const isDelimiter = (c: string | undefined): boolean => c === undefined || /[\s()<>[\]{}/%]/.test(c);
+
+/**
+ * Where an object's body ends: at its `stream` keyword (with the line end after it) or at
+ * `endobj`. Literal strings, hex strings and comments are stepped over, so a title that holds
+ * the word "stream" or "endobj" is never taken for one.
+ */
+function objectEnd(body: string, from: number): { index: number; end: number; stream: boolean } | null {
+  let i = from;
+  while (i < body.length) {
+    const c = body[i];
+    if (c === '(') {
+      // A literal string: balanced parentheses, with backslash escapes.
+      let depth = 0;
+      for (; i < body.length; i++) {
+        const d = body[i];
+        if (d === '\\') i++;
+        else if (d === '(') depth++;
+        else if (d === ')' && --depth === 0) break;
+      }
+      i++;
+      continue;
+    }
+    if (c === '%') {
+      LINE_END.lastIndex = i;
+      if (!LINE_END.exec(body)) return null;
+      i = LINE_END.lastIndex - 1;
+      continue;
+    }
+    if (c === '<') {
+      if (body[i + 1] === '<') {
+        i += 2;
+        continue;
+      }
+      const close = body.indexOf('>', i + 1);
+      if (close < 0) return null;
+      i = close + 1;
+      continue;
+    }
+    if (isDelimiter(body[i - 1])) {
+      if (body.startsWith('endobj', i) && isDelimiter(body[i + 6])) return { index: i, end: i + 6, stream: false };
+      if (body.startsWith('stream', i)) {
+        let end = i + 6;
+        if (body[end] === '\r') end++;
+        if (body[end] === '\n') return { index: i, end: end + 1, stream: true };
+      }
+    }
+    i++;
+  }
+  return null;
 }
 
 /** A stream's /Length: given in its dictionary, or (as many writers do) in an object it refers to. */

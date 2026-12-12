@@ -74,6 +74,30 @@ describe('reading a Chromium PDF back', () => {
     expect(pdfWords(pdf, 1_000_000)).toBe('Keywords The endobj keyword ends an object, endstream a stream.');
   });
 
+  it('reads the first page when the title has a line ending in the word stream', () => {
+    const pdf = writePdf({ title: 'Revenue stream\nQuarterly report', blocks: [{ kind: 'paragraph', text: 'Sales grew this quarter.' }] });
+    expect(pdfWords(pdf, 1_000_000)).toContain('Sales grew this quarter.');
+  });
+
+  it('steps over strings and comments that hold the words stream and endobj', () => {
+    const content = 'BT /F1 12 Tf 72 720 Td (Shown text.) Tj ET';
+    const pdf = Buffer.from(
+      [
+        '%PDF-1.4',
+        '1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj',
+        '2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj',
+        '3 0 obj << /Type /Page /Parent 2 0 R /Contents 5 0 R >> endobj',
+        '4 0 obj << /Title (a (nested) stream\n) /Note <656e646f626a> % endobj stream',
+        '/Subject (endobj) >> endobj',
+        `5 0 obj << /Length ${String(content.length)} >> stream\n${content}\nendstream endobj`,
+        'trailer << /Root 1 0 R >>',
+        '%%EOF',
+      ].join('\n'),
+      'latin1',
+    );
+    expect(pdfWords(pdf, 1_000_000)).toBe('Shown text.');
+  });
+
   it('reads a stream whose length is kept in another object, with a number of more than one digit', () => {
     const content = 'BT /F1 12 Tf 72 720 Td (Here is some text.) Tj ET';
     const pdf = Buffer.from(
@@ -164,6 +188,14 @@ describe('documents__write with a PDF printer', () => {
     await vi.waitFor(() => expect(waiting).toHaveLength(3));
     waiting[2]?.();
     expect((await replaced).isError).toBe(false);
+  });
+
+  it("saves a document whose name is near the file system's length limit", async () => {
+    const fixture = await readFile(FIXTURE);
+    const t = new DocumentTools({ workspaceDir: work, printPdf: () => Promise.resolve(new Uint8Array(fixture)) });
+    const name = `${'r'.repeat(250)}.pdf`;
+    expect((await t.call('documents__write', { path: name, ...FIXTURE_WORDS })).isError).toBe(false);
+    expect(await readdir(work)).toEqual([name]);
   });
 
   it('writes nothing for a call stopped while its PDF waited to print, not even a replacement', async () => {

@@ -88,32 +88,45 @@ export function createPdfPrinter(deps: PdfPrinterDeps): (html: string, signal?: 
   const timeoutMs = deps.timeoutMs ?? PRINT_TIMEOUT_MS;
 
   const printOne = async (html: string, signal?: AbortSignal): Promise<Uint8Array> => {
-    if (signal?.aborted) throw new Error('The print was stopped');
+    const stopped = (): never => {
+      throw new Error('The print was stopped');
+    };
+    if (signal?.aborted) stopped();
+    // Heard from here on, so a stop while the file is staged still ends the print.
+    let onAbort: (() => void) | undefined;
+    const stop = new Promise<never>((_, reject) => {
+      onAbort = () => reject(new Error('The print was stopped'));
+      signal?.addEventListener('abort', onAbort, { once: true });
+    });
+    stop.catch(() => undefined);
     const dir = await mkdtemp(path.join(deps.tempDir ?? tmpdir(), 'majarra-print-'));
-    const win = deps.newWindow(PRINT_WINDOW_OPTIONS(deps.session));
+    let win: PrintWindow | undefined;
     let timer: NodeJS.Timeout | undefined;
     try {
-      win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-      win.webContents.on('will-navigate', (event) => event.preventDefault());
-      win.webContents.on('will-redirect', (event) => event.preventDefault());
       const file = path.join(dir, 'document.html');
       await writeFile(file, html, 'utf8');
+      if (signal?.aborted) stopped();
+      const w = deps.newWindow(PRINT_WINDOW_OPTIONS(deps.session));
+      win = w;
+      w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+      w.webContents.on('will-navigate', (event) => event.preventDefault());
+      w.webContents.on('will-redirect', (event) => event.preventDefault());
       current = pathToFileURL(file).href;
       const work = (async () => {
-        await win.loadURL(current ?? '');
-        return win.webContents.printToPDF({ ...PRINT_OPTIONS });
+        await w.loadURL(current ?? '');
+        return w.webContents.printToPDF({ ...PRINT_OPTIONS });
       })();
       const deadline = new Promise<never>((_, reject) => {
         timer = setTimeout(() => reject(new Error('The PDF took too long to print')), timeoutMs);
-        signal?.addEventListener('abort', () => reject(new Error('The print was stopped')), { once: true });
       });
       // Ended by the deadline or a stop: the window goes below, and its print's failure is expected.
       work.catch(() => undefined);
-      return await Promise.race([work, deadline]);
+      return await Promise.race([work, deadline, stop]);
     } finally {
+      if (onAbort) signal?.removeEventListener('abort', onAbort);
       clearTimeout(timer);
       current = null;
-      if (!win.isDestroyed()) win.destroy();
+      if (win && !win.isDestroyed()) win.destroy();
       await rm(dir, { recursive: true, force: true }).catch(() => undefined);
     }
   };

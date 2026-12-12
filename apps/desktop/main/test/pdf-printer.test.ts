@@ -182,4 +182,29 @@ describe('PDF printing in a locked-down hidden window', () => {
     expect(seen.destroyed).toBe(1);
     expect(await readdir(temp)).toEqual([]);
   });
+
+  it('hears a stop that comes while the page is being staged, and never opens a window for it', async () => {
+    const s = fakeSession();
+    const seen = { destroyed: 0, prevented: 0 };
+    let windows = 0;
+    const hanging = fakeWindow({ hang: true }, seen, s);
+    const print = createPdfPrinter({
+      session: s as unknown as PrintSession,
+      tempDir: temp,
+      timeoutMs: 60_000,
+      newWindow: (options) => {
+        windows += 1;
+        return hanging(options as unknown as Record<string, unknown>);
+      },
+    });
+    const stop = new AbortController();
+    const printing = print('<p>staged</p>', stop.signal);
+    // The print has started and is waiting on the file system to stage its page.
+    await Promise.resolve();
+    await Promise.resolve();
+    stop.abort();
+    await expect(printing).rejects.toThrow('stopped');
+    expect(windows).toBe(0);
+    expect(await readdir(temp)).toEqual([]);
+  });
 });
