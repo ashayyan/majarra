@@ -21,6 +21,8 @@ const AR = {
   waiting: 'البوت ينتظر موافقتك.',
   rateLimited: 'توقّف البوت: استنفد المحرك حصته. انتظر قليلًا، ثم حاول مرة أخرى.',
   kept: 'ما كتبه البوت قبل أن يتوقّف باقٍ في الأعلى.',
+  editOne: 'عدّل هذه الرسالة وتابع منها في محادثة جديدة',
+  editing: 'تعدّل رسالة. الإرسال يبدأ محادثة جديدة من تلك النقطة، وتبقى هذه المحادثة كما هي.',
 } as const;
 
 // Replies as FAKE_SCRIPTS (packages/core/src/engines/fake-engine.ts) stream them.
@@ -240,4 +242,58 @@ test('approval: the run stops at the approval gate; nothing past it streams and 
   const stored = await readStore(launched);
   expect(stored.usage).toEqual([]);
   expect(stored.messages.map((m) => m.text)).not.toContain(APPROVED_ONLY_TEXT);
+});
+
+test('fork: Edit on an earlier prompt goes on in a new chat; the first chat is kept as it was (P7-B1)', async () => {
+  launched = await launchApp({ fakeScript: 'plain' });
+  const { page } = launched;
+  const FIRST = 'السؤال الأول';
+  const SECOND = 'السؤال الثاني';
+  const EDITED = 'السؤال الثاني، بصيغة أوضح';
+
+  await sendPrompt(page, FIRST);
+  await expect(status(page)).toHaveText(AR.done);
+  await sendPrompt(page, SECOND);
+  await expect(status(page)).toHaveText(AR.done);
+  await expect(botMessages(page)).toHaveCount(2);
+
+  const edits = page.getByRole('button', { name: AR.editOne, exact: true });
+  await expect(edits).toHaveCount(2);
+  await edits.nth(1).click();
+  await expect(composer(page)).toHaveValue(SECOND);
+  await expect(page.getByText(AR.editing, { exact: true })).toBeVisible();
+  await sendPrompt(page, EDITED);
+  await expect(status(page)).toHaveText(AR.done);
+
+  // On screen: what came before the edited prompt, then the edit and its reply.
+  await expect(userMessages(page)).toHaveText([FIRST, EDITED]);
+  await expect(botMessages(page)).toHaveText([REPLY.plain, REPLY.plain]);
+  await expect(page.getByText(AR.editing, { exact: true })).toHaveCount(0);
+  // Both chats are in the list, under the first prompt as their title.
+  await expect(page.getByTestId('thread-title').filter({ hasText: FIRST })).toHaveCount(2);
+
+  await launched.app.close();
+  const db = new DatabaseSync(path.join(launched.profileDir, DB_FILE_NAME), { readOnly: true });
+  try {
+    const rows = db
+      .prepare('SELECT thread_id AS threadId, role, text, run_id AS runId FROM message ORDER BY rowid')
+      .all() as unknown as { threadId: string; role: string; text: string; runId: string | null }[];
+    const [source, copy] = [...new Set(rows.map((r) => r.threadId))];
+    expect(rows.filter((r) => r.threadId === source).map((r) => r.text)).toEqual([FIRST, REPLY.plain, SECOND, REPLY.plain]);
+    const forked = rows.filter((r) => r.threadId === copy);
+    expect(forked.map((r) => r.text)).toEqual([FIRST, REPLY.plain, EDITED, REPLY.plain]);
+    // The copied words carry no run of the first chat; only the new reply has a run.
+    expect(forked.slice(0, 2).map((r) => r.runId)).toEqual([null, null]);
+    const runs = db.prepare('SELECT thread_id AS threadId, status FROM run ORDER BY started_at').all() as unknown as {
+      threadId: string;
+      status: string;
+    }[];
+    expect(runs).toEqual([
+      { threadId: source, status: 'done' },
+      { threadId: source, status: 'done' },
+      { threadId: copy, status: 'done' },
+    ]);
+  } finally {
+    db.close();
+  }
 });
