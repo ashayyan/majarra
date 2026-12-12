@@ -68,7 +68,7 @@ describe('BrowserTools', () => {
   it('lists six tools under a prefix no connected app can make', async () => {
     const { tools } = setup();
     const names = (await tools.list()).map((t) => t.name);
-    expect(names).toEqual(['open', 'read', 'where', 'click', 'type', 'ask_person'].map((n) => `${BROWSER_TOOL_PREFIX}${n}`));
+    expect(names).toEqual(['open', 'read', 'where', 'click', 'type', 'resume', 'ask_person'].map((n) => `${BROWSER_TOOL_PREFIX}${n}`));
     // An app's part of a name is lower-case letters and digits only, never an underscore.
     for (const n of names) expect(connectorTool(`mcp__majarra__${n}`)?.server).toBe('majarra');
     for (const t of await tools.list()) expect(t.inputSchema).toMatchObject({ type: 'object', additionalProperties: false });
@@ -256,7 +256,7 @@ describe('withBrowserTools', () => {
   it('still offers the browser when the apps cannot be listed', async () => {
     const { tools } = setup();
     const names = (await withBrowserTools(apps([], true), tools).list()).map((t) => t.name);
-    expect(names).toHaveLength(6);
+    expect(names).toHaveLength(7);
   });
 
   it('is exported from the package', () => {

@@ -149,4 +149,16 @@ describe('browser IPC handlers', () => {
     expect(await handlers['browser.place']({ visible: true, x: 0, y: 0, width: 5, height: 5 })).toEqual({ placed: true });
     expect(await handlers['browser.close']({})).toMatchObject({ open: false });
   });
+
+  it('keeps the page to go back to after a close, hands it over once, and the kill switch forgets it (P12-C4)', async () => {
+    const { h } = host();
+    await h.browser().open('https://shop.example/checkout?item=4&token=abc');
+    await h.close();
+    expect(h.takeLastPage()).toEqual({ url: 'https://shop.example/checkout?item=4', fields: [] });
+    expect(h.takeLastPage()).toBeNull();
+
+    await h.browser().open('https://shop.example/cart');
+    await h.close({ forget: true });
+    expect(h.takeLastPage()).toBeNull();
+  });
 });

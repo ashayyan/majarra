@@ -1,4 +1,4 @@
-import { BotBrowser, type BrowserLogEntry } from '@majarra/core';
+import { BotBrowser, type BrowserLogEntry, type PageResume } from '@majarra/core';
 import { BROWSER_STEP_MAX, BROWSER_URL_MAX, type BrowserState } from '@majarra/shared';
 import { ElectronBotDriver, type BotContentsLike } from './bot-browser-view.js';
 
@@ -44,6 +44,8 @@ export class BrowserHost {
   #view: BotViewLike | null = null;
   #browser: BotBrowser | null = null;
   #place: BrowserPlace = HIDDEN;
+  /** P12-C4: the page open when the browser last closed, until a bot goes back to it. */
+  #lastPage: PageResume | null = null;
 
   constructor(options: BrowserHostOptions) {
     this.#options = options;
@@ -97,15 +99,26 @@ export class BrowserHost {
     return this.state();
   }
 
-  /** Close the page. Safe with nothing open; the kill switch calls this. */
-  async close(): Promise<BrowserState> {
+  /**
+   * Close the page. Safe with nothing open. The page and the plain fields a bot typed are kept so a
+   * bot can go back to them (P12-C4), except with `forget` (the kill switch), which drops them.
+   */
+  async close(options: { readonly forget?: boolean } = {}): Promise<BrowserState> {
     const b = this.#browser;
     const view = this.#view;
     this.#browser = null;
     this.#view = null;
+    this.#lastPage = options.forget === true ? null : (b?.snapshot() ?? this.#lastPage);
     if (b !== null) await b.stop().catch(() => undefined);
     if (view !== null) this.#options.detach(view);
     return this.state();
+  }
+
+  /** The page to go back to, handed over once (P12-C4). */
+  takeLastPage(): PageResume | null {
+    const page = this.#lastPage;
+    this.#lastPage = null;
+    return page;
   }
 
   /** Where the view sits. Remembered, so a view opened later lands in the same place. */
