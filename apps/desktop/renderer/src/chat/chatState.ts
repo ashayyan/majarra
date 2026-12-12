@@ -284,6 +284,20 @@ export type ChatAction =
       budget?: { capUsd: number; spentUsd: number; botId?: string };
       cap?: CapFigures;
     }
+  /**
+   * P7-B1: edit from here. The view keeps only the messages before `editedId` and sends `text` as
+   * a new prompt; main answers in a new chat, adopted with `created`. Older pages are not offered:
+   * they belong to the source chat, and the new chat holds them when it is opened again.
+   */
+  | { type: 'forkStart'; editedId: string; localId: string; text: string; at?: number }
+  /** The fork was refused: the source chat comes back as it was, with the code. */
+  | {
+      type: 'forkFailed';
+      messages: readonly ChatMessage[];
+      approvals: readonly ApprovalEntry[];
+      history: HistoryState;
+      code: string;
+    }
   /** The next room member's run never started (main skipped it): stop waiting for it. */
   | { type: 'handoffLapsed' }
   | { type: 'event'; event: RunEvent; at?: number }
@@ -624,6 +638,30 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
         runErrorKept: false,
         sendError: null,
         budget: null,
+      };
+    case 'forkStart': {
+      const at = state.messages.findIndex((m) => m.id === action.editedId);
+      if (at < 0 || state.run) return state;
+      const kept = { ...state, messages: state.messages.slice(0, at), approvals: [], history: NO_HISTORY };
+      return chatReducer(kept, {
+        type: 'submit',
+        localId: action.localId,
+        text: action.text,
+        ...(action.at !== undefined && { at: action.at }),
+      });
+    }
+    case 'forkFailed':
+      return {
+        ...state,
+        messages: action.messages,
+        approvals: action.approvals,
+        history: action.history,
+        run: null,
+        notice: null,
+        activity: null,
+        queue: [],
+        chain: false,
+        sendError: action.code,
       };
     case 'sendFailed':
       return {

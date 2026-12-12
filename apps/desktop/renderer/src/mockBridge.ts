@@ -806,6 +806,8 @@ export interface MockBridge extends MajarraBridge {
   readonly exports: readonly { from: number; through: number; kinds?: readonly AuditKind[]; botId?: string; count: number }[];
   /** Every thread.send call, in order. */
   readonly sent: readonly { threadId: string; text: string; attachments?: string[] }[];
+  /** Every accepted thread.fork (P7-B1), in order: the source, the edited message, the new chat. */
+  readonly forks: readonly { threadId: string; messageId: string; text: string; newThreadId: string }[];
   /** Every approval.decide call that was accepted, in order. With reply 'manual' every call is. */
   readonly decisions: readonly MockDecision[];
   /** Thread ids passed to engine.prewarm, in order (P1.5-B4). */
@@ -930,6 +932,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     return last ? { tokens: last.tokens, costUsd: last.costUsd, backgroundCostUsd: last.backgroundCostUsd, capUsd: 2 } : null;
   };
   const sent: { threadId: string; text: string; attachments?: string[] }[] = [];
+  const forks: { threadId: string; messageId: string; text: string; newThreadId: string }[] = [];
   // P12-O3b: documents the bots delivered, newest first.
   let documents = structuredClone(options.documents ?? []);
   const botFiles = new Map<string, BotFileView[]>(
@@ -1636,6 +1639,43 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         const reply = options.reply ?? SAMPLE_REPLY;
         if (reply !== 'manual') play(threadId, reply);
         return { ok: true, data: message };
+      }
+      case 'thread.fork': {
+        // P7-B1: like main's ThreadStore.fork. Words only, never a room, and the source is untouched.
+        const { threadId, messageId, text } = payload as { threadId: string; messageId: string; text: string };
+        // Main wants a uuid; the mock's seeded messages have readable ids, so any id is looked up.
+        if (typeof text !== 'string' || text.trim() === '' || typeof messageId !== 'string' || messageId === '') return badSecret(channel);
+        const source = threads.find((t) => t.id === threadId);
+        if (!source || source.roomId !== undefined) return botError('NOT_FOUND');
+        const history = stored.get(threadId) ?? [];
+        const at = history.findIndex((m) => m.id === messageId);
+        if (at < 0 || history[at]?.role !== 'user') return botError('NOT_FOUND');
+        const created = now();
+        const copy: ThreadSummary = {
+          id: crypto.randomUUID(),
+          title: source.title,
+          createdAt: created,
+          updatedAt: created,
+          ...(source.botId !== undefined && { botId: source.botId }),
+        };
+        threads.push(copy);
+        stored.set(
+          copy.id,
+          // Words only: the copies carry no tool rows, as main copies no runs.
+          history.slice(0, at).map((m) => ({
+            id: crypto.randomUUID(),
+            threadId: copy.id,
+            role: m.role,
+            text: m.text,
+            createdAt: m.createdAt,
+            ...(m.botId !== undefined && { botId: m.botId }),
+          })),
+        );
+        forks.push({ threadId, messageId, text, newThreadId: copy.id });
+        const message = store(copy.id, 'user', text);
+        const reply = options.reply ?? SAMPLE_REPLY;
+        if (reply !== 'manual') play(copy.id, reply);
+        return { ok: true, data: { thread: { ...copy }, message } };
       }
       case 'approval.decide': {
         const d = payload as MockDecision;
@@ -3311,6 +3351,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     },
     titleListenerCount: () => titleListeners.size,
     sent,
+    forks,
     decisions,
     prewarmed,
     toolGets,

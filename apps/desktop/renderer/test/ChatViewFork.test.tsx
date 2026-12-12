@@ -1,0 +1,168 @@
+import { describe, expect, it, vi } from 'vitest';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { ChatView } from '../src/chat/ChatView';
+import type { MajarraBridge, ThreadSummary } from '../src/bridge';
+import { createMockBridge, SAMPLE_THREADS, type MockBridge } from '../src/mockBridge';
+import ar from '../src/i18n/ar.json';
+
+// P7-B1: edit from here. An edited prompt goes on in a new chat; the source chat stays as it was.
+const THREAD = SAMPLE_THREADS[0] as ThreadSummary;
+const FIRST = 'وش الخطة؟';
+const SECOND = 'وبعدين؟';
+const EDITED = 'وش الخطة لأسبوع واحد؟';
+
+function bridgeWithHistory(extra: Parameters<typeof createMockBridge>[0] = {}): MockBridge {
+  return createMockBridge({
+    threads: SAMPLE_THREADS,
+    messages: {
+      [THREAD.id]: [
+        { role: 'user', text: FIRST },
+        { role: 'assistant', text: 'نبدأ بـ Electron.' },
+        { role: 'user', text: SECOND },
+        { role: 'assistant', text: 'ثم الاختبارات.' },
+      ],
+    },
+    reply: 'manual',
+    ...extra,
+  });
+}
+
+const nextFrame = () => act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+const editButtons = () => screen.queryAllByRole('button', { name: ar.chatEditOne });
+const texts = () => screen.getAllByRole('article').map((a) => a.textContent);
+
+async function storedIds(bridge: MajarraBridge, threadId: string): Promise<{ id: string; text: string }[]> {
+  const r = (await bridge.invoke('thread.get', { threadId })) as { ok: true; data: { messages: { id: string; text: string }[] } };
+  return r.data.messages.map((m) => ({ id: m.id, text: m.text }));
+}
+
+async function open(bridge: MajarraBridge, onThreadCreated?: (id: string) => void) {
+  render(<ChatView bridge={bridge} threadId={THREAD.id} onThreadCreated={onThreadCreated} />);
+  await screen.findByRole('list', { name: 'الرسائل' });
+  return userEvent.setup();
+}
+
+async function editFirst(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(editButtons()[0] as HTMLElement);
+  const box = screen.getByRole('textbox', { name: ar.chatPromptLabel });
+  expect(box).toHaveValue(FIRST);
+  expect(box).toHaveFocus();
+  await user.clear(box);
+  await user.keyboard(EDITED);
+  return box;
+}
+
+describe('ChatView: edit from here (P7-B1)', () => {
+  it('sends the edited prompt into a new chat holding only what came before it', async () => {
+    const bridge = bridgeWithHistory();
+    const before = await storedIds(bridge, THREAD.id);
+    const onThreadCreated = vi.fn();
+    const user = await open(bridge, onThreadCreated);
+    expect(editButtons()).toHaveLength(2);
+
+    await editFirst(user);
+    expect(screen.getByText(ar.chatEditing)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: ar.chatAttach })).toBeDisabled();
+    await user.keyboard('{Enter}');
+
+    await waitFor(() => expect(onThreadCreated).toHaveBeenCalledTimes(1));
+    const fork = bridge.forks[0];
+    expect(bridge.forks).toEqual([
+      { threadId: THREAD.id, messageId: before[0]?.id, text: EDITED, newThreadId: expect.any(String) as string },
+    ]);
+    expect(onThreadCreated).toHaveBeenCalledWith(fork?.newThreadId);
+    expect(bridge.sent).toEqual([]);
+    expect(texts()).toEqual([EDITED]);
+    expect(screen.queryByText(ar.chatEditing)).not.toBeInTheDocument();
+
+    // The reply streams under the new chat's id; the source chat is untouched.
+    act(() => bridge.emit({ threadId: fork?.newThreadId, event: { runId: 'run-f', type: 'text_delta', seq: 0, text: 'أسبوع واحد يكفي.' } }));
+    await nextFrame();
+    expect(screen.getByText('أسبوع واحد يكفي.')).toBeInTheDocument();
+    expect(await storedIds(bridge, THREAD.id)).toEqual(before);
+    expect((await storedIds(bridge, fork?.newThreadId ?? '')).map((m) => m.text)).toEqual([EDITED]);
+  });
+
+  it('keeps the new chat’s first events that arrive before main answers', async () => {
+    const mock = bridgeWithHistory();
+    const bridge: MajarraBridge = {
+      ...mock,
+      invoke: (async (channel: string, payload: unknown) => {
+        const r = (await mock.invoke(channel as 'thread.fork', payload as never)) as { ok: boolean; data?: { thread: { id: string } } };
+        // Main starts the run before the reply to thread.fork arrives.
+        if (channel === 'thread.fork' && r.ok && r.data) {
+          mock.emit({ threadId: r.data.thread.id, event: { runId: 'run-f', type: 'text_delta', seq: 0, text: 'وصلت مبكرًا. ' } });
+        }
+        return r;
+      }) as MajarraBridge['invoke'],
+    };
+    const user = await open(bridge);
+    await editFirst(user);
+    await user.keyboard('{Enter}');
+    await screen.findByText('وصلت مبكرًا.', { exact: false });
+
+    const fork = mock.forks[0];
+    act(() => mock.emit({ threadId: fork?.newThreadId, event: { runId: 'run-f', type: 'text_delta', seq: 1, text: 'ثم البقية.' } }));
+    await nextFrame();
+    expect(screen.getAllByRole('article').at(-1)).toHaveTextContent('وصلت مبكرًا. ثم البقية.');
+  });
+
+  it('Cancel edit leaves the chat as it was', async () => {
+    const bridge = bridgeWithHistory();
+    const user = await open(bridge);
+    await user.click(editButtons()[1] as HTMLElement);
+    expect(screen.getByRole('textbox', { name: ar.chatPromptLabel })).toHaveValue(SECOND);
+    await user.click(screen.getByRole('button', { name: ar.chatEditCancel }));
+    expect(screen.getByRole('textbox', { name: ar.chatPromptLabel })).toHaveValue('');
+    expect(screen.queryByText(ar.chatEditing)).not.toBeInTheDocument();
+    expect(editButtons()).toHaveLength(2);
+    expect(bridge.forks).toEqual([]);
+  });
+
+  it('a refused edit brings the chat back with the edit still in the box', async () => {
+    const bridge = bridgeWithHistory({ fail: { 'thread.fork': 'NOT_FOUND' } });
+    const onThreadCreated = vi.fn();
+    const user = await open(bridge, onThreadCreated);
+    const shown = texts();
+    const box = await editFirst(user);
+    await user.keyboard('{Enter}');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(ar.chatSendFailed);
+    expect(texts()).toEqual(shown);
+    expect(box).toHaveValue(EDITED);
+    expect(screen.getByText(ar.chatEditing)).toBeInTheDocument();
+    expect(onThreadCreated).not.toHaveBeenCalled();
+  });
+
+  it('offers no edit while a reply runs; a prompt sent here can be edited once it ends', async () => {
+    const bridge = bridgeWithHistory();
+    const user = await open(bridge);
+    const box = screen.getByRole('textbox', { name: ar.chatPromptLabel });
+    await user.click(box);
+    await user.keyboard('سؤال جديد{Enter}');
+    await waitFor(() => expect(bridge.sent).toHaveLength(1));
+    expect(editButtons()).toHaveLength(0);
+
+    act(() => bridge.emit({ threadId: THREAD.id, event: { runId: 'run-1', type: 'result', seq: 0, status: 'completed' } }));
+    await waitFor(() => expect(editButtons()).toHaveLength(3));
+    const log = screen.getByRole('list', { name: 'الرسائل' });
+    const lastPrompt = within(log).getAllByRole('article').filter((a) => a.textContent === 'سؤال جديد');
+    expect(lastPrompt).toHaveLength(1);
+  });
+
+  it('after an edit, the kept messages belong to the source chat and offer no edit', async () => {
+    const bridge = bridgeWithHistory();
+    const user = await open(bridge);
+    await user.click(editButtons()[1] as HTMLElement);
+    await user.keyboard(' والميزانية؟');
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(bridge.forks).toHaveLength(1));
+    expect(texts()).toEqual([FIRST, 'نبدأ بـ Electron.', `${SECOND} والميزانية؟`]);
+
+    const fork = bridge.forks[0];
+    act(() => bridge.emit({ threadId: fork?.newThreadId, event: { runId: 'run-f', type: 'result', seq: 0, status: 'completed' } }));
+    // Only the new prompt, stored in the new chat, can be edited from here.
+    await waitFor(() => expect(editButtons()).toHaveLength(1));
+  });
+});

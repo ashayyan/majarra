@@ -594,3 +594,23 @@
 .ask-bar-mic {
   align-self: flex-start;
 }
+
+/* P7-B1: edit from here. The button sits under the prompt it edits; the note sits over the box. */
+.chat-row--user .chat-edit {
+  align-self: flex-start;
+  padding: 2px 8px;
+  font-size: 0.85em;
+}
+
+.chat-editing {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 2px dashed var(--line);
+}
+
+.chat-editing p {
+  margin: 0;
+}

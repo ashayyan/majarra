@@ -264,17 +264,36 @@ export async function sendPrompt(
   text: string,
   attachments?: readonly string[],
 ): Promise<
-  | { ok: true }
+  | { ok: true; messageId?: string }
   | { ok: false; code: string; budget?: { capUsd: number; spentUsd: number; botId?: string }; cap?: CapFigures }
 > {
   // P12-O3: attached files go by id only; main reads their text as outside text.
   const payload = attachments && attachments.length > 0 ? { threadId, text, attachments: [...attachments] } : { threadId, text };
   const r = await call(() => bridge.invoke('thread.send', payload));
-  if (r.ok) return { ok: true };
+  // P7-B1: the stored prompt's id, so the person can edit from it without reopening the chat.
+  if (r.ok) return isRecord(r.data) && isId(r.data.id) ? { ok: true, messageId: r.data.id } : { ok: true };
   const cap = readCap(r.cap);
   if (cap) return { ok: false, code: r.code, cap };
   const budget = readBudget(r.budget);
   return budget ? { ok: false, code: r.code, budget } : { ok: false, code: r.code };
+}
+
+/**
+ * P7-B1: edit from here. Main copies the words before `messageId` into a new chat and sends `text`
+ * there; the reply streams on run.event under the new chat's id. The source chat is left alone.
+ */
+export async function forkThread(
+  bridge: MajarraBridge,
+  threadId: string,
+  messageId: string,
+  text: string,
+): Promise<{ ok: true; threadId: string; title: string; messageId: string } | { ok: false; code: string }> {
+  const r = await call(() => bridge.invoke('thread.fork', { threadId, messageId, text }));
+  if (!r.ok) return { ok: false, code: r.code };
+  const d = r.data;
+  if (!isRecord(d) || !isRecord(d.thread) || !isRecord(d.message)) return { ok: false, code: 'BAD_RESPONSE' };
+  if (!isId(d.thread.id) || !isText(d.thread.title) || !isId(d.message.id)) return { ok: false, code: 'BAD_RESPONSE' };
+  return { ok: true, threadId: d.thread.id, title: d.thread.title, messageId: d.message.id };
 }
 
 /**
