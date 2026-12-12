@@ -70,6 +70,14 @@ export const usageTodaySchema = z.strictObject({
   uncostedRuns: tokens.optional(),
   /** P3-B11: plan units used today, summed per engine. */
   planUnits: z.array(enginePlanUnits).max(PLAN_UNIT_ROWS_MAX).optional(),
+  /**
+   * P5-B5: today's runs that reported no cost, at the model's list price. Not a bill and not part
+   * of costUsd: a subscription engine costs nothing per run. Absent when no such run's model is
+   * on the price list.
+   */
+  listPriceUsd: usd.optional(),
+  /** P5-B5: how many runs listPriceUsd covers (some uncosted runs may use a model the list lacks). */
+  listPricedRuns: tokens.optional(),
 });
 
 export const usageRunSchema = z.strictObject({
@@ -101,6 +109,8 @@ export const usageRunSchema = z.strictObject({
   costStatus: z.enum(COST_STATUSES).optional(),
   /** P3-B11: plan units the run used, one entry per unit. */
   planUnits: z.array(planUnitAmount).max(PLAN_UNITS.length).optional(),
+  /** P5-B5: a run that reported no cost, at its model's list price. Never its bill. */
+  listPriceUsd: usd.optional(),
 });
 
 export const usageDaySchema = z.strictObject({

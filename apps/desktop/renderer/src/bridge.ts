@@ -1237,6 +1237,9 @@ export interface UsageTodayView {
   costEstimated?: boolean;
   uncostedRuns?: number;
   planUnits?: readonly EnginePlanUnitsView[];
+  /** P5-B5: uncosted runs at list price, never part of costUsd. */
+  listPriceUsd?: number;
+  listPricedRuns?: number;
 }
 
 /** P3-B11: a list of plan units per engine, or null when any entry is off-shape. */
@@ -1263,12 +1266,18 @@ const isUsd = (v: unknown): v is number => typeof v === 'number' && Number.isFin
  */
 export function readUsageToday(raw: unknown): UsageTodayView | null {
   if (typeof raw !== 'object' || raw === null) return null;
-  const { tokens, costUsd, backgroundCostUsd, capUsd, costEstimated, uncostedRuns, planUnits } = raw as Record<string, unknown>;
+  const { tokens, costUsd, backgroundCostUsd, capUsd, costEstimated, uncostedRuns, planUnits, listPriceUsd, listPricedRuns } = raw as Record<
+    string,
+    unknown
+  >;
   if (!isCount(tokens) || !isUsd(costUsd) || !isUsd(backgroundCostUsd)) return null;
   if (capUsd !== null && !isUsd(capUsd)) return null;
   // P3-B11 fields are optional (older mains), but checked when present.
   if (costEstimated !== undefined && typeof costEstimated !== 'boolean') return null;
   if (uncostedRuns !== undefined && !isCount(uncostedRuns)) return null;
+  // P5-B5: both or neither.
+  if ((listPriceUsd === undefined) !== (listPricedRuns === undefined)) return null;
+  if (listPriceUsd !== undefined && (!isUsd(listPriceUsd) || !isCount(listPricedRuns))) return null;
   const units = planUnits === undefined ? undefined : readEnginePlanUnits(planUnits);
   if (units === null) return null;
   return {
@@ -1278,6 +1287,7 @@ export function readUsageToday(raw: unknown): UsageTodayView | null {
     ...(costEstimated !== undefined && { costEstimated }),
     ...(uncostedRuns !== undefined && { uncostedRuns }),
     ...(units !== undefined && { planUnits: units }),
+    ...(listPriceUsd !== undefined && { listPriceUsd, listPricedRuns: listPricedRuns as number }),
   };
 }
 

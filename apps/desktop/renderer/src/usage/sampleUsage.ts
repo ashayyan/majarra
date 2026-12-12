@@ -87,6 +87,7 @@ export function sampleUsage(threadIds: readonly string[], now: Date = new Date()
         reconciliation,
         costStatus: cancelled ? 'estimated' : 'reported',
         planUnits: [],
+        listPriceUsd: null,
       };
       (byThread[threadId] ??= []).push(run);
       all.push(run);

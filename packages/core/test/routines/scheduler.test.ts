@@ -161,12 +161,12 @@ describe('firing on time (P5-B1)', () => {
     expect(routines.get(r.id)).toMatchObject({ nextRunAt: null, lastStatus: 'done' });
   });
 
-  it('follows the routine zone through DST: Berlin 02:30 runs at 03:30 CEST on the spring-forward day', async () => {
+  it('follows the routine zone through DST: Berlin 02:30 runs at 03:00 CEST on the spring-forward day', async () => {
     clock.jumpTo('2026-03-27T12:00:00Z');
     routines.create({ name: 'Night', botId, prompt: 'x', schedule: { kind: 'cron', expr: '30 2 * * *' }, timezone: 'Europe/Berlin' });
     start();
     await advanceFinishing(DAY, 3);
-    expect(sentAt()).toEqual(['2026-03-28T01:30:00.000Z', '2026-03-29T01:30:00.000Z', '2026-03-30T00:30:00.000Z']);
+    expect(sentAt()).toEqual(['2026-03-28T01:30:00.000Z', '2026-03-29T01:00:00.000Z', '2026-03-30T00:30:00.000Z']);
   });
 
   it('a disabled routine never fires; enabling it schedules from now', () => {

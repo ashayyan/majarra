@@ -183,6 +183,8 @@ describe('UsageLedger rollup', () => {
         otel_cost_runs: 0,
         estimated_cost_runs: 0,
         unknown_cost_runs: 0,
+        list_price_usd: 0,
+        list_priced_runs: 0,
       },
       {
         day: '2026-12-11',
@@ -199,6 +201,8 @@ describe('UsageLedger rollup', () => {
         otel_cost_runs: 0,
         estimated_cost_runs: 0,
         unknown_cost_runs: 0,
+        list_price_usd: 0,
+        list_priced_runs: 0,
       },
     ]);
   });

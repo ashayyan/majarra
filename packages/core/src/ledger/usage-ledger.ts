@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { listPriceUsd } from './prices.js';
 import {
   USAGE_BOTS_MAX,
   USAGE_WEEK_DAYS,
@@ -202,6 +203,9 @@ interface DailyAcc extends DailyKey {
   otelCostRuns: number;
   estimatedCostRuns: number;
   unknownCostRuns: number;
+  /** P5-B5: unknown-cost runs at list price, and how many runs that covers. */
+  listNano: number;
+  listRuns: number;
 }
 
 /** Plan units in a stable order: engine, then the unit's place in PLAN_UNITS. */
@@ -241,7 +245,7 @@ export class UsageLedger {
       const id = JSON.stringify([key.bot, key.engine, key.model, key.purpose]);
       let acc = accs.get(id);
       if (!acc) {
-        acc = { ...key, runs: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, costNano: 0, otelCostRuns: 0, estimatedCostRuns: 0, unknownCostRuns: 0 };
+        acc = { ...key, runs: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, costNano: 0, otelCostRuns: 0, estimatedCostRuns: 0, unknownCostRuns: 0, listNano: 0, listRuns: 0 };
         accs.set(id, acc);
       }
       acc.runs += 1;
@@ -252,7 +256,15 @@ export class UsageLedger {
       acc.costNano += u.costUsd === null ? 0 : toNano(u.costUsd);
       if (u.costSource === 'otel') acc.otelCostRuns += 1;
       if (u.costStatus === 'estimated') acc.estimatedCostRuns += 1;
-      if (u.costStatus === 'unknown') acc.unknownCostRuns += 1;
+      if (u.costStatus === 'unknown') {
+        acc.unknownCostRuns += 1;
+        // P5-B5: what it would have cost at list price, kept apart from the cost.
+        const list = listPriceUsd(key.model, u);
+        if (list !== null) {
+          acc.listNano += toNano(list);
+          acc.listRuns += 1;
+        }
+      }
     };
 
     const runs = this.#db
@@ -319,13 +331,14 @@ export class UsageLedger {
       this.#db.prepare('DELETE FROM usage_daily WHERE day = ?').run(day);
       const insert = this.#db.prepare(
         `INSERT INTO usage_daily (day, bot_id, engine, model, purpose, runs, input_tokens, output_tokens,
-           cache_read_tokens, cache_write_tokens, cost_usd, otel_cost_runs, estimated_cost_runs, unknown_cost_runs)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           cache_read_tokens, cache_write_tokens, cost_usd, otel_cost_runs, estimated_cost_runs, unknown_cost_runs,
+           list_price_usd, list_priced_runs)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       );
       for (const a of accs.values()) {
         insert.run(
           day, a.bot, a.engine, a.model, a.purpose, a.runs, a.input, a.output, a.cacheRead, a.cacheWrite,
-          fromNano(a.costNano), a.otelCostRuns, a.estimatedCostRuns, a.unknownCostRuns,
+          fromNano(a.costNano), a.otelCostRuns, a.estimatedCostRuns, a.unknownCostRuns, fromNano(a.listNano), a.listRuns,
         );
       }
       this.#db.prepare('DELETE FROM usage_units_daily WHERE day = ?').run(day);
@@ -381,16 +394,20 @@ export class UsageLedger {
     const rows = this.#db
       .prepare(
         `SELECT purpose, input_tokens + output_tokens + cache_read_tokens + cache_write_tokens AS tokens, cost_usd AS cost,
-                estimated_cost_runs AS estimated, unknown_cost_runs AS unknown
+                estimated_cost_runs AS estimated, unknown_cost_runs AS unknown, list_price_usd AS list, list_priced_runs AS listed
          FROM usage_daily WHERE day = ? ORDER BY purpose, bot_id, engine, model`,
       )
-      .all(day) as { purpose: string; tokens: number; cost: number; estimated: number; unknown: number }[];
+      .all(day) as { purpose: string; tokens: number; cost: number; estimated: number; unknown: number; list: number; listed: number }[];
     let tokens = 0;
     let costNano = 0;
     let backgroundNano = 0;
     let estimated = 0;
     let uncostedRuns = 0;
+    let listNano = 0;
+    let listedRuns = 0;
     for (const r of rows) {
+      listNano += toNano(r.list);
+      listedRuns += r.listed;
       tokens += r.tokens;
       costNano += toNano(r.cost);
       if (r.purpose === 'background') backgroundNano += toNano(r.cost);
@@ -404,6 +421,7 @@ export class UsageLedger {
       capUsd: this.#capUsd(),
       costEstimated: estimated > 0,
       uncostedRuns,
+      ...(listedRuns > 0 && { listPriceUsd: fromNano(listNano), listPricedRuns: listedRuns }),
       planUnits: this.#unitsOf(day),
     };
   }
@@ -617,6 +635,8 @@ export class UsageLedger {
     return runs.flatMap((run) => {
       const u = usage.get(run.id);
       if (!u) return [];
+      const model = u.model ?? run.model;
+      const list = u.usage.costStatus === 'unknown' ? listPriceUsd(model, u.usage) : null;
       return [
         {
           runId: run.id,
@@ -624,10 +644,11 @@ export class UsageLedger {
           endedAt: run.ended_at,
           status: run.status,
           engine: run.engine,
-          model: u.model ?? run.model,
+          model,
           purpose: u.purpose,
           botId: run.bot_id,
           ...u.usage,
+          ...(list !== null && { listPriceUsd: list }),
           planUnits: units.get(run.id) ?? [],
         },
       ];

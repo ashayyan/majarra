@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { parseCron } from '@majarra/shared';
 import { nextRunAfter, upcomingRuns } from '../../src/routines/next-run.js';
 import { resolveWallTime, wallTimeOf } from '../../src/routines/zoned-time.js';
 
@@ -104,11 +105,18 @@ describe('cron schedules (P5-B1)', () => {
 });
 
 describe('DST transitions (P5-B1)', () => {
-  it('spring forward (Berlin 29 Mar 2026): 02:30 daily runs at 03:30 CEST that day, once', () => {
+  it('spring forward (Berlin 29 Mar 2026): 02:30 daily runs at 03:00 CEST that day, once (Vixie cron)', () => {
     expect(fires(cron('30 2 * * *'), 'Europe/Berlin', '2026-03-28T00:00:00Z', '2026-03-31T00:00:00Z')).toEqual([
       '2026-03-28T01:30:00.000Z', // 02:30 CET
-      '2026-03-29T01:30:00.000Z', // 03:30 CEST, right after the jump
+      '2026-03-29T01:00:00.000Z', // 03:00 CEST, right after the jump
       '2026-03-30T00:30:00.000Z', // 02:30 CEST
+    ]);
+  });
+
+  it('spring forward: times in the skipped hour and the time right after it run once together', () => {
+    expect(fires(cron('0,30 2,3 29 3 *'), 'Europe/Berlin', '2026-03-29T00:00:00Z', '2026-03-29T03:00:00Z')).toEqual([
+      '2026-03-29T01:00:00.000Z', // 02:00, 02:30 and 03:00 CEST
+      '2026-03-29T01:30:00.000Z', // 03:30 CEST
     ]);
   });
 
@@ -190,5 +198,67 @@ describe('upcomingRuns (P5-F4: the editor\'s next times, from main)', () => {
   it('is empty for a one-shot already past and for no count', () => {
     expect(list({ kind: 'once', at: '2026-12-01T07:00:00.000Z' })).toEqual([]);
     expect(list(cron('0 9 * * *'), 'UTC', 0)).toEqual([]);
+  });
+});
+
+describe('croner reads our cron expressions as our parser does (P5-B1)', () => {
+  /** A tiny seeded generator, so a failure always reproduces. */
+  function rng(seed: number): () => number {
+    let x = seed >>> 0;
+    return () => {
+      x = (x * 1664525 + 1013904223) >>> 0;
+      return x / 2 ** 32;
+    };
+  }
+  const pick = <T,>(r: () => number, items: readonly T[]): T => items[Math.floor(r() * items.length)] as T;
+  const FIELD_CHOICES = [
+    ['*', '0', '15', '*/15', '5/20', '0,30', '10-20', '10-40/10', '59'],
+    ['*', '0', '9', '*/6', '8-18', '9,13,17', '23', '3/7'],
+    ['*', '1', '15', '31', '1-7', '*/10', '1,15,28', '29'],
+    ['*', '1', '2', 'jan-mar', '*/3', '6,12', 'feb', 'dec'],
+    ['*', '0', '7', 'mon-fri', 'sun-thu', '1,3,5', 'sat', '*/2'],
+  ] as const;
+
+  /** Fixed offsets, in minutes, of zones without DST since long before 2026. */
+  const FIXED: Record<string, number> = { 'Asia/Riyadh': 180, 'Asia/Kolkata': 330, UTC: 0, 'Asia/Tokyo': 540 };
+
+  /** The reference: walk minute by minute in a zone without DST, where every wall time is one instant. */
+  function bruteNext(expr: string, after: number, tz: string): number | null {
+    const fields = parseCron(expr);
+    if (!fields) return null;
+    const offset = (FIXED[tz] ?? 0) * 60_000;
+    let t = Math.floor(after / 60_000) * 60_000 + 60_000;
+    for (let i = 0; i < 4 * 366 * 24 * 60; i++, t += 60_000) {
+      const w = new Date(t + offset);
+      const minute = w.getUTCMinutes();
+      const hour = w.getUTCHours();
+      const month = w.getUTCMonth() + 1;
+      if (!fields.minutes.includes(minute) || !fields.hours.includes(hour) || !fields.months.includes(month)) continue;
+      const byDay = fields.days.includes(w.getUTCDate());
+      const byWeekday = fields.weekdays.includes(w.getUTCDay());
+      const dayOk = fields.anyDay && fields.anyWeekday ? true : fields.anyDay ? byWeekday : fields.anyWeekday ? byDay : byDay || byWeekday;
+      if (dayOk) return t;
+    }
+    return null;
+  }
+
+  it('matches a minute-by-minute search for 300 random expressions and instants', () => {
+    const r = rng(20261212);
+    let checked = 0;
+    for (let n = 0; n < 300; n++) {
+      const expr = FIELD_CHOICES.map((choices) => pick(r, choices)).join(' ');
+      if (!parseCron(expr)) continue;
+      const tz = pick(r, Object.keys(FIXED));
+      const after = Date.UTC(2026, 0, 1) + Math.floor(r() * 3 * 365 * 24 * 60) * 60_000 + Math.floor(r() * 60) * 1000;
+      expect(nextRunAfter(cron(expr), { after, anchor: after, timezone: tz }), `${expr} in ${tz} after ${new Date(after).toISOString()}`).toBe(
+        bruteNext(expr, after, tz),
+      );
+      checked++;
+    }
+    expect(checked).toBeGreaterThan(200);
+  });
+
+  it('gives no next run, rather than throwing, for a zone the runtime does not know', () => {
+    expect(nextRunAfter(cron('0 9 * * *'), { after: Date.UTC(2026, 0, 1), anchor: 0, timezone: 'Not/AZone' })).toBeNull();
   });
 });

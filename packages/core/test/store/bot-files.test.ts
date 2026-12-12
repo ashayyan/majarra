@@ -73,7 +73,8 @@ describe('BotFiles', () => {
   });
 
   it('migrates down cleanly', () => {
-    expect(migrateDown(db, 33)).toEqual([35, 34]);
+    // Every later migration is undone first, then bot_file's own (34).
+    expect(migrateDown(db, 33).at(-1)).toBe(34);
     expect(db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'bot_file'").get()).toBeUndefined();
   });
 });
