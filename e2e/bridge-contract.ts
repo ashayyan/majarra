@@ -10,6 +10,7 @@ export const EXPECTED_BRIDGE_KEYS: readonly string[] = [
   'invoke',
   'onAskBarDraft',
   'onAuditAppended',
+  'onDeepLink',
   'onJobUpdated',
   'onRoutineFired',
   'onRunEvent',
