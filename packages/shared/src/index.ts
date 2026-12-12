@@ -640,6 +640,35 @@ export {
 } from './slack.js';
 export type { SlackChannel, SlackErrorCode, SlackStateView, SlackView } from './slack.js';
 export {
+  LOCAL_ENV_NAME_PATTERN,
+  LOCAL_MCP_ARGS_MAX,
+  LOCAL_MCP_ARG_MAX,
+  LOCAL_MCP_COMMAND_MAX,
+  LOCAL_MCP_CWD_MAX,
+  LOCAL_MCP_ENV_NAMES_MAX,
+  LOCAL_MCP_ERROR_CODES,
+  LOCAL_MCP_NAME_MAX,
+  LOCAL_MCP_PROBLEMS,
+  LOCAL_MCP_SERVERS_MAX,
+  LOCAL_MCP_STATUSES,
+  commandLineText,
+  isLocalEnvName,
+  localMcpPreviewSchema,
+  localMcpRequestSchemas,
+  localMcpResponseSchemas,
+  localMcpViewSchema,
+} from './local-mcp.js';
+export type {
+  LocalMcpChannel,
+  LocalMcpErrorCode,
+  LocalMcpListResponse,
+  LocalMcpPreview,
+  LocalMcpProblem,
+  LocalMcpRemoveResponse,
+  LocalMcpStatus,
+  LocalMcpView,
+} from './local-mcp.js';
+export {
   BROWSER_CONTROLS,
   BROWSER_PLACE_MAX,
   BROWSER_STEP_MAX,

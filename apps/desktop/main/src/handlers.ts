@@ -160,6 +160,7 @@ import type { UpdateChecker } from './updates.js';
 import type { LearnService } from './learning.js';
 import type { BotSessions } from './bot-sessions.js';
 import type { SlackForIpc } from './slack.js';
+import type { LocalMcpForIpc } from './local-mcp.js';
 import type { ApiProvidersForIpc } from './api-providers.js';
 
 export {
@@ -363,6 +364,8 @@ export interface HandlerContext {
   phone?: PhoneForIpc;
   /** Bots in Slack (P12-I1). Without it, slack.* answer NOT_IMPLEMENTED. */
   slack?: SlackForIpc;
+  /** Local (stdio) MCP servers, added only by the person. Without it, localMcp.* answer NOT_IMPLEMENTED. */
+  localMcp?: LocalMcpForIpc;
   /** Model APIs (P3-F1). Without it, apiProviders.* answer NOT_IMPLEMENTED. */
   apiProviders?: ApiProvidersForIpc;
   /** Meetings the bots recorded (P12-J3/J4), read and forgotten by the person. Without it, meetings.* answer NOT_IMPLEMENTED. */
@@ -1453,6 +1456,45 @@ function slackHandlers(
   };
 }
 
+type LocalMcpHandlerChannel =
+  | 'localMcp.list'
+  | 'localMcp.preview'
+  | 'localMcp.add'
+  | 'localMcp.setEnabled'
+  | 'localMcp.remove'
+  | 'localMcp.pasteEnv'
+  | 'localMcp.check';
+
+/**
+ * Local MCP servers: main's LocalMcp fits it. Every answer is a view with names only: a variable's
+ * value never comes back, and adding takes only a confirmed preview's id.
+ */
+function localMcpHandlers(
+  local: LocalMcpForIpc | undefined,
+  notYet: (channel: string) => () => Promise<never>,
+): Pick<IpcHandlers, LocalMcpHandlerChannel> {
+  if (!local) {
+    return {
+      'localMcp.list': notYet('localMcp.list'),
+      'localMcp.preview': notYet('localMcp.preview'),
+      'localMcp.add': notYet('localMcp.add'),
+      'localMcp.setEnabled': notYet('localMcp.setEnabled'),
+      'localMcp.remove': notYet('localMcp.remove'),
+      'localMcp.pasteEnv': notYet('localMcp.pasteEnv'),
+      'localMcp.check': notYet('localMcp.check'),
+    };
+  }
+  return {
+    'localMcp.list': async () => ({ servers: local.list() }),
+    'localMcp.preview': async ({ name, command, args, envNames, cwd }) => local.preview({ name, command, args, envNames, cwd }),
+    'localMcp.add': async ({ confirmId }) => local.add(confirmId),
+    'localMcp.setEnabled': async ({ id, enabled }) => local.setEnabled(id, enabled),
+    'localMcp.remove': async ({ id }) => local.remove(id),
+    'localMcp.pasteEnv': async ({ id, name }) => local.pasteEnv(id, name),
+    'localMcp.check': async ({ id }) => local.check(id),
+  };
+}
+
 /** Core MeetingStore fits it. */
 export type MeetingsForIpc = Pick<MeetingStore, 'series' | 'state' | 'meetings' | 'summary' | 'forgetMeeting' | 'forgetSeries'>;
 
@@ -2050,6 +2092,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   const catalogue = catalogueHandlers(ctx.catalogue, notYet);
   const phone = phoneHandlers(ctx.phone, notYet);
   const slack = slackHandlers(ctx.slack, notYet);
+  const localMcp = localMcpHandlers(ctx.localMcp, notYet);
   const apiProviders = apiProviderHandlers(ctx.apiProviders, notYet);
   const meetingsIpc = meetingHandlers(ctx.meetings, notYet);
   const browser = browserHandlers(ctx.browser, notYet);
@@ -2085,6 +2128,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       ...catalogue,
       ...phone,
       ...slack,
+      ...localMcp,
       ...apiProviders,
       ...meetingsIpc,
       ...browser,
@@ -2263,6 +2307,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     ...catalogue,
     ...phone,
     ...slack,
+    ...localMcp,
     ...apiProviders,
     ...meetingsIpc,
     ...browser,

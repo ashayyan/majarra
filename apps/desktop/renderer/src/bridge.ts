@@ -152,6 +152,13 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'slack.set',
   'slack.pasteToken',
   'slack.forget',
+  'localMcp.list',
+  'localMcp.preview',
+  'localMcp.add',
+  'localMcp.setEnabled',
+  'localMcp.remove',
+  'localMcp.pasteEnv',
+  'localMcp.check',
   'apiProviders.get',
   'apiProviders.pasteKey',
   'apiProviders.forget',
@@ -712,6 +719,19 @@ export interface BridgeRequests {
   'slack.pasteToken': { kind: 'app' | 'bot' };
   /** Turn off and delete both tokens. Resolves SlackView. */
   'slack.forget': Record<string, never>;
+  /** Local MCP servers on this PC. Resolves { servers: LocalMcpView[] }; never a variable's value. */
+  'localMcp.list': Record<string, never>;
+  /** Checks the details and answers LocalMcpPreview (the exact command line); saves nothing. */
+  'localMcp.preview': { name: string; command: string; args: string[]; envNames: string[]; cwd: string | null };
+  /** Saves the preview the person confirmed, by its id only. Resolves LocalMcpView. */
+  'localMcp.add': { confirmId: string };
+  'localMcp.setEnabled': { id: string; enabled: boolean };
+  /** Stops it and deletes it with its values. Resolves { removed }. */
+  'localMcp.remove': { id: string };
+  /** Main reads the clipboard once and keeps it as this variable's value. Resolves LocalMcpView. */
+  'localMcp.pasteEnv': { id: string; name: string };
+  /** Starts it now and lists its tools. Resolves LocalMcpView. */
+  'localMcp.check': { id: string };
   /** Model APIs (P3-F1). Resolves ApiProvidersView; no answer ever carries a key. */
   'apiProviders.get': Record<string, never>;
   /** Main reads the clipboard once and keeps the key if it has that provider's shape. */
@@ -879,6 +899,43 @@ export interface SlackView {
   botToken: boolean;
   state: (typeof SLACK_STATES)[number];
   failure: (typeof SLACK_FAILURES)[number] | null;
+}
+
+/** Mirrors packages/shared/src/local-mcp.ts: local (stdio) MCP servers. No field carries a value. */
+export const LOCAL_MCP_NAME_MAX = 100;
+export const LOCAL_MCP_COMMAND_MAX = 1000;
+export const LOCAL_MCP_ARG_MAX = 2000;
+export const LOCAL_MCP_ARGS_MAX = 64;
+export const LOCAL_MCP_ENV_NAMES_MAX = 20;
+export const LOCAL_MCP_CWD_MAX = 1000;
+export const LOCAL_ENV_NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]{0,39}$/;
+export const LOCAL_MCP_ID_PATTERN = /^local-[0-9a-f]{12}$/;
+export const LOCAL_MCP_STATUSES = Object.freeze(['off', 'needs_keys', 'not_started', 'ready', 'failed'] as const);
+export const LOCAL_MCP_PROBLEMS = Object.freeze(['start_failed', 'stopped', 'timeout', 'not_mcp'] as const);
+
+export interface LocalMcpView {
+  id: string;
+  name: string;
+  command: string;
+  args: string[];
+  /** Null: the home folder. */
+  cwd: string | null;
+  /** Each variable and whether its value is in the vault. Never the value. */
+  envNames: { name: string; saved: boolean }[];
+  commandLine: string;
+  enabled: boolean;
+  status: (typeof LOCAL_MCP_STATUSES)[number];
+  problem: (typeof LOCAL_MCP_PROBLEMS)[number] | null;
+  toolCount: number | null;
+  addedAt: string;
+}
+
+export interface LocalMcpPreview {
+  confirmId: string;
+  name: string;
+  commandLine: string;
+  folder: string;
+  envNames: string[];
 }
 
 /** Mirrors packages/shared/src/meetings.ts (P12-J3/J4). Words came from meeting notes: shown as text only. */

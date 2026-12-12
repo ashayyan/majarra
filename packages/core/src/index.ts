@@ -121,6 +121,8 @@ export {
   CONNECTOR_TOOLS_MAX,
   untrustedResultText,
   type ConnectorToolsOptions,
+  type LocalProbe,
+  type LocalToolSource,
   type ConnectorToolView,
 } from './mcp/connector-tools.js';
 export {
@@ -144,6 +146,17 @@ export {
 export { withDeadline, type McpChannel } from './mcp/client/mcp-channel.js';
 export { McpError, type McpErrorCode } from './mcp/client/mcp-errors.js';
 export { MCP_BASE_ENV, mcpServerEnv, McpStdioChannel, MCP_STDIO_MAX_BYTES, openStdioChannel, type McpStdioOptions } from './mcp/client/mcp-stdio.js';
+export {
+  LocalServerError,
+  LocalServerStore,
+  localEnvLabel,
+  localServerEnv,
+  readLocalServerSpec,
+  resolveLocalCommand,
+  type LocalServerInfo,
+  type LocalServerSpec,
+  type LocalServerStoreOptions,
+} from './mcp/local/local-servers.js';
 export { checkMcpUrl, McpHttpChannel, MCP_HTTP_MAX_BYTES, openHttpChannel, resourceMetadataFrom, type McpHttpOptions } from './mcp/client/mcp-http.js';
 export {
   authServerMetadataUrls,

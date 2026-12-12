@@ -7,6 +7,7 @@ import { Skeleton } from '../states/Skeleton';
 import { SuhailNote } from '../states/SuhailNote';
 import { CONNECTION_URL_MAX, connect, connectErrorKey, isConnectionUrl, listConnections, revokeAllConnections, revokeConnection } from './api';
 import { CatalogueSection } from './CatalogueSection';
+import { LocalServersSection } from './LocalServersSection';
 
 interface ConnectionsScreenProps {
   bridge: MajarraBridge;
@@ -341,6 +342,8 @@ export function ConnectionsScreen({ bridge, onClose }: ConnectionsScreenProps) {
           </div>
         </>
       )}
+
+      <LocalServersSection bridge={bridge} />
 
       <CatalogueSection
         bridge={bridge}

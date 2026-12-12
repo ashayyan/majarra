@@ -19,7 +19,7 @@ import {
   WebContentsView,
   type IpcMainInvokeEvent,
 } from 'electron';
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, statSync } from 'node:fs';
 import { readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import {
@@ -45,6 +45,7 @@ import {
   SlackBridge,
   ConnectionStore,
   ConnectorTools,
+  LocalServerStore,
   trustsHints,
   UsageLedger,
   createAcpBotEngine,
@@ -133,6 +134,7 @@ import { createBotFileService } from './bot-files.js';
 import { createPageRecording } from './page-recording.js';
 import { PHONE_ANSWER_TEXT, createPhone, openPhoneSettings } from './phone.js';
 import { SLACK_APP_TOKEN_LABEL, SLACK_BOT_TOKEN_LABEL, createSlack, type Slack } from './slack.js';
+import { createLocalMcp } from './local-mcp.js';
 import { openFollowUpSeen, startFollowUps } from './follow-ups.js';
 import { calendarConnected, chatConnected, connectedOfferSources, notesConnected, openOfferSeen, startOffers } from './offers.js';
 import { openBriefSettings, startBrief } from './brief.js';
@@ -446,14 +448,43 @@ if (!app.requestSingleInstanceLock()) {
     // P11-B3: the connected apps' tools, offered to the bots through the MCP bridge. The token
     // stays in main; every call is judged by the PolicyEngine by the tool's own name.
     const signIns = connectionStore;
+    // P6-B1 (stdio): local MCP servers, programs on this PC the person added and confirmed in the
+    // connected apps screen; never by a bot, a page, a mail or a tool's output. Each starts with no
+    // shell, in the home folder or the chosen one, with only its own variables from the vault; its
+    // tools go through the same bridge and PolicyEngine as a connected app's. Its output is never logged.
+    let connectorToolsRef: ConnectorTools | null = null;
+    const localMcp = createLocalMcp({
+      store: new LocalServerStore({ db: store.db }),
+      vault: () => secrets,
+      homeDir: app.getPath('home'),
+      isDirectory: (p) => {
+        try {
+          return statSync(p).isDirectory();
+        } catch {
+          return false;
+        }
+      },
+      known: () => [...(secrets?.knownValues() ?? []), ...(connectionStore?.knownValues() ?? [])],
+      readClipboard: () => clipboard.readText(),
+      clearClipboard: () => clipboard.clear(),
+      tools: () => connectorToolsRef,
+      log: (entry) => log({ ...entry }),
+      audit: (kind, summary) => audit.record({ kind, summary }),
+    });
     const connectorTools = new ConnectorTools({
       connections: () => signIns.list(),
       authorization: (id) => signIns.authorization(id),
       markNeedsSignIn: (id) => signIns.markNeedsSignIn(id),
-      // Only a vetted server's own readOnly hints are believed (the tested tier).
+      // Only a vetted server's own readOnly hints are believed (the tested tier); never a local server's.
       trustsHints,
-      onProblem: (problem) => log({ event: `connector-${problem.kind}`, ...(problem.code !== undefined && { code: problem.code }) }),
+      locals: () => (__MAJARRA_E2E__ ? [] : localMcp.sources()),
+      onListed: (id, count) => localMcp.listed(id, count),
+      onProblem: (problem) => {
+        localMcp.problem(problem.connectionId, problem.code);
+        log({ event: `connector-${problem.kind}`, ...(problem.code !== undefined && { code: problem.code }) });
+      },
     });
+    connectorToolsRef = connectorTools;
     const connections = createConnectionService({
       store: connectionStore,
       openExternal: (url) => shell.openExternal(url),
@@ -1372,6 +1403,8 @@ if (!app.requestSingleInstanceLock()) {
           phone,
           // P12-I1: bots in Slack: settings, tokens from the clipboard, forget.
           slack,
+          // P6-B1 (stdio): local MCP servers, added and confirmed only by the person.
+          localMcp,
           // P3-F1: model API keys from the clipboard, the model each runs, a health check.
           apiProviders,
           // P12-J3/J4: the person reads and forgets the meetings the bots recorded.
