@@ -8,7 +8,6 @@ import {
   DesignAssets,
   DesignError,
   McpClient,
-  McpError,
   readCanvaDesignId,
   readFigmaLink,
   readToolResult,
@@ -40,25 +39,32 @@ const sorted = (v: unknown): unknown =>
 function replay(rec: Recording): { channel: McpChannel; calls: { name: string; arguments: Record<string, unknown> }[] } {
   const calls: { name: string; arguments: Record<string, unknown> }[] = [];
   let closed = false;
+  const answer = (method: string, params: unknown): { result: unknown } | { error: { code: number; message: string } } => {
+    if (method === 'initialize') return { result: rec.initialize };
+    if (method === 'tools/list') return { result: { tools: rec.tools } };
+    if (method === 'tools/call') {
+      const { name, arguments: args } = params as { name: string; arguments: Record<string, unknown> };
+      const { user_intent: intent, ...rest } = args;
+      if (intent !== undefined && typeof intent !== 'string') return { error: { code: -32602, message: 'bad intent' } };
+      calls.push({ name, arguments: rest });
+      const hit = rec.calls.find((c) => c.name === name && JSON.stringify(sorted(c.arguments)) === JSON.stringify(sorted(rest)));
+      return hit ? { result: hit.result } : { error: { code: -32602, message: `No recorded call ${name} ${JSON.stringify(rest)}` } };
+    }
+    return { error: { code: -32601, message: `Unexpected ${method}` } };
+  };
   const channel: McpChannel = {
-    request(method, params) {
-      if (method === 'initialize') return Promise.resolve(rec.initialize);
-      if (method === 'tools/list') return Promise.resolve({ tools: rec.tools });
-      if (method === 'tools/call') {
-        const { name, arguments: args } = params as { name: string; arguments: Record<string, unknown> };
-        const { user_intent: intent, ...rest } = args;
-        if (intent !== undefined && typeof intent !== 'string') return Promise.reject(new McpError('RPC', 'bad intent'));
-        calls.push({ name, arguments: rest });
-        const hit = rec.calls.find((c) => c.name === name && JSON.stringify(sorted(c.arguments)) === JSON.stringify(sorted(rest)));
-        return hit ? Promise.resolve(hit.result) : Promise.reject(new McpError('RPC', `No recorded call ${name} ${JSON.stringify(rest)}`));
+    start: () => Promise.resolve(),
+    send(message) {
+      if ('method' in message && 'id' in message) {
+        const reply = { jsonrpc: '2.0' as const, id: message.id, ...answer(message.method, message.params) };
+        queueMicrotask(() => channel.onmessage?.(reply as Parameters<NonNullable<McpChannel['onmessage']>>[0]));
       }
-      return Promise.reject(new McpError('RPC', `Unexpected ${method}`));
+      return Promise.resolve();
     },
-    notify: () => Promise.resolve(),
     onNotification: () => () => undefined,
-    setProtocolVersion: () => undefined,
     close: () => {
       closed = true;
+      channel.onclose?.();
       return Promise.resolve();
     },
     get closed() {

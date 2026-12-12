@@ -16,6 +16,7 @@
   "dependencies": {
     "@agentclientprotocol/sdk": "2.14.0",
     "@majarra/shared": "workspace:*",
+    "@modelcontextprotocol/client": "2.5.0",
     "zod": "4.6.7"
   }
 }

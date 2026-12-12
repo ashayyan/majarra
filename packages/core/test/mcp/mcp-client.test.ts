@@ -13,10 +13,8 @@ import {
   readTool,
   readToolResult,
   resourceMetadataFrom,
-  SseParser,
   startMcpBridge,
   type McpChannel,
-  type SseEvent,
 } from '../../src/index.js';
 
 const SERVER = fileURLToPath(new URL('../fixtures/mcp/stdio-server.mjs', import.meta.url));
@@ -49,7 +47,7 @@ const codeOf = async (p: Promise<unknown>): Promise<string> => {
 describe('MCP client over stdio (P6-B1)', () => {
   it('initializes, lists every page of checked tools and calls one', async () => {
     const client = await McpClient.connect(await stdio());
-    expect(client.server).toMatchObject({ name: 'test-stdio', version: '1.2.3', protocolVersion: '2025-06-18', tools: true, instructions: 'Use echo for tests.' });
+    expect(client.server).toMatchObject({ name: 'test-stdio', version: '1.2.3', protocolVersion: '2025-11-25', tools: true, instructions: 'Use echo for tests.' });
     const tools = await client.listTools();
     // The bad name, the tool without a schema and the second "echo" are left out.
     expect(tools.map((t) => t.name)).toEqual(['echo', 'send_mail']);
@@ -91,6 +89,14 @@ describe('MCP client over stdio (P6-B1)', () => {
     expect(await codeOf(client.callTool('exit', {}, { timeoutMs: 5000 }))).toBe('CLOSED');
     expect(client.closed).toBe(true);
     expect(await codeOf(client.listTools())).toBe('CLOSED');
+  });
+
+  it('stops listening to a server that sends a message past the size cap', async () => {
+    const channel = await openStdioChannel({ command: process.execPath, args: [SERVER], maxBytes: 1000, closeGraceMs: 500 });
+    closers.push(() => channel.close());
+    const client = await McpClient.connect(channel);
+    expect(await codeOf(client.callTool('big', {}, { timeoutMs: 5000 }))).toBe('TOO_LARGE');
+    expect(channel.closed).toBe(true);
   });
 
   it('refuses a server that speaks an unknown protocol version, and closes it', async () => {
@@ -188,6 +194,8 @@ async function httpServer(): Promise<HttpServer> {
         res.write(': keep-alive\n\n');
         res.write(`data: ${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/message', params: { level: 'info' } })}\n\n`);
         res.write(`event: message\ndata: ${JSON.stringify({ jsonrpc: '2.0', id: 'srv-1', method: 'ping' })}\r\n\r\n`);
+        // A request the client does not take: it must say so, never act on it.
+        res.write(`data: ${JSON.stringify({ jsonrpc: '2.0', id: 'srv-2', method: 'roots/list' })}\n\n`);
         const text = JSON.stringify(answer);
         res.write(`id: 7\ndata: ${text.slice(0, 10)}`);
         res.write(`${text.slice(10)}\n\n`);
@@ -226,7 +234,11 @@ describe('MCP client over Streamable HTTP (P6-B1)', () => {
     const [init, initialized, list] = server.seen;
     expect(init?.headers['mcp-session-id']).toBeUndefined();
     expect(init?.headers.accept).toBe('application/json, text/event-stream');
-    expect(initialized?.body).toEqual({ jsonrpc: '2.0', method: 'notifications/initialized', params: {} });
+    // The client offers no sampling, roots or elicitation, and asks for the newest version first.
+    expect(init?.body).toMatchObject({ method: 'initialize', params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'majarra' } } });
+    expect(initialized?.body).toMatchObject({ jsonrpc: '2.0', method: 'notifications/initialized' });
+    // No standing GET stream: the server's messages come in its answers.
+    expect(server.seen.filter((s) => s.method === 'GET')).toHaveLength(0);
     expect(list?.headers['mcp-session-id']).toBe('sess-1');
     expect(list?.headers['mcp-protocol-version']).toBe('2025-06-18');
     expect(server.seen.at(-1)).toMatchObject({ method: 'DELETE', headers: { 'mcp-session-id': 'sess-1' } });
@@ -242,6 +254,20 @@ describe('MCP client over Streamable HTTP (P6-B1)', () => {
     expect(notes).toContain('notifications/message');
     await new Promise((r) => setTimeout(r, 50));
     expect(server.seen.some((s) => (s.body as { id?: string; result?: unknown })?.id === 'srv-1' && 'result' in (s.body as object))).toBe(true);
+  });
+
+  it('refuses a server request other than ping, and closes a stream that runs past its size cap', async () => {
+    const server = await httpServer();
+    server.set({ sse: true });
+    const { client, channel } = await httpClient(server, { maxBytes: 1000 });
+    expect((await client.callTool('search', { q: 'a' })).text).toBe('found a');
+    await new Promise((r) => setTimeout(r, 50));
+    const refused = server.seen.find((s) => (s.body as { id?: string })?.id === 'srv-2')?.body as { error?: { code: number } } | undefined;
+    expect(refused?.error?.code).toBe(-32601);
+    server.set({ bigAnswer: true });
+    expect(await codeOf(client.callTool('search'))).toBe('TOO_LARGE');
+    expect(channel.closed).toBe(true);
+    expect(await codeOf(client.listTools())).toBe('TOO_LARGE');
   });
 
   it('asks for the token on every request and reports a sign-in with its RFC 9728 metadata address', async () => {
@@ -304,18 +330,6 @@ describe('MCP client over Streamable HTTP (P6-B1)', () => {
 });
 
 describe('MCP helpers', () => {
-  it('parses event streams by the WHATWG rules', () => {
-    const events: SseEvent[] = [];
-    const parser = new SseParser((e) => events.push(e));
-    parser.push(': comment\ndata: a\ndata:b\r');
-    parser.push('\nevent: other\nid: 3\n\ndata: tail');
-    parser.end();
-    expect(events).toEqual([
-      { event: 'other', data: 'a\nb', id: '3' },
-      { event: 'message', data: 'tail', id: '3' },
-    ]);
-  });
-
   it('reads resource_metadata from a Bearer challenge', () => {
     expect(resourceMetadataFrom('Bearer realm="x", resource_metadata="https://a.b/m"')).toBe('https://a.b/m');
     expect(resourceMetadataFrom('Bearer resource_metadata=https://a.b/m, scope="x"')).toBe('https://a.b/m');

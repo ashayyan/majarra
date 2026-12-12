@@ -1,11 +1,18 @@
-import type { McpChannel } from './mcp-channel.js';
+import { StreamableHTTPClientTransport, type JSONRPCMessage, type TransportSendOptions } from '@modelcontextprotocol/client';
+import { NotificationHub, type McpChannel } from './mcp-channel.js';
 import { McpError } from './mcp-errors.js';
 
 /**
- * The Streamable HTTP transport (MCP 2025-06-18, transports): every message is one POST to the
- * server's endpoint; the answer is either one JSON body or a text/event-stream that carries it,
- * maybe after the server's own requests and notifications. The server may hand out a session id
- * on initialize, which every later request carries, and the client ends it with DELETE.
+ * The Streamable HTTP transport (MCP transports), carried by the MCP SDK's
+ * StreamableHTTPClientTransport: every message is one POST to the server's endpoint; the answer is
+ * either one JSON body or a text/event-stream that carries it, maybe after the server's own
+ * requests and notifications. The server may hand out a session id on initialize, which every
+ * later request carries, and the client ends it with DELETE.
+ *
+ * Every request goes through Majarra's own fetch guard, so the SDK never decides these: the
+ * Authorization value is asked for on each request and never stored; a redirect is never followed
+ * (it could carry that header to another host); an answer is read only up to its size cap; and the
+ * client keeps no standing GET stream open, as before: a server's messages come in its answers.
  */
 
 export interface McpHttpOptions {
@@ -47,291 +54,164 @@ export function resourceMetadataFrom(header: string | null): string | undefined 
   return match?.[1];
 }
 
-/** One parsed event of a text/event-stream (the WHATWG rules: data lines joined with \n). */
-export interface SseEvent {
-  readonly event: string;
-  readonly data: string;
-  readonly id?: string;
-}
-
-/** Splits a text/event-stream into events as chunks arrive. */
-export class SseParser {
-  #buffer = '';
-  #data: string[] = [];
-  #event = '';
-  #id: string | undefined;
-  readonly #onEvent: (event: SseEvent) => void;
-
-  constructor(onEvent: (event: SseEvent) => void) {
-    this.#onEvent = onEvent;
-  }
-
-  push(text: string): void {
-    this.#buffer += text;
-    for (;;) {
-      const match = /\r\n|\r|\n/.exec(this.#buffer);
-      if (!match) return;
-      // A lone \r at the end may be the first half of \r\n: wait for the next chunk.
-      if (match[0] === '\r' && match.index === this.#buffer.length - 1) return;
-      const line = this.#buffer.slice(0, match.index);
-      this.#buffer = this.#buffer.slice(match.index + match[0].length);
-      this.#line(line);
-    }
-  }
-
-  end(): void {
-    if (this.#buffer.length > 0) this.#line(this.#buffer);
-    this.#buffer = '';
-    this.#line('');
-  }
-
-  #line(line: string): void {
-    if (line === '') {
-      if (this.#data.length > 0) {
-        this.#onEvent({ event: this.#event || 'message', data: this.#data.join('\n'), ...(this.#id !== undefined && { id: this.#id }) });
-      }
-      this.#data = [];
-      this.#event = '';
-      return;
-    }
-    if (line.startsWith(':')) return;
-    const colon = line.indexOf(':');
-    const field = colon < 0 ? line : line.slice(0, colon);
-    let value = colon < 0 ? '' : line.slice(colon + 1);
-    if (value.startsWith(' ')) value = value.slice(1);
-    if (field === 'data') this.#data.push(value);
-    else if (field === 'event') this.#event = value;
-    else if (field === 'id' && !value.includes('\0')) this.#id = value;
-  }
-}
-
-type Json = Record<string, unknown>;
-const isObject = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v);
-
-/** Read a body as text, refusing past `max` bytes. */
-async function readCapped(response: Response, max: number, onText?: (text: string) => void): Promise<string> {
-  const reader = response.body?.getReader();
-  if (!reader) return '';
-  const decoder = new TextDecoder();
-  let size = 0;
-  let text = '';
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > max) {
-      await reader.cancel().catch(() => undefined);
-      throw new McpError('TOO_LARGE', 'The answer is too large');
-    }
-    const chunk = decoder.decode(value, { stream: true });
-    if (onText) onText(chunk);
-    else text += chunk;
-  }
-  const rest = decoder.decode();
-  if (onText) {
-    if (rest) onText(rest);
-  } else text += rest;
-  return text;
-}
+/** The session ids the client keeps: visible ASCII only (the spec's rule). */
+const SESSION_ID = /^[\x21-\x7e]{1,512}$/;
 
 /** A channel to a Streamable HTTP endpoint. Nothing is sent until the first request. */
-export function openHttpChannel(options: McpHttpOptions): McpChannel {
-  const url = checkMcpUrl(options.url);
-  const doFetch = options.fetch ?? globalThis.fetch.bind(globalThis);
-  const maxBytes = options.maxBytes ?? MCP_HTTP_MAX_BYTES;
-  const listeners = new Set<(method: string, params: unknown) => void>();
-  let sessionId: string | null = null;
-  let protocolVersion: string | null = null;
-  let nextId = 1;
-  let closed = false;
-  const live = new Set<AbortController>();
+export function openHttpChannel(options: McpHttpOptions): McpHttpChannel {
+  return new McpHttpChannel(options);
+}
 
-  async function headers(extra: Record<string, string> = {}): Promise<Record<string, string>> {
-    const h: Record<string, string> = { ...extra };
-    if (sessionId !== null) h['mcp-session-id'] = sessionId;
-    if (protocolVersion !== null) h['mcp-protocol-version'] = protocolVersion;
-    const auth = await options.authorization?.();
-    if (auth) h['authorization'] = auth;
-    return h;
+/** The MCP SDK's Streamable HTTP transport behind Majarra's fetch guard. */
+export class McpHttpChannel implements McpChannel {
+  onclose?: (() => void) | undefined;
+  onerror?: ((error: Error) => void) | undefined;
+  onmessage?: ((message: JSONRPCMessage) => void) | undefined;
+  readonly hasPerRequestStream = true;
+
+  readonly #url: URL;
+  readonly #options: McpHttpOptions;
+  readonly #fetch: typeof fetch;
+  readonly #maxBytes: number;
+  readonly #inner: StreamableHTTPClientTransport;
+  readonly #hub = new NotificationHub();
+  #closed = false;
+  #closing: Promise<void> | null = null;
+  #fault: McpError | undefined;
+
+  constructor(options: McpHttpOptions) {
+    this.#url = checkMcpUrl(options.url);
+    this.#options = options;
+    this.#fetch = options.fetch ?? globalThis.fetch.bind(globalThis);
+    this.#maxBytes = options.maxBytes ?? MCP_HTTP_MAX_BYTES;
+    this.#inner = new StreamableHTTPClientTransport(this.#url, {
+      fetch: (_input, init) => this.#guardedFetch(init),
+      // A stream that ends without its answer is not dialled again with GET: the call fails instead.
+      reconnectionOptions: { initialReconnectionDelay: 1000, maxReconnectionDelay: 1000, reconnectionDelayGrowFactor: 1, maxRetries: 0 },
+    });
+    this.#inner.onmessage = (message) => {
+      this.#hub.hear(message);
+      this.onmessage?.(message);
+    };
+    this.#inner.onerror = (error) => this.onerror?.(error);
+    this.#inner.onclose = () => this.#end();
   }
 
-  function statusError(response: Response): McpError {
+  get closed(): boolean {
+    return this.#closed;
+  }
+
+  get fault(): McpError | undefined {
+    return this.#fault;
+  }
+
+  get sessionId(): string | undefined {
+    return this.#inner.sessionId;
+  }
+
+  onNotification(listener: (method: string, params: unknown) => void): () => void {
+    return this.#hub.add(listener);
+  }
+
+  setProtocolVersion(version: string): void {
+    this.#inner.setProtocolVersion(version);
+  }
+
+  start(): Promise<void> {
+    return this.#inner.start();
+  }
+
+  send(message: JSONRPCMessage, options?: TransportSendOptions): Promise<void> {
+    if (this.#closed) return Promise.reject(new McpError('CLOSED', 'The connection is closed'));
+    return this.#inner.send(message, options as Parameters<StreamableHTTPClientTransport['send']>[1]);
+  }
+
+  close(): Promise<void> {
+    this.#closing ??= this.#shutDown();
+    return this.#closing;
+  }
+
+  async #shutDown(): Promise<void> {
+    if (this.#closed) return;
+    // End the session on the server; a server that does not allow it answers 405, which is fine.
+    await this.#inner.terminateSession().catch(() => undefined);
+    await this.#inner.close();
+    this.#end();
+  }
+
+  #end(): void {
+    if (this.#closed) return;
+    this.#closed = true;
+    this.onclose?.();
+  }
+
+  /** Every request the SDK makes, checked: see the file comment. */
+  async #guardedFetch(init: RequestInit | undefined): Promise<Response> {
+    const method = (init?.method ?? 'GET').toUpperCase();
+    if (method === 'GET') return new Response(null, { status: 405, statusText: 'Method Not Allowed' });
+    const headers = new Headers(init?.headers);
+    headers.delete('authorization');
+    const auth = await this.#options.authorization?.();
+    if (auth) headers.set('authorization', auth);
+    const hadSession = headers.has('mcp-session-id');
+    // The DELETE that ends a session gets its own short deadline: the server may be gone.
+    const deadline = method === 'DELETE' ? AbortSignal.timeout(5000) : undefined;
+    const signal = deadline && init?.signal ? AbortSignal.any([deadline, init.signal]) : (deadline ?? init?.signal ?? null);
+    let response: Response;
+    try {
+      response = await this.#fetch(this.#url, { ...init, method, headers, signal, redirect: 'error' });
+    } catch (error) {
+      if (init?.signal?.aborted) throw error;
+      throw new McpError('CLOSED', 'The server could not be reached');
+    }
+    if (method === 'DELETE') return response;
+    if (!response.ok) {
+      await response.body?.cancel().catch(() => undefined);
+      throw this.#statusError(response, hadSession);
+    }
+    return this.#capped(response);
+  }
+
+  #statusError(response: Response, hadSession: boolean): McpError {
     const status = response.status;
     if (status === 401) {
       const resourceMetadata = resourceMetadataFrom(response.headers.get('www-authenticate'));
       return new McpError('AUTH_REQUIRED', 'The server wants a sign-in', { status, ...(resourceMetadata && { resourceMetadata }) });
     }
     if (status === 403) return new McpError('FORBIDDEN', 'The server refused this', { status });
-    if (status === 404 && sessionId !== null) {
-      sessionId = null;
-      return new McpError('SESSION_EXPIRED', 'The server ended the session', { status });
-    }
+    if (status === 404 && hadSession) return new McpError('SESSION_EXPIRED', 'The server ended the session', { status });
     return new McpError('HTTP', `The server answered HTTP ${status}`, { status });
   }
 
-  /** POST one message. Returns the response once its status is checked. */
-  async function post(message: Json, signal: AbortSignal): Promise<Response> {
-    const response = await doFetch(url, {
-      method: 'POST',
-      headers: await headers({ 'content-type': 'application/json', accept: 'application/json, text/event-stream' }),
-      body: JSON.stringify(message),
-      // A redirect could carry the Authorization header to another host: never follow one.
-      redirect: 'error',
-      signal,
-    }).catch((error: unknown) => {
-      if (signal.aborted) throw new McpError('ABORTED', 'The call was stopped');
-      throw error instanceof McpError ? error : new McpError('CLOSED', 'The server could not be reached');
-    });
-    if (!response.ok) {
-      await response.body?.cancel().catch(() => undefined);
-      throw statusError(response);
-    }
-    return response;
-  }
-
-  /** Answer a server request that came inside a stream. Only ping is answered; the rest are refused. */
-  function answerServer(id: unknown, method: string): void {
-    const reply = method === 'ping' ? { jsonrpc: '2.0', id, result: {} } : { jsonrpc: '2.0', id, error: { code: -32601, message: 'Method not found' } };
-    // Its own deadline: the request whose stream carried it may already be answered and stopped.
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 30_000);
-    void post(reply, controller.signal)
-      .then((r) => r.body?.cancel())
-      .catch(() => undefined)
-      .finally(() => clearTimeout(timer));
-  }
-
-  /** A message from the server: the answer to `id` (returned), or something else (handled here). */
-  function handle(msg: unknown, id: number): { done: true; value: unknown } | null {
-    if (!isObject(msg) || msg['jsonrpc'] !== '2.0') throw new McpError('PROTOCOL', 'The server sent something that is not JSON-RPC');
-    const method = msg['method'];
-    if (typeof method === 'string') {
-      if ('id' in msg) answerServer(msg['id'], method);
-      else for (const listener of listeners) listener(method, msg['params']);
-      return null;
-    }
-    if (msg['id'] !== id) return null;
-    const error = msg['error'];
-    if (error !== undefined) {
-      const rpcCode = isObject(error) && typeof error['code'] === 'number' ? error['code'] : -32603;
-      const detail = isObject(error) && typeof error['message'] === 'string' ? error['message'] : '';
-      throw new McpError('RPC', 'The server answered with an error', { rpcCode, detail });
-    }
-    if (!('result' in msg)) throw new McpError('PROTOCOL', 'An answer with neither result nor error');
-    return { done: true, value: msg['result'] };
-  }
-
-  function parse(text: string): unknown {
-    try {
-      return JSON.parse(text);
-    } catch {
-      throw new McpError('PROTOCOL', 'The server sent text that is not JSON');
-    }
-  }
-
-  async function request(method: string, params: unknown, outer?: AbortSignal): Promise<unknown> {
-    if (closed) throw new McpError('CLOSED', 'The connection is closed');
-    if (outer?.aborted) throw new McpError('ABORTED', 'The call was stopped');
-    const id = nextId++;
-    const controller = new AbortController();
-    const onAbort = () => controller.abort();
-    outer?.addEventListener('abort', onAbort, { once: true });
-    live.add(controller);
-    try {
-      const response = await post({ jsonrpc: '2.0', id, method, params }, controller.signal);
-      if (method === 'initialize') {
-        const given = response.headers.get('mcp-session-id');
-        // Visible ASCII only (the spec's rule); anything else is not a session id.
-        if (given !== null && /^[\x21-\x7e]{1,512}$/.test(given)) sessionId = given;
-      }
-      const type = (response.headers.get('content-type') ?? '').toLowerCase();
-      if (type.startsWith('text/event-stream')) {
-        let answer: { done: true; value: unknown } | null = null;
-        let failure: unknown = null;
-        const parser = new SseParser((event) => {
-          if (answer || failure || event.event !== 'message') return;
-          try {
-            answer = handle(parse(event.data), id);
-          } catch (error) {
-            failure = error;
+  /**
+   * The same answer, read only up to the size cap. A JSON answer past it fails its own call; an
+   * event stream past it closes the channel, since the stream could hold any call's answer.
+   */
+  #capped(response: Response): Response {
+    const headers = new Headers(response.headers);
+    const session = headers.get('mcp-session-id');
+    if (session !== null && !SESSION_ID.test(session)) headers.delete('mcp-session-id');
+    if (!response.body) return new Response(null, { status: response.status, statusText: response.statusText, headers });
+    const stream = (headers.get('content-type') ?? '').toLowerCase().startsWith('text/event-stream');
+    const max = this.#maxBytes;
+    let size = 0;
+    const body = response.body.pipeThrough(
+      new TransformStream<Uint8Array, Uint8Array>({
+        transform: (chunk, controller) => {
+          size += chunk.byteLength;
+          if (size <= max) {
+            controller.enqueue(chunk);
+            return;
           }
-          // The answer is in: stop reading the stream.
-          if (answer || failure) controller.abort();
-        });
-        try {
-          await readCapped(response, maxBytes, (text) => parser.push(text));
-          parser.end();
-        } catch (error) {
-          if (!answer && !failure) {
-            if (outer?.aborted) throw new McpError('ABORTED', 'The call was stopped');
-            throw error instanceof McpError ? error : new McpError('CLOSED', 'The stream ended early');
+          const error = new McpError('TOO_LARGE', 'The answer is too large');
+          controller.error(error);
+          if (stream) {
+            this.#fault = error;
+            void this.close();
           }
-        }
-        if (failure) throw failure;
-        if (answer) return (answer as { value: unknown }).value;
-        throw new McpError('CLOSED', 'The stream ended without an answer');
-      }
-      if (type.startsWith('application/json')) {
-        const body = parse(await readCapped(response, maxBytes));
-        // A batch is allowed by older versions; take the one that answers this request.
-        for (const msg of Array.isArray(body) ? body : [body]) {
-          const done = handle(msg, id);
-          if (done) return done.value;
-        }
-        throw new McpError('PROTOCOL', 'The answer did not answer this request');
-      }
-      await response.body?.cancel().catch(() => undefined);
-      throw new McpError('PROTOCOL', 'The server answered with an unexpected content type');
-    } catch (error) {
-      if (outer?.aborted && !(error instanceof McpError && error.code !== 'ABORTED')) throw new McpError('ABORTED', 'The call was stopped');
-      throw error;
-    } finally {
-      outer?.removeEventListener('abort', onAbort);
-      live.delete(controller);
-    }
+        },
+      }),
+    );
+    return new Response(body, { status: response.status, statusText: response.statusText, headers });
   }
-
-  return {
-    get closed() {
-      return closed;
-    },
-    request,
-    async notify(method, params) {
-      if (closed) return;
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 30_000);
-      try {
-        const response = await post({ jsonrpc: '2.0', method, params }, controller.signal);
-        await response.body?.cancel().catch(() => undefined);
-      } finally {
-        clearTimeout(timer);
-      }
-    },
-    onNotification(listener) {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    setProtocolVersion(version) {
-      protocolVersion = version;
-    },
-    async close() {
-      if (closed) return;
-      closed = true;
-      for (const controller of live) controller.abort();
-      live.clear();
-      if (sessionId === null) return;
-      // End the session on the server; a server that does not allow it answers 405, which is fine.
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 5000);
-      try {
-        const response = await doFetch(url, { method: 'DELETE', headers: await headers(), redirect: 'error', signal: controller.signal });
-        await response.body?.cancel().catch(() => undefined);
-      } catch {
-        // Gone already.
-      } finally {
-        clearTimeout(timer);
-        sessionId = null;
-      }
-    },
-  };
 }
