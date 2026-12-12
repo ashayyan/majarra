@@ -46,8 +46,8 @@ export type RoutineThreadMode = (typeof ROUTINE_THREAD_MODES)[number];
 export const WORK_WEEKS = ['sun_thu', 'mon_fri'] as const;
 export type WorkWeek = (typeof WORK_WEEKS)[number];
 
-/** What started a routine's run: its schedule, a catch-up after a missed time, or Run now. */
-export const ROUTINE_TRIGGERS = ['schedule', 'catch_up', 'manual'] as const;
+/** What started a routine's run: its schedule, a catch-up after a missed time, Run now, or an event (P12-S6). */
+export const ROUTINE_TRIGGERS = ['schedule', 'catch_up', 'manual', 'event'] as const;
 export type RoutineTrigger = (typeof ROUTINE_TRIGGERS)[number];
 
 /**
@@ -58,6 +58,17 @@ export type RoutineTrigger = (typeof ROUTINE_TRIGGERS)[number];
  */
 export const ROUTINE_RUN_STATUSES = ['running', 'done', 'error', 'cancelled', 'refused', 'skipped', 'missed'] as const;
 export type RoutineRunStatus = (typeof ROUTINE_RUN_STATUSES)[number];
+
+/**
+ * P12-S6: where an event that starts a routine comes from. `webhook` is any local tool posting to
+ * Majarra; the others are those services' own webhooks, each checked by its signature.
+ */
+export const EVENT_SOURCES = ['webhook', 'github', 'slack', 'teams', 'linear', 'sentry', 'pagerduty', 'gmail'] as const;
+export type EventSource = (typeof EVENT_SOURCES)[number];
+/** An event's name: lower-case letters, digits and dashes, as in its address. */
+export const EVENT_NAME = /^[a-z][a-z0-9-]{0,39}$/;
+/** The most of an event's text a routine's bot reads, quoted as outside data. */
+export const EVENT_TEXT_MAX = 4000;
 
 /** An IANA time zone this runtime knows (e.g. Asia/Riyadh). */
 export function isTimeZone(value: unknown): value is string {
@@ -84,6 +95,8 @@ export const scheduleSchema = z.discriminatedUnion('kind', [
     minutes: z.int().min(ROUTINE_INTERVAL_MIN_MINUTES).max(ROUTINE_INTERVAL_MAX_MINUTES),
   }),
   z.strictObject({ kind: z.literal('once'), at: z.iso.datetime({ offset: true }) }),
+  /** P12-S6: no clock time; the routine runs each time this event comes in. */
+  z.strictObject({ kind: z.literal('event'), source: z.enum(EVENT_SOURCES), name: z.string().regex(EVENT_NAME) }),
 ]);
 export type Schedule = z.output<typeof scheduleSchema>;
 
@@ -96,6 +109,7 @@ export const scheduleDraftSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('cron'), expr: z.string().max(100) }),
   z.strictObject({ kind: z.literal('interval'), minutes: z.int().min(0).max(1_000_000) }),
   z.strictObject({ kind: z.literal('once'), at: z.iso.datetime({ offset: true }) }),
+  z.strictObject({ kind: z.literal('event'), source: z.enum(EVENT_SOURCES), name: z.string().max(100) }),
 ]);
 export type ScheduleDraft = z.output<typeof scheduleDraftSchema>;
 

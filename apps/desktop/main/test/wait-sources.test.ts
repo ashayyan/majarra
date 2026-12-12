@@ -44,6 +44,44 @@ describe('openWaitQueues', () => {
   });
 });
 
+describe('events for routines (P12-S6)', () => {
+  it('"events": true starts the receiver with no queues and hands events over', async () => {
+    const data = dir();
+    writeFileSync(path.join(data, WAIT_QUEUES_FILE), JSON.stringify({ events: true }));
+    const got: { source: string; name: string; text: string }[] = [];
+    const queues = await openWaitQueues(data, () => {}, (e) => got.push(e));
+    try {
+      expect(queues.inbox.names()).toEqual([]);
+      const token = readFileSync(path.join(data, WAIT_QUEUE_TOKEN_FILE), 'utf8').trim();
+      const res = await fetch(`http://127.0.0.1:${queues.receiver?.port}/event/webhook/nightly`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${token}` },
+        body: '{"ok":true}',
+      });
+      expect(res.status).toBe(202);
+      expect(got).toEqual([{ source: 'webhook', name: 'nightly', text: '{"ok":true}' }]);
+    } finally {
+      await queues.receiver?.close();
+    }
+  });
+
+  it('without "events": true, nothing listens for events', async () => {
+    const data = dir();
+    writeFileSync(path.join(data, WAIT_QUEUES_FILE), JSON.stringify({ queues: ['q'] }));
+    const queues = await openWaitQueues(data, () => {}, () => {});
+    try {
+      const token = readFileSync(path.join(data, WAIT_QUEUE_TOKEN_FILE), 'utf8').trim();
+      const res = await fetch(`http://127.0.0.1:${queues.receiver?.port}/event/webhook/nightly`, { method: 'POST', headers: { authorization: `Bearer ${token}` } });
+      expect(res.status).toBe(404);
+    } finally {
+      await queues.receiver?.close();
+    }
+    const off = dir();
+    writeFileSync(path.join(off, WAIT_QUEUES_FILE), JSON.stringify({ events: false }));
+    expect((await openWaitQueues(off, () => {}, () => {})).receiver).toBeNull();
+  });
+});
+
 describe('connectedMailWatch', () => {
   it('uses the Gmail search tool and drops the bridge\'s untrusted-data line', async () => {
     const calls: { name: string; args: unknown }[] = [];

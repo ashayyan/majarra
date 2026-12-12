@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { searchMailWatch, startQueueReceiver, WaitInbox, type MailWatch, type QueueReceiver } from '@majarra/core';
+import { searchMailWatch, startQueueReceiver, WaitInbox, type IncomingEvent, type MailWatch, type QueueReceiver } from '@majarra/core';
 
 /**
  * P12-D1: the queues a job step may wait on, from `dataDir/inbound.json`:
@@ -9,6 +9,10 @@ import { searchMailWatch, startQueueReceiver, WaitInbox, type MailWatch, type Qu
  * queues and no receiver: nothing listens. With it, a receiver listens on 127.0.0.1 only and
  * takes `POST /queue/<name>` with `Authorization: Bearer <token>`. The token is made once and kept
  * in `dataDir/inbound-token` for the person's own tools to read; it is never logged.
+ *
+ * P12-S6: `"events": true` in the same file also starts the receiver for routines that wait for an
+ * event: `POST /event/<source>/<name>` with the Bearer token, or with the service's own signature
+ * made with the token as the webhook secret (GitHub, Slack, Sentry, Linear, PagerDuty).
  */
 export const WAIT_QUEUES_FILE = 'inbound.json';
 export const WAIT_QUEUE_TOKEN_FILE = 'inbound-token';
@@ -34,7 +38,11 @@ function readToken(dataDir: string): string {
 }
 
 /** Reads the queues file and starts the receiver when it names queues. Never throws. */
-export async function openWaitQueues(dataDir: string, onSkip: (why: string) => void = () => {}): Promise<WaitQueues> {
+export async function openWaitQueues(
+  dataDir: string,
+  onSkip: (why: string) => void = () => {},
+  onEvent?: (event: IncomingEvent) => void,
+): Promise<WaitQueues> {
   let parsed: Record<string, unknown>;
   try {
     const json = JSON.parse(readFileSync(path.join(dataDir, WAIT_QUEUES_FILE), 'utf8')) as unknown;
@@ -49,10 +57,11 @@ export async function openWaitQueues(dataDir: string, onSkip: (why: string) => v
   }
   const names = Array.isArray(parsed.queues) ? parsed.queues.filter((q): q is string => typeof q === 'string') : [];
   const inbox = new WaitInbox(names);
-  if (inbox.names().length === 0) return NO_QUEUES;
+  const events = parsed.events === true && onEvent !== undefined;
+  if (inbox.names().length === 0 && !events) return NO_QUEUES;
   const port = typeof parsed.port === 'number' && Number.isInteger(parsed.port) && parsed.port >= 1024 && parsed.port <= 65_535 ? parsed.port : 0;
   try {
-    const receiver = await startQueueReceiver(inbox, { token: readToken(dataDir), port });
+    const receiver = await startQueueReceiver(inbox, { token: readToken(dataDir), port, ...(events && { onEvent }) });
     return { inbox, receiver };
   } catch {
     onSkip('receiver-failed');

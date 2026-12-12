@@ -1208,5 +1208,21 @@
   "roomOwnerLabel": "مسؤول هذه المحادثة",
   "roomOwnerMoved": "انتقلت من {from} إلى {to}.",
   "roomOwnerSet": "أُسندت إلى {to}.",
-  "roomOwnerFailed": "تعذّر تغيير المسؤول. حاول مرة أخرى."
+  "roomOwnerFailed": "تعذّر تغيير المسؤول. حاول مرة أخرى.",
+  "routineModeEvent": "عند وصول حدث",
+  "routineDirectEvent": "تبدأ المهمة عند وصول حدث، كما في «متقدم».",
+  "routineEventSourceLabel": "مصدر الحدث",
+  "routineEventNameLabel": "اسم الحدث",
+  "routineEventHint": "حروف إنجليزية صغيرة وأرقام وشرطات. تحتاج الأحداث إلى \"events\": true في ملف inbound.json الخاص بمجرة. ما يقوله الحدث يصل إلى البوت كبيانات خارجية فقط، وأي شيء سيرسله ينتظر ضغطك على «إرسال».",
+  "routineEventInvalid": "اكتب اسم حدث بحروف إنجليزية صغيرة وأرقام وشرطات، مثل deploy-done.",
+  "routineEventWebhook": "أي أداة (webhook)",
+  "routineEventGithub": "GitHub",
+  "routineEventSlack": "Slack",
+  "routineEventTeams": "Microsoft Teams",
+  "routineEventLinear": "Linear",
+  "routineEventSentry": "Sentry",
+  "routineEventPagerduty": "PagerDuty",
+  "routineEventGmail": "Gmail",
+  "logTriggerEvent": "بدأها حدث",
+  "routineOnEvent": "كلما أرسل {source} الحدث «{name}»"
 }

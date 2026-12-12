@@ -6,7 +6,7 @@
  *
  * Times are told with Latin digits in both languages like the rest of the app (BRAND.md §4).
  */
-import { ROUTINE_INTERVAL_MAX_MINUTES, ROUTINE_INTERVAL_MIN_MINUTES, type RoutineSchedule } from '../bridge';
+import { ROUTINE_INTERVAL_MAX_MINUTES, ROUTINE_INTERVAL_MIN_MINUTES, type EventSource, type RoutineSchedule } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
 import { translate, type Locale, type MessageKey } from '../i18n';
 import { latinDigits } from '../bots/draft';
@@ -45,6 +45,18 @@ export function timeZoneChoices(current: string): string[] {
   for (const zone of [current, systemTimeZone()]) if (zone && !set.has(zone)) set.add(zone);
   return [...set].sort();
 }
+
+/** P12-S6: each event source in words. */
+export const EVENT_SOURCE_TEXT: Readonly<Record<EventSource, MessageKey>> = {
+  webhook: 'routineEventWebhook',
+  github: 'routineEventGithub',
+  slack: 'routineEventSlack',
+  teams: 'routineEventTeams',
+  linear: 'routineEventLinear',
+  sentry: 'routineEventSentry',
+  pagerduty: 'routineEventPagerduty',
+  gmail: 'routineEventGmail',
+};
 
 export const isIntervalMinutes = (n: number): boolean =>
   Number.isInteger(n) && n >= ROUTINE_INTERVAL_MIN_MINUTES && n <= ROUTINE_INTERVAL_MAX_MINUTES;

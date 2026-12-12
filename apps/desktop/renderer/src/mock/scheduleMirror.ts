@@ -7,7 +7,7 @@
 import type { RoutineSchedule } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
 import { translate, type Locale, type MessageKey } from '../i18n';
-import { countWords, formatTime, formatWhen, isIntervalMinutes, isTimeZone } from '../routines/schedule';
+import { countWords, EVENT_SOURCE_TEXT, formatTime, formatWhen, isIntervalMinutes, isTimeZone } from '../routines/schedule';
 
 const WEEKDAY: Record<Locale, Intl.DateTimeFormat> = {
   ar: new Intl.DateTimeFormat('ar-u-nu-latn', { weekday: 'long' }),
@@ -227,6 +227,7 @@ export function nextRuns(schedule: RoutineSchedule, timezone: string, now: numbe
     const at = Date.parse(schedule.at);
     return Number.isFinite(at) && at > now ? [at] : [];
   }
+  if (schedule.kind === 'event') return [];
   if (schedule.kind === 'interval') {
     if (!isIntervalMinutes(schedule.minutes)) return [];
     for (let k = 1; k <= count; k++) out.push(now + k * schedule.minutes * MINUTE);
@@ -260,6 +261,7 @@ export function describeSchedule(schedule: RoutineSchedule, locale: Locale, now:
     const m = schedule.minutes;
     return m % 60 === 0 ? countWords(locale, 'routineEveryHours', m / 60) : countWords(locale, 'routineEveryMinutes', m);
   }
+  if (schedule.kind === 'event') return t('routineOnEvent', { source: translate(locale, EVENT_SOURCE_TEXT[schedule.source]), name: schedule.name });
   if (schedule.kind === 'once') {
     const at = Date.parse(schedule.at);
     return Number.isFinite(at) ? t('routineOnce', { when: formatWhen(at, locale, now) }) : t('routineCron', { expr: schedule.at });

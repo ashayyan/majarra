@@ -30,6 +30,9 @@ const MAX_SEARCH_DAYS = 8 * 366 + 2;
 /** The next firing strictly after `after`, in ms; null when there is none. */
 export function nextRunAfter(schedule: Schedule, input: NextRunInput): number | null {
   switch (schedule.kind) {
+    // P12-S6: an event routine has no clock time; it runs when its event comes in.
+    case 'event':
+      return null;
     case 'once': {
       const at = Date.parse(schedule.at);
       return Number.isFinite(at) && at > input.after ? at : null;

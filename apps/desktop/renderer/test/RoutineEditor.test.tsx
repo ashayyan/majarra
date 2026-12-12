@@ -110,6 +110,12 @@ describe('routine draft rules', () => {
     const minutes = { ...draft, mode: 'interval' as const, minutes: '٤٥' };
     expect(scheduleAskOf(minutes, null)).toEqual({ kind: 'preview', schedule: { kind: 'interval', minutes: 45 }, timezone: draft.timezone });
     expect(scheduleOf({ ...draft, mode: 'interval', minutes: '3' }, { status: 'idle' }, null)).toEqual({ problem: 'minutesInvalid' });
+    // P12-S6: an event, its name tidied; a name that isn't one asks nothing.
+    const event = { ...draft, mode: 'event' as const, eventSource: 'slack' as const, eventName: ' New-Order ' };
+    expect(scheduleAskOf(event, null)).toEqual({ kind: 'preview', schedule: { kind: 'event', source: 'slack', name: 'new-order' }, timezone: draft.timezone });
+    expect(scheduleOf({ ...event, eventName: 'two words' }, { status: 'idle' }, null)).toEqual({ problem: 'eventInvalid' });
+    const stored = routineDraftFor({ ...MORNING, schedule: { kind: 'event', source: 'github', name: 'deploy' } });
+    expect(stored).toMatchObject({ mode: 'event', eventSource: 'github', eventName: 'deploy' });
   });
 
   it('the daily cap is the room editor’s: none, or 0 to 1000 with Arabic digits read', () => {
@@ -261,6 +267,17 @@ describe('RoutineEditor', () => {
     expect(await within(dialog).findByText('Every 45 minutes')).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: 'Write it as a sentence instead' }));
     expect(within(dialog).getByRole('textbox', { name: 'When it runs' })).toHaveFocus();
+  });
+
+  it('Advanced: a routine that starts when an event comes in (P12-S6)', async () => {
+    const { user, dialog, calls } = await openEditor();
+    await user.click(within(dialog).getByRole('button', { name: 'Advanced' }));
+    await user.click(within(dialog).getByRole('radio', { name: 'When an event comes in' }));
+    expect(within(dialog).getByRole('combobox', { name: 'Where the event comes from' })).toHaveFocus();
+    await user.selectOptions(within(dialog).getByRole('combobox', { name: 'Where the event comes from' }), 'github');
+    await user.type(within(dialog).getByRole('textbox', { name: 'Event name' }), 'Deploy-Done');
+    expect(await within(dialog).findByText('Each time GitHub sends the "deploy-done" event')).toBeInTheDocument();
+    expect(calls('routine.previewSchedule').at(-1)).toMatchObject({ schedule: { kind: 'event', source: 'github', name: 'deploy-done' } });
   });
 
   it('edits: an empty sentence keeps the time, only changes are sent; paused; run now; delete asks first', async () => {

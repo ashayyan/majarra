@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { countWords, formatWhen, parseMinutes } from '../src/routines/schedule';
 import { describeSchedule, nextRuns, parseCron } from '../src/mock/scheduleMirror';
+import { readSchedule } from '../src/routines/api';
 
 // P5-F4: the renderer's mirror of shared cron.ts and core next-run.ts, and the plain words.
 
@@ -94,5 +95,20 @@ describe('plain words, both languages, Latin digits', () => {
     expect(describeSchedule({ kind: 'interval', minutes: 120 }, 'ar', NOW)).toBe('كل ساعتين');
     expect(describeSchedule({ kind: 'interval', minutes: 30 }, 'en', NOW)).toBe('Every 30 minutes');
     expect(describeSchedule({ kind: 'once', at: new Date(local(2026, 12, 12, 10)).toISOString() }, 'en', NOW)).toBe('Once, tomorrow at 10:00');
+  });
+});
+
+describe('event schedules (P12-S6)', () => {
+  it('are told back in both languages and have no next times', () => {
+    const event = { kind: 'event', source: 'pagerduty', name: 'incident' } as const;
+    expect(describeSchedule(event, 'en', Date.now())).toBe('Each time PagerDuty sends the "incident" event');
+    expect(describeSchedule(event, 'ar', Date.now())).toBe('كلما أرسل PagerDuty الحدث «incident»');
+    expect(nextRuns(event, 'Asia/Riyadh', Date.now())).toEqual([]);
+  });
+
+  it('are read from main by readSchedule, and a bad one is refused', () => {
+    expect(readSchedule({ kind: 'event', source: 'github', name: 'deploy' })).toEqual({ kind: 'event', source: 'github', name: 'deploy' });
+    expect(readSchedule({ kind: 'event', source: 'jenkins', name: 'deploy' })).toBeNull();
+    expect(readSchedule({ kind: 'event', source: 'github', name: 'Deploy Now' })).toBeNull();
   });
 });

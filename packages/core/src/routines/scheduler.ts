@@ -1,10 +1,10 @@
 import type { DatabaseSync } from 'node:sqlite';
-import type { Routine, RoutineRunStatus, RoutineTrigger } from '@majarra/shared';
+import { EVENT_TEXT_MAX, type EventSource, type Routine, type RoutineRunStatus, type RoutineTrigger } from '@majarra/shared';
 import type { AuditLog } from '../audit/audit-log.js';
 import { BotBudgetReachedError } from '../ledger/bot-budget.js';
 import { SpendingCapReachedError } from '../ledger/spending-caps.js';
 import { checkEngineUse } from '../engines/engine-policy.js';
-import { RoomEmptyError, ThreadBusyError, type RunOutcome, type StartedRun } from '../orchestrator/orchestrator.js';
+import { RoomEmptyError, ThreadBusyError, type RunOutcome, type StartedRun, type UntrustedContext } from '../orchestrator/orchestrator.js';
 import type { ThreadStore } from '../store/threads.js';
 import { nextRunAfter } from './next-run.js';
 import { RoutineStoreError, type RoutineStore } from './routine-store.js';
@@ -72,7 +72,7 @@ export interface RoutineSchedulerOptions {
   routines: RoutineStore;
   runs: RoutineRuns;
   threads: Pick<ThreadStore, 'create'>;
-  orchestrator: { send(input: { threadId: string; text: string; unattended?: boolean }): StartedRun };
+  orchestrator: { send(input: { threadId: string; text: string; unattended?: boolean; context?: UntrustedContext }): StartedRun };
   now?: () => Date;
   timers?: SchedulerTimers;
   audit?: AuditLog;
@@ -206,6 +206,32 @@ export class RoutineScheduler {
     throw new RoutineFireError(result.code);
   }
 
+  /**
+   * P12-S6: an event came in. Each enabled routine waiting for it fires once, as an unattended
+   * run (its sends wait for the person's Send), with the event's text under its prompt, quoted
+   * and marked as outside data: the thread is untrusted from then on. A routine whose last run is
+   * still going skips this event. Returns how many routines started. Never throws.
+   */
+  fireEvent(event: { readonly source: EventSource; readonly name: string; readonly text?: string }): number {
+    let routines: Routine[];
+    try {
+      routines = this.#routines.byEvent(event.source, event.name);
+    } catch {
+      return 0;
+    }
+    const text = (event.text ?? '').slice(0, EVENT_TEXT_MAX);
+    const context: UntrustedContext = { source: `the ${event.source} event "${event.name}"`, text: text.length > 0 ? text : '(the event had no text)' };
+    let started = 0;
+    for (const routine of routines) {
+      try {
+        if (this.#fire(routine, 'event', context).ok) started += 1;
+      } catch {
+        // One routine failing does not stop the others.
+      }
+    }
+    return started;
+  }
+
   #handleDue(routine: Routine, now: number): void {
     const due = Date.parse(routine.nextRunAt ?? '');
     if (!Number.isFinite(due)) return;
@@ -226,7 +252,7 @@ export class RoutineScheduler {
     this.#fire(routine, late ? 'catch_up' : 'schedule');
   }
 
-  #fire(routine: Routine, trigger: RoutineTrigger): FireResult {
+  #fire(routine: Routine, trigger: RoutineTrigger, context?: UntrustedContext): FireResult {
     const now = this.#now().getTime();
     if (this.#active.has(routine.id)) {
       // Never two at once: the last run is still going. Its own status stays as it is.
@@ -252,7 +278,7 @@ export class RoutineScheduler {
     let started: StartedRun;
     try {
       // P12-S8: nobody is watching, so the run's mail and posts wait for the person's Send.
-      started = this.#orchestrator.send({ threadId, text: this.#text(routine), unattended: true });
+      started = this.#orchestrator.send({ threadId, text: this.#text(routine), unattended: true, ...(context && { context }) });
     } catch (error) {
       this.#runs.unbind(threadId);
       const [status, code] = refusal(error);
