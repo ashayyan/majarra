@@ -13,7 +13,7 @@ interface Chunk {
   readonly content?: string;
   readonly reasoning?: string;
   readonly toolCalls?: readonly { index: number; id?: string; name?: string; args?: string }[];
-  readonly finish?: 'stop' | 'tool_calls';
+  readonly finish?: 'stop' | 'tool_calls' | 'length';
 }
 
 const MODEL: Record<Flavor, string> = { openai: 'gpt-4.1-mini-2025-04-14', deepseek: 'deepseek-chat', ollama: 'qwen3:8b' };
@@ -32,7 +32,7 @@ export function sse(flavor: Flavor, chunks: readonly Chunk[], tokens: readonly [
   const line = (choice: Record<string, unknown> | null, extra: Record<string, unknown> = {}): string =>
     `data: ${JSON.stringify({ ...base, choices: choice ? [choice] : [], ...extra })}\n\n`;
   const out = [line({ index: 0, delta: { role: 'assistant', content: '' }, finish_reason: null })];
-  let finish: 'stop' | 'tool_calls' = 'stop';
+  let finish: 'stop' | 'tool_calls' | 'length' = 'stop';
   for (const c of chunks) {
     if (c.finish) {
       finish = c.finish;
@@ -135,39 +135,7 @@ export function fakeFetch(
     options.log?.push({ url, headers: { ...(init.headers as Record<string, string>) }, body, redirect: init.redirect });
     const reply = options.reply?.(body) ?? scenario(flavor, promptOf(body), body);
     if (reply.status !== undefined && reply.status !== 200) return new Response(reply.body ?? '', { status: reply.status });
-    const lines = [...(reply.lines ?? [])];
-    const encoder = new TextEncoder();
-    const stream = new ReadableStream<Uint8Array>({
-      async pull(controller) {
-        const next = lines.shift();
-        if (next === undefined) {
-          controller.close();
-          return;
-        }
-        if (reply.delayMs !== undefined) {
-          await new Promise<void>((resolve, reject) => {
-            const t = setTimeout(resolve, reply.delayMs);
-            signal?.addEventListener('abort', () => {
-              clearTimeout(t);
-              reject(new DOMException('aborted', 'AbortError'));
-            }, { once: true });
-          }).catch((e: unknown) => controller.error(e));
-        }
-        if (signal?.aborted) return;
-        // Split each line in two, so the parser must join chunks.
-        const half = Math.floor(next.length / 2);
-        controller.enqueue(encoder.encode(next.slice(0, half)));
-        controller.enqueue(encoder.encode(next.slice(half)));
-      },
-    });
-    signal?.addEventListener('abort', () => {
-      try {
-        stream.cancel().catch(() => undefined);
-      } catch {
-        // locked by the reader: the pull above errors it
-      }
-    }, { once: true });
-    return new Response(stream, { status: 200, headers: { 'content-type': 'text/event-stream' } });
+    return streamResponse(reply, signal);
   }) as typeof globalThis.fetch;
 }
 
@@ -189,4 +157,41 @@ export function fakeTools(calls: { name: string; args: unknown }[] = []): {
       return { text: 'Saved note.md', isError: false };
     },
   };
+}
+
+/** A 200 text/event-stream response that sends `reply.lines`, each split in two, stopping on abort. */
+export function streamResponse(reply: Reply, signal: AbortSignal | undefined): Response {
+  const lines = [...(reply.lines ?? [])];
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      const next = lines.shift();
+      if (next === undefined) {
+        controller.close();
+        return;
+      }
+      if (reply.delayMs !== undefined) {
+        await new Promise<void>((resolve, reject) => {
+          const t = setTimeout(resolve, reply.delayMs);
+          signal?.addEventListener('abort', () => {
+            clearTimeout(t);
+            reject(new DOMException('aborted', 'AbortError'));
+          }, { once: true });
+        }).catch((e: unknown) => controller.error(e));
+      }
+      if (signal?.aborted) return;
+      // Split each line in two, so the parser must join chunks.
+      const half = Math.floor(next.length / 2);
+      controller.enqueue(encoder.encode(next.slice(0, half)));
+      controller.enqueue(encoder.encode(next.slice(half)));
+    },
+  });
+  signal?.addEventListener('abort', () => {
+    try {
+      stream.cancel().catch(() => undefined);
+    } catch {
+      // locked by the reader: the pull above errors it
+    }
+  }, { once: true });
+  return new Response(stream, { status: 200, headers: { 'content-type': 'text/event-stream' } });
 }

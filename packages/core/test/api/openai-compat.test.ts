@@ -93,10 +93,10 @@ describe('readSse', () => {
 
 describe('readUsage and wireToolNames', () => {
   it('reads OpenAI and DeepSeek cache counts, never more than the prompt', () => {
-    expect(readUsage({ prompt_tokens: 100, completion_tokens: 5, prompt_tokens_details: { cached_tokens: 64 } })).toEqual({ prompt: 100, completion: 5, cached: 64 });
-    expect(readUsage({ prompt_tokens: 100, completion_tokens: 5, prompt_cache_hit_tokens: 30 })).toEqual({ prompt: 100, completion: 5, cached: 30 });
-    expect(readUsage({ prompt_tokens: 10, completion_tokens: 1, prompt_cache_hit_tokens: 99 })).toEqual({ prompt: 10, completion: 1, cached: 10 });
-    expect(readUsage({ prompt_tokens: -3, completion_tokens: 'x' })).toEqual({ prompt: 0, completion: 0, cached: 0 });
+    expect(readUsage({ prompt_tokens: 100, completion_tokens: 5, prompt_tokens_details: { cached_tokens: 64 } })).toEqual({ input: 36, output: 5, cacheRead: 64, cacheWrite: 0 });
+    expect(readUsage({ prompt_tokens: 100, completion_tokens: 5, prompt_cache_hit_tokens: 30 })).toEqual({ input: 70, output: 5, cacheRead: 30, cacheWrite: 0 });
+    expect(readUsage({ prompt_tokens: 10, completion_tokens: 1, prompt_cache_hit_tokens: 99 })).toEqual({ input: 0, output: 1, cacheRead: 10, cacheWrite: 0 });
+    expect(readUsage({ prompt_tokens: -3, completion_tokens: 'x' })).toEqual({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0 });
     expect(readUsage(null)).toBeNull();
   });
   it('makes function names the APIs accept and keeps them apart', () => {
@@ -390,5 +390,75 @@ describe('OpenAiCompatEngine', () => {
     const down = engine('ollama', { fetch: (async () => { throw new TypeError('ECONNREFUSED'); }) as typeof fetch });
     expect(await down.detect()).toEqual({ state: 'not_installed' });
     expect(await engine('ollama', { provider: { baseUrl: 'http://10.0.0.2:11434/v1' } }).detect()).toEqual({ state: 'not_installed' });
+  });
+});
+
+describe('OpenAiCompatEngine review fixes', () => {
+  // Gemini's OpenAI-compatible stream, as Google documents it: a signed call carries its thought
+  // signature in extra_content.google; in parallel calls only the first one does.
+  const geminiLine = (delta: Record<string, unknown>, finish: string | null = null): string =>
+    `data: ${JSON.stringify({ id: 'g1', object: 'chat.completion.chunk', model: 'gemini-3-pro', choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
+  const signed = (index: number, id: string, args: string, signature?: string): Record<string, unknown> => ({
+    index,
+    id,
+    type: 'function',
+    function: { name: 'documents__write', arguments: args },
+    ...(signature !== undefined && { extra_content: { google: { thought_signature: signature } } }),
+  });
+
+  it('sends Gemini\'s thought signature back on the same call with the tool result', async () => {
+    const log: FakeFetchLog[] = [];
+    const calls: { name: string; args: unknown }[] = [];
+    const e = engine('openai', {
+      log,
+      calls,
+      provider: { id: 'gemini', baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai' },
+      reply: (body) =>
+        body.messages.some((m) => m.role === 'tool')
+          ? { lines: sse('openai', [{ content: 'Saved both.' }]) }
+          : {
+              lines: [
+                geminiLine({
+                  role: 'assistant',
+                  tool_calls: [signed(0, 'call_a', '{"name":"a.md","text":"a"}', 'SIG_A'), signed(1, 'call_b', '{"name":"b.md","text":"b"}')],
+                }),
+                geminiLine({}, 'tool_calls'),
+                'data: [DONE]\n\n',
+              ],
+            },
+    });
+    const events = await collect(e, 'approval', { onEvent: approveAll(e) });
+    expect(events.at(-1)).toMatchObject({ type: 'result', status: 'completed' });
+    expect(calls).toHaveLength(2);
+    const sent = log[1]?.body.messages.find((m) => m.role === 'assistant') as unknown as { tool_calls: Record<string, unknown>[] };
+    expect(sent.tool_calls).toEqual([
+      { id: 'call_a', type: 'function', function: { name: 'documents__write', arguments: '{"name":"a.md","text":"a"}' }, extra_content: { google: { thought_signature: 'SIG_A' } } },
+      { id: 'call_b', type: 'function', function: { name: 'documents__write', arguments: '{"name":"b.md","text":"b"}' } },
+    ]);
+    expect(JSON.stringify(events)).not.toContain('SIG_A');
+  });
+
+  it('a reply stopped at the length limit is not a finished reply, runs no tool and is not kept', async () => {
+    const log: FakeFetchLog[] = [];
+    const calls: { name: string; args: unknown }[] = [];
+    let first = true;
+    const e = engine('openai', {
+      log,
+      calls,
+      reply: () => {
+        if (!first) return { lines: sse('openai', [{ content: 'Fresh.' }]) };
+        first = false;
+        return {
+          lines: sse('openai', [{ content: 'The first half ' }, { toolCalls: [{ index: 0, id: 'call_cut', name: 'documents__write', args: '{"name":"a.md","te' }] }, { finish: 'length' }]),
+        };
+      },
+    });
+    const events = await collect(e, 'long', { threadId: 'cut' });
+    expect(events.at(-1)).toMatchObject({ type: 'error', code: 'UNKNOWN', retryable: false, message: 'openai cut the reply off at its length limit' });
+    expect(events.some((ev) => ev.type === 'usage')).toBe(true);
+    expect(events.some((ev) => ev.type === 'tool_call')).toBe(false);
+    expect(calls).toEqual([]);
+    await collect(e, 'next', { threadId: 'cut' });
+    expect(log[1]?.body.messages.filter((m) => m.role !== 'system')).toHaveLength(1);
   });
 });

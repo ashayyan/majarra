@@ -33,13 +33,17 @@ export { ACP_PROTOCOL_VERSION, acpFingerprint } from './engines/acp/acp-mapper.j
 export { createAcpBotEngine, resolveAcpLaunch, type AcpBotEngineOptions } from './engines/acp/bot-engine.js';
 export { EngineRouter, type EngineRouterOptions, type EngineSource } from './engines/engine-router.js';
 export {
+  ApiEngine,
   API_MAX_TOOL_STEPS,
   API_TOOL_RESULT_MAX,
-  OpenAiCompatEngine,
+  type ApiDialect,
+  type ApiEngineOptions,
   type ApiProvider,
-  type OpenAiCompatEngineOptions,
   type ProviderBilling,
-} from './engines/api/openai-compat.js';
+} from './engines/api/api-engine.js';
+export { OPENAI_CHAT_DIALECT, OpenAiCompatEngine, type OpenAiCompatEngineOptions } from './engines/api/openai-compat.js';
+export { ANTHROPIC_MESSAGES_DIALECT, AnthropicApiEngine, type AnthropicEngineOptions } from './engines/api/anthropic-messages.js';
+export { PROVIDER_PRESETS, providerPreset, type ProviderPreset } from './engines/api/providers.js';
 export { providerEndpoint, providerUrlProblem, type ProviderPlace } from './engines/api/provider-url.js';
 export {
   ACP_BOT_ENGINES,

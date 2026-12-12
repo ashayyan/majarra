@@ -112,7 +112,8 @@ review in TASKS.md; "partly" means a first slice is merged.
 - **Engines.** Warm Claude Code per chat, one shared Codex app-server, GitHub Copilot, and Agent Client Protocol
   CLIs (Grok Build and others), each enabled only after its terms are checked. Built for Claude, Codex, ACP (P1-B2,
   P1.5-B1, P3-B1, P3-B8); the OpenAI-compatible and local (Ollama, LM Studio) adapter is built (P3-B4, P3-B5, Dec 12)
-  and waits for the model picker to be chosen in the app (P3-F1); Anthropic API and Gemini not started (P3-B2, P3-B3). Bases: **ACP
+  with Anthropic's own API (prompt caching, P3-B3) and Gemini through its OpenAI-compatible endpoint (P3-B2) on the
+  same engine; they wait for the model picker to be chosen in the app (P3-F1). Bases: **ACP
   TypeScript SDK** (adopted in PR 152); **Ollama** and **llama.cpp** (MIT) detected on the PC for local
   models. The Claude Agent SDK is under Anthropic's Commercial Terms, not an open-source licence, so we keep calling
   the installed CLI. Verdict: **ADOPTED** the ACP SDK for every ACP engine, Copilot included; **ADOPT**
