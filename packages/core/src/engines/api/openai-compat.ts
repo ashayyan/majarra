@@ -329,13 +329,11 @@ export class OpenAiCompatEngine implements EngineAdapter {
       }
       const byWire = new Map(names.map((n) => [n.wire, n]));
 
-      for (let step = 0; ; step += 1) {
+      // Every tool call the model makes counts, run or not; past the limit none is shown or run.
+      let steps = 0;
+      for (;;) {
         if (controller.signal.aborted) {
           yield stamp({ type: 'result', status: 'cancelled' });
-          return;
-        }
-        if (step > this.#maxSteps) {
-          yield fail('UNKNOWN', `Stopped after ${this.#maxSteps} tool steps in one turn`, false);
           return;
         }
         let end: RoundEnd | null = null;
@@ -364,15 +362,21 @@ export class OpenAiCompatEngine implements EngineAdapter {
           }),
         });
         if (end.calls.length === 0) {
-          yield stamp({ type: 'result', status: 'completed' });
+          // Kept before the result goes out: the caller closes the stream as soon as it sees it.
           if (JSON.stringify(messages).length <= SESSION_MAX_CHARS) {
             this.#sessions.set(request.threadId, { fingerprint, messages });
             kept = true;
           }
+          yield stamp({ type: 'result', status: 'completed' });
           return;
         }
 
         for (const call of end.calls) {
+          if (steps >= this.#maxSteps) {
+            yield fail('UNKNOWN', `Stopped after ${this.#maxSteps} tool steps in one turn`, false);
+            return;
+          }
+          steps += 1;
           const tool = byWire.get(call.name);
           let args: unknown;
           try {
@@ -482,6 +486,8 @@ export class OpenAiCompatEngine implements EngineAdapter {
     const drafts = new Map<number, ToolCallDraft>();
     let usage: Usage | null = null;
     let seenModel: string | null = null;
+    // A reply is whole only with a finish reason or [DONE]; a body that just stops is cut off.
+    let finished = false;
     try {
       const res = await this.#fetch(providerEndpoint(provider.baseUrl, 'chat/completions'), {
         method: 'POST',
@@ -500,7 +506,10 @@ export class OpenAiCompatEngine implements EngineAdapter {
       }
       if (!res.body) throw new ProviderError('INVALID_OUTPUT', `${provider.id} sent no stream`, true);
       for await (const data of readSse(res.body as unknown as AsyncIterable<Uint8Array>)) {
-        if (data.trim() === '[DONE]') break;
+        if (data.trim() === '[DONE]') {
+          finished = true;
+          break;
+        }
         let chunk: unknown;
         try {
           chunk = JSON.parse(data);
@@ -517,6 +526,7 @@ export class OpenAiCompatEngine implements EngineAdapter {
         if (read) usage = read;
         const choices = Array.isArray(chunk['choices']) ? chunk['choices'] : [];
         const choice: unknown = choices[0];
+        if (isObject(choice) && typeof choice['finish_reason'] === 'string' && choice['finish_reason'] !== '') finished = true;
         if (!isObject(choice) || !isObject(choice['delta'])) continue;
         const delta = choice['delta'];
         const content = delta['content'];
@@ -541,6 +551,7 @@ export class OpenAiCompatEngine implements EngineAdapter {
           }
         }
       }
+      if (!finished) throw new ProviderError('INVALID_OUTPUT', `${provider.id} ended the stream before the reply was whole`, true);
     } catch (error) {
       if (signal.aborted) return;
       if (error instanceof ProviderError) {
