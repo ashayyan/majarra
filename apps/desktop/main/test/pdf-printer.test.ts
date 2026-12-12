@@ -2,7 +2,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPdfPrinter, lockPrintSession, PRINT_OPTIONS, PRINT_PARTITION, type PrintSession, type PrintWindow } from '../src/pdf-printer.js';
 
 type Listener = (details: { url: string }, callback: (response: { cancel: boolean }) => void) => void;
@@ -173,13 +173,39 @@ describe('PDF printing in a locked-down hidden window', () => {
     const running = print('<p>first</p>', first.signal);
     const queued = print('<p>second</p>', waiting.signal);
     waiting.abort();
-    await new Promise((r) => setTimeout(r, 20));
+    // Stop the first only once its window is open, however slow the disk is.
+    await vi.waitFor(() => expect(windows).toBe(1));
     first.abort();
     await expect(running).rejects.toThrow('stopped');
     await expect(queued).rejects.toThrow('stopped');
     // Only the first ever opened a window, and it is gone.
     expect(windows).toBe(1);
     expect(seen.destroyed).toBe(1);
+    expect(await readdir(temp)).toEqual([]);
+  });
+
+  it('hears a stop that comes while the page is being staged, and never opens a window for it', async () => {
+    const s = fakeSession();
+    const seen = { destroyed: 0, prevented: 0 };
+    let windows = 0;
+    const hanging = fakeWindow({ hang: true }, seen, s);
+    const print = createPdfPrinter({
+      session: s as unknown as PrintSession,
+      tempDir: temp,
+      timeoutMs: 60_000,
+      newWindow: (options) => {
+        windows += 1;
+        return hanging(options as unknown as Record<string, unknown>);
+      },
+    });
+    const stop = new AbortController();
+    const printing = print('<p>staged</p>', stop.signal);
+    // The print has started and is waiting on the file system to stage its page.
+    await Promise.resolve();
+    await Promise.resolve();
+    stop.abort();
+    await expect(printing).rejects.toThrow('stopped');
+    expect(windows).toBe(0);
     expect(await readdir(temp)).toEqual([]);
   });
 });
