@@ -50,6 +50,8 @@ export const usageRequestSchemas = {
   'usage.week': z.strictObject({}),
   // P3-F1: runs and cost per engine and model over the last `days` local days, for the model picker.
   'usage.engines': z.strictObject({ days: z.number().int().min(1).max(USAGE_DAILY_MAX_DAYS) }),
+  // P5-F1: the dashboard's series over the last `days` local days, today included, oldest first.
+  'usage.series': z.strictObject({ days: z.number().int().min(1).max(USAGE_DAILY_MAX_DAYS) }),
 } as const;
 
 /** Most bots one usage.bots answer lists. */
@@ -182,6 +184,27 @@ export const usageEngineSchema = z.strictObject({
   costEstimated: z.boolean(),
 });
 
+/**
+ * P5-F1: one local day of the usage dashboard. The token and cost figures are usage.daily's own
+ * (the same rollup); cacheShare is cache read tokens over all input tokens (input + cache read +
+ * cache write), null on a day with no input at all; failedRuns counts the runs that started that
+ * day and ended in error, from the run table, usage or not.
+ */
+export const usageSeriesDaySchema = z.strictObject({
+  day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  tokens,
+  inputTokens: tokens,
+  outputTokens: tokens,
+  cacheReadTokens: tokens,
+  cacheWriteTokens: tokens,
+  costUsd: usd,
+  costEstimated: z.boolean(),
+  uncostedRuns: tokens,
+  runs: tokens,
+  failedRuns: tokens,
+  cacheShare: z.number().min(0).max(1).nullable(),
+});
+
 export const usageResponseSchemas = {
   'usage.today': usageTodaySchema,
   'usage.runs': z.strictObject({ runs: z.array(usageRunSchema) }),
@@ -189,6 +212,7 @@ export const usageResponseSchemas = {
   'usage.bots': z.strictObject({ bots: z.array(usageBotSchema).max(USAGE_BOTS_MAX) }),
   'usage.week': usageWeekSchema,
   'usage.engines': z.strictObject({ engines: z.array(usageEngineSchema).max(USAGE_ENGINES_MAX) }),
+  'usage.series': z.strictObject({ days: z.array(usageSeriesDaySchema).max(USAGE_DAILY_MAX_DAYS) }),
 } as const;
 
 export type UsageChannel = keyof typeof usageRequestSchemas;
@@ -209,6 +233,8 @@ export type UsageBotsResponse = z.output<(typeof usageResponseSchemas)['usage.bo
 export type UsageWeekResponse = z.output<(typeof usageResponseSchemas)['usage.week']>;
 export type UsageEngine = z.output<typeof usageEngineSchema>;
 export type UsageEnginesResponse = z.output<(typeof usageResponseSchemas)['usage.engines']>;
+export type UsageSeriesDay = z.output<typeof usageSeriesDaySchema>;
+export type UsageSeriesResponse = z.output<(typeof usageResponseSchemas)['usage.series']>;
 
 /** Payload of the `usage.updated` push channel: today's totals after a rollup, as usage.today answers. */
 export type UsageUpdatedPayload = UsageToday;

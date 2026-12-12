@@ -57,6 +57,47 @@ describe('usage.* handlers', () => {
     await expect(handlers['usage.bots']({ days: 7 })).rejects.toBeInstanceOf(NotImplementedError);
     await expect(handlers['usage.week']({})).rejects.toBeInstanceOf(NotImplementedError);
     await expect(handlers['usage.engines']({ days: 30 })).rejects.toBeInstanceOf(NotImplementedError);
+    await expect(handlers['usage.series']({ days: 30 })).rejects.toBeInstanceOf(NotImplementedError);
+  });
+
+  it('answer the dashboard series with failed runs and the cache share (P5-F1)', async () => {
+    addResult(0.1);
+    db.prepare(
+      "UPDATE usage_event SET input_tokens = 20, cache_read_tokens = 60, cache_write_tokens = 20 WHERE run_id = 'r1'",
+    ).run();
+    db.prepare("INSERT INTO run (id, thread_id, engine, status, started_at) VALUES ('r2', ?, 'claude', 'error', ?)").run(
+      THREAD_ID,
+      NOW.toISOString(),
+    );
+    ledger.runChanged('r1');
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', usage: ledger });
+    const { days } = await handlers['usage.series']({ days: 7 });
+    expect(days).toHaveLength(7);
+    expect(days.at(-1)).toEqual({
+      day: days.at(-1)?.day,
+      tokens: 120,
+      inputTokens: 20,
+      outputTokens: 20,
+      cacheReadTokens: 60,
+      cacheWriteTokens: 20,
+      costUsd: 0.1,
+      costEstimated: false,
+      uncostedRuns: 0,
+      runs: 1,
+      failedRuns: 1,
+      cacheShare: 0.6,
+    });
+    expect(days[0]).toMatchObject({ runs: 0, failedRuns: 0, cacheShare: null });
+  });
+
+  it('drop a series day off the schema and pass no extra fields (P5-F1)', async () => {
+    const row = {
+      day: '2026-12-12', tokens: 1, inputTokens: 1, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0,
+      costUsd: 0, costEstimated: false, uncostedRuns: 0, runs: 1, failedRuns: 0, cacheShare: 0,
+    };
+    const leaky = { series: () => [{ ...row, errorText: 'secret' }, { ...row, cacheShare: 2 }, { ...row, failedRuns: -1 }] };
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', usage: leaky as unknown as UsageLedger });
+    await expect(handlers['usage.series']({ days: 7 })).resolves.toEqual({ days: [row] });
   });
 
   it("answer today's totals, the thread's runs and a day series from the ledger", async () => {

@@ -348,3 +348,59 @@ export async function fetchEngineUsage(bridge: MajarraBridge, days: number = USA
   const data = await ask(() => bridge.invoke('usage.engines', { days }));
   return readList(data, 'engines', readUsageEngine);
 }
+
+/** P5-F1: the ranges the usage dashboard offers, in days. */
+export const USAGE_RANGES = Object.freeze([7, 30, 90] as const);
+export type UsageRange = (typeof USAGE_RANGES)[number];
+/** The range the dashboard opens on. */
+export const USAGE_RANGE_DEFAULT: UsageRange = 30;
+
+/**
+ * P5-F1: one day of the dashboard (usage.series, mirroring usageSeriesDaySchema). cacheShare is
+ * cache read over all input tokens, null on a day with no input; failedRuns counts runs that
+ * ended in error.
+ */
+export interface UsageSeriesDayView {
+  day: string;
+  tokens: number;
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+  costUsd: number;
+  costEstimated: boolean;
+  uncostedRuns: number;
+  runs: number;
+  failedRuns: number;
+  cacheShare: number | null;
+}
+
+/** Check one entry of usage.series (P5-F1). Anything off-shape is null. */
+export function readUsageSeriesDay(raw: unknown): UsageSeriesDayView | null {
+  if (!isRecord(raw)) return null;
+  const { day, costUsd, costEstimated, uncostedRuns, runs, failedRuns, cacheShare } = raw;
+  if (typeof day !== 'string' || !DAY.test(day)) return null;
+  if (!TOKEN_FIELDS.every((f) => isCount(raw[f])) || !isUsd(costUsd) || typeof costEstimated !== 'boolean') return null;
+  if (!isCount(uncostedRuns) || !isCount(runs) || !isCount(failedRuns)) return null;
+  if (cacheShare !== null && !(typeof cacheShare === 'number' && cacheShare >= 0 && cacheShare <= 1)) return null;
+  return {
+    day,
+    tokens: raw.tokens as number,
+    inputTokens: raw.inputTokens as number,
+    outputTokens: raw.outputTokens as number,
+    cacheReadTokens: raw.cacheReadTokens as number,
+    cacheWriteTokens: raw.cacheWriteTokens as number,
+    costUsd,
+    costEstimated,
+    uncostedRuns,
+    runs,
+    failedRuns,
+    cacheShare,
+  };
+}
+
+/** P5-F1: the last `days` local days of the dashboard, oldest first; null when main has no usable answer. */
+export async function fetchUsageSeries(bridge: MajarraBridge, days: number): Promise<UsageSeriesDayView[] | null> {
+  const data = await ask(() => bridge.invoke('usage.series', { days }));
+  return readList(data, 'days', readUsageSeriesDay);
+}
