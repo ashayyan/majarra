@@ -511,7 +511,7 @@ screen, a page, a mail or a connector is untrusted input to the model, never an 
 8. **End to end (P12-Q1).** Hotkey, bar, point at a fixture window's text, chip, answer from FakeEngine; a password
    field and a blocked app give an empty chip; the kill switch closes the bar.
 
-### Two Skip features as opt-in settings (#101, #102; owner to confirm)
+### Two Skip features as opt-in settings (#101, #102; owner confirmed 2026-12-12)
 
 - **Saved card at checkout (#101, P12-L7 on P11-B4):** off by default. When on, a card saved with the payment
   provider as a token can pay at checkout, but only after the purchase approval card for that exact amount; one tap,
