@@ -1,0 +1,333 @@
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { LEARN_TEXT_MAX, type LearnKeepProblemView, type LearnProposalView, type MajarraBridge } from '../bridge';
+import { fillTemplate } from '../galaxy/model';
+import { useT, type MessageKey } from '../i18n';
+import { Skeleton } from '../states/Skeleton';
+import { discardProposal, getLearnState, keepProposal, setLearnReview, type LearnResult } from './learn';
+
+/**
+ * P8-F1: what Majarra learned. After a chat, the background review may suggest a fact to remember
+ * or a skill to reuse; each waits here as a card until the person keeps it (as written or in
+ * their own words) or discards it. Nothing is learned without that press.
+ */
+
+type Load =
+  | { status: 'loading' }
+  | { status: 'error' }
+  | { status: 'absent' }
+  | { status: 'ready'; review: boolean; proposals: LearnProposalView[] };
+
+const isAbsent = (code: string) => code === 'NOT_IMPLEMENTED' || code === 'NOT_HANDLED';
+
+const PROBLEM_WORDS: Readonly<Record<LearnKeepProblemView, MessageKey>> = {
+  gone: 'learnGone',
+  text: 'learnTextProblem',
+  secret: 'learnSkillSecret',
+  too_many: 'learnSkillTooMany',
+  name: 'learnSkillProblem',
+  description: 'learnSkillProblem',
+  steps: 'learnSkillProblem',
+  too_long: 'learnSkillProblem',
+  bot: 'learnSkillProblem',
+};
+
+export function LearnedSection({ bridge }: { bridge: MajarraBridge }) {
+  const t = useT();
+  const titleId = useId();
+  const [load, setLoad] = useState<Load>({ status: 'loading' });
+  const [busy, setBusy] = useState<string | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [note, setNote] = useState<{ words: MessageKey; alert: boolean } | null>(null);
+  const alive = useRef(true);
+
+  const show = (result: LearnResult) => {
+    if (result.ok) setLoad({ status: 'ready', review: result.state.review, proposals: result.state.proposals });
+    else setLoad({ status: isAbsent(result.code) ? 'absent' : 'error' });
+  };
+
+  useEffect(() => {
+    alive.current = true;
+    void getLearnState(bridge).then((result) => {
+      if (alive.current) show(result);
+    });
+    return () => {
+      alive.current = false;
+    };
+  }, [bridge]);
+
+  const retry = async () => {
+    setLoad({ status: 'loading' });
+    const result = await getLearnState(bridge);
+    if (alive.current) show(result);
+  };
+
+  if (load.status === 'absent') return null;
+  if (load.status === 'loading') {
+    return (
+      <section className="phone learned-settings" aria-label={t('learnTitle')}>
+        <p className="sr-only">{t('learnLoading')}</p>
+        <Skeleton variant="list" />
+      </section>
+    );
+  }
+  if (load.status === 'error') {
+    return (
+      <section className="phone learned-settings" aria-label={t('learnTitle')}>
+        <div className="catalogue-sync">
+          <p className="sand small">{t('learnLoadFailed')}</p>
+          <button type="button" className="btn btn-ghost" onClick={() => void retry()}>
+            {t('connRetry')}
+          </button>
+        </div>
+      </section>
+    );
+  }
+
+  const ready = load;
+  const drop = (id: string) => {
+    setLoad({ ...ready, proposals: ready.proposals.filter((p) => p.id !== id) });
+  };
+
+  const setReview = async (on: boolean) => {
+    setBusy('review');
+    const result = await setLearnReview(bridge, on);
+    if (!alive.current) return;
+    setBusy(null);
+    if (result.ok) {
+      setNote(null);
+      setLoad({ status: 'ready', review: result.state.review, proposals: result.state.proposals });
+    } else {
+      setNote({ words: 'learnSaveFailed', alert: true });
+    }
+  };
+
+  const keep = async (proposal: LearnProposalView, text?: string) => {
+    setBusy(proposal.id);
+    const result = await keepProposal(bridge, proposal.id, text);
+    if (!alive.current) return;
+    setBusy(null);
+    if (!result.ok) {
+      setNote({ words: 'learnSaveFailed', alert: true });
+      return;
+    }
+    if (result.kept) {
+      setEditing(null);
+      setNote({ words: 'learnKept', alert: false });
+      drop(proposal.id);
+      return;
+    }
+    setNote({ words: PROBLEM_WORDS[result.problem], alert: true });
+    if (result.problem === 'gone') drop(proposal.id);
+  };
+
+  const discard = async (proposal: LearnProposalView) => {
+    setBusy(proposal.id);
+    const done = await discardProposal(bridge, proposal.id);
+    if (!alive.current) return;
+    setBusy(null);
+    if (!done) {
+      setNote({ words: 'learnSaveFailed', alert: true });
+      return;
+    }
+    setEditing(null);
+    setNote({ words: 'learnDiscarded', alert: false });
+    drop(proposal.id);
+  };
+
+  return (
+    <section className="phone learned-settings" aria-labelledby={titleId} aria-busy={busy !== null}>
+      <div className="catalogue-head">
+        <h3 id={titleId} className="catalogue-title">
+          {t('learnTitle')}
+        </h3>
+        <p className="sand small">{t('learnIntro')}</p>
+      </div>
+      <label className="phone-check">
+        <input
+          type="checkbox"
+          checked={ready.review}
+          disabled={busy !== null}
+          onChange={(e) => {
+            const on = e.target.checked;
+            void setReview(on);
+          }}
+        />
+        <span>{t('learnReview')}</span>
+      </label>
+      {ready.proposals.length === 0 ? (
+        <p className="field-hint" data-testid="learn-empty">
+          {t('learnEmpty')}
+        </p>
+      ) : (
+        <ul className="learned-list" aria-label={t('learnListLabel')}>
+          {ready.proposals.map((p) => (
+            <LearnedCard
+              key={p.id}
+              proposal={p}
+              busy={busy !== null}
+              editing={editing === p.id}
+              onEdit={() => setEditing(p.id)}
+              onCancel={() => setEditing(null)}
+              onKeep={(text) => void keep(p, text)}
+              onDiscard={() => void discard(p)}
+            />
+          ))}
+        </ul>
+      )}
+      {note && (
+        <p className="sand small" role={note.alert ? 'alert' : 'status'}>
+          {t(note.words)}
+        </p>
+      )}
+    </section>
+  );
+}
+
+function cardLabel(t: ReturnType<typeof useT>, p: LearnProposalView): string {
+  if (p.kind === 'skill') {
+    const name = p.skillName ?? '';
+    const base = fillTemplate(t(p.updatesSkill ? 'learnSkillUpdate' : 'learnSkillNew'), { name });
+    return p.botName === null ? base : `${base} · ${fillTemplate(t('learnForBot'), { name: p.botName })}`;
+  }
+  if (p.scope === 'bot') return p.botName === null ? t('learnForABot') : fillTemplate(t('learnForBot'), { name: p.botName });
+  return t('learnAboutYou');
+}
+
+function LearnedCard({
+  proposal,
+  busy,
+  editing,
+  onEdit,
+  onCancel,
+  onKeep,
+  onDiscard,
+}: {
+  proposal: LearnProposalView;
+  busy: boolean;
+  editing: boolean;
+  onEdit: () => void;
+  onCancel: () => void;
+  onKeep: (text?: string) => void;
+  onDiscard: () => void;
+}) {
+  const t = useT();
+  const textId = useId();
+  const editButton = useRef<HTMLButtonElement>(null);
+  const wasEditing = useRef(editing);
+  // Back from the editor without keeping: focus returns to Edit.
+  useEffect(() => {
+    if (wasEditing.current && !editing) editButton.current?.focus();
+    wasEditing.current = editing;
+  }, [editing]);
+  return (
+    <li className="learned-card" data-kind={proposal.kind} data-testid="learned-card">
+      <p className="learned-kind">
+        <bdi>{cardLabel(t, proposal)}</bdi>
+      </p>
+      {editing ? (
+        <LearnedEditor text={proposal.text} busy={busy} onSave={(text) => onKeep(text === proposal.text ? undefined : text)} onCancel={onCancel} />
+      ) : (
+        <>
+          <p id={textId} className="fact-text" dir="auto">
+            {proposal.text}
+          </p>
+          {proposal.kind === 'skill' && proposal.skillSteps !== null && (
+            <details className="learned-steps">
+              <summary>{t('learnShowSteps')}</summary>
+              <pre dir="auto">{proposal.skillSteps}</pre>
+            </details>
+          )}
+          <div className="fact-actions">
+            <button type="button" className="btn btn-primary btn-small" disabled={busy} aria-describedby={textId} onClick={() => onKeep()}>
+              {t('learnKeep')}
+            </button>
+            <button ref={editButton} type="button" className="btn btn-ghost btn-small" disabled={busy} aria-describedby={textId} onClick={onEdit}>
+              {t('learnEdit')}
+            </button>
+            <button type="button" className="btn btn-ghost btn-small" disabled={busy} aria-describedby={textId} onClick={onDiscard}>
+              {t('learnDiscard')}
+            </button>
+          </div>
+        </>
+      )}
+    </li>
+  );
+}
+
+function LearnedEditor({
+  text,
+  busy,
+  onSave,
+  onCancel,
+}: {
+  text: string;
+  busy: boolean;
+  onSave: (text: string) => void;
+  onCancel: () => void;
+}) {
+  const t = useT();
+  const [draft, setDraft] = useState(text);
+  const [blank, setBlank] = useState(false);
+  const boxId = useId();
+  const hintId = useId();
+  const box = useRef<HTMLTextAreaElement>(null);
+  // The Edit button is gone once the box opens: focus moves into the box.
+  useEffect(() => {
+    box.current?.focus();
+  }, []);
+  const save = () => {
+    if (busy) return;
+    const words = draft.trim();
+    if (words === '') {
+      setBlank(true);
+      return;
+    }
+    onSave(words);
+  };
+  const backOnEscape = (e: KeyboardEvent<HTMLElement>) => {
+    if (e.key !== 'Escape' || e.nativeEvent.isComposing) return;
+    e.preventDefault();
+    e.stopPropagation();
+    onCancel();
+  };
+  return (
+    <form
+      className="fact-edit"
+      onKeyDown={backOnEscape}
+      onSubmit={(e) => {
+        e.preventDefault();
+        save();
+      }}
+    >
+      <label htmlFor={boxId} className="field-label">
+        {t('learnEditLabel')}
+      </label>
+      <textarea
+        ref={box}
+        id={boxId}
+        className="memory-input"
+        dir="auto"
+        rows={3}
+        maxLength={LEARN_TEXT_MAX}
+        value={draft}
+        aria-invalid={blank || undefined}
+        aria-describedby={hintId}
+        onChange={(e) => {
+          setBlank(false);
+          setDraft(e.target.value);
+        }}
+      />
+      <p id={hintId} className="field-hint" role={blank ? 'alert' : undefined}>
+        {t(blank ? 'learnTextProblem' : 'learnEditHint')}
+      </p>
+      <div className="fact-actions">
+        <button type="submit" className="btn btn-primary btn-small" disabled={busy}>
+          {t('learnKeepEdited')}
+        </button>
+        <button type="button" className="btn btn-ghost btn-small" onClick={onCancel}>
+          {t('learnCancel')}
+        </button>
+      </div>
+    </form>
+  );
+}
