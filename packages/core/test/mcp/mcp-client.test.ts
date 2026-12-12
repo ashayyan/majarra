@@ -304,7 +304,8 @@ describe('MCP client over Streamable HTTP (P6-B1)', () => {
     server.set({ hold: true });
     expect(await codeOf(client.callTool('search', {}, { timeoutMs: 200 }))).toBe('TIMEOUT');
     expect(await settled(() => server.openStreams(), 0)).toBe(0);
-    expect(server.seen.some((s) => (s.body as { method?: string })?.method === 'notifications/cancelled')).toBe(true);
+    // The stream is aborted at once; the cancel notice is its own POST and can land a little later.
+    expect(await settled(() => server.seen.some((s) => (s.body as { method?: string })?.method === 'notifications/cancelled'), true)).toBe(true);
     expect(channel.closed).toBe(false);
   });
 
