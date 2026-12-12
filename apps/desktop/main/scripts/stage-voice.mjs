@@ -30,5 +30,5 @@ for (const arch of ['x64', 'arm64']) {
     filter: (src) => !src.slice(node.length).split(path.sep).includes('node_modules'),
   });
   cpSync(native, path.join(modules, nativeName), { recursive: true, dereference: true });
-  console.log(`voice: staged ${nativeName} (${readdirSync(path.join(modules, nativeName)).length} files)`);
+  process.stdout.write(`voice: staged ${nativeName} (${readdirSync(path.join(modules, nativeName)).length} files)\n`);
 }
