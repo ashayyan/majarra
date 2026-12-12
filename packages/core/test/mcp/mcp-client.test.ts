@@ -127,6 +127,8 @@ interface HttpServer {
   set: (o: Partial<HttpBehaviour>) => void;
   /** Event-stream answers the server still holds open. */
   openStreams: () => number;
+  /** Calls whose request was dropped before the server answered. */
+  stoppedEarly: () => number;
 }
 interface HttpBehaviour {
   sse: boolean;
@@ -138,12 +140,15 @@ interface HttpBehaviour {
   bigAnswer: boolean;
   /** tools/call opens its event stream and never answers. */
   hold: boolean;
+  /** tools/call waits this long before its answer starts (ms). */
+  slowStart: number;
 }
 
 async function httpServer(): Promise<HttpServer> {
-  const behaviour: HttpBehaviour = { sse: false, token: null, session: 'sess-1', forgetSession: false, status: null, redirect: false, bigAnswer: false, hold: false };
+  const behaviour: HttpBehaviour = { sse: false, token: null, session: 'sess-1', forgetSession: false, status: null, redirect: false, bigAnswer: false, hold: false, slowStart: 0 };
   const seen: HttpServer['seen'] = [];
   let openStreams = 0;
+  let stoppedEarly = 0;
   const server: Server = createServer((req: IncomingMessage, res: ServerResponse) => {
     const chunks: Buffer[] = [];
     req.on('data', (c: Buffer) => chunks.push(c));
@@ -176,6 +181,18 @@ async function httpServer(): Promise<HttpServer> {
         res.writeHead(202).end();
         return;
       }
+      if (behaviour.slowStart > 0 && msg.method === 'tools/call') {
+        res.on('close', () => {
+          if (!res.headersSent) stoppedEarly += 1;
+        });
+        setTimeout(() => {
+          if (!res.destroyed) respond(msg);
+        }, behaviour.slowStart);
+        return;
+      }
+      respond(msg);
+    });
+    function respond(msg: { id?: number; method: string; params?: Record<string, unknown> }): void {
       let result: unknown;
       switch (msg.method) {
         case 'initialize':
@@ -211,7 +228,7 @@ async function httpServer(): Promise<HttpServer> {
         return;
       }
       res.writeHead(200, { ...headers, 'content-type': 'application/json' }).end(JSON.stringify(answer));
-    });
+    }
   });
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   closers.push(
@@ -222,7 +239,7 @@ async function httpServer(): Promise<HttpServer> {
       }),
   );
   const { port } = server.address() as AddressInfo;
-  return { url: `http://127.0.0.1:${port}/mcp`, seen, set: (o) => Object.assign(behaviour, o), openStreams: () => openStreams };
+  return { url: `http://127.0.0.1:${port}/mcp`, seen, set: (o) => Object.assign(behaviour, o), openStreams: () => openStreams, stoppedEarly: () => stoppedEarly };
 }
 
 async function httpClient(server: HttpServer, extra: Partial<Parameters<typeof openHttpChannel>[0]> = {}) {
@@ -277,6 +294,24 @@ describe('MCP client over Streamable HTTP (P6-B1)', () => {
     expect(server.openStreams()).toBe(0);
     expect(server.seen.some((s) => (s.body as { method?: string })?.method === 'notifications/cancelled')).toBe(true);
     expect(channel.closed).toBe(false);
+  });
+
+  it('drops the request of a call stopped before its answer starts, and keeps the connection', async () => {
+    const server = await httpServer();
+    server.set({ sse: true });
+    const { client, channel } = await httpClient(server);
+    server.set({ slowStart: 150 });
+    const stop = new AbortController();
+    const call = codeOf(client.callTool('search', {}, { signal: stop.signal }));
+    await new Promise((r) => setTimeout(r, 50));
+    stop.abort();
+    expect(await call).toBe('ABORTED');
+    await new Promise((r) => setTimeout(r, 250));
+    expect(server.stoppedEarly()).toBe(1);
+    expect(server.openStreams()).toBe(0);
+    expect(channel.closed).toBe(false);
+    server.set({ slowStart: 0 });
+    expect((await client.callTool('search', { q: 'b' })).text).toBe('found b');
   });
 
   it('refuses a server request other than ping, and closes a stream that runs past its size cap', async () => {

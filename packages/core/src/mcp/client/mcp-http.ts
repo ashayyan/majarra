@@ -62,6 +62,12 @@ export function openHttpChannel(options: McpHttpOptions): McpHttpChannel {
   return new McpHttpChannel(options);
 }
 
+interface InFlight {
+  ids: readonly (string | number)[];
+  cancelled: Set<string | number>;
+  controller: AbortController;
+}
+
 /** The MCP SDK's Streamable HTTP transport behind Majarra's fetch guard. */
 export class McpHttpChannel implements McpChannel {
   onclose?: (() => void) | undefined;
@@ -77,6 +83,8 @@ export class McpHttpChannel implements McpChannel {
   readonly #hub = new NotificationHub();
   /** Event-stream answers still being read, by the request they answer: let go once answered. */
   readonly #streams = new Map<string | number, () => void>();
+  /** POSTs whose answer has not started yet, by the requests they carry: stopped calls abort them. */
+  readonly #inflight = new Map<string | number, InFlight>();
   #closed = false;
   #closing: Promise<void> | null = null;
   #fault: McpError | undefined;
@@ -130,7 +138,7 @@ export class McpHttpChannel implements McpChannel {
     // A call that timed out or was stopped: its stream is not needed any more.
     if ('method' in message && message.method === 'notifications/cancelled' && !('id' in message)) {
       const params = message.params as { requestId?: unknown } | undefined;
-      if (typeof params?.requestId === 'string' || typeof params?.requestId === 'number') this.#release(params.requestId);
+      if (typeof params?.requestId === 'string' || typeof params?.requestId === 'number') this.#cancel(params.requestId);
     }
     return this.#inner.send(message, options as Parameters<StreamableHTTPClientTransport['send']>[1]);
   }
@@ -153,6 +161,17 @@ export class McpHttpChannel implements McpChannel {
     this.#closed = true;
     for (const id of [...this.#streams.keys()]) this.#release(id);
     this.onclose?.();
+  }
+
+  /** A call was stopped: abort its POST if no answer has started, else let go of its stream. */
+  #cancel(id: string | number): void {
+    const post = this.#inflight.get(id);
+    if (!post) {
+      this.#release(id);
+      return;
+    }
+    post.cancelled.add(id);
+    if (post.ids.every((i) => post.cancelled.has(i))) post.controller.abort();
   }
 
   #release(id: string | number): void {
@@ -191,13 +210,25 @@ export class McpHttpChannel implements McpChannel {
     const hadSession = headers.has('mcp-session-id');
     // The DELETE that ends a session gets its own short deadline: the server may be gone.
     const deadline = method === 'DELETE' ? AbortSignal.timeout(5000) : undefined;
-    const signal = deadline && init?.signal ? AbortSignal.any([deadline, init.signal]) : (deadline ?? init?.signal ?? null);
+    const requestIds = method === 'POST' ? McpHttpChannel.#requestIds(init?.body) : [];
+    const post: InFlight | undefined = requestIds.length > 0 ? { ids: requestIds, cancelled: new Set(), controller: new AbortController() } : undefined;
+    const signals = [deadline, init?.signal ?? undefined, post?.controller.signal].filter((s): s is AbortSignal => s !== undefined);
+    const signal = signals.length > 1 ? AbortSignal.any(signals) : (signals[0] ?? null);
+    for (const id of requestIds) if (post) this.#inflight.set(id, post);
     let response: Response;
     try {
       response = await this.#fetch(this.#url, { ...init, method, headers, signal, redirect: 'error' });
     } catch (error) {
       if (init?.signal?.aborted) throw error;
+      if (post?.controller.signal.aborted) throw new DOMException('The call was stopped', 'AbortError');
       throw new McpError('CLOSED', 'The server could not be reached');
+    } finally {
+      for (const id of requestIds) if (this.#inflight.get(id) === post) this.#inflight.delete(id);
+    }
+    if (post?.controller.signal.aborted) {
+      // Stopped while the answer was starting: nobody waits for it.
+      await response.body?.cancel().catch(() => undefined);
+      return new Response(null, { status: response.status, statusText: response.statusText });
     }
     if (method === 'DELETE') {
       // Only the status matters: the body is never read, so a server cannot make it large.
@@ -208,7 +239,7 @@ export class McpHttpChannel implements McpChannel {
       await response.body?.cancel().catch(() => undefined);
       throw this.#statusError(response, hadSession);
     }
-    return this.#capped(response, McpHttpChannel.#requestIds(init?.body));
+    return this.#capped(response, requestIds);
   }
 
   #statusError(response: Response, hadSession: boolean): McpError {
@@ -238,6 +269,7 @@ export class McpHttpChannel implements McpChannel {
     const stream = (headers.get('content-type') ?? '').toLowerCase().startsWith('text/event-stream');
     const max = this.#maxBytes;
     let size = 0;
+    let unregister = (): void => undefined;
     const body = response.body.pipeThrough(
       new TransformStream<Uint8Array, Uint8Array>({
         start: (controller) => {
@@ -251,7 +283,13 @@ export class McpHttpChannel implements McpChannel {
             }
           };
           for (const id of requestIds) this.#streams.set(id, stop);
+          unregister = () => {
+            for (const id of requestIds) if (this.#streams.get(id) === stop) this.#streams.delete(id);
+          };
         },
+        // The stream ended or failed: nothing left to let go of.
+        flush: () => unregister(),
+        cancel: () => unregister(),
         transform: (chunk, controller) => {
           size += chunk.byteLength;
           if (size <= max) {
@@ -259,6 +297,7 @@ export class McpHttpChannel implements McpChannel {
             return;
           }
           const error = new McpError('TOO_LARGE', 'The answer is too large');
+          unregister();
           controller.error(error);
           if (stream) {
             this.#fault = error;
