@@ -61,6 +61,7 @@ import {
   resolveClaudeCommand,
   startMcpBridge,
   BrowserTools,
+  ScreenQueue,
   withBrowserTools,
   withApiPluginTools,
   ApiPluginTools,
@@ -404,7 +405,8 @@ if (!app.requestSingleInstanceLock()) {
     const apiTools = new ApiPluginTools({ plugins: () => apiPlugins, secret: (label) => secrets?.get(label) ?? null });
     // P12-S1: what the person does in that browser while recording; never a password or card.
     const pageRecording = createPageRecording({ contents: () => browserHost.contents(), recorder: new WorkflowRecorder(), log });
-    const browserTools = new BrowserTools({ browser: () => browserHost.browser(), lastPage: () => browserHost.takeLastPage() });
+    // P12-C2: one chat at a time on the browser; another chat's step waits its turn.
+    const browserTools = new BrowserTools({ browser: () => browserHost.browser(), lastPage: () => browserHost.takeLastPage(), screen: new ScreenQueue() });
     // P11-B10: control of the PC, off by default and per bot. On Windows the UIA driver (P4-B1)
     // clicks and types; elsewhere, and in the e2e build, every action says it is not ready.
     // P12-Q1: E2E builds hold chords in memory, pressed from the spec, never through the OS.
