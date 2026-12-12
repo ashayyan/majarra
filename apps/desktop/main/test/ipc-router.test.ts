@@ -108,6 +108,8 @@ function makeHandlers(): IpcHandlers {
       throw new RoomRuleError('ROOM_LEAD_NOT_MEMBER');
     }),
     'room.delete': vi.fn(async () => ({ deleted: true as const, archived: true })),
+    'room.owner': vi.fn(async (p: { threadId: string }) => ({ threadId: p.threadId, ownerBotId: null, log: [] })),
+    'room.setOwner': vi.fn(async (p: { threadId: string; botId: string }) => ({ threadId: p.threadId, ownerBotId: p.botId, log: [] })),
     'audit.list': vi.fn(async () => ({ events: [], hasMore: false })),
     'audit.export': vi.fn(async () => ({ saved: true, count: 0 })),
     'routine.list': vi.fn(async () => ({ routines: [] })),
@@ -166,6 +168,7 @@ function makeHandlers(): IpcHandlers {
     'askBar.submit': vi.fn(async () => ({ sent: true as const })),
     'askBar.ask': vi.fn(async () => ({ threadId: '00000000-0000-4000-8000-000000000001', runId: '00000000-0000-4000-8000-000000000002' })),
     'askBar.open': vi.fn(async () => ({ opened: true as const })),
+    'deepLink.take': vi.fn(async () => ({ link: null })),
   };
 }
 

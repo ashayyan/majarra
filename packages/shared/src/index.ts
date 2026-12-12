@@ -18,6 +18,7 @@ export {
 export {
   AUDIT_APPENDED_CHANNEL,
   ASK_BAR_DRAFT_CHANNEL,
+  DEEP_LINK_CHANNEL,
   JOB_UPDATED_CHANNEL,
   CLIPBOARD_WRITE_CHANNEL,
   IPC_CHANNEL_NAMES,
@@ -264,8 +265,11 @@ export {
   ROOM_CHANNELS,
   ROOM_ERROR_CODES,
   ROOM_NAME_MAX,
+  ROOM_OWNER_LOG_MAX,
   roomCreateSchema,
   roomNameSchema,
+  roomOwnerChangeSchema,
+  roomOwnerSchema,
   roomPatchSchema,
   roomRequestSchemas,
   roomResponseSchemas,
@@ -276,6 +280,8 @@ export {
   type RoomDeleteResponse,
   type RoomErrorCode,
   type RoomListResponse,
+  type RoomOwner,
+  type RoomOwnerChange,
   type RoomPatch,
 } from './room.js';
 
@@ -525,3 +531,16 @@ export {
   type YesRules,
   type AutoReviewSetting,
 } from './yes-rules.js';
+export {
+  DEEP_LINK_MAX,
+  DEEP_LINK_SCHEME,
+  DEEP_LINK_TEXT_MAX,
+  deepLinkPayloadSchema,
+  deepLinkRequestSchemas,
+  deepLinkResponseSchemas,
+  deepLinkSchema,
+  formatDeepLink,
+  parseDeepLink,
+  type DeepLink,
+  type DeepLinkPayload,
+} from './deep-link.js';

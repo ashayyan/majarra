@@ -10,6 +10,7 @@ export const EXPECTED_BRIDGE_KEYS: readonly string[] = [
   'invoke',
   'onAskBarDraft',
   'onAuditAppended',
+  'onDeepLink',
   'onJobUpdated',
   'onRoutineFired',
   'onRunEvent',
@@ -68,6 +69,8 @@ export const EXPECTED_CHANNELS: readonly string[] = [
   'room.create',
   'room.update',
   'room.delete',
+  'room.owner',
+  'room.setOwner',
   'audit.list',
   'audit.export',
   'routine.list',
@@ -108,4 +111,5 @@ export const EXPECTED_CHANNELS: readonly string[] = [
   'askBar.submit',
   'askBar.ask',
   'askBar.open',
+  'deepLink.take',
 ];

@@ -380,6 +380,8 @@ export const SAMPLE_CATALOGUE: readonly CatalogueEntryView[] = Object.freeze([
 ] satisfies CatalogueEntryView[]);
 
 export interface MockBridgeOptions {
+  /** P12-I5: a `majarra://` link waiting for deepLink.take, as main holds the one that started it (no checks). */
+  deepLink?: unknown;
   /** The ask bar's saved chord (P12-B1). Default Control+Alt+Space. */
   askBarAccelerator?: string;
   /** P12-L1: which actions need a yes at start (default: each bot's level; spend and passwords ask). */
@@ -587,6 +589,9 @@ export interface MockBridge extends MajarraBridge {
   emitAskBarDraft(payload: unknown): void;
   /** Texts askBar.submit took, oldest first. */
   askBarDrafts(): string[];
+  onDeepLink(listener: (payload: unknown) => void): () => void;
+  /** P12-I5: push one raw deepLink.open payload, as main would (no checks: tests send bad ones too). */
+  emitDeepLink(payload: unknown): void;
   /** P12-B4: chats askBar.ask started and their first message, oldest first. */
   askBarAsks(): { threadId: string; text: string; botId?: string; job?: true; factCheck?: true }[];
   onJobUpdated(listener: (payload: unknown) => void): () => void;
@@ -762,6 +767,9 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     password: 'ask',
   };
   let botToBot = options.botToBot ?? true;
+  // P12-H3: each room chat's owner, and its changes newest first.
+  const roomOwners = new Map<string, string>();
+  const roomOwnerLogs = new Map<string, { fromBotId: string | null; toBotId: string; at: string }[]>();
   /** Runs still playing or waiting at an approval gate, by runId: their timers and next seq. */
   const live = new Map<
     string,
@@ -1214,6 +1222,8 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   // Chords "another app" holds in the mock: the start one when askBarTaken, and any typed with "Shift+Q".
   const askBarHeldElsewhere = (chord: string) => (options.askBarTaken === true && chord === askBarView.accelerator) || chord.endsWith('+Q');
   const askBarListeners = new Set<(payload: unknown) => void>();
+  const deepLinkListeners = new Set<(payload: unknown) => void>();
+  let waitingDeepLink: unknown = options.deepLink ?? null;
   const askBarDrafts: string[] = [];
   const askBarAsks: { threadId: string; text: string; botId?: string; job?: true; factCheck?: true }[] = [];
   function emitAskBarDraft(payload: unknown) {
@@ -1330,7 +1340,8 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
           if (members.length === 0) return botError('ROOM_EMPTY');
           const route = routeRoomMessage(text, {
             members: members.map((b) => ({ botId: b.id, name: b.name })),
-            leadBotId: room?.leadBotId ?? null,
+            // P12-H3: the chat's owner, if it handed on and is still a member, else the room's lead.
+            leadBotId: ((o) => (o !== undefined && room?.memberIds.includes(o) ? o : null))(roomOwners.get(threadId)) ?? room?.leadBotId ?? null,
           });
           sent.push({ threadId, text });
           const message = store(threadId, 'user', text);
@@ -1785,6 +1796,31 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         audit('room_change', archived ? 'archived' : 'deleted', { roomId: room.id });
         return { ok: true, data: { deleted: true, archived } };
       }
+      case 'room.owner':
+      case 'room.setOwner': {
+        // P12-H3: a room chat's owner, the room's lead until someone hands it on.
+        const p = payload as Record<string, unknown> | null;
+        const want = channel === 'room.owner' ? 'threadId' : 'botId,threadId';
+        if (!p || typeof p !== 'object' || Object.keys(p).sort().join(',') !== want) return badSecret(channel);
+        const thread = threads.find((t) => t.id === p.threadId);
+        const room = thread?.roomId ? rooms.find((r) => r.id === thread.roomId) : undefined;
+        if (!thread || !room) return botError('NOT_FOUND');
+        const log = roomOwnerLogs.get(thread.id) ?? [];
+        const stored = roomOwners.get(thread.id);
+        const current = stored !== undefined && room.memberIds.includes(stored) ? stored : room.leadBotId;
+        if (channel === 'room.setOwner') {
+          const botId = p.botId as string;
+          if (!room.memberIds.includes(botId)) return botError('ROOM_LEAD_NOT_MEMBER');
+          if (botId !== current) {
+            roomOwners.set(thread.id, botId);
+            log.unshift({ fromBotId: current, toBotId: botId, at: now() });
+            roomOwnerLogs.set(thread.id, log);
+            audit('room_change', 'chat owner changed', { roomId: room.id });
+            return { ok: true, data: { threadId: thread.id, ownerBotId: botId, log: log.slice(0, 20).map((l) => ({ ...l })) } };
+          }
+        }
+        return { ok: true, data: { threadId: thread.id, ownerBotId: current, log: log.slice(0, 20).map((l) => ({ ...l })) } };
+      }
       case 'audit.list': {
         // Same rules as the shared schema: limit 1..AUDIT_LIST_MAX, an optional positive integer
         // cursor, and P4-F1's optional kinds and bot.
@@ -2123,6 +2159,12 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         askBarAsks.push({ threadId: thread.id, text: body, ...(botId !== undefined && { botId }), ...checking });
         return { ok: true, data: { threadId: thread.id, runId } };
       }
+      case 'deepLink.take': {
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        const link = waitingDeepLink;
+        waitingDeepLink = null;
+        return { ok: true, data: { link } };
+      }
       case 'askBar.open': {
         const p = payload as Record<string, unknown>;
         if (!hasKeys(payload, ['threadId']) || typeof p.threadId !== 'string') return badSecret(channel);
@@ -2388,6 +2430,15 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     },
     emitAskBarDraft,
     askBarDrafts: () => [...askBarDrafts],
+    onDeepLink(listener: (payload: unknown) => void) {
+      deepLinkListeners.add(listener);
+      return () => {
+        deepLinkListeners.delete(listener);
+      };
+    },
+    emitDeepLink(payload: unknown) {
+      for (const listener of [...deepLinkListeners]) listener(payload);
+    },
     askBarAsks: () => askBarAsks.map((a) => ({ ...a })),
     onJobUpdated(listener: (payload: unknown) => void) {
       jobListeners.add(listener);

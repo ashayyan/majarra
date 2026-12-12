@@ -59,6 +59,8 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'room.create',
   'room.update',
   'room.delete',
+  'room.owner',
+  'room.setOwner',
   'audit.list',
   'audit.export',
   'routine.list',
@@ -99,6 +101,7 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'askBar.submit',
   'askBar.ask',
   'askBar.open',
+  'deepLink.take',
 ] as const);
 
 /** Mirrors THREAD_PAGE_MAX in packages/shared/src/tool.ts: most messages one thread.get page holds. */
@@ -250,6 +253,10 @@ export interface BridgeRequests {
   'room.update': { roomId: string; name?: string; memberIds?: string[]; leadBotId?: string; capDaily?: number | null };
   /** Resolves { deleted: true, archived } (archived: the room had threads, which keep working). */
   'room.delete': { roomId: string };
+  /** P12-H3: a room chat's owner and its newest changes: { threadId, ownerBotId, log }. */
+  'room.owner': { threadId: string };
+  /** Hand a room chat's work to another member. Answers like room.owner. */
+  'room.setOwner': { threadId: string; botId: string };
   /**
    * The audit log, read-only (P4-B3): newest first, `limit` (1..AUDIT_LIST_MAX) entries, or those
    * just older than entry `before`. Resolves { events: AuditEntry[], hasMore }.
@@ -362,6 +369,8 @@ export interface BridgeRequests {
   'askBar.ask': { text: string; withItem?: boolean; botId?: string; job?: boolean; factCheck?: boolean };
   /** P12-B4, from the bar: show that chat in Majarra's window. Resolves { opened: true }. */
   'askBar.open': { threadId: string };
+  /** P12-I5: a `majarra://` link that arrived before the window could listen. Resolves { link | null }. */
+  'deepLink.take': Record<string, never>;
 }
 
 /** Mirrors packages/shared/src/ask-bar.ts (P12-B1). */
@@ -875,6 +884,12 @@ export interface MajarraBridge {
    * older preload still loads the shell.
    */
   onAskBarDraft?(listener: (payload: unknown) => void): () => void;
+  /**
+   * Subscribe to the deepLink.open push channel (DEEP_LINK_CHANNEL in shared, P12-I5): a
+   * `majarra://` link the OS handed Majarra, checked with readDeepLink. It only opens a chat or a
+   * draft; nothing is sent. Optional so an older preload still loads the shell.
+   */
+  onDeepLink?(listener: (payload: unknown) => void): () => void;
   /**
    * Optional preload hook to open an https vendor page in the default browser, resolving to the
    * usual { ok } envelope. Today's preload (P1-B6) has none: main's window-open handler sends

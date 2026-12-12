@@ -8,7 +8,7 @@ const delta = { type: 'text_delta', runId: 'r1', seq: 0, text: 'مرحبا' } as
 describe('push channels', () => {
   it('lists exactly run.event, thread.updated and usage.updated, frozen', () => {
     expect(RUN_EVENT_CHANNEL).toBe('run.event');
-    expect([...IPC_PUSH_CHANNEL_NAMES]).toEqual(['run.event', 'thread.updated', 'usage.updated', 'routine.fired', 'audit.appended', 'job.updated', 'askBar.draft']);
+    expect([...IPC_PUSH_CHANNEL_NAMES]).toEqual(['run.event', 'thread.updated', 'usage.updated', 'routine.fired', 'audit.appended', 'job.updated', 'askBar.draft', 'deepLink.open']);
     expect(Object.isFrozen(IPC_PUSH_CHANNEL_NAMES)).toBe(true);
   });
 

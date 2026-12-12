@@ -42,3 +42,37 @@ export const deleteRoom = (bridge: MajarraBridge, roomId: string) =>
   );
 
 export type { RoomSummary };
+
+/** P12-H3: a room chat's owner and its newest changes, newest first. */
+export interface RoomOwnerView {
+  threadId: string;
+  ownerBotId: string | null;
+  log: { fromBotId: string | null; toBotId: string; at: string }[];
+}
+
+const ROOM_OWNER_LOG_MAX = 20;
+const isId = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 128;
+
+/** One room.owner / room.setOwner answer, field by field. */
+export function readRoomOwner(raw: unknown): RoomOwnerView | null {
+  if (!isRecord(raw) || Object.keys(raw).length !== 3) return null;
+  const { threadId, ownerBotId, log } = raw;
+  if (!isId(threadId) || (ownerBotId !== null && !isId(ownerBotId))) return null;
+  if (!Array.isArray(log) || log.length > ROOM_OWNER_LOG_MAX) return null;
+  const changes: RoomOwnerView['log'] = [];
+  for (const entry of log) {
+    if (!isRecord(entry) || Object.keys(entry).length !== 3) return null;
+    const { fromBotId, toBotId, at } = entry;
+    if ((fromBotId !== null && !isId(fromBotId)) || !isId(toBotId) || typeof at !== 'string' || at.length > 64) return null;
+    changes.push({ fromBotId, toBotId, at });
+  }
+  return { threadId, ownerBotId, log: changes };
+}
+
+export const getRoomOwner = (bridge: MajarraBridge, threadId: string) => {
+  if (!bridge.channels.includes('room.owner')) return Promise.resolve<RoomResult<RoomOwnerView>>({ ok: false, code: 'NOT_IMPLEMENTED' });
+  return call(bridge, 'room.owner', { threadId }, readRoomOwner);
+};
+
+export const setRoomOwner = (bridge: MajarraBridge, threadId: string, botId: string) =>
+  call(bridge, 'room.setOwner', { threadId, botId }, readRoomOwner);
