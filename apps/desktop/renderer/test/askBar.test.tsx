@@ -4,7 +4,8 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App } from '../src/App';
 import { I18nProvider, LocaleRoot } from '../src/i18n';
-import { createMockBridge, SAMPLE_BOTS, type MockBridgeOptions } from '../src/mockBridge';
+import { createMockBridge, MOCK_FACT_CHECK, SAMPLE_BOTS, type MockBridgeOptions } from '../src/mockBridge';
+import { hasFigures } from '../src/askbar/figures';
 import { ASK_BAR_DRAFT_MAX, ASK_BAR_TEXT_MAX, type AskBarItem, type BridgeChannel, type JobView, type MajarraBridge } from '../src/bridge';
 import { AskBar, chipApp, chipText } from '../src/askbar/AskBar';
 import { AskBarSection } from '../src/askbar/AskBarSection';
@@ -413,6 +414,68 @@ describe('a job from the bar (P12-B5)', () => {
 
   it('every new word has Arabic copy', () => {
     for (const key of ['askBarJobLabel', 'askBarStatePlanning', 'askBarStateBlocked'] as const) {
+      expect(ar[key]).toBeTruthy();
+      expect(ar[key]).not.toBe(en[key]);
+    }
+  });
+});
+
+describe('fact-check from the bar (P12-B6)', () => {
+  const renderBar = (item: AskBarItem | null) => {
+    const mock = createMockBridge({ stepMs: 20, askBarItem: item, askBarPointApps: ['excel.exe'] });
+    const invoke = vi.fn((channel: BridgeChannel, payload: unknown) => mock.invoke(channel, payload as never));
+    const bridge: MajarraBridge = { ...mock, invoke: invoke as MajarraBridge['invoke'] };
+    render(
+      <I18nProvider locale="en">
+        <AskBar bridge={bridge} />
+      </I18nProvider>,
+    );
+    return { mock, invoke, user: userEvent.setup() };
+  };
+  const CHECK = { name: en.askBarFactCheck };
+
+  it('offers the check for an item with figures and asks the plain question when nothing is typed', async () => {
+    const { mock, invoke, user } = renderBar(ITEM);
+    await user.click(await screen.findByRole('button', CHECK));
+    expect(invoke).toHaveBeenCalledWith('askBar.ask', { text: en.askBarFactCheckQuestion, withItem: true, factCheck: true });
+    await waitFor(() => expect(mock.askBarAsks()).toHaveLength(1));
+    const asked = mock.askBarAsks()[0];
+    expect(asked?.factCheck).toBe(true);
+    expect(asked?.text).toContain(MOCK_FACT_CHECK);
+    expect(asked?.text).toContain('Total 12,400');
+  });
+
+  it('keeps the typed question', async () => {
+    const { invoke, user } = renderBar(ITEM);
+    await user.type(screen.getByRole('textbox', { name: en.askBarLabel }), 'Check this against March');
+    await user.click(await screen.findByRole('button', CHECK));
+    expect(invoke).toHaveBeenCalledWith('askBar.ask', { text: 'Check this against March', withItem: true, factCheck: true });
+  });
+
+  it('offers nothing for an item without figures, or with none at all', async () => {
+    renderBar({ ...ITEM, text: 'Signed in 2025 by the team' });
+    await screen.findByRole('group', { name: en.askBarChipLabel });
+    expect(screen.queryByRole('button', CHECK)).toBeNull();
+  });
+
+  it('goes away when the item is taken off', async () => {
+    const { user } = renderBar(ITEM);
+    await screen.findByRole('button', CHECK);
+    await user.click(screen.getByRole('button', { name: /remove/i }));
+    expect(screen.queryByRole('button', CHECK)).toBeNull();
+  });
+
+  it('reads figures as main does: a bare year is not one, Arabic-Indic digits and units are', () => {
+    expect(hasFigures('Invoice total 1,250.50 SAR')).toBe(true);
+    expect(hasFigures('Signed in 2025')).toBe(false);
+    expect(hasFigures('Budget for 2025 SAR')).toBe(true);
+    expect(hasFigures('المجموع ١٢٤٠٠')).toBe(true);
+    expect(hasFigures('Rate 3.5')).toBe(true);
+    expect(hasFigures('no numbers here')).toBe(false);
+  });
+
+  it('every new word has Arabic copy', () => {
+    for (const key of ['askBarFactCheck', 'askBarFactCheckQuestion'] as const) {
       expect(ar[key]).toBeTruthy();
       expect(ar[key]).not.toBe(en[key]);
     }

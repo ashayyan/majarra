@@ -986,6 +986,8 @@
   "askBarBotLabel": "اسأل",
   "askBarBotDefault": "مجرة",
   "askBarJobLabel": "واصل حتى ينتهي",
+  "askBarFactCheck": "تحقق من الأرقام",
+  "askBarFactCheckQuestion": "هل الأرقام في هذا صحيحة؟",
   "askBarAnswerLabel": "الإجابة",
   "askBarOpenInMajarra": "افتح في مجرة",
   "askBarStateThinking": "يفكّر",

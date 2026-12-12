@@ -87,10 +87,17 @@ export async function askAskBar(
   withItem = true,
   botId: string | null = null,
   job = false,
+  factCheck = false,
 ): Promise<AskBarAskResult> {
   let answer: unknown;
   try {
-    answer = await bridge.invoke('askBar.ask', { text, withItem, ...(botId !== null && { botId }), ...(job && { job }) });
+    answer = await bridge.invoke('askBar.ask', {
+      text,
+      withItem,
+      ...(botId !== null && { botId }),
+      ...(job && { job }),
+      ...(factCheck && { factCheck }),
+    });
   } catch {
     return { ok: false, code: 'UNAVAILABLE' };
   }

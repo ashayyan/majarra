@@ -6,6 +6,8 @@ import {
   ASK_BAR_OFFERS,
   ASK_BAR_POINT_APPS_MAX,
   askBarDraftPayloadSchema,
+  extractFigures,
+  factCheckInstructions,
   isAskBarAccelerator,
   normaliseAccelerator,
   pcAppExe,
@@ -330,14 +332,26 @@ export class AskBar {
    * off. Null when the bar cannot start a chat here (no engine); throws what the orchestrator
    * throws (busy, budget, cap), writing nothing.
    */
-  ask(text: string, withItem = true, botId: string | null = null, job = false): AskBarStarted | null {
+  ask(text: string, withItem = true, botId: string | null = null, job = false, factCheck = false): AskBarStarted | null {
     const trimmed = text.trim();
     const start = this.#options.startAsk;
     if (trimmed.length === 0) throw new TypeError('Nothing to ask');
     if (!start) return null;
     const item = withItem ? this.#item : null;
-    const started = start({ text: trimmed, context: item ? askBarContext(item) : null, botId, job });
-    this.#options.log({ event: 'ask-bar-ask', length: trimmed.length, item: item !== null, bot: botId !== null, job });
+    // P12-B6: the figures are read here from the item, so the bot gets the list it is to check and
+    // the item itself still goes only as outside text.
+    const figures = factCheck ? extractFigures(item?.text ?? '') : [];
+    if (factCheck && figures.length === 0) throw new TypeError('No figures to check');
+    const question = factCheck ? `${trimmed}\n\n${factCheckInstructions(figures)}` : trimmed;
+    const started = start({ text: question, context: item ? askBarContext(item) : null, botId, job });
+    this.#options.log({
+      event: 'ask-bar-ask',
+      length: trimmed.length,
+      item: item !== null,
+      bot: botId !== null,
+      job,
+      ...(factCheck && { figures: figures.length }),
+    });
     this.#asked = [...this.#asked.filter((id) => id !== started.threadId), started.threadId].slice(-ASKED_KEPT);
     // A job's runs come and go; the bar only follows a single answer (P12-B5).
     this.#running = 'runId' in started ? started.runId : null;

@@ -18,6 +18,7 @@ import {
   type AskBarPhase,
 } from './answer';
 import { onJobUpdated } from '../jobs/api';
+import { hasFigures } from './figures';
 import { askAskBar, closeAskBar, getAskBarItem, openAskBarThread, submitAskBar } from './api';
 
 const PHASE_KEY = {
@@ -122,12 +123,13 @@ export function AskBar({ bridge }: { bridge: MajarraBridge | null }) {
     }
   };
 
-  const ask = async () => {
-    const value = text.trim();
+  const ask = async (factCheck = false) => {
+    // P12-B6: a fact-check needs no question of its own; the bar asks the plain one.
+    const value = text.trim() || (factCheck ? t('askBarFactCheckQuestion') : '');
     if (!bridge || value === '' || sending) return;
     setSending(true);
     setAskFailed(false);
-    const started = await askAskBar(bridge, value, item !== null, botId, asJob);
+    const started = await askAskBar(bridge, value, item !== null, botId, asJob, factCheck);
     setSending(false);
     if (started.ok) {
       setAnswer('jobId' in started ? startJobAnswer(started.threadId, started.jobId) : startAnswer(started.threadId, started.runId));
@@ -232,6 +234,11 @@ export function AskBar({ bridge }: { bridge: MajarraBridge | null }) {
         <input type="checkbox" checked={asJob} onChange={(event) => setAsJob(event.target.checked)} />
         <span>{t('askBarJobLabel')}</span>
       </label>
+      {item !== null && hasFigures(item.text) && (
+        <button type="button" className="ask-bar-factcheck" disabled={sending} onClick={() => void ask(true)}>
+          {t('askBarFactCheck')}
+        </button>
+      )}
       <p
         id="ask-bar-hint"
         className={failed || askFailed ? 'ask-bar-hint ask-bar-failed' : 'ask-bar-hint'}

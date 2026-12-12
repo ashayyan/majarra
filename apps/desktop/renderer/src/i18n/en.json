@@ -986,6 +986,8 @@
   "askBarBotLabel": "Ask",
   "askBarBotDefault": "Majarra",
   "askBarJobLabel": "Keep going until it's done",
+  "askBarFactCheck": "Check the figures",
+  "askBarFactCheckQuestion": "Are the figures in this right?",
   "askBarAnswerLabel": "Answer",
   "askBarOpenInMajarra": "Open in Majarra",
   "askBarStateThinking": "Thinking",
