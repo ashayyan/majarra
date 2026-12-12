@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { ASK_BAR_ACCELERATOR_MAX, type AskBarView, type MajarraBridge } from '../bridge';
 import { useT, type MessageKey } from '../i18n';
 import { Skeleton } from '../states/Skeleton';
-import { chordLabel, getAskBar, setAskBar } from './api';
+import { chordLabel, getAskBar, setAskBar, splitPointApps } from './api';
 
 /**
  * "Ask bar" settings (P12-B1): turn the hotkey on or off and choose its keys. When another app
@@ -37,9 +37,10 @@ function WithChord({ template, chord }: { template: string; chord: string }) {
 
 export function AskBarSection({ bridge }: { bridge: MajarraBridge }) {
   const t = useT();
-  const ids = { title: useId(), chord: useId(), chordHint: useId() };
+  const ids = { title: useId(), chord: useId(), chordHint: useId(), apps: useId(), appsHint: useId(), pointHint: useId() };
   const [load, setLoad] = useState<Load>({ status: 'loading' });
   const [chord, setChord] = useState('');
+  const [apps, setApps] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice>(null);
   const [taken, setTaken] = useState<{ asked: string; offer: string | null } | null>(null);
@@ -48,6 +49,7 @@ export function AskBarSection({ bridge }: { bridge: MajarraBridge }) {
   const show = (view: AskBarView) => {
     setLoad({ status: 'ready', view });
     setChord(chordLabel(view.accelerator));
+    setApps(view.pointApps.join('\n'));
   };
 
   const fetchView = async () => {
@@ -66,6 +68,7 @@ export function AskBarSection({ bridge }: { bridge: MajarraBridge }) {
       if (result.ok) {
         setLoad({ status: 'ready', view: result.value });
         setChord(chordLabel(result.value.accelerator));
+        setApps(result.value.pointApps.join('\n'));
       } else setLoad({ status: isAbsent(result.code) ? 'absent' : 'error' });
     })();
     return () => {
@@ -98,7 +101,7 @@ export function AskBarSection({ bridge }: { bridge: MajarraBridge }) {
 
   const view = load.view;
 
-  const save = async (next: { enabled: boolean; accelerator: string }) => {
+  const save = async (next: { enabled: boolean; accelerator: string; point?: boolean; pointApps?: string[] }) => {
     setBusy(true);
     const result = await setAskBar(bridge, next);
     if (!alive.current) return;
@@ -123,6 +126,8 @@ export function AskBarSection({ bridge }: { bridge: MajarraBridge }) {
   // On, but another app held the keys when Majarra started: offer what main found.
   const heldAtStart = view.enabled && !view.registered && taken === null;
   const offer = taken ? taken.offer : view.offer;
+  const typedApps = splitPointApps(apps);
+  const appsUnchanged = typedApps.join('\n') === view.pointApps.join('\n');
 
   return (
     <section className="phone ask-bar-settings" aria-labelledby={ids.title} data-ask-bar-enabled={view.enabled}>
@@ -201,6 +206,52 @@ export function AskBarSection({ bridge }: { bridge: MajarraBridge }) {
             </button>
           )}
         </div>
+      )}
+
+      <label className="phone-check">
+        <input
+          type="checkbox"
+          checked={view.point}
+          disabled={busy}
+          aria-describedby={ids.pointHint}
+          onChange={(e) => void save({ enabled: view.enabled, accelerator: view.accelerator, point: e.target.checked })}
+        />
+        <span>{t('askBarPointEnabled')}</span>
+      </label>
+      <p id={ids.pointHint} className="field-hint">
+        {t('askBarPointHint')}
+      </p>
+
+      {view.point && (
+        <form
+          className="connections-field"
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault();
+            void save({ enabled: view.enabled, accelerator: view.accelerator, pointApps: typedApps });
+          }}
+        >
+          <label className="field-label" htmlFor={ids.apps}>
+            {t('askBarPointAppsLabel')}
+          </label>
+          <textarea
+            id={ids.apps}
+            className="connections-input ask-bar-apps"
+            dir="ltr"
+            rows={3}
+            autoComplete="off"
+            spellCheck={false}
+            value={apps}
+            aria-describedby={ids.appsHint}
+            onChange={(e) => setApps(e.target.value)}
+          />
+          <p id={ids.appsHint} className="field-hint">
+            {view.pointApps.length === 0 ? t('askBarPointNoApps') : t('askBarPointAppsHint')}
+          </p>
+          <button type="submit" className="btn btn-ghost" disabled={busy || appsUnchanged}>
+            {t('askBarPointAppsSave')}
+          </button>
+        </form>
       )}
 
       {notice !== null && (

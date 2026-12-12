@@ -71,6 +71,7 @@ import {
   type CatalogueEntryView,
   type BrowserState,
   type PcState,
+  type AskBarItem,
   type AskBarState,
   type PhoneSettings,
 } from '@majarra/shared';
@@ -960,10 +961,12 @@ function phoneHandlers(
 /** The ask bar's hotkey and the bar's own close and submit (P12-B1); main's AskBar fits it. */
 export interface AskBarForIpc {
   state(): AskBarState;
-  set(choice: { enabled: boolean; accelerator: string }): AskBarState;
+  set(choice: { enabled: boolean; accelerator: string; point?: boolean; pointApps?: readonly string[] }): AskBarState;
+  /** P12-F1: what the bar read as it opened, or null. */
+  item(): AskBarItem | null;
   close(): void;
   /** False when Majarra's window could not take the draft. */
-  submit(text: string): boolean;
+  submit(text: string, withItem?: boolean): boolean;
 }
 
 const pickAskBar = (s: AskBarState): AskBarState => ({
@@ -972,30 +975,41 @@ const pickAskBar = (s: AskBarState): AskBarState => ({
   registered: s.registered,
   problem: s.problem,
   offer: s.offer,
+  point: s.point,
+  pointApps: [...s.pointApps],
 });
+
+/** Only the item's own fields cross to the bar. */
+const pickAskBarItem = (i: AskBarItem | null): AskBarItem | null =>
+  i === null ? null : { exe: i.exe, title: i.title, kind: i.kind, name: i.name, text: i.text };
 
 function askBarHandlers(
   askBar: AskBarForIpc | undefined,
   notYet: (channel: string) => () => Promise<never>,
-): Pick<IpcHandlers, 'askBar.get' | 'askBar.set' | 'askBar.close' | 'askBar.submit'> {
+): Pick<IpcHandlers, 'askBar.get' | 'askBar.set' | 'askBar.item' | 'askBar.close' | 'askBar.submit'> {
   if (!askBar) {
     return {
       'askBar.get': notYet('askBar.get'),
       'askBar.set': notYet('askBar.set'),
+      'askBar.item': notYet('askBar.item'),
       'askBar.close': notYet('askBar.close'),
       'askBar.submit': notYet('askBar.submit'),
     };
   }
   return {
     'askBar.get': async () => pickAskBar(askBar.state()),
-    'askBar.set': async ({ enabled, accelerator }) => pickAskBar(askBar.set({ enabled, accelerator })),
+    'askBar.set': async ({ enabled, accelerator, point, pointApps }) =>
+      pickAskBar(
+        askBar.set({ enabled, accelerator, ...(point !== undefined && { point }), ...(pointApps !== undefined && { pointApps }) }),
+      ),
+    'askBar.item': async () => ({ item: pickAskBarItem(askBar.item()) }),
     'askBar.close': async () => {
       askBar.close();
       return { closed: true as const };
     },
-    'askBar.submit': async ({ text }) => {
+    'askBar.submit': async ({ text, withItem }) => {
       // No Majarra window to take the draft: an INTERNAL error, so the bar keeps the text.
-      if (!askBar.submit(text)) throw new Error('No window took the draft');
+      if (!askBar.submit(text, withItem ?? true)) throw new Error('No window took the draft');
       return { sent: true as const };
     },
   };

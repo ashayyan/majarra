@@ -997,5 +997,13 @@
   "askBarTaken": "Another app already uses {chord}.",
   "askBarOffer": "{chord} is free on this PC.",
   "askBarNoOffer": "Try other keys.",
-  "askBarUseOffer": "Use {chord}"
+  "askBarUseOffer": "Use {chord}",
+  "askBarChipLabel": "What you pointed at",
+  "askBarChipRemove": "Remove {app} from the question",
+  "askBarPointEnabled": "Read what I point at when the bar opens",
+  "askBarPointHint": "Only from the apps listed below. Password fields, password managers, banking apps and security settings are never read.",
+  "askBarPointAppsLabel": "Apps the bar may read from",
+  "askBarPointAppsHint": "One program file per line, such as notepad.exe.",
+  "askBarPointAppsSave": "Save apps",
+  "askBarPointNoApps": "Add at least one app, or nothing will be read."
 }

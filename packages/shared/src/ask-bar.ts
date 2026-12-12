@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PC_APPS_MAX, PC_APP_INPUT_MAX, pcAppExe } from './pc.js';
 
 /**
  * The ask bar (P12-B1, ROADMAP R10 "Point at it"): a global hotkey opens a small bar over the app
@@ -9,6 +10,10 @@ import { z } from 'zod';
 export const ASK_BAR_ACCELERATOR_DEFAULT = 'Control+Alt+Space';
 export const ASK_BAR_ACCELERATOR_MAX = 60;
 export const ASK_BAR_TEXT_MAX = 4000;
+/** Most apps the bar may read from when pointing is on (P12-F1). */
+export const ASK_BAR_POINT_APPS_MAX = PC_APPS_MAX;
+/** Longest draft the bar hands Majarra's window: the person's text and the quoted item. */
+export const ASK_BAR_DRAFT_MAX = 8000;
 /** Chords offered, in order, when the chosen one is held by another app. */
 export const ASK_BAR_OFFERS = ['Control+Alt+Space', 'Control+Alt+M', 'Control+Alt+J', 'Alt+Shift+M', 'Control+Alt+Shift+Space'] as const;
 
@@ -87,6 +92,24 @@ export function isAskBarAccelerator(value: unknown): value is string {
   return chord !== null && chord !== normaliseAccelerator(KILL_SWITCH_CHORD);
 }
 
+const pointAppName = z
+  .string()
+  .max(PC_APP_INPUT_MAX)
+  .refine((v) => pcAppExe(v) !== null, { message: 'Not a program file' });
+
+/**
+ * P12-F1: the item the bar read when it opened, as the bar shows it on its chip. Main has already
+ * gated and capped it (P12-B2); these limits only keep a bad sender out.
+ */
+export const askBarItemSchema = z.strictObject({
+  exe: z.string().min(1).max(261),
+  title: z.string().max(201),
+  kind: z.string().max(65),
+  name: z.string().max(301),
+  text: z.string().max(2001),
+});
+export type AskBarItem = z.output<typeof askBarItemSchema>;
+
 const acceleratorSchema = z
   .string()
   .max(ASK_BAR_ACCELERATOR_MAX)
@@ -104,28 +127,46 @@ export const askBarStateSchema = z.strictObject({
   problem: z.enum(['taken']).nullable(),
   /** When the chord is held by another app: one this PC has free, to offer instead. */
   offer: acceleratorSchema.nullable(),
+  /** P12-F1: read what the person points at when the bar opens. Off until they turn it on. */
+  point: z.boolean(),
+  /** The program files the bar may read from; nothing is read from any other app. */
+  pointApps: z.array(z.string()).max(ASK_BAR_POINT_APPS_MAX),
 });
 export type AskBarState = z.output<typeof askBarStateSchema>;
 
 export const askBarRequestSchemas = {
   'askBar.get': z.strictObject({}),
   /** Turn the hotkey on or off and choose its chord. */
-  'askBar.set': z.strictObject({ enabled: z.boolean(), accelerator: acceleratorSchema }),
+  'askBar.set': z.strictObject({
+    enabled: z.boolean(),
+    accelerator: acceleratorSchema,
+    /** Left out: unchanged. */
+    point: z.boolean().optional(),
+    /** Left out: unchanged. Each name is kept as its program file (`notepad.exe`). */
+    pointApps: z.array(pointAppName).max(ASK_BAR_POINT_APPS_MAX).optional(),
+  }),
+  /** From the bar: what it read when it opened, or null when nothing was read or pointing is off. */
+  'askBar.item': z.strictObject({}),
   /** From the bar: hide it (Esc, or after sending). */
   'askBar.close': z.strictObject({}),
   /** From the bar: hand the text to Majarra's window as a new chat's draft, then hide the bar. */
-  'askBar.submit': z.strictObject({ text: z.string().trim().min(1).max(ASK_BAR_TEXT_MAX) }),
+  'askBar.submit': z.strictObject({
+    text: z.string().trim().min(1).max(ASK_BAR_TEXT_MAX),
+    /** False when the person took the item off the bar; it is then left out of the draft. */
+    withItem: z.boolean().optional(),
+  }),
 } as const;
 
 export const askBarResponseSchemas = {
   'askBar.get': askBarStateSchema,
   'askBar.set': askBarStateSchema,
+  'askBar.item': z.strictObject({ item: askBarItemSchema.nullable() }),
   'askBar.close': z.strictObject({ closed: z.literal(true) }),
   'askBar.submit': z.strictObject({ sent: z.literal(true) }),
 } as const;
 
 /** What main pushes to Majarra's own window on ASK_BAR_DRAFT_CHANNEL. */
-export const askBarDraftPayloadSchema = z.strictObject({ text: z.string().min(1).max(ASK_BAR_TEXT_MAX) });
+export const askBarDraftPayloadSchema = z.strictObject({ text: z.string().min(1).max(ASK_BAR_DRAFT_MAX) });
 export type AskBarDraftPayload = z.output<typeof askBarDraftPayloadSchema>;
 
 export type AskBarChannel = keyof typeof askBarRequestSchemas;

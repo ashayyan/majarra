@@ -5,10 +5,10 @@ import userEvent from '@testing-library/user-event';
 import { App } from '../src/App';
 import { I18nProvider, LocaleRoot } from '../src/i18n';
 import { createMockBridge, type MockBridgeOptions } from '../src/mockBridge';
-import { ASK_BAR_TEXT_MAX, type BridgeChannel, type MajarraBridge } from '../src/bridge';
-import { AskBar } from '../src/askbar/AskBar';
+import { ASK_BAR_DRAFT_MAX, ASK_BAR_TEXT_MAX, type AskBarItem, type BridgeChannel, type MajarraBridge } from '../src/bridge';
+import { AskBar, chipApp, chipText } from '../src/askbar/AskBar';
 import { AskBarSection } from '../src/askbar/AskBarSection';
-import { chordLabel, isAskBarWindow, onAskBarDraft, readAskBarDraft, readAskBarView } from '../src/askbar/api';
+import { chordLabel, isAskBarWindow, onAskBarDraft, readAskBarDraft, readAskBarItem, readAskBarView, splitPointApps } from '../src/askbar/api';
 import en from '../src/i18n/en.json';
 import ar from '../src/i18n/ar.json';
 
@@ -30,10 +30,11 @@ describe('ask bar readers', () => {
     expect(isAskBarWindow('#ask-bar-x')).toBe(false);
   });
 
-  it('reads a draft of 1 to 4000 characters and nothing else', () => {
+  it('reads a draft of 1 to 8000 characters (the text and a quoted item) and nothing else', () => {
     expect(readAskBarDraft({ text: 'Play my focus playlist' })).toBe('Play my focus playlist');
     expect(readAskBarDraft({ text: '   ' })).toBeNull();
-    expect(readAskBarDraft({ text: 'x'.repeat(ASK_BAR_TEXT_MAX + 1) })).toBeNull();
+    expect(readAskBarDraft({ text: 'x'.repeat(ASK_BAR_DRAFT_MAX) })).not.toBeNull();
+    expect(readAskBarDraft({ text: 'x'.repeat(ASK_BAR_DRAFT_MAX + 1) })).toBeNull();
     expect(readAskBarDraft({ text: 'hi', run: true })).toBeNull();
     expect(readAskBarDraft('hi')).toBeNull();
   });
@@ -54,8 +55,8 @@ describe('ask bar readers', () => {
 });
 
 describe('AskBar', () => {
-  const renderBar = (fail = false, locale: 'en' | 'ar' = 'en') => {
-    const b = bridgeWith({}, fail);
+  const renderBar = (fail = false, locale: 'en' | 'ar' = 'en', opts: MockBridgeOptions = {}) => {
+    const b = bridgeWith(opts, fail);
     render(
       <I18nProvider locale={locale}>
         <AskBar bridge={b.bridge} />
@@ -109,6 +110,89 @@ describe('AskBar', () => {
   });
 });
 
+const ITEM: AskBarItem = { exe: 'excel.exe', title: 'Budget.xlsx - Excel', kind: 'cell', name: 'B7', text: 'Total 12,400\nsecond line' };
+
+describe('the item the bar read (P12-F1)', () => {
+  const renderBar = (opts: MockBridgeOptions = {}, locale: 'en' | 'ar' = 'en', fail = false) => {
+    const b = bridgeWith(opts, fail);
+    render(
+      <I18nProvider locale={locale}>
+        <AskBar bridge={b.bridge} />
+      </I18nProvider>,
+    );
+    return { ...b, user: userEvent.setup() };
+  };
+
+  it('reads main’s item field by field', () => {
+    expect(readAskBarItem({ item: ITEM })).toEqual(ITEM);
+    expect(readAskBarItem({ item: null })).toBeNull();
+    expect(readAskBarItem({ item: { ...ITEM, extra: 1 } })).toBeNull();
+    expect(readAskBarItem({ item: { ...ITEM, text: 'x'.repeat(2002) } })).toBeNull();
+    expect(readAskBarItem({ item: { ...ITEM, exe: '' } })).toBeNull();
+    expect(readAskBarItem({ item: ITEM, more: true })).toBeNull();
+  });
+
+  it('names the app and shows the first line of what was read', () => {
+    expect(chipApp(ITEM)).toBe('excel');
+    expect(chipText(ITEM)).toBe('Total 12,400');
+    expect(chipText({ ...ITEM, text: '' })).toBe('B7');
+    expect(chipText({ ...ITEM, text: '', name: '' })).toBe('Budget.xlsx - Excel');
+  });
+
+  it('shows no chip when nothing was read', async () => {
+    const { invoke } = renderBar();
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith('askBar.item', {}));
+    expect(screen.queryByRole('group', { name: en.askBarChipLabel })).not.toBeInTheDocument();
+  });
+
+  it('shows the item as a chip and sends it with the question', async () => {
+    const { user, mock, invoke } = renderBar({ askBarItem: ITEM, askBarPointApps: ['excel.exe'] });
+    const chip = await screen.findByRole('group', { name: en.askBarChipLabel });
+    expect(chip).toHaveTextContent('excel');
+    expect(chip).toHaveTextContent('Total 12,400');
+    await user.type(screen.getByRole('textbox', { name: en.askBarLabel }), 'Is this right?{Enter}');
+    await waitFor(() => expect(mock.askBarDrafts()).toHaveLength(1));
+    expect(invoke).toHaveBeenCalledWith('askBar.submit', { text: 'Is this right?', withItem: true });
+    expect(mock.askBarDrafts()[0]).toContain('> excel.exe');
+    expect(screen.queryByRole('group', { name: en.askBarChipLabel })).not.toBeInTheDocument();
+  });
+
+  it('the person can take the chip off, and the item stays out of the draft', async () => {
+    const { user, mock, invoke } = renderBar({ askBarItem: ITEM, askBarPointApps: ['excel.exe'] });
+    await screen.findByRole('group', { name: en.askBarChipLabel });
+    await user.click(screen.getByRole('button', { name: 'Remove excel from the question' }));
+    expect(screen.queryByRole('group', { name: en.askBarChipLabel })).not.toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: en.askBarLabel })).toHaveFocus();
+    await user.keyboard('Just this{Enter}');
+    await waitFor(() => expect(mock.askBarDrafts()).toEqual(['Just this']));
+    expect(invoke).toHaveBeenCalledWith('askBar.submit', { text: 'Just this', withItem: false });
+  });
+
+  it('keeps the chip when the draft did not go', async () => {
+    const { user } = renderBar({ askBarItem: ITEM, askBarPointApps: ['excel.exe'] }, 'en', true);
+    await screen.findByRole('group', { name: en.askBarChipLabel });
+    await user.type(screen.getByRole('textbox', { name: en.askBarLabel }), 'Check{Enter}');
+    expect(await screen.findByRole('alert')).toHaveTextContent(en.askBarSendFailed);
+    expect(screen.getByRole('group', { name: en.askBarChipLabel })).toBeInTheDocument();
+  });
+
+  it('reads the item again each time the bar comes back', async () => {
+    const { invoke } = renderBar();
+    await waitFor(() => expect(invoke).toHaveBeenCalledTimes(1));
+    act(() => {
+      window.dispatchEvent(new Event('focus'));
+    });
+    await waitFor(() => expect(invoke.mock.calls.filter(([c]) => c === 'askBar.item')).toHaveLength(2));
+  });
+
+  it('keeps Arabic text in its own direction inside the chip', async () => {
+    renderBar({ askBarItem: { ...ITEM, exe: 'notepad.exe', text: 'المجموع ١٢٤٠٠' }, askBarPointApps: ['notepad.exe'] }, 'ar');
+    const chip = await screen.findByRole('group', { name: ar.askBarChipLabel });
+    expect(chip.querySelector('.ask-bar-chip-text')).toHaveAttribute('dir', 'auto');
+    expect(screen.getByRole('button', { name: 'أزل notepad من السؤال' })).toBeInTheDocument();
+  });
+});
+
 describe('the draft in Majarra’s window', () => {
   it('opens a new chat with the text in the composer and sends nothing', async () => {
     const { bridge, mock, invoke } = bridgeWith({ onboarding: { done: true, step: 'message' }, locale: 'en' });
@@ -138,8 +222,11 @@ describe('Ask bar settings', () => {
   };
 
   it('reads main’s answer field by field and writes chords as a Windows keyboard does', () => {
-    const view = { enabled: true, accelerator: 'Control+Alt+Space', registered: true, problem: null, offer: null };
+    const view = { enabled: true, accelerator: 'Control+Alt+Space', registered: true, problem: null, offer: null, point: false, pointApps: [] };
     expect(readAskBarView(view)).toEqual(view);
+    expect(readAskBarView({ ...view, point: 'yes' })).toBeNull();
+    expect(readAskBarView({ ...view, pointApps: [7] })).toBeNull();
+    expect(readAskBarView({ ...view, pointApps: Array.from({ length: 33 }, (_, i) => `a${i}.exe`) })).toBeNull();
     expect(readAskBarView({ ...view, problem: 'busy' })).toBeNull();
     expect(readAskBarView({ ...view, extra: 1 })).toBeNull();
     expect(readAskBarView({ ...view, offer: '' })).toBeNull();
@@ -206,6 +293,60 @@ describe('Ask bar settings', () => {
     renderSection({}, 'ar');
     expect(await screen.findByRole('checkbox', { name: ar.askBarEnabled })).toBeChecked();
     expect(document.querySelector('bdi[dir="ltr"]')).toHaveTextContent('Ctrl+Alt+Space');
+  });
+});
+
+describe('Ask bar pointing settings (P12-F1)', () => {
+  const renderSection = (opts: MockBridgeOptions = {}, locale: 'en' | 'ar' = 'en') => {
+    const b = bridgeWith(opts);
+    render(
+      <I18nProvider locale={locale}>
+        <AskBarSection bridge={b.bridge} />
+      </I18nProvider>,
+    );
+    return { ...b, user: userEvent.setup() };
+  };
+
+  it('is off by default and says what is never read', async () => {
+    renderSection();
+    expect(await screen.findByRole('checkbox', { name: en.askBarPointEnabled })).not.toBeChecked();
+    expect(screen.getByText(en.askBarPointHint)).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: en.askBarPointAppsLabel })).not.toBeInTheDocument();
+  });
+
+  it('turning it on asks for apps first', async () => {
+    const { user, invoke } = renderSection();
+    await user.click(await screen.findByRole('checkbox', { name: en.askBarPointEnabled }));
+    expect(invoke).toHaveBeenCalledWith('askBar.set', { enabled: true, accelerator: 'Control+Alt+Space', point: true });
+    expect(await screen.findByRole('textbox', { name: en.askBarPointAppsLabel })).toHaveValue('');
+    expect(screen.getByText(en.askBarPointNoApps)).toBeInTheDocument();
+  });
+
+  it('saves the apps as program files', async () => {
+    const { user, invoke } = renderSection({ askBarPointApps: [] });
+    const apps = await screen.findByRole('textbox', { name: en.askBarPointAppsLabel });
+    const save = screen.getByRole('button', { name: en.askBarPointAppsSave });
+    expect(save).toBeDisabled();
+    await user.type(apps, 'Excel.exe{Enter}C:\\Windows\\notepad.exe');
+    await user.click(save);
+    expect(invoke).toHaveBeenCalledWith('askBar.set', {
+      enabled: true,
+      accelerator: 'Control+Alt+Space',
+      pointApps: ['Excel.exe', 'C:\\Windows\\notepad.exe'],
+    });
+    await waitFor(() => expect(apps).toHaveValue('excel.exe\nnotepad.exe'));
+    expect(screen.getByText(en.askBarPointAppsHint)).toBeInTheDocument();
+    expect(await screen.findByRole('status')).toHaveTextContent(en.askBarSaved);
+  });
+
+  it('splits apps on lines and commas, Arabic ones too', () => {
+    expect(splitPointApps(' a.exe \n\nb.exe, c.exe،d.exe')).toEqual(['a.exe', 'b.exe', 'c.exe', 'd.exe']);
+  });
+
+  it('speaks Arabic', async () => {
+    renderSection({ askBarPointApps: ['notepad.exe'] }, 'ar');
+    expect(await screen.findByRole('checkbox', { name: ar.askBarPointEnabled })).toBeChecked();
+    expect(screen.getByRole('textbox', { name: ar.askBarPointAppsLabel })).toHaveAttribute('dir', 'ltr');
   });
 });
 

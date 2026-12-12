@@ -33,6 +33,7 @@ import {
   WORK_WEEKS,
   SECRET_LABEL_PATTERN,
   THREAD_PAGE_MAX,
+  type AskBarItem,
   type AskBarView,
   type AuditEntry,
   type AuditKind,
@@ -366,6 +367,10 @@ export interface MockBridgeOptions {
   askBarAccelerator?: string;
   /** When true, another app holds the saved chord, so the bar starts unregistered with an offer. */
   askBarTaken?: boolean;
+  /** P12-F1: what askBar.item answers, as if the bar read it on opening. Default none. */
+  askBarItem?: AskBarItem | null;
+  /** P12-F1: pointing on, with these apps. Default off with none. */
+  askBarPointApps?: string[];
   /** The connector catalogue (P11-F3). Default SAMPLE_CATALOGUE. */
   catalogue?: readonly CatalogueEntryView[];
   /** When set, catalogue.refresh answers this code. */
@@ -1143,6 +1148,21 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     registered: !options.askBarTaken,
     problem: null,
     offer: options.askBarTaken ? 'Control+Alt+M' : null,
+    point: options.askBarPointApps !== undefined,
+    pointApps: [...(options.askBarPointApps ?? [])],
+  };
+  let askBarItem: AskBarItem | null = options.askBarItem ?? null;
+  // Program files as main keeps them: the file name, lower case, sorted, once each.
+  const askBarApps = (v: unknown): string[] | null => {
+    if (!Array.isArray(v) || v.length > PC_APPS_MAX) return null;
+    const kept = new Set<string>();
+    for (const a of v) {
+      if (typeof a !== 'string') return null;
+      const exe = a.trim().replace(/^.*[\\/]/, '').toLowerCase();
+      if (!/^[a-z0-9][a-z0-9._ -]{0,95}\.exe$/.test(exe)) return null;
+      kept.add(exe);
+    }
+    return [...kept].sort();
   };
   // Chords "another app" holds in the mock: the start one when askBarTaken, and any typed with "Shift+Q".
   const askBarHeldElsewhere = (chord: string) => (options.askBarTaken === true && chord === askBarView.accelerator) || chord.endsWith('+Q');
@@ -1820,25 +1840,50 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         if (!hasKeys(payload, [])) return badSecret(channel);
         return { ok: true, data: { ...askBarView } };
       case 'askBar.set': {
-        if (!hasKeys(payload, ['enabled', 'accelerator'])) return badSecret(channel);
         const p = payload as Record<string, unknown>;
+        const extra = ['point', 'pointApps'].filter((k) => p !== null && typeof p === 'object' && Object.hasOwn(p, k));
+        if (!hasKeys(payload, ['enabled', 'accelerator', ...extra])) return badSecret(channel);
         if (typeof p.enabled !== 'boolean' || typeof p.accelerator !== 'string' || !/^.{1,60}$/.test(p.accelerator)) return badSecret(channel);
+        if (p.point !== undefined && typeof p.point !== 'boolean') return badSecret(channel);
+        const apps = p.pointApps === undefined ? askBarView.pointApps : askBarApps(p.pointApps);
+        if (apps === null) return badSecret(channel);
+        const point = typeof p.point === 'boolean' ? p.point : askBarView.point;
+        if (!point) askBarItem = null;
+        askBarView = { ...askBarView, point, pointApps: apps };
         if (p.enabled && p.accelerator !== askBarView.accelerator && askBarHeldElsewhere(p.accelerator)) {
           return { ok: true, data: { ...askBarView, problem: 'taken', offer: 'Control+Alt+M' } };
         }
         const taken = p.enabled && askBarHeldElsewhere(p.accelerator);
-        askBarView = { enabled: p.enabled, accelerator: p.accelerator, registered: p.enabled && !taken, problem: taken ? 'taken' : null, offer: taken ? 'Control+Alt+M' : null };
+        askBarView = {
+          ...askBarView,
+          enabled: p.enabled,
+          accelerator: p.accelerator,
+          registered: p.enabled && !taken,
+          problem: taken ? 'taken' : null,
+          offer: taken ? 'Control+Alt+M' : null,
+        };
         return { ok: true, data: { ...askBarView } };
       }
+      case 'askBar.item':
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        return { ok: true, data: { item: askBarItem === null ? null : { ...askBarItem } } };
       case 'askBar.close':
         if (!hasKeys(payload, [])) return badSecret(channel);
+        askBarItem = null;
         return { ok: true, data: { closed: true } };
       case 'askBar.submit': {
-        if (!hasKeys(payload, ['text'])) return badSecret(channel);
-        const text = (payload as Record<string, unknown>).text;
+        const p = payload as Record<string, unknown>;
+        const withKey = p !== null && typeof p === 'object' && Object.hasOwn(p, 'withItem');
+        if (!hasKeys(payload, withKey ? ['text', 'withItem'] : ['text'])) return badSecret(channel);
+        const text = p.text;
         if (typeof text !== 'string' || text.trim() === '' || text.length > ASK_BAR_TEXT_MAX) return badSecret(channel);
-        askBarDrafts.push(text.trim());
-        emitAskBarDraft({ text: text.trim() });
+        if (withKey && typeof p.withItem !== 'boolean') return badSecret(channel);
+        const item = p.withItem === false ? null : askBarItem;
+        // As main's askBarDraft: the text, then the item quoted under it.
+        const draft = item === null ? text.trim() : `${text.trim()}\n\n> ${item.exe}\n>\n> ${item.text}`;
+        askBarItem = null;
+        askBarDrafts.push(draft);
+        emitAskBarDraft({ text: draft });
         return { ok: true, data: { sent: true } };
       }
       case 'pc.get':

@@ -151,6 +151,7 @@ describe('mock bridge', () => {
       'pc.stop',
       'askBar.get',
       'askBar.set',
+      'askBar.item',
       'askBar.close',
       'askBar.submit',
     ]);

@@ -2,12 +2,17 @@ import path from 'node:path';
 import {
   ASK_BAR_ACCELERATOR_DEFAULT,
   ASK_BAR_DRAFT_CHANNEL,
+  ASK_BAR_DRAFT_MAX,
   ASK_BAR_OFFERS,
+  ASK_BAR_POINT_APPS_MAX,
   askBarDraftPayloadSchema,
   isAskBarAccelerator,
   normaliseAccelerator,
+  pcAppExe,
+  type AskBarItem,
   type AskBarState,
 } from '@majarra/shared';
+import { readPointed, type PcPointer } from '@majarra/core';
 import type { GlobalShortcutLike } from './kill-switch.js';
 import { SETTINGS_FILE_NAME, readSettingsFile, writeSettingsKey } from './locale.js';
 import type { Logger } from './log.js';
@@ -23,6 +28,10 @@ import type { PushTarget } from './run-events.js';
 export interface AskBarChoice {
   readonly enabled: boolean;
   readonly accelerator: string;
+  /** P12-F1: read what the person points at when the bar opens. Off until they turn it on. */
+  readonly point: boolean;
+  /** The program files the bar may read from, sorted, no duplicates. */
+  readonly pointApps: readonly string[];
 }
 
 export interface AskBarSettings {
@@ -32,7 +41,18 @@ export interface AskBarSettings {
 }
 
 const SETTINGS_KEY = 'askBar';
-const FRESH: AskBarChoice = Object.freeze({ enabled: true, accelerator: ASK_BAR_ACCELERATOR_DEFAULT });
+const FRESH: AskBarChoice = Object.freeze({ enabled: true, accelerator: ASK_BAR_ACCELERATOR_DEFAULT, point: false, pointApps: [] });
+
+/** Program files as the bar keeps them: each cut to its file name, lower case, sorted, no duplicates, capped. */
+export function keptPointApps(values: unknown): string[] {
+  if (!Array.isArray(values)) return [];
+  const kept = new Set<string>();
+  for (const v of values) {
+    const exe = pcAppExe(v);
+    if (exe !== null) kept.add(exe);
+  }
+  return [...kept].sort().slice(0, ASK_BAR_POINT_APPS_MAX);
+}
 
 /** The bar's choice in `dataDir/settings.json`; on, with the default chord, until changed. */
 export function openAskBarSettings(dataDir: string): AskBarSettings {
@@ -40,11 +60,13 @@ export function openAskBarSettings(dataDir: string): AskBarSettings {
   const saved = readSettingsFile(file)?.[SETTINGS_KEY] as Partial<AskBarChoice> | undefined;
   const chord = saved && isAskBarAccelerator(saved.accelerator) ? normaliseAccelerator(saved.accelerator) : null;
   let current: AskBarChoice =
-    saved && typeof saved.enabled === 'boolean' && chord !== null ? { enabled: saved.enabled, accelerator: chord } : { ...FRESH };
+    saved && typeof saved.enabled === 'boolean' && chord !== null
+      ? { enabled: saved.enabled, accelerator: chord, point: saved.point === true, pointApps: keptPointApps(saved.pointApps) }
+      : { ...FRESH };
   return {
     get: () => ({ ...current }),
     set(choice) {
-      current = { enabled: choice.enabled, accelerator: choice.accelerator };
+      current = { enabled: choice.enabled, accelerator: choice.accelerator, point: choice.point, pointApps: keptPointApps(choice.pointApps) };
       writeSettingsKey(dataDir, file, SETTINGS_KEY, current);
       return { ...current };
     },
@@ -69,7 +91,8 @@ export interface Rect {
 }
 
 export const ASK_BAR_WIDTH = 640;
-export const ASK_BAR_HEIGHT = 132;
+// Room for the chip (P12-F1), two lines of text and the hint.
+export const ASK_BAR_HEIGHT = 168;
 
 /** Where the bar sits on a screen's work area: centred, a quarter of the way down, inside the edges. */
 export function askBarBounds(workArea: Rect): Rect {
@@ -90,7 +113,28 @@ export interface AskBarOptions {
   readonly createWindow: () => AskBarWindowLike;
   /** Give the text to Majarra's own window as a new chat's draft and bring it forward. False if there is none. */
   readonly sendDraft: (text: string) => boolean;
+  /** P12-B2: reads what is under the pointer or focused. Null where there is no driver (not Windows, e2e). */
+  readonly pointer?: PcPointer | null;
+  /** Longest wait for that read before the bar opens without an item. */
+  readonly pointTimeoutMs?: number;
   readonly log: Logger;
+}
+
+export const ASK_BAR_POINT_TIMEOUT_MS = 700;
+
+/**
+ * The draft Majarra's window gets: the person's text, then the item quoted under it so they see
+ * exactly what goes with their question before they send it. The item is text read from another
+ * app, so it stays quoted; P12-B4 hands it to the bot as untrusted context.
+ */
+export function askBarDraft(text: string, item: AskBarItem | null): string {
+  if (!item) return text;
+  const head = [item.exe, item.title].filter((v) => v !== '').join(' · ');
+  const label = [item.kind, item.name].filter((v) => v !== '').join(': ');
+  const lines = [head, label, ...(item.text === '' ? [] : ['', ...item.text.split('\n')])].filter((v, i) => i > 1 || v !== '');
+  const quote = lines.map((line) => (line === '' ? '>' : `> ${line}`)).join('\n');
+  const draft = `${text}\n\n${quote}`;
+  return draft.length > ASK_BAR_DRAFT_MAX ? `${draft.slice(0, ASK_BAR_DRAFT_MAX - 1)}…` : draft;
 }
 
 export class AskBar {
@@ -99,6 +143,10 @@ export class AskBar {
   /** The chord held now, as registered; null when none is. */
   #held: string | null = null;
   #window: AskBarWindowLike | null = null;
+  /** What the bar read as it opened; cleared when it closes. */
+  #item: AskBarItem | null = null;
+  /** True while the bar is reading before it shows, so a second press does not read twice. */
+  #opening = false;
 
   constructor(options: AskBarOptions) {
     this.#options = options;
@@ -122,7 +170,15 @@ export class AskBar {
     const registered = this.#held !== null;
     const stuck = problem === 'taken' || (this.#choice.enabled && !registered);
     const offer = stuck ? this.#freeChord([this.#choice.accelerator, asked]) : null;
-    return { enabled: this.#choice.enabled, accelerator: this.#choice.accelerator, registered, problem, offer };
+    return {
+      enabled: this.#choice.enabled,
+      accelerator: this.#choice.accelerator,
+      registered,
+      problem,
+      offer,
+      point: this.#choice.point,
+      pointApps: [...this.#choice.pointApps],
+    };
   }
 
   /**
@@ -130,37 +186,72 @@ export class AskBar {
    * one stays, nothing is saved and the answer says "taken". Turning on with a chord held elsewhere
    * saves the choice and answers "taken" with registered false.
    */
-  set(next: { enabled: boolean; accelerator: string }): AskBarState {
+  set(next: { enabled: boolean; accelerator: string; point?: boolean; pointApps?: readonly string[] }): AskBarState {
     const chord = normaliseAccelerator(next.accelerator);
     if (chord === null || !isAskBarAccelerator(chord)) throw new TypeError('Not a usable chord');
+    const point = next.point ?? this.#choice.point;
+    const pointApps = next.pointApps === undefined ? this.#choice.pointApps : keptPointApps(next.pointApps);
+    const save = (enabled: boolean) => {
+      this.#choice = this.#options.settings.set({ enabled, accelerator: chord, point, pointApps });
+    };
+    if (!point) this.#item = null;
     if (!next.enabled) {
       this.#unregister();
       this.close();
-      this.#choice = this.#options.settings.set({ enabled: false, accelerator: chord });
+      save(false);
       return this.state();
     }
     if (this.#held === chord) {
-      this.#choice = this.#options.settings.set({ enabled: true, accelerator: chord });
+      save(true);
       return this.state();
     }
     const previous = this.#held;
     if (!this.#register(chord)) {
       if (previous !== null) return this.state('taken', chord);
-      this.#choice = this.#options.settings.set({ enabled: true, accelerator: chord });
+      save(true);
       return this.state('taken', chord);
     }
     if (previous !== null) this.#unregisterChord(previous);
-    this.#choice = this.#options.settings.set({ enabled: true, accelerator: chord });
+    save(true);
     return this.state();
+  }
+
+  /** What the bar read as it opened, for its chip; null when nothing was read. */
+  item(): AskBarItem | null {
+    return this.#item === null ? null : { ...this.#item };
   }
 
   /** The hotkey: open the bar, or hide it if it is already showing. */
   toggle(): void {
     if (this.#window && !this.#window.isDestroyed() && this.#window.isVisible()) this.close();
-    else this.open();
+    else void this.open();
   }
 
-  open(): void {
+  /**
+   * Read what the person points at (when they turned that on), then show the bar. The read comes
+   * first because showing the bar takes the focus away from the app they were in. Resolves once
+   * the bar is showing or failed to; never throws.
+   */
+  open(): Promise<void> {
+    if (this.#opening) return Promise.resolve();
+    if (!this.#wantsRead()) {
+      this.#item = null;
+      this.#show();
+      return Promise.resolve();
+    }
+    this.#opening = true;
+    return this.#readItem()
+      .catch(() => null)
+      .then((item) => {
+        this.#item = item;
+        this.#show();
+      })
+      .finally(() => {
+        this.#opening = false;
+      });
+  }
+
+  #show(): void {
     try {
       if (!this.#window || this.#window.isDestroyed()) this.#window = this.#options.createWindow();
       this.#window.present();
@@ -169,8 +260,13 @@ export class AskBar {
     }
   }
 
+  #wantsRead(): boolean {
+    return this.#choice.point && this.#choice.pointApps.length > 0 && Boolean(this.#options.pointer);
+  }
+
   /** Hide the bar (Esc, a click elsewhere, after sending, the kill switch). Never throws. */
   close(): void {
+    this.#item = null;
     const win = this.#window;
     if (!win || win.isDestroyed()) return;
     try {
@@ -181,11 +277,12 @@ export class AskBar {
   }
 
   /** Text typed in the bar goes to Majarra's window as a draft; nothing is sent to an engine here. */
-  submit(text: string): boolean {
+  submit(text: string, withItem = true): boolean {
     const trimmed = text.trim();
     if (trimmed.length === 0) return false;
-    const sent = this.#options.sendDraft(trimmed);
-    this.#options.log({ event: 'ask-bar-submit', sent, length: trimmed.length });
+    const item = withItem ? this.#item : null;
+    const sent = this.#options.sendDraft(askBarDraft(trimmed, item));
+    this.#options.log({ event: 'ask-bar-submit', sent, length: trimmed.length, item: item !== null });
     if (sent) this.close();
     return sent;
   }
@@ -201,6 +298,43 @@ export class AskBar {
       } catch {
         // Quitting anyway.
       }
+    }
+  }
+
+  /**
+   * The item under the pointer, or else the focused one, from an app the person allowed. Nothing is
+   * read while pointing is off or no app is allowed; a slow read gives up and the bar opens empty.
+   */
+  async #readItem(): Promise<AskBarItem | null> {
+    const pointer = this.#options.pointer;
+    const apps = this.#choice.pointApps;
+    if (!this.#wantsRead() || !pointer) return null;
+    const allowed = (exe: string) => apps.includes(exe);
+    const timeout = new AbortController();
+    const timer = setTimeout(() => timeout.abort(), this.#options.pointTimeoutMs ?? ASK_BAR_POINT_TIMEOUT_MS);
+    try {
+      const giveUp = new Promise<null>((resolve) => timeout.signal.addEventListener('abort', () => resolve(null), { once: true }));
+      for (const mode of ['pointer', 'focus'] as const) {
+        const result = await Promise.race([readPointed(pointer, mode, { allowed }, timeout.signal), giveUp]);
+        if (result === null) {
+          this.#options.log({ event: 'ask-bar-point', result: 'timeout' });
+          return null;
+        }
+        if (result.status === 'item') {
+          this.#options.log({ event: 'ask-bar-point', result: 'item', mode });
+          return result.item;
+        }
+        // A password field or a closed app under the pointer is final: the focused item is not
+        // read instead. Nothing there, or an app not allowed, falls back to what has the focus.
+        if (result.reason !== 'nothing' && result.reason !== 'not-allowed') {
+          this.#options.log({ event: 'ask-bar-point', result: result.reason });
+          return null;
+        }
+      }
+      this.#options.log({ event: 'ask-bar-point', result: 'nothing' });
+      return null;
+    } finally {
+      clearTimeout(timer);
     }
   }
 

@@ -1,7 +1,19 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
-import { ASK_BAR_TEXT_MAX, type MajarraBridge } from '../bridge';
+import { ASK_BAR_TEXT_MAX, type AskBarItem, type MajarraBridge } from '../bridge';
+import { fillTemplate } from '../galaxy/model';
 import { useT } from '../i18n';
-import { closeAskBar, submitAskBar } from './api';
+import { closeAskBar, getAskBarItem, submitAskBar } from './api';
+
+/** The app's name on the chip: its program file without ".exe". */
+export function chipApp(item: AskBarItem): string {
+  return item.exe.replace(/\.exe$/i, '');
+}
+
+/** One line for the chip: the selected or shown text, else the control's name, else the window's title. */
+export function chipText(item: AskBarItem): string {
+  const first = item.text.split('\n').find((line) => line.trim() !== '');
+  return (first ?? (item.name || item.title)).trim();
+}
 
 /**
  * The ask bar (P12-B1): what shows in the small window the global hotkey opens over any app.
@@ -14,26 +26,39 @@ export function AskBar({ bridge }: { bridge: MajarraBridge | null }) {
   const [text, setText] = useState('');
   const [failed, setFailed] = useState(false);
   const [sending, setSending] = useState(false);
+  // P12-F1: what the bar read as it opened, shown as a chip the person can take off.
+  const [item, setItem] = useState<AskBarItem | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
+    let alive = true;
     const onFocus = () => {
       box.current?.focus();
       box.current?.select();
+      if (!bridge) return;
+      void getAskBarItem(bridge).then((read) => {
+        if (alive) setItem(read);
+      });
     };
     onFocus();
     window.addEventListener('focus', onFocus);
-    return () => window.removeEventListener('focus', onFocus);
-  }, []);
+    return () => {
+      alive = false;
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [bridge]);
 
   const send = async () => {
     const value = text.trim();
     if (!bridge || value === '' || sending) return;
     setSending(true);
-    const sent = await submitAskBar(bridge, value);
+    const sent = await submitAskBar(bridge, value, item !== null);
     setSending(false);
     setFailed(!sent);
-    if (sent) setText('');
+    if (sent) {
+      setText('');
+      setItem(null);
+    }
   };
 
   const onSubmit = (event: FormEvent) => {
@@ -54,6 +79,25 @@ export function AskBar({ bridge }: { bridge: MajarraBridge | null }) {
 
   return (
     <form className="ask-bar" onSubmit={onSubmit} aria-label={t('askBarLabel')}>
+      {item !== null && (
+        <div className="ask-bar-chip" role="group" aria-label={t('askBarChipLabel')}>
+          <bdi className="ask-bar-chip-app">{chipApp(item)}</bdi>
+          <span className="ask-bar-chip-text" dir="auto" title={chipText(item)}>
+            {chipText(item)}
+          </span>
+          <button
+            type="button"
+            className="ask-bar-chip-remove"
+            aria-label={fillTemplate(t('askBarChipRemove'), { app: chipApp(item) })}
+            onClick={() => {
+              setItem(null);
+              box.current?.focus();
+            }}
+          >
+            <span aria-hidden="true">×</span>
+          </button>
+        </div>
+      )}
       <textarea
         ref={box}
         className="ask-bar-input"
