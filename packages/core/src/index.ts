@@ -392,6 +392,7 @@ export {
   SecretStore,
   SecretStoreError,
   type SecretCipher,
+  type DecryptedSecret,
   type SecretStoreErrorCode,
   type SecretStoreOptions,
 } from './secrets/secret-store.js';

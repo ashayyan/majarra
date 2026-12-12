@@ -36,7 +36,7 @@ export function readSlackSaved(raw: unknown): SlackSaved | null {
 
 export interface SlackVault {
   get(label: string): string | null;
-  put(label: string, value: string): void;
+  put(label: string, value: string): Promise<void>;
   has(label: string): boolean;
   delete(label: string): boolean;
 }
@@ -143,7 +143,7 @@ export function createSlack(options: SlackOptions): Slack {
       const pattern = kind === 'app' ? SLACK_APP_TOKEN_PATTERN : SLACK_BOT_TOKEN_PATTERN;
       // The text is never kept, logged or returned unless it is the token asked for.
       if (!pattern.test(text)) throw new SlackRuleError('SLACK_TOKEN_SHAPE');
-      vault.put(kind === 'app' ? SLACK_APP_TOKEN_LABEL : SLACK_BOT_TOKEN_LABEL, text);
+      await vault.put(kind === 'app' ? SLACK_APP_TOKEN_LABEL : SLACK_BOT_TOKEN_LABEL, text);
       try {
         options.clearClipboard();
       } catch {

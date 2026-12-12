@@ -2,15 +2,23 @@ import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { MAX_SECRET_VALUE_BYTES, isSecretLabel, utf8Length } from '@majarra/shared';
 
+/** What decrypting gives back: the value, and whether the OS asks for it to be encrypted again. */
+export interface DecryptedSecret {
+  readonly value: string;
+  /** The OS key was rotated, or a stronger one is there: write the value again with a fresh blob. */
+  readonly shouldReEncrypt: boolean;
+}
+
 /**
  * OS-backed encryption, injected so core stays free of Electron. Main supplies one over
- * Electron safeStorage (DPAPI on Windows); tests use a fake. `isAvailable()` false means no
- * real encryption exists right now, and the store then refuses to write or read values.
+ * Electron's async safeStorage (DPAPI on Windows, Keychain on macOS); tests use a fake.
+ * `isAvailable()` false means no real encryption exists right now, and the store then refuses
+ * to write or read values.
  */
 export interface SecretCipher {
-  isAvailable(): boolean;
-  encrypt(plain: string): Buffer;
-  decrypt(blob: Buffer): string;
+  isAvailable(): Promise<boolean>;
+  encrypt(plain: string): Promise<Buffer>;
+  decrypt(blob: Buffer): Promise<DecryptedSecret>;
 }
 
 export type SecretStoreErrorCode =
@@ -46,13 +54,23 @@ export interface SecretStoreOptions {
  * Secret store (P0-B5): API keys and, later, site logins by label. The vault row holds
  * ciphertext only. `get` is for main and core (engines); no IPC channel exposes it.
  * Subscription tokens never come here: they stay inside the provider CLIs (AC5).
+ *
+ * The OS cipher is asynchronous, so `open()` decrypts every value once at start and keeps them
+ * in memory (they were already kept there for redaction). Reads then stay synchronous; `put`
+ * waits for the cipher. Until `open()` finds OS encryption, the store refuses to read or write.
  */
 export class SecretStore {
   readonly #db: DatabaseSync;
   readonly #cipher: SecretCipher;
   readonly #now: () => Date;
-  /** label → value, loaded on the first knownValues() call and kept in step with put/delete. */
-  #known: Map<string, string> | null = null;
+  /** label → value, read by open() and kept in step with put and delete. Null until encryption is found. */
+  #values: Map<string, string> | null = null;
+  /** Labels whose blob did not decrypt at open(). */
+  #unreadable = new Set<string>();
+  #opening: Promise<boolean> | null = null;
+  /** The newest write or delete per label, so the last call wins even when encryption finishes out of order. */
+  readonly #latest = new Map<string, number>();
+  #tick = 0;
 
   constructor(options: SecretStoreOptions) {
     this.#db = options.db;
@@ -60,31 +78,100 @@ export class SecretStore {
     this.#now = options.now ?? (() => new Date());
   }
 
+  /** True once open() found OS encryption. */
   isAvailable(): boolean {
+    return this.#values !== null;
+  }
+
+  /**
+   * Checks for OS encryption and decrypts every stored value once. A value the OS asks to have
+   * encrypted again is written back with a fresh blob. Safe to call again: false (no encryption)
+   * tries again, true does nothing.
+   */
+  open(): Promise<boolean> {
+    if (this.#values !== null) return Promise.resolve(true);
+    this.#opening ??= this.#load().finally(() => {
+      this.#opening = null;
+    });
+    return this.#opening;
+  }
+
+  async #load(): Promise<boolean> {
+    let available: boolean;
     try {
-      return this.#cipher.isAvailable();
+      available = (await this.#cipher.isAvailable()) === true;
     } catch {
-      return false;
+      available = false;
     }
+    if (!available) return false;
+    const rows = this.#db
+      .prepare('SELECT i.label AS label, v.ciphertext AS ciphertext FROM vault v JOIN vault_index i ON i.id = v.id')
+      .all() as { label: string; ciphertext: Uint8Array }[];
+    const values = new Map<string, string>();
+    const unreadable = new Set<string>();
+    const stale: { label: string; value: string; ticket: number | undefined }[] = [];
+    for (const row of rows) {
+      const ticket = this.#latest.get(row.label);
+      try {
+        const out = await this.#cipher.decrypt(Buffer.from(row.ciphertext));
+        if (typeof out.value !== 'string') throw new Error('bad value');
+        values.set(row.label, out.value);
+        if (out.shouldReEncrypt === true) stale.push({ label: row.label, value: out.value, ticket });
+      } catch {
+        unreadable.add(row.label);
+      }
+    }
+    this.#values = values;
+    this.#unreadable = unreadable;
+    for (const { label, value, ticket } of stale) {
+      let blob: Buffer;
+      try {
+        blob = await this.#encrypt(value);
+      } catch {
+        continue; // The old blob still reads; try again next start.
+      }
+      // A put or delete since we read it wins.
+      if (this.#latest.get(label) !== ticket || this.#values.get(label) !== value) continue;
+      try {
+        this.#write(label, blob);
+      } catch {
+        // Kept as it was.
+      }
+    }
+    return true;
   }
 
   /** Save or replace the value under `label`. Refuses when OS encryption is unavailable. */
-  put(label: string, value: string): void {
+  async put(label: string, value: string): Promise<void> {
     checkLabel(label);
     if (typeof value !== 'string' || value.length === 0 || value.length > MAX_SECRET_VALUE_BYTES) {
       throw new SecretStoreError('INVALID_VALUE');
     }
     if (utf8Length(value) > MAX_SECRET_VALUE_BYTES) throw new SecretStoreError('INVALID_VALUE');
-    if (!this.isAvailable()) throw new SecretStoreError('SECRET_STORE_UNAVAILABLE');
+    if (this.#values === null) throw new SecretStoreError('SECRET_STORE_UNAVAILABLE');
 
+    const ticket = ++this.#tick;
+    this.#latest.set(label, ticket);
+    const blob = await this.#encrypt(value);
+    // A later put or delete of this label already ran: it wins.
+    if (this.#latest.get(label) !== ticket) return;
+    this.#write(label, blob);
+    this.#values?.set(label, value);
+    this.#unreadable.delete(label);
+  }
+
+  async #encrypt(value: string): Promise<Buffer> {
     let blob: Buffer;
     try {
-      blob = this.#cipher.encrypt(value);
+      blob = await this.#cipher.encrypt(value);
     } catch {
       throw new SecretStoreError('ENCRYPT_FAILED');
     }
     if (!(blob instanceof Uint8Array) || blob.byteLength === 0) throw new SecretStoreError('ENCRYPT_FAILED');
+    return blob;
+  }
 
+  #write(label: string, blob: Buffer): void {
     const at = this.#now().toISOString();
     this.#db.exec('BEGIN IMMEDIATE;');
     try {
@@ -108,22 +195,16 @@ export class SecretStore {
       this.#db.exec('ROLLBACK;');
       throw error;
     }
-    this.#known?.set(label, value);
   }
 
   /** The decrypted value, or null when no secret has this label. Main and core only. */
   get(label: string): string | null {
     checkLabel(label);
-    const row = this.#db
-      .prepare('SELECT v.ciphertext AS ciphertext FROM vault v JOIN vault_index i ON i.id = v.id WHERE i.label = ?')
-      .get(label) as { ciphertext: Uint8Array } | undefined;
-    if (!row) return null;
-    if (!this.isAvailable()) throw new SecretStoreError('SECRET_STORE_UNAVAILABLE');
-    try {
-      return this.#cipher.decrypt(Buffer.from(row.ciphertext));
-    } catch {
-      throw new SecretStoreError('DECRYPT_FAILED');
-    }
+    if (!this.has(label)) return null;
+    if (this.#values === null) throw new SecretStoreError('SECRET_STORE_UNAVAILABLE');
+    const value = this.#values.get(label);
+    if (value === undefined) throw new SecretStoreError('DECRYPT_FAILED');
+    return value;
   }
 
   has(label: string): boolean {
@@ -139,33 +220,20 @@ export class SecretStore {
   delete(label: string): boolean {
     checkLabel(label);
     const deleted = Number(this.#db.prepare('DELETE FROM vault_index WHERE label = ?').run(label).changes) > 0;
-    this.#known?.delete(label);
+    this.#latest.set(label, ++this.#tick);
+    this.#values?.delete(label);
+    this.#unreadable.delete(label);
     return deleted;
   }
 
   /**
    * Every stored value, for redaction only (P4-B3: tool inputs, logs and the audit log mask them).
-   * Main and core only, never a channel. Decrypted once, then kept in step with put and delete.
-   * Never throws: with encryption unavailable it is empty (and retried on the next call), and a
-   * value that fails to decrypt is left out.
+   * Main and core only, never a channel. Read by open(), then kept in step with put and delete.
+   * Never throws: before open() finds encryption it is empty, and a value that failed to decrypt
+   * is left out.
    */
   knownValues(): string[] {
-    if (this.#known === null) {
-      if (!this.isAvailable()) return [];
-      const rows = this.#db
-        .prepare('SELECT i.label AS label, v.ciphertext AS ciphertext FROM vault v JOIN vault_index i ON i.id = v.id')
-        .all() as { label: string; ciphertext: Uint8Array }[];
-      const known = new Map<string, string>();
-      for (const row of rows) {
-        try {
-          known.set(row.label, this.#cipher.decrypt(Buffer.from(row.ciphertext)));
-        } catch {
-          // Unreadable blob: nothing to mask with.
-        }
-      }
-      this.#known = known;
-    }
-    return [...this.#known.values()];
+    return this.#values === null ? [] : [...this.#values.values()];
   }
 
   /** Labels that have a stored value, sorted. Never values. */

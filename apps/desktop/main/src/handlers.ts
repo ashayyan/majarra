@@ -339,6 +339,14 @@ function secretCall<T>(fn: () => T): T {
   }
 }
 
+async function secretCallAsync<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (error) {
+    throw redactSecretError(error);
+  }
+}
+
 /** The original error is dropped on purpose, cause included: its text is not trusted. */
 function redactSecretError(error: unknown): Error {
   if (error instanceof SecretStoreError && error.code === 'SECRET_STORE_UNAVAILABLE') {
@@ -362,7 +370,7 @@ function secretHandlers(
   }
   return {
     'secret.put': async ({ label, value }) => {
-      secretCall(() => secrets.put(label, value));
+      await secretCallAsync(() => secrets.put(label, value));
       // The label only: the value never reaches the audit log.
       audit?.record({ kind: 'secret_put', summary: label });
       return { ok: true };
