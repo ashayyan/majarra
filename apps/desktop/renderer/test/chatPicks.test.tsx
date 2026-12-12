@@ -66,6 +66,32 @@ describe("a new chat's mode and model", () => {
     expect(thread?.model).toBeUndefined();
   });
 
+  it('says what a run on the picked model really cost lately, and reads it only for a plain chat (P3-F1)', async () => {
+    const engines = () => [
+      { engine: 'claude', model: 'claude-sonnet-4-5', runs: 3, costedRuns: 3, costUsd: 0.3, costEstimated: false },
+      { engine: 'claude', model: 'claude-opus-4-5', runs: 1, costedRuns: 1, costUsd: 0.9, costEstimated: false },
+    ];
+    const bridge = createMockBridge({ reply: 'manual', usage: { runs: {}, daily: () => [], engines } });
+    render(<ChatView bridge={bridge} threadId={null} />);
+    const model = screen.getByRole('combobox', { name: ar.chatModelLabel });
+    await waitFor(() => expect(model).toHaveAccessibleDescription('نحو $0.30 لكل تشغيل، وهو متوسط 4 تشغيلات في آخر 30 يومًا.'));
+    const user = userEvent.setup();
+    await user.selectOptions(model, 'sonnet');
+    expect(model).toHaveAccessibleDescription('نحو $0.10 لكل تشغيل، وهو متوسط 3 تشغيلات في آخر 30 يومًا.');
+    await user.selectOptions(model, 'haiku');
+    expect(model).toHaveAccessibleDescription(ar.runCostNone);
+  });
+
+  it("a bot's chat reads no cost: its model is the bot's", async () => {
+    const bot = SAMPLE_BOTS[0] as (typeof SAMPLE_BOTS)[number];
+    const mock = createMockBridge({ reply: 'manual', bots: SAMPLE_BOTS });
+    const invoke = vi.fn((channel: Parameters<MajarraBridge['invoke']>[0], payload: unknown) => mock.invoke(channel, payload as never));
+    const bridge: MajarraBridge = { ...mock, invoke: invoke as MajarraBridge['invoke'] };
+    render(<ChatView bridge={bridge} threadId={null} bot={{ id: bot.id, name: bot.name }} />);
+    await screen.findByRole('combobox', { name: ar.chatModeLabel });
+    expect(invoke.mock.calls.some(([channel]) => channel === 'usage.engines')).toBe(false);
+  });
+
   it('an open chat shows no picker', async () => {
     const open = SAMPLE_THREADS[0] as (typeof SAMPLE_THREADS)[number];
     const bridge = createMockBridge({

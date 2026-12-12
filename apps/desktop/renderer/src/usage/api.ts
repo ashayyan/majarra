@@ -105,6 +105,22 @@ export interface UsageWeekView {
   capUsd: number | null;
 }
 
+/**
+ * P3-F1: one engine and model's runs over a period (usage.engines). costUsd sums only the runs
+ * that reported a cost, which costedRuns counts. model is '' when the engine named none.
+ */
+export interface UsageEngineView {
+  engine: string;
+  model: string;
+  runs: number;
+  costedRuns: number;
+  costUsd: number;
+  costEstimated: boolean;
+}
+
+/** Days the model picker's per-run cost looks back over. */
+export const USAGE_ENGINE_DAYS = 30;
+
 /** Days the per-bot table covers: the same two weeks as the bars. */
 export const USAGE_BOT_DAYS = 14;
 
@@ -244,6 +260,15 @@ export function readUsageWeek(raw: unknown): UsageWeekView | null {
   return { from, to, costUsd, tokens, runs, costEstimated, uncostedRuns, previousCostUsd, previousTokens, capUsd };
 }
 
+/** Check one entry of usage.engines (P3-F1). Anything off-shape is null. */
+export function readUsageEngine(raw: unknown): UsageEngineView | null {
+  if (!isRecord(raw)) return null;
+  const { engine, model, runs, costedRuns, costUsd, costEstimated } = raw;
+  if (!isText(engine, 64) || engine === '' || !isText(model, 128)) return null;
+  if (!isCount(runs) || !isCount(costedRuns) || costedRuns > runs || !isUsd(costUsd) || typeof costEstimated !== 'boolean') return null;
+  return { engine, model, runs, costedRuns, costUsd, costEstimated };
+}
+
 /** The data of an { ok: true, data } answer, or undefined for an error, a throw or a bad envelope. */
 async function ask(call: () => Promise<unknown>): Promise<unknown> {
   try {
@@ -316,4 +341,10 @@ export async function fetchBotUsage(
   if (!bots || !week) return null;
   const names = new Map<string, string>(botList.ok ? botList.bots.map((b) => [b.id, b.name]) : []);
   return { bots: bots.map((b) => ({ ...b, botName: b.botId === null ? null : (names.get(b.botId) ?? null) })), week };
+}
+
+/** P3-F1: runs and cost per engine and model over the last `days` days; null when main has no usable answer. */
+export async function fetchEngineUsage(bridge: MajarraBridge, days: number = USAGE_ENGINE_DAYS): Promise<UsageEngineView[] | null> {
+  const data = await ask(() => bridge.invoke('usage.engines', { days }));
+  return readList(data, 'engines', readUsageEngine);
 }

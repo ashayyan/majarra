@@ -289,7 +289,7 @@ What is left, biggest first:
 1. **A real release.** Auto-update, licence notices, the release gate and a clean-machine install test (P5-B3,
    P5-B5, P5-Q1, P5-R1). Without these, people cannot install and stay current.
 2. **More engines.** Gemini, Anthropic API, OpenAI-compatible and Ollama are in the app, and each bot can have up to
-   two backup engines (Dec 12), and a bot on a model API can name a light model for short messages and a nearly spent budget (Dec 12, never Claude Code, Codex or Copilot); per-run cost in the picker is left (P3-B6, P3-F1).
+   two backup engines (Dec 12), and a bot on a model API can name a light model for short messages and a nearly spent budget (Dec 12, never Claude Code, Codex or Copilot); the bot editor and a new chat's model pick show what a run there really cost over the last 30 days (Dec 12, P3-F1); OpenCode as a fallback runtime is left (P3-B6).
 3. **The learning loop.** Pinned profile memory, background review that proposes memory and skills, "Learned" cards
    (P8). Hermes is ahead of us here.
 4. **Token savings.** The benchmark baseline, then cache-stable prompts and output trimming (P9). Needed before we

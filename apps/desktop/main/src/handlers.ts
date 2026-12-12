@@ -79,11 +79,13 @@ import {
   memoryFactSchema,
   pendingApprovalSchema,
   usageBotSchema,
+  usageEngineSchema,
   usageDaySchema,
   usageRunSchema,
   usageTodaySchema,
   usageWeekSchema,
   type UsageBot,
+  type UsageEngine,
   jobViewSchema,
   JOB_DETAIL_MAX,
   type JobView,
@@ -246,7 +248,7 @@ export interface HandlerContext {
   /** The secret store (P0-B5). Without it, secret.* answer NOT_IMPLEMENTED. */
   secrets?: SecretsForIpc;
   /** The usage ledger (P1-B5). Without it, usage.* answer NOT_IMPLEMENTED. */
-  usage?: Pick<UsageLedger, 'today' | 'runs' | 'daily' | 'bots' | 'week'>;
+  usage?: Pick<UsageLedger, 'today' | 'runs' | 'daily' | 'bots' | 'week' | 'engines'>;
   /** The memory store (P2-B3). Without it, memory.* answer NOT_IMPLEMENTED. */
   memory?: Pick<MemoryStore, 'list' | 'add' | 'supersede' | 'forget'>;
   /**
@@ -405,7 +407,7 @@ function secretHandlers(
 function usageHandlers(
   usage: HandlerContext['usage'],
   notYet: (channel: string) => () => Promise<never>,
-): Pick<IpcHandlers, 'usage.today' | 'usage.runs' | 'usage.daily' | 'usage.bots' | 'usage.week'> {
+): Pick<IpcHandlers, 'usage.today' | 'usage.runs' | 'usage.daily' | 'usage.bots' | 'usage.week' | 'usage.engines'> {
   if (!usage) {
     return {
       'usage.today': notYet('usage.today'),
@@ -413,6 +415,7 @@ function usageHandlers(
       'usage.daily': notYet('usage.daily'),
       'usage.bots': notYet('usage.bots'),
       'usage.week': notYet('usage.week'),
+      'usage.engines': notYet('usage.engines'),
     };
   }
   return {
@@ -438,7 +441,21 @@ function usageHandlers(
         capUsd: w.capUsd,
       });
     },
+    // P3-F1: per engine and model, for the model picker's per-run cost.
+    'usage.engines': async ({ days }) => ({ engines: usage.engines(days).flatMap((e) => safeUsageEngine(e)) }),
   };
+}
+
+function safeUsageEngine(e: UsageEngine): UsageEngine[] {
+  const parsed = usageEngineSchema.safeParse({
+    engine: e.engine,
+    model: e.model,
+    runs: e.runs,
+    costedRuns: e.costedRuns,
+    costUsd: e.costUsd,
+    costEstimated: e.costEstimated,
+  });
+  return parsed.success ? [parsed.data] : [];
 }
 
 function safeUsageBot(b: UsageBot): UsageBot[] {

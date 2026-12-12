@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { parseIpcRequest, usageBotSchema, usageResponseSchemas, usageWeekSchema, USAGE_BOTS_MAX } from '../src/index.js';
+import {
+  parseIpcRequest,
+  usageBotSchema,
+  usageEngineSchema,
+  usageResponseSchemas,
+  usageWeekSchema,
+  USAGE_BOTS_MAX,
+  USAGE_ENGINES_MAX,
+} from '../src/index.js';
 
 const BOT = {
   botId: 'bot-1',
@@ -54,5 +62,27 @@ describe('per-bot usage and the weekly meter (P12-O4)', () => {
     expect(usageWeekSchema.safeParse({ ...WEEK, capUsd: null }).success).toBe(true);
     expect(usageWeekSchema.safeParse({ ...WEEK, from: '12/06/2026' }).success).toBe(false);
     expect(usageWeekSchema.safeParse({ ...WEEK, extra: 1 }).success).toBe(false);
+  });
+});
+
+const ENGINE = { engine: 'openai', model: 'gpt-5-mini', runs: 4, costedRuns: 3, costUsd: 0.09, costEstimated: true };
+
+describe('runs and cost per engine and model (P3-F1)', () => {
+  it('takes a day count of 1 to 90 and nothing more', () => {
+    expect(parseIpcRequest('usage.engines', { days: 30 }).ok).toBe(true);
+    expect(parseIpcRequest('usage.engines', { days: 0 }).ok).toBe(false);
+    expect(parseIpcRequest('usage.engines', { days: 91 }).ok).toBe(false);
+    expect(parseIpcRequest('usage.engines', { days: 30, engine: 'openai' }).ok).toBe(false);
+  });
+
+  it('carries counts, a cost over the costed runs only, and no other field', () => {
+    expect(usageEngineSchema.safeParse(ENGINE).success).toBe(true);
+    expect(usageEngineSchema.safeParse({ ...ENGINE, model: '' }).success).toBe(true);
+    expect(usageEngineSchema.safeParse({ ...ENGINE, engine: '' }).success).toBe(false);
+    expect(usageEngineSchema.safeParse({ ...ENGINE, costedRuns: 1.5 }).success).toBe(false);
+    expect(usageEngineSchema.safeParse({ ...ENGINE, costUsd: -0.01 }).success).toBe(false);
+    expect(usageEngineSchema.safeParse({ ...ENGINE, botId: 'bot-1' }).success).toBe(false);
+    const many = Array.from({ length: USAGE_ENGINES_MAX + 1 }, () => ENGINE);
+    expect(usageResponseSchemas['usage.engines'].safeParse({ engines: many }).success).toBe(false);
   });
 });
