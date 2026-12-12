@@ -15,7 +15,7 @@ import {
 import { onThreadUpdated, readRoom, type MajarraBridge } from '../bridge';
 import { useT, type MessageKey } from '../i18n';
 import { Message } from '../messages/Message';
-import { ApprovalCard } from '../approval/ApprovalCard';
+import { OfferedApprovalCard } from '../approval/OfferedApprovalCard';
 import { riskClassFor } from '../approval/riskClass';
 import {
   createThread,
@@ -506,16 +506,17 @@ export function ChatView({
   };
 
   const decide = useCallback(
-    async (approvalId: string, decision: ApprovalDecision) => {
-      if (!bridge) return;
+    async (approvalId: string, decision: ApprovalDecision, always = false): Promise<boolean | undefined> => {
+      if (!bridge) return undefined;
       dispatch({ type: 'deciding', approvalId });
-      const r = await decideApproval(bridge, { approvalId, decision });
+      const r = await decideApproval(bridge, always ? { approvalId, decision, always: true } : { approvalId, decision });
       if (r.ok) {
         dispatch({ type: 'decided', approvalId, outcome: r.outcome });
         boxRef.current?.focus();
-      } else {
-        dispatch({ type: 'decideFailed', approvalId, code: r.code });
+        return r.saved;
       }
+      dispatch({ type: 'decideFailed', approvalId, code: r.code });
+      return undefined;
     },
     [bridge],
   );
@@ -582,10 +583,13 @@ export function ChatView({
   const approvalRow = (a: ApprovalEntry) => {
     const decision = a.status === 'approved' || a.status === 'denied' || a.status === 'expired' ? a.status : null;
     return (
-      <ApprovalCard
+      <OfferedApprovalCard
         // A failed decision remounts the card: buttons live again. Focus goes back to Deny only
         // if the person has not moved on (#35 MINOR); a card shown again never takes it.
         key={a.failures}
+        bridge={bridge}
+        approvalId={a.approvalId}
+        onAlwaysAllow={() => decide(a.approvalId, 'approve', true)}
         focus={a.failures === 0 && !a.restored ? 'take' : 'ifIdle'}
         tool={a.tool}
         command={a.summary}

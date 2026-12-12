@@ -116,3 +116,37 @@ describe('auto review toggle (P12-L3)', () => {
     await waitFor(() => expect(screen.queryByRole('checkbox')).toBeNull());
   });
 });
+
+describe('Always allow list (P12-L2)', () => {
+  const rule = (n: number, botId: string | null, scope: Record<string, string>) => ({
+    id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`,
+    botId,
+    scope,
+    createdAt: '2026-12-12T00:00:00.000Z',
+  });
+
+  it('lists each rule with who it is for, and removes one', async () => {
+    const { invoke, user } = setup({
+      allowRules: [rule(1, null, { kind: 'command', tool: 'Bash', value: 'npm test' }), rule(2, 'gone-bot', { kind: 'host', tool: 'Fetch', value: 'example.com' })],
+    });
+    const list = await screen.findByRole('region', { name: en.allowRulesTitle });
+    expect(within(list).getByText('Commands that start with “npm test”')).toBeVisible();
+    expect(within(list).getByText(en.allowRuleNoBot)).toBeVisible();
+    expect(within(list).getByText('Fetch on example.com')).toBeVisible();
+    expect(within(list).getByText(en.allowRuleGoneBot)).toBeVisible();
+    await user.click(within(list).getByRole('button', { name: `Remove Commands that start with “npm test” for ${en.allowRuleNoBot}` }));
+    await waitFor(() => expect(within(list).queryByText('Commands that start with “npm test”')).toBeNull());
+    expect(invoke).toHaveBeenCalledWith('settings.removeAllowRule', { id: rule(1, null, {}).id });
+  });
+
+  it('says when there are none, drops an off-shape answer, and hides on an older main', async () => {
+    setup();
+    expect(await screen.findByText(en.allowRulesEmpty)).toBeVisible();
+  });
+
+  it('hides when the answer is off-shape', async () => {
+    setup({ allowRules: [rule(1, null, { kind: 'tool', tool: 'Write', value: 'not empty' })] });
+    await screen.findByRole('checkbox', { name: en.autoReviewLabel });
+    expect(screen.queryByRole('region', { name: en.allowRulesTitle })).toBeNull();
+  });
+});

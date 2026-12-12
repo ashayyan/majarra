@@ -392,6 +392,10 @@ export interface MockBridgeOptions {
   yesRulesAvailable?: boolean;
   /** P12-L3: whether the auto review starts on. Default off. */
   autoReview?: boolean;
+  /** P12-L2: the scope approval.alwaysOffer answers for any approval (no checks). Default null. */
+  alwaysOffer?: unknown;
+  /** P12-L2: the saved Always allow rules settings.listAllowRules starts with (no checks). */
+  allowRules?: unknown[];
   /** When true, another app holds the saved chord, so the bar starts unregistered with an offer. */
   askBarTaken?: boolean;
   /** P12-F1: what askBar.item answers, as if the bar read it on opening. Default none. */
@@ -562,6 +566,8 @@ export const SAMPLE_USAGE_TODAY: MockUsageToday = Object.freeze({
 export interface MockDecision {
   approvalId: string;
   decision: 'approve' | 'deny';
+  /** P12-L2: present when the person chose Always allow. */
+  always?: true;
 }
 
 export interface MockBridge extends MajarraBridge {
@@ -761,6 +767,8 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   let locale: Locale = options.locale ?? 'ar';
   let onboarding: OnboardingState = { ...(options.onboarding ?? { done: true, step: 'meet' }) };
   let autoReview = options.autoReview === true;
+  let allowRules: unknown[] = [...(options.allowRules ?? [])];
+  let allowRuleIds = 0;
   let yesRules: YesRulesView = {
     send: 'bot_level',
     publish: 'bot_level',
@@ -1368,14 +1376,44 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
           // Same code main gives for an approval it no longer holds (handlers.ts NotFoundError).
           return { ok: false, error: { code: 'NOT_FOUND', message: 'Not found' } };
         }
-        decisions.push({ approvalId: d.approvalId, decision: d.decision });
+        const always = d.always === true && d.decision === 'approve';
+        decisions.push(always ? { approvalId: d.approvalId, decision: d.decision, always: true } : { approvalId: d.approvalId, decision: d.decision });
+        let saved = false;
+        if (always && options.alwaysOffer && allowRules.length < 20) {
+          allowRuleIds += 1;
+          allowRules = [
+            ...allowRules,
+            {
+              id: `00000000-0000-4000-8000-${String(allowRuleIds).padStart(12, '0')}`,
+              botId: null,
+              scope: options.alwaysOffer,
+              createdAt: '2026-12-12T00:00:00.000Z',
+            },
+          ];
+          saved = true;
+        }
         if (found) {
           const [runId, run] = found;
           waiting.delete(runId);
           const rest = d.decision === 'approve' ? APPROVAL_SCRIPT.approved : APPROVAL_SCRIPT.denied;
           schedule(run.threadId, runId, rest, run.nextSeq, run.text);
         }
-        return { ok: true, data: { approvalId: d.approvalId, decision: outcome } };
+        return { ok: true, data: always ? { approvalId: d.approvalId, decision: outcome, saved } : { approvalId: d.approvalId, decision: outcome } };
+      }
+      case 'approval.alwaysOffer': {
+        const p = payload as Record<string, unknown>;
+        if (!hasKeys(payload, ['approvalId']) || typeof p.approvalId !== 'string') return badSecret(channel);
+        return { ok: true, data: { scope: options.alwaysOffer ?? null } };
+      }
+      case 'settings.listAllowRules':
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        return { ok: true, data: { rules: [...allowRules] } };
+      case 'settings.removeAllowRule': {
+        const p = payload as Record<string, unknown>;
+        if (!hasKeys(payload, ['id']) || typeof p.id !== 'string') return badSecret(channel);
+        const before = allowRules.length;
+        allowRules = allowRules.filter((rule) => !(typeof rule === 'object' && rule !== null && (rule as { id?: unknown }).id === p.id));
+        return { ok: true, data: { removed: allowRules.length !== before } };
       }
       case 'settings.getLocale':
         return { ok: true, data: { locale } };
@@ -2389,7 +2427,9 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
               c !== 'settings.getYesRules' &&
               c !== 'settings.setYesRules' &&
               c !== 'settings.getAutoReview' &&
-              c !== 'settings.setAutoReview',
+              c !== 'settings.setAutoReview' &&
+              c !== 'settings.listAllowRules' &&
+              c !== 'settings.removeAllowRule',
           )
         : BRIDGE_CHANNELS,
     invoke: invoke as MajarraBridge['invoke'],

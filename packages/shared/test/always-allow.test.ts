@@ -1,0 +1,32 @@
+import { describe, expect, it } from 'vitest';
+import { allowRuleSchema, allowScopeSchema, ALLOW_RULES_MAX } from '../src/always-allow.js';
+import { IPC_CHANNEL_NAMES } from '../src/channels.js';
+import { parseIpcRequest } from '../src/ipc.js';
+
+describe('Always allow schemas (P12-L2)', () => {
+  it('a scope fits its kind', () => {
+    expect(allowScopeSchema.safeParse({ kind: 'tool', tool: 'Write', value: '' }).success).toBe(true);
+    expect(allowScopeSchema.safeParse({ kind: 'tool', tool: 'Write', value: 'x' }).success).toBe(false);
+    expect(allowScopeSchema.safeParse({ kind: 'command', tool: 'Bash', value: ' ' }).success).toBe(false);
+    expect(allowScopeSchema.safeParse({ kind: 'host', tool: 'Fetch', value: 'example.com', extra: 1 }).success).toBe(false);
+    expect(allowScopeSchema.safeParse({ kind: 'anything', tool: 'Bash', value: 'x' }).success).toBe(false);
+  });
+
+  it('a rule is strict', () => {
+    const rule = { id: '00000000-0000-4000-8000-000000000001', botId: null, scope: { kind: 'tool', tool: 'Write', value: '' }, createdAt: '2026-12-12T00:00:00.000Z' };
+    expect(allowRuleSchema.safeParse(rule).success).toBe(true);
+    expect(allowRuleSchema.safeParse({ ...rule, id: 'x' }).success).toBe(false);
+    expect(allowRuleSchema.safeParse({ ...rule, budget: 5 }).success).toBe(false);
+    expect(ALLOW_RULES_MAX).toBe(20);
+  });
+
+  it('the channels exist and take only their fields; approval.decide takes always only as true', () => {
+    for (const c of ['approval.alwaysOffer', 'settings.listAllowRules', 'settings.removeAllowRule']) expect(IPC_CHANNEL_NAMES).toContain(c);
+    expect(parseIpcRequest('approval.alwaysOffer', { approvalId: 'ap-1' }).ok).toBe(true);
+    expect(parseIpcRequest('approval.alwaysOffer', { approvalId: 'ap-1', scope: {} }).ok).toBe(false);
+    expect(parseIpcRequest('settings.removeAllowRule', { id: 'not-a-uuid' }).ok).toBe(false);
+    expect(parseIpcRequest('approval.decide', { approvalId: 'ap-1', decision: 'approve', always: true }).ok).toBe(true);
+    expect(parseIpcRequest('approval.decide', { approvalId: 'ap-1', decision: 'approve', always: false }).ok).toBe(false);
+    expect(parseIpcRequest('approval.decide', { approvalId: 'ap-1', decision: 'approve' }).ok).toBe(true);
+  });
+});

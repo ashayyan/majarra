@@ -21,6 +21,9 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'settings.setYesRules',
   'settings.getAutoReview',
   'settings.setAutoReview',
+  'approval.alwaysOffer',
+  'settings.listAllowRules',
+  'settings.removeAllowRule',
   'settings.getLocale',
   'settings.setLocale',
   'settings.getOnboarding',
@@ -148,7 +151,7 @@ export interface BridgeRequests {
   /** An opened stored tool row's full input (P1.5-F2). Resolves { id, name, status, input } or null. */
   'tool.get': { toolRunId: string };
   'thread.send': { threadId: string; text: string };
-  'approval.decide': { approvalId: string; decision: 'approve' | 'deny' };
+  'approval.decide': { approvalId: string; decision: 'approve' | 'deny'; always?: true };
   /** P12-L1: which actions need a yes. Resolves YesRulesView. */
   'settings.getYesRules': Record<string, never>;
   /** P12-L1: save them; spend and password must stay 'ask'. Resolves YesRulesView. */
@@ -157,6 +160,10 @@ export interface BridgeRequests {
   'settings.getAutoReview': Record<string, never>;
   /** P12-L3: turn it on or off. Resolves { enabled }. */
   'settings.setAutoReview': { enabled: boolean };
+  /** P12-L2: whether this approval's card may offer Always allow, and for what. */
+  'approval.alwaysOffer': { approvalId: string };
+  'settings.listAllowRules': Record<string, never>;
+  'settings.removeAllowRule': { id: string };
   'settings.getLocale': Record<string, never>;
   'settings.setLocale': { locale: Locale };
   /** First-run onboarding (P5-F2): resolves { done, step }. A fresh profile answers { done: false, step: 'meet' }. */

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import {
   parseEngineEvent,
+  type AllowScope,
   type ChatMode,
   type EngineErrorCode,
   type EngineEvent,
@@ -114,6 +115,8 @@ export interface OrchestratorOptions {
   yesRules?: PolicyEngineOptions['yesRules'];
   /** The auto review's model while the setting is on (P12-L3). */
   autoReview?: PolicyEngineOptions['autoReview'];
+  /** Always allow rules (P12-L2), passed to the PolicyEngine. */
+  allowRules?: PolicyEngineOptions['allowRules'];
   /**
    * The role/system text for a thread (P1.5-B4) that has no bot, or whose bot has no role
    * prompt. Asked once per thread, like threadConfigFor. Undefined sends none.
@@ -403,6 +406,7 @@ export class Orchestrator {
       ...(options.connectorHints !== undefined && { connectorHints: options.connectorHints }),
       ...(options.yesRules !== undefined && { yesRules: options.yesRules }),
       ...(options.autoReview !== undefined && { autoReview: options.autoReview }),
+      ...(options.allowRules !== undefined && { allowRules: options.allowRules }),
     });
   }
 
@@ -569,6 +573,7 @@ export class Orchestrator {
       workspaceDirs: this.#workspaceDirs,
       job: threadId,
       request: input.text,
+      botId: config.member?.botId ?? null,
     });
     const frame: FrameHook = { flush: () => undefined };
     // Background jobs hold off while this reply is in flight (P1.5-B6).
@@ -849,6 +854,16 @@ export class Orchestrator {
   /** Settle a pending approval (IPC approval.decide). Throws ApprovalNotFoundError when none is pending. */
   decide(approvalId: string, choice: ApprovalChoice): Promise<ApprovalOutcome> {
     return this.#policy.decide(approvalId, choice);
+  }
+
+  /** P12-L2: approve and save an Always allow rule for the scope the card offered. */
+  decideAlways(approvalId: string): Promise<{ outcome: ApprovalOutcome; saved: boolean }> {
+    return this.#policy.decideAlways(approvalId);
+  }
+
+  /** P12-L2: the Always allow scope this approval's card may offer; null when none. */
+  alwaysOffer(approvalId: string): AllowScope | null {
+    return this.#policy.alwaysOffer(approvalId);
   }
 
   /**

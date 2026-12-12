@@ -24,6 +24,8 @@ const AR = {
   waiting: 'البوت ينتظر موافقتك.',
   send: 'أرسل',
   approve: 'اسمح',
+  // P12-L2: when the step can be saved as Always allow, Approve reads "Allow once".
+  allowOnce: 'السماح مرة واحدة',
   deny: 'ارفض',
   riskShell: 'يشغّل أمرًا على جهازك',
 } as const;
@@ -74,7 +76,8 @@ const status = (page: Page) => page.locator('.chat-notice');
 const botMessages = (page: Page) => page.locator('.chat-log .msg--assistant');
 const card = (page: Page) => page.getByRole('region', { name: AR.approvalTitle, exact: true });
 const denyButton = (c: Locator) => c.getByRole('button', { name: AR.deny, exact: true });
-const approveButton = (c: Locator) => c.getByRole('button', { name: AR.approve, exact: true });
+const approveButton = (c: Locator) =>
+  c.getByRole('button', { name: AR.approve, exact: true }).or(c.getByRole('button', { name: AR.allowOnce, exact: true }));
 
 async function sendPrompt(page: Page): Promise<void> {
   const box = composer(page);

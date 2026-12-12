@@ -104,6 +104,7 @@ import {
 import { openLocaleSettings, type LocaleSettings } from './locale.js';
 import { openOnboardingSettings } from './onboarding.js';
 import { openAutoReviewSettings, openYesRulesSettings } from './yes-rules.js';
+import { openAllowRules } from './allow-rules.js';
 import { openBotToBotSettings } from './bot-to-bot.js';
 import { openLearnedSites } from './site-blocks.js';
 import { startupStrings } from './startup-strings.js';
@@ -289,6 +290,8 @@ if (!app.requestSingleInstanceLock()) {
     const yesRules = openYesRulesSettings(app.getPath('userData'));
     // P12-L3: the auto review's second opinion, off by default.
     const autoReview = openAutoReviewSettings(app.getPath('userData'));
+    // P12-L2: Always allow rules saved from approval cards, at most 20, removable in settings.
+    const allowRules = openAllowRules(app.getPath('userData'));
     // P12-H5: whether bots may bring each other in by @mention. Read on every room message.
     const botToBot = openBotToBotSettings(app.getPath('userData'));
     // D21: first run follows the Windows display language; the in-app switch is saved. Native
@@ -524,6 +527,7 @@ if (!app.requestSingleInstanceLock()) {
       // P12-L1: which actions need a yes, read at every review so a change applies at once.
       yesRules: () => yesRules.get(),
       autoReview: () => (autoReview.get().enabled ? (request) => background.ask(request) : null),
+      allowRules,
     });
     orchestratorRef = orchestrator;
     teamOrchestrator = orchestrator;
@@ -733,6 +737,7 @@ if (!app.requestSingleInstanceLock()) {
           onboarding,
           yesRules,
           autoReview,
+          allowRules,
           botToBot,
           // P1.5-Q1: a seeded slow paint path for the CI speed budget; E2E builds only.
           beforePaintReport: __MAJARRA_E2E__ ? createE2ePaintDelay(process.env, log) : undefined,

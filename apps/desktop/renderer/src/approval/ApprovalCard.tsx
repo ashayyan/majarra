@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { useT, type MessageKey } from '../i18n';
+import { fillTemplate } from '../galaxy/model';
+import type { AllowScopeView } from './alwaysAllow';
 
 /** Risky action classes from PLAN.md §5; the PolicyEngine (P1-B6) decides which one a call is. */
 export type RiskClass = 'shell' | 'file_write' | 'password' | 'payment' | 'app_launch';
@@ -46,7 +48,18 @@ interface ApprovalCardProps {
    * A settled card never takes focus.
    */
   focus?: 'take' | 'ifIdle' | undefined;
+  /** P12-L2: the scope main offers for Always allow; with onAlwaysAllow, a third button shows. */
+  alwaysScope?: AllowScopeView | null | undefined;
+  onAlwaysAllow?: (() => void) | undefined;
+  /** P12-L2: Always allow was chosen but no rule could be saved (the list is full, or saving failed). */
+  alwaysNotSaved?: boolean | undefined;
 }
+
+const SCOPE_COPY: Record<AllowScopeView['kind'], MessageKey> = {
+  command: 'alwaysAllowCommand',
+  host: 'alwaysAllowHost',
+  tool: 'alwaysAllowTool',
+};
 
 function nothingFocused(doc: Document): boolean {
   const active = doc.activeElement;
@@ -67,10 +80,15 @@ export function ApprovalCard({
   decision = null,
   busy = false,
   focus = 'take',
+  alwaysScope = null,
+  onAlwaysAllow,
+  alwaysNotSaved = false,
 }: ApprovalCardProps) {
   const t = useT();
   const titleId = useId();
   const commandId = useId();
+  const alwaysId = useId();
+  const offered = alwaysScope !== null && onAlwaysAllow !== undefined;
   const denyRef = useRef<HTMLButtonElement>(null);
   const decidedRef = useRef(false);
   const [decided, setDecided] = useState(false);
@@ -173,6 +191,16 @@ export function ApprovalCard({
         <code>{command}</code>
       </pre>
       {decision && <p className="approval-outcome">{t(OUTCOME_COPY[decision])}</p>}
+      {alwaysNotSaved && decision === 'approved' && (
+        <p className="approval-outcome" role="status">
+          {t('alwaysAllowNotSaved')}
+        </p>
+      )}
+      {offered && decision === null && (
+        <p id={alwaysId} className="field-hint approval-always-scope">
+          {fillTemplate(t(SCOPE_COPY[alwaysScope.kind]), { tool: alwaysScope.tool, value: alwaysScope.value })}
+        </p>
+      )}
       <div className="approval-actions">
         <button
           ref={denyRef}
@@ -184,8 +212,19 @@ export function ApprovalCard({
           {t('approvalDeny')}
         </button>
         <button type="button" className="btn btn-primary" aria-disabled={locked || undefined} onClick={decide(onApprove)}>
-          {t('approvalApprove')}
+          {t(offered ? 'approvalAllowOnce' : 'approvalApprove')}
         </button>
+        {offered && (
+          <button
+            type="button"
+            className="btn btn-ghost"
+            aria-disabled={locked || undefined}
+            aria-describedby={decision === null ? alwaysId : undefined}
+            onClick={decide(onAlwaysAllow)}
+          >
+            {t('approvalAlwaysAllow')}
+          </button>
+        )}
       </div>
     </section>
   );

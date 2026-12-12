@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import type { MajarraBridge, YesRuleChoice, YesRulesView } from '../bridge';
+import { listBots, type MajarraBridge, type YesRuleChoice, type YesRulesView } from '../bridge';
+import { fillTemplate } from '../galaxy/model';
+import { listAllowRules, removeAllowRule, type AllowRuleView, type AllowScopeView } from './alwaysAllow';
 import { useT, type MessageKey } from '../i18n';
 import { Skeleton } from '../states/Skeleton';
 import { EDITABLE_ACTIONS, getAutoReview, getYesRules, setAutoReview, setYesRules, type EditableAction } from './yesRules';
@@ -121,6 +123,7 @@ export function YesRulesSection({ bridge }: { bridge: MajarraBridge }) {
         <li>{t('yesRulesPasswordLocked')}</li>
       </ul>
       <AutoReviewToggle bridge={bridge} />
+      <AllowRulesList bridge={bridge} />
       {failed && (
         <p className="connections-error" role="alert">
           {t('yesRulesSaveFailed')}
@@ -186,5 +189,90 @@ function AutoReviewToggle({ bridge }: { bridge: MajarraBridge }) {
         </p>
       )}
     </div>
+  );
+}
+
+const RULE_COPY: Record<AllowScopeView['kind'], MessageKey> = {
+  command: 'allowRuleCommand',
+  host: 'allowRuleHost',
+  tool: 'allowRuleTool',
+};
+
+/**
+ * Always allow rules (P12-L2): every step the person chose Always allow for, with the bot it is
+ * for and a Remove button. Hidden when main has no such list.
+ */
+function AllowRulesList({ bridge }: { bridge: MajarraBridge }) {
+  const t = useT();
+  const titleId = useId();
+  const [rules, setRules] = useState<AllowRuleView[] | null>(null);
+  const [names, setNames] = useState<ReadonlyMap<string, string>>(new Map());
+  const [busy, setBusy] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  const alive = useRef(true);
+
+  useEffect(() => {
+    alive.current = true;
+    void (async () => {
+      const [listed, bots] = await Promise.all([listAllowRules(bridge), listBots(bridge)]);
+      if (!alive.current) return;
+      if (bots.ok) setNames(new Map(bots.bots.map((b) => [b.id, b.name])));
+      if (listed.ok) setRules(listed.value);
+    })();
+    return () => {
+      alive.current = false;
+    };
+  }, [bridge]);
+
+  if (rules === null) return null;
+  const scopeText = (rule: AllowRuleView) => fillTemplate(t(RULE_COPY[rule.scope.kind]), { tool: rule.scope.tool, value: rule.scope.value });
+  const whoText = (rule: AllowRuleView) =>
+    rule.botId === null ? t('allowRuleNoBot') : (names.get(rule.botId) ?? t('allowRuleGoneBot'));
+  const remove = async (rule: AllowRuleView) => {
+    setBusy(rule.id);
+    const result = await removeAllowRule(bridge, rule.id);
+    if (!alive.current) return;
+    setBusy(null);
+    if (result.ok) {
+      setFailed(false);
+      setRules((now) => (now ?? []).filter((r) => r.id !== rule.id));
+    } else setFailed(true);
+  };
+
+  return (
+    <section className="allow-rules" aria-labelledby={titleId}>
+      <h4 id={titleId}>{t('allowRulesTitle')}</h4>
+      <p className="field-hint">{t('allowRulesHint')}</p>
+      {rules.length === 0 ? (
+        <p className="field-hint">{t('allowRulesEmpty')}</p>
+      ) : (
+        <ul className="allow-rules-list">
+          {rules.map((rule) => (
+            <li key={rule.id} className="allow-rule">
+              <span className="allow-rule-scope" dir="auto">
+                {scopeText(rule)}
+              </span>
+              <span className="allow-rule-bot">{whoText(rule)}</span>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                aria-disabled={busy !== null || undefined}
+                aria-label={fillTemplate(t('allowRuleRemoveLabel'), { rule: scopeText(rule), bot: whoText(rule) })}
+                onClick={() => {
+                  if (busy === null) void remove(rule);
+                }}
+              >
+                {t('allowRuleRemove')}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {failed && (
+        <p className="connections-error" role="alert">
+          {t('yesRulesSaveFailed')}
+        </p>
+      )}
+    </section>
   );
 }

@@ -227,15 +227,18 @@ export type ApprovalOutcome = 'approved' | 'denied';
  */
 export async function decideApproval(
   bridge: MajarraBridge,
-  request: { approvalId: string; decision: ApprovalDecision },
-): Promise<{ ok: true; outcome: ApprovalOutcome } | { ok: false; code: string }> {
+  request: { approvalId: string; decision: ApprovalDecision; always?: true },
+): Promise<{ ok: true; outcome: ApprovalOutcome; saved?: boolean } | { ok: false; code: string }> {
   const { approvalId, decision } = request;
-  const r = await call(() => bridge.invoke('approval.decide', { approvalId, decision }));
+  // P12-L2: always is sent only with an approve, and only when the person chose Always allow.
+  const always = request.always === true && decision === 'approve';
+  const r = await call(() => bridge.invoke('approval.decide', always ? { approvalId, decision, always: true } : { approvalId, decision }));
   if (!r.ok) return r;
   const d = r.data;
   if (!isRecord(d) || d.approvalId !== approvalId || (d.decision !== 'approved' && d.decision !== 'denied')) {
     return { ok: false, code: 'BAD_RESPONSE' };
   }
+  if (always) return { ok: true, outcome: d.decision, saved: d.saved === true };
   return { ok: true, outcome: d.decision };
 }
 
