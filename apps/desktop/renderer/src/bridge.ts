@@ -24,6 +24,7 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'approval.alwaysOffer',
   'settings.listAllowRules',
   'settings.removeAllowRule',
+  'settings.addAskRule',
   'settings.getLocale',
   'settings.setLocale',
   'settings.getOnboarding',
@@ -164,6 +165,8 @@ export interface BridgeRequests {
   'approval.alwaysOffer': { approvalId: string };
   'settings.listAllowRules': Record<string, never>;
   'settings.removeAllowRule': { id: string };
+  /** P12-L4: an Ask first rule for one bot (null: chats with no bot). */
+  'settings.addAskRule': { botId: string | null; scope: { kind: 'tool' | 'host' | 'command'; tool: string; value: string } };
   'settings.getLocale': Record<string, never>;
   'settings.setLocale': { locale: Locale };
   /** First-run onboarding (P5-F2): resolves { done, step }. A fresh profile answers { done: false, step: 'meet' }. */

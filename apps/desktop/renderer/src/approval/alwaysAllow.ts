@@ -1,6 +1,6 @@
 /**
- * Always allow (P12-L2) over the bridge: the scope an approval card may offer, and the saved
- * rules for the settings list. Checked and never throws, like yesRules.ts. Main decides whether
+ * Always allow (P12-L2) and Ask first (P12-L4) over the bridge: the scope an approval card may
+ * offer, the saved rules for the settings list, and adding an Ask first rule. Checked and never throws, like yesRules.ts. Main decides whether
  * a step may be offered at all; the renderer only shows what main sends, after checking its shape.
  */
 import type { MajarraBridge } from '../bridge';
@@ -8,6 +8,10 @@ import type { MajarraBridge } from '../bridge';
 export const ALLOW_SCOPE_KINDS = ['tool', 'host', 'command'] as const;
 export type AllowScopeKind = (typeof ALLOW_SCOPE_KINDS)[number];
 export const ALLOW_RULES_MAX = 20;
+export const ALLOW_RULE_EFFECTS = ['allow', 'ask'] as const;
+export type AllowRuleEffect = (typeof ALLOW_RULE_EFFECTS)[number];
+/** In an Ask first rule: any tool (scope.tool) or every bot (botId). */
+export const ALLOW_ANY = '*';
 const TOOL_MAX = 128;
 const VALUE_MAX = 200;
 const BOT_MAX = 128;
@@ -22,6 +26,7 @@ export interface AllowRuleView {
   id: string;
   botId: string | null;
   scope: AllowScopeView;
+  effect: AllowRuleEffect;
   createdAt: string;
 }
 
@@ -40,13 +45,17 @@ export function readAllowScope(raw: unknown): AllowScopeView | null {
 }
 
 export function readAllowRule(raw: unknown): AllowRuleView | null {
-  if (!isRecord(raw) || !hasOnly(raw, ['id', 'botId', 'scope', 'createdAt'])) return null;
-  const { id, botId, createdAt } = raw;
+  if (!isRecord(raw) || !hasOnly(raw, ['id', 'botId', 'scope', 'effect', 'createdAt'])) return null;
+  const { id, botId, effect, createdAt } = raw;
+  if (!(ALLOW_RULE_EFFECTS as readonly unknown[]).includes(effect)) return null;
   if (typeof id !== 'string' || !UUID.test(id)) return null;
   if (botId !== null && (typeof botId !== 'string' || botId === '' || botId.length > BOT_MAX)) return null;
   if (typeof createdAt !== 'string' || Number.isNaN(Date.parse(createdAt))) return null;
   const scope = readAllowScope(raw.scope);
-  return scope ? { id, botId, scope, createdAt } : null;
+  if (!scope) return null;
+  // Any tool or any bot is for Ask first only; an Always allow rule shown that way is off-shape.
+  if (effect === 'allow' && (botId === ALLOW_ANY || scope.tool === ALLOW_ANY)) return null;
+  return { id, botId, scope, effect: effect as AllowRuleEffect, createdAt };
 }
 
 type Answer<T> = { ok: true; value: T } | { ok: false; code: string };
@@ -89,9 +98,12 @@ export function listAllowRules(bridge: MajarraBridge): Promise<Answer<AllowRuleV
     bridge,
     () => bridge.invoke('settings.listAllowRules', {}),
     (data) => {
-      if (!isRecord(data) || !hasOnly(data, ['rules']) || !Array.isArray(data.rules) || data.rules.length > ALLOW_RULES_MAX) return null;
+      if (!isRecord(data) || !hasOnly(data, ['rules']) || !Array.isArray(data.rules)) return null;
+      if (data.rules.length > ALLOW_RULES_MAX * ALLOW_RULE_EFFECTS.length) return null;
       const rules = data.rules.map(readAllowRule);
-      return rules.some((r) => r === null) ? null : (rules as AllowRuleView[]);
+      if (rules.some((r) => r === null)) return null;
+      const read = rules as AllowRuleView[];
+      return ALLOW_RULE_EFFECTS.some((e) => read.filter((r) => r.effect === e).length > ALLOW_RULES_MAX) ? null : read;
     },
   );
 }
@@ -102,4 +114,54 @@ export function removeAllowRule(bridge: MajarraBridge, id: string): Promise<Answ
     () => bridge.invoke('settings.removeAllowRule', { id }),
     (data) => (isRecord(data) && hasOnly(data, ['removed']) && typeof data.removed === 'boolean' ? data.removed : null),
   );
+}
+
+/** Whether main can add Ask first rules (P12-L4). */
+export const canAddAskRules = (bridge: MajarraBridge): boolean => bridge.channels.includes('settings.addAskRule');
+
+/**
+ * Add an Ask first rule (P12-L4). The answer's value is the saved rule, or null when 20 Ask first
+ * rules already exist. A saved rule that is not an Ask first rule for what was asked is off-shape.
+ */
+export async function addAskRule(bridge: MajarraBridge, botId: string | null, scope: AllowScopeView): Promise<Answer<AllowRuleView | null>> {
+  if (!canAddAskRules(bridge)) return { ok: false, code: 'NOT_IMPLEMENTED' };
+  const r = await call(
+    bridge,
+    () => bridge.invoke('settings.addAskRule', { botId, scope }),
+    (data) => {
+      if (!isRecord(data) || !hasOnly(data, ['rule'])) return null;
+      if (data.rule === null) return { rule: null };
+      const rule = readAllowRule(data.rule);
+      if (!rule || rule.effect !== 'ask' || rule.botId !== botId) return null;
+      const same = rule.scope.kind === scope.kind && rule.scope.tool === scope.tool && rule.scope.value === scope.value;
+      return same ? { rule } : null;
+    },
+  );
+  return r.ok ? { ok: true, value: r.value.rule } : r;
+}
+
+
+/** A site as typed ("https://Shop.example/cart" or "shop.example") down to its host name; null when it is not one. */
+export function siteOf(typed: string): string | null {
+  const text = typed.trim();
+  if (text === '') return null;
+  try {
+    const url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `https://${text}`);
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+    const host = url.hostname.toLowerCase();
+    return host.length > 0 && host.length <= VALUE_MAX && host.includes('.') ? host : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The scope the Ask first form describes, or null when it is not filled in well. */
+export function askScopeOf(kind: AllowScopeKind, typed: string): AllowScopeView | null {
+  const text = typed.trim().replace(/\s+/g, ' ');
+  if (kind === 'host') {
+    const host = siteOf(text);
+    return host ? { kind, tool: ALLOW_ANY, value: host } : null;
+  }
+  if (kind === 'command') return text !== '' && text.length <= VALUE_MAX ? { kind, tool: ALLOW_ANY, value: text } : null;
+  return text !== '' && text !== ALLOW_ANY && !/\s/.test(text) && text.length <= TOOL_MAX ? { kind, tool: text, value: '' } : null;
 }

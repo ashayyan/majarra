@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { ALLOW_RULES_MAX, ALLOW_VALUE_MAX, type AllowRule, type AllowScope } from '@majarra/shared';
+import { ALLOW_RULES_MAX, ALLOW_VALUE_MAX, type AllowRule, type AllowRuleEffect, type AllowScope } from '@majarra/shared';
 
 /**
  * Always allow (P12-L2): the narrow scope a step falls in, and the store of rules the person
@@ -106,11 +106,49 @@ export function allowScopeFor(tool: string, input: unknown): AllowScope | null {
 
 export const sameScope = (a: AllowScope, b: AllowScope): boolean => a.kind === b.kind && a.tool === b.tool && a.value === b.value;
 
+/** Any tool (in a rule's tool) or any bot (in an Ask first rule's botId). */
+export const ANY = '*';
+
+/** The first word of a command, as a name: its last path part, lower case (`C:\\x\\Git.exe` is `git.exe`). */
+const commandName = (word: string) => lower(word.split(/[\\/]/).pop() ?? word).replace(/\.exe$/, '');
+
+/**
+ * Whether an Ask first rule (P12-L4) covers this step. Wider than allowScopeFor on purpose, since
+ * an Ask first rule can only make a step ask: a command rule matches any part of a chained or
+ * piped command that starts with its words, and a site rule matches the site and its subdomains.
+ * The tool `*` stands for any tool, so a site or command rule holds whatever tool the engine names.
+ */
+export function askRuleMatches(scope: AllowScope, tool: string, input: unknown): boolean {
+  if (scope.tool !== ANY && lower(scope.tool) !== lower(tool)) return false;
+  if (scope.kind === 'tool') return true;
+  if (typeof input !== 'object' || input === null || Array.isArray(input)) return false;
+  const fields = input as Record<string, unknown>;
+  if (scope.kind === 'host') {
+    const host = hostOf(fields.url);
+    const want = lower(scope.value);
+    return host !== null && (host === want || host.endsWith(`.${want}`));
+  }
+  const key = Object.keys(fields).find((k) => COMMAND_INPUT_KEYS.includes(lower(k)));
+  const command = key === undefined ? undefined : fields[key];
+  if (typeof command !== 'string') return false;
+  const want = scope.value.trim().split(/\s+/);
+  const [wantFirst, ...wantRest] = want;
+  if (wantFirst === undefined) return false;
+  return command
+    .split(/;|&&|\|\||\||&|\n|\r|\$\(|`|\(|\)/)
+    .map((part) => part.trim().split(/\s+/))
+    .some((words) => {
+      const [first, ...rest] = words;
+      if (first === undefined || commandName(first) !== commandName(wantFirst)) return false;
+      return wantRest.every((w, i) => lower(rest[i] ?? '') === lower(w));
+    });
+}
+
 /** Where the rules live; main keeps them in a file. Every method may throw: a failure asks. */
 export interface AllowRuleStore {
   list(): readonly AllowRule[];
-  /** Adds a rule, or returns the one already there; 'full' at ALLOW_RULES_MAX. */
-  add(botId: string | null, scope: AllowScope): AllowRule | 'full';
+  /** Adds a rule, or returns the one already there; 'full' at ALLOW_RULES_MAX rules of that effect. */
+  add(botId: string | null, scope: AllowScope, effect?: AllowRuleEffect): AllowRule | 'full';
   remove(id: string): boolean;
 }
 
@@ -121,7 +159,11 @@ export class MemoryAllowRules implements AllowRuleStore {
   readonly #newId: () => string;
 
   constructor(options: { rules?: readonly AllowRule[]; now?: () => Date; newId?: () => string } = {}) {
-    this.#rules = [...(options.rules ?? [])].slice(0, ALLOW_RULES_MAX);
+    const kept: AllowRule[] = [];
+    for (const rule of options.rules ?? []) {
+      if (kept.filter((r) => r.effect === rule.effect).length < ALLOW_RULES_MAX) kept.push(rule);
+    }
+    this.#rules = kept;
     this.#now = options.now ?? (() => new Date());
     this.#newId = options.newId ?? (() => randomUUID());
   }
@@ -130,11 +172,11 @@ export class MemoryAllowRules implements AllowRuleStore {
     return this.#rules.map((r) => ({ ...r, scope: { ...r.scope } }));
   }
 
-  add(botId: string | null, scope: AllowScope): AllowRule | 'full' {
-    const found = this.#rules.find((r) => r.botId === botId && sameScope(r.scope, scope));
+  add(botId: string | null, scope: AllowScope, effect: AllowRuleEffect = 'allow'): AllowRule | 'full' {
+    const found = this.#rules.find((r) => r.botId === botId && r.effect === effect && sameScope(r.scope, scope));
     if (found) return { ...found, scope: { ...found.scope } };
-    if (this.#rules.length >= ALLOW_RULES_MAX) return 'full';
-    const rule: AllowRule = { id: this.#newId(), botId, scope: { ...scope }, createdAt: this.#now().toISOString() };
+    if (this.#rules.filter((r) => r.effect === effect).length >= ALLOW_RULES_MAX) return 'full';
+    const rule: AllowRule = { id: this.#newId(), botId, scope: { ...scope }, effect, createdAt: this.#now().toISOString() };
     this.#rules = [...this.#rules, rule];
     return { ...rule, scope: { ...scope } };
   }

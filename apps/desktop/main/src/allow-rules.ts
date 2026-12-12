@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { MemoryAllowRules, type AllowRuleStore } from '@majarra/core';
-import { ALLOW_RULES_MAX, allowRuleSchema, type AllowRule, type AllowScope } from '@majarra/shared';
+import { allowRuleSchema, type AllowRule, type AllowRuleEffect, type AllowScope } from '@majarra/shared';
 
 export const ALLOW_RULES_FILE = 'allow-rules.json';
 
@@ -11,17 +11,19 @@ function readRules(file: string): AllowRule[] {
     if (!Array.isArray(parsed.rules)) return [];
     const rules: AllowRule[] = [];
     for (const raw of parsed.rules) {
-      const rule = allowRuleSchema.safeParse(raw);
+      // Rules saved before Ask first (P12-L4) have no effect; they were all Always allow.
+      const withEffect = typeof raw === 'object' && raw !== null && !('effect' in raw) ? { ...raw, effect: 'allow' } : raw;
+      const rule = allowRuleSchema.safeParse(withEffect);
       if (rule.success && !rules.some((r) => r.id === rule.data.id)) rules.push(rule.data);
     }
-    return rules.slice(0, ALLOW_RULES_MAX);
+    return rules;
   } catch {
     return [];
   }
 }
 
 /**
- * Always allow rules (P12-L2) in `dataDir/allow-rules.json`. A rule that fails the schema is
+ * Always allow (P12-L2) and Ask first (P12-L4) rules, up to 20 of each, in `dataDir/allow-rules.json`. A rule that fails the schema is
  * dropped on read, so a hand-edited file can only lose rules, never widen one. A save that fails
  * keeps the change for this session only.
  */
@@ -40,9 +42,9 @@ export function openAllowRules(dataDir: string): AllowRuleStore {
   };
   return {
     list: () => memory.list(),
-    add(botId: string | null, scope: AllowScope) {
+    add(botId: string | null, scope: AllowScope, effect: AllowRuleEffect = 'allow') {
       const before = memory.list().length;
-      const rule = memory.add(botId, scope);
+      const rule = memory.add(botId, scope, effect);
       if (rule !== 'full' && memory.list().length !== before) save();
       return rule;
     },

@@ -533,6 +533,10 @@ export {
 } from './yes-rules.js';
 export {
   ALLOW_RULES_MAX,
+  ALLOW_RULE_EFFECTS,
+  ALLOW_ANY,
+  type AllowRuleEffect,
+  type AddAskRuleResponse,
   ALLOW_SCOPE_KINDS,
   ALLOW_TOOL_MAX,
   ALLOW_VALUE_MAX,

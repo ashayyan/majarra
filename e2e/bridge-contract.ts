@@ -34,6 +34,7 @@ export const EXPECTED_CHANNELS: readonly string[] = [
   'approval.alwaysOffer',
   'settings.listAllowRules',
   'settings.removeAllowRule',
+  'settings.addAskRule',
   'settings.getLocale',
   'settings.setLocale',
   'settings.getOnboarding',

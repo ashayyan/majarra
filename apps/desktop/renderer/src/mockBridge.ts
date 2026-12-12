@@ -1379,7 +1379,8 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         const always = d.always === true && d.decision === 'approve';
         decisions.push(always ? { approvalId: d.approvalId, decision: d.decision, always: true } : { approvalId: d.approvalId, decision: d.decision });
         let saved = false;
-        if (always && options.alwaysOffer && allowRules.length < 20) {
+        const allowCount = allowRules.filter((rule) => (rule as { effect?: unknown }).effect !== 'ask').length;
+        if (always && options.alwaysOffer && allowCount < 20) {
           allowRuleIds += 1;
           allowRules = [
             ...allowRules,
@@ -1387,6 +1388,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
               id: `00000000-0000-4000-8000-${String(allowRuleIds).padStart(12, '0')}`,
               botId: null,
               scope: options.alwaysOffer,
+              effect: 'allow',
               createdAt: '2026-12-12T00:00:00.000Z',
             },
           ];
@@ -1414,6 +1416,21 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         const before = allowRules.length;
         allowRules = allowRules.filter((rule) => !(typeof rule === 'object' && rule !== null && (rule as { id?: unknown }).id === p.id));
         return { ok: true, data: { removed: allowRules.length !== before } };
+      }
+      case 'settings.addAskRule': {
+        const p = payload as Record<string, unknown>;
+        if (!hasKeys(payload, ['botId', 'scope']) || (p.botId !== null && typeof p.botId !== 'string')) return badSecret(channel);
+        if (allowRules.filter((rule) => (rule as { effect?: unknown }).effect === 'ask').length >= 20) return { ok: true, data: { rule: null } };
+        allowRuleIds += 1;
+        const rule = {
+          id: `00000000-0000-4000-8000-${String(allowRuleIds).padStart(12, '0')}`,
+          botId: p.botId,
+          scope: p.scope,
+          effect: 'ask',
+          createdAt: '2026-12-12T00:00:00.000Z',
+        };
+        allowRules = [...allowRules, rule];
+        return { ok: true, data: { rule } };
       }
       case 'settings.getLocale':
         return { ok: true, data: { locale } };
@@ -2429,7 +2446,8 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
               c !== 'settings.getAutoReview' &&
               c !== 'settings.setAutoReview' &&
               c !== 'settings.listAllowRules' &&
-              c !== 'settings.removeAllowRule',
+              c !== 'settings.removeAllowRule' &&
+              c !== 'settings.addAskRule',
           )
         : BRIDGE_CHANNELS,
     invoke: invoke as MajarraBridge['invoke'],
