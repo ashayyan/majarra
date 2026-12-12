@@ -518,6 +518,23 @@ describe('ask bar answers (P12-B4)', () => {
     expect(JSON.stringify(logs)).not.toContain('Invoice');
   });
 
+  it('comes back tall to a run it started that is still going, and short once it ended (P12-B5)', async () => {
+    const { bar, windows } = asking();
+    await bar.open();
+    bar.ask('Is this right?');
+    bar.close();
+    await bar.open();
+    expect(windows[0]?.tall).toEqual([true, false, true]);
+    bar.runEnded('another-run');
+    bar.close();
+    await bar.open();
+    expect(windows[0]?.tall).toEqual([true, false, true, false, true]);
+    bar.runEnded(RUN);
+    bar.close();
+    await bar.open();
+    expect(windows[0]?.tall).toEqual([true, false, true, false, true, false]);
+  });
+
   it('leaves the item out when the person took the chip off, or when nothing was read', async () => {
     const { bar, asked } = asking();
     await bar.open();

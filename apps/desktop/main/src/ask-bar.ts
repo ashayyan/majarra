@@ -179,6 +179,8 @@ export class AskBar {
   #item: AskBarItem | null = null;
   /** True while the bar is reading before it shows, so a second press does not read twice. */
   #opening = false;
+  /** P12-B5: the run the bar started last, until it ends. */
+  #running: string | null = null;
   /** Chats the bar started (P12-B4), newest last. */
   #asked: string[] = [];
 
@@ -288,6 +290,9 @@ export class AskBar {
   #show(): void {
     try {
       if (!this.#window || this.#window.isDestroyed()) this.#window = this.#options.createWindow();
+      // P12-B5: a run the bar started is still going (it may wait on an approval), so the bar
+      // comes back tall, with its answer.
+      if (this.#running !== null) this.#window.setTall?.(true);
       this.#window.present();
     } catch {
       this.#options.log({ event: 'ask-bar-open-failed' });
@@ -326,6 +331,7 @@ export class AskBar {
     const started = start({ text: trimmed, context: item ? askBarContext(item) : null });
     this.#options.log({ event: 'ask-bar-ask', length: trimmed.length, item: item !== null });
     this.#asked = [...this.#asked.filter((id) => id !== started.threadId), started.threadId].slice(-ASKED_KEPT);
+    this.#running = started.runId;
     this.#item = null;
     try {
       const win = this.#window;
@@ -334,6 +340,11 @@ export class AskBar {
       // The answer still streams; it just has less room.
     }
     return started;
+  }
+
+  /** P12-B5: a run ended; if it was the bar's, the bar opens short again next time. */
+  runEnded(runId: string): void {
+    if (this.#running === runId) this.#running = null;
   }
 
   /** P12-B4: show a chat the bar started in Majarra's window, then hide the bar. False otherwise. */

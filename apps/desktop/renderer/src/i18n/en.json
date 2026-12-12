@@ -988,7 +988,7 @@
   "askBarStateThinking": "Thinking",
   "askBarStateReading": "Doing some reading",
   "askBarStateWorking": "Digging around",
-  "askBarStateApproval": "Waiting for your approval in Majarra",
+  "askBarStateApproval": "Waiting for your approval",
   "askBarStateWriting": "Writing",
   "askBarStateDone": "Done",
   "askBarStateStopped": "Stopped",

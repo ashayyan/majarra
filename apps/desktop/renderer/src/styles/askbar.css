@@ -164,3 +164,9 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* P12-B5: the approval card the run is stopped at, in the bar itself. */
+.ask-bar-answer .approval-card {
+  margin-block: 8px;
+  max-inline-size: 100%;
+}

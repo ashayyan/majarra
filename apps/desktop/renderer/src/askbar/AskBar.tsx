@@ -2,8 +2,19 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 
 import { ASK_BAR_TEXT_MAX, type AskBarItem, type MajarraBridge } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
 import { useT } from '../i18n';
-import { readRunEvent } from '../chat/api';
-import { answerEnded, applyAnswerEvent, startAnswer, type AskBarAnswer, type AskBarPhase } from './answer';
+import { decideApproval, readRunEvent } from '../chat/api';
+import { ApprovalCard } from '../approval/ApprovalCard';
+import { riskClassFor } from '../approval/riskClass';
+import {
+  answerDecided,
+  answerDecideFailed,
+  answerDeciding,
+  answerEnded,
+  applyAnswerEvent,
+  startAnswer,
+  type AskBarAnswer,
+  type AskBarPhase,
+} from './answer';
 import { askAskBar, closeAskBar, getAskBarItem, openAskBarThread, submitAskBar } from './api';
 
 const PHASE_KEY = {
@@ -58,8 +69,9 @@ export function AskBar({ bridge }: { bridge: MajarraBridge | null }) {
   useEffect(() => {
     let alive = true;
     const onFocus = () => {
-      // Main hides the bar whenever it loses the focus, so coming back is a fresh start.
-      setAnswer(null);
+      // Main hides the bar whenever it loses the focus, so coming back is a fresh start, unless
+      // the run is still going: then the bar comes back to it, approval card and all (P12-B5).
+      setAnswer((a) => (a === null || answerEnded(a) ? null : a));
       setAskFailed(false);
       box.current?.focus();
       box.current?.select();
@@ -108,6 +120,18 @@ export function AskBar({ bridge }: { bridge: MajarraBridge | null }) {
       return;
     }
     setAskFailed(true);
+  };
+
+  // P12-B5: the bar's own approval card decides through main like the card in Majarra's window.
+  const decide = async (approvalId: string, decision: 'approve' | 'deny') => {
+    if (!bridge) return;
+    setAnswer((a) => (a === null ? a : answerDeciding(a, approvalId)));
+    const r = await decideApproval(bridge, { approvalId, decision });
+    setAnswer((a) => {
+      if (a === null) return a;
+      return r.ok ? answerDecided(a, approvalId, r.outcome) : answerDecideFailed(a, approvalId);
+    });
+    if (r.ok) box.current?.focus();
   };
 
   const openInMajarra = async () => {
@@ -187,6 +211,21 @@ export function AskBar({ bridge }: { bridge: MajarraBridge | null }) {
               {t('askBarOpenInMajarra')}
             </button>
           </div>
+          {answer.approval !== null && (
+            <ApprovalCard
+              key={`${answer.approval.approvalId}-${answer.approval.failures}`}
+              focus={answer.approval.failures === 0 ? 'take' : 'ifIdle'}
+              tool={answer.approval.tool}
+              command={answer.approval.summary}
+              risk={riskClassFor(answer.approval.tool)}
+              decision={
+                answer.approval.status === 'approved' || answer.approval.status === 'denied' ? answer.approval.status : null
+              }
+              busy={answer.approval.status === 'sending'}
+              onApprove={() => void decide(answer.approval?.approvalId ?? '', 'approve')}
+              onDeny={() => void decide(answer.approval?.approvalId ?? '', 'deny')}
+            />
+          )}
           {answer.text !== '' && (
             <div className="ask-bar-answer-text" dir="auto" aria-busy={!answerEnded(answer)}>
               {answer.text}
