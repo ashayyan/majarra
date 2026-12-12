@@ -385,12 +385,25 @@ export function actionClassFor(call: ApprovalCall, floor: FloorReason | null): {
   return { cls: 'write', kind };
 }
 
+/**
+ * P12-C3: Majarra's own tools that always wait for the person's yes, at every level, under every
+ * yes rule, and with nothing offered or remembered (PolicyEngine). Passing the browser moves
+ * signed-in sites to another bot's chat, so only the person can say yes to it.
+ */
+const PERSON_ONLY_TOOLS: ReadonlySet<string> = new Set(['mcp__majarra__team__pass_browser']);
+
+/** True for a tool that only the person's yes can run. */
+export function personOnlyTool(tool: string): boolean {
+  return PERSON_ONLY_TOOLS.has(tool);
+}
+
 const isLocked = (cls: ActionClass): boolean => (LOCKED_ACTION_CLASSES as readonly ActionClass[]).includes(cls);
 
 /** Ask or allow, per the table at the top of this file and the person's yes rules. Anything unexpected asks. */
 export function decideApproval(context: ApprovalContext, call: ApprovalCall): ApprovalVerdict {
   const floor = floorFor(call, context.workspaceDirs);
   const base = levelVerdict(context, call, floor);
+  if (personOnlyTool(call.tool)) return { action: 'ask', risk: base.risk, floor };
   const action = actionClassFor(call, floor);
   if (!action) return base;
   const rules = context.yesRules ?? DEFAULT_YES_RULES;

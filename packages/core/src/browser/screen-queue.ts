@@ -76,6 +76,28 @@ export class ScreenQueue {
     this.#next();
   }
 
+  /**
+   * P12-C3: hand the screen, with its page as it is, from one chat to another, ahead of anyone
+   * waiting. Only the chat that has the screen can pass it, and never in the middle of a step.
+   * The caller asks the person first. Returns false when nothing moved.
+   */
+  pass(from: string, to: string): boolean {
+    if (from === to || this.#holder !== from || this.#inFlight > 0) return false;
+    this.#stopIdle();
+    this.#holder = to;
+    // Steps of the new holder that were waiting go now.
+    for (let i = this.#waiters.length - 1; i >= 0; i -= 1) {
+      const same = this.#waiters[i];
+      if (same !== undefined && same.owner === to) {
+        this.#waiters.splice(i, 1);
+        same.grant();
+      }
+    }
+    // A chat that gets the screen and never steps on it must not keep it.
+    this.#startIdle();
+    return true;
+  }
+
   #turn(owner: string, signal?: AbortSignal): Promise<ScreenTurn> {
     if (this.#holder === owner) return Promise.resolve({ ok: true });
     if (this.#holder === null && this.#waiters.length === 0) {

@@ -196,6 +196,7 @@ export {
   classifyTool,
   actionClassFor,
   decideApproval,
+  personOnlyTool,
   floorFor,
   isInsideWorkspace,
   isUntrustedSource,
@@ -639,15 +640,18 @@ export {
   type DelegateTask,
   type DelegatorOptions,
 } from './team/delegate.js';
-export { DelegateTools, TEAM_TOOL_PREFIX, withDelegateTools } from './team/delegate-tools.js';
+export { DelegateTools, PASS_BROWSER_TOOL, TEAM_TOOL_PREFIX, withDelegateTools, type ScreenPass } from './team/delegate-tools.js';
 export {
   HANDOFF_CONTEXT_MAX,
   HANDOFF_DONE_MAX,
+  HANDOFF_FILE_PATH_MAX,
+  HANDOFF_FILES_MAX,
   HANDOFF_GOAL_MAX,
   HANDOFF_TITLE_MAX,
   Handoff,
   HandoffError,
   briefText,
+  filesInside,
   lowerLevel,
   readBrief,
   type HandoffBrief,
