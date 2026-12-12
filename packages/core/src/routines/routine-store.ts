@@ -194,6 +194,22 @@ export class RoutineStore {
     return rows.flatMap((r) => this.#toRoutine(r));
   }
 
+  /** P12-S6: the enabled routines that run when this event comes in, oldest first. */
+  byEvent(source: string, name: string): Routine[] {
+    const rows = this.#db
+      .prepare(
+        `SELECT ${COLUMNS} FROM routine WHERE enabled = 1 AND json_extract(schedule_json, '$.kind') = 'event'
+         AND json_extract(schedule_json, '$.source') = ? AND json_extract(schedule_json, '$.name') = ? ORDER BY created_at, rowid`,
+      )
+      .all(source, name) as unknown as RoutineRow[];
+    return rows.flatMap((r) => this.#toRoutine(r));
+  }
+
+  /** P12-S6: whether any enabled routine waits for an event, so the receiver has something to do. */
+  hasEventRoutines(): boolean {
+    return this.#db.prepare("SELECT 1 FROM routine WHERE enabled = 1 AND json_extract(schedule_json, '$.kind') = 'event' LIMIT 1").get() !== undefined;
+  }
+
   /** The earliest next_run_at of an enabled routine (ms), or null. */
   nextDueAt(): number | null {
     const row = this.#db

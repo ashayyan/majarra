@@ -14,6 +14,7 @@ import { RoutineRuns } from '../../src/routines/routine-runs.js';
 import { RoutineStore } from '../../src/routines/routine-store.js';
 import { RoutineScheduler, type RoutineFiring } from '../../src/routines/scheduler.js';
 import { BotStore, RoomStore, ThreadStore, openDatabase, runMigrations } from '../../src/store/index.js';
+import { MIGRATIONS } from '../../src/store/migrations.js';
 import { routineSkillName, routineSkillText } from '../../src/skills/routine-skill.js';
 import { FakeClock } from './fake-clock.js';
 
@@ -415,5 +416,66 @@ describe('routines run a skill (P12-S4)', () => {
     expect(r.prompt).toBe('/expense-report for this week');
     expect(routineSkillText('/expense-reprot for this week', ['expense-report'])).toBe('/expense-reprot for this week');
     expect(routineSkillName('no slash here')).toBeNull();
+  });
+});
+
+describe('routines started by an event (P12-S6)', () => {
+  const deploy = { kind: 'event', source: 'github', name: 'deploy' } as const;
+
+  it('an event fires each enabled routine waiting for it, unattended, with the event as outside data', async () => {
+    const a = routines.create({ name: 'On deploy', botId, prompt: 'check the site', schedule: deploy });
+    routines.create({ name: 'Also on deploy', botId, prompt: 'tell the team', schedule: deploy });
+    const off = routines.create({ name: 'Off', botId, prompt: 'x', schedule: deploy, enabled: false });
+    routines.create({ name: 'Other event', botId, prompt: 'x', schedule: { kind: 'event', source: 'github', name: 'push' } });
+    expect(a.nextRunAt).toBeNull();
+    const s = start();
+    clock.advance(DAY);
+    expect(orch.sent).toEqual([]);
+    expect(s.fireEvent({ source: 'github', name: 'deploy', text: '{"ref":"main"}' })).toBe(2);
+    expect(orch.sent.map((m) => m.text)).toEqual(['check the site', 'tell the team']);
+    const first = orch.sent[0] as { unattended?: boolean; context?: { source: string; text: string } };
+    expect(first.unattended).toBe(true);
+    expect(first.context).toEqual({ source: 'the github event "deploy"', text: '{"ref":"main"}' });
+    expect(fired.map((f) => f.trigger)).toEqual(['event', 'event']);
+    expect(routines.get(off.id)?.lastRunAt).toBeNull();
+    orch.finish('done');
+    await settle();
+    expect(routines.get(a.id)).toMatchObject({ lastStatus: 'done', nextRunAt: null });
+  });
+
+  it('a routine still running skips the event, and an unknown event starts nothing', async () => {
+    routines.create({ name: 'On deploy', botId, prompt: 'check', schedule: deploy });
+    const s = start();
+    expect(s.fireEvent({ source: 'github', name: 'deploy' })).toBe(1);
+    expect(s.fireEvent({ source: 'github', name: 'deploy' })).toBe(0);
+    expect(s.fireEvent({ source: 'slack', name: 'deploy' })).toBe(0);
+    expect(orch.sent).toHaveLength(1);
+    expect((orch.sent[0] as { context?: { text: string } }).context?.text).toBe('(the event had no text)');
+    orch.finish();
+    await settle();
+  });
+
+  it('the event text is cut to its limit', () => {
+    routines.create({ name: 'On alert', botId, prompt: 'look', schedule: { kind: 'event', source: 'webhook', name: 'alert' } });
+    const s = start();
+    s.fireEvent({ source: 'webhook', name: 'alert', text: 'x'.repeat(10_000) });
+    expect((orch.sent[0] as { context?: { text: string } }).context?.text).toHaveLength(4000);
+    orch.finish();
+  });
+});
+
+describe('the routine_run table takes event runs (P12-S6 migration v32)', () => {
+  it('stores an event trigger, and going back drops only event rows', () => {
+    const r = routines.create({ name: 'Daily', botId, prompt: 'x', schedule: daily9 });
+    db.exec('PRAGMA foreign_keys = OFF');
+    const insert = db.prepare('INSERT INTO routine_run (run_id, routine_id, trigger, created_at) VALUES (?, ?, ?, ?)');
+    insert.run('r1', r.id, 'event', '2026-12-11T05:00:00.000Z');
+    insert.run('r2', r.id, 'schedule', '2026-12-11T05:00:00.000Z');
+    expect(() => insert.run('r3', r.id, 'nonsense', '2026-12-11T05:00:00.000Z')).toThrow();
+    const v32 = MIGRATIONS.find((m) => m.version === 32);
+    expect(v32?.name).toBe('routine-event-trigger');
+    db.exec(v32?.down ?? '');
+    expect(db.prepare('SELECT run_id FROM routine_run ORDER BY run_id').all()).toEqual([{ run_id: 'r2' }]);
+    expect(() => insert.run('r4', r.id, 'event', '2026-12-11T05:00:00.000Z')).toThrow();
   });
 });

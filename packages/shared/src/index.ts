@@ -365,6 +365,10 @@ export {
   type ScheduleDraft,
   type ScheduleEcho,
   type WorkWeek,
+  EVENT_NAME,
+  EVENT_SOURCES,
+  EVENT_TEXT_MAX,
+  type EventSource,
 } from './routine.js';
 export {
   BLOCK_KINDS,

@@ -2,6 +2,7 @@ import {
   ROUTINE_INTERVAL_MAX_MINUTES,
   ROUTINE_INTERVAL_MIN_MINUTES,
   scheduleSchema,
+  type EventSource,
   type Schedule,
   type ScheduleDraft,
   type ScheduleEcho,
@@ -62,7 +63,12 @@ const outOfRange = (): never => {
  * A one-shot already past is not refused here (a stored one may have run); saving one is.
  */
 export function checkSchedule(draft: ScheduleDraft): Schedule {
-  const candidate = draft.kind === 'cron' ? { kind: 'cron' as const, expr: draft.expr.trim().replace(/\s+/g, ' ') } : draft;
+  const candidate =
+    draft.kind === 'cron'
+      ? { kind: 'cron' as const, expr: draft.expr.trim().replace(/\s+/g, ' ') }
+      : draft.kind === 'event'
+        ? { ...draft, name: draft.name.trim().toLowerCase() }
+        : draft;
   const parsed = scheduleSchema.safeParse(candidate);
   if (parsed.success) return parsed.data;
   return draft.kind === 'interval' ? outOfRange() : notUnderstood();
@@ -462,5 +468,27 @@ export function describeSchedule(schedule: Schedule, timezone: string): Schedule
       return describeCron(schedule.expr);
     case 'once':
       return describeOnce(schedule.at, timezone);
+    case 'event':
+      return describeEvent(schedule.source, schedule.name);
   }
+}
+
+const EVENT_SOURCE_NAMES: Record<EventSource, { readonly en: string; readonly ar: string }> = {
+  webhook: { en: 'a local tool', ar: 'أداة محلية' },
+  github: { en: 'GitHub', ar: 'GitHub' },
+  slack: { en: 'Slack', ar: 'Slack' },
+  teams: { en: 'Microsoft Teams', ar: 'Microsoft Teams' },
+  linear: { en: 'Linear', ar: 'Linear' },
+  sentry: { en: 'Sentry', ar: 'Sentry' },
+  pagerduty: { en: 'PagerDuty', ar: 'PagerDuty' },
+  gmail: { en: 'Gmail', ar: 'Gmail' },
+};
+
+/** P12-S6: an event routine has no time; it is told by where its event comes from. */
+function describeEvent(source: EventSource, name: string): ScheduleEcho {
+  const from = EVENT_SOURCE_NAMES[source];
+  return {
+    en: `Each time ${from.en} sends the "${name}" event`,
+    ar: `في كل مرة يرسل فيها ${from.ar} الحدث "${name}"`,
+  };
 }

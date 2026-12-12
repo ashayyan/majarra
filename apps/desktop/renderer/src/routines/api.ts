@@ -4,6 +4,8 @@
  * BUSY, the budget and cap codes, ...) or UNAVAILABLE / BAD_RESPONSE.
  */
 import {
+  EVENT_NAME,
+  EVENT_SOURCES,
   ROUTINE_CAP_MAX_USD,
   ROUTINE_CATCH_UP,
   ROUTINE_NAME_MAX,
@@ -13,6 +15,7 @@ import {
   SCHEDULE_PREVIEW_RUNS,
   type BridgeChannel,
   type BridgeRequests,
+  type EventSource,
   type MajarraBridge,
   type RoutineRunStatus,
   type RoutineSchedule,
@@ -33,6 +36,15 @@ export function readSchedule(raw: unknown): RoutineSchedule | null {
   if (raw.kind === 'cron' && typeof raw.expr === 'string' && raw.expr.length <= 100) return { kind: 'cron', expr: raw.expr };
   if (raw.kind === 'interval' && Number.isInteger(raw.minutes)) return { kind: 'interval', minutes: raw.minutes as number };
   if (raw.kind === 'once' && typeof raw.at === 'string' && raw.at.length <= 64) return { kind: 'once', at: raw.at };
+  if (
+    raw.kind === 'event' &&
+    typeof raw.source === 'string' &&
+    (EVENT_SOURCES as readonly string[]).includes(raw.source) &&
+    typeof raw.name === 'string' &&
+    EVENT_NAME.test(raw.name)
+  ) {
+    return { kind: 'event', source: raw.source as EventSource, name: raw.name };
+  }
   return null;
 }
 

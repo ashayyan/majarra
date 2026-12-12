@@ -28,6 +28,8 @@ import {
   ROOM_CAP_MAX_USD,
   ROOM_NAME_MAX,
   ROUTINE_CAP_MAX_USD,
+  EVENT_NAME,
+  EVENT_SOURCES,
   ROUTINE_CATCH_UP,
   ROUTINE_INTERVAL_MAX_MINUTES,
   ROUTINE_INTERVAL_MIN_MINUTES,
@@ -44,6 +46,7 @@ import {
   type AuditEntry,
   type AuditKind,
   type BotSummary,
+  type EventSource,
   type BridgeChannel,
   type ConnectionView,
   type CatalogueEntryView,
@@ -1132,6 +1135,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
       return hasKeys(v, ['kind', 'minutes']) && Number.isInteger(m) && (m as number) >= ROUTINE_INTERVAL_MIN_MINUTES && (m as number) <= ROUTINE_INTERVAL_MAX_MINUTES;
     }
     if (o.kind === 'once') return hasKeys(v, ['kind', 'at']) && typeof o.at === 'string' && !Number.isNaN(Date.parse(o.at));
+    if (o.kind === 'event') return hasKeys(v, ['kind', 'source', 'name']) && inList(EVENT_SOURCES, o.source) && typeof o.name === 'string' && EVENT_NAME.test(o.name);
     return false;
   }
   /** A checked routine.create / routine.update payload, or null when a field is off. */
@@ -2497,7 +2501,8 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
           !(
             (draft.kind === 'cron' && typeof draft.expr === 'string' && draft.expr.length <= 100) ||
             (draft.kind === 'interval' && Number.isInteger(draft.minutes) && (draft.minutes as number) >= 0) ||
-            (draft.kind === 'once' && typeof draft.at === 'string' && Number.isFinite(Date.parse(draft.at)))
+            (draft.kind === 'once' && typeof draft.at === 'string' && Number.isFinite(Date.parse(draft.at))) ||
+            (draft.kind === 'event' && inList(EVENT_SOURCES, draft.source) && typeof draft.name === 'string' && draft.name.length <= 100)
           )
         ) {
           return badSecret(channel);
@@ -2511,6 +2516,10 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         } else if (draft.kind === 'interval') {
           if (!isIntervalMinutes(draft.minutes as number)) return botError('SCHEDULE_OUT_OF_RANGE');
           schedule = { kind: 'interval', minutes: draft.minutes as number };
+        } else if (draft.kind === 'event') {
+          const name = (draft.name as string).trim().toLowerCase();
+          if (!EVENT_NAME.test(name)) return botError('SCHEDULE_NOT_UNDERSTOOD');
+          schedule = { kind: 'event', source: draft.source as EventSource, name };
         } else {
           schedule = { kind: 'once', at: draft.at as string };
         }

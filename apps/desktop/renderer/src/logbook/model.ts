@@ -192,6 +192,7 @@ const ROUTINE_TRIGGER: Readonly<Record<string, MessageKey>> = {
   schedule: 'logTriggerSchedule',
   catch_up: 'logTriggerCatchUp',
   manual: 'logTriggerManual',
+  event: 'logTriggerEvent',
 };
 
 /** What a goal-mode job waits on (main's block kinds), in words. */

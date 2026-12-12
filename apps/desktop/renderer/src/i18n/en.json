@@ -1208,5 +1208,21 @@
   "roomOwnerLabel": "Owns this chat",
   "roomOwnerMoved": "Handed from {from} to {to}.",
   "roomOwnerSet": "Handed to {to}.",
-  "roomOwnerFailed": "The owner could not be changed. Try again."
+  "roomOwnerFailed": "The owner could not be changed. Try again.",
+  "routineModeEvent": "When an event comes in",
+  "routineDirectEvent": "The routine starts when an event comes in, set under Advanced.",
+  "routineEventSourceLabel": "Where the event comes from",
+  "routineEventNameLabel": "Event name",
+  "routineEventHint": "Lower case letters, digits and dashes. Events need \"events\": true in Majarra's inbound.json. What the event says reaches the bot only as outside data, and anything it would send waits for your Send.",
+  "routineEventInvalid": "Write an event name with lower case letters, digits and dashes, like deploy-done.",
+  "routineEventWebhook": "Any tool (webhook)",
+  "routineEventGithub": "GitHub",
+  "routineEventSlack": "Slack",
+  "routineEventTeams": "Microsoft Teams",
+  "routineEventLinear": "Linear",
+  "routineEventSentry": "Sentry",
+  "routineEventPagerduty": "PagerDuty",
+  "routineEventGmail": "Gmail",
+  "logTriggerEvent": "started by an event",
+  "routineOnEvent": "Each time {source} sends the \"{name}\" event"
 }

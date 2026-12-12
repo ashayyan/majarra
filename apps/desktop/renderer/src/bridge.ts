@@ -660,17 +660,23 @@ export const SCHEDULE_TEXT_MAX = 200;
 export const ROUTINE_CATCH_UP = Object.freeze(['skip', 'run_once'] as const);
 export const ROUTINE_THREAD_MODES = Object.freeze(['same', 'new'] as const);
 export const WORK_WEEKS = Object.freeze(['sun_thu', 'mon_fri'] as const);
-export const ROUTINE_TRIGGERS = Object.freeze(['schedule', 'catch_up', 'manual'] as const);
+export const ROUTINE_TRIGGERS = Object.freeze(['schedule', 'catch_up', 'manual', 'event'] as const);
+/** P12-S6: where an event that starts a routine comes from (shared EVENT_SOURCES). */
+export const EVENT_SOURCES = Object.freeze(['webhook', 'github', 'slack', 'teams', 'linear', 'sentry', 'pagerduty', 'gmail'] as const);
+export type EventSource = (typeof EVENT_SOURCES)[number];
+/** A plain event name: lower case letters, digits and dashes, starting with a letter. */
+export const EVENT_NAME = /^[a-z][a-z0-9-]{0,39}$/;
 export const ROUTINE_RUN_STATUSES = Object.freeze(['running', 'done', 'error', 'cancelled', 'refused', 'skipped', 'missed'] as const);
 export type WorkWeek = (typeof WORK_WEEKS)[number];
 export type RoutineRunStatus = (typeof ROUTINE_RUN_STATUSES)[number];
 export type RoutineTrigger = (typeof ROUTINE_TRIGGERS)[number];
 
-/** cron (5 fields, in the routine's zone), interval (real minutes), or one instant (ISO). */
+/** cron (5 fields, in the routine's zone), interval (real minutes), one instant (ISO), or an event (P12-S6). */
 export type RoutineSchedule =
   | { kind: 'cron'; expr: string }
   | { kind: 'interval'; minutes: number }
-  | { kind: 'once'; at: string };
+  | { kind: 'once'; at: string }
+  | { kind: 'event'; source: EventSource; name: string };
 
 /** The optional fields of routine.create and routine.update. */
 export interface RoutineOptions {

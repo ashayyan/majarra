@@ -197,3 +197,15 @@ describe('checkSchedule (P5-F4: a schedule set directly in Advanced)', () => {
     for (const minutes of [0, 4, 44_641]) expect(code(() => checkSchedule({ kind: 'interval', minutes }))).toBe('SCHEDULE_OUT_OF_RANGE');
   });
 });
+
+describe('event schedules (P12-S6)', () => {
+  it('checks an event name, tidies its case, and tells it back in both languages', () => {
+    expect(checkSchedule({ kind: 'event', source: 'github', name: ' Deploy-Done ' })).toEqual({ kind: 'event', source: 'github', name: 'deploy-done' });
+    expect(() => checkSchedule({ kind: 'event', source: 'github', name: 'deploy done' })).toThrow(ScheduleParseError);
+    expect(() => checkSchedule({ kind: 'event', source: 'github', name: '9lives' })).toThrow(ScheduleParseError);
+    expect(describeSchedule({ kind: 'event', source: 'github', name: 'deploy' }, 'Asia/Riyadh')).toEqual({
+      en: 'Each time GitHub sends the "deploy" event',
+      ar: 'في كل مرة يرسل فيها GitHub الحدث "deploy"',
+    });
+  });
+});

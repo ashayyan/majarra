@@ -1,11 +1,14 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import {
+  EVENT_NAME,
+  EVENT_SOURCES,
   ROUTINE_CAP_MAX_USD,
   ROUTINE_NAME_MAX,
   ROUTINE_PROMPT_MAX,
   SCHEDULE_TEXT_MAX,
   type BotSummary,
+  type EventSource,
   type MajarraBridge,
   type RoomSummary,
   type RoutineOptions,
@@ -23,7 +26,7 @@ import { SuhailNote } from '../states/SuhailNote';
 import { BotTitle } from '../bots/BotTitle';
 import { parseBudget } from '../bots/draft';
 import { createRoutine, deleteRoutine, parseSchedule, previewSchedule, runRoutineNow, updateRoutine, type ParsedSchedule } from './api';
-import { formatWhen, isTimeZone, parseMinutes, systemTimeZone, timeZoneChoices } from './schedule';
+import { EVENT_SOURCE_TEXT, formatWhen, isTimeZone, parseMinutes, systemTimeZone, timeZoneChoices } from './schedule';
 
 /** C0/C1 controls and bidi embedding, override and isolate marks, as main refuses them (routine.ts). */
 // eslint-disable-next-line no-control-regex
@@ -34,8 +37,12 @@ const TABBABLE = 'button:not([disabled]), textarea:not([disabled]), input:not([d
 /** How long the sentence, a cron or an interval rests before main reads it (ms). */
 export const PARSE_DEBOUNCE_MS = 400;
 
+/** An event name to show as the example (a name, not words to translate). */
+const EVENT_EXAMPLE = 'deploy-done';
+
 /** How the schedule is written: one sentence (main reads it), or directly in Advanced. */
-export type ScheduleMode = 'sentence' | 'cron' | 'interval';
+export type ScheduleMode = 'sentence' | 'cron' | 'interval' | 'event';
+
 
 export interface RoutineDraft {
   name: string;
@@ -46,6 +53,9 @@ export interface RoutineDraft {
   sentence: string;
   cron: string;
   minutes: string;
+  /** P12-S6: the event that starts the routine, in event mode. */
+  eventSource: EventSource;
+  eventName: string;
   timezone: string;
   workWeek: WorkWeek;
   catchUp: NonNullable<RoutineOptions['catchUp']>;
@@ -82,6 +92,10 @@ export function scheduleAskOf(draft: RoutineDraft, stored: RoutineSchedule | nul
     const minutes = parseMinutes(draft.minutes);
     return minutes === null ? null : { kind: 'preview', schedule: { kind: 'interval', minutes }, timezone };
   }
+  if (draft.mode === 'event') {
+    const name = draft.eventName.trim().toLowerCase();
+    return EVENT_NAME.test(name) ? { kind: 'preview', schedule: { kind: 'event', source: draft.eventSource, name }, timezone } : null;
+  }
   const text = draft.sentence.trim();
   if (text !== '') return { kind: 'sentence', text, timezone, workWeek: draft.workWeek };
   return stored ? { kind: 'preview', schedule: stored, timezone } : null;
@@ -99,6 +113,7 @@ export type RoutineProblem =
   | 'scheduleOutOfRange'
   | 'cronInvalid'
   | 'minutesInvalid'
+  | 'eventInvalid'
   | 'capInvalid';
 
 const PROBLEM_TEXT: Readonly<Record<RoutineProblem, MessageKey>> = {
@@ -111,6 +126,7 @@ const PROBLEM_TEXT: Readonly<Record<RoutineProblem, MessageKey>> = {
   scheduleOutOfRange: 'routineScheduleOutOfRange',
   cronInvalid: 'routineCronInvalid',
   minutesInvalid: 'routineMinutesInvalid',
+  eventInvalid: 'routineEventInvalid',
   capInvalid: 'routineCapInvalid',
 };
 
@@ -130,10 +146,12 @@ export function routineDraftFor(routine: RoutineSummary | null, timezone = syste
     name: routine?.name ?? '',
     target: targetOf(routine),
     prompt: routine?.prompt ?? '',
-    mode: 'sentence',
+    mode: s?.kind === 'event' ? 'event' : 'sentence',
     sentence: '',
     cron: s?.kind === 'cron' ? s.expr : '',
     minutes: s?.kind === 'interval' ? String(s.minutes) : '',
+    eventSource: s?.kind === 'event' ? s.source : 'webhook',
+    eventName: s?.kind === 'event' ? s.name : '',
     timezone: routine?.timezone ?? timezone,
     workWeek: 'sun_thu',
     catchUp: routine?.catchUp ?? 'run_once',
@@ -162,7 +180,8 @@ export function scheduleOf(
   stored: RoutineSchedule | null,
 ): { schedule: RoutineSchedule } | { problem: RoutineProblem } {
   const ask = scheduleAskOf(draft, stored);
-  const invalid: RoutineProblem = draft.mode === 'cron' ? 'cronInvalid' : draft.mode === 'interval' ? 'minutesInvalid' : 'scheduleMissing';
+  const invalid: RoutineProblem =
+    draft.mode === 'cron' ? 'cronInvalid' : draft.mode === 'interval' ? 'minutesInvalid' : draft.mode === 'event' ? 'eventInvalid' : 'scheduleMissing';
   if (!ask) return { problem: invalid };
   if (ask.kind === 'preview' && draft.mode === 'sentence') return { schedule: ask.schedule };
   const key = scheduleAskKey(ask);
@@ -284,6 +303,9 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
     cronHint: useId(),
     minutes: useId(),
     minutesHint: useId(),
+    eventSource: useId(),
+    eventName: useId(),
+    eventHint: useId(),
     zone: useId(),
     cap: useId(),
     capHint: useId(),
@@ -527,6 +549,8 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
         mode: next,
         cron: d.cron === '' && parsed?.kind === 'cron' ? parsed.expr : d.cron,
         minutes: d.minutes === '' && parsed?.kind === 'interval' ? String(parsed.minutes) : d.minutes,
+        eventSource: parsed?.kind === 'event' && d.eventName === '' ? parsed.source : d.eventSource,
+        eventName: d.eventName === '' && parsed?.kind === 'event' ? parsed.name : d.eventName,
       };
     });
     focusNext.current = next === 'sentence' ? 'sentence' : next;
@@ -771,7 +795,7 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
                 <>
                   <p className="field-label">{t('routineScheduleLabel')}</p>
                   <div className="routine-direct">
-                    <p className="field-hint">{t(draft.mode === 'cron' ? 'routineDirectCron' : 'routineDirectInterval')}</p>
+                    <p className="field-hint">{t(draft.mode === 'cron' ? 'routineDirectCron' : draft.mode === 'event' ? 'routineDirectEvent' : 'routineDirectInterval')}</p>
                     <button type="button" className="btn btn-ghost btn-small" onClick={() => setMode('sentence')}>
                       {t('routineUseSentence')}
                     </button>
@@ -870,7 +894,51 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
                     {radio('mode', draft.mode === 'sentence', () => setMode('sentence'), t('routineModeSentence'))}
                     {radio('mode', draft.mode === 'cron', () => setMode('cron'), t('routineModeCron'))}
                     {radio('mode', draft.mode === 'interval', () => setMode('interval'), t('routineModeInterval'))}
+                    {radio('mode', draft.mode === 'event', () => setMode('event'), t('routineModeEvent'))}
                   </div>
+                  {draft.mode === 'event' && (
+                    <div className="bot-subfield routine-event">
+                      <label htmlFor={ids.eventSource} className="field-label">
+                        {t('routineEventSourceLabel')}
+                      </label>
+                      <select
+                        id={ids.eventSource}
+                        className="bot-input"
+                        value={draft.eventSource}
+                        data-focus="event"
+                        onChange={(e) => {
+                          const picked = EVENT_SOURCES.find((source) => source === e.target.value);
+                          if (picked) change((d) => ({ ...d, eventSource: picked }));
+                        }}
+                      >
+                        {EVENT_SOURCES.map((source) => (
+                          <option key={source} value={source}>
+                            {t(EVENT_SOURCE_TEXT[source])}
+                          </option>
+                        ))}
+                      </select>
+                      <label htmlFor={ids.eventName} className="field-label">
+                        {t('routineEventNameLabel')}
+                      </label>
+                      <input
+                        id={ids.eventName}
+                        className="bot-input routine-code"
+                        dir="ltr"
+                        lang="en"
+                        autoComplete="off"
+                        spellCheck={false}
+                        maxLength={40}
+                        value={draft.eventName}
+                        placeholder={EVENT_EXAMPLE}
+                        aria-invalid={(tried && problems.schedule === 'eventInvalid') || undefined}
+                        aria-describedby={describe(scheduleError !== null && ids.scheduleError, ids.eventHint, ids.echo)}
+                        onChange={(e) => change((d) => ({ ...d, eventName: e.target.value }))}
+                      />
+                      <p id={ids.eventHint} className="field-hint">
+                        {t('routineEventHint')}
+                      </p>
+                    </div>
+                  )}
                   {draft.mode === 'cron' && (
                     <div className="bot-subfield">
                       <label htmlFor={ids.cron} className="field-label">

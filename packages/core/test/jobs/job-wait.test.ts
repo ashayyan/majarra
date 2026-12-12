@@ -248,7 +248,7 @@ describe('migration 31: item wait', () => {
   it('adds goal_item.wait_since and takes it away again', () => {
     const fresh = openDatabase(':memory:');
     runMigrations(fresh);
-    expect(MIGRATIONS.at(-1)?.name).toBe('item-wait');
+    expect(MIGRATIONS.map((m) => m.name)).toContain('item-wait');
     const cols = (): string[] => (fresh.prepare('PRAGMA table_info(goal_item)').all() as { name: string }[]).map((c) => c.name);
     expect(cols()).toContain('wait_since');
     migrateDown(fresh, 30);

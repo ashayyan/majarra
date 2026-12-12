@@ -621,7 +621,12 @@ if (!app.requestSingleInstanceLock()) {
       toPhone: (job) => phone.alert(job),
     });
     // P12-D1: named queues a step may wait on, only when inbound.json sets them up.
-    const waitQueues = await openWaitQueues(app.getPath('userData'), (reason) => log({ event: 'wait-queues-skipped', reason }));
+    const waitQueues = await openWaitQueues(
+      app.getPath('userData'),
+      (reason) => log({ event: 'wait-queues-skipped', reason }),
+      // P12-S6: an event fires the routines waiting for it; only the count is logged, never the text.
+      (event) => log({ event: 'routine-event', source: event.source, started: scheduler.fireEvent(event) }),
+    );
     const jobs = new JobRunner({
       db: store.db,
       orchestrator,

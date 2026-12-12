@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type Server } from 'node:http';
 import { timingSafeEqual } from 'node:crypto';
 import { CHECK_NAME } from '@majarra/shared';
 import type { MailWatch, QueueWatch } from './evidence.js';
+import { readEvent, type IncomingEvent } from '../routines/event-receiver.js';
 
 /** Most queues the app keeps. */
 export const WAIT_QUEUES_MAX = 20;
@@ -67,6 +68,18 @@ async function drain(req: IncomingMessage): Promise<boolean> {
   return true;
 }
 
+/** Reads the body up to BODY_MAX; null when it is too large. */
+async function readBody(req: IncomingMessage): Promise<Buffer | null> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += (chunk as Buffer).length;
+    if (size > BODY_MAX) return null;
+    chunks.push(chunk as Buffer);
+  }
+  return Buffer.concat(chunks);
+}
+
 /**
  * P12-D1: a small receiver for local tools: POST /queue/<name> with `Authorization: Bearer <token>`
  * adds one arrival. It listens on 127.0.0.1 only, needs the token, and keeps nothing of the body.
@@ -74,13 +87,44 @@ async function drain(req: IncomingMessage): Promise<boolean> {
  */
 export async function startQueueReceiver(
   inbox: WaitInbox,
-  options: { readonly token: string; readonly port?: number; readonly onArrival?: (name: string) => void },
+  options: {
+    readonly token: string;
+    readonly port?: number;
+    readonly onArrival?: (name: string) => void;
+    /** P12-S6: takes `POST /event/<source>/<name>`; without it, events are refused. */
+    readonly onEvent?: (event: IncomingEvent) => void;
+    readonly now?: () => number;
+  },
 ): Promise<QueueReceiver> {
   if (options.token.length < 32) throw new Error('The queue token is too short');
   const server: Server = createServer((req, res) => {
     const answer = (status: number): void => {
       res.writeHead(status, { 'content-type': 'text/plain' }).end();
     };
+    if (req.method === 'POST' && options.onEvent && (req.url ?? '').startsWith('/event/')) {
+      const onEvent = options.onEvent;
+      void readBody(req).then(
+        (body) => {
+          if (body === null) return answer(413);
+          const reading = readEvent({
+            path: req.url ?? '',
+            headers: req.headers,
+            body,
+            token: options.token,
+            nowSeconds: Math.floor((options.now ?? Date.now)() / 1000),
+          });
+          if (reading.kind === 'refused') return answer(reading.status);
+          if (reading.kind === 'challenge') {
+            res.writeHead(200, { 'content-type': 'text/plain' }).end(reading.challenge);
+            return;
+          }
+          onEvent(reading.event);
+          answer(202);
+        },
+        () => answer(400),
+      );
+      return;
+    }
     const match = /^\/queue\/([^/?#]+)$/.exec(req.url ?? '');
     const auth = req.headers.authorization ?? '';
     if (req.method !== 'POST' || !match?.[1]) return answer(404);

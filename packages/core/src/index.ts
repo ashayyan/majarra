@@ -417,6 +417,7 @@ export {
 } from './followups/follow-ups.js';
 export { resolveWallTime, systemTimeZone, wallTimeOf, type WallTime } from './routines/zoned-time.js';
 export { EvidenceChecker, mailWhat, type EvidenceCheckerOptions, type EvidenceResult, type MailWatch, type NamedCheck, type QueueWatch } from './jobs/evidence.js';
+export { eventText, readEvent, SLACK_MAX_AGE_SECONDS, type EventReading, type IncomingEvent } from './routines/event-receiver.js';
 export { searchMailWatch, startQueueReceiver, WaitInbox, WAIT_ARRIVALS_MAX, WAIT_QUEUES_MAX, type MailSearchResult, type QueueReceiver } from './jobs/wait-inbox.js';
 export { fetchPublicPage, isPublicAddress, SiteCheckError, type SitePage } from './jobs/site-check.js';
 export {

@@ -166,7 +166,16 @@ describe('schedules and zones (P5-B1)', () => {
     expect(scheduleSchema.safeParse({ kind: 'cron', expr: '0 9 * * *', extra: 1 }).success).toBe(false);
   });
 
-  it('knows IANA zones only', () => {
+  it('P12-S6: an event schedule names a known source and a plain event name', () => {
+    expect(scheduleSchema.safeParse({ kind: 'event', source: 'github', name: 'deploy-done' }).success).toBe(true);
+    expect(scheduleSchema.safeParse({ kind: 'event', source: 'jenkins', name: 'deploy' }).success).toBe(false);
+    expect(scheduleSchema.safeParse({ kind: 'event', source: 'github', name: 'Deploy' }).success).toBe(false);
+    expect(scheduleSchema.safeParse({ kind: 'event', source: 'github', name: 'a'.repeat(41) }).success).toBe(false);
+    expect(ok('routine.create', { ...create, schedule: { kind: 'event', source: 'slack', name: 'new-order' } })).toBe(true);
+    expect(ok('routine.previewSchedule', { schedule: { kind: 'event', source: 'slack', name: 'New Order' } })).toBe(true);
+  });
+
+    it('knows IANA zones only', () => {
     expect(isTimeZone('Asia/Riyadh')).toBe(true);
     expect(isTimeZone('UTC')).toBe(true);
     expect(isTimeZone('Europe/Berlin')).toBe(true);
