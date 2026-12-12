@@ -144,6 +144,9 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('Arabic, keyboard only: create a routine from one sentence; it shows in the rail', async ({ page }) => {
+  // The rail says "in 57 minutes" when the next 9:00 is under an hour away, so fix the clock at
+  // 5:00 local: the next run is then shown by its time on every run of the test.
+  await page.clock.setFixedTime(new Date('2026-06-01T05:00:00'));
   await stubPreload(page);
   await page.goto('/');
   const region = routinesRegion(page, 'المهام المجدولة');

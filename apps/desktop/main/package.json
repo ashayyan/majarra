@@ -12,7 +12,8 @@
     "test": "vitest run",
     "lint": "eslint .",
     "typecheck": "tsc -p tsconfig.json",
-    "package": "electron-builder --config electron-builder.yml --win --publish never"
+    "package": "electron-builder --config electron-builder.yml --win --publish never",
+    "package:linux": "electron-builder --config electron-builder.yml --linux --publish never"
   },
   "devDependencies": {
     "@electron/fuses": "1.8.0",
