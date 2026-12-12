@@ -39,6 +39,7 @@ import {
   fromSuggestion,
   isApiEngineChoice,
   modelChoicesFor,
+  offersPlanSpread,
   pickedModel,
   patchFor,
   withEngine,
@@ -169,6 +170,7 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat }: Bot
     lightError: useId(),
     fallbackHint: useId(),
     fallbackError: useId(),
+    planSpreadHint: useId(),
     budget: useId(),
     budgetHint: useId(),
     budgetError: useId(),
@@ -803,6 +805,23 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat }: Bot
                 <button type="button" className="btn btn-ghost btn-small" data-focus="fallback-add" onClick={addFallback}>
                   {t('botFallbackAdd')}
                 </button>
+              )}
+              {/* P3-B12: with a backup, a bot on a subscription tool may skip its own plan while it is out of room. */}
+              {offersPlanSpread(draft) && (
+                <>
+                  <label className="bot-plan-spread phone-check">
+                    <input
+                      type="checkbox"
+                      checked={draft.skipFullPlan}
+                      aria-describedby={ids.planSpreadHint}
+                      onChange={(e) => set('skipFullPlan', e.target.checked)}
+                    />
+                    <span>{t('botSkipFullPlanLabel')}</span>
+                  </label>
+                  <p id={ids.planSpreadHint} className="field-hint">
+                    {t('botSkipFullPlanHint')}
+                  </p>
+                </>
               )}
               {fallbackError !== null && (
                 <p id={ids.fallbackError} className="field-error">

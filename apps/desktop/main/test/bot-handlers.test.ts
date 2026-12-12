@@ -53,6 +53,11 @@ describe('bot.* (P2-B1)', () => {
     expect(withBackups.fallbacks).toEqual(backups);
     await expect(handlers['bot.get']({ botId: created.id })).resolves.toMatchObject({ fallbacks: backups });
 
+    // P3-B12: "use a backup at once when the plan is out of room" travels both ways.
+    expect(created.skipFullPlan).toBe(false);
+    await expect(handlers['bot.update']({ botId: created.id, skipFullPlan: true })).resolves.toMatchObject({ skipFullPlan: true });
+    await expect(handlers['bot.get']({ botId: created.id })).resolves.toMatchObject({ skipFullPlan: true });
+
     // P3-B7: a light model travels both ways on an API engine.
     const light = await handlers['bot.update']({ botId: created.id, engine: 'openai', model: 'gpt-5', lightModel: 'gpt-5-mini', fallbacks: [] });
     expect(light).toMatchObject({ engine: 'openai', model: 'gpt-5', lightModel: 'gpt-5-mini' });
@@ -123,6 +128,7 @@ function sample(): Bot {
     model: null,
     fallbacks: [],
     lightModel: null,
+    skipFullPlan: false,
     approvalLevel: 'ask_risky',
     budgetDaily: null,
     tone: null,

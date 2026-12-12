@@ -18,6 +18,7 @@ const bot = (over: Partial<Bot> = {}): Bot => ({
   model: null,
   fallbacks: [],
   lightModel: null,
+  skipFullPlan: false,
   approvalLevel: 'just_do_it',
   budgetDaily: 25,
   tone: 'brief',

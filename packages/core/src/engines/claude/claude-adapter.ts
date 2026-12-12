@@ -21,7 +21,7 @@ import type { TelemetryLease, TelemetrySink } from '../../telemetry/otlp-receive
 import { buildClaudeArgs } from './claude-args.js';
 import { claudeTelemetryEnv } from './claude-telemetry.js';
 import { detectClaudeCli } from './detect-claude.js';
-import { ClaudeStreamMapper, NEVER_ASK_TOOLS, type PendingApproval } from './stream-mapper.js';
+import { ClaudeStreamMapper, NEVER_ASK_TOOLS, type ClaudePlanReading, type PendingApproval } from './stream-mapper.js';
 
 /** Timer source for idle close and LRU order; tests inject a manual clock. */
 export interface SessionClock {
@@ -62,6 +62,11 @@ export interface ClaudeAdapterOptions {
    * go into that process's environment only, and its metrics go to the run it is serving.
    */
   readonly telemetry?: TelemetrySink;
+  /**
+   * P3-B12: what each rate_limit_event says of the person's plan (its window and whether it is
+   * out of room). Only those fields; a failing hook never affects the run.
+   */
+  readonly onPlanReading?: (reading: ClaudePlanReading) => void;
 }
 
 /** A warm session with no turn for this long is closed (ADR 0001 §5). */
@@ -667,6 +672,13 @@ export class ClaudeAdapter implements EngineAdapter {
           });
         }
         for (const r of mapped.toolResults ?? []) request.onToolResult?.(r.toolCallId, r.status);
+        if (mapped.planReading !== undefined) {
+          try {
+            this.#options.onPlanReading?.(mapped.planReading);
+          } catch {
+            // Plan readings are for routing and the usage screen only.
+          }
+        }
         if (cancelling) {
           // Wind-down after an interrupt: deny any new prompt, drop output, end at the result.
           if (mapped.approval) {

@@ -167,6 +167,7 @@ describe('IPC allowlist', () => {
         'usage.bots',
         'usage.week',
         'usage.engines',
+        'usage.plans',
         'usage.series',
         'voice.status',
         'voice.set',

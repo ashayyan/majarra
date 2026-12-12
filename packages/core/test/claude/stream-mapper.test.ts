@@ -125,6 +125,39 @@ describe('ClaudeStreamMapper on recorded Claude Code 2.1.337 streams', () => {
     expect(mapAll(lines).events).toEqual([]);
   });
 
+  it("reads a rate_limit_event's plan window as a plan reading, never as an engine event (P3-B12)", () => {
+    const mapper = new ClaudeStreamMapper();
+    // As recorded in the fixtures (CLI 2.1.x): the 5-hour window is the one named.
+    const allowed = mapper.map(fixture('plain.jsonl')[2] ?? '');
+    expect(allowed.events).toEqual([]);
+    expect(allowed.terminal).toBe(false);
+    expect(allowed.planReading).toEqual({ usedPercent: 27, windowMins: 300, resetsAt: 1_796_909_400_000, limited: false });
+    // Out of room: the rejected window is the one that counts, with its reset.
+    const rejected = mapper.map(
+      JSON.stringify({
+        type: 'rate_limit_event',
+        rate_limit_info: {
+          status: 'rejected',
+          resetsAt: 1_796_909_400,
+          rateLimitType: 'seven_day',
+          unifiedWindows: {
+            five_hour: { utilization: 0.4, resetsAt: 1_796_900_000, status: 'allowed' },
+            seven_day: { utilization: 1, resetsAt: 1_797_000_000, status: 'rejected' },
+          },
+        },
+      }),
+    );
+    expect(rejected.planReading).toEqual({ usedPercent: 100, windowMins: 10_080, resetsAt: 1_797_000_000_000, limited: true });
+    // A bare line (older CLI) still says only what it has.
+    expect(mapper.map(JSON.stringify({ type: 'rate_limit_event', rate_limit_info: { status: 'rejected' } })).planReading).toEqual({
+      usedPercent: null,
+      windowMins: null,
+      resetsAt: null,
+      limited: true,
+    });
+    expect(mapper.map(JSON.stringify({ type: 'rate_limit_event' })).planReading).toBeUndefined();
+  });
+
   it('splits text longer than the schema limit into several deltas', () => {
     const text = 'م'.repeat(64_000 * 2 + 10);
     const line = JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text }] } });

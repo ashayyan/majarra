@@ -60,3 +60,37 @@ describe('P3-B7 a backup answered: the chat says so', () => {
     expect(engineName('toString')).toBe('toString');
   });
 });
+
+describe('P3-B12 a backup answered because the plan was out of room', () => {
+  const until = new Date(2026, 11, 12, 15, 40).getTime();
+
+  it('reads the plan and its reset time, and drops an off-shape one', () => {
+    const fallback = { engine: 'codex', reason: 'PLAN_FULL', from: 'claude', until };
+    expect(readRunEvent({ threadId: TID, event: { ...result, fallback } })?.event).toMatchObject({ fallback });
+    expect(readRunEvent({ threadId: TID, event: { ...result, fallback: { engine: 'codex', reason: 'PLAN_FULL', from: 'claude' } } })).not.toBeNull();
+    for (const bad of [
+      { ...fallback, until: -1 },
+      { ...fallback, until: 1.5 },
+      { ...fallback, from: '' },
+      { ...fallback, note: 'x' },
+    ]) {
+      expect(readRunEvent({ threadId: TID, event: { ...result, fallback: bad } })).toBeNull();
+    }
+  });
+
+  const showFull = (locale: Locale, withUntil: boolean) =>
+    render(
+      <I18nProvider locale={locale}>
+        <ReplyChips meta={{ answeredBy: { engine: 'codex', reason: 'PLAN_FULL', from: 'claude', ...(withUntil && { until }) } }} />
+      </I18nProvider>,
+    );
+
+  it("says which plan was out of room and until when, in English and Arabic", () => {
+    showFull('en', true);
+    expect(screen.getByText(/Codex.* answered because .*Claude Code.*'s plan was out of room until 15:40\./)).toBeInTheDocument();
+    showFull('en', false);
+    expect(screen.getByText(/Codex.* answered because .*Claude Code.*'s plan hit its limit a short while ago\./)).toBeInTheDocument();
+    showFull('ar', true);
+    expect(screen.getByText(/أجاب .*Codex.* لأن سعة خطة .*Claude Code.* نفدت حتى 15:40\./)).toBeInTheDocument();
+  });
+});

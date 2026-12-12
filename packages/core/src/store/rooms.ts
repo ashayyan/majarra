@@ -175,7 +175,7 @@ export class RoomStore {
     const rows = this.db
       .prepare(
         `SELECT b.id AS id, b.name AS name, b.role_prompt AS role_prompt, b.description AS description, b.model AS model, b.engine AS engine,
-           b.fallbacks AS fallbacks, b.light_model AS light_model, b.approval_level AS approval_level
+           b.fallbacks AS fallbacks, b.light_model AS light_model, b.skip_full_plan AS skip_full_plan, b.approval_level AS approval_level
          FROM room_member m JOIN bot b ON b.id = m.bot_id
          WHERE m.room_id = ? AND b.archived_at IS NULL ORDER BY m.position, m.rowid`,
       )
@@ -188,6 +188,7 @@ export class RoomStore {
       engine: string;
       fallbacks: string;
       light_model: string | null;
+      skip_full_plan: number;
       approval_level: string;
     }[];
     const members: RoomMemberConfig[] = rows.map((r) => {
@@ -202,6 +203,7 @@ export class RoomStore {
         engine: r.engine,
         ...(fallbacks.length > 0 && { fallbacks }),
         ...(r.light_model !== null && { lightModel: r.light_model }),
+        ...(r.skip_full_plan === 1 && { skipFullPlan: true as const }),
         approvalLevel: r.approval_level as ApprovalLevel,
       };
     });

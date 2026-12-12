@@ -36,6 +36,7 @@ const bot = {
   model: null,
   fallbacks: [],
   lightModel: null,
+  skipFullPlan: false,
   approvalLevel: 'ask_risky',
   budgetDaily: 2,
   tone: null,

@@ -70,6 +70,8 @@ export interface BotDraft {
   fallbacks: FallbackDraft[];
   /** P3-B7: the light model as typed; blank: none. Kept only on an API engine. */
   lightModel: string;
+  /** P3-B12: when its plan is out of room, use a backup at once. Kept only with a backup. */
+  skipFullPlan: boolean;
   approvalLevel: ApprovalLevel;
   /** No daily cap: budgetDaily null. */
   noCap: boolean;
@@ -107,6 +109,7 @@ export function draftFor(bot: BotSummary | null, avatar: BotAvatar = 'sky'): Bot
       modelOther: '',
       fallbacks: [],
       lightModel: '',
+      skipFullPlan: false,
       approvalLevel: 'ask_risky',
       noCap: true,
       budget: '',
@@ -126,6 +129,7 @@ export function draftFor(bot: BotSummary | null, avatar: BotAvatar = 'sky'): Bot
     modelOther: model === 'other' ? (bot.model ?? '') : '',
     fallbacks: bot.fallbacks.map((f) => ({ engine: f.engine, model: f.model ?? '' })),
     lightModel: bot.lightModel ?? '',
+    skipFullPlan: bot.skipFullPlan,
     approvalLevel: bot.approvalLevel,
     noCap: bot.budgetDaily === null,
     budget: bot.budgetDaily === null ? '' : String(bot.budgetDaily),
@@ -148,6 +152,7 @@ export function fromSuggestion(s: BotSuggestion): BotDraft {
     modelOther: '',
     fallbacks: [],
     lightModel: '',
+    skipFullPlan: false,
     approvalLevel: s.approvalLevel,
     noCap: s.budgetDaily === null,
     budget: s.budgetDaily === null ? '' : String(s.budgetDaily),
@@ -160,6 +165,12 @@ export function withEngine(d: BotDraft, engine: BotEngineChoice): BotDraft {
   // A light model is only for API engines: a subscription CLI is never rerouted.
   return { ...d, engine, model: modelChoicesFor(engine).includes(d.model) ? d.model : 'default', lightModel: isApiEngineChoice(engine) ? d.lightModel : '' };
 }
+
+/**
+ * P3-B12: whether the editor offers "use a backup at once when its plan is out of room": only a
+ * subscription tool has a plan to run out of, and only a bot with a backup can use it.
+ */
+export const offersPlanSpread = (d: Pick<BotDraft, 'engine' | 'fallbacks'>): boolean => !isApiEngineChoice(d.engine) && d.fallbacks.length > 0;
 
 /** Arabic-Indic and Persian digits and the Arabic decimal separator, as Latin. */
 export function latinDigits(text: string): string {
@@ -216,6 +227,7 @@ function fieldsOf(d: BotDraft): Fields {
     model: modelOf(d),
     fallbacks: fallbacksOf(d),
     lightModel: lightOf(d),
+    skipFullPlan: offersPlanSpread(d) && d.skipFullPlan,
     approvalLevel: d.approvalLevel,
     budgetDaily: d.noCap ? null : parseBudget(d.budget),
     tone: d.tone === 'default' ? null : d.tone,
@@ -231,7 +243,7 @@ export function createPayload(d: BotDraft): Fields {
 export function patchFor(bot: BotSummary, d: BotDraft): (BotFields & { name?: string; avatar?: BotAvatar }) | null {
   const next = fieldsOf(d);
   const patch: Record<string, unknown> = {};
-  const keys = ['name', 'avatar', 'rolePrompt', 'description', 'engine', 'model', 'lightModel', 'approvalLevel', 'budgetDaily', 'tone'] as const;
+  const keys = ['name', 'avatar', 'rolePrompt', 'description', 'engine', 'model', 'lightModel', 'skipFullPlan', 'approvalLevel', 'budgetDaily', 'tone'] as const;
   for (const key of keys) if (next[key] !== bot[key]) patch[key] = next[key];
   if (JSON.stringify(next.fallbacks) !== JSON.stringify(bot.fallbacks)) patch.fallbacks = next.fallbacks;
   return Object.keys(patch).length > 0 ? (patch as BotFields & { name?: string; avatar?: BotAvatar }) : null;

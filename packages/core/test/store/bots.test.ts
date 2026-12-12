@@ -43,6 +43,7 @@ describe('BotStore.create', () => {
       model: null,
       fallbacks: [],
       lightModel: null,
+      skipFullPlan: false,
       approvalLevel: 'ask_risky',
       budgetDaily: null,
       tone: null,
@@ -220,6 +221,18 @@ describe('BotStore backups (P3-B7)', () => {
     expect(readFallbacks('not json')).toEqual([]);
     expect(readFallbacks(null)).toEqual([]);
     expect(readFallbacks('[]')).toEqual([]);
+  });
+});
+
+describe('BotStore plan spread (P3-B12)', () => {
+  it('keeps "use a backup at once when the plan is out of room", off by default, and gives it to its threads', () => {
+    const bot = bots.create({ name: 'p', avatar: 'sky', fallbacks: [{ engine: 'codex', model: null }], skipFullPlan: true });
+    expect(bots.get(bot.id)?.skipFullPlan).toBe(true);
+    const thread = new ThreadStore(db).create({ title: 't', botId: bot.id });
+    expect(bots.threadConfig(thread.id)?.skipFullPlan).toBe(true);
+    expect(bots.update(bot.id, { skipFullPlan: false }).skipFullPlan).toBe(false);
+    expect(bots.threadConfig(thread.id)).not.toHaveProperty('skipFullPlan');
+    expect(bots.create({ name: 'n', avatar: 'sky' }).skipFullPlan).toBe(false);
   });
 });
 

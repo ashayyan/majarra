@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { USAGE_UPDATED_CHANNEL, type UsageToday } from '@majarra/shared';
-import { UsageLedger, openDatabase, runMigrations } from '@majarra/core';
+import { PlanHeadroom, UsageLedger, openDatabase, runMigrations } from '@majarra/core';
 import { createDefaultHandlers, NotImplementedError } from '../src/handlers.js';
 import { createRendererApi } from '../src/preload-api.js';
 import { createUsageUpdatedSender, type PushTarget } from '../src/run-events.js';
@@ -57,7 +57,36 @@ describe('usage.* handlers', () => {
     await expect(handlers['usage.bots']({ days: 7 })).rejects.toBeInstanceOf(NotImplementedError);
     await expect(handlers['usage.week']({})).rejects.toBeInstanceOf(NotImplementedError);
     await expect(handlers['usage.engines']({ days: 30 })).rejects.toBeInstanceOf(NotImplementedError);
+    await expect(handlers['usage.plans']({})).rejects.toBeInstanceOf(NotImplementedError);
     await expect(handlers['usage.series']({ days: 30 })).rejects.toBeInstanceOf(NotImplementedError);
+  });
+
+  it("answer each plan's last known room, and nothing the tool did not report (P3-B12)", async () => {
+    const plans = new PlanHeadroom(db, { now: () => NOW.getTime() });
+    plans.record('claude', { usedPercent: 27, windowMins: 300, resetsAt: NOW.getTime() + 60_000, limited: false });
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', plans });
+    // Claude ran today (beforeEach), so it is listed even without the report; nothing else ran.
+    await expect(handlers['usage.plans']({})).resolves.toEqual({
+      plans: [
+        {
+          engine: 'claude',
+          usedPercent: 27,
+          windowMins: 300,
+          resetsAt: NOW.getTime() + 60_000,
+          reportedAt: NOW.getTime(),
+          limitedAt: null,
+          limitedUntil: null,
+          full: false,
+        },
+      ],
+    });
+  });
+
+  it('drop a plan row off the schema and pass no extra fields (P3-B12)', async () => {
+    const row = { engine: 'codex', usedPercent: 62, windowMins: 300, resetsAt: 1, reportedAt: 1, limitedAt: null, limitedUntil: null, full: false };
+    const leaky = { list: () => [{ ...row, account: 'me@example.com' }, { ...row, engine: 'openai' }, { ...row, usedPercent: Number.NaN }] };
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', plans: leaky as unknown as PlanHeadroom });
+    await expect(handlers['usage.plans']({})).resolves.toEqual({ plans: [row] });
   });
 
   it('answer the dashboard series with failed runs and the cache share (P5-F1)', async () => {

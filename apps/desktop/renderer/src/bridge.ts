@@ -59,6 +59,7 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'usage.bots',
   'usage.week',
   'usage.engines',
+  'usage.plans',
   'usage.series',
   'voice.status',
   'voice.set',
@@ -474,6 +475,8 @@ export interface BridgeRequests {
   'usage.week': Record<string, never>;
   /** P3-F1: runs and cost per engine and model over the last `days` local days (1..90). Resolves { engines }. */
   'usage.engines': { days: number };
+  /** P3-B12: what each subscription tool last said of its plan's room. Resolves { plans }. */
+  'usage.plans': Record<string, never>;
   'usage.series': { days: number };
   /**
    * Memory (P2-B3): one scope's facts, newest first; botId with scope 'bot' only.
@@ -1306,6 +1309,8 @@ export interface BotFields {
   fallbacks?: BotFallbackView[];
   /** P3-B7: an API engine's model for short messages and a nearly spent budget; null: none. */
   lightModel?: string | null;
+  /** P3-B12: when its plan is out of room, a backup with room takes the turn at once. */
+  skipFullPlan?: boolean;
   approvalLevel?: ApprovalLevel;
   budgetDaily?: number | null;
   tone?: BotTone | null;
@@ -1348,6 +1353,8 @@ export interface BotSummary {
   fallbacks: BotFallbackView[];
   /** P3-B7: the light model for short messages (API engines only); null when none. */
   lightModel: string | null;
+  /** P3-B12: when its plan is out of room, a backup with room takes the turn at once. */
+  skipFullPlan: boolean;
   approvalLevel: ApprovalLevel;
   budgetDaily: number | null;
   tone: BotTone | null;
@@ -1775,6 +1782,9 @@ export function readBot(raw: unknown): BotSummary | null {
   // An older main sends no light model: none.
   const lightModel = raw.lightModel === undefined ? null : raw.lightModel;
   if (lightModel !== null && !(typeof lightModel === 'string' && BOT_MODEL_ID.test(lightModel))) return null;
+  // An older main sends no plan spread: off.
+  const skipFullPlan = raw.skipFullPlan === undefined ? false : raw.skipFullPlan;
+  if (typeof skipFullPlan !== 'boolean') return null;
   if (typeof id !== 'string' || id === '') return null;
   if (typeof name !== 'string' || name === '' || name.length > BOT_NAME_MAX) return null;
   if (!oneOf(BOT_AVATARS, avatar) || !oneOf(APPROVAL_LEVELS, approvalLevel)) return null;
@@ -1784,7 +1794,7 @@ export function readBot(raw: unknown): BotSummary | null {
   if (model !== null && typeof model !== 'string') return null;
   if (!isNullableUsd(budgetDaily) || (tone !== null && !oneOf(BOT_TONES, tone))) return null;
   if (typeof createdAt !== 'string' || typeof updatedAt !== 'string') return null;
-  return { id, name, avatar, rolePrompt, description, engine, model, fallbacks, lightModel, approvalLevel, budgetDaily, tone, createdAt, updatedAt };
+  return { id, name, avatar, rolePrompt, description, engine, model, fallbacks, lightModel, skipFullPlan, approvalLevel, budgetDaily, tone, createdAt, updatedAt };
 }
 
 export type BotListResult = { ok: true; bots: BotSummary[] } | { ok: false; code: string };

@@ -136,6 +136,7 @@ describe('mock bridge', () => {
       'usage.bots',
       'usage.week',
       'usage.engines',
+      'usage.plans',
       'usage.series',
       'voice.status',
       'voice.set',

@@ -50,6 +50,8 @@ export const usageRequestSchemas = {
   'usage.week': z.strictObject({}),
   // P3-F1: runs and cost per engine and model over the last `days` local days, for the model picker.
   'usage.engines': z.strictObject({ days: z.number().int().min(1).max(USAGE_DAILY_MAX_DAYS) }),
+  // P3-B12: what each subscription tool last said about its plan's room. No arguments.
+  'usage.plans': z.strictObject({}),
   // P5-F1: the dashboard's series over the last `days` local days, today included, oldest first.
   'usage.series': z.strictObject({ days: z.number().int().min(1).max(USAGE_DAILY_MAX_DAYS) }),
 } as const;
@@ -184,6 +186,31 @@ export const usageEngineSchema = z.strictObject({
   costEstimated: z.boolean(),
 });
 
+/** P3-B12: the subscription engines whose plans Majarra reads (each the person's own sign-in). */
+export const PLAN_ENGINES = Object.freeze(['claude', 'codex', 'copilot'] as const);
+export type PlanEngine = (typeof PLAN_ENGINES)[number];
+/** Most plans one usage.plans answer lists. */
+export const USAGE_PLANS_MAX = 8;
+
+const instant = z.number().int().nonnegative();
+
+/**
+ * P3-B12: one subscription engine's plan as its tool last reported it; never a live reading, and
+ * never an account, a token or a message. Times are ms since 1970. `full`: core counts the plan
+ * as out of room now (the tool said so, or it hit its limit lately and the reset has not passed).
+ */
+export const usagePlanSchema = z.strictObject({
+  engine: z.enum(PLAN_ENGINES),
+  /** Share of the reported window used, 0 to 100 (a tool may report a little over 100). */
+  usedPercent: z.number().min(0).max(1000).finite().nullable(),
+  windowMins: z.number().int().positive().max(527_040).nullable(),
+  resetsAt: instant.nullable(),
+  reportedAt: instant.nullable(),
+  limitedAt: instant.nullable(),
+  limitedUntil: instant.nullable(),
+  full: z.boolean(),
+});
+
 /**
  * P5-F1: one local day of the usage dashboard. The token and cost figures are usage.daily's own
  * (the same rollup); cacheShare is cache read tokens over all input tokens (input + cache read +
@@ -212,6 +239,7 @@ export const usageResponseSchemas = {
   'usage.bots': z.strictObject({ bots: z.array(usageBotSchema).max(USAGE_BOTS_MAX) }),
   'usage.week': usageWeekSchema,
   'usage.engines': z.strictObject({ engines: z.array(usageEngineSchema).max(USAGE_ENGINES_MAX) }),
+  'usage.plans': z.strictObject({ plans: z.array(usagePlanSchema).max(USAGE_PLANS_MAX) }),
   'usage.series': z.strictObject({ days: z.array(usageSeriesDaySchema).max(USAGE_DAILY_MAX_DAYS) }),
 } as const;
 
@@ -233,6 +261,8 @@ export type UsageBotsResponse = z.output<(typeof usageResponseSchemas)['usage.bo
 export type UsageWeekResponse = z.output<(typeof usageResponseSchemas)['usage.week']>;
 export type UsageEngine = z.output<typeof usageEngineSchema>;
 export type UsageEnginesResponse = z.output<(typeof usageResponseSchemas)['usage.engines']>;
+export type UsagePlan = z.output<typeof usagePlanSchema>;
+export type UsagePlansResponse = z.output<(typeof usageResponseSchemas)['usage.plans']>;
 export type UsageSeriesDay = z.output<typeof usageSeriesDaySchema>;
 export type UsageSeriesResponse = z.output<(typeof usageResponseSchemas)['usage.series']>;
 
