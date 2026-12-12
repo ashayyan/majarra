@@ -125,6 +125,8 @@ interface HttpServer {
   url: string;
   seen: { method: string; headers: IncomingMessage['headers']; body: unknown }[];
   set: (o: Partial<HttpBehaviour>) => void;
+  /** Event-stream answers the server still holds open. */
+  openStreams: () => number;
 }
 interface HttpBehaviour {
   sse: boolean;
@@ -134,11 +136,14 @@ interface HttpBehaviour {
   status: number | null;
   redirect: boolean;
   bigAnswer: boolean;
+  /** tools/call opens its event stream and never answers. */
+  hold: boolean;
 }
 
 async function httpServer(): Promise<HttpServer> {
-  const behaviour: HttpBehaviour = { sse: false, token: null, session: 'sess-1', forgetSession: false, status: null, redirect: false, bigAnswer: false };
+  const behaviour: HttpBehaviour = { sse: false, token: null, session: 'sess-1', forgetSession: false, status: null, redirect: false, bigAnswer: false, hold: false };
   const seen: HttpServer['seen'] = [];
+  let openStreams = 0;
   const server: Server = createServer((req: IncomingMessage, res: ServerResponse) => {
     const chunks: Buffer[] = [];
     req.on('data', (c: Buffer) => chunks.push(c));
@@ -190,12 +195,15 @@ async function httpServer(): Promise<HttpServer> {
       if (msg.method === 'initialize' && behaviour.session !== null) headers['mcp-session-id'] = behaviour.session;
       if (behaviour.sse) {
         res.writeHead(200, { ...headers, 'content-type': 'text/event-stream' });
+        openStreams += 1;
+        res.on('close', () => (openStreams -= 1));
         // A notification and a server request first, in pieces, then the answer split across writes.
         res.write(': keep-alive\n\n');
         res.write(`data: ${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/message', params: { level: 'info' } })}\n\n`);
         res.write(`event: message\ndata: ${JSON.stringify({ jsonrpc: '2.0', id: 'srv-1', method: 'ping' })}\r\n\r\n`);
         // A request the client does not take: it must say so, never act on it.
         res.write(`data: ${JSON.stringify({ jsonrpc: '2.0', id: 'srv-2', method: 'roots/list' })}\n\n`);
+        if (behaviour.hold && msg.method === 'tools/call') return;
         const text = JSON.stringify(answer);
         res.write(`id: 7\ndata: ${text.slice(0, 10)}`);
         res.write(`${text.slice(10)}\n\n`);
@@ -214,7 +222,7 @@ async function httpServer(): Promise<HttpServer> {
       }),
   );
   const { port } = server.address() as AddressInfo;
-  return { url: `http://127.0.0.1:${port}/mcp`, seen, set: (o) => Object.assign(behaviour, o) };
+  return { url: `http://127.0.0.1:${port}/mcp`, seen, set: (o) => Object.assign(behaviour, o), openStreams: () => openStreams };
 }
 
 async function httpClient(server: HttpServer, extra: Partial<Parameters<typeof openHttpChannel>[0]> = {}) {
@@ -253,7 +261,22 @@ describe('MCP client over Streamable HTTP (P6-B1)', () => {
     expect((await client.callTool('search', { q: 'a' })).text).toBe('found a');
     expect(notes).toContain('notifications/message');
     await new Promise((r) => setTimeout(r, 50));
+    // Each answer's stream is let go once its answer is in, though the server keeps it open.
+    expect(server.openStreams()).toBe(0);
+    expect(channel.closed).toBe(false);
     expect(server.seen.some((s) => (s.body as { id?: string; result?: unknown })?.id === 'srv-1' && 'result' in (s.body as object))).toBe(true);
+  });
+
+  it('lets go of a stream whose call timed out', async () => {
+    const server = await httpServer();
+    server.set({ sse: true });
+    const { client, channel } = await httpClient(server);
+    server.set({ hold: true });
+    expect(await codeOf(client.callTool('search', {}, { timeoutMs: 200 }))).toBe('TIMEOUT');
+    await new Promise((r) => setTimeout(r, 100));
+    expect(server.openStreams()).toBe(0);
+    expect(server.seen.some((s) => (s.body as { method?: string })?.method === 'notifications/cancelled')).toBe(true);
+    expect(channel.closed).toBe(false);
   });
 
   it('refuses a server request other than ping, and closes a stream that runs past its size cap', async () => {

@@ -75,6 +75,8 @@ export class McpHttpChannel implements McpChannel {
   readonly #maxBytes: number;
   readonly #inner: StreamableHTTPClientTransport;
   readonly #hub = new NotificationHub();
+  /** Event-stream answers still being read, by the request they answer: let go once answered. */
+  readonly #streams = new Map<string | number, () => void>();
   #closed = false;
   #closing: Promise<void> | null = null;
   #fault: McpError | undefined;
@@ -92,6 +94,8 @@ export class McpHttpChannel implements McpChannel {
     this.#inner.onmessage = (message) => {
       this.#hub.hear(message);
       this.onmessage?.(message);
+      // The answer is in: stop reading its stream, even if the server keeps it open.
+      if ('id' in message && !('method' in message) && message.id !== undefined) this.#release(message.id);
     };
     this.#inner.onerror = (error) => this.onerror?.(error);
     this.#inner.onclose = () => this.#end();
@@ -123,6 +127,11 @@ export class McpHttpChannel implements McpChannel {
 
   send(message: JSONRPCMessage, options?: TransportSendOptions): Promise<void> {
     if (this.#closed) return Promise.reject(new McpError('CLOSED', 'The connection is closed'));
+    // A call that timed out or was stopped: its stream is not needed any more.
+    if ('method' in message && message.method === 'notifications/cancelled' && !('id' in message)) {
+      const params = message.params as { requestId?: unknown } | undefined;
+      if (typeof params?.requestId === 'string' || typeof params?.requestId === 'number') this.#release(params.requestId);
+    }
     return this.#inner.send(message, options as Parameters<StreamableHTTPClientTransport['send']>[1]);
   }
 
@@ -142,7 +151,33 @@ export class McpHttpChannel implements McpChannel {
   #end(): void {
     if (this.#closed) return;
     this.#closed = true;
+    for (const id of [...this.#streams.keys()]) this.#release(id);
     this.onclose?.();
+  }
+
+  #release(id: string | number): void {
+    const stop = this.#streams.get(id);
+    if (!stop) return;
+    this.#streams.delete(id);
+    stop();
+  }
+
+  /** The ids of the requests in a POST body (one message or a batch). */
+  static #requestIds(body: unknown): (string | number)[] {
+    if (typeof body !== 'string') return [];
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(body);
+    } catch {
+      return [];
+    }
+    const ids: (string | number)[] = [];
+    for (const m of Array.isArray(parsed) ? parsed : [parsed]) {
+      if (typeof m !== 'object' || m === null || !('method' in m) || !('id' in m)) continue;
+      const id = (m as { id: unknown }).id;
+      if (typeof id === 'string' || typeof id === 'number') ids.push(id);
+    }
+    return ids;
   }
 
   /** Every request the SDK makes, checked: see the file comment. */
@@ -164,12 +199,16 @@ export class McpHttpChannel implements McpChannel {
       if (init?.signal?.aborted) throw error;
       throw new McpError('CLOSED', 'The server could not be reached');
     }
-    if (method === 'DELETE') return response;
+    if (method === 'DELETE') {
+      // Only the status matters: the body is never read, so a server cannot make it large.
+      await response.body?.cancel().catch(() => undefined);
+      return new Response(null, { status: response.status, statusText: response.statusText });
+    }
     if (!response.ok) {
       await response.body?.cancel().catch(() => undefined);
       throw this.#statusError(response, hadSession);
     }
-    return this.#capped(response);
+    return this.#capped(response, McpHttpChannel.#requestIds(init?.body));
   }
 
   #statusError(response: Response, hadSession: boolean): McpError {
@@ -187,16 +226,32 @@ export class McpHttpChannel implements McpChannel {
    * The same answer, read only up to the size cap. A JSON answer past it fails its own call; an
    * event stream past it closes the channel, since the stream could hold any call's answer.
    */
-  #capped(response: Response): Response {
+  async #capped(response: Response, requestIds: readonly (string | number)[]): Promise<Response> {
     const headers = new Headers(response.headers);
     const session = headers.get('mcp-session-id');
     if (session !== null && !SESSION_ID.test(session)) headers.delete('mcp-session-id');
-    if (!response.body) return new Response(null, { status: response.status, statusText: response.statusText, headers });
+    // A POST that carries no request (a notification, an answer to the server) wants no body back.
+    if (!response.body || requestIds.length === 0) {
+      await response.body?.cancel().catch(() => undefined);
+      return new Response(null, { status: response.status, statusText: response.statusText, headers });
+    }
     const stream = (headers.get('content-type') ?? '').toLowerCase().startsWith('text/event-stream');
     const max = this.#maxBytes;
     let size = 0;
     const body = response.body.pipeThrough(
       new TransformStream<Uint8Array, Uint8Array>({
+        start: (controller) => {
+          if (!stream) return;
+          // Ends the stream cleanly and lets the server's connection go.
+          const stop = () => {
+            try {
+              controller.terminate();
+            } catch {
+              // Already ended.
+            }
+          };
+          for (const id of requestIds) this.#streams.set(id, stop);
+        },
         transform: (chunk, controller) => {
           size += chunk.byteLength;
           if (size <= max) {

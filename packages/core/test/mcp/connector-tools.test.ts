@@ -46,6 +46,8 @@ interface FakeApp {
   closed: number;
   lists: number;
   authSeen: (string | null)[];
+  /** Closes the newest client as its channel would, for example after an answer past its size cap. */
+  kill?: () => void;
 }
 
 function app(tools: McpTool[]): FakeApp {
@@ -67,7 +69,14 @@ function setup(apps: Record<string, FakeApp>, connections: ConnectionInfo[], mor
       if (!a) throw new McpError('HTTP', 'no such app');
       a.opened += 1;
       a.authSeen.push(await auth());
+      let dead = false;
+      a.kill = () => {
+        dead = true;
+      };
       const client = {
+        get closed() {
+          return dead;
+        },
         listTools: () => {
           a.lists += 1;
           return a.listError ? Promise.reject(a.listError) : Promise.resolve(a.tools);
@@ -159,6 +168,16 @@ describe('ConnectorTools (P11-B3)', () => {
     const t = setup(apps, [conn('n', 'Notion')]);
     expect((await t.tools.call('notion__search', {})).isError).toBe(false);
     expect(await t.tools.call('notion__nope', {})).toEqual({ text: 'This app is no longer connected to Majarra.', isError: true });
+  });
+
+  it('starts a new connection when the old one closed itself, so one oversized answer does not stop the app', async () => {
+    const apps = { n: app([tool('search')]) };
+    const t = setup(apps, [conn('n', 'Notion')]);
+    expect((await t.tools.call('notion__search', {})).isError).toBe(false);
+    apps.n.kill?.();
+    expect((await t.tools.call('notion__search', {})).isError).toBe(false);
+    expect(apps.n.opened).toBe(2);
+    expect(apps.n.calls).toHaveLength(2);
   });
 
   it('a refused token marks the connection for a new sign-in, drops its tools and never shows the token', async () => {
