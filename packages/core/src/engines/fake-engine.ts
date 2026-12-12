@@ -112,6 +112,68 @@ export const FAKE_SCRIPTS = {
     done,
   ],
   slow: [...Array.from({ length: 20 }, () => [delay(50), emit({ type: 'text_delta', text: 'كلمة ' })]).flat(), done],
+  /** P8-F2: a checklist kept with TodoWrite, as Claude Code sends it; the chat shows the latest list as one card. */
+  todo: [
+    emit({ type: 'text_delta', text: 'سأرتّب العمل في قائمة.' }),
+    emit({
+      type: 'tool_call',
+      toolCallId: 'tc-todo-1',
+      name: 'TodoWrite',
+      input: {
+        todos: [
+          { content: 'قراءة الملاحظات', status: 'in_progress', activeForm: 'أقرأ الملاحظات' },
+          { content: 'كتابة الملخص', status: 'pending', activeForm: 'أكتب الملخص' },
+          { content: 'Send the summary', status: 'pending', activeForm: 'Sending the summary' },
+        ],
+      },
+    }),
+    toolResult('tc-todo-1'),
+    delay(5),
+    emit({
+      type: 'tool_call',
+      toolCallId: 'tc-todo-2',
+      name: 'TodoWrite',
+      input: {
+        todos: [
+          { content: 'قراءة الملاحظات', status: 'completed', activeForm: 'أقرأ الملاحظات' },
+          { content: 'كتابة الملخص', status: 'in_progress', activeForm: 'أكتب الملخص' },
+          { content: 'Send the summary', status: 'pending', activeForm: 'Sending the summary' },
+        ],
+      },
+    }),
+    toolResult('tc-todo-2'),
+    emit({ type: 'text_delta', text: 'أنهيت القراءة وأكتب الملخص الآن.' }),
+    emit({ type: 'usage', inputTokens: 30, outputTokens: 12 }),
+    done,
+  ],
+  /**
+   * P8-F2: a question with choices, as Claude Code's AskUserQuestion sends it. Majarra never answers
+   * it: the tool is refused with a note that the person answers next, and the turn ends.
+   */
+  clarify: [
+    emit({ type: 'text_delta', text: 'قبل أن أبدأ، سؤال واحد.' }),
+    emit({
+      type: 'tool_call',
+      toolCallId: 'tc-ask',
+      name: 'AskUserQuestion',
+      input: {
+        questions: [
+          {
+            question: 'أي صيغة تفضّل للتقرير؟',
+            header: 'الصيغة',
+            multiSelect: false,
+            options: [
+              { label: 'ملخص قصير', description: 'صفحة واحدة' },
+              { label: 'تقرير مفصّل', description: 'مع الجداول' },
+            ],
+          },
+        ],
+      },
+    }),
+    toolResult('tc-ask', 'error'),
+    emit({ type: 'usage', inputTokens: 20, outputTokens: 8 }),
+    done,
+  ],
 } as const satisfies Record<string, FakeScript>;
 
 export interface FakeEngineOptions {

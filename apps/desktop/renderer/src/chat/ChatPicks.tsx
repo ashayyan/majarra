@@ -26,7 +26,7 @@ const MODE_KEYS: Record<ChatMode, MessageKey> = {
   full_access: 'chatModeFull',
 };
 
-const MODEL_KEYS: Record<ChatModel, MessageKey> = {
+export const MODEL_KEYS: Record<ChatModel, MessageKey> = {
   '': 'chatModelDefault',
   opus: 'chatModelOpus',
   sonnet: 'chatModelSonnet',

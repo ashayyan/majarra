@@ -367,6 +367,13 @@ describe('ClaudeAdapter approval level ask_always (P2-B8)', () => {
     expect(valueOf(list[2]?.argv ?? [], '--settings')).toBeUndefined();
   });
 
+  it('TodoWrite and AskUserQuestion get no ask rule (P8-F2): one only keeps a list, the other is the person\'s already', async () => {
+    const engine = make({ tools: ['Read', 'TodoWrite', 'AskUserQuestion'] });
+    await turn(engine, 't1', 'echo one', { askEveryTool: true });
+    const [spawned] = await waitSpawns(1);
+    expect(JSON.parse(valueOf(spawned?.argv ?? [], '--settings') ?? 'null')).toEqual({ permissions: { ask: ['Read'] } });
+  });
+
   it('a prewarm with askEveryTool is reused by the ask_always turn', async () => {
     const engine = make();
     expect(await engine.prewarm({ threadId: 't1', askEveryTool: true })).toBe(true);

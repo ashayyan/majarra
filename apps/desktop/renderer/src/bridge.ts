@@ -17,6 +17,7 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'thread.get',
   'thread.send',
   'thread.fork',
+  'thread.setModel',
   'approval.decide',
   'settings.getYesRules',
   'settings.setYesRules',
@@ -374,6 +375,8 @@ export interface BridgeRequests {
    * Resolves { thread, message }; the source chat stays as it was.
    */
   'thread.fork': { threadId: string; messageId: string; text: string };
+  /** P8-F2 `/model`: a plain chat's model for its later messages; null is the default. */
+  'thread.setModel': { threadId: string; model: string | null };
   'approval.decide': { approvalId: string; decision: 'approve' | 'deny'; always?: true };
   /** P12-L1: which actions need a yes. Resolves YesRulesView. */
   'settings.getYesRules': Record<string, never>;

@@ -4,8 +4,26 @@ import { EngineInputError } from '../src/engines/types.js';
 import { collect } from './contract/engine-contract.js';
 
 describe('FakeEngine', () => {
-  it('ships the seven recorded scripts', () => {
-    expect(Object.keys(FAKE_SCRIPTS).sort()).toEqual(['approval', 'costed', 'error', 'plain', 'slow', 'timed', 'tool_call']);
+  it('ships the nine recorded scripts', () => {
+    expect(Object.keys(FAKE_SCRIPTS).sort()).toEqual(['approval', 'clarify', 'costed', 'error', 'plain', 'slow', 'timed', 'todo', 'tool_call']);
+  });
+
+  it('todo: a TodoWrite list updated in place, each call finished (P8-F2 todo card)', async () => {
+    const results: string[] = [];
+    const events = await collect(new FakeEngine(), 'todo', { runId: 'r1', onToolResult: (id) => results.push(id) });
+    const calls = events.filter((e) => e.type === 'tool_call');
+    expect(calls.map((c) => (c.type === 'tool_call' ? c.name : ''))).toEqual(['TodoWrite', 'TodoWrite']);
+    expect(calls[1]).toMatchObject({ input: { todos: [{ status: 'completed' }, { status: 'in_progress' }, { status: 'pending' }] } });
+    expect(results).toEqual(['tc-todo-1', 'tc-todo-2']);
+    expect(events.at(-1)).toMatchObject({ type: 'result', status: 'completed' });
+  });
+
+  it('clarify: an AskUserQuestion call with choices, never answered, then the turn ends (P8-F2 clarify card)', async () => {
+    const events = await collect(new FakeEngine(), 'clarify', { runId: 'r1' });
+    const call = events.find((e) => e.type === 'tool_call');
+    expect(call).toMatchObject({ name: 'AskUserQuestion', input: { questions: [{ options: [{ label: expect.any(String) }, { label: expect.any(String) }] }] } });
+    expect(events.some((e) => e.type === 'approval_request')).toBe(false);
+    expect(events.at(-1)).toMatchObject({ type: 'result', status: 'completed' });
   });
 
   it('costed: a priced turn whose usage carries COSTED_TURN_USD (P2-Q1)', async () => {

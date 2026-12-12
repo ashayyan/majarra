@@ -190,6 +190,22 @@ export class ThreadStore {
     };
   }
 
+  /**
+   * P8-F2 `/model`: a plain chat's model for its later messages; null goes back to the default.
+   * A bot's chat keeps the model its bot editor sets and a room's members keep their own, so both
+   * throw RoomStoreError ROOM_INVALID and nothing is written. An unknown thread is null.
+   */
+  setModel(id: string, model: string | null): ThreadSummary | null {
+    const found = this.db.prepare('SELECT bot_id, room_id FROM thread WHERE id = ?').get(id) as Pick<ThreadRow, 'bot_id' | 'room_id'> | undefined;
+    if (!found) return null;
+    if (found.bot_id !== null || found.room_id !== null) throw new RoomStoreError('ROOM_INVALID');
+    this.db.prepare('UPDATE thread SET model = ? WHERE id = ?').run(model, id);
+    const row = this.db
+      .prepare('SELECT id, title, bot_id, room_id, mode, model, created_at, updated_at FROM thread WHERE id = ?')
+      .get(id) as unknown as ThreadRow;
+    return toSummary(row);
+  }
+
   list(): ThreadSummary[] {
     const rows = this.db
       .prepare(
