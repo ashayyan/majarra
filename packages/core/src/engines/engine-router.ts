@@ -132,7 +132,7 @@ export class EngineRouter implements EngineAdapter {
   #switchTo(request: EngineRunRequest, next: { engine: string; model?: string } | undefined, from: string, code: EngineErrorCode): void {
     if (next === undefined) return;
     this.#onFallback?.({ from, to: next.engine, code });
-    request.onEngineSwitch?.(next.engine, next.model);
+    request.onEngineSwitch?.(next.engine, next.model, code);
   }
 
   send(runId: string, input: EngineInput): Promise<void> {

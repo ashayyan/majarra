@@ -438,6 +438,15 @@
   color: var(--muted);
 }
 
+/* P3-B7: a backup wrote this reply; one quiet line above the chips. */
+.reply-fallback {
+  margin: 0;
+  padding-block: var(--s-2) 0;
+  padding-inline: var(--s-3);
+  font: 400 12px/1.4 var(--f-body);
+  color: var(--muted);
+}
+
 .reply-chip {
   display: inline-flex;
   align-items: center;

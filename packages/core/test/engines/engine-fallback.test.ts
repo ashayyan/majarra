@@ -56,7 +56,7 @@ describe('P3-B7 engine fallbacks', () => {
         [0, 'text_delta'],
         [1, 'result'],
       ]);
-      expect(onEngineSwitch).toHaveBeenCalledWith('openai', 'gpt-5-mini');
+      expect(onEngineSwitch).toHaveBeenCalledWith('openai', 'gpt-5-mini', code);
       expect(onFallback).toHaveBeenCalledWith({ from: 'claude', to: 'openai', code });
       // The backup gets the same thread and history, its own model, and no backups of its own.
       const sent = openai.requests[0];

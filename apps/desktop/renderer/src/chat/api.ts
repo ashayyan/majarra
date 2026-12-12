@@ -42,6 +42,13 @@ function readBudget(v: unknown): { capUsd: number; spentUsd: number; botId?: str
   return { capUsd: v.capUsd, spentUsd: v.spentUsd, ...(isId(v.botId) && { botId: v.botId }) };
 }
 
+const FALLBACK_REASONS: readonly string[] = ['AUTH_REQUIRED', 'RATE_LIMITED', 'NETWORK', 'ENGINE_CRASHED', 'UNKNOWN'];
+
+/** P3-B7: the backup that answered and why, exactly as main sends it. */
+function isRunFallback(v: unknown): boolean {
+  return isRecord(v) && Object.keys(v).length === 2 && isText(v.engine) && v.engine !== '' && v.engine.length <= 200 && isText(v.reason) && FALLBACK_REASONS.includes(v.reason);
+}
+
 function isPlanUnits(v: unknown): boolean {
   return (
     isRecord(v) &&
@@ -70,7 +77,11 @@ function hasEventFields(e: Record<string, unknown>): boolean {
         (e.planUnits === undefined || isPlanUnits(e.planUnits))
       );
     case 'result':
-      return (e.status === 'completed' || e.status === 'cancelled') && (e.stop === undefined || isRunStop(e.stop, e.status));
+      return (
+        (e.status === 'completed' || e.status === 'cancelled') &&
+        (e.stop === undefined || isRunStop(e.stop, e.status)) &&
+        (e.fallback === undefined || isRunFallback(e.fallback))
+      );
     case 'error':
       return (
         ENGINE_ERROR_CODES.includes(e.code as EngineErrorCode) && isText(e.message) && typeof e.retryable === 'boolean'

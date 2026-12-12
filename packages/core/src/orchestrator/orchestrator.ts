@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import {
+  FALLBACK_REASONS,
   parseEngineEvent,
   type AllowScope,
   type PrivateDataKind,
@@ -9,9 +10,11 @@ import {
   type EngineErrorCode,
   type EngineEvent,
   type EngineInput,
+  type FallbackReason,
   type PendingApproval,
   type PolicyLevel,
   type RunEventPayload,
+  type RunFallback,
   type RunStop,
   type ThreadMessage,
 } from '@majarra/shared';
@@ -1178,10 +1181,12 @@ export class Orchestrator {
     const onTiming = (mark: EngineTimingMark): void => speed.mark(mark);
     const { instructions, model, engine, fallbacks } = config;
     // P3-B7: what the run and usage rows record; a backup that takes over the turn changes both.
-    const ran: { engine: string; model: string | null } = { engine: this.#engineIdOf(config), model: config.runModel };
-    const onEngineSwitch = (switchedEngine: string, switchedModel: string | undefined): void => {
+    const ran: { engine: string; model: string | null; fallback?: RunFallback } = { engine: this.#engineIdOf(config), model: config.runModel };
+    const onEngineSwitch = (switchedEngine: string, switchedModel: string | undefined, reason: EngineErrorCode): void => {
       ran.engine = switchedEngine;
       ran.model = switchedModel ?? null;
+      // P3-B7: the chat says which backup answered and why; a code outside the list reads as "not available".
+      ran.fallback = { engine: switchedEngine, reason: (FALLBACK_REASONS as readonly string[]).includes(reason) ? (reason as FallbackReason) : 'UNKNOWN' };
       try {
         this.#db.prepare('UPDATE run SET engine = ?, model = ? WHERE id = ?').run(ran.engine, ran.model, runId);
       } catch {
@@ -1266,7 +1271,9 @@ export class Orchestrator {
             const stop = event.status === 'cancelled' ? (guard?.stop ?? null) : null;
             const plain = { ...event };
             delete plain.stop;
-            event = stop ? { ...plain, stop } : plain;
+            // Likewise only the orchestrator says a backup answered (P3-B7).
+            delete plain.fallback;
+            event = { ...plain, ...(stop && { stop }), ...(ran.fallback && { fallback: ran.fallback }) };
             this.#finish(runId, event.status === 'completed' ? 'done' : 'cancelled', null, speed, stop);
             break;
           }

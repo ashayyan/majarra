@@ -5,7 +5,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { DatabaseSync } from 'node:sqlite';
-import type { EngineEvent } from '@majarra/shared';
+import type { EngineEvent, RunEventPayload } from '@majarra/shared';
 import { EngineRouter } from '../../src/engines/engine-router.js';
 import { FakeEngine } from '../../src/engines/fake-engine.js';
 import type { EngineAdapter, EngineRunRequest, EngineWarmRequest } from '../../src/engines/types.js';
@@ -97,11 +97,32 @@ describe('Orchestrator with bots (P2-B1)', () => {
     };
     const openai = new RecordingEngine();
     const engine = new EngineRouter({ defaultEngine: 'claude', engines: { claude: down, openai } });
-    const orch = make(engine);
+    const events: RunEventPayload[] = [];
+    const orch = make(engine, { onEvent: (p) => events.push(p) });
     await orch.send({ threadId, text: 'hello' }).done;
     expect(openai.runs[0]).toMatchObject({ engine: 'openai', model: 'gpt-5-mini', prompt: 'hello' });
+    // The chat hears which backup answered and why.
+    expect(events.find((p) => p.event.type === 'result')?.event).toMatchObject({
+      status: 'completed',
+      fallback: { engine: 'openai', reason: 'RATE_LIMITED' },
+    });
     expect(db.prepare('SELECT engine, model, status FROM run').all()).toEqual([{ engine: 'openai', model: 'gpt-5-mini', status: 'done' }]);
     expect(db.prepare('SELECT DISTINCT engine, model FROM usage_event').all()).toEqual([{ engine: 'openai', model: 'gpt-5-mini' }]);
+  });
+
+  it('an engine cannot claim a backup answered; only a real switch puts it on the result (P3-B7)', async () => {
+    const claiming: EngineAdapter = {
+      id: 'claude',
+      detect: () => new FakeEngine().detect(),
+      send: () => Promise.resolve(),
+      async *start(request: EngineRunRequest) {
+        yield { runId: request.runId, seq: 0, type: 'result', status: 'completed', fallback: { engine: 'codex', reason: 'NETWORK' } } as EngineEvent;
+      },
+    };
+    const threadId = threads.create({ title: 't' }).id;
+    const events: RunEventPayload[] = [];
+    await make(new EngineRouter({ defaultEngine: 'claude', engines: { claude: claiming } }), { onEvent: (p) => events.push(p) }).send({ threadId, text: 'hi' }).done;
+    expect(events.find((p) => p.event.type === 'result')?.event).not.toHaveProperty('fallback');
   });
 
   it("a bot's backups go with each turn in order, a default model as none (P3-B7)", async () => {
