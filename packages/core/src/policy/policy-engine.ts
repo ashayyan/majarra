@@ -1,10 +1,20 @@
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import { toolTarget, type APPROVAL_RISKS, type EngineInput, type PendingApproval, type PolicyLevel, type YesRules } from '@majarra/shared';
+import {
+  DEFAULT_YES_RULES,
+  LOCKED_ACTION_CLASSES,
+  toolTarget,
+  type APPROVAL_RISKS,
+  type EngineInput,
+  type PendingApproval,
+  type PolicyLevel,
+  type YesRules,
+} from '@majarra/shared';
 import type { AuditLog } from '../audit/audit-log.js';
 import { patternRedactor, type Redactor } from '../secrets/redact.js';
 import type { McpToolHints } from '../mcp/client/mcp-client.js';
-import { decideApproval, isUntrustedSource, type ApprovalVerdict } from './approval-policy.js';
+import { actionClassFor, decideApproval, isUntrustedSource, type ApprovalCall, type ApprovalVerdict } from './approval-policy.js';
+import { callFingerprint, EarlierYes, EARLIER_YES_MS } from './earlier-yes.js';
 
 /** How long a pending approval waits for the user before it is denied. */
 export const APPROVAL_TIMEOUT_MS = 5 * 60_000;
@@ -20,8 +30,9 @@ export type ApprovalOutcome = 'approved' | 'denied';
 /**
  * Who settled an approval, as stored in approval.decided_by. 'policy': the bot's approval level
  * or the chat's mode let the call run without asking (P2-B8 just_do_it, or Full access).
+ * 'earlier_yes': the person already said yes to this exact call in the same job (P12-L5).
  */
-export type ApprovalDecider = 'user' | 'timeout' | 'run_ended' | 'policy';
+export type ApprovalDecider = 'user' | 'timeout' | 'run_ended' | 'policy' | 'earlier_yes';
 
 /** What one run's approvals are judged by (P2-B8). Fixed when the run starts. */
 export interface RunPolicy {
@@ -29,6 +40,11 @@ export interface RunPolicy {
   /** The thread read untrusted content before this run (see PolicyEngine.threadTainted). */
   readonly tainted: boolean;
   readonly workspaceDirs: readonly string[];
+  /**
+   * The job a yes is remembered in (P12-L5): the thread, so a later run of the same job is not
+   * asked twice for the same call. Absent: the run alone.
+   */
+  readonly job?: string;
 }
 
 /** A run that never got a RunPolicy is judged as ask_risky: every routed call asks. */
@@ -48,6 +64,8 @@ interface RunState {
   tainted: boolean;
   /** toolCallId → the tool and input the engine announced, for the floor checks. */
   readonly inputs: Map<string, { readonly name: string; readonly input: unknown }>;
+  /** Untrusted calls already counted as the job's outside reads (P12-L5). */
+  readonly counted: Set<string>;
 }
 
 export class ApprovalNotFoundError extends Error {
@@ -78,6 +96,8 @@ export interface PolicyEngineOptions {
   connectorHints?: (tool: string) => { readonly hints: McpToolHints; readonly trusted: boolean } | undefined;
   /** The person's rules for which actions need a yes (P12-L1), read at every review. Absent: the defaults. */
   yesRules?: () => YesRules;
+  /** How long a person's yes covers the same call again in the same job (P12-L5). */
+  earlierYesMs?: number;
 }
 
 export interface ToolCallRecord {
@@ -103,6 +123,15 @@ interface Pending {
   readonly timer: ReturnType<typeof setTimeout>;
   /** What the card was built from, so it can be shown again (P1-B9). */
   readonly request: ApprovalRecord;
+  /** Set when the person's answer may be remembered for the same call (P12-L5). */
+  readonly remember?: Remember;
+}
+
+interface Remember {
+  readonly job: string;
+  readonly fingerprint: string;
+  /** The job's outside reads once this call has run. */
+  readonly reads: number;
 }
 
 function engineKey(runId: string, engineApprovalId: string): string {
@@ -146,6 +175,10 @@ export class PolicyEngine {
   readonly #byEngineId = new Map<string, string>();
   /** Per-run approval level and taint (P2-B8). */
   readonly #runs = new Map<string, RunState>();
+  /** The person's own yeses per job (P12-L5). */
+  readonly #earlierYes: EarlierYes;
+  /** Outside reads per job since the app started (P12-L5): a new one ends an earlier yes's cover. */
+  readonly #jobReads = new Map<string, number>();
 
   constructor(options: PolicyEngineOptions) {
     this.#db = options.db;
@@ -157,6 +190,19 @@ export class PolicyEngine {
     this.#audit = options.audit;
     this.#connectorHints = options.connectorHints;
     this.#yesRules = options.yesRules;
+    this.#earlierYes = new EarlierYes(options.earlierYesMs ?? EARLIER_YES_MS);
+  }
+
+  /** Forget the remembered yeses of one job, or of all (P12-L5): the kill switch, a reset. */
+  forgetEarlierYes(job?: string): void {
+    this.#earlierYes.clear(job);
+  }
+
+  #countRead(state: RunState, runId: string, toolCallId: string): void {
+    if (state.counted.has(toolCallId)) return;
+    state.counted.add(toolCallId);
+    const job = state.policy.job ?? runId;
+    this.#jobReads.set(job, (this.#jobReads.get(job) ?? 0) + 1);
   }
 
   /** A tool input with its secrets masked (P4-B3): what is stored and what leaves main. */
@@ -194,7 +240,7 @@ export class PolicyEngine {
    * engine nor the model can change it afterwards; only the run's own untrusted reads add taint.
    */
   beginRun(runId: string, policy: RunPolicy): void {
-    this.#runs.set(runId, { policy, tainted: policy.tainted, inputs: new Map() });
+    this.#runs.set(runId, { policy, tainted: policy.tainted, inputs: new Map(), counted: new Set() });
   }
 
   /** True once this run called an untrusted source, or started on a tainted thread. */
@@ -246,7 +292,7 @@ export class PolicyEngine {
    * id: engines may reuse theirs across runs (FakeEngine always says ap-shell), so the renderer
    * only ever sees ours.
    */
-  requestApproval(runId: string, raw: ApprovalRecord): string {
+  requestApproval(runId: string, raw: ApprovalRecord, remember?: Remember): string {
     const request: ApprovalRecord = { ...raw, summary: this.redactSummary(raw.summary) };
     const key = engineKey(runId, request.approvalId);
     const existing = this.#byEngineId.get(key);
@@ -273,7 +319,14 @@ export class PolicyEngine {
       void this.#settle(approvalId, 'deny', 'timeout');
     }, this.#timeoutMs);
     timer.unref?.();
-    this.#pending.set(approvalId, { runId, engineApprovalId: request.approvalId, toolRunId, timer, request });
+    this.#pending.set(approvalId, {
+      runId,
+      engineApprovalId: request.approvalId,
+      toolRunId,
+      timer,
+      request,
+      ...(remember && { remember }),
+    });
     this.#byEngineId.set(key, approvalId);
     return approvalId;
   }
@@ -288,24 +341,34 @@ export class PolicyEngine {
     const state = this.#stateOf(runId);
     const seen = state.inputs.get(request.toolCallId);
     const known = this.#connectorHints?.(request.tool);
-    const verdict = decideApproval(
-      {
-        ...state.policy,
-        tainted: state.policy.tainted || state.tainted,
-        ...(this.#yesRules && { yesRules: this.#yesRules() }),
-      },
-      {
-        tool: request.tool,
-        engineRisk: request.risk,
-        input: seen?.name === request.tool ? seen.input : undefined,
-        ...(known && { hints: known.hints, trustHints: known.trusted }),
-      },
-    );
+    const yesRules = this.#yesRules?.() ?? DEFAULT_YES_RULES;
+    const call: ApprovalCall = {
+      tool: request.tool,
+      engineRisk: request.risk,
+      input: seen?.name === request.tool ? seen.input : undefined,
+      ...(known && { hints: known.hints, trustHints: known.trusted }),
+    };
+    const tainted = state.policy.tainted || state.tainted;
+    const verdict = decideApproval({ ...state.policy, tainted, yesRules }, call);
+    const job = state.policy.job ?? runId;
+    const readsBefore = this.#jobReads.get(job) ?? 0;
     // The call about to run reads untrusted content: every later call of the run is judged tainted
     // (also when the person approves it; a Deny leaves the flag on, which only asks more).
-    if (isUntrustedSource(request.tool)) state.tainted = true;
-    const approvalId = this.requestApproval(runId, request);
-    if (verdict.action !== 'allow') return { approvalId, verdict };
+    if (isUntrustedSource(request.tool)) {
+      state.tainted = true;
+      this.#countRead(state, runId, request.toolCallId);
+    }
+    const reads = this.#jobReads.get(job) ?? 0;
+    const remember = this.#rememberable(job, state.policy, call, seen !== undefined && seen.name === request.tool, verdict, yesRules, reads);
+    const approvalId = this.requestApproval(runId, request, remember);
+    if (verdict.action !== 'allow') {
+      if (remember && this.#earlierYes.covers(job, remember.fingerprint, this.#now().getTime(), readsBefore)) {
+        const outcome = (await this.#settle(approvalId, 'approve', 'earlier_yes')) ?? 'denied';
+        if (outcome === 'approved') this.#earlierYes.ranAgain(job, remember.fingerprint, reads);
+        return { approvalId, verdict: { ...verdict, action: 'allow' }, outcome };
+      }
+      return { approvalId, verdict };
+    }
     const outcome = (await this.#settle(approvalId, 'approve', 'policy')) ?? 'denied';
     return { approvalId, verdict, outcome };
   }
@@ -332,7 +395,10 @@ export class PolicyEngine {
     // An untrusted source the engine ran without asking us still taints the run (P4-B2).
     const state = this.#runs.get(runId);
     const name = state?.inputs.get(toolCallId)?.name;
-    if (state && name !== undefined && isUntrustedSource(name)) state.tainted = true;
+    if (state && name !== undefined && isUntrustedSource(name)) {
+      state.tainted = true;
+      this.#countRead(state, runId, toolCallId);
+    }
     const toolRunId = this.#toolRuns.get(runId)?.get(toolCallId);
     if (toolRunId === undefined) return false;
     for (const pending of this.#pending.values()) {
@@ -361,10 +427,37 @@ export class PolicyEngine {
     this.#runs.delete(runId);
   }
 
+  /**
+   * Whether the person's answer to this call may cover the same call again (P12-L5). Never on
+   * Always ask, never past a floor (credentials, outside the workspace and the rest), never for
+   * spend or passwords, never for a class the person set to Always ask, and never without the
+   * exact input the engine announced.
+   */
+  #rememberable(
+    job: string,
+    policy: RunPolicy,
+    call: ApprovalCall,
+    inputKnown: boolean,
+    verdict: ApprovalVerdict,
+    yesRules: YesRules,
+    reads: number,
+  ): Remember | undefined {
+    if (!inputKnown || call.input === undefined) return undefined;
+    if (policy.level === 'ask_always' || verdict.floor !== null) return undefined;
+    const action = actionClassFor(call, verdict.floor);
+    if (action) {
+      if ((LOCKED_ACTION_CLASSES as readonly string[]).includes(action.cls)) return undefined;
+      if (yesRules[action.cls] === 'ask') return undefined;
+    }
+    const fingerprint = callFingerprint(call.tool, call.input);
+    if (fingerprint === null) return undefined;
+    return { job, fingerprint, reads };
+  }
+
   #stateOf(runId: string): RunState {
     let state = this.#runs.get(runId);
     if (!state) {
-      state = { policy: DEFAULT_RUN_POLICY, tainted: false, inputs: new Map() };
+      state = { policy: DEFAULT_RUN_POLICY, tainted: false, inputs: new Map(), counted: new Set() };
       this.#runs.set(runId, state);
     }
     return state;
@@ -391,6 +484,12 @@ export class PolicyEngine {
     }
     const outcome: ApprovalOutcome = decision === 'approve' ? 'approved' : 'denied';
     this.#auditDecision(pending, outcome, by);
+    // Only the person's own answer is remembered (P12-L5); a no forgets an earlier yes.
+    if (pending.remember && by === 'user') {
+      const { job, fingerprint, reads } = pending.remember;
+      if (outcome === 'approved') this.#earlierYes.remember(job, fingerprint, this.#now().getTime(), reads);
+      else this.#earlierYes.forget(job, fingerprint);
+    }
     try {
       await this.#send(pending.runId, {
         type: 'approval_decision',

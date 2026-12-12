@@ -559,7 +559,8 @@ export class Orchestrator {
     } catch {
       tainted = true;
     }
-    this.#policy.beginRun(runId, { level, tainted, workspaceDirs: this.#workspaceDirs });
+    // P12-L5: a yes is remembered per thread, so a later run of the same job is not asked twice.
+    this.#policy.beginRun(runId, { level, tainted, workspaceDirs: this.#workspaceDirs, job: threadId });
     const frame: FrameHook = { flush: () => undefined };
     // Background jobs hold off while this reply is in flight (P1.5-B6).
     const releaseForeground = this.#background?.foreground();
@@ -796,6 +797,8 @@ export class Orchestrator {
   async stopAll(): Promise<{ stopped: number }> {
     const runs = [...this.#live.values()];
     const chains = [...this.#chains.values()];
+    // P12-L5: after the kill switch, every call asks again.
+    this.#policy.forgetEarlierYes();
     for (const chain of chains) chain.controller.abort();
     for (const run of runs) run.controller.abort();
     const settle = (work: () => Promise<unknown> | undefined): Promise<unknown> => {
