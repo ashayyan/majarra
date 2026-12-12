@@ -41,6 +41,17 @@ describe('ThreadStore', () => {
     expect(store.list().map((t) => t.id)).toEqual([a.id, b.id]);
   });
 
+  it("reads a run's last reply for Slack (P12-I1)", () => {
+    const thread = store.create({ title: 't' });
+    const run = '00000000-0000-4000-8000-0000000000aa';
+    db.prepare("INSERT INTO run (id, thread_id, engine, status, started_at) VALUES (?, ?, 'fake', 'done', '2026-12-11T00:00:00.000Z')").run(run, thread.id);
+    const insert = db.prepare("INSERT INTO message (id, thread_id, run_id, role, text, created_at) VALUES (?, ?, ?, 'assistant', ?, ?)");
+    insert.run('00000000-0000-4000-8000-0000000000b1', thread.id, run, 'First part', '2026-12-11T00:00:01.000Z');
+    insert.run('00000000-0000-4000-8000-0000000000b2', thread.id, run, 'Final answer', '2026-12-11T00:00:02.000Z');
+    expect(store.lastReply(run)).toBe('Final answer');
+    expect(store.lastReply('00000000-0000-4000-8000-0000000000cc')).toBeNull();
+  });
+
   it('returns null for an unknown thread', () => {
     expect(store.get('00000000-0000-4000-8000-000000000000')).toBeNull();
   });

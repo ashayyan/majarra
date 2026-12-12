@@ -235,6 +235,16 @@ export class ThreadStore {
     return { ...toSummary(row), messages: this.withTools(rows), hasMore };
   }
 
+  /** P12-I1: a run's last reply, as written, or null when it wrote none (or the run is unknown). */
+  lastReply(runId: string): string | null {
+    const row = this.db
+      .prepare(
+        `SELECT text FROM message WHERE run_id = ? AND role = 'assistant' ORDER BY created_at DESC, rowid DESC LIMIT 1`,
+      )
+      .get(runId) as unknown as { text: string } | undefined;
+    return row && typeof row.text === 'string' ? row.text : null;
+  }
+
   /** An opened tool row's full input (tool.get, P1.5-F2), redacted (P4-B3), or null for an unknown id. */
   toolDetail(toolRunId: string): ToolDetail | null {
     const row = this.db

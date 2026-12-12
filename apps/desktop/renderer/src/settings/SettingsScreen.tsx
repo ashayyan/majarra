@@ -5,6 +5,7 @@ import { PixelIcon } from '../sprites';
 import { LanguageSwitch } from '../LanguageSwitch';
 import { YesRulesSection } from '../approval/YesRulesSection';
 import { PhoneSection } from '../connections/PhoneSection';
+import { SlackSection } from '../connections/SlackSection';
 import { BriefSection } from '../brief/BriefSection';
 import { AskBarSection } from '../askbar/AskBarSection';
 import { BotToBotSection } from '../rooms/BotToBotSection';
@@ -61,6 +62,8 @@ export function SettingsScreen({ bridge, onClose }: { bridge: MajarraBridge; onC
       <YesRulesSection bridge={bridge} />
 
       <PhoneSection bridge={bridge} />
+
+      <SlackSection bridge={bridge} />
 
       <BriefSection bridge={bridge} />
 
