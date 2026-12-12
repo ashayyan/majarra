@@ -189,6 +189,9 @@ function makeHandlers(): IpcHandlers {
     'routine.previewSchedule': vi.fn(async () => {
       throw new RoutineRuleError('SCHEDULE_OUT_OF_RANGE');
     }),
+    'routine.forecast': vi.fn(async () => {
+      throw new NotFoundError();
+    }),
     'job.start': vi.fn(async () => {
       throw new JobRuleError('JOB_OPEN');
     }),
@@ -499,6 +502,7 @@ describe('createIpcDispatcher', () => {
       ['routine.previewSchedule', { schedule: { kind: 'once', at: 'tomorrow' } }],
       ['routine.previewSchedule', { schedule: { kind: 'cron', expr: '0 9 * * *' }, timezone: 'Mars/Olympus' }],
       ['routine.runNow', { routineId: ROUTINE, now: true }],
+      ['routine.forecast', { routineId: ROUTINE, days: 30 }],
     ] as const) {
       await expect(dispatch(channel, payload)).resolves.toMatchObject({ ok: false, error: { code: 'INVALID_PAYLOAD' } });
     }

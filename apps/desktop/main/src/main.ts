@@ -29,6 +29,7 @@ import {
   LearnReview,
   BotBudget,
   RoomCaps,
+  RoutineForecaster,
   RoutineRuns,
   RoutineScheduler,
   RoutineStore,
@@ -119,6 +120,7 @@ import { createMemoryExportPicker } from './memory-import-dialog.js';
 import { createAttachmentPicker } from './attachment-dialog.js';
 import { createJobAlerter, type JobAlert } from './job-alerts.js';
 import { inQuietHours, openNotificationSettings } from './notification-settings.js';
+import { createFairUseNotice } from './routine-fair-use.js';
 import { UpdateChecker, openUpdateSettings } from './updates.js';
 import { createLearnService, openLearnSettings } from './learning.js';
 import { createBotSessions } from './bot-sessions.js';
@@ -677,6 +679,10 @@ if (!app.requestSingleInstanceLock()) {
     // P5-B1: routines, and which runs a routine started (its daily cap, scope 'routine').
     const routines = new RoutineStore(store.db);
     const routineRuns = new RoutineRuns({ db: store.db });
+    // P5-B2: the fair-use forecast (runs a day, cost per run, the cap that applies), read-only.
+    const routineForecaster = new RoutineForecaster({ db: store.db, routines });
+    // Set once the notification path exists (below); a catch-up at start-up comes before it and is not told.
+    let fairUseNotice: ReturnType<typeof createFairUseNotice> | null = null;
     const orchestrator = new Orchestrator({
       db: store.db,
       threads: store.threads,
@@ -776,6 +782,11 @@ if (!app.requestSingleInstanceLock()) {
       wakeLock: createRoutineWakeLock(powerSaveBlocker, log),
       // P12-S4: a routine that starts with /name runs that saved skill (its bot's, or a shared one).
       skillsFor: (routine) => skillStore.list(routine.botId).map((skill) => skill.name),
+      // P5-B2: a scheduled firing that would pass its cap still runs (the cap stop protects the
+      // money), but the person is told once that day.
+      beforeSend: (routine, trigger) => {
+        fairUseNotice?.(routine, trigger);
+      },
     });
     // After sleep, look at once: what came due while asleep is caught up (or skipped) now.
     powerMonitor.on('resume', () => scheduler.tick());
@@ -847,6 +858,13 @@ if (!app.requestSingleInstanceLock()) {
     };
     // P12-G3: look for phone answers every 30 seconds, only while a button waits.
     loopInterval(() => void phone.checkAnswers(), 30_000).unref();
+    // P5-B2: under the jobs switch, so the notification settings and quiet hours apply.
+    fairUseNotice = createFairUseNotice({
+      forecast: (routineId) => routineForecaster.forecast(routineId),
+      notify: showAlert('jobs'),
+      focus: focusWindow,
+      locale: () => uiLocale(locale),
+    });
     const jobAlert = createJobAlerter({
       notify: showAlert('jobs'),
       isFocused: () => BrowserWindow.getFocusedWindow() !== null,
@@ -1224,6 +1242,8 @@ if (!app.requestSingleInstanceLock()) {
           // P5-B1: routine CRUD, run now and one-sentence schedules; changes re-arm the scheduler.
           routines,
           scheduler,
+          // P5-B2: the fair-use line under a routine's cap.
+          forecaster: routineForecaster,
           // P11-F1: goal mode; a job's question is answered and its runs stopped from the job view.
           jobs: {
             start: (input) => jobs.start(input),

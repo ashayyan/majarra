@@ -11,6 +11,7 @@ import type {
   PreviewScheduleResponse,
   Routine,
   RoutineDeleteResponse,
+  RoutineForecast,
   RoutineListResponse,
   RoutineRunNowResponse,
 } from './routine.js';
@@ -263,6 +264,7 @@ export interface IpcResponses {
   'routine.runNow': RoutineRunNowResponse;
   'routine.parseSchedule': ParseScheduleResponse;
   'routine.previewSchedule': PreviewScheduleResponse;
+  'routine.forecast': RoutineForecast;
   'job.start': JobView;
   'job.get': JobView | null;
   'job.answer': JobAnswerResponse;

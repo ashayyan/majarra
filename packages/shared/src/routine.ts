@@ -207,6 +207,8 @@ export const routineRequestSchemas = {
     /** Cron fields and one-shot times are read in it. Default: the computer's own time zone. */
     timezone: timeZoneSchema.optional(),
   }),
+  // P5-B2: how often the routine fires, what a run has cost lately, and whether it would pass its cap today.
+  'routine.forecast': z.strictObject({ routineId }),
 } as const;
 
 const ref = z.string().min(1).max(128);
@@ -247,6 +249,38 @@ export const scheduleReadingSchema = z.strictObject({
   nextRuns: z.array(z.iso.datetime({ offset: true })).max(SCHEDULE_PREVIEW_RUNS),
 });
 
+/** Most firings a day can hold: a cron every minute. */
+export const ROUTINE_FORECAST_RUNS_MAX = 1440;
+/** How many past runs the forecast averages at most (the newest of the last 30 days). */
+export const ROUTINE_FORECAST_HISTORY_MAX = 1000;
+const usd = z.number().min(0).max(1e9);
+const firings = z.number().int().min(0).max(ROUTINE_FORECAST_RUNS_MAX);
+
+/**
+ * P5-B2: the fair-use forecast for one routine.
+ * - runsNext24h: firings in the next 24 hours; null for an event routine (no clock time).
+ * - runsLeftToday: firings from now to the end of today (local), the day caps count on; null for an event routine.
+ * - avgCostUsd: what one of its runs cost on average over the last 30 days (runsAveraged of them); null with none.
+ * - cap: the cap that leaves less room today: the routine's own, or its bot's daily budget; null with neither.
+ * - projectedUsd: today's spend plus the rest of today's firings at the average; null without an average.
+ * - overCap: the projection passes the cap. passesAtRun: which firing from now would pass it (1 = the next one).
+ * - onPlan: the target runs on a subscription CLI (Claude Code, Codex, Copilot), where the dollars are the
+ *   vendor's estimate and the real limit is the plan's usage window.
+ */
+export const routineForecastSchema = z.strictObject({
+  routineId: ref,
+  runsNext24h: firings.nullable(),
+  runsLeftToday: firings.nullable(),
+  avgCostUsd: usd.nullable(),
+  runsAveraged: z.number().int().min(0).max(ROUTINE_FORECAST_HISTORY_MAX),
+  cap: z.strictObject({ source: z.enum(['routine', 'bot']), capUsd: usd, spentUsd: usd }).nullable(),
+  projectedUsd: usd.nullable(),
+  overCap: z.boolean(),
+  passesAtRun: z.number().int().min(1).max(ROUTINE_FORECAST_RUNS_MAX).nullable(),
+  onPlan: z.boolean(),
+});
+export type RoutineForecast = z.output<typeof routineForecastSchema>;
+
 export const routineResponseSchemas = {
   'routine.list': z.strictObject({ routines: z.array(routineSchema).max(MAX_ROUTINES) }),
   'routine.get': routineSchema.nullable(),
@@ -256,6 +290,7 @@ export const routineResponseSchemas = {
   'routine.runNow': z.strictObject({ threadId: ref, runId: ref }),
   'routine.parseSchedule': scheduleReadingSchema,
   'routine.previewSchedule': scheduleReadingSchema,
+  'routine.forecast': routineForecastSchema,
 } as const;
 
 export type RoutineChannel = keyof typeof routineRequestSchemas;

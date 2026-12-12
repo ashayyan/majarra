@@ -86,6 +86,11 @@ export interface RoutineSchedulerOptions {
   maxSleepMs?: number;
   /** P12-S4: the names of the skills a routine's bot may use, for a `/skill` prompt. */
   skillsFor?: (routine: Routine) => readonly string[];
+  /**
+   * P5-B2: a firing passed every check and its prompt is about to be sent (main's fair-use
+   * notice looks at the forecast here). Errors are swallowed; it never stops the firing.
+   */
+  beforeSend?: (routine: Routine, trigger: RoutineTrigger) => void;
 }
 
 /** A time handled within 2 minutes of itself fired on time; later, it was missed. */
@@ -113,6 +118,7 @@ export class RoutineScheduler {
   readonly #now: () => Date;
   readonly #timers: SchedulerTimers;
   readonly #skillsFor: (routine: Routine) => readonly string[];
+  readonly #beforeSend: RoutineSchedulerOptions['beforeSend'];
   readonly #audit: AuditLog | undefined;
   readonly #onFired: RoutineSchedulerOptions['onFired'];
   readonly #wakeLock: WakeLock | undefined;
@@ -137,6 +143,7 @@ export class RoutineScheduler {
     this.#graceMs = options.graceMs ?? ROUTINE_GRACE_MS;
     this.#maxSleepMs = options.maxSleepMs ?? ROUTINE_MAX_SLEEP_MS;
     this.#skillsFor = options.skillsFor ?? (() => []);
+    this.#beforeSend = options.beforeSend;
   }
 
   #text(routine: Routine): string {
@@ -275,6 +282,7 @@ export class RoutineScheduler {
       this.#safe(() => this.#routines.disable(routine.id));
       return this.#refuse(routine, trigger, 'skipped', 'TARGET_NOT_FOUND', null, true);
     }
+    this.#safe(() => this.#beforeSend?.(routine, trigger));
     this.#runs.bind(threadId, routine.id, trigger);
     let started: StartedRun;
     try {

@@ -48,6 +48,7 @@ describe('routine.* channels (P5-B1)', () => {
       'routine.runNow',
       'routine.parseSchedule',
       'routine.previewSchedule',
+      'routine.forecast',
     ]);
     for (const c of ROUTINE_CHANNELS) expect(IPC_CHANNEL_NAMES).toContain(c);
   });
@@ -153,6 +154,51 @@ describe('routine.* channels (P5-B1)', () => {
       expect(schema.safeParse({ schedule: daily, echo, nextRuns: ['tomorrow'] }).success).toBe(false);
       expect(schema.safeParse({ schedule: { kind: 'interval', minutes: 2 }, echo, nextRuns }).success).toBe(false);
     }
+  });
+});
+
+describe('routine.forecast (P5-B2)', () => {
+  const forecast = {
+    routineId: ROUTINE,
+    runsNext24h: 6,
+    runsLeftToday: 4,
+    avgCostUsd: 0.4,
+    runsAveraged: 12,
+    cap: { source: 'routine', capUsd: 2, spentUsd: 0.8 },
+    projectedUsd: 2.4,
+    overCap: true,
+    passesAtRun: 4,
+    onPlan: true,
+  };
+
+  it('takes a routine id only', () => {
+    expect(ok('routine.forecast', { routineId: ROUTINE })).toBe(true);
+    expect(ok('routine.forecast', {})).toBe(false);
+    expect(ok('routine.forecast', { routineId: ROUTINE, days: 30 })).toBe(false);
+  });
+
+  it('answers strictly, with nulls for no history, no cap and an event routine', () => {
+    const schema = routineResponseSchemas['routine.forecast'];
+    expect(schema.safeParse(forecast).success).toBe(true);
+    expect(
+      schema.safeParse({
+        ...forecast,
+        runsNext24h: null,
+        runsLeftToday: null,
+        avgCostUsd: null,
+        runsAveraged: 0,
+        cap: null,
+        projectedUsd: null,
+        overCap: false,
+        passesAtRun: null,
+        onPlan: false,
+      }).success,
+    ).toBe(true);
+    expect(schema.safeParse({ ...forecast, cap: { ...forecast.cap, source: 'room' } }).success).toBe(false);
+    expect(schema.safeParse({ ...forecast, extra: 1 }).success).toBe(false);
+    expect(schema.safeParse({ ...forecast, avgCostUsd: -1 }).success).toBe(false);
+    expect(schema.safeParse({ ...forecast, runsNext24h: 1.5 }).success).toBe(false);
+    expect(schema.safeParse({ ...forecast, passesAtRun: 0 }).success).toBe(false);
   });
 });
 

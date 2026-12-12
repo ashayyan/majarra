@@ -204,6 +204,7 @@ describe('mock bridge', () => {
       'routine.runNow',
       'routine.parseSchedule',
       'routine.previewSchedule',
+      'routine.forecast',
       'job.start',
       'job.get',
       'job.answer',
