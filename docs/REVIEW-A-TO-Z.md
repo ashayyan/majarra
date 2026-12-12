@@ -32,7 +32,7 @@ engines, the learning loop and the cloud tier (section 4).
 our own `shared` package, which uses zod. That keeps the app small and auditable, but five free bases would make
 it faster to finish and better than our own:
 
-1. **Agent Client Protocol SDK** (Apache-2.0) plus **codex-acp** and the **GitHub Copilot SDK** (MIT) for engines.
+1. **Agent Client Protocol SDK** (Apache-2.0) for every ACP engine, Copilot included (done in PR 152).
    New engines become a config row instead of a parser we write and keep up.
 2. **MCP TypeScript SDK v2** (Apache-2.0/MIT) for connectors. Our MCP client speaks the 2025-06-18 spec; v2 speaks
    2026-07-28 and has the OAuth helpers, and v1-era clients stop getting fixes around January 2027.
@@ -108,10 +108,14 @@ review in TASKS.md; "partly" means a first slice is merged.
 - **Engines.** Warm Claude Code per chat, one shared Codex app-server, GitHub Copilot, and Agent Client Protocol
   CLIs (Grok Build and others), each enabled only after its terms are checked. Built for Claude, Codex, ACP (P1-B2,
   P1.5-B1, P3-B1, P3-B8); API-key, OpenAI-compatible and Ollama adapters not started (P3-B2 to B7). Bases: **ACP
-  TypeScript SDK**, **codex-acp**, **Copilot SDK**; **Ollama** and **llama.cpp** (MIT) detected on the PC for local
+  TypeScript SDK** (adopted in PR 152); **Ollama** and **llama.cpp** (MIT) detected on the PC for local
   models. The Claude Agent SDK is under Anthropic's Commercial Terms, not an open-source licence, so we keep calling
-  the installed CLI. Verdict: **ADOPT** the ACP SDK for every ACP engine and the Copilot SDK for Copilot; **ADOPT**
-  Ollama and llama.cpp as optional external engines; **KEEP OURS** for warm Claude.
+  the installed CLI. Verdict: **ADOPTED** the ACP SDK for every ACP engine, Copilot included; **ADOPT**
+  Ollama and llama.cpp as optional external engines; **KEEP OURS** for warm Claude and for Codex on its native
+  app-server. **SKIP** codex-acp: it installs the Codex CLI itself (`@openai/codex`), which Majarra never does for
+  you, and it drops the app-server's token usage, plan limits and steering. **SKIP** the Copilot SDK: it ships its
+  own Copilot runtime and a native FFI module, and Copilot already runs through the ACP SDK with the CLI you
+  installed.
 - **Event triggers.** Routines start on a GitHub deploy, a Slack alert or a local queue item; local receivers are
   opt-in, bound to 127.0.0.1 and token protected. Built (P12-S6). Verdict: **KEEP OURS**.
 
@@ -250,7 +254,8 @@ review in TASKS.md; "partly" means a first slice is merged.
 
 ## 3. What I would adopt first, in order
 
-1. **ACP SDK + Copilot SDK + codex-acp** for engines: less code to keep, more engines (P3-B7, P3-F1 become small).
+1. **ACP SDK** for engines (done, PR 152): less code to keep. Codex stays on its native app-server and Copilot
+   stays on ACP, because codex-acp and the Copilot SDK each bring their own agent runtime.
 2. **MCP TypeScript SDK v2** under our connection store: we stay on the current spec before v1-era fixes stop.
 3. **printToPDF** for PDF and the **async safeStorage** calls: small changes, fix Arabic PDFs and the Electron 46
    break.
