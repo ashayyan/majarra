@@ -1,0 +1,97 @@
+name: Nightly browser check
+
+# P12-D2: Majarra's own browser against a few real public sites, every night, off CI, so a change
+# on the web or in Electron shows up before people meet it. Each run keeps a report (site names,
+# steps passed, why a site stopped, never a page's text) and compares it with the last run, so the same failure is filed once.
+# A site that passed last time and fails now, or a password field that reached the bot, files an
+# issue. Hand-backs (steps a bot would give to the person) are counted per release in the summary.
+# Run it by hand from the Actions tab with "Run workflow".
+on:
+  schedule:
+    - cron: '30 1 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-sites
+  cancel-in-progress: false
+
+jobs:
+  sites:
+    name: real sites (ubuntu-latest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Cache Electron download
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.cache/electron
+          key: electron-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+
+      - name: Install (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+
+      - name: Allow Chromium sandbox
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      - name: Build the site check
+        working-directory: apps/desktop/main
+        env:
+          MAJARRA_SITE_CHECK_BUILD: '1'
+        run: pnpm build
+
+      - name: Last run's report
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p previous
+          run_id=$(gh api "repos/${{ github.repository }}/actions/workflows/nightly-sites.yml/runs?status=completed&branch=main&per_page=1" --jq '.workflow_runs[0].id // empty')
+          if [ -n "$run_id" ]; then
+            gh run download "$run_id" --repo "${{ github.repository }}" --name site-check-report --dir previous || echo "No earlier report."
+          fi
+
+      - name: Run the site check (xvfb)
+        working-directory: apps/desktop/main
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/site-check"
+          export SITE_CHECK_OUT="$GITHUB_WORKSPACE/site-check"
+          export SITE_CHECK_VERSION="$(git describe --tags --always)"
+          if [ -f "$GITHUB_WORKSPACE/previous/report.json" ]; then export SITE_CHECK_PREVIOUS="$GITHUB_WORKSPACE/previous/report.json"; fi
+          xvfb-run -a npx electron dist/site-check.cjs
+          test -f "$SITE_CHECK_OUT/report.json"
+          cat "$SITE_CHECK_OUT/summary.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the report
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: site-check-report
+          path: |
+            site-check/report.json
+            site-check/summary.md
+          retention-days: 90
+
+      - name: File a regression
+        if: ${{ hashFiles('site-check/issue.json') != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/${{ github.repository }}/issues" --input site-check/issue.json
+          echo "The site check found a regression; see the issue it filed." >&2
+          exit 1
