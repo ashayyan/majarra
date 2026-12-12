@@ -1,6 +1,7 @@
-import { stat } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
-import type { Evidence } from '@majarra/shared';
+import { DOCUMENT_BYTES_MAX, documentFormatOf, type Evidence } from '@majarra/shared';
+import { documentHolds, inspectDocument } from '../documents/inspect.js';
 import { fetchPublicPage, foldText, pageText, SiteCheckError, type SitePage } from './site-check.js';
 
 /** What a check found. `detail` is short English for the next prompt and the job view. */
@@ -111,6 +112,7 @@ export class EvidenceChecker {
       if (evidence.kind === 'site') return await this.#site(evidence.url, evidence.contains, options.signal);
       if (evidence.kind === 'mail') return await this.#mail(evidence, options.context?.since, options.signal);
       if (evidence.kind === 'queue') return this.#queue(evidence.queue, options.context?.since);
+      if (evidence.kind === 'document') return await this.#document(evidence.path, evidence.contains);
       const named = this.#options.checks?.[evidence.name];
       if (!named) return { ok: false, detail: `no check named "${evidence.name}" is set up` };
       const result = await named(options.signal, options.context);
@@ -120,15 +122,38 @@ export class EvidenceChecker {
     }
   }
 
-  async #file(file: string): Promise<EvidenceResult> {
+  /** A path in the workspace, or the words for why not. */
+  #inWorkspace(file: string): { full: string } | { detail: string } {
     const [base] = this.#options.workspaceDirs;
-    if (base === undefined) return { ok: false, detail: 'no workspace folder to look in' };
+    if (base === undefined) return { detail: 'no workspace folder to look in' };
     const full = path.resolve(base, file);
     const inside = this.#options.workspaceDirs.some((dir) => {
       const rel = path.relative(path.resolve(dir), full);
       return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
     });
-    if (!inside) return { ok: false, detail: `${file} is outside the workspace` };
+    return inside ? { full } : { detail: `${file} is outside the workspace` };
+  }
+
+  /** P12-O1: a Word, PowerPoint or PDF file that opens as one, holding `contains` when given. */
+  async #document(file: string, contains: string | undefined): Promise<EvidenceResult> {
+    const where = this.#inWorkspace(file);
+    if ('detail' in where) return { ok: false, detail: where.detail };
+    const format = documentFormatOf(file);
+    if (format === null) return { ok: false, detail: `${file} is not a .docx, .pptx or .pdf file` };
+    const info = await stat(where.full).catch(() => null);
+    if (!info) return { ok: false, detail: `${file} does not exist` };
+    if (!info.isFile() || info.size === 0) return { ok: false, detail: `${file} is empty or not a file` };
+    if (info.size > DOCUMENT_BYTES_MAX) return { ok: false, detail: `${file} is too large to check` };
+    const check = inspectDocument(await readFile(where.full), format);
+    if (!check.ok) return { ok: false, detail: short(`${file} does not open: ${check.detail}`) };
+    if (contains !== undefined && !documentHolds(check.text, contains)) return { ok: false, detail: short(`${file} opens but does not say "${contains}"`) };
+    return { ok: true, detail: short(`${file} opens as a ${format} file${contains !== undefined ? ` and says "${contains}"` : ''}`) };
+  }
+
+  async #file(file: string): Promise<EvidenceResult> {
+    const where = this.#inWorkspace(file);
+    if ('detail' in where) return { ok: false, detail: where.detail };
+    const full = where.full;
     const info = await stat(full).catch(() => null);
     if (!info) return { ok: false, detail: `${file} does not exist` };
     if (!info.isFile()) return { ok: false, detail: `${file} is not a file` };

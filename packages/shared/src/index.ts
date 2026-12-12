@@ -646,3 +646,20 @@ export {
   type SiteWarningReason,
   type SiteWarningsResponse,
 } from './site-warnings.js';
+export {
+  DOCUMENT_BLOCKS_MAX,
+  DOCUMENT_BULLETS_MAX,
+  DOCUMENT_BYTES_MAX,
+  DOCUMENT_FORMATS,
+  DOCUMENT_PATH_MAX,
+  DOCUMENT_SLIDES_MAX,
+  DOCUMENT_TEXT_MAX,
+  DOCUMENT_TITLE_MAX,
+  documentBlockSchema,
+  documentFormatOf,
+  documentSpecSchema,
+  SLIDE_BULLETS_MAX,
+  SLIDE_LINE_MAX,
+  slideSchema,
+} from './documents.js';
+export type { DocumentBlock, DocumentFormat, DocumentSpec, Slide } from './documents.js';

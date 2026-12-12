@@ -170,6 +170,9 @@ describe('readJobView', () => {
     expect(one({ evidence: { kind: 'mail' } })).toBeUndefined();
     expect(one({ evidence: { kind: 'mail', subject: 'x', hours: 169 } })).toBeUndefined();
     expect(one({ evidence: { kind: 'queue', queue: 'Bad Name' } })).toBeUndefined();
+    // P12-O1: a document that must open, and may say what it holds.
+    expect(one({ evidence: { kind: 'document', path: 'out/report.docx', contains: 'Total' } })?.evidence).toEqual({ kind: 'document', path: 'out/report.docx', contains: 'Total' });
+    expect(one({ evidence: { kind: 'document', path: 'report.txt' } })).toBeUndefined();
     expect(one({ waiting: false as never })).toBeUndefined();
   });
 

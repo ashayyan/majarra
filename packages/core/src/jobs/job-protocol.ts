@@ -5,6 +5,7 @@ import {
   WAIT_HOURS_DEFAULT,
   WAIT_HOURS_MAX,
   appKey,
+  documentFormatOf,
   botBlockSchema,
   clarifySchema,
   planSchema,
@@ -67,6 +68,7 @@ const describeEvidence = (e: Evidence): string => {
   if (e.kind === 'site') return `the live site ${e.url} answers 200${e.contains !== undefined ? ` and its page shows "${e.contains}"` : ''}`;
   if (e.kind === 'mail') return `${mailWhat(e)} arrives in the person's mail after this step (I wait up to ${e.hours ?? WAIT_HOURS_DEFAULT} hours for it)`;
   if (e.kind === 'queue') return `an item arrives on the "${e.queue}" queue after this step (I wait up to ${e.hours ?? WAIT_HOURS_DEFAULT} hours for it)`;
+  if (e.kind === 'document') return `the document ${e.path} opens as a ${documentFormatOf(e.path) ?? 'document'} file${e.contains !== undefined ? ` and says "${e.contains}"` : ''}`;
   const script = scriptOf(e.name);
   return script
     ? `the workspace's package.json "${script}" script passes (a script that cannot fail, like "exit 0", does not count)`
@@ -162,7 +164,7 @@ export function planPrompt(
   return [
     `Goal: ${goal}`,
     '',
-    `Work this goal to the end. First, break it into at most ${JOB_ITEMS_MAX} steps in order. Each step needs evidence I can check myself: {"kind": "file", "path": a file in the workspace}, {"kind": "url", "url": a page that must load}, {"kind": "site", "url": a live https address, "contains": text the page must show}${named}.`,
+    `Work this goal to the end. First, break it into at most ${JOB_ITEMS_MAX} steps in order. Each step needs evidence I can check myself: {"kind": "file", "path": a file in the workspace}, {"kind": "url", "url": a page that must load}, {"kind": "site", "url": a live https address, "contains": text the page must show}, {"kind": "document", "path": a .docx, .pptx or .pdf in the workspace, "contains": text it must hold}${named}. Write documents and slide decks with the documents__write tool.`,
     ...checksHelp(checks),
     ...waitHelp(options.mail === true, options.queues ?? []),
     SITE_HELP,

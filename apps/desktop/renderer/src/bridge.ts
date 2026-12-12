@@ -623,7 +623,9 @@ export type JobEvidence =
   /** P12-D1: a mail from a sender and/or with text in its subject arrives. */
   | { kind: 'mail'; from?: string; subject?: string; hours?: number }
   /** P12-D1: an item arrives on a named queue. */
-  | { kind: 'queue'; queue: string; hours?: number };
+  | { kind: 'queue'; queue: string; hours?: number }
+  /** P12-O1: a Word, PowerPoint or PDF file that opens, holding `contains` when given. */
+  | { kind: 'document'; path: string; contains?: string };
 
 /** Same shape as JobBlock in @majarra/shared: the one question a job waits on. */
 export interface JobBlock {

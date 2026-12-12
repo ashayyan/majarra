@@ -1277,6 +1277,7 @@
   "briefDraftWaiting": "Jobs waiting on me in Majarra: {count}.",
   "briefDraftClose": "Suggest an order for my day and what to prepare. Don't send, book or change anything without asking me.",
   "briefCardTitle": "Today's brief",
+  "jobEvidenceDocument": "Proved by the document {value}, which must open",
   "jobBlockConnectHere": "Connect these apps here and the job goes on. If you'd rather not, say so below and the job plans another way.",
   "jobConnectList": "Apps the job needs",
   "jobConnectFinding": "Looking for it in the app list…",

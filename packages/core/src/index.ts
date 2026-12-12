@@ -612,6 +612,14 @@ export {
 export type { ParsedSkill, Skill, SkillMeta, SkillOrigin, SkillProblemCode, SkillStoreOptions } from './skills/skill-store.js';
 export { findSkills, SKILL_TOOL_PREFIX, SkillTools, SKILLS_FOUND_MAX, SKILLS_LISTED_MAX, withSkillTools } from './skills/skill-tools.js';
 export type { SkillToolsOptions } from './skills/skill-tools.js';
+export { crc32, readZip, writeZip, ZIP_PARTS_MAX } from './documents/zip.js';
+export type { ZipPart } from './documents/zip.js';
+export { isRtl, pdfUnsupported, writeDocument, writeDocx, writePdf, writePptx, xmlText } from './documents/write.js';
+export type { DocumentWords } from './documents/write.js';
+export { documentHolds, INSPECT_OPEN_MAX, inspectDocument } from './documents/inspect.js';
+export type { DocumentCheck } from './documents/inspect.js';
+export { DOCUMENT_TOOL_PREFIX, DocumentTools, withDocumentTools } from './documents/document-tools.js';
+export type { DocumentToolsOptions } from './documents/document-tools.js';
 export { draftSkillFromInstructions, SKILL_INSTRUCTIONS_MAX, skillNameFrom } from './skills/skill-draft.js';
 export type { SkillDraft } from './skills/skill-draft.js';
 export { routineSkillName, routineSkillText } from './skills/routine-skill.js';
