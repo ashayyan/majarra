@@ -107,6 +107,28 @@ function threeTurns(botId?: string) {
 }
 
 describe('ThreadStore.fork', () => {
+  it('a chat that used a web or connector tool gives its copy the outside-content mark', () => {
+    const { thread, u2 } = threeTurns();
+    db.prepare("INSERT INTO run (id, thread_id, engine, status, started_at) VALUES ('web-run', ?, 'fake', 'done', 'x')").run(thread.id);
+    db.prepare(
+      "INSERT INTO tool_run (id, run_id, tool, status, created_at, updated_at) VALUES ('web-tool', 'web-run', 'WebFetch', 'done', 'x', 'x')",
+    ).run();
+    const copy = threads.fork({ threadId: thread.id, beforeMessageId: u2 });
+    const row = db.prepare('SELECT untrusted_at FROM thread WHERE id = ?').get(copy.id) as { untrusted_at: string | null };
+    expect(row.untrusted_at).not.toBeNull();
+  });
+
+  it('a denied web tool does not mark the copy', () => {
+    const { thread, u2 } = threeTurns();
+    db.prepare("INSERT INTO run (id, thread_id, engine, status, started_at) VALUES ('web-run', ?, 'fake', 'done', 'x')").run(thread.id);
+    db.prepare(
+      "INSERT INTO tool_run (id, run_id, tool, status, created_at, updated_at) VALUES ('web-tool', 'web-run', 'WebFetch', 'denied', 'x', 'x')",
+    ).run();
+    const copy = threads.fork({ threadId: thread.id, beforeMessageId: u2 });
+    const row = db.prepare('SELECT untrusted_at FROM thread WHERE id = ?').get(copy.id) as { untrusted_at: string | null };
+    expect(row.untrusted_at).toBeNull();
+  });
+
   it('copies only the messages before the chosen one, in order, into a new chat', () => {
     const { thread, u2 } = threeTurns();
     const fork = threads.fork({ threadId: thread.id, beforeMessageId: u2 });

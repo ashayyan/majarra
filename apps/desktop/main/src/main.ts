@@ -848,8 +848,16 @@ if (!app.requestSingleInstanceLock()) {
       },
       log,
     });
+    // Every periodic look below (phone answers, follow-ups, offers, the brief) registers its timer
+    // here, so will-quit clears them all before the database closes.
+    const loopTimers: ReturnType<typeof setInterval>[] = [];
+    const loopInterval = (run: () => void, ms: number): ReturnType<typeof setInterval> => {
+      const timer = setInterval(run, ms);
+      loopTimers.push(timer);
+      return timer;
+    };
     // P12-G3: look for phone answers every 30 seconds, only while a button waits.
-    setInterval(() => void phone.checkAnswers(), 30_000).unref();
+    loopInterval(() => void phone.checkAnswers(), 30_000).unref();
     // P5-B2: under the jobs switch, so the notification settings and quiet hours apply.
     fairUseNotice = createFairUseNotice({
       forecast: (routineId) => routineForecaster.forecast(routineId),
@@ -908,6 +916,7 @@ if (!app.requestSingleInstanceLock()) {
       focus: focusWindow,
       locale: () => uiLocale(locale),
       toPhone: (alert) => phone.notice(alert),
+      setInterval: loopInterval,
     });
     // P12-G1: every half hour, what is coming on the connected calendar and in Gmail is offered once.
     // An offer never acts: taking it puts a draft in a new chat for the person to send.
@@ -924,6 +933,7 @@ if (!app.requestSingleInstanceLock()) {
       notify: showAlert('offers'),
       focus: focusWindow,
       locale: () => uiLocale(locale),
+      setInterval: loopInterval,
     })();
     // P12-G4: the morning brief, off until the person turns it on. Made in main without a model.
     // P12-G5: the brief also reads Slack and Notion when they are connected (chief of staff).
@@ -948,6 +958,7 @@ if (!app.requestSingleInstanceLock()) {
       focus: focusWindow,
       locale: () => uiLocale(locale),
       toPhone: (alert) => phone.notice(alert),
+      setInterval: loopInterval,
     });
     void morningBrief.look();
     // P12-B1: the ask bar. A global hotkey (Ctrl+Alt+Space unless changed) opens a small bar over
@@ -1111,6 +1122,7 @@ if (!app.requestSingleInstanceLock()) {
     // process tree, see ClaudeAdapter.closeAll), then close the database. Synchronous on purpose:
     // deferring quit from will-quit made shutdown hang in the CI e2e run.
     app.on('will-quit', () => {
+      for (const timer of loopTimers) clearInterval(timer);
       unregisterKillSwitch();
       voice.close();
       askBar.dispose();
