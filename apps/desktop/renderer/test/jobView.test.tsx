@@ -68,6 +68,7 @@ function view(over: Partial<JobView> = {}): JobView {
     spentUsd: 1.25,
     spentEstimated: false,
     usage: { inputTokens: 0, outputTokens: 0, workMs: 0, runs: 0 },
+    helpers: [],
     createdAt: AT,
     updatedAt: AT,
     ...over,
@@ -90,6 +91,41 @@ function open(bridge: MajarraBridge, locale: Locale = 'en', props: { initialDraf
 
 const panel = (locale: Locale = 'en') => screen.findByRole('region', { name: COPY[locale].jobHeading });
 const steps = (locale: Locale = 'en') => within(screen.getByRole('list', { name: COPY[locale].jobStepsLabel })).getAllByRole('listitem');
+
+const HELPERS: JobView['helpers'] = [
+  { title: 'Compare registrars', status: 'done', threadId: 'helper-1', costUsd: 0.021 },
+  { title: 'Draft the copy', status: 'running', threadId: 'helper-2', costUsd: 0 },
+  { title: 'Check the logo', status: 'budget', threadId: 'helper-3', costUsd: 0.5 },
+];
+
+describe('job helpers (P11-B11)', () => {
+  it('reads helpers and refuses one with anything more or a state it does not know', () => {
+    expect(readJobView(view({ helpers: HELPERS }))?.helpers).toEqual(HELPERS);
+    expect(readJobView(view({ helpers: [{ ...HELPERS[0], prompt: 'secret' } as never] }))).toBeNull();
+    expect(readJobView(view({ helpers: [{ ...HELPERS[0], status: 'paused' } as never] }))).toBeNull();
+    expect(readJobView({ ...view(), helpers: undefined })).toBeNull();
+  });
+
+  for (const locale of ['en', 'ar'] as const) {
+    it(`${locale}: lists each helper with its state and cost, and nothing when there are none`, async () => {
+      const bridge = mock([view()]);
+      open(bridge, locale);
+      const card = await panel(locale);
+      const copy = COPY[locale];
+      expect(within(card).queryByRole('list', { name: copy.jobHelpersLabel })).toBeNull();
+      act(() => bridge.setJob(view({ helpers: HELPERS, updatedAt: LATER })));
+      const list = await within(card).findByRole('list', { name: copy.jobHelpersLabel });
+      const rows = within(list).getAllByRole('listitem');
+      expect(rows).toHaveLength(3);
+      expect(rows[0]).toHaveTextContent(`Compare registrars${copy.jobHelperDone}$0.021`);
+      expect(rows[1]).toHaveTextContent(`Draft the copy${copy.jobHelperRunning}`);
+      expect(rows[1]?.querySelector('.job-helper-cost')).toBeNull();
+      expect(rows[2]).toHaveTextContent(copy.jobHelperBudget);
+      expect(rows[2]).toHaveAttribute('data-status', 'budget');
+      expect(rows[0]?.querySelector('.job-helper-cost')).toHaveAttribute('dir', 'ltr');
+    });
+  }
+});
 
 describe('readJobView', () => {
   it('accepts a good view and orders its items by position', () => {

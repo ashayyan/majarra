@@ -315,3 +315,41 @@ textarea.job-input {
   border: 1px solid var(--line);
   background: var(--night);
 }
+
+/* P11-B11: the job's helpers, one line each: title, state, cost. */
+.job-helpers-title {
+  margin: 0;
+  font: 600 13px/1.4 var(--f-display);
+}
+.job-helpers ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: var(--s-1);
+}
+.job-helper {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s-1) var(--s-2);
+  min-inline-size: 0;
+}
+.job-helper-name {
+  flex: 1 1 12ch;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.job-helper-state,
+.job-helper-cost {
+  color: var(--sand);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.job-helper[data-status='done'] .job-helper-state {
+  color: var(--oasis);
+}
+.job-helper[data-status='error'] .job-helper-state,
+.job-helper[data-status='budget'] .job-helper-state {
+  color: var(--ember);
+}

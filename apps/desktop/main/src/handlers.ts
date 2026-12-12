@@ -766,6 +766,7 @@ export function toJobView(job: Job): JobView | null {
     spentUsd: job.spentUsd,
     spentEstimated: job.spentEstimated,
     usage: { ...job.usage },
+    helpers: job.helpers.map((h) => ({ title: h.title, status: h.status, threadId: h.threadId, costUsd: h.costUsd })),
     createdAt: job.createdAt,
     updatedAt: job.updatedAt,
   });

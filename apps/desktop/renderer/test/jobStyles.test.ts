@@ -24,12 +24,13 @@ describe('P11-F1 job panel styles', () => {
   it('fits 360 px: nothing has a fixed width past the window, and bot text wraps anywhere', () => {
     for (const [, n] of css.matchAll(/(?:min-)?inline-size:\s*(\d+)px/g)) expect(Number(n)).toBeLessThanOrEqual(328);
     expect(css).not.toMatch(/(?:^|[\s;{])(?:min-)?width:/m);
-    for (const selector of ['.job-goal', '.job-item-title', '.job-prepared-text']) {
+    for (const selector of ['.job-goal', '.job-item-title', '.job-prepared-text', '.job-helper-name']) {
       expect(rule(selector) || css.slice(css.indexOf(selector))).toMatch(/overflow-wrap:\s*anywhere/);
     }
     expect(rule('.job-item')).toMatch(/minmax\(0, 1fr\)/);
     expect(rule('.job-head')).toMatch(/flex-wrap:\s*wrap/);
     expect(rule('.job-actions')).toMatch(/flex-wrap:\s*wrap/);
+    expect(rule('.job-helper')).toMatch(/flex-wrap:\s*wrap/);
   });
 
   it('gives its fields the 4px gold focus ring; tokens only, square pixels', () => {

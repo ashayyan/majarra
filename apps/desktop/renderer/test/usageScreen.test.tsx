@@ -345,6 +345,7 @@ describe('opening the usage screen', () => {
         spentUsd: 0,
         spentEstimated: false,
         usage: { inputTokens: 0, outputTokens: 0, workMs: 0, runs: 0 },
+        helpers: [],
         createdAt: '2026-12-11T08:00:00.000Z',
         updatedAt: new Date().toISOString(),
       }),

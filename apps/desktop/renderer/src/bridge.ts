@@ -413,6 +413,11 @@ export const JOB_DETAIL_MAX = 500;
 export const JOB_CHECK_NAME = /^[a-z][a-z0-9-]{0,39}$/;
 export const JOB_STATUSES = Object.freeze(['planning', 'running', 'blocked', 'done', 'failed', 'cancelled'] as const);
 export const JOB_ITEM_STATUSES = Object.freeze(['open', 'done', 'failed'] as const);
+/** Mirrors JOB_HELPERS_MAX, JOB_HELPER_TITLE_MAX and JOB_HELPER_STATUSES in shared (P11-B11). */
+export const JOB_HELPERS_MAX = 60;
+export const JOB_HELPER_TITLE_MAX = 80;
+export const JOB_HELPER_STATUSES = Object.freeze(['running', 'done', 'error', 'cancelled', 'budget'] as const);
+export type JobHelperStatus = (typeof JOB_HELPER_STATUSES)[number];
 /** Why a job waits on the person. `cap`, `stuck`, `run_check`, `connect` and `purchase` are the runner's own. */
 export const JOB_BLOCK_KINDS = Object.freeze(['login', 'payment', 'captcha', 'decision', 'cap', 'stuck', 'run_check', 'connect', 'purchase'] as const);
 /** An app a step needs, as steps name it (APP_KEY in shared, P11-B8). */
@@ -468,6 +473,15 @@ export interface JobUsageView {
   runs: number;
 }
 
+/** P11-B11: one part a job's run handed to a helper. */
+export interface JobHelperView {
+  title: string;
+  status: JobHelperStatus;
+  /** The helper's own chat. */
+  threadId: string;
+  costUsd: number;
+}
+
 /** Same shape as JobView in @majarra/shared (job.start, job.get and the job.updated push). */
 export interface JobView {
   id: string;
@@ -482,6 +496,8 @@ export interface JobView {
   spentEstimated: boolean;
   /** P11-F4: tokens and working time across the job's runs. */
   usage: JobUsageView;
+  /** P11-B11: the helpers the job's runs started, oldest first; their spend and usage are in the totals. */
+  helpers: JobHelperView[];
   createdAt: string;
   updatedAt: string;
 }

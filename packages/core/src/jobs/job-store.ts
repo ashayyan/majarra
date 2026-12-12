@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { ThreadNotFoundError } from '../store/threads.js';
 import { RUN_COST_SQL, runCostDetail } from '../ledger/bot-budget.js';
-import { APP_KEY, STEP_APPS_MAX, evidenceSchema, jobBlockSchema, type Evidence, type JobBlock, type JobPlan } from '@majarra/shared';
+import { APP_KEY, JOB_HELPERS_MAX, STEP_APPS_MAX, type JobHelperStatus, evidenceSchema, jobBlockSchema, type Evidence, type JobBlock, type JobPlan } from '@majarra/shared';
 
 export type JobStatus = 'planning' | 'running' | 'blocked' | 'done' | 'failed' | 'cancelled';
 export type JobItemStatus = 'open' | 'done' | 'failed';
@@ -38,9 +38,24 @@ export interface Job {
   readonly spentEstimated: boolean;
   /** P11-F4: tokens and working time across the job's runs. */
   readonly usage: JobUsage;
+  /** P11-B11: the helpers the job's runs handed parts to, oldest first (the latest JOB_HELPERS_MAX); their spend and usage count in the job's. */
+  readonly helpers: readonly JobHelper[];
   readonly createdAt: string;
   readonly updatedAt: string;
 }
+
+/** P11-B11: one part a job's run handed to a helper with the `delegate` tool. */
+export interface JobHelper {
+  readonly title: string;
+  readonly status: JobHelperStatus;
+  /** The helper's own chat. */
+  readonly threadId: string;
+  readonly costUsd: number;
+}
+
+const JOB_HELPERS_SQL = `SELECT d.title, d.status, d.child_thread_id, d.run_id FROM delegate_task d
+  WHERE d.parent_run_id IN (SELECT run_id FROM goal_run WHERE job_id = ?)
+  ORDER BY d.created_at, d.rowid`;
 
 /** P11-F4: what a job's runs used, each run counted once. */
 export interface JobUsage {
@@ -310,7 +325,21 @@ export class JobStore {
     const block = row.block_json === null ? null : jobBlockSchema.safeParse(parseJson(row.block_json));
     // Each run counted once, like the budgets: its result cost, else its OTel cost (P2-B5).
     const runCost = this.#db.prepare(RUN_COST_SQL);
-    const runIds = this.#db.prepare('SELECT run_id FROM goal_run WHERE job_id = ?').all(row.id) as { run_id: string }[];
+    const ownRuns = this.#db.prepare('SELECT run_id FROM goal_run WHERE job_id = ?').all(row.id) as { run_id: string }[];
+    // P11-B11: the helpers' runs are the job's work too, so their spend and usage count.
+    const helperRows = this.#db.prepare(JOB_HELPERS_SQL).all(row.id) as {
+      title: string;
+      status: JobHelper['status'];
+      child_thread_id: string;
+      run_id: string | null;
+    }[];
+    const helpers: JobHelper[] = helperRows.map((h) => ({
+      title: h.title,
+      status: h.status,
+      threadId: h.child_thread_id,
+      costUsd: h.run_id === null ? 0 : runCostDetail(runCost, h.run_id).cost,
+    }));
+    const runIds = [...ownRuns, ...helperRows.flatMap((h) => (h.run_id === null ? [] : [{ run_id: h.run_id }]))];
     const spent = { usd: 0, estimated: false };
     for (const r of runIds) {
       const cost = runCostDetail(runCost, r.run_id);
@@ -331,6 +360,7 @@ export class JobStore {
       spentUsd: spent.usd,
       spentEstimated: spent.estimated,
       usage,
+      helpers: helpers.slice(-JOB_HELPERS_MAX),
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     };

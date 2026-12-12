@@ -13,6 +13,9 @@ import {
   JOB_CHECK_NAME,
   JOB_DETAIL_MAX,
   JOB_GOAL_MAX,
+  JOB_HELPERS_MAX,
+  JOB_HELPER_STATUSES,
+  JOB_HELPER_TITLE_MAX,
   JOB_ITEMS_MAX,
   JOB_ITEM_STATUSES,
   JOB_ITEM_TITLE_MAX,
@@ -21,6 +24,7 @@ import {
   type BridgeRequests,
   type JobBlock,
   type JobEvidence,
+  type JobHelperView,
   type JobItemView,
   type JobUsageView,
   type JobView,
@@ -81,13 +85,24 @@ function readItem(raw: unknown): JobItemView | null {
   return { position, title, evidence, status, attempts, lastFailure, proof, needs, pays: raw.pays };
 }
 
-const JOB_KEYS = ['id', 'threadId', 'goal', 'status', 'budgetUsd', 'block', 'items', 'spentUsd', 'spentEstimated', 'usage', 'createdAt', 'updatedAt'];
+const JOB_KEYS = ['id', 'threadId', 'goal', 'status', 'budgetUsd', 'block', 'items', 'spentUsd', 'spentEstimated', 'usage', 'helpers', 'createdAt', 'updatedAt'];
 const USAGE_KEYS = ['inputTokens', 'outputTokens', 'workMs', 'runs'];
 
 /** P11-F4: the job's tokens and working time, whole non-negative numbers and nothing more. */
 function readUsage(raw: unknown): JobUsageView | null {
   if (!isRecord(raw) || !hasOnly(raw, USAGE_KEYS) || !USAGE_KEYS.every((k) => isCount(raw[k]))) return null;
   return { inputTokens: raw.inputTokens as number, outputTokens: raw.outputTokens as number, workMs: raw.workMs as number, runs: raw.runs as number };
+}
+
+const HELPER_KEYS = ['title', 'status', 'threadId', 'costUsd'];
+
+/** P11-B11: one helper, its title, state, chat and cost, and nothing more. */
+function readHelper(raw: unknown): JobHelperView | null {
+  if (!isRecord(raw) || !hasOnly(raw, HELPER_KEYS)) return null;
+  const { title, status, threadId, costUsd } = raw;
+  if (!isText(title, JOB_HELPER_TITLE_MAX, 1) || !oneOf(JOB_HELPER_STATUSES, status) || !isRef(threadId)) return null;
+  if (typeof costUsd !== 'number' || !Number.isFinite(costUsd) || costUsd < 0) return null;
+  return { title, status, threadId, costUsd };
 }
 
 /** One job as jobViewSchema in shared describes it, or null when the answer is off-shape. */
@@ -106,6 +121,9 @@ export function readJobView(raw: unknown): JobView | null {
   if (!Array.isArray(raw.items) || raw.items.length > JOB_ITEMS_MAX) return null;
   const items = raw.items.map(readItem);
   if (items.some((i) => i === null)) return null;
+  if (!Array.isArray(raw.helpers) || raw.helpers.length > JOB_HELPERS_MAX) return null;
+  const helpers = raw.helpers.map(readHelper);
+  if (helpers.some((h) => h === null)) return null;
   return {
     id,
     threadId,
@@ -117,6 +135,7 @@ export function readJobView(raw: unknown): JobView | null {
     spentUsd,
     spentEstimated,
     usage,
+    helpers: helpers as JobHelperView[],
     createdAt,
     updatedAt,
   };
