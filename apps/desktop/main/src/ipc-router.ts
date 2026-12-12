@@ -14,6 +14,7 @@ import {
   type ConnectionErrorCode,
   type CatalogueErrorCode,
   type PhoneErrorCode,
+  type ApiProviderErrorCode,
   type SlackErrorCode,
   type VoiceErrorCode,
   parseIpcRequest,
@@ -45,6 +46,7 @@ export type IpcResponseErrorCode =
   | CatalogueErrorCode
   | PhoneErrorCode
   | SlackErrorCode
+  | ApiProviderErrorCode
   | VoiceErrorCode
   | 'INTERNAL';
 
@@ -209,6 +211,22 @@ export class SlackRuleError extends Error {
   }
 }
 
+/** Thrown by apiProviders.* (P3-F1). Carries a code only, never clipboard text. */
+export class ApiProviderRuleError extends Error {
+  constructor(readonly code: ApiProviderErrorCode) {
+    super(code);
+    this.name = 'ApiProviderRuleError';
+  }
+}
+
+const API_PROVIDER_RULE_MESSAGES: Record<ApiProviderErrorCode, string> = {
+  API_PROVIDER_UNKNOWN: 'Majarra does not know that model API',
+  API_PROVIDER_NO_KEY_NEEDED: 'A model server on this PC takes no key',
+  API_PROVIDER_CLIPBOARD_EMPTY: 'Nothing is copied',
+  API_PROVIDER_KEY_SHAPE: 'What is copied is not a key for that model API',
+  API_PROVIDER_VAULT_CLOSED: 'Keys cannot be saved while the vault is closed',
+};
+
 const SLACK_RULE_MESSAGES: Record<SlackErrorCode, string> = {
   SLACK_CLIPBOARD_EMPTY: 'Nothing is copied',
   SLACK_TOKEN_SHAPE: 'What is copied is not that Slack token',
@@ -311,6 +329,9 @@ export function createIpcDispatcher(handlers: IpcHandlers, options: DispatcherOp
       }
       if (error instanceof PhoneRuleError) {
         return { ok: false, error: { code: error.code, message: PHONE_RULE_MESSAGES[error.code] } };
+      }
+      if (error instanceof ApiProviderRuleError) {
+        return { ok: false, error: { code: error.code, message: API_PROVIDER_RULE_MESSAGES[error.code] } };
       }
       if (error instanceof SlackRuleError) {
         return { ok: false, error: { code: error.code, message: SLACK_RULE_MESSAGES[error.code] } };

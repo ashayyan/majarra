@@ -131,6 +131,11 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'slack.set',
   'slack.pasteToken',
   'slack.forget',
+  'apiProviders.get',
+  'apiProviders.pasteKey',
+  'apiProviders.forget',
+  'apiProviders.setModel',
+  'apiProviders.check',
   'meetings.series',
   'meetings.get',
   'meetings.summary',
@@ -581,6 +586,16 @@ export interface BridgeRequests {
   'slack.pasteToken': { kind: 'app' | 'bot' };
   /** Turn off and delete both tokens. Resolves SlackView. */
   'slack.forget': Record<string, never>;
+  /** Model APIs (P3-F1). Resolves ApiProvidersView; no answer ever carries a key. */
+  'apiProviders.get': Record<string, never>;
+  /** Main reads the clipboard once and keeps the key if it has that provider's shape. */
+  'apiProviders.pasteKey': { id: ApiEngineId };
+  /** Delete the provider's key. Resolves ApiProvidersView. */
+  'apiProviders.forget': { id: ApiEngineId };
+  /** The model a bot on this engine runs when it names none; empty clears it. */
+  'apiProviders.setModel': { id: ApiEngineId; model: string };
+  /** List the provider's models with the saved key, sending no prompt. Resolves { id, health }. */
+  'apiProviders.check': { id: ApiEngineId };
   /** Meeting series the bots recorded (P12-J3/J4). Resolves { series: MeetingSeriesView[] }. */
   'meetings.series': Record<string, never>;
   /** One series: decisions in force, open actions and its meetings. Resolves MeetingsView. */
@@ -711,6 +726,22 @@ export interface PhoneSettingsView {
 export const SLACK_OWNER_PATTERN = /^([UW][A-Z0-9]{2,20})?$/;
 export const SLACK_STATES = Object.freeze(['off', 'connecting', 'on', 'failed'] as const);
 export const SLACK_FAILURES = Object.freeze(['SLACK_AUTH', 'SLACK_NO_TOKENS', 'SLACK_NOT_SOCKET_MODE'] as const);
+
+/** Mirrors API_ENGINES and packages/shared/src/api-providers.ts (P3-F1). */
+export const API_ENGINE_IDS = Object.freeze(['anthropic', 'openai', 'gemini', 'deepseek', 'xai', 'mistral', 'groq', 'openrouter', 'ollama', 'lmstudio'] as const);
+export type ApiEngineId = (typeof API_ENGINE_IDS)[number];
+export const API_PROVIDER_HEALTH = Object.freeze(['ready', 'no_key', 'key_refused', 'not_running', 'unreachable'] as const);
+export type ApiProviderHealth = (typeof API_PROVIDER_HEALTH)[number];
+
+export interface ApiProviderView {
+  id: ApiEngineId;
+  /** A cloud API, or a model server on this PC (no key). */
+  place: 'cloud' | 'local';
+  /** Whether a key is in the vault. Never the key. */
+  hasKey: boolean;
+  /** The model a bot on this engine runs when it names none; empty until picked. */
+  model: string;
+}
 
 export interface SlackView {
   enabled: boolean;
@@ -1140,7 +1171,7 @@ export const CHAT_MODES = Object.freeze(['ask_always', 'ask_risky', 'full_access
 export type ChatMode = (typeof CHAT_MODES)[number];
 export type BotTone = (typeof BOT_TONES)[number];
 /** Engines a bot can be set to, in picker order (AVAILABLE_BOT_ENGINES in shared, D26). */
-export const BOT_ENGINE_CHOICES = Object.freeze(['claude', 'codex', 'copilot'] as const);
+export const BOT_ENGINE_CHOICES = Object.freeze(['claude', 'codex', 'copilot', ...API_ENGINE_IDS] as const);
 export type BotEngineChoice = (typeof BOT_ENGINE_CHOICES)[number];
 
 /** The optional fields of bot.create and bot.update. */
@@ -1164,7 +1195,7 @@ export interface BotSummary {
   rolePrompt: string;
   /** P12-B12: how the bot describes itself; empty when it has none. */
   description: string;
-  engine: 'claude' | 'codex' | 'copilot';
+  engine: BotEngineChoice;
   model: string | null;
   approvalLevel: ApprovalLevel;
   budgetDaily: number | null;
@@ -1489,7 +1520,7 @@ export interface BotPackBot {
   description: string;
   rolePrompt: string;
   tone: BotTone | null;
-  engine: 'claude' | 'codex' | 'copilot';
+  engine: BotEngineChoice;
   model: string | null;
   apps: string[];
   approvalLevel: ApprovalLevel;
@@ -1512,7 +1543,7 @@ function readPackBot(raw: unknown): BotPackBot | null {
   if (!oneOf(BOT_AVATARS, avatar) || !oneOf(APPROVAL_LEVELS, approvalLevel)) return null;
   if (typeof rolePrompt !== 'string' || rolePrompt.length > BOT_ROLE_PROMPT_MAX) return null;
   if (typeof description !== 'string' || description.length > BOT_ABOUT_MAX) return null;
-  if (engine !== 'claude' && engine !== 'codex' && engine !== 'copilot') return null;
+  if (!oneOf(BOT_ENGINE_CHOICES, engine)) return null;
   if (model !== null && typeof model !== 'string') return null;
   if (tone !== null && !oneOf(BOT_TONES, tone)) return null;
   if (!Array.isArray(apps) || !apps.every((a) => typeof a === 'string' && JOB_APP_KEY.test(a))) return null;
@@ -1585,7 +1616,7 @@ export function readBot(raw: unknown): BotSummary | null {
   if (!oneOf(BOT_AVATARS, avatar) || !oneOf(APPROVAL_LEVELS, approvalLevel)) return null;
   if (typeof rolePrompt !== 'string' || rolePrompt.length > BOT_ROLE_PROMPT_MAX) return null;
   if (typeof description !== 'string' || description.length > BOT_ABOUT_MAX) return null;
-  if (engine !== 'claude' && engine !== 'codex' && engine !== 'copilot') return null;
+  if (!oneOf(BOT_ENGINE_CHOICES, engine)) return null;
   if (model !== null && typeof model !== 'string') return null;
   if (!isNullableUsd(budgetDaily) || (tone !== null && !oneOf(BOT_TONES, tone))) return null;
   if (typeof createdAt !== 'string' || typeof updatedAt !== 'string') return null;

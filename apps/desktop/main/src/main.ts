@@ -1,4 +1,4 @@
-import { DEEP_LINK_SCHEME, JOB_GOAL_MAX, type NotifyKind } from '@majarra/shared';
+import { API_ENGINES, DEEP_LINK_SCHEME, JOB_GOAL_MAX, type ApiEngineId, type NotifyKind } from '@majarra/shared';
 import {
   app,
   BrowserWindow,
@@ -93,6 +93,8 @@ import {
   type McpBridge,
   type OtlpReceiver,
   BOT_PARTITION,
+  createApiBotEngine,
+  type ApiEngine,
 } from '@majarra/core';
 import { UiaDriver } from '@majarra/uia';
 import { BrowserHost } from './bot-browser-host.js';
@@ -103,6 +105,7 @@ import { createWindowOpenHandler } from './external-links.js';
 import { createE2eEngine, createE2ePaintDelay } from './fake-script.js';
 import { createE2ePointer, createE2eShortcuts } from './e2e-hooks.js';
 import { createDefaultHandlers, toJobView } from './handlers.js';
+import { createApiProviders } from './api-providers.js';
 import { CHECKED_PACK_KEYS } from './bot-pack-keys.js';
 import { createConnectionService } from './connections.js';
 import { createCatalogueService } from './catalogue.js';
@@ -549,21 +552,23 @@ if (!app.requestSingleInstanceLock()) {
   // P12-J3/J4: meetings the bots record from the person's notes, and the decisions in force per series.
   const meetingStore = new MeetingStore(store.db);
   const meetingTools = new MeetingTools(meetingStore);
+    // Every tool Majarra's own bridge offers: Claude reaches it over MCP, the API engines call it directly.
+    const bridgeTools = withMeetingTools(
+      withDocumentTools(
+        withSkillTools(
+          withDelegateTools(withPcTools(withBrowserTools(withApiPluginTools(connectorTools, apiTools), browserTools), pcTools), delegateTools),
+          skillTools,
+        ),
+        documentTools,
+      ),
+      meetingTools,
+    );
     let bridge: McpBridge | null = null;
     if (!__MAJARRA_E2E__) {
       try {
         bridge = await startMcpBridge({
           version: app.getVersion(),
-          tools: withMeetingTools(
-            withDocumentTools(
-              withSkillTools(
-                withDelegateTools(withPcTools(withBrowserTools(withApiPluginTools(connectorTools, apiTools), browserTools), pcTools), delegateTools),
-                skillTools,
-              ),
-              documentTools,
-            ),
-            meetingTools,
-          ),
+          tools: bridgeTools,
         });
       } catch {
         log({ event: 'mcp-bridge-failed' });
@@ -629,6 +634,30 @@ if (!app.requestSingleInstanceLock()) {
       summaries: context,
       redactor,
     });
+    // P3-F1: model APIs with the person's own key (from the clipboard into the vault), or a model
+    // server on this PC. One engine per provider, built on the first turn that needs it.
+    const apiEngines = new Map<ApiEngineId, ApiEngine>();
+    const apiEngineFor = (id: ApiEngineId): ApiEngine => {
+      let engine = apiEngines.get(id);
+      if (!engine) {
+        engine = createApiBotEngine(id, {
+          tools: bridgeTools,
+          apiKey: async () => apiProviders.key(id),
+          model: () => apiProviders.model(id),
+        });
+        apiEngines.set(id, engine);
+      }
+      return engine;
+    };
+    const apiProviders = createApiProviders({
+      dataDir: app.getPath('userData'),
+      vault: () => secrets,
+      readClipboard: () => clipboard.readText(),
+      clearClipboard: () => clipboard.clear(),
+      check: (id) => apiEngineFor(id).check(),
+      log: (entry) => log({ ...entry }),
+      audit: (kind, summary) => audit.record({ kind, summary }),
+    });
     // P5-B1: routines, and which runs a routine started (its daily cap, scope 'routine').
     const routines = new RoutineStore(store.db);
     const routineRuns = new RoutineRuns({ db: store.db });
@@ -667,6 +696,8 @@ if (!app.requestSingleInstanceLock()) {
                   cwd: workDir,
                   log: (entry) => log({ ...entry, event: `acp-${entry.event}`, engine: 'copilot' }),
                 }),
+              // P3-F1: the model APIs, each with only Majarra's own bridge tools (no shell, no files).
+              ...Object.fromEntries(API_ENGINES.map((id) => [id, () => apiEngineFor(id)])),
             },
           }),
       onEvent: createRunEventSender(windows, {
@@ -1154,6 +1185,8 @@ if (!app.requestSingleInstanceLock()) {
           phone,
           // P12-I1: bots in Slack: settings, tokens from the clipboard, forget.
           slack,
+          // P3-F1: model API keys from the clipboard, the model each runs, a health check.
+          apiProviders,
           // P12-J3/J4: the person reads and forgets the meetings the bots recorded.
           meetings: meetingStore,
           // P11-B9: watch Majarra's own browser, take and hand back control, close it.

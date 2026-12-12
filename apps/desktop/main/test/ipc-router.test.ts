@@ -5,6 +5,7 @@ import {
   BusyError,
   CatalogueRuleError,
   PhoneRuleError,
+  ApiProviderRuleError,
   SlackRuleError,
   VoiceRuleError,
   ConnectionRuleError,
@@ -198,6 +199,13 @@ function makeHandlers(): IpcHandlers {
       throw new SlackRuleError('SLACK_TOKEN_SHAPE');
     }),
     'slack.forget': vi.fn(async () => SLACK),
+    'apiProviders.get': vi.fn(async () => ({ providers: [] })),
+    'apiProviders.pasteKey': vi.fn(async () => {
+      throw new ApiProviderRuleError('API_PROVIDER_KEY_SHAPE');
+    }),
+    'apiProviders.forget': vi.fn(async () => ({ providers: [] })),
+    'apiProviders.setModel': vi.fn(async () => ({ providers: [] })),
+    'apiProviders.check': vi.fn(async () => ({ id: 'ollama' as const, health: 'ready' as const })),
     'meetings.series': vi.fn(async () => ({ series: [] })),
     'meetings.get': vi.fn(async () => ({ series: 'Board', decisions: [], openActions: [], meetings: [] })),
     'meetings.summary': vi.fn(async () => {
@@ -273,6 +281,18 @@ describe('createIpcDispatcher', () => {
     const bad = await dispatch('phone.set', { enabled: true, server: 'https://ntfy.sh', showGoal: false, topic: PHONE.topic });
     expect(bad.ok).toBe(false);
     expect(handlers['phone.set']).not.toHaveBeenCalled();
+  });
+
+  it('answers a wrong model API key with its code, and never takes a key in a payload (P3-F1)', async () => {
+    const handlers = makeHandlers();
+    const dispatch = createIpcDispatcher(handlers);
+    await expect(dispatch('apiProviders.pasteKey', { id: 'openai' })).resolves.toEqual({
+      ok: false,
+      error: { code: 'API_PROVIDER_KEY_SHAPE', message: 'What is copied is not a key for that model API' },
+    });
+    const bad = await dispatch('apiProviders.pasteKey', { id: 'openai', key: 'sk-1' });
+    expect(bad.ok).toBe(false);
+    expect(handlers['apiProviders.pasteKey']).toHaveBeenCalledTimes(1);
   });
 
   it('answers a wrong Slack token with its code, and never takes a token in a payload (P12-I1)', async () => {

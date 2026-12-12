@@ -33,7 +33,7 @@ export function modelChoicesFor(engine: BotEngineChoice): readonly ModelChoice[]
 const ALIASES: readonly string[] = ['opus', 'sonnet', 'haiku'];
 
 /** Same rule as the Claude argv builder and the shared schema: never starts with '-'. */
-const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:\-[\]]*$/;
+const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:\-[\]/]*$/;
 /** Same characters the shared name schema refuses: C0/C1 controls and bidi embeddings/overrides/isolates. */
 // eslint-disable-next-line no-control-regex
 const UNSAFE_NAME_CHARS = /[\u0000-\u001f\u007f-\u009f‪-‮⁦-⁩]/;

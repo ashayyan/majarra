@@ -141,6 +141,7 @@ import type { BotToBotSettings } from './bot-to-bot.js';
 import type { NotificationSettingsStore } from './notification-settings.js';
 import type { BotSessions } from './bot-sessions.js';
 import type { SlackForIpc } from './slack.js';
+import type { ApiProvidersForIpc } from './api-providers.js';
 
 export {
   BotRuleError,
@@ -321,6 +322,8 @@ export interface HandlerContext {
   phone?: PhoneForIpc;
   /** Bots in Slack (P12-I1). Without it, slack.* answer NOT_IMPLEMENTED. */
   slack?: SlackForIpc;
+  /** Model APIs (P3-F1). Without it, apiProviders.* answer NOT_IMPLEMENTED. */
+  apiProviders?: ApiProvidersForIpc;
   /** Meetings the bots recorded (P12-J3/J4), read and forgotten by the person. Without it, meetings.* answer NOT_IMPLEMENTED. */
   meetings?: MeetingsForIpc;
   /** Majarra's own browser (P11-B9). Without it, browser.* answer NOT_IMPLEMENTED. */
@@ -1291,6 +1294,29 @@ function phoneHandlers(
   };
 }
 
+/** Model APIs (P3-F1): main's ApiProviders fits it. No answer ever carries a key. */
+function apiProviderHandlers(
+  providers: ApiProvidersForIpc | undefined,
+  notYet: (channel: string) => () => Promise<never>,
+): Pick<IpcHandlers, 'apiProviders.get' | 'apiProviders.pasteKey' | 'apiProviders.forget' | 'apiProviders.setModel' | 'apiProviders.check'> {
+  if (!providers) {
+    return {
+      'apiProviders.get': notYet('apiProviders.get'),
+      'apiProviders.pasteKey': notYet('apiProviders.pasteKey'),
+      'apiProviders.forget': notYet('apiProviders.forget'),
+      'apiProviders.setModel': notYet('apiProviders.setModel'),
+      'apiProviders.check': notYet('apiProviders.check'),
+    };
+  }
+  return {
+    'apiProviders.get': async () => providers.get(),
+    'apiProviders.pasteKey': async ({ id }) => providers.pasteKey(id),
+    'apiProviders.forget': async ({ id }) => providers.forget(id),
+    'apiProviders.setModel': async ({ id, model }) => providers.setModel(id, model),
+    'apiProviders.check': async ({ id }) => providers.check(id),
+  };
+}
+
 /** Bots in Slack (P12-I1): main's Slack fits it. No answer ever carries a token. */
 function slackHandlers(
   slack: SlackForIpc | undefined,
@@ -1857,6 +1883,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   const catalogue = catalogueHandlers(ctx.catalogue, notYet);
   const phone = phoneHandlers(ctx.phone, notYet);
   const slack = slackHandlers(ctx.slack, notYet);
+  const apiProviders = apiProviderHandlers(ctx.apiProviders, notYet);
   const meetingsIpc = meetingHandlers(ctx.meetings, notYet);
   const browser = browserHandlers(ctx.browser, notYet);
   const pcControl = pcHandlers(ctx.pc, ctx.audit, notYet);
@@ -1891,6 +1918,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       ...catalogue,
       ...phone,
       ...slack,
+      ...apiProviders,
       ...meetingsIpc,
       ...browser,
       ...pcControl,
@@ -2022,6 +2050,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     ...catalogue,
     ...phone,
     ...slack,
+    ...apiProviders,
     ...meetingsIpc,
     ...browser,
     ...pcControl,

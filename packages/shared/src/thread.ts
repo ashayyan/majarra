@@ -1,4 +1,4 @@
-import type { Bot, BotDeleteResponse, BotDraft, BotListResponse, ChatMode } from './bot.js';
+import type { ApiEngineId, Bot, BotDeleteResponse, BotDraft, BotListResponse, ChatMode } from './bot.js';
 import type { BotPackExportResponse, BotPackImportResponse, BotPackPreview, BotTemplatesResponse } from './bot-pack.js';
 import type { Room, RoomDeleteResponse, RoomListResponse, RoomOwner } from './room.js';
 import type { BotFilesAddResponse, BotFilesListResponse, BotFilesRepickResponse } from './bot-files.js';
@@ -21,6 +21,7 @@ import type { CatalogueRefreshResponse, CatalogueSearchResponse } from './catalo
 import type { AskBarItem, AskBarState } from './ask-bar.js';
 import type { PhoneSettings, PhoneTestResponse } from './phone.js';
 import type { SlackView } from './slack.js';
+import type { ApiProviderHealth, ApiProvidersView } from './api-providers.js';
 import type { MeetingsGetResponse, MeetingsSeriesResponse, MeetingsSummaryResponse } from './meetings.js';
 import type { BrowserPlaceResponse, BrowserState } from './browser.js';
 import type { BotPcAppsView, PcState } from './pc.js';
@@ -256,6 +257,11 @@ export interface IpcResponses {
   'slack.set': SlackView;
   'slack.pasteToken': SlackView;
   'slack.forget': SlackView;
+  'apiProviders.get': ApiProvidersView;
+  'apiProviders.pasteKey': ApiProvidersView;
+  'apiProviders.forget': ApiProvidersView;
+  'apiProviders.setModel': ApiProvidersView;
+  'apiProviders.check': { id: ApiEngineId; health: ApiProviderHealth };
   'meetings.series': MeetingsSeriesResponse;
   'meetings.get': MeetingsGetResponse;
   'meetings.summary': MeetingsSummaryResponse;

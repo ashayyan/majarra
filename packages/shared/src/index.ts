@@ -298,6 +298,7 @@ export {
   APPROVAL_LEVELS,
   CHAT_MODES,
   POLICY_LEVELS,
+  API_ENGINES,
   AVAILABLE_BOT_ENGINES,
   BOT_AVATARS,
   BOT_BUDGET_MAX_USD,
@@ -327,6 +328,7 @@ export {
   type BotCreateInput,
   type BotDeleteResponse,
   type BotDraft,
+  type ApiEngineId,
   type BotEngine,
   type BotErrorCode,
   type BotListResponse,
@@ -580,6 +582,15 @@ export {
   type PhoneSettings,
   type PhoneTestResponse,
 } from './phone.js';
+export {
+  API_PROVIDER_ERROR_CODES,
+  API_PROVIDER_HEALTH,
+  apiProviderRequestSchemas,
+  apiProviderResponseSchemas,
+  apiProviderViewSchema,
+  apiProvidersViewSchema,
+} from './api-providers.js';
+export type { ApiProviderChannel, ApiProviderErrorCode, ApiProviderHealth, ApiProviderView, ApiProvidersView } from './api-providers.js';
 export {
   SLACK_ERROR_CODES,
   SLACK_FAILURES,

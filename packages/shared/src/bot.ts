@@ -23,8 +23,39 @@ export const BOT_AVATARS = Object.freeze(['sky', 'oasis', 'rose', 'gold', 'ember
  * GitHub Copilot CLI over ACP (agent `github-copilot-cli`); `codex` is the person's Codex CLI
  * driven as `codex app-server` (P3-B1).
  */
-export const BOT_ENGINES = Object.freeze(['claude', 'codex', 'copilot'] as const);
-export const AVAILABLE_BOT_ENGINES = Object.freeze(['claude', 'codex', 'copilot'] as const);
+export const BOT_ENGINES = Object.freeze([
+  'claude',
+  'codex',
+  'copilot',
+  'anthropic',
+  'openai',
+  'gemini',
+  'deepseek',
+  'xai',
+  'mistral',
+  'groq',
+  'openrouter',
+  'ollama',
+  'lmstudio',
+] as const);
+export const AVAILABLE_BOT_ENGINES = BOT_ENGINES;
+/**
+ * Engines that call a model's own API with the person's key, or a model server on this PC (P3-B2
+ * to P3-B5, P3-F1). Each matches a provider preset in core's `engines/api/providers.ts`.
+ */
+export const API_ENGINES = Object.freeze([
+  'anthropic',
+  'openai',
+  'gemini',
+  'deepseek',
+  'xai',
+  'mistral',
+  'groq',
+  'openrouter',
+  'ollama',
+  'lmstudio',
+] as const);
+export type ApiEngineId = (typeof API_ENGINES)[number];
 /** PLAN §3: Ask every time / Ask for risky / Just do it (the bot table's CHECK). */
 export const APPROVAL_LEVELS = Object.freeze(['ask_always', 'ask_risky', 'just_do_it'] as const);
 /**
@@ -46,8 +77,11 @@ export type ChatMode = (typeof CHAT_MODES)[number];
 export type PolicyLevel = (typeof POLICY_LEVELS)[number];
 export type BotTone = (typeof BOT_TONES)[number];
 
-/** Same rule as the Claude argv builder: never starts with '-', so it cannot pose as a flag. */
-const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:\-[\]]*$/;
+/**
+ * Never starts with '-', so it cannot pose as a flag. A '/' is allowed for API models named by
+ * their maker (OpenRouter's "vendor/model"); the Claude argv builder still refuses it.
+ */
+const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:\-[\]/]*$/;
 
 export function isBotModelId(value: unknown): value is string {
   return typeof value === 'string' && value.length <= BOT_MODEL_MAX && MODEL_ID.test(value);

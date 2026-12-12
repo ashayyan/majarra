@@ -38,12 +38,14 @@ export {
   API_TOOL_RESULT_MAX,
   type ApiDialect,
   type ApiEngineOptions,
+  type ApiHealth,
   type ApiProvider,
   type ProviderBilling,
 } from './engines/api/api-engine.js';
 export { OPENAI_CHAT_DIALECT, OpenAiCompatEngine, type OpenAiCompatEngineOptions } from './engines/api/openai-compat.js';
 export { ANTHROPIC_MESSAGES_DIALECT, AnthropicApiEngine, type AnthropicEngineOptions } from './engines/api/anthropic-messages.js';
-export { PROVIDER_PRESETS, providerPreset, type ProviderPreset } from './engines/api/providers.js';
+export { PROVIDER_PRESETS, isProviderKey, providerPreset, type ProviderPreset } from './engines/api/providers.js';
+export { createApiBotEngine, type ApiBotEngineOptions } from './engines/api/create.js';
 export { providerEndpoint, providerUrlProblem, type ProviderPlace } from './engines/api/provider-url.js';
 export {
   ACP_BOT_ENGINES,
