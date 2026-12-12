@@ -41,6 +41,7 @@ import type {
 } from './memory.js';
 import type { OffersCloseResponse, OffersListResponse } from './offers.js';
 import type { BriefGetResponse, BriefNowResponse, BriefSetResponse } from './brief.js';
+import type { AttachPickResponse } from './attachments.js';
 import type { ToolDetail, ToolSummary } from './tool.js';
 import type {
   UsageBotsResponse,
@@ -179,6 +180,7 @@ export interface IpcResponses {
   'brief.get': BriefGetResponse;
   'brief.set': BriefSetResponse;
   'brief.now': BriefNowResponse;
+  'attach.pick': AttachPickResponse;
   'bot.list': BotListResponse;
   'bot.get': Bot | null;
   'bot.create': Bot;

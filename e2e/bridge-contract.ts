@@ -73,6 +73,7 @@ export const EXPECTED_CHANNELS: readonly string[] = [
   'brief.get',
   'brief.set',
   'brief.now',
+  'attach.pick',
   'bot.list',
   'bot.get',
   'bot.create',

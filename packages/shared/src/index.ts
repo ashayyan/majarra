@@ -663,3 +663,17 @@ export {
   slideSchema,
 } from './documents.js';
 export type { DocumentBlock, DocumentFormat, DocumentSpec, Slide } from './documents.js';
+export {
+  ATTACH_FILES_MAX,
+  ATTACH_FILE_BYTES_MAX,
+  ATTACH_NAME_MAX,
+  ATTACH_REFUSALS,
+  ATTACH_TEXT_MAX,
+  ATTACHMENT_CHANNELS,
+  attachedFileSchema,
+  attachmentIdsSchema,
+  attachmentRequestSchemas,
+  attachmentResponseSchemas,
+  attachRefusalSchema,
+} from './attachments.js';
+export type { AttachedFile, AttachmentChannel, AttachPickResponse, AttachRefusal } from './attachments.js';

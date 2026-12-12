@@ -4,6 +4,7 @@ import { auditRequestSchemas } from './audit.js';
 import { memoryRequestSchemas } from './memory.js';
 import { offerRequestSchemas } from './offers.js';
 import { briefRequestSchemas } from './brief.js';
+import { attachmentIdsSchema, attachmentRequestSchemas } from './attachments.js';
 import { botRequestSchemas, CHAT_MODES, isBotModelId } from './bot.js';
 import { botPackRequestSchemas } from './bot-pack.js';
 import { roomRequestSchemas } from './room.js';
@@ -72,6 +73,8 @@ export const ipcRequestSchemas = {
     threadId,
     // Must contain something besides whitespace; the text itself is kept as typed.
     text: z.string().max(MAX_TEXT).refine((t) => t.trim().length > 0, { message: 'Message is empty' }),
+    // P12-O3: files attached through attach.pick, by id. Their text goes as outside text.
+    attachments: attachmentIdsSchema.optional(),
   }),
   // The approval id comes from the approval_request event; main finds its run, so no runId here.
   'approval.decide': z.strictObject({
@@ -113,6 +116,7 @@ export const ipcRequestSchemas = {
   ...memoryRequestSchemas,
   ...offerRequestSchemas,
   ...briefRequestSchemas,
+  ...attachmentRequestSchemas,
   // Bots (P2-B1): list, get, create, update and delete (archive when the bot has history).
   ...botRequestSchemas,
   // Bot packs (P12-B13): export chosen bots, read a pack before importing, import at Ask every time.

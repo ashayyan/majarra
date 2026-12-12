@@ -489,6 +489,8 @@ export interface MockBridgeOptions {
   offers?: readonly OfferView[];
   /** P12-G4: the morning brief: its settings (default off at 08:00) and today's brief (default none). */
   brief?: { settings?: BriefSettingsView; today?: BriefView | null };
+  /** P12-O3: what attach.pick answers. Default: the person closed the dialog. */
+  attachPick?: { files: { id: string; name: string; cut?: true }[]; refused: { name: string; reason: string }[] };
   /** Facts memory.list starts with (P2-B3). Default SAMPLE_MEMORY. */
   memory?: readonly MockMemoryFact[];
   /** Bots bot.list starts with (P2-B1). Default SAMPLE_BOTS. */
@@ -689,7 +691,7 @@ export interface MockBridge extends MajarraBridge {
   /** Every accepted audit.export, in order (P4-F1). The mock writes no file. */
   readonly exports: readonly { from: number; through: number; kinds?: readonly AuditKind[]; botId?: string; count: number }[];
   /** Every thread.send call, in order. */
-  readonly sent: readonly { threadId: string; text: string }[];
+  readonly sent: readonly { threadId: string; text: string; attachments?: string[] }[];
   /** Every approval.decide call that was accepted, in order. With reply 'manual' every call is. */
   readonly decisions: readonly MockDecision[];
   /** Thread ids passed to engine.prewarm, in order (P1.5-B4). */
@@ -813,7 +815,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     const last = options.usage?.daily(1)[0];
     return last ? { tokens: last.tokens, costUsd: last.costUsd, backgroundCostUsd: last.backgroundCostUsd, capUsd: 2 } : null;
   };
-  const sent: { threadId: string; text: string }[] = [];
+  const sent: { threadId: string; text: string; attachments?: string[] }[] = [];
   const opened: string[] = [];
   const decisions: MockDecision[] = [];
   const prewarmed: string[] = [];
@@ -1420,7 +1422,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         return { ok: true, data: null };
       }
       case 'thread.send': {
-        const { threadId, text } = payload as { threadId: string; text: string };
+        const { threadId, text, attachments } = payload as { threadId: string; text: string; attachments?: string[] };
         // P2-B2: a room thread routes like main; a room with no member left is ROOM_EMPTY, nothing stored.
         const roomId = threads.find((t) => t.id === threadId)?.roomId;
         if (roomId !== undefined) {
@@ -1432,13 +1434,13 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
             // P12-H3: the chat's owner, if it handed on and is still a member, else the room's lead.
             leadBotId: ((o) => (o !== undefined && room?.memberIds.includes(o) ? o : null))(roomOwners.get(threadId)) ?? room?.leadBotId ?? null,
           });
-          sent.push({ threadId, text });
+          sent.push({ threadId, text, ...(attachments && { attachments }) });
           const message = store(threadId, 'user', text);
           const reply = options.reply ?? SAMPLE_REPLY;
           if (reply !== 'manual') playRoom(threadId, route, typeof reply === 'string' ? SAMPLE_REPLY : reply);
           return { ok: true, data: message };
         }
-        sent.push({ threadId, text });
+        sent.push({ threadId, text, ...(attachments && { attachments }) });
         const message = store(threadId, 'user', text);
         const reply = options.reply ?? SAMPLE_REPLY;
         if (reply !== 'manual') play(threadId, reply);
@@ -1812,6 +1814,10 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         }
         briefSettings = { enabled: p.enabled, time: p.time };
         return { ok: true, data: { settings: briefSettings } };
+      }
+      case 'attach.pick': {
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        return { ok: true, data: options.attachPick ?? { files: [], refused: [] } };
       }
       case 'brief.now': {
         if (!hasKeys(payload, [])) return badSecret(channel);
