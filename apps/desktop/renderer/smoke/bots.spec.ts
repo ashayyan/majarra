@@ -24,6 +24,7 @@ async function stubPreload(page: Page, bots = START): Promise<void> {
       const full = (b: { id: string; name: string; avatar: string }) => ({
         ...b,
         rolePrompt: '',
+        description: '',
         engine: 'claude',
         model: null as string | null,
         approvalLevel: 'ask_risky',
