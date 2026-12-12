@@ -4,7 +4,7 @@ import { useLocale, useT, type Locale, type MessageKey } from '../i18n';
 import { fillTemplate, formatUsd } from '../galaxy/model';
 import { formatCost, formatLatency } from '../chat/replyMeta';
 import { formatRate } from '../chat/speed';
-import { formatCount } from '../usage/format';
+import { formatCount, markEstimate } from '../usage/format';
 import { isJobActive } from './api';
 import type { JobProblem, JobState } from './useJob';
 
@@ -455,9 +455,18 @@ export function JobPanel({ state, formOpen, onFormClose, draft }: JobPanelProps)
         {jobStatusText(job, t)}
       </p>
       {job.budgetUsd !== null ? (
-        <p className="job-spend">{fillTemplate(t('jobSpent'), { spent: formatUsd(job.spentUsd), budget: formatUsd(job.budgetUsd) })}</p>
+        <p className="job-spend" data-cost-estimated={job.spentEstimated ? 'true' : undefined} title={job.spentEstimated ? t('costEstimatedHint') : undefined}>
+          {fillTemplate(t('jobSpent'), { spent: markEstimate(formatUsd(job.spentUsd), job.spentEstimated), budget: formatUsd(job.budgetUsd) })}
+          {job.spentEstimated && <span className="sr-only"> {t('costEstimatedWord')}</span>}
+        </p>
       ) : (
-        job.spentUsd > 0 && <p className="job-spend">{fillTemplate(t('jobSpentNoBudget'), { spent: formatCost(job.spentUsd) })}</p>
+        job.spentUsd > 0 && (
+          // The amount is isolated left to right, so "<$0.001" keeps its sign inside Arabic text.
+          <p className="job-spend" data-cost-estimated={job.spentEstimated ? 'true' : undefined} title={job.spentEstimated ? t('costEstimatedHint') : undefined}>
+            <Slotted template={t('jobSpentNoBudget')} slot="spent" value={markEstimate(formatCost(job.spentUsd), job.spentEstimated)} ltr />
+            {job.spentEstimated && <span className="sr-only"> {t('costEstimatedWord')}</span>}
+          </p>
+        )
       )}
       {job.usage.runs > 0 && <JobUsageLine job={job} />}
       {job.items.length > 0 && (

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { ThreadNotFoundError } from '../store/threads.js';
-import { RUN_COST_SQL, runCostFrom } from '../ledger/bot-budget.js';
+import { RUN_COST_SQL, runCostDetail } from '../ledger/bot-budget.js';
 import { APP_KEY, STEP_APPS_MAX, evidenceSchema, jobBlockSchema, type Evidence, type JobBlock, type JobPlan } from '@majarra/shared';
 
 export type JobStatus = 'planning' | 'running' | 'blocked' | 'done' | 'failed' | 'cancelled';
@@ -34,6 +34,8 @@ export interface Job {
   readonly items: readonly JobItem[];
   /** USD reported by the job's runs so far (runs that report no money add nothing). */
   readonly spentUsd: number;
+  /** P11-F4: part of spentUsd is an OTel estimate (a run with no priced result), so it shows as approximate. */
+  readonly spentEstimated: boolean;
   /** P11-F4: tokens and working time across the job's runs. */
   readonly usage: JobUsage;
   readonly createdAt: string;
@@ -309,7 +311,12 @@ export class JobStore {
     // Each run counted once, like the budgets: its result cost, else its OTel cost (P2-B5).
     const runCost = this.#db.prepare(RUN_COST_SQL);
     const runIds = this.#db.prepare('SELECT run_id FROM goal_run WHERE job_id = ?').all(row.id) as { run_id: string }[];
-    const spent = { usd: runIds.reduce((sum, r) => (Math.round(sum * 1e9) + Math.round(runCostFrom(runCost, r.run_id) * 1e9)) / 1e9, 0) };
+    const spent = { usd: 0, estimated: false };
+    for (const r of runIds) {
+      const cost = runCostDetail(runCost, r.run_id);
+      spent.usd = (Math.round(spent.usd * 1e9) + Math.round(cost.cost * 1e9)) / 1e9;
+      spent.estimated ||= cost.estimated;
+    }
     const usage = this.#usage(runIds.map((r) => r.run_id));
     return {
       id: row.id,
@@ -322,6 +329,7 @@ export class JobStore {
       answer: row.answer,
       items,
       spentUsd: spent.usd,
+      spentEstimated: spent.estimated,
       usage,
       createdAt: row.created_at,
       updatedAt: row.updated_at,

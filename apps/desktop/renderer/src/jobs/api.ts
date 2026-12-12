@@ -81,7 +81,7 @@ function readItem(raw: unknown): JobItemView | null {
   return { position, title, evidence, status, attempts, lastFailure, proof, needs, pays: raw.pays };
 }
 
-const JOB_KEYS = ['id', 'threadId', 'goal', 'status', 'budgetUsd', 'block', 'items', 'spentUsd', 'usage', 'createdAt', 'updatedAt'];
+const JOB_KEYS = ['id', 'threadId', 'goal', 'status', 'budgetUsd', 'block', 'items', 'spentUsd', 'spentEstimated', 'usage', 'createdAt', 'updatedAt'];
 const USAGE_KEYS = ['inputTokens', 'outputTokens', 'workMs', 'runs'];
 
 /** P11-F4: the job's tokens and working time, whole non-negative numbers and nothing more. */
@@ -93,10 +93,11 @@ function readUsage(raw: unknown): JobUsageView | null {
 /** One job as jobViewSchema in shared describes it, or null when the answer is off-shape. */
 export function readJobView(raw: unknown): JobView | null {
   if (!isRecord(raw) || !hasOnly(raw, JOB_KEYS) || !JOB_KEYS.every((k) => k in raw)) return null;
-  const { id, threadId, goal, status, budgetUsd, spentUsd, createdAt, updatedAt } = raw;
+  const { id, threadId, goal, status, budgetUsd, spentUsd, spentEstimated, createdAt, updatedAt } = raw;
   if (!isRef(id) || !isRef(threadId) || !isText(goal, JOB_GOAL_MAX, 1) || !oneOf(JOB_STATUSES, status)) return null;
   const budgetOk = budgetUsd === null || (typeof budgetUsd === 'number' && Number.isFinite(budgetUsd) && budgetUsd >= 0 && budgetUsd <= JOB_BUDGET_MAX_USD);
   if (!budgetOk || typeof spentUsd !== 'number' || !Number.isFinite(spentUsd) || spentUsd < 0) return null;
+  if (typeof spentEstimated !== 'boolean') return null;
   if (!isTime(createdAt) || !isTime(updatedAt)) return null;
   const usage = readUsage(raw.usage);
   if (usage === null) return null;
@@ -114,6 +115,7 @@ export function readJobView(raw: unknown): JobView | null {
     block,
     items: [...(items as JobItemView[])].sort((a, b) => a.position - b.position),
     spentUsd,
+    spentEstimated,
     usage,
     createdAt,
     updatedAt,

@@ -35,10 +35,10 @@ function addRun(jobId: string, started: string, ended: string | null): string {
   return id;
 }
 
-function addUsage(runId: string, source: 'result' | 'otel' | 'api', input: number, output: number): void {
+function addUsage(runId: string, source: 'result' | 'otel' | 'api', input: number, output: number, costUsd: number | null = null): void {
   db.prepare(
-    `INSERT INTO usage_event (id, run_id, engine, source, input_tokens, output_tokens, cost_usd, created_at) VALUES (?, ?, 'fake', ?, ?, ?, NULL, ?)`,
-  ).run(`u-${String(++ids)}`, runId, source, input, output, clock.toISOString());
+    `INSERT INTO usage_event (id, run_id, engine, source, input_tokens, output_tokens, cost_usd, created_at) VALUES (?, ?, 'fake', ?, ?, ?, ?, ?)`,
+  ).run(`u-${String(++ids)}`, runId, source, input, output, costUsd, clock.toISOString());
 }
 
 describe('job usage (P11-F4)', () => {
@@ -76,5 +76,19 @@ describe('job usage (P11-F4)', () => {
     addUsage(addRun(other.id, '2026-12-11T09:00:00.000Z', '2026-12-11T09:00:09.000Z'), 'result', 50, 50);
     expect(store.get(job.id)?.usage).toEqual({ inputTokens: 0, outputTokens: 0, workMs: 0, runs: 0 });
     expect(store.get(other.id)?.usage).toEqual({ inputTokens: 50, outputTokens: 50, workMs: 9000, runs: 1 });
+  });
+
+  it('marks the spend as an estimate while any run counts only its OTel cost', () => {
+    const job = store.create({ threadId, goal: 'Plan a trip' });
+    expect(store.get(job.id)).toMatchObject({ spentUsd: 0, spentEstimated: false });
+    const a = addRun(job.id, '2026-12-11T09:00:00.000Z', '2026-12-11T09:00:04.000Z');
+    addUsage(a, 'result', 10, 5, 0.03);
+    addUsage(a, 'otel', 10, 5, 0.05); // the result wins, so this run is the bill
+    expect(store.get(job.id)).toMatchObject({ spentUsd: 0.03, spentEstimated: false });
+    const b = addRun(job.id, '2026-12-11T09:01:00.000Z', null);
+    addUsage(b, 'otel', 10, 5, 0.01); // stopped before a priced result
+    expect(store.get(job.id)).toMatchObject({ spentUsd: 0.04, spentEstimated: true });
+    addUsage(b, 'result', 10, 5, 0.02);
+    expect(store.get(job.id)).toMatchObject({ spentUsd: 0.05, spentEstimated: false });
   });
 });

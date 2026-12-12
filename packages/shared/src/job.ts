@@ -160,6 +160,8 @@ export const jobViewSchema = z.strictObject({
   block: jobBlockSchema.nullable(),
   items: z.array(jobItemViewSchema).max(JOB_ITEMS_MAX),
   spentUsd: z.number().min(0),
+  /** P11-F4: part of spentUsd is an estimate, so it shows as approximate. */
+  spentEstimated: z.boolean(),
   /** P11-F4: tokens and working time across the job's runs. */
   usage: jobUsageSchema,
   createdAt: z.string().max(64),

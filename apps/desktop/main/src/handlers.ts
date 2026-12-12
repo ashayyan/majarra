@@ -764,6 +764,7 @@ export function toJobView(job: Job): JobView | null {
       pays: i.pays,
     })),
     spentUsd: job.spentUsd,
+    spentEstimated: job.spentEstimated,
     usage: { ...job.usage },
     createdAt: job.createdAt,
     updatedAt: job.updatedAt,

@@ -66,6 +66,7 @@ function view(over: Partial<JobView> = {}): JobView {
     block: null,
     items: ITEMS,
     spentUsd: 1.25,
+    spentEstimated: false,
     usage: { inputTokens: 0, outputTokens: 0, workMs: 0, runs: 0 },
     createdAt: AT,
     updatedAt: AT,
@@ -541,6 +542,32 @@ describe('job usage (P11-F4)', () => {
     act(() => bridge.setJob(view({ budgetUsd: null, spentUsd: 0.042, usage: USED, updatedAt: LATER })));
     await waitFor(() => expect(card).toHaveTextContent(fillTemplate(en.jobSpentNoBudget, { spent: '$0.042' })));
     expect(card).not.toHaveTextContent(/Spent \$0\.042 of/);
+  });
+
+  it('keeps a tiny amount and its sign together left to right inside Arabic text', async () => {
+    open(mock([view({ budgetUsd: null, spentUsd: 0.0006 })]), 'ar');
+    const card = await panel('ar');
+    const line = card.querySelector('.job-spend');
+    expect(line).toHaveTextContent(fillTemplate(ar.jobSpentNoBudget, { spent: '<$0.001' }));
+    const amount = line?.querySelector('bdi');
+    expect(amount).toHaveAttribute('dir', 'ltr');
+    expect(amount).toHaveTextContent(/^<\$0\.001$/);
+  });
+
+  it('marks a spend that is partly an estimate, with or without a budget', async () => {
+    const bridge = mock([view({ budgetUsd: null, spentUsd: 0.04, spentEstimated: true })]);
+    open(bridge);
+    const card = await panel();
+    const line = () => card.querySelector('.job-spend');
+    await waitFor(() => expect(line()).toHaveTextContent(fillTemplate(en.jobSpentNoBudget, { spent: '≈$0.04' })));
+    expect(line()).toHaveAttribute('data-cost-estimated', 'true');
+    expect(line()).toHaveAttribute('title', en.costEstimatedHint);
+    expect(line()).toHaveTextContent(en.costEstimatedWord);
+    act(() => bridge.setJob(view({ budgetUsd: 5, spentUsd: 1.25, spentEstimated: true, updatedAt: LATER })));
+    await waitFor(() => expect(line()).toHaveTextContent(fillTemplate(en.jobSpent, { spent: `≈${formatUsd(1.25)}`, budget: formatUsd(5) })));
+    act(() => bridge.setJob(view({ budgetUsd: 5, spentUsd: 1.5, spentEstimated: false, updatedAt: new Date(Date.parse(LATER) + 60_000).toISOString() })));
+    await waitFor(() => expect(line()).not.toHaveAttribute('data-cost-estimated'));
+    expect(line()).not.toHaveTextContent('≈');
   });
 
   it('writes the line in Arabic, without a speed when the work was too short', () => {

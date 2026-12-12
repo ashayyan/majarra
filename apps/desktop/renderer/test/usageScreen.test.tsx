@@ -343,6 +343,7 @@ describe('opening the usage screen', () => {
         block: { kind: 'decision', question: 'Blue or green?' },
         items: [],
         spentUsd: 0,
+        spentEstimated: false,
         usage: { inputTokens: 0, outputTokens: 0, workMs: 0, runs: 0 },
         createdAt: '2026-12-11T08:00:00.000Z',
         updatedAt: new Date().toISOString(),
