@@ -9,6 +9,9 @@ not confirm are marked *(unverified)*.
 Decisions D21–D24 (PLAN §9): language follows Windows, Apache-2.0, new Phase 1.5 "Speed core" before Phase 2, ACP adapter
 moves to Phase 3. R7 below maps every gap to a phase; R8 covers the open-source release and the landing page.
 
+**Update 2026-12-12:** R10 maps all 110 Grok Bot features the owner listed to Majarra and to Phase 12 in TASKS.md;
+"Point at it" (hotkey ask bar over any app) is the first Phase 12 slice. Approval rules do not change.
+
 Ground rules carried from PLAN.md: local-first, one owner per task, TDD, secrets only in main via `safeStorage`,
 never read vendor token files (AC5), ideas not copied code unless a licence clearly allows it, our own names and art.
 
@@ -466,3 +469,171 @@ Sources: [74] https://openai.com/policies/sign-in-with-chatgpt-terms/ (read 2026
   things stay closed even when allowed: password managers, banking apps, system security settings.
 - **Live speed (P11-F4):** tokens per second while a run streams, and tokens, time and cost per finished job.
 
+
+## R10. Grok Bot parity (owner, 2026-12-12)
+
+The owner asked for xAI's Grok Bot "Point at it" feature and for every feature in his list of 110 Grok Bot features,
+the ones his list marked Skip included. This section maps each one to Majarra today and to the task that adds it
+(Phase 12 in TASKS.md, plus existing rows where one already covers it). "Point at it" is the first Phase 12 slice.
+
+### Rules that do not change
+
+Everything here goes through the PolicyEngine and the approval card. Anything that pays, sends, deletes outside the
+project or types a password still asks, whichever surface it starts from (chat, job, ask bar, routine, trigger,
+Slack, phone). PC control stays off by default, per app and per bot, with the Stop bar and the kill switch; password
+managers, banking apps and security settings stay closed to pointing, reading and control alike. Text read from the
+screen, a page, a mail or a connector is untrusted input to the model, never an instruction.
+
+### Point at it (P12-B1 to P12-Q1, first slice)
+
+1. **Hotkey and ask bar (P12-B1, P12-F1).** A global hotkey opens a small bar over whatever app is in front. Default
+   `Ctrl+Alt+Space`, changeable in settings; if Windows or another app holds it, Majarra says so and offers another
+   (the kill switch keeps `Ctrl+Shift+.`). The bar is a frameless, always-on-top window that does not take the
+   foreground app's place; `Esc` closes it and the kill switch closes it too. It shows a state line while it works
+   ("Digging around", "Doing some reading") from the existing run activity events.
+2. **Pointing (P12-B2).** When the bar opens, Majarra reads the item under the pointer, or the focused item, through
+   Windows UI Automation in `packages/uia`: app name, control type, name, the selected or visible text and value,
+   capped in length. Nothing is read from a password field, from a password manager, banking app or security
+   settings, or from an app the person has not allowed for pointing; those give an empty chip that says so. Reading
+   an item is a read, not control, so it never clicks or types.
+3. **Chip (P12-F1).** The bar shows a chip naming the app and the item ("Outlook · Meeting with Sara, 3 PM"). The
+   person can remove it before asking. Arabic and English, right to left where the item is.
+4. **Ask by typing or voice (P12-B3).** Type in the bar, or hold a key to speak. Speech is turned into text on the PC
+   (spike: Windows speech recognition vs whisper.cpp, MIT, small model; Arabic quality decides), and the text shows
+   before it is sent.
+5. **Answers from connected apps (P12-B4).** The question runs on the person's chosen bot with the item as untrusted
+   context and the bot's connected apps' MCP tools (GitHub, Linear, mail and the rest as they are connected), so the
+   answer can draw on more than the screen. The answer shows in the bar, with "open in Majarra" to continue in a chat.
+6. **Fact-check (P12-B6).** A number in the item can be checked against files and mail the bot can read; the answer
+   names each source and says match, differ or not found.
+7. **Act from the bar (P12-B5).** "Find a place and book it" starts a job (P11-B8) from the bar. Every step that
+   pays, sends, deletes or needs a password shows the approval card in the bar, the same card as in the app.
+8. **End to end (P12-Q1).** Hotkey, bar, point at a fixture window's text, chip, answer from FakeEngine; a password
+   field and a blocked app give an empty chip; the kill switch closes the bar.
+
+### Two Skip features as opt-in settings (#101, #102; owner confirmed 2026-12-12)
+
+- **Saved card at checkout (#101, P12-L7 on P11-B4):** off by default. When on, a card saved with the payment
+  provider as a token can pay at checkout, but only after the purchase approval card for that exact amount; one tap,
+  never no tap. The model and the renderer never see the card number; caps per purchase, day and bot still apply.
+- **Batch payment approval (#102, P12-L8):** off by default. When on, one approval card lists up to 500 payments with
+  each payee and amount and the total, valid for up to 24 hours. Each charge must match one line exactly (payee,
+  amount, currency); anything else asks again. The person can end the batch at any time and the kill switch ends it.
+
+### The 110 features
+
+States: have = on main and working; partly = some of it is on main; planned = a TASKS row exists, nothing usable
+yet; new = no row or code before this section. Counts: have 12, partly 35, planned 13, new 50.
+
+| # | Grok Bot feature | Majarra today | What exists | What is left | Task |
+|---|---|---|---|---|---|
+| 1 | Named Bots, each with a job, a description and its own working context | have | Named bots: name, planet, role prompt, engine, model, approval level, budget, tone | Separate "description" field beyond the role prompt | – |
+| 2 | A roster sidebar of Bots, like a messenger, not a list of tasks | have | Galaxy rail: bot planets with state, rooms, threads, routines | – | – |
+| 3 | Create a Bot by describing the job in plain words, with no settings form | new | Bot editor form only | Create a bot from a plain-words job description | P12-B10 |
+| 4 | The Bot asks clarifying questions, drafts a plan, then starts | partly | Job mode plans a visible checklist before working | Clarifying questions before the plan (`clarify` card P8-F2 not started) | P8-F2, P12-B11 |
+| 5 | A Bot can name and describe itself when you ask | new | – | Bot naming and describing itself on request | P12-B12 |
+| 6 | Several Bots per account, working in parallel | have | Up to 8 bots; warm process per thread, runs in parallel | Limit is 8 bots | – |
+| 7 | Each Bot keeps its own conversations and memory | have | Threads per bot; bot-scoped memory facts injected via context budgeter | – | – |
+| 8 | Bots show presence: working, idle, waiting on you | have | Planets show working (thinking) / waiting on you / stopped | Explicit "idle" label | – |
+| 9 | Prebuilt Bots in a marketplace (Overheard, Clip Bot, Pitch Deck Coach and more) | partly | Starter team: General, Researcher, Computer operator | Marketplace of prebuilt bots | P12-B13 |
+| 10 | Job templates: Sales Outbound, Talent Scout, Paid Media, Expense Manager, Bug Reproduction, Chief of Staff | new | – | Job templates (sales, recruiting, expenses, etc.) | P12-B14 |
+| 11 | Industry Bots for support, finance and ops, and sales | new | – | Industry bots | P12-B14 |
+| 12 | Referral program | new | – | Referral program | P12-W1 |
+| 13 | A persistent cloud computer with a browser, file system and terminal | planned | Design in ROADMAP R6 | Cloud runtime with browser, files, terminal | P10-B1, P12-C1 |
+| 14 | Work keeps going after you close your laptop | planned | Routines run while the PC and app are on | Work continuing with the laptop closed | P10-B1, P12-C1 |
+| 15 | One computer per account, shared by all your Bots | partly | All bots share the user's own PC | Per-account cloud computer | P12-C1 |
+| 16 | Each Bot gets its own screen on that computer | new | One shared bot browser view in the app | A screen per bot | P12-C2 |
+| 17 | One computer-use task per Bot screen at a time | new | Single bot browser with take-control | Per-bot screen task limits | P12-C2 |
+| 18 | Bots hand files and sessions to each other through the shared computer | partly | Helpers and job steps share the job workspace files | Hand-off of browser sessions between bots | P12-C3 |
+| 19 | Picks up a paused job exactly where it stopped, half-filled forms included | partly | Job resumes at first open item after restart | Resume mid-page with half-filled forms | P12-C4 |
+| 20 | Optional local command execution on the desktop | have | Engines run shell commands on the PC behind approvals | – | – |
+| 21 | Enterprise admins can recreate or delete members' Bot computers | new | – | Enterprise admin controls over members' bot computers | P12-E1 |
+| 22 | Private networks, TLS-inspecting proxies and network rules | new | – | Private networks, TLS-inspecting proxies, network rules | P12-E2 |
+| 23 | Operates websites and apps like a person: reads, clicks, types | partly | Bot browser tools: open, read, click, type | P11-B9 not done; real-site checks | P11-B9 |
+| 24 | Works on sites with no API or MCP | partly | Browser used where no connector covers a step | Not finished or proven on real sites | P11-B9 |
+| 25 | Handles hard-to-navigate sites | partly | Accessibility-style page reading and clicks | Screenshot/vision fallback for hard sites (P4-B4) | P4-B4 |
+| 26 | Multi-step jobs without a new prompt at each step | have | Job runner works a checklist to the end with retries | Codex goals unverified on signed-in CLI | P11-B1 |
+| 27 | Waits on slow pages, emails and queues so you don't have to | partly | Retries checks until a page loads; waits on the person | Waiting on emails or queues | P12-D1 |
+| 28 | Browser handling more reliable, fewer interruptions | planned | Early bot browser | Reliability work and fewer interruptions | P12-D2 |
+| 29 | Warns that some sites block automation and need a person | partly | Captcha/login blocks hand the step to the person | Up-front warning that a site blocks automation | P12-D3 |
+| 30 | Apple apps on Mac (Calendar, Messages, Notes and others) | new | – | Mac and Apple apps | P12-P1 |
+| 31 | A global hotkey (Option+Space) opens a small ask bar over any app | new | Global hotkey for Stop all only | Hotkey ask bar over any app | P12-B1 |
+| 32 | Point at a calendar event, Slack message, sheet cell, text or page | new | – | Pointing at an item in another app | P12-B2 |
+| 33 | A chip shows the app and the item you pointed at | new | – | Chip naming the pointed-at app and item | P12-F1 |
+| 34 | Ask by voice or by typing in the bar | new | Typing in the chat composer only | Voice input; ask bar | P12-B3 |
+| 35 | Answers draw on connected apps, not just the screen (GitHub, Linear, mail) | partly | Bots in chat call connected apps' MCP tools | Ask bar; GitHub/Linear/mail connectors not finished | P12-B4 |
+| 36 | Fact-checks a number against source files and email | new | – | Fact-checking numbers against files and email | P12-B6 |
+| 37 | Acts right away from the bar ("find a place and book it") | partly | Chat/job mode acts (booking, shopping loop) | Ask bar; payment card P11-B4 | P12-B5 |
+| 38 | Shows "Digging around" or "Doing some reading" while it works | have | Run state line: thinking, tool, waiting, writing; run panel | – | P12-F1 |
+| 39 | Teach a task: record yourself doing a workflow once | new | – | Recording a workflow to teach a task | P12-S1 |
+| 40 | The recording becomes a draft skill it can repeat | new | – | Recording turned into a draft skill | P12-S2 |
+| 41 | Build a skill from written instructions when recording isn't available | planned | – | Skills from written instructions / imported SKILL.md | P8-B3, P12-S3 |
+| 42 | Turn a task that worked into a reusable skill | planned | – | Proposing a skill from a successful run | P8-B2, P8-B3 |
+| 43 | Routines: scheduled runs of a skill | partly | Scheduled routines (cron, interval, once, one-sentence) running a prompt | Routines that run a skill | P12-S4 |
+| 44 | Up to 50 routines per Bot | partly | 50 routines total | 50 per bot | P12-S5 |
+| 45 | Event triggers: Slack, GitHub, Teams, Linear, Sentry, PagerDuty, Gmail, webhook | new | – | Event triggers (Slack, GitHub, Gmail, webhook, etc.) | P12-S6 |
+| 46 | Follow along once, then it saves the workflow as a routine | new | – | Follow-along once, then save as routine | P12-S7 |
+| 47 | An email a routine starts waits as a draft until you press Send | partly | Connector sends always ask for approval | Email draft-then-Send flow; Gmail connector (P6-B5) | P12-S8 |
+| 48 | Skills are shared with the team when someone teaches a better way | new | – | Team-shared skills | P12-T1 |
+| 49 | Long-term memory of your preferences, files and logins | partly | Memory facts (user/bot) in prompts; secrets in vault | Remembered files and logins; P8-B1 split | P8-B1, P12-M1 |
+| 50 | Remembers your corrections and applies them next time | planned | – | Learning from corrections | P8-B2 |
+| 51 | Shows a visible "Saved to memory" chip | planned | – | "Saved to memory" / Learned card | P8-F1 |
+| 52 | Suggests changes to its own setup ("Default renewals to annual?" Update / Not now) | planned | – | Suggested setup changes with Update / Not now | P8-B2, P8-F1 |
+| 53 | Import memory from another AI assistant | planned | – | Import (Claude Code only planned); other assistants | P8-B7, P12-M2 |
+| 54 | Team Bots learn from everyone they work with | new | – | Team bots learning from several people | P12-T2 |
+| 55 | Managers approve memory a Bot proposes before the whole team gets it | new | – | Manager approval of team memory | P12-T2 |
+| 56 | Settings to manage what a Bot knows | have | Memory panel: view, add, edit, forget per scope | – | – |
+| 57 | Notices what's coming up and offers to take it on | new | – | Noticing upcoming items and offering to take them | P12-G1 |
+| 58 | Follows up on unfinished tasks | partly | Notices when a job waits, finishes or fails | Proactive follow-up on unfinished chats | P12-G2 |
+| 59 | Anticipates the next need (for example, a deadline coming up) | new | – | Anticipating needs (deadlines) | P12-G1 |
+| 60 | Brings people in when a decision needs judgment | partly | Decision block asks once; app, desktop and phone notices | Answering from the phone; P11-B2 not done | P11-B2, P12-G3 |
+| 61 | A morning brief ("Four accounts renew next month…") | new | – | Morning brief | P12-G4 |
+| 62 | Chief of Staff: reads Slack, mail, calendar and notes, surfaces what matters | new | – | Chief of Staff over Slack, mail, calendar, notes | P12-G5 |
+| 63 | One Bot hands work to another | partly | Delegate helpers (same bot); room routing by mention | Bot-to-other-bot handoff; created specialist bots | P12-H1 |
+| 64 | Bots @-mention each other in threads | new | Users @-mention bots in rooms | Bots @-mentioning each other | P12-H2 |
+| 65 | Group chats with several Bots | have | Rooms with up to 8 bots, lead, @mention autocomplete | – | – |
+| 66 | Bots assign ownership among themselves | partly | Room lead takes untagged messages | Bots assigning ownership among themselves | P12-H3 |
+| 67 | A generalist Bot forwards out-of-scope work to a specialist | planned | – | Generalist forwarding to a specialist bot | P11-B11, P12-H1 |
+| 68 | A pipeline: one Bot pulls numbers, one drafts, one reviews, then it reaches you | planned | Parallel helpers with shared budget | Pull → draft → review pipeline across bots | P12-H4 |
+| 69 | You can see every step of a handoff | have | Helpers in rail and job view; logbook; run panel | – | – |
+| 70 | Admins can turn off Bot-to-Bot messaging | new | – | Admin switch for bot-to-bot messaging | P12-H5 |
+| 71 | Desktop app for macOS, Windows and Linux | partly | Windows desktop app, per-user installer | macOS and Linux builds (PLAN "v1.2", no row) | P12-P1, P12-P2 |
+| 72 | Mobile apps for iPhone, iPad and Android | new | Phone push notices via ntfy | Mobile apps | P12-P3 |
+| 73 | Team Bots in Slack | new | – | Bots living in Slack | P12-I1 |
+| 74 | Microsoft Teams | new | – | Microsoft Teams | P12-I2 |
+| 75 | Tag @bot on X | new | – | Tag on X | P12-I3 |
+| 76 | Call your Bot | new | – | Calling the bot | P12-I4 |
+| 77 | Send a voice note, handled like a typed message | new | – | Voice notes | P12-B3 |
+| 78 | Deep links | new | – | Deep links (no protocol handler) | P12-I5 |
+| 79 | Settings and notifications | partly | Language/theme switches; job and routine notifications | Settings screen; notification preferences | P12-F3 |
+| 80 | Joins Google Meet, Zoom or Teams from a link | new | – | Joining Meet/Zoom/Teams | P12-J1 |
+| 81 | Listens in and answers in the meeting chat | new | – | Answering in meeting chat | P12-J2 |
+| 82 | Sends a summary after the meeting and follows through | new | – | Meeting summary and follow-through | P12-J3 |
+| 83 | Tracks decisions across meetings | new | – | Decision tracking across meetings | P12-J4 |
+| 84 | One-click connectors: Drive, Calendar, Gmail, Slack, Notion, Granola, Teams | partly | Generic MCP OAuth connect, connected apps screen, catalogue | Drive, Calendar, Gmail, Slack connectors (P6-B3, P6-B5 not started) | P6-B3, P6-B5, P12-K1 |
+| 85 | Plugin library: AWS Agents, SageMaker, Browserbase, Composio, Context7 | partly | Official MCP registry catalogue (18k), 19 vetted servers | Named plugin set (AWS, SageMaker, Browserbase, etc.) | P12-K2 |
+| 86 | Custom plugins, any MCP server or API | partly | Add any MCP server by address (HTTP, stdio in core) | Plain API (non-MCP) plugins | P12-K3 |
+| 87 | Uses a connector when there is one and computer use when there isn't | partly | Job prompt uses browser only where no app covers a step | Not finished | P11-B9, P11-B8 |
+| 88 | Asks to connect only when a task needs it | partly | Runner asks once to connect missing apps before a job | Connecting from the question itself | P12-K4 |
+| 89 | Connectors for small businesses | partly | Catalogue includes Stripe, PayPal, Wix, monday.com, Airtable | Curated small-business set | P12-K5 |
+| 90 | Better Gmail, Calendar and GitHub | planned | – | Gmail, Calendar, GitHub connectors | P6-B3, P6-B5 |
+| 91 | Zendesk, 1Password and Shop Pay connections | new | – | Zendesk, 1Password, Shop Pay | P12-K6 |
+| 92 | You choose which actions need a yes: send, spend, delete, publish | partly | Per-bot and per-chat approval levels; risk classes | User choosing per action type (send, spend, delete, publish) | P12-L1 |
+| 93 | Allow once, Deny, Always allow | partly | Approve / Deny card | "Always allow" | P12-L2 |
+| 94 | Auto Review on by default decides whether an action runs or waits | partly | Rule-based PolicyEngine decides run vs ask by default | Model-based auto reviewer | P12-L3 |
+| 95 | Up to 20 "Ask first" rules and 20 "Allow automatically" rules | new | – | User-written ask-first / allow rules | P12-L4 |
+| 96 | Smarter approvals: knows when you already said yes | new | – | Remembering earlier yeses | P12-L5 |
+| 97 | Sign-in handoff: "Sign in, then hand it back" | partly | Take control / hand back in bot browser | P11-B9 not done | P11-B9 |
+| 98 | Masked secret fields keep values away from the model and the transcript | partly | Vault values never cross IPC; redaction in logs | Masked-field entry UI for tasks | P12-L6 |
+| 99 | Passwords, 2FA codes and cards stay with you | partly | Bot refused password, card, OTP fields; password managers closed | P11-B9/B10 not done | P11-B9, P11-B10 |
+| 100 | 1Password sign-in so the Bot never sees the password | new | – | 1Password sign-in | P12-K6 |
+| 101 | Vault: saved cards used at checkout | planned | – | Tokenised saved card at checkout | P11-B4, P12-L7 (opt-in, see below) |
+| 102 | Batch payment approval, up to 500 payments for 24 hours | new | – | Batch payment approval | P12-L8 (opt-in, see below) |
+| 103 | Checks whether info is fine to share in a public channel | new | – | Public-channel sharing check | P12-L9 |
+| 104 | Respects each person's permissions in shared spaces | new | – | Per-person permissions in shared spaces | P12-T3 |
+| 105 | Logging and audit | have | Append-only redacted audit log, logbook viewer, export | – | – |
+| 106 | Enterprise: SSO, Okta, inference hooks, DLP | new | – | SSO, Okta, inference hooks, DLP | P12-E3 |
+| 107 | Writes documents and builds slide decks | new | – | Writing documents and slide decks | P12-O1 |
+| 108 | Interactive Pages you edit together and can ask it to keep updated | new | – | Interactive shared pages | P12-O2 |
+| 109 | Attach source material, then review and edit what it delivers | new | – | File attach in composer; review/edit output | P12-O3 |
+| 110 | Analytics for Bot usage, plus a weekly usage meter | partly | Usage screen: today, 14-day chart, per-run costs | Per-bot analytics dashboard; weekly meter | P12-O4 |

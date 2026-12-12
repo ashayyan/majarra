@@ -337,6 +337,134 @@ is approved one by one and capped.
 
 ---
 
+### Phase 12 — Grok Bot parity (ROADMAP R10, owner 2026-12-12)
+
+Goal: every feature in the owner's list of 110 Grok Bot features, Skip ones included (feature numbers in brackets).
+Rows below are only the new work; features an existing row already covers point to it in ROADMAP R10. The approval
+rules hold on every surface: paying, sending, deleting outside the project and passwords always ask. Point at it first.
+
+**Slice 1 — Point at it (first)**
+
+| ID | Owner | Task | Test that proves it | Needs |
+|---|---|---|---|---|
+| P12-B1 | Backend | Ask bar window and hotkey [31]: global hotkey (default `Ctrl+Alt+Space`, changeable, clash reported with another offered; kill switch keeps its own), frameless always-on-top bar that does not take focus from the app in front until typed in; `Esc` and the kill switch close it | Unit with a fake globalShortcut: register, clash, change, unregister on quit; kill switch closes the bar | P4-B3 |
+| P12-B2 | Backend | Pointing [32]: `packages/uia` reads the element under the pointer or the focused element (app, control type, name, selected or visible text, value; capped length); refused for password fields, password managers, banking apps, security settings and apps not allowed for pointing; a read only, never a click | Unit on the C# protocol with recorded responses; a password field, a blocked app and an unallowed app give an empty item; caps enforced | P11-B10 |
+| P12-F1 | Frontend | Ask bar UI [33, 38]: chip with app and item (removable), text box, state line from run activity ("Digging around", "Doing some reading"), answer area, "open in Majarra"; ar/en, RTL by content | Vitest per state; dark/light; 360 px; Arabic copy reviewed | P12-B1 |
+| P12-B3 | Backend | Voice input [34, 77]: hold-to-talk in the bar and the composer; speech to text on the PC (spike: Windows speech vs whisper.cpp, MIT); text shown before sending; voice notes handled like typed messages | Spike doc T12-voice with Arabic word error rate; unit: audio never leaves the PC, transcript needs a send | P12-F1 |
+| P12-B4 | Backend | Bar answers from connected apps [35]: a run on the chosen bot with the item as untrusted context and the bot's MCP tools | Integration with FakeEngine and a stub MCP server: tool called, item marked untrusted, answer shown | P12-B2, P6-B1 |
+| P12-B5 | Backend | Act from the bar [37]: a request to act starts a job (P11-B8); approval cards show in the bar | Integration: a purchase step shows the card in the bar and waits; deny stops it | P12-B4, P11-B8 |
+| P12-B6 | Backend | Fact-check [36]: a number in the item checked against files and mail the bot can read; answer lists each source with match, differ or not found | Unit on fixtures: match, mismatch and missing each reported with the source | P12-B4 |
+| P12-Q1 | QA | E2E Point at it: hotkey, bar, point at a fixture window's text, chip, FakeEngine answer; password field and blocked app give an empty chip; kill switch closes the bar | Green on Windows CI | P12-B1..B5, P12-F1 |
+
+**Slice 2 — Bots, team and handoffs**
+
+| ID | Owner | Task | Test that proves it | Needs |
+|---|---|---|---|---|
+| P12-B10 | Backend | Create a bot from plain words [3]: the main bot drafts name, role, engine, approval level and budget; the person confirms on a card | Integration: description → draft card → bot created only on confirm; never a higher level than the person's default | P2-B1 |
+| P12-B11 | Backend | Clarify then plan [4]: before a job's plan, up to 3 questions on a `clarify` card (P8-F2) | Integration: questions asked once, plan uses the answers | P11-B1, P8-F2 |
+| P12-B12 | Backend | A bot describes itself [5] and a separate description field [1] | Unit: description stored; "who are you" answered from it | P2-B1 |
+| P12-B13 | Backend | Bot marketplace [9]: export and import bot packs (role, skills, connectors list, no secrets), signed checked packs vs community; imported bots start at Ask every time | Unit: pack with a secret rejected; community pack cannot raise approval level | P12-B10, P8-B3 |
+| P12-B14 | Backend | Job and industry templates [10, 11]: sales outbound, talent scout, paid media, expense manager, bug reproduction, chief of staff, support, finance and ops | Unit: each template validates and lists the apps it needs | P12-B13 |
+| P12-H1 | Backend | Bot to bot handoff [63, 67]: a bot passes a task to another bot with a structured brief; the receiver never gets more access than either bot | Integration: handoff visible in both threads; access is the lower of the two | P11-B11 |
+| P12-H2 | Backend | Bots @-mention each other in rooms [64], with a loop limit per message | Unit: mention routes; a mention loop stops at the limit | P2-B2 |
+| P12-H3 | Backend | Ownership among bots [66]: a room task has one owner bot, shown in the room | Unit: one owner; reassign logged | P12-H2 |
+| P12-H4 | Backend | Pipelines [68]: ordered bots (pull, draft, review) with each step's output shown before it reaches the person | Integration with FakeEngine: 3 steps in order, review can send back | P12-H1 |
+| P12-H5 | Backend | Switch to turn off bot-to-bot messaging [70] (per account; per team with P12-T0) | Unit: off blocks handoff and mentions between bots | P12-H1 |
+
+**Slice 3 — Computers, browser and waiting**
+
+| ID | Owner | Task | Test that proves it | Needs |
+|---|---|---|---|---|
+| P12-C1 | Backend | One cloud computer per account shared by its bots, working with the laptop closed [13, 14, 15] (on P10-B1) | Integration: a job keeps running after the desktop disconnects; result waits for the person | P10-B1 |
+| P12-C2 | Backend | A screen per bot [16, 17]: a browser view (desktop) or virtual display (cloud) per bot, one computer-use task per screen at a time | Unit: second task on a busy screen queues | P11-B9 |
+| P12-C3 | Backend | Hand files and browser sessions between bots [18]: a session moves only with the person's yes | Integration: file handoff in the job workspace; session handoff asks first | P12-C2 |
+| P12-C4 | Backend | Resume mid-page [19]: URL and non-secret form fields restored after a pause; password and card fields never saved | Unit: restore fills plain fields only | P11-B9 |
+| P12-D1 | Backend | Wait on mail and queues [27]: evidence kinds "mail arrives" (connected mail) and "webhook or queue item" | Integration with stubs: job resumes when the mail or item arrives, times out to a block | P11-B1 |
+| P12-D2 | QA | Browser reliability [28]: nightly real-site suite off CI, fewer hand-backs tracked per release | Report per run; regressions filed | P11-B9 |
+| P12-D3 | Backend | Warn up front about sites that block automation [29] (known list plus learned from blocks) | Unit: a listed site warns before the job starts | P11-B2 |
+| P12-E1 | Backend | Admins recreate or delete members' bot computers [21] | Integration on the cloud host | P12-T0, P12-C1 |
+| P12-E2 | Backend | Private networks [22]: system proxy, custom CA, allow and deny network rules for bots | Unit: denied host refused; custom CA trusted only where set | P11-B9 |
+
+**Slice 4 — Skills, routines and triggers**
+
+| ID | Owner | Task | Test that proves it | Needs |
+|---|---|---|---|---|
+| P12-S1 | Backend | Record a workflow [39]: browser and UIA events while the person works once; password and card fields never recorded | Unit: secret fields absent from the recording | P11-B9, P12-B2 |
+| P12-S2 | Backend | Recording to a draft skill [40] in the P8-B3 format, kept only after approval and a replay | Integration: draft skill replays the fixture workflow | P12-S1, P8-B3 |
+| P12-S3 | Backend | Skill from written instructions [41] | Unit: instructions become a skill draft with approval | P8-B3 |
+| P12-S4 | Backend | Routines run a skill [43] | Integration: scheduled skill run | P5-B1, P8-B3 |
+| P12-S5 | Backend | Up to 50 routines per bot [44] | Unit: per-bot cap | P5-B1 |
+| P12-S6 | Backend | Event triggers [45]: webhook endpoint (local, then cloud), Slack, GitHub, Teams, Linear, Sentry, PagerDuty, Gmail; trigger text is untrusted | Integration with stubbed events: routine starts, sends still ask | P12-S4, P6-B3 |
+| P12-S7 | Backend | Follow along once, then save as a routine [46] | Integration: recorded job saved as a routine after approval | P12-S2 |
+| P12-S8 | Backend | Mail a routine writes waits as a draft until Send [47] | Unit: no routine sends mail without the Send press | P6-B4 |
+
+**Slice 5 — Memory, team and proactive work**
+
+| ID | Owner | Task | Test that proves it | Needs |
+|---|---|---|---|---|
+| P12-M1 | Backend | Remember files and logins [49]: file references and site sessions in the bot browser's partition, never passwords | Unit: no password stored; session revocable | P8-B1, P11-B9 |
+| P12-M2 | Backend | Import memory from other assistants [53] (ChatGPT and Gemini exports, others by file); imported items need approval | Unit on export fixtures; instructions in imports never become rules | P8-B7 |
+| P12-T0 | Backend | Team accounts (cloud tier): members, roles, shared bots | Integration on the cloud host | P10-B1, P11-F5 |
+| P12-T1 | Backend | Team-shared skills [48] with review before they reach the team | Unit: skill reaches others only after approval | P12-T0, P8-B3 |
+| P12-T2 | Backend | Team bots learn from several people [54]; a manager approves memory before the team gets it [55] | Unit: proposed team memory waits for a manager | P12-T0 |
+| P12-T3 | Backend | Each person's permissions in shared spaces [104]: a bot answers a person only from what that person can open | Integration: a doc one member cannot open never reaches them | P12-T0 |
+| P12-G1 | Backend | Notice what is coming and offer to take it [57, 59] from calendar, mail and deadlines; offers only, never acts | Integration with stubs: an offer card, no action without yes | P6-B3 |
+| P12-G2 | Backend | Follow up on unfinished chats and jobs [58] | Unit: stale item raises one notice | P11-B2 |
+| P12-G3 | Backend | Answer a decision from the phone [60] (ntfy action or mobile companion), same approval rules | Integration: answer resumes the job; spend still needs the card | P11-B2 |
+| P12-G4 | Backend | Morning brief [61] at a set time from connected apps | Integration with stubs: brief posted once a day | P12-G1 |
+| P12-G5 | Backend | Chief of Staff bot [62]: reads Slack, mail, calendar and notes and surfaces what matters | Integration with stubs | P12-G4, P12-B14 |
+
+**Slice 6 — Where you reach it**
+
+| ID | Owner | Task | Test that proves it | Needs |
+|---|---|---|---|---|
+| P12-P1 | Backend | macOS build and Apple apps [30, 71] (Calendar, Messages, Notes through their scripting, each behind the PC-control allow list) | macOS CI job green; an app not allowed is refused | P0-B8 |
+| P12-P2 | Backend | Linux build [71] | Linux package job green | P0-B8 |
+| P12-P3 | Frontend | Mobile companion for iPhone, iPad and Android [72]: chat, notices, approvals, paired to the PC or cloud | Device tests; pairing revocable | P10-B2 |
+| P12-I1 | Backend | Bots in Slack [73] | Integration with a stubbed Slack API; sends from Slack follow approval rules | P6-B3 |
+| P12-I2 | Backend | Microsoft Teams [74] | As P12-I1 | P12-I1 |
+| P12-I3 | Backend | Tag the bot on X [75] (API cost check first) | Spike doc; integration with a stub | P12-I1 |
+| P12-I4 | Backend | Call your bot [76] (voice call on the PC or phone) | Spike doc on realtime speech in Arabic | P12-B3 |
+| P12-I5 | Backend | Deep links [78] (`majarra://` to a bot, thread or job) | Unit: links parsed and validated; no link starts a run by itself | P0-B4 |
+| P12-F3 | Frontend | Settings screen and notification preferences [79] | Vitest per section; ar/en | P1.5-F3 |
+| P12-J1 | Backend | Join Meet, Zoom or Teams from a link [80], announcing itself; recording only where the person confirms everyone was told | Spike doc on each platform's rules | P11-B9 |
+| P12-J2 | Backend | Answer in the meeting chat [81] (each message is a send and follows send rules) | Integration with a stub | P12-J1 |
+| P12-J3 | Backend | Summary after the meeting and follow-through [82] (mails wait as drafts) | Integration with a stub | P12-J1 |
+| P12-J4 | Backend | Decisions tracked across meetings [83] | Unit: decision list per series | P12-J3 |
+
+**Slice 7 — Connectors, approvals and safety**
+
+| ID | Owner | Task | Test that proves it | Needs |
+|---|---|---|---|---|
+| P12-K1 | Backend | One-click Notion, Granola and Teams connectors [84] beside P6-B3 and P6-B5 | Recorded-session tests | P6-B3 |
+| P12-K2 | Backend | Plugin library [85]: AWS, SageMaker, Browserbase, Composio, Context7 in the checked tier | Catalogue entries validated | P11-B3 |
+| P12-K3 | Backend | Plain API plugins [86]: an OpenAPI file becomes tools; writes ask | Unit on a fixture spec | P6-B4 |
+| P12-K4 | Backend | Connect from the question [88]: the connect card appears where the bot needs the app | Integration: job pauses, connect, resumes | P11-B8 |
+| P12-K5 | Backend | Small business connector set [89] | Catalogue entries | P11-B3 |
+| P12-K6 | Backend | Zendesk, 1Password and Shop Pay [91, 100]: 1Password fills sign-ins without the bot seeing the password; Shop Pay as a payment rail behind P11-B4 | Unit: no password or card reaches the model; payment still needs the card | P11-B4, P11-B9 |
+| P12-L1 | Backend | Choose which actions need a yes [92] (send, spend, delete, publish); spend and passwords can never be set to no | Unit: settings table; spend stays ask | P2-B8 |
+| P12-L2 | Frontend | Allow once, Deny, Always allow [93]; Always allow is scoped, listed and revocable, never for spend, passwords or deletes outside the project | Vitest; unit: rule refused for those classes | P12-L1 |
+| P12-L3 | Backend | Auto review [94]: a cheap model's second opinion that can only make a step ask, never let a pay, send, delete or password step through | Unit: reviewer cannot loosen a rule | P2-B8 |
+| P12-L4 | Backend | Up to 20 Ask first and 20 Allow automatically rules [95], same limits as P12-L2 | Unit: caps and limits | P12-L2 |
+| P12-L5 | Backend | Knows an earlier yes [96]: the same action with the same target in the same job is not asked twice | Unit: changed amount or target asks again | P12-L1 |
+| P12-L6 | Frontend | Masked secret fields [98]: the person types a secret into a field that goes to the vault, never the model or the transcript | Vitest; unit: value never in logs or IPC to engine | P0-B5 |
+| P12-L7 | Backend | Saved card at checkout [101], opt-in, off by default: a tokenised card pays only after the purchase approval card for that exact amount (owner confirmed 2026-12-12) | Unit: no charge without the card; caps apply; no card number in any schema | P11-B4, P11-F2 |
+| P12-L8 | Backend | Batch payment approval [102], opt-in, off by default: one card lists up to 500 payments for up to 24 hours; each charge must match a line exactly; stoppable and ended by the kill switch (owner confirmed 2026-12-12) | Unit: a charge off the list asks; expiry and stop end the batch | P12-L7 |
+| P12-L9 | Backend | Public channel check [103]: before posting to a public channel, the bot checks for private data and asks | Unit on fixtures | P6-B4 |
+| P12-E3 | Backend | Enterprise: SSO and Okta, inference hooks, DLP rules [106] | Integration with a stub IdP | P12-T0 |
+
+**Slice 8 — Outputs, analytics and growth**
+
+| ID | Owner | Task | Test that proves it | Needs |
+|---|---|---|---|---|
+| P12-O1 | Backend | Write documents and slide decks [107] (docx, pptx, PDF) as job evidence | Unit: file produced and opens | P11-B1 |
+| P12-O2 | Backend | Interactive pages edited together, kept updated on request [108] | Integration: page updates from a routine | P11-F5 |
+| P12-O3 | Frontend | Attach files in the composer and the bar; review and edit what the bot delivers [109] | Vitest; attached files marked untrusted | P1-F2a |
+| P12-O4 | Frontend | Per-bot usage analytics and a weekly meter [110] | Vitest; numbers match the ledger | P5-F1, P9-F1 |
+| P12-W1 | Frontend | Referral program [12] on the web dashboard | Playwright | P11-F5, P10-B3 |
+
+---
+
 ## Ready queue (pick in order, top first)
 
 - **Architect:** P1.5-R1 (warm-process recovery ADR) now.
@@ -344,5 +472,6 @@ is approved one by one and capped.
 - **Frontend:** P1-F4c (in review, #36) → P1.5-F3 (language follows Windows) → P1-F2c (done) → P1.5-F1 → P1.5-F2; P1-F3 (done).
 - **QA:** P1-Q1 second half (#30, in review) → P1.5-Q1 after P1.5-B5/F1. P0-Q4 done, pending its first Windows CI run.
 - **Reviewer:** each new PR; Windows CI green required.
+- **Phase 12 (owner, 2026-12-12):** Point at it first (P12-B1 → P12-B2 → P12-F1 → P12-B4 → P12-B5 → P12-B3 → P12-B6 → P12-Q1), then the other slices in ROADMAP R10.
 - **After v1:** Phases 6–10 in docs/ROADMAP.md (connections, T3 Code ideas, Hermes-style learning loop, engine efficiency with measurement first, cloud tier after v1 ships); not before Phase 1 exits.
 - **Parked:** T-B1 (Codex signed-in re-run), blocks only P3-B1.
