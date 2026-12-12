@@ -65,6 +65,16 @@ win:
       arch: [x64]
   artifactName: Majarra-Setup-${version}.${ext}
 
+# P12-P2: Linux. An AppImage runs on most distributions without installing or root; the CI job
+# extracts it and drives the app inside with the installed-app smoke (P0-Q4's spec).
+linux:
+  target:
+    - target: AppImage
+      arch: [x64]
+  category: Office
+  executableName: majarra
+  artifactName: Majarra-${version}-x86_64.${ext}
+
 nsis:
   oneClick: true
   perMachine: false

@@ -8,6 +8,7 @@ import { FAKE_SCRIPT_ENV, launchApp, type LaunchedApp } from '../launch-app.js';
 // P0-Q4: the P0-Q2 smoke against the app the NSIS installer put on disk, not the built main.
 // CI (package job) installs per-user, points MAJARRA_INSTALLED_EXE at
 // %LOCALAPPDATA%\Programs\majarra\Majarra.exe and runs this file alone; everywhere else it is skipped.
+// P12-P2: the Linux package job points it at the app inside the extracted AppImage.
 // The app runs on a throw-away profile (--user-data-dir, via launchApp) so it never touches %APPDATA%\majarra.
 
 const INSTALLED_EXE_ENV = 'MAJARRA_INSTALLED_EXE';
