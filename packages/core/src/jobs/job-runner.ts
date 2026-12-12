@@ -5,7 +5,7 @@ import { BotBudgetReachedError } from '../ledger/bot-budget.js';
 import { SpendingCapReachedError } from '../ledger/spending-caps.js';
 import { ThreadBusyError, type Orchestrator, type RunOutcome } from '../orchestrator/orchestrator.js';
 import type { EvidenceChecker, EvidenceResult } from './evidence.js';
-import { itemPrompt, planPrompt, readSignal } from './job-protocol.js';
+import { clarifyAnswer, itemPrompt, planPrompt, readSignal } from './job-protocol.js';
 import { JobStore, type Job, type JobItem } from './job-store.js';
 
 export interface JobRunnerOptions {
@@ -54,6 +54,8 @@ type Turn = { readonly outcome: RunOutcome; readonly reply: string } | { readonl
  * orchestrator, so every turn keeps the usual approvals, budgets, caps and audit.
  *
  * 1. Planning turn: the bot answers with a checklist; each item names the evidence that proves it.
+ *    On a fresh job's first planning turn it may ask up to 3 questions instead (P12-B11, kind
+ *    `clarify`), once: the plan is made with the person's answers and never asks again.
  * 2. One turn per open item. Whatever the bot says, the runner runs the item's planned check
  *    itself; only a passing check marks the item done. A failed check is told to the bot with a
  *    request to try another way; after `maxAttempts` the job asks the person (kind `stuck`).
@@ -170,7 +172,9 @@ export class JobRunner {
       this.#payApproved.set(jobId, yes);
     }
     if (job.block?.kind === 'connect') this.#connectAnswered.add(jobId);
-    this.#store.answer(jobId, text, options.budgetUsd === undefined ? {} : { budgetUsd: options.budgetUsd });
+    // P12-B11: the plan sees each answer next to the question it answers.
+    const said = job.block?.kind === 'clarify' && job.block.questions ? clarifyAnswer(job.block.questions, text) : text;
+    this.#store.answer(jobId, said, options.budgetUsd === undefined ? {} : { budgetUsd: options.budgetUsd });
     this.#record(jobId, 'answered');
     this.#changed(jobId);
     this.#kick(jobId);
@@ -309,11 +313,14 @@ export class JobRunner {
       apps = [];
     }
     const missing = this.#replanWithout.get(job.id);
+    // P12-B11: a fresh job may ask its questions first, once; never after the person answered one.
+    const clarify = !job.clarified && job.planAttempts === 0 && job.answer === null && missing === undefined;
     const prompt = planPrompt(job.goal, this.#checker.checkNames(), {
       retry: job.planAttempts > 0,
       answer: job.answer,
       apps,
       ...(missing && { missing }),
+      ...(clarify && { clarify }),
     });
     const turn = await this.#turn(job, prompt, null);
     if (!turn) return;
@@ -321,6 +328,17 @@ export class JobRunner {
     if (turn.outcome === 'cancelled') return this.#stopped(job);
     const signal = readSignal(turn.reply);
     if (signal.kind === 'blocked') return this.#block(job, signal.block);
+    if (signal.kind === 'clarify' && clarify) {
+      this.#store.markClarified(job.id);
+      const goal = job.goal.replace(/\s+/g, ' ').trim();
+      const named = goal.length <= 120 ? goal : `${goal.slice(0, 119)}…`;
+      const count = signal.questions.length;
+      return this.#block(job, {
+        kind: 'clarify',
+        question: `Before I plan "${named}", I have ${count === 1 ? 'one question' : `${count} questions`}.`,
+        questions: [...signal.questions],
+      });
+    }
     if (signal.kind === 'plan') {
       this.#replanWithout.delete(job.id);
       this.#store.setPlan(job.id, signal.plan);

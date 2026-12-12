@@ -475,12 +475,15 @@ export const JOB_HELPERS_MAX = 60;
 export const JOB_HELPER_TITLE_MAX = 80;
 export const JOB_HELPER_STATUSES = Object.freeze(['running', 'done', 'error', 'cancelled', 'budget'] as const);
 export type JobHelperStatus = (typeof JOB_HELPER_STATUSES)[number];
-/** Why a job waits on the person. `cap`, `stuck`, `run_check`, `connect` and `purchase` are the runner's own. */
-export const JOB_BLOCK_KINDS = Object.freeze(['login', 'payment', 'captcha', 'decision', 'cap', 'stuck', 'run_check', 'connect', 'purchase'] as const);
+/** Why a job waits on the person. `cap`, `stuck`, `run_check`, `connect`, `purchase` and `clarify` are the runner's own. */
+export const JOB_BLOCK_KINDS = Object.freeze(['login', 'payment', 'captcha', 'decision', 'cap', 'stuck', 'run_check', 'connect', 'purchase', 'clarify'] as const);
 /** An app a step needs, as steps name it (APP_KEY in shared, P11-B8). */
 export const JOB_APP_KEY = /^[a-z0-9][a-z0-9-]{0,39}$/;
 export const JOB_STEP_APPS_MAX = 8;
 export const JOB_CONNECT_APPS_MAX = 20;
+/** Mirrors CLARIFY_QUESTIONS_MAX and CLARIFY_QUESTION_MAX in shared (P12-B11). */
+export const JOB_CLARIFY_QUESTIONS_MAX = 3;
+export const JOB_CLARIFY_QUESTION_MAX = 200;
 /** Why job.start was refused (JOB_ERROR_CODES in shared). */
 export const JOB_ERROR_CODES = Object.freeze(['JOB_OPEN'] as const);
 export type JobStatus = (typeof JOB_STATUSES)[number];
@@ -504,6 +507,8 @@ export interface JobBlock {
   position?: number;
   /** A `connect` block's missing apps (P11-B8). */
   apps?: string[];
+  /** A `clarify` block's questions, asked once before the plan (P12-B11). Bot text: shown as is. */
+  questions?: string[];
 }
 
 /** Same shape as JobItemView in @majarra/shared. Titles, failures and proofs are bot text: shown as is. */

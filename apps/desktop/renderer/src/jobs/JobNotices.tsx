@@ -21,6 +21,7 @@ const REASON: Readonly<Record<JobBlockKind, MessageKey>> = {
   run_check: 'jobNoticeRunCheck',
   connect: 'jobNoticeConnect',
   purchase: 'jobNoticePurchase',
+  clarify: 'jobNoticeClarify',
 };
 
 /**

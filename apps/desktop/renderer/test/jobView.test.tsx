@@ -145,6 +145,15 @@ describe('readJobView', () => {
     expect(readJobView(view({ status: 'blocked', block: { kind: 'connect', question: 'Connect?', apps: [] } }))).toBeNull();
   });
 
+  it('reads a clarify block\'s questions, one to three short ones (P12-B11)', () => {
+    const block = { kind: 'clarify' as const, question: 'Before I plan, 1 question.', questions: ['Which city?'] };
+    expect(readJobView(view({ status: 'blocked', block }))?.block).toEqual(block);
+    expect(readJobView(view({ status: 'blocked', block: { ...block, questions: [] } }))).toBeNull();
+    expect(readJobView(view({ status: 'blocked', block: { ...block, questions: ['a', 'b', 'c', 'd'] } }))).toBeNull();
+    expect(readJobView(view({ status: 'blocked', block: { ...block, questions: ['x'.repeat(201)] } }))).toBeNull();
+    expect(readJobView(view({ status: 'blocked', block: { ...block, questions: [7] as never } }))).toBeNull();
+  });
+
   it('accepts a live-site item, with or without the text it must show (P11-B6)', () => {
     const site = (evidence: JobItemView['evidence']) => readJobView(view({ items: [item(0, { evidence })] }))?.items[0]?.evidence;
     expect(site({ kind: 'site', url: 'https://acme.example/', contains: 'Acme Bakery' })).toEqual({ kind: 'site', url: 'https://acme.example/', contains: 'Acme Bakery' });
@@ -348,6 +357,26 @@ describe('job panel states', () => {
     expect(ask).toHaveTextContent(en.jobBlockConnect);
     await userEvent.setup().click(within(ask).getByRole('button', { name: en.jobContinue }));
     await waitFor(() => expect(bridge.jobAnswers).toEqual([{ jobId: 'job-1', text: en.jobAnswerDefault }]));
+  });
+
+  it('questions before the plan (P12-B11): numbered, and only a written answer continues', async () => {
+    const questions = ['What date is the party?', 'How many guests?'];
+    const block = { kind: 'clarify' as const, question: 'Before I plan "Plan a party", I have 2 questions.', questions };
+    const bridge = mock([view({ status: 'blocked', block, items: [] })]);
+    open(bridge);
+    const card = await panel();
+    const ask = within(card).getByRole('form', { name: en.jobQuestionHeading });
+    expect(ask).toHaveTextContent(en.jobBlockClarify);
+    const list = within(ask).getByRole('list', { name: en.jobClarifyQuestions });
+    expect(list.tagName).toBe('OL');
+    expect(within(list).getAllByRole('listitem').map((li) => li.textContent)).toEqual(questions);
+    const user = userEvent.setup();
+    await user.click(within(ask).getByRole('button', { name: en.jobContinue }));
+    expect(ask).toHaveTextContent(en.jobAnswerEmpty);
+    expect(bridge.jobAnswers).toEqual([]);
+    await user.type(within(ask).getByRole('textbox', { name: en.jobAnswerLabel }), 'Saturday, 12 guests');
+    await user.click(within(ask).getByRole('button', { name: en.jobContinue }));
+    await waitFor(() => expect(bridge.jobAnswers).toEqual([{ jobId: 'job-1', text: 'Saturday, 12 guests' }]));
   });
 
   it('a cap block takes a new budget, or none when the field is left empty', async () => {

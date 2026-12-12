@@ -1,6 +1,6 @@
 /** P11-F1: the job view crosses main → renderer only through these strict schemas. */
 import { describe, expect, it } from 'vitest';
-import { JOB_HELPERS_MAX, jobRequestSchemas, jobViewSchema, parseJobUpdatedPayload } from '../src/index.js';
+import { JOB_HELPERS_MAX, clarifySchema, jobBlockSchema, jobRequestSchemas, jobViewSchema, parseJobUpdatedPayload } from '../src/index.js';
 
 const VIEW = {
   id: 'j1',
@@ -71,5 +71,21 @@ describe('job view (P11-F1)', () => {
     const answer = jobRequestSchemas['job.answer'];
     expect(answer.safeParse({ jobId: 'j', text: 'yes', budgetUsd: null }).success).toBe(true);
     expect(answer.safeParse({ jobId: 'j', text: 'yes', budgetUsd: 2000 }).success).toBe(false);
+  });
+});
+
+describe('questions before a plan (P12-B11)', () => {
+  it('a bot asks one to three short questions, trimmed', () => {
+    expect(clarifySchema.parse({ questions: [' Which city? '] })).toEqual({ questions: ['Which city?'] });
+    expect(clarifySchema.safeParse({ questions: [] }).success).toBe(false);
+    expect(clarifySchema.safeParse({ questions: ['a', 'b', 'c', 'd'] }).success).toBe(false);
+    expect(clarifySchema.safeParse({ questions: ['x'.repeat(201)] }).success).toBe(false);
+    expect(clarifySchema.safeParse({ questions: ['a'], extra: 1 }).success).toBe(false);
+  });
+
+  it('a clarify block carries its questions', () => {
+    const block = { kind: 'clarify', question: 'Before I plan, 2 questions.', questions: ['Which city?', 'How many?'] };
+    expect(jobBlockSchema.parse(block)).toEqual(block);
+    expect(jobBlockSchema.safeParse({ ...block, questions: [''] }).success).toBe(false);
   });
 });
