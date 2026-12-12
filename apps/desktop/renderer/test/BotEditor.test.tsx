@@ -110,6 +110,7 @@ describe('P2-F2 bot editor: create', () => {
         approvalLevel: 'ask_always',
         budgetDaily: 3.5,
         tone: 'brief',
+        fallbacks: [],
       },
     ]);
     expect(onDone).toHaveBeenCalledWith({ kind: 'created', bot: expect.objectContaining({ name: 'المترجم' }) });
@@ -207,6 +208,51 @@ describe('P2-F2 bot editor: create', () => {
     expect(role).toHaveAttribute('maxlength', '4000');
     await user.type(role, 'abc');
     expect(role).toHaveAccessibleDescription(expect.stringContaining('3 / 4000'));
+  });
+});
+
+describe('P3-B7 bot editor: backups', () => {
+  it('adds up to two backups in order, each an engine and an optional model, and sends them with the bot', async () => {
+    const { user, dialog, invoke } = await openEditor();
+    await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Writer');
+    const add = within(dialog).getByRole('button', { name: 'Add a backup' });
+    await user.click(add);
+    // The first engine the bot doesn't use yet, with focus on it.
+    const first = within(dialog).getByRole('combobox', { name: 'Backup 1' });
+    expect(first).toHaveValue('codex');
+    expect(first).toHaveFocus();
+    await user.type(within(dialog).getByRole('textbox', { name: 'Backup 1 model' }), 'gpt-5-mini');
+    await user.click(within(dialog).getByRole('button', { name: 'Add a backup' }));
+    expect(within(dialog).getByRole('combobox', { name: 'Backup 2' })).toHaveValue('copilot');
+    // Two is the most.
+    expect(within(dialog).queryByRole('button', { name: 'Add a backup' })).toBeNull();
+    await user.click(within(dialog).getByRole('button', { name: 'Remove backup 2' }));
+    expect(within(dialog).queryByRole('combobox', { name: 'Backup 2' })).toBeNull();
+    expect(within(dialog).getByRole('combobox', { name: 'Backup 1' })).toHaveFocus();
+    await user.click(within(dialog).getByRole('button', { name: 'Create bot' }));
+    expect(calls(invoke, 'bot.create')[0]).toMatchObject({ fallbacks: [{ engine: 'codex', model: 'gpt-5-mini' }] });
+  });
+
+  it('refuses a backup that repeats the bot itself, shows why and puts focus on it', async () => {
+    const { user, dialog, invoke } = await openEditor();
+    await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Writer');
+    await user.click(within(dialog).getByRole('button', { name: 'Add a backup' }));
+    const engine = within(dialog).getByRole('combobox', { name: 'Backup 1' });
+    await user.selectOptions(engine, 'claude');
+    await user.click(within(dialog).getByRole('button', { name: 'Create bot' }));
+    expect(calls(invoke, 'bot.create')).toHaveLength(0);
+    expect(
+      within(dialog).getByText("Each backup must differ from the bot's own engine and model and from the other backup."),
+    ).toBeInTheDocument();
+    expect(engine).toHaveAttribute('aria-invalid', 'true');
+    expect(engine).toHaveFocus();
+  });
+
+  it('an edit sends only the backups, with a blank model as the default', async () => {
+    const { user, dialog, invoke } = await openEditor({ bot: RESEARCHER });
+    await user.click(within(dialog).getByRole('button', { name: 'Add a backup' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+    expect(calls(invoke, 'bot.update')).toEqual([{ botId: RESEARCHER.id, fallbacks: [{ engine: 'codex', model: null }] }]);
   });
 });
 

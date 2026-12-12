@@ -4,6 +4,7 @@ import {
   parseEngineEvent,
   type AllowScope,
   type PrivateDataKind,
+  type BotFallback,
   type ChatMode,
   type EngineErrorCode,
   type EngineEvent,
@@ -18,7 +19,8 @@ import type { AuditLog } from '../audit/audit-log.js';
 import type { BackgroundScheduler } from '../background/background-queue.js';
 import type { RecoveryContextSource } from '../context/context-budgeter.js';
 import { buildRecoveryPrompt } from '../engines/recovery-prompt.js';
-import type { EngineAdapter, EngineTimingMark, HistoryTurn } from '../engines/types.js';
+import type { EngineAdapter, EngineFallback, EngineTimingMark, HistoryTurn } from '../engines/types.js';
+import { checkEngineUse } from '../engines/engine-policy.js';
 import { BotBudgetReachedError, type BotBudgetSource } from '../ledger/bot-budget.js';
 import { SpendingCapReachedError, type SpendingCapSource } from '../ledger/spending-caps.js';
 import { resolveApprovalLevel, resolveChatMode } from '../policy/approval-policy.js';
@@ -237,6 +239,20 @@ interface ThreadRunConfig {
   readonly runModel: string | null;
   /** The bot's engine (D26), sent with each turn; absent runs on the engine's default. */
   readonly engine?: string;
+  /** P3-B7: the bot's backups the engine policy still allows, in order; absent: none. */
+  readonly fallbacks?: readonly EngineFallback[];
+}
+
+/**
+ * P3-B7: the backups a turn may fall back to: those the engine policy still allows (an engine
+ * whose terms row was taken away since the bot was saved is skipped), as the engine request wants
+ * them. Spread into a config: empty when none is left.
+ */
+function usableFallbacks(list: readonly BotFallback[] | undefined): { fallbacks?: readonly EngineFallback[] } {
+  const usable = (list ?? [])
+    .filter((f) => checkEngineUse(f.engine, { model: f.model }) === null)
+    .map((f): EngineFallback => (f.model === null ? { engine: f.engine } : { engine: f.engine, model: f.model }));
+  return usable.length > 0 ? { fallbacks: usable } : {};
 }
 
 /** What one run sends the engine. */
@@ -1006,6 +1022,7 @@ export class Orchestrator {
       ...(model !== undefined && { model }),
       runModel: model ?? this.#model,
       ...(bot?.engine !== undefined && { engine: bot.engine }),
+      ...usableFallbacks(bot?.fallbacks),
     };
     this.#configs.set(threadId, config);
     return config;
@@ -1028,6 +1045,7 @@ export class Orchestrator {
       ...(member.model !== undefined && { model: member.model }),
       runModel: member.model ?? this.#model,
       ...(member.engine !== undefined && { engine: member.engine }),
+      ...usableFallbacks(member.fallbacks),
     };
     this.#configs.set(key, config);
     return config;
@@ -1158,7 +1176,18 @@ export class Orchestrator {
       }
     };
     const onTiming = (mark: EngineTimingMark): void => speed.mark(mark);
-    const { instructions, model, engine } = config;
+    const { instructions, model, engine, fallbacks } = config;
+    // P3-B7: what the run and usage rows record; a backup that takes over the turn changes both.
+    const ran: { engine: string; model: string | null } = { engine: this.#engineIdOf(config), model: config.runModel };
+    const onEngineSwitch = (switchedEngine: string, switchedModel: string | undefined): void => {
+      ran.engine = switchedEngine;
+      ran.model = switchedModel ?? null;
+      try {
+        this.#db.prepare('UPDATE run SET engine = ?, model = ? WHERE id = ?').run(ran.engine, ran.model, runId);
+      } catch {
+        // Store gone (app quit): the usage rows below still carry the engine that answered.
+      }
+    };
     const request = {
       runId,
       threadId: config.engineThreadId,
@@ -1172,6 +1201,7 @@ export class Orchestrator {
       // ask_always (P2-B8): the engine routes every tool call to us, reads included.
       ...(level === 'ask_always' && { askEveryTool: true }),
       ...(engine !== undefined && { engine }),
+      ...(fallbacks !== undefined && { fallbacks, onEngineSwitch }),
       ...(turn.goal !== undefined && { goal: turn.goal }),
     };
     const stream = this.#engine.start(request, signal)[Symbol.asyncIterator]();
@@ -1212,9 +1242,9 @@ export class Orchestrator {
                 this.#newId(),
                 runId,
                 config.botId,
-                this.#engineIdOf(config),
+                ran.engine,
                 // P5-B5: the model the run asked for; with none, the one the engine says it used.
-                config.runModel ?? event.model ?? null,
+                ran.model ?? event.model ?? null,
                 event.inputTokens,
                 event.outputTokens,
                 event.cacheReadTokens ?? 0,

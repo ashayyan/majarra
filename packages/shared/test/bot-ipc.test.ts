@@ -10,6 +10,7 @@ import {
   BOT_ROLE_PROMPT_MAX,
   BOT_TONES,
   MAX_BOTS,
+  fallbackRepeatsMain,
   BOT_DESCRIPTION_MAX,
   botCreateSchema,
   botDraftSchema,
@@ -31,6 +32,7 @@ const bot = {
   description: 'I look things up and cite my sources.',
   engine: 'claude',
   model: null,
+  fallbacks: [],
   approvalLevel: 'ask_risky',
   budgetDaily: 2,
   tone: null,
@@ -127,6 +129,16 @@ describe('bot.* channels (P2-B1)', () => {
     expect(ok('bot.create', { ...base, model: 'a b' })).toBe(false);
     expect(ok('bot.create', { ...base, model: 'x'.repeat(101) })).toBe(false);
     expect(ok('bot.create', { ...base, model: null })).toBe(true);
+    // P3-B7: up to two backups, each an engine and its model or default, never the same one twice.
+    expect(ok('bot.create', { ...base, fallbacks: [{ engine: 'openai', model: 'gpt-5-mini' }, { engine: 'ollama', model: null }] })).toBe(true);
+    expect(ok('bot.create', { ...base, fallbacks: [{ engine: 'openai', model: null }, { engine: 'openai', model: null }] })).toBe(false);
+    expect(ok('bot.create', { ...base, fallbacks: [{ engine: 'openai', model: 'a' }, { engine: 'groq', model: null }, { engine: 'ollama', model: null }] })).toBe(false);
+    expect(ok('bot.create', { ...base, fallbacks: [{ engine: 'nope', model: null }] })).toBe(false);
+    expect(ok('bot.create', { ...base, fallbacks: [{ engine: 'openai' }] })).toBe(false);
+    expect(ok('bot.create', { ...base, fallbacks: [{ engine: 'openai', model: '-x' }] })).toBe(false);
+    expect(ok('bot.update', { botId: BOT_ID, fallbacks: [] })).toBe(true);
+    expect(fallbackRepeatsMain({ engine: 'claude', model: null }, [{ engine: 'claude', model: null }])).toBe(true);
+    expect(fallbackRepeatsMain({ engine: 'claude', model: null }, [{ engine: 'claude', model: 'opus' }])).toBe(false);
     expect(ok('bot.create', { ...base, approvalLevel: 'yolo' })).toBe(false);
     expect(ok('bot.create', { ...base, budgetDaily: -0.01 })).toBe(false);
     expect(ok('bot.create', { ...base, budgetDaily: BOT_BUDGET_MAX_USD })).toBe(true);

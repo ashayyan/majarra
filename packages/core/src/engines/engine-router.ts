@@ -1,4 +1,4 @@
-import type { EngineDetectResult, EngineEvent, EngineInput } from '@majarra/shared';
+import type { EngineDetectResult, EngineErrorCode, EngineEvent, EngineInput } from '@majarra/shared';
 import { EngineInputError, type EngineAdapter, type EngineRunRequest, type EngineWarmRequest } from './types.js';
 
 /** An engine, or how to build it the first time a turn needs it (so an unused CLI is never started). */
@@ -9,6 +9,8 @@ export interface EngineRouterOptions {
   readonly defaultEngine: string;
   /** Every engine the app can run, by the id a bot stores (BOT_ENGINES). */
   readonly engines: Readonly<Record<string, EngineSource>>;
+  /** P3-B7: a backup took a turn over, and why (an error code; never the message). */
+  readonly onFallback?: (switched: { readonly from: string; readonly to: string; readonly code: EngineErrorCode }) => void;
 }
 
 /**
@@ -24,6 +26,7 @@ export class EngineRouter implements EngineAdapter {
   readonly #built = new Map<string, EngineAdapter>();
   /** Live runs, so send() reaches the engine that started each. */
   readonly #runs = new Map<string, EngineAdapter>();
+  readonly #onFallback: EngineRouterOptions['onFallback'];
 
   constructor(options: EngineRouterOptions) {
     this.#sources = new Map(Object.entries(options.engines));
@@ -31,6 +34,7 @@ export class EngineRouter implements EngineAdapter {
       throw new Error(`EngineRouter: no engine for the default "${options.defaultEngine}"`);
     }
     this.id = options.defaultEngine;
+    this.#onFallback = options.onFallback;
     // An engine given ready-made may already hold processes, so the kill switch must reach it.
     for (const [id, source] of this.#sources) if (typeof source !== 'function') this.#built.set(id, source);
   }
@@ -68,27 +72,67 @@ export class EngineRouter implements EngineAdapter {
   }
 
   async *start(request: EngineRunRequest, signal: AbortSignal): AsyncGenerator<EngineEvent> {
-    const id = request.engine ?? this.id;
-    let engine: EngineAdapter | undefined;
-    try {
-      engine = this.#engine(id);
-    } catch (err) {
-      yield fail(request.runId, 'ENGINE_CRASHED', `Engine ${id} could not start: ${String((err as Error)?.message ?? err)}`);
-      return;
+    // P3-B7: the bot's engine first, then each backup in order.
+    const chain: { engine: string; model?: string }[] = [
+      { engine: request.engine ?? this.id, ...(request.model !== undefined && { model: request.model }) },
+      ...(request.fallbacks ?? []),
+    ];
+    /** Events passed on so far: a backup's events are numbered after them. */
+    let passed = 0;
+    for (let i = 0; i < chain.length; i++) {
+      const step = chain[i];
+      if (step === undefined) return;
+      const id = step.engine;
+      const last = i === chain.length - 1;
+      const turn = i === 0 ? request : backupRequest(request, step);
+      let engine: EngineAdapter | undefined;
+      let failure: { code: EngineErrorCode; message: string } | undefined;
+      try {
+        engine = this.#engine(id);
+        if (!engine) failure = { code: 'UNKNOWN', message: `Engine ${id} is not available` };
+      } catch (err) {
+        failure = { code: 'ENGINE_CRASHED', message: `Engine ${id} could not start: ${String((err as Error)?.message ?? err)}` };
+      }
+      if (failure !== undefined || engine === undefined) {
+        if (!last && !signal.aborted) {
+          this.#switchTo(request, chain[i + 1], id, failure?.code ?? 'UNKNOWN');
+          continue;
+        }
+        yield fail(request.runId, passed, failure?.code === 'ENGINE_CRASHED' ? 'ENGINE_CRASHED' : 'UNKNOWN', failure?.message ?? `Engine ${id} is not available`);
+        return;
+      }
+      if (this.#runs.has(request.runId)) {
+        throw new EngineInputError('DUPLICATE_RUN', `Run ${request.runId} is already live`);
+      }
+      this.#runs.set(request.runId, engine);
+      /** Whether this engine has shown anything of an answer: after that the turn is its own. */
+      let answered = false;
+      let fellBack = false;
+      /** This engine numbers from 0; its events go out after those already passed on. */
+      const offset = passed;
+      try {
+        for await (const event of engine.start(turn, signal)) {
+          if (event.type === 'error' && !answered && !last && FALLBACK_CODES.has(event.code) && !signal.aborted) {
+            this.#switchTo(request, chain[i + 1], id, event.code);
+            fellBack = true;
+            break;
+          }
+          if (ANSWER_EVENTS.has(event.type)) answered = true;
+          yield offset === 0 ? event : { ...event, seq: event.seq + offset };
+          passed += 1;
+        }
+      } finally {
+        this.#runs.delete(request.runId);
+      }
+      if (!fellBack) return;
     }
-    if (!engine) {
-      yield fail(request.runId, 'UNKNOWN', `Engine ${id} is not available`);
-      return;
-    }
-    if (this.#runs.has(request.runId)) {
-      throw new EngineInputError('DUPLICATE_RUN', `Run ${request.runId} is already live`);
-    }
-    this.#runs.set(request.runId, engine);
-    try {
-      yield* engine.start(request, signal);
-    } finally {
-      this.#runs.delete(request.runId);
-    }
+  }
+
+  /** Tell the caller and the log that a backup takes the turn over. */
+  #switchTo(request: EngineRunRequest, next: { engine: string; model?: string } | undefined, from: string, code: EngineErrorCode): void {
+    if (next === undefined) return;
+    this.#onFallback?.({ from, to: next.engine, code });
+    request.onEngineSwitch?.(next.engine, next.model);
   }
 
   send(runId: string, input: EngineInput): Promise<void> {
@@ -113,6 +157,25 @@ export class EngineRouter implements EngineAdapter {
   }
 }
 
-function fail(runId: string, code: 'UNKNOWN' | 'ENGINE_CRASHED', message: string): EngineEvent {
-  return { runId, seq: 0, type: 'error', code, message: message.slice(0, 500), retryable: false };
+function fail(runId: string, seq: number, code: 'UNKNOWN' | 'ENGINE_CRASHED', message: string): EngineEvent {
+  return { runId, seq, type: 'error', code, message: message.slice(0, 500), retryable: false };
+}
+
+/**
+ * P3-B7: failures a backup may answer for: the engine could not be reached, refused the sign-in or
+ * key, was rate limited, or crashed. Anything else (an invalid request, a cut-off reply) would
+ * fail the same way on a backup, or is the person's to see.
+ */
+const FALLBACK_CODES: ReadonlySet<EngineErrorCode> = new Set(['AUTH_REQUIRED', 'RATE_LIMITED', 'NETWORK', 'ENGINE_CRASHED']);
+/** Events that show an answer: once one is out, a failure is the turn's, never a backup's. */
+const ANSWER_EVENTS: ReadonlySet<EngineEvent['type']> = new Set(['text_delta', 'tool_call', 'approval_request', 'result']);
+
+/** A backup's turn: its own engine and model, and no backups or switch hook of its own. */
+function backupRequest(request: EngineRunRequest, step: { engine: string; model?: string }): EngineRunRequest {
+  const turn: { -readonly [K in keyof EngineRunRequest]: EngineRunRequest[K] } = { ...request, engine: step.engine };
+  delete turn.fallbacks;
+  delete turn.onEngineSwitch;
+  delete turn.model;
+  if (step.model !== undefined) turn.model = step.model;
+  return turn;
 }

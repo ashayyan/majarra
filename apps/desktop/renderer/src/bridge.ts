@@ -1182,9 +1182,34 @@ export interface BotFields {
   /** An engine a bot can be set to (AVAILABLE_BOT_ENGINES in shared). */
   engine?: BotEngineChoice;
   model?: string | null;
+  /** P3-B7: backups tried in order when the engine fails before answering. */
+  fallbacks?: BotFallbackView[];
   approvalLevel?: ApprovalLevel;
   budgetDaily?: number | null;
   tone?: BotTone | null;
+}
+
+/** P3-B7: one backup: an engine and its model, or null for that engine's default (BotFallback in shared). */
+export interface BotFallbackView {
+  engine: BotEngineChoice;
+  model: string | null;
+}
+/** Mirrors BOT_FALLBACKS_MAX in shared. */
+export const BOT_FALLBACKS_MAX = 2;
+const BOT_MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:\-[\]/]{0,99}$/;
+
+/** A bot's backups as main sent them: at most two, each an engine and a model id or null; else null. */
+export function readBotFallbacks(raw: unknown): BotFallbackView[] | null {
+  if (!Array.isArray(raw) || raw.length > BOT_FALLBACKS_MAX) return null;
+  const out: BotFallbackView[] = [];
+  for (const f of raw) {
+    if (!isRecord(f) || Object.keys(f).length !== 2) return null;
+    const { engine, model } = f;
+    if (!oneOf(BOT_ENGINE_CHOICES, engine)) return null;
+    if (model !== null && !(typeof model === 'string' && BOT_MODEL_ID.test(model))) return null;
+    out.push({ engine, model });
+  }
+  return out;
 }
 
 /** Same shape as Bot in @majarra/shared. Names are user data: shown as is, never translated. */
@@ -1197,6 +1222,8 @@ export interface BotSummary {
   description: string;
   engine: BotEngineChoice;
   model: string | null;
+  /** P3-B7: backups in the order they are tried; empty when none. */
+  fallbacks: BotFallbackView[];
   approvalLevel: ApprovalLevel;
   budgetDaily: number | null;
   tone: BotTone | null;
@@ -1611,6 +1638,9 @@ export function readImportedBots(raw: unknown): BotSummary[] | null {
 export function readBot(raw: unknown): BotSummary | null {
   if (!isRecord(raw)) return null;
   const { id, name, avatar, rolePrompt, description, engine, model, approvalLevel, budgetDaily, tone, createdAt, updatedAt } = raw;
+  // An older main sends no backups: none.
+  const fallbacks = raw.fallbacks === undefined ? [] : readBotFallbacks(raw.fallbacks);
+  if (fallbacks === null) return null;
   if (typeof id !== 'string' || id === '') return null;
   if (typeof name !== 'string' || name === '' || name.length > BOT_NAME_MAX) return null;
   if (!oneOf(BOT_AVATARS, avatar) || !oneOf(APPROVAL_LEVELS, approvalLevel)) return null;
@@ -1620,7 +1650,7 @@ export function readBot(raw: unknown): BotSummary | null {
   if (model !== null && typeof model !== 'string') return null;
   if (!isNullableUsd(budgetDaily) || (tone !== null && !oneOf(BOT_TONES, tone))) return null;
   if (typeof createdAt !== 'string' || typeof updatedAt !== 'string') return null;
-  return { id, name, avatar, rolePrompt, description, engine, model, approvalLevel, budgetDaily, tone, createdAt, updatedAt };
+  return { id, name, avatar, rolePrompt, description, engine, model, fallbacks, approvalLevel, budgetDaily, tone, createdAt, updatedAt };
 }
 
 export type BotListResult = { ok: true; bots: BotSummary[] } | { ok: false; code: string };

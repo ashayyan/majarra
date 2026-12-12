@@ -98,11 +98,37 @@ export const botNameSchema = z
   .max(BOT_NAME_MAX)
   .refine((n) => !UNSAFE_NAME_CHARS.test(n), { message: 'Name has control characters' });
 
+/** P3-B7: most backups a bot may list, tried in order when its engine fails before answering. */
+export const BOT_FALLBACKS_MAX = 2;
+
+const modelField = z.string().max(BOT_MODEL_MAX).regex(MODEL_ID).nullable();
+
+/** One backup: an engine and, optionally, its model (null: that engine's default). */
+export const botFallbackSchema = z.strictObject({
+  engine: z.enum(AVAILABLE_BOT_ENGINES),
+  model: modelField,
+});
+export type BotFallback = z.infer<typeof botFallbackSchema>;
+
+const fallbackKey = (f: BotFallback): string => `${f.engine}\u0000${f.model ?? ''}`;
+
+/** Backups in the order they are tried; the same engine and model never twice. */
+export const botFallbacksSchema = z
+  .array(botFallbackSchema)
+  .max(BOT_FALLBACKS_MAX)
+  .refine((list) => new Set(list.map(fallbackKey)).size === list.length, { message: 'A backup is listed twice' });
+
+/** Whether a backup repeats the bot's own engine and model, which would only fail the same way. */
+export function fallbackRepeatsMain(main: { engine: string; model: string | null }, list: readonly BotFallback[]): boolean {
+  return list.some((f) => f.engine === main.engine && (f.model ?? null) === (main.model ?? null));
+}
+
 const fields = {
   avatar: z.enum(BOT_AVATARS),
   rolePrompt: z.string().max(BOT_ROLE_PROMPT_MAX),
   description: z.string().trim().max(BOT_ABOUT_MAX),
-  model: z.string().max(BOT_MODEL_MAX).regex(MODEL_ID).nullable(),
+  model: modelField,
+  fallbacks: botFallbacksSchema,
   approvalLevel: z.enum(APPROVAL_LEVELS),
   budgetDaily: z.number().finite().min(0).max(BOT_BUDGET_MAX_USD).nullable(),
   tone: z.enum(BOT_TONES).nullable(),
@@ -116,6 +142,7 @@ export const botCreateSchema = z.strictObject({
   description: fields.description.optional(),
   engine: z.enum(AVAILABLE_BOT_ENGINES).optional(),
   model: fields.model.optional(),
+  fallbacks: fields.fallbacks.optional(),
   approvalLevel: fields.approvalLevel.optional(),
   budgetDaily: fields.budgetDaily.optional(),
   tone: fields.tone.optional(),
@@ -128,6 +155,7 @@ const patchFields = {
   description: fields.description.optional(),
   engine: z.enum(AVAILABLE_BOT_ENGINES).optional(),
   model: fields.model.optional(),
+  fallbacks: fields.fallbacks.optional(),
   approvalLevel: fields.approvalLevel.optional(),
   budgetDaily: fields.budgetDaily.optional(),
   tone: fields.tone.optional(),
@@ -181,6 +209,7 @@ export const botSchema = z.strictObject({
   description: z.string().max(BOT_ABOUT_MAX),
   engine: z.enum(BOT_ENGINES),
   model: fields.model,
+  fallbacks: fields.fallbacks,
   approvalLevel: fields.approvalLevel,
   budgetDaily: fields.budgetDaily,
   tone: fields.tone,

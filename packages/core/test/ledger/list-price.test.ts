@@ -9,6 +9,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { listPriceUsd, priceFor, PRICE_TABLE_SOURCE } from '../../src/ledger/prices.js';
 import { UsageLedger } from '../../src/ledger/usage-ledger.js';
 import { currentVersion, migrateDown, openDatabase, runMigrations } from '../../src/store/index.js';
+import { SCHEMA_V36 } from '../../src/store/schema-v36.js';
 
 afterAll(() => {
   delete process.env.TZ;
@@ -109,7 +110,8 @@ describe('list prices in the usage ledger (P5-B5)', () => {
 
   it('migrates down and up again', () => {
     const v = currentVersion(db);
-    migrateDown(db, v - 1);
+    // Below v36 (list prices), whatever came after it.
+    migrateDown(db, SCHEMA_V36.version - 1);
     expect((db.prepare('PRAGMA table_info(usage_daily)').all() as { name: string }[]).map((c) => c.name)).not.toContain('list_price_usd');
     runMigrations(db);
     expect(currentVersion(db)).toBe(v);

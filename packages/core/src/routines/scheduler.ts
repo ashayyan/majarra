@@ -4,6 +4,7 @@ import type { AuditLog } from '../audit/audit-log.js';
 import { BotBudgetReachedError } from '../ledger/bot-budget.js';
 import { SpendingCapReachedError } from '../ledger/spending-caps.js';
 import { checkEngineUse } from '../engines/engine-policy.js';
+import { readFallbacks } from '../store/bots.js';
 import { RoomEmptyError, ThreadBusyError, type RunOutcome, type StartedRun, type UntrustedContext } from '../orchestrator/orchestrator.js';
 import type { ThreadStore } from '../store/threads.js';
 import { nextRunAfter } from './next-run.js';
@@ -303,19 +304,23 @@ export class RoutineScheduler {
     return { ok: true, threadId, runId: started.runId };
   }
 
-  /** True when every engine the routine's bot, or its room's live members, run on allows unattended use. */
+  /**
+   * True when every engine the routine's bot, or its room's live members, run on allows unattended
+   * use, backups included (P3-B7): a backup could take a turn over with nobody there.
+   */
   #unattendedAllowed(routine: Routine): boolean {
     const rows = (
       routine.botId !== null
-        ? this.#db.prepare('SELECT engine FROM bot WHERE id = ?').all(routine.botId)
+        ? this.#db.prepare('SELECT engine, fallbacks FROM bot WHERE id = ?').all(routine.botId)
         : this.#db
             .prepare(
-              `SELECT b.engine AS engine FROM room_member m JOIN bot b ON b.id = m.bot_id
+              `SELECT b.engine AS engine, b.fallbacks AS fallbacks FROM room_member m JOIN bot b ON b.id = m.bot_id
                WHERE m.room_id = ? AND b.archived_at IS NULL`,
             )
             .all(routine.roomId)
-    ) as { engine: string }[];
-    return rows.every((r) => checkEngineUse(r.engine, { unattended: true }) === null);
+    ) as { engine: string; fallbacks: string }[];
+    const engines = rows.flatMap((r) => [r.engine, ...readFallbacks(r.fallbacks).map((f) => f.engine)]);
+    return engines.every((engine) => checkEngineUse(engine, { unattended: true }) === null);
   }
 
   /** 'same' reuses the routine's thread while it exists; otherwise a new thread for the target. */

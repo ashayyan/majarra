@@ -699,6 +699,8 @@ if (!app.requestSingleInstanceLock()) {
               // P3-F1: the model APIs, each with only Majarra's own bridge tools (no shell, no files).
               ...Object.fromEntries(API_ENGINES.map((id) => [id, () => apiEngineFor(id)])),
             },
+            // P3-B7: a bot's backup took a turn over; engine ids and the error code only.
+            onFallback: ({ from, to, code }) => log({ event: 'engine-fallback', engine: from, to, code }),
           }),
       onEvent: createRunEventSender(windows, {
         onDrop: (issues) => log({ event: 'run-event-dropped', issues }),

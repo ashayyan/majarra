@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { DatabaseSync } from 'node:sqlite';
 import { BOT_ABOUT_MAX, MAX_BOTS } from '@majarra/shared';
-import { BotStore, BotStoreError, ThreadStore, botInstructions, openDatabase, runMigrations } from '../../src/store/index.js';
+import { BotStore, BotStoreError, ThreadStore, botInstructions, openDatabase, readFallbacks, runMigrations } from '../../src/store/index.js';
 
 let db: DatabaseSync;
 let bots: BotStore;
@@ -41,6 +41,7 @@ describe('BotStore.create', () => {
       description: '',
       engine: 'claude',
       model: null,
+      fallbacks: [],
       approvalLevel: 'ask_risky',
       budgetDaily: null,
       tone: null,
@@ -184,6 +185,40 @@ describe('BotStore engines (D26, P3-B9)', () => {
     expect(codeOf(() => bots.create({ name: 'x', avatar: 'sky', engine: 'grok' as 'claude' }))).toBe('BOT_INVALID');
     expect(bots.update(copilot.id, { engine: 'codex' }).engine).toBe('codex');
     expect(bots.update(copilot.id, { engine: 'claude' }).engine).toBe('claude');
+  });
+});
+
+describe('BotStore backups (P3-B7)', () => {
+  it('keeps backups in order, refuses one the bot repeats or an engine it may not use, and gives them to its threads', () => {
+    const bot = bots.create({
+      name: 'b',
+      avatar: 'sky',
+      model: 'sonnet',
+      fallbacks: [
+        { engine: 'openai', model: 'gpt-5-mini' },
+        { engine: 'ollama', model: null },
+      ],
+    });
+    expect(bots.get(bot.id)?.fallbacks).toEqual([
+      { engine: 'openai', model: 'gpt-5-mini' },
+      { engine: 'ollama', model: null },
+    ]);
+    const thread = new ThreadStore(db).create({ title: 't', botId: bot.id });
+    expect(bots.threadConfig(thread.id)?.fallbacks).toEqual(bots.get(bot.id)?.fallbacks);
+
+    expect(codeOf(() => bots.update(bot.id, { fallbacks: [{ engine: 'claude', model: 'sonnet' }] }))).toBe('BOT_INVALID');
+    expect(codeOf(() => bots.update(bot.id, { fallbacks: [{ engine: 'grok' as 'claude', model: null }] }))).toBe('BOT_INVALID');
+    // The bot moving onto a backup's engine and model is refused too, until that backup goes.
+    expect(codeOf(() => bots.update(bot.id, { engine: 'ollama', model: null }))).toBe('BOT_INVALID');
+    expect(bots.update(bot.id, { fallbacks: [] }).fallbacks).toEqual([]);
+    expect(bots.threadConfig(thread.id)).not.toHaveProperty('fallbacks');
+  });
+
+  it('a stored list that no longer reads, or none at all, is no backups', () => {
+    expect(readFallbacks('[{"engine":"gone","model":null}]')).toEqual([]);
+    expect(readFallbacks('not json')).toEqual([]);
+    expect(readFallbacks(null)).toEqual([]);
+    expect(readFallbacks('[]')).toEqual([]);
   });
 });
 

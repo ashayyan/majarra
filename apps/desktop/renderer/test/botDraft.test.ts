@@ -28,6 +28,7 @@ describe('P2-F2 bot draft', () => {
       approvalLevel: 'ask_risky',
       budgetDaily: null,
       tone: null,
+      fallbacks: [],
     });
     expect(createPayload({ ...d, model: 'other', modelOther: ' claude-opus-4-1 ', noCap: false, budget: '٢٫٥', tone: 'brief' }))
       .toMatchObject({ model: 'claude-opus-4-1', budgetDaily: 2.5, tone: 'brief' });
@@ -74,6 +75,24 @@ describe('P2-F2 bot draft', () => {
     expect(draftFor({ ...RESEARCHER, engine: 'copilot', model: 'haiku' })).toMatchObject({ engine: 'copilot', model: 'other', modelOther: 'haiku' });
     expect(draftFor({ ...RESEARCHER, engine: 'codex', model: 'gpt-5.1-codex' })).toMatchObject({ engine: 'codex', model: 'other', modelOther: 'gpt-5.1-codex' });
     expect(modelChoicesFor('codex')).toEqual(['default', 'other']);
+  });
+
+  it('backups (P3-B7): a blank model is the default, repeats and bad ids are problems, and they are part of the patch', () => {
+    const d = { ...draftFor(RESEARCHER), fallbacks: [{ engine: 'codex' as const, model: ' gpt-5-mini ' }, { engine: 'openai' as const, model: '' }] };
+    expect(draftProblems(d)).toEqual({});
+    expect(createPayload(d).fallbacks).toEqual([
+      { engine: 'codex', model: 'gpt-5-mini' },
+      { engine: 'openai', model: null },
+    ]);
+    expect(patchFor(RESEARCHER, d)).toEqual({ fallbacks: createPayload(d).fallbacks });
+    expect(draftProblems({ ...d, fallbacks: [{ engine: 'codex', model: '--yolo' }] }).fallbacks).toBe('fallbackInvalid');
+    expect(draftProblems({ ...d, fallbacks: [{ engine: 'openrouter', model: 'openai/gpt-5' }] })).toEqual({});
+    // The bot's own engine and model, and a backup twice, are repeats.
+    expect(draftProblems({ ...d, fallbacks: [{ engine: 'claude', model: '' }] }).fallbacks).toBe('fallbackRepeat');
+    expect(
+      draftProblems({ ...d, fallbacks: [{ engine: 'codex', model: 'x' }, { engine: 'codex', model: ' x ' }] }).fallbacks,
+    ).toBe('fallbackRepeat');
+    expect(draftFor({ ...RESEARCHER, fallbacks: [{ engine: 'codex', model: null }] }).fallbacks).toEqual([{ engine: 'codex', model: '' }]);
   });
 
   it('gives a new bot the first planet colour no bot wears yet', () => {

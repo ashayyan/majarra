@@ -16,6 +16,7 @@ const bot = (over: Partial<Bot> = {}): Bot => ({
   description: 'I find and check information.',
   engine: 'claude',
   model: null,
+  fallbacks: [],
   approvalLevel: 'just_do_it',
   budgetDaily: 25,
   tone: 'brief',

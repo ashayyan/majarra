@@ -288,8 +288,8 @@ What is left, biggest first:
 
 1. **A real release.** Auto-update, licence notices, the release gate and a clean-machine install test (P5-B3,
    P5-B5, P5-Q1, P5-R1). Without these, people cannot install and stay current.
-2. **More engines.** Gemini, Anthropic API, OpenAI-compatible and Ollama are in the app (Dec 12); fallback chains,
-   the light/heavy router and per-run cost in the picker are left (P3-B6, P3-B7, P3-F1).
+2. **More engines.** Gemini, Anthropic API, OpenAI-compatible and Ollama are in the app, and each bot can have up to
+   two backup engines (Dec 12); the light/heavy router and per-run cost in the picker are left (P3-B6, P3-B7, P3-F1).
 3. **The learning loop.** Pinned profile memory, background review that proposes memory and skills, "Learned" cards
    (P8). Hermes is ahead of us here.
 4. **Token savings.** The benchmark baseline, then cache-stable prompts and output trimming (P9). Needed before we
@@ -354,8 +354,8 @@ Honest gaps, and the row that closes each:
   and have phone apps; OpenBot's iOS and Android apps talk to the PC (cloud tier, P12-C1, P12-P3; section 3's
   phone relay bases).
 - **Backup model**: OpenBot moves an agent to a backup model when its plan hits a limit or its provider is down,
-  and marks the switch in the chat. Majarra stops; an opt-in fallback that respects the bot's caps is worth adding
-  (ROADMAP R2 engine routing).
+  and marks the switch in the chat. Majarra now has the opt-in part (Dec 12): up to two backups per bot, tried in order
+  when the engine fails before answering, never with more access than the bot. Marking the switch in the chat is left.
 - **Browser extension and teammates**: OpenBot puts agents beside any page through a Chrome extension and lets
   human teammates share channels with agents.
 - **Reach**: OpenClaw (about 395k stars) and Hermes (about 264k) have huge communities and skill libraries. We need

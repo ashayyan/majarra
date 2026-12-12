@@ -19,6 +19,7 @@ export {
   type BotStoreErrorCode,
   type BotStoreOptions,
   type ThreadBotConfig,
+  readFallbacks,
 } from './bots.js';
 export {
   RoomStore,
