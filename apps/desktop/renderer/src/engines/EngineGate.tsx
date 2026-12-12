@@ -55,7 +55,14 @@ export function EngineGate({ bridge }: { bridge: MajarraBridge }) {
   return (
     <div className="engine-gate" data-testid="engine-gate" aria-busy={status.kind === 'checking'}>
       {!ready && (
-        <EngineConnect engine={engine} status={status} onRecheck={check} onOpenInstall={openInstallVia(bridge, engine)} />
+        <EngineConnect
+          engine={engine}
+          status={status}
+          onRecheck={check}
+          onOpenInstall={openInstallVia(bridge, engine)}
+          // navigator.clipboard is denied in Electron, so Copy goes through the preload (PR #34).
+          onCopy={typeof bridge.copyText === 'function' ? bridge.copyText.bind(bridge) : undefined}
+        />
       )}
     </div>
   );
