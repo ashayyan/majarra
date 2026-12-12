@@ -2,6 +2,7 @@ import type { IpcChannel, IpcRequest } from '@majarra/shared';
 import {
   ASK_BAR_DRAFT_CHANNEL,
   AUDIT_APPENDED_CHANNEL,
+  DEEP_LINK_CHANNEL,
   IPC_CHANNEL_NAMES,
   JOB_UPDATED_CHANNEL,
   MAX_CLIPBOARD_TEXT,
@@ -23,7 +24,8 @@ export type SubscribeFn = (
     | typeof ROUTINE_FIRED_CHANNEL
     | typeof AUDIT_APPENDED_CHANNEL
     | typeof JOB_UPDATED_CHANNEL
-    | typeof ASK_BAR_DRAFT_CHANNEL,
+    | typeof ASK_BAR_DRAFT_CHANNEL
+    | typeof DEEP_LINK_CHANNEL,
   handler: (payload: unknown) => void,
 ) => () => void;
 
@@ -72,6 +74,12 @@ export interface RendererApi {
    */
   onAskBarDraft(listener: (payload: unknown) => void): () => void;
   /**
+   * Receive deepLink.open payloads (P12-I5): a `majarra://` link the OS handed Majarra, already
+   * checked with parseDeepLink. It names something to open, never something to run. Returns an
+   * unsubscribe.
+   */
+  onDeepLink(listener: (payload: unknown) => void): () => void;
+  /**
    * Copy plain text to the system clipboard through main. Resolves true when it was copied,
    * false otherwise (never rejects). Text must be 1..8192 characters.
    */
@@ -98,6 +106,7 @@ export function createRendererApi(invoke: InvokeFn, subscribe: SubscribeFn, copy
     onAuditAppended: (listener: (payload: unknown) => void) => listen(subscribe, AUDIT_APPENDED_CHANNEL, listener),
     onJobUpdated: (listener: (payload: unknown) => void) => listen(subscribe, JOB_UPDATED_CHANNEL, listener),
     onAskBarDraft: (listener: (payload: unknown) => void) => listen(subscribe, ASK_BAR_DRAFT_CHANNEL, listener),
+    onDeepLink: (listener: (payload: unknown) => void) => listen(subscribe, DEEP_LINK_CHANNEL, listener),
     copyText: async (text: string): Promise<boolean> => {
       if (typeof text !== 'string' || text.length === 0 || text.length > MAX_CLIPBOARD_TEXT) return false;
       try {

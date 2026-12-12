@@ -166,3 +166,48 @@ describe('room members describe themselves (P12-B12)', () => {
     db2.close();
   });
 });
+
+describe('room chat owner (P12-H3)', () => {
+  it('a room chat has one owner: the lead until handed on, and each hand-on is logged', () => {
+    const room = rooms.create({ name: 'Team', memberIds: [a, b, c], leadBotId: b });
+    const chat = threads.create({ title: 'launch', roomId: room.id }).id;
+    expect(rooms.owner(chat)).toEqual({ threadId: chat, ownerBotId: b, log: [] });
+    expect(rooms.routing(chat)?.leadBotId).toBe(b);
+
+    const moved = rooms.setOwner(chat, c);
+    expect(moved.ownerBotId).toBe(c);
+    expect(moved.log).toEqual([{ fromBotId: b, toBotId: c, at: expect.any(String) }]);
+    // Untagged messages now go to the owner; the room's own lead and other chats stay as they were.
+    expect(rooms.routing(chat)?.leadBotId).toBe(c);
+    expect(rooms.get(room.id)?.leadBotId).toBe(b);
+    const other = threads.create({ title: 'other', roomId: room.id }).id;
+    expect(rooms.owner(other).ownerBotId).toBe(b);
+
+    // The same owner again logs nothing; a second change is logged newest first.
+    expect(rooms.setOwner(chat, c).log).toHaveLength(1);
+    expect(rooms.setOwner(chat, a).log.map((l) => [l.fromBotId, l.toBotId])).toEqual([
+      [c, a],
+      [b, c],
+    ]);
+  });
+
+  it('refuses a bot outside the room and a chat outside a room', () => {
+    const room = rooms.create({ name: 'Team', memberIds: [a, b] });
+    const chat = threads.create({ title: 'launch', roomId: room.id }).id;
+    const solo = threads.create({ title: 'solo', botId: a }).id;
+    expect(code(() => rooms.setOwner(chat, c))).toBe('ROOM_LEAD_NOT_MEMBER');
+    expect(code(() => rooms.setOwner(solo, a))).toBe('THREAD_NOT_IN_ROOM');
+    expect(code(() => rooms.owner(solo))).toBe('THREAD_NOT_IN_ROOM');
+    expect(code(() => rooms.owner('no-such-thread'))).toBe('THREAD_NOT_IN_ROOM');
+    expect(rooms.owner(chat).log).toEqual([]);
+  });
+
+  it('an owner that leaves the room hands back to the lead', () => {
+    const room = rooms.create({ name: 'Team', memberIds: [a, b, c], leadBotId: a });
+    const chat = threads.create({ title: 'launch', roomId: room.id }).id;
+    rooms.setOwner(chat, c);
+    rooms.update(room.id, { memberIds: [a, b] });
+    expect(rooms.owner(chat).ownerBotId).toBe(a);
+    expect(rooms.routing(chat)?.leadBotId).toBe(a);
+  });
+});

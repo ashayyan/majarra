@@ -220,3 +220,40 @@ describe('room notices', () => {
     await waitFor(() => expect(document.querySelector('.run-line-text')).toHaveTextContent('General is answering…'));
   });
 });
+
+describe('P12-H3 the chat owner', () => {
+  it('starts as the lead; handing it on is said, crowned, and untagged messages go there', async () => {
+    const { bridge, user } = renderRoom();
+    const pick = await screen.findByRole('combobox', { name: 'Owns this chat' });
+    expect(pick).toHaveValue(GENERAL.id);
+    await user.selectOptions(pick, RESEARCHER.id);
+    expect(await screen.findByText(`Handed from General to ${RESEARCHER.name}.`)).toBeInTheDocument();
+    expect(pick).toHaveValue(RESEARCHER.id);
+    await screen.findByText(`Members: General, الباحث, and Computer operator. ${RESEARCHER.name} leads.`);
+    await act(async () => {
+      expect(await bridge.invoke('room.owner', { threadId: THREAD.id })).toMatchObject({
+        ok: true,
+        data: { ownerBotId: RESEARCHER.id, log: [{ fromBotId: GENERAL.id, toBotId: RESEARCHER.id }] },
+      });
+    });
+    await user.click(box());
+    await user.keyboard('who takes this?{Enter}');
+    await waitFor(() => expect([...document.querySelectorAll('.chat-log .speaker')].map((t) => t.textContent)).toContain(RESEARCHER.name), {
+      timeout: 3000,
+    });
+  });
+
+  it('shows in Arabic and says when a change fails', async () => {
+    const { user } = renderRoom({ locale: 'ar', mock: { fail: { 'room.setOwner': 'INTERNAL' } } });
+    const pick = await screen.findByRole('combobox', { name: 'مسؤول هذه المحادثة' });
+    await user.selectOptions(pick, OPERATOR.id);
+    expect(await screen.findByRole('alert')).toHaveTextContent('تعذّر تغيير المسؤول. حاول مرة أخرى.');
+    expect(pick).toHaveValue(GENERAL.id);
+  });
+
+  it('a new room chat has no owner pick until it exists', async () => {
+    renderRoom({ threadId: null });
+    await screen.findByText(/A message with no @name goes to/);
+    expect(screen.queryByRole('combobox', { name: 'Owns this chat' })).toBeNull();
+  });
+});

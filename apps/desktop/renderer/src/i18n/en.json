@@ -1101,5 +1101,9 @@
   "botToBotLabel": "Let bots bring each other in",
   "botToBotOnHint": "On: a bot you mention can hand the turn to another, up to 4 times per message.",
   "botToBotOffHint": "Off: only your own @mentions pick which bots answer.",
-  "botToBotSaveFailed": "Your change could not be saved. Try again."
+  "botToBotSaveFailed": "Your change could not be saved. Try again.",
+  "roomOwnerLabel": "Owns this chat",
+  "roomOwnerMoved": "Handed from {from} to {to}.",
+  "roomOwnerSet": "Handed to {to}.",
+  "roomOwnerFailed": "The owner could not be changed. Try again."
 }

@@ -21,7 +21,7 @@ describe('createRendererApi', () => {
     expect(invoke).not.toHaveBeenCalled();
   });
 
-  it('exposes only invoke, the seven push listeners, copyText and a frozen channel list', () => {
+  it('exposes only invoke, the eight push listeners, copyText and a frozen channel list', () => {
     const api = createRendererApi(vi.fn(), noSubscribe);
     expect(Object.keys(api).sort()).toEqual([
       'channels',
@@ -29,6 +29,7 @@ describe('createRendererApi', () => {
       'invoke',
       'onAskBarDraft',
       'onAuditAppended',
+      'onDeepLink',
       'onJobUpdated',
       'onRoutineFired',
       'onRunEvent',
@@ -108,6 +109,22 @@ describe('onAskBarDraft (P12-B1)', () => {
     expect(subscribe).toHaveBeenCalledWith('askBar.draft', expect.any(Function));
     handler?.({ text: 'What is this?' });
     expect(listener).toHaveBeenCalledWith({ text: 'What is this?' });
+  });
+});
+
+describe('onDeepLink (P12-I5)', () => {
+  it('subscribes on deepLink.open only and hands the listener just the payload', () => {
+    let handler: ((payload: unknown) => void) | undefined;
+    const subscribe = vi.fn((_channel: string, h: (payload: unknown) => void) => {
+      handler = h;
+      return () => undefined;
+    });
+    const api = createRendererApi(vi.fn(), subscribe);
+    const listener = vi.fn();
+    api.onDeepLink(listener);
+    expect(subscribe).toHaveBeenCalledWith('deepLink.open', expect.any(Function));
+    handler?.({ kind: 'new' });
+    expect(listener).toHaveBeenCalledWith({ kind: 'new' });
   });
 });
 

@@ -24,9 +24,27 @@ const room = {
 
 describe('room.* channels (P2-B2)', () => {
   it('are allowlisted', () => {
-    expect([...ROOM_CHANNELS].sort()).toEqual(['room.create', 'room.delete', 'room.get', 'room.list', 'room.update']);
+    expect([...ROOM_CHANNELS].sort()).toEqual([
+      'room.create',
+      'room.delete',
+      'room.get',
+      'room.list',
+      'room.owner',
+      'room.setOwner',
+      'room.update',
+    ]);
     for (const c of ROOM_CHANNELS) expect(IPC_CHANNEL_NAMES).toContain(c);
     expect(MAX_ROOM_MEMBERS).toBe(8);
+  });
+
+  it('room.owner takes a chat id; room.setOwner a chat id and a bot id (P12-H3)', () => {
+    const bot = '00000000-0000-4000-8000-000000000001';
+    expect(ok('room.owner', { threadId: 't1' })).toBe(true);
+    expect(ok('room.owner', {})).toBe(false);
+    expect(ok('room.owner', { threadId: 't1', botId: bot })).toBe(false);
+    expect(ok('room.setOwner', { threadId: 't1', botId: bot })).toBe(true);
+    expect(ok('room.setOwner', { threadId: 't1', botId: 'not-a-uuid' })).toBe(false);
+    expect(ok('room.setOwner', { threadId: 't1' })).toBe(false);
   });
 
   it('room.list takes no arguments; room.get and room.delete a room id only', () => {

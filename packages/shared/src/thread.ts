@@ -1,6 +1,6 @@
 import type { Bot, BotDeleteResponse, BotDraft, BotListResponse, ChatMode } from './bot.js';
 import type { BotPackExportResponse, BotPackImportResponse, BotPackPreview, BotTemplatesResponse } from './bot-pack.js';
-import type { Room, RoomDeleteResponse, RoomListResponse } from './room.js';
+import type { Room, RoomDeleteResponse, RoomListResponse, RoomOwner } from './room.js';
 import type { AuditExportResponse, AuditListResponse } from './audit.js';
 import type {
   ParseScheduleResponse,
@@ -18,6 +18,7 @@ import type { AskBarItem, AskBarState } from './ask-bar.js';
 import type { PhoneSettings, PhoneTestResponse } from './phone.js';
 import type { BrowserPlaceResponse, BrowserState } from './browser.js';
 import type { BotPcAppsView, PcState } from './pc.js';
+import type { DeepLink } from './deep-link.js';
 import type { ApprovalListPendingResponse } from './approval.js';
 import type {
   SecretDeleteResponse,
@@ -156,6 +157,8 @@ export interface IpcResponses {
   'room.create': Room;
   'room.update': Room;
   'room.delete': RoomDeleteResponse;
+  'room.owner': RoomOwner;
+  'room.setOwner': RoomOwner;
   'audit.list': AuditListResponse;
   'audit.export': AuditExportResponse;
   'routine.list': RoutineListResponse;
@@ -196,4 +199,5 @@ export interface IpcResponses {
   'askBar.submit': { sent: true };
   'askBar.ask': { threadId: string; runId: string } | { threadId: string; jobId: string };
   'askBar.open': { opened: true };
+  'deepLink.take': { link: DeepLink | null };
 }
