@@ -620,6 +620,14 @@ export { documentHolds, INSPECT_OPEN_MAX, inspectDocument } from './documents/in
 export type { DocumentCheck } from './documents/inspect.js';
 export { DOCUMENT_TOOL_PREFIX, DocumentTools, withDocumentTools } from './documents/document-tools.js';
 export type { DocumentToolsOptions } from './documents/document-tools.js';
+export {
+  ATTACH_KEEP_MAX,
+  ATTACH_KEEP_MS,
+  AttachmentNotFoundError,
+  AttachmentStore,
+  attachmentName,
+  readAttachmentText,
+} from './attachments/attachment-store.js';
 export { draftSkillFromInstructions, SKILL_INSTRUCTIONS_MAX, skillNameFrom } from './skills/skill-draft.js';
 export type { SkillDraft } from './skills/skill-draft.js';
 export { routineSkillName, routineSkillText } from './skills/routine-skill.js';

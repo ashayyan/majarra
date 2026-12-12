@@ -91,6 +91,7 @@ describe('IPC allowlist', () => {
         'brief.get',
         'brief.set',
         'brief.now',
+        'attach.pick',
         'memory.list',
         'memory.update',
         'phone.get',

@@ -63,6 +63,7 @@ import {
   withSkillTools,
   DocumentTools,
   withDocumentTools,
+  AttachmentStore,
   PcControl,
   BotStoreError,
   PcTools,
@@ -94,6 +95,7 @@ import { AskBar, askBarBounds, askBarTitle, openAskBarSettings, sendAskBarDraft,
 import { DeepLinkInbox, findDeepLink } from './deep-links.js';
 import { createAuditSaver } from './audit-export.js';
 import { createMemoryExportPicker } from './memory-import-dialog.js';
+import { createAttachmentPicker } from './attachment-dialog.js';
 import { createJobAlerter } from './job-alerts.js';
 import { createPhone, openPhoneSettings } from './phone.js';
 import { openFollowUpSeen, startFollowUps } from './follow-ups.js';
@@ -416,7 +418,9 @@ if (!app.requestSingleInstanceLock()) {
     });
     const delegateTools = new DelegateTools({ delegator });
     // P12-O1: Word, PowerPoint and PDF files written into the bots' workspace from their words.
-    const documentTools = new DocumentTools({ workspaceDir: path.join(app.getPath('userData'), 'workspace') });
+    // P12-O3: attached files' text, until the message that carries them is sent.
+  const attachmentStore = new AttachmentStore();
+  const documentTools = new DocumentTools({ workspaceDir: path.join(app.getPath('userData'), 'workspace') });
     let bridge: McpBridge | null = null;
     if (!__MAJARRA_E2E__) {
       try {
@@ -916,6 +920,22 @@ if (!app.requestSingleInstanceLock()) {
             locale: () => uiLocale(locale),
             defaultDir: () => app.getPath('downloads'),
           }),
+          // P12-O3: files attached to a message, through main's own open dialog; only text is kept.
+          attachments: {
+            pick: createAttachmentPicker({
+              showOpenDialog: (options) => {
+                const win = getMainWindow();
+                return win ? dialog.showOpenDialog(win, options) : dialog.showOpenDialog(options);
+              },
+              fileSize: async (filePath) => (await stat(filePath)).size,
+              readFile: (filePath) => readFile(filePath),
+              store: attachmentStore,
+              locale: () => uiLocale(locale),
+              defaultDir: () => app.getPath('documents'),
+            }),
+            read: (ids) => attachmentStore.read(ids),
+            forget: (ids) => attachmentStore.forget(ids),
+          },
           // P5-B1: routine CRUD, run now and one-sentence schedules; changes re-arm the scheduler.
           routines,
           scheduler,

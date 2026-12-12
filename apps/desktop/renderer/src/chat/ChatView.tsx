@@ -66,6 +66,8 @@ import { RoomSky, SpeakerTag, type Speaker } from '../rooms/RoomSky';
 import { useMentions } from '../rooms/useMentions';
 import { useJob } from '../jobs/useJob';
 import { JobPanel, JobStartButton } from '../jobs/JobPanel';
+import { AttachedFiles } from './AttachedFiles';
+import { ATTACH_FILES_MAX, addAttached, pickAttachments, type AttachedFileView } from './attachments';
 
 /**
  * How long a room waits for the next member's run to start before it stops showing that member as
@@ -221,6 +223,9 @@ export function ChatView({
   const [draft, setDraft] = useState(initialDraft ?? '');
   // A new chat's own mode and model (owner, 2026-12-11), sent once with thread.create.
   const [picks, setPicks] = useState(() => initialPicks(bot !== undefined));
+  // P12-O3: files that go with the next message (ids and names only), and a line about the last pick.
+  const [attached, setAttached] = useState<AttachedFileView[]>([]);
+  const [attachNote, setAttachNote] = useState<string | null>(null);
   const [loadedTitle, setLoadedTitle] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const boxRef = useRef<HTMLTextAreaElement>(null);
@@ -461,8 +466,11 @@ export function ChatView({
   const submit = useCallback(async () => {
     if (!bridge || !canSend) return;
     const text = draft;
+    const files = attached;
     const localId = `local-${crypto.randomUUID()}`;
     setDraft('');
+    setAttached([]);
+    setAttachNote(null);
     // P2-F2: in a room, who answers and in what order, by main's own rules (mentions, else the lead).
     const route = room
       ? routeRoomMessage(text, { members: room.members.map((m) => ({ botId: m.id, name: m.name })), leadBotId: leadId })
@@ -474,6 +482,10 @@ export function ChatView({
     const giveBack = (code: string, budget?: { capUsd: number; spentUsd: number; botId?: string }, cap?: CapFigures) => {
       dispatch({ type: 'sendFailed', localId, code, ...(budget && { budget }), ...(cap && { cap }) });
       setDraft((now) => (now === '' ? text : now));
+      // P12-O3: the files stay with the message, unless main no longer keeps them.
+      if (files.length === 0) return;
+      if (code === 'NOT_FOUND') setAttachNote(t('chatAttachGone'));
+      else setAttached((now) => (now.length === 0 ? files : now));
     };
     let id = state.threadId;
     if (!id) {
@@ -489,9 +501,26 @@ export function ChatView({
       dispatch({ type: 'created', threadId: id });
       onThreadCreated?.(id);
     }
-    const sent = await sendPrompt(bridge, id, text);
+    const sent = await sendPrompt(bridge, id, text, files.map((f) => f.id));
     if (!sent.ok) giveBack(sent.code, sent.budget, sent.cap);
-  }, [bridge, canSend, draft, state.threadId, onThreadCreated, logToEnd, bot, room, picks, leadId]);
+  }, [bridge, canSend, draft, attached, t, state.threadId, onThreadCreated, logToEnd, bot, room, picks, leadId]);
+
+  const attachFiles = async () => {
+    if (!bridge) return;
+    if (attached.length >= ATTACH_FILES_MAX) {
+      setAttachNote(fillTemplate(t('chatAttachFull'), { count: String(ATTACH_FILES_MAX) }));
+      return;
+    }
+    const picked = await pickAttachments(bridge);
+    if (!picked.ok) {
+      setAttachNote(t('chatAttachFailed'));
+      return;
+    }
+    setAttached((kept) => addAttached(kept, picked.files));
+    setAttachNote(
+      picked.refused.length > 0 ? fillTemplate(t('chatAttachRefused'), { names: picked.refused.map((r) => r.name).join(', ') }) : null,
+    );
+  };
 
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -849,6 +878,12 @@ export function ChatView({
           onKeyDown={onKeyDown}
         />
         {mentions.list}
+        <AttachedFiles files={attached} onRemove={(id) => setAttached((kept) => kept.filter((f) => f.id !== id))} />
+        {attachNote && (
+          <p className="muted small chat-attach-note" role="status">
+            {attachNote}
+          </p>
+        )}
         {!room && !state.threadId && !createdId && (
           <ChatPicks value={picks} onChange={setPicks} forBot={bot !== undefined} />
         )}
@@ -865,6 +900,9 @@ export function ChatView({
             )}
             {t('chatPromptHint')}
           </p>
+          <button type="button" className="btn btn-ghost" disabled={!bridge} onClick={() => void attachFiles()}>
+            {t('chatAttach')}
+          </button>
           <button type="submit" className="btn btn-primary" aria-disabled={!canSend}>
             {t('chatSend')}
           </button>

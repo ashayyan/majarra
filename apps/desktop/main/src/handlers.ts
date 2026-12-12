@@ -50,6 +50,8 @@ import {
   type AllowRuleStore,
   type Brief,
   type BriefSettings,
+  AttachmentNotFoundError,
+  type UntrustedContext,
 } from '@majarra/core';
 import {
   type SkillSummary,
@@ -103,6 +105,7 @@ import {
   type SiteWarning,
   OFFERS_OPEN_MAX,
   type BriefView,
+  type AttachPickResponse,
 } from '@majarra/shared';
 import {
   BotRuleError,
@@ -209,6 +212,17 @@ export interface HandlerContext {
    * NOT_IMPLEMENTED.
    */
   pickMemoryExport?: () => Promise<{ readonly name: string; readonly text: string; readonly tooLarge?: true } | null>;
+  /**
+   * P12-O3: files to attach to a message. `pick` opens main's own dialog and keeps the files'
+   * text; `read` hands that text back as outside text for the message that carries it (throwing
+   * AttachmentNotFoundError for an id no longer kept), and `forget` drops it once the message is
+   * sent. Without it attach.pick answers NOT_IMPLEMENTED and a message with attachments is refused.
+   */
+  attachments?: {
+    pick: () => Promise<AttachPickResponse>;
+    read: (ids: readonly string[]) => UntrustedContext;
+    forget: (ids: readonly string[]) => void;
+  };
   /**
    * P12-G1: what is coming that Majarra offers to take (core Foresight). Without it the offers
    * list is empty: offers need a connected calendar or mail, and they never act.
@@ -1596,6 +1610,8 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   const browser = browserHandlers(ctx.browser, notYet);
   const pcControl = pcHandlers(ctx.pc, ctx.audit, notYet);
   const askBar = askBarHandlers(ctx.askBar, notYet);
+  const attachmentsOf = ctx.attachments;
+  const attachPick: IpcHandlers['attach.pick'] = attachmentsOf ? async () => attachmentsOf.pick() : notYet('attach.pick');
   const deepLinks = ctx.deepLinks;
   const takeDeepLink: IpcHandlers['deepLink.take'] = deepLinks
     ? async () => ({ link: deepLinks.take() })
@@ -1613,6 +1629,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       ...memory,
       ...offers,
       ...brief,
+      'attach.pick': attachPick,
       ...bot,
       ...botPack,
       ...room,
@@ -1719,6 +1736,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     ...memory,
     ...offers,
     ...brief,
+    'attach.pick': attachPick,
     ...bot,
     ...botPack,
     ...room,
@@ -1754,10 +1772,25 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     'thread.get': async ({ threadId, limit, before }) =>
       threads.get(threadId, limit === undefined ? undefined : { limit, before }),
     'tool.get': async ({ toolRunId }) => threads.toolDetail(toolRunId),
-    'thread.send': async ({ threadId, text }) => {
+    'thread.send': async ({ threadId, text, attachments }) => {
+      // P12-O3: attached files go as outside text, so the chat is untrusted from this message on.
+      let context: UntrustedContext | undefined;
+      if (attachments) {
+        if (!ctx.attachments || !orchestrator) throw new NotImplementedError('thread.send');
+        try {
+          context = ctx.attachments.read(attachments);
+        } catch (error) {
+          if (error instanceof AttachmentNotFoundError) throw new NotFoundError();
+          throw error;
+        }
+      }
       try {
         // The reply streams on run.event; the response stays the stored user message.
-        return orchestrator ? orchestrator.send({ threadId, text }).message : threads.send({ threadId, text });
+        if (!orchestrator) return threads.send({ threadId, text });
+        const { message } = orchestrator.send({ threadId, text, ...(context && { context }) });
+        // Sent: the files are forgotten. A refused message keeps them for the next try.
+        if (attachments) ctx.attachments?.forget(attachments);
+        return message;
       } catch (error) {
         // P2-B5 / P2-B7: only schema-checked budget and cap figures cross; anything off-shape stays INTERNAL.
         throw sendError(error);

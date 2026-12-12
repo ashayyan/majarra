@@ -56,6 +56,7 @@ export const IPC_CHANNEL_NAMES = Object.freeze([
   'brief.get',
   'brief.set',
   'brief.now',
+  'attach.pick',
   'bot.list',
   'bot.get',
   'bot.create',

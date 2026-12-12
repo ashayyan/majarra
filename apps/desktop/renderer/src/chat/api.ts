@@ -251,11 +251,14 @@ export async function sendPrompt(
   bridge: MajarraBridge,
   threadId: string,
   text: string,
+  attachments?: readonly string[],
 ): Promise<
   | { ok: true }
   | { ok: false; code: string; budget?: { capUsd: number; spentUsd: number; botId?: string }; cap?: CapFigures }
 > {
-  const r = await call(() => bridge.invoke('thread.send', { threadId, text }));
+  // P12-O3: attached files go by id only; main reads their text as outside text.
+  const payload = attachments && attachments.length > 0 ? { threadId, text, attachments: [...attachments] } : { threadId, text };
+  const r = await call(() => bridge.invoke('thread.send', payload));
   if (r.ok) return { ok: true };
   const cap = readCap(r.cap);
   if (cap) return { ok: false, code: r.code, cap };

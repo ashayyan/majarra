@@ -63,6 +63,7 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'brief.get',
   'brief.set',
   'brief.now',
+  'attach.pick',
   'bot.list',
   'bot.get',
   'bot.create',
@@ -194,7 +195,8 @@ export interface BridgeRequests {
   'thread.get': { threadId: string; limit?: number; before?: string };
   /** An opened stored tool row's full input (P1.5-F2). Resolves { id, name, status, input } or null. */
   'tool.get': { toolRunId: string };
-  'thread.send': { threadId: string; text: string };
+  /** P12-O3: with `attachments`, the ids attach.pick answered; their text goes as outside text. */
+  'thread.send': { threadId: string; text: string; attachments?: string[] };
   'approval.decide': { approvalId: string; decision: 'approve' | 'deny'; always?: true };
   /** P12-L1: which actions need a yes. Resolves YesRulesView. */
   'settings.getYesRules': Record<string, never>;
@@ -293,6 +295,11 @@ export interface BridgeRequests {
   'brief.set': BriefSettingsView;
   /** Make today's brief now. Resolves { today }. */
   'brief.now': Record<string, never>;
+  /**
+   * P12-O3: main's own dialog for files to attach. Resolves { files: { id, name, cut? }[], refused:
+   * { name, reason }[] }; never a path.
+   */
+  'attach.pick': Record<string, never>;
   /** Live bots, oldest first (P2-B1). Resolves { bots: BotSummary[] }, checked with listBots. */
   'bot.list': Record<string, never>;
   /** One live bot, or null. */

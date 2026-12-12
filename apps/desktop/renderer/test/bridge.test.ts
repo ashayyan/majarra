@@ -131,6 +131,7 @@ describe('mock bridge', () => {
       'brief.get',
       'brief.set',
       'brief.now',
+      'attach.pick',
       'bot.list',
       'bot.get',
       'bot.create',
