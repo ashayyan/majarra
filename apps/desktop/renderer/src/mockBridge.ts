@@ -113,6 +113,7 @@ import type { SampleUsage } from './usage/sampleUsage';
 import { routeRoomMessage } from './rooms/mentions';
 import { describeSchedule, nextRuns, parseCron } from './mock/scheduleMirror';
 import { isIntervalMinutes, isTimeZone, systemTimeZone } from './routines/schedule';
+import type { RoutineForecastView } from './routines/api';
 
 /** P12-B6: the mock's stand-in for the figure list main adds to a fact-check question. */
 export const MOCK_FACT_CHECK = 'Check each figure in the item against the files and mail you can read.';
@@ -580,6 +581,11 @@ export interface MockBridgeOptions {
   rooms?: readonly RoomSummary[];
   /** Routines routine.list starts with (P5-B1). Default none; the dev page passes SAMPLE_ROUTINES. */
   routines?: readonly RoutineSummary[];
+  /**
+   * What routine.forecast answers per routine id (P5-B2). A routine not listed answers no runs yet:
+   * no average, its own cap with nothing spent.
+   */
+  routineForecasts?: Readonly<Record<string, RoutineForecastView>>;
   /** Audit entries the log starts with, oldest first (P4-F1 logbook). Ids are renumbered 1, 2, … */
   audit?: readonly Omit<AuditEntry, 'id'>[];
   /** Jobs (P11-F1) the mock starts with, oldest first; job.get answers a thread's newest. Default none. */
@@ -3227,6 +3233,30 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
           }, stepMs * (reply.length + 2) + 50);
         }
         return { ok: true, data: { threadId, runId } };
+      }
+      case 'routine.forecast': {
+        const p = routinePayload(payload, ['routineId']);
+        if (!p || Object.keys(p).length !== 1) return badSecret(channel);
+        const routine = routines.find((r) => r.id === p.routineId);
+        if (!routine) return botError('NOT_FOUND');
+        const given = options.routineForecasts?.[routine.id];
+        if (given) return { ok: true, data: { ...given, cap: given.cap && { ...given.cap } } };
+        const event = routine.schedule.kind === 'event';
+        return {
+          ok: true,
+          data: {
+            routineId: routine.id,
+            runsNext24h: event ? null : 1,
+            runsLeftToday: event ? null : 1,
+            avgCostUsd: null,
+            runsAveraged: 0,
+            cap: routine.capDaily === null ? null : { source: 'routine', capUsd: routine.capDaily, spentUsd: 0 },
+            projectedUsd: null,
+            overCap: false,
+            passesAtRun: null,
+            onPlan: true,
+          },
+        };
       }
       case 'routine.parseSchedule': {
         const p = payload as Record<string, unknown> | null;

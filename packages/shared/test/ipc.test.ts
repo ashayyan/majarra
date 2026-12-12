@@ -61,6 +61,7 @@ describe('IPC allowlist', () => {
         'room.update',
         'routine.create',
         'routine.delete',
+        'routine.forecast',
         'routine.get',
         'routine.list',
         'routine.parseSchedule',

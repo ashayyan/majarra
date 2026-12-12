@@ -26,6 +26,7 @@ import { SuhailNote } from '../states/SuhailNote';
 import { BotTitle } from '../bots/BotTitle';
 import { parseBudget } from '../bots/draft';
 import { createRoutine, deleteRoutine, parseSchedule, previewSchedule, runRoutineNow, updateRoutine, type ParsedSchedule } from './api';
+import { RoutineForecastLine } from './RoutineForecastLine';
 import { EVENT_SOURCE_TEXT, formatWhen, isTimeZone, parseMinutes, systemTimeZone, timeZoneChoices } from './schedule';
 
 /** C0/C1 controls and bidi embedding, override and isolate marks, as main refuses them (routine.ts). */
@@ -1119,6 +1120,8 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
                       )}
                     </div>
                   )}
+                  {/* P5-B2: how often it runs, what a run has cost lately, and whether it would pass its cap today. */}
+                  <RoutineForecastLine bridge={bridge} routineId={routine?.id ?? null} />
                 </fieldset>
               </div>
             </div>

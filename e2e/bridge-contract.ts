@@ -137,6 +137,7 @@ export const EXPECTED_CHANNELS: readonly string[] = [
   'routine.runNow',
   'routine.parseSchedule',
   'routine.previewSchedule',
+  'routine.forecast',
   'job.start',
   'job.get',
   'job.answer',

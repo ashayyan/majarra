@@ -38,6 +38,7 @@ import {
   upcomingRuns,
   type AuditLog,
   type BotStore,
+  type RoutineForecaster,
   type RoutineScheduler,
   type RoutineStore,
   type RoomStore,
@@ -76,6 +77,7 @@ import {
   botSchema,
   roomSchema,
   routineSchema,
+  routineForecastSchema,
   SCHEDULE_PREVIEW_RUNS,
   engineDetectSchema,
   isSecretLabel,
@@ -174,6 +176,9 @@ export type RoomsForIpc = Pick<RoomStore, 'list' | 'get' | 'create' | 'update' |
 
 /** What the routine.* handlers may use (P5-B1). */
 export type RoutinesForIpc = Pick<RoutineStore, 'list' | 'get' | 'create' | 'update' | 'delete'>;
+
+/** What routine.forecast asks for (P5-B2). */
+export type ForecasterForIpc = Pick<RoutineForecaster, 'forecast'>;
 
 /** What the routine.* handlers ask of the scheduler (P5-B1): fire now, and look again after a change. */
 export type SchedulerForIpc = Pick<RoutineScheduler, 'runNow' | 'tick'>;
@@ -321,6 +326,8 @@ export interface HandlerContext {
   routines?: RoutinesForIpc;
   /** The routine scheduler (P5-B1): runNow fires through it; changes re-arm it. Without it, runNow answers NOT_IMPLEMENTED. */
   scheduler?: SchedulerForIpc;
+  /** P5-B2: the fair-use forecast. Without it, routine.forecast answers NOT_IMPLEMENTED. */
+  forecaster?: ForecasterForIpc;
   /** Clock and zone for routine.parseSchedule ("tomorrow at 10") and previewSchedule. Default: the system's. */
   scheduleClock?: { now: () => Date; timeZone: () => string };
   /** Goal mode (P11-F1). Without it, job.* answer NOT_IMPLEMENTED. */
@@ -1027,6 +1034,7 @@ function routineHandlers(
   | 'routine.runNow'
   | 'routine.parseSchedule'
   | 'routine.previewSchedule'
+  | 'routine.forecast'
 > {
   const clock = ctx.scheduleClock ?? { now: () => new Date(), timeZone: systemTimeZone };
   /** The schedule, its echo and its next times from now, by the scheduler's own rules. */
@@ -1046,9 +1054,19 @@ function routineHandlers(
     const schedule = routineCall(() => checkSchedule(draft));
     return reading(schedule, describeSchedule(schedule, zone), clock.now().getTime(), zone);
   };
+  const forecaster = ctx.forecaster;
+  // P5-B2: only the checked figures cross; a forecast of the wrong shape is an internal error.
+  const forecast: IpcHandlers['routine.forecast'] = forecaster
+    ? async ({ routineId }) => {
+        const answer = forecaster.forecast(routineId);
+        if (answer === null) throw new NotFoundError();
+        return routineForecastSchema.parse(answer);
+      }
+    : notYet('routine.forecast');
   const routines = ctx.routines;
   if (!routines) {
     return {
+      'routine.forecast': forecast,
       'routine.list': notYet('routine.list'),
       'routine.get': notYet('routine.get'),
       'routine.create': notYet('routine.create'),
@@ -1103,6 +1121,7 @@ function routineHandlers(
       : notYet('routine.runNow'),
     'routine.parseSchedule': parseSchedule,
     'routine.previewSchedule': previewSchedule,
+    'routine.forecast': forecast,
   };
 }
 

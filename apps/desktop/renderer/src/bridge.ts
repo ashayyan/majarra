@@ -127,6 +127,7 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'routine.runNow',
   'routine.parseSchedule',
   'routine.previewSchedule',
+  'routine.forecast',
   'job.start',
   'job.get',
   'job.answer',
@@ -618,6 +619,12 @@ export interface BridgeRequests {
    * SCHEDULE_OUT_OF_RANGE. Main is the only judge of a schedule: the renderer keeps no cron rules.
    */
   'routine.previewSchedule': { schedule: RoutineSchedule; timezone?: string };
+  /**
+   * P5-B2: the fair-use forecast. Resolves { routineId, runsNext24h, runsLeftToday, avgCostUsd,
+   * runsAveraged, cap: { source: 'routine' | 'bot', capUsd, spentUsd } | null, projectedUsd,
+   * overCap, passesAtRun, onPlan } (RoutineForecastView); NOT_FOUND for an unknown routine.
+   */
+  'routine.forecast': { routineId: string };
   /**
    * Goal mode (P11-F1): start a job on a thread, worked to the end item by item. Resolves the
    * JobView; JOB_OPEN when the thread already has an unfinished job, NOT_FOUND for an unknown

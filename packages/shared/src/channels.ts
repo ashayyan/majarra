@@ -120,6 +120,7 @@ export const IPC_CHANNEL_NAMES = Object.freeze([
   'routine.runNow',
   'routine.parseSchedule',
   'routine.previewSchedule',
+  'routine.forecast',
   'job.start',
   'job.get',
   'job.answer',
