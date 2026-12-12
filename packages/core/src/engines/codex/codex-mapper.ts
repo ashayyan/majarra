@@ -163,6 +163,34 @@ export function toolCallIdFor(raw: string): string {
   return raw.length > 0 && raw.length <= MAX_ID ? raw : `codex-${createHash('sha256').update(raw).digest('hex').slice(0, 40)}`;
 }
 
+/** One step of Codex's plan, as `turn/plan/updated` sends it (status: pending, inProgress, completed). */
+export interface PlanStep {
+  readonly step: string;
+  readonly status: string;
+}
+
+const PLAN_STEPS_MAX = 50;
+const PLAN_TEXT_MAX = 500;
+
+/**
+ * P8-F2: a `turn/plan/updated` notification's plan, kept to the steps and an explanation
+ * (bounded; engine text, shown as data). Null when the plan is not a list of steps.
+ */
+export function planOf(params: Record<string, unknown>): { explanation?: string; plan: PlanStep[] } | null {
+  const plan = params['plan'];
+  if (!Array.isArray(plan)) return null;
+  const steps: PlanStep[] = [];
+  for (const entry of plan.slice(0, PLAN_STEPS_MAX)) {
+    if (!isRecord(entry)) continue;
+    const step = str(entry['step']);
+    const status = str(entry['status']);
+    if (step === undefined || status === undefined) continue;
+    steps.push({ step: step.slice(0, PLAN_TEXT_MAX), status: status.slice(0, 32) });
+  }
+  const explanation = str(params['explanation']);
+  return { ...(explanation !== undefined && explanation !== '' && { explanation: explanation.slice(0, PLAN_TEXT_MAX) }), plan: steps };
+}
+
 export interface ToolInfo {
   readonly toolCallId: string;
   readonly name: string;

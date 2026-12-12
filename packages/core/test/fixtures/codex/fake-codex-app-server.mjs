@@ -168,6 +168,14 @@ async function runTurn(threadId, turnId, text) {
       process.stdout.write('{"id": 999999, "result": {}}\n');
       await agentMessage(threadId, turnId, ['Still fine']);
       return finish();
+    case 'plan': {
+      // P8-F2: Codex's plan tool, as turn/plan/updated notifications (v2 TurnPlanStep statuses).
+      notify('turn/plan/updated', { threadId, turnId, explanation: 'Two steps', plan: [{ step: 'Read the notes', status: 'inProgress' }, { step: 'Write the summary', status: 'pending' }] });
+      notify('turn/plan/updated', { threadId, turnId, explanation: null, plan: [{ step: 'Read the notes', status: 'completed' }, { step: 'Write the summary', status: 'inProgress' }] });
+      notify('turn/plan/updated', { threadId, turnId, explanation: null, plan: 'not a list' });
+      await agentMessage(threadId, turnId, ['Done.']);
+      return finish();
+    }
     case 'tool_call': {
       const id = `call_${nextItem++}`;
       notify('item/started', command(threadId, turnId, id, 'ls', 'inProgress'));

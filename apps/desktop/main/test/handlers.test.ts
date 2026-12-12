@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DatabaseSync } from 'node:sqlite';
 import { IPC_CHANNELS, type RunEventPayload } from '@majarra/shared';
 import {
+  BotStore,
   FakeEngine,
   Orchestrator,
   SecretStore,
@@ -109,6 +110,22 @@ describe('createDefaultHandlers with a thread store', () => {
     const older = await handlers['thread.get']({ threadId: created.id, limit: 10, before: (sent[3] as { id: string }).id });
     expect(older).toMatchObject({ hasMore: false });
     expect(older?.messages.map((m) => m.text)).toEqual(['m0', 'm1', 'm2']);
+  });
+
+  it('thread.setModel changes a plain chat\'s model for its later messages (P8-F2 /model)', async () => {
+    const created = await handlers['thread.create']({ title: 't' });
+    await expect(handlers['thread.setModel']({ threadId: created.id, model: 'haiku' })).resolves.toMatchObject({ id: created.id, model: 'haiku' });
+    const back = await handlers['thread.setModel']({ threadId: created.id, model: null });
+    expect(back).not.toHaveProperty('model');
+    await expect(handlers['thread.setModel']({ threadId: '0f8fad5b-d9cb-469f-a165-70867728950e', model: 'opus' })).rejects.toBeInstanceOf(
+      NotFoundError,
+    );
+  });
+
+  it('thread.setModel refuses a bot\'s chat: its bot editor sets the model', async () => {
+    const bot = new BotStore(db).create({ name: 'Mine', avatar: 'gold' });
+    const created = await handlers['thread.create']({ title: 't', botId: bot.id });
+    await expect(handlers['thread.setModel']({ threadId: created.id, model: 'opus' })).rejects.toBeInstanceOf(NotFoundError);
   });
 
   it('tool.get answers null for an unknown tool run (P1.5-F2)', async () => {

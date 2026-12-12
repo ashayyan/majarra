@@ -50,7 +50,8 @@ describe('createClaudeEngine (P1-B6b)', () => {
   });
 
   it('offers only built-in tools, never an MCP wildcard', () => {
-    expect(CLAUDE_TOOLS).toEqual(['Read', 'Glob', 'Grep', 'Bash', 'Edit', 'Write']);
+    // P8-F2: TodoWrite feeds the chat's checklist card; AskUserQuestion its clarify card.
+    expect(CLAUDE_TOOLS).toEqual(['Read', 'Glob', 'Grep', 'Bash', 'Edit', 'Write', 'TodoWrite', 'AskUserQuestion']);
   });
 
   it('with no CLI installed, the run ends with one ENGINE_CRASHED error instead of throwing', async () => {

@@ -38,6 +38,7 @@ export interface CollectOptions {
   goal?: boolean;
   signal?: AbortController;
   onEvent?: OnEvent;
+  onToolResult?: (toolCallId: string, status: 'done' | 'error') => void;
 }
 
 export async function collect(engine: EngineAdapter, prompt: string, opts: CollectOptions = {}): Promise<EngineEvent[]> {
@@ -52,6 +53,7 @@ export async function collect(engine: EngineAdapter, prompt: string, opts: Colle
     ...(opts.model !== undefined && { model: opts.model }),
     ...(opts.askEveryTool !== undefined && { askEveryTool: opts.askEveryTool }),
     ...(opts.goal === true && { goal: { objective: prompt } }),
+    ...(opts.onToolResult !== undefined && { onToolResult: opts.onToolResult }),
   };
   const events: EngineEvent[] = [];
   for await (const event of engine.start(request, controller.signal)) {

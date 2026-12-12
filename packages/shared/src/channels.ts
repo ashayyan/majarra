@@ -10,6 +10,7 @@ export const IPC_CHANNEL_NAMES = Object.freeze([
   'thread.get',
   'thread.send',
   'thread.fork',
+  'thread.setModel',
   'approval.decide',
   'settings.getYesRules',
   'settings.setYesRules',

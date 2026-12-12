@@ -40,6 +40,7 @@ function makeHandlers(): IpcHandlers {
       thread: { id: THREAD, title: 't', createdAt: AT, updatedAt: AT },
       message: { id: THREAD, threadId: THREAD, role: 'user' as const, text: 'x', createdAt: AT },
     })),
+    'thread.setModel': vi.fn(async () => ({ id: THREAD, title: 't', createdAt: AT, updatedAt: AT })),
     'approval.decide': vi.fn(async (p: { approvalId: string }) => ({ approvalId: p.approvalId, decision: 'denied' as const })),
     'settings.getLocale': vi.fn(async () => ({ locale: 'ar' as const })),
     'settings.setLocale': vi.fn(async (p: { locale: 'ar' | 'en' }) => ({ locale: p.locale })),

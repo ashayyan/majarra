@@ -143,6 +143,16 @@ describe('ClaudeStreamMapper on recorded Claude Code 2.1.337 streams', () => {
     expect(event?.type === 'approval_request' && event.summary.length).toBe(4000);
   });
 
+  it('AskUserQuestion is never an approval card: the adapter hands it back to the person (P8-F2)', () => {
+    const line = JSON.stringify({
+      type: 'control_request',
+      request_id: 'r5',
+      request: { subtype: 'can_use_tool', tool_name: 'AskUserQuestion', tool_use_id: 't5', input: { questions: [] } },
+    });
+    const [result] = mapAll([line]).results;
+    expect(result).toEqual({ events: [], terminal: false, askPerson: 'r5' });
+  });
+
   it('flags other control requests as unsupported so the adapter can refuse them', () => {
     const line = JSON.stringify({ type: 'control_request', request_id: 'r9', request: { subtype: 'mcp_message' } });
     const [result] = mapAll([line]).results;

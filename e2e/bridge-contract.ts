@@ -27,6 +27,7 @@ export const EXPECTED_CHANNELS: readonly string[] = [
   'thread.get',
   'thread.send',
   'thread.fork',
+  'thread.setModel',
   'approval.decide',
   'settings.getYesRules',
   'settings.setYesRules',

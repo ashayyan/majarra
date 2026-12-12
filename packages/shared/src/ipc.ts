@@ -95,6 +95,11 @@ export const ipcRequestSchemas = {
     messageId: z.uuid(),
     text: z.string().max(MAX_TEXT).refine((t) => t.trim().length > 0, { message: 'Message is empty' }),
   }),
+  // P8-F2 `/model`: a plain chat's model for its later messages; null goes back to the default.
+  'thread.setModel': z.strictObject({
+    threadId,
+    model: z.string().refine(isBotModelId, { message: 'Not a model id' }).nullable(),
+  }),
   // The approval id comes from the approval_request event; main finds its run, so no runId here.
   'approval.decide': z.strictObject({
     approvalId: z.string().min(1).max(MAX_ID),

@@ -38,6 +38,7 @@ import {
   withAccount,
   type CodexAccountStatus,
   type Tokens,
+  planOf,
   type ToolInfo,
 } from './codex-mapper.js';
 import { MemoryCodexState, type CodexState, type CodexStoredThread } from './codex-state.js';
@@ -878,6 +879,7 @@ export class CodexEngine implements EngineAdapter {
       const withDeltas = new Set<string>();
       let lastTextItem: string | null = null;
       let wroteText = false;
+      let plans = 0;
 
       const announce = (tool: ToolInfo, out: EngineEventBody[]): void => {
         if (!tools.has(tool.toolCallId)) tools.set(tool.toolCallId, tool);
@@ -1069,7 +1071,17 @@ export class CodexEngine implements EngineAdapter {
                 break;
               }
               if (run.cancelling) break;
-              if (method === METHOD.agentMessageDelta) {
+              if (method === METHOD.turnPlanUpdated) {
+                // P8-F2: each plan update is one finished `update_plan` call; the chat shows the latest as its todo card.
+                const plan = planOf(params);
+                if (plan) {
+                  plans += 1;
+                  const toolCallId = `plan_${run.runId}_${String(plans)}`;
+                  announce({ toolCallId, name: 'update_plan', input: plan, summary: 'Plan', risk: 'low' }, out);
+                  reported.add(toolCallId);
+                  request.onToolResult?.(toolCallId, 'done');
+                }
+              } else if (method === METHOD.agentMessageDelta) {
                 const itemId = typeof params['itemId'] === 'string' ? params['itemId'] : '';
                 if (typeof params['delta'] === 'string') {
                   withDeltas.add(itemId);

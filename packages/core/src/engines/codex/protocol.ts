@@ -345,6 +345,8 @@ export const METHOD = {
   itemStarted: 'item/started',
   itemCompleted: 'item/completed',
   agentMessageDelta: 'item/agentMessage/delta',
+  /** P8-F2: the agent's plan (its todo list) changed: `{ explanation, plan: [{ step, status }] }`. */
+  turnPlanUpdated: 'turn/plan/updated',
   tokenUsageUpdated: 'thread/tokenUsage/updated',
   threadGoalUpdated: 'thread/goal/updated',
   threadGoalCleared: 'thread/goal/cleared',

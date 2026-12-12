@@ -2031,6 +2031,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       'thread.get': notYet('thread.get'),
       'thread.send': notYet('thread.send'),
       'thread.fork': notYet('thread.fork'),
+      'thread.setModel': notYet('thread.setModel'),
       'approval.decide': notYet('approval.decide'),
       'approval.alwaysOffer': notYet('approval.alwaysOffer'),
       'approval.privateCheck': notYet('approval.privateCheck'),
@@ -2203,6 +2204,18 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     'thread.get': async ({ threadId, limit, before }) =>
       threads.get(threadId, limit === undefined ? undefined : { limit, before }),
     'tool.get': async ({ toolRunId }) => threads.toolDetail(toolRunId),
+    // P8-F2 `/model`: only a plain chat; a bot's chat keeps its bot's model, a room its members'.
+    'thread.setModel': async ({ threadId, model }) => {
+      let summary: ReturnType<ThreadStore['setModel']>;
+      try {
+        summary = threads.setModel(threadId, model);
+      } catch (error) {
+        if (error instanceof RoomStoreError) throw new NotFoundError();
+        throw error;
+      }
+      if (!summary) throw new NotFoundError();
+      return summary;
+    },
     'thread.send': async ({ threadId, text, attachments }) => {
       // P12-O3: attached files go as outside text, so the chat is untrusted from this message on.
       let context: UntrustedContext | undefined;

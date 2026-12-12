@@ -21,7 +21,7 @@ import type { TelemetryLease, TelemetrySink } from '../../telemetry/otlp-receive
 import { buildClaudeArgs } from './claude-args.js';
 import { claudeTelemetryEnv } from './claude-telemetry.js';
 import { detectClaudeCli } from './detect-claude.js';
-import { ClaudeStreamMapper, type PendingApproval } from './stream-mapper.js';
+import { ClaudeStreamMapper, NEVER_ASK_TOOLS, type PendingApproval } from './stream-mapper.js';
 
 /** Timer source for idle close and LRU order; tests inject a manual clock. */
 export interface SessionClock {
@@ -85,6 +85,9 @@ const INTERRUPT_WAIT_MS = 400;
 const KILL_WAIT_MS = CANCEL_DEADLINE_MS - INTERRUPT_WAIT_MS - 150;
 const DENY_MESSAGE = 'Denied by the user in Majarra.';
 const CANCEL_DENY_MESSAGE = 'Cancelled by the user in Majarra.';
+/** P8-F2: AskUserQuestion is shown to the person in Majarra; their answer is their next message. */
+const ASK_PERSON_MESSAGE =
+  'The person sees these questions in Majarra and will answer in their next message. Do not guess their answers; end your turn now.';
 
 const systemClock: SessionClock = {
   now: () => Date.now(),
@@ -338,7 +341,8 @@ export class ClaudeAdapter implements EngineAdapter {
       mcpConfig,
       tools,
       // ask_always (P2-B8): "ask" rules for every tool, so reads in the working folder prompt too.
-      ...(askEveryTool && { askTools: tools }),
+      // TodoWrite and AskUserQuestion stay out (P8-F2): neither is a step to approve.
+      ...(askEveryTool && { askTools: tools.filter((t) => !NEVER_ASK_TOOLS.has(t)) }),
       ...(model !== undefined && { model }),
       ...(maxBudgetUsd !== undefined && { maxBudgetUsd }),
       ...(instructions !== undefined && { appendSystemPrompt: instructions }),
@@ -650,6 +654,16 @@ export class ClaudeAdapter implements EngineAdapter {
           writeLine(child, {
             type: 'control_response',
             response: { subtype: 'error', request_id: mapped.unsupportedControl, error: 'Unsupported by Majarra' },
+          });
+        }
+        if (mapped.askPerson !== undefined) {
+          writeLine(child, {
+            type: 'control_response',
+            response: {
+              subtype: 'success',
+              request_id: mapped.askPerson,
+              response: { behavior: 'deny', message: cancelling ? CANCEL_DENY_MESSAGE : ASK_PERSON_MESSAGE },
+            },
           });
         }
         for (const r of mapped.toolResults ?? []) request.onToolResult?.(r.toolCallId, r.status);
