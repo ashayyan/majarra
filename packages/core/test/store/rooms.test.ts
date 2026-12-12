@@ -150,6 +150,14 @@ describe('RoomStore (P2-B2)', () => {
     expect(members?.[1]).not.toHaveProperty('fallbacks');
   });
 
+  it('a member keeps "use a backup at once when the plan is out of room" in a room (P3-B12)', () => {
+    const p = bots.create({ name: 'Spread', avatar: 'gold', fallbacks: [{ engine: 'codex', model: null }], skipFullPlan: true }).id;
+    const room = rooms.create({ name: 'S', memberIds: [p, a] });
+    const members = rooms.routing(threads.create({ title: 't', roomId: room.id }).id)?.members;
+    expect(members?.[0]).toMatchObject({ botId: p, skipFullPlan: true });
+    expect(members?.[1]).not.toHaveProperty('skipFullPlan');
+  });
+
   it('the starter team room has General as its lead and members in team order', () => {
     const fresh = openDatabase(':memory:');
     runMigrations(fresh);

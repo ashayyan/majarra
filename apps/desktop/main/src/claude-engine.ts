@@ -3,6 +3,7 @@ import {
   EngineInputError,
   detectInstalledClaude,
   type ClaudeCommand,
+  type ClaudePlanReading,
   type EngineAdapter,
   type EngineRunRequest,
   type EngineWarmRequest,
@@ -27,6 +28,8 @@ export interface ClaudeEngineOptions {
   readonly detect?: () => Promise<EngineDetectResult>;
   /** Loopback OTLP receiver (P0-B6): each CLI process reports its cost and tokens there. */
   readonly telemetry?: TelemetrySink;
+  /** P3-B12: what Claude Code says of the person's plan after each turn (its window, and whether it is out of room). */
+  readonly onPlanReading?: (reading: ClaudePlanReading) => void;
 }
 
 /**
@@ -52,6 +55,7 @@ export function createClaudeEngine(options: ClaudeEngineOptions): EngineAdapter 
           tools: CLAUDE_TOOLS,
           ...(options.cwd !== undefined && { cwd: options.cwd }),
           ...(options.telemetry !== undefined && { telemetry: options.telemetry }),
+          ...(options.onPlanReading !== undefined && { onPlanReading: options.onPlanReading }),
         }),
       };
       made.add(cached.adapter);

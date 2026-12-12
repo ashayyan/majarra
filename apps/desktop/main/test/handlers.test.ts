@@ -72,6 +72,31 @@ describe('engine.detect', () => {
   });
 });
 
+describe('engine.installed (P3-B6)', () => {
+  it('answers no engines when main has no way to look', async () => {
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0' });
+    await expect(handlers['engine.installed']({})).resolves.toEqual({ engines: [] });
+  });
+
+  it('answers the engine ids found installed, and passes on nothing but known bot engines', async () => {
+    const handlers = createDefaultHandlers({
+      appVersion: '0.0.0',
+      installedEngines: () => ['opencode', '/home/huda/.opencode/bin/opencode', 'grok', 'copilot', 'opencode'],
+    });
+    await expect(handlers['engine.installed']({})).resolves.toEqual({ engines: ['opencode', 'copilot'] });
+  });
+
+  it('answers no engines when looking fails', async () => {
+    const handlers = createDefaultHandlers({
+      appVersion: '0.0.0',
+      installedEngines: () => {
+        throw new Error('EACCES');
+      },
+    });
+    await expect(handlers['engine.installed']({})).resolves.toEqual({ engines: [] });
+  });
+});
+
 describe('createDefaultHandlers with a thread store', () => {
   let db: DatabaseSync;
   let handlers: ReturnType<typeof createDefaultHandlers>;

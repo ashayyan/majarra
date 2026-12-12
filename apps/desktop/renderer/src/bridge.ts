@@ -12,6 +12,7 @@ import { PLAN_UNIT_NAMES, type EnginePlanUnitsView, type PlanUnitName } from './
 export const BRIDGE_CHANNELS = Object.freeze([
   'app.ping',
   'engine.detect',
+  'engine.installed',
   'thread.list',
   'thread.create',
   'thread.get',
@@ -41,6 +42,8 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'settings.setBotToBot',
   'settings.getNotifications',
   'settings.setNotifications',
+  'settings.getBackground',
+  'settings.setBackground',
   'run.reportPaint',
   'engine.prewarm',
   'approval.listPending',
@@ -57,6 +60,7 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'usage.bots',
   'usage.week',
   'usage.engines',
+  'usage.plans',
   'usage.series',
   'voice.status',
   'voice.set',
@@ -206,6 +210,17 @@ export interface NotificationSettingsView {
   offers: boolean;
   brief: boolean;
   quiet: { from: string; to: string } | null;
+}
+
+/** P5-B6: how this PC can start Majarra at sign-in (shared LOGIN_ITEM_KINDS). */
+export const LOGIN_ITEM_KINDS = ['windows', 'mac', 'none'] as const;
+export type LoginItemKind = (typeof LOGIN_ITEM_KINDS)[number];
+
+/** P5-B6: keep working when the window is closed; start with the computer, in the background. */
+export interface BackgroundSettingsView {
+  keepWorking: boolean;
+  startAtLogin: boolean;
+  loginItem: LoginItemKind;
 }
 
 /** P5-B3: the check for a newer published version (packages/shared/src/updates.ts). */
@@ -362,6 +377,8 @@ export type BridgeChannel = (typeof BRIDGE_CHANNELS)[number];
 export interface BridgeRequests {
   'app.ping': { nonce?: string };
   'engine.detect': Record<string, never>;
+  /** P3-B6: which engines offered only once installed main found on PATH; ids only. */
+  'engine.installed': Record<string, never>;
   'thread.list': Record<string, never>;
   /** botId: a bot's thread (P2-B1); roomId: a room thread (P2-B2). Never both. */
   /** mode and model: the chat's own picks when it starts (never on a room). */
@@ -420,6 +437,10 @@ export interface BridgeRequests {
   'settings.getNotifications': Record<string, never>;
   /** Save them all at once. Resolves the saved NotificationSettingsView. */
   'settings.setNotifications': NotificationSettingsView;
+  /** P5-B6: keep working in the background. Resolves BackgroundSettingsView. */
+  'settings.getBackground': Record<string, never>;
+  /** Save both switches. Resolves what is in effect (start at sign-in needs keep working). */
+  'settings.setBackground': { keepWorking: boolean; startAtLogin: boolean };
   /** First paint of a run's text, for speed telemetry (P1.5-B5); main stamps the time. */
   'run.reportPaint': { runId: string };
   /**
@@ -463,6 +484,8 @@ export interface BridgeRequests {
   'usage.week': Record<string, never>;
   /** P3-F1: runs and cost per engine and model over the last `days` local days (1..90). Resolves { engines }. */
   'usage.engines': { days: number };
+  /** P3-B12: what each subscription tool last said of its plan's room. Resolves { plans }. */
+  'usage.plans': Record<string, never>;
   'usage.series': { days: number };
   /**
    * Memory (P2-B3): one scope's facts, newest first; botId with scope 'bot' only.
@@ -1292,8 +1315,13 @@ export const CHAT_MODES = Object.freeze(['ask_always', 'ask_risky', 'full_access
 export type ChatMode = (typeof CHAT_MODES)[number];
 export type BotTone = (typeof BOT_TONES)[number];
 /** Engines a bot can be set to, in picker order (AVAILABLE_BOT_ENGINES in shared, D26). */
-export const BOT_ENGINE_CHOICES = Object.freeze(['claude', 'codex', 'copilot', ...API_ENGINE_IDS] as const);
+export const BOT_ENGINE_CHOICES = Object.freeze(['claude', 'codex', 'copilot', 'opencode', ...API_ENGINE_IDS] as const);
 export type BotEngineChoice = (typeof BOT_ENGINE_CHOICES)[number];
+/**
+ * P3-B6: engines the picker offers only once main finds them installed (engine.installed), or
+ * when the bot already uses one. Majarra never installs them.
+ */
+export const INSTALLED_ONLY_ENGINES: readonly BotEngineChoice[] = Object.freeze(['opencode']);
 
 /** The optional fields of bot.create and bot.update. */
 export interface BotFields {
@@ -1307,6 +1335,8 @@ export interface BotFields {
   fallbacks?: BotFallbackView[];
   /** P3-B7: an API engine's model for short messages and a nearly spent budget; null: none. */
   lightModel?: string | null;
+  /** P3-B12: when its plan is out of room, a backup with room takes the turn at once. */
+  skipFullPlan?: boolean;
   approvalLevel?: ApprovalLevel;
   budgetDaily?: number | null;
   tone?: BotTone | null;
@@ -1349,6 +1379,8 @@ export interface BotSummary {
   fallbacks: BotFallbackView[];
   /** P3-B7: the light model for short messages (API engines only); null when none. */
   lightModel: string | null;
+  /** P3-B12: when its plan is out of room, a backup with room takes the turn at once. */
+  skipFullPlan: boolean;
   approvalLevel: ApprovalLevel;
   budgetDaily: number | null;
   tone: BotTone | null;
@@ -1776,6 +1808,9 @@ export function readBot(raw: unknown): BotSummary | null {
   // An older main sends no light model: none.
   const lightModel = raw.lightModel === undefined ? null : raw.lightModel;
   if (lightModel !== null && !(typeof lightModel === 'string' && BOT_MODEL_ID.test(lightModel))) return null;
+  // An older main sends no plan spread: off.
+  const skipFullPlan = raw.skipFullPlan === undefined ? false : raw.skipFullPlan;
+  if (typeof skipFullPlan !== 'boolean') return null;
   if (typeof id !== 'string' || id === '') return null;
   if (typeof name !== 'string' || name === '' || name.length > BOT_NAME_MAX) return null;
   if (!oneOf(BOT_AVATARS, avatar) || !oneOf(APPROVAL_LEVELS, approvalLevel)) return null;
@@ -1785,7 +1820,7 @@ export function readBot(raw: unknown): BotSummary | null {
   if (model !== null && typeof model !== 'string') return null;
   if (!isNullableUsd(budgetDaily) || (tone !== null && !oneOf(BOT_TONES, tone))) return null;
   if (typeof createdAt !== 'string' || typeof updatedAt !== 'string') return null;
-  return { id, name, avatar, rolePrompt, description, engine, model, fallbacks, lightModel, approvalLevel, budgetDaily, tone, createdAt, updatedAt };
+  return { id, name, avatar, rolePrompt, description, engine, model, fallbacks, lightModel, skipFullPlan, approvalLevel, budgetDaily, tone, createdAt, updatedAt };
 }
 
 export type BotListResult = { ok: true; bots: BotSummary[] } | { ok: false; code: string };

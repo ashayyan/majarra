@@ -203,6 +203,18 @@ describe('Orchestrator.stopAll (P1-B7 kill switch)', () => {
   });
 });
 
+describe('Orchestrator.busyThreadCount (P5-B6 tray)', () => {
+  it('counts the threads with a reply in progress', async () => {
+    const orch = make(new FakeEngine());
+    expect(orch.busyThreadCount).toBe(0);
+    const runs = [newThread('a'), newThread('b')].map((threadId) => orch.send({ threadId, text: 'slow' }));
+    expect(orch.busyThreadCount).toBe(2);
+    await orch.stopAll();
+    await Promise.all(runs.map((r) => r.done));
+    expect(orch.busyThreadCount).toBe(0);
+  });
+});
+
 describe('Orchestrator.cancelThread (P1-B7 run.cancel)', () => {
   it("cancels only that thread's live run", async () => {
     const orch = make(new FakeEngine());

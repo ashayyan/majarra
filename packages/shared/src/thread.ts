@@ -15,7 +15,7 @@ import type {
   RoutineListResponse,
   RoutineRunNowResponse,
 } from './routine.js';
-import type { EngineDetectResult } from './engine.js';
+import type { EngineDetectResult, EngineInstalledResponse } from './engine.js';
 import type { JobAnswerResponse, JobCancelResponse, JobView } from './job.js';
 import type { ConnectionListResponse, ConnectionRevokeAllResponse, ConnectionRevokeResponse, ConnectionView } from './connection.js';
 import type { CatalogueRefreshResponse, CatalogueSearchResponse } from './catalogue.js';
@@ -34,7 +34,7 @@ import type {
   SecretListResponse,
   SecretPutResponse,
 } from './secret.js';
-import type { BotToBotSetting, LocaleResponse, NotificationSettings, OnboardingState } from './settings.js';
+import type { BackgroundSettingsView, BotToBotSetting, LocaleResponse, NotificationSettings, OnboardingState } from './settings.js';
 import type { AutoReviewSetting, YesRules } from './yes-rules.js';
 import type { AddAskRuleResponse, AllowRulesResponse, AlwaysOfferResponse, RemoveAllowRuleResponse } from './always-allow.js';
 import type { PrivateCheckResponse } from './public-check.js';
@@ -70,6 +70,7 @@ import type {
   UsageTodayResponse,
   UsageWeekResponse,
   UsageEnginesResponse,
+  UsagePlansResponse,
   UsageSeriesResponse,
 } from './usage.js';
 import type { SiteWarningsResponse } from './site-warnings.js';
@@ -158,6 +159,7 @@ export interface ThreadForkResponse {
 export interface IpcResponses {
   'app.ping': AppPingResponse;
   'engine.detect': EngineDetectResult;
+  'engine.installed': EngineInstalledResponse;
   'thread.list': ThreadSummary[];
   'thread.create': ThreadSummary;
   'thread.get': ThreadDetail | null;
@@ -187,6 +189,8 @@ export interface IpcResponses {
   'settings.setBotToBot': BotToBotSetting;
   'settings.getNotifications': NotificationSettings;
   'settings.setNotifications': NotificationSettings;
+  'settings.getBackground': BackgroundSettingsView;
+  'settings.setBackground': BackgroundSettingsView;
   'run.reportPaint': ReportPaintResponse;
   'engine.prewarm': PrewarmResponse;
   'approval.listPending': ApprovalListPendingResponse;
@@ -203,6 +207,7 @@ export interface IpcResponses {
   'usage.bots': UsageBotsResponse;
   'usage.week': UsageWeekResponse;
   'usage.engines': UsageEnginesResponse;
+  'usage.plans': UsagePlansResponse;
   'usage.series': UsageSeriesResponse;
   'voice.status': VoiceStatus;
   'voice.set': VoiceStatus;

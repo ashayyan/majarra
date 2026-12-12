@@ -1,4 +1,4 @@
-import type { MajarraBridge } from '../bridge';
+import { BOT_ENGINE_CHOICES, type BotEngineChoice, type MajarraBridge } from '../bridge';
 import { ENGINES, ENGINE_DETECT_STATES, type EngineDetectResult, type EngineDetectState } from './detect';
 import type { ConnectStatus } from './EngineConnect';
 
@@ -32,6 +32,23 @@ export async function detectEngine(bridge: MajarraBridge): Promise<ConnectStatus
   if (!isRecord(answer) || answer.ok !== true) return { kind: 'error' };
   const result = readDetectResult(answer.data);
   return result ? { kind: 'detected', result } : { kind: 'error' };
+}
+
+/**
+ * P3-B6: the engines main found installed (engine.installed): known engine ids only. Never throws;
+ * a refused or off-shape answer reads as none found, so nothing extra is offered.
+ */
+export async function installedEngines(bridge: MajarraBridge): Promise<BotEngineChoice[]> {
+  let answer: unknown;
+  try {
+    answer = await bridge.invoke('engine.installed', {});
+  } catch {
+    return [];
+  }
+  if (!isRecord(answer) || answer.ok !== true || !isRecord(answer.data)) return [];
+  const engines = answer.data.engines;
+  if (!Array.isArray(engines)) return [];
+  return BOT_ENGINE_CHOICES.filter((e) => engines.includes(e));
 }
 
 /** Exact https origins of the vendor pages the connect screen links to. Main checks again. */

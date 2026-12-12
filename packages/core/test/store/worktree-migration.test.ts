@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { MIGRATIONS, currentVersion, migrateDown, openDatabase, runMigrations } from '../../src/store/index.js';
 
-/** P7-B4: migration 42 keeps a chat's git worktree and its turns' snapshot trees. */
+/** P7-B4: migration 43 keeps a chat's git worktree and its turns' snapshot trees. */
 type Db = ReturnType<typeof openDatabase>;
-const V = 42;
+const V = 43;
 const tables = (db: Db): string[] =>
   (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map((r) => r.name);
 

@@ -160,3 +160,13 @@ describe('ClaudeAdapter.detect', () => {
     await expect(engine.detect()).resolves.toEqual({ state: 'not_installed' });
   });
 });
+
+describe('ClaudeAdapter plan readings (P3-B12)', () => {
+  it("passes each rate_limit_event's plan window to onPlanReading, and nothing more into the run", async () => {
+    const readings: unknown[] = [];
+    const engine = replayAdapter({ onPlanReading: (r) => readings.push(r) });
+    const events = await collect(engine, 'plain');
+    expect(events.at(-1)).toMatchObject({ type: 'result', status: 'completed' });
+    expect(readings).toEqual([{ usedPercent: 27, windowMins: 300, resetsAt: 1_796_909_400_000, limited: false }]);
+  });
+});

@@ -46,6 +46,7 @@ import {
   type SecretStore,
   type ThreadStore,
   type UsageLedger,
+  type PlanHeadroom,
   JobBusyError,
   type Job,
   type JobRunner,
@@ -79,12 +80,17 @@ import {
   routineSchema,
   routineForecastSchema,
   SCHEDULE_PREVIEW_RUNS,
+  BOT_ENGINES,
   engineDetectSchema,
+  engineInstalledResponseSchema,
+  type BotEngine,
   isSecretLabel,
   memoryFactSchema,
   pendingApprovalSchema,
   usageBotSchema,
   usageEngineSchema,
+  usagePlanSchema,
+  type UsagePlan,
   usageDaySchema,
   usageSeriesDaySchema,
   usageRunSchema,
@@ -124,6 +130,8 @@ import {
   type BriefView,
   type AttachPickResponse,
   type IpcRequest,
+  type BackgroundSettings,
+  type BackgroundSettingsView,
 } from '@majarra/shared';
 import {
   BotRuleError,
@@ -210,6 +218,11 @@ export interface HandlerContext {
   orchestrator?: Orchestrator;
   /** Probes the user's engine CLI (P1-B3). Without it, engine.detect answers NOT_IMPLEMENTED. */
   detectEngine?: () => Promise<EngineDetectResult>;
+  /**
+   * P3-B6: bot engine ids whose CLI is on PATH and is offered only once installed (OpenCode). PATH
+   * lookups only. Without it, engine.installed answers no engines.
+   */
+  installedEngines?: () => readonly string[];
   /** The saved UI language (D21). Without it, settings.* answer NOT_IMPLEMENTED. */
   locale?: LocaleSettings;
   /** First-run onboarding state (P5-F2). Without it, settings.*Onboarding answer NOT_IMPLEMENTED. */
@@ -229,6 +242,12 @@ export interface HandlerContext {
   voice?: VoiceService;
   /** P12-F3: notification preferences. Without it, settings.*Notifications answer NOT_IMPLEMENTED. */
   notifications?: Pick<NotificationSettingsStore, 'get' | 'set'>;
+  /**
+   * P5-B6: keep working when the window is closed and start with the computer (main's background
+   * mode: saving also adds or removes the tray icon and the startup entry). Without it,
+   * settings.*Background answer NOT_IMPLEMENTED.
+   */
+  background?: { get(): BackgroundSettingsView; set(next: BackgroundSettings): BackgroundSettingsView };
   /** P5-B3: the check for a newer published version. Without it, updates.* answer NOT_IMPLEMENTED. */
   updates?: Pick<UpdateChecker, 'status' | 'setCheck' | 'checkNow' | 'openPage'>;
   /** P8-B2: the learning loop's proposals and switch. Without it, learn.* answer NOT_IMPLEMENTED. */
@@ -268,6 +287,8 @@ export interface HandlerContext {
   secrets?: SecretsForIpc;
   /** The usage ledger (P1-B5). Without it, usage.* answer NOT_IMPLEMENTED. */
   usage?: Pick<UsageLedger, 'today' | 'runs' | 'daily' | 'bots' | 'week' | 'engines' | 'series'>;
+  /** P3-B12: each subscription plan's last known room. Without it, usage.plans answers NOT_IMPLEMENTED. */
+  plans?: Pick<PlanHeadroom, 'list'>;
   /** The memory store (P2-B3). Without it, memory.* answer NOT_IMPLEMENTED. */
   memory?: Pick<MemoryStore, 'list' | 'add' | 'supersede' | 'forget'>;
   /**
@@ -468,6 +489,29 @@ function usageHandlers(
     // P5-F1: the dashboard's series, field by field.
     'usage.series': async ({ days }) => ({ days: usage.series(days).flatMap((d) => safeUsageSeriesDay(d)) }),
   };
+}
+
+/** P3-B12: what each subscription tool last said of its plan; each row rebuilt field by field. */
+function plansHandler(
+  plans: HandlerContext['plans'],
+  notYet: (channel: string) => () => Promise<never>,
+): Pick<IpcHandlers, 'usage.plans'> {
+  if (!plans) return { 'usage.plans': notYet('usage.plans') };
+  return { 'usage.plans': async () => ({ plans: plans.list().flatMap((p) => safeUsagePlan(p)) }) };
+}
+
+function safeUsagePlan(p: UsagePlan): UsagePlan[] {
+  const parsed = usagePlanSchema.safeParse({
+    engine: p.engine,
+    usedPercent: p.usedPercent,
+    windowMins: p.windowMins,
+    resetsAt: p.resetsAt,
+    reportedAt: p.reportedAt,
+    limitedAt: p.limitedAt,
+    limitedUntil: p.limitedUntil,
+    full: p.full,
+  });
+  return parsed.success ? [parsed.data] : [];
 }
 
 function safeUsageEngine(e: UsageEngine): UsageEngine[] {
@@ -687,6 +731,7 @@ function safeBot(b: Bot): Bot[] {
     model: b.model,
     fallbacks: b.fallbacks,
     lightModel: b.lightModel,
+    skipFullPlan: b.skipFullPlan,
     approvalLevel: b.approvalLevel,
     budgetDaily: b.budgetDaily,
     tone: b.tone,
@@ -1713,6 +1758,21 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       }
     : notYet('engine.detect');
 
+  // P3-B6: engine ids only, each known and once; a failure to look reads as nothing found.
+  const installedEngines = ctx.installedEngines;
+  const installed: IpcHandlers['engine.installed'] = async () => {
+    let found: readonly string[];
+    try {
+      found = installedEngines?.() ?? [];
+    } catch {
+      found = [];
+    }
+    const known: readonly string[] = BOT_ENGINES;
+    const engines = [...new Set(found)].filter((e): e is BotEngine => known.includes(e));
+    const parsed = engineInstalledResponseSchema.safeParse({ engines });
+    return parsed.success ? parsed.data : { engines: [] };
+  };
+
   const localeSettings = ctx.locale;
   const getLocale: IpcHandlers['settings.getLocale'] = localeSettings
     ? async () => ({ locale: localeSettings.get() })
@@ -1793,6 +1853,13 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   const setNotifications: IpcHandlers['settings.setNotifications'] = notificationSettings
     ? async (settings) => notificationSettings.set(settings)
     : notYet('settings.setNotifications');
+  const backgroundMode = ctx.background;
+  const getBackground: IpcHandlers['settings.getBackground'] = backgroundMode
+    ? async () => backgroundMode.get()
+    : notYet('settings.getBackground');
+  const setBackground: IpcHandlers['settings.setBackground'] = backgroundMode
+    ? async (settings) => backgroundMode.set(settings)
+    : notYet('settings.setBackground');
   // P5-B3: only main's own checker answers; nothing from the renderer names a version or an address.
   const updatesOf = ctx.updates;
   const updates: Pick<IpcHandlers, 'updates.status' | 'updates.setCheck' | 'updates.checkNow' | 'updates.openPage'> = updatesOf
@@ -1963,7 +2030,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   });
 
   const secret = secretHandlers(ctx.secrets, ctx.audit, notYet);
-  const usage = usageHandlers(ctx.usage, notYet);
+  const usage = { ...usageHandlers(ctx.usage, notYet), ...plansHandler(ctx.plans, notYet) };
   const memory = memoryHandlers(ctx.memory, notYet, ctx.pickMemoryExport, ctx.audit);
   // P12-G1: offers are read and closed only; taking one puts a draft in the renderer, nothing runs here.
   const offers: Pick<IpcHandlers, 'offers.list' | 'offers.close'> = {
@@ -2052,6 +2119,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       'job.siteWarnings': jobSiteWarnings,
       'app.ping': ping,
       'engine.detect': detect,
+      'engine.installed': installed,
       'settings.getLocale': getLocale,
       'settings.setLocale': setLocale,
       'settings.getYesRules': getYesRules,
@@ -2073,6 +2141,8 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       'voice.transcribe': voiceTranscribe,
       'settings.getNotifications': getNotifications,
       'settings.setNotifications': setNotifications,
+      'settings.getBackground': getBackground,
+      'settings.setBackground': setBackground,
       ...updates,
       ...learn,
       ...worktrees,
@@ -2228,6 +2298,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     'job.siteWarnings': jobSiteWarnings,
     'app.ping': ping,
     'engine.detect': detect,
+    'engine.installed': installed,
     'settings.getLocale': getLocale,
     'settings.setLocale': setLocale,
     'settings.getYesRules': getYesRules,
@@ -2249,6 +2320,8 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     'voice.transcribe': voiceTranscribe,
     'settings.getNotifications': getNotifications,
     'settings.setNotifications': setNotifications,
+    'settings.getBackground': getBackground,
+    'settings.setBackground': setBackground,
     ...updates,
     ...learn,
     ...queue,

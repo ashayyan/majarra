@@ -20,13 +20,15 @@ export const BOT_AVATARS = Object.freeze(['sky', 'oasis', 'rose', 'gold', 'ember
 /**
  * Engines a stored bot may name (D26). New bots can pick AVAILABLE_BOT_ENGINES only: an engine
  * joins that list once the app can run it and its terms row is checked (D24). `copilot` is the
- * GitHub Copilot CLI over ACP (agent `github-copilot-cli`); `codex` is the person's Codex CLI
- * driven as `codex app-server` (P3-B1).
+ * GitHub Copilot CLI over ACP (agent `github-copilot-cli`); `opencode` is the person's OpenCode
+ * CLI over ACP (`opencode acp`, P3-B6), offered only once it is found installed; `codex` is the
+ * person's Codex CLI driven as `codex app-server` (P3-B1).
  */
 export const BOT_ENGINES = Object.freeze([
   'claude',
   'codex',
   'copilot',
+  'opencode',
   'anthropic',
   'openai',
   'gemini',
@@ -147,6 +149,11 @@ const fields = {
   fallbacks: botFallbacksSchema,
   /** P3-B7: the model an API engine answers short messages with, and every message near the bot's budget; null: none. */
   lightModel: modelField,
+  /**
+   * P3-B12: when the bot's own plan is known to be out of room (the tool said so, or it hit its
+   * limit lately), its first backup with room takes the turn at once. Off by default.
+   */
+  skipFullPlan: z.boolean(),
   approvalLevel: z.enum(APPROVAL_LEVELS),
   budgetDaily: z.number().finite().min(0).max(BOT_BUDGET_MAX_USD).nullable(),
   tone: z.enum(BOT_TONES).nullable(),
@@ -162,6 +169,7 @@ export const botCreateSchema = z.strictObject({
   model: fields.model.optional(),
   fallbacks: fields.fallbacks.optional(),
   lightModel: fields.lightModel.optional(),
+  skipFullPlan: fields.skipFullPlan.optional(),
   approvalLevel: fields.approvalLevel.optional(),
   budgetDaily: fields.budgetDaily.optional(),
   tone: fields.tone.optional(),
@@ -176,6 +184,7 @@ const patchFields = {
   model: fields.model.optional(),
   fallbacks: fields.fallbacks.optional(),
   lightModel: fields.lightModel.optional(),
+  skipFullPlan: fields.skipFullPlan.optional(),
   approvalLevel: fields.approvalLevel.optional(),
   budgetDaily: fields.budgetDaily.optional(),
   tone: fields.tone.optional(),
@@ -231,6 +240,7 @@ export const botSchema = z.strictObject({
   model: fields.model,
   fallbacks: fields.fallbacks,
   lightModel: fields.lightModel,
+  skipFullPlan: fields.skipFullPlan,
   approvalLevel: fields.approvalLevel,
   budgetDaily: fields.budgetDaily,
   tone: fields.tone,

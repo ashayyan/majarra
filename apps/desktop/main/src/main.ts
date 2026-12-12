@@ -6,6 +6,8 @@ import {
   dialog,
   globalShortcut,
   ipcMain,
+  Menu,
+  nativeImage,
   Notification,
   powerMonitor,
   powerSaveBlocker,
@@ -13,6 +15,7 @@ import {
   screen,
   session,
   shell,
+  Tray,
   WebContentsView,
   type IpcMainInvokeEvent,
 } from 'electron';
@@ -47,6 +50,7 @@ import {
   trustsHints,
   UsageLedger,
   createAcpBotEngine,
+  installedAcpEngines,
   createRedactor,
   detectInstalledClaude,
   EngineRouter,
@@ -65,6 +69,7 @@ import {
   phoneBlockKey,
   pollPhoneAnswers,
   SqliteCodexState,
+  PlanHeadroom,
   createCodexBotEngine,
   resolveClaudeCommand,
   startMcpBridge,
@@ -146,6 +151,12 @@ import {
   createUsageUpdatedSender,
 } from './run-events.js';
 import { createRoutineWakeLock } from './wake-lock.js';
+import { createBackgroundMode, loginItemKind, startsInBackground, type BackgroundMode } from './background-mode.js';
+import { openBackgroundSettings } from './background-settings.js';
+import { createDueWakeKeeper } from './due-wake.js';
+import { openRoutinePause } from './routine-pause.js';
+import { suhailPng } from './tray-icon.js';
+import { trayStrings } from './tray-strings.js';
 import { createPdfPrinter, PRINT_PARTITION, type PrintSession, type PrintWindow } from './pdf-printer.js';
 import { createOtlpUsageHandler, createUsageNotifier } from './usage.js';
 import { NotFoundError, createIpcDispatcher, registerIpcHandlers } from './ipc-router.js';
@@ -290,15 +301,28 @@ function registerDeepLinkScheme(log: Logger): void {
   }
 }
 
-async function createMainWindow(root: string, log: Logger, locale: LocaleSettings): Promise<void> {
+async function createMainWindow(
+  root: string,
+  log: Logger,
+  locale: LocaleSettings,
+  options: { show: boolean; background: BackgroundMode },
+): Promise<void> {
   const win = new BrowserWindow(buildWindowOptions(path.join(app.getAppPath(), 'dist', 'preload.cjs')));
   mainWindow = win;
+  // P5-B6: with keep working on, closing hides the window (the tray icon brings it back) until
+  // Majarra is really quitting. Windows signing out or shutting down counts as quitting.
+  options.background.attachWindow(win);
+  win.on('query-session-end', () => options.background.markQuitting());
+  win.on('session-end', () => options.background.markQuitting());
   // The hidden ask bar is a window too, so closing this one would not end the app by itself.
   win.on('closed', () => {
     mainWindow = null;
     app.quit();
   });
-  win.once('ready-to-show', () => win.show());
+  // P5-B6: a start at sign-in with keep working on stays in the tray until the person opens it.
+  win.once('ready-to-show', () => {
+    if (options.show) win.show();
+  });
   // A new page has no listener until it asks for waiting links again (P12-I5).
   win.webContents.on('did-start-loading', () => deepLinks.reset());
 
@@ -345,6 +369,8 @@ if (!app.requestSingleInstanceLock()) {
     const win = getMainWindow();
     if (win) {
       if (win.isMinimized()) win.restore();
+      // P5-B6: it may be hidden in the tray.
+      win.show();
       win.focus();
     }
     // Clicking a link while Majarra runs starts a second copy with the link; it lands here.
@@ -588,6 +614,8 @@ if (!app.requestSingleInstanceLock()) {
     // Usage ledger (P1-B5): every rollup ends with today's totals pushed on usage.updated. Days a
     // quit or crash cut off are rolled up again now. No daily cap setting yet: capUsd is null.
     const ledger = new UsageLedger({ db: store.db });
+    // P3-B12: each subscription plan's last known room (what its tool reported, and limits hit).
+    const plans = new PlanHeadroom(store.db);
     try {
       ledger.refreshOnStart();
     } catch {
@@ -692,9 +720,9 @@ if (!app.requestSingleInstanceLock()) {
     const orchestrator = new Orchestrator({
       db: store.db,
       threads: store.threads,
-      // D26: each turn runs on its bot's engine. Claude is the default; Codex and Copilot (ACP) are
-      // built on the first turn that needs them, from the CLI the person installed and signed in
-      // to themselves (never downloaded or signed in here, AC5).
+      // D26: each turn runs on its bot's engine. Claude is the default; Codex, Copilot and OpenCode
+      // (ACP) are built on the first turn that needs them, from the CLI the person installed and
+      // signed in to themselves (never downloaded or signed in here, AC5).
       // P7-B4: a chat with its own worktree has it snapshotted before each turn, for the turn's diff.
       engine: withWorktreeTurns(__MAJARRA_E2E__
         ? createE2eEngine(process.env, log)
@@ -709,6 +737,14 @@ if (!app.requestSingleInstanceLock()) {
                 // P7-B4: a chat with its own worktree runs there; every other chat in the workspace.
                 cwd: (threadId) => worktrees.cwdFor(threadId) ?? workDir,
                 ...(otlp !== null && { telemetry: otlp }),
+                // P3-B12: the plan window Claude Code reports with each turn; never a message or account.
+                onPlanReading: (reading) => {
+                  try {
+                    plans.record('claude', reading);
+                  } catch {
+                    // Plan state is for routing and the usage screen only.
+                  }
+                },
               }),
               // P3-B1: one warm `codex app-server`; thread ids kept in the database so a thread
               // resumes after a restart. Majarra's MCP tools are not passed to it yet (Phase 6).
@@ -725,6 +761,15 @@ if (!app.requestSingleInstanceLock()) {
                   resolveDeps: systemResolveDeps(),
                   cwd: workDir,
                   log: (entry) => log({ ...entry, event: `acp-${entry.event}`, engine: 'copilot' }),
+                }),
+              // P3-B6: the person's own OpenCode over its documented ACP mode (`opencode acp`), as a
+              // bot's engine or a backup. Started only from the installed CLI on PATH (never
+              // installed or downloaded here); its sign-in and auth files stay OpenCode's own.
+              opencode: () =>
+                createAcpBotEngine('opencode', {
+                  resolveDeps: systemResolveDeps(),
+                  cwd: workDir,
+                  log: (entry) => log({ ...entry, event: `acp-${entry.event}`, engine: 'opencode' }),
                 }),
               // P3-F1: the model APIs, each with only Majarra's own bridge tools (no shell, no files).
               ...Object.fromEntries(API_ENGINES.map((id) => [id, () => apiEngineFor(id)])),
@@ -751,6 +796,8 @@ if (!app.requestSingleInstanceLock()) {
       onQueueSent: () => log({ event: 'queue-sent' }),
       // P3-B7 / P9-B8: a turn went to its bot's light model; engine id and reason only, never the words.
       onLightRoute: ({ engine, reason }) => log({ event: 'light-route', engine, reason }),
+      // P3-B12: a bot may hand a turn to a backup with room when its own plan is out of room.
+      plans,
       // P2-B1: a bot's thread runs with its role prompt and model; bot.update/delete forget it.
       threadConfigFor: (threadId) => store.bots.threadConfig(threadId),
       // A chat's own mode and model, picked when it started.
@@ -868,6 +915,64 @@ if (!app.requestSingleInstanceLock()) {
     };
     // P12-G3: look for phone answers every 30 seconds, only while a button waits.
     loopInterval(() => void phone.checkAnswers(), 30_000).unref();
+    // P5-B6: keep working when the window is closed, a tray icon, and start with the computer.
+    // Off by default; then closing the window quits as before. Any computer the person owns and
+    // leaves on can be their always-on computer, with their own subscriptions on it.
+    const loginKind = loginItemKind(process.platform);
+    const backgroundSettings = openBackgroundSettings(app.getPath('userData'), loginKind);
+    // Keep the PC from suspending only from a few minutes before a routine is due (the scheduler's
+    // own lock holds while it runs); never the screen, never with nothing due.
+    const dueWake = createDueWakeKeeper({
+      blocker: powerSaveBlocker,
+      enabled: () => backgroundSettings.get().keepWorking,
+      nextDueAt: () => routines.nextDueAt(),
+      log,
+    });
+    const routinePause = openRoutinePause({
+      dataDir: app.getPath('userData'),
+      routines,
+      rearm: () => scheduler.tick(),
+      audit,
+      log,
+    });
+    const backgroundMode = createBackgroundMode({
+      settings: backgroundSettings,
+      // E2E builds never touch the OS's startup list.
+      setLoginItem: (settings) => {
+        if (!__MAJARRA_E2E__) app.setLoginItemSettings(settings);
+      },
+      where: { kind: loginKind, execPath: process.execPath, defaultApp: Boolean(process.defaultApp), entry: process.argv[1] },
+      makeTray: () => {
+        const icon = nativeImage.createFromBuffer(suhailPng(1), { scaleFactor: 1 });
+        icon.addRepresentation({ scaleFactor: 2, buffer: suhailPng(2) });
+        return new Tray(icon);
+      },
+      buildMenu: (items) => Menu.buildFromTemplate(items),
+      words: () => trayStrings(uiLocale(locale)),
+      activity: () => ({ chats: orchestrator.busyThreadCount, routines: scheduler.activeCount }),
+      routines: routinePause,
+      showWindow: focusWindow,
+      quit: () => app.quit(),
+      onFirstHide: () => {
+        const words = trayStrings(uiLocale(locale));
+        if (!inQuietHours(notifications.get().quiet, new Date())) showNote({ title: words.hiddenTitle, body: words.hiddenBody }, focusWindow);
+      },
+      onChange: () => dueWake.check(),
+      log: (entry) => log({ ...entry }),
+    });
+    backgroundMode.start();
+    dueWake.check();
+    // The tray's "running now" and the wake keeper look again every 10 seconds.
+    loopInterval(() => {
+      dueWake.check();
+      backgroundMode.refresh();
+    }, 10_000).unref();
+    app.on('before-quit', () => backgroundMode.markQuitting());
+    powerMonitor.on('shutdown', () => backgroundMode.markQuitting());
+    // macOS: a click on the Dock icon brings a hidden window back.
+    app.on('activate', () => {
+      if (getMainWindow()) focusWindow();
+    });
     // P5-B2: under the jobs switch, so the notification settings and quiet hours apply.
     fairUseNotice = createFairUseNotice({
       forecast: (routineId) => routineForecaster.forecast(routineId),
@@ -1133,6 +1238,8 @@ if (!app.requestSingleInstanceLock()) {
     // deferring quit from will-quit made shutdown hang in the CI e2e run.
     app.on('will-quit', () => {
       for (const timer of loopTimers) clearInterval(timer);
+      backgroundMode.dispose();
+      dueWake.release();
       unregisterKillSwitch();
       voice.close();
       askBar.dispose();
@@ -1161,6 +1268,8 @@ if (!app.requestSingleInstanceLock()) {
           threads: store.threads,
           orchestrator,
           detectEngine: () => detectInstalledClaude(),
+          // P3-B6: OpenCode is offered in the bot editor only once it is found on PATH (file checks only).
+          installedEngines: () => installedAcpEngines(systemResolveDeps()),
           locale,
           onboarding,
           yesRules,
@@ -1168,6 +1277,8 @@ if (!app.requestSingleInstanceLock()) {
           allowRules,
           botToBot,
           notifications,
+          // P5-B6: keep working when the window is closed; start with the computer.
+          background: backgroundMode,
           updates,
           learn,
           // P7-B4: the folder is picked in main's own dialog; nothing is ever pushed.
@@ -1219,6 +1330,7 @@ if (!app.requestSingleInstanceLock()) {
           secrets,
           // P1-B5: today's totals, per-run usage and the day series, from the ledger.
           usage: ledger,
+          plans,
           // P2-B3: memory facts for the memory panel; prompts get them through P2-B4's budgeter.
           memory,
           // P2-B1: bot CRUD, limit 8.
@@ -1315,7 +1427,14 @@ if (!app.requestSingleInstanceLock()) {
     );
     // Copy buttons: plain text through main, since the session denies clipboard permissions.
     registerClipboardHandler(ipcMain, (text) => clipboard.writeText(text), isTrustedSender);
-    await createMainWindow(root, log, locale);
+    // P5-B6: started at sign-in with both switches on, the window waits in the tray.
+    const startHidden = startsInBackground({
+      settings: backgroundSettings.get(),
+      kind: loginKind,
+      argv: process.argv,
+      openedAtLogin: () => app.getLoginItemSettings().wasOpenedAtLogin,
+    });
+    await createMainWindow(root, log, locale, { show: !startHidden, background: backgroundMode });
   });
 
   app.on('window-all-closed', () => app.quit());

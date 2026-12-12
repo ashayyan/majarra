@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { BOT_ENGINES } from './bot.js';
 import { runStopSchema } from './budget.js';
 
 /**
@@ -42,15 +43,20 @@ export const APPROVAL_RISKS = ['low', 'medium', 'high'] as const;
 
 /**
  * P3-B7: why a bot's backup took a turn over: the bot's own engine was not signed in, hit a
- * limit, could not be reached, crashed, or is not available here (UNKNOWN).
+ * limit, could not be reached, crashed, or is not available here (UNKNOWN). P3-B12: PLAN_FULL,
+ * the bot's own plan was known to be out of room, so the backup took the turn before it started.
  */
-export const FALLBACK_REASONS = ['AUTH_REQUIRED', 'RATE_LIMITED', 'NETWORK', 'ENGINE_CRASHED', 'UNKNOWN'] as const;
+export const FALLBACK_REASONS = ['AUTH_REQUIRED', 'RATE_LIMITED', 'NETWORK', 'ENGINE_CRASHED', 'UNKNOWN', 'PLAN_FULL'] as const;
 export type FallbackReason = (typeof FALLBACK_REASONS)[number];
 
 /** P3-B7: the backup engine that answered the turn, and why. */
 export const runFallbackSchema = z.strictObject({
   engine: z.string().min(1).max(MAX_NAME),
   reason: z.enum(FALLBACK_REASONS),
+  /** P3-B12: the engine whose plan was out of room (PLAN_FULL only). */
+  from: z.string().min(1).max(MAX_NAME).optional(),
+  /** P3-B12: when that plan has room again, as the tool last said (ms since 1970); absent: not said. */
+  until: z.number().int().nonnegative().optional(),
 });
 export type RunFallback = z.output<typeof runFallbackSchema>;
 
@@ -168,6 +174,15 @@ export const engineDetectSchema = z.strictObject({
   version: z.string().min(1).max(64).optional(),
 });
 export type EngineDetectResult = z.output<typeof engineDetectSchema>;
+
+/**
+ * engine.installed (P3-B6): which engine CLIs that are offered only once installed main found on
+ * PATH. Engine ids only: never a path, a version or anything read from the CLI's own files.
+ */
+export const engineInstalledResponseSchema = z.strictObject({
+  engines: z.array(z.enum(BOT_ENGINES)).max(BOT_ENGINES.length),
+});
+export type EngineInstalledResponse = z.output<typeof engineInstalledResponseSchema>;
 
 /** Input sent into a live run: an approval decision or a follow-up message. */
 export const engineInputSchema = z.discriminatedUnion('type', [

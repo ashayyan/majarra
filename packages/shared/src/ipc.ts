@@ -35,7 +35,7 @@ import { publicCheckRequestSchemas } from './public-check.js';
 import { skillsRequestSchemas } from './skills.js';
 import { deepLinkRequestSchemas } from './deep-link.js';
 import { secretRequestSchemas } from './secret.js';
-import { botToBotSettingSchema, localeSchema, notificationSettingsSchema, onboardingStateSchema } from './settings.js';
+import { backgroundSettingsSchema, botToBotSettingSchema, localeSchema, notificationSettingsSchema, onboardingStateSchema } from './settings.js';
 import { usageRequestSchemas } from './usage.js';
 import { voiceRequestSchemas } from './voice.js';
 import type { IpcResponses } from './thread.js';
@@ -58,6 +58,8 @@ export const ipcRequestSchemas = {
   'app.ping': z.strictObject({ nonce: z.string().max(MAX_NONCE).optional() }),
   // No arguments: main decides which CLI to probe, so the renderer can never name a program.
   'engine.detect': z.strictObject({}),
+  // P3-B6: which optional engine CLIs are on PATH; main decides where to look.
+  'engine.installed': z.strictObject({}),
   'thread.list': z.strictObject({}),
   // A thread may belong to a bot (P2-B1): its turns carry that bot's role prompt and model. Or to
   // a room (P2-B2): each message goes to the members it @mentions, else to the room's lead.
@@ -120,6 +122,9 @@ export const ipcRequestSchemas = {
   // P12-F3: which moments notify on this PC, and quiet hours.
   'settings.getNotifications': z.strictObject({}),
   'settings.setNotifications': notificationSettingsSchema,
+  // P5-B6: keep working when the window is closed; start with the computer, in the background.
+  'settings.getBackground': z.strictObject({}),
+  'settings.setBackground': backgroundSettingsSchema,
   // The renderer painted a run's first text (P1.5-B5). Main stamps the time on its own clock.
   'run.reportPaint': z.strictObject({ runId: z.string().min(1).max(MAX_ID) }),
   // Start the thread's engine process ahead of its next message (P1.5-B4). Only the thread id:

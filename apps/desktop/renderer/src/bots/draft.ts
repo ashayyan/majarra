@@ -29,9 +29,15 @@ const BOT_MODEL_MAX = 100;
  */
 export const MODEL_CHOICES = Object.freeze(['default', 'opus', 'sonnet', 'haiku', 'other'] as const);
 export type ModelChoice = (typeof MODEL_CHOICES)[number];
-/** The aliases are Claude's; on another engine only its default or a typed id make sense. */
+/** P3-B6: engines that always run on the model set in the tool itself; a backup on one has no model. */
+export const ENGINE_OWN_MODEL: readonly BotEngineChoice[] = ['opencode'];
+/**
+ * The aliases are Claude's; on another engine only its default or a typed id make sense. P3-B6:
+ * OpenCode runs on the model picked in OpenCode itself (Majarra does not pass it one yet).
+ */
 export function modelChoicesFor(engine: BotEngineChoice): readonly ModelChoice[] {
-  return engine === 'claude' ? MODEL_CHOICES : ['default', 'other'];
+  if (engine === 'claude') return MODEL_CHOICES;
+  return ENGINE_OWN_MODEL.includes(engine) ? ['default'] : ['default', 'other'];
 }
 const ALIASES: readonly string[] = ['opus', 'sonnet', 'haiku'];
 
@@ -70,6 +76,8 @@ export interface BotDraft {
   fallbacks: FallbackDraft[];
   /** P3-B7: the light model as typed; blank: none. Kept only on an API engine. */
   lightModel: string;
+  /** P3-B12: when its plan is out of room, use a backup at once. Kept only with a backup. */
+  skipFullPlan: boolean;
   approvalLevel: ApprovalLevel;
   /** No daily cap: budgetDaily null. */
   noCap: boolean;
@@ -107,6 +115,7 @@ export function draftFor(bot: BotSummary | null, avatar: BotAvatar = 'sky'): Bot
       modelOther: '',
       fallbacks: [],
       lightModel: '',
+      skipFullPlan: false,
       approvalLevel: 'ask_risky',
       noCap: true,
       budget: '',
@@ -115,7 +124,7 @@ export function draftFor(bot: BotSummary | null, avatar: BotAvatar = 'sky'): Bot
   }
   const engine: BotEngineChoice = bot.engine;
   const alias = engine === 'claude' && bot.model !== null && ALIASES.includes(bot.model);
-  const model: ModelChoice = bot.model === null ? 'default' : alias ? (bot.model as ModelChoice) : 'other';
+  const model: ModelChoice = bot.model === null || ENGINE_OWN_MODEL.includes(engine) ? 'default' : alias ? (bot.model as ModelChoice) : 'other';
   return {
     name: bot.name,
     avatar: bot.avatar,
@@ -126,6 +135,7 @@ export function draftFor(bot: BotSummary | null, avatar: BotAvatar = 'sky'): Bot
     modelOther: model === 'other' ? (bot.model ?? '') : '',
     fallbacks: bot.fallbacks.map((f) => ({ engine: f.engine, model: f.model ?? '' })),
     lightModel: bot.lightModel ?? '',
+    skipFullPlan: bot.skipFullPlan,
     approvalLevel: bot.approvalLevel,
     noCap: bot.budgetDaily === null,
     budget: bot.budgetDaily === null ? '' : String(bot.budgetDaily),
@@ -148,6 +158,7 @@ export function fromSuggestion(s: BotSuggestion): BotDraft {
     modelOther: '',
     fallbacks: [],
     lightModel: '',
+    skipFullPlan: false,
     approvalLevel: s.approvalLevel,
     noCap: s.budgetDaily === null,
     budget: s.budgetDaily === null ? '' : String(s.budgetDaily),
@@ -160,6 +171,12 @@ export function withEngine(d: BotDraft, engine: BotEngineChoice): BotDraft {
   // A light model is only for API engines: a subscription CLI is never rerouted.
   return { ...d, engine, model: modelChoicesFor(engine).includes(d.model) ? d.model : 'default', lightModel: isApiEngineChoice(engine) ? d.lightModel : '' };
 }
+
+/**
+ * P3-B12: whether the editor offers "use a backup at once when its plan is out of room": only a
+ * subscription tool has a plan to run out of, and only a bot with a backup can use it.
+ */
+export const offersPlanSpread = (d: Pick<BotDraft, 'engine' | 'fallbacks'>): boolean => !isApiEngineChoice(d.engine) && d.fallbacks.length > 0;
 
 /** Arabic-Indic and Persian digits and the Arabic decimal separator, as Latin. */
 export function latinDigits(text: string): string {
@@ -181,7 +198,9 @@ export const isModelId = (v: string): boolean => v.length <= BOT_MODEL_MAX && MO
 const modelOf = (d: BotDraft): string | null => (d.model === 'default' ? null : d.model === 'other' ? d.modelOther.trim() : d.model);
 const lightOf = (d: BotDraft): string | null => (isApiEngineChoice(d.engine) && d.lightModel.trim() !== '' ? d.lightModel.trim() : null);
 const fallbacksOf = (d: BotDraft): BotFallbackView[] =>
-  d.fallbacks.slice(0, BOT_FALLBACKS_MAX).map((f) => ({ engine: f.engine, model: f.model.trim() === '' ? null : f.model.trim() }));
+  d.fallbacks
+    .slice(0, BOT_FALLBACKS_MAX)
+    .map((f) => ({ engine: f.engine, model: f.model.trim() === '' || ENGINE_OWN_MODEL.includes(f.engine) ? null : f.model.trim() }));
 
 /** What is wrong with the draft, by field; empty when it can be saved. */
 export function draftProblems(d: BotDraft): Partial<Record<DraftField, DraftProblem>> {
@@ -216,6 +235,7 @@ function fieldsOf(d: BotDraft): Fields {
     model: modelOf(d),
     fallbacks: fallbacksOf(d),
     lightModel: lightOf(d),
+    skipFullPlan: offersPlanSpread(d) && d.skipFullPlan,
     approvalLevel: d.approvalLevel,
     budgetDaily: d.noCap ? null : parseBudget(d.budget),
     tone: d.tone === 'default' ? null : d.tone,
@@ -231,7 +251,7 @@ export function createPayload(d: BotDraft): Fields {
 export function patchFor(bot: BotSummary, d: BotDraft): (BotFields & { name?: string; avatar?: BotAvatar }) | null {
   const next = fieldsOf(d);
   const patch: Record<string, unknown> = {};
-  const keys = ['name', 'avatar', 'rolePrompt', 'description', 'engine', 'model', 'lightModel', 'approvalLevel', 'budgetDaily', 'tone'] as const;
+  const keys = ['name', 'avatar', 'rolePrompt', 'description', 'engine', 'model', 'lightModel', 'skipFullPlan', 'approvalLevel', 'budgetDaily', 'tone'] as const;
   for (const key of keys) if (next[key] !== bot[key]) patch[key] = next[key];
   if (JSON.stringify(next.fallbacks) !== JSON.stringify(bot.fallbacks)) patch.fallbacks = next.fallbacks;
   return Object.keys(patch).length > 0 ? (patch as BotFields & { name?: string; avatar?: BotAvatar }) : null;

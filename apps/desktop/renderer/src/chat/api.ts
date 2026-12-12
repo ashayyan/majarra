@@ -42,11 +42,16 @@ function readBudget(v: unknown): { capUsd: number; spentUsd: number; botId?: str
   return { capUsd: v.capUsd, spentUsd: v.spentUsd, ...(isId(v.botId) && { botId: v.botId }) };
 }
 
-const FALLBACK_REASONS: readonly string[] = ['AUTH_REQUIRED', 'RATE_LIMITED', 'NETWORK', 'ENGINE_CRASHED', 'UNKNOWN'];
+const FALLBACK_REASONS: readonly string[] = ['AUTH_REQUIRED', 'RATE_LIMITED', 'NETWORK', 'ENGINE_CRASHED', 'UNKNOWN', 'PLAN_FULL'];
+const isEngineId = (v: unknown): boolean => isText(v) && v !== '' && v.length <= 200;
 
-/** P3-B7: the backup that answered and why, exactly as main sends it. */
+/** P3-B7: the backup that answered and why, exactly as main sends it; P3-B12 adds the full plan and its reset. */
 function isRunFallback(v: unknown): boolean {
-  return isRecord(v) && Object.keys(v).length === 2 && isText(v.engine) && v.engine !== '' && v.engine.length <= 200 && isText(v.reason) && FALLBACK_REASONS.includes(v.reason);
+  if (!isRecord(v) || !isEngineId(v.engine) || !isText(v.reason) || !FALLBACK_REASONS.includes(v.reason)) return false;
+  const extra = Object.keys(v).filter((k) => k !== 'engine' && k !== 'reason');
+  if (!extra.every((k) => k === 'from' || k === 'until')) return false;
+  if (v.from !== undefined && !isEngineId(v.from)) return false;
+  return v.until === undefined || (typeof v.until === 'number' && Number.isInteger(v.until) && v.until >= 0);
 }
 
 function isPlanUnits(v: unknown): boolean {

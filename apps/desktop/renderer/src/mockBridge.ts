@@ -84,6 +84,7 @@ import {
   type BriefView,
   type BriefSettingsView,
   type NotificationSettingsView,
+  type BackgroundSettingsView,
   type UpdateStatusView,
   type LearnProposalView,
   QUEUE_MAX_PER_THREAD,
@@ -156,6 +157,7 @@ export const SAMPLE_BOTS: readonly BotSummary[] = Object.freeze([
     model: null,
     fallbacks: [],
     lightModel: null,
+    skipFullPlan: false,
     approvalLevel: 'ask_risky',
     budgetDaily: null,
     tone: null,
@@ -172,6 +174,7 @@ export const SAMPLE_BOTS: readonly BotSummary[] = Object.freeze([
     model: null,
     fallbacks: [],
     lightModel: null,
+    skipFullPlan: false,
     approvalLevel: 'ask_risky',
     budgetDaily: 2,
     tone: 'khaleeji',
@@ -188,6 +191,7 @@ export const SAMPLE_BOTS: readonly BotSummary[] = Object.freeze([
     model: null,
     fallbacks: [],
     lightModel: null,
+    skipFullPlan: false,
     approvalLevel: 'ask_always',
     budgetDaily: null,
     tone: null,
@@ -322,6 +326,7 @@ export const FULL_SKY_BOTS: readonly BotSummary[] = Object.freeze([
       model: null,
       fallbacks: [],
       lightModel: null,
+      skipFullPlan: false,
       approvalLevel: 'ask_risky',
       budgetDaily: null,
       tone: null,
@@ -525,6 +530,8 @@ export interface MockBridgeOptions {
   stepMs?: number;
   /** What engine.detect answers. Default: ready, version 2.1.0. */
   detect?: EngineDetectResult;
+  /** P3-B6: what engine.installed answers. Default: none (OpenCode not installed). */
+  installedEngines?: readonly string[];
   /** What settings.getLocale answers until a switch. Default: ar. */
   locale?: Locale;
   /**
@@ -536,6 +543,8 @@ export interface MockBridgeOptions {
   botToBot?: boolean;
   /** P12-F3: notification preferences. Default all on, no quiet hours. */
   notifications?: NotificationSettingsView;
+  /** P5-B6: keep working in the background. Default both off, on Windows. */
+  background?: BackgroundSettingsView;
   /** Hold a channel's answer this long, in ms, to look at loading states on the dev page. */
   delayMs?: Partial<Record<BridgeChannel, number>>;
   /** The clock routine.parseSchedule and routine.previewSchedule count next times from. Default Date.now. */
@@ -1036,6 +1045,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   };
   let botToBot = options.botToBot ?? true;
   let notifications: NotificationSettingsView = options.notifications ?? { jobs: true, followUps: true, offers: true, brief: true, quiet: null };
+  let background: BackgroundSettingsView = options.background ?? { keepWorking: false, startAtLogin: false, loginItem: 'windows' };
   const updateCurrent = options.updates?.current ?? '0.1.0';
   let updateStatus: UpdateStatusView = {
     check: options.updates?.check ?? false,
@@ -1299,7 +1309,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   const notFound = { ok: false, error: { code: 'NOT_FOUND', message: 'Not found' } };
   // Bots (P2-B1): the same rules as the shared schemas and BotStore, enough for the dev page.
   const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:\-[\]/]{0,99}$/;
-  const BOT_FIELDS = ['name', 'avatar', 'rolePrompt', 'description', 'engine', 'model', 'fallbacks', 'lightModel', 'approvalLevel', 'budgetDaily', 'tone'];
+  const BOT_FIELDS = ['name', 'avatar', 'rolePrompt', 'description', 'engine', 'model', 'fallbacks', 'lightModel', 'skipFullPlan', 'approvalLevel', 'budgetDaily', 'tone'];
   const inList = (list: readonly string[], v: unknown) => typeof v === 'string' && list.includes(v);
   const nameKey = (n: string) => n.trim().normalize('NFC').toLowerCase();
   /** The checked fields of a bot.create / bot.update payload, or null when one is off. */
@@ -1338,6 +1348,10 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     if ('lightModel' in p) {
       if (p.lightModel !== null && !(typeof p.lightModel === 'string' && MODEL_ID.test(p.lightModel))) return null;
       out.lightModel = p.lightModel as string | null;
+    }
+    if ('skipFullPlan' in p) {
+      if (typeof p.skipFullPlan !== 'boolean') return null;
+      out.skipFullPlan = p.skipFullPlan;
     }
     if ('approvalLevel' in p) {
       if (!inList(APPROVAL_LEVELS, p.approvalLevel)) return null;
@@ -1626,6 +1640,8 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
       }
       case 'engine.detect':
         return { ok: true, data: { ...(options.detect ?? { state: 'ready', version: '2.1.0' }) } };
+      case 'engine.installed':
+        return { ok: true, data: { engines: [...(options.installedEngines ?? [])] } };
       case 'thread.list':
         return { ok: true, data: threads.map((t) => ({ ...t })) };
       case 'thread.create': {
@@ -1956,6 +1972,27 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         notifications = p as unknown as NotificationSettingsView;
         return { ok: true, data: { ...notifications } };
       }
+      case 'settings.getBackground':
+        return { ok: true, data: { ...background } };
+      case 'settings.setBackground': {
+        const p = payload as Record<string, unknown> | null;
+        if (
+          !p ||
+          typeof p !== 'object' ||
+          Object.keys(p).sort().join(',') !== 'keepWorking,startAtLogin' ||
+          typeof p.keepWorking !== 'boolean' ||
+          typeof p.startAtLogin !== 'boolean'
+        ) {
+          return { ok: false, error: { code: 'INVALID_PAYLOAD', message: 'Invalid payload for settings.setBackground' } };
+        }
+        // As main: starting with the computer needs keep working, and a platform that can.
+        background = {
+          keepWorking: p.keepWorking,
+          startAtLogin: p.keepWorking && p.startAtLogin && background.loginItem !== 'none',
+          loginItem: background.loginItem,
+        };
+        return { ok: true, data: { ...background } };
+      }
       case 'settings.getBotToBot':
         return { ok: true, data: { on: botToBot } };
       case 'settings.setBotToBot': {
@@ -2070,6 +2107,11 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
           return badUsage(channel);
         }
         return { ok: true, data: { bots: options.usage?.bots?.(days as number) ?? [] } };
+      }
+      // P3-B12: what each subscription tool last said of its plan's room.
+      case 'usage.plans': {
+        if (!hasKeys(payload, [])) return badUsage(channel);
+        return { ok: true, data: { plans: options.usage?.plans?.() ?? [] } };
       }
       // P3-F1: runs and cost per engine and model, for the model picker.
       case 'usage.engines': {
@@ -2481,6 +2523,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
           model: fields.model ?? null,
           fallbacks: fields.fallbacks ?? [],
           lightModel: fields.lightModel ?? null,
+          skipFullPlan: fields.skipFullPlan ?? false,
           approvalLevel: fields.approvalLevel ?? 'ask_risky',
           budgetDaily: fields.budgetDaily ?? null,
           tone: fields.tone ?? null,
@@ -2605,6 +2648,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
             model: b.model,
             fallbacks: [],
             lightModel: null,
+            skipFullPlan: false,
             approvalLevel: 'ask_always',
             budgetDaily: null,
             tone: b.tone,

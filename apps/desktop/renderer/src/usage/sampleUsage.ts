@@ -5,6 +5,7 @@
  */
 import type { UsageBotView, UsageDayView, UsageEngineView, UsageRun, UsageSeriesDayView, UsageWeekView } from './api';
 import { localDay } from './format';
+import type { UsagePlanView } from './plans';
 
 export interface SampleUsage {
   /** Runs per thread id, oldest first (usage.runs). */
@@ -17,6 +18,8 @@ export interface SampleUsage {
   week?: () => UsageWeekView;
   /** P3-F1: usage.engines over the same runs. */
   engines?: (count: number) => UsageEngineView[];
+  /** P3-B12: usage.plans, each subscription plan as its tool last reported it. */
+  plans?: () => UsagePlanView[];
   /** P5-F1: usage.series over the same days, with a few failed runs. */
   series?: (count: number) => UsageSeriesDayView[];
 }
@@ -194,6 +197,13 @@ export function sampleUsage(threadIds: readonly string[], now: Date = new Date()
       .sort((a, b) => (a.engine === b.engine ? (a.model < b.model ? -1 : 1) : a.engine < b.engine ? -1 : 1));
   };
 
+  // P3-B12: one plan with room and one that hit its limit, as their tools last reported.
+  const at = now.getTime();
+  const plans = (): UsagePlanView[] => [
+    { engine: 'claude', usedPercent: 41, windowMins: 300, resetsAt: at + 120 * 60_000, reportedAt: at - 20 * 60_000, limitedAt: null, limitedUntil: null, full: false },
+    { engine: 'codex', usedPercent: 100, windowMins: 300, resetsAt: at + 70 * 60_000, reportedAt: at - 50 * 60_000, limitedAt: at - 50 * 60_000, limitedUntil: at + 70 * 60_000, full: true },
+  ];
+
   const series = (count: number): UsageSeriesDayView[] =>
     daily(count).map((d, i) => {
       const prompt = d.inputTokens + d.cacheReadTokens + d.cacheWriteTokens;
@@ -213,5 +223,5 @@ export function sampleUsage(threadIds: readonly string[], now: Date = new Date()
       };
     });
 
-  return { runs: byThread, daily, bots, week, engines, series };
+  return { runs: byThread, daily, bots, week, engines, plans, series };
 }
