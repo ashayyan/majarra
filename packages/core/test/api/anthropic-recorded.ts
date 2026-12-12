@@ -9,7 +9,8 @@ import { streamResponse, type Reply } from './recorded.js';
 type Block =
   | { readonly text: string }
   | { readonly tool: { id: string; name: string; json: readonly string[] } }
-  | { readonly thinking: string };
+  | { readonly thinking: string }
+  | { readonly redacted: string };
 
 export interface AnthropicTokens {
   readonly input: number;
@@ -18,7 +19,12 @@ export interface AnthropicTokens {
   readonly cacheWrite?: number;
 }
 
-export function anthropicSse(blocks: readonly Block[], tokens: AnthropicTokens = { input: 20, output: 8 }, model = 'claude-haiku-4-5-20251001'): string[] {
+export function anthropicSse(
+  blocks: readonly Block[],
+  tokens: AnthropicTokens = { input: 20, output: 8 },
+  model = 'claude-haiku-4-5-20251001',
+  stopReason?: string,
+): string[] {
   const ev = (type: string, body: Record<string, unknown>): string => `event: ${type}\ndata: ${JSON.stringify({ type, ...body })}\n\n`;
   const out = [
     ev('message_start', {
@@ -34,6 +40,8 @@ export function anthropicSse(blocks: readonly Block[], tokens: AnthropicTokens =
     if ('text' in b) {
       out.push(ev('content_block_start', { index, content_block: { type: 'text', text: '' } }));
       for (const piece of b.text.split(/(?<= )/)) out.push(ev('content_block_delta', { index, delta: { type: 'text_delta', text: piece } }));
+    } else if ('redacted' in b) {
+      out.push(ev('content_block_start', { index, content_block: { type: 'redacted_thinking', data: b.redacted } }));
     } else if ('thinking' in b) {
       out.push(ev('content_block_start', { index, content_block: { type: 'thinking', thinking: '' } }));
       out.push(ev('content_block_delta', { index, delta: { type: 'thinking_delta', thinking: b.thinking } }));
@@ -45,7 +53,7 @@ export function anthropicSse(blocks: readonly Block[], tokens: AnthropicTokens =
     }
     out.push(ev('content_block_stop', { index }));
   });
-  out.push(ev('message_delta', { delta: { stop_reason: stop, stop_sequence: null }, usage: { output_tokens: tokens.output } }));
+  out.push(ev('message_delta', { delta: { stop_reason: stopReason ?? stop, stop_sequence: null }, usage: { output_tokens: tokens.output } }));
   out.push(ev('message_stop', {}));
   return out;
 }

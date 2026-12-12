@@ -13,7 +13,7 @@ interface Chunk {
   readonly content?: string;
   readonly reasoning?: string;
   readonly toolCalls?: readonly { index: number; id?: string; name?: string; args?: string }[];
-  readonly finish?: 'stop' | 'tool_calls';
+  readonly finish?: 'stop' | 'tool_calls' | 'length';
 }
 
 const MODEL: Record<Flavor, string> = { openai: 'gpt-4.1-mini-2025-04-14', deepseek: 'deepseek-chat', ollama: 'qwen3:8b' };
@@ -32,7 +32,7 @@ export function sse(flavor: Flavor, chunks: readonly Chunk[], tokens: readonly [
   const line = (choice: Record<string, unknown> | null, extra: Record<string, unknown> = {}): string =>
     `data: ${JSON.stringify({ ...base, choices: choice ? [choice] : [], ...extra })}\n\n`;
   const out = [line({ index: 0, delta: { role: 'assistant', content: '' }, finish_reason: null })];
-  let finish: 'stop' | 'tool_calls' = 'stop';
+  let finish: 'stop' | 'tool_calls' | 'length' = 'stop';
   for (const c of chunks) {
     if (c.finish) {
       finish = c.finish;

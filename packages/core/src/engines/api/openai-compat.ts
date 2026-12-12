@@ -61,7 +61,12 @@ function messages(system: string | undefined, turns: readonly Turn[]): unknown[]
         role: 'assistant',
         content: turn.text === '' && turn.calls.length > 0 ? null : turn.text,
         ...(turn.calls.length > 0 && {
-          tool_calls: turn.calls.map((c) => ({ id: c.id, type: 'function', function: { name: c.name, arguments: c.args } })),
+          tool_calls: turn.calls.map((c) => ({
+            id: c.id,
+            type: 'function',
+            function: { name: c.name, arguments: c.args },
+            ...(c.extra !== undefined && { extra_content: c.extra }),
+          })),
         }),
       });
     } else {
@@ -91,11 +96,12 @@ export const OPENAI_CHAT_DIALECT: ApiDialect = {
   errorDetail: openAiErrorDetail,
   async *read(events, provider): AsyncGenerator<{ readonly text: string } | RoundEnd> {
     let text = '';
-    const drafts = new Map<number, { id: string; name: string; args: string }>();
+    const drafts = new Map<number, { id: string; name: string; args: string; extra?: Record<string, unknown> }>();
     let usage: ApiUsage | null = null;
     let model: string | null = null;
     // A reply is whole only with a finish reason or [DONE]; a body that just stops is cut off.
     let finished = false;
+    let cutOff = false;
     for await (const data of events) {
       if (data.trim() === '[DONE]') {
         finished = true;
@@ -117,7 +123,10 @@ export const OPENAI_CHAT_DIALECT: ApiDialect = {
       if (read) usage = read;
       const choices = Array.isArray(chunk['choices']) ? chunk['choices'] : [];
       const choice: unknown = choices[0];
-      if (isObject(choice) && typeof choice['finish_reason'] === 'string' && choice['finish_reason'] !== '') finished = true;
+      if (isObject(choice) && typeof choice['finish_reason'] === 'string' && choice['finish_reason'] !== '') {
+        finished = true;
+        if (choice['finish_reason'] === 'length') cutOff = true;
+      }
       if (!isObject(choice) || !isObject(choice['delta'])) continue;
       const delta = choice['delta'];
       const content = delta['content'];
@@ -134,8 +143,10 @@ export const OPENAI_CHAT_DIALECT: ApiDialect = {
         const fn = isObject(raw['function']) ? raw['function'] : {};
         if (typeof fn['name'] === 'string') draft.name += fn['name'];
         if (typeof fn['arguments'] === 'string') draft.args += fn['arguments'];
+        // Gemini's thought signature rides on the call and must go back with it.
+        if (isObject(raw['extra_content'])) draft.extra = { ...draft.extra, ...raw['extra_content'] };
         drafts.set(index, draft);
-        if (draft.args.length > API_TOOL_ARGS_MAX) {
+        if (draft.args.length > API_TOOL_ARGS_MAX || (draft.extra !== undefined && JSON.stringify(draft.extra).length > API_TOOL_ARGS_MAX)) {
           throw new ProviderError('INVALID_OUTPUT', `${provider.id} sent tool arguments that are too long`, false);
         }
       }
@@ -143,8 +154,8 @@ export const OPENAI_CHAT_DIALECT: ApiDialect = {
     if (!finished) throw new ProviderError('INVALID_OUTPUT', `${provider.id} ended the stream before the reply was whole`, true);
     const calls: WireCall[] = [...drafts.entries()]
       .sort(([a], [b]) => a - b)
-      .map(([index, d]) => ({ name: d.name, args: d.args, id: (d.id || `call_${index}`).slice(0, 120) }));
-    yield { kind: 'done', text, calls, usage, model };
+      .map(([index, d]) => ({ name: d.name, args: d.args, id: (d.id || `call_${index}`).slice(0, 120), ...(d.extra !== undefined && { extra: d.extra }) }));
+    yield { kind: 'done', text, calls, usage, model, ...(cutOff && { cutOff }) };
   },
 };
 

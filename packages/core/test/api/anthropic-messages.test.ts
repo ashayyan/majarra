@@ -120,6 +120,68 @@ describe('AnthropicApiEngine', () => {
   });
 });
 
+describe('AnthropicApiEngine review fixes', () => {
+  const approve = (e: AnthropicApiEngine) => async (event: EngineEvent): Promise<void> => {
+    if (event.type === 'approval_request') await e.send(event.runId, { type: 'approval_decision', approvalId: event.approvalId, decision: 'approve' });
+  };
+
+  it('sends signed thinking back unchanged, in its place, with the tool result', async () => {
+    const log: AnthropicLog[] = [];
+    const calls: { name: string; args: unknown }[] = [];
+    const e = engine({
+      log,
+      calls,
+      reply: (body) => {
+        const done = body.messages.some((m) => m.content.some((b) => b['type'] === 'tool_result'));
+        return done
+          ? { lines: anthropicSse([{ text: 'Saved.' }]) }
+          : {
+              lines: anthropicSse([
+                { thinking: 'Plan the save.' },
+                { redacted: 'opaque-data' },
+                { tool: { id: 'toolu_save', name: 'documents__write', json: ['{"name":"note.md",', '"text":"hi"}'] } },
+              ]),
+            };
+      },
+    });
+    const events = await collect(e, 'approval', { onEvent: approve(e) });
+    expect(events.at(-1)).toMatchObject({ type: 'result', status: 'completed' });
+    expect(calls).toHaveLength(1);
+    expect(log[1]?.body.messages[1]).toEqual({
+      role: 'assistant',
+      content: [
+        { type: 'thinking', thinking: 'Plan the save.', signature: 'sig' },
+        { type: 'redacted_thinking', data: 'opaque-data' },
+        { type: 'tool_use', id: 'toolu_save', name: 'documents__write', input: { name: 'note.md', text: 'hi' } },
+      ],
+    });
+    expect(JSON.stringify(events)).not.toContain('Plan the save');
+    expect(JSON.stringify(events)).not.toContain('opaque-data');
+  });
+
+  it.each(['max_tokens', 'model_context_window_exceeded'])('a reply stopped by %s is not a finished reply and is not kept', async (stop) => {
+    const log: AnthropicLog[] = [];
+    const calls: { name: string; args: unknown }[] = [];
+    let first = true;
+    const e = engine({
+      log,
+      calls,
+      reply: () => {
+        if (!first) return { lines: anthropicSse([{ text: 'Fresh.' }]) };
+        first = false;
+        return { lines: anthropicSse([{ text: 'The first half of a long ' }, { tool: { id: 'toolu_cut', name: 'documents__write', json: ['{"name":"a.md","text":"x"}'] } }], { input: 10, output: 8192 }, undefined, stop) };
+      },
+    });
+    const events = await collect(e, 'long', { threadId: 'cut' });
+    expect(events.find((ev) => ev.type === 'usage')).toMatchObject({ outputTokens: 8192 });
+    expect(events.at(-1)).toMatchObject({ type: 'error', code: 'UNKNOWN', retryable: false, message: 'anthropic cut the reply off at its length limit' });
+    expect(events.some((ev) => ev.type === 'tool_call' || ev.type === 'approval_request')).toBe(false);
+    expect(calls).toEqual([]);
+    await collect(e, 'next', { threadId: 'cut' });
+    expect(log[1]?.body.messages).toHaveLength(1);
+  });
+});
+
 describe('provider presets', () => {
   it('every preset address passes the address rules for its place', () => {
     for (const p of PROVIDER_PRESETS) expect(providerUrlProblem(p.baseUrl, p.place), p.id).toBeNull();

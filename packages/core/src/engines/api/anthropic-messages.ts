@@ -27,6 +27,8 @@ export const ANTHROPIC_VERSION = '2023-06-01';
 export const ANTHROPIC_MAX_TOKENS = 8_192;
 
 const CACHE = { type: 'ephemeral' } as const;
+/** Reasoning kept to send back in one reply; past this the turn stops rather than grow without end. */
+const THINKING_REPLAY_MAX = 200_000;
 
 type Block = Record<string, unknown>;
 
@@ -45,6 +47,11 @@ function messages(turns: readonly Turn[]): { role: 'user' | 'assistant'; content
     if (turn.role === 'user') {
       out.push({ role: 'user', content: [{ type: 'text', text: turn.text.length > 0 ? turn.text : '…' }] });
     } else if (turn.role === 'assistant') {
+      // Signed thinking must go back exactly as it came, in its place, to go on with the same turn.
+      if (turn.replay !== undefined && turn.replay.length > 0) {
+        out.push({ role: 'assistant', content: turn.replay.filter(isObject).map((block) => ({ ...block })) });
+        continue;
+      }
       const content: Block[] = turn.text.length > 0 ? [{ type: 'text', text: turn.text }] : [];
       for (const c of turn.calls) content.push({ type: 'tool_use', id: c.id, name: c.name, input: args(c.args) });
       // The API takes no empty assistant message.
@@ -98,7 +105,11 @@ export const ANTHROPIC_MESSAGES_DIALECT: ApiDialect = {
   errorDetail: openAiErrorDetail,
   async *read(events, provider): AsyncGenerator<{ readonly text: string } | RoundEnd> {
     let text = '';
-    const blocks = new Map<number, { kind: 'text' | 'tool' | 'other'; id: string; name: string; args: string }>();
+    const blocks = new Map<
+      number,
+      { kind: 'text' | 'tool' | 'thinking' | 'redacted' | 'other'; id: string; name: string; args: string; text: string; signature: string; data: string }
+    >();
+    let stopReason: string | null = null;
     const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
     let sawUsage = false;
     let model: string | null = null;
@@ -121,18 +132,19 @@ export const ANTHROPIC_MESSAGES_DIALECT: ApiDialect = {
         case 'content_block_start': {
           const index = count(event['index']);
           const block = isObject(event['content_block']) ? event['content_block'] : {};
+          const str = (key: string): string => (typeof block[key] === 'string' ? block[key] : '');
           if (block['type'] === 'tool_use') {
-            blocks.set(index, {
-              kind: 'tool',
-              id: typeof block['id'] === 'string' ? block['id'] : '',
-              name: typeof block['name'] === 'string' ? block['name'] : '',
-              args: '',
-            });
+            blocks.set(index, { kind: 'tool', id: str('id'), name: str('name'), args: '', text: '', signature: '', data: '' });
+          } else if (block['type'] === 'thinking') {
+            blocks.set(index, { kind: 'thinking', id: '', name: '', args: '', text: str('thinking'), signature: str('signature'), data: '' });
+          } else if (block['type'] === 'redacted_thinking') {
+            blocks.set(index, { kind: 'redacted', id: '', name: '', args: '', text: '', signature: '', data: str('data') });
           } else {
-            blocks.set(index, { kind: block['type'] === 'text' ? 'text' : 'other', id: '', name: '', args: '' });
-            if (block['type'] === 'text' && typeof block['text'] === 'string' && block['text'].length > 0) {
-              text += block['text'];
-              yield { text: block['text'] };
+            const first = block['type'] === 'text' ? str('text') : '';
+            blocks.set(index, { kind: block['type'] === 'text' ? 'text' : 'other', id: '', name: '', args: '', text: first, signature: '', data: '' });
+            if (first.length > 0) {
+              text += first;
+              yield { text: first };
             }
           }
           break;
@@ -142,19 +154,27 @@ export const ANTHROPIC_MESSAGES_DIALECT: ApiDialect = {
           const delta = isObject(event['delta']) ? event['delta'] : {};
           if (delta['type'] === 'text_delta' && block?.kind === 'text' && typeof delta['text'] === 'string' && delta['text'].length > 0) {
             text += delta['text'];
+            block.text += delta['text'];
             yield { text: delta['text'] };
+          } else if (delta['type'] === 'thinking_delta' && block?.kind === 'thinking' && typeof delta['thinking'] === 'string') {
+            // Kept only to send back; never shown as reply text.
+            block.text += delta['thinking'];
+          } else if (delta['type'] === 'signature_delta' && block?.kind === 'thinking' && typeof delta['signature'] === 'string') {
+            block.signature += delta['signature'];
           } else if (delta['type'] === 'input_json_delta' && block?.kind === 'tool' && typeof delta['partial_json'] === 'string') {
             block.args += delta['partial_json'];
             if (block.args.length > API_TOOL_ARGS_MAX) {
               throw new ProviderError('INVALID_OUTPUT', `${provider.id} sent tool arguments that are too long`, false);
             }
           }
-          // Thinking and signature deltas are not reply text.
           break;
         }
-        case 'message_delta':
+        case 'message_delta': {
           sawUsage = readUsageInto(event['usage'], usage) || sawUsage;
+          const delta = isObject(event['delta']) ? event['delta'] : {};
+          if (typeof delta['stop_reason'] === 'string') stopReason = delta['stop_reason'];
           break;
+        }
         case 'message_stop':
           stopped = true;
           break;
@@ -171,11 +191,26 @@ export const ANTHROPIC_MESSAGES_DIALECT: ApiDialect = {
       if (stopped) break;
     }
     if (!stopped) throw new ProviderError('INVALID_OUTPUT', `${provider.id} ended the stream early`, true);
-    const calls: WireCall[] = [...blocks.entries()]
+    const ordered = [...blocks.entries()].sort(([a], [b]) => a - b);
+    const callId = (index: number, id: string): string => (id || `toolu_${index}`).slice(0, 120);
+    const calls: WireCall[] = ordered
       .filter(([, b]) => b.kind === 'tool')
-      .sort(([a], [b]) => a - b)
-      .map(([index, b]) => ({ id: (b.id || `toolu_${index}`).slice(0, 120), name: b.name, args: b.args }));
-    yield { kind: 'done', text, calls, usage: sawUsage ? usage : null, model };
+      .map(([index, b]) => ({ id: callId(index, b.id), name: b.name, args: b.args }));
+    let thinkingChars = 0;
+    for (const [, b] of ordered) thinkingChars += b.text.length + b.signature.length + b.data.length;
+    if (thinkingChars > THINKING_REPLAY_MAX) throw new ProviderError('INVALID_OUTPUT', `${provider.id} sent more reasoning than Majarra keeps`, false);
+    // Only a reply with thinking in it needs to go back as sent; any other is rebuilt from text and calls.
+    const replay = ordered.some(([, b]) => b.kind === 'thinking' || b.kind === 'redacted')
+      ? ordered.flatMap(([index, b]): Block[] => {
+          if (b.kind === 'thinking') return [{ type: 'thinking', thinking: b.text, signature: b.signature }];
+          if (b.kind === 'redacted') return [{ type: 'redacted_thinking', data: b.data }];
+          if (b.kind === 'text') return b.text.length > 0 ? [{ type: 'text', text: b.text }] : [];
+          if (b.kind === 'tool') return [{ type: 'tool_use', id: callId(index, b.id), name: b.name, input: args(b.args) }];
+          return [];
+        })
+      : undefined;
+    const cutOff = stopReason === 'max_tokens' || stopReason === 'model_context_window_exceeded';
+    yield { kind: 'done', text, calls, usage: sawUsage ? usage : null, model, ...(replay !== undefined && { replay }), ...(cutOff && { cutOff }) };
   },
 };
 

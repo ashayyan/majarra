@@ -65,12 +65,23 @@ export interface WireCall {
   readonly name: string;
   /** The arguments as the model sent them: JSON text. */
   readonly args: string;
+  /**
+   * The provider's own data on this call, sent back with it unchanged: Gemini's thought signature
+   * (`extra_content`), which it needs to go on with the same turn. Never shown or run.
+   */
+  readonly extra?: Readonly<Record<string, unknown>>;
 }
 
 /** The conversation, in no provider's format. */
 export type Turn =
   | { readonly role: 'user'; readonly text: string }
-  | { readonly role: 'assistant'; readonly text: string; readonly calls: readonly WireCall[] }
+  | {
+      readonly role: 'assistant';
+      readonly text: string;
+      readonly calls: readonly WireCall[];
+      /** The reply's content blocks as the provider sent them, signed thinking included, to send back unchanged. */
+      readonly replay?: readonly unknown[];
+    }
   | { readonly role: 'tool'; readonly results: readonly { readonly id: string; readonly text: string; readonly isError: boolean }[] };
 
 /** Token counts with cache reads and writes apart from the rest of the input. */
@@ -82,7 +93,17 @@ export interface ApiUsage {
 }
 
 export type RoundEnd =
-  | { readonly kind: 'done'; readonly text: string; readonly calls: readonly WireCall[]; readonly usage: ApiUsage | null; readonly model: string | null }
+  | {
+      readonly kind: 'done';
+      readonly text: string;
+      readonly calls: readonly WireCall[];
+      readonly usage: ApiUsage | null;
+      readonly model: string | null;
+      /** See the assistant Turn's replay. Absent: the dialect rebuilds the reply from text and calls. */
+      readonly replay?: readonly unknown[];
+      /** The provider stopped at its output or context limit: the reply is not whole. */
+      readonly cutOff?: boolean;
+    }
   | { readonly kind: 'error'; readonly code: EngineErrorCode; readonly message: string; readonly retryable: boolean };
 
 export interface DialectRequest {
@@ -356,7 +377,12 @@ export class ApiEngine implements EngineAdapter {
           return;
         }
         if (end.usage) yield stamp(this.#usageBody(end.usage, request.model === undefined ? (end.model ?? model) : model));
-        turns.push({ role: 'assistant', text: end.text, calls: end.calls });
+        if (end.cutOff === true) {
+          // Not a finished reply, and its tool calls may be cut: nothing runs and the thread starts over.
+          yield fail('UNKNOWN', `${provider.id} cut the reply off at its length limit`, false);
+          return;
+        }
+        turns.push({ role: 'assistant', text: end.text, calls: end.calls, ...(end.replay !== undefined && { replay: end.replay }) });
         if (end.calls.length === 0) {
           // Kept before the result goes out: the caller closes the stream as soon as it sees it.
           if (JSON.stringify(turns).length <= SESSION_MAX_CHARS) {
