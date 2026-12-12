@@ -104,6 +104,7 @@ import {
 import { openLocaleSettings, type LocaleSettings } from './locale.js';
 import { openOnboardingSettings } from './onboarding.js';
 import { openBotToBotSettings } from './bot-to-bot.js';
+import { openLearnedSites } from './site-blocks.js';
 import { startupStrings } from './startup-strings.js';
 import { createSafeStorageCipher } from './safe-storage-cipher.js';
 import { createStartupLogger, type Logger } from './log.js';
@@ -336,11 +337,17 @@ if (!app.requestSingleInstanceLock()) {
     // Shipped builds run the user's own Claude Code (P1-B6b); E2E builds keep the scripted
     // FakeEngine. Either way every approval passes the PolicyEngine inside the orchestrator (P1-B6).
     // P11-B9: Majarra's own browser, shown in the window where the renderer places it.
+    // P12-D3: sites learned from human checks, for warnings before a job starts.
+    const learnedSites = openLearnedSites(app.getPath('userData'));
     const browserHost = new BrowserHost({
       createView: () => new WebContentsView({ webPreferences: { ...BOT_VIEW_PREFERENCES } }),
       attach: (view) => getMainWindow()?.contentView.addChildView(view as WebContentsView),
       detach: (view) => getMainWindow()?.contentView.removeChildView(view as WebContentsView),
       log: (entry) => log({ event: 'bot-browser', kind: entry.kind }),
+      // P12-D3: a human check teaches the site, so the next job naming it warns first.
+      onBlocked: (url) => {
+        if (learnedSites.learn(url)) log({ event: 'site-learned-blocking' });
+      },
     });
     // P11-B9: the bots reach that browser as tools on the same bridge, for sites no app covers.
     const browserTools = new BrowserTools({ browser: () => browserHost.browser() });
@@ -785,6 +792,7 @@ if (!app.requestSingleInstanceLock()) {
           askBar,
           // P12-I5: a link that arrived before the window listened.
           deepLinks,
+          siteWarnings: learnedSites,
         }),
       ),
       isTrustedSender,

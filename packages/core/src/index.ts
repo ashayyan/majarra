@@ -406,6 +406,15 @@ export { itemPrompt, planPrompt, readSignal, type BotSignal } from './jobs/job-p
 export { JobBusyError, JobStore, type Job, type JobItem, type JobItemStatus, type JobStatus, type JobUsage, type JobHelper } from './jobs/job-store.js';
 export { JobGoalError, JobRunner, type JobRunnerOptions } from './jobs/job-runner.js';
 export { botMayType, guardedField, type FieldInfo, type GuardedField } from './browser/field-guard.js';
+export {
+  KNOWN_STRICT_SITES,
+  LEARNED_SITES_MAX,
+  hostsInGoal,
+  learnSite,
+  looksBlocked,
+  siteHost,
+  siteWarningsFor,
+} from './browser/site-warnings.js';
 export { BOT_PARTITION, botAddressProblem, botMayOpen } from './browser/address-policy.js';
 export {
   BROWSER_ASK_MAX,

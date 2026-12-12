@@ -11,7 +11,7 @@ import type { JobItemView, JobView, MajarraBridge, ThreadSummary } from '../src/
 import { ChatView } from '../src/chat/ChatView';
 import { I18nProvider, type Locale } from '../src/i18n';
 import { fillTemplate, formatUsd } from '../src/galaxy/model';
-import { answerJob, cancelJob, getJob, readJobView, startJob } from '../src/jobs/api';
+import { answerJob, cancelJob, getJob, getSiteWarnings, readJobView, startJob } from '../src/jobs/api';
 import { jobRate, jobUsageText, problemKey, readBudget } from '../src/jobs/JobPanel';
 import { formatLatency } from '../src/chat/replyMeta';
 import { formatRate } from '../src/chat/speed';
@@ -640,5 +640,49 @@ describe('job usage (P11-F4)', () => {
     const text = jobUsageText(short, (k) => ar[k], 'ar');
     expect(text).toBe(fillTemplate(ar.jobUsage, { input: formatCount(900, 'ar'), output: formatCount(40, 'ar'), time: formatLatency(500, 'ar') }));
     expect(text).not.toContain(' · ');
+  });
+});
+
+describe('site warnings before a job starts (P12-D3)', () => {
+  it('shows one hint per site the goal names, and still starts the job', async () => {
+    const { bridge, invoke } = watched(
+      mock([], {
+        siteWarnings: [
+          { host: 'linkedin.com', reason: 'known' },
+          { host: 'shop.example.com', reason: 'learned' },
+        ],
+      }),
+    );
+    open(bridge, 'en', { initialDraft: 'Post the job ad on LinkedIn' });
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: en.jobStartOpen }));
+    const form = screen.getByRole('form', { name: en.jobStartTitle });
+    expect(await within(form).findByText(fillTemplate(en.jobSiteWarningKnown, { host: 'linkedin.com' }))).toBeVisible();
+    expect(within(form).getByText(fillTemplate(en.jobSiteWarningLearned, { host: 'shop.example.com' }))).toBeVisible();
+    expect(invoke).toHaveBeenCalledWith('job.siteWarnings', { goal: 'Post the job ad on LinkedIn' });
+    await user.click(within(form).getByRole('button', { name: en.jobStart }));
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith('job.start', expect.objectContaining({ goal: 'Post the job ad on LinkedIn' })));
+  });
+
+  it('shows nothing for an empty goal or an off-shape answer', async () => {
+    const bridge = mock([], { siteWarnings: [{ host: 'linkedin.com', reason: 'guess' }] });
+    open(bridge);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: en.jobStartOpen }));
+    const form = screen.getByRole('form', { name: en.jobStartTitle });
+    await user.type(within(form).getByRole('textbox', { name: en.jobGoalLabel }), 'Post on LinkedIn');
+    await waitFor(() => expect(bridge.siteWarningGoals).toContain('Post on LinkedIn'));
+    expect(within(form).queryByRole('list')).toBeNull();
+  });
+});
+
+describe('getSiteWarnings', () => {
+  it('reads a checked list and refuses extra keys or too many', async () => {
+    const ok = mock([], { siteWarnings: [{ host: 'x.com', reason: 'known' }] });
+    expect(await getSiteWarnings(ok, 'tweet on x.com')).toEqual({ ok: true, value: [{ host: 'x.com', reason: 'known' }] });
+    const extra = mock([], { siteWarnings: [{ host: 'x.com', reason: 'known', why: 'secret' }] });
+    expect(await getSiteWarnings(extra, 'x.com')).toEqual({ ok: false, code: 'BAD_RESPONSE' });
+    const many = mock([], { siteWarnings: Array.from({ length: 6 }, (_, i) => ({ host: `s${i}.com`, reason: 'known' })) });
+    expect(await getSiteWarnings(many, 'sites')).toEqual({ ok: false, code: 'BAD_RESPONSE' });
   });
 });
