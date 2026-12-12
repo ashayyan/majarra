@@ -42,6 +42,7 @@ function makeHandlers(): IpcHandlers {
     'approval.alwaysOffer': vi.fn(async () => ({ scope: null })),
     'settings.listAllowRules': vi.fn(async () => ({ rules: [] })),
     'settings.removeAllowRule': vi.fn(async () => ({ removed: false })),
+    'settings.addAskRule': vi.fn(async () => ({ rule: null })),
     'settings.setYesRules': vi.fn(async () => DEFAULT_YES_RULES),
     'settings.getOnboarding': vi.fn(async () => ({ done: false, step: 'meet' as const })),
     'settings.setOnboarding': vi.fn(async (p: { done: boolean; step: 'meet' | 'engine' | 'team' | 'message' }) => p),

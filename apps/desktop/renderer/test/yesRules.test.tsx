@@ -7,6 +7,7 @@ import { createMockBridge, type MockBridgeOptions } from '../src/mockBridge';
 import type { BridgeChannel, MajarraBridge } from '../src/bridge';
 import { YesRulesSection } from '../src/approval/YesRulesSection';
 import { readYesRules, setYesRules } from '../src/approval/yesRules';
+import { askScopeOf, readAllowRule, siteOf } from '../src/approval/alwaysAllow';
 import en from '../src/i18n/en.json';
 import ar from '../src/i18n/ar.json';
 
@@ -118,10 +119,11 @@ describe('auto review toggle (P12-L3)', () => {
 });
 
 describe('Always allow list (P12-L2)', () => {
-  const rule = (n: number, botId: string | null, scope: Record<string, string>) => ({
+  const rule = (n: number, botId: string | null, scope: Record<string, string>, effect: 'allow' | 'ask' = 'allow') => ({
     id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`,
     botId,
     scope,
+    effect,
     createdAt: '2026-12-12T00:00:00.000Z',
   });
 
@@ -148,5 +150,83 @@ describe('Always allow list (P12-L2)', () => {
     setup({ allowRules: [rule(1, null, { kind: 'tool', tool: 'Write', value: 'not empty' })] });
     await screen.findByRole('checkbox', { name: en.autoReviewLabel });
     expect(screen.queryByRole('region', { name: en.allowRulesTitle })).toBeNull();
+  });
+});
+
+describe('Ask first rules (P12-L4)', () => {
+  const rule = (n: number, botId: string | null, scope: Record<string, string>, effect: 'allow' | 'ask') => ({
+    id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`,
+    botId,
+    scope,
+    effect,
+    createdAt: '2026-12-12T00:00:00.000Z',
+  });
+
+  it('reads a site and a scope from what was typed', () => {
+    expect(siteOf('https://Shop.Example.com/cart?x=1')).toBe('shop.example.com');
+    expect(siteOf('shop.example.com')).toBe('shop.example.com');
+    expect(siteOf('file:///etc/passwd')).toBeNull();
+    expect(siteOf('localhost')).toBeNull();
+    expect(siteOf('  ')).toBeNull();
+    expect(askScopeOf('command', '  git   push ')).toEqual({ kind: 'command', tool: '*', value: 'git push' });
+    expect(askScopeOf('host', 'shop.example.com/x')).toEqual({ kind: 'host', tool: '*', value: 'shop.example.com' });
+    expect(askScopeOf('tool', 'Write')).toEqual({ kind: 'tool', tool: 'Write', value: '' });
+    expect(askScopeOf('tool', '*')).toBeNull();
+    expect(askScopeOf('tool', 'two words')).toBeNull();
+    expect(askScopeOf('command', '')).toBeNull();
+  });
+
+  it('never reads an Always allow rule for any tool or every bot', () => {
+    expect(readAllowRule(rule(1, '*', { kind: 'tool', tool: 'Write', value: '' }, 'allow'))).toBeNull();
+    expect(readAllowRule(rule(1, null, { kind: 'host', tool: '*', value: 'a.example' }, 'allow'))).toBeNull();
+    expect(readAllowRule(rule(1, '*', { kind: 'host', tool: '*', value: 'a.example' }, 'ask'))).toMatchObject({ effect: 'ask' });
+    expect(readAllowRule({ ...rule(1, null, { kind: 'tool', tool: 'Write', value: '' }, 'ask'), effect: 'deny' })).toBeNull();
+  });
+
+  it('lists Ask first rules apart, and adds one for every bot', async () => {
+    const { invoke, user } = setup({
+      allowRules: [
+        rule(1, null, { kind: 'command', tool: 'Bash', value: 'npm test' }, 'allow'),
+        rule(2, '*', { kind: 'host', tool: '*', value: 'shop.example.com' }, 'ask'),
+      ],
+    });
+    const asks = await screen.findByRole('region', { name: en.askRulesTitle });
+    expect(within(asks).getByText('Any step on shop.example.com')).toBeVisible();
+    expect(within(asks).getAllByText(en.askRuleEveryBot).length).toBeGreaterThan(0);
+    const allows = screen.getByRole('region', { name: en.allowRulesTitle });
+    expect(within(allows).queryByText('Any step on shop.example.com')).toBeNull();
+
+    const form = within(asks).getByRole('form', { name: en.askRuleAddTitle });
+    await user.type(within(form).getByLabelText(en.askRuleValueCommand), 'git push');
+    await user.click(within(form).getByRole('button', { name: en.askRuleAdd }));
+    expect(await within(asks).findByText('Commands that start with “git push”')).toBeVisible();
+    expect(invoke).toHaveBeenCalledWith('settings.addAskRule', { botId: '*', scope: { kind: 'command', tool: '*', value: 'git push' } });
+  });
+
+  it('asks for a real site, and says when 20 rules are kept', async () => {
+    const full = Array.from({ length: 20 }, (_, i) => rule(10 + i, '*', { kind: 'command', tool: '*', value: `c${i}` }, 'ask'));
+    const { user, invoke } = setup({ allowRules: full });
+    const asks = await screen.findByRole('region', { name: en.askRulesTitle });
+    const form = within(asks).getByRole('form', { name: en.askRuleAddTitle });
+    await user.selectOptions(within(form).getByLabelText(en.askRuleKindLabel), 'host');
+    await user.type(within(form).getByLabelText(en.askRuleValueHost), 'shop.example.com');
+    await user.click(within(form).getByRole('button', { name: en.askRuleAdd }));
+    expect(await within(form).findByText(en.askRuleFull)).toBeVisible();
+    expect(invoke).not.toHaveBeenCalledWith('settings.addAskRule', expect.anything());
+  });
+
+  it('says when the site typed is not one', async () => {
+    const { user } = setup();
+    const asks = await screen.findByRole('region', { name: en.askRulesTitle });
+    const form = within(asks).getByRole('form', { name: en.askRuleAddTitle });
+    await user.selectOptions(within(form).getByLabelText(en.askRuleKindLabel), 'host');
+    await user.type(within(form).getByLabelText(en.askRuleValueHost), 'not a site');
+    await user.click(within(form).getByRole('button', { name: en.askRuleAdd }));
+    expect(await within(form).findByText(en.askRuleBadSite)).toBeVisible();
+  });
+
+  it('shows the Arabic copy', async () => {
+    setup({ allowRules: [rule(2, '*', { kind: 'host', tool: '*', value: 'shop.example.com' }, 'ask')] }, 'ar');
+    expect(await screen.findByRole('region', { name: ar.askRulesTitle })).toBeVisible();
   });
 });

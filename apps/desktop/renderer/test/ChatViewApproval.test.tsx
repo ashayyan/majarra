@@ -186,6 +186,7 @@ describe('Always allow on the card (P12-L2)', () => {
       id: `00000000-0000-4000-8000-${String(100 + i).padStart(12, '0')}`,
       botId: null,
       scope: { kind: 'command', tool: 'shell', value: `c${i}` },
+      effect: 'allow',
       createdAt: '2026-12-12T00:00:00.000Z',
     }));
     const { user, card } = await waitingOnApproval({ alwaysOffer: SCOPE, allowRules: full });

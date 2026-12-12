@@ -1358,6 +1358,12 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   const removeAllowRule: IpcHandlers['settings.removeAllowRule'] = allowRuleStore
     ? async ({ id }) => ({ removed: allowRuleStore.remove(id) })
     : notYet('settings.removeAllowRule');
+  const addAskRule: IpcHandlers['settings.addAskRule'] = allowRuleStore
+    ? async ({ botId, scope }) => {
+        const rule = allowRuleStore.add(botId, scope, 'ask');
+        return { rule: rule === 'full' ? null : rule };
+      }
+    : notYet('settings.addAskRule');
   const onboardingSettings = ctx.onboarding;
   const getOnboarding: IpcHandlers['settings.getOnboarding'] = onboardingSettings
     ? async () => onboardingSettings.get()
@@ -1453,6 +1459,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       'settings.setAutoReview': setAutoReview,
       'settings.listAllowRules': listAllowRules,
       'settings.removeAllowRule': removeAllowRule,
+      'settings.addAskRule': addAskRule,
       'settings.getOnboarding': getOnboarding,
       'settings.setOnboarding': setOnboarding,
       'settings.getBotToBot': getBotToBot,
@@ -1547,6 +1554,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     'settings.setAutoReview': setAutoReview,
     'settings.listAllowRules': listAllowRules,
     'settings.removeAllowRule': removeAllowRule,
+    'settings.addAskRule': addAskRule,
     'settings.getOnboarding': getOnboarding,
     'settings.setOnboarding': setOnboarding,
     'settings.getBotToBot': getBotToBot,

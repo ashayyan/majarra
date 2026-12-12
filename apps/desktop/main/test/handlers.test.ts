@@ -255,7 +255,7 @@ describe('Always allow (P12-L2)', () => {
 
   it('approval.alwaysOffer answers the scope, and the rule list can be read and trimmed', async () => {
     const scope = { kind: 'command' as const, tool: 'Bash', value: 'npm test' };
-    const rule = { id: '00000000-0000-4000-8000-000000000001', botId: 'bot-a', scope, createdAt: '2026-12-12T00:00:00.000Z' };
+    const rule = { id: '00000000-0000-4000-8000-000000000001', botId: 'bot-a', scope, effect: 'allow' as const, createdAt: '2026-12-12T00:00:00.000Z' };
     const remove = vi.fn(() => true);
     const handlers = createDefaultHandlers({
       appVersion: '0.0.0',
@@ -267,6 +267,16 @@ describe('Always allow (P12-L2)', () => {
     await expect(handlers['settings.listAllowRules']({})).resolves.toEqual({ rules: [rule] });
     await expect(handlers['settings.removeAllowRule']({ id: rule.id })).resolves.toEqual({ removed: true });
     expect(remove).toHaveBeenCalledWith(rule.id);
+  });
+
+  it('settings.addAskRule saves an Ask first rule, and answers null when 20 are kept (P12-L4)', async () => {
+    const scope = { kind: 'host' as const, tool: 'browser_navigate', value: 'shop.example' };
+    const saved = { id: '00000000-0000-4000-8000-000000000002', botId: null, scope, effect: 'ask' as const, createdAt: '2026-12-12T00:00:00.000Z' };
+    const add = vi.fn().mockReturnValueOnce(saved).mockReturnValueOnce('full');
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', threads, allowRules: { list: () => [], add, remove: vi.fn() } });
+    await expect(handlers['settings.addAskRule']({ botId: null, scope })).resolves.toEqual({ rule: saved });
+    expect(add).toHaveBeenCalledWith(null, scope, 'ask');
+    await expect(handlers['settings.addAskRule']({ botId: null, scope })).resolves.toEqual({ rule: null });
   });
 
   it('answers NOT_IMPLEMENTED without an orchestrator or a rule store', async () => {

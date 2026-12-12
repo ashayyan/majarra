@@ -28,7 +28,7 @@ import type {
 } from './secret.js';
 import type { BotToBotSetting, LocaleResponse, OnboardingState } from './settings.js';
 import type { AutoReviewSetting, YesRules } from './yes-rules.js';
-import type { AllowRulesResponse, AlwaysOfferResponse, RemoveAllowRuleResponse } from './always-allow.js';
+import type { AddAskRuleResponse, AllowRulesResponse, AlwaysOfferResponse, RemoveAllowRuleResponse } from './always-allow.js';
 import type {
   MemoryAddResponse,
   MemoryForgetResponse,
@@ -130,6 +130,7 @@ export interface IpcResponses {
   'approval.alwaysOffer': AlwaysOfferResponse;
   'settings.listAllowRules': AllowRulesResponse;
   'settings.removeAllowRule': RemoveAllowRuleResponse;
+  'settings.addAskRule': AddAskRuleResponse;
   'settings.getOnboarding': OnboardingState;
   'settings.setOnboarding': OnboardingState;
   'settings.getBotToBot': BotToBotSetting;

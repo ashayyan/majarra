@@ -92,6 +92,7 @@ describe('mock bridge', () => {
       'approval.alwaysOffer',
       'settings.listAllowRules',
       'settings.removeAllowRule',
+      'settings.addAskRule',
       'settings.getLocale',
       'settings.setLocale',
       'settings.getOnboarding',

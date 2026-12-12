@@ -13,11 +13,21 @@ describe('Always allow schemas (P12-L2)', () => {
   });
 
   it('a rule is strict', () => {
-    const rule = { id: '00000000-0000-4000-8000-000000000001', botId: null, scope: { kind: 'tool', tool: 'Write', value: '' }, createdAt: '2026-12-12T00:00:00.000Z' };
+    const rule = { id: '00000000-0000-4000-8000-000000000001', botId: null, scope: { kind: 'tool', tool: 'Write', value: '' }, effect: 'allow', createdAt: '2026-12-12T00:00:00.000Z' };
     expect(allowRuleSchema.safeParse(rule).success).toBe(true);
     expect(allowRuleSchema.safeParse({ ...rule, id: 'x' }).success).toBe(false);
     expect(allowRuleSchema.safeParse({ ...rule, budget: 5 }).success).toBe(false);
+    expect(allowRuleSchema.safeParse({ ...rule, effect: 'deny' }).success).toBe(false);
     expect(ALLOW_RULES_MAX).toBe(20);
+  });
+
+  it('any tool or any bot is for Ask first rules only (P12-L4)', () => {
+    const rule = { id: '00000000-0000-4000-8000-000000000001', botId: '*', scope: { kind: 'host', tool: '*', value: 'shop.example' }, effect: 'ask', createdAt: '2026-12-12T00:00:00.000Z' };
+    expect(allowRuleSchema.safeParse(rule).success).toBe(true);
+    expect(allowRuleSchema.safeParse({ ...rule, effect: 'allow' }).success).toBe(false);
+    expect(allowRuleSchema.safeParse({ ...rule, effect: 'allow', botId: 'bot-a' }).success).toBe(false);
+    expect(parseIpcRequest('settings.addAskRule', { botId: '*', scope: rule.scope }).ok).toBe(true);
+    expect(parseIpcRequest('settings.addAskRule', { botId: '*', scope: rule.scope, effect: 'allow' }).ok).toBe(false);
   });
 
   it('the channels exist and take only their fields; approval.decide takes always only as true', () => {

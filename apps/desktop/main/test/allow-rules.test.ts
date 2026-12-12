@@ -32,7 +32,7 @@ describe('openAllowRules (P12-L2)', () => {
         ],
       }),
     );
-    expect(openAllowRules(dataDir).list()).toHaveLength(1);
+    expect(openAllowRules(dataDir).list()).toMatchObject([{ effect: 'allow' }]);
     writeFileSync(path.join(dataDir, ALLOW_RULES_FILE), '{broken');
     expect(openAllowRules(dataDir).list()).toEqual([]);
   });
@@ -42,6 +42,28 @@ describe('openAllowRules (P12-L2)', () => {
     openAllowRules(dataDir).add('bot-a', scope);
     const saved = JSON.parse(readFileSync(path.join(dataDir, ALLOW_RULES_FILE), 'utf8')) as { rules: unknown[] };
     expect(Object.keys(saved)).toEqual(['rules']);
-    expect(Object.keys(saved.rules[0] as object).sort()).toEqual(['botId', 'createdAt', 'id', 'scope']);
+    expect(Object.keys(saved.rules[0] as object).sort()).toEqual(['botId', 'createdAt', 'effect', 'id', 'scope']);
+  });
+
+  it('keeps Ask first rules beside Always allow ones, 20 of each (P12-L4)', () => {
+    const dataDir = dir();
+    const rules = openAllowRules(dataDir);
+    const ask = rules.add('bot-a', scope, 'ask');
+    const allow = rules.add('bot-a', scope);
+    expect(ask).toMatchObject({ effect: 'ask' });
+    expect(allow).toMatchObject({ effect: 'allow' });
+    expect(openAllowRules(dataDir).list().map((r) => r.effect).sort()).toEqual(['allow', 'ask']);
+    for (let i = 0; i < 19; i += 1) rules.add('bot-a', { kind: 'tool', tool: `Tool${i}`, value: '' }, 'ask');
+    expect(rules.add('bot-a', { kind: 'tool', tool: 'OneMore', value: '' }, 'ask')).toBe('full');
+    expect(rules.add('bot-a', { kind: 'tool', tool: 'OneMore', value: '' })).not.toBe('full');
+  });
+
+  it('drops a rule whose effect is not allow or ask', () => {
+    const dataDir = dir();
+    writeFileSync(
+      path.join(dataDir, ALLOW_RULES_FILE),
+      JSON.stringify({ rules: [{ id: '00000000-0000-4000-8000-000000000001', botId: null, scope, effect: 'deny', createdAt: '2026-12-12T00:00:00.000Z' }] }),
+    );
+    expect(openAllowRules(dataDir).list()).toEqual([]);
   });
 });

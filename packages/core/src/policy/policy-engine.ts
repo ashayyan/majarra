@@ -17,7 +17,7 @@ import type { McpToolHints } from '../mcp/client/mcp-client.js';
 import { actionClassFor, decideApproval, isUntrustedSource, type ApprovalCall, type ApprovalVerdict } from './approval-policy.js';
 import { callFingerprint, EarlierYes, EARLIER_YES_MS } from './earlier-yes.js';
 import { AUTO_REVIEW_TIMEOUT_MS, runAutoReview, type AutoReviewModel } from './auto-review.js';
-import { allowScopeFor, sameScope, type AllowRuleStore } from './always-allow.js';
+import { allowScopeFor, ANY, askRuleMatches, sameScope, type AllowRuleStore } from './always-allow.js';
 
 /** How long a pending approval waits for the user before it is denied. */
 export const APPROVAL_TIMEOUT_MS = 5 * 60_000;
@@ -66,6 +66,8 @@ export interface ReviewResult {
   readonly outcome?: ApprovalOutcome;
   /** The auto review turned an allow into an ask (P12-L3). */
   readonly secondOpinion?: 'ask';
+  /** An Ask first rule made this step ask (P12-L4). */
+  readonly askFirst?: true;
 }
 
 interface RunState {
@@ -391,6 +393,11 @@ export class PolicyEngine {
       this.#countRead(state, runId, request.toolCallId);
     }
     const reads = this.#jobReads.get(job) ?? 0;
+    // P12-L4: an Ask first rule wins over every way a step could run unasked, and offers nothing.
+    if (this.#askFirst(state.policy.botId ?? null, call)) {
+      const held = this.requestApproval(runId, request);
+      return { approvalId: held, verdict: { ...verdict, action: 'ask' }, askFirst: true };
+    }
     const remember = this.#rememberable(job, state.policy, call, seen !== undefined && seen.name === request.tool, verdict, yesRules, reads);
     const offer = this.#alwaysOfferFor(state.policy, call, seen !== undefined && seen.name === request.tool, verdict, yesRules, tainted);
     const approvalId = this.requestApproval(runId, request, remember, offer);
@@ -551,9 +558,24 @@ export class PolicyEngine {
   /** A saved rule for this bot covers the scope. A store that throws covers nothing. */
   #ruleCovers(offer: Offer): boolean {
     try {
-      return this.#allowRules?.list().some((rule) => rule.botId === offer.botId && sameScope(rule.scope, offer.scope)) ?? false;
+      return (
+        this.#allowRules?.list().some((rule) => rule.effect === 'allow' && rule.botId === offer.botId && sameScope(rule.scope, offer.scope)) ??
+        false
+      );
     } catch {
       return false;
+    }
+  }
+
+  /** An Ask first rule for this bot, or for every bot, covers the call (P12-L4). A store that throws asks. */
+  #askFirst(botId: string | null, call: ApprovalCall): boolean {
+    if (!this.#allowRules) return false;
+    try {
+      return this.#allowRules
+        .list()
+        .some((rule) => rule.effect === 'ask' && (rule.botId === botId || rule.botId === ANY) && askRuleMatches(rule.scope, call.tool, call.input));
+    } catch {
+      return true;
     }
   }
 
