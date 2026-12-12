@@ -94,8 +94,13 @@ export const OPENAI_CHAT_DIALECT: ApiDialect = {
     const drafts = new Map<number, { id: string; name: string; args: string }>();
     let usage: ApiUsage | null = null;
     let model: string | null = null;
+    // A reply is whole only with a finish reason or [DONE]; a body that just stops is cut off.
+    let finished = false;
     for await (const data of events) {
-      if (data.trim() === '[DONE]') break;
+      if (data.trim() === '[DONE]') {
+        finished = true;
+        break;
+      }
       let chunk: unknown;
       try {
         chunk = JSON.parse(data);
@@ -112,6 +117,7 @@ export const OPENAI_CHAT_DIALECT: ApiDialect = {
       if (read) usage = read;
       const choices = Array.isArray(chunk['choices']) ? chunk['choices'] : [];
       const choice: unknown = choices[0];
+      if (isObject(choice) && typeof choice['finish_reason'] === 'string' && choice['finish_reason'] !== '') finished = true;
       if (!isObject(choice) || !isObject(choice['delta'])) continue;
       const delta = choice['delta'];
       const content = delta['content'];
@@ -134,6 +140,7 @@ export const OPENAI_CHAT_DIALECT: ApiDialect = {
         }
       }
     }
+    if (!finished) throw new ProviderError('INVALID_OUTPUT', `${provider.id} ended the stream before the reply was whole`, true);
     const calls: WireCall[] = [...drafts.entries()]
       .sort(([a], [b]) => a - b)
       .map(([index, d]) => ({ name: d.name, args: d.args, id: (d.id || `call_${index}`).slice(0, 120) }));

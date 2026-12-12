@@ -225,6 +225,71 @@ describe('OpenAiCompatEngine', () => {
     ]);
   });
 
+  it('a body that stops before the finish reason or [DONE] is cut off, after text or a half tool call', async () => {
+    const text = sse('openai', [{ content: 'Here are the three steps:' }]).slice(0, 2);
+    const afterText = await collect(engine('openai', { reply: () => ({ lines: text }) }), 'x');
+    expect(afterText.at(-1)).toMatchObject({ type: 'error', code: 'INVALID_OUTPUT', retryable: true });
+    const calls: { name: string; args: unknown }[] = [];
+    const half = sse('openai', [{ toolCalls: [{ index: 0, id: 'c1', name: 'documents__write', args: '{"name":"a' }] }]).slice(0, 2);
+    const afterCall = await collect(engine('openai', { calls, reply: () => ({ lines: half }) }), 'x');
+    expect(afterCall.some((e) => e.type === 'approval_request' || e.type === 'tool_call')).toBe(false);
+    expect(afterCall.at(-1)).toMatchObject({ type: 'error', code: 'INVALID_OUTPUT' });
+    // A finish reason with no [DONE] (some servers leave it out) is whole.
+    const noDone = sse('openai', [{ content: 'ok' }]).slice(0, -1);
+    const whole = await collect(engine('openai', { reply: () => ({ lines: noDone }) }), 'x');
+    expect(whole.at(-1)).toMatchObject({ type: 'result', status: 'completed' });
+  });
+
+  it('keeps the tool results for the next turn even when the caller closes the stream at the result', async () => {
+    const log: FakeFetchLog[] = [];
+    const e = engine('openai', { log });
+    const first = e.start({ runId: 'close-1', threadId: 'close', prompt: 'approval' }, new AbortController().signal)[Symbol.asyncIterator]();
+    for (;;) {
+      const { value } = await first.next();
+      const ev = value as EngineEvent;
+      if (ev.type === 'approval_request') await e.send(ev.runId, { type: 'approval_decision', approvalId: ev.approvalId, decision: 'approve' });
+      if (ev.type === 'result') break;
+    }
+    // As the orchestrator does: return() as soon as the terminal event arrives.
+    await first.return?.(undefined);
+    await collect(e, 'plain', { threadId: 'close' });
+    const roles = log.at(-1)?.body.messages.map((m) => m.role);
+    expect(roles).toEqual(['user', 'assistant', 'tool', 'assistant', 'user']);
+    expect(log.at(-1)?.body.messages[2]).toEqual({ role: 'tool', tool_call_id: 'call_save', content: 'Saved note.md' });
+  });
+
+  it('counts each tool call against the limit, and shows or runs none past it', async () => {
+    const calls: { name: string; args: unknown }[] = [];
+    let n = 0;
+    const one = () => ({ lines: sse('openai', [{ toolCalls: [{ index: 0, id: `c${n++}`, name: 'documents__write', args: '{"name":"a","text":"b"}' }] }, { finish: 'tool_calls' }]) });
+    const e1 = engine('openai', { calls, maxToolSteps: 2, reply: one });
+    const events = await collect(e1, 'x', {
+      onEvent: async (ev) => {
+        if (ev.type === 'approval_request') await e1.send(ev.runId, { type: 'approval_decision', approvalId: ev.approvalId, decision: 'approve' });
+      },
+    });
+    expect(calls).toHaveLength(2);
+    expect(events.filter((ev) => ev.type === 'tool_call')).toHaveLength(2);
+    expect(events.at(-1)).toMatchObject({ type: 'error', message: 'Stopped after 2 tool steps in one turn' });
+
+    const batch: { name: string; args: unknown }[] = [];
+    const three = () => ({
+      lines: sse('openai', [
+        { toolCalls: [0, 1, 2].map((i) => ({ index: i, id: `b${i}`, name: 'documents__write', args: '{"name":"a","text":"b"}' })) },
+        { finish: 'tool_calls' },
+      ]),
+    });
+    const e2 = engine('openai', { calls: batch, maxToolSteps: 2, reply: three });
+    const second = await collect(e2, 'x', {
+      onEvent: async (ev) => {
+        if (ev.type === 'approval_request') await e2.send(ev.runId, { type: 'approval_decision', approvalId: ev.approvalId, decision: 'approve' });
+      },
+    });
+    expect(batch).toHaveLength(2);
+    expect(second.filter((ev) => ev.type === 'approval_request')).toHaveLength(2);
+    expect(second.at(-1)).toMatchObject({ type: 'error', code: 'UNKNOWN' });
+  });
+
   it('stops a turn that keeps calling tools', async () => {
     const e = engine('openai', {
       maxToolSteps: 2,
@@ -252,8 +317,8 @@ describe('OpenAiCompatEngine', () => {
     expect(down.at(-1)).toMatchObject({ type: 'error', code: 'NETWORK', retryable: true });
     const broken = await collect(engine('openai', { reply: () => ({ lines: ['data: {not json\n\n'] }) }), 'x');
     expect(broken.at(-1)).toMatchObject({ type: 'error', code: 'INVALID_OUTPUT' });
-    const cut = await collect(engine('openai', { reply: () => ({ lines: [] }) }), 'x');
-    expect(cut.at(-1)).toMatchObject({ type: 'result', status: 'completed' });
+    const empty = await collect(engine('openai', { reply: () => ({ lines: [] }) }), 'x');
+    expect(empty.at(-1)).toMatchObject({ type: 'error', code: 'INVALID_OUTPUT' });
     const midway = await collect(engine('openai', { reply: () => ({ lines: ['data: {"error":{"message":"overloaded"}}\n\n'] }) }), 'x');
     expect(midway.at(-1)).toMatchObject({ type: 'error', code: 'ENGINE_CRASHED', retryable: true });
   });

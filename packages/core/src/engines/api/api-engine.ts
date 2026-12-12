@@ -331,13 +331,11 @@ export class ApiEngine implements EngineAdapter {
       }
       const byWire = new Map(names.map((n) => [n.wire, n]));
 
-      for (let step = 0; ; step += 1) {
+      // Every tool call the model makes counts, run or not; past the limit none is shown or run.
+      let steps = 0;
+      for (;;) {
         if (controller.signal.aborted) {
           yield stamp({ type: 'result', status: 'cancelled' });
-          return;
-        }
-        if (step > this.#maxSteps) {
-          yield fail('UNKNOWN', `Stopped after ${this.#maxSteps} tool steps in one turn`, false);
           return;
         }
         let end: RoundEnd | null = null;
@@ -360,16 +358,22 @@ export class ApiEngine implements EngineAdapter {
         if (end.usage) yield stamp(this.#usageBody(end.usage, request.model === undefined ? (end.model ?? model) : model));
         turns.push({ role: 'assistant', text: end.text, calls: end.calls });
         if (end.calls.length === 0) {
-          yield stamp({ type: 'result', status: 'completed' });
+          // Kept before the result goes out: the caller closes the stream as soon as it sees it.
           if (JSON.stringify(turns).length <= SESSION_MAX_CHARS) {
             this.#sessions.set(request.threadId, { fingerprint, turns });
             kept = true;
           }
+          yield stamp({ type: 'result', status: 'completed' });
           return;
         }
 
         const results: { id: string; text: string; isError: boolean }[] = [];
         for (const call of end.calls) {
+          if (steps >= this.#maxSteps) {
+            yield fail('UNKNOWN', `Stopped after ${this.#maxSteps} tool steps in one turn`, false);
+            return;
+          }
+          steps += 1;
           const tool = byWire.get(call.name);
           let args: unknown;
           try {
