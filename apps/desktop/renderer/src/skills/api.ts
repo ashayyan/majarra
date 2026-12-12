@@ -1,0 +1,133 @@
+/**
+ * Skills over the bridge (P8-B3, P12-S3). Checked and never throws, like the other api files:
+ * every answer is read for its shape before the screen uses it.
+ */
+import type { MajarraBridge } from '../bridge';
+
+export const SKILL_NAME = /^[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?$/;
+export const SKILL_DESCRIPTION_LIMIT = 1024;
+export const SKILL_BODY_LIMIT = 20_000;
+export const SKILL_PROBLEMS = ['name', 'description', 'steps', 'too_long', 'secret', 'too_many', 'bot'] as const;
+export type SkillProblem = (typeof SKILL_PROBLEMS)[number];
+
+export interface SkillView {
+  name: string;
+  description: string;
+  origin: 'user' | 'learned' | 'imported';
+  version: number;
+  uses: number;
+  lastUsed: string | null;
+  botId: string | null;
+}
+export interface SkillDraftView {
+  name: string;
+  description: string;
+  body: string;
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const count = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
+
+export function readSkill(raw: unknown): SkillView | null {
+  if (!isRecord(raw)) return null;
+  const { name, description, origin, version, uses, lastUsed, botId } = raw;
+  if (typeof name !== 'string' || !SKILL_NAME.test(name)) return null;
+  if (typeof description !== 'string' || description.length > SKILL_DESCRIPTION_LIMIT) return null;
+  if (origin !== 'user' && origin !== 'learned' && origin !== 'imported') return null;
+  if (!count(version) || version < 1 || !count(uses)) return null;
+  if (lastUsed !== null && typeof lastUsed !== 'string') return null;
+  if (botId !== null && (typeof botId !== 'string' || botId === '')) return null;
+  return { name, description, origin, version, uses, lastUsed, botId };
+}
+
+function readDraft(raw: unknown): SkillDraftView | null {
+  if (!isRecord(raw)) return null;
+  const { name, description, body } = raw;
+  if (typeof name !== 'string' || typeof description !== 'string' || typeof body !== 'string') return null;
+  return { name, description, body };
+}
+
+type Answer<T> = { ok: true; value: T } | { ok: false; code: string };
+
+async function call<T>(run: () => Promise<unknown>, read: (data: unknown) => T | null): Promise<Answer<T>> {
+  let reply: unknown;
+  try {
+    reply = await run();
+  } catch {
+    return { ok: false, code: 'UNAVAILABLE' };
+  }
+  if (!isRecord(reply) || typeof reply.ok !== 'boolean') return { ok: false, code: 'BAD_RESPONSE' };
+  if (!reply.ok) {
+    const code = isRecord(reply.error) && typeof reply.error.code === 'string' ? reply.error.code : 'BAD_RESPONSE';
+    return { ok: false, code };
+  }
+  const value = read(reply.data);
+  return value === null ? { ok: false, code: 'BAD_RESPONSE' } : { ok: true, value };
+}
+
+const missing = <T>(): Promise<Answer<T>> => Promise.resolve({ ok: false, code: 'NOT_IMPLEMENTED' });
+
+export function listSkills(bridge: MajarraBridge, botId: string | null): Promise<Answer<SkillView[]>> {
+  if (!bridge.channels.includes('skills.list')) return missing();
+  return call(
+    () => bridge.invoke('skills.list', { botId }),
+    (data) => {
+      if (!isRecord(data) || !Array.isArray(data.skills)) return null;
+      const out = data.skills.map(readSkill);
+      return out.every((s): s is SkillView => s !== null) ? out : null;
+    },
+  );
+}
+
+export function getSkillBody(bridge: MajarraBridge, name: string, botId: string | null): Promise<Answer<string | null>> {
+  if (!bridge.channels.includes('skills.get')) return missing();
+  return call(
+    () => bridge.invoke('skills.get', { name, botId }),
+    (data) => {
+      if (!isRecord(data)) return null;
+      if (data.skill === null) return { value: null };
+      return isRecord(data.skill) && typeof data.skill.body === 'string' ? { value: data.skill.body } : null;
+    },
+  ).then((a) => (a.ok ? { ok: true, value: a.value.value } : a));
+}
+
+export function draftSkill(bridge: MajarraBridge, instructions: string): Promise<Answer<SkillDraftView | null>> {
+  if (!bridge.channels.includes('skills.draft')) return missing();
+  return call(
+    () => bridge.invoke('skills.draft', { instructions }),
+    (data) => {
+      if (!isRecord(data)) return null;
+      if (data.draft === null) return { value: null };
+      const draft = readDraft(data.draft);
+      return draft === null ? null : { value: draft };
+    },
+  ).then((a) => (a.ok ? { ok: true, value: a.value.value } : a));
+}
+
+export type SaveAnswer = { saved: SkillView } | { problem: SkillProblem };
+
+export function saveSkill(
+  bridge: MajarraBridge,
+  skill: { name: string; description: string; body: string; botId: string | null },
+): Promise<Answer<SaveAnswer>> {
+  if (!bridge.channels.includes('skills.save')) return missing();
+  return call(
+    () => bridge.invoke('skills.save', skill),
+    (data) => {
+      if (!isRecord(data)) return null;
+      if (data.skill === null) {
+        return (SKILL_PROBLEMS as readonly unknown[]).includes(data.problem) ? { problem: data.problem as SkillProblem } : null;
+      }
+      const saved = readSkill(data.skill);
+      return saved === null ? null : { saved };
+    },
+  );
+}
+
+export function removeSkill(bridge: MajarraBridge, name: string, botId: string | null): Promise<Answer<boolean>> {
+  if (!bridge.channels.includes('skills.remove')) return missing();
+  return call(
+    () => bridge.invoke('skills.remove', { name, botId }),
+    (data) => (isRecord(data) && typeof data.removed === 'boolean' ? data.removed : null),
+  );
+}

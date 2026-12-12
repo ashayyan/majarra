@@ -55,6 +55,9 @@ import {
   withBrowserTools,
   withApiPluginTools,
   ApiPluginTools,
+  SkillStore,
+  SkillTools,
+  withSkillTools,
   PcControl,
   BotStoreError,
   PcTools,
@@ -382,6 +385,12 @@ if (!app.requestSingleInstanceLock()) {
       log: (entry) => log({ event: 'pc-control', kind: entry.kind, ...(entry.kind === 'refused' && { reason: entry.reason }) }),
     });
     const pcTools = new PcTools({ control: pcControl, botOf: (threadId) => store.pcApps.botOfThread(threadId) });
+    // P8-B3: saved skills, in userData/skills. Only names and descriptions reach a bot until it loads one.
+    const skillStore = new SkillStore({
+      root: path.join(app.getPath('userData'), 'skills'),
+      onStrip: (_name, keys) => log({ event: 'skill-keys-dropped', count: keys.length }),
+    });
+    const skillTools = new SkillTools({ store: skillStore, botOf: (threadId) => store.pcApps.botOfThread(threadId) ?? null });
     // P8-B5: a bot hands separate parts of its work to helpers, up to 3 at once, each in a chat
     // of its own with the same bot and one budget for all. The orchestrator is made below.
     let teamOrchestrator: Orchestrator | null = null;
@@ -402,7 +411,10 @@ if (!app.requestSingleInstanceLock()) {
       try {
         bridge = await startMcpBridge({
           version: app.getVersion(),
-          tools: withDelegateTools(withPcTools(withBrowserTools(withApiPluginTools(connectorTools, apiTools), browserTools), pcTools), delegateTools),
+          tools: withSkillTools(
+            withDelegateTools(withPcTools(withBrowserTools(withApiPluginTools(connectorTools, apiTools), browserTools), pcTools), delegateTools),
+            skillTools,
+          ),
         });
       } catch {
         log({ event: 'mcp-bridge-failed' });
@@ -535,7 +547,7 @@ if (!app.requestSingleInstanceLock()) {
       redactor,
       audit,
       // P11-B3: a connected app's own read-only or destructive hints, believed only where trusted.
-      connectorHints: (tool) => delegateTools.hints(tool) ?? pcTools.hints(tool) ?? browserTools.hints(tool) ?? apiTools.hints(tool) ?? connectorTools.hints(tool),
+      connectorHints: (tool) => skillTools.hints(tool) ?? delegateTools.hints(tool) ?? pcTools.hints(tool) ?? browserTools.hints(tool) ?? apiTools.hints(tool) ?? connectorTools.hints(tool),
       // P12-L1: which actions need a yes, read at every review so a change applies at once.
       yesRules: () => yesRules.get(),
       autoReview: () => (autoReview.get().enabled ? (request) => background.ask(request) : null),
@@ -556,6 +568,8 @@ if (!app.requestSingleInstanceLock()) {
       audit,
       onFired: createRoutineFiredSender(windows, { onDrop: (issues) => log({ event: 'routine-fired-dropped', issues }) }),
       wakeLock: createRoutineWakeLock(powerSaveBlocker, log),
+      // P12-S4: a routine that starts with /name runs that saved skill (its bot's, or a shared one).
+      skillsFor: (routine) => skillStore.list(routine.botId).map((skill) => skill.name),
     });
     // After sleep, look at once: what came due while asleep is caught up (or skipped) now.
     powerMonitor.on('resume', () => scheduler.tick());
@@ -774,6 +788,7 @@ if (!app.requestSingleInstanceLock()) {
           autoReview,
           allowRules,
           botToBot,
+          skills: { store: skillStore, botExists: (botId) => store.bots.get(botId) !== null },
           // P1.5-Q1: a seeded slow paint path for the CI speed budget; E2E builds only.
           beforePaintReport: __MAJARRA_E2E__ ? createE2ePaintDelay(process.env, log) : undefined,
           // P0-B5: API keys under safeStorage; no channel reads a value back.

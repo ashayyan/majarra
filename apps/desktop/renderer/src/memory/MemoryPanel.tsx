@@ -17,6 +17,7 @@ import {
   type FactEntry,
   type MemoryScope,
 } from './api';
+import { SkillsSection } from '../skills/SkillsSection';
 import { FactItem, type FactMode } from './FactItem';
 
 /** 'user', or the id of the bot whose memory shows. */
@@ -461,6 +462,7 @@ export function MemoryPanel({ bridge, onClose }: MemoryPanelProps) {
               })}
             </ol>
           )}
+          <SkillsSection key={scope} bridge={bridge} botId={scope === 'user' ? null : scope} />
         </div>
 
         <footer className="memory-foot">

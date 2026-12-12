@@ -17,6 +17,7 @@ import { askBarRequestSchemas } from './ask-bar.js';
 import { yesRulesRequestSchemas } from './yes-rules.js';
 import { alwaysAllowRequestSchemas } from './always-allow.js';
 import { publicCheckRequestSchemas } from './public-check.js';
+import { skillsRequestSchemas } from './skills.js';
 import { deepLinkRequestSchemas } from './deep-link.js';
 import { secretRequestSchemas } from './secret.js';
 import { botToBotSettingSchema, localeSchema, onboardingStateSchema } from './settings.js';
@@ -138,6 +139,7 @@ export const ipcRequestSchemas = {
   ...yesRulesRequestSchemas,
   ...alwaysAllowRequestSchemas,
   ...publicCheckRequestSchemas,
+  ...skillsRequestSchemas,
   // Deep links (P12-I5): a link that arrived before the window could listen.
   ...deepLinkRequestSchemas,
 } as const satisfies Record<IpcChannelName, z.ZodType>;

@@ -770,6 +770,19 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   let onboarding: OnboardingState = { ...(options.onboarding ?? { done: true, step: 'meet' }) };
   let autoReview = options.autoReview === true;
   let allowRules: unknown[] = [...(options.allowRules ?? [])];
+  // P8-B3: saved skills, kept in memory for the mock.
+  type MockSkill = { name: string; description: string; body: string; botId: string | null; version: number; uses: number; origin: 'user'; lastUsed: null };
+  let skills: MockSkill[] = [];
+  const skillSummary = (k: MockSkill) => ({
+    name: k.name,
+    description: k.description,
+    origin: k.origin,
+    version: k.version,
+    uses: k.uses,
+    lastUsed: k.lastUsed,
+    botId: k.botId,
+  });
+  const skillName = /^[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?$/;
   let allowRuleIds = 0;
   let yesRules: YesRulesView = {
     send: 'bot_level',
@@ -1413,6 +1426,50 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         const p = payload as Record<string, unknown>;
         if (!hasKeys(payload, ['approvalId']) || typeof p.approvalId !== 'string') return badSecret(channel);
         return { ok: true, data: { kinds: options.privateCheck ?? [] } };
+      }
+      case 'skills.list': {
+        const p = payload as Record<string, unknown>;
+        if (!hasKeys(payload, ['botId']) || (p.botId !== null && typeof p.botId !== 'string')) return badSecret(channel);
+        const own = skills.filter((k) => p.botId !== null && k.botId === p.botId);
+        const shared = skills.filter((k) => k.botId === null && !own.some((o) => o.name === k.name));
+        return { ok: true, data: { skills: [...own, ...shared].map(skillSummary) } };
+      }
+      case 'skills.get': {
+        const p = payload as Record<string, unknown>;
+        if (!hasKeys(payload, ['name', 'botId']) || typeof p.name !== 'string') return badSecret(channel);
+        const found = skills.find((k) => k.name === p.name && k.botId === p.botId) ?? skills.find((k) => k.name === p.name && k.botId === null);
+        return { ok: true, data: { skill: found ?? null } };
+      }
+      case 'skills.draft': {
+        const p = payload as Record<string, unknown>;
+        if ((!hasKeys(payload, ['instructions']) && !hasKeys(payload, ['instructions', 'title'])) || typeof p.instructions !== 'string') {
+          return badSecret(channel);
+        }
+        const lines = p.instructions.trim().split('\n');
+        const first = (lines[0] ?? '').replace(/^#+\s*/, '').trim();
+        const rest = lines.slice(1).join('\n').trim();
+        const name = first.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64) || 'my-skill';
+        return { ok: true, data: { draft: { name, description: first, body: rest === '' ? first : rest } } };
+      }
+      case 'skills.save': {
+        const p = payload as Record<string, unknown>;
+        if (!hasKeys(payload, ['name', 'description', 'body', 'botId']) || typeof p.name !== 'string' || typeof p.description !== 'string' || typeof p.body !== 'string') {
+          return badSecret(channel);
+        }
+        if (!skillName.test(p.name)) return { ok: true, data: { skill: null, problem: 'name' } };
+        if (/sk-[A-Za-z0-9-]{20,}/.test(p.body)) return { ok: true, data: { skill: null, problem: 'secret' } };
+        const botId = typeof p.botId === 'string' ? p.botId : null;
+        const before = skills.find((k) => k.name === p.name && k.botId === botId);
+        const skill: MockSkill = { name: p.name, description: p.description, body: p.body, botId, version: (before?.version ?? 0) + 1, uses: before?.uses ?? 0, origin: 'user', lastUsed: null };
+        skills = [...skills.filter((k) => k !== before), skill].sort((a, b) => a.name.localeCompare(b.name));
+        return { ok: true, data: { skill: skillSummary(skill), problem: null } };
+      }
+      case 'skills.remove': {
+        const p = payload as Record<string, unknown>;
+        if (!hasKeys(payload, ['name', 'botId']) || typeof p.name !== 'string') return badSecret(channel);
+        const before = skills.length;
+        skills = skills.filter((k) => !(k.name === p.name && k.botId === p.botId));
+        return { ok: true, data: { removed: skills.length !== before } };
       }
       case 'settings.listAllowRules':
         if (!hasKeys(payload, [])) return badSecret(channel);

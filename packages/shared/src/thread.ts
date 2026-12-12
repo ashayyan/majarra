@@ -30,6 +30,7 @@ import type { BotToBotSetting, LocaleResponse, OnboardingState } from './setting
 import type { AutoReviewSetting, YesRules } from './yes-rules.js';
 import type { AddAskRuleResponse, AllowRulesResponse, AlwaysOfferResponse, RemoveAllowRuleResponse } from './always-allow.js';
 import type { PrivateCheckResponse } from './public-check.js';
+import type { SkillDraftResponse, SkillGetResponse, SkillRemoveResponse, SkillSaveResponse, SkillsListResponse } from './skills.js';
 import type {
   MemoryAddResponse,
   MemoryForgetResponse,
@@ -133,6 +134,11 @@ export interface IpcResponses {
   'settings.removeAllowRule': RemoveAllowRuleResponse;
   'settings.addAskRule': AddAskRuleResponse;
   'approval.privateCheck': PrivateCheckResponse;
+  'skills.list': SkillsListResponse;
+  'skills.get': SkillGetResponse;
+  'skills.draft': SkillDraftResponse;
+  'skills.save': SkillSaveResponse;
+  'skills.remove': SkillRemoveResponse;
   'settings.getOnboarding': OnboardingState;
   'settings.setOnboarding': OnboardingState;
   'settings.getBotToBot': BotToBotSetting;

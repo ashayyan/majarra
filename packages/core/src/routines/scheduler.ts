@@ -9,6 +9,7 @@ import type { ThreadStore } from '../store/threads.js';
 import { nextRunAfter } from './next-run.js';
 import { RoutineStoreError, type RoutineStore } from './routine-store.js';
 import type { RoutineRuns } from './routine-runs.js';
+import { routineSkillName, routineSkillText } from '../skills/routine-skill.js';
 
 /**
  * P5-B1: the routine scheduler. Fires each enabled routine at its next time by sending its prompt
@@ -82,6 +83,8 @@ export interface RoutineSchedulerOptions {
   graceMs?: number;
   /** Longest wait between checks. Default ROUTINE_MAX_SLEEP_MS. */
   maxSleepMs?: number;
+  /** P12-S4: the names of the skills a routine's bot may use, for a `/skill` prompt. */
+  skillsFor?: (routine: Routine) => readonly string[];
 }
 
 /** A time handled within 2 minutes of itself fired on time; later, it was missed. */
@@ -108,6 +111,7 @@ export class RoutineScheduler {
   readonly #orchestrator: RoutineSchedulerOptions['orchestrator'];
   readonly #now: () => Date;
   readonly #timers: SchedulerTimers;
+  readonly #skillsFor: (routine: Routine) => readonly string[];
   readonly #audit: AuditLog | undefined;
   readonly #onFired: RoutineSchedulerOptions['onFired'];
   readonly #wakeLock: WakeLock | undefined;
@@ -131,6 +135,18 @@ export class RoutineScheduler {
     this.#wakeLock = options.wakeLock;
     this.#graceMs = options.graceMs ?? ROUTINE_GRACE_MS;
     this.#maxSleepMs = options.maxSleepMs ?? ROUTINE_MAX_SLEEP_MS;
+    this.#skillsFor = options.skillsFor ?? (() => []);
+  }
+
+  #text(routine: Routine): string {
+    if (routineSkillName(routine.prompt) === null) return routine.prompt;
+    let names: readonly string[];
+    try {
+      names = this.#skillsFor(routine);
+    } catch {
+      names = [];
+    }
+    return routineSkillText(routine.prompt, names);
   }
 
   /** Start: handle every time missed while the app was closed, then wait for the next one. */
@@ -236,7 +252,7 @@ export class RoutineScheduler {
     let started: StartedRun;
     try {
       // P12-S8: nobody is watching, so the run's mail and posts wait for the person's Send.
-      started = this.#orchestrator.send({ threadId, text: routine.prompt, unattended: true });
+      started = this.#orchestrator.send({ threadId, text: this.#text(routine), unattended: true });
     } catch (error) {
       this.#runs.unbind(threadId);
       const [status, code] = refusal(error);

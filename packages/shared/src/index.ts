@@ -553,6 +553,24 @@ export {
 } from './always-allow.js';
 export { PRIVATE_DATA_KINDS, publicCheckRequestSchemas, type PrivateDataKind, type PrivateCheckResponse } from './public-check.js';
 export {
+  SKILL_BODY_LIMIT,
+  SKILL_BOT_ID_MAX,
+  SKILL_DESCRIPTION_LIMIT,
+  SKILL_NAME_PATTERN,
+  SKILL_ORIGINS,
+  SKILL_SAVE_PROBLEMS,
+  skillsRequestSchemas,
+  type SkillDetail,
+  type SkillDraftResponse,
+  type SkillGetResponse,
+  type SkillOriginKind,
+  type SkillRemoveResponse,
+  type SkillSaveProblem,
+  type SkillSaveResponse,
+  type SkillsListResponse,
+  type SkillSummary,
+} from './skills.js';
+export {
   DEEP_LINK_MAX,
   DEEP_LINK_SCHEME,
   DEEP_LINK_TEXT_MAX,

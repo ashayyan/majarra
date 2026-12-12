@@ -2,6 +2,10 @@ import type { AskBarStarted } from './ask-bar.js';
 import {
   ApprovalNotFoundError,
   draftBot,
+  draftSkillFromInstructions,
+  SkillError,
+  type Skill,
+  type SkillStore,
   BotPackError,
   botTemplates,
   exportPack,
@@ -44,6 +48,7 @@ import {
   type AllowRuleStore,
 } from '@majarra/core';
 import {
+  type SkillSummary,
   auditEventSchema,
   roomOwnerSchema,
   botBudgetSchema,
@@ -176,6 +181,8 @@ export interface HandlerContext {
   allowRules?: AllowRuleStore;
   /** Bots bringing each other in (P12-H5). Without it, settings.*BotToBot answer NOT_IMPLEMENTED. */
   botToBot?: BotToBotSettings;
+  /** Saved skills (P8-B3, P12-S3). Without it, skills.* answer NOT_IMPLEMENTED. */
+  skills?: { store: SkillStore; botExists: (botId: string) => boolean };
   /**
    * E2E builds only (P1.5-Q1): awaited before a first paint is recorded, to seed a slow paint
    * path and prove the CI speed budget fails. main.ts passes it only when __MAJARRA_E2E__.
@@ -1378,6 +1385,35 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   const setBotToBot: IpcHandlers['settings.setBotToBot'] = botToBotSettings
     ? async ({ on }) => botToBotSettings.set({ on })
     : notYet('settings.setBotToBot');
+  const skillsCtx = ctx.skills;
+  // A bot that is gone reads as one with no skills of its own; saving for it is refused.
+  const liveBot = (botId: string | null): string | null => (botId !== null && skillsCtx?.botExists(botId) === true ? botId : null);
+  const listSkills: IpcHandlers['skills.list'] = skillsCtx
+    ? async ({ botId }) => ({ skills: skillsCtx.store.list(liveBot(botId)).map(skillSummary) })
+    : notYet('skills.list');
+  const getSkill: IpcHandlers['skills.get'] = skillsCtx
+    ? async ({ name, botId }) => {
+        const skill = skillsCtx.store.read(name, liveBot(botId));
+        return { skill: skill === null ? null : { ...skillSummary(skill), body: skill.body } };
+      }
+    : notYet('skills.get');
+  const draftSkill: IpcHandlers['skills.draft'] = async ({ instructions, title }) => ({
+    draft: draftSkillFromInstructions(instructions, title),
+  });
+  const saveSkill: IpcHandlers['skills.save'] = skillsCtx
+    ? async ({ name, description, body, botId }) => {
+        if (botId !== null && !skillsCtx.botExists(botId)) return { skill: null, problem: 'bot' };
+        try {
+          return { skill: skillSummary(skillsCtx.store.save({ name, description, body, botId, origin: 'user' })), problem: null };
+        } catch (error) {
+          if (error instanceof SkillError) return { skill: null, problem: error.code };
+          throw error;
+        }
+      }
+    : notYet('skills.save');
+  const removeSkill: IpcHandlers['skills.remove'] = skillsCtx
+    ? async ({ name, botId }) => ({ removed: botId !== null && !skillsCtx.botExists(botId) ? false : skillsCtx.store.remove(name, botId) })
+    : notYet('skills.remove');
 
   // Kill switch and Esc (P1-B7): with no orchestrator nothing runs, so there is nothing to stop.
   // run.stopAll never throws to the renderer: a stop that failed still answers.
@@ -1471,6 +1507,11 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       'approval.decide': notYet('approval.decide'),
       'approval.alwaysOffer': notYet('approval.alwaysOffer'),
       'approval.privateCheck': notYet('approval.privateCheck'),
+      'skills.list': listSkills,
+      'skills.get': getSkill,
+      'skills.draft': draftSkill,
+      'skills.save': saveSkill,
+      'skills.remove': removeSkill,
       'run.reportPaint': notYet('run.reportPaint'),
       'engine.prewarm': notYet('engine.prewarm'),
       'approval.listPending': notYet('approval.listPending'),
@@ -1581,10 +1622,27 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     'approval.decide': decide,
     'approval.alwaysOffer': alwaysOffer,
     'approval.privateCheck': privateCheck,
+    'skills.list': listSkills,
+    'skills.get': getSkill,
+    'skills.draft': draftSkill,
+    'skills.save': saveSkill,
+    'skills.remove': removeSkill,
     'run.reportPaint': reportPaint,
     'engine.prewarm': prewarm,
     'approval.listPending': listPending,
     'run.stopAll': stopAll,
     'run.cancel': cancelRun,
+  };
+}
+
+function skillSummary(skill: Skill): SkillSummary {
+  return {
+    name: skill.name,
+    description: skill.description,
+    origin: skill.origin,
+    version: skill.version,
+    uses: skill.uses,
+    lastUsed: skill.lastUsed,
+    botId: skill.botId,
   };
 }

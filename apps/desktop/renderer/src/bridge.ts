@@ -26,6 +26,11 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'settings.removeAllowRule',
   'settings.addAskRule',
   'approval.privateCheck',
+  'skills.list',
+  'skills.get',
+  'skills.draft',
+  'skills.save',
+  'skills.remove',
   'settings.getLocale',
   'settings.setLocale',
   'settings.getOnboarding',
@@ -168,6 +173,13 @@ export interface BridgeRequests {
   'settings.removeAllowRule': { id: string };
   /** P12-L4: an Ask first rule for one bot (null: chats with no bot). */
   'approval.privateCheck': { approvalId: string };
+  /** P8-B3: a bot's skills (null: shared only). */
+  'skills.list': { botId: string | null };
+  'skills.get': { name: string; botId: string | null };
+  /** P12-S3: a skill drafted from written instructions; nothing is kept. */
+  'skills.draft': { instructions: string; title?: string };
+  'skills.save': { name: string; description: string; body: string; botId: string | null };
+  'skills.remove': { name: string; botId: string | null };
   'settings.addAskRule': { botId: string | null; scope: { kind: 'tool' | 'host' | 'command'; tool: string; value: string } };
   'settings.getLocale': Record<string, never>;
   'settings.setLocale': { locale: Locale };
