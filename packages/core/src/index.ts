@@ -694,6 +694,9 @@ export { documentHolds, INSPECT_OPEN_MAX, inspectDocument } from './documents/in
 export type { DocumentCheck } from './documents/inspect.js';
 export { DOCUMENT_TOOL_PREFIX, DocumentNotFoundError, DocumentTools, withDocumentTools } from './documents/document-tools.js';
 export type { DocumentToolsOptions } from './documents/document-tools.js';
+export { MEETING_SERIES_LIST_MAX, MeetingStore } from './meetings/meeting-store.js';
+export type { MeetingListed, MeetingRecordRefusal, MeetingRecorded } from './meetings/meeting-store.js';
+export { MEETING_TOOL_PREFIX, MeetingTools, meetingStateText, withMeetingTools } from './meetings/meeting-tools.js';
 export {
   ATTACH_KEEP_MAX,
   ATTACH_KEEP_MS,

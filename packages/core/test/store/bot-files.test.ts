@@ -73,7 +73,7 @@ describe('BotFiles', () => {
   });
 
   it('migrates down cleanly', () => {
-    expect(migrateDown(db, 33)).toEqual([34]);
+    expect(migrateDown(db, 33)).toEqual([35, 34]);
     expect(db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'bot_file'").get()).toBeUndefined();
   });
 });

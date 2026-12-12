@@ -68,7 +68,10 @@ import {
   SkillTools,
   withSkillTools,
   DocumentTools,
+  MeetingStore,
+  MeetingTools,
   withDocumentTools,
+  withMeetingTools,
   AttachmentStore,
   PcControl,
   BotStoreError,
@@ -478,17 +481,22 @@ if (!app.requestSingleInstanceLock()) {
     // P12-O3: attached files' text, until the message that carries them is sent.
   const attachmentStore = new AttachmentStore();
   const documentTools = new DocumentTools({ workspaceDir: path.join(app.getPath('userData'), 'workspace') });
+  // P12-J3/J4: meetings the bots record from the person's notes, and the decisions in force per series.
+  const meetingTools = new MeetingTools(new MeetingStore(store.db));
     let bridge: McpBridge | null = null;
     if (!__MAJARRA_E2E__) {
       try {
         bridge = await startMcpBridge({
           version: app.getVersion(),
-          tools: withDocumentTools(
-            withSkillTools(
-              withDelegateTools(withPcTools(withBrowserTools(withApiPluginTools(connectorTools, apiTools), browserTools), pcTools), delegateTools),
-              skillTools,
+          tools: withMeetingTools(
+            withDocumentTools(
+              withSkillTools(
+                withDelegateTools(withPcTools(withBrowserTools(withApiPluginTools(connectorTools, apiTools), browserTools), pcTools), delegateTools),
+                skillTools,
+              ),
+              documentTools,
             ),
-            documentTools,
+            meetingTools,
           ),
         });
       } catch {
@@ -625,7 +633,7 @@ if (!app.requestSingleInstanceLock()) {
       redactor,
       audit,
       // P11-B3: a connected app's own read-only or destructive hints, believed only where trusted.
-      connectorHints: (tool) => documentTools.hints(tool) ?? skillTools.hints(tool) ?? delegateTools.hints(tool) ?? pcTools.hints(tool) ?? browserTools.hints(tool) ?? apiTools.hints(tool) ?? connectorTools.hints(tool),
+      connectorHints: (tool) => meetingTools.hints(tool) ?? documentTools.hints(tool) ?? skillTools.hints(tool) ?? delegateTools.hints(tool) ?? pcTools.hints(tool) ?? browserTools.hints(tool) ?? apiTools.hints(tool) ?? connectorTools.hints(tool),
       // P12-L1: which actions need a yes, read at every review so a change applies at once.
       yesRules: () => yesRules.get(),
       autoReview: () => (autoReview.get().enabled ? (request) => background.ask(request) : null),

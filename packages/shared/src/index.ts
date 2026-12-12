@@ -741,3 +741,18 @@ export {
   attachRefusalSchema,
 } from './attachments.js';
 export type { AttachedFile, AttachmentChannel, AttachPickResponse, AttachRefusal } from './attachments.js';
+export {
+  MEETING_ITEMS_MAX,
+  MEETING_ITEM_TEXT_MAX,
+  MEETING_LOOK_MAX,
+  MEETING_OWNER_MAX,
+  MEETING_SERIES_MAX,
+  MEETING_SUMMARY_MAX,
+  MEETING_TITLE_MAX,
+  MEETINGS_PER_SERIES_MAX,
+  meetingActionInputSchema,
+  meetingDecisionInputSchema,
+  meetingRecordSchema,
+  meetingSeriesKey,
+} from './meetings.js';
+export type { MeetingActionView, MeetingDecisionView, MeetingRecord, MeetingSeriesState, MeetingSeriesView } from './meetings.js';
