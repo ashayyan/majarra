@@ -23,6 +23,11 @@ import { publicPostFindings } from './public-check.js';
 
 /** How long a pending approval waits for the user before it is denied. */
 export const APPROVAL_TIMEOUT_MS = 5 * 60_000;
+/**
+ * How long a routine's message waits on its card for the person's Send (P12-S8) before it is
+ * dropped unsent. Longer than APPROVAL_TIMEOUT_MS: nobody was watching when the routine ran.
+ */
+export const ROUTINE_SEND_WAIT_MS = 60 * 60_000;
 
 /** Tool input above this size is not stored; the row keeps a marker instead. */
 const MAX_INPUT_JSON = 16_000;
@@ -55,6 +60,11 @@ export interface RunPolicy {
   readonly request?: string;
   /** The bot answering this run, for its Always allow rules (P12-L2); null or absent: no bot. */
   readonly botId?: string | null;
+  /**
+   * A routine started this run with nobody watching (P12-S8). Every message it would send or post
+   * then waits on its card for the person's press, whatever the level, an earlier yes or a rule.
+   */
+  readonly unattended?: boolean;
 }
 
 /** A run that never got a RunPolicy is judged as ask_risky: every routed call asks. */
@@ -72,6 +82,8 @@ export interface ReviewResult {
   readonly askFirst?: true;
   /** A public post holds what looks like private data, so the step asks (P12-L9). */
   readonly privateData?: readonly PrivateDataKind[];
+  /** A routine's message waits on its card for the person's Send (P12-S8). */
+  readonly routineSend?: true;
 }
 
 interface RunState {
@@ -82,6 +94,12 @@ interface RunState {
   readonly inputs: Map<string, { readonly name: string; readonly input: unknown }>;
   /** Untrusted calls already counted as the job's outside reads (P12-L5). */
   readonly counted: Set<string>;
+}
+
+/** A send or a public post (P12-S8): what a routine may only draft. */
+function sendsAMessage(call: ApprovalCall, floor: ApprovalVerdict['floor']): boolean {
+  const action = actionClassFor(call, floor);
+  return action?.cls === 'send' || action?.cls === 'publish';
 }
 
 export class ApprovalNotFoundError extends Error {
@@ -331,7 +349,14 @@ export class PolicyEngine {
    * id: engines may reuse theirs across runs (FakeEngine always says ap-shell), so the renderer
    * only ever sees ours.
    */
-  requestApproval(runId: string, raw: ApprovalRecord, remember?: Remember, offer?: Offer, privateData?: readonly PrivateDataKind[]): string {
+  requestApproval(
+    runId: string,
+    raw: ApprovalRecord,
+    remember?: Remember,
+    offer?: Offer,
+    privateData?: readonly PrivateDataKind[],
+    waitMs?: number,
+  ): string {
     const request: ApprovalRecord = { ...raw, summary: this.redactSummary(raw.summary) };
     const key = engineKey(runId, request.approvalId);
     const existing = this.#byEngineId.get(key);
@@ -356,7 +381,7 @@ export class PolicyEngine {
     }
     const timer = setTimeout(() => {
       void this.#settle(approvalId, 'deny', 'timeout');
-    }, this.#timeoutMs);
+    }, waitMs ?? this.#timeoutMs);
     timer.unref?.();
     this.#pending.set(approvalId, {
       runId,
@@ -410,6 +435,11 @@ export class PolicyEngine {
     if (privateData.length > 0) {
       const held = this.requestApproval(runId, request, undefined, undefined, privateData);
       return { approvalId: held, verdict: { ...verdict, action: 'ask' }, privateData };
+    }
+    // P12-S8: a routine's message or post waits for the person's Send, with nothing offered.
+    if (state.policy.unattended === true && sendsAMessage(call, verdict.floor)) {
+      const held = this.requestApproval(runId, request, undefined, undefined, undefined, Math.max(this.#timeoutMs, ROUTINE_SEND_WAIT_MS));
+      return { approvalId: held, verdict: { ...verdict, action: 'ask' }, routineSend: true };
     }
     const remember = this.#rememberable(job, state.policy, call, seen !== undefined && seen.name === request.tool, verdict, yesRules, reads);
     const offer = this.#alwaysOfferFor(state.policy, call, seen !== undefined && seen.name === request.tool, verdict, yesRules, tainted);

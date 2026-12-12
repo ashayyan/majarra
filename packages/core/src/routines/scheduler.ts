@@ -71,7 +71,7 @@ export interface RoutineSchedulerOptions {
   routines: RoutineStore;
   runs: RoutineRuns;
   threads: Pick<ThreadStore, 'create'>;
-  orchestrator: { send(input: { threadId: string; text: string }): StartedRun };
+  orchestrator: { send(input: { threadId: string; text: string; unattended?: boolean }): StartedRun };
   now?: () => Date;
   timers?: SchedulerTimers;
   audit?: AuditLog;
@@ -235,7 +235,8 @@ export class RoutineScheduler {
     this.#runs.bind(threadId, routine.id, trigger);
     let started: StartedRun;
     try {
-      started = this.#orchestrator.send({ threadId, text: routine.prompt });
+      // P12-S8: nobody is watching, so the run's mail and posts wait for the person's Send.
+      started = this.#orchestrator.send({ threadId, text: routine.prompt, unattended: true });
     } catch (error) {
       this.#runs.unbind(threadId);
       const [status, code] = refusal(error);

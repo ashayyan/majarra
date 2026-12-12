@@ -396,7 +396,7 @@ rules hold on every surface: paying, sending, deleting outside the project and p
 | P12-S5 | Backend | Up to 50 routines per bot [44] | Unit: per-bot cap | P5-B1 | review (50 per bot or room, 400 in all; moving a routine onto a full bot is refused) |
 | P12-S6 | Backend | Event triggers [45]: webhook endpoint (local, then cloud), Slack, GitHub, Teams, Linear, Sentry, PagerDuty, Gmail; trigger text is untrusted | Integration with stubbed events: routine starts, sends still ask | P12-S4, P6-B3 | todo |
 | P12-S7 | Backend | Follow along once, then save as a routine [46] | Integration: recorded job saved as a routine after approval | P12-S2 | todo |
-| P12-S8 | Backend | Mail a routine writes waits as a draft until Send [47] | Unit: no routine sends mail without the Send press | P6-B4 | todo |
+| P12-S8 | Backend | Mail a routine writes waits as a draft until Send [47] | Unit: no routine sends mail without the Send press | P6-B4 | review (a routine run holds every send and public post on its card for up to an hour, whatever the level, an earlier yes or Always allow; unsent when the wait runs out) |
 
 **Slice 5 — Memory, team and proactive work**
 
