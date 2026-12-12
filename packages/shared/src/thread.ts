@@ -49,6 +49,7 @@ import type {
 import type { OffersCloseResponse, OffersListResponse } from './offers.js';
 import type { BriefGetResponse, BriefNowResponse, BriefSetResponse } from './brief.js';
 import type { UpdateOpenPageResponse, UpdateStatus } from './updates.js';
+import type { LearnDiscardResponse, LearnKeepResponse, LearnState } from './learn.js';
 import type { AttachPickResponse } from './attachments.js';
 import type { DocumentsGetResponse, DocumentsKeepResponse, DocumentsListResponse } from './documents.js';
 import type { ToolDetail, ToolSummary } from './tool.js';
@@ -204,6 +205,10 @@ export interface IpcResponses {
   'updates.setCheck': UpdateStatus;
   'updates.checkNow': UpdateStatus;
   'updates.openPage': UpdateOpenPageResponse;
+  'learn.list': LearnState;
+  'learn.keep': LearnKeepResponse;
+  'learn.discard': LearnDiscardResponse;
+  'learn.setReview': LearnState;
   'attach.pick': AttachPickResponse;
   'documents.list': DocumentsListResponse;
   'documents.get': DocumentsGetResponse;

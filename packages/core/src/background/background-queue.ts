@@ -22,8 +22,10 @@ const TITLE_EXCERPT_CHARS = 1_500;
 const MAX_OUTPUT_CHARS = 2_000;
 /** Most characters of a summary job's output kept (P2-B4); the budgeter cuts it to its own cap. */
 const MAX_SUMMARY_OUTPUT_CHARS = 12_000;
+/** Most characters of a review's output kept (P8-B2): a few short proposals and one skill. */
+const MAX_REVIEW_OUTPUT_CHARS = 8_000;
 
-export type BackgroundJobKind = 'title' | 'summary' | 'ask';
+export type BackgroundJobKind = 'title' | 'summary' | 'review' | 'ask';
 
 /**
  * A thread's running summary as a background job (P2-B4). The queue asks for a plan after a
@@ -40,6 +42,19 @@ export interface SummaryJobSource<P> {
   summaryRequest(plan: P): { readonly prompt: string; readonly instructions: string };
   /** Store the summary; false when nothing was written (empty reply, stale plan). */
   applySummary(plan: P, output: string): boolean;
+}
+
+/**
+ * The learning review as a background job (P8-B2): after a completed run, the source may plan a
+ * look back at it; the cheap engine proposes what is worth keeping, and the source stores the
+ * proposals for the person to approve. Nothing is kept without that approval.
+ */
+export interface ReviewJobSource<P> {
+  /** Null when this run needs no review (learning off, a tainted chat, a tiny exchange). */
+  prepareReview(info: { readonly threadId: string; readonly runId: string }): P | null;
+  reviewRequest(plan: P): { readonly prompt: string; readonly instructions: string };
+  /** Store the proposals; the count stored (0 when the reply proposed nothing usable). */
+  applyReview(plan: P, output: string): number;
 }
 
 /** What the queue logs: codes only, never prompts, engine text, titles or account details. */
@@ -86,6 +101,8 @@ export interface BackgroundQueueOptions {
   onUsage?: () => void;
   /** Running summaries (P2-B4, the context budgeter). Absent: no summary jobs. */
   summaries?: SummaryJobSource<unknown>;
+  /** The learning review (P8-B2). Absent: no review jobs. */
+  reviews?: ReviewJobSource<unknown>;
   /**
    * Masks secrets (P4-B3) in every job's prompt before the small model sees it (titles quote
    * the first exchange, summaries the folded history). Default: token shapes only.
@@ -104,6 +121,12 @@ type Job =
   | {
       readonly key: string;
       readonly kind: 'summary';
+      readonly threadId: string;
+      readonly plan: unknown;
+    }
+  | {
+      readonly key: string;
+      readonly kind: 'review';
       readonly threadId: string;
       readonly plan: unknown;
     };
@@ -146,6 +169,7 @@ export class BackgroundQueue implements BackgroundScheduler {
   readonly #log: (entry: BackgroundLogEntry) => void;
   readonly #onUsage: (() => void) | undefined;
   readonly #summaries: SummaryJobSource<unknown> | undefined;
+  readonly #reviews: ReviewJobSource<unknown> | undefined;
   readonly #redactor: Redactor;
   readonly #queue: Job[] = [];
   #foreground = 0;
@@ -168,6 +192,7 @@ export class BackgroundQueue implements BackgroundScheduler {
     this.#onThreadTitle = options.onThreadTitle;
     this.#onUsage = options.onUsage;
     this.#summaries = options.summaries;
+    this.#reviews = options.reviews;
     this.#redactor = options.redactor ?? patternRedactor;
     const log = options.log;
     this.#log = (entry) => {
@@ -206,6 +231,22 @@ export class BackgroundQueue implements BackgroundScheduler {
       // Store gone (quit): nothing to queue.
     }
     this.#enqueueSummary(info.threadId, info.botId);
+    this.#enqueueReview(info.threadId, info.runId);
+  }
+
+  /** Queue the learning review of a completed run (P8-B2); a newer run's review replaces it. */
+  #enqueueReview(threadId: string, runId: string): void {
+    const source = this.#reviews;
+    if (this.#closed || this.#engine === null || source === undefined) return;
+    let plan: unknown;
+    try {
+      plan = source.prepareReview({ threadId, runId });
+    } catch {
+      this.#log({ event: 'background-job-failed', kind: 'review', reason: 'plan' });
+      return;
+    }
+    if (plan === null) return;
+    this.#enqueue({ key: `review:${threadId}`, kind: 'review', threadId, plan });
   }
 
   /** Queue the thread's running summary when the budgeter says its history passed the trigger. */
@@ -361,9 +402,31 @@ export class BackgroundQueue implements BackgroundScheduler {
     };
   }
 
+  /** The review job (P8-B2): the source's request in, proposals stored for approval out. */
+  #reviewSpec(job: Extract<Job, { kind: 'review' }>): JobSpec {
+    const source = this.#reviews;
+    if (source === undefined) throw new JobFailed('no-source');
+    const request = source.reviewRequest(job.plan);
+    return {
+      prompt: request.prompt,
+      instructions: request.instructions,
+      maxOutputChars: MAX_REVIEW_OUTPUT_CHARS,
+      // Proposing nothing is a normal outcome, not a failure.
+      finish: (text) => {
+        source.applyReview(job.plan, text);
+      },
+    };
+  }
+
+  #specFor(job: Job): JobSpec {
+    if (job.kind === 'title') return this.#titleSpec(job);
+    if (job.kind === 'summary') return this.#summarySpec(job);
+    return this.#reviewSpec(job);
+  }
+
   async #execute(job: Job, signal: AbortSignal): Promise<void> {
     if (this.#engine === null) return;
-    const spec = job.kind === 'title' ? this.#titleSpec(job) : this.#summarySpec(job);
+    const spec = this.#specFor(job);
     const text = await this.#oneShot(spec, signal);
     if (text === null) return;
     spec.finish(text);

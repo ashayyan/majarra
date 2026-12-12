@@ -142,6 +142,7 @@ import type { AutoReviewSettings, YesRulesSettings } from './yes-rules.js';
 import type { BotToBotSettings } from './bot-to-bot.js';
 import type { NotificationSettingsStore } from './notification-settings.js';
 import type { UpdateChecker } from './updates.js';
+import type { LearnService } from './learning.js';
 import type { BotSessions } from './bot-sessions.js';
 import type { SlackForIpc } from './slack.js';
 import type { ApiProvidersForIpc } from './api-providers.js';
@@ -219,6 +220,8 @@ export interface HandlerContext {
   notifications?: Pick<NotificationSettingsStore, 'get' | 'set'>;
   /** P5-B3: the check for a newer published version. Without it, updates.* answer NOT_IMPLEMENTED. */
   updates?: Pick<UpdateChecker, 'status' | 'setCheck' | 'checkNow' | 'openPage'>;
+  /** P8-B2: the learning loop's proposals and switch. Without it, learn.* answer NOT_IMPLEMENTED. */
+  learn?: LearnService;
   /** Sign-ins the bots' browser keeps (P12-M1). Without it, botSessions.* answer NOT_IMPLEMENTED. */
   botSessions?: BotSessions;
   /**
@@ -1757,6 +1760,21 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
         'updates.checkNow': notYet('updates.checkNow'),
         'updates.openPage': notYet('updates.openPage'),
       };
+  // P8-B2: a proposal is kept or discarded only here, on the person's press.
+  const learnOf = ctx.learn;
+  const learn: Pick<IpcHandlers, 'learn.list' | 'learn.keep' | 'learn.discard' | 'learn.setReview'> = learnOf
+    ? {
+        'learn.list': async () => learnOf.state(),
+        'learn.keep': async ({ id, text }) => learnOf.keep(id, text),
+        'learn.discard': async ({ id }) => learnOf.discard(id),
+        'learn.setReview': async ({ review }) => learnOf.setReview(review),
+      }
+    : {
+        'learn.list': notYet('learn.list'),
+        'learn.keep': notYet('learn.keep'),
+        'learn.discard': notYet('learn.discard'),
+        'learn.setReview': notYet('learn.setReview'),
+      };
   const botSessionsCtx = ctx.botSessions;
   const listBotSessions: IpcHandlers['botSessions.list'] = botSessionsCtx ? async () => botSessionsCtx.list() : notYet('botSessions.list');
   const signOutBotSession: IpcHandlers['botSessions.signOut'] = botSessionsCtx
@@ -1986,6 +2004,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       'settings.getNotifications': getNotifications,
       'settings.setNotifications': setNotifications,
       ...updates,
+      ...learn,
       'botSessions.list': listBotSessions,
       'botSessions.signOut': signOutBotSession,
       'botSessions.signOutAll': signOutAllBotSessions,
@@ -2119,6 +2138,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     'settings.getNotifications': getNotifications,
     'settings.setNotifications': setNotifications,
     ...updates,
+    ...learn,
     'botSessions.list': listBotSessions,
     'botSessions.signOut': signOutBotSession,
     'botSessions.signOutAll': signOutAllBotSessions,

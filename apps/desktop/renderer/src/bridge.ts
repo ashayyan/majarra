@@ -76,6 +76,10 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'updates.setCheck',
   'updates.checkNow',
   'updates.openPage',
+  'learn.list',
+  'learn.keep',
+  'learn.discard',
+  'learn.setReview',
   'attach.pick',
   'documents.list',
   'documents.get',
@@ -199,6 +203,30 @@ export interface UpdateStatusView {
   current: string;
   latest: string | null;
   checkedAt: number | null;
+}
+
+/** P8-B2: what the learning review proposes (packages/shared/src/learn.ts). */
+export const LEARN_TEXT_MAX = 500;
+export const LEARN_KEEP_PROBLEMS = ['gone', 'text', 'name', 'description', 'steps', 'too_long', 'secret', 'too_many', 'bot'] as const;
+export type LearnKeepProblemView = (typeof LEARN_KEEP_PROBLEMS)[number];
+export interface LearnProposalView {
+  id: string;
+  kind: 'memory' | 'skill';
+  /** A memory about the person ('user') or a bot's way of working ('bot'); null for a skill. */
+  scope: 'user' | 'bot' | null;
+  botName: string | null;
+  /** The fact, or the skill's description. */
+  text: string;
+  skillName: string | null;
+  skillSteps: string | null;
+  /** Keeping it replaces a skill of the same name (the old version is kept beside it). */
+  updatesSkill: boolean;
+  threadId: string;
+  createdAt: string;
+}
+export interface LearnStateView {
+  review: boolean;
+  proposals: LearnProposalView[];
 }
 
 /** Mirrors packages/shared/src/voice.ts (P12-B3). */
@@ -438,6 +466,14 @@ export interface BridgeRequests {
   'updates.checkNow': Record<string, never>;
   /** Main opens the newer version's release page in the browser. Resolves { opened }. */
   'updates.openPage': Record<string, never>;
+  /** P8-B2: the review switch and the proposals waiting. Resolves LearnStateView. */
+  'learn.list': Record<string, never>;
+  /** Keep a proposal, optionally in the person's own words. Resolves { kept, problem }. */
+  'learn.keep': { id: string; text?: string };
+  /** Drop a proposal. Resolves { discarded }. */
+  'learn.discard': { id: string };
+  /** Turn the review after each run on or off. Resolves LearnStateView. */
+  'learn.setReview': { review: boolean };
   /**
    * P12-O3: main's own dialog for files to attach. Resolves { files: { id, name, cut? }[], refused:
    * { name, reason }[] }; never a path.

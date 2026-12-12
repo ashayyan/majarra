@@ -85,6 +85,7 @@ import {
   type BriefSettingsView,
   type NotificationSettingsView,
   type UpdateStatusView,
+  type LearnProposalView,
   type BotFileRefusal,
   type BotFileView,
   type BotSessionSiteView,
@@ -555,6 +556,8 @@ export interface MockBridgeOptions {
    * `current` is this build (default 0.1.0); `fails` makes every check fail.
    */
   updates?: { check?: boolean; current?: string; latest?: string | null; fails?: boolean };
+  /** P8-B2: the learning review: its switch (default on) and the proposals waiting (default none). */
+  learn?: { review?: boolean; proposals?: readonly LearnProposalView[] };
   /** P12-O3: what attach.pick answers. Default: the person closed the dialog. */
   attachPick?: { files: { id: string; name: string; cut?: true }[]; refused: { name: string; reason: string }[] };
   /** Sites the bots' browser is signed in to (P12-M1). */
@@ -989,6 +992,9 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     return { ...updateStatus };
   };
   let botSessions: BotSessionSiteView[] = (options.botSessions ?? []).map((s) => ({ ...s }));
+  let learnReview = options.learn?.review ?? true;
+  let learnProposals: LearnProposalView[] = (options.learn?.proposals ?? []).map((p) => ({ ...p }));
+  const learnState = () => ({ review: learnReview, proposals: learnProposals.map((p) => ({ ...p })) });
   // P12-H3: each room chat's owner, and its changes newest first.
   const roomOwners = new Map<string, string>();
   const roomOwnerLogs = new Map<string, { fromBotId: string | null; toBotId: string; at: string }[]>();
@@ -2172,6 +2178,31 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
       case 'updates.openPage':
         if (!hasKeys(payload, [])) return badSecret(channel);
         return { ok: true, data: { opened: updateStatus.state === 'available' } };
+      case 'learn.list':
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        return { ok: true, data: learnState() };
+      case 'learn.setReview': {
+        const p = (payload ?? {}) as { review?: unknown };
+        if (!hasKeys(payload, ['review']) || typeof p.review !== 'boolean') return badSecret(channel);
+        learnReview = p.review;
+        return { ok: true, data: learnState() };
+      }
+      case 'learn.keep': {
+        const p = (payload ?? {}) as { id?: unknown; text?: unknown };
+        const withText = p.text !== undefined;
+        if (!hasKeys(payload, withText ? ['id', 'text'] : ['id']) || typeof p.id !== 'string') return badSecret(channel);
+        if (withText && (typeof p.text !== 'string' || p.text.trim() === '' || p.text.length > 500)) return badSecret(channel);
+        const found = learnProposals.some((x) => x.id === p.id);
+        learnProposals = learnProposals.filter((x) => x.id !== p.id);
+        return { ok: true, data: found ? { kept: true, problem: null } : { kept: false, problem: 'gone' } };
+      }
+      case 'learn.discard': {
+        const p = (payload ?? {}) as { id?: unknown };
+        if (!hasKeys(payload, ['id']) || typeof p.id !== 'string') return badSecret(channel);
+        const found = learnProposals.some((x) => x.id === p.id);
+        learnProposals = learnProposals.filter((x) => x.id !== p.id);
+        return { ok: true, data: { discarded: found } };
+      }
       case 'brief.now': {
         if (!hasKeys(payload, [])) return badSecret(channel);
         briefToday = sampleBrief();

@@ -202,6 +202,24 @@ function inputJson(input: unknown): string | null {
 }
 
 /**
+ * Whether the thread read outside content: a message that carried outside text (P12-B4), or an
+ * earlier run that called an untrusted source (web, MCP/connector) that was not denied (P4-B2).
+ */
+export function threadTaintedIn(db: DatabaseSync, threadId: string): boolean {
+  const marked = db.prepare('SELECT untrusted_at FROM thread WHERE id = ?').get(threadId) as
+    | { untrusted_at: string | null }
+    | undefined;
+  if (marked?.untrusted_at != null) return true;
+  const rows = db
+    .prepare(
+      `SELECT DISTINCT tr.tool AS tool FROM tool_run tr JOIN run r ON r.id = tr.run_id
+       WHERE r.thread_id = ? AND tr.status != 'denied'`,
+    )
+    .all(threadId) as { tool: string }[];
+  return rows.some((r) => isUntrustedSource(r.tool));
+}
+
+/**
  * PolicyEngine v0 (P1-B6). Every approval request the engine raises becomes a pending
  * tool_run that only an explicit decision can release. Deny is the default: an approval
  * nobody answers within the timeout is denied, and so is one still open when its run ends.
@@ -312,18 +330,7 @@ export class PolicyEngine {
    * the model read stays in its context or in the recovered history.
    */
   threadTainted(threadId: string): boolean {
-    // P12-B4: outside text handed in with a message (the ask bar's item) taints the thread too.
-    const marked = this.#db.prepare('SELECT untrusted_at FROM thread WHERE id = ?').get(threadId) as
-      | { untrusted_at: string | null }
-      | undefined;
-    if (marked?.untrusted_at != null) return true;
-    const rows = this.#db
-      .prepare(
-        `SELECT DISTINCT tr.tool AS tool FROM tool_run tr JOIN run r ON r.id = tr.run_id
-         WHERE r.thread_id = ? AND tr.status != 'denied'`,
-      )
-      .all(threadId) as { tool: string }[];
-    return rows.some((r) => isUntrustedSource(r.tool));
+    return threadTaintedIn(this.#db, threadId);
   }
 
   /** Store a tool call the engine announced, its input redacted (P4-B3). Returns the tool_run id. */
