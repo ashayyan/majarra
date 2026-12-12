@@ -375,3 +375,32 @@
   margin: var(--s-2) 0 0;
   padding-inline-start: 1.2em;
 }
+
+/* P12-L6: the vault lists names only; the value field is masked. */
+.vault-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+
+.vault-item,
+.secret-field-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+}
+
+.vault-form,
+.secret-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+
+.secret-field-row input {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}

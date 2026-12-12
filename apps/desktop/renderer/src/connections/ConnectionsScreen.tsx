@@ -9,6 +9,7 @@ import { CONNECTION_URL_MAX, connect, isConnectionUrl, listConnections, revokeAl
 import { CatalogueSection } from './CatalogueSection';
 import { PhoneSection } from './PhoneSection';
 import { YesRulesSection } from '../approval/YesRulesSection';
+import { VaultSection } from '../secrets/VaultSection';
 import { AskBarSection } from '../askbar/AskBarSection';
 import { BotToBotSection } from '../rooms/BotToBotSection';
 
@@ -366,6 +367,8 @@ export function ConnectionsScreen({ bridge, onClose }: ConnectionsScreenProps) {
       />
 
       <YesRulesSection bridge={bridge} />
+
+      <VaultSection bridge={bridge} />
 
       <PhoneSection bridge={bridge} />
 
