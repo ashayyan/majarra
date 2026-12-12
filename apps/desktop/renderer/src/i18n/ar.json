@@ -1224,5 +1224,21 @@
   "routineEventPagerduty": "PagerDuty",
   "routineEventGmail": "Gmail",
   "logTriggerEvent": "بدأها حدث",
-  "routineOnEvent": "كلما أرسل {source} الحدث «{name}»"
+  "routineOnEvent": "كلما أرسل {source} الحدث «{name}»",
+  "memoryImportButton": "استيراد من مساعد آخر",
+  "memoryImportFound": "وجدت {count} معلومة في {from}",
+  "memoryImportFromChatgpt": "ملف تصدير ChatGPT",
+  "memoryImportFromGemini": "ملف Gemini",
+  "memoryImportFromFile": "الملف",
+  "memoryImportHint": "أزل علامة ما لا تريد أن أحتفظ به. لا يُحفظ شيء حتى تختار «احتفظ».",
+  "memoryImportInstructions": "تركت {count} سطرًا تبدو كتعليمات لمساعد. الاستيراد لا يضيف قواعد أبدًا.",
+  "memoryImportTooLong": "تركت {count} سطرًا أطول مما تتسع له المعلومة.",
+  "memoryImportMore": "وُجد {count} غيرها. استورد مرة أخرى لتراها بعد هذه.",
+  "memoryImportKeep": "احتفظ بـ {count}",
+  "memoryImportAdded": "أضفت {count} معلومة من الاستيراد.",
+  "memoryImportError": "لم أستطع قراءة هذا الملف. جرّب ملف conversations.json من تصدير ChatGPT، أو ملفًا نصيًا فيه معلومة في كل سطر.",
+  "memoryImportTooLarge": "حجم الملف أكبر من 200 ميغابايت، فلم أفتحه.",
+  "memoryImportNothing": "لم أجد أي معلومات في هذا الملف.",
+  "memoryImportOnlyInstructions": "كل ما في الملف يبدو كتعليمات لمساعد، فلم أحتفظ بشيء. الاستيراد لا يضيف قواعد أبدًا.",
+  "memoryImportExpired": "هذا الاستيراد لم يعد مفتوحًا. اختر الملف مرة أخرى."
 }

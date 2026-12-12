@@ -337,6 +337,7 @@ export {
   type MemorySource,
   type MemoryStoreOptions,
 } from './memory/memory-store.js';
+export { looksLikeInstruction, MEMORY_IMPORT_MAX, readMemoryExport, type MemoryImportOrigin, type MemoryImportReading } from './memory/memory-import.js';
 export {
   RECONCILE_TOLERANCE,
   UsageLedger,

@@ -1224,5 +1224,21 @@
   "routineEventPagerduty": "PagerDuty",
   "routineEventGmail": "Gmail",
   "logTriggerEvent": "started by an event",
-  "routineOnEvent": "Each time {source} sends the \"{name}\" event"
+  "routineOnEvent": "Each time {source} sends the \"{name}\" event",
+  "memoryImportButton": "Import from another assistant",
+  "memoryImportFound": "{count} facts found in {from}",
+  "memoryImportFromChatgpt": "your ChatGPT export",
+  "memoryImportFromGemini": "your Gemini file",
+  "memoryImportFromFile": "the file",
+  "memoryImportHint": "Untick anything you don't want me to keep. Nothing is kept until you choose Keep.",
+  "memoryImportInstructions": "I left out {count} lines that read like instructions to an assistant. An import never adds rules.",
+  "memoryImportTooLong": "I left out {count} lines longer than a fact can be.",
+  "memoryImportMore": "{count} more were found. Import again to see them after these.",
+  "memoryImportKeep": "Keep {count}",
+  "memoryImportAdded": "Added {count} facts from the import.",
+  "memoryImportError": "I couldn't read that file. Try a ChatGPT export's conversations.json, or a text file with one fact per line.",
+  "memoryImportTooLarge": "That file is over 200 MB, so I didn't open it.",
+  "memoryImportNothing": "I didn't find any facts in that file.",
+  "memoryImportOnlyInstructions": "Everything in that file reads like instructions to an assistant, so I kept nothing. An import never adds rules.",
+  "memoryImportExpired": "That import is no longer open. Choose the file again."
 }

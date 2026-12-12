@@ -34,6 +34,8 @@ import type { SkillDraftResponse, SkillGetResponse, SkillRemoveResponse, SkillSa
 import type {
   MemoryAddResponse,
   MemoryForgetResponse,
+  MemoryImportApplyResponse,
+  MemoryImportPickResponse,
   MemoryListResponse,
   MemoryUpdateResponse,
 } from './memory.js';
@@ -168,6 +170,8 @@ export interface IpcResponses {
   'memory.add': MemoryAddResponse;
   'memory.update': MemoryUpdateResponse;
   'memory.forget': MemoryForgetResponse;
+  'memory.importPick': MemoryImportPickResponse;
+  'memory.importApply': MemoryImportApplyResponse;
   'bot.list': BotListResponse;
   'bot.get': Bot | null;
   'bot.create': Bot;

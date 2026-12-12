@@ -3,7 +3,7 @@
  * panel gets a value or a code. Codes are main's (NOT_FOUND, INVALID_PAYLOAD, ...) or the
  * renderer's UNAVAILABLE (the call itself failed) and BAD_RESPONSE (an answer of the wrong shape).
  */
-import { MEMORY_TEXT_MAX, type BridgeChannel, type BridgeRequests, type MajarraBridge, type MemoryFact } from '../bridge';
+import { MEMORY_IMPORT_MAX, MEMORY_TEXT_MAX, type BridgeChannel, type BridgeRequests, type MajarraBridge, type MemoryFact } from '../bridge';
 
 export type MemoryScope = { scope: 'user' } | { scope: 'bot'; botId: string };
 export type MemoryResult<T> = { ok: true; value: T } | { ok: false; code: string };
@@ -103,4 +103,46 @@ export function groupFacts(facts: readonly MemoryFact[]): FactEntry[] {
       }
       return { fact, earlier };
     });
+}
+
+/** P12-M2: what an export held, as main read it. Nothing is kept until importMemoryApply. */
+export interface MemoryImportPreview {
+  id: string;
+  origin: 'chatgpt' | 'gemini' | 'file';
+  items: string[];
+  /** Lines left out because they read like instructions to an assistant. */
+  instructions: number;
+  tooLong: number;
+  more: number;
+  tooLarge: boolean;
+}
+
+const count = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0;
+
+/** A preview from main, field by field; anything off-shape is null. */
+export function readImportPreview(raw: unknown): MemoryImportPreview | null {
+  if (!isRecord(raw)) return null;
+  const { id, origin, items, instructions, tooLong, more, tooLarge } = raw;
+  if (!isId(id) || (origin !== 'chatgpt' && origin !== 'gemini' && origin !== 'file')) return null;
+  if (!Array.isArray(items) || items.length > MEMORY_IMPORT_MAX) return null;
+  if (!items.every((i): i is string => typeof i === 'string' && i !== '' && i.length <= MEMORY_TEXT_MAX)) return null;
+  if (!count(instructions) || !count(tooLong) || !count(more) || (tooLarge !== undefined && tooLarge !== true)) return null;
+  return { id, origin, items, instructions, tooLong, more, tooLarge: tooLarge === true };
+}
+
+/** Main opens its own file dialog and reads the export; null when the person closed it. */
+export function pickMemoryImport(bridge: MajarraBridge): Promise<MemoryResult<MemoryImportPreview | null>> {
+  return call(bridge, 'memory.importPick', {}, (data) => {
+    if (!isRecord(data) || !('preview' in data)) return null;
+    if (data.preview === null) return { none: true as const };
+    const preview = readImportPreview(data.preview);
+    return preview ? { preview } : null;
+  }).then((r) => (r.ok ? { ok: true, value: 'none' in r.value ? null : r.value.preview } : r));
+}
+
+/** The person's yes: keep these candidates (by place) in one scope. Resolves how many were added. */
+export function applyMemoryImport(bridge: MajarraBridge, scope: MemoryScope, previewId: string, picks: number[]): Promise<MemoryResult<number>> {
+  return call(bridge, 'memory.importApply', { ...scope, previewId, picks }, (data) =>
+    isRecord(data) && count(data.added) ? data.added : null,
+  );
 }

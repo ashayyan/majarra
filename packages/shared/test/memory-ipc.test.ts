@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { IPC_CHANNEL_NAMES } from '../src/channels.js';
 import { parseIpcRequest } from '../src/ipc.js';
-import { MEMORY_CHANNELS, MEMORY_TEXT_MAX, memoryFactSchema, memoryResponseSchemas } from '../src/memory.js';
+import { MEMORY_CHANNELS, MEMORY_IMPORT_MAX, MEMORY_TEXT_MAX, memoryFactSchema, memoryResponseSchemas } from '../src/memory.js';
 
 /** P2-B3: memory over IPC. Requests are strict; scope and botId must agree. */
 const ID = '6f1c2a4e-8b3d-4c5e-9f7a-1b2c3d4e5f60';
@@ -21,7 +21,14 @@ const ok = (channel: string, payload: unknown) => parseIpcRequest(channel, paylo
 
 describe('memory.* channels (P2-B3)', () => {
   it('are allowlisted', () => {
-    expect([...MEMORY_CHANNELS].sort()).toEqual(['memory.add', 'memory.forget', 'memory.list', 'memory.update']);
+    expect([...MEMORY_CHANNELS].sort()).toEqual([
+      'memory.add',
+      'memory.forget',
+      'memory.importApply',
+      'memory.importPick',
+      'memory.list',
+      'memory.update',
+    ]);
     for (const c of MEMORY_CHANNELS) expect(IPC_CHANNEL_NAMES).toContain(c);
   });
 
@@ -82,5 +89,34 @@ describe('memory.* channels (P2-B3)', () => {
     expect(memoryResponseSchemas['memory.update'].safeParse({ fact }).success).toBe(true);
     expect(memoryResponseSchemas['memory.forget'].safeParse({ forgotten: true }).success).toBe(true);
     expect(memoryResponseSchemas['memory.forget'].safeParse({ forgotten: 1 }).success).toBe(false);
+  });
+});
+
+describe('memory import over IPC (P12-M2)', () => {
+  const preview = { id: ID, origin: 'chatgpt', items: ['Likes tea'], instructions: 1, tooLong: 0, more: 0 };
+  it('memory.importPick takes nothing: the renderer never names a path', () => {
+    expect(ok('memory.importPick', {})).toBe(true);
+    expect(ok('memory.importPick', { path: 'C:/x.json' })).toBe(false);
+  });
+
+  it('memory.importApply names a preview and which facts, never their text', () => {
+    expect(ok('memory.importApply', { scope: 'user', previewId: ID, picks: [0, 2] })).toBe(true);
+    expect(ok('memory.importApply', { scope: 'bot', botId: 'bot-a', previewId: ID, picks: [0] })).toBe(true);
+    expect(ok('memory.importApply', { scope: 'bot', previewId: ID, picks: [0] })).toBe(false);
+    expect(ok('memory.importApply', { scope: 'user', botId: 'bot-a', previewId: ID, picks: [0] })).toBe(false);
+    expect(ok('memory.importApply', { scope: 'user', previewId: ID, picks: [] })).toBe(false);
+    expect(ok('memory.importApply', { scope: 'user', previewId: ID, picks: [MEMORY_IMPORT_MAX] })).toBe(false);
+    expect(ok('memory.importApply', { scope: 'user', previewId: ID, picks: [1.5] })).toBe(false);
+    expect(ok('memory.importApply', { scope: 'user', previewId: ID, picks: [0], texts: ['x'] })).toBe(false);
+    expect(ok('memory.importApply', { scope: 'user', previewId: 'nope', picks: [0] })).toBe(false);
+  });
+
+  it('import responses are strict', () => {
+    expect(memoryResponseSchemas['memory.importPick'].safeParse({ preview }).success).toBe(true);
+    expect(memoryResponseSchemas['memory.importPick'].safeParse({ preview: null }).success).toBe(true);
+    expect(memoryResponseSchemas['memory.importPick'].safeParse({ preview: { ...preview, tooLarge: true } }).success).toBe(true);
+    expect(memoryResponseSchemas['memory.importPick'].safeParse({ preview: { ...preview, path: '/x' } }).success).toBe(false);
+    expect(memoryResponseSchemas['memory.importApply'].safeParse({ added: 2 }).success).toBe(true);
+    expect(memoryResponseSchemas['memory.importApply'].safeParse({ added: -1 }).success).toBe(false);
   });
 });
