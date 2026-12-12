@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough, Writable } from 'node:stream';
 import { PcDriverError, type PcApp } from '@majarra/core';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { CSHARP_SOURCE, helperScript } from '../src/driver-source.js';
 import { decodeResponse, encodeRequest, parseForeground, UiaDriver, type HelperProcess } from '../src/uia-driver.js';
 import * as uia from '../src/index.js';
@@ -169,6 +169,21 @@ describe('UiaDriver', () => {
     expect(spawned[0]?.helper.killed).toBe(true);
     await driver.click(NOTEPAD, 1, 1, signal());
     expect(spawned).toHaveLength(2);
+  });
+
+  it('kills a helper that is still starting when the action is stopped, and starts a fresh one next time', async () => {
+    const { driver, spawned } = await setup(undefined, { ready: false });
+    const stop = new AbortController();
+    const typing = driver.type(NOTEPAD, 'text', stop.signal);
+    await vi.waitFor(() => expect(spawned).toHaveLength(1));
+    stop.abort();
+    await expect(typing).rejects.toThrow(/stopped/);
+    expect(spawned[0]?.helper.killed).toBe(true);
+    // The next action does not wait on the dead one.
+    const next = driver.click(NOTEPAD, 1, 1, signal());
+    await vi.waitFor(() => expect(spawned).toHaveLength(2));
+    spawned[1]?.helper.stdout.write('ready\r\n');
+    await next;
   });
 
   it('does nothing for an action already stopped', async () => {

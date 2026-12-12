@@ -192,15 +192,23 @@ export class UiaDriver implements PcDriver {
   #request(op: string, args: readonly string[], signal: AbortSignal | undefined, extraMs = 0): Promise<string> {
     const run = async (): Promise<string> => {
       if (signal?.aborted) throw new PcDriverError('Control of the PC was stopped.');
-      const helper = await this.#start();
-      if (signal?.aborted) throw new PcDriverError('Control of the PC was stopped.');
-      const id = this.#nextId++;
-      const limit = (this.#options.requestMs ?? 20_000) + extraMs;
-      const onAbort = (): void => helper.kill(new PcDriverError('Control of the PC was stopped.'));
+      const stopped = (): PcDriverError => new PcDriverError('Control of the PC was stopped.');
+      // A stop while the helper is still starting kills it too, so it is never left running.
+      const onAbort = (): void => this.#helper?.kill(stopped());
       signal?.addEventListener('abort', onAbort, { once: true });
-      const timer = setTimeout(() => helper.kill(new PcDriverError('The PC took too long, so that step was stopped.')), limit);
+      let timer: ReturnType<typeof setTimeout> | undefined;
       try {
+        const helper = await this.#start();
+        if (signal?.aborted) {
+          helper.kill(stopped());
+          throw stopped();
+        }
+        const id = this.#nextId++;
+        const limit = (this.#options.requestMs ?? 20_000) + extraMs;
+        timer = setTimeout(() => helper.kill(new PcDriverError('The PC took too long, so that step was stopped.')), limit);
         return await helper.send(id, encodeRequest(id, op, args));
+      } catch (error) {
+        throw signal?.aborted ? stopped() : error;
       } finally {
         clearTimeout(timer);
         signal?.removeEventListener('abort', onAbort);
