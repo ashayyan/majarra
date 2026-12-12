@@ -199,6 +199,11 @@ export interface HandlerContext {
   notifications?: Pick<NotificationSettingsStore, 'get' | 'set'>;
   /** Sign-ins the bots' browser keeps (P12-M1). Without it, botSessions.* answer NOT_IMPLEMENTED. */
   botSessions?: BotSessions;
+  /**
+   * Pipelines (P12-H4): starts the steps' chats and runs them in the background. Throws
+   * NotFoundError for a bot that is gone. Without it, pipeline.start answers NOT_IMPLEMENTED.
+   */
+  pipelines?: { start: (input: { title: string; goal: string; botIds: readonly string[] }) => { threadIds: string[] } };
   /** Saved skills (P8-B3, P12-S3). Without it, skills.* answer NOT_IMPLEMENTED. */
   skills?: { store: SkillStore; botExists: (botId: string) => boolean };
   /**
@@ -1532,6 +1537,10 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   const signOutAllBotSessions: IpcHandlers['botSessions.signOutAll'] = botSessionsCtx
     ? async () => botSessionsCtx.signOutAll()
     : notYet('botSessions.signOutAll');
+  const pipelinesCtx = ctx.pipelines;
+  const startPipeline: IpcHandlers['pipeline.start'] = pipelinesCtx
+    ? async ({ title, goal, botIds }) => pipelinesCtx.start({ title, goal, botIds })
+    : notYet('pipeline.start');
   const skillsCtx = ctx.skills;
   // A bot that is gone reads as one with no skills of its own; saving for it is refused.
   const liveBot = (botId: string | null): string | null => (botId !== null && skillsCtx?.botExists(botId) === true ? botId : null);
@@ -1685,6 +1694,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       'botSessions.list': listBotSessions,
       'botSessions.signOut': signOutBotSession,
       'botSessions.signOutAll': signOutAllBotSessions,
+      'pipeline.start': startPipeline,
       'thread.list': notYet('thread.list'),
       'thread.create': notYet('thread.create'),
       'thread.get': notYet('thread.get'),
@@ -1797,6 +1807,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     'botSessions.list': listBotSessions,
     'botSessions.signOut': signOutBotSession,
     'botSessions.signOutAll': signOutAllBotSessions,
+    'pipeline.start': startPipeline,
     'thread.list': async () => threads.list(),
     'thread.create': async ({ title, botId, roomId, mode, model }) => roomCall(() => threads.create({ title, botId, roomId, mode, model })),
     // P1.5-F2: one bounded page when the renderer asks for one; the whole thread otherwise.

@@ -6,6 +6,7 @@ import { offerRequestSchemas } from './offers.js';
 import { briefRequestSchemas } from './brief.js';
 import { attachmentIdsSchema, attachmentRequestSchemas } from './attachments.js';
 import { botSessionRequestSchemas } from './bot-sessions.js';
+import { pipelineRequestSchemas } from './pipeline.js';
 import { botRequestSchemas, CHAT_MODES, isBotModelId } from './bot.js';
 import { botPackRequestSchemas } from './bot-pack.js';
 import { roomRequestSchemas } from './room.js';
@@ -123,6 +124,8 @@ export const ipcRequestSchemas = {
   ...attachmentRequestSchemas,
   // Sign-ins the bots' browser remembers (P12-M1): site names only.
   ...botSessionRequestSchemas,
+  // Pipelines (P12-H4): bots in order, each step in a chat of its own.
+  ...pipelineRequestSchemas,
   // Bots (P2-B1): list, get, create, update and delete (archive when the bot has history).
   ...botRequestSchemas,
   // Bot packs (P12-B13): export chosen bots, read a pack before importing, import at Ask every time.

@@ -62,6 +62,7 @@ export const IPC_CHANNEL_NAMES = Object.freeze([
   'botSessions.list',
   'botSessions.signOut',
   'botSessions.signOutAll',
+  'pipeline.start',
   'bot.list',
   'bot.get',
   'bot.create',

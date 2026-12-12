@@ -414,3 +414,42 @@
   flex-wrap: wrap;
   gap: var(--s-2);
 }
+
+/* P12-H4: a pipeline of bots, picked in order. */
+.pipeline-form {
+  display: grid;
+  gap: var(--s-4);
+  max-inline-size: 40rem;
+}
+.pipeline-steps {
+  display: grid;
+  gap: var(--s-2);
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.pipeline-step-list {
+  display: grid;
+  gap: var(--s-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pipeline-step {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--s-2);
+}
+.pipeline-step-label {
+  display: grid;
+  gap: var(--s-1);
+  flex: 1 1 14rem;
+}
+.pipeline-actions {
+  display: flex;
+  gap: var(--s-2);
+}
+.pipeline-note:empty {
+  display: none;
+}

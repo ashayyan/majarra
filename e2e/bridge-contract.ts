@@ -79,6 +79,7 @@ export const EXPECTED_CHANNELS: readonly string[] = [
   'botSessions.list',
   'botSessions.signOut',
   'botSessions.signOutAll',
+  'pipeline.start',
   'bot.list',
   'bot.get',
   'bot.create',

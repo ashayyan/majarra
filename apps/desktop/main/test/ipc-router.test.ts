@@ -59,6 +59,7 @@ function makeHandlers(): IpcHandlers {
     'botSessions.list': vi.fn(async () => ({ sites: [] })),
     'botSessions.signOut': vi.fn(async () => ({ removed: 0 })),
     'botSessions.signOutAll': vi.fn(async () => ({ removed: 0 })),
+    'pipeline.start': vi.fn(async () => ({ threadIds: [] })),
     'run.reportPaint': vi.fn(async () => ({ recorded: true })),
     'engine.prewarm': vi.fn(async () => ({ warmed: true })),
     'approval.listPending': vi.fn(async () => ({ approvals: [] })),

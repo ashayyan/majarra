@@ -69,6 +69,7 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'botSessions.list',
   'botSessions.signOut',
   'botSessions.signOutAll',
+  'pipeline.start',
   'bot.list',
   'bot.get',
   'bot.create',
@@ -327,6 +328,11 @@ export interface BridgeRequests {
   'botSessions.list': Record<string, never>;
   'botSessions.signOut': { site: string };
   'botSessions.signOutAll': Record<string, never>;
+  /**
+   * P12-H4: bots in order, each step in a chat of its own. Resolves { threadIds: string[] }, the
+   * steps' chats in order; NOT_FOUND when a bot is gone.
+   */
+  'pipeline.start': { title: string; goal: string; botIds: string[] };
   /** Live bots, oldest first (P2-B1). Resolves { bots: BotSummary[] }, checked with listBots. */
   'bot.list': Record<string, never>;
   /** One live bot, or null. */

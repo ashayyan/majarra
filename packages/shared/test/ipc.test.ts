@@ -97,6 +97,7 @@ describe('IPC allowlist', () => {
         'botSessions.list',
         'botSessions.signOut',
         'botSessions.signOutAll',
+        'pipeline.start',
         'memory.list',
         'memory.update',
         'phone.get',

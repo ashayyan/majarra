@@ -30,6 +30,8 @@ export interface AppCommandInput {
   openConnections?: () => void;
   /** P12-F3: open settings. Left out without the app bridge, which it reads. */
   openSettings?: () => void;
+  /** P12-H4: start a pipeline of bots. Left out without the app bridge and its bots. */
+  openPipeline?: () => void;
   /** P5-F2: open the first-run welcome again, at step 1. Left out without the app bridge. */
   showWelcome?: () => void;
   /**
@@ -139,6 +141,17 @@ export function appCommands(input: AppCommandInput): PaletteCommand[] {
       label: translate(locale, 'cmdSettings'),
       alt: [translate(other, 'cmdSettings'), translate(locale, 'cmdSettingsAlt'), translate(other, 'cmdSettingsAlt')],
       run: input.openSettings,
+    });
+  }
+  if (input.openPipeline) {
+    // Found as "New pipeline" / «سلسلة بوتات جديدة», and by chain, workflow or review in either language.
+    commands.push({
+      id: 'new-pipeline',
+      group: 'actions',
+      icon: 'new',
+      label: translate(locale, 'cmdPipeline'),
+      alt: [translate(other, 'cmdPipeline'), translate(locale, 'cmdPipelineAlt'), translate(other, 'cmdPipelineAlt')],
+      run: input.openPipeline,
     });
   }
 
