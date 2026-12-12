@@ -248,6 +248,20 @@ async function httpClient(server: HttpServer, extra: Partial<Parameters<typeof o
   return { channel, client: await McpClient.connect(channel, { timeoutMs: 3000 }) };
 }
 
+/**
+ * Waits until `read` gives `want`, or `ms` pass, and returns the last value. The server hears a
+ * stream close only when the socket's close reaches it, which a busy runner can delay well past a
+ * fixed sleep (a 50 ms wait failed on windows-latest), so the tests wait for the event itself.
+ */
+async function settled<T>(read: () => T, want: T, ms = 2000): Promise<T> {
+  const until = Date.now() + ms;
+  for (;;) {
+    const value = read();
+    if (value === want || Date.now() >= until) return value;
+    await new Promise((r) => setTimeout(r, 10));
+  }
+}
+
 describe('MCP client over Streamable HTTP (P6-B1)', () => {
   it('keeps the session id and protocol version on every request, and ends the session with DELETE', async () => {
     const server = await httpServer();
@@ -277,9 +291,8 @@ describe('MCP client over Streamable HTTP (P6-B1)', () => {
     channel.onNotification((m) => notes.push(m));
     expect((await client.callTool('search', { q: 'a' })).text).toBe('found a');
     expect(notes).toContain('notifications/message');
-    await new Promise((r) => setTimeout(r, 50));
     // Each answer's stream is let go once its answer is in, though the server keeps it open.
-    expect(server.openStreams()).toBe(0);
+    expect(await settled(() => server.openStreams(), 0)).toBe(0);
     expect(channel.closed).toBe(false);
     expect(server.seen.some((s) => (s.body as { id?: string; result?: unknown })?.id === 'srv-1' && 'result' in (s.body as object))).toBe(true);
   });
@@ -290,8 +303,7 @@ describe('MCP client over Streamable HTTP (P6-B1)', () => {
     const { client, channel } = await httpClient(server);
     server.set({ hold: true });
     expect(await codeOf(client.callTool('search', {}, { timeoutMs: 200 }))).toBe('TIMEOUT');
-    await new Promise((r) => setTimeout(r, 100));
-    expect(server.openStreams()).toBe(0);
+    expect(await settled(() => server.openStreams(), 0)).toBe(0);
     expect(server.seen.some((s) => (s.body as { method?: string })?.method === 'notifications/cancelled')).toBe(true);
     expect(channel.closed).toBe(false);
   });
@@ -306,9 +318,8 @@ describe('MCP client over Streamable HTTP (P6-B1)', () => {
     await new Promise((r) => setTimeout(r, 50));
     stop.abort();
     expect(await call).toBe('ABORTED');
-    await new Promise((r) => setTimeout(r, 250));
-    expect(server.stoppedEarly()).toBe(1);
-    expect(server.openStreams()).toBe(0);
+    expect(await settled(() => server.stoppedEarly(), 1)).toBe(1);
+    expect(await settled(() => server.openStreams(), 0)).toBe(0);
     expect(channel.closed).toBe(false);
     server.set({ slowStart: 0 });
     expect((await client.callTool('search', { q: 'b' })).text).toBe('found b');
