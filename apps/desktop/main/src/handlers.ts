@@ -84,6 +84,7 @@ import {
   usageBotSchema,
   usageEngineSchema,
   usageDaySchema,
+  usageSeriesDaySchema,
   usageRunSchema,
   usageTodaySchema,
   usageWeekSchema,
@@ -103,6 +104,7 @@ import {
   type MemoryFactView,
   type PendingApproval,
   type UsageDay,
+  type UsageSeriesDay,
   type UsageRun,
   type UsageToday,
   connectionViewSchema,
@@ -257,7 +259,7 @@ export interface HandlerContext {
   /** The secret store (P0-B5). Without it, secret.* answer NOT_IMPLEMENTED. */
   secrets?: SecretsForIpc;
   /** The usage ledger (P1-B5). Without it, usage.* answer NOT_IMPLEMENTED. */
-  usage?: Pick<UsageLedger, 'today' | 'runs' | 'daily' | 'bots' | 'week' | 'engines'>;
+  usage?: Pick<UsageLedger, 'today' | 'runs' | 'daily' | 'bots' | 'week' | 'engines' | 'series'>;
   /** The memory store (P2-B3). Without it, memory.* answer NOT_IMPLEMENTED. */
   memory?: Pick<MemoryStore, 'list' | 'add' | 'supersede' | 'forget'>;
   /**
@@ -416,7 +418,7 @@ function secretHandlers(
 function usageHandlers(
   usage: HandlerContext['usage'],
   notYet: (channel: string) => () => Promise<never>,
-): Pick<IpcHandlers, 'usage.today' | 'usage.runs' | 'usage.daily' | 'usage.bots' | 'usage.week' | 'usage.engines'> {
+): Pick<IpcHandlers, 'usage.today' | 'usage.runs' | 'usage.daily' | 'usage.bots' | 'usage.week' | 'usage.engines' | 'usage.series'> {
   if (!usage) {
     return {
       'usage.today': notYet('usage.today'),
@@ -425,6 +427,7 @@ function usageHandlers(
       'usage.bots': notYet('usage.bots'),
       'usage.week': notYet('usage.week'),
       'usage.engines': notYet('usage.engines'),
+      'usage.series': notYet('usage.series'),
     };
   }
   return {
@@ -452,6 +455,8 @@ function usageHandlers(
     },
     // P3-F1: per engine and model, for the model picker's per-run cost.
     'usage.engines': async ({ days }) => ({ engines: usage.engines(days).flatMap((e) => safeUsageEngine(e)) }),
+    // P5-F1: the dashboard's series, field by field.
+    'usage.series': async ({ days }) => ({ days: usage.series(days).flatMap((d) => safeUsageSeriesDay(d)) }),
   };
 }
 
@@ -524,6 +529,24 @@ function safeUsageRun(r: UsageRun): UsageRun[] {
     ...(r.costStatus !== undefined && { costStatus: r.costStatus }),
     ...(r.planUnits !== undefined && { planUnits: r.planUnits.map((u) => ({ unit: u.unit, amount: u.amount })) }),
     ...(r.listPriceUsd !== undefined && { listPriceUsd: r.listPriceUsd }),
+  });
+  return parsed.success ? [parsed.data] : [];
+}
+
+function safeUsageSeriesDay(d: UsageSeriesDay): UsageSeriesDay[] {
+  const parsed = usageSeriesDaySchema.safeParse({
+    day: d.day,
+    tokens: d.tokens,
+    inputTokens: d.inputTokens,
+    outputTokens: d.outputTokens,
+    cacheReadTokens: d.cacheReadTokens,
+    cacheWriteTokens: d.cacheWriteTokens,
+    costUsd: d.costUsd,
+    costEstimated: d.costEstimated,
+    uncostedRuns: d.uncostedRuns,
+    runs: d.runs,
+    failedRuns: d.failedRuns,
+    cacheShare: d.cacheShare,
   });
   return parsed.success ? [parsed.data] : [];
 }

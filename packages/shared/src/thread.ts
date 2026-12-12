@@ -61,6 +61,7 @@ import type {
   UsageTodayResponse,
   UsageWeekResponse,
   UsageEnginesResponse,
+  UsageSeriesResponse,
 } from './usage.js';
 import type { SiteWarningsResponse } from './site-warnings.js';
 import type { VoiceStatus, VoiceTranscript } from './voice.js';
@@ -192,6 +193,7 @@ export interface IpcResponses {
   'usage.bots': UsageBotsResponse;
   'usage.week': UsageWeekResponse;
   'usage.engines': UsageEnginesResponse;
+  'usage.series': UsageSeriesResponse;
   'voice.status': VoiceStatus;
   'voice.set': VoiceStatus;
   'voice.download': VoiceStatus;

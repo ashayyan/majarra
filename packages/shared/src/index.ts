@@ -189,6 +189,7 @@ export {
   usageBotSchema,
   usageDaySchema,
   usageEngineSchema,
+  usageSeriesDaySchema,
   usageRequestSchemas,
   usageResponseSchemas,
   usageRunSchema,
@@ -213,6 +214,8 @@ export {
   type UsageUpdatedPayload,
   type UsageWeek,
   type UsageWeekResponse,
+  type UsageSeriesDay,
+  type UsageSeriesResponse,
 } from './usage.js';
 
 export {

@@ -33,7 +33,7 @@ function renderScreen(bridge: MajarraBridge, locale: Locale = 'en', onClose = vi
   return { ...utils, onClose };
 }
 
-const chart = () => screen.getByRole('figure');
+const chart = () => screen.getByRole('figure', { name: 'Last 14 days' });
 const bars = () => [...chart().querySelectorAll<HTMLElement>('.usage-bar-btn')];
 
 describe('usage readers', () => {
@@ -125,7 +125,7 @@ describe('UsageScreen', () => {
   it('switches the bars to tokens; the numbers table holds every day', async () => {
     const user = userEvent.setup();
     renderScreen(sampleBridge());
-    const figure = await screen.findByRole('figure');
+    const figure = await screen.findByRole('figure', { name: 'Last 14 days' });
     await user.click(within(figure).getByRole('button', { name: 'Tokens' }));
     expect(within(figure).getByRole('button', { name: 'Tokens' })).toHaveAttribute('aria-pressed', 'true');
     expect(figure).toHaveAccessibleDescription(/^Tokens over the last 14 days: /);
@@ -197,7 +197,7 @@ describe('UsageScreen', () => {
   it('says a quiet day had no runs', async () => {
     const user = userEvent.setup();
     renderScreen(sampleBridge());
-    await screen.findByRole('figure');
+    await screen.findByRole('figure', { name: 'Last 14 days' });
     const quiet = bars().find((b) => b.getAttribute('aria-label')?.includes(', 0 runs'));
     await user.click(quiet as HTMLElement);
     expect(screen.getByText(/^No runs on .+\. Pick another day above\.$/)).toBeInTheDocument();
@@ -225,7 +225,7 @@ describe('UsageScreen', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent("I couldn't read the usage ledger. Try again in a moment.");
     failDaily = false;
     await user.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(await screen.findByRole('figure')).toBeInTheDocument();
+    expect(await screen.findByRole('figure', { name: 'Last 14 days' })).toBeInTheDocument();
   });
 
   it('reads the ledger again after a usage.updated push', async () => {
@@ -240,11 +240,11 @@ describe('UsageScreen', () => {
       onUsageUpdated: (listener) => inner.onUsageUpdated(listener),
     };
     renderScreen(bridge);
-    await screen.findByRole('figure');
+    await screen.findByRole('figure', { name: 'Last 14 days' });
     const before = calls.filter((c) => c === 'usage.daily').length;
     act(() => inner.emitUsageUpdated({ tokens: 1, costUsd: 0.1, backgroundCostUsd: 0, capUsd: 2 }));
     await waitFor(() => expect(calls.filter((c) => c === 'usage.daily').length).toBe(before + 1));
-    expect(screen.getByRole('figure')).toBeInTheDocument();
+    expect(screen.getByRole('figure', { name: 'Last 14 days' })).toBeInTheDocument();
   });
 
   it('starts at its title and goes back on Esc or the back button', async () => {
@@ -275,6 +275,8 @@ describe('UsageScreen', () => {
       await screen.findByRole('table', { name: 'Runs on Fri 11 Dec' });
       // P12-O4: the spend-by-bot section loads on its own; wait for it so the snapshot is stable.
       await screen.findByRole('group', { name: 'This week' });
+      // P5-F1: so is the trend.
+      await screen.findByRole('figure', { name: 'Cost per day, last 30 days' });
       for (const el of container.querySelectorAll('[datetime]')) el.removeAttribute('datetime');
       for (const attr of ['id', 'aria-labelledby', 'aria-describedby']) {
         for (const el of container.querySelectorAll(`[${attr}]`)) el.setAttribute(attr, 'x');

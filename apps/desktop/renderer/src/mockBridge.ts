@@ -2000,6 +2000,14 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         }
         return { ok: true, data: { engines: options.usage?.engines?.(days as number) ?? [] } };
       }
+      // P5-F1: the dashboard's series from the same sample days.
+      case 'usage.series': {
+        const days = (payload as { days?: unknown } | null)?.days;
+        if (!hasKeys(payload, ['days']) || !Number.isInteger(days) || (days as number) < 1 || (days as number) > 90) {
+          return badUsage(channel);
+        }
+        return { ok: true, data: { days: options.usage?.series?.(days as number) ?? [] } };
+      }
       case 'usage.week': {
         if (!hasKeys(payload, [])) return badUsage(channel);
         if (options.usage?.week) return { ok: true, data: options.usage.week() };

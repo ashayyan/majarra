@@ -3,22 +3,26 @@ import type { MajarraBridge } from '../bridge';
 import { budgetUse, BUDGET_CELLS, fillTemplate, formatTokens, formatUsd } from '../galaxy/model';
 import { useLocale, useT } from '../i18n';
 import { USAGE_BOT_DAYS, type UsageBotRowView, type UsageWeekView } from './api';
-import { botShares, formatCount, formatDayCost, formatDayLong, markEstimate, weekChange } from './format';
+import { botShares, formatCount, formatDayCost, formatDayLong, markEstimate, periodWord, weekChange } from './format';
+import { useDayCalendar } from './calendar';
 import { useBotUsage } from './useBotUsage';
 
 /**
- * P12-O4: per-bot usage and a weekly meter, under the day bars. The figures are the ledger's own
+ * P12-O4: per-bot usage and a weekly meter, under the day bars. P5-F1: over the dashboard's
+ * chosen range (`days`, two weeks when none is given). The figures are the ledger's own
  * rollup (usage.bots, usage.week), so the rows add up to the bars over the same days. Bot names
  * are user data, shown as they are.
  */
-export function BotUsage({ bridge }: { bridge: MajarraBridge }) {
+export function BotUsage({ bridge, days = USAGE_BOT_DAYS }: { bridge: MajarraBridge; days?: number }) {
   const t = useT();
+  const locale = useLocale();
   const titleId = useId();
-  const { state, reload } = useBotUsage(bridge);
+  const { state, reload } = useBotUsage(bridge, days);
+  const period = periodWord(days, locale);
   return (
     <section className="usage-bots" aria-labelledby={titleId}>
       <h3 id={titleId} className="usage-h3">
-        {fillTemplate(t('usageBotsTitle'), { days: String(USAGE_BOT_DAYS) })}
+        {fillTemplate(t('usageBotsTitle'), { period })}
       </h3>
       {state.status === 'loading' && <p className="sand small">{t('usageLoading')}</p>}
       {state.status === 'error' && (
@@ -32,7 +36,7 @@ export function BotUsage({ bridge }: { bridge: MajarraBridge }) {
       {state.status === 'ready' && (
         <>
           <WeekMeter week={state.week} />
-          <BotTable bots={state.bots} />
+          <BotTable bots={state.bots} period={period} />
         </>
       )}
     </section>
@@ -42,6 +46,7 @@ export function BotUsage({ bridge }: { bridge: MajarraBridge }) {
 function WeekMeter({ week }: { week: UsageWeekView }) {
   const t = useT();
   const locale = useLocale();
+  const calendar = useDayCalendar();
   const labelId = useId();
   const change = weekChange(week.costUsd, week.previousCostUsd);
   const before = formatDayCost(week.previousCostUsd);
@@ -60,7 +65,7 @@ function WeekMeter({ week }: { week: UsageWeekView }) {
         {t('usageWeekTitle')}
       </span>
       <p className="usage-week-range sand small">
-        {fillTemplate(t('usageWeekRange'), { from: formatDayLong(week.from, locale), to: formatDayLong(week.to, locale) })}
+        {fillTemplate(t('usageWeekRange'), { from: formatDayLong(week.from, locale, calendar), to: formatDayLong(week.to, locale, calendar) })}
       </p>
       <div className="usage-week-figures">
         <data className="num-pixel num-pixel--secondary" dir="ltr" value={String(week.costUsd)}>
@@ -103,11 +108,11 @@ function WeekMeter({ week }: { week: UsageWeekView }) {
   );
 }
 
-function BotTable({ bots }: { bots: readonly UsageBotRowView[] }) {
+function BotTable({ bots, period }: { bots: readonly UsageBotRowView[]; period: string }) {
   const t = useT();
   const locale = useLocale();
   if (bots.length === 0) {
-    return <p className="sand small">{fillTemplate(t('usageBotsEmpty'), { days: String(USAGE_BOT_DAYS) })}</p>;
+    return <p className="sand small">{fillTemplate(t('usageBotsEmpty'), { period })}</p>;
   }
   const shares = botShares(bots);
   return (
