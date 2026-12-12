@@ -17,26 +17,58 @@ interface PdfObject {
 function objects(buf: Buffer): Map<number, PdfObject> {
   const body = buf.toString('latin1');
   const found = new Map<number, PdfObject>();
-  for (const m of body.matchAll(/(?:^|[\r\n\s])(\d+)\s+\d+\s+obj\b/g)) {
+  let integers: Map<string, number> | null = null;
+  const lengthOf = (dict: string): number | null =>
+    streamLength(dict, () => (integers ??= integerObjects(body)));
+  const header = /(?:^|[\r\n\s])(\d+)\s+\d+\s+obj\b/g;
+  // The first of: the dictionary ending in a stream, or the object ending without one.
+  const next = /(?:>>|\s)stream\r?\n|endobj/g;
+  let m: RegExpExecArray | null;
+  while ((m = header.exec(body)) !== null) {
     const num = Number(m[1]);
-    const start = (m.index ?? 0) + m[0].length;
-    const end = body.indexOf('endobj', start);
-    if (end < 0) continue;
-    const text = body.slice(start, end);
-    const at = /(?:>>|\s)stream\r?\n/.exec(text);
-    if (!at) {
-      found.set(num, { dict: text });
+    const start = m.index + m[0].length;
+    next.lastIndex = start;
+    const at = next.exec(body);
+    if (!at) break;
+    if (at[0] === 'endobj') {
+      found.set(num, { dict: body.slice(start, at.index) });
+      header.lastIndex = at.index + at[0].length;
       continue;
     }
-    const dict = text.slice(0, at.index + (at[0].startsWith('>>') ? 2 : 0));
-    const dataStart = start + at.index + at[0].length;
-    const declared = /\/Length\s+(\d+)(?!\s+\d+\s+R)/.exec(dict);
-    let dataEnd = declared ? dataStart + Number(declared[1]) : body.indexOf('endstream', dataStart);
-    if (dataEnd < dataStart || dataEnd > end) dataEnd = body.indexOf('endstream', dataStart);
-    if (dataEnd < 0 || dataEnd > end) continue;
+    const dict = body.slice(start, at.index + (at[0].startsWith('>>') ? 2 : 0));
+    const dataStart = at.index + at[0].length;
+    // Read the stream by its length, so its bytes are never taken for endstream or endobj.
+    const length = lengthOf(dict);
+    let dataEnd = length === null ? -1 : dataStart + length;
+    if (dataEnd < dataStart || !/^\s*endstream/.test(body.slice(dataEnd, dataEnd + 32))) dataEnd = body.indexOf('endstream', dataStart);
+    if (dataEnd < 0) {
+      header.lastIndex = dataStart;
+      continue;
+    }
     found.set(num, { dict, stream: buf.subarray(dataStart, dataEnd) });
+    const close = body.indexOf('endobj', dataEnd);
+    header.lastIndex = close < 0 ? dataEnd : close + 'endobj'.length;
   }
   return found;
+}
+
+/** A stream's /Length: given in its dictionary, or (as many writers do) in an object it refers to. */
+function streamLength(dict: string, integers: () => Map<string, number>): number | null {
+  // The \b stops "10 0 R" from being read as a direct length of 1.
+  const direct = /\/Length\s+(\d+)\b(?!\s+\d+\s+R)/.exec(dict);
+  if (direct) return Number(direct[1]);
+  const indirect = /\/Length\s+(\d+)\s+(\d+)\s+R/.exec(dict);
+  if (!indirect) return null;
+  return integers().get(`${indirect[1] ?? ''} ${indirect[2] ?? ''}`) ?? null;
+}
+
+/** Objects that hold just a whole number ("12 0 obj 3456 endobj"), by "number generation". Read once. */
+function integerObjects(body: string): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const m of body.matchAll(/(?:^|[\r\n\s])(\d+)\s+(\d+)\s+obj\s*(\d+)\s*endobj/g)) {
+    out.set(`${m[1] ?? ''} ${m[2] ?? ''}`, Number(m[3]));
+  }
+  return out;
 }
 
 /** A stream's bytes, inflated when Flate-encoded; null for any other filter or a bad stream. */

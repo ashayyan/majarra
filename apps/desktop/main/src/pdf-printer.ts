@@ -77,14 +77,18 @@ export function lockPrintSession(session: PrintSession, allowed: () => string | 
   session.webRequest.onBeforeRequest({ urls: ['<all_urls>'] }, (details, callback) => callback({ cancel: details.url !== allowed() }));
 }
 
-/** A printer for DocumentTools: HTML in, PDF bytes out. */
-export function createPdfPrinter(deps: PdfPrinterDeps): (html: string) => Promise<Uint8Array> {
+/**
+ * A printer for DocumentTools: HTML in, PDF bytes out, one at a time. A print whose call was
+ * stopped while it waited is skipped, and one stopped while printing ends with its window.
+ */
+export function createPdfPrinter(deps: PdfPrinterDeps): (html: string, signal?: AbortSignal) => Promise<Uint8Array> {
   let current: string | null = null;
   lockPrintSession(deps.session, () => current);
   let queue: Promise<unknown> = Promise.resolve();
   const timeoutMs = deps.timeoutMs ?? PRINT_TIMEOUT_MS;
 
-  const printOne = async (html: string): Promise<Uint8Array> => {
+  const printOne = async (html: string, signal?: AbortSignal): Promise<Uint8Array> => {
+    if (signal?.aborted) throw new Error('The print was stopped');
     const dir = await mkdtemp(path.join(deps.tempDir ?? tmpdir(), 'majarra-print-'));
     const win = deps.newWindow(PRINT_WINDOW_OPTIONS(deps.session));
     let timer: NodeJS.Timeout | undefined;
@@ -101,7 +105,10 @@ export function createPdfPrinter(deps: PdfPrinterDeps): (html: string) => Promis
       })();
       const deadline = new Promise<never>((_, reject) => {
         timer = setTimeout(() => reject(new Error('The PDF took too long to print')), timeoutMs);
+        signal?.addEventListener('abort', () => reject(new Error('The print was stopped')), { once: true });
       });
+      // Ended by the deadline or a stop: the window goes below, and its print's failure is expected.
+      work.catch(() => undefined);
       return await Promise.race([work, deadline]);
     } finally {
       clearTimeout(timer);
@@ -111,8 +118,8 @@ export function createPdfPrinter(deps: PdfPrinterDeps): (html: string) => Promis
     }
   };
 
-  return (html) => {
-    const next = queue.then(() => printOne(html));
+  return (html, signal) => {
+    const next = queue.then(() => printOne(html, signal));
     queue = next.catch(() => undefined);
     return next;
   };

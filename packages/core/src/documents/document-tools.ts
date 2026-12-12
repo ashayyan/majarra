@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { lstat, mkdir, realpath, rename, unlink, writeFile } from 'node:fs/promises';
+import { constants as fsConstants } from 'node:fs';
+import { copyFile, link, lstat, mkdir, realpath, rename, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import {
   DELIVERED_DOCUMENTS_MAX,
@@ -92,7 +93,7 @@ export interface DocumentToolsOptions {
    * Arabic included. Without it, or when it fails on Latin text, Majarra's own Latin-only writer is
    * used. It gets a page with no script and nothing to load.
    */
-  readonly printPdf?: (html: string) => Promise<Uint8Array>;
+  readonly printPdf?: (html: string, signal?: AbortSignal) => Promise<Uint8Array>;
 }
 
 /** P12-O3b: a document id the review no longer knows (discarded, or pushed out by newer ones). */
@@ -132,6 +133,31 @@ async function exists(file: string): Promise<boolean> {
   }
 }
 
+const CANCELLED = 'The call was cancelled.';
+
+/**
+ * Puts the finished temp file at `full` only if nothing is there yet, in one step: a hard link
+ * fails when the name exists, so a write that started earlier is never overwritten. Where the
+ * disk takes no links, an exclusive copy does the same. False when the file already exists.
+ */
+async function publishNew(temp: string, full: string): Promise<boolean> {
+  try {
+    await link(temp, full);
+    return true;
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === 'EEXIST') return false;
+    if (code !== 'EPERM' && code !== 'ENOTSUP' && code !== 'EXDEV' && code !== 'ENOSYS' && code !== 'EOPNOTSUPP') throw error;
+  }
+  try {
+    await copyFile(temp, full, fsConstants.COPYFILE_EXCL);
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'EEXIST') return false;
+    throw error;
+  }
+}
+
 const LATIN_ONLY = 'The document was not written: a .pdf here takes Latin text only. Write it as .docx instead, which keeps Arabic and other scripts.';
 
 /** Words for a spec the schema refused, short enough for the bot to fix it. */
@@ -144,7 +170,7 @@ export class DocumentTools {
   readonly #dir: string;
   readonly #now: () => number;
   readonly #newId: () => string;
-  readonly #printPdf: ((html: string) => Promise<Uint8Array>) | undefined;
+  readonly #printPdf: ((html: string, signal?: AbortSignal) => Promise<Uint8Array>) | undefined;
   /** P12-O3b: what the bots delivered this session, newest last, for the person to review. */
   #delivered: Delivered[] = [];
 
@@ -181,10 +207,10 @@ export class DocumentTools {
 
   async call(name: string, args: Readonly<Record<string, unknown>>, signal?: AbortSignal): Promise<Result> {
     if (!this.owns(name)) return failed('Majarra has no such document tool.');
-    if (signal?.aborted) return failed('The call was cancelled.');
+    if (signal?.aborted) return failed(CANCELLED);
     const parsed = documentSpecSchema.safeParse(args);
     if (!parsed.success) return failed(refusal(parsed.error));
-    const written = await this.write(parsed.data);
+    const written = await this.write(parsed.data, signal);
     if (!written.isError) this.#deliver(parsed.data);
     return written;
   }
@@ -249,7 +275,7 @@ export class DocumentTools {
     this.#delivered = this.#delivered.filter((x) => x.id !== id);
   }
 
-  async write(spec: DocumentSpec): Promise<Result> {
+  async write(spec: DocumentSpec, signal?: AbortSignal): Promise<Result> {
     const format = documentFormatOf(spec.path);
     if (format === null) return failed('The document was not written: the path must end in .docx, .pptx or .pdf.');
     let base: string;
@@ -274,10 +300,11 @@ export class DocumentTools {
       const words: WrittenWords = { title: spec.title, ...(spec.blocks && { blocks: spec.blocks }), ...(spec.slides && { slides: spec.slides }) };
       let bytes: Buffer;
       if (format === 'pdf' && this.#printPdf) {
-        const printed = await this.#printPdf(documentHtml(words)).then(
+        const printed = await this.#printPdf(documentHtml(words), signal).then(
           (b) => Buffer.from(b.buffer, b.byteOffset, b.byteLength),
           () => null,
         );
+        if (signal?.aborted) return failed(CANCELLED);
         // Printing failed: Latin text still has the built-in writer; any other script has nothing.
         if (printed === null && !latinOnly) return failed('The document was not written: the PDF could not be printed. Write it as .docx instead, which keeps Arabic and other scripts.');
         bytes = printed ?? writeDocument('pdf', words);
@@ -285,9 +312,20 @@ export class DocumentTools {
       if (bytes.length > DOCUMENT_BYTES_MAX) return failed('The document was not written: it would be too large.');
       const check = inspectDocument(bytes, format);
       if (!check.ok) return failed(`The document was not written: ${check.detail}.`);
-      const temp = `${full}.majarra-${process.pid}.tmp`;
+      // Stopped while it waited to print: write nothing, least of all over a file.
+      if (signal?.aborted) return failed(CANCELLED);
+      // Its own temp file: two writes to one path never share one.
+      const temp = `${full}.majarra-${randomUUID()}.tmp`;
       await writeFile(temp, bytes);
-      await rename(temp, full);
+      try {
+        if (spec.replace) await rename(temp, full);
+        else if (!(await publishNew(temp, full))) {
+          // Another write made the file while this one was printing.
+          return failed(`The document was not written: ${spec.path} already exists. Pass "replace": true to write over it.`);
+        }
+      } finally {
+        await unlink(temp).catch(() => undefined);
+      }
       const count = format === 'pptx' ? `${String(spec.slides?.length ?? 0)} slides` : `${String(spec.blocks?.length ?? 0)} blocks`;
       return { text: `Wrote ${spec.path} (${count}, ${String(bytes.length)} bytes). It opens; prove the step with {"kind": "document", "path": "${spec.path}"}.`, isError: false };
     } catch (error) {

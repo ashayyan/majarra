@@ -154,4 +154,32 @@ describe('PDF printing in a locked-down hidden window', () => {
     await Promise.all([print('a'), print('b'), print('c')]);
     expect(most).toBe(1);
   });
+
+  it('skips a print stopped while it waited, and ends one stopped while printing', async () => {
+    const s = fakeSession();
+    const seen = { destroyed: 0, prevented: 0 };
+    let windows = 0;
+    const hanging = fakeWindow({ hang: true }, seen, s);
+    const print = createPdfPrinter({
+      session: s as unknown as PrintSession,
+      tempDir: temp,
+      newWindow: (options) => {
+        windows += 1;
+        return hanging(options as unknown as Record<string, unknown>);
+      },
+    });
+    const first = new AbortController();
+    const waiting = new AbortController();
+    const running = print('<p>first</p>', first.signal);
+    const queued = print('<p>second</p>', waiting.signal);
+    waiting.abort();
+    await new Promise((r) => setTimeout(r, 20));
+    first.abort();
+    await expect(running).rejects.toThrow('stopped');
+    await expect(queued).rejects.toThrow('stopped');
+    // Only the first ever opened a window, and it is gone.
+    expect(windows).toBe(1);
+    expect(seen.destroyed).toBe(1);
+    expect(await readdir(temp)).toEqual([]);
+  });
 });
