@@ -34,6 +34,31 @@ Average word error rate over six Arabic test sets (lower is better), from the Ar
 | Cohere Transcribe 2 Nano | about 22 on the Arabic leaderboard | not yet in sherpa-onnx | released Dec 7 2026 | **watch**: add once sherpa-onnx exports it |
 | Qwen3-ASR 0.6B | not measured here | about 0.9 GB | not in the Node config yet | not offered |
 
+## Recheck for Arabic and English, smallest first (Dec 12, parked)
+
+The owner wants a model that is good or very good in **both** Arabic and English, and as small as possible, because
+voice may later run inside the app or on a server. On that basis the best fit is **Cohere Transcribe 2 Nano**.
+The owner parked the switch for later, so the build below still lists the first three models and the mic stays hidden.
+
+| Model | Size (int8) | English WER (Open ASR avg) | Arabic WER | Note |
+|---|---|---|---|---|
+| Cohere Transcribe 2 Nano (450M, Apache-2.0) | about 0.5 GB | 5.22 | 22.29 (Open Universal Arabic ASR leaderboard) | must be told the language; also fast on a server (8,120x real time on one H100, Cohere's figure) |
+| Cohere Transcribe 2 (2B, Apache-2.0) | about 2.7 GB | 4.39 | 19.96 | best on both, four times Nano's size |
+| Qwen3-ASR 0.6B (Apache-2.0) | about 0.9 GB | LibriSpeech 2.11 clean, 4.55 other | 25.51 FLEURS ar, 45.99 Common Voice ar | larger than Nano and weaker on Arabic |
+| Whisper large-v3-turbo (MIT) | about 1.0 GB | close to large-v3's 7.44 (both 10.1 on ESB) | about 40 (six-set average, arXiv 2504.12254) | detects the language itself, so mixed sentences work |
+| Whisper small (MIT) | about 0.5 GB | weaker | about 55 | too weak in Arabic |
+
+The Arabic figures come from different test sets, so compare them roughly.
+
+**Proposed when the owner picks this up:** make Nano the default, keep Whisper turbo for speech that mixes Arabic and
+English in one sentence, and drop Whisper small and the first Cohere Transcribe (2.7 GB). Nano takes its language from
+the app's language, with a quick switch next to the mic. sherpa-onnx has no official Nano package yet (only community
+exports, tested with its Cohere loader), so export our own from Cohere's own weights with sherpa-onnx's export script,
+then pin its files like the others.
+
+Sources: https://cohere.com/blog/transcribe-2 , https://huggingface.co/blog/CohereLabs/cohere-transcribe-03-2026-release ,
+https://arxiv.org/abs/2601.21337 , https://arxiv.org/abs/2510.06961 , https://huggingface.co/efficient-speech/lite-whisper-large-v3-turbo
+
 ## What was built
 - **Engine:** sherpa-onnx in Electron's main process, behind a `Transcriber` interface (whisper.cpp with Vulkan can be added later without touching the UI).
 - **Models:** Whisper turbo (default), Cohere Transcribe (best Arabic, asks for the language), Whisper small (light). None ships in the installer. The person turns voice on in Settings, picks a model, and is asked once before the download with its size shown.
