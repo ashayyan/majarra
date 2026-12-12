@@ -1,6 +1,6 @@
 /** P11-F1: the job view crosses main → renderer only through these strict schemas. */
 import { describe, expect, it } from 'vitest';
-import { JOB_HELPERS_MAX, clarifySchema, jobBlockSchema, jobRequestSchemas, jobViewSchema, parseJobUpdatedPayload } from '../src/index.js';
+import { JOB_HELPERS_MAX, WAIT_HOURS_MAX, clarifySchema, evidenceSchema, jobBlockSchema, jobItemViewSchema, jobRequestSchemas, jobViewSchema, parseJobUpdatedPayload } from '../src/index.js';
 
 const VIEW = {
   id: 'j1',
@@ -87,5 +87,29 @@ describe('questions before a plan (P12-B11)', () => {
     const block = { kind: 'clarify', question: 'Before I plan, 2 questions.', questions: ['Which city?', 'How many?'] };
     expect(jobBlockSchema.parse(block)).toEqual(block);
     expect(jobBlockSchema.safeParse({ ...block, questions: [''] }).success).toBe(false);
+  });
+});
+
+describe('waits for mail and queues (P12-D1)', () => {
+  it('a mail wait names a sender or a subject, and its hours stay within a week', () => {
+    expect(evidenceSchema.safeParse({ kind: 'mail', from: '@venue.test' }).success).toBe(true);
+    expect(evidenceSchema.safeParse({ kind: 'mail', subject: 'Receipt', hours: WAIT_HOURS_MAX }).success).toBe(true);
+    expect(evidenceSchema.safeParse({ kind: 'mail' }).success).toBe(false);
+    expect(evidenceSchema.safeParse({ kind: 'mail', from: '  ' }).success).toBe(false);
+    expect(evidenceSchema.safeParse({ kind: 'mail', from: 'a', hours: WAIT_HOURS_MAX + 1 }).success).toBe(false);
+    expect(evidenceSchema.safeParse({ kind: 'mail', from: 'a', hours: 0 }).success).toBe(false);
+    expect(evidenceSchema.safeParse({ kind: 'mail', from: 'a', body: 'x' }).success).toBe(false);
+  });
+
+  it('a queue wait names a queue by a plain name', () => {
+    expect(evidenceSchema.safeParse({ kind: 'queue', queue: 'deploy-done', hours: 2 }).success).toBe(true);
+    expect(evidenceSchema.safeParse({ kind: 'queue', queue: 'Deploy Done' }).success).toBe(false);
+  });
+
+  it('an item view says only that it is waiting, never since when', () => {
+    const item = { position: 0, title: 'Ask', evidence: { kind: 'mail', from: 'a@b.test' }, status: 'open', attempts: 0, lastFailure: null, proof: null, needs: [], pays: false };
+    expect(jobItemViewSchema.safeParse({ ...item, waiting: true }).success).toBe(true);
+    expect(jobItemViewSchema.safeParse({ ...item, waiting: false }).success).toBe(false);
+    expect(jobItemViewSchema.safeParse({ ...item, waitSince: '2026-12-12T08:00:00Z' }).success).toBe(false);
   });
 });

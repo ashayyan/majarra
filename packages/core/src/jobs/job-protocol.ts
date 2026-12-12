@@ -2,6 +2,8 @@ import {
   CLARIFY_QUESTIONS_MAX,
   CLARIFY_QUESTION_MAX,
   JOB_ITEMS_MAX,
+  WAIT_HOURS_DEFAULT,
+  WAIT_HOURS_MAX,
   appKey,
   botBlockSchema,
   clarifySchema,
@@ -11,6 +13,7 @@ import {
   type JobPlan,
 } from '@majarra/shared';
 import { SCRIPT_CHECKS } from './script-checks.js';
+import { mailWhat } from './evidence.js';
 
 /**
  * Goal mode's wire with the bot (P11-B1, P11-B2): what we ask on each turn, and the fenced
@@ -62,6 +65,8 @@ const describeEvidence = (e: Evidence): string => {
   if (e.kind === 'file') return `the file ${e.path} exists and is not empty`;
   if (e.kind === 'url') return `${e.url} loads`;
   if (e.kind === 'site') return `the live site ${e.url} answers 200${e.contains !== undefined ? ` and its page shows "${e.contains}"` : ''}`;
+  if (e.kind === 'mail') return `${mailWhat(e)} arrives in the person's mail after this step (I wait up to ${e.hours ?? WAIT_HOURS_DEFAULT} hours for it)`;
+  if (e.kind === 'queue') return `an item arrives on the "${e.queue}" queue after this step (I wait up to ${e.hours ?? WAIT_HOURS_DEFAULT} hours for it)`;
   const script = scriptOf(e.name);
   return script
     ? `the workspace's package.json "${script}" script passes (a script that cannot fail, like "exit 0", does not count)`
@@ -74,6 +79,21 @@ const checksHelp = (checks: readonly string[]): string[] => {
   return scripts.length > 0 ? [`A check runs the workspace's own package.json script: ${scripts.join(', ')}. Prefer one when the step is code.`] : [];
 };
 
+
+/**
+ * P12-D1: the waits a plan may use, offered only when mail can be read or a queue is set up. The
+ * mail's own words never reach the bot: the step only learns that it came.
+ */
+const waitHelp = (mail: boolean, queues: readonly string[]): string[] => {
+  const kinds = [
+    ...(mail ? ['{"kind": "mail", "from": an address or @domain, "subject": text in the subject, "hours": 1 to ' + String(WAIT_HOURS_MAX) + '} (from or subject, or both)'] : []),
+    ...(queues.length > 0 ? [`{"kind": "queue", "queue": one of ${queues.map((q) => `"${q}"`).join(', ')}, "hours": 1 to ${WAIT_HOURS_MAX}}`] : []),
+  ];
+  if (kinds.length === 0) return [];
+  return [
+    `When a step has to wait for someone else (a reply, a confirmation mail, a build or form that reports back), its evidence can be ${kinds.join(' or ')}. I do the step once, then wait for the item to arrive, up to "hours" (default ${WAIT_HOURS_DEFAULT}), and ask the person if it does not. Use a wait only after a step that makes the item come; never wait for something nobody was asked for.`,
+  ];
+};
 
 const SITE_HELP =
   'When the goal puts something on the web, a later step deploys it with the deploy tools of the apps the person connected (Vercel, Netlify, Cloudflare), and that step\'s evidence is the site check on the live address, with "contains" set to text from the page you built, so a parked or old page does not count.';
@@ -132,6 +152,10 @@ export function planPrompt(
     readonly apps?: readonly string[];
     readonly missing?: readonly string[];
     readonly clarify?: boolean;
+    /** P12-D1: mail can be read, so a step may wait for a mail. */
+    readonly mail?: boolean;
+    /** P12-D1: the queues a step may wait on. */
+    readonly queues?: readonly string[];
   } = {},
 ): string {
   const named = checks.length > 0 ? ` or {"kind": "check", "name": one of ${checks.map((c) => `"${c}"`).join(', ')}}` : '';
@@ -140,6 +164,7 @@ export function planPrompt(
     '',
     `Work this goal to the end. First, break it into at most ${JOB_ITEMS_MAX} steps in order. Each step needs evidence I can check myself: {"kind": "file", "path": a file in the workspace}, {"kind": "url", "url": a page that must load}, {"kind": "site", "url": a live https address, "contains": text the page must show}${named}.`,
     ...checksHelp(checks),
+    ...waitHelp(options.mail === true, options.queues ?? []),
     SITE_HELP,
     ...appsHelp(options.apps ?? []),
     'Reply with the plan only, ending with the block below. If you cannot plan without the person, use the majarra-blocked block instead.',

@@ -39,6 +39,15 @@ export function appKey(name: string): string {
     .replace(/-+$/, '');
 }
 
+/** P12-D1: the longest a step may wait for mail or a queue item, in hours (a week). */
+export const WAIT_HOURS_MAX = 168;
+/** P12-D1: how long a step waits when its evidence names no time. */
+export const WAIT_HOURS_DEFAULT = 24;
+/** P12-D1: the longest sender or subject text a mail wait looks for. */
+export const MAIL_MATCH_MAX = 200;
+
+const waitHours = z.number().int().min(1).max(WAIT_HOURS_MAX).optional();
+
 export const evidenceSchema = z.discriminatedUnion('kind', [
   /** A file in the workspace exists and is not empty. */
   z.strictObject({ kind: z.literal('file'), path: z.string().min(1).max(500) }),
@@ -64,6 +73,24 @@ export const evidenceSchema = z.discriminatedUnion('kind', [
       .refine((u) => /^https:\/\//i.test(u) && URL.canParse(u), 'https URL'),
     contains: z.string().trim().min(1).max(SITE_CONTAINS_MAX).optional(),
   }),
+  /**
+   * P12-D1: mail arrives in the person's connected mail after the step started waiting: from a
+   * sender (an address, or a domain after @) and/or with text in its subject. At least one of the
+   * two. The step waits up to `hours`, then asks the person.
+   */
+  z
+    .strictObject({
+      kind: z.literal('mail'),
+      from: z.string().trim().min(1).max(MAIL_MATCH_MAX).optional(),
+      subject: z.string().trim().min(1).max(MAIL_MATCH_MAX).optional(),
+      hours: waitHours,
+    })
+    .refine((e) => e.from !== undefined || e.subject !== undefined, 'a sender or a subject'),
+  /**
+   * P12-D1: an item arrives on one of the app's named queues (a webhook a local tool posts to)
+   * after the step started waiting. The step waits up to `hours`, then asks the person.
+   */
+  z.strictObject({ kind: z.literal('queue'), queue: z.string().regex(CHECK_NAME), hours: waitHours }),
 ]);
 export type Evidence = z.infer<typeof evidenceSchema>;
 
@@ -149,6 +176,8 @@ export const jobItemViewSchema = z.strictObject({
   /** P11-B8: the apps the step needs and whether it books or buys. */
   needs: z.array(appKeySchema).max(STEP_APPS_MAX),
   pays: z.boolean(),
+  /** P12-D1: the step's work is done and it is waiting for its mail or queue item. */
+  waiting: z.literal(true).optional(),
 });
 export type JobItemView = z.infer<typeof jobItemViewSchema>;
 

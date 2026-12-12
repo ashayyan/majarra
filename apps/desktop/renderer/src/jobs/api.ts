@@ -14,6 +14,8 @@ import {
   JOB_BUDGET_MAX_USD,
   JOB_CHECK_NAME,
   JOB_DETAIL_MAX,
+  JOB_MAIL_MATCH_MAX,
+  JOB_WAIT_HOURS_MAX,
   JOB_GOAL_MAX,
   JOB_HELPERS_MAX,
   JOB_HELPER_STATUSES,
@@ -54,6 +56,20 @@ function readEvidence(raw: unknown): JobEvidence | null {
     if (raw.contains === undefined) return { kind: 'site', url: raw.url };
     return isText(raw.contains, 200, 1) ? { kind: 'site', url: raw.url, contains: raw.contains } : null;
   }
+  // P12-D1: a wait for mail or a queue item, up to a week.
+  const hours = raw.hours;
+  const hoursOk = hours === undefined || (isCount(hours) && hours >= 1 && hours <= JOB_WAIT_HOURS_MAX);
+  if (raw.kind === 'mail' && hasOnly(raw, ['kind', 'from', 'subject', 'hours']) && hoursOk) {
+    const from = raw.from;
+    const subject = raw.subject;
+    if (from !== undefined && !isText(from, JOB_MAIL_MATCH_MAX, 1)) return null;
+    if (subject !== undefined && !isText(subject, JOB_MAIL_MATCH_MAX, 1)) return null;
+    if (from === undefined && subject === undefined) return null;
+    return { kind: 'mail', ...(from !== undefined && { from }), ...(subject !== undefined && { subject }), ...(typeof hours === 'number' && { hours }) };
+  }
+  if (raw.kind === 'queue' && hasOnly(raw, ['kind', 'queue', 'hours']) && hoursOk && typeof raw.queue === 'string' && JOB_CHECK_NAME.test(raw.queue)) {
+    return { kind: 'queue', queue: raw.queue, ...(typeof hours === 'number' && { hours }) };
+  }
   if (raw.kind === 'check' && hasOnly(raw, ['kind', 'name']) && typeof raw.name === 'string' && JOB_CHECK_NAME.test(raw.name)) {
     return { kind: 'check', name: raw.name };
   }
@@ -89,7 +105,7 @@ function readBlock(raw: unknown): JobBlock | null {
 }
 
 function readItem(raw: unknown): JobItemView | null {
-  if (!isRecord(raw) || !hasOnly(raw, ['position', 'title', 'evidence', 'status', 'attempts', 'lastFailure', 'proof', 'needs', 'pays'])) return null;
+  if (!isRecord(raw) || !hasOnly(raw, ['position', 'title', 'evidence', 'status', 'attempts', 'lastFailure', 'proof', 'needs', 'pays', 'waiting'])) return null;
   const { position, title, status, attempts, lastFailure, proof } = raw;
   const evidence = readEvidence(raw.evidence);
   if (!evidence || !isCount(position) || position > JOB_ITEMS_MAX || !isText(title, JOB_ITEM_TITLE_MAX, 1)) return null;
@@ -97,7 +113,8 @@ function readItem(raw: unknown): JobItemView | null {
   if (!(lastFailure === null || isText(lastFailure, JOB_DETAIL_MAX)) || !(proof === null || isText(proof, JOB_DETAIL_MAX))) return null;
   const needs = readApps(raw.needs, JOB_STEP_APPS_MAX, 0);
   if (needs === null || typeof raw.pays !== 'boolean') return null;
-  return { position, title, evidence, status, attempts, lastFailure, proof, needs, pays: raw.pays };
+  if (raw.waiting !== undefined && raw.waiting !== true) return null;
+  return { position, title, evidence, status, attempts, lastFailure, proof, needs, pays: raw.pays, ...(raw.waiting === true && { waiting: true as const }) };
 }
 
 const JOB_KEYS = ['id', 'threadId', 'goal', 'status', 'budgetUsd', 'block', 'items', 'spentUsd', 'spentEstimated', 'usage', 'helpers', 'createdAt', 'updatedAt'];

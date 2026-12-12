@@ -540,6 +540,10 @@ export const JOB_BUDGET_MAX_USD = 1000;
 export const JOB_DETAIL_MAX = 500;
 /** Names of checks the app registers (`tests`, `build`…), never a command line. */
 export const JOB_CHECK_NAME = /^[a-z][a-z0-9-]{0,39}$/;
+/** Same as WAIT_HOURS_MAX in @majarra/shared (P12-D1). */
+export const JOB_WAIT_HOURS_MAX = 168;
+/** Same as MAIL_MATCH_MAX in @majarra/shared (P12-D1). */
+export const JOB_MAIL_MATCH_MAX = 200;
 export const JOB_STATUSES = Object.freeze(['planning', 'running', 'blocked', 'done', 'failed', 'cancelled'] as const);
 export const JOB_ITEM_STATUSES = Object.freeze(['open', 'done', 'failed'] as const);
 /** Mirrors JOB_HELPERS_MAX, JOB_HELPER_TITLE_MAX and JOB_HELPER_STATUSES in shared (P11-B11). */
@@ -567,7 +571,11 @@ export type JobEvidence =
   | { kind: 'file'; path: string }
   | { kind: 'url'; url: string }
   | { kind: 'check'; name: string }
-  | { kind: 'site'; url: string; contains?: string };
+  | { kind: 'site'; url: string; contains?: string }
+  /** P12-D1: a mail from a sender and/or with text in its subject arrives. */
+  | { kind: 'mail'; from?: string; subject?: string; hours?: number }
+  /** P12-D1: an item arrives on a named queue. */
+  | { kind: 'queue'; queue: string; hours?: number };
 
 /** Same shape as JobBlock in @majarra/shared: the one question a job waits on. */
 export interface JobBlock {
@@ -596,6 +604,8 @@ export interface JobItemView {
   needs: string[];
   /** The step books or buys something (P11-B8). */
   pays: boolean;
+  /** P12-D1: the step's work is done and it is waiting for its mail or queue item. */
+  waiting?: true;
 }
 
 /** Same shape as JobUsageView in @majarra/shared (P11-F4). */

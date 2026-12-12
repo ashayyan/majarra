@@ -20,6 +20,8 @@ export interface JobItem {
   readonly needs: readonly string[];
   /** P11-B8: the step books or buys something. */
   readonly pays: boolean;
+  /** P12-D1: when the step started waiting for mail or a queue, or null when it is not waiting. */
+  readonly waitSince: string | null;
 }
 
 export interface Job {
@@ -104,6 +106,7 @@ interface ItemRow {
   proof_json: string | null;
   needs_json: string;
   pays: number;
+  wait_since: string | null;
 }
 
 /** A stored needs list, kept only when every entry is still an app key. */
@@ -249,9 +252,14 @@ export class JobStore {
     this.#db.prepare('INSERT OR IGNORE INTO goal_run (run_id, job_id, position) VALUES (?, ?, ?)').run(runId, id, position);
   }
 
+  /** P12-D1: mark the step as waiting from `at`, or clear the wait with null. */
+  itemWaiting(id: string, position: number, at: string | null): void {
+    this.#db.prepare('UPDATE goal_item SET wait_since = ?, updated_at = ? WHERE job_id = ? AND position = ?').run(at, this.#stamp(), id, position);
+  }
+
   itemPassed(id: string, position: number, proof: string): void {
     this.#db
-      .prepare("UPDATE goal_item SET status = 'done', attempts = attempts + 1, last_failure = NULL, proof_json = ?, updated_at = ? WHERE job_id = ? AND position = ?")
+      .prepare("UPDATE goal_item SET status = 'done', attempts = attempts + 1, last_failure = NULL, proof_json = ?, wait_since = NULL, updated_at = ? WHERE job_id = ? AND position = ?")
       .run(JSON.stringify({ detail: proof }), this.#stamp(), id, position);
   }
 
@@ -259,7 +267,7 @@ export class JobStore {
   itemFailed(id: string, position: number, failure: string, final: boolean): number {
     this.#db
       .prepare(
-        `UPDATE goal_item SET attempts = attempts + 1, last_failure = ?, status = CASE WHEN ? THEN 'failed' ELSE status END, updated_at = ?
+        `UPDATE goal_item SET attempts = attempts + 1, last_failure = ?, status = CASE WHEN ? THEN 'failed' ELSE status END, wait_since = NULL, updated_at = ?
          WHERE job_id = ? AND position = ?`,
       )
       .run(failure.slice(0, 500), final ? 1 : 0, this.#stamp(), id, position);
@@ -310,7 +318,7 @@ export class JobStore {
   #toJob(row: JobRow): Job {
     const items = (
       this.#db
-        .prepare('SELECT position, title, evidence_json, status, attempts, last_failure, proof_json, needs_json, pays FROM goal_item WHERE job_id = ? ORDER BY position')
+        .prepare('SELECT position, title, evidence_json, status, attempts, last_failure, proof_json, needs_json, pays, wait_since FROM goal_item WHERE job_id = ? ORDER BY position')
         .all(row.id) as unknown as ItemRow[]
     ).flatMap((r): JobItem[] => {
       const evidence = evidenceSchema.safeParse(parseJson(r.evidence_json));
@@ -327,6 +335,7 @@ export class JobStore {
           proof: typeof proof?.detail === 'string' ? proof.detail : null,
           needs: readNeeds(r.needs_json),
           pays: r.pays === 1,
+          waitSince: r.wait_since,
         },
       ];
     });

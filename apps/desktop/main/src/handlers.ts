@@ -958,6 +958,7 @@ export function toJobView(job: Job): JobView | null {
       proof: clip(i.proof),
       needs: [...i.needs],
       pays: i.pays,
+      ...(i.waitSince !== null && i.status === 'open' && { waiting: true as const }),
     })),
     spentUsd: job.spentUsd,
     spentEstimated: job.spentEstimated,

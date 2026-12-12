@@ -160,6 +160,19 @@ describe('readJobView', () => {
     expect(site({ kind: 'site', url: 'https://acme.example/' })).toEqual({ kind: 'site', url: 'https://acme.example/' });
   });
 
+  it('accepts a step that waits for mail or a queue item, and whether it is waiting (P12-D1)', () => {
+    const one = (patch: Partial<JobItemView>) => readJobView(view({ items: [item(0, patch)] }))?.items[0];
+    expect(one({ evidence: { kind: 'mail', from: '@venue.test', hours: 48 }, waiting: true })).toMatchObject({
+      evidence: { kind: 'mail', from: '@venue.test', hours: 48 },
+      waiting: true,
+    });
+    expect(one({ evidence: { kind: 'queue', queue: 'deploy-done' } })?.evidence).toEqual({ kind: 'queue', queue: 'deploy-done' });
+    expect(one({ evidence: { kind: 'mail' } })).toBeUndefined();
+    expect(one({ evidence: { kind: 'mail', subject: 'x', hours: 169 } })).toBeUndefined();
+    expect(one({ evidence: { kind: 'queue', queue: 'Bad Name' } })).toBeUndefined();
+    expect(one({ waiting: false as never })).toBeUndefined();
+  });
+
   it.each([
     ['not an object', null],
     ['an extra key', { ...view(), extra: 1 }],
@@ -258,6 +271,13 @@ describe('job panel states', () => {
     expect(second).toHaveTextContent(fillTemplate(en.jobAttempts, { count: '2' }));
     expect(third).toHaveTextContent(en.jobItemOpen);
     expect(third).toHaveTextContent(fillTemplate(en.jobEvidenceCheck, { value: 'tests' }));
+  });
+
+  it('a step waiting for mail says what it waits for and that the wait uses no bot time (P12-D1)', async () => {
+    open(mock([view({ items: [item(0, { title: 'Ask the venue', evidence: { kind: 'mail', from: '@venue.test', subject: 'confirmed' }, waiting: true })] })]));
+    await panel();
+    expect(steps()[0]).toHaveTextContent(fillTemplate(en.jobEvidenceMail, { value: '@venue.test · confirmed' }));
+    expect(steps()[0]).toHaveTextContent(en.jobItemWaiting);
   });
 
   it('a live-site step shows the address that has to answer (P11-B6)', async () => {
