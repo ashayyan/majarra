@@ -198,6 +198,35 @@
   min-inline-size: 96px;
 }
 
+/* P7-B1: messages written while the bot answers, each sent after the reply before it ends. */
+.chat-waiting {
+  display: grid;
+  gap: var(--s-2);
+  padding-block: var(--s-2);
+  border-block-start: 2px solid var(--line);
+}
+
+.chat-waiting ol {
+  display: grid;
+  gap: var(--s-2);
+  margin: 0;
+  padding-inline-start: var(--s-4);
+}
+
+.chat-waiting li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+}
+
+.chat-waiting-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-inline-size: 0;
+}
+
 /* A new chat's mode and model, picked before its first prompt. */
 .chat-picks {
   display: flex;

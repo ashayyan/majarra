@@ -53,7 +53,7 @@ describe('ChatView approvals (P1-F2b)', () => {
     expect(within(card).getByRole('button', { name: 'ارفض' })).toHaveFocus();
     // UX-3: the run line says the bot is waiting on this card.
     expect(screen.getByRole('status')).toHaveTextContent('البوت ينتظر موافقتك');
-    expect(screen.getByRole('button', { name: 'أرسل' })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('button', { name: 'أضِف للانتظار' })).toHaveAttribute('aria-disabled', 'true'); // P7-B1: a new message would wait
   });
 
   it('Deny sends deny once, keeps the card in the thread marked denied, and puts focus back in the prompt', async () => {

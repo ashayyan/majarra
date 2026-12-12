@@ -23,6 +23,8 @@ const AR = {
   threads: 'المحادثات',
   waiting: 'البوت ينتظر موافقتك.',
   send: 'أرسل',
+  // P7-B1: while a run is live, the composer's button queues the next message.
+  queue: 'أضِف للانتظار',
   approve: 'اسمح',
   // P12-L2: when the step can be saved as Always allow, Approve reads "Allow once".
   allowOnce: 'السماح مرة واحدة',
@@ -250,7 +252,7 @@ test.describe('approval card (P1-F2b + P1-B6)', () => {
     await expect(c).not.toHaveAttribute('data-decision', /.+/);
     // The run is still live: the composer holds and the run line says it waits on the card.
     await expect(status(page)).toHaveText(AR.waiting);
-    await expect(page.getByRole('button', { name: AR.send, exact: true })).toHaveAttribute('aria-disabled', 'true');
+    await expect(page.getByRole('button', { name: AR.queue, exact: true })).toHaveAttribute('aria-disabled', 'true');
     await expect(page.getByText(DENIED_TEXT)).toHaveCount(0);
 
     await page.waitForTimeout(SETTLE_MS);
