@@ -89,6 +89,7 @@ import { createJobAlerter } from './job-alerts.js';
 import { createPhone, openPhoneSettings } from './phone.js';
 import { openFollowUpSeen, startFollowUps } from './follow-ups.js';
 import { loadApiPlugins } from './api-plugins.js';
+import { applyNetworkSettings, loadNetworkSettings, type NetworkSettings } from './network-rules.js';
 import {
   createAuditAppendedSender,
   createJobUpdatedSender,
@@ -144,13 +145,15 @@ function serveRenderer(root: string, log: Logger, locale: LocaleSettings): void 
   protocol.handle(APP_SCHEME, (request) => rendererResponse(root, request.url, { log, locale: () => uiLocale(locale) }));
 }
 
-function lockDownSessions(): void {
+function lockDownSessions(network: NetworkSettings, log: Logger): void {
   session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
 
   // Majarra's own browser (P11-B9): the bots' partition gets its own, stricter rules.
   const botSession = session.fromPartition(BOT_PARTITION);
   hardenBotSession(botSession);
+  // P12-E2: the bots' proxy and any company authority, from network-rules.json.
+  applyNetworkSettings(botSession, network).catch(() => log({ event: 'network-settings-failed' }));
 
   app.on('web-contents-created', (_event, contents) => {
     if (contents.session === botSession) {
@@ -302,7 +305,8 @@ if (!app.requestSingleInstanceLock()) {
     // D21: first run follows the Windows display language; the in-app switch is saved. Native
     // dialogs and the load error page use it too (P1.5-F3 follow-up).
     const locale = openLocaleSettings(app.getPath('userData'), () => app.getPreferredSystemLanguages());
-    lockDownSessions();
+    const network = loadNetworkSettings(app.getPath('userData'), (reason) => log({ event: 'network-rules-skipped', reason }));
+    lockDownSessions(network, log);
     serveRenderer(root, log, locale);
     let store: AppStore;
     try {
