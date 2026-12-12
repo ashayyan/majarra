@@ -211,6 +211,7 @@ describe('job.* (P11-F1)', () => {
       status: 'running',
       budgetUsd: null,
       planAttempts: 0,
+      clarified: false,
       block: null,
       answer: null,
       items: [{ position: 0, title: 't', evidence: { kind: 'check', name: 'tests' }, status: 'open', attempts: 1, lastFailure: 'x'.repeat(900), proof: null, needs: [], pays: false }],

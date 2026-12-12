@@ -33,7 +33,7 @@ export const ALERT_MEMORY = 200;
 /** Longest goal the title carries; the rest is cut with an ellipsis. */
 export const ALERT_GOAL_MAX = 60;
 
-type Reason = 'login' | 'payment' | 'captcha' | 'decision' | 'cap' | 'stuck' | 'run_check' | 'connect' | 'purchase';
+type Reason = 'login' | 'payment' | 'captcha' | 'decision' | 'cap' | 'stuck' | 'run_check' | 'connect' | 'purchase' | 'clarify';
 
 interface Words {
   readonly waiting: string;
@@ -55,6 +55,7 @@ const WORDS: Readonly<Record<Locale, Words>> = Object.freeze({
       run_check: 'your OK to run a script from the workspace',
       connect: 'apps to connect',
       purchase: 'your yes to a purchase',
+      clarify: 'a few questions before it plans',
     },
     done: 'Done. Every step passed its check.',
     failed: 'Stopped. It could not finish a step.',
@@ -71,6 +72,7 @@ const WORDS: Readonly<Record<Locale, Words>> = Object.freeze({
       run_check: 'إذنك بتشغيل سكربت من مساحة العمل',
       connect: 'تطبيقات تحتاج إلى ربطها',
       purchase: 'موافقتك على عملية شراء',
+      clarify: 'بضعة أسئلة قبل أن يضع الخطة',
     },
     done: 'انتهى. كل خطوة اجتازت فحصها.',
     failed: 'توقف. لم يستطع إنهاء خطوة.',

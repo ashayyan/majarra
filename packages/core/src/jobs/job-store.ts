@@ -29,6 +29,8 @@ export interface Job {
   readonly status: JobStatus;
   readonly budgetUsd: number | null;
   readonly planAttempts: number;
+  /** P12-B11: the job already asked its questions before planning; it never asks them again. */
+  readonly clarified: boolean;
   readonly block: JobBlock | null;
   readonly answer: string | null;
   readonly items: readonly JobItem[];
@@ -85,6 +87,7 @@ interface JobRow {
   status: JobStatus;
   budget_usd: number | null;
   plan_attempts: number;
+  clarified: number;
   block_json: string | null;
   answer: string | null;
   created_at: string;
@@ -232,6 +235,11 @@ export class JobStore {
     }
   }
 
+  /** P12-B11: the job asked its questions before planning; from now on it only plans. */
+  markClarified(id: string): void {
+    this.#db.prepare('UPDATE goal_job SET clarified = 1, updated_at = ? WHERE id = ?').run(this.#stamp(), id);
+  }
+
   countPlanAttempt(id: string): number {
     this.#db.prepare('UPDATE goal_job SET plan_attempts = plan_attempts + 1, updated_at = ? WHERE id = ?').run(this.#stamp(), id);
     return this.get(id)?.planAttempts ?? 0;
@@ -354,6 +362,7 @@ export class JobStore {
       status: row.status,
       budgetUsd: row.budget_usd,
       planAttempts: row.plan_attempts,
+      clarified: row.clarified === 1,
       block: block?.success ? block.data : null,
       answer: row.answer,
       items,

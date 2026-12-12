@@ -739,3 +739,107 @@ describe('goal-mode protocol', () => {
     expect(await checker.check({ kind: 'check', name: 'tests' })).toMatchObject({ ok: false });
   });
 });
+
+describe('JobRunner asks before it plans (P12-B11)', () => {
+  const ONE_STEP = [{ title: 'Write the invite', evidence: { kind: 'file', path: 'invite.txt' } }];
+  const isPlanTurn = (prompt: string) => stepOf(prompt) === null;
+
+  it('asks up to 3 questions once, then plans with the answers', async () => {
+    const engine = new ScriptEngine((prompt) => {
+      if (isPlanTurn(prompt) && /majarra-clarify/.test(prompt)) {
+        return { text: `A few things first.${fence('clarify', { questions: ['What date is the party?', 'How many guests?'] })}` };
+      }
+      if (isPlanTurn(prompt)) return { text: fence('plan', ONE_STEP) };
+      writeFileSync(path.join(work, 'invite.txt'), 'Saturday, 12 guests');
+      return { text: DONE };
+    });
+    const { runner, changes } = setup(engine);
+    const job = runner.start({ threadId, goal: 'Plan a birthday party' });
+    await runner.idle();
+
+    const asked = runner.store.get(job.id);
+    expect(asked?.status).toBe('blocked');
+    expect(asked?.items).toEqual([]);
+    expect(asked?.clarified).toBe(true);
+    expect(asked?.block).toEqual({
+      kind: 'clarify',
+      question: 'Before I plan "Plan a birthday party", I have 2 questions.',
+      questions: ['What date is the party?', 'How many guests?'],
+    });
+    expect(changes.at(-1)?.block?.kind).toBe('clarify');
+
+    expect(runner.answer(job.id, 'Saturday the 19th, about 12')).toBe(true);
+    await runner.idle();
+    expect(runner.store.get(job.id)?.status).toBe('done');
+    // 1 clarify turn + 1 plan + 1 step; the plan saw the answer next to the questions and was not offered questions again.
+    expect(engine.prompts).toHaveLength(3);
+    const plan = engine.prompts[1] ?? '';
+    expect(plan).toContain('The person answered your question: Saturday the 19th, about 12');
+    expect(plan).toContain('(You asked before planning: 1. What date is the party? 2. How many guests?)');
+    expect(plan).not.toContain('majarra-clarify');
+  });
+
+  it('a clear goal plans on the first turn, and questions sent later count for nothing', async () => {
+    let planTurns = 0;
+    const engine = new ScriptEngine((prompt) => {
+      if (!isPlanTurn(prompt)) {
+        writeFileSync(path.join(work, 'invite.txt'), 'hi');
+        return { text: DONE };
+      }
+      planTurns += 1;
+      // The first planning turn sends no usable block; the retry, which offers no questions, asks anyway.
+      if (planTurns === 1) return { text: 'Thinking about it.' };
+      if (planTurns === 2) return { text: fence('clarify', { questions: ['Which colour?'] }) };
+      return { text: fence('plan', ONE_STEP) };
+    });
+    const { runner } = setup(engine);
+    const job = runner.start({ threadId, goal: 'Write an invite to invite.txt' });
+    await runner.idle();
+    expect(engine.prompts[0]).toContain('majarra-clarify');
+    expect(engine.prompts[1]).not.toContain('majarra-clarify');
+    // Two planning turns without a plan: the job asks what done looks like, not the late questions.
+    const end = runner.store.get(job.id);
+    expect(end?.status).toBe('blocked');
+    expect(end?.block?.kind).toBe('stuck');
+    expect(end?.clarified).toBe(false);
+  });
+
+  it('questions are asked once, also after a restart', async () => {
+    const engine = new ScriptEngine((prompt) =>
+      isPlanTurn(prompt) && /majarra-clarify/.test(prompt) ? { text: fence('clarify', { questions: ['Which city?'] }) } : { text: fence('plan', ONE_STEP) },
+    );
+    const { runner } = setup(engine);
+    const job = runner.start({ threadId, goal: 'Book a table' });
+    await runner.idle();
+    expect(runner.store.get(job.id)?.block?.kind).toBe('clarify');
+    runner.suspend();
+
+    // A new runner (the app restarted) on the same database: the answer leads straight to a plan.
+    const second = setup(engine);
+    expect(second.runner.answer(job.id, 'Riyadh')).toBe(true);
+    await second.runner.idle();
+    const planPrompts = engine.prompts.filter(isPlanTurn);
+    expect(planPrompts).toHaveLength(2);
+    expect(planPrompts[1]).not.toContain('majarra-clarify');
+    expect(planPrompts[1]).toContain('1. Which city?');
+    expect(second.runner.store.get(job.id)?.items).toHaveLength(1);
+  });
+
+  it('a malformed question block is not a question', () => {
+    expect(readSignal(fence('clarify', { questions: [] }))).toEqual({ kind: 'none' });
+    expect(readSignal(fence('clarify', { questions: ['a', 'b', 'c', 'd'] }))).toEqual({ kind: 'none' });
+    expect(readSignal(fence('clarify', { questions: ['x'.repeat(201)] }))).toEqual({ kind: 'none' });
+    expect(readSignal(fence('clarify', { questions: ['  Which one?  '] }))).toEqual({ kind: 'clarify', questions: ['Which one?'] });
+  });
+});
+
+describe('migration 29: a job asks its questions once', () => {
+  it('adds goal_job.clarified, off for existing jobs, and takes it back', () => {
+    const cols = () => (db.prepare('PRAGMA table_info(goal_job)').all() as { name: string }[]).map((c) => c.name);
+    expect(cols()).toContain('clarified');
+    migrateDown(db, 28);
+    expect(cols()).not.toContain('clarified');
+    runMigrations(db);
+    expect(cols()).toContain('clarified');
+  });
+});

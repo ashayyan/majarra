@@ -131,6 +131,7 @@ const BLOCK_LINE: Partial<Record<JobBlock['kind'], MessageKey>> = {
   captcha: 'jobBlockCaptcha',
   stuck: 'jobBlockStuck',
   connect: 'jobBlockConnect',
+  clarify: 'jobBlockClarify',
 };
 
 /** Kinds where the step was the person's to do elsewhere: Continue alone is the answer. */
@@ -244,6 +245,15 @@ function JobQuestion({ job, block, state }: { job: JobView; block: JobBlock; sta
       <p id={`${id}-q`} className="job-ask-question">
         <bdi>{block.question}</bdi>
       </p>
+      {block.questions && block.questions.length > 0 && (
+        <ol className="job-clarify" aria-label={t('jobClarifyQuestions')}>
+          {block.questions.map((q, i) => (
+            <li key={i} dir="auto">
+              {q}
+            </li>
+          ))}
+        </ol>
+      )}
       {line && <p className="job-ask-line">{line}</p>}
       {block.prepared && (
         <div className="job-prepared">

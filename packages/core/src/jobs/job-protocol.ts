@@ -1,7 +1,10 @@
 import {
+  CLARIFY_QUESTIONS_MAX,
+  CLARIFY_QUESTION_MAX,
   JOB_ITEMS_MAX,
   appKey,
   botBlockSchema,
+  clarifySchema,
   planSchema,
   type BotBlock,
   type Evidence,
@@ -22,9 +25,11 @@ export type BotSignal =
   | { readonly kind: 'plan'; readonly plan: JobPlan }
   | { readonly kind: 'done' }
   | { readonly kind: 'blocked'; readonly block: BotBlock }
+  /** P12-B11: questions before the plan; only a first planning turn that offered them takes them. */
+  | { readonly kind: 'clarify'; readonly questions: readonly string[] }
   | { readonly kind: 'none' };
 
-const FENCE = /```majarra-(plan|done|blocked)[ \t]*\r?\n([\s\S]*?)```/g;
+const FENCE = /```majarra-(plan|done|blocked|clarify)[ \t]*\r?\n([\s\S]*?)```/g;
 
 /** The last majarra block of a reply, checked; `none` when there is none or it does not parse. */
 export function readSignal(reply: string): BotSignal {
@@ -42,6 +47,10 @@ export function readSignal(reply: string): BotSignal {
   if (last[1] === 'plan') {
     const plan = planSchema.safeParse(json);
     return plan.success ? { kind: 'plan', plan: plan.data } : { kind: 'none' };
+  }
+  if (last[1] === 'clarify') {
+    const clarify = clarifySchema.safeParse(json);
+    return clarify.success ? { kind: 'clarify', questions: clarify.data.questions } : { kind: 'none' };
   }
   const block = botBlockSchema.safeParse(json);
   return block.success ? { kind: 'blocked', block: block.data } : { kind: 'none' };
@@ -101,8 +110,18 @@ export const BROWSER_HELP = `If no connected app can do this step and you have M
 const PAY_APPROVED = `The person said yes to the purchase shown to them. Complete exactly that purchase once. If the item, seller or total is not what they saw, do not pay: end with a new majarra-blocked block of kind "payment" that shows what changed.`;
 
 /**
+ * P12-B11: on the first planning turn only, the bot may ask a few questions instead of guessing
+ * at something that would change the plan. It is asked once; after the answer it must plan.
+ */
+const CLARIFY_HELP = `Before you plan, check whether the goal leaves out something only the person can say and that would change the plan a lot (which one, how many, a date, a budget, a place, a style). If it does, you may ask first, once, instead of planning: end with the block below, with at most ${CLARIFY_QUESTIONS_MAX} short questions (each under ${CLARIFY_QUESTION_MAX} characters, in the person's language). Ask nothing you can sensibly decide yourself or find out in their apps; if the goal is clear enough, plan now.
+\`\`\`majarra-clarify
+{"questions": ["…"]}
+\`\`\``;
+
+/**
  * The first turn: turn the goal into a checklist with a provable check per item. `apps` are the
  * connected apps' names; `missing` the apps an earlier plan needed that the person did not connect.
+ * `clarify` (P12-B11) lets this turn ask its questions first instead.
  */
 export function planPrompt(
   goal: string,
@@ -112,6 +131,7 @@ export function planPrompt(
     readonly answer?: string | null;
     readonly apps?: readonly string[];
     readonly missing?: readonly string[];
+    readonly clarify?: boolean;
   } = {},
 ): string {
   const named = checks.length > 0 ? ` or {"kind": "check", "name": one of ${checks.map((c) => `"${c}"`).join(', ')}}` : '';
@@ -134,9 +154,19 @@ export function planPrompt(
         ]
       : []),
     ...(options.retry ? ['', 'Your last reply had no plan in that exact format. Send it again.'] : []),
+    ...(options.clarify ? ['', CLARIFY_HELP] : []),
     '',
     BLOCKED_HELP,
   ].join('\n');
+}
+
+/**
+ * P12-B11: the person's answer to the questions asked before planning, kept with the questions so
+ * the planning turn sees what each answer is to.
+ */
+export function clarifyAnswer(questions: readonly string[], text: string): string {
+  const asked = questions.map((q, i) => `${i + 1}. ${q}`).join(' ');
+  return `${text}\n(You asked before planning: ${asked})`;
 }
 
 /** One turn on one item. `failure` is why the last attempt did not pass; `answer` the person's reply to a block. */

@@ -9,6 +9,8 @@ import {
   JOB_APP_KEY,
   JOB_STEP_APPS_MAX,
   JOB_CONNECT_APPS_MAX,
+  JOB_CLARIFY_QUESTIONS_MAX,
+  JOB_CLARIFY_QUESTION_MAX,
   JOB_BUDGET_MAX_USD,
   JOB_CHECK_NAME,
   JOB_DETAIL_MAX,
@@ -62,15 +64,28 @@ function readEvidence(raw: unknown): JobEvidence | null {
 const readApps = (v: unknown, max: number, min: number): string[] | null =>
   Array.isArray(v) && v.length >= min && v.length <= max && v.every((a) => typeof a === 'string' && JOB_APP_KEY.test(a)) ? [...(v as string[])] : null;
 
+/** A clarify block's questions: one to three short texts (P12-B11). */
+const readQuestions = (v: unknown): string[] | null =>
+  Array.isArray(v) && v.length >= 1 && v.length <= JOB_CLARIFY_QUESTIONS_MAX && v.every((q) => isText(q, JOB_CLARIFY_QUESTION_MAX, 1)) ? [...(v as string[])] : null;
+
 function readBlock(raw: unknown): JobBlock | null {
-  if (!isRecord(raw) || !hasOnly(raw, ['kind', 'question', 'prepared', 'position', 'apps'])) return null;
+  if (!isRecord(raw) || !hasOnly(raw, ['kind', 'question', 'prepared', 'position', 'apps', 'questions'])) return null;
   const { kind, question, prepared, position } = raw;
   if (!oneOf(JOB_BLOCK_KINDS, kind) || !isText(question, BLOCK_QUESTION_MAX, 1)) return null;
   if (prepared !== undefined && !isText(prepared, BLOCK_PREPARED_MAX)) return null;
   if (position !== undefined && !isCount(position)) return null;
   const apps = raw.apps === undefined ? undefined : readApps(raw.apps, JOB_CONNECT_APPS_MAX, 1);
   if (apps === null) return null;
-  return { kind, question, ...(prepared !== undefined && { prepared }), ...(position !== undefined && { position }), ...(apps !== undefined && { apps }) };
+  const questions = raw.questions === undefined ? undefined : readQuestions(raw.questions);
+  if (questions === null) return null;
+  return {
+    kind,
+    question,
+    ...(prepared !== undefined && { prepared }),
+    ...(position !== undefined && { position }),
+    ...(apps !== undefined && { apps }),
+    ...(questions !== undefined && { questions }),
+  };
 }
 
 function readItem(raw: unknown): JobItemView | null {

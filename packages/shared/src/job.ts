@@ -24,6 +24,9 @@ export const APP_KEY = /^[a-z0-9][a-z0-9-]{0,39}$/;
 export const STEP_APPS_MAX = 8;
 /** Most apps one `connect` question names. */
 export const CONNECT_APPS_MAX = 20;
+/** P12-B11: most questions a bot may ask before it plans a job, and the longest one. */
+export const CLARIFY_QUESTIONS_MAX = 3;
+export const CLARIFY_QUESTION_MAX = 200;
 
 /** A connected app's name put the way steps name apps: lower case, words joined by `-`. */
 export function appKey(name: string): string {
@@ -86,9 +89,10 @@ export type JobPlan = z.infer<typeof planSchema>;
  * are the runner's own: `run_check` asks before a check runs a workspace script, which `prepared`
  * shows as it would run; `connect` (P11-B8) names in `apps` the apps the plan needs that are not
  * connected; `purchase` (P11-B8) asks for a yes before a step that books or buys goes through,
- * with what the bot got ready in `prepared`.
+ * with what the bot got ready in `prepared`. `clarify` (P12-B11) holds, in `questions`, the few
+ * questions the bot asked before planning; the plan is made once the person answered them.
  */
-export const BLOCK_KINDS = ['login', 'payment', 'captcha', 'decision', 'cap', 'stuck', 'run_check', 'connect', 'purchase'] as const;
+export const BLOCK_KINDS = ['login', 'payment', 'captcha', 'decision', 'cap', 'stuck', 'run_check', 'connect', 'purchase', 'clarify'] as const;
 export type BlockKind = (typeof BLOCK_KINDS)[number];
 
 /** What the bot may say it is blocked on: everything but the runner's own kinds. */
@@ -100,6 +104,12 @@ export const botBlockSchema = z.strictObject({
 });
 export type BotBlock = z.infer<typeof botBlockSchema>;
 
+const clarifyQuestionsSchema = z.array(z.string().trim().min(1).max(CLARIFY_QUESTION_MAX)).min(1).max(CLARIFY_QUESTIONS_MAX);
+
+/** P12-B11: what a bot may ask once, before it plans: one to three short questions. */
+export const clarifySchema = z.strictObject({ questions: clarifyQuestionsSchema });
+export type Clarify = z.infer<typeof clarifySchema>;
+
 export const jobBlockSchema = z.strictObject({
   kind: z.enum(BLOCK_KINDS),
   question: z.string().min(1).max(BLOCK_QUESTION_MAX),
@@ -108,6 +118,8 @@ export const jobBlockSchema = z.strictObject({
   position: z.number().int().min(0).optional(),
   /** A `connect` block's missing apps, as steps name them. */
   apps: z.array(appKeySchema).min(1).max(CONNECT_APPS_MAX).optional(),
+  /** A `clarify` block's questions, in the order the bot asked them. */
+  questions: clarifyQuestionsSchema.optional(),
 });
 export type JobBlock = z.infer<typeof jobBlockSchema>;
 
