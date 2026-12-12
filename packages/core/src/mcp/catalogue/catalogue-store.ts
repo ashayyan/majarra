@@ -3,6 +3,7 @@ import {
   CATALOGUE_DESCRIPTION_MAX,
   CATALOGUE_TITLE_MAX,
   VETTED,
+  catalogueSearchText,
   vettedFor,
   type CatalogueEntry,
 } from './catalogue.js';
@@ -43,17 +44,13 @@ interface Row {
   own_domain: number;
 }
 
-function searchText(entry: CatalogueEntry): string {
-  return `${entry.title} ${entry.id} ${entry.description}`.toLowerCase();
-}
-
 function likePattern(query: string): string {
   return `%${query.toLowerCase().replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 }
 
 function vettedMatches(query: string): CatalogueEntry[] {
   const q = query.toLowerCase();
-  return VETTED.filter((e) => q === '' || searchText(e).includes(q));
+  return VETTED.filter((e) => q === '' || catalogueSearchText(e).includes(q));
 }
 
 export class CatalogueStore {
@@ -156,7 +153,7 @@ export class CatalogueStore {
           continue;
         }
         const title = e.title.slice(0, CATALOGUE_TITLE_MAX) || e.id.slice(0, CATALOGUE_TITLE_MAX);
-        insert.run(e.id, title, e.description.slice(0, CATALOGUE_DESCRIPTION_MAX), e.url, e.websiteUrl, e.ownDomain ? 1 : 0, searchText(e));
+        insert.run(e.id, title, e.description.slice(0, CATALOGUE_DESCRIPTION_MAX), e.url, e.websiteUrl, e.ownDomain ? 1 : 0, catalogueSearchText(e));
       }
       const full = mode === 'full' && changes.complete;
       this.#db

@@ -8,8 +8,10 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   CATALOGUE_DESCRIPTION_MAX,
   CATALOGUE_TITLE_MAX,
+  CATALOGUE_SETS,
   CatalogueError,
   VETTED,
+  catalogueSearchText,
   mergeCatalogue,
   ownsHost,
   plainText,
@@ -60,7 +62,8 @@ describe('the vetted list', () => {
   it('every entry has a checked id, an https address and a category, with no address twice', () => {
     const urls = new Set<string>();
     for (const e of VETTED) {
-      expect(e.id, e.title).toMatch(/^[a-z0-9.-]+\/[a-zA-Z0-9._-]+$/);
+      // The registry keeps a GitHub org's capitals (io.github.ComposioHQ); ids compare exactly.
+      expect(e.id, e.title).toMatch(/^[a-zA-Z0-9.-]+\/[a-zA-Z0-9._-]+$/);
       expect(safeHttpsUrl(e.url), e.id).not.toBeNull();
       expect(e.tier).toBe('vetted');
       expect(e.title.length).toBeGreaterThan(0);
@@ -70,9 +73,43 @@ describe('the vetted list', () => {
     expect(VETTED.length).toBeGreaterThanOrEqual(15);
   });
 
-  it("each address is on the publisher's own domain, but for two known cases", () => {
-    // Sentry publishes under its GitHub org; Neon publishes as com.neon and serves from neon.tech.
-    expect(VETTED.filter((e) => !e.ownDomain).map((e) => e.id).sort()).toEqual(['com.neon/mcp', 'io.github.getsentry/sentry-mcp']);
+  it("each address is on the publisher's own domain, but for four known cases", () => {
+    // Sentry, Composio and Context7 (Upstash) publish under their GitHub orgs; Neon publishes as
+    // com.neon and serves from neon.tech.
+    expect(VETTED.filter((e) => !e.ownDomain).map((e) => e.id).sort()).toEqual([
+      'com.neon/mcp',
+      'io.github.ComposioHQ/composio',
+      'io.github.getsentry/sentry-mcp',
+      'io.github.upstash/context7',
+    ]);
+  });
+
+  it('carries Context7 and Composio (P12-K2) at their own hosted addresses', () => {
+    expect(vettedFor('https://mcp.context7.com/mcp')).toMatchObject({ title: 'Context7', category: 'code' });
+    expect(vettedFor('https://connect.composio.dev/mcp')).toMatchObject({ title: 'Composio', category: 'automation' });
+    // Not hosted by the vendor in the registry yet, so not on the list.
+    expect(VETTED.some((e) => /aws|sagemaker|browserbase/i.test(`${e.id} ${e.title}`))).toBe(false);
+  });
+
+  it('every set names only vetted ids, and its words find exactly its apps (P12-K5)', () => {
+    const ids = new Set(VETTED.map((e) => e.id));
+    for (const set of Object.values(CATALOGUE_SETS)) {
+      for (const id of set.ids) expect(ids.has(id), id).toBe(true);
+      for (const words of set.words) {
+        const found = mergeCatalogue([], words).map((e) => e.id);
+        expect(found.sort(), words).toEqual([...set.ids].sort());
+      }
+    }
+  });
+
+  it('finds small business apps in English and Arabic, and never through a community entry', () => {
+    const shop = mergeCatalogue([], 'Small Business').map((e) => e.title);
+    expect(shop).toEqual(expect.arrayContaining(['Stripe', 'PayPal', 'Wix', 'Airtable']));
+    expect(shop).not.toContain('Sentry');
+    expect(mergeCatalogue([], '\u0623\u0639\u0645\u0627\u0644 \u0635\u063a\u064a\u0631\u0629').length).toBe(shop.length);
+    const community: CatalogueEntry = { id: 'io.x/shop', title: 'Shop', description: 'A shop.', url: 'https://shop.example.com/mcp', tier: 'community', category: 'other', websiteUrl: null, ownDomain: true };
+    expect(catalogueSearchText(community)).not.toContain('small business');
+    expect(mergeCatalogue([community], 'small business').map((e) => e.id)).not.toContain('io.x/shop');
   });
 
   it('finds a vetted server by its address, ignoring a query, a trailing slash and case', () => {

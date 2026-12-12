@@ -226,6 +226,8 @@ export {
   CatalogueError,
   VETTED,
   mergeCatalogue,
+  catalogueSearchText,
+  CATALOGUE_SETS,
   readRegistryChange,
   readRegistryPage,
   trustsHints,

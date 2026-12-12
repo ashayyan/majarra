@@ -183,6 +183,17 @@ export function CatalogueSection({ bridge, connected, pending, onConnect, error,
         </p>
       </div>
 
+      <div className="catalogue-sets" role="group" aria-label={t('catSetsLabel')}>
+        <button
+          type="button"
+          className="btn btn-ghost"
+          aria-pressed={query.trim().toLowerCase() === t('catSetSmallQuery')}
+          onClick={() => setQuery(t('catSetSmallQuery'))}
+        >
+          {t('catSetSmall')}
+        </button>
+      </div>
+
       <div className="catalogue-sync">
         <p className="sand small" aria-live="polite">
           {refresh === 'running' ? t('catUpdating') : refresh === 'failed' ? t('catUpdateFailed') : updated}

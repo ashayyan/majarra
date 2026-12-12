@@ -5,7 +5,7 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
-import { VETTED, readRegistryChange, type CatalogueEntry } from '../../src/mcp/catalogue/catalogue.js';
+import { CATALOGUE_SETS, VETTED, readRegistryChange, type CatalogueEntry } from '../../src/mcp/catalogue/catalogue.js';
 import { CatalogueStore, CATALOGUE_PAGE_MAX } from '../../src/mcp/catalogue/catalogue-store.js';
 import { RegistryClient, type RegistryChanges } from '../../src/mcp/catalogue/registry-client.js';
 import { MIGRATIONS, currentVersion, migrateDown, openDatabase, runMigrations } from '../../src/store/index.js';
@@ -127,6 +127,18 @@ describe('CatalogueStore', () => {
     expect(all.total).toBe(VETTED.length);
     expect(all.entries[0]).toEqual(VETTED[0]);
     expect(store.search({ query: 'notion' }).entries.map((e) => e.id)).toEqual(['com.notion/mcp']);
+    db.close();
+  });
+
+  it('finds the small business set by its words, vetted apps only (P12-K5)', () => {
+    const db = fresh();
+    const store = new CatalogueStore({ db });
+    store.apply(changes([community('io.x/shop', 'Small business shop')]), 'full');
+    const found = store.search({ query: 'small business', limit: CATALOGUE_PAGE_MAX }).entries;
+    const vetted = found.filter((e) => e.tier === 'vetted').map((e) => e.id);
+    expect(vetted.sort()).toEqual([...CATALOGUE_SETS.small_business.ids].sort());
+    // A community entry is found only by its own words, after the vetted ones.
+    expect(found.at(-1)?.id).toBe('io.x/shop');
     db.close();
   });
 
