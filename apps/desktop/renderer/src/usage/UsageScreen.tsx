@@ -29,6 +29,7 @@ import {
 import { useUsage } from './useUsage';
 import { BotUsage } from './BotUsage';
 import { PlansBlock } from './PlansBlock';
+import { TokenSavingsBlock } from './TokenSavingsBlock';
 import { formatRate } from '../chat/speed';
 
 /** Plot height in CSS px: 40 art pixels. */
@@ -160,7 +161,10 @@ function UsageReady({
         metric={metric}
         onMetric={setMetric}
       />
+      {/* Limit headroom: what each plan's tool last reported (P3-B12). */}
       <PlansBlock bridge={bridge} />
+      {/* P9-F1: one small switch group, off by default, next to the plans it would spare. */}
+      <TokenSavingsBlock bridge={bridge} />
       <RunsTable day={picked} runs={runsOnDay(runs, picked)} />
       <CheckLegend />
     </>

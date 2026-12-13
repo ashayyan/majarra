@@ -196,8 +196,17 @@ export {
   GMAIL_MCP_URL,
   GMAIL_SCOPES,
   GOOGLE_AUTH_SERVER,
+  GOOGLE_CALENDAR_CONNECTION_NAME,
+  GOOGLE_CALENDAR_MCP_URL,
+  GOOGLE_CALENDAR_SCOPES,
+  GOOGLE_DRIVE_CONNECTION_NAME,
+  GOOGLE_DRIVE_MCP_URL,
+  GOOGLE_DRIVE_SCOPES,
+  GOOGLE_OWN_APPS,
   GOOGLE_REVOKE_URL,
   buildGoogleAuthorizationUrl,
+  googleAppFor,
+  type GoogleAppSpec,
   isGoogleClientId,
   isGoogleClientSecret,
   signInWithOwnGoogleClient,
@@ -276,7 +285,7 @@ export {
   type FloorReason,
   type PolicyRisk,
 } from './policy/approval-policy.js';
-export { classifyConnectorTool, connectorTool, toolWords, type ConnectorKind } from './policy/connector-policy.js';
+export { classifyConnectorCall, classifyConnectorTool, connectorTool, invitesOthers, toolWords, type ConnectorKind } from './policy/connector-policy.js';
 export { EARLIER_YES_MS } from './policy/earlier-yes.js';
 export { allowScopeFor, ANY as ANY_TOOL_OR_BOT, askRuleMatches, sameScope, MemoryAllowRules, type AllowRuleStore } from './policy/always-allow.js';
 export { findPrivateData, isPublicPost, publicPostFindings } from './policy/public-check.js';

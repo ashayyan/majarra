@@ -59,6 +59,30 @@ describe('usage.* handlers', () => {
     await expect(handlers['usage.engines']({ days: 30 })).rejects.toBeInstanceOf(NotImplementedError);
     await expect(handlers['usage.plans']({})).rejects.toBeInstanceOf(NotImplementedError);
     await expect(handlers['usage.series']({ days: 30 })).rejects.toBeInstanceOf(NotImplementedError);
+    await expect(handlers['usage.threads']({ days: 30 })).rejects.toBeInstanceOf(NotImplementedError);
+  });
+
+  it('answer the cache share per thread from the ledger (P9-F1)', async () => {
+    addResult(0.1);
+    db.prepare(
+      "UPDATE usage_event SET input_tokens = 20, cache_read_tokens = 60, cache_write_tokens = 20 WHERE run_id = 'r1'",
+    ).run();
+    ledger.runChanged('r1');
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', usage: ledger });
+    await expect(handlers['usage.threads']({ days: 7 })).resolves.toEqual({
+      threads: [
+        { threadId: THREAD_ID, title: 'x', runs: 1, tokens: 120, inputTokens: 20, cacheReadTokens: 60, cacheWriteTokens: 20, cacheShare: 0.6 },
+      ],
+    });
+  });
+
+  it('cut a long thread title, drop a thread row off the schema and pass no extra fields (P9-F1)', async () => {
+    const row = { threadId: THREAD_ID, title: 'x', runs: 1, tokens: 1, inputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0, cacheShare: 0 };
+    const leaky = {
+      threads: () => [{ ...row, text: 'secret' }, { ...row, cacheShare: 2 }, { ...row, runs: -1 }, { ...row, title: 'y'.repeat(500) }],
+    };
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', usage: leaky as unknown as UsageLedger });
+    await expect(handlers['usage.threads']({ days: 7 })).resolves.toEqual({ threads: [row, { ...row, title: 'y'.repeat(200) }] });
   });
 
   it("answer each plan's last known room, and nothing the tool did not report (P3-B12)", async () => {

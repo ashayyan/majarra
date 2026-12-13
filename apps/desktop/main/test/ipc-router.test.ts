@@ -70,6 +70,8 @@ function makeHandlers(): IpcHandlers {
     'settings.setOnboarding': vi.fn(async (p: { done: boolean; step: 'meet' | 'engine' | 'team' | 'message' }) => p),
     'settings.getBotToBot': vi.fn(async () => ({ on: true })),
     'settings.setBotToBot': vi.fn(async (p: { on: boolean }) => p),
+    'settings.getTokenSavings': vi.fn(async () => ({ toolOutputStore: false })),
+    'settings.setTokenSavings': vi.fn(async (p: { toolOutputStore: boolean }) => p),
     'settings.getNotifications': vi.fn(async () => ({ jobs: true, followUps: true, offers: true, brief: true, quiet: null })),
     'settings.setNotifications': vi.fn(async (p) => p),
     'settings.getBackground': vi.fn(async () => ({ keepWorking: false, startAtLogin: false, loginItem: 'windows' as const })),
@@ -116,6 +118,7 @@ function makeHandlers(): IpcHandlers {
     'usage.engines': vi.fn(async () => ({ engines: [] })),
     'usage.plans': vi.fn(async () => ({ plans: [] })),
     'usage.series': vi.fn(async () => ({ days: [] })),
+    'usage.threads': vi.fn(async () => ({ threads: [] })),
     'usage.week': vi.fn(async () => ({
       from: '2026-12-06',
       to: '2026-12-12',
@@ -350,7 +353,7 @@ const TELEGRAM = {
   failure: null,
 };
 const SLACK = { enabled: false, ownerId: '', botId: null, appToken: false, botToken: false, state: 'off' as const, failure: null };
-const GMAIL = { clientId: '', secretSaved: false, status: 'none' as const };
+const GMAIL = { clientId: '', secretSaved: false, status: 'none' as const, calendar: 'none' as const, drive: 'none' as const };
 const GITHUB = { clientId: '', status: 'none' as const, code: null, problem: null };
 const PHONE = { enabled: false, server: 'https://ntfy.sh', topic: 'majarra-AbCdEfGhIjKlMnOpQrStUv_-', showGoal: false };
 

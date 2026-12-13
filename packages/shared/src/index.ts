@@ -119,6 +119,9 @@ export {
   LOCALES,
   ONBOARDING_STEPS,
   botToBotSettingSchema,
+  DEFAULT_TOKEN_SAVINGS,
+  tokenSavingsSchema,
+  type TokenSavings,
   DEFAULT_NOTIFICATION_SETTINGS,
   NOTIFY_KINDS,
   BACKGROUND_ARG,
@@ -205,6 +208,8 @@ export {
   usageDaySchema,
   usageEngineSchema,
   usageSeriesDaySchema,
+  usageThreadSchema,
+  USAGE_THREADS_MAX,
   usageRequestSchemas,
   usageResponseSchemas,
   usageRunSchema,
@@ -231,6 +236,8 @@ export {
   type UsageWeekResponse,
   type UsageSeriesDay,
   type UsageSeriesResponse,
+  type UsageThread,
+  type UsageThreadsResponse,
 } from './usage.js';
 
 export {
@@ -659,11 +666,12 @@ export {
   GMAIL_CLIENT_STATUSES,
   GOOGLE_CLIENT_ID_MAX,
   GOOGLE_CLIENT_ID_PATTERN,
+  GOOGLE_APPS,
   gmailClientRequestSchemas,
   gmailClientResponseSchemas,
   gmailClientViewSchema,
 } from './gmail-client.js';
-export type { GmailClientChannel, GmailClientErrorCode, GmailClientStatus, GmailClientView } from './gmail-client.js';
+export type { GmailClientChannel, GmailClientErrorCode, GmailClientStatus, GmailClientView, GoogleApp } from './gmail-client.js';
 export {
   GITHUB_CLIENT_ERROR_CODES,
   GITHUB_CLIENT_ID_MAX,

@@ -9,7 +9,10 @@ describe('migration: tool outputs (P9-B4)', () => {
   it('is registered as tool-outputs, after every earlier migration', () => {
     expect(MIGRATIONS).toContain(SCHEMA_V46);
     expect(SCHEMA_V46.name).toBe('tool-outputs');
-    expect(Math.max(...MIGRATIONS.filter((m) => m !== SCHEMA_V46).map((m) => m.version))).toBeLessThan(46);
+    // Every migration listed before it is older (a later one may follow it).
+    const before = MIGRATIONS.slice(0, MIGRATIONS.indexOf(SCHEMA_V46));
+    expect(before.length).toBeGreaterThan(0);
+    expect(before.every((m) => m.version < SCHEMA_V46.version)).toBe(true);
   });
 
   it('checks the handle and the counts', () => {
