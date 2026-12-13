@@ -570,6 +570,8 @@ export interface MockBridgeOptions {
   onboarding?: OnboardingState;
   /** Whether bots may bring each other in (P12-H5) until a save. Default: on. */
   botToBot?: boolean;
+  /** P9-F1: ways to save tokens until a save. Default: all off. */
+  tokenSavings?: { toolOutputStore: boolean };
   /** P12-F3: notification preferences. Default all on, no quiet hours. */
   notifications?: NotificationSettingsView;
   /** P5-B6: keep working in the background. Default both off, on Windows. */
@@ -891,6 +893,8 @@ export interface MockBridge extends MajarraBridge {
   onboarding(): OnboardingState;
   /** Whether bots may bring each other in, as main would have saved it (P12-H5). */
   botToBot(): boolean;
+  /** P9-F1: the token-saving switches, as main would have saved them. */
+  tokenSavings(): { toolOutputStore: boolean };
   copyText(text: string): Promise<boolean>;
   /** Every text copyText accepted, in order. */
   readonly copied: readonly string[];
@@ -1113,6 +1117,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     password: 'ask',
   };
   let botToBot = options.botToBot ?? true;
+  let tokenSavings = { toolOutputStore: options.tokenSavings?.toolOutputStore ?? false };
   let notifications: NotificationSettingsView = options.notifications ?? { jobs: true, followUps: true, offers: true, brief: true, quiet: null };
   let background: BackgroundSettingsView = options.background ?? { keepWorking: false, startAtLogin: false, loginItem: 'windows' };
   const updateCurrent = options.updates?.current ?? '0.1.0';
@@ -2139,6 +2144,17 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         botToBot = p.on;
         return { ok: true, data: { on: botToBot } };
       }
+      case 'settings.getTokenSavings':
+        if (!hasKeys(payload, [])) return { ok: false, error: { code: 'INVALID_PAYLOAD', message: `Invalid payload for ${channel}` } };
+        return { ok: true, data: { ...tokenSavings } };
+      case 'settings.setTokenSavings': {
+        const p = payload as Record<string, unknown> | null;
+        if (!hasKeys(payload, ['toolOutputStore']) || typeof p?.toolOutputStore !== 'boolean') {
+          return { ok: false, error: { code: 'INVALID_PAYLOAD', message: 'Invalid payload for settings.setTokenSavings' } };
+        }
+        tokenSavings = { toolOutputStore: p.toolOutputStore };
+        return { ok: true, data: { ...tokenSavings } };
+      }
       case 'run.reportPaint': {
         // Main keeps only the first report per run.
         const { runId } = payload as { runId: string };
@@ -2264,6 +2280,15 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
           return badUsage(channel);
         }
         return { ok: true, data: { days: options.usage?.series?.(days as number) ?? [] } };
+      }
+      // P9-F1: cache share per thread from the same sample runs, each named as thread.list names it.
+      case 'usage.threads': {
+        const days = (payload as { days?: unknown } | null)?.days;
+        if (!hasKeys(payload, ['days']) || !Number.isInteger(days) || (days as number) < 1 || (days as number) > 90) {
+          return badUsage(channel);
+        }
+        const rows = options.usage?.threads?.(days as number) ?? [];
+        return { ok: true, data: { threads: rows.map((t) => ({ ...t, title: threads.find((x) => x.id === t.threadId)?.title ?? t.title })) } };
       }
       case 'usage.week': {
         if (!hasKeys(payload, [])) return badUsage(channel);
@@ -3912,6 +3937,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     locale: () => locale,
     onboarding: () => ({ ...onboarding }),
     botToBot: () => botToBot,
+    tokenSavings: () => ({ ...tokenSavings }),
     // Same limits as the preload: 1 to 8192 characters, false otherwise, never throws.
     async copyText(text: string) {
       if (typeof text !== 'string' || text.length === 0 || text.length > 8192) return false;

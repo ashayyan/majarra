@@ -183,11 +183,12 @@ import {
   rendererEntryExists,
   rendererResponse,
 } from './load-failure.js';
-import { SETTINGS_FILE_NAME, openLocaleSettings, readSettingsFile, type LocaleSettings } from './locale.js';
+import { openLocaleSettings, type LocaleSettings } from './locale.js';
 import { openOnboardingSettings } from './onboarding.js';
 import { openAutoReviewSettings, openYesRulesSettings } from './yes-rules.js';
 import { openAllowRules } from './allow-rules.js';
 import { openBotToBotSettings } from './bot-to-bot.js';
+import { openTokenSavings } from './token-savings.js';
 import {
   loadSherpa,
   micPermissionCheck,
@@ -663,15 +664,16 @@ if (!app.requestSingleInstanceLock()) {
     // P8-B1: the bots' memory tool (suggestions only, kept on the person's press) and session search.
     const memoryTools = new MemoryTools({ db: store.db, memory, proposals: learnReview, search: new SessionSearch(store.db) });
     // P9-B4: a bridge tool's long text is kept per chat (FTS5) and the model gets a short summary
-    // and search_output. Off until P9-Q2 shows it saves tokens (ROADMAP R5, measure first): on with
-    // "toolOutputStore": true in settings.json; its switch belongs on the usage screen (P9-F1).
+    // and search_output. Off until P9-Q2 shows it saves tokens (ROADMAP R5, measure first). P9-F1:
+    // switched on the usage screen ("Ways to save tokens"), kept in settings.json as
+    // "toolOutputStore"; read on every call, so a change applies to the next tool call.
     const toolOutputs = new ToolOutputStore({ db: store.db, redactor });
     try {
       toolOutputs.prune();
     } catch {
       log({ event: 'tool-output-prune-failed' });
     }
-    const toolOutputsOn = readSettingsFile(path.join(app.getPath('userData'), SETTINGS_FILE_NAME))?.['toolOutputStore'] === true;
+    const tokenSavings = openTokenSavings(app.getPath('userData'));
     // Every tool Majarra's own bridge offers: Claude reaches it over MCP, the API engines call it directly.
     const bridgeTools = withToolOutputStore(withMemoryTools(
       withDesignTools(
@@ -688,7 +690,7 @@ if (!app.requestSingleInstanceLock()) {
         designTools,
       ),
       memoryTools,
-    ), toolOutputs, () => toolOutputsOn);
+    ), toolOutputs, () => tokenSavings.toolOutputStore());
     let bridge: McpBridge | null = null;
     if (!__MAJARRA_E2E__) {
       try {
@@ -1367,6 +1369,7 @@ if (!app.requestSingleInstanceLock()) {
           autoReview,
           allowRules,
           botToBot,
+          tokenSavings,
           notifications,
           // P5-B6: keep working when the window is closed; start with the computer.
           background: backgroundMode,

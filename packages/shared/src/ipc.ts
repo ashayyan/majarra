@@ -37,7 +37,7 @@ import { publicCheckRequestSchemas } from './public-check.js';
 import { skillsRequestSchemas } from './skills.js';
 import { deepLinkRequestSchemas } from './deep-link.js';
 import { secretRequestSchemas } from './secret.js';
-import { backgroundSettingsSchema, botToBotSettingSchema, localeSchema, notificationSettingsSchema, onboardingStateSchema } from './settings.js';
+import { backgroundSettingsSchema, botToBotSettingSchema, tokenSavingsSchema, localeSchema, notificationSettingsSchema, onboardingStateSchema } from './settings.js';
 import { usageRequestSchemas } from './usage.js';
 import { voiceRequestSchemas } from './voice.js';
 import type { IpcResponses } from './thread.js';
@@ -121,6 +121,9 @@ export const ipcRequestSchemas = {
   // Bots bringing each other in by @mention (P12-H5). On by default.
   'settings.getBotToBot': z.strictObject({}),
   'settings.setBotToBot': botToBotSettingSchema,
+  // P9-F1: ways to save tokens (the tool-output store), off by default.
+  'settings.getTokenSavings': z.strictObject({}),
+  'settings.setTokenSavings': tokenSavingsSchema,
   // P12-F3: which moments notify on this PC, and quiet hours.
   'settings.getNotifications': z.strictObject({}),
   'settings.setNotifications': notificationSettingsSchema,

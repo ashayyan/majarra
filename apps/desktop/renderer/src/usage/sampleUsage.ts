@@ -3,7 +3,7 @@
  * threads, and the days rolled up from those same runs, so the bars, the table and the header
  * agree the way the real ledger does. Only mockBridge imports this (dev page and tests).
  */
-import type { UsageBotView, UsageDayView, UsageEngineView, UsageRun, UsageSeriesDayView, UsageWeekView } from './api';
+import type { UsageBotView, UsageDayView, UsageEngineView, UsageRun, UsageSeriesDayView, UsageThreadView, UsageWeekView } from './api';
 import { localDay } from './format';
 import type { UsagePlanView } from './plans';
 
@@ -22,6 +22,8 @@ export interface SampleUsage {
   plans?: () => UsagePlanView[];
   /** P5-F1: usage.series over the same days, with a few failed runs. */
   series?: (count: number) => UsageSeriesDayView[];
+  /** P9-F1: usage.threads over the same runs, most tokens first; the title is the thread id (mockBridge names it). */
+  threads?: (count: number) => UsageThreadView[];
 }
 
 /**
@@ -223,5 +225,30 @@ export function sampleUsage(threadIds: readonly string[], now: Date = new Date()
       };
     });
 
-  return { runs: byThread, daily, bots, week, engines, plans, series };
+  const threads = (count: number): UsageThreadView[] => {
+    const window = new Set(inDays(count).map((x) => x.runId));
+    return Object.entries(byThread)
+      .map(([threadId, xs]) => {
+        const rows = xs.filter((x) => window.has(x.runId));
+        const sum = (pick: (x: UsageRun) => number) => rows.reduce((s, x) => s + pick(x), 0);
+        const input = sum((x) => x.inputTokens);
+        const read = sum((x) => x.cacheReadTokens);
+        const write = sum((x) => x.cacheWriteTokens);
+        return {
+          threadId,
+          title: threadId,
+          runs: rows.length,
+          tokens: sum((x) => x.tokens),
+          inputTokens: input,
+          cacheReadTokens: read,
+          cacheWriteTokens: write,
+          cacheShare: input + read + write > 0 ? read / (input + read + write) : null,
+        };
+      })
+      .filter((t) => t.runs > 0)
+      .sort((a, b) => b.tokens - a.tokens || (a.threadId < b.threadId ? -1 : 1))
+      .slice(0, 20);
+  };
+
+  return { runs: byThread, daily, bots, week, engines, plans, series, threads };
 }

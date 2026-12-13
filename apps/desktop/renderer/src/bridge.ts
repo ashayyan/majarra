@@ -45,6 +45,8 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'settings.setOnboarding',
   'settings.getBotToBot',
   'settings.setBotToBot',
+  'settings.getTokenSavings',
+  'settings.setTokenSavings',
   'settings.getNotifications',
   'settings.setNotifications',
   'settings.getBackground',
@@ -67,6 +69,7 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'usage.engines',
   'usage.plans',
   'usage.series',
+  'usage.threads',
   'voice.status',
   'voice.set',
   'voice.download',
@@ -474,6 +477,10 @@ export interface BridgeRequests {
   'settings.getBotToBot': Record<string, never>;
   /** Turn bots bringing each other in on or off. Strict: exactly { on }. */
   'settings.setBotToBot': { on: boolean };
+  /** P9-F1: ways to save tokens, off by default: resolves { toolOutputStore }. */
+  'settings.getTokenSavings': Record<string, never>;
+  /** Turn the tool-output store on or off. Strict: exactly { toolOutputStore }. */
+  'settings.setTokenSavings': { toolOutputStore: boolean };
   /** P12-F3: which moments notify on this PC, and quiet hours. Resolves NotificationSettingsView. */
   'settings.getNotifications': Record<string, never>;
   /** Save them all at once. Resolves the saved NotificationSettingsView. */
@@ -528,6 +535,8 @@ export interface BridgeRequests {
   /** P3-B12: what each subscription tool last said of its plan's room. Resolves { plans }. */
   'usage.plans': Record<string, never>;
   'usage.series': { days: number };
+  /** P9-F1: tokens and cache share per thread over the last `days` local days (1..90). Resolves { threads }. */
+  'usage.threads': { days: number };
   /**
    * Memory (P2-B3): one scope's facts, newest first; botId with scope 'bot' only.
    * includeSuperseded adds edited-away versions (audit). Resolves { facts: MemoryFact[] }.

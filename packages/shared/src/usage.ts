@@ -54,6 +54,8 @@ export const usageRequestSchemas = {
   'usage.plans': z.strictObject({}),
   // P5-F1: the dashboard's series over the last `days` local days, today included, oldest first.
   'usage.series': z.strictObject({ days: z.number().int().min(1).max(USAGE_DAILY_MAX_DAYS) }),
+  // P9-F1: cache share per thread over the last `days` local days, today included, most tokens first.
+  'usage.threads': z.strictObject({ days: z.number().int().min(1).max(USAGE_DAILY_MAX_DAYS) }),
 } as const;
 
 /** Most bots one usage.bots answer lists. */
@@ -232,6 +234,26 @@ export const usageSeriesDaySchema = z.strictObject({
   cacheShare: z.number().min(0).max(1).nullable(),
 });
 
+/** P9-F1: most threads one usage.threads answer lists (the ones that used the most tokens). */
+export const USAGE_THREADS_MAX = 20;
+
+/**
+ * P9-F1: one thread's tokens over a period, by the start of each run, each run's reconciled usage
+ * (its result numbers, OTel only when no result came). cacheShare is cache read tokens over all
+ * input tokens (input + cache read + cache write), null with no input at all, as in usage.series.
+ * The title is the person's own, shown as is.
+ */
+export const usageThreadSchema = z.strictObject({
+  threadId: z.string().min(1).max(MAX_ID),
+  title: z.string().max(200),
+  runs: tokens,
+  tokens,
+  inputTokens: tokens,
+  cacheReadTokens: tokens,
+  cacheWriteTokens: tokens,
+  cacheShare: z.number().min(0).max(1).nullable(),
+});
+
 export const usageResponseSchemas = {
   'usage.today': usageTodaySchema,
   'usage.runs': z.strictObject({ runs: z.array(usageRunSchema) }),
@@ -241,6 +263,7 @@ export const usageResponseSchemas = {
   'usage.engines': z.strictObject({ engines: z.array(usageEngineSchema).max(USAGE_ENGINES_MAX) }),
   'usage.plans': z.strictObject({ plans: z.array(usagePlanSchema).max(USAGE_PLANS_MAX) }),
   'usage.series': z.strictObject({ days: z.array(usageSeriesDaySchema).max(USAGE_DAILY_MAX_DAYS) }),
+  'usage.threads': z.strictObject({ threads: z.array(usageThreadSchema).max(USAGE_THREADS_MAX) }),
 } as const;
 
 export type UsageChannel = keyof typeof usageRequestSchemas;
@@ -265,6 +288,8 @@ export type UsagePlan = z.output<typeof usagePlanSchema>;
 export type UsagePlansResponse = z.output<(typeof usageResponseSchemas)['usage.plans']>;
 export type UsageSeriesDay = z.output<typeof usageSeriesDaySchema>;
 export type UsageSeriesResponse = z.output<(typeof usageResponseSchemas)['usage.series']>;
+export type UsageThread = z.output<typeof usageThreadSchema>;
+export type UsageThreadsResponse = z.output<(typeof usageResponseSchemas)['usage.threads']>;
 
 /** Payload of the `usage.updated` push channel: today's totals after a rollup, as usage.today answers. */
 export type UsageUpdatedPayload = UsageToday;
