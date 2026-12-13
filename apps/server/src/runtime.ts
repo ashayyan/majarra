@@ -11,6 +11,7 @@ import {
   RoutineStore,
   SecretStore,
   ThreadStore,
+  UsageLedger,
   combineCaps,
   createApiBotEngine,
   createRedactor,
@@ -100,6 +101,13 @@ export async function openServerRuntime(options: ServerRuntimeOptions): Promise<
       }),
     ]),
   );
+  // The routine and bot daily caps read the ledger's rollup, so every run that ends rolls its day up.
+  const ledger = new UsageLedger({ db, now });
+  try {
+    ledger.refreshOnStart();
+  } catch {
+    // A failed rollup leaves caps reading yesterday's totals; the next run end rolls up again.
+  }
   const orchestrator = new Orchestrator({
     db,
     threads,
@@ -107,6 +115,13 @@ export async function openServerRuntime(options: ServerRuntimeOptions): Promise<
     onEvent: () => {},
     threadConfigFor: (threadId) => bots.threadConfig(threadId),
     onRunStarted: (run) => routineRuns.runStarted(run),
+    onRunEnded: ({ runId }) => {
+      try {
+        ledger.runChanged(runId);
+      } catch {
+        // As at start: the next run end rolls the day up again.
+      }
+    },
     budget: new BotBudget({ db, now }),
     caps: combineCaps(new RoomCaps({ db, now }), routineRuns),
     workspaceDirs: [],
