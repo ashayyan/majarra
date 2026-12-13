@@ -166,6 +166,18 @@ describe('routine.fired notices (AC10)', () => {
     expect(screen.getByRole('region', { name: 'Routine notices' })).toHaveTextContent("can't run on a schedule yet. Run now still works.");
   });
 
+  it('a routine with its notices off says nothing when it runs, but still says when it fails', async () => {
+    expect(SERVERS.notify).toBe(false);
+    const { rail, mock } = await renderShell();
+    await routinesRegion(rail);
+    const fired = { routineId: SERVERS.id, name: SERVERS.name, trigger: 'schedule', threadId: null, runId: null, at: new Date().toISOString() };
+    act(() => mock.emitRoutineFired({ ...fired, status: 'running' }));
+    act(() => mock.emitRoutineFired({ ...fired, status: 'done' }));
+    expect(screen.queryByRole('region', { name: 'Routine notices' })).toBeNull();
+    act(() => mock.emitRoutineFired({ ...fired, status: 'error' }));
+    expect(screen.getByRole('region', { name: 'Routine notices' })).toHaveTextContent(SERVERS.name);
+  });
+
   it('ignores malformed pushes', async () => {
     const { rail, mock } = await renderShell();
     await routinesRegion(rail);

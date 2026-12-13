@@ -29,6 +29,7 @@ const routine = {
   capDaily: 0.5,
   catchUp: 'run_once',
   threadMode: 'same',
+  notify: true,
   threadId: null,
   lastRunAt: null,
   lastStatus: null,
@@ -64,6 +65,7 @@ describe('routine.* channels (P5-B1)', () => {
         capDaily: null,
         catchUp: 'skip',
         threadMode: 'new',
+        notify: false,
       }),
     ).toBe(true);
     for (const bad of [
@@ -81,6 +83,7 @@ describe('routine.* channels (P5-B1)', () => {
       { ...create, capDaily: 1001 },
       { ...create, catchUp: 'burst' },
       { ...create, threadMode: 'any' },
+      { ...create, notify: 'yes' },
       { ...create, extra: 1 },
       { ...create, schedule: { kind: 'cron', expr: '61 * * * *' } },
       { ...create, schedule: { kind: 'interval', minutes: 1 } },
@@ -140,6 +143,9 @@ describe('routine.* channels (P5-B1)', () => {
     expect(routineResponseSchemas['routine.get'].safeParse(null).success).toBe(true);
     expect(routineResponseSchemas['routine.get'].safeParse({ ...routine, secret: 1 }).success).toBe(false);
     expect(routineResponseSchemas['routine.get'].safeParse({ ...routine, lastStatus: 'exploded' }).success).toBe(false);
+    const noNotify: Partial<typeof routine> = { ...routine };
+    delete noNotify.notify;
+    expect(routineResponseSchemas['routine.get'].safeParse(noNotify).success).toBe(false);
     expect(routineResponseSchemas['routine.list'].safeParse({ routines: [routine] }).success).toBe(true);
     expect(routineResponseSchemas['routine.runNow'].safeParse({ threadId: 't', runId: 'r' }).success).toBe(true);
     const echo = { ar: 'كل يوم', en: 'Every day' };

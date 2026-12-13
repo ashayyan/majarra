@@ -810,6 +810,7 @@ export function App({
           <RoutineNotices
             bridge={bridge}
             onOpen={openFired}
+            quiet={(routineId) => (routineList ?? []).some((r) => r.id === routineId && !r.notify)}
             onFired={() => {
               reloadRoutines();
               refreshList();

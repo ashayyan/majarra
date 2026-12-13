@@ -1098,6 +1098,7 @@ function safeRoutine(r: Routine): Routine[] {
     capDaily: r.capDaily,
     catchUp: r.catchUp,
     threadMode: r.threadMode,
+    notify: r.notify,
     threadId: r.threadId,
     lastRunAt: r.lastRunAt,
     lastStatus: r.lastStatus,
