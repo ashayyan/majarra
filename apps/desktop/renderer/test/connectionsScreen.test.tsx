@@ -33,6 +33,7 @@ const QUIET_CATALOGUE: Partial<Record<BridgeChannel, () => unknown>> = {
   'localMcp.list': () => ({ ok: true, data: { servers: [] } }),
   'gmailClient.get': () => ({ ok: true, data: { clientId: '', secretSaved: false, status: 'none', calendar: 'none', drive: 'none' } }),
   'githubClient.get': () => ({ ok: true, data: { clientId: '', status: 'none', code: null, problem: null } }),
+  'slackClient.get': () => ({ ok: true, data: { clientId: '', status: 'none' } }),
 };
 
 /** A bridge that answers each channel from `answers`, recording every call. */

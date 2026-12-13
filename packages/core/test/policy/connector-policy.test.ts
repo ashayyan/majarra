@@ -232,3 +232,32 @@ describe('GitHub’s own MCP server tools (P6-B3)', () => {
     expect(riskFor({ tool: 'mcp__majarra__github__request_copilot_review', engineRisk: 'low', input: {}, hints: { readOnly: true } }, [WS])).toBe('high');
   });
 });
+
+describe('Slack’s own MCP server tools (P6-B3)', () => {
+  // Tool names like those Slack's MCP server (mcp.slack.com/mcp) lists: searches and reads run, posts ask.
+  const kinds: Record<string, ConnectorKind> = {
+    slack_search_public: 'read',
+    slack_search_public_and_private: 'read',
+    slack_search_users: 'read',
+    slack_search_channels: 'read',
+    slack_read_channel: 'read',
+    slack_read_thread: 'read',
+    slack_read_user_profile: 'read',
+    slack_send_message: 'send',
+    slack_send_message_draft: 'send',
+    slack_post_message: 'send',
+  };
+  it.each(Object.entries(kinds))('%s is a %s', (tool, kind) => {
+    expect(classifyConnectorTool(tool)).toBe(kind);
+  });
+
+  it('every Slack tool that is not a read asks, at every level, through Majarra’s bridge too', () => {
+    for (const [tool, kind] of Object.entries(kinds)) {
+      const risk = riskFor({ tool: `mcp__majarra__slack__${tool}`, engineRisk: 'low', input: {} }, [WS]);
+      expect(risk, tool).toBe(kind === 'read' ? 'low' : 'high');
+    }
+    for (const tool of ['slack_schedule_message', 'slack_create_canvas', 'slack_update_canvas']) {
+      expect(classifyConnectorTool(tool), tool).not.toBe('read');
+    }
+  });
+});

@@ -224,6 +224,14 @@ export {
   type GithubDeviceErrorCode,
 } from './mcp/github/github-device-flow.js';
 export {
+  SLACK_AUTH_SERVER,
+  SLACK_CONNECTION_NAME,
+  SLACK_SCOPES,
+  buildSlackAuthorizationUrl,
+  isSlackClientId,
+  signInWithOwnSlackApp,
+} from './mcp/slack/slack-own-app.js';
+export {
   ConnectionStore,
   ConnectionStoreError,
   type ConnectionInfo,
