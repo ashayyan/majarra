@@ -1,11 +1,11 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { BLOCK_PREPARED_MAX, CONNECT_APPS_MAX, JOB_GOAL_MAX, WAIT_HOURS_DEFAULT, appKey, type Evidence, type JobBlock } from '@majarra/shared';
+import { BLOCK_PREPARED_MAX, CONNECT_APPS_MAX, JOB_GOAL_MAX, WAIT_HOURS_DEFAULT, appKey, type BotBlock, type Evidence, type JobBlock } from '@majarra/shared';
 import type { AuditRecord } from '../audit/audit-log.js';
 import { BotBudgetReachedError } from '../ledger/bot-budget.js';
 import { SpendingCapReachedError } from '../ledger/spending-caps.js';
 import { ThreadBusyError, type Orchestrator, type RunOutcome } from '../orchestrator/orchestrator.js';
 import { mailWhat, type EvidenceChecker, type EvidenceResult } from './evidence.js';
-import { clarifyAnswer, itemPrompt, planPrompt, readSignal } from './job-protocol.js';
+import { blockAnswer, clarifyAnswer, itemPrompt, planPrompt, readSignal, repeatedBlock, sameBlock } from './job-protocol.js';
 import { JobStore, type Job, type JobItem } from './job-store.js';
 
 export interface JobRunnerOptions {
@@ -59,7 +59,7 @@ export class JobGoalError extends Error {
 /** How much of the goal names a job in the audit log. */
 const JOB_AUDIT_GOAL = 80;
 
-type Turn = { readonly outcome: RunOutcome; readonly reply: string } | { readonly blocked: JobBlock };
+type Turn = { readonly outcome: RunOutcome; readonly reply: string; readonly runId: string } | { readonly blocked: JobBlock };
 
 /**
  * Goal mode (P11-B1): works a job to the end on its thread, one turn at a time through the
@@ -72,7 +72,9 @@ type Turn = { readonly outcome: RunOutcome; readonly reply: string } | { readonl
  *    itself; only a passing check marks the item done. A failed check is told to the bot with a
  *    request to try another way; after `maxAttempts` the job asks the person (kind `stuck`).
  * 3. A bot that needs the person (sign-in, payment, human check, decision) ends with a blocked
- *    block: the job stops at that item with one question (P11-B2) and goes on when answered.
+ *    block: the job stops at that item with one question (P11-B2) and goes on there when answered.
+ *    The answer to a sign-in, human check or payment keeps those the person's, and the same
+ *    question at the same item is never put to the person twice: a repeat is a failed try.
  * 4. The budget cap is checked before every turn (kind `cap`). The state lives in the database,
  *    so `resume()` after a restart carries on where the job was.
  */
@@ -114,6 +116,8 @@ export class JobRunner {
   readonly #payApproved = new Map<string, Set<number>>();
   /** Jobs whose `connect` question the person answered: the next look at missing apps acts on it. */
   readonly #connectAnswered = new Set<string>();
+  /** P11-B2: the planning turn's repeated question, told to the next planning turn. */
+  readonly #repeated = new Map<string, string>();
   /** Apps the last plan needed that the person did not connect: the new plan is told to avoid them. */
   readonly #replanWithout = new Map<string, readonly string[]>();
   readonly #apps: () => readonly string[];
@@ -189,7 +193,8 @@ export class JobRunner {
     }
     if (job.block?.kind === 'connect') this.#connectAnswered.add(jobId);
     // P12-B11: the plan sees each answer next to the question it answers.
-    const said = job.block?.kind === 'clarify' && job.block.questions ? clarifyAnswer(job.block.questions, text) : text;
+    // P11-B2: a sign-in, a human check and a payment stay the person's whatever the answer says.
+    const said = job.block?.kind === 'clarify' && job.block.questions ? clarifyAnswer(job.block.questions, text) : blockAnswer(job.block?.kind, text);
     this.#store.answer(jobId, said, options.budgetUsd === undefined ? {} : { budgetUsd: options.budgetUsd });
     this.#record(jobId, 'answered');
     this.#changed(jobId);
@@ -282,7 +287,11 @@ export class JobRunner {
       }
       this.#connectAnswered.delete(jobId);
       if (!checkOnly && job.budgetUsd !== null && job.spentUsd >= job.budgetUsd) {
-        this.#block(job, { kind: 'cap', question: `This job has used its $${job.budgetUsd} budget. Should it keep going with a higher one?` });
+        this.#block(job, {
+          kind: 'cap',
+          question: `This job has used its $${job.budgetUsd} budget. Should it keep going with a higher one?`,
+          ...(item && { position: item.position }),
+        });
         return;
       }
       if (!item) {
@@ -330,6 +339,8 @@ export class JobRunner {
       apps = [];
     }
     const missing = this.#replanWithout.get(job.id);
+    const repeated = this.#repeated.get(job.id);
+    this.#repeated.delete(job.id);
     // P12-B11: a fresh job may ask its questions first, once; never after the person answered one.
     const clarify = !job.clarified && job.planAttempts === 0 && job.answer === null && missing === undefined;
     const prompt = planPrompt(job.goal, this.#checker.checkNames(), {
@@ -338,6 +349,7 @@ export class JobRunner {
       apps,
       ...(missing && { missing }),
       ...(clarify && { clarify }),
+      ...(repeated !== undefined && { repeated }),
       mail: this.#checker.hasMail(),
       queues: this.#checker.queueNames(),
     });
@@ -346,7 +358,10 @@ export class JobRunner {
     if ('blocked' in turn) return this.#block(job, turn.blocked);
     if (turn.outcome === 'cancelled') return this.#stopped(job);
     const signal = readSignal(turn.reply);
-    if (signal.kind === 'blocked') return this.#block(job, signal.block);
+    // P11-B2: the same question again is not put to the person; it counts as a turn without a plan.
+    if (signal.kind === 'blocked' && this.#askedBefore(job.id, turn.runId, null, signal.block)) {
+      this.#repeated.set(job.id, repeatedBlock(signal.block, 'before planning'));
+    } else if (signal.kind === 'blocked') return this.#block(job, signal.block);
     if (signal.kind === 'clarify' && clarify) {
       this.#store.markClarified(job.id);
       const goal = job.goal.replace(/\s+/g, ' ').trim();
@@ -401,6 +416,10 @@ export class JobRunner {
       const signal = next.outcome === 'done' ? readSignal(next.reply) : null;
       if (item.pays && signal?.kind === 'blocked' && signal.block.kind === 'payment') {
         return this.#askToPay(job, item, signal.block.question, signal.block.prepared);
+      }
+      // P11-B2: the person is never asked the same thing twice; a repeat is a failed try instead.
+      if (signal?.kind === 'blocked' && this.#askedBefore(job.id, next.runId, item.position, signal.block)) {
+        return this.#failed(job, item, repeatedBlock(signal.block, 'at this step'));
       }
       if (signal?.kind === 'blocked') return this.#block(job, { ...signal.block, position: item.position });
       if (item.pays && !approved) {
@@ -600,8 +619,21 @@ export class JobRunner {
       )
         .map((r) => r.text)
         .join('\n');
-      return { outcome, reply };
+      return { outcome, reply, runId: started.runId };
     }
+  }
+
+  /**
+   * P11-B2: the bot ended an earlier finished turn of this job, at the same item (null: planning),
+   * with the same block, so the person was asked it already. Read from the thread, so it holds
+   * after a restart. A step that books or buys is not checked here: each purchase gets its own yes.
+   */
+  #askedBefore(jobId: string, runId: string, position: number | null, block: BotBlock): boolean {
+    return this.#store.pastReplies(jobId, runId).some((past) => {
+      if (past.position !== position) return false;
+      const said = readSignal(past.reply);
+      return said.kind === 'blocked' && sameBlock(said.block, block);
+    });
   }
 
   #block(job: Job, block: JobBlock): void {
@@ -620,6 +652,7 @@ export class JobRunner {
     this.#payApproved.delete(jobId);
     this.#connectAnswered.delete(jobId);
     this.#replanWithout.delete(jobId);
+    this.#repeated.delete(jobId);
   }
 
   #decide(jobId: string, key: string, approve: boolean): void {
