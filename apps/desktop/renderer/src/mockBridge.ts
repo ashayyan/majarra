@@ -66,6 +66,9 @@ import {
   type TelegramView,
   TELEGRAM_PAIR_CODE_PATTERN,
   type GmailClientView,
+  type GithubClientView,
+  GITHUB_CLIENT_ID_PATTERN,
+  GITHUB_MCP_URL,
   type LocalMcpView,
   LOCAL_ENV_NAME_PATTERN,
   LOCAL_MCP_ID_PATTERN,
@@ -518,6 +521,13 @@ export interface MockBridgeOptions {
   gmailClient?: GmailClientView;
   gmailClipboard?: string;
   gmailConnectError?: string;
+  /**
+   * GitHub with the person's own OAuth app to start from (P6-B3), a connect refusal, and what the
+   * first githubClient.get after Connect finds: signed in (the default) or a problem code.
+   */
+  githubClient?: GithubClientView;
+  githubConnectError?: string;
+  githubOutcome?: 'connected' | GithubClientView['problem'];
   /** Local MCP servers to start from, what the clipboard holds for localMcp.pasteEnv, and what a check finds. */
   localMcp?: LocalMcpView[];
   localClipboard?: string;
@@ -864,6 +874,8 @@ export interface MockBridge extends MajarraBridge {
   telegramPairChat(): void;
   /** Gmail with the person's own client as the mock holds it (P6-B5). Never a secret. */
   gmailClientView(): GmailClientView;
+  /** GitHub with the person's own OAuth app as the mock holds it (P6-B3). Never a token. */
+  githubClientView(): GithubClientView;
   /** Local MCP servers as the mock holds them, and which values were pasted (names only). */
   localMcpView(): LocalMcpView[];
   /** Model APIs as the mock holds them (P3-F1). Never a key. */
@@ -1602,6 +1614,9 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   let telegramCodes = 0;
   let gmail: GmailClientView = { ...(options.gmailClient ?? { clientId: '', secretSaved: false, status: 'none' }) };
   let gmailClipboard = options.gmailClipboard ?? '';
+  let github: GithubClientView = { ...(options.githubClient ?? { clientId: '', status: 'none', code: null, problem: null }) };
+  /** A Connect the mock has not answered yet: the next githubClient.get answers it for GitHub. */
+  let githubAsked = false;
   // Local MCP servers: a preview is kept by id until confirmed once, like main.
   const localServers: LocalMcpView[] = (options.localMcp ?? []).map((v) => ({ ...v, args: [...v.args], envNames: v.envNames.map((e) => ({ ...e })) }));
   const localPreviews = new Map<string, Omit<LocalMcpView, 'id' | 'status' | 'problem' | 'toolCount' | 'addedAt' | 'enabled'>>();
@@ -3315,6 +3330,56 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         gmail = { ...gmail, status: 'connected' };
         return { ok: true, data: { ...gmail } };
       }
+      case 'githubClient.get': {
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        // GitHub answers the wait: the person said yes (or not) on GitHub's page.
+        if (github.status === 'waiting' && githubAsked) {
+          githubAsked = false;
+          const outcome = options.githubOutcome ?? 'connected';
+          if (outcome === 'connected') {
+            if (!connections.some((c) => c.serverUrl === GITHUB_MCP_URL)) {
+              connections.push({ id: crypto.randomUUID(), name: 'GitHub', serverUrl: GITHUB_MCP_URL, status: 'connected', scope: null, expiresAt: null, connectedAt: new Date().toISOString() });
+            }
+            github = { ...github, status: 'connected', code: null, problem: null };
+          } else {
+            github = { ...github, status: 'none', code: null, problem: outcome };
+          }
+        }
+        return { ok: true, data: { ...github } };
+      }
+      case 'githubClient.setClientId': {
+        if (!hasKeys(payload, ['clientId'])) return badSecret(channel);
+        const id = (payload as Record<string, unknown>).clientId;
+        if (typeof id !== 'string' || (id !== '' && !GITHUB_CLIENT_ID_PATTERN.test(id))) return badSecret(channel);
+        if (id !== github.clientId) {
+          const at = connections.findIndex((c) => c.serverUrl === GITHUB_MCP_URL);
+          if (at >= 0) connections.splice(at, 1);
+          github = { clientId: id, status: 'none', code: null, problem: null };
+        }
+        return { ok: true, data: { ...github } };
+      }
+      case 'githubClient.connect': {
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        if (github.clientId === '') return { ok: false, error: { code: 'GITHUB_NEEDS_CLIENT', message: 'Add the GitHub client id first' } };
+        if (options.githubConnectError) return { ok: false, error: { code: options.githubConnectError, message: 'Sign-in failed' } };
+        github = { ...github, status: 'waiting', code: { userCode: 'WDJB-MJHT', expiresAt: Date.now() + 900_000 }, problem: null };
+        githubAsked = true;
+        return { ok: true, data: { ...github } };
+      }
+      case 'githubClient.cancel':
+      case 'githubClient.revoke': {
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        githubAsked = false;
+        if (channel === 'githubClient.revoke') {
+          const at = connections.findIndex((c) => c.serverUrl === GITHUB_MCP_URL);
+          if (at >= 0) connections.splice(at, 1);
+          github = { ...github, status: 'none', code: null, problem: null };
+        } else if (github.status === 'waiting') {
+          const signedIn = connections.find((c) => c.serverUrl === GITHUB_MCP_URL);
+          github = { ...github, status: signedIn?.status ?? 'none', code: null, problem: null };
+        }
+        return { ok: true, data: { ...github } };
+      }
       case 'gmailClient.revoke':
       case 'gmailClient.forget': {
         if (!hasKeys(payload, [])) return badSecret(channel);
@@ -3947,6 +4012,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
       telegram = { ...telegram, pairing: null, paired: Math.min(telegram.paired + 1, 5) };
     },
     gmailClientView: () => ({ ...gmail }),
+    githubClientView: () => ({ ...github, code: github.code && { ...github.code } }),
     localMcpView: () => localServers.map((v) => ({ ...v, envNames: v.envNames.map((e) => ({ ...e })) })),
     apiProvidersView: () => apiProviders.map((p) => ({ ...p })),
     meetingsKept: () => [...meetings],

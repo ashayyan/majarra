@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
-import { CONNECTION_NAME_MAX, type ConnectionView, type MajarraBridge } from '../bridge';
+import { CONNECTION_NAME_MAX, GITHUB_MCP_URL, type ConnectionView, type MajarraBridge } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
 import { useT, type MessageKey } from '../i18n';
 import { PixelIcon } from '../sprites';
@@ -9,6 +9,7 @@ import { CONNECTION_URL_MAX, connect, connectErrorKey, isConnectionUrl, listConn
 import { CatalogueSection } from './CatalogueSection';
 import { LocalServersSection } from './LocalServersSection';
 import { GmailClientSection } from './GmailClientSection';
+import { GithubClientSection } from './GithubClientSection';
 
 interface ConnectionsScreenProps {
   bridge: MajarraBridge;
@@ -284,7 +285,8 @@ export function ConnectionsScreen({ bridge, onClose }: ConnectionsScreenProps) {
                     {t(needsSignIn ? 'connNeedsSignIn' : 'connConnected')}
                   </span>
                   <div className="connection-actions">
-                    {needsSignIn && (
+                    {/* GitHub signs in again from its own section below, which shows GitHub's code. */}
+                    {needsSignIn && c.serverUrl !== GITHUB_MCP_URL && (
                       <button
                         type="button"
                         className="btn btn-primary"
@@ -345,6 +347,8 @@ export function ConnectionsScreen({ bridge, onClose }: ConnectionsScreenProps) {
       )}
 
       <GmailClientSection bridge={bridge} onChanged={() => void fetchList()} />
+
+      <GithubClientSection bridge={bridge} onChanged={() => void fetchList()} />
 
       <LocalServersSection bridge={bridge} />
 

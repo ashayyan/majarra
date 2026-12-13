@@ -166,6 +166,7 @@ import type { BotSessions } from './bot-sessions.js';
 import type { SlackForIpc } from './slack.js';
 import type { TelegramForIpc } from './telegram.js';
 import type { GmailClientForIpc } from './gmail-client.js';
+import { githubFailure, type GithubClientForIpc } from './github-client.js';
 import type { LocalMcpForIpc } from './local-mcp.js';
 import type { ApiProvidersForIpc } from './api-providers.js';
 
@@ -379,6 +380,8 @@ export interface HandlerContext {
   telegram?: TelegramForIpc;
   /** Gmail with the person's own Google client (P6-B5). Without it, gmailClient.* answer NOT_IMPLEMENTED. */
   gmailClient?: GmailClientForIpc;
+  /** GitHub with the person's own OAuth app (P6-B3). Without it, githubClient.* answer NOT_IMPLEMENTED. */
+  githubClient?: GithubClientForIpc;
   /** Local (stdio) MCP servers, added only by the person. Without it, localMcp.* answer NOT_IMPLEMENTED. */
   localMcp?: LocalMcpForIpc;
   /** Model APIs (P3-F1). Without it, apiProviders.* answer NOT_IMPLEMENTED. */
@@ -1469,6 +1472,38 @@ function apiProviderHandlers(
  * Gmail with the person's own Google client (P6-B5). No answer carries the client secret or a
  * token; a sign-in that did not finish answers connection.connect's CONNECT_* codes.
  */
+/**
+ * GitHub with the person's own OAuth app (P6-B3). No answer carries a token; connect answers once
+ * the code is out and the wait goes on in main.
+ */
+function githubClientHandlers(
+  github: GithubClientForIpc | undefined,
+  notYet: (channel: string) => () => Promise<never>,
+): Pick<IpcHandlers, 'githubClient.get' | 'githubClient.setClientId' | 'githubClient.connect' | 'githubClient.cancel' | 'githubClient.revoke'> {
+  if (!github) {
+    return {
+      'githubClient.get': notYet('githubClient.get'),
+      'githubClient.setClientId': notYet('githubClient.setClientId'),
+      'githubClient.connect': notYet('githubClient.connect'),
+      'githubClient.cancel': notYet('githubClient.cancel'),
+      'githubClient.revoke': notYet('githubClient.revoke'),
+    };
+  }
+  return {
+    'githubClient.get': async () => github.get(),
+    'githubClient.setClientId': async ({ clientId }) => github.setClientId(clientId),
+    'githubClient.connect': async () => {
+      try {
+        return await github.connect();
+      } catch (error) {
+        throw githubFailure(error);
+      }
+    },
+    'githubClient.cancel': async () => github.cancel(),
+    'githubClient.revoke': async () => github.revoke(),
+  };
+}
+
 function gmailClientHandlers(
   gmail: GmailClientForIpc | undefined,
   notYet: (channel: string) => () => Promise<never>,
@@ -2245,6 +2280,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   const slack = slackHandlers(ctx.slack, notYet);
   const telegram = telegramHandlers(ctx.telegram, notYet);
   const gmailClient = gmailClientHandlers(ctx.gmailClient, notYet);
+  const githubClient = githubClientHandlers(ctx.githubClient, notYet);
   const localMcp = localMcpHandlers(ctx.localMcp, notYet);
   const apiProviders = apiProviderHandlers(ctx.apiProviders, notYet);
   const meetingsIpc = meetingHandlers(ctx.meetings, notYet);
@@ -2283,6 +2319,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       ...slack,
       ...telegram,
       ...gmailClient,
+    ...githubClient,
       ...localMcp,
       ...apiProviders,
       ...meetingsIpc,
@@ -2470,6 +2507,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     ...slack,
     ...telegram,
     ...gmailClient,
+    ...githubClient,
     ...localMcp,
     ...apiProviders,
     ...meetingsIpc,

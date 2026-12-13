@@ -665,6 +665,20 @@ export {
 } from './gmail-client.js';
 export type { GmailClientChannel, GmailClientErrorCode, GmailClientStatus, GmailClientView } from './gmail-client.js';
 export {
+  GITHUB_CLIENT_ERROR_CODES,
+  GITHUB_CLIENT_ID_MAX,
+  GITHUB_CLIENT_ID_PATTERN,
+  GITHUB_CLIENT_STATUSES,
+  GITHUB_DEVICE_PAGE,
+  GITHUB_MCP_URL,
+  GITHUB_PROBLEMS,
+  GITHUB_USER_CODE_PATTERN,
+  githubClientRequestSchemas,
+  githubClientResponseSchemas,
+  githubClientViewSchema,
+} from './github-client.js';
+export type { GithubClientChannel, GithubClientErrorCode, GithubClientStatus, GithubClientView, GithubProblem } from './github-client.js';
+export {
   LOCAL_ENV_NAME_PATTERN,
   LOCAL_MCP_ARGS_MAX,
   LOCAL_MCP_ARG_MAX,

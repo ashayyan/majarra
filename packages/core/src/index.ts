@@ -203,6 +203,18 @@ export {
   signInWithOwnGoogleClient,
 } from './mcp/google/gmail-own-client.js';
 export {
+  GITHUB_AUTH_SERVER,
+  GITHUB_CONNECTION_NAME,
+  GITHUB_DEVICE_CODE_URL,
+  GITHUB_MCP_URL,
+  GITHUB_SCOPES,
+  GithubDeviceError,
+  signInWithGithubDevice,
+  type GithubCode,
+  type GithubDeviceDeps,
+  type GithubDeviceErrorCode,
+} from './mcp/github/github-device-flow.js';
+export {
   ConnectionStore,
   ConnectionStoreError,
   type ConnectionInfo,

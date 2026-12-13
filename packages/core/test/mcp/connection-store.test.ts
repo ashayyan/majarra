@@ -317,4 +317,19 @@ describe('ConnectionStore with a server that takes no resource indicator, and re
     expect(await s.revokeAtServer(id, 'http://evil.example.test/revoke')).toEqual({ revoked: true, atServer: false });
     expect(requests).toHaveLength(0);
   });
+
+  it('a GitHub sign-in (no client secret, an error with HTTP 200) refreshes, and asks to sign in again once the refresh token is dead (P6-B3)', async () => {
+    const s = await store();
+    const { id } = await s.save({ serverUrl: SERVER, name: 'GitHub', result: noResource() });
+    clock = NOW + 3_600_000;
+    answers.push({ status: 200, body: { access_token: 'mcp-access-new-2222', token_type: 'bearer', expires_in: 28_800, refresh_token: 'mcp-refresh-new-2222', scope: 'repo' } });
+    expect(await s.authorization(id)).toBe('Bearer mcp-access-new-2222');
+    expect(requests[0]?.has('client_secret')).toBe(false);
+    expect(requests[0]?.has('resource')).toBe(false);
+    clock = NOW + 3_600_000 + 28_800_000;
+    answers.push({ status: 200, body: { error: 'bad_refresh_token', error_description: 'The refresh token passed is incorrect or expired.' } });
+    expect(await s.authorization(id)).toBeNull();
+    expect(requests[1]?.get('refresh_token')).toBe('mcp-refresh-new-2222');
+    expect(s.get(id)?.status).toBe('needs_sign_in');
+  });
 });

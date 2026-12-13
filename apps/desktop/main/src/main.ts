@@ -139,6 +139,7 @@ import { createApiProviders } from './api-providers.js';
 import { CHECKED_PACK_KEYS } from './bot-pack-keys.js';
 import { createConnectionService } from './connections.js';
 import { createGmailClient, type GmailClient } from './gmail-client.js';
+import { createGithubClient, type GithubClient } from './github-client.js';
 import { createCatalogueService } from './catalogue.js';
 import { createStopAll, registerKillSwitch } from './kill-switch.js';
 import { AskBar, askBarBounds, askBarTitle, openAskBarSettings, sendAskBarDraft, sendAskBarOpen } from './ask-bar.js';
@@ -511,11 +512,13 @@ if (!app.requestSingleInstanceLock()) {
     connectorToolsRef = connectorTools;
     // P6-B5: Gmail with the person's own Google client, built just below; Sign in again on its row uses it.
     let gmailClientRef: GmailClient | null = null;
+    // P6-B3: GitHub signs in only from its own section, which shows GitHub's code.
+    let githubClientRef: GithubClient | null = null;
     const connections = createConnectionService({
       store: connectionStore,
       openExternal: (url) => shell.openExternal(url),
       onChanged: (id) => (id === null ? void connectorTools.close() : connectorTools.forget(id)),
-      signInFor: (serverUrl) => gmailClientRef?.signInFor(serverUrl) ?? null,
+      signInFor: (serverUrl) => gmailClientRef?.signInFor(serverUrl) ?? githubClientRef?.signInFor(serverUrl) ?? null,
     });
     // P6-B5: the client id in settings, its secret from the clipboard into the vault, the tokens in
     // the encrypted connection store. Its tools reach the bots like any connected app's.
@@ -529,6 +532,15 @@ if (!app.requestSingleInstanceLock()) {
       audit: (kind, summary) => audit.record({ kind, summary }),
     });
     gmailClientRef = gmailClient;
+    // P6-B3: GitHub with the person's own OAuth app: client id in settings, GitHub's device flow in
+    // their browser, the tokens in the encrypted connection store. Its tools reach the bots like any connected app's.
+    const githubClient = createGithubClient({
+      dataDir: app.getPath('userData'),
+      connections,
+      log: (entry) => log({ ...entry }),
+      audit: (kind, summary) => audit.record({ kind, summary }),
+    });
+    githubClientRef = githubClient;
     // P11-B3: the connector catalogue, kept on the device and refreshed from the official MCP registry.
     const catalogue = createCatalogueService({ db: store.db });
     // P4-B3: append-only audit log of tool calls, decisions, stops, secret and team changes.
@@ -1558,6 +1570,8 @@ if (!app.requestSingleInstanceLock()) {
           telegram,
           // P6-B5: Gmail with the person's own Google client: client id, secret from the clipboard, sign in, revoke.
           gmailClient,
+          // P6-B3: GitHub with the person's own OAuth app: client id, device-flow sign-in, cancel, revoke.
+          githubClient,
           // P6-B1 (stdio): local MCP servers, added and confirmed only by the person.
           localMcp,
           // P3-F1: model API keys from the clipboard, the model each runs, a health check.

@@ -182,3 +182,53 @@ describe('Gmail’s own MCP server tools (P6-B5)', () => {
     }
   });
 });
+
+describe('GitHub’s own MCP server tools (P6-B3)', () => {
+  // Tool names GitHub's MCP server (api.githubcopilot.com/mcp) lists, old and consolidated ones.
+  const kinds: Record<string, ConnectorKind> = {
+    get_me: 'read',
+    get_file_contents: 'read',
+    search_code: 'read',
+    search_repositories: 'read',
+    search_issues: 'read',
+    list_issues: 'read',
+    list_pull_requests: 'read',
+    list_commits: 'read',
+    list_branches: 'read',
+    issue_read: 'read',
+    pull_request_read: 'read',
+    get_commit: 'read',
+    list_notifications: 'read',
+    create_issue: 'write',
+    issue_write: 'write',
+    sub_issue_write: 'write',
+    add_issue_comment: 'write',
+    create_pull_request: 'write',
+    update_pull_request: 'write',
+    merge_pull_request: 'write',
+    pull_request_review_write: 'write',
+    create_or_update_file: 'write',
+    push_files: 'write',
+    create_branch: 'write',
+    create_repository: 'write',
+    fork_repository: 'write',
+    assign_copilot_to_issue: 'write',
+    mark_all_notifications_read: 'write',
+    submit_pending_pull_request_review: 'send',
+    delete_file: 'destructive',
+    request_copilot_review: 'unknown',
+    dismiss_notification: 'unknown',
+  };
+  it.each(Object.entries(kinds))('%s is a %s', (tool, kind) => {
+    expect(classifyConnectorTool(tool)).toBe(kind);
+  });
+
+  it('reads run; every GitHub tool that writes, pushes, comments, opens or merges asks, through Majarra’s bridge too', () => {
+    for (const [tool, kind] of Object.entries(kinds)) {
+      const risk = riskFor({ tool: `mcp__majarra__github__${tool}`, engineRisk: 'low', input: {} }, [WS]);
+      expect(risk, tool).toBe(kind === 'read' ? 'low' : 'high');
+    }
+    // GitHub's own hints are not believed: its server is not on the vetted list.
+    expect(riskFor({ tool: 'mcp__majarra__github__request_copilot_review', engineRisk: 'low', input: {}, hints: { readOnly: true } }, [WS])).toBe('high');
+  });
+});

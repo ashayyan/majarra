@@ -26,12 +26,13 @@ const TOKEN = 'mcp-access-SEEDED-9f8e7d';
 
 type Answer = unknown | Promise<unknown>;
 
-/** The catalogue (P11-F3), phone (P11-B2), local server and Gmail (P6-B5) sections below the list, quiet, so these tests see only the list. */
+/** The catalogue (P11-F3), phone (P11-B2), local server, Gmail (P6-B5) and GitHub (P6-B3) sections below the list, quiet, so these tests see only the list. */
 const QUIET_CATALOGUE: Partial<Record<BridgeChannel, () => unknown>> = {
   'catalogue.search': () => ({ ok: true, data: { entries: [], total: 0, status: { count: 0, syncedAt: new Date().toISOString(), fullAt: null } } }),
   'phone.get': () => ({ ok: true, data: { enabled: false, server: 'https://ntfy.sh', topic: 'majarra-AbCdEfGhIjKlMnOpQrStUv_-', showGoal: false } }),
   'localMcp.list': () => ({ ok: true, data: { servers: [] } }),
   'gmailClient.get': () => ({ ok: true, data: { clientId: '', secretSaved: false, status: 'none' } }),
+  'githubClient.get': () => ({ ok: true, data: { clientId: '', status: 'none', code: null, problem: null } }),
 };
 
 /** A bridge that answers each channel from `answers`, recording every call. */
@@ -202,6 +203,14 @@ describe('P6-F1 connections screen', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Sign in again' }));
     expect(calls.at(-1)).toEqual(['connection.connect', { serverUrl: LINEAR.serverUrl, name: 'Linear' }]);
     await waitFor(() => expect(rows()[0]?.dataset.status).toBe('connected'));
+  });
+
+  it('a GitHub row whose sign-in ended offers no Sign in again: GitHub’s own section does it, with the code (P6-B3)', async () => {
+    const GITHUB: ConnectionView = { ...LINEAR, id: 'c-9', name: 'GitHub', serverUrl: 'https://api.githubcopilot.com/mcp/' };
+    const { bridge } = fakeBridge({ 'connection.list': () => ok({ connections: [GITHUB, LINEAR] }) });
+    renderScreen(bridge);
+    await waitFor(() => expect(rows()).toHaveLength(2));
+    expect(screen.getAllByRole('button', { name: 'Sign in again' })).toHaveLength(1);
   });
 
   it('removes one app after a second press, and all of them the same way; Esc steps back first', async () => {
