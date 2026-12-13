@@ -101,7 +101,7 @@ export function ClaudeImport({ bridge, botId, onDone }: ClaudeImportProps) {
   if (preview.moreSkills > 0) left.push(fillTemplate(t('skillImportMoreSkills'), { count: String(preview.moreSkills) }));
   if (preview.instructions > 0) left.push(fillTemplate(t('memoryImportInstructions'), { count: String(preview.instructions) }));
   if (preview.tooLong > 0) left.push(fillTemplate(t('memoryImportTooLong'), { count: String(preview.tooLong) }));
-  if (preview.more > 0) left.push(fillTemplate(t('memoryImportMore'), { count: String(preview.more) }));
+  if (preview.more > 0) left.push(fillTemplate(t('skillImportMoreFacts'), { count: String(preview.more) }));
   const total = skills.size + facts.size;
 
   return (
