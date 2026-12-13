@@ -148,12 +148,15 @@ export function TelegramSection({ bridge }: { bridge: MajarraBridge }) {
         <p className="sand small">{t('telegramIntro')}</p>
       </div>
 
-      <ol className="phone-steps">
-        <li>{t('telegramStepBot')}</li>
-        <li>{t('telegramStepToken')}</li>
-        <li>{t('telegramStepOn')}</li>
-        <li>{t('telegramStepPair')}</li>
-      </ol>
+      <details className="setup-steps" open={!view.token}>
+        <summary>{t('setupSteps')}</summary>
+        <ol className="phone-steps">
+          <li>{t('telegramStepBot')}</li>
+          <li>{t('telegramStepToken')}</li>
+          <li>{t('telegramStepOn')}</li>
+          <li>{t('telegramStepPair')}</li>
+        </ol>
+      </details>
 
       <div className="connections-field" aria-describedby={ids.tokenHint}>
         <div className="phone-topic-row">

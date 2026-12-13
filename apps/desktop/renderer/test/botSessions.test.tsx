@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { BotSessionSiteView, BridgeChannel, MajarraBridge } from '../src/bridge';
 import { I18nProvider, type Locale } from '../src/i18n';
@@ -97,6 +97,7 @@ describe('P12-M1 sites the bots are signed in to', () => {
         <SettingsScreen bridge={mock} onClose={vi.fn()} />
       </I18nProvider>,
     );
+    fireEvent.click(screen.getByRole('tab', { name: en.settingsGroupBots }));
     expect(await screen.findByRole('region', { name: en.botSessTitle })).toBeInTheDocument();
   });
 });

@@ -40,9 +40,45 @@ describe('P12-F3 settings screen', () => {
         expect(within(notify).getByRole('checkbox', { name: t[key] })).toBeChecked();
       }
       expect(within(notify).getByRole('checkbox', { name: t.notifyQuiet })).not.toBeChecked();
+      expect(screen.queryByRole('region', { name: t.botToBotTitle })).toBeNull();
+      fireEvent.click(screen.getByRole('tab', { name: t.settingsGroupBots }));
       expect(await screen.findByRole('region', { name: t.botToBotTitle })).toBeInTheDocument();
     });
   }
+
+  it('shows one group at a time in a tab list that arrows walk in the reading direction', async () => {
+    const { user } = setup('ar');
+    const tabs = screen.getAllByRole('tab');
+    expect(screen.getByRole('tablist', { name: ar.settingsGroups })).toBeInTheDocument();
+    expect(tabs.map((tab) => tab.textContent)).toEqual([ar.settingsGroupGeneral, ar.settingsGroupBots, ar.settingsGroupReach, ar.settingsGroupAdvanced]);
+    expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tabpanel', { name: ar.settingsGroupGeneral })).toBeInTheDocument();
+    tabs[0]?.focus();
+    await user.keyboard('{ArrowLeft}');
+    expect(screen.getByRole('tab', { name: ar.settingsGroupBots })).toHaveFocus();
+    expect(screen.getByRole('tab', { name: ar.settingsGroupBots })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByRole('region', { name: ar.notifyTitle })).toBeNull();
+    await user.keyboard('{End}');
+    expect(screen.getByRole('tab', { name: ar.settingsGroupAdvanced })).toHaveFocus();
+    await user.keyboard('{ArrowLeft}');
+    expect(screen.getByRole('tab', { name: ar.settingsGroupGeneral })).toHaveFocus();
+    await user.keyboard('{ArrowRight}');
+    expect(screen.getByRole('tab', { name: ar.settingsGroupAdvanced })).toHaveFocus();
+    await user.keyboard('{Home}');
+    expect(screen.getByRole('tab', { name: ar.settingsGroupGeneral })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getAllByRole('tab').filter((tab) => tab.tabIndex === 0)).toHaveLength(1);
+  });
+
+  it('puts the phone and chat apps together, with their steps folded once set up', async () => {
+    const { user } = setup();
+    await user.click(screen.getByRole('tab', { name: en.settingsGroupReach }));
+    const panel = screen.getByRole('tabpanel', { name: en.settingsGroupReach });
+    expect(await within(panel).findByRole('region', { name: en.phoneTitle })).toBeInTheDocument();
+    expect(await within(panel).findByRole('region', { name: en.telegramTitle })).toBeInTheDocument();
+    expect(await within(panel).findByRole('region', { name: en.slackTitle })).toBeInTheDocument();
+    const telegram = within(panel).getByRole('region', { name: en.telegramTitle });
+    expect(within(telegram).getByText(en.setupSteps).closest('details')).toHaveAttribute('open');
+  });
 
   it('turns one kind off and saves at once', async () => {
     const { invoke, user } = setup();
