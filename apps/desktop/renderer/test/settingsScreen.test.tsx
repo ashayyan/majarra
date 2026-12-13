@@ -80,6 +80,23 @@ describe('P12-F3 settings screen', () => {
     expect(within(telegram).getByText(en.setupSteps).closest('details')).toHaveAttribute('open');
   });
 
+  it('keeps a half-typed draft when the person visits another group and comes back', async () => {
+    const { user } = setup();
+    await user.click(screen.getByRole('tab', { name: en.settingsGroupAdvanced }));
+    const panel = screen.getByRole('tabpanel', { name: en.settingsGroupAdvanced });
+    const modelBox = async () => {
+      const box = (await within(panel).findAllByLabelText(en.modelApiModelLabel))[0];
+      if (!box) throw new Error('no model box in Advanced');
+      return box;
+    };
+    await user.clear(await modelBox());
+    await user.type(await modelBox(), 'my-draft-model');
+    await user.click(screen.getByRole('tab', { name: en.settingsGroupGeneral }));
+    expect(panel).not.toBeVisible();
+    await user.click(screen.getByRole('tab', { name: en.settingsGroupAdvanced }));
+    expect(await modelBox()).toHaveValue('my-draft-model');
+  });
+
   it('turns one kind off and saves at once', async () => {
     const { invoke, user } = setup();
     const notify = await screen.findByRole('region', { name: en.notifyTitle });

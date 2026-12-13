@@ -142,7 +142,7 @@ export function SettingsScreen({ bridge, onClose }: { bridge: MajarraBridge; onC
             id={`${panelId}-tab-${g}`}
             className="settings-tab"
             aria-selected={group === g}
-            aria-controls={panelId}
+            aria-controls={`${panelId}-${g}`}
             tabIndex={group === g ? 0 : -1}
             onClick={() => setGroup(g)}
           >
@@ -151,9 +151,20 @@ export function SettingsScreen({ bridge, onClose }: { bridge: MajarraBridge; onC
         ))}
       </div>
 
-      <div id={panelId} role="tabpanel" aria-labelledby={`${panelId}-tab-${group}`} className="settings-panel" data-settings-group={group}>
-        {panels[group]}
-      </div>
+      {/* Every group stays mounted, so a draft in one survives a visit to another. */}
+      {SETTINGS_GROUPS.map((g) => (
+        <div
+          key={g}
+          id={`${panelId}-${g}`}
+          role="tabpanel"
+          aria-labelledby={`${panelId}-tab-${g}`}
+          className="settings-panel"
+          data-settings-group={g}
+          hidden={group !== g}
+        >
+          {panels[g]}
+        </div>
+      ))}
     </section>
   );
 }
