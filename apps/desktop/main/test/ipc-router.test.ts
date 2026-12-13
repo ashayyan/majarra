@@ -249,6 +249,12 @@ function makeHandlers(): IpcHandlers {
     }),
     'telegram.unpair': vi.fn(async () => TELEGRAM),
     'telegram.forget': vi.fn(async () => TELEGRAM),
+    'gmailClient.get': vi.fn(async () => GMAIL),
+    'gmailClient.setClientId': vi.fn(async () => GMAIL),
+    'gmailClient.pasteSecret': vi.fn(async () => GMAIL),
+    'gmailClient.connect': vi.fn(async () => GMAIL),
+    'gmailClient.revoke': vi.fn(async () => GMAIL),
+    'gmailClient.forget': vi.fn(async () => GMAIL),
     'localMcp.list': vi.fn(async () => ({ servers: [] })),
     'localMcp.preview': vi.fn(async () => {
       throw new LocalMcpRuleError('LOCAL_MCP_SECRET_IN_ARGS');
@@ -336,6 +342,7 @@ const TELEGRAM = {
   failure: null,
 };
 const SLACK = { enabled: false, ownerId: '', botId: null, appToken: false, botToken: false, state: 'off' as const, failure: null };
+const GMAIL = { clientId: '', secretSaved: false, status: 'none' as const };
 const PHONE = { enabled: false, server: 'https://ntfy.sh', topic: 'majarra-AbCdEfGhIjKlMnOpQrStUv_-', showGoal: false };
 
 describe('createIpcDispatcher', () => {

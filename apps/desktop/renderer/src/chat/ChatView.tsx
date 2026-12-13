@@ -254,6 +254,11 @@ interface ChatViewProps {
    * (to pick a folder, or to show the copy it has). 0: never asked.
    */
   codeRequest?: number | undefined;
+  /**
+   * P7-F3: Ctrl+Shift+G. Each new value opens the changes, but only for a chat that already has
+   * its git copy (unlike codeRequest, it never starts one). 0: never asked.
+   */
+  changesRequest?: number | undefined;
 }
 
 /**
@@ -275,6 +280,7 @@ export function ChatView({
   initialDraft,
   home,
   codeRequest = 0,
+  changesRequest = 0,
 }: ChatViewProps) {
   const t = useT();
   const locale = useLocale();
@@ -473,6 +479,11 @@ export function ChatView({
   if (codeRequest !== codeAsked) {
     setCodeAsked(codeRequest);
     setCodeOpen(true);
+  }
+  const [changesAsked, setChangesAsked] = useState(changesRequest);
+  if (changesRequest !== changesAsked) {
+    setChangesAsked(changesRequest);
+    if (code.worktree) setCodeOpen(true);
   }
   const capNote = useCapRoomName(bridge, state.budget?.cap);
 

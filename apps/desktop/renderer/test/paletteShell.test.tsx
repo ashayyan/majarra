@@ -174,6 +174,7 @@ describe('UX-5 palette commands in the shell', () => {
       'New routine',
       'Switch to light mode',
       'Switch language to العربية',
+      'Keyboard shortcuts',
       'Show the welcome again',
       'Stop all bots',
     ]);
@@ -220,12 +221,13 @@ describe('UX-5 palette commands in the shell', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('without the app bridge, offers only what works: theme, language, stop all', async () => {
+  it('without the app bridge, offers only what works: theme, language, shortcuts, stop all', async () => {
     await renderShell({ bridge: false, start: 'en' });
     ctrlK();
     expect(within(screen.getByRole('listbox')).getAllByRole('option').map((o) => o.querySelector('.palette-label')?.textContent)).toEqual([
       'Switch to light mode',
       'Switch language to العربية',
+      'Keyboard shortcuts',
       'Stop all bots',
     ]);
     fireEvent.keyDown(within(screen.getByRole('dialog')).getByRole('combobox'), { key: 'Escape', code: 'Escape' });

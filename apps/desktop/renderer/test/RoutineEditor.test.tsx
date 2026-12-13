@@ -19,6 +19,7 @@ import {
 import { createMockBridge, SAMPLE_BOTS, SAMPLE_ROOMS, SAMPLE_ROUTINES, type MockBridgeOptions } from '../src/mockBridge';
 import type { BridgeChannel, MajarraBridge, RoutineSummary } from '../src/bridge';
 import ar from '../src/i18n/ar.json';
+import en from '../src/i18n/en.json';
 
 const [GENERAL, RESEARCHER] = SAMPLE_BOTS.map((b) => b.id) as [string, string, string];
 const STARTER = SAMPLE_ROOMS[0]?.id ?? '';
@@ -178,6 +179,13 @@ describe('RoutineEditor', () => {
       'يوم الأحد الساعة 9:00',
     ]);
     expect(within(dialog).getByText(new RegExp(ar.routineHonest.replace('.', '\\.')))).toBeInTheDocument();
+  });
+
+  it('the honest line names the Settings switch that keeps routines going with the window closed, in both languages', () => {
+    for (const words of [en, ar]) {
+      expect(words.routineHonest).toContain(words.backgroundKeepWorking);
+      expect(words.routineHonest).toContain(words.settingsTitle);
+    }
   });
 
   it.each([

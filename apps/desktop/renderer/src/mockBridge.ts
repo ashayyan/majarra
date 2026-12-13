@@ -65,6 +65,7 @@ import {
   type SlackView,
   type TelegramView,
   TELEGRAM_PAIR_CODE_PATTERN,
+  type GmailClientView,
   type LocalMcpView,
   LOCAL_ENV_NAME_PATTERN,
   LOCAL_MCP_ID_PATTERN,
@@ -80,6 +81,7 @@ import {
   PHONE_SERVER_DEFAULT,
   PHONE_SERVER_MAX,
   SLACK_OWNER_PATTERN,
+  GOOGLE_CLIENT_ID_PATTERN,
   BROWSER_PLACE_MAX,
   type BrowserView,
   type JobView,
@@ -123,6 +125,9 @@ import { isIntervalMinutes, isTimeZone, systemTimeZone } from './routines/schedu
 import type { RoutineForecastView } from './routines/api';
 
 /** P12-B6: the mock's stand-in for the figure list main adds to a fact-check question. */
+/** Google's Gmail MCP server, as main names the connection made with the person's own client (P6-B5). */
+const MOCK_GMAIL_URL = 'https://gmailmcp.googleapis.com/mcp/v1self';
+
 export const MOCK_FACT_CHECK = 'Check each figure in the item against the files and mail you can read.';
 
 /** Sample data for tests and the plain Vite dev page. Mixed Arabic and English titles on purpose. */
@@ -509,6 +514,10 @@ export interface MockBridgeOptions {
   /** Telegram settings to start from (P8-B6), and what the mock's clipboard holds for telegram.pasteToken. */
   telegram?: TelegramView;
   telegramClipboard?: string;
+  /** Gmail with the person's own client to start from (P6-B5), what the clipboard holds for gmailClient.pasteSecret, and a connect refusal. */
+  gmailClient?: GmailClientView;
+  gmailClipboard?: string;
+  gmailConnectError?: string;
   /** Local MCP servers to start from, what the clipboard holds for localMcp.pasteEnv, and what a check finds. */
   localMcp?: LocalMcpView[];
   localClipboard?: string;
@@ -853,6 +862,8 @@ export interface MockBridge extends MajarraBridge {
   telegramView(): TelegramView;
   setTelegramClipboard(text: string): void;
   telegramPairChat(): void;
+  /** Gmail with the person's own client as the mock holds it (P6-B5). Never a secret. */
+  gmailClientView(): GmailClientView;
   /** Local MCP servers as the mock holds them, and which values were pasted (names only). */
   localMcpView(): LocalMcpView[];
   /** Model APIs as the mock holds them (P3-F1). Never a key. */
@@ -1589,6 +1600,8 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   };
   let telegramClipboard = options.telegramClipboard ?? '';
   let telegramCodes = 0;
+  let gmail: GmailClientView = { ...(options.gmailClient ?? { clientId: '', secretSaved: false, status: 'none' }) };
+  let gmailClipboard = options.gmailClipboard ?? '';
   // Local MCP servers: a preview is kept by id until confirmed once, like main.
   const localServers: LocalMcpView[] = (options.localMcp ?? []).map((v) => ({ ...v, args: [...v.args], envNames: v.envNames.map((e) => ({ ...e })) }));
   const localPreviews = new Map<string, Omit<LocalMcpView, 'id' | 'status' | 'problem' | 'toolCount' | 'addedAt' | 'enabled'>>();
@@ -3267,6 +3280,49 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         provider.model = p.model;
         return { ok: true, data: { providers: apiProviders.map((x) => ({ ...x })) } };
       }
+      case 'gmailClient.get':
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        return { ok: true, data: { ...gmail } };
+      case 'gmailClient.setClientId': {
+        if (!hasKeys(payload, ['clientId'])) return badSecret(channel);
+        const id = (payload as Record<string, unknown>).clientId;
+        if (typeof id !== 'string' || (id !== '' && !GOOGLE_CLIENT_ID_PATTERN.test(id))) return badSecret(channel);
+        if (id !== gmail.clientId) {
+          const at = connections.findIndex((c) => c.serverUrl === MOCK_GMAIL_URL);
+          if (at >= 0) connections.splice(at, 1);
+          gmail = { ...gmail, clientId: id, status: 'none' };
+        }
+        return { ok: true, data: { ...gmail } };
+      }
+      case 'gmailClient.pasteSecret': {
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        const text = gmailClipboard.trim();
+        if (text === '') return { ok: false, error: { code: 'GMAIL_CLIPBOARD_EMPTY', message: 'Nothing is copied' } };
+        if (!text.startsWith('GOCSPX-')) return { ok: false, error: { code: 'GMAIL_SECRET_SHAPE', message: 'What is copied is not a Google client secret' } };
+        gmailClipboard = '';
+        gmail = { ...gmail, secretSaved: true };
+        return { ok: true, data: { ...gmail } };
+      }
+      case 'gmailClient.connect': {
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        if (gmail.clientId === '' || !gmail.secretSaved) {
+          return { ok: false, error: { code: 'GMAIL_NEEDS_CLIENT', message: 'Add the Google client id and paste its secret first' } };
+        }
+        if (options.gmailConnectError) return { ok: false, error: { code: options.gmailConnectError, message: 'Sign-in failed' } };
+        if (!connections.some((c) => c.serverUrl === MOCK_GMAIL_URL)) {
+          connections.push({ id: crypto.randomUUID(), name: 'Gmail', serverUrl: MOCK_GMAIL_URL, status: 'connected', scope: null, expiresAt: null, connectedAt: new Date().toISOString() });
+        }
+        gmail = { ...gmail, status: 'connected' };
+        return { ok: true, data: { ...gmail } };
+      }
+      case 'gmailClient.revoke':
+      case 'gmailClient.forget': {
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        const at = connections.findIndex((c) => c.serverUrl === MOCK_GMAIL_URL);
+        if (at >= 0) connections.splice(at, 1);
+        gmail = channel === 'gmailClient.forget' ? { clientId: '', secretSaved: false, status: 'none' } : { ...gmail, status: 'none' };
+        return { ok: true, data: { ...gmail } };
+      }
       case 'slack.forget':
         if (!hasKeys(payload, [])) return badSecret(channel);
         slack = { ...slack, enabled: false, appToken: false, botToken: false, state: 'off', failure: null };
@@ -3890,6 +3946,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
       if (telegram.pairing === null) return;
       telegram = { ...telegram, pairing: null, paired: Math.min(telegram.paired + 1, 5) };
     },
+    gmailClientView: () => ({ ...gmail }),
     localMcpView: () => localServers.map((v) => ({ ...v, envNames: v.envNames.map((e) => ({ ...e })) })),
     apiProvidersView: () => apiProviders.map((p) => ({ ...p })),
     meetingsKept: () => [...meetings],

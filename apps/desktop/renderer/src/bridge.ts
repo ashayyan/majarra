@@ -170,6 +170,12 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'telegram.pair',
   'telegram.unpair',
   'telegram.forget',
+  'gmailClient.get',
+  'gmailClient.setClientId',
+  'gmailClient.pasteSecret',
+  'gmailClient.connect',
+  'gmailClient.revoke',
+  'gmailClient.forget',
   'localMcp.list',
   'localMcp.preview',
   'localMcp.add',
@@ -785,6 +791,18 @@ export interface BridgeRequests {
   'telegram.unpair': Record<string, never>;
   /** Turn off, unpair every chat and delete the token. */
   'telegram.forget': Record<string, never>;
+  /** Gmail with the person's own Google client (P6-B5). Resolves GmailClientView; never a secret or token. */
+  'gmailClient.get': Record<string, never>;
+  /** Save the client id (empty clears it); a new id ends the sign-in made with the old one. */
+  'gmailClient.setClientId': { clientId: string };
+  /** Main reads the clipboard once and keeps the secret if it fits; GMAIL_CLIPBOARD_EMPTY / GMAIL_SECRET_SHAPE. */
+  'gmailClient.pasteSecret': Record<string, never>;
+  /** Sign in in the person's browser; GMAIL_NEEDS_CLIENT, or connection.connect's CONNECT_* codes. */
+  'gmailClient.connect': Record<string, never>;
+  /** End the sign-in at Google and forget its tokens; the client stays. */
+  'gmailClient.revoke': Record<string, never>;
+  /** Revoke, then forget the client id and delete the secret. */
+  'gmailClient.forget': Record<string, never>;
   /** Local MCP servers on this PC. Resolves { servers: LocalMcpView[] }; never a variable's value. */
   'localMcp.list': Record<string, never>;
   /** Checks the details and answers LocalMcpPreview (the exact command line); saves nothing. */
@@ -938,6 +956,18 @@ export interface PhoneSettingsView {
 export const SLACK_OWNER_PATTERN = /^([UW][A-Z0-9]{2,20})?$/;
 export const SLACK_STATES = Object.freeze(['off', 'connecting', 'on', 'failed'] as const);
 export const SLACK_FAILURES = Object.freeze(['SLACK_AUTH', 'SLACK_NO_TOKENS', 'SLACK_NOT_SOCKET_MODE'] as const);
+
+/** Mirrors packages/shared/src/gmail-client.ts (P6-B5). */
+export const GOOGLE_CLIENT_ID_PATTERN = /^[0-9]{6,30}-[a-z0-9]{8,64}\.apps\.googleusercontent\.com$/;
+export const GOOGLE_CLIENT_ID_MAX = 140;
+export const GMAIL_CLIENT_STATUSES = Object.freeze(['none', 'connected', 'needs_sign_in'] as const);
+export interface GmailClientView {
+  /** Empty when not set yet. */
+  clientId: string;
+  /** Whether the client secret is in the vault. Never the secret. */
+  secretSaved: boolean;
+  status: (typeof GMAIL_CLIENT_STATUSES)[number];
+}
 
 /** Mirrors API_ENGINES and packages/shared/src/api-providers.ts (P3-F1). */
 export const API_ENGINE_IDS = Object.freeze(['anthropic', 'openai', 'gemini', 'deepseek', 'xai', 'mistral', 'groq', 'openrouter', 'ollama', 'lmstudio'] as const);

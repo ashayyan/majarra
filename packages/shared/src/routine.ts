@@ -260,7 +260,8 @@ const firings = z.number().int().min(0).max(ROUTINE_FORECAST_RUNS_MAX);
  * P5-B2: the fair-use forecast for one routine.
  * - runsNext24h: firings in the next 24 hours; null for an event routine (no clock time).
  * - runsLeftToday: firings from now to the end of today (local), the day caps count on; null for an event routine.
- * - avgCostUsd: what one of its runs cost on average over the last 30 days (runsAveraged of them); null with none.
+ * - avgCostUsd: what one of its firings cost on average over the last 30 days (runsAveraged firings; a room
+ *   firing's several runs count as one); null with none.
  * - cap: the cap that leaves less room today: the routine's own, or its bot's daily budget; null with neither.
  * - projectedUsd: today's spend plus the rest of today's firings at the average; null without an average.
  * - overCap: the projection passes the cap. passesAtRun: which firing from now would pass it (1 = the next one).
