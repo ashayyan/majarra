@@ -88,6 +88,12 @@ describe('readClaudeCodeFolder (P8-B7)', () => {
     expect(readClaudeCodeFolder(root).facts).toEqual(['I live in Riyadh.']);
   });
 
+  it('a fence mark in an indented example does not open a code block', () => {
+    const root = newRoot();
+    put(root, 'CLAUDE.md', ['Example:', '    ```', '- I live in Riyadh.'].join('\n'));
+    expect(readClaudeCodeFolder(root).facts).toContain('I live in Riyadh.');
+  });
+
   it('an empty or missing folder gives nothing', () => {
     expect(readClaudeCodeFolder(path.join(newRoot(), 'nope'))).toEqual({ skills: [], moreSkills: 0, facts: [], instructions: 0, tooLong: 0, more: 0 });
   });
