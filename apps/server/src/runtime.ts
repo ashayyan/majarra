@@ -227,6 +227,8 @@ export async function openServerRuntime(options: ServerRuntimeOptions): Promise<
     tick: () => scheduler.tick(),
     close: () => {
       scheduler.stop();
+      // As at app quit: live runs are marked cancelled before the database closes.
+      orchestrator.abortAll();
       db.close();
     },
   };
