@@ -145,3 +145,32 @@ describe('trimCommandOutput (P9-B3)', () => {
     expect(out.stdout.split('\n').filter((l) => l === 'Error: connection refused')).toHaveLength(5);
   });
 });
+
+describe('which commands count as a test run or an install (P9-B3)', () => {
+  const passed = lines(150, (i) => `tests/test_api.py::test_case_${String(i)} PASSED`);
+
+  it('keeps every match when a command only names a runner, as grep does', () => {
+    const out = trimCommandOutput({ command: 'grep PASSED pytest.log', stdout: passed, stderr: '' });
+    expect(out.stdout).toContain('test_case_7 PASSED');
+    expect(out.stdout).toContain('test_case_120 PASSED');
+  });
+
+  it('still finds the runner after cd, env settings, pnpm exec, npx, python -m and before a pipe', () => {
+    for (const command of [
+      'cd pkg && pnpm exec vitest run',
+      'CI=1 npx jest --ci',
+      'python -m pytest -v | tail -200',
+      'uv run pytest',
+      'pnpm test; echo "exit=$?"',
+    ]) {
+      const out = trimCommandOutput({ command, stdout: passed, stderr: '' });
+      expect(out.stdout, command).not.toContain('test_case_7 PASSED');
+    }
+  });
+
+  it('drops install progress only for an install command', () => {
+    const progress = lines(150, (i) => `Downloading https://registry.npmjs.org/pkg-${String(i)}.tgz`);
+    expect(trimCommandOutput({ command: 'python -m pip install -r req.txt', stdout: progress, stderr: '' }).stdout).not.toContain('pkg-7.tgz');
+    expect(trimCommandOutput({ command: 'cat pnpm-install.log', stdout: progress, stderr: '' }).stdout).toContain('pkg-7.tgz');
+  });
+});

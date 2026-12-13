@@ -32,13 +32,24 @@ const ANSI = /\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\\-_
 /** Besides errors: lines a person reading a failure would want, which looksLikeError does not catch. */
 const ALSO_KEEP = /warn|assert|expected|received|exit(?:ed)? (?:with )?(?:code|status)|exit code|\bFAIL|[✗×✘]/i;
 
-const TEST_RUNNER =
-  /\b(?:vitest|jest|mocha|pytest|unittest|cargo\s+test|go\s+test|dotnet\s+test|playwright\s+test|(?:npm|pnpm|yarn|bun)(?:\s+run)?\s+test)\b/i;
+/** Each command a shell line runs, without leading `VAR=value` settings. */
+const commandsOf = (command: string): string[] =>
+  command.split(/&&|[|][|]|[;|\n]/).map((part) => part.trim().replace(/^(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)+/, ''));
+/** A command starts with the tool itself or reaches it through `pnpm exec`, `npx`, `python -m` or `uv run`. */
+const VIA = String.raw`^(?:(?:pnpm|npm|yarn|bun)\s+(?:exec|run|x|dlx)\s+|npx\s+|bunx\s+|python3?\s+-m\s+|py\s+-m\s+|uv\s+run\s+)?`;
+const TEST_RUNNER = new RegExp(
+  VIA + String.raw`(?:vitest|jest|mocha|pytest|unittest|cargo\s+test|go\s+test|dotnet\s+test|playwright\s+test|(?:npm|pnpm|yarn|bun)(?:\s+run)?\s+test)\b`,
+  'i',
+);
 /** A line that reports one passing test. */
 const PASSING_TEST = /^\s*(?:[✓√✔]|PASS\b|ok\s)|\.\.\.\s*ok\s*$|\bPASSED\b/;
 
-const INSTALL =
-  /\b(?:(?:npm|pnpm|yarn|bun)\s+(?:install|i|add|ci|update|up)|pip3?\s+install|python\s+-m\s+pip\s+install|cargo\s+(?:install|build|fetch|update))\b/i;
+const INSTALL = new RegExp(
+  VIA + String.raw`(?:(?:npm|pnpm|yarn|bun)\s+(?:install|i|add|ci|update|up)|pip3?\s+install|cargo\s+(?:install|build|fetch|update))\b`,
+  'i',
+);
+/** Whether one of the commands on the line is `rx`'s tool, not just a line that names it (`grep PASSED pytest.log`). */
+const runs = (rx: RegExp, command: string): boolean => commandsOf(command).some((c) => rx.test(c));
 /** Progress and download chatter from package managers. */
 const INSTALL_NOISE =
   /^\s*(?:Progress:|Downloading|Downloaded|Fetching|Fetched|Resolving|Resolved|Collecting|Using cached|Requirement already satisfied|Compiling|Checking|Locking|Updating(?: crates| index)|Unpacking|Preparing metadata|Building wheel|npm (?:http|sill|verb|timing)\b|[|/-]\s*$|\[[#=>.\s-]+\]|[+\-=#.]{8,}\s*$)/;
@@ -59,8 +70,8 @@ function cleanLines(text: string): string[] {
 
 function trimStream(text: string, command: string): string {
   if (text.length === 0) return text;
-  const tests = TEST_RUNNER.test(command);
-  const install = INSTALL.test(command);
+  const tests = runs(TEST_RUNNER, command);
+  const install = runs(INSTALL, command);
   let dropped = 0;
   const kept: string[] = [];
   for (const line of cleanLines(text)) {
