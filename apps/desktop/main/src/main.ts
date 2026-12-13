@@ -80,6 +80,8 @@ import {
   withBrowserTools,
   withApiPluginTools,
   ApiPluginTools,
+  routineSkillName,
+  SkillCurator,
   SkillStore,
   SkillTools,
   withSkillTools,
@@ -1384,7 +1386,19 @@ if (!app.requestSingleInstanceLock()) {
             defaultDir: () => app.getPath('documents'),
             log,
           }),
-          skills: { store: skillStore, botExists: (botId) => store.bots.get(botId) !== null },
+          skills: {
+            store: skillStore,
+            botExists: (botId) => store.bots.get(botId) !== null,
+            // P8-B4: suggests archiving skills unused for 30 days; never one a routine names.
+            curator: new SkillCurator({
+              store: skillStore,
+              bots: () => store.bots.list().map((bot) => bot.id),
+              inUse: (skill) =>
+                routines
+                  .list()
+                  .some((r) => routineSkillName(r.prompt) === skill.name && (skill.botId === null || r.botId === skill.botId)),
+            }),
+          },
           // P12-S1, P12-S2: the person does a task once in Majarra's browser, holding control.
           recording: {
             start: () => {

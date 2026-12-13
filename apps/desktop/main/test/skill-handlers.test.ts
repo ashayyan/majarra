@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { SkillStore } from '@majarra/core';
+import { SkillCurator, SkillStore } from '@majarra/core';
 import { createDefaultHandlers, NotImplementedError } from '../src/handlers.js';
 
 const roots: string[] = [];
@@ -54,5 +54,50 @@ describe('skills.* (P8-B3, P12-S3)', () => {
   it('without a store, skills.* other than draft are not implemented', async () => {
     const handlers = createDefaultHandlers({ appVersion: '0.0.0' });
     await expect(handlers['skills.list']({ botId: null })).rejects.toBeInstanceOf(NotImplementedError);
+  });
+
+  it('P8-B4: lists how idle each skill is, suggests the 30-day ones, and archives only on the person\'s press', async () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'majarra-skill-ipc-'));
+    roots.push(root);
+    let t = Date.UTC(2026, 10, 1);
+    const now = () => new Date(t);
+    const store = new SkillStore({ root, now });
+    const botExists = (id: string) => id === 'suhail';
+    const curator = new SkillCurator({ store, bots: () => ['suhail'], now });
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', skills: { store, botExists, curator } });
+    await handlers['skills.save']({ name: 'old-report', description: 'Old report', body: 'Steps.', botId: 'suhail' });
+    t += 31 * 86_400_000;
+    await handlers['skills.save']({ name: 'new-report', description: 'New report', body: 'Steps.', botId: null });
+    expect((await handlers['skills.list']({ botId: 'suhail' })).skills.map((s) => [s.name, s.idle])).toEqual([
+      ['old-report', 'due'],
+      ['new-report', 'active'],
+    ]);
+    const { suggestions } = await handlers['skills.curator']({});
+    expect(suggestions.map((s) => [s.name, s.botId])).toEqual([['old-report', 'suhail']]);
+    // Listing suggestions moved nothing.
+    expect(store.read('old-report', 'suhail')).not.toBeNull();
+
+    await expect(handlers['skills.archive']({ name: 'old-report', botId: 'suhail' })).resolves.toEqual({ archived: true });
+    expect((await handlers['skills.list']({ botId: 'suhail' })).skills.map((s) => s.name)).toEqual(['new-report']);
+    expect((await handlers['skills.list']({ botId: 'suhail', archived: true })).skills.map((s) => s.name)).toEqual(['old-report']);
+    expect((await handlers['skills.curator']({})).suggestions).toEqual([]);
+    await expect(handlers['skills.unarchive']({ name: 'old-report', botId: 'suhail' })).resolves.toEqual({ restored: true });
+    await expect(handlers['skills.keepActive']({ name: 'old-report', botId: 'suhail' })).resolves.toEqual({ kept: true });
+    expect((await handlers['skills.curator']({})).suggestions).toEqual([]);
+    // A gone bot changes nothing.
+    await expect(handlers['skills.archive']({ name: 'old-report', botId: 'gone' })).resolves.toEqual({ archived: false });
+    await expect(handlers['skills.unarchive']({ name: 'old-report', botId: 'gone' })).resolves.toEqual({ restored: false });
+    await expect(handlers['skills.keepActive']({ name: 'old-report', botId: 'gone' })).resolves.toEqual({ kept: false });
+  });
+
+  it('S4: undo goes back one version; a version that cannot be kept is not restored', async () => {
+    const { handlers } = handlersWithSkills();
+    await handlers['skills.save']({ name: 'invoice', description: 'Invoice', body: 'First steps.', botId: null });
+    await handlers['skills.save']({ name: 'invoice', description: 'Invoice', body: 'Second steps.', botId: null });
+    const { skill } = await handlers['skills.undo']({ name: 'invoice', botId: null });
+    expect(skill).toMatchObject({ name: 'invoice', version: 1 });
+    expect((await handlers['skills.get']({ name: 'invoice', botId: null })).skill?.body).toBe('First steps.');
+    await expect(handlers['skills.undo']({ name: 'invoice', botId: null })).resolves.toEqual({ skill: null });
+    await expect(handlers['skills.undo']({ name: 'invoice', botId: 'gone' })).resolves.toEqual({ skill: null });
   });
 });

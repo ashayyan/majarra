@@ -111,6 +111,7 @@ export {
   startMcpBridge,
   type BridgeCallContext,
   type BridgeTools,
+  type BridgeToolResult,
   type McpBridge,
   type McpBridgeOptions,
 } from './mcp/mcp-bridge.js';
@@ -680,6 +681,16 @@ export {
   type PcRefusal,
 } from './pc/pc-control.js';
 export {
+  LOOK_PART_MAX,
+  PC_PICTURE_MAX,
+  sensitiveScreen,
+  splitLook,
+  treeIsThin,
+  type PcPicture,
+  type PcShot,
+  type SensitiveScreen,
+} from './pc/screen-picture.js';
+export {
   POINT_APP_MAX,
   POINT_KIND_MAX,
   POINT_NAME_MAX,
@@ -773,6 +784,8 @@ export {
 } from './skills/skill-store.js';
 export type { ParsedSkill, Skill, SkillMeta, SkillOrigin, SkillProblemCode, SkillStoreOptions } from './skills/skill-store.js';
 export { findSkills, SKILL_TOOL_PREFIX, SkillTools, SKILLS_FOUND_MAX, SKILLS_LISTED_MAX, withSkillTools } from './skills/skill-tools.js';
+export { SKILL_ARCHIVE_DAYS, SKILL_STALE_DAYS, SkillCurator, skillIdle, skillIdleSince } from './skills/skill-curator.js';
+export type { SkillCuratorOptions, SkillIdle } from './skills/skill-curator.js';
 export type { SkillToolsOptions } from './skills/skill-tools.js';
 export { crc32, readZip, writeZip, ZIP_PARTS_MAX } from './documents/zip.js';
 export type { ZipPart } from './documents/zip.js';

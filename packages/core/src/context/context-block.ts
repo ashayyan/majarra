@@ -4,10 +4,12 @@ import type { ContextIndex } from './context-index.js';
 import { estimateTokens } from './token-estimate.js';
 
 /**
- * The first user message of a new engine process (ADR 0001 §6, ADR 0002): memory facts, then
- * the conversation so far (running summary with its exact index, then the newest turns
- * verbatim), then the new text. Everything before the new text stays under `capTokens`
- * (estimated). It is written once per process, so it never changes a cached prefix.
+ * The first user message of a new engine process (ADR 0001 §6, ADR 0002): the pinned memory
+ * facts, then the conversation so far (running summary with its exact index, then the newest
+ * turns verbatim), then the facts matched to the new text, then the new text. Everything before
+ * the new text stays under `capTokens` (estimated). It is written once per process, so it never
+ * changes a cached prefix; and what depends on the new text comes last (P9-B2), so two new
+ * processes of one thread share their prefix up to the end of the conversation.
  */
 export interface ContextBlockInput {
   /** The new user message; never cut, and not counted against the cap. */
@@ -20,8 +22,14 @@ export interface ContextBlockInput {
     /** How many earlier messages the summary covers. */
     readonly coveredMessages: number;
   } | null;
-  /** A rendered memory block (renderMemoryBlock), or '' for none. */
+  /** A rendered memory block (renderMemoryBlock): the facts that do not depend on the new text, or '' for none. */
   readonly memory?: string;
+  /**
+   * Facts matched to the new text (P8-B1's archive search), or '' for none. Volatile, so it goes
+   * after the conversation (P9-B2); with no conversation it joins `memory` in one block as before.
+   * It takes its room from the cap ahead of the turns, like `memory`.
+   */
+  readonly relatedMemory?: string;
   readonly capTokens: number;
 }
 
@@ -85,20 +93,32 @@ export function buildContextBlock(input: ContextBlockInput): ContextBlock {
   let room = input.capTokens;
   const sections: string[] = [];
 
+  const summary = input.summary ?? null;
   let usedMemory = false;
-  const memory = input.memory ?? '';
-  if (memory !== '') {
-    const lines = [FACTS_OPEN, FACTS_HEADER, escape(memory), FACTS_CLOSE];
+  /** A facts block, if it fits the room left; its room is taken. */
+  const factsBlock = (text: string): string | null => {
+    if (text === '') return null;
+    const lines = [FACTS_OPEN, FACTS_HEADER, escape(text), FACTS_CLOSE];
     // Two newlines join it to what follows.
     const need = lines.reduce((s, l) => s + cost(l), 0) + 1;
-    if (need <= room) {
-      sections.push(lines.join('\n'));
-      room -= need;
-      usedMemory = true;
-    }
+    if (need > room) return null;
+    room -= need;
+    usedMemory = true;
+    return lines.join('\n');
+  };
+  const stableFacts = input.memory ?? '';
+  const relatedFacts = input.relatedMemory ?? '';
+  let lastFacts: string | null = null;
+  if (turns.length === 0 && summary === null) {
+    // No conversation to keep stable: one block, as before the split.
+    const block = factsBlock([stableFacts, relatedFacts].filter((t) => t !== '').join('\n'));
+    if (block !== null) sections.push(block);
+  } else {
+    const block = factsBlock(stableFacts);
+    if (block !== null) sections.push(block);
+    lastFacts = factsBlock(relatedFacts);
   }
 
-  const summary = input.summary ?? null;
   let usedSummary = false;
   let kept: string[] = [];
   let omitted = 0;
@@ -148,6 +168,8 @@ export function buildContextBlock(input: ContextBlockInput): ContextBlock {
       omitted = turns.length;
     }
   }
+
+  if (lastFacts !== null) sections.push(lastFacts);
 
   if (sections.length === 0) {
     return { prompt: input.text, tokens: 0, keptTurns: 0, omittedTurns: omitted, usedSummary: false, usedMemory: false };
