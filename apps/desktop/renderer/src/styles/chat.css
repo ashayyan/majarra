@@ -17,6 +17,8 @@
 
 .chat-menu {
   position: relative;
+  /* Stays at the row's inline end when a long title wraps it, so the list opens inside the window. */
+  margin-inline-start: auto;
 }
 
 .chat-menu-items {
