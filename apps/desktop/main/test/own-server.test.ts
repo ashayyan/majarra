@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { OwnServerClientError, formatPairingText, type OwnServerClient, type OwnServerDevice } from '@majarra/core';
-import type { Bot, OwnServerStatus, Routine } from '@majarra/shared';
+import { isSecretLabel, type Bot, type OwnServerStatus, type Routine } from '@majarra/shared';
 import { OwnServerRuleError } from '../src/ipc-router.js';
 import { OWN_SERVER_DEVICE_KEY_LABEL, createOwnServer, readOwnServerSaved, type OwnServerVault } from '../src/own-server.js';
 
@@ -111,6 +111,10 @@ describe('readOwnServerSaved', () => {
 });
 
 describe('createOwnServer', () => {
+  it('keeps the device key under a label the vault accepts', () => {
+    expect(isSecretLabel(OWN_SERVER_DEVICE_KEY_LABEL)).toBe(true);
+  });
+
   it('pairs from the clipboard, keeps the key in the vault only, and clears the clipboard', async () => {
     const t = setup();
     const own = t.make();

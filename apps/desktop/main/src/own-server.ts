@@ -32,7 +32,7 @@ import { SETTINGS_FILE_NAME, readSettingsFile, writeSettingsKey } from './locale
  * Codex routines stay here (ROADMAP R6): only bots on a model API can be copied to the server.
  */
 
-export const OWN_SERVER_DEVICE_KEY_LABEL = 'ownServer.device-key';
+export const OWN_SERVER_DEVICE_KEY_LABEL = 'own-server.device-key';
 
 const SETTINGS_KEY = 'ownServer';
 const STATUS_TIMEOUT_MS = 8000;
