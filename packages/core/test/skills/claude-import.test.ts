@@ -88,6 +88,12 @@ describe('readClaudeCodeFolder (P8-B7)', () => {
     expect(readClaudeCodeFolder(root).facts).toEqual(['I live in Riyadh.']);
   });
 
+  it('a byte order mark before the first fence does not hide the code block', () => {
+    const root = newRoot();
+    put(root, 'CLAUDE.md', String.fromCharCode(0xfeff) + ['```', 'pnpm test', '```', '- I live in Riyadh.'].join('\n'));
+    expect(readClaudeCodeFolder(root).facts).toEqual(['I live in Riyadh.']);
+  });
+
   it('an empty or missing folder gives nothing', () => {
     expect(readClaudeCodeFolder(path.join(newRoot(), 'nope'))).toEqual({ skills: [], moreSkills: 0, facts: [], instructions: 0, tooLong: 0, more: 0 });
   });

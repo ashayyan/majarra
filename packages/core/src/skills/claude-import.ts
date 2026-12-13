@@ -133,7 +133,9 @@ export function readClaudeCodeFolder(root: string): ClaudeImportReading {
       else skills.push(skill);
     }
   }
-  const memory = readSmall(path.join(root, MEMORY_FILE)) ?? '';
+  const raw = readSmall(path.join(root, MEMORY_FILE)) ?? '';
+  // Some Windows editors start a file with a byte order mark; it would hide a fence on the first line.
+  const memory = raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw;
   // Headings and code blocks are layout and commands, not facts.
   // A fence closes only on the same mark at least as long as the one that opened it (CommonMark).
   let fence: string | null = null;
