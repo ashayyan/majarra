@@ -50,4 +50,16 @@ describe('P1-F3 usage styles (BRAND.md §3-§8)', () => {
   it('gives every control the 4px gold focus ring', () => {
     expect(css).toMatch(/\.usage-bar-btn:focus-visible[^{]*\{\s*outline:\s*var\(--focus-width\) solid var\(--gold\)/);
   });
+
+  it('P9-F1: the cache share by conversation and the savings switches fit 360 px', () => {
+    // Tables scroll inside their own region; the summary and the hint wrap instead of widening the page.
+    expect(rule('.usage-threads > summary')).toMatch(/max-inline-size:\s*100%/);
+    expect(rule('.usage-threads > summary')).toMatch(/inline-size:\s*auto/);
+    expect(rule('.usage-savings')).toMatch(/border-block-start:\s*4px solid var\(--raised\)/);
+    expect(rule('.usage-savings .field-hint')).toMatch(/overflow-wrap:\s*anywhere/);
+    expect(rule('.usage-savings .phone-check')).toMatch(/align-items:\s*flex-start/);
+    const block = css.slice(css.indexOf('/* ---------- Cache share by conversation'));
+    for (const [, n] of block.matchAll(/(?:min-)?inline-size:\s*(\d+)px/g)) expect(Number(n)).toBeLessThanOrEqual(328);
+    expect(block).not.toMatch(/(?:^|[\s;{])(?:min-)?width:/m);
+  });
 });

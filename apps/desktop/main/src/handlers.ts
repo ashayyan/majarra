@@ -95,6 +95,7 @@ import {
   type UsagePlan,
   usageDaySchema,
   usageSeriesDaySchema,
+  usageThreadSchema,
   usageRunSchema,
   usageTodaySchema,
   usageWeekSchema,
@@ -115,6 +116,7 @@ import {
   type PendingApproval,
   type UsageDay,
   type UsageSeriesDay,
+  type UsageThread,
   type UsageRun,
   type UsageToday,
   connectionViewSchema,
@@ -158,6 +160,7 @@ import { auditCopyJson, auditCopyName, type AuditSaver } from './audit-export.js
 import type { OnboardingSettings } from './onboarding.js';
 import type { AutoReviewSettings, YesRulesSettings } from './yes-rules.js';
 import type { BotToBotSettings } from './bot-to-bot.js';
+import type { TokenSavingsSettings } from './token-savings.js';
 import type { NotificationSettingsStore } from './notification-settings.js';
 import type { UpdateChecker } from './updates.js';
 import type { LearnService } from './learning.js';
@@ -242,6 +245,8 @@ export interface HandlerContext {
   allowRules?: AllowRuleStore;
   /** Bots bringing each other in (P12-H5). Without it, settings.*BotToBot answer NOT_IMPLEMENTED. */
   botToBot?: BotToBotSettings;
+  /** P9-F1: ways to save tokens. Without it, settings.*TokenSavings answer NOT_IMPLEMENTED. */
+  tokenSavings?: TokenSavingsSettings;
   /**
    * P12-B3: voice input on the PC (setting, model downloads, speech to text). Without it, voice.*
    * answer NOT_IMPLEMENTED and the mic stays hidden.
@@ -296,7 +301,7 @@ export interface HandlerContext {
   /** The secret store (P0-B5). Without it, secret.* answer NOT_IMPLEMENTED. */
   secrets?: SecretsForIpc;
   /** The usage ledger (P1-B5). Without it, usage.* answer NOT_IMPLEMENTED. */
-  usage?: Pick<UsageLedger, 'today' | 'runs' | 'daily' | 'bots' | 'week' | 'engines' | 'series'>;
+  usage?: Pick<UsageLedger, 'today' | 'runs' | 'daily' | 'bots' | 'week' | 'engines' | 'series' | 'threads'>;
   /** P3-B12: each subscription plan's last known room. Without it, usage.plans answers NOT_IMPLEMENTED. */
   plans?: Pick<PlanHeadroom, 'list'>;
   /** The memory store (P2-B3). Without it, memory.* answer NOT_IMPLEMENTED. */
@@ -467,7 +472,10 @@ function secretHandlers(
 function usageHandlers(
   usage: HandlerContext['usage'],
   notYet: (channel: string) => () => Promise<never>,
-): Pick<IpcHandlers, 'usage.today' | 'usage.runs' | 'usage.daily' | 'usage.bots' | 'usage.week' | 'usage.engines' | 'usage.series'> {
+): Pick<
+  IpcHandlers,
+  'usage.today' | 'usage.runs' | 'usage.daily' | 'usage.bots' | 'usage.week' | 'usage.engines' | 'usage.series' | 'usage.threads'
+> {
   if (!usage) {
     return {
       'usage.today': notYet('usage.today'),
@@ -477,6 +485,7 @@ function usageHandlers(
       'usage.week': notYet('usage.week'),
       'usage.engines': notYet('usage.engines'),
       'usage.series': notYet('usage.series'),
+      'usage.threads': notYet('usage.threads'),
     };
   }
   return {
@@ -506,6 +515,8 @@ function usageHandlers(
     'usage.engines': async ({ days }) => ({ engines: usage.engines(days).flatMap((e) => safeUsageEngine(e)) }),
     // P5-F1: the dashboard's series, field by field.
     'usage.series': async ({ days }) => ({ days: usage.series(days).flatMap((d) => safeUsageSeriesDay(d)) }),
+    // P9-F1: cache share per thread, field by field; a long title is cut, never the row dropped.
+    'usage.threads': async ({ days }) => ({ threads: usage.threads(days).flatMap((t) => safeUsageThread(t)) }),
   };
 }
 
@@ -604,6 +615,23 @@ function safeUsageRun(r: UsageRun): UsageRun[] {
   });
   return parsed.success ? [parsed.data] : [];
 }
+
+function safeUsageThread(t: UsageThread): UsageThread[] {
+  const parsed = usageThreadSchema.safeParse({
+    threadId: t.threadId,
+    title: typeof t.title === 'string' ? t.title.slice(0, USAGE_THREAD_TITLE_MAX) : t.title,
+    runs: t.runs,
+    tokens: t.tokens,
+    inputTokens: t.inputTokens,
+    cacheReadTokens: t.cacheReadTokens,
+    cacheWriteTokens: t.cacheWriteTokens,
+    cacheShare: t.cacheShare,
+  });
+  return parsed.success ? [parsed.data] : [];
+}
+
+/** Longest thread title usage.threads carries (usageThreadSchema). */
+const USAGE_THREAD_TITLE_MAX = 200;
 
 function safeUsageSeriesDay(d: UsageSeriesDay): UsageSeriesDay[] {
   const parsed = usageSeriesDaySchema.safeParse({
@@ -1990,6 +2018,13 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   const setBotToBot: IpcHandlers['settings.setBotToBot'] = botToBotSettings
     ? async ({ on }) => botToBotSettings.set({ on })
     : notYet('settings.setBotToBot');
+  const tokenSavings = ctx.tokenSavings;
+  const getTokenSavings: IpcHandlers['settings.getTokenSavings'] = tokenSavings
+    ? async () => tokenSavings.get()
+    : notYet('settings.getTokenSavings');
+  const setTokenSavings: IpcHandlers['settings.setTokenSavings'] = tokenSavings
+    ? async ({ toolOutputStore }) => tokenSavings.set({ toolOutputStore })
+    : notYet('settings.setTokenSavings');
   const voice = ctx.voice;
   // VoiceError carries a code only; the router turns it into the answer the renderer reads.
   const voiceCall =
@@ -2344,6 +2379,8 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       'settings.setOnboarding': setOnboarding,
       'settings.getBotToBot': getBotToBot,
       'settings.setBotToBot': setBotToBot,
+      'settings.getTokenSavings': getTokenSavings,
+      'settings.setTokenSavings': setTokenSavings,
       'voice.status': voiceStatus,
       'voice.set': voiceSet,
       'voice.download': voiceDownload,
@@ -2532,6 +2569,8 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     'settings.setOnboarding': setOnboarding,
     'settings.getBotToBot': getBotToBot,
     'settings.setBotToBot': setBotToBot,
+    'settings.getTokenSavings': getTokenSavings,
+    'settings.setTokenSavings': setTokenSavings,
     'voice.status': voiceStatus,
     'voice.set': voiceSet,
     'voice.download': voiceDownload,
