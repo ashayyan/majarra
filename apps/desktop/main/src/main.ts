@@ -33,6 +33,8 @@ import {
   rememberListedTools,
   type ListedTools,
   WorktreeManager,
+  RepoMapTools,
+  withRepoMapTools,
   withWorktreeTurns,
   BotBudget,
   RoomCaps,
@@ -704,8 +706,15 @@ if (!app.requestSingleInstanceLock()) {
       log({ event: 'tool-output-prune-failed' });
     }
     const tokenSavings = openTokenSavings(app.getPath('userData'));
+    // P7-B4: a chat may work in its own git worktree, a copy of a folder the person picks, kept
+    // under the bots' workspace (so Just do it treats it like the rest of the workspace).
+    const worktrees = new WorktreeManager({ db: store.db, rootDir: path.join(app.getPath('userData'), 'workspace', 'worktrees') });
+    // P9-B5: a coding chat (one with its own worktree) may ask for a map of its folder: files and
+    // top-level names under a token budget, only when the bot calls it, never put in a prompt.
+    const repoMapTools = new RepoMapTools({ folderFor: (threadId) => worktrees.cwdFor(threadId) });
     // Every tool Majarra's own bridge offers: Claude reaches it over MCP, the API engines call it directly.
-    const allBridgeTools = withToolOutputStore(withMemoryTools(
+    // The repo map sits outside the tool-output store: it is already cut to its budget.
+    const allBridgeTools = withRepoMapTools(withToolOutputStore(withMemoryTools(
       withDesignTools(
         withMeetingTools(
           withDocumentTools(
@@ -720,7 +729,7 @@ if (!app.requestSingleInstanceLock()) {
         designTools,
       ),
       memoryTools,
-    ), toolOutputs, () => tokenSavings.toolOutputStore());
+    ), toolOutputs, () => tokenSavings.toolOutputStore()), repoMapTools);
     listedTools = rememberListedTools(allBridgeTools);
     const bridgeTools = listedTools.tools;
     let bridge: McpBridge | null = null;
@@ -776,9 +785,6 @@ if (!app.requestSingleInstanceLock()) {
     } catch {
       log({ event: 'workspace-dir-failed' });
     }
-    // P7-B4: a chat may work in its own git worktree, a copy of a folder the person picks, kept
-    // under the bots' workspace (so Just do it treats it like the rest of the workspace).
-    const worktrees = new WorktreeManager({ db: store.db, rootDir: path.join(workDir, 'worktrees') });
     // P2-B4: a new engine process's first message is memory facts + running summary + newest
     // turns under DEFAULT_CONTEXT_CAP_TOKENS; summaries are background jobs (ADR 0002).
     const context = new ContextBudgeter({ db: store.db, memory, redactor });
@@ -939,7 +945,7 @@ if (!app.requestSingleInstanceLock()) {
       redactor,
       audit,
       // P11-B3: a connected app's own read-only or destructive hints, believed only where trusted.
-      connectorHints: (tool) => toolOutputs.hints(tool) ?? memoryTools.hints(tool) ?? designTools.hints(tool) ?? meetingTools.hints(tool) ?? documentTools.hints(tool) ?? skillTools.hints(tool) ?? delegateTools.hints(tool) ?? pcTools.hints(tool) ?? browserTools.hints(tool) ?? apiTools.hints(tool) ?? connectorTools.hints(tool),
+      connectorHints: (tool) => repoMapTools.hints(tool) ?? toolOutputs.hints(tool) ?? memoryTools.hints(tool) ?? designTools.hints(tool) ?? meetingTools.hints(tool) ?? documentTools.hints(tool) ?? skillTools.hints(tool) ?? delegateTools.hints(tool) ?? pcTools.hints(tool) ?? browserTools.hints(tool) ?? apiTools.hints(tool) ?? connectorTools.hints(tool),
       // P12-L1: which actions need a yes, read at every review so a change applies at once.
       yesRules: () => yesRules.get(),
       autoReview: () => (autoReview.get().enabled ? (request) => background.ask(request) : null),
