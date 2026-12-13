@@ -166,12 +166,13 @@ export function readMemoryExport(fileName: string, text: string): MemoryImportRe
       instructions += 1;
       continue;
     }
-    if (holdsSecret(line)) {
-      secrets += 1;
-      continue;
-    }
     if (line.length > MEMORY_TEXT_MAX) {
       tooLong += 1;
+      continue;
+    }
+    // After the length check: a long line (embedded image data) would be slow to scan.
+    if (holdsSecret(line)) {
+      secrets += 1;
       continue;
     }
     if (items.length >= MEMORY_IMPORT_MAX) {
