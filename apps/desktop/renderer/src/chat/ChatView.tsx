@@ -1387,9 +1387,12 @@ export function ChatView({
             )}
             {t('chatPromptHint')}
           </p>
-          <button type="button" className="btn btn-ghost" disabled={!bridge || editing !== null} onClick={() => void attachFiles()}>
-            {t('chatAttach')}
-          </button>
+          {/* A waiting message can't carry files, so while a bot works Attach leaves room for Steer and Queue. */}
+          {(!queueing || attached.length > 0) && (
+            <button type="button" className="btn btn-ghost" disabled={!bridge || editing !== null} onClick={() => void attachFiles()}>
+              {t('chatAttach')}
+            </button>
+          )}
           <MicButton
             bridge={bridge}
             disabled={!bridge}

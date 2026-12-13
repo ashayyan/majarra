@@ -52,6 +52,22 @@ describe('ChatView steering (P7-B1)', () => {
     expect(steerButton).toHaveAttribute('aria-disabled', 'true');
   });
 
+  it('hides Attach while a bot works (a waiting message takes no files) and brings it back after', async () => {
+    const bridge = createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual' });
+    render(<ChatView bridge={bridge} threadId={THREAD.id} />);
+    await screen.findByText(ar.chatEmptyTitle);
+    expect(screen.getByRole('button', { name: ar.chatAttach })).toBeInTheDocument();
+    await type('سؤال', true);
+    await waitFor(() => expect(bridge.sent).toHaveLength(1));
+    act(() => emit(bridge, 'run-1', { type: 'text_delta', seq: 0, text: 'أكتب' }));
+    await nextFrame();
+    expect(screen.getByRole('button', { name: ar.chatQueue })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: ar.chatAttach })).not.toBeInTheDocument();
+    act(() => emit(bridge, 'run-1', { type: 'result', seq: 1, status: 'completed' }));
+    await nextFrame();
+    expect(await screen.findByRole('button', { name: ar.chatAttach })).toBeInTheDocument();
+  });
+
   it('hands the note to the live run: it shows under the reply as a note and stays after the reply ends', async () => {
     const bridge = await startRun();
     await type('استعمل أرقام 2025');
