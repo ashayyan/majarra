@@ -161,6 +161,8 @@ describe('which commands count as a test run or an install (P9-B3)', () => {
       'CI=1 npx jest --ci',
       'python -m pytest -v | tail -200',
       'uv run pytest',
+      '.venv/bin/pytest -v',
+      '.venv\\Scripts\\pytest.exe -q',
       'pnpm test; echo "exit=$?"',
     ]) {
       const out = trimCommandOutput({ command, stdout: passed, stderr: '' });
@@ -170,7 +172,9 @@ describe('which commands count as a test run or an install (P9-B3)', () => {
 
   it('drops install progress only for an install command', () => {
     const progress = lines(150, (i) => `Downloading https://registry.npmjs.org/pkg-${String(i)}.tgz`);
-    expect(trimCommandOutput({ command: 'python -m pip install -r req.txt', stdout: progress, stderr: '' }).stdout).not.toContain('pkg-7.tgz');
+    for (const command of ['python -m pip install -r req.txt', 'uv pip install -r req.txt']) {
+      expect(trimCommandOutput({ command, stdout: progress, stderr: '' }).stdout, command).not.toContain('pkg-7.tgz');
+    }
     expect(trimCommandOutput({ command: 'cat pnpm-install.log', stdout: progress, stderr: '' }).stdout).toContain('pkg-7.tgz');
   });
 });

@@ -35,8 +35,8 @@ const ALSO_KEEP = /warn|assert|expected|received|exit(?:ed)? (?:with )?(?:code|s
 /** Each command a shell line runs, without leading `VAR=value` settings. */
 const commandsOf = (command: string): string[] =>
   command.split(/&&|[|][|]|[;|\n]/).map((part) => part.trim().replace(/^(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)+/, ''));
-/** A command starts with the tool itself or reaches it through `pnpm exec`, `npx`, `python -m` or `uv run`. */
-const VIA = String.raw`^(?:(?:pnpm|npm|yarn|bun)\s+(?:exec|run|x|dlx)\s+|npx\s+|bunx\s+|python3?\s+-m\s+|py\s+-m\s+|uv\s+run\s+)?`;
+/** A command starts with the tool itself, by name or path, or reaches it through `pnpm exec`, `npx`, `python -m` or `uv`. */
+const VIA = String.raw`^(?:(?:pnpm|npm|yarn|bun)\s+(?:exec|run|x|dlx)\s+|npx\s+|bunx\s+|python3?\s+-m\s+|py\s+-m\s+|uv\s+(?:run\s+)?)?(?:\S*[/\\])?`;
 const TEST_RUNNER = new RegExp(
   VIA + String.raw`(?:vitest|jest|mocha|pytest|unittest|cargo\s+test|go\s+test|dotnet\s+test|playwright\s+test|(?:npm|pnpm|yarn|bun)(?:\s+run)?\s+test)\b`,
   'i',
