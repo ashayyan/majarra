@@ -64,6 +64,9 @@ import {
   type PhoneSettingsView,
   type SlackView,
   type TelegramView,
+  OWN_SERVER_ENGINES,
+  type OwnServerEngine,
+  type OwnServerView,
   TELEGRAM_PAIR_CODE_PATTERN,
   type GmailClientView,
   type GithubClientView,
@@ -525,6 +528,9 @@ export interface MockBridgeOptions {
   /** Telegram settings to start from (P8-B6), and what the mock's clipboard holds for telegram.pasteToken. */
   telegram?: TelegramView;
   telegramClipboard?: string;
+  /** Your own server (P10-B5): where it starts, what the clipboard holds, and which keys this PC has. */
+  ownServer?: OwnServerView;
+  ownServerClipboard?: string;
   /** Gmail with the person's own client to start from (P6-B5), what the clipboard holds for gmailClient.pasteSecret, and a connect refusal. */
   gmailClient?: GmailClientView;
   gmailClipboard?: string;
@@ -893,6 +899,9 @@ export interface MockBridge extends MajarraBridge {
   telegramView(): TelegramView;
   setTelegramClipboard(text: string): void;
   telegramPairChat(): void;
+  /** Your own server as the mock holds it (P10-B5); set what is copied. Never a key. */
+  ownServerView(): OwnServerView;
+  setOwnServerClipboard(text: string): void;
   /** Gmail with the person's own client as the mock holds it (P6-B5). Never a secret. */
   gmailClientView(): GmailClientView;
   /** GitHub with the person's own OAuth app as the mock holds it (P6-B3). Never a token. */
@@ -1653,6 +1662,16 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     ...(options.telegram ?? { enabled: false, route: { kind: 'chat' }, token: false, paired: 0, pairing: null, state: 'off', failure: null }),
   };
   let telegramClipboard = options.telegramClipboard ?? '';
+  let ownServer: OwnServerView = options.ownServer ?? { server: null, reachable: false, keysHere: ['openai'], keysThere: [], routines: [] };
+  let ownServerClipboard = options.ownServerClipboard ?? '';
+  const ownServerCopy = (): OwnServerView => ({
+    ...ownServer,
+    server: ownServer.server && { ...ownServer.server },
+    keysHere: [...ownServer.keysHere],
+    keysThere: [...ownServer.keysThere],
+    routines: ownServer.routines.map((r) => ({ ...r })),
+  });
+  const ownServerRefuse = (code: string, message: string) => ({ ok: false as const, error: { code, message } });
   let telegramCodes = 0;
   let gmail: GmailClientView = { ...(options.gmailClient ?? { clientId: '', secretSaved: false, status: 'none', calendar: 'none', drive: 'none' }) };
   /** gmailClient.connect / revoke take no payload (Gmail) or one known app; anything else is refused. */
@@ -3617,6 +3636,66 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         meetings = meetings.filter((m) => seriesKey(m.series) !== key);
         return { ok: true, data: { forgotten: before - meetings.length } };
       }
+      case 'ownServer.get':
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        return { ok: true, data: ownServerCopy() };
+      case 'ownServer.pastePairing': {
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        if (ownServer.server) return ownServerRefuse('OWN_SERVER_PAIRED', 'A server is already paired; remove it first');
+        const text = ownServerClipboard.trim();
+        if (text === '') return ownServerRefuse('OWN_SERVER_CLIPBOARD_EMPTY', 'Nothing is copied');
+        if (!text.startsWith('majarra-pair:1:')) return ownServerRefuse('OWN_SERVER_TEXT_SHAPE', 'What is copied is not a pairing text');
+        ownServerClipboard = '';
+        ownServer = { ...ownServer, server: { host: 'vps.example.com', port: 47720, version: '0.1.0', pairedAt: new Date().toISOString() }, reachable: true };
+        return { ok: true, data: ownServerCopy() };
+      }
+      case 'ownServer.sendKey':
+      case 'ownServer.removeKey': {
+        const p = payload as { engine?: unknown };
+        if (!hasKeys(payload, ['engine']) || !(OWN_SERVER_ENGINES as readonly unknown[]).includes(p.engine)) return badSecret(channel);
+        if (!ownServer.server) return ownServerRefuse('OWN_SERVER_NOT_PAIRED', 'No server is paired');
+        const engine = p.engine as OwnServerEngine;
+        if (channel === 'ownServer.sendKey') {
+          if (!ownServer.keysHere.includes(engine)) return ownServerRefuse('OWN_SERVER_NO_KEY', 'This PC has no key for that provider');
+          if (!ownServer.keysThere.includes(engine)) ownServer = { ...ownServer, keysThere: [...ownServer.keysThere, engine] };
+        } else {
+          ownServer = { ...ownServer, keysThere: ownServer.keysThere.filter((e) => e !== engine) };
+        }
+        return { ok: true, data: ownServerCopy() };
+      }
+      case 'ownServer.pushRoutine': {
+        const p = payload as { routineId?: unknown };
+        if (!hasKeys(payload, ['routineId']) || typeof p.routineId !== 'string') return badSecret(channel);
+        if (!ownServer.server) return ownServerRefuse('OWN_SERVER_NOT_PAIRED', 'No server is paired');
+        const routine = routines.find((r) => r.id === p.routineId);
+        const bot = routine?.botId ? bots.find((b) => b.id === routine.botId) : undefined;
+        if (!routine || !bot || !(OWN_SERVER_ENGINES as readonly string[]).includes(bot.engine)) {
+          return ownServerRefuse('OWN_SERVER_ENGINE', 'Only routines of a bot on a model API can run on your server');
+        }
+        if (routine.schedule.kind === 'event') return ownServerRefuse('OWN_SERVER_EVENT', 'A routine started by an event cannot run on your server');
+        const id = `00000000-0000-4000-8000-${String(ownServer.routines.length + 1).padStart(12, '0')}`;
+        ownServer = {
+          ...ownServer,
+          routines: [...ownServer.routines, { id, name: routine.name, engine: bot.engine, enabled: routine.enabled, nextRunAt: routine.nextRunAt, lastStatus: null, lastAt: null }],
+        };
+        return { ok: true, data: ownServerCopy() };
+      }
+      case 'ownServer.removeRoutine':
+      case 'ownServer.runRoutine': {
+        const p = payload as { id?: unknown };
+        if (!hasKeys(payload, ['id']) || typeof p.id !== 'string') return badSecret(channel);
+        if (!ownServer.server) return ownServerRefuse('OWN_SERVER_NOT_PAIRED', 'No server is paired');
+        if (!ownServer.routines.some((r) => r.id === p.id)) return ownServerRefuse('OWN_SERVER_REFUSED', 'The server refused that');
+        ownServer =
+          channel === 'ownServer.removeRoutine'
+            ? { ...ownServer, routines: ownServer.routines.filter((r) => r.id !== p.id) }
+            : { ...ownServer, routines: ownServer.routines.map((r) => (r.id === p.id ? { ...r, lastStatus: 'running' as const, lastAt: new Date().toISOString() } : r)) };
+        return { ok: true, data: ownServerCopy() };
+      }
+      case 'ownServer.forget':
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        ownServer = { ...ownServer, server: null, reachable: false, keysThere: [], routines: [] };
+        return { ok: true, data: ownServerCopy() };
       case 'telegram.get':
         if (!hasKeys(payload, [])) return badSecret(channel);
         return { ok: true, data: { ...telegram } };
@@ -4181,6 +4260,10 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     phoneTests: () => phoneTests,
     slackView: () => ({ ...slack }),
     telegramView: () => ({ ...telegram }),
+    ownServerView: () => ownServerCopy(),
+    setOwnServerClipboard: (text: string) => {
+      ownServerClipboard = text;
+    },
     setTelegramClipboard: (text: string) => {
       telegramClipboard = text;
     },

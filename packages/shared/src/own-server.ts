@@ -148,3 +148,83 @@ export const OWN_SERVER_ERRORS = Object.freeze([
   'REFUSED',
 ] as const);
 export type OwnServerError = (typeof OWN_SERVER_ERRORS)[number];
+
+/**
+ * The desktop's side (P10-B5): Settings > Your own server. The pairing text goes from the
+ * clipboard to main, which makes this PC's device key, pairs and keeps the key in the vault; no
+ * key, pairing code or API key ever crosses IPC. A key goes to the server only when the person
+ * presses Send for that provider, straight from this PC's vault.
+ */
+export const OWN_SERVER_IPC_ERRORS = Object.freeze([
+  'OWN_SERVER_CLIPBOARD_EMPTY',
+  'OWN_SERVER_TEXT_SHAPE',
+  'OWN_SERVER_PAIRED',
+  'OWN_SERVER_NOT_PAIRED',
+  'OWN_SERVER_UNREACHABLE',
+  'OWN_SERVER_WRONG_SERVER',
+  'OWN_SERVER_PAIRING_REFUSED',
+  'OWN_SERVER_DEVICE_GONE',
+  'OWN_SERVER_NO_KEY',
+  'OWN_SERVER_ENGINE',
+  'OWN_SERVER_EVENT',
+  'OWN_SERVER_REFUSED',
+] as const);
+export type OwnServerIpcError = (typeof OWN_SERVER_IPC_ERRORS)[number];
+
+/** Routines the screen lists from the server, at most. */
+export const OWN_SERVER_ROUTINES_MAX = 200;
+
+export const ownServerViewSchema = z.strictObject({
+  /** The paired server, or null. Never its device key. */
+  server: z
+    .strictObject({
+      host: z.string().min(1).max(260),
+      port: z.int().min(1).max(65535),
+      version: z.string().max(40),
+      pairedAt: z.iso.datetime(),
+    })
+    .nullable(),
+  /** Whether the server answered just now; false while not paired. */
+  reachable: z.boolean(),
+  /** Providers with a key in this PC's vault, which can be sent. Never the keys. */
+  keysHere: z.array(ownServerEngineSchema),
+  /** Providers with a key on the server. */
+  keysThere: z.array(ownServerEngineSchema),
+  routines: z
+    .array(
+      z.strictObject({
+        id: z.uuid(),
+        name: z.string().max(200),
+        engine: z.string().max(40),
+        enabled: z.boolean(),
+        nextRunAt: z.string().max(64).nullable(),
+        lastStatus: z.enum(RUN_STATUSES).nullable(),
+        lastAt: z.string().max(64).nullable(),
+      }),
+    )
+    .max(OWN_SERVER_ROUTINES_MAX),
+});
+export type OwnServerView = z.output<typeof ownServerViewSchema>;
+
+const serverRoutineId = z.strictObject({ id: z.uuid() });
+
+export const ownServerRequestSchemas = {
+  'ownServer.get': z.strictObject({}),
+  /** Main reads the pairing text from the clipboard once, pairs, and clears the clipboard. */
+  'ownServer.pastePairing': z.strictObject({}),
+  /** Send this PC's key for the provider to the server (OWN_SERVER_NO_KEY without one). */
+  'ownServer.sendKey': z.strictObject({ engine: ownServerEngineSchema }),
+  'ownServer.removeKey': z.strictObject({ engine: ownServerEngineSchema }),
+  /** Copy one of this PC's routines to the server; its bot must run on a model API. */
+  'ownServer.pushRoutine': z.strictObject({ routineId: z.string().min(1).max(128) }),
+  'ownServer.removeRoutine': serverRoutineId,
+  'ownServer.runRoutine': serverRoutineId,
+  /** Unpair on the server when it answers, then delete this PC's device key either way. */
+  'ownServer.forget': z.strictObject({}),
+} as const;
+
+export const ownServerResponseSchemas = Object.fromEntries(
+  Object.keys(ownServerRequestSchemas).map((channel) => [channel, ownServerViewSchema]),
+) as { readonly [K in keyof typeof ownServerRequestSchemas]: typeof ownServerViewSchema };
+
+export type OwnServerChannel = keyof typeof ownServerRequestSchemas;

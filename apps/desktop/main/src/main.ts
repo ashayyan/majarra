@@ -21,6 +21,7 @@ import {
 } from 'electron';
 import { existsSync, mkdirSync, statSync } from 'node:fs';
 import { readFile, stat, writeFile } from 'node:fs/promises';
+import { hostname } from 'node:os';
 import path from 'node:path';
 import {
   VoiceModelStore,
@@ -161,6 +162,7 @@ import { createPageRecording } from './page-recording.js';
 import { PHONE_ANSWER_TEXT, createPhone, openPhoneSettings } from './phone.js';
 import { SLACK_APP_TOKEN_LABEL, SLACK_BOT_TOKEN_LABEL, createSlack, type Slack } from './slack.js';
 import { TELEGRAM_TOKEN_LABEL, createTelegram } from './telegram.js';
+import { createOwnServer } from './own-server.js';
 import { createLocalMcp } from './local-mcp.js';
 import { openFollowUpSeen, startFollowUps } from './follow-ups.js';
 import { calendarConnected, chatConnected, connectedOfferSources, notesConnected, openOfferSeen, startOffers } from './offers.js';
@@ -1363,6 +1365,20 @@ if (!app.requestSingleInstanceLock()) {
       audit: (kind, summary) => audit.record({ kind, summary }),
     });
     if (!__MAJARRA_E2E__) telegram.start();
+    // P10-B5: Majarra on the person's own Linux server. Pairing text from the clipboard; the device
+    // key stays in the vault and an API key goes there only when the person presses Send.
+    const ownServer = createOwnServer({
+      dataDir: app.getPath('userData'),
+      vault: () => secrets,
+      readClipboard: () => clipboard.readText(),
+      clearClipboard: () => clipboard.clear(),
+      routine: (id) => routines.get(id),
+      bot: (id) => store.bots.get(id),
+      defaultModel: (engine) => apiProviders.model(engine),
+      deviceName: () => hostname().replace(/[^\p{L}\p{N} ._-]/gu, ' ').trim().slice(0, 40) || 'Majarra PC',
+      log: (entry) => log({ ...entry }),
+      audit: (kind, summary) => audit.record({ kind, summary }),
+    });
     // P5-B3: the check for a newer published version. Off until turned on in Settings, and it never
     // downloads or installs anything: a newer version opens its release page in the person's browser.
     const updates = new UpdateChecker({
@@ -1582,6 +1598,7 @@ if (!app.requestSingleInstanceLock()) {
           slack,
           // P8-B6: Telegram gateway: settings, token from the clipboard, pairing a chat.
           telegram,
+          ownServer,
           // P6-B5: Gmail with the person's own Google client: client id, secret from the clipboard, sign in, revoke.
           gmailClient,
           // P6-B3: GitHub with the person's own OAuth app: client id, device-flow sign-in, cancel, revoke.
