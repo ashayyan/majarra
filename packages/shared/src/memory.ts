@@ -35,6 +35,8 @@ export const memoryRequestSchemas = {
   ]),
   // Edit = supersede: a new fact replaces the current one; the old one is kept, hidden.
   'memory.update': z.strictObject({ id: factId, text: factText }),
+  // P8-B1: always read (pinned) or kept in the searchable archive.
+  'memory.pin': z.strictObject({ id: factId, pinned: z.boolean() }),
   // Privacy: delete the fact and its earlier versions, search index included.
   'memory.forget': z.strictObject({ id: factId }),
   // P12-M2: main opens its own file dialog and reads the export; the renderer never sends a path or
@@ -69,12 +71,21 @@ export const memoryFactSchema = z.strictObject({
   runId: z.string().min(1).max(MAX_ID).nullable(),
   createdAt: z.string().max(64),
   supersededBy: factId.nullable(),
+  /** P8-B1: always read (the profile, or the bot's notes); false: in the searchable archive. */
+  pinned: z.boolean(),
+  /** P8-B1: kept from a chat that read outside content. */
+  outside: z.boolean(),
 });
 
+/** P8-B1: how full a scope's always-read memory is, in characters. */
+export const memoryPinnedUsageSchema = z.strictObject({ used: z.int().min(0), max: z.int().min(1) });
+
 export const memoryResponseSchemas = {
-  'memory.list': z.strictObject({ facts: z.array(memoryFactSchema).max(MEMORY_LIST_MAX) }),
+  'memory.list': z.strictObject({ facts: z.array(memoryFactSchema).max(MEMORY_LIST_MAX), pinned: memoryPinnedUsageSchema }),
   'memory.add': z.strictObject({ fact: memoryFactSchema }),
   'memory.update': z.strictObject({ fact: memoryFactSchema }),
+  // full: pinning it would pass the cap, so nothing changed (fact is null then).
+  'memory.pin': z.strictObject({ fact: memoryFactSchema.nullable(), full: z.boolean() }),
   'memory.forget': z.strictObject({ forgotten: z.boolean() }),
   // null when the person closed the dialog.
   'memory.importPick': z.strictObject({ preview: memoryImportPreviewSchema.nullable() }),
@@ -91,6 +102,8 @@ export type MemoryFactView = z.output<typeof memoryFactSchema>;
 export type MemoryListResponse = z.output<(typeof memoryResponseSchemas)['memory.list']>;
 export type MemoryAddResponse = z.output<(typeof memoryResponseSchemas)['memory.add']>;
 export type MemoryUpdateResponse = z.output<(typeof memoryResponseSchemas)['memory.update']>;
+export type MemoryPinResponse = z.output<(typeof memoryResponseSchemas)['memory.pin']>;
+export type MemoryPinnedUsage = z.output<typeof memoryPinnedUsageSchema>;
 export type MemoryForgetResponse = z.output<(typeof memoryResponseSchemas)['memory.forget']>;
 export type MemoryImportPreview = z.output<typeof memoryImportPreviewSchema>;
 export type MemoryImportOrigin = (typeof MEMORY_IMPORT_ORIGINS)[number];

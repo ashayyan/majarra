@@ -31,6 +31,8 @@ const REPLY_EXCERPT_CHARS = 5_000;
 const KNOWN_FACTS_MAX = 20;
 
 export type LearnProposalKind = 'memory' | 'skill';
+/** P8-B1: what a memory proposal does: add a fact, replace one, or move one out of the always-read memory. */
+export type LearnProposalAction = 'add' | 'replace' | 'archive';
 export type LearnProposalStatus = 'pending' | 'kept' | 'discarded';
 
 export interface LearnProposal {
@@ -49,6 +51,27 @@ export interface LearnProposal {
   readonly status: LearnProposalStatus;
   readonly createdAt: string;
   readonly decidedAt: string | null;
+  /** P8-B1: 'add' for the review's proposals; the bots' memory tool may also replace or archive. */
+  readonly action: LearnProposalAction;
+  /** The fact a replace or archive is about. */
+  readonly targetId: string | null;
+  /** Meant for the always-read memory (kept there when it still fits). */
+  readonly pinned: boolean;
+  /** Suggested in a chat that read outside content; the kept fact keeps the mark. */
+  readonly outside: boolean;
+}
+
+/** P8-B1: a suggestion from a bot's memory tool. */
+export interface LearnProposalInput {
+  readonly threadId: string;
+  readonly runId: string;
+  readonly botId: string | null;
+  readonly scope: MemoryScope;
+  readonly action: LearnProposalAction;
+  readonly text: string;
+  readonly targetId: string | null;
+  readonly pinned: boolean;
+  readonly outside: boolean;
 }
 
 export type LearnKeepResult =
@@ -93,6 +116,10 @@ interface ProposalRow {
   status: LearnProposalStatus;
   created_at: string;
   decided_at: string | null;
+  action: LearnProposalAction;
+  target_id: string | null;
+  pinned: number;
+  outside: number;
 }
 
 const toProposal = (r: ProposalRow): LearnProposal => ({
@@ -108,6 +135,10 @@ const toProposal = (r: ProposalRow): LearnProposal => ({
   status: r.status,
   createdAt: r.created_at,
   decidedAt: r.decided_at,
+  action: r.action,
+  targetId: r.target_id,
+  pinned: r.pinned === 1,
+  outside: r.outside === 1,
 });
 
 /** Words that hand the assistant a permission or a way past a check: never learned. */
@@ -271,7 +302,7 @@ export class LearnReview implements ReviewJobSource<LearnReviewPlan> {
     if (reply === null) return 0;
     const pending = this.list();
     const known = [...plan.known, ...pending.filter((p) => p.kind === 'memory').map((p) => p.text)];
-    const rows: Omit<ProposalRow, 'status' | 'decided_at'>[] = [];
+    const rows: Omit<ProposalRow, 'status' | 'decided_at' | 'action' | 'target_id' | 'pinned' | 'outside'>[] = [];
     const createdAt = this.#now().toISOString();
     const memories = Array.isArray(reply.memories) ? reply.memories.slice(0, LEARN_MEMORIES_MAX) : [];
     for (const item of memories) {
@@ -336,6 +367,40 @@ export class LearnReview implements ReviewJobSource<LearnReviewPlan> {
     return stored.length;
   }
 
+  /**
+   * P8-B1: store what a bot's memory tool suggests, waiting for the person like any proposal.
+   * The tool has already checked the text, the target and the cap. Null when too many wait.
+   */
+  propose(input: LearnProposalInput): LearnProposal | null {
+    this.#prune();
+    if (this.#pendingCount() >= LEARN_PENDING_MAX) return null;
+    const id = this.#newId();
+    this.#db
+      .prepare(
+        `INSERT INTO learn_proposal (id, thread_id, run_id, bot_id, kind, scope, text, created_at, action, target_id, pinned, outside)
+         VALUES (?, ?, ?, ?, 'memory', ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        id,
+        input.threadId,
+        input.runId,
+        input.botId,
+        input.scope,
+        input.text,
+        this.#now().toISOString(),
+        input.action,
+        input.targetId,
+        input.pinned ? 1 : 0,
+        input.outside ? 1 : 0,
+      );
+    try {
+      this.#onProposals?.(1);
+    } catch {
+      // A closed window must not fail the call.
+    }
+    return this.get(id);
+  }
+
   /** Proposals waiting for the person, oldest first. */
   list(): LearnProposal[] {
     const rows = this.#db
@@ -366,11 +431,18 @@ export class LearnReview implements ReviewJobSource<LearnReviewPlan> {
     if (proposal.kind === 'memory') {
       const scope = proposal.scope ?? 'user';
       if (scope === 'bot' && proposal.botId === null) return { ok: false, reason: 'gone' };
-      this.#memory.add(
-        scope === 'bot' && proposal.botId !== null
-          ? { scope: 'bot', botId: proposal.botId, text, source: 'extracted', runId: proposal.runId }
-          : { scope: 'user', text, source: 'extracted', runId: proposal.runId },
-      );
+      if (proposal.action !== 'add') {
+        // The fact must still be current and in the same place as when it was suggested.
+        const target = proposal.targetId === null ? null : this.#memory.get(proposal.targetId);
+        if (target === null || target.scope !== scope || (scope === 'bot' && target.botId !== proposal.botId)) return { ok: false, reason: 'gone' };
+        if (proposal.action === 'archive') this.#memory.setPinned(target.id, false);
+        else this.#memory.supersede(target.id, text, { source: 'extracted', runId: proposal.runId, outside: proposal.outside });
+      } else {
+        const extra = { source: 'extracted' as const, runId: proposal.runId, pinned: proposal.pinned ? ('if_room' as const) : false, outside: proposal.outside };
+        this.#memory.add(
+          scope === 'bot' && proposal.botId !== null ? { scope: 'bot', botId: proposal.botId, text, ...extra } : { scope: 'user', text, ...extra },
+        );
+      }
     } else {
       const skills = this.#skills;
       if (skills === null || proposal.skillName === null || proposal.skillBody === null) return { ok: false, reason: 'gone' };

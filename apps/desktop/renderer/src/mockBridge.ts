@@ -63,6 +63,9 @@ import {
   type CatalogueStatusView,
   type PhoneSettingsView,
   type SlackView,
+  type LocalMcpView,
+  LOCAL_ENV_NAME_PATTERN,
+  LOCAL_MCP_ID_PATTERN,
   API_ENGINE_IDS,
   BOT_ENGINE_CHOICES,
   type ApiProviderHealth,
@@ -488,6 +491,10 @@ export interface MockBridgeOptions {
   /** Slack settings to start from (P12-I1), and what the mock's clipboard holds for slack.pasteToken. */
   slack?: SlackView;
   slackClipboard?: string;
+  /** Local MCP servers to start from, what the clipboard holds for localMcp.pasteEnv, and what a check finds. */
+  localMcp?: LocalMcpView[];
+  localClipboard?: string;
+  localCheck?: 'ready' | 'start_failed';
   /** Meetings the bots recorded (P12-J3/J4). The decisions listed are the ones in force. Default none. */
   meetings?: readonly MockMeeting[];
   /** Majarra's own browser as the mock starts it (P11-B9). Default: closed. */
@@ -682,6 +689,8 @@ export const SAMPLE_MEMORY: readonly MockMemoryFact[] = Object.freeze([
     runId: null,
     createdAt: '2026-12-10T08:00:00.000Z',
     supersededBy: null,
+    pinned: true,
+    outside: false,
   },
   {
     id: '7a2d4c1e-0b3f-4e5a-8c6d-1e2f3a4b5c05',
@@ -692,6 +701,8 @@ export const SAMPLE_MEMORY: readonly MockMemoryFact[] = Object.freeze([
     runId: null,
     createdAt: '2026-12-09T09:00:00.000Z',
     supersededBy: '7a2d4c1e-0b3f-4e5a-8c6d-1e2f3a4b5c01',
+    pinned: true,
+    outside: false,
   },
   {
     id: '7a2d4c1e-0b3f-4e5a-8c6d-1e2f3a4b5c02',
@@ -702,6 +713,8 @@ export const SAMPLE_MEMORY: readonly MockMemoryFact[] = Object.freeze([
     runId: null,
     createdAt: '2026-12-09T08:00:00.000Z',
     supersededBy: null,
+    pinned: true,
+    outside: false,
   },
   {
     id: '7a2d4c1e-0b3f-4e5a-8c6d-1e2f3a4b5c03',
@@ -712,6 +725,8 @@ export const SAMPLE_MEMORY: readonly MockMemoryFact[] = Object.freeze([
     runId: 'run-sample-1',
     createdAt: '2026-12-10T07:00:00.000Z',
     supersededBy: null,
+    pinned: true,
+    outside: false,
   },
   {
     id: '7a2d4c1e-0b3f-4e5a-8c6d-1e2f3a4b5c04',
@@ -722,6 +737,8 @@ export const SAMPLE_MEMORY: readonly MockMemoryFact[] = Object.freeze([
     runId: null,
     createdAt: '2026-12-08T07:00:00.000Z',
     supersededBy: null,
+    pinned: true,
+    outside: false,
   },
 ] satisfies MockMemoryFact[]);
 
@@ -814,6 +831,8 @@ export interface MockBridge extends MajarraBridge {
   phoneTests(): number;
   /** Slack as the mock holds it (P12-I1). */
   slackView(): SlackView;
+  /** Local MCP servers as the mock holds them, and which values were pasted (names only). */
+  localMcpView(): LocalMcpView[];
   /** Model APIs as the mock holds them (P3-F1). Never a key. */
   apiProvidersView(): ApiProviderView[];
   /** The meetings the mock still keeps (P12-J3/J4). */
@@ -1302,10 +1321,16 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
       runId: null,
       createdAt: now(),
       supersededBy: null,
+      pinned: false,
+      outside: false,
     };
     memory.unshift(fact);
     return fact;
   };
+  // P8-B1: like core, the always-read memory holds 1,500 characters about the person and 2,500 per bot.
+  const pinCap = (scope: 'user' | 'bot') => (scope === 'user' ? 1500 : 2500);
+  const pinnedUsed = (scope: 'user' | 'bot', botId: string | null) =>
+    memory.filter((f) => f.scope === scope && f.botId === botId && f.pinned && f.supersededBy === null).reduce((n, f) => n + f.text.length, 0);
   const notFound = { ok: false, error: { code: 'NOT_FOUND', message: 'Not found' } };
   // Bots (P2-B1): the same rules as the shared schemas and BotStore, enough for the dev page.
   const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:\-[\]/]{0,99}$/;
@@ -1511,6 +1536,15 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     ...(options.slack ?? { enabled: false, ownerId: '', botId: null, appToken: false, botToken: false, state: 'off', failure: null }),
   };
   let slackClipboard = options.slackClipboard ?? '';
+  // Local MCP servers: a preview is kept by id until confirmed once, like main.
+  const localServers: LocalMcpView[] = (options.localMcp ?? []).map((v) => ({ ...v, args: [...v.args], envNames: v.envNames.map((e) => ({ ...e })) }));
+  const localPreviews = new Map<string, Omit<LocalMcpView, 'id' | 'status' | 'problem' | 'toolCount' | 'addedAt' | 'enabled'>>();
+  let localClipboard = options.localClipboard ?? '';
+  let localIds = 0;
+  const localQuote = (part: string) => (part === '' || /[\s"]/.test(part) ? `"${part.replace(/"/g, '\\"')}"` : part);
+  const localStatus = (v: LocalMcpView): LocalMcpView['status'] =>
+    !v.enabled ? 'off' : v.envNames.some((e) => !e.saved) ? 'needs_keys' : v.status === 'off' || v.status === 'needs_keys' ? 'not_started' : v.status;
+  const localFail = (code: string, message: string) => ({ ok: false, error: { code, message } });
   const apiProviders: ApiProviderView[] = (
     options.apiProviders ?? API_ENGINE_IDS.map((id) => ({ id, place: id === 'ollama' || id === 'lmstudio' ? 'local' : 'cloud', hasKey: false, model: '' }) as ApiProviderView)
   ).map((p) => ({ ...p }));
@@ -2149,7 +2183,10 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         const facts = memory.filter(
           (f) => f.scope === scope.scope && f.botId === scope.botId && (include === true || f.supersededBy === null),
         );
-        return { ok: true, data: { facts: facts.map((f) => ({ ...f })) } };
+        return {
+          ok: true,
+          data: { facts: facts.map((f) => ({ ...f })), pinned: { used: pinnedUsed(scope.scope, scope.botId), max: pinCap(scope.scope) } },
+        };
       }
       case 'memory.add': {
         const scope = memoryScope(payload, ['text']);
@@ -2157,7 +2194,10 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         if (!scope || !isFactText(text)) return badSecret(channel);
         // Like main: a fact for a bot that is not (or no longer) there is NOT_FOUND.
         if (scope.botId !== null && !bots.some((b) => b.id === scope.botId)) return notFound;
-        return { ok: true, data: { fact: { ...newFact(scope, text) } } };
+        const fits = pinnedUsed(scope.scope, scope.botId) + text.trim().length <= pinCap(scope.scope);
+        const added = newFact(scope, text);
+        added.pinned = fits;
+        return { ok: true, data: { fact: { ...added } } };
       }
       case 'memory.update': {
         const p = (payload ?? {}) as { id?: unknown; text?: unknown };
@@ -2165,8 +2205,21 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         const old = memory.find((f) => f.id === p.id && f.supersededBy === null);
         if (!old) return notFound;
         const fact = newFact({ scope: old.scope, botId: old.botId }, p.text);
+        fact.pinned = old.pinned && pinnedUsed(old.scope, old.botId) - old.text.length + fact.text.length <= pinCap(old.scope);
+        fact.outside = old.outside;
         old.supersededBy = fact.id;
         return { ok: true, data: { fact: { ...fact } } };
+      }
+      case 'memory.pin': {
+        const p = (payload ?? {}) as { id?: unknown; pinned?: unknown };
+        if (!hasKeys(payload, ['id', 'pinned']) || !isFactId(p.id) || typeof p.pinned !== 'boolean') return badSecret(channel);
+        const fact = memory.find((f) => f.id === p.id && f.supersededBy === null);
+        if (!fact) return notFound;
+        if (p.pinned && !fact.pinned && pinnedUsed(fact.scope, fact.botId) + fact.text.length > pinCap(fact.scope)) {
+          return { ok: true, data: { fact: null, full: true } };
+        }
+        fact.pinned = p.pinned;
+        return { ok: true, data: { fact: { ...fact }, full: false } };
       }
       case 'memory.forget': {
         const id = (payload as { id?: unknown } | null)?.id;
@@ -2984,6 +3037,102 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         slack = kind === 'app' ? { ...slack, appToken: true } : { ...slack, botToken: true };
         return { ok: true, data: { ...slack } };
       }
+      case 'localMcp.list':
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        return { ok: true, data: { servers: localServers.map((v) => ({ ...v })) } };
+      case 'localMcp.preview': {
+        if (!hasKeys(payload, ['name', 'command', 'args', 'envNames', 'cwd'])) return badSecret(channel);
+        const p = payload as { name: unknown; command: unknown; args: unknown; envNames: unknown; cwd: unknown };
+        if (typeof p.name !== 'string' || typeof p.command !== 'string' || p.name.trim() === '' || p.command.trim() === '') return badSecret(channel);
+        if (!Array.isArray(p.args) || !p.args.every((a) => typeof a === 'string')) return badSecret(channel);
+        if (!Array.isArray(p.envNames) || !p.envNames.every((e) => typeof e === 'string' && LOCAL_ENV_NAME_PATTERN.test(e))) return badSecret(channel);
+        if (p.cwd !== null && typeof p.cwd !== 'string') return badSecret(channel);
+        const args = p.args as string[];
+        if (args.some((a) => /^(gh[pousr]_|sk-|xox[abp]-)/.test(a))) return localFail('LOCAL_MCP_SECRET_IN_ARGS', 'A key goes in a variable');
+        if (/\.(cmd|bat)$/i.test(p.command)) return localFail('LOCAL_MCP_COMMAND', 'That program cannot be started this way');
+        if (p.cwd !== null && !/^(\/|[A-Za-z]:\\)/.test(p.cwd)) return localFail('LOCAL_MCP_CWD', 'That folder is not there');
+        const confirmId = `00000000-0000-4000-8000-${String(++localIds).padStart(12, '0')}`;
+        const command = p.command.trim();
+        const commandLine = [command, ...args].map(localQuote).join(' ');
+        localPreviews.set(confirmId, {
+          name: p.name.trim(),
+          command,
+          args,
+          cwd: p.cwd === null ? null : p.cwd.trim(),
+          envNames: (p.envNames as string[]).map((name) => ({ name, saved: false })),
+          commandLine,
+        });
+        return {
+          ok: true,
+          data: { confirmId, name: p.name.trim(), commandLine, folder: p.cwd ?? 'C:\\Users\\me', envNames: [...(p.envNames as string[])] },
+        };
+      }
+      case 'localMcp.add': {
+        if (!hasKeys(payload, ['confirmId'])) return badSecret(channel);
+        const id = (payload as { confirmId: unknown }).confirmId;
+        const pending = typeof id === 'string' ? localPreviews.get(id) : undefined;
+        if (!pending || typeof id !== 'string') return localFail('LOCAL_MCP_CONFIRM_EXPIRED', 'Show the command line again and confirm it');
+        localPreviews.delete(id);
+        const view: LocalMcpView = {
+          ...pending,
+          id: `local-${String(localIds).padStart(12, '0')}`,
+          enabled: true,
+          status: pending.envNames.length > 0 ? 'needs_keys' : 'not_started',
+          problem: null,
+          toolCount: null,
+          addedAt: '2026-12-12T10:00:00.000Z',
+        };
+        localServers.push(view);
+        return { ok: true, data: { ...view } };
+      }
+      case 'localMcp.setEnabled':
+      case 'localMcp.remove':
+      case 'localMcp.pasteEnv':
+      case 'localMcp.check': {
+        const keys = channel === 'localMcp.setEnabled' ? ['id', 'enabled'] : channel === 'localMcp.pasteEnv' ? ['id', 'name'] : ['id'];
+        if (!hasKeys(payload, keys)) return badSecret(channel);
+        const p = payload as { id: unknown; enabled?: unknown; name?: unknown };
+        if (typeof p.id !== 'string' || !LOCAL_MCP_ID_PATTERN.test(p.id)) return badSecret(channel);
+        const at = localServers.findIndex((v) => v.id === p.id);
+        if (channel === 'localMcp.remove') {
+          if (at >= 0) localServers.splice(at, 1);
+          return { ok: true, data: { removed: at >= 0 } };
+        }
+        const server = localServers[at];
+        if (!server) return localFail('LOCAL_MCP_NOT_FOUND', 'No such local server');
+        if (channel === 'localMcp.setEnabled') {
+          if (typeof p.enabled !== 'boolean') return badSecret(channel);
+          server.enabled = p.enabled;
+          server.status = p.enabled ? 'not_started' : 'off';
+          server.problem = null;
+          server.toolCount = null;
+          server.status = localStatus(server);
+          return { ok: true, data: { ...server } };
+        }
+        if (channel === 'localMcp.pasteEnv') {
+          const env = server.envNames.find((e) => e.name === p.name);
+          if (!env) return localFail('LOCAL_MCP_ENV_NAME', 'That variable name cannot be used');
+          const text = localClipboard.trim();
+          if (text === '') return localFail('LOCAL_MCP_CLIPBOARD_EMPTY', 'Nothing is copied');
+          if (/[\r\n]/.test(text)) return localFail('LOCAL_MCP_VALUE_SHAPE', 'What is copied is not one value');
+          localClipboard = '';
+          env.saved = true;
+          server.status = localStatus(server);
+          return { ok: true, data: { ...server, envNames: server.envNames.map((e) => ({ ...e })) } };
+        }
+        server.status = localStatus(server);
+        if (server.status === 'off' || server.status === 'needs_keys') return { ok: true, data: { ...server } };
+        if ((options.localCheck ?? 'ready') === 'ready') {
+          server.status = 'ready';
+          server.toolCount = 3;
+          server.problem = null;
+        } else {
+          server.status = 'failed';
+          server.toolCount = null;
+          server.problem = 'start_failed';
+        }
+        return { ok: true, data: { ...server } };
+      }
       case 'apiProviders.get':
         if (!hasKeys(payload, [])) return badSecret(channel);
         return { ok: true, data: { providers: apiProviders.map((p) => ({ ...p })) } };
@@ -3585,6 +3734,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     phoneSettings: () => ({ ...phone }),
     phoneTests: () => phoneTests,
     slackView: () => ({ ...slack }),
+    localMcpView: () => localServers.map((v) => ({ ...v, envNames: v.envNames.map((e) => ({ ...e })) })),
     apiProvidersView: () => apiProviders.map((p) => ({ ...p })),
     meetingsKept: () => [...meetings],
     browserState: () => ({ ...browserState }),

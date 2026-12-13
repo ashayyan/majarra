@@ -16,6 +16,7 @@ import {
   type PhoneErrorCode,
   type ApiProviderErrorCode,
   type SlackErrorCode,
+  type LocalMcpErrorCode,
   type VoiceErrorCode,
   parseIpcRequest,
   type IpcChannel,
@@ -46,6 +47,7 @@ export type IpcResponseErrorCode =
   | CatalogueErrorCode
   | PhoneErrorCode
   | SlackErrorCode
+  | LocalMcpErrorCode
   | ApiProviderErrorCode
   | VoiceErrorCode
   | 'INTERNAL';
@@ -234,6 +236,27 @@ const SLACK_RULE_MESSAGES: Record<SlackErrorCode, string> = {
   SLACK_NEEDS_TOKENS: 'Paste both Slack tokens first',
 };
 
+/** Thrown by localMcp.* (local MCP servers). Carries a code only, never what was typed or copied. */
+export class LocalMcpRuleError extends Error {
+  constructor(readonly code: LocalMcpErrorCode) {
+    super(code);
+    this.name = 'LocalMcpRuleError';
+  }
+}
+
+const LOCAL_MCP_RULE_MESSAGES: Record<LocalMcpErrorCode, string> = {
+  LOCAL_MCP_COMMAND: 'That program cannot be started this way',
+  LOCAL_MCP_CWD: 'That folder is not there',
+  LOCAL_MCP_ENV_NAME: 'That variable name cannot be used',
+  LOCAL_MCP_SECRET_IN_ARGS: 'A key goes in a variable, not in the command line',
+  LOCAL_MCP_CONFIRM_EXPIRED: 'Show the command line again and confirm it',
+  LOCAL_MCP_TOO_MANY: 'Too many local servers',
+  LOCAL_MCP_CLIPBOARD_EMPTY: 'Nothing is copied',
+  LOCAL_MCP_VALUE_SHAPE: 'What is copied is not one value',
+  LOCAL_MCP_NOT_FOUND: 'No such local server',
+  LOCAL_MCP_VAULT_CLOSED: 'Secure storage is not available on this device',
+};
+
 /** Thrown by the voice.* handlers (P12-B3). Carries a code only, never what was said. */
 export class VoiceRuleError extends Error {
   constructor(readonly code: VoiceErrorCode) {
@@ -332,6 +355,9 @@ export function createIpcDispatcher(handlers: IpcHandlers, options: DispatcherOp
       }
       if (error instanceof ApiProviderRuleError) {
         return { ok: false, error: { code: error.code, message: API_PROVIDER_RULE_MESSAGES[error.code] } };
+      }
+      if (error instanceof LocalMcpRuleError) {
+        return { ok: false, error: { code: error.code, message: LOCAL_MCP_RULE_MESSAGES[error.code] } };
       }
       if (error instanceof SlackRuleError) {
         return { ok: false, error: { code: error.code, message: SLACK_RULE_MESSAGES[error.code] } };

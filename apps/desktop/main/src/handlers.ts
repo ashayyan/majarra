@@ -16,6 +16,7 @@ import {
   readPack,
   BotBudgetReachedError,
   SpendingCapReachedError,
+  MemoryFullError,
   MemoryNotFoundError,
   readMemoryExport,
   SecretStoreError,
@@ -161,6 +162,7 @@ import type { LearnService } from './learning.js';
 import type { WorktreeService } from './worktrees.js';
 import type { BotSessions } from './bot-sessions.js';
 import type { SlackForIpc } from './slack.js';
+import type { LocalMcpForIpc } from './local-mcp.js';
 import type { ApiProvidersForIpc } from './api-providers.js';
 
 export {
@@ -290,7 +292,7 @@ export interface HandlerContext {
   /** P3-B12: each subscription plan's last known room. Without it, usage.plans answers NOT_IMPLEMENTED. */
   plans?: Pick<PlanHeadroom, 'list'>;
   /** The memory store (P2-B3). Without it, memory.* answer NOT_IMPLEMENTED. */
-  memory?: Pick<MemoryStore, 'list' | 'add' | 'supersede' | 'forget'>;
+  memory?: Pick<MemoryStore, 'list' | 'add' | 'supersede' | 'forget' | 'pinnedUsage' | 'setPinned'>;
   /**
    * P12-M2: main's own open dialog for an export from another assistant. Answers the file's name and
    * text, or null when the person closed the dialog. Without it memory.importPick answers
@@ -366,6 +368,8 @@ export interface HandlerContext {
   phone?: PhoneForIpc;
   /** Bots in Slack (P12-I1). Without it, slack.* answer NOT_IMPLEMENTED. */
   slack?: SlackForIpc;
+  /** Local (stdio) MCP servers, added only by the person. Without it, localMcp.* answer NOT_IMPLEMENTED. */
+  localMcp?: LocalMcpForIpc;
   /** Model APIs (P3-F1). Without it, apiProviders.* answer NOT_IMPLEMENTED. */
   apiProviders?: ApiProvidersForIpc;
   /** Meetings the bots recorded (P12-J3/J4), read and forgotten by the person. Without it, meetings.* answer NOT_IMPLEMENTED. */
@@ -631,12 +635,13 @@ function memoryHandlers(
   notYet: (channel: string) => () => Promise<never>,
   pickExport: HandlerContext['pickMemoryExport'],
   audit: AuditForIpc | undefined,
-): Pick<IpcHandlers, 'memory.list' | 'memory.add' | 'memory.update' | 'memory.forget' | 'memory.importPick' | 'memory.importApply'> {
+): Pick<IpcHandlers, 'memory.list' | 'memory.add' | 'memory.update' | 'memory.pin' | 'memory.forget' | 'memory.importPick' | 'memory.importApply'> {
   if (!memory) {
     return {
       'memory.list': notYet('memory.list'),
       'memory.add': notYet('memory.add'),
       'memory.update': notYet('memory.update'),
+      'memory.pin': notYet('memory.pin'),
       'memory.forget': notYet('memory.forget'),
       'memory.importPick': notYet('memory.importPick'),
       'memory.importApply': notYet('memory.importApply'),
@@ -652,9 +657,21 @@ function memoryHandlers(
     return safe;
   };
   return {
-    'memory.list': async (ref) => ({ facts: memory.list(ref).flatMap((f) => safeMemoryFact(f)) }),
-    'memory.add': async (input) => ({ fact: one(memoryCall(() => memory.add(input))) }),
+    'memory.list': async (ref) => {
+      const usage = memory.pinnedUsage(ref);
+      return { facts: memory.list(ref).flatMap((f) => safeMemoryFact(f)), pinned: { used: usage.used, max: usage.max } };
+    },
+    // P8-B1: what the person types is always read while it fits under the cap; then it is archived.
+    'memory.add': async (input) => ({ fact: one(memoryCall(() => memory.add({ ...input, pinned: 'if_room' }))) }),
     'memory.update': async ({ id, text }) => ({ fact: one(memoryCall(() => memory.supersede(id, text))) }),
+    'memory.pin': async ({ id, pinned }) => {
+      try {
+        return { fact: one(memoryCall(() => memory.setPinned(id, pinned))), full: false };
+      } catch (error) {
+        if (error instanceof MemoryFullError) return { fact: null, full: true };
+        throw error;
+      }
+    },
     'memory.forget': async ({ id }) => ({ forgotten: memory.forget(id) }),
     'memory.importPick': pickExport
       ? async () => {
@@ -715,6 +732,8 @@ function safeMemoryFact(f: MemoryFact): MemoryFactView[] {
     runId: f.runId,
     createdAt: f.createdAt,
     supersededBy: f.supersededBy,
+    pinned: f.pinned,
+    outside: f.outside,
   });
   return parsed.success ? [parsed.data] : [];
 }
@@ -1456,6 +1475,45 @@ function slackHandlers(
   };
 }
 
+type LocalMcpHandlerChannel =
+  | 'localMcp.list'
+  | 'localMcp.preview'
+  | 'localMcp.add'
+  | 'localMcp.setEnabled'
+  | 'localMcp.remove'
+  | 'localMcp.pasteEnv'
+  | 'localMcp.check';
+
+/**
+ * Local MCP servers: main's LocalMcp fits it. Every answer is a view with names only: a variable's
+ * value never comes back, and adding takes only a confirmed preview's id.
+ */
+function localMcpHandlers(
+  local: LocalMcpForIpc | undefined,
+  notYet: (channel: string) => () => Promise<never>,
+): Pick<IpcHandlers, LocalMcpHandlerChannel> {
+  if (!local) {
+    return {
+      'localMcp.list': notYet('localMcp.list'),
+      'localMcp.preview': notYet('localMcp.preview'),
+      'localMcp.add': notYet('localMcp.add'),
+      'localMcp.setEnabled': notYet('localMcp.setEnabled'),
+      'localMcp.remove': notYet('localMcp.remove'),
+      'localMcp.pasteEnv': notYet('localMcp.pasteEnv'),
+      'localMcp.check': notYet('localMcp.check'),
+    };
+  }
+  return {
+    'localMcp.list': async () => ({ servers: local.list() }),
+    'localMcp.preview': async ({ name, command, args, envNames, cwd }) => local.preview({ name, command, args, envNames, cwd }),
+    'localMcp.add': async ({ confirmId }) => local.add(confirmId),
+    'localMcp.setEnabled': async ({ id, enabled }) => local.setEnabled(id, enabled),
+    'localMcp.remove': async ({ id }) => local.remove(id),
+    'localMcp.pasteEnv': async ({ id, name }) => local.pasteEnv(id, name),
+    'localMcp.check': async ({ id }) => local.check(id),
+  };
+}
+
 /** Core MeetingStore fits it. */
 export type MeetingsForIpc = Pick<MeetingStore, 'series' | 'state' | 'meetings' | 'summary' | 'forgetMeeting' | 'forgetSeries'>;
 
@@ -2075,6 +2133,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   const catalogue = catalogueHandlers(ctx.catalogue, notYet);
   const phone = phoneHandlers(ctx.phone, notYet);
   const slack = slackHandlers(ctx.slack, notYet);
+  const localMcp = localMcpHandlers(ctx.localMcp, notYet);
   const apiProviders = apiProviderHandlers(ctx.apiProviders, notYet);
   const meetingsIpc = meetingHandlers(ctx.meetings, notYet);
   const browser = browserHandlers(ctx.browser, notYet);
@@ -2110,6 +2169,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       ...catalogue,
       ...phone,
       ...slack,
+      ...localMcp,
       ...apiProviders,
       ...meetingsIpc,
       ...browser,
@@ -2289,6 +2349,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     ...catalogue,
     ...phone,
     ...slack,
+    ...localMcp,
     ...apiProviders,
     ...meetingsIpc,
     ...browser,

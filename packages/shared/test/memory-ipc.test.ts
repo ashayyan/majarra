@@ -15,6 +15,8 @@ const fact = {
   runId: 'run-1',
   createdAt: '2026-12-11T09:00:00.000Z',
   supersededBy: null,
+  pinned: true,
+  outside: false,
 };
 
 const ok = (channel: string, payload: unknown) => parseIpcRequest(channel, payload).ok;
@@ -27,6 +29,7 @@ describe('memory.* channels (P2-B3)', () => {
       'memory.importApply',
       'memory.importPick',
       'memory.list',
+      'memory.pin',
       'memory.update',
     ]);
     for (const c of MEMORY_CHANNELS) expect(IPC_CHANNEL_NAMES).toContain(c);
@@ -84,11 +87,30 @@ describe('memory.* channels (P2-B3)', () => {
     expect(memoryFactSchema.safeParse(fact).success).toBe(true);
     expect(memoryFactSchema.safeParse({ ...fact, searchText: 'x' }).success).toBe(false);
     expect(memoryFactSchema.safeParse({ ...fact, text: 'x'.repeat(MEMORY_TEXT_MAX + 1) }).success).toBe(false);
-    expect(memoryResponseSchemas['memory.list'].safeParse({ facts: [fact] }).success).toBe(true);
+    const pinned = { used: 120, max: 1500 };
+    expect(memoryResponseSchemas['memory.list'].safeParse({ facts: [fact], pinned }).success).toBe(true);
+    expect(memoryResponseSchemas['memory.list'].safeParse({ facts: [fact] }).success).toBe(false);
+    expect(memoryFactSchema.safeParse({ ...fact, pinned: 1 }).success).toBe(false);
     expect(memoryResponseSchemas['memory.add'].safeParse({ fact }).success).toBe(true);
     expect(memoryResponseSchemas['memory.update'].safeParse({ fact }).success).toBe(true);
     expect(memoryResponseSchemas['memory.forget'].safeParse({ forgotten: true }).success).toBe(true);
     expect(memoryResponseSchemas['memory.forget'].safeParse({ forgotten: 1 }).success).toBe(false);
+  });
+});
+
+describe('memory.pin (P8-B1)', () => {
+  it('takes a fact id and whether it is always read', () => {
+    expect(ok('memory.pin', { id: ID, pinned: true })).toBe(true);
+    expect(ok('memory.pin', { id: ID, pinned: false })).toBe(true);
+    expect(ok('memory.pin', { id: ID })).toBe(false);
+    expect(ok('memory.pin', { id: ID, pinned: 'yes' })).toBe(false);
+    expect(ok('memory.pin', { id: 'nope', pinned: true })).toBe(false);
+  });
+
+  it('answers the fact, or full with no fact', () => {
+    expect(memoryResponseSchemas['memory.pin'].safeParse({ fact, full: false }).success).toBe(true);
+    expect(memoryResponseSchemas['memory.pin'].safeParse({ fact: null, full: true }).success).toBe(true);
+    expect(memoryResponseSchemas['memory.pin'].safeParse({ fact }).success).toBe(false);
   });
 });
 

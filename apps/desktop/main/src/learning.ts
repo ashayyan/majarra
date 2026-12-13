@@ -40,6 +40,8 @@ export interface LearnServiceDeps {
   readonly botName: (botId: string) => string | null;
   /** Whether a skill of this name already exists for this bot (or shared, for null). */
   readonly skillExists: (name: string, botId: string | null) => boolean;
+  /** P8-B1: a current memory fact's text, for what a replace or archive changes; null when gone. */
+  readonly factText?: (id: string) => string | null;
   /** Told after a proposal is kept (codes only: the kind). */
   readonly log?: (entry: { event: 'learn-kept' | 'learn-discarded'; kind?: 'memory' | 'skill' }) => void;
 }
@@ -65,6 +67,9 @@ export function createLearnService(deps: LearnServiceDeps): LearnService {
     updatesSkill: p.kind === 'skill' && p.skillName !== null && deps.skillExists(p.skillName, p.botId),
     threadId: p.threadId,
     createdAt: p.createdAt,
+    action: p.action,
+    before: p.targetId === null ? null : (deps.factText?.(p.targetId) ?? null),
+    outside: p.outside,
   });
   const state = (): LearnState => ({
     review: deps.settings.review(),

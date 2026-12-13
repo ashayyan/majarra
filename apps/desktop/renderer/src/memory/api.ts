@@ -3,7 +3,7 @@
  * panel gets a value or a code. Codes are main's (NOT_FOUND, INVALID_PAYLOAD, ...) or the
  * renderer's UNAVAILABLE (the call itself failed) and BAD_RESPONSE (an answer of the wrong shape).
  */
-import { MEMORY_IMPORT_MAX, MEMORY_TEXT_MAX, type BridgeChannel, type BridgeRequests, type MajarraBridge, type MemoryFact } from '../bridge';
+import { MEMORY_IMPORT_MAX, MEMORY_TEXT_MAX, type BridgeChannel, type BridgeRequests, type MajarraBridge, type MemoryFact, type MemoryPinnedUsage } from '../bridge';
 
 export type MemoryScope = { scope: 'user' } | { scope: 'bot'; botId: string };
 export type MemoryResult<T> = { ok: true; value: T } | { ok: false; code: string };
@@ -15,13 +15,14 @@ const nullable = <T>(v: unknown, is: (x: unknown) => x is T): v is T | null => v
 /** One fact from main, field by field; anything off-shape is null. */
 export function readFact(raw: unknown): MemoryFact | null {
   if (!isRecord(raw)) return null;
-  const { id, scope, botId, text, source, runId, createdAt, supersededBy } = raw;
+  const { id, scope, botId, text, source, runId, createdAt, supersededBy, pinned, outside } = raw;
   if (!isId(id) || (scope !== 'user' && scope !== 'bot')) return null;
   if (!nullable(botId, isId) || (scope === 'bot') !== (botId !== null)) return null;
   if (typeof text !== 'string' || text === '' || text.length > MEMORY_TEXT_MAX) return null;
   if ((source !== 'user' && source !== 'extracted') || !nullable(runId, isId)) return null;
   if (typeof createdAt !== 'string' || createdAt.length > 64 || !nullable(supersededBy, isId)) return null;
-  return { id, scope, botId, text, source, runId, createdAt, supersededBy };
+  if (typeof pinned !== 'boolean' || typeof outside !== 'boolean') return null;
+  return { id, scope, botId, text, source, runId, createdAt, supersededBy, pinned, outside };
 }
 
 async function call<C extends BridgeChannel, T>(
@@ -47,17 +48,34 @@ async function call<C extends BridgeChannel, T>(
 
 const factIn = (data: unknown) => (isRecord(data) ? readFact(data.fact) : null);
 
-/** One scope's facts, newest first; with includeSuperseded, the edited-away versions too. */
+const count = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0;
+
+/**
+ * One scope's facts, newest first; with includeSuperseded, the edited-away versions too. P8-B1:
+ * with how full the scope's always-read memory is.
+ */
 export function listMemory(
   bridge: MajarraBridge,
   scope: MemoryScope,
   includeSuperseded = false,
-): Promise<MemoryResult<MemoryFact[]>> {
+): Promise<MemoryResult<{ facts: MemoryFact[]; pinned: MemoryPinnedUsage }>> {
   const payload = includeSuperseded ? { ...scope, includeSuperseded } : scope;
   return call(bridge, 'memory.list', payload, (data) => {
-    if (!isRecord(data) || !Array.isArray(data.facts)) return null;
+    if (!isRecord(data) || !Array.isArray(data.facts) || !isRecord(data.pinned)) return null;
+    const { used, max } = data.pinned;
+    if (!count(used) || !count(max) || max === 0) return null;
     const facts = data.facts.map(readFact);
-    return facts.every((f) => f !== null) ? (facts as MemoryFact[]) : null;
+    return facts.every((f) => f !== null) ? { facts: facts as MemoryFact[], pinned: { used, max } } : null;
+  });
+}
+
+/** P8-B1: always read, or archived. fact is null and full true when pinning would pass the cap. */
+export function pinMemory(bridge: MajarraBridge, id: string, pinned: boolean): Promise<MemoryResult<{ fact: MemoryFact | null; full: boolean }>> {
+  return call(bridge, 'memory.pin', { id, pinned }, (data) => {
+    if (!isRecord(data) || typeof data.full !== 'boolean') return null;
+    if (data.fact === null) return data.full ? { fact: null, full: true } : null;
+    const fact = readFact(data.fact);
+    return fact ? { fact, full: data.full } : null;
   });
 }
 
@@ -116,8 +134,6 @@ export interface MemoryImportPreview {
   more: number;
   tooLarge: boolean;
 }
-
-const count = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0;
 
 /** A preview from main, field by field; anything off-shape is null. */
 export function readImportPreview(raw: unknown): MemoryImportPreview | null {

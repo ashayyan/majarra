@@ -22,6 +22,7 @@ import type { CatalogueRefreshResponse, CatalogueSearchResponse } from './catalo
 import type { AskBarItem, AskBarState } from './ask-bar.js';
 import type { PhoneSettings, PhoneTestResponse } from './phone.js';
 import type { SlackView } from './slack.js';
+import type { LocalMcpListResponse, LocalMcpPreview, LocalMcpRemoveResponse, LocalMcpView } from './local-mcp.js';
 import type { ApiProviderHealth, ApiProvidersView } from './api-providers.js';
 import type { MeetingsGetResponse, MeetingsSeriesResponse, MeetingsSummaryResponse } from './meetings.js';
 import type { BrowserPlaceResponse, BrowserState } from './browser.js';
@@ -45,6 +46,7 @@ import type {
   MemoryImportApplyResponse,
   MemoryImportPickResponse,
   MemoryListResponse,
+  MemoryPinResponse,
   MemoryUpdateResponse,
 } from './memory.js';
 import type { OffersCloseResponse, OffersListResponse } from './offers.js';
@@ -218,6 +220,7 @@ export interface IpcResponses {
   'memory.list': MemoryListResponse;
   'memory.add': MemoryAddResponse;
   'memory.update': MemoryUpdateResponse;
+  'memory.pin': MemoryPinResponse;
   'memory.forget': MemoryForgetResponse;
   'memory.importPick': MemoryImportPickResponse;
   'memory.importApply': MemoryImportApplyResponse;
@@ -305,6 +308,13 @@ export interface IpcResponses {
   'slack.set': SlackView;
   'slack.pasteToken': SlackView;
   'slack.forget': SlackView;
+  'localMcp.list': LocalMcpListResponse;
+  'localMcp.preview': LocalMcpPreview;
+  'localMcp.add': LocalMcpView;
+  'localMcp.setEnabled': LocalMcpView;
+  'localMcp.remove': LocalMcpRemoveResponse;
+  'localMcp.pasteEnv': LocalMcpView;
+  'localMcp.check': LocalMcpView;
   'apiProviders.get': ApiProvidersView;
   'apiProviders.pasteKey': ApiProvidersView;
   'apiProviders.forget': ApiProvidersView;

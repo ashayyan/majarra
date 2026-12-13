@@ -13,6 +13,7 @@ import {
   forgetMemory,
   groupFacts,
   listMemory,
+  pinMemory,
   updateMemory,
   type FactEntry,
   type MemoryScope,
@@ -26,7 +27,11 @@ import { MemoryImport } from './MemoryImport';
 /** 'user', or the id of the bot whose memory shows. */
 type ScopeKey = 'user' | (string & {});
 
-type ListState = { state: 'loading' } | { state: 'error' } | { state: 'ready'; entries: FactEntry[] };
+/** max: the scope's always-read cap in characters (P8-B1). */
+type ListState = { state: 'loading' } | { state: 'error' } | { state: 'ready'; entries: FactEntry[]; max: number };
+
+// Latin digits in both languages (BRAND.md §4).
+const COUNT_FORMAT = { ar: new Intl.NumberFormat('ar-u-nu-latn'), en: new Intl.NumberFormat('en-US') } as const;
 
 interface MemoryPanelProps {
   bridge: MajarraBridge;
@@ -131,7 +136,7 @@ export function MemoryPanel({ bridge, onClose, onRecord, onTry, onRoutine }: Mem
       if (!live) return;
       setLoaded({
         key: requestKey,
-        list: result.ok ? { state: 'ready', entries: groupFacts(result.value) } : { state: 'error' },
+        list: result.ok ? { state: 'ready', entries: groupFacts(result.value.facts), max: result.value.pinned.max } : { state: 'error' },
       });
     });
     return () => {
@@ -158,10 +163,11 @@ export function MemoryPanel({ bridge, onClose, onRecord, onTry, onRoutine }: Mem
   };
 
   const entries = list.state === 'ready' ? list.entries : [];
+  const pinnedUsed = entries.reduce((n, e) => n + (e.fact.pinned ? e.fact.text.length : 0), 0);
   const setEntries = (next: (prev: FactEntry[]) => FactEntry[]) =>
     setLoaded((l) =>
       l?.key === requestKey && l.list.state === 'ready'
-        ? { key: l.key, list: { state: 'ready', entries: next(l.list.entries) } }
+        ? { key: l.key, list: { ...l.list, entries: next(l.list.entries) } }
         : l,
     );
 
@@ -188,7 +194,7 @@ export function MemoryPanel({ bridge, onClose, onRecord, onTry, onRoutine }: Mem
     if (result.ok) {
       setDraft('');
       setEntries((prev) => [{ fact: result.value, earlier: [] }, ...prev]);
-      setStatus(t('memoryAdded'));
+      setStatus(t(result.value.pinned ? 'memoryAdded' : 'memoryAddedArchived'));
     } else if (result.code === 'NOT_FOUND' && scope !== 'user') {
       setNote('memoryBotGone');
       setBotsReload((n) => n + 1);
@@ -221,6 +227,26 @@ export function MemoryPanel({ bridge, onClose, onRecord, onTry, onRoutine }: Mem
       goneElsewhere();
     } else {
       setNote('memoryEditError');
+    }
+  };
+
+  /** P8-B1: always read, or only when a chat is about it. */
+  const pin = async (entry: FactEntry) => {
+    freshStep();
+    setBusy(true);
+    const result = await pinMemory(bridge, entry.fact.id, !entry.fact.pinned);
+    setBusy(false);
+    focusNext.current = `pin:${entry.fact.id}`;
+    if (result.ok && result.value.fact !== null) {
+      const fact = result.value.fact;
+      setEntries((prev) => prev.map((e) => (e.fact.id === fact.id ? { ...e, fact } : e)));
+      setStatus(t(fact.pinned ? 'memoryPinned' : 'memoryUnpinned'));
+    } else if (result.ok) {
+      setNote('memoryPinFull');
+    } else if (result.code === 'NOT_FOUND') {
+      goneElsewhere();
+    } else {
+      setNote('memoryPinError');
     }
   };
 
@@ -452,6 +478,11 @@ export function MemoryPanel({ bridge, onClose, onRecord, onTry, onRoutine }: Mem
             </div>
           )}
           {list.state === 'ready' && entries.length > 0 && (
+            <p className="memory-pinned num-small">
+              {fillTemplate(t('memoryPinnedUsage'), { used: COUNT_FORMAT[locale].format(pinnedUsed), max: COUNT_FORMAT[locale].format(list.max) })}
+            </p>
+          )}
+          {list.state === 'ready' && entries.length > 0 && (
             <ol className="memory-facts" aria-label={t('memoryList')}>
               {entries.map((entry) => {
                 const id = entry.fact.id;
@@ -479,6 +510,7 @@ export function MemoryPanel({ bridge, onClose, onRecord, onTry, onRoutine }: Mem
                     }}
                     onSave={(text) => void save(entry, text)}
                     onForget={() => void forget(entry)}
+                    onPin={() => void pin(entry)}
                   />
                 );
               })}

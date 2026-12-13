@@ -121,6 +121,8 @@ export {
   CONNECTOR_TOOLS_MAX,
   untrustedResultText,
   type ConnectorToolsOptions,
+  type LocalProbe,
+  type LocalToolSource,
   type ConnectorToolView,
 } from './mcp/connector-tools.js';
 export {
@@ -144,6 +146,17 @@ export {
 export { withDeadline, type McpChannel } from './mcp/client/mcp-channel.js';
 export { McpError, type McpErrorCode } from './mcp/client/mcp-errors.js';
 export { MCP_BASE_ENV, mcpServerEnv, McpStdioChannel, MCP_STDIO_MAX_BYTES, openStdioChannel, type McpStdioOptions } from './mcp/client/mcp-stdio.js';
+export {
+  LocalServerError,
+  LocalServerStore,
+  localEnvLabel,
+  localServerEnv,
+  readLocalServerSpec,
+  resolveLocalCommand,
+  type LocalServerInfo,
+  type LocalServerSpec,
+  type LocalServerStoreOptions,
+} from './mcp/local/local-servers.js';
 export { checkMcpUrl, McpHttpChannel, MCP_HTTP_MAX_BYTES, openHttpChannel, resourceMetadataFrom, type McpHttpOptions } from './mcp/client/mcp-http.js';
 export {
   authServerMetadataUrls,
@@ -339,6 +352,8 @@ export {
   learnableSkill,
   type LearnKeepResult,
   type LearnProposal,
+  type LearnProposalAction,
+  type LearnProposalInput,
   type LearnProposalKind,
   type LearnProposalStatus,
   type LearnReviewOptions,
@@ -387,9 +402,15 @@ export {
   MEMORY_RETRIEVE_MAX,
   MEMORY_TEXT_MAX,
   MemoryNotFoundError,
+  MemoryFullError,
   MemoryStore,
+  BOT_MEMORY_MAX_CHARS,
+  USER_PROFILE_MAX_CHARS,
+  pinnedCap,
   normalizeForSearch,
   renderMemoryBlock,
+  renderMemorySplit,
+  type MemoryPin,
   type MemoryAddInput,
   type MemoryBlock,
   type MemoryFact,
@@ -398,6 +419,8 @@ export {
   type MemorySource,
   type MemoryStoreOptions,
 } from './memory/memory-store.js';
+export { MEMORY_TOOL, MemoryTools, SESSION_SEARCH_TOOL, withMemoryTools, type MemoryToolsOptions } from './memory/memory-tools.js';
+export { OWN_MEMORY_TOOLS, SESSION_SEARCH_LIMIT, SessionSearch, threadReadOutside, type SessionHit } from './memory/session-search.js';
 export { looksLikeInstruction, MEMORY_IMPORT_MAX, readMemoryExport, type MemoryImportOrigin, type MemoryImportReading } from './memory/memory-import.js';
 export {
   RECONCILE_TOLERANCE,

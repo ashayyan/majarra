@@ -19,6 +19,9 @@ const proposal: LearnProposalView = {
   updatesSkill: false,
   threadId: 't1',
   createdAt: '2026-12-12T12:00:00.000Z',
+  action: 'add',
+  before: null,
+  outside: false,
 };
 
 describe('learn IPC (P8-B2)', () => {
@@ -39,6 +42,9 @@ describe('learn IPC (P8-B2)', () => {
   it('state carries proposals; keep answers a known problem or none', () => {
     expect(learnResponseSchemas['learn.list'].safeParse({ review: true, proposals: [proposal] }).success).toBe(true);
     expect(learnResponseSchemas['learn.list'].safeParse({ review: true, proposals: [{ ...proposal, kind: 'rule' }] }).success).toBe(false);
+    // P8-B1: a bot's memory tool may replace or archive a fact; outside content is marked.
+    expect(learnResponseSchemas['learn.list'].safeParse({ review: true, proposals: [{ ...proposal, action: 'replace', before: 'Old.', outside: true }] }).success).toBe(true);
+    expect(learnResponseSchemas['learn.list'].safeParse({ review: true, proposals: [{ ...proposal, action: 'delete' }] }).success).toBe(false);
     expect(learnResponseSchemas['learn.keep'].safeParse({ kept: false, problem: 'secret' }).success).toBe(true);
     expect(learnResponseSchemas['learn.keep'].safeParse({ kept: false, problem: 'other' }).success).toBe(false);
   });

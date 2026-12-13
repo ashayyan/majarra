@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MajarraBridge, MemoryFact } from '../src/bridge';
-import { addMemory, forgetMemory, groupFacts, listMemory, readFact, updateMemory } from '../src/memory/api';
+import { addMemory, forgetMemory, groupFacts, listMemory, pinMemory, readFact, updateMemory } from '../src/memory/api';
 import { createMockBridge, SAMPLE_BOTS } from '../src/mockBridge';
 
 /** The value, or a failed test when it is missing. */
@@ -18,6 +18,8 @@ const fact = (id: string, text: string, supersededBy: string | null = null): Mem
   runId: null,
   createdAt: '2026-12-10T08:00:00.000Z',
   supersededBy,
+  pinned: false,
+  outside: false,
 });
 
 describe('P2-F3 groupFacts: current facts with their earlier versions', () => {
@@ -41,12 +43,30 @@ describe('P2-F3 memory api over the bridge', () => {
     expect(readFact({ ...fact('a', 'x'), scope: 'room' })).toBeNull();
     expect(readFact({ ...fact('a', ''), text: '' })).toBeNull();
     expect(readFact(null)).toBeNull();
+    expect(readFact({ ...fact('a', 'x'), pinned: 'yes' })).toBeNull();
+  });
+
+  it('P8-B1 pins and unpins, and reads full as its own answer', async () => {
+    const bridge = createMockBridge({ memory: [{ ...fact('7a2d4c1e-0b3f-4e5a-8c6d-1e2f3a4b5c09', 'x'.repeat(500)), pinned: true }] });
+    const id = '7a2d4c1e-0b3f-4e5a-8c6d-1e2f3a4b5c09';
+    expect(await pinMemory(bridge, id, false)).toMatchObject({ ok: true, value: { fact: { pinned: false } } });
+    expect(await pinMemory(bridge, id, true)).toMatchObject({ ok: true, value: { fact: { pinned: true } } });
+    const full = createMockBridge({
+      memory: [
+        { ...fact('7a2d4c1e-0b3f-4e5a-8c6d-1e2f3a4b5c01', 'a'.repeat(500)), pinned: true },
+        { ...fact('7a2d4c1e-0b3f-4e5a-8c6d-1e2f3a4b5c02', 'b'.repeat(500)), pinned: true },
+        { ...fact('7a2d4c1e-0b3f-4e5a-8c6d-1e2f3a4b5c03', 'c'.repeat(500)), pinned: true },
+        fact('7a2d4c1e-0b3f-4e5a-8c6d-1e2f3a4b5c04', 'small'),
+      ],
+    });
+    expect(await pinMemory(full, '7a2d4c1e-0b3f-4e5a-8c6d-1e2f3a4b5c04', true)).toEqual({ ok: true, value: { fact: null, full: true } });
   });
 
   it('lists, adds, edits and forgets against the mock bridge', async () => {
     const bridge = createMockBridge();
     const listed = await listMemory(bridge, { scope: 'user' });
-    expect(listed.ok && listed.value.every((f) => f.supersededBy === null)).toBe(true);
+    expect(listed.ok && listed.value.facts.every((f) => f.supersededBy === null)).toBe(true);
+    expect(listed.ok && listed.value.pinned.max).toBe(1500);
 
     const added = await addMemory(bridge, { scope: 'bot', botId: must(SAMPLE_BOTS[0]).id }, 'Answers in bullet points');
     expect(added).toMatchObject({ ok: true, value: { scope: 'bot', text: 'Answers in bullet points' } });
