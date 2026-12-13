@@ -1,5 +1,5 @@
 import type { McpToolHints } from '../mcp/client/mcp-client.js';
-import type { BridgeCallContext } from '../mcp/mcp-bridge.js';
+import type { BridgeCallContext, BridgeToolResult } from '../mcp/mcp-bridge.js';
 import { BLANK, BrowserRefusedError, type BotBrowser } from './bot-browser.js';
 import type { PageResume } from './page-resume.js';
 import type { ScreenQueue } from './screen-queue.js';
@@ -230,7 +230,7 @@ export interface ServedTools {
   list(
     context?: BridgeCallContext,
   ): Promise<readonly { readonly name: string; readonly description: string; readonly inputSchema: Readonly<Record<string, unknown>> }[]>;
-  call(name: string, args: Readonly<Record<string, unknown>>, signal: AbortSignal, context?: BridgeCallContext): Promise<Result>;
+  call(name: string, args: Readonly<Record<string, unknown>>, signal: AbortSignal, context?: BridgeCallContext): Promise<BridgeToolResult>;
 }
 
 /**
