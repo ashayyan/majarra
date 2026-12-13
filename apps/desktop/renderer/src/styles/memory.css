@@ -358,6 +358,17 @@
   color: var(--muted);
 }
 
+/* P8-B1: kept from a chat that read outside content. */
+.fact-outside {
+  color: var(--ember);
+}
+
+/* P8-B1: how full the always-read memory is. */
+.memory-pinned {
+  margin: 0;
+  color: var(--muted);
+}
+
 .fact-actions {
   display: flex;
   flex-wrap: wrap;
@@ -634,6 +645,13 @@
 .skills-form input {
   inline-size: 100%;
   box-sizing: border-box;
+}
+/* P8-B4: archived skills wait behind a disclosure. */
+.skills-archived {
+  margin-block-start: var(--space-2, 8px);
+}
+.skills-archived > summary {
+  cursor: pointer;
 }
 
 /* P12-M2: import from another assistant. */

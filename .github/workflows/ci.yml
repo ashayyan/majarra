@@ -74,6 +74,10 @@ jobs:
       - name: Lint
         run: pnpm -r lint
 
+      # P5-F3: the static landing page (site/) has matching Arabic and English pages and loads nothing from other sites.
+      - name: Landing page check
+        run: node .github/scripts/check-site.mjs site
+
       - name: Typecheck
         run: pnpm -r typecheck
 

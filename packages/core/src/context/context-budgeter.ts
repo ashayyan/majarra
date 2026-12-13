@@ -2,7 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { isMostlyArabic, type SummaryJobSource } from '../background/background-queue.js';
 import { buildRecoveryPrompt } from '../engines/recovery-prompt.js';
 import type { HistoryTurn } from '../engines/types.js';
-import { renderMemoryBlock, type MemoryStore } from '../memory/memory-store.js';
+import { renderMemorySplit, type MemoryStore } from '../memory/memory-store.js';
 import { RoomConversation } from '../rooms/room-view.js';
 import { patternRedactor, type Redactor } from '../secrets/redact.js';
 import { buildContextBlock } from './context-block.js';
@@ -381,11 +381,15 @@ export class ContextBudgeter implements RecoveryContextSource, SummaryJobSource<
   #memoryBlock(threadId: string, prompt: string, member?: string): string {
     if (this.#memory === null) return '';
     const botId = member ?? this.#botOf(threadId);
-    const facts = this.#memory.retrieve(prompt, {
+    // P8-B1: the always-read profile and the bot's own notes, then the archive's best matches.
+    const profile = this.#memory.pinned({ scope: 'user' });
+    const notes = botId !== null ? this.#memory.pinned({ scope: 'bot', botId }) : [];
+    const related = this.#memory.retrieve(prompt, {
       ...(botId !== null ? { scope: 'bot' as const, botId } : { scope: 'user' as const }),
       limit: MEMORY_FACTS,
+      pinned: false,
     });
-    return facts.length === 0 ? '' : renderMemoryBlock(facts).text;
+    return renderMemorySplit({ profile, notes, related }).text;
   }
 
   #build(input: RecoveryInput, prompt: string): string {

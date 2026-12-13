@@ -5,10 +5,13 @@ import { useT, type MessageKey } from '../i18n';
 import {
   draftSkill,
   getSkillBody,
+  listArchivedSkills,
   listSkills,
   removeSkill,
   saveSkill,
   startRecording,
+  unarchiveSkill,
+  undoSkill,
   SKILL_BODY_LIMIT,
   SKILL_DESCRIPTION_LIMIT,
   type SkillProblem,
@@ -43,6 +46,8 @@ const PROBLEM_TEXT: Readonly<Record<SkillProblem, MessageKey>> = {
  * chat (`onTry` starts that chat's draft; nothing is sent until they send it).
  * P12-S7: once tried, `onRoutine` offers it as a routine instead; the routine editor still asks
  * when it runs, and nothing is kept until the person saves the routine there.
+ * P8-B4: a skill unused for 2 weeks or a month says so; "Undo last change" goes back one version;
+ * archived skills (moved there from a curator suggestion) wait behind a disclosure to come back.
  */
 export function SkillsSection({
   bridge,
@@ -65,6 +70,7 @@ export function SkillsSection({
   const bodyId = useId();
   const [reload, setReload] = useState(0);
   const [loaded, setLoaded] = useState<{ key: number; list: ListState } | null>(null);
+  const [archived, setArchived] = useState<SkillView[]>([]);
   const [view, setView] = useState<View>(() => {
     const kept = recordedDraft();
     if (kept === null || kept.phase !== 'draft' || kept.botId !== botId) return { kind: 'list' };
@@ -81,6 +87,9 @@ export function SkillsSection({
     void listSkills(bridge, botId).then((result) => {
       if (!live) return;
       setLoaded({ key: reload, list: result.ok ? { state: 'ready', skills: result.value } : { state: 'error' } });
+    });
+    void listArchivedSkills(bridge, botId).then((result) => {
+      if (live) setArchived(result.ok ? result.value.filter((s) => s.botId === botId) : []);
     });
     return () => {
       live = false;
@@ -175,6 +184,32 @@ export function SkillsSection({
     setReload((n) => n + 1);
   };
 
+  const undo = async (skill: SkillView) => {
+    setBusy(true);
+    setProblem(null);
+    const result = await undoSkill(bridge, { name: skill.name, botId });
+    setBusy(false);
+    if (!result.ok || result.value === null) {
+      setProblem('skillUndoError');
+      return;
+    }
+    setStatus(fillTemplate(t('skillUndone'), { name: skill.name, version: String(result.value.version) }));
+    setReload((n) => n + 1);
+  };
+
+  const restore = async (skill: SkillView) => {
+    setBusy(true);
+    setProblem(null);
+    const result = await unarchiveSkill(bridge, { name: skill.name, botId });
+    setBusy(false);
+    if (!result.ok || !result.value) {
+      setProblem('skillRestoreError');
+      return;
+    }
+    setStatus(fillTemplate(t('skillRestored'), { name: skill.name }));
+    setReload((n) => n + 1);
+  };
+
   return (
     <section className="skills-section" aria-labelledby={headingId}>
       <h3 id={headingId} className="skills-title">
@@ -214,11 +249,17 @@ export function SkillsSection({
                     <span className="muted small">
                       {fillTemplate(t('skillMeta'), { version: String(skill.version), uses: String(skill.uses) })}
                     </span>
+                    {skill.idle !== 'active' && <span className="muted small">{t(skill.idle === 'due' ? 'skillIdleDue' : 'skillIdleStale')}</span>}
                   </div>
                   <div className="skills-actions">
                     <button type="button" className="btn btn-ghost btn-small" disabled={busy} onClick={() => void edit(skill)}>
                       {t('skillEdit')}
                     </button>
+                    {skill.version > 1 && bridge.channels.includes('skills.undo') && (
+                      <button type="button" className="btn btn-ghost btn-small" disabled={busy} onClick={() => void undo(skill)}>
+                        {t('skillUndo')}
+                      </button>
+                    )}
                     <button
                       type="button"
                       className="btn btn-ghost btn-small"
@@ -250,6 +291,35 @@ export function SkillsSection({
             <button type="button" className="btn btn-ghost btn-small" disabled={busy} onClick={() => void record()}>
               {t('skillRecord')}
             </button>
+          )}
+          {archived.length > 0 && (
+            <details className="skills-archived">
+              <summary>{fillTemplate(t('skillArchivedTitle'), { count: String(archived.length) })}</summary>
+              <p className="muted small">{t('skillArchivedHint')}</p>
+              <ul className="skills-list">
+                {archived.map((skill) => (
+                  <li key={skill.name} className="skills-item">
+                    <div className="skills-item-text">
+                      <span className="skills-name" dir="ltr">
+                        {skill.name}
+                      </span>
+                      <span className="skills-description">{skill.description}</span>
+                    </div>
+                    <div className="skills-actions">
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-small"
+                        disabled={busy}
+                        aria-label={fillTemplate(t('skillRestoreLabel'), { name: skill.name })}
+                        onClick={() => void restore(skill)}
+                      >
+                        {t('skillRestore')}
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </details>
           )}
         </>
       )}

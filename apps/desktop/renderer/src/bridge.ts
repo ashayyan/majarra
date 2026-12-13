@@ -34,6 +34,11 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'skills.draft',
   'skills.save',
   'skills.remove',
+  'skills.curator',
+  'skills.archive',
+  'skills.unarchive',
+  'skills.keepActive',
+  'skills.undo',
   'settings.getLocale',
   'settings.setLocale',
   'settings.getOnboarding',
@@ -71,6 +76,7 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'memory.list',
   'memory.add',
   'memory.update',
+  'memory.pin',
   'memory.forget',
   'memory.importPick',
   'memory.importApply',
@@ -158,6 +164,13 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'slack.set',
   'slack.pasteToken',
   'slack.forget',
+  'localMcp.list',
+  'localMcp.preview',
+  'localMcp.add',
+  'localMcp.setEnabled',
+  'localMcp.remove',
+  'localMcp.pasteEnv',
+  'localMcp.check',
   'apiProviders.get',
   'apiProviders.pasteKey',
   'apiProviders.forget',
@@ -260,6 +273,11 @@ export interface LearnProposalView {
   updatesSkill: boolean;
   threadId: string;
   createdAt: string;
+  /** P8-B1: add a fact, replace one (before: its text now), or move one out of the always-read memory. */
+  action: 'add' | 'replace' | 'archive';
+  before: string | null;
+  /** Suggested in a chat that read outside content. */
+  outside: boolean;
 }
 export interface LearnStateView {
   review: boolean;
@@ -370,6 +388,15 @@ export interface MemoryFact {
   createdAt: string;
   /** The fact that replaced this one after an edit; null while current. */
   supersededBy: string | null;
+  /** P8-B1: always read (pinned); false: in the searchable archive. */
+  pinned: boolean;
+  /** P8-B1: kept from a chat that read outside content. */
+  outside: boolean;
+}
+/** P8-B1: how full one scope's always-read memory is, in characters. */
+export interface MemoryPinnedUsage {
+  used: number;
+  max: number;
 }
 
 export type BridgeChannel = (typeof BRIDGE_CHANNELS)[number];
@@ -416,12 +443,20 @@ export interface BridgeRequests {
   /** P12-L4: an Ask first rule for one bot (null: chats with no bot). */
   'approval.privateCheck': { approvalId: string };
   /** P8-B3: a bot's skills (null: shared only). */
-  'skills.list': { botId: string | null };
+  'skills.list': { botId: string | null; archived?: boolean };
   'skills.get': { name: string; botId: string | null };
   /** P12-S3: a skill drafted from written instructions; nothing is kept. */
   'skills.draft': { instructions: string; title?: string };
   'skills.save': { name: string; description: string; body: string; botId: string | null };
   'skills.remove': { name: string; botId: string | null };
+  /** P8-B4: skills unused for 30 days, suggested for the archive; nothing moves until a press. */
+  'skills.curator': Record<string, never>;
+  'skills.archive': { name: string; botId: string | null };
+  'skills.unarchive': { name: string; botId: string | null };
+  /** "Not now" on a curator suggestion: not suggested again for 30 days. */
+  'skills.keepActive': { name: string; botId: string | null };
+  /** S4: back one version; the version undone stays on disk. */
+  'skills.undo': { name: string; botId: string | null };
   'settings.addAskRule': { botId: string | null; scope: { kind: 'tool' | 'host' | 'command'; tool: string; value: string } };
   'settings.getLocale': Record<string, never>;
   'settings.setLocale': { locale: Locale };
@@ -496,6 +531,8 @@ export interface BridgeRequests {
   'memory.add': { scope: 'user'; text: string } | { scope: 'bot'; botId: string; text: string };
   /** Edit = supersede: resolves { fact } (the new one); the old one is kept, hidden. Unknown id is NOT_FOUND. */
   'memory.update': { id: string; text: string };
+  /** P8-B1: always read or archived. Resolves { fact, full }; full (fact null) when it would pass the cap. */
+  'memory.pin': { id: string; pinned: boolean };
   /** Privacy: delete the fact and its earlier versions. Resolves { forgotten }. */
   'memory.forget': { id: string };
   // P12-M2: main opens its own file dialog; nothing is kept until importApply.
@@ -730,6 +767,19 @@ export interface BridgeRequests {
   'slack.pasteToken': { kind: 'app' | 'bot' };
   /** Turn off and delete both tokens. Resolves SlackView. */
   'slack.forget': Record<string, never>;
+  /** Local MCP servers on this PC. Resolves { servers: LocalMcpView[] }; never a variable's value. */
+  'localMcp.list': Record<string, never>;
+  /** Checks the details and answers LocalMcpPreview (the exact command line); saves nothing. */
+  'localMcp.preview': { name: string; command: string; args: string[]; envNames: string[]; cwd: string | null };
+  /** Saves the preview the person confirmed, by its id only. Resolves LocalMcpView. */
+  'localMcp.add': { confirmId: string };
+  'localMcp.setEnabled': { id: string; enabled: boolean };
+  /** Stops it and deletes it with its values. Resolves { removed }. */
+  'localMcp.remove': { id: string };
+  /** Main reads the clipboard once and keeps it as this variable's value. Resolves LocalMcpView. */
+  'localMcp.pasteEnv': { id: string; name: string };
+  /** Starts it now and lists its tools. Resolves LocalMcpView. */
+  'localMcp.check': { id: string };
   /** Model APIs (P3-F1). Resolves ApiProvidersView; no answer ever carries a key. */
   'apiProviders.get': Record<string, never>;
   /** Main reads the clipboard once and keeps the key if it has that provider's shape. */
@@ -897,6 +947,43 @@ export interface SlackView {
   botToken: boolean;
   state: (typeof SLACK_STATES)[number];
   failure: (typeof SLACK_FAILURES)[number] | null;
+}
+
+/** Mirrors packages/shared/src/local-mcp.ts: local (stdio) MCP servers. No field carries a value. */
+export const LOCAL_MCP_NAME_MAX = 100;
+export const LOCAL_MCP_COMMAND_MAX = 1000;
+export const LOCAL_MCP_ARG_MAX = 2000;
+export const LOCAL_MCP_ARGS_MAX = 64;
+export const LOCAL_MCP_ENV_NAMES_MAX = 20;
+export const LOCAL_MCP_CWD_MAX = 1000;
+export const LOCAL_ENV_NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]{0,39}$/;
+export const LOCAL_MCP_ID_PATTERN = /^local-[0-9a-f]{12}$/;
+export const LOCAL_MCP_STATUSES = Object.freeze(['off', 'needs_keys', 'not_started', 'ready', 'failed'] as const);
+export const LOCAL_MCP_PROBLEMS = Object.freeze(['start_failed', 'stopped', 'timeout', 'not_mcp'] as const);
+
+export interface LocalMcpView {
+  id: string;
+  name: string;
+  command: string;
+  args: string[];
+  /** Null: the home folder. */
+  cwd: string | null;
+  /** Each variable and whether its value is in the vault. Never the value. */
+  envNames: { name: string; saved: boolean }[];
+  commandLine: string;
+  enabled: boolean;
+  status: (typeof LOCAL_MCP_STATUSES)[number];
+  problem: (typeof LOCAL_MCP_PROBLEMS)[number] | null;
+  toolCount: number | null;
+  addedAt: string;
+}
+
+export interface LocalMcpPreview {
+  confirmId: string;
+  name: string;
+  commandLine: string;
+  folder: string;
+  envNames: string[];
 }
 
 /** Mirrors packages/shared/src/meetings.ts (P12-J3/J4). Words came from meeting notes: shown as text only. */

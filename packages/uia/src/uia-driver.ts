@@ -2,7 +2,7 @@ import { spawn as nodeSpawn } from 'node:child_process';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Readable, Writable } from 'node:stream';
-import { PcDriverError, type PcApp, type PcDriver, type PcPointer, type PointMode, type PointRead } from '@majarra/core';
+import { PC_PICTURE_MAX, PcDriverError, type PcApp, type PcDriver, type PcPointer, type PcShot, type PointMode, type PointRead } from '@majarra/core';
 import { helperScript } from './driver-source.js';
 import { parseKey } from './keys.js';
 
@@ -81,6 +81,27 @@ export function parsePoint(text: string): PointRead | null {
     selection: password ? '' : selection,
     password,
   };
+}
+
+const B64 = /^[A-Za-z0-9+/]+={0,2}$/;
+const PNG_SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10];
+
+/**
+ * A picture from the helper (P4-B4), or null when it is not one: the picture's width and height,
+ * the window's width and height, the PNG as base64, then the words read from it as base64, or `-`
+ * when they could not be read.
+ */
+export function parseShot(text: string): PcShot | null {
+  const parts = text.trim().split(' ');
+  if (parts.length !== 6) return null;
+  const [w, h, ww, wh, png, words] = parts as [string, string, string, string, string, string];
+  const sizes = [w, h, ww, wh].map((n) => (/^\d{1,5}$/.test(n) ? Number(n) : 0));
+  const [width = 0, height = 0, windowWidth = 0, windowHeight = 0] = sizes;
+  if (sizes.some((n) => n < 1) || width > PC_PICTURE_MAX || height > PC_PICTURE_MAX || windowWidth > 20_000 || windowHeight > 20_000) return null;
+  if (!B64.test(png) || (words !== '-' && words !== '' && !B64.test(words))) return null;
+  const bytes = new Uint8Array(Buffer.from(png, 'base64'));
+  if (bytes.length <= PNG_SIGNATURE.length || PNG_SIGNATURE.some((b, i) => bytes[i] !== b)) return null;
+  return { png: bytes, width, height, windowWidth, windowHeight, words: words === '-' ? null : unb64(words) };
 }
 
 function defaultSpawn(file: string, args: readonly string[]): HelperProcess {
@@ -263,6 +284,23 @@ export class UiaDriver implements PcDriver, PcPointer {
   /** P12-B2: a read of what the person points at; never a click. */
   async point(mode: PointMode, signal?: AbortSignal): Promise<PointRead | null> {
     return parsePoint(await this.#request('point', [mode], signal));
+  }
+
+  /** P4-B4: whether any password field shows in the window, not only the focused one. */
+  async passwordShown(app: PcApp, signal: AbortSignal): Promise<boolean> {
+    const answer = await this.#request('pwshown', [UiaDriver.#target(app)], signal, 5_000);
+    if (answer !== '0' && answer !== '1') throw new PcDriverError('The window could not be checked.');
+    return answer === '1';
+  }
+
+  /**
+   * P4-B4: a picture of the window, taken in memory and sent back over the pipe; never written to
+   * disk. Windows' own text recognition reads its words, for the gate's check only.
+   */
+  async capture(app: PcApp, signal: AbortSignal): Promise<PcShot> {
+    const shot = parseShot(await this.#request('shot', [UiaDriver.#target(app), String(PC_PICTURE_MAX)], signal, 20_000));
+    if (shot === null) throw new PcDriverError('No picture of the window could be taken.');
+    return shot;
   }
 
   async click(app: PcApp, x: number, y: number, signal: AbortSignal): Promise<void> {

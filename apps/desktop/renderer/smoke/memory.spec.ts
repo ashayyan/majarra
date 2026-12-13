@@ -20,7 +20,7 @@ async function stubPreload(page: Page): Promise<void> {
   await page.addInitScript(
     ({ bots, facts }) => {
       const at = '2026-12-10T08:00:00.000Z';
-      const memory = facts.map((f) => ({ ...f, source: 'user', runId: null, createdAt: at, supersededBy: null as string | null }));
+      const memory = facts.map((f) => ({ ...f, source: 'user', runId: null, createdAt: at, supersededBy: null as string | null, pinned: true, outside: false }));
       const fullBots = bots.map((b) => ({
         ...b,
         rolePrompt: '',
@@ -45,6 +45,8 @@ async function stubPreload(page: Page): Promise<void> {
           runId: null,
           createdAt: new Date().toISOString(),
           supersededBy: null as string | null,
+          pinned: true,
+          outside: false,
         };
         memory.unshift(fact);
         return fact;
@@ -65,7 +67,9 @@ async function stubPreload(page: Page): Promise<void> {
               const list = memory.filter(
                 (f) => f.scope === payload.scope && f.botId === botId && (payload.includeSuperseded === true || !f.supersededBy),
               );
-              return { ok: true, data: { facts: list } };
+              // P8-B1: how full the always-read memory is, as main answers.
+              const used = list.filter((f) => f.pinned && !f.supersededBy).reduce((n, f) => n + f.text.length, 0);
+              return { ok: true, data: { facts: list, pinned: { used, max: payload.scope === 'user' ? 1500 : 2500 } } };
             }
             case 'memory.add':
               return {

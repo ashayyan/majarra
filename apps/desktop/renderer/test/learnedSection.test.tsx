@@ -23,6 +23,9 @@ const fact: LearnProposalView = {
   updatesSkill: false,
   threadId: 't1',
   createdAt: '2026-12-12T12:00:00.000Z',
+  action: 'add',
+  before: null,
+  outside: false,
 };
 const botFact: LearnProposalView = { ...fact, id: 'p2', scope: 'bot', botName: 'Writer', text: 'Opens with a one-line summary.' };
 const skill: LearnProposalView = {
@@ -151,5 +154,25 @@ describe('learn readers', () => {
     expect(readLearnProposal({ ...skill, skillName: null })).toBeNull();
     expect(readLearnState({ review: true, proposals: [fact, { ...fact, text: '' }] })).toBeNull();
     expect(readLearnState({ review: false, proposals: [] })).toEqual({ review: false, proposals: [] });
+  });
+});
+
+describe('P8-B1: suggestions from a bot\'s memory tool', () => {
+  it('shows what a replace changes, what an archive stops, and marks outside content', async () => {
+    const replace: LearnProposalView = { ...fact, id: 'r1', action: 'replace', before: 'Works at Aramco', text: 'Works at SABIC', outside: true };
+    const archive: LearnProposalView = { ...fact, id: 'r2', action: 'archive', before: 'Training for a marathon', text: 'Training for a marathon' };
+    setup({ proposals: [replace, archive] });
+    const cards = await screen.findAllByTestId('learned-card');
+    expect(within(cards[0] as HTMLElement).getByText('Replaces: Works at Aramco')).toBeInTheDocument();
+    expect(within(cards[0] as HTMLElement).getByText(/read outside content/)).toBeInTheDocument();
+    expect(within(cards[1] as HTMLElement).getByText(/Stop reading this in every chat/)).toBeInTheDocument();
+    // An archive keeps the fact as it is: there is nothing to reword.
+    expect(within(cards[1] as HTMLElement).queryByRole('button', { name: 'Edit' })).toBeNull();
+  });
+
+  it('reads the new fields and refuses an unknown action', () => {
+    expect(readLearnProposal({ ...fact, action: 'replace', before: 'Old', outside: true })).not.toBeNull();
+    expect(readLearnProposal({ ...fact, action: 'delete' })).toBeNull();
+    expect(readLearnProposal({ ...fact, outside: 'no' })).toBeNull();
   });
 });

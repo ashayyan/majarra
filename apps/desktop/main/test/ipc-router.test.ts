@@ -7,6 +7,7 @@ import {
   PhoneRuleError,
   ApiProviderRuleError,
   SlackRuleError,
+  LocalMcpRuleError,
   VoiceRuleError,
   ConnectionRuleError,
   JobRuleError,
@@ -55,6 +56,11 @@ function makeHandlers(): IpcHandlers {
     'skills.draft': vi.fn(async () => ({ draft: null })),
     'skills.save': vi.fn(async () => ({ skill: null, problem: 'name' as const })),
     'skills.remove': vi.fn(async () => ({ removed: false })),
+    'skills.curator': vi.fn(async () => ({ suggestions: [] })),
+    'skills.archive': vi.fn(async () => ({ archived: false })),
+    'skills.unarchive': vi.fn(async () => ({ restored: false })),
+    'skills.keepActive': vi.fn(async () => ({ kept: false })),
+    'skills.undo': vi.fn(async () => ({ skill: null })),
     'settings.listAllowRules': vi.fn(async () => ({ rules: [] })),
     'settings.removeAllowRule': vi.fn(async () => ({ removed: false })),
     'settings.addAskRule': vi.fn(async () => ({ rule: null })),
@@ -118,13 +124,14 @@ function makeHandlers(): IpcHandlers {
       previousTokens: 0,
       capUsd: null,
     })),
-    'memory.list': vi.fn(async () => ({ facts: [] })),
+    'memory.list': vi.fn(async () => ({ facts: [], pinned: { used: 0, max: 1500 } })),
     'memory.add': vi.fn(async () => {
       throw new Error('unused');
     }),
     'memory.update': vi.fn(async () => {
       throw new Error('unused');
     }),
+    'memory.pin': vi.fn(async () => ({ fact: null, full: false })),
     'memory.forget': vi.fn(async () => ({ forgotten: false })),
     'memory.importPick': vi.fn(async () => ({ preview: null })),
     'memory.importApply': vi.fn(async () => ({ added: 0 })),
@@ -231,6 +238,15 @@ function makeHandlers(): IpcHandlers {
       throw new SlackRuleError('SLACK_TOKEN_SHAPE');
     }),
     'slack.forget': vi.fn(async () => SLACK),
+    'localMcp.list': vi.fn(async () => ({ servers: [] })),
+    'localMcp.preview': vi.fn(async () => {
+      throw new LocalMcpRuleError('LOCAL_MCP_SECRET_IN_ARGS');
+    }),
+    'localMcp.add': vi.fn(async () => Promise.reject(new Error('not used'))),
+    'localMcp.setEnabled': vi.fn(async () => Promise.reject(new Error('not used'))),
+    'localMcp.remove': vi.fn(async () => ({ removed: false })),
+    'localMcp.pasteEnv': vi.fn(async () => Promise.reject(new Error('not used'))),
+    'localMcp.check': vi.fn(async () => Promise.reject(new Error('not used'))),
     'apiProviders.get': vi.fn(async () => ({ providers: [] })),
     'apiProviders.pasteKey': vi.fn(async () => {
       throw new ApiProviderRuleError('API_PROVIDER_KEY_SHAPE');
@@ -337,6 +353,20 @@ describe('createIpcDispatcher', () => {
     const bad = await dispatch('slack.pasteToken', { kind: 'bot', value: 'xoxb-123' });
     expect(bad.ok).toBe(false);
     expect(handlers['slack.pasteToken']).toHaveBeenCalledTimes(1);
+  });
+
+  it('answers a local server refusal with its code, and add takes only a preview id', async () => {
+    const handlers = makeHandlers();
+    const dispatch = createIpcDispatcher(handlers);
+    const input = { name: 'Files', command: 'npx', args: ['x'], envNames: [], cwd: null };
+    await expect(dispatch('localMcp.preview', input)).resolves.toEqual({
+      ok: false,
+      error: { code: 'LOCAL_MCP_SECRET_IN_ARGS', message: 'A key goes in a variable, not in the command line' },
+    });
+    expect((await dispatch('localMcp.add', input)).ok).toBe(false);
+    expect((await dispatch('localMcp.pasteEnv', { id: 'local-0123456789ab', name: 'KEY', value: 'v' })).ok).toBe(false);
+    expect(handlers['localMcp.add']).not.toHaveBeenCalled();
+    expect(handlers['localMcp.pasteEnv']).not.toHaveBeenCalled();
   });
 
   it('answers voice rule codes, and takes only 16 kHz float samples to transcribe (P12-B3)', async () => {

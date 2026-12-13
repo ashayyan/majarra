@@ -30,6 +30,7 @@ type Answer = unknown | Promise<unknown>;
 const QUIET_CATALOGUE: Partial<Record<BridgeChannel, () => unknown>> = {
   'catalogue.search': () => ({ ok: true, data: { entries: [], total: 0, status: { count: 0, syncedAt: new Date().toISOString(), fullAt: null } } }),
   'phone.get': () => ({ ok: true, data: { enabled: false, server: 'https://ntfy.sh', topic: 'majarra-AbCdEfGhIjKlMnOpQrStUv_-', showGoal: false } }),
+  'localMcp.list': () => ({ ok: true, data: { servers: [] } }),
 };
 
 /** A bridge that answers each channel from `answers`, recording every call. */

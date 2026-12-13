@@ -9,9 +9,12 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, w
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WorktreeManager } from '../../src/coding/worktree-manager.js';
 import { MIGRATIONS, openDatabase, runMigrations } from '../../src/store/index.js';
+
+// Real git runs several commands per test; on Windows runners that can pass 5 seconds.
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 });
 
 let base: string;
 let repo: string;
@@ -65,7 +68,8 @@ beforeEach(() => {
 
 afterEach(() => {
   db.close();
-  rmSync(base, { recursive: true, force: true });
+  // Windows can hold a just-closed git file for a moment, so removal retries before giving up.
+  rmSync(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 });
 
 describe('WorktreeManager.create', () => {

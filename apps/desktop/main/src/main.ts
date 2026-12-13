@@ -19,7 +19,7 @@ import {
   WebContentsView,
   type IpcMainInvokeEvent,
 } from 'electron';
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, statSync } from 'node:fs';
 import { readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import {
@@ -48,6 +48,7 @@ import {
   SlackBridge,
   ConnectionStore,
   ConnectorTools,
+  LocalServerStore,
   trustsHints,
   UsageLedger,
   createAcpBotEngine,
@@ -79,9 +80,14 @@ import {
   withBrowserTools,
   withApiPluginTools,
   ApiPluginTools,
+  routineSkillName,
+  SkillCurator,
   SkillStore,
   SkillTools,
   withSkillTools,
+  MemoryTools,
+  SessionSearch,
+  withMemoryTools,
   DocumentTools,
   DesignAssets,
   DesignTools,
@@ -142,6 +148,7 @@ import { createBotFileService } from './bot-files.js';
 import { createPageRecording } from './page-recording.js';
 import { PHONE_ANSWER_TEXT, createPhone, openPhoneSettings } from './phone.js';
 import { SLACK_APP_TOKEN_LABEL, SLACK_BOT_TOKEN_LABEL, createSlack, type Slack } from './slack.js';
+import { createLocalMcp } from './local-mcp.js';
 import { openFollowUpSeen, startFollowUps } from './follow-ups.js';
 import { calendarConnected, chatConnected, connectedOfferSources, notesConnected, openOfferSeen, startOffers } from './offers.js';
 import { openBriefSettings, startBrief } from './brief.js';
@@ -455,14 +462,43 @@ if (!app.requestSingleInstanceLock()) {
     // P11-B3: the connected apps' tools, offered to the bots through the MCP bridge. The token
     // stays in main; every call is judged by the PolicyEngine by the tool's own name.
     const signIns = connectionStore;
+    // P6-B1 (stdio): local MCP servers, programs on this PC the person added and confirmed in the
+    // connected apps screen; never by a bot, a page, a mail or a tool's output. Each starts with no
+    // shell, in the home folder or the chosen one, with only its own variables from the vault; its
+    // tools go through the same bridge and PolicyEngine as a connected app's. Its output is never logged.
+    let connectorToolsRef: ConnectorTools | null = null;
+    const localMcp = createLocalMcp({
+      store: new LocalServerStore({ db: store.db }),
+      vault: () => secrets,
+      homeDir: app.getPath('home'),
+      isDirectory: (p) => {
+        try {
+          return statSync(p).isDirectory();
+        } catch {
+          return false;
+        }
+      },
+      known: () => [...(secrets?.knownValues() ?? []), ...(connectionStore?.knownValues() ?? [])],
+      readClipboard: () => clipboard.readText(),
+      clearClipboard: () => clipboard.clear(),
+      tools: () => connectorToolsRef,
+      log: (entry) => log({ ...entry }),
+      audit: (kind, summary) => audit.record({ kind, summary }),
+    });
     const connectorTools = new ConnectorTools({
       connections: () => signIns.list(),
       authorization: (id) => signIns.authorization(id),
       markNeedsSignIn: (id) => signIns.markNeedsSignIn(id),
-      // Only a vetted server's own readOnly hints are believed (the tested tier).
+      // Only a vetted server's own readOnly hints are believed (the tested tier); never a local server's.
       trustsHints,
-      onProblem: (problem) => log({ event: `connector-${problem.kind}`, ...(problem.code !== undefined && { code: problem.code }) }),
+      locals: () => (__MAJARRA_E2E__ ? [] : localMcp.sources()),
+      onListed: (id, count) => localMcp.listed(id, count),
+      onProblem: (problem) => {
+        localMcp.problem(problem.connectionId, problem.code);
+        log({ event: `connector-${problem.kind}`, ...(problem.code !== undefined && { code: problem.code }) });
+      },
     });
+    connectorToolsRef = connectorTools;
     const connections = createConnectionService({
       store: connectionStore,
       openExternal: (url) => shell.openExternal(url),
@@ -599,19 +635,30 @@ if (!app.requestSingleInstanceLock()) {
   // P12-J3/J4: meetings the bots record from the person's notes, and the decisions in force per series.
   const meetingStore = new MeetingStore(store.db);
   const meetingTools = new MeetingTools(meetingStore);
+    // P2-B3 / P8-B1: memory. Pinned facts (the profile, each bot's notes) are always read; the rest is searched.
+    const memory = new MemoryStore(store.db);
+    // P8-B2: after each completed run the cheap model may propose memories and a skill. They wait
+    // for the person's keep or discard; a chat that read outside content is never reviewed.
+    const learnSettings = openLearnSettings(app.getPath('userData'));
+    const learnReview = new LearnReview({ db: store.db, memory, skills: skillStore, enabled: () => learnSettings.review() });
+    // P8-B1: the bots' memory tool (suggestions only, kept on the person's press) and session search.
+    const memoryTools = new MemoryTools({ db: store.db, memory, proposals: learnReview, search: new SessionSearch(store.db) });
     // Every tool Majarra's own bridge offers: Claude reaches it over MCP, the API engines call it directly.
-    const bridgeTools = withDesignTools(
-      withMeetingTools(
-        withDocumentTools(
-          withSkillTools(
-            withDelegateTools(withPcTools(withBrowserTools(withApiPluginTools(connectorTools, apiTools), browserTools), pcTools), delegateTools),
-            skillTools,
+    const bridgeTools = withMemoryTools(
+      withDesignTools(
+        withMeetingTools(
+          withDocumentTools(
+            withSkillTools(
+              withDelegateTools(withPcTools(withBrowserTools(withApiPluginTools(connectorTools, apiTools), browserTools), pcTools), delegateTools),
+              skillTools,
+            ),
+            documentTools,
           ),
-          documentTools,
+          meetingTools,
         ),
-        meetingTools,
+        designTools,
       ),
-      designTools,
+      memoryTools,
     );
     let bridge: McpBridge | null = null;
     if (!__MAJARRA_E2E__) {
@@ -671,17 +718,13 @@ if (!app.requestSingleInstanceLock()) {
     const worktrees = new WorktreeManager({ db: store.db, rootDir: path.join(workDir, 'worktrees') });
     // P2-B4: a new engine process's first message is memory facts + running summary + newest
     // turns under DEFAULT_CONTEXT_CAP_TOKENS; summaries are background jobs (ADR 0002).
-    const memory = new MemoryStore(store.db);
     const context = new ContextBudgeter({ db: store.db, memory, redactor });
-    // P8-B2: after each completed run the cheap model may propose memories and a skill. They wait
-    // for the person's keep or discard; a chat that read outside content is never reviewed.
-    const learnSettings = openLearnSettings(app.getPath('userData'));
-    const learnReview = new LearnReview({ db: store.db, memory, skills: skillStore, enabled: () => learnSettings.review() });
     const learn = createLearnService({
       review: learnReview,
       settings: learnSettings,
       botName: (botId) => store.bots.get(botId)?.name ?? null,
       skillExists: (name, botId) => skillStore.read(name, botId) !== null,
+      factText: (id) => memory.get(id)?.text ?? null,
       log: (entry) => log({ ...entry }),
     });
     // Thread titles and running summaries, off the critical path (P1.5-B6). E2E builds run
@@ -834,7 +877,7 @@ if (!app.requestSingleInstanceLock()) {
       redactor,
       audit,
       // P11-B3: a connected app's own read-only or destructive hints, believed only where trusted.
-      connectorHints: (tool) => designTools.hints(tool) ?? meetingTools.hints(tool) ?? documentTools.hints(tool) ?? skillTools.hints(tool) ?? delegateTools.hints(tool) ?? pcTools.hints(tool) ?? browserTools.hints(tool) ?? apiTools.hints(tool) ?? connectorTools.hints(tool),
+      connectorHints: (tool) => memoryTools.hints(tool) ?? designTools.hints(tool) ?? meetingTools.hints(tool) ?? documentTools.hints(tool) ?? skillTools.hints(tool) ?? delegateTools.hints(tool) ?? pcTools.hints(tool) ?? browserTools.hints(tool) ?? apiTools.hints(tool) ?? connectorTools.hints(tool),
       // P12-L1: which actions need a yes, read at every review so a change applies at once.
       yesRules: () => yesRules.get(),
       autoReview: () => (autoReview.get().enabled ? (request) => background.ask(request) : null),
@@ -1327,7 +1370,19 @@ if (!app.requestSingleInstanceLock()) {
             defaultDir: () => app.getPath('documents'),
             log,
           }),
-          skills: { store: skillStore, botExists: (botId) => store.bots.get(botId) !== null },
+          skills: {
+            store: skillStore,
+            botExists: (botId) => store.bots.get(botId) !== null,
+            // P8-B4: suggests archiving skills unused for 30 days; never one a routine names.
+            curator: new SkillCurator({
+              store: skillStore,
+              bots: () => store.bots.list().map((bot) => bot.id),
+              inUse: (skill) =>
+                routines
+                  .list()
+                  .some((r) => routineSkillName(r.prompt) === skill.name && (skill.botId === null || r.botId === skill.botId)),
+            }),
+          },
           // P12-S1, P12-S2: the person does a task once in Majarra's browser, holding control.
           recording: {
             start: () => {
@@ -1412,6 +1467,8 @@ if (!app.requestSingleInstanceLock()) {
           phone,
           // P12-I1: bots in Slack: settings, tokens from the clipboard, forget.
           slack,
+          // P6-B1 (stdio): local MCP servers, added and confirmed only by the person.
+          localMcp,
           // P3-F1: model API keys from the clipboard, the model each runs, a health check.
           apiProviders,
           // P12-J3/J4: the person reads and forgets the meetings the bots recorded.

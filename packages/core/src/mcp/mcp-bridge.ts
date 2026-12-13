@@ -27,7 +27,17 @@ export interface BridgeTools {
     args: Readonly<Record<string, unknown>>,
     signal: AbortSignal,
     context?: BridgeCallContext,
-  ): Promise<{ readonly text: string; readonly isError: boolean }>;
+  ): Promise<BridgeToolResult>;
+}
+
+/**
+ * What a tool gives back: its text, and (P4-B4) at most one picture, which goes to the model
+ * run in the result and nowhere else.
+ */
+export interface BridgeToolResult {
+  readonly text: string;
+  readonly isError: boolean;
+  readonly image?: { readonly data: string; readonly mimeType: 'image/png' };
 }
 
 /** A thread id the bridge puts in a path: Majarra's own ids are UUIDs. */
@@ -171,7 +181,9 @@ export async function startMcpBridge(options: McpBridgeOptions = {}): Promise<Mc
         if (typeof name !== 'string' || !isObject(args) || !options.tools) return rpcError(rpcId, -32602, 'Unknown tool');
         try {
           const out = await options.tools.call(name, args, signal, context);
-          return { jsonrpc: '2.0', id: rpcId, result: { content: [{ type: 'text', text: out.text }], isError: out.isError } };
+          const content: Json[] = [{ type: 'text', text: out.text }];
+          if (out.image) content.push({ type: 'image', data: out.image.data, mimeType: out.image.mimeType });
+          return { jsonrpc: '2.0', id: rpcId, result: { content, isError: out.isError } };
         } catch {
           return { jsonrpc: '2.0', id: rpcId, result: { content: [{ type: 'text', text: 'The tool failed inside Majarra.' }], isError: true } };
         }
