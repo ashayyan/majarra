@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -121,6 +123,11 @@ describe('P12-F3 settings screen', () => {
     fireEvent.change(within(notify).getByLabelText(en.notifyQuietTo), { target: { value: '22:00' } });
     expect(await within(notify).findByRole('alert')).toHaveTextContent(en.notifyQuietInvalid);
     expect(invoke.mock.calls.slice(before).some(([c]) => c === 'settings.setNotifications')).toBe(false);
+  });
+
+  it('hides the groups not chosen, though the panel style lays them out as flex', () => {
+    const css = readFileSync(join(process.cwd(), 'src/styles/connections.css'), 'utf8');
+    expect(css).toMatch(/\.settings-panel\[hidden\]\s*\{\s*display:\s*none;/);
   });
 
   it('goes back on Esc', async () => {

@@ -599,6 +599,10 @@
   gap: var(--s-5);
 }
 
+.settings-panel[hidden] {
+  display: none;
+}
+
 /* Setup steps fold away once a channel is set up. */
 .setup-steps > summary {
   inline-size: max-content;
