@@ -562,6 +562,10 @@ export function MemoryPanel({ bridge, onClose, onRecord, onTry, onRoutine }: Mem
                         focusNext.current = `edit:${id}`;
                         setMode(null);
                       }}
+                      onKeep={() => {
+                        focusNext.current = `forget:${id}`;
+                        setMode({ id, kind: 'edit' });
+                      }}
                       onSave={(text) => void save(entry, text)}
                       onForget={() => void forget(entry)}
                       onPin={() => void pin(entry)}

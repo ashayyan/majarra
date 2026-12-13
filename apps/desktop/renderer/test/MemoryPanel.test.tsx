@@ -206,20 +206,25 @@ describe('P2-F3 memory panel: forget', () => {
     expect(within(must(facts(dialog)[0])).getByRole('button', { name: 'Edit' })).toHaveFocus();
   });
 
-  it('Keep it and Escape both back out, focus back on Edit', async () => {
+  it('Keep it and Escape go back to the edit, its unsaved wording kept, focus on Forget', async () => {
     const { dialog, user, invoke } = await openPanel();
-    const edit = () => within(must(facts(dialog)[0])).getByRole('button', { name: 'Edit' });
-    const askForget = async () => {
-      await user.click(edit());
-      await user.click(within(must(facts(dialog)[0])).getByRole('button', { name: 'Forget' }));
-    };
-    await askForget();
+    const item = () => must(facts(dialog)[0]);
+    const box = () => within(item()).getByRole('textbox', { name: 'Edit this memory' });
+    const forget = () => within(item()).getByRole('button', { name: 'Forget' });
+    await user.click(within(item()).getByRole('button', { name: 'Edit' }));
+    await user.clear(box());
+    await user.type(box(), 'New words');
+    await user.click(forget());
     await user.keyboard('{Escape}');
     expect(screen.getByRole('dialog')).toBeInTheDocument();
-    expect(edit()).toHaveFocus();
-    await askForget();
+    expect(forget()).toHaveFocus();
+    expect(box()).toHaveValue('New words');
+    await user.keyboard('{Enter}');
     await user.keyboard('{Enter}'); // Enter on "Keep it", which has focus.
-    expect(edit()).toHaveFocus();
+    expect(forget()).toHaveFocus();
+    expect(box()).toHaveValue('New words');
+    await user.keyboard('{Escape}');
+    expect(within(item()).getByRole('button', { name: 'Edit' })).toHaveFocus();
     expect(invoke).not.toHaveBeenCalledWith('memory.forget', expect.anything());
   });
 

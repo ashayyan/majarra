@@ -31,8 +31,10 @@ interface FactItemProps {
   busy: boolean;
   onEdit: () => void;
   onAskForget: () => void;
-  /** Leave edit or confirm without a change; focus goes back to the button that opened it. */
+  /** Leave the edit without a change; focus goes back to Edit. */
   onBack: () => void;
+  /** Keep it (or Escape) on the forget question: back to the edit, its wording as it was. */
+  onKeep: () => void;
   onSave: (text: string) => void;
   onForget: () => void;
   /** P8-B1: turn Always read on or off. */
@@ -44,7 +46,7 @@ interface FactItemProps {
  * keeps its own direction (dir=auto) whatever the UI language. Edit opens in place and holds Forget,
  * whose question opens in place too; Escape inside either backs out of that step only.
  */
-export function FactItem({ entry, mode, showEarlier, busy, onEdit, onAskForget, onBack, onSave, onForget, onPin }: FactItemProps) {
+export function FactItem({ entry, mode, showEarlier, busy, onEdit, onAskForget, onBack, onKeep, onSave, onForget, onPin }: FactItemProps) {
   const t = useT();
   const { fact, earlier } = entry;
   const textId = useId();
@@ -54,51 +56,56 @@ export function FactItem({ entry, mode, showEarlier, busy, onEdit, onAskForget, 
     e.stopPropagation();
     onBack();
   };
+  const keepOnEscape = (e: KeyboardEvent<HTMLElement>) => {
+    if (e.key !== 'Escape' || e.nativeEvent.isComposing) return;
+    e.preventDefault();
+    e.stopPropagation();
+    onKeep();
+  };
 
   return (
     <li className="fact" data-mode={mode} data-source={fact.source} data-pinned={fact.pinned || undefined}>
       <PixelIcon name="starter" scale={2} className="fact-star" />
-      {mode === 'edit' ? (
-        <FactEditor fact={fact} busy={busy} onSave={onSave} onCancel={onBack} onForget={onAskForget} onKeyDown={backOnEscape} />
+      {mode === 'edit' || mode === 'confirm' ? (
+        <>
+          {/* The editor stays mounted under the question, so Keep it returns to the unsaved wording. */}
+          <FactEditor fact={fact} busy={busy} onSave={onSave} onCancel={onBack} onForget={onAskForget} onKeyDown={backOnEscape} />
+          {mode === 'confirm' && (
+            <ForgetQuestion factId={fact.id} busy={busy} onKeep={onKeep} onForget={onForget} onKeyDown={keepOnEscape} />
+          )}
+        </>
       ) : (
         <>
           <p id={textId} className="fact-text" dir="auto">
             {fact.text}
           </p>
-          {mode === 'confirm' ? (
-            <>
-              <FactMeta fact={fact} />
-              <ForgetQuestion factId={fact.id} busy={busy} onKeep={onBack} onForget={onForget} onKeyDown={backOnEscape} />
-            </>
-          ) : (
-            <div className="fact-foot">
-              <FactMeta fact={fact} />
-              <div className="fact-actions">
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-small btn-pin"
-                  data-focus={`pin:${fact.id}`}
-                  aria-pressed={fact.pinned}
-                  aria-describedby={textId}
-                  aria-disabled={busy || undefined}
-                  onClick={() => {
-                    if (!busy) onPin();
-                  }}
-                >
-                  {t('memoryPin')}
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-small"
-                  data-focus={`edit:${fact.id}`}
-                  aria-describedby={textId}
-                  onClick={onEdit}
-                >
-                  {t('memoryEdit')}
-                </button>
-              </div>
+          <div className="fact-foot">
+            <FactMeta fact={fact} />
+            <div className="fact-actions">
+              <button
+                type="button"
+                className="btn btn-ghost btn-small btn-pin"
+                data-focus={`pin:${fact.id}`}
+                aria-pressed={fact.pinned}
+                aria-describedby={textId}
+                aria-disabled={busy || undefined}
+                onClick={() => {
+                  if (!busy) onPin();
+                }}
+              >
+                {t('memoryPin')}
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost btn-small"
+                data-focus={`edit:${fact.id}`}
+                aria-describedby={textId}
+                onClick={onEdit}
+              >
+                {t('memoryEdit')}
+              </button>
             </div>
-          )}
+          </div>
         </>
       )}
       {showEarlier && earlier.length > 0 && <EarlierVersions versions={earlier} />}
@@ -179,7 +186,12 @@ function FactEditor({
         <button type="button" className="btn btn-ghost btn-small" onClick={onCancel}>
           {t('memoryCancel')}
         </button>
-        <button type="button" className="btn btn-ghost btn-small btn-forget" onClick={onForget}>
+        <button
+          type="button"
+          className="btn btn-ghost btn-small btn-forget"
+          data-focus={`forget:${fact.id}`}
+          onClick={onForget}
+        >
           {t('memoryForget')}
         </button>
       </div>
