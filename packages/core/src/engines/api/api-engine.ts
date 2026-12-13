@@ -161,6 +161,9 @@ export type ApiHealth = 'ready' | 'no_key' | 'key_refused' | 'not_running' | 'un
 const DENIED =
   'The person declined this step, so it did not run. Do not try to reach the same result another way; say what you would need and stop.';
 
+/** Words the model reads when a tool gave a picture this engine cannot pass on (P4-B4). */
+const PICTURE_NOT_SENT = 'The picture could not be shown to this model, so it was not sent. Use look instead, or tell the person what you cannot see.';
+
 export class ProviderError extends Error {
   constructor(
     readonly code: EngineErrorCode,
@@ -491,7 +494,8 @@ export class ApiEngine implements EngineAdapter {
           let isError: boolean;
           try {
             const out = await this.#tools?.call(tool.bridge, args, controller.signal, { threadId: request.threadId });
-            text = out?.text ?? '';
+            // P4-B4: these engines carry text only, so a picture stays here and the model is told so.
+            text = `${out?.text ?? ''}${out?.image ? `\n${PICTURE_NOT_SENT}` : ''}`;
             isError = out?.isError ?? true;
           } catch {
             text = 'Error: the tool failed.';

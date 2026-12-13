@@ -111,6 +111,7 @@ export {
   startMcpBridge,
   type BridgeCallContext,
   type BridgeTools,
+  type BridgeToolResult,
   type McpBridge,
   type McpBridgeOptions,
 } from './mcp/mcp-bridge.js';
@@ -668,6 +669,16 @@ export {
   type PcLogEntry,
   type PcRefusal,
 } from './pc/pc-control.js';
+export {
+  LOOK_PART_MAX,
+  PC_PICTURE_MAX,
+  sensitiveScreen,
+  splitLook,
+  treeIsThin,
+  type PcPicture,
+  type PcShot,
+  type SensitiveScreen,
+} from './pc/screen-picture.js';
 export {
   POINT_APP_MAX,
   POINT_KIND_MAX,

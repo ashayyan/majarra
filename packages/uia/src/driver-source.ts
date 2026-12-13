@@ -11,6 +11,12 @@
  * - the password check reads UI Automation's IsPassword and the Win32 password style, and says
  *   it cannot tell when UI Automation fails, so the gate types nothing;
  * - `look` never reads a password field's value.
+ * - `shot` (P4-B4) takes a picture of the checked window in memory, checks again that it is still
+ *   in front, and sends it back over the pipe; it is never written to disk. Windows' own text
+ *   recognition (Windows.Media.Ocr, set up by the script) reads its words for the gate's check;
+ *   when it cannot, the words come back as `-` and the gate keeps no picture.
+ * - `pwshown` (P4-B4) looks for a password field anywhere in the window, and says it cannot tell
+ *   when UI Automation fails.
  *
  * Protocol, one line each way, every field base64 of UTF-8, so the pipes carry only ASCII:
  *   request:  `<id> <op> [args...]`
@@ -21,6 +27,9 @@
 export const CSHARP_SOURCE = String.raw`
 using System;
 using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -110,6 +119,10 @@ public static class Driver {
     HasKeyboardFocus = 30008, IsEnabled = 30010, IsPassword = 30019, IsOffscreen = 30022, ValueValue = 30045;
   const int MaxNodes = 300, MaxDepth = 12, MaxValue = 500, MaxLook = 12000, Batch = 40;
   const int TextPatternId = 10014, MaxPointText = 2000, MaxPointName = 300;
+  const int MaxScan = 2000, MaxWindowSide = 20000;
+
+  /** P4-B4: Windows' text recognition, set by the script when this PC has it; null otherwise. */
+  public static Func<byte[], string> Ocr;
 
   static IUIAutomation uia;
 
@@ -139,6 +152,10 @@ public static class Driver {
   [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW")] static extern IntPtr SendMessageTimeoutSel(IntPtr hWnd, uint msg, out int start, out int end, uint flags, uint timeout, out IntPtr result);
   [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "SendMessageTimeoutW")] static extern IntPtr SendMessageTimeoutText(IntPtr hWnd, uint msg, IntPtr w, StringBuilder l, uint flags, uint timeout, out IntPtr result);
   [DllImport("user32.dll")] static extern IntPtr SetProcessDpiAwarenessContext(IntPtr value);
+  [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr hWnd, IntPtr hdc, uint flags);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hWnd);
+  delegate bool EnumChildProc(IntPtr hWnd, IntPtr lParam);
+  [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent, EnumChildProc callback, IntPtr lParam);
   [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
   [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
   [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool QueryFullProcessImageName(IntPtr h, int flags, StringBuilder name, ref int size);
@@ -162,6 +179,8 @@ public static class Driver {
         case "fg": result = Foreground(); break;
         case "pw": Need(f, 3); result = PasswordFocused(D(f[2])) ? "1" : "0"; break;
         case "look": Need(f, 3); result = Look(D(f[2])); break;
+        case "pwshown": Need(f, 3); result = PasswordShown(D(f[2])) ? "1" : "0"; break;
+        case "shot": Need(f, 4); result = Shot(D(f[2]), int.Parse(D(f[3]))); break;
         case "point": Need(f, 3); result = Point(D(f[2])); break;
         case "click": Need(f, 5); Click(D(f[2]), int.Parse(D(f[3])), int.Parse(D(f[4]))); result = ""; break;
         case "type": Need(f, 4); TypeText(D(f[2]), D(f[3])); result = ""; break;
@@ -242,6 +261,109 @@ public static class Driver {
     if (el == null) return false;
     object pw = el.GetCurrentPropertyValue(IsPassword);
     return pw is bool && (bool)pw;
+  }
+
+  /**
+   * P4-B4: a password field anywhere in the window: a classic edit box with the password style,
+   * or any element UI Automation marks as a password. A failure while looking means it cannot
+   * tell, and so does a window too big to look through.
+   */
+  static bool PasswordShown(string target) {
+    uint pid;
+    IntPtr h = Ensure(target, out pid);
+    if (Win32PasswordShown(h)) return true;
+    IUIAutomationElement root = uia.ElementFromHandle(h);
+    if (root == null) throw new PcFail("The window could not be checked.");
+    IUIAutomationTreeWalker walker = uia.get_ControlViewWalker();
+    int count = 0;
+    bool found = AnyPassword(walker, root, 0, ref count);
+    if (!found && count >= MaxScan) throw new PcFail("The window could not be checked.");
+    return found;
+  }
+
+  static bool AnyPassword(IUIAutomationTreeWalker walker, IUIAutomationElement el, int depth, ref int count) {
+    if (el == null || depth > MaxDepth || count >= MaxScan) return false;
+    count++;
+    if (depth > 0) {
+      if (Flag(el, IsOffscreen)) return false;
+      // Not Flag: a failure here must not read as "no password field".
+      object pw = el.GetCurrentPropertyValue(IsPassword);
+      if (pw is bool && (bool)pw) return true;
+    }
+    IUIAutomationElement child = walker.GetFirstChildElement(el);
+    while (child != null && count < MaxScan) {
+      if (AnyPassword(walker, child, depth + 1, ref count)) return true;
+      child = walker.GetNextSiblingElement(child);
+    }
+    return false;
+  }
+
+  static bool Win32PasswordShown(IntPtr h) {
+    bool found = false;
+    EnumChildProc each = delegate(IntPtr c, IntPtr l) {
+      if (!IsWindowVisible(c)) return true;
+      StringBuilder cls = new StringBuilder(256);
+      GetClassName(c, cls, cls.Capacity);
+      if (cls.ToString().IndexOf("edit", StringComparison.OrdinalIgnoreCase) < 0) return true;
+      IntPtr ch;
+      if ((GetWindowLong(c, -16) & 0x20) != 0 || (SendMessageTimeout(c, 0x00D2, IntPtr.Zero, IntPtr.Zero, 0x2, 500, out ch) != IntPtr.Zero && ch != IntPtr.Zero)) {
+        found = true;
+        return false;
+      }
+      return true;
+    };
+    EnumChildWindows(h, each, IntPtr.Zero);
+    GC.KeepAlive(each);
+    return found;
+  }
+
+  static byte[] Png(Bitmap bitmap) {
+    using (MemoryStream ms = new MemoryStream()) {
+      bitmap.Save(ms, ImageFormat.Png);
+      return ms.ToArray();
+    }
+  }
+
+  /**
+   * P4-B4: a picture of the checked window, in memory only: the picture's size, the window's size,
+   * the PNG (at most maxSide pixels a side) and the words read from it at full size, or "-" when
+   * they could not be read. The window must still be in front once the picture is taken. Every
+   * buffer is cleared before this returns.
+   */
+  static string Shot(string target, int maxSide) {
+    uint pid;
+    IntPtr h = Ensure(target, out pid);
+    RECT wr;
+    if (!GetWindowRect(h, out wr)) throw new PcFail("The app's window could not be read.");
+    int w = wr.Right - wr.Left, ht = wr.Bottom - wr.Top;
+    if (w < 1 || ht < 1 || w > MaxWindowSide || ht > MaxWindowSide || maxSide < 1) throw new PcFail("The app's window could not be read.");
+    byte[] full = null, small = null;
+    try {
+      int sw, sh;
+      using (Bitmap bmp = new Bitmap(w, ht, PixelFormat.Format32bppArgb)) {
+        using (Graphics g = Graphics.FromImage(bmp)) {
+          IntPtr hdc = g.GetHdc();
+          bool drawn;
+          try { drawn = PrintWindow(h, hdc, 2); } finally { g.ReleaseHdc(hdc); }
+          if (!drawn) g.CopyFromScreen(wr.Left, wr.Top, 0, 0, new Size(w, ht));
+        }
+        Ensure(target, out pid);
+        double scale = Math.Min(1.0, Math.Min((double)maxSide / w, (double)maxSide / ht));
+        sw = Math.Max(1, (int)Math.Floor(w * scale));
+        sh = Math.Max(1, (int)Math.Floor(ht * scale));
+        full = Png(bmp);
+        if (sw == w && sh == ht) small = full;
+        else using (Bitmap s = new Bitmap(bmp, new Size(sw, sh))) small = Png(s);
+      }
+      string words = null;
+      if (Ocr != null) {
+        try { words = Ocr(full); } catch (Exception) { words = null; }
+      }
+      return sw + " " + sh + " " + w + " " + ht + " " + Convert.ToBase64String(small) + " " + (words == null ? "-" : E(words));
+    } finally {
+      if (full != null) Array.Clear(full, 0, full.Length);
+      if (small != null && small != full) Array.Clear(small, 0, small.Length);
+    }
   }
 
   static string Str(IUIAutomationElement el, int prop) {
@@ -527,6 +649,46 @@ public static class Driver {
 `;
 
 /**
+ * P4-B4: Windows' own text recognition (Windows.Media.Ocr, on every Windows 10 and 11, nothing to
+ * install) for the words in a picture, in up to three of the languages this PC has. It works on
+ * the picture in memory. When any of it is missing, the helper has no Ocr and the gate keeps no
+ * picture; a failure while reading gives no words, with the same result.
+ */
+const OCR_SETUP = [
+  'try {',
+  '  Add-Type -AssemblyName System.Runtime.WindowsRuntime',
+  '  $null = [Windows.Media.Ocr.OcrEngine, Windows.Foundation, ContentType = WindowsRuntime]',
+  '  $null = [Windows.Graphics.Imaging.BitmapDecoder, Windows.Graphics, ContentType = WindowsRuntime]',
+  "  $asTask = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' } | Select-Object -First 1",
+  '  $engines = @([Windows.Media.Ocr.OcrEngine]::AvailableRecognizerLanguages | Select-Object -First 3 | ForEach-Object { [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage($_) } | Where-Object { $null -ne $_ })',
+  '  if ($null -ne $asTask -and $engines.Count -gt 0) {',
+  '    [Majarra.Pc.Driver]::Ocr = [Func[byte[], string]]({',
+  '      param([byte[]] $png)',
+  '      $ms = [System.IO.MemoryStream]::new($png)',
+  '      try {',
+  '        $stream = [System.IO.WindowsRuntimeStreamExtensions]::AsRandomAccessStream($ms)',
+  '        $t = $asTask.MakeGenericMethod([Windows.Graphics.Imaging.BitmapDecoder]).Invoke($null, @([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($stream)))',
+  "        if (-not $t.Wait(10000)) { throw 'ocr' }",
+  '        $decoder = $t.Result',
+  '        $t = $asTask.MakeGenericMethod([Windows.Graphics.Imaging.SoftwareBitmap]).Invoke($null, @($decoder.GetSoftwareBitmapAsync()))',
+  "        if (-not $t.Wait(10000)) { throw 'ocr' }",
+  '        $bitmap = $t.Result',
+  '        $texts = [System.Collections.Generic.List[string]]::new()',
+  '        try {',
+  '          foreach ($engine in $engines) {',
+  '            $t = $asTask.MakeGenericMethod([Windows.Media.Ocr.OcrResult]).Invoke($null, @($engine.RecognizeAsync($bitmap)))',
+  "            if (-not $t.Wait(10000)) { throw 'ocr' }",
+  '            $texts.Add($t.Result.Text)',
+  '          }',
+  '        } finally { $bitmap.Dispose() }',
+  '        [string]::Join([string][char]10, $texts.ToArray())',
+  '      } finally { $ms.Dispose() }',
+  '    }.GetNewClosure())',
+  '  }',
+  '} catch { }',
+];
+
+/**
  * The script Windows PowerShell runs: compile the helper, say `ready`, then answer one line at a
  * time until Node closes the pipe.
  */
@@ -534,8 +696,9 @@ export function helperScript(): string {
   return [
     "$ErrorActionPreference = 'Stop'",
     `$source = @'\n${CSHARP_SOURCE}\n'@`,
-    'Add-Type -TypeDefinition $source -Language CSharp',
+    'Add-Type -TypeDefinition $source -Language CSharp -ReferencedAssemblies System.Drawing',
     '[Majarra.Pc.Driver]::Init()',
+    ...OCR_SETUP,
     "[Console]::Out.WriteLine('ready')",
     '[Console]::Out.Flush()',
     'while ($true) {',

@@ -1,7 +1,8 @@
 /**
  * P4-B1 on a real Windows desktop (the windows-latest CI runner): the helper compiles, reads the
  * app in front, types Arabic into Notepad and reads it back, sees a password box as one, and
- * refuses a window that is no longer in front. Skipped on other systems.
+ * refuses a window that is no longer in front; P4-B4: takes a picture in memory and finds a
+ * password box anywhere in a window. Skipped on other systems.
  */
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { mkdtemp, writeFile } from 'node:fs/promises';
@@ -123,12 +124,27 @@ describe.runIf(WINDOWS)('the Windows helper, live', () => {
     expect(read?.selection).toContain(ARABIC);
   }, 120_000);
 
+  it('takes a picture of Notepad in memory and sees no password field in it (P4-B4)', async () => {
+    const app = await driver.foreground();
+    expect(app?.exe.toLowerCase()).toBe('notepad.exe');
+    if (!app) return;
+    expect(await driver.passwordShown(app, signal)).toBe(false);
+    const shot = await driver.capture(app, signal);
+    expect([...shot.png.slice(0, 4)]).toEqual([137, 80, 78, 71]);
+    expect(shot.width).toBeGreaterThan(0);
+    expect(Math.max(shot.width, shot.height)).toBeLessThanOrEqual(1280);
+    expect(shot.windowWidth).toBeGreaterThanOrEqual(shot.width);
+    // Text recognition may be missing on a server image; when it is there, it reads something.
+    if (shot.words !== null) expect(typeof shot.words).toBe('string');
+  }, 120_000);
+
   it('sees a password box as one, never reads its value, and refuses a window no longer in front', async () => {
     const notepad = await driver.foreground();
     const form = spawn(POWERSHELL, ps1(join(dir, 'form.ps1')), { stdio: 'ignore' });
     children.push(form);
     const app = await inFront(driver, dir, form.pid ?? 0, 'powershell.exe', 'Majarra password check');
     expect(await driver.passwordFocused(app, signal)).toBe(true);
+    expect(await driver.passwordShown(app, signal)).toBe(true);
     const look = await driver.look(app, signal);
     expect(look).toContain('password field');
     expect(look).not.toContain('hunter2');

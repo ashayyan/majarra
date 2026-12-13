@@ -10,7 +10,7 @@ import { PassThrough, Writable } from 'node:stream';
 import { PcDriverError, type PcApp } from '@majarra/core';
 import { describe, expect, it, vi } from 'vitest';
 import { CSHARP_SOURCE, helperScript } from '../src/driver-source.js';
-import { decodeResponse, encodeRequest, parseForeground, parsePoint, UiaDriver, type HelperProcess } from '../src/uia-driver.js';
+import { decodeResponse, encodeRequest, parseForeground, parsePoint, parseShot, UiaDriver, type HelperProcess } from '../src/uia-driver.js';
 import * as uia from '../src/index.js';
 
 const b64 = (t: string): string => Buffer.from(t, 'utf8').toString('base64');
@@ -273,5 +273,62 @@ describe('pointing (P12-B2)', () => {
     expect(point.indexOf('if (password)')).toBeLessThan(point.indexOf('Str(el, ValueValue)'));
     expect(point).not.toMatch(/SendInput|SetCursorPos|Click\(/);
     driver.close();
+  });
+});
+
+describe('pictures (P4-B4)', () => {
+  const PNG = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3]);
+  const shotLine = (words: string | null, png: Buffer = PNG): string =>
+    ['640', '480', '800', '600', png.toString('base64'), words === null ? '-' : b64(words)].join(' ');
+
+  it('reads a picture, its sizes and the words read from it', () => {
+    expect(parseShot(shotLine('Score 1200'))).toEqual({ png: new Uint8Array(PNG), width: 640, height: 480, windowWidth: 800, windowHeight: 600, words: 'Score 1200' });
+    expect(parseShot(shotLine(null))?.words).toBeNull();
+  });
+
+  it('reads nothing from a malformed answer, or one that is not a PNG', () => {
+    for (const bad of [
+      '',
+      '640 480 800 600',
+      `0 480 800 600 ${PNG.toString('base64')} -`,
+      `2000 480 800 600 ${PNG.toString('base64')} -`,
+      `640 480 800 600 not*base64 -`,
+      shotLine(null, Buffer.from('GIF89a')),
+    ]) {
+      expect(parseShot(bad), bad).toBeNull();
+    }
+  });
+
+  it('asks the helper for a picture of the checked window, at most 1280 pixels a side', async () => {
+    const { driver, spawned } = await setup((op) => ({ ok: true, text: op === 'shot' ? shotLine('Play') : op === 'pwshown' ? '1' : '' }));
+    const shot = await driver.capture(NOTEPAD, signal());
+    expect(shot.width).toBe(640);
+    expect(shot.words).toBe('Play');
+    expect(await driver.passwordShown(NOTEPAD, signal())).toBe(true);
+    expect(spawned[0]?.helper.requests).toEqual([
+      { op: 'shot', args: ['123:45', '1280'] },
+      { op: 'pwshown', args: ['123:45'] },
+    ]);
+  });
+
+  it('fails rather than guess: a bad picture or a password answer that is not a yes or a no', async () => {
+    const { driver } = await setup((op) => ({ ok: true, text: op === 'shot' ? 'nonsense' : 'maybe' }));
+    await expect(driver.capture(NOTEPAD, signal())).rejects.toBeInstanceOf(PcDriverError);
+    await expect(driver.passwordShown(NOTEPAD, signal())).rejects.toBeInstanceOf(PcDriverError);
+  });
+
+  it('takes the picture in memory: the helper never writes it to disk', () => {
+    expect(CSHARP_SOURCE).toContain('PrintWindow');
+    expect(CSHARP_SOURCE).toContain('MemoryStream');
+    expect(CSHARP_SOURCE).not.toMatch(/\bFile\.|FileStream|\.Save\("|\.Save\(path/);
+    expect(helperScript()).not.toMatch(/Out-File|Set-Content|WriteAllBytes|Export-|\.SaveAs/);
+    expect(helperScript()).toContain('System.Drawing');
+    expect(helperScript()).toContain('Windows.Media.Ocr');
+  });
+
+  it('checks the window still in front after the picture, and looks for any password field, not only the focused one', () => {
+    expect(CSHARP_SOURCE).toMatch(/case "shot"/);
+    expect(CSHARP_SOURCE).toMatch(/case "pwshown"/);
+    expect(CSHARP_SOURCE).toMatch(/EnumChildWindows/);
   });
 });

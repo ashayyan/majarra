@@ -195,6 +195,24 @@ describe('bridge tools from the connected apps (P11-B3)', () => {
     expect(calls).toEqual([{ name: 'notion__search', args: { query: 'x' } }]);
   });
 
+  it('sends a picture a tool returns as an image block after its text (P4-B4)', async () => {
+    await withTools(
+      source({ call: () => Promise.resolve({ text: 'A picture of the window.', isError: false, image: { data: 'iVBORw0KGgo=', mimeType: 'image/png' } }) }),
+    );
+    const r = JSON.parse((await authed(rpc('tools/call', { name: 'pc_control__see', arguments: {} }))).body) as unknown;
+    expect(r).toEqual({
+      jsonrpc: '2.0',
+      id: 1,
+      result: {
+        content: [
+          { type: 'text', text: 'A picture of the window.' },
+          { type: 'image', data: 'iVBORw0KGgo=', mimeType: 'image/png' },
+        ],
+        isError: false,
+      },
+    });
+  });
+
   it('a call with no arguments sends an empty object; a bad name or arguments is refused', async () => {
     await withTools(source());
     await authed(rpc('tools/call', { name: 'notion__search' }));

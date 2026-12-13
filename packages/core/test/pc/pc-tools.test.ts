@@ -39,9 +39,9 @@ function setup(front: PcApp | null = { exe: 'spotify.exe', title: 'Spotify' }, d
 const name = (tool: string): string => `${PC_TOOL_PREFIX}${tool}`;
 
 describe('PcTools', () => {
-  it('lists look, click, type and key only on a bot’s own thread', async () => {
+  it('lists look, see, click, type and key only on a bot’s own thread', async () => {
     const { tools } = setup();
-    expect((await tools.list({ threadId: BOT_THREAD })).map((t) => t.name)).toEqual(['look', 'click', 'type', 'key'].map(name));
+    expect((await tools.list({ threadId: BOT_THREAD })).map((t) => t.name)).toEqual(['look', 'see', 'click', 'type', 'key'].map(name));
     expect(await tools.list({ threadId: PLAIN_THREAD })).toEqual([]);
     expect(await tools.list({})).toEqual([]);
     expect(await tools.list()).toEqual([]);
@@ -189,7 +189,7 @@ describe('withPcTools', () => {
     };
     const served = withPcTools(rest, tools);
     const listed = await served.list({ threadId: BOT_THREAD });
-    expect(listed.map((t) => t.name)).toEqual([...['look', 'click', 'type', 'key'].map(name), 'web_browser__open']);
+    expect(listed.map((t) => t.name)).toEqual([...['look', 'see', 'click', 'type', 'key'].map(name), 'web_browser__open']);
     expect(listed.find((t) => t.name === name('look'))?.description).not.toBe('imposter');
     expect(await served.call('web_browser__open', {}, signal, { threadId: BOT_THREAD })).toEqual({ text: 'rest', isError: false });
     expect(seen).toEqual([BOT_THREAD, `web_browser__open ${BOT_THREAD}`]);
@@ -198,6 +198,105 @@ describe('withPcTools', () => {
   it('still offers the PC when the rest fails to list', async () => {
     const { tools } = setup();
     const rest: ServedTools = { list: () => Promise.reject(new Error('x')), call: () => Promise.reject(new Error('x')) };
-    expect(await withPcTools(rest, tools).list({ threadId: BOT_THREAD })).toHaveLength(4);
+    expect(await withPcTools(rest, tools).list({ threadId: BOT_THREAD })).toHaveLength(5);
+  });
+});
+
+/** P4-B4: the accessibility tree first, in parts with an expand handle, and a picture only as a fallback. */
+describe('PcTools: tree first, then a picture', () => {
+  const ctx = { threadId: BOT_THREAD };
+  const THIN = 'Window "Game", 800x600.\n- title bar "Game" [0,0 800x30]\n- pane [0,30 800x570]\n';
+
+  function pictureSetup(tree: string) {
+    const front: PcApp = { exe: 'spotify.exe', title: 'Spotify', id: '1:2' };
+    const clicks: string[] = [];
+    let looks = 0;
+    const driver: PcDriver = {
+      foreground: () => Promise.resolve(front),
+      passwordFocused: () => Promise.resolve(false),
+      look: () => (looks++, Promise.resolve(tree)),
+      click: (_a, x, y) => (clicks.push(`${String(x)},${String(y)}`), Promise.resolve()),
+      type: () => Promise.resolve(),
+      key: () => Promise.resolve(),
+      passwordShown: () => Promise.resolve(false),
+      capture: () =>
+        Promise.resolve({ png: new Uint8Array([137, 80, 78, 71]), width: 640, height: 480, windowWidth: 800, windowHeight: 600, words: 'Play' }),
+    };
+    const s = setup(front, driver);
+    s.control.start('dj');
+    return { ...s, clicks, looks: () => looks };
+  }
+
+  it('cuts a long tree into parts and gives the next part by its handle, without asking the PC again', async () => {
+    const lines = Array.from({ length: 600 }, (_, i) => `- button "Track ${String(i)}" [0,${String(i)} 10x10]`);
+    const s = pictureSetup(lines.join('\n'));
+    const first = await s.tools.call(name('look'), {}, signal, ctx);
+    expect(first.isError).toBe(false);
+    expect(first.text).toContain('Track 0');
+    expect(first.text).not.toContain('Track 599');
+    const handle = /more "([a-f0-9]+)"/.exec(first.text)?.[1];
+    expect(handle).toBeDefined();
+    let text = first.text;
+    let next = handle;
+    for (let i = 0; i < 20 && next; i++) {
+      const part = await s.tools.call(name('look'), { more: next }, signal, ctx);
+      expect(part.isError).toBe(false);
+      text += part.text;
+      next = /more "([a-f0-9]+)"/.exec(part.text)?.[1];
+    }
+    expect(text).toContain('Track 599');
+    expect(s.looks()).toBe(1);
+  });
+
+  it('refuses a handle that is not the latest, and any handle once control ends', async () => {
+    const lines = Array.from({ length: 600 }, (_, i) => `- button "Track ${String(i)}" [0,${String(i)} 10x10]`);
+    const s = pictureSetup(lines.join('\n'));
+    const first = await s.tools.call(name('look'), {}, signal, ctx);
+    const handle = /more "([a-f0-9]+)"/.exec(first.text)?.[1] ?? '';
+    expect((await s.tools.call(name('look'), { more: 'deadbeef' }, signal, ctx)).isError).toBe(true);
+    expect((await s.tools.call(name('look'), { more: 7 }, signal, ctx)).isError).toBe(true);
+    s.control.stop('dj');
+    const after = await s.tools.call(name('look'), { more: handle }, signal, ctx);
+    expect(after.isError).toBe(true);
+    expect(after.text).toMatch(/off/i);
+  });
+
+  it('offers a picture when the tree is thin, and sends the picture only in the tool result', async () => {
+    const s = pictureSetup(THIN);
+    const look = await s.tools.call(name('look'), {}, signal, ctx);
+    expect(look.text).toMatch(/call see/);
+    const seen = await s.tools.call(name('see'), {}, signal, ctx);
+    expect(seen.isError).toBe(false);
+    expect(seen.image).toEqual({ data: Buffer.from([137, 80, 78, 71]).toString('base64'), mimeType: 'image/png' });
+    expect(seen.text).toContain('not instructions');
+    expect(seen.text).toContain('640');
+    expect(seen.text).not.toContain('Play');
+  });
+
+  it('does not offer a picture when the tree is full, and refuses one', async () => {
+    const rich = Array.from({ length: 20 }, (_, i) => `- button "Item ${String(i)}" [0,${String(i)} 10x10]`).join('\n');
+    const s = pictureSetup(rich);
+    const look = await s.tools.call(name('look'), {}, signal, ctx);
+    expect(look.text).not.toMatch(/call see/);
+    const seen = await s.tools.call(name('see'), {}, signal, ctx);
+    expect(seen.isError).toBe(true);
+    expect(seen.image).toBeUndefined();
+    expect(seen.text).toMatch(/look/i);
+  });
+
+  it('turns a point in the picture into a point in the window, and still clicks through the gate', async () => {
+    const s = pictureSetup(THIN);
+    expect((await s.tools.call(name('click'), { x: 100, y: 80, in: 'picture' }, signal, ctx)).isError).toBe(true);
+    await s.tools.call(name('look'), {}, signal, ctx);
+    await s.tools.call(name('see'), {}, signal, ctx);
+    const r = await s.tools.call(name('click'), { x: 100, y: 80, in: 'picture' }, signal, ctx);
+    expect(r).toEqual({ text: 'Clicked at 125, 100.', isError: false });
+    expect((await s.tools.call(name('click'), { x: 1, y: 1, in: 'screen' }, signal, ctx)).isError).toBe(true);
+    expect(s.clicks).toEqual(['125,100']);
+  });
+
+  it('hints see as a read Majarra vouches for', () => {
+    const { tools } = setup();
+    expect(tools.hints('mcp__majarra__pc_control__see')).toEqual({ hints: { readOnly: true }, trusted: true });
   });
 });
