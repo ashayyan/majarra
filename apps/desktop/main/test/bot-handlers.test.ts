@@ -210,6 +210,18 @@ describe('bot.draft (P12-B10)', () => {
     });
   });
 
+  it('drafts Copilot or OpenCode only once main finds it installed', async () => {
+    const asks: { prompt: string }[] = [];
+    const ask = async (request: { prompt: string }) => {
+      asks.push(request);
+      return answer({ name: 'Pilot', role: 'You code.', engine: 'copilot' });
+    };
+    const missing = createDefaultHandlers({ appVersion: '0.0.0', threads, bots, askSmallModel: ask, installedEngines: () => [] });
+    await expect(missing['bot.draft']({ description: 'Code with Copilot' })).resolves.toMatchObject({ engine: 'claude' });
+    const found = createDefaultHandlers({ appVersion: '0.0.0', threads, bots, askSmallModel: ask, installedEngines: () => ['copilot'] });
+    await expect(found['bot.draft']({ description: 'Code with Copilot' })).resolves.toMatchObject({ engine: 'copilot' });
+  });
+
   it('falls back to the words without a model, and picks a free name', async () => {
     await bots.create({ name: 'Book my', avatar: 'sky' });
     const dispatch = createIpcDispatcher(createDefaultHandlers({ appVersion: '0.0.0', threads, bots }));
