@@ -813,7 +813,7 @@
   "routineEnabledOff": "متوقّفة: لن تعمل حتى تفعّلها.",
   "routineNotifyLabel": "أخبرني حين تعمل",
   "routineNotifyOn": "تظهر ملاحظة في كل مرة تعمل فيها.",
-  "routineNotifyOff": "لا تظهر ملاحظة إلا إذا تعذّر التشغيل أو أوقفه حدّ.",
+  "routineNotifyOff": "لا تظهر ملاحظة إلا إذا تعذّر التشغيل أو مُنع أو أُوقف.",
   "routineAdvanced": "متقدم",
   "routineModeLabel": "اكتب الموعد بصيغة",
   "routineModeSentence": "جملة",

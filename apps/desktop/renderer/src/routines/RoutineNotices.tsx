@@ -8,8 +8,8 @@ import { fillTemplate } from '../galaxy/model';
 /** At most this many notices at once; the oldest goes first. */
 export const MAX_NOTICES = 3;
 
-/** What a routine with its notices off still says: a run that failed or was refused. */
-const SAID_WHEN_QUIET: ReadonlySet<RoutineFired['status']> = new Set(['error', 'refused']);
+/** What a routine with its notices off still says: a run that failed, was refused, or was stopped (a cap mid-run is reported as cancelled). */
+const SAID_WHEN_QUIET: ReadonlySet<RoutineFired['status']> = new Set(['error', 'refused', 'cancelled']);
 
 /** Why a firing was refused or skipped, in words (main's codes). */
 const REASON: Readonly<Record<string, MessageKey>> = {
@@ -50,7 +50,7 @@ interface RoutineNoticesProps {
   onOpen: (fired: RoutineFired) => void;
   /** Every push, so the rail re-reads the routine's last run and next time. */
   onFired?: (fired: RoutineFired) => void;
-  /** True for a routine whose person turned its notices off: only a failure or refusal shows. */
+  /** True for a routine whose person turned its notices off: only a failed, refused or stopped run shows. */
   quiet?: (routineId: string) => boolean;
 }
 
