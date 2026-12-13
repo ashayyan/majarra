@@ -478,6 +478,8 @@ export function ChatView({
   const [codeOpen, setCodeOpen] = useState(false);
   // P7-B6: the person's own terminal in the chat's git copy; closing it ends the shell.
   const [terminalOpen, setTerminalOpen] = useState(false);
+  // A deleted copy closes it, so a new copy never starts a shell without a press.
+  if (terminalOpen && !code.worktree) setTerminalOpen(false);
   const [codeAsked, setCodeAsked] = useState(codeRequest);
   if (codeRequest !== codeAsked) {
     setCodeAsked(codeRequest);
