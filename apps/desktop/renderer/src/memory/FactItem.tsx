@@ -41,8 +41,8 @@ interface FactItemProps {
 
 /**
  * One remembered fact (P2-F3): a star on the panel's dotted thread. Its text is user data, so it
- * keeps its own direction (dir=auto) whatever the UI language. Edit and the forget question open
- * in place; Escape inside either backs out of that step only.
+ * keeps its own direction (dir=auto) whatever the UI language. Edit opens in place and holds Forget,
+ * whose question opens in place too; Escape inside either backs out of that step only.
  */
 export function FactItem({ entry, mode, showEarlier, busy, onEdit, onAskForget, onBack, onSave, onForget, onPin }: FactItemProps) {
   const t = useT();
@@ -59,7 +59,7 @@ export function FactItem({ entry, mode, showEarlier, busy, onEdit, onAskForget, 
     <li className="fact" data-mode={mode} data-source={fact.source} data-pinned={fact.pinned || undefined}>
       <PixelIcon name="starter" scale={2} className="fact-star" />
       {mode === 'edit' ? (
-        <FactEditor fact={fact} busy={busy} onSave={onSave} onCancel={onBack} onKeyDown={backOnEscape} />
+        <FactEditor fact={fact} busy={busy} onSave={onSave} onCancel={onBack} onForget={onAskForget} onKeyDown={backOnEscape} />
       ) : (
         <>
           <p id={textId} className="fact-text" dir="auto">
@@ -96,15 +96,6 @@ export function FactItem({ entry, mode, showEarlier, busy, onEdit, onAskForget, 
                 >
                   {t('memoryEdit')}
                 </button>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-small btn-forget"
-                  data-focus={`forget:${fact.id}`}
-                  aria-describedby={textId}
-                  onClick={onAskForget}
-                >
-                  {t('memoryForget')}
-                </button>
               </div>
             </div>
           )}
@@ -131,12 +122,15 @@ function FactEditor({
   busy,
   onSave,
   onCancel,
+  onForget,
   onKeyDown,
 }: {
   fact: MemoryFact;
   busy: boolean;
   onSave: (text: string) => void;
   onCancel: () => void;
+  /** Asks whether to forget it: forgetting is a change of this fact, so it sits with Edit. */
+  onForget: () => void;
   onKeyDown: (e: KeyboardEvent<HTMLElement>) => void;
 }) {
   const t = useT();
@@ -184,6 +178,9 @@ function FactEditor({
         </button>
         <button type="button" className="btn btn-ghost btn-small" onClick={onCancel}>
           {t('memoryCancel')}
+        </button>
+        <button type="button" className="btn btn-ghost btn-small btn-forget" onClick={onForget}>
+          {t('memoryForget')}
         </button>
       </div>
     </form>
