@@ -818,6 +818,8 @@ export type { ParsedSkill, Skill, SkillMeta, SkillOrigin, SkillProblemCode, Skil
 export { findSkills, SKILL_TOOL_PREFIX, SkillTools, SKILLS_FOUND_MAX, SKILLS_LISTED_MAX, withSkillTools } from './skills/skill-tools.js';
 export { SKILL_ARCHIVE_DAYS, SKILL_STALE_DAYS, SkillCurator, skillIdle, skillIdleSince } from './skills/skill-curator.js';
 export type { SkillCuratorOptions, SkillIdle } from './skills/skill-curator.js';
+export { CLAUDE_IMPORT_SKILLS_MAX, readClaudeCodeFolder, toSkillName } from './skills/claude-import.js';
+export type { ClaudeImportReading, ClaudeImportSkill } from './skills/claude-import.js';
 export type { SkillToolsOptions } from './skills/skill-tools.js';
 export { BRIDGE_TOOL_PREFIX, dryRunSkill, rememberListedTools, toolsNamedIn } from './skills/skill-replay.js';
 export type { ListedTools, SkillReplayProblem, SkillReplayResult } from './skills/skill-replay.js';

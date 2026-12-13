@@ -53,6 +53,8 @@ import type {
   SkillsListResponse,
   SkillUnarchiveResponse,
   SkillUndoResponse,
+  SkillImportPickResponse,
+  SkillImportApplyResponse,
 } from './skills.js';
 import type {
   MemoryAddResponse,
@@ -218,6 +220,8 @@ export interface IpcResponses {
   'skills.unarchive': SkillUnarchiveResponse;
   'skills.keepActive': SkillKeepActiveResponse;
   'skills.undo': SkillUndoResponse;
+  'skills.importPick': SkillImportPickResponse;
+  'skills.importApply': SkillImportApplyResponse;
   'settings.getOnboarding': OnboardingState;
   'settings.setOnboarding': OnboardingState;
   'settings.getBotToBot': BotToBotSetting;

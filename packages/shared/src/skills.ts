@@ -15,6 +15,11 @@ export type SkillOriginKind = (typeof SKILL_ORIGINS)[number];
 export const SKILL_SAVE_PROBLEMS = ['name', 'description', 'steps', 'too_long', 'secret', 'too_many', 'bot'] as const;
 export type SkillSaveProblem = (typeof SKILL_SAVE_PROBLEMS)[number];
 
+/** P8-B7: most skills one Claude Code import offers. Mirrors CLAUDE_IMPORT_SKILLS_MAX in core. */
+export const SKILL_IMPORT_MAX = 100;
+/** P8-B7: most CLAUDE.md facts one import offers. Mirrors MEMORY_IMPORT_MAX in core. */
+export const SKILL_IMPORT_FACTS_MAX = 300;
+
 const botId = z.string().min(1).max(SKILL_BOT_ID_MAX).nullable();
 const name = z.string().regex(SKILL_NAME_PATTERN);
 
@@ -45,6 +50,16 @@ export const skillsRequestSchemas = {
   'skills.keepActive': z.strictObject({ name, botId }),
   // S4: go back one version; the version undone is kept on disk.
   'skills.undo': z.strictObject({ name, botId }),
+  // P8-B7: main opens its own folder dialog and reads a Claude Code folder (skills and CLAUDE.md)
+  // for this bot (null: shared skills and the person's memory). The answer is a preview only.
+  'skills.importPick': z.strictObject({ botId }),
+  // The person's yes: these skills (by name) and CLAUDE.md facts (by place) from that preview.
+  'skills.importApply': z.strictObject({
+    previewId: z.uuid(),
+    skills: z.array(name).max(SKILL_IMPORT_MAX),
+    facts: z.array(z.int().min(0).max(SKILL_IMPORT_FACTS_MAX - 1)).max(SKILL_IMPORT_FACTS_MAX),
+    botId,
+  }),
 } as const;
 
 /** P8-B4: unused 14 days is stale, 30 days is due for the archive. */
@@ -96,4 +111,38 @@ export interface SkillKeepActiveResponse {
 /** The skill as it is after going back, or null when there was nothing to go back to. */
 export interface SkillUndoResponse {
   skill: SkillSummary | null;
+}
+/** P8-B7: one skill found in a Claude Code folder, before anything is kept. */
+export interface SkillImportCandidate {
+  name: string;
+  description: string;
+  /** Why it cannot be kept, or null. */
+  problem: SkillSaveProblem | null;
+  /** A skill of this name is already there: it is never overwritten. */
+  taken: boolean;
+  /** Frontmatter keys dropped, such as allowed-tools (S1). */
+  dropped: number;
+  /** Other files in its folder, which are not brought in. */
+  files: number;
+}
+export interface SkillImportPreview {
+  id: string;
+  skills: SkillImportCandidate[];
+  moreSkills: number;
+  /** Candidate facts from CLAUDE.md. */
+  facts: string[];
+  /** CLAUDE.md lines left out because they read like instructions to an assistant. */
+  instructions: number;
+  tooLong: number;
+  more: number;
+}
+/** null when the person closed the dialog. */
+export interface SkillImportPickResponse {
+  preview: SkillImportPreview | null;
+}
+export interface SkillImportApplyResponse {
+  skills: number;
+  facts: number;
+  /** Ticked skills that could not be kept (taken meanwhile, too many, or refused). */
+  refused: number;
 }
