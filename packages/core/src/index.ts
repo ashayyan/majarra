@@ -860,3 +860,18 @@ export { WorktreeManager, type WorktreeManagerOptions } from './coding/worktree-
 export { TURN_SNAPSHOT_WAIT_MS, withWorktreeTurns, type TurnSnapshots } from './coding/worktree-turns.js';
 export { parseUnifiedDiff, unquoteGitPath, type ParseLimits, type ParsedDiff } from './coding/diff-parse.js';
 export { GitUnavailableError, runGit, type GitResult, type GitRunOptions } from './coding/git.js';
+export {
+  buildRepoMap,
+  parseGitignore,
+  REPO_MAP_DEFAULT_BUDGET,
+  REPO_MAP_MAX_BUDGET,
+  REPO_MAP_MIN_BUDGET,
+  REPO_MAP_TOOL,
+  RepoMapPathError,
+  RepoMapTools,
+  topLevelNames,
+  withRepoMapTools,
+  type RepoMap,
+  type RepoMapOptions,
+  type RepoMapToolsOptions,
+} from './coding/repo-map.js';
