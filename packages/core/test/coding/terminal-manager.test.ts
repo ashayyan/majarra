@@ -166,6 +166,15 @@ describe('TerminalManager (P7-B6)', () => {
     expect(Date.now() - started).toBeLessThan(500);
   });
 
+  it("killThread ends only that chat's terminals and answers once they ended", async () => {
+    const { manager, ptys } = setup();
+    manager.open('t1', 80, 24);
+    expect(await manager.killThread('t2')).toBe(0);
+    expect(await manager.killThread('t1')).toBe(1);
+    expect(ptys[0]?.killed).toBe(true);
+    expect(manager.openCount).toBe(0);
+  });
+
   it('terminalEnv drops Electron and Majarra settings', () => {
     expect(terminalEnv({ A: '1', ELECTRON_NO_ASAR: '1', MAJARRA_X: '1' })).toEqual({ A: '1', TERM: 'xterm-256color', COLORTERM: 'truecolor' });
   });

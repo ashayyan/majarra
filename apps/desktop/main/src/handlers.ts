@@ -2120,11 +2120,10 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
         'worktree.diff': async ({ threadId, runId }) => worktreesOf.diff(threadId, runId),
         'worktree.commit': async ({ threadId, message }) => worktreesOf.commit(threadId, message),
         'worktree.apply': async ({ threadId }) => worktreesOf.apply(threadId),
+        // P7-B6: the chat's terminals end first: a shell working in the copy would keep Windows from deleting it.
         'worktree.discard': async ({ threadId }) => {
-          const result = await worktreesOf.discard(threadId);
-          // P7-B6: a terminal never outlives the copy it runs in.
-          if (result.removed) ctx.terminals?.killThread(threadId);
-          return result;
+          await ctx.terminals?.killThread(threadId).catch(() => 0);
+          return worktreesOf.discard(threadId);
         },
         'worktree.ask': async (request) => worktreesOf.ask(request),
         'worktree.decide': async ({ threadId, askId, decision }) => worktreesOf.decide(threadId, askId, decision),

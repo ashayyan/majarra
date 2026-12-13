@@ -260,26 +260,29 @@ export class TerminalManager {
     const all = [...this.#sessions.values()];
     this.#sessions.clear();
     for (const s of all) this.#end(s);
-    const live = all.filter((s) => !s.ended);
-    if (live.length > 0) {
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const deadline = new Promise<void>((resolve) => {
-        timer = setTimeout(resolve, this.#o.killWaitMs ?? TERMINAL_KILL_WAIT_MS);
-      });
-      await Promise.race([Promise.all(live.map((s) => s.exited)), deadline]);
-      clearTimeout(timer);
-    }
+    await this.#ended(all);
     return all.length;
   }
 
-  /** A chat's worktree went away (discard): its terminals end with it. */
-  killThread(threadId: string): number {
-    let n = 0;
-    for (const s of [...this.#sessions.values()]) {
-      if (s.threadId !== threadId) continue;
-      this.kill(s.id);
-      n += 1;
-    }
-    return n;
+  /**
+   * Before a chat's worktree is deleted: its terminals end first, so no shell still holds the
+   * folder (Windows will not delete a process's working folder). Answers within killWaitMs.
+   */
+  async killThread(threadId: string): Promise<number> {
+    const mine = [...this.#sessions.values()].filter((s) => s.threadId === threadId);
+    for (const s of mine) this.kill(s.id);
+    await this.#ended(mine);
+    return mine.length;
+  }
+
+  async #ended(sessions: readonly Session[]): Promise<void> {
+    const live = sessions.filter((s) => !s.ended);
+    if (live.length === 0) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const deadline = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, this.#o.killWaitMs ?? TERMINAL_KILL_WAIT_MS);
+    });
+    await Promise.race([Promise.all(live.map((s) => s.exited)), deadline]);
+    clearTimeout(timer);
   }
 }
