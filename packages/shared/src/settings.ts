@@ -37,6 +37,18 @@ export const botToBotSettingSchema = z.strictObject({ on: z.boolean() });
 export type BotToBotSetting = z.output<typeof botToBotSettingSchema>;
 
 /**
+ * P9-F1: ways to save tokens, each off by default until P9-Q2 measures it (ROADMAP R5). Only the
+ * switches that are built: the tool-output store (P9-B4). Kept in settings.json as
+ * `"toolOutputStore": true`, the same key a hand edit used before the switch existed.
+ */
+export const tokenSavingsSchema = z.strictObject({ toolOutputStore: z.boolean() });
+
+/** settings.setTokenSavings' payload and both channels' answer. */
+export type TokenSavings = z.output<typeof tokenSavingsSchema>;
+
+export const DEFAULT_TOKEN_SAVINGS: TokenSavings = Object.freeze({ toolOutputStore: false });
+
+/**
  * P12-F3: which moments show a notification on this PC, and quiet hours when none show. The
  * phone keeps its own switch (P11-B2). All on, with no quiet hours, by default.
  */

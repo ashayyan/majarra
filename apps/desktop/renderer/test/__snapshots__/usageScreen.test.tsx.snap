@@ -2061,6 +2061,12 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
               >
                 Share
               </th>
+              <th
+                class="num"
+                scope="col"
+              >
+                Cache share
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -2105,10 +2111,27 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                   100%
                 </span>
               </td>
+              <td
+                class="num"
+                data-cache-share="true"
+              >
+                <span
+                  dir="ltr"
+                >
+                  86%
+                </span>
+              </td>
             </tr>
           </tbody>
         </table>
       </div>
+      <details
+        class="usage-numbers usage-threads"
+      >
+        <summary>
+          Cache share by conversation
+        </summary>
+      </details>
     </section>
     <figure
       aria-describedby="x"
@@ -3876,6 +3899,44 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
           ⁨Claude Code⁩: no limit seen lately
         </li>
       </ul>
+    </section>
+    <section
+      aria-labelledby="x"
+      class="usage-savings"
+    >
+      <h3
+        class="usage-h3"
+        id="x"
+      >
+        Ways to save tokens
+      </h3>
+      <p
+        class="sand small"
+      >
+        Off by default. Not measured yet: we haven't checked how much these save, so treat each one as a trial.
+      </p>
+      <div
+        class="usage-savings-item"
+        data-tool-output-store="false"
+      >
+        <label
+          class="phone-check"
+        >
+          <input
+            aria-describedby="x"
+            type="checkbox"
+          />
+          <span>
+            Keep long tool output out of the conversation
+          </span>
+        </label>
+        <p
+          class="field-hint"
+          id="x"
+        >
+          When a tool returns more than 8 KB of text, Majarra keeps it on this PC for that conversation and gives the model a short summary and a way to search it, instead of the whole text. Not measured yet. Applies from the next tool call.
+        </p>
+      </div>
     </section>
     <div
       class="usage-runs"
@@ -6372,6 +6433,12 @@ exports[`UsageScreen > matches the snapshot (light) 1`] = `
               >
                 Share
               </th>
+              <th
+                class="num"
+                scope="col"
+              >
+                Cache share
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -6416,10 +6483,27 @@ exports[`UsageScreen > matches the snapshot (light) 1`] = `
                   100%
                 </span>
               </td>
+              <td
+                class="num"
+                data-cache-share="true"
+              >
+                <span
+                  dir="ltr"
+                >
+                  86%
+                </span>
+              </td>
             </tr>
           </tbody>
         </table>
       </div>
+      <details
+        class="usage-numbers usage-threads"
+      >
+        <summary>
+          Cache share by conversation
+        </summary>
+      </details>
     </section>
     <figure
       aria-describedby="x"
@@ -8187,6 +8271,44 @@ exports[`UsageScreen > matches the snapshot (light) 1`] = `
           ⁨Claude Code⁩: no limit seen lately
         </li>
       </ul>
+    </section>
+    <section
+      aria-labelledby="x"
+      class="usage-savings"
+    >
+      <h3
+        class="usage-h3"
+        id="x"
+      >
+        Ways to save tokens
+      </h3>
+      <p
+        class="sand small"
+      >
+        Off by default. Not measured yet: we haven't checked how much these save, so treat each one as a trial.
+      </p>
+      <div
+        class="usage-savings-item"
+        data-tool-output-store="false"
+      >
+        <label
+          class="phone-check"
+        >
+          <input
+            aria-describedby="x"
+            type="checkbox"
+          />
+          <span>
+            Keep long tool output out of the conversation
+          </span>
+        </label>
+        <p
+          class="field-hint"
+          id="x"
+        >
+          When a tool returns more than 8 KB of text, Majarra keeps it on this PC for that conversation and gives the model a short summary and a way to search it, instead of the whole text. Not measured yet. Applies from the next tool call.
+        </p>
+      </div>
     </section>
     <div
       class="usage-runs"

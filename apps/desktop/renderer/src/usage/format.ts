@@ -287,6 +287,15 @@ export function periodWord(n: number, locale: Locale): string {
 /** A share as whole percent, Latin digits: 62%. */
 export const formatShare = (share: number): string => `${Math.round(share * 100)}%`;
 
+/**
+ * P9-F1: cache read tokens over all input tokens (input + cache read + cache write), as
+ * usage.series counts it per day; null with no input at all, which is never shown as 0%.
+ */
+export function cacheShareOf(t: { inputTokens: number; cacheReadTokens: number; cacheWriteTokens: number }): number | null {
+  const prompt = t.inputTokens + t.cacheReadTokens + t.cacheWriteTokens;
+  return prompt > 0 ? t.cacheReadTokens / prompt : null;
+}
+
 /** A measure's value in a table or a label: exact cost, full counts, whole percent. */
 export function formatMeasure(value: number | null, measure: TrendMeasure, locale: Locale): string {
   if (value === null) return translate(locale, 'usageNoValueMark');

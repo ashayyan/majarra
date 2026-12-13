@@ -12,6 +12,13 @@ import { z } from 'zod';
 export const GOOGLE_CLIENT_ID_PATTERN = /^[0-9]{6,30}-[a-z0-9]{8,64}\.apps\.googleusercontent\.com$/;
 export const GOOGLE_CLIENT_ID_MAX = 140;
 
+/**
+ * The Google apps that sign in with the person's own client (P6-B5 Gmail; P6-B3 Calendar and
+ * Drive). Each is its own sign-in with its own scopes, so each has its own Connect and Revoke.
+ */
+export const GOOGLE_APPS = ['gmail', 'calendar', 'drive'] as const;
+export type GoogleApp = (typeof GOOGLE_APPS)[number];
+
 /** none: never signed in (or revoked); needs_sign_in: the sign-in ended, Connect again. */
 export const GMAIL_CLIENT_STATUSES = ['none', 'connected', 'needs_sign_in'] as const;
 export type GmailClientStatus = (typeof GMAIL_CLIENT_STATUSES)[number];
@@ -33,7 +40,12 @@ export const gmailClientViewSchema = z.strictObject({
   clientId,
   /** Whether the client secret is in the vault. Never the secret itself. */
   secretSaved: z.boolean(),
+  /** Gmail's sign-in. */
   status: z.enum(GMAIL_CLIENT_STATUSES),
+  /** Google Calendar's sign-in with the same client (P6-B3). */
+  calendar: z.enum(GMAIL_CLIENT_STATUSES),
+  /** Google Drive's sign-in with the same client (P6-B3). */
+  drive: z.enum(GMAIL_CLIENT_STATUSES),
 });
 export type GmailClientView = z.output<typeof gmailClientViewSchema>;
 
@@ -43,11 +55,18 @@ export const gmailClientRequestSchemas = {
   'gmailClient.setClientId': z.strictObject({ clientId }),
   /** Main reads the clipboard once, keeps the secret if it has Google's shape, and clears the clipboard. */
   'gmailClient.pasteSecret': z.strictObject({}),
-  /** Sign in in the person's browser with the saved client (GMAIL_NEEDS_CLIENT without both parts). */
-  'gmailClient.connect': z.strictObject({}),
-  /** End the sign-in at Google and forget its tokens; the client stays for the next Connect. */
-  'gmailClient.revoke': z.strictObject({}),
-  /** Revoke, then forget the client id and delete the client secret from the vault. */
+  /**
+   * Sign one app in, in the person's browser, with the saved client (GMAIL_NEEDS_CLIENT without
+   * both parts). No app: Gmail.
+   */
+  'gmailClient.connect': z.strictObject({ app: z.enum(GOOGLE_APPS).optional() }),
+  /**
+   * End one app's sign-in and forget its tokens; the client stays for the next Connect. Google
+   * ends every sign-in of one client at once, so while another of the apps is still signed in
+   * the tokens are only forgotten here, and the last Revoke ends the grant at Google. No app: Gmail.
+   */
+  'gmailClient.revoke': z.strictObject({ app: z.enum(GOOGLE_APPS).optional() }),
+  /** Revoke every app, then forget the client id and delete the client secret from the vault. */
   'gmailClient.forget': z.strictObject({}),
 } as const;
 

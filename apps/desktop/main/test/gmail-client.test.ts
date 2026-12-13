@@ -15,6 +15,9 @@ import {
   ConnectionStore,
   GMAIL_MCP_URL,
   GOOGLE_AUTH_SERVER,
+  GOOGLE_CALENDAR_MCP_URL,
+  GOOGLE_DRIVE_MCP_URL,
+  GOOGLE_OWN_APPS,
   GOOGLE_REVOKE_URL,
   McpError,
   openDatabase,
@@ -42,11 +45,14 @@ const cipher: SecretCipher = {
   decrypt: async (blob) => ({ value: Buffer.from(blob.subarray(3).toString(), 'hex').toString(), shouldReEncrypt: false }),
 };
 
-const result = (clientId = CLIENT_ID): SignInResult => ({
-  discovery: { resource: GMAIL_MCP_URL, authServer: GOOGLE_AUTH_SERVER },
+const result = (clientId = CLIENT_ID, resource = GMAIL_MCP_URL, refreshToken = REFRESH): SignInResult => ({
+  discovery: { resource, authServer: GOOGLE_AUTH_SERVER },
   client: { clientId, clientSecret: SECRET },
-  tokens: { accessToken: ACCESS, tokenType: 'Bearer', refreshToken: REFRESH, expiresAt: Date.now() + 3_600_000, scope: 'gmail' },
+  tokens: { accessToken: ACCESS, tokenType: 'Bearer', refreshToken, expiresAt: Date.now() + 3_600_000, scope: 'gmail' },
 });
+
+/** Each app's sign-in gets its own refresh token, as Google gives one per consent. */
+const REFRESH_FOR: Record<string, string> = { gmail: REFRESH, calendar: 'google-refresh-test-2222', drive: 'google-refresh-test-3333' };
 
 let db: DatabaseSync;
 const dirs: string[] = [];
@@ -79,7 +85,8 @@ async function setup(options: { clip?: string; signIn?: SignIn; revokeAnswer?: n
     (async (input) => {
       signInCalls.push(input);
       await input.openBrowser(GOOGLE_PAGE);
-      return result(input.clientId);
+      const app = input.app ?? 'gmail';
+      return result(input.clientId, GOOGLE_OWN_APPS[app].url, REFRESH_FOR[app]);
     });
   let gmailRef: ReturnType<typeof createGmailClient> | null = null;
   const connections = createConnectionService({
@@ -141,17 +148,17 @@ describe('readGmailClientSaved', () => {
 describe('createGmailClient (P6-B5)', () => {
   it('starts with no client, no secret and no sign-in', async () => {
     const t = await setup();
-    expect(t.gmail.get()).toEqual({ clientId: '', secretSaved: false, status: 'none' });
+    expect(t.gmail.get()).toEqual({ clientId: '', secretSaved: false, status: 'none', calendar: 'none', drive: 'none' });
   });
 
   it('keeps the client id in settings and the secret only in the vault, from the clipboard, which is then cleared', async () => {
     const t = await setup({ clip: `  ${SECRET}\n` });
-    expect(t.gmail.setClientId(CLIENT_ID)).toEqual({ clientId: CLIENT_ID, secretSaved: false, status: 'none' });
-    expect(await t.gmail.pasteSecret()).toEqual({ clientId: CLIENT_ID, secretSaved: true, status: 'none' });
+    expect(t.gmail.setClientId(CLIENT_ID)).toEqual({ clientId: CLIENT_ID, secretSaved: false, status: 'none', calendar: 'none', drive: 'none' });
+    expect(await t.gmail.pasteSecret()).toEqual({ clientId: CLIENT_ID, secretSaved: true, status: 'none', calendar: 'none', drive: 'none' });
     expect(t.vaultMap.get(GMAIL_CLIENT_SECRET_LABEL)).toBe(SECRET);
     expect(t.clipboard.text).toBe('');
     // Kept across a restart; the secret is in no file.
-    expect(t.make().get()).toEqual({ clientId: CLIENT_ID, secretSaved: true, status: 'none' });
+    expect(t.make().get()).toEqual({ clientId: CLIENT_ID, secretSaved: true, status: 'none', calendar: 'none', drive: 'none' });
     expect(t.everything()).not.toContain(SECRET);
   });
 
@@ -171,7 +178,7 @@ describe('createGmailClient (P6-B5)', () => {
     t.gmail.setClientId(CLIENT_ID);
     await expect(t.gmail.connect()).rejects.toMatchObject({ code: 'GMAIL_NEEDS_CLIENT' });
     await t.gmail.pasteSecret();
-    expect(await t.gmail.connect()).toEqual({ clientId: CLIENT_ID, secretSaved: true, status: 'connected' });
+    expect(await t.gmail.connect()).toEqual({ clientId: CLIENT_ID, secretSaved: true, status: 'connected', calendar: 'none', drive: 'none' });
     expect(t.signInCalls).toHaveLength(1);
     expect(t.signInCalls[0]).toMatchObject({ clientId: CLIENT_ID, clientSecret: SECRET });
     expect(t.opened).toEqual([GOOGLE_PAGE]);
@@ -216,7 +223,7 @@ describe('createGmailClient (P6-B5)', () => {
     await t.gmail.pasteSecret();
     await t.gmail.connect();
     const id = t.store.list()[0]?.id;
-    expect(await t.gmail.revoke()).toEqual({ clientId: CLIENT_ID, secretSaved: true, status: 'none' });
+    expect(await t.gmail.revoke()).toEqual({ clientId: CLIENT_ID, secretSaved: true, status: 'none', calendar: 'none', drive: 'none' });
     expect(t.revoked).toEqual([{ url: GOOGLE_REVOKE_URL, body: `token=${REFRESH}` }]);
     expect(t.store.list()).toEqual([]);
     expect(t.changed.at(-1)).toBe(id);
@@ -241,7 +248,7 @@ describe('createGmailClient (P6-B5)', () => {
     await t.gmail.pasteSecret();
     await t.gmail.connect();
     expect(t.gmail.setClientId(CLIENT_ID).status).toBe('connected');
-    expect(t.gmail.setClientId(OTHER_ID)).toEqual({ clientId: OTHER_ID, secretSaved: true, status: 'none' });
+    expect(t.gmail.setClientId(OTHER_ID)).toEqual({ clientId: OTHER_ID, secretSaved: true, status: 'none', calendar: 'none', drive: 'none' });
     await vi.waitFor(() => expect(t.revoked).toHaveLength(1));
   });
 
@@ -250,10 +257,10 @@ describe('createGmailClient (P6-B5)', () => {
     t.gmail.setClientId(CLIENT_ID);
     await t.gmail.pasteSecret();
     await t.gmail.connect();
-    expect(await t.gmail.forget()).toEqual({ clientId: '', secretSaved: false, status: 'none' });
+    expect(await t.gmail.forget()).toEqual({ clientId: '', secretSaved: false, status: 'none', calendar: 'none', drive: 'none' });
     expect(t.vaultMap.size).toBe(0);
     expect(t.revoked).toHaveLength(1);
-    expect(t.make().get()).toEqual({ clientId: '', secretSaved: false, status: 'none' });
+    expect(t.make().get()).toEqual({ clientId: '', secretSaved: false, status: 'none', calendar: 'none', drive: 'none' });
   });
 
   it('without a vault, pasting and connecting say so and keep nothing', async () => {
@@ -270,7 +277,7 @@ describe('createGmailClient (P6-B5)', () => {
       log: () => undefined,
     });
     await expect(gmail.pasteSecret()).rejects.toBeInstanceOf(SecretUnavailableError);
-    expect(gmail.get()).toEqual({ clientId: '', secretSaved: false, status: 'none' });
+    expect(gmail.get()).toEqual({ clientId: '', secretSaved: false, status: 'none', calendar: 'none', drive: 'none' });
   });
 });
 
@@ -283,7 +290,7 @@ describe('gmailClient.* over IPC (P6-B5)', () => {
       }) as SignIn,
     });
     expect(await t.dispatch('gmailClient.setClientId', { clientId: CLIENT_ID })).toMatchObject({ ok: true, data: { clientId: CLIENT_ID } });
-    expect(await t.dispatch('gmailClient.pasteSecret', {})).toEqual({ ok: true, data: { clientId: CLIENT_ID, secretSaved: true, status: 'none' } });
+    expect(await t.dispatch('gmailClient.pasteSecret', {})).toEqual({ ok: true, data: { clientId: CLIENT_ID, secretSaved: true, status: 'none', calendar: 'none', drive: 'none' } });
     const failed = await t.dispatch('gmailClient.connect', {});
     expect(failed).toMatchObject({ ok: false, error: { code: 'CONNECT_DENIED' } });
     expect(await t.dispatch('gmailClient.setClientId', { clientId: CLIENT_ID, clientSecret: SECRET })).toMatchObject({ ok: false });
@@ -296,5 +303,86 @@ describe('gmailClient.* over IPC (P6-B5)', () => {
   it('answers NOT_IMPLEMENTED without the Gmail setup', async () => {
     const dispatch = createIpcDispatcher(createDefaultHandlers({ appVersion: 't' }), { onError: () => undefined });
     expect(await dispatch('gmailClient.get', {})).toMatchObject({ ok: false, error: { code: 'NOT_IMPLEMENTED' } });
+  });
+});
+
+describe('Google Calendar and Google Drive with the same client (P6-B3)', () => {
+  const ready = async (options: Parameters<typeof setup>[0] = {}) => {
+    const t = await setup({ clip: SECRET, ...options });
+    t.gmail.setClientId(CLIENT_ID);
+    await t.gmail.pasteSecret();
+    return t;
+  };
+
+  it('each app is its own sign-in with the same client, kept as its own connection', async () => {
+    const t = await ready();
+    await expect(t.gmail.connect('calendar')).resolves.toMatchObject({ status: 'none', calendar: 'connected', drive: 'none' });
+    await expect(t.gmail.connect('drive')).resolves.toMatchObject({ status: 'none', calendar: 'connected', drive: 'connected' });
+    expect(t.signInCalls.map((c) => [c.app, c.clientId, c.clientSecret])).toEqual([
+      ['calendar', CLIENT_ID, SECRET],
+      ['drive', CLIENT_ID, SECRET],
+    ]);
+    expect(t.store.list().map((c) => [c.name, c.serverUrl, c.status])).toEqual(
+      expect.arrayContaining([
+        ['Google Calendar', GOOGLE_CALENDAR_MCP_URL, 'connected'],
+        ['Google Drive', GOOGLE_DRIVE_MCP_URL, 'connected'],
+      ]),
+    );
+    for (const secret of [ACCESS, SECRET, ...Object.values(REFRESH_FOR)]) expect(t.everything()).not.toContain(secret);
+  });
+
+  it('needs the client first, as Gmail does', async () => {
+    const t = await setup();
+    await expect(t.gmail.connect('calendar')).rejects.toMatchObject({ code: 'GMAIL_NEEDS_CLIENT' });
+    await expect(t.gmail.connect('drive')).rejects.toMatchObject({ code: 'GMAIL_NEEDS_CLIENT' });
+  });
+
+  it('Sign in again on a Calendar or Drive row uses the person’s own client for that app', async () => {
+    const t = await ready();
+    await t.gmail.connect('drive');
+    const id = t.store.list()[0]?.id as string;
+    t.store.markNeedsSignIn(id);
+    expect(t.gmail.get().drive).toBe('needs_sign_in');
+    expect(await t.dispatch('connection.connect', { serverUrl: GOOGLE_DRIVE_MCP_URL, name: 'Google Drive' })).toMatchObject({ ok: true, data: { id, status: 'connected' } });
+    expect(t.signInCalls.at(-1)?.app).toBe('drive');
+  });
+
+  it('Revoke of one app while another is signed in forgets it here only, since Google would end them all', async () => {
+    const t = await ready();
+    await t.gmail.connect();
+    await t.gmail.connect('calendar');
+    expect(await t.gmail.revoke('calendar')).toMatchObject({ status: 'connected', calendar: 'none' });
+    expect(t.revoked).toEqual([]);
+    expect(t.store.list().map((c) => c.serverUrl)).toEqual([GMAIL_MCP_URL]);
+    expect(t.log).toHaveBeenCalledWith({ event: 'google-app-revoked', code: 'here-only' });
+    // The last one ends the grant at Google.
+    expect(await t.gmail.revoke()).toMatchObject({ status: 'none', calendar: 'none', drive: 'none' });
+    expect(t.revoked).toEqual([{ url: GOOGLE_REVOKE_URL, body: `token=${REFRESH}` }]);
+    expect(t.store.list()).toEqual([]);
+  });
+
+  it('Remove client and a new client id end every app’s sign-in, telling Google once', async () => {
+    const t = await ready();
+    await t.gmail.connect();
+    await t.gmail.connect('calendar');
+    await t.gmail.connect('drive');
+    expect(await t.gmail.forget()).toEqual({ clientId: '', secretSaved: false, status: 'none', calendar: 'none', drive: 'none' });
+    expect(t.revoked).toHaveLength(1);
+    expect(t.store.list()).toEqual([]);
+
+    const u = await ready();
+    await u.gmail.connect('calendar');
+    await u.gmail.connect('drive');
+    expect(u.gmail.setClientId(OTHER_ID)).toMatchObject({ calendar: 'none', drive: 'none' });
+    await vi.waitFor(() => expect(u.store.list()).toEqual([]));
+    expect(u.revoked).toHaveLength(1);
+  });
+
+  it('over IPC: connect and revoke name the app; an unknown app is refused', async () => {
+    const t = await ready();
+    expect(await t.dispatch('gmailClient.connect', { app: 'calendar' })).toMatchObject({ ok: true, data: { calendar: 'connected' } });
+    expect(await t.dispatch('gmailClient.connect', { app: 'photos' })).toMatchObject({ ok: false });
+    expect(await t.dispatch('gmailClient.revoke', { app: 'calendar' })).toMatchObject({ ok: true, data: { calendar: 'none' } });
+    expect(t.revoked).toHaveLength(1);
   });
 });

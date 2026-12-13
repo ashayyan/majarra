@@ -11,7 +11,8 @@ import { createMockBridge } from '../src/mockBridge';
 // Built at run time so no secret-shaped text sits in the source.
 const CLIENT_ID = ['123456789012', 'abcdefghijklmnopqrstuvwxyz012345.apps.googleusercontent.com'].join('-');
 const SECRET = ['GOCSPX', 'NotARealSecretAtAll0123456'].join('-');
-const VIEW = { clientId: '', secretSaved: false, status: 'none' as const };
+const VIEW = { clientId: '', secretSaved: false, status: 'none' as const, calendar: 'none' as const, drive: 'none' as const };
+const READY = { ...VIEW, clientId: CLIENT_ID, secretSaved: true };
 
 function renderGmail(bridge: MajarraBridge, locale: Locale = 'en', onChanged?: () => void) {
   render(
@@ -27,7 +28,7 @@ describe('P6-B5 gmail client reader', () => {
   it('reads the view field by field and never keeps a secret or an odd status', () => {
     expect(readGmailClientView({ ...VIEW, clientSecret: SECRET })).toEqual(VIEW);
     expect(JSON.stringify(readGmailClientView({ ...VIEW, clientSecret: SECRET }))).not.toContain('GOCSPX');
-    for (const bad of [{ ...VIEW, status: 'maybe' }, { ...VIEW, clientId: 'nope' }, { ...VIEW, secretSaved: SECRET }, null]) {
+    for (const bad of [{ ...VIEW, status: 'maybe' }, { ...VIEW, drive: 'maybe' }, { clientId: '', secretSaved: false, status: 'none' }, { ...VIEW, clientId: 'nope' }, { ...VIEW, secretSaved: SECRET }, null]) {
       expect(readGmailClientView(bad)).toBeNull();
     }
     expect(normalizeClientId(` ${CLIENT_ID}\n`)).toBe(CLIENT_ID);
@@ -73,7 +74,7 @@ describe('P6-B5 gmail client section', () => {
 
   it('connects once both parts are saved, updates the list, and Revoke keeps the client', async () => {
     const user = userEvent.setup();
-    const bridge = createMockBridge({ gmailClient: { clientId: CLIENT_ID, secretSaved: false, status: 'none' }, gmailClipboard: SECRET });
+    const bridge = createMockBridge({ gmailClient: { ...VIEW, clientId: CLIENT_ID }, gmailClipboard: SECRET });
     const changed = vi.fn();
     renderGmail(bridge, 'en', changed);
     await user.click(await screen.findByRole('button', { name: 'Paste client secret' }));
@@ -85,15 +86,15 @@ describe('P6-B5 gmail client section', () => {
     expect(changed).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('button', { name: 'Connect Gmail' })).toBeNull();
 
-    await user.click(screen.getByRole('button', { name: 'Revoke' }));
+    await user.click(screen.getByRole('button', { name: 'Revoke Gmail' }));
     expect(await screen.findByText('Gmail sign-in revoked. Your client stays saved for next time.')).toBeInTheDocument();
-    expect(bridge.gmailClientView()).toEqual({ clientId: CLIENT_ID, secretSaved: true, status: 'none' });
+    expect(bridge.gmailClientView()).toEqual(READY);
     expect(changed).toHaveBeenCalledTimes(2);
   });
 
   it('shows a refused sign-in in words, in Arabic too', async () => {
     const user = userEvent.setup();
-    const bridge = createMockBridge({ gmailClient: { clientId: CLIENT_ID, secretSaved: true, status: 'none' }, gmailConnectError: 'CONNECT_DENIED' });
+    const bridge = createMockBridge({ gmailClient: READY, gmailConnectError: 'CONNECT_DENIED' });
     renderGmail(bridge, 'ar');
     await user.click(await screen.findByRole('button', { name: 'اتصل بجيميل' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('رُفض تسجيل الدخول');
@@ -101,10 +102,13 @@ describe('P6-B5 gmail client section', () => {
   });
 
   it('offers Connect again when the sign-in ended', async () => {
-    renderGmail(createMockBridge({ gmailClient: { clientId: CLIENT_ID, secretSaved: true, status: 'needs_sign_in' } }));
+    renderGmail(createMockBridge({ gmailClient: { ...READY, status: 'needs_sign_in', drive: 'needs_sign_in' } }));
     expect(await screen.findByText('The Gmail sign-in ended. Connect again.')).toBeInTheDocument();
+    expect(screen.getByText('The Google Drive sign-in ended. Connect again.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Connect Gmail' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: 'Revoke' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Revoke Gmail' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Connect Google Drive' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Revoke Google Drive' })).toBeEnabled();
   });
 
   it('has no password field: the secret is never typed here', async () => {
@@ -116,5 +120,44 @@ describe('P6-B5 gmail client section', () => {
     await screen.findByText('Client secret: not added');
     expect(container.querySelector('input[type="password"]')).toBeNull();
     expect(container.querySelectorAll('input')).toHaveLength(1);
+  });
+});
+
+describe('P6-B3 Google Calendar and Google Drive in the same section', () => {
+  it('shows each Google app as a row with its own Connect and Revoke, not a section of its own', async () => {
+    const user = userEvent.setup();
+    const bridge = createMockBridge({ gmailClient: READY });
+    const changed = vi.fn();
+    renderGmail(bridge, 'en', changed);
+    const apps = await screen.findByRole('list', { name: 'Google apps' });
+    expect(apps.querySelectorAll('li')).toHaveLength(3);
+    // One heading for the whole of Google: Calendar and Drive add rows, not sections.
+    expect(screen.getAllByRole('heading')).toHaveLength(1);
+    expect(screen.getByText('Google Calendar is not connected.')).toBeInTheDocument();
+    expect(screen.getByText('Google Drive is not connected.')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Connect Google Calendar' }));
+    expect(await screen.findByText(/Google Calendar is connected\. Bots can read your events/)).toBeInTheDocument();
+    expect(bridge.gmailClientView()).toMatchObject({ status: 'none', calendar: 'connected', drive: 'none' });
+    expect(changed).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole('button', { name: 'Connect Google Drive' }));
+    expect(await screen.findByText(/Google Drive is connected\. Bots can read your files/)).toBeInTheDocument();
+
+    // Another Google app is still signed in: Google would end both, so it is only forgotten here.
+    await user.click(screen.getByRole('button', { name: 'Revoke Google Calendar' }));
+    expect(await screen.findByText(/Majarra forgot this sign-in/)).toBeInTheDocument();
+    expect(bridge.gmailClientView()).toMatchObject({ calendar: 'none', drive: 'connected' });
+
+    await user.click(screen.getByRole('button', { name: 'Revoke Google Drive' }));
+    expect(await screen.findByText('Google Drive sign-in revoked. Your client stays saved for next time.')).toBeInTheDocument();
+    expect(bridge.gmailClientView()).toEqual(READY);
+  });
+
+  it('needs the client before any app can connect, and speaks Arabic', async () => {
+    renderGmail(createMockBridge({ gmailClient: VIEW }), 'ar');
+    expect(await screen.findByRole('button', { name: 'اتصل بتقويم Google' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'اتصل بـ Google Drive' })).toBeDisabled();
+    expect(screen.getByText('تقويم Google غير متصل.')).toBeInTheDocument();
   });
 });

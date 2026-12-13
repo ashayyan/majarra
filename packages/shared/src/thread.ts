@@ -38,7 +38,7 @@ import type {
   SecretListResponse,
   SecretPutResponse,
 } from './secret.js';
-import type { BackgroundSettingsView, BotToBotSetting, LocaleResponse, NotificationSettings, OnboardingState } from './settings.js';
+import type { BackgroundSettingsView, BotToBotSetting, LocaleResponse, NotificationSettings, OnboardingState, TokenSavings } from './settings.js';
 import type { AutoReviewSetting, YesRules } from './yes-rules.js';
 import type { AddAskRuleResponse, AllowRulesResponse, AlwaysOfferResponse, RemoveAllowRuleResponse } from './always-allow.js';
 import type { PrivateCheckResponse } from './public-check.js';
@@ -88,6 +88,7 @@ import type {
   UsageEnginesResponse,
   UsagePlansResponse,
   UsageSeriesResponse,
+  UsageThreadsResponse,
 } from './usage.js';
 import type { SiteWarningsResponse } from './site-warnings.js';
 import type { VoiceStatus, VoiceTranscript } from './voice.js';
@@ -213,6 +214,8 @@ export interface IpcResponses {
   'settings.setOnboarding': OnboardingState;
   'settings.getBotToBot': BotToBotSetting;
   'settings.setBotToBot': BotToBotSetting;
+  'settings.getTokenSavings': TokenSavings;
+  'settings.setTokenSavings': TokenSavings;
   'settings.getNotifications': NotificationSettings;
   'settings.setNotifications': NotificationSettings;
   'settings.getBackground': BackgroundSettingsView;
@@ -235,6 +238,7 @@ export interface IpcResponses {
   'usage.engines': UsageEnginesResponse;
   'usage.plans': UsagePlansResponse;
   'usage.series': UsageSeriesResponse;
+  'usage.threads': UsageThreadsResponse;
   'voice.status': VoiceStatus;
   'voice.set': VoiceStatus;
   'voice.download': VoiceStatus;

@@ -1,9 +1,9 @@
 import path from 'node:path';
-import { GOOGLE_CLIENT_ID_PATTERN, type GmailClientView } from '@majarra/shared';
+import { GOOGLE_APPS, GOOGLE_CLIENT_ID_PATTERN, type GmailClientView, type GoogleApp } from '@majarra/shared';
 import {
-  GMAIL_CONNECTION_NAME,
-  GMAIL_MCP_URL,
+  GOOGLE_OWN_APPS,
   GOOGLE_REVOKE_URL,
+  googleAppFor,
   isGoogleClientSecret,
   signInWithOwnGoogleClient,
   type ConnectionInfo,
@@ -21,6 +21,11 @@ import { GmailClientRuleError, SecretUnavailableError } from './ipc-router.js';
  * window, returned over IPC or logged. The tokens of the sign-in live in the connection store,
  * encrypted like the vault, and the Gmail tools reach the bots like any connected app's: through
  * the bridge and the PolicyEngine, their results marked as text from outside.
+ *
+ * P6-B3: Google Calendar and Google Drive sign in with the same client, each as its own sign-in
+ * with its own scopes and its own connection. Google ends every sign-in of one client at once
+ * when any of its tokens is revoked, so Revoke of one app while another is still signed in only
+ * forgets that app's tokens here; the last Revoke ends the grant at Google.
  */
 
 export const GMAIL_CLIENT_SECRET_LABEL = 'gmail.client-secret';
@@ -49,6 +54,8 @@ export interface GmailClientVault {
 /** The slice of the connection service this needs (connections.ts). */
 export interface GmailConnections {
   list(): readonly ConnectionInfo[];
+  /** Forgets a sign-in here only. */
+  revoke(id: string): boolean;
   connectWith(serverUrl: string, name: string, signIn: OwnSignIn): Promise<ConnectionInfo>;
   revokeAtServer(id: string, revocationEndpoint: string): Promise<{ revoked: boolean; atServer: boolean }>;
 }
@@ -57,13 +64,15 @@ export interface GmailClientForIpc {
   get(): GmailClientView;
   setClientId(clientId: string): GmailClientView;
   pasteSecret(): Promise<GmailClientView>;
-  connect(): Promise<GmailClientView>;
-  revoke(): Promise<GmailClientView>;
+  /** No app: Gmail. */
+  connect(app?: GoogleApp): Promise<GmailClientView>;
+  /** No app: Gmail. */
+  revoke(app?: GoogleApp): Promise<GmailClientView>;
   forget(): Promise<GmailClientView>;
 }
 
 export interface GmailClient extends GmailClientForIpc {
-  /** For connection.connect's "Sign in again" on the Gmail row: the sign-in with this client. */
+  /** For connection.connect's "Sign in again" on a Gmail, Calendar or Drive row: the sign-in with this client. */
   signInFor(serverUrl: string): OwnSignIn | null;
 }
 
@@ -99,12 +108,14 @@ export function createGmailClient(options: GmailClientOptions): GmailClient {
       return false;
     }
   };
-  const connection = (): ConnectionInfo | undefined => options.connections.list().find((c) => c.serverUrl === GMAIL_MCP_URL);
+  const connection = (app: GoogleApp): ConnectionInfo | undefined => options.connections.list().find((c) => c.serverUrl === GOOGLE_OWN_APPS[app].url);
 
   const view = (): GmailClientView => ({
     clientId: saved.clientId,
     secretSaved: secretSaved(),
-    status: connection()?.status ?? 'none',
+    status: connection('gmail')?.status ?? 'none',
+    calendar: connection('calendar')?.status ?? 'none',
+    drive: connection('drive')?.status ?? 'none',
   });
 
   const save = (next: GmailClientSaved) => {
@@ -112,8 +123,10 @@ export function createGmailClient(options: GmailClientOptions): GmailClient {
     writeSettingsKey(options.dataDir, file, SETTINGS_KEY, saved);
   };
 
-  /** The sign-in with the saved client, or GMAIL_NEEDS_CLIENT. The secret is read only here. */
-  const ownSignIn: OwnSignIn = ({ signal, openBrowser }) => {
+  /** The sign-in to one app with the saved client, or GMAIL_NEEDS_CLIENT. The secret is read only here. */
+  const ownSignIn =
+    (app: GoogleApp): OwnSignIn =>
+    ({ signal, openBrowser }) => {
     let secret: string | null;
     try {
       secret = vault()?.get(GMAIL_CLIENT_SECRET_LABEL) ?? null;
@@ -121,15 +134,30 @@ export function createGmailClient(options: GmailClientOptions): GmailClient {
       secret = null;
     }
     if (saved.clientId === '' || secret === null) return Promise.reject(new GmailClientRuleError('GMAIL_NEEDS_CLIENT'));
-    return signIn({ clientId: saved.clientId, clientSecret: secret, openBrowser, signal });
+    return signIn({ app, clientId: saved.clientId, clientSecret: secret, openBrowser, signal });
   };
 
-  const revoke = async (): Promise<void> => {
-    const c = connection();
+  /**
+   * Ends one app's sign-in. While another app of this client is still signed in, its tokens are
+   * only forgotten here: revoking any token at Google ends every sign-in of the client.
+   */
+  const revoke = async (app: GoogleApp): Promise<void> => {
+    const c = connection(app);
     if (!c) return;
+    const name = GOOGLE_OWN_APPS[app].name;
+    if (GOOGLE_APPS.some((other) => other !== app && connection(other) !== undefined)) {
+      if (options.connections.revoke(c.id)) options.audit?.('secret_delete', `${name} sign-in`);
+      options.log({ event: 'google-app-revoked', code: 'here-only' });
+      return;
+    }
     const out = await options.connections.revokeAtServer(c.id, GOOGLE_REVOKE_URL);
-    if (out.revoked) options.audit?.('secret_delete', 'Gmail sign-in');
-    options.log({ event: 'gmail-revoked', code: out.atServer ? 'google' : 'local-only' });
+    if (out.revoked) options.audit?.('secret_delete', `${name} sign-in`);
+    options.log({ event: app === 'gmail' ? 'gmail-revoked' : 'google-app-revoked', code: out.atServer ? 'google' : 'local-only' });
+  };
+
+  /** Every app's sign-in: the others here, the last at Google (which ends the whole grant). */
+  const revokeAll = async (): Promise<void> => {
+    for (const app of GOOGLE_APPS) await revoke(app);
   };
 
   return {
@@ -138,11 +166,11 @@ export function createGmailClient(options: GmailClientOptions): GmailClient {
       if (clientId !== '' && !GOOGLE_CLIENT_ID_PATTERN.test(clientId)) throw new GmailClientRuleError('GMAIL_NEEDS_CLIENT');
       if (clientId === saved.clientId) return view();
       // A sign-in belongs to the client that made it: a new client starts without one.
-      void revoke().catch(() => options.log({ event: 'gmail-revoke-failed' }));
+      void revokeAll().catch(() => options.log({ event: 'gmail-revoke-failed' }));
       // Forget it here at once, so the view already says so.
       save({ clientId });
       options.log({ event: 'gmail-client-set', code: clientId === '' ? 'cleared' : 'set' });
-      return { ...view(), status: 'none' };
+      return { ...view(), status: 'none', calendar: 'none', drive: 'none' };
     },
     async pasteSecret() {
       const v = vault();
@@ -166,19 +194,20 @@ export function createGmailClient(options: GmailClientOptions): GmailClient {
       options.log({ event: 'gmail-secret-saved' });
       return view();
     },
-    async connect() {
+    async connect(app = 'gmail') {
       if (saved.clientId === '' || !secretSaved()) throw new GmailClientRuleError('GMAIL_NEEDS_CLIENT');
-      await options.connections.connectWith(GMAIL_MCP_URL, GMAIL_CONNECTION_NAME, ownSignIn);
-      options.audit?.('secret_put', 'Gmail sign-in');
-      options.log({ event: 'gmail-connected' });
+      const spec = GOOGLE_OWN_APPS[app];
+      await options.connections.connectWith(spec.url, spec.name, ownSignIn(app));
+      options.audit?.('secret_put', `${spec.name} sign-in`);
+      options.log({ event: app === 'gmail' ? 'gmail-connected' : 'google-app-connected', ...(app !== 'gmail' && { code: app }) });
       return view();
     },
-    async revoke() {
-      await revoke();
+    async revoke(app = 'gmail') {
+      await revoke(app);
       return view();
     },
     async forget() {
-      await revoke();
+      await revokeAll();
       let removed: boolean;
       try {
         removed = vault()?.delete(GMAIL_CLIENT_SECRET_LABEL) ?? false;
@@ -190,6 +219,9 @@ export function createGmailClient(options: GmailClientOptions): GmailClient {
       options.log({ event: 'gmail-forgot' });
       return view();
     },
-    signInFor: (serverUrl) => (serverUrl === GMAIL_MCP_URL ? ownSignIn : null),
+    signInFor: (serverUrl) => {
+      const app = googleAppFor(serverUrl);
+      return app === null ? null : ownSignIn(app);
+    },
   };
 }

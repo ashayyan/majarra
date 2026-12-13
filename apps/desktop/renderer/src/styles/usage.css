@@ -997,3 +997,47 @@
 .usage-trend-days .usage-table {
   max-inline-size: 48rem;
 }
+
+/* ---------- Cache share by conversation, ways to save tokens (P9-F1) ---------- */
+
+/* Folded under the per-bot table; its words may wrap at 360 px rather than widen the page. */
+.usage-threads > summary {
+  inline-size: auto;
+  max-inline-size: 100%;
+}
+
+.usage-threads[open] {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+
+.usage-threads p {
+  margin: 0;
+}
+
+.usage-table--threads {
+  max-inline-size: 36rem;
+}
+
+.usage-savings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  padding-block: var(--s-4);
+  border-block-start: 4px solid var(--raised);
+}
+
+.usage-savings p {
+  margin: 0;
+}
+
+.usage-savings .phone-check {
+  align-items: flex-start;
+}
+
+.usage-savings .field-hint {
+  max-inline-size: 60ch;
+  overflow-wrap: anywhere;
+  padding-inline-start: calc(20px + var(--s-2));
+}

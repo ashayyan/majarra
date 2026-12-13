@@ -45,6 +45,8 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'settings.setOnboarding',
   'settings.getBotToBot',
   'settings.setBotToBot',
+  'settings.getTokenSavings',
+  'settings.setTokenSavings',
   'settings.getNotifications',
   'settings.setNotifications',
   'settings.getBackground',
@@ -67,6 +69,7 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'usage.engines',
   'usage.plans',
   'usage.series',
+  'usage.threads',
   'voice.status',
   'voice.set',
   'voice.download',
@@ -486,6 +489,10 @@ export interface BridgeRequests {
   'settings.getBotToBot': Record<string, never>;
   /** Turn bots bringing each other in on or off. Strict: exactly { on }. */
   'settings.setBotToBot': { on: boolean };
+  /** P9-F1: ways to save tokens, off by default: resolves { toolOutputStore }. */
+  'settings.getTokenSavings': Record<string, never>;
+  /** Turn the tool-output store on or off. Strict: exactly { toolOutputStore }. */
+  'settings.setTokenSavings': { toolOutputStore: boolean };
   /** P12-F3: which moments notify on this PC, and quiet hours. Resolves NotificationSettingsView. */
   'settings.getNotifications': Record<string, never>;
   /** Save them all at once. Resolves the saved NotificationSettingsView. */
@@ -540,6 +547,8 @@ export interface BridgeRequests {
   /** P3-B12: what each subscription tool last said of its plan's room. Resolves { plans }. */
   'usage.plans': Record<string, never>;
   'usage.series': { days: number };
+  /** P9-F1: tokens and cache share per thread over the last `days` local days (1..90). Resolves { threads }. */
+  'usage.threads': { days: number };
   /**
    * Memory (P2-B3): one scope's facts, newest first; botId with scope 'bot' only.
    * includeSuperseded adds edited-away versions (audit). Resolves { facts: MemoryFact[] }.
@@ -803,11 +812,14 @@ export interface BridgeRequests {
   'gmailClient.setClientId': { clientId: string };
   /** Main reads the clipboard once and keeps the secret if it fits; GMAIL_CLIPBOARD_EMPTY / GMAIL_SECRET_SHAPE. */
   'gmailClient.pasteSecret': Record<string, never>;
-  /** Sign in in the person's browser; GMAIL_NEEDS_CLIENT, or connection.connect's CONNECT_* codes. */
-  'gmailClient.connect': Record<string, never>;
-  /** End the sign-in at Google and forget its tokens; the client stays. */
-  'gmailClient.revoke': Record<string, never>;
-  /** Revoke, then forget the client id and delete the secret. */
+  /** Sign one app in, in the person's browser (no app: Gmail); GMAIL_NEEDS_CLIENT, or connection.connect's CONNECT_* codes. */
+  'gmailClient.connect': { app?: GoogleApp };
+  /**
+   * End one app's sign-in and forget its tokens (no app: Gmail); the client stays. While another
+   * of the apps is signed in, only here: Google ends them all at once, so the last one tells Google.
+   */
+  'gmailClient.revoke': { app?: GoogleApp };
+  /** Revoke every app, then forget the client id and delete the secret. */
   'gmailClient.forget': Record<string, never>;
   /** GitHub with the person's own OAuth app (P6-B3). Resolves GithubClientView; never a token. */
   'githubClient.get': Record<string, never>;
@@ -977,12 +989,20 @@ export const SLACK_FAILURES = Object.freeze(['SLACK_AUTH', 'SLACK_NO_TOKENS', 'S
 export const GOOGLE_CLIENT_ID_PATTERN = /^[0-9]{6,30}-[a-z0-9]{8,64}\.apps\.googleusercontent\.com$/;
 export const GOOGLE_CLIENT_ID_MAX = 140;
 export const GMAIL_CLIENT_STATUSES = Object.freeze(['none', 'connected', 'needs_sign_in'] as const);
+/** The Google apps that sign in with the same client (P6-B5 Gmail, P6-B3 Calendar and Drive). */
+export const GOOGLE_APPS = Object.freeze(['gmail', 'calendar', 'drive'] as const);
+export type GoogleApp = (typeof GOOGLE_APPS)[number];
 export interface GmailClientView {
   /** Empty when not set yet. */
   clientId: string;
   /** Whether the client secret is in the vault. Never the secret. */
   secretSaved: boolean;
+  /** Gmail's sign-in. */
   status: (typeof GMAIL_CLIENT_STATUSES)[number];
+  /** Google Calendar's sign-in (P6-B3). */
+  calendar: (typeof GMAIL_CLIENT_STATUSES)[number];
+  /** Google Drive's sign-in (P6-B3). */
+  drive: (typeof GMAIL_CLIENT_STATUSES)[number];
 }
 
 /** Mirrors packages/shared/src/github-client.ts (P6-B3). */
