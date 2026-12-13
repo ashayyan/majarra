@@ -2,7 +2,7 @@
 // which electron-builder puts in resources/terminal, outside the asar because it is native. Main
 // loads it from there on the first terminal open. Only this platform's prebuilds are kept; a
 // platform without one gets an empty folder and the terminal shows as not available.
-import { cpSync, existsSync, mkdirSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import process from 'node:process';
@@ -28,6 +28,11 @@ if (mine.length === 0) {
     dereference: true,
     filter: (src) => !/\.test\.js$|\.map$/.test(src),
   });
-  for (const dir of mine) cpSync(path.join(prebuilds, dir), path.join(dest, 'prebuilds', dir), { recursive: true, dereference: true });
+  for (const dir of mine) {
+    cpSync(path.join(prebuilds, dir), path.join(dest, 'prebuilds', dir), { recursive: true, dereference: true });
+    // macOS: node-pty runs spawn-helper to start the shell; the package does not always ship it executable.
+    const helper = path.join(dest, 'prebuilds', dir, 'spawn-helper');
+    if (existsSync(helper)) chmodSync(helper, 0o755);
+  }
   process.stdout.write(`terminal: staged node-pty (${mine.join(', ')})\n`);
 }
