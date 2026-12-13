@@ -164,6 +164,12 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'slack.set',
   'slack.pasteToken',
   'slack.forget',
+  'telegram.get',
+  'telegram.set',
+  'telegram.pasteToken',
+  'telegram.pair',
+  'telegram.unpair',
+  'telegram.forget',
   'gmailClient.get',
   'gmailClient.setClientId',
   'gmailClient.pasteSecret',
@@ -774,6 +780,18 @@ export interface BridgeRequests {
   'slack.pasteToken': { kind: 'app' | 'bot' };
   /** Turn off and delete both tokens. Resolves SlackView. */
   'slack.forget': Record<string, never>;
+  /** Messaging gateway v1: Telegram (P8-B6). Resolves TelegramView; no answer carries the token or a chat id. */
+  'telegram.get': Record<string, never>;
+  /** Save the choices: TELEGRAM_NEEDS_TOKEN to turn on without the token, TELEGRAM_TARGET_GONE for a gone bot or room. */
+  'telegram.set': { enabled: boolean; route: TelegramRoute };
+  /** Main reads the clipboard once and keeps the token if it fits; TELEGRAM_CLIPBOARD_EMPTY / TELEGRAM_TOKEN_SHAPE. */
+  'telegram.pasteToken': Record<string, never>;
+  /** A new one-time code to send to the bot; TELEGRAM_NEEDS_ON while off. */
+  'telegram.pair': Record<string, never>;
+  /** Unpair every chat. */
+  'telegram.unpair': Record<string, never>;
+  /** Turn off, unpair every chat and delete the token. */
+  'telegram.forget': Record<string, never>;
   /** Gmail with the person's own Google client (P6-B5). Resolves GmailClientView; never a secret or token. */
   'gmailClient.get': Record<string, never>;
   /** Save the client id (empty clears it); a new id ends the sign-in made with the old one. */
@@ -1066,6 +1084,28 @@ export interface MeetingSummaryView {
   title: string;
   heldOn: string;
   summary: string;
+}
+
+/** Mirrors packages/shared/src/telegram.ts (P8-B6). */
+export const TELEGRAM_STATES = Object.freeze(['off', 'connecting', 'on', 'failed'] as const);
+export const TELEGRAM_FAILURES = Object.freeze(['TELEGRAM_NO_TOKEN', 'TELEGRAM_AUTH', 'TELEGRAM_CONFLICT'] as const);
+export const TELEGRAM_PAIRED_MAX = 5;
+export const TELEGRAM_PAIR_CODE_PATTERN = /^[A-HJ-NP-Z2-9]{8}$/;
+
+export type TelegramRoute = { kind: 'chat' } | { kind: 'bot'; botId: string } | { kind: 'room'; roomId: string };
+
+export interface TelegramView {
+  enabled: boolean;
+  /** Where Telegram messages go: a plain chat, one bot or a room. */
+  route: TelegramRoute;
+  /** Whether the bot token is in the vault. Never the token. */
+  token: boolean;
+  /** How many Telegram chats are paired. Never their ids. */
+  paired: number;
+  /** The one-time code to send to the bot, while one waits. */
+  pairing: { code: string; expiresAt: string } | null;
+  state: (typeof TELEGRAM_STATES)[number];
+  failure: (typeof TELEGRAM_FAILURES)[number] | null;
 }
 
 /** Mirrors packages/shared/src/catalogue.ts (P11-B3). */

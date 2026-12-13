@@ -16,6 +16,7 @@ import {
   type PhoneErrorCode,
   type ApiProviderErrorCode,
   type SlackErrorCode,
+  type TelegramErrorCode,
   type GmailClientErrorCode,
   type LocalMcpErrorCode,
   type VoiceErrorCode,
@@ -48,6 +49,7 @@ export type IpcResponseErrorCode =
   | CatalogueErrorCode
   | PhoneErrorCode
   | SlackErrorCode
+  | TelegramErrorCode
   | GmailClientErrorCode
   | LocalMcpErrorCode
   | ApiProviderErrorCode
@@ -288,6 +290,22 @@ const VOICE_RULE_MESSAGES: Record<VoiceErrorCode, string> = {
   VOICE_FAILED: 'The speech could not be turned into text',
 };
 
+/** Thrown by telegram.* (P8-B6). Carries a code only, never clipboard text. */
+export class TelegramRuleError extends Error {
+  constructor(readonly code: TelegramErrorCode) {
+    super(code);
+    this.name = 'TelegramRuleError';
+  }
+}
+
+const TELEGRAM_RULE_MESSAGES: Record<TelegramErrorCode, string> = {
+  TELEGRAM_CLIPBOARD_EMPTY: 'Nothing is copied',
+  TELEGRAM_TOKEN_SHAPE: 'What is copied is not a Telegram bot token',
+  TELEGRAM_NEEDS_TOKEN: 'Paste the Telegram bot token first',
+  TELEGRAM_NEEDS_ON: 'Turn Telegram on first',
+  TELEGRAM_TARGET_GONE: 'That bot or room is gone',
+};
+
 const PHONE_RULE_MESSAGES: Record<PhoneErrorCode, string> = {
   PHONE_UNREACHABLE: 'The push server could not be reached',
   PHONE_REFUSED: 'The push server refused the message',
@@ -377,6 +395,9 @@ export function createIpcDispatcher(handlers: IpcHandlers, options: DispatcherOp
       }
       if (error instanceof SlackRuleError) {
         return { ok: false, error: { code: error.code, message: SLACK_RULE_MESSAGES[error.code] } };
+      }
+      if (error instanceof TelegramRuleError) {
+        return { ok: false, error: { code: error.code, message: TELEGRAM_RULE_MESSAGES[error.code] } };
       }
       if (error instanceof GmailClientRuleError) {
         return { ok: false, error: { code: error.code, message: GMAIL_CLIENT_RULE_MESSAGES[error.code] } };

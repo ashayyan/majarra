@@ -22,6 +22,7 @@ import type { CatalogueRefreshResponse, CatalogueSearchResponse } from './catalo
 import type { AskBarItem, AskBarState } from './ask-bar.js';
 import type { PhoneSettings, PhoneTestResponse } from './phone.js';
 import type { SlackView } from './slack.js';
+import type { TelegramView } from './telegram.js';
 import type { GmailClientView } from './gmail-client.js';
 import type { LocalMcpListResponse, LocalMcpPreview, LocalMcpRemoveResponse, LocalMcpView } from './local-mcp.js';
 import type { ApiProviderHealth, ApiProvidersView } from './api-providers.js';
@@ -325,6 +326,12 @@ export interface IpcResponses {
   'slack.set': SlackView;
   'slack.pasteToken': SlackView;
   'slack.forget': SlackView;
+  'telegram.get': TelegramView;
+  'telegram.set': TelegramView;
+  'telegram.pasteToken': TelegramView;
+  'telegram.pair': TelegramView;
+  'telegram.unpair': TelegramView;
+  'telegram.forget': TelegramView;
   'gmailClient.get': GmailClientView;
   'gmailClient.setClientId': GmailClientView;
   'gmailClient.pasteSecret': GmailClientView;

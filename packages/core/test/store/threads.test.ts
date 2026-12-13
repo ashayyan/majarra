@@ -52,6 +52,26 @@ describe('ThreadStore', () => {
     expect(store.lastReply('00000000-0000-4000-8000-0000000000cc')).toBeNull();
   });
 
+  it("reads each run's last reply after a message, in order, for Telegram (P8-B6)", () => {
+    const thread = store.create({ title: 't' });
+    const before = '00000000-0000-4000-8000-0000000000a0';
+    const r1 = '00000000-0000-4000-8000-0000000000a1';
+    const r2 = '00000000-0000-4000-8000-0000000000a2';
+    const run = db.prepare("INSERT INTO run (id, thread_id, engine, status, started_at) VALUES (?, ?, 'fake', 'done', '2026-12-11T00:00:00.000Z')");
+    for (const id of [before, r1, r2]) run.run(id, thread.id);
+    const insert = db.prepare("INSERT INTO message (id, thread_id, run_id, role, text, created_at) VALUES (?, ?, ?, 'assistant', ?, ?)");
+    insert.run('00000000-0000-4000-8000-0000000000b0', thread.id, before, 'Earlier answer', '2026-12-11T00:00:00.500Z');
+    const asked = store.send({ threadId: thread.id, text: 'Plan the trip' });
+    insert.run('00000000-0000-4000-8000-0000000000b1', thread.id, r1, 'Working on it', '2026-12-11T00:00:01.000Z');
+    insert.run('00000000-0000-4000-8000-0000000000b2', thread.id, r1, 'Flights booked? No: waiting for you.', '2026-12-11T00:00:02.000Z');
+    insert.run('00000000-0000-4000-8000-0000000000b3', thread.id, r2, 'Hotel found.', '2026-12-11T00:00:03.000Z');
+    expect(store.repliesAfter(thread.id, asked.id)).toEqual([
+      { botId: null, text: 'Flights booked? No: waiting for you.' },
+      { botId: null, text: 'Hotel found.' },
+    ]);
+    expect(store.repliesAfter(thread.id, '00000000-0000-4000-8000-0000000000cc')).toEqual([]);
+  });
+
   it('returns null for an unknown thread', () => {
     expect(store.get('00000000-0000-4000-8000-000000000000')).toBeNull();
   });

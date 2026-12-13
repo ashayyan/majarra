@@ -49,6 +49,9 @@ import {
   QueuedMessages,
   SecretStore,
   SlackBridge,
+  TELEGRAM_WORDS,
+  TelegramBridge,
+  telegramChat,
   ConnectionStore,
   ConnectorTools,
   LocalServerStore,
@@ -154,6 +157,7 @@ import { createBotFileService } from './bot-files.js';
 import { createPageRecording } from './page-recording.js';
 import { PHONE_ANSWER_TEXT, createPhone, openPhoneSettings } from './phone.js';
 import { SLACK_APP_TOKEN_LABEL, SLACK_BOT_TOKEN_LABEL, createSlack, type Slack } from './slack.js';
+import { TELEGRAM_TOKEN_LABEL, createTelegram } from './telegram.js';
 import { createLocalMcp } from './local-mcp.js';
 import { openFollowUpSeen, startFollowUps } from './follow-ups.js';
 import { calendarConnected, chatConnected, connectedOfferSources, notesConnected, openOfferSeen, startOffers } from './offers.js';
@@ -1302,6 +1306,41 @@ if (!app.requestSingleInstanceLock()) {
     });
     slackRef = slack;
     if (!__MAJARRA_E2E__) slack.start();
+    // P8-B6: messaging gateway v1, Telegram. Majarra long-polls the person's own bot from the PC
+    // (no webhook, no public address) only while it is on. Only chats paired with the code shown in
+    // Settings count; each message starts or continues a chat with the chosen bot or room as an
+    // unattended run, so sends, payments, deletes and posts wait for the person's yes here. The
+    // answer goes back to that chat only. The token lives in the vault, never in a log.
+    const telegramWords = () => TELEGRAM_WORDS[uiLocale(locale)];
+    const telegram = createTelegram({
+      dataDir: app.getPath('userData'),
+      vault: () => secrets,
+      readClipboard: () => clipboard.readText(),
+      clearClipboard: () => clipboard.clear(),
+      botExists: (botId) => store.bots.isLive(botId),
+      roomExists: (roomId) => store.rooms.get(roomId) !== null,
+      makeBridge: (route, gate) =>
+        new TelegramBridge({
+          token: () => secrets?.get(TELEGRAM_TOKEN_LABEL) ?? null,
+          isPaired: gate.isPaired,
+          pairing: gate.pairing,
+          onPaired: gate.onPaired,
+          words: telegramWords,
+          chat: telegramChat({
+            route,
+            threads: store.threads,
+            send: (input) => orchestrator.send(input),
+            botName: (botId) => store.bots.get(botId)?.name ?? null,
+            words: telegramWords,
+            title: askBarTitle,
+          }),
+          fetch: (url, init) => fetch(url, init),
+          log: (entry) => log({ ...entry }),
+        }),
+      log: (entry) => log({ ...entry }),
+      audit: (kind, summary) => audit.record({ kind, summary }),
+    });
+    if (!__MAJARRA_E2E__) telegram.start();
     // P5-B3: the check for a newer published version. Off until turned on in Settings, and it never
     // downloads or installs anything: a newer version opens its release page in the person's browser.
     const updates = new UpdateChecker({
@@ -1328,6 +1367,8 @@ if (!app.requestSingleInstanceLock()) {
             askBar.close();
             // P12-I1: Slack stops listening until Majarra starts again or the person saves its settings.
             slack.dispose();
+            // P8-B6: Telegram stops polling the same way.
+            telegram.dispose();
             pcControl.killSwitch();
             // P12-C4: the kill switch forgets the page too, so nothing goes back to it.
             await browserHost.close({ forget: true });
@@ -1350,6 +1391,7 @@ if (!app.requestSingleInstanceLock()) {
       voice.close();
       askBar.dispose();
       slack.dispose();
+      telegram.dispose();
       updates.stop();
       scheduler.stop();
       // Jobs keep their state for the next start; the turns abortAll cancels do not cancel them.
@@ -1512,6 +1554,8 @@ if (!app.requestSingleInstanceLock()) {
           phone,
           // P12-I1: bots in Slack: settings, tokens from the clipboard, forget.
           slack,
+          // P8-B6: Telegram gateway: settings, token from the clipboard, pairing a chat.
+          telegram,
           // P6-B5: Gmail with the person's own Google client: client id, secret from the clipboard, sign in, revoke.
           gmailClient,
           // P6-B1 (stdio): local MCP servers, added and confirmed only by the person.
