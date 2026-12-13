@@ -646,6 +646,13 @@
   inline-size: 100%;
   box-sizing: border-box;
 }
+/* P8-B4: archived skills wait behind a disclosure. */
+.skills-archived {
+  margin-block-start: var(--space-2, 8px);
+}
+.skills-archived > summary {
+  cursor: pointer;
+}
 
 /* P12-M2: import from another assistant. */
 .memory-import {

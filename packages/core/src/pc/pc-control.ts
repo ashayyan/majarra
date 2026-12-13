@@ -21,8 +21,11 @@ export interface PcApp {
   readonly id?: string;
 }
 
+import { sensitiveScreen, treeIsThin, type PcPicture, type PcShot, type SensitiveScreen } from './screen-picture.js';
+
 export type PcAction =
   | { readonly kind: 'look' }
+  | { readonly kind: 'see' }
   | { readonly kind: 'click'; readonly x: number; readonly y: number }
   | { readonly kind: 'type'; readonly text: string }
   | { readonly kind: 'key'; readonly key: string };
@@ -42,6 +45,16 @@ export interface PcDriver {
   click(app: PcApp, x: number, y: number, signal: AbortSignal): Promise<void>;
   type(app: PcApp, text: string, signal: AbortSignal): Promise<void>;
   key(app: PcApp, key: string, signal: AbortSignal): Promise<void>;
+  /**
+   * P4-B4: whether the window shows a password field anywhere, not only in focus. Throws when it
+   * cannot tell. Absent on a driver that cannot take pictures.
+   */
+  passwordShown?(app: PcApp, signal: AbortSignal): Promise<boolean>;
+  /**
+   * P4-B4: a picture of the app's window, in memory only, with the words read from it. Absent on a
+   * driver that cannot take pictures.
+   */
+  capture?(app: PcApp, signal: AbortSignal): Promise<PcShot>;
 }
 
 /**
@@ -64,6 +77,9 @@ export type PcRefusal =
   | { readonly reason: 'not-allowed'; readonly exe: string }
   | { readonly reason: 'closed'; readonly exe: string; readonly why: PcClosedReason }
   | { readonly reason: 'password-field'; readonly exe: string }
+  | { readonly reason: 'look-first' }
+  | { readonly reason: 'no-picture' }
+  | { readonly reason: 'sensitive-screen'; readonly exe: string; readonly why: SensitiveScreen | 'unchecked' }
   | { readonly reason: 'bad-action' };
 
 export type PcLogEntry =
@@ -95,6 +111,14 @@ function refusalWords(r: PcRefusal): string {
       return `${r.exe} stays closed to bots (${r.why.replace(/-/g, ' ')}). The person does this step.`;
     case 'password-field':
       return 'The cursor is in a password field, or Majarra could not check that it is not. The person types passwords, so nothing was typed.';
+    case 'look-first':
+      return 'Look at the app first. A picture is only for a window whose controls Majarra cannot read, and only right after a look at that window.';
+    case 'no-picture':
+      return 'This computer cannot take pictures of apps.';
+    case 'sensitive-screen':
+      return r.why === 'unchecked'
+        ? 'Majarra could not check the window for a password field or a bank page, so no picture was kept. Stop here and tell the person: they do this step.'
+        : `The window shows ${r.why === 'password' ? 'a password field or a sign-in' : 'a bank or card page'}, so no picture was kept. Stop here and tell the person: they do this step.`;
     case 'bad-action':
       return 'That action is not one the PC control takes.';
   }
@@ -165,6 +189,7 @@ export function closedApp(app: PcApp): PcClosedReason | null {
 function actionOk(action: PcAction): boolean {
   switch (action.kind) {
     case 'look':
+    case 'see':
       return true;
     case 'click':
       return [action.x, action.y].every((n) => Number.isInteger(n) && n >= 0 && n <= PC_COORD_MAX);
@@ -190,6 +215,8 @@ export class PcControl {
   readonly #log: (entry: PcLogEntry) => void;
   /** The bots the person started, each with the signal its actions run under. */
   readonly #running = new Map<string, AbortController>();
+  /** P4-B4: per bot, the window whose last look was thin, the only one it may take a picture of. */
+  readonly #thin = new Map<string, string>();
 
   constructor(options: PcControlOptions) {
     this.#driver = options.driver;
@@ -215,27 +242,22 @@ export class PcControl {
    * for this bot, an app in front, that app not closed, that app allowed for this bot, and, before
    * typing or a key that is not only a move, that the focus is not a password field.
    */
-  async act(botId: string, action: PcAction): Promise<string | undefined> {
-    if (!actionOk(action)) this.#refuse(botId, action, { reason: 'bad-action' });
-    const run = this.#running.get(botId);
-    if (!run) this.#refuse(botId, action, { reason: 'off' });
-    const app = await this.#driver.foreground();
-    if (run.signal.aborted || this.#running.get(botId) !== run) this.#refuse(botId, action, { reason: 'stopped' });
-    if (app === null) this.#refuse(botId, action, { reason: 'no-app' });
-    const exe = base(app.exe);
-    const why = closedApp(app);
-    if (why !== null) this.#refuse(botId, action, { reason: 'closed', exe, why });
-    if (!this.#allowed(botId).has(exe)) this.#refuse(botId, action, { reason: 'not-allowed', exe });
+  async act(botId: string, action: Exclude<PcAction, { kind: 'see' }>): Promise<string | undefined> {
+    const { app, exe, run } = await this.#gate(botId, action);
     if (action.kind === 'type' || (action.kind === 'key' && !isNavKey(action.key))) {
       // Fail closed: when the driver cannot tell, nothing is typed.
       const password = await this.#driver.passwordFocused(app, run.signal).catch(() => true);
-      if (run.signal.aborted || this.#running.get(botId) !== run) this.#refuse(botId, action, { reason: 'stopped' });
+      this.#stillOn(botId, run, action);
       if (password) this.#refuse(botId, action, { reason: 'password-field', exe });
     }
     this.#log({ kind: 'act', botId, exe, action: action.kind, ...(action.kind === 'type' && { chars: action.text.length }) });
     switch (action.kind) {
-      case 'look':
-        return this.#driver.look(app, run.signal);
+      case 'look': {
+        const text = await this.#driver.look(app, run.signal);
+        if (app.id !== undefined && treeIsThin(text)) this.#thin.set(botId, app.id);
+        else this.#thin.delete(botId);
+        return text;
+      }
       case 'click':
         await this.#driver.click(app, action.x, action.y, run.signal);
         return undefined;
@@ -246,6 +268,61 @@ export class PcControl {
         await this.#driver.key(app, action.key, run.signal);
         return undefined;
     }
+  }
+
+  /**
+   * P4-B4: a picture of the app in front, the fallback when UI Automation cannot read it. The
+   * gate's rules hold, and more: only right after a look at that same window found little; not
+   * when the window's title, any field in it, or the words read from the picture show a password
+   * field, a sign-in or a bank page; and not when those words could not be read. A picture that
+   * is not kept is wiped. The words read from it never leave this method.
+   */
+  async see(botId: string): Promise<PcPicture> {
+    const action: PcAction = { kind: 'see' };
+    const { app, exe, run } = await this.#gate(botId, action);
+    const passwordShown = this.#driver.passwordShown?.bind(this.#driver);
+    const capture = this.#driver.capture?.bind(this.#driver);
+    if (!passwordShown || !capture) this.#refuse(botId, action, { reason: 'no-picture' });
+    if (app.id === undefined || this.#thin.get(botId) !== app.id) this.#refuse(botId, action, { reason: 'look-first' });
+    const byTitle = sensitiveScreen(app.title);
+    if (byTitle !== null) this.#refuse(botId, action, { reason: 'sensitive-screen', exe, why: byTitle });
+    // Fail closed: when the driver cannot tell, no picture is taken.
+    const shown = await passwordShown(app, run.signal).catch(() => true);
+    this.#stillOn(botId, run, action);
+    if (shown) this.#refuse(botId, action, { reason: 'sensitive-screen', exe, why: 'password' });
+    const shot = await capture(app, run.signal);
+    const drop = (refusal: PcRefusal): never => {
+      shot.png.fill(0);
+      this.#refuse(botId, action, refusal);
+    };
+    if (run.signal.aborted || this.#running.get(botId) !== run) drop({ reason: 'stopped' });
+    if (shot.words === null) drop({ reason: 'sensitive-screen', exe, why: 'unchecked' });
+    const byWords = sensitiveScreen(shot.words ?? '');
+    if (byWords !== null) drop({ reason: 'sensitive-screen', exe, why: byWords });
+    this.#log({ kind: 'act', botId, exe, action: 'see' });
+    return { png: shot.png, width: shot.width, height: shot.height, windowWidth: shot.windowWidth, windowHeight: shot.windowHeight };
+  }
+
+  /**
+   * The checks every action passes, in order: the action's shape, control on for this bot, an
+   * app in front, that app not closed, and that app allowed for this bot.
+   */
+  async #gate(botId: string, action: PcAction): Promise<{ app: PcApp; exe: string; run: AbortController }> {
+    if (!actionOk(action)) this.#refuse(botId, action, { reason: 'bad-action' });
+    const run = this.#running.get(botId);
+    if (!run) this.#refuse(botId, action, { reason: 'off' });
+    const app = await this.#driver.foreground();
+    this.#stillOn(botId, run, action);
+    if (app === null) this.#refuse(botId, action, { reason: 'no-app' });
+    const exe = base(app.exe);
+    const why = closedApp(app);
+    if (why !== null) this.#refuse(botId, action, { reason: 'closed', exe, why });
+    if (!this.#allowed(botId).has(exe)) this.#refuse(botId, action, { reason: 'not-allowed', exe });
+    return { app, exe, run };
+  }
+
+  #stillOn(botId: string, run: AbortController, action: PcAction): void {
+    if (run.signal.aborted || this.#running.get(botId) !== run) this.#refuse(botId, action, { reason: 'stopped' });
   }
 
   /** The person ends control for one bot, or for every bot when none is named. */
@@ -264,6 +341,7 @@ export class PcControl {
     for (const id of ids) {
       this.#running.get(id)?.abort();
       this.#running.delete(id);
+      this.#thin.delete(id);
     }
     this.#log({ kind: 'stop', by });
   }
@@ -278,7 +356,9 @@ export class PcControl {
       botId,
       action: action.kind,
       reason: refusal.reason,
-      ...((refusal.reason === 'closed' || refusal.reason === 'not-allowed' || refusal.reason === 'password-field') && { exe: refusal.exe }),
+      ...((refusal.reason === 'closed' || refusal.reason === 'not-allowed' || refusal.reason === 'password-field' || refusal.reason === 'sensitive-screen') && {
+        exe: refusal.exe,
+      }),
     });
     throw new PcRefusedError(refusal);
   }

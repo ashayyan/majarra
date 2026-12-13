@@ -263,3 +263,157 @@ describe('PcControl', () => {
     expect(core.PcDriverError).toBe(PcDriverError);
   });
 });
+
+/** P4-B4: a picture of the window, only when UI Automation cannot read it. */
+describe('PcControl.see (screenshot fallback)', () => {
+  const THIN = 'Window "Game", 800x600.\n- title bar "Game" [0,0 800x30]\n  - button "Close" [760,0 40x30]\n- pane [0,30 800x570]\n';
+  const RICH = Array.from({ length: 20 }, (_, i) => `- button "Item ${String(i)}" [0,${String(i)} 10x10]`).join('\n');
+
+  function seeSetup(opts: { tree?: string; words?: string | null; shown?: boolean | 'unknown'; title?: string; capture?: boolean } = {}) {
+    const calls: string[] = [];
+    let front: PcApp = { exe: 'game.exe', title: opts.title ?? 'Game', id: '10:20' };
+    let tree = opts.tree ?? THIN;
+    let words: string | null = opts.words === undefined ? 'Score 1200 Play' : opts.words;
+    let shown = opts.shown ?? false;
+    let hold: ((signal: AbortSignal) => Promise<void>) | null = null;
+    const pictures: Uint8Array[] = [];
+    const driver: PcDriver = {
+      foreground: async () => front,
+      passwordFocused: async () => false,
+      look: async () => (calls.push('look'), tree),
+      click: async () => void calls.push('click'),
+      type: async () => void calls.push('type'),
+      key: async () => void calls.push('key'),
+      ...(opts.capture !== false && {
+        passwordShown: async () => {
+          calls.push('shown?');
+          if (shown === 'unknown') throw new Error('cannot tell');
+          return shown;
+        },
+        capture: async (_app: PcApp, signal: AbortSignal) => {
+          calls.push('capture');
+          if (hold) await hold(signal);
+          const png = new Uint8Array([137, 80, 78, 71, 1, 2, 3]);
+          pictures.push(png);
+          return { png, width: 640, height: 480, windowWidth: 800, windowHeight: 600, words };
+        },
+      }),
+    };
+    const log: PcLogEntry[] = [];
+    const pc = new PcControl({ driver, allowedFor: () => ['game.exe'], log: (e) => log.push(e) });
+    return {
+      pc,
+      calls,
+      log,
+      pictures,
+      setFront: (a: PcApp) => (front = a),
+      setTree: (t: string) => (tree = t),
+      setWords: (w: string | null) => (words = w),
+      setShown: (s: typeof shown) => (shown = s),
+      setHold: (h: typeof hold) => (hold = h),
+    };
+  }
+
+  it('takes a picture after a look found little, and gives the bot no screen words', async () => {
+    const s = seeSetup();
+    s.pc.start('player');
+    await s.pc.act('player', { kind: 'look' });
+    const picture = await s.pc.see('player');
+    expect(picture).toEqual({ png: new Uint8Array([137, 80, 78, 71, 1, 2, 3]), width: 640, height: 480, windowWidth: 800, windowHeight: 600 });
+    expect(picture).not.toHaveProperty('words');
+    expect(s.calls).toEqual(['look', 'shown?', 'capture']);
+    expect(s.log.at(-1)).toEqual({ kind: 'act', botId: 'player', exe: 'game', action: 'see' });
+    expect(JSON.stringify(s.log)).not.toContain('Score');
+  });
+
+  it('reads the accessibility tree first: no picture before a look, after a full one, or of another window', async () => {
+    const s = seeSetup();
+    s.pc.start('player');
+    expect(await refusal(s.pc.see('player'))).toBe('look-first');
+    s.setTree(RICH);
+    await s.pc.act('player', { kind: 'look' });
+    expect(await refusal(s.pc.see('player'))).toBe('look-first');
+    s.setTree(THIN);
+    await s.pc.act('player', { kind: 'look' });
+    s.setFront({ exe: 'game.exe', title: 'Game', id: '11:20' });
+    expect(await refusal(s.pc.see('player'))).toBe('look-first');
+    expect(s.calls.filter((c) => c === 'capture')).toEqual([]);
+  });
+
+  it('keeps every rule of the gate: off, not allowed, closed apps', async () => {
+    const s = seeSetup();
+    expect(await refusal(s.pc.see('player'))).toBe('off');
+    s.pc.start('player');
+    await s.pc.act('player', { kind: 'look' });
+    s.setFront({ exe: 'other.exe', title: 'Other', id: '10:20' });
+    expect(await refusal(s.pc.see('player'))).toBe('not-allowed');
+    s.setFront({ exe: 'game.exe', title: 'Al Rajhi Bank', id: '10:20' });
+    expect(await refusal(s.pc.see('player'))).toBe('closed');
+    expect(s.calls).not.toContain('capture');
+  });
+
+  it('stops for the person when the title shows a sign-in, before any picture', async () => {
+    const s = seeSetup({ title: 'Sign in - Game' });
+    s.pc.start('player');
+    await s.pc.act('player', { kind: 'look' });
+    const e = await s.pc.see('player').catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(PcRefusedError);
+    expect((e as PcRefusedError).refusal).toEqual({ reason: 'sensitive-screen', exe: 'game', why: 'password' });
+    expect((e as PcRefusedError).message).toMatch(/person/);
+    expect(s.calls).not.toContain('capture');
+  });
+
+  it('stops for the person when a password field shows, or when that cannot be checked', async () => {
+    for (const shown of [true, 'unknown'] as const) {
+      const s = seeSetup({ shown });
+      s.pc.start('player');
+      await s.pc.act('player', { kind: 'look' });
+      expect(await refusal(s.pc.see('player'))).toBe('sensitive-screen');
+      expect(s.calls).not.toContain('capture');
+    }
+  });
+
+  it('drops the picture when it shows a password or bank page, or its words could not be read', async () => {
+    for (const [words, why] of [
+      ['Enter your password', 'password'],
+      ['Available balance 3,000 SAR', 'banking'],
+      ['الرصيد المتاح', 'banking'],
+      [null, 'unchecked'],
+    ] as const) {
+      const s = seeSetup({ words });
+      s.pc.start('player');
+      await s.pc.act('player', { kind: 'look' });
+      const e = await s.pc.see('player').catch((x: unknown) => x);
+      expect((e as PcRefusedError).refusal).toEqual({ reason: 'sensitive-screen', exe: 'game', why });
+      expect([...(s.pictures[0] ?? [1])].every((b) => b === 0)).toBe(true);
+      expect(s.log.at(-1)).toEqual({ kind: 'refused', botId: 'player', action: 'see', reason: 'sensitive-screen', exe: 'game' });
+    }
+  });
+
+  it('says so when this computer cannot take pictures', async () => {
+    const s = seeSetup({ capture: false });
+    s.pc.start('player');
+    await s.pc.act('player', { kind: 'look' });
+    expect(await refusal(s.pc.see('player'))).toBe('no-picture');
+  });
+
+  it('the kill switch during a picture drops it', async () => {
+    const s = seeSetup();
+    s.pc.start('player');
+    await s.pc.act('player', { kind: 'look' });
+    s.setHold(async () => {
+      s.pc.killSwitch();
+    });
+    expect(await refusal(s.pc.see('player'))).toBe('stopped');
+    expect([...(s.pictures[0] ?? [1])].every((b) => b === 0)).toBe(true);
+  });
+
+  it('forgets the thin look when control ends', async () => {
+    const s = seeSetup();
+    s.pc.start('player');
+    await s.pc.act('player', { kind: 'look' });
+    s.pc.stop('player');
+    s.pc.start('player');
+    expect(await refusal(s.pc.see('player'))).toBe('look-first');
+  });
+});

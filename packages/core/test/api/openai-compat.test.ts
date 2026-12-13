@@ -203,6 +203,21 @@ describe('OpenAiCompatEngine', () => {
     expect(log[1]?.body.messages.at(-1)?.content?.length).toBe(API_TOOL_RESULT_MAX + 1);
   });
 
+  it('says a picture from a tool did not reach this model, and never sends its data (P4-B4)', async () => {
+    const log: FakeFetchLog[] = [];
+    const e = new OpenAiCompatEngine({
+      id: 'api-openai',
+      provider: OPENAI,
+      tools: { ...fakeTools(), call: async () => ({ text: 'A picture of the window.', isError: false, image: { data: 'iVBORpicturedata', mimeType: 'image/png' as const } }) },
+      fetch: fakeFetch('openai', { log }),
+    });
+    await collect(e, 'approval', { onEvent: approveAll(e) });
+    const sent = log[1]?.body.messages.at(-1)?.content ?? '';
+    expect(sent).toContain('A picture of the window.');
+    expect(sent).toMatch(/picture.*not.*this model/i);
+    expect(JSON.stringify(log)).not.toContain('iVBORpicturedata');
+  });
+
   it('bad arguments and unknown tools run nothing and ask nothing; the model hears why', async () => {
     const log: FakeFetchLog[] = [];
     const calls: { name: string; args: unknown }[] = [];
