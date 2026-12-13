@@ -200,6 +200,29 @@ describe('createDefaultHandlers with an orchestrator', () => {
     expect(detail?.messages.map((m) => m.role)).toEqual(['user', 'assistant']);
   });
 
+  it('a /model change after the first reply reaches the next turn, and its run and usage name the new model (P3-Q1)', async () => {
+    await orchestrator.cancelAll();
+    orchestrator = new Orchestrator({
+      db,
+      threads,
+      engine: new FakeEngine(),
+      onEvent: (p) => pushed.push(p),
+      threadChoiceFor: (id) => threads.choice(id),
+    });
+    handlers = createDefaultHandlers({ appVersion: '0.0.0', threads, orchestrator });
+    const created = await handlers['thread.create']({ title: 't' });
+    const ended = (): number => pushed.filter((p) => p.event.type === 'result').length;
+
+    await handlers['thread.send']({ threadId: created.id, text: 'plain' });
+    await vi.waitFor(() => expect(ended()).toBe(1));
+    await handlers['thread.setModel']({ threadId: created.id, model: 'sonnet' });
+    await handlers['thread.send']({ threadId: created.id, text: 'plain' });
+    await vi.waitFor(() => expect(ended()).toBe(2));
+
+    expect(db.prepare('SELECT model FROM run ORDER BY started_at, rowid').all()).toEqual([{ model: null }, { model: 'sonnet' }]);
+    expect(db.prepare('SELECT model FROM usage_event ORDER BY created_at, rowid').all()).toEqual([{ model: null }, { model: 'sonnet' }]);
+  });
+
   it('reports a second send while a reply is running as busy', async () => {
     const created = await handlers['thread.create']({ title: 't' });
     await handlers['thread.send']({ threadId: created.id, text: 'slow' });

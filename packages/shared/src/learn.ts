@@ -16,8 +16,11 @@ export const LEARN_PROPOSAL_KINDS = ['memory', 'skill'] as const;
 export const LEARN_PROPOSAL_ACTIONS = ['add', 'replace', 'archive'] as const;
 export type LearnProposalKindView = (typeof LEARN_PROPOSAL_KINDS)[number];
 
-/** Why keeping a proposal did not work: gone (kept, discarded or deleted), text, or a skill problem. */
-export const LEARN_KEEP_PROBLEMS = ['gone', 'text', 'name', 'description', 'steps', 'too_long', 'secret', 'too_many', 'bot'] as const;
+/**
+ * Why keeping a proposal did not work: gone (kept, discarded or deleted), text, a skill problem,
+ * or replay (P8-B3: the skill's steps no longer fit its bot's tools, so it was dropped).
+ */
+export const LEARN_KEEP_PROBLEMS = ['gone', 'text', 'name', 'description', 'steps', 'too_long', 'secret', 'too_many', 'bot', 'replay'] as const;
 export type LearnKeepProblem = (typeof LEARN_KEEP_PROBLEMS)[number];
 
 const id = z.string().min(1).max(100);

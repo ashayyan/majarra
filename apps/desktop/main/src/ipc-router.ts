@@ -16,7 +16,9 @@ import {
   type PhoneErrorCode,
   type ApiProviderErrorCode,
   type SlackErrorCode,
+  type TelegramErrorCode,
   type GmailClientErrorCode,
+  type GithubClientErrorCode,
   type LocalMcpErrorCode,
   type VoiceErrorCode,
   parseIpcRequest,
@@ -48,7 +50,9 @@ export type IpcResponseErrorCode =
   | CatalogueErrorCode
   | PhoneErrorCode
   | SlackErrorCode
+  | TelegramErrorCode
   | GmailClientErrorCode
+  | GithubClientErrorCode
   | LocalMcpErrorCode
   | ApiProviderErrorCode
   | VoiceErrorCode
@@ -223,6 +227,20 @@ export class GmailClientRuleError extends Error {
   }
 }
 
+/** Thrown by githubClient.* (P6-B3). Carries a code only, never GitHub's own words. */
+export class GithubClientRuleError extends Error {
+  constructor(readonly code: GithubClientErrorCode) {
+    super(code);
+    this.name = 'GithubClientRuleError';
+  }
+}
+
+const GITHUB_CLIENT_RULE_MESSAGES: Record<GithubClientErrorCode, string> = {
+  GITHUB_NEEDS_CLIENT: 'Add the GitHub client id first',
+  GITHUB_DEVICE_FLOW_OFF: 'Device flow is not enabled for this GitHub app',
+  GITHUB_BAD_CLIENT: 'GitHub does not know this client id',
+};
+
 const GMAIL_CLIENT_RULE_MESSAGES: Record<GmailClientErrorCode, string> = {
   GMAIL_CLIPBOARD_EMPTY: 'Nothing is copied',
   GMAIL_SECRET_SHAPE: 'What is copied is not a Google client secret',
@@ -286,6 +304,22 @@ const VOICE_RULE_MESSAGES: Record<VoiceErrorCode, string> = {
   VOICE_NOT_AVAILABLE: 'This speech model is not available yet',
   VOICE_BUSY: 'A speech model is still downloading',
   VOICE_FAILED: 'The speech could not be turned into text',
+};
+
+/** Thrown by telegram.* (P8-B6). Carries a code only, never clipboard text. */
+export class TelegramRuleError extends Error {
+  constructor(readonly code: TelegramErrorCode) {
+    super(code);
+    this.name = 'TelegramRuleError';
+  }
+}
+
+const TELEGRAM_RULE_MESSAGES: Record<TelegramErrorCode, string> = {
+  TELEGRAM_CLIPBOARD_EMPTY: 'Nothing is copied',
+  TELEGRAM_TOKEN_SHAPE: 'What is copied is not a Telegram bot token',
+  TELEGRAM_NEEDS_TOKEN: 'Paste the Telegram bot token first',
+  TELEGRAM_NEEDS_ON: 'Turn Telegram on first',
+  TELEGRAM_TARGET_GONE: 'That bot or room is gone',
 };
 
 const PHONE_RULE_MESSAGES: Record<PhoneErrorCode, string> = {
@@ -378,8 +412,14 @@ export function createIpcDispatcher(handlers: IpcHandlers, options: DispatcherOp
       if (error instanceof SlackRuleError) {
         return { ok: false, error: { code: error.code, message: SLACK_RULE_MESSAGES[error.code] } };
       }
+      if (error instanceof TelegramRuleError) {
+        return { ok: false, error: { code: error.code, message: TELEGRAM_RULE_MESSAGES[error.code] } };
+      }
       if (error instanceof GmailClientRuleError) {
         return { ok: false, error: { code: error.code, message: GMAIL_CLIENT_RULE_MESSAGES[error.code] } };
+      }
+      if (error instanceof GithubClientRuleError) {
+        return { ok: false, error: { code: error.code, message: GITHUB_CLIENT_RULE_MESSAGES[error.code] } };
       }
       if (error instanceof VoiceRuleError) {
         return { ok: false, error: { code: error.code, message: VOICE_RULE_MESSAGES[error.code] } };

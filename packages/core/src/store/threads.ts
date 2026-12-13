@@ -284,6 +284,25 @@ export class ThreadStore {
     return row && typeof row.text === 'string' ? row.text : null;
   }
 
+  /**
+   * P8-B6: what was answered to one of the person's messages: each run's last reply written after
+   * it, in the order the runs first wrote, with the bot that wrote it (a room's member) or null.
+   * Empty for an unknown message or thread.
+   */
+  repliesAfter(threadId: string, messageId: string): { botId: string | null; text: string }[] {
+    const rows = this.db
+      .prepare(
+        `SELECT m.run_id, m.bot_id, m.text FROM message m
+          WHERE m.thread_id = ? AND m.role = 'assistant'
+            AND m.rowid > (SELECT rowid FROM message WHERE id = ? AND thread_id = ?)
+          ORDER BY m.rowid`,
+      )
+      .all(threadId, messageId, threadId) as unknown as { run_id: string | null; bot_id: string | null; text: string }[];
+    const byRun = new Map<string, { botId: string | null; text: string }>();
+    rows.forEach((r, i) => byRun.set(r.run_id ?? `#${i}`, { botId: r.bot_id, text: r.text }));
+    return [...byRun.values()];
+  }
+
   /** An opened tool row's full input (tool.get, P1.5-F2), redacted (P4-B3), or null for an unknown id. */
   toolDetail(toolRunId: string): ToolDetail | null {
     const row = this.db

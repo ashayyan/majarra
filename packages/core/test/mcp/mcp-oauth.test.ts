@@ -295,3 +295,16 @@ describe('sign-in helpers', () => {
     expect(tokenExpired({ accessToken: 'x', tokenType: 'Bearer' }, 50_000)).toBe(false);
   });
 });
+
+describe('token answers that carry an error with HTTP 200 (GitHub)', () => {
+  const authServer = { issuer: 'https://github.com', authorizationEndpoint: 'https://github.com/login/oauth/authorize', tokenEndpoint: 'https://github.com/login/oauth/access_token', noResourceIndicator: true as const };
+  const answer = (body: unknown) => (async () => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })) as unknown as typeof fetch;
+  const codeOf = (p: Promise<unknown>) => p.then(() => 'none', (e: unknown) => (e instanceof McpError ? e.code : 'other'));
+
+  it('takes a dead refresh token as a sign-in to do again, and any other error as a failure', async () => {
+    const input = { authServer, client: { clientId: 'Ov23liAbCdEfGhIjKlMn' }, refreshToken: 'r', resource: 'https://api.githubcopilot.com/mcp' };
+    expect(await codeOf(refreshTokens(input, { fetch: answer({ error: 'bad_refresh_token' }) }))).toBe('AUTH_REQUIRED');
+    expect(await codeOf(refreshTokens(input, { fetch: answer({ error: 'invalid_grant' }) }))).toBe('AUTH_REQUIRED');
+    expect(await codeOf(refreshTokens(input, { fetch: answer({ error: 'unsupported_grant_type' }) }))).toBe('HTTP');
+  });
+});

@@ -1,11 +1,51 @@
 import { describe, expect, it } from 'vitest';
-import { COSTED_TURN_USD, FAKE_SCRIPTS, FakeEngine, type FakeScript } from '../src/engines/fake-engine.js';
+import { COSTED_TURN_USD, FAKE_SCRIPTS, FakeEngine, fakeRecallText, type FakeScript } from '../src/engines/fake-engine.js';
 import { EngineInputError } from '../src/engines/types.js';
 import { collect } from './contract/engine-contract.js';
 
 describe('FakeEngine', () => {
-  it('ships the nine recorded scripts', () => {
-    expect(Object.keys(FAKE_SCRIPTS).sort()).toEqual(['approval', 'clarify', 'costed', 'error', 'plain', 'slow', 'timed', 'todo', 'tool_call']);
+  it('ships the eleven recorded scripts', () => {
+    expect(Object.keys(FAKE_SCRIPTS).sort()).toEqual([
+      'approval',
+      'auth_expired',
+      'clarify',
+      'costed',
+      'error',
+      'plain',
+      'recall',
+      'slow',
+      'timed',
+      'todo',
+      'tool_call',
+    ]);
+  });
+
+  it('recall (P3-Q1): a thread\'s session remembers its turns, starts from history, and over again on fresh or a new model', async () => {
+    const engine = new FakeEngine({ scripts: { plain: FAKE_SCRIPTS.recall } });
+    const reply = async (prompt: string, opts: Parameters<typeof collect>[2] = {}): Promise<string> => {
+      const events = await collect(engine, prompt, { threadId: 't', ...opts });
+      expect(events.at(-1)).toMatchObject({ type: 'result', status: 'completed' });
+      return events.flatMap((e) => (e.type === 'text_delta' ? [e.text] : [])).join('');
+    };
+    const earlier = [
+      { role: 'user' as const, text: 'before' },
+      { role: 'assistant' as const, text: 'answer' },
+    ];
+    const one = await reply('one', { history: earlier });
+    expect(one).toBe(fakeRecallText(earlier));
+    const kept = [...earlier, { role: 'user' as const, text: 'one' }, { role: 'assistant' as const, text: one }];
+    // Warm: the session ignores the history it is handed and keeps its own.
+    expect(await reply('two', { history: [] })).toBe(fakeRecallText(kept));
+    // Fresh, or another model: it starts over from the history it is handed.
+    expect(await reply('three', { history: earlier, fresh: true })).toBe(fakeRecallText(earlier));
+    expect(await reply('four', { history: [], model: 'sonnet' })).toBe(fakeRecallText([]));
+    expect(fakeRecallText([])).toBe('سياقي: لا رسائل سابقة.');
+    expect(fakeRecallText(earlier)).toBe('سياقي: 2 رسائل سابقة، أولها «before».');
+  });
+
+  it('auth_expired (AC8): one AUTH_REQUIRED error, not retryable', async () => {
+    const events = await collect(new FakeEngine(), 'auth_expired', { runId: 'r1' });
+    expect(events).toEqual([expect.objectContaining({ type: 'error', code: 'AUTH_REQUIRED', retryable: false })]);
   });
 
   it('todo: a TodoWrite list updated in place, each call finished (P8-F2 todo card)', async () => {

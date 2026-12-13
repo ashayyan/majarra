@@ -7,6 +7,10 @@
  * Safety: a chat that read outside content (tainted) is never reviewed, so a web page or a mail
  * cannot plant a memory. A proposal that reads like an order to the assistant, a permission, or
  * that carries a key, card, account or contact detail is dropped before it is stored.
+ *
+ * P8-B3, verify before keep: a proposed skill is replayed as a dry run (skills/skill-replay.ts)
+ * against the run it came from and the bot's tools, when proposed and again on Keep. One that
+ * fails is dropped; on Keep it is discarded and nothing is saved.
  */
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
@@ -15,7 +19,8 @@ import { looksLikeInstruction } from '../memory/memory-import.js';
 import { MEMORY_TEXT_MAX, type MemoryScope, type MemoryStore } from '../memory/memory-store.js';
 import { threadTaintedIn } from '../policy/policy-engine.js';
 import { findPrivateData } from '../policy/public-check.js';
-import { SkillError, skillProblem, type SkillProblemCode, type SkillStore } from '../skills/skill-store.js';
+import { dryRunSkill, type RecordedStep, type SkillReplayResult } from '../skills/skill-replay.js';
+import { isSpecSkillName, SkillError, skillProblem, type SkillProblemCode, type SkillStore } from '../skills/skill-store.js';
 
 /** Most memories one review may propose. */
 export const LEARN_MEMORIES_MAX = 3;
@@ -76,7 +81,7 @@ export interface LearnProposalInput {
 
 export type LearnKeepResult =
   | { readonly ok: true; readonly kind: LearnProposalKind }
-  | { readonly ok: false; readonly reason: 'gone' | 'text' | SkillProblemCode };
+  | { readonly ok: false; readonly reason: 'gone' | 'text' | 'replay' | SkillProblemCode };
 
 export interface LearnReviewPlan {
   readonly threadId: string;
@@ -97,6 +102,13 @@ export interface LearnReviewOptions {
   readonly enabled?: () => boolean;
   /** True when the chat read outside content. Default: threadTaintedIn. Errors count as tainted. */
   readonly tainted?: (threadId: string) => boolean;
+  /**
+   * P8-B3: the bridge tools a chat's bot has now, by full name (`mcp__majarra__…`), for the
+   * skill dry run; null when unknown (then a skill that uses any fails). Default: unknown.
+   */
+  readonly availableTools?: (threadId: string) => ReadonlySet<string> | null;
+  /** Told when a skill fails its dry run (codes only). Errors are swallowed. */
+  readonly onReplayFailed?: (result: Extract<SkillReplayResult, { ok: false }>['problem'] | 'run') => void;
   /** New proposals were stored (count). Errors are swallowed. */
   readonly onProposals?: (count: number) => void;
   readonly now?: () => Date;
@@ -179,7 +191,7 @@ export function learnableSkill(value: unknown): { name: string; description: str
   const v = value as Record<string, unknown>;
   if (typeof v.name !== 'string' || typeof v.description !== 'string' || typeof v.steps !== 'string') return null;
   const skill = { name: v.name.trim(), description: oneLine(v.description), body: v.steps.trim() };
-  if (skillProblem(skill) !== null) return null;
+  if (skillProblem(skill) !== null || !isSpecSkillName(skill.name)) return null;
   const all = `${skill.description}\n${skill.body}`;
   if (PERMISSION[0]?.test(all) === true || findPrivateData(all).includes('id_number')) return null;
   return skill;
@@ -218,6 +230,8 @@ export class LearnReview implements ReviewJobSource<LearnReviewPlan> {
   readonly #enabled: () => boolean;
   readonly #tainted: (threadId: string) => boolean;
   readonly #onProposals: ((count: number) => void) | undefined;
+  readonly #availableTools: (threadId: string) => ReadonlySet<string> | null;
+  readonly #onReplayFailed: LearnReviewOptions['onReplayFailed'];
   readonly #now: () => Date;
   readonly #newId: () => string;
 
@@ -228,6 +242,8 @@ export class LearnReview implements ReviewJobSource<LearnReviewPlan> {
     this.#enabled = options.enabled ?? (() => true);
     this.#tainted = options.tainted ?? ((threadId) => threadTaintedIn(options.db, threadId));
     this.#onProposals = options.onProposals;
+    this.#availableTools = options.availableTools ?? (() => null);
+    this.#onReplayFailed = options.onReplayFailed;
     this.#now = options.now ?? (() => new Date());
     this.#newId = options.newId ?? (() => randomUUID());
   }
@@ -238,6 +254,39 @@ export class LearnReview implements ReviewJobSource<LearnReviewPlan> {
     } catch {
       return true;
     }
+  }
+
+  /**
+   * The skill dry run (P8-B3): the steps against the run they were learned from, which must
+   * still be a finished run of this chat, and the bot's tools now. True when it passes.
+   */
+  #replays(threadId: string, runId: string, steps: string): boolean {
+    let ok: boolean;
+    let problem: Extract<SkillReplayResult, { ok: false }>['problem'] | 'run' | null = null;
+    const run = this.#db.prepare("SELECT 1 AS x FROM run WHERE id = ? AND thread_id = ? AND status = 'done'").get(runId, threadId);
+    if (run === undefined) {
+      ok = false;
+      problem = 'run';
+    } else {
+      const recorded = this.#db.prepare('SELECT tool, status FROM tool_run WHERE run_id = ? ORDER BY created_at, rowid').all(runId) as unknown as RecordedStep[];
+      let available: ReadonlySet<string> | null;
+      try {
+        available = this.#availableTools(threadId);
+      } catch {
+        available = null;
+      }
+      const result = dryRunSkill({ steps, recorded, available });
+      ok = result.ok;
+      if (!result.ok) problem = result.problem;
+    }
+    if (problem !== null) {
+      try {
+        this.#onReplayFailed?.(problem);
+      } catch {
+        // Logging must not fail the review.
+      }
+    }
+    return ok;
   }
 
   #pendingCount(): number {
@@ -326,7 +375,11 @@ export class LearnReview implements ReviewJobSource<LearnReviewPlan> {
       });
     }
     const skill = this.#skills === null ? null : learnableSkill(reply.skill);
-    if (skill !== null && !pending.some((p) => p.kind === 'skill' && p.skillName === skill.name && p.botId === plan.botId)) {
+    if (
+      skill !== null &&
+      !pending.some((p) => p.kind === 'skill' && p.skillName === skill.name && p.botId === plan.botId) &&
+      this.#replays(plan.threadId, plan.runId, skill.body)
+    ) {
       rows.push({
         id: this.#newId(),
         thread_id: plan.threadId,
@@ -446,6 +499,11 @@ export class LearnReview implements ReviewJobSource<LearnReviewPlan> {
     } else {
       const skills = this.#skills;
       if (skills === null || proposal.skillName === null || proposal.skillBody === null) return { ok: false, reason: 'gone' };
+      // Replayed again: the bot may have lost a tool since it was proposed. A failure drops it.
+      if (!this.#replays(proposal.threadId, proposal.runId, proposal.skillBody)) {
+        this.#decide(id, 'discarded');
+        return { ok: false, reason: 'replay' };
+      }
       try {
         skills.save({
           name: proposal.skillName,

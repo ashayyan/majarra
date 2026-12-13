@@ -9,6 +9,7 @@ import {
   botBlockSchema,
   clarifySchema,
   planSchema,
+  type BlockKind,
   type BotBlock,
   type Evidence,
   type JobPlan,
@@ -135,7 +136,7 @@ const BLOCKED_HELP = `If you cannot go on without the person (a sign-in, a payme
 \`\`\`majarra-blocked
 {"kind": "login" | "payment" | "captcha" | "decision", "question": "one short question", "prepared": "what you already got ready"}
 \`\`\`
-Never type a password, card number or one-time code yourself.`;
+Never type a password, card number or one-time code yourself. A sign-in, a payment and a human check (a captcha) are the person's to do: prepare everything around them and ask; never solve a captcha or get around one, and never pay without the person's yes. Never ask the person the same thing twice: once they answered, go on with what they said.`;
 
 const PAY_PREPARE = `This step books or buys something, so it needs the person's yes first. Get everything ready up to the last button that pays, books or orders, and do not press it. Then end with a majarra-blocked block of kind "payment" whose "prepared" says what it is, from whom, the exact total with tax and fees, and the date or delivery if there is one. If an earlier attempt already went through, say so instead of buying again.`;
 
@@ -157,6 +158,36 @@ const CLARIFY_HELP = `Before you plan, check whether the goal leaves out somethi
 \`\`\``;
 
 /**
+ * P11-B2: what the next turn is told with the person's answer to a block, by kind. A sign-in and a
+ * human check stay the person's, and an answer to a payment is never the bot's yes to pay: only
+ * approving a `purchase` in the app is.
+ */
+const ANSWER_NOTE: Partial<Record<BlockKind, string>> = {
+  login: 'You asked the person to sign in. The person signs in themselves; never type a password or one-time code. If you are still signed out, say what you see in a decision block instead of asking for the sign-in again.',
+  captcha: 'You asked the person to pass a human check. Human checks are theirs: never solve one yourself, skip it, or get around it with a tool or service.',
+  payment: 'This answer is not a yes to pay: never pay, book or order anything yourself on it. If the person says they paid, check that it went through and go on.',
+};
+
+/** P11-B2: the person's answer to a block as the next turn gets it, with that kind's note. */
+export function blockAnswer(kind: BlockKind | undefined, text: string): string {
+  const note = kind === undefined ? undefined : ANSWER_NOTE[kind];
+  return note === undefined ? text : `${text}\n(${note})`;
+}
+
+/** P11-B2: one block's question as compared with another's: case, width and spacing do not count. */
+const askedAs = (question: string): string => question.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
+
+/** P11-B2: the bot asks what it asked before (same kind, same question). */
+export function sameBlock(a: BotBlock, b: BotBlock): boolean {
+  return a.kind === b.kind && askedAs(a.question) === askedAs(b.question);
+}
+
+/** P11-B2: why a repeated block is not put to the person again; the bot reads it on its next try. */
+export function repeatedBlock(block: BotBlock, where: string): string {
+  return `you already asked the person "${block.question.slice(0, 200)}" ${where} and they answered it; their answer is earlier in this chat. Go on with what they said, or ask something new`;
+}
+
+/**
  * The first turn: turn the goal into a checklist with a provable check per item. `apps` are the
  * connected apps' names; `missing` the apps an earlier plan needed that the person did not connect.
  * `clarify` (P12-B11) lets this turn ask its questions first instead.
@@ -174,6 +205,8 @@ export function planPrompt(
     readonly mail?: boolean;
     /** P12-D1: the queues a step may wait on. */
     readonly queues?: readonly string[];
+    /** P11-B2: why the last planning turn's block was not put to the person (it asked that before). */
+    readonly repeated?: string;
   } = {},
 ): string {
   const named = checks.length > 0 ? ` or {"kind": "check", "name": one of ${checks.map((c) => `"${c}"`).join(', ')}}` : '';
@@ -197,7 +230,11 @@ export function planPrompt(
           `Your last plan needed ${options.missing.map((k) => `"${k}"`).join(', ')}, and the person did not connect ${options.missing.length === 1 ? 'it' : 'them'}. Plan another way without ${options.missing.length === 1 ? 'it' : 'them'} where you can; a step that cannot be done without one still names it in "needs".`,
         ]
       : []),
-    ...(options.retry ? ['', 'Your last reply had no plan in that exact format. Send it again.'] : []),
+    ...(options.repeated
+      ? ['', `Your last reply asked again: ${options.repeated}. Plan with it now.`]
+      : options.retry
+        ? ['', 'Your last reply had no plan in that exact format. Send it again.']
+        : []),
     ...(options.clarify ? ['', CLARIFY_HELP] : []),
     '',
     BLOCKED_HELP,

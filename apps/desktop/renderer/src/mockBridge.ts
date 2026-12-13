@@ -63,7 +63,12 @@ import {
   type CatalogueStatusView,
   type PhoneSettingsView,
   type SlackView,
+  type TelegramView,
+  TELEGRAM_PAIR_CODE_PATTERN,
   type GmailClientView,
+  type GithubClientView,
+  GITHUB_CLIENT_ID_PATTERN,
+  GITHUB_MCP_URL,
   type LocalMcpView,
   LOCAL_ENV_NAME_PATTERN,
   LOCAL_MCP_ID_PATTERN,
@@ -509,10 +514,20 @@ export interface MockBridgeOptions {
   /** Slack settings to start from (P12-I1), and what the mock's clipboard holds for slack.pasteToken. */
   slack?: SlackView;
   slackClipboard?: string;
+  /** Telegram settings to start from (P8-B6), and what the mock's clipboard holds for telegram.pasteToken. */
+  telegram?: TelegramView;
+  telegramClipboard?: string;
   /** Gmail with the person's own client to start from (P6-B5), what the clipboard holds for gmailClient.pasteSecret, and a connect refusal. */
   gmailClient?: GmailClientView;
   gmailClipboard?: string;
   gmailConnectError?: string;
+  /**
+   * GitHub with the person's own OAuth app to start from (P6-B3), a connect refusal, and what the
+   * first githubClient.get after Connect finds: signed in (the default) or a problem code.
+   */
+  githubClient?: GithubClientView;
+  githubConnectError?: string;
+  githubOutcome?: 'connected' | GithubClientView['problem'];
   /** Local MCP servers to start from, what the clipboard holds for localMcp.pasteEnv, and what a check finds. */
   localMcp?: LocalMcpView[];
   localClipboard?: string;
@@ -853,8 +868,14 @@ export interface MockBridge extends MajarraBridge {
   phoneTests(): number;
   /** Slack as the mock holds it (P12-I1). */
   slackView(): SlackView;
+  /** Telegram as the mock holds it (P8-B6); set what is copied; a chat sends the waiting code. */
+  telegramView(): TelegramView;
+  setTelegramClipboard(text: string): void;
+  telegramPairChat(): void;
   /** Gmail with the person's own client as the mock holds it (P6-B5). Never a secret. */
   gmailClientView(): GmailClientView;
+  /** GitHub with the person's own OAuth app as the mock holds it (P6-B3). Never a token. */
+  githubClientView(): GithubClientView;
   /** Local MCP servers as the mock holds them, and which values were pasted (names only). */
   localMcpView(): LocalMcpView[];
   /** Model APIs as the mock holds them (P3-F1). Never a key. */
@@ -1586,8 +1607,16 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     ...(options.slack ?? { enabled: false, ownerId: '', botId: null, appToken: false, botToken: false, state: 'off', failure: null }),
   };
   let slackClipboard = options.slackClipboard ?? '';
+  let telegram: TelegramView = {
+    ...(options.telegram ?? { enabled: false, route: { kind: 'chat' }, token: false, paired: 0, pairing: null, state: 'off', failure: null }),
+  };
+  let telegramClipboard = options.telegramClipboard ?? '';
+  let telegramCodes = 0;
   let gmail: GmailClientView = { ...(options.gmailClient ?? { clientId: '', secretSaved: false, status: 'none' }) };
   let gmailClipboard = options.gmailClipboard ?? '';
+  let github: GithubClientView = { ...(options.githubClient ?? { clientId: '', status: 'none', code: null, problem: null }) };
+  /** A Connect the mock has not answered yet: the next githubClient.get answers it for GitHub. */
+  let githubAsked = false;
   // Local MCP servers: a preview is kept by id until confirmed once, like main.
   const localServers: LocalMcpView[] = (options.localMcp ?? []).map((v) => ({ ...v, args: [...v.args], envNames: v.envNames.map((e) => ({ ...e })) }));
   const localPreviews = new Map<string, Omit<LocalMcpView, 'id' | 'status' | 'problem' | 'toolCount' | 'addedAt' | 'enabled'>>();
@@ -3301,6 +3330,56 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         gmail = { ...gmail, status: 'connected' };
         return { ok: true, data: { ...gmail } };
       }
+      case 'githubClient.get': {
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        // GitHub answers the wait: the person said yes (or not) on GitHub's page.
+        if (github.status === 'waiting' && githubAsked) {
+          githubAsked = false;
+          const outcome = options.githubOutcome ?? 'connected';
+          if (outcome === 'connected') {
+            if (!connections.some((c) => c.serverUrl === GITHUB_MCP_URL)) {
+              connections.push({ id: crypto.randomUUID(), name: 'GitHub', serverUrl: GITHUB_MCP_URL, status: 'connected', scope: null, expiresAt: null, connectedAt: new Date().toISOString() });
+            }
+            github = { ...github, status: 'connected', code: null, problem: null };
+          } else {
+            github = { ...github, status: 'none', code: null, problem: outcome };
+          }
+        }
+        return { ok: true, data: { ...github } };
+      }
+      case 'githubClient.setClientId': {
+        if (!hasKeys(payload, ['clientId'])) return badSecret(channel);
+        const id = (payload as Record<string, unknown>).clientId;
+        if (typeof id !== 'string' || (id !== '' && !GITHUB_CLIENT_ID_PATTERN.test(id))) return badSecret(channel);
+        if (id !== github.clientId) {
+          const at = connections.findIndex((c) => c.serverUrl === GITHUB_MCP_URL);
+          if (at >= 0) connections.splice(at, 1);
+          github = { clientId: id, status: 'none', code: null, problem: null };
+        }
+        return { ok: true, data: { ...github } };
+      }
+      case 'githubClient.connect': {
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        if (github.clientId === '') return { ok: false, error: { code: 'GITHUB_NEEDS_CLIENT', message: 'Add the GitHub client id first' } };
+        if (options.githubConnectError) return { ok: false, error: { code: options.githubConnectError, message: 'Sign-in failed' } };
+        github = { ...github, status: 'waiting', code: { userCode: 'WDJB-MJHT', expiresAt: Date.now() + 900_000 }, problem: null };
+        githubAsked = true;
+        return { ok: true, data: { ...github } };
+      }
+      case 'githubClient.cancel':
+      case 'githubClient.revoke': {
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        githubAsked = false;
+        if (channel === 'githubClient.revoke') {
+          const at = connections.findIndex((c) => c.serverUrl === GITHUB_MCP_URL);
+          if (at >= 0) connections.splice(at, 1);
+          github = { ...github, status: 'none', code: null, problem: null };
+        } else if (github.status === 'waiting') {
+          const signedIn = connections.find((c) => c.serverUrl === GITHUB_MCP_URL);
+          github = { ...github, status: signedIn?.status ?? 'none', code: null, problem: null };
+        }
+        return { ok: true, data: { ...github } };
+      }
       case 'gmailClient.revoke':
       case 'gmailClient.forget': {
         if (!hasKeys(payload, [])) return badSecret(channel);
@@ -3361,6 +3440,51 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         meetings = meetings.filter((m) => seriesKey(m.series) !== key);
         return { ok: true, data: { forgotten: before - meetings.length } };
       }
+      case 'telegram.get':
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        return { ok: true, data: { ...telegram } };
+      case 'telegram.set': {
+        if (!hasKeys(payload, ['enabled', 'route'])) return badSecret(channel);
+        const p = payload as Record<string, unknown>;
+        const route = p.route as Record<string, unknown> | null;
+        if (typeof p.enabled !== 'boolean' || typeof route !== 'object' || route === null) return badSecret(channel);
+        let next: TelegramView['route'];
+        if (route.kind === 'chat' && hasKeys(route, ['kind'])) next = { kind: 'chat' };
+        else if (route.kind === 'bot' && hasKeys(route, ['kind', 'botId']) && typeof route.botId === 'string') next = { kind: 'bot', botId: route.botId };
+        else if (route.kind === 'room' && hasKeys(route, ['kind', 'roomId']) && typeof route.roomId === 'string') next = { kind: 'room', roomId: route.roomId };
+        else return badSecret(channel);
+        if (p.enabled && !telegram.token) return { ok: false, error: { code: 'TELEGRAM_NEEDS_TOKEN', message: 'Paste the Telegram bot token first' } };
+        telegram = { ...telegram, enabled: p.enabled, route: next, state: p.enabled ? 'on' : 'off', failure: null, ...(!p.enabled && { pairing: null }) };
+        return { ok: true, data: { ...telegram } };
+      }
+      case 'telegram.pasteToken': {
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        const text = telegramClipboard.trim();
+        if (text === '') return { ok: false, error: { code: 'TELEGRAM_CLIPBOARD_EMPTY', message: 'Nothing is copied' } };
+        if (!/^[0-9]{5,16}:[A-Za-z0-9_-]{30,64}$/.test(text)) {
+          return { ok: false, error: { code: 'TELEGRAM_TOKEN_SHAPE', message: 'What is copied is not a Telegram bot token' } };
+        }
+        telegramClipboard = '';
+        telegram = { ...telegram, token: true };
+        return { ok: true, data: { ...telegram } };
+      }
+      case 'telegram.pair': {
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        if (!telegram.enabled || !telegram.token) return { ok: false, error: { code: 'TELEGRAM_NEEDS_ON', message: 'Turn Telegram on first' } };
+        telegramCodes += 1;
+        const code = `K7QM4XP${'ABCDEFGH'[telegramCodes % 8] ?? 'A'}`;
+        if (!TELEGRAM_PAIR_CODE_PATTERN.test(code)) return badSecret(channel);
+        telegram = { ...telegram, pairing: { code, expiresAt: new Date(Date.now() + 10 * 60_000).toISOString() } };
+        return { ok: true, data: { ...telegram } };
+      }
+      case 'telegram.unpair':
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        telegram = { ...telegram, paired: 0, pairing: null };
+        return { ok: true, data: { ...telegram } };
+      case 'telegram.forget':
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        telegram = { ...telegram, enabled: false, token: false, paired: 0, pairing: null, state: 'off', failure: null };
+        return { ok: true, data: { ...telegram } };
       case 'browser.get':
         if (!hasKeys(payload, [])) return badSecret(channel);
         return { ok: true, data: { ...browserState } };
@@ -3879,7 +4003,16 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     phoneSettings: () => ({ ...phone }),
     phoneTests: () => phoneTests,
     slackView: () => ({ ...slack }),
+    telegramView: () => ({ ...telegram }),
+    setTelegramClipboard: (text: string) => {
+      telegramClipboard = text;
+    },
+    telegramPairChat: () => {
+      if (telegram.pairing === null) return;
+      telegram = { ...telegram, pairing: null, paired: Math.min(telegram.paired + 1, 5) };
+    },
     gmailClientView: () => ({ ...gmail }),
+    githubClientView: () => ({ ...github, code: github.code && { ...github.code } }),
     localMcpView: () => localServers.map((v) => ({ ...v, envNames: v.envNames.map((e) => ({ ...e })) })),
     apiProvidersView: () => apiProviders.map((p) => ({ ...p })),
     meetingsKept: () => [...meetings],

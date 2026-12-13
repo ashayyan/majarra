@@ -30,6 +30,7 @@ const PROBLEM_WORDS: Readonly<Record<LearnKeepProblemView, MessageKey>> = {
   steps: 'learnSkillProblem',
   too_long: 'learnSkillProblem',
   bot: 'learnSkillProblem',
+  replay: 'learnSkillReplayFailed',
 };
 
 export function LearnedSection({ bridge }: { bridge: MajarraBridge }) {
@@ -120,7 +121,8 @@ export function LearnedSection({ bridge }: { bridge: MajarraBridge }) {
       return;
     }
     setNote({ words: PROBLEM_WORDS[result.problem], alert: true });
-    if (result.problem === 'gone') drop(proposal.id);
+    // Gone, or dropped because its steps no longer fit the bot's tools (P8-B3).
+    if (result.problem === 'gone' || result.problem === 'replay') drop(proposal.id);
   };
 
   const discard = async (proposal: LearnProposalView) => {
