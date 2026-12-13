@@ -88,6 +88,8 @@ import {
   MemoryTools,
   SessionSearch,
   withMemoryTools,
+  ToolOutputStore,
+  withToolOutputStore,
   DocumentTools,
   DesignAssets,
   DesignTools,
@@ -179,7 +181,7 @@ import {
   rendererEntryExists,
   rendererResponse,
 } from './load-failure.js';
-import { openLocaleSettings, type LocaleSettings } from './locale.js';
+import { SETTINGS_FILE_NAME, openLocaleSettings, readSettingsFile, type LocaleSettings } from './locale.js';
 import { openOnboardingSettings } from './onboarding.js';
 import { openAutoReviewSettings, openYesRulesSettings } from './yes-rules.js';
 import { openAllowRules } from './allow-rules.js';
@@ -643,8 +645,18 @@ if (!app.requestSingleInstanceLock()) {
     const learnReview = new LearnReview({ db: store.db, memory, skills: skillStore, enabled: () => learnSettings.review() });
     // P8-B1: the bots' memory tool (suggestions only, kept on the person's press) and session search.
     const memoryTools = new MemoryTools({ db: store.db, memory, proposals: learnReview, search: new SessionSearch(store.db) });
+    // P9-B4: a bridge tool's long text is kept per chat (FTS5) and the model gets a short summary
+    // and search_output. Off until P9-Q2 shows it saves tokens (ROADMAP R5, measure first): on with
+    // "toolOutputStore": true in settings.json; its switch belongs on the usage screen (P9-F1).
+    const toolOutputs = new ToolOutputStore({ db: store.db, redactor });
+    try {
+      toolOutputs.prune();
+    } catch {
+      log({ event: 'tool-output-prune-failed' });
+    }
+    const toolOutputsOn = readSettingsFile(path.join(app.getPath('userData'), SETTINGS_FILE_NAME))?.['toolOutputStore'] === true;
     // Every tool Majarra's own bridge offers: Claude reaches it over MCP, the API engines call it directly.
-    const bridgeTools = withMemoryTools(
+    const bridgeTools = withToolOutputStore(withMemoryTools(
       withDesignTools(
         withMeetingTools(
           withDocumentTools(
@@ -659,7 +671,7 @@ if (!app.requestSingleInstanceLock()) {
         designTools,
       ),
       memoryTools,
-    );
+    ), toolOutputs, () => toolOutputsOn);
     let bridge: McpBridge | null = null;
     if (!__MAJARRA_E2E__) {
       try {
@@ -877,7 +889,7 @@ if (!app.requestSingleInstanceLock()) {
       redactor,
       audit,
       // P11-B3: a connected app's own read-only or destructive hints, believed only where trusted.
-      connectorHints: (tool) => memoryTools.hints(tool) ?? designTools.hints(tool) ?? meetingTools.hints(tool) ?? documentTools.hints(tool) ?? skillTools.hints(tool) ?? delegateTools.hints(tool) ?? pcTools.hints(tool) ?? browserTools.hints(tool) ?? apiTools.hints(tool) ?? connectorTools.hints(tool),
+      connectorHints: (tool) => toolOutputs.hints(tool) ?? memoryTools.hints(tool) ?? designTools.hints(tool) ?? meetingTools.hints(tool) ?? documentTools.hints(tool) ?? skillTools.hints(tool) ?? delegateTools.hints(tool) ?? pcTools.hints(tool) ?? browserTools.hints(tool) ?? apiTools.hints(tool) ?? connectorTools.hints(tool),
       // P12-L1: which actions need a yes, read at every review so a change applies at once.
       yesRules: () => yesRules.get(),
       autoReview: () => (autoReview.get().enabled ? (request) => background.ask(request) : null),
