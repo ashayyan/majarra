@@ -190,3 +190,21 @@ describe('linker diagnostics (P9-B3)', () => {
     expect(out.stdout).toContain('app.obj : LNK2019: unresolved external symbol parse_config referenced in function main');
   });
 });
+
+describe('progress written over a warning (P9-B3)', () => {
+  it('keeps a warning or error that a carriage-return progress update covered', () => {
+    const stdout = [
+      lines(150, (i) => `step ${String(i)} done`),
+      'WARN  peer dependency react@18 not met\r[####      ] 40%\r[##########] 100%',
+      'Error: checksum mismatch for pkg-3\rRetrying 1/3\rRetrying 2/3',
+      lines(150, (i) => `more ${String(i)} done`),
+    ].join('\n');
+    const out = trimCommandOutput({ command: 'node fetch.js', stdout, stderr: '' });
+    expect(out.trimmed).toBe(true);
+    const kept = out.stdout.split('\n');
+    expect(kept).toContain('WARN  peer dependency react@18 not met');
+    expect(kept).toContain('Error: checksum mismatch for pkg-3');
+    expect(out.stdout).not.toContain('40%');
+    expect(out.stdout).not.toContain('Retrying 1/3');
+  });
+});

@@ -56,15 +56,17 @@ const INSTALL_NOISE =
 
 export const keepLine = (line: string): boolean => looksLikeError(line) || ALSO_KEEP.test(line);
 
-/** Escape codes out, and for each line only what a carriage return left showing. */
+/** Escape codes out, and for each line what a carriage return left showing, plus any error it covered. */
 function cleanLines(text: string): string[] {
   return text
     .replace(ANSI, '')
     .replace(/\r\n/g, '\n')
     .split('\n')
-    .map((line) => {
-      const shown = line.split('\r').filter((part) => part.length > 0);
-      return shown.length === 0 ? '' : (shown[shown.length - 1] ?? '');
+    .flatMap((line) => {
+      const parts = line.split('\r').filter((part) => part.length > 0);
+      if (parts.length === 0) return [''];
+      // A warning or error a progress update wrote over still counts.
+      return [...parts.slice(0, -1).filter(keepLine), parts[parts.length - 1] ?? ''];
     });
 }
 
