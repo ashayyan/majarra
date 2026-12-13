@@ -34,6 +34,11 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'skills.draft',
   'skills.save',
   'skills.remove',
+  'skills.curator',
+  'skills.archive',
+  'skills.unarchive',
+  'skills.keepActive',
+  'skills.undo',
   'settings.getLocale',
   'settings.setLocale',
   'settings.getOnboarding',
@@ -416,12 +421,20 @@ export interface BridgeRequests {
   /** P12-L4: an Ask first rule for one bot (null: chats with no bot). */
   'approval.privateCheck': { approvalId: string };
   /** P8-B3: a bot's skills (null: shared only). */
-  'skills.list': { botId: string | null };
+  'skills.list': { botId: string | null; archived?: boolean };
   'skills.get': { name: string; botId: string | null };
   /** P12-S3: a skill drafted from written instructions; nothing is kept. */
   'skills.draft': { instructions: string; title?: string };
   'skills.save': { name: string; description: string; body: string; botId: string | null };
   'skills.remove': { name: string; botId: string | null };
+  /** P8-B4: skills unused for 30 days, suggested for the archive; nothing moves until a press. */
+  'skills.curator': Record<string, never>;
+  'skills.archive': { name: string; botId: string | null };
+  'skills.unarchive': { name: string; botId: string | null };
+  /** "Not now" on a curator suggestion: not suggested again for 30 days. */
+  'skills.keepActive': { name: string; botId: string | null };
+  /** S4: back one version; the version undone stays on disk. */
+  'skills.undo': { name: string; botId: string | null };
   'settings.addAskRule': { botId: string | null; scope: { kind: 'tool' | 'host' | 'command'; tool: string; value: string } };
   'settings.getLocale': Record<string, never>;
   'settings.setLocale': { locale: Locale };

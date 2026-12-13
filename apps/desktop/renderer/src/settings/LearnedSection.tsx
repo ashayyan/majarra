@@ -3,6 +3,7 @@ import { LEARN_TEXT_MAX, type LearnKeepProblemView, type LearnProposalView, type
 import { fillTemplate } from '../galaxy/model';
 import { useT, type MessageKey } from '../i18n';
 import { Skeleton } from '../states/Skeleton';
+import { CuratorCards } from './CuratorCards';
 import { discardProposal, getLearnState, keepProposal, setLearnReview, type LearnResult } from './learn';
 
 /**
@@ -38,6 +39,8 @@ export function LearnedSection({ bridge }: { bridge: MajarraBridge }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [note, setNote] = useState<{ words: MessageKey; alert: boolean } | null>(null);
+  // P8-B4: the curator's suggestions show below; "nothing waiting" only when both are empty.
+  const [curatorCount, setCuratorCount] = useState(0);
   const alive = useRef(true);
 
   const show = (result: LearnResult) => {
@@ -155,7 +158,7 @@ export function LearnedSection({ bridge }: { bridge: MajarraBridge }) {
         <span>{t('learnReview')}</span>
       </label>
       {ready.proposals.length === 0 ? (
-        <p className="field-hint" data-testid="learn-empty">
+        curatorCount === 0 && <p className="field-hint" data-testid="learn-empty">
           {t('learnEmpty')}
         </p>
       ) : (
@@ -174,6 +177,7 @@ export function LearnedSection({ bridge }: { bridge: MajarraBridge }) {
           ))}
         </ul>
       )}
+      <CuratorCards bridge={bridge} onCount={setCuratorCount} />
       {note && (
         <p className="sand small" role={note.alert ? 'alert' : 'status'}>
           {t(note.words)}

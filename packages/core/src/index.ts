@@ -739,6 +739,8 @@ export {
 } from './skills/skill-store.js';
 export type { ParsedSkill, Skill, SkillMeta, SkillOrigin, SkillProblemCode, SkillStoreOptions } from './skills/skill-store.js';
 export { findSkills, SKILL_TOOL_PREFIX, SkillTools, SKILLS_FOUND_MAX, SKILLS_LISTED_MAX, withSkillTools } from './skills/skill-tools.js';
+export { SKILL_ARCHIVE_DAYS, SKILL_STALE_DAYS, SkillCurator, skillIdle, skillIdleSince } from './skills/skill-curator.js';
+export type { SkillCuratorOptions, SkillIdle } from './skills/skill-curator.js';
 export type { SkillToolsOptions } from './skills/skill-tools.js';
 export { crc32, readZip, writeZip, ZIP_PARTS_MAX } from './documents/zip.js';
 export type { ZipPart } from './documents/zip.js';

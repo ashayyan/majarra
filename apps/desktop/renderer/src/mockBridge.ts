@@ -442,6 +442,19 @@ export interface MockMeeting {
 
 export interface MockBridgeOptions {
   /**
+   * P8-B4: skills at start. `idle` is how long it went unused (due: 30 days, suggested for the
+   * archive), `archived` puts it in the archive, `previous` lists older versions, oldest first.
+   */
+  skills?: readonly {
+    name: string;
+    description: string;
+    body: string;
+    botId?: string | null;
+    idle?: 'active' | 'stale' | 'due';
+    archived?: boolean;
+    previous?: readonly { description: string; body: string }[];
+  }[];
+  /**
    * P12-B3: voice input. `ready` starts with the chosen model downloaded and voice on; `engine`
    * false is a build without the speech engine; `transcript` is what voice.transcribe answers.
    * Default: voice off, every model available to download (unlike main until hashes are pinned).
@@ -1021,8 +1034,32 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   let autoReview = options.autoReview === true;
   let allowRules: unknown[] = [...(options.allowRules ?? [])];
   // P8-B3: saved skills, kept in memory for the mock.
-  type MockSkill = { name: string; description: string; body: string; botId: string | null; version: number; uses: number; origin: 'user'; lastUsed: null };
-  let skills: MockSkill[] = [];
+  type MockSkill = {
+    name: string;
+    description: string;
+    body: string;
+    botId: string | null;
+    version: number;
+    uses: number;
+    origin: 'user';
+    lastUsed: null;
+    idle: 'active' | 'stale' | 'due';
+    archived: boolean;
+    previous: { description: string; body: string }[];
+  };
+  let skills: MockSkill[] = (options.skills ?? []).map((k) => ({
+    name: k.name,
+    description: k.description,
+    body: k.body,
+    botId: k.botId ?? null,
+    version: (k.previous?.length ?? 0) + 1,
+    uses: 0,
+    origin: 'user' as const,
+    lastUsed: null,
+    idle: k.idle ?? 'active',
+    archived: k.archived ?? false,
+    previous: [...(k.previous ?? [])],
+  }));
   const skillSummary = (k: MockSkill) => ({
     name: k.name,
     description: k.description,
@@ -1031,7 +1068,9 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     uses: k.uses,
     lastUsed: k.lastUsed,
     botId: k.botId,
+    idle: k.idle,
   });
+  const liveSkill = (name: unknown, botId: unknown) => skills.find((k) => !k.archived && k.name === name && k.botId === botId);
   const skillName = /^[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?$/;
   let allowRuleIds = 0;
   let yesRules: YesRulesView = {
@@ -1829,16 +1868,21 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
       }
       case 'skills.list': {
         const p = payload as Record<string, unknown>;
-        if (!hasKeys(payload, ['botId']) || (p.botId !== null && typeof p.botId !== 'string')) return badSecret(channel);
-        const own = skills.filter((k) => p.botId !== null && k.botId === p.botId);
-        const shared = skills.filter((k) => k.botId === null && !own.some((o) => o.name === k.name));
+        if ((!hasKeys(payload, ['botId']) && !hasKeys(payload, ['botId', 'archived'])) || (p.botId !== null && typeof p.botId !== 'string')) {
+          return badSecret(channel);
+        }
+        if (p.archived !== undefined && typeof p.archived !== 'boolean') return badSecret(channel);
+        if (p.archived === true) return { ok: true, data: { skills: skills.filter((k) => k.archived && k.botId === p.botId).map(skillSummary) } };
+        const live = skills.filter((k) => !k.archived);
+        const own = live.filter((k) => p.botId !== null && k.botId === p.botId);
+        const shared = live.filter((k) => k.botId === null && !own.some((o) => o.name === k.name));
         return { ok: true, data: { skills: [...own, ...shared].map(skillSummary) } };
       }
       case 'skills.get': {
         const p = payload as Record<string, unknown>;
         if (!hasKeys(payload, ['name', 'botId']) || typeof p.name !== 'string') return badSecret(channel);
-        const found = skills.find((k) => k.name === p.name && k.botId === p.botId) ?? skills.find((k) => k.name === p.name && k.botId === null);
-        return { ok: true, data: { skill: found ?? null } };
+        const found = liveSkill(p.name, p.botId) ?? liveSkill(p.name, null);
+        return { ok: true, data: { skill: found ? { ...skillSummary(found), body: found.body } : null } };
       }
       case 'skills.draft': {
         const p = payload as Record<string, unknown>;
@@ -1859,8 +1903,20 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         if (!skillName.test(p.name)) return { ok: true, data: { skill: null, problem: 'name' } };
         if (/sk-[A-Za-z0-9-]{20,}/.test(p.body)) return { ok: true, data: { skill: null, problem: 'secret' } };
         const botId = typeof p.botId === 'string' ? p.botId : null;
-        const before = skills.find((k) => k.name === p.name && k.botId === botId);
-        const skill: MockSkill = { name: p.name, description: p.description, body: p.body, botId, version: (before?.version ?? 0) + 1, uses: before?.uses ?? 0, origin: 'user', lastUsed: null };
+        const before = liveSkill(p.name, botId);
+        const skill: MockSkill = {
+          name: p.name,
+          description: p.description,
+          body: p.body,
+          botId,
+          version: (before?.version ?? 0) + 1,
+          uses: before?.uses ?? 0,
+          origin: 'user',
+          lastUsed: null,
+          idle: 'active',
+          archived: false,
+          previous: before ? [...before.previous, { description: before.description, body: before.body }] : [],
+        };
         skills = [...skills.filter((k) => k !== before), skill].sort((a, b) => a.name.localeCompare(b.name));
         return { ok: true, data: { skill: skillSummary(skill), problem: null } };
       }
@@ -1868,8 +1924,41 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         const p = payload as Record<string, unknown>;
         if (!hasKeys(payload, ['name', 'botId']) || typeof p.name !== 'string') return badSecret(channel);
         const before = skills.length;
-        skills = skills.filter((k) => !(k.name === p.name && k.botId === p.botId));
+        skills = skills.filter((k) => !(!k.archived && k.name === p.name && k.botId === p.botId));
         return { ok: true, data: { removed: skills.length !== before } };
+      }
+      // P8-B4: the curator suggests; nothing moves until the person presses.
+      case 'skills.curator':
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        return { ok: true, data: { suggestions: skills.filter((k) => !k.archived && k.idle === 'due').map(skillSummary) } };
+      case 'skills.archive':
+      case 'skills.unarchive':
+      case 'skills.keepActive':
+      case 'skills.undo': {
+        const p = payload as Record<string, unknown>;
+        if (!hasKeys(payload, ['name', 'botId']) || typeof p.name !== 'string' || (p.botId !== null && typeof p.botId !== 'string')) {
+          return badSecret(channel);
+        }
+        const live = liveSkill(p.name, p.botId);
+        if (channel === 'skills.archive') {
+          if (live) skills = skills.map((k) => (k === live ? { ...k, archived: true } : k));
+          return { ok: true, data: { archived: live !== undefined } };
+        }
+        if (channel === 'skills.unarchive') {
+          const stored = skills.find((k) => k.archived && k.name === p.name && k.botId === p.botId);
+          const restored = stored !== undefined && live === undefined;
+          if (restored) skills = skills.map((k) => (k === stored ? { ...k, archived: false, idle: 'active' } : k));
+          return { ok: true, data: { restored } };
+        }
+        if (channel === 'skills.keepActive') {
+          if (live) skills = skills.map((k) => (k === live ? { ...k, idle: 'active' } : k));
+          return { ok: true, data: { kept: live !== undefined } };
+        }
+        const older = live?.previous.at(-1);
+        if (!live || !older) return { ok: true, data: { skill: null } };
+        const back: MockSkill = { ...live, ...older, version: live.version - 1, idle: 'active', previous: live.previous.slice(0, -1) };
+        skills = skills.map((k) => (k === live ? back : k));
+        return { ok: true, data: { skill: skillSummary(back) } };
       }
       case 'settings.listAllowRules':
         if (!hasKeys(payload, [])) return badSecret(channel);

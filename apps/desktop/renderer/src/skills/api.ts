@@ -10,6 +10,9 @@ export const SKILL_BODY_LIMIT = 20_000;
 export const SKILL_PROBLEMS = ['name', 'description', 'steps', 'too_long', 'secret', 'too_many', 'bot'] as const;
 export type SkillProblem = (typeof SKILL_PROBLEMS)[number];
 
+/** P8-B4: unused 14 days is stale, 30 days is due for the archive. */
+export type SkillIdle = 'active' | 'stale' | 'due';
+
 export interface SkillView {
   name: string;
   description: string;
@@ -18,6 +21,7 @@ export interface SkillView {
   uses: number;
   lastUsed: string | null;
   botId: string | null;
+  idle: SkillIdle;
 }
 export interface SkillDraftView {
   name: string;
@@ -30,14 +34,16 @@ const count = (v: unknown): v is number => typeof v === 'number' && Number.isSaf
 
 export function readSkill(raw: unknown): SkillView | null {
   if (!isRecord(raw)) return null;
-  const { name, description, origin, version, uses, lastUsed, botId } = raw;
+  const { name, description, origin, version, uses, lastUsed, botId, idle = 'active' } = raw;
   if (typeof name !== 'string' || !SKILL_NAME.test(name)) return null;
   if (typeof description !== 'string' || description.length > SKILL_DESCRIPTION_LIMIT) return null;
   if (origin !== 'user' && origin !== 'learned' && origin !== 'imported') return null;
   if (!count(version) || version < 1 || !count(uses)) return null;
   if (lastUsed !== null && typeof lastUsed !== 'string') return null;
   if (botId !== null && (typeof botId !== 'string' || botId === '')) return null;
-  return { name, description, origin, version, uses, lastUsed, botId };
+  // An older main sends no idle state: read as active.
+  if (idle !== 'active' && idle !== 'stale' && idle !== 'due') return null;
+  return { name, description, origin, version, uses, lastUsed, botId, idle };
 }
 
 function readDraft(raw: unknown): SkillDraftView | null {
@@ -130,6 +136,58 @@ export function removeSkill(bridge: MajarraBridge, name: string, botId: string |
     () => bridge.invoke('skills.remove', { name, botId }),
     (data) => (isRecord(data) && typeof data.removed === 'boolean' ? data.removed : null),
   );
+}
+
+const readList = (data: unknown): SkillView[] | null => {
+  if (!isRecord(data) || !Array.isArray(data.skills)) return null;
+  const out = data.skills.map(readSkill);
+  return out.every((s): s is SkillView => s !== null) ? out : null;
+};
+
+/** P8-B4: a bot's own archived skills, or shared ones with null. */
+export function listArchivedSkills(bridge: MajarraBridge, botId: string | null): Promise<Answer<SkillView[]>> {
+  if (!bridge.channels.includes('skills.list') || !bridge.channels.includes('skills.unarchive')) return missing();
+  return call(() => bridge.invoke('skills.list', { botId, archived: true }), readList);
+}
+
+/** P8-B4: skills unused for 30 days that the curator suggests archiving. */
+export function curatorSuggestions(bridge: MajarraBridge): Promise<Answer<SkillView[]>> {
+  if (!bridge.channels.includes('skills.curator')) return missing();
+  return call(
+    () => bridge.invoke('skills.curator', {}),
+    (data) => (isRecord(data) && Array.isArray(data.suggestions) ? readList({ skills: data.suggestions }) : null),
+  );
+}
+
+type SkillRef = { name: string; botId: string | null };
+
+function flag(bridge: MajarraBridge, channel: 'skills.archive' | 'skills.unarchive' | 'skills.keepActive', key: string, ref: SkillRef): Promise<Answer<boolean>> {
+  if (!bridge.channels.includes(channel)) return missing();
+  return call(
+    () => bridge.invoke(channel, { name: ref.name, botId: ref.botId }),
+    (data) => (isRecord(data) && typeof data[key] === 'boolean' ? (data[key] as boolean) : null),
+  );
+}
+
+/** The person's press on a curator suggestion: move the skill to the archive. */
+export const archiveSkill = (bridge: MajarraBridge, ref: SkillRef) => flag(bridge, 'skills.archive', 'archived', ref);
+/** Bring an archived skill back; false when a live skill has its name. */
+export const unarchiveSkill = (bridge: MajarraBridge, ref: SkillRef) => flag(bridge, 'skills.unarchive', 'restored', ref);
+/** "Not now" on a curator suggestion. */
+export const keepSkillActive = (bridge: MajarraBridge, ref: SkillRef) => flag(bridge, 'skills.keepActive', 'kept', ref);
+
+/** S4: back one version. The skill as it is now, or null when there was nothing to go back to. */
+export function undoSkill(bridge: MajarraBridge, ref: SkillRef): Promise<Answer<SkillView | null>> {
+  if (!bridge.channels.includes('skills.undo')) return missing();
+  return call(
+    () => bridge.invoke('skills.undo', { name: ref.name, botId: ref.botId }),
+    (data) => {
+      if (!isRecord(data)) return null;
+      if (data.skill === null) return { value: null };
+      const skill = readSkill(data.skill);
+      return skill === null ? null : { value: skill };
+    },
+  ).then((a) => (a.ok ? { ok: true, value: a.value.value } : a));
 }
 
 /** P12-S1: start recording the person's steps in Majarra's browser. */
