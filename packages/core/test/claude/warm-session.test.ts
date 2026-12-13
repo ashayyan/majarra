@@ -484,7 +484,8 @@ describe('ClaudeAdapter steering (P7-B1)', () => {
     const engine = make({ MAJARRA_REPLAY_STDIN_LOG: log });
     const { pid } = echoOf(await turn(engine, 't1', 'echo one'));
     let noted = false;
-    const steered = await turn(engine, 't1', 'plain', {
+    // `slow` streams for 2 s, so the CLI reads the note before its result even on a slow runner.
+    const steered = await turn(engine, 't1', 'slow', {
       runId: 'steer-1',
       onEvent: async () => {
         if (noted) return;

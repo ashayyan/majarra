@@ -1397,8 +1397,8 @@ export function ChatView({
               boxRef.current?.focus();
             }}
           />
-          {queueing && (
-            // P7-B1: beside Queue while a bot works; no bar of its own.
+          {queueing && !state.approvals.some((a) => a.status === 'pending') && (
+            // P7-B1: beside Queue while a bot works; no bar of its own. Hidden while a card waits: a note can't reach the run then.
             <button type="button" className="btn btn-ghost" aria-disabled={!canQueue} title={t('chatSteerHelp')} onClick={() => void steerDraft()}>
               {t('chatSteer')}
             </button>
