@@ -161,6 +161,8 @@ elif ! is_service_user; then
 fi
 
 systemctl stop "$UNIT" >/dev/null 2>&1 || true
+port_open() { (exec 3<>"/dev/tcp/127.0.0.1/${PORT}") 2>/dev/null; }
+port_open && fail "port ${PORT} is already used by another program; choose another with --port"
 rm -rf "${APP_DIR}/app" "${APP_DIR}/node"
 install -d -m 755 -o root -g root "$APP_DIR" "${APP_DIR}/app" "${APP_DIR}/node/bin"
 tar -xzf "$WORK/majarra-server.tar.gz" -C "${APP_DIR}/app" --no-same-owner
@@ -229,10 +231,10 @@ fi
 systemctl daemon-reload
 systemctl enable --now "$UNIT" >/dev/null 2>&1
 for _ in $(seq 1 30); do
-  if (exec 3<>"/dev/tcp/127.0.0.1/${PORT}") 2>/dev/null; then break; fi
+  if systemctl is-active --quiet "$UNIT" && port_open; then break; fi
   sleep 1
 done
-(exec 3<>"/dev/tcp/127.0.0.1/${PORT}") 2>/dev/null || fail "the service did not start; see: journalctl -u ${UNIT}"
+systemctl is-active --quiet "$UNIT" && port_open || fail "the service did not start; see: journalctl -u ${UNIT}"
 
 say "Installed Majarra $("$WRAPPER" version) as the ${UNIT} service on port ${PORT}."
 print_pairing "${HOST:-$(default_host)}" "$PORT"
