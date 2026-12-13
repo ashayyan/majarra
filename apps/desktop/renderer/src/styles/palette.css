@@ -375,3 +375,49 @@
     padding-inline: var(--s-3) var(--s-2);
   }
 }
+
+/* ---------- P7-F3 shortcuts sheet (Ctrl+/): the palette's panel, read-only rows ---------- */
+
+.shortcuts-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  padding-block: var(--s-3);
+  padding-inline: var(--s-4);
+}
+
+.shortcuts-title {
+  margin: 0;
+  font: 700 18px/1.4 var(--f-display);
+  color: var(--canopus);
+}
+
+.shortcuts-body {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  overflow-y: auto;
+  padding-block: var(--s-3);
+  padding-inline: var(--s-2);
+}
+
+.shortcuts-list {
+  list-style: none;
+  margin: 0 0 var(--s-3);
+  padding: 0;
+}
+
+.shortcuts-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  padding-block: var(--s-1);
+  padding-inline: var(--s-3);
+}
+
+.shortcuts-note {
+  margin: var(--s-2) var(--s-3) 0;
+  font-size: 14px;
+  color: var(--sand);
+}

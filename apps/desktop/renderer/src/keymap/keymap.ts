@@ -3,19 +3,32 @@
  *
  * - Ctrl+K           command palette
  * - Ctrl+1..9        n-th thread in the rail
+ * - Ctrl+Tab         next chat in the rail; Ctrl+Shift+Tab the one before (P7-F3)
  * - Ctrl+N           new chat
+ * - Ctrl+L           put the cursor in the message box (P7-F3)
+ * - Ctrl+Shift+G     open the changes of a chat that has a git copy (P7-F3)
+ * - Ctrl+/           the shortcuts sheet (P7-F3)
  * - Ctrl+Shift+.     stop all bots (the kill switch: works even with a dialog open)
  * - Esc              cancel the running turn, only while the thread has focus and no dialog is open
  *
  * Keys are matched on event.code (the physical key), so they work the same on the Arabic layout,
  * where K types ن and the digits may be ٠-٩. Plain keys other than Esc are never bound, so typing
  * in a text field is never taken over; Ctrl combos work everywhere.
+ *
+ * Every action only moves, shows or stops. No key sends a message, pays or approves anything:
+ * those wait for the person's click (keymap.test.ts checks every key and modifier mix).
  */
+
+import type { MessageKey } from '../i18n';
 
 export type KeyAction =
   | { type: 'palette' }
   | { type: 'thread'; index: number }
+  | { type: 'stepThread'; by: 1 | -1 }
   | { type: 'newChat' }
+  | { type: 'focusComposer' }
+  | { type: 'openChanges' }
+  | { type: 'shortcuts' }
   | { type: 'stopAll' }
   | { type: 'cancelRun' };
 
@@ -46,6 +59,11 @@ export interface Shortcut {
 export const SHORTCUTS = {
   palette: { keys: ['Ctrl', 'K'], aria: 'Control+K' },
   newChat: { keys: ['Ctrl', 'N'], aria: 'Control+N' },
+  nextThread: { keys: ['Ctrl', 'Tab'], aria: 'Control+Tab' },
+  prevThread: { keys: ['Ctrl', 'Shift', 'Tab'], aria: 'Control+Shift+Tab' },
+  focusComposer: { keys: ['Ctrl', 'L'], aria: 'Control+L' },
+  openChanges: { keys: ['Ctrl', 'Shift', 'G'], aria: 'Control+Shift+G' },
+  shortcuts: { keys: ['Ctrl', '/'], aria: 'Control+/' },
   stopAll: { keys: ['Ctrl', 'Shift', '.'], aria: 'Control+Shift+Period' },
   cancelRun: { keys: ['Esc'], aria: 'Escape' },
 } as const satisfies Record<string, Shortcut>;
@@ -75,8 +93,17 @@ export function resolveKey(e: KeyLike, ctx: KeyContext): KeyAction | null {
   if (only(e, { ctrl: true, shift: false })) {
     if (e.code === 'KeyK') return { type: 'palette' };
     if (e.code === 'KeyN') return { type: 'newChat' };
+    if (e.code === 'KeyL') return { type: 'focusComposer' };
+    if (e.code === 'Tab') return { type: 'stepThread', by: 1 };
+    if (e.code === 'Slash') return { type: 'shortcuts' };
     const digit = DIGIT.exec(e.code);
     if (digit) return { type: 'thread', index: Number(digit[1]) - 1 };
+    return null;
+  }
+
+  if (only(e, { ctrl: true, shift: true })) {
+    if (e.code === 'Tab') return { type: 'stepThread', by: -1 };
+    if (e.code === 'KeyG') return { type: 'openChanges' };
     return null;
   }
 
@@ -99,3 +126,49 @@ export const PALETTE_KEYS = {
   run: ['Enter'],
   close: SHORTCUTS.cancelRun.keys,
 } as const;
+
+/** The sheet's own close key, besides Esc: the same Ctrl+/ that opened it. */
+export function isSheetToggle(e: KeyLike): boolean {
+  return !e.isComposing && only(e, { ctrl: true, shift: false }) && e.code === 'Slash';
+}
+
+/** One row of the shortcuts sheet. `id` is a SHORTCUTS name, or 'thread' for Ctrl+1..9. */
+export interface SheetRow {
+  id: keyof typeof SHORTCUTS | 'thread';
+  label: MessageKey;
+  shortcut: Shortcut;
+}
+
+export interface SheetGroup {
+  title: MessageKey;
+  rows: readonly SheetRow[];
+}
+
+/** What the shortcuts sheet (Ctrl+/) shows, in order. keymap.test.ts checks it covers SHORTCUTS. */
+export const SHEET: readonly SheetGroup[] = [
+  {
+    title: 'shortcutsChats',
+    rows: [
+      { id: 'newChat', label: 'chatNew', shortcut: SHORTCUTS.newChat },
+      { id: 'thread', label: 'keyThreadJump', shortcut: { keys: ['Ctrl', `1…${THREAD_KEYS}`], aria: 'Control+1' } },
+      { id: 'nextThread', label: 'keyNextThread', shortcut: SHORTCUTS.nextThread },
+      { id: 'prevThread', label: 'keyPrevThread', shortcut: SHORTCUTS.prevThread },
+    ],
+  },
+  {
+    title: 'shortcutsWriting',
+    rows: [
+      { id: 'focusComposer', label: 'cmdFocusComposer', shortcut: SHORTCUTS.focusComposer },
+      { id: 'cancelRun', label: 'keyCancelRun', shortcut: SHORTCUTS.cancelRun },
+      { id: 'stopAll', label: 'stopAll', shortcut: SHORTCUTS.stopAll },
+    ],
+  },
+  {
+    title: 'shortcutsPanels',
+    rows: [
+      { id: 'palette', label: 'paletteTitle', shortcut: SHORTCUTS.palette },
+      { id: 'openChanges', label: 'keyOpenChanges', shortcut: SHORTCUTS.openChanges },
+      { id: 'shortcuts', label: 'keyShortcuts', shortcut: SHORTCUTS.shortcuts },
+    ],
+  },
+];
