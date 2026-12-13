@@ -22,3 +22,22 @@ describe('thread queue IPC (P7-B1)', () => {
     expect(queueResponseSchemas['thread.queue.add'].safeParse({ queued: [], runId: null, problem: 'full' }).success).toBe(true);
   });
 });
+
+describe('steering IPC (P7-B1, part three)', () => {
+  it('takes a short note for the live run, like a queued message', () => {
+    const steer = ipcRequestSchemas['thread.queue.steer'];
+    expect(steer.safeParse({ threadId: 't', text: 'use the 2025 numbers' }).success).toBe(true);
+    expect(steer.safeParse({ threadId: 't', text: '  ' }).success).toBe(false);
+    expect(steer.safeParse({ threadId: 't', text: 'x'.repeat(QUEUE_TEXT_MAX + 1) }).success).toBe(false);
+    expect(steer.safeParse({ threadId: 't', text: 'x', approve: true }).success).toBe(false);
+  });
+
+  it('answers with what happened to the note', () => {
+    const answer = queueResponseSchemas['thread.queue.steer'];
+    const note = { id: 'm1', text: 'use the 2025 numbers', createdAt: '2026-12-12T00:00:00.000Z' };
+    expect(answer.safeParse({ outcome: 'steered', note, runId: 'r1', queued: [], reason: null }).success).toBe(true);
+    expect(answer.safeParse({ outcome: 'queued', note: null, runId: null, queued: [{ ...note, id: 'q1' }], reason: 'engine' }).success).toBe(true);
+    expect(answer.safeParse({ outcome: 'approval_pending', note: null, runId: null, queued: [], reason: null }).success).toBe(true);
+    expect(answer.safeParse({ outcome: 'approved', note: null, runId: null, queued: [], reason: null }).success).toBe(false);
+  });
+});

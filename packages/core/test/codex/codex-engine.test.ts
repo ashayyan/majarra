@@ -393,6 +393,24 @@ describe('CodexEngine: cancel and steer', () => {
     expect(steer.input[0]?.text).toBe('more');
     expect(text(events)).toBe('Working\n\n steered:more');
   });
+
+  it('a note while an approval waits is refused as AWAITING_APPROVAL, and no turn/steer is sent', async () => {
+    const fake = fakeCodex();
+    const runId = 'steer-wait';
+    let code: string | undefined;
+    await collect(fake.engine, 'approval', {
+      runId,
+      onEvent: async (e) => {
+        if (e.type !== 'approval_request') return;
+        await fake.engine.send(runId, { type: 'user_text', text: 'approve it' }).catch((err: { code: string }) => {
+          code = err.code;
+        });
+        await fake.engine.send(runId, { type: 'approval_decision', approvalId: e.approvalId, decision: 'deny' });
+      },
+    });
+    expect(code).toBe('AWAITING_APPROVAL');
+    expect(sent(fake, 'turn/steer')).toHaveLength(0);
+  });
 });
 
 describe('CodexEngine: sign-in and failures', () => {

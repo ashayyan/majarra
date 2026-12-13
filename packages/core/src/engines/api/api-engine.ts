@@ -181,6 +181,8 @@ interface Session {
 
 interface Run {
   pending: { readonly approvalId: string; readonly resolve: (decision: 'approve' | 'deny') => void } | null;
+  /** P7-B1: notes the person sent while the turn works, given to the model before its next call. */
+  notes: string[];
 }
 
 export interface ToolName {
@@ -303,7 +305,13 @@ export class ApiEngine implements EngineAdapter {
     const run = this.#runs.get(runId);
     if (!run) throw new EngineInputError('UNKNOWN_RUN', 'No live run with that id');
     const value = parsed.data;
-    if (value.type !== 'approval_decision') throw new EngineInputError('UNSUPPORTED', 'An API engine takes follow-ups as a new turn');
+    if (value.type !== 'approval_decision') {
+      // P7-B1 steering: the note goes to the model before its next call. Never while an approval
+      // waits: only the person's decision answers it.
+      if (run.pending) throw new EngineInputError('AWAITING_APPROVAL', 'The run waits on an approval');
+      run.notes.push(value.text);
+      return Promise.resolve();
+    }
     const pending = run.pending;
     if (pending?.approvalId !== value.approvalId) throw new EngineInputError('NOT_WAITING', 'The run is not waiting for that approval');
     run.pending = null;
@@ -327,7 +335,7 @@ export class ApiEngine implements EngineAdapter {
     if (this.#runs.has(request.runId)) throw new EngineInputError('DUPLICATE_RUN', 'A run with that id is live');
     if (this.#busy.has(request.threadId)) throw new EngineInputError('BUSY', 'A turn is already running on that thread');
 
-    const run: Run = { pending: null };
+    const run: Run = { pending: null, notes: [] };
     const controller = new AbortController();
     const onAbort = (): void => controller.abort();
     signal.addEventListener('abort', onAbort, { once: true });
@@ -426,6 +434,12 @@ export class ApiEngine implements EngineAdapter {
           return;
         }
         turns.push({ role: 'assistant', text: end.text, calls: end.calls, ...(end.replay !== undefined && { replay: end.replay }) });
+        if (end.calls.length === 0 && run.notes.length > 0) {
+          // P7-B1: a note came while this answer was written: the model answers it too, in this run.
+          turns.push({ role: 'user', text: run.notes.splice(0).join('\n\n') });
+          if (end.text !== '') yield stamp({ type: 'text_delta', text: '\n\n' });
+          continue;
+        }
         if (end.calls.length === 0) {
           // Kept before the result goes out: the caller closes the stream as soon as it sees it.
           if (JSON.stringify(turns).length <= SESSION_MAX_CHARS) {
@@ -510,6 +524,8 @@ export class ApiEngine implements EngineAdapter {
           results.push({ id: call.id, text: cut(text, API_TOOL_RESULT_MAX), isError });
         }
         turns.push({ role: 'tool', results });
+        // P7-B1: notes sent during these steps reach the model with their results.
+        if (run.notes.length > 0) turns.push({ role: 'user', text: run.notes.splice(0).join('\n\n') });
       }
     } finally {
       signal.removeEventListener('abort', onAbort);

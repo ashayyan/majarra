@@ -67,7 +67,7 @@ import type { OffersCloseResponse, OffersListResponse } from './offers.js';
 import type { BriefGetResponse, BriefNowResponse, BriefSetResponse } from './brief.js';
 import type { UpdateOpenPageResponse, UpdateStatus } from './updates.js';
 import type { LearnDiscardResponse, LearnKeepResponse, LearnState } from './learn.js';
-import type { QueueAddResponse, QueueListResponse, QueueRemoveResponse, QueueSendNextResponse } from './queue.js';
+import type { QueueAddResponse, QueueListResponse, QueueRemoveResponse, QueueSendNextResponse, QueueSteerResponse } from './queue.js';
 import type {
   WorktreeApplyResponse,
   WorktreeCommitResponse,
@@ -123,6 +123,11 @@ export interface ThreadMessage {
   tools?: ToolSummary[];
   /** The bot that wrote an assistant message (P2-B2: who answered in a room); absent otherwise. */
   botId?: string;
+  /**
+   * P7-B1 steering: one of the person's messages written while a bot worked and handed to that
+   * run, which read it at its next step without stopping. Absent on every other message.
+   */
+  steering?: true;
 }
 
 export interface ThreadDetail extends ThreadSummary {
@@ -264,6 +269,7 @@ export interface IpcResponses {
   'thread.queue.list': QueueListResponse;
   'thread.queue.remove': QueueRemoveResponse;
   'thread.queue.sendNext': QueueSendNextResponse;
+  'thread.queue.steer': QueueSteerResponse;
   'worktree.get': WorktreeGetResponse;
   'worktree.create': WorktreeCreateResponse;
   'worktree.diff': WorktreeDiffResponse;

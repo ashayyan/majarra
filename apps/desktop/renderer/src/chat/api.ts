@@ -190,6 +190,8 @@ export async function getThread(
     const message: ChatMessage = { id: m.id, role: m.role, text: m.text };
     // P2-B2: who wrote a reply in a room.
     if (m.role === 'assistant' && isId(m.botId)) message.botId = m.botId;
+    // P7-B1: a note the person handed a run while it worked.
+    if (m.role === 'user' && m.steering === true) message.steering = true;
     if (m.role === 'assistant' && m.tools !== undefined) {
       if (!Array.isArray(m.tools)) return { ok: false, code: 'BAD_RESPONSE' };
       const tools = (m.tools as unknown[]).map(readStoredTool);

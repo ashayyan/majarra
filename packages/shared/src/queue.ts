@@ -35,7 +35,35 @@ export const queueRequestSchemas = {
   'thread.queue.remove': z.strictObject({ threadId: id, id }),
   // Send the oldest waiting message now (after a stop or an error); nothing when a run is live.
   'thread.queue.sendNext': z.strictObject({ threadId: id }),
+  // Part three: a short note for the live run, read at its next step without stopping it.
+  'thread.queue.steer': z.strictObject({
+    threadId: id,
+    text: z
+      .string()
+      .max(QUEUE_TEXT_MAX)
+      .refine((t) => t.trim().length > 0, { message: 'Message is empty' }),
+  }),
 } as const;
+
+/**
+ * Part three (steering): what became of a note written while a bot works.
+ * - steered: the live run takes it at its next step (between tool calls); it is stored as the
+ *   person's message on that run (`note`), and the run goes on.
+ * - queued: it waits in the queue instead. reason 'engine': this engine cannot take input while it
+ *   works, so it reads the note when it finishes; 'ending': the run was already ending.
+ * - sent: no run was live, so it went out as the next message (`runId`).
+ * - approval_pending: the run waits on the person's answer to an approval; nothing was done, so a
+ *   note can never stand in for that answer.
+ * - full: it would have waited, but the queue is full; nothing was done.
+ */
+export const STEER_OUTCOMES = ['steered', 'queued', 'sent', 'approval_pending', 'full'] as const;
+export type SteerOutcome = (typeof STEER_OUTCOMES)[number];
+export const steerNoteSchema = z.strictObject({
+  id,
+  text: z.string().min(1).max(QUEUE_TEXT_MAX),
+  createdAt: z.string().max(40),
+});
+export type SteerNote = z.output<typeof steerNoteSchema>;
 
 export const queueResponseSchemas = {
   // runId: the run the message started when the thread was idle; null when it waits.
@@ -44,6 +72,14 @@ export const queueResponseSchemas = {
   'thread.queue.list': z.strictObject({ queued: queueSchema }),
   'thread.queue.remove': z.strictObject({ queued: queueSchema, removed: z.boolean() }),
   'thread.queue.sendNext': z.strictObject({ queued: queueSchema, runId: id.nullable() }),
+  // runId: the run that took the note (steered) or that it started (sent); else null.
+  'thread.queue.steer': z.strictObject({
+    outcome: z.enum(STEER_OUTCOMES),
+    note: steerNoteSchema.nullable(),
+    runId: id.nullable(),
+    queued: queueSchema,
+    reason: z.enum(['engine', 'ending']).nullable(),
+  }),
 } as const;
 
 export type QueueChannel = keyof typeof queueRequestSchemas;
@@ -53,3 +89,4 @@ export type QueueAddResponse = z.output<(typeof queueResponseSchemas)['thread.qu
 export type QueueListResponse = z.output<(typeof queueResponseSchemas)['thread.queue.list']>;
 export type QueueRemoveResponse = z.output<(typeof queueResponseSchemas)['thread.queue.remove']>;
 export type QueueSendNextResponse = z.output<(typeof queueResponseSchemas)['thread.queue.sendNext']>;
+export type QueueSteerResponse = z.output<(typeof queueResponseSchemas)['thread.queue.steer']>;

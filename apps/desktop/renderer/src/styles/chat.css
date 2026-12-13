@@ -694,6 +694,11 @@
   align-items: center;
 }
 
+/* P7-B1: a note the person handed a run while it worked, over their words. */
+.chat-steer-label {
+  margin: 0;
+}
+
 .chat-note-line {
   margin: 0;
   padding-block: var(--s-1);

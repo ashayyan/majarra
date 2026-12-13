@@ -2398,6 +2398,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       'thread.queue.list': notYet('thread.queue.list'),
       'thread.queue.remove': notYet('thread.queue.remove'),
       'thread.queue.sendNext': notYet('thread.queue.sendNext'),
+      'thread.queue.steer': notYet('thread.queue.steer'),
       'botSessions.list': listBotSessions,
       'botSessions.signOut': signOutBotSession,
       'botSessions.signOutAll': signOutAllBotSessions,
@@ -2443,7 +2444,10 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   const orchestrator = ctx.orchestrator;
   // P7-B1: messages written while a run is live wait in the thread's queue.
   const queueOf = orchestrator;
-  const queue: Pick<IpcHandlers, 'thread.queue.add' | 'thread.queue.list' | 'thread.queue.remove' | 'thread.queue.sendNext'> = queueOf
+  const queue: Pick<
+    IpcHandlers,
+    'thread.queue.add' | 'thread.queue.list' | 'thread.queue.remove' | 'thread.queue.sendNext' | 'thread.queue.steer'
+  > = queueOf
     ? {
         'thread.queue.add': async ({ threadId, text }) => {
           try {
@@ -2469,12 +2473,23 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
             throw sendError(error);
           }
         },
+        // P7-B1 steering: a note the live run reads at its next step; never an approval's answer.
+        'thread.queue.steer': async ({ threadId, text }) => {
+          try {
+            return await queueOf.steer(threadId, text);
+          } catch (error) {
+            if (error instanceof QueueError && error.code === 'THREAD_NOT_FOUND') throw new NotFoundError();
+            if (error instanceof QueueUnavailableError) throw new NotImplementedError('thread.queue.steer');
+            throw sendError(error);
+          }
+        },
       }
     : {
         'thread.queue.add': notYet('thread.queue.add'),
         'thread.queue.list': notYet('thread.queue.list'),
         'thread.queue.remove': notYet('thread.queue.remove'),
         'thread.queue.sendNext': notYet('thread.queue.sendNext'),
+        'thread.queue.steer': notYet('thread.queue.steer'),
       };
   const decide: IpcHandlers['approval.decide'] = orchestrator
     ? async ({ approvalId, decision, always }) => {

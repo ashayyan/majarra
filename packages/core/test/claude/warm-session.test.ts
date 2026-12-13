@@ -477,3 +477,54 @@ describe('ClaudeAdapter warm session per thread (P1.5-B1)', () => {
     expect(cost(again)).toBeCloseTo(cost(first) as number, 12);
   });
 });
+
+describe('ClaudeAdapter steering (P7-B1)', () => {
+  it('a note mid-turn goes to the CLI as a stream-json user line, and the process is not kept after that turn', async () => {
+    const log = join(dir, 'stdin.log');
+    const engine = make({ MAJARRA_REPLAY_STDIN_LOG: log });
+    const { pid } = echoOf(await turn(engine, 't1', 'echo one'));
+    let noted = false;
+    const steered = await turn(engine, 't1', 'plain', {
+      runId: 'steer-1',
+      onEvent: async () => {
+        if (noted) return;
+        noted = true;
+        await engine.send('steer-1', { type: 'user_text', text: 'use the 2025 numbers' });
+      },
+    });
+    expect(steered.at(-1)).toMatchObject({ type: 'result', status: 'completed' });
+    const lines = readFileSync(log, 'utf8')
+      .trim()
+      .split('\n')
+      .map((l) => JSON.parse(l) as { pid: number; line: string });
+    const notes = lines.filter((l) => l.line.includes('use the 2025 numbers'));
+    expect(notes.map((l) => [l.pid, JSON.parse(l.line)])).toEqual([
+      [pid, { type: 'user', message: { role: 'user', content: 'use the 2025 numbers' } }],
+    ]);
+    // The CLI may not have taken the note in before its result and would answer it as a turn of
+    // its own: that process is not reused, and the next turn starts a fresh one from history.
+    const next = echoOf(await turn(engine, 't1', 'echo two', { history: [{ role: 'user', text: 'use the 2025 numbers' }] }));
+    expect(next.pid).not.toBe(pid);
+    expect(next.turn).toBe(1);
+    expect(next.input).toContain('use the 2025 numbers');
+  });
+
+  it('a note while a permission prompt waits is refused as AWAITING_APPROVAL and never reaches the CLI', async () => {
+    const log = join(dir, 'stdin.log');
+    const engine = make({ MAJARRA_REPLAY_STDIN_LOG: log });
+    let code: string | undefined;
+    const events = await turn(engine, 't1', 'approval', {
+      runId: 'steer-ap',
+      onEvent: async (e) => {
+        if (e.type !== 'approval_request') return;
+        await engine.send('steer-ap', { type: 'user_text', text: 'yes go ahead' }).catch((err: { code: string }) => {
+          code = err.code;
+        });
+        await engine.send('steer-ap', { type: 'approval_decision', approvalId: e.approvalId, decision: 'deny' });
+      },
+    });
+    expect(code).toBe('AWAITING_APPROVAL');
+    expect(events.at(-1)?.type).toBe('result');
+    expect(readFileSync(log, 'utf8')).not.toContain('yes go ahead');
+  });
+});

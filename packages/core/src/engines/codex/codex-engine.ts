@@ -287,7 +287,7 @@ const notSignedIn = (): Extract<EngineEventBody, { type: 'error' }> => ({
  *   tool_call (+ onToolResult); reasoning is dropped.
  * - Approvals (command, file change, permissions) → tool_call + approval_request judged by the
  *   PolicyEngine; approve = `accept` (never `acceptForSession`), permissions granted for the turn.
- * - A user_text sent mid-turn → `turn/steer`. Cancel → `turn/interrupt`, then a tree kill and a
+ * - A user_text sent mid-turn → `turn/steer` (refused while an approval waits). Cancel → `turn/interrupt`, then a tree kill and a
  *   fresh process if the turn does not end within 400 ms.
  * - Usage = the turn's change in the thread's token totals; Codex reports no money, so no costUsd.
  * - Sign-in (AC5) stays in the CLI: Majarra reads only the account type and plan from
@@ -347,8 +347,10 @@ export class CodexEngine implements EngineAdapter {
       run.inbox.push({ kind: 'decided' });
       return;
     }
-    // A follow-up message while the turn runs: steer it.
+    // A follow-up message while the turn runs: steer it. Never while an approval waits (P7-B1):
+    // only the person's decision answers it.
     if (run.cancelling || run.ended) throw new EngineInputError('NOT_WAITING', 'The turn is no longer running');
+    if (run.waiting) throw new EngineInputError('AWAITING_APPROVAL', 'The turn waits on an approval');
     const turnId = await this.#turnIdOf(run);
     const { proc, thread } = run;
     if (turnId === null || !proc || !thread || run.cancelling || run.ended) {

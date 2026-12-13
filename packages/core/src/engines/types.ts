@@ -168,6 +168,11 @@ export type EngineInputErrorCode =
   | 'NOT_WAITING'
   /** A turn is already running on that thread. */
   | 'BUSY'
+  /**
+   * P7-B1 steering: the run waits on the person's answer to an approval, so a note (user_text) is
+   * not taken now: only an approval_decision answers it.
+   */
+  | 'AWAITING_APPROVAL'
   | 'UNSUPPORTED';
 
 export class EngineInputError extends Error {

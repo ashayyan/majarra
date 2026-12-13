@@ -140,6 +140,14 @@ interface Turn {
   readonly runId: string;
   readonly inbox: Inbox;
   waiting: PendingApproval | null;
+  /**
+   * P7-B1: a note was written into this turn. Claude Code takes such a line in at its next step;
+   * one that arrives as the turn ends may instead start a turn of its own after the result, so a
+   * steered turn's process is not kept: the next turn starts a fresh one from history.
+   */
+  steered: boolean;
+  /** Set once the turn is winding down (cancel): it takes no more notes. */
+  cancelling: boolean;
 }
 
 /** One warm `claude` process serving one thread's turns, one at a time (ADR 0001). */
@@ -255,10 +263,16 @@ export class ClaudeAdapter implements EngineAdapter {
     const live = this.#runs.get(runId);
     if (!live) return Promise.reject(new EngineInputError('UNKNOWN_RUN', 'No live run with that id'));
     const msg = parsed.data;
-    if (msg.type !== 'approval_decision') {
-      return Promise.reject(new EngineInputError('UNSUPPORTED', 'Claude runs accept approval decisions only'));
-    }
     const { turn, session } = live;
+    if (msg.type !== 'approval_decision') {
+      // P7-B1 steering: stdin stays open for the whole turn, so the note goes in as a stream-json
+      // user message. Never while a permission prompt waits: only the person's decision answers it.
+      if (turn.waiting) return Promise.reject(new EngineInputError('AWAITING_APPROVAL', 'The run waits on an approval'));
+      if (turn.cancelling || session.closed) return Promise.reject(new EngineInputError('NOT_WAITING', 'The turn is ending'));
+      turn.steered = true;
+      writeLine(session.child, { type: 'user', message: { role: 'user', content: msg.text } });
+      return Promise.resolve();
+    }
     const waiting = turn.waiting;
     if (!waiting || waiting.approvalId !== msg.approvalId) {
       return Promise.reject(new EngineInputError('NOT_WAITING', 'The run is not waiting for that approval'));
@@ -571,7 +585,7 @@ export class ClaudeAdapter implements EngineAdapter {
     session.lease?.setRun(runId);
     if (session.idleTimer !== null) this.#clock.clearTimeout(session.idleTimer);
     session.idleTimer = null;
-    const turn: Turn = { runId, inbox: new Inbox(), waiting: null };
+    const turn: Turn = { runId, inbox: new Inbox(), waiting: null, steered: false, cancelling: false };
     session.turn = turn;
     session.lastUsed = this.#clock.now();
     this.#runs.set(runId, { session, turn });
@@ -588,7 +602,7 @@ export class ClaudeAdapter implements EngineAdapter {
       signal.removeEventListener('abort', onAbort);
       clearTimeout(interruptTimer);
       this.#runs.delete(runId);
-      if (session.turn === turn) this.#release(session, keep);
+      if (session.turn === turn) this.#release(session, keep && !turn.steered);
     };
 
     writeLine(child, { type: 'user', message: { role: 'user', content } });
@@ -606,6 +620,7 @@ export class ClaudeAdapter implements EngineAdapter {
         if (item.kind === 'abort') {
           if (cancelling) continue;
           cancelling = true;
+          turn.cancelling = true;
           // A pending permission prompt is denied first, so the tool never runs.
           if (turn.waiting) {
             writeLine(child, {

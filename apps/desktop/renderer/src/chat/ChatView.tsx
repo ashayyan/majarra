@@ -30,7 +30,7 @@ import {
   setThreadModel,
   type ApprovalDecision,
 } from './api';
-import { listWaiting, queueMessage, removeWaiting, sendNextWaiting, type WaitingMessage } from './queue';
+import { listWaiting, queueMessage, removeWaiting, sendNextWaiting, steerMessage, type WaitingMessage } from './queue';
 import {
   chatReducer,
   initialChat,
@@ -601,6 +601,8 @@ export function ChatView({
   if (state.run && (state.run.text || state.run.tools.length > 0)) {
     rows.push({ key: 'streaming', kind: 'streaming' });
   }
+  // P7-B1: notes handed to the live run, under its reply as it streams.
+  for (const n of state.run?.notes ?? []) rows.push({ key: n.id, kind: 'message', message: n });
   notesAfter(null);
   for (const a of state.approvals) {
     if (!shown.has(a.approvalId)) rows.push({ key: `approval-${a.approvalId}`, kind: 'approval', approval: a });
@@ -662,7 +664,7 @@ export function ChatView({
 
   /** P7-B1: the stored id a prompt on screen can be edited from, if it has one in this chat. */
   const editableId = (m: ChatMessage): string | undefined => {
-    if (m.role !== 'user' || room || sourceIds.has(m.id)) return undefined;
+    if (m.role !== 'user' || m.steering || room || sourceIds.has(m.id)) return undefined;
     // A queued message shown going out has no stored id here yet; reopening the chat gives it one.
     if (m.id.startsWith(QUEUED_ID) || m.id.startsWith(SENT_ID)) return undefined;
     return m.id.startsWith('local-') ? storedIds.get(m.id) : m.id;
@@ -698,6 +700,47 @@ export function ChatView({
     // Main had already finished the run and sent the message at once: show it going out.
     if (r.data.runId !== null) dispatch({ type: 'queuedSent', localId: `${SENT_ID}${r.data.runId}`, text, at: performance.now() });
   }, [bridge, canQueue, draft, state.threadId, t]);
+
+  /**
+   * P7-B1 steering: the box's words go to the live run as a note it reads at its next step,
+   * without stopping. An engine that cannot take one mid-run gets it through the queue (and the
+   * view says so); while an approval waits nothing is done and the words stay in the box.
+   */
+  const steerDraft = useCallback(async () => {
+    if (!bridge || !canQueue || !state.threadId) return;
+    const text = draft;
+    setDraft('');
+    setQueueNote(null);
+    boxRef.current?.focus();
+    const r = await steerMessage(bridge, state.threadId, text);
+    const putBack = () => setDraft((now) => (now === '' ? text : now));
+    if (!r.ok) {
+      putBack();
+      setQueueNote(t('chatQueueFailed'));
+      return;
+    }
+    dispatch({ type: 'waiting', waiting: r.data.waiting });
+    switch (r.data.outcome) {
+      case 'steered':
+        dispatch({ type: 'steered', id: r.data.note.id, text: r.data.note.text });
+        logToEnd();
+        return;
+      case 'queued':
+        setQueueNote(t(r.data.reason === 'engine' ? 'chatSteerEngine' : 'chatSteerEnding'));
+        return;
+      case 'sent':
+        dispatch({ type: 'queuedSent', localId: `${SENT_ID}${r.data.runId}`, text, at: performance.now() });
+        return;
+      case 'approval_pending':
+        putBack();
+        setQueueNote(t('chatSteerApproval'));
+        return;
+      case 'full':
+        putBack();
+        setQueueNote(fillTemplate(t('chatQueueFull'), { count: String(QUEUE_MAX_PER_THREAD) }));
+        return;
+    }
+  }, [bridge, canQueue, draft, state.threadId, t, logToEnd]);
 
   const removeQueued = async (item: WaitingMessage) => {
     if (!bridge || !state.threadId) return;
@@ -1003,6 +1046,7 @@ export function ChatView({
       body = (
         <>
           {room && m.role === 'assistant' && <SpeakerTag speaker={speakerOf(m.botId)} />}
+          {m.steering && <p className="muted small chat-steer-label">{t('chatSteerNote')}</p>}
           {(m.text || m.role === 'user') && <Message role={m.role} text={m.text} />}
           {editId !== undefined && (
             <button type="button" className="btn btn-ghost chat-edit" aria-label={t('chatEditOne')} onClick={() => startEdit(m, editId)}>
@@ -1353,6 +1397,12 @@ export function ChatView({
               boxRef.current?.focus();
             }}
           />
+          {queueing && (
+            // P7-B1: beside Queue while a bot works; no bar of its own.
+            <button type="button" className="btn btn-ghost" aria-disabled={!canQueue} title={t('chatSteerHelp')} onClick={() => void steerDraft()}>
+              {t('chatSteer')}
+            </button>
+          )}
           <button type="submit" className="btn btn-primary" aria-disabled={queueing ? !canQueue : !canSend}>
             {queueing ? t('chatQueue') : t('chatSend')}
           </button>

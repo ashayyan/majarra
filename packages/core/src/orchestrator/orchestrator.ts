@@ -17,6 +17,7 @@ import {
   type RunFallback,
   type RunStop,
   type QueuedMessageView,
+  type QueueSteerResponse,
   type ThreadMessage,
   type ThreadSummary,
 } from '@majarra/shared';
@@ -24,7 +25,7 @@ import type { AuditLog } from '../audit/audit-log.js';
 import type { BackgroundScheduler } from '../background/background-queue.js';
 import type { RecoveryContextSource } from '../context/context-budgeter.js';
 import { buildRecoveryPrompt } from '../engines/recovery-prompt.js';
-import type { EngineAdapter, EngineFallback, EngineTimingMark, HistoryTurn } from '../engines/types.js';
+import { EngineInputError, type EngineAdapter, type EngineFallback, type EngineTimingMark, type HistoryTurn } from '../engines/types.js';
 import { checkEngineUse } from '../engines/engine-policy.js';
 import { routeTurn, type LightRouteReason } from '../engines/light-router.js';
 import type { PlanRoomSource } from '../engines/plan-headroom.js';
@@ -36,7 +37,7 @@ import { ROOM_MENTION_HOPS, mentionedTurnText, mentionsInReply, routeRoomMessage
 import { patternRedactor, type Redactor } from '../secrets/redact.js';
 import { RoomConversation, buildRoomCatchUp, roomMemberInstructions, unseenTurns } from '../rooms/room-view.js';
 import type { ThreadBotConfig } from '../store/bots.js';
-import type { QueuedMessages } from '../store/queued-messages.js';
+import { QueueError, type QueuedMessages } from '../store/queued-messages.js';
 import type { RoomMemberConfig, RoomRouting } from '../store/rooms.js';
 import { ThreadNotFoundError, type ThreadStore } from '../store/threads.js';
 
@@ -651,6 +652,58 @@ export class Orchestrator {
       }
     }
     return { queued: queue.list(threadId), runId };
+  }
+
+  /**
+   * P7-B1 steering: a short note for the thread's live run, which it reads at its next step
+   * (between tool calls) and goes on, without being stopped. The engine takes it first; only then
+   * is it stored, as the person's message on that run (and so in the run event log).
+   * - An approval waiting on the person: nothing is done (`approval_pending`). A note is never an
+   *   answer to an approval, and the engine refuses one while it waits (AWAITING_APPROVAL) too.
+   * - An engine that cannot take input mid-run (UNSUPPORTED): the note joins the queue and goes out
+   *   when the run ends (`queued`, reason `engine`); a run already ending: the same, reason `ending`.
+   * - No run live: it goes out now, as queueMessage would (`sent`).
+   * A full queue answers `full` and keeps nothing. Throws QueueUnavailableError, or QueueError for
+   * an unknown thread.
+   */
+  async steer(threadId: string, text: string): Promise<QueueSteerResponse> {
+    const none = { note: null, runId: null, reason: null } as const;
+    let runId: string | undefined;
+    for (const [id, run] of this.#live) {
+      if (run.threadId === threadId && !run.controller.signal.aborted) runId = id;
+    }
+    if (runId === undefined) return this.#steerToQueue(threadId, text, 'ending');
+    if (this.#policy.pendingFor(runId).length > 0) return { ...none, outcome: 'approval_pending', queued: this.queuedMessages(threadId) };
+    try {
+      await this.#engine.send(runId, { type: 'user_text', text });
+    } catch (error) {
+      const code = error instanceof EngineInputError ? error.code : null;
+      if (code === 'AWAITING_APPROVAL') return { ...none, outcome: 'approval_pending', queued: this.queuedMessages(threadId) };
+      return this.#steerToQueue(threadId, text, code === 'UNSUPPORTED' ? 'engine' : 'ending');
+    }
+    const note = this.#threads.steer({ threadId, runId, text });
+    return {
+      outcome: 'steered',
+      note: { id: note.id, text: note.text, createdAt: note.createdAt },
+      runId,
+      queued: this.queuedMessages(threadId),
+      reason: null,
+    };
+  }
+
+  /** The note waits in the queue, or goes out now when nothing is running (queueMessage). */
+  #steerToQueue(threadId: string, text: string, reason: 'engine' | 'ending'): QueueSteerResponse {
+    try {
+      const { queued, runId } = this.queueMessage(threadId, text);
+      return runId !== null
+        ? { outcome: 'sent', note: null, runId, queued, reason: null }
+        : { outcome: 'queued', note: null, runId: null, queued, reason };
+    } catch (error) {
+      if (error instanceof QueueError && error.code === 'QUEUE_FULL') {
+        return { outcome: 'full', note: null, runId: null, queued: this.queuedMessages(threadId), reason: null };
+      }
+      throw error;
+    }
   }
 
   /** The thread's waiting messages, oldest first; empty without a queue. */

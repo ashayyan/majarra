@@ -163,6 +163,8 @@ export interface ChatMessage {
   meta?: ReplyMeta;
   /** The bot that wrote a reply (P2-B2: who answered in a room). */
   botId?: string;
+  /** P7-B1: the person's note handed to a run while it worked (read at its next step). */
+  steering?: true;
 }
 
 /**
@@ -224,6 +226,11 @@ export interface RunState {
    * if main skips this member (a cap reached meanwhile) and nothing arrives.
    */
   handoff: RunActivity | null;
+  /**
+   * P7-B1: notes the person handed this run while it works, shown under its reply as it streams;
+   * when it ends they go into the thread after the reply.
+   */
+  notes: readonly ChatMessage[];
 }
 
 export type Notice = 'writing' | 'done' | 'cancelled' | 'budget' | 'cap' | null;
@@ -333,7 +340,9 @@ export type ChatAction =
   /** P7-B1: main started a waiting message's run (sendNext, or add with no run live in main). */
   | { type: 'queuedSent'; localId: string; text: string; at?: number }
   /** P7-B1: main did not send the message this view expected next; it waits again. */
-  | { type: 'queueLapsed'; waiting: readonly WaitingMessage[] };
+  | { type: 'queueLapsed'; waiting: readonly WaitingMessage[] }
+  /** P7-B1: main handed this note to the live run; it shows under the reply, or last if the run is gone. */
+  | { type: 'steered'; id: string; text: string };
 
 export function initialChat(threadId: string | null): ChatState {
   return {
@@ -372,6 +381,7 @@ function freshRun(promptId: string | null, botId: string | null, at: number | nu
     resumed: false,
     botId,
     handoff,
+    notes: [],
   };
 }
 
@@ -433,7 +443,8 @@ function finish(
     ...(run.botId !== null ? { botId: run.botId } : {}),
   };
   const kept = run.text !== '' || tools.length > 0;
-  const messages = kept ? [...state.messages, reply] : state.messages;
+  // P7-B1: the notes it read during the reply follow it.
+  const messages = [...state.messages, ...(kept ? [reply] : []), ...run.notes];
   const settled = passGates(approvals, end.runId);
   const textRunId = run.text ? id : state.textRunId;
   const ended = endActivity(activity, end, at);
@@ -636,6 +647,7 @@ function restore(state: ChatState, pending: readonly PendingApproval[]): ChatSta
     resumed: true,
     botId: null,
     handoff: null,
+    notes: [],
   };
   const activity = state.run ? state.activity : resumedActivity(last.runId, last);
   return { ...state, approvals, run, activity };
@@ -761,6 +773,13 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
     case 'queuedSent':
       if (state.run !== null) return { ...state, waiting: [{ id: action.localId, text: action.text }, ...state.waiting] };
       return startWaiting(state, action.localId, action.text, action.at);
+    case 'steered': {
+      const note: ChatMessage = { id: action.id, role: 'user', text: action.text, steering: true };
+      const run = state.run;
+      if (state.messages.some((m) => m.id === action.id) || run?.notes.some((m) => m.id === action.id)) return state;
+      if (!run) return { ...state, messages: [...state.messages, note] };
+      return { ...state, run: { ...run, notes: [...run.notes, note] } };
+    }
     case 'queueLapsed': {
       const run = state.run;
       if (!run || run.runId !== null || !run.promptId?.startsWith(QUEUED_ID)) return state;

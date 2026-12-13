@@ -40,7 +40,9 @@ export function createE2eEngine(env: Readonly<Record<string, string | undefined>
   const ids = [E2E_DEFAULT_ENGINE, ...BOT_ENGINES, ...API_ENGINES];
   return new EngineRouter({
     defaultEngine: E2E_DEFAULT_ENGINE,
-    engines: Object.fromEntries(ids.map((id) => [id, () => new FakeEngine(scripts)])),
+    // P7-B1: a plain chat's engine takes notes mid-run, like Codex; the others stand in for engines
+    // that read a note only when they finish, so both steering paths can be seen.
+    engines: Object.fromEntries(ids.map((id) => [id, () => new FakeEngine({ ...scripts, steerable: id === E2E_DEFAULT_ENGINE })])),
   });
 }
 

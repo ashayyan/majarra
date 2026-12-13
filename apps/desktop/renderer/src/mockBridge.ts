@@ -571,6 +571,12 @@ export interface MockBridgeOptions {
    * tool calls for thread.get and tool.get. 'manual' plays nothing; tests call emit() instead.
    */
   reply?: 'manual' | 'approval' | 'demo' | 'demoFail' | 'todo' | 'clarify' | readonly string[];
+  /**
+   * P7-B1: what thread.queue.steer answers while a reply is held ('manual'). steered (default): the
+   * run takes the note, stored as a steering message; engine: this engine reads it when it
+   * finishes, so it waits in the queue; approval_pending: an approval waits, nothing is done.
+   */
+  steer?: 'steered' | 'engine' | 'approval_pending';
   stepMs?: number;
   /** What engine.detect answers. Default: ready, version 2.1.0. */
   detect?: EngineDetectResult;
@@ -1019,6 +1025,8 @@ interface StoredMessage {
   tools?: StoredTool[];
   /** The room member that wrote a reply (P2-B2). */
   botId?: string;
+  /** P7-B1: a note handed to a run while it worked. */
+  steering?: true;
 }
 
 /** A stored message as thread.get answers it: tools as summaries, never their input. */
@@ -2606,6 +2614,33 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         if (list.length >= QUEUE_MAX_PER_THREAD) return { ok: true, data: { queued: queueOf(p.threadId), runId: null, problem: 'full' } };
         queues.set(p.threadId, [...list, { id: `mock-queued-${++queueSeq}`, text: p.text, createdAt: new Date(0).toISOString() }]);
         return { ok: true, data: { queued: queueOf(p.threadId), runId: null, problem: null } };
+      }
+      case 'thread.queue.steer': {
+        const p = (payload ?? {}) as { threadId?: unknown; text?: unknown };
+        if (!hasKeys(payload, ['threadId', 'text']) || typeof p.threadId !== 'string' || typeof p.text !== 'string') return badSecret(channel);
+        if (p.text.trim() === '' || p.text.length > 32_000) return badSecret(channel);
+        if (!threads.some((t) => t.id === p.threadId)) return { ok: false, error: { code: 'NOT_FOUND', message: 'Not found' } };
+        const answer = { note: null, runId: null, reason: null };
+        if (options.reply !== 'manual') {
+          // Nothing is running here: it goes out as the next message.
+          store(p.threadId, 'user', p.text);
+          play(p.threadId, options.reply ?? SAMPLE_REPLY);
+          return { ok: true, data: { ...answer, outcome: 'sent', runId: `mock-queue-run-${++queueSeq}`, queued: queueOf(p.threadId) } };
+        }
+        const mode = options.steer ?? 'steered';
+        if (mode === 'approval_pending') return { ok: true, data: { ...answer, outcome: 'approval_pending', queued: queueOf(p.threadId) } };
+        if (mode === 'engine') {
+          const list = queues.get(p.threadId) ?? [];
+          if (list.length >= QUEUE_MAX_PER_THREAD) return { ok: true, data: { ...answer, outcome: 'full', queued: queueOf(p.threadId) } };
+          queues.set(p.threadId, [...list, { id: `mock-queued-${++queueSeq}`, text: p.text, createdAt: new Date(0).toISOString() }]);
+          return { ok: true, data: { ...answer, outcome: 'queued', reason: 'engine', queued: queueOf(p.threadId) } };
+        }
+        const note = store(p.threadId, 'user', p.text);
+        note.steering = true;
+        return {
+          ok: true,
+          data: { ...answer, outcome: 'steered', note: { id: note.id, text: note.text, createdAt: note.createdAt }, runId: 'mock-live-run', queued: queueOf(p.threadId) },
+        };
       }
       case 'thread.queue.list': {
         const p = (payload ?? {}) as { threadId?: unknown };

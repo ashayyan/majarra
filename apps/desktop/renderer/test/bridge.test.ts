@@ -177,6 +177,7 @@ describe('mock bridge', () => {
       'thread.queue.list',
       'thread.queue.remove',
       'thread.queue.sendNext',
+      'thread.queue.steer',
       'worktree.get',
       'worktree.create',
       'worktree.diff',

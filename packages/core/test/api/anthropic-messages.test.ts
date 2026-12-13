@@ -27,6 +27,32 @@ function engine(extra: { log?: AnthropicLog[]; calls?: { name: string; args: unk
 }
 
 describe('AnthropicApiEngine', () => {
+  it('steering (P7-B1): a note sent during a tool step rides in the same user message as its result', async () => {
+    const log: AnthropicLog[] = [];
+    const note = 'use the 2025 numbers';
+    const e = engine({
+      log,
+      reply: (body) =>
+        body.messages.at(-1)?.content.some((b) => b['type'] === 'text' && b['text'] === note)
+          ? { lines: anthropicSse([{ text: 'Noted.' }]) }
+          : undefined,
+    });
+    const events = await collect(e, 'approval', {
+      runId: 'an-s',
+      threadId: 'an-s',
+      onEvent: async (ev: EngineEvent) => {
+        if (ev.type !== 'approval_request') return;
+        await expect(e.send('an-s', { type: 'user_text', text: 'approve' })).rejects.toMatchObject({ code: 'AWAITING_APPROVAL' });
+        await e.send('an-s', { type: 'approval_decision', approvalId: ev.approvalId, decision: 'approve' });
+        await e.send('an-s', { type: 'user_text', text: note });
+      },
+    });
+    const sent = log[1]?.body.messages ?? [];
+    expect(sent.map((m) => m.role)).toEqual(['user', 'assistant', 'user']);
+    expect(sent.at(-1)?.content.map((b) => b['type'])).toEqual(['tool_result', 'text']);
+    expect(events.flatMap((ev) => (ev.type === 'text_delta' ? [ev.text] : [])).join('')).toContain('Noted.');
+  });
+
   it('sends the key as x-api-key with the API version, never as a bearer header, and never in an event', async () => {
     const log: AnthropicLog[] = [];
     const events = await collect(engine({ log }), 'plain', { instructions: 'Be brief.' });

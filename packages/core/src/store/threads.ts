@@ -114,6 +114,8 @@ export const toMessage = (r: MessageRow): ThreadMessage => ({
   text: r.text,
   createdAt: r.created_at,
   ...(r.role === 'assistant' && typeof r.bot_id === 'string' && { botId: r.bot_id }),
+  // P7-B1 steering: the person's words handed to a run while it worked carry that run's id.
+  ...(r.role === 'user' && typeof r.run_id === 'string' && { steering: true as const }),
 });
 
 /**
@@ -428,6 +430,36 @@ export class ThreadStore {
    * `untrusted` (P12-B4): the message carries outside text, so the thread is marked untrusted
    * from now on, in the same write.
    */
+  /**
+   * P7-B1 steering: store a note the person handed to a live run as their message on that run
+   * (`run_id` set, which marks it as a steering note), so the chat shows it and the run event log
+   * records it under the run. The caller has already given it to the engine. Throws
+   * ThreadNotFoundError for an unknown thread.
+   */
+  steer(input: { threadId: string; runId: string; text: string }): ThreadMessage {
+    const row: MessageRow = {
+      id: this.newId(),
+      thread_id: input.threadId,
+      run_id: input.runId,
+      role: 'user',
+      text: input.text,
+      created_at: this.now().toISOString(),
+    };
+    this.db.exec('BEGIN IMMEDIATE;');
+    try {
+      const touched = this.db.prepare('UPDATE thread SET updated_at = ? WHERE id = ?').run(row.created_at, row.thread_id);
+      if (Number(touched.changes) === 0) throw new ThreadNotFoundError();
+      this.db
+        .prepare('INSERT INTO message (id, thread_id, run_id, role, text, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+        .run(row.id, row.thread_id, input.runId, row.role, row.text, row.created_at);
+      this.db.exec('COMMIT;');
+    } catch (error) {
+      this.db.exec('ROLLBACK;');
+      throw error;
+    }
+    return toMessage(row);
+  }
+
   send(input: { threadId: string; text: string; untrusted?: boolean }): ThreadMessage {
     const row: MessageRow = {
       id: this.newId(),
