@@ -8,7 +8,7 @@
 #
 # Options:
 #   --host HOST      the address your PC reaches this server at (default: this machine's main IP)
-#   --port N         HTTPS port (default 47720)
+#   --port N         HTTPS port, 1024-65535 (default 47720)
 #   --version TAG    a release tag instead of the latest release
 #   --bundle FILE    install from a local majarra-server.tar.gz (its .sha256 must sit beside it)
 #   --node FILE      use this Node 24 binary instead of downloading the official one
@@ -53,7 +53,8 @@ done
 [ "$(id -u)" -eq 0 ] || fail "run as root (sudo)"
 command -v systemctl >/dev/null || fail "systemd is needed"
 case "$PORT" in ''|*[!0-9]*) fail "--port must be a number" ;; esac
-[ "$PORT" -ge 1 ] && [ "$PORT" -le 65535 ] || fail "--port must be 1-65535"
+# The service holds no capabilities, so it cannot bind a port below 1024.
+[ "$PORT" -ge 1024 ] && [ "$PORT" -le 65535 ] || fail "--port must be 1024-65535"
 if [ -n "$HOST" ] && ! printf '%s' "$HOST" | grep -Eq '^([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$|^\[[0-9A-Fa-f:.]+\]$'; then
   fail "--host is not a host name or address"
 fi
