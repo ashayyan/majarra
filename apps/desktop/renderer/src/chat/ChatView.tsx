@@ -852,7 +852,7 @@ export function ChatView({
     (text: string): boolean => {
       const slash = readSlash(text);
       if (!slash) return false;
-      if (room || bot) {
+      if (room || botChat) {
         setSlashNote(t(room ? 'slashModelRoom' : 'slashModelBot'));
         return true;
       }
@@ -875,7 +875,7 @@ export function ChatView({
       void pickModel(model, text);
       return true;
     },
-    [room, bot, t, locale, pickModel],
+    [room, botChat, t, locale, pickModel],
   );
 
   /**

@@ -239,6 +239,19 @@ describe('/model', () => {
     expect(bridge.sent).toEqual([]);
     expect(bridge.modelSets).toEqual([]);
   });
+
+  it("a saved bot's chat gets the same note for /model, not a request to pick one", async () => {
+    const bot = SAMPLE_BOTS[0] as (typeof SAMPLE_BOTS)[number];
+    const thread = { ...THREAD, botId: bot.id };
+    const bridge = createMockBridge({ threads: [thread], bots: SAMPLE_BOTS, reply: 'manual' });
+    render(<ChatView bridge={bridge} threadId={thread.id} />);
+    const user = userEvent.setup();
+    await screen.findByRole('button', { name: ar.chatHeadMode.replace('{mode}', ar.chatModeBot) });
+    await user.type(screen.getByRole('textbox', { name: ar.chatPromptLabel }), '/model{Enter}');
+    expect(screen.getByText(ar.slashModelBot)).toBeInTheDocument();
+    expect(screen.queryByText(ar.slashModelChoose)).toBeNull();
+    expect(bridge.modelSets).toEqual([]);
+  });
 });
 
 describe.each(['ar', 'en'] as const)('the open chat’s header mode and model (%s)', (locale) => {
