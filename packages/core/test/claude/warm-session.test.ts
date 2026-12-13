@@ -278,6 +278,35 @@ describe('ClaudeAdapter warm session per thread (P1.5-B1)', () => {
     expect(await waitGone([one.pid], 3_000)).toBe(true);
   });
 
+  it('a fresh turn (P3-Q1: another engine answered since) leaves the warm process and starts over from history', async () => {
+    const engine = make();
+    const first = await turn(engine, 't1', 'echo one');
+    const one = echoOf(first);
+    const history: HistoryTurn[] = [
+      ...exchange('echo one', first),
+      { role: 'user', text: 'asked codex' },
+      { role: 'assistant', text: 'codex answered' },
+    ];
+    const back = echoOf(await turn(engine, 't1', 'echo two', { history, fresh: true }));
+    expect(back.pid).not.toBe(one.pid);
+    expect(back.turn).toBe(1);
+    expect(back.input).toContain('{"role":"user","text":"asked codex"}');
+    expect(back.input).toContain('{"role":"assistant","text":"codex answered"}');
+    expect(await waitGone([one.pid], 3_000)).toBe(true);
+    // The new process is the warm one from here on.
+    expect(echoOf(await turn(engine, 't1', 'echo three', { history })).pid).toBe(back.pid);
+  });
+
+  it('a fresh turn keeps a prewarmed process that has seen nothing of the thread yet', async () => {
+    const engine = make();
+    await expect(engine.prewarm({ threadId: 't1' })).resolves.toBe(true);
+    const warmed = echoOf(await turn(engine, 't1', 'echo one', { history: [{ role: 'user', text: 'earlier' }], fresh: true }));
+    expect(warmed.turn).toBe(1);
+    expect(warmed.input).toContain('{"role":"user","text":"earlier"}');
+    const again = echoOf(await turn(engine, 't1', 'echo two'));
+    expect(again.pid).toBe(warmed.pid);
+  });
+
   it(`opening session ${MAX_WARM_SESSIONS + 1} closes the least recently used idle one`, async () => {
     const engine = make();
     const pids = new Map<string, number>();

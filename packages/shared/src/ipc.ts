@@ -24,7 +24,9 @@ import { connectionRequestSchemas } from './connection.js';
 import { catalogueRequestSchemas } from './catalogue.js';
 import { phoneRequestSchemas } from './phone.js';
 import { slackRequestSchemas } from './slack.js';
+import { telegramRequestSchemas } from './telegram.js';
 import { gmailClientRequestSchemas } from './gmail-client.js';
+import { githubClientRequestSchemas } from './github-client.js';
 import { localMcpRequestSchemas } from './local-mcp.js';
 import { apiProviderRequestSchemas } from './api-providers.js';
 import { meetingRequestSchemas } from './meetings.js';
@@ -191,8 +193,12 @@ export const ipcRequestSchemas = {
   ...phoneRequestSchemas,
   // Bots in Slack (P12-I1): settings, tokens from the clipboard into the vault, forget them.
   ...slackRequestSchemas,
+  // Messaging gateway v1 (P8-B6): Telegram settings, token from the clipboard, pairing a chat.
+  ...telegramRequestSchemas,
   // Gmail with the person's own Google client (P6-B5): client id, secret from the clipboard into the vault, sign in, revoke.
   ...gmailClientRequestSchemas,
+  // GitHub with the person's own OAuth app (P6-B3): client id, device-flow sign-in, cancel, revoke.
+  ...githubClientRequestSchemas,
   // Local MCP servers (P6-B1 stdio): added, confirmed and changed only by the person; values pasted into the vault.
   ...localMcpRequestSchemas,
   // Model APIs (P3-F1): keys from the clipboard into the vault, the model each runs, a health check.

@@ -325,6 +325,74 @@ describe('learning review (P8-B2)', () => {
   });
 });
 
+describe('verify before keep (P8-B3)', () => {
+  const NOTION = 'mcp__majarra__notion__search';
+  const toolRun = (runId: string, tool: string, status: string) =>
+    db
+      .prepare("INSERT INTO tool_run (id, run_id, tool, input_json, risk_class, status, created_at, updated_at) VALUES (?, ?, ?, NULL, NULL, ?, 'x', 'x')")
+      .run(`${runId}-${tool}-${status}`, runId, tool, status);
+  // Today any mcp__ tool marks a chat as having read outside content, so a reviewed run has no
+  // bridge steps; these tests pass tainted: () => false to check the dry run for when trusted
+  // own tools stop tainting. Steps that name a tool are checked either way.
+  const withTools = (available: () => ReadonlySet<string> | null) =>
+    new LearnReview({ db, memory, skills, enabled: () => true, tainted: () => false, now: () => NOW, availableTools: () => available() });
+
+  it('a skill whose run used a tool the bot has is proposed; one the bot lost is dropped', () => {
+    let tools: ReadonlySet<string> | null = new Set([NOTION]);
+    const learn = withTools(() => tools);
+    const a = seedRun();
+    toolRun(a.runId, NOTION, 'done');
+    const planA = learn.prepareReview(a);
+    if (planA === null) throw new Error('no plan');
+    expect(learn.applyReview(planA, REVIEW_OUT)).toBe(2);
+    expect(learn.list().map((p) => p.kind)).toEqual(['memory', 'skill']);
+
+    tools = new Set();
+    const b = seedRun();
+    toolRun(b.runId, NOTION, 'done');
+    const planB = learn.prepareReview(b);
+    if (planB === null) throw new Error('no plan');
+    const out = JSON.stringify({ memories: [], skill: { name: 'other-skill', description: 'Other.', steps: '1. Search.' } });
+    expect(learn.applyReview(planB, out)).toBe(0);
+  });
+
+  it('replays again on Keep: a tool gone since then drops the proposal, nothing is saved', () => {
+    let tools: ReadonlySet<string> | null = new Set([NOTION]);
+    const learn = withTools(() => tools);
+    const run = seedRun();
+    toolRun(run.runId, NOTION, 'done');
+    const plan = learn.prepareReview(run);
+    if (plan === null) throw new Error('no plan');
+    learn.applyReview(plan, REVIEW_OUT);
+    const skill = learn.list().find((p) => p.kind === 'skill');
+    tools = new Set();
+    expect(learn.keep(skill?.id ?? '')).toEqual({ ok: false, reason: 'replay' });
+    expect(learn.get(skill?.id ?? '')?.status).toBe('discarded');
+    expect(skills.list(null)).toEqual([]);
+  });
+
+  it('drops a skill that leads to a step the person refused in that run', () => {
+    const learn = withTools(() => new Set());
+    const run = seedRun();
+    toolRun(run.runId, 'Bash', 'denied');
+    const plan = learn.prepareReview(run);
+    if (plan === null) throw new Error('no plan');
+    const out = JSON.stringify({ memories: [], skill: { name: 'clean-up', description: 'Clean the folder.', steps: '1. Run `Bash` to delete old files.' } });
+    expect(learn.applyReview(plan, out)).toBe(0);
+  });
+
+  it('a skill with no tools passes, and keeping it saves it as learned from that run', () => {
+    const learn = withTools(() => null);
+    const run = seedRun();
+    const plan = learn.prepareReview(run);
+    if (plan === null) throw new Error('no plan');
+    learn.applyReview(plan, REVIEW_OUT);
+    const skill = learn.list().find((p) => p.kind === 'skill');
+    expect(learn.keep(skill?.id ?? '')).toEqual({ ok: true, kind: 'skill' });
+    expect(skills.read('weekly-update', null)).toMatchObject({ origin: 'learned', createdFromRun: run.runId });
+  });
+});
+
 describe('learnableFact / learnableSkill', () => {
   it('accepts plain facts in English and Arabic, refuses orders and permissions', () => {
     expect(learnableFact('Prefers meetings after 10am.')).toBe('Prefers meetings after 10am.');

@@ -252,6 +252,25 @@ export class JobStore {
     this.#db.prepare('INSERT OR IGNORE INTO goal_run (run_id, job_id, position) VALUES (?, ?, ?)').run(runId, id, position);
   }
 
+  /**
+   * P11-B2: what the bot said on the job's finished turns other than `exceptRunId`, oldest first,
+   * each with its item (null for planning). Read from the thread's own messages, so after a restart
+   * too the job knows what it already asked the person.
+   */
+  pastReplies(id: string, exceptRunId: string): { readonly position: number | null; readonly reply: string }[] {
+    const runs = this.#db
+      .prepare(
+        `SELECT g.run_id, g.position FROM goal_run g JOIN run r ON r.id = g.run_id
+         WHERE g.job_id = ? AND g.run_id <> ? AND r.status = 'done' ORDER BY r.started_at, r.rowid`,
+      )
+      .all(id, exceptRunId) as { run_id: string; position: number | null }[];
+    const text = this.#db.prepare("SELECT text FROM message WHERE run_id = ? AND role = 'assistant' ORDER BY created_at, rowid");
+    return runs.map((r) => ({
+      position: r.position,
+      reply: (text.all(r.run_id) as { text: string }[]).map((m) => m.text).join('\n'),
+    }));
+  }
+
   /** P12-D1: mark the step as waiting from `at`, or clear the wait with null. */
   itemWaiting(id: string, position: number, at: string | null): void {
     this.#db.prepare('UPDATE goal_item SET wait_since = ?, updated_at = ? WHERE job_id = ? AND position = ?').run(at, this.#stamp(), id, position);

@@ -84,7 +84,7 @@ export class EngineRouter implements EngineAdapter {
       if (step === undefined) return;
       const id = step.engine;
       const last = i === chain.length - 1;
-      const turn = i === 0 ? request : backupRequest(request, step);
+      const turn = withFreshness(i === 0 ? request : backupRequest(request, step), id);
       let engine: EngineAdapter | undefined;
       let failure: { code: EngineErrorCode; message: string } | undefined;
       try {
@@ -169,6 +169,15 @@ function fail(runId: string, seq: number, code: 'UNKNOWN' | 'ENGINE_CRASHED', me
 const FALLBACK_CODES: ReadonlySet<EngineErrorCode> = new Set(['AUTH_REQUIRED', 'RATE_LIMITED', 'NETWORK', 'ENGINE_CRASHED']);
 /** Events that show an answer: once one is out, a failure is the turn's, never a backup's. */
 const ANSWER_EVENTS: ReadonlySet<EngineEvent['type']> = new Set(['text_delta', 'tool_call', 'approval_request', 'result']);
+
+/**
+ * P3-Q1: a turn on an engine other than the one that ran the thread's last turn is `fresh`: that
+ * engine may hold a session from before the switch that never saw the other engine's turns.
+ */
+function withFreshness(turn: EngineRunRequest, engine: string): EngineRunRequest {
+  if (turn.lastEngine === undefined || turn.lastEngine === engine || turn.fresh === true) return turn;
+  return { ...turn, fresh: true };
+}
 
 /** A backup's turn: its own engine and model, and no backups or switch hook of its own. */
 function backupRequest(request: EngineRunRequest, step: { engine: string; model?: string }): EngineRunRequest {

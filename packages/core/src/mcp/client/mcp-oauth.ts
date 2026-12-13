@@ -84,7 +84,7 @@ function endpoint(raw: unknown, what: string): string {
   }
 }
 
-async function readJson(response: Response): Promise<unknown> {
+export async function readJson(response: Response): Promise<unknown> {
   const reader = response.body?.getReader();
   if (!reader) return null;
   const parts: Uint8Array[] = [];
@@ -267,7 +267,7 @@ export function buildAuthorizationUrl(input: {
   return url.toString();
 }
 
-function readTokens(raw: unknown, now: number, previousRefresh?: string): OAuthTokens {
+export function readTokens(raw: unknown, now: number, previousRefresh?: string): OAuthTokens {
   if (!isObject(raw) || typeof raw['access_token'] !== 'string' || raw['access_token'] === '') throw new McpError('PROTOCOL', 'The token answer has no access token');
   if (typeof raw['token_type'] !== 'string' || raw['token_type'].toLowerCase() !== 'bearer') throw new McpError('PROTOCOL', 'The token is not a bearer token');
   const expiresIn = raw['expires_in'];
@@ -280,6 +280,9 @@ function readTokens(raw: unknown, now: number, previousRefresh?: string): OAuthT
     ...(typeof raw['scope'] === 'string' && { scope: raw['scope'] }),
   };
 }
+
+/** invalid_grant (RFC 6749), or GitHub's bad_refresh_token: the code or refresh token is dead, sign in again. */
+const DEAD_GRANT = new Set(['invalid_grant', 'bad_refresh_token']);
 
 async function tokenRequest(authServer: AuthServerMetadata, client: OAuthClient, form: Record<string, string>, deps: OAuthDeps, previousRefresh?: string): Promise<OAuthTokens> {
   const doFetch = deps.fetch ?? globalThis.fetch.bind(globalThis);
@@ -299,9 +302,15 @@ async function tokenRequest(authServer: AuthServerMetadata, client: OAuthClient,
     const raw = await readJson(response).catch(() => null);
     const code = isObject(raw) && typeof raw['error'] === 'string' ? raw['error'] : '';
     // invalid_grant: the code or the refresh token is no longer good; sign in again.
-    throw new McpError(code === 'invalid_grant' ? 'AUTH_REQUIRED' : 'HTTP', `The token request answered HTTP ${response.status}`, { status: response.status, detail: code });
+    throw new McpError(DEAD_GRANT.has(code) ? 'AUTH_REQUIRED' : 'HTTP', `The token request answered HTTP ${response.status}`, { status: response.status, detail: code });
   }
-  return readTokens(await readJson(response), (deps.now ?? Date.now)(), previousRefresh);
+  const raw = await readJson(response);
+  // GitHub answers a refused token request with HTTP 200 and an error field (P6-B3).
+  if (isObject(raw) && typeof raw['error'] === 'string' && raw['access_token'] === undefined) {
+    const code = raw['error'];
+    throw new McpError(DEAD_GRANT.has(code) ? 'AUTH_REQUIRED' : 'HTTP', 'The token request was refused', { status: response.status, detail: code });
+  }
+  return readTokens(raw, (deps.now ?? Date.now)(), previousRefresh);
 }
 
 export function exchangeCode(

@@ -517,10 +517,12 @@ export class AcpEngine implements EngineAdapter {
   }
 
   /** The thread's session on `proc`: reused, loaded (session/load) or new (session/new). */
-  async #sessionFor(proc: AgentProcess, threadId: string, instructions: string | undefined): Promise<Session> {
+  async #sessionFor(proc: AgentProcess, threadId: string, instructions: string | undefined, fresh = false): Promise<Session> {
     const fingerprint = acpFingerprint(instructions);
     const existing = this.#threads.get(threadId);
-    if (existing && existing.proc === proc && existing.fingerprint === fingerprint) return existing;
+    // P3-Q1: a fresh turn (another engine answered since) keeps only a session that saw nothing yet.
+    const stale = fresh && !(existing?.fresh ?? false);
+    if (existing && existing.proc === proc && existing.fingerprint === fingerprint && !stale) return existing;
     if (existing) this.#threads.delete(threadId);
     const init = proc.init as InitInfo;
     const useSystemPrompt = instructions !== undefined && init.systemPrompt;
@@ -541,7 +543,7 @@ export class AcpEngine implements EngineAdapter {
       lastTokens: null,
     });
 
-    const stored = this.#store.get(threadId);
+    const stored = stale ? undefined : this.#store.get(threadId);
     if (stored && stored.fingerprint === fingerprint && init.loadSession) {
       // Registered before the call: the replayed history has no turn to go to, so it is dropped,
       // while its usage_update still sets the session's cost baseline.
@@ -626,7 +628,7 @@ export class AcpEngine implements EngineAdapter {
 
       // 2. The thread's session.
       try {
-        const got = await raceAbort(this.#sessionFor(proc, threadId, request.instructions), signal);
+        const got = await raceAbort(this.#sessionFor(proc, threadId, request.instructions, request.fresh === true), signal);
         if (got.aborted) {
           yield stamp({ type: 'result', status: 'cancelled' });
           return;

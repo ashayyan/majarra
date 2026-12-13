@@ -3,9 +3,12 @@ import path from 'node:path';
 import { findPrivateData } from '../policy/public-check.js';
 
 /**
- * The skill store (P8-B3, first part; ROADMAP R4). A skill is a folder with a `SKILL.md`: an
- * agentskills.io frontmatter (`name`, `description`) plus our own fields (`origin`, `version`,
- * `uses`, `last_used`, `created_from_run`), then the steps as plain text. Skills are shared
+ * The skill store (P8-B3; ROADMAP R4). A skill is a folder with a `SKILL.md`: an agentskills.io
+ * frontmatter (`name`, `description`, optional `license` and `compatibility`), our own fields
+ * (`origin`, `version`, `uses`, `last_used`, `created_from_run`, `saved_at`, `kept_at`) as
+ * string values under the spec's `metadata` map, then the steps as plain text. Files from part
+ * one, with our fields at the top, are still read. A skill's folder may hold reference files
+ * (`references/forms.md`), read only when a bot asks for one (progressive loading). Skills are shared
  * (`<root>/shared/<name>`) or one bot's (`<root>/bots/<botId>/<name>`); a bot's own skill wins
  * over a shared one of the same name.
  *
@@ -26,9 +29,25 @@ export const SKILL_BODY_MAX = 20_000;
 /** How many skills one bot may have, its own and shared together. */
 export const SKILLS_MAX = 200;
 
+export const SKILL_COMPATIBILITY_MAX = 500;
+/** Longest reference file a bot may load from a skill's folder. */
+export const SKILL_REF_FILE_MAX = 100_000;
+/** Most reference files offered for one skill. */
+export const SKILL_REF_FILES_MAX = 50;
+
 const NAME = /^[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?$/;
 const BOT_ID = /^[A-Za-z0-9_-]{1,80}$/;
-const OUR_KEYS = new Set(['name', 'description', 'origin', 'version', 'uses', 'last_used', 'created_from_run', 'saved_at', 'kept_at']);
+/** Our own fields, kept under `metadata` (and read at the top level, as part one wrote them). */
+const META_KEYS: ReadonlySet<string> = new Set(['origin', 'version', 'uses', 'last_used', 'created_from_run', 'saved_at', 'kept_at']);
+/** The spec's own text keys we keep. `allowed-tools` is the spec's too, and is always dropped (S1). */
+const SPEC_KEYS: ReadonlySet<string> = new Set(['name', 'description', 'license', 'compatibility']);
+/** Reference files a bot may load: text only, never a script. */
+const REF_FILE = /\.(md|markdown|txt|csv|tsv|json|ya?ml|xml)$/i;
+
+/** A name the agentskills.io spec takes: ours, without two dashes in a row. New skills need one. */
+export function isSpecSkillName(name: string): boolean {
+  return NAME.test(name) && !name.includes('--');
+}
 
 export type SkillOrigin = 'user' | 'learned' | 'imported';
 const ORIGINS: ReadonlySet<string> = new Set<SkillOrigin>(['user', 'learned', 'imported']);
@@ -45,6 +64,9 @@ export interface SkillMeta {
   readonly savedAt: string;
   /** When the person last chose to keep it although unused (P8-B4), or null. */
   readonly keptAt: string | null;
+  /** The spec's `license` and `compatibility`: kept as written, they grant nothing. */
+  readonly license: string | null;
+  readonly compatibility: string | null;
   /** The bot it belongs to, or null for a shared skill. */
   readonly botId: string | null;
 }
@@ -68,7 +90,40 @@ export interface ParsedSkill {
   readonly stripped: readonly string[];
 }
 
-/** Read a `SKILL.md`: our keys only, as strings. Null when it has no frontmatter. */
+const indented = (line: string): boolean => /^\s/.test(line);
+const blank = (line: string): boolean => line.trim() === '' || line.trimStart().startsWith('#');
+
+/** The lines indented under line `i` (blank ones included), and where the next key starts. */
+function block(lines: readonly string[], i: number): { readonly lines: string[]; readonly next: number } {
+  const out: string[] = [];
+  let j = i + 1;
+  while (j < lines.length && (indented(lines[j] ?? '') || (lines[j] ?? '').trim() === '')) out.push(lines[j++] ?? '');
+  while (out.length > 0 && (out[out.length - 1] ?? '').trim() === '') out.pop();
+  return { lines: out, next: j };
+}
+
+/** A YAML block scalar (`|` keeps lines, `>` folds them), indentation removed. */
+function blockScalar(style: string, lines: readonly string[]): string {
+  const indent = Math.min(...lines.filter((l) => l.trim() !== '').map((l) => l.length - l.trimStart().length));
+  const text = lines.map((l) => (l.trim() === '' ? '' : l.slice(indent).trimEnd()));
+  if (style.startsWith('|')) return text.join('\n').trim();
+  const paragraphs: string[] = [];
+  let current: string[] = [];
+  for (const l of text) {
+    if (l === '') {
+      if (current.length > 0) paragraphs.push(current.join(' '));
+      current = [];
+    } else current.push(l.trim());
+  }
+  if (current.length > 0) paragraphs.push(current.join(' '));
+  return paragraphs.join('\n').trim();
+}
+
+/**
+ * Read a `SKILL.md`: the spec's text keys and our own fields, as strings. Null when it has no
+ * frontmatter. Anything else (`allowed-tools`, a list, a map, metadata we do not know) is dropped
+ * and named in `stripped` (S1).
+ */
 export function parseSkillFile(text: string): ParsedSkill | null {
   const normal = text.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
   if (!normal.startsWith('---\n')) return null;
@@ -77,23 +132,63 @@ export function parseSkillFile(text: string): ParsedSkill | null {
   const head = normal.slice(4, end);
   const afterFence = normal.indexOf('\n', end + 4);
   const body = afterFence === -1 ? '' : normal.slice(afterFence + 1).replace(/^\n+/, '').trimEnd();
-  const fields: Record<string, string> = {};
+  const top: Record<string, string> = {};
+  const meta: Record<string, string> = {};
   const stripped: string[] = [];
-  for (const line of head.split('\n')) {
-    if (line.trim() === '' || line.trimStart().startsWith('#')) continue;
-    // An indented line or a list item belongs to the key above it: dropped with it if not ours.
-    if (/^\s/.test(line) || line.startsWith('-')) continue;
-    const colon = line.indexOf(':');
-    if (colon <= 0) continue;
-    const key = line.slice(0, colon).trim();
-    const raw = line.slice(colon + 1).trim();
-    if (!OUR_KEYS.has(key) || raw.startsWith('[') || raw.startsWith('{') || raw === '') {
-      if (!stripped.includes(key)) stripped.push(key);
+  const strip = (key: string): void => {
+    if (!stripped.includes(key)) stripped.push(key);
+  };
+  const lines = head.split('\n');
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i] ?? '';
+    // An orphan indented line or a list item belongs to a key that was dropped.
+    if (blank(line) || indented(line) || line.startsWith('-')) {
+      i++;
       continue;
     }
-    fields[key] = unquote(raw);
+    const colon = line.indexOf(':');
+    if (colon <= 0) {
+      i++;
+      continue;
+    }
+    const key = line.slice(0, colon).trim();
+    const raw = line.slice(colon + 1).trim();
+    const under = block(lines, i);
+    i = under.next;
+    if (key === 'metadata' && raw === '') {
+      const depth = (l: string): number => l.length - l.trimStart().length;
+      const first = under.lines.find((l) => !blank(l));
+      const firstIndent = first === undefined ? 0 : depth(first);
+      for (const sub of under.lines) {
+        // Deeper lines belong to a nested value, dropped with its key.
+        if (blank(sub) || depth(sub) > firstIndent) continue;
+        const subColon = sub.indexOf(':');
+        if (subColon <= 0) continue;
+        const subKey = sub.slice(0, subColon).trim();
+        const subRaw = sub.slice(subColon + 1).trim();
+        if (!META_KEYS.has(subKey) || subRaw === '' || /^[[{|>]/.test(subRaw)) strip(`metadata.${subKey}`);
+        else meta[subKey] = unquote(subRaw);
+      }
+      continue;
+    }
+    const keep = SPEC_KEYS.has(key) || META_KEYS.has(key);
+    if (!keep || raw === '' || raw.startsWith('[') || raw.startsWith('{')) {
+      strip(key);
+      continue;
+    }
+    let value: string;
+    if (/^[|>][+-]?$/.test(raw)) value = blockScalar(raw, under.lines);
+    else if (under.lines.length > 0 && !/^["']/.test(raw)) value = [raw, ...under.lines.map((l) => l.trim()).filter((l) => l !== '')].join(' ');
+    else value = unquote(raw);
+    if (key === 'compatibility' && value.length > SKILL_COMPATIBILITY_MAX) {
+      strip(key);
+      continue;
+    }
+    top[key] = value;
   }
-  return { fields, body, stripped };
+  // Our fields under metadata win over the same ones at the top (part one's files).
+  return { fields: { ...top, ...meta }, body, stripped };
 }
 
 function unquote(raw: string): string {
@@ -109,19 +204,26 @@ function unquote(raw: string): string {
   return raw;
 }
 
-/** Write a skill back as a `SKILL.md`. Strings are JSON-quoted, which YAML reads the same. */
+/**
+ * Write a skill back as a `SKILL.md` the agentskills.io spec accepts: its keys at the top, ours
+ * as string values under `metadata`. Strings are JSON-quoted, which YAML reads the same.
+ */
 export function renderSkillFile(skill: Skill): string {
+  const q = (value: string): string => JSON.stringify(value);
   const lines = [
     '---',
     `name: ${skill.name}`,
-    `description: ${JSON.stringify(skill.description)}`,
-    `origin: ${skill.origin}`,
-    `version: ${String(skill.version)}`,
-    `uses: ${String(skill.uses)}`,
-    ...(skill.lastUsed === null ? [] : [`last_used: ${JSON.stringify(skill.lastUsed)}`]),
-    ...(skill.createdFromRun === null ? [] : [`created_from_run: ${JSON.stringify(skill.createdFromRun)}`]),
-    `saved_at: ${JSON.stringify(skill.savedAt)}`,
-    ...(skill.keptAt === null ? [] : [`kept_at: ${JSON.stringify(skill.keptAt)}`]),
+    `description: ${q(skill.description)}`,
+    ...(skill.license === null ? [] : [`license: ${q(skill.license)}`]),
+    ...(skill.compatibility === null ? [] : [`compatibility: ${q(skill.compatibility)}`]),
+    'metadata:',
+    `  origin: ${q(skill.origin)}`,
+    `  version: ${q(String(skill.version))}`,
+    `  uses: ${q(String(skill.uses))}`,
+    ...(skill.lastUsed === null ? [] : [`  last_used: ${q(skill.lastUsed)}`]),
+    ...(skill.createdFromRun === null ? [] : [`  created_from_run: ${q(skill.createdFromRun)}`]),
+    `  saved_at: ${q(skill.savedAt)}`,
+    ...(skill.keptAt === null ? [] : [`  kept_at: ${q(skill.keptAt)}`]),
     '---',
     '',
     skill.body.trimEnd(),
@@ -222,6 +324,8 @@ export class SkillStore {
       createdFromRun: fields['created_from_run'] ?? null,
       savedAt: isoOrNull(fields['saved_at']) ?? fileTime,
       keptAt: isoOrNull(fields['kept_at']),
+      license: fields['license'] ?? null,
+      compatibility: fields['compatibility'] ?? null,
       botId,
       body: parsed.body,
     };
@@ -279,12 +383,17 @@ export class SkillStore {
     readonly botId: string | null;
     readonly origin?: SkillOrigin;
     readonly createdFromRun?: string | null;
+    readonly license?: string | null;
+    readonly compatibility?: string | null;
   }): Skill {
     const problem = skillProblem(input);
     if (problem !== null) throw new SkillError(problem);
     const dir = path.join(this.#dir(input.botId), input.name);
     const before = this.#readOne(this.#dir(input.botId), input.name, input.botId);
+    // A new skill takes a name the spec accepts; one saved before keeps the name it has.
+    if (before === null && !isSpecSkillName(input.name)) throw new SkillError('name');
     if (before === null && this.list(input.botId).length >= SKILLS_MAX) throw new SkillError('too_many');
+    const compatibility = input.compatibility !== undefined ? input.compatibility : (before?.compatibility ?? null);
     const skill: Skill = {
       name: input.name,
       description: input.description.trim(),
@@ -295,6 +404,8 @@ export class SkillStore {
       createdFromRun: input.createdFromRun ?? before?.createdFromRun ?? null,
       savedAt: this.#now().toISOString(),
       keptAt: null,
+      license: input.license !== undefined ? input.license : (before?.license ?? null),
+      compatibility: compatibility !== null && compatibility.length <= SKILL_COMPATIBILITY_MAX ? compatibility : null,
       botId: input.botId,
       body: input.body,
     };
@@ -418,6 +529,8 @@ export class SkillStore {
         createdFromRun: fields['created_from_run'] ?? null,
         savedAt: this.#now().toISOString(),
         keptAt: null,
+        license: fields['license'] ?? null,
+        compatibility: fields['compatibility'] ?? null,
         botId,
       };
     }
@@ -425,6 +538,58 @@ export class SkillStore {
     writeFileSync(path.join(dir, `SKILL.v${String(current.version)}.md`), renderSkillFile(current));
     this.#write(path.join(dir, SKILL_FILE), renderSkillFile(previous));
     return previous;
+  }
+
+  /**
+   * A skill's reference files, as paths inside its folder (`references/forms.md`): text files
+   * only, never a script, a link, `SKILL.md` or a kept version. Progressive loading's third
+   * level: a bot sees these paths only after it loads the skill, and a file only when it asks.
+   */
+  files(skill: Pick<SkillMeta, 'name' | 'botId'>): string[] {
+    if (!NAME.test(skill.name)) return [];
+    const root = path.join(this.#dir(skill.botId), skill.name);
+    const out: string[] = [];
+    const walk = (dir: string, rel: string, depth: number): void => {
+      let entries;
+      try {
+        entries = readdirSync(dir, { withFileTypes: true });
+      } catch {
+        return;
+      }
+      for (const e of entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))) {
+        if (out.length >= SKILL_REF_FILES_MAX || e.name.startsWith('.')) continue;
+        const relPath = rel === '' ? e.name : `${rel}/${e.name}`;
+        // Links are never followed: Dirent says neither file nor folder for one.
+        if (e.isDirectory() && depth < 3) walk(path.join(dir, e.name), relPath, depth + 1);
+        else if (e.isFile() && REF_FILE.test(e.name) && !(rel === '' && /^SKILL(\.v\d+)?\.md$/i.test(e.name))) {
+          try {
+            if (statSync(path.join(dir, e.name)).size <= SKILL_REF_FILE_MAX) out.push(relPath);
+          } catch {
+            // Gone meanwhile.
+          }
+        }
+      }
+    };
+    walk(root, '', 0);
+    return out;
+  }
+
+  /**
+   * One reference file's text, or null when the skill offers no such file (only a path `files`
+   * lists is read, so nothing outside the folder is). S3: a file with a key, token, card or bank
+   * number throws, like a skill does.
+   */
+  readFile(skill: Pick<SkillMeta, 'name' | 'botId'>, relPath: string): string | null {
+    if (!this.files(skill).includes(relPath)) return null;
+    let text: string;
+    try {
+      text = readFileSync(path.join(this.#dir(skill.botId), skill.name, ...relPath.split('/')), 'utf8');
+    } catch {
+      return null;
+    }
+    const found = findPrivateData(text);
+    if (found.includes('secret') || found.includes('card') || found.includes('iban')) throw new SkillError('secret');
+    return text;
   }
 
   #write(file: string, text: string): void {

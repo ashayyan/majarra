@@ -11,7 +11,7 @@ import type { EngineEvent, EngineEventBody } from '@majarra/shared';
 import type { EngineAdapter, EngineRunRequest } from '../../src/engines/types.js';
 import { AuditLog } from '../../src/audit/audit-log.js';
 import { EvidenceChecker, type NamedCheck } from '../../src/jobs/evidence.js';
-import { readSignal } from '../../src/jobs/job-protocol.js';
+import { itemPrompt, planPrompt, readSignal } from '../../src/jobs/job-protocol.js';
 import type { SitePage } from '../../src/jobs/site-check.js';
 import { createScriptChecks } from '../../src/jobs/script-checks.js';
 import { JobRunner } from '../../src/jobs/job-runner.js';
@@ -841,5 +841,176 @@ describe('migration 29: a job asks its questions once', () => {
     expect(cols()).not.toContain('clarified');
     runMigrations(db);
     expect(cols()).toContain('clarified');
+  });
+});
+
+describe('hard blocks (P11-B2)', () => {
+  const TWO = [
+    { title: 'Write a', evidence: { kind: 'file', path: 'a.txt' } },
+    { title: 'Write b', evidence: { kind: 'file', path: 'b.txt' } },
+  ];
+  /** What the next turn is told after the person answers, per kind (null: their words alone). */
+  const NOTE: Record<'login' | 'payment' | 'captcha' | 'decision', RegExp | null> = {
+    login: /signs in themselves/,
+    payment: /not a yes to pay/,
+    captcha: /never solve/i,
+    decision: null,
+  };
+
+  it.each(['login', 'payment', 'captcha', 'decision'] as const)(
+    '%s: asks once, survives a restart, resumes at the blocked item, and never asks the same thing twice',
+    async (kind) => {
+      let tries = 0;
+      const bot: Handler = (prompt) => {
+        const step = stepOf(prompt);
+        if (step === null) return { text: fence('plan', TWO) };
+        if (step === 0) {
+          writeFileSync(path.join(work, 'a.txt'), 'a');
+          return { text: DONE };
+        }
+        tries += 1;
+        // The same question twice (only spacing and case differ), then the work.
+        if (tries === 1) return { text: fence('blocked', { kind, question: 'Can you do the human part?', prepared: 'all set' }) };
+        if (tries === 2) return { text: fence('blocked', { kind, question: '  can you do the   HUMAN part? ' }) };
+        writeFileSync(path.join(work, 'b.txt'), 'b');
+        return { text: DONE };
+      };
+      const first = new ScriptEngine(bot);
+      const a = setup(first);
+      const job = a.runner.start({ threadId, goal: 'two files' });
+      await a.runner.idle();
+      expect(a.runner.store.get(job.id)).toMatchObject({ status: 'blocked', block: { kind, position: 1, prepared: 'all set' } });
+      expect(a.changes.filter((c) => c.status === 'blocked')).toHaveLength(1);
+      a.runner.resume();
+      await a.runner.idle();
+      expect(first.prompts).toHaveLength(3);
+
+      // The app restarts while the job waits; the person answers in the new one.
+      const second = new ScriptEngine(bot);
+      const b = setup(second);
+      expect(b.runner.resume()).toBe(0);
+      expect(b.runner.answer(job.id, 'Done.')).toBe(true);
+      await b.runner.idle();
+      expect(b.runner.store.get(job.id)?.status).toBe('done');
+      expect(b.changes.filter((c) => c.status === 'blocked')).toHaveLength(0);
+      // Step 2 again, never step 1 or a new plan; the repeat became a failed try, not a question.
+      expect(second.prompts.map(stepOf)).toEqual([1, 1]);
+      expect(second.prompts[0]).toContain('The person answered your question: Done.');
+      const note = NOTE[kind];
+      const said = /The person answered your question: ([\s\S]*?)\n\n/.exec(second.prompts[0] ?? '')?.[1];
+      if (note) expect(said).toMatch(note);
+      else expect(said).toBe('Done.');
+      expect(second.prompts[1]).toContain('already asked the person');
+      expect(second.prompts[1]).not.toContain('The person answered your question');
+    },
+  );
+
+  it('a different question at the same step still goes to the person', async () => {
+    let tries = 0;
+    const engine = new ScriptEngine((prompt) => {
+      if (stepOf(prompt) === null) return { text: fence('plan', [TWO[0]]) };
+      tries += 1;
+      if (tries === 1) return { text: fence('blocked', { kind: 'decision', question: 'Blue or green?' }) };
+      if (tries === 2) return { text: fence('blocked', { kind: 'decision', question: 'Light or dark blue?' }) };
+      writeFileSync(path.join(work, 'a.txt'), 'a');
+      return { text: DONE };
+    });
+    const { runner, changes } = setup(engine);
+    const job = runner.start({ threadId, goal: 'one file' });
+    await runner.idle();
+    runner.answer(job.id, 'Blue');
+    await runner.idle();
+    expect(runner.store.get(job.id)?.block?.question).toBe('Light or dark blue?');
+    runner.answer(job.id, 'Dark');
+    await runner.idle();
+    expect(runner.store.get(job.id)?.status).toBe('done');
+    expect(changes.filter((c) => c.status === 'blocked')).toHaveLength(2);
+  });
+
+  it('a block repeated after every try ends as one stuck question, not the same question again', async () => {
+    const engine = new ScriptEngine((prompt) =>
+      stepOf(prompt) === null ? { text: fence('plan', [TWO[0]]) } : { text: fence('blocked', { kind: 'login', question: 'Sign in to the shop?' }) },
+    );
+    const { runner, changes } = setup(engine, { maxAttempts: 2 });
+    const job = runner.start({ threadId, goal: 'one file' });
+    await runner.idle();
+    runner.answer(job.id, 'Signed in.');
+    await runner.idle();
+    const end = runner.store.get(job.id);
+    expect(end?.block?.kind).toBe('stuck');
+    expect(end?.block?.question).toContain('Sign in to the shop?');
+    expect(changes.filter((c) => c.status === 'blocked').map((c) => c.block?.kind)).toEqual(['login', 'stuck']);
+  });
+
+  it('the planning turn never asks the same thing twice either', async () => {
+    let plans = 0;
+    const engine = new ScriptEngine((prompt) => {
+      if (stepOf(prompt) !== null) {
+        writeFileSync(path.join(work, 'a.txt'), 'a');
+        return { text: DONE };
+      }
+      plans += 1;
+      if (plans <= 2) return { text: fence('blocked', { kind: 'decision', question: 'Which file?' }) };
+      return { text: fence('plan', [TWO[0]]) };
+    });
+    const { runner, changes } = setup(engine);
+    const job = runner.start({ threadId, goal: 'a file' });
+    await runner.idle();
+    runner.answer(job.id, 'a.txt');
+    await runner.idle();
+    expect(runner.store.get(job.id)?.status).toBe('done');
+    expect(changes.filter((c) => c.status === 'blocked')).toHaveLength(1);
+    expect(engine.prompts[2]).toContain('already asked the person');
+  });
+
+  it('a payment answered in words is never a yes to pay; only approving a purchase in the app is', async () => {
+    let tries = 0;
+    const engine = new ScriptEngine((prompt) => {
+      if (stepOf(prompt) === null) return { text: fence('plan', [{ title: 'Renew the domain', evidence: { kind: 'url', url: 'https://shop.test/' } }]) };
+      tries += 1;
+      return tries === 1 ? { text: fence('blocked', { kind: 'payment', question: 'Renew shop.test for $12?' }) } : { text: DONE };
+    });
+    const { runner } = setup(engine);
+    const job = runner.start({ threadId, goal: 'renew' });
+    await runner.idle();
+    // A typed yes, even with approve set, does not turn a payment the person makes into one the bot makes.
+    expect(runner.answer(job.id, 'Yes, buy it.', { approve: true })).toBe(true);
+    await runner.idle();
+    const next = engine.prompts.at(-1) ?? '';
+    expect(next).toMatch(/not a yes to pay/);
+    expect(next).not.toContain('The person said yes to the purchase');
+    expect(runner.store.get(job.id)?.status).toBe('done');
+  });
+
+  it('cap: stops at the open item, asks once, and the new budget continues there', async () => {
+    const engine = new ScriptEngine((prompt) => {
+      const step = stepOf(prompt);
+      if (step === null) return { text: fence('plan', TWO), costUsd: 0.02 };
+      writeFileSync(path.join(work, step === 0 ? 'a.txt' : 'b.txt'), 'x');
+      return { text: DONE, costUsd: 0.02 };
+    });
+    const { runner, changes } = setup(engine);
+    const job = runner.start({ threadId, goal: 'two files', budgetUsd: 0.04 });
+    await runner.idle();
+    expect(runner.store.get(job.id)).toMatchObject({ status: 'blocked', block: { kind: 'cap', position: 1 } });
+    runner.resume();
+    await runner.idle();
+    expect(engine.prompts).toHaveLength(2);
+    expect(runner.answer(job.id, 'Go on', { budgetUsd: 1 })).toBe(true);
+    await runner.idle();
+    expect(runner.store.get(job.id)?.status).toBe('done');
+    expect(engine.prompts.slice(2).map(stepOf)).toEqual([1]);
+    expect(changes.filter((c) => c.status === 'blocked')).toHaveLength(1);
+  });
+
+  it('every turn tells the bot that sign-ins, payments and human checks are the person\'s', () => {
+    for (const prompt of [
+      planPrompt('g', []),
+      itemPrompt({ goal: 'g', title: 't', evidence: { kind: 'file', path: 'x' }, position: 0, total: 1 }),
+    ]) {
+      expect(prompt).toMatch(/never solve/i);
+      expect(prompt).toContain('Never type a password');
+      expect(prompt).toMatch(/never ask the person the same thing twice/i);
+    }
   });
 });
