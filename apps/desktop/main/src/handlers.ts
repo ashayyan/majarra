@@ -5,6 +5,7 @@ import {
   ApprovalNotFoundError,
   draftBot,
   draftSkillFromInstructions,
+  SkillCurator,
   SkillError,
   type Skill,
   type SkillStore,
@@ -278,8 +279,11 @@ export interface HandlerContext {
   botFiles?: Pick<BotFileService, 'list' | 'add' | 'repick' | 'remove' | 'forNewChat'>;
   /** P12-S1, P12-S2: record the person's steps in Majarra's browser; stop hands back a draft skill. */
   recording?: { start(): void; stop(): Promise<Recording> };
-  /** Saved skills (P8-B3, P12-S3). Without it, skills.* answer NOT_IMPLEMENTED. */
-  skills?: { store: SkillStore; botExists: (botId: string) => boolean };
+  /**
+   * Saved skills (P8-B3, P12-S3). Without it, skills.* answer NOT_IMPLEMENTED. The curator
+   * (P8-B4) suggests archiving skills unused for 30 days; absent, it looks at shared skills only.
+   */
+  skills?: { store: SkillStore; botExists: (botId: string) => boolean; curator?: SkillCurator };
   /**
    * E2E builds only (P1.5-Q1): awaited before a first paint is recorded, to seed a slow paint
    * path and prove the CI speed budget fails. main.ts passes it only when __MAJARRA_E2E__.
@@ -2034,13 +2038,19 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   const skillsCtx = ctx.skills;
   // A bot that is gone reads as one with no skills of its own; saving for it is refused.
   const liveBot = (botId: string | null): string | null => (botId !== null && skillsCtx?.botExists(botId) === true ? botId : null);
+  const curator = skillsCtx ? (skillsCtx.curator ?? new SkillCurator({ store: skillsCtx.store, bots: () => [] })) : null;
+  const summary = (skill: Skill): SkillSummary => skillSummary(skill, curator?.idle(skill) ?? 'active');
   const listSkills: IpcHandlers['skills.list'] = skillsCtx
-    ? async ({ botId }) => ({ skills: skillsCtx.store.list(liveBot(botId)).map(skillSummary) })
+    ? async ({ botId, archived }) => {
+        const live = liveBot(botId);
+        if (archived === true) return { skills: botId !== null && live === null ? [] : skillsCtx.store.listArchived(live).map(summary) };
+        return { skills: skillsCtx.store.list(live).map(summary) };
+      }
     : notYet('skills.list');
   const getSkill: IpcHandlers['skills.get'] = skillsCtx
     ? async ({ name, botId }) => {
         const skill = skillsCtx.store.read(name, liveBot(botId));
-        return { skill: skill === null ? null : { ...skillSummary(skill), body: skill.body } };
+        return { skill: skill === null ? null : { ...summary(skill), body: skill.body } };
       }
     : notYet('skills.get');
   const draftSkill: IpcHandlers['skills.draft'] = async ({ instructions, title }) => ({
@@ -2050,7 +2060,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     ? async ({ name, description, body, botId }) => {
         if (botId !== null && !skillsCtx.botExists(botId)) return { skill: null, problem: 'bot' };
         try {
-          return { skill: skillSummary(skillsCtx.store.save({ name, description, body, botId, origin: 'user' })), problem: null };
+          return { skill: summary(skillsCtx.store.save({ name, description, body, botId, origin: 'user' })), problem: null };
         } catch (error) {
           if (error instanceof SkillError) return { skill: null, problem: error.code };
           throw error;
@@ -2060,6 +2070,34 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   const removeSkill: IpcHandlers['skills.remove'] = skillsCtx
     ? async ({ name, botId }) => ({ removed: botId !== null && !skillsCtx.botExists(botId) ? false : skillsCtx.store.remove(name, botId) })
     : notYet('skills.remove');
+  // P8-B4: the curator only suggests; a skill moves when the person presses Keep on a suggestion
+  // (skills.archive) or comes back when they restore it. A gone bot's skills are left alone.
+  const gone = (botId: string | null): boolean => botId !== null && skillsCtx?.botExists(botId) !== true;
+  const curatorSkills: IpcHandlers['skills.curator'] = curator
+    ? async () => ({ suggestions: curator.suggestions().map(summary) })
+    : notYet('skills.curator');
+  const archiveSkill: IpcHandlers['skills.archive'] = skillsCtx
+    ? async ({ name, botId }) => ({ archived: gone(botId) ? false : skillsCtx.store.archive(name, botId) })
+    : notYet('skills.archive');
+  const unarchiveSkill: IpcHandlers['skills.unarchive'] = skillsCtx
+    ? async ({ name, botId }) => ({ restored: gone(botId) ? false : skillsCtx.store.unarchive(name, botId) })
+    : notYet('skills.unarchive');
+  const keepSkillActive: IpcHandlers['skills.keepActive'] = skillsCtx
+    ? async ({ name, botId }) => ({ kept: gone(botId) ? false : skillsCtx.store.keepActive(name, botId) })
+    : notYet('skills.keepActive');
+  const undoSkill: IpcHandlers['skills.undo'] = skillsCtx
+    ? async ({ name, botId }) => {
+        if (gone(botId)) return { skill: null };
+        try {
+          const skill = skillsCtx.store.undo(name, botId);
+          return { skill: skill === null ? null : summary(skill) };
+        } catch (error) {
+          // The kept version holds what a skill may not (S3): it stays where it is.
+          if (error instanceof SkillError) return { skill: null };
+          throw error;
+        }
+      }
+    : notYet('skills.undo');
 
   // Kill switch and Esc (P1-B7): with no orchestrator nothing runs, so there is nothing to stop.
   // run.stopAll never throws to the renderer: a stop that failed still answers.
@@ -2238,6 +2276,11 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       'skills.draft': draftSkill,
       'skills.save': saveSkill,
       'skills.remove': removeSkill,
+      'skills.curator': curatorSkills,
+      'skills.archive': archiveSkill,
+      'skills.unarchive': unarchiveSkill,
+      'skills.keepActive': keepSkillActive,
+      'skills.undo': undoSkill,
       'run.reportPaint': notYet('run.reportPaint'),
       'engine.prewarm': notYet('engine.prewarm'),
       'approval.listPending': notYet('approval.listPending'),
@@ -2465,6 +2508,11 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     'skills.draft': draftSkill,
     'skills.save': saveSkill,
     'skills.remove': removeSkill,
+    'skills.curator': curatorSkills,
+    'skills.archive': archiveSkill,
+    'skills.unarchive': unarchiveSkill,
+    'skills.keepActive': keepSkillActive,
+    'skills.undo': undoSkill,
     'run.reportPaint': reportPaint,
     'engine.prewarm': prewarm,
     'approval.listPending': listPending,
@@ -2473,7 +2521,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   };
 }
 
-function skillSummary(skill: Skill): SkillSummary {
+function skillSummary(skill: Skill, idle: SkillSummary['idle']): SkillSummary {
   return {
     name: skill.name,
     description: skill.description,
@@ -2482,5 +2530,6 @@ function skillSummary(skill: Skill): SkillSummary {
     uses: skill.uses,
     lastUsed: skill.lastUsed,
     botId: skill.botId,
+    idle,
   };
 }

@@ -39,7 +39,18 @@ import type { BackgroundSettingsView, BotToBotSetting, LocaleResponse, Notificat
 import type { AutoReviewSetting, YesRules } from './yes-rules.js';
 import type { AddAskRuleResponse, AllowRulesResponse, AlwaysOfferResponse, RemoveAllowRuleResponse } from './always-allow.js';
 import type { PrivateCheckResponse } from './public-check.js';
-import type { SkillDraftResponse, SkillGetResponse, SkillRemoveResponse, SkillSaveResponse, SkillsListResponse } from './skills.js';
+import type {
+  SkillArchiveResponse,
+  SkillCuratorResponse,
+  SkillDraftResponse,
+  SkillGetResponse,
+  SkillKeepActiveResponse,
+  SkillRemoveResponse,
+  SkillSaveResponse,
+  SkillsListResponse,
+  SkillUnarchiveResponse,
+  SkillUndoResponse,
+} from './skills.js';
 import type {
   MemoryAddResponse,
   MemoryForgetResponse,
@@ -185,6 +196,11 @@ export interface IpcResponses {
   'skills.draft': SkillDraftResponse;
   'skills.save': SkillSaveResponse;
   'skills.remove': SkillRemoveResponse;
+  'skills.curator': SkillCuratorResponse;
+  'skills.archive': SkillArchiveResponse;
+  'skills.unarchive': SkillUnarchiveResponse;
+  'skills.keepActive': SkillKeepActiveResponse;
+  'skills.undo': SkillUndoResponse;
   'settings.getOnboarding': OnboardingState;
   'settings.setOnboarding': OnboardingState;
   'settings.getBotToBot': BotToBotSetting;

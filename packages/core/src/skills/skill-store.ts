@@ -1,4 +1,4 @@
-import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { findPrivateData } from '../policy/public-check.js';
 
@@ -12,7 +12,11 @@ import { findPrivateData } from '../policy/public-check.js';
  * Safety (R4): S1, a skill never carries permissions: any other frontmatter key (`allowed-tools`,
  * an approval level, a budget, connector scopes, anything) is dropped when the file is read and
  * reported. S3, no secrets: a skill with a key, token, card or bank number is refused. S4, the
- * last version is kept beside the file on every change.
+ * last version is kept beside the file on every change, and `undo` goes back one version.
+ *
+ * P8-B4, the curator's side: `saved_at` (when this version was saved) and `kept_at` (when the
+ * person chose to keep an unused skill) date a skill's last touch; `archive` moves a skill into
+ * `<root>/archive/...`, which no bot reads, and `unarchive` brings it back. Nothing is deleted.
  */
 
 export const SKILL_FILE = 'SKILL.md';
@@ -24,7 +28,7 @@ export const SKILLS_MAX = 200;
 
 const NAME = /^[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?$/;
 const BOT_ID = /^[A-Za-z0-9_-]{1,80}$/;
-const OUR_KEYS = new Set(['name', 'description', 'origin', 'version', 'uses', 'last_used', 'created_from_run']);
+const OUR_KEYS = new Set(['name', 'description', 'origin', 'version', 'uses', 'last_used', 'created_from_run', 'saved_at', 'kept_at']);
 
 export type SkillOrigin = 'user' | 'learned' | 'imported';
 const ORIGINS: ReadonlySet<string> = new Set<SkillOrigin>(['user', 'learned', 'imported']);
@@ -37,6 +41,10 @@ export interface SkillMeta {
   readonly uses: number;
   readonly lastUsed: string | null;
   readonly createdFromRun: string | null;
+  /** When this version was saved (ISO); the file's time for a file that does not say. */
+  readonly savedAt: string;
+  /** When the person last chose to keep it although unused (P8-B4), or null. */
+  readonly keptAt: string | null;
   /** The bot it belongs to, or null for a shared skill. */
   readonly botId: string | null;
 }
@@ -112,6 +120,8 @@ export function renderSkillFile(skill: Skill): string {
     `uses: ${String(skill.uses)}`,
     ...(skill.lastUsed === null ? [] : [`last_used: ${JSON.stringify(skill.lastUsed)}`]),
     ...(skill.createdFromRun === null ? [] : [`created_from_run: ${JSON.stringify(skill.createdFromRun)}`]),
+    `saved_at: ${JSON.stringify(skill.savedAt)}`,
+    ...(skill.keptAt === null ? [] : [`kept_at: ${JSON.stringify(skill.keptAt)}`]),
     '---',
     '',
     skill.body.trimEnd(),
@@ -119,6 +129,13 @@ export function renderSkillFile(skill: Skill): string {
   ];
   return lines.join('\n');
 }
+
+/** An ISO time as written by us, or null. */
+const isoOrNull = (raw: string | undefined): string | null => {
+  if (raw === undefined) return null;
+  const t = Date.parse(raw);
+  return Number.isFinite(t) ? new Date(t).toISOString() : null;
+};
 
 const count = (raw: string | undefined, fallback: number): number => {
   const n = raw === undefined ? NaN : Number(raw);
@@ -175,9 +192,16 @@ export class SkillStore {
   }
 
   #readOne(dir: string, name: string, botId: string | null): Skill | null {
+    return this.#readFile(path.join(dir, name, SKILL_FILE), name, botId);
+  }
+
+  /** One `SKILL.md` (or a kept version of it) as a skill, or null when it is not a valid one. */
+  #readFile(file: string, name: string, botId: string | null): Skill | null {
     let text: string;
+    let fileTime: string;
     try {
-      text = readFileSync(path.join(dir, name, SKILL_FILE), 'utf8');
+      text = readFileSync(file, 'utf8');
+      fileTime = statSync(file).mtime.toISOString();
     } catch {
       return null;
     }
@@ -196,6 +220,8 @@ export class SkillStore {
       uses: count(fields['uses'], 0),
       lastUsed: fields['last_used'] ?? null,
       createdFromRun: fields['created_from_run'] ?? null,
+      savedAt: isoOrNull(fields['saved_at']) ?? fileTime,
+      keptAt: isoOrNull(fields['kept_at']),
       botId,
       body: parsed.body,
     };
@@ -267,6 +293,8 @@ export class SkillStore {
       uses: before?.uses ?? 0,
       lastUsed: before?.lastUsed ?? null,
       createdFromRun: input.createdFromRun ?? before?.createdFromRun ?? null,
+      savedAt: this.#now().toISOString(),
+      keptAt: null,
       botId: input.botId,
       body: input.body,
     };
@@ -294,6 +322,109 @@ export class SkillStore {
     if (this.#readOne(this.#dir(botId), name, botId) === null) return false;
     rmSync(dir, { recursive: true, force: true });
     return true;
+  }
+
+  /**
+   * The person keeps a skill the curator would archive (P8-B4): it counts as touched now, so it
+   * is not suggested again for another 30 days. Steps and version stay as they are.
+   */
+  keepActive(name: string, botId: string | null): boolean {
+    if (!NAME.test(name)) return false;
+    const skill = this.#readOne(this.#dir(botId), name, botId);
+    if (skill === null) return false;
+    this.#write(path.join(this.#dir(botId), name, SKILL_FILE), renderSkillFile({ ...skill, keptAt: this.#now().toISOString() }));
+    return true;
+  }
+
+  #archiveDir(botId: string | null): string {
+    if (botId === null) return path.join(this.#root, 'archive', 'shared');
+    if (!BOT_ID.test(botId)) throw new SkillError('bot');
+    return path.join(this.#root, 'archive', 'bots', botId);
+  }
+
+  /**
+   * Move a skill, with its kept versions, into the archive, where no bot reads it (P8-B4). An
+   * older archived copy of the same name is kept beside it under a dated folder name.
+   */
+  archive(name: string, botId: string | null): boolean {
+    if (!NAME.test(name)) return false;
+    if (this.#readOne(this.#dir(botId), name, botId) === null) return false;
+    const archive = this.#archiveDir(botId);
+    mkdirSync(archive, { recursive: true });
+    const target = path.join(archive, name);
+    if (existsSync(target)) {
+      const stamp = this.#now().getTime();
+      let aside = path.join(archive, `${name}.${String(stamp)}`);
+      for (let n = 1; existsSync(aside); n++) aside = path.join(archive, `${name}.${String(stamp)}-${String(n)}`);
+      renameSync(target, aside);
+    }
+    renameSync(path.join(this.#dir(botId), name), target);
+    return true;
+  }
+
+  /** Archived skills of one bot (its own only), or shared ones with null. */
+  listArchived(botId: string | null): Skill[] {
+    const dir = this.#archiveDir(botId);
+    const out: Skill[] = [];
+    for (const name of this.#names(dir)) {
+      const skill = this.#readOne(dir, name, botId);
+      if (skill !== null) out.push(skill);
+    }
+    return out;
+  }
+
+  /** Bring an archived skill back; false when there is none, or a live skill has its name. */
+  unarchive(name: string, botId: string | null): boolean {
+    if (!NAME.test(name)) return false;
+    const from = this.#archiveDir(botId);
+    if (this.#readOne(from, name, botId) === null) return false;
+    const live = this.#dir(botId);
+    if (existsSync(path.join(live, name))) return false;
+    if (this.list(botId).length >= SKILLS_MAX) return false;
+    mkdirSync(live, { recursive: true });
+    renameSync(path.join(from, name), path.join(live, name));
+    return true;
+  }
+
+  /**
+   * S4: go back to the version before this one. The version undone is kept beside it as
+   * `SKILL.v<N>.md`; uses carry over. Null when there is no skill or no older version. A kept
+   * version is read like any file: permissions dropped (S1), secrets refused (S3, throws).
+   */
+  undo(name: string, botId: string | null): Skill | null {
+    if (!NAME.test(name)) return null;
+    const dir = path.join(this.#dir(botId), name);
+    const current = this.#readOne(this.#dir(botId), name, botId);
+    if (current === null) return null;
+    let previous: Skill | null = null;
+    for (let v = current.version - 1; v >= 1 && previous === null; v--) {
+      const file = path.join(dir, `SKILL.v${String(v)}.md`);
+      if (!existsSync(file)) continue;
+      const text = readFileSync(file, 'utf8');
+      const parsed = parseSkillFile(text);
+      if (parsed === null) continue;
+      if (parsed.stripped.length > 0) this.#onStrip(name, parsed.stripped);
+      const { fields } = parsed;
+      if (fields['name'] !== undefined && fields['name'] !== name) continue;
+      const candidate = { name, description: (fields['description'] ?? '').trim(), body: parsed.body };
+      const problem = skillProblem(candidate);
+      if (problem !== null) throw new SkillError(problem);
+      previous = {
+        ...candidate,
+        origin: fields['origin'] !== undefined && ORIGINS.has(fields['origin']) ? (fields['origin'] as SkillOrigin) : 'imported',
+        version: v,
+        uses: current.uses,
+        lastUsed: current.lastUsed,
+        createdFromRun: fields['created_from_run'] ?? null,
+        savedAt: this.#now().toISOString(),
+        keptAt: null,
+        botId,
+      };
+    }
+    if (previous === null) return null;
+    writeFileSync(path.join(dir, `SKILL.v${String(current.version)}.md`), renderSkillFile(current));
+    this.#write(path.join(dir, SKILL_FILE), renderSkillFile(previous));
+    return previous;
   }
 
   #write(file: string, text: string): void {
