@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
-import { CONNECTION_NAME_MAX, GITHUB_MCP_URL, type ConnectionView, type MajarraBridge } from '../bridge';
+import { CONNECTION_NAME_MAX, OWN_SECTION_URLS, type ConnectionView, type MajarraBridge } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
 import { useT, type MessageKey } from '../i18n';
 import { PixelIcon } from '../sprites';
@@ -176,6 +176,7 @@ export function ConnectionsScreen({ bridge, onClose }: ConnectionsScreenProps) {
   };
 
   const items = list.status === 'ready' ? list.items : [];
+  const listed = items.filter((c) => !OWN_SECTION_URLS.has(c.serverUrl));
   const busy = pending !== null;
 
   return (
@@ -277,6 +278,12 @@ export function ConnectionsScreen({ bridge, onClose }: ConnectionsScreenProps) {
                 </SuhailNote>
               )}
 
+              {list.status === 'ready' && items.length > listed.length && (
+                <p className="sand small" data-elsewhere="true">
+                  {t('connOwnElsewhere')}
+                </p>
+              )}
+
               {list.status === 'ready' && items.length === 0 && (
                 <p className="connections-empty sand" data-empty="true">
                   {t('connEmpty')}
@@ -285,8 +292,9 @@ export function ConnectionsScreen({ bridge, onClose }: ConnectionsScreenProps) {
 
               {items.length > 0 && (
                 <>
+                  {listed.length > 0 && (
                   <ul className="connections-list" aria-label={t('connListLabel')}>
-                    {items.map((c) => {
+                    {listed.map((c) => {
                       const needsSignIn = c.status === 'needs_sign_in';
                       const waiting = pending === c.serverUrl;
                       return (
@@ -303,8 +311,7 @@ export function ConnectionsScreen({ bridge, onClose }: ConnectionsScreenProps) {
                             {t(needsSignIn ? 'connNeedsSignIn' : 'connConnected')}
                           </span>
                           <div className="connection-actions">
-                            {/* GitHub signs in again from its own section below, which shows GitHub's code. */}
-                            {needsSignIn && c.serverUrl !== GITHUB_MCP_URL && (
+                            {needsSignIn && (
                               <button
                                 type="button"
                                 className="btn btn-primary"
@@ -345,6 +352,7 @@ export function ConnectionsScreen({ bridge, onClose }: ConnectionsScreenProps) {
                       );
                     })}
                   </ul>
+                  )}
                   <div className="connections-all">
                     {confirming === 'all' ? (
                       <>

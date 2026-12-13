@@ -1097,6 +1097,7 @@
   "connGroupOwn": "Google وGitHub",
   "connGroupLocal": "على هذا الحاسوب",
   "connGroupCatalogue": "ابحث عن تطبيق",
+  "connOwnElsewhere": "تجد تسجيلات الدخول إلى Google وGitHub في تبويب Google وGitHub.",
   "connBack": "عد إلى المحادثة",
   "connUrlLabel": "عنوان خادم التطبيق",
   "connUrlPlaceholder": "https://mcp.example.com/mcp",

@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { App } from '../src/App';
-import type { BridgeChannel, ConnectionView, MajarraBridge } from '../src/bridge';
+import { GOOGLE_MCP_URLS, type BridgeChannel, type ConnectionView, type MajarraBridge } from '../src/bridge';
 import { connect, isConnectionUrl, listConnections, readConnection, revokeAllConnections, revokeConnection } from '../src/connections/api';
 import { ConnectionsScreen, defaultName } from '../src/connections/ConnectionsScreen';
 import { I18nProvider, type Locale } from '../src/i18n';
@@ -244,12 +244,21 @@ describe('P6-F1 connections screen', () => {
     await waitFor(() => expect(rows()[0]?.dataset.status).toBe('connected'));
   });
 
-  it('a GitHub row whose sign-in ended offers no Sign in again: GitHub’s own section does it, with the code (P6-B3)', async () => {
+  it('leaves Google and GitHub out of the list: their own sections sign them in and out, and the list says where they are', async () => {
     const GITHUB: ConnectionView = { ...LINEAR, id: 'c-9', name: 'GitHub', serverUrl: 'https://api.githubcopilot.com/mcp/' };
-    const { bridge } = fakeBridge({ 'connection.list': () => ok({ connections: [GITHUB, LINEAR] }) });
+    const DRIVE: ConnectionView = { ...NOTION, id: 'c-8', name: 'Google Drive', serverUrl: GOOGLE_MCP_URLS.drive };
+    const { bridge } = fakeBridge({ 'connection.list': () => ok({ connections: [GITHUB, DRIVE, LINEAR] }) });
     renderScreen(bridge);
-    await waitFor(() => expect(rows()).toHaveLength(2));
-    expect(screen.getAllByRole('button', { name: 'Sign in again' })).toHaveLength(1);
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    expect(rows()[0]).toHaveAttribute('data-connection', LINEAR.id);
+    expect(screen.getByText(en.connOwnElsewhere)).toBeVisible();
+    expect(screen.queryByText(en.connEmpty)).toBeNull();
+  });
+
+  it('knows the Google apps by the addresses core signs them in at', () => {
+    const core = readFileSync(join(process.cwd(), '../../../packages/core/src/mcp/google/gmail-own-client.ts'), 'utf8');
+    const url = (name: string) => new RegExp(`export const ${name} = '([^']+)'`).exec(core)?.[1];
+    expect(GOOGLE_MCP_URLS).toEqual({ gmail: url('GMAIL_MCP_URL'), calendar: url('GOOGLE_CALENDAR_MCP_URL'), drive: url('GOOGLE_DRIVE_MCP_URL') });
   });
 
   it('removes one app after a second press, and all of them the same way; Esc steps back first', async () => {

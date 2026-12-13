@@ -165,12 +165,15 @@ export function GmailClientSection({ bridge, onChanged }: { bridge: MajarraBridg
         <p className="sand small">{t('gmailIntro')}</p>
       </div>
 
-      <ol className="phone-steps">
-        <li>{t('gmailStepProject')}</li>
-        <li>{t('gmailStepConsent')}</li>
-        <li>{t('gmailStepClient')}</li>
-        <li>{t('gmailStepCopy')}</li>
-      </ol>
+      <details className="setup-steps" open={view.clientId === '' || !view.secretSaved}>
+        <summary>{t('setupSteps')}</summary>
+        <ol className="phone-steps">
+          <li>{t('gmailStepProject')}</li>
+          <li>{t('gmailStepConsent')}</li>
+          <li>{t('gmailStepClient')}</li>
+          <li>{t('gmailStepCopy')}</li>
+        </ol>
+      </details>
 
       <form
         className="connections-field"

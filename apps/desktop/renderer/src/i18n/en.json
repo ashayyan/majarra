@@ -1097,6 +1097,7 @@
   "connGroupOwn": "Google and GitHub",
   "connGroupLocal": "On this PC",
   "connGroupCatalogue": "Find an app",
+  "connOwnElsewhere": "Google and GitHub sign-ins are under the Google and GitHub tab.",
   "connBack": "Back to the chat",
   "connUrlLabel": "App's server address",
   "connUrlPlaceholder": "https://mcp.example.com/mcp",

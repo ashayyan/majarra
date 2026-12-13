@@ -68,7 +68,7 @@ describe('P6-B3 github client section', () => {
     await user.type(screen.getByRole('textbox', { name: 'Client ID' }), CLIENT_ID);
     await user.click(screen.getByRole('button', { name: 'Save' }));
     await screen.findByText('Saved.');
-    expect(screen.queryByText(/Enable Device Flow/)).toBeNull();
+    expect(screen.getByText(/Enable Device Flow/)).not.toBeVisible();
 
     await user.click(screen.getByRole('button', { name: 'Connect GitHub' }));
     expect(await screen.findByText('WDJB-MJHT')).toBeInTheDocument();

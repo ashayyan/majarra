@@ -1026,6 +1026,14 @@ export interface GmailClientView {
 
 /** Mirrors packages/shared/src/github-client.ts (P6-B3). */
 export const GITHUB_MCP_URL = 'https://api.githubcopilot.com/mcp/';
+/** Mirrors packages/core/src/mcp/google/gmail-own-client.ts: each Google app's fixed address (P6-B5, P6-B3). */
+export const GOOGLE_MCP_URLS: Readonly<Record<'gmail' | 'calendar' | 'drive', string>> = Object.freeze({
+  gmail: 'https://gmailmcp.googleapis.com/mcp/v1self',
+  calendar: 'https://calendarmcp.googleapis.com/mcp/v1self',
+  drive: 'https://drivemcp.googleapis.com/mcp/v1self',
+});
+/** Apps signed in and revoked from their own section, so the general list leaves them out. */
+export const OWN_SECTION_URLS: ReadonlySet<string> = new Set([...Object.values(GOOGLE_MCP_URLS), GITHUB_MCP_URL]);
 export const GITHUB_DEVICE_PAGE = 'https://github.com/login/device';
 export const GITHUB_CLIENT_ID_PATTERN = /^(?:(?:Ov|Iv)23[A-Za-z0-9]{16}|Iv1\.[a-f0-9]{16}|[a-f0-9]{20})$/;
 export const GITHUB_CLIENT_ID_MAX = 40;

@@ -155,13 +155,14 @@ export function GithubClientSection({ bridge, onChanged, pollMs = GITHUB_POLL_MS
         <p className="sand small">{t('githubIntro')}</p>
       </div>
 
-      {view.clientId === '' && (
+      <details className="setup-steps" open={view.clientId === ''}>
+        <summary>{t('setupSteps')}</summary>
         <ol className="phone-steps">
           <li>{t('githubStepApp')}</li>
           <li>{t('githubStepFields')}</li>
           <li>{t('githubStepCopy')}</li>
         </ol>
-      )}
+      </details>
 
       <form
         className="connections-field"
