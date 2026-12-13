@@ -178,15 +178,24 @@ export async function openServerRuntime(options: ServerRuntimeOptions): Promise<
     },
     deleteKey: (engine) => secrets.delete(keyLabel(engine)),
     pushRoutine: (push) => {
-      const bot = bots.create({
-        name: push.bot.name,
-        avatar: 'sky',
-        engine: push.bot.engine,
-        model: push.bot.model,
-        ...(push.bot.rolePrompt !== undefined && { rolePrompt: push.bot.rolePrompt }),
-        // Nobody is at the server to answer a question: a step that would ask is refused.
-        approvalLevel: 'ask_risky',
-      });
+      // Routines that name the same bot share it; a push updates its engine, model and role.
+      const key = push.bot.name.trim().normalize('NFC').toLowerCase();
+      const existing = bots.list().find((b) => b.name.trim().normalize('NFC').toLowerCase() === key);
+      const bot = existing
+        ? bots.update(existing.id, {
+            engine: push.bot.engine,
+            model: push.bot.model,
+            rolePrompt: push.bot.rolePrompt ?? '',
+          })
+        : bots.create({
+            name: push.bot.name,
+            avatar: 'sky',
+            engine: push.bot.engine,
+            model: push.bot.model,
+            ...(push.bot.rolePrompt !== undefined && { rolePrompt: push.bot.rolePrompt }),
+            // Nobody is at the server to answer a question: a step that would ask is refused.
+            approvalLevel: 'ask_risky',
+          });
       try {
         const routine = routines.create({
           name: push.routine.name,
@@ -200,7 +209,7 @@ export async function openServerRuntime(options: ServerRuntimeOptions): Promise<
         scheduler.tick();
         return { id: routine.id };
       } catch (error) {
-        bots.delete(bot.id);
+        if (!existing) bots.delete(bot.id);
         throw error;
       }
     },
