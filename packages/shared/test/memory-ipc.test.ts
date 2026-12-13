@@ -115,7 +115,7 @@ describe('memory.pin (P8-B1)', () => {
 });
 
 describe('memory import over IPC (P12-M2)', () => {
-  const preview = { id: ID, origin: 'chatgpt', items: ['Likes tea'], instructions: 1, tooLong: 0, more: 0 };
+  const preview = { id: ID, origin: 'chatgpt', items: ['Likes tea'], instructions: 1, tooLong: 0, secrets: 0, more: 0 };
   it('memory.importPick takes nothing: the renderer never names a path', () => {
     expect(ok('memory.importPick', {})).toBe(true);
     expect(ok('memory.importPick', { path: 'C:/x.json' })).toBe(false);

@@ -2457,7 +2457,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         const instructions = file.lines.filter((l) => order.test(l.trim())).length;
         const id = crypto.randomUUID();
         memoryImports.set(id, items);
-        return { ok: true, data: { preview: { id, origin: file.origin, items, instructions, tooLong: 0, more: 0 } } };
+        return { ok: true, data: { preview: { id, origin: file.origin, items, instructions, tooLong: 0, secrets: 0, more: 0 } } };
       }
       case 'offers.list': {
         if (!hasKeys(payload, [])) return badSecret(channel);

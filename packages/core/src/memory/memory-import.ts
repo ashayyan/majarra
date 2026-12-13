@@ -6,8 +6,11 @@
  *
  * What an import says is the other assistant's notes, not the person's instructions here: a line
  * that reads like an order to an assistant ("always answer in…", "ignore…", "you must…", custom
- * instructions) is left out and only counted, so an import can never add a rule.
+ * instructions) is left out and only counted, so an import can never add a rule. A line holding a
+ * key, token, card or bank number is left out and counted too: those belong in the vault, and a
+ * fact reaches the model.
  */
+import { findPrivateData } from '../policy/public-check.js';
 import { MEMORY_TEXT_MAX } from './memory-store.js';
 
 /** Most candidates one import shows; the rest are counted. */
@@ -25,6 +28,8 @@ export interface MemoryImportReading {
   readonly instructions: number;
   /** Lines left out because they are longer than a fact may be. */
   readonly tooLong: number;
+  /** Lines left out because they hold a key, token, card or bank number. */
+  readonly secrets: number;
   /** Candidates past MEMORY_IMPORT_MAX. */
   readonly more: number;
 }
@@ -149,6 +154,7 @@ export function readMemoryExport(fileName: string, text: string): MemoryImportRe
   const seen = new Set<string>();
   const items: string[] = [];
   let tooLong = 0;
+  let secrets = 0;
   let more = 0;
   for (const raw of lines) {
     const line = clean(raw);
@@ -158,6 +164,10 @@ export function readMemoryExport(fileName: string, text: string): MemoryImportRe
     seen.add(key);
     if (looksLikeInstruction(line)) {
       instructions += 1;
+      continue;
+    }
+    if (holdsSecret(line)) {
+      secrets += 1;
       continue;
     }
     if (line.length > MEMORY_TEXT_MAX) {
@@ -170,5 +180,11 @@ export function readMemoryExport(fileName: string, text: string): MemoryImportRe
     }
     items.push(line);
   }
-  return { origin, items, instructions, tooLong, more };
+  return { origin, items, instructions, tooLong, secrets, more };
+}
+
+/** A key, token, card or bank number, as skills check it (S3). */
+function holdsSecret(line: string): boolean {
+  const found = findPrivateData(line);
+  return found.includes('secret') || found.includes('card') || found.includes('iban');
 }

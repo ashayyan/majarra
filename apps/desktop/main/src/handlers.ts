@@ -730,6 +730,7 @@ function memoryHandlers(
               items: [...reading.items],
               instructions: reading.instructions,
               tooLong: reading.tooLong,
+              secrets: reading.secrets,
               more: reading.more,
               ...(file.tooLarge && { tooLarge: true as const }),
             },
