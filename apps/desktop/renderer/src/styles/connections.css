@@ -557,7 +557,7 @@
 }
 
 /* P12-F3 tidy-up: Settings in four groups. */
-.settings-tabs {
+.group-tabs {
   display: flex;
   gap: var(--s-1);
   overflow-x: auto;
@@ -565,7 +565,7 @@
   scrollbar-width: thin;
 }
 
-.settings-tab {
+.group-tab {
   flex: none;
   min-block-size: 40px;
   padding-block: var(--s-2);
@@ -578,28 +578,28 @@
   cursor: pointer;
 }
 
-.settings-tab:hover {
+.group-tab:hover {
   background: var(--raised);
 }
 
-.settings-tab[aria-selected='true'] {
+.group-tab[aria-selected='true'] {
   color: var(--canopus);
   background: var(--raised);
   box-shadow: inset 0 calc(-1 * var(--s-1)) 0 0 var(--gold);
 }
 
-.settings-tab:focus-visible {
+.group-tab:focus-visible {
   outline: var(--focus-width) solid var(--gold);
   outline-offset: 2px;
 }
 
-.settings-panel {
+.group-panel {
   display: flex;
   flex-direction: column;
   gap: var(--s-5);
 }
 
-.settings-panel[hidden] {
+.group-panel[hidden] {
   display: none;
 }
 

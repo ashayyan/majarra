@@ -5,7 +5,11 @@ import type { CatalogueEntryView, MajarraBridge } from '../src/bridge';
 import { isStale, readCatalogueEntry, readCatalogueStatus, searchCatalogue } from '../src/connections/catalogueApi';
 import { ConnectionsScreen } from '../src/connections/ConnectionsScreen';
 import { I18nProvider, type Locale } from '../src/i18n';
+import ar from '../src/i18n/ar.json';
+import en from '../src/i18n/en.json';
 import { createMockBridge, SAMPLE_CATALOGUE } from '../src/mockBridge';
+
+const WORDS = { ar, en } as const;
 
 // P11-F3: find an app to connect, from the catalogue kept on the device (backend P11-B3).
 const NOTION = SAMPLE_CATALOGUE[0] as CatalogueEntryView;
@@ -27,6 +31,7 @@ function renderScreen(bridge: MajarraBridge, locale: Locale = 'en', onClose = vi
       </main>
     </I18nProvider>,
   );
+  fireEvent.click(screen.getByRole('tab', { name: WORDS[locale].connGroupCatalogue }));
   return { onClose };
 }
 

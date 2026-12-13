@@ -10,6 +10,8 @@ import { connect, isConnectionUrl, listConnections, readConnection, revokeAllCon
 import { ConnectionsScreen, defaultName } from '../src/connections/ConnectionsScreen';
 import { I18nProvider, type Locale } from '../src/i18n';
 import { createMockBridge, SAMPLE_THREADS, type MockBridge } from '../src/mockBridge';
+import ar from '../src/i18n/ar.json';
+import en from '../src/i18n/en.json';
 
 // P6-F1: the connected apps screen, its reader and its styles.
 const NOTION: ConnectionView = {
@@ -65,6 +67,43 @@ function renderScreen(bridge: MajarraBridge, locale: Locale = 'en', onClose = vi
 }
 
 const rows = () => [...document.querySelectorAll<HTMLElement>('[data-connection]')];
+
+describe('connected apps in four groups', () => {
+  for (const locale of ['ar', 'en'] as const) {
+    const words = { ar, en }[locale];
+    it(`${locale}: opens on Your apps and shows each group under its own tab`, async () => {
+      renderScreen(createMockBridge(), locale);
+      const list = screen.getByRole('tablist', { name: words.connGroups });
+      const tabs = within(list).getAllByRole('tab');
+      expect(tabs.map((tab) => tab.textContent)).toEqual([words.connGroupApps, words.connGroupOwn, words.connGroupLocal, words.connGroupCatalogue]);
+      expect(tabs.filter((tab) => tab.tabIndex === 0)).toEqual([tabs[0]]);
+      expect(screen.getByLabelText(words.connUrlLabel)).toBeVisible();
+      expect(screen.queryByRole('heading', { name: words.catTitle })).toBeNull();
+
+      const show = (name: string) => {
+        fireEvent.click(within(list).getByRole('tab', { name }));
+        const panel = screen.getByRole('tabpanel');
+        expect(panel).toHaveAccessibleName(name);
+        return panel;
+      };
+      const own = show(words.connGroupOwn);
+      expect(await within(own).findByRole('heading', { name: words.gmailTitle })).toBeVisible();
+      expect(await within(own).findByRole('heading', { name: words.githubTitle })).toBeVisible();
+      expect(await within(show(words.connGroupLocal)).findByRole('heading', { name: words.localTitle })).toBeVisible();
+      expect(await within(show(words.connGroupCatalogue)).findByRole('heading', { name: words.catTitle })).toBeVisible();
+      expect(screen.getByLabelText(words.connUrlLabel)).not.toBeVisible();
+    });
+  }
+
+  it('keeps an address being typed when the person looks at another group and comes back', async () => {
+    const user = userEvent.setup();
+    renderScreen(createMockBridge());
+    await user.type(screen.getByLabelText(en.connUrlLabel), 'https://half.example');
+    await user.click(screen.getByRole('tab', { name: en.connGroupCatalogue }));
+    await user.click(screen.getByRole('tab', { name: en.connGroupApps }));
+    expect(screen.getByLabelText(en.connUrlLabel)).toHaveValue('https://half.example');
+  });
+});
 
 describe('P6-F1 connections reader', () => {
   it('accepts https and loopback http, and nothing with a user, a fragment or another scheme', () => {
