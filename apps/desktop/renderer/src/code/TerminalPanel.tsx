@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { FitAddon } from '@xterm/addon-fit';
+import { WebglAddon } from '@xterm/addon-webgl';
 import { Terminal } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
 import type { MajarraBridge } from '../bridge';
@@ -31,6 +32,14 @@ export const xtermScreen: TerminalScreenFactory = (host) => {
   const fitter = new FitAddon();
   term.loadAddon(fitter);
   term.open(host);
+  // The window's CSP blocks the <style> tags xterm's DOM renderer colors text with; WebGL draws colors itself.
+  try {
+    const webgl = new WebglAddon();
+    webgl.onContextLoss(() => webgl.dispose());
+    term.loadAddon(webgl);
+  } catch {
+    // No WebGL: plain text still works, without colors.
+  }
   try {
     fitter.fit();
   } catch {

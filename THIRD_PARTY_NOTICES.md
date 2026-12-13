@@ -10,7 +10,7 @@ Add an entry before anything new is bundled (P5-B5).
 | [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (`sherpa-onnx-node` and its native package for the PC's chip) | 2.0.4 | Speech to text on the PC for voice input, in `resources/voice` next to the app (P12-B3) | Apache-2.0 |
 | [ONNX Runtime](https://github.com/microsoft/onnxruntime), inside sherpa-onnx's native package | as shipped by sherpa-onnx 2.0.4 | Runs the speech model | MIT |
 | [node-pty](https://github.com/microsoft/node-pty) (with its Node-API prebuilds and ConPTY files for the PC) | 1.1.0 | The coding chat's terminal, in `resources/terminal` next to the app (P7-B6) | MIT |
-| [xterm.js](https://github.com/xtermjs/xterm.js) (`@xterm/xterm`, `@xterm/addon-fit`) | 6.0.0, 0.11.0 | Draws the coding chat's terminal, bundled into the window (P7-B6) | MIT |
+| [xterm.js](https://github.com/xtermjs/xterm.js) (`@xterm/xterm`, `@xterm/addon-fit`, `@xterm/addon-webgl`) | 6.0.0, 0.11.0, 0.19.0 | Draws the coding chat's terminal, bundled into the window (P7-B6) | MIT |
 
 Speech models are not shipped with the app. Each is downloaded only after the person says yes in Settings, and keeps its own licence: Whisper weights from OpenAI (MIT) and Cohere Transcribe (Apache-2.0).
 
@@ -264,6 +264,30 @@ THE SOFTWARE.
 
 ```
 Copyright (c) 2019, The xterm.js authors (https://github.com/xtermjs/xterm.js)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+```
+
+`@xterm/addon-webgl`:
+
+```
+Copyright (c) 2018, The xterm.js authors (https://github.com/xtermjs/xterm.js)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
