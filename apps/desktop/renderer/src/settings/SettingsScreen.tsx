@@ -4,6 +4,7 @@ import { useT, type MessageKey } from '../i18n';
 import { PixelIcon } from '../sprites';
 import { GroupTabs } from '../states/GroupTabs';
 import { LanguageSwitch } from '../LanguageSwitch';
+import { useCalendarSetting } from '../usage/calendar';
 import { YesRulesSection } from '../approval/YesRulesSection';
 import { PhoneSection } from '../connections/PhoneSection';
 import { SlackSection } from '../connections/SlackSection';
@@ -40,6 +41,8 @@ export function SettingsScreen({ bridge, onClose }: { bridge: MajarraBridge; onC
   const t = useT();
   const titleId = useId();
   const languageId = useId();
+  const hijriHintId = useId();
+  const [calendar, setCalendar] = useCalendarSetting();
   const heading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
@@ -58,10 +61,23 @@ export function SettingsScreen({ bridge, onClose }: { bridge: MajarraBridge; onC
         <section className="phone settings-language" aria-labelledby={languageId}>
           <div className="catalogue-head">
             <h3 id={languageId} className="catalogue-title">
-              {t('language')}
+              {t('settingsLanguageDates')}
             </h3>
           </div>
           <LanguageSwitch />
+          <label className="memory-check settings-hijri">
+            <input
+              type="checkbox"
+              role="switch"
+              checked={calendar === 'hijri'}
+              aria-describedby={hijriHintId}
+              onChange={(e) => setCalendar(e.target.checked ? 'hijri' : 'gregory')}
+            />
+            <span>{t('usageHijri')}</span>
+          </label>
+          <p id={hijriHintId} className="field-hint">
+            {t('settingsHijriHint')}
+          </p>
         </section>
         <NotificationsSection bridge={bridge} />
         <BackgroundSection bridge={bridge} />

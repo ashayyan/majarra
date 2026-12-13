@@ -1,8 +1,9 @@
-import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import type { MajarraBridge } from '../bridge';
 import { budgetUse, BUDGET_CELLS, fillTemplate, formatTokens, formatUsd, type TodayUsage } from '../galaxy/model';
 import { useLocale, useT, type MessageKey } from '../i18n';
 import { Dunes, PixelIcon, Starfield, Suhail, motionStyle, useReducedMotion } from '../sprites';
+import { GroupTabs } from '../states/GroupTabs';
 import { Skeleton } from '../states/Skeleton';
 import { SuhailNote } from '../states/SuhailNote';
 import { RECONCILIATIONS, USAGE_RANGE_DEFAULT, type Reconciliation, type UsageDayView, type UsageRange, type UsageRunView } from './api';
@@ -125,6 +126,15 @@ export function UsageScreen({ bridge, today, onClose }: UsageScreenProps) {
   );
 }
 
+export const USAGE_GROUPS = ['day', 'trend', 'plans'] as const;
+export type UsageGroup = (typeof USAGE_GROUPS)[number];
+
+const GROUP_NAME: Readonly<Record<UsageGroup, MessageKey>> = {
+  day: 'usageGroupDay',
+  trend: 'usageGroupTrend',
+  plans: 'usageGroupPlans',
+};
+
 const isEmpty = (days: readonly UsageDayView[], runs: readonly UsageRunView[]) =>
   runs.length === 0 && days.every((d) => d.runs === 0 && d.tokens === 0);
 
@@ -147,26 +157,43 @@ function UsageReady({
   const todayRow = days.at(-1);
   const picked = days.some((d) => d.day === selected) ? selected : todayDay;
 
+  const t = useT();
+  // Tidy-up: today stays on top; the rest is three groups, one shown at a time, so the screen is not eight sections long.
+  const panels: Readonly<Record<UsageGroup, ReactNode>> = {
+    day: (
+      <>
+        <DayBars
+          days={days}
+          todayDay={todayDay}
+          selected={picked}
+          onSelect={setSelected}
+          metric={metric}
+          onMetric={setMetric}
+        />
+        <RunsTable day={picked} runs={runsOnDay(runs, picked)} />
+        <CheckLegend />
+      </>
+    ),
+    trend: (
+      <>
+        {/* P5-F1: the range drives the trend and the split by bot under it. */}
+        <UsageTrend bridge={bridge} range={range} onRange={setRange} />
+        <BotUsage bridge={bridge} days={range} />
+      </>
+    ),
+    plans: (
+      <>
+        {/* Limit headroom: what each plan's tool last reported (P3-B12). */}
+        <PlansBlock bridge={bridge} />
+        {/* P9-F1: one small switch group, off by default, next to the plans it would spare. */}
+        <TokenSavingsBlock bridge={bridge} />
+      </>
+    ),
+  };
   return (
     <>
       <TodayPanel today={today} todayRow={todayRow} />
-      {/* P5-F1: the range drives the trend and the split by bot under it. */}
-      <UsageTrend bridge={bridge} range={range} onRange={setRange} />
-      <BotUsage bridge={bridge} days={range} />
-      <DayBars
-        days={days}
-        todayDay={todayDay}
-        selected={picked}
-        onSelect={setSelected}
-        metric={metric}
-        onMetric={setMetric}
-      />
-      {/* Limit headroom: what each plan's tool last reported (P3-B12). */}
-      <PlansBlock bridge={bridge} />
-      {/* P9-F1: one small switch group, off by default, next to the plans it would spare. */}
-      <TokenSavingsBlock bridge={bridge} />
-      <RunsTable day={picked} runs={runsOnDay(runs, picked)} />
-      <CheckLegend />
+      <GroupTabs groups={USAGE_GROUPS} names={GROUP_NAME} label={t('usageGroups')} panels={panels} />
     </>
   );
 }

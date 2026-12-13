@@ -885,10 +885,15 @@
   display: block;
 }
 
+.usage-bots-share-line {
+  display: block;
+  white-space: nowrap;
+}
+
 .usage-bots-share {
   display: inline-block;
   vertical-align: middle;
-  inline-size: 6rem;
+  inline-size: 4rem;
   block-size: 8px;
   margin-inline-end: var(--s-2);
   background: linear-gradient(to right, var(--gold) var(--share), var(--raised) var(--share));

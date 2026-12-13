@@ -48,6 +48,19 @@ describe('P12-F3 settings screen', () => {
     });
   }
 
+  it('sets Hijri dates for the usage screen from General, kept on this device', async () => {
+    const { user } = setup('ar');
+    const hijri = screen.getByRole('switch', { name: ar.usageHijri });
+    expect(hijri).not.toBeChecked();
+    expect(hijri).toHaveAccessibleDescription(ar.settingsHijriHint);
+    await user.click(hijri);
+    expect(hijri).toBeChecked();
+    expect(window.localStorage.getItem('majarra.calendar')).toBe('hijri');
+    await user.click(hijri);
+    expect(window.localStorage.getItem('majarra.calendar')).toBe('gregory');
+    window.localStorage.clear();
+  });
+
   it('shows one group at a time in a tab list that arrows walk in the reading direction', async () => {
     const { user } = setup('ar');
     const tabs = screen.getAllByRole('tab');
