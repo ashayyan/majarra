@@ -78,6 +78,15 @@ print_pairing() {
   say "A new text any time: sudo majarra-server pair --host $host --port $port"
 }
 
+# An account named majarra that is not this service's own would be given the key vault: refuse.
+is_service_user() {
+  local entry home shell
+  entry="$(getent passwd "$USER_NAME")" || return 1
+  home="$(printf '%s' "$entry" | cut -d: -f6)"
+  shell="$(printf '%s' "$entry" | cut -d: -f7)"
+  [ "$home" = "$DATA_DIR" ] || return 1
+  case "$shell" in */nologin|*/false) return 0 ;; *) return 1 ;; esac
+}
 uninstall() {
   local port=""
   if [ -f "$STATE" ]; then port="$(sed -n 's/^ufw_port=//p' "$STATE")"; fi
@@ -88,8 +97,10 @@ uninstall() {
   if [ -n "$port" ] && command -v ufw >/dev/null; then ufw delete allow "${port}/tcp" >/dev/null 2>&1 || true; fi
   rm -f "$WRAPPER"
   rm -rf "$APP_DIR" "$DATA_DIR"
-  if id "$USER_NAME" >/dev/null 2>&1; then userdel "$USER_NAME" >/dev/null 2>&1 || true; fi
-  if getent group "$USER_NAME" >/dev/null 2>&1; then groupdel "$USER_NAME" >/dev/null 2>&1 || true; fi
+  if is_service_user; then
+    userdel "$USER_NAME" >/dev/null 2>&1 || true
+    if getent group "$USER_NAME" >/dev/null 2>&1; then groupdel "$USER_NAME" >/dev/null 2>&1 || true; fi
+  fi
   say "Majarra was removed from this server, with its data. On your PC, remove the server under Settings > Your own server."
 }
 
@@ -145,6 +156,8 @@ node_major="$("$NODE_BIN" -p 'process.versions.node.split(".")[0]')"
 
 if ! id "$USER_NAME" >/dev/null 2>&1; then
   useradd --system --user-group --home-dir "$DATA_DIR" --no-create-home --shell /usr/sbin/nologin "$USER_NAME"
+elif ! is_service_user; then
+  fail "an account named ${USER_NAME} already exists and is not Majarra's service account; remove or rename it first"
 fi
 
 systemctl stop "$UNIT" >/dev/null 2>&1 || true
