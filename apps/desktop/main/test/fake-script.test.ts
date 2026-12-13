@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { EngineEvent } from '@majarra/shared';
-import type { FakeEngine } from '@majarra/core';
+import { FAKE_SCRIPTS, fakeRecallText, type EngineAdapter } from '@majarra/core';
 import {
   FAKE_SCRIPT_ENV,
   MAX_SLOW_PAINT_MS,
@@ -12,10 +12,12 @@ import {
 } from '../src/fake-script.js';
 import type { LogEntry } from '../src/log.js';
 
-async function play(engine: FakeEngine, prompt: string): Promise<EngineEvent[]> {
+let runs = 0;
+async function play(engine: EngineAdapter, prompt: string, extra: { engine?: string; lastEngine?: string; history?: { role: 'user' | 'assistant'; text: string }[] } = {}): Promise<EngineEvent[]> {
   const events: EngineEvent[] = [];
   const signal = new AbortController().signal;
-  for await (const event of engine.start({ runId: 'run-1', threadId: 'thread-1', prompt }, signal)) {
+  runs += 1;
+  for await (const event of engine.start({ runId: `run-${runs}`, threadId: 'thread-1', prompt, ...extra }, signal)) {
     events.push(event);
   }
   return events;
@@ -54,6 +56,22 @@ describe('createE2eEngine (P1-Q2)', () => {
     expect(logged).toEqual([expect.objectContaining({ event: 'fake-script-unknown' })]);
     const events = await play(engine, 'plain');
     expect(text(events)).toBe('أهلًا! أنا محرك تجريبي، وهذا ردّ قصير.');
+  });
+
+  it('routes a plain chat to `fake` and a bot to the fake of its own engine, each with its own sessions (P3-Q1)', async () => {
+    const engine = createE2eEngine({ [FAKE_SCRIPT_ENV]: 'recall' });
+    expect(engine.id).toBe('fake');
+    expect(engine.engineIdFor(undefined)).toBe('fake');
+    expect(engine.engineIds()).toEqual(expect.arrayContaining(['fake', 'claude', 'codex', 'copilot', 'opencode', 'openai', 'anthropic']));
+    const first = text(await play(engine, 'one', { engine: 'claude' }));
+    expect(first).toBe(fakeRecallText([]));
+    const history = [
+      { role: 'user' as const, text: 'one' },
+      { role: 'assistant' as const, text: first },
+    ];
+    // Codex has its own session: it starts from the history it is handed.
+    expect(text(await play(engine, 'two', { engine: 'codex', lastEngine: 'claude', history }))).toBe(fakeRecallText(history));
+    expect(Object.hasOwn(FAKE_SCRIPTS, 'recall')).toBe(true);
   });
 
   it('rejects inherited object keys as script names', () => {

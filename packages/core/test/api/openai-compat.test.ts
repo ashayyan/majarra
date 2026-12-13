@@ -375,6 +375,15 @@ describe('OpenAiCompatEngine', () => {
     expect(log.at(-1)?.body.messages.map((m) => m.role)).toEqual(['system', 'user']);
   });
 
+  it('a fresh turn (P3-Q1: another engine answered since) drops the kept messages and starts from history', async () => {
+    const log: FakeFetchLog[] = [];
+    const e = new OpenAiCompatEngine({ id: 'api-openai', provider: OPENAI, tools: fakeTools(), fetch: fakeFetch('openai', { log }) });
+    await collect(e, 'plain', { threadId: 'sw' });
+    await collect(e, 'plain', { threadId: 'sw', history: [{ role: 'user', text: 'asked claude' }], fresh: true });
+    expect(log[1]?.body.messages.map((m) => m.role)).toEqual(['user']);
+    expect(JSON.stringify(log[1]?.body.messages)).toContain('asked claude');
+  });
+
   it('builds a fresh session from the recovery prompt, and from history when it throws', async () => {
     const log: FakeFetchLog[] = [];
     const e = engine('openai', { log });

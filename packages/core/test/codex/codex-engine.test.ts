@@ -146,6 +146,30 @@ describe('CodexEngine: handshake and threads', () => {
     expect(state.getThread('t')).not.toBe('thr_gone');
   });
 
+  it('a fresh turn (P3-Q1: another engine answered since) starts a new Codex thread from our history, live or stored', async () => {
+    const state = new MemoryCodexState();
+    const fake = fakeCodex({ state });
+    await collect(fake.engine, 'plain', { threadId: 't' });
+    const before = state.getThread('t');
+    const history = [
+      { role: 'user' as const, text: 'asked claude' },
+      { role: 'assistant' as const, text: 'claude answered' },
+    ];
+    const events = await collect(fake.engine, 'echo', { threadId: 't', history, fresh: true });
+    expect(sent(fake, 'thread/start')).toHaveLength(2);
+    expect(text(events)).toContain('asked claude');
+    expect(text(events).endsWith('\n\necho')).toBe(true);
+    expect(state.getThread('t')).not.toBe(before);
+    await fake.engine.closeAll();
+
+    // After a restart, the stored thread is not resumed either.
+    const second = fakeCodex({ state });
+    const again = await collect(second.engine, 'echo', { threadId: 't', history, fresh: true });
+    expect(sent(second, 'thread/resume')).toHaveLength(0);
+    expect(sent(second, 'thread/start')).toHaveLength(1);
+    expect(text(again)).toContain('claude answered');
+  });
+
   it('starts a new Codex thread when the role text changes, and sends model and ask level per turn', async () => {
     const fake = fakeCodex();
     await collect(fake.engine, 'plain', { threadId: 't', instructions: 'A' });

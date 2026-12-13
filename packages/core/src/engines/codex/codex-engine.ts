@@ -650,7 +650,9 @@ export class CodexEngine implements EngineAdapter {
     const { threadId, instructions } = request;
     const fingerprint = codexFingerprint(instructions);
     const existing = this.#threads.get(threadId);
-    if (existing && existing.proc === proc && existing.fingerprint === fingerprint) return existing;
+    // P3-Q1: a fresh turn (another engine answered since) keeps only a thread that saw nothing yet.
+    const stale = request.fresh === true && !(existing?.fresh ?? false);
+    if (existing && existing.proc === proc && existing.fingerprint === fingerprint && !stale) return existing;
     if (existing) {
       this.#threads.delete(threadId);
       existing.proc.threads.delete(existing.codexThreadId);
@@ -669,7 +671,8 @@ export class CodexEngine implements EngineAdapter {
       return thread;
     };
 
-    const stored = this.#stored(threadId);
+    if (stale) this.#state.deleteThread(threadId);
+    const stored = stale ? undefined : this.#stored(threadId);
     if (stored && (stored.fingerprint === undefined || stored.fingerprint === fingerprint)) {
       try {
         const result = await proc.rpc.request(METHOD.threadResume, { threadId: stored.codexThreadId, ...common, excludeTurns: true });

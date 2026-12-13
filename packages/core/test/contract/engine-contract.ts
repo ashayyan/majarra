@@ -34,6 +34,8 @@ export interface CollectOptions {
   instructions?: string;
   model?: string;
   askEveryTool?: boolean;
+  /** EngineRunRequest.fresh (P3-Q1): another engine answered on the thread since this one did. */
+  fresh?: boolean;
   /** Work the prompt as a goal (EngineRunRequest.goal); the objective is the prompt. */
   goal?: boolean;
   signal?: AbortController;
@@ -52,6 +54,7 @@ export async function collect(engine: EngineAdapter, prompt: string, opts: Colle
     ...(opts.instructions !== undefined && { instructions: opts.instructions }),
     ...(opts.model !== undefined && { model: opts.model }),
     ...(opts.askEveryTool !== undefined && { askEveryTool: opts.askEveryTool }),
+    ...(opts.fresh === true && { fresh: true }),
     ...(opts.goal === true && { goal: { objective: prompt } }),
     ...(opts.onToolResult !== undefined && { onToolResult: opts.onToolResult }),
   };

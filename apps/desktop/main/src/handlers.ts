@@ -2576,6 +2576,8 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
         throw error;
       }
       if (!summary) throw new NotFoundError();
+      // P3-Q1: drop the kept run config, so the next turn runs (and is counted) on the new model.
+      orchestrator?.forgetThread(threadId);
       return summary;
     },
     'thread.send': async ({ threadId, text, attachments }) => {

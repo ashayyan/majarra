@@ -1,6 +1,6 @@
 export const PACKAGE_NAME = '@majarra/core';
 
-export { FAKE_SCRIPTS, FakeEngine, type FakeEngineOptions, type FakeScript, type FakeStep } from './engines/fake-engine.js';
+export { FAKE_SCRIPTS, FakeEngine, fakeRecallText, type FakeEngineOptions, type FakeScript, type FakeStep } from './engines/fake-engine.js';
 export {
   ClaudeAdapter,
   IDLE_CLOSE_MS,

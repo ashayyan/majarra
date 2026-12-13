@@ -209,6 +209,27 @@ describe('AcpEngine: sessions', () => {
     expect(logs.some((l) => l.event === 'session_load_failed')).toBe(true);
   });
 
+  it('a fresh turn (P3-Q1: another engine answered since) starts a new session from history, live or stored', async () => {
+    const sessionsFile = join(dir, 'sessions.json');
+    const store = new Map<string, AcpStoredSession>();
+    const sessionStore = storeOf(store);
+    const env = { FAKE_ACP_LOAD_SESSION: '1', FAKE_ACP_SESSIONS: sessionsFile, FAKE_ACP_LOG: log };
+    const first = fakeAcpEngine({ env, sessionStore });
+    const one = echoOf(await collect(first, 'echo', { threadId: 'F' }));
+    const live = echoOf(await collect(first, 'echo', { threadId: 'F', history: [{ role: 'user', text: 'asked codex' }], fresh: true }));
+    expect(live.sessionId).not.toBe(one.sessionId);
+    expect(live.turn).toBe(1);
+    expect(live.input).toContain('asked codex');
+    expect(store.get('F')?.sessionId).toBe(live.sessionId);
+    await first.closeAll();
+
+    const second = fakeAcpEngine({ env, sessionStore });
+    const stored = echoOf(await collect(second, 'echo', { threadId: 'F', history: [{ role: 'user', text: 'asked claude' }], fresh: true }));
+    expect(stored.sessionId).not.toBe(live.sessionId);
+    expect(stored.input).toContain('asked claude');
+    expect(sentTo('session/load')).toHaveLength(0);
+  });
+
   it('without loadSession, a restarted process starts a new session and rebuilds from history', async () => {
     const store = new Map<string, AcpStoredSession>();
     const sessionStore = storeOf(store);
