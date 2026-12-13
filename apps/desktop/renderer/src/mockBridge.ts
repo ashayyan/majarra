@@ -1164,6 +1164,12 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     const w = worktrees.get(threadId);
     return w ? { ...w, turns: w.turns.map((t) => ({ ...t })) } : null;
   };
+  // P7-B4: what the sample GitHub has of each chat's branch (its commit count), the ask waiting on
+  // its card, and each chat's pull request. GitHub counts as connected when githubClient says so.
+  const worktreePushed = new Map<string, number>();
+  const worktreeAsks = new Map<string, { askId: string; action: 'push' | 'pr' }>();
+  const worktreePrs = new Map<string, number>();
+  let worktreeAskSeq = 0;
   let learnReview = options.learn?.review ?? true;
   let learnProposals: LearnProposalView[] = (options.learn?.proposals ?? []).map((p) => ({ ...p }));
   const learnState = () => ({ review: learnReview, proposals: learnProposals.map((p) => ({ ...p })) });
@@ -2648,6 +2654,73 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         const p = (payload ?? {}) as { threadId?: unknown; confirm?: unknown };
         if (!hasKeys(payload, ['threadId', 'confirm']) || typeof p.threadId !== 'string' || p.confirm !== true) return badSecret(channel);
         return { ok: true, data: { removed: worktrees.delete(p.threadId), problem: null } };
+      }
+      case 'worktree.ask': {
+        const p = (payload ?? {}) as { threadId?: unknown; action?: unknown; title?: unknown; body?: unknown };
+        const isPush = hasKeys(payload, ['threadId', 'action']) && p.action === 'push';
+        const isPr = hasKeys(payload, ['threadId', 'action', 'title', 'body']) && p.action === 'pr' && typeof p.title === 'string' && p.title.trim() !== '' && typeof p.body === 'string';
+        if (typeof p.threadId !== 'string' || (!isPush && !isPr)) return badSecret(channel);
+        const w = worktrees.get(p.threadId);
+        const refuse = (problem: string) => ({ ok: true as const, data: { ask: null, problem } });
+        if (!w) return refuse('none');
+        if (w.uncommitted > 0) return refuse('uncommitted');
+        if (w.commits === 0) return refuse('nothing');
+        if (github.status !== 'connected') return refuse('no_connection');
+        const pushed = worktreePushed.get(p.threadId) ?? 0;
+        if (isPush && pushed === w.commits) return refuse('up_to_date');
+        if (isPr && pushed !== w.commits) return refuse('not_pushed');
+        const askId = `mock-ask-${++worktreeAskSeq}`;
+        const action = isPush ? 'push' : 'pr';
+        worktreeAsks.set(p.threadId, { askId, action });
+        return {
+          ok: true,
+          data: {
+            ask: {
+              askId,
+              action,
+              repo: 'majarra-sample/majarra',
+              remote: 'https://github.com/majarra-sample/majarra',
+              branch: w.branch,
+              base: 'main',
+              title: isPr ? (p.title as string).trim() : null,
+              expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
+            },
+            problem: null,
+          },
+        };
+      }
+      case 'worktree.decide': {
+        const p = (payload ?? {}) as { threadId?: unknown; askId?: unknown; decision?: unknown };
+        if (
+          !hasKeys(payload, ['threadId', 'askId', 'decision']) ||
+          typeof p.threadId !== 'string' ||
+          typeof p.askId !== 'string' ||
+          (p.decision !== 'approve' && p.decision !== 'deny')
+        ) {
+          return badSecret(channel);
+        }
+        const waitingAsk = worktreeAsks.get(p.threadId);
+        const answer = (done: string | null, problem: string | null, pr: { number: number; url: string } | null = null) => ({
+          ok: true as const,
+          data: { worktree: worktreeOf(p.threadId as string), done, pr, problem },
+        });
+        if (!waitingAsk || waitingAsk.askId !== p.askId) return answer(null, 'expired');
+        worktreeAsks.delete(p.threadId);
+        if (p.decision === 'deny') return answer('denied', null);
+        const w = worktrees.get(p.threadId);
+        if (!w) return answer(null, 'failed');
+        if (waitingAsk.action === 'push') {
+          worktreePushed.set(p.threadId, w.commits);
+          return answer('pushed', null);
+        }
+        const number = (worktreePrs.get(p.threadId) ?? 0) + 1;
+        worktreePrs.set(p.threadId, number);
+        return answer('pr_opened', null, { number, url: `https://github.com/majarra-sample/majarra/pull/${number}` });
+      }
+      case 'worktree.openPr': {
+        const p = (payload ?? {}) as { threadId?: unknown };
+        if (!hasKeys(payload, ['threadId']) || typeof p.threadId !== 'string') return badSecret(channel);
+        return { ok: true, data: { opened: worktreePrs.has(p.threadId) } };
       }
       case 'brief.now': {
         if (!hasKeys(payload, [])) return badSecret(channel);

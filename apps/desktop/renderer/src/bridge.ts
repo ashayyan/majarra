@@ -103,6 +103,9 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'worktree.commit',
   'worktree.apply',
   'worktree.discard',
+  'worktree.ask',
+  'worktree.decide',
+  'worktree.openPr',
   'attach.pick',
   'documents.list',
   'documents.get',
@@ -605,6 +608,15 @@ export interface BridgeRequests {
   'worktree.apply': { threadId: string; confirm: true };
   /** Deletes the copy and its branch: only after their second press. Resolves { removed, problem }. */
   'worktree.discard': { threadId: string; confirm: true };
+  /**
+   * Main checks a push or a pull request (remote on github.com, GitHub connected, not the default
+   * branch) and resolves { ask, problem }: what the approval card shows. Nothing is sent yet.
+   */
+  'worktree.ask': { threadId: string; action: 'push' } | { threadId: string; action: 'pr'; title: string; body: string };
+  /** The person's answer on that card, for that one ask. Resolves { worktree, done, pr, problem }. */
+  'worktree.decide': { threadId: string; askId: string; decision: 'approve' | 'deny' };
+  /** Opens the chat's last pull request on github.com in the person's browser. Resolves { opened }. */
+  'worktree.openPr': { threadId: string };
   /**
    * P12-O3: main's own dialog for files to attach. Resolves { files: { id, name, cut? }[], refused:
    * { name, reason }[] }; never a path.

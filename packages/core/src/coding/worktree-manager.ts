@@ -13,7 +13,8 @@ import {
   type WorktreeView,
 } from '@majarra/shared';
 import { parseUnifiedDiff } from './diff-parse.js';
-import { GitUnavailableError, runGit, type GitResult } from './git.js';
+import { GitUnavailableError, runGit, type GitResult, type GitRunOptions } from './git.js';
+import { classifyRemoteFailure, githubGitEnv, githubPushUrl, parseGithubRemote, type GithubRemoteProblem, type GithubRepoRef } from './github-remote.js';
 
 /**
  * P7-B4 (ROADMAP R2, the T3 Code idea): each coding chat may work in a git worktree of its own,
@@ -22,7 +23,9 @@ import { GitUnavailableError, runGit, type GitResult } from './git.js';
  * each reply changed (a snapshot tree before and after the turn, taken with a private index so
  * the copy's own index is never touched). Commit stays on the chat's branch. Apply merges that
  * branch into the person's checked-out branch and discard deletes the copy and its branch: the
- * window calls them only after the person's second press. Nothing here ever pushes or fetches.
+ * window calls them only after the person's second press. push sends the chat's branch to its
+ * github.com remote, and main calls it only after the person's yes on that push's own approval card;
+ * the GitHub token comes in for that one command and is never kept, written or put in an argument.
  */
 
 export interface WorktreeManagerOptions {
@@ -34,7 +37,26 @@ export interface WorktreeManagerOptions {
   /** Extra environment for every git command (tests isolate git's own config with it). */
   readonly env?: Readonly<Record<string, string>>;
   readonly now?: () => Date;
+  /** Runs one git command; tests wrap the default to see every argument. */
+  readonly run?: (command: string, args: readonly string[], options: GitRunOptions) => Promise<GitResult>;
 }
+
+/** What would go to GitHub: the repo, the chat's branch and the exact commit. */
+export interface ShareSource {
+  readonly owner: string;
+  readonly repo: string;
+  readonly branch: string;
+  readonly head: string;
+}
+export type ShareSourceProblem = 'none' | 'uncommitted' | 'nothing' | 'no_remote' | 'not_github' | 'failed';
+/** On GitHub: its default branch (null when it does not say) and the chat's branch there (null: not there). */
+export interface RemoteState {
+  readonly defaultBranch: string | null;
+  readonly remoteHead: string | null;
+}
+export type PushProblem = 'none' | 'changed' | 'default_branch' | GithubRemoteProblem;
+/** Most time a push or ls-remote may take. */
+const REMOTE_TIMEOUT_MS = 120_000;
 
 interface Row {
   thread_id: string;
@@ -56,6 +78,7 @@ export class WorktreeManager {
   readonly #git: string;
   readonly #env: Readonly<Record<string, string>>;
   readonly #now: () => Date;
+  readonly #runGit: NonNullable<WorktreeManagerOptions['run']>;
   /** Snapshot trees taken as a turn started, by run id. */
   readonly #started = new Map<string, Promise<string | null>>();
   /** One operation at a time per chat. */
@@ -67,6 +90,7 @@ export class WorktreeManager {
     this.#git = options.gitCommand ?? 'git';
     this.#env = options.env ?? {};
     this.#now = options.now ?? (() => new Date());
+    this.#runGit = options.run ?? runGit;
   }
 
   /** The chat's copy, for its engine's working folder; undefined with none (or its folder gone). */
@@ -279,6 +303,108 @@ export class WorktreeManager {
     });
   }
 
+  /**
+   * What sending the chat's branch to GitHub would send: its github.com repo (the remote named
+   * origin, else the repository's only remote, read as written, not as git would rewrite it), the
+   * branch and its last commit. Local only: nothing is asked of GitHub here.
+   */
+  async shareSource(threadId: string): Promise<ShareSource | { problem: ShareSourceProblem }> {
+    const row = this.#row(threadId);
+    if (!row || !existsSync(row.dir)) return { problem: 'none' };
+    try {
+      const now = await this.#view(row);
+      if (now.uncommitted > 0) return { problem: 'uncommitted' };
+      if (now.commits === 0) return { problem: 'nothing' };
+      const repo = await this.#githubRepo(row.dir);
+      if (repo === 'no_remote') return { problem: 'no_remote' };
+      if (!repo) return { problem: 'not_github' };
+      // The chat's own branch, whatever the copy has checked out.
+      const head = await this.#run(row.dir, ['rev-parse', '--verify', '--quiet', `refs/heads/${row.branch}^{commit}`]);
+      const sha = head.stdout.trim();
+      if (head.code !== 0 || !/^[0-9a-f]{40,64}$/.test(sha)) return { problem: 'failed' };
+      return { owner: repo.owner, repo: repo.repo, branch: row.branch, head: sha };
+    } catch (error) {
+      if (error instanceof GitUnavailableError) return { problem: 'failed' };
+      throw error;
+    }
+  }
+
+  /** GitHub's default branch and where the chat's branch is there, asked with the token for this one command. */
+  async remoteState(threadId: string, token: string): Promise<RemoteState | { problem: GithubRemoteProblem | 'none' }> {
+    const row = this.#row(threadId);
+    if (!row || !existsSync(row.dir)) return { problem: 'none' };
+    try {
+      const repo = await this.#githubRepo(row.dir);
+      if (repo === 'no_remote' || repo === null) return { problem: 'failed' };
+      return await this.#remoteState(row, githubPushUrl(repo), token);
+    } catch (error) {
+      if (error instanceof GitUnavailableError) return { problem: 'failed' };
+      throw error;
+    }
+  }
+
+  /**
+   * Sends the shown commit to the chat's branch on GitHub, only as a fast forward (never a force,
+   * never the default branch). Main calls it only after the person's yes on this push's card.
+   */
+  push(threadId: string, token: string, shown: ShareSource): Promise<{ problem: PushProblem | null }> {
+    return this.#locked(threadId, async () => {
+      const row = this.#row(threadId);
+      if (!row || !existsSync(row.dir)) return { problem: 'none' };
+      try {
+        const now = await this.shareSource(threadId);
+        if ('problem' in now) return { problem: now.problem === 'none' ? 'none' : 'changed' };
+        if (now.head !== shown.head || now.branch !== shown.branch || now.owner !== shown.owner || now.repo !== shown.repo) return { problem: 'changed' };
+        const url = githubPushUrl(now);
+        const state = await this.#remoteState(row, url, token);
+        if ('problem' in state) return { problem: state.problem };
+        if (state.defaultBranch === now.branch) return { problem: 'default_branch' };
+        const out = await this.#run(
+          row.dir,
+          ['push', '--porcelain', '--no-verify', '--no-follow-tags', url, `${now.head}:refs/heads/${now.branch}`],
+          { env: githubGitEnv(token), timeoutMs: REMOTE_TIMEOUT_MS },
+        );
+        if (out.code !== 0) return { problem: classifyRemoteFailure(out.stdout, out.stderr) };
+        return { problem: null };
+      } catch (error) {
+        if (error instanceof GitUnavailableError) return { problem: 'failed' };
+        throw error;
+      }
+    });
+  }
+
+  /** The github.com repo of the remote named origin, else of the only remote; read as written, not as git would rewrite it. */
+  async #githubRepo(dir: string): Promise<GithubRepoRef | null | 'no_remote'> {
+    const names = await this.#run(dir, ['remote']);
+    if (names.code !== 0) return 'no_remote';
+    const remotes = names.stdout.split(/\r?\n/).map((n) => n.trim()).filter((n) => n !== '');
+    const remote = remotes.includes('origin') ? 'origin' : remotes.length === 1 ? (remotes[0] as string) : null;
+    if (remote === null) return 'no_remote';
+    const url = await this.#run(dir, ['config', '--get', `remote.${remote}.url`]);
+    if (url.code !== 0) return 'no_remote';
+    return parseGithubRemote(url.stdout.trim());
+  }
+
+  async #remoteState(row: Row, url: string, token: string): Promise<RemoteState | { problem: GithubRemoteProblem }> {
+    const out = await this.#run(row.dir, ['ls-remote', '--symref', url, 'HEAD', `refs/heads/${row.branch}`], {
+      env: githubGitEnv(token),
+      timeoutMs: REMOTE_TIMEOUT_MS,
+    });
+    if (out.code !== 0) return { problem: classifyRemoteFailure(out.stdout, out.stderr) };
+    let defaultBranch: string | null = null;
+    let remoteHead: string | null = null;
+    for (const line of out.stdout.split(/\r?\n/)) {
+      const symref = /^ref: refs\/heads\/(\S+)\tHEAD$/.exec(line);
+      if (symref) {
+        defaultBranch = symref[1] as string;
+        continue;
+      }
+      const [sha, name] = line.split('\t');
+      if (name === `refs/heads/${row.branch}` && sha !== undefined && /^[0-9a-f]{40,64}$/.test(sha)) remoteHead = sha;
+    }
+    return { defaultBranch, remoteHead };
+  }
+
   #row(threadId: string): Row | undefined {
     return this.#db.prepare('SELECT * FROM thread_worktree WHERE thread_id = ?').get(threadId) as Row | undefined;
   }
@@ -365,11 +491,12 @@ export class WorktreeManager {
     }
   }
 
-  #run(cwd: string, args: readonly string[], extra: { env?: Record<string, string>; maxBuffer?: number } = {}): Promise<GitResult> {
-    return runGit(this.#git, args, {
+  #run(cwd: string, args: readonly string[], extra: { env?: Record<string, string>; maxBuffer?: number; timeoutMs?: number } = {}): Promise<GitResult> {
+    return this.#runGit(this.#git, args, {
       cwd,
       env: { ...this.#env, ...extra.env },
       ...(extra.maxBuffer !== undefined && { maxBuffer: extra.maxBuffer }),
+      ...(extra.timeoutMs !== undefined && { timeoutMs: extra.timeoutMs }),
     });
   }
 

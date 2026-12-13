@@ -56,6 +56,10 @@ interface ApprovalCardProps {
   alwaysNotSaved?: boolean | undefined;
   /** P12-L9: kinds of private data main found in this public post. */
   privateData?: readonly PrivateDataKind[] | undefined;
+  /** P7-B4: a heading in place of "the bot is asking", for a step the person started themselves. */
+  title?: string | undefined;
+  /** P7-B4: more facts of exactly what will happen (repo, branch, remote), each shown left to right. */
+  details?: readonly { label: string; value: string }[] | undefined;
 }
 
 const PRIVATE_COPY: Record<PrivateDataKind, MessageKey> = {
@@ -96,6 +100,8 @@ export function ApprovalCard({
   onAlwaysAllow,
   alwaysNotSaved = false,
   privateData = [],
+  title,
+  details = [],
 }: ApprovalCardProps) {
   const t = useT();
   const titleId = useId();
@@ -176,7 +182,7 @@ export function ApprovalCard({
       onKeyUp={onKeyUp}
     >
       <h3 id={titleId} className="approval-title">
-        {t('approvalTitle')}
+        {title ?? t('approvalTitle')}
       </h3>
       <dl className="approval-meta">
         <div>
@@ -187,6 +193,14 @@ export function ApprovalCard({
             </code>
           </dd>
         </div>
+        {details.map((d) => (
+          <div key={d.label}>
+            <dt>{d.label}</dt>
+            <dd>
+              <bdi dir="ltr">{d.value}</bdi>
+            </dd>
+          </div>
+        ))}
         {risk && (
           <div>
             <dt>{t('approvalRisk')}</dt>

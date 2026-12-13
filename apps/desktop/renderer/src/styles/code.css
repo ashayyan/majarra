@@ -257,3 +257,31 @@
 .diff-no[data-kind='empty'] {
   background: var(--surface);
 }
+
+/* P7-B4: send the branch to GitHub, or open a pull request; the approval card sits here. */
+.code-share {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  padding-block-start: var(--s-2);
+  border-block-start: 1px solid var(--muted);
+}
+
+.code-share-title {
+  margin: 0;
+  font: 600 15px/1.5 var(--f-body);
+  color: var(--canopus);
+}
+
+.code-textarea {
+  flex: none;
+  inline-size: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+}
+
+.code-share .approval-meta bdi {
+  overflow-wrap: anywhere;
+}

@@ -398,6 +398,40 @@ exports[`CodePanel (P7-F1) > matches the dark theme snapshot 1`] = `
       احذف النسخة
     </button>
   </div>
+  <section
+    aria-labelledby="ID"
+    class="code-share"
+  >
+    <h4
+      class="code-share-title"
+      id="ID"
+    >
+      الإرسال إلى GitHub
+    </h4>
+    <p
+      class="code-quiet"
+    >
+      أرسل فرع هذه المحادثة إلى GitHub، أو افتح منه طلب دمج. كل خطوة تسألك أولًا وتعرض بالضبط إلى أين تذهب. لا تدفع مجرة بالقوة أبدًا، ولا تدفع إلى الفرع الرئيسي للمستودع.
+    </p>
+    <div
+      class="code-actions"
+    >
+      <button
+        aria-disabled="false"
+        class="btn btn-ghost"
+        type="button"
+      >
+        ادفع الفرع إلى GitHub
+      </button>
+      <button
+        aria-expanded="false"
+        class="btn btn-ghost"
+        type="button"
+      >
+        افتح طلب دمج
+      </button>
+    </div>
+  </section>
   <p
     class="code-note"
     role="status"
@@ -803,6 +837,40 @@ exports[`CodePanel (P7-F1) > matches the light theme snapshot 1`] = `
       احذف النسخة
     </button>
   </div>
+  <section
+    aria-labelledby="ID"
+    class="code-share"
+  >
+    <h4
+      class="code-share-title"
+      id="ID"
+    >
+      الإرسال إلى GitHub
+    </h4>
+    <p
+      class="code-quiet"
+    >
+      أرسل فرع هذه المحادثة إلى GitHub، أو افتح منه طلب دمج. كل خطوة تسألك أولًا وتعرض بالضبط إلى أين تذهب. لا تدفع مجرة بالقوة أبدًا، ولا تدفع إلى الفرع الرئيسي للمستودع.
+    </p>
+    <div
+      class="code-actions"
+    >
+      <button
+        aria-disabled="false"
+        class="btn btn-ghost"
+        type="button"
+      >
+        ادفع الفرع إلى GitHub
+      </button>
+      <button
+        aria-expanded="false"
+        class="btn btn-ghost"
+        type="button"
+      >
+        افتح طلب دمج
+      </button>
+    </div>
+  </section>
   <p
     class="code-note"
     role="status"

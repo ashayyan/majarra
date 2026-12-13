@@ -183,6 +183,95 @@ export async function getDiff(bridge: MajarraBridge, threadId: string, runId: st
   return { ok: true, data: { files, truncated: r.data.truncated, problem } };
 }
 
+/** P7-B4: push the chat's branch or open a pull request; each waits for the person's yes on its card. */
+export type ShareAction = 'push' | 'pr';
+export interface ShareAsk {
+  askId: string;
+  action: ShareAction;
+  repo: string;
+  remote: string;
+  branch: string;
+  base: string | null;
+  title: string | null;
+}
+export const ASK_PROBLEMS = [
+  'none',
+  'uncommitted',
+  'nothing',
+  'no_remote',
+  'not_github',
+  'no_connection',
+  'default_branch',
+  'up_to_date',
+  'not_pushed',
+  'auth',
+  'forbidden',
+  'offline',
+  'failed',
+] as const;
+export type AskProblem = (typeof ASK_PROBLEMS)[number];
+export const DECIDE_PROBLEMS = ['expired', 'changed', 'rejected', 'default_branch', 'no_connection', 'auth', 'forbidden', 'pr_exists', 'offline', 'failed'] as const;
+export type DecideProblem = (typeof DECIDE_PROBLEMS)[number];
+export type ShareDone = 'pushed' | 'pr_opened' | 'denied';
+
+const REMOTE = /^https:\/\/github\.com\/[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9._-]{1,100}$/;
+const PULL = /^https:\/\/github\.com\/[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9._-]{1,100}\/pull\/[1-9][0-9]{0,9}$/;
+
+function readAsk(v: unknown): ShareAsk | null | undefined {
+  if (v === null) return null;
+  if (!isRecord(v) || !isText(v.askId, 100) || !isText(v.repo, 200) || !isText(v.branch, 250)) return undefined;
+  const action = oneOf<ShareAction>(['push', 'pr'], v.action);
+  const base = nameOrNull(v.base);
+  const title = v.title === null ? null : typeof v.title === 'string' && v.title.length <= 256 ? v.title : undefined;
+  if (action === null || base === undefined || title === undefined || typeof v.remote !== 'string' || !REMOTE.test(v.remote)) return undefined;
+  return { askId: v.askId, action, repo: v.repo, remote: v.remote, branch: v.branch, base, title };
+}
+
+/** Checks a push or pull request; nothing is sent until decideShare approves this ask. */
+export async function askShare(
+  bridge: MajarraBridge,
+  threadId: string,
+  request: { action: 'push' } | { action: 'pr'; title: string; body: string },
+): Promise<Answer<{ ask: ShareAsk | null; problem: AskProblem | null }>> {
+  const r = await ask(() => bridge.invoke('worktree.ask', { threadId, ...request }));
+  if (!r.ok) return r;
+  const shareAsk = readAsk(r.data.ask);
+  const problem = r.data.problem === null ? null : oneOf(ASK_PROBLEMS, r.data.problem);
+  if (shareAsk === undefined || (r.data.problem !== null && problem === null)) return { ok: false, code: 'BAD_RESPONSE' };
+  return { ok: true, data: { ask: shareAsk, problem } };
+}
+
+/** The person's answer on the card, for that one ask. */
+export async function decideShare(
+  bridge: MajarraBridge,
+  threadId: string,
+  askId: string,
+  decision: 'approve' | 'deny',
+): Promise<Answer<{ worktree: Worktree | null; done: ShareDone | null; pr: { number: number; url: string } | null; problem: DecideProblem | null }>> {
+  const r = await ask(() => bridge.invoke('worktree.decide', { threadId, askId, decision }));
+  if (!r.ok) return r;
+  const worktree = readWorktree(r.data.worktree);
+  const done = r.data.done === null ? null : oneOf<ShareDone>(['pushed', 'pr_opened', 'denied'], r.data.done);
+  const problem = r.data.problem === null ? null : oneOf(DECIDE_PROBLEMS, r.data.problem);
+  const rawPr = r.data.pr;
+  const pr =
+    rawPr === null
+      ? null
+      : isRecord(rawPr) && typeof rawPr.number === 'number' && Number.isInteger(rawPr.number) && rawPr.number > 0 && typeof rawPr.url === 'string' && PULL.test(rawPr.url)
+        ? { number: rawPr.number, url: rawPr.url }
+        : undefined;
+  if (worktree === undefined || pr === undefined || (r.data.done !== null && done === null) || (r.data.problem !== null && problem === null)) {
+    return { ok: false, code: 'BAD_RESPONSE' };
+  }
+  return { ok: true, data: { worktree, done, pr, problem } };
+}
+
+/** Main opens the pull request GitHub gave it; the window names no address. */
+export async function openPullRequest(bridge: MajarraBridge, threadId: string): Promise<boolean> {
+  const r = await ask(() => bridge.invoke('worktree.openPr', { threadId }));
+  return r.ok && r.data.opened === true;
+}
+
 /** Split view rows: each side's line, a deletion paired with the addition that replaced it. */
 export interface SplitRow {
   left: DiffLine | null;

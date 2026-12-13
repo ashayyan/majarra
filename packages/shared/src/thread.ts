@@ -70,6 +70,9 @@ import type { LearnDiscardResponse, LearnKeepResponse, LearnState } from './lear
 import type { QueueAddResponse, QueueListResponse, QueueRemoveResponse, QueueSendNextResponse } from './queue.js';
 import type {
   WorktreeApplyResponse,
+  WorktreeAskResponse,
+  WorktreeDecideResponse,
+  WorktreeOpenPrResponse,
   WorktreeCommitResponse,
   WorktreeCreateResponse,
   WorktreeDiffResponse,
@@ -266,6 +269,9 @@ export interface IpcResponses {
   'worktree.commit': WorktreeCommitResponse;
   'worktree.apply': WorktreeApplyResponse;
   'worktree.discard': WorktreeDiscardResponse;
+  'worktree.ask': WorktreeAskResponse;
+  'worktree.decide': WorktreeDecideResponse;
+  'worktree.openPr': WorktreeOpenPrResponse;
   'attach.pick': AttachPickResponse;
   'documents.list': DocumentsListResponse;
   'documents.get': DocumentsGetResponse;
