@@ -159,6 +159,26 @@ describe('createSlackClient (P6-B3)', () => {
     expect(t.slack.setClientId('')).toEqual(none);
   });
 
+  it('a client id changed while a sign-in waits on the browser ends that sign-in without keeping it', async () => {
+    let started!: () => void;
+    const waiting = new Promise<void>((resolve) => (started = resolve));
+    const t = await setup(async (input) => {
+      started();
+      await new Promise((resolve, reject) => {
+        input.signal?.addEventListener('abort', () => reject(new McpError('ABORTED', 'stopped')));
+        setTimeout(resolve, 5_000);
+      });
+      return result(input.clientId);
+    });
+    t.slack.setClientId(CLIENT_ID);
+    const connecting = t.slack.connect();
+    await waiting;
+    expect(t.slack.setClientId(OTHER_ID)).toEqual({ clientId: OTHER_ID, status: 'none' });
+    await expect(connecting).rejects.toMatchObject({ code: 'CONNECT_DENIED' });
+    expect(t.store.list()).toEqual([]);
+    expect(t.slack.get()).toEqual({ clientId: OTHER_ID, status: 'none' });
+  });
+
   it('a sign-in that ended shows as needs_sign_in, and Sign in again on the list uses the saved app', async () => {
     const t = await setup();
     t.slack.setClientId(CLIENT_ID);

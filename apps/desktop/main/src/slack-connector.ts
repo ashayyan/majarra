@@ -97,9 +97,17 @@ export function createSlackClient(options: SlackClientOptions): SlackClient {
     options.log({ event: 'slack-mcp-revoked', code: 'local-only' });
   };
 
-  const ownSignIn: OwnSignIn = ({ signal, openBrowser }) => {
-    if (saved.clientId === '') return Promise.reject(new SlackClientRuleError('SLACK_NEEDS_CLIENT'));
-    return signIn({ clientId: saved.clientId, signal, openBrowser });
+  // Sign-ins still waiting on the browser, so a changed client id can end them before they save.
+  const pending = new Set<AbortController>();
+  const ownSignIn: OwnSignIn = async ({ signal, openBrowser }) => {
+    if (saved.clientId === '') throw new SlackClientRuleError('SLACK_NEEDS_CLIENT');
+    const mine = new AbortController();
+    pending.add(mine);
+    try {
+      return await signIn({ clientId: saved.clientId, signal: AbortSignal.any([signal, mine.signal]), openBrowser });
+    } finally {
+      pending.delete(mine);
+    }
   };
 
   return {
@@ -108,6 +116,7 @@ export function createSlackClient(options: SlackClientOptions): SlackClient {
       if (clientId !== '' && !SLACK_CLIENT_ID_PATTERN.test(clientId)) throw new SlackClientRuleError('SLACK_BAD_CLIENT');
       if (clientId === saved.clientId) return view();
       // A sign-in belongs to the app that made it: a new app starts without one.
+      for (const p of pending) p.abort();
       forget();
       saved = { clientId };
       writeSettingsKey(options.dataDir, file, SETTINGS_KEY, saved);
