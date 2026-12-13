@@ -491,6 +491,7 @@ export {
 } from './routines/parse-schedule.js';
 export { RoutineRuns, type RoutineRunsOptions } from './routines/routine-runs.js';
 export { RoutineForecaster, firingWouldPassCap, type RoutineForecasterOptions } from './routines/forecast.js';
+export { FAIR_USE_TOLD_KEY, FairUseNoticeDays, type FairUseNoticeDaysOptions } from './routines/fair-use-days.js';
 export { RoutineStore, RoutineStoreError, type RoutineStoreErrorCode, type RoutineStoreOptions } from './routines/routine-store.js';
 export {
   ROUTINE_GRACE_MS,

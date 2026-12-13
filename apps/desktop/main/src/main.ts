@@ -35,6 +35,7 @@ import {
   BotBudget,
   RoomCaps,
   RoutineForecaster,
+  FairUseNoticeDays,
   RoutineRuns,
   RoutineScheduler,
   RoutineStore,
@@ -789,8 +790,6 @@ if (!app.requestSingleInstanceLock()) {
     const routineRuns = new RoutineRuns({ db: store.db });
     // P5-B2: the fair-use forecast (runs a day, cost per run, the cap that applies), read-only.
     const routineForecaster = new RoutineForecaster({ db: store.db, routines });
-    // Set once the notification path exists (below); a catch-up at start-up comes before it and is not told.
-    let fairUseNotice: ReturnType<typeof createFairUseNotice> | null = null;
     const orchestrator = new Orchestrator({
       db: store.db,
       threads: store.threads,
@@ -901,35 +900,6 @@ if (!app.requestSingleInstanceLock()) {
     });
     orchestratorRef = orchestrator;
     teamOrchestrator = orchestrator;
-    // P5-B1: routines fire through the orchestrator like a person's message. The PC must be on
-    // and awake with Majarra running (no OS task scheduler yet); while a routine's run is active
-    // the PC is kept from suspending. Missed times are caught up once or skipped per routine.
-    // The kill switch cancels an active routine run; the scheduler itself keeps going.
-    const scheduler = new RoutineScheduler({
-      db: store.db,
-      routines,
-      runs: routineRuns,
-      threads: store.threads,
-      orchestrator,
-      audit,
-      onFired: createRoutineFiredSender(windows, { onDrop: (issues) => log({ event: 'routine-fired-dropped', issues }) }),
-      wakeLock: createRoutineWakeLock(powerSaveBlocker, log),
-      // P12-S4: a routine that starts with /name runs that saved skill (its bot's, or a shared one).
-      skillsFor: (routine) => skillStore.list(routine.botId).map((skill) => skill.name),
-      // P5-B2: a scheduled firing that would pass its cap still runs (the cap stop protects the
-      // money), but the person is told once that day.
-      beforeSend: (routine, trigger) => {
-        fairUseNotice?.(routine, trigger);
-      },
-    });
-    // After sleep, look at once: what came due while asleep is caught up (or skipped) now.
-    powerMonitor.on('resume', () => scheduler.tick());
-    scheduler.start();
-    // P11-B1: goal mode. A job works its thread one turn at a time through the orchestrator (so
-    // approvals, budgets, caps and audit all apply) and checks each step's evidence itself: a file
-    // in the bots' workspace, or a page that answers. Its state is in the database, so jobs that
-    // were working when the app closed carry on now.
-    const jobUpdated = createJobUpdatedSender(windows, { onDrop: (issues) => log({ event: 'job-update-dropped', issues }) });
     // P11-B2: a job that waits on the person, finishes or fails while the window is not in front
     // is told once by a desktop notification, and a click brings the window forward.
     const focusWindow = (): void => {
@@ -965,6 +935,45 @@ if (!app.requestSingleInstanceLock()) {
       (alert: JobAlert, onClick: () => void): void => {
         if (notifications.allows(kind, new Date())) showNote(alert, onClick);
       };
+    // P5-B2: before a scheduled firing that would pass its cap, told once a day under the jobs
+    // switch (notification settings and quiet hours apply). Made before the scheduler starts, so a
+    // catch-up at start is told too; the told day is kept in the database across a restart.
+    const fairUseNotice = createFairUseNotice({
+      forecast: (routineId) => routineForecaster.forecast(routineId),
+      notify: showAlert('jobs'),
+      focus: focusWindow,
+      locale: () => uiLocale(locale),
+      days: new FairUseNoticeDays({ db: store.db }),
+    });
+    // P5-B1: routines fire through the orchestrator like a person's message. The PC must be on
+    // and awake with Majarra running (no OS task scheduler yet); while a routine's run is active
+    // the PC is kept from suspending. Missed times are caught up once or skipped per routine.
+    // The kill switch cancels an active routine run; the scheduler itself keeps going.
+    const scheduler = new RoutineScheduler({
+      db: store.db,
+      routines,
+      runs: routineRuns,
+      threads: store.threads,
+      orchestrator,
+      audit,
+      onFired: createRoutineFiredSender(windows, { onDrop: (issues) => log({ event: 'routine-fired-dropped', issues }) }),
+      wakeLock: createRoutineWakeLock(powerSaveBlocker, log),
+      // P12-S4: a routine that starts with /name runs that saved skill (its bot's, or a shared one).
+      skillsFor: (routine) => skillStore.list(routine.botId).map((skill) => skill.name),
+      // P5-B2: a scheduled firing that would pass its cap still runs (the cap stop protects the
+      // money), but the person is told once that day.
+      beforeSend: (routine, trigger) => {
+        fairUseNotice(routine, trigger);
+      },
+    });
+    // After sleep, look at once: what came due while asleep is caught up (or skipped) now.
+    powerMonitor.on('resume', () => scheduler.tick());
+    scheduler.start();
+    // P11-B1: goal mode. A job works its thread one turn at a time through the orchestrator (so
+    // approvals, budgets, caps and audit all apply) and checks each step's evidence itself: a file
+    // in the bots' workspace, or a page that answers. Its state is in the database, so jobs that
+    // were working when the app closed carry on now.
+    const jobUpdated = createJobUpdatedSender(windows, { onDrop: (issues) => log({ event: 'job-update-dropped', issues }) });
     // P11-B2: the same moments also go to the person's phone through ntfy, once they turn it on.
     const phone = createPhone({
       settings: openPhoneSettings(app.getPath('userData'), () => newPhoneTopic()),
@@ -1049,13 +1058,6 @@ if (!app.requestSingleInstanceLock()) {
     // macOS: a click on the Dock icon brings a hidden window back.
     app.on('activate', () => {
       if (getMainWindow()) focusWindow();
-    });
-    // P5-B2: under the jobs switch, so the notification settings and quiet hours apply.
-    fairUseNotice = createFairUseNotice({
-      forecast: (routineId) => routineForecaster.forecast(routineId),
-      notify: showAlert('jobs'),
-      focus: focusWindow,
-      locale: () => uiLocale(locale),
     });
     const jobAlert = createJobAlerter({
       notify: showAlert('jobs'),

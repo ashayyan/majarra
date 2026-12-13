@@ -788,7 +788,7 @@
   "routineUnderstood": "Understood:",
   "routineNextRuns": "Next runs",
   "routineNoRunAhead": "No run ahead; that time has passed.",
-  "routineHonest": "Routines run only while this PC is on and Majarra is open.",
+  "routineHonest": "Routines run only while this PC is on and Majarra is running. To keep them going with the window closed, turn on “Keep working when the window is closed” in Settings.",
   "routineHonestCatchUp": "If a time passes while it's off, it runs once when you're back.",
   "routineHonestSkip": "If a time passes while it's off, it's skipped until the next one.",
   "routineEnabledLabel": "On",
