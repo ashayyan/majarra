@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en" dir="ltr" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>Majarra design v2: shell mockup</title>
+<style>
+:root{--bg:#0D0E14;--surface:#14161F;--raised:#1D202C;--line:#2B2F3E;--control:#70758A;--text:#F3EEE2;--text-2:#C9C2B3;--muted:#9A9384;--gold:#E8B04B;--on-gold:#0D0E14;--oasis:#4FB89A;--ember:#EE7A5F;--sky:#79B2E6;
+--rs:4px;--rm:8px;--ch:32px;font-family:"IBM Plex Sans Arabic","Segoe UI",system-ui,sans-serif;font-size:14px;line-height:20px;color:var(--text);background:var(--bg)}
+[data-theme=light]{--bg:#F8F5EE;--surface:#FFFFFF;--raised:#F0ECE2;--line:#E3DDD0;--control:#7A756B;--text:#1B1A22;--text-2:#4A4752;--muted:#68645C;--gold:#8A5A00;--on-gold:#FFFFFF;--oasis:#1F6B55;--ember:#B23A22;--sky:#2A5F95}
+*{box-sizing:border-box}body{margin:0;background:var(--bg)}
+.app{display:grid;grid-template-columns:264px 1fr;height:100vh}
+.side{background:var(--surface);border-inline-end:1px solid var(--line);display:flex;flex-direction:column;padding:12px 8px;gap:4px}
+.top{display:flex;align-items:center;gap:8px;padding:0 4px 8px}
+.mark{width:20px;height:20px;image-rendering:pixelated}
+.search{flex:1;height:var(--ch);border:1px solid var(--line);border-radius:var(--rs);display:flex;align-items:center;justify-content:space-between;padding:0 8px;color:var(--muted)}
+kbd{font:12px/18px inherit;background:var(--raised);border:1px solid var(--line);border-radius:3px;padding:0 5px;color:var(--text-2)}
+.btn{height:var(--ch);border:0;border-radius:var(--rs);background:transparent;color:var(--text);font:500 14px inherit;padding:0 10px;display:inline-flex;align-items:center;gap:8px;cursor:pointer}
+.btn:hover{background:var(--raised)}.primary{background:var(--gold);color:var(--on-gold)}.primary:hover{background:var(--gold);filter:brightness(1.06)}
+.outline{border:1px solid var(--control)}.danger{color:var(--ember)}
+.sec{color:var(--muted);font-size:12px;padding:12px 8px 4px;display:flex;justify-content:space-between}
+.row{height:36px;display:flex;align-items:center;gap:10px;padding:0 8px;border-radius:var(--rs);color:var(--text)}
+.row:hover,.row.sel{background:var(--raised)}.row .meta{margin-inline-start:auto;font-size:12px}
+.planet{width:20px;height:20px;image-rendering:pixelated;flex:none}
+.bottom{margin-top:auto;border-top:1px solid var(--line);padding-top:8px;display:flex;gap:2px}
+.main{display:flex;flex-direction:column;min-width:0}
+.bar{height:52px;display:flex;align-items:center;gap:12px;padding:0 20px;border-bottom:1px solid var(--line)}
+.bar h1{font:600 16px/24px "Readex Pro",inherit;margin:0;display:flex;gap:8px;align-items:center}
+.state{font:400 12px inherit;color:var(--oasis)}.chip{height:24px;padding:0 8px;border-radius:var(--rs);background:var(--raised);font-size:12px;display:inline-flex;align-items:center;color:var(--text-2);margin-inline-start:auto}
+.thread{flex:1;overflow:auto;padding:24px 20px}
+.col{max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+.you{align-self:flex-end;background:var(--raised);border-radius:var(--rm);padding:10px 14px;max-width:70%}
+.reply{font-size:16px;line-height:26px}.reply p{margin:0 0 8px}
+.tools{border:1px solid var(--line);border-radius:var(--rm)}
+.tool{height:36px;display:flex;align-items:center;gap:10px;padding:0 12px;font-size:13px;border-top:1px solid var(--line)}.tool:first-child{border-top:0}
+.tool code{color:var(--text-2);font:12px ui-monospace,Consolas,monospace}.ok{margin-inline-start:auto;color:var(--oasis);font-size:12px}
+.meta-row{font-size:12px;color:var(--muted)}
+.run{display:flex;align-items:center;gap:8px;color:var(--text-2);font-size:13px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--gold)}
+.approve{border:1px solid var(--gold);border-radius:var(--rm);background:var(--surface);padding:16px;display:flex;flex-direction:column;gap:12px}
+.approve h2{font:600 15px/22px "Readex Pro",inherit;margin:0}.cmd{font:13px ui-monospace,Consolas,monospace;background:var(--bg);border:1px solid var(--line);border-radius:var(--rs);padding:8px 10px;direction:ltr}
+.acts{display:flex;gap:8px;justify-content:flex-end}
+.composer{max-width:760px;margin:0 auto 20px;width:calc(100% - 40px);border:1px solid var(--control);border-radius:var(--rm);background:var(--surface)}
+.composer textarea{width:100%;border:0;background:transparent;color:var(--text);font:16px/24px inherit;padding:12px 14px;resize:none;outline:none}
+.ctl{display:flex;align-items:center;gap:6px;padding:6px 8px}.ctl .pick{color:var(--text-2);font-size:13px}
+.ctl .primary{margin-inline-start:auto}
+.ico{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.5}
+.sw{position:fixed;inset-block-end:12px;inset-inline-end:12px}
+</style>
+</head>
+<body>
+<div class="app">
+ <aside class="side">
+  <div class="top">
+   <svg class="mark" viewBox="0 0 7 7" aria-label="Majarra"><path fill="#E8B04B" d="M3 0h1v2h1v1h2v1H5v1H4v2H3V5H2V4H0V3h2V2h1z"/><rect x="3" y="3" width="1" height="1" fill="#FFF4D6"/></svg>
+   <div class="search">Search or command <kbd>Ctrl K</kbd></div>
+  </div>
+  <button class="btn"><svg class="ico" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg>New chat</button>
+  <div class="sec"><span>Bots</span><span>8</span></div>
+  <div class="row"><svg class="planet" viewBox="0 0 4 4"><path fill="#79B2E6" d="M1 0h2v1h1v2H3v1H1V3H0V1h1z"/><rect x="1" y="1" width="1" height="1" fill="#BFE0FF"/></svg>General</div>
+  <div class="row sel"><svg class="planet" viewBox="0 0 4 4"><path fill="#4FB89A" d="M1 0h2v1h1v2H3v1H1V3H0V1h1z"/><rect x="1" y="1" width="1" height="1" fill="#9BE3C9"/></svg>Researcher<span class="meta" style="color:var(--oasis)">Working</span></div>
+  <div class="row"><svg class="planet" viewBox="0 0 4 4"><path fill="#D58AB0" d="M1 0h2v1h1v2H3v1H1V3H0V1h1z"/><rect x="1" y="1" width="1" height="1" fill="#F5C4DD"/></svg>Computer operator<span class="meta" style="color:var(--gold)">Waiting</span></div>
+  <div class="row"><svg class="planet" viewBox="0 0 4 4"><path fill="#EE7A5F" d="M1 0h2v1h1v2H3v1H1V3H0V1h1z"/><rect x="1" y="1" width="1" height="1" fill="#FFB8A3"/></svg>Writer</div>
+  <div class="sec"><span>Rooms</span><span>▸</span></div>
+  <div class="sec"><span>Chats</span></div>
+  <div class="row">Plan the launch</div>
+  <div class="row">Fix CI on Windows</div>
+  <div class="row">Weekly team brief</div>
+  <div class="bottom"><button class="btn">Usage</button><button class="btn">Apps</button><button class="btn">Settings</button></div>
+ </aside>
+ <section class="main">
+  <header class="bar">
+   <h1><svg class="planet" viewBox="0 0 4 4"><path fill="#4FB89A" d="M1 0h2v1h1v2H3v1H1V3H0V1h1z"/><rect x="1" y="1" width="1" height="1" fill="#9BE3C9"/></svg>Researcher <span class="state">● Working</span></h1>
+   <span class="chip">$0.09 today</span>
+   <button class="btn danger outline" style="border-color:var(--ember)">■ Stop all</button>
+  </header>
+  <div class="thread"><div class="col">
+   <div class="you">Summarise the roadmap and clean the tmp folder.</div>
+   <div class="reply"><p>The plan has three parts: speed first, then the galaxy shell, then bots, rooms and budgets.</p></div>
+   <div class="tools">
+    <div class="tool">Read <code>docs/ROADMAP.md</code><span class="ok">Done</span></div>
+    <div class="tool">Search <code>Phase 1.5</code><span class="ok">Done</span></div>
+   </div>
+   <div class="meta-row">2.3K tokens · $0.019 · 0.6 s</div>
+   <div class="approve">
+    <h2>Allow this command?</h2>
+    <div class="cmd">rmdir /s /q tmp</div>
+    <div class="meta-row" style="color:var(--text-2)">Deletes a folder and everything in it. It can't be undone.</div>
+    <div class="acts"><button class="btn outline">Deny</button><button class="btn primary">Allow</button></div>
+   </div>
+   <div class="run"><span class="dot"></span>Waiting for you · 3 steps <button class="btn" style="height:24px;font-size:12px">Activity ▸</button></div>
+  </div></div>
+  <div class="composer">
+   <textarea rows="2" placeholder="Message Researcher"></textarea>
+   <div class="ctl">
+    <button class="btn" aria-label="Attach"><svg class="ico" viewBox="0 0 16 16"><path d="M10.5 4.5 5.8 9.2a1.5 1.5 0 0 0 2.1 2.1l5-5a3 3 0 0 0-4.2-4.2l-5 5a4.5 4.5 0 0 0 6.4 6.4l4.4-4.4"/></svg></button>
+    <button class="btn pick">Ask for risky steps · Default ▾</button>
+    <button class="btn primary">Send</button>
+   </div>
+  </div>
+ </section>
+</div>
+<script>
+const q=new URLSearchParams(location.search);
+if(q.get('theme')==='light')document.documentElement.dataset.theme='light';
+</script>
+</body>
+</html>
