@@ -143,6 +143,15 @@ export interface LoadedThread {
   hasMore: boolean;
   /** The chat's own model (owner, 2026-12-11; P8-F2 /model); absent: the bot's or the default. */
   model?: string;
+  /** The chat's newest run failed: its code and whether it left text. Absent otherwise. */
+  runError?: { code: EngineErrorCode; kept: boolean };
+}
+
+/** thread.get's lastRunError, or null when absent or off-shape (no note beats a wrong one). */
+function readRunError(v: unknown): { code: EngineErrorCode; kept: boolean } | null {
+  if (!isRecord(v) || typeof v.kept !== 'boolean' || !isText(v.code)) return null;
+  const code = ENGINE_ERROR_CODES.find((c) => c === v.code);
+  return code === undefined ? null : { code, kept: v.kept };
 }
 
 /** One history page (P1.5-F2): the newest `limit` messages, or those just before `before`. */
@@ -198,9 +207,17 @@ export async function getThread(
     }
     messages.push(message);
   }
+  const runError = readRunError(d.lastRunError);
   return {
     ok: true,
-    thread: { id: d.id, title: d.title, messages, hasMore: d.hasMore === true, ...(isText(d.model) && d.model !== '' && { model: d.model }) },
+    thread: {
+      id: d.id,
+      title: d.title,
+      messages,
+      hasMore: d.hasMore === true,
+      ...(isText(d.model) && d.model !== '' && { model: d.model }),
+      ...(runError && { runError }),
+    },
   };
 }
 

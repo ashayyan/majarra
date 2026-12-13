@@ -15,7 +15,7 @@ import type {
   RoutineListResponse,
   RoutineRunNowResponse,
 } from './routine.js';
-import type { EngineDetectResult, EngineInstalledResponse } from './engine.js';
+import type { EngineDetectResult, EngineErrorCode, EngineInstalledResponse } from './engine.js';
 import type { JobAnswerResponse, JobCancelResponse, JobView } from './job.js';
 import type { ConnectionListResponse, ConnectionRevokeAllResponse, ConnectionRevokeResponse, ConnectionView } from './connection.js';
 import type { CatalogueRefreshResponse, CatalogueSearchResponse } from './catalogue.js';
@@ -128,6 +128,11 @@ export interface ThreadDetail extends ThreadSummary {
   messages: ThreadMessage[];
   /** Older messages exist before this page (P1.5-F2). Always false for a whole thread. */
   hasMore: boolean;
+  /**
+   * The thread's newest run ended in an error: its code from the run row (never the engine's
+   * words) and whether it left text behind. Absent otherwise, and on an older page.
+   */
+  lastRunError?: { code: EngineErrorCode; kept: boolean };
 }
 
 

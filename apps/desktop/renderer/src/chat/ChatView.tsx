@@ -14,6 +14,7 @@ import {
 } from 'react';
 import { onThreadUpdated, QUEUE_MAX_PER_THREAD, readRoom, type MajarraBridge } from '../bridge';
 import { useT, type MessageKey } from '../i18n';
+import { RUN_ERROR_COPY } from './runErrorCopy';
 import { Message } from '../messages/Message';
 import { OfferedApprovalCard } from '../approval/OfferedApprovalCard';
 import { riskClassFor } from '../approval/riskClass';
@@ -40,7 +41,6 @@ import {
   type ApprovalEntry,
   type CapFigures,
   type ChatMessage,
-  type EngineErrorCode,
   type ReplyMeta,
   type RunEvent,
   type RunPhase,
@@ -120,15 +120,6 @@ type LogRow =
   | { key: string; kind: 'note'; text: string }
   | { key: string; kind: 'approval'; approval: ApprovalEntry }
   | { key: 'streaming'; kind: 'streaming' };
-
-const RUN_ERROR_COPY: Record<EngineErrorCode, MessageKey> = {
-  AUTH_REQUIRED: 'runErrAuth',
-  RATE_LIMITED: 'runErrRateLimited',
-  NETWORK: 'runErrNetwork',
-  ENGINE_CRASHED: 'runErrCrashed',
-  INVALID_OUTPUT: 'runErrInvalidOutput',
-  UNKNOWN: 'runErrUnknown',
-};
 
 const NOTICE_COPY = {
   writing: 'chatWriting',
@@ -410,7 +401,13 @@ export function ChatView({
       if (r.ok) {
         setLoadedTitle(r.thread.title);
         setThreadModelNow({ threadId, model: r.thread.model ?? '' });
-        dispatch({ type: 'loaded', messages: r.thread.messages, pending, hasMore: r.thread.hasMore });
+        dispatch({
+          type: 'loaded',
+          messages: r.thread.messages,
+          pending,
+          hasMore: r.thread.hasMore,
+          ...(r.thread.runError && { runError: r.thread.runError }),
+        });
       } else {
         dispatch({ type: 'loadFailed' });
       }

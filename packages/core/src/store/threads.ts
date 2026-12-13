@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import {
+  ENGINE_ERROR_CODES,
   toolInputText,
   toolTarget,
   type ChatMode,
+  type EngineErrorCode,
   type MessageRole,
   type ThreadDetail,
   type ThreadMessage,
@@ -270,7 +272,27 @@ export class ThreadStore {
       hasMore = newest.length > page.limit;
       rows = newest.slice(0, page.limit).reverse();
     }
-    return { ...toSummary(row), messages: this.withTools(rows), hasMore };
+    // The newest page says whether the chat's last run failed; an older page has nothing to add.
+    const failed = page?.before === undefined ? this.lastRunError(id) : null;
+    return { ...toSummary(row), messages: this.withTools(rows), hasMore, ...(failed && { lastRunError: failed }) };
+  }
+
+  /**
+   * The thread's newest run, when it ended in an error: the stored code (one the app does not know
+   * reads as UNKNOWN) and whether it wrote any reply before it stopped. Null otherwise.
+   */
+  private lastRunError(threadId: string): { code: EngineErrorCode; kept: boolean } | null {
+    const last = this.db
+      .prepare('SELECT id, status, error_code FROM run WHERE thread_id = ? ORDER BY started_at DESC, rowid DESC LIMIT 1')
+      .get(threadId) as { id: string; status: string; error_code: string | null } | undefined;
+    if (last?.status !== 'error') return null;
+    const known = (ENGINE_ERROR_CODES as readonly string[]).includes(last.error_code ?? '');
+    // By thread first, so the lookup stays on the message_thread index (run_id has none).
+    const kept =
+      this.db
+        .prepare("SELECT 1 AS k FROM message WHERE thread_id = ? AND run_id = ? AND role = 'assistant' AND text != '' LIMIT 1")
+        .get(threadId, last.id) !== undefined;
+    return { code: known ? (last.error_code as EngineErrorCode) : 'UNKNOWN', kept };
   }
 
   /** P12-I1: a run's last reply, as written, or null when it wrote none (or the run is unknown). */

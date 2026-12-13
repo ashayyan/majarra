@@ -118,6 +118,7 @@ import {
 import { pcAppName } from './pc/api';
 import type { DiffFile, Worktree } from './code/api';
 import type { EngineDetectResult } from './engines/detect';
+import type { EngineErrorCode } from './chat/chatState';
 import { toolTarget } from './chat/tools';
 import type { Locale } from './i18n/locales';
 import type { BotView, GalaxyView, RoomView } from './galaxy/model';
@@ -572,6 +573,11 @@ export interface MockBridgeOptions {
    */
   reply?: 'manual' | 'approval' | 'demo' | 'demoFail' | 'todo' | 'clarify' | readonly string[];
   stepMs?: number;
+  /**
+   * Chats whose newest run failed before the page opened, by thread id: thread.get's
+   * lastRunError, as main reads it from the run row. A run played here then replaces it.
+   */
+  runErrors?: Readonly<Record<string, { code: EngineErrorCode; kept: boolean }>>;
   /** What engine.detect answers. Default: ready, version 2.1.0. */
   detect?: EngineDetectResult;
   /** P3-B6: what engine.installed answers. Default: none (OpenCode not installed). */
@@ -1175,6 +1181,8 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     string,
     { threadId: string; timers: ReturnType<typeof setTimeout>[]; nextSeq: number; started: boolean }
   >();
+  /** thread.get's lastRunError: the chat's newest run failed (options.runErrors, or a run here). */
+  const runErrors = new Map<string, { code: EngineErrorCode; kept: boolean }>(Object.entries(options.runErrors ?? {}));
   /** Runs stopped at an approval gate, by runId. `shown` once its approval_request went out. */
   const waiting = new Map<
     string,
@@ -1248,6 +1256,8 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     const run = live.get(runId) ?? { threadId, timers: [], nextSeq: from, started: offsetMs === 0 };
     live.set(runId, run);
     run.timers = [];
+    // A new run is the chat's newest: an earlier failure is no longer its last word.
+    if (from === 0) runErrors.delete(threadId);
     events.forEach((event, i) => {
       if (event.type === 'text_delta') text += event.text as string;
       if (keepTools && event.type === 'tool_call') tools.push({ id: crypto.randomUUID(), name: String(event.name), input: event.input, status: 'done' });
@@ -1259,6 +1269,12 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
           if (event.type === 'result') {
             const message = store(threadId, 'assistant', reply, botId);
             if (kept.length > 0) message.tools = kept;
+            live.delete(runId);
+          }
+          // Like main: what streamed before an error stays stored, and the run row keeps the code.
+          if (event.type === 'error') {
+            if (reply !== '') store(threadId, 'assistant', reply, botId);
+            runErrors.set(threadId, { code: event.code as EngineErrorCode, kept: reply !== '' });
             live.delete(runId);
           }
           run.nextSeq = from + i + 1;
@@ -1805,7 +1821,11 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
           if (end < 0) return { ok: true, data: { ...thread, messages: [], hasMore: false } };
         }
         const start = typeof limit === 'number' ? Math.max(0, end - limit) : 0;
-        return { ok: true, data: { ...thread, messages: all.slice(start, end).map(messageView), hasMore: start > 0 } };
+        const failed = before === undefined ? runErrors.get(threadId) : undefined;
+        return {
+          ok: true,
+          data: { ...thread, messages: all.slice(start, end).map(messageView), hasMore: start > 0, ...(failed && { lastRunError: failed }) },
+        };
       }
       case 'thread.setModel': {
         // P8-F2 /model: like main, only a plain chat; a model id or null for the default.

@@ -21,6 +21,7 @@ import {
 } from './answer';
 import { onJobUpdated } from '../jobs/api';
 import type { RunEvent } from '../chat/chatState';
+import { RUN_ERROR_COPY } from '../chat/runErrorCopy';
 import { hasFigures } from './figures';
 import { askAskBar, closeAskBar, getAskBarItem, openAskBarThread, submitAskBar } from './api';
 import { ATTACH_FILES_MAX, addAttached, pickAttachments, type AttachedFileView } from '../chat/attachments';
@@ -327,7 +328,8 @@ export function AskBar({ bridge }: { bridge: MajarraBridge | null }) {
         <section className="ask-bar-answer" aria-label={t('askBarAnswerLabel')}>
           <div className="ask-bar-answer-head">
             <p className={`ask-bar-state ask-bar-state-${answer.phase}`} role="status" aria-live="polite">
-              {t(PHASE_KEY[answer.phase])}
+              {/* A failed run says why, as the chat does (an expired sign-in asks to sign in again). */}
+              {t(answer.phase === 'failed' && answer.error !== null ? RUN_ERROR_COPY[answer.error] : PHASE_KEY[answer.phase])}
             </p>
             <button type="button" className="ask-bar-open" onClick={() => void openInMajarra()}>
               {t('askBarOpenInMajarra')}

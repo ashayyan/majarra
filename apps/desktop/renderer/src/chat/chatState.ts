@@ -280,7 +280,14 @@ const NO_HISTORY: HistoryState = { hasMore: false, loading: false, failed: false
 
 export type ChatAction =
   /** `pending`: the thread's approvals still waiting (approval.listPending), shown again. */
-  | { type: 'loaded'; messages: readonly ChatMessage[]; pending?: readonly PendingApproval[]; hasMore?: boolean }
+  | {
+      type: 'loaded';
+      messages: readonly ChatMessage[];
+      pending?: readonly PendingApproval[];
+      hasMore?: boolean;
+      /** The chat's newest run failed (thread.get's lastRunError): say why again on opening. */
+      runError?: { code: EngineErrorCode; kept: boolean };
+    }
   /** P1.5-F2: an older history page was asked for, arrived (put in front), or failed. */
   | { type: 'olderLoading' }
   | { type: 'olderLoaded'; messages: readonly ChatMessage[]; hasMore: boolean }
@@ -655,6 +662,8 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
           load: 'ready',
           messages: action.messages,
           history: { hasMore: action.hasMore ?? false, loading: false, failed: false },
+          runError: action.runError?.code ?? null,
+          runErrorKept: action.runError?.kept ?? false,
         },
         action.pending ?? [],
       );

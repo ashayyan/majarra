@@ -115,13 +115,17 @@
 
 .ask-bar-answer-head {
   display: flex;
-  align-items: center;
+  /* A long reason wraps beside Open in Majarra; both keep to the top line. */
+  align-items: start;
   justify-content: space-between;
   gap: var(--s-2);
 }
 
 .ask-bar-state {
+  flex: 1 1 auto;
+  min-inline-size: 0;
   margin: 0;
+  overflow-wrap: anywhere;
   font: 600 13px/1.4 var(--f-body);
   color: var(--muted);
 }
