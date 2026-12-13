@@ -462,16 +462,6 @@ function JobStartForm({ state, draft, onClose }: { state: JobState; draft: strin
 }
 
 /** The header button that opens the start form: only on a saved thread with no unfinished job. */
-export function JobStartButton({ state, open, onOpen }: { state: JobState; open: boolean; onOpen: () => void }) {
-  const t = useT();
-  if (state.job && isJobActive(state.job)) return null;
-  return (
-    <button type="button" className="btn btn-ghost" aria-expanded={open} onClick={onOpen}>
-      {t('jobStartOpen')}
-    </button>
-  );
-}
-
 const HELPER_WORDS: Record<JobHelperStatus, MessageKey> = {
   running: 'jobHelperRunning',
   done: 'jobHelperDone',

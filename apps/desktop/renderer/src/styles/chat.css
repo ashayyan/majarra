@@ -15,6 +15,55 @@
   gap: var(--s-3);
 }
 
+.chat-menu {
+  position: relative;
+}
+
+.chat-menu-items {
+  position: absolute;
+  inset-block-start: calc(100% + var(--s-1));
+  inset-inline-end: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  min-inline-size: 14rem;
+  padding: var(--s-2);
+  background: var(--surface);
+  border: var(--border-card) solid var(--raised);
+  box-shadow: var(--shadow-card) var(--shadow-card) 0 0 rgb(0 0 0 / 0.35);
+}
+
+.chat-menu-item {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-block-size: 40px;
+  padding-inline: var(--s-2);
+  border: 2px solid transparent;
+  background: none;
+  color: var(--canopus);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.chat-menu-item:hover,
+.chat-menu-item:focus-visible {
+  background: var(--raised);
+}
+
+.chat-menu-item:focus-visible {
+  outline: var(--focus-width) solid var(--gold);
+  outline-offset: 2px;
+}
+
+.chat-menu-item[aria-checked='true']::before {
+  content: '✓';
+  color: var(--oasis);
+  font-weight: 700;
+}
+
 .chat-title {
   min-inline-size: 0;
   overflow-wrap: anywhere;

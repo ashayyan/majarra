@@ -125,15 +125,6 @@ export function useWorktree(bridge: MajarraBridge | null, threadId: string | nul
 }
 
 /** The header button: only for a chat that has its copy. */
-export function CodeButton({ open, onToggle }: { open: boolean; onToggle: () => void }) {
-  const t = useT();
-  return (
-    <button type="button" className="btn btn-ghost" aria-expanded={open} onClick={onToggle}>
-      {t('codeOpen')}
-    </button>
-  );
-}
-
 interface CodePanelProps {
   bridge: MajarraBridge;
   threadId: string;
