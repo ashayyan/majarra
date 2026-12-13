@@ -356,6 +356,17 @@ describe('before a firing is sent (P5-B2)', () => {
   });
 });
 
+describe('a catch-up at start (P5-B2)', () => {
+  it('beforeSend hears the catch-up that start() fires, before it is sent', () => {
+    const r = routines.create({ name: 'Morning', botId, prompt: 'x', schedule: daily9, catchUp: 'run_once' });
+    clock.jumpTo('2026-12-14T10:00:00Z');
+    const heard: string[] = [];
+    start(undefined, (routine, trigger) => heard.push(`${routine.id}:${trigger}:${orch.sent.length}`));
+    expect(heard).toEqual([`${r.id}:catch_up:0`]);
+    expect(orch.sent).toHaveLength(1);
+  });
+});
+
 describe('wake lock and audit (P5-B1)', () => {
   it('holds the wake lock only while a routine run is active', async () => {
     routines.create({ name: 'A', botId, prompt: 'a', schedule: daily9 });

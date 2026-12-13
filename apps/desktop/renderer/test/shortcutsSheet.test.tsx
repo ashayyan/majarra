@@ -1,0 +1,168 @@
+import { describe, expect, it } from 'vitest';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
+import { App } from '../src/App';
+import { ChatView } from '../src/chat/ChatView';
+import { I18nProvider, type Locale } from '../src/i18n';
+import { createMockBridge, SAMPLE_THREADS } from '../src/mockBridge';
+import { ShortcutsSheet } from '../src/keymap/ShortcutsSheet';
+import { SHEET } from '../src/keymap/keymap';
+import ar from '../src/i18n/ar.json';
+import en from '../src/i18n/en.json';
+
+/** P7-F3: the shortcuts sheet and the new shortcuts, wired into the shell. */
+
+// Rail order: newest first (thread.list sorts by updatedAt).
+const RAIL = ['مراجعة تصميم Suhail', 'خطة إطلاق النسخة الأولى', 'Fix CI on Windows runner'] as const;
+
+function Shell({ start = 'ar' }: { start?: Locale }) {
+  const [locale, setLocale] = useState<Locale>(start);
+  const [bridge] = useState(() => createMockBridge({ threads: SAMPLE_THREADS }));
+  return (
+    <I18nProvider locale={locale} onLocaleChange={setLocale}>
+      <App bridge={bridge} />
+    </I18nProvider>
+  );
+}
+
+async function renderShell(start: Locale = 'ar') {
+  const user = userEvent.setup();
+  render(<Shell start={start} />);
+  await screen.findByRole('button', { name: new RegExp(RAIL[0]) });
+  await within(screen.getByRole('navigation')).findByRole('button', { name: /^General/ });
+  return user;
+}
+
+const chatTitle = () => screen.getByRole('main').querySelector('.chat-title');
+const press = (code: string, init: { key?: string; shiftKey?: boolean } = {}, target?: Element) =>
+  fireEvent.keyDown(target ?? document.activeElement ?? document.body, { key: init.key ?? '', code, ctrlKey: true, shiftKey: init.shiftKey ?? false });
+
+describe('P7-F3 shortcuts sheet', () => {
+  it('Ctrl+/ opens it, lists every shortcut with its keys, and Esc gives focus back', async () => {
+    await renderShell();
+    const rail = screen.getByRole('button', { name: new RegExp(RAIL[1]) });
+    rail.focus();
+    press('Slash', { key: '/' });
+    const sheet = screen.getByRole('dialog', { name: ar.shortcutsTitle });
+    expect(within(sheet).getByRole('button', { name: ar.shortcutsClose })).toHaveFocus();
+    for (const group of SHEET) {
+      const list = within(sheet).getByRole('list', { name: ar[group.title] });
+      expect(within(list).getAllByRole('listitem')).toHaveLength(group.rows.length);
+    }
+    const row = within(sheet).getByText(ar.cmdFocusComposer).closest('li') as HTMLElement;
+    expect(row.querySelector('.keys')).toHaveTextContent('CtrlL');
+    expect(row.querySelector('.keys')).toHaveAttribute('dir', 'ltr');
+    expect(within(sheet).getByText(ar.shortcutsSafe)).toBeInTheDocument();
+    fireEvent.keyDown(within(sheet).getByRole('button', { name: ar.shortcutsClose }), { key: 'Escape', code: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(rail).toHaveFocus();
+  });
+
+  it('opens on the Arabic layout (Ctrl and the key that types ظ), and Ctrl+/ again closes it', async () => {
+    await renderShell();
+    press('Slash', { key: 'ظ' }, document.body);
+    const sheet = screen.getByRole('dialog', { name: ar.shortcutsTitle });
+    press('Slash', { key: 'ظ' }, within(sheet).getByRole('button', { name: ar.shortcutsClose }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('is in English too, and the palette offers it', async () => {
+    const user = await renderShell('en');
+    fireEvent.keyDown(document.body, { key: 'k', code: 'KeyK', ctrlKey: true });
+    await user.type(within(screen.getByRole('dialog')).getByRole('combobox'), 'shortcuts');
+    const option = within(screen.getByRole('listbox')).getByRole('option', { name: new RegExp(en.cmdShortcuts) });
+    expect(option).toHaveAttribute('aria-keyshortcuts', 'Control+/');
+    await user.keyboard('{Enter}');
+    const sheet = screen.getByRole('dialog', { name: en.shortcutsTitle });
+    expect(within(sheet).getByText(en.keyOpenChanges)).toBeInTheDocument();
+    await user.click(within(sheet).getByRole('button', { name: en.shortcutsClose }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('only the kill switch gets past it; other shortcuts wait until it closes', async () => {
+    await renderShell();
+    press('Slash', { key: '/' });
+    press('KeyK', { key: 'k' });
+    press('KeyN', { key: 'n' });
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(screen.getByRole('dialog', { name: ar.shortcutsTitle })).toBeInTheDocument();
+  });
+
+  it('renders standalone with every group (no app needed)', () => {
+    render(
+      <I18nProvider locale="en">
+        <ShortcutsSheet onClose={() => undefined} />
+      </I18nProvider>,
+    );
+    expect(screen.getAllByRole('list')).toHaveLength(SHEET.length);
+  });
+});
+
+describe('P7-F3 new shortcuts in the shell', () => {
+  it('Ctrl+L puts the cursor in the message box from the rail', async () => {
+    await renderShell();
+    screen.getByRole('button', { name: new RegExp(RAIL[0]) }).focus();
+    press('KeyL', { key: 'م' });
+    expect(screen.getByRole('textbox', { name: ar.chatPromptLabel })).toHaveFocus();
+  });
+
+  it('Ctrl+Tab and Ctrl+Shift+Tab walk the rail, wrapping at the ends', async () => {
+    await renderShell();
+    press('Tab', { key: 'Tab' }, document.body);
+    await waitFor(() => expect(chatTitle()).toHaveTextContent(RAIL[0]));
+    press('Tab', { key: 'Tab' }, document.body);
+    await waitFor(() => expect(chatTitle()).toHaveTextContent(RAIL[1]));
+    press('Tab', { key: 'Tab', shiftKey: true }, document.body);
+    await waitFor(() => expect(chatTitle()).toHaveTextContent(RAIL[0]));
+    press('Tab', { key: 'Tab', shiftKey: true }, document.body);
+    await waitFor(() => expect(chatTitle()).toHaveTextContent(RAIL[2]));
+    press('Tab', { key: 'Tab' }, document.body);
+    await waitFor(() => expect(chatTitle()).toHaveTextContent(RAIL[0]));
+  });
+
+  it('Ctrl+Shift+G on a chat with no git copy opens nothing', async () => {
+    const user = await renderShell();
+    await user.click(screen.getByRole('button', { name: new RegExp(RAIL[0]) }));
+    await waitFor(() => expect(chatTitle()).toHaveTextContent(RAIL[0]));
+    press('KeyG', { key: 'G', shiftKey: true }, document.body);
+    expect(screen.queryByRole('heading', { name: ar.codeHeading })).toBeNull();
+  });
+
+  // Enter in the box is the person's own send (the composer's key, not an app shortcut).
+  it('none of the shortcuts sends what is in the box', async () => {
+    const user = await renderShell();
+    await user.click(screen.getByRole('button', { name: new RegExp(RAIL[0]) }));
+    await waitFor(() => expect(chatTitle()).toHaveTextContent(RAIL[0]));
+    const box = screen.getByRole('textbox', { name: ar.chatPromptLabel });
+    await user.type(box, 'مسودة');
+    for (const [code, shiftKey] of [['KeyL', false], ['Slash', false], ['KeyG', true], ['KeyK', false]] as const) {
+      fireEvent.keyDown(box, { key: '', code, ctrlKey: true, shiftKey });
+      if (screen.queryByRole('dialog')) fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape', code: 'Escape' });
+    }
+    expect(box).toHaveValue('مسودة');
+  });
+});
+
+describe('P7-F3 changesRequest on the chat view', () => {
+  const THREAD = SAMPLE_THREADS[0]?.id as string;
+
+  it('opens the changes only once the chat has a git copy', async () => {
+    const bridge = createMockBridge({ threads: SAMPLE_THREADS });
+    const { rerender } = render(<ChatView bridge={bridge} threadId={THREAD} />);
+    await screen.findByText(ar.chatEmptyTitle);
+    rerender(<ChatView bridge={bridge} threadId={THREAD} changesRequest={1} />);
+    expect(screen.queryByRole('heading', { name: ar.codeHeading })).toBeNull();
+    expect(screen.queryByRole('button', { name: ar.codeStartPick })).toBeNull();
+  });
+
+  it('with a copy, the request opens the panel', async () => {
+    const bridge = createMockBridge({ threads: SAMPLE_THREADS });
+    await bridge.invoke('worktree.create', { threadId: THREAD });
+    const { rerender } = render(<ChatView bridge={bridge} threadId={THREAD} />);
+    const toggle = await screen.findByRole('button', { name: ar.codeOpen });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    rerender(<ChatView bridge={bridge} threadId={THREAD} changesRequest={1} />);
+    await waitFor(() => expect(toggle).toHaveAttribute('aria-expanded', 'true'));
+  });
+});

@@ -1,4 +1,5 @@
 /** P5-B2: the once-a-day fair-use notice before a scheduled firing that would pass its cap. */
+import { readFileSync } from 'node:fs';
 import type { RoutineForecast } from '@majarra/shared';
 import { describe, expect, it, vi } from 'vitest';
 import { createFairUseNotice, fairUseAlert } from '../src/routine-fair-use.js';
@@ -69,6 +70,43 @@ describe('fair-use notice (P5-B2)', () => {
     expect(s.shown).toEqual([]);
   });
 
+  it('a restart the same day does not tell again: the told day is kept in the store it is given', () => {
+    const kept = new Map<string, string>();
+    const days = { toldOn: (id: string) => kept.get(id) ?? null, markTold: (id: string, day: string) => void kept.set(id, day) };
+    let now = new Date(2026, 11, 12, 9, 0);
+    const shown: JobAlert[] = [];
+    const open = () =>
+      createFairUseNotice({ forecast: () => passing, notify: (alert) => shown.push(alert), focus: () => undefined, locale: () => 'en', now: () => now, days });
+    expect(open()(ROUTINE, 'schedule')).toBe(true);
+    expect(kept.get('r1')).toBe('2026-12-12');
+    // Majarra restarts; the catch-up at start is the same day.
+    expect(open()(ROUTINE, 'catch_up')).toBe(false);
+    now = new Date(2026, 11, 13, 0, 5);
+    expect(open()(ROUTINE, 'catch_up')).toBe(true);
+    expect(shown).toHaveLength(2);
+  });
+
+  it('a failing told-day store still tells (once, from memory) and never throws', () => {
+    const shown: JobAlert[] = [];
+    const notice = createFairUseNotice({
+      forecast: () => passing,
+      notify: (alert) => shown.push(alert),
+      focus: () => undefined,
+      locale: () => 'en',
+      days: {
+        toldOn: () => {
+          throw new Error('store closed');
+        },
+        markTold: () => {
+          throw new Error('store closed');
+        },
+      },
+    });
+    expect(notice(ROUTINE, 'schedule')).toBe(true);
+    expect(notice(ROUTINE, 'schedule')).toBe(false);
+    expect(shown).toHaveLength(1);
+  });
+
   it('a failing forecast never throws', () => {
     const notice = createFairUseNotice({
       forecast: () => {
@@ -90,5 +128,13 @@ describe('fair-use notice (P5-B2)', () => {
     const bot = fairUseAlert(ROUTINE.name, { ...passing, cap: { source: 'bot', capUsd: 1, spentUsd: 0.9 }, onPlan: false }, 'ar');
     expect(bot.title).toBe('قد تتوقف «Morning brief» عند حدّها اليوم');
     expect(bot.body).toBe('بحسب تكلفة تشغيلها مؤخرًا، يُرجَّح أن يبلغ البوت حدّه اليومي $1.00 اليوم فتتوقف. تعمل الآن كالمعتاد، والحد يحمي إنفاقك.');
+  });
+
+  it('main wires the notice before the scheduler starts, so a catch-up at start is told too', () => {
+    const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
+    const made = main.indexOf('createFairUseNotice({');
+    expect(made).toBeGreaterThan(0);
+    expect(made).toBeLessThan(main.indexOf('scheduler.start();'));
+    expect(main).toContain('new FairUseNoticeDays(');
   });
 });
