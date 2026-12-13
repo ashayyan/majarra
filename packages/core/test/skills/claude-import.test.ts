@@ -21,12 +21,12 @@ function put(root: string, rel: string, text: string): void {
 const skillFile = (head: string, body: string) => `---\n${head}\n---\n\n${body}\n`;
 
 describe('readClaudeCodeFolder (P8-B7)', () => {
-  it('reads skills from skills/ and .claude/skills/, dropping allowed-tools (S1) and counting other files', () => {
+  it('reads skills from skills/ and the picked skills folder, dropping allowed-tools (S1) and counting other files', () => {
     const root = newRoot();
     put(root, 'skills/weekly-report/SKILL.md', skillFile('name: weekly-report\ndescription: Write the weekly report\nallowed-tools: Bash, Write', '1. Collect the numbers.'));
     put(root, 'skills/weekly-report/scripts/run.sh', 'echo hi');
     put(root, 'skills/weekly-report/reference.md', 'notes');
-    put(root, '.claude/skills/Deploy_Site/SKILL.md', skillFile('description: Deploy the site', 'Run the deploy.'));
+    put(root, 'Deploy_Site/SKILL.md', skillFile('description: Deploy the site', 'Run the deploy.'));
     const reading = readClaudeCodeFolder(root);
     expect(reading.skills).toEqual([
       { name: 'weekly-report', description: 'Write the weekly report', body: '1. Collect the numbers.', stripped: ['allowed-tools'], problem: null, files: 2 },
@@ -46,13 +46,13 @@ describe('readClaudeCodeFolder (P8-B7)', () => {
     ]);
   });
 
-  it('reads CLAUDE.md as facts; instructions, headings and code are left out', () => {
+  it('reads CLAUDE.md as facts; instructions, headings and code are left out; a CLAUDE.md below the picked folder is not read', () => {
     const root = newRoot();
     put(root, 'CLAUDE.md', '# About me\n\n- I live in Riyadh.\n- Always answer in Arabic.\n```\npnpm test\n```\n- My company is Acme.\n');
-    put(root, '.claude/CLAUDE.md', 'You must never push to main.\nMy timezone is Asia/Riyadh.\n');
+    put(root, 'sub/CLAUDE.md', 'You must never push to main.\nMy timezone is Asia/Riyadh.\n');
     const reading = readClaudeCodeFolder(root);
-    expect(reading.facts).toEqual(['I live in Riyadh.', 'My company is Acme.', 'My timezone is Asia/Riyadh.']);
-    expect(reading.instructions).toBe(2);
+    expect(reading.facts).toEqual(['I live in Riyadh.', 'My company is Acme.']);
+    expect(reading.instructions).toBe(1);
   });
 
   it('caps the skills offered and never follows a linked SKILL.md', () => {
@@ -62,9 +62,9 @@ describe('readClaudeCodeFolder (P8-B7)', () => {
     }
     const outside = newRoot();
     put(outside, 'SKILL.md', skillFile('description: Outside', 'Steps.'));
-    mkdirSync(path.join(root, '.claude', 'skills', 'linked'), { recursive: true });
+    mkdirSync(path.join(root, 'skills', 'linked'), { recursive: true });
     try {
-      symlinkSync(path.join(outside, 'SKILL.md'), path.join(root, '.claude', 'skills', 'linked', 'SKILL.md'));
+      symlinkSync(path.join(outside, 'SKILL.md'), path.join(root, 'skills', 'linked', 'SKILL.md'));
     } catch {
       // No right to make links here (Windows without developer mode): the cap is still checked.
     }

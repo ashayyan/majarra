@@ -401,7 +401,7 @@
   "skillImportFiles": "Only its SKILL.md comes in. Its other files ({count}) stay where they are.",
   "skillImportDropped": "We left out the tool permissions written in these skills (allowed-tools). Each bot keeps its own permissions.",
   "skillImportMoreSkills": "We left out {count} more skills. We bring in up to 100 at a time.",
-  "skillImportNothing": "We found no skills and no CLAUDE.md facts in that folder. Choose your .claude folder, or a project with CLAUDE.md.",
+  "skillImportNothing": "We found no skills and no CLAUDE.md facts in that folder. Choose the folder with CLAUDE.md, or a skills folder.",
   "skillImportError": "We couldn't read that folder. Try again.",
   "skillImportExpired": "That import is no longer open. Choose the folder again.",
   "skillImportDone": "Imported from Claude Code: {skills} skills, {facts} facts.",

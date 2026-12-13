@@ -401,7 +401,7 @@
   "skillImportFiles": "نستورد ملف SKILL.md وحده، وتبقى ملفاتها الأخرى ({count}) في مكانها.",
   "skillImportDropped": "تركنا صلاحيات الأدوات المكتوبة في هذه المهارات (allowed-tools)، ويبقى لكل بوت صلاحياته.",
   "skillImportMoreSkills": "تركنا مهارات أخرى ({count})، فنحن نستورد 100 مهارة في كل مرة على الأكثر.",
-  "skillImportNothing": "لم نجد في هذا المجلد مهارات ولا معلومات من CLAUDE.md. اختر مجلد ‎.claude، أو مشروعًا فيه CLAUDE.md.",
+  "skillImportNothing": "لم نجد في هذا المجلد مهارات ولا معلومات من CLAUDE.md. اختر المجلد الذي فيه CLAUDE.md، أو مجلد skills.",
   "skillImportError": "تعذّرت قراءة هذا المجلد. حاول مرة أخرى.",
   "skillImportExpired": "لم يعد هذا الاستيراد مفتوحًا. اختر المجلد مرة أخرى.",
   "skillImportDone": "استوردنا من Claude Code: المهارات {skills}، والمعلومات {facts}.",

@@ -1,12 +1,14 @@
 /**
- * P8-B7: bring in what Claude Code already knows. The person picks a folder (their `~/.claude`, or
- * a project with `CLAUDE.md` and `.claude/skills`); this module only reads it into candidates.
+ * P8-B7: bring in what Claude Code already knows. The person picks a folder in main's dialog; this
+ * module reads only that folder, never a place it names itself, so it never goes near the CLIs'
+ * sign-in files (PLAN AC5, token audit). In the picked folder it reads `CLAUDE.md` and the skills
+ * in `skills/<name>/SKILL.md`, or `<name>/SKILL.md` when the picked folder is a skills folder.
  * Nothing is kept until the person ticks what to keep.
  *
- * Skills: each `skills/<name>/SKILL.md` is read as Majarra reads its own (S1: `allowed-tools` and
- * other grants are dropped and counted; S3: a skill holding a key, token, card or bank number is
- * offered as refused). Kept ones are marked `origin: imported`. Only `SKILL.md` comes in: a
- * skill's other files (scripts, references) are counted, never copied.
+ * Skills: each `SKILL.md` is read as Majarra reads its own (S1: `allowed-tools` and other grants
+ * are dropped and counted; S3: a skill holding a key, token, card or bank number is offered as
+ * refused). Kept ones are marked `origin: imported`. Only `SKILL.md` comes in: a skill's other
+ * files (scripts, references) are counted, never copied or read.
  *
  * CLAUDE.md: read like any memory import, so lines that read like orders to an assistant are left
  * out and only counted. An import adds facts, never rules.
@@ -20,9 +22,9 @@ import { isSpecSkillName, parseSkillFile, SKILL_FILE, skillProblem, type SkillPr
 export const CLAUDE_IMPORT_SKILLS_MAX = 100;
 /** Largest `SKILL.md` or `CLAUDE.md` read, in bytes. */
 const FILE_MAX_BYTES = 256 * 1024;
-/** Where Claude Code keeps skills and memory, from the picked folder. */
-const SKILL_DIRS = ['skills', path.join('.claude', 'skills')];
-const MEMORY_FILES = ['CLAUDE.md', path.join('.claude', 'CLAUDE.md')];
+/** Skill folders in the picked folder: its `skills` folder, or the picked folder itself. */
+const SKILL_DIRS = ['skills', '.'];
+const MEMORY_FILE = 'CLAUDE.md';
 
 export interface ClaudeImportSkill {
   readonly name: string;
@@ -121,9 +123,7 @@ export function readClaudeCodeFolder(root: string): ClaudeImportReading {
       else skills.push(skill);
     }
   }
-  const memory = MEMORY_FILES.map((f) => readSmall(path.join(root, f)))
-    .filter((t): t is string => t !== null)
-    .join('\n');
+  const memory = readSmall(path.join(root, MEMORY_FILE)) ?? '';
   // Headings and code blocks are layout and commands, not facts.
   let fenced = false;
   const lines = memory
