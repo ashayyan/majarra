@@ -86,7 +86,8 @@ export function MemoryPanel({ bridge, onClose, onRecord, onTry, onRoutine }: Mem
     return kept !== null && kept.phase === 'draft' && kept.botId !== null ? kept.botId : 'user';
   });
   const [showEarlier, setShowEarlier] = useState(false);
-  const [view, setView] = useState<MemoryView>('facts');
+  // A recorded draft waits in the skill editor: open where it is.
+  const [view, setView] = useState<MemoryView>(() => (recordedDraft()?.phase === 'draft' ? 'skills' : 'facts'));
   const [listReload, setListReload] = useState(0);
   /** The last answer, with the request it answers; an older one shows as loading. */
   const [loaded, setLoaded] = useState<{ key: string; list: Exclude<ListState, { state: 'loading' }> } | null>(null);

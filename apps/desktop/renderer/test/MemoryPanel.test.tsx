@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { I18nProvider, type Locale } from '../src/i18n';
 import { MemoryPanel } from '../src/memory/MemoryPanel';
 import { createMockBridge, SAMPLE_BOTS, SAMPLE_MEMORY, type MockBridgeOptions } from '../src/mockBridge';
+import { setRecordedDraft } from '../src/skills/recorded-draft';
 import type { BridgeChannel, MajarraBridge } from '../src/bridge';
 
 /** The value, or a failed test when it is missing. */
@@ -380,6 +381,17 @@ describe('memory panel: Remembered and Skills', () => {
     expect(remembered).toHaveFocus();
     expect(remembered).toHaveAttribute('aria-selected', 'true');
     expect(await within(dialog).findByRole('list', { name: 'Remembered' })).toBeInTheDocument();
+  });
+
+  it('opens on Skills when a recorded draft waits there', async () => {
+    setRecordedDraft({ phase: 'draft', botId: null, name: 'inbox', description: 'Check the inbox', body: '1. Open it', secret: 0, tried: false });
+    try {
+      const { dialog } = await openPanel();
+      expect(within(dialog).getByRole('tab', { name: 'Skills' })).toHaveAttribute('aria-selected', 'true');
+      expect(within(dialog).getByRole('heading', { name: 'Skills' })).toBeInTheDocument();
+    } finally {
+      setRecordedDraft(null);
+    }
   });
 
   it('keeps a half-written skill when switching to Remembered and back', async () => {
