@@ -30,7 +30,7 @@ const REPEAT_MIN = 3;
 const ANSI = /\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\\-_])/g;
 
 /** Besides errors: lines a person reading a failure would want, which looksLikeError does not catch. */
-const ALSO_KEEP = /warn|assert|expected|received|exit(?:ed)? (?:with )?(?:code|status)|exit code|\bFAIL|[✗×✘]/i;
+const ALSO_KEEP = /warn|assert|expected|received|exit(?:ed)? (?:with )?(?:code|status)|exit code|undefined reference|unresolved external|multiple definition|ld returned|\bFAIL|[✗×✘]/i;
 
 /** Each command a shell line runs, without leading `VAR=value` settings. */
 const commandsOf = (command: string): string[] =>

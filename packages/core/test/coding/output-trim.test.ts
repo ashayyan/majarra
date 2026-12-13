@@ -174,3 +174,19 @@ describe('which commands count as a test run or an install (P9-B3)', () => {
     expect(trimCommandOutput({ command: 'cat pnpm-install.log', stdout: progress, stderr: '' }).stdout).toContain('pkg-7.tgz');
   });
 });
+
+describe('linker diagnostics (P9-B3)', () => {
+  it('keeps undefined-reference and unresolved-external lines in the cut middle of a long build log', () => {
+    const stdout = [
+      lines(150, (i) => `cc -c src/file${String(i)}.c -o build/file${String(i)}.o`),
+      "/usr/bin/ld: build/main.o: in function `main':",
+      "main.c:(.text+0x1a): undefined reference to `parse_config'",
+      'app.obj : LNK2019: unresolved external symbol parse_config referenced in function main',
+      lines(150, (i) => `cc -c src/more${String(i)}.c -o build/more${String(i)}.o`),
+    ].join('\n');
+    const out = trimCommandOutput({ command: 'make', stdout, stderr: '' });
+    expect(out.trimmed).toBe(true);
+    expect(out.stdout).toContain("main.c:(.text+0x1a): undefined reference to `parse_config'");
+    expect(out.stdout).toContain('app.obj : LNK2019: unresolved external symbol parse_config referenced in function main');
+  });
+});
