@@ -48,6 +48,23 @@ describe('server runtime', () => {
     expect(runtime.db.prepare('SELECT COUNT(*) AS n FROM bot WHERE archived_at IS NULL').get()).toEqual({ n: 1 });
   });
 
+  it("keeps the bot's daily budget and the routine's run choices", async () => {
+    const runtime = await open();
+    runtime.pushRoutine({
+      bot: { name: 'Thrifty', engine: 'ollama', model: 'llama3.2', budgetDaily: 2.5 },
+      routine: { name: 'T', prompt: 'x', schedule: later, catchUp: 'skip', threadMode: 'new' },
+    });
+    expect(runtime.db.prepare('SELECT budget_daily FROM bot WHERE archived_at IS NULL').all()).toEqual([{ budget_daily: 2.5 }]);
+    expect(runtime.db.prepare('SELECT catch_up, thread_mode FROM routine').all()).toEqual([{ catch_up: 'skip', thread_mode: 'new' }]);
+    expect(() =>
+      runtime.pushRoutine({
+        bot: { name: 'Thrifty', engine: 'ollama', model: 'llama3.2', budgetDaily: 9 },
+        routine: { name: 'U', prompt: 'z', schedule: { kind: 'once', at: '2000-01-01T00:00:00.000Z' } },
+      }),
+    ).toThrow();
+    expect(runtime.db.prepare('SELECT budget_daily FROM bot WHERE archived_at IS NULL').all()).toEqual([{ budget_daily: 2.5 }]);
+  });
+
   it('rolls a paid run into the daily totals the routine cap reads', async () => {
     const runtime = await open();
     await runtime.putKey('openai', `sk-${'a1B2'.repeat(10)}`);

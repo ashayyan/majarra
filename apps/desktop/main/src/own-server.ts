@@ -265,7 +265,7 @@ export function createOwnServer(options: OwnServerOptions): OwnServerForIpc {
       const rolePrompt = bot.rolePrompt.trim() === '' ? undefined : bot.rolePrompt.slice(0, 8000);
       return act('own-server-routine-pushed', (c) =>
         c.pushRoutine({
-          bot: { name: bot.name, engine, model, ...(rolePrompt !== undefined && { rolePrompt }) },
+          bot: { name: bot.name, engine, model, budgetDaily: bot.budgetDaily, ...(rolePrompt !== undefined && { rolePrompt }) },
           routine: {
             name: routine.name,
             prompt: routine.prompt,

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { API_ENGINES, botNameSchema } from './bot.js';
+import { API_ENGINES, BOT_BUDGET_MAX_USD, botNameSchema } from './bot.js';
 import { ROUTINE_CAP_MAX_USD, ROUTINE_PROMPT_MAX, routineNameSchema, scheduleSchema, timeZoneSchema } from './routine.js';
 
 /**
@@ -81,6 +81,8 @@ export const routinePushSchema = z.strictObject({
     rolePrompt: z.string().max(8000).optional(),
     engine: ownServerEngineSchema,
     model: z.string().min(1).max(200).regex(/^[A-Za-z0-9._:/@+-]+$/),
+    /** The bot's daily budget in US dollars; null or absent: none. */
+    budgetDaily: z.number().finite().min(0).max(BOT_BUDGET_MAX_USD).nullable().optional(),
   }),
   routine: z.strictObject({
     name: routineNameSchema,

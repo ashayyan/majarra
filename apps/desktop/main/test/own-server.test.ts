@@ -27,7 +27,7 @@ afterEach(() => {
 });
 
 function bot(over: Partial<Bot> = {}): Bot {
-  return { id: 'b1', name: 'Reader', engine: 'openai', model: '', rolePrompt: '', ...over } as Bot;
+  return { id: 'b1', name: 'Reader', engine: 'openai', model: '', rolePrompt: '', budgetDaily: 2, ...over } as Bot;
 }
 
 function routine(over: Partial<Routine> = {}): Routine {
@@ -185,12 +185,12 @@ describe('createOwnServer', () => {
     await own.pastePairing();
     await own.pushRoutine('r1');
     expect(t.client.pushRoutine).toHaveBeenCalledWith({
-      bot: { name: 'Reader', engine: 'openai', model: 'gpt-4o-mini' },
+      bot: { name: 'Reader', engine: 'openai', model: 'gpt-4o-mini', budgetDaily: 2 },
       routine: { name: 'Morning', prompt: 'Summarise the news', schedule: { kind: 'cron', expr: '0 6 * * *' }, timezone: 'Asia/Riyadh', enabled: true, capDaily: 1 },
     });
     t.bots.set('b1', bot({ model: 'gpt-4.1', rolePrompt: 'Be brief' }));
     await own.pushRoutine('r1');
-    expect(t.client.pushRoutine).toHaveBeenLastCalledWith(expect.objectContaining({ bot: { name: 'Reader', engine: 'openai', model: 'gpt-4.1', rolePrompt: 'Be brief' } }));
+    expect(t.client.pushRoutine).toHaveBeenLastCalledWith(expect.objectContaining({ bot: { name: 'Reader', engine: 'openai', model: 'gpt-4.1', budgetDaily: 2, rolePrompt: 'Be brief' } }));
   });
 
   it('keeps Claude Code, Codex, room and event routines on this PC', async () => {
