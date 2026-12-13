@@ -1803,6 +1803,7 @@
   "learnSkillSecret": "A skill can't hold a key, card or account number.",
   "learnSkillTooMany": "There are too many skills already. Remove one first.",
   "learnSkillProblem": "This skill can't be kept as it is.",
+  "learnSkillReplayFailed": "This skill's steps no longer fit the tools available, so it was dropped.",
   "learnSaveFailed": "That didn't save. Try again.",
   "curatorListLabel": "Skills you haven't used lately",
   "curatorCardLabel": "Unused skill: {name}",

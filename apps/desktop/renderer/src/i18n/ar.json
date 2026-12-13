@@ -1803,6 +1803,7 @@
   "learnSkillSecret": "لا يمكن أن تحمل المهارة مفتاحًا أو رقم بطاقة أو حساب.",
   "learnSkillTooMany": "المهارات كثيرة بالفعل. احذف واحدة أولًا.",
   "learnSkillProblem": "لا يمكن حفظ هذه المهارة كما هي.",
+  "learnSkillReplayFailed": "لم تعد خطوات هذه المهارة تناسب الأدوات المتاحة، فحُذفت.",
   "learnSaveFailed": "لم يتم الحفظ. حاول مرة أخرى.",
   "curatorListLabel": "مهارات لم تستخدمها مؤخرًا",
   "curatorCardLabel": "مهارة غير مستخدمة: {name}",
