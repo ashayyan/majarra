@@ -20,6 +20,7 @@ describe('ACP bot engines (D26)', () => {
       via: 'installed',
     });
     expect(resolveAcpLaunch(copilot, deps('linux', '/usr/bin:/opt/n/bin', ['/opt/n/bin/copilot']))?.command).toBe('/opt/n/bin/copilot');
+    expect(resolveAcpLaunch(copilot, deps('win32', 'C:\\Windows;C:\\Tools', ['C:\\Tools\\copilot.exe']))?.command).toBe('C:\\Tools\\copilot.exe');
   });
 
   it('never picks the npx download on its own', () => {
