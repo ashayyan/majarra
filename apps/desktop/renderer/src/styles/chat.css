@@ -227,9 +227,20 @@
   min-inline-size: 0;
 }
 
+.chat-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+}
+
 /* A new chat's mode and model, picked before its first prompt. */
 .chat-head-picks {
   font-size: 13px;
+  max-inline-size: 24rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .chat-head-panel {

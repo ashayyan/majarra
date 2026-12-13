@@ -1162,25 +1162,30 @@ export function ChatView({
             <bdi>{heading}</bdi>
           )}
         </h2>
-        {state.threadId && <JobStartButton state={job} open={jobForm} onOpen={() => setJobForm((o) => !o)} />}
-        {state.threadId && !room && code.worktree && <CodeButton open={codeOpen} onToggle={() => setCodeOpen((o) => !o)} />}
-        {state.threadId && !room && (
-          <button
-            type="button"
-            className="btn btn-ghost btn-small chat-head-picks"
-            aria-expanded={headPicksOpen}
-            title={t('chatHeadPicksHint')}
-            onClick={() => setHeadPicksOpen((o) => !o)}
-          >
-            {botChat
-              ? fillTemplate(t('chatHeadMode'), { mode: modeName(currentMode) })
-              : fillTemplate(t('chatHeadModeModel'), { mode: modeName(currentMode), model: modelName })}
-          </button>
-        )}
-        {threadId && onNewChat && (
-          <button type="button" className="btn btn-ghost" onClick={onNewChat}>
-            {t('chatNew')}
-          </button>
+        {(state.threadId || threadId) && (
+          // One row of actions under a long title, so the header never takes the chat's room.
+          <div className="chat-head-actions">
+            {state.threadId && <JobStartButton state={job} open={jobForm} onOpen={() => setJobForm((o) => !o)} />}
+            {state.threadId && !room && code.worktree && <CodeButton open={codeOpen} onToggle={() => setCodeOpen((o) => !o)} />}
+            {state.threadId && !room && (
+              <button
+                type="button"
+                className="btn btn-ghost btn-small chat-head-picks"
+                aria-expanded={headPicksOpen}
+                title={t('chatHeadPicksHint')}
+                onClick={() => setHeadPicksOpen((o) => !o)}
+              >
+                {botChat
+                  ? fillTemplate(t('chatHeadMode'), { mode: modeName(currentMode) })
+                  : fillTemplate(t('chatHeadModeModel'), { mode: modeName(currentMode), model: modelName })}
+              </button>
+            )}
+            {threadId && onNewChat && (
+              <button type="button" className="btn btn-ghost" onClick={onNewChat}>
+                {t('chatNew')}
+              </button>
+            )}
+          </div>
         )}
         {room && room.members.length > 0 && (
           // The room's constellation: its members, the lead crowned. Said in words for everyone.
