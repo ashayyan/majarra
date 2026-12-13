@@ -19,7 +19,7 @@ describe('gmailClient IPC (P6-B5)', () => {
   });
 
   it('answers only whether the secret is saved and how the sign-in stands', () => {
-    const view = { clientId: CLIENT_ID, secretSaved: true, status: 'connected' };
+    const view = { clientId: CLIENT_ID, secretSaved: true, status: 'connected', calendar: 'none', drive: 'needs_sign_in' };
     for (const channel of Object.keys(gmailClientResponseSchemas) as (keyof typeof gmailClientResponseSchemas)[]) {
       expect(gmailClientResponseSchemas[channel].safeParse(view).success, channel).toBe(true);
       expect(gmailClientResponseSchemas[channel].safeParse({ ...view, clientSecret: SECRET }).success, channel).toBe(false);
@@ -27,5 +27,14 @@ describe('gmailClient IPC (P6-B5)', () => {
     }
     expect(gmailClientResponseSchemas['gmailClient.get'].safeParse({ ...view, status: 'none', clientId: '' }).success).toBe(true);
     expect(gmailClientResponseSchemas['gmailClient.get'].safeParse({ ...view, status: 'other' }).success).toBe(false);
+    expect(gmailClientResponseSchemas['gmailClient.get'].safeParse({ ...view, calendar: 'other' }).success).toBe(false);
+  });
+
+  it('connect and revoke name one Google app (P6-B3), or none for Gmail', () => {
+    for (const channel of ['gmailClient.connect', 'gmailClient.revoke'] as const) {
+      for (const app of ['gmail', 'calendar', 'drive']) expect(parseIpcRequest(channel, { app }).ok, `${channel} ${app}`).toBe(true);
+      expect(parseIpcRequest(channel, { app: 'photos' }).ok, channel).toBe(false);
+      expect(parseIpcRequest(channel, { app: 'calendar', scope: 'https://www.googleapis.com/auth/calendar' }).ok, channel).toBe(false);
+    }
   });
 });

@@ -350,7 +350,7 @@ const TELEGRAM = {
   failure: null,
 };
 const SLACK = { enabled: false, ownerId: '', botId: null, appToken: false, botToken: false, state: 'off' as const, failure: null };
-const GMAIL = { clientId: '', secretSaved: false, status: 'none' as const };
+const GMAIL = { clientId: '', secretSaved: false, status: 'none' as const, calendar: 'none' as const, drive: 'none' as const };
 const GITHUB = { clientId: '', status: 'none' as const, code: null, problem: null };
 const PHONE = { enabled: false, server: 'https://ntfy.sh', topic: 'majarra-AbCdEfGhIjKlMnOpQrStUv_-', showGoal: false };
 

@@ -130,6 +130,13 @@ import type { RoutineForecastView } from './routines/api';
 /** P12-B6: the mock's stand-in for the figure list main adds to a fact-check question. */
 /** Google's Gmail MCP server, as main names the connection made with the person's own client (P6-B5). */
 const MOCK_GMAIL_URL = 'https://gmailmcp.googleapis.com/mcp/v1self';
+/** The Google apps that sign in with the person's own client (P6-B5, P6-B3), as main names them. */
+const MOCK_GOOGLE_APPS = {
+  gmail: { url: MOCK_GMAIL_URL, name: 'Gmail', field: 'status' },
+  calendar: { url: 'https://calendarmcp.googleapis.com/mcp/v1self', name: 'Google Calendar', field: 'calendar' },
+  drive: { url: 'https://drivemcp.googleapis.com/mcp/v1self', name: 'Google Drive', field: 'drive' },
+} as const;
+type MockGoogleApp = keyof typeof MOCK_GOOGLE_APPS;
 
 export const MOCK_FACT_CHECK = 'Check each figure in the item against the files and mail you can read.';
 
@@ -1617,7 +1624,19 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   };
   let telegramClipboard = options.telegramClipboard ?? '';
   let telegramCodes = 0;
-  let gmail: GmailClientView = { ...(options.gmailClient ?? { clientId: '', secretSaved: false, status: 'none' }) };
+  let gmail: GmailClientView = { ...(options.gmailClient ?? { clientId: '', secretSaved: false, status: 'none', calendar: 'none', drive: 'none' }) };
+  /** gmailClient.connect / revoke take no payload (Gmail) or one known app; anything else is refused. */
+  const googleAppOf = (payload: unknown): MockGoogleApp | null => {
+    if (hasKeys(payload, [])) return 'gmail';
+    if (!hasKeys(payload, ['app'])) return null;
+    const app = (payload as Record<string, unknown>).app;
+    return typeof app === 'string' && Object.hasOwn(MOCK_GOOGLE_APPS, app) ? (app as MockGoogleApp) : null;
+  };
+  const dropGoogleApp = (app: MockGoogleApp) => {
+    const at = connections.findIndex((c) => c.serverUrl === MOCK_GOOGLE_APPS[app].url);
+    if (at >= 0) connections.splice(at, 1);
+    gmail = { ...gmail, [MOCK_GOOGLE_APPS[app].field]: 'none' };
+  };
   let gmailClipboard = options.gmailClipboard ?? '';
   let github: GithubClientView = { ...(options.githubClient ?? { clientId: '', status: 'none', code: null, problem: null }) };
   /** A Connect the mock has not answered yet: the next githubClient.get answers it for GitHub. */
@@ -3328,9 +3347,8 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         const id = (payload as Record<string, unknown>).clientId;
         if (typeof id !== 'string' || (id !== '' && !GOOGLE_CLIENT_ID_PATTERN.test(id))) return badSecret(channel);
         if (id !== gmail.clientId) {
-          const at = connections.findIndex((c) => c.serverUrl === MOCK_GMAIL_URL);
-          if (at >= 0) connections.splice(at, 1);
-          gmail = { ...gmail, clientId: id, status: 'none' };
+          for (const app of Object.keys(MOCK_GOOGLE_APPS) as MockGoogleApp[]) dropGoogleApp(app);
+          gmail = { ...gmail, clientId: id };
         }
         return { ok: true, data: { ...gmail } };
       }
@@ -3344,15 +3362,17 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         return { ok: true, data: { ...gmail } };
       }
       case 'gmailClient.connect': {
-        if (!hasKeys(payload, [])) return badSecret(channel);
+        const app = googleAppOf(payload);
+        if (app === null) return badSecret(channel);
         if (gmail.clientId === '' || !gmail.secretSaved) {
           return { ok: false, error: { code: 'GMAIL_NEEDS_CLIENT', message: 'Add the Google client id and paste its secret first' } };
         }
         if (options.gmailConnectError) return { ok: false, error: { code: options.gmailConnectError, message: 'Sign-in failed' } };
-        if (!connections.some((c) => c.serverUrl === MOCK_GMAIL_URL)) {
-          connections.push({ id: crypto.randomUUID(), name: 'Gmail', serverUrl: MOCK_GMAIL_URL, status: 'connected', scope: null, expiresAt: null, connectedAt: new Date().toISOString() });
+        const spec = MOCK_GOOGLE_APPS[app];
+        if (!connections.some((c) => c.serverUrl === spec.url)) {
+          connections.push({ id: crypto.randomUUID(), name: spec.name, serverUrl: spec.url, status: 'connected', scope: null, expiresAt: null, connectedAt: new Date().toISOString() });
         }
-        gmail = { ...gmail, status: 'connected' };
+        gmail = { ...gmail, [spec.field]: 'connected' };
         return { ok: true, data: { ...gmail } };
       }
       case 'githubClient.get': {
@@ -3405,12 +3425,16 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         }
         return { ok: true, data: { ...github } };
       }
-      case 'gmailClient.revoke':
+      case 'gmailClient.revoke': {
+        const app = googleAppOf(payload);
+        if (app === null) return badSecret(channel);
+        dropGoogleApp(app);
+        return { ok: true, data: { ...gmail } };
+      }
       case 'gmailClient.forget': {
         if (!hasKeys(payload, [])) return badSecret(channel);
-        const at = connections.findIndex((c) => c.serverUrl === MOCK_GMAIL_URL);
-        if (at >= 0) connections.splice(at, 1);
-        gmail = channel === 'gmailClient.forget' ? { clientId: '', secretSaved: false, status: 'none' } : { ...gmail, status: 'none' };
+        for (const app of Object.keys(MOCK_GOOGLE_APPS) as MockGoogleApp[]) dropGoogleApp(app);
+        gmail = { clientId: '', secretSaved: false, status: 'none', calendar: 'none', drive: 'none' };
         return { ok: true, data: { ...gmail } };
       }
       case 'slack.forget':

@@ -666,11 +666,12 @@ export {
   GMAIL_CLIENT_STATUSES,
   GOOGLE_CLIENT_ID_MAX,
   GOOGLE_CLIENT_ID_PATTERN,
+  GOOGLE_APPS,
   gmailClientRequestSchemas,
   gmailClientResponseSchemas,
   gmailClientViewSchema,
 } from './gmail-client.js';
-export type { GmailClientChannel, GmailClientErrorCode, GmailClientStatus, GmailClientView } from './gmail-client.js';
+export type { GmailClientChannel, GmailClientErrorCode, GmailClientStatus, GmailClientView, GoogleApp } from './gmail-client.js';
 export {
   GITHUB_CLIENT_ERROR_CODES,
   GITHUB_CLIENT_ID_MAX,
