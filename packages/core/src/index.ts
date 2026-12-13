@@ -116,6 +116,15 @@ export {
   type McpBridgeOptions,
 } from './mcp/mcp-bridge.js';
 export {
+  SEARCH_OUTPUT_TOOL,
+  TOOL_OUTPUT_SUMMARY_MAX_BYTES,
+  TOOL_OUTPUT_THRESHOLD_BYTES,
+  ToolOutputStore,
+  looksLikeError,
+  withToolOutputStore,
+  type ToolOutputStoreOptions,
+} from './mcp/tool-output-store.js';
+export {
   appSlug,
   ConnectorTools,
   CONNECTOR_TOOL_NAME_MAX,
