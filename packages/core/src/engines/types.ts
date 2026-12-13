@@ -74,6 +74,18 @@ export interface EngineRunRequest {
    * before it has answered (EngineRouter). Read only by EngineRouter; a single adapter ignores it.
    */
   readonly fallbacks?: readonly EngineFallback[];
+  /**
+   * P3-Q1: the engine (BOT_ENGINES id) that ran this thread's previous turn, from the run rows.
+   * Read only by EngineRouter, which sets `fresh` on the turn of any other engine.
+   */
+  readonly lastEngine?: string;
+  /**
+   * P3-Q1: another engine answered on this thread since this one last could have (a provider
+   * switch, or a backup that took a turn), so a warm session, process or saved resume id the
+   * adapter keeps for the thread is out of date. The adapter drops it and starts from `history`
+   * (or `recoveryPrompt`) as for a new session. A session that has seen nothing yet is kept.
+   */
+  readonly fresh?: boolean;
   /** Called by EngineRouter when a backup takes the turn over, before any of its events. Core-only. */
   readonly onEngineSwitch?: (engine: string, model: string | undefined, reason: EngineErrorCode) => void;
   /**

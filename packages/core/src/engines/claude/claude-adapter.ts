@@ -549,7 +549,8 @@ export class ClaudeAdapter implements EngineAdapter {
     const argv = this.#argv(request.threadId, request.instructions, request.model, request.askEveryTool === true);
     const cwd = this.#cwdOf(threadId);
     const fingerprint = JSON.stringify([argv, cwd ?? null]);
-    if (existing && (existing.closed || existing.fingerprint !== fingerprint)) {
+    // P3-Q1: a fresh turn (another engine answered since) never reuses a process that saw turns.
+    if (existing && (existing.closed || existing.fingerprint !== fingerprint || (request.fresh === true && existing.turns > 0))) {
       this.#close(existing);
       existing = undefined;
     }

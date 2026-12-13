@@ -1,4 +1,5 @@
-import { FAKE_SCRIPTS, FakeEngine } from '@majarra/core';
+import { EngineRouter, FAKE_SCRIPTS, FakeEngine } from '@majarra/core';
+import { API_ENGINES, BOT_ENGINES } from '@majarra/shared';
 import type { Logger } from './log.js';
 
 /**
@@ -14,19 +15,33 @@ export function isFakeScriptName(name: string): name is FakeScriptName {
   return Object.hasOwn(FAKE_SCRIPTS, name);
 }
 
+/** The engine id a plain chat runs on in E2E builds (run and usage rows say `fake`). */
+export const E2E_DEFAULT_ENGINE = 'fake';
+
 /**
  * With MAJARRA_FAKE_SCRIPT naming a script, every run plays that script whatever the prompt,
  * so E2E tests can type real Arabic prompts. Unset or unknown: the prompt picks the script as usual.
+ *
+ * P3-Q1: like the shipped build, turns go through an EngineRouter: a plain chat on `fake`, and a
+ * bot on the FakeEngine of its own engine id (Claude Code, Codex, a model API…), each keeping its
+ * own sessions, so a provider switch mid-thread runs on another engine as it would for real.
  */
-export function createE2eEngine(env: Readonly<Record<string, string | undefined>>, log?: Logger): FakeEngine {
+export function createE2eEngine(env: Readonly<Record<string, string | undefined>>, log?: Logger): EngineRouter {
   const name = env[FAKE_SCRIPT_ENV];
-  if (name === undefined || name === '') return new FakeEngine();
-  if (!isFakeScriptName(name)) {
+  let scripts: ConstructorParameters<typeof FakeEngine>[0];
+  if (name === undefined || name === '') scripts = {};
+  else if (!isFakeScriptName(name)) {
     log?.({ event: 'fake-script-unknown', known: Object.keys(FAKE_SCRIPTS) });
-    return new FakeEngine();
+    scripts = {};
+  } else {
+    // FakeEngine plays `plain` for any prompt it has no script for; make that the chosen one.
+    scripts = { scripts: { plain: FAKE_SCRIPTS[name] } };
   }
-  // FakeEngine plays `plain` for any prompt it has no script for; make that the chosen one.
-  return new FakeEngine({ scripts: { plain: FAKE_SCRIPTS[name] } });
+  const ids = [E2E_DEFAULT_ENGINE, ...BOT_ENGINES, ...API_ENGINES];
+  return new EngineRouter({
+    defaultEngine: E2E_DEFAULT_ENGINE,
+    engines: Object.fromEntries(ids.map((id) => [id, () => new FakeEngine(scripts)])),
+  });
 }
 
 /**

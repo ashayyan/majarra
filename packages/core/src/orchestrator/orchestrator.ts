@@ -1307,6 +1307,27 @@ export class Orchestrator {
     return rows.reverse().map((r) => ({ role: r.role, text: r.text }));
   }
 
+  /**
+   * P3-Q1: the engine that ran this thread's previous turn (a room member's own previous turn),
+   * from the run rows, so it holds across restarts; undefined for a first turn or a failed read.
+   */
+  #lastEngine(threadId: string, runId: string, memberBotId: string | undefined): string | undefined {
+    try {
+      const row = (
+        memberBotId === undefined
+          ? this.#db
+              .prepare('SELECT engine FROM run WHERE thread_id = ? AND id != ? ORDER BY started_at DESC, rowid DESC LIMIT 1')
+              .get(threadId, runId)
+          : this.#db
+              .prepare('SELECT engine FROM run WHERE thread_id = ? AND id != ? AND bot_id = ? ORDER BY started_at DESC, rowid DESC LIMIT 1')
+              .get(threadId, runId, memberBotId)
+      ) as { engine: string } | undefined;
+      return row?.engine;
+    } catch {
+      return undefined;
+    }
+  }
+
   async #drive(
     runId: string,
     threadId: string,
@@ -1427,11 +1448,15 @@ export class Orchestrator {
         // Store gone (app quit): the usage rows below still carry the engine that answered.
       }
     };
+    const lastEngine = this.#lastEngine(threadId, runId, memberBotId);
     const request = {
       runId,
       threadId: config.engineThreadId,
       prompt,
       history,
+      // P3-Q1: the router starts any other engine over from the history, so a provider switch
+      // (or a backup's turn) never leaves an engine on a session that missed turns.
+      ...(lastEngine !== undefined && { lastEngine }),
       onToolResult,
       onTiming,
       ...(instructions !== undefined && { instructions }),
