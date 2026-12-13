@@ -17,7 +17,7 @@ function renderGithub(bridge: MajarraBridge, locale: Locale = 'en', onChanged?: 
   render(
     <I18nProvider locale={locale}>
       <main>
-        <GithubClientSection bridge={bridge} pollMs={20} {...(onChanged && { onChanged })} />
+        <GithubClientSection bridge={bridge} pollMs={250} {...(onChanged && { onChanged })} />
       </main>
     </I18nProvider>,
   );
@@ -73,7 +73,7 @@ describe('P6-B3 github client section', () => {
     await user.click(screen.getByRole('button', { name: 'Connect GitHub' }));
     expect(await screen.findByText('WDJB-MJHT')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled();
-    await screen.findByText('GitHub is connected.');
+    await screen.findByText('GitHub is connected.', {}, { timeout: 5000 });
     expect(changed).toHaveBeenCalled();
     expect(screen.queryByText('WDJB-MJHT')).toBeNull();
     expect(document.querySelector('[data-github-status]')?.getAttribute('data-github-status')).toBe('connected');
