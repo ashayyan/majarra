@@ -138,7 +138,9 @@ test('Arabic, keyboard only: open from the Sun, add, edit, see the earlier versi
   await expect(facts(page, 'المحفوظ')).toHaveCount(2);
   await expect(facts(page, 'المحفوظ').first().locator('.fact-text')).toHaveAttribute('dir', 'auto');
 
-  // Add: Tab to the box, type, Enter.
+  // Add: Tab past the Remembered tab to the box, type, Enter.
+  await page.keyboard.press('Tab');
+  await expect(dialog.getByRole('tab', { name: 'المحفوظ' })).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(dialog.getByRole('textbox', { name: 'ما تريد أن نتذكّره' })).toBeFocused();
   await page.keyboard.type('يشرب القهوة بدون سكر');
@@ -165,7 +167,10 @@ test('Arabic, keyboard only: open from the Sun, add, edit, see the earlier versi
     'يشرب القهوة بدون سكر',
   );
 
-  // Forget: the question says every earlier version goes and there is no undo; Keep it has focus.
+  // Forget, from inside Edit: the question says every earlier version goes and there is no undo;
+  // Keep it has focus.
+  await facts(page, 'المحفوظ').first().getByRole('button', { name: 'عدّل' }).focus();
+  await page.keyboard.press('Enter');
   await facts(page, 'المحفوظ').first().getByRole('button', { name: 'انسَها' }).focus();
   await page.keyboard.press('Enter');
   const question = dialog.getByRole('group', { name: 'ننساها نهائيًا؟' });
@@ -205,6 +210,8 @@ test('English: Ctrl+K opens memory, arrows pick a bot by its planet, add to that
   await expect(researcher.locator('.sprite-planet--oasis')).toHaveCount(1);
   await expect(facts(page, 'Remembered')).toHaveText([/Cite sources with links/]);
 
+  await page.keyboard.press('Tab');
+  await expect(dialog.getByRole('tab', { name: 'Remembered' })).toBeFocused();
   await page.keyboard.press('Tab');
   await page.keyboard.type('Prefers peer-reviewed papers');
   await page.keyboard.press('Enter');
