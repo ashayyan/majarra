@@ -13,8 +13,8 @@
 .top{display:flex;align-items:center;gap:8px;padding:0 4px 8px}
 .mark{width:20px;height:20px;image-rendering:pixelated}
 .search{flex:1;height:var(--ch);border:1px solid var(--line);border-radius:var(--rs);display:flex;align-items:center;justify-content:space-between;padding:0 8px;color:var(--muted)}
-kbd{font:12px/18px inherit;background:var(--raised);border:1px solid var(--line);border-radius:3px;padding:0 5px;color:var(--text-2)}
-.btn{height:var(--ch);border:0;border-radius:var(--rs);background:transparent;color:var(--text);font:500 14px inherit;padding:0 10px;display:inline-flex;align-items:center;gap:8px;cursor:pointer}
+kbd{font-size:12px;line-height:18px;background:var(--raised);border:1px solid var(--line);border-radius:3px;padding:0 5px;color:var(--text-2)}
+.btn{height:var(--ch);border:0;border-radius:var(--rs);background:transparent;color:var(--text);font-family:inherit;font-weight:500;font-size:14px;padding:0 10px;display:inline-flex;align-items:center;gap:8px;cursor:pointer}
 .btn:hover{background:var(--raised)}.primary{background:var(--gold);color:var(--on-gold)}.primary:hover{background:var(--gold);filter:brightness(1.06)}
 .outline{border:1px solid var(--control)}.danger{color:var(--ember)}
 .sec{color:var(--muted);font-size:12px;padding:12px 8px 4px;display:flex;justify-content:space-between}
@@ -24,8 +24,8 @@ kbd{font:12px/18px inherit;background:var(--raised);border:1px solid var(--line)
 .bottom{margin-top:auto;border-top:1px solid var(--line);padding-top:8px;display:flex;gap:2px}
 .main{display:flex;flex-direction:column;min-width:0}
 .bar{height:52px;display:flex;align-items:center;gap:12px;padding:0 20px;border-bottom:1px solid var(--line)}
-.bar h1{font:600 16px/24px "Readex Pro",inherit;margin:0;display:flex;gap:8px;align-items:center}
-.state{font:400 12px inherit;color:var(--oasis)}.chip{height:24px;padding:0 8px;border-radius:var(--rs);background:var(--raised);font-size:12px;display:inline-flex;align-items:center;color:var(--text-2);margin-inline-start:auto}
+.bar h1{font-family:"Readex Pro",inherit;font-weight:600;font-size:16px;line-height:24px;margin:0;display:flex;gap:8px;align-items:center}
+.state{font-weight:400;font-size:12px;color:var(--oasis)}.chip{height:24px;padding:0 8px;border-radius:var(--rs);background:var(--raised);font-size:12px;display:inline-flex;align-items:center;color:var(--text-2);margin-inline-start:auto}
 .thread{flex:1;overflow:auto;padding:24px 20px}
 .col{max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
 .you{align-self:flex-end;background:var(--raised);border-radius:var(--rm);padding:10px 14px;max-width:70%}
@@ -37,10 +37,10 @@ kbd{font:12px/18px inherit;background:var(--raised);border:1px solid var(--line)
 .run{display:flex;align-items:center;gap:8px;color:var(--text-2);font-size:13px}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--gold)}
 .approve{border:1px solid var(--gold);border-radius:var(--rm);background:var(--surface);padding:16px;display:flex;flex-direction:column;gap:12px}
-.approve h2{font:600 15px/22px "Readex Pro",inherit;margin:0}.cmd{font:13px ui-monospace,Consolas,monospace;background:var(--bg);border:1px solid var(--line);border-radius:var(--rs);padding:8px 10px;direction:ltr}
+.approve h2{font-family:"Readex Pro",inherit;font-weight:600;font-size:15px;line-height:22px;margin:0}.cmd{font:13px ui-monospace,Consolas,monospace;background:var(--bg);border:1px solid var(--line);border-radius:var(--rs);padding:8px 10px;direction:ltr}
 .acts{display:flex;gap:8px;justify-content:flex-end}
 .composer{max-width:760px;margin:0 auto 20px;width:calc(100% - 40px);border:1px solid var(--control);border-radius:var(--rm);background:var(--surface)}
-.composer textarea{width:100%;border:0;background:transparent;color:var(--text);font:16px/24px inherit;padding:12px 14px;resize:none;outline:none}
+.composer textarea{width:100%;border:0;background:transparent;color:var(--text);font-family:inherit;font-size:16px;line-height:24px;padding:12px 14px;resize:none;outline:none}
 .ctl{display:flex;align-items:center;gap:6px;padding:6px 8px}.ctl .pick{color:var(--text-2);font-size:13px}
 .ctl .primary{margin-inline-start:auto}
 .ico{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.5}
@@ -56,10 +56,10 @@ kbd{font:12px/18px inherit;background:var(--raised);border:1px solid var(--line)
   </div>
   <button class="btn"><svg class="ico" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg>New chat</button>
   <div class="sec"><span>Bots</span><span>8</span></div>
-  <div class="row"><svg class="planet" viewBox="0 0 4 4"><path fill="#79B2E6" d="M1 0h2v1h1v2H3v1H1V3H0V1h1z"/><rect x="1" y="1" width="1" height="1" fill="#BFE0FF"/></svg>General</div>
-  <div class="row sel"><svg class="planet" viewBox="0 0 4 4"><path fill="#4FB89A" d="M1 0h2v1h1v2H3v1H1V3H0V1h1z"/><rect x="1" y="1" width="1" height="1" fill="#9BE3C9"/></svg>Researcher<span class="meta" style="color:var(--oasis)">Working</span></div>
-  <div class="row"><svg class="planet" viewBox="0 0 4 4"><path fill="#D58AB0" d="M1 0h2v1h1v2H3v1H1V3H0V1h1z"/><rect x="1" y="1" width="1" height="1" fill="#F5C4DD"/></svg>Computer operator<span class="meta" style="color:var(--gold)">Waiting</span></div>
-  <div class="row"><svg class="planet" viewBox="0 0 4 4"><path fill="#EE7A5F" d="M1 0h2v1h1v2H3v1H1V3H0V1h1z"/><rect x="1" y="1" width="1" height="1" fill="#FFB8A3"/></svg>Writer</div>
+  <div class="row"><svg class="planet" viewBox="0 0 8 8" shape-rendering="crispEdges"><path fill="#79B2E6" d="M2 0h4v1h1v1h1v4H7v1H6v1H2V7H1V6H0V2h1V1h1z"/><path fill="#BFE0FF" d="M2 1h2v1H3v1H2z"/><path fill="#000" fill-opacity=".25" d="M7 3v3H6v1H3V6h2V5h1V3z"/></svg>General</div>
+  <div class="row sel"><svg class="planet" viewBox="0 0 8 8" shape-rendering="crispEdges"><path fill="#4FB89A" d="M2 0h4v1h1v1h1v4H7v1H6v1H2V7H1V6H0V2h1V1h1z"/><path fill="#9BE3C9" d="M2 1h2v1H3v1H2z"/><path fill="#000" fill-opacity=".25" d="M7 3v3H6v1H3V6h2V5h1V3z"/></svg>Researcher<span class="meta" style="color:var(--oasis)">Working</span></div>
+  <div class="row"><svg class="planet" viewBox="0 0 8 8" shape-rendering="crispEdges"><path fill="#D58AB0" d="M2 0h4v1h1v1h1v4H7v1H6v1H2V7H1V6H0V2h1V1h1z"/><path fill="#F5C4DD" d="M2 1h2v1H3v1H2z"/><path fill="#000" fill-opacity=".25" d="M7 3v3H6v1H3V6h2V5h1V3z"/></svg>Computer operator<span class="meta" style="color:var(--gold)">Waiting</span></div>
+  <div class="row"><svg class="planet" viewBox="0 0 8 8" shape-rendering="crispEdges"><path fill="#EE7A5F" d="M2 0h4v1h1v1h1v4H7v1H6v1H2V7H1V6H0V2h1V1h1z"/><path fill="#FFB8A3" d="M2 1h2v1H3v1H2z"/><path fill="#000" fill-opacity=".25" d="M7 3v3H6v1H3V6h2V5h1V3z"/></svg>Writer</div>
   <div class="sec"><span>Rooms</span><span>▸</span></div>
   <div class="sec"><span>Chats</span></div>
   <div class="row">Plan the launch</div>
@@ -69,7 +69,7 @@ kbd{font:12px/18px inherit;background:var(--raised);border:1px solid var(--line)
  </aside>
  <section class="main">
   <header class="bar">
-   <h1><svg class="planet" viewBox="0 0 4 4"><path fill="#4FB89A" d="M1 0h2v1h1v2H3v1H1V3H0V1h1z"/><rect x="1" y="1" width="1" height="1" fill="#9BE3C9"/></svg>Researcher <span class="state">● Working</span></h1>
+   <h1><svg class="planet" viewBox="0 0 8 8" shape-rendering="crispEdges"><path fill="#4FB89A" d="M2 0h4v1h1v1h1v4H7v1H6v1H2V7H1V6H0V2h1V1h1z"/><path fill="#9BE3C9" d="M2 1h2v1H3v1H2z"/><path fill="#000" fill-opacity=".25" d="M7 3v3H6v1H3V6h2V5h1V3z"/></svg>Researcher <span class="state">● Working</span></h1>
    <span class="chip">$0.09 today</span>
    <button class="btn danger outline" style="border-color:var(--ember)">■ Stop all</button>
   </header>
