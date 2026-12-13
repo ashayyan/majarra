@@ -56,7 +56,11 @@ async function main(argv: readonly string[]): Promise<number> {
       mkdirSync(dataDir, { recursive: true, mode: 0o700 });
       ensureKeyFile(paths(dataDir).key);
       ensureCertificate(dataDir);
-      const runtime = await openServerRuntime({ dbFile: paths(dataDir).db, cipher: createKeyFileCipher(paths(dataDir).key) });
+      const runtime = await openServerRuntime({
+        dbFile: paths(dataDir).db,
+        cipher: createKeyFileCipher(paths(dataDir).key),
+        schedule: false,
+      });
       runtime.close();
       process.stdout.write('ready\n');
       return 0;

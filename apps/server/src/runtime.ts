@@ -59,6 +59,8 @@ export interface ServerRuntimeOptions {
   readonly cipher: SecretCipher;
   readonly fetch?: typeof globalThis.fetch;
   readonly now?: () => Date;
+  /** False opens the stores without firing due routines (install and upgrade). Default true. */
+  readonly schedule?: boolean;
 }
 
 const keyLabel = (engine: string): string => `api.${engine}.key`;
@@ -129,7 +131,7 @@ export async function openServerRuntime(options: ServerRuntimeOptions): Promise<
     audit,
   });
   const scheduler = new RoutineScheduler({ db, routines, runs: routineRuns, threads, orchestrator, audit, now });
-  scheduler.start();
+  if (options.schedule !== false) scheduler.start();
 
   const lastReply = (runId: string): string | null => {
     const text = threads.lastReply(runId);
