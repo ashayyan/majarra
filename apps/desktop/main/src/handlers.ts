@@ -2098,7 +2098,15 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   const worktreesOf = ctx.worktrees;
   const worktrees: Pick<
     IpcHandlers,
-    'worktree.get' | 'worktree.create' | 'worktree.diff' | 'worktree.commit' | 'worktree.apply' | 'worktree.discard'
+    | 'worktree.get'
+    | 'worktree.create'
+    | 'worktree.diff'
+    | 'worktree.commit'
+    | 'worktree.apply'
+    | 'worktree.discard'
+    | 'worktree.ask'
+    | 'worktree.decide'
+    | 'worktree.openPr'
   > = worktreesOf
     ? {
         'worktree.get': async ({ threadId }) => worktreesOf.get(threadId),
@@ -2107,6 +2115,9 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
         'worktree.commit': async ({ threadId, message }) => worktreesOf.commit(threadId, message),
         'worktree.apply': async ({ threadId }) => worktreesOf.apply(threadId),
         'worktree.discard': async ({ threadId }) => worktreesOf.discard(threadId),
+        'worktree.ask': async (request) => worktreesOf.ask(request),
+        'worktree.decide': async ({ threadId, askId, decision }) => worktreesOf.decide(threadId, askId, decision),
+        'worktree.openPr': async ({ threadId }) => worktreesOf.openPr(threadId),
       }
     : {
         'worktree.get': notYet('worktree.get'),
@@ -2115,6 +2126,9 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
         'worktree.commit': notYet('worktree.commit'),
         'worktree.apply': notYet('worktree.apply'),
         'worktree.discard': notYet('worktree.discard'),
+        'worktree.ask': notYet('worktree.ask'),
+        'worktree.decide': notYet('worktree.decide'),
+        'worktree.openPr': notYet('worktree.openPr'),
       };
   const botSessionsCtx = ctx.botSessions;
   const listBotSessions: IpcHandlers['botSessions.list'] = botSessionsCtx ? async () => botSessionsCtx.list() : notYet('botSessions.list');

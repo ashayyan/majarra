@@ -1,18 +1,25 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import type { MajarraBridge } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
+import { ApprovalCard } from '../approval/ApprovalCard';
 import { useLocale, useT, type MessageKey } from '../i18n';
 import type { Locale } from '../i18n/locales';
 import {
   applyWorktree,
+  askShare,
   commitWorktree,
+  decideShare,
+  openPullRequest,
   createWorktree,
   discardWorktree,
   getDiff,
   getWorktree,
   splitRows,
   type ApplyProblem,
+  type AskProblem,
   type CommitProblem,
+  type DecideProblem,
+  type ShareAsk,
   type CreateProblem,
   type DiffFile,
   type DiffLine,
@@ -24,7 +31,9 @@ import {
  * P7-F1 (ROADMAP R2, the T3 Code idea): a chat's own git copy and what changed in it. The diff is
  * always left to right, inside the RTL shell, as code reads; the panel's own words follow the
  * app's language. Commit stays on the chat's branch. Bringing the work into the person's branch
- * and deleting the copy each take a second press that says what will happen. Nothing is pushed.
+ * and deleting the copy each take a second press that says what will happen. Pushing the branch to
+ * GitHub and opening a pull request each show the approval card for that one step (repo, branch,
+ * remote) and happen only on its Allow; there is no Always allow here.
  */
 
 const CREATE_WORDS: Readonly<Record<CreateProblem, MessageKey | null>> = {
@@ -51,6 +60,38 @@ const APPLY_WORDS: Readonly<Record<ApplyProblem, MessageKey>> = {
   conflict: 'codeErrConflict',
   failed: 'codeErrFailed',
 };
+const ASK_WORDS: Readonly<Record<AskProblem, MessageKey>> = {
+  none: 'codeErrNone',
+  uncommitted: 'codeErrUncommitted',
+  nothing: 'codeErrNothingToPush',
+  no_remote: 'codeErrNoRemote',
+  not_github: 'codeErrNotGithub',
+  no_connection: 'codeErrNoGithub',
+  default_branch: 'codeErrDefaultBranch',
+  up_to_date: 'codeErrUpToDate',
+  not_pushed: 'codeErrNotPushed',
+  auth: 'codeErrGithubAuth',
+  forbidden: 'codeErrGithubForbidden',
+  offline: 'codeErrGithubOffline',
+  failed: 'codeErrFailed',
+};
+const DECIDE_WORDS: Readonly<Record<DecideProblem, MessageKey>> = {
+  expired: 'codeErrAskExpired',
+  changed: 'codeErrChanged',
+  rejected: 'codeErrRejected',
+  default_branch: 'codeErrDefaultBranch',
+  no_connection: 'codeErrNoGithub',
+  auth: 'codeErrGithubAuth',
+  forbidden: 'codeErrGithubForbidden',
+  pr_exists: 'codeErrPrExists',
+  offline: 'codeErrGithubOffline',
+  failed: 'codeErrFailed',
+};
+/** Problems a new GitHub sign-in can fix: the note offers Connected apps. */
+const NEEDS_CONNECT: ReadonlySet<AskProblem | DecideProblem> = new Set(['no_connection', 'auth']);
+/** The command the card shows for a push: the program git runs. */
+const PUSH_TOOL = 'git push';
+
 const STATUS_WORDS: Readonly<Record<DiffFile['status'], MessageKey>> = {
   added: 'codeStatusAdded',
   deleted: 'codeStatusDeleted',
@@ -99,16 +140,19 @@ interface CodePanelProps {
   worktree: Worktree | null;
   onWorktree: (worktree: Worktree | null) => void;
   onClose: () => void;
+  /** Opens Connected apps, where GitHub is connected. */
+  onOpenConnections?: (() => void) | undefined;
 }
 
 type Confirming = 'apply' | 'discard' | null;
 
-export function CodePanel({ bridge, threadId, worktree, onWorktree, onClose }: CodePanelProps) {
+export function CodePanel({ bridge, threadId, worktree, onWorktree, onClose, onOpenConnections }: CodePanelProps) {
   const t = useT();
   const id = useId();
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ text: string; tone: 'ok' | 'problem' } | null>(null);
   const [confirming, setConfirming] = useState<Confirming>(null);
+  const [connect, setConnect] = useState(false);
   const rootRef = useRef<HTMLElement>(null);
 
   // The second press's button takes the focus as it appears.
@@ -123,6 +167,7 @@ export function CodePanel({ bridge, threadId, worktree, onWorktree, onClose }: C
     if (busy) return;
     setBusy(true);
     setNote(null);
+    setConnect(false);
     try {
       await work();
     } finally {
@@ -169,11 +214,19 @@ export function CodePanel({ bridge, threadId, worktree, onWorktree, onClose }: C
           act={act}
           tell={tell}
           onWorktree={onWorktree}
+          onNeedsConnect={() => setConnect(true)}
         />
       )}
       <p className="code-note" role="status" data-tone={note?.tone}>
         {note?.text ?? ''}
       </p>
+      {connect && onOpenConnections && (
+        <div className="code-actions">
+          <button type="button" className="btn btn-ghost" onClick={onOpenConnections}>
+            {t('codeConnectGithub')}
+          </button>
+        </div>
+      )}
     </section>
   );
 }
@@ -188,9 +241,10 @@ interface BodyProps {
   act: (work: () => Promise<void>) => Promise<void>;
   tell: (key: MessageKey, tone: 'ok' | 'problem', values?: Record<string, string>) => void;
   onWorktree: (worktree: Worktree | null) => void;
+  onNeedsConnect: () => void;
 }
 
-function WorktreeBody({ bridge, threadId, worktree, busy, confirming, setConfirming, act, tell, onWorktree }: BodyProps) {
+function WorktreeBody({ bridge, threadId, worktree, busy, confirming, setConfirming, act, tell, onWorktree, onNeedsConnect }: BodyProps) {
   const t = useT();
   const locale = useLocale();
   const id = useId();
@@ -346,7 +400,150 @@ function WorktreeBody({ bridge, threadId, worktree, busy, confirming, setConfirm
           </>
         )}
       </div>
+
+      <ShareSection bridge={bridge} threadId={threadId} busy={busy} act={act} tell={tell} onWorktree={onWorktree} onNeedsConnect={onNeedsConnect} />
     </>
+  );
+}
+
+interface ShareProps {
+  bridge: MajarraBridge;
+  threadId: string;
+  busy: boolean;
+  act: (work: () => Promise<void>) => Promise<void>;
+  tell: (key: MessageKey, tone: 'ok' | 'problem', values?: Record<string, string>) => void;
+  onWorktree: (worktree: Worktree | null) => void;
+  onNeedsConnect: () => void;
+}
+
+/**
+ * P7-B4: send the chat's branch to GitHub, or open a pull request from it. Main answers what would
+ * happen; the approval card shows it and only its Allow does it, once.
+ */
+function ShareSection({ bridge, threadId, busy, act, tell, onWorktree, onNeedsConnect }: ShareProps) {
+  const t = useT();
+  const id = useId();
+  const [pending, setPending] = useState<ShareAsk | null>(null);
+  const [prForm, setPrForm] = useState(false);
+  const [title, setTitle] = useState('');
+  const [body, setBody] = useState('');
+  const [pr, setPr] = useState<{ number: number } | null>(null);
+
+  const refused = (problem: AskProblem | DecideProblem, words: MessageKey) => {
+    tell(words, 'problem');
+    if (NEEDS_CONNECT.has(problem)) onNeedsConnect();
+  };
+
+  const askFor = (request: { action: 'push' } | { action: 'pr'; title: string; body: string }) =>
+    act(async () => {
+      setPending(null);
+      const r = await askShare(bridge, threadId, request);
+      if (!r.ok) return tell('codeErrFailed', 'problem');
+      if (r.data.problem !== null) return refused(r.data.problem, ASK_WORDS[r.data.problem]);
+      setPending(r.data.ask);
+    });
+
+  const answer = (decision: 'approve' | 'deny') => {
+    const shown = pending;
+    if (!shown) return;
+    void act(async () => {
+      setPending(null);
+      const r = await decideShare(bridge, threadId, shown.askId, decision);
+      if (!r.ok) return tell('codeErrFailed', 'problem');
+      if (r.data.worktree) onWorktree(r.data.worktree);
+      if (r.data.problem !== null) return refused(r.data.problem, DECIDE_WORDS[r.data.problem]);
+      if (r.data.done === 'denied') return tell('codeShareDenied', 'ok');
+      if (r.data.done === 'pushed') return tell('codePushed', 'ok', { branch: shown.branch, repo: shown.repo });
+      if (r.data.done === 'pr_opened' && r.data.pr) {
+        setPr({ number: r.data.pr.number });
+        setPrForm(false);
+        setTitle('');
+        setBody('');
+        tell('codePrOpened', 'ok', { number: String(r.data.pr.number) });
+      }
+    });
+  };
+
+  const submitPr = (e: FormEvent) => {
+    e.preventDefault();
+    const text = title.trim();
+    if (text === '' || busy) return;
+    void askFor({ action: 'pr', title: text, body });
+  };
+
+  if (pending) {
+    const details = [
+      { label: t('codeShareRepo'), value: pending.repo },
+      { label: t('codeShareRemote'), value: pending.remote },
+      { label: t('codeShareBranch'), value: pending.branch },
+      ...(pending.action === 'pr' && pending.base !== null ? [{ label: t('codeShareInto'), value: pending.base }] : []),
+    ];
+    const command =
+      pending.action === 'push'
+        ? `${PUSH_TOOL} ${pending.remote} ${pending.branch}:${pending.branch}`
+        : `${pending.repo}: ${pending.branch} -> ${pending.base ?? ''}\n${pending.title ?? ''}`;
+    return (
+      <div className="code-share">
+        <ApprovalCard
+          key={pending.askId}
+          title={t(pending.action === 'push' ? 'codePushCardTitle' : 'codePrCardTitle')}
+          tool={pending.action === 'push' ? PUSH_TOOL : t('codePrTool')}
+          command={command}
+          risk={null}
+          details={details}
+          busy={busy}
+          onApprove={() => answer('approve')}
+          onDeny={() => answer('deny')}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <section className="code-share" aria-labelledby={`${id}-gh`}>
+      <h4 id={`${id}-gh`} className="code-share-title">
+        {t('codeShareHeading')}
+      </h4>
+      <p className="code-quiet">{t('codeShareIntro')}</p>
+      <div className="code-actions">
+        <button type="button" className="btn btn-ghost" aria-disabled={busy} onClick={() => void askFor({ action: 'push' })}>
+          {t('codePush')}
+        </button>
+        <button type="button" className="btn btn-ghost" aria-expanded={prForm} onClick={() => setPrForm((v) => !v)}>
+          {t('codePrStart')}
+        </button>
+        {pr && (
+          <button type="button" className="btn btn-ghost" onClick={() => void openPullRequest(bridge, threadId)}>
+            {t('codePrView')}
+          </button>
+        )}
+      </div>
+      {prForm && (
+        <form className="code-commit" onSubmit={submitPr}>
+          <label htmlFor={`${id}-title`} className="code-commit-label">
+            {t('codePrTitle')}
+          </label>
+          <input
+            id={`${id}-title`}
+            className="code-input"
+            type="text"
+            dir="auto"
+            maxLength={256}
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+          />
+          <label htmlFor={`${id}-body`} className="code-commit-label">
+            {t('codePrBody')}
+          </label>
+          <textarea id={`${id}-body`} className="code-input code-textarea" dir="auto" rows={3} maxLength={10000} value={body} onChange={(e) => setBody(e.target.value)} />
+          <div className="code-actions">
+            <button type="submit" className="btn btn-ghost" aria-disabled={busy || title.trim() === ''}>
+              {t('codePrAsk')}
+            </button>
+          </div>
+        </form>
+      )}
+    </section>
   );
 }
 

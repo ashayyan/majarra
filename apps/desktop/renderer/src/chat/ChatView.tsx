@@ -259,6 +259,8 @@ interface ChatViewProps {
    * its git copy (unlike codeRequest, it never starts one). 0: never asked.
    */
   changesRequest?: number | undefined;
+  /** P7-B4: opens Connected apps, offered when pushing to GitHub needs it connected. */
+  onOpenConnections?: (() => void) | undefined;
 }
 
 /**
@@ -281,6 +283,7 @@ export function ChatView({
   home,
   codeRequest = 0,
   changesRequest = 0,
+  onOpenConnections,
 }: ChatViewProps) {
   const t = useT();
   const locale = useLocale();
@@ -1110,6 +1113,7 @@ export function ChatView({
           worktree={code.worktree}
           onWorktree={code.setWorktree}
           onClose={() => setCodeOpen(false)}
+          onOpenConnections={onOpenConnections}
         />
       )}
       <BrowserPanel bridge={bridge} />

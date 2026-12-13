@@ -1,4 +1,4 @@
-import { API_ENGINES, DEEP_LINK_SCHEME, JOB_GOAL_MAX, type ApiEngineId, type NotifyKind } from '@majarra/shared';
+import { API_ENGINES, DEEP_LINK_SCHEME, GITHUB_MCP_URL, JOB_GOAL_MAX, type ApiEngineId, type NotifyKind } from '@majarra/shared';
 import {
   app,
   BrowserWindow,
@@ -154,7 +154,7 @@ import { inQuietHours, openNotificationSettings } from './notification-settings.
 import { createFairUseNotice } from './routine-fair-use.js';
 import { UpdateChecker, openUpdateSettings } from './updates.js';
 import { createLearnService, openLearnSettings } from './learning.js';
-import { createFolderPicker, createWorktreeService } from './worktrees.js';
+import { createFolderPicker, createWorktreeService, githubFromConnections } from './worktrees.js';
 import { createBotSessions } from './bot-sessions.js';
 import { createBotFileService } from './bot-files.js';
 import { createPageRecording } from './page-recording.js';
@@ -1452,9 +1452,12 @@ if (!app.requestSingleInstanceLock()) {
           background: backgroundMode,
           updates,
           learn,
-          // P7-B4: the folder is picked in main's own dialog; nothing is ever pushed.
+          // P7-B4: the folder is picked in main's own dialog. Push and open-PR use the GitHub
+          // connector's token (P6-B3) for that one step, only after the person's yes on its card.
           worktrees: createWorktreeService({
             manager: worktrees,
+            github: githubFromConnections(signIns, GITHUB_MCP_URL),
+            openExternal: (url) => shell.openExternal(url),
             pickFolder: createFolderPicker({
               showOpenDialog: (options) => {
                 const win = getMainWindow();

@@ -634,6 +634,7 @@ export function App({
             initialDraft={chat.draft}
             codeRequest={codeRequest}
             changesRequest={changesRequest}
+            onOpenConnections={openConnections}
             home={
               atHome
                 ? {
