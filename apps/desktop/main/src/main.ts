@@ -512,6 +512,7 @@ if (!app.requestSingleInstanceLock()) {
     });
     connectorToolsRef = connectorTools;
     // P6-B5: Gmail with the person's own Google client, built just below; Sign in again on its row uses it.
+    // P6-B3: Google Calendar and Google Drive sign in with the same client, each on its own row.
     let gmailClientRef: GmailClient | null = null;
     // P6-B3: GitHub signs in only from its own section, which shows GitHub's code.
     let githubClientRef: GithubClient | null = null;
@@ -522,7 +523,8 @@ if (!app.requestSingleInstanceLock()) {
       signInFor: (serverUrl) => gmailClientRef?.signInFor(serverUrl) ?? githubClientRef?.signInFor(serverUrl) ?? null,
     });
     // P6-B5: the client id in settings, its secret from the clipboard into the vault, the tokens in
-    // the encrypted connection store. Its tools reach the bots like any connected app's.
+    // the encrypted connection store. Its tools reach the bots like any connected app's. P6-B3: the
+    // same client signs in to Google Calendar and Google Drive too, each its own connection.
     const gmailClient = createGmailClient({
       dataDir: app.getPath('userData'),
       vault: () => secrets,

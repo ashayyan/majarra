@@ -31,7 +31,7 @@ const QUIET_CATALOGUE: Partial<Record<BridgeChannel, () => unknown>> = {
   'catalogue.search': () => ({ ok: true, data: { entries: [], total: 0, status: { count: 0, syncedAt: new Date().toISOString(), fullAt: null } } }),
   'phone.get': () => ({ ok: true, data: { enabled: false, server: 'https://ntfy.sh', topic: 'majarra-AbCdEfGhIjKlMnOpQrStUv_-', showGoal: false } }),
   'localMcp.list': () => ({ ok: true, data: { servers: [] } }),
-  'gmailClient.get': () => ({ ok: true, data: { clientId: '', secretSaved: false, status: 'none' } }),
+  'gmailClient.get': () => ({ ok: true, data: { clientId: '', secretSaved: false, status: 'none', calendar: 'none', drive: 'none' } }),
   'githubClient.get': () => ({ ok: true, data: { clientId: '', status: 'none', code: null, problem: null } }),
 };
 

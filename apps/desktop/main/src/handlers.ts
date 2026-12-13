@@ -1553,14 +1553,14 @@ function gmailClientHandlers(
     'gmailClient.get': async () => gmail.get(),
     'gmailClient.setClientId': async ({ clientId }) => gmail.setClientId(clientId),
     'gmailClient.pasteSecret': async () => gmail.pasteSecret(),
-    'gmailClient.connect': async () => {
+    'gmailClient.connect': async ({ app }) => {
       try {
-        return await gmail.connect();
+        return await gmail.connect(app);
       } catch (error) {
         throw connectionFailure(error);
       }
     },
-    'gmailClient.revoke': async () => gmail.revoke(),
+    'gmailClient.revoke': async ({ app }) => gmail.revoke(app),
     'gmailClient.forget': async () => gmail.forget(),
   };
 }

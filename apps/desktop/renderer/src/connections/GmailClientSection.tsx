@@ -1,15 +1,15 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { GOOGLE_CLIENT_ID_MAX, GOOGLE_CLIENT_ID_PATTERN, type GmailClientView, type MajarraBridge } from '../bridge';
+import { GOOGLE_APPS, GOOGLE_CLIENT_ID_MAX, GOOGLE_CLIENT_ID_PATTERN, type GmailClientView, type GoogleApp, type MajarraBridge } from '../bridge';
 import { useT, type MessageKey } from '../i18n';
 import { Skeleton } from '../states/Skeleton';
 import { connectErrorKey } from './api';
 import {
-  connectGmail,
+  connectGoogleApp,
   forgetGmailClient,
   getGmailClient,
   normalizeClientId,
   pasteGmailSecret,
-  revokeGmail,
+  revokeGoogleApp,
   setGmailClientId,
   type GmailClientResult,
 } from './gmailClientApi';
@@ -20,6 +20,9 @@ import {
  * reads the clipboard once, keeps the secret in the vault and clears the clipboard, so no secret is
  * typed or shown here. Connect signs in in their own browser; Majarra asks only to read mail and
  * write drafts, and every send still waits for their yes. Revoke ends the sign-in at Google.
+ *
+ * P6-B3: Google Calendar and Google Drive use the same client, each as its own sign-in, so they are
+ * rows of this section (Connect / Revoke each), not sections of their own: the screen is long enough.
  */
 
 type Load = { status: 'loading' } | { status: 'error' } | { status: 'ready'; view: GmailClientView };
@@ -31,11 +34,35 @@ const ERROR_WORDS: Record<string, MessageKey> = {
   SECRET_STORE_UNAVAILABLE: 'connErrNoVault',
 };
 
-const STATUS_WORDS: Record<GmailClientView['status'], MessageKey> = {
-  none: 'gmailStatusNone',
-  connected: 'gmailStatusConnected',
-  needs_sign_in: 'gmailStatusNeedsSignIn',
+type Status = GmailClientView['status'];
+
+/** Each Google app's words: its status lines, its Connect button, what its Connect and Revoke said. */
+const APP_WORDS: Record<GoogleApp, { status: Record<Status, MessageKey>; connect: MessageKey; connected: MessageKey; revoke: MessageKey; revoked: MessageKey }> = {
+  gmail: {
+    status: { none: 'gmailStatusNone', connected: 'gmailStatusConnected', needs_sign_in: 'gmailStatusNeedsSignIn' },
+    connect: 'gmailConnect',
+    connected: 'gmailConnected',
+    revoke: 'googleRevokeGmail',
+    revoked: 'gmailRevoked',
+  },
+  calendar: {
+    status: { none: 'googleCalendarStatusNone', connected: 'googleCalendarStatusConnected', needs_sign_in: 'googleCalendarStatusNeedsSignIn' },
+    connect: 'googleCalendarConnect',
+    connected: 'googleCalendarConnected',
+    revoke: 'googleRevokeCalendar',
+    revoked: 'googleCalendarRevoked',
+  },
+  drive: {
+    status: { none: 'googleDriveStatusNone', connected: 'googleDriveStatusConnected', needs_sign_in: 'googleDriveStatusNeedsSignIn' },
+    connect: 'googleDriveConnect',
+    connected: 'googleDriveConnected',
+    revoke: 'googleRevokeDrive',
+    revoked: 'googleDriveRevoked',
+  },
 };
+
+/** An app's sign-in in the view (Gmail's is `status`, kept from P6-B5). */
+const statusOf = (view: GmailClientView, app: GoogleApp): Status => (app === 'gmail' ? view.status : view[app]);
 
 const errorWords = (code: string): MessageKey => ERROR_WORDS[code] ?? connectErrorKey(code);
 
@@ -44,7 +71,8 @@ export function GmailClientSection({ bridge, onChanged }: { bridge: MajarraBridg
   const ids = { title: useId(), clientId: useId(), clientHint: useId(), secretHint: useId() };
   const [load, setLoad] = useState<Load>({ status: 'loading' });
   const [clientId, setClientId] = useState('');
-  const [busy, setBusy] = useState<'connect' | 'other' | null>(null);
+  /** The app whose Connect waits for the browser, or 'other' for any other press. */
+  const [busy, setBusy] = useState<GoogleApp | 'other' | null>(null);
   const [notice, setNotice] = useState<{ key: MessageKey; problem: boolean } | null>(null);
   const alive = useRef(true);
 
@@ -96,9 +124,14 @@ export function GmailClientSection({ bridge, onChanged }: { bridge: MajarraBridg
 
   const view = load.view;
 
-  const run = async (kind: 'connect' | 'other', action: () => Promise<GmailClientResult>, done: MessageKey, changesList = false) => {
+  const run = async (
+    kind: GoogleApp | 'other',
+    action: () => Promise<GmailClientResult>,
+    done: MessageKey | ((next: GmailClientView) => MessageKey),
+    changesList = false,
+  ) => {
     setBusy(kind);
-    setNotice(kind === 'connect' ? { key: 'connWaiting', problem: false } : null);
+    setNotice(kind !== 'other' ? { key: 'connWaiting', problem: false } : null);
     const result = await action();
     if (!alive.current) return;
     setBusy(null);
@@ -108,14 +141,20 @@ export function GmailClientSection({ bridge, onChanged }: { bridge: MajarraBridg
     }
     setLoad({ status: 'ready', view: result.value });
     setClientId(result.value.clientId);
-    setNotice({ key: done, problem: false });
+    setNotice({ key: typeof done === 'function' ? done(result.value) : done, problem: false });
     if (changesList) onChanged?.();
   };
+
+  /** Main tells Google only when the last app is revoked; while another is signed in, say so. */
+  const revokedWords =
+    (app: GoogleApp) =>
+    (next: GmailClientView): MessageKey =>
+      GOOGLE_APPS.some((other) => other !== app && statusOf(next, other) !== 'none') ? 'googleRevokedHereOnly' : APP_WORDS[app].revoked;
 
   const typed = normalizeClientId(clientId);
   const typedValid = typed === '' || GOOGLE_CLIENT_ID_PATTERN.test(typed);
   const ready = view.clientId !== '' && view.secretSaved;
-  const signedIn = view.status !== 'none';
+  const signedIn = GOOGLE_APPS.some((app) => statusOf(view, app) !== 'none');
 
   return (
     <section className="phone" aria-labelledby={ids.title} data-gmail-status={view.status}>
@@ -179,33 +218,53 @@ export function GmailClientSection({ bridge, onChanged }: { bridge: MajarraBridg
         </p>
       </div>
 
-      <p className="sand small" data-gmail="status">
-        {t(STATUS_WORDS[view.status])}
-      </p>
+      <ul className="catalogue-list" aria-label={t('googleAppsLabel')}>
+        {GOOGLE_APPS.map((app) => {
+          const status = statusOf(view, app);
+          const words = APP_WORDS[app];
+          const gmail = app === 'gmail';
+          return (
+            <li key={app} className="catalogue-sync" data-google-app={app} data-status={status}>
+              <p className="sand small" {...(gmail && { 'data-gmail': 'status' })}>
+                {t(words.status[status])}
+              </p>
+              <span className="phone-topic-row">
+                {status !== 'connected' && (
+                  <button
+                    type="button"
+                    className="btn"
+                    {...(gmail && { 'data-gmail': 'connect' })}
+                    disabled={busy !== null || !ready}
+                    onClick={() => void run(app, () => connectGoogleApp(bridge, app), words.connected, true)}
+                  >
+                    {t(busy === app ? 'gmailConnecting' : words.connect)}
+                  </button>
+                )}
+                {status !== 'none' && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    {...(gmail && { 'data-gmail': 'revoke' })}
+                    aria-label={t(words.revoke)}
+                    disabled={busy !== null}
+                    onClick={() => void run('other', () => revokeGoogleApp(bridge, app), revokedWords(app), true)}
+                  >
+                    {t('gmailRevoke')}
+                  </button>
+                )}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
 
-      <div className="catalogue-sync">
-        {view.status !== 'connected' && (
-          <button
-            type="button"
-            className="btn"
-            data-gmail="connect"
-            disabled={busy !== null || !ready}
-            onClick={() => void run('connect', () => connectGmail(bridge), 'gmailConnected', true)}
-          >
-            {t(busy === 'connect' ? 'gmailConnecting' : 'gmailConnect')}
-          </button>
-        )}
-        {signedIn && (
-          <button type="button" className="btn btn-ghost" data-gmail="revoke" disabled={busy !== null} onClick={() => void run('other', () => revokeGmail(bridge), 'gmailRevoked', true)}>
-            {t('gmailRevoke')}
-          </button>
-        )}
-        {!signedIn && (view.clientId !== '' || view.secretSaved) && (
+      {!signedIn && (view.clientId !== '' || view.secretSaved) && (
+        <div className="catalogue-sync">
           <button type="button" className="btn btn-ghost" data-gmail="forget" disabled={busy !== null} onClick={() => void run('other', () => forgetGmailClient(bridge), 'gmailForgot')}>
             {t('gmailForget')}
           </button>
-        )}
-      </div>
+        </div>
+      )}
 
       {notice !== null && (
         <p className={notice.problem ? 'connections-error' : 'connections-notice'} role={notice.problem ? 'alert' : 'status'} aria-live="polite">
