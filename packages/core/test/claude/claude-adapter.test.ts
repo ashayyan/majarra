@@ -106,8 +106,8 @@ describe('ClaudeAdapter process handling', () => {
     await expect(
       engine.send('idle', { type: 'approval_decision', approvalId: 'nope', decision: 'approve' }),
     ).rejects.toMatchObject({ code: 'NOT_WAITING' });
-    await expect(engine.send('idle', { type: 'user_text', text: 'مرحبا' })).rejects.toMatchObject({
-      code: 'UNSUPPORTED',
+    await expect(engine.send('idle', { type: 'user_text', text: '   ' })).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
     });
     controller.abort();
     for (let r = await iter.next(); !r.done; r = await iter.next());

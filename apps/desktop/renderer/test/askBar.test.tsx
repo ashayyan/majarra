@@ -915,3 +915,59 @@ describe('Ask bar settings without the ask bar', () => {
     expect(await screen.findByRole('checkbox', { name: en.askBarEnabled })).toBeChecked();
   });
 });
+
+// run-error-messages: a run the bar started that fails says why in the chat's own words (an
+// expired sign-in asks to sign in again), never a bare "failed" or the engine's text.
+describe('a failed answer in the bar says why (run-error-messages)', () => {
+  const renderBar = (locale: 'en' | 'ar') => {
+    // The scripted reply is far off: the test sends the run's end itself.
+    const mock = createMockBridge({ reply: ['late'], stepMs: 60_000 });
+    const runs: string[] = [];
+    const invoke = vi.fn(async (channel: BridgeChannel, payload: unknown) => {
+      const r = await mock.invoke(channel, payload as never);
+      if (channel === 'askBar.ask') runs.push((r as { data: { runId: string } }).data.runId);
+      return r;
+    });
+    const bridge: MajarraBridge = { ...mock, invoke: invoke as MajarraBridge['invoke'] };
+    render(
+      <I18nProvider locale={locale}>
+        <AskBar bridge={bridge} />
+      </I18nProvider>,
+    );
+    return { mock, runs, user: userEvent.setup() };
+  };
+
+  for (const locale of ['en', 'ar'] as const) {
+    it(`an expired sign-in shows the "sign in again" message, in ${locale}`, async () => {
+      const s = locale === 'en' ? en : ar;
+      const { mock, runs, user } = renderBar(locale);
+      await user.type(screen.getByRole('textbox', { name: s.askBarLabel }), 'Hello{Enter}');
+      await screen.findByRole('region', { name: s.askBarAnswerLabel });
+      const threadId = mock.askBarAsks()[0]?.threadId ?? '';
+      act(() => {
+        mock.emit({
+          threadId,
+          event: { type: 'error', runId: runs[0] ?? '', seq: 0, code: 'AUTH_REQUIRED', message: 'OAuth token has expired. Please run /login', retryable: false },
+        });
+      });
+      const state = screen.getByRole('status');
+      expect(state).toHaveTextContent(s.runErrAuth);
+      expect(state).not.toHaveTextContent(s.askBarStateFailed);
+      expect(document.body).not.toHaveTextContent('OAuth');
+      // The way to sign in again stays one press away: the chat in Majarra's window.
+      expect(screen.getByRole('button', { name: s.askBarOpenInMajarra })).toBeInTheDocument();
+    });
+  }
+
+  it('keeps the code of the error in the answer, and the plain failed line for a job', () => {
+    const run = startAnswer('t', 'r');
+    const failed = applyAnswerEvent(run, {
+      threadId: 't',
+      event: { type: 'error', runId: 'r', seq: 0, code: 'RATE_LIMITED', message: 'HTTP 429', retryable: true },
+    });
+    expect(failed).toMatchObject({ phase: 'failed', error: 'RATE_LIMITED' });
+    expect(JSON.stringify(failed)).not.toContain('429');
+    expect(run.error).toBeNull();
+    expect(startJobAnswer('t', 'j').error).toBeNull();
+  });
+});

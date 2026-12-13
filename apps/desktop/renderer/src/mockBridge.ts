@@ -118,6 +118,7 @@ import {
 import { pcAppName } from './pc/api';
 import type { DiffFile, Worktree } from './code/api';
 import type { EngineDetectResult } from './engines/detect';
+import type { EngineErrorCode } from './chat/chatState';
 import { toolTarget } from './chat/tools';
 import type { Locale } from './i18n/locales';
 import type { BotView, GalaxyView, RoomView } from './galaxy/model';
@@ -578,7 +579,18 @@ export interface MockBridgeOptions {
    * tool calls for thread.get and tool.get. 'manual' plays nothing; tests call emit() instead.
    */
   reply?: 'manual' | 'approval' | 'demo' | 'demoFail' | 'todo' | 'clarify' | readonly string[];
+  /**
+   * P7-B1: what thread.queue.steer answers while a reply is held ('manual'). steered (default): the
+   * run takes the note, stored as a steering message; engine: this engine reads it when it
+   * finishes, so it waits in the queue; approval_pending: an approval waits, nothing is done.
+   */
+  steer?: 'steered' | 'engine' | 'approval_pending';
   stepMs?: number;
+  /**
+   * Chats whose newest run failed before the page opened, by thread id: thread.get's
+   * lastRunError, as main reads it from the run row. A run played here then replaces it.
+   */
+  runErrors?: Readonly<Record<string, { code: EngineErrorCode; kept: boolean }>>;
   /** What engine.detect answers. Default: ready, version 2.1.0. */
   detect?: EngineDetectResult;
   /** P3-B6: what engine.installed answers. Default: none (OpenCode not installed). */
@@ -1026,6 +1038,8 @@ interface StoredMessage {
   tools?: StoredTool[];
   /** The room member that wrote a reply (P2-B2). */
   botId?: string;
+  /** P7-B1: a note handed to a run while it worked. */
+  steering?: true;
 }
 
 /** A stored message as thread.get answers it: tools as summaries, never their input. */
@@ -1193,6 +1207,8 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     string,
     { threadId: string; timers: ReturnType<typeof setTimeout>[]; nextSeq: number; started: boolean }
   >();
+  /** thread.get's lastRunError: the chat's newest run failed (options.runErrors, or a run here). */
+  const runErrors = new Map<string, { code: EngineErrorCode; kept: boolean }>(Object.entries(options.runErrors ?? {}));
   /** Runs stopped at an approval gate, by runId. `shown` once its approval_request went out. */
   const waiting = new Map<
     string,
@@ -1266,6 +1282,8 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     const run = live.get(runId) ?? { threadId, timers: [], nextSeq: from, started: offsetMs === 0 };
     live.set(runId, run);
     run.timers = [];
+    // A new run is the chat's newest: an earlier failure is no longer its last word.
+    if (from === 0) runErrors.delete(threadId);
     events.forEach((event, i) => {
       if (event.type === 'text_delta') text += event.text as string;
       if (keepTools && event.type === 'tool_call') tools.push({ id: crypto.randomUUID(), name: String(event.name), input: event.input, status: 'done' });
@@ -1277,6 +1295,12 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
           if (event.type === 'result') {
             const message = store(threadId, 'assistant', reply, botId);
             if (kept.length > 0) message.tools = kept;
+            live.delete(runId);
+          }
+          // Like main: what streamed before an error stays stored, and the run row keeps the code.
+          if (event.type === 'error') {
+            if (reply !== '') store(threadId, 'assistant', reply, botId);
+            runErrors.set(threadId, { code: event.code as EngineErrorCode, kept: reply !== '' });
             live.delete(runId);
           }
           run.nextSeq = from + i + 1;
@@ -1835,7 +1859,11 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
           if (end < 0) return { ok: true, data: { ...thread, messages: [], hasMore: false } };
         }
         const start = typeof limit === 'number' ? Math.max(0, end - limit) : 0;
-        return { ok: true, data: { ...thread, messages: all.slice(start, end).map(messageView), hasMore: start > 0 } };
+        const failed = before === undefined ? runErrors.get(threadId) : undefined;
+        return {
+          ok: true,
+          data: { ...thread, messages: all.slice(start, end).map(messageView), hasMore: start > 0, ...(failed && { lastRunError: failed }) },
+        };
       }
       case 'thread.setModel': {
         // P8-F2 /model: like main, only a plain chat; a model id or null for the default.
@@ -2631,6 +2659,33 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         if (list.length >= QUEUE_MAX_PER_THREAD) return { ok: true, data: { queued: queueOf(p.threadId), runId: null, problem: 'full' } };
         queues.set(p.threadId, [...list, { id: `mock-queued-${++queueSeq}`, text: p.text, createdAt: new Date(0).toISOString() }]);
         return { ok: true, data: { queued: queueOf(p.threadId), runId: null, problem: null } };
+      }
+      case 'thread.queue.steer': {
+        const p = (payload ?? {}) as { threadId?: unknown; text?: unknown };
+        if (!hasKeys(payload, ['threadId', 'text']) || typeof p.threadId !== 'string' || typeof p.text !== 'string') return badSecret(channel);
+        if (p.text.trim() === '' || p.text.length > 32_000) return badSecret(channel);
+        if (!threads.some((t) => t.id === p.threadId)) return { ok: false, error: { code: 'NOT_FOUND', message: 'Not found' } };
+        const answer = { note: null, runId: null, reason: null };
+        if (options.reply !== 'manual') {
+          // Nothing is running here: it goes out as the next message.
+          store(p.threadId, 'user', p.text);
+          play(p.threadId, options.reply ?? SAMPLE_REPLY);
+          return { ok: true, data: { ...answer, outcome: 'sent', runId: `mock-queue-run-${++queueSeq}`, queued: queueOf(p.threadId) } };
+        }
+        const mode = options.steer ?? 'steered';
+        if (mode === 'approval_pending') return { ok: true, data: { ...answer, outcome: 'approval_pending', queued: queueOf(p.threadId) } };
+        if (mode === 'engine') {
+          const list = queues.get(p.threadId) ?? [];
+          if (list.length >= QUEUE_MAX_PER_THREAD) return { ok: true, data: { ...answer, outcome: 'full', queued: queueOf(p.threadId) } };
+          queues.set(p.threadId, [...list, { id: `mock-queued-${++queueSeq}`, text: p.text, createdAt: new Date(0).toISOString() }]);
+          return { ok: true, data: { ...answer, outcome: 'queued', reason: 'engine', queued: queueOf(p.threadId) } };
+        }
+        const note = store(p.threadId, 'user', p.text);
+        note.steering = true;
+        return {
+          ok: true,
+          data: { ...answer, outcome: 'steered', note: { id: note.id, text: note.text, createdAt: note.createdAt }, runId: 'mock-live-run', queued: queueOf(p.threadId) },
+        };
       }
       case 'thread.queue.list': {
         const p = (payload ?? {}) as { threadId?: unknown };

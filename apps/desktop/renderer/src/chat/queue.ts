@@ -85,3 +85,36 @@ export async function sendNextWaiting(
   if (!waiting || runId === undefined) return { ok: false, code: 'BAD_RESPONSE' };
   return { ok: true, data: { waiting, runId } };
 }
+
+/** P7-B1 steering: what became of a note (packages/shared/src/queue.ts thread.queue.steer). */
+export type SteerResult =
+  | { outcome: 'steered'; note: { id: string; text: string }; waiting: WaitingMessage[] }
+  | { outcome: 'queued'; reason: 'engine' | 'ending'; waiting: WaitingMessage[] }
+  | { outcome: 'sent'; runId: string; waiting: WaitingMessage[] }
+  | { outcome: 'approval_pending' | 'full'; waiting: WaitingMessage[] };
+
+/** thread.queue.steer: a note for the live run, read at its next step; never an approval's answer. */
+export async function steerMessage(bridge: MajarraBridge, threadId: string, text: string): Promise<Answer<SteerResult>> {
+  const r = await ask(() => bridge.invoke('thread.queue.steer', { threadId, text }));
+  if (!r.ok) return r;
+  const waiting = readWaiting(r.data.queued);
+  if (!waiting) return { ok: false, code: 'BAD_RESPONSE' };
+  const bad = { ok: false as const, code: 'BAD_RESPONSE' };
+  switch (r.data.outcome) {
+    case 'steered': {
+      const note = r.data.note;
+      if (!isRecord(note) || !isId(note.id) || typeof note.text !== 'string' || note.text === '') return bad;
+      return { ok: true, data: { outcome: 'steered', note: { id: note.id, text: note.text }, waiting } };
+    }
+    case 'queued':
+      if (r.data.reason !== 'engine' && r.data.reason !== 'ending') return bad;
+      return { ok: true, data: { outcome: 'queued', reason: r.data.reason, waiting } };
+    case 'sent':
+      return isId(r.data.runId) ? { ok: true, data: { outcome: 'sent', runId: r.data.runId, waiting } } : bad;
+    case 'approval_pending':
+    case 'full':
+      return { ok: true, data: { outcome: r.data.outcome, waiting } };
+    default:
+      return bad;
+  }
+}

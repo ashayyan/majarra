@@ -100,6 +100,7 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'thread.queue.list',
   'thread.queue.remove',
   'thread.queue.sendNext',
+  'thread.queue.steer',
   'worktree.get',
   'worktree.create',
   'worktree.diff',
@@ -605,6 +606,12 @@ export interface BridgeRequests {
   'thread.queue.remove': { threadId: string; id: string };
   /** Sends the oldest now (after a stop or an error); nothing while a run is live. Resolves { queued, runId }. */
   'thread.queue.sendNext': { threadId: string };
+  /**
+   * P7-B1 steering: a short note for the live run, read at its next step without stopping it.
+   * Resolves { outcome: steered | queued | sent | approval_pending | full, note (the stored message
+   * when steered), runId, queued, reason (engine | ending when queued) }. Never answers an approval.
+   */
+  'thread.queue.steer': { threadId: string; text: string };
   /** P7-B4: the chat's own git worktree, or { worktree: null }. */
   'worktree.get': { threadId: string };
   /** Main asks for the folder in its own dialog. Resolves { worktree, problem }. */

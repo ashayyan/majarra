@@ -151,3 +151,53 @@ describe('ThreadStore.toolDetail', () => {
     expect(store.toolDetail(randomUUID())).toBeNull();
   });
 });
+
+// A chat whose newest run failed says so again when it is opened (run-error-messages): the code
+// from the run row only, never the engine's words, and whether that run left text behind.
+describe('thread.get: the newest run failed', () => {
+  function run(threadId: string, status: string, errorCode: string | null, text?: string): string {
+    const runId = randomUUID();
+    db.prepare(
+      "INSERT INTO run (id, thread_id, bot_id, engine, model, status, error_code, started_at) VALUES (?, ?, NULL, 'fake', NULL, ?, ?, ?)",
+    ).run(runId, threadId, status, errorCode, stamp());
+    if (text !== undefined) {
+      db.prepare(
+        "INSERT INTO message (id, thread_id, run_id, bot_id, role, text, created_at) VALUES (?, ?, ?, NULL, 'assistant', ?, ?)",
+      ).run(randomUUID(), threadId, runId, text, stamp());
+    }
+    return runId;
+  }
+
+  it('gives the code of a failed newest run, whole thread and newest page alike', () => {
+    const { id } = thread(1);
+    run(id, 'error', 'AUTH_REQUIRED');
+    expect(must(store.get(id)).lastRunError).toEqual({ code: 'AUTH_REQUIRED', kept: false });
+    expect(must(store.get(id, { limit: 10 })).lastRunError).toEqual({ code: 'AUTH_REQUIRED', kept: false });
+  });
+
+  it('says the failed run kept the text it wrote before it stopped', () => {
+    const { id } = thread(1);
+    run(id, 'error', 'NETWORK', 'half a reply');
+    expect(must(store.get(id)).lastRunError).toEqual({ code: 'NETWORK', kept: true });
+  });
+
+  it('says nothing when the newest run did not fail, or there is no run', () => {
+    const { id } = thread(1);
+    expect(must(store.get(id)).lastRunError).toBeUndefined();
+    run(id, 'error', 'RATE_LIMITED');
+    run(id, 'done', null, 'ok');
+    expect(must(store.get(id)).lastRunError).toBeUndefined();
+    const other = thread(1);
+    run(other.id, 'running', null);
+    expect(must(store.get(other.id)).lastRunError).toBeUndefined();
+  });
+
+  it('reads an unknown or missing code as UNKNOWN, and leaves it off older pages', () => {
+    const { id } = thread(3);
+    run(id, 'error', 'SOMETHING_NEW');
+    expect(must(store.get(id)).lastRunError).toEqual({ code: 'UNKNOWN', kept: false });
+    const first = must(store.get(id, { limit: 1 }));
+    const before = must(first.messages[0]).id;
+    expect(must(store.get(id, { limit: 1, before })).lastRunError).toBeUndefined();
+  });
+});

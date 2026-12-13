@@ -94,6 +94,24 @@ describe('thread calls', () => {
     expect(await getThread(bridgeAnswering({ ok: true, data: bad }).bridge, TID)).toEqual({ ok: false, code: 'BAD_RESPONSE' });
   });
 
+  it('getThread reads the code a failed newest run left, and drops one it does not know (run-error-messages)', async () => {
+    const at = '2026-12-10T10:00:00.000Z';
+    const base = { id: TID, title: 't', createdAt: at, updatedAt: at, messages: [] };
+    const read = async (lastRunError: unknown) =>
+      getThread(bridgeAnswering({ ok: true, data: { ...base, lastRunError } }).bridge, TID);
+    expect(await read({ code: 'AUTH_REQUIRED', kept: false })).toEqual({
+      ok: true,
+      thread: { id: TID, title: 't', messages: [], hasMore: false, runError: { code: 'AUTH_REQUIRED', kept: false } },
+    });
+    expect(await read({ code: 'NETWORK', kept: true })).toMatchObject({ thread: { runError: { code: 'NETWORK', kept: true } } });
+    // Off-shape: no note rather than a wrong one; the chat still opens.
+    for (const odd of [{ code: 'OAuth token has expired' }, { code: 'NETWORK' }, 'AUTH_REQUIRED', null]) {
+      const r = await read(odd);
+      expect(r.ok).toBe(true);
+      expect(r.ok && r.thread.runError).toBeUndefined();
+    }
+  });
+
   it('getToolDetail returns the input text once main has it, and a code otherwise (P1.5-F2)', async () => {
     const { bridge, invoke } = bridgeAnswering({ ok: true, data: { id: 'tr1', name: 'Bash', status: 'done', input: '{}' } });
     expect(await getToolDetail(bridge, 'tr1')).toEqual({ ok: true, input: '{}' });

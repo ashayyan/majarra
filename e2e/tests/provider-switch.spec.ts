@@ -153,6 +153,13 @@ for (const locale of ['ar', 'en'] as const) {
     await expect(page.getByText(RAW_AUTH_MESSAGE)).toHaveCount(0);
     expect(await page.locator('body').textContent()).not.toContain('OAuth');
 
+    // run-error-messages: reopened later, the chat says the same thing again, from the run row.
+    await page.reload();
+    await expect(composer(page, locale)).toBeVisible();
+    await page.getByRole('list', { name: say(locale, 'threadsNav'), exact: true }).getByRole('button').first().click();
+    await expect(page.getByRole('alert')).toHaveText(say(locale, 'runErrAuth'));
+    expect(await page.locator('body').textContent()).not.toContain('OAuth');
+
     const runs = await readRuns(launched);
     expect(runs).toMatchObject([{ status: 'error', error_code: 'AUTH_REQUIRED', usageEngine: null }]);
   });

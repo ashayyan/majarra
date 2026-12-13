@@ -63,4 +63,35 @@ describe('thread.queue.* (P7-B1)', () => {
     orchestrator.cancelThread(threadId);
     await vi.waitFor(() => expect(runs().at(-1)).toBe('cancelled'));
   });
+
+  it('thread.queue.steer: a note for the live run, read at its next step; stored on that run', async () => {
+    const orchestrator = new Orchestrator({ db, threads, engine: new FakeEngine({ steerable: true }), onEvent: () => undefined, queue: new QueuedMessages(db) });
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', threads, orchestrator });
+    const threadId = threads.create({ title: 't' }).id;
+    await handlers['thread.send']({ threadId, text: 'steer' });
+    await vi.waitFor(() => expect(runs()).toEqual(['running']));
+    const r = await handlers['thread.queue.steer']({ threadId, text: 'use the 2025 numbers' });
+    expect(r).toMatchObject({ outcome: 'steered', reason: null, queued: [] });
+    expect(r.note?.text).toBe('use the 2025 numbers');
+    await vi.waitFor(() => expect(runs()).toEqual(['done']), { timeout: 5_000 });
+    const shown = (await handlers['thread.get']({ threadId }))?.messages ?? [];
+    expect(shown.filter((m) => m.steering === true).map((m) => m.text)).toEqual(['use the 2025 numbers']);
+    await expect(handlers['thread.queue.steer']({ threadId: UNKNOWN, text: 'x' })).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  it('thread.queue.steer: an engine that cannot take notes mid-run queues it and says so', async () => {
+    const orchestrator = new Orchestrator({ db, threads, engine: new FakeEngine(), onEvent: () => undefined, queue: new QueuedMessages(db) });
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', threads, orchestrator });
+    const threadId = threads.create({ title: 't' }).id;
+    await handlers['thread.send']({ threadId, text: 'slow' });
+    const r = await handlers['thread.queue.steer']({ threadId, text: 'tool_call' });
+    expect(r).toMatchObject({ outcome: 'queued', reason: 'engine', note: null, runId: null });
+    await vi.waitFor(() => expect(prompts()).toEqual(['slow', 'tool_call']), { timeout: 5_000 });
+    await vi.waitFor(() => expect(runs()).toEqual(['done', 'done']), { timeout: 5_000 });
+  });
+
+  it('thread.queue.steer without an orchestrator is not implemented', async () => {
+    const handlers = createDefaultHandlers({ appVersion: '0.0.0', threads });
+    await expect(handlers['thread.queue.steer']({ threadId: UNKNOWN, text: 'x' })).rejects.toBeInstanceOf(NotImplementedError);
+  });
 });

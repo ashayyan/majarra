@@ -15,7 +15,7 @@ import type {
   RoutineListResponse,
   RoutineRunNowResponse,
 } from './routine.js';
-import type { EngineDetectResult, EngineInstalledResponse } from './engine.js';
+import type { EngineDetectResult, EngineErrorCode, EngineInstalledResponse } from './engine.js';
 import type { JobAnswerResponse, JobCancelResponse, JobView } from './job.js';
 import type { ConnectionListResponse, ConnectionRevokeAllResponse, ConnectionRevokeResponse, ConnectionView } from './connection.js';
 import type { CatalogueRefreshResponse, CatalogueSearchResponse } from './catalogue.js';
@@ -67,7 +67,7 @@ import type { OffersCloseResponse, OffersListResponse } from './offers.js';
 import type { BriefGetResponse, BriefNowResponse, BriefSetResponse } from './brief.js';
 import type { UpdateOpenPageResponse, UpdateStatus } from './updates.js';
 import type { LearnDiscardResponse, LearnKeepResponse, LearnState } from './learn.js';
-import type { QueueAddResponse, QueueListResponse, QueueRemoveResponse, QueueSendNextResponse } from './queue.js';
+import type { QueueAddResponse, QueueListResponse, QueueRemoveResponse, QueueSendNextResponse, QueueSteerResponse } from './queue.js';
 import type {
   WorktreeApplyResponse,
   WorktreeAskResponse,
@@ -126,12 +126,22 @@ export interface ThreadMessage {
   tools?: ToolSummary[];
   /** The bot that wrote an assistant message (P2-B2: who answered in a room); absent otherwise. */
   botId?: string;
+  /**
+   * P7-B1 steering: one of the person's messages written while a bot worked and handed to that
+   * run, which read it at its next step without stopping. Absent on every other message.
+   */
+  steering?: true;
 }
 
 export interface ThreadDetail extends ThreadSummary {
   messages: ThreadMessage[];
   /** Older messages exist before this page (P1.5-F2). Always false for a whole thread. */
   hasMore: boolean;
+  /**
+   * The thread's newest run ended in an error: its code from the run row (never the engine's
+   * words) and whether it left text behind. Absent otherwise, and on an older page.
+   */
+  lastRunError?: { code: EngineErrorCode; kept: boolean };
 }
 
 
@@ -267,6 +277,7 @@ export interface IpcResponses {
   'thread.queue.list': QueueListResponse;
   'thread.queue.remove': QueueRemoveResponse;
   'thread.queue.sendNext': QueueSendNextResponse;
+  'thread.queue.steer': QueueSteerResponse;
   'worktree.get': WorktreeGetResponse;
   'worktree.create': WorktreeCreateResponse;
   'worktree.diff': WorktreeDiffResponse;

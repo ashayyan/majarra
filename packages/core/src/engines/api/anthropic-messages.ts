@@ -45,7 +45,11 @@ function messages(turns: readonly Turn[]): { role: 'user' | 'assistant'; content
   const out: { role: 'user' | 'assistant'; content: Block[] }[] = [];
   for (const turn of turns) {
     if (turn.role === 'user') {
-      out.push({ role: 'user', content: [{ type: 'text', text: turn.text.length > 0 ? turn.text : '…' }] });
+      const text: Block = { type: 'text', text: turn.text.length > 0 ? turn.text : '…' };
+      // P7-B1: a note right after tool results goes in the same user message, after them.
+      const prev = out.at(-1);
+      if (prev?.role === 'user') prev.content.push(text);
+      else out.push({ role: 'user', content: [text] });
     } else if (turn.role === 'assistant') {
       // Signed thinking must go back exactly as it came, in its place, to go on with the same turn.
       if (turn.replay !== undefined && turn.replay.length > 0) {

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { COSTED_TURN_USD, FAKE_SCRIPTS, FakeEngine, fakeRecallText, type FakeScript } from '../src/engines/fake-engine.js';
+import { COSTED_TURN_USD, FAKE_SCRIPTS, FakeEngine, fakeRecallText, fakeSteerText, type FakeScript } from '../src/engines/fake-engine.js';
 import { EngineInputError } from '../src/engines/types.js';
 import { collect } from './contract/engine-contract.js';
 
 describe('FakeEngine', () => {
-  it('ships the eleven recorded scripts', () => {
+  it('ships the twelve recorded scripts', () => {
     expect(Object.keys(FAKE_SCRIPTS).sort()).toEqual([
       'approval',
       'auth_expired',
@@ -14,6 +14,7 @@ describe('FakeEngine', () => {
       'plain',
       'recall',
       'slow',
+      'steer',
       'timed',
       'todo',
       'tool_call',
@@ -171,6 +172,54 @@ describe('FakeEngine', () => {
       },
     });
     expect(code).toBe('UNSUPPORTED');
+  });
+
+  it('steerable (P7-B1): a note sent while it works is read at its next step, and the run goes on', async () => {
+    const engine = new FakeEngine({ steerable: true });
+    let sent = false;
+    const events = await collect(engine, 'steer', {
+      runId: 'st',
+      threadId: 'thread-st',
+      onEvent: async (e) => {
+        if (e.type !== 'tool_call' || sent) return;
+        sent = true;
+        await engine.send('st', { type: 'user_text', text: 'use the 2025 numbers' });
+      },
+    });
+    const text = events.flatMap((e) => (e.type === 'text_delta' ? [e.text] : [])).join('');
+    expect(text).toContain(fakeSteerText('use the 2025 numbers'));
+    expect(events.at(-1)).toMatchObject({ type: 'result', status: 'completed' });
+    // The session remembers the note as the person's words.
+    const recall = new FakeEngine({ steerable: true, scripts: { steer: FAKE_SCRIPTS.steer, plain: FAKE_SCRIPTS.recall } });
+    let once = false;
+    await collect(recall, 'steer', {
+      runId: 'st2',
+      threadId: 'thread-st2',
+      onEvent: async (e) => {
+        if (e.type !== 'tool_call' || once) return;
+        once = true;
+        await recall.send('st2', { type: 'user_text', text: 'note' });
+      },
+    });
+    const after = await collect(recall, 'again', { runId: 'st3', threadId: 'thread-st2' });
+    expect(after.flatMap((e) => (e.type === 'text_delta' ? [e.text] : [])).join('')).toContain('3 رسائل');
+  });
+
+  it('steerable: a note never answers an approval; while one waits it is refused as AWAITING_APPROVAL', async () => {
+    const engine = new FakeEngine({ steerable: true });
+    let code: string | undefined;
+    const events = await collect(engine, 'approval', {
+      runId: 'sa',
+      onEvent: async (e) => {
+        if (e.type !== 'approval_request') return;
+        await engine.send('sa', { type: 'user_text', text: 'yes, approve it' }).catch((err: EngineInputError) => {
+          code = err.code;
+        });
+        await engine.send('sa', { type: 'approval_decision', approvalId: e.approvalId, decision: 'deny' });
+      },
+    });
+    expect(code).toBe('AWAITING_APPROVAL');
+    expect(events.flatMap((e) => (e.type === 'text_delta' ? [e.text] : [])).join('')).toContain('لم يُنفَّذ الأمر.');
   });
 
   it('rejects starting a second run with a live runId', async () => {

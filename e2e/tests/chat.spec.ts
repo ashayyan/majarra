@@ -18,6 +18,9 @@ const AR = {
   send: 'أرسل',
   // P7-B1: while a reply runs, the composer's button queues the next message.
   queue: 'أضِف للانتظار',
+  // P7-B1: beside it, a note for the bot that works, read at its next step.
+  steer: 'وجِّه',
+  steerNote: 'ملاحظة أثناء العمل',
   writing: 'البوت يكتب…',
   done: 'وصل الرد.',
   waiting: 'البوت ينتظر موافقتك.',
@@ -194,6 +197,27 @@ test('slow: the reply grows on screen delta by delta, and Send is held (it queue
   expect(stored.runs).toMatchObject([{ status: 'done' }]);
   // The slow script reports no usage, so no usage row is invented.
   expect(stored.usage).toEqual([]);
+});
+
+test('steer (P7-B1): a note written while the bot works is read at its next step, and the run goes on', async () => {
+  launched = await launchApp({ fakeScript: 'steer' });
+  const { page } = launched;
+  const note = 'استعمل أرقام 2025';
+  await sendPrompt(page, ARABIC_PROMPT);
+  await expect(streamingReply(page)).toBeVisible();
+  await composer(page).fill(note);
+  await page.getByRole('button', { name: AR.steer, exact: true }).click();
+  await expect(page.locator('.chat-log').getByText(AR.steerNote)).toBeVisible();
+  await expect(composer(page)).toHaveValue('');
+
+  await expect(status(page)).toHaveText(AR.done);
+  await expect(botMessages(page).first()).toContainText(`«${note}»`);
+  await expect(page.locator('.chat-log').getByText(AR.steerNote)).toBeVisible();
+
+  const stored = await readStore(launched);
+  // One run, not stopped; the note is the person's message beside it.
+  expect(stored.runs).toMatchObject([{ status: 'done' }]);
+  expect(stored.messages.filter((m) => m.role === 'user').map((m) => m.text)).toEqual([ARABIC_PROMPT, note]);
 });
 
 test('tool_call: text on both sides of a tool call joins into one reply; usage keeps cache tokens', async () => {

@@ -36,4 +36,23 @@ describe('mock thread.queue.* (P7-B1)', () => {
     expect(sent).toMatchObject({ ok: true, data: { queued: [], problem: null } });
     expect((sent as { data: { runId: string | null } }).data.runId).toBeTruthy();
   });
+
+  it('thread.queue.steer: steered while a reply is held, queued for an engine that cannot, nothing while an approval waits', async () => {
+    const held = createMockBridge({ threads: [thread], reply: 'manual' });
+    const r = await held.invoke('thread.queue.steer', { threadId: 't1', text: 'note' });
+    expect(r).toMatchObject({ ok: true, data: { outcome: 'steered', reason: null, queued: [] } });
+    const got = await held.invoke('thread.get', { threadId: 't1' });
+    expect((got as { data: { messages: { steering?: boolean }[] } }).data.messages.at(-1)?.steering).toBe(true);
+    const engine = createMockBridge({ threads: [thread], reply: 'manual', steer: 'engine' });
+    expect(await engine.invoke('thread.queue.steer', { threadId: 't1', text: 'later' })).toMatchObject({
+      ok: true,
+      data: { outcome: 'queued', reason: 'engine', note: null },
+    });
+    const waiting = createMockBridge({ threads: [thread], reply: 'manual', steer: 'approval_pending' });
+    expect(await waiting.invoke('thread.queue.steer', { threadId: 't1', text: 'yes' })).toMatchObject({ ok: true, data: { outcome: 'approval_pending' } });
+    expect(await held.invoke('thread.queue.steer', { threadId: 'nope', text: 'x' })).toMatchObject({ ok: false, error: { code: 'NOT_FOUND' } });
+    expect(await held.invoke('thread.queue.steer', { threadId: 't1', text: ' ' })).toMatchObject({ ok: false });
+    const idle = createMockBridge({ threads: [thread] });
+    expect(await idle.invoke('thread.queue.steer', { threadId: 't1', text: 'now' })).toMatchObject({ ok: true, data: { outcome: 'sent' } });
+  });
 });

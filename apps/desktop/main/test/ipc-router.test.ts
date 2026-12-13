@@ -88,6 +88,7 @@ function makeHandlers(): IpcHandlers {
     'thread.queue.list': vi.fn(async () => ({ queued: [] })),
     'thread.queue.remove': vi.fn(async () => ({ queued: [], removed: false })),
     'thread.queue.sendNext': vi.fn(async () => ({ queued: [], runId: null })),
+    'thread.queue.steer': vi.fn(async () => ({ outcome: 'queued' as const, note: null, runId: null, queued: [], reason: 'engine' as const })),
     'worktree.get': vi.fn(async () => ({ worktree: null })),
     'worktree.create': vi.fn(async () => ({ worktree: null, problem: 'cancelled' as const })),
     'worktree.diff': vi.fn(async () => ({ files: [], truncated: false, problem: 'none' as const })),

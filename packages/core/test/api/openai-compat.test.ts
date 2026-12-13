@@ -395,16 +395,74 @@ describe('OpenAiCompatEngine', () => {
     expect(log[2]?.body.messages.at(-1)?.content).toContain('hi before');
   });
 
-  it('send() waits only for the approval it asked, and takes no follow-up text', async () => {
+  it('send() waits only for the approval it asked, and takes no note while it waits', async () => {
     const e = engine('openai');
     const controller = new AbortController();
     const iter = e.start({ runId: 'w1', threadId: 'w1', prompt: 'approval' }, controller.signal)[Symbol.asyncIterator]();
     let ev: EngineEvent | undefined;
     do ev = (await iter.next()).value as EngineEvent; while (ev.type !== 'approval_request');
     await expect(e.send('w1', { type: 'approval_decision', approvalId: 'other', decision: 'approve' })).rejects.toMatchObject({ code: 'NOT_WAITING' });
-    await expect(e.send('w1', { type: 'user_text', text: 'also this' })).rejects.toMatchObject({ code: 'UNSUPPORTED' });
+    // P7-B1: a note is never an answer to an approval.
+    await expect(e.send('w1', { type: 'user_text', text: 'yes, do it' })).rejects.toMatchObject({ code: 'AWAITING_APPROVAL' });
     controller.abort();
     for (let r = await iter.next(); !r.done; r = await iter.next());
+  });
+
+  it('steering (P7-B1): a note sent during a tool step goes to the model before its next call', async () => {
+    const log: FakeFetchLog[] = [];
+    const calls: { name: string; args: unknown }[] = [];
+    const note = 'use the 2025 numbers';
+    const e = engine('openai', {
+      log,
+      calls,
+      reply: (body) => (body.messages.at(-1)?.content === note ? { lines: sse('openai', [{ content: 'Noted, using 2025.' }]) } : undefined),
+    });
+    const events = await collect(e, 'approval', {
+      runId: 's1',
+      threadId: 's1',
+      onEvent: async (ev) => {
+        if (ev.type !== 'approval_request') return;
+        await e.send('s1', { type: 'approval_decision', approvalId: ev.approvalId, decision: 'approve' });
+        // The step runs next; the note waits for the model's next call.
+        await e.send('s1', { type: 'user_text', text: note });
+      },
+    });
+    expect(calls).toHaveLength(1);
+    expect(log).toHaveLength(2);
+    expect(log[1]?.body.messages.slice(-2).map((m) => m.role)).toEqual(['tool', 'user']);
+    expect(log[1]?.body.messages.at(-1)?.content).toBe(note);
+    expect(events.flatMap((ev) => (ev.type === 'text_delta' ? [ev.text] : [])).join('')).toContain('Noted, using 2025.');
+    expect(events.at(-1)).toMatchObject({ type: 'result', status: 'completed' });
+  });
+
+  it('steering: a note that comes while the last answer is written gets one more answer in the same run', async () => {
+    const log: FakeFetchLog[] = [];
+    const note = 'and in Arabic too';
+    const e = engine('openai', {
+      log,
+      reply: (body) =>
+        body.messages.at(-1)?.content === note
+          ? { lines: sse('openai', [{ content: 'وبالعربية أيضًا.' }]) }
+          : { lines: sse('openai', [{ content: 'one ' }, { content: 'two ' }, { content: 'three' }]), delayMs: 10 },
+    });
+    let sent = false;
+    const events = await collect(e, 'plain', {
+      runId: 's2',
+      threadId: 's2',
+      onEvent: async (ev) => {
+        if (ev.type !== 'text_delta' || sent) return;
+        sent = true;
+        await e.send('s2', { type: 'user_text', text: note });
+      },
+    });
+    expect(log).toHaveLength(2);
+    expect(log[1]?.body.messages.slice(-2).map((m) => m.role)).toEqual(['assistant', 'user']);
+    const text = events.flatMap((ev) => (ev.type === 'text_delta' ? [ev.text] : [])).join('');
+    expect(text).toBe('one two three\n\nوبالعربية أيضًا.');
+    expect(events.at(-1)).toMatchObject({ type: 'result', status: 'completed' });
+    // The kept conversation has the note, so the next turn's model saw it.
+    await collect(e, 'plain', { threadId: 's2' });
+    expect(log[2]?.body.messages.map((m) => m.content)).toContain(note);
   });
 
   it('detect: no key is signed out; a local server is ready only when it answers', async () => {

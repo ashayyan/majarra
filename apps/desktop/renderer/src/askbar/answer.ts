@@ -3,7 +3,7 @@
  * so far. Events of any other run are ignored, so a chat open in Majarra's window never leaks in.
  */
 import type { JobView } from '../bridge';
-import type { RunEvent } from '../chat/chatState';
+import type { EngineErrorCode, RunEvent } from '../chat/chatState';
 
 export type AskBarPhase =
   | 'thinking'
@@ -42,6 +42,8 @@ export interface AskBarAnswer {
   readonly jobId: string | null;
   /** P12-Q1: the last event folded in, so an event seen twice (held early, then live) counts once. */
   readonly seq: number;
+  /** Why the run failed, by code only (the engine's words are never kept); null otherwise. */
+  readonly error: EngineErrorCode | null;
 }
 
 /** Longest answer the bar keeps; the rest is in Majarra's window. */
@@ -51,7 +53,7 @@ export const ASK_BAR_ANSWER_MAX = 20_000;
 const READING = /(read|search|fetch|get|list|find|query|look|browse|open)/i;
 
 export function startAnswer(threadId: string, runId: string): AskBarAnswer {
-  return { threadId, runId, phase: 'thinking', text: '', approval: null, jobId: null, seq: -1 };
+  return { threadId, runId, phase: 'thinking', text: '', approval: null, jobId: null, seq: -1, error: null };
 }
 
 /** True once the run has ended, one way or another. */
@@ -99,7 +101,7 @@ function applyRunStep(answer: AskBarAnswer, event: RunEvent): AskBarAnswer {
     case 'result':
       return { ...answer, phase: event.status === 'completed' ? 'done' : 'stopped' };
     case 'error':
-      return { ...answer, phase: 'failed' };
+      return { ...answer, phase: 'failed', error: event.code };
     default:
       return answer;
   }
@@ -132,7 +134,7 @@ export function answerDecideFailed(answer: AskBarAnswer, approvalId: string): As
 
 /** P12-B5: a job the bar started. Its state comes from job.updated, not from run events. */
 export function startJobAnswer(threadId: string, jobId: string): AskBarAnswer {
-  return { threadId, runId: '', phase: 'planning', text: '', approval: null, jobId, seq: -1 };
+  return { threadId, runId: '', phase: 'planning', text: '', approval: null, jobId, seq: -1, error: null };
 }
 
 const JOB_PHASE: Record<JobView['status'], AskBarPhase> = {

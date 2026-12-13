@@ -20,6 +20,11 @@ export type FakeStep =
   | { readonly kind: 'timing'; readonly mark: EngineTimingMark }
   /** P3-Q1: one text_delta saying what this thread's session remembers (fakeRecallText). */
   | { readonly kind: 'recall' }
+  /**
+   * P7-B1: a step boundary (as between tool calls) where a steerable engine reads the notes sent
+   * since the last one: one text_delta each (fakeSteerText). Nothing without notes.
+   */
+  | { readonly kind: 'boundary' }
   | {
       readonly kind: 'approval';
       readonly request: ApprovalBody;
@@ -48,6 +53,11 @@ export function fakeRecallText(seen: readonly HistoryTurn[]): string {
   if (seen.length === 0) return 'سياقي: لا رسائل سابقة.';
   const first = seen.find((t) => t.role === 'user')?.text ?? '';
   return `سياقي: ${seen.length} رسائل سابقة، أولها «${first}».`;
+}
+
+/** P7-B1: what a steerable FakeEngine says when it reads a note at a step boundary. */
+export function fakeSteerText(note: string): string {
+  return `\n(قرأت ملاحظتك: «${note}»)\n`;
 }
 
 /** What one turn of the `costed` script costs, in USD. */
@@ -129,6 +139,20 @@ export const FAKE_SCRIPTS = {
   auth_expired: [
     emit({ type: 'error', code: 'AUTH_REQUIRED', message: 'OAuth token has expired. Please run /login', retryable: false }),
   ],
+  /**
+   * P7-B1 steering: a turn with a tool step long enough to write a note into; a steerable engine
+   * reads the notes at the boundary after the tool and goes on.
+   */
+  steer: [
+    emit({ type: 'text_delta', text: 'أبدأ العمل.' }),
+    emit({ type: 'tool_call', toolCallId: 'tc-steer', name: 'list_files', input: { path: 'reports' } }),
+    delay(1_000),
+    toolResult('tc-steer'),
+    { kind: 'boundary' },
+    emit({ type: 'text_delta', text: 'أكملت العمل.' }),
+    emit({ type: 'usage', inputTokens: 20, outputTokens: 8 }),
+    done,
+  ],
   slow: [...Array.from({ length: 20 }, () => [delay(50), emit({ type: 'text_delta', text: 'كلمة ' })]).flat(), done],
   /** P8-F2: a checklist kept with TodoWrite, as Claude Code sends it; the chat shows the latest list as one card. */
   todo: [
@@ -197,12 +221,20 @@ export const FAKE_SCRIPTS = {
 export interface FakeEngineOptions {
   readonly scripts?: Readonly<Record<string, FakeScript>>;
   readonly detect?: EngineDetectResult;
+  /**
+   * P7-B1: takes notes (user_text) while a turn runs, like Codex's turn/steer, and reads them at
+   * the script's next `boundary` step. Off (the default): user_text is UNSUPPORTED, like an
+   * engine that can only take the next message after it finishes.
+   */
+  readonly steerable?: boolean;
 }
 
 type Decision = 'approve' | 'deny' | 'aborted';
 
 interface RunState {
   waiting: { readonly approvalId: string; readonly resolve: (d: Decision) => void } | null;
+  /** Notes sent since the last boundary (steerable only). */
+  notes: string[];
 }
 
 type Outcome = 'terminal' | 'cancelled' | 'end';
@@ -238,6 +270,7 @@ export class FakeEngine implements EngineAdapter {
   readonly id = 'fake';
   readonly #scripts: Readonly<Record<string, FakeScript>>;
   readonly #detect: EngineDetectResult;
+  readonly #steerable: boolean;
   readonly #runs = new Map<string, RunState>();
   /** Threads with a turn running: like a warm engine, one turn per thread at a time (ADR 0001). */
   readonly #busyThreads = new Set<string>();
@@ -249,6 +282,7 @@ export class FakeEngine implements EngineAdapter {
   constructor(options: FakeEngineOptions = {}) {
     this.#scripts = options.scripts ?? FAKE_SCRIPTS;
     this.#detect = options.detect ?? { state: 'ready', version: 'fake-1' };
+    this.#steerable = options.steerable === true;
   }
 
   detect(): Promise<EngineDetectResult> {
@@ -266,7 +300,10 @@ export class FakeEngine implements EngineAdapter {
     if (!state) return Promise.reject(new EngineInputError('UNKNOWN_RUN', 'No live run with that id'));
     const msg = parsed.data;
     if (msg.type !== 'approval_decision') {
-      return Promise.reject(new EngineInputError('UNSUPPORTED', 'FakeEngine accepts approval decisions only'));
+      if (!this.#steerable) return Promise.reject(new EngineInputError('UNSUPPORTED', 'FakeEngine accepts approval decisions only'));
+      if (state.waiting) return Promise.reject(new EngineInputError('AWAITING_APPROVAL', 'The run waits on an approval'));
+      state.notes.push(msg.text);
+      return Promise.resolve();
     }
     const waiting = state.waiting;
     if (!waiting || waiting.approvalId !== msg.approvalId) {
@@ -283,7 +320,7 @@ export class FakeEngine implements EngineAdapter {
     if (this.#busyThreads.has(request.threadId)) {
       throw new EngineInputError('BUSY', 'A turn is already running on that thread');
     }
-    const state: RunState = { waiting: null };
+    const state: RunState = { waiting: null, notes: [] };
     this.#runs.set(runId, state);
     this.#busyThreads.add(request.threadId);
     const warm = this.#warmThreads.has(request.threadId);
@@ -293,6 +330,8 @@ export class FakeEngine implements EngineAdapter {
     const seen: readonly HistoryTurn[] =
       kept !== undefined && kept.fingerprint === fingerprint && request.fresh !== true ? kept.seen : [...(request.history ?? [])];
     let replied = '';
+    /** Notes this turn read, in order: the session remembers them as the person's words. */
+    const read: string[] = [];
     let seq = 0;
 
     /** Stamp and validate; a bad body becomes the run's INVALID_OUTPUT error. */
@@ -320,6 +359,15 @@ export class FakeEngine implements EngineAdapter {
         }
         if (step.kind === 'timing') {
           if (!warm) request.onTiming?.(step.mark);
+          continue;
+        }
+        if (step.kind === 'boundary') {
+          for (const note of state.notes.splice(0)) {
+            read.push(note);
+            const said = stamp({ type: 'text_delta', text: fakeSteerText(note) });
+            if (said.type === 'text_delta') replied += said.text;
+            yield said;
+          }
           continue;
         }
         if (step.kind === 'recall') {
@@ -357,7 +405,7 @@ export class FakeEngine implements EngineAdapter {
       else if (outcome === 'end') yield stamp({ type: 'result', status: 'completed' });
     } finally {
       state.waiting?.resolve('aborted');
-      const after: HistoryTurn[] = [...seen, { role: 'user', text: request.prompt }];
+      const after: HistoryTurn[] = [...seen, { role: 'user', text: request.prompt }, ...read.map((text) => ({ role: 'user' as const, text }))];
       if (replied !== '') after.push({ role: 'assistant', text: replied });
       this.#sessions.set(request.threadId, { fingerprint, seen: after });
       this.#runs.delete(runId);

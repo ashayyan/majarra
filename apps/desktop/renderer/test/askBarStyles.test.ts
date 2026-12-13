@@ -30,3 +30,11 @@ describe('P12-B1 ask bar styles', () => {
     expect(css).not.toMatch(/transition:|animation:/);
   });
 });
+
+describe('run-error-messages: the state line', () => {
+  it('wraps a long reason beside Open in Majarra instead of pushing it out at 360px', () => {
+    expect(rule('.ask-bar-state')).toMatch(/min-inline-size:\s*0/);
+    expect(rule('.ask-bar-state')).toMatch(/overflow-wrap:\s*anywhere/);
+    expect(rule('.ask-bar-answer-head')).toMatch(/align-items:\s*(start|flex-start)/);
+  });
+});

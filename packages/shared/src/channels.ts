@@ -93,6 +93,7 @@ export const IPC_CHANNEL_NAMES = Object.freeze([
   'thread.queue.list',
   'thread.queue.remove',
   'thread.queue.sendNext',
+  'thread.queue.steer',
   'worktree.get',
   'worktree.create',
   'worktree.diff',
