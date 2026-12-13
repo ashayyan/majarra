@@ -1800,7 +1800,7 @@
   "ownServerErrNotPaired": "لا يوجد خادم مقترن.",
   "ownServerErrUnreachable": "تعذّر الوصول إلى الخادم. تحقّق من عنوانه ومن الجدار الناري.",
   "ownServerErrWrongServer": "الخادم على هذا العنوان ليس الخادم الذي طبع النص.",
-  "ownServerErrPairingRefused": "رُفض نص الاقتران أو انتهت صلاحيته. اطبع نصًا جديدًا بالأمر: sudo majarra-server pair",
+  "ownServerErrPairingRefused": "رُفض نص الاقتران أو انتهت صلاحيته. اطبع نصًا جديدًا على الخادم بالأمر: sudo majarra-server pair --host SERVER_ADDRESS",
   "ownServerErrDeviceGone": "لم يعد الخادم يعرف هذا الحاسوب. أزله ثم أعد الاقتران.",
   "ownServerErrNoKey": "لا يوجد على هذا الحاسوب مفتاح لهذا المزوّد.",
   "ownServerErrEngine": "لا يعمل على خادمك إلا المهام المجدولة لبوت واحد يستخدم واجهة نموذج برمجية.",
