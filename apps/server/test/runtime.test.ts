@@ -37,6 +37,13 @@ describe('server runtime', () => {
     expect(a.id).not.toBe(b.id);
     const bots = runtime.db.prepare('SELECT model FROM bot WHERE archived_at IS NULL').all() as { model: string }[];
     expect(bots).toEqual([{ model: 'llama3.2' }]);
+    expect(() =>
+      runtime.pushRoutine({
+        bot: { name: 'Morning', engine: 'ollama', model: 'mistral' },
+        routine: { name: 'C', prompt: 'z', schedule: { kind: 'once', at: '2000-01-01T00:00:00.000Z' } },
+      }),
+    ).toThrow();
+    expect(runtime.db.prepare('SELECT model FROM bot WHERE archived_at IS NULL').all()).toEqual([{ model: 'llama3.2' }]);
     runtime.deleteRoutine(a.id);
     expect(runtime.db.prepare('SELECT COUNT(*) AS n FROM bot WHERE archived_at IS NULL').get()).toEqual({ n: 1 });
   });

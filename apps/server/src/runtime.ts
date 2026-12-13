@@ -209,7 +209,8 @@ export async function openServerRuntime(options: ServerRuntimeOptions): Promise<
         scheduler.tick();
         return { id: routine.id };
       } catch (error) {
-        if (!existing) bots.delete(bot.id);
+        if (existing) bots.update(existing.id, { engine: existing.engine, model: existing.model, rolePrompt: existing.rolePrompt });
+        else bots.delete(bot.id);
         throw error;
       }
     },
