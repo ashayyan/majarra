@@ -92,7 +92,7 @@ describe('P2-F2 bot editor: create', () => {
     await user.click(within(dialog).getByRole('radio', { name: 'Ember' }));
     await user.type(within(dialog).getByRole('textbox', { name: 'Role' }), 'Translate between Arabic and English.');
     await user.click(within(dialog).getByRole('radio', { name: 'Sonnet' }));
-    await user.click(within(dialog).getByRole('radio', { name: /Ask me every time/ }));
+    await user.click(within(dialog).getByRole('radio', { name: /Ask every time/ }));
     await user.click(within(dialog).getByRole('radio', { name: 'Daily cap' }));
     expect(within(dialog).getByRole('textbox', { name: 'US dollars a day' })).toHaveFocus();
     await user.keyboard('3.5');
@@ -219,7 +219,7 @@ describe('P2-F2 bot editor: create', () => {
 
   it('explains each approval level, and warns honestly about Just do it', async () => {
     const { user, dialog } = await openEditor();
-    expect(within(dialog).getByRole('radio', { name: /Ask me for risky steps/ })).toBeChecked();
+    expect(within(dialog).getByRole('radio', { name: /Ask for risky steps/ })).toBeChecked();
     expect(within(dialog).queryByText(/won't wait for you/)).toBeNull();
     const just = within(dialog).getByRole('radio', { name: /Just do it/ });
     await user.click(just);
@@ -630,7 +630,7 @@ describe('P12-B10 bot editor: draft from your words', () => {
     expect(within(dialog).getByRole('textbox', { name: 'Name' })).toHaveValue('Trip planner');
     expect(within(dialog).getByRole('textbox', { name: 'About' })).toHaveValue('I plan trips.');
     expect(within(dialog).getByRole('radio', { name: 'Oasis' })).toHaveAttribute('aria-checked', 'true');
-    expect(within(dialog).getByRole('radio', { name: /Ask me every time/ })).toBeChecked();
+    expect(within(dialog).getByRole('radio', { name: /Ask every time/ })).toBeChecked();
     expect(within(dialog).getByRole('radio', { name: 'Daily cap' })).toBeChecked();
     expect(within(dialog).getByRole('textbox', { name: 'US dollars a day' })).toHaveValue('4');
     expect(within(dialog).getByRole('status')).toHaveTextContent('Drafted from your words.');

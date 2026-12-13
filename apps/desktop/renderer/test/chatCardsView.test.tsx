@@ -240,3 +240,57 @@ describe('/model', () => {
     expect(bridge.modelSets).toEqual([]);
   });
 });
+
+describe.each(['ar', 'en'] as const)('the open chat’s header mode and model (%s)', (locale) => {
+  const c = COPY[locale];
+  const modeOf = async (bridge: MockBridge, threadId: string) =>
+    ((await bridge.invoke('thread.get', { threadId })) as { data?: { mode?: string } }).data?.mode;
+
+  it('shows the mode and model; the mode changes after the first message, and Full access warns first', async () => {
+    const bridge = createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual' });
+    inLocale(locale, <ChatView bridge={bridge} threadId={THREAD.id} />);
+    const head = await screen.findByRole('button', {
+      name: c.chatHeadModeModel.replace('{mode}', c.chatModeAskRisky).replace('{model}', c.chatModelDefault),
+    });
+    const user = userEvent.setup();
+    await user.click(head);
+    expect(head).toHaveAttribute('aria-expanded', 'true');
+    const mode = screen.getByRole('combobox', { name: c.chatModeLabel });
+    await user.selectOptions(mode, 'ask_always');
+    expect(await screen.findByText(c.chatModeChanged.replace('{mode}', c.chatModeAskAlways))).toBeInTheDocument();
+    expect(await modeOf(bridge, THREAD.id)).toBe('ask_always');
+    await user.selectOptions(mode, 'full_access');
+    expect(screen.getByText(c.chatModeFullWarning)).toBeInTheDocument();
+    expect(await modeOf(bridge, THREAD.id)).toBe('ask_always');
+    await user.click(screen.getByRole('button', { name: c.chatModeFullConfirm }));
+    expect(await screen.findByText(c.chatModeChanged.replace('{mode}', c.chatModeFull))).toBeInTheDocument();
+    expect(await modeOf(bridge, THREAD.id)).toBe('full_access');
+    expect(
+      screen.getByRole('button', { name: c.chatHeadModeModel.replace('{mode}', c.chatModeFull).replace('{model}', c.chatModelDefault) }),
+    ).toBeInTheDocument();
+    expect(bridge.sent).toEqual([]);
+  });
+
+  it('the model changes from the header too', async () => {
+    const bridge = createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual' });
+    inLocale(locale, <ChatView bridge={bridge} threadId={THREAD.id} />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: new RegExp(c.chatModelDefault) }));
+    await user.selectOptions(screen.getByRole('combobox', { name: c.chatModelLabel }), 'haiku');
+    await waitFor(() => expect(bridge.modelSets).toEqual([{ threadId: THREAD.id, model: 'haiku' }]));
+    expect(await screen.findByText(c.chatModelChanged.replace('{model}', 'Haiku'))).toBeInTheDocument();
+  });
+
+  it('a bot’s chat shows its mode only; going back to the bot’s level clears the chat’s own', async () => {
+    const bot = SAMPLE_BOTS[0] as (typeof SAMPLE_BOTS)[number];
+    const thread = { ...THREAD, botId: bot.id, mode: 'ask_always' as const };
+    const bridge = createMockBridge({ threads: [thread], bots: SAMPLE_BOTS, reply: 'manual' });
+    inLocale(locale, <ChatView bridge={bridge} threadId={thread.id} bot={{ id: bot.id, name: bot.name }} />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: c.chatHeadMode.replace('{mode}', c.chatModeAskAlways) }));
+    expect(screen.queryByRole('combobox', { name: c.chatModelLabel })).toBeNull();
+    await user.selectOptions(screen.getByRole('combobox', { name: c.chatModeLabel }), '');
+    expect(await screen.findByRole('button', { name: c.chatHeadMode.replace('{mode}', c.chatModeBot) })).toBeInTheDocument();
+    expect(await modeOf(bridge, thread.id)).toBeUndefined();
+  });
+});

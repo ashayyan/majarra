@@ -196,6 +196,7 @@ export interface IpcResponses {
   'thread.send': ThreadMessage;
   'thread.fork': ThreadForkResponse;
   'thread.setModel': ThreadSummary;
+  'thread.setMode': ThreadSummary;
   'approval.decide': ApprovalDecideResponse;
   'settings.getLocale': LocaleResponse;
   'settings.setLocale': LocaleResponse;

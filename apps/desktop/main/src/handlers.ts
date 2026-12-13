@@ -2433,6 +2433,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       'thread.send': notYet('thread.send'),
       'thread.fork': notYet('thread.fork'),
       'thread.setModel': notYet('thread.setModel'),
+      'thread.setMode': notYet('thread.setMode'),
       'approval.decide': notYet('approval.decide'),
       'approval.alwaysOffer': notYet('approval.alwaysOffer'),
       'approval.privateCheck': notYet('approval.privateCheck'),
@@ -2645,6 +2646,20 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       }
       if (!summary) throw new NotFoundError();
       // P3-Q1: drop the kept run config, so the next turn runs (and is counted) on the new model.
+      orchestrator?.forgetThread(threadId);
+      return summary;
+    },
+    // A chat's mode changes after its first message (a bot's chat too); a room's members keep their own levels.
+    'thread.setMode': async ({ threadId, mode }) => {
+      let summary: ReturnType<ThreadStore['setMode']>;
+      try {
+        summary = threads.setMode(threadId, mode);
+      } catch (error) {
+        if (error instanceof RoomStoreError) throw new NotFoundError();
+        throw error;
+      }
+      if (!summary) throw new NotFoundError();
+      // Like a model change: the next turn starts from the new level.
       orchestrator?.forgetThread(threadId);
       return summary;
     },

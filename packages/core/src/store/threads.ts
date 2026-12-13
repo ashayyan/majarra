@@ -220,6 +220,22 @@ export class ThreadStore {
     return toSummary(row);
   }
 
+  /**
+   * A chat's mode for its later runs, changed after it started. Null: a bot's chat goes back to its
+   * bot's level, a plain chat to Ask for risky steps. A room's members keep their own levels, so a
+   * room's chat throws RoomStoreError ROOM_INVALID and nothing is written. An unknown thread is null.
+   */
+  setMode(id: string, mode: ChatMode | null): ThreadSummary | null {
+    const found = this.db.prepare('SELECT room_id FROM thread WHERE id = ?').get(id) as Pick<ThreadRow, 'room_id'> | undefined;
+    if (!found) return null;
+    if (found.room_id !== null) throw new RoomStoreError('ROOM_INVALID');
+    this.db.prepare('UPDATE thread SET mode = ? WHERE id = ?').run(mode, id);
+    const row = this.db
+      .prepare('SELECT id, title, bot_id, room_id, mode, model, created_at, updated_at FROM thread WHERE id = ?')
+      .get(id) as unknown as ThreadRow;
+    return toSummary(row);
+  }
+
   list(): ThreadSummary[] {
     const rows = this.db
       .prepare(

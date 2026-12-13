@@ -19,6 +19,7 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'thread.send',
   'thread.fork',
   'thread.setModel',
+  'thread.setMode',
   'approval.decide',
   'settings.getYesRules',
   'settings.setYesRules',
@@ -452,6 +453,8 @@ export interface BridgeRequests {
   'thread.fork': { threadId: string; messageId: string; text: string };
   /** P8-F2 `/model`: a plain chat's model for its later messages; null is the default. */
   'thread.setModel': { threadId: string; model: string | null };
+  /** A chat's mode for its later messages; null is the bot's level, or a plain chat's default. Not a room's chat. */
+  'thread.setMode': { threadId: string; mode: ChatMode | null };
   'approval.decide': { approvalId: string; decision: 'approve' | 'deny'; always?: true };
   /** P12-L1: which actions need a yes. Resolves YesRulesView. */
   'settings.getYesRules': Record<string, never>;

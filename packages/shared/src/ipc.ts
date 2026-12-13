@@ -107,6 +107,11 @@ export const ipcRequestSchemas = {
     threadId,
     model: z.string().refine(isBotModelId, { message: 'Not a model id' }).nullable(),
   }),
+  // A chat's mode after its first message; null: the bot's level, or a plain chat's default. Not a room's chat.
+  'thread.setMode': z.strictObject({
+    threadId,
+    mode: z.enum(CHAT_MODES).nullable(),
+  }),
   // The approval id comes from the approval_request event; main finds its run, so no runId here.
   'approval.decide': z.strictObject({
     approvalId: z.string().min(1).max(MAX_ID),

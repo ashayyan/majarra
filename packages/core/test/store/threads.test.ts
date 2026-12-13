@@ -33,6 +33,14 @@ describe('ThreadStore', () => {
     });
   });
 
+  it("changes a chat's mode after it started; null drops it, an unknown thread is null", () => {
+    const thread = store.create({ title: 't', mode: 'ask_risky' });
+    expect(store.setMode(thread.id, 'full_access')).toMatchObject({ mode: 'full_access' });
+    expect(store.choice(thread.id)).toEqual({ mode: 'full_access' });
+    expect(store.setMode(thread.id, null)).not.toHaveProperty('mode');
+    expect(store.setMode('0f8fad5b-d9cb-469f-a165-70867728950e', 'ask_always')).toBeNull();
+  });
+
   it('lists threads, most recently active first', () => {
     const a = store.create({ title: 'a' });
     const b = store.create({ title: 'b' });

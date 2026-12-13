@@ -228,6 +228,15 @@
 }
 
 /* A new chat's mode and model, picked before its first prompt. */
+.chat-head-picks {
+  font-size: 13px;
+}
+
+.chat-head-panel {
+  padding-block-end: var(--s-2);
+  border-block-end: 1px solid var(--line);
+}
+
 .chat-picks {
   display: flex;
   flex-wrap: wrap;

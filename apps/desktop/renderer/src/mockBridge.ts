@@ -1877,6 +1877,17 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         modelSets.push({ threadId: thread.id, model });
         return { ok: true, data: { ...thread } };
       }
+      case 'thread.setMode': {
+        // Like main: any chat but a room's; a chat mode, or null for the bot's level or the default.
+        if (!hasKeys(payload, ['threadId', 'mode'])) return badSecret(channel);
+        const { threadId, mode } = payload as { threadId: unknown; mode: unknown };
+        if (mode !== null && !['ask_always', 'ask_risky', 'full_access'].includes(mode as string)) return badSecret(channel);
+        const thread = threads.find((t) => t.id === threadId);
+        if (!thread || thread.roomId !== undefined) return botError('NOT_FOUND');
+        if (mode === null) delete (thread as { mode?: string }).mode;
+        else Object.assign(thread, { mode });
+        return { ok: true, data: { ...thread } };
+      }
       case 'tool.get': {
         if (!hasKeys(payload, ['toolRunId']) || typeof (payload as { toolRunId: unknown }).toolRunId !== 'string') {
           return { ok: false, error: { code: 'INVALID_PAYLOAD', message: 'Invalid payload for tool.get' } };
