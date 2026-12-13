@@ -149,7 +149,7 @@ describe('job.* (P11-F1)', () => {
     let paid = false;
     const engine = new ScriptEngine((prompt) => {
       if (!/Step \d of/.test(prompt)) return { text: fence('plan', [{ title: 'Buy the domain', evidence: { kind: 'file', path: 'domain.txt' } }]) };
-      if (!paid && !/answered/i.test(prompt)) {
+      if (!paid && !/I paid in the browser/.test(prompt)) {
         return { text: fence('blocked', { kind: 'payment', question: 'Buy example.com for $12 a year?', prepared: 'Cart ready at the registrar.' }) };
       }
       paid = true;
