@@ -182,6 +182,17 @@ export {
   type SignInResult,
 } from './mcp/client/mcp-oauth.js';
 export {
+  GMAIL_CONNECTION_NAME,
+  GMAIL_MCP_URL,
+  GMAIL_SCOPES,
+  GOOGLE_AUTH_SERVER,
+  GOOGLE_REVOKE_URL,
+  buildGoogleAuthorizationUrl,
+  isGoogleClientId,
+  isGoogleClientSecret,
+  signInWithOwnGoogleClient,
+} from './mcp/google/gmail-own-client.js';
+export {
   ConnectionStore,
   ConnectionStoreError,
   type ConnectionInfo,

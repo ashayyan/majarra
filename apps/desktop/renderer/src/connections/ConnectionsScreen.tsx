@@ -8,6 +8,7 @@ import { SuhailNote } from '../states/SuhailNote';
 import { CONNECTION_URL_MAX, connect, connectErrorKey, isConnectionUrl, listConnections, revokeAllConnections, revokeConnection } from './api';
 import { CatalogueSection } from './CatalogueSection';
 import { LocalServersSection } from './LocalServersSection';
+import { GmailClientSection } from './GmailClientSection';
 
 interface ConnectionsScreenProps {
   bridge: MajarraBridge;
@@ -342,6 +343,8 @@ export function ConnectionsScreen({ bridge, onClose }: ConnectionsScreenProps) {
           </div>
         </>
       )}
+
+      <GmailClientSection bridge={bridge} onChanged={() => void fetchList()} />
 
       <LocalServersSection bridge={bridge} />
 

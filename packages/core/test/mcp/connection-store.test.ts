@@ -258,3 +258,63 @@ describe('ConnectionStore (P6-B2)', () => {
     expect(tables()).toEqual(['connection', 'connection_secret']);
   });
 });
+
+describe('ConnectionStore with a server that takes no resource indicator, and revoking at the server (P6-B5)', () => {
+  const REVOKE = 'https://auth.example.test/revoke';
+  const noResource = (): SignInResult => ({ ...signIn({}, CLIENT_SECRET), discovery: { resource: SERVER, authServer: { ...AUTH, noResourceIndicator: true } } });
+
+  it('refreshes without a resource when the sign-in kept none', async () => {
+    const s = await store();
+    const { id } = await s.save({ serverUrl: SERVER, name: 'Gmail', result: noResource() });
+    clock = NOW + 3_600_000;
+    answers.push({ status: 200, body: { access_token: 'mcp-access-new-1111', token_type: 'Bearer', expires_in: 3600 } });
+    expect(await s.authorization(id)).toBe('Bearer mcp-access-new-1111');
+    expect(requests[0]?.has('resource')).toBe(false);
+    expect(requests[0]?.get('refresh_token')).toBe(REFRESH);
+  });
+
+  it('posts the refresh token to the revocation endpoint only, then forgets the connection', async () => {
+    const calls: { url: string; body: string }[] = [];
+    const revokeFetch = (async (url: string, init: RequestInit) => {
+      calls.push({ url: String(url), body: String(init.body) });
+      return new Response('{}', { status: 200 });
+    }) as unknown as typeof fetch;
+    const s = new ConnectionStore({ db, cipher, oauth: { fetch: revokeFetch, now: () => clock } });
+    await s.open();
+    const { id } = await s.save({ serverUrl: SERVER, name: 'Gmail', result: noResource() });
+    expect(await s.revokeAtServer(id, REVOKE)).toEqual({ revoked: true, atServer: true });
+    expect(calls).toEqual([{ url: REVOKE, body: `token=${REFRESH}` }]);
+    expect(s.list()).toEqual([]);
+    expect(dumpAll()).not.toContain(REFRESH);
+    expect(dumpAll()).not.toContain(ACCESS);
+    // Gone already: nothing more is sent.
+    expect(await s.revokeAtServer(id, REVOKE)).toEqual({ revoked: false, atServer: false });
+    expect(calls).toHaveLength(1);
+  });
+
+  it('still forgets the connection when the server cannot be reached or says no, and sends the access token when there is no refresh token', async () => {
+    const urls: string[] = [];
+    let mode: 'down' | 'no' = 'down';
+    const flaky = (async (url: string, init: RequestInit) => {
+      urls.push(`${String(url)} ${String(init.body)}`);
+      if (mode === 'down') throw new Error('offline');
+      return new Response('{"error":"invalid_token"}', { status: 400 });
+    }) as unknown as typeof fetch;
+    const s = new ConnectionStore({ db, cipher, oauth: { fetch: flaky, now: () => clock } });
+    await s.open();
+    const a = await s.save({ serverUrl: SERVER, name: 'Gmail', result: noResource() });
+    expect(await s.revokeAtServer(a.id, REVOKE)).toEqual({ revoked: true, atServer: false });
+    mode = 'no';
+    const b = await s.save({ serverUrl: SERVER, name: 'Gmail', result: { ...noResource(), tokens: { accessToken: ACCESS, tokenType: 'Bearer' } } });
+    expect(await s.revokeAtServer(b.id, REVOKE)).toEqual({ revoked: true, atServer: false });
+    expect(urls[1]).toBe(`${REVOKE} token=${ACCESS}`);
+    expect(s.list()).toEqual([]);
+  });
+
+  it('refuses a revocation endpoint that is not https, and still forgets the connection', async () => {
+    const s = await store();
+    const { id } = await s.save({ serverUrl: SERVER, name: 'Gmail', result: noResource() });
+    expect(await s.revokeAtServer(id, 'http://evil.example.test/revoke')).toEqual({ revoked: true, atServer: false });
+    expect(requests).toHaveLength(0);
+  });
+});

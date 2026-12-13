@@ -643,6 +643,16 @@ export {
 } from './slack.js';
 export type { SlackChannel, SlackErrorCode, SlackStateView, SlackView } from './slack.js';
 export {
+  GMAIL_CLIENT_ERROR_CODES,
+  GMAIL_CLIENT_STATUSES,
+  GOOGLE_CLIENT_ID_MAX,
+  GOOGLE_CLIENT_ID_PATTERN,
+  gmailClientRequestSchemas,
+  gmailClientResponseSchemas,
+  gmailClientViewSchema,
+} from './gmail-client.js';
+export type { GmailClientChannel, GmailClientErrorCode, GmailClientStatus, GmailClientView } from './gmail-client.js';
+export {
   LOCAL_ENV_NAME_PATTERN,
   LOCAL_MCP_ARGS_MAX,
   LOCAL_MCP_ARG_MAX,

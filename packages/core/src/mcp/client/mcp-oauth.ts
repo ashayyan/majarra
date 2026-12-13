@@ -32,6 +32,11 @@ export interface AuthServerMetadata {
   readonly tokenEndpoint: string;
   readonly registrationEndpoint?: string;
   readonly scopesSupported?: readonly string[];
+  /**
+   * Set only for a fixed, known server that takes no RFC 8707 resource indicator (Google, P6-B5):
+   * the token requests then leave it out. Discovery never sets it.
+   */
+  readonly noResourceIndicator?: true;
 }
 
 export interface McpAuthDiscovery {
@@ -279,6 +284,8 @@ function readTokens(raw: unknown, now: number, previousRefresh?: string): OAuthT
 async function tokenRequest(authServer: AuthServerMetadata, client: OAuthClient, form: Record<string, string>, deps: OAuthDeps, previousRefresh?: string): Promise<OAuthTokens> {
   const doFetch = deps.fetch ?? globalThis.fetch.bind(globalThis);
   const body = new URLSearchParams({ ...form, client_id: client.clientId });
+  // An authorization server that takes no resource indicator (Google, P6-B5) is not sent one.
+  if (authServer.noResourceIndicator === true) body.delete('resource');
   const headers: Record<string, string> = { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' };
   if (client.clientSecret !== undefined) {
     // client_secret_basic (RFC 6749 section 2.3.1): both parts form-encoded first.

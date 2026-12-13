@@ -141,6 +141,7 @@ import {
   BusyError,
   CatalogueRuleError,
   ConnectionRuleError,
+  GmailClientRuleError,
   JobRuleError,
   NotFoundError,
   NotImplementedError,
@@ -162,6 +163,7 @@ import type { LearnService } from './learning.js';
 import type { WorktreeService } from './worktrees.js';
 import type { BotSessions } from './bot-sessions.js';
 import type { SlackForIpc } from './slack.js';
+import type { GmailClientForIpc } from './gmail-client.js';
 import type { LocalMcpForIpc } from './local-mcp.js';
 import type { ApiProvidersForIpc } from './api-providers.js';
 
@@ -368,6 +370,8 @@ export interface HandlerContext {
   phone?: PhoneForIpc;
   /** Bots in Slack (P12-I1). Without it, slack.* answer NOT_IMPLEMENTED. */
   slack?: SlackForIpc;
+  /** Gmail with the person's own Google client (P6-B5). Without it, gmailClient.* answer NOT_IMPLEMENTED. */
+  gmailClient?: GmailClientForIpc;
   /** Local (stdio) MCP servers, added only by the person. Without it, localMcp.* answer NOT_IMPLEMENTED. */
   localMcp?: LocalMcpForIpc;
   /** Model APIs (P3-F1). Without it, apiProviders.* answer NOT_IMPLEMENTED. */
@@ -1339,7 +1343,7 @@ export function connectionFailure(error: unknown): Error {
         return new ConnectionRuleError('CONNECT_FAILED');
     }
   }
-  if (error instanceof ConnectionRuleError || error instanceof SecretUnavailableError) return error;
+  if (error instanceof ConnectionRuleError || error instanceof SecretUnavailableError || error instanceof GmailClientRuleError) return error;
   return new ConnectionRuleError('CONNECT_FAILED');
 }
 
@@ -1451,6 +1455,43 @@ function apiProviderHandlers(
     'apiProviders.forget': async ({ id }) => providers.forget(id),
     'apiProviders.setModel': async ({ id, model }) => providers.setModel(id, model),
     'apiProviders.check': async ({ id }) => providers.check(id),
+  };
+}
+
+/**
+ * Gmail with the person's own Google client (P6-B5). No answer carries the client secret or a
+ * token; a sign-in that did not finish answers connection.connect's CONNECT_* codes.
+ */
+function gmailClientHandlers(
+  gmail: GmailClientForIpc | undefined,
+  notYet: (channel: string) => () => Promise<never>,
+): Pick<
+  IpcHandlers,
+  'gmailClient.get' | 'gmailClient.setClientId' | 'gmailClient.pasteSecret' | 'gmailClient.connect' | 'gmailClient.revoke' | 'gmailClient.forget'
+> {
+  if (!gmail) {
+    return {
+      'gmailClient.get': notYet('gmailClient.get'),
+      'gmailClient.setClientId': notYet('gmailClient.setClientId'),
+      'gmailClient.pasteSecret': notYet('gmailClient.pasteSecret'),
+      'gmailClient.connect': notYet('gmailClient.connect'),
+      'gmailClient.revoke': notYet('gmailClient.revoke'),
+      'gmailClient.forget': notYet('gmailClient.forget'),
+    };
+  }
+  return {
+    'gmailClient.get': async () => gmail.get(),
+    'gmailClient.setClientId': async ({ clientId }) => gmail.setClientId(clientId),
+    'gmailClient.pasteSecret': async () => gmail.pasteSecret(),
+    'gmailClient.connect': async () => {
+      try {
+        return await gmail.connect();
+      } catch (error) {
+        throw connectionFailure(error);
+      }
+    },
+    'gmailClient.revoke': async () => gmail.revoke(),
+    'gmailClient.forget': async () => gmail.forget(),
   };
 }
 
@@ -2133,6 +2174,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   const catalogue = catalogueHandlers(ctx.catalogue, notYet);
   const phone = phoneHandlers(ctx.phone, notYet);
   const slack = slackHandlers(ctx.slack, notYet);
+  const gmailClient = gmailClientHandlers(ctx.gmailClient, notYet);
   const localMcp = localMcpHandlers(ctx.localMcp, notYet);
   const apiProviders = apiProviderHandlers(ctx.apiProviders, notYet);
   const meetingsIpc = meetingHandlers(ctx.meetings, notYet);
@@ -2169,6 +2211,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       ...catalogue,
       ...phone,
       ...slack,
+      ...gmailClient,
       ...localMcp,
       ...apiProviders,
       ...meetingsIpc,
@@ -2349,6 +2392,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     ...catalogue,
     ...phone,
     ...slack,
+    ...gmailClient,
     ...localMcp,
     ...apiProviders,
     ...meetingsIpc,
