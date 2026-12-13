@@ -273,6 +273,8 @@ export function createOwnServer(options: OwnServerOptions): OwnServerForIpc {
             timezone: routine.timezone,
             enabled: routine.enabled,
             capDaily: routine.capDaily,
+            catchUp: routine.catchUp,
+            threadMode: routine.threadMode,
           },
         }),
       );

@@ -41,6 +41,8 @@ function routine(over: Partial<Routine> = {}): Routine {
     timezone: 'Asia/Riyadh',
     enabled: true,
     capDaily: 1,
+    catchUp: 'skip',
+    threadMode: 'new',
     ...over,
   } as Routine;
 }
@@ -186,7 +188,7 @@ describe('createOwnServer', () => {
     await own.pushRoutine('r1');
     expect(t.client.pushRoutine).toHaveBeenCalledWith({
       bot: { name: 'Reader', engine: 'openai', model: 'gpt-4o-mini', budgetDaily: 2 },
-      routine: { name: 'Morning', prompt: 'Summarise the news', schedule: { kind: 'cron', expr: '0 6 * * *' }, timezone: 'Asia/Riyadh', enabled: true, capDaily: 1 },
+      routine: { name: 'Morning', prompt: 'Summarise the news', schedule: { kind: 'cron', expr: '0 6 * * *' }, timezone: 'Asia/Riyadh', enabled: true, capDaily: 1, catchUp: 'skip', threadMode: 'new' },
     });
     t.bots.set('b1', bot({ model: 'gpt-4.1', rolePrompt: 'Be brief' }));
     await own.pushRoutine('r1');

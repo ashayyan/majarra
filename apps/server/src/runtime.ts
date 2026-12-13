@@ -207,6 +207,8 @@ export async function openServerRuntime(options: ServerRuntimeOptions): Promise<
           ...(push.routine.timezone !== undefined && { timezone: push.routine.timezone }),
           ...(push.routine.enabled !== undefined && { enabled: push.routine.enabled }),
           ...(push.routine.capDaily !== undefined && { capDaily: push.routine.capDaily }),
+          ...(push.routine.catchUp !== undefined && { catchUp: push.routine.catchUp }),
+          ...(push.routine.threadMode !== undefined && { threadMode: push.routine.threadMode }),
         });
         scheduler.tick();
         return { id: routine.id };

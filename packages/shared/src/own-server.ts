@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { API_ENGINES, BOT_BUDGET_MAX_USD, botNameSchema } from './bot.js';
-import { ROUTINE_CAP_MAX_USD, ROUTINE_PROMPT_MAX, routineNameSchema, scheduleSchema, timeZoneSchema } from './routine.js';
+import { ROUTINE_CAP_MAX_USD, ROUTINE_CATCH_UP, ROUTINE_PROMPT_MAX, ROUTINE_THREAD_MODES, routineNameSchema, scheduleSchema, timeZoneSchema } from './routine.js';
 
 /**
  * P10-B5 / P10-B2: Majarra's runtime on the person's own Linux server, and the wire protocol the
@@ -92,6 +92,8 @@ export const routinePushSchema = z.strictObject({
     timezone: timeZoneSchema.optional(),
     enabled: z.boolean().optional(),
     capDaily: z.number().finite().min(0).max(ROUTINE_CAP_MAX_USD).nullable().optional(),
+    catchUp: z.enum(ROUTINE_CATCH_UP).optional(),
+    threadMode: z.enum(ROUTINE_THREAD_MODES).optional(),
   }),
 });
 export type RoutinePush = z.output<typeof routinePushSchema>;
