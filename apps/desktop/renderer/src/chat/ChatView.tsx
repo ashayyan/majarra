@@ -289,6 +289,8 @@ export function ChatView({
   /** An opened chat's own mode (null: the bot's level), and whether its picks are open under the header. */
   const [threadMode, setThreadModeNow] = useState<{ threadId: string; mode: ChatMode | null } | null>(null);
   const [headPicksOpen, setHeadPicksOpen] = useState(false);
+  // The open thread when it is a bot's: App stops passing `bot` once a chat is saved.
+  const [botThread, setBotThread] = useState<string | null>(null);
   const [notes, setNotes] = useState<readonly { id: string; threadId: string | null; after: string | null; text: string }[]>([]);
   const [slashNote, setSlashNote] = useState<string | null>(null);
   // P12-O3: files that go with the next message (ids and names only), and a line about the last pick.
@@ -390,11 +392,12 @@ export function ChatView({
   const [createdId, setCreatedId] = useState<string | null>(null);
   /** P3-F1: per-run cost for a new plain chat's model pick, read only while the picks show. */
   // P8-F2: `/model` in the box opens the picker under it (a plain chat only), with the same costs.
-  const slashOpen = !room && bot === undefined && (typingModel(draft) || readSlash(draft)?.arg === '');
-  const engineUsage = useEngineUsage(!room && bot === undefined && ((!state.threadId && !createdId) || slashOpen || headPicksOpen) ? bridge : null);
+  const botChat = bot !== undefined || (state.threadId !== null && botThread === state.threadId);
+  const slashOpen = !room && !botChat && (typingModel(draft) || readSlash(draft)?.arg === '');
+  const engineUsage = useEngineUsage(!room && !botChat && ((!state.threadId && !createdId) || slashOpen || headPicksOpen) ? bridge : null);
   const currentModel = state.threadId ? (threadModel?.threadId === state.threadId ? threadModel.model : '') : picks.model;
   // A plain chat that never picked a mode asks for risky steps; a bot's chat follows its bot.
-  const currentMode = state.threadId ? ((threadMode?.threadId === state.threadId ? threadMode.mode : null) ?? (bot ? null : 'ask_risky')) : picks.mode;
+  const currentMode = state.threadId ? ((threadMode?.threadId === state.threadId ? threadMode.mode : null) ?? (botChat ? null : 'ask_risky')) : picks.mode;
   const modeName = (mode: ChatMode | null) => t(mode === null ? 'chatModeBot' : MODE_KEYS[mode]);
   const modelPick: ChatModel = (CHAT_MODELS as readonly string[]).includes(currentModel) ? (currentModel as ChatModel) : '';
   const modelName = modelPick === currentModel ? t(MODEL_KEYS[modelPick]) : currentModel;
@@ -414,6 +417,7 @@ export function ChatView({
         setLoadedTitle(r.thread.title);
         setThreadModelNow({ threadId, model: r.thread.model ?? '' });
         setThreadModeNow({ threadId, mode: r.thread.mode ?? null });
+        setBotThread(r.thread.botId === undefined ? null : threadId);
         dispatch({
           type: 'loaded',
           messages: r.thread.messages,
@@ -664,12 +668,16 @@ export function ChatView({
       createdHere.current = r.threadId;
       setCreatedId(r.threadId);
       setLoadedTitle(r.title);
+      // The fork keeps the source's bot, mode and model.
+      setThreadModeNow({ threadId: r.threadId, mode: threadMode?.threadId === source ? threadMode.mode : null });
+      setThreadModelNow({ threadId: r.threadId, model: threadModel?.threadId === source ? threadModel.model : '' });
+      if (botThread === source) setBotThread(r.threadId);
       dispatch({ type: 'created', threadId: r.threadId });
       const early = held?.get(r.threadId);
       if (early && early.length > 0) dispatch({ type: 'events', events: early, at: performance.now() });
       onThreadCreated?.(r.threadId);
     },
-    [bridge, canSend, draft, state.threadId, state.messages, state.approvals, state.waiting, state.history, logToEnd, onThreadCreated],
+    [bridge, canSend, draft, state.threadId, state.messages, state.approvals, state.waiting, state.history, logToEnd, onThreadCreated, threadMode, threadModel, botThread],
   );
 
   /** P7-B1: the stored id a prompt on screen can be edited from, if it has one in this chat. */
@@ -915,6 +923,7 @@ export function ChatView({
       id = created.threadId;
       if (!room && !bot) setThreadModelNow({ threadId: id, model: picks.model });
       if (!room) setThreadModeNow({ threadId: id, mode: picks.mode });
+      if (bot) setBotThread(id);
       threadRef.current = id;
       createdHere.current = id;
       setCreatedId(id);
@@ -1163,7 +1172,7 @@ export function ChatView({
             title={t('chatHeadPicksHint')}
             onClick={() => setHeadPicksOpen((o) => !o)}
           >
-            {bot
+            {botChat
               ? fillTemplate(t('chatHeadMode'), { mode: modeName(currentMode) })
               : fillTemplate(t('chatHeadModeModel'), { mode: modeName(currentMode), model: modelName })}
           </button>
@@ -1201,7 +1210,7 @@ export function ChatView({
           <ChatPicks
             value={{ mode: currentMode, model: modelPick }}
             onChange={(next) => void changeHeadPicks(next)}
-            forBot={bot !== undefined}
+            forBot={botChat}
             costs={engineUsage}
           />
         </div>

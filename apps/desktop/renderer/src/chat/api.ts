@@ -145,6 +145,8 @@ export interface LoadedThread {
   model?: string;
   /** The chat's own mode; absent: the bot's level, or a plain chat's default. */
   mode?: ChatMode;
+  /** Set when the chat is a bot's. */
+  botId?: string;
   /** The chat's newest run failed: its code and whether it left text. Absent otherwise. */
   runError?: { code: EngineErrorCode; kept: boolean };
 }
@@ -222,6 +224,7 @@ export async function getThread(
       hasMore: d.hasMore === true,
       ...(isText(d.model) && d.model !== '' && { model: d.model }),
       ...(mode !== null && { mode }),
+      ...(isId(d.botId) && { botId: d.botId }),
       ...(runError && { runError }),
     },
   };

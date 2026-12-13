@@ -285,7 +285,8 @@ describe.each(['ar', 'en'] as const)('the open chat’s header mode and model (%
     const bot = SAMPLE_BOTS[0] as (typeof SAMPLE_BOTS)[number];
     const thread = { ...THREAD, botId: bot.id, mode: 'ask_always' as const };
     const bridge = createMockBridge({ threads: [thread], bots: SAMPLE_BOTS, reply: 'manual' });
-    inLocale(locale, <ChatView bridge={bridge} threadId={thread.id} bot={{ id: bot.id, name: bot.name }} />);
+    // A saved bot chat: App no longer passes `bot`, so the view reads it from the thread.
+    inLocale(locale, <ChatView bridge={bridge} threadId={thread.id} />);
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: c.chatHeadMode.replace('{mode}', c.chatModeAskAlways) }));
     expect(screen.queryByRole('combobox', { name: c.chatModelLabel })).toBeNull();

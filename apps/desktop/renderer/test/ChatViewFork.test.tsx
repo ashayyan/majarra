@@ -54,6 +54,18 @@ async function editFirst(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe('ChatView: edit from here (P7-B1)', () => {
+  it('the new chat keeps the source chat’s mode and model, and its header says so', async () => {
+    const bridge = bridgeWithHistory({ threads: [{ ...THREAD, mode: 'full_access', model: 'haiku' }, ...SAMPLE_THREADS.slice(1)] });
+    const onThreadCreated = vi.fn();
+    const user = await open(bridge, onThreadCreated);
+    const head = ar.chatHeadModeModel.replace('{mode}', ar.chatModeFull).replace('{model}', ar.chatModelHaiku);
+    expect(await screen.findByRole('button', { name: head })).toBeInTheDocument();
+    await editFirst(user);
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(onThreadCreated).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole('button', { name: head })).toBeInTheDocument();
+  });
+
   it('sends the edited prompt into a new chat holding only what came before it', async () => {
     const bridge = bridgeWithHistory();
     const before = await storedIds(bridge, THREAD.id);

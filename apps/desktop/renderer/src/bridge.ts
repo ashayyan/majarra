@@ -1718,6 +1718,10 @@ export interface ThreadSummary {
   roomId?: string;
   /** Set on a helper's chat (P8-B5): the chat whose bot handed it its part. */
   parentThreadId?: string;
+  /** The chat's own mode; absent: the bot's level, or a plain chat's default. */
+  mode?: ChatMode;
+  /** The chat's own model; absent: the bot's or the default. */
+  model?: string;
 }
 
 /** Same limit as THREAD_TITLE_MAX in @majarra/shared (thread-updated.ts). */

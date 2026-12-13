@@ -114,6 +114,7 @@ import {
   type YesRulesView,
   type DeliveredDocumentView,
   type DocumentWordsView,
+  type ChatMode,
 } from './bridge';
 import { pcAppName } from './pc/api';
 import type { DiffFile, Worktree } from './code/api';
@@ -1819,7 +1820,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
           title: string;
           botId?: string;
           roomId?: string;
-          mode?: string;
+          mode?: ChatMode;
           model?: string;
         };
         if (botId !== undefined && roomId !== undefined) return badSecret(channel);
@@ -1947,6 +1948,9 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
           createdAt: created,
           updatedAt: created,
           ...(source.botId !== undefined && { botId: source.botId }),
+          // Like main: the copy keeps the source's own mode and model.
+          ...(source.mode !== undefined && { mode: source.mode }),
+          ...(source.model !== undefined && { model: source.model }),
         };
         threads.push(copy);
         stored.set(
