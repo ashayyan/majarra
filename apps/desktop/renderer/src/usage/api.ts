@@ -399,6 +399,87 @@ export function readUsageSeriesDay(raw: unknown): UsageSeriesDayView | null {
   };
 }
 
+/**
+ * P9-F1: one thread's tokens over a period (usage.threads, mirroring usageThreadSchema): the
+ * threads that used the most tokens. cacheShare is cache read over all input tokens, null with no
+ * input. The title is the person's own, shown as is.
+ */
+export interface UsageThreadView {
+  threadId: string;
+  title: string;
+  runs: number;
+  tokens: number;
+  inputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+  cacheShare: number | null;
+}
+
+const isShare = (v: unknown): v is number | null => v === null || (typeof v === 'number' && v >= 0 && v <= 1);
+
+/** Check one entry of usage.threads (P9-F1). Anything off-shape is null. */
+export function readUsageThread(raw: unknown): UsageThreadView | null {
+  if (!isRecord(raw)) return null;
+  const { threadId, title, runs, tokens, inputTokens, cacheReadTokens, cacheWriteTokens, cacheShare } = raw;
+  if (!isText(threadId, 128) || threadId === '' || !isText(title, 200)) return null;
+  if (![runs, tokens, inputTokens, cacheReadTokens, cacheWriteTokens].every(isCount) || !isShare(cacheShare)) return null;
+  return {
+    threadId,
+    title,
+    runs: runs as number,
+    tokens: tokens as number,
+    inputTokens: inputTokens as number,
+    cacheReadTokens: cacheReadTokens as number,
+    cacheWriteTokens: cacheWriteTokens as number,
+    cacheShare,
+  };
+}
+
+/** P9-F1: the threads that used the most tokens over the last `days` days; null when main has no usable answer. */
+export async function fetchThreadUsage(bridge: MajarraBridge, days: number): Promise<UsageThreadView[] | null> {
+  const data = await ask(() => bridge.invoke('usage.threads', { days }));
+  return readList(data, 'threads', readUsageThread);
+}
+
+/** P9-F1: the ways to save tokens that are built, each off by default (settings.*TokenSavings). */
+export interface TokenSavingsView {
+  toolOutputStore: boolean;
+}
+
+/** One settings.getTokenSavings / settings.setTokenSavings answer: exactly { toolOutputStore }. */
+export function readTokenSavings(raw: unknown): TokenSavingsView | null {
+  if (!isRecord(raw) || Object.keys(raw).length !== 1 || typeof raw.toolOutputStore !== 'boolean') return null;
+  return { toolOutputStore: raw.toolOutputStore };
+}
+
+export type TokenSavingsResult = { ok: true; savings: TokenSavingsView } | { ok: false; code: string };
+
+async function savingsAnswer(run: () => Promise<unknown>): Promise<TokenSavingsResult> {
+  let reply: unknown;
+  try {
+    reply = await run();
+  } catch {
+    return { ok: false, code: 'UNAVAILABLE' };
+  }
+  if (!isRecord(reply) || typeof reply.ok !== 'boolean') return { ok: false, code: 'BAD_RESPONSE' };
+  if (!reply.ok) {
+    const code = isRecord(reply.error) && typeof reply.error.code === 'string' ? reply.error.code : 'BAD_RESPONSE';
+    return { ok: false, code };
+  }
+  const savings = readTokenSavings(reply.data);
+  return savings === null ? { ok: false, code: 'BAD_RESPONSE' } : { ok: true, savings };
+}
+
+/** An older main has no such channel: answered as NOT_IMPLEMENTED, so the block stays out of the way. */
+export function getTokenSavings(bridge: MajarraBridge): Promise<TokenSavingsResult> {
+  if (!bridge.channels.includes('settings.getTokenSavings')) return Promise.resolve({ ok: false, code: 'NOT_IMPLEMENTED' });
+  return savingsAnswer(() => bridge.invoke('settings.getTokenSavings', {}));
+}
+
+export function setTokenSavings(bridge: MajarraBridge, savings: TokenSavingsView): Promise<TokenSavingsResult> {
+  return savingsAnswer(() => bridge.invoke('settings.setTokenSavings', { toolOutputStore: savings.toolOutputStore }));
+}
+
 /** P5-F1: the last `days` local days of the dashboard, oldest first; null when main has no usable answer. */
 export async function fetchUsageSeries(bridge: MajarraBridge, days: number): Promise<UsageSeriesDayView[] | null> {
   const data = await ask(() => bridge.invoke('usage.series', { days }));

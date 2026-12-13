@@ -236,3 +236,27 @@ export function classifyConnectorTool(name: string, hints: McpToolHints = {}, tr
   if (trustHints && hints.readOnly === true) return 'read';
   return 'unknown';
 }
+
+/** Argument names that put other people on an event or item: they get an invite or an update. */
+const GUEST_KEYS = new Set(['attendees', 'guests', 'invitees', 'addattendees', 'add_attendees', 'participants']);
+
+/**
+ * True when a call's arguments name at least one guest (P6-B3): a calendar event with attendees
+ * mails them, so creating or moving it reaches other people like a send. Looks two levels deep
+ * (`{ event: { attendees: [...] } }`); an empty list or empty text is no guest.
+ */
+export function invitesOthers(input: unknown, depth = 0): boolean {
+  if (typeof input !== 'object' || input === null || Array.isArray(input) || depth > 2) return false;
+  for (const [key, value] of Object.entries(input as Record<string, unknown>)) {
+    if (GUEST_KEYS.has(key.toLowerCase())) {
+      if (Array.isArray(value) ? value.length > 0 : typeof value === 'string' ? value.trim() !== '' : value !== null && value !== undefined && value !== false) return true;
+    } else if (invitesOthers(value, depth + 1)) return true;
+  }
+  return false;
+}
+
+/** classifyConnectorTool, with a write that invites guests counted as a send (it reaches them). */
+export function classifyConnectorCall(name: string, input: unknown, hints: McpToolHints = {}, trustHints = false): ConnectorKind {
+  const kind = classifyConnectorTool(name, hints, trustHints);
+  return kind === 'write' && invitesOthers(input) ? 'send' : kind;
+}

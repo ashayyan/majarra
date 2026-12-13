@@ -86,3 +86,28 @@ describe('decideApproval with yes rules (P12-L1)', () => {
     expect(decideApproval({ level: 'full_access', tainted: false, workspaceDirs: [WS] }, PAY).action).toBe('ask');
   });
 });
+
+describe('a calendar event with guests reaches other people (P6-B3)', () => {
+  const EVENT = call('mcp__majarra__googlecalendar__create_event', { summary: 'Plan', start: '2026-12-14T10:00:00Z' });
+  const WITH_GUESTS = call('mcp__majarra__googlecalendar__create_event', { summary: 'Plan', attendees: [{ email: 'sam@example.com' }] });
+  const MOVED_WITH_GUESTS = call('mcp__majarra__googlecalendar__update_event', { eventId: 'e1', event: { guests: ['sam@example.com'] } });
+
+  it('counts as a send, so it asks even on Full access', () => {
+    expect(actionClassFor(EVENT, null)?.cls).toBe('write');
+    expect(actionClassFor(WITH_GUESTS, null)?.cls).toBe('send');
+    expect(actionClassFor(MOVED_WITH_GUESTS, null)?.cls).toBe('send');
+    expect(decideApproval(ctx('full_access'), WITH_GUESTS).action).toBe('ask');
+    expect(decideApproval(ctx('full_access'), MOVED_WITH_GUESTS).action).toBe('ask');
+    expect(decideApproval(ctx('just_do_it', { write: 'no_ask' }), WITH_GUESTS).action).toBe('ask');
+    expect(decideApproval(ctx('just_do_it'), EVENT).action).toBe('ask');
+  });
+
+  it('an empty guest list is no guest', () => {
+    expect(actionClassFor(call('mcp__majarra__googlecalendar__create_event', { attendees: [] }), null)?.cls).toBe('write');
+    expect(actionClassFor(call('mcp__majarra__googlecalendar__create_event', { attendees: '' }), null)?.cls).toBe('write');
+  });
+
+  it('a read with a guest field is still a read', () => {
+    expect(actionClassFor(call('mcp__majarra__googlecalendar__list_events', { attendees: ['sam@example.com'] }), null)).toBeNull();
+  });
+});

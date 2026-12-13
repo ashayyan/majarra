@@ -130,6 +130,13 @@ import type { RoutineForecastView } from './routines/api';
 /** P12-B6: the mock's stand-in for the figure list main adds to a fact-check question. */
 /** Google's Gmail MCP server, as main names the connection made with the person's own client (P6-B5). */
 const MOCK_GMAIL_URL = 'https://gmailmcp.googleapis.com/mcp/v1self';
+/** The Google apps that sign in with the person's own client (P6-B5, P6-B3), as main names them. */
+const MOCK_GOOGLE_APPS = {
+  gmail: { url: MOCK_GMAIL_URL, name: 'Gmail', field: 'status' },
+  calendar: { url: 'https://calendarmcp.googleapis.com/mcp/v1self', name: 'Google Calendar', field: 'calendar' },
+  drive: { url: 'https://drivemcp.googleapis.com/mcp/v1self', name: 'Google Drive', field: 'drive' },
+} as const;
+type MockGoogleApp = keyof typeof MOCK_GOOGLE_APPS;
 
 export const MOCK_FACT_CHECK = 'Check each figure in the item against the files and mail you can read.';
 
@@ -585,6 +592,8 @@ export interface MockBridgeOptions {
   onboarding?: OnboardingState;
   /** Whether bots may bring each other in (P12-H5) until a save. Default: on. */
   botToBot?: boolean;
+  /** P9-F1: ways to save tokens until a save. Default: all off. */
+  tokenSavings?: { toolOutputStore: boolean };
   /** P12-F3: notification preferences. Default all on, no quiet hours. */
   notifications?: NotificationSettingsView;
   /** P5-B6: keep working in the background. Default both off, on Windows. */
@@ -912,6 +921,8 @@ export interface MockBridge extends MajarraBridge {
   onboarding(): OnboardingState;
   /** Whether bots may bring each other in, as main would have saved it (P12-H5). */
   botToBot(): boolean;
+  /** P9-F1: the token-saving switches, as main would have saved them. */
+  tokenSavings(): { toolOutputStore: boolean };
   copyText(text: string): Promise<boolean>;
   /** Every text copyText accepted, in order. */
   readonly copied: readonly string[];
@@ -1134,6 +1145,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     password: 'ask',
   };
   let botToBot = options.botToBot ?? true;
+  let tokenSavings = { toolOutputStore: options.tokenSavings?.toolOutputStore ?? false };
   let notifications: NotificationSettingsView = options.notifications ?? { jobs: true, followUps: true, offers: true, brief: true, quiet: null };
   let background: BackgroundSettingsView = options.background ?? { keepWorking: false, startAtLogin: false, loginItem: 'windows' };
   const updateCurrent = options.updates?.current ?? '0.1.0';
@@ -1612,7 +1624,19 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   };
   let telegramClipboard = options.telegramClipboard ?? '';
   let telegramCodes = 0;
-  let gmail: GmailClientView = { ...(options.gmailClient ?? { clientId: '', secretSaved: false, status: 'none' }) };
+  let gmail: GmailClientView = { ...(options.gmailClient ?? { clientId: '', secretSaved: false, status: 'none', calendar: 'none', drive: 'none' }) };
+  /** gmailClient.connect / revoke take no payload (Gmail) or one known app; anything else is refused. */
+  const googleAppOf = (payload: unknown): MockGoogleApp | null => {
+    if (hasKeys(payload, [])) return 'gmail';
+    if (!hasKeys(payload, ['app'])) return null;
+    const app = (payload as Record<string, unknown>).app;
+    return typeof app === 'string' && Object.hasOwn(MOCK_GOOGLE_APPS, app) ? (app as MockGoogleApp) : null;
+  };
+  const dropGoogleApp = (app: MockGoogleApp) => {
+    const at = connections.findIndex((c) => c.serverUrl === MOCK_GOOGLE_APPS[app].url);
+    if (at >= 0) connections.splice(at, 1);
+    gmail = { ...gmail, [MOCK_GOOGLE_APPS[app].field]: 'none' };
+  };
   let gmailClipboard = options.gmailClipboard ?? '';
   let github: GithubClientView = { ...(options.githubClient ?? { clientId: '', status: 'none', code: null, problem: null }) };
   /** A Connect the mock has not answered yet: the next githubClient.get answers it for GitHub. */
@@ -2168,6 +2192,17 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         botToBot = p.on;
         return { ok: true, data: { on: botToBot } };
       }
+      case 'settings.getTokenSavings':
+        if (!hasKeys(payload, [])) return { ok: false, error: { code: 'INVALID_PAYLOAD', message: `Invalid payload for ${channel}` } };
+        return { ok: true, data: { ...tokenSavings } };
+      case 'settings.setTokenSavings': {
+        const p = payload as Record<string, unknown> | null;
+        if (!hasKeys(payload, ['toolOutputStore']) || typeof p?.toolOutputStore !== 'boolean') {
+          return { ok: false, error: { code: 'INVALID_PAYLOAD', message: 'Invalid payload for settings.setTokenSavings' } };
+        }
+        tokenSavings = { toolOutputStore: p.toolOutputStore };
+        return { ok: true, data: { ...tokenSavings } };
+      }
       case 'run.reportPaint': {
         // Main keeps only the first report per run.
         const { runId } = payload as { runId: string };
@@ -2293,6 +2328,15 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
           return badUsage(channel);
         }
         return { ok: true, data: { days: options.usage?.series?.(days as number) ?? [] } };
+      }
+      // P9-F1: cache share per thread from the same sample runs, each named as thread.list names it.
+      case 'usage.threads': {
+        const days = (payload as { days?: unknown } | null)?.days;
+        if (!hasKeys(payload, ['days']) || !Number.isInteger(days) || (days as number) < 1 || (days as number) > 90) {
+          return badUsage(channel);
+        }
+        const rows = options.usage?.threads?.(days as number) ?? [];
+        return { ok: true, data: { threads: rows.map((t) => ({ ...t, title: threads.find((x) => x.id === t.threadId)?.title ?? t.title })) } };
       }
       case 'usage.week': {
         if (!hasKeys(payload, [])) return badUsage(channel);
@@ -3303,9 +3347,8 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         const id = (payload as Record<string, unknown>).clientId;
         if (typeof id !== 'string' || (id !== '' && !GOOGLE_CLIENT_ID_PATTERN.test(id))) return badSecret(channel);
         if (id !== gmail.clientId) {
-          const at = connections.findIndex((c) => c.serverUrl === MOCK_GMAIL_URL);
-          if (at >= 0) connections.splice(at, 1);
-          gmail = { ...gmail, clientId: id, status: 'none' };
+          for (const app of Object.keys(MOCK_GOOGLE_APPS) as MockGoogleApp[]) dropGoogleApp(app);
+          gmail = { ...gmail, clientId: id };
         }
         return { ok: true, data: { ...gmail } };
       }
@@ -3319,15 +3362,17 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         return { ok: true, data: { ...gmail } };
       }
       case 'gmailClient.connect': {
-        if (!hasKeys(payload, [])) return badSecret(channel);
+        const app = googleAppOf(payload);
+        if (app === null) return badSecret(channel);
         if (gmail.clientId === '' || !gmail.secretSaved) {
           return { ok: false, error: { code: 'GMAIL_NEEDS_CLIENT', message: 'Add the Google client id and paste its secret first' } };
         }
         if (options.gmailConnectError) return { ok: false, error: { code: options.gmailConnectError, message: 'Sign-in failed' } };
-        if (!connections.some((c) => c.serverUrl === MOCK_GMAIL_URL)) {
-          connections.push({ id: crypto.randomUUID(), name: 'Gmail', serverUrl: MOCK_GMAIL_URL, status: 'connected', scope: null, expiresAt: null, connectedAt: new Date().toISOString() });
+        const spec = MOCK_GOOGLE_APPS[app];
+        if (!connections.some((c) => c.serverUrl === spec.url)) {
+          connections.push({ id: crypto.randomUUID(), name: spec.name, serverUrl: spec.url, status: 'connected', scope: null, expiresAt: null, connectedAt: new Date().toISOString() });
         }
-        gmail = { ...gmail, status: 'connected' };
+        gmail = { ...gmail, [spec.field]: 'connected' };
         return { ok: true, data: { ...gmail } };
       }
       case 'githubClient.get': {
@@ -3380,12 +3425,16 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         }
         return { ok: true, data: { ...github } };
       }
-      case 'gmailClient.revoke':
+      case 'gmailClient.revoke': {
+        const app = googleAppOf(payload);
+        if (app === null) return badSecret(channel);
+        dropGoogleApp(app);
+        return { ok: true, data: { ...gmail } };
+      }
       case 'gmailClient.forget': {
         if (!hasKeys(payload, [])) return badSecret(channel);
-        const at = connections.findIndex((c) => c.serverUrl === MOCK_GMAIL_URL);
-        if (at >= 0) connections.splice(at, 1);
-        gmail = channel === 'gmailClient.forget' ? { clientId: '', secretSaved: false, status: 'none' } : { ...gmail, status: 'none' };
+        for (const app of Object.keys(MOCK_GOOGLE_APPS) as MockGoogleApp[]) dropGoogleApp(app);
+        gmail = { clientId: '', secretSaved: false, status: 'none', calendar: 'none', drive: 'none' };
         return { ok: true, data: { ...gmail } };
       }
       case 'slack.forget':
@@ -4045,6 +4094,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     locale: () => locale,
     onboarding: () => ({ ...onboarding }),
     botToBot: () => botToBot,
+    tokenSavings: () => ({ ...tokenSavings }),
     // Same limits as the preload: 1 to 8192 characters, false otherwise, never throws.
     async copyText(text: string) {
       if (typeof text !== 'string' || text.length === 0 || text.length > 8192) return false;

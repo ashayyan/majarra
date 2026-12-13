@@ -10,7 +10,7 @@ import {
   type YesRules,
 } from '@majarra/shared';
 import type { McpToolHints } from '../mcp/client/mcp-client.js';
-import { classifyConnectorTool, connectorTool, toolWords, type ConnectorKind } from './connector-policy.js';
+import { classifyConnectorCall, connectorTool, toolWords, type ConnectorKind } from './connector-policy.js';
 
 /**
  * Approval levels (P2-B8): what a bot's stored `approvalLevel` does to a tool call the engine
@@ -327,7 +327,7 @@ function writeStaysInside(call: ApprovalCall, workspaceDirs: readonly string[]):
 /** The policy's risk for a call: the engine's label raised by ours (see the file comment). */
 export function riskFor(call: ApprovalCall, workspaceDirs: readonly string[]): PolicyRisk {
   const connector = connectorTool(call.tool);
-  if (connector) return classifyConnectorTool(connector.name, call.hints, call.trustHints === true) === 'read' ? 'low' : 'high';
+  if (connector) return classifyConnectorCall(connector.name, call.input, call.hints, call.trustHints === true) === 'read' ? 'low' : 'high';
   if (isWriteTool(call.tool) && call.input !== undefined && writeStaysInside(call, workspaceDirs)) return 'medium';
   return maxRisk(call.engineRisk, classifyTool(call.tool));
 }
@@ -375,7 +375,7 @@ export function actionClassFor(call: ApprovalCall, floor: FloorReason | null): {
   if (floor === 'credential') return { cls: 'password', kind: null };
   if (!connector) return null;
   const words = toolWords(connector.name);
-  const kind = classifyConnectorTool(connector.name, call.hints, call.trustHints === true);
+  const kind = classifyConnectorCall(connector.name, call.input, call.hints, call.trustHints === true);
   if (words.some((w) => PASSWORD_WORDS.has(w))) return { cls: 'password', kind };
   if (kind === 'read') return null;
   if (words.some((w) => SPEND_WORDS.has(w))) return { cls: 'spend', kind };
@@ -424,7 +424,7 @@ function levelVerdict(context: ApprovalContext, call: ApprovalCall, floor: Floor
   if (context.level === 'full_access') {
     if (floor !== null) return ask;
     const connector = connectorTool(call.tool);
-    const kind = connector ? classifyConnectorTool(connector.name, call.hints, call.trustHints === true) : null;
+    const kind = connector ? classifyConnectorCall(connector.name, call.input, call.hints, call.trustHints === true) : null;
     if (kind === 'send' || kind === 'destructive') return ask;
     if (context.tainted && risk === 'high') return ask;
     return { action: 'allow', risk, floor };

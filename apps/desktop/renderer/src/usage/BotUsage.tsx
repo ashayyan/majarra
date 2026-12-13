@@ -1,9 +1,9 @@
-import { useId, type CSSProperties } from 'react';
-import type { MajarraBridge } from '../bridge';
+import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type SyntheticEvent } from 'react';
+import { onUsageUpdated, type MajarraBridge } from '../bridge';
 import { budgetUse, BUDGET_CELLS, fillTemplate, formatTokens, formatUsd } from '../galaxy/model';
 import { useLocale, useT } from '../i18n';
-import { USAGE_BOT_DAYS, type UsageBotRowView, type UsageWeekView } from './api';
-import { botShares, formatCount, formatDayCost, formatDayLong, markEstimate, periodWord, weekChange } from './format';
+import { fetchThreadUsage, USAGE_BOT_DAYS, type UsageBotRowView, type UsageThreadView, type UsageWeekView } from './api';
+import { botShares, cacheShareOf, formatCount, formatDayCost, formatDayLong, formatShare, markEstimate, periodWord, weekChange } from './format';
 import { useDayCalendar } from './calendar';
 import { useBotUsage } from './useBotUsage';
 
@@ -37,6 +37,8 @@ export function BotUsage({ bridge, days = USAGE_BOT_DAYS }: { bridge: MajarraBri
         <>
           <WeekMeter week={state.week} />
           <BotTable bots={state.bots} period={period} />
+          {/* P9-F1: folded, so the screen grows only for someone who asks; read on opening. */}
+          <ThreadCache bridge={bridge} days={days} period={period} />
         </>
       )}
     </section>
@@ -131,6 +133,9 @@ function BotTable({ bots, period }: { bots: readonly UsageBotRowView[]; period: 
               {t('usageColCost')}
             </th>
             <th scope="col">{t('usageBotsShare')}</th>
+            <th scope="col" className="num">
+              {t('usageColCacheShare')}
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -162,11 +167,135 @@ function BotTable({ bots, period }: { bots: readonly UsageBotRowView[]; period: 
                     {`${share}%`}
                   </span>
                 </td>
+                <CacheCell share={cacheShareOf(b)} />
               </tr>
             );
           })}
         </tbody>
       </table>
     </div>
+  );
+}
+
+/** P9-F1: a cache share cell; no input at all is a dash, never 0%. */
+function CacheCell({ share }: { share: number | null }) {
+  const t = useT();
+  return (
+    <td className="num" data-cache-share>
+      {share === null ? (
+        <>
+          <span aria-hidden="true">{t('usageNoValueMark')}</span>
+          <span className="sr-only">{t('usageNotReported')}</span>
+        </>
+      ) : (
+        <span dir="ltr">{formatShare(share)}</span>
+      )}
+    </td>
+  );
+}
+
+type ThreadCacheState = { status: 'idle' } | { status: 'loading' } | { status: 'error' } | { status: 'ready'; threads: readonly UsageThreadView[] };
+
+/**
+ * P9-F1: cache share per conversation, folded under the per-bot table. usage.threads is read only
+ * once the person opens it, and again after each usage.updated push while it is open.
+ */
+function ThreadCache({ bridge, days, period }: { bridge: MajarraBridge; days: number; period: string }) {
+  const t = useT();
+  const locale = useLocale();
+  const [open, setOpen] = useState(false);
+  const [state, setState] = useState<ThreadCacheState>({ status: 'idle' });
+  const latest = useRef(0);
+
+  const load = useCallback(() => {
+    const ticket = ++latest.current;
+    void fetchThreadUsage(bridge, days).then((threads) => {
+      if (ticket !== latest.current) return;
+      setState(threads ? { status: 'ready', threads } : { status: 'error' });
+    });
+  }, [bridge, days]);
+
+  useEffect(() => {
+    if (!open) return;
+    load();
+    const off = onUsageUpdated(bridge, () => load());
+    return () => {
+      latest.current += 1;
+      off();
+    };
+  }, [open, bridge, load]);
+
+  const onToggle = (e: SyntheticEvent<HTMLDetailsElement>) => {
+    const opened = e.currentTarget.open;
+    setOpen(opened);
+    if (opened) setState((s) => (s.status === 'ready' ? s : { status: 'loading' }));
+  };
+
+  return (
+    <details className="usage-numbers usage-threads" onToggle={onToggle}>
+      <summary>{t('usageThreadsSummary')}</summary>
+      {open && (
+        <>
+          <p className="sand small">{fillTemplate(t('usageThreadsHint'), { period })}</p>
+          {(state.status === 'loading' || state.status === 'idle') && <p className="sand small">{t('usageLoading')}</p>}
+          {state.status === 'error' && (
+            <div className="usage-bots-error">
+              <p className="sand small">{t('usageThreadsError')}</p>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => {
+                  setState({ status: 'loading' });
+                  load();
+                }}
+              >
+                {t('usageRetry')}
+              </button>
+            </div>
+          )}
+          {state.status === 'ready' &&
+            (state.threads.length === 0 ? (
+              <p className="sand small">{fillTemplate(t('usageThreadsEmpty'), { period })}</p>
+            ) : (
+              <div className="usage-table-wrap" role="region" aria-label={t('usageThreadsRegion')} tabIndex={0}>
+                <table className="usage-table usage-table--threads">
+                  <thead>
+                    <tr>
+                      <th scope="col">{t('usageColThread')}</th>
+                      <th scope="col" className="num">
+                        {t('usageColRuns')}
+                      </th>
+                      <th scope="col" className="num">
+                        {t('usageColTokens')}
+                      </th>
+                      <th scope="col" className="num">
+                        {t('usageColCacheShare')}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {state.threads.map((row) => (
+                      <tr key={row.threadId} data-thread={row.threadId}>
+                        <th scope="row" className="usage-thread">
+                          <span className="usage-thread-title" title={row.title}>
+                            <bdi>{row.title}</bdi>
+                          </span>
+                        </th>
+                        <td className="num" dir="ltr">
+                          {formatCount(row.runs, locale)}
+                        </td>
+                        <td className="num" dir="ltr">
+                          {formatCount(row.tokens, locale)}
+                        </td>
+                        <CacheCell share={row.cacheShare} />
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ))}
+        </>
+      )}
+    </details>
   );
 }

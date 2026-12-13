@@ -192,11 +192,12 @@ import {
   rendererEntryExists,
   rendererResponse,
 } from './load-failure.js';
-import { SETTINGS_FILE_NAME, openLocaleSettings, readSettingsFile, type LocaleSettings } from './locale.js';
+import { openLocaleSettings, type LocaleSettings } from './locale.js';
 import { openOnboardingSettings } from './onboarding.js';
 import { openAutoReviewSettings, openYesRulesSettings } from './yes-rules.js';
 import { openAllowRules } from './allow-rules.js';
 import { openBotToBotSettings } from './bot-to-bot.js';
+import { openTokenSavings } from './token-savings.js';
 import {
   loadSherpa,
   micPermissionCheck,
@@ -513,6 +514,7 @@ if (!app.requestSingleInstanceLock()) {
     });
     connectorToolsRef = connectorTools;
     // P6-B5: Gmail with the person's own Google client, built just below; Sign in again on its row uses it.
+    // P6-B3: Google Calendar and Google Drive sign in with the same client, each on its own row.
     let gmailClientRef: GmailClient | null = null;
     // P6-B3: GitHub signs in only from its own section, which shows GitHub's code.
     let githubClientRef: GithubClient | null = null;
@@ -523,7 +525,8 @@ if (!app.requestSingleInstanceLock()) {
       signInFor: (serverUrl) => gmailClientRef?.signInFor(serverUrl) ?? githubClientRef?.signInFor(serverUrl) ?? null,
     });
     // P6-B5: the client id in settings, its secret from the clipboard into the vault, the tokens in
-    // the encrypted connection store. Its tools reach the bots like any connected app's.
+    // the encrypted connection store. Its tools reach the bots like any connected app's. P6-B3: the
+    // same client signs in to Google Calendar and Google Drive too, each its own connection.
     const gmailClient = createGmailClient({
       dataDir: app.getPath('userData'),
       vault: () => secrets,
@@ -693,15 +696,16 @@ if (!app.requestSingleInstanceLock()) {
     // P8-B1: the bots' memory tool (suggestions only, kept on the person's press) and session search.
     const memoryTools = new MemoryTools({ db: store.db, memory, proposals: learnReview, search: new SessionSearch(store.db) });
     // P9-B4: a bridge tool's long text is kept per chat (FTS5) and the model gets a short summary
-    // and search_output. Off until P9-Q2 shows it saves tokens (ROADMAP R5, measure first): on with
-    // "toolOutputStore": true in settings.json; its switch belongs on the usage screen (P9-F1).
+    // and search_output. Off until P9-Q2 shows it saves tokens (ROADMAP R5, measure first). P9-F1:
+    // switched on the usage screen ("Ways to save tokens"), kept in settings.json as
+    // "toolOutputStore"; read on every call, so a change applies to the next tool call.
     const toolOutputs = new ToolOutputStore({ db: store.db, redactor });
     try {
       toolOutputs.prune();
     } catch {
       log({ event: 'tool-output-prune-failed' });
     }
-    const toolOutputsOn = readSettingsFile(path.join(app.getPath('userData'), SETTINGS_FILE_NAME))?.['toolOutputStore'] === true;
+    const tokenSavings = openTokenSavings(app.getPath('userData'));
     // P7-B4: a chat may work in its own git worktree, a copy of a folder the person picks, kept
     // under the bots' workspace (so Just do it treats it like the rest of the workspace).
     const worktrees = new WorktreeManager({ db: store.db, rootDir: path.join(app.getPath('userData'), 'workspace', 'worktrees') });
@@ -725,7 +729,7 @@ if (!app.requestSingleInstanceLock()) {
         designTools,
       ),
       memoryTools,
-    ), toolOutputs, () => toolOutputsOn), repoMapTools);
+    ), toolOutputs, () => tokenSavings.toolOutputStore()), repoMapTools);
     listedTools = rememberListedTools(allBridgeTools);
     const bridgeTools = listedTools.tools;
     let bridge: McpBridge | null = null;
@@ -1442,6 +1446,7 @@ if (!app.requestSingleInstanceLock()) {
           autoReview,
           allowRules,
           botToBot,
+          tokenSavings,
           notifications,
           // P5-B6: keep working when the window is closed; start with the computer.
           background: backgroundMode,

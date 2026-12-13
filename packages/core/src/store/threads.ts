@@ -27,10 +27,11 @@ export class ThreadNotFoundError extends Error {
 /**
  * P7-B1 "edit from here": a fork was refused. MESSAGE_NOT_FOUND: the message is not the person's
  * own message in that thread. ROOM: a room thread is not forked (its members' turns follow who saw
- * what). BOT_GONE: the thread's bot was archived or deleted.
+ * what). BOT_GONE: the thread's bot was archived or deleted. EVENT_NOT_FOUND (fork from event N):
+ * the chat's log has no event N.
  */
 export class ThreadForkError extends Error {
-  constructor(readonly code: 'MESSAGE_NOT_FOUND' | 'ROOM' | 'BOT_GONE') {
+  constructor(readonly code: 'MESSAGE_NOT_FOUND' | 'ROOM' | 'BOT_GONE' | 'EVENT_NOT_FOUND') {
     super(`Thread fork refused: ${code}`);
     this.name = 'ThreadForkError';
   }
@@ -47,7 +48,7 @@ export interface ThreadStoreOptions {
   redactor?: Redactor;
 }
 
-interface ThreadRow {
+export interface ThreadRow {
   id: string;
   title: string;
   bot_id: string | null;
@@ -60,7 +61,7 @@ interface ThreadRow {
   parent_thread_id?: string | null;
 }
 
-interface MessageRow {
+export interface MessageRow {
   id: string;
   thread_id: string;
   run_id?: string | null;
@@ -85,7 +86,7 @@ export interface ThreadPage {
 }
 
 /** The stored input as the engine sent it; text that is not JSON is shown as is. */
-function storedInput(json: string | null): unknown {
+export function storedInput(json: string | null): unknown {
   if (json === null) return undefined;
   try {
     return JSON.parse(json) as unknown;
@@ -94,7 +95,7 @@ function storedInput(json: string | null): unknown {
   }
 }
 
-const toSummary = (r: ThreadRow): ThreadSummary => ({
+export const toSummary = (r: ThreadRow): ThreadSummary => ({
   id: r.id,
   title: r.title,
   createdAt: r.created_at,
@@ -106,7 +107,7 @@ const toSummary = (r: ThreadRow): ThreadSummary => ({
   ...(typeof r.parent_thread_id === 'string' && { parentThreadId: r.parent_thread_id }),
 });
 
-const toMessage = (r: MessageRow): ThreadMessage => ({
+export const toMessage = (r: MessageRow): ThreadMessage => ({
   id: r.id,
   threadId: r.thread_id,
   role: r.role,

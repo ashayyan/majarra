@@ -12,6 +12,7 @@ export { BotPcApps } from './bot-pc-apps.js';
 export { QueueError, QueuedMessages, type QueuedMessagesOptions } from './queued-messages.js';
 export { BotFiles, type BotFileAdd, type BotFileRef } from './bot-files.js';
 export { ThreadForkError, ThreadNotFoundError, ThreadStore, type ThreadPage, type ThreadStoreOptions } from './threads.js';
+export { RunEventLog, type RunEvent, type RunEventKind, type RunEventLogOptions, type ThreadReplay } from './run-events.js';
 export {
   BotStore,
   BotStoreError,

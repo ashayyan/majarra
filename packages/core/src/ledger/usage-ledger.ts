@@ -3,6 +3,7 @@ import { listPriceUsd } from './prices.js';
 import {
   USAGE_BOTS_MAX,
   USAGE_ENGINES_MAX,
+  USAGE_THREADS_MAX,
   USAGE_WEEK_DAYS,
   type CapScope,
   type CostStatus,
@@ -15,6 +16,7 @@ import {
   type UsageReconciliation,
   type UsageRun,
   type UsageSeriesDay,
+  type UsageThread,
   type UsageToday,
   type UsageWeek,
 } from '@majarra/shared';
@@ -568,6 +570,60 @@ export class UsageLedger {
         costEstimated: a.estimated > 0,
         uncostedRuns: a.unknown,
       }));
+  }
+
+  /**
+   * P9-F1: tokens and cache share per thread over the last `days` local days (1..90), today
+   * included, by each run's start like the rollup. Each run counts its reconciled usage (its
+   * result numbers; OTel only when no result came), so a thread's runs add up to daily() for
+   * those runs. Most tokens first, then by id; at most USAGE_THREADS_MAX threads. Runs only: a
+   * background row with no run belongs to no thread.
+   */
+  threads(days: number): UsageThread[] {
+    if (!Number.isInteger(days) || days < 1 || days > 90) throw new RangeError('days must be 1..90');
+    const now = this.#now();
+    const start = localDayBounds(shiftDay(now, 1 - days)).start;
+    const end = localDayBounds(localDay(now)).end;
+    const runs = this.#db
+      .prepare(
+        `SELECT r.id AS id, r.thread_id AS thread_id, t.title AS title FROM run r JOIN thread t ON t.id = r.thread_id
+         WHERE r.started_at >= ? AND r.started_at < ? ORDER BY r.id`,
+      )
+      .all(start, end) as { id: string; thread_id: string; title: string }[];
+    const usage = this.#usageByRun(
+      `${SOURCE_SUMS} JOIN run r ON r.id = u.run_id WHERE r.started_at >= ? AND r.started_at < ? GROUP BY u.run_id, kind`,
+      start,
+      end,
+    );
+    const byThread = new Map<string, { title: string; runs: number; input: number; output: number; cacheRead: number; cacheWrite: number }>();
+    for (const run of runs) {
+      const u = usage.get(run.id)?.usage;
+      if (!u) continue;
+      const acc = byThread.get(run.thread_id) ?? { title: run.title, runs: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+      acc.runs += 1;
+      acc.input += u.inputTokens;
+      acc.output += u.outputTokens;
+      acc.cacheRead += u.cacheReadTokens;
+      acc.cacheWrite += u.cacheWriteTokens;
+      byThread.set(run.thread_id, acc);
+    }
+    return [...byThread.entries()]
+      .map(([threadId, a]) => ({ threadId, a, tokens: tokenSum(a) }))
+      .sort((x, y) => y.tokens - x.tokens || (x.threadId < y.threadId ? -1 : x.threadId > y.threadId ? 1 : 0))
+      .slice(0, USAGE_THREADS_MAX)
+      .map(({ threadId, a, tokens }) => {
+        const prompt = a.input + a.cacheRead + a.cacheWrite;
+        return {
+          threadId,
+          title: a.title,
+          runs: a.runs,
+          tokens,
+          inputTokens: a.input,
+          cacheReadTokens: a.cacheRead,
+          cacheWriteTokens: a.cacheWrite,
+          cacheShare: prompt > 0 ? a.cacheRead / prompt : null,
+        };
+      });
   }
 
   /**
