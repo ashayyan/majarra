@@ -149,3 +149,36 @@ describe('decideApproval for connector tools', () => {
     expect(riskFor({ ...base, hints: { readOnly: true }, trustHints: true }, [WS])).toBe('low');
   });
 });
+
+describe('Gmail’s own MCP server tools (P6-B5)', () => {
+  // The tool names Google's Gmail MCP server lists; reads go ahead, drafts and sends ask.
+  const kinds: Record<string, ConnectorKind> = {
+    search_threads: 'read',
+    get_thread: 'read',
+    get_message: 'read',
+    list_drafts: 'read',
+    get_draft: 'read',
+    list_labels: 'read',
+    list_filters: 'read',
+    create_draft: 'write',
+    update_draft: 'write',
+    send_message: 'send',
+    reply: 'send',
+    forward: 'send',
+    trash_thread: 'destructive',
+    trash_message: 'destructive',
+  };
+  it.each(Object.entries(kinds))('%s is a %s', (tool, kind) => {
+    expect(classifyConnectorTool(tool)).toBe(kind);
+  });
+
+  it('every Gmail tool that is not a read asks, at every level, also through Majarra’s bridge', () => {
+    for (const [tool, kind] of Object.entries(kinds)) {
+      const risk = riskFor({ tool: `mcp__majarra__gmail__${tool}`, engineRisk: 'low', input: {} }, [WS]);
+      expect(risk, tool).toBe(kind === 'read' ? 'low' : 'high');
+    }
+    for (const tool of ['label_thread', 'apply_sensitive_thread_label', 'mark_thread_spam', 'untrash_thread', 'create_filter']) {
+      expect(classifyConnectorTool(tool), tool).not.toBe('read');
+    }
+  });
+});
