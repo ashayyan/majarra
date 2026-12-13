@@ -66,7 +66,8 @@ const statusOf = (view: GmailClientView, app: GoogleApp): Status => (app === 'gm
 
 const errorWords = (code: string): MessageKey => ERROR_WORDS[code] ?? connectErrorKey(code);
 
-export function GmailClientSection({ bridge, onChanged }: { bridge: MajarraBridge; onChanged?: () => void }) {
+/** refresh: a new value means a sign-in changed elsewhere on the screen; the statuses are read again, a typed client id stays. */
+export function GmailClientSection({ bridge, onChanged, refresh = 0 }: { bridge: MajarraBridge; onChanged?: () => void; refresh?: number }) {
   const t = useT();
   const ids = { title: useId(), clientId: useId(), clientHint: useId(), secretHint: useId() };
   const [load, setLoad] = useState<Load>({ status: 'loading' });
@@ -93,6 +94,13 @@ export function GmailClientSection({ bridge, onChanged }: { bridge: MajarraBridg
       alive.current = false;
     };
   }, [bridge]);
+
+  useEffect(() => {
+    if (refresh === 0) return;
+    void getGmailClient(bridge).then((result) => {
+      if (alive.current && result.ok) setLoad({ status: 'ready', view: result.value });
+    });
+  }, [bridge, refresh]);
 
   if (load.status === 'loading') {
     return (

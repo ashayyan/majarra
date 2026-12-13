@@ -52,6 +52,8 @@ export function ConnectionsScreen({ bridge, onClose }: ConnectionsScreenProps) {
   const ids = { title: useId(), url: useId(), name: useId(), urlHint: useId(), formError: useId() };
   const heading = useRef<HTMLHeadingElement>(null);
   const [list, setList] = useState<ListState>({ status: 'loading' });
+  /** Counts changes made here to a Google or GitHub sign-in, so their own sections read theirs again. */
+  const [ownChanged, setOwnChanged] = useState(0);
   const [url, setUrl] = useState('');
   const [name, setName] = useState('');
   const [formError, setFormError] = useState<MessageKey | null>(null);
@@ -121,6 +123,7 @@ export function ConnectionsScreen({ bridge, onClose }: ConnectionsScreenProps) {
     setPending(null);
     if (result.ok) {
       upsert(result.value);
+      if (OWN_SECTION_URLS.has(result.value.serverUrl)) setOwnChanged((n) => n + 1);
       setNotice(fillTemplate(t('connDone'), { name: result.value.name }));
       if (!row) {
         setUrl('');
@@ -152,6 +155,7 @@ export function ConnectionsScreen({ bridge, onClose }: ConnectionsScreenProps) {
       if (!alive.current) return;
       if (result.ok) {
         drop('all');
+        setOwnChanged((n) => n + 1);
         setNotice(t('connRemovedAll'));
         // Its row is gone: keep the keyboard on the screen, at its title.
         heading.current?.focus();
@@ -375,9 +379,9 @@ export function ConnectionsScreen({ bridge, onClose }: ConnectionsScreenProps) {
           ),
           own: (
             <>
-              <GmailClientSection bridge={bridge} onChanged={() => void fetchList()} />
+              <GmailClientSection bridge={bridge} refresh={ownChanged} onChanged={() => void fetchList()} />
 
-              <GithubClientSection bridge={bridge} onChanged={() => void fetchList()} />
+              <GithubClientSection bridge={bridge} refresh={ownChanged} onChanged={() => void fetchList()} />
             </>
           ),
           local: <LocalServersSection bridge={bridge} />,

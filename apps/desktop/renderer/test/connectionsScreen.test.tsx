@@ -255,6 +255,28 @@ describe('P6-F1 connections screen', () => {
     expect(screen.queryByText(en.connEmpty)).toBeNull();
   });
 
+  it('a Google app signed in by its address shows as connected under the Google and GitHub tab, where it can be revoked', async () => {
+    let drive = 'none';
+    const { bridge, calls } = fakeBridge({
+      'connection.list': () => ok({ connections: [] }),
+      'connection.connect': (p) => {
+        drive = 'connected';
+        const { serverUrl, name } = p as { serverUrl: string; name: string };
+        return ok({ ...NOTION, id: 'c-8', serverUrl, name });
+      },
+      'gmailClient.get': () => ok({ clientId: '123456-abcdefgh.apps.googleusercontent.com', secretSaved: true, status: 'none', calendar: 'none', drive }),
+    });
+    renderScreen(bridge);
+    await screen.findByText(en.googleDriveStatusNone);
+    await userEvent.type(screen.getByLabelText("App's server address"), GOOGLE_MCP_URLS.drive);
+    await userEvent.click(screen.getByRole('button', { name: 'Connect' }));
+    expect(await screen.findByText(en.connOwnElsewhere)).toBeVisible();
+    await userEvent.click(screen.getByRole('tab', { name: en.connGroupOwn }));
+    expect(await screen.findByText(en.googleDriveStatusConnected)).toBeVisible();
+    expect(screen.getByRole('button', { name: en.googleRevokeDrive })).toBeVisible();
+    expect(calls.filter(([c]) => c === 'gmailClient.get')).toHaveLength(2);
+  });
+
   it('knows the Google apps by the addresses core signs them in at', () => {
     const core = readFileSync(join(process.cwd(), '../../../packages/core/src/mcp/google/gmail-own-client.ts'), 'utf8');
     const url = (name: string) => new RegExp(`export const ${name} = '([^']+)'`).exec(core)?.[1];

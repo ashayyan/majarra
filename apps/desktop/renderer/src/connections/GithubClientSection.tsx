@@ -41,7 +41,18 @@ const STATUS_WORDS: Record<Exclude<GithubClientView['status'], 'waiting'>, Messa
 
 const errorWords = (code: string): MessageKey => ERROR_WORDS[code] ?? connectErrorKey(code);
 
-export function GithubClientSection({ bridge, onChanged, pollMs = GITHUB_POLL_MS }: { bridge: MajarraBridge; onChanged?: () => void; pollMs?: number }) {
+/** refresh: a new value means a sign-in changed elsewhere on the screen; the status is read again, a typed client id stays. */
+export function GithubClientSection({
+  bridge,
+  onChanged,
+  pollMs = GITHUB_POLL_MS,
+  refresh = 0,
+}: {
+  bridge: MajarraBridge;
+  onChanged?: () => void;
+  pollMs?: number;
+  refresh?: number;
+}) {
   const t = useT();
   const ids = { title: useId(), clientId: useId(), clientHint: useId() };
   const [load, setLoad] = useState<Load>({ status: 'loading' });
@@ -73,6 +84,13 @@ export function GithubClientSection({ bridge, onChanged, pollMs = GITHUB_POLL_MS
       alive.current = false;
     };
   }, [bridge]);
+
+  useEffect(() => {
+    if (refresh === 0) return;
+    void getGithubClient(bridge).then((result) => {
+      if (alive.current && result.ok) setLoad({ status: 'ready', view: result.value });
+    });
+  }, [bridge, refresh]);
 
   const waiting = load.status === 'ready' && load.view.status === 'waiting';
 
