@@ -77,6 +77,7 @@ import { useMentions } from '../rooms/useMentions';
 import { useJob } from '../jobs/useJob';
 import { JobPanel, JobStartButton } from '../jobs/JobPanel';
 import { CodeButton, CodePanel, useWorktree } from '../code/CodePanel';
+import { TerminalButton, TerminalPanel } from '../code/TerminalPanel';
 import { AttachedFiles } from './AttachedFiles';
 import { useEngineUsage } from '../usage/RunCostLine';
 import { MicButton } from '../voice/MicButton';
@@ -475,6 +476,8 @@ export function ChatView({
   // button (only once the chat has a copy) or from the palette.
   const code = useWorktree(bridge, room ? null : state.threadId, running);
   const [codeOpen, setCodeOpen] = useState(false);
+  // P7-B6: the person's own terminal in the chat's git copy; closing it ends the shell.
+  const [terminalOpen, setTerminalOpen] = useState(false);
   const [codeAsked, setCodeAsked] = useState(codeRequest);
   if (codeRequest !== codeAsked) {
     setCodeAsked(codeRequest);
@@ -1118,6 +1121,7 @@ export function ChatView({
         </h2>
         {state.threadId && <JobStartButton state={job} open={jobForm} onOpen={() => setJobForm((o) => !o)} />}
         {state.threadId && !room && code.worktree && <CodeButton open={codeOpen} onToggle={() => setCodeOpen((o) => !o)} />}
+        {state.threadId && !room && code.worktree && <TerminalButton open={terminalOpen} onToggle={() => setTerminalOpen((o) => !o)} />}
         {threadId && onNewChat && (
           <button type="button" className="btn btn-ghost" onClick={onNewChat}>
             {t('chatNew')}
@@ -1156,6 +1160,9 @@ export function ChatView({
           onClose={() => setCodeOpen(false)}
           onOpenConnections={onOpenConnections}
         />
+      )}
+      {terminalOpen && state.threadId && !room && code.worktree && (
+        <TerminalPanel key={state.threadId} bridge={bridge} threadId={state.threadId} onClose={() => setTerminalOpen(false)} />
       )}
       <BrowserPanel bridge={bridge} />
 

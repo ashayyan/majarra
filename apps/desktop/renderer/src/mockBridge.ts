@@ -1196,6 +1196,10 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   const worktreeAsks = new Map<string, { askId: string; action: 'push' | 'pr' }>();
   const worktreePrs = new Map<string, number>();
   let worktreeAskSeq = 0;
+  // P7-B6: a sample shell per open terminal: it echoes what is typed and prompts after Enter.
+  const terminals = new Map<string, { threadId: string; out: string }>();
+  let terminalSeq = 0;
+  const TERMINAL_PROMPT = 'PS sample> ';
   let learnReview = options.learn?.review ?? true;
   let learnProposals: LearnProposalView[] = (options.learn?.proposals ?? []).map((p) => ({ ...p }));
   const learnState = () => ({ review: learnReview, proposals: learnProposals.map((p) => ({ ...p })) });
@@ -2752,7 +2756,47 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
       case 'worktree.discard': {
         const p = (payload ?? {}) as { threadId?: unknown; confirm?: unknown };
         if (!hasKeys(payload, ['threadId', 'confirm']) || typeof p.threadId !== 'string' || p.confirm !== true) return badSecret(channel);
+        for (const [tid, term] of terminals) if (term.threadId === p.threadId) terminals.delete(tid);
         return { ok: true, data: { removed: worktrees.delete(p.threadId), problem: null } };
+      }
+      case 'terminal.open': {
+        const p = (payload ?? {}) as { threadId?: unknown; cols?: unknown; rows?: unknown };
+        if (!hasKeys(payload, ['threadId', 'cols', 'rows']) || typeof p.threadId !== 'string' || !Number.isInteger(p.cols) || !Number.isInteger(p.rows)) {
+          return badSecret(channel);
+        }
+        if (!worktrees.has(p.threadId)) return { ok: true, data: { terminal: null, problem: 'no_worktree' } };
+        if (terminals.size >= 6) return { ok: true, data: { terminal: null, problem: 'limit' } };
+        const terminalId = `term-${++terminalSeq}`;
+        terminals.set(terminalId, { threadId: p.threadId, out: TERMINAL_PROMPT });
+        return { ok: true, data: { terminal: { terminalId, shell: 'powershell.exe' }, problem: null } };
+      }
+      case 'terminal.write': {
+        const p = (payload ?? {}) as { terminalId?: unknown; data?: unknown };
+        if (!hasKeys(payload, ['terminalId', 'data']) || typeof p.terminalId !== 'string' || typeof p.data !== 'string' || p.data === '') return badSecret(channel);
+        const term = terminals.get(p.terminalId);
+        if (term) term.out += p.data.replace(/\r/g, `\r\n${TERMINAL_PROMPT}`);
+        return { ok: true, data: { written: term !== undefined } };
+      }
+      case 'terminal.resize': {
+        const p = (payload ?? {}) as { terminalId?: unknown; cols?: unknown; rows?: unknown };
+        if (!hasKeys(payload, ['terminalId', 'cols', 'rows']) || typeof p.terminalId !== 'string') return badSecret(channel);
+        return { ok: true, data: { resized: terminals.has(p.terminalId) } };
+      }
+      case 'terminal.read': {
+        const p = (payload ?? {}) as { terminalId?: unknown; cursor?: unknown };
+        if (!hasKeys(payload, ['terminalId', 'cursor']) || typeof p.terminalId !== 'string' || !Number.isInteger(p.cursor)) return badSecret(channel);
+        const term = terminals.get(p.terminalId);
+        const cursor = p.cursor as number;
+        if (!term) return { ok: true, data: { data: '', cursor, skipped: false, ended: true, exitCode: null, gone: true } };
+        // The sample shell answers at once when it has output, and after a short wait when not.
+        if (cursor >= term.out.length) await new Promise((r) => setTimeout(r, 100));
+        const data = term.out.slice(cursor);
+        return { ok: true, data: { data, cursor: cursor + data.length, skipped: false, ended: false, exitCode: null, gone: false } };
+      }
+      case 'terminal.kill': {
+        const p = (payload ?? {}) as { terminalId?: unknown };
+        if (!hasKeys(payload, ['terminalId']) || typeof p.terminalId !== 'string') return badSecret(channel);
+        return { ok: true, data: { killed: terminals.delete(p.terminalId) } };
       }
       case 'worktree.ask': {
         const p = (payload ?? {}) as { threadId?: unknown; action?: unknown; title?: unknown; body?: unknown };

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { joinAskBarContexts, type AskBarStarted } from './ask-bar.js';
 import type { BotFileService } from './bot-files.js';
+import type { TerminalService } from './terminals.js';
 import {
   ApprovalNotFoundError,
   draftBot,
@@ -266,6 +267,11 @@ export interface HandlerContext {
   learn?: LearnService;
   /** P7-B4: a chat's own git worktree and its diff. Without it, worktree.* answer NOT_IMPLEMENTED. */
   worktrees?: WorktreeService;
+  /**
+   * P7-B6: the person's own terminal in a coding chat's worktree. Without it, terminal.* answer
+   * NOT_IMPLEMENTED; run.stopAll ends every terminal.
+   */
+  terminals?: TerminalService;
   /** Sign-ins the bots' browser keeps (P12-M1). Without it, botSessions.* answer NOT_IMPLEMENTED. */
   botSessions?: BotSessions;
   /**
@@ -2114,7 +2120,12 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
         'worktree.diff': async ({ threadId, runId }) => worktreesOf.diff(threadId, runId),
         'worktree.commit': async ({ threadId, message }) => worktreesOf.commit(threadId, message),
         'worktree.apply': async ({ threadId }) => worktreesOf.apply(threadId),
-        'worktree.discard': async ({ threadId }) => worktreesOf.discard(threadId),
+        'worktree.discard': async ({ threadId }) => {
+          const result = await worktreesOf.discard(threadId);
+          // P7-B6: a terminal never outlives the copy it runs in.
+          if (result.removed) ctx.terminals?.killThread(threadId);
+          return result;
+        },
         'worktree.ask': async (request) => worktreesOf.ask(request),
         'worktree.decide': async ({ threadId, askId, decision }) => worktreesOf.decide(threadId, askId, decision),
         'worktree.openPr': async ({ threadId }) => worktreesOf.openPr(threadId),
@@ -2129,6 +2140,23 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
         'worktree.ask': notYet('worktree.ask'),
         'worktree.decide': notYet('worktree.decide'),
         'worktree.openPr': notYet('worktree.openPr'),
+      };
+  // P7-B6: opened only by the person's press; main finds the folder (the chat's worktree) and the shell.
+  const terminalsOf = ctx.terminals;
+  const terminals: Pick<IpcHandlers, 'terminal.open' | 'terminal.write' | 'terminal.resize' | 'terminal.read' | 'terminal.kill'> = terminalsOf
+    ? {
+        'terminal.open': async ({ threadId, cols, rows }) => terminalsOf.open(threadId, cols, rows),
+        'terminal.write': async ({ terminalId, data }) => ({ written: terminalsOf.write(terminalId, data) }),
+        'terminal.resize': async ({ terminalId, cols, rows }) => ({ resized: terminalsOf.resize(terminalId, cols, rows) }),
+        'terminal.read': async ({ terminalId, cursor }) => terminalsOf.read(terminalId, cursor),
+        'terminal.kill': async ({ terminalId }) => ({ killed: terminalsOf.kill(terminalId) }),
+      }
+    : {
+        'terminal.open': notYet('terminal.open'),
+        'terminal.write': notYet('terminal.write'),
+        'terminal.resize': notYet('terminal.resize'),
+        'terminal.read': notYet('terminal.read'),
+        'terminal.kill': notYet('terminal.kill'),
       };
   const botSessionsCtx = ctx.botSessions;
   const listBotSessions: IpcHandlers['botSessions.list'] = botSessionsCtx ? async () => botSessionsCtx.list() : notYet('botSessions.list');
@@ -2270,11 +2298,18 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     } catch {
       // The runs below still stop.
     }
-    if (!orch) return { stopped: 0 };
+    // P7-B6: every terminal and what it started, answered within one second.
+    const endedTerminals = ctx.terminals?.killAll().catch(() => 0);
+    if (!orch) {
+      await endedTerminals;
+      return { stopped: 0 };
+    }
     try {
       return await orch.stopAll();
     } catch {
       return { stopped: 0 };
+    } finally {
+      await endedTerminals;
     }
   };
   const cancelRun: IpcHandlers['run.cancel'] = async ({ threadId }) => ({
@@ -2408,6 +2443,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       ...updates,
       ...learn,
       ...worktrees,
+      ...terminals,
       'thread.queue.add': notYet('thread.queue.add'),
       'thread.queue.list': notYet('thread.queue.list'),
       'thread.queue.remove': notYet('thread.queue.remove'),
@@ -2614,6 +2650,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     ...learn,
     ...queue,
     ...worktrees,
+    ...terminals,
     'botSessions.list': listBotSessions,
     'botSessions.signOut': signOutBotSession,
     'botSessions.signOutAll': signOutAllBotSessions,
