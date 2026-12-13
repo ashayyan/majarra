@@ -61,10 +61,21 @@ export const PLANET_NAME: Readonly<Record<BotAvatar, MessageKey>> = {
   ember: 'planetEmber',
 };
 
+const LOCAL_API_ENGINES: readonly ApiEngineId[] = ['ollama', 'lmstudio'];
+
 /** One message for the cloud model APIs and one for the model servers on this PC (P3-F1). */
 function apiEngineKeys(cloud: MessageKey, local: MessageKey): Record<ApiEngineId, MessageKey> {
-  return Object.fromEntries(API_ENGINE_IDS.map((id) => [id, id === 'ollama' || id === 'lmstudio' ? local : cloud])) as Record<ApiEngineId, MessageKey>;
+  return Object.fromEntries(API_ENGINE_IDS.map((id) => [id, LOCAL_API_ENGINES.includes(id) ? local : cloud])) as Record<ApiEngineId, MessageKey>;
 }
+
+const isApiEngine = (e: BotEngineChoice): e is ApiEngineId => (API_ENGINE_IDS as readonly string[]).includes(e);
+
+/** The engine pickers in three kinds, so 14 engines never sit in one row. */
+const ENGINE_GROUPS: readonly { key: string; label: MessageKey; has: (e: BotEngineChoice) => boolean }[] = [
+  { key: 'tools', label: 'botEngineGroupTools', has: (e) => !isApiEngine(e) },
+  { key: 'apis', label: 'botEngineGroupApis', has: (e) => isApiEngine(e) && !LOCAL_API_ENGINES.includes(e) },
+  { key: 'local', label: 'botEngineGroupLocal', has: (e) => isApiEngine(e) && LOCAL_API_ENGINES.includes(e) },
+];
 
 
 /** What the model field says on each engine: Claude has aliases; the others take their default or a typed id. */
@@ -673,19 +684,31 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat }: Bot
             <fieldset className="bot-field bot-choices">
               <legend className="field-label">{t('botEngineLabel')}</legend>
               <p className="field-hint">{t('botEngineHint')}</p>
-              <div className="chip-row">
-                {offered.map((engine) => (
-                  <Choice
-                    key={engine}
-                    name={`${ids.title}-engine`}
-                    checked={draft.engine === engine}
-                    onChange={() => setEngine(engine)}
-                    lang="en"
-                  >
-                    {ENGINE_NAME[engine]}
-                  </Choice>
-                ))}
-              </div>
+              {ENGINE_GROUPS.map((group) => {
+                const engines = offered.filter(group.has);
+                if (engines.length === 0) return null;
+                const labelId = `${ids.title}-engines-${group.key}`;
+                return (
+                  <div key={group.key} className="bot-engine-group" role="group" aria-labelledby={labelId}>
+                    <p id={labelId} className="field-hint bot-engine-group-label">
+                      {t(group.label)}
+                    </p>
+                    <div className="chip-row">
+                      {engines.map((engine) => (
+                        <Choice
+                          key={engine}
+                          name={`${ids.title}-engine`}
+                          checked={draft.engine === engine}
+                          onChange={() => setEngine(engine)}
+                          lang="en"
+                        >
+                          {ENGINE_NAME[engine]}
+                        </Choice>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
             </fieldset>
 
             <fieldset className="bot-field bot-choices">
@@ -791,11 +814,18 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat }: Bot
                               if (picked) setFallback(index, ENGINE_OWN_MODEL.includes(picked) ? { engine: picked, model: '' } : { engine: picked });
                             }}
                           >
-                            {offered.map((engine) => (
-                              <option key={engine} value={engine} lang="en">
-                                {ENGINE_NAME[engine]}
-                              </option>
-                            ))}
+                            {ENGINE_GROUPS.map((group) => {
+                              const engines = offered.filter(group.has);
+                              return engines.length === 0 ? null : (
+                                <optgroup key={group.key} label={t(group.label)}>
+                                  {engines.map((engine) => (
+                                    <option key={engine} value={engine} lang="en">
+                                      {ENGINE_NAME[engine]}
+                                    </option>
+                                  ))}
+                                </optgroup>
+                              );
+                            })}
                           </select>
                         </label>
                         <label className="bot-fallback-part">

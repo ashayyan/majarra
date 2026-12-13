@@ -652,6 +652,18 @@
   outline-offset: 2px;
 }
 
+/* The engine picker: tools, model APIs and local models, each with its own row of chips. */
+.bot-engine-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+}
+
+.bot-engine-group-label {
+  margin: 0;
+  font-weight: 600;
+}
+
 /* ---------- Radio chips and the approval rows ---------- */
 
 .chip-row {
