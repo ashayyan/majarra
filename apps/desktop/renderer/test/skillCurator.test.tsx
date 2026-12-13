@@ -80,7 +80,8 @@ describe('curator suggestions in What Majarra learned (P8-B4)', () => {
       </I18nProvider>,
     );
     await screen.findByText('Unused skill: monthly-close');
-    expect(screen.queryByTestId('learn-empty')).toBeNull();
+    // The curator's count reaches the section one render later; on a slow runner that render can lag.
+    await waitFor(() => expect(screen.queryByTestId('learn-empty')).toBeNull());
   });
 });
 
