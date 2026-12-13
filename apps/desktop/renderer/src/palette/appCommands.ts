@@ -84,7 +84,7 @@ export function appCommands(input: AppCommandInput): PaletteCommand[] {
     commands.push(
       {
         id: 'new-chat',
-        group: 'actions',
+        group: 'create',
         icon: 'new',
         ...both('chatNew'),
         shortcut: SHORTCUTS.newChat,
@@ -92,7 +92,7 @@ export function appCommands(input: AppCommandInput): PaletteCommand[] {
       },
       {
         id: 'composer',
-        group: 'actions',
+        group: 'go',
         icon: 'composer',
         ...both('cmdFocusComposer'),
         shortcut: SHORTCUTS.focusComposer,
@@ -104,7 +104,7 @@ export function appCommands(input: AppCommandInput): PaletteCommand[] {
   if (input.openGalaxy) {
     commands.push({
       id: 'galaxy',
-      group: 'actions',
+      group: 'go',
       icon: 'planet',
       label: translate(locale, 'cmdGalaxy'),
       alt: [translate(other, 'cmdGalaxy'), translate(locale, 'cmdGalaxyAlt'), translate(other, 'cmdGalaxyAlt')],
@@ -115,7 +115,7 @@ export function appCommands(input: AppCommandInput): PaletteCommand[] {
   if (input.openMemory) {
     commands.push({
       id: 'memory',
-      group: 'actions',
+      group: 'go',
       icon: 'memory',
       label: translate(locale, 'cmdMemory'),
       alt: [translate(other, 'cmdMemory'), translate(locale, 'cmdMemoryAlt'), translate(other, 'cmdMemoryAlt')],
@@ -123,13 +123,13 @@ export function appCommands(input: AppCommandInput): PaletteCommand[] {
     });
   }
   if (input.openUsage) {
-    commands.push({ id: 'usage', group: 'actions', icon: 'usage', ...both('cmdUsage'), run: input.openUsage });
+    commands.push({ id: 'usage', group: 'go', icon: 'usage', ...both('cmdUsage'), run: input.openUsage });
   }
   if (input.openLogbook) {
     // Found as "Logbook" / «السجل», and by audit, history or activity in either language.
     commands.push({
       id: 'logbook',
-      group: 'actions',
+      group: 'go',
       icon: 'logbook',
       label: translate(locale, 'cmdLogbook'),
       alt: [translate(other, 'cmdLogbook'), translate(locale, 'cmdLogbookAlt'), translate(other, 'cmdLogbookAlt')],
@@ -140,7 +140,7 @@ export function appCommands(input: AppCommandInput): PaletteCommand[] {
     // Found as "Connected apps" / «التطبيقات المتصلة», and by connectors, MCP or sign-in in either language.
     commands.push({
       id: 'connections',
-      group: 'actions',
+      group: 'go',
       icon: 'connections',
       label: translate(locale, 'cmdConnections'),
       alt: [translate(other, 'cmdConnections'), translate(locale, 'cmdConnectionsAlt'), translate(other, 'cmdConnectionsAlt')],
@@ -151,7 +151,7 @@ export function appCommands(input: AppCommandInput): PaletteCommand[] {
     // Found as "Settings" / «الإعدادات», and by notifications, preferences or options in either language.
     commands.push({
       id: 'settings',
-      group: 'actions',
+      group: 'go',
       icon: 'theme',
       label: translate(locale, 'cmdSettings'),
       alt: [translate(other, 'cmdSettings'), translate(locale, 'cmdSettingsAlt'), translate(other, 'cmdSettingsAlt')],
@@ -162,7 +162,7 @@ export function appCommands(input: AppCommandInput): PaletteCommand[] {
     // Found as "New pipeline" / «سلسلة بوتات جديدة», and by chain, workflow or review in either language.
     commands.push({
       id: 'new-pipeline',
-      group: 'actions',
+      group: 'create',
       icon: 'new',
       label: translate(locale, 'cmdPipeline'),
       alt: [translate(other, 'cmdPipeline'), translate(locale, 'cmdPipelineAlt'), translate(other, 'cmdPipelineAlt')],
@@ -173,7 +173,7 @@ export function appCommands(input: AppCommandInput): PaletteCommand[] {
     // Found as "Review documents" / «مراجعة المستندات», and by Word, slides, PDF or edit in either language.
     commands.push({
       id: 'review-documents',
-      group: 'actions',
+      group: 'go',
       icon: 'logbook',
       label: translate(locale, 'cmdDocuments'),
       alt: [translate(other, 'cmdDocuments'), translate(locale, 'cmdDocumentsAlt'), translate(other, 'cmdDocumentsAlt')],
@@ -184,7 +184,7 @@ export function appCommands(input: AppCommandInput): PaletteCommand[] {
     // Found as "Work in a git copy" / «العمل في نسخة git», and by worktree, diff, branch or code.
     commands.push({
       id: 'git-copy',
-      group: 'actions',
+      group: 'create',
       icon: 'composer',
       label: translate(locale, 'cmdCode'),
       alt: [translate(other, 'cmdCode'), translate(locale, 'cmdCodeAlt'), translate(other, 'cmdCodeAlt')],
@@ -195,7 +195,7 @@ export function appCommands(input: AppCommandInput): PaletteCommand[] {
     // Found as "Meetings" / «الاجتماعات», and by notes, decisions or actions in either language.
     commands.push({
       id: 'meetings',
-      group: 'actions',
+      group: 'go',
       icon: 'logbook',
       label: translate(locale, 'cmdMeetings'),
       alt: [translate(other, 'cmdMeetings'), translate(locale, 'cmdMeetingsAlt'), translate(other, 'cmdMeetingsAlt')],
@@ -206,7 +206,7 @@ export function appCommands(input: AppCommandInput): PaletteCommand[] {
   if (input.bots) {
     commands.push({
       id: 'new-bot',
-      group: 'actions',
+      group: 'create',
       icon: 'new',
       label: translate(locale, 'cmdNewBot'),
       alt: [translate(other, 'cmdNewBot'), translate(locale, 'cmdNewBotAlt'), translate(other, 'cmdNewBotAlt')],
@@ -217,7 +217,7 @@ export function appCommands(input: AppCommandInput): PaletteCommand[] {
   if (input.rooms) {
     commands.push({
       id: 'new-room',
-      group: 'actions',
+      group: 'create',
       icon: 'new',
       label: translate(locale, 'cmdNewRoom'),
       alt: [translate(other, 'cmdNewRoom'), translate(locale, 'cmdNewRoomAlt'), translate(other, 'cmdNewRoomAlt')],
@@ -228,7 +228,7 @@ export function appCommands(input: AppCommandInput): PaletteCommand[] {
   if (input.routines) {
     commands.push({
       id: 'new-routine',
-      group: 'actions',
+      group: 'create',
       icon: 'new',
       label: translate(locale, 'cmdNewRoutine'),
       alt: [translate(other, 'cmdNewRoutine'), translate(locale, 'cmdNewRoutineAlt'), translate(other, 'cmdNewRoutineAlt')],

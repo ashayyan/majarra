@@ -7,7 +7,7 @@ import { SaduBand, Suhail } from '../sprites';
 import { filterCommands } from './fuzzy';
 import { BotTitle } from '../bots/BotTitle';
 
-export type PaletteGroup = 'actions' | 'bots' | 'rooms' | 'routines' | 'threads';
+export type PaletteGroup = 'create' | 'go' | 'actions' | 'bots' | 'rooms' | 'routines' | 'threads';
 export type PaletteIcon =
   | 'new'
   | 'composer'
@@ -41,6 +41,8 @@ export interface PaletteCommand {
 }
 
 const GROUPS: readonly { group: PaletteGroup; title: MessageKey }[] = [
+  { group: 'create', title: 'paletteCreate' },
+  { group: 'go', title: 'paletteGo' },
   { group: 'actions', title: 'paletteActions' },
   { group: 'bots', title: 'botsNav' },
   { group: 'rooms', title: 'roomsNav' },
@@ -76,8 +78,17 @@ export function CommandPalette({ commands, onClose }: CommandPaletteProps) {
   }, []);
 
   const shown = useMemo(() => filterCommands(commands, query), [commands, query]);
+  // With a query, the group holding the best match comes first, so Enter runs the best match.
+  const order = useMemo(() => {
+    if (query.trim() === '') return GROUPS;
+    const first = (g: PaletteGroup) => {
+      const i = shown.findIndex((c) => c.group === g);
+      return i < 0 ? Infinity : i;
+    };
+    return [...GROUPS].sort((a, b) => first(a.group) - first(b.group));
+  }, [shown, query]);
   // Rows in screen order: grouped, best match first within a group.
-  const rows = useMemo(() => GROUPS.flatMap(({ group }) => shown.filter((c) => c.group === group)), [shown]);
+  const rows = useMemo(() => order.flatMap(({ group }) => shown.filter((c) => c.group === group)), [order, shown]);
   const current = rows.length > 0 ? Math.min(active, rows.length - 1) : -1;
   const optionId = (i: number) => `${listId}-opt-${i}`;
 
@@ -114,7 +125,7 @@ export function CommandPalette({ commands, onClose }: CommandPaletteProps) {
 
   let index = 0;
   const groups: ReactNode[] = [];
-  for (const { group, title } of GROUPS) {
+  for (const { group, title } of order) {
     const members = rows.filter((c) => c.group === group);
     if (members.length === 0) continue;
     groups.push(

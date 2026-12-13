@@ -156,9 +156,12 @@ describe('UX-5 palette commands in the shell', () => {
   it('lists the commands with shortcuts, recent threads in rail order', async () => {
     await renderShell({ start: 'en' });
     ctrlK();
-    const actions = within(screen.getByRole('group', { name: 'Actions' })).getAllByRole('option');
-    expect(actions.map((o) => o.querySelector('.palette-label')?.textContent)).toEqual([
-      'New chat',
+    const labels = (group: string) =>
+      within(screen.getByRole('group', { name: group }))
+        .getAllByRole('option')
+        .map((o) => o.querySelector('.palette-label')?.textContent);
+    expect(labels('New')).toEqual(['New chat', 'New pipeline', 'New bot', 'New room', 'New routine']);
+    expect(labels('Go to')).toEqual([
       'Go to the message box',
       'Galaxy',
       'Memory: what Majarra remembers',
@@ -166,12 +169,11 @@ describe('UX-5 palette commands in the shell', () => {
       'Open the logbook',
       'Open connected apps',
       'Open settings',
-      'New pipeline',
       'Review documents',
       'Meetings',
-      'New bot',
-      'New room',
-      'New routine',
+    ]);
+    const actions = within(screen.getByRole('group', { name: 'Actions' })).getAllByRole('option');
+    expect(actions.map((o) => o.querySelector('.palette-label')?.textContent)).toEqual([
       'Switch to light mode',
       'Switch language to العربية',
       'Keyboard shortcuts',
