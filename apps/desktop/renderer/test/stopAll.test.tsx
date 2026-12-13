@@ -58,7 +58,7 @@ describe('Stop all (P1-B7)', () => {
   });
 
   it('ends a streaming reply as stopped in the thread', async () => {
-    const { bridge } = spied({ stepMs: 30, reply: ['أ', 'ب', 'ت', 'ث', 'ج', 'ح'] });
+    const { bridge } = spied({ stepMs: 300, reply: ['أ', 'ب', 'ت', 'ث', 'ج', 'ح'] });
     const user = await renderApp(bridge);
     await user.click(screen.getByRole('button', { name: new RegExp(NEWEST.title) }));
     await user.click(screen.getByRole('textbox', { name: 'رسالتك' }));
