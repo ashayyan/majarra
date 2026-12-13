@@ -220,13 +220,22 @@ RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
 WantedBy=multi-user.target
 UNITEOF
 
+# The firewall rule is removed on uninstall only when this installer added it.
+old_ufw=""
+if [ -f "$STATE" ]; then old_ufw="$(sed -n 's/^ufw_port=//p' "$STATE")"; fi
+ufw_port=""
+if command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q '^Status: active'; then
+  added="$(LC_ALL=C ufw allow "${PORT}/tcp" 2>&1)" || fail "could not open port ${PORT} in ufw"
+  case "$added" in *"Rule added"*) ufw_port="$PORT" ;; esac
+  [ "$old_ufw" = "$PORT" ] && ufw_port="$PORT"
+fi
+if [ -n "$old_ufw" ] && [ "$old_ufw" != "$PORT" ] && command -v ufw >/dev/null; then
+  ufw delete allow "${old_ufw}/tcp" >/dev/null 2>&1 || true
+fi
 {
   echo "port=${PORT}"
+  if [ -n "$ufw_port" ]; then echo "ufw_port=${ufw_port}"; fi
 } > "$STATE"
-if command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q '^Status: active'; then
-  ufw allow "${PORT}/tcp" >/dev/null
-  echo "ufw_port=${PORT}" >> "$STATE"
-fi
 
 systemctl daemon-reload
 systemctl enable --now "$UNIT" >/dev/null 2>&1
