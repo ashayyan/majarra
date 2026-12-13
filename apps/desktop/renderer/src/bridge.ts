@@ -170,6 +170,11 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'gmailClient.connect',
   'gmailClient.revoke',
   'gmailClient.forget',
+  'githubClient.get',
+  'githubClient.setClientId',
+  'githubClient.connect',
+  'githubClient.cancel',
+  'githubClient.revoke',
   'localMcp.list',
   'localMcp.preview',
   'localMcp.add',
@@ -785,6 +790,16 @@ export interface BridgeRequests {
   'gmailClient.revoke': Record<string, never>;
   /** Revoke, then forget the client id and delete the secret. */
   'gmailClient.forget': Record<string, never>;
+  /** GitHub with the person's own OAuth app (P6-B3). Resolves GithubClientView; never a token. */
+  'githubClient.get': Record<string, never>;
+  /** Save the client id (empty clears it); a new id forgets the sign-in made with the old one. GITHUB_BAD_CLIENT. */
+  'githubClient.setClientId': { clientId: string };
+  /** Start GitHub's device flow; answers with the code (status waiting). GITHUB_NEEDS_CLIENT / GITHUB_DEVICE_FLOW_OFF / GITHUB_BAD_CLIENT / CONNECT_*. */
+  'githubClient.connect': Record<string, never>;
+  /** Stop a sign-in that is waiting for the code. */
+  'githubClient.cancel': Record<string, never>;
+  /** Forget the sign-in's tokens here; the client id stays. */
+  'githubClient.revoke': Record<string, never>;
   /** Local MCP servers on this PC. Resolves { servers: LocalMcpView[] }; never a variable's value. */
   'localMcp.list': Record<string, never>;
   /** Checks the details and answers LocalMcpPreview (the exact command line); saves nothing. */
@@ -949,6 +964,33 @@ export interface GmailClientView {
   /** Whether the client secret is in the vault. Never the secret. */
   secretSaved: boolean;
   status: (typeof GMAIL_CLIENT_STATUSES)[number];
+}
+
+/** Mirrors packages/shared/src/github-client.ts (P6-B3). */
+export const GITHUB_MCP_URL = 'https://api.githubcopilot.com/mcp/';
+export const GITHUB_DEVICE_PAGE = 'https://github.com/login/device';
+export const GITHUB_CLIENT_ID_PATTERN = /^(?:(?:Ov|Iv)23[A-Za-z0-9]{16}|Iv1\.[a-f0-9]{16}|[a-f0-9]{20})$/;
+export const GITHUB_CLIENT_ID_MAX = 40;
+export const GITHUB_USER_CODE_PATTERN = /^[A-Z0-9]{4}-[A-Z0-9]{4}$/;
+export const GITHUB_CLIENT_STATUSES = Object.freeze(['none', 'waiting', 'connected', 'needs_sign_in'] as const);
+export const GITHUB_PROBLEMS = Object.freeze([
+  'CONNECT_DENIED',
+  'CONNECT_TIMEOUT',
+  'CONNECT_BUSY',
+  'CONNECT_UNSUPPORTED',
+  'CONNECT_FAILED',
+  'GITHUB_DEVICE_FLOW_OFF',
+  'GITHUB_BAD_CLIENT',
+  'SECRET_STORE_UNAVAILABLE',
+] as const);
+export interface GithubClientView {
+  /** Empty when not set yet. */
+  clientId: string;
+  status: (typeof GITHUB_CLIENT_STATUSES)[number];
+  /** Only while waiting: the code to type on GitHub's page and when it stops working. */
+  code: { userCode: string; expiresAt: number } | null;
+  /** Why the last sign-in did not finish. */
+  problem: (typeof GITHUB_PROBLEMS)[number] | null;
 }
 
 /** Mirrors API_ENGINES and packages/shared/src/api-providers.ts (P3-F1). */

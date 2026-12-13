@@ -17,6 +17,7 @@ import {
   type ApiProviderErrorCode,
   type SlackErrorCode,
   type GmailClientErrorCode,
+  type GithubClientErrorCode,
   type LocalMcpErrorCode,
   type VoiceErrorCode,
   parseIpcRequest,
@@ -49,6 +50,7 @@ export type IpcResponseErrorCode =
   | PhoneErrorCode
   | SlackErrorCode
   | GmailClientErrorCode
+  | GithubClientErrorCode
   | LocalMcpErrorCode
   | ApiProviderErrorCode
   | VoiceErrorCode
@@ -223,6 +225,20 @@ export class GmailClientRuleError extends Error {
   }
 }
 
+/** Thrown by githubClient.* (P6-B3). Carries a code only, never GitHub's own words. */
+export class GithubClientRuleError extends Error {
+  constructor(readonly code: GithubClientErrorCode) {
+    super(code);
+    this.name = 'GithubClientRuleError';
+  }
+}
+
+const GITHUB_CLIENT_RULE_MESSAGES: Record<GithubClientErrorCode, string> = {
+  GITHUB_NEEDS_CLIENT: 'Add the GitHub client id first',
+  GITHUB_DEVICE_FLOW_OFF: 'Device flow is not enabled for this GitHub app',
+  GITHUB_BAD_CLIENT: 'GitHub does not know this client id',
+};
+
 const GMAIL_CLIENT_RULE_MESSAGES: Record<GmailClientErrorCode, string> = {
   GMAIL_CLIPBOARD_EMPTY: 'Nothing is copied',
   GMAIL_SECRET_SHAPE: 'What is copied is not a Google client secret',
@@ -380,6 +396,9 @@ export function createIpcDispatcher(handlers: IpcHandlers, options: DispatcherOp
       }
       if (error instanceof GmailClientRuleError) {
         return { ok: false, error: { code: error.code, message: GMAIL_CLIENT_RULE_MESSAGES[error.code] } };
+      }
+      if (error instanceof GithubClientRuleError) {
+        return { ok: false, error: { code: error.code, message: GITHUB_CLIENT_RULE_MESSAGES[error.code] } };
       }
       if (error instanceof VoiceRuleError) {
         return { ok: false, error: { code: error.code, message: VOICE_RULE_MESSAGES[error.code] } };

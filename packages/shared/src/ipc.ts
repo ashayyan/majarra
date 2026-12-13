@@ -25,6 +25,7 @@ import { catalogueRequestSchemas } from './catalogue.js';
 import { phoneRequestSchemas } from './phone.js';
 import { slackRequestSchemas } from './slack.js';
 import { gmailClientRequestSchemas } from './gmail-client.js';
+import { githubClientRequestSchemas } from './github-client.js';
 import { localMcpRequestSchemas } from './local-mcp.js';
 import { apiProviderRequestSchemas } from './api-providers.js';
 import { meetingRequestSchemas } from './meetings.js';
@@ -193,6 +194,8 @@ export const ipcRequestSchemas = {
   ...slackRequestSchemas,
   // Gmail with the person's own Google client (P6-B5): client id, secret from the clipboard into the vault, sign in, revoke.
   ...gmailClientRequestSchemas,
+  // GitHub with the person's own OAuth app (P6-B3): client id, device-flow sign-in, cancel, revoke.
+  ...githubClientRequestSchemas,
   // Local MCP servers (P6-B1 stdio): added, confirmed and changed only by the person; values pasted into the vault.
   ...localMcpRequestSchemas,
   // Model APIs (P3-F1): keys from the clipboard into the vault, the model each runs, a health check.
