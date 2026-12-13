@@ -7,6 +7,7 @@ import {
   PhoneRuleError,
   ApiProviderRuleError,
   SlackRuleError,
+  TelegramRuleError,
   LocalMcpRuleError,
   VoiceRuleError,
   ConnectionRuleError,
@@ -238,6 +239,16 @@ function makeHandlers(): IpcHandlers {
       throw new SlackRuleError('SLACK_TOKEN_SHAPE');
     }),
     'slack.forget': vi.fn(async () => SLACK),
+    'telegram.get': vi.fn(async () => TELEGRAM),
+    'telegram.set': vi.fn(async () => TELEGRAM),
+    'telegram.pasteToken': vi.fn(async () => {
+      throw new TelegramRuleError('TELEGRAM_TOKEN_SHAPE');
+    }),
+    'telegram.pair': vi.fn(async () => {
+      throw new TelegramRuleError('TELEGRAM_NEEDS_ON');
+    }),
+    'telegram.unpair': vi.fn(async () => TELEGRAM),
+    'telegram.forget': vi.fn(async () => TELEGRAM),
     'localMcp.list': vi.fn(async () => ({ servers: [] })),
     'localMcp.preview': vi.fn(async () => {
       throw new LocalMcpRuleError('LOCAL_MCP_SECRET_IN_ARGS');
@@ -315,6 +326,15 @@ const VOICE = {
 const BROWSER = { open: true, url: 'https://example.com/', control: 'bot' as const, step: null };
 
 const ASK_BAR = { enabled: true, accelerator: 'Control+Alt+Space', registered: true, problem: null, offer: null, point: false, pointApps: [] };
+const TELEGRAM = {
+  enabled: false,
+  route: { kind: 'chat' as const },
+  token: false,
+  paired: 0,
+  pairing: null,
+  state: 'off' as const,
+  failure: null,
+};
 const SLACK = { enabled: false, ownerId: '', botId: null, appToken: false, botToken: false, state: 'off' as const, failure: null };
 const PHONE = { enabled: false, server: 'https://ntfy.sh', topic: 'majarra-AbCdEfGhIjKlMnOpQrStUv_-', showGoal: false };
 
@@ -341,6 +361,20 @@ describe('createIpcDispatcher', () => {
     const bad = await dispatch('apiProviders.pasteKey', { id: 'openai', key: 'sk-1' });
     expect(bad.ok).toBe(false);
     expect(handlers['apiProviders.pasteKey']).toHaveBeenCalledTimes(1);
+  });
+
+  it('answers a wrong Telegram token with its code, and never takes a token or chat id in a payload (P8-B6)', async () => {
+    const handlers = makeHandlers();
+    const dispatch = createIpcDispatcher(handlers);
+    await expect(dispatch('telegram.pasteToken', {})).resolves.toEqual({
+      ok: false,
+      error: { code: 'TELEGRAM_TOKEN_SHAPE', message: 'What is copied is not a Telegram bot token' },
+    });
+    expect((await dispatch('telegram.pasteToken', { value: '1:abc' })).ok).toBe(false);
+    expect(handlers['telegram.pasteToken']).toHaveBeenCalledTimes(1);
+    await expect(dispatch('telegram.pair', {})).resolves.toMatchObject({ ok: false, error: { code: 'TELEGRAM_NEEDS_ON' } });
+    expect((await dispatch('telegram.pair', { chatId: '5550001' })).ok).toBe(false);
+    await expect(dispatch('telegram.get', {})).resolves.toEqual({ ok: true, data: TELEGRAM });
   });
 
   it('answers a wrong Slack token with its code, and never takes a token in a payload (P12-I1)', async () => {

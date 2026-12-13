@@ -22,6 +22,7 @@ import type { CatalogueRefreshResponse, CatalogueSearchResponse } from './catalo
 import type { AskBarItem, AskBarState } from './ask-bar.js';
 import type { PhoneSettings, PhoneTestResponse } from './phone.js';
 import type { SlackView } from './slack.js';
+import type { TelegramView } from './telegram.js';
 import type { LocalMcpListResponse, LocalMcpPreview, LocalMcpRemoveResponse, LocalMcpView } from './local-mcp.js';
 import type { ApiProviderHealth, ApiProvidersView } from './api-providers.js';
 import type { MeetingsGetResponse, MeetingsSeriesResponse, MeetingsSummaryResponse } from './meetings.js';
@@ -324,6 +325,12 @@ export interface IpcResponses {
   'slack.set': SlackView;
   'slack.pasteToken': SlackView;
   'slack.forget': SlackView;
+  'telegram.get': TelegramView;
+  'telegram.set': TelegramView;
+  'telegram.pasteToken': TelegramView;
+  'telegram.pair': TelegramView;
+  'telegram.unpair': TelegramView;
+  'telegram.forget': TelegramView;
   'localMcp.list': LocalMcpListResponse;
   'localMcp.preview': LocalMcpPreview;
   'localMcp.add': LocalMcpView;

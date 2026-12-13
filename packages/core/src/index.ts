@@ -839,3 +839,35 @@ export { WorktreeManager, type WorktreeManagerOptions } from './coding/worktree-
 export { TURN_SNAPSHOT_WAIT_MS, withWorktreeTurns, type TurnSnapshots } from './coding/worktree-turns.js';
 export { parseUnifiedDiff, unquoteGitPath, type ParseLimits, type ParsedDiff } from './coding/diff-parse.js';
 export { GitUnavailableError, runGit, type GitResult, type GitRunOptions } from './coding/git.js';
+export {
+  readTelegramMessage,
+  TELEGRAM_ANSWER_MAX,
+  TELEGRAM_ASK_MAX,
+  TELEGRAM_CHAT_ID_PATTERN,
+  TELEGRAM_POLL_SECONDS,
+  TELEGRAM_RETRY_SECONDS,
+  TELEGRAM_STALE_SECONDS,
+  TELEGRAM_TOKEN_PATTERN,
+  TELEGRAM_WORDS,
+  telegramAnswerText,
+  TelegramBridge,
+} from './telegram/telegram-bridge.js';
+export type {
+  TelegramBridgeOptions,
+  TelegramChat,
+  TelegramFailure,
+  TelegramFetch,
+  TelegramMessage,
+  TelegramState,
+  TelegramWords,
+} from './telegram/telegram-bridge.js';
+export {
+  TELEGRAM_PAIR_ALPHABET,
+  TELEGRAM_PAIR_CODE_LENGTH,
+  TELEGRAM_PAIR_MINUTES,
+  TELEGRAM_PAIR_TRIES,
+  TelegramPairing,
+} from './telegram/telegram-pairing.js';
+export type { TelegramPairAttempt, TelegramPairCode, TelegramPairingOptions } from './telegram/telegram-pairing.js';
+export { telegramChat } from './telegram/telegram-chat.js';
+export type { TelegramChatOptions, TelegramRouteTarget } from './telegram/telegram-chat.js';

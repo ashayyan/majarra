@@ -163,6 +163,7 @@ import type { LearnService } from './learning.js';
 import type { WorktreeService } from './worktrees.js';
 import type { BotSessions } from './bot-sessions.js';
 import type { SlackForIpc } from './slack.js';
+import type { TelegramForIpc } from './telegram.js';
 import type { LocalMcpForIpc } from './local-mcp.js';
 import type { ApiProvidersForIpc } from './api-providers.js';
 
@@ -372,6 +373,8 @@ export interface HandlerContext {
   phone?: PhoneForIpc;
   /** Bots in Slack (P12-I1). Without it, slack.* answer NOT_IMPLEMENTED. */
   slack?: SlackForIpc;
+  /** Messaging gateway v1: Telegram (P8-B6). Without it, telegram.* answer NOT_IMPLEMENTED. */
+  telegram?: TelegramForIpc;
   /** Local (stdio) MCP servers, added only by the person. Without it, localMcp.* answer NOT_IMPLEMENTED. */
   localMcp?: LocalMcpForIpc;
   /** Model APIs (P3-F1). Without it, apiProviders.* answer NOT_IMPLEMENTED. */
@@ -1561,6 +1564,34 @@ function meetingHandlers(
   };
 }
 
+/** Messaging gateway v1: Telegram (P8-B6). No answer ever carries the token or a chat id. */
+function telegramHandlers(
+  telegram: TelegramForIpc | undefined,
+  notYet: (channel: string) => () => Promise<never>,
+): Pick<
+  IpcHandlers,
+  'telegram.get' | 'telegram.set' | 'telegram.pasteToken' | 'telegram.pair' | 'telegram.unpair' | 'telegram.forget'
+> {
+  if (!telegram) {
+    return {
+      'telegram.get': notYet('telegram.get'),
+      'telegram.set': notYet('telegram.set'),
+      'telegram.pasteToken': notYet('telegram.pasteToken'),
+      'telegram.pair': notYet('telegram.pair'),
+      'telegram.unpair': notYet('telegram.unpair'),
+      'telegram.forget': notYet('telegram.forget'),
+    };
+  }
+  return {
+    'telegram.get': async () => telegram.get(),
+    'telegram.set': async ({ enabled, route }) => telegram.set({ enabled, route }),
+    'telegram.pasteToken': async () => telegram.pasteToken(),
+    'telegram.pair': async () => telegram.pair(),
+    'telegram.unpair': async () => telegram.unpair(),
+    'telegram.forget': async () => telegram.forget(),
+  };
+}
+
 /** The ask bar's hotkey and the bar's own close and submit (P12-B1); main's AskBar fits it. */
 export interface AskBarForIpc {
   state(): AskBarState;
@@ -2171,6 +2202,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   const catalogue = catalogueHandlers(ctx.catalogue, notYet);
   const phone = phoneHandlers(ctx.phone, notYet);
   const slack = slackHandlers(ctx.slack, notYet);
+  const telegram = telegramHandlers(ctx.telegram, notYet);
   const localMcp = localMcpHandlers(ctx.localMcp, notYet);
   const apiProviders = apiProviderHandlers(ctx.apiProviders, notYet);
   const meetingsIpc = meetingHandlers(ctx.meetings, notYet);
@@ -2207,6 +2239,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       ...catalogue,
       ...phone,
       ...slack,
+      ...telegram,
       ...localMcp,
       ...apiProviders,
       ...meetingsIpc,
@@ -2392,6 +2425,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     ...catalogue,
     ...phone,
     ...slack,
+    ...telegram,
     ...localMcp,
     ...apiProviders,
     ...meetingsIpc,

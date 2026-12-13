@@ -63,6 +63,8 @@ import {
   type CatalogueStatusView,
   type PhoneSettingsView,
   type SlackView,
+  type TelegramView,
+  TELEGRAM_PAIR_CODE_PATTERN,
   type LocalMcpView,
   LOCAL_ENV_NAME_PATTERN,
   LOCAL_MCP_ID_PATTERN,
@@ -504,6 +506,9 @@ export interface MockBridgeOptions {
   /** Slack settings to start from (P12-I1), and what the mock's clipboard holds for slack.pasteToken. */
   slack?: SlackView;
   slackClipboard?: string;
+  /** Telegram settings to start from (P8-B6), and what the mock's clipboard holds for telegram.pasteToken. */
+  telegram?: TelegramView;
+  telegramClipboard?: string;
   /** Local MCP servers to start from, what the clipboard holds for localMcp.pasteEnv, and what a check finds. */
   localMcp?: LocalMcpView[];
   localClipboard?: string;
@@ -844,6 +849,10 @@ export interface MockBridge extends MajarraBridge {
   phoneTests(): number;
   /** Slack as the mock holds it (P12-I1). */
   slackView(): SlackView;
+  /** Telegram as the mock holds it (P8-B6); set what is copied; a chat sends the waiting code. */
+  telegramView(): TelegramView;
+  setTelegramClipboard(text: string): void;
+  telegramPairChat(): void;
   /** Local MCP servers as the mock holds them, and which values were pasted (names only). */
   localMcpView(): LocalMcpView[];
   /** Model APIs as the mock holds them (P3-F1). Never a key. */
@@ -1575,6 +1584,11 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     ...(options.slack ?? { enabled: false, ownerId: '', botId: null, appToken: false, botToken: false, state: 'off', failure: null }),
   };
   let slackClipboard = options.slackClipboard ?? '';
+  let telegram: TelegramView = {
+    ...(options.telegram ?? { enabled: false, route: { kind: 'chat' }, token: false, paired: 0, pairing: null, state: 'off', failure: null }),
+  };
+  let telegramClipboard = options.telegramClipboard ?? '';
+  let telegramCodes = 0;
   // Local MCP servers: a preview is kept by id until confirmed once, like main.
   const localServers: LocalMcpView[] = (options.localMcp ?? []).map((v) => ({ ...v, args: [...v.args], envNames: v.envNames.map((e) => ({ ...e })) }));
   const localPreviews = new Map<string, Omit<LocalMcpView, 'id' | 'status' | 'problem' | 'toolCount' | 'addedAt' | 'enabled'>>();
@@ -3305,6 +3319,51 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         meetings = meetings.filter((m) => seriesKey(m.series) !== key);
         return { ok: true, data: { forgotten: before - meetings.length } };
       }
+      case 'telegram.get':
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        return { ok: true, data: { ...telegram } };
+      case 'telegram.set': {
+        if (!hasKeys(payload, ['enabled', 'route'])) return badSecret(channel);
+        const p = payload as Record<string, unknown>;
+        const route = p.route as Record<string, unknown> | null;
+        if (typeof p.enabled !== 'boolean' || typeof route !== 'object' || route === null) return badSecret(channel);
+        let next: TelegramView['route'];
+        if (route.kind === 'chat' && hasKeys(route, ['kind'])) next = { kind: 'chat' };
+        else if (route.kind === 'bot' && hasKeys(route, ['kind', 'botId']) && typeof route.botId === 'string') next = { kind: 'bot', botId: route.botId };
+        else if (route.kind === 'room' && hasKeys(route, ['kind', 'roomId']) && typeof route.roomId === 'string') next = { kind: 'room', roomId: route.roomId };
+        else return badSecret(channel);
+        if (p.enabled && !telegram.token) return { ok: false, error: { code: 'TELEGRAM_NEEDS_TOKEN', message: 'Paste the Telegram bot token first' } };
+        telegram = { ...telegram, enabled: p.enabled, route: next, state: p.enabled ? 'on' : 'off', failure: null, ...(!p.enabled && { pairing: null }) };
+        return { ok: true, data: { ...telegram } };
+      }
+      case 'telegram.pasteToken': {
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        const text = telegramClipboard.trim();
+        if (text === '') return { ok: false, error: { code: 'TELEGRAM_CLIPBOARD_EMPTY', message: 'Nothing is copied' } };
+        if (!/^[0-9]{5,16}:[A-Za-z0-9_-]{30,64}$/.test(text)) {
+          return { ok: false, error: { code: 'TELEGRAM_TOKEN_SHAPE', message: 'What is copied is not a Telegram bot token' } };
+        }
+        telegramClipboard = '';
+        telegram = { ...telegram, token: true };
+        return { ok: true, data: { ...telegram } };
+      }
+      case 'telegram.pair': {
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        if (!telegram.enabled || !telegram.token) return { ok: false, error: { code: 'TELEGRAM_NEEDS_ON', message: 'Turn Telegram on first' } };
+        telegramCodes += 1;
+        const code = `K7QM4XP${'ABCDEFGH'[telegramCodes % 8] ?? 'A'}`;
+        if (!TELEGRAM_PAIR_CODE_PATTERN.test(code)) return badSecret(channel);
+        telegram = { ...telegram, pairing: { code, expiresAt: new Date(Date.now() + 10 * 60_000).toISOString() } };
+        return { ok: true, data: { ...telegram } };
+      }
+      case 'telegram.unpair':
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        telegram = { ...telegram, paired: 0, pairing: null };
+        return { ok: true, data: { ...telegram } };
+      case 'telegram.forget':
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        telegram = { ...telegram, enabled: false, token: false, paired: 0, pairing: null, state: 'off', failure: null };
+        return { ok: true, data: { ...telegram } };
       case 'browser.get':
         if (!hasKeys(payload, [])) return badSecret(channel);
         return { ok: true, data: { ...browserState } };
@@ -3823,6 +3882,14 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     phoneSettings: () => ({ ...phone }),
     phoneTests: () => phoneTests,
     slackView: () => ({ ...slack }),
+    telegramView: () => ({ ...telegram }),
+    setTelegramClipboard: (text: string) => {
+      telegramClipboard = text;
+    },
+    telegramPairChat: () => {
+      if (telegram.pairing === null) return;
+      telegram = { ...telegram, pairing: null, paired: Math.min(telegram.paired + 1, 5) };
+    },
     localMcpView: () => localServers.map((v) => ({ ...v, envNames: v.envNames.map((e) => ({ ...e })) })),
     apiProvidersView: () => apiProviders.map((p) => ({ ...p })),
     meetingsKept: () => [...meetings],

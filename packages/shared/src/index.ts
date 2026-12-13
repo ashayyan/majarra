@@ -643,6 +643,18 @@ export {
 } from './slack.js';
 export type { SlackChannel, SlackErrorCode, SlackStateView, SlackView } from './slack.js';
 export {
+  TELEGRAM_ERROR_CODES,
+  TELEGRAM_FAILURES,
+  TELEGRAM_PAIR_CODE_PATTERN,
+  TELEGRAM_PAIRED_MAX,
+  TELEGRAM_STATES,
+  telegramRequestSchemas,
+  telegramResponseSchemas,
+  telegramRouteSchema,
+  telegramViewSchema,
+} from './telegram.js';
+export type { TelegramChannel, TelegramErrorCode, TelegramRoute, TelegramStateView, TelegramView } from './telegram.js';
+export {
   LOCAL_ENV_NAME_PATTERN,
   LOCAL_MCP_ARGS_MAX,
   LOCAL_MCP_ARG_MAX,
