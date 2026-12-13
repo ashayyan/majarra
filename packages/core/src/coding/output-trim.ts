@@ -1,0 +1,125 @@
+import { looksLikeError } from '../mcp/tool-output-store.js';
+
+/** What a shell command printed, as Claude Code's Bash tool hands it back. */
+export interface CommandOutput {
+  readonly command: string;
+  readonly stdout: string;
+  readonly stderr: string;
+}
+
+export interface TrimmedOutput {
+  readonly stdout: string;
+  readonly stderr: string;
+  /** False: both streams are exactly what was given. */
+  readonly trimmed: boolean;
+  readonly savedChars: number;
+}
+
+/** Output shorter than this is left alone: trimming it would save next to nothing. */
+const SMALL_CHARS = 2_000;
+/** A trim that saves less than this share is not worth changing what the model reads. */
+const MIN_SAVING = 0.1;
+/** A stream over CAP lines keeps its first HEAD and last TAIL lines, plus every line worth keeping. */
+const CAP = 200;
+const HEAD = 40;
+const TAIL = 60;
+/** Identical lines in a row: more than this many become one line and a count. */
+const REPEAT_MIN = 3;
+
+// eslint-disable-next-line no-control-regex -- the point is to remove terminal escape codes
+const ANSI = /\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\\-_])/g;
+
+/** Besides errors: lines a person reading a failure would want, which looksLikeError does not catch. */
+const ALSO_KEEP = /warn|assert|expected|received|exit(?:ed)? (?:with )?(?:code|status)|exit code|\bFAIL|[✗×✘]/i;
+
+const TEST_RUNNER =
+  /\b(?:vitest|jest|mocha|pytest|unittest|cargo\s+test|go\s+test|dotnet\s+test|playwright\s+test|(?:npm|pnpm|yarn|bun)(?:\s+run)?\s+test)\b/i;
+/** A line that reports one passing test. */
+const PASSING_TEST = /^\s*(?:[✓√✔]|PASS\b|ok\s)|\.\.\.\s*ok\s*$|\bPASSED\b/;
+
+const INSTALL =
+  /\b(?:(?:npm|pnpm|yarn|bun)\s+(?:install|i|add|ci|update|up)|pip3?\s+install|python\s+-m\s+pip\s+install|cargo\s+(?:install|build|fetch|update))\b/i;
+/** Progress and download chatter from package managers. */
+const INSTALL_NOISE =
+  /^\s*(?:Progress:|Downloading|Downloaded|Fetching|Fetched|Resolving|Resolved|Collecting|Using cached|Requirement already satisfied|Compiling|Checking|Locking|Updating(?: crates| index)|Unpacking|Preparing metadata|Building wheel|npm (?:http|sill|verb|timing)\b|[|/-]\s*$|\[[#=>.\s-]+\]|[+\-=#.]{8,}\s*$)/;
+
+export const keepLine = (line: string): boolean => looksLikeError(line) || ALSO_KEEP.test(line);
+
+/** Escape codes out, and for each line only what a carriage return left showing. */
+function cleanLines(text: string): string[] {
+  return text
+    .replace(ANSI, '')
+    .replace(/\r\n/g, '\n')
+    .split('\n')
+    .map((line) => {
+      const shown = line.split('\r').filter((part) => part.length > 0);
+      return shown.length === 0 ? '' : (shown[shown.length - 1] ?? '');
+    });
+}
+
+function trimStream(text: string, command: string): string {
+  if (text.length === 0) return text;
+  const tests = TEST_RUNNER.test(command);
+  const install = INSTALL.test(command);
+  let dropped = 0;
+  const kept: string[] = [];
+  for (const line of cleanLines(text)) {
+    if (!keepLine(line) && ((tests && PASSING_TEST.test(line)) || (install && INSTALL_NOISE.test(line)))) {
+      dropped++;
+      continue;
+    }
+    kept.push(line);
+  }
+
+  const collapsed: string[] = [];
+  for (let i = 0; i < kept.length; ) {
+    const line = kept[i] ?? '';
+    let j = i + 1;
+    while (j < kept.length && kept[j] === line) j++;
+    const run = j - i;
+    if (run >= REPEAT_MIN && line.trim() !== '' && !keepLine(line)) {
+      collapsed.push(line, `[the line above repeated ${String(run - 1)} more times]`);
+    } else {
+      for (let k = i; k < j; k++) collapsed.push(line);
+    }
+    i = j;
+  }
+
+  let out = collapsed;
+  if (collapsed.length > CAP) {
+    out = [];
+    let gap = 0;
+    collapsed.forEach((line, i) => {
+      if (i < HEAD || i >= collapsed.length - TAIL || keepLine(line)) {
+        if (gap > 0) out.push(`[Majarra trimmed ${String(gap)} lines here; error lines kept]`);
+        gap = 0;
+        out.push(line);
+      } else {
+        gap++;
+      }
+    });
+  }
+  if (dropped > 0) out.push(`[Majarra left out ${String(dropped)} lines of passing tests or progress; error lines kept]`);
+  return out.join('\n');
+}
+
+/**
+ * P9-B3: shortens a shell command's output before the model reads it, on rtk's idea (passing
+ * tests, progress bars, repeats and the long middle of a log go; errors stay) but with our own
+ * rules. Every error-looking line and every exit-code line is kept as it was printed. Small
+ * output, a trim that saves under 10 % and any failure in here give back the input unchanged.
+ */
+export function trimCommandOutput(output: CommandOutput): TrimmedOutput {
+  const unchanged: TrimmedOutput = { stdout: output.stdout, stderr: output.stderr, trimmed: false, savedChars: 0 };
+  const before = output.stdout.length + output.stderr.length;
+  if (before < SMALL_CHARS) return unchanged;
+  try {
+    const stdout = trimStream(output.stdout, output.command);
+    const stderr = trimStream(output.stderr, output.command);
+    const saved = before - stdout.length - stderr.length;
+    if (saved < before * MIN_SAVING) return unchanged;
+    return { stdout, stderr, trimmed: true, savedChars: saved };
+  } catch {
+    return unchanged;
+  }
+}

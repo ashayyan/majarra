@@ -30,6 +30,8 @@ export interface ClaudeEngineOptions {
   readonly telemetry?: TelemetrySink;
   /** P3-B12: what Claude Code says of the person's plan after each turn (its window, and whether it is out of room). */
   readonly onPlanReading?: (reading: ClaudePlanReading) => void;
+  /** P9-B3: each thread's Claude Code hooks (output trimming), or undefined for none. */
+  readonly hookSettings?: (threadId: string) => Readonly<Record<string, unknown>> | undefined;
 }
 
 /**
@@ -56,6 +58,7 @@ export function createClaudeEngine(options: ClaudeEngineOptions): EngineAdapter 
           ...(options.cwd !== undefined && { cwd: options.cwd }),
           ...(options.telemetry !== undefined && { telemetry: options.telemetry }),
           ...(options.onPlanReading !== undefined && { onPlanReading: options.onPlanReading }),
+          ...(options.hookSettings !== undefined && { hookSettings: options.hookSettings }),
         }),
       };
       made.add(cached.adapter);

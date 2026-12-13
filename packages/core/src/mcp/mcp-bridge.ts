@@ -8,6 +8,8 @@ export const MCP_SERVER_NAME = 'majarra';
 const MAX_BODY_BYTES = 1_000_000;
 const SUPPORTED_PROTOCOLS = new Set(['2025-06-18', '2025-03-26', '2024-11-05']);
 const DEFAULT_PROTOCOL = '2025-06-18';
+/** How long Claude Code waits for a hook answer before it keeps the output as it was. */
+const HOOK_TIMEOUT_S = 10;
 
 /**
  * Who is asking, as the bridge knows it from the token (P11-B10). A thread's own token carries
@@ -48,6 +50,11 @@ export interface McpBridgeOptions {
   readonly version?: string;
   /** What tools/list and tools/call serve. Absent: no tools. */
   readonly tools?: BridgeTools;
+  /**
+   * P9-B3: Claude Code's PostToolUse http hook for a thread (`hookSettingsFor`). Gets the hook's
+   * JSON input and answers its JSON output; `{}` changes nothing. Absent or failing: `{}`.
+   */
+  readonly onPostToolUse?: (input: Readonly<Record<string, unknown>>, context: BridgeCallContext) => Promise<Record<string, unknown>>;
 }
 
 export interface McpBridge {
@@ -59,6 +66,11 @@ export interface McpBridge {
    * thread, and so which bot, is calling. The same thread always gets the same config.
    */
   mcpConfigFor(threadId: string): string;
+  /**
+   * P9-B3: the `hooks` settings that send one thread's Bash results to `onPostToolUse`, on the
+   * thread's own path and token.
+   */
+  hookSettingsFor(threadId: string): Record<string, unknown>;
   close(): Promise<void>;
 }
 
@@ -201,7 +213,8 @@ export async function startMcpBridge(options: McpBridgeOptions = {}): Promise<Mc
       }
       const path = (req.url ?? '').split('?')[0] ?? '';
       const scoped = /^\/mcp\/t\/([A-Za-z0-9-]{1,64})$/.exec(path);
-      const threadId = scoped?.[1];
+      const hook = /^\/hooks\/t\/([A-Za-z0-9-]{1,64})\/post-tool-use$/.exec(path);
+      const threadId = scoped?.[1] ?? hook?.[1];
       const want = threadId === undefined ? expected : Buffer.from(`Bearer ${threadToken(threadId)}`, 'utf8');
       if (!tokenMatches(req.headers.authorization, want)) {
         sendStatus(res, 401, { 'www-authenticate': 'Bearer' });
@@ -226,6 +239,19 @@ export async function startMcpBridge(options: McpBridgeOptions = {}): Promise<Mc
         parsed = JSON.parse(body.toString('utf8'));
       } catch {
         sendJson(res, 400, rpcError(null, -32700, 'Parse error'));
+        return;
+      }
+      if (hook) {
+        let answer: Record<string, unknown> = {};
+        if (isObject(parsed) && options.onPostToolUse) {
+          try {
+            const out = await options.onPostToolUse(parsed, context);
+            if (isObject(out)) answer = out;
+          } catch {
+            // A failing hook leaves the tool's output as it was.
+          }
+        }
+        sendJson(res, 200, answer);
         return;
       }
       if (Array.isArray(parsed)) {
@@ -272,6 +298,24 @@ export async function startMcpBridge(options: McpBridgeOptions = {}): Promise<Mc
     mcpConfigFor: (threadId) => {
       if (!SCOPE_ID.test(threadId)) throw new TypeError('A thread id the bridge can scope to');
       return config(`/mcp/t/${threadId}`, threadToken(threadId));
+    },
+    hookSettingsFor: (threadId) => {
+      if (!SCOPE_ID.test(threadId)) throw new TypeError('A thread id the bridge can scope to');
+      return {
+        PostToolUse: [
+          {
+            matcher: 'Bash',
+            hooks: [
+              {
+                type: 'http',
+                url: `http://127.0.0.1:${port}/hooks/t/${threadId}/post-tool-use`,
+                timeout: HOOK_TIMEOUT_S,
+                headers: { Authorization: `Bearer ${threadToken(threadId)}` },
+              },
+            ],
+          },
+        ],
+      };
     },
     close: () =>
       new Promise<void>((resolve) => {

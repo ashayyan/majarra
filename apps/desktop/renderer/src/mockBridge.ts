@@ -605,7 +605,7 @@ export interface MockBridgeOptions {
   /** Whether bots may bring each other in (P12-H5) until a save. Default: on. */
   botToBot?: boolean;
   /** P9-F1: ways to save tokens until a save. Default: all off. */
-  tokenSavings?: { toolOutputStore: boolean };
+  tokenSavings?: { toolOutputStore: boolean; outputTrim?: boolean };
   /** P12-F3: notification preferences. Default all on, no quiet hours. */
   notifications?: NotificationSettingsView;
   /** P5-B6: keep working in the background. Default both off, on Windows. */
@@ -934,7 +934,7 @@ export interface MockBridge extends MajarraBridge {
   /** Whether bots may bring each other in, as main would have saved it (P12-H5). */
   botToBot(): boolean;
   /** P9-F1: the token-saving switches, as main would have saved them. */
-  tokenSavings(): { toolOutputStore: boolean };
+  tokenSavings(): { toolOutputStore: boolean; outputTrim: boolean };
   copyText(text: string): Promise<boolean>;
   /** Every text copyText accepted, in order. */
   readonly copied: readonly string[];
@@ -1159,7 +1159,10 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     password: 'ask',
   };
   let botToBot = options.botToBot ?? true;
-  let tokenSavings = { toolOutputStore: options.tokenSavings?.toolOutputStore ?? false };
+  let tokenSavings = {
+    toolOutputStore: options.tokenSavings?.toolOutputStore ?? false,
+    outputTrim: options.tokenSavings?.outputTrim ?? false,
+  };
   let notifications: NotificationSettingsView = options.notifications ?? { jobs: true, followUps: true, offers: true, brief: true, quiet: null };
   let background: BackgroundSettingsView = options.background ?? { keepWorking: false, startAtLogin: false, loginItem: 'windows' };
   const updateCurrent = options.updates?.current ?? '0.1.0';
@@ -2231,10 +2234,11 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         return { ok: true, data: { ...tokenSavings } };
       case 'settings.setTokenSavings': {
         const p = payload as Record<string, unknown> | null;
-        if (!hasKeys(payload, ['toolOutputStore']) || typeof p?.toolOutputStore !== 'boolean') {
+        const keys = hasKeys(payload, ['toolOutputStore', 'outputTrim']);
+        if (!keys || typeof p?.toolOutputStore !== 'boolean' || typeof p.outputTrim !== 'boolean') {
           return { ok: false, error: { code: 'INVALID_PAYLOAD', message: 'Invalid payload for settings.setTokenSavings' } };
         }
-        tokenSavings = { toolOutputStore: p.toolOutputStore };
+        tokenSavings = { toolOutputStore: p.toolOutputStore, outputTrim: p.outputTrim };
         return { ok: true, data: { ...tokenSavings } };
       }
       case 'run.reportPaint': {

@@ -478,6 +478,8 @@
   "usageSavingsIntro": "Off by default. Not measured yet: we haven't checked how much these save, so treat each one as a trial.",
   "usageSavingsToolOutput": "Keep long tool output out of the conversation",
   "usageSavingsToolOutputHint": "When a tool returns more than 8 KB of text, Majarra keeps it on this PC for that conversation and gives the model a short summary and a way to search it, instead of the whole text. Not measured yet. Applies from the next tool call.",
+  "usageSavingsOutputTrim": "Trim long command output for Claude",
+  "usageSavingsOutputTrimHint": "When Claude runs a command, Majarra shortens long output before the model reads it: it drops passing-test lines, progress bars and repeated lines, and always keeps error lines and the exit code. Claude only, not other engines. Not measured yet. Applies from the next message.",
   "usageSavingsLoadFailed": "I couldn't read these switches. Try again in a moment.",
   "usageSavingsSaveFailed": "Your change could not be saved. Try again.",
   "usageBotsUncosted": "{n} with no cost reported",
