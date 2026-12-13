@@ -140,8 +140,7 @@ export function readClaudeCodeFolder(root: string): ClaudeImportReading {
   const lines = memory
     .split(/\r?\n/)
     .filter((l) => {
-      // A fence is indented at most 3 spaces; deeper is an indented example, not a fence.
-      const mark = /^ {0,3}(`{3,}|~{3,})/.exec(l)?.[1];
+      const mark = /^\s*(`{3,}|~{3,})/.exec(l)?.[1];
       if (mark !== undefined) {
         if (fence === null) fence = mark;
         else if (mark[0] === fence[0] && mark.length >= fence.length && l.trim() === mark) fence = null;
