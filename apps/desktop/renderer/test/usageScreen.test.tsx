@@ -287,7 +287,7 @@ describe('UsageScreen', () => {
       // P5-F1: so is the trend.
       await screen.findByRole('figure', { name: 'Cost per day, last 30 days', hidden: true });
       for (const el of container.querySelectorAll('[datetime]')) el.removeAttribute('datetime');
-      for (const attr of ['id', 'aria-labelledby', 'aria-describedby']) {
+      for (const attr of ['id', 'aria-labelledby', 'aria-describedby', 'aria-controls']) {
         for (const el of container.querySelectorAll(`[${attr}]`)) el.setAttribute(attr, 'x');
       }
       expect(document.documentElement).toHaveAttribute('data-theme', theme);

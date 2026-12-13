@@ -222,7 +222,7 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
       role="tablist"
     >
       <button
-        aria-controls="_r_4n_-day"
+        aria-controls="x"
         aria-selected="true"
         class="group-tab"
         id="x"
@@ -233,7 +233,7 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
         Day by day
       </button>
       <button
-        aria-controls="_r_4n_-trend"
+        aria-controls="x"
         aria-selected="false"
         class="group-tab"
         id="x"
@@ -244,7 +244,7 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
         Over time and by bot
       </button>
       <button
-        aria-controls="_r_4n_-plans"
+        aria-controls="x"
         aria-selected="false"
         class="group-tab"
         id="x"
@@ -4655,7 +4655,7 @@ exports[`UsageScreen > matches the snapshot (light) 1`] = `
       role="tablist"
     >
       <button
-        aria-controls="_r_54_-day"
+        aria-controls="x"
         aria-selected="true"
         class="group-tab"
         id="x"
@@ -4666,7 +4666,7 @@ exports[`UsageScreen > matches the snapshot (light) 1`] = `
         Day by day
       </button>
       <button
-        aria-controls="_r_54_-trend"
+        aria-controls="x"
         aria-selected="false"
         class="group-tab"
         id="x"
@@ -4677,7 +4677,7 @@ exports[`UsageScreen > matches the snapshot (light) 1`] = `
         Over time and by bot
       </button>
       <button
-        aria-controls="_r_54_-plans"
+        aria-controls="x"
         aria-selected="false"
         class="group-tab"
         id="x"
