@@ -1,4 +1,4 @@
-import { firingWouldPassCap } from '@majarra/core';
+import { firingWouldPassCap, localDay } from '@majarra/core';
 import type { Locale, RoutineForecast, RoutineTrigger } from '@majarra/shared';
 import type { JobAlert } from './job-alerts.js';
 
@@ -19,6 +19,11 @@ export interface FairUseNoticeDeps {
   focus: () => void;
   locale: () => Locale;
   now?: () => Date;
+  /**
+   * Where the told day is kept beyond this process (core FairUseNoticeDays, in app_meta), so a
+   * restart the same day does not tell again. Without it, memory only. A failing store is ignored.
+   */
+  days?: { toldOn: (routineId: string) => string | null; markTold: (routineId: string, day: string) => void };
 }
 
 const WORDS: Readonly<Record<Locale, { title: string; routine: string; bot: string; plan: string }>> = Object.freeze({
@@ -45,7 +50,14 @@ export function fairUseAlert(name: string, forecast: RoutineForecast, locale: Lo
   return { title: words.title.replace('{name}', name), body: forecast.onPlan ? `${body} ${words.plan}` : body };
 }
 
-const dayOf = (at: Date): string => `${at.getFullYear()}-${at.getMonth() + 1}-${at.getDate()}`;
+/** Never throws: the store only saves a second notice; memory still holds the day. */
+function quietly<T>(read: () => T, fallback: T): T {
+  try {
+    return read();
+  } catch {
+    return fallback;
+  }
+}
 
 /**
  * The scheduler's beforeSend. Returns whether it told the person (tests). Never throws: a failing
@@ -60,11 +72,16 @@ export function createFairUseNotice(
   return (routine, trigger) => {
     if (trigger !== 'schedule' && trigger !== 'catch_up') return false;
     try {
-      const day = dayOf(now());
+      const day = localDay(now());
       if (told.get(routine.id) === day) return false;
+      if (deps.days && quietly(() => deps.days?.toldOn(routine.id) ?? null, null) === day) {
+        told.set(routine.id, day);
+        return false;
+      }
       const forecast = deps.forecast(routine.id);
       if (forecast === null || !firingWouldPassCap(forecast)) return false;
       told.set(routine.id, day);
+      quietly(() => deps.days?.markTold(routine.id, day), undefined);
       deps.notify(fairUseAlert(routine.name, forecast, deps.locale()), deps.focus);
       return true;
     } catch {

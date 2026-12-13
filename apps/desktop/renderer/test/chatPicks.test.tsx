@@ -37,6 +37,7 @@ describe("a new chat's mode and model", () => {
     render(<ChatView bridge={bridge} threadId={null} onThreadCreated={onThreadCreated} />);
     const user = userEvent.setup();
     await user.selectOptions(screen.getByRole('combobox', { name: ar.chatModeLabel }), 'full_access');
+    await user.click(screen.getByRole('button', { name: ar.chatModeFullConfirm }));
     expect(screen.getByText(ar.chatModeFullHint)).toBeInTheDocument();
     await user.selectOptions(screen.getByRole('combobox', { name: ar.chatModelLabel }), 'sonnet');
     await send();
@@ -46,6 +47,70 @@ describe("a new chat's mode and model", () => {
     expect(made).toMatchObject({ mode: 'full_access', model: 'sonnet' });
     // Picked once: the chat keeps them, and the picker goes away.
     expect(screen.queryByRole('combobox', { name: ar.chatModeLabel })).toBeNull();
+  });
+
+  it('Full access shows a warning and needs a second press; until then the chat keeps its mode (P7-F2)', async () => {
+    const bridge = createMockBridge({ reply: 'manual' });
+    const onThreadCreated = vi.fn();
+    render(<ChatView bridge={bridge} threadId={null} onThreadCreated={onThreadCreated} />);
+    const user = userEvent.setup();
+    const mode = screen.getByRole('combobox', { name: ar.chatModeLabel });
+    await user.selectOptions(mode, 'ask_always');
+    await user.selectOptions(mode, 'full_access');
+    // Not on yet: the warning asks, the picker still says the mode in force.
+    expect(mode).toHaveValue('ask_always');
+    const warning = screen.getByRole('group', { name: ar.chatModeFullWarning });
+    expect(warning).toBeInTheDocument();
+    expect(screen.queryByText(ar.chatModeFullHint)).toBeNull();
+    const confirm = screen.getByRole('button', { name: ar.chatModeFullConfirm });
+    expect(confirm).toHaveFocus();
+    // Cancel: nothing changes, focus goes back to the picker.
+    await user.click(screen.getByRole('button', { name: ar.chatModeFullCancel }));
+    expect(screen.queryByRole('group', { name: ar.chatModeFullWarning })).toBeNull();
+    expect(mode).toHaveValue('ask_always');
+    expect(mode).toHaveFocus();
+    // Esc steps back too.
+    await user.selectOptions(mode, 'full_access');
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('group', { name: ar.chatModeFullWarning })).toBeNull();
+    await send();
+    await waitFor(() => expect(onThreadCreated).toHaveBeenCalledTimes(1));
+    const id = onThreadCreated.mock.calls[0]?.[0] as string;
+    expect((await listed(bridge)).find((t) => t.id === id)).toMatchObject({ mode: 'ask_always' });
+  });
+
+  it('every other mode applies at once and reaches the new chat (P7-F2)', async () => {
+    for (const [picked, sent] of [
+      ['ask_always', 'ask_always'],
+      ['ask_risky', undefined],
+    ] as const) {
+      const bridge = createMockBridge({ reply: 'manual' });
+      const onThreadCreated = vi.fn();
+      const { unmount } = render(<ChatView bridge={bridge} threadId={null} onThreadCreated={onThreadCreated} />);
+      const user = userEvent.setup();
+      await user.selectOptions(screen.getByRole('combobox', { name: ar.chatModeLabel }), picked);
+      expect(screen.queryByRole('group', { name: ar.chatModeFullWarning })).toBeNull();
+      await send();
+      await waitFor(() => expect(onThreadCreated).toHaveBeenCalledTimes(1));
+      const id = onThreadCreated.mock.calls[0]?.[0] as string;
+      expect((await listed(bridge)).find((t) => t.id === id)?.mode).toBe(sent);
+      unmount();
+    }
+  });
+
+  it("a bot's chat can turn Full access on only with the second press, and go back to the bot's level", async () => {
+    const bot = SAMPLE_BOTS[0] as (typeof SAMPLE_BOTS)[number];
+    const bridge = createMockBridge({ reply: 'manual', bots: SAMPLE_BOTS });
+    render(<ChatView bridge={bridge} threadId={null} bot={{ id: bot.id, name: bot.name }} />);
+    const user = userEvent.setup();
+    const mode = screen.getByRole('combobox', { name: ar.chatModeLabel });
+    await user.selectOptions(mode, 'full_access');
+    expect(mode).toHaveValue('');
+    await user.click(screen.getByRole('button', { name: ar.chatModeFullConfirm }));
+    expect(mode).toHaveValue('full_access');
+    await user.selectOptions(mode, '');
+    expect(mode).toHaveValue('');
+    expect(screen.queryByText(ar.chatModeFullHint)).toBeNull();
   });
 
   it("a bot's chat keeps its bot's level and model unless a mode is picked", async () => {

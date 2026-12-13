@@ -13,9 +13,9 @@ import type { RoutineStore } from './routine-store.js';
  * - how often the routine fires in the next 24 hours and in the rest of today (local, the day caps
  *   count on), by the scheduler's own next-run rules from its next stored time. An event routine
  *   has no clock time, so neither. A paused routine is forecast as if it were on.
- * - what one of its runs cost on average over the last 30 days: finished runs only, each counted
+ * - what one of its firings cost on average over the last 30 days: finished runs only, each counted
  *   as the cap counts a run (its result cost, else its OTel cost), the newest
- *   ROUTINE_FORECAST_HISTORY_MAX at most. Per run, so a room firing (several runs) is several.
+ *   ROUTINE_FORECAST_HISTORY_MAX runs at most, summed per firing (a room firing is several runs).
  * - the cap that leaves less room today: the routine's own daily cap (spend from cap_spend_daily,
  *   as RoutineRuns counts it) or its bot's daily budget (BotBudget). A room has no bot budget.
  * - today's spend plus the rest of today's firings at the average, and whether that passes the cap.
@@ -28,7 +28,16 @@ const DAY_MS = 24 * 3_600_000;
 const HISTORY_MS = 30 * DAY_MS;
 
 const SPENT_SQL = "SELECT cost_usd AS spent FROM cap_spend_daily WHERE day = ? AND scope = 'routine' AND scope_id = ?";
-const HISTORY_SQL = `SELECT rr.run_id AS id FROM routine_run rr JOIN run r ON r.id = rr.run_id
+/**
+ * The routine's finished runs, newest first, each with the firing it belongs to: the prompt (the
+ * last user message in its thread at or before the run started; the orchestrator writes it before
+ * the runs, and a thread takes one message at a time). A room firing's runs share one prompt.
+ * A run with no such message is a firing of its own.
+ */
+const HISTORY_SQL = `SELECT rr.run_id AS id, COALESCE((SELECT m.id FROM message m
+    WHERE m.thread_id = r.thread_id AND m.role = 'user' AND m.created_at <= r.started_at
+    ORDER BY m.created_at DESC, m.rowid DESC LIMIT 1), rr.run_id) AS firing
+  FROM routine_run rr JOIN run r ON r.id = rr.run_id
   WHERE rr.routine_id = ? AND r.started_at >= ? AND r.status IN ('done', 'error', 'cancelled')
   ORDER BY r.started_at DESC LIMIT ${ROUTINE_FORECAST_HISTORY_MAX}`;
 const BOT_ENGINE_SQL = 'SELECT engine FROM bot WHERE id = ?';
@@ -74,9 +83,8 @@ export class RoutineForecaster {
     const runsNext24h = times === null ? null : times.filter((t) => t <= nowMs + DAY_MS).length;
     const runsLeftToday = times === null ? null : times.filter((t) => t < endOfToday).length;
 
-    const ids = this.#history.all(routineId, new Date(nowMs - HISTORY_MS).toISOString()) as { id: string }[];
-    const total = ids.reduce((sum, { id }) => sum + runCostFrom(this.#runCost, id), 0);
-    const avgCostUsd = ids.length > 0 ? exact(total / ids.length) : null;
+    const { firings: fired, totalUsd } = this.#history30(routineId, nowMs);
+    const avgCostUsd = fired > 0 ? exact(totalUsd / fired) : null;
 
     const cap = this.#cap(routine, now);
     const projectedUsd =
@@ -96,13 +104,29 @@ export class RoutineForecaster {
       runsNext24h,
       runsLeftToday,
       avgCostUsd,
-      runsAveraged: ids.length,
+      runsAveraged: fired,
       cap,
       projectedUsd,
       overCap,
       passesAtRun,
       onPlan: this.#engines(routine).some((engine) => !isApiEngine(engine)),
     };
+  }
+
+  /**
+   * The last 30 days' firings and what they cost: each firing's runs summed (a room firing is
+   * several runs), each run counted as the cap counts it. When the run limit was reached the
+   * oldest firing may be cut short, so it is left out.
+   */
+  #history30(routineId: string, nowMs: number): { firings: number; totalUsd: number } {
+    const rows = this.#history.all(routineId, new Date(nowMs - HISTORY_MS).toISOString()) as { id: string; firing: string }[];
+    const cost = new Map<string, number>();
+    for (const { id, firing } of rows) cost.set(firing, (cost.get(firing) ?? 0) + runCostFrom(this.#runCost, id));
+    const oldest = rows.at(-1);
+    if (rows.length >= ROUTINE_FORECAST_HISTORY_MAX && cost.size > 1 && oldest) cost.delete(oldest.firing);
+    let totalUsd = 0;
+    for (const usd of cost.values()) totalUsd += usd;
+    return { firings: cost.size, totalUsd };
   }
 
   #routineSpent(routineId: string, now: Date): number {

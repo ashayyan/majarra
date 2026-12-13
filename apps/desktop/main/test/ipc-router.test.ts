@@ -238,6 +238,12 @@ function makeHandlers(): IpcHandlers {
       throw new SlackRuleError('SLACK_TOKEN_SHAPE');
     }),
     'slack.forget': vi.fn(async () => SLACK),
+    'gmailClient.get': vi.fn(async () => GMAIL),
+    'gmailClient.setClientId': vi.fn(async () => GMAIL),
+    'gmailClient.pasteSecret': vi.fn(async () => GMAIL),
+    'gmailClient.connect': vi.fn(async () => GMAIL),
+    'gmailClient.revoke': vi.fn(async () => GMAIL),
+    'gmailClient.forget': vi.fn(async () => GMAIL),
     'localMcp.list': vi.fn(async () => ({ servers: [] })),
     'localMcp.preview': vi.fn(async () => {
       throw new LocalMcpRuleError('LOCAL_MCP_SECRET_IN_ARGS');
@@ -316,6 +322,7 @@ const BROWSER = { open: true, url: 'https://example.com/', control: 'bot' as con
 
 const ASK_BAR = { enabled: true, accelerator: 'Control+Alt+Space', registered: true, problem: null, offer: null, point: false, pointApps: [] };
 const SLACK = { enabled: false, ownerId: '', botId: null, appToken: false, botToken: false, state: 'off' as const, failure: null };
+const GMAIL = { clientId: '', secretSaved: false, status: 'none' as const };
 const PHONE = { enabled: false, server: 'https://ntfy.sh', topic: 'majarra-AbCdEfGhIjKlMnOpQrStUv_-', showGoal: false };
 
 describe('createIpcDispatcher', () => {

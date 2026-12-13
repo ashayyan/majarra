@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { CHAT_MODES, type ChatMode } from '../bridge';
 import { useT, type MessageKey } from '../i18n';
 import type { UsageEngineView } from '../usage/api';
@@ -8,6 +8,9 @@ import { RunCostLine } from '../usage/RunCostLine';
  * What a new chat picks before its first prompt (owner, 2026-12-11): its mode, and for a plain
  * chat its model. A bot's chat may keep the bot's own level ("As the bot is set") and always keeps
  * the bot's model, which the bot editor sets. A room has no picks: its members keep their own.
+ *
+ * These are the permission presets of P7-F2 (ROADMAP R2): Ask for risky steps is Supervised, the
+ * default; Full access is the opt-in Full, which only turns on after a warning and a second press.
  */
 
 /** Claude Code's own model names, which always point at the newest of each. Empty: the default. */
@@ -67,6 +70,24 @@ export function ChatPicks({
   const modelId = useId();
   const hintId = useId();
   const costId = useId();
+  const warnId = useId();
+  // P7-F2: Full access waits here for the second press; the mode in force does not change until then.
+  const [confirmingFull, setConfirmingFull] = useState(false);
+  const modeSelect = useRef<HTMLSelectElement>(null);
+  const confirmButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (confirmingFull) confirmButton.current?.focus();
+  }, [confirmingFull]);
+  const stepBack = () => {
+    setConfirmingFull(false);
+    modeSelect.current?.focus();
+  };
+  const onWarningKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== 'Escape' || e.nativeEvent.isComposing) return;
+    e.preventDefault();
+    e.stopPropagation();
+    stepBack();
+  };
   return (
     <div className="chat-picks">
       <div className="chat-pick">
@@ -75,12 +96,18 @@ export function ChatPicks({
         </label>
         <select
           id={modeId}
+          ref={modeSelect}
           className="bot-input chat-pick-select"
           value={value.mode ?? ''}
           aria-describedby={value.mode === 'full_access' ? hintId : undefined}
           onChange={(e) => {
             const v = e.target.value;
             const mode = (CHAT_MODES as readonly string[]).includes(v) ? (v as ChatMode) : null;
+            if (mode === 'full_access' && value.mode !== 'full_access') {
+              setConfirmingFull(true);
+              return;
+            }
+            setConfirmingFull(false);
             onChange({ ...value, mode: forBot ? mode : (mode ?? 'ask_risky') });
           }}
         >
@@ -120,6 +147,31 @@ export function ChatPicks({
         <p id={hintId} className="muted small chat-pick-hint">
           {t('chatModeFullHint')}
         </p>
+      )}
+      {confirmingFull && (
+        <div className="fact-forget chat-pick-warning" role="group" aria-labelledby={warnId} onKeyDown={onWarningKey}>
+          <p id={warnId} className="fact-forget-title">
+            {t('chatModeFullWarning')}
+          </p>
+          <p className="fact-forget-body">{t('chatModeFullWarningBody')}</p>
+          <div className="fact-actions">
+            <button type="button" className="btn btn-ghost btn-small" onClick={stepBack}>
+              {t('chatModeFullCancel')}
+            </button>
+            <button
+              type="button"
+              ref={confirmButton}
+              className="btn btn-ember btn-small"
+              onClick={() => {
+                setConfirmingFull(false);
+                onChange({ ...value, mode: 'full_access' });
+                modeSelect.current?.focus();
+              }}
+            >
+              {t('chatModeFullConfirm')}
+            </button>
+          </div>
+        </div>
       )}
     </div>
   );

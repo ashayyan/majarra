@@ -251,6 +251,11 @@
   margin: 0;
 }
 
+/* P7-F2: Full access waits for a second press under the pickers. */
+.chat-pick-warning {
+  flex-basis: 100%;
+}
+
 /* Thread rows become buttons when the chat view can open them. */
 .thread-pick {
   display: flex;
