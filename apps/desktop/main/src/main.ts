@@ -30,6 +30,8 @@ import {
   fitUntrustedContext,
   BackgroundQueue,
   LearnReview,
+  rememberListedTools,
+  type ListedTools,
   WorktreeManager,
   withWorktreeTurns,
   BotBudget,
@@ -659,7 +661,17 @@ if (!app.requestSingleInstanceLock()) {
     // P8-B2: after each completed run the cheap model may propose memories and a skill. They wait
     // for the person's keep or discard; a chat that read outside content is never reviewed.
     const learnSettings = openLearnSettings(app.getPath('userData'));
-    const learnReview = new LearnReview({ db: store.db, memory, skills: skillStore, enabled: () => learnSettings.review() });
+    // P8-B3: a proposed skill is checked (a dry run) against the tools its chat was offered, when
+    // proposed and again on Keep; the bridge below remembers each chat's list.
+    let listedTools: ListedTools | null = null;
+    const learnReview = new LearnReview({
+      db: store.db,
+      memory,
+      skills: skillStore,
+      enabled: () => learnSettings.review(),
+      availableTools: (threadId) => listedTools?.namesFor(threadId) ?? null,
+      onReplayFailed: (reason) => log({ event: 'skill-replay-failed', reason }),
+    });
     // P8-B1: the bots' memory tool (suggestions only, kept on the person's press) and session search.
     const memoryTools = new MemoryTools({ db: store.db, memory, proposals: learnReview, search: new SessionSearch(store.db) });
     // P9-B4: a bridge tool's long text is kept per chat (FTS5) and the model gets a short summary
@@ -673,7 +685,7 @@ if (!app.requestSingleInstanceLock()) {
     }
     const toolOutputsOn = readSettingsFile(path.join(app.getPath('userData'), SETTINGS_FILE_NAME))?.['toolOutputStore'] === true;
     // Every tool Majarra's own bridge offers: Claude reaches it over MCP, the API engines call it directly.
-    const bridgeTools = withToolOutputStore(withMemoryTools(
+    const allBridgeTools = withToolOutputStore(withMemoryTools(
       withDesignTools(
         withMeetingTools(
           withDocumentTools(
@@ -689,6 +701,8 @@ if (!app.requestSingleInstanceLock()) {
       ),
       memoryTools,
     ), toolOutputs, () => toolOutputsOn);
+    listedTools = rememberListedTools(allBridgeTools);
+    const bridgeTools = listedTools.tools;
     let bridge: McpBridge | null = null;
     if (!__MAJARRA_E2E__) {
       try {
@@ -754,6 +768,7 @@ if (!app.requestSingleInstanceLock()) {
       botName: (botId) => store.bots.get(botId)?.name ?? null,
       skillExists: (name, botId) => skillStore.read(name, botId) !== null,
       factText: (id) => memory.get(id)?.text ?? null,
+      refreshTools: (threadId) => listedTools?.refresh(threadId) ?? Promise.resolve(),
       log: (entry) => log({ ...entry }),
     });
     // Thread titles and running summaries, off the critical path (P1.5-B6). E2E builds run

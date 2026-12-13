@@ -787,6 +787,7 @@ export {
   SKILL_FILE,
   SKILL_NAME_MAX,
   SKILL_PROBLEM_CODES,
+  isSpecSkillName,
   SkillError,
   skillProblem,
   SKILLS_MAX,
@@ -797,6 +798,8 @@ export { findSkills, SKILL_TOOL_PREFIX, SkillTools, SKILLS_FOUND_MAX, SKILLS_LIS
 export { SKILL_ARCHIVE_DAYS, SKILL_STALE_DAYS, SkillCurator, skillIdle, skillIdleSince } from './skills/skill-curator.js';
 export type { SkillCuratorOptions, SkillIdle } from './skills/skill-curator.js';
 export type { SkillToolsOptions } from './skills/skill-tools.js';
+export { BRIDGE_TOOL_PREFIX, dryRunSkill, rememberListedTools, toolsNamedIn } from './skills/skill-replay.js';
+export type { ListedTools, SkillReplayProblem, SkillReplayResult } from './skills/skill-replay.js';
 export { crc32, readZip, writeZip, ZIP_PARTS_MAX } from './documents/zip.js';
 export type { ZipPart } from './documents/zip.js';
 export { isRtl, pdfUnsupported, writeDocument, writeDocx, writePdf, writePptx, xmlText } from './documents/write.js';

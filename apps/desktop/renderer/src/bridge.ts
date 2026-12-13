@@ -263,7 +263,8 @@ export interface QueuedMessageView {
 
 /** P8-B2: what the learning review proposes (packages/shared/src/learn.ts). */
 export const LEARN_TEXT_MAX = 500;
-export const LEARN_KEEP_PROBLEMS = ['gone', 'text', 'name', 'description', 'steps', 'too_long', 'secret', 'too_many', 'bot'] as const;
+// P8-B3: 'replay', the skill's steps no longer fit the tools available, so it was dropped.
+export const LEARN_KEEP_PROBLEMS = ['gone', 'text', 'name', 'description', 'steps', 'too_long', 'secret', 'too_many', 'bot', 'replay'] as const;
 export type LearnKeepProblemView = (typeof LEARN_KEEP_PROBLEMS)[number];
 export interface LearnProposalView {
   id: string;
