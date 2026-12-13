@@ -249,6 +249,11 @@
   gap: var(--s-4);
 }
 
+/* display: flex above would beat the hidden attribute. */
+.memory-view[hidden] {
+  display: none;
+}
+
 /* ---------- Add a fact ---------- */
 
 .memory-add,

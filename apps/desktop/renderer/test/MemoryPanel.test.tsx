@@ -381,4 +381,16 @@ describe('memory panel: Remembered and Skills', () => {
     expect(remembered).toHaveAttribute('aria-selected', 'true');
     expect(await within(dialog).findByRole('list', { name: 'Remembered' })).toBeInTheDocument();
   });
+
+  it('keeps a half-written skill when switching to Remembered and back', async () => {
+    const { dialog, user } = await openPanel();
+    await user.click(within(dialog).getByRole('tab', { name: 'Skills' }));
+    await user.click(await within(dialog).findByRole('button', { name: 'New skill' }));
+    const box = within(dialog).getByRole('textbox', { name: 'How do you do this task? Write it in your own words.' });
+    await user.type(box, 'Check the inbox first');
+    await user.click(within(dialog).getByRole('tab', { name: 'Remembered' }));
+    expect(within(dialog).queryByRole('textbox', { name: /How do you do this task/ })).toBeNull();
+    await user.click(within(dialog).getByRole('tab', { name: 'Skills' }));
+    expect(within(dialog).getByRole('textbox', { name: /How do you do this task/ })).toHaveValue('Check the inbox first');
+  });
 });
