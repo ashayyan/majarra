@@ -5,7 +5,7 @@
  * plain words. English and Arabic; copy is read from the catalogues.
  */
 import { describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { JobItemView, JobView, MajarraBridge, ThreadSummary } from '../src/bridge';
 import { ChatView } from '../src/chat/ChatView';
@@ -289,32 +289,50 @@ describe('job panel states', () => {
     expect(steps()[0]).toHaveTextContent(fillTemplate(en.jobEvidenceSite, { value: 'https://acme.example/' }));
   });
 
-  it('blocked on a payment: the question, what the bot prepared, that the step is theirs; Continue answers', async () => {
-    const bridge = mock([
-      view({
-        status: 'blocked',
-        block: { kind: 'payment', question: 'Buy the domain example.com for $12?', prepared: 'Cart: example.com, 1 year, $12.00', position: 1 },
-      }),
-    ]);
+  it("blocked on a payment: the same card as a purchase, and I've paid answers in words only", async () => {
+    const block = { kind: 'payment' as const, question: 'Buy the domain example.com for $12?', prepared: 'Cart: example.com, 1 year, $12.00', position: 1 };
+    const bridge = mock([view({ status: 'blocked', block })]);
     open(bridge);
     const card = await panel();
     expect(card).toHaveTextContent(en.jobStatusBlocked);
-    const ask = within(card).getByRole('form', { name: en.jobQuestionHeading });
+    const ask = within(card).getByRole('region', { name: en.jobQuestionHeading });
+    expect(ask).toHaveClass('job-ask--pay');
+    expect(ask).toHaveTextContent(en.jobPayTag);
     expect(ask).toHaveTextContent('Buy the domain example.com for $12?');
-    expect(ask).toHaveTextContent(en.jobPrepared);
+    expect(ask).toHaveTextContent(en.jobPurchaseShown);
     expect(ask).toHaveTextContent('Cart: example.com, 1 year, $12.00');
     expect(ask).toHaveTextContent(en.jobBlockPayment);
     expect(steps()[1]).toHaveTextContent(en.jobItemWaiting);
     // No card or password field anywhere: the payment is the person's, in their own browser.
-    expect(within(ask).queryByRole('spinbutton')).toBeNull();
+    expect(within(ask).queryByRole('textbox')).toBeNull();
     expect(card.querySelector('input[type="password"]')).toBeNull();
-    const box = within(ask).getByRole('textbox', { name: en.jobAnswerOptionalLabel });
-    expect(box).toHaveAccessibleDescription(/Buy the domain example\.com/);
+    const user = userEvent.setup();
+    await user.click(within(ask).getByRole('button', { name: en.jobPurchaseRefuse }));
+    await waitFor(() => expect(bridge.jobAnswers).toEqual([{ jobId: 'job-1', text: en.jobPaidRefuseText }]));
 
-    await userEvent.setup().click(within(ask).getByRole('button', { name: en.jobContinue }));
-    await waitFor(() => expect(bridge.jobAnswers).toEqual([{ jobId: 'job-1', text: en.jobAnswerDefault }]));
-    await waitFor(() => expect(card).toHaveTextContent(fillTemplate(en.jobStatusRunning, { n: '2', total: '3' })));
-    expect(within(card).queryByRole('form')).toBeNull();
+    act(() => bridge.setJob(view({ status: 'blocked', updatedAt: LATER, block })));
+    await user.click(await within(card).findByRole('button', { name: en.jobPaidAllow }));
+    await waitFor(() => expect(bridge.jobAnswers.at(-1)).toEqual({ jobId: 'job-1', text: en.jobPaidAllowText }));
+  });
+
+  it('a purchase and a payment share one look: tag, frame, what it would buy and Not now', async () => {
+    const prepared = 'Cart: example.com, 1 year, $12.00';
+    const look = async (kind: 'payment' | 'purchase') => {
+      const bridge = mock([view({ status: 'blocked', block: { kind, question: 'Pay?', prepared, position: 1 } })]);
+      open(bridge);
+      const ask = within(await panel()).getByRole('region', { name: en.jobQuestionHeading });
+      const shape = {
+        className: ask.className,
+        tag: ask.querySelector('.job-pay-tag')?.textContent,
+        shown: within(ask).getByText(en.jobPurchaseShown).tagName,
+        text: within(ask).getByText(prepared).tagName,
+        buttons: within(ask).getAllByRole('button').map((b) => b.className),
+        refuse: within(ask).getAllByRole('button')[1]?.textContent,
+      };
+      cleanup();
+      return shape;
+    };
+    expect(await look('payment')).toEqual(await look('purchase'));
   });
 
   it('blocked on a decision: the answer is required and goes as typed', async () => {

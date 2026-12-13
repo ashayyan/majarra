@@ -141,7 +141,6 @@ function JobItem({ job, item, index }: { job: JobView; item: JobItemView; index:
 
 const BLOCK_LINE: Partial<Record<JobBlock['kind'], MessageKey>> = {
   login: 'jobBlockLogin',
-  payment: 'jobBlockPayment',
   captcha: 'jobBlockCaptcha',
   stuck: 'jobBlockStuck',
   connect: 'jobBlockConnect',
@@ -151,7 +150,9 @@ const BLOCK_LINE: Partial<Record<JobBlock['kind'], MessageKey>> = {
 /** Kinds where the step was the person's to do elsewhere: Continue alone is the answer. */
 const answerOptional = (kind: JobBlock['kind']) => kind === 'login' || kind === 'payment' || kind === 'captcha' || kind === 'cap' || kind === 'connect';
 
-const isApproval = (block: JobBlock): block is JobBlock & { kind: 'run_check' | 'purchase' } => block.kind === 'run_check' || block.kind === 'purchase';
+type ApprovalKind = 'run_check' | 'purchase' | 'payment';
+const isApproval = (block: JobBlock): block is JobBlock & { kind: ApprovalKind } =>
+  block.kind === 'run_check' || block.kind === 'purchase' || block.kind === 'payment';
 
 /** The words of a yes-or-no question, per kind. */
 const APPROVAL_COPY = {
@@ -171,27 +172,39 @@ const APPROVAL_COPY = {
     allowText: 'jobPurchaseAllowText',
     refuseText: 'jobPurchaseRefuseText',
   },
+  payment: {
+    line: 'jobBlockPayment',
+    shown: 'jobPurchaseShown',
+    allow: 'jobPaidAllow',
+    refuse: 'jobPurchaseRefuse',
+    allowText: 'jobPaidAllowText',
+    refuseText: 'jobPaidRefuseText',
+  },
 } as const satisfies Record<string, Record<string, MessageKey>>;
 
 /**
  * A yes-or-no block. `run_check`: the job's check would run a workspace script on the person's
  * computer, shown exactly as it would run, and only "Run it" lets it run. `purchase` (P11-B8): a
  * step that books or buys, with what the bot got ready; only "Approve purchase" lets it through.
+ * `payment`: the person pays in their own browser; the same card as a purchase, with "I've paid".
  */
-function ApprovalQuestion({ block, state }: { block: JobBlock & { kind: 'run_check' | 'purchase' }; state: JobState }) {
+function ApprovalQuestion({ block, state }: { block: JobBlock & { kind: ApprovalKind }; state: JobState }) {
   const t = useT();
   const id = useId();
   const copy = APPROVAL_COPY[block.kind];
   const code = block.kind === 'run_check';
+  const pays = !code;
   const reply = (approve: boolean) => {
     if (state.busy) return;
-    void state.answer(t(approve ? copy.allowText : copy.refuseText), undefined, approve);
+    // A payment happens in the person's browser: the runner only needs their words.
+    void state.answer(t(approve ? copy.allowText : copy.refuseText), undefined, block.kind === 'payment' ? undefined : approve);
   };
   return (
-    <section className="job-ask" aria-labelledby={`${id}-h`}>
+    <section className={pays ? 'job-ask job-ask--pay' : 'job-ask'} aria-labelledby={`${id}-h`}>
       <h4 id={`${id}-h`} className="job-ask-title">
         {t('jobQuestionHeading')}
       </h4>
+      {pays && <p className="job-pay-tag">{t('jobPayTag')}</p>}
       <p className="job-ask-question">
         <bdi>{block.question}</bdi>
       </p>
