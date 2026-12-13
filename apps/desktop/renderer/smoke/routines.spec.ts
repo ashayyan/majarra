@@ -91,6 +91,7 @@ async function stubPreload(page: Page): Promise<void> {
                 capDaily: (payload.capDaily as number | null | undefined) ?? null,
                 catchUp: (payload.catchUp as string | undefined) ?? 'run_once',
                 threadMode: (payload.threadMode as string | undefined) ?? 'same',
+                notify: (payload.notify as boolean | undefined) ?? true,
                 threadId: null,
                 lastRunAt: null,
                 lastStatus: null,
