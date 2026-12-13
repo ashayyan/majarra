@@ -128,13 +128,50 @@ describe('learn service and handlers (P8-B2)', () => {
     expect(h.service.state().proposals).toEqual([]);
   });
 
-  it("shows a bot's memory-tool suggestion with what it changes and whether it came from outside content (P8-B1)", () => {
+  it("shows a bot's memory-tool suggestion with what it changes and whether it came from outside content (P8-B1)", async () => {
     const h = setup();
     const old = h.memory.add({ scope: 'user', text: 'Works at Aramco', pinned: true });
     h.review.propose({ threadId: h.threadId, runId: 'r1', botId: 'b1', scope: 'user', action: 'replace', text: 'Works at SABIC', targetId: old.id, pinned: true, outside: true });
     const [p] = h.service.state().proposals;
     expect(p).toMatchObject({ action: 'replace', before: 'Works at Aramco', text: 'Works at SABIC', outside: true });
-    expect(h.service.keep(p?.id ?? '')).toEqual({ kept: true, problem: null });
+    expect(await h.service.keep(p?.id ?? '')).toEqual({ kept: true, problem: null });
     expect(h.memory.pinned({ scope: 'user' })).toMatchObject([{ text: 'Works at SABIC', outside: true }]);
+  });
+
+  it('lists the chat\'s tools again before a skill is kept, and a skill naming a tool gone since is dropped (P8-B3)', async () => {
+    const dataDir = tempDir();
+    const db = openDatabase(':memory:');
+    runMigrations(db);
+    const threadId = new ThreadStore(db).create({ title: 'Notes' }).id;
+    db.prepare("INSERT INTO run (id, thread_id, engine, status, started_at) VALUES ('r1', ?, 'fake', 'done', ?)").run(threadId, NOW.toISOString());
+    const msg = db.prepare('INSERT INTO message (id, thread_id, run_id, role, text, created_at) VALUES (?, ?, ?, ?, ?, ?)');
+    msg.run('m1', threadId, null, 'user', ASK, new Date(NOW.getTime() - 1000).toISOString());
+    msg.run('m2', threadId, 'r1', 'assistant', ANSWER, NOW.toISOString());
+    let offered: ReadonlySet<string> | null = new Set(['mcp__majarra__notion__search']);
+    const skills = new SkillStore({ root: path.join(dataDir, 'skills'), now: () => NOW });
+    const review = new LearnReview({ db, memory: new MemoryStore(db), skills, now: () => NOW, availableTools: () => offered });
+    const refreshed: string[] = [];
+    const service = createLearnService({
+      review,
+      settings: openLearnSettings(dataDir),
+      botName: () => null,
+      skillExists: () => false,
+      refreshTools: (id) => {
+        refreshed.push(id);
+        offered = new Set();
+        return Promise.resolve();
+      },
+    });
+    const plan = review.prepareReview({ threadId, runId: 'r1' });
+    if (plan === null) throw new Error('no plan');
+    // The steps name a connected app's tool this chat was offered when the skill was proposed.
+    const out = JSON.stringify({ memories: [], skill: { name: 'notes-digest', description: 'Digest the notes.', steps: '1. Search `notion__search` for this week.' } });
+    expect(review.applyReview(plan, out)).toBe(1);
+    const skill = service.state().proposals.find((p) => p.kind === 'skill');
+    expect(skill).toBeDefined();
+    expect(await service.keep(skill?.id ?? '')).toEqual({ kept: false, problem: 'replay' });
+    expect(refreshed).toEqual([threadId]);
+    expect(service.state().proposals.some((p) => p.kind === 'skill')).toBe(false);
+    expect(skills.list(null)).toEqual([]);
   });
 });

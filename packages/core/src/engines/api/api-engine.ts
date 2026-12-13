@@ -367,7 +367,8 @@ export class ApiEngine implements EngineAdapter {
       const fingerprint = JSON.stringify([model, system ?? null]);
       const warm = this.#sessions.get(request.threadId);
       let turns: Turn[];
-      if (warm?.fingerprint === fingerprint) {
+      // P3-Q1: a fresh turn (another engine answered since) starts over from the history.
+      if (warm?.fingerprint === fingerprint && request.fresh !== true) {
         turns = [...warm.turns, { role: 'user', text: request.prompt }];
       } else {
         let first: string;

@@ -131,6 +131,15 @@ describe('P8-F1 settings: what Majarra learned', () => {
     expect(within(section).getAllByTestId('learned-card')).toHaveLength(3);
   });
 
+  it('drops a skill whose steps no longer fit the tools available, and says so (P8-B3)', async () => {
+    const { user } = setup(undefined, 'en', { 'learn.keep': { ok: true, data: { kept: false, problem: 'replay' } } });
+    const section = await screen.findByRole('region', { name: en.learnTitle });
+    const cards = within(section).getAllByTestId('learned-card');
+    await user.click(within(cards[2] as HTMLElement).getByRole('button', { name: en.learnKeep }));
+    await waitFor(() => expect(within(section).getByRole('alert')).toHaveTextContent(en.learnSkillReplayFailed));
+    expect(within(section).getAllByTestId('learned-card')).toHaveLength(2);
+  });
+
   it('marks a skill that replaces one already kept', async () => {
     setup({ proposals: [{ ...skill, updatesSkill: true }] });
     const section = await screen.findByRole('region', { name: en.learnTitle });

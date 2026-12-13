@@ -7,7 +7,7 @@ import {
   type EngineEventBody,
   type EngineInput,
 } from '@majarra/shared';
-import { EngineInputError, type EngineAdapter, type EngineRunRequest, type EngineTimingMark } from './types.js';
+import { EngineInputError, type EngineAdapter, type EngineRunRequest, type EngineTimingMark, type HistoryTurn } from './types.js';
 
 type ApprovalBody = Extract<EngineEventBody, { type: 'approval_request' }>;
 
@@ -18,6 +18,8 @@ export type FakeStep =
   | { readonly kind: 'tool_result'; readonly toolCallId: string; readonly status: 'done' | 'error' }
   /** A process milestone (P1.5-B5); reported through `onTiming`, never as an event. */
   | { readonly kind: 'timing'; readonly mark: EngineTimingMark }
+  /** P3-Q1: one text_delta saying what this thread's session remembers (fakeRecallText). */
+  | { readonly kind: 'recall' }
   | {
       readonly kind: 'approval';
       readonly request: ApprovalBody;
@@ -37,6 +39,16 @@ const toolResult = (toolCallId: string, status: 'done' | 'error' = 'done'): Fake
 });
 const timing = (mark: EngineTimingMark): FakeStep => ({ kind: 'timing', mark });
 const done = emit({ type: 'result', status: 'completed' });
+
+/**
+ * P3-Q1: what the `recall` script says about the earlier messages its session remembers: how many,
+ * and the first of the person's. A session that lost the thread (or never got it) says fewer.
+ */
+export function fakeRecallText(seen: readonly HistoryTurn[]): string {
+  if (seen.length === 0) return 'سياقي: لا رسائل سابقة.';
+  const first = seen.find((t) => t.role === 'user')?.text ?? '';
+  return `سياقي: ${seen.length} رسائل سابقة، أولها «${first}».`;
+}
 
 /** What one turn of the `costed` script costs, in USD. */
 export const COSTED_TURN_USD = 0.02;
@@ -110,6 +122,12 @@ export const FAKE_SCRIPTS = {
     emit({ type: 'text_delta', text: 'وهذه كلفتها.' }),
     emit({ type: 'usage', inputTokens: 20, outputTokens: 10, costUsd: COSTED_TURN_USD }),
     done,
+  ],
+  /** P3-Q1: the reply says what the thread's session remembers, so a lost context shows. */
+  recall: [{ kind: 'recall' }, emit({ type: 'usage', inputTokens: 15, outputTokens: 7 }), done],
+  /** AC8: the engine's sign-in expired, with the raw words a CLI prints (never shown to the person). */
+  auth_expired: [
+    emit({ type: 'error', code: 'AUTH_REQUIRED', message: 'OAuth token has expired. Please run /login', retryable: false }),
   ],
   slow: [...Array.from({ length: 20 }, () => [delay(50), emit({ type: 'text_delta', text: 'كلمة ' })]).flat(), done],
   /** P8-F2: a checklist kept with TodoWrite, as Claude Code sends it; the chat shows the latest list as one card. */
@@ -203,13 +221,18 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
 
 /**
  * Scripted engine for tests and the E2E harness. The prompt picks the script by name;
- * an unknown prompt plays `plain`. Each script is one turn; history is accepted and ignored. Every event is checked against the shared schema
+ * an unknown prompt plays `plain`. Each script is one turn; history only feeds the session memory. Every event is checked against the shared schema
  * before it is yielded, so a bad script surfaces as an INVALID_OUTPUT error.
  *
  * Warm notion (ADR 0001, P1.5-Q1): like the Claude adapter, which reports spawn and init only for
  * the turn that started its process, a thread's first turn here is cold and every later turn on
  * the same thread is warm: its `spawn` and `init` timing steps are skipped, so the orchestrator
  * records warm = 1. There is no idle close or cap; a thread stays warm for the engine's lifetime.
+ *
+ * Session memory (P3-Q1): like a real engine, each thread's session remembers the turns it saw:
+ * the request's history when the session starts, then each prompt and reply. It starts over from
+ * the history when the model or instructions change or the request is `fresh`; the `recall`
+ * step says what it remembers, so a session that missed turns shows it.
  */
 export class FakeEngine implements EngineAdapter {
   readonly id = 'fake';
@@ -220,6 +243,8 @@ export class FakeEngine implements EngineAdapter {
   readonly #busyThreads = new Set<string>();
   /** Threads that already started a turn: their "process" is warm, so spawn/init are not reported. */
   readonly #warmThreads = new Set<string>();
+  /** What each thread's session remembers, and the model and instructions it started with. */
+  readonly #sessions = new Map<string, { readonly fingerprint: string; readonly seen: readonly HistoryTurn[] }>();
 
   constructor(options: FakeEngineOptions = {}) {
     this.#scripts = options.scripts ?? FAKE_SCRIPTS;
@@ -263,6 +288,11 @@ export class FakeEngine implements EngineAdapter {
     this.#busyThreads.add(request.threadId);
     const warm = this.#warmThreads.has(request.threadId);
     this.#warmThreads.add(request.threadId);
+    const fingerprint = JSON.stringify([request.model ?? null, request.instructions ?? null]);
+    const kept = this.#sessions.get(request.threadId);
+    const seen: readonly HistoryTurn[] =
+      kept !== undefined && kept.fingerprint === fingerprint && request.fresh !== true ? kept.seen : [...(request.history ?? [])];
+    let replied = '';
     let seq = 0;
 
     /** Stamp and validate; a bad body becomes the run's INVALID_OUTPUT error. */
@@ -292,7 +322,14 @@ export class FakeEngine implements EngineAdapter {
           if (!warm) request.onTiming?.(step.mark);
           continue;
         }
+        if (step.kind === 'recall') {
+          const said = stamp({ type: 'text_delta', text: fakeRecallText(seen) });
+          if (said.type === 'text_delta') replied += said.text;
+          yield said;
+          continue;
+        }
         const event = stamp(step.kind === 'emit' ? step.event : step.request);
+        if (event.type === 'text_delta') replied += event.text;
         // Register the wait before yielding, so a consumer can answer as soon as it sees the request.
         const pending =
           step.kind === 'approval' && !isTerminalEvent(event)
@@ -320,6 +357,9 @@ export class FakeEngine implements EngineAdapter {
       else if (outcome === 'end') yield stamp({ type: 'result', status: 'completed' });
     } finally {
       state.waiting?.resolve('aborted');
+      const after: HistoryTurn[] = [...seen, { role: 'user', text: request.prompt }];
+      if (replied !== '') after.push({ role: 'assistant', text: replied });
+      this.#sessions.set(request.threadId, { fingerprint, seen: after });
       this.#runs.delete(runId);
       this.#busyThreads.delete(request.threadId);
     }

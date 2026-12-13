@@ -650,6 +650,18 @@ export {
 } from './slack.js';
 export type { SlackChannel, SlackErrorCode, SlackStateView, SlackView } from './slack.js';
 export {
+  TELEGRAM_ERROR_CODES,
+  TELEGRAM_FAILURES,
+  TELEGRAM_PAIR_CODE_PATTERN,
+  TELEGRAM_PAIRED_MAX,
+  TELEGRAM_STATES,
+  telegramRequestSchemas,
+  telegramResponseSchemas,
+  telegramRouteSchema,
+  telegramViewSchema,
+} from './telegram.js';
+export type { TelegramChannel, TelegramErrorCode, TelegramRoute, TelegramStateView, TelegramView } from './telegram.js';
+export {
   GMAIL_CLIENT_ERROR_CODES,
   GMAIL_CLIENT_STATUSES,
   GOOGLE_CLIENT_ID_MAX,
@@ -659,6 +671,20 @@ export {
   gmailClientViewSchema,
 } from './gmail-client.js';
 export type { GmailClientChannel, GmailClientErrorCode, GmailClientStatus, GmailClientView } from './gmail-client.js';
+export {
+  GITHUB_CLIENT_ERROR_CODES,
+  GITHUB_CLIENT_ID_MAX,
+  GITHUB_CLIENT_ID_PATTERN,
+  GITHUB_CLIENT_STATUSES,
+  GITHUB_DEVICE_PAGE,
+  GITHUB_MCP_URL,
+  GITHUB_PROBLEMS,
+  GITHUB_USER_CODE_PATTERN,
+  githubClientRequestSchemas,
+  githubClientResponseSchemas,
+  githubClientViewSchema,
+} from './github-client.js';
+export type { GithubClientChannel, GithubClientErrorCode, GithubClientStatus, GithubClientView, GithubProblem } from './github-client.js';
 export {
   LOCAL_ENV_NAME_PATTERN,
   LOCAL_MCP_ARGS_MAX,

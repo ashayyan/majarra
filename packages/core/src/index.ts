@@ -1,6 +1,6 @@
 export const PACKAGE_NAME = '@majarra/core';
 
-export { FAKE_SCRIPTS, FakeEngine, type FakeEngineOptions, type FakeScript, type FakeStep } from './engines/fake-engine.js';
+export { FAKE_SCRIPTS, FakeEngine, fakeRecallText, type FakeEngineOptions, type FakeScript, type FakeStep } from './engines/fake-engine.js';
 export {
   ClaudeAdapter,
   IDLE_CLOSE_MS,
@@ -202,6 +202,18 @@ export {
   isGoogleClientSecret,
   signInWithOwnGoogleClient,
 } from './mcp/google/gmail-own-client.js';
+export {
+  GITHUB_AUTH_SERVER,
+  GITHUB_CONNECTION_NAME,
+  GITHUB_DEVICE_CODE_URL,
+  GITHUB_MCP_URL,
+  GITHUB_SCOPES,
+  GithubDeviceError,
+  signInWithGithubDevice,
+  type GithubCode,
+  type GithubDeviceDeps,
+  type GithubDeviceErrorCode,
+} from './mcp/github/github-device-flow.js';
 export {
   ConnectionStore,
   ConnectionStoreError,
@@ -787,6 +799,7 @@ export {
   SKILL_FILE,
   SKILL_NAME_MAX,
   SKILL_PROBLEM_CODES,
+  isSpecSkillName,
   SkillError,
   skillProblem,
   SKILLS_MAX,
@@ -797,6 +810,8 @@ export { findSkills, SKILL_TOOL_PREFIX, SkillTools, SKILLS_FOUND_MAX, SKILLS_LIS
 export { SKILL_ARCHIVE_DAYS, SKILL_STALE_DAYS, SkillCurator, skillIdle, skillIdleSince } from './skills/skill-curator.js';
 export type { SkillCuratorOptions, SkillIdle } from './skills/skill-curator.js';
 export type { SkillToolsOptions } from './skills/skill-tools.js';
+export { BRIDGE_TOOL_PREFIX, dryRunSkill, rememberListedTools, toolsNamedIn } from './skills/skill-replay.js';
+export type { ListedTools, SkillReplayProblem, SkillReplayResult } from './skills/skill-replay.js';
 export { crc32, readZip, writeZip, ZIP_PARTS_MAX } from './documents/zip.js';
 export type { ZipPart } from './documents/zip.js';
 export { isRtl, pdfUnsupported, writeDocument, writeDocx, writePdf, writePptx, xmlText } from './documents/write.js';
@@ -860,3 +875,35 @@ export { WorktreeManager, type WorktreeManagerOptions } from './coding/worktree-
 export { TURN_SNAPSHOT_WAIT_MS, withWorktreeTurns, type TurnSnapshots } from './coding/worktree-turns.js';
 export { parseUnifiedDiff, unquoteGitPath, type ParseLimits, type ParsedDiff } from './coding/diff-parse.js';
 export { GitUnavailableError, runGit, type GitResult, type GitRunOptions } from './coding/git.js';
+export {
+  readTelegramMessage,
+  TELEGRAM_ANSWER_MAX,
+  TELEGRAM_ASK_MAX,
+  TELEGRAM_CHAT_ID_PATTERN,
+  TELEGRAM_POLL_SECONDS,
+  TELEGRAM_RETRY_SECONDS,
+  TELEGRAM_STALE_SECONDS,
+  TELEGRAM_TOKEN_PATTERN,
+  TELEGRAM_WORDS,
+  telegramAnswerText,
+  TelegramBridge,
+} from './telegram/telegram-bridge.js';
+export type {
+  TelegramBridgeOptions,
+  TelegramChat,
+  TelegramFailure,
+  TelegramFetch,
+  TelegramMessage,
+  TelegramState,
+  TelegramWords,
+} from './telegram/telegram-bridge.js';
+export {
+  TELEGRAM_PAIR_ALPHABET,
+  TELEGRAM_PAIR_CODE_LENGTH,
+  TELEGRAM_PAIR_MINUTES,
+  TELEGRAM_PAIR_TRIES,
+  TelegramPairing,
+} from './telegram/telegram-pairing.js';
+export type { TelegramPairAttempt, TelegramPairCode, TelegramPairingOptions } from './telegram/telegram-pairing.js';
+export { telegramChat } from './telegram/telegram-chat.js';
+export type { TelegramChatOptions, TelegramRouteTarget } from './telegram/telegram-chat.js';

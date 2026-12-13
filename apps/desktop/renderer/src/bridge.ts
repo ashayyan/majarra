@@ -167,12 +167,23 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'slack.set',
   'slack.pasteToken',
   'slack.forget',
+  'telegram.get',
+  'telegram.set',
+  'telegram.pasteToken',
+  'telegram.pair',
+  'telegram.unpair',
+  'telegram.forget',
   'gmailClient.get',
   'gmailClient.setClientId',
   'gmailClient.pasteSecret',
   'gmailClient.connect',
   'gmailClient.revoke',
   'gmailClient.forget',
+  'githubClient.get',
+  'githubClient.setClientId',
+  'githubClient.connect',
+  'githubClient.cancel',
+  'githubClient.revoke',
   'localMcp.list',
   'localMcp.preview',
   'localMcp.add',
@@ -266,7 +277,8 @@ export interface QueuedMessageView {
 
 /** P8-B2: what the learning review proposes (packages/shared/src/learn.ts). */
 export const LEARN_TEXT_MAX = 500;
-export const LEARN_KEEP_PROBLEMS = ['gone', 'text', 'name', 'description', 'steps', 'too_long', 'secret', 'too_many', 'bot'] as const;
+// P8-B3: 'replay', the skill's steps no longer fit the tools available, so it was dropped.
+export const LEARN_KEEP_PROBLEMS = ['gone', 'text', 'name', 'description', 'steps', 'too_long', 'secret', 'too_many', 'bot', 'replay'] as const;
 export type LearnKeepProblemView = (typeof LEARN_KEEP_PROBLEMS)[number];
 export interface LearnProposalView {
   id: string;
@@ -782,6 +794,18 @@ export interface BridgeRequests {
   'slack.pasteToken': { kind: 'app' | 'bot' };
   /** Turn off and delete both tokens. Resolves SlackView. */
   'slack.forget': Record<string, never>;
+  /** Messaging gateway v1: Telegram (P8-B6). Resolves TelegramView; no answer carries the token or a chat id. */
+  'telegram.get': Record<string, never>;
+  /** Save the choices: TELEGRAM_NEEDS_TOKEN to turn on without the token, TELEGRAM_TARGET_GONE for a gone bot or room. */
+  'telegram.set': { enabled: boolean; route: TelegramRoute };
+  /** Main reads the clipboard once and keeps the token if it fits; TELEGRAM_CLIPBOARD_EMPTY / TELEGRAM_TOKEN_SHAPE. */
+  'telegram.pasteToken': Record<string, never>;
+  /** A new one-time code to send to the bot; TELEGRAM_NEEDS_ON while off. */
+  'telegram.pair': Record<string, never>;
+  /** Unpair every chat. */
+  'telegram.unpair': Record<string, never>;
+  /** Turn off, unpair every chat and delete the token. */
+  'telegram.forget': Record<string, never>;
   /** Gmail with the person's own Google client (P6-B5). Resolves GmailClientView; never a secret or token. */
   'gmailClient.get': Record<string, never>;
   /** Save the client id (empty clears it); a new id ends the sign-in made with the old one. */
@@ -794,6 +818,16 @@ export interface BridgeRequests {
   'gmailClient.revoke': Record<string, never>;
   /** Revoke, then forget the client id and delete the secret. */
   'gmailClient.forget': Record<string, never>;
+  /** GitHub with the person's own OAuth app (P6-B3). Resolves GithubClientView; never a token. */
+  'githubClient.get': Record<string, never>;
+  /** Save the client id (empty clears it); a new id forgets the sign-in made with the old one. GITHUB_BAD_CLIENT. */
+  'githubClient.setClientId': { clientId: string };
+  /** Start GitHub's device flow; answers with the code (status waiting). GITHUB_NEEDS_CLIENT / GITHUB_DEVICE_FLOW_OFF / GITHUB_BAD_CLIENT / CONNECT_*. */
+  'githubClient.connect': Record<string, never>;
+  /** Stop a sign-in that is waiting for the code. */
+  'githubClient.cancel': Record<string, never>;
+  /** Forget the sign-in's tokens here; the client id stays. */
+  'githubClient.revoke': Record<string, never>;
   /** Local MCP servers on this PC. Resolves { servers: LocalMcpView[] }; never a variable's value. */
   'localMcp.list': Record<string, never>;
   /** Checks the details and answers LocalMcpPreview (the exact command line); saves nothing. */
@@ -960,6 +994,33 @@ export interface GmailClientView {
   status: (typeof GMAIL_CLIENT_STATUSES)[number];
 }
 
+/** Mirrors packages/shared/src/github-client.ts (P6-B3). */
+export const GITHUB_MCP_URL = 'https://api.githubcopilot.com/mcp/';
+export const GITHUB_DEVICE_PAGE = 'https://github.com/login/device';
+export const GITHUB_CLIENT_ID_PATTERN = /^(?:(?:Ov|Iv)23[A-Za-z0-9]{16}|Iv1\.[a-f0-9]{16}|[a-f0-9]{20})$/;
+export const GITHUB_CLIENT_ID_MAX = 40;
+export const GITHUB_USER_CODE_PATTERN = /^[A-Z0-9]{4}-[A-Z0-9]{4}$/;
+export const GITHUB_CLIENT_STATUSES = Object.freeze(['none', 'waiting', 'connected', 'needs_sign_in'] as const);
+export const GITHUB_PROBLEMS = Object.freeze([
+  'CONNECT_DENIED',
+  'CONNECT_TIMEOUT',
+  'CONNECT_BUSY',
+  'CONNECT_UNSUPPORTED',
+  'CONNECT_FAILED',
+  'GITHUB_DEVICE_FLOW_OFF',
+  'GITHUB_BAD_CLIENT',
+  'SECRET_STORE_UNAVAILABLE',
+] as const);
+export interface GithubClientView {
+  /** Empty when not set yet. */
+  clientId: string;
+  status: (typeof GITHUB_CLIENT_STATUSES)[number];
+  /** Only while waiting: the code to type on GitHub's page and when it stops working. */
+  code: { userCode: string; expiresAt: number } | null;
+  /** Why the last sign-in did not finish. */
+  problem: (typeof GITHUB_PROBLEMS)[number] | null;
+}
+
 /** Mirrors API_ENGINES and packages/shared/src/api-providers.ts (P3-F1). */
 export const API_ENGINE_IDS = Object.freeze(['anthropic', 'openai', 'gemini', 'deepseek', 'xai', 'mistral', 'groq', 'openrouter', 'ollama', 'lmstudio'] as const);
 export type ApiEngineId = (typeof API_ENGINE_IDS)[number];
@@ -1074,6 +1135,28 @@ export interface MeetingSummaryView {
   title: string;
   heldOn: string;
   summary: string;
+}
+
+/** Mirrors packages/shared/src/telegram.ts (P8-B6). */
+export const TELEGRAM_STATES = Object.freeze(['off', 'connecting', 'on', 'failed'] as const);
+export const TELEGRAM_FAILURES = Object.freeze(['TELEGRAM_NO_TOKEN', 'TELEGRAM_AUTH', 'TELEGRAM_CONFLICT'] as const);
+export const TELEGRAM_PAIRED_MAX = 5;
+export const TELEGRAM_PAIR_CODE_PATTERN = /^[A-HJ-NP-Z2-9]{8}$/;
+
+export type TelegramRoute = { kind: 'chat' } | { kind: 'bot'; botId: string } | { kind: 'room'; roomId: string };
+
+export interface TelegramView {
+  enabled: boolean;
+  /** Where Telegram messages go: a plain chat, one bot or a room. */
+  route: TelegramRoute;
+  /** Whether the bot token is in the vault. Never the token. */
+  token: boolean;
+  /** How many Telegram chats are paired. Never their ids. */
+  paired: number;
+  /** The one-time code to send to the bot, while one waits. */
+  pairing: { code: string; expiresAt: string } | null;
+  state: (typeof TELEGRAM_STATES)[number];
+  failure: (typeof TELEGRAM_FAILURES)[number] | null;
 }
 
 /** Mirrors packages/shared/src/catalogue.ts (P11-B3). */

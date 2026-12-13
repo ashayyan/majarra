@@ -34,7 +34,7 @@ export function openLearnSettings(dataDir: string): LearnSettingsFile {
 }
 
 export interface LearnServiceDeps {
-  readonly review: Pick<LearnReview, 'list' | 'keep' | 'discard'>;
+  readonly review: Pick<LearnReview, 'list' | 'keep' | 'discard' | 'get'>;
   readonly settings: LearnSettingsFile;
   /** A bot's name for the card, or null when it is gone. */
   readonly botName: (botId: string) => string | null;
@@ -42,6 +42,11 @@ export interface LearnServiceDeps {
   readonly skillExists: (name: string, botId: string | null) => boolean;
   /** P8-B1: a current memory fact's text, for what a replace or archive changes; null when gone. */
   readonly factText?: (id: string) => string | null;
+  /**
+   * P8-B3: list a chat's tools again before a skill from it is kept, so its dry run sees the
+   * bot's tools as they are now (after a restart nothing is remembered). Errors are ignored.
+   */
+  readonly refreshTools?: (threadId: string) => Promise<void>;
   /** Told after a proposal is kept (codes only: the kind). */
   readonly log?: (entry: { event: 'learn-kept' | 'learn-discarded'; kind?: 'memory' | 'skill' }) => void;
 }
@@ -49,7 +54,7 @@ export interface LearnServiceDeps {
 export interface LearnService {
   state(): LearnState;
   setReview(on: boolean): LearnState;
-  keep(id: string, text?: string): LearnKeepResponse;
+  keep(id: string, text?: string): Promise<LearnKeepResponse>;
   discard(id: string): { discarded: boolean };
 }
 
@@ -81,7 +86,9 @@ export function createLearnService(deps: LearnServiceDeps): LearnService {
       deps.settings.setReview(on);
       return state();
     },
-    keep(id, text) {
+    async keep(id, text) {
+      const proposal = deps.review.get(id);
+      if (proposal?.kind === 'skill' && deps.refreshTools !== undefined) await deps.refreshTools(proposal.threadId).catch(() => undefined);
       const result = deps.review.keep(id, text === undefined ? {} : { text });
       if (result.ok) {
         deps.log?.({ event: 'learn-kept', kind: result.kind });
