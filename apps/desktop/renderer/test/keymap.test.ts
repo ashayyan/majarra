@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resolveKey, SHORTCUTS, threadShortcut, type KeyContext, type KeyLike } from '../src/keymap/keymap';
+import { resolveKey, SHEET, SHORTCUTS, threadShortcut, type KeyContext, type KeyLike } from '../src/keymap/keymap';
 
 const OUTSIDE: KeyContext = { modalOpen: false, inThread: false };
 const IN_THREAD: KeyContext = { modalOpen: false, inThread: true };
@@ -128,5 +128,93 @@ describe('keymap: shortcut labels come from the same table', () => {
     expect(threadShortcut(0)).toEqual({ keys: ['Ctrl', '1'], aria: 'Control+1' });
     expect(threadShortcut(8)).toEqual({ keys: ['Ctrl', '9'], aria: 'Control+9' });
     expect(threadShortcut(9)).toBeNull();
+  });
+});
+
+describe('keymap P7-F3: the rest of the keyboard-first set', () => {
+  it('Ctrl+L puts the cursor in the message box, from anywhere', () => {
+    expect(resolveKey(ctrl('KeyL', { key: 'l' }), OUTSIDE)).toEqual({ type: 'focusComposer' });
+    expect(resolveKey(ctrl('KeyL', { key: 'l' }), IN_THREAD)).toEqual({ type: 'focusComposer' });
+  });
+
+  it('Ctrl+Tab and Ctrl+Shift+Tab move to the next and previous chat in the rail', () => {
+    expect(resolveKey(ctrl('Tab', { key: 'Tab' }), OUTSIDE)).toEqual({ type: 'stepThread', by: 1 });
+    expect(resolveKey(ctrl('Tab', { key: 'Tab', shiftKey: true }), IN_THREAD)).toEqual({ type: 'stepThread', by: -1 });
+    // Plain Tab and Shift+Tab stay focus moves.
+    expect(resolveKey(key('Tab', { key: 'Tab' }), IN_THREAD)).toBeNull();
+    expect(resolveKey(key('Tab', { key: 'Tab', shiftKey: true }), IN_THREAD)).toBeNull();
+  });
+
+  it('Ctrl+Shift+G opens the changes of a chat with a git copy', () => {
+    expect(resolveKey(ctrl('KeyG', { key: 'G', shiftKey: true }), OUTSIDE)).toEqual({ type: 'openChanges' });
+    expect(resolveKey(ctrl('KeyG', { key: 'g' }), OUTSIDE)).toBeNull();
+  });
+
+  it('Ctrl+/ shows the shortcuts sheet', () => {
+    expect(resolveKey(ctrl('Slash', { key: '/' }), OUTSIDE)).toEqual({ type: 'shortcuts' });
+    expect(resolveKey(ctrl('Slash', { key: '/' }), IN_THREAD)).toEqual({ type: 'shortcuts' });
+  });
+
+  it('none of the new ones work under an open dialog (it has its own keys)', () => {
+    for (const e of [ctrl('KeyL'), ctrl('Tab'), ctrl('KeyG', { shiftKey: true }), ctrl('Slash')]) {
+      expect(resolveKey(e, MODAL), e.code).toBeNull();
+    }
+  });
+
+  it('on the Arabic layout they follow the physical key, not the letter typed', () => {
+    expect(resolveKey(ctrl('KeyL', { key: 'م' }), OUTSIDE)).toEqual({ type: 'focusComposer' });
+    expect(resolveKey(ctrl('KeyG', { key: 'ل', shiftKey: true }), OUTSIDE)).toEqual({ type: 'openChanges' });
+    expect(resolveKey(ctrl('Slash', { key: 'ظ' }), OUTSIDE)).toEqual({ type: 'shortcuts' });
+    // "/" typed from another physical key (the Arabic layout puts no "/" on Slash) is not Ctrl+/.
+    expect(resolveKey(ctrl('Digit7', { key: '/' }), OUTSIDE)).toEqual({ type: 'thread', index: 6 });
+    expect(resolveKey(ctrl('KeyQ', { key: 'l' }), OUTSIDE)).toBeNull();
+  });
+
+  it('the new shortcuts have labels from the same table', () => {
+    expect(SHORTCUTS.focusComposer).toEqual({ keys: ['Ctrl', 'L'], aria: 'Control+L' });
+    expect(SHORTCUTS.nextThread).toEqual({ keys: ['Ctrl', 'Tab'], aria: 'Control+Tab' });
+    expect(SHORTCUTS.prevThread).toEqual({ keys: ['Ctrl', 'Shift', 'Tab'], aria: 'Control+Shift+Tab' });
+    expect(SHORTCUTS.openChanges).toEqual({ keys: ['Ctrl', 'Shift', 'G'], aria: 'Control+Shift+G' });
+    expect(SHORTCUTS.shortcuts).toEqual({ keys: ['Ctrl', '/'], aria: 'Control+/' });
+  });
+});
+
+describe('keymap P7-F3: no key sends, pays or approves on its own', () => {
+  const SAFE = new Set(['palette', 'thread', 'stepThread', 'newChat', 'stopAll', 'cancelRun', 'focusComposer', 'openChanges', 'shortcuts']);
+  const CODES = [
+    ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map((c) => `Key${c}`),
+    ...'0123456789'.split('').map((d) => `Digit${d}`),
+    'Enter', 'NumpadEnter', 'Space', 'Tab', 'Escape', 'Period', 'Comma', 'Slash', 'Semicolon', 'Quote', 'Backspace', 'Delete',
+    'BracketLeft', 'BracketRight', 'Minus', 'Equal', 'Backquote', 'Backslash', 'ArrowUp', 'ArrowDown', 'F1', 'F5',
+  ];
+
+  it('every key and modifier mix maps only to moving, showing or stopping', () => {
+    const seen = new Set<string>();
+    for (const code of CODES) {
+      for (let mask = 0; mask < 16; mask += 1) {
+        const e = key(code, { ctrlKey: (mask & 1) > 0, shiftKey: (mask & 2) > 0, altKey: (mask & 4) > 0, metaKey: (mask & 8) > 0 });
+        for (const ctx of [OUTSIDE, IN_THREAD, MODAL]) {
+          const action = resolveKey(e, ctx);
+          if (action) seen.add(action.type);
+        }
+      }
+    }
+    for (const type of seen) expect(SAFE.has(type), type).toBe(true);
+  });
+
+  it('Enter is never bound, with any modifier', () => {
+    for (let mask = 0; mask < 16; mask += 1) {
+      const e = key('Enter', { key: 'Enter', ctrlKey: (mask & 1) > 0, shiftKey: (mask & 2) > 0, altKey: (mask & 4) > 0, metaKey: (mask & 8) > 0 });
+      expect(resolveKey(e, IN_THREAD)).toBeNull();
+    }
+  });
+});
+
+describe('keymap P7-F3: the sheet lists every shortcut once', () => {
+  it('groups cover every SHORTCUTS entry and the thread jump', () => {
+    const listed = SHEET.flatMap((g) => g.rows.map((r) => r.id));
+    expect(new Set(listed).size).toBe(listed.length);
+    for (const id of Object.keys(SHORTCUTS)) expect(listed, id).toContain(id);
+    expect(listed).toContain('thread');
   });
 });

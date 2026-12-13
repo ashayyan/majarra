@@ -13,6 +13,7 @@ import { ChatView } from './chat/ChatView';
 import { EngineGate } from './engines/EngineGate';
 import type { KeyAction } from './keymap/keymap';
 import { focusComposer, threadScope, useKeymap } from './keymap/useKeymap';
+import { ShortcutsSheet } from './keymap/ShortcutsSheet';
 import { CommandPalette } from './palette/CommandPalette';
 import { appCommands } from './palette/appCommands';
 import { createRunPanelStore, RunPanel } from './runpanel/RunPanel';
@@ -326,6 +327,10 @@ export function App({
   const openDocuments = bridge ? () => setView('documents') : undefined;
   // P7-F1: each request opens the open chat's git copy panel (a saved chat outside a room only).
   const [codeRequest, setCodeRequest] = useState(0);
+  // P7-F3: Ctrl+Shift+G opens the changes of the open chat, only when it already has its copy.
+  const [changesRequest, setChangesRequest] = useState(0);
+  // P7-F3: the keyboard shortcuts sheet (Ctrl+/ or the palette).
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const openMeetings = bridge ? () => setView('meetings') : undefined;
   // Back from the usage screen or logbook: the cursor goes to the message box once the chat shows again.
   const [usageClosed, setUsageClosed] = useState(0);
@@ -472,6 +477,28 @@ export function App({
         openThread(thread);
         return true;
       }
+      case 'stepThread': {
+        if (!bridge || threads.length === 0) return false;
+        const at = threads.findIndex((th) => th.id === chat.threadId);
+        const next = at < 0 ? (action.by > 0 ? 0 : threads.length - 1) : (at + action.by + threads.length) % threads.length;
+        const thread = threads[next];
+        if (!thread) return false;
+        openThread(thread);
+        return true;
+      }
+      case 'focusComposer':
+        if (focusComposer()) return true;
+        if (!bridge || view === 'chat') return false;
+        // From a screen that covers the chat: back to the chat, cursor in the box.
+        closeUsage();
+        return true;
+      case 'openChanges':
+        if (!bridge || view !== 'chat' || !chat.threadId || openRoom) return false;
+        setChangesRequest((n) => n + 1);
+        return true;
+      case 'shortcuts':
+        setShortcutsOpen(true);
+        return true;
       case 'cancelRun':
         onCancelRun(chat.threadId);
         return true;
@@ -606,6 +633,7 @@ export function App({
             speakers={speakers}
             initialDraft={chat.draft}
             codeRequest={codeRequest}
+            changesRequest={changesRequest}
             home={
               atHome
                 ? {
@@ -688,6 +716,7 @@ export function App({
             ...(openDocuments ? { openDocuments } : {}),
             ...(bridge && view === 'chat' && chat.threadId && !openRoom ? { openCode: () => setCodeRequest((n) => n + 1) } : {}),
             ...(openMeetings ? { openMeetings } : {}),
+            openShortcuts: () => setShortcutsOpen(true),
             ...(bridge ? { showWelcome: onboarding.reopen } : {}),
             ...(liveBots ? { bots: { list: liveBots, newBot: () => openEditor(null), edit: openEditor, chat: chatWithBot } } : {}),
             ...(liveRooms && liveBots
@@ -699,6 +728,8 @@ export function App({
           })}
         />
       )}
+
+      {shortcutsOpen && <ShortcutsSheet onClose={() => setShortcutsOpen(false)} />}
 
       {bridge && onboarding.open && (
         <Onboarding

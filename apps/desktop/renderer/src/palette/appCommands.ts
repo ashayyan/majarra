@@ -38,6 +38,8 @@ export interface AppCommandInput {
   openCode?: () => void;
   /** P12-J3/J4: read and forget the meetings the bots recorded. Left out without the app bridge. */
   openMeetings?: () => void;
+  /** P7-F3: show the keyboard shortcuts sheet (Ctrl+/). */
+  openShortcuts?: () => void;
   /** P5-F2: open the first-run welcome again, at step 1. Left out without the app bridge. */
   showWelcome?: () => void;
   /**
@@ -88,7 +90,14 @@ export function appCommands(input: AppCommandInput): PaletteCommand[] {
         shortcut: SHORTCUTS.newChat,
         run: input.newChat,
       },
-      { id: 'composer', group: 'actions', icon: 'composer', ...both('cmdFocusComposer'), run: input.focusComposer },
+      {
+        id: 'composer',
+        group: 'actions',
+        icon: 'composer',
+        ...both('cmdFocusComposer'),
+        shortcut: SHORTCUTS.focusComposer,
+        run: input.focusComposer,
+      },
     );
   }
 
@@ -241,6 +250,19 @@ export function appCommands(input: AppCommandInput): PaletteCommand[] {
     alt: [languageLabel(other), translate(locale, LANGUAGE_NAME[other])],
     run: () => input.setLocale(other),
   });
+
+  if (input.openShortcuts) {
+    // Found as "Keyboard shortcuts" / «اختصارات لوحة المفاتيح», and by keys or hotkeys in either language.
+    commands.push({
+      id: 'shortcuts',
+      group: 'actions',
+      icon: 'composer',
+      label: translate(locale, 'cmdShortcuts'),
+      alt: [translate(other, 'cmdShortcuts'), translate(locale, 'cmdShortcutsAlt'), translate(other, 'cmdShortcutsAlt')],
+      shortcut: SHORTCUTS.shortcuts,
+      run: input.openShortcuts,
+    });
+  }
 
   if (input.showWelcome) {
     commands.push({

@@ -1883,5 +1883,20 @@
   "codeErrDetached": "Your folder has no branch checked out.",
   "codeErrConflict": "The merge hit a conflict and was undone. Your folder is as it was.",
   "cmdCode": "Work in a git copy",
-  "cmdCodeAlt": "worktree diff changes branch code"
+  "cmdCodeAlt": "worktree diff changes branch code",
+  "shortcutsTitle": "Keyboard shortcuts",
+  "shortcutsChats": "Chats",
+  "shortcutsWriting": "Writing and stopping",
+  "shortcutsPanels": "Panels",
+  "shortcutsSafe": "No shortcut sends, pays or approves anything: those always wait for your click.",
+  "shortcutsLayout": "Shortcuts follow the key's place on the keyboard, so they work the same with the Arabic layout.",
+  "shortcutsClose": "Close",
+  "keyThreadJump": "Go to one of the first nine chats in the list",
+  "keyNextThread": "Next chat",
+  "keyPrevThread": "Previous chat",
+  "keyCancelRun": "Stop this chat's reply (from inside the chat)",
+  "keyOpenChanges": "Open the changes (chats with a git copy)",
+  "keyShortcuts": "Show this list",
+  "cmdShortcuts": "Keyboard shortcuts",
+  "cmdShortcutsAlt": "keys keymap hotkeys keyboard"
 }
