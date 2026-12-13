@@ -26,11 +26,12 @@ const TOKEN = 'mcp-access-SEEDED-9f8e7d';
 
 type Answer = unknown | Promise<unknown>;
 
-/** The catalogue (P11-F3) and phone (P11-B2) sections below the list, quiet, so these tests see only the list. */
+/** The catalogue (P11-F3), phone (P11-B2), local server and Gmail (P6-B5) sections below the list, quiet, so these tests see only the list. */
 const QUIET_CATALOGUE: Partial<Record<BridgeChannel, () => unknown>> = {
   'catalogue.search': () => ({ ok: true, data: { entries: [], total: 0, status: { count: 0, syncedAt: new Date().toISOString(), fullAt: null } } }),
   'phone.get': () => ({ ok: true, data: { enabled: false, server: 'https://ntfy.sh', topic: 'majarra-AbCdEfGhIjKlMnOpQrStUv_-', showGoal: false } }),
   'localMcp.list': () => ({ ok: true, data: { servers: [] } }),
+  'gmailClient.get': () => ({ ok: true, data: { clientId: '', secretSaved: false, status: 'none' } }),
 };
 
 /** A bridge that answers each channel from `answers`, recording every call. */

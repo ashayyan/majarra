@@ -116,6 +116,15 @@ export {
   type McpBridgeOptions,
 } from './mcp/mcp-bridge.js';
 export {
+  SEARCH_OUTPUT_TOOL,
+  TOOL_OUTPUT_SUMMARY_MAX_BYTES,
+  TOOL_OUTPUT_THRESHOLD_BYTES,
+  ToolOutputStore,
+  looksLikeError,
+  withToolOutputStore,
+  type ToolOutputStoreOptions,
+} from './mcp/tool-output-store.js';
+export {
   appSlug,
   ConnectorTools,
   CONNECTOR_TOOL_NAME_MAX,
@@ -182,6 +191,17 @@ export {
   type Pkce,
   type SignInResult,
 } from './mcp/client/mcp-oauth.js';
+export {
+  GMAIL_CONNECTION_NAME,
+  GMAIL_MCP_URL,
+  GMAIL_SCOPES,
+  GOOGLE_AUTH_SERVER,
+  GOOGLE_REVOKE_URL,
+  buildGoogleAuthorizationUrl,
+  isGoogleClientId,
+  isGoogleClientSecret,
+  signInWithOwnGoogleClient,
+} from './mcp/google/gmail-own-client.js';
 export {
   ConnectionStore,
   ConnectionStoreError,
@@ -480,6 +500,7 @@ export {
 } from './routines/parse-schedule.js';
 export { RoutineRuns, type RoutineRunsOptions } from './routines/routine-runs.js';
 export { RoutineForecaster, firingWouldPassCap, type RoutineForecasterOptions } from './routines/forecast.js';
+export { FAIR_USE_TOLD_KEY, FairUseNoticeDays, type FairUseNoticeDaysOptions } from './routines/fair-use-days.js';
 export { RoutineStore, RoutineStoreError, type RoutineStoreErrorCode, type RoutineStoreOptions } from './routines/routine-store.js';
 export {
   ROUTINE_GRACE_MS,

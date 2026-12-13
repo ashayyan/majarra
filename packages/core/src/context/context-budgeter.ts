@@ -378,8 +378,12 @@ export class ContextBudgeter implements RecoveryContextSource, SummaryJobSource<
     }
   }
 
-  #memoryBlock(threadId: string, prompt: string, member?: string): string {
-    if (this.#memory === null) return '';
+  /**
+   * The memory for a new process's first message, in two parts (P9-B2): what is the same for every
+   * message of the thread (the pinned facts), and what is matched to this message (the archive).
+   */
+  #memoryBlock(threadId: string, prompt: string, member?: string): { readonly stable: string; readonly related: string } {
+    if (this.#memory === null) return { stable: '', related: '' };
     const botId = member ?? this.#botOf(threadId);
     // P8-B1: the always-read profile and the bot's own notes, then the archive's best matches.
     const profile = this.#memory.pinned({ scope: 'user' });
@@ -389,7 +393,10 @@ export class ContextBudgeter implements RecoveryContextSource, SummaryJobSource<
       limit: MEMORY_FACTS,
       pinned: false,
     });
-    return renderMemorySplit({ profile, notes, related }).text;
+    return {
+      stable: renderMemorySplit({ profile, notes, related: [] }).text,
+      related: renderMemorySplit({ profile: [], notes: [], related }).text,
+    };
   }
 
   #build(input: RecoveryInput, prompt: string): string {
@@ -398,11 +405,13 @@ export class ContextBudgeter implements RecoveryContextSource, SummaryJobSource<
     let turns: readonly HistoryTurn[] = input.history;
     if (summary && botId !== undefined) turns = this.#member(input.threadId, botId, summary.coveredThroughId, input.currentMessageId);
     else if (summary) turns = this.#uncovered(input.threadId, summary.coveredThroughId, input.currentMessageId);
+    const memory = this.#memoryBlock(input.threadId, prompt, botId);
     return buildContextBlock({
       text: prompt,
       turns,
       summary: summary && { text: summary.text, index: summary.index, coveredMessages: summary.coveredMessages },
-      memory: this.#memoryBlock(input.threadId, prompt, botId),
+      memory: memory.stable,
+      relatedMemory: memory.related,
       capTokens: this.#cap,
     }).prompt;
   }

@@ -85,6 +85,17 @@ export interface ConnectionStoreOptions {
 }
 
 const NAME_MAX = 100;
+/** How long a revocation at the server may take before the sign-in is forgotten without it. */
+const REVOKE_TIMEOUT_MS = 10_000;
+
+const isHttps = (raw: string): boolean => {
+  try {
+    const url = new URL(raw);
+    return url.protocol === 'https:' && url.username === '' && url.password === '';
+  } catch {
+    return false;
+  }
+};
 
 export class ConnectionStore {
   readonly #db: DatabaseSync;
@@ -262,6 +273,40 @@ export class ConnectionStore {
     this.#unreadable.delete(id);
     this.#known.delete(id);
     return deleted;
+  }
+
+  /**
+   * RFC 7009: tells the server to end this sign-in (the refresh token when there is one, which at
+   * Google ends the whole grant), then forgets it here whatever the server answers. The token goes
+   * to `revocationEndpoint` only, in the body, and only over https. P6-B5.
+   */
+  async revokeAtServer(id: string, revocationEndpoint: string): Promise<{ revoked: boolean; atServer: boolean }> {
+    if (!this.#row(id)) return { revoked: false, atServer: false };
+    let secret: Secret | null;
+    try {
+      secret = this.#readSecret(id);
+    } catch {
+      secret = null;
+    }
+    let atServer = false;
+    const token = secret?.refreshToken ?? secret?.accessToken;
+    if (token !== undefined && isHttps(revocationEndpoint)) {
+      const doFetch = this.#oauth.fetch ?? globalThis.fetch.bind(globalThis);
+      try {
+        const response = await doFetch(revocationEndpoint, {
+          method: 'POST',
+          headers: { 'content-type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({ token }).toString(),
+          redirect: 'error',
+          signal: AbortSignal.timeout(REVOKE_TIMEOUT_MS),
+        });
+        await response.body?.cancel().catch(() => undefined);
+        atServer = response.ok;
+      } catch {
+        // Offline or refused: the sign-in is still forgotten here.
+      }
+    }
+    return { revoked: this.revoke(id), atServer };
   }
 
   /** Forgets every connection and every token. Returns how many there were. */

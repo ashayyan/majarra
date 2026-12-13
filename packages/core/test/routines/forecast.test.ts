@@ -194,6 +194,32 @@ describe('RoutineForecaster (P5-B2)', () => {
     expect(forecast(r.id).runsNext24h).toBe(24);
   });
 
+  it('a room firing is several runs: the average is per firing (the runs after one prompt), not per run', () => {
+    const a = bots.create({ name: 'A', avatar: 'sky' });
+    const b = bots.create({ name: 'B', avatar: 'oasis' });
+    const room = rooms.create({ name: 'Room', memberIds: [a.id, b.id] });
+    const r = routines.create({ name: 'R', roomId: room.id, prompt: 'p', schedule: every4h, capDaily: 1 });
+    // Yesterday's firing: its prompt, then three members' runs at 0.2 each.
+    prompt('2026-12-11T05:00:00.000Z');
+    pastRun(r.id, a.id, '2026-12-11T05:00:00.000Z', 0.2);
+    pastRun(r.id, b.id, '2026-12-11T05:01:00.000Z', 0.2);
+    pastRun(r.id, a.id, '2026-12-11T05:02:00.000Z', 0.2);
+    // The person's own message in that thread later is not a routine run and starts no firing.
+    prompt('2026-12-11T09:00:00.000Z');
+    // Today's 04:00 firing: two runs at 0.3.
+    prompt('2026-12-12T01:00:00.000Z');
+    pastRun(r.id, a.id, '2026-12-12T01:00:00.000Z', 0.3);
+    pastRun(r.id, b.id, '2026-12-12T01:00:30.000Z', 0.3);
+    ledger.refreshOnStart();
+    const f = forecast(r.id);
+    expect(f.runsAveraged).toBe(2);
+    expect(f.avgCostUsd).toBeCloseTo(0.6, 9);
+    expect(f.cap).toEqual({ source: 'routine', capUsd: 1, spentUsd: 0.6 });
+    // 0.6 spent and about 0.6 a firing: the next firing would pass 1, so the notice is due.
+    expect(f.passesAtRun).toBe(1);
+    expect(firingWouldPassCap(f)).toBe(true);
+  });
+
   it('onPlan: a subscription CLI target, not an API key; a room counts any member on one', () => {
     const api = bots.create({ name: 'Api', avatar: 'sky', engine: 'openai', model: 'gpt-5-mini' });
     const cli = bots.create({ name: 'Cli', avatar: 'oasis', engine: 'codex' });
@@ -206,6 +232,12 @@ describe('RoutineForecaster (P5-B2)', () => {
     expect(forecast(onRoom.id).cap).toBeNull();
   });
 });
+
+/** The routine's prompt (or the person's message) in the thread, as the orchestrator writes it before the runs. */
+function prompt(at: string): void {
+  n += 1;
+  db.prepare("INSERT INTO message (id, thread_id, role, text, created_at) VALUES (?, ?, 'user', 'p', ?)").run(`m${n}`, THREAD, at);
+}
 
 function forecast(id: string) {
   const f = forecaster.forecast(id);

@@ -181,7 +181,7 @@ test('Arabic, keyboard only: create a routine from one sentence; it shows in the
   const echo = dialog.getByRole('status').filter({ hasText: 'فهمنا:' });
   await expect(echo).toContainText('كل يوم الساعة 9:00 صباحًا');
   await expect(dialog.locator('.routine-next-item')).toHaveCount(3);
-  await expect(dialog.getByText('لا تعمل المهام المجدولة إلا والجهاز يعمل ومجرة مفتوحة.')).toBeVisible();
+  await expect(dialog.getByText('لا تعمل المهام المجدولة إلا والجهاز يعمل ومجرة قيد التشغيل.')).toBeVisible();
 
   await tabTo(page, dialog.getByRole('button', { name: 'أنشئ المهمة' }));
   await page.keyboard.press('Enter');

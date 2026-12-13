@@ -16,6 +16,7 @@ import {
   type PhoneErrorCode,
   type ApiProviderErrorCode,
   type SlackErrorCode,
+  type GmailClientErrorCode,
   type LocalMcpErrorCode,
   type VoiceErrorCode,
   parseIpcRequest,
@@ -47,6 +48,7 @@ export type IpcResponseErrorCode =
   | CatalogueErrorCode
   | PhoneErrorCode
   | SlackErrorCode
+  | GmailClientErrorCode
   | LocalMcpErrorCode
   | ApiProviderErrorCode
   | VoiceErrorCode
@@ -213,6 +215,20 @@ export class SlackRuleError extends Error {
   }
 }
 
+/** Thrown by gmailClient.* (P6-B5). Carries a code only, never clipboard text. */
+export class GmailClientRuleError extends Error {
+  constructor(readonly code: GmailClientErrorCode) {
+    super(code);
+    this.name = 'GmailClientRuleError';
+  }
+}
+
+const GMAIL_CLIENT_RULE_MESSAGES: Record<GmailClientErrorCode, string> = {
+  GMAIL_CLIPBOARD_EMPTY: 'Nothing is copied',
+  GMAIL_SECRET_SHAPE: 'What is copied is not a Google client secret',
+  GMAIL_NEEDS_CLIENT: 'Add the Google client id and paste its secret first',
+};
+
 /** Thrown by apiProviders.* (P3-F1). Carries a code only, never clipboard text. */
 export class ApiProviderRuleError extends Error {
   constructor(readonly code: ApiProviderErrorCode) {
@@ -361,6 +377,9 @@ export function createIpcDispatcher(handlers: IpcHandlers, options: DispatcherOp
       }
       if (error instanceof SlackRuleError) {
         return { ok: false, error: { code: error.code, message: SLACK_RULE_MESSAGES[error.code] } };
+      }
+      if (error instanceof GmailClientRuleError) {
+        return { ok: false, error: { code: error.code, message: GMAIL_CLIENT_RULE_MESSAGES[error.code] } };
       }
       if (error instanceof VoiceRuleError) {
         return { ok: false, error: { code: error.code, message: VOICE_RULE_MESSAGES[error.code] } };
