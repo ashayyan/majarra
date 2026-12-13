@@ -23,7 +23,7 @@ sees one screenshot knows it is Majarra.
    ("Stop all bots" / «أوقف كل البوتات») is always one click/hotkey away in the header.
 6. **Bilingual, mirrored.** Every layout is logical-property CSS; Arabic RTL and English LTR are both first-class (D21).
    Comet and orbit directions follow reading direction.
-7. **Keyboard first.** `Ctrl+K` command palette, `Ctrl+1..9` threads, `Esc` cancels a run, `Ctrl+Shift+.` stops all.
+7. **Keyboard first.** `Ctrl+K` command palette, `Ctrl+1..9` threads, `Ctrl+Tab`/`Ctrl+Shift+Tab` next/previous chat, `Ctrl+N` new chat, `Ctrl+L` message box, `Ctrl+Shift+G` changes (chats with a git copy), `Ctrl+/` shortcuts sheet, `Esc` cancels a run, `Ctrl+Shift+.` stops all. Keys match the physical key (`event.code`), so the Arabic layout works the same; no key sends, pays or approves.
 
 ## 2. App shell (≥ 1024 px)
 
