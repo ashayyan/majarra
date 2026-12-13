@@ -136,7 +136,7 @@ describe('skills.importPick / skills.importApply (P8-B7)', () => {
     const { preview } = await handlers['skills.importPick']({ botId: null });
     expect(preview?.skills).toEqual([
       { name: 'greet', description: 'Greet', problem: null, taken: true, dropped: 0, files: 0 },
-      { name: 'pay', description: 'Pay', problem: 'secret', taken: false, dropped: 0, files: 0 },
+      { name: 'pay', description: '', problem: 'secret', taken: false, dropped: 0, files: 0 },
       { name: 'weekly-report', description: 'Write the weekly report', problem: null, taken: false, dropped: 1, files: 0 },
     ]);
     expect(preview?.facts).toEqual(['I live in Riyadh.']);

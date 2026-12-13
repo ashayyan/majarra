@@ -2283,7 +2283,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
               id,
               skills: reading.skills.map((s) => ({
                 name: s.name,
-                description: s.description,
+                description: s.problem === 'secret' ? '' : s.description,
                 problem: s.problem,
                 taken: ownSkill(s.name, botId),
                 dropped: s.stripped.length,
