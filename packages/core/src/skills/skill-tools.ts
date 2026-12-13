@@ -6,8 +6,8 @@ import type { Skill, SkillStore } from './skill-store.js';
 /**
  * The skill tools on the MCP bridge (P8-B3, ROADMAP R4 point 5). Only each skill's name and
  * description sit in context, in the tool's own description; the steps load when the bot calls
- * `skills__use`. Past 30 skills, the list shows the 30 used most and `skills__find` searches the
- * rest. A skill only says how to do a task: every tool it leads to still goes through the
+ * `skills__use`. Past 30 skills, the list shows the 30 used most (in name order, P9-B2) and
+ * `skills__find` searches the rest. A skill only says how to do a task: every tool it leads to still goes through the
  * approval rules of the bot that uses it (S1).
  */
 
@@ -25,6 +25,16 @@ const line = (s: Skill): string => `- ${s.name}: ${s.description.replace(/\s+/g,
 
 function rank(skills: readonly Skill[]): Skill[] {
   return [...skills].sort((a, b) => b.uses - a.uses || a.name.localeCompare(b.name));
+}
+
+/**
+ * The skills the tool description lists, in name order (P9-B2). Use counts only pick which ones
+ * show past SKILLS_LISTED_MAX; they never order the lines, so using a skill does not change the
+ * tool list, which sits at the start of every request's cached prefix.
+ */
+function listed(skills: readonly Skill[]): Skill[] {
+  const shown = skills.length > SKILLS_LISTED_MAX ? rank(skills).slice(0, SKILLS_LISTED_MAX) : [...skills];
+  return shown.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 }
 
 /** Skills whose name or description share the most words with the query. */
@@ -74,7 +84,7 @@ export class SkillTools {
   list(context?: BridgeCallContext): Promise<{ name: string; description: string; inputSchema: Readonly<Record<string, unknown>> }[]> {
     const { skills } = this.#skills(context);
     if (skills.length === 0) return Promise.resolve([]);
-    const shown = rank(skills).slice(0, SKILLS_LISTED_MAX);
+    const shown = listed(skills);
     const more = skills.length > shown.length;
     const tools: { name: string; description: string; inputSchema: Readonly<Record<string, unknown>> }[] = [
       {
