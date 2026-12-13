@@ -74,6 +74,20 @@ describe('readClaudeCodeFolder (P8-B7)', () => {
     expect(reading.skills.some((s) => s.name === 'linked')).toBe(false);
   });
 
+  it('never reads a linked skills folder, which could lead outside the picked one', () => {
+    const root = newRoot();
+    const outside = newRoot();
+    put(outside, 'away/SKILL.md', skillFile('description: Away', 'Steps.'));
+    symlinkSync(outside, path.join(root, 'skills'), 'junction');
+    expect(readClaudeCodeFolder(root).skills).toEqual([]);
+  });
+
+  it('a shorter fence inside a code block does not end it', () => {
+    const root = newRoot();
+    put(root, 'CLAUDE.md', ['````md', '```', 'My password is in vault.', '```', '````', '- I live in Riyadh.'].join('\n'));
+    expect(readClaudeCodeFolder(root).facts).toEqual(['I live in Riyadh.']);
+  });
+
   it('an empty or missing folder gives nothing', () => {
     expect(readClaudeCodeFolder(path.join(newRoot(), 'nope'))).toEqual({ skills: [], moreSkills: 0, facts: [], instructions: 0, tooLong: 0, more: 0 });
   });

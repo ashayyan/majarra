@@ -61,6 +61,14 @@ function readSmall(file: string): string | null {
   }
 }
 
+function isRealFolder(dir: string): boolean {
+  try {
+    return lstatSync(dir).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
 function folders(dir: string): string[] {
   try {
     return readdirSync(dir, { withFileTypes: true })
@@ -115,6 +123,8 @@ export function readClaudeCodeFolder(root: string): ClaudeImportReading {
   let moreSkills = 0;
   for (const sub of SKILL_DIRS) {
     const dir = path.join(root, sub);
+    // A linked skills folder could lead outside the picked one; only a real folder is read.
+    if (sub !== '.' && !isRealFolder(dir)) continue;
     for (const dirName of folders(dir)) {
       const skill = readSkill(path.join(dir, dirName), dirName);
       if (skill === null || seen.has(skill.name)) continue;
@@ -125,15 +135,18 @@ export function readClaudeCodeFolder(root: string): ClaudeImportReading {
   }
   const memory = readSmall(path.join(root, MEMORY_FILE)) ?? '';
   // Headings and code blocks are layout and commands, not facts.
-  let fenced = false;
+  // A fence closes only on the same mark at least as long as the one that opened it (CommonMark).
+  let fence: string | null = null;
   const lines = memory
     .split(/\r?\n/)
     .filter((l) => {
-      if (/^\s*(```|~~~)/.test(l)) {
-        fenced = !fenced;
+      const mark = /^\s*(`{3,}|~{3,})/.exec(l)?.[1];
+      if (mark !== undefined) {
+        if (fence === null) fence = mark;
+        else if (mark[0] === fence[0] && mark.length >= fence.length && l.trim() === mark) fence = null;
         return false;
       }
-      return !fenced && !/^\s*#/.test(l);
+      return fence === null && !/^\s*#/.test(l);
     })
     .join('\n');
   const reading = readMemoryExport('CLAUDE.md', lines);
