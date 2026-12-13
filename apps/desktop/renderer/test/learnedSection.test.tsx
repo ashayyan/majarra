@@ -53,6 +53,11 @@ function setup(learn: MockBridgeOptions['learn'] = { proposals: [fact, botFact, 
   return { invoke, user: userEvent.setup() };
 }
 
+function must<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error('missing');
+  return value;
+}
+
 const calls = (invoke: ReturnType<typeof vi.fn>, channel: string) => invoke.mock.calls.filter(([c]) => c === channel);
 
 describe('P8-F1 settings: what Majarra learned', () => {
@@ -139,6 +144,17 @@ describe('P8-F1 settings: what Majarra learned', () => {
     await waitFor(() => expect(within(section).getByRole('alert')).toHaveTextContent(en.learnSkillReplayFailed));
     expect(within(section).getAllByTestId('learned-card')).toHaveLength(2);
   });
+
+  for (const locale of ['en', 'ar'] as const) {
+    it(`shows a checked sign on a skill, not on a memory (${locale})`, async () => {
+      setup({ proposals: [fact, skill] }, locale);
+      const words = WORDS[locale];
+      const section = await screen.findByRole('region', { name: words.learnTitle });
+      const [factCard, skillCard] = within(section).getAllByTestId('learned-card');
+      expect(within(must(skillCard)).getByText(words.learnSkillChecked)).toBeInTheDocument();
+      expect(within(must(factCard)).queryByText(words.learnSkillChecked)).toBeNull();
+    });
+  }
 
   it('marks a skill that replaces one already kept', async () => {
     setup({ proposals: [{ ...skill, updatesSkill: true }] });
