@@ -2378,7 +2378,8 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
               id,
               skills: reading.skills.map((s) => ({
                 name: s.name,
-                description: s.problem === 'secret' ? '' : s.description,
+                // A refused skill can't be kept, and one refused for its name or length was never checked for a secret.
+                description: s.problem === null ? s.description : '',
                 problem: s.problem,
                 taken: ownSkill(s.name, botId),
                 dropped: s.stripped.length,

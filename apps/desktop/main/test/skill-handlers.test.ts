@@ -113,6 +113,13 @@ describe('skills.importPick / skills.importApply (P8-B7)', () => {
     put('skills/weekly-report/SKILL.md', '---\nname: weekly-report\ndescription: Write the weekly report\nallowed-tools: Bash\n---\n\nCollect the numbers.\n');
     put('skills/greet/SKILL.md', '---\nname: greet\ndescription: Greet\n---\n\nSay hello.\n');
     put('skills/pay/SKILL.md', '---\nname: pay\ndescription: Pay\n---\n\nCard 4242 4242 4242 4242\n');
+    put('skills/long/SKILL.md', `---
+name: long
+description: Card 4242 4242 4242 4242
+---
+
+${'x'.repeat(20_001)}
+`);
     put('CLAUDE.md', '- I live in Riyadh.\n- Always answer in Arabic.\n');
     return dir;
   }
@@ -136,6 +143,7 @@ describe('skills.importPick / skills.importApply (P8-B7)', () => {
     const { preview } = await handlers['skills.importPick']({ botId: null });
     expect(preview?.skills).toEqual([
       { name: 'greet', description: 'Greet', problem: null, taken: true, dropped: 0, files: 0 },
+      { name: 'long', description: '', problem: 'too_long', taken: false, dropped: 0, files: 0 },
       { name: 'pay', description: '', problem: 'secret', taken: false, dropped: 0, files: 0 },
       { name: 'weekly-report', description: 'Write the weekly report', problem: null, taken: false, dropped: 1, files: 0 },
     ]);
