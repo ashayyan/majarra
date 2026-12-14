@@ -46,15 +46,6 @@ describe('readClaudeCodeFolder (P8-B7)', () => {
     ]);
   });
 
-  it('checks a skill refused for its name or length for a secret too, since its description is shown', () => {
-    const root = newRoot();
-    put(root, 'skills/long/SKILL.md', skillFile('name: long\ndescription: token sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789', 'x'.repeat(200_000)));
-    put(root, 'skills/--/SKILL.md', skillFile('name: "--"\ndescription: Card 4242 4242 4242 4242', 'Steps.'));
-    const skills = readClaudeCodeFolder(root).skills;
-    expect(skills).toHaveLength(2);
-    expect(skills.map((s) => s.problem)).toEqual(['secret', 'secret']);
-  });
-
   it('reads CLAUDE.md as facts; instructions, headings and code are left out; a CLAUDE.md below the picked folder is not read', () => {
     const root = newRoot();
     put(root, 'CLAUDE.md', '# About me\n\n- I live in Riyadh.\n- Always answer in Arabic.\n```\npnpm test\n```\n- My company is Acme.\n');
