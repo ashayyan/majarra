@@ -54,7 +54,8 @@ async function start() {
   return { dataDir, runtime, info, logs, ollama, advance: (ms: number) => (clock += ms), clock: () => clock };
 }
 
-describe.skipIf(!hasOpenssl)('own server over TLS', () => {
+// The first test makes the certificate with openssl, which took 14 s on a busy Windows runner.
+describe.skipIf(!hasOpenssl)('own server over TLS', { timeout: 60_000 }, () => {
   it('pairs once with the code and refuses a server with another certificate', async () => {
     const { info } = await start();
     const key = generateDeviceKey();
