@@ -281,12 +281,13 @@ describe('UsageScreen', () => {
       const { container } = renderScreen(sampleBridge({ usage: { ...sampleUsage(IDS, NOW), plans } }));
       await screen.findByRole('table', { name: 'Runs on Fri 11 Dec' });
       // P12-O4: the spend-by-bot section loads on its own; wait for it so the snapshot is stable.
-      await screen.findByRole('group', { name: 'This week' });
+      // Both sit in groups not shown at first, so they are found with hidden on.
+      await screen.findByRole('group', { name: 'This week', hidden: true });
       await screen.findByText(/no limit seen lately/);
       // P5-F1: so is the trend.
-      await screen.findByRole('figure', { name: 'Cost per day, last 30 days' });
+      await screen.findByRole('figure', { name: 'Cost per day, last 30 days', hidden: true });
       for (const el of container.querySelectorAll('[datetime]')) el.removeAttribute('datetime');
-      for (const attr of ['id', 'aria-labelledby', 'aria-describedby']) {
+      for (const attr of ['id', 'aria-labelledby', 'aria-describedby', 'aria-controls']) {
         for (const el of container.querySelectorAll(`[${attr}]`)) el.setAttribute(attr, 'x');
       }
       expect(document.documentElement).toHaveAttribute('data-theme', theme);

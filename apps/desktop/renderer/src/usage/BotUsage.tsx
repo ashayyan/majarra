@@ -130,9 +130,8 @@ function BotTable({ bots, period }: { bots: readonly UsageBotRowView[]; period: 
               {t('usageColTokens')}
             </th>
             <th scope="col" className="num">
-              {t('usageColCost')}
+              {t('usageBotsCostShare')}
             </th>
-            <th scope="col">{t('usageBotsShare')}</th>
             <th scope="col" className="num">
               {t('usageColCacheShare')}
             </th>
@@ -160,11 +159,10 @@ function BotTable({ bots, period }: { bots: readonly UsageBotRowView[]; period: 
                       {fillTemplate(t('usageBotsUncosted'), { n: formatCount(b.uncostedRuns, locale) })}
                     </span>
                   )}
-                </td>
-                <td>
-                  <span className="usage-bots-share" style={{ '--share': `${share}%` } as CSSProperties} aria-hidden="true" />
-                  <span className="usage-bots-share-text" dir="ltr">
-                    {`${share}%`}
+                  {/* Tidy-up: the share sits under the cost, so the table has five columns and fits a narrow window. */}
+                  <span className="usage-bots-share-line">
+                    <span className="usage-bots-share" style={{ '--share': `${share}%` } as CSSProperties} aria-hidden="true" />
+                    <span className="usage-bots-share-text">{`${share}%`}</span>
                   </span>
                 </td>
                 <CacheCell share={cacheShareOf(b)} />
