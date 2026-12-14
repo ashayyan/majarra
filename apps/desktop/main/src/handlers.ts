@@ -3,6 +3,7 @@ import { joinAskBarContexts, type AskBarStarted } from './ask-bar.js';
 import type { BotFileService } from './bot-files.js';
 import type { TerminalService } from './terminals.js';
 import {
+  ACP_BOT_ENGINES,
   ApprovalNotFoundError,
   draftBot,
   draftSkillFromInstructions,
@@ -843,6 +844,7 @@ function botHandlers(
   audit: AuditForIpc | undefined,
   notYet: (channel: string) => () => Promise<never>,
   askSmallModel: Parameters<typeof draftBot>[2],
+  installedEngines?: () => readonly string[],
 ): Pick<IpcHandlers, 'bot.list' | 'bot.get' | 'bot.create' | 'bot.update' | 'bot.delete' | 'bot.draft'> {
   if (!bots) {
     return {
@@ -879,7 +881,15 @@ function botHandlers(
     },
     // P12-B10: a draft for the editor; it creates nothing, so nothing is audited.
     'bot.draft': async ({ description }) => {
-      const draft = await draftBot(description, { takenNames: bots.list().map((b) => b.name) }, askSmallModel);
+      // A tool that must be installed (Copilot, OpenCode) is drafted only once main finds it.
+      let found: readonly string[];
+      try {
+        found = installedEngines?.() ?? [];
+      } catch {
+        found = [];
+      }
+      const engines = BOT_ENGINES.filter((e) => !Object.hasOwn(ACP_BOT_ENGINES, e) || found.includes(e));
+      const draft = await draftBot(description, { takenNames: bots.list().map((b) => b.name), engines }, askSmallModel);
       return botDraftSchema.parse(draft);
     },
   };
@@ -2408,7 +2418,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
         'brief.now': async () => ({ today: briefView(await briefOf.makeNow()) }),
       }
     : { 'brief.get': notYet('brief.get'), 'brief.set': notYet('brief.set'), 'brief.now': notYet('brief.now') };
-  const bot = botHandlers(ctx.bots, ctx.orchestrator, ctx.audit, notYet, ctx.askSmallModel ?? null);
+  const bot = botHandlers(ctx.bots, ctx.orchestrator, ctx.audit, notYet, ctx.askSmallModel ?? null, ctx.installedEngines);
   const botPack = botPackHandlers(ctx.bots, ctx.audit, notYet, ctx.knownSecrets ?? (() => []), ctx.checkedPackKeys ?? []);
   const room = roomHandlers(ctx.rooms, ctx.audit, notYet);
   const audit = auditHandlers(ctx.audit, ctx.saveAuditCopy, ctx.now ?? (() => new Date()), notYet);

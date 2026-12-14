@@ -101,7 +101,12 @@ export const ACP_AGENTS: readonly AcpAgentSpec[] = [
     termsUrl: 'https://github.com/github/copilot-cli/blob/main/LICENSE.md',
     // Registry: npx @github/copilot@1.0.124 --acp; npm bin `copilot`. GitHub's docs also show
     // `--stdio` (the default transport) and `--port`; we keep the registry's args.
-    launch: npmCli('copilot', '@github/copilot@1.0.124', ['--acp']),
+    // WinGet installs a native copilot.exe; npm a copilot.cmd shim.
+    launch: nativeCandidates(npmCli('copilot', '@github/copilot@1.0.124', ['--acp']), {
+      win32: [{ command: 'copilot.exe', args: ['--acp'], via: 'installed' }],
+      darwin: [],
+      linux: [],
+    }),
     auth: { how: `${AGENT_AUTH} (GitHub sign-in in the \`copilot\` CLI, the person's Copilot plan)`, verified: false },
     // Terms row: docs/RESEARCH.md "GitHub Copilot CLI" (2026-12-11). GitHub's SDK auth docs name
     // desktop apps where the person signs in with GitHub; automation is described with tokens

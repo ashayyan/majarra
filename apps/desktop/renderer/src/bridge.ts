@@ -1664,7 +1664,7 @@ export type BotEngineChoice = (typeof BOT_ENGINE_CHOICES)[number];
  * P3-B6: engines the picker offers only once main finds them installed (engine.installed), or
  * when the bot already uses one. Majarra never installs them.
  */
-export const INSTALLED_ONLY_ENGINES: readonly BotEngineChoice[] = Object.freeze(['opencode']);
+export const INSTALLED_ONLY_ENGINES: readonly BotEngineChoice[] = Object.freeze(['copilot', 'opencode']);
 
 /** The optional fields of bot.create and bot.update. */
 export interface BotFields {
