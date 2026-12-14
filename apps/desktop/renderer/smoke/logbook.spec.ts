@@ -223,7 +223,7 @@ test('keyboard only: palette by "history", a filter, arrows through entries, Esc
   await page.keyboard.press('Tab');
   const tools = page.getByRole('button', { name: 'الأدوات' });
   await expect(tools).toBeFocused();
-  expect(await tools.evaluate((el) => getComputedStyle(el).outlineWidth)).toBe('4px');
+  expect(await tools.evaluate((el) => getComputedStyle(el).outlineWidth)).toBe('2px');
   await page.keyboard.press('Enter');
   await expect(tools).toHaveAttribute('aria-pressed', 'true');
   await expect(entries(page)).toHaveCount(3);
@@ -234,7 +234,7 @@ test('keyboard only: palette by "history", a filter, arrows through entries, Esc
   const first = entries(page).first();
   for (let i = 0; i < 20 && !(await first.evaluate((el) => el === document.activeElement)); i += 1) await page.keyboard.press('Tab');
   await expect(first).toBeFocused();
-  expect(await first.evaluate((el) => getComputedStyle(el).outlineWidth)).toBe('4px');
+  expect(await first.evaluate((el) => getComputedStyle(el).outlineWidth)).toBe('2px');
   await page.keyboard.press('ArrowDown');
   await expect(entries(page).nth(1)).toBeFocused();
   await page.keyboard.press('End');
