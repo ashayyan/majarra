@@ -81,6 +81,8 @@ test('English is left to right with the galaxy rail on the left', async ({ page 
 });
 
 test('the palette switches the theme; Commands has a visible gold focus ring from the keyboard', async ({ page }) => {
+  // Below 1024 px the title bar keeps Commands; wider, the rail's search takes its place.
+  await page.setViewportSize({ width: 900, height: 800 });
   await page.goto('/');
   const commands = page.locator('header.topbar').getByRole('button', { name: /الأوامر/ });
   await expect(commands).toBeVisible();
@@ -106,15 +108,39 @@ for (const lang of ['ar', 'en'] as const) {
       expect(box && box.x >= 0 && box.x + box.width <= width).toBe(true);
       // One row: the mark, the cost chip, Commands and Stop all share one centre line.
       const centres = await page.locator('header.topbar').evaluate((bar) =>
-        [...bar.querySelectorAll('.brand-mark, .kpi-today, .btn-palette, .btn-stop')].map((el) => {
-          const r = el.getBoundingClientRect();
-          return Math.round(r.top + r.height / 2);
-        }),
+        [...bar.querySelectorAll('.brand-mark, .kpi-today, .btn-palette, .btn-stop')]
+          .map((el) => el.getBoundingClientRect())
+          .filter((r) => r.width > 0)
+          .map((r) => Math.round(r.top + r.height / 2)),
       );
-      expect(centres).toHaveLength(4);
+      expect(centres).toHaveLength(width >= 1024 ? 3 : 4);
       expect(Math.max(...centres) - Math.min(...centres)).toBeLessThanOrEqual(2);
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       expect(overflow).toBeLessThanOrEqual(0);
     });
   }
 }
+
+// UX-9 (DESIGN.md §4, F11): the wide rail starts with search and New chat, folds its sections and ends with the places.
+test('the wide rail: search opens the palette, Bots folds and stays folded', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/');
+  const rail = page.getByRole('navigation', { name: 'المجرة' });
+  await rail.getByRole('button', { name: 'ابحث أو نفّذ أمرًا' }).click();
+  await expect(page.getByRole('dialog', { name: 'الأوامر' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(rail.getByRole('button', { name: 'محادثة جديدة' })).toBeVisible();
+
+  const fold = rail.getByRole('button', { name: 'البوتات' });
+  await expect(fold).toHaveAttribute('aria-expanded', 'true');
+  const hint = page.locator('.rail-bots > :not(.rail-bots-head):not([role="status"])').first();
+  await expect(hint).toBeVisible();
+  await fold.click();
+  await expect(fold).toHaveAttribute('aria-expanded', 'false');
+  await expect(hint).toBeHidden();
+  await page.reload();
+  await expect(page.getByRole('navigation', { name: 'المجرة' }).getByRole('button', { name: 'البوتات' })).toHaveAttribute('aria-expanded', 'false');
+
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+});

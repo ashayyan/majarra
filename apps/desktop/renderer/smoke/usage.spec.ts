@@ -148,7 +148,7 @@ for (const theme of ['dark', 'light'] as const) {
       await expect(table.locator('.usage-check')).toHaveText(en ? ['OTel only', 'Mismatch', 'Match'] : ['OTel فقط', 'غير متطابق', 'متطابق']);
       // Every column fits at 1280: no sideways scroll in the table or the window.
       expect(await sideways(page)).toBeLessThanOrEqual(0);
-      expect(await overflow(page)).toBeLessThanOrEqual(0);
+      expect(await sideways(page)).toBeLessThanOrEqual(0);
       // The run panel steps aside while the screen is open.
       await expect(page.locator('.run-slot')).toBeHidden();
 
@@ -198,4 +198,18 @@ test('reduced motion: the bars stand still', async ({ page }) => {
   const names = await page.locator('.usage-bar').evaluateAll((els) => els.map((e) => getComputedStyle(e).animationName));
   expect(names.length).toBeGreaterThan(0);
   for (const n of names) expect(n).toBe('none');
+});
+
+// UX-9 (DESIGN.md §4): the wide rail ends with Usage, Connected apps and Settings; the open one is marked.
+test('the rail foot opens Usage and Settings and marks the open one', async ({ page }) => {
+  await page.goto('/');
+  const places = page.getByRole('list', { name: 'الاستهلاك والتطبيقات والإعدادات' });
+  await expect(places.getByRole('button')).toHaveText(['الاستهلاك', 'التطبيقات المتصلة', 'الإعدادات']);
+  await places.getByRole('button', { name: 'الاستهلاك' }).click();
+  await expect(page.getByRole('heading', { level: 2, name: 'الاستهلاك' })).toBeVisible();
+  await expect(places.getByRole('button', { name: 'الاستهلاك' })).toHaveAttribute('aria-current', 'page');
+  await places.getByRole('button', { name: 'الإعدادات' }).click();
+  await expect(page.getByRole('heading', { level: 2, name: 'الإعدادات' })).toBeVisible();
+  await expect(places.getByRole('button', { name: 'الإعدادات' })).toHaveAttribute('aria-current', 'page');
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
 });

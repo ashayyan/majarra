@@ -7,6 +7,9 @@ import { fillTemplate, roomMembers, type BotState, type BotView, type RoomView }
 import type { RoutineRunStatus } from '../bridge';
 import { RoutineMark, type RoutineTarget } from '../routines/RoutineMark';
 import { formatWhen } from '../routines/schedule';
+import { SHORTCUTS } from '../keymap/keymap';
+import { Keys } from '../palette/CommandPalette';
+import { useFolded } from './useFolded';
 
 const STATE_WORD: Record<BotState, MessageKey> = {
   idle: 'botStateIdle',
@@ -36,7 +39,27 @@ interface GalaxyRailProps {
   /** P5-F4: routines from routine.list. Without actions (no app bridge) the section is not shown. */
   routines?: readonly RoutineView[];
   routineActions?: RoutineActions;
+  /** UX-9: search, New chat and the places at the rail's foot (DESIGN.md §4). */
+  nav?: RailNav;
 }
+
+export type RailPlace = 'usage' | 'connections' | 'settings';
+
+export interface RailNav {
+  /** Opens the command palette, which is also the search. */
+  onSearch: () => void;
+  searchOpen?: boolean;
+  onNewChat?: (() => void) | undefined;
+  places?: Partial<Record<RailPlace, () => void>>;
+  /** The screen on show, marked aria-current in the foot. */
+  current?: string;
+}
+
+const PLACE_NAME: Readonly<Record<RailPlace, MessageKey>> = {
+  usage: 'usageTitle',
+  connections: 'connTitle',
+  settings: 'settingsTitle',
+};
 
 /** A routine as the rail shows it (P5-F4). */
 export interface RoutineView {
@@ -106,6 +129,7 @@ export function GalaxyRail({
   roomActions,
   routines = [],
   routineActions,
+  nav,
 }: GalaxyRailProps) {
   const t = useT();
   const sun = (
@@ -116,6 +140,7 @@ export function GalaxyRail({
   );
   return (
     <nav className="rail" aria-label={t('galaxyNav')}>
+      {nav && <RailTop nav={nav} />}
       <div className="rail-galaxy">
         {onOpenMemory ? (
           // The name starts with the visible word, so voice control finds it by "You".
@@ -138,22 +163,85 @@ export function GalaxyRail({
         {routineActions && <RoutineList routines={routines} actions={routineActions} />}
       </div>
       <div className="rail-threads">{children}</div>
+      {nav?.places && <RailPlaces nav={nav} places={nav.places} />}
     </nav>
+  );
+}
+
+/** The rail's head: search (the palette) and New chat, the two things a person starts from. */
+function RailTop({ nav }: { nav: RailNav }) {
+  const t = useT();
+  return (
+    <div className="rail-top">
+      <button
+        type="button"
+        className="rail-search"
+        aria-label={t('railSearch')}
+        aria-haspopup="dialog"
+        aria-expanded={nav.searchOpen ?? false}
+        aria-keyshortcuts={SHORTCUTS.palette.aria}
+        onClick={nav.onSearch}
+      >
+        <PixelIcon name="search" scale={2} />
+        <span className="rail-search-label">{t('railSearch')}</span>
+        <Keys keys={SHORTCUTS.palette.keys} />
+      </button>
+      {nav.onNewChat && (
+        <button type="button" className="rail-new-chat" onClick={nav.onNewChat}>
+          <PixelIcon name="plus" scale={2} />
+          {t('chatNew')}
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** The rail's foot: Usage, Connected apps and Settings, pinned under the lists. */
+function RailPlaces({ nav, places }: { nav: RailNav; places: Partial<Record<RailPlace, () => void>> }) {
+  const t = useT();
+  const shown = (Object.keys(PLACE_NAME) as RailPlace[]).filter((p) => places[p]);
+  if (shown.length === 0) return null;
+  return (
+    <ul className="rail-places" aria-label={t('railPlacesNav')}>
+      {shown.map((place) => (
+        <li key={place}>
+          <button
+            type="button"
+            className="rail-place"
+            aria-current={nav.current === place ? 'page' : undefined}
+            onClick={places[place]}
+          >
+            {t(PLACE_NAME[place])}
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** A section title that folds its section (wide rail only; the compact rail always shows planets). */
+function FoldHeading({ id, label, folded, onToggle }: { id: string; label: string; folded: boolean; onToggle: () => void }) {
+  return (
+    <h2 id={id} className="rail-heading">
+      <button type="button" className="rail-fold" aria-expanded={!folded} onClick={onToggle}>
+        {label}
+        <PixelIcon name="chevron" scale={2} className="rail-fold-mark" />
+      </button>
+    </h2>
   );
 }
 
 function BotOrbit({ bots, actions }: { bots: readonly BotView[]; actions?: BotActions | undefined }) {
   const t = useT();
   const headingId = useId();
+  const [folded, toggleFold] = useFolded('bots');
   const fullId = useId();
   const full = bots.length >= MAX_BOTS;
   const count = { count: String(bots.length), max: String(MAX_BOTS) };
   return (
-    <section className="rail-section rail-bots" aria-labelledby={headingId}>
+    <section className="rail-section rail-bots" aria-labelledby={headingId} data-folded={folded || undefined}>
       <div className="rail-bots-head">
-        <h2 id={headingId} className="rail-heading">
-          {t('botsNav')}
-        </h2>
+        <FoldHeading id={headingId} label={t('botsNav')} folded={folded} onToggle={toggleFold} />
         {actions && (
           <>
             <span className="rail-bots-count num-small" aria-label={fillTemplate(t('botsCountLabel'), count)}>
@@ -294,12 +382,11 @@ function RoomList({
   const t = useT();
   const locale = useLocale();
   const headingId = useId();
+  const [folded, toggleFold] = useFolded('rooms');
   return (
-    <section className="rail-section rail-rooms" aria-labelledby={headingId}>
+    <section className="rail-section rail-rooms" aria-labelledby={headingId} data-folded={folded || undefined}>
       <div className="rail-bots-head rail-rooms-head">
-        <h2 id={headingId} className="rail-heading">
-          {t('roomsNav')}
-        </h2>
+        <FoldHeading id={headingId} label={t('roomsNav')} folded={folded} onToggle={toggleFold} />
         {actions && (
           <button
             type="button"
@@ -405,14 +492,13 @@ function RoutineList({ routines, actions }: { routines: readonly RoutineView[]; 
   const t = useT();
   const locale = useLocale();
   const headingId = useId();
+  const [folded, toggleFold] = useFolded('routines');
   const rowId = useId();
   const now = useMinute();
   return (
-    <section className="rail-section rail-routines" aria-labelledby={headingId}>
+    <section className="rail-section rail-routines" aria-labelledby={headingId} data-folded={folded || undefined}>
       <div className="rail-bots-head rail-rooms-head rail-routines-head">
-        <h2 id={headingId} className="rail-heading">
-          {t('routinesNav')}
-        </h2>
+        <FoldHeading id={headingId} label={t('routinesNav')} folded={folded} onToggle={toggleFold} />
         <button
           type="button"
           className="btn btn-ghost btn-small rail-bot-add rail-routine-add"
