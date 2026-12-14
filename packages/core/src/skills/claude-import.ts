@@ -16,6 +16,7 @@
 import { lstatSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { readMemoryExport } from '../memory/memory-import.js';
+import { findPrivateData } from '../policy/public-check.js';
 import { isSpecSkillName, parseSkillFile, SKILL_FILE, skillProblem, type SkillProblemCode } from './skill-store.js';
 
 /** Most skills one import offers; the rest are counted. */
@@ -112,7 +113,12 @@ function readSkill(folder: string, dirName: string): ClaudeImportSkill | null {
   if (parsed === null) return null;
   const name = toSkillName(parsed.fields['name'] ?? dirName);
   const candidate = { name, description: (parsed.fields['description'] ?? '').trim(), body: parsed.body };
-  const problem = isSpecSkillName(name) ? skillProblem(candidate) : 'name';
+  // A skill refused for its name or length still has its description shown, so a secret is checked first.
+  const found = findPrivateData(`${candidate.name}
+${candidate.description}
+${candidate.body}`);
+  const secret = found.includes('secret') || found.includes('card') || found.includes('iban');
+  const problem = secret ? 'secret' : isSpecSkillName(name) ? skillProblem(candidate) : 'name';
   return { ...candidate, stripped: parsed.stripped, problem, files: countFiles(folder) };
 }
 
