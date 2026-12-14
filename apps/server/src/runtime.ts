@@ -151,6 +151,10 @@ export async function openServerRuntime(options: ServerRuntimeOptions): Promise<
   );
   const recentRuns = (routineId: string, limit: number): OwnServerRun[] =>
     (runsOf.all(routineId, limit) as unknown as RunRow[]).map(toRun);
+  const lastRunOf = (routineId: string): OwnServerRun | null => {
+    const row = (runsOf.all(routineId, 1) as unknown as RunRow[])[0];
+    return row === undefined ? null : { ...toRun(row), reply: null };
+  };
 
   return {
     db,
@@ -166,7 +170,8 @@ export async function openServerRuntime(options: ServerRuntimeOptions): Promise<
           engine: bot?.engine ?? '',
           enabled: routine.enabled,
           nextRunAt: routine.nextRunAt,
-          lastRun: recentRuns(routine.id, 1)[0] ?? null,
+          // The reply is left out: up to 200 routines of replies would pass the desktop's answer limit.
+          lastRun: lastRunOf(routine.id),
         };
       }),
     }),
@@ -198,6 +203,8 @@ export async function openServerRuntime(options: ServerRuntimeOptions): Promise<
             // Nobody is at the server to answer a question: a step that would ask is refused.
             approvalLevel: 'ask_risky',
           });
+      // A thread kept by a 'same' routine of this bot would go on with the old engine, model and role.
+      if (existing) orchestrator.forgetBot(bot.id);
       try {
         const routine = routines.create({
           name: push.routine.name,

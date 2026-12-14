@@ -15,6 +15,7 @@ import {
   pairWithOwnServer,
   parsePairingText,
   providerPreset,
+  routineSkillName,
   type DeviceKey,
   type OwnServerClient,
   type OwnServerDevice,
@@ -87,6 +88,8 @@ export interface OwnServerOptions {
   readonly clearClipboard: () => void;
   readonly routine: (id: string) => Routine | null;
   readonly bot: (id: string) => Bot | null;
+  /** The names of a bot's saved skills on this PC; the server has none of them. */
+  readonly skillNames?: (botId: string) => readonly string[];
   /** The model this PC uses for a provider, for a bot that names none. */
   readonly defaultModel: (engine: OwnServerEngine) => string;
   /** How the server lists this PC (a bot-name-safe label). */
@@ -259,6 +262,8 @@ export function createOwnServer(options: OwnServerOptions): OwnServerForIpc {
       if (bot === null || !isServerEngine(bot.engine)) throw new OwnServerRuleError('OWN_SERVER_ENGINE');
       const schedule = routine.schedule;
       if (schedule.kind === 'event') throw new OwnServerRuleError('OWN_SERVER_EVENT');
+      const skill = routineSkillName(routine.prompt);
+      if (skill !== null && (options.skillNames?.(bot.id) ?? []).includes(skill)) throw new OwnServerRuleError('OWN_SERVER_SKILL');
       const engine = bot.engine;
       const model = bot.model || options.defaultModel(engine);
       if (model === '') throw new OwnServerRuleError('OWN_SERVER_ENGINE');

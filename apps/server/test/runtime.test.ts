@@ -11,13 +11,13 @@ afterEach(async () => {
   for (const clean of cleanups.splice(0).reverse()) await clean();
 });
 
-async function open(): Promise<ServerRuntime> {
+async function open(fetch: typeof globalThis.fetch = fakeOllama('ok').fetch): Promise<ServerRuntime> {
   const dataDir = mkdtempSync(path.join(tmpdir(), 'majarra-rt-'));
   ensureKeyFile(path.join(dataDir, 'vault.key'));
   const runtime = await openServerRuntime({
     dbFile: path.join(dataDir, 'majarra.db'),
     cipher: createKeyFileCipher(path.join(dataDir, 'vault.key')),
-    fetch: fakeOllama('ok').fetch,
+    fetch,
   });
   cleanups.push(async () => {
     await runtime.idle();
@@ -30,6 +30,21 @@ async function open(): Promise<ServerRuntime> {
 const later = { kind: 'once', at: '2099-01-01T00:00:00.000Z' } as const;
 
 describe('server runtime', () => {
+  it('a push that changes a shared bot reaches a routine that keeps its thread', async () => {
+    const fake = fakeOllama('ok');
+    const runtime = await open(fake.fetch);
+    const { id } = runtime.pushRoutine({
+      bot: { name: 'Morning', engine: 'ollama', model: 'qwen3:8b' },
+      routine: { name: 'A', prompt: 'x', schedule: later, threadMode: 'same' },
+    });
+    runtime.runNow(id);
+    await runtime.idle();
+    runtime.pushRoutine({ bot: { name: 'Morning', engine: 'ollama', model: 'llama3.2' }, routine: { name: 'B', prompt: 'y', schedule: later } });
+    runtime.runNow(id);
+    await runtime.idle();
+    expect(fake.calls.map((c) => (c.body as { model?: string }).model)).toEqual(['qwen3:8b', 'llama3.2']);
+  });
+
   it('shares one bot between routines that name it', async () => {
     const runtime = await open();
     const a = runtime.pushRoutine({ bot: { name: 'Morning', engine: 'ollama', model: 'qwen3:8b' }, routine: { name: 'A', prompt: 'x', schedule: later } });

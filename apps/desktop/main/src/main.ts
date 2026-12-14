@@ -1405,6 +1405,7 @@ if (!app.requestSingleInstanceLock()) {
       clearClipboard: () => clipboard.clear(),
       routine: (id) => routines.get(id),
       bot: (id) => store.bots.get(id),
+      skillNames: (botId) => skillStore.list(botId).map((skill) => skill.name),
       defaultModel: (engine) => apiProviders.model(engine),
       deviceName: () => hostname().replace(/[^\p{L}\p{N} ._-]/gu, ' ').trim().slice(0, 40) || 'Majarra PC',
       log: (entry) => log({ ...entry }),

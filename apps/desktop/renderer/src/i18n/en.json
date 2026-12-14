@@ -1858,6 +1858,7 @@
   "ownServerErrNoKey": "This PC has no key for that provider.",
   "ownServerErrEngine": "Only routines of one bot on a model API can run on your server.",
   "ownServerErrEvent": "A routine started by an event cannot run on your server.",
+  "ownServerErrSkill": "A routine that uses a saved skill cannot run on your server; the skill stays on this PC.",
   "ownServerErrRefused": "The server refused that.",
   "telegramSaveFailed": "That did not save. Try again.",
   "telegramErrClipboardEmpty": "Nothing is copied. Copy the token in BotFather first.",

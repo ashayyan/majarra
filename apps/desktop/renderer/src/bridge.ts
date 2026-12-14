@@ -869,7 +869,7 @@ export interface BridgeRequests {
   /** Send this PC's key for the provider; OWN_SERVER_NO_KEY without one. */
   'ownServer.sendKey': { engine: OwnServerEngine };
   'ownServer.removeKey': { engine: OwnServerEngine };
-  /** Copy a routine to the server; OWN_SERVER_ENGINE for a Claude Code, Codex or room routine, OWN_SERVER_EVENT for an event one. */
+  /** Copy a routine to the server; OWN_SERVER_ENGINE for a Claude Code, Codex or room routine, OWN_SERVER_EVENT for an event one, OWN_SERVER_SKILL for one that runs a saved skill. */
   'ownServer.pushRoutine': { routineId: string };
   'ownServer.removeRoutine': { id: string };
   'ownServer.runRoutine': { id: string };

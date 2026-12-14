@@ -74,6 +74,7 @@ function setup(clip = PAIRING) {
   const audit = vi.fn();
   const bots = new Map<string, Bot>([['b1', bot()]]);
   const routines = new Map<string, Routine>([['r1', routine()]]);
+  const skills = new Map<string, string[]>();
   const make = () =>
     createOwnServer({
       dataDir: dir,
@@ -84,6 +85,7 @@ function setup(clip = PAIRING) {
       },
       routine: (id) => routines.get(id) ?? null,
       bot: (id) => bots.get(id) ?? null,
+      skillNames: (id) => skills.get(id) ?? [],
       defaultModel: () => 'gpt-4o-mini',
       deviceName: () => 'Test PC',
       pair,
@@ -96,7 +98,7 @@ function setup(clip = PAIRING) {
       log,
       audit,
     });
-  return { dir, store, clipboard, devices, client, pair, log, audit, bots, routines, make };
+  return { dir, store, clipboard, devices, client, pair, log, audit, bots, routines, skills, make };
 }
 
 const settings = (dir: string) => JSON.parse(readFileSync(path.join(dir, 'settings.json'), 'utf8')) as Record<string, unknown>;
@@ -208,6 +210,19 @@ describe('createOwnServer', () => {
     expect(await code(own.pushRoutine('r1'))).toBe('OWN_SERVER_EVENT');
     expect(await code(own.pushRoutine('gone'))).toBe('OWN_SERVER_REFUSED');
     expect(t.client.pushRoutine).not.toHaveBeenCalled();
+  });
+
+  it("keeps a routine that runs one of its bot's saved skills on this PC, since the server has none of them", async () => {
+    const t = setup();
+    const own = t.make();
+    await own.pastePairing();
+    t.skills.set('b1', ['weekly-report']);
+    t.routines.set('r1', routine({ prompt: '/weekly-report for this week' }));
+    expect(await code(own.pushRoutine('r1'))).toBe('OWN_SERVER_SKILL');
+    expect(t.client.pushRoutine).not.toHaveBeenCalled();
+    t.routines.set('r1', routine({ prompt: '/standup notes' }));
+    await own.pushRoutine('r1');
+    expect(t.client.pushRoutine).toHaveBeenCalledTimes(1);
   });
 
   it('runs and removes a server routine, and maps a forgotten device', async () => {

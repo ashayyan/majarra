@@ -360,6 +360,7 @@ const OWN_SERVER_RULE_MESSAGES: Record<OwnServerIpcError, string> = {
   OWN_SERVER_NO_KEY: 'This PC has no key for that provider',
   OWN_SERVER_ENGINE: 'Only routines of a bot on a model API can run on your server',
   OWN_SERVER_EVENT: 'A routine started by an event cannot run on your server',
+  OWN_SERVER_SKILL: 'A routine that uses a saved skill cannot run on your server; the skill stays on this PC',
   OWN_SERVER_REFUSED: 'The server refused that',
 };
 
