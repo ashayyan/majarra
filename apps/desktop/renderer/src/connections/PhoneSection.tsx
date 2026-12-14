@@ -152,10 +152,13 @@ export function PhoneSection({ bridge }: { bridge: MajarraBridge }) {
         <p className="sand small">{t('phoneIntro')}</p>
       </div>
 
-      <ol className="phone-steps">
-        <li>{t('phoneStepInstall')}</li>
-        <li>{t('phoneStepSubscribe')}</li>
-      </ol>
+      <details className="setup-steps" open={!settings.enabled}>
+        <summary>{t('setupSteps')}</summary>
+        <ol className="phone-steps">
+          <li>{t('phoneStepInstall')}</li>
+          <li>{t('phoneStepSubscribe')}</li>
+        </ol>
+      </details>
 
       <div className="connections-field">
         <label className="field-label" htmlFor={ids.topic}>
