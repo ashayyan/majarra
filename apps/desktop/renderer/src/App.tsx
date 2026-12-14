@@ -320,6 +320,14 @@ export function App({
   const [runPanel] = useState(createRunPanelStore);
   // P1-F3: the usage screen covers the chat without unmounting it, so a reply keeps streaming.
   const [view, setView] = useState<MainView>('chat');
+  // Opening a chat or an editor from outside the drawer (a Majarra link, Quick Ask, a notice) closes it too,
+  // so the modal never covers where the person was sent. Only a change closes it; nothing reopens it.
+  const navKey = [view, chat.view, chat.threadId, editor !== null, roomEditor !== null, routineEditor !== null, memoryOpen].join('|');
+  const [drawerNav, setDrawerNav] = useState(navKey);
+  if (drawerNav !== navKey) {
+    setDrawerNav(navKey);
+    if (drawerOpen) setDrawerOpen(false);
+  }
   const openUsage = bridge ? () => setView('usage') : undefined;
   // P4-F1: the logbook (audit log) covers the chat the same way; from the palette or the run panel.
   const openLogbook = bridge ? () => setView('logbook') : undefined;
