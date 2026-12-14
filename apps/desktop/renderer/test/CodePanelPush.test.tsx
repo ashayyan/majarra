@@ -59,6 +59,11 @@ async function committedCopy(locale: 'ar' | 'en', connected = true) {
   await user.type(screen.getByLabelText(words.codeCommitLabel), 'Greet by name');
   await user.click(screen.getByRole('button', { name: words.codeCommit }));
   await screen.findByText(words.codeCommitted.replace('{branch}', `majarra/${THREAD.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 8)}`));
+  // Send to GitHub is folded until opened.
+  const fold = screen.getByText(words.codeShareHeading).closest('details') as HTMLDetailsElement;
+  expect(fold).not.toHaveAttribute('open');
+  await user.click(screen.getByText(words.codeShareHeading));
+  expect(fold).toHaveAttribute('open');
   return { spy, user, words, onOpenConnections };
 }
 

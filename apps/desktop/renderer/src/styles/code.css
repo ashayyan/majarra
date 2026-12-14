@@ -275,6 +275,27 @@
   color: var(--canopus);
 }
 
+.code-share-fold {
+  display: block;
+}
+
+.code-share-fold > summary {
+  cursor: pointer;
+}
+
+.code-share-fold[open] > summary {
+  margin-block-end: var(--s-2);
+}
+
+.code-share-fold > :not(summary) + :not(summary) {
+  margin-block-start: var(--s-2);
+}
+
+.code-end {
+  padding-block-start: var(--s-2);
+  border-block-start: 1px solid var(--line);
+}
+
 .code-textarea {
   flex: none;
   inline-size: 100%;

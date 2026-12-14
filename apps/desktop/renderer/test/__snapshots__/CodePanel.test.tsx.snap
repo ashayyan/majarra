@@ -390,24 +390,15 @@ exports[`CodePanel (P7-F1) > matches the dark theme snapshot 1`] = `
     >
       أضِف إلى main
     </button>
-    <button
-      aria-disabled="false"
-      class="btn btn-ghost"
-      type="button"
-    >
-      احذف النسخة
-    </button>
   </div>
-  <section
-    aria-labelledby="ID"
-    class="code-share"
+  <details
+    class="code-share code-share-fold"
   >
-    <h4
+    <summary
       class="code-share-title"
-      id="ID"
     >
       الإرسال إلى GitHub
-    </h4>
+    </summary>
     <p
       class="code-quiet"
     >
@@ -431,7 +422,18 @@ exports[`CodePanel (P7-F1) > matches the dark theme snapshot 1`] = `
         افتح طلب دمج
       </button>
     </div>
-  </section>
+  </details>
+  <div
+    class="code-actions code-end"
+  >
+    <button
+      aria-disabled="false"
+      class="btn btn-ghost"
+      type="button"
+    >
+      احذف النسخة
+    </button>
+  </div>
   <p
     class="code-note"
     role="status"
@@ -829,24 +831,15 @@ exports[`CodePanel (P7-F1) > matches the light theme snapshot 1`] = `
     >
       أضِف إلى main
     </button>
-    <button
-      aria-disabled="false"
-      class="btn btn-ghost"
-      type="button"
-    >
-      احذف النسخة
-    </button>
   </div>
-  <section
-    aria-labelledby="ID"
-    class="code-share"
+  <details
+    class="code-share code-share-fold"
   >
-    <h4
+    <summary
       class="code-share-title"
-      id="ID"
     >
       الإرسال إلى GitHub
-    </h4>
+    </summary>
     <p
       class="code-quiet"
     >
@@ -870,7 +863,18 @@ exports[`CodePanel (P7-F1) > matches the light theme snapshot 1`] = `
         افتح طلب دمج
       </button>
     </div>
-  </section>
+  </details>
+  <div
+    class="code-actions code-end"
+  >
+    <button
+      aria-disabled="false"
+      class="btn btn-ghost"
+      type="button"
+    >
+      احذف النسخة
+    </button>
+  </div>
   <p
     class="code-note"
     role="status"
