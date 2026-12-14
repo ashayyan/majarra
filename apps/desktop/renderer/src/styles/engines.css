@@ -71,7 +71,7 @@
   padding: var(--s-2) var(--s-3);
   color: var(--canopus);
   background: var(--night);
-  border: 2px solid var(--line);
+  border: 1px solid var(--line);
   font: 14px/1.5 ui-monospace, 'Cascadia Mono', Consolas, monospace;
   text-align: start;
   overflow-wrap: break-word;

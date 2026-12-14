@@ -9,7 +9,7 @@ const shell = read('../src/styles/shell.css');
 const html = read('../index.html');
 const fonts = read('../src/fonts.ts');
 
-describe('brand and RTL rules (BRAND.md §3, §4, §7)', () => {
+describe('brand and RTL rules (STYLE.md §1–§3)', () => {
   it('index.html is Arabic and right to left', () => {
     expect(html).toMatch(/<html[^>]*lang="ar"/);
     expect(html).toMatch(/<html[^>]*dir="rtl"/);
@@ -26,9 +26,11 @@ describe('brand and RTL rules (BRAND.md §3, §4, §7)', () => {
     expect(fonts).toContain('@fontsource/jersey-10');
   });
 
-  it('defines both themes with the BRAND.md palette', () => {
-    expect(tokens).toMatch(/\[data-theme='dark'\][^}]*--night:\s*#0B0A1A/i);
-    expect(tokens).toMatch(/\[data-theme='light'\][^}]*--night:\s*#F7EFDF/i);
+  it('defines both themes with the STYLE.md v2 palette', () => {
+    expect(tokens).toMatch(/\[data-theme='dark'\][^}]*--night:\s*#0D0E14/i);
+    expect(tokens).toMatch(/\[data-theme='light'\][^}]*--night:\s*#F8F5EE/i);
+    expect(tokens).toMatch(/\[data-theme='dark'\][^}]*--control:\s*#70758A/i);
+    expect(tokens).toMatch(/\[data-theme='light'\][^}]*--control:\s*#7A756B/i);
     expect(tokens).toMatch(/--gold:\s*#E8B04B/i);
     expect(tokens).toMatch(/--gold:\s*#8A5A00/i);
   });

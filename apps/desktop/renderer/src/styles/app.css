@@ -1,4 +1,4 @@
-/* Base styles and shared components. Logical properties only (BRAND.md §7). Shell layout: shell.css. */
+/* Base styles and shared components (docs/STYLE.md §6). Logical properties only. Shell layout: shell.css. */
 *,
 *::before,
 *::after {
@@ -21,26 +21,26 @@ html {
 body {
   background-color: var(--night);
   color: var(--canopus);
-  font: 400 16px/1.7 var(--f-body);
+  font: 400 14px/1.45 var(--f-body);
   overflow-x: hidden;
 }
 
 .card {
   background: var(--surface);
-  border: var(--border-card) solid var(--raised);
-  box-shadow: var(--shadow-card) var(--shadow-card) 0 0 rgb(0 0 0 / 0.35);
+  border: var(--border-card) solid var(--line);
+  border-radius: var(--radius-m);
   padding: var(--s-4);
 }
 
 .section-title {
   margin: 0 0 var(--s-2);
-  font: 700 16px/1.4 var(--f-display);
+  font: 600 15px/1.45 var(--f-display);
   color: var(--sand);
 }
 
 .title {
   margin: 0;
-  font: 700 24px/1.4 var(--f-display);
+  font: 600 20px/1.4 var(--f-display);
 }
 
 .sand {
@@ -121,7 +121,7 @@ body {
   flex-direction: column;
   gap: var(--s-1);
   padding-block: var(--s-2);
-  border-block-end: 2px solid var(--raised);
+  border-block-end: 1px solid var(--line);
   min-inline-size: 0;
 }
 
@@ -156,10 +156,10 @@ body {
 }
 
 .btn {
-  min-block-size: 40px;
-  padding-inline: var(--s-4);
-  font: 600 16px/1 var(--f-body);
-  border-radius: 0;
+  min-block-size: var(--control-h);
+  padding-inline: var(--s-3);
+  font: 500 14px/1 var(--f-body);
+  border-radius: var(--radius-s);
   cursor: pointer;
 }
 
@@ -168,25 +168,21 @@ body {
   outline-offset: 2px;
 }
 
-.btn:active {
-  transform: translate(-2px, 2px);
+.btn:hover {
+  filter: brightness(1.08);
 }
 
 .btn-primary {
   background: var(--gold);
   color: var(--on-gold);
   border: 0;
-  box-shadow: inset 4px -4px 0 0 rgb(0 0 0 / 0.22);
 }
 
+/* Secondary: a quiet fill, no border, so the one gold button leads (STYLE.md §6). */
 .btn-ghost {
-  background: transparent;
+  background: var(--raised);
   color: var(--canopus);
-  border: 2px solid var(--muted);
-}
-
-.btn-ghost[aria-pressed='true'] {
-  border-color: var(--gold);
+  border: 0;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -205,5 +201,18 @@ body {
 
 /* Theme toggle: a gold bar shows it is on, without changing the text contrast. */
 .btn[aria-pressed='true'] {
-  box-shadow: inset 0 -4px 0 0 var(--gold);
+  box-shadow: inset 0 -2px 0 0 var(--gold);
+}
+
+/* Arabic reads better a step larger at UI sizes (STYLE.md §2). */
+:lang(ar) body,
+body:lang(ar) {
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+/* Headings take focus by script so a screen reader starts there; they are not controls, so no ring (DESIGN F1). */
+:is(h1, h2, h3)[tabindex='-1']:focus,
+:is(h1, h2, h3)[tabindex='-1']:focus-visible {
+  outline: none;
 }

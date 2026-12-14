@@ -11,8 +11,8 @@
   inline-size: 100%;
   padding: var(--s-3);
   background: var(--surface);
-  border: 2px solid var(--line);
-  border-radius: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
 }
 
 .ask-bar-input {
@@ -25,8 +25,8 @@
   font: 400 16px/1.6 var(--f-body);
   color: var(--canopus);
   background: var(--night);
-  border: 2px solid var(--muted);
-  border-radius: 0;
+  border: 1px solid var(--control);
+  border-radius: var(--radius-s);
   resize: none;
   overflow-wrap: anywhere;
 }
@@ -58,8 +58,8 @@
   font: 400 13px/1.4 var(--f-body);
   color: var(--canopus);
   background: var(--night);
-  border: 2px solid var(--line);
-  border-radius: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
 }
 
 .ask-bar-chip-app {
@@ -84,8 +84,8 @@
   font: 400 16px/1 var(--f-body);
   color: var(--muted);
   background: transparent;
-  border: 2px solid transparent;
-  border-radius: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-s);
   cursor: pointer;
 }
 
@@ -110,7 +110,7 @@
   gap: var(--s-2);
   min-block-size: 0;
   padding-block-start: var(--s-2);
-  border-block-start: 2px solid var(--line);
+  border-block-start: 1px solid var(--line);
 }
 
 .ask-bar-answer-head {
@@ -145,8 +145,8 @@
   font: 600 13px/1.2 var(--f-body);
   color: var(--canopus);
   background: transparent;
-  border: 2px solid var(--line);
-  border-radius: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
   cursor: pointer;
 }
 
@@ -211,8 +211,8 @@
   font: 600 13px/1.2 var(--f-body);
   color: var(--canopus);
   background: transparent;
-  border: 2px solid var(--line);
-  border-radius: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
   cursor: pointer;
 }
 

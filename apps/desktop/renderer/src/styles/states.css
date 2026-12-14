@@ -15,7 +15,7 @@
   block-size: 128px;
   overflow: hidden;
   background: var(--night);
-  border: 2px solid var(--raised);
+  border: 1px solid var(--line);
 }
 
 .chat-empty-stars {
@@ -58,7 +58,6 @@
   margin: 0;
   font: 700 24px/1.4 var(--f-display);
   color: var(--canopus);
-  text-shadow: 3px 3px 0 var(--raised);
   text-wrap: balance;
 }
 
@@ -100,9 +99,9 @@
   color: var(--canopus);
   text-align: start;
   background: var(--surface);
-  border: 2px solid var(--line);
-  border-radius: 0;
-  box-shadow: 4px 4px 0 0 var(--night);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  box-shadow: none;
   cursor: pointer;
 }
 
@@ -119,7 +118,7 @@
 /* BRAND §6 press: a 2 px shift, instant. */
 .starter:active {
   transform: translate(-2px, 2px);
-  box-shadow: 2px 2px 0 0 var(--night);
+  box-shadow: none;
 }
 
 .starter-mark {
@@ -140,7 +139,7 @@
   flex-direction: column;
   gap: var(--s-2);
   padding: var(--s-3);
-  border: 2px solid var(--raised);
+  border: 1px solid var(--line);
 }
 
 .skeleton-row[data-side='you'] {
@@ -152,7 +151,7 @@
 .skeleton-row[data-side='row'] {
   padding-inline: 0;
   border: 0;
-  border-block-end: 2px solid var(--raised);
+  border-block-end: 1px solid var(--line);
 }
 
 .skeleton-bar {
@@ -227,7 +226,7 @@
   gap: var(--s-3);
   padding: var(--s-3) var(--s-4);
   background: var(--night);
-  border: 2px solid var(--ember);
+  border: 1px solid var(--ember);
   border-inline-start-width: var(--border-card);
 }
 

@@ -107,7 +107,6 @@
 .onb-title {
   margin: 0;
   font: 700 36px/1.3 var(--f-display);
-  text-shadow: 4px 4px 0 var(--raised);
 }
 
 /* The heading takes focus only so a screen reader starts there; it is not a control, so no ring. */
@@ -285,7 +284,7 @@
   gap: var(--s-3);
   padding: var(--s-2) var(--s-3);
   background: var(--surface);
-  border: 2px solid var(--raised);
+  border: 1px solid var(--line);
 }
 
 .onb-bot-text {
@@ -339,7 +338,7 @@
   padding: var(--s-4);
   font-size: 18px;
   background: var(--surface);
-  border: 2px solid var(--muted);
+  border: 1px solid var(--control);
   box-shadow: inset 0 -4px 0 0 var(--gold);
 }
 

@@ -11,7 +11,7 @@
   padding-block: var(--s-3);
   padding-inline: var(--s-4);
   background: var(--raised);
-  border: 2px solid var(--line);
+  border: 1px solid var(--line);
 }
 
 .job-head {
@@ -83,7 +83,7 @@
   align-items: start;
   gap: var(--s-3);
   padding-block: var(--s-2);
-  border-block-start: 2px solid var(--line);
+  border-block-start: 1px solid var(--line);
   counter-increment: job-step;
 }
 
@@ -93,7 +93,8 @@
   place-items: center;
   inline-size: 24px;
   block-size: 24px;
-  font: 400 18px/1 var(--f-num);
+  font: 600 16px/1 var(--f-body);
+  font-variant-numeric: tabular-nums;
   color: var(--on-gold);
   background: var(--muted);
 }
@@ -162,7 +163,7 @@
   gap: var(--s-2);
   padding: var(--s-3);
   background: var(--surface);
-  border: 2px solid var(--gold);
+  border: 1px solid var(--gold);
 }
 
 .job-ask-title {
@@ -180,7 +181,7 @@
   align-self: flex-start;
   margin: 0;
   padding: 0 var(--s-2);
-  border: 2px solid var(--oasis);
+  border: 1px solid var(--oasis);
   font-size: 13px;
   font-weight: 600;
   color: var(--oasis);
@@ -244,8 +245,8 @@
   color: var(--canopus);
   background: var(--night);
   /* Input borders are muted, 3:1 or more (BRAND.md §3). */
-  border: 2px solid var(--muted);
-  border-radius: 0;
+  border: 1px solid var(--control);
+  border-radius: var(--radius-s);
 }
 
 textarea.job-input {
@@ -298,7 +299,7 @@ textarea.job-input {
   padding-block: var(--s-3);
   padding-inline: var(--s-4);
   background: var(--raised);
-  border: 2px solid var(--line);
+  border: 1px solid var(--line);
 }
 
 .browser-panel[data-control='person'] {

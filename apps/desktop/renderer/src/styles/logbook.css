@@ -47,18 +47,12 @@
 
 .logbook-title {
   margin: 0;
-  font: 700 36px/1.2 var(--f-display);
+  font: 600 20px/1.4 var(--f-display);
   color: var(--canopus);
-  text-shadow: 4px 4px 0 var(--raised);
 }
 
 .logbook-title:focus {
   outline: none;
-}
-
-.logbook-title:focus-visible {
-  outline: var(--focus-width) solid var(--gold);
-  outline-offset: 2px;
 }
 
 .logbook-back {
@@ -83,7 +77,7 @@
   padding-inline: var(--s-2);
   font: 600 14px/1 var(--f-body);
   color: var(--canopus);
-  border: 2px solid var(--line);
+  border: 1px solid var(--line);
 }
 
 /* A pixel lamp: a gold square with a one-pixel step of light around it. */
@@ -148,7 +142,7 @@
   font: 600 14px/1 var(--f-body);
   color: var(--sand);
   background: transparent;
-  border: 2px solid var(--line);
+  border: 1px solid var(--line);
   cursor: pointer;
 }
 
@@ -304,7 +298,7 @@
   gap: var(--s-3);
   padding-block: var(--s-2);
   padding-inline: var(--s-2);
-  border-inline-start: 4px solid transparent;
+  border-inline-start: 2px solid transparent;
 }
 
 .logbook-entry:hover {
@@ -344,7 +338,7 @@
   inline-size: 28px;
   block-size: 28px;
   background: var(--night);
-  border: 2px solid var(--line);
+  border: 1px solid var(--line);
 }
 
 .logbook-entry[data-kind='run_stop'] .logbook-mark,
@@ -496,7 +490,6 @@
   margin: 0;
   font: 700 24px/1.4 var(--f-display);
   color: var(--canopus);
-  text-shadow: 3px 3px 0 var(--raised);
 }
 
 @media (prefers-reduced-motion: reduce) {

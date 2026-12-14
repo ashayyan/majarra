@@ -1,6 +1,6 @@
 import { useT } from '../i18n';
 import { LanguageSwitch } from '../LanguageSwitch';
-import { Moon, Orbit, SaduBand, Suhail, SunGlyph } from '../sprites';
+import { Moon, Orbit, Suhail, SunGlyph } from '../sprites';
 import type { Theme } from '../theme';
 import type { TodayUsage } from '../galaxy/model';
 import { SHORTCUTS } from '../keymap/keymap';
@@ -46,7 +46,6 @@ export function Topbar({
         <PaletteButton open={paletteOpen} onOpen={onOpenPalette} />
         <StopAllButton onStopAll={onStopAll} />
       </div>
-      <SaduBand className="topbar-sadu" scale={2} />
     </header>
   );
 }
