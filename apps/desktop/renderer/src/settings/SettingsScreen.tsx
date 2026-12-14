@@ -1,7 +1,8 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import type { MajarraBridge } from '../bridge';
-import { LOCALE_DIR, useLocale, useT, type MessageKey } from '../i18n';
+import { useT, type MessageKey } from '../i18n';
 import { PixelIcon } from '../sprites';
+import { GroupTabs } from '../states/GroupTabs';
 import { LanguageSwitch } from '../LanguageSwitch';
 import { YesRulesSection } from '../approval/YesRulesSection';
 import { PhoneSection } from '../connections/PhoneSection';
@@ -38,13 +39,9 @@ const GROUP_NAME: Readonly<Record<SettingsGroup, MessageKey>> = {
  */
 export function SettingsScreen({ bridge, onClose }: { bridge: MajarraBridge; onClose: () => void }) {
   const t = useT();
-  const locale = useLocale();
   const titleId = useId();
   const languageId = useId();
-  const panelId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
-  const tabs = useRef(new Map<SettingsGroup, HTMLButtonElement>());
-  const [group, setGroup] = useState<SettingsGroup>('general');
 
   useEffect(() => {
     heading.current?.focus();
@@ -54,24 +51,6 @@ export function SettingsScreen({ bridge, onClose }: { bridge: MajarraBridge; onC
     if (e.key !== 'Escape' || e.defaultPrevented) return;
     e.preventDefault();
     onClose();
-  };
-
-  const onTabKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    const rtl = LOCALE_DIR[locale] === 'rtl';
-    const at = SETTINGS_GROUPS.indexOf(group);
-    const count = SETTINGS_GROUPS.length;
-    const to: Record<string, number> = {
-      [rtl ? 'ArrowLeft' : 'ArrowRight']: (at + 1) % count,
-      [rtl ? 'ArrowRight' : 'ArrowLeft']: (at - 1 + count) % count,
-      Home: 0,
-      End: count - 1,
-    };
-    const index = to[e.key];
-    const next = index === undefined ? undefined : SETTINGS_GROUPS[index];
-    if (next === undefined) return;
-    e.preventDefault();
-    setGroup(next);
-    tabs.current.get(next)?.focus();
   };
 
   const panels: Readonly<Record<SettingsGroup, ReactNode>> = {
@@ -131,42 +110,7 @@ export function SettingsScreen({ bridge, onClose }: { bridge: MajarraBridge; onC
         </button>
       </header>
 
-      <div role="tablist" aria-label={t('settingsGroups')} className="settings-tabs" onKeyDown={onTabKey}>
-        {SETTINGS_GROUPS.map((g) => (
-          <button
-            key={g}
-            ref={(node) => {
-              if (node) tabs.current.set(g, node);
-              else tabs.current.delete(g);
-            }}
-            type="button"
-            role="tab"
-            id={`${panelId}-tab-${g}`}
-            className="settings-tab"
-            aria-selected={group === g}
-            aria-controls={`${panelId}-${g}`}
-            tabIndex={group === g ? 0 : -1}
-            onClick={() => setGroup(g)}
-          >
-            {t(GROUP_NAME[g])}
-          </button>
-        ))}
-      </div>
-
-      {/* Every group stays mounted, so a draft in one survives a visit to another. */}
-      {SETTINGS_GROUPS.map((g) => (
-        <div
-          key={g}
-          id={`${panelId}-${g}`}
-          role="tabpanel"
-          aria-labelledby={`${panelId}-tab-${g}`}
-          className="settings-panel"
-          data-settings-group={g}
-          hidden={group !== g}
-        >
-          {panels[g]}
-        </div>
-      ))}
+      <GroupTabs groups={SETTINGS_GROUPS} names={GROUP_NAME} label={t('settingsGroups')} panels={panels} />
     </section>
   );
 }

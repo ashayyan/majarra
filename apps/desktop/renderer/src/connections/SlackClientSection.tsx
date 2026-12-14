@@ -34,7 +34,16 @@ const STATUS_WORDS: Record<SlackClientView['status'], MessageKey> = {
 
 const errorWords = (code: string): MessageKey => ERROR_WORDS[code] ?? connectErrorKey(code);
 
-export function SlackClientSection({ bridge, onChanged }: { bridge: MajarraBridge; onChanged?: () => void }) {
+/** refresh: a new value means a sign-in changed elsewhere on the screen; the status is read again, a typed client id stays. */
+export function SlackClientSection({
+  bridge,
+  onChanged,
+  refresh = 0,
+}: {
+  bridge: MajarraBridge;
+  onChanged?: () => void;
+  refresh?: number;
+}) {
   const t = useT();
   const ids = { title: useId(), clientId: useId(), clientHint: useId(), redirect: useId() };
   const [load, setLoad] = useState<Load>({ status: 'loading' });
@@ -60,6 +69,13 @@ export function SlackClientSection({ bridge, onChanged }: { bridge: MajarraBridg
       alive.current = false;
     };
   }, [bridge]);
+
+  useEffect(() => {
+    if (refresh === 0) return;
+    void getSlackClient(bridge).then((result) => {
+      if (alive.current && result.ok) setLoad({ status: 'ready', view: result.value });
+    });
+  }, [bridge, refresh]);
 
   if (load.status === 'loading') {
     return (

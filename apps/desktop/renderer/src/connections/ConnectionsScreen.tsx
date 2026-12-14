@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
-import { CONNECTION_NAME_MAX, GITHUB_MCP_URL, type ConnectionView, type MajarraBridge } from '../bridge';
+import { CONNECTION_NAME_MAX, OWN_SECTION_URLS, type ConnectionView, type MajarraBridge } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
 import { useT, type MessageKey } from '../i18n';
 import { PixelIcon } from '../sprites';
+import { GroupTabs } from '../states/GroupTabs';
 import { Skeleton } from '../states/Skeleton';
 import { SuhailNote } from '../states/SuhailNote';
 import { CONNECTION_URL_MAX, connect, connectErrorKey, isConnectionUrl, listConnections, revokeAllConnections, revokeConnection } from './api';
@@ -19,6 +20,16 @@ interface ConnectionsScreenProps {
 }
 
 const errorWords = connectErrorKey;
+
+export const CONNECTION_GROUPS = ['apps', 'own', 'local', 'catalogue'] as const;
+export type ConnectionGroup = (typeof CONNECTION_GROUPS)[number];
+
+const GROUP_NAME: Readonly<Record<ConnectionGroup, MessageKey>> = {
+  apps: 'connGroupApps',
+  own: 'connGroupOwn',
+  local: 'connGroupLocal',
+  catalogue: 'connGroupCatalogue',
+};
 
 type ListState = { status: 'loading' } | { status: 'error'; code: string } | { status: 'ready'; items: ConnectionView[] };
 
@@ -42,6 +53,8 @@ export function ConnectionsScreen({ bridge, onClose }: ConnectionsScreenProps) {
   const ids = { title: useId(), url: useId(), name: useId(), urlHint: useId(), formError: useId() };
   const heading = useRef<HTMLHeadingElement>(null);
   const [list, setList] = useState<ListState>({ status: 'loading' });
+  /** Counts changes made here to a Google or GitHub sign-in, so their own sections read theirs again. */
+  const [ownChanged, setOwnChanged] = useState(0);
   const [url, setUrl] = useState('');
   const [name, setName] = useState('');
   const [formError, setFormError] = useState<MessageKey | null>(null);
@@ -111,6 +124,7 @@ export function ConnectionsScreen({ bridge, onClose }: ConnectionsScreenProps) {
     setPending(null);
     if (result.ok) {
       upsert(result.value);
+      if (OWN_SECTION_URLS.has(result.value.serverUrl)) setOwnChanged((n) => n + 1);
       setNotice(fillTemplate(t('connDone'), { name: result.value.name }));
       if (!row) {
         setUrl('');
@@ -142,6 +156,7 @@ export function ConnectionsScreen({ bridge, onClose }: ConnectionsScreenProps) {
       if (!alive.current) return;
       if (result.ok) {
         drop('all');
+        setOwnChanged((n) => n + 1);
         setNotice(t('connRemovedAll'));
         // Its row is gone: keep the keyboard on the screen, at its title.
         heading.current?.focus();
@@ -166,6 +181,7 @@ export function ConnectionsScreen({ bridge, onClose }: ConnectionsScreenProps) {
   };
 
   const items = list.status === 'ready' ? list.items : [];
+  const listed = items.filter((c) => !OWN_SECTION_URLS.has(c.serverUrl));
   const busy = pending !== null;
 
   return (
@@ -183,184 +199,205 @@ export function ConnectionsScreen({ bridge, onClose }: ConnectionsScreenProps) {
         </button>
       </header>
 
-      <form className="connections-add" onSubmit={onSubmit} noValidate>
-        <div className="connections-field">
-          <label className="field-label" htmlFor={ids.url}>
-            {t('connUrlLabel')}
-          </label>
-          <input
-            id={ids.url}
-            className="connections-input"
-            type="url"
-            dir="ltr"
-            inputMode="url"
-            autoComplete="off"
-            spellCheck={false}
-            maxLength={CONNECTION_URL_MAX}
-            placeholder={t('connUrlPlaceholder')}
-            value={url}
-            aria-invalid={formError === 'connErrAddress' || undefined}
-            aria-describedby={formError ? `${ids.urlHint} ${ids.formError}` : ids.urlHint}
-            onChange={(e) => {
-              setUrl(e.target.value);
-              if (formError === 'connErrAddress') setFormError(null);
-            }}
-          />
-          <p id={ids.urlHint} className="field-hint">
-            {t('connUrlHint')}
-          </p>
-        </div>
-        <div className="connections-field">
-          <label className="field-label" htmlFor={ids.name}>
-            {t('connNameLabel')}
-          </label>
-          <input
-            id={ids.name}
-            className="connections-input"
-            dir="auto"
-            autoComplete="off"
-            maxLength={CONNECTION_NAME_MAX}
-            placeholder={defaultName(url.trim()) || t('connNamePlaceholder')}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-          />
-        </div>
-        <div className="connections-add-row">
-          <button type="submit" className="btn btn-primary" aria-disabled={busy || undefined} disabled={busy}>
-            {pending !== null && pending === url.trim() ? t('connConnecting') : t('connConnect')}
-          </button>
-          {formError && (
-            <p id={ids.formError} className="connections-error" role="alert">
-              {t(formError)}
-            </p>
-          )}
-        </div>
-      </form>
-
       <p className="connections-notice" role="status" aria-live="polite">
         {notice}
       </p>
 
-      {list.status === 'loading' && (
-        <div className="connections-loading">
-          <p className="sr-only">{t('connLoading')}</p>
-          <Skeleton variant="list" />
-        </div>
-      )}
+      <GroupTabs
+        groups={CONNECTION_GROUPS}
+        names={GROUP_NAME}
+        label={t('connGroups')}
+        panels={{
+          apps: (
+            <>
+              <form className="connections-add" onSubmit={onSubmit} noValidate>
+                <div className="connections-field">
+                  <label className="field-label" htmlFor={ids.url}>
+                    {t('connUrlLabel')}
+                  </label>
+                  <input
+                    id={ids.url}
+                    className="connections-input"
+                    type="url"
+                    dir="ltr"
+                    inputMode="url"
+                    autoComplete="off"
+                    spellCheck={false}
+                    maxLength={CONNECTION_URL_MAX}
+                    placeholder={t('connUrlPlaceholder')}
+                    value={url}
+                    aria-invalid={formError === 'connErrAddress' || undefined}
+                    aria-describedby={formError ? `${ids.urlHint} ${ids.formError}` : ids.urlHint}
+                    onChange={(e) => {
+                      setUrl(e.target.value);
+                      if (formError === 'connErrAddress') setFormError(null);
+                    }}
+                  />
+                  <p id={ids.urlHint} className="field-hint">
+                    {t('connUrlHint')}
+                  </p>
+                </div>
+                <div className="connections-field">
+                  <label className="field-label" htmlFor={ids.name}>
+                    {t('connNameLabel')}
+                  </label>
+                  <input
+                    id={ids.name}
+                    className="connections-input"
+                    dir="auto"
+                    autoComplete="off"
+                    maxLength={CONNECTION_NAME_MAX}
+                    placeholder={defaultName(url.trim()) || t('connNamePlaceholder')}
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                  />
+                </div>
+                <div className="connections-add-row">
+                  <button type="submit" className="btn btn-primary" aria-disabled={busy || undefined} disabled={busy}>
+                    {pending !== null && pending === url.trim() ? t('connConnecting') : t('connConnect')}
+                  </button>
+                  {formError && (
+                    <p id={ids.formError} className="connections-error" role="alert">
+                      {t(formError)}
+                    </p>
+                  )}
+                </div>
+              </form>
 
-      {list.status === 'error' && (
-        <SuhailNote
-          action={
-            <button type="button" className="btn btn-ghost" onClick={reload}>
-              {t('connRetry')}
-            </button>
-          }
-        >
-          {t(list.code === 'SECRET_STORE_UNAVAILABLE' ? 'connErrNoVault' : 'connListFailed')}
-        </SuhailNote>
-      )}
+              {list.status === 'loading' && (
+                <div className="connections-loading">
+                  <p className="sr-only">{t('connLoading')}</p>
+                  <Skeleton variant="list" />
+                </div>
+              )}
 
-      {list.status === 'ready' && items.length === 0 && (
-        <p className="connections-empty sand" data-empty="true">
-          {t('connEmpty')}
-        </p>
-      )}
+              {list.status === 'error' && (
+                <SuhailNote
+                  action={
+                    <button type="button" className="btn btn-ghost" onClick={reload}>
+                      {t('connRetry')}
+                    </button>
+                  }
+                >
+                  {t(list.code === 'SECRET_STORE_UNAVAILABLE' ? 'connErrNoVault' : 'connListFailed')}
+                </SuhailNote>
+              )}
 
-      {items.length > 0 && (
-        <>
-          <ul className="connections-list" aria-label={t('connListLabel')}>
-            {items.map((c) => {
-              const needsSignIn = c.status === 'needs_sign_in';
-              const waiting = pending === c.serverUrl;
-              return (
-                <li key={c.id} className="connection" data-connection={c.id} data-status={c.status}>
-                  <div className="connection-words">
-                    <span className="connection-name">
-                      <bdi>{c.name}</bdi>
-                    </span>
-                    <span className="connection-url" dir="ltr">
-                      {c.serverUrl}
-                    </span>
-                  </div>
-                  <span className="connection-tag" data-status={c.status}>
-                    {t(needsSignIn ? 'connNeedsSignIn' : 'connConnected')}
-                  </span>
-                  <div className="connection-actions">
-                    {/* GitHub signs in again from its own section below, which shows GitHub's code. */}
-                    {needsSignIn && c.serverUrl !== GITHUB_MCP_URL && (
-                      <button
-                        type="button"
-                        className="btn btn-primary"
-                        disabled={busy}
-                        aria-disabled={busy || undefined}
-                        onClick={() => void signIn(c.serverUrl, c.name, c.id)}
-                      >
-                        {waiting ? t('connConnecting') : t('connReconnect')}
-                      </button>
-                    )}
-                    {confirming === c.id ? (
+              {list.status === 'ready' && items.length > listed.length && (
+                <p className="sand small" data-elsewhere="true">
+                  {t('connOwnElsewhere')}
+                </p>
+              )}
+
+              {list.status === 'ready' && items.length === 0 && (
+                <p className="connections-empty sand" data-empty="true">
+                  {t('connEmpty')}
+                </p>
+              )}
+
+              {items.length > 0 && (
+                <>
+                  {listed.length > 0 && (
+                  <ul className="connections-list" aria-label={t('connListLabel')}>
+                    {listed.map((c) => {
+                      const needsSignIn = c.status === 'needs_sign_in';
+                      const waiting = pending === c.serverUrl;
+                      return (
+                        <li key={c.id} className="connection" data-connection={c.id} data-status={c.status}>
+                          <div className="connection-words">
+                            <span className="connection-name">
+                              <bdi>{c.name}</bdi>
+                            </span>
+                            <span className="connection-url" dir="ltr">
+                              {c.serverUrl}
+                            </span>
+                          </div>
+                          <span className="connection-tag" data-status={c.status}>
+                            {t(needsSignIn ? 'connNeedsSignIn' : 'connConnected')}
+                          </span>
+                          <div className="connection-actions">
+                            {needsSignIn && (
+                              <button
+                                type="button"
+                                className="btn btn-primary"
+                                disabled={busy}
+                                aria-disabled={busy || undefined}
+                                onClick={() => void signIn(c.serverUrl, c.name, c.id)}
+                              >
+                                {waiting ? t('connConnecting') : t('connReconnect')}
+                              </button>
+                            )}
+                            {confirming === c.id ? (
+                              <>
+                                <button type="button" className="btn btn-ghost connection-danger" data-confirm onClick={() => void remove(c)}>
+                                  {fillTemplate(t('connRemoveConfirm'), { name: c.name })}
+                                </button>
+                                <button type="button" className="btn btn-ghost" onClick={() => setConfirming(null)}>
+                                  {t('connKeep')}
+                                </button>
+                              </>
+                            ) : (
+                              <button
+                                type="button"
+                                className="btn btn-ghost"
+                                data-remove={c.id}
+                                disabled={waiting}
+                                onClick={() => setConfirming(c.id)}
+                              >
+                                {t('connRemove')}
+                              </button>
+                            )}
+                          </div>
+                          {rowError?.id === c.id && (
+                            <p className="connections-error connection-error" role="alert">
+                              {t(rowError.words)}
+                            </p>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  )}
+                  <div className="connections-all">
+                    {confirming === 'all' ? (
                       <>
-                        <button type="button" className="btn btn-ghost connection-danger" data-confirm onClick={() => void remove(c)}>
-                          {fillTemplate(t('connRemoveConfirm'), { name: c.name })}
+                        <button type="button" className="btn btn-ghost connection-danger" data-confirm onClick={() => void remove('all')}>
+                          {fillTemplate(t('connRemoveAllConfirm'), { count: String(items.length) })}
                         </button>
                         <button type="button" className="btn btn-ghost" onClick={() => setConfirming(null)}>
                           {t('connKeep')}
                         </button>
                       </>
                     ) : (
-                      <button
-                        type="button"
-                        className="btn btn-ghost"
-                        data-remove={c.id}
-                        disabled={waiting}
-                        onClick={() => setConfirming(c.id)}
-                      >
-                        {t('connRemove')}
+                      <button type="button" className="btn btn-ghost" data-remove="all" disabled={busy} onClick={() => setConfirming('all')}>
+                        {t('connRemoveAll')}
                       </button>
                     )}
                   </div>
-                  {rowError?.id === c.id && (
-                    <p className="connections-error connection-error" role="alert">
-                      {t(rowError.words)}
-                    </p>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-          <div className="connections-all">
-            {confirming === 'all' ? (
-              <>
-                <button type="button" className="btn btn-ghost connection-danger" data-confirm onClick={() => void remove('all')}>
-                  {fillTemplate(t('connRemoveAllConfirm'), { count: String(items.length) })}
-                </button>
-                <button type="button" className="btn btn-ghost" onClick={() => setConfirming(null)}>
-                  {t('connKeep')}
-                </button>
-              </>
-            ) : (
-              <button type="button" className="btn btn-ghost" data-remove="all" disabled={busy} onClick={() => setConfirming('all')}>
-                {t('connRemoveAll')}
-              </button>
-            )}
-          </div>
-        </>
-      )}
+                </>
+              )}
+            </>
+          ),
+          own: (
+            <>
+              <GmailClientSection bridge={bridge} refresh={ownChanged} onChanged={() => void fetchList()} />
 
-      <GmailClientSection bridge={bridge} onChanged={() => void fetchList()} />
+              <GithubClientSection bridge={bridge} refresh={ownChanged} onChanged={() => void fetchList()} />
 
-      <GithubClientSection bridge={bridge} onChanged={() => void fetchList()} />
-
-      <SlackClientSection bridge={bridge} onChanged={() => void fetchList()} />
-
-      <LocalServersSection bridge={bridge} />
-
-      <CatalogueSection
-        bridge={bridge}
-        connected={new Set(items.map((c) => c.serverUrl))}
-        pending={pending}
-        error={catalogueError && { url: catalogueError.url, words: t(catalogueError.words) }}
-        onConnect={(entry) => void signIn(entry.url, entry.title, 'catalogue')}
+              <SlackClientSection bridge={bridge} refresh={ownChanged} onChanged={() => void fetchList()} />
+            </>
+          ),
+          local: <LocalServersSection bridge={bridge} />,
+          catalogue: (
+            <CatalogueSection
+              bridge={bridge}
+              connected={new Set(items.map((c) => c.serverUrl))}
+              pending={pending}
+              error={catalogueError && { url: catalogueError.url, words: t(catalogueError.words) }}
+              onConnect={(entry) => void signIn(entry.url, entry.title, 'catalogue')}
+            />
+          ),
+        }}
       />
     </section>
   );
