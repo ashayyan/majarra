@@ -49,10 +49,14 @@ test('first run follows the Windows display language and saves it', async () => 
   }
 });
 
-test('the header switch changes the language and saves it', async () => {
+test('the Settings switch changes the language and saves it', async () => {
   const launched = await launchApp({ locale: 'ar' });
   try {
     const { page } = launched;
+    // DESIGN.md F3: the language switch left the title bar for Settings, General.
+    await page.keyboard.press('Control+KeyK');
+    await page.getByRole('combobox', { name: 'الأوامر' }).fill('افتح الإعدادات');
+    await page.keyboard.press('Enter');
     await page.getByRole('group', { name: 'اللغة' }).getByRole('button', { name: 'English' }).click();
     await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');

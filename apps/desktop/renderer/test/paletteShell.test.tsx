@@ -126,7 +126,7 @@ describe('UX-5 keymap wired into the shell', () => {
   it('Esc outside the thread, or closing the palette, does not cancel', async () => {
     const onCancelRun = vi.fn();
     const user = await renderShell({ onCancelRun });
-    screen.getByRole('button', { name: 'الوضع الفاتح' }).focus();
+    screen.getByRole('button', { name: 'أوقف كل البوتات' }).focus();
     await user.keyboard('{Escape}');
     screen.getByRole('textbox', { name: 'رسالتك' }).focus();
     ctrlK();
