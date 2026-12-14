@@ -102,7 +102,7 @@ describe.skipIf(!hasOpenssl)('own server over TLS', () => {
     expect(runs).toHaveLength(1);
     expect(runs[0]).toMatchObject({ status: 'done', errorCode: null, reply: 'hello from your server' });
     expect(ollama.calls.some((c) => c.url === 'http://127.0.0.1:11434/v1/chat/completions')).toBe(true);
-    expect((await client.status()).routines[0]?.lastRun?.status).toBe('done');
+    expect((await client.status()).routines[0]?.lastRun).toMatchObject({ status: 'done', reply: null });
 
     const { runId } = await client.runNow(id);
     await runtime.idle();
