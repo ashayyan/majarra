@@ -667,9 +667,15 @@
 /* ---------- Compact (< 1024): the rail shows planets only ---------- */
 
 /* Below 1280 the chip drops the cap's words; it still turns ember near the cap. */
+/* Below 1280 px the cap sentence leaves the screen but stays in the chip's spoken text. */
 @media (max-width: 1279.98px) {
   .kpi-cap {
-    display: none;
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }
 
