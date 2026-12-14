@@ -521,7 +521,7 @@ export function App({
         nav={{
           onSearch: () => setPaletteOpen(true),
           searchOpen: paletteOpen,
-          onNewChat: newChat,
+          onNewChat: bridge ? newChat : undefined,
           places: {
             ...(openUsage ? { usage: openUsage } : {}),
             ...(openConnections ? { connections: openConnections } : {}),
