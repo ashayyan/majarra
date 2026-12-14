@@ -1492,6 +1492,8 @@ export interface RoutineOptions {
   capDaily?: number | null;
   catchUp?: (typeof ROUTINE_CATCH_UP)[number];
   threadMode?: (typeof ROUTINE_THREAD_MODES)[number];
+  /** Default true. False: only a failed or refused run shows a notice. */
+  notify?: boolean;
 }
 
 /** Same shape as Routine in @majarra/shared. Names and prompts are user data. */
@@ -1507,6 +1509,7 @@ export interface RoutineSummary {
   capDaily: number | null;
   catchUp: (typeof ROUTINE_CATCH_UP)[number];
   threadMode: (typeof ROUTINE_THREAD_MODES)[number];
+  notify: boolean;
   threadId: string | null;
   lastRunAt: string | null;
   lastStatus: RoutineRunStatus | null;

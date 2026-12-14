@@ -50,6 +50,7 @@ interface RoutineRow {
   cap_daily: number | null;
   catch_up: Routine['catchUp'];
   thread_mode: Routine['threadMode'];
+  notify: number;
   thread_id: string | null;
   last_run_at: string | null;
   last_status: RoutineRunStatus | null;
@@ -59,7 +60,7 @@ interface RoutineRow {
 }
 
 const COLUMNS = `id, name, bot_id, room_id, prompt, schedule_json, timezone, enabled, cap_daily, catch_up, thread_mode,
-  thread_id, last_run_at, last_status, next_run_at, created_at, updated_at`;
+  notify, thread_id, last_run_at, last_status, next_run_at, created_at, updated_at`;
 
 const iso = (ms: number | null): string | null => (ms === null ? null : new Date(ms).toISOString());
 
@@ -108,7 +109,7 @@ export class RoutineStore {
     this.#db
       .prepare(
         `INSERT INTO routine (id, name, bot_id, room_id, prompt, schedule_json, timezone, enabled, cap_daily, catch_up,
-           thread_mode, next_run_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           thread_mode, notify, next_run_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         id,
@@ -122,6 +123,7 @@ export class RoutineStore {
         r.capDaily ?? null,
         r.catchUp ?? 'run_once',
         r.threadMode ?? 'same',
+        (r.notify ?? true) ? 1 : 0,
         iso(next),
         at,
         at,
@@ -156,7 +158,7 @@ export class RoutineStore {
     this.#db
       .prepare(
         `UPDATE routine SET name = ?, bot_id = ?, room_id = ?, prompt = ?, schedule_json = ?, timezone = ?, enabled = ?,
-           cap_daily = ?, catch_up = ?, thread_mode = ?, next_run_at = ?, updated_at = ?,
+           cap_daily = ?, catch_up = ?, thread_mode = ?, notify = ?, next_run_at = ?, updated_at = ?,
            thread_id = CASE WHEN ? THEN NULL ELSE thread_id END
          WHERE id = ?`,
       )
@@ -171,6 +173,7 @@ export class RoutineStore {
         p.capDaily !== undefined ? p.capDaily : current.capDaily,
         p.catchUp ?? current.catchUp,
         p.threadMode ?? current.threadMode,
+        (p.notify ?? current.notify) ? 1 : 0,
         next,
         now.toISOString(),
         // A new target cannot reuse the old target's thread.
@@ -302,6 +305,7 @@ export class RoutineStore {
         capDaily: r.cap_daily,
         catchUp: r.catch_up,
         threadMode: r.thread_mode,
+        notify: r.notify === 1,
         threadId: r.thread_id,
         lastRunAt: r.last_run_at,
         lastStatus: r.last_status,

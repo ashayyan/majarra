@@ -261,6 +261,7 @@ export const SAMPLE_ROUTINES: readonly RoutineSummary[] = Object.freeze([
     capDaily: 0.5,
     catchUp: 'run_once',
     threadMode: 'same',
+    notify: true,
     threadId: null,
     lastRunAt: '2026-12-10T06:00:00.000Z',
     lastStatus: 'done',
@@ -280,6 +281,7 @@ export const SAMPLE_ROUTINES: readonly RoutineSummary[] = Object.freeze([
     capDaily: null,
     catchUp: 'skip',
     threadMode: 'new',
+    notify: true,
     threadId: null,
     lastRunAt: '2026-12-04T13:30:00.000Z',
     lastStatus: 'error',
@@ -299,6 +301,7 @@ export const SAMPLE_ROUTINES: readonly RoutineSummary[] = Object.freeze([
     capDaily: null,
     catchUp: 'skip',
     threadMode: 'same',
+    notify: false,
     threadId: null,
     lastRunAt: null,
     lastStatus: null,
@@ -1595,7 +1598,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     nextRunAt: r.enabled ? (r.nextRunAt ?? nextRunOfZone(r.schedule, r.timezone)) : null,
   }));
   const routineListeners = new Set<(payload: unknown) => void>();
-  const ROUTINE_KEYS = ['routineId', 'name', 'botId', 'roomId', 'prompt', 'schedule', 'timezone', 'enabled', 'capDaily', 'catchUp', 'threadMode'];
+  const ROUTINE_KEYS = ['routineId', 'name', 'botId', 'roomId', 'prompt', 'schedule', 'timezone', 'enabled', 'capDaily', 'catchUp', 'threadMode', 'notify'];
   const CRON = /^\S+ \S+ \S+ \S+ \S+$/;
   function isSchedule(v: unknown): v is RoutineSchedule {
     if (v === null || typeof v !== 'object') return false;
@@ -1633,6 +1636,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     }
     if ('catchUp' in p && !inList(ROUTINE_CATCH_UP, p.catchUp)) return null;
     if ('threadMode' in p && !inList(ROUTINE_THREAD_MODES, p.threadMode)) return null;
+    if ('notify' in p && typeof p.notify !== 'boolean') return null;
     return p;
   }
   const targetLive = (p: Record<string, unknown>) =>
@@ -4090,6 +4094,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
           capDaily: (p.capDaily as number | null | undefined) ?? null,
           catchUp: (p.catchUp as RoutineSummary['catchUp'] | undefined) ?? 'run_once',
           threadMode: (p.threadMode as RoutineSummary['threadMode'] | undefined) ?? 'same',
+          notify: (p.notify as boolean | undefined) ?? true,
           threadId: null,
           lastRunAt: null,
           lastStatus: null,

@@ -145,6 +145,7 @@ describe('routine draft rules', () => {
   it('patches only what changed; a new target replaces the old one', () => {
     const draft = routineDraftFor(MORNING);
     expect(routinePatch(MORNING, draft, MORNING.schedule)).toBeNull();
+    expect(routinePatch(MORNING, { ...draft, notify: false }, MORNING.schedule)).toEqual({ notify: false });
     expect(routinePatch(MORNING, { ...draft, enabled: false, target: `room:${STARTER}`, noCap: true }, { kind: 'interval', minutes: 60 })).toEqual({
       enabled: false,
       roomId: STARTER,
@@ -234,6 +235,10 @@ describe('RoutineEditor', () => {
     await user.click(within(dialog).getByRole('radio', { name: 'Daily cap' }));
     expect(within(dialog).getByRole('textbox', { name: 'US dollars a day' })).toHaveFocus();
     await user.keyboard('2.5');
+    const notify = within(dialog).getByRole('switch', { name: /^Tell me when it runs/ });
+    expect(notify).toBeChecked();
+    await user.click(notify);
+    expect(within(dialog).getByText(en.routineNotifyOff)).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: 'Create routine' }));
 
     await waitFor(() => expect(onDone).toHaveBeenCalledWith(expect.objectContaining({ kind: 'created' })));
@@ -245,6 +250,7 @@ describe('RoutineEditor', () => {
         schedule: { kind: 'cron', expr: '0 19 * * 0-4' },
         timezone: 'Asia/Riyadh',
         enabled: true,
+        notify: false,
         catchUp: 'skip',
         threadMode: 'new',
         capDaily: 2.5,

@@ -62,6 +62,7 @@ export interface RoutineDraft {
   catchUp: NonNullable<RoutineOptions['catchUp']>;
   threadMode: NonNullable<RoutineOptions['threadMode']>;
   enabled: boolean;
+  notify: boolean;
   noCap: boolean;
   cap: string;
 }
@@ -158,6 +159,7 @@ export function routineDraftFor(routine: RoutineSummary | null, timezone = syste
     catchUp: routine?.catchUp ?? 'run_once',
     threadMode: routine?.threadMode ?? 'same',
     enabled: routine?.enabled ?? true,
+    notify: routine?.notify ?? true,
     noCap: (routine?.capDaily ?? null) === null,
     cap: routine?.capDaily == null ? '' : String(routine.capDaily),
   };
@@ -233,6 +235,7 @@ export function routinePatch(routine: RoutineSummary, draft: RoutineDraft, sched
   if (JSON.stringify(schedule) !== JSON.stringify(routine.schedule)) patch.schedule = schedule;
   if (draft.timezone !== routine.timezone) patch.timezone = draft.timezone;
   if (draft.enabled !== routine.enabled) patch.enabled = draft.enabled;
+  if (draft.notify !== routine.notify) patch.notify = draft.notify;
   if (draft.catchUp !== routine.catchUp) patch.catchUp = draft.catchUp;
   if (draft.threadMode !== routine.threadMode) patch.threadMode = draft.threadMode;
   const cap = routineCapOf(draft);
@@ -321,6 +324,7 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
     capHint: useId(),
     capError: useId(),
     enabled: useId(),
+    notify: useId(),
     confirm: useId(),
   };
   const sheet = useRef<HTMLDivElement>(null);
@@ -496,6 +500,7 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
       schedule: result.schedule,
       timezone: draft.timezone,
       enabled: draft.enabled,
+      notify: draft.notify,
       catchUp: draft.catchUp,
       threadMode: draft.threadMode,
       ...(capDaily !== null && { capDaily }),
@@ -893,6 +898,23 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
               </span>
             </label>
 
+            <label className="memory-check routine-switch">
+              <input
+                id={ids.notify}
+                type="checkbox"
+                role="switch"
+                checked={draft.notify}
+                onChange={(e) => change((d) => ({ ...d, notify: e.target.checked }))}
+              />
+              <span className="routine-switch-text">
+                <span className="routine-switch-label">{t('routineNotifyLabel')}</span>
+                <span className="field-hint">{t(draft.notify ? 'routineNotifyOn' : 'routineNotifyOff')}</span>
+              </span>
+            </label>
+
+            {/* P5-B2: how often it runs, what a run has cost lately, and whether it would pass its cap today. */}
+            <RoutineForecastLine bridge={bridge} routineId={routine?.id ?? null} />
+
             {/* Advanced: the schedule written directly, and how missed runs, threads and money go. */}
             <div className="routine-advanced">
               <button
@@ -1120,8 +1142,6 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
                       )}
                     </div>
                   )}
-                  {/* P5-B2: how often it runs, what a run has cost lately, and whether it would pass its cap today. */}
-                  <RoutineForecastLine bridge={bridge} routineId={routine?.id ?? null} />
                 </fieldset>
               </div>
             </div>

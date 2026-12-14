@@ -63,6 +63,7 @@ export function readRoutine(raw: unknown): RoutineSummary | null {
   if (!(cap === null || (typeof cap === 'number' && Number.isFinite(cap) && cap >= 0 && cap <= ROUTINE_CAP_MAX_USD))) return null;
   if (!(ROUTINE_CATCH_UP as readonly unknown[]).includes(r.catchUp)) return null;
   if (!(ROUTINE_THREAD_MODES as readonly unknown[]).includes(r.threadMode)) return null;
+  if (typeof r.notify !== 'boolean') return null;
   if (!isNullableId(r.threadId) || !isNullableTime(r.lastRunAt) || !isNullableTime(r.nextRunAt)) return null;
   if (!(r.lastStatus === null || (ROUTINE_RUN_STATUSES as readonly unknown[]).includes(r.lastStatus))) return null;
   if (!isTime(r.createdAt) || !isTime(r.updatedAt)) return null;
@@ -78,6 +79,7 @@ export function readRoutine(raw: unknown): RoutineSummary | null {
     capDaily: cap,
     catchUp: r.catchUp as RoutineSummary['catchUp'],
     threadMode: r.threadMode as RoutineSummary['threadMode'],
+    notify: r.notify,
     threadId: r.threadId,
     lastRunAt: r.lastRunAt,
     lastStatus: r.lastStatus as RoutineRunStatus | null,

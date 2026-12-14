@@ -44,6 +44,7 @@ describe('RoutineStore (P5-B1)', () => {
       capDaily: null,
       catchUp: 'run_once',
       threadMode: 'same',
+      notify: true,
       threadId: null,
       lastRunAt: null,
       lastStatus: null,
@@ -53,6 +54,15 @@ describe('RoutineStore (P5-B1)', () => {
     expect(store.list().map((x) => x.id)).toEqual([r.id]);
     expect(store.get(r.id)).toEqual(r);
     expect(store.get('nope')).toBeNull();
+  });
+
+  it('notify: on by default, off when asked, and an update changes only it', () => {
+    const quiet = store.create({ name: 'Quiet', botId, prompt: 'x', schedule: daily9, notify: false });
+    expect(quiet.notify).toBe(false);
+    const loud = store.update(quiet.id, { notify: true });
+    expect(loud).toEqual({ ...quiet, notify: true, updatedAt: loud.updatedAt });
+    expect(store.update(quiet.id, { name: 'Renamed' }).notify).toBe(true);
+    expect(code(() => store.update(quiet.id, { notify: 1 } as never))).toBe('ROUTINE_INVALID');
   });
 
   it('a routine for a room', () => {
