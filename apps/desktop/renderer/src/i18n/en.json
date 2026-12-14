@@ -160,6 +160,8 @@
   "botTitle": "{name}: {state}",
   "paletteTitle": "Commands",
   "palettePlaceholder": "Where to? Type to search",
+  "paletteCreate": "New",
+  "paletteGo": "Go to",
   "paletteActions": "Actions",
   "paletteEmpty": "Nothing matches “{query}”. Try another word.",
   "paletteCount": "Results: {count}",

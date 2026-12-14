@@ -160,6 +160,8 @@
   "botTitle": "{name}: {state}",
   "paletteTitle": "الأوامر",
   "palettePlaceholder": "إلى أين؟ اكتب للبحث",
+  "paletteCreate": "إنشاء",
+  "paletteGo": "انتقل إلى",
   "paletteActions": "الإجراءات",
   "paletteEmpty": "لا شيء يطابق «{query}». جرّب كلمة أخرى.",
   "paletteCount": "النتائج: {count}",
