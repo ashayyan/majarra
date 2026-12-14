@@ -57,6 +57,11 @@ const TABBABLE = 'button:not([disabled]), textarea:not([disabled]), input:not([d
  * opens on the inline-start side, where the Sun sits in the rail. Mount it only while open: it
  * remembers what had focus and gives it back on close.
  */
+
+/** Within one scope: what is remembered, or the skills. */
+type MemoryView = 'facts' | 'skills';
+const VIEWS: readonly MemoryView[] = ['facts', 'skills'];
+
 export function MemoryPanel({ bridge, onClose, onRecord, onTry, onRoutine }: MemoryPanelProps) {
   const t = useT();
   const locale = useLocale();
@@ -81,6 +86,8 @@ export function MemoryPanel({ bridge, onClose, onRecord, onTry, onRoutine }: Mem
     return kept !== null && kept.phase === 'draft' && kept.botId !== null ? kept.botId : 'user';
   });
   const [showEarlier, setShowEarlier] = useState(false);
+  // A recorded draft waits in the skill editor: open where it is.
+  const [view, setView] = useState<MemoryView>(() => (recordedDraft()?.phase === 'draft' ? 'skills' : 'facts'));
   const [listReload, setListReload] = useState(0);
   /** The last answer, with the request it answers; an older one shows as loading. */
   const [loaded, setLoaded] = useState<{ key: string; list: Exclude<ListState, { state: 'loading' }> } | null>(null);
@@ -311,6 +318,27 @@ export function MemoryPanel({ bridge, onClose, onRecord, onTry, onRoutine }: Mem
     focusNext.current = `tab:${key}`;
   };
 
+  const selectView = (next: MemoryView) => {
+    if (next === view) return;
+    freshStep();
+    setMode(null);
+    setView(next);
+  };
+  // Two tabs: either arrow moves to the other one, whatever the direction.
+  const onViewKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    const next: Record<string, MemoryView> = {
+      ArrowRight: view === 'facts' ? 'skills' : 'facts',
+      ArrowLeft: view === 'facts' ? 'skills' : 'facts',
+      Home: 'facts',
+      End: 'skills',
+    };
+    const to = next[e.key];
+    if (!to) return;
+    e.preventDefault();
+    selectView(to);
+    focusNext.current = `view:${to}`;
+  };
+
   const hint = bot ? fillTemplate(t('memoryBotHint'), { name: bot.name }) : t('memoryUserHint');
   const empty = bot ? fillTemplate(t('memoryEmptyBot'), { name: bot.name }) : t('memoryEmptyUser');
   const describedBy = [addHintId, addCountId, blank ? addErrorId : ''].filter(Boolean).join(' ');
@@ -387,135 +415,173 @@ export function MemoryPanel({ bridge, onClose, onRecord, onTry, onRoutine }: Mem
             </SuhailNote>
           )}
 
-          <form
-            className="memory-add"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void add();
-            }}
+          <div role="tablist" aria-label={t('memoryViews')} className="memory-views" onKeyDown={onViewKey}>
+            {VIEWS.map((v) => (
+              <button
+                key={v}
+                type="button"
+                role="tab"
+                id={`${panelId}-view-${v}`}
+                className="memory-view-tab"
+                aria-selected={view === v}
+                aria-controls={`${panelId}-view-${v}-panel`}
+                tabIndex={view === v ? 0 : -1}
+                data-focus={`view:${v}`}
+                onClick={() => selectView(v)}
+              >
+                {t(v === 'facts' ? 'memoryViewFacts' : 'memoryViewSkills')}
+              </button>
+            ))}
+          </div>
+          {/* Both stay mounted, so a half-written skill or an open import survives a switch. */}
+          <div
+            id={`${panelId}-view-facts-panel`}
+            role="tabpanel"
+            aria-labelledby={`${panelId}-view-facts`}
+            className="memory-view"
+            hidden={view !== 'facts'}
           >
-            <label htmlFor={addId} className="field-label">
-              {t('memoryAddLabel')}
-            </label>
-            <textarea
-              id={addId}
-              className="memory-input"
-              dir="auto"
-              rows={2}
-              maxLength={MEMORY_TEXT_MAX}
-              value={draft}
-              data-focus="add"
-              aria-invalid={blank || undefined}
-              aria-describedby={describedBy}
-              onChange={(e) => {
-                setDraft(e.target.value);
-                if (blank) setBlank(false);
+            <form
+              className="memory-add"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void add();
               }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-                  e.preventDefault();
-                  void add();
-                }
+            >
+              <label htmlFor={addId} className="field-label">
+                {t('memoryAddLabel')}
+              </label>
+              <textarea
+                id={addId}
+                className="memory-input"
+                dir="auto"
+                rows={2}
+                maxLength={MEMORY_TEXT_MAX}
+                value={draft}
+                data-focus="add"
+                aria-invalid={blank || undefined}
+                aria-describedby={describedBy}
+                onChange={(e) => {
+                  setDraft(e.target.value);
+                  if (blank) setBlank(false);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    void add();
+                  }
+                }}
+              />
+              <div className="memory-add-row">
+                <p id={addHintId} className="field-hint">
+                  {t('memoryAddHint')}
+                </p>
+                <span id={addCountId} className="field-count num-small" dir="ltr">
+                  {fillTemplate(t('memoryCount'), { count: String(draft.length), max: String(MEMORY_TEXT_MAX) })}
+                </span>
+                <button type="submit" className="btn btn-primary" aria-disabled={busy || undefined}>
+                  {t('memoryAdd')}
+                </button>
+              </div>
+              {blank && (
+                <p id={addErrorId} className="field-error">
+                  {t('memoryBlank')}
+                </p>
+              )}
+            </form>
+
+            <MemoryImport
+              bridge={bridge}
+              scope={toScope(scope)}
+              onAdded={(added) => {
+                setStatus(fillTemplate(t('memoryImportAdded'), { count: String(added) }));
+                setListReload((n) => n + 1);
               }}
             />
-            <div className="memory-add-row">
-              <p id={addHintId} className="field-hint">
-                {t('memoryAddHint')}
-              </p>
-              <span id={addCountId} className="field-count num-small" dir="ltr">
-                {fillTemplate(t('memoryCount'), { count: String(draft.length), max: String(MEMORY_TEXT_MAX) })}
-              </span>
-              <button type="submit" className="btn btn-primary" aria-disabled={busy || undefined}>
-                {t('memoryAdd')}
-              </button>
-            </div>
-            {blank && (
-              <p id={addErrorId} className="field-error">
-                {t('memoryBlank')}
+
+            {note && (
+              <SuhailNote>
+                <p className="suhail-note-text">{t(note)}</p>
+              </SuhailNote>
+            )}
+            <p role="status" className="memory-status">
+              {status}
+            </p>
+
+            {list.state === 'loading' && (
+              <div className="memory-loading">
+                <Skeleton variant="list" />
+                <p className="muted small">{t('memoryLoading')}</p>
+              </div>
+            )}
+            {list.state === 'error' && (
+              <SuhailNote
+                action={
+                  <button type="button" className="btn btn-ghost btn-small" onClick={() => setListReload((n) => n + 1)}>
+                    {t('retry')}
+                  </button>
+                }
+              >
+                <p className="suhail-note-text">{t('memoryListError')}</p>
+              </SuhailNote>
+            )}
+            {list.state === 'ready' && entries.length === 0 && (
+              <div className="memory-empty">
+                <Suhail scale={3} />
+                <p>{empty}</p>
+              </div>
+            )}
+            {list.state === 'ready' && entries.length > 0 && (
+              <p className="memory-pinned num-small">
+                {fillTemplate(t('memoryPinnedUsage'), { used: COUNT_FORMAT[locale].format(pinnedUsed), max: COUNT_FORMAT[locale].format(list.max) })}
               </p>
             )}
-          </form>
-
-          <MemoryImport
-            bridge={bridge}
-            scope={toScope(scope)}
-            onAdded={(added) => {
-              setStatus(fillTemplate(t('memoryImportAdded'), { count: String(added) }));
-              setListReload((n) => n + 1);
-            }}
-          />
-
-          {note && (
-            <SuhailNote>
-              <p className="suhail-note-text">{t(note)}</p>
-            </SuhailNote>
-          )}
-          <p role="status" className="memory-status">
-            {status}
-          </p>
-
-          {list.state === 'loading' && (
-            <div className="memory-loading">
-              <Skeleton variant="list" />
-              <p className="muted small">{t('memoryLoading')}</p>
-            </div>
-          )}
-          {list.state === 'error' && (
-            <SuhailNote
-              action={
-                <button type="button" className="btn btn-ghost btn-small" onClick={() => setListReload((n) => n + 1)}>
-                  {t('retry')}
-                </button>
-              }
-            >
-              <p className="suhail-note-text">{t('memoryListError')}</p>
-            </SuhailNote>
-          )}
-          {list.state === 'ready' && entries.length === 0 && (
-            <div className="memory-empty">
-              <Suhail scale={3} />
-              <p>{empty}</p>
-            </div>
-          )}
-          {list.state === 'ready' && entries.length > 0 && (
-            <p className="memory-pinned num-small">
-              {fillTemplate(t('memoryPinnedUsage'), { used: COUNT_FORMAT[locale].format(pinnedUsed), max: COUNT_FORMAT[locale].format(list.max) })}
-            </p>
-          )}
-          {list.state === 'ready' && entries.length > 0 && (
-            <ol className="memory-facts" aria-label={t('memoryList')}>
-              {entries.map((entry) => {
-                const id = entry.fact.id;
-                const factMode: FactMode = mode?.id === id ? mode.kind : 'view';
-                return (
-                  <FactItem
-                    key={id}
-                    entry={entry}
-                    mode={factMode}
-                    showEarlier={showEarlier}
-                    busy={busy}
-                    onEdit={() => {
-                      freshStep();
-                      setMode({ id, kind: 'edit' });
-                      focusNext.current = `editbox:${id}`;
-                    }}
-                    onAskForget={() => {
-                      freshStep();
-                      setMode({ id, kind: 'confirm' });
-                      focusNext.current = `keep:${id}`;
-                    }}
-                    onBack={() => {
-                      focusNext.current = `${factMode === 'edit' ? 'edit' : 'forget'}:${id}`;
-                      setMode(null);
-                    }}
-                    onSave={(text) => void save(entry, text)}
-                    onForget={() => void forget(entry)}
-                    onPin={() => void pin(entry)}
-                  />
-                );
-              })}
-            </ol>
-          )}
+            {list.state === 'ready' && entries.length > 0 && (
+              <ol className="memory-facts" aria-label={t('memoryList')}>
+                {entries.map((entry) => {
+                  const id = entry.fact.id;
+                  const factMode: FactMode = mode?.id === id ? mode.kind : 'view';
+                  return (
+                    <FactItem
+                      key={id}
+                      entry={entry}
+                      mode={factMode}
+                      showEarlier={showEarlier}
+                      busy={busy}
+                      onEdit={() => {
+                        freshStep();
+                        setMode({ id, kind: 'edit' });
+                        focusNext.current = `editbox:${id}`;
+                      }}
+                      onAskForget={() => {
+                        freshStep();
+                        setMode({ id, kind: 'confirm' });
+                        focusNext.current = `keep:${id}`;
+                      }}
+                      onBack={() => {
+                        focusNext.current = `edit:${id}`;
+                        setMode(null);
+                      }}
+                      onKeep={() => {
+                        focusNext.current = `forget:${id}`;
+                        setMode({ id, kind: 'edit' });
+                      }}
+                      onSave={(text) => void save(entry, text)}
+                      onForget={() => void forget(entry)}
+                      onPin={() => void pin(entry)}
+                    />
+                  );
+                })}
+              </ol>
+            )}
+          </div>
+          <div
+            id={`${panelId}-view-skills-panel`}
+            role="tabpanel"
+            aria-labelledby={`${panelId}-view-skills`}
+            className="memory-view"
+            hidden={view !== 'skills'}
+          >
           <SkillsSection
             key={scope}
             bridge={bridge}
@@ -524,14 +590,17 @@ export function MemoryPanel({ bridge, onClose, onRecord, onTry, onRoutine }: Mem
             {...(onTry ? { onTry } : {})}
             {...(onRoutine ? { onRoutine } : {})}
           />
+          </div>
         </div>
 
-        <footer className="memory-foot">
-          <label className="memory-check">
-            <input type="checkbox" checked={showEarlier} onChange={(e) => setShowEarlier(e.target.checked)} />
-            <span>{t('memoryShowEarlier')}</span>
-          </label>
-        </footer>
+        {view === 'facts' && (
+          <footer className="memory-foot">
+            <label className="memory-check">
+              <input type="checkbox" checked={showEarlier} onChange={(e) => setShowEarlier(e.target.checked)} />
+              <span>{t('memoryShowEarlier')}</span>
+            </label>
+          </footer>
+        )}
       </div>
     </div>,
     document.body,
