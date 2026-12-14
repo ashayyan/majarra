@@ -5,7 +5,8 @@ import { useT } from '../i18n';
 /**
  * UX-9 (DESIGN.md §4): below 720 px the full rail opens as a modal drawer from the title bar's Menu.
  * It is portalled out of the shell so the narrow shell's rail rules don't reach it. Esc, the backdrop
- * or any navigation closes it, and focus returns to what opened it.
+ * or any button in it but a section fold closes it (each one opens a screen, a chat, an editor or a
+ * dialog), and focus returns to what opened it.
  */
 export function RailDrawer({ open, onClose, children }: { open: boolean; onClose: () => void; children: ReactNode }) {
   if (!open || typeof document === 'undefined') return null;
@@ -22,7 +23,11 @@ function DrawerDialog({ onClose, children }: { onClose: () => void; children: Re
       if (typeof dialog.showModal === 'function') dialog.showModal();
       else dialog.setAttribute('open', '');
     }
-    return () => opener?.focus();
+    // Give focus back only if nothing took it (the palette or an editor focuses its own field).
+    return () => {
+      const now = document.activeElement;
+      if (!now || now === document.body) opener?.focus();
+    };
   }, []);
   return (
     <dialog
@@ -34,7 +39,9 @@ function DrawerDialog({ onClose, children }: { onClose: () => void; children: Re
         onClose();
       }}
       onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
+        if (event.target === event.currentTarget) return onClose();
+        const button = event.target instanceof Element ? event.target.closest('button') : null;
+        if (button && !button.classList.contains('rail-fold')) onClose();
       }}
     >
       {children}
