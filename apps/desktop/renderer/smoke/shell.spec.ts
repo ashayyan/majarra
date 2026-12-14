@@ -167,6 +167,10 @@ for (const lang of ['ar', 'en'] as const) {
     const drawer = page.getByRole('dialog', { name: en ? 'Menu' : 'القائمة' });
     await expect(drawer).toBeVisible();
     await expect(drawer.getByRole('button', { name: en ? 'Search or command' : 'ابحث أو نفّذ أمرًا' })).toBeVisible();
+    // Shortcuts stand down while the drawer is open: nothing opens behind it.
+    await page.keyboard.press('Control+Slash');
+    await page.keyboard.press('Control+KeyK');
+    await expect(page.getByRole('dialog')).toHaveCount(1);
     const box = await drawer.boundingBox();
     expect(box && box.x >= 0 && box.x + box.width <= 390).toBe(true);
     // The drawer sits on the reading side's start: right in Arabic, left in English.

@@ -33,6 +33,9 @@ function DrawerDialog({ onClose, children }: { onClose: () => void; children: Re
     <dialog
       ref={ref}
       className="rail-drawer"
+      // The keymap stands down for an open modal (only Stop all gets past), as it does for the palette.
+      role="dialog"
+      aria-modal="true"
       aria-label={t('railMenu')}
       onCancel={(event) => {
         event.preventDefault();
