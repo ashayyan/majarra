@@ -4,6 +4,7 @@ import type { TodayUsage } from '../galaxy/model';
 import { SHORTCUTS } from '../keymap/keymap';
 import { Keys } from '../palette/CommandPalette';
 import { TodayKpi } from './TodayKpi';
+import { PixelIcon } from '../sprites/Icons';
 
 interface TopbarProps {
   today: TodayUsage;
@@ -13,6 +14,9 @@ interface TopbarProps {
   /** Opens the usage screen from the Today tile (P1-F3); without it the tile is not a control. */
   onOpenUsage?: () => void;
   usageOpen?: boolean;
+  /** Below 720 px: opens the rail drawer (UX-9). */
+  onOpenMenu?: (() => void) | undefined;
+  menuOpen?: boolean;
 }
 
 /**
@@ -26,9 +30,12 @@ export function Topbar({
   onOpenPalette,
   onOpenUsage,
   usageOpen = false,
+  onOpenMenu,
+  menuOpen = false,
 }: TopbarProps) {
   return (
     <header className="topbar">
+      {onOpenMenu && <MenuButton open={menuOpen} onOpen={onOpenMenu} />}
       <BrandMark />
       <TodayKpi today={today} {...(onOpenUsage ? { onOpen: onOpenUsage } : {})} open={usageOpen} />
       <div className="topbar-actions">
@@ -58,6 +65,22 @@ function BrandMark() {
 }
 
 /** Opens the command palette (UX-5). Ctrl+K does the same from anywhere (keymap). */
+function MenuButton({ open, onOpen }: { open: boolean; onOpen: () => void }) {
+  const t = useT();
+  return (
+    <button
+      type="button"
+      className="btn btn-ghost btn-menu"
+      aria-label={t('railMenu')}
+      aria-haspopup="dialog"
+      aria-expanded={open}
+      onClick={onOpen}
+    >
+      <PixelIcon name="menu" scale={2} />
+    </button>
+  );
+}
+
 function PaletteButton({ open, onOpen }: { open: boolean; onOpen: () => void }) {
   const t = useT();
   return (
