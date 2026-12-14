@@ -1,7 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import { launchApp, type LaunchedApp } from '../launch-app.js';
 
-// P0-Q3: RTL visual baseline of the real shell, rendered inside Electron.
+// P0-Q3: visual baseline of the real shell, rendered inside Electron. UX-7: Arabic (RTL) and
+// English (LTR), each dark and light at 1280 and 360 px.
 // Baselines are Windows-only (e2e/tests/__screenshots__/**-win32.png): fonts and
 // antialiasing differ per OS, and Windows is the ship target. Update them on purpose with
 // `pnpm --filter @majarra/e2e e2e --update-snapshots` on Windows, or from the CI artifact.
@@ -11,26 +12,37 @@ import { launchApp, type LaunchedApp } from '../launch-app.js';
 const THEME_KEY = 'majarra.theme';
 const THEMES = ['dark', 'light'] as const;
 const WIDTHS = [1280, 360] as const;
+const LOCALES = [
+  ['ar', 'rtl'],
+  ['en', 'ltr'],
+] as const;
 const HEIGHT = 800;
 
-let launched: LaunchedApp;
+type Locale = (typeof LOCALES)[number][0];
+
+let launched: LaunchedApp | null = null;
+let launchedLocale: Locale | null = null;
 let page: Page;
 
 test.describe.configure({ mode: 'serial' });
-test.skip(process.platform !== 'win32', 'RTL snapshot baselines are recorded on Windows only');
-
-test.beforeAll(async () => {
-  launched = await launchApp();
-  page = launched.page;
-  await page.waitForLoadState('load');
-});
+test.skip(process.platform !== 'win32', 'Snapshot baselines are recorded on Windows only');
 
 test.afterAll(async () => {
   // Deletes the temporary profile, theme and all.
   await launched?.close();
 });
 
-async function settle(theme: (typeof THEMES)[number], width: number): Promise<void> {
+/** One app per locale: the saved locale is read at launch. */
+async function appIn(locale: Locale): Promise<void> {
+  if (launched !== null && launchedLocale === locale) return;
+  await launched?.close();
+  launched = await launchApp({ locale });
+  launchedLocale = locale;
+  page = launched.page;
+  await page.waitForLoadState('load');
+}
+
+async function settle(theme: (typeof THEMES)[number], width: number, dir: 'rtl' | 'ltr'): Promise<void> {
   await page.setViewportSize({ width, height: HEIGHT });
   // P2-F1: the galaxy's orbits step on a timer; reduced motion holds the sky at its first frame,
   // so the baseline does not depend on when the shot was taken.
@@ -41,7 +53,7 @@ async function settle(theme: (typeof THEMES)[number], width: number): Promise<vo
   await page.clock.setFixedTime(new Date(2026, 0, 15, 15, 0, 0));
   await page.evaluate(([key, value]) => window.localStorage.setItem(key, value), [THEME_KEY, theme] as const);
   await page.reload();
-  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+  await expect(page.locator('html')).toHaveAttribute('dir', dir);
   await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
   // The thread list asks main over IPC; shoot only once it has answered.
   await expect(page.locator('section.threads')).toHaveAttribute('aria-busy', 'false');
@@ -54,13 +66,16 @@ async function settle(theme: (typeof THEMES)[number], width: number): Promise<vo
   expect(await page.evaluate(() => window.innerWidth)).toBe(width);
 }
 
-for (const theme of THEMES) {
-  for (const width of WIDTHS) {
-    test(`shell ${theme} ${width}px matches the RTL baseline`, async () => {
-      await settle(theme, width);
-      // No sideways page scroll at any width (BRAND.md layout rule).
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-      await expect(page).toHaveScreenshot(`shell-${theme}-${width}.png`, { fullPage: true });
-    });
+for (const [locale, dir] of LOCALES) {
+  for (const theme of THEMES) {
+    for (const width of WIDTHS) {
+      test(`shell ${locale} ${theme} ${width}px matches the ${dir.toUpperCase()} baseline`, async () => {
+        await appIn(locale);
+        await settle(theme, width, dir);
+        // No sideways page scroll at any width (BRAND.md layout rule).
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+        await expect(page).toHaveScreenshot(`shell-${locale}-${theme}-${width}.png`, { fullPage: true });
+      });
+    }
   }
 }

@@ -3,7 +3,7 @@ name: CI
 # P0-Q1: Windows CI for the pnpm workspace, rebuilt from trial T4 (docs/trials/T4.md).
 # Renderer smoke: the dev-page Playwright suite (apps/desktop/renderer/smoke) on Ubuntu Chromium.
 # P0-Q2: Electron launch smoke (e2e/) against the built main process on Windows and Ubuntu.
-# P0-Q3: RTL visual snapshots (e2e/tests/visual.spec.ts) run in the same e2e step, Windows only.
+# P0-Q3/UX-7: RTL and LTR visual snapshots (e2e/tests/visual.spec.ts) run in the same e2e step, Windows only.
 # P1-Q2: FakeEngine harness. The shipped build is checked to strip the MAJARRA_FAKE_SCRIPT selector,
 #        then main is rebuilt with MAJARRA_E2E_BUILD=1 for the full e2e run.
 # P0-B8: package job builds the per-user NSIS installer from the shipped build, checks its fuses
