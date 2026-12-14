@@ -103,7 +103,8 @@ describe('App chat (P1-F1b)', () => {
     expect(pick).toHaveAttribute('aria-current', 'true');
     const main = screen.getByRole('main');
     expect(within(main).getByRole('heading', { level: 2 })).toHaveTextContent('Fix CI on Windows runner');
-    await user.click(within(main).getByRole('button', { name: 'محادثة جديدة' }));
+    await user.click(within(main).getByRole('button', { name: ar.chatMore }));
+    await user.click(within(main).getByText(ar.chatNew));
     expect(within(main).getByRole('heading', { level: 2 })).toHaveTextContent(ar.galaxyHomeTitle);
     expect(screen.getByRole('button', { name: /Fix CI on Windows runner/ })).not.toHaveAttribute('aria-current');
   });

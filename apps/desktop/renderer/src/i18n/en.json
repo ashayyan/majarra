@@ -55,6 +55,7 @@
   "engineVersion": "Version",
   "engineVersionUnknown": "Unknown",
   "chatNew": "New chat",
+  "chatMore": "More",
   "chatMessages": "Messages",
   "chatLoading": "Loading messages…",
   "chatLoadError": "I couldn't open this conversation.",

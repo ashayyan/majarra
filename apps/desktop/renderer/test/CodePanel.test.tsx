@@ -13,6 +13,7 @@ import type { MajarraBridge } from '../src/bridge';
 import { createMockBridge, SAMPLE_THREADS } from '../src/mockBridge';
 import ar from '../src/i18n/ar.json';
 import en from '../src/i18n/en.json';
+import { chatMenuItem, pickChatMenu } from './chatMenuPick';
 
 /** P7-F1: the git copy panel and its diff, over the mock bridge. */
 
@@ -183,21 +184,25 @@ describe('CodePanel (P7-F1)', () => {
 });
 
 describe('ChatView with a git copy (P7-F1)', () => {
-  it('has no header button until the chat has a copy; the palette opens the panel', async () => {
+  it('the header menu offers to start a copy, then shows or hides its changes; the palette opens the panel', async () => {
     const bridge = createMockBridge({ threads: SAMPLE_THREADS });
     const user = userEvent.setup();
     const { rerender } = render(<ChatView bridge={bridge} threadId={THREAD} />);
     await screen.findByText(ar.chatEmptyTitle);
-    expect(screen.queryByRole('button', { name: ar.codeOpen })).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: ar.codeHeading })).not.toBeInTheDocument();
+    // No copy yet: the menu starts one (it was only in the palette before).
+    expect(await chatMenuItem(user, ar.chatMore, ar.cmdCode)).toHaveAttribute('role', 'menuitem');
+    expect(screen.queryByText(ar.codeOpen)).not.toBeInTheDocument();
+    await user.click(screen.getByText(ar.cmdCode));
+    expect(await screen.findByRole('button', { name: ar.codeStartPick })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: ar.codeClose }));
 
     rerender(<ChatView bridge={bridge} threadId={THREAD} codeRequest={1} />);
     await user.click(await screen.findByRole('button', { name: ar.codeStartPick }));
-    const toggle = await screen.findByRole('button', { name: ar.codeOpen });
-    expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    await user.click(toggle);
+    expect(await chatMenuItem(user, ar.chatMore, ar.codeOpen)).toHaveAttribute('aria-checked', 'true');
+    await user.click(screen.getByText(ar.codeOpen));
     expect(screen.queryByRole('heading', { name: ar.codeHeading })).not.toBeInTheDocument();
-    await user.click(toggle);
+    await pickChatMenu(user, ar.chatMore, ar.codeOpen);
     expect(await screen.findByText('src/greet.ts')).toBeInTheDocument();
   });
 });

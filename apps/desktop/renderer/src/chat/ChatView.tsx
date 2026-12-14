@@ -76,9 +76,11 @@ import { RoomOwner } from '../rooms/RoomOwner';
 import { RoomSky, SpeakerTag, type Speaker } from '../rooms/RoomSky';
 import { useMentions } from '../rooms/useMentions';
 import { useJob } from '../jobs/useJob';
-import { JobPanel, JobStartButton } from '../jobs/JobPanel';
-import { CodeButton, CodePanel, useWorktree } from '../code/CodePanel';
-import { TerminalButton, TerminalPanel } from '../code/TerminalPanel';
+import { JobPanel } from '../jobs/JobPanel';
+import { isJobActive } from '../jobs/api';
+import { CodePanel, useWorktree } from '../code/CodePanel';
+import { ChatMenu, type ChatMenuItem } from './ChatMenu';
+import { TerminalPanel } from '../code/TerminalPanel';
 import { AttachedFiles } from './AttachedFiles';
 import { useEngineUsage } from '../usage/RunCostLine';
 import { MicButton } from '../voice/MicButton';
@@ -1153,6 +1155,23 @@ export function ChatView({
   };
   const hintId = `${headingId}-hint`;
 
+  // One header menu instead of a row of buttons; a chat without a git copy can start one here too.
+  const menuItems: ChatMenuItem[] = [];
+  if (state.threadId && !(job.job && isJobActive(job.job))) {
+    menuItems.push({ id: 'job', label: t('jobStartOpen'), open: jobForm, run: () => setJobForm((o) => !o) });
+  }
+  if (bridge && state.threadId && !room) {
+    menuItems.push(
+      code.worktree
+        ? { id: 'code', label: t('codeOpen'), open: codeOpen, run: () => setCodeOpen((o) => !o) }
+        : { id: 'code', label: t('cmdCode'), run: () => setCodeOpen(true) },
+    );
+  }
+  if (bridge && state.threadId && !room && code.worktree) {
+    menuItems.push({ id: 'terminal', label: t('terminalOpen'), open: terminalOpen, run: () => setTerminalOpen((o) => !o) });
+  }
+  if (threadId && onNewChat) menuItems.push({ id: 'new', label: t('chatNew'), run: onNewChat });
+
   return (
     <section className="card chat" aria-labelledby={headingId} aria-busy={state.load === 'loading' || running}>
       <header className="chat-head">
@@ -1170,9 +1189,6 @@ export function ChatView({
         {(state.threadId || threadId) && (
           // One row of actions under a long title, so the header never takes the chat's room.
           <div className="chat-head-actions">
-            {state.threadId && <JobStartButton state={job} open={jobForm} onOpen={() => setJobForm((o) => !o)} />}
-            {state.threadId && !room && code.worktree && <CodeButton open={codeOpen} onToggle={() => setCodeOpen((o) => !o)} />}
-            {state.threadId && !room && code.worktree && <TerminalButton open={terminalOpen} onToggle={() => setTerminalOpen((o) => !o)} />}
             {state.threadId && !room && (
               <button
                 type="button"
@@ -1186,11 +1202,7 @@ export function ChatView({
                   : fillTemplate(t('chatHeadModeModel'), { mode: modeName(currentMode), model: modelName })}
               </button>
             )}
-            {threadId && onNewChat && (
-              <button type="button" className="btn btn-ghost" onClick={onNewChat}>
-                {t('chatNew')}
-              </button>
-            )}
+            <ChatMenu items={menuItems} />
           </div>
         )}
         {room && room.members.length > 0 && (

@@ -17,6 +17,7 @@ import { formatLatency } from '../src/chat/replyMeta';
 import { formatRate } from '../src/chat/speed';
 import { formatCount } from '../src/usage/format';
 import { createMockBridge, SAMPLE_THREADS, type MockBridge } from '../src/mockBridge';
+import { chatMenuItem, pickChatMenu } from './chatMenuPick';
 import ar from '../src/i18n/ar.json';
 import en from '../src/i18n/en.json';
 
@@ -243,7 +244,7 @@ describe('job api', () => {
 describe('job panel states', () => {
   it('shows nothing for a thread that never had a job, and offers to start one', async () => {
     open(mock());
-    expect(await screen.findByRole('button', { name: en.jobStartOpen })).toBeVisible();
+    expect(await chatMenuItem(userEvent.setup(), en.chatMore, en.jobStartOpen)).toBeVisible();
     expect(screen.queryByRole('region', { name: en.jobHeading })).toBeNull();
   });
 
@@ -256,7 +257,9 @@ describe('job panel states', () => {
     expect(card).not.toHaveTextContent(/Spent/);
     expect(within(card).getByRole('button', { name: en.jobStop })).toBeVisible();
     // An unfinished job: no second one can be started from the header.
-    expect(screen.queryByRole('button', { name: en.jobStartOpen })).toBeNull();
+    await userEvent.setup().click(screen.getByRole('button', { name: en.chatMore }));
+    expect(screen.getByRole('menu')).toBeVisible();
+    expect(screen.queryByText(en.jobStartOpen)).toBeNull();
   });
 
   it('running with a failed try: the step being retried, its failure and tries, and what proves each item', async () => {
@@ -471,7 +474,7 @@ describe('job panel states', () => {
     expect(steps().every((li) => li.textContent?.includes(en.jobItemDone))).toBe(true);
     expect(steps()[2]).toHaveTextContent(fillTemplate(en.jobProof, { value: 'proof 2' }));
     expect(within(card).queryByRole('button', { name: en.jobStop })).toBeNull();
-    expect(screen.getByRole('button', { name: en.jobStartOpen })).toBeVisible();
+    expect(await chatMenuItem(userEvent.setup(), en.chatMore, en.jobStartOpen)).toBeVisible();
   });
 
   it('cancelled: said in words, open steps read as not done', async () => {
@@ -504,7 +507,7 @@ describe('job actions', () => {
     const { bridge, invoke } = watched(mock());
     open(bridge, 'en', { initialDraft: 'Ship the landing page' });
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: en.jobStartOpen }));
+    await pickChatMenu(user, en.chatMore, en.jobStartOpen);
     const form = screen.getByRole('form', { name: en.jobStartTitle });
     const goal = within(form).getByRole('textbox', { name: en.jobGoalLabel });
     expect(goal).toHaveValue('Ship the landing page');
@@ -524,7 +527,7 @@ describe('job actions', () => {
     const { bridge, invoke } = watched(mock());
     open(bridge);
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: en.jobStartOpen }));
+    await pickChatMenu(user, en.chatMore, en.jobStartOpen);
     const form = screen.getByRole('form', { name: en.jobStartTitle });
     await user.click(within(form).getByRole('button', { name: en.jobStart }));
     expect(form).toHaveTextContent(en.jobGoalEmpty);
@@ -539,7 +542,7 @@ describe('job actions', () => {
   ])('says %s in plain words', async (code, words) => {
     open(mock([], { fail: { 'job.start': code } }));
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: en.jobStartOpen }));
+    await pickChatMenu(user, en.chatMore, en.jobStartOpen);
     const form = screen.getByRole('form', { name: en.jobStartTitle });
     await user.type(within(form).getByRole('textbox', { name: en.jobGoalLabel }), 'Anything');
     await user.click(within(form).getByRole('button', { name: en.jobStart }));
@@ -713,7 +716,7 @@ describe('site warnings before a job starts (P12-D3)', () => {
     );
     open(bridge, 'en', { initialDraft: 'Post the job ad on LinkedIn' });
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: en.jobStartOpen }));
+    await pickChatMenu(user, en.chatMore, en.jobStartOpen);
     const form = screen.getByRole('form', { name: en.jobStartTitle });
     expect(await within(form).findByText(fillTemplate(en.jobSiteWarningKnown, { host: 'linkedin.com' }))).toBeVisible();
     expect(within(form).getByText(fillTemplate(en.jobSiteWarningLearned, { host: 'shop.example.com' }))).toBeVisible();
@@ -726,7 +729,7 @@ describe('site warnings before a job starts (P12-D3)', () => {
     const bridge = mock([], { siteWarnings: [{ host: 'linkedin.com', reason: 'guess' }] });
     open(bridge);
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: en.jobStartOpen }));
+    await pickChatMenu(user, en.chatMore, en.jobStartOpen);
     const form = screen.getByRole('form', { name: en.jobStartTitle });
     await user.type(within(form).getByRole('textbox', { name: en.jobGoalLabel }), 'Post on LinkedIn');
     await waitFor(() => expect(bridge.siteWarningGoals).toContain('Post on LinkedIn'));
