@@ -2070,5 +2070,17 @@
   "keyOpenChanges": "Open the changes (chats with a git copy)",
   "keyShortcuts": "Show this list",
   "cmdShortcuts": "Keyboard shortcuts",
-  "cmdShortcutsAlt": "keys keymap hotkeys keyboard"
+  "cmdShortcutsAlt": "keys keymap hotkeys keyboard",
+  "terminalOpen": "Terminal",
+  "terminalHeading": "Terminal in the git copy",
+  "terminalClose": "Close terminal",
+  "terminalNote": "What you type here runs on your computer, in this chat's git copy. Stop all ends it.",
+  "terminalStarting": "Opening the terminal…",
+  "terminalEnded": "The terminal ended.",
+  "terminalEndedCode": "The terminal ended (code {code}).",
+  "terminalRestart": "Open again",
+  "terminalNoWorktree": "Couldn't open the terminal: this chat has no git copy.",
+  "terminalUnavailable": "Couldn't open the terminal: it isn't available on this computer.",
+  "terminalLimit": "Couldn't open another terminal: close an open one first.",
+  "terminalFailed": "Couldn't open the terminal."
 }

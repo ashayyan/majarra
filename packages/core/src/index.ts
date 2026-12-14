@@ -919,6 +919,22 @@ export {
   type RepoMapToolsOptions,
 } from './coding/repo-map.js';
 export {
+  defaultTerminalShell,
+  killPidTree,
+  TERMINAL_BUFFER_MAX,
+  TERMINAL_KILL_WAIT_MS,
+  TERMINAL_READ_WAIT_MS,
+  TerminalManager,
+  terminalEnv,
+  type PtyProcess,
+  type PtySpawn,
+  type PtySpawnOptions,
+  type TerminalEvent,
+  type TerminalManagerOptions,
+  type TerminalOpenResult,
+  type TerminalShell,
+} from './coding/terminal-manager.js';
+export {
   readTelegramMessage,
   TELEGRAM_ANSWER_MAX,
   TELEGRAM_ASK_MAX,

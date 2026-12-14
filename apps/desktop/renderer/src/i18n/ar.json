@@ -2070,5 +2070,17 @@
   "keyOpenChanges": "فتح التغييرات (للمحادثات التي لها نسخة git)",
   "keyShortcuts": "عرض هذه القائمة",
   "cmdShortcuts": "اختصارات لوحة المفاتيح",
-  "cmdShortcutsAlt": "مفاتيح اختصار اختصارات لوحة"
+  "cmdShortcutsAlt": "مفاتيح اختصار اختصارات لوحة",
+  "terminalOpen": "الطرفية",
+  "terminalHeading": "الطرفية في نسخة git",
+  "terminalClose": "أغلق الطرفية",
+  "terminalNote": "ما تكتبه هنا يعمل على جهازك مباشرة، في نسخة git لهذه المحادثة. إيقاف الكل يُنهيه.",
+  "terminalStarting": "نفتح الطرفية…",
+  "terminalEnded": "انتهت الطرفية.",
+  "terminalEndedCode": "انتهت الطرفية (الرمز {code}).",
+  "terminalRestart": "افتح من جديد",
+  "terminalNoWorktree": "تعذّر فتح الطرفية: ليست لهذه المحادثة نسخة git.",
+  "terminalUnavailable": "تعذّر فتح الطرفية: الطرفية غير متاحة على هذا الجهاز.",
+  "terminalLimit": "تعذّر فتح طرفية أخرى: أغلق طرفية مفتوحة أولًا.",
+  "terminalFailed": "تعذّر فتح الطرفية."
 }

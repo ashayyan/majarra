@@ -285,3 +285,33 @@
 .code-share .approval-meta bdi {
   overflow-wrap: anywhere;
 }
+
+/* P7-B6: the coding chat's terminal. Its text stays left to right in the Arabic window. */
+.terminal {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  min-inline-size: 0;
+  padding-block: var(--s-3);
+  padding-inline: var(--s-4);
+  background: var(--raised);
+  border: 2px solid var(--line);
+}
+
+.terminal-status {
+  margin: 0;
+  color: var(--sand);
+}
+
+.terminal-status:empty {
+  display: none;
+}
+
+.terminal-screen {
+  block-size: 16rem;
+  min-inline-size: 0;
+  padding: var(--s-1);
+  overflow: hidden;
+  direction: ltr;
+  background: var(--night);
+}

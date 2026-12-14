@@ -110,6 +110,11 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'worktree.ask',
   'worktree.decide',
   'worktree.openPr',
+  'terminal.open',
+  'terminal.write',
+  'terminal.resize',
+  'terminal.read',
+  'terminal.kill',
   'attach.pick',
   'documents.list',
   'documents.get',
@@ -633,6 +638,18 @@ export interface BridgeRequests {
   'worktree.decide': { threadId: string; askId: string; decision: 'approve' | 'deny' };
   /** Opens the chat's last pull request on github.com in the person's browser. Resolves { opened }. */
   'worktree.openPr': { threadId: string };
+  /**
+   * P7-B6: the person's own shell in the chat's git worktree (main finds the folder and the
+   * program). Resolves { terminal: { terminalId, shell } | null, problem }.
+   */
+  'terminal.open': { threadId: string; cols: number; rows: number };
+  /** Keys typed or text pasted (at most 8000 characters a write). Resolves { written }. */
+  'terminal.write': { terminalId: string; data: string };
+  'terminal.resize': { terminalId: string; cols: number; rows: number };
+  /** Output after the cursor; main may wait a moment for some. Resolves { data, cursor, skipped, ended, exitCode, gone }. */
+  'terminal.read': { terminalId: string; cursor: number };
+  /** Ends the shell and what it started. Resolves { killed }. */
+  'terminal.kill': { terminalId: string };
   /**
    * P12-O3: main's own dialog for files to attach. Resolves { files: { id, name, cut? }[], refused:
    * { name, reason }[] }; never a path.

@@ -32,6 +32,7 @@ import {
   LearnReview,
   rememberListedTools,
   type ListedTools,
+  TerminalManager,
   WorktreeManager,
   RepoMapTools,
   withRepoMapTools,
@@ -144,6 +145,7 @@ import { createGmailClient, type GmailClient } from './gmail-client.js';
 import { createGithubClient, type GithubClient } from './github-client.js';
 import { createCatalogueService } from './catalogue.js';
 import { createStopAll, registerKillSwitch } from './kill-switch.js';
+import { loadNodePty, terminalBase } from './terminals.js';
 import { AskBar, askBarBounds, askBarTitle, openAskBarSettings, sendAskBarDraft, sendAskBarOpen } from './ask-bar.js';
 import { DeepLinkInbox, findDeepLink } from './deep-links.js';
 import { createAuditSaver } from './audit-export.js';
@@ -709,6 +711,16 @@ if (!app.requestSingleInstanceLock()) {
     // P7-B4: a chat may work in its own git worktree, a copy of a folder the person picks, kept
     // under the bots' workspace (so Just do it treats it like the rest of the workspace).
     const worktrees = new WorktreeManager({ db: store.db, rootDir: path.join(app.getPath('userData'), 'workspace', 'worktrees') });
+    // P7-B6: the person's own terminal in a coding chat, in that chat's worktree. node-pty loads on
+    // the first open only; where it is missing the terminal says so and nothing else changes.
+    const terminals = new TerminalManager({
+      loadPty: () => loadNodePty(terminalBase(app.isPackaged, process.resourcesPath, app.getAppPath()), log),
+      cwdFor: (threadId) => worktrees.cwdFor(threadId),
+      onEvent: (e) => {
+        log({ event: e.kind === 'opened' ? 'terminal-opened' : 'terminal-ended' });
+        if (e.kind === 'opened') audit.record({ kind: 'tool_call', summary: `terminal opened (${e.shell})` });
+      },
+    });
     // P9-B5: a coding chat (one with its own worktree) may ask for a map of its folder: files and
     // top-level names under a token budget, only when the bot calls it, never put in a prompt.
     const repoMapTools = new RepoMapTools({ folderFor: (threadId) => worktrees.cwdFor(threadId) });
@@ -1392,9 +1404,12 @@ if (!app.requestSingleInstanceLock()) {
             // P8-B6: Telegram stops polling the same way.
             telegram.dispose();
             pcControl.killSwitch();
+            // P7-B6: every terminal and what it started; answers within one second.
+            const endedTerminals = terminals.killAll();
             // P12-C4: the kill switch forgets the page too, so nothing goes back to it.
             await browserHost.close({ forget: true });
             const result = await orchestrator.stopAll();
+            await endedTerminals;
             return { stopped: result.stopped + cancelledJobs };
           },
         },
@@ -1424,6 +1439,7 @@ if (!app.requestSingleInstanceLock()) {
       void browserHost.close();
       connections.abort();
       catalogue.abort();
+      void terminals.killAll();
       orchestrator.abortAll();
       void otlp?.close();
       store.close();
@@ -1454,6 +1470,7 @@ if (!app.requestSingleInstanceLock()) {
           learn,
           // P7-B4: the folder is picked in main's own dialog. Push and open-PR use the GitHub
           // connector's token (P6-B3) for that one step, only after the person's yes on its card.
+          terminals,
           worktrees: createWorktreeService({
             manager: worktrees,
             github: githubFromConnections(signIns, GITHUB_MCP_URL),

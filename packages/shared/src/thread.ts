@@ -79,6 +79,13 @@ import type {
   WorktreeDiscardResponse,
   WorktreeGetResponse,
 } from './worktree.js';
+import type {
+  TerminalKillResponse,
+  TerminalOpenResponse,
+  TerminalReadResponse,
+  TerminalResizeResponse,
+  TerminalWriteResponse,
+} from './terminal.js';
 import type { AttachPickResponse } from './attachments.js';
 import type { DocumentsGetResponse, DocumentsKeepResponse, DocumentsListResponse } from './documents.js';
 import type { ToolDetail, ToolSummary } from './tool.js';
@@ -287,6 +294,11 @@ export interface IpcResponses {
   'worktree.ask': WorktreeAskResponse;
   'worktree.decide': WorktreeDecideResponse;
   'worktree.openPr': WorktreeOpenPrResponse;
+  'terminal.open': TerminalOpenResponse;
+  'terminal.write': TerminalWriteResponse;
+  'terminal.resize': TerminalResizeResponse;
+  'terminal.read': TerminalReadResponse;
+  'terminal.kill': TerminalKillResponse;
   'attach.pick': AttachPickResponse;
   'documents.list': DocumentsListResponse;
   'documents.get': DocumentsGetResponse;

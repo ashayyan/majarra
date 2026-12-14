@@ -180,7 +180,7 @@ for a small, isolated, clearly useful piece, with the MIT notice kept and Review
 | Plan mode | **Adopt** | engine flag + plan card in renderer (P7-F2) |
 | Queued and steering messages while a run streams | **Adopt** | orchestrator queue + composer state (P7-B1, P7-F3) |
 | Keyboard-first: model/permission/effort pickers, `mod+1..9` threads, configurable keymap file | **Adopt** | renderer keymap with RTL-aware labels (P7-F3) |
-| Built-in terminal (`node-pty`) | **Adopt later** | main + renderer xterm panel; v1.x only for coding bots (P7-B6) |
+| Built-in terminal (`node-pty`) | **Adopted** (P7-B6, 2026-12-13) | main + renderer xterm panel; the person's own shell in a coding chat's git copy, not a bot tool |
 | Fast UI with many runs (virtualized lists, server-side state) | **Adopt** | renderer: virtualized thread list/messages; budget test (P7-Q1) |
 | Remote control from phone (LAN, Tailscale, relay) | **Defer to cloud tier** | R6 |
 | Scheduled tasks, webhooks, durable workflows | **Already planned** | P5-B1; webhooks join R6 |
