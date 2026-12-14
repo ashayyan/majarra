@@ -112,8 +112,9 @@ export function App({
   const [theme, toggleTheme] = useTheme();
   const layout = useShellLayout();
   const drawerWidth = useDrawerWidth();
-  // The drawer stays open only while nothing navigates: a screen, a chat, an editor, memory or the palette.
-  const [drawerAt, setDrawerAt] = useState<string | null>(null);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  // Widening past the drawer breakpoint closes it, so narrowing again doesn't bring it back unasked.
+  if (drawerOpen && !drawerWidth) setDrawerOpen(false);
   const [chat, setChat] = useState<OpenChat>({ view: 0, threadId: null });
   const [reloadKey, setReloadKey] = useState(0);
   const refreshList = () => setReloadKey((n) => n + 1);
@@ -509,8 +510,6 @@ export function App({
     }
   });
 
-  const navAt = [view, chat.view, chat.threadId, editor ? (editor.bot?.id ?? 'new') : '', memoryOpen, paletteOpen].join('|');
-  const drawerOpen = drawerWidth && drawerAt === navAt;
 
   const rail = (foldable: boolean) => (
       <GalaxyRail
@@ -614,7 +613,7 @@ export function App({
         onOpenPalette={() => setPaletteOpen(true)}
         {...(openUsage ? { onOpenUsage: openUsage } : {})}
         usageOpen={view === 'usage'}
-        onOpenMenu={drawerWidth ? () => setDrawerAt(navAt) : undefined}
+        onOpenMenu={drawerWidth ? () => setDrawerOpen(true) : undefined}
         menuOpen={drawerOpen}
       />
 
@@ -622,7 +621,7 @@ export function App({
       <RecordingBar bridge={bridge} onDraft={() => setMemoryOpen(true)} />
 
       {rail(layout === 'wide')}
-      <RailDrawer open={drawerOpen} onClose={() => setDrawerAt(null)}>
+      <RailDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)}>
         {rail(true)}
       </RailDrawer>
 

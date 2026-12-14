@@ -180,6 +180,12 @@ for (const lang of ['ar', 'en'] as const) {
     await expect(drawer).toHaveCount(0);
     await expect(page.getByRole('dialog', { name: en ? 'Commands' : 'الأوامر' })).toBeVisible();
     await page.keyboard.press('Escape');
+    // Closing the palette doesn't bring the drawer back; a fold keeps it open.
+    await expect(drawer).toHaveCount(0);
+    await menu.click();
+    await drawer.getByRole('button', { name: en ? 'Bots' : 'البوتات' }).click();
+    await expect(drawer).toBeVisible();
+    await page.keyboard.press('Escape');
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow).toBeLessThanOrEqual(0);
   });
