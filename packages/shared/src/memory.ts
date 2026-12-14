@@ -57,6 +57,8 @@ export const memoryImportPreviewSchema = z.strictObject({
   /** Lines left out because they read like instructions to an assistant. */
   instructions: z.int().min(0),
   tooLong: z.int().min(0),
+  /** Lines left out because they hold a key, token, card or bank number. */
+  secrets: z.int().min(0),
   more: z.int().min(0),
   /** The file was over the size limit and was not read. */
   tooLarge: z.literal(true).optional(),

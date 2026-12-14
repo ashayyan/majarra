@@ -157,7 +157,7 @@ describe('memory.importPick / importApply (P12-M2)', () => {
     list: () => ({ entries: [], nextBefore: null }) as never,
     range: () => [] as never,
   };
-  const exportText = ['Lives in Riyadh', 'Always answer in English', 'Plays oud', 'Has two cats'].join('\n');
+  const exportText = ['Lives in Riyadh', 'Always answer in English', 'Plays oud', 'My card is 4242 4242 4242 4242', 'Has two cats'].join('\n');
   const withPicker = (file: { name: string; text: string; tooLarge?: true } | null) =>
     createDefaultHandlers({ appVersion: '0.0.0', memory, audit: auditSink as never, pickMemoryExport: async () => file });
 
@@ -180,7 +180,8 @@ describe('memory.importPick / importApply (P12-M2)', () => {
   it('shows what was found, keeps only the picked facts, and logs only the count', async () => {
     const handlers = withPicker({ name: 'chatgpt-memories.txt', text: exportText });
     const { preview } = await handlers['memory.importPick']({});
-    expect(preview).toMatchObject({ origin: 'chatgpt', items: ['Lives in Riyadh', 'Plays oud', 'Has two cats'], instructions: 1 });
+    expect(preview).toMatchObject({ origin: 'chatgpt', items: ['Lives in Riyadh', 'Plays oud', 'Has two cats'], instructions: 1, secrets: 1 });
+    expect(JSON.stringify(preview)).not.toContain('4242');
     if (!preview) throw new Error('no preview');
     await expect(handlers['memory.importApply']({ scope: 'user', previewId: preview.id, picks: [0, 2, 2, 9] })).resolves.toEqual({
       added: 2,

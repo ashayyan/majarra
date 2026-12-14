@@ -131,6 +131,8 @@ export interface MemoryImportPreview {
   /** Lines left out because they read like instructions to an assistant. */
   instructions: number;
   tooLong: number;
+  /** Lines left out because they hold a key, token, card or bank number. */
+  secrets: number;
   more: number;
   tooLarge: boolean;
 }
@@ -138,12 +140,12 @@ export interface MemoryImportPreview {
 /** A preview from main, field by field; anything off-shape is null. */
 export function readImportPreview(raw: unknown): MemoryImportPreview | null {
   if (!isRecord(raw)) return null;
-  const { id, origin, items, instructions, tooLong, more, tooLarge } = raw;
+  const { id, origin, items, instructions, tooLong, secrets, more, tooLarge } = raw;
   if (!isId(id) || (origin !== 'chatgpt' && origin !== 'gemini' && origin !== 'file')) return null;
   if (!Array.isArray(items) || items.length > MEMORY_IMPORT_MAX) return null;
   if (!items.every((i): i is string => typeof i === 'string' && i !== '' && i.length <= MEMORY_TEXT_MAX)) return null;
-  if (!count(instructions) || !count(tooLong) || !count(more) || (tooLarge !== undefined && tooLarge !== true)) return null;
-  return { id, origin, items, instructions, tooLong, more, tooLarge: tooLarge === true };
+  if (!count(instructions) || !count(tooLong) || !count(secrets) || !count(more) || (tooLarge !== undefined && tooLarge !== true)) return null;
+  return { id, origin, items, instructions, tooLong, secrets, more, tooLarge: tooLarge === true };
 }
 
 /** Main opens its own file dialog and reads the export; null when the person closed it. */
