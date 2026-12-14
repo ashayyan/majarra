@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App } from '../src/App';
@@ -320,5 +320,45 @@ describe('responsive layout classes', () => {
     renderShell({ galaxy: SAMPLE_GALAXY }, 'en');
     const list = within(rail('Galaxy')).getByRole('list', { name: 'Bots' });
     for (const bot of SAMPLE_GALAXY.bots) expect(within(list).getByText(bot.name)).toBeInTheDocument();
+  });
+});
+
+describe('UX-9 rail head, folds and foot (DESIGN.md §4, F11)', () => {
+  beforeEach(() => window.localStorage.clear());
+
+  it('starts with search, which opens the palette, and New chat', async () => {
+    const user = userEvent.setup();
+    renderShell({ galaxy: SAMPLE_GALAXY, bridge: createMockBridge({ threads: SAMPLE_THREADS }) });
+    const search = within(rail()).getByRole('button', { name: ar.railSearch });
+    expect(search).toHaveAttribute('aria-expanded', 'false');
+    await user.click(search);
+    expect(screen.getByRole('dialog', { name: ar.paletteTitle })).toBeInTheDocument();
+    expect(within(rail()).getByRole('button', { name: ar.chatNew })).toBeInTheDocument();
+  });
+
+  it('ends with Usage, Connected apps and Settings; the open one is marked', async () => {
+    const user = userEvent.setup();
+    renderShell({ galaxy: SAMPLE_GALAXY, bridge: createMockBridge({ threads: SAMPLE_THREADS }) });
+    const places = within(rail()).getByRole('list', { name: ar.railPlacesNav });
+    expect(within(places).getAllByRole('button').map((b) => b.textContent)).toEqual([
+      ar.usageTitle,
+      ar.connTitle,
+      ar.settingsTitle,
+    ]);
+    await user.click(within(places).getByRole('button', { name: ar.settingsTitle }));
+    expect(within(places).getByRole('button', { name: ar.settingsTitle })).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('folds a section from its title and remembers it on this device', async () => {
+    const user = userEvent.setup();
+    const { unmount } = renderShell({ galaxy: SAMPLE_GALAXY, bridge: createMockBridge({ threads: SAMPLE_THREADS }) });
+    const fold = within(rail()).getByRole('button', { name: ar.botsNav });
+    expect(fold).toHaveAttribute('aria-expanded', 'true');
+    await user.click(fold);
+    expect(fold).toHaveAttribute('aria-expanded', 'false');
+    expect(fold.closest('section')).toHaveAttribute('data-folded', 'true');
+    unmount();
+    renderShell({ galaxy: SAMPLE_GALAXY, bridge: createMockBridge({ threads: SAMPLE_THREADS }) });
+    expect(within(rail()).getByRole('button', { name: ar.botsNav })).toHaveAttribute('aria-expanded', 'false');
   });
 });

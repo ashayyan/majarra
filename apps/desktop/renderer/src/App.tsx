@@ -527,6 +527,17 @@ export function App({
         bots={railBots}
         rooms={railRooms}
         memoryOpen={memoryOpen}
+        nav={{
+          onSearch: () => setPaletteOpen(true),
+          searchOpen: paletteOpen,
+          onNewChat: newChat,
+          places: {
+            ...(openUsage ? { usage: openUsage } : {}),
+            ...(openConnections ? { connections: openConnections } : {}),
+            ...(openSettings ? { settings: openSettings } : {}),
+          },
+          current: view,
+        }}
         {...(openMemory ? { onOpenMemory: openMemory } : {})}
         {...(liveBots
           ? {

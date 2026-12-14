@@ -33,7 +33,7 @@
 
 .shell--wide {
   block-size: 100vh;
-  grid-template-columns: 304px minmax(0, 1fr) auto;
+  grid-template-columns: 264px minmax(0, 1fr) auto;
   grid-template-rows: auto minmax(0, 1fr);
   grid-template-areas:
     'top top top'
@@ -548,6 +548,120 @@
 
 .shell--wide .chat-composer {
   margin-block-start: auto;
+}
+
+/* ---------- UX-9 rail head, folds and foot (DESIGN.md §4, F11) ---------- */
+
+.rail-top {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+}
+
+.rail-search,
+.rail-new-chat,
+.rail-place {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  inline-size: 100%;
+  min-block-size: var(--control-h);
+  padding-inline: var(--s-3);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-m);
+  font: 400 14px/1.2 var(--f-body);
+  color: var(--canopus);
+  text-align: start;
+  cursor: pointer;
+}
+
+.rail-search {
+  background: var(--raised);
+  color: var(--sand);
+}
+
+.rail-search-label {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rail-new-chat:hover,
+.rail-place:hover,
+.rail-search:hover {
+  background: var(--raised);
+}
+
+.rail-place[aria-current='page'] {
+  background: var(--raised);
+  box-shadow: inset 2px 0 0 var(--gold);
+}
+
+.rail-place[aria-current='page']:dir(rtl) {
+  box-shadow: inset -2px 0 0 var(--gold);
+}
+
+.rail-search:focus-visible,
+.rail-new-chat:focus-visible,
+.rail-place:focus-visible,
+.rail-fold:focus-visible {
+  outline: var(--focus-width) solid var(--gold);
+  outline-offset: 2px;
+}
+
+.rail-fold {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: 0;
+  background: none;
+  border: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.rail-fold-mark {
+  transform: rotate(90deg);
+  opacity: 0.7;
+}
+
+.rail-fold[aria-expanded='false'] .rail-fold-mark {
+  transform: none;
+}
+
+.rail-fold[aria-expanded='false'] .rail-fold-mark:dir(rtl) {
+  transform: scaleX(-1);
+}
+
+/* Folded (wide rail only): the head and its polite line stay, the list goes. */
+.shell--wide .rail-section[data-folded] > :not(.rail-bots-head):not([role='status']) {
+  display: none;
+}
+
+.rail-places {
+  list-style: none;
+  margin: 0;
+  margin-block-start: auto;
+  padding: 0;
+  padding-block-start: var(--s-3);
+  border-block-start: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+}
+
+/* Wide: the rail's search replaces the title bar's Commands button. Compact and narrow keep the
+   button; the rail's head and foot come back there with the drawer. */
+.shell--wide .topbar .btn-palette,
+.shell--compact .rail-top,
+.shell--narrow .rail-top,
+.shell--compact .rail-places,
+.shell--narrow .rail-places {
+  display: none;
 }
 
 /* ---------- Compact (< 1024): the rail shows planets only ---------- */
