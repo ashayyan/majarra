@@ -373,6 +373,11 @@ Sources: [60] https://github.com/ryoppippi/ccusage · [61] https://github.com/rt
 > computer the person owns (P5-B6) and their own server (P10-B5). The paid product becomes **Majarra Teams**: shared
 > bots and skills, admin approvals, one audit trail, hosting in the Kingdom, SAR invoices with mada, priced per
 > seat after P10-Q1 and P10-Q2. The unit-cost and provider-terms notes below still apply to the hosted part.
+>
+> **Updated 2026-12-14 (docs/research/cloud-tier-and-paddle-2026-12.md).** Billing moves to Paddle. Cloud comes back in
+> two steps: a one-click server in the person's own cloud account, billed to them (P10-B6), then a paid Majarra Cloud
+> plan whose server is created by the purchase and paid before we pay for it (P10-B7). The Moyasar, HyperPay and Tap
+> lines below are replaced by Paddle.
 
 Goal: bots keep running while the user's PC is off (messaging gateways, schedules, webhook triggers, phone control,
 remote terminal backends, optional Composio cloud connectors from R1). Numbers below come from the pricing brief [75];
