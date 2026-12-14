@@ -512,8 +512,9 @@ export function App({
   const navAt = [view, chat.view, chat.threadId, editor ? (editor.bot?.id ?? 'new') : '', memoryOpen, paletteOpen].join('|');
   const drawerOpen = drawerWidth && drawerAt === navAt;
 
-  const rail = (
+  const rail = (foldable: boolean) => (
       <GalaxyRail
+        foldable={foldable}
         bots={railBots}
         rooms={railRooms}
         memoryOpen={memoryOpen}
@@ -620,9 +621,9 @@ export function App({
       <PcBar bridge={bridge} />
       <RecordingBar bridge={bridge} onDraft={() => setMemoryOpen(true)} />
 
-      {rail}
+      {rail(layout === 'wide')}
       <RailDrawer open={drawerOpen} onClose={() => setDrawerAt(null)}>
-        {rail}
+        {rail(true)}
       </RailDrawer>
 
       {/* Esc cancels a run only while the thread is on screen; on the usage screen or logbook it goes back. */}
