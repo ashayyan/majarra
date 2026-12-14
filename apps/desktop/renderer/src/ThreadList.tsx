@@ -181,7 +181,7 @@ export function ThreadList({ bridge, onSelect, selectedId = null, reloadKey = 0,
       {state.kind === 'error' && (
         <div role="alert" className="threads-error">
           <p className="sand">{t('threadsError')}</p>
-          <button type="button" className="btn btn-ghost" onClick={retry}>
+          <button type="button" className="btn btn-ghost" data-keeps-drawer onClick={retry}>
             {t('retry')}
           </button>
         </div>
