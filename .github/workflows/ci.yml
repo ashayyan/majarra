@@ -212,6 +212,11 @@ jobs:
           ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
         run: pnpm install --frozen-lockfile
 
+      # The runner image's packages.microsoft.com source can answer 403 and fail every apt update;
+      # Chromium's system libraries come from Ubuntu's own archive, so that source is dropped first.
+      - name: Drop the runner's Microsoft apt source
+        run: sudo grep -rlZ packages.microsoft.com /etc/apt/sources.list.d | xargs -0r sudo rm -f
+
       - name: Install Chromium for Playwright
         working-directory: apps/desktop/renderer
         run: pnpm exec playwright install --with-deps chromium
