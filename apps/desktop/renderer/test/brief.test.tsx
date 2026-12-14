@@ -53,10 +53,16 @@ describe('P12-G4 morning brief card', () => {
     expect(invoke.mock.calls.some(([channel]) => channel === 'thread.send' || channel === 'thread.create')).toBe(false);
   });
 
-  it('Dismiss hides it', async () => {
+  it('Fold leaves one line until Show, and stays folded for the same brief', async () => {
+    window.localStorage.clear();
     const { user } = setup();
-    await user.click(await screen.findByRole('button', { name: en.briefDismiss }));
-    expect(screen.queryByRole('region', { name: en.briefCardTitle })).toBeNull();
+    await user.click(await screen.findByRole('button', { name: en.briefFold }));
+    const card = screen.getByRole('region', { name: en.briefCardTitle });
+    expect(within(card).queryByRole('button', { name: en.briefPlan })).toBeNull();
+    expect(window.localStorage.getItem('majarra.brief.folded')).toBe(BRIEF.madeAt);
+    await user.click(within(card).getByRole('button', { name: en.briefShow }));
+    expect(within(card).getByRole('button', { name: en.briefPlan })).toBeInTheDocument();
+    expect(window.localStorage.getItem('majarra.brief.folded')).toBeNull();
   });
 
   it('shows nothing before a brief is made', async () => {
