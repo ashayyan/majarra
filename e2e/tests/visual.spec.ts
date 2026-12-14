@@ -63,6 +63,9 @@ async function settle(theme: (typeof THEMES)[number], width: number, dir: 'rtl' 
   await page.evaluate(async () => {
     await document.fonts.ready;
   });
+  // The window opens under wherever the runner's real pointer is, which can hover a rail row.
+  // Park the pointer on the title bar's top edge, where nothing reacts to it.
+  await page.mouse.move(Math.round(width / 2), 1);
   expect(await page.evaluate(() => window.innerWidth)).toBe(width);
 }
 
