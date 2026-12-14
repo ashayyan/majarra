@@ -44,7 +44,8 @@ function DrawerDialog({ onClose, children }: { onClose: () => void; children: Re
       onClick={(event) => {
         if (event.target === event.currentTarget) return onClose();
         const button = event.target instanceof Element ? event.target.closest('button') : null;
-        if (button && !button.classList.contains('rail-fold')) onClose();
+        // A fold, a button that can't act now (Add bot at the limit) or one that acts in place (Retry) keeps it open.
+        if (button && !button.matches('.rail-fold, [aria-disabled="true"], [data-keeps-drawer]')) onClose();
       }}
     >
       {children}
