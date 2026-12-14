@@ -667,6 +667,8 @@ export function App({
                 ? {
                     title: t('galaxyHomeTitle'),
                     body: (
+                      <>
+                      <BriefCard bridge={bridge} onPlan={startDraft} />
                       <GalaxyHome
                         greeting={t(greeting)}
                         bots={railBots}
@@ -691,6 +693,7 @@ export function App({
                         }}
                         onAddBot={liveBots ? () => openEditor(null) : undefined}
                       />
+                      </>
                     ),
                   }
                 : undefined
@@ -844,7 +847,6 @@ export function App({
             }}
           />
           <JobNotices bridge={bridge} openThreadId={view === 'chat' ? (chat.threadId ?? null) : null} onOpen={openJobThread} />
-          <BriefCard bridge={bridge} onPlan={startDraft} />
           <OfferNotices bridge={bridge} onTake={startDraft} />
         </div>
       )}

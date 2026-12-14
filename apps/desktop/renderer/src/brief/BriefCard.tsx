@@ -6,6 +6,26 @@ import { SuhailNote } from '../states/SuhailNote';
 import { formatRunTime } from '../usage/format';
 import { getBrief, onBriefMade } from './api';
 
+/** The madeAt of the brief the person folded; a new brief opens unfolded. */
+const FOLDED_KEY = 'majarra.brief.folded';
+
+function readFolded(): string | null {
+  try {
+    return window.localStorage.getItem(FOLDED_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function writeFolded(madeAt: string | null) {
+  try {
+    if (madeAt) window.localStorage.setItem(FOLDED_KEY, madeAt);
+    else window.localStorage.removeItem(FOLDED_KEY);
+  } catch {
+    // Unavailable storage: the fold still holds while the window is open.
+  }
+}
+
 /** How often the window reads today's brief again. */
 export const BRIEF_READ_EVERY_MS = 5 * 60_000;
 
@@ -48,17 +68,21 @@ interface BriefCardProps {
 }
 
 /**
- * P12-G4: today's morning brief in the corner once it is made: meetings still to come, mail that
+ * P12-G4: today's morning brief, the first card on Home (UX-10, DESIGN F2), once it is made: meetings still to come, mail that
  * names a deadline, and jobs waiting on the person. P12-G5 adds what to look at first, Slack
  * messages to the person and Notion pages with action items. "Plan my day" puts a draft in a new chat;
- * Dismiss hides it until tomorrow's brief.
+ * Fold leaves one line until tomorrow's brief, and Show opens it again.
  */
 export function BriefCard({ bridge, onPlan }: BriefCardProps) {
   const t = useT();
   const locale = useLocale();
   const headingId = useId();
   const [brief, setBrief] = useState<BriefView | null>(null);
-  const [dismissed, setDismissed] = useState<string | null>(null);
+  const [folded, setFolded] = useState<string | null>(readFolded);
+  const fold = (madeAt: string | null) => {
+    writeFolded(madeAt);
+    setFolded(madeAt);
+  };
 
   useEffect(() => {
     let live = true;
@@ -69,7 +93,6 @@ export function BriefCard({ bridge, onPlan }: BriefCardProps) {
     read();
     const timer = setInterval(read, BRIEF_READ_EVERY_MS);
     const stop = onBriefMade((made) => {
-      setDismissed(null);
       setBrief(made);
     });
     return () => {
@@ -79,7 +102,19 @@ export function BriefCard({ bridge, onPlan }: BriefCardProps) {
     };
   }, [bridge]);
 
-  if (!brief || dismissed === brief.madeAt) return null;
+  if (!brief) return null;
+  if (folded === brief.madeAt) {
+    return (
+      <section className="brief-card brief-card-folded" aria-labelledby={headingId}>
+        <h3 id={headingId} className="brief-title">
+          {t('briefCardTitle')}
+        </h3>
+        <button type="button" className="btn btn-ghost btn-small" aria-expanded={false} onClick={() => fold(null)}>
+          {t('briefShow')}
+        </button>
+      </section>
+    );
+  }
   const nothing = !brief.calendar && !brief.mail && !brief.chat && !brief.notebook;
   return (
     <section className="brief-card" aria-labelledby={headingId}>
@@ -90,8 +125,8 @@ export function BriefCard({ bridge, onPlan }: BriefCardProps) {
             <button type="button" className="btn btn-primary btn-small" onClick={() => onPlan(briefDraft(brief, t, locale))}>
               {t('briefPlan')}
             </button>
-            <button type="button" className="btn btn-ghost btn-small" onClick={() => setDismissed(brief.madeAt)}>
-              {t('briefDismiss')}
+            <button type="button" className="btn btn-ghost btn-small" aria-expanded onClick={() => fold(brief.madeAt)}>
+              {t('briefFold')}
             </button>
           </span>
         }

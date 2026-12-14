@@ -561,7 +561,30 @@
   }
 }
 
-/* P12-G4: the morning brief card. */
+/* P12-G4: the morning brief, the first card on Home, in the page flow (UX-10). */
+.brief-card {
+  inline-size: 100%;
+  max-inline-size: 760px;
+  margin-inline: auto;
+  margin-block-end: var(--s-3);
+}
+
+.brief-card-folded {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+  padding: var(--s-1) var(--s-3);
+  border: var(--border-card) solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  box-sizing: border-box;
+}
+
+.brief-card-folded .brief-title {
+  margin: 0;
+}
+
 .brief-card .suhail-note {
   background: var(--surface);
   box-shadow: none;
