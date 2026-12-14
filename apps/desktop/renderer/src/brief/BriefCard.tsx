@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { BriefFirstView, BriefView, MajarraBridge } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
 import { useLocale, useT, type Locale, type MessageKey } from '../i18n';
@@ -79,10 +79,19 @@ export function BriefCard({ bridge, onPlan }: BriefCardProps) {
   const headingId = useId();
   const [brief, setBrief] = useState<BriefView | null>(null);
   const [folded, setFolded] = useState<string | null>(readFolded);
+  // Fold and Show replace each other: focus moves to the new button, so the keyboard keeps its place.
+  const toggle = useRef<HTMLButtonElement>(null);
+  const toggled = useRef(false);
   const fold = (madeAt: string | null) => {
     writeFolded(madeAt);
     setFolded(madeAt);
+    toggled.current = true;
   };
+  useLayoutEffect(() => {
+    if (!toggled.current) return;
+    toggled.current = false;
+    toggle.current?.focus();
+  }, [folded]);
 
   useEffect(() => {
     let live = true;
@@ -109,7 +118,7 @@ export function BriefCard({ bridge, onPlan }: BriefCardProps) {
         <h3 id={headingId} className="brief-title">
           {t('briefCardTitle')}
         </h3>
-        <button type="button" className="btn btn-ghost btn-small" aria-expanded={false} onClick={() => fold(null)}>
+        <button ref={toggle} type="button" className="btn btn-ghost btn-small" aria-expanded={false} onClick={() => fold(null)}>
           {t('briefShow')}
         </button>
       </section>
@@ -125,7 +134,7 @@ export function BriefCard({ bridge, onPlan }: BriefCardProps) {
             <button type="button" className="btn btn-primary btn-small" onClick={() => onPlan(briefDraft(brief, t, locale))}>
               {t('briefPlan')}
             </button>
-            <button type="button" className="btn btn-ghost btn-small" aria-expanded onClick={() => fold(brief.madeAt)}>
+            <button ref={toggle} type="button" className="btn btn-ghost btn-small" aria-expanded onClick={() => fold(brief.madeAt)}>
               {t('briefFold')}
             </button>
           </span>

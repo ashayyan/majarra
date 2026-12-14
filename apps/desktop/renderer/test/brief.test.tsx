@@ -60,8 +60,11 @@ describe('P12-G4 morning brief card', () => {
     const card = screen.getByRole('region', { name: en.briefCardTitle });
     expect(within(card).queryByRole('button', { name: en.briefPlan })).toBeNull();
     expect(window.localStorage.getItem('majarra.brief.folded')).toBe(BRIEF.madeAt);
+    // The button that replaced the pressed one takes the focus, so the keyboard keeps its place.
+    expect(within(card).getByRole('button', { name: en.briefShow })).toHaveFocus();
     await user.click(within(card).getByRole('button', { name: en.briefShow }));
     expect(within(card).getByRole('button', { name: en.briefPlan })).toBeInTheDocument();
+    expect(within(card).getByRole('button', { name: en.briefFold })).toHaveFocus();
     expect(window.localStorage.getItem('majarra.brief.folded')).toBeNull();
   });
 
