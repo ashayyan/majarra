@@ -1,11 +1,12 @@
 /** P12-I5: `majarra://` links in Majarra's window. They open things; they never send. */
 import { describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { App } from '../src/App';
 import { LocaleRoot } from '../src/i18n';
-import { createMockBridge, SAMPLE_BOTS, type MockBridgeOptions } from '../src/mockBridge';
+import { createMockBridge, SAMPLE_BOTS, sampleBrief, type MockBridgeOptions } from '../src/mockBridge';
 import type { BridgeChannel, MajarraBridge } from '../src/bridge';
 import { DEEP_LINK_TEXT_MAX, readDeepLink, takeDeepLink } from '../src/links/deepLinks';
+import en from '../src/i18n/en.json';
 
 const BOT = SAMPLE_BOTS[1]?.id ?? '';
 const CHAT = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
@@ -96,6 +97,17 @@ describe('deep links in Majarra’s window (P12-I5)', () => {
     const box = await screen.findByRole('textbox', { name: /message/i });
     await waitFor(() => expect(box).toHaveValue('Hello'));
     expect(screen.queryByText(/New chat with/)).not.toBeInTheDocument();
+  });
+
+  it("the brief's notification shows the brief on Home and keeps a message being typed there (UX-10)", async () => {
+    const { bridge, mock } = bridgeWith({ brief: { today: sampleBrief(new Date()) } });
+    renderApp(bridge);
+    await screen.findByRole('navigation', { name: 'Galaxy' });
+    const box = await screen.findByRole('textbox', { name: /message/i });
+    fireEvent.change(box, { target: { value: 'Half a thought' } });
+    act(() => mock.emitDeepLink({ kind: 'brief' }));
+    await waitFor(() => expect(screen.getByRole('region', { name: en.briefCardTitle })).toHaveFocus());
+    expect(screen.getByRole('textbox', { name: /message/i })).toHaveValue('Half a thought');
   });
 
   it('drops a payload that is not a link', async () => {
