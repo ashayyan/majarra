@@ -687,6 +687,19 @@ export {
 } from './github-client.js';
 export type { GithubClientChannel, GithubClientErrorCode, GithubClientStatus, GithubClientView, GithubProblem } from './github-client.js';
 export {
+  SLACK_CLIENT_ERROR_CODES,
+  SLACK_CLIENT_ID_MAX,
+  SLACK_CLIENT_ID_PATTERN,
+  SLACK_CLIENT_STATUSES,
+  SLACK_MCP_URL,
+  SLACK_REDIRECT_PORT,
+  SLACK_REDIRECT_URI,
+  slackClientRequestSchemas,
+  slackClientResponseSchemas,
+  slackClientViewSchema,
+} from './slack-client.js';
+export type { SlackClientChannel, SlackClientErrorCode, SlackClientStatus, SlackClientView } from './slack-client.js';
+export {
   LOCAL_ENV_NAME_PATTERN,
   LOCAL_MCP_ARGS_MAX,
   LOCAL_MCP_ARG_MAX,

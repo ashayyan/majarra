@@ -193,6 +193,10 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'githubClient.connect',
   'githubClient.cancel',
   'githubClient.revoke',
+  'slackClient.get',
+  'slackClient.setClientId',
+  'slackClient.connect',
+  'slackClient.revoke',
   'localMcp.list',
   'localMcp.preview',
   'localMcp.add',
@@ -867,6 +871,14 @@ export interface BridgeRequests {
   'githubClient.cancel': Record<string, never>;
   /** Forget the sign-in's tokens here; the client id stays. */
   'githubClient.revoke': Record<string, never>;
+  /** Slack's MCP server with the person's own Slack app (P6-B3). Resolves SlackClientView; never a token. */
+  'slackClient.get': Record<string, never>;
+  /** Save the client id (empty clears it); a new id forgets the sign-in made with the old one. SLACK_BAD_CLIENT. */
+  'slackClient.setClientId': { clientId: string };
+  /** Sign in in the browser; answers once Slack has said yes or no. SLACK_NEEDS_CLIENT / SLACK_BAD_CLIENT / SLACK_PORT_BUSY / CONNECT_*. */
+  'slackClient.connect': Record<string, never>;
+  /** Forget the sign-in's tokens here; the client id stays. */
+  'slackClient.revoke': Record<string, never>;
   /** Local MCP servers on this PC. Resolves { servers: LocalMcpView[] }; never a variable's value. */
   'localMcp.list': Record<string, never>;
   /** Checks the details and answers LocalMcpPreview (the exact command line); saves nothing. */
@@ -1066,6 +1078,18 @@ export interface GithubClientView {
   code: { userCode: string; expiresAt: number } | null;
   /** Why the last sign-in did not finish. */
   problem: (typeof GITHUB_PROBLEMS)[number] | null;
+}
+
+/** Mirrors packages/shared/src/slack-client.ts (P6-B3). */
+export const SLACK_MCP_URL = 'https://mcp.slack.com/mcp';
+export const SLACK_REDIRECT_URI = 'http://localhost:47719/callback';
+export const SLACK_CLIENT_ID_PATTERN = /^[0-9]{4,20}\.[0-9]{4,20}$/;
+export const SLACK_CLIENT_ID_MAX = 41;
+export const SLACK_CLIENT_STATUSES = Object.freeze(['none', 'connected', 'needs_sign_in'] as const);
+export interface SlackClientView {
+  /** Empty when not set yet. */
+  clientId: string;
+  status: (typeof SLACK_CLIENT_STATUSES)[number];
 }
 
 /** Mirrors API_ENGINES and packages/shared/src/api-providers.ts (P3-F1). */

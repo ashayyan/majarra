@@ -171,6 +171,7 @@ import type { SlackForIpc } from './slack.js';
 import type { TelegramForIpc } from './telegram.js';
 import type { GmailClientForIpc } from './gmail-client.js';
 import { githubFailure, type GithubClientForIpc } from './github-client.js';
+import type { SlackClientForIpc } from './slack-connector.js';
 import type { LocalMcpForIpc } from './local-mcp.js';
 import type { ApiProvidersForIpc } from './api-providers.js';
 
@@ -393,6 +394,8 @@ export interface HandlerContext {
   gmailClient?: GmailClientForIpc;
   /** GitHub with the person's own OAuth app (P6-B3). Without it, githubClient.* answer NOT_IMPLEMENTED. */
   githubClient?: GithubClientForIpc;
+  /** Slack's MCP server with the person's own Slack app (P6-B3). Without it, slackClient.* answer NOT_IMPLEMENTED. */
+  slackClient?: SlackClientForIpc;
   /** Local (stdio) MCP servers, added only by the person. Without it, localMcp.* answer NOT_IMPLEMENTED. */
   localMcp?: LocalMcpForIpc;
   /** Model APIs (P3-F1). Without it, apiProviders.* answer NOT_IMPLEMENTED. */
@@ -1571,6 +1574,27 @@ function gmailClientHandlers(
   };
 }
 
+/** Slack's MCP server with the person's own app (P6-B3). No answer ever carries a token. */
+function slackClientHandlers(
+  slack: SlackClientForIpc | undefined,
+  notYet: (channel: string) => () => Promise<never>,
+): Pick<IpcHandlers, 'slackClient.get' | 'slackClient.setClientId' | 'slackClient.connect' | 'slackClient.revoke'> {
+  if (!slack) {
+    return {
+      'slackClient.get': notYet('slackClient.get'),
+      'slackClient.setClientId': notYet('slackClient.setClientId'),
+      'slackClient.connect': notYet('slackClient.connect'),
+      'slackClient.revoke': notYet('slackClient.revoke'),
+    };
+  }
+  return {
+    'slackClient.get': async () => slack.get(),
+    'slackClient.setClientId': async ({ clientId }) => slack.setClientId(clientId),
+    'slackClient.connect': async () => slack.connect(),
+    'slackClient.revoke': async () => slack.revoke(),
+  };
+}
+
 /** Bots in Slack (P12-I1): main's Slack fits it. No answer ever carries a token. */
 function slackHandlers(
   slack: SlackForIpc | undefined,
@@ -2364,6 +2388,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   const telegram = telegramHandlers(ctx.telegram, notYet);
   const gmailClient = gmailClientHandlers(ctx.gmailClient, notYet);
   const githubClient = githubClientHandlers(ctx.githubClient, notYet);
+  const slackClient = slackClientHandlers(ctx.slackClient, notYet);
   const localMcp = localMcpHandlers(ctx.localMcp, notYet);
   const apiProviders = apiProviderHandlers(ctx.apiProviders, notYet);
   const meetingsIpc = meetingHandlers(ctx.meetings, notYet);
@@ -2403,6 +2428,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       ...telegram,
       ...gmailClient,
     ...githubClient,
+    ...slackClient,
       ...localMcp,
       ...apiProviders,
       ...meetingsIpc,
@@ -2609,6 +2635,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     ...telegram,
     ...gmailClient,
     ...githubClient,
+    ...slackClient,
     ...localMcp,
     ...apiProviders,
     ...meetingsIpc,

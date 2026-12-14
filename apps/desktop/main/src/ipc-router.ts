@@ -19,6 +19,7 @@ import {
   type TelegramErrorCode,
   type GmailClientErrorCode,
   type GithubClientErrorCode,
+  type SlackClientErrorCode,
   type LocalMcpErrorCode,
   type VoiceErrorCode,
   parseIpcRequest,
@@ -53,6 +54,7 @@ export type IpcResponseErrorCode =
   | TelegramErrorCode
   | GmailClientErrorCode
   | GithubClientErrorCode
+  | SlackClientErrorCode
   | LocalMcpErrorCode
   | ApiProviderErrorCode
   | VoiceErrorCode
@@ -234,6 +236,20 @@ export class GithubClientRuleError extends Error {
     this.name = 'GithubClientRuleError';
   }
 }
+
+/** Thrown by slackClient.* (P6-B3). Carries a code only, never Slack's own words. */
+export class SlackClientRuleError extends Error {
+  constructor(readonly code: SlackClientErrorCode) {
+    super(code);
+    this.name = 'SlackClientRuleError';
+  }
+}
+
+const SLACK_CLIENT_RULE_MESSAGES: Record<SlackClientErrorCode, string> = {
+  SLACK_NEEDS_CLIENT: 'Add the Slack client id first',
+  SLACK_BAD_CLIENT: 'Slack does not know this client id',
+  SLACK_PORT_BUSY: 'Another program holds the sign-in port',
+};
 
 const GITHUB_CLIENT_RULE_MESSAGES: Record<GithubClientErrorCode, string> = {
   GITHUB_NEEDS_CLIENT: 'Add the GitHub client id first',
@@ -420,6 +436,9 @@ export function createIpcDispatcher(handlers: IpcHandlers, options: DispatcherOp
       }
       if (error instanceof GithubClientRuleError) {
         return { ok: false, error: { code: error.code, message: GITHUB_CLIENT_RULE_MESSAGES[error.code] } };
+      }
+      if (error instanceof SlackClientRuleError) {
+        return { ok: false, error: { code: error.code, message: SLACK_CLIENT_RULE_MESSAGES[error.code] } };
       }
       if (error instanceof VoiceRuleError) {
         return { ok: false, error: { code: error.code, message: VOICE_RULE_MESSAGES[error.code] } };

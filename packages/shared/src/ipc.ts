@@ -28,6 +28,7 @@ import { slackRequestSchemas } from './slack.js';
 import { telegramRequestSchemas } from './telegram.js';
 import { gmailClientRequestSchemas } from './gmail-client.js';
 import { githubClientRequestSchemas } from './github-client.js';
+import { slackClientRequestSchemas } from './slack-client.js';
 import { localMcpRequestSchemas } from './local-mcp.js';
 import { apiProviderRequestSchemas } from './api-providers.js';
 import { meetingRequestSchemas } from './meetings.js';
@@ -205,6 +206,8 @@ export const ipcRequestSchemas = {
   ...gmailClientRequestSchemas,
   // GitHub with the person's own OAuth app (P6-B3): client id, device-flow sign-in, cancel, revoke.
   ...githubClientRequestSchemas,
+  // Slack with the person's own Slack app (P6-B3): client id, PKCE sign-in in the browser, revoke.
+  ...slackClientRequestSchemas,
   // Local MCP servers (P6-B1 stdio): added, confirmed and changed only by the person; values pasted into the vault.
   ...localMcpRequestSchemas,
   // Model APIs (P3-F1): keys from the clipboard into the vault, the model each runs, a health check.

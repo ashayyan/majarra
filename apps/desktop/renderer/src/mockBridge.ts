@@ -69,6 +69,9 @@ import {
   type GithubClientView,
   GITHUB_CLIENT_ID_PATTERN,
   GITHUB_MCP_URL,
+  type SlackClientView,
+  SLACK_CLIENT_ID_PATTERN,
+  SLACK_MCP_URL,
   type LocalMcpView,
   LOCAL_ENV_NAME_PATTERN,
   LOCAL_MCP_ID_PATTERN,
@@ -536,6 +539,9 @@ export interface MockBridgeOptions {
   githubClient?: GithubClientView;
   githubConnectError?: string;
   githubOutcome?: 'connected' | GithubClientView['problem'];
+  /** Slack's MCP server with the person's own Slack app to start from (P6-B3), and a connect refusal. */
+  slackClient?: SlackClientView;
+  slackClientConnectError?: string;
   /** Local MCP servers to start from, what the clipboard holds for localMcp.pasteEnv, and what a check finds. */
   localMcp?: LocalMcpView[];
   localClipboard?: string;
@@ -897,6 +903,8 @@ export interface MockBridge extends MajarraBridge {
   gmailClientView(): GmailClientView;
   /** GitHub with the person's own OAuth app as the mock holds it (P6-B3). Never a token. */
   githubClientView(): GithubClientView;
+  /** Slack's MCP server with the person's own Slack app as the mock holds it (P6-B3). Never a token. */
+  slackClientView(): SlackClientView;
   /** Local MCP servers as the mock holds them, and which values were pasted (names only). */
   localMcpView(): LocalMcpView[];
   /** Model APIs as the mock holds them (P3-F1). Never a key. */
@@ -1678,6 +1686,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   let github: GithubClientView = { ...(options.githubClient ?? { clientId: '', status: 'none', code: null, problem: null }) };
   /** A Connect the mock has not answered yet: the next githubClient.get answers it for GitHub. */
   let githubAsked = false;
+  let slackClient: SlackClientView = { ...(options.slackClient ?? { clientId: '', status: 'none' }) };
   // Local MCP servers: a preview is kept by id until confirmed once, like main.
   const localServers: LocalMcpView[] = (options.localMcp ?? []).map((v) => ({ ...v, args: [...v.args], envNames: v.envNames.map((e) => ({ ...e })) }));
   const localPreviews = new Map<string, Omit<LocalMcpView, 'id' | 'status' | 'problem' | 'toolCount' | 'addedAt' | 'enabled'>>();
@@ -3601,6 +3610,37 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         }
         return { ok: true, data: { ...github } };
       }
+      case 'slackClient.get':
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        return { ok: true, data: { ...slackClient } };
+      case 'slackClient.setClientId': {
+        if (!hasKeys(payload, ['clientId'])) return badSecret(channel);
+        const id = (payload as Record<string, unknown>).clientId;
+        if (typeof id !== 'string' || (id !== '' && !SLACK_CLIENT_ID_PATTERN.test(id))) return badSecret(channel);
+        if (id !== slackClient.clientId) {
+          const at = connections.findIndex((c) => c.serverUrl === SLACK_MCP_URL);
+          if (at >= 0) connections.splice(at, 1);
+          slackClient = { clientId: id, status: 'none' };
+        }
+        return { ok: true, data: { ...slackClient } };
+      }
+      case 'slackClient.connect': {
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        if (slackClient.clientId === '') return { ok: false, error: { code: 'SLACK_NEEDS_CLIENT', message: 'Add the Slack client id first' } };
+        if (options.slackClientConnectError) return { ok: false, error: { code: options.slackClientConnectError, message: 'Sign-in failed' } };
+        if (!connections.some((c) => c.serverUrl === SLACK_MCP_URL)) {
+          connections.push({ id: crypto.randomUUID(), name: 'Slack', serverUrl: SLACK_MCP_URL, status: 'connected', scope: null, expiresAt: null, connectedAt: new Date().toISOString() });
+        }
+        slackClient = { ...slackClient, status: 'connected' };
+        return { ok: true, data: { ...slackClient } };
+      }
+      case 'slackClient.revoke': {
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        const at = connections.findIndex((c) => c.serverUrl === SLACK_MCP_URL);
+        if (at >= 0) connections.splice(at, 1);
+        slackClient = { ...slackClient, status: 'none' };
+        return { ok: true, data: { ...slackClient } };
+      }
       case 'gmailClient.revoke': {
         const app = googleAppOf(payload);
         if (app === null) return badSecret(channel);
@@ -4238,6 +4278,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     },
     gmailClientView: () => ({ ...gmail }),
     githubClientView: () => ({ ...github, code: github.code && { ...github.code } }),
+    slackClientView: () => ({ ...slackClient }),
     localMcpView: () => localServers.map((v) => ({ ...v, envNames: v.envNames.map((e) => ({ ...e })) })),
     apiProvidersView: () => apiProviders.map((p) => ({ ...p })),
     meetingsKept: () => [...meetings],

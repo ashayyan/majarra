@@ -272,6 +272,10 @@ function makeHandlers(): IpcHandlers {
     'githubClient.connect': vi.fn(async () => GITHUB),
     'githubClient.cancel': vi.fn(async () => GITHUB),
     'githubClient.revoke': vi.fn(async () => GITHUB),
+    'slackClient.get': vi.fn(async () => SLACK_CLIENT),
+    'slackClient.setClientId': vi.fn(async () => SLACK_CLIENT),
+    'slackClient.connect': vi.fn(async () => SLACK_CLIENT),
+    'slackClient.revoke': vi.fn(async () => SLACK_CLIENT),
     'localMcp.list': vi.fn(async () => ({ servers: [] })),
     'localMcp.preview': vi.fn(async () => {
       throw new LocalMcpRuleError('LOCAL_MCP_SECRET_IN_ARGS');
@@ -361,6 +365,7 @@ const TELEGRAM = {
 const SLACK = { enabled: false, ownerId: '', botId: null, appToken: false, botToken: false, state: 'off' as const, failure: null };
 const GMAIL = { clientId: '', secretSaved: false, status: 'none' as const, calendar: 'none' as const, drive: 'none' as const };
 const GITHUB = { clientId: '', status: 'none' as const, code: null, problem: null };
+const SLACK_CLIENT = { clientId: '', status: 'none' as const };
 const PHONE = { enabled: false, server: 'https://ntfy.sh', topic: 'majarra-AbCdEfGhIjKlMnOpQrStUv_-', showGoal: false };
 
 describe('createIpcDispatcher', () => {

@@ -10,6 +10,7 @@ import { CatalogueSection } from './CatalogueSection';
 import { LocalServersSection } from './LocalServersSection';
 import { GmailClientSection } from './GmailClientSection';
 import { GithubClientSection } from './GithubClientSection';
+import { SlackClientSection } from './SlackClientSection';
 
 interface ConnectionsScreenProps {
   bridge: MajarraBridge;
@@ -349,6 +350,8 @@ export function ConnectionsScreen({ bridge, onClose }: ConnectionsScreenProps) {
       <GmailClientSection bridge={bridge} onChanged={() => void fetchList()} />
 
       <GithubClientSection bridge={bridge} onChanged={() => void fetchList()} />
+
+      <SlackClientSection bridge={bridge} onChanged={() => void fetchList()} />
 
       <LocalServersSection bridge={bridge} />
 

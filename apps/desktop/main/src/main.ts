@@ -143,6 +143,7 @@ import { CHECKED_PACK_KEYS } from './bot-pack-keys.js';
 import { createConnectionService } from './connections.js';
 import { createGmailClient, type GmailClient } from './gmail-client.js';
 import { createGithubClient, type GithubClient } from './github-client.js';
+import { createSlackClient, type SlackClient } from './slack-connector.js';
 import { createCatalogueService } from './catalogue.js';
 import { createStopAll, registerKillSwitch } from './kill-switch.js';
 import { loadNodePty, terminalBase } from './terminals.js';
@@ -521,11 +522,13 @@ if (!app.requestSingleInstanceLock()) {
     let gmailClientRef: GmailClient | null = null;
     // P6-B3: GitHub signs in only from its own section, which shows GitHub's code.
     let githubClientRef: GithubClient | null = null;
+    // P6-B3: Slack's MCP server with the person's own Slack app; Sign in again on its row uses it.
+    let slackClientRef: SlackClient | null = null;
     const connections = createConnectionService({
       store: connectionStore,
       openExternal: (url) => shell.openExternal(url),
       onChanged: (id) => (id === null ? void connectorTools.close() : connectorTools.forget(id)),
-      signInFor: (serverUrl) => gmailClientRef?.signInFor(serverUrl) ?? githubClientRef?.signInFor(serverUrl) ?? null,
+      signInFor: (serverUrl) => gmailClientRef?.signInFor(serverUrl) ?? githubClientRef?.signInFor(serverUrl) ?? slackClientRef?.signInFor(serverUrl) ?? null,
     });
     // P6-B5: the client id in settings, its secret from the clipboard into the vault, the tokens in
     // the encrypted connection store. Its tools reach the bots like any connected app's. P6-B3: the
@@ -549,6 +552,15 @@ if (!app.requestSingleInstanceLock()) {
       audit: (kind, summary) => audit.record({ kind, summary }),
     });
     githubClientRef = githubClient;
+    // P6-B3: Slack with the person's own Slack app: client id in settings, PKCE sign-in in their
+    // browser, the tokens in the encrypted connection store. Not the Slack bots of P12-I1.
+    const slackClient = createSlackClient({
+      dataDir: app.getPath('userData'),
+      connections,
+      log: (entry) => log({ ...entry }),
+      audit: (kind, summary) => audit.record({ kind, summary }),
+    });
+    slackClientRef = slackClient;
     // P11-B3: the connector catalogue, kept on the device and refreshed from the official MCP registry.
     const catalogue = createCatalogueService({ db: store.db });
     // P4-B3: append-only audit log of tool calls, decisions, stops, secret and team changes.
@@ -1609,6 +1621,8 @@ if (!app.requestSingleInstanceLock()) {
           gmailClient,
           // P6-B3: GitHub with the person's own OAuth app: client id, device-flow sign-in, cancel, revoke.
           githubClient,
+          // P6-B3: Slack with the person's own Slack app: client id, PKCE sign-in, revoke.
+          slackClient,
           // P6-B1 (stdio): local MCP servers, added and confirmed only by the person.
           localMcp,
           // P3-F1: model API keys from the clipboard, the model each runs, a health check.

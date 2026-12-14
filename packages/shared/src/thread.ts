@@ -25,6 +25,7 @@ import type { SlackView } from './slack.js';
 import type { TelegramView } from './telegram.js';
 import type { GmailClientView } from './gmail-client.js';
 import type { GithubClientView } from './github-client.js';
+import type { SlackClientView } from './slack-client.js';
 import type { LocalMcpListResponse, LocalMcpPreview, LocalMcpRemoveResponse, LocalMcpView } from './local-mcp.js';
 import type { ApiProviderHealth, ApiProvidersView } from './api-providers.js';
 import type { MeetingsGetResponse, MeetingsSeriesResponse, MeetingsSummaryResponse } from './meetings.js';
@@ -377,6 +378,10 @@ export interface IpcResponses {
   'githubClient.connect': GithubClientView;
   'githubClient.cancel': GithubClientView;
   'githubClient.revoke': GithubClientView;
+  'slackClient.get': SlackClientView;
+  'slackClient.setClientId': SlackClientView;
+  'slackClient.connect': SlackClientView;
+  'slackClient.revoke': SlackClientView;
   'localMcp.list': LocalMcpListResponse;
   'localMcp.preview': LocalMcpPreview;
   'localMcp.add': LocalMcpView;
