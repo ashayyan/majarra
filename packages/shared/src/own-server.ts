@@ -171,6 +171,7 @@ export const OWN_SERVER_IPC_ERRORS = Object.freeze([
   'OWN_SERVER_NO_KEY',
   'OWN_SERVER_ENGINE',
   'OWN_SERVER_EVENT',
+  'OWN_SERVER_SKILL',
   'OWN_SERVER_REFUSED',
 ] as const);
 export type OwnServerIpcError = (typeof OWN_SERVER_IPC_ERRORS)[number];

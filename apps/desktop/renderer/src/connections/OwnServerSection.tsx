@@ -40,6 +40,7 @@ const ERROR_WORDS: Record<string, MessageKey> = {
   OWN_SERVER_NO_KEY: 'ownServerErrNoKey',
   OWN_SERVER_ENGINE: 'ownServerErrEngine',
   OWN_SERVER_EVENT: 'ownServerErrEvent',
+  OWN_SERVER_SKILL: 'ownServerErrSkill',
   OWN_SERVER_REFUSED: 'ownServerErrRefused',
   SECRET_STORE_UNAVAILABLE: 'connErrNoVault',
 };
