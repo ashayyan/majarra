@@ -110,6 +110,31 @@ describe('deep links in Majarra’s window (P12-I5)', () => {
     expect(screen.getByRole('textbox', { name: /message/i })).toHaveValue('Half a thought');
   });
 
+  it("the brief's notification closes the narrow window's menu so the brief can take focus (UX-10)", async () => {
+    const original = window.matchMedia;
+    // A 390 px window: only max-width queries of 390 px or more match.
+    window.matchMedia = ((query: string) => {
+      const max = /max-width:\s*(\d+(?:\.\d+)?)px/.exec(query);
+      return {
+        matches: !/min-width/.test(query) && !!max && 390 <= Number(max[1]),
+        media: query,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+      } as unknown as MediaQueryList;
+    }) as typeof window.matchMedia;
+    try {
+      const { bridge, mock } = bridgeWith({ brief: { today: sampleBrief(new Date()) } });
+      renderApp(bridge);
+      fireEvent.click(await screen.findByRole('button', { name: en.railMenu }, { timeout: 5000 }));
+      expect(screen.getByRole('dialog', { name: en.railMenu })).toBeInTheDocument();
+      act(() => mock.emitDeepLink({ kind: 'brief' }));
+      expect(screen.queryByRole('dialog', { name: en.railMenu })).not.toBeInTheDocument();
+      await waitFor(() => expect(screen.getByRole('region', { name: en.briefCardTitle })).toHaveFocus());
+    } finally {
+      window.matchMedia = original;
+    }
+  });
+
   it('drops a payload that is not a link', async () => {
     const { bridge, mock, invoke } = bridgeWith();
     renderApp(bridge);
