@@ -32,7 +32,9 @@ describe('deep link readers (P12-I5)', () => {
     expect(readDeepLink({ kind: 'job', threadId: CHAT })).toEqual({ kind: 'job', threadId: CHAT });
     expect(readDeepLink({ kind: 'new' })).toEqual({ kind: 'new' });
     expect(readDeepLink({ kind: 'new', botId: BOT, text: 'hi' })).toEqual({ kind: 'new', botId: BOT, text: 'hi' });
+    expect(readDeepLink({ kind: 'brief' })).toEqual({ kind: 'brief' });
     for (const bad of [
+      { kind: 'brief', send: true },
       null,
       'majarra://new',
       { kind: 'run', botId: BOT },

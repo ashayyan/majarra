@@ -12,7 +12,9 @@ export type DeepLinkView =
   | { kind: 'bot'; botId: string }
   | { kind: 'chat'; threadId: string }
   | { kind: 'job'; threadId: string }
-  | { kind: 'new'; botId?: string; text?: string };
+  | { kind: 'new'; botId?: string; text?: string }
+  // Main's push when the brief's notification is clicked; no link reads as this.
+  | { kind: 'brief' };
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -38,6 +40,8 @@ export function readDeepLink(raw: unknown): DeepLinkView | null {
       if (text !== undefined && (typeof text !== 'string' || text.length === 0 || text.length > DEEP_LINK_TEXT_MAX)) return null;
       return { kind: 'new', ...(botId !== undefined && { botId }), ...(text !== undefined && { text }) };
     }
+    case 'brief':
+      return keysAre(raw, ['kind']) ? { kind: 'brief' } : null;
     default:
       return null;
   }

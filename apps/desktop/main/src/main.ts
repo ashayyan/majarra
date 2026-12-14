@@ -1235,7 +1235,11 @@ if (!app.requestSingleInstanceLock()) {
       }),
       settings: briefSettings,
       notify: showAlert('brief'),
-      focus: focusWindow,
+      // UX-10: the brief lives on Home, so its notification opens Home with the brief unfolded.
+      focus: () => {
+        focusWindow();
+        deepLinks.receive({ kind: 'brief' });
+      },
       locale: () => uiLocale(locale),
       toPhone: (alert) => phone.notice(alert),
       setInterval: loopInterval,

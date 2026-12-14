@@ -378,6 +378,14 @@ export function App({
     });
   }, [bridge]);
 
+  // UX-10: the brief is Home's first card, so "Show today's brief" and its notification open Home with it unfolded.
+  const [briefReveal, setBriefReveal] = useState(false);
+  const showBrief = useCallback(() => {
+    setView('chat');
+    setChat((c) => ({ view: c.view + 1, threadId: null }));
+    setBriefReveal(true);
+  }, []);
+
   // P12-I5: a `majarra://` link opens a bot's chat, a chat, the chat that holds a job, or a new
   // chat with a draft. It never sends: the draft waits in the composer for the person to send.
   const botsForLinks = useRef(liveBots);
@@ -385,6 +393,10 @@ export function App({
     botsForLinks.current = liveBots;
   }, [liveBots]);
   const openDeepLink = useCallback((link: DeepLinkView) => {
+    if (link.kind === 'brief') {
+      showBrief();
+      return;
+    }
     const known = (id: string | undefined) => (id ? botsForLinks.current?.find((b) => b.id === id) : undefined);
     setView('chat');
     if (link.kind === 'chat' || link.kind === 'job') {
@@ -401,7 +413,7 @@ export function App({
       ...(bot && { bot: { id: bot.id, name: bot.name } }),
       ...(draft !== undefined && { draft }),
     }));
-  }, []);
+  }, [showBrief]);
   useEffect(() => {
     if (!bridge) return undefined;
     return onDeepLink(bridge, openDeepLink);
@@ -641,7 +653,7 @@ export function App({
         )}
         {bridge && view === 'connections' && <ConnectionsScreen bridge={bridge} onClose={closeUsage} />}
         {bridge && view === 'settings' && (
-          <SettingsScreen bridge={bridge} onClose={closeUsage} theme={theme} onToggleTheme={toggleTheme} />
+          <SettingsScreen bridge={bridge} onClose={closeUsage} theme={theme} onToggleTheme={toggleTheme} onShowBrief={showBrief} />
         )}
         {bridge && view === 'pipeline' && (
           <PipelineScreen bridge={bridge} bots={liveBots ?? []} onClose={closeUsage} onStarted={openPipelineChat} />
@@ -676,7 +688,7 @@ export function App({
                     title: t('galaxyHomeTitle'),
                     body: (
                       <>
-                      <BriefCard bridge={bridge} onPlan={startDraft} />
+                      <BriefCard bridge={bridge} onPlan={startDraft} reveal={briefReveal} onRevealed={() => setBriefReveal(false)} />
                       <GalaxyHome
                         greeting={t(greeting)}
                         bots={railBots}

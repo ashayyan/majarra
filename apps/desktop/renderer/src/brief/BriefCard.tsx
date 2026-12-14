@@ -65,6 +65,9 @@ interface BriefCardProps {
   bridge: MajarraBridge;
   /** Put the draft in a new chat and show it. */
   onPlan: (draft: string) => void;
+  /** Unfold the card and move the focus to it, once (Show today's brief, or its notification). */
+  reveal?: boolean;
+  onRevealed?: () => void;
 }
 
 /**
@@ -73,7 +76,7 @@ interface BriefCardProps {
  * messages to the person and Notion pages with action items. "Plan my day" puts a draft in a new chat;
  * Fold leaves one line until tomorrow's brief, and Show opens it again.
  */
-export function BriefCard({ bridge, onPlan }: BriefCardProps) {
+export function BriefCard({ bridge, onPlan, reveal = false, onRevealed }: BriefCardProps) {
   const t = useT();
   const locale = useLocale();
   const headingId = useId();
@@ -92,6 +95,19 @@ export function BriefCard({ bridge, onPlan }: BriefCardProps) {
     toggled.current = false;
     toggle.current?.focus();
   }, [folded]);
+
+  // A reveal unfolds the card first (set while rendering, so it lands before the focus moves).
+  if (reveal && brief && folded !== null) {
+    writeFolded(null);
+    setFolded(null);
+  }
+  const card = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (!reveal || !brief || folded !== null) return;
+    card.current?.scrollIntoView?.({ block: 'nearest' });
+    card.current?.focus();
+    onRevealed?.();
+  }, [reveal, brief, folded, onRevealed]);
 
   useEffect(() => {
     let live = true;
@@ -126,7 +142,7 @@ export function BriefCard({ bridge, onPlan }: BriefCardProps) {
   }
   const nothing = !brief.calendar && !brief.mail && !brief.chat && !brief.notebook;
   return (
-    <section className="brief-card" aria-labelledby={headingId}>
+    <section ref={card} tabIndex={-1} className="brief-card" aria-labelledby={headingId}>
       <SuhailNote
         tone="notice"
         action={
