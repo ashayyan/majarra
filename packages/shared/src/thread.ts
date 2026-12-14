@@ -32,7 +32,7 @@ import type { ApiProviderHealth, ApiProvidersView } from './api-providers.js';
 import type { MeetingsGetResponse, MeetingsSeriesResponse, MeetingsSummaryResponse } from './meetings.js';
 import type { BrowserPlaceResponse, BrowserState } from './browser.js';
 import type { BotPcAppsView, PcState } from './pc.js';
-import type { DeepLink } from './deep-link.js';
+import type { DeepLinkPayload } from './deep-link.js';
 import type { ApprovalListPendingResponse } from './approval.js';
 import type {
   SecretDeleteResponse,
@@ -431,5 +431,5 @@ export interface IpcResponses {
   'askBar.ask': { threadId: string; runId: string } | { threadId: string; jobId: string };
   'askBar.attach': AttachPickResponse;
   'askBar.open': { opened: true };
-  'deepLink.take': { link: DeepLink | null };
+  'deepLink.take': { link: DeepLinkPayload | null };
 }

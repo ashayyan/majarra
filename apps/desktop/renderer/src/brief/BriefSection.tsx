@@ -10,7 +10,7 @@ type Load = { status: 'loading' } | { status: 'error' } | { status: 'ready'; set
  * P12-G4: "Morning brief" in Connections. Off until the person turns it on; the time is local. The
  * brief is made on this PC from the connected calendar and Gmail, without a model, and only read.
  */
-export function BriefSection({ bridge }: { bridge: MajarraBridge }) {
+export function BriefSection({ bridge, onShown }: { bridge: MajarraBridge; /** Show the brief just made (Home's first card). */ onShown?: () => void }) {
   const t = useT();
   const ids = { title: useId(), time: useId(), hint: useId() };
   const [load, setLoad] = useState<Load>({ status: 'loading' });
@@ -62,6 +62,10 @@ export function BriefSection({ bridge }: { bridge: MajarraBridge }) {
     const result = await briefNow(bridge);
     if (!alive.current) return;
     setBusy(false);
+    if (result.ok && onShown) {
+      onShown();
+      return;
+    }
     setNotice(result.ok ? 'briefMade' : 'briefMakeFailed');
   };
 

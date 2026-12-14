@@ -1,4 +1,4 @@
-import { DEEP_LINK_CHANNEL, DEEP_LINK_SCHEME, deepLinkPayloadSchema, parseDeepLink, type DeepLink } from '@majarra/shared';
+import { DEEP_LINK_CHANNEL, DEEP_LINK_SCHEME, deepLinkPayloadSchema, parseDeepLink, type DeepLink, type DeepLinkPayload } from '@majarra/shared';
 import type { PushTarget } from './run-events.js';
 
 /**
@@ -26,7 +26,7 @@ export function findDeepLink(argv: readonly string[]): DeepLink | null {
  */
 export class DeepLinkInbox {
   readonly #target: () => PushTarget | null;
-  #pending: DeepLink | null = null;
+  #pending: DeepLinkPayload | null = null;
   #listening = false;
 
   constructor(target: () => PushTarget | null) {
@@ -34,7 +34,7 @@ export class DeepLinkInbox {
   }
 
   /** A link arrived. Sent now when the window listens, otherwise kept (the newest one wins). */
-  receive(link: DeepLink): void {
+  receive(link: DeepLinkPayload): void {
     const parsed = deepLinkPayloadSchema.safeParse(link);
     if (!parsed.success) return;
     if (this.#listening && this.#send(parsed.data)) return;
@@ -42,7 +42,7 @@ export class DeepLinkInbox {
   }
 
   /** The window is listening now: hand over what waited, once. */
-  take(): DeepLink | null {
+  take(): DeepLinkPayload | null {
     this.#listening = true;
     const link = this.#pending;
     this.#pending = null;
@@ -54,7 +54,7 @@ export class DeepLinkInbox {
     this.#listening = false;
   }
 
-  #send(link: DeepLink): boolean {
+  #send(link: DeepLinkPayload): boolean {
     const target = this.#target();
     if (!target || target.isDestroyed()) return false;
     try {
