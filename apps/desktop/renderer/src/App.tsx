@@ -382,6 +382,7 @@ export function App({
   const [briefReveal, setBriefReveal] = useState(false);
   const showBrief = useCallback(() => {
     setView('chat');
+    setDrawerOpen(false);
     // Already on Home: keep the chat view as it is, so a message being typed there stays.
     setChat((c) => (c.threadId || c.bot || c.roomId ? { view: c.view + 1, threadId: null } : c));
     setBriefReveal(true);
