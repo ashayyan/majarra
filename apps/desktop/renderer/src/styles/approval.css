@@ -41,7 +41,7 @@
   padding-inline: var(--s-2);
   color: var(--ember);
   background: var(--surface);
-  border: 2px solid var(--ember);
+  border: 1px solid var(--ember);
   font-weight: 600;
 }
 
@@ -52,7 +52,7 @@
   color: var(--canopus);
   background: var(--night);
   font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
-  border: 2px solid var(--line);
+  border: 1px solid var(--line);
   font-size: 14px;
   line-height: 1.5;
   text-align: start;

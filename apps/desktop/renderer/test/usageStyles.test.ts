@@ -55,7 +55,7 @@ describe('P1-F3 usage styles (BRAND.md §3-§8)', () => {
     // Tables scroll inside their own region; the summary and the hint wrap instead of widening the page.
     expect(rule('.usage-threads > summary')).toMatch(/max-inline-size:\s*100%/);
     expect(rule('.usage-threads > summary')).toMatch(/inline-size:\s*auto/);
-    expect(rule('.usage-savings')).toMatch(/border-block-start:\s*4px solid var\(--raised\)/);
+    expect(rule('.usage-savings')).toMatch(/border-block-start:\s*1px solid var\(--line\)/);
     expect(rule('.usage-savings .field-hint')).toMatch(/overflow-wrap:\s*anywhere/);
     expect(rule('.usage-savings .phone-check')).toMatch(/align-items:\s*flex-start/);
     const block = css.slice(css.indexOf('/* ---------- Cache share by conversation'));

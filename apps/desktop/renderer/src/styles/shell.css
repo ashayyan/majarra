@@ -68,8 +68,7 @@
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   grid-template-areas:
-    'brand kpi actions'
-    'sadu sadu sadu';
+    'brand kpi actions';
   align-items: center;
   column-gap: var(--s-6);
   row-gap: var(--s-3);
@@ -97,22 +96,14 @@
 }
 
 .brand-ar {
-  font: 700 36px/1 var(--f-display);
+  font: 700 20px/1 var(--f-display);
   color: var(--canopus);
-  /* Display type wears a 4px hard pixel shadow in raised (BRAND.md §4). */
-  text-shadow: 4px 4px 0 var(--raised);
 }
 
 .wordmark {
   font: 600 16px/1 var(--f-pixel);
   color: var(--gold);
   letter-spacing: 0.12em;
-}
-
-.topbar-sadu {
-  grid-area: sadu;
-  display: block;
-  opacity: 0.8;
 }
 
 /* Today tile: the one place the day's totals live. */
@@ -125,7 +116,7 @@
   padding-inline: var(--s-4);
   background: var(--surface);
   border: var(--border-card) solid var(--raised);
-  box-shadow: var(--s-1) var(--s-1) 0 0 rgb(0 0 0 / 0.35);
+  box-shadow: none;
   min-inline-size: 0;
 }
 
@@ -133,7 +124,7 @@
   font: 700 16px/1.2 var(--f-display);
   color: var(--sand);
   padding-inline-end: var(--s-4);
-  border-inline-end: 2px solid var(--raised);
+  border-inline-end: 1px solid var(--line);
   align-self: stretch;
   display: flex;
   align-items: center;
@@ -171,7 +162,7 @@
   gap: 2px;
   padding: 2px;
   background: var(--night);
-  border: 2px solid var(--line);
+  border: 1px solid var(--line);
   inline-size: max-content;
 }
 
@@ -257,12 +248,12 @@
 }
 
 .keys kbd {
-  font: 400 16px/1 var(--f-pixel);
-  padding-block: 2px;
-  padding-inline: var(--s-1);
-  color: var(--canopus);
+  font: 400 12px/18px var(--f-body);
+  padding-inline: 5px;
+  color: var(--sand);
   background: var(--raised);
-  box-shadow: 0 2px 0 0 var(--line);
+  border: 1px solid var(--line);
+  border-radius: 3px;
 }
 
 .btn-stop {
@@ -271,7 +262,7 @@
   gap: var(--s-2);
   background: transparent;
   color: var(--ember);
-  border: 2px solid var(--ember);
+  border: 1px solid var(--ember);
   white-space: nowrap;
 }
 
@@ -318,7 +309,6 @@
 
 .rail-sun-name {
   font: 700 24px/1.2 var(--f-display);
-  text-shadow: 2px 2px 0 var(--raised);
 }
 
 .rail-section {
@@ -344,7 +334,7 @@
   inline-size: 8px;
   block-size: 8px;
   background: var(--gold);
-  box-shadow: 2px 2px 0 0 var(--art-gold-lo);
+  box-shadow: none;
 }
 
 /* Bots on the orbit line: a dotted pixel spine through the planet centres. */
@@ -521,7 +511,7 @@
   inline-size: 8px;
   block-size: 8px;
   background: var(--gold);
-  box-shadow: 2px 2px 0 0 var(--art-gold-lo);
+  box-shadow: none;
 }
 
 .rail .thread-item {
@@ -624,8 +614,7 @@
   grid-template-columns: auto minmax(0, 1fr);
   grid-template-areas:
     'brand actions'
-    'kpi kpi'
-    'sadu sadu';
+    'kpi kpi';
 }
 
 @media (max-width: 1279.98px) {
@@ -633,8 +622,7 @@
     grid-template-columns: auto minmax(0, 1fr);
     grid-template-areas:
       'brand actions'
-      'kpi kpi'
-      'sadu sadu';
+      'kpi kpi';
   }
 }
 
@@ -735,8 +723,7 @@
     'brand theme'
     'kpi kpi'
     'lang palette'
-    'stop stop'
-    'sadu sadu';
+    'stop stop';
   column-gap: var(--s-3);
   padding-inline: var(--s-4);
 }
@@ -766,7 +753,6 @@
 
 .shell--narrow .brand-ar {
   font-size: 28px;
-  text-shadow: 3px 3px 0 var(--raised);
 }
 
 .shell--narrow .wordmark {

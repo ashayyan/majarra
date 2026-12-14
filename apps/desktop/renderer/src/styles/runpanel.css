@@ -31,7 +31,7 @@
   overflow-y: auto;
   background: var(--surface);
   border: var(--border-card) solid var(--raised);
-  box-shadow: var(--shadow-card) var(--shadow-card) 0 0 rgb(0 0 0 / 0.35);
+  box-shadow: none;
   padding: var(--s-4);
 }
 
@@ -82,7 +82,7 @@
   inline-size: 8px;
   block-size: 8px;
   background: var(--gold);
-  box-shadow: 2px 2px 0 0 var(--art-gold-lo);
+  box-shadow: none;
 }
 
 .run-state {
@@ -138,7 +138,7 @@
   padding-block: var(--s-2);
   padding-inline: var(--s-3);
   background: var(--night);
-  border: 2px solid var(--raised);
+  border: 1px solid var(--line);
   min-inline-size: 0;
 }
 
@@ -489,7 +489,7 @@
   padding-block: var(--s-1);
   padding-inline: var(--s-3) var(--s-1);
   background: var(--surface);
-  border: 2px solid var(--raised);
+  border: 1px solid var(--line);
   min-inline-size: 0;
 }
 

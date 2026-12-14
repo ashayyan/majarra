@@ -78,8 +78,8 @@
   font: 500 20px/1.4 var(--f-display);
   color: var(--canopus);
   background: var(--night);
-  border: 2px solid var(--muted);
-  border-radius: 0;
+  border: 1px solid var(--control);
+  border-radius: var(--radius-s);
 }
 
 .palette-input::placeholder {
@@ -130,7 +130,7 @@
   inline-size: 8px;
   block-size: 8px;
   background: var(--gold);
-  box-shadow: 2px 2px 0 0 var(--art-gold-lo);
+  box-shadow: none;
 }
 
 .palette-options {
@@ -285,7 +285,7 @@
   inset-inline-start: 1px;
   inline-size: 10px;
   block-size: 10px;
-  border: 2px solid currentColor;
+  border: 1px solid currentColor;
   box-sizing: border-box;
 }
 
@@ -330,7 +330,7 @@
   inset-block-start: 2px;
   inset-inline: 1px;
   block-size: 10px;
-  border: 2px solid currentColor;
+  border: 1px solid currentColor;
   box-sizing: border-box;
 }
 

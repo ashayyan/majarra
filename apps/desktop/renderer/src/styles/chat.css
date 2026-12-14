@@ -33,7 +33,7 @@
   padding: var(--s-2);
   background: var(--surface);
   border: var(--border-card) solid var(--raised);
-  box-shadow: var(--shadow-card) var(--shadow-card) 0 0 rgb(0 0 0 / 0.35);
+  box-shadow: none;
 }
 
 .chat-menu-item {
@@ -42,7 +42,7 @@
   gap: var(--s-2);
   min-block-size: 40px;
   padding-inline: var(--s-2);
-  border: 2px solid transparent;
+  border: 1px solid transparent;
   background: none;
   color: var(--canopus);
   font: inherit;
@@ -110,8 +110,8 @@
   gap: var(--s-3);
   padding: var(--s-1) var(--s-3);
   background: var(--raised);
-  border: 2px solid var(--line);
-  box-shadow: 0 4px 0 0 rgb(0 0 0 / 0.25);
+  border: 1px solid var(--line);
+  box-shadow: none;
   z-index: 1;
 }
 
@@ -141,8 +141,8 @@
   font-size: 14px;
   color: var(--gold);
   background: var(--raised);
-  border: 2px solid var(--gold);
-  box-shadow: 0 4px 0 0 rgb(0 0 0 / 0.3);
+  border: 1px solid var(--gold);
+  box-shadow: none;
   z-index: 1;
   animation: chat-jump-in 120ms steps(3, end) both;
 }
@@ -204,7 +204,7 @@
   gap: var(--s-2);
   margin: 0;
   padding: var(--s-3);
-  border: 2px solid var(--ember);
+  border: 1px solid var(--ember);
   border-inline-start-width: var(--border-card);
 }
 
@@ -227,8 +227,8 @@
   color: var(--canopus);
   background: var(--night);
   /* Input borders are muted, 3:1 or more (BRAND.md §3); line is for decoration only. */
-  border: 2px solid var(--muted);
-  border-radius: 0;
+  border: 1px solid var(--control);
+  border-radius: var(--radius-m);
   font: 400 16px/1.7 var(--f-body);
 }
 
@@ -254,7 +254,7 @@
   display: grid;
   gap: var(--s-2);
   padding-block: var(--s-2);
-  border-block-start: 2px solid var(--line);
+  border-block-start: 1px solid var(--line);
 }
 
 .chat-waiting ol {
@@ -340,8 +340,8 @@
   text-align: start;
   background: transparent;
   border: 0;
-  border-inline-start: 4px solid transparent;
-  border-radius: 0;
+  border-inline-start: 2px solid transparent;
+  border-radius: var(--radius-s);
   cursor: pointer;
 }
 
@@ -373,7 +373,7 @@
   flex-direction: column;
   gap: 2px;
   background: var(--night);
-  border: 2px solid var(--line);
+  border: 1px solid var(--line);
   min-inline-size: 0;
 }
 
@@ -399,7 +399,7 @@
   text-align: start;
   background: transparent;
   border: 0;
-  border-radius: 0;
+  border-radius: var(--radius-s);
 }
 
 .tool-toggle {
@@ -519,7 +519,7 @@
   font: 400 13px/1.5 ui-monospace, 'Cascadia Mono', Consolas, monospace;
   color: var(--canopus);
   background: var(--surface);
-  border: 2px solid var(--line);
+  border: 1px solid var(--line);
   text-align: start;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -728,7 +728,7 @@
   gap: var(--s-1);
   padding: var(--s-2);
   background: var(--night);
-  border: 2px solid var(--line);
+  border: 1px solid var(--line);
 }
 
 .model-slash-title {
@@ -785,7 +785,7 @@
   gap: var(--s-2);
   padding: var(--s-2) var(--s-3);
   background: var(--night);
-  border: 2px solid var(--line);
+  border: 1px solid var(--line);
   min-inline-size: 0;
 }
 
@@ -907,7 +907,7 @@
   font: 400 14px/1.4 var(--f-body);
   text-align: start;
   background: var(--surface);
-  border: 2px solid var(--line);
+  border: 1px solid var(--line);
   cursor: pointer;
 }
 

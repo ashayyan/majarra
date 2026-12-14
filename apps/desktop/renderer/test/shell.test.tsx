@@ -44,12 +44,12 @@ describe('UX-1 shell structure (UX.md §2)', () => {
     expect(sky.querySelector('.sprite-starfield')).not.toBeNull();
   });
 
-  it('keeps the Sadu band to the header and the empty state', () => {
+  it('keeps the Sadu band to empty states, out of the header (BRAND.md v0.2)', () => {
     const { container } = renderShell({ galaxy: SAMPLE_GALAXY });
     for (const band of container.querySelectorAll('.sprite-sadu')) {
-      expect(band.closest('header, .galaxy-empty, .empty, .run-empty')).not.toBeNull();
+      expect(band.closest('.galaxy-empty, .empty, .run-empty')).not.toBeNull();
     }
-    expect(container.querySelector('header .sprite-sadu')).not.toBeNull();
+    expect(container.querySelector('header .sprite-sadu')).toBeNull();
   });
 
   it('animates at most one orbit on the screen', () => {

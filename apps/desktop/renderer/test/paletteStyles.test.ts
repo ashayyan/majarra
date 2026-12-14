@@ -34,9 +34,9 @@ describe('UX-5 palette styles (BRAND.md §5-§7)', () => {
     expect(rule('.palette-input:focus-visible')).toMatch(/outline:\s*var\(--focus-width\) solid var\(--gold\)/);
   });
 
-  it('sets key caps in Pixelify Sans at 16px or more (shared .keys kbd rule)', () => {
+  it('sets key caps in the UI font, not a pixel font (shared .keys kbd rule, STYLE.md §2)', () => {
     const shell = read('src/styles/shell.css');
-    expect(shell).toMatch(/\.keys kbd\s*{[^}]*font:\s*400 16px\/1 var\(--f-pixel\)/);
+    expect(shell).toMatch(/\.keys kbd\s*{[^}]*font:\s*400 12px\/18px var\(--f-body\)/);
   });
 
   it('has square pixel corners and no smooth blur', () => {
