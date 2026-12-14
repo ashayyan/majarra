@@ -501,7 +501,7 @@ export interface BridgeRequests {
   /** P9-F1: ways to save tokens, off by default: resolves { toolOutputStore }. */
   'settings.getTokenSavings': Record<string, never>;
   /** Turn the tool-output store on or off. Strict: exactly { toolOutputStore }. */
-  'settings.setTokenSavings': { toolOutputStore: boolean };
+  'settings.setTokenSavings': { toolOutputStore: boolean; outputTrim: boolean };
   /** P12-F3: which moments notify on this PC, and quiet hours. Resolves NotificationSettingsView. */
   'settings.getNotifications': Record<string, never>;
   /** Save them all at once. Resolves the saved NotificationSettingsView. */

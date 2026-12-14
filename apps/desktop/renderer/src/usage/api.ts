@@ -444,12 +444,14 @@ export async function fetchThreadUsage(bridge: MajarraBridge, days: number): Pro
 /** P9-F1: the ways to save tokens that are built, each off by default (settings.*TokenSavings). */
 export interface TokenSavingsView {
   toolOutputStore: boolean;
+  outputTrim: boolean;
 }
 
-/** One settings.getTokenSavings / settings.setTokenSavings answer: exactly { toolOutputStore }. */
+/** One settings.getTokenSavings / settings.setTokenSavings answer: exactly { toolOutputStore, outputTrim }. */
 export function readTokenSavings(raw: unknown): TokenSavingsView | null {
-  if (!isRecord(raw) || Object.keys(raw).length !== 1 || typeof raw.toolOutputStore !== 'boolean') return null;
-  return { toolOutputStore: raw.toolOutputStore };
+  if (!isRecord(raw) || Object.keys(raw).length !== 2) return null;
+  if (typeof raw.toolOutputStore !== 'boolean' || typeof raw.outputTrim !== 'boolean') return null;
+  return { toolOutputStore: raw.toolOutputStore, outputTrim: raw.outputTrim };
 }
 
 export type TokenSavingsResult = { ok: true; savings: TokenSavingsView } | { ok: false; code: string };
@@ -477,7 +479,10 @@ export function getTokenSavings(bridge: MajarraBridge): Promise<TokenSavingsResu
 }
 
 export function setTokenSavings(bridge: MajarraBridge, savings: TokenSavingsView): Promise<TokenSavingsResult> {
-  return savingsAnswer(() => bridge.invoke('settings.setTokenSavings', { toolOutputStore: savings.toolOutputStore }));
+  return savingsAnswer(() => bridge.invoke('settings.setTokenSavings', {
+      toolOutputStore: savings.toolOutputStore,
+      outputTrim: savings.outputTrim,
+    }));
 }
 
 /** P5-F1: the last `days` local days of the dashboard, oldest first; null when main has no usable answer. */

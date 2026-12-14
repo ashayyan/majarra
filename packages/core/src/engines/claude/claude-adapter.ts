@@ -71,6 +71,12 @@ export interface ClaudeAdapterOptions {
    * out of room). Only those fields; a failing hook never affects the run.
    */
   readonly onPlanReading?: (reading: ClaudePlanReading) => void;
+  /**
+   * P9-B3: each thread's Claude Code hooks (output trimming), or undefined for none. Asked when a
+   * process starts; the hooks are part of the warm session's fingerprint, so a change applies from
+   * the thread's next turn.
+   */
+  readonly hookSettings?: (threadId: string) => Readonly<Record<string, unknown>> | undefined;
 }
 
 /** A warm session with no turn for this long is closed (ADR 0001 §5). */
@@ -361,8 +367,10 @@ export class ClaudeAdapter implements EngineAdapter {
     const given = this.#options.mcpConfig;
     // With no thread (the check at construction) a per-thread config has nothing to name yet.
     const mcpConfig = typeof given === 'string' ? given : threadId === undefined ? NO_THREAD_MCP : given(threadId);
+    const hooks = threadId === undefined ? undefined : this.#options.hookSettings?.(threadId);
     return buildClaudeArgs({
       mcpConfig,
+      ...(hooks !== undefined && { hooks }),
       tools,
       // ask_always (P2-B8): "ask" rules for every tool, so reads in the working folder prompt too.
       // TodoWrite and AskUserQuestion stay out (P8-F2): neither is a step to approve.

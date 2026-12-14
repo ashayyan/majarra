@@ -918,6 +918,7 @@ export {
   type RepoMapOptions,
   type RepoMapToolsOptions,
 } from './coding/repo-map.js';
+export { keepLine, trimCommandOutput, type CommandOutput, type TrimmedOutput } from './coding/output-trim.js';
 export {
   defaultTerminalShell,
   killPidTree,

@@ -2029,7 +2029,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     ? async () => tokenSavings.get()
     : notYet('settings.getTokenSavings');
   const setTokenSavings: IpcHandlers['settings.setTokenSavings'] = tokenSavings
-    ? async ({ toolOutputStore }) => tokenSavings.set({ toolOutputStore })
+    ? async ({ toolOutputStore, outputTrim }) => tokenSavings.set({ toolOutputStore, outputTrim })
     : notYet('settings.setTokenSavings');
   const voice = ctx.voice;
   // VoiceError carries a code only; the router turns it into the answer the renderer reads.

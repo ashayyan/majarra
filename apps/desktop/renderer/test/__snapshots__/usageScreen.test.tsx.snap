@@ -3937,6 +3937,28 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
           When a tool returns more than 8 KB of text, Majarra keeps it on this PC for that conversation and gives the model a short summary and a way to search it, instead of the whole text. Not measured yet. Applies from the next tool call.
         </p>
       </div>
+      <div
+        class="usage-savings-item"
+        data-output-trim="false"
+      >
+        <label
+          class="phone-check"
+        >
+          <input
+            aria-describedby="x"
+            type="checkbox"
+          />
+          <span>
+            Trim long command output for Claude
+          </span>
+        </label>
+        <p
+          class="field-hint"
+          id="x"
+        >
+          When Claude runs a command, Majarra shortens long output before the model reads it: it drops passing-test lines, progress bars and repeated lines, and always keeps error lines and the exit code. Claude only, not other engines. Not measured yet. Applies from the next message.
+        </p>
+      </div>
     </section>
     <div
       class="usage-runs"
@@ -8307,6 +8329,28 @@ exports[`UsageScreen > matches the snapshot (light) 1`] = `
           id="x"
         >
           When a tool returns more than 8 KB of text, Majarra keeps it on this PC for that conversation and gives the model a short summary and a way to search it, instead of the whole text. Not measured yet. Applies from the next tool call.
+        </p>
+      </div>
+      <div
+        class="usage-savings-item"
+        data-output-trim="false"
+      >
+        <label
+          class="phone-check"
+        >
+          <input
+            aria-describedby="x"
+            type="checkbox"
+          />
+          <span>
+            Trim long command output for Claude
+          </span>
+        </label>
+        <p
+          class="field-hint"
+          id="x"
+        >
+          When Claude runs a command, Majarra shortens long output before the model reads it: it drops passing-test lines, progress bars and repeated lines, and always keeps error lines and the exit code. Claude only, not other engines. Not measured yet. Applies from the next message.
         </p>
       </div>
     </section>

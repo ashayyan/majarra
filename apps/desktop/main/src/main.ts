@@ -200,6 +200,7 @@ import { openAutoReviewSettings, openYesRulesSettings } from './yes-rules.js';
 import { openAllowRules } from './allow-rules.js';
 import { openBotToBotSettings } from './bot-to-bot.js';
 import { openTokenSavings } from './token-savings.js';
+import { outputTrimHook } from './output-trim-hook.js';
 import {
   loadSherpa,
   micPermissionCheck,
@@ -750,6 +751,8 @@ if (!app.requestSingleInstanceLock()) {
         bridge = await startMcpBridge({
           version: app.getVersion(),
           tools: bridgeTools,
+          // P9-B3: Claude's Bash results, trimmed before the model reads them while the switch is on.
+          onPostToolUse: (input) => Promise.resolve(outputTrimHook(input, tokenSavings.outputTrim())),
         });
       } catch {
         log({ event: 'mcp-bridge-failed' });
@@ -872,6 +875,9 @@ if (!app.requestSingleInstanceLock()) {
                 // Each thread gets its own key to the bridge, so a PC tool knows which bot calls it.
                 // Without the bridge Claude still runs, just with no MCP servers at all.
                 mcpConfig: openBridge ? (threadId) => openBridge.mcpConfigFor(threadId) : '{"mcpServers":{}}',
+                // P9-B3: output trimming ("Ways to save tokens"), off by default; no hooks at all while off.
+                hookSettings: (threadId) =>
+                  openBridge && tokenSavings.outputTrim() ? openBridge.hookSettingsFor(threadId) : undefined,
                 // P7-B4: a chat with its own worktree runs there; every other chat in the workspace.
                 cwd: (threadId) => worktrees.cwdFor(threadId) ?? workDir,
                 ...(otlp !== null && { telemetry: otlp }),

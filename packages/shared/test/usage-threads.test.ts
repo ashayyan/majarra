@@ -56,19 +56,27 @@ describe('token-saving switches (P9-F1)', () => {
     }
   });
 
-  it('settings.setTokenSavings takes exactly { toolOutputStore }', () => {
+  it('settings.setTokenSavings takes exactly { toolOutputStore, outputTrim }', () => {
     expect(IPC_CHANNEL_NAMES).toContain('settings.setTokenSavings');
-    for (const on of [true, false]) {
-      expect(parseIpcRequest('settings.setTokenSavings', { toolOutputStore: on })).toEqual({
-        ok: true,
-        channel: 'settings.setTokenSavings',
-        payload: { toolOutputStore: on },
-      });
+    for (const toolOutputStore of [true, false]) {
+      for (const outputTrim of [true, false]) {
+        expect(parseIpcRequest('settings.setTokenSavings', { toolOutputStore, outputTrim })).toEqual({
+          ok: true,
+          channel: 'settings.setTokenSavings',
+          payload: { toolOutputStore, outputTrim },
+        });
+      }
     }
-    // Switches that are not built yet are not taken.
-    for (const payload of [{}, { toolOutputStore: 'yes' }, { toolOutputStore: true, repoMap: true }, { toolOutputStore: true, outputTrim: true }]) {
+    // Switches that are not built yet are not taken, and both built ones are needed.
+    for (const payload of [
+      {},
+      { toolOutputStore: true },
+      { outputTrim: true },
+      { toolOutputStore: 'yes', outputTrim: false },
+      { toolOutputStore: true, outputTrim: true, repoMap: true },
+    ]) {
       expect(parseIpcRequest('settings.setTokenSavings', payload).ok).toBe(false);
     }
-    expect(tokenSavingsSchema.safeParse({ toolOutputStore: false }).success).toBe(true);
+    expect(tokenSavingsSchema.safeParse({ toolOutputStore: false, outputTrim: false }).success).toBe(true);
   });
 });
