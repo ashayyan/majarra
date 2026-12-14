@@ -664,6 +664,45 @@
   display: none;
 }
 
+/* UX-9: below 720 px the full rail opens as a modal drawer from the inline start (RailDrawer). */
+.rail-drawer {
+  position: fixed;
+  inset-block: 0;
+  inset-inline-start: 0;
+  inset-inline-end: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-inline-end: 1px solid var(--line);
+  inline-size: min(264px, calc(100vw - 48px));
+  max-inline-size: none;
+  block-size: 100dvh;
+  max-block-size: none;
+  background: var(--night);
+  color: var(--canopus);
+  overflow: hidden;
+}
+
+.rail-drawer::backdrop {
+  background: rgb(0 0 0 / 0.5);
+}
+
+.rail-drawer > .rail {
+  block-size: 100%;
+  box-sizing: border-box;
+}
+
+.rail-drawer .rail-section[data-folded] > :not(.rail-bots-head):not([role='status']) {
+  display: none;
+}
+
+.btn-menu {
+  flex: none;
+  inline-size: var(--control-h);
+  padding: 0;
+  justify-content: center;
+}
+
 /* ---------- Compact (< 1024): the rail shows planets only ---------- */
 
 /* Below 1280 the chip drops the cap's words; it still turns ember near the cap. */

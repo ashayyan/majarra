@@ -31,3 +31,16 @@ function read(): ShellLayout {
 export function useShellLayout(): ShellLayout {
   return useSyncExternalStore(subscribe, read, () => 'wide');
 }
+
+const DRAWER = '(max-width: 719.98px)';
+
+function subscribeDrawer(onChange: () => void) {
+  const list = query(DRAWER);
+  list?.addEventListener?.('change', onChange);
+  return () => list?.removeEventListener?.('change', onChange);
+}
+
+/** UX-9 (DESIGN.md §4): below 720 px the full rail lives in a drawer opened from the title bar. */
+export function useDrawerWidth(): boolean {
+  return useSyncExternalStore(subscribeDrawer, () => query(DRAWER)?.matches ?? false, () => false);
+}

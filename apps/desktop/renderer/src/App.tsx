@@ -6,7 +6,8 @@ import type { BotSummary, JobView, MajarraBridge, RoomSummary, RoutineFired, Rou
 import { EMPTY_GALAXY, fillTemplate, type BotView, type GalaxyView, type RoomView } from './galaxy/model';
 import { GalaxyRail, type RoutineView } from './shell/GalaxyRail';
 import { Topbar } from './shell/Topbar';
-import { useShellLayout } from './shell/useShellLayout';
+import { useDrawerWidth, useShellLayout } from './shell/useShellLayout';
+import { RailDrawer } from './shell/RailDrawer';
 import { useTodayUsage } from './shell/useTodayUsage';
 import { ThreadList } from './ThreadList';
 import { ChatView } from './chat/ChatView';
@@ -110,6 +111,9 @@ export function App({
   const setLocale = useSetLocale();
   const [theme, toggleTheme] = useTheme();
   const layout = useShellLayout();
+  const drawerWidth = useDrawerWidth();
+  // The drawer stays open only while nothing navigates: a screen, a chat, an editor, memory or the palette.
+  const [drawerAt, setDrawerAt] = useState<string | null>(null);
   const [chat, setChat] = useState<OpenChat>({ view: 0, threadId: null });
   const [reloadKey, setReloadKey] = useState(0);
   const refreshList = () => setReloadKey((n) => n + 1);
@@ -505,24 +509,10 @@ export function App({
     }
   });
 
-  return (
-    <div className={`shell shell--${layout}`} data-view={view}>
-      <div className="sky" aria-hidden="true">
-        <Starfield scale={4} />
-      </div>
+  const navAt = [view, chat.view, chat.threadId, editor ? (editor.bot?.id ?? 'new') : '', memoryOpen, paletteOpen].join('|');
+  const drawerOpen = drawerWidth && drawerAt === navAt;
 
-      <Topbar
-        today={today}
-        onStopAll={onStopAll}
-        paletteOpen={paletteOpen}
-        onOpenPalette={() => setPaletteOpen(true)}
-        {...(openUsage ? { onOpenUsage: openUsage } : {})}
-        usageOpen={view === 'usage'}
-      />
-
-      <PcBar bridge={bridge} />
-      <RecordingBar bridge={bridge} onDraft={() => setMemoryOpen(true)} />
-
+  const rail = (
       <GalaxyRail
         bots={railBots}
         rooms={railRooms}
@@ -608,6 +598,32 @@ export function App({
           }
         />
       </GalaxyRail>
+  );
+
+  return (
+    <div className={`shell shell--${layout}`} data-view={view}>
+      <div className="sky" aria-hidden="true">
+        <Starfield scale={4} />
+      </div>
+
+      <Topbar
+        today={today}
+        onStopAll={onStopAll}
+        paletteOpen={paletteOpen}
+        onOpenPalette={() => setPaletteOpen(true)}
+        {...(openUsage ? { onOpenUsage: openUsage } : {})}
+        usageOpen={view === 'usage'}
+        onOpenMenu={drawerWidth ? () => setDrawerAt(navAt) : undefined}
+        menuOpen={drawerOpen}
+      />
+
+      <PcBar bridge={bridge} />
+      <RecordingBar bridge={bridge} onDraft={() => setMemoryOpen(true)} />
+
+      {rail}
+      <RailDrawer open={drawerOpen} onClose={() => setDrawerAt(null)}>
+        {rail}
+      </RailDrawer>
 
       {/* Esc cancels a run only while the thread is on screen; on the usage screen or logbook it goes back. */}
       <main className="content" data-view={view} {...(view === 'chat' ? threadScope : {})}>

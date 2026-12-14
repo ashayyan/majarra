@@ -144,3 +144,47 @@ test('the wide rail: search opens the palette, Bots folds and stays folded', asy
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);
 });
+
+// UX-9 (DESIGN.md §4): below 720 px the full rail opens as a drawer from the title bar's Menu.
+for (const lang of ['ar', 'en'] as const) {
+  test(`${lang} 390: Menu opens the rail drawer; Esc closes it and gives focus back`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 800 });
+    await page.goto('/');
+    if (lang === 'en') {
+      await page.keyboard.press('Control+KeyK');
+      await page.getByRole('combobox', { name: 'الأوامر' }).fill('English');
+      await page.keyboard.press('Enter');
+    }
+    const en = lang === 'en';
+    const menu = page.locator('header.topbar').getByRole('button', { name: en ? 'Menu' : 'القائمة' });
+    await expect(menu).toBeVisible();
+    await expect(page.locator('header.topbar').getByRole('button', { name: en ? /Stop all/ : /أوقف كل البوتات/ })).toBeInViewport();
+    await menu.click();
+    const drawer = page.getByRole('dialog', { name: en ? 'Menu' : 'القائمة' });
+    await expect(drawer).toBeVisible();
+    await expect(drawer.getByRole('button', { name: en ? 'Search or command' : 'ابحث أو نفّذ أمرًا' })).toBeVisible();
+    await expect(drawer.getByRole('button', { name: en ? 'New chat' : 'محادثة جديدة' })).toBeVisible();
+    const box = await drawer.boundingBox();
+    expect(box && box.x >= 0 && box.x + box.width <= 390).toBe(true);
+    // The drawer sits on the reading side's start: right in Arabic, left in English.
+    expect(box && (en ? box.x === 0 : Math.round(box.x + box.width) === 390)).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(drawer).toHaveCount(0);
+    await expect(menu).toBeFocused();
+    // Navigating from the drawer closes it.
+    await menu.click();
+    await drawer.getByRole('button', { name: en ? 'New chat' : 'محادثة جديدة' }).click();
+    await expect(drawer).toHaveCount(0);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+  });
+}
+
+test('720 and wider: no Menu, the rail is on screen', async ({ page }) => {
+  for (const width of [720, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto('/');
+    await expect(page.locator('header.topbar').getByRole('button', { name: 'القائمة' })).toHaveCount(0);
+    await expect(page.getByRole('navigation', { name: 'المجرة' })).toBeVisible();
+  }
+});
