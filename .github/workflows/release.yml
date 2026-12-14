@@ -119,7 +119,17 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Build (shipped)
+        env:
+          MAJARRA_SERVER_VERSION: ${{ needs.check.outputs.version }}
         run: pnpm -r --if-present build
+
+      - name: Own server bundle and installer
+        shell: bash
+        run: |
+          mkdir -p server-release
+          tar -czf server-release/majarra-server.tar.gz -C apps/server/dist majarra-server.cjs
+          (cd server-release && sha256sum majarra-server.tar.gz > majarra-server.tar.gz.sha256)
+          cp apps/server/install/install-server.sh server-release/install-server.sh
 
       - name: Shipped build strips the FakeEngine selector
         run: node .github/scripts/check-shipped-bundle.mjs apps/desktop/main/dist/main.cjs
@@ -158,5 +168,5 @@ jobs:
           # A pushed tag must exist; a manual run targets the commit it built, and GitHub creates the tag on publish.
           if ($env:EVENT -eq 'workflow_dispatch') { $flags += @('--target', $env:GITHUB_SHA) } else { $flags += '--verify-tag' }
           if ($env:VERSION.Contains('-')) { $flags += '--prerelease' }
-          gh release create $env:TAG "apps/desktop/main/release/Majarra-Setup-$env:VERSION.exe" @flags
+          gh release create $env:TAG "apps/desktop/main/release/Majarra-Setup-$env:VERSION.exe" server-release/majarra-server.tar.gz server-release/majarra-server.tar.gz.sha256 server-release/install-server.sh @flags
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

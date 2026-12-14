@@ -975,3 +975,16 @@ export {
 export type { TelegramPairAttempt, TelegramPairCode, TelegramPairingOptions } from './telegram/telegram-pairing.js';
 export { telegramChat } from './telegram/telegram-chat.js';
 export type { TelegramChatOptions, TelegramRouteTarget } from './telegram/telegram-chat.js';
+export {
+  OwnServerClientError,
+  createOwnServerClient,
+  formatPairingText,
+  generateDeviceKey,
+  pairWithOwnServer,
+  parsePairingText,
+  type DeviceKey,
+  type OwnServerAddress,
+  type OwnServerClient,
+  type OwnServerClientErrorCode,
+  type OwnServerDevice,
+} from './own-server/own-server-client.js';
