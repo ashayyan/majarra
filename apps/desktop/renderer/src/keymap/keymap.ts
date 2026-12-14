@@ -7,6 +7,7 @@
  * - Ctrl+N           new chat
  * - Ctrl+L           put the cursor in the message box (P7-F3)
  * - Ctrl+Shift+G     open the changes of a chat that has a git copy (P7-F3)
+ * - Ctrl+Shift+A     open the Activity drawer of the running or last run (UX-10)
  * - Ctrl+/           the shortcuts sheet (P7-F3)
  * - Ctrl+Shift+.     stop all bots (the kill switch: works even with a dialog open)
  * - Esc              cancel the running turn, only while the thread has focus and no dialog is open
@@ -28,6 +29,7 @@ export type KeyAction =
   | { type: 'newChat' }
   | { type: 'focusComposer' }
   | { type: 'openChanges' }
+  | { type: 'openActivity' }
   | { type: 'shortcuts' }
   | { type: 'stopAll' }
   | { type: 'cancelRun' };
@@ -63,6 +65,7 @@ export const SHORTCUTS = {
   prevThread: { keys: ['Ctrl', 'Shift', 'Tab'], aria: 'Control+Shift+Tab' },
   focusComposer: { keys: ['Ctrl', 'L'], aria: 'Control+L' },
   openChanges: { keys: ['Ctrl', 'Shift', 'G'], aria: 'Control+Shift+G' },
+  openActivity: { keys: ['Ctrl', 'Shift', 'A'], aria: 'Control+Shift+A' },
   shortcuts: { keys: ['Ctrl', '/'], aria: 'Control+/' },
   stopAll: { keys: ['Ctrl', 'Shift', '.'], aria: 'Control+Shift+Period' },
   cancelRun: { keys: ['Esc'], aria: 'Escape' },
@@ -104,6 +107,7 @@ export function resolveKey(e: KeyLike, ctx: KeyContext): KeyAction | null {
   if (only(e, { ctrl: true, shift: true })) {
     if (e.code === 'Tab') return { type: 'stepThread', by: -1 };
     if (e.code === 'KeyG') return { type: 'openChanges' };
+    if (e.code === 'KeyA') return { type: 'openActivity' };
     return null;
   }
 
@@ -168,6 +172,7 @@ export const SHEET: readonly SheetGroup[] = [
     rows: [
       { id: 'palette', label: 'paletteTitle', shortcut: SHORTCUTS.palette },
       { id: 'openChanges', label: 'keyOpenChanges', shortcut: SHORTCUTS.openChanges },
+      { id: 'openActivity', label: 'keyOpenActivity', shortcut: SHORTCUTS.openActivity },
       { id: 'shortcuts', label: 'keyShortcuts', shortcut: SHORTCUTS.shortcuts },
     ],
   },

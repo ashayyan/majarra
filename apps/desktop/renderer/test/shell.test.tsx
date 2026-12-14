@@ -29,12 +29,10 @@ describe('UX-1 shell structure (UX.md §2)', () => {
     expect(kids.map((el) => el.tagName.toLowerCase())).toEqual(['header', 'nav', 'main', 'div']);
     expect(screen.getByRole('banner')).toHaveClass('topbar');
     expect(rail()).toHaveClass('rail');
-    // UX-4: the run panel fills the slot; with no thread open it is Suhail's empty note, no fake run.
+    // UX-10: the run slot holds the run line once a run starts; with none yet it is empty, no fake run.
     const slot = container.querySelector('[data-slot="run-panel"]');
     expect(slot).not.toBeNull();
-    // No run yet: the panel waits as a folded strip (the chat gets the width).
-    expect(slot?.querySelector('.run-panel[data-mode="collapsible"] .run-fold-toggle')).not.toBeNull();
-    expect(slot?.querySelector('.run-steps')).toBeNull();
+    expect(slot).toBeEmptyDOMElement();
   });
 
   it('paints a decorative starfield behind the app, hidden from assistive tech', () => {

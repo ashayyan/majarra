@@ -17,7 +17,7 @@ import { focusComposer, threadScope, useKeymap } from './keymap/useKeymap';
 import { ShortcutsSheet } from './keymap/ShortcutsSheet';
 import { CommandPalette } from './palette/CommandPalette';
 import { appCommands } from './palette/appCommands';
-import { createRunPanelStore, RunPanel } from './runpanel/RunPanel';
+import { createRunPanelStore, openActivity, RunPanel } from './runpanel/RunPanel';
 import { MemoryPanel } from './memory/MemoryPanel';
 import { UsageScreen } from './usage/UsageScreen';
 import { LogbookScreen } from './logbook/LogbookScreen';
@@ -517,6 +517,8 @@ export function App({
         // From a screen that covers the chat: back to the chat, cursor in the box.
         closeUsage();
         return true;
+      case 'openActivity':
+        return openActivity();
       case 'openChanges':
         if (!bridge || view !== 'chat' || !chat.threadId || openRoom) return false;
         setChangesRequest((n) => n + 1);
@@ -738,9 +740,9 @@ export function App({
         )}
       </main>
 
-      {/* Run panel / Activity view (UX-4): side panel, folding panel or drawer by window width. */}
+      {/* Activity (UX-4, UX-10): the run line, whose button opens the drawer. */}
       <div className="run-slot" data-slot="run-panel">
-        <RunPanel store={runPanel} layout={layout} onStop={onCancelRun} {...(openLogbook ? { onOpenLogbook: openLogbook } : {})} />
+        <RunPanel store={runPanel} onStop={onCancelRun} {...(openLogbook ? { onOpenLogbook: openLogbook } : {})} />
       </div>
 
       {paletteOpen && (

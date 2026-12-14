@@ -35,20 +35,6 @@
   padding: var(--s-4);
 }
 
-.run-panel[data-mode='side'] {
-  inline-size: 320px;
-}
-
-.run-panel[data-mode='collapsible'][data-open='true'] {
-  inline-size: 280px;
-}
-
-.run-panel[data-mode='collapsible'][data-open='false'] {
-  inline-size: 72px;
-  padding: var(--s-2);
-  align-items: center;
-}
-
 /* In the drawer the panel is the drawer's body, not a card on a card. */
 .run-panel[data-mode='drawer'] {
   background: none;
@@ -412,75 +398,12 @@
   opacity: 0.7;
 }
 
-/* ---------- 1024-1279: folds to a strip ---------- */
+/* ---------- The run line and the Activity drawer (UX-10: every width) ---------- */
 
-.run-panel[data-open='false'] .run-fold {
-  justify-content: center;
-}
-
-.run-fold-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s-2);
-  font-size: 14px;
-  padding-inline: var(--s-2) var(--s-3);
-}
-
-.run-fold-toggle:hover,
 .run-strip-open:hover,
 .run-drawer-close:hover {
   background: var(--raised);
 }
-
-.run-fold-toggle[aria-expanded='true'] {
-  border-color: var(--gold);
-}
-
-.run-fold-star {
-  flex: none;
-}
-
-/* Folded: Suhail alone on the strip; the name stays for screen readers. */
-.run-panel[data-open='false'] .run-fold-toggle {
-  inline-size: 48px;
-  block-size: 48px;
-  justify-content: center;
-  padding: 0;
-}
-
-.run-panel[data-open='false'] .run-fold-label {
-  position: absolute;
-  inline-size: 1px;
-  block-size: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-.run-panel[data-open='false'] .run-fold-star.sprite-suhail--thinking {
-  margin: -6px;
-}
-
-.run-fold-mini {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--s-2);
-  padding-block: var(--s-1);
-  background: linear-gradient(var(--line) 4px, transparent 4px) 50% 0 / 4px 8px repeat-y;
-}
-
-.run-fold-body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-4);
-}
-
-.run-fold-body[hidden] {
-  display: none;
-}
-
-/* ---------- < 1024: a strip and a drawer ---------- */
 
 .run-strip {
   display: flex;

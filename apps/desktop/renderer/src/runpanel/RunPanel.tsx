@@ -1,5 +1,4 @@
 import {
-  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -14,8 +13,8 @@ import { markEstimate, planUnitsText } from '../usage/format';
 import type { ActivityView, StepStatus, StepView } from '../chat/activity';
 import type { EngineErrorCode } from '../chat/chatState';
 import type { ToolKind } from '../chat/tools';
-import type { ShellLayout } from '../shell/useShellLayout';
 import { PixelIcon, SaduBand, Suhail } from '../sprites';
+import { SHORTCUTS } from '../keymap/keymap';
 import { StepNode, type NodeShape, type NodeTone } from './StepNode';
 import type { Speaker } from '../rooms/RoomSky';
 
@@ -73,23 +72,17 @@ export function createRunPanelStore(): RunPanelStore {
 
 // ---------- Layout mode ----------
 
-/** ≥ 1280: a side panel. 1024–1279: a side panel that folds to a strip. < 1024: a drawer. */
-export type RunPanelMode = 'side' | 'collapsible' | 'drawer';
+/**
+ * Activity is a drawer at every width (UX-10, DESIGN.md F6): the thread keeps the whole column, and a
+ * run line under the title bar says where the run is. Its button, or Ctrl+Shift+A, opens the drawer.
+ */
+const ACTIVITY_OPENER = 'data-run-open';
 
-const ROOMY = '(min-width: 1280px)';
-const roomyList = () => (typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? window.matchMedia(ROOMY) : null);
-const subscribeRoomy = (onChange: () => void) => {
-  const l = roomyList();
-  l?.addEventListener?.('change', onChange);
-  return () => l?.removeEventListener?.('change', onChange);
-};
-// No matchMedia (old test DOMs): assume the desktop window, like useShellLayout.
-const readRoomy = () => roomyList()?.matches ?? true;
-
-function useRunPanelMode(layout: ShellLayout): RunPanelMode {
-  const roomy = useSyncExternalStore(subscribeRoomy, readRoomy, () => true);
-  if (layout !== 'wide') return 'drawer';
-  return roomy ? 'side' : 'collapsible';
+/** Ctrl+Shift+A: open the Activity drawer from the run line. False when there is no run to show. */
+export function openActivity(): boolean {
+  const opener = document.querySelector<HTMLButtonElement>(`[${ACTIVITY_OPENER}]`);
+  opener?.click();
+  return opener !== null;
 }
 
 // ---------- Words ----------
@@ -440,25 +433,15 @@ function Turns({ turn, speakers }: { turn: NonNullable<ActivityView['turn']>; sp
 
 interface RunPanelProps {
   store: RunPanelStore;
-  layout: ShellLayout;
   /** "Stop this run": cancel the run of this thread (run.cancel). */
   onStop: (threadId: string | null) => void;
   /** P4-F1: open the logbook. Without it (no app bridge) the panel has no logbook link. */
   onOpenLogbook?: () => void;
 }
 
-export function RunPanel({ store, layout, onStop, onOpenLogbook }: RunPanelProps) {
+export function RunPanel({ store, onStop, onOpenLogbook }: RunPanelProps) {
   const snap = useSyncExternalStore(store.subscribe, store.get, store.get);
-  const mode = useRunPanelMode(layout);
-  if (mode === 'drawer') return <RunDrawer snap={snap} onStop={onStop} onOpenLogbook={onOpenLogbook} />;
-  // With no run yet there is nothing to show but a hint, so even a roomy window keeps the strip and
-  // gives the chat (and its empty state) the width. The full panel opens with the first run.
-  if (mode === 'collapsible' || snap.view === null) return <FoldingPanel snap={snap} onStop={onStop} onOpenLogbook={onOpenLogbook} />;
-  return (
-    <SidePanel mode="side">
-      <PanelBody snap={snap} head="title" speak onStop={onStop} onOpenLogbook={onOpenLogbook} />
-    </SidePanel>
-  );
+  return <RunDrawer snap={snap} onStop={onStop} onOpenLogbook={onOpenLogbook} />;
 }
 
 interface ModeProps {
@@ -467,64 +450,32 @@ interface ModeProps {
   onOpenLogbook?: (() => void) | undefined;
 }
 
-function SidePanel({ mode, open, children }: { mode: RunPanelMode; open?: boolean; children: ReactNode }) {
+/** The drawer's body: the panel itself, not a card on a card. */
+function SidePanel({ children }: { children: ReactNode }) {
   const t = useT();
   return (
-    <aside className="run-panel" data-mode={mode} data-open={open === undefined ? undefined : String(open)} aria-label={t('runPanelLabel')}>
+    <aside className="run-panel" data-mode="drawer" aria-label={t('runPanelLabel')}>
       {children}
     </aside>
   );
 }
 
-/** 1024–1279: the panel folds to a strip with Suhail on it; a disclosure button opens it. */
-function FoldingPanel({ snap, onStop, onOpenLogbook }: ModeProps) {
-  const t = useT();
-  const bodyId = useId();
-  const [open, setOpen] = useState(false);
-  const live = snap.view?.live ?? false;
-  return (
-    <SidePanel mode="collapsible" open={open}>
-      <div className="run-head run-fold">
-        <button
-          type="button"
-          className="btn btn-ghost run-fold-toggle"
-          aria-expanded={open}
-          aria-controls={bodyId}
-          onClick={() => setOpen((o) => !o)}
-        >
-          <Suhail state={live ? 'thinking' : 'idle'} scale={2} className="run-fold-star" />
-          <span className="run-fold-label">{t('runPanelToggle')}</span>
-        </button>
-        {open && snap.view && <RunStateBadge view={snap.view} />}
-      </div>
-      {/* Folded: the run's orbit in miniature, one node per step. The button carries the words. */}
-      {!open && snap.view && (
-        <div className="run-fold-mini" aria-hidden="true">
-          {snap.view.steps.map((step) => (
-            <StepNode key={step.id} shape={nodeShape(step)} />
-          ))}
-        </div>
-      )}
-      <div id={bodyId} className="run-fold-body" hidden={!open}>
-        {open && <PanelBody snap={snap} head="none" speak onStop={onStop} onOpenLogbook={onOpenLogbook} />}
-      </div>
-    </SidePanel>
-  );
-}
-
 const FOCUSABLE = 'button:not([disabled]), [href], input, textarea, select, [tabindex]:not([tabindex="-1"])';
 
-/** < 1024: a strip says where the run is; its button opens the whole panel as a modal drawer. */
+/** The run line says where the run is; its button opens the whole panel as a modal drawer, closed by default. */
 function RunDrawer({ snap, onStop, onOpenLogbook }: ModeProps) {
   const t = useT();
-  // The run the drawer was opened for: another run or thread closes it.
-  const [openFor, setOpenFor] = useState<string | null>(null);
+  // The run, and the wait on the person, the drawer was opened for. Another run or thread closes it, and
+  // so does a new approval: its card in the thread takes the focus (on Deny) and must not sit under the drawer.
+  const [openFor, setOpenFor] = useState<{ key: string; wait: string } | null>(null);
   const opener = useRef<HTMLButtonElement>(null);
   const closer = useRef<HTMLButtonElement>(null);
   const dialog = useRef<HTMLDivElement>(null);
   const view = snap.view;
+  const active = view ? (view.live ? view.steps[view.activeIndex] : view.steps.at(-1)) : undefined;
+  const wait = view?.live && active?.status === 'waiting' ? active.id : '';
 
-  const shown = view !== null && openFor === view.key;
+  const shown = view !== null && openFor?.key === view.key && (wait === '' || openFor.wait === wait);
   useLayoutEffect(() => {
     if (shown) closer.current?.focus();
   }, [shown]);
@@ -558,7 +509,6 @@ function RunDrawer({ snap, onStop, onOpenLogbook }: ModeProps) {
     }
   };
 
-  const active = view.live ? view.steps[view.activeIndex] : view.steps.at(-1);
   return (
     <>
       <div className="run-strip" data-state={view.live ? 'live' : 'ended'}>
@@ -584,7 +534,9 @@ function RunDrawer({ snap, onStop, onOpenLogbook }: ModeProps) {
           className="btn btn-ghost run-strip-open"
           aria-haspopup="dialog"
           aria-expanded={shown}
-          onClick={() => setOpenFor(view.key)}
+          aria-keyshortcuts={SHORTCUTS.openActivity.aria}
+          {...{ [ACTIVITY_OPENER]: '' }}
+          onClick={() => setOpenFor({ key: view.key, wait })}
         >
           {t('runPanelShow')}
         </button>
@@ -606,7 +558,7 @@ function RunDrawer({ snap, onStop, onOpenLogbook }: ModeProps) {
                 {t('runPanelClose')}
               </button>
             </div>
-            <SidePanel mode="drawer">
+            <SidePanel>
               <PanelBody
                 snap={snap}
                 head="state"

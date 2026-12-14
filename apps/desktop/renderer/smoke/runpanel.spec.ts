@@ -94,23 +94,39 @@ async function openAndSend(page: Page, width: number) {
   const box = page.getByRole('textbox', { name: 'رسالتك' });
   await box.fill('شغّل الأمر');
   await box.press('Enter');
+  // The approval's card takes the focus on Deny, whatever the window width (UX-10 keeps it that way).
+  await expect(page.getByRole('button', { name: 'ارفض' })).toBeFocused();
 }
 
-test('1280: the side panel follows the run through the approval to the end', async ({ page }) => {
+/** UX-10: Activity is closed by default at every width; the run line's button opens it. */
+async function openActivity(page: Page) {
+  const open = page.getByRole('button', { name: 'اعرض خطوات التشغيل' });
+  await expect(page.getByRole('complementary', { name: 'نشاط التشغيل' })).toHaveCount(0);
+  // By keyboard, so the focus ring below is the keyboard's one.
+  await open.focus();
+  await page.keyboard.press('Enter');
+  return page.getByRole('complementary', { name: 'نشاط التشغيل' });
+}
+
+test('1280: the Activity drawer follows the run through the approval to the end', async ({ page }) => {
   await openAndSend(page, 1280);
-  const panel = page.getByRole('complementary', { name: 'نشاط التشغيل' });
+  const panel = await openActivity(page);
   await expect(panel).toBeVisible();
   const steps = panel.getByRole('list', { name: 'خطوات هذا التشغيل' }).getByRole('listitem');
   await expect(steps).toHaveCount(4);
   await expect(steps.nth(3)).toHaveAttribute('aria-current', 'step');
   await expect(steps.nth(3)).toContainText('ينتظرك');
 
-  // Panel on the inline-end side: left of the thread in Arabic.
-  const p = await panel.boundingBox();
-  const main = await page.locator('main').boundingBox();
-  expect(p && main && p.x + p.width <= main.x + 1).toBe(true);
+  // The drawer is on the inline-end side (the left edge in Arabic), 360 px wide.
+  const p = await page.getByRole('dialog', { name: 'نشاط التشغيل' }).boundingBox();
+  expect(p && p.x <= 1 && Math.round(p.width) === 360).toBe(true);
 
+  await expect(panel.getByRole('button', { name: 'كل الخطوات السابقة في السجل' })).toBeVisible();
+
+  // The drawer is modal: close it to answer the approval in the thread, then open it again.
+  await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'اسمح' }).click();
+  await page.getByRole('button', { name: 'اعرض خطوات التشغيل' }).click();
   await expect(steps.last()).toContainText('اكتمل التشغيل');
   await expect(panel.getByRole('group', { name: 'استهلاك هذا التشغيل' })).toContainText('2,252');
   await expect(panel.getByRole('button', { name: 'أوقف هذا التشغيل' })).toHaveCount(0);
@@ -119,7 +135,7 @@ test('1280: the side panel follows the run through the approval to the end', asy
 
 test('1280: Stop this run cancels it and the timeline ends as stopped', async ({ page }) => {
   await openAndSend(page, 1280);
-  const panel = page.getByRole('complementary', { name: 'نشاط التشغيل' });
+  const panel = await openActivity(page);
   const stop = panel.getByRole('button', { name: 'أوقف هذا التشغيل' });
   await stop.focus();
   expect(await stop.evaluate((el) => getComputedStyle(el).outlineWidth)).toBe('2px');
@@ -127,11 +143,13 @@ test('1280: Stop this run cancels it and the timeline ends as stopped', async ({
   await expect(panel.getByRole('listitem').last()).toContainText('توقّف');
 });
 
-test('360: a strip opens the panel as a drawer, and Esc brings focus back', async ({ page }) => {
-  await openAndSend(page, 360);
+for (const width of [1280, 360]) {
+test(`${width}: the run line opens the drawer by keyboard, and Esc brings focus back`, async ({ page }) => {
+  await openAndSend(page, width);
   const open = page.getByRole('button', { name: 'اعرض خطوات التشغيل' });
   await expect(open).toBeVisible();
-  await open.click();
+  await open.focus();
+  await page.keyboard.press('Enter');
   const dialog = page.getByRole('dialog', { name: 'نشاط التشغيل' });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'إغلاق' })).toBeFocused();
@@ -140,4 +158,13 @@ test('360: a strip opens the panel as a drawer, and Esc brings focus back', asyn
   await expect(dialog).toHaveCount(0);
   await expect(open).toBeFocused();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+});
+}
+
+test('Ctrl+Shift+A opens the Activity drawer', async ({ page }) => {
+  await openAndSend(page, 1280);
+  await expect(page.getByRole('button', { name: 'اعرض خطوات التشغيل' })).toBeVisible();
+  await page.keyboard.press('Control+Shift+KeyA');
+  const dialog = page.getByRole('dialog', { name: 'نشاط التشغيل' });
+  await expect(dialog.getByRole('button', { name: 'إغلاق' })).toBeFocused();
 });

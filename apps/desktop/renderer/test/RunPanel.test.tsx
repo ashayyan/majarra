@@ -50,6 +50,14 @@ async function send(user: ReturnType<typeof userEvent.setup>, label = 'Your mess
 }
 
 const panel = () => screen.getByRole('complementary', { name: 'Run activity' });
+const runLine = () => screen.queryByRole('button', { name: 'Show run steps' });
+/** UX-10: Activity is a closed drawer; the run line's button opens it. */
+async function openSteps(user: ReturnType<typeof userEvent.setup>) {
+  const open = runLine();
+  expect(open).not.toBeNull();
+  await user.click(open as HTMLElement);
+  await screen.findByRole('dialog', { name: 'Run activity' });
+}
 const steps = () => within(within(panel()).getByRole('list', { name: 'Steps of this run' })).getAllByRole('listitem');
 const stepTexts = () => steps().map((li) => li.textContent?.replace(/\s+/g, ' ').trim());
 
@@ -57,17 +65,22 @@ describe('UX-4 run panel: timeline from the run events', () => {
   it('builds thinking → tool → approval → result from the FakeEngine approval script', async () => {
     const { bridge } = spied();
     const user = await renderApp(bridge);
-    // No run yet: the strip, folded.
-    expect(panel()).toHaveAttribute('data-mode', 'collapsible');
+    // No run yet: no run line, nothing to open.
+    expect(runLine()).toBeNull();
 
     await send(user);
     await waitFor(() => expect(bridge.sent).toHaveLength(1));
+    await openSteps(user);
     expect(stepTexts()).toEqual([expect.stringMatching(/^Thinking.*In progress/)]);
 
     emit(bridge, { seq: 0, type: 'text_delta', text: 'I need to run a command.' });
     emit(bridge, { seq: 1, type: 'tool_call', toolCallId: 'tc-shell', name: 'shell', input: { command: 'dir' } });
     emit(bridge, { seq: 2, type: 'approval_request', approvalId: 'ap-shell', toolCallId: 'tc-shell', tool: 'shell', summary: 'dir', risk: 'high' });
     await nextFrame();
+    // UX-10: a new approval closes the drawer, so its card in the thread is not covered; Deny keeps the focus.
+    expect(screen.queryByRole('dialog', { name: 'Run activity' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Deny' })).toHaveFocus();
+    await openSteps(user);
 
     const live = steps();
     expect(live).toHaveLength(4);
@@ -102,6 +115,7 @@ describe('UX-4 run panel: timeline from the run events', () => {
     const user = await renderApp(bridge);
     await send(user);
     await waitFor(() => expect(bridge.sent).toHaveLength(1));
+    await openSteps(user);
     const status = within(panel()).getByRole('status');
     expect(status).toHaveAttribute('aria-live', 'polite');
 
@@ -128,9 +142,10 @@ describe('UX-4 run panel: stop', () => {
   it('"Stop this run" calls run.cancel for the open thread, and is gone once the run ends', async () => {
     const { bridge, calls } = spied();
     const user = await renderApp(bridge);
-    expect(within(panel()).queryByRole('button', { name: 'Stop this run' })).not.toBeInTheDocument();
+    expect(runLine()).toBeNull();
     await send(user);
     await waitFor(() => expect(bridge.sent).toHaveLength(1));
+    await openSteps(user);
     await user.click(within(panel()).getByRole('button', { name: 'Stop this run' }));
     expect(calls('run.cancel')).toEqual([{ threadId: THREAD.id }]);
     expect(within(panel()).getByRole('button', { name: 'Stopping…' })).toHaveAttribute('aria-disabled', 'true');
@@ -150,7 +165,7 @@ describe('UX-4 run panel: render budget', () => {
       <I18nProvider locale="en" onLocaleChange={() => undefined}>
         <ChatView bridge={bridge} threadId={THREAD.id} onRunSnapshot={store.set} />
         <Profiler id="panel" onRender={() => commits++}>
-          <RunPanel store={store} layout="wide" onStop={() => undefined} />
+          <RunPanel store={store} onStop={() => undefined} />
         </Profiler>
       </I18nProvider>,
     );
@@ -195,9 +210,10 @@ function renderSnapshot(state: ChatState, locale: Locale) {
   store.set({ threadId: 't', view: activityView(state), hasHistory: true });
   render(
     <I18nProvider locale={locale} onLocaleChange={() => undefined}>
-      <RunPanel store={store} layout="wide" onStop={() => undefined} />
+      <RunPanel store={store} onStop={() => undefined} />
     </I18nProvider>,
   );
+  fireEvent.click(screen.getByRole('button', { name: locale === 'en' ? 'Show run steps' : ar.runPanelShow }));
 }
 
 describe('UX-4 run panel: status in words, both languages', () => {
@@ -223,17 +239,14 @@ describe('UX-4 run panel: status in words, both languages', () => {
     expect(within(aside).getByTestId('run-elapsed')).toHaveTextContent('0:02');
   });
 
-  it('speaks in Suhail’s voice when the thread has no run yet', () => {
+  it('shows nothing until the thread has a run: no line, no drawer', () => {
     const store = createRunPanelStore();
-    render(
+    const { container } = render(
       <I18nProvider locale="ar" onLocaleChange={() => undefined}>
-        <RunPanel store={store} layout="wide" onStop={() => undefined} />
+        <RunPanel store={store} onStop={() => undefined} />
       </I18nProvider>,
     );
-    const aside = screen.getByRole('complementary', { name: 'نشاط التشغيل' });
-    // No run yet: folded to the strip even on a roomy window; opening it shows Suhail's line.
-    fireEvent.click(within(aside).getByRole('button', { expanded: false }));
-    expect(aside).toHaveTextContent('لا تشغيل بعد في هذه المحادثة');
+    expect(container).toBeEmptyDOMElement();
   });
 });
 
@@ -252,34 +265,35 @@ describe('UX-4 run panel: responsive', () => {
     }) as unknown as typeof window.matchMedia;
   }
 
-  it('is a side panel at 1280 with no toggle once a run starts, and a strip before', async () => {
-    windowWidth(1280);
+  it.each([1280, 1100])('is a closed drawer at %i too, opened from the run line by keyboard (UX-10)', async (width) => {
+    windowWidth(width);
     const { bridge } = spied();
     const user = await renderApp(bridge);
-    // An empty thread leaves the width to the chat: the panel is the folded strip.
-    expect(panel()).toHaveAttribute('data-mode', 'collapsible');
-    expect(within(panel()).getByRole('button', { name: 'Run steps' })).toHaveAttribute('aria-expanded', 'false');
+    expect(runLine()).toBeNull();
     await send(user);
     await waitFor(() => expect(bridge.sent).toHaveLength(1));
-    await waitFor(() => expect(panel()).toHaveAttribute('data-mode', 'side'));
-    expect(panel()).toBeVisible();
-    expect(screen.queryByRole('button', { name: /run steps/i })).not.toBeInTheDocument();
+    // Closed by default: the thread keeps the width, the run line says where the run is.
+    expect(screen.queryByRole('complementary', { name: 'Run activity' })).not.toBeInTheDocument();
+    const open = runLine() as HTMLElement;
+    expect(open).toHaveAttribute('aria-expanded', 'false');
+    expect(open).toHaveAttribute('aria-keyshortcuts', 'Control+Shift+A');
+    open.focus();
+    await user.keyboard('{Enter}');
+    const dialog = screen.getByRole('dialog', { name: 'Run activity' });
+    expect(within(dialog).getByRole('button', { name: 'Close' })).toHaveFocus();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(open).toHaveFocus();
   });
 
-  it('collapses between 1024 and 1279 behind a disclosure button', async () => {
-    windowWidth(1100);
+  it('Ctrl+Shift+A opens the drawer from anywhere in the window', async () => {
     const { bridge } = spied();
     const user = await renderApp(bridge);
-    // A disclosure keeps one name; aria-expanded says whether the steps are shown.
-    const toggle = within(panel()).getByRole('button', { name: 'Run steps' });
-    expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    expect(within(panel()).queryByRole('list')).not.toBeInTheDocument();
     await send(user);
     await waitFor(() => expect(bridge.sent).toHaveLength(1));
-    await user.click(toggle);
-    expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    expect(within(panel()).getByRole('list', { name: 'Steps of this run' })).toBeInTheDocument();
-    expect(toggle).toHaveFocus();
+    await user.keyboard('{Control>}{Shift>}A{/Shift}{/Control}');
+    const dialog = screen.getByRole('dialog', { name: 'Run activity' });
+    expect(within(dialog).getByRole('button', { name: 'Close' })).toHaveFocus();
   });
 
   it('opens as a drawer below 1024: focus moves in, stays in, and goes back on Esc', async () => {

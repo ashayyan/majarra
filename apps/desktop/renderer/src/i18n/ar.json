@@ -2216,6 +2216,7 @@
   "keyPrevThread": "المحادثة السابقة",
   "keyCancelRun": "إيقاف رد هذه المحادثة (من داخلها)",
   "keyOpenChanges": "فتح التغييرات (للمحادثات التي لها نسخة git)",
+  "keyOpenActivity": "عرض خطوات التشغيل (النشاط)",
   "keyShortcuts": "عرض هذه القائمة",
   "cmdShortcuts": "اختصارات لوحة المفاتيح",
   "cmdShortcutsAlt": "مفاتيح اختصار اختصارات لوحة",

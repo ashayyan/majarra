@@ -252,13 +252,3 @@ test('keyboard only: palette by "history", a filter, arrows through entries, Esc
   await expect(page.locator('.logbook')).toHaveCount(0);
   await expect(page.getByRole('textbox', { name: 'رسالتك' })).toBeFocused();
 });
-
-test('the run panel offers the logbook quietly, under the steps', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 860 });
-  await page.goto('/');
-  await page.getByRole('button', { name: /Clean the build folder/ }).click();
-  // No run yet: the panel is folded to its strip; opening it shows the hint and the way to the logbook.
-  await page.getByRole('button', { name: 'خطوات التشغيل' }).click();
-  await page.getByRole('button', { name: 'كل الخطوات السابقة في السجل' }).click();
-  await expect(page.getByRole('heading', { level: 2, name: 'السجل' })).toBeFocused();
-});

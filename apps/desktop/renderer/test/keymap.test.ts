@@ -180,7 +180,7 @@ describe('keymap P7-F3: the rest of the keyboard-first set', () => {
 });
 
 describe('keymap P7-F3: no key sends, pays or approves on its own', () => {
-  const SAFE = new Set(['palette', 'thread', 'stepThread', 'newChat', 'stopAll', 'cancelRun', 'focusComposer', 'openChanges', 'shortcuts']);
+  const SAFE = new Set(['palette', 'thread', 'stepThread', 'newChat', 'stopAll', 'cancelRun', 'focusComposer', 'openChanges', 'openActivity', 'shortcuts']);
   const CODES = [
     ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map((c) => `Key${c}`),
     ...'0123456789'.split('').map((d) => `Digit${d}`),
