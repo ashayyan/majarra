@@ -513,8 +513,6 @@ export function App({
 
       <Topbar
         today={today}
-        theme={theme}
-        onToggleTheme={toggleTheme}
         onStopAll={onStopAll}
         paletteOpen={paletteOpen}
         onOpenPalette={() => setPaletteOpen(true)}
@@ -607,7 +605,9 @@ export function App({
           <LogbookScreen bridge={bridge} bots={liveBots} rooms={liveRooms} threads={threads} onClose={closeUsage} />
         )}
         {bridge && view === 'connections' && <ConnectionsScreen bridge={bridge} onClose={closeUsage} />}
-        {bridge && view === 'settings' && <SettingsScreen bridge={bridge} onClose={closeUsage} />}
+        {bridge && view === 'settings' && (
+          <SettingsScreen bridge={bridge} onClose={closeUsage} theme={theme} onToggleTheme={toggleTheme} />
+        )}
         {bridge && view === 'pipeline' && (
           <PipelineScreen bridge={bridge} bots={liveBots ?? []} onClose={closeUsage} onStarted={openPipelineChat} />
         )}

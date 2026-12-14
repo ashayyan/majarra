@@ -10,19 +10,15 @@
 }
 
 .kpi-today[data-opens]:hover {
-  border-color: var(--line);
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 
-/* The button covers the whole tile, out of the flex row, so the tile keeps its width and its
-   group semantics; only a small chevron in the tile's inline-end padding shows it opens. */
+/* The button covers the whole chip, out of the flex row, so the chip keeps its group semantics. */
 .kpi-open {
   position: absolute;
   inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
   padding: 0;
-  padding-inline-end: 3px;
+  border-radius: inherit;
   background: transparent;
   border: 0;
   color: inherit;
@@ -39,15 +35,7 @@
 }
 
 .kpi-today:has(.kpi-open[aria-current='page']) {
-  border-color: var(--gold);
-}
-
-.kpi-open-mark {
-  opacity: 0.8;
-}
-
-.kpi-open-mark:dir(rtl) {
-  transform: scaleX(-1);
+  box-shadow: inset 0 0 0 1px var(--gold);
 }
 
 /* While the usage screen is open the run panel steps aside: it belongs to the conversation. */

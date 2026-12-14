@@ -1,7 +1,17 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 // Pixelify Sans is only the wordmark now (BRAND.md v0.2), which the 360px header hides, so the font never loads there.
-const FAMILIES = ['IBM Plex Sans Arabic', 'Readex Pro Variable', 'Pixelify Sans Variable', 'Jersey 10'];
+// Jersey 10 left the title bar with the pixel numbers (DESIGN.md F3); the usage screen still loads it.
+const FAMILIES = ['IBM Plex Sans Arabic', 'Readex Pro Variable', 'Pixelify Sans Variable'];
+/** DESIGN.md F3: the language switch left the title bar; the palette (or Settings) switches it. */
+async function toEnglish(page: Page) {
+  await expect(page.getByRole('button', { name: 'أوقف كل البوتات' })).toBeVisible();
+  await page.keyboard.press('Control+KeyK');
+  await page.getByRole('combobox', { name: 'الأوامر' }).fill('English');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
+}
+
 
 for (const theme of ['dark', 'light'] as const) {
   for (const width of [1280, 360]) {
@@ -48,12 +58,12 @@ for (const theme of ['dark', 'light'] as const) {
   }
 }
 
-test('Stop all bots is reachable by keyboard right after the header settings', async ({ page }) => {
+test('Stop all bots is reachable by keyboard right after Commands, the title bar’s first stops', async ({ page }) => {
   await page.goto('/');
   const stop = page.getByRole('button', { name: 'أوقف كل البوتات' });
   // The app mounts after the locale answer: wait for it before tabbing.
   await expect(stop).toBeVisible();
-  for (let i = 0; i < 5; i += 1) await page.keyboard.press('Tab');
+  for (let i = 0; i < 3 && !(await stop.evaluate((el) => el === document.activeElement)); i += 1) await page.keyboard.press('Tab');
   await expect(stop).toBeFocused();
   expect(await stop.evaluate((el) => getComputedStyle(el).outlineWidth)).toBe('2px');
 });
@@ -61,8 +71,7 @@ test('Stop all bots is reachable by keyboard right after the header settings', a
 test('English is left to right with the galaxy rail on the left', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/');
-  await page.getByRole('group', { name: 'اللغة' }).getByRole('button', { name: 'English' }).click();
-  await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
+  await toEnglish(page);
   await expect(page.getByRole('navigation', { name: 'Galaxy' })).toBeVisible();
   await expect(page.getByText('You have no bots yet. Suhail can make a starter team for you.')).toBeVisible();
   const rail = await page.locator('.rail-galaxy').boundingBox();
@@ -71,16 +80,41 @@ test('English is left to right with the galaxy rail on the left', async ({ page 
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 });
 
-test('theme toggle has a visible gold focus ring from the keyboard', async ({ page }) => {
+test('the palette switches the theme; Commands has a visible gold focus ring from the keyboard', async ({ page }) => {
   await page.goto('/');
-  const toggle = page.getByRole('button', { name: 'الوضع الفاتح' });
-  // The app mounts after the locale answer (D21), which can come after load: a Tab before it has
-  // nothing to land on and leaves the page. Wait for the toggle before tabbing.
-  await expect(toggle).toBeVisible();
-  await page.keyboard.press('Tab');
-  await expect(toggle).toBeFocused();
-  const outline = await toggle.evaluate((el) => getComputedStyle(el).outlineWidth);
-  expect(outline).toBe('2px');
+  const commands = page.locator('header.topbar').getByRole('button', { name: /الأوامر/ });
+  await expect(commands).toBeVisible();
+  for (let i = 0; i < 2 && !(await commands.evaluate((el) => el === document.activeElement)); i += 1) await page.keyboard.press('Tab');
+  await expect(commands).toBeFocused();
+  expect(await commands.evaluate((el) => getComputedStyle(el).outlineWidth)).toBe('2px');
+  await page.keyboard.press('Enter');
+  await page.getByRole('combobox', { name: 'الأوامر' }).fill('الوضع الفاتح');
   await page.keyboard.press('Enter');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
 });
+
+// UX-9 (DESIGN.md F3): the title bar is one row in both languages at 1280, 720 and 390; Stop all stays on screen.
+for (const lang of ['ar', 'en'] as const) {
+  for (const width of [1280, 720, 390]) {
+    test(`title bar ${lang} ${width}px: one row, Stop all on screen, no sideways scroll`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto('/');
+      if (lang === 'en') await toEnglish(page);
+      const stop = page.getByRole('button', { name: lang === 'en' ? 'Stop all bots' : 'أوقف كل البوتات' });
+      await expect(stop).toBeVisible();
+      const box = await stop.boundingBox();
+      expect(box && box.x >= 0 && box.x + box.width <= width).toBe(true);
+      // One row: the mark, the cost chip, Commands and Stop all share one centre line.
+      const centres = await page.locator('header.topbar').evaluate((bar) =>
+        [...bar.querySelectorAll('.brand-mark, .kpi-today, .btn-palette, .btn-stop')].map((el) => {
+          const r = el.getBoundingClientRect();
+          return Math.round(r.top + r.height / 2);
+        }),
+      );
+      expect(centres).toHaveLength(4);
+      expect(Math.max(...centres) - Math.min(...centres)).toBeLessThanOrEqual(2);
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect(overflow).toBeLessThanOrEqual(0);
+    });
+  }
+}
