@@ -178,7 +178,7 @@ export async function openServerRuntime(options: ServerRuntimeOptions): Promise<
     },
     deleteKey: (engine) => secrets.delete(keyLabel(engine)),
     pushRoutine: (push) => {
-      // Routines that name the same bot share it; a push updates its engine, model and role.
+      // Routines that name the same bot share it; a push updates its engine, model, role and budget.
       const key = push.bot.name.trim().normalize('NFC').toLowerCase();
       const existing = bots.list().find((b) => b.name.trim().normalize('NFC').toLowerCase() === key);
       const bot = existing
@@ -186,6 +186,7 @@ export async function openServerRuntime(options: ServerRuntimeOptions): Promise<
             engine: push.bot.engine,
             model: push.bot.model,
             rolePrompt: push.bot.rolePrompt ?? '',
+            budgetDaily: push.bot.budgetDaily ?? null,
           })
         : bots.create({
             name: push.bot.name,
@@ -193,6 +194,7 @@ export async function openServerRuntime(options: ServerRuntimeOptions): Promise<
             engine: push.bot.engine,
             model: push.bot.model,
             ...(push.bot.rolePrompt !== undefined && { rolePrompt: push.bot.rolePrompt }),
+            budgetDaily: push.bot.budgetDaily ?? null,
             // Nobody is at the server to answer a question: a step that would ask is refused.
             approvalLevel: 'ask_risky',
           });
@@ -205,11 +207,18 @@ export async function openServerRuntime(options: ServerRuntimeOptions): Promise<
           ...(push.routine.timezone !== undefined && { timezone: push.routine.timezone }),
           ...(push.routine.enabled !== undefined && { enabled: push.routine.enabled }),
           ...(push.routine.capDaily !== undefined && { capDaily: push.routine.capDaily }),
+          ...(push.routine.catchUp !== undefined && { catchUp: push.routine.catchUp }),
+          ...(push.routine.threadMode !== undefined && { threadMode: push.routine.threadMode }),
         });
         scheduler.tick();
         return { id: routine.id };
       } catch (error) {
-        if (existing) bots.update(existing.id, { engine: existing.engine, model: existing.model, rolePrompt: existing.rolePrompt });
+        if (existing) bots.update(existing.id, {
+            engine: existing.engine,
+            model: existing.model,
+            rolePrompt: existing.rolePrompt,
+            budgetDaily: existing.budgetDaily,
+          });
         else bots.delete(bot.id);
         throw error;
       }

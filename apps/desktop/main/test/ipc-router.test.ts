@@ -8,6 +8,7 @@ import {
   ApiProviderRuleError,
   SlackRuleError,
   TelegramRuleError,
+  OwnServerRuleError,
   LocalMcpRuleError,
   VoiceRuleError,
   ConnectionRuleError,
@@ -261,6 +262,18 @@ function makeHandlers(): IpcHandlers {
     }),
     'telegram.unpair': vi.fn(async () => TELEGRAM),
     'telegram.forget': vi.fn(async () => TELEGRAM),
+    'ownServer.get': vi.fn(async () => OWN_SERVER),
+    'ownServer.sendKey': vi.fn(async () => OWN_SERVER),
+    'ownServer.removeKey': vi.fn(async () => OWN_SERVER),
+    'ownServer.removeRoutine': vi.fn(async () => OWN_SERVER),
+    'ownServer.runRoutine': vi.fn(async () => OWN_SERVER),
+    'ownServer.forget': vi.fn(async () => OWN_SERVER),
+    'ownServer.pastePairing': vi.fn(async () => {
+      throw new OwnServerRuleError('OWN_SERVER_TEXT_SHAPE');
+    }),
+    'ownServer.pushRoutine': vi.fn(async () => {
+      throw new OwnServerRuleError('OWN_SERVER_ENGINE');
+    }),
     'gmailClient.get': vi.fn(async () => GMAIL),
     'gmailClient.setClientId': vi.fn(async () => GMAIL),
     'gmailClient.pasteSecret': vi.fn(async () => GMAIL),
@@ -362,6 +375,7 @@ const TELEGRAM = {
   state: 'off' as const,
   failure: null,
 };
+const OWN_SERVER = { server: null, reachable: false, keysHere: [], keysThere: [], routines: [] };
 const SLACK = { enabled: false, ownerId: '', botId: null, appToken: false, botToken: false, state: 'off' as const, failure: null };
 const GMAIL = { clientId: '', secretSaved: false, status: 'none' as const, calendar: 'none' as const, drive: 'none' as const };
 const GITHUB = { clientId: '', status: 'none' as const, code: null, problem: null };
@@ -391,6 +405,23 @@ describe('createIpcDispatcher', () => {
     const bad = await dispatch('apiProviders.pasteKey', { id: 'openai', key: 'sk-1' });
     expect(bad.ok).toBe(false);
     expect(handlers['apiProviders.pasteKey']).toHaveBeenCalledTimes(1);
+  });
+
+  it('answers own-server refusals with their codes, and never takes a pairing text or key in a payload (P10-B5)', async () => {
+    const handlers = makeHandlers();
+    const dispatch = createIpcDispatcher(handlers);
+    await expect(dispatch('ownServer.pastePairing', {})).resolves.toEqual({
+      ok: false,
+      error: { code: 'OWN_SERVER_TEXT_SHAPE', message: 'What is copied is not a pairing text' },
+    });
+    expect((await dispatch('ownServer.pastePairing', { text: 'majarra-pair:1:abc' })).ok).toBe(false);
+    expect(handlers['ownServer.pastePairing']).toHaveBeenCalledTimes(1);
+    expect((await dispatch('ownServer.sendKey', { engine: 'openai', key: 'sk-1' })).ok).toBe(false);
+    expect((await dispatch('ownServer.sendKey', { engine: 'claude' })).ok).toBe(false);
+    expect(handlers['ownServer.sendKey']).not.toHaveBeenCalled();
+    await expect(dispatch('ownServer.pushRoutine', { routineId: 'r1' })).resolves.toMatchObject({ ok: false, error: { code: 'OWN_SERVER_ENGINE' } });
+    expect((await dispatch('ownServer.runRoutine', { id: 'not-a-uuid' })).ok).toBe(false);
+    await expect(dispatch('ownServer.get', {})).resolves.toEqual({ ok: true, data: OWN_SERVER });
   });
 
   it('answers a wrong Telegram token with its code, and never takes a token or chat id in a payload (P8-B6)', async () => {

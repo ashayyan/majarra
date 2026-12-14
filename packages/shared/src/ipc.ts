@@ -26,6 +26,7 @@ import { catalogueRequestSchemas } from './catalogue.js';
 import { phoneRequestSchemas } from './phone.js';
 import { slackRequestSchemas } from './slack.js';
 import { telegramRequestSchemas } from './telegram.js';
+import { ownServerRequestSchemas } from './own-server.js';
 import { gmailClientRequestSchemas } from './gmail-client.js';
 import { githubClientRequestSchemas } from './github-client.js';
 import { slackClientRequestSchemas } from './slack-client.js';
@@ -202,6 +203,8 @@ export const ipcRequestSchemas = {
   ...slackRequestSchemas,
   // Messaging gateway v1 (P8-B6): Telegram settings, token from the clipboard, pairing a chat.
   ...telegramRequestSchemas,
+  // Majarra on the person's own server (P10-B5): pair from the clipboard, send keys and routines, forget.
+  ...ownServerRequestSchemas,
   // Gmail with the person's own Google client (P6-B5): client id, secret from the clipboard into the vault, sign in, revoke.
   ...gmailClientRequestSchemas,
   // GitHub with the person's own OAuth app (P6-B3): client id, device-flow sign-in, cancel, revoke.

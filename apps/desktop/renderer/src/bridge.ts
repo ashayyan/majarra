@@ -182,6 +182,14 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'telegram.pair',
   'telegram.unpair',
   'telegram.forget',
+  'ownServer.get',
+  'ownServer.pastePairing',
+  'ownServer.sendKey',
+  'ownServer.removeKey',
+  'ownServer.pushRoutine',
+  'ownServer.removeRoutine',
+  'ownServer.runRoutine',
+  'ownServer.forget',
   'gmailClient.get',
   'gmailClient.setClientId',
   'gmailClient.pasteSecret',
@@ -846,6 +854,19 @@ export interface BridgeRequests {
   'telegram.unpair': Record<string, never>;
   /** Turn off, unpair every chat and delete the token. */
   'telegram.forget': Record<string, never>;
+  /** Majarra on the person's own server (P10-B5). Each resolves OwnServerView; no key or pairing text crosses. */
+  'ownServer.get': Record<string, never>;
+  /** Main reads the pairing text from the clipboard once and pairs; OWN_SERVER_CLIPBOARD_EMPTY / OWN_SERVER_TEXT_SHAPE / OWN_SERVER_PAIRED. */
+  'ownServer.pastePairing': Record<string, never>;
+  /** Send this PC's key for the provider; OWN_SERVER_NO_KEY without one. */
+  'ownServer.sendKey': { engine: OwnServerEngine };
+  'ownServer.removeKey': { engine: OwnServerEngine };
+  /** Copy a routine to the server; OWN_SERVER_ENGINE for a Claude Code, Codex or room routine, OWN_SERVER_EVENT for an event one. */
+  'ownServer.pushRoutine': { routineId: string };
+  'ownServer.removeRoutine': { id: string };
+  'ownServer.runRoutine': { id: string };
+  /** Unpair on the server if it answers, and delete this PC's device key. */
+  'ownServer.forget': Record<string, never>;
   /** Gmail with the person's own Google client (P6-B5). Resolves GmailClientView; never a secret or token. */
   'gmailClient.get': Record<string, never>;
   /** Save the client id (empty clears it); a new id ends the sign-in made with the old one. */
@@ -1228,6 +1249,34 @@ export interface TelegramView {
   pairing: { code: string; expiresAt: string } | null;
   state: (typeof TELEGRAM_STATES)[number];
   failure: (typeof TELEGRAM_FAILURES)[number] | null;
+}
+
+/** Mirrors packages/shared/src/own-server.ts (P10-B5). */
+export const OWN_SERVER_ENGINES = Object.freeze(['anthropic', 'openai', 'gemini', 'deepseek', 'xai', 'mistral', 'groq', 'openrouter', 'ollama', 'lmstudio'] as const);
+export type OwnServerEngine = (typeof OWN_SERVER_ENGINES)[number];
+export const OWN_SERVER_RUN_STATUSES = Object.freeze(['queued', 'running', 'done', 'error', 'cancelled'] as const);
+export const OWN_SERVER_ROUTINES_MAX = 200;
+
+export interface OwnServerRoutineView {
+  id: string;
+  name: string;
+  engine: string;
+  enabled: boolean;
+  nextRunAt: string | null;
+  lastStatus: (typeof OWN_SERVER_RUN_STATUSES)[number] | null;
+  lastAt: string | null;
+}
+
+export interface OwnServerView {
+  /** The paired server, or null. Never its device key. */
+  server: { host: string; port: number; version: string; pairedAt: string } | null;
+  /** Whether the server answered just now. */
+  reachable: boolean;
+  /** Providers with a key on this PC, which can be sent. Never the keys. */
+  keysHere: OwnServerEngine[];
+  /** Providers with a key on the server. */
+  keysThere: OwnServerEngine[];
+  routines: OwnServerRoutineView[];
 }
 
 /** Mirrors packages/shared/src/catalogue.ts (P11-B3). */

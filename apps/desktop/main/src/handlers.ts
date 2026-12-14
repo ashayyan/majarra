@@ -169,6 +169,7 @@ import type { WorktreeService } from './worktrees.js';
 import type { BotSessions } from './bot-sessions.js';
 import type { SlackForIpc } from './slack.js';
 import type { TelegramForIpc } from './telegram.js';
+import type { OwnServerForIpc } from './own-server.js';
 import type { GmailClientForIpc } from './gmail-client.js';
 import { githubFailure, type GithubClientForIpc } from './github-client.js';
 import type { SlackClientForIpc } from './slack-connector.js';
@@ -390,6 +391,8 @@ export interface HandlerContext {
   slack?: SlackForIpc;
   /** Messaging gateway v1: Telegram (P8-B6). Without it, telegram.* answer NOT_IMPLEMENTED. */
   telegram?: TelegramForIpc;
+  /** Majarra on the person's own server (P10-B5). Without it, ownServer.* answer NOT_IMPLEMENTED. */
+  ownServer?: OwnServerForIpc;
   /** Gmail with the person's own Google client (P6-B5). Without it, gmailClient.* answer NOT_IMPLEMENTED. */
   gmailClient?: GmailClientForIpc;
   /** GitHub with the person's own OAuth app (P6-B3). Without it, githubClient.* answer NOT_IMPLEMENTED. */
@@ -1726,6 +1729,35 @@ function telegramHandlers(
   };
 }
 
+/** Majarra on the person's own server (P10-B5). No answer carries a device key, pairing code or API key. */
+function ownServerHandlers(
+  ownServer: OwnServerForIpc | undefined,
+  notYet: (channel: string) => () => Promise<never>,
+): Pick<IpcHandlers, 'ownServer.get' | 'ownServer.pastePairing' | 'ownServer.sendKey' | 'ownServer.removeKey' | 'ownServer.pushRoutine' | 'ownServer.removeRoutine' | 'ownServer.runRoutine' | 'ownServer.forget'> {
+  if (!ownServer) {
+    return {
+      'ownServer.get': notYet('ownServer.get'),
+      'ownServer.pastePairing': notYet('ownServer.pastePairing'),
+      'ownServer.sendKey': notYet('ownServer.sendKey'),
+      'ownServer.removeKey': notYet('ownServer.removeKey'),
+      'ownServer.pushRoutine': notYet('ownServer.pushRoutine'),
+      'ownServer.removeRoutine': notYet('ownServer.removeRoutine'),
+      'ownServer.runRoutine': notYet('ownServer.runRoutine'),
+      'ownServer.forget': notYet('ownServer.forget'),
+    };
+  }
+  return {
+    'ownServer.get': async () => ownServer.get(),
+    'ownServer.pastePairing': async () => ownServer.pastePairing(),
+    'ownServer.sendKey': async ({ engine }) => ownServer.sendKey(engine),
+    'ownServer.removeKey': async ({ engine }) => ownServer.removeKey(engine),
+    'ownServer.pushRoutine': async ({ routineId }) => ownServer.pushRoutine(routineId),
+    'ownServer.removeRoutine': async ({ id }) => ownServer.removeRoutine(id),
+    'ownServer.runRoutine': async ({ id }) => ownServer.runRoutine(id),
+    'ownServer.forget': async () => ownServer.forget(),
+  };
+}
+
 /** The ask bar's hotkey and the bar's own close and submit (P12-B1); main's AskBar fits it. */
 export interface AskBarForIpc {
   state(): AskBarState;
@@ -2386,6 +2418,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   const phone = phoneHandlers(ctx.phone, notYet);
   const slack = slackHandlers(ctx.slack, notYet);
   const telegram = telegramHandlers(ctx.telegram, notYet);
+  const ownServer = ownServerHandlers(ctx.ownServer, notYet);
   const gmailClient = gmailClientHandlers(ctx.gmailClient, notYet);
   const githubClient = githubClientHandlers(ctx.githubClient, notYet);
   const slackClient = slackClientHandlers(ctx.slackClient, notYet);
@@ -2426,6 +2459,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       ...phone,
       ...slack,
       ...telegram,
+      ...ownServer,
       ...gmailClient,
     ...githubClient,
     ...slackClient,
@@ -2633,6 +2667,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     ...phone,
     ...slack,
     ...telegram,
+    ...ownServer,
     ...gmailClient,
     ...githubClient,
     ...slackClient,
