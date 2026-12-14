@@ -64,7 +64,10 @@ async function main(): Promise<void> {
     const routine = (await client.status()).routines.find((r) => r.id === id);
     const run = routine?.lastRun;
     if (run && run.status !== 'queued' && run.status !== 'running') {
-      if (run.status !== 'done' || run.reply !== REPLY) fail(`scheduled run ended ${run.status} ${run.errorCode ?? ''}`);
+      if (run.status !== 'done') fail(`scheduled run ended ${run.status} ${run.errorCode ?? ''}`);
+      // Status leaves the reply out; the routine's runs carry it.
+      const reply = (await client.runs(id)).find((r) => r.id === run.id)?.reply;
+      if (reply !== REPLY) fail(`scheduled run replied ${JSON.stringify(reply)}`);
       break;
     }
     if (Date.now() > deadline) fail('the scheduled run never came');
