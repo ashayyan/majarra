@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useId, useState, type ReactNode } from 'react';
 import { useLocale, useT, type Locale, type MessageKey } from '../i18n';
 import { MAX_BOTS } from '../bridge';
 import { Constellation, Orbit, PixelIcon, Planet, SaduBand, Suhail } from '../sprites';
@@ -41,6 +41,8 @@ interface GalaxyRailProps {
   routineActions?: RoutineActions;
   /** UX-9: search, New chat and the places at the rail's foot (DESIGN.md §4). */
   nav?: RailNav;
+  /** Sections fold only where their titles show: the wide rail and the drawer (default true). */
+  foldable?: boolean;
 }
 
 export type RailPlace = 'usage' | 'connections' | 'settings';
@@ -130,6 +132,7 @@ export function GalaxyRail({
   routines = [],
   routineActions,
   nav,
+  foldable = true,
 }: GalaxyRailProps) {
   const t = useT();
   const sun = (
@@ -139,6 +142,7 @@ export function GalaxyRail({
     </>
   );
   return (
+    <FoldableContext.Provider value={foldable}>
     <nav className="rail" aria-label={t('galaxyNav')}>
       {nav && <RailTop nav={nav} />}
       <div className="rail-galaxy">
@@ -165,6 +169,7 @@ export function GalaxyRail({
       <div className="rail-threads">{children}</div>
       {nav?.places && <RailPlaces nav={nav} places={nav.places} />}
     </nav>
+    </FoldableContext.Provider>
   );
 }
 
@@ -219,8 +224,25 @@ function RailPlaces({ nav, places }: { nav: RailNav; places: Partial<Record<Rail
   );
 }
 
-/** A section title that folds its section (wide rail only; the compact rail always shows planets). */
+const FoldableContext = createContext(true);
+
+/** A section's fold, saved on this device; off where the titles are hidden (compact and narrow rails). */
+function useRailFold(section: string): [boolean, () => void] {
+  const foldable = useContext(FoldableContext);
+  const [folded, toggle] = useFolded(section);
+  return [foldable && folded, toggle];
+}
+
+/** A section title that folds its section where it can; elsewhere a plain title with no tab stop. */
 function FoldHeading({ id, label, folded, onToggle }: { id: string; label: string; folded: boolean; onToggle: () => void }) {
+  const foldable = useContext(FoldableContext);
+  if (!foldable) {
+    return (
+      <h2 id={id} className="rail-heading">
+        {label}
+      </h2>
+    );
+  }
   return (
     <h2 id={id} className="rail-heading">
       <button type="button" className="rail-fold" aria-expanded={!folded} onClick={onToggle}>
@@ -234,7 +256,7 @@ function FoldHeading({ id, label, folded, onToggle }: { id: string; label: strin
 function BotOrbit({ bots, actions }: { bots: readonly BotView[]; actions?: BotActions | undefined }) {
   const t = useT();
   const headingId = useId();
-  const [folded, toggleFold] = useFolded('bots');
+  const [folded, toggleFold] = useRailFold('bots');
   const fullId = useId();
   const full = bots.length >= MAX_BOTS;
   const count = { count: String(bots.length), max: String(MAX_BOTS) };
@@ -382,7 +404,7 @@ function RoomList({
   const t = useT();
   const locale = useLocale();
   const headingId = useId();
-  const [folded, toggleFold] = useFolded('rooms');
+  const [folded, toggleFold] = useRailFold('rooms');
   return (
     <section className="rail-section rail-rooms" aria-labelledby={headingId} data-folded={folded || undefined}>
       <div className="rail-bots-head rail-rooms-head">
@@ -492,7 +514,7 @@ function RoutineList({ routines, actions }: { routines: readonly RoutineView[]; 
   const t = useT();
   const locale = useLocale();
   const headingId = useId();
-  const [folded, toggleFold] = useFolded('routines');
+  const [folded, toggleFold] = useRailFold('routines');
   const rowId = useId();
   const now = useMinute();
   return (

@@ -637,8 +637,8 @@
   transform: scaleX(-1);
 }
 
-/* Folded (wide rail only): the head and its polite line stay, the list goes. */
-.shell--wide .rail-section[data-folded] > :not(.rail-bots-head):not([role='status']) {
+/* Folded (the wide rail and the drawer): the head and its polite line stay, the list goes. */
+.rail-section[data-folded] > :not(.rail-bots-head):not([role='status']) {
   display: none;
 }
 
@@ -690,10 +690,6 @@
 .rail-drawer > .rail {
   block-size: 100%;
   box-sizing: border-box;
-}
-
-.rail-drawer .rail-section[data-folded] > :not(.rail-bots-head):not([role='status']) {
-  display: none;
 }
 
 .btn-menu {

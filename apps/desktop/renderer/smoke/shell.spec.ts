@@ -159,6 +159,8 @@ for (const lang of ['ar', 'en'] as const) {
     const menu = page.locator('header.topbar').getByRole('button', { name: en ? 'Menu' : 'القائمة' });
     await expect(menu).toBeVisible();
     await expect(page.locator('header.topbar').getByRole('button', { name: en ? /Stop all/ : /أوقف كل البوتات/ })).toBeInViewport();
+    // The planet rail's titles are hidden here, so they are plain titles: no invisible fold buttons to tab to.
+    await expect(page.locator('.shell .rail-fold')).toHaveCount(0);
     await menu.click();
     const drawer = page.getByRole('dialog', { name: en ? 'Menu' : 'القائمة' });
     await expect(drawer).toBeVisible();
