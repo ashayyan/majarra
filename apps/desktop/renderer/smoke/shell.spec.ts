@@ -129,7 +129,8 @@ test('the wide rail: search opens the palette, Bots folds and stays folded', asy
   await rail.getByRole('button', { name: 'ابحث أو نفّذ أمرًا' }).click();
   await expect(page.getByRole('dialog', { name: 'الأوامر' })).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(rail.getByRole('button', { name: 'محادثة جديدة' })).toBeVisible();
+  // Without the desktop bridge there is no chat to start, so the rail offers no New chat.
+  await expect(rail.getByRole('button', { name: 'محادثة جديدة' })).toHaveCount(0);
 
   const fold = rail.getByRole('button', { name: 'البوتات' });
   await expect(fold).toHaveAttribute('aria-expanded', 'true');
@@ -151,6 +152,7 @@ for (const lang of ['ar', 'en'] as const) {
     await page.setViewportSize({ width: 390, height: 800 });
     await page.goto('/');
     if (lang === 'en') {
+      await expect(page.getByRole('button', { name: 'أوقف كل البوتات' })).toBeVisible();
       await page.keyboard.press('Control+KeyK');
       await page.getByRole('combobox', { name: 'الأوامر' }).fill('English');
       await page.keyboard.press('Enter');
@@ -165,7 +167,6 @@ for (const lang of ['ar', 'en'] as const) {
     const drawer = page.getByRole('dialog', { name: en ? 'Menu' : 'القائمة' });
     await expect(drawer).toBeVisible();
     await expect(drawer.getByRole('button', { name: en ? 'Search or command' : 'ابحث أو نفّذ أمرًا' })).toBeVisible();
-    await expect(drawer.getByRole('button', { name: en ? 'New chat' : 'محادثة جديدة' })).toBeVisible();
     const box = await drawer.boundingBox();
     expect(box && box.x >= 0 && box.x + box.width <= 390).toBe(true);
     // The drawer sits on the reading side's start: right in Arabic, left in English.
@@ -175,8 +176,10 @@ for (const lang of ['ar', 'en'] as const) {
     await expect(menu).toBeFocused();
     // Navigating from the drawer closes it.
     await menu.click();
-    await drawer.getByRole('button', { name: en ? 'New chat' : 'محادثة جديدة' }).click();
+    await drawer.getByRole('button', { name: en ? 'Search or command' : 'ابحث أو نفّذ أمرًا' }).click();
     await expect(drawer).toHaveCount(0);
+    await expect(page.getByRole('dialog', { name: en ? 'Commands' : 'الأوامر' })).toBeVisible();
+    await page.keyboard.press('Escape');
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow).toBeLessThanOrEqual(0);
   });
