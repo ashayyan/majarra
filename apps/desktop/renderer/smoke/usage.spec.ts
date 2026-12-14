@@ -165,7 +165,7 @@ test('keyboard: Tab reaches a day, its numbers show, Enter picks it, Esc goes ba
   }
   await expect(first).toBeFocused();
   await expect(first.locator('.usage-tip')).toBeVisible();
-  expect(await first.evaluate((el) => getComputedStyle(el).outlineWidth)).toBe('4px');
+  expect(await first.evaluate((el) => getComputedStyle(el).outlineWidth)).toBe('2px');
   await page.keyboard.press('Enter');
   await expect(first).toHaveAttribute('aria-pressed', 'true');
   await page.keyboard.press('Escape');

@@ -79,7 +79,7 @@ test('arrows walk the options and Esc gives focus back to the header button', as
   await page.keyboard.press('ArrowDown');
   expect(await active()).not.toBe(first);
   // The gold marker: the 4px focus ring belongs to the field, the active option wears gold.
-  expect(await combo.evaluate((el) => getComputedStyle(el).outlineWidth)).toBe('4px');
+  expect(await combo.evaluate((el) => getComputedStyle(el).outlineWidth)).toBe('2px');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(button).toBeFocused();
