@@ -426,6 +426,17 @@
   color: var(--ember);
 }
 
+.learned-checked {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.learned-checked-mark {
+  color: var(--oasis);
+  font-weight: 700;
+}
+
 .learned-steps pre {
   margin: var(--s-2) 0 0;
   white-space: pre-wrap;

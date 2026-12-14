@@ -2038,6 +2038,7 @@
   "learnReplace": "Replaces: {before}",
   "learnArchive": "Stop reading this in every chat (it stays saved):",
   "learnOutside": "Suggested in a chat that read outside content, such as a web page or a mail. Check it before you keep it.",
+  "learnSkillChecked": "Checked: its steps fit what was done in that chat and the tools the bot has now. Keep checks again.",
   "learnShowSteps": "Steps",
   "learnKeep": "Keep",
   "learnEdit": "Edit",
