@@ -120,6 +120,7 @@ import {
   type YesRulesView,
   type DeliveredDocumentView,
   type DocumentWordsView,
+  type ChatMode,
 } from './bridge';
 import { pcAppName } from './pc/api';
 import type { DiffFile, Worktree } from './code/api';
@@ -1858,7 +1859,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
           title: string;
           botId?: string;
           roomId?: string;
-          mode?: string;
+          mode?: ChatMode;
           model?: string;
         };
         if (botId !== undefined && roomId !== undefined) return badSecret(channel);
@@ -1914,6 +1915,17 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         if (model === null) delete (thread as { model?: string }).model;
         else Object.assign(thread, { model });
         modelSets.push({ threadId: thread.id, model });
+        return { ok: true, data: { ...thread } };
+      }
+      case 'thread.setMode': {
+        // Like main: any chat but a room's; a chat mode, or null for the bot's level or the default.
+        if (!hasKeys(payload, ['threadId', 'mode'])) return badSecret(channel);
+        const { threadId, mode } = payload as { threadId: unknown; mode: unknown };
+        if (mode !== null && !['ask_always', 'ask_risky', 'full_access'].includes(mode as string)) return badSecret(channel);
+        const thread = threads.find((t) => t.id === threadId);
+        if (!thread || thread.roomId !== undefined) return botError('NOT_FOUND');
+        if (mode === null) delete (thread as { mode?: string }).mode;
+        else Object.assign(thread, { mode });
         return { ok: true, data: { ...thread } };
       }
       case 'tool.get': {
@@ -1975,6 +1987,9 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
           createdAt: created,
           updatedAt: created,
           ...(source.botId !== undefined && { botId: source.botId }),
+          // Like main: the copy keeps the source's own mode and model.
+          ...(source.mode !== undefined && { mode: source.mode }),
+          ...(source.model !== undefined && { model: source.model }),
         };
         threads.push(copy);
         stored.set(

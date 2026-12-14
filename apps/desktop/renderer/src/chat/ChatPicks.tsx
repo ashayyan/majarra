@@ -23,7 +23,7 @@ export interface ChatPicksValue {
   readonly model: ChatModel;
 }
 
-const MODE_KEYS: Record<ChatMode, MessageKey> = {
+export const MODE_KEYS: Record<ChatMode, MessageKey> = {
   ask_always: 'chatModeAskAlways',
   ask_risky: 'chatModeAskRisky',
   full_access: 'chatModeFull',

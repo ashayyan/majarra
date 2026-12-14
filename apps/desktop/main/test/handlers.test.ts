@@ -153,6 +153,18 @@ describe('createDefaultHandlers with a thread store', () => {
     await expect(handlers['thread.setModel']({ threadId: created.id, model: 'opus' })).rejects.toBeInstanceOf(NotFoundError);
   });
 
+  it("thread.setMode changes a chat's mode after it started, a bot's chat too", async () => {
+    const created = await handlers['thread.create']({ title: 't' });
+    await expect(handlers['thread.setMode']({ threadId: created.id, mode: 'ask_always' })).resolves.toMatchObject({ id: created.id, mode: 'ask_always' });
+    const bot = new BotStore(db).create({ name: 'Mine', avatar: 'gold' });
+    const forBot = await handlers['thread.create']({ title: 't', botId: bot.id, mode: 'full_access' });
+    const back = await handlers['thread.setMode']({ threadId: forBot.id, mode: null });
+    expect(back).not.toHaveProperty('mode');
+    await expect(handlers['thread.setMode']({ threadId: '0f8fad5b-d9cb-469f-a165-70867728950e', mode: 'ask_risky' })).rejects.toBeInstanceOf(
+      NotFoundError,
+    );
+  });
+
   it('tool.get answers null for an unknown tool run (P1.5-F2)', async () => {
     await expect(handlers['tool.get']({ toolRunId: '0f8fad5b-d9cb-469f-a165-70867728950e' })).resolves.toBeNull();
   });

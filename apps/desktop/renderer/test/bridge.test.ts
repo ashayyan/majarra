@@ -96,6 +96,7 @@ describe('mock bridge', () => {
       'thread.send',
       'thread.fork',
       'thread.setModel',
+      'thread.setMode',
       'approval.decide',
       'settings.getYesRules',
       'settings.setYesRules',
