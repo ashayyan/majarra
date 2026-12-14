@@ -159,6 +159,7 @@ import { createFairUseNotice } from './routine-fair-use.js';
 import { UpdateChecker, openUpdateSettings } from './updates.js';
 import { createLearnService, openLearnSettings } from './learning.js';
 import { createFolderPicker, createWorktreeService, githubFromConnections } from './worktrees.js';
+import { createClaudeFolderPicker } from './claude-import-dialog.js';
 import { createBotSessions } from './bot-sessions.js';
 import { createBotFileService } from './bot-files.js';
 import { createPageRecording } from './page-recording.js';
@@ -1537,6 +1538,14 @@ if (!app.requestSingleInstanceLock()) {
           skills: {
             store: skillStore,
             botExists: (botId) => store.bots.get(botId) !== null,
+            // P8-B7: a Claude Code folder, picked in main's own dialog over the main window.
+            pickClaudeFolder: createClaudeFolderPicker({
+              showOpenDialog: (options) => {
+                const win = getMainWindow();
+                return win && !win.isDestroyed() ? dialog.showOpenDialog(win, options) : dialog.showOpenDialog(options);
+              },
+              locale: () => uiLocale(locale),
+            }),
             // P8-B4: suggests archiving skills unused for 30 days; never one a routine names.
             curator: new SkillCurator({
               store: skillStore,

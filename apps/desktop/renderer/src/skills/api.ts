@@ -218,3 +218,64 @@ export function stopRecording(bridge: MajarraBridge): Promise<Answer<RecordedDra
     },
   );
 }
+
+/** P8-B7: one skill found in a Claude Code folder. */
+export interface ClaudeSkillCandidate {
+  name: string;
+  description: string;
+  problem: SkillProblem | null;
+  taken: boolean;
+  dropped: number;
+  files: number;
+}
+export interface ClaudeImportPreview {
+  id: string;
+  skills: ClaudeSkillCandidate[];
+  moreSkills: number;
+  facts: string[];
+  instructions: number;
+  tooLong: number;
+  more: number;
+}
+
+function readCandidate(raw: unknown): ClaudeSkillCandidate | null {
+  if (!isRecord(raw)) return null;
+  const { name, description, problem, taken, dropped, files } = raw;
+  if (typeof name !== 'string' || typeof description !== 'string' || typeof taken !== 'boolean' || !count(dropped) || !count(files)) return null;
+  if (problem !== null && !(SKILL_PROBLEMS as readonly unknown[]).includes(problem)) return null;
+  return { name, description, problem: problem as SkillProblem | null, taken, dropped, files };
+}
+
+/** P8-B7: main's folder dialog reads a Claude Code folder. null when the person closed it. */
+export function pickClaudeImport(bridge: MajarraBridge, botId: string | null): Promise<Answer<ClaudeImportPreview | null>> {
+  if (!bridge.channels.includes('skills.importPick')) return missing();
+  return call(
+    () => bridge.invoke('skills.importPick', { botId }),
+    (data) => {
+      if (!isRecord(data)) return null;
+      if (data.preview === null) return { value: null };
+      const p = data.preview;
+      if (!isRecord(p) || typeof p.id !== 'string' || !Array.isArray(p.skills) || !Array.isArray(p.facts)) return null;
+      const skills = p.skills.map(readCandidate);
+      if (!skills.every((s): s is ClaudeSkillCandidate => s !== null)) return null;
+      if (!p.facts.every((f): f is string => typeof f === 'string')) return null;
+      if (!count(p.moreSkills) || !count(p.instructions) || !count(p.tooLong) || !count(p.more)) return null;
+      return { value: { id: p.id, skills, moreSkills: p.moreSkills, facts: p.facts, instructions: p.instructions, tooLong: p.tooLong, more: p.more } };
+    },
+  ).then((a) => (a.ok ? { ok: true, value: a.value.value } : a));
+}
+
+/** The person's Keep: these skills and facts from that preview. */
+export function applyClaudeImport(
+  bridge: MajarraBridge,
+  pick: { previewId: string; skills: string[]; facts: number[]; botId: string | null },
+): Promise<Answer<{ skills: number; facts: number; refused: number }>> {
+  if (!bridge.channels.includes('skills.importApply')) return missing();
+  return call(
+    () => bridge.invoke('skills.importApply', pick),
+    (data) =>
+      isRecord(data) && count(data.skills) && count(data.facts) && count(data.refused)
+        ? { skills: data.skills, facts: data.facts, refused: data.refused }
+        : null,
+  );
+}

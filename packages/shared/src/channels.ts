@@ -33,6 +33,8 @@ export const IPC_CHANNEL_NAMES = Object.freeze([
   'skills.unarchive',
   'skills.keepActive',
   'skills.undo',
+  'skills.importPick',
+  'skills.importApply',
   'settings.getLocale',
   'settings.setLocale',
   'settings.getOnboarding',

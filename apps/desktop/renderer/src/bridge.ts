@@ -40,6 +40,8 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'skills.unarchive',
   'skills.keepActive',
   'skills.undo',
+  'skills.importPick',
+  'skills.importApply',
   'settings.getLocale',
   'settings.setLocale',
   'settings.getOnboarding',
@@ -502,6 +504,9 @@ export interface BridgeRequests {
   'skills.keepActive': { name: string; botId: string | null };
   /** S4: back one version; the version undone stays on disk. */
   'skills.undo': { name: string; botId: string | null };
+  /** P8-B7: main's folder dialog reads a Claude Code folder; a preview only. */
+  'skills.importPick': { botId: string | null };
+  'skills.importApply': { previewId: string; skills: string[]; facts: number[]; botId: string | null };
   'settings.addAskRule': { botId: string | null; scope: { kind: 'tool' | 'host' | 'command'; tool: string; value: string } };
   'settings.getLocale': Record<string, never>;
   'settings.setLocale': { locale: Locale };

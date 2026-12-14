@@ -22,6 +22,8 @@ import {
   MemoryFullError,
   MemoryNotFoundError,
   readMemoryExport,
+  readClaudeCodeFolder,
+  type ClaudeImportReading,
   SecretStoreError,
   ThreadBusyError,
   ThreadForkError,
@@ -301,7 +303,13 @@ export interface HandlerContext {
    * Saved skills (P8-B3, P12-S3). Without it, skills.* answer NOT_IMPLEMENTED. The curator
    * (P8-B4) suggests archiving skills unused for 30 days; absent, it looks at shared skills only.
    */
-  skills?: { store: SkillStore; botExists: (botId: string) => boolean; curator?: SkillCurator };
+  skills?: {
+    store: SkillStore;
+    botExists: (botId: string) => boolean;
+    curator?: SkillCurator;
+    /** P8-B7: main's own folder dialog for a Claude Code folder; null when closed. */
+    pickClaudeFolder?: () => Promise<string | null>;
+  };
   /**
    * E2E builds only (P1.5-Q1): awaited before a first paint is recorded, to seed a slow paint
    * path and prove the CI speed budget fails. main.ts passes it only when __MAJARRA_E2E__.
@@ -2348,6 +2356,81 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
         }
       }
     : notYet('skills.undo');
+  // P8-B7: the newest few Claude Code previews, kept in main by id, so the renderer only names
+  // which skills and facts to keep, never their text.
+  const claudePreviews = new Map<string, ClaudeImportReading>();
+  const ownSkill = (name: string, botId: string | null): boolean =>
+    skillsCtx?.store.list(botId).some((s) => s.name === name && s.botId === botId) === true;
+  const pickFolder = skillsCtx?.pickClaudeFolder;
+  const importPick: IpcHandlers['skills.importPick'] =
+    skillsCtx && pickFolder
+      ? async ({ botId }) => {
+          if (gone(botId)) throw new NotFoundError();
+          const folder = await pickFolder();
+          if (folder === null) return { preview: null };
+          const reading = readClaudeCodeFolder(folder);
+          const id = randomUUID();
+          claudePreviews.set(id, reading);
+          while (claudePreviews.size > 3) claudePreviews.delete(claudePreviews.keys().next().value as string);
+          return {
+            preview: {
+              id,
+              skills: reading.skills.map((s) => ({
+                name: s.name,
+                description: s.problem === 'secret' ? '' : s.description,
+                problem: s.problem,
+                taken: ownSkill(s.name, botId),
+                dropped: s.stripped.length,
+                files: s.files,
+              })),
+              moreSkills: reading.moreSkills,
+              facts: [...reading.facts],
+              instructions: reading.instructions,
+              tooLong: reading.tooLong,
+              more: reading.more,
+            },
+          };
+        }
+      : notYet('skills.importPick');
+  const importApply: IpcHandlers['skills.importApply'] = skillsCtx
+    ? async ({ previewId, skills, facts, botId }) => {
+        const reading = claudePreviews.get(previewId);
+        if (!reading || gone(botId)) throw new NotFoundError();
+        claudePreviews.delete(previewId);
+        let kept = 0;
+        let refused = 0;
+        for (const name of new Set(skills)) {
+          const skill = reading.skills.find((s) => s.name === name);
+          // Never over a skill already there: an import only adds.
+          if (!skill || skill.problem !== null || ownSkill(name, botId)) {
+            refused += 1;
+            continue;
+          }
+          try {
+            skillsCtx.store.save({ name, description: skill.description, body: skill.body, botId, origin: 'imported' });
+            kept += 1;
+          } catch (error) {
+            if (!(error instanceof SkillError)) throw error;
+            refused += 1;
+          }
+        }
+        let added = 0;
+        const memory = ctx.memory;
+        if (memory) {
+          for (const pick of new Set(facts)) {
+            const text = reading.facts[pick];
+            if (text === undefined) continue;
+            memoryCall(() => memory.add(botId === null ? { scope: 'user', text } : { scope: 'bot', botId, text }));
+            added += 1;
+          }
+        }
+        // Counts only: what the skills and facts say stays out of the log.
+        if (kept + added > 0) {
+          ctx.audit?.record({ kind: 'bot_change', summary: `claude code import: ${kept} skills, ${added} facts`, ...(botId !== null && { botId }) });
+        }
+        return { skills: kept, facts: added, refused };
+      }
+    : notYet('skills.importApply');
 
   // Kill switch and Esc (P1-B7): with no orchestrator nothing runs, so there is nothing to stop.
   // run.stopAll never throws to the renderer: a stop that failed still answers.
@@ -2553,6 +2636,8 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       'skills.unarchive': unarchiveSkill,
       'skills.keepActive': keepSkillActive,
       'skills.undo': undoSkill,
+      'skills.importPick': importPick,
+      'skills.importApply': importApply,
       'run.reportPaint': notYet('run.reportPaint'),
       'engine.prewarm': notYet('engine.prewarm'),
       'approval.listPending': notYet('approval.listPending'),
@@ -2823,6 +2908,8 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     'skills.unarchive': unarchiveSkill,
     'skills.keepActive': keepSkillActive,
     'skills.undo': undoSkill,
+    'skills.importPick': importPick,
+    'skills.importApply': importApply,
     'run.reportPaint': reportPaint,
     'engine.prewarm': prewarm,
     'approval.listPending': listPending,

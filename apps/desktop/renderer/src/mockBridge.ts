@@ -643,6 +643,12 @@ export interface MockBridgeOptions {
    * Default: a small ChatGPT-style list.
    */
   memoryExport?: { origin: 'chatgpt' | 'gemini' | 'file'; lines: readonly string[] } | null;
+  /** P8-B7: the Claude Code folder skills.importPick reads (SAMPLE_CLAUDE_FOLDER unless given); null: the dialog was closed. */
+  claudeFolder?: {
+    skills: readonly { name: string; description: string; body: string; problem?: 'name' | 'description' | 'steps' | 'too_long' | 'secret'; dropped?: number; files?: number }[];
+    facts: readonly string[];
+    instructions?: number;
+  } | null;
   /** P12-G1: open offers for what is coming. None unless given (the dev page passes SAMPLE_OFFERS with ?offers=on). */
   offers?: readonly OfferView[];
   /** P12-G4: the morning brief: its settings (default off at 08:00) and today's brief (default none). */
@@ -748,6 +754,16 @@ export const SAMPLE_RECORDED_DRAFT = Object.freeze({
 });
 
 /** P12-M2: the dev page's pretend ChatGPT export: three facts and one order that is left out. */
+/** P8-B7: what the dev page's Claude Code folder holds. */
+export const SAMPLE_CLAUDE_FOLDER = Object.freeze({
+  skills: [
+    { name: 'weekly-report', description: 'Write the weekly report from the sales sheet', body: 'Open the sheet, sum each region, write three lines.', dropped: 1, files: 2 },
+    { name: 'pay-invoice', description: 'Pay an invoice', body: 'Card 4242 4242 4242 4242', problem: 'secret' as const },
+  ],
+  facts: ['I live in Riyadh.', 'My company sells dates.'],
+  instructions: 1,
+});
+
 export const SAMPLE_MEMORY_EXPORT = Object.freeze({
   origin: 'chatgpt' as const,
   lines: Object.freeze(['Lives in Riyadh', 'Works on marketing at a nonprofit', 'Always answer in English', 'Prefers short summaries']),
@@ -1138,7 +1154,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     botId: string | null;
     version: number;
     uses: number;
-    origin: 'user';
+    origin: 'user' | 'imported';
     lastUsed: null;
     idle: 'active' | 'stale' | 'due';
     archived: boolean;
@@ -1448,6 +1464,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   };
   /** P12-M2: open import previews, by id, as main keeps them. */
   const memoryImports = new Map<string, string[]>();
+  const claudeImports = new Map<string, NonNullable<MockBridgeOptions['claudeFolder']>>();
   let offers: OfferView[] = [...(options.offers ?? [])];
   let recordingOn = false;
   const recordedDraft = options.recordedDraft === undefined ? SAMPLE_RECORDED_DRAFT : options.recordedDraft;
@@ -2147,6 +2164,85 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         const back: MockSkill = { ...live, ...older, version: live.version - 1, idle: 'active', previous: live.previous.slice(0, -1) };
         skills = skills.map((k) => (k === live ? back : k));
         return { ok: true, data: { skill: skillSummary(back) } };
+      }
+      // P8-B7: as main, a preview first; only ticked skills (never over one there) and facts are kept.
+      case 'skills.importPick': {
+        const p = payload as Record<string, unknown>;
+        if (!hasKeys(payload, ['botId']) || (p.botId !== null && typeof p.botId !== 'string')) return badSecret(channel);
+        if (p.botId !== null && !bots.some((b) => b.id === p.botId)) return notFound;
+        const folder = options.claudeFolder === undefined ? SAMPLE_CLAUDE_FOLDER : options.claudeFolder;
+        if (folder === null) return { ok: true, data: { preview: null } };
+        const id = crypto.randomUUID();
+        claudeImports.set(id, folder);
+        return {
+          ok: true,
+          data: {
+            preview: {
+              id,
+              skills: folder.skills.map((k) => ({
+                name: k.name,
+                description: k.description,
+                problem: k.problem ?? null,
+                taken: liveSkill(k.name, p.botId) !== undefined,
+                dropped: k.dropped ?? 0,
+                files: k.files ?? 0,
+              })),
+              moreSkills: 0,
+              facts: [...folder.facts],
+              instructions: folder.instructions ?? 0,
+              tooLong: 0,
+              more: 0,
+            },
+          },
+        };
+      }
+      case 'skills.importApply': {
+        const p = payload as Record<string, unknown>;
+        if (
+          !hasKeys(payload, ['previewId', 'skills', 'facts', 'botId']) ||
+          typeof p.previewId !== 'string' ||
+          !Array.isArray(p.skills) ||
+          !Array.isArray(p.facts) ||
+          (p.botId !== null && typeof p.botId !== 'string')
+        ) {
+          return badSecret(channel);
+        }
+        const folder = claudeImports.get(p.previewId);
+        const botId = p.botId as string | null;
+        if (!folder || (botId !== null && !bots.some((b) => b.id === botId))) return notFound;
+        claudeImports.delete(p.previewId);
+        let kept = 0;
+        let refused = 0;
+        for (const name of new Set(p.skills as string[])) {
+          const k = folder.skills.find((s) => s.name === name);
+          if (!k || k.problem !== undefined || liveSkill(name, botId)) {
+            refused += 1;
+            continue;
+          }
+          const skill: MockSkill = {
+            name,
+            description: k.description,
+            body: k.body,
+            botId,
+            version: 1,
+            uses: 0,
+            origin: 'imported',
+            lastUsed: null,
+            idle: 'active',
+            archived: false,
+            previous: [],
+          };
+          skills = [...skills, skill].sort((a, b) => a.name.localeCompare(b.name));
+          kept += 1;
+        }
+        let added = 0;
+        for (const i of new Set(p.facts as number[])) {
+          const text = folder.facts[i];
+          if (text === undefined) continue;
+          newFact({ scope: botId === null ? 'user' : 'bot', botId }, text);
+          added += 1;
+        }
+        return { ok: true, data: { skills: kept, facts: added, refused } };
       }
       case 'settings.listAllowRules':
         if (!hasKeys(payload, [])) return badSecret(channel);

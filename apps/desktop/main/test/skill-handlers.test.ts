@@ -1,9 +1,9 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SkillCurator, SkillStore } from '@majarra/core';
-import { createDefaultHandlers, NotImplementedError } from '../src/handlers.js';
+import { createDefaultHandlers, NotFoundError, NotImplementedError } from '../src/handlers.js';
 
 const roots: string[] = [];
 afterEach(() => {
@@ -99,5 +99,68 @@ describe('skills.* (P8-B3, P12-S3)', () => {
     expect((await handlers['skills.get']({ name: 'invoice', botId: null })).skill?.body).toBe('First steps.');
     await expect(handlers['skills.undo']({ name: 'invoice', botId: null })).resolves.toEqual({ skill: null });
     await expect(handlers['skills.undo']({ name: 'invoice', botId: 'gone' })).resolves.toEqual({ skill: null });
+  });
+});
+
+describe('skills.importPick / skills.importApply (P8-B7)', () => {
+  function claudeFolder(): string {
+    const dir = mkdtempSync(path.join(tmpdir(), 'majarra-claude-'));
+    roots.push(dir);
+    const put = (rel: string, text: string) => {
+      mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+      writeFileSync(path.join(dir, rel), text);
+    };
+    put('skills/weekly-report/SKILL.md', '---\nname: weekly-report\ndescription: Write the weekly report\nallowed-tools: Bash\n---\n\nCollect the numbers.\n');
+    put('skills/greet/SKILL.md', '---\nname: greet\ndescription: Greet\n---\n\nSay hello.\n');
+    put('skills/pay/SKILL.md', '---\nname: pay\ndescription: Pay\n---\n\nCard 4242 4242 4242 4242\n');
+    put('CLAUDE.md', '- I live in Riyadh.\n- Always answer in Arabic.\n');
+    return dir;
+  }
+  function setup(folder: string | null) {
+    const root = mkdtempSync(path.join(tmpdir(), 'majarra-skill-ipc-'));
+    roots.push(root);
+    const store = new SkillStore({ root });
+    const added: unknown[] = [];
+    const memory = { add: vi.fn((input: unknown) => (added.push(input), {})) };
+    const handlers = createDefaultHandlers({
+      appVersion: '0.0.0',
+      skills: { store, botExists: (id) => id === 'suhail', pickClaudeFolder: async () => folder },
+      memory: memory as never,
+    });
+    return { handlers, store, added };
+  }
+
+  it('previews a Claude Code folder without keeping anything', async () => {
+    const { handlers, store } = setup(claudeFolder());
+    await handlers['skills.save']({ name: 'greet', description: 'Mine', body: 'My steps.', botId: null });
+    const { preview } = await handlers['skills.importPick']({ botId: null });
+    expect(preview?.skills).toEqual([
+      { name: 'greet', description: 'Greet', problem: null, taken: true, dropped: 0, files: 0 },
+      { name: 'pay', description: '', problem: 'secret', taken: false, dropped: 0, files: 0 },
+      { name: 'weekly-report', description: 'Write the weekly report', problem: null, taken: false, dropped: 1, files: 0 },
+    ]);
+    expect(preview?.facts).toEqual(['I live in Riyadh.']);
+    expect(preview?.instructions).toBe(1);
+    expect(store.list(null).map((s) => s.name)).toEqual(['greet']);
+  });
+
+  it('keeps only the ticked skills as imported, never over one already there, and the ticked facts', async () => {
+    const { handlers, store, added } = setup(claudeFolder());
+    await handlers['skills.save']({ name: 'greet', description: 'Mine', body: 'My steps.', botId: 'suhail' });
+    const { preview } = await handlers['skills.importPick']({ botId: 'suhail' });
+    if (!preview) throw new Error('no preview');
+    const result = await handlers['skills.importApply']({ previewId: preview.id, skills: ['weekly-report', 'greet', 'pay'], facts: [0], botId: 'suhail' });
+    expect(result).toEqual({ skills: 1, facts: 1, refused: 2 });
+    expect(store.read('weekly-report', 'suhail')).toMatchObject({ origin: 'imported', body: 'Collect the numbers.', botId: 'suhail' });
+    expect(store.read('greet', 'suhail')?.body).toBe('My steps.');
+    expect(added).toEqual([{ scope: 'bot', botId: 'suhail', text: 'I live in Riyadh.' }]);
+    // A preview is used once.
+    await expect(handlers['skills.importApply']({ previewId: preview.id, skills: ['weekly-report'], facts: [], botId: 'suhail' })).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  it('answers a closed dialog with no preview, and a gone bot with not found', async () => {
+    const { handlers } = setup(null);
+    await expect(handlers['skills.importPick']({ botId: null })).resolves.toEqual({ preview: null });
+    await expect(handlers['skills.importPick']({ botId: 'gone' })).rejects.toBeInstanceOf(NotFoundError);
   });
 });
