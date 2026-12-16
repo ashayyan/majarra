@@ -13,7 +13,8 @@ export interface ChatMenuItem {
  * The open chat's one header menu: starting a job, the git copy and a new chat, instead of a row of
  * ghost buttons. Menu button pattern: arrows, Home and End move, Escape closes back to the button.
  */
-export function ChatMenu({ items }: { items: readonly ChatMenuItem[] }) {
+/** `label`: the button's words; the header's menu says More. */
+export function ChatMenu({ items, label }: { items: readonly ChatMenuItem[]; label?: string }) {
   const t = useT();
   const id = useId();
   const [open, setOpen] = useState(false);
@@ -84,7 +85,7 @@ export function ChatMenu({ items }: { items: readonly ChatMenuItem[] }) {
           }
         }}
       >
-        {t('chatMore')}
+        {label ?? t('chatMore')}
       </button>
       {open && (
         <div ref={listRef} id={`${id}-list`} role="menu" aria-labelledby={`${id}-button`} className="chat-menu-items" onKeyDown={onKey}>

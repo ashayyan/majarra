@@ -851,7 +851,13 @@ export {
   AttachmentStore,
   attachmentName,
   readAttachmentText,
+  isImageName,
+  imageFormatOf,
+  sizeWords,
+  FOLDER_LIST_MAX,
+  type FolderEntry,
 } from './attachments/attachment-store.js';
+export { readAttachUrl, githubRepoOf, PAGE_BYTES_MAX, REPO_LIST_MAX, type AttachUrlRead, type AttachUrlOptions } from './attachments/attach-url.js';
 export { draftSkillFromInstructions, SKILL_INSTRUCTIONS_MAX, skillNameFrom } from './skills/skill-draft.js';
 export type { SkillDraft } from './skills/skill-draft.js';
 export { routineSkillName, routineSkillText } from './skills/routine-skill.js';

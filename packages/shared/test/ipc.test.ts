@@ -138,6 +138,8 @@ describe('IPC allowlist', () => {
         'terminal.read',
         'terminal.kill',
         'attach.pick',
+        'attach.url',
+        'attach.drop',
         'documents.list',
         'documents.get',
         'documents.keep',

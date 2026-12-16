@@ -38,6 +38,12 @@ function failing(bridge: MajarraBridge, channel: string, code: string): MajarraB
   };
 }
 
+/** Attach > Files…, the composer's own menu (composer audit). */
+async function attachFilesVia(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('button', { name: ar.chatAttachMenu }));
+  await user.click(await screen.findByRole('menuitem', { name: ar.chatAttachFiles }));
+}
+
 async function openChat(bridge: MajarraBridge) {
   render(<ChatView bridge={bridge} threadId={THREAD.id} />);
   await screen.findByRole('list', { name: 'الرسائل' });
@@ -47,7 +53,7 @@ async function openChat(bridge: MajarraBridge) {
 describe('attach files in the chat box (P12-O3)', () => {
   it('lists picked files, names the refused ones and says they are outside text', async () => {
     const user = await openChat(bridgeWithFiles());
-    await user.click(screen.getByRole('button', { name: ar.chatAttach }));
+    await attachFilesVia(user);
     const list = await screen.findByRole('list', { name: ar.chatAttachedLabel });
     const items = within(list).getAllByRole('listitem');
     expect(items.map((i) => i.textContent)).toEqual([
@@ -55,13 +61,13 @@ describe('attach files in the chat box (P12-O3)', () => {
       `long.txt${ar.chatAttachCut}${ar.chatAttachRemoveShort}`,
     ]);
     expect(screen.getByText(ar.chatAttachNote)).toBeInTheDocument();
-    expect(screen.getByText(fill(ar.chatAttachRefused, { names: 'song.mp3' }))).toBeInTheDocument();
+    expect(screen.getByText(fill(ar.chatAttachRefused, { names: '\u2068song.mp3\u2069' }))).toBeInTheDocument();
   });
 
   it('sends the kept files by id with the message, then clears them', async () => {
     const bridge = bridgeWithFiles();
     const user = await openChat(bridge);
-    await user.click(screen.getByRole('button', { name: ar.chatAttach }));
+    await attachFilesVia(user);
     await user.click(await screen.findByRole('button', { name: fill(ar.chatAttachRemove, { name: 'long.txt' }) }));
     await user.click(screen.getByRole('textbox', { name: 'رسالتك' }));
     await user.keyboard('لخّص هذا{Enter}');
@@ -79,13 +85,13 @@ describe('attach files in the chat box (P12-O3)', () => {
 
   it('says so when the picker could not open', async () => {
     const user = await openChat(failing(bridgeWithFiles(), 'attach.pick', 'UNAVAILABLE'));
-    await user.click(screen.getByRole('button', { name: ar.chatAttach }));
+    await attachFilesVia(user);
     expect(await screen.findByText(ar.chatAttachFailed)).toBeInTheDocument();
   });
 
   it('drops the files and says to attach again when main no longer keeps them', async () => {
     const user = await openChat(failing(bridgeWithFiles(), 'thread.send', 'NOT_FOUND'));
-    await user.click(screen.getByRole('button', { name: ar.chatAttach }));
+    await attachFilesVia(user);
     await screen.findByRole('list', { name: ar.chatAttachedLabel });
     await user.click(screen.getByRole('textbox', { name: 'رسالتك' }));
     await user.keyboard('لخّص{Enter}');
@@ -95,7 +101,7 @@ describe('attach files in the chat box (P12-O3)', () => {
 
   it('keeps the files with the message when sending is refused for another reason', async () => {
     const user = await openChat(failing(bridgeWithFiles(), 'thread.send', 'BUSY'));
-    await user.click(screen.getByRole('button', { name: ar.chatAttach }));
+    await attachFilesVia(user);
     await screen.findByRole('list', { name: ar.chatAttachedLabel });
     await user.click(screen.getByRole('textbox', { name: 'رسالتك' }));
     await user.keyboard('لخّص{Enter}');

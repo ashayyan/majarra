@@ -116,13 +116,14 @@ describe('/model', () => {
   it('reads only a whole /model draft as the command', () => {
     expect(readSlash('/model')).toEqual({ command: 'model', arg: '' });
     expect(readSlash('  /MODEL  sonnet ')).toEqual({ command: 'model', arg: 'sonnet' });
-    expect(readSlash('/models')).toBeNull();
+    // Composer audit: more commands now; a /word that is none is named, not sent.
+    expect(readSlash('/models')).toEqual({ command: null, typed: 'models' });
     expect(readSlash('please /model sonnet')).toBeNull();
-    expect(readSlash('/mode')).toBeNull();
+    expect(readSlash('/mode')).toEqual({ command: 'mode', arg: '' });
   });
 
-  it('shows the picker while /model is being typed', () => {
-    expect(typingModel('/mo')).toBe(true);
+  it('shows the picker once /model is typed whole (the command list shows before)', () => {
+    expect(typingModel('/mo')).toBe(false);
     expect(typingModel('/model')).toBe(true);
     expect(typingModel('/')).toBe(false);
     expect(typingModel('/x')).toBe(false);

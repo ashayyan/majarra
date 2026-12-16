@@ -12,7 +12,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from 'react';
-import { onThreadUpdated, QUEUE_MAX_PER_THREAD, readRoom, type ChatMode, type MajarraBridge } from '../bridge';
+import { CHAT_MODES, onThreadUpdated, QUEUE_MAX_PER_THREAD, readRoom, type ChatMode, type MajarraBridge } from '../bridge';
 import { useT, type MessageKey } from '../i18n';
 import { RUN_ERROR_COPY } from './runErrorCopy';
 import { Message } from '../messages/Message';
@@ -69,7 +69,8 @@ import { translate, useLocale } from '../i18n';
 import { LoadedClarify, LoadedTodo, type ClarifyState } from './ChatCards';
 import { isTodoTool, readTodos } from './todos';
 import { isClarifyTool } from './clarify';
-import { matchModel, readSlash, typingModel } from './slash';
+import { matchMode, matchModel, readSlash, SLASH_COMMANDS, typingModel, unescapeSlash, type SlashCommand } from './slash';
+import { useSlashMenu } from './SlashMenu';
 import { ModelSlash } from './ModelSlash';
 import { routeRoomMessage } from '../rooms/mentions';
 import { RoomOwner } from '../rooms/RoomOwner';
@@ -85,7 +86,16 @@ import { AttachedFiles } from './AttachedFiles';
 import { useEngineUsage } from '../usage/RunCostLine';
 import { MicButton } from '../voice/MicButton';
 import { withTranscript } from '../voice/api';
-import { ATTACH_FILES_MAX, addAttached, pickAttachments, type AttachedFileView } from './attachments';
+import {
+  ATTACH_FILES_MAX,
+  addAttached,
+  attachDropped,
+  attachUrl,
+  dropEntries,
+  pickAttachments,
+  type AttachedFileView,
+  type AttachPicked,
+} from './attachments';
 
 /**
  * How long a room waits for the next member's run to start before it stops showing that member as
@@ -256,6 +266,10 @@ interface ChatViewProps {
   changesRequest?: number | undefined;
   /** P7-B4: opens Connected apps, offered when pushing to GitHub needs it connected. */
   onOpenConnections?: (() => void) | undefined;
+  /** Composer audit: /skills opens the skills, which live in the memory panel. Left out: no /skills. */
+  onOpenSkills?: (() => void) | undefined;
+  /** Composer audit: /help opens the keyboard shortcuts sheet, which lists the commands too. Left out: no /help. */
+  onOpenHelp?: (() => void) | undefined;
 }
 
 /**
@@ -279,6 +293,8 @@ export function ChatView({
   codeRequest = 0,
   changesRequest = 0,
   onOpenConnections,
+  onOpenSkills,
+  onOpenHelp,
 }: ChatViewProps) {
   const t = useT();
   const locale = useLocale();
@@ -299,6 +315,12 @@ export function ChatView({
   // P12-O3: files that go with the next message (ids and names only), and a line about the last pick.
   const [attached, setAttached] = useState<AttachedFileView[]>([]);
   const [attachNote, setAttachNote] = useState<string | null>(null);
+  // Composer audit: the address box Attach > A link opens, and whether something is dragged over the box.
+  const [linkOpen, setLinkOpen] = useState(false);
+  const [linkDraft, setLinkDraft] = useState('');
+  const [linkBusy, setLinkBusy] = useState(false);
+  const [dragOver, setDragOver] = useState(false);
+  const linkRef = useRef<HTMLInputElement>(null);
   const [loadedTitle, setLoadedTitle] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const boxRef = useRef<HTMLTextAreaElement>(null);
@@ -396,7 +418,7 @@ export function ChatView({
   /** P3-F1: per-run cost for a new plain chat's model pick, read only while the picks show. */
   // P8-F2: `/model` in the box opens the picker under it (a plain chat only), with the same costs.
   const botChat = bot !== undefined || (state.threadId !== null && botThread === state.threadId);
-  const slashOpen = !room && !botChat && (typingModel(draft) || readSlash(draft)?.arg === '');
+  const slashOpen = !room && !botChat && typingModel(draft);
   const engineUsage = useEngineUsage(!room && !botChat && ((!state.threadId && !createdId) || slashOpen || headPicksOpen) ? bridge : null);
   const currentModel = state.threadId ? (threadModel?.threadId === state.threadId ? threadModel.model : '') : picks.model;
   // A plain chat that never picked a mode asks for risky steps; a bot's chat follows its bot.
@@ -854,48 +876,179 @@ export function ChatView({
     logToEnd();
   };
 
-  /** P8-F2: a slash command in the box is handled here and never sent. True when it was one. */
-  const runSlash = useCallback(
-    (text: string): boolean => {
-      const slash = readSlash(text);
-      if (!slash) return false;
-      if (room || botChat) {
-        setSlashNote(t(room ? 'slashModelRoom' : 'slashModelBot'));
-        return true;
-      }
-      // `/model` alone: the picker is open under the box; Enter does nothing more.
-      if (slash.arg === '') {
-        setSlashNote(t('slashModelChoose'));
-        return true;
-      }
-      const model = matchModel(slash.arg, (m) => [translate('ar', MODEL_KEYS[m]), translate('en', MODEL_KEYS[m])]);
-      if (model === null) {
-        setSlashNote(
-          fillTemplate(t('slashModelUnknown'), {
-            // The person's own words, isolated so they cannot reorder the sentence around them.
-            name: `\u2068${slash.arg.slice(0, 60)}\u2069`,
-            models: LISTS[locale].format(CHAT_MODELS.map((m) => t(MODEL_KEYS[m]))),
-          }),
-        );
-        return true;
-      }
-      void pickModel(model, text);
-      return true;
-    },
-    [room, botChat, t, locale, pickModel],
+  /** Composer audit: what came of a pick, a drop, a paste or an address: kept items join the box, refusals get one line. */
+  const tookAttachments = (picked: AttachPicked) => {
+    if (!picked.ok) {
+      setAttachNote(t('chatAttachFailed'));
+      return;
+    }
+    setAttached((kept) => addAttached(kept, picked.files));
+    const lines: string[] = [];
+    const named = (reasons: readonly string[]) =>
+      LISTS[locale].format(picked.refused.filter((r) => reasons.includes(r.reason)).map((r) => `\u2068${r.name.slice(0, 80)}\u2069`));
+    const groups = [
+      [['too_large', 'not_text', 'unreadable'], 'chatAttachRefused'],
+      [['not_public'], 'chatAttachNotPublic'],
+      [['unreachable'], 'chatAttachUnreachable'],
+      [['empty'], 'chatAttachEmpty'],
+    ] as const;
+    for (const [reasons, key] of groups) {
+      const names = named(reasons);
+      if (names !== '') lines.push(fillTemplate(t(key), { names }));
+    }
+    setAttachNote(lines.length > 0 ? lines.join(' ') : null);
+  };
+
+  /** Room left for one more item, else a note that the message is full. */
+  const roomToAttach = (): boolean => {
+    if (attached.length < ATTACH_FILES_MAX) return true;
+    setAttachNote(fillTemplate(t('chatAttachFull'), { count: String(ATTACH_FILES_MAX) }));
+    return false;
+  };
+
+  const attachFiles = async (from: 'composer' | 'folder' = 'composer') => {
+    if (!bridge || !roomToAttach()) return;
+    tookAttachments(await pickAttachments(bridge, from));
+  };
+
+  /** Composer audit: an https address or a GitHub repository, read by main as outside text. */
+  const attachLink = async () => {
+    const url = linkDraft.trim();
+    if (!bridge || url === '' || linkBusy || !roomToAttach()) return;
+    setLinkBusy(true);
+    const picked = await attachUrl(bridge, url);
+    setLinkBusy(false);
+    tookAttachments(picked);
+    if (picked.ok && picked.files.length > 0) {
+      setLinkDraft('');
+      setLinkOpen(false);
+      boxRef.current?.focus();
+    } else linkRef.current?.focus();
+  };
+
+  /** Composer audit: files, folders or an image the person dropped or pasted; only what they gave is read. */
+  const attachData = async (data: Pick<DataTransfer, 'files'> & { items?: DataTransfer['items'] }) => {
+    if (!bridge || editing !== null || !roomToAttach()) return;
+    const entries = await dropEntries(data);
+    if (entries.length === 0) {
+      setAttachNote(t('chatAttachDropNothing'));
+      return;
+    }
+    tookAttachments(await attachDropped(bridge, entries));
+  };
+
+  /** The slash commands this chat offers: one whose screen is not here is left out. */
+  const slashCommands: readonly SlashCommand[] = SLASH_COMMANDS.filter(
+    (c) =>
+      (c.name !== 'new' || onNewChat !== undefined) &&
+      (c.name !== 'attach' || bridge !== null) &&
+      (c.name !== 'skills' || onOpenSkills !== undefined) &&
+      (c.name !== 'help' || onOpenHelp !== undefined),
   );
+
+  /** Composer audit: /mode. Full access only turns on from the mode picker, after its warning. */
+  const runMode = (arg: string) => {
+    const modes = LISTS[locale].format(CHAT_MODES.map((m) => modeName(m)));
+    if (room) return setSlashNote(t('slashModeRoom'));
+    if (arg === '') return setSlashNote(fillTemplate(t('slashModeChoose'), { modes }));
+    const mode = matchMode(arg);
+    if (mode === null) return setSlashNote(fillTemplate(t('slashModeUnknown'), { name: `\u2068${arg.slice(0, 60)}\u2069`, modes }));
+    if (mode === 'full_access') return setSlashNote(t('slashModeFull'));
+    setDraft('');
+    if (!state.threadId) {
+      setPicks((now) => ({ ...now, mode }));
+      setSlashNote(fillTemplate(t('slashModePicked'), { mode: modeName(mode) }));
+      return;
+    }
+    void changeHeadPicks({ mode, model: modelPick });
+  };
+
+  /** P8-F2, composer audit: a slash command in the box is handled here and never sent. True when it was one. */
+  const runSlash = (text: string): boolean => {
+    const slash = readSlash(text);
+    if (!slash) return false;
+    if (slash.command === null) {
+      setSlashNote(fillTemplate(t('slashUnknown'), { name: `\u2068/${slash.typed.slice(0, 40)}\u2069` }));
+      return true;
+    }
+    if (!slashCommands.some((c) => c.name === slash.command)) {
+      setSlashNote(fillTemplate(t('slashNotHere'), { name: `/${slash.command}` }));
+      return true;
+    }
+    const done = () => {
+      setDraft('');
+      setSlashNote(null);
+    };
+    switch (slash.command) {
+      case 'mode':
+        runMode(slash.arg);
+        return true;
+      case 'new':
+        done();
+        onNewChat?.();
+        return true;
+      case 'attach':
+        done();
+        void attachFiles();
+        return true;
+      case 'skills':
+        done();
+        onOpenSkills?.();
+        return true;
+      case 'help':
+        done();
+        onOpenHelp?.();
+        return true;
+      case 'model':
+        break;
+    }
+    if (room || botChat) {
+      setSlashNote(t(room ? 'slashModelRoom' : 'slashModelBot'));
+      return true;
+    }
+    // `/model` alone: the picker is open under the box; Enter does nothing more.
+    if (slash.arg === '') {
+      setSlashNote(t('slashModelChoose'));
+      return true;
+    }
+    const model = matchModel(slash.arg, (m) => [translate('ar', MODEL_KEYS[m]), translate('en', MODEL_KEYS[m])]);
+    if (model === null) {
+      setSlashNote(
+        fillTemplate(t('slashModelUnknown'), {
+          // The person's own words, isolated so they cannot reorder the sentence around them.
+          name: `\u2068${slash.arg.slice(0, 60)}\u2069`,
+          models: LISTS[locale].format(CHAT_MODELS.map((m) => t(MODEL_KEYS[m]))),
+        }),
+      );
+      return true;
+    }
+    void pickModel(model, text);
+    return true;
+  };
+
+  const slashMenu = useSlashMenu({
+    draft,
+    setDraft,
+    commands: slashCommands,
+    hidden: slashOpen,
+    boxRef,
+    onRun: (command) => {
+      runSlash(`/${command.name}`);
+    },
+  });
 
   /**
    * Send the box's words, or `override` (P8-F2: a clarify card's answer, sent as the person's next
    * message; the box and its files stay as they are).
    */
-  const submit = useCallback(async (override?: string) => {
+  const submit = async (override?: string) => {
     const own = override === undefined;
     if (own && runSlash(draft)) return;
     if (own && editing) return forkFrom(editing);
     if (own && queueing) return void queueDraft();
     if (!bridge || (own ? !canSend : !canSendNow || override.trim() === '')) return;
-    const text = own ? draft : override;
+    // `//words` goes as `/words`: the way to send a message that starts with a slash.
+    const text = own ? unescapeSlash(draft) : override;
     const files = own ? attached : [];
     const localId = `local-${crypto.randomUUID()}`;
     setSlashNote(null);
@@ -941,23 +1094,6 @@ export function ChatView({
     if (!sent.ok) return giveBack(sent.code, sent.budget, sent.cap);
     const stored = sent.messageId;
     if (stored !== undefined) setStoredIds((now) => new Map(now).set(localId, stored));
-  }, [editing, forkFrom, bridge, canSend, canSendNow, draft, attached, t, state.threadId, onThreadCreated, logToEnd, bot, room, picks, leadId, queueing, queueDraft, runSlash]);
-
-  const attachFiles = async () => {
-    if (!bridge) return;
-    if (attached.length >= ATTACH_FILES_MAX) {
-      setAttachNote(fillTemplate(t('chatAttachFull'), { count: String(ATTACH_FILES_MAX) }));
-      return;
-    }
-    const picked = await pickAttachments(bridge);
-    if (!picked.ok) {
-      setAttachNote(t('chatAttachFailed'));
-      return;
-    }
-    setAttached((kept) => addAttached(kept, picked.files));
-    setAttachNote(
-      picked.refused.length > 0 ? fillTemplate(t('chatAttachRefused'), { names: picked.refused.map((r) => r.name).join(', ') }) : null,
-    );
   };
 
   const onSubmit = (e: FormEvent) => {
@@ -966,6 +1102,7 @@ export function ChatView({
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (slashMenu.onKeyDown(e)) return;
     if (mentions.onKeyDown(e)) return;
     if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return;
     e.preventDefault();
@@ -1385,7 +1522,32 @@ export function ChatView({
         </p>
       )}
 
-      <form className="chat-composer" onSubmit={onSubmit}>
+      <form
+        className="chat-composer"
+        data-drop={dragOver || undefined}
+        onSubmit={onSubmit}
+        // Composer audit: files, folders and images dropped anywhere on the composer are attached.
+        onDragOver={(e) => {
+          if (!bridge || editing !== null || ![...e.dataTransfer.types].includes('Files')) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = 'copy';
+          if (!dragOver) setDragOver(true);
+        }}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragOver(false);
+        }}
+        onDrop={(e) => {
+          if (!bridge || editing !== null || e.dataTransfer.files.length === 0) return;
+          e.preventDefault();
+          setDragOver(false);
+          void attachData(e.dataTransfer);
+        }}
+      >
+        {dragOver && (
+          <p className="chat-drop-hint" role="status">
+            {t('chatAttachDropHint')}
+          </p>
+        )}
         {editing && (
           // P7-B1: what Send does now, and the way back.
           <div className="chat-editing" role="status">
@@ -1407,6 +1569,13 @@ export function ChatView({
           value={draft}
           aria-describedby={hintId}
           {...mentions.boxProps}
+          {...slashMenu.boxProps}
+          onPaste={(e) => {
+            // Composer audit: a pasted image or file is attached; pasted text stays text.
+            if (!bridge || e.clipboardData.files.length === 0) return;
+            e.preventDefault();
+            void attachData(e.clipboardData);
+          }}
           onChange={(e) => {
             setDraft(e.target.value);
             setSlashNote(null);
@@ -1417,11 +1586,59 @@ export function ChatView({
           onKeyDown={onKeyDown}
         />
         {mentions.list}
+        {slashMenu.list}
         {slashOpen && <ModelSlash current={currentModel} costs={engineUsage} onPick={(m) => void pickModel(m, draft)} />}
         {slashNote && (
           <p className="muted small chat-slash-note" role="status">
             {slashNote}
           </p>
+        )}
+        {linkOpen && (
+          // Composer audit: an https page or a GitHub repository; main reads it, never the bot.
+          <div className="chat-attach-link" role="group" aria-labelledby={`${boxId}-link`}>
+            <label id={`${boxId}-link`} htmlFor={`${boxId}-link-input`} className="small">
+              {t('chatAttachLinkLabel')}
+            </label>
+            <input
+              id={`${boxId}-link-input`}
+              ref={linkRef}
+              type="url"
+              dir="ltr"
+              inputMode="url"
+              className="chat-attach-link-input"
+              value={linkDraft}
+              aria-describedby={`${boxId}-link-hint`}
+              onChange={(e) => setLinkDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing) return;
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  void attachLink();
+                } else if (e.key === 'Escape') {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setLinkOpen(false);
+                  boxRef.current?.focus();
+                }
+              }}
+            />
+            <p id={`${boxId}-link-hint`} className="muted small">
+              {t('chatAttachLinkHint')}
+            </p>
+            <button type="button" className="btn btn-ghost btn-small" disabled={linkBusy || linkDraft.trim() === ''} onClick={() => void attachLink()}>
+              {linkBusy ? t('chatAttachLinkReading') : t('chatAttachLinkAdd')}
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost btn-small"
+              onClick={() => {
+                setLinkOpen(false);
+                boxRef.current?.focus();
+              }}
+            >
+              {t('chatAttachLinkCancel')}
+            </button>
+          </div>
         )}
         <AttachedFiles files={attached} onRemove={(id) => setAttached((kept) => kept.filter((f) => f.id !== id))} />
         {attachNote && (
@@ -1483,9 +1700,27 @@ export function ChatView({
             {t('chatPromptHint')}
           </p>
           {/* A waiting message can't carry files, so while a bot works Attach leaves room for Steer and Queue. */}
-          {(!queueing || attached.length > 0) && (
-            <button type="button" className="btn btn-ghost" disabled={!bridge || editing !== null} onClick={() => void attachFiles()}>
-              {t('chatAttach')}
+          {(!queueing || attached.length > 0) && bridge && editing === null && (
+            // Composer audit: one Attach menu (files, a folder, a link or GitHub repo) instead of three buttons.
+            <ChatMenu
+              label={t('chatAttachMenu')}
+              items={[
+                { id: 'files', label: t('chatAttachFiles'), run: () => void attachFiles() },
+                { id: 'folder', label: t('chatAttachFolder'), run: () => void attachFiles('folder') },
+                {
+                  id: 'link',
+                  label: t('chatAttachLink'),
+                  run: () => {
+                    setLinkOpen(true);
+                    requestAnimationFrame(() => linkRef.current?.focus());
+                  },
+                },
+              ]}
+            />
+          )}
+          {(!queueing || attached.length > 0) && (!bridge || editing !== null) && (
+            <button type="button" className="btn btn-ghost" disabled>
+              {t('chatAttachMenu')}
             </button>
           )}
           <MicButton
