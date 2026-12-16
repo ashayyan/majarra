@@ -8,6 +8,8 @@ import { Skeleton } from '../states/Skeleton';
 import { SuhailNote } from '../states/SuhailNote';
 import { CONNECTION_URL_MAX, connect, connectErrorKey, isConnectionUrl, listConnections, revokeAllConnections, revokeConnection } from './api';
 import { CatalogueSection } from './CatalogueSection';
+import { GallerySection } from './gallery/GallerySection';
+import type { OwnApp } from './gallery/galleryApps';
 import { LocalServersSection } from './LocalServersSection';
 import { GmailClientSection } from './GmailClientSection';
 import { GithubClientSection } from './GithubClientSection';
@@ -23,6 +25,15 @@ const errorWords = connectErrorKey;
 
 export const CONNECTION_GROUPS = ['apps', 'own', 'local', 'catalogue'] as const;
 export type ConnectionGroup = (typeof CONNECTION_GROUPS)[number];
+
+/** The attribute each own-client section carries once it has read its state. */
+const OWN_SECTION_MARK: Readonly<Record<OwnApp, string>> = {
+  gmail: 'data-gmail-status',
+  calendar: 'data-gmail-status',
+  drive: 'data-gmail-status',
+  github: 'data-github-status',
+  slack: 'data-slack-mcp-status',
+};
 
 const GROUP_NAME: Readonly<Record<ConnectionGroup, MessageKey>> = {
   apps: 'connGroupApps',
@@ -65,6 +76,11 @@ export function ConnectionsScreen({ bridge, onClose }: ConnectionsScreenProps) {
   const [rowError, setRowError] = useState<{ id: string; words: MessageKey } | null>(null);
   /** A Connect from the catalogue that did not finish, by server address. */
   const [catalogueError, setCatalogueError] = useState<{ url: string; words: MessageKey } | null>(null);
+  /** A Connect from the gallery (P11-F7) that did not finish, by server address. */
+  const [galleryError, setGalleryError] = useState<{ url: string; words: MessageKey } | null>(null);
+  const [group, setGroup] = useState<ConnectionGroup>('apps');
+  /** The own-client section a gallery tile asked for, to focus once its group shows. */
+  const ownFocus = useRef<OwnApp | null>(null);
   const [notice, setNotice] = useState('');
   const alive = useRef(true);
   const section = useRef<HTMLElement>(null);
@@ -112,12 +128,13 @@ export function ConnectionsScreen({ bridge, onClose }: ConnectionsScreenProps) {
   const drop = (id: string | 'all') =>
     setList((l) => (l.status === 'ready' ? { status: 'ready', items: id === 'all' ? [] : l.items.filter((c) => c.id !== id) } : l));
 
-  /** row: a connection's id (sign in again), 'catalogue' (Connect in the list), or none (the form). */
+  /** row: a connection's id (sign in again), 'catalogue' or 'gallery' (Connect there), or none (the form). */
   const signIn = async (serverUrl: string, label: string, row?: string) => {
     setPending(serverUrl);
     setNotice(t('connWaiting'));
     setRowError(null);
     setCatalogueError(null);
+    setGalleryError(null);
     if (!row) setFormError(null);
     const result = await connect(bridge, serverUrl, label);
     if (!alive.current) return;
@@ -134,6 +151,7 @@ export function ConnectionsScreen({ bridge, onClose }: ConnectionsScreenProps) {
     }
     setNotice('');
     if (row === 'catalogue') setCatalogueError({ url: serverUrl, words: errorWords(result.code) });
+    else if (row === 'gallery') setGalleryError({ url: serverUrl, words: errorWords(result.code) });
     else if (row) setRowError({ id: row, words: errorWords(result.code) });
     else setFormError(errorWords(result.code));
   };
@@ -173,6 +191,20 @@ export function ConnectionsScreen({ bridge, onClose }: ConnectionsScreenProps) {
     } else setRowError({ id: target.id, words: errorWords(result.code) });
   };
 
+  // A gallery tile for Google, GitHub or Slack opens Your own sign-ins at that app's section.
+  useEffect(() => {
+    const app = ownFocus.current;
+    if (app === null || group !== 'own') return;
+    ownFocus.current = null;
+    const root = section.current;
+    const mark = OWN_SECTION_MARK[app];
+    const target = root?.querySelector<HTMLElement>(`[data-group="own"] [${mark}]`);
+    const control = target?.querySelector<HTMLElement>('button:not([disabled]), input, a[href]');
+    if (control) control.focus();
+    else root?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
+    target?.scrollIntoView?.({ block: 'start' });
+  }, [group]);
+
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key !== 'Escape' || e.defaultPrevented) return;
     e.preventDefault();
@@ -207,9 +239,23 @@ export function ConnectionsScreen({ bridge, onClose }: ConnectionsScreenProps) {
         groups={CONNECTION_GROUPS}
         names={GROUP_NAME}
         label={t('connGroups')}
+        selected={group}
+        onSelect={setGroup}
         panels={{
           apps: (
             <>
+              <GallerySection
+                bridge={bridge}
+                connections={items}
+                pending={pending}
+                error={galleryError && { url: galleryError.url, words: t(galleryError.words) }}
+                onConnect={(serverUrl, label) => void signIn(serverUrl, label, 'gallery')}
+                onOpenOwn={(app) => {
+                  ownFocus.current = app;
+                  setGroup('own');
+                }}
+              />
+
               <form className="connections-add" onSubmit={onSubmit} noValidate>
                 <div className="connections-field">
                   <label className="field-label" htmlFor={ids.url}>
