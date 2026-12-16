@@ -171,6 +171,21 @@
   color: var(--gold);
 }
 
+/* A purchase and a payment: one look, so money always reads the same. */
+.job-ask--pay {
+  border-color: var(--oasis);
+}
+
+.job-pay-tag {
+  align-self: flex-start;
+  margin: 0;
+  padding: 0 var(--s-2);
+  border: 2px solid var(--oasis);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--oasis);
+}
+
 .job-ask-line {
   margin: 0;
   font-size: 14px;

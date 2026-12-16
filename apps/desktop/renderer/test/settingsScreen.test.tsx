@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -40,9 +42,75 @@ describe('P12-F3 settings screen', () => {
         expect(within(notify).getByRole('checkbox', { name: t[key] })).toBeChecked();
       }
       expect(within(notify).getByRole('checkbox', { name: t.notifyQuiet })).not.toBeChecked();
+      expect(screen.queryByRole('region', { name: t.botToBotTitle })).toBeNull();
+      fireEvent.click(screen.getByRole('tab', { name: t.settingsGroupBots }));
       expect(await screen.findByRole('region', { name: t.botToBotTitle })).toBeInTheDocument();
     });
   }
+
+  it('sets Hijri dates for the usage screen from General, kept on this device', async () => {
+    const { user } = setup('ar');
+    const hijri = screen.getByRole('switch', { name: ar.usageHijri });
+    expect(hijri).not.toBeChecked();
+    expect(hijri).toHaveAccessibleDescription(ar.settingsHijriHint);
+    await user.click(hijri);
+    expect(hijri).toBeChecked();
+    expect(window.localStorage.getItem('majarra.calendar')).toBe('hijri');
+    await user.click(hijri);
+    expect(window.localStorage.getItem('majarra.calendar')).toBe('gregory');
+    window.localStorage.clear();
+  });
+
+  it('shows one group at a time in a tab list that arrows walk in the reading direction', async () => {
+    const { user } = setup('ar');
+    const tabs = screen.getAllByRole('tab');
+    expect(screen.getByRole('tablist', { name: ar.settingsGroups })).toBeInTheDocument();
+    expect(tabs.map((tab) => tab.textContent)).toEqual([ar.settingsGroupGeneral, ar.settingsGroupBots, ar.settingsGroupReach, ar.settingsGroupAdvanced]);
+    expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tabpanel', { name: ar.settingsGroupGeneral })).toBeInTheDocument();
+    tabs[0]?.focus();
+    await user.keyboard('{ArrowLeft}');
+    expect(screen.getByRole('tab', { name: ar.settingsGroupBots })).toHaveFocus();
+    expect(screen.getByRole('tab', { name: ar.settingsGroupBots })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByRole('region', { name: ar.notifyTitle })).toBeNull();
+    await user.keyboard('{End}');
+    expect(screen.getByRole('tab', { name: ar.settingsGroupAdvanced })).toHaveFocus();
+    await user.keyboard('{ArrowLeft}');
+    expect(screen.getByRole('tab', { name: ar.settingsGroupGeneral })).toHaveFocus();
+    await user.keyboard('{ArrowRight}');
+    expect(screen.getByRole('tab', { name: ar.settingsGroupAdvanced })).toHaveFocus();
+    await user.keyboard('{Home}');
+    expect(screen.getByRole('tab', { name: ar.settingsGroupGeneral })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getAllByRole('tab').filter((tab) => tab.tabIndex === 0)).toHaveLength(1);
+  });
+
+  it('puts the phone and chat apps together, with their steps folded once set up', async () => {
+    const { user } = setup();
+    await user.click(screen.getByRole('tab', { name: en.settingsGroupReach }));
+    const panel = screen.getByRole('tabpanel', { name: en.settingsGroupReach });
+    expect(await within(panel).findByRole('region', { name: en.phoneTitle })).toBeInTheDocument();
+    expect(await within(panel).findByRole('region', { name: en.telegramTitle })).toBeInTheDocument();
+    expect(await within(panel).findByRole('region', { name: en.slackTitle })).toBeInTheDocument();
+    const telegram = within(panel).getByRole('region', { name: en.telegramTitle });
+    expect(within(telegram).getByText(en.setupSteps).closest('details')).toHaveAttribute('open');
+  });
+
+  it('keeps a half-typed draft when the person visits another group and comes back', async () => {
+    const { user } = setup();
+    await user.click(screen.getByRole('tab', { name: en.settingsGroupAdvanced }));
+    const panel = screen.getByRole('tabpanel', { name: en.settingsGroupAdvanced });
+    const modelBox = async () => {
+      const box = (await within(panel).findAllByLabelText(en.modelApiModelLabel))[0];
+      if (!box) throw new Error('no model box in Advanced');
+      return box;
+    };
+    await user.clear(await modelBox());
+    await user.type(await modelBox(), 'my-draft-model');
+    await user.click(screen.getByRole('tab', { name: en.settingsGroupGeneral }));
+    expect(panel).not.toBeVisible();
+    await user.click(screen.getByRole('tab', { name: en.settingsGroupAdvanced }));
+    expect(await modelBox()).toHaveValue('my-draft-model');
+  });
 
   it('turns one kind off and saves at once', async () => {
     const { invoke, user } = setup();
@@ -68,6 +136,11 @@ describe('P12-F3 settings screen', () => {
     fireEvent.change(within(notify).getByLabelText(en.notifyQuietTo), { target: { value: '22:00' } });
     expect(await within(notify).findByRole('alert')).toHaveTextContent(en.notifyQuietInvalid);
     expect(invoke.mock.calls.slice(before).some(([c]) => c === 'settings.setNotifications')).toBe(false);
+  });
+
+  it('hides the groups not chosen, though the panel style lays them out as flex', () => {
+    const css = readFileSync(join(process.cwd(), 'src/styles/connections.css'), 'utf8');
+    expect(css).toMatch(/\.group-panel\[hidden\]\s*\{\s*display:\s*none;/);
   });
 
   it('goes back on Esc', async () => {

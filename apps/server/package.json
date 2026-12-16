@@ -1,0 +1,21 @@
+{
+  "name": "@majarra/server",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Majarra's runtime on the person's own Linux server (P10-B5): routines on model APIs, paired to the desktop.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "vitest run",
+    "lint": "eslint .",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@majarra/core": "workspace:*",
+    "@majarra/shared": "workspace:*",
+    "esbuild": "0.28.2"
+  }
+}

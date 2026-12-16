@@ -305,3 +305,97 @@ describe('a thread’s own token (P11-B10)', () => {
     expect(seen).toEqual([]);
   });
 });
+
+describe('the output-trimming hook route (P9-B3)', () => {
+  const T1 = 'b0c1d2e3-0000-4000-8000-000000000001';
+  const T2 = 'b0c1d2e3-0000-4000-8000-000000000002';
+  type HookSettings = {
+    PostToolUse: { matcher: string; hooks: { type: string; url: string; timeout: number; headers: { Authorization: string } }[] }[];
+  };
+  const hookOf = (b: McpBridge, threadId: string) => (b.hookSettingsFor(threadId) as HookSettings).PostToolUse[0]?.hooks[0];
+  const hookPath = (threadId: string) => `/hooks/t/${threadId}/post-tool-use`;
+
+  it('hands Claude an http PostToolUse hook for Bash, on the thread’s own path and token', () => {
+    const settings = bridge.hookSettingsFor(T1) as HookSettings;
+    expect(settings.PostToolUse).toHaveLength(1);
+    expect(settings.PostToolUse[0]?.matcher).toBe('Bash');
+    const hook = hookOf(bridge, T1);
+    expect(hook).toMatchObject({ type: 'http', url: `http://127.0.0.1:${bridge.port}${hookPath(T1)}`, timeout: 10 });
+    const scoped = JSON.parse(bridge.mcpConfigFor(T1)) as { mcpServers: Record<string, { headers: { Authorization: string } }> };
+    expect(hook?.headers.Authorization).toBe(scoped.mcpServers[MCP_SERVER_NAME]?.headers.Authorization);
+    expect(hookOf(bridge, T2)?.headers.Authorization).not.toBe(hook?.headers.Authorization);
+    expect(() => bridge.hookSettingsFor('../x')).toThrow();
+  });
+
+  it('answers {} when there is no hook handler', async () => {
+    const r = await call({ path: hookPath(T1), headers: { authorization: hookOf(bridge, T1)?.headers.Authorization ?? '' }, body: '{"tool_name":"Bash"}' });
+    expect(r.status).toBe(200);
+    expect(JSON.parse(r.body)).toEqual({});
+  });
+
+  describe('with a handler', () => {
+    let hooked: McpBridge;
+    const seen: { input: unknown; threadId: string | undefined }[] = [];
+    const send = (path: string, authorization: string | undefined, body: string): Promise<Reply> =>
+      new Promise((resolve, reject) => {
+        const req = request(
+          {
+            host: '127.0.0.1',
+            port: hooked.port,
+            method: 'POST',
+            path,
+            headers: { 'content-type': 'application/json', ...(authorization !== undefined && { authorization }) },
+          },
+          (res) => {
+            let text = '';
+            res.setEncoding('utf8');
+            res.on('data', (c: string) => (text += c));
+            res.on('end', () => resolve({ status: res.statusCode ?? 0, body: text }));
+          },
+        );
+        req.on('error', reject);
+        req.end(body);
+      });
+
+    beforeEach(async () => {
+      seen.length = 0;
+      hooked = await startMcpBridge({
+        onPostToolUse: async (input, context) => {
+          seen.push({ input, threadId: context.threadId });
+          if (input['tool_name'] === 'Throw') throw new Error('boom');
+          return { hookSpecificOutput: { hookEventName: 'PostToolUse', updatedToolOutput: { stdout: 'short' } } };
+        },
+      });
+    });
+    afterEach(async () => {
+      await hooked.close();
+    });
+
+    it('passes the hook input and the thread from the token, and returns the answer', async () => {
+      const r = await send(hookPath(T1), hookOf(hooked, T1)?.headers.Authorization, '{"tool_name":"Bash","tool_response":{"stdout":"x"}}');
+      expect(r.status).toBe(200);
+      expect(JSON.parse(r.body)).toEqual({ hookSpecificOutput: { hookEventName: 'PostToolUse', updatedToolOutput: { stdout: 'short' } } });
+      expect(seen).toEqual([{ input: { tool_name: 'Bash', tool_response: { stdout: 'x' } }, threadId: T1 }]);
+    });
+
+    it('refuses no token, the launch token and another thread’s token with 401', async () => {
+      const launch = (JSON.parse(hooked.mcpConfig()) as { mcpServers: Record<string, { headers: { Authorization: string } }> }).mcpServers[MCP_SERVER_NAME]
+        ?.headers.Authorization;
+      for (const authorization of [undefined, launch, hookOf(hooked, T2)?.headers.Authorization]) {
+        expect((await send(hookPath(T1), authorization, '{"tool_name":"Bash"}')).status).toBe(401);
+      }
+      expect(seen).toEqual([]);
+    });
+
+    it('answers {} for a body that is not a JSON object, or when the handler fails', async () => {
+      const authorization = hookOf(hooked, T1)?.headers.Authorization;
+      expect(JSON.parse((await send(hookPath(T1), authorization, '[1,2]')).body)).toEqual({});
+      expect(JSON.parse((await send(hookPath(T1), authorization, '"text"')).body)).toEqual({});
+      expect(seen).toEqual([]);
+      const failed = await send(hookPath(T1), authorization, '{"tool_name":"Throw"}');
+      expect(failed.status).toBe(200);
+      expect(JSON.parse(failed.body)).toEqual({});
+      expect((await send(hookPath(T1), authorization, '{bad')).status).toBe(400);
+    });
+  });
+});

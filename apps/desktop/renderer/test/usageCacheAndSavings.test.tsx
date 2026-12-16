@@ -41,8 +41,15 @@ describe('cache share readers', () => {
   });
 
   it('read the savings switches field by field', () => {
-    expect(readTokenSavings({ toolOutputStore: true })).toEqual({ toolOutputStore: true });
-    for (const bad of [null, {}, { toolOutputStore: 'yes' }, { toolOutputStore: true, repoMap: true }]) {
+    expect(readTokenSavings({ toolOutputStore: true, outputTrim: false })).toEqual({ toolOutputStore: true, outputTrim: false });
+    for (const bad of [
+      null,
+      {},
+      { toolOutputStore: true },
+      { toolOutputStore: 'yes', outputTrim: false },
+      { toolOutputStore: true, outputTrim: 1 },
+      { toolOutputStore: true, outputTrim: false, repoMap: true },
+    ]) {
       expect(readTokenSavings(bad)).toBeNull();
     }
   });
@@ -140,15 +147,29 @@ describe('Ways to save tokens', () => {
     expect(en.usageSavingsIntro).toMatch(/not measured/i);
     await user.click(box);
     expect(box).toBeChecked();
-    expect(mock.tokenSavings()).toEqual({ toolOutputStore: true });
+    expect(mock.tokenSavings()).toEqual({ toolOutputStore: true, outputTrim: false });
     await user.click(box);
-    expect(mock.tokenSavings()).toEqual({ toolOutputStore: false });
+    expect(mock.tokenSavings()).toEqual({ toolOutputStore: false, outputTrim: false });
+  });
+
+  it('has an output-trimming switch for Claude (P9-B3), off by default, saved without touching the other', async () => {
+    const { mock, user } = renderBlock({ tokenSavings: { toolOutputStore: true } });
+    const trim = await screen.findByRole('checkbox', { name: en.usageSavingsOutputTrim });
+    expect(trim).not.toBeChecked();
+    expect(screen.getByText(en.usageSavingsOutputTrimHint)).toBeInTheDocument();
+    expect(en.usageSavingsOutputTrimHint).toMatch(/not measured/i);
+    expect(en.usageSavingsOutputTrimHint).toMatch(/error lines/i);
+    await user.click(trim);
+    expect(trim).toBeChecked();
+    expect(mock.tokenSavings()).toEqual({ toolOutputStore: true, outputTrim: true });
+    expect(screen.getByRole('checkbox', { name: en.usageSavingsToolOutput })).toBeChecked();
   });
 
   it('only offers the switches that are built', async () => {
-    renderBlock({ tokenSavings: { toolOutputStore: true } });
+    renderBlock({ tokenSavings: { toolOutputStore: true, outputTrim: true } });
     expect(await screen.findByRole('checkbox', { name: en.usageSavingsToolOutput })).toBeChecked();
-    expect(screen.getAllByRole('checkbox')).toHaveLength(1);
+    expect(screen.getByRole('checkbox', { name: en.usageSavingsOutputTrim })).toBeChecked();
+    expect(screen.getAllByRole('checkbox')).toHaveLength(2);
   });
 
   it('keeps the box as it was and says so when a save fails', async () => {
@@ -185,7 +206,9 @@ describe('Ways to save tokens', () => {
   it('shows in Arabic, with the same plain warning', async () => {
     renderBlock({}, 'ar');
     expect(await screen.findByRole('checkbox', { name: ar.usageSavingsToolOutput })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: ar.usageSavingsOutputTrim })).toBeInTheDocument();
     expect(screen.getByText(ar.usageSavingsIntro)).toBeInTheDocument();
+    expect(ar.usageSavingsOutputTrimHint).toMatch(/لم تُقَس|لم تُقس/);
     expect(ar.usageSavingsIntro).toMatch(/لم تُقَس|لم تُقس/);
   });
 });

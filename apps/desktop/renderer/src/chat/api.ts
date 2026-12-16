@@ -1,4 +1,4 @@
-import type { ChatMode, MajarraBridge, PendingApproval } from '../bridge';
+import { CHAT_MODES, type ChatMode, type MajarraBridge, type PendingApproval } from '../bridge';
 import type { CapFigures, ChatMessage, EngineErrorCode, RunEvent, ToolEntry } from './chatState';
 
 /** Same limit main applies to a thread title (thread.create). */
@@ -143,6 +143,10 @@ export interface LoadedThread {
   hasMore: boolean;
   /** The chat's own model (owner, 2026-12-11; P8-F2 /model); absent: the bot's or the default. */
   model?: string;
+  /** The chat's own mode; absent: the bot's level, or a plain chat's default. */
+  mode?: ChatMode;
+  /** Set when the chat is a bot's. */
+  botId?: string;
   /** The chat's newest run failed: its code and whether it left text. Absent otherwise. */
   runError?: { code: EngineErrorCode; kept: boolean };
 }
@@ -210,6 +214,7 @@ export async function getThread(
     messages.push(message);
   }
   const runError = readRunError(d.lastRunError);
+  const mode = readMode(d.mode);
   return {
     ok: true,
     thread: {
@@ -218,6 +223,8 @@ export async function getThread(
       messages,
       hasMore: d.hasMore === true,
       ...(isText(d.model) && d.model !== '' && { model: d.model }),
+      ...(mode !== null && { mode }),
+      ...(isId(d.botId) && { botId: d.botId }),
       ...(runError && { runError }),
     },
   };
@@ -233,6 +240,20 @@ export async function setThreadModel(
   if (!r.ok) return r;
   if (!isRecord(r.data) || r.data.id !== threadId) return { ok: false, code: 'BAD_RESPONSE' };
   return { ok: true, model: isText(r.data.model) && r.data.model !== '' ? r.data.model : null };
+}
+
+const readMode = (v: unknown): ChatMode | null => CHAT_MODES.find((m) => m === v) ?? null;
+
+/** A chat's mode for its later messages; null is the bot's level, or a plain chat's default. Never throws. */
+export async function setThreadMode(
+  bridge: MajarraBridge,
+  threadId: string,
+  mode: ChatMode | null,
+): Promise<{ ok: true; mode: ChatMode | null } | { ok: false; code: string }> {
+  const r = await call(() => bridge.invoke('thread.setMode', { threadId, mode }));
+  if (!r.ok) return r;
+  if (!isRecord(r.data) || r.data.id !== threadId) return { ok: false, code: 'BAD_RESPONSE' };
+  return { ok: true, mode: readMode(r.data.mode) };
 }
 
 /** An opened stored tool row's full input (tool.get, P1.5-F2). Never throws. */

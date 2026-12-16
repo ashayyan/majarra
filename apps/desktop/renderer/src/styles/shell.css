@@ -577,6 +577,24 @@
   min-block-size: 320px;
 }
 
+/* Wide: the header stays one row, so the log keeps its height; the mode button gives way first. */
+.shell--wide .chat-head-actions {
+  flex: 1 0 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.shell--wide .chat-head-actions > * {
+  flex-shrink: 0;
+}
+
+/* Fills what the title and the other buttons leave; below its minimum it goes to the next row. */
+.shell--wide .chat-head-actions > .chat-head-picks {
+  flex: 1 1 auto;
+  inline-size: 0;
+  min-inline-size: 6rem;
+}
+
 .shell--wide .chat-log-wrap {
   flex: 1 1 auto;
   min-block-size: 0;

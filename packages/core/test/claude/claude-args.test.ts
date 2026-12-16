@@ -135,4 +135,15 @@ describe('nothing can skip the permission prompt tool (P1-B6b)', () => {
     expect(valueOf(args, '--permission-mode')).toBe('default');
     expect(() => buildClaudeArgs({ ...base, askTools: ['Read --x'] })).toThrow(/Invalid Claude tool name/);
   });
+
+  it('P9-B3: hooks go in the same --settings as the ask rules, and alone when there are none', () => {
+    const hooks = { PostToolUse: [{ matcher: 'Bash', hooks: [{ type: 'http', url: 'http://127.0.0.1:1/hooks/t/x/post-tool-use' }] }] };
+    const alone = buildClaudeArgs({ ...base, hooks });
+    expect(alone.filter((a) => a === '--settings')).toHaveLength(1);
+    expect(JSON.parse(valueOf(alone, '--settings') ?? 'null')).toEqual({ hooks });
+    const both = buildClaudeArgs({ ...base, tools: ['Bash'], askTools: ['Bash'], hooks });
+    expect(both.filter((a) => a === '--settings')).toHaveLength(1);
+    expect(JSON.parse(valueOf(both, '--settings') ?? 'null')).toEqual({ permissions: { ask: ['Bash'] }, hooks });
+    expect(valueOf(both, '--setting-sources')).toBe('');
+  });
 });

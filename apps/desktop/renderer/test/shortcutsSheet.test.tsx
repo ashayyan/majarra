@@ -10,6 +10,7 @@ import { ShortcutsSheet } from '../src/keymap/ShortcutsSheet';
 import { SHEET } from '../src/keymap/keymap';
 import ar from '../src/i18n/ar.json';
 import en from '../src/i18n/en.json';
+import { chatMenuItem } from './chatMenuPick';
 
 /** P7-F3: the shortcuts sheet and the new shortcuts, wired into the shell. */
 
@@ -160,9 +161,10 @@ describe('P7-F3 changesRequest on the chat view', () => {
     const bridge = createMockBridge({ threads: SAMPLE_THREADS });
     await bridge.invoke('worktree.create', { threadId: THREAD });
     const { rerender } = render(<ChatView bridge={bridge} threadId={THREAD} />);
-    const toggle = await screen.findByRole('button', { name: ar.codeOpen });
-    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    const user = userEvent.setup();
+    expect(await chatMenuItem(user, ar.chatMore, ar.codeOpen)).toHaveAttribute('aria-checked', 'false');
+    await user.keyboard('{Escape}');
     rerender(<ChatView bridge={bridge} threadId={THREAD} changesRequest={1} />);
-    await waitFor(() => expect(toggle).toHaveAttribute('aria-expanded', 'true'));
+    expect(await screen.findByRole('heading', { name: ar.codeHeading })).toBeInTheDocument();
   });
 });

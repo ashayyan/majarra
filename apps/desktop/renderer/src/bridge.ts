@@ -19,6 +19,7 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'thread.send',
   'thread.fork',
   'thread.setModel',
+  'thread.setMode',
   'approval.decide',
   'settings.getYesRules',
   'settings.setYesRules',
@@ -39,6 +40,8 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'skills.unarchive',
   'skills.keepActive',
   'skills.undo',
+  'skills.importPick',
+  'skills.importApply',
   'settings.getLocale',
   'settings.setLocale',
   'settings.getOnboarding',
@@ -110,6 +113,11 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'worktree.ask',
   'worktree.decide',
   'worktree.openPr',
+  'terminal.open',
+  'terminal.write',
+  'terminal.resize',
+  'terminal.read',
+  'terminal.kill',
   'attach.pick',
   'documents.list',
   'documents.get',
@@ -177,6 +185,14 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'telegram.pair',
   'telegram.unpair',
   'telegram.forget',
+  'ownServer.get',
+  'ownServer.pastePairing',
+  'ownServer.sendKey',
+  'ownServer.removeKey',
+  'ownServer.pushRoutine',
+  'ownServer.removeRoutine',
+  'ownServer.runRoutine',
+  'ownServer.forget',
   'gmailClient.get',
   'gmailClient.setClientId',
   'gmailClient.pasteSecret',
@@ -188,6 +204,10 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'githubClient.connect',
   'githubClient.cancel',
   'githubClient.revoke',
+  'slackClient.get',
+  'slackClient.setClientId',
+  'slackClient.connect',
+  'slackClient.revoke',
   'localMcp.list',
   'localMcp.preview',
   'localMcp.add',
@@ -452,6 +472,8 @@ export interface BridgeRequests {
   'thread.fork': { threadId: string; messageId: string; text: string };
   /** P8-F2 `/model`: a plain chat's model for its later messages; null is the default. */
   'thread.setModel': { threadId: string; model: string | null };
+  /** A chat's mode for its later messages; null is the bot's level, or a plain chat's default. Not a room's chat. */
+  'thread.setMode': { threadId: string; mode: ChatMode | null };
   'approval.decide': { approvalId: string; decision: 'approve' | 'deny'; always?: true };
   /** P12-L1: which actions need a yes. Resolves YesRulesView. */
   'settings.getYesRules': Record<string, never>;
@@ -482,6 +504,9 @@ export interface BridgeRequests {
   'skills.keepActive': { name: string; botId: string | null };
   /** S4: back one version; the version undone stays on disk. */
   'skills.undo': { name: string; botId: string | null };
+  /** P8-B7: main's folder dialog reads a Claude Code folder; a preview only. */
+  'skills.importPick': { botId: string | null };
+  'skills.importApply': { previewId: string; skills: string[]; facts: number[]; botId: string | null };
   'settings.addAskRule': { botId: string | null; scope: { kind: 'tool' | 'host' | 'command'; tool: string; value: string } };
   'settings.getLocale': Record<string, never>;
   'settings.setLocale': { locale: Locale };
@@ -496,7 +521,7 @@ export interface BridgeRequests {
   /** P9-F1: ways to save tokens, off by default: resolves { toolOutputStore }. */
   'settings.getTokenSavings': Record<string, never>;
   /** Turn the tool-output store on or off. Strict: exactly { toolOutputStore }. */
-  'settings.setTokenSavings': { toolOutputStore: boolean };
+  'settings.setTokenSavings': { toolOutputStore: boolean; outputTrim: boolean };
   /** P12-F3: which moments notify on this PC, and quiet hours. Resolves NotificationSettingsView. */
   'settings.getNotifications': Record<string, never>;
   /** Save them all at once. Resolves the saved NotificationSettingsView. */
@@ -633,6 +658,18 @@ export interface BridgeRequests {
   'worktree.decide': { threadId: string; askId: string; decision: 'approve' | 'deny' };
   /** Opens the chat's last pull request on github.com in the person's browser. Resolves { opened }. */
   'worktree.openPr': { threadId: string };
+  /**
+   * P7-B6: the person's own shell in the chat's git worktree (main finds the folder and the
+   * program). Resolves { terminal: { terminalId, shell } | null, problem }.
+   */
+  'terminal.open': { threadId: string; cols: number; rows: number };
+  /** Keys typed or text pasted (at most 8000 characters a write). Resolves { written }. */
+  'terminal.write': { terminalId: string; data: string };
+  'terminal.resize': { terminalId: string; cols: number; rows: number };
+  /** Output after the cursor; main may wait a moment for some. Resolves { data, cursor, skipped, ended, exitCode, gone }. */
+  'terminal.read': { terminalId: string; cursor: number };
+  /** Ends the shell and what it started. Resolves { killed }. */
+  'terminal.kill': { terminalId: string };
   /**
    * P12-O3: main's own dialog for files to attach. Resolves { files: { id, name, cut? }[], refused:
    * { name, reason }[] }; never a path.
@@ -825,6 +862,19 @@ export interface BridgeRequests {
   'telegram.unpair': Record<string, never>;
   /** Turn off, unpair every chat and delete the token. */
   'telegram.forget': Record<string, never>;
+  /** Majarra on the person's own server (P10-B5). Each resolves OwnServerView; no key or pairing text crosses. */
+  'ownServer.get': Record<string, never>;
+  /** Main reads the pairing text from the clipboard once and pairs; OWN_SERVER_CLIPBOARD_EMPTY / OWN_SERVER_TEXT_SHAPE / OWN_SERVER_PAIRED. */
+  'ownServer.pastePairing': Record<string, never>;
+  /** Send this PC's key for the provider; OWN_SERVER_NO_KEY without one. */
+  'ownServer.sendKey': { engine: OwnServerEngine };
+  'ownServer.removeKey': { engine: OwnServerEngine };
+  /** Copy a routine to the server; OWN_SERVER_ENGINE for a Claude Code, Codex or room routine, OWN_SERVER_EVENT for an event one, OWN_SERVER_SKILL for one that runs a saved skill. */
+  'ownServer.pushRoutine': { routineId: string };
+  'ownServer.removeRoutine': { id: string };
+  'ownServer.runRoutine': { id: string };
+  /** Unpair on the server if it answers, and delete this PC's device key. */
+  'ownServer.forget': Record<string, never>;
   /** Gmail with the person's own Google client (P6-B5). Resolves GmailClientView; never a secret or token. */
   'gmailClient.get': Record<string, never>;
   /** Save the client id (empty clears it); a new id ends the sign-in made with the old one. */
@@ -850,6 +900,14 @@ export interface BridgeRequests {
   'githubClient.cancel': Record<string, never>;
   /** Forget the sign-in's tokens here; the client id stays. */
   'githubClient.revoke': Record<string, never>;
+  /** Slack's MCP server with the person's own Slack app (P6-B3). Resolves SlackClientView; never a token. */
+  'slackClient.get': Record<string, never>;
+  /** Save the client id (empty clears it); a new id forgets the sign-in made with the old one. SLACK_BAD_CLIENT. */
+  'slackClient.setClientId': { clientId: string };
+  /** Sign in in the browser; answers once Slack has said yes or no. SLACK_NEEDS_CLIENT / SLACK_BAD_CLIENT / SLACK_PORT_BUSY / CONNECT_*. */
+  'slackClient.connect': Record<string, never>;
+  /** Forget the sign-in's tokens here; the client id stays. */
+  'slackClient.revoke': Record<string, never>;
   /** Local MCP servers on this PC. Resolves { servers: LocalMcpView[] }; never a variable's value. */
   'localMcp.list': Record<string, never>;
   /** Checks the details and answers LocalMcpPreview (the exact command line); saves nothing. */
@@ -1026,6 +1084,12 @@ export interface GmailClientView {
 
 /** Mirrors packages/shared/src/github-client.ts (P6-B3). */
 export const GITHUB_MCP_URL = 'https://api.githubcopilot.com/mcp/';
+/** Mirrors packages/core/src/mcp/google/gmail-own-client.ts: each Google app's fixed address (P6-B5, P6-B3). */
+export const GOOGLE_MCP_URLS: Readonly<Record<'gmail' | 'calendar' | 'drive', string>> = Object.freeze({
+  gmail: 'https://gmailmcp.googleapis.com/mcp/v1self',
+  calendar: 'https://calendarmcp.googleapis.com/mcp/v1self',
+  drive: 'https://drivemcp.googleapis.com/mcp/v1self',
+});
 export const GITHUB_DEVICE_PAGE = 'https://github.com/login/device';
 export const GITHUB_CLIENT_ID_PATTERN = /^(?:(?:Ov|Iv)23[A-Za-z0-9]{16}|Iv1\.[a-f0-9]{16}|[a-f0-9]{20})$/;
 export const GITHUB_CLIENT_ID_MAX = 40;
@@ -1049,6 +1113,20 @@ export interface GithubClientView {
   code: { userCode: string; expiresAt: number } | null;
   /** Why the last sign-in did not finish. */
   problem: (typeof GITHUB_PROBLEMS)[number] | null;
+}
+
+/** Mirrors packages/shared/src/slack-client.ts (P6-B3). */
+export const SLACK_MCP_URL = 'https://mcp.slack.com/mcp';
+/** Apps signed in and revoked from their own section, so the general list leaves them out. */
+export const OWN_SECTION_URLS: ReadonlySet<string> = new Set([...Object.values(GOOGLE_MCP_URLS), GITHUB_MCP_URL, SLACK_MCP_URL]);
+export const SLACK_REDIRECT_URI = 'http://localhost:47719/callback';
+export const SLACK_CLIENT_ID_PATTERN = /^[0-9]{4,20}\.[0-9]{4,20}$/;
+export const SLACK_CLIENT_ID_MAX = 41;
+export const SLACK_CLIENT_STATUSES = Object.freeze(['none', 'connected', 'needs_sign_in'] as const);
+export interface SlackClientView {
+  /** Empty when not set yet. */
+  clientId: string;
+  status: (typeof SLACK_CLIENT_STATUSES)[number];
 }
 
 /** Mirrors API_ENGINES and packages/shared/src/api-providers.ts (P3-F1). */
@@ -1187,6 +1265,34 @@ export interface TelegramView {
   pairing: { code: string; expiresAt: string } | null;
   state: (typeof TELEGRAM_STATES)[number];
   failure: (typeof TELEGRAM_FAILURES)[number] | null;
+}
+
+/** Mirrors packages/shared/src/own-server.ts (P10-B5). */
+export const OWN_SERVER_ENGINES = Object.freeze(['anthropic', 'openai', 'gemini', 'deepseek', 'xai', 'mistral', 'groq', 'openrouter', 'ollama', 'lmstudio'] as const);
+export type OwnServerEngine = (typeof OWN_SERVER_ENGINES)[number];
+export const OWN_SERVER_RUN_STATUSES = Object.freeze(['queued', 'running', 'done', 'error', 'cancelled'] as const);
+export const OWN_SERVER_ROUTINES_MAX = 200;
+
+export interface OwnServerRoutineView {
+  id: string;
+  name: string;
+  engine: string;
+  enabled: boolean;
+  nextRunAt: string | null;
+  lastStatus: (typeof OWN_SERVER_RUN_STATUSES)[number] | null;
+  lastAt: string | null;
+}
+
+export interface OwnServerView {
+  /** The paired server, or null. Never its device key. */
+  server: { host: string; port: number; version: string; pairedAt: string } | null;
+  /** Whether the server answered just now. */
+  reachable: boolean;
+  /** Providers with a key on this PC, which can be sent. Never the keys. */
+  keysHere: OwnServerEngine[];
+  /** Providers with a key on the server. */
+  keysThere: OwnServerEngine[];
+  routines: OwnServerRoutineView[];
 }
 
 /** Mirrors packages/shared/src/catalogue.ts (P11-B3). */
@@ -1394,6 +1500,8 @@ export interface RoutineOptions {
   capDaily?: number | null;
   catchUp?: (typeof ROUTINE_CATCH_UP)[number];
   threadMode?: (typeof ROUTINE_THREAD_MODES)[number];
+  /** Default true. False: only a failed or refused run shows a notice. */
+  notify?: boolean;
 }
 
 /** Same shape as Routine in @majarra/shared. Names and prompts are user data. */
@@ -1409,6 +1517,7 @@ export interface RoutineSummary {
   capDaily: number | null;
   catchUp: (typeof ROUTINE_CATCH_UP)[number];
   threadMode: (typeof ROUTINE_THREAD_MODES)[number];
+  notify: boolean;
   threadId: string | null;
   lastRunAt: string | null;
   lastStatus: RoutineRunStatus | null;
@@ -1560,7 +1669,7 @@ export type BotEngineChoice = (typeof BOT_ENGINE_CHOICES)[number];
  * P3-B6: engines the picker offers only once main finds them installed (engine.installed), or
  * when the bot already uses one. Majarra never installs them.
  */
-export const INSTALLED_ONLY_ENGINES: readonly BotEngineChoice[] = Object.freeze(['opencode']);
+export const INSTALLED_ONLY_ENGINES: readonly BotEngineChoice[] = Object.freeze(['copilot', 'opencode']);
 
 /** The optional fields of bot.create and bot.update. */
 export interface BotFields {
@@ -1715,6 +1824,10 @@ export interface ThreadSummary {
   roomId?: string;
   /** Set on a helper's chat (P8-B5): the chat whose bot handed it its part. */
   parentThreadId?: string;
+  /** The chat's own mode; absent: the bot's level, or a plain chat's default. */
+  mode?: ChatMode;
+  /** The chat's own model; absent: the bot's or the default. */
+  model?: string;
 }
 
 /** Same limit as THREAD_TITLE_MAX in @majarra/shared (thread-updated.ts). */

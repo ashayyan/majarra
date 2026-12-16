@@ -64,11 +64,17 @@ import {
   type PhoneSettingsView,
   type SlackView,
   type TelegramView,
+  OWN_SERVER_ENGINES,
+  type OwnServerEngine,
+  type OwnServerView,
   TELEGRAM_PAIR_CODE_PATTERN,
   type GmailClientView,
   type GithubClientView,
   GITHUB_CLIENT_ID_PATTERN,
   GITHUB_MCP_URL,
+  type SlackClientView,
+  SLACK_CLIENT_ID_PATTERN,
+  SLACK_MCP_URL,
   type LocalMcpView,
   LOCAL_ENV_NAME_PATTERN,
   LOCAL_MCP_ID_PATTERN,
@@ -114,6 +120,7 @@ import {
   type YesRulesView,
   type DeliveredDocumentView,
   type DocumentWordsView,
+  type ChatMode,
 } from './bridge';
 import { pcAppName } from './pc/api';
 import type { DiffFile, Worktree } from './code/api';
@@ -255,6 +262,7 @@ export const SAMPLE_ROUTINES: readonly RoutineSummary[] = Object.freeze([
     capDaily: 0.5,
     catchUp: 'run_once',
     threadMode: 'same',
+    notify: true,
     threadId: null,
     lastRunAt: '2026-12-10T06:00:00.000Z',
     lastStatus: 'done',
@@ -274,6 +282,7 @@ export const SAMPLE_ROUTINES: readonly RoutineSummary[] = Object.freeze([
     capDaily: null,
     catchUp: 'skip',
     threadMode: 'new',
+    notify: true,
     threadId: null,
     lastRunAt: '2026-12-04T13:30:00.000Z',
     lastStatus: 'error',
@@ -293,6 +302,7 @@ export const SAMPLE_ROUTINES: readonly RoutineSummary[] = Object.freeze([
     capDaily: null,
     catchUp: 'skip',
     threadMode: 'same',
+    notify: false,
     threadId: null,
     lastRunAt: null,
     lastStatus: null,
@@ -525,6 +535,9 @@ export interface MockBridgeOptions {
   /** Telegram settings to start from (P8-B6), and what the mock's clipboard holds for telegram.pasteToken. */
   telegram?: TelegramView;
   telegramClipboard?: string;
+  /** Your own server (P10-B5): where it starts, what the clipboard holds, and which keys this PC has. */
+  ownServer?: OwnServerView;
+  ownServerClipboard?: string;
   /** Gmail with the person's own client to start from (P6-B5), what the clipboard holds for gmailClient.pasteSecret, and a connect refusal. */
   gmailClient?: GmailClientView;
   gmailClipboard?: string;
@@ -536,6 +549,9 @@ export interface MockBridgeOptions {
   githubClient?: GithubClientView;
   githubConnectError?: string;
   githubOutcome?: 'connected' | GithubClientView['problem'];
+  /** Slack's MCP server with the person's own Slack app to start from (P6-B3), and a connect refusal. */
+  slackClient?: SlackClientView;
+  slackClientConnectError?: string;
   /** Local MCP servers to start from, what the clipboard holds for localMcp.pasteEnv, and what a check finds. */
   localMcp?: LocalMcpView[];
   localClipboard?: string;
@@ -605,7 +621,7 @@ export interface MockBridgeOptions {
   /** Whether bots may bring each other in (P12-H5) until a save. Default: on. */
   botToBot?: boolean;
   /** P9-F1: ways to save tokens until a save. Default: all off. */
-  tokenSavings?: { toolOutputStore: boolean };
+  tokenSavings?: { toolOutputStore: boolean; outputTrim?: boolean };
   /** P12-F3: notification preferences. Default all on, no quiet hours. */
   notifications?: NotificationSettingsView;
   /** P5-B6: keep working in the background. Default both off, on Windows. */
@@ -627,6 +643,12 @@ export interface MockBridgeOptions {
    * Default: a small ChatGPT-style list.
    */
   memoryExport?: { origin: 'chatgpt' | 'gemini' | 'file'; lines: readonly string[] } | null;
+  /** P8-B7: the Claude Code folder skills.importPick reads (SAMPLE_CLAUDE_FOLDER unless given); null: the dialog was closed. */
+  claudeFolder?: {
+    skills: readonly { name: string; description: string; body: string; problem?: 'name' | 'description' | 'steps' | 'too_long' | 'secret'; dropped?: number; files?: number }[];
+    facts: readonly string[];
+    instructions?: number;
+  } | null;
   /** P12-G1: open offers for what is coming. None unless given (the dev page passes SAMPLE_OFFERS with ?offers=on). */
   offers?: readonly OfferView[];
   /** P12-G4: the morning brief: its settings (default off at 08:00) and today's brief (default none). */
@@ -732,6 +754,16 @@ export const SAMPLE_RECORDED_DRAFT = Object.freeze({
 });
 
 /** P12-M2: the dev page's pretend ChatGPT export: three facts and one order that is left out. */
+/** P8-B7: what the dev page's Claude Code folder holds. */
+export const SAMPLE_CLAUDE_FOLDER = Object.freeze({
+  skills: [
+    { name: 'weekly-report', description: 'Write the weekly report from the sales sheet', body: 'Open the sheet, sum each region, write three lines.', dropped: 1, files: 2 },
+    { name: 'pay-invoice', description: 'Pay an invoice', body: 'Card 4242 4242 4242 4242', problem: 'secret' as const },
+  ],
+  facts: ['I live in Riyadh.', 'My company sells dates.'],
+  instructions: 1,
+});
+
 export const SAMPLE_MEMORY_EXPORT = Object.freeze({
   origin: 'chatgpt' as const,
   lines: Object.freeze(['Lives in Riyadh', 'Works on marketing at a nonprofit', 'Always answer in English', 'Prefers short summaries']),
@@ -893,10 +925,15 @@ export interface MockBridge extends MajarraBridge {
   telegramView(): TelegramView;
   setTelegramClipboard(text: string): void;
   telegramPairChat(): void;
+  /** Your own server as the mock holds it (P10-B5); set what is copied. Never a key. */
+  ownServerView(): OwnServerView;
+  setOwnServerClipboard(text: string): void;
   /** Gmail with the person's own client as the mock holds it (P6-B5). Never a secret. */
   gmailClientView(): GmailClientView;
   /** GitHub with the person's own OAuth app as the mock holds it (P6-B3). Never a token. */
   githubClientView(): GithubClientView;
+  /** Slack's MCP server with the person's own Slack app as the mock holds it (P6-B3). Never a token. */
+  slackClientView(): SlackClientView;
   /** Local MCP servers as the mock holds them, and which values were pasted (names only). */
   localMcpView(): LocalMcpView[];
   /** Model APIs as the mock holds them (P3-F1). Never a key. */
@@ -934,7 +971,7 @@ export interface MockBridge extends MajarraBridge {
   /** Whether bots may bring each other in, as main would have saved it (P12-H5). */
   botToBot(): boolean;
   /** P9-F1: the token-saving switches, as main would have saved them. */
-  tokenSavings(): { toolOutputStore: boolean };
+  tokenSavings(): { toolOutputStore: boolean; outputTrim: boolean };
   copyText(text: string): Promise<boolean>;
   /** Every text copyText accepted, in order. */
   readonly copied: readonly string[];
@@ -1117,7 +1154,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     botId: string | null;
     version: number;
     uses: number;
-    origin: 'user';
+    origin: 'user' | 'imported';
     lastUsed: null;
     idle: 'active' | 'stale' | 'due';
     archived: boolean;
@@ -1159,7 +1196,10 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     password: 'ask',
   };
   let botToBot = options.botToBot ?? true;
-  let tokenSavings = { toolOutputStore: options.tokenSavings?.toolOutputStore ?? false };
+  let tokenSavings = {
+    toolOutputStore: options.tokenSavings?.toolOutputStore ?? false,
+    outputTrim: options.tokenSavings?.outputTrim ?? false,
+  };
   let notifications: NotificationSettingsView = options.notifications ?? { jobs: true, followUps: true, offers: true, brief: true, quiet: null };
   let background: BackgroundSettingsView = options.background ?? { keepWorking: false, startAtLogin: false, loginItem: 'windows' };
   const updateCurrent = options.updates?.current ?? '0.1.0';
@@ -1196,6 +1236,10 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   const worktreeAsks = new Map<string, { askId: string; action: 'push' | 'pr' }>();
   const worktreePrs = new Map<string, number>();
   let worktreeAskSeq = 0;
+  // P7-B6: a sample shell per open terminal: it echoes what is typed and prompts after Enter.
+  const terminals = new Map<string, { threadId: string; out: string }>();
+  let terminalSeq = 0;
+  const TERMINAL_PROMPT = 'PS sample> ';
   let learnReview = options.learn?.review ?? true;
   let learnProposals: LearnProposalView[] = (options.learn?.proposals ?? []).map((p) => ({ ...p }));
   const learnState = () => ({ review: learnReview, proposals: learnProposals.map((p) => ({ ...p })) });
@@ -1420,6 +1464,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   };
   /** P12-M2: open import previews, by id, as main keeps them. */
   const memoryImports = new Map<string, string[]>();
+  const claudeImports = new Map<string, NonNullable<MockBridgeOptions['claudeFolder']>>();
   let offers: OfferView[] = [...(options.offers ?? [])];
   let recordingOn = false;
   const recordedDraft = options.recordedDraft === undefined ? SAMPLE_RECORDED_DRAFT : options.recordedDraft;
@@ -1571,7 +1616,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     nextRunAt: r.enabled ? (r.nextRunAt ?? nextRunOfZone(r.schedule, r.timezone)) : null,
   }));
   const routineListeners = new Set<(payload: unknown) => void>();
-  const ROUTINE_KEYS = ['routineId', 'name', 'botId', 'roomId', 'prompt', 'schedule', 'timezone', 'enabled', 'capDaily', 'catchUp', 'threadMode'];
+  const ROUTINE_KEYS = ['routineId', 'name', 'botId', 'roomId', 'prompt', 'schedule', 'timezone', 'enabled', 'capDaily', 'catchUp', 'threadMode', 'notify'];
   const CRON = /^\S+ \S+ \S+ \S+ \S+$/;
   function isSchedule(v: unknown): v is RoutineSchedule {
     if (v === null || typeof v !== 'object') return false;
@@ -1609,6 +1654,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     }
     if ('catchUp' in p && !inList(ROUTINE_CATCH_UP, p.catchUp)) return null;
     if ('threadMode' in p && !inList(ROUTINE_THREAD_MODES, p.threadMode)) return null;
+    if ('notify' in p && typeof p.notify !== 'boolean') return null;
     return p;
   }
   const targetLive = (p: Record<string, unknown>) =>
@@ -1653,6 +1699,16 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     ...(options.telegram ?? { enabled: false, route: { kind: 'chat' }, token: false, paired: 0, pairing: null, state: 'off', failure: null }),
   };
   let telegramClipboard = options.telegramClipboard ?? '';
+  let ownServer: OwnServerView = options.ownServer ?? { server: null, reachable: false, keysHere: ['openai'], keysThere: [], routines: [] };
+  let ownServerClipboard = options.ownServerClipboard ?? '';
+  const ownServerCopy = (): OwnServerView => ({
+    ...ownServer,
+    server: ownServer.server && { ...ownServer.server },
+    keysHere: [...ownServer.keysHere],
+    keysThere: [...ownServer.keysThere],
+    routines: ownServer.routines.map((r) => ({ ...r })),
+  });
+  const ownServerRefuse = (code: string, message: string) => ({ ok: false as const, error: { code, message } });
   let telegramCodes = 0;
   let gmail: GmailClientView = { ...(options.gmailClient ?? { clientId: '', secretSaved: false, status: 'none', calendar: 'none', drive: 'none' }) };
   /** gmailClient.connect / revoke take no payload (Gmail) or one known app; anything else is refused. */
@@ -1671,6 +1727,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   let github: GithubClientView = { ...(options.githubClient ?? { clientId: '', status: 'none', code: null, problem: null }) };
   /** A Connect the mock has not answered yet: the next githubClient.get answers it for GitHub. */
   let githubAsked = false;
+  let slackClient: SlackClientView = { ...(options.slackClient ?? { clientId: '', status: 'none' }) };
   // Local MCP servers: a preview is kept by id until confirmed once, like main.
   const localServers: LocalMcpView[] = (options.localMcp ?? []).map((v) => ({ ...v, args: [...v.args], envNames: v.envNames.map((e) => ({ ...e })) }));
   const localPreviews = new Map<string, Omit<LocalMcpView, 'id' | 'status' | 'problem' | 'toolCount' | 'addedAt' | 'enabled'>>();
@@ -1819,7 +1876,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
           title: string;
           botId?: string;
           roomId?: string;
-          mode?: string;
+          mode?: ChatMode;
           model?: string;
         };
         if (botId !== undefined && roomId !== undefined) return badSecret(channel);
@@ -1875,6 +1932,17 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         if (model === null) delete (thread as { model?: string }).model;
         else Object.assign(thread, { model });
         modelSets.push({ threadId: thread.id, model });
+        return { ok: true, data: { ...thread } };
+      }
+      case 'thread.setMode': {
+        // Like main: any chat but a room's; a chat mode, or null for the bot's level or the default.
+        if (!hasKeys(payload, ['threadId', 'mode'])) return badSecret(channel);
+        const { threadId, mode } = payload as { threadId: unknown; mode: unknown };
+        if (mode !== null && !['ask_always', 'ask_risky', 'full_access'].includes(mode as string)) return badSecret(channel);
+        const thread = threads.find((t) => t.id === threadId);
+        if (!thread || thread.roomId !== undefined) return botError('NOT_FOUND');
+        if (mode === null) delete (thread as { mode?: string }).mode;
+        else Object.assign(thread, { mode });
         return { ok: true, data: { ...thread } };
       }
       case 'tool.get': {
@@ -1936,6 +2004,9 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
           createdAt: created,
           updatedAt: created,
           ...(source.botId !== undefined && { botId: source.botId }),
+          // Like main: the copy keeps the source's own mode and model.
+          ...(source.mode !== undefined && { mode: source.mode }),
+          ...(source.model !== undefined && { model: source.model }),
         };
         threads.push(copy);
         stored.set(
@@ -2094,6 +2165,85 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         skills = skills.map((k) => (k === live ? back : k));
         return { ok: true, data: { skill: skillSummary(back) } };
       }
+      // P8-B7: as main, a preview first; only ticked skills (never over one there) and facts are kept.
+      case 'skills.importPick': {
+        const p = payload as Record<string, unknown>;
+        if (!hasKeys(payload, ['botId']) || (p.botId !== null && typeof p.botId !== 'string')) return badSecret(channel);
+        if (p.botId !== null && !bots.some((b) => b.id === p.botId)) return notFound;
+        const folder = options.claudeFolder === undefined ? SAMPLE_CLAUDE_FOLDER : options.claudeFolder;
+        if (folder === null) return { ok: true, data: { preview: null } };
+        const id = crypto.randomUUID();
+        claudeImports.set(id, folder);
+        return {
+          ok: true,
+          data: {
+            preview: {
+              id,
+              skills: folder.skills.map((k) => ({
+                name: k.name,
+                description: k.description,
+                problem: k.problem ?? null,
+                taken: liveSkill(k.name, p.botId) !== undefined,
+                dropped: k.dropped ?? 0,
+                files: k.files ?? 0,
+              })),
+              moreSkills: 0,
+              facts: [...folder.facts],
+              instructions: folder.instructions ?? 0,
+              tooLong: 0,
+              more: 0,
+            },
+          },
+        };
+      }
+      case 'skills.importApply': {
+        const p = payload as Record<string, unknown>;
+        if (
+          !hasKeys(payload, ['previewId', 'skills', 'facts', 'botId']) ||
+          typeof p.previewId !== 'string' ||
+          !Array.isArray(p.skills) ||
+          !Array.isArray(p.facts) ||
+          (p.botId !== null && typeof p.botId !== 'string')
+        ) {
+          return badSecret(channel);
+        }
+        const folder = claudeImports.get(p.previewId);
+        const botId = p.botId as string | null;
+        if (!folder || (botId !== null && !bots.some((b) => b.id === botId))) return notFound;
+        claudeImports.delete(p.previewId);
+        let kept = 0;
+        let refused = 0;
+        for (const name of new Set(p.skills as string[])) {
+          const k = folder.skills.find((s) => s.name === name);
+          if (!k || k.problem !== undefined || liveSkill(name, botId)) {
+            refused += 1;
+            continue;
+          }
+          const skill: MockSkill = {
+            name,
+            description: k.description,
+            body: k.body,
+            botId,
+            version: 1,
+            uses: 0,
+            origin: 'imported',
+            lastUsed: null,
+            idle: 'active',
+            archived: false,
+            previous: [],
+          };
+          skills = [...skills, skill].sort((a, b) => a.name.localeCompare(b.name));
+          kept += 1;
+        }
+        let added = 0;
+        for (const i of new Set(p.facts as number[])) {
+          const text = folder.facts[i];
+          if (text === undefined) continue;
+          newFact({ scope: botId === null ? 'user' : 'bot', botId }, text);
+          added += 1;
+        }
+        return { ok: true, data: { skills: kept, facts: added, refused } };
+      }
       case 'settings.listAllowRules':
         if (!hasKeys(payload, [])) return badSecret(channel);
         return { ok: true, data: { rules: [...allowRules] } };
@@ -2231,10 +2381,11 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         return { ok: true, data: { ...tokenSavings } };
       case 'settings.setTokenSavings': {
         const p = payload as Record<string, unknown> | null;
-        if (!hasKeys(payload, ['toolOutputStore']) || typeof p?.toolOutputStore !== 'boolean') {
+        const keys = hasKeys(payload, ['toolOutputStore', 'outputTrim']);
+        if (!keys || typeof p?.toolOutputStore !== 'boolean' || typeof p.outputTrim !== 'boolean') {
           return { ok: false, error: { code: 'INVALID_PAYLOAD', message: 'Invalid payload for settings.setTokenSavings' } };
         }
-        tokenSavings = { toolOutputStore: p.toolOutputStore };
+        tokenSavings = { toolOutputStore: p.toolOutputStore, outputTrim: p.outputTrim };
         return { ok: true, data: { ...tokenSavings } };
       }
       case 'run.reportPaint': {
@@ -2457,7 +2608,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         const instructions = file.lines.filter((l) => order.test(l.trim())).length;
         const id = crypto.randomUUID();
         memoryImports.set(id, items);
-        return { ok: true, data: { preview: { id, origin: file.origin, items, instructions, tooLong: 0, more: 0 } } };
+        return { ok: true, data: { preview: { id, origin: file.origin, items, instructions, tooLong: 0, secrets: 0, more: 0 } } };
       }
       case 'offers.list': {
         if (!hasKeys(payload, [])) return badSecret(channel);
@@ -2752,7 +2903,47 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
       case 'worktree.discard': {
         const p = (payload ?? {}) as { threadId?: unknown; confirm?: unknown };
         if (!hasKeys(payload, ['threadId', 'confirm']) || typeof p.threadId !== 'string' || p.confirm !== true) return badSecret(channel);
+        for (const [tid, term] of terminals) if (term.threadId === p.threadId) terminals.delete(tid);
         return { ok: true, data: { removed: worktrees.delete(p.threadId), problem: null } };
+      }
+      case 'terminal.open': {
+        const p = (payload ?? {}) as { threadId?: unknown; cols?: unknown; rows?: unknown };
+        if (!hasKeys(payload, ['threadId', 'cols', 'rows']) || typeof p.threadId !== 'string' || !Number.isInteger(p.cols) || !Number.isInteger(p.rows)) {
+          return badSecret(channel);
+        }
+        if (!worktrees.has(p.threadId)) return { ok: true, data: { terminal: null, problem: 'no_worktree' } };
+        if (terminals.size >= 6) return { ok: true, data: { terminal: null, problem: 'limit' } };
+        const terminalId = `term-${++terminalSeq}`;
+        terminals.set(terminalId, { threadId: p.threadId, out: TERMINAL_PROMPT });
+        return { ok: true, data: { terminal: { terminalId, shell: 'powershell.exe' }, problem: null } };
+      }
+      case 'terminal.write': {
+        const p = (payload ?? {}) as { terminalId?: unknown; data?: unknown };
+        if (!hasKeys(payload, ['terminalId', 'data']) || typeof p.terminalId !== 'string' || typeof p.data !== 'string' || p.data === '') return badSecret(channel);
+        const term = terminals.get(p.terminalId);
+        if (term) term.out += p.data.replace(/\r/g, `\r\n${TERMINAL_PROMPT}`);
+        return { ok: true, data: { written: term !== undefined } };
+      }
+      case 'terminal.resize': {
+        const p = (payload ?? {}) as { terminalId?: unknown; cols?: unknown; rows?: unknown };
+        if (!hasKeys(payload, ['terminalId', 'cols', 'rows']) || typeof p.terminalId !== 'string') return badSecret(channel);
+        return { ok: true, data: { resized: terminals.has(p.terminalId) } };
+      }
+      case 'terminal.read': {
+        const p = (payload ?? {}) as { terminalId?: unknown; cursor?: unknown };
+        if (!hasKeys(payload, ['terminalId', 'cursor']) || typeof p.terminalId !== 'string' || !Number.isInteger(p.cursor)) return badSecret(channel);
+        const term = terminals.get(p.terminalId);
+        const cursor = p.cursor as number;
+        if (!term) return { ok: true, data: { data: '', cursor, skipped: false, ended: true, exitCode: null, gone: true } };
+        // The sample shell answers at once when it has output, and after a short wait when not.
+        if (cursor >= term.out.length) await new Promise((r) => setTimeout(r, 100));
+        const data = term.out.slice(cursor);
+        return { ok: true, data: { data, cursor: cursor + data.length, skipped: false, ended: false, exitCode: null, gone: false } };
+      }
+      case 'terminal.kill': {
+        const p = (payload ?? {}) as { terminalId?: unknown };
+        if (!hasKeys(payload, ['terminalId']) || typeof p.terminalId !== 'string') return badSecret(channel);
+        return { ok: true, data: { killed: terminals.delete(p.terminalId) } };
       }
       case 'worktree.ask': {
         const p = (payload ?? {}) as { threadId?: unknown; action?: unknown; title?: unknown; body?: unknown };
@@ -3553,6 +3744,37 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         }
         return { ok: true, data: { ...github } };
       }
+      case 'slackClient.get':
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        return { ok: true, data: { ...slackClient } };
+      case 'slackClient.setClientId': {
+        if (!hasKeys(payload, ['clientId'])) return badSecret(channel);
+        const id = (payload as Record<string, unknown>).clientId;
+        if (typeof id !== 'string' || (id !== '' && !SLACK_CLIENT_ID_PATTERN.test(id))) return badSecret(channel);
+        if (id !== slackClient.clientId) {
+          const at = connections.findIndex((c) => c.serverUrl === SLACK_MCP_URL);
+          if (at >= 0) connections.splice(at, 1);
+          slackClient = { clientId: id, status: 'none' };
+        }
+        return { ok: true, data: { ...slackClient } };
+      }
+      case 'slackClient.connect': {
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        if (slackClient.clientId === '') return { ok: false, error: { code: 'SLACK_NEEDS_CLIENT', message: 'Add the Slack client id first' } };
+        if (options.slackClientConnectError) return { ok: false, error: { code: options.slackClientConnectError, message: 'Sign-in failed' } };
+        if (!connections.some((c) => c.serverUrl === SLACK_MCP_URL)) {
+          connections.push({ id: crypto.randomUUID(), name: 'Slack', serverUrl: SLACK_MCP_URL, status: 'connected', scope: null, expiresAt: null, connectedAt: new Date().toISOString() });
+        }
+        slackClient = { ...slackClient, status: 'connected' };
+        return { ok: true, data: { ...slackClient } };
+      }
+      case 'slackClient.revoke': {
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        const at = connections.findIndex((c) => c.serverUrl === SLACK_MCP_URL);
+        if (at >= 0) connections.splice(at, 1);
+        slackClient = { ...slackClient, status: 'none' };
+        return { ok: true, data: { ...slackClient } };
+      }
       case 'gmailClient.revoke': {
         const app = googleAppOf(payload);
         if (app === null) return badSecret(channel);
@@ -3617,6 +3839,66 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         meetings = meetings.filter((m) => seriesKey(m.series) !== key);
         return { ok: true, data: { forgotten: before - meetings.length } };
       }
+      case 'ownServer.get':
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        return { ok: true, data: ownServerCopy() };
+      case 'ownServer.pastePairing': {
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        if (ownServer.server) return ownServerRefuse('OWN_SERVER_PAIRED', 'A server is already paired; remove it first');
+        const text = ownServerClipboard.trim();
+        if (text === '') return ownServerRefuse('OWN_SERVER_CLIPBOARD_EMPTY', 'Nothing is copied');
+        if (!text.startsWith('majarra-pair:1:')) return ownServerRefuse('OWN_SERVER_TEXT_SHAPE', 'What is copied is not a pairing text');
+        ownServerClipboard = '';
+        ownServer = { ...ownServer, server: { host: 'vps.example.com', port: 47720, version: '0.1.0', pairedAt: new Date().toISOString() }, reachable: true };
+        return { ok: true, data: ownServerCopy() };
+      }
+      case 'ownServer.sendKey':
+      case 'ownServer.removeKey': {
+        const p = payload as { engine?: unknown };
+        if (!hasKeys(payload, ['engine']) || !(OWN_SERVER_ENGINES as readonly unknown[]).includes(p.engine)) return badSecret(channel);
+        if (!ownServer.server) return ownServerRefuse('OWN_SERVER_NOT_PAIRED', 'No server is paired');
+        const engine = p.engine as OwnServerEngine;
+        if (channel === 'ownServer.sendKey') {
+          if (!ownServer.keysHere.includes(engine)) return ownServerRefuse('OWN_SERVER_NO_KEY', 'This PC has no key for that provider');
+          if (!ownServer.keysThere.includes(engine)) ownServer = { ...ownServer, keysThere: [...ownServer.keysThere, engine] };
+        } else {
+          ownServer = { ...ownServer, keysThere: ownServer.keysThere.filter((e) => e !== engine) };
+        }
+        return { ok: true, data: ownServerCopy() };
+      }
+      case 'ownServer.pushRoutine': {
+        const p = payload as { routineId?: unknown };
+        if (!hasKeys(payload, ['routineId']) || typeof p.routineId !== 'string') return badSecret(channel);
+        if (!ownServer.server) return ownServerRefuse('OWN_SERVER_NOT_PAIRED', 'No server is paired');
+        const routine = routines.find((r) => r.id === p.routineId);
+        const bot = routine?.botId ? bots.find((b) => b.id === routine.botId) : undefined;
+        if (!routine || !bot || !(OWN_SERVER_ENGINES as readonly string[]).includes(bot.engine)) {
+          return ownServerRefuse('OWN_SERVER_ENGINE', 'Only routines of a bot on a model API can run on your server');
+        }
+        if (routine.schedule.kind === 'event') return ownServerRefuse('OWN_SERVER_EVENT', 'A routine started by an event cannot run on your server');
+        const id = `00000000-0000-4000-8000-${String(ownServer.routines.length + 1).padStart(12, '0')}`;
+        ownServer = {
+          ...ownServer,
+          routines: [...ownServer.routines, { id, name: routine.name, engine: bot.engine, enabled: routine.enabled, nextRunAt: routine.nextRunAt, lastStatus: null, lastAt: null }],
+        };
+        return { ok: true, data: ownServerCopy() };
+      }
+      case 'ownServer.removeRoutine':
+      case 'ownServer.runRoutine': {
+        const p = payload as { id?: unknown };
+        if (!hasKeys(payload, ['id']) || typeof p.id !== 'string') return badSecret(channel);
+        if (!ownServer.server) return ownServerRefuse('OWN_SERVER_NOT_PAIRED', 'No server is paired');
+        if (!ownServer.routines.some((r) => r.id === p.id)) return ownServerRefuse('OWN_SERVER_REFUSED', 'The server refused that');
+        ownServer =
+          channel === 'ownServer.removeRoutine'
+            ? { ...ownServer, routines: ownServer.routines.filter((r) => r.id !== p.id) }
+            : { ...ownServer, routines: ownServer.routines.map((r) => (r.id === p.id ? { ...r, lastStatus: 'running' as const, lastAt: new Date().toISOString() } : r)) };
+        return { ok: true, data: ownServerCopy() };
+      }
+      case 'ownServer.forget':
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        ownServer = { ...ownServer, server: null, reachable: false, keysThere: [], routines: [] };
+        return { ok: true, data: ownServerCopy() };
       case 'telegram.get':
         if (!hasKeys(payload, [])) return badSecret(channel);
         return { ok: true, data: { ...telegram } };
@@ -3923,6 +4205,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
           capDaily: (p.capDaily as number | null | undefined) ?? null,
           catchUp: (p.catchUp as RoutineSummary['catchUp'] | undefined) ?? 'run_once',
           threadMode: (p.threadMode as RoutineSummary['threadMode'] | undefined) ?? 'same',
+          notify: (p.notify as boolean | undefined) ?? true,
           threadId: null,
           lastRunAt: null,
           lastStatus: null,
@@ -4181,6 +4464,10 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     phoneTests: () => phoneTests,
     slackView: () => ({ ...slack }),
     telegramView: () => ({ ...telegram }),
+    ownServerView: () => ownServerCopy(),
+    setOwnServerClipboard: (text: string) => {
+      ownServerClipboard = text;
+    },
     setTelegramClipboard: (text: string) => {
       telegramClipboard = text;
     },
@@ -4190,6 +4477,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     },
     gmailClientView: () => ({ ...gmail }),
     githubClientView: () => ({ ...github, code: github.code && { ...github.code } }),
+    slackClientView: () => ({ ...slackClient }),
     localMcpView: () => localServers.map((v) => ({ ...v, envNames: v.envNames.map((e) => ({ ...e })) })),
     apiProvidersView: () => apiProviders.map((p) => ({ ...p })),
     meetingsKept: () => [...meetings],

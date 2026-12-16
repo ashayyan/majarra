@@ -5,11 +5,13 @@ import { useState } from 'react';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { App } from '../src/App';
-import type { BridgeChannel, ConnectionView, MajarraBridge } from '../src/bridge';
+import { GOOGLE_MCP_URLS, type BridgeChannel, type ConnectionView, type MajarraBridge } from '../src/bridge';
 import { connect, isConnectionUrl, listConnections, readConnection, revokeAllConnections, revokeConnection } from '../src/connections/api';
 import { ConnectionsScreen, defaultName } from '../src/connections/ConnectionsScreen';
 import { I18nProvider, type Locale } from '../src/i18n';
 import { createMockBridge, SAMPLE_THREADS, type MockBridge } from '../src/mockBridge';
+import ar from '../src/i18n/ar.json';
+import en from '../src/i18n/en.json';
 
 // P6-F1: the connected apps screen, its reader and its styles.
 const NOTION: ConnectionView = {
@@ -33,6 +35,7 @@ const QUIET_CATALOGUE: Partial<Record<BridgeChannel, () => unknown>> = {
   'localMcp.list': () => ({ ok: true, data: { servers: [] } }),
   'gmailClient.get': () => ({ ok: true, data: { clientId: '', secretSaved: false, status: 'none', calendar: 'none', drive: 'none' } }),
   'githubClient.get': () => ({ ok: true, data: { clientId: '', status: 'none', code: null, problem: null } }),
+  'slackClient.get': () => ({ ok: true, data: { clientId: '', status: 'none' } }),
 };
 
 /** A bridge that answers each channel from `answers`, recording every call. */
@@ -65,6 +68,43 @@ function renderScreen(bridge: MajarraBridge, locale: Locale = 'en', onClose = vi
 }
 
 const rows = () => [...document.querySelectorAll<HTMLElement>('[data-connection]')];
+
+describe('connected apps in four groups', () => {
+  for (const locale of ['ar', 'en'] as const) {
+    const words = { ar, en }[locale];
+    it(`${locale}: opens on Your apps and shows each group under its own tab`, async () => {
+      renderScreen(createMockBridge(), locale);
+      const list = screen.getByRole('tablist', { name: words.connGroups });
+      const tabs = within(list).getAllByRole('tab');
+      expect(tabs.map((tab) => tab.textContent)).toEqual([words.connGroupApps, words.connGroupOwn, words.connGroupLocal, words.connGroupCatalogue]);
+      expect(tabs.filter((tab) => tab.tabIndex === 0)).toEqual([tabs[0]]);
+      expect(screen.getByLabelText(words.connUrlLabel)).toBeVisible();
+      expect(screen.queryByRole('heading', { name: words.catTitle })).toBeNull();
+
+      const show = (name: string) => {
+        fireEvent.click(within(list).getByRole('tab', { name }));
+        const panel = screen.getByRole('tabpanel');
+        expect(panel).toHaveAccessibleName(name);
+        return panel;
+      };
+      const own = show(words.connGroupOwn);
+      expect(await within(own).findByRole('heading', { name: words.gmailTitle })).toBeVisible();
+      expect(await within(own).findByRole('heading', { name: words.githubTitle })).toBeVisible();
+      expect(await within(show(words.connGroupLocal)).findByRole('heading', { name: words.localTitle })).toBeVisible();
+      expect(await within(show(words.connGroupCatalogue)).findByRole('heading', { name: words.catTitle })).toBeVisible();
+      expect(screen.getByLabelText(words.connUrlLabel)).not.toBeVisible();
+    });
+  }
+
+  it('keeps an address being typed when the person looks at another group and comes back', async () => {
+    const user = userEvent.setup();
+    renderScreen(createMockBridge());
+    await user.type(screen.getByLabelText(en.connUrlLabel), 'https://half.example');
+    await user.click(screen.getByRole('tab', { name: en.connGroupCatalogue }));
+    await user.click(screen.getByRole('tab', { name: en.connGroupApps }));
+    expect(screen.getByLabelText(en.connUrlLabel)).toHaveValue('https://half.example');
+  });
+});
 
 describe('P6-F1 connections reader', () => {
   it('accepts https and loopback http, and nothing with a user, a fragment or another scheme', () => {
@@ -205,12 +245,43 @@ describe('P6-F1 connections screen', () => {
     await waitFor(() => expect(rows()[0]?.dataset.status).toBe('connected'));
   });
 
-  it('a GitHub row whose sign-in ended offers no Sign in again: GitHub’s own section does it, with the code (P6-B3)', async () => {
+  it('leaves Google and GitHub out of the list: their own sections sign them in and out, and the list says where they are', async () => {
     const GITHUB: ConnectionView = { ...LINEAR, id: 'c-9', name: 'GitHub', serverUrl: 'https://api.githubcopilot.com/mcp/' };
-    const { bridge } = fakeBridge({ 'connection.list': () => ok({ connections: [GITHUB, LINEAR] }) });
+    const DRIVE: ConnectionView = { ...NOTION, id: 'c-8', name: 'Google Drive', serverUrl: GOOGLE_MCP_URLS.drive };
+    const { bridge } = fakeBridge({ 'connection.list': () => ok({ connections: [GITHUB, DRIVE, LINEAR] }) });
     renderScreen(bridge);
-    await waitFor(() => expect(rows()).toHaveLength(2));
-    expect(screen.getAllByRole('button', { name: 'Sign in again' })).toHaveLength(1);
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    expect(rows()[0]).toHaveAttribute('data-connection', LINEAR.id);
+    expect(screen.getByText(en.connOwnElsewhere)).toBeVisible();
+    expect(screen.queryByText(en.connEmpty)).toBeNull();
+  });
+
+  it('a Google app signed in by its address shows as connected under the Google and GitHub tab, where it can be revoked', async () => {
+    let drive = 'none';
+    const { bridge, calls } = fakeBridge({
+      'connection.list': () => ok({ connections: [] }),
+      'connection.connect': (p) => {
+        drive = 'connected';
+        const { serverUrl, name } = p as { serverUrl: string; name: string };
+        return ok({ ...NOTION, id: 'c-8', serverUrl, name });
+      },
+      'gmailClient.get': () => ok({ clientId: '123456-abcdefgh.apps.googleusercontent.com', secretSaved: true, status: 'none', calendar: 'none', drive }),
+    });
+    renderScreen(bridge);
+    await screen.findByText(en.googleDriveStatusNone);
+    await userEvent.type(screen.getByLabelText("App's server address"), GOOGLE_MCP_URLS.drive);
+    await userEvent.click(screen.getByRole('button', { name: 'Connect' }));
+    expect(await screen.findByText(en.connOwnElsewhere)).toBeVisible();
+    await userEvent.click(screen.getByRole('tab', { name: en.connGroupOwn }));
+    expect(await screen.findByText(en.googleDriveStatusConnected)).toBeVisible();
+    expect(screen.getByRole('button', { name: en.googleRevokeDrive })).toBeVisible();
+    expect(calls.filter(([c]) => c === 'gmailClient.get')).toHaveLength(2);
+  });
+
+  it('knows the Google apps by the addresses core signs them in at', () => {
+    const core = readFileSync(join(process.cwd(), '../../../packages/core/src/mcp/google/gmail-own-client.ts'), 'utf8');
+    const url = (name: string) => new RegExp(`export const ${name} = '([^']+)'`).exec(core)?.[1];
+    expect(GOOGLE_MCP_URLS).toEqual({ gmail: url('GMAIL_MCP_URL'), calendar: url('GOOGLE_CALENDAR_MCP_URL'), drive: url('GOOGLE_DRIVE_MCP_URL') });
   });
 
   it('removes one app after a second press, and all of them the same way; Esc steps back first', async () => {

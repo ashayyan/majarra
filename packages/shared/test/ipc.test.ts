@@ -29,6 +29,8 @@ describe('IPC allowlist', () => {
         'skills.unarchive',
         'skills.keepActive',
         'skills.undo',
+        'skills.importPick',
+        'skills.importApply',
         'audit.list',
         'audit.export',
         'approval.listPending',
@@ -96,6 +98,7 @@ describe('IPC allowlist', () => {
         'thread.get',
         'thread.list',
         'thread.send',
+        'thread.setMode',
         'thread.setModel',
         'tool.get',
         'memory.add',
@@ -129,6 +132,11 @@ describe('IPC allowlist', () => {
         'worktree.ask',
         'worktree.decide',
         'worktree.openPr',
+        'terminal.open',
+        'terminal.write',
+        'terminal.resize',
+        'terminal.read',
+        'terminal.kill',
         'attach.pick',
         'documents.list',
         'documents.get',
@@ -160,6 +168,14 @@ describe('IPC allowlist', () => {
         'telegram.pair',
         'telegram.unpair',
         'telegram.forget',
+        'ownServer.get',
+        'ownServer.pastePairing',
+        'ownServer.sendKey',
+        'ownServer.removeKey',
+        'ownServer.pushRoutine',
+        'ownServer.removeRoutine',
+        'ownServer.runRoutine',
+        'ownServer.forget',
         'gmailClient.get',
         'gmailClient.setClientId',
         'gmailClient.pasteSecret',
@@ -171,6 +187,10 @@ describe('IPC allowlist', () => {
         'githubClient.connect',
         'githubClient.cancel',
         'githubClient.revoke',
+        'slackClient.get',
+        'slackClient.setClientId',
+        'slackClient.connect',
+        'slackClient.revoke',
         'localMcp.list',
         'localMcp.preview',
         'localMcp.add',
@@ -267,6 +287,13 @@ describe('parseIpcRequest', () => {
     expect(parseIpcRequest('thread.fork', { threadId: THREAD_ID, messageId: THREAD_ID, text: 'again' }).ok).toBe(true);
     expect(parseIpcRequest('thread.fork', { threadId: THREAD_ID, messageId: 'local-1', text: 'again' }).ok).toBe(false);
     expect(parseIpcRequest('thread.fork', { threadId: THREAD_ID, messageId: THREAD_ID, text: '  ' }).ok).toBe(false);
+  });
+
+  it("thread.setMode takes a chat mode, or null for the bot's level or the default", () => {
+    expect(parseIpcRequest('thread.setMode', { threadId: THREAD_ID, mode: 'full_access' }).ok).toBe(true);
+    expect(parseIpcRequest('thread.setMode', { threadId: THREAD_ID, mode: null }).ok).toBe(true);
+    expect(parseIpcRequest('thread.setMode', { threadId: THREAD_ID, mode: 'just_do_it' }).ok).toBe(false);
+    expect(parseIpcRequest('thread.setMode', { threadId: THREAD_ID }).ok).toBe(false);
   });
 
   it('thread.setModel (P8-F2 /model) takes a model id, or null for the default, and nothing that could pose as a flag', () => {

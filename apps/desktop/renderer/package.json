@@ -18,6 +18,9 @@
     "@fontsource-variable/readex-pro": "5.3.1",
     "@fontsource/ibm-plex-sans-arabic": "5.3.1",
     "@fontsource/jersey-10": "5.3.1",
+    "@xterm/addon-fit": "0.11.0",
+    "@xterm/addon-webgl": "0.19.0",
+    "@xterm/xterm": "6.0.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },

@@ -92,7 +92,7 @@ describe('P2-F2 bot editor: create', () => {
     await user.click(within(dialog).getByRole('radio', { name: 'Ember' }));
     await user.type(within(dialog).getByRole('textbox', { name: 'Role' }), 'Translate between Arabic and English.');
     await user.click(within(dialog).getByRole('radio', { name: 'Sonnet' }));
-    await user.click(within(dialog).getByRole('radio', { name: /Ask me every time/ }));
+    await user.click(within(dialog).getByRole('radio', { name: /Ask every time/ }));
     await user.click(within(dialog).getByRole('radio', { name: 'Daily cap' }));
     expect(within(dialog).getByRole('textbox', { name: 'US dollars a day' })).toHaveFocus();
     await user.keyboard('3.5');
@@ -162,22 +162,44 @@ describe('P2-F2 bot editor: create', () => {
   });
 
   it('picks the engine the bot runs on; on Copilot only its default or a typed model are offered', async () => {
-    const { user, dialog, invoke } = await openEditor();
+    const { user, dialog, invoke } = await openEditor({ mock: { installedEngines: ['copilot'] } });
     await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Pilot');
     const engines = within(dialog).getByRole('group', { name: 'Runs on' });
     expect(within(engines).getByRole('radio', { name: 'Claude Code' })).toBeChecked();
     await user.click(within(dialog).getByRole('radio', { name: 'Sonnet' }));
-    await user.click(within(engines).getByRole('radio', { name: 'GitHub Copilot' }));
+    await user.click(await within(engines).findByRole('radio', { name: 'GitHub Copilot' }));
     expect(within(dialog).queryByRole('radio', { name: 'Sonnet' })).toBeNull();
     expect(within(dialog).getByRole('radio', { name: "Copilot's default" })).toBeChecked();
     await user.click(within(dialog).getByRole('button', { name: 'Create bot' }));
     expect(calls(invoke, 'bot.create')[0]).toMatchObject({ engine: 'copilot', model: null });
   });
 
-  it('offers OpenCode only once main finds it installed (P3-B6)', async () => {
+  it('offers OpenCode and Copilot only once main finds them installed (P3-B6)', async () => {
     const { dialog } = await openEditor();
     const engines = within(dialog).getByRole('group', { name: 'Runs on' });
     expect(within(engines).queryByRole('radio', { name: 'OpenCode' })).toBeNull();
+    expect(within(engines).queryByRole('radio', { name: 'GitHub Copilot' })).toBeNull();
+  });
+
+  it('keeps Copilot on a bot that runs on it, even when it is not found now', async () => {
+    const onCopilot: BotSummary = { ...RESEARCHER, engine: 'copilot', model: null };
+    const { dialog } = await openEditor({ bot: onCopilot, bots: [GENERAL, onCopilot] });
+    const engines = within(dialog).getByRole('group', { name: 'Runs on' });
+    expect(within(engines).getByRole('radio', { name: 'GitHub Copilot' })).toBeChecked();
+  });
+
+  it('sorts the engines into coding tools, model APIs and models on this PC', async () => {
+    const { dialog } = await openEditor({ mock: { installedEngines: ['copilot', 'opencode'] } });
+    const engines = within(dialog).getByRole('group', { name: 'Runs on' });
+    const names = (group: string) =>
+      within(within(engines).getByRole('group', { name: group }))
+        .getAllByRole('radio')
+        .map((r) => r.closest('label')?.textContent);
+    await within(engines).findByRole('radio', { name: 'OpenCode' });
+    expect(names('Coding tools on this PC')).toEqual(['Claude Code', 'Codex', 'GitHub Copilot', 'OpenCode']);
+    expect(names('Model APIs, with your own key')).toContain('Anthropic API');
+    expect(names('Model APIs, with your own key')).not.toContain('Ollama');
+    expect(names('Models on this PC')).toEqual(['Ollama', 'LM Studio']);
   });
 
   it('a bot can run on an installed OpenCode, on the model set in OpenCode (P3-B6)', async () => {
@@ -214,12 +236,13 @@ describe('P2-F2 bot editor: create', () => {
   it('names the engine choice in Arabic', async () => {
     const { dialog } = await openEditor({ locale: 'ar' });
     const engines = within(dialog).getByRole('group', { name: 'يعمل على' });
-    expect(within(engines).getByRole('radio', { name: 'GitHub Copilot' }).closest('label')).toHaveAttribute('lang', 'en');
+    expect(within(engines).getByRole('radio', { name: 'Codex' }).closest('label')).toHaveAttribute('lang', 'en');
+    expect(within(engines).getByRole('group', { name: 'أدوات البرمجة على هذا الجهاز' })).toBeInTheDocument();
   });
 
   it('explains each approval level, and warns honestly about Just do it', async () => {
     const { user, dialog } = await openEditor();
-    expect(within(dialog).getByRole('radio', { name: /Ask me for risky steps/ })).toBeChecked();
+    expect(within(dialog).getByRole('radio', { name: /Ask for risky steps/ })).toBeChecked();
     expect(within(dialog).queryByText(/won't wait for you/)).toBeNull();
     const just = within(dialog).getByRole('radio', { name: /Just do it/ });
     await user.click(just);
@@ -250,7 +273,10 @@ describe('P3-B7 bot editor: backups', () => {
     expect(first).toHaveFocus();
     await user.type(within(dialog).getByRole('textbox', { name: 'Backup 1 model' }), 'gpt-5-mini');
     await user.click(within(dialog).getByRole('button', { name: 'Add a backup' }));
-    expect(within(dialog).getByRole('combobox', { name: 'Backup 2' })).toHaveValue('copilot');
+    const second = within(dialog).getByRole('combobox', { name: 'Backup 2' });
+    // Copilot isn't installed here, so the next engine is the first model API, under its own heading.
+    expect(second).toHaveValue('anthropic');
+    expect(within(second).getByRole('group', { name: 'Model APIs, with your own key' })).toBeInTheDocument();
     // Two is the most.
     expect(within(dialog).queryByRole('button', { name: 'Add a backup' })).toBeNull();
     await user.click(within(dialog).getByRole('button', { name: 'Remove backup 2' }));
@@ -630,7 +656,7 @@ describe('P12-B10 bot editor: draft from your words', () => {
     expect(within(dialog).getByRole('textbox', { name: 'Name' })).toHaveValue('Trip planner');
     expect(within(dialog).getByRole('textbox', { name: 'About' })).toHaveValue('I plan trips.');
     expect(within(dialog).getByRole('radio', { name: 'Oasis' })).toHaveAttribute('aria-checked', 'true');
-    expect(within(dialog).getByRole('radio', { name: /Ask me every time/ })).toBeChecked();
+    expect(within(dialog).getByRole('radio', { name: /Ask every time/ })).toBeChecked();
     expect(within(dialog).getByRole('radio', { name: 'Daily cap' })).toBeChecked();
     expect(within(dialog).getByRole('textbox', { name: 'US dollars a day' })).toHaveValue('4');
     expect(within(dialog).getByRole('status')).toHaveTextContent('Drafted from your words.');

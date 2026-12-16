@@ -244,6 +244,15 @@ function LearnedCard({
             </p>
           )}
           {proposal.outside && <p className="learned-outside">{t('learnOutside')}</p>}
+          {/* A skill is offered only after its steps pass the dry run (P8-B3), and Keep checks again. */}
+          {proposal.kind === 'skill' && (
+            <p className="learned-checked">
+              <span className="learned-checked-mark" aria-hidden="true">
+                ✓
+              </span>{' '}
+              {t('learnSkillChecked')}
+            </p>
+          )}
           {proposal.kind === 'skill' && proposal.skillSteps !== null && (
             <details className="learned-steps">
               <summary>{t('learnShowSteps')}</summary>

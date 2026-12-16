@@ -3,7 +3,7 @@ name: CI
 # P0-Q1: Windows CI for the pnpm workspace, rebuilt from trial T4 (docs/trials/T4.md).
 # Renderer smoke: the dev-page Playwright suite (apps/desktop/renderer/smoke) on Ubuntu Chromium.
 # P0-Q2: Electron launch smoke (e2e/) against the built main process on Windows and Ubuntu.
-# P0-Q3: RTL visual snapshots (e2e/tests/visual.spec.ts) run in the same e2e step, Windows only.
+# P0-Q3/UX-7: RTL and LTR visual snapshots (e2e/tests/visual.spec.ts) run in the same e2e step, Windows only.
 # P1-Q2: FakeEngine harness. The shipped build is checked to strip the MAJARRA_FAKE_SCRIPT selector,
 #        then main is rebuilt with MAJARRA_E2E_BUILD=1 for the full e2e run.
 # P0-B8: package job builds the per-user NSIS installer from the shipped build, checks its fuses
@@ -212,6 +212,11 @@ jobs:
           ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
         run: pnpm install --frozen-lockfile
 
+      # The runner image's packages.microsoft.com source can answer 403 and fail every apt update;
+      # Chromium's system libraries come from Ubuntu's own archive, so that source is dropped first.
+      - name: Drop the runner's Microsoft apt source
+        run: sudo grep -rlZ packages.microsoft.com /etc/apt/sources.list.d | xargs -0r sudo rm -f
+
       - name: Install Chromium for Playwright
         working-directory: apps/desktop/renderer
         run: pnpm exec playwright install --with-deps chromium
@@ -229,6 +234,61 @@ jobs:
           name: renderer-smoke
           path: apps/desktop/renderer/test-results
           retention-days: 7
+
+  own-server:
+    name: ubuntu-latest own server install
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install (frozen lockfile)
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the server bundle
+        env:
+          MAJARRA_SERVER_ROUNDTRIP: '1'
+          MAJARRA_SERVER_VERSION: ci
+        run: |
+          pnpm --filter @majarra/server build
+          tar -czf majarra-server.tar.gz -C apps/server/dist majarra-server.cjs
+          sha256sum majarra-server.tar.gz > majarra-server.tar.gz.sha256
+
+      - name: Install with the one command
+        run: sudo bash apps/server/install/install-server.sh --bundle "$PWD/majarra-server.tar.gz" --node "$(command -v node)" --host 127.0.0.1 | tee install.log
+
+      - name: Pair, push a routine, wait for its scheduled run, unpair
+        run: node apps/server/dist/roundtrip.cjs "$(grep -m1 '^majarra-pair:' install.log)"
+
+      - name: The key is never in the clear on disk or in the log
+        run: |
+          key="sk-$(printf 'r0undTrip%.0s' 1 2 3 4 5)"
+          if sudo journalctl -u majarra-server --no-pager | grep -F "$key"; then exit 1; fi
+          if sudo grep -rlF "$key" /var/lib/majarra; then exit 1; fi
+
+      - name: Uninstall cleanly
+        run: |
+          sudo bash apps/server/install/install-server.sh --uninstall
+          ! id majarra
+          ! test -e /var/lib/majarra
+          ! test -e /opt/majarra
+          ! test -e /usr/local/bin/majarra-server
+          ! test -e /etc/systemd/system/majarra-server.service
+          ! systemctl is-active --quiet majarra-server
+          ! ss -ltn | grep -q ':47720 '
+
+      - name: Service log
+        if: failure()
+        run: sudo journalctl -u majarra-server --no-pager | tail -100
 
   package:
     name: windows-latest package (NSIS)

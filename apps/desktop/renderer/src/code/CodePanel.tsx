@@ -125,15 +125,6 @@ export function useWorktree(bridge: MajarraBridge | null, threadId: string | nul
 }
 
 /** The header button: only for a chat that has its copy. */
-export function CodeButton({ open, onToggle }: { open: boolean; onToggle: () => void }) {
-  const t = useT();
-  return (
-    <button type="button" className="btn btn-ghost" aria-expanded={open} onClick={onToggle}>
-      {t('codeOpen')}
-    </button>
-  );
-}
-
 interface CodePanelProps {
   bridge: MajarraBridge;
   threadId: string;
@@ -366,19 +357,34 @@ function WorktreeBody({ bridge, threadId, worktree, busy, confirming, setConfirm
         </div>
       </form>
 
-      {confirming === 'apply' && <p className="code-warn">{fillTemplate(t('codeApplyWarn'), { branch: target })}</p>}
+      {target !== '' && (
+        <>
+          {confirming === 'apply' && <p className="code-warn">{fillTemplate(t('codeApplyWarn'), { branch: target })}</p>}
+          <div className="code-actions">
+            {confirming === 'apply' ? (
+              <>
+                <button type="button" className="btn btn-primary" data-confirm aria-disabled={busy} onClick={() => void apply()}>
+                  {fillTemplate(t('codeApplyConfirm'), { branch: target })}
+                </button>
+                <button type="button" className="btn btn-ghost" onClick={() => setConfirming(null)}>
+                  {t('codeCancel')}
+                </button>
+              </>
+            ) : (
+              <button type="button" className="btn btn-ghost" aria-disabled={busy} onClick={() => !busy && setConfirming('apply')}>
+                {fillTemplate(t('codeApply'), { branch: target })}
+              </button>
+            )}
+          </div>
+        </>
+      )}
+
+      <ShareSection bridge={bridge} threadId={threadId} busy={busy} act={act} tell={tell} onWorktree={onWorktree} onNeedsConnect={onNeedsConnect} />
+
+      {/* Deleting the copy comes last, away from the everyday steps. */}
       {confirming === 'discard' && <p className="code-warn">{t('codeDiscardWarn')}</p>}
-      <div className="code-actions">
-        {confirming === 'apply' ? (
-          <>
-            <button type="button" className="btn btn-primary" data-confirm aria-disabled={busy} onClick={() => void apply()}>
-              {fillTemplate(t('codeApplyConfirm'), { branch: target })}
-            </button>
-            <button type="button" className="btn btn-ghost" onClick={() => setConfirming(null)}>
-              {t('codeCancel')}
-            </button>
-          </>
-        ) : confirming === 'discard' ? (
+      <div className="code-actions code-end">
+        {confirming === 'discard' ? (
           <>
             <button type="button" className="btn btn-ghost code-danger" data-confirm aria-disabled={busy} onClick={() => void discard()}>
               {t('codeDiscardConfirm')}
@@ -388,20 +394,11 @@ function WorktreeBody({ bridge, threadId, worktree, busy, confirming, setConfirm
             </button>
           </>
         ) : (
-          <>
-            {target !== '' && (
-              <button type="button" className="btn btn-ghost" aria-disabled={busy} onClick={() => !busy && setConfirming('apply')}>
-                {fillTemplate(t('codeApply'), { branch: target })}
-              </button>
-            )}
-            <button type="button" className="btn btn-ghost" aria-disabled={busy} onClick={() => !busy && setConfirming('discard')}>
-              {t('codeDiscard')}
-            </button>
-          </>
+          <button type="button" className="btn btn-ghost" aria-disabled={busy} onClick={() => !busy && setConfirming('discard')}>
+            {t('codeDiscard')}
+          </button>
         )}
       </div>
-
-      <ShareSection bridge={bridge} threadId={threadId} busy={busy} act={act} tell={tell} onWorktree={onWorktree} onNeedsConnect={onNeedsConnect} />
     </>
   );
 }
@@ -424,6 +421,7 @@ function ShareSection({ bridge, threadId, busy, act, tell, onWorktree, onNeedsCo
   const t = useT();
   const id = useId();
   const [pending, setPending] = useState<ShareAsk | null>(null);
+  const [open, setOpen] = useState(false);
   const [prForm, setPrForm] = useState(false);
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
@@ -500,10 +498,9 @@ function ShareSection({ bridge, threadId, busy, act, tell, onWorktree, onNeedsCo
   }
 
   return (
-    <section className="code-share" aria-labelledby={`${id}-gh`}>
-      <h4 id={`${id}-gh`} className="code-share-title">
-        {t('codeShareHeading')}
-      </h4>
+    // Folded until wanted: most chats commit and bring the work in without GitHub.
+    <details className="code-share code-share-fold" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary className="code-share-title">{t('codeShareHeading')}</summary>
       <p className="code-quiet">{t('codeShareIntro')}</p>
       <div className="code-actions">
         <button type="button" className="btn btn-ghost" aria-disabled={busy} onClick={() => void askFor({ action: 'push' })}>
@@ -543,7 +540,7 @@ function ShareSection({ bridge, threadId, busy, act, tell, onWorktree, onNeedsCo
           </div>
         </form>
       )}
-    </section>
+    </details>
   );
 }
 

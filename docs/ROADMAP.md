@@ -180,7 +180,7 @@ for a small, isolated, clearly useful piece, with the MIT notice kept and Review
 | Plan mode | **Adopt** | engine flag + plan card in renderer (P7-F2) |
 | Queued and steering messages while a run streams | **Adopt** | orchestrator queue + composer state (P7-B1, P7-F3) |
 | Keyboard-first: model/permission/effort pickers, `mod+1..9` threads, configurable keymap file | **Adopt** | renderer keymap with RTL-aware labels (P7-F3) |
-| Built-in terminal (`node-pty`) | **Adopt later** | main + renderer xterm panel; v1.x only for coding bots (P7-B6) |
+| Built-in terminal (`node-pty`) | **Adopted** (P7-B6, 2026-12-13) | main + renderer xterm panel; the person's own shell in a coding chat's git copy, not a bot tool |
 | Fast UI with many runs (virtualized lists, server-side state) | **Adopt** | renderer: virtualized thread list/messages; budget test (P7-Q1) |
 | Remote control from phone (LAN, Tailscale, relay) | **Defer to cloud tier** | R6 |
 | Scheduled tasks, webhooks, durable workflows | **Already planned** | P5-B1; webhooks join R6 |
@@ -332,7 +332,7 @@ Savings figures are the projects' own claims or Radar's estimates, **not measure
 | # | Project | What it does | Licence (checked) | Applies to | Decision |
 |---|---|---|---|---|---|
 | 1 | ccusage [60] | Reports token use from Claude Code / Codex local logs | MIT | Both | **Dev tool only.** It reads `~/.claude` logs, which the app must never read (AC5, P1-Q3 audit). Used by QA on a test machine to cross-check our own ledger (P1-B5), never shipped or called by the app |
-| 2 | rtk [61] | Hook that trims shell command output before the model sees it; claims 60–90% less | Apache-2.0 | Subscription + API | **Bundle candidate, opt-in**, keep NOTICE. Off by default until P9-Q2 shows errors and exit codes survive trimming. Windows build *(unverified)* |
+| 2 | rtk [61] | Hook that trims shell command output before the model sees it; claims 60–90% less | Apache-2.0 (default edition now Apache-2.0 + BUSL-1.1) | Subscription + API | **Idea only, own code** (P9-B3, built 2026-12-13): our own trimming in a Claude Code PostToolUse hook, no rtk binary bundled. Opt-in, off by default until P9-Q2 shows the savings; error and exit-code lines are kept by rule and tested |
 | 3 | Native prompt caching + subagents [62] | Cache reads billed at 0.1x on Anthropic; subagents keep side work out of the main context | n/a (vendor feature) | Both | **Adopt (our side):** everything we inject is byte-stable per thread, volatile parts last; heavy side tasks go to subagents |
 | 4 | context-mode [63] | Sandboxes large tool output, indexes it, returns a summary; claims ~98.8% less tool output | **Elastic License 2.0** | Subscription + API | **Do not bundle.** ELv2 forbids offering it as a hosted or managed service, which clashes with the cloud tier (R6), and forbids touching its licence-key code. **Take the idea only**: our own tool-output store in our MCP server (P9-B4). Users may install it themselves |
 | 5 | Mem0 [64] / Hindsight [65] | Long-term memory layers | Mem0 Apache-2.0; Hindsight MIT | Both | **Spike, not default.** Both lean on a Python service; a Python sidecar adds installer size and a second runtime. P8-B1 FTS5 memory ships first; adopt one only if it beats our own on the P9-Q3 Arabic set (P9-B7) |
@@ -373,6 +373,11 @@ Sources: [60] https://github.com/ryoppippi/ccusage · [61] https://github.com/rt
 > computer the person owns (P5-B6) and their own server (P10-B5). The paid product becomes **Majarra Teams**: shared
 > bots and skills, admin approvals, one audit trail, hosting in the Kingdom, SAR invoices with mada, priced per
 > seat after P10-Q1 and P10-Q2. The unit-cost and provider-terms notes below still apply to the hosted part.
+>
+> **Updated 2026-12-14 (docs/research/cloud-tier-and-paddle-2026-12.md).** Billing moves to Paddle. Cloud comes back in
+> two steps: a one-click server in the person's own cloud account, billed to them (P10-B6), then a paid Majarra Cloud
+> plan whose server is created by the purchase and paid before we pay for it (P10-B7). The Moyasar, HyperPay and Tap
+> lines below are replaced by Paddle.
 
 Goal: bots keep running while the user's PC is off (messaging gateways, schedules, webhook triggers, phone control,
 remote terminal backends, optional Composio cloud connectors from R1). Numbers below come from the pricing brief [75];

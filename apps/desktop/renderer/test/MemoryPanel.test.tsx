@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { I18nProvider, type Locale } from '../src/i18n';
 import { MemoryPanel } from '../src/memory/MemoryPanel';
 import { createMockBridge, SAMPLE_BOTS, SAMPLE_MEMORY, type MockBridgeOptions } from '../src/mockBridge';
+import { setRecordedDraft } from '../src/skills/recorded-draft';
 import type { BridgeChannel, MajarraBridge } from '../src/bridge';
 
 /** The value, or a failed test when it is missing. */
@@ -62,7 +63,7 @@ describe('P2-F3 memory panel: view', () => {
 
   it('offers each bot as a tab with its planet and name, and arrows move between scopes', async () => {
     const { dialog, user } = await openPanel();
-    const tabs = within(dialog).getAllByRole('tab');
+    const tabs = within(within(dialog).getByRole('tablist', { name: 'Show memory for' })).getAllByRole('tab');
     expect(tabs.map((t) => t.textContent)).toEqual(['You', ...SAMPLE_BOTS.map((b) => b.name)]);
     expect(must(tabs[2]).querySelector('.sprite-planet--oasis')).not.toBeNull();
     // LTR: ArrowRight is next. Roving tabindex: only the selected tab is a tab stop.
@@ -191,6 +192,7 @@ describe('P2-F3 memory panel: forget', () => {
   it('asks first, says every earlier version goes and there is no undo, then forgets', async () => {
     const { dialog, user, invoke } = await openPanel();
     const target = must(USER_FACTS[0]);
+    await user.click(within(must(facts(dialog)[0])).getByRole('button', { name: 'Edit' }));
     await user.click(within(must(facts(dialog)[0])).getByRole('button', { name: 'Forget' }));
     const confirm = within(dialog).getByRole('group', { name: 'Forget this for good?' });
     expect(confirm).toHaveTextContent("I'll delete it and every earlier version of it. There's no undo.");
@@ -204,17 +206,32 @@ describe('P2-F3 memory panel: forget', () => {
     expect(within(must(facts(dialog)[0])).getByRole('button', { name: 'Edit' })).toHaveFocus();
   });
 
-  it('Keep it and Escape both back out, focus back on Forget', async () => {
+  it('Keep it and Escape go back to the edit, its unsaved wording kept, focus on Forget', async () => {
     const { dialog, user, invoke } = await openPanel();
-    const forget = () => within(must(facts(dialog)[0])).getByRole('button', { name: 'Forget' });
+    const item = () => must(facts(dialog)[0]);
+    const box = () => within(item()).getByRole('textbox', { name: 'Edit this memory' });
+    const forget = () => within(item()).getByRole('button', { name: 'Forget' });
+    await user.click(within(item()).getByRole('button', { name: 'Edit' }));
+    await user.clear(box());
+    await user.type(box(), 'New words');
     await user.click(forget());
     await user.keyboard('{Escape}');
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     expect(forget()).toHaveFocus();
+    expect(box()).toHaveValue('New words');
     await user.keyboard('{Enter}');
     await user.keyboard('{Enter}'); // Enter on "Keep it", which has focus.
     expect(forget()).toHaveFocus();
+    expect(box()).toHaveValue('New words');
+    await user.keyboard('{Escape}');
+    expect(within(item()).getByRole('button', { name: 'Edit' })).toHaveFocus();
     expect(invoke).not.toHaveBeenCalledWith('memory.forget', expect.anything());
+  });
+
+  it('a fact shows two buttons, Always read and Edit; Forget waits inside Edit', async () => {
+    const { dialog } = await openPanel();
+    const buttons = within(must(facts(dialog)[0])).getAllByRole('button');
+    expect(buttons.map((b) => b.textContent)).toEqual(['Always read', 'Edit']);
   });
 });
 
@@ -348,5 +365,49 @@ describe('P12-M2 memory panel: import from another assistant', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Import from another assistant' }));
     await waitFor(() => expect(within(dialog).queryByRole('region', { name: /facts found/ })).toBeNull());
     expect(within(dialog).getByRole('button', { name: 'Import from another assistant' })).toBeInTheDocument();
+  });
+});
+
+describe('memory panel: Remembered and Skills', () => {
+  it('shows one at a time: Skills leaves the list and the add box out, and arrows switch back', async () => {
+    const { dialog, user } = await openPanel();
+    const views = within(dialog).getByRole('tablist', { name: 'Show' });
+    const remembered = within(views).getByRole('tab', { name: 'Remembered' });
+    const skills = within(views).getByRole('tab', { name: 'Skills' });
+    expect(remembered).toHaveAttribute('aria-selected', 'true');
+    expect(within(dialog).queryByRole('heading', { name: 'Skills' })).toBeNull();
+    await user.click(skills);
+    expect(skills).toHaveAttribute('aria-selected', 'true');
+    expect(await within(dialog).findByRole('heading', { name: 'Skills' })).toBeInTheDocument();
+    expect(within(dialog).queryByRole('list', { name: 'Remembered' })).toBeNull();
+    expect(within(dialog).queryByRole('textbox')).toBeNull();
+    expect(within(dialog).queryByRole('checkbox')).toBeNull();
+    await user.keyboard('{ArrowLeft}');
+    expect(remembered).toHaveFocus();
+    expect(remembered).toHaveAttribute('aria-selected', 'true');
+    expect(await within(dialog).findByRole('list', { name: 'Remembered' })).toBeInTheDocument();
+  });
+
+  it('opens on Skills when a recorded draft waits there', async () => {
+    setRecordedDraft({ phase: 'draft', botId: null, name: 'inbox', description: 'Check the inbox', body: '1. Open it', secret: 0, tried: false });
+    try {
+      const { dialog } = await openPanel();
+      expect(within(dialog).getByRole('tab', { name: 'Skills' })).toHaveAttribute('aria-selected', 'true');
+      expect(within(dialog).getByRole('heading', { name: 'Skills' })).toBeInTheDocument();
+    } finally {
+      setRecordedDraft(null);
+    }
+  });
+
+  it('keeps a half-written skill when switching to Remembered and back', async () => {
+    const { dialog, user } = await openPanel();
+    await user.click(within(dialog).getByRole('tab', { name: 'Skills' }));
+    await user.click(await within(dialog).findByRole('button', { name: 'New skill' }));
+    const box = within(dialog).getByRole('textbox', { name: 'How do you do this task? Write it in your own words.' });
+    await user.type(box, 'Check the inbox first');
+    await user.click(within(dialog).getByRole('tab', { name: 'Remembered' }));
+    expect(within(dialog).queryByRole('textbox', { name: /How do you do this task/ })).toBeNull();
+    await user.click(within(dialog).getByRole('tab', { name: 'Skills' }));
+    expect(within(dialog).getByRole('textbox', { name: /How do you do this task/ })).toHaveValue('Check the inbox first');
   });
 });

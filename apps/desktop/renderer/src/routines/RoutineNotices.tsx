@@ -8,6 +8,9 @@ import { fillTemplate } from '../galaxy/model';
 /** At most this many notices at once; the oldest goes first. */
 export const MAX_NOTICES = 3;
 
+/** What a routine with its notices off still says: a run that failed, was refused, or was stopped (a cap mid-run is reported as cancelled). */
+const SAID_WHEN_QUIET: ReadonlySet<RoutineFired['status']> = new Set(['error', 'refused', 'cancelled']);
+
 /** Why a firing was refused or skipped, in words (main's codes). */
 const REASON: Readonly<Record<string, MessageKey>> = {
   ROUTINE_CAP_REACHED: 'routineFiredCap',
@@ -47,6 +50,8 @@ interface RoutineNoticesProps {
   onOpen: (fired: RoutineFired) => void;
   /** Every push, so the rail re-reads the routine's last run and next time. */
   onFired?: (fired: RoutineFired) => void;
+  /** True for a routine whose person turned its notices off: only a failed, refused or stopped run shows. */
+  quiet?: (routineId: string) => boolean;
 }
 
 /**
@@ -54,19 +59,25 @@ interface RoutineNoticesProps {
  * notice per routine (a run that settles replaces its "is running" notice), at most three, each
  * with Open (the thread it used) and Dismiss. Calm: a polite status unless the run failed.
  */
-export function RoutineNotices({ bridge, onOpen, onFired }: RoutineNoticesProps) {
+export function RoutineNotices({ bridge, onOpen, onFired, quiet }: RoutineNoticesProps) {
   const t = useT();
   const [notices, setNotices] = useState<readonly RoutineFired[]>([]);
   // The latest callback, without subscribing again on every render.
   const firedRef = useRef(onFired);
+  const quietRef = useRef(quiet);
   useEffect(() => {
     firedRef.current = onFired;
+    quietRef.current = quiet;
   });
 
   useEffect(
     () =>
       onRoutineFired(bridge, (fired) => {
-        setNotices((list) => [...list.filter((n) => n.routineId !== fired.routineId), fired].slice(-MAX_NOTICES));
+        const told = !quietRef.current?.(fired.routineId) || SAID_WHEN_QUIET.has(fired.status);
+        setNotices((list) => {
+          const others = list.filter((n) => n.routineId !== fired.routineId);
+          return told ? [...others, fired].slice(-MAX_NOTICES) : others;
+        });
         firedRef.current?.(fired);
       }),
     [bridge],

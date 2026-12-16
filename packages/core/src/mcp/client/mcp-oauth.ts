@@ -269,7 +269,9 @@ export function buildAuthorizationUrl(input: {
 
 export function readTokens(raw: unknown, now: number, previousRefresh?: string): OAuthTokens {
   if (!isObject(raw) || typeof raw['access_token'] !== 'string' || raw['access_token'] === '') throw new McpError('PROTOCOL', 'The token answer has no access token');
-  if (typeof raw['token_type'] !== 'string' || raw['token_type'].toLowerCase() !== 'bearer') throw new McpError('PROTOCOL', 'The token is not a bearer token');
+  // Slack names its user tokens' type "user"; they are sent as bearer tokens all the same.
+  const type = typeof raw['token_type'] === 'string' ? raw['token_type'].toLowerCase() : '';
+  if (type !== 'bearer' && type !== 'user') throw new McpError('PROTOCOL', 'The token is not a bearer token');
   const expiresIn = raw['expires_in'];
   const refresh = typeof raw['refresh_token'] === 'string' && raw['refresh_token'] !== '' ? raw['refresh_token'] : previousRefresh;
   return {
@@ -281,8 +283,8 @@ export function readTokens(raw: unknown, now: number, previousRefresh?: string):
   };
 }
 
-/** invalid_grant (RFC 6749), or GitHub's bad_refresh_token: the code or refresh token is dead, sign in again. */
-const DEAD_GRANT = new Set(['invalid_grant', 'bad_refresh_token']);
+/** invalid_grant (RFC 6749), GitHub's bad_refresh_token or Slack's invalid_refresh_token: the code or refresh token is dead, sign in again. */
+const DEAD_GRANT = new Set(['invalid_grant', 'bad_refresh_token', 'invalid_refresh_token']);
 
 async function tokenRequest(authServer: AuthServerMetadata, client: OAuthClient, form: Record<string, string>, deps: OAuthDeps, previousRefresh?: string): Promise<OAuthTokens> {
   const doFetch = deps.fetch ?? globalThis.fetch.bind(globalThis);
@@ -345,7 +347,7 @@ const FAIL_PAGE = `<!doctype html><html><head><meta charset="utf-8"><title>Majar
 <p>The sign-in didn't finish. Go back to Majarra to try again.</p><p dir="rtl" lang="ar">لم يكتمل تسجيل الدخول. عد إلى مجرة لتحاول مرة أخرى.</p></body></html>`;
 
 export interface LoopbackRedirect {
-  /** http://127.0.0.1:<port>/callback */
+  /** http://127.0.0.1:<port>/callback, or http://localhost:<port>/callback when asked for. */
   readonly redirectUri: string;
   /** The code from the one answer whose state matches; rejects on an error answer, timeout or abort. */
   waitForCode(state: string, options?: { timeoutMs?: number; signal?: AbortSignal }): Promise<string>;
@@ -360,15 +362,18 @@ const sameText = (a: string, b: string) => {
 
 /**
  * RFC 8252 section 7.3: a listener on 127.0.0.1 for the one redirect that ends the sign-in. Only
- * GET /callback on this host and port is heard; anything else is a 404.
+ * GET /callback on this host and port is heard; anything else is a 404. A provider that matches
+ * the redirect exactly (Slack) gets a fixed port and the name localhost; it still listens only on
+ * 127.0.0.1. A fixed port another program holds rejects with CLOSED, detail EADDRINUSE.
  */
-export async function startLoopbackRedirect(): Promise<LoopbackRedirect> {
+export async function startLoopbackRedirect(options: { port?: number; host?: '127.0.0.1' | 'localhost' } = {}): Promise<LoopbackRedirect> {
+  const hostName = options.host ?? '127.0.0.1';
   let port = 0;
   let deliver: ((query: URLSearchParams) => void) | null = null;
   let cancel: (() => void) | null = null;
   const server: Server = createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://127.0.0.1');
-    if (req.method !== 'GET' || req.headers.host !== `127.0.0.1:${port}` || url.pathname !== '/callback' || !deliver) {
+    if (req.method !== 'GET' || req.headers.host !== `${hostName}:${port}` || url.pathname !== '/callback' || !deliver) {
       res.writeHead(404, { 'content-type': 'text/plain' }).end('Not found');
       return;
     }
@@ -377,8 +382,10 @@ export async function startLoopbackRedirect(): Promise<LoopbackRedirect> {
     deliver(url.searchParams);
   });
   await new Promise<void>((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(0, '127.0.0.1', () => resolve());
+    server.once('error', (error: NodeJS.ErrnoException) =>
+      reject(error.code === 'EADDRINUSE' ? new McpError('CLOSED', 'The sign-in port is in use', { detail: 'EADDRINUSE' }) : error),
+    );
+    server.listen(options.port ?? 0, '127.0.0.1', () => resolve());
   });
   port = (server.address() as AddressInfo).port;
   const close = () =>
@@ -389,7 +396,7 @@ export async function startLoopbackRedirect(): Promise<LoopbackRedirect> {
       server.close(() => resolve());
     });
   return {
-    redirectUri: `http://127.0.0.1:${port}/callback`,
+    redirectUri: `http://${hostName}:${port}/callback`,
     waitForCode(state, options = {}) {
       return new Promise((resolve, reject) => {
         const finish = (fn: () => void) => {

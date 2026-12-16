@@ -426,6 +426,17 @@
   color: var(--ember);
 }
 
+.learned-checked {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.learned-checked-mark {
+  color: var(--oasis);
+  font-weight: 700;
+}
+
 .learned-steps pre {
   margin: var(--s-2) 0 0;
   white-space: pre-wrap;
@@ -554,4 +565,114 @@
   margin: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* Your own server (P10-B5): the install command and the key and routine lists. */
+.own-server-command {
+  display: block;
+  margin-block-start: 0.25rem;
+  padding: 0.35rem 0.5rem;
+  border-radius: 6px;
+  background: var(--night);
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.own-server-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+
+/* P12-F3 tidy-up: Settings in four groups. */
+.group-tabs {
+  display: flex;
+  gap: var(--s-1);
+  overflow-x: auto;
+  border-block-end: 2px solid var(--raised);
+  scrollbar-width: thin;
+}
+
+.group-tab {
+  flex: none;
+  min-block-size: 40px;
+  padding-block: var(--s-2);
+  padding-inline: var(--s-3);
+  color: var(--sand);
+  font: 600 15px/1.3 var(--f-display);
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  cursor: pointer;
+}
+
+.group-tab:hover {
+  background: var(--raised);
+}
+
+.group-tab[aria-selected='true'] {
+  color: var(--canopus);
+  background: var(--raised);
+  box-shadow: inset 0 calc(-1 * var(--s-1)) 0 0 var(--gold);
+}
+
+.group-tab:focus-visible {
+  outline: var(--focus-width) solid var(--gold);
+  outline-offset: 2px;
+}
+
+.group-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-5);
+}
+
+.group-panel[hidden] {
+  display: none;
+}
+
+/* Setup steps fold away once a channel is set up. */
+.setup-steps > summary {
+  inline-size: max-content;
+  min-block-size: 32px;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--sand);
+  cursor: pointer;
+  list-style: none;
+}
+
+.setup-steps > summary::-webkit-details-marker {
+  display: none;
+}
+
+.setup-steps > summary::before {
+  content: '';
+  inline-size: 8px;
+  block-size: 8px;
+  background: var(--sand);
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+
+.setup-steps > summary:dir(rtl)::before {
+  clip-path: polygon(100% 0, 0 50%, 100% 100%);
+}
+
+.setup-steps[open] > summary::before {
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+
+.setup-steps > summary:focus-visible {
+  outline: var(--focus-width) solid var(--gold);
+  outline-offset: 2px;
+}
+
+.setup-steps[open] > .phone-steps {
+  margin-block-start: var(--s-2);
 }

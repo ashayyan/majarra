@@ -14,6 +14,11 @@ export interface ClaudeArgsOptions {
    * working folder unasked. Empty or absent: no `--settings` at all.
    */
   readonly askTools?: readonly string[];
+  /**
+   * Claude Code hooks (P9-B3: output trimming, a PostToolUse http hook to the bridge), sent in the
+   * same `--settings` as the ask rules. Absent: no hooks; the user's own never load.
+   */
+  readonly hooks?: Readonly<Record<string, unknown>>;
 }
 
 const TOOL_NAME = /^[A-Za-z0-9_]+$/;
@@ -61,8 +66,15 @@ export function buildClaudeArgs(options: ClaudeArgsOptions): string[] {
     }
     args.push('--max-budget-usd', String(options.maxBudgetUsd));
   }
-  if (options.askTools !== undefined && options.askTools.length > 0) {
-    args.push('--settings', JSON.stringify({ permissions: { ask: [...options.askTools] } }));
+  const asks = options.askTools !== undefined && options.askTools.length > 0;
+  if (asks || options.hooks !== undefined) {
+    args.push(
+      '--settings',
+      JSON.stringify({
+        ...(asks && { permissions: { ask: [...(options.askTools ?? [])] } }),
+        ...(options.hooks !== undefined && { hooks: options.hooks }),
+      }),
+    );
   }
   if (options.appendSystemPrompt !== undefined) args.push('--append-system-prompt', options.appendSystemPrompt);
   return args;

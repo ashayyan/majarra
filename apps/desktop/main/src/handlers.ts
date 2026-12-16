@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { joinAskBarContexts, type AskBarStarted } from './ask-bar.js';
 import type { BotFileService } from './bot-files.js';
+import type { TerminalService } from './terminals.js';
 import {
+  ACP_BOT_ENGINES,
   ApprovalNotFoundError,
   draftBot,
   draftSkillFromInstructions,
@@ -20,6 +22,8 @@ import {
   MemoryFullError,
   MemoryNotFoundError,
   readMemoryExport,
+  readClaudeCodeFolder,
+  type ClaudeImportReading,
   SecretStoreError,
   ThreadBusyError,
   ThreadForkError,
@@ -168,8 +172,10 @@ import type { WorktreeService } from './worktrees.js';
 import type { BotSessions } from './bot-sessions.js';
 import type { SlackForIpc } from './slack.js';
 import type { TelegramForIpc } from './telegram.js';
+import type { OwnServerForIpc } from './own-server.js';
 import type { GmailClientForIpc } from './gmail-client.js';
 import { githubFailure, type GithubClientForIpc } from './github-client.js';
+import type { SlackClientForIpc } from './slack-connector.js';
 import type { LocalMcpForIpc } from './local-mcp.js';
 import type { ApiProvidersForIpc } from './api-providers.js';
 
@@ -266,6 +272,11 @@ export interface HandlerContext {
   learn?: LearnService;
   /** P7-B4: a chat's own git worktree and its diff. Without it, worktree.* answer NOT_IMPLEMENTED. */
   worktrees?: WorktreeService;
+  /**
+   * P7-B6: the person's own terminal in a coding chat's worktree. Without it, terminal.* answer
+   * NOT_IMPLEMENTED; run.stopAll ends every terminal.
+   */
+  terminals?: TerminalService;
   /** Sign-ins the bots' browser keeps (P12-M1). Without it, botSessions.* answer NOT_IMPLEMENTED. */
   botSessions?: BotSessions;
   /**
@@ -292,7 +303,13 @@ export interface HandlerContext {
    * Saved skills (P8-B3, P12-S3). Without it, skills.* answer NOT_IMPLEMENTED. The curator
    * (P8-B4) suggests archiving skills unused for 30 days; absent, it looks at shared skills only.
    */
-  skills?: { store: SkillStore; botExists: (botId: string) => boolean; curator?: SkillCurator };
+  skills?: {
+    store: SkillStore;
+    botExists: (botId: string) => boolean;
+    curator?: SkillCurator;
+    /** P8-B7: main's own folder dialog for a Claude Code folder; null when closed. */
+    pickClaudeFolder?: () => Promise<string | null>;
+  };
   /**
    * E2E builds only (P1.5-Q1): awaited before a first paint is recorded, to seed a slow paint
    * path and prove the CI speed budget fails. main.ts passes it only when __MAJARRA_E2E__.
@@ -383,10 +400,14 @@ export interface HandlerContext {
   slack?: SlackForIpc;
   /** Messaging gateway v1: Telegram (P8-B6). Without it, telegram.* answer NOT_IMPLEMENTED. */
   telegram?: TelegramForIpc;
+  /** Majarra on the person's own server (P10-B5). Without it, ownServer.* answer NOT_IMPLEMENTED. */
+  ownServer?: OwnServerForIpc;
   /** Gmail with the person's own Google client (P6-B5). Without it, gmailClient.* answer NOT_IMPLEMENTED. */
   gmailClient?: GmailClientForIpc;
   /** GitHub with the person's own OAuth app (P6-B3). Without it, githubClient.* answer NOT_IMPLEMENTED. */
   githubClient?: GithubClientForIpc;
+  /** Slack's MCP server with the person's own Slack app (P6-B3). Without it, slackClient.* answer NOT_IMPLEMENTED. */
+  slackClient?: SlackClientForIpc;
   /** Local (stdio) MCP servers, added only by the person. Without it, localMcp.* answer NOT_IMPLEMENTED. */
   localMcp?: LocalMcpForIpc;
   /** Model APIs (P3-F1). Without it, apiProviders.* answer NOT_IMPLEMENTED. */
@@ -730,6 +751,7 @@ function memoryHandlers(
               items: [...reading.items],
               instructions: reading.instructions,
               tooLong: reading.tooLong,
+              secrets: reading.secrets,
               more: reading.more,
               ...(file.tooLarge && { tooLarge: true as const }),
             },
@@ -831,6 +853,7 @@ function botHandlers(
   audit: AuditForIpc | undefined,
   notYet: (channel: string) => () => Promise<never>,
   askSmallModel: Parameters<typeof draftBot>[2],
+  installedEngines?: () => readonly string[],
 ): Pick<IpcHandlers, 'bot.list' | 'bot.get' | 'bot.create' | 'bot.update' | 'bot.delete' | 'bot.draft'> {
   if (!bots) {
     return {
@@ -867,7 +890,15 @@ function botHandlers(
     },
     // P12-B10: a draft for the editor; it creates nothing, so nothing is audited.
     'bot.draft': async ({ description }) => {
-      const draft = await draftBot(description, { takenNames: bots.list().map((b) => b.name) }, askSmallModel);
+      // A tool that must be installed (Copilot, OpenCode) is drafted only once main finds it.
+      let found: readonly string[];
+      try {
+        found = installedEngines?.() ?? [];
+      } catch {
+        found = [];
+      }
+      const engines = BOT_ENGINES.filter((e) => !Object.hasOwn(ACP_BOT_ENGINES, e) || found.includes(e));
+      const draft = await draftBot(description, { takenNames: bots.list().map((b) => b.name), engines }, askSmallModel);
       return botDraftSchema.parse(draft);
     },
   };
@@ -1098,6 +1129,7 @@ function safeRoutine(r: Routine): Routine[] {
     capDaily: r.capDaily,
     catchUp: r.catchUp,
     threadMode: r.threadMode,
+    notify: r.notify,
     threadId: r.threadId,
     lastRunAt: r.lastRunAt,
     lastStatus: r.lastStatus,
@@ -1565,6 +1597,27 @@ function gmailClientHandlers(
   };
 }
 
+/** Slack's MCP server with the person's own app (P6-B3). No answer ever carries a token. */
+function slackClientHandlers(
+  slack: SlackClientForIpc | undefined,
+  notYet: (channel: string) => () => Promise<never>,
+): Pick<IpcHandlers, 'slackClient.get' | 'slackClient.setClientId' | 'slackClient.connect' | 'slackClient.revoke'> {
+  if (!slack) {
+    return {
+      'slackClient.get': notYet('slackClient.get'),
+      'slackClient.setClientId': notYet('slackClient.setClientId'),
+      'slackClient.connect': notYet('slackClient.connect'),
+      'slackClient.revoke': notYet('slackClient.revoke'),
+    };
+  }
+  return {
+    'slackClient.get': async () => slack.get(),
+    'slackClient.setClientId': async ({ clientId }) => slack.setClientId(clientId),
+    'slackClient.connect': async () => slack.connect(),
+    'slackClient.revoke': async () => slack.revoke(),
+  };
+}
+
 /** Bots in Slack (P12-I1): main's Slack fits it. No answer ever carries a token. */
 function slackHandlers(
   slack: SlackForIpc | undefined,
@@ -1693,6 +1746,35 @@ function telegramHandlers(
     'telegram.pair': async () => telegram.pair(),
     'telegram.unpair': async () => telegram.unpair(),
     'telegram.forget': async () => telegram.forget(),
+  };
+}
+
+/** Majarra on the person's own server (P10-B5). No answer carries a device key, pairing code or API key. */
+function ownServerHandlers(
+  ownServer: OwnServerForIpc | undefined,
+  notYet: (channel: string) => () => Promise<never>,
+): Pick<IpcHandlers, 'ownServer.get' | 'ownServer.pastePairing' | 'ownServer.sendKey' | 'ownServer.removeKey' | 'ownServer.pushRoutine' | 'ownServer.removeRoutine' | 'ownServer.runRoutine' | 'ownServer.forget'> {
+  if (!ownServer) {
+    return {
+      'ownServer.get': notYet('ownServer.get'),
+      'ownServer.pastePairing': notYet('ownServer.pastePairing'),
+      'ownServer.sendKey': notYet('ownServer.sendKey'),
+      'ownServer.removeKey': notYet('ownServer.removeKey'),
+      'ownServer.pushRoutine': notYet('ownServer.pushRoutine'),
+      'ownServer.removeRoutine': notYet('ownServer.removeRoutine'),
+      'ownServer.runRoutine': notYet('ownServer.runRoutine'),
+      'ownServer.forget': notYet('ownServer.forget'),
+    };
+  }
+  return {
+    'ownServer.get': async () => ownServer.get(),
+    'ownServer.pastePairing': async () => ownServer.pastePairing(),
+    'ownServer.sendKey': async ({ engine }) => ownServer.sendKey(engine),
+    'ownServer.removeKey': async ({ engine }) => ownServer.removeKey(engine),
+    'ownServer.pushRoutine': async ({ routineId }) => ownServer.pushRoutine(routineId),
+    'ownServer.removeRoutine': async ({ id }) => ownServer.removeRoutine(id),
+    'ownServer.runRoutine': async ({ id }) => ownServer.runRoutine(id),
+    'ownServer.forget': async () => ownServer.forget(),
   };
 }
 
@@ -2023,7 +2105,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     ? async () => tokenSavings.get()
     : notYet('settings.getTokenSavings');
   const setTokenSavings: IpcHandlers['settings.setTokenSavings'] = tokenSavings
-    ? async ({ toolOutputStore }) => tokenSavings.set({ toolOutputStore })
+    ? async ({ toolOutputStore, outputTrim }) => tokenSavings.set({ toolOutputStore, outputTrim })
     : notYet('settings.setTokenSavings');
   const voice = ctx.voice;
   // VoiceError carries a code only; the router turns it into the answer the renderer reads.
@@ -2114,7 +2196,11 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
         'worktree.diff': async ({ threadId, runId }) => worktreesOf.diff(threadId, runId),
         'worktree.commit': async ({ threadId, message }) => worktreesOf.commit(threadId, message),
         'worktree.apply': async ({ threadId }) => worktreesOf.apply(threadId),
-        'worktree.discard': async ({ threadId }) => worktreesOf.discard(threadId),
+        // P7-B6: the chat's terminals end first: a shell working in the copy would keep Windows from deleting it.
+        'worktree.discard': async ({ threadId }) => {
+          await ctx.terminals?.killThread(threadId).catch(() => 0);
+          return worktreesOf.discard(threadId);
+        },
         'worktree.ask': async (request) => worktreesOf.ask(request),
         'worktree.decide': async ({ threadId, askId, decision }) => worktreesOf.decide(threadId, askId, decision),
         'worktree.openPr': async ({ threadId }) => worktreesOf.openPr(threadId),
@@ -2129,6 +2215,23 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
         'worktree.ask': notYet('worktree.ask'),
         'worktree.decide': notYet('worktree.decide'),
         'worktree.openPr': notYet('worktree.openPr'),
+      };
+  // P7-B6: opened only by the person's press; main finds the folder (the chat's worktree) and the shell.
+  const terminalsOf = ctx.terminals;
+  const terminals: Pick<IpcHandlers, 'terminal.open' | 'terminal.write' | 'terminal.resize' | 'terminal.read' | 'terminal.kill'> = terminalsOf
+    ? {
+        'terminal.open': async ({ threadId, cols, rows }) => terminalsOf.open(threadId, cols, rows),
+        'terminal.write': async ({ terminalId, data }) => ({ written: terminalsOf.write(terminalId, data) }),
+        'terminal.resize': async ({ terminalId, cols, rows }) => ({ resized: terminalsOf.resize(terminalId, cols, rows) }),
+        'terminal.read': async ({ terminalId, cursor }) => terminalsOf.read(terminalId, cursor),
+        'terminal.kill': async ({ terminalId }) => ({ killed: terminalsOf.kill(terminalId) }),
+      }
+    : {
+        'terminal.open': notYet('terminal.open'),
+        'terminal.write': notYet('terminal.write'),
+        'terminal.resize': notYet('terminal.resize'),
+        'terminal.read': notYet('terminal.read'),
+        'terminal.kill': notYet('terminal.kill'),
       };
   const botSessionsCtx = ctx.botSessions;
   const listBotSessions: IpcHandlers['botSessions.list'] = botSessionsCtx ? async () => botSessionsCtx.list() : notYet('botSessions.list');
@@ -2254,6 +2357,82 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
         }
       }
     : notYet('skills.undo');
+  // P8-B7: the newest few Claude Code previews, kept in main by id, so the renderer only names
+  // which skills and facts to keep, never their text.
+  const claudePreviews = new Map<string, ClaudeImportReading>();
+  const ownSkill = (name: string, botId: string | null): boolean =>
+    skillsCtx?.store.list(botId).some((s) => s.name === name && s.botId === botId) === true;
+  const pickFolder = skillsCtx?.pickClaudeFolder;
+  const importPick: IpcHandlers['skills.importPick'] =
+    skillsCtx && pickFolder
+      ? async ({ botId }) => {
+          if (gone(botId)) throw new NotFoundError();
+          const folder = await pickFolder();
+          if (folder === null) return { preview: null };
+          const reading = readClaudeCodeFolder(folder);
+          const id = randomUUID();
+          claudePreviews.set(id, reading);
+          while (claudePreviews.size > 3) claudePreviews.delete(claudePreviews.keys().next().value as string);
+          return {
+            preview: {
+              id,
+              skills: reading.skills.map((s) => ({
+                name: s.name,
+                // A refused skill can't be kept, and one refused for its name or length was never checked for a secret.
+                description: s.problem === null ? s.description : '',
+                problem: s.problem,
+                taken: ownSkill(s.name, botId),
+                dropped: s.stripped.length,
+                files: s.files,
+              })),
+              moreSkills: reading.moreSkills,
+              facts: [...reading.facts],
+              instructions: reading.instructions,
+              tooLong: reading.tooLong,
+              more: reading.more,
+            },
+          };
+        }
+      : notYet('skills.importPick');
+  const importApply: IpcHandlers['skills.importApply'] = skillsCtx
+    ? async ({ previewId, skills, facts, botId }) => {
+        const reading = claudePreviews.get(previewId);
+        if (!reading || gone(botId)) throw new NotFoundError();
+        claudePreviews.delete(previewId);
+        let kept = 0;
+        let refused = 0;
+        for (const name of new Set(skills)) {
+          const skill = reading.skills.find((s) => s.name === name);
+          // Never over a skill already there: an import only adds.
+          if (!skill || skill.problem !== null || ownSkill(name, botId)) {
+            refused += 1;
+            continue;
+          }
+          try {
+            skillsCtx.store.save({ name, description: skill.description, body: skill.body, botId, origin: 'imported' });
+            kept += 1;
+          } catch (error) {
+            if (!(error instanceof SkillError)) throw error;
+            refused += 1;
+          }
+        }
+        let added = 0;
+        const memory = ctx.memory;
+        if (memory) {
+          for (const pick of new Set(facts)) {
+            const text = reading.facts[pick];
+            if (text === undefined) continue;
+            memoryCall(() => memory.add(botId === null ? { scope: 'user', text } : { scope: 'bot', botId, text }));
+            added += 1;
+          }
+        }
+        // Counts only: what the skills and facts say stays out of the log.
+        if (kept + added > 0) {
+          ctx.audit?.record({ kind: 'bot_change', summary: `claude code import: ${kept} skills, ${added} facts`, ...(botId !== null && { botId }) });
+        }
+        return { skills: kept, facts: added, refused };
+      }
+    : notYet('skills.importApply');
 
   // Kill switch and Esc (P1-B7): with no orchestrator nothing runs, so there is nothing to stop.
   // run.stopAll never throws to the renderer: a stop that failed still answers.
@@ -2270,11 +2449,18 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     } catch {
       // The runs below still stop.
     }
-    if (!orch) return { stopped: 0 };
+    // P7-B6: every terminal and what it started, answered within one second.
+    const endedTerminals = ctx.terminals?.killAll().catch(() => 0);
+    if (!orch) {
+      await endedTerminals;
+      return { stopped: 0 };
+    }
     try {
       return await orch.stopAll();
     } catch {
       return { stopped: 0 };
+    } finally {
+      await endedTerminals;
     }
   };
   const cancelRun: IpcHandlers['run.cancel'] = async ({ threadId }) => ({
@@ -2317,7 +2503,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
         'brief.now': async () => ({ today: briefView(await briefOf.makeNow()) }),
       }
     : { 'brief.get': notYet('brief.get'), 'brief.set': notYet('brief.set'), 'brief.now': notYet('brief.now') };
-  const bot = botHandlers(ctx.bots, ctx.orchestrator, ctx.audit, notYet, ctx.askSmallModel ?? null);
+  const bot = botHandlers(ctx.bots, ctx.orchestrator, ctx.audit, notYet, ctx.askSmallModel ?? null, ctx.installedEngines);
   const botPack = botPackHandlers(ctx.bots, ctx.audit, notYet, ctx.knownSecrets ?? (() => []), ctx.checkedPackKeys ?? []);
   const room = roomHandlers(ctx.rooms, ctx.audit, notYet);
   const audit = auditHandlers(ctx.audit, ctx.saveAuditCopy, ctx.now ?? (() => new Date()), notYet);
@@ -2328,8 +2514,10 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   const phone = phoneHandlers(ctx.phone, notYet);
   const slack = slackHandlers(ctx.slack, notYet);
   const telegram = telegramHandlers(ctx.telegram, notYet);
+  const ownServer = ownServerHandlers(ctx.ownServer, notYet);
   const gmailClient = gmailClientHandlers(ctx.gmailClient, notYet);
   const githubClient = githubClientHandlers(ctx.githubClient, notYet);
+  const slackClient = slackClientHandlers(ctx.slackClient, notYet);
   const localMcp = localMcpHandlers(ctx.localMcp, notYet);
   const apiProviders = apiProviderHandlers(ctx.apiProviders, notYet);
   const meetingsIpc = meetingHandlers(ctx.meetings, notYet);
@@ -2367,8 +2555,10 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       ...phone,
       ...slack,
       ...telegram,
+      ...ownServer,
       ...gmailClient,
     ...githubClient,
+    ...slackClient,
       ...localMcp,
       ...apiProviders,
       ...meetingsIpc,
@@ -2408,6 +2598,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       ...updates,
       ...learn,
       ...worktrees,
+      ...terminals,
       'thread.queue.add': notYet('thread.queue.add'),
       'thread.queue.list': notYet('thread.queue.list'),
       'thread.queue.remove': notYet('thread.queue.remove'),
@@ -2433,6 +2624,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       'thread.send': notYet('thread.send'),
       'thread.fork': notYet('thread.fork'),
       'thread.setModel': notYet('thread.setModel'),
+      'thread.setMode': notYet('thread.setMode'),
       'approval.decide': notYet('approval.decide'),
       'approval.alwaysOffer': notYet('approval.alwaysOffer'),
       'approval.privateCheck': notYet('approval.privateCheck'),
@@ -2446,6 +2638,8 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       'skills.unarchive': unarchiveSkill,
       'skills.keepActive': keepSkillActive,
       'skills.undo': undoSkill,
+      'skills.importPick': importPick,
+      'skills.importApply': importApply,
       'run.reportPaint': notYet('run.reportPaint'),
       'engine.prewarm': notYet('engine.prewarm'),
       'approval.listPending': notYet('approval.listPending'),
@@ -2572,8 +2766,10 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     ...phone,
     ...slack,
     ...telegram,
+    ...ownServer,
     ...gmailClient,
     ...githubClient,
+    ...slackClient,
     ...localMcp,
     ...apiProviders,
     ...meetingsIpc,
@@ -2614,6 +2810,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     ...learn,
     ...queue,
     ...worktrees,
+    ...terminals,
     'botSessions.list': listBotSessions,
     'botSessions.signOut': signOutBotSession,
     'botSessions.signOutAll': signOutAllBotSessions,
@@ -2645,6 +2842,20 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       }
       if (!summary) throw new NotFoundError();
       // P3-Q1: drop the kept run config, so the next turn runs (and is counted) on the new model.
+      orchestrator?.forgetThread(threadId);
+      return summary;
+    },
+    // A chat's mode changes after its first message (a bot's chat too); a room's members keep their own levels.
+    'thread.setMode': async ({ threadId, mode }) => {
+      let summary: ReturnType<ThreadStore['setMode']>;
+      try {
+        summary = threads.setMode(threadId, mode);
+      } catch (error) {
+        if (error instanceof RoomStoreError) throw new NotFoundError();
+        throw error;
+      }
+      if (!summary) throw new NotFoundError();
+      // Like a model change: the next turn starts from the new level.
       orchestrator?.forgetThread(threadId);
       return summary;
     },
@@ -2699,6 +2910,8 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     'skills.unarchive': unarchiveSkill,
     'skills.keepActive': keepSkillActive,
     'skills.undo': undoSkill,
+    'skills.importPick': importPick,
+    'skills.importApply': importApply,
     'run.reportPaint': reportPaint,
     'engine.prewarm': prewarm,
     'approval.listPending': listPending,

@@ -166,6 +166,7 @@ const FIELD: Readonly<Record<string, MessageKey>> = {
   enabled: 'logFieldEnabled',
   catchUp: 'logFieldCatchUp',
   threadMode: 'logFieldThread',
+  notify: 'logFieldNotify',
   botId: 'logFieldBot',
   roomId: 'logFieldRoom',
 };

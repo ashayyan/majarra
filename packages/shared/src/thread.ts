@@ -23,8 +23,10 @@ import type { AskBarItem, AskBarState } from './ask-bar.js';
 import type { PhoneSettings, PhoneTestResponse } from './phone.js';
 import type { SlackView } from './slack.js';
 import type { TelegramView } from './telegram.js';
+import type { OwnServerView } from './own-server.js';
 import type { GmailClientView } from './gmail-client.js';
 import type { GithubClientView } from './github-client.js';
+import type { SlackClientView } from './slack-client.js';
 import type { LocalMcpListResponse, LocalMcpPreview, LocalMcpRemoveResponse, LocalMcpView } from './local-mcp.js';
 import type { ApiProviderHealth, ApiProvidersView } from './api-providers.js';
 import type { MeetingsGetResponse, MeetingsSeriesResponse, MeetingsSummaryResponse } from './meetings.js';
@@ -53,6 +55,8 @@ import type {
   SkillsListResponse,
   SkillUnarchiveResponse,
   SkillUndoResponse,
+  SkillImportPickResponse,
+  SkillImportApplyResponse,
 } from './skills.js';
 import type {
   MemoryAddResponse,
@@ -79,6 +83,13 @@ import type {
   WorktreeDiscardResponse,
   WorktreeGetResponse,
 } from './worktree.js';
+import type {
+  TerminalKillResponse,
+  TerminalOpenResponse,
+  TerminalReadResponse,
+  TerminalResizeResponse,
+  TerminalWriteResponse,
+} from './terminal.js';
 import type { AttachPickResponse } from './attachments.js';
 import type { DocumentsGetResponse, DocumentsKeepResponse, DocumentsListResponse } from './documents.js';
 import type { ToolDetail, ToolSummary } from './tool.js';
@@ -196,6 +207,7 @@ export interface IpcResponses {
   'thread.send': ThreadMessage;
   'thread.fork': ThreadForkResponse;
   'thread.setModel': ThreadSummary;
+  'thread.setMode': ThreadSummary;
   'approval.decide': ApprovalDecideResponse;
   'settings.getLocale': LocaleResponse;
   'settings.setLocale': LocaleResponse;
@@ -218,6 +230,8 @@ export interface IpcResponses {
   'skills.unarchive': SkillUnarchiveResponse;
   'skills.keepActive': SkillKeepActiveResponse;
   'skills.undo': SkillUndoResponse;
+  'skills.importPick': SkillImportPickResponse;
+  'skills.importApply': SkillImportApplyResponse;
   'settings.getOnboarding': OnboardingState;
   'settings.setOnboarding': OnboardingState;
   'settings.getBotToBot': BotToBotSetting;
@@ -287,6 +301,11 @@ export interface IpcResponses {
   'worktree.ask': WorktreeAskResponse;
   'worktree.decide': WorktreeDecideResponse;
   'worktree.openPr': WorktreeOpenPrResponse;
+  'terminal.open': TerminalOpenResponse;
+  'terminal.write': TerminalWriteResponse;
+  'terminal.resize': TerminalResizeResponse;
+  'terminal.read': TerminalReadResponse;
+  'terminal.kill': TerminalKillResponse;
   'attach.pick': AttachPickResponse;
   'documents.list': DocumentsListResponse;
   'documents.get': DocumentsGetResponse;
@@ -354,6 +373,14 @@ export interface IpcResponses {
   'telegram.pair': TelegramView;
   'telegram.unpair': TelegramView;
   'telegram.forget': TelegramView;
+  'ownServer.get': OwnServerView;
+  'ownServer.pastePairing': OwnServerView;
+  'ownServer.sendKey': OwnServerView;
+  'ownServer.removeKey': OwnServerView;
+  'ownServer.pushRoutine': OwnServerView;
+  'ownServer.removeRoutine': OwnServerView;
+  'ownServer.runRoutine': OwnServerView;
+  'ownServer.forget': OwnServerView;
   'gmailClient.get': GmailClientView;
   'gmailClient.setClientId': GmailClientView;
   'gmailClient.pasteSecret': GmailClientView;
@@ -365,6 +392,10 @@ export interface IpcResponses {
   'githubClient.connect': GithubClientView;
   'githubClient.cancel': GithubClientView;
   'githubClient.revoke': GithubClientView;
+  'slackClient.get': SlackClientView;
+  'slackClient.setClientId': SlackClientView;
+  'slackClient.connect': SlackClientView;
+  'slackClient.revoke': SlackClientView;
   'localMcp.list': LocalMcpListResponse;
   'localMcp.preview': LocalMcpPreview;
   'localMcp.add': LocalMcpView;

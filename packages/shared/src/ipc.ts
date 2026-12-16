@@ -8,6 +8,7 @@ import { updateRequestSchemas } from './updates.js';
 import { learnRequestSchemas } from './learn.js';
 import { queueRequestSchemas } from './queue.js';
 import { worktreeRequestSchemas } from './worktree.js';
+import { terminalRequestSchemas } from './terminal.js';
 import { attachmentIdsSchema, attachmentRequestSchemas } from './attachments.js';
 import { documentRequestSchemas } from './documents.js';
 import { botFileRequestSchemas } from './bot-files.js';
@@ -25,8 +26,10 @@ import { catalogueRequestSchemas } from './catalogue.js';
 import { phoneRequestSchemas } from './phone.js';
 import { slackRequestSchemas } from './slack.js';
 import { telegramRequestSchemas } from './telegram.js';
+import { ownServerRequestSchemas } from './own-server.js';
 import { gmailClientRequestSchemas } from './gmail-client.js';
 import { githubClientRequestSchemas } from './github-client.js';
+import { slackClientRequestSchemas } from './slack-client.js';
 import { localMcpRequestSchemas } from './local-mcp.js';
 import { apiProviderRequestSchemas } from './api-providers.js';
 import { meetingRequestSchemas } from './meetings.js';
@@ -107,6 +110,11 @@ export const ipcRequestSchemas = {
     threadId,
     model: z.string().refine(isBotModelId, { message: 'Not a model id' }).nullable(),
   }),
+  // A chat's mode after its first message; null: the bot's level, or a plain chat's default. Not a room's chat.
+  'thread.setMode': z.strictObject({
+    threadId,
+    mode: z.enum(CHAT_MODES).nullable(),
+  }),
   // The approval id comes from the approval_request event; main finds its run, so no runId here.
   'approval.decide': z.strictObject({
     approvalId: z.string().min(1).max(MAX_ID),
@@ -164,6 +172,8 @@ export const ipcRequestSchemas = {
   ...queueRequestSchemas,
   // P7-B4: a chat's own git worktree, its diff, commit on its branch, apply and discard on a second press.
   ...worktreeRequestSchemas,
+  // P7-B6: the person's own terminal in a coding chat's worktree.
+  ...terminalRequestSchemas,
   ...attachmentRequestSchemas,
   // Documents a bot delivered, reviewed and edited before keeping (P12-O3b).
   ...documentRequestSchemas,
@@ -198,10 +208,14 @@ export const ipcRequestSchemas = {
   ...slackRequestSchemas,
   // Messaging gateway v1 (P8-B6): Telegram settings, token from the clipboard, pairing a chat.
   ...telegramRequestSchemas,
+  // Majarra on the person's own server (P10-B5): pair from the clipboard, send keys and routines, forget.
+  ...ownServerRequestSchemas,
   // Gmail with the person's own Google client (P6-B5): client id, secret from the clipboard into the vault, sign in, revoke.
   ...gmailClientRequestSchemas,
   // GitHub with the person's own OAuth app (P6-B3): client id, device-flow sign-in, cancel, revoke.
   ...githubClientRequestSchemas,
+  // Slack with the person's own Slack app (P6-B3): client id, PKCE sign-in in the browser, revoke.
+  ...slackClientRequestSchemas,
   // Local MCP servers (P6-B1 stdio): added, confirmed and changed only by the person; values pasted into the vault.
   ...localMcpRequestSchemas,
   // Model APIs (P3-F1): keys from the clipboard into the vault, the model each runs, a health check.

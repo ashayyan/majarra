@@ -125,12 +125,15 @@ export function SlackSection({ bridge }: { bridge: MajarraBridge }) {
         <p className="sand small">{t('slackIntro')}</p>
       </div>
 
-      <ol className="phone-steps">
-        <li>{t('slackStepApp')}</li>
-        <li>{t('slackStepScopes')}</li>
-        <li>{t('slackStepTokens')}</li>
-        <li>{t('slackStepOwner')}</li>
-      </ol>
+      <details className="setup-steps" open={!(view.appToken && view.botToken)}>
+        <summary>{t('setupSteps')}</summary>
+        <ol className="phone-steps">
+          <li>{t('slackStepApp')}</li>
+          <li>{t('slackStepScopes')}</li>
+          <li>{t('slackStepTokens')}</li>
+          <li>{t('slackStepOwner')}</li>
+        </ol>
+      </details>
 
       <div className="connections-field" aria-describedby={ids.tokenHint}>
         <div className="phone-topic-row">

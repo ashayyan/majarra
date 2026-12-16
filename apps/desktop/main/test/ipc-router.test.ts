@@ -8,6 +8,7 @@ import {
   ApiProviderRuleError,
   SlackRuleError,
   TelegramRuleError,
+  OwnServerRuleError,
   LocalMcpRuleError,
   VoiceRuleError,
   ConnectionRuleError,
@@ -44,6 +45,7 @@ function makeHandlers(): IpcHandlers {
       message: { id: THREAD, threadId: THREAD, role: 'user' as const, text: 'x', createdAt: AT },
     })),
     'thread.setModel': vi.fn(async () => ({ id: THREAD, title: 't', createdAt: AT, updatedAt: AT })),
+    'thread.setMode': vi.fn(async () => ({ id: THREAD, title: 't', createdAt: AT, updatedAt: AT })),
     'approval.decide': vi.fn(async (p: { approvalId: string }) => ({ approvalId: p.approvalId, decision: 'denied' as const })),
     'settings.getLocale': vi.fn(async () => ({ locale: 'ar' as const })),
     'settings.setLocale': vi.fn(async (p: { locale: 'ar' | 'en' }) => ({ locale: p.locale })),
@@ -62,6 +64,8 @@ function makeHandlers(): IpcHandlers {
     'skills.unarchive': vi.fn(async () => ({ restored: false })),
     'skills.keepActive': vi.fn(async () => ({ kept: false })),
     'skills.undo': vi.fn(async () => ({ skill: null })),
+    'skills.importPick': vi.fn(async () => ({ preview: null })),
+    'skills.importApply': vi.fn(async () => ({ skills: 0, facts: 0, refused: 0 })),
     'settings.listAllowRules': vi.fn(async () => ({ rules: [] })),
     'settings.removeAllowRule': vi.fn(async () => ({ removed: false })),
     'settings.addAskRule': vi.fn(async () => ({ rule: null })),
@@ -70,8 +74,8 @@ function makeHandlers(): IpcHandlers {
     'settings.setOnboarding': vi.fn(async (p: { done: boolean; step: 'meet' | 'engine' | 'team' | 'message' }) => p),
     'settings.getBotToBot': vi.fn(async () => ({ on: true })),
     'settings.setBotToBot': vi.fn(async (p: { on: boolean }) => p),
-    'settings.getTokenSavings': vi.fn(async () => ({ toolOutputStore: false })),
-    'settings.setTokenSavings': vi.fn(async (p: { toolOutputStore: boolean }) => p),
+    'settings.getTokenSavings': vi.fn(async () => ({ toolOutputStore: false, outputTrim: false })),
+    'settings.setTokenSavings': vi.fn(async (p: { toolOutputStore: boolean; outputTrim: boolean }) => p),
     'settings.getNotifications': vi.fn(async () => ({ jobs: true, followUps: true, offers: true, brief: true, quiet: null })),
     'settings.setNotifications': vi.fn(async (p) => p),
     'settings.getBackground': vi.fn(async () => ({ keepWorking: false, startAtLogin: false, loginItem: 'windows' as const })),
@@ -98,6 +102,11 @@ function makeHandlers(): IpcHandlers {
     'worktree.ask': vi.fn(async () => ({ ask: null, problem: 'none' as const })),
     'worktree.decide': vi.fn(async () => ({ worktree: null, done: null, pr: null, problem: 'expired' as const })),
     'worktree.openPr': vi.fn(async () => ({ opened: false })),
+    'terminal.open': vi.fn(async () => ({ terminal: null, problem: 'no_worktree' as const })),
+    'terminal.write': vi.fn(async () => ({ written: false })),
+    'terminal.resize': vi.fn(async () => ({ resized: false })),
+    'terminal.read': vi.fn(async () => ({ data: '', cursor: 0, skipped: false, ended: true, exitCode: null, gone: true })),
+    'terminal.kill': vi.fn(async () => ({ killed: false })),
     'botSessions.list': vi.fn(async () => ({ sites: [] })),
     'botSessions.signOut': vi.fn(async () => ({ removed: 0 })),
     'botSessions.signOutAll': vi.fn(async () => ({ removed: 0 })),
@@ -256,6 +265,18 @@ function makeHandlers(): IpcHandlers {
     }),
     'telegram.unpair': vi.fn(async () => TELEGRAM),
     'telegram.forget': vi.fn(async () => TELEGRAM),
+    'ownServer.get': vi.fn(async () => OWN_SERVER),
+    'ownServer.sendKey': vi.fn(async () => OWN_SERVER),
+    'ownServer.removeKey': vi.fn(async () => OWN_SERVER),
+    'ownServer.removeRoutine': vi.fn(async () => OWN_SERVER),
+    'ownServer.runRoutine': vi.fn(async () => OWN_SERVER),
+    'ownServer.forget': vi.fn(async () => OWN_SERVER),
+    'ownServer.pastePairing': vi.fn(async () => {
+      throw new OwnServerRuleError('OWN_SERVER_TEXT_SHAPE');
+    }),
+    'ownServer.pushRoutine': vi.fn(async () => {
+      throw new OwnServerRuleError('OWN_SERVER_ENGINE');
+    }),
     'gmailClient.get': vi.fn(async () => GMAIL),
     'gmailClient.setClientId': vi.fn(async () => GMAIL),
     'gmailClient.pasteSecret': vi.fn(async () => GMAIL),
@@ -267,6 +288,10 @@ function makeHandlers(): IpcHandlers {
     'githubClient.connect': vi.fn(async () => GITHUB),
     'githubClient.cancel': vi.fn(async () => GITHUB),
     'githubClient.revoke': vi.fn(async () => GITHUB),
+    'slackClient.get': vi.fn(async () => SLACK_CLIENT),
+    'slackClient.setClientId': vi.fn(async () => SLACK_CLIENT),
+    'slackClient.connect': vi.fn(async () => SLACK_CLIENT),
+    'slackClient.revoke': vi.fn(async () => SLACK_CLIENT),
     'localMcp.list': vi.fn(async () => ({ servers: [] })),
     'localMcp.preview': vi.fn(async () => {
       throw new LocalMcpRuleError('LOCAL_MCP_SECRET_IN_ARGS');
@@ -353,9 +378,11 @@ const TELEGRAM = {
   state: 'off' as const,
   failure: null,
 };
+const OWN_SERVER = { server: null, reachable: false, keysHere: [], keysThere: [], routines: [] };
 const SLACK = { enabled: false, ownerId: '', botId: null, appToken: false, botToken: false, state: 'off' as const, failure: null };
 const GMAIL = { clientId: '', secretSaved: false, status: 'none' as const, calendar: 'none' as const, drive: 'none' as const };
 const GITHUB = { clientId: '', status: 'none' as const, code: null, problem: null };
+const SLACK_CLIENT = { clientId: '', status: 'none' as const };
 const PHONE = { enabled: false, server: 'https://ntfy.sh', topic: 'majarra-AbCdEfGhIjKlMnOpQrStUv_-', showGoal: false };
 
 describe('createIpcDispatcher', () => {
@@ -381,6 +408,23 @@ describe('createIpcDispatcher', () => {
     const bad = await dispatch('apiProviders.pasteKey', { id: 'openai', key: 'sk-1' });
     expect(bad.ok).toBe(false);
     expect(handlers['apiProviders.pasteKey']).toHaveBeenCalledTimes(1);
+  });
+
+  it('answers own-server refusals with their codes, and never takes a pairing text or key in a payload (P10-B5)', async () => {
+    const handlers = makeHandlers();
+    const dispatch = createIpcDispatcher(handlers);
+    await expect(dispatch('ownServer.pastePairing', {})).resolves.toEqual({
+      ok: false,
+      error: { code: 'OWN_SERVER_TEXT_SHAPE', message: 'What is copied is not a pairing text' },
+    });
+    expect((await dispatch('ownServer.pastePairing', { text: 'majarra-pair:1:abc' })).ok).toBe(false);
+    expect(handlers['ownServer.pastePairing']).toHaveBeenCalledTimes(1);
+    expect((await dispatch('ownServer.sendKey', { engine: 'openai', key: 'sk-1' })).ok).toBe(false);
+    expect((await dispatch('ownServer.sendKey', { engine: 'claude' })).ok).toBe(false);
+    expect(handlers['ownServer.sendKey']).not.toHaveBeenCalled();
+    await expect(dispatch('ownServer.pushRoutine', { routineId: 'r1' })).resolves.toMatchObject({ ok: false, error: { code: 'OWN_SERVER_ENGINE' } });
+    expect((await dispatch('ownServer.runRoutine', { id: 'not-a-uuid' })).ok).toBe(false);
+    await expect(dispatch('ownServer.get', {})).resolves.toEqual({ ok: true, data: OWN_SERVER });
   });
 
   it('answers a wrong Telegram token with its code, and never takes a token or chat id in a payload (P8-B6)', async () => {

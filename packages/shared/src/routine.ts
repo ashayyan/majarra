@@ -150,6 +150,8 @@ const fields = {
   catchUp: z.enum(ROUTINE_CATCH_UP).optional(),
   /** Default 'same'. */
   threadMode: z.enum(ROUTINE_THREAD_MODES).optional(),
+  /** Default true: the app says each time it runs. False: only a failed or refused run is said. */
+  notify: z.boolean().optional(),
 };
 
 const oneTarget = (r: { botId?: string | undefined; roomId?: string | undefined }): boolean =>
@@ -172,6 +174,7 @@ const patchFields = {
   capDaily: fields.capDaily,
   catchUp: fields.catchUp,
   threadMode: fields.threadMode,
+  notify: fields.notify,
 };
 
 /** The fields routine.update changes; at least one. A new bot or room replaces the target. */
@@ -225,6 +228,7 @@ export const routineSchema = z.strictObject({
   capDaily,
   catchUp: z.enum(ROUTINE_CATCH_UP),
   threadMode: z.enum(ROUTINE_THREAD_MODES),
+  notify: z.boolean(),
   /** The thread the last firing used ('same' reuses it); null before the first firing. */
   threadId: ref.nullable(),
   lastRunAt: z.string().max(64).nullable(),

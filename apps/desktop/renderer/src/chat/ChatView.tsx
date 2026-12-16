@@ -12,7 +12,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from 'react';
-import { onThreadUpdated, QUEUE_MAX_PER_THREAD, readRoom, type MajarraBridge } from '../bridge';
+import { onThreadUpdated, QUEUE_MAX_PER_THREAD, readRoom, type ChatMode, type MajarraBridge } from '../bridge';
 import { useT, type MessageKey } from '../i18n';
 import { RUN_ERROR_COPY } from './runErrorCopy';
 import { Message } from '../messages/Message';
@@ -28,6 +28,7 @@ import {
   reportPaint,
   sendPrompt,
   forkThread,
+  setThreadMode,
   setThreadModel,
   type ApprovalDecision,
 } from './api';
@@ -63,7 +64,7 @@ import { ToolRow, type ToolStatus } from './ToolRow';
 import { createToolDetails, type ToolDetails } from './toolDetails';
 import { useVirtualLog } from './useVirtualLog';
 import { PixelIcon } from '../sprites';
-import { CHAT_MODELS, ChatPicks, initialPicks, MODEL_KEYS, picksPayload, type ChatModel } from './ChatPicks';
+import { CHAT_MODELS, ChatPicks, initialPicks, MODE_KEYS, MODEL_KEYS, picksPayload, type ChatModel, type ChatPicksValue } from './ChatPicks';
 import { translate, useLocale } from '../i18n';
 import { LoadedClarify, LoadedTodo, type ClarifyState } from './ChatCards';
 import { isTodoTool, readTodos } from './todos';
@@ -75,8 +76,11 @@ import { RoomOwner } from '../rooms/RoomOwner';
 import { RoomSky, SpeakerTag, type Speaker } from '../rooms/RoomSky';
 import { useMentions } from '../rooms/useMentions';
 import { useJob } from '../jobs/useJob';
-import { JobPanel, JobStartButton } from '../jobs/JobPanel';
-import { CodeButton, CodePanel, useWorktree } from '../code/CodePanel';
+import { JobPanel } from '../jobs/JobPanel';
+import { isJobActive } from '../jobs/api';
+import { CodePanel, useWorktree } from '../code/CodePanel';
+import { ChatMenu, type ChatMenuItem } from './ChatMenu';
+import { TerminalPanel } from '../code/TerminalPanel';
 import { AttachedFiles } from './AttachedFiles';
 import { useEngineUsage } from '../usage/RunCostLine';
 import { MicButton } from '../voice/MicButton';
@@ -285,6 +289,11 @@ export function ChatView({
   const [picks, setPicks] = useState(() => initialPicks(bot !== undefined));
   /** P8-F2 /model: an opened chat's own model ('' is the default), the lines it wrote, and a note under the box. */
   const [threadModel, setThreadModelNow] = useState<{ threadId: string; model: string } | null>(null);
+  /** An opened chat's own mode (null: the bot's level), and whether its picks are open under the header. */
+  const [threadMode, setThreadModeNow] = useState<{ threadId: string; mode: ChatMode | null } | null>(null);
+  const [headPicksOpen, setHeadPicksOpen] = useState(false);
+  // The open thread when it is a bot's: App stops passing `bot` once a chat is saved.
+  const [botThread, setBotThread] = useState<string | null>(null);
   const [notes, setNotes] = useState<readonly { id: string; threadId: string | null; after: string | null; text: string }[]>([]);
   const [slashNote, setSlashNote] = useState<string | null>(null);
   // P12-O3: files that go with the next message (ids and names only), and a line about the last pick.
@@ -386,9 +395,15 @@ export function ChatView({
   const [createdId, setCreatedId] = useState<string | null>(null);
   /** P3-F1: per-run cost for a new plain chat's model pick, read only while the picks show. */
   // P8-F2: `/model` in the box opens the picker under it (a plain chat only), with the same costs.
-  const slashOpen = !room && bot === undefined && (typingModel(draft) || readSlash(draft)?.arg === '');
-  const engineUsage = useEngineUsage(!room && bot === undefined && ((!state.threadId && !createdId) || slashOpen) ? bridge : null);
+  const botChat = bot !== undefined || (state.threadId !== null && botThread === state.threadId);
+  const slashOpen = !room && !botChat && (typingModel(draft) || readSlash(draft)?.arg === '');
+  const engineUsage = useEngineUsage(!room && !botChat && ((!state.threadId && !createdId) || slashOpen || headPicksOpen) ? bridge : null);
   const currentModel = state.threadId ? (threadModel?.threadId === state.threadId ? threadModel.model : '') : picks.model;
+  // A plain chat that never picked a mode asks for risky steps; a bot's chat follows its bot.
+  const currentMode = state.threadId ? ((threadMode?.threadId === state.threadId ? threadMode.mode : null) ?? (botChat ? null : 'ask_risky')) : picks.mode;
+  const modeName = (mode: ChatMode | null) => t(mode === null ? 'chatModeBot' : MODE_KEYS[mode]);
+  const modelPick: ChatModel = (CHAT_MODELS as readonly string[]).includes(currentModel) ? (currentModel as ChatModel) : '';
+  const modelName = modelPick === currentModel ? t(MODEL_KEYS[modelPick]) : currentModel;
 
   useEffect(() => {
     if (!bridge || !threadId || threadId === createdHere.current) return;
@@ -404,6 +419,8 @@ export function ChatView({
       if (r.ok) {
         setLoadedTitle(r.thread.title);
         setThreadModelNow({ threadId, model: r.thread.model ?? '' });
+        setThreadModeNow({ threadId, mode: r.thread.mode ?? null });
+        setBotThread(r.thread.botId === undefined ? null : threadId);
         dispatch({
           type: 'loaded',
           messages: r.thread.messages,
@@ -475,6 +492,10 @@ export function ChatView({
   // button (only once the chat has a copy) or from the palette.
   const code = useWorktree(bridge, room ? null : state.threadId, running);
   const [codeOpen, setCodeOpen] = useState(false);
+  // P7-B6: the person's own terminal in the chat's git copy; closing it ends the shell.
+  const [terminalOpen, setTerminalOpen] = useState(false);
+  // A deleted copy closes it, so a new copy never starts a shell without a press.
+  if (terminalOpen && !code.worktree) setTerminalOpen(false);
   const [codeAsked, setCodeAsked] = useState(codeRequest);
   if (codeRequest !== codeAsked) {
     setCodeAsked(codeRequest);
@@ -654,12 +675,16 @@ export function ChatView({
       createdHere.current = r.threadId;
       setCreatedId(r.threadId);
       setLoadedTitle(r.title);
+      // The fork keeps the source's bot, mode and model.
+      setThreadModeNow({ threadId: r.threadId, mode: threadMode?.threadId === source ? threadMode.mode : null });
+      setThreadModelNow({ threadId: r.threadId, model: threadModel?.threadId === source ? threadModel.model : '' });
+      if (botThread === source) setBotThread(r.threadId);
       dispatch({ type: 'created', threadId: r.threadId });
       const early = held?.get(r.threadId);
       if (early && early.length > 0) dispatch({ type: 'events', events: early, at: performance.now() });
       onThreadCreated?.(r.threadId);
     },
-    [bridge, canSend, draft, state.threadId, state.messages, state.approvals, state.waiting, state.history, logToEnd, onThreadCreated],
+    [bridge, canSend, draft, state.threadId, state.messages, state.approvals, state.waiting, state.history, logToEnd, onThreadCreated, threadMode, threadModel, botThread],
   );
 
   /** P7-B1: the stored id a prompt on screen can be edited from, if it has one in this chat. */
@@ -803,12 +828,38 @@ export function ChatView({
     [bridge, state.threadId, t, logToEnd],
   );
 
+  /**
+   * Tidy-up: an opened chat's mode and model change from its header, the same picks a new chat
+   * has. Each change asks main and writes a line in the chat; Full access still warns first.
+   */
+  const changeHeadPicks = async (next: ChatPicksValue) => {
+    const id = state.threadId;
+    if (!bridge || !id) return;
+    setSlashNote(null);
+    let line: string;
+    if (next.mode !== currentMode) {
+      const r = await setThreadMode(bridge, id, next.mode);
+      if (threadRef.current !== id) return;
+      if (!r.ok) return setSlashNote(t('chatModeFailed'));
+      setThreadModeNow({ threadId: id, mode: r.mode });
+      line = fillTemplate(t('chatModeChanged'), { mode: modeName(r.mode) });
+    } else if (next.model !== modelPick) {
+      const r = await setThreadModel(bridge, id, next.model === '' ? null : next.model);
+      if (threadRef.current !== id) return;
+      if (!r.ok) return setSlashNote(t('slashModelFailed'));
+      setThreadModelNow({ threadId: id, model: r.model ?? '' });
+      line = fillTemplate(t('chatModelChanged'), { model: t(MODEL_KEYS[next.model]) });
+    } else return;
+    setNotes((now) => [...now, { id: crypto.randomUUID(), threadId: id, after: lastMessageId.current, text: line }]);
+    logToEnd();
+  };
+
   /** P8-F2: a slash command in the box is handled here and never sent. True when it was one. */
   const runSlash = useCallback(
     (text: string): boolean => {
       const slash = readSlash(text);
       if (!slash) return false;
-      if (room || bot) {
+      if (room || botChat) {
         setSlashNote(t(room ? 'slashModelRoom' : 'slashModelBot'));
         return true;
       }
@@ -831,7 +882,7 @@ export function ChatView({
       void pickModel(model, text);
       return true;
     },
-    [room, bot, t, locale, pickModel],
+    [room, botChat, t, locale, pickModel],
   );
 
   /**
@@ -878,6 +929,8 @@ export function ChatView({
       if (!created.ok) return giveBack(created.code);
       id = created.threadId;
       if (!room && !bot) setThreadModelNow({ threadId: id, model: picks.model });
+      if (!room) setThreadModeNow({ threadId: id, mode: picks.mode });
+      if (bot) setBotThread(id);
       threadRef.current = id;
       createdHere.current = id;
       setCreatedId(id);
@@ -1102,6 +1155,23 @@ export function ChatView({
   };
   const hintId = `${headingId}-hint`;
 
+  // One header menu instead of a row of buttons; a chat without a git copy can start one here too.
+  const menuItems: ChatMenuItem[] = [];
+  if (state.threadId && !(job.job && isJobActive(job.job))) {
+    menuItems.push({ id: 'job', label: t('jobStartOpen'), open: jobForm, run: () => setJobForm((o) => !o) });
+  }
+  if (bridge && state.threadId && !room) {
+    menuItems.push(
+      code.worktree
+        ? { id: 'code', label: t('codeOpen'), open: codeOpen, run: () => setCodeOpen((o) => !o) }
+        : { id: 'code', label: t('cmdCode'), run: () => setCodeOpen(true) },
+    );
+  }
+  if (bridge && state.threadId && !room && code.worktree) {
+    menuItems.push({ id: 'terminal', label: t('terminalOpen'), open: terminalOpen, run: () => setTerminalOpen((o) => !o) });
+  }
+  if (threadId && onNewChat) menuItems.push({ id: 'new', label: t('chatNew'), run: onNewChat });
+
   return (
     <section className="card chat" aria-labelledby={headingId} aria-busy={state.load === 'loading' || running}>
       <header className="chat-head">
@@ -1116,12 +1186,24 @@ export function ChatView({
             <bdi>{heading}</bdi>
           )}
         </h2>
-        {state.threadId && <JobStartButton state={job} open={jobForm} onOpen={() => setJobForm((o) => !o)} />}
-        {state.threadId && !room && code.worktree && <CodeButton open={codeOpen} onToggle={() => setCodeOpen((o) => !o)} />}
-        {threadId && onNewChat && (
-          <button type="button" className="btn btn-ghost" onClick={onNewChat}>
-            {t('chatNew')}
-          </button>
+        {(state.threadId || threadId) && (
+          // One row of actions under a long title, so the header never takes the chat's room.
+          <div className="chat-head-actions">
+            {state.threadId && !room && (
+              <button
+                type="button"
+                className="btn btn-ghost btn-small chat-head-picks"
+                aria-expanded={headPicksOpen}
+                title={t('chatHeadPicksHint')}
+                onClick={() => setHeadPicksOpen((o) => !o)}
+              >
+                {botChat
+                  ? fillTemplate(t('chatHeadMode'), { mode: modeName(currentMode) })
+                  : fillTemplate(t('chatHeadModeModel'), { mode: modeName(currentMode), model: modelName })}
+              </button>
+            )}
+            <ChatMenu items={menuItems} />
+          </div>
         )}
         {room && room.members.length > 0 && (
           // The room's constellation: its members, the lead crowned. Said in words for everyone.
@@ -1146,6 +1228,16 @@ export function ChatView({
         )}
       </header>
 
+      {headPicksOpen && state.threadId && !room && (
+        <div className="chat-head-panel">
+          <ChatPicks
+            value={{ mode: currentMode, model: modelPick }}
+            onChange={(next) => void changeHeadPicks(next)}
+            forBot={botChat}
+            costs={engineUsage}
+          />
+        </div>
+      )}
       <JobPanel state={job} formOpen={jobForm} onFormClose={closeJobForm} draft={draft} />
       {codeOpen && state.threadId && !room && (
         <CodePanel
@@ -1156,6 +1248,9 @@ export function ChatView({
           onClose={() => setCodeOpen(false)}
           onOpenConnections={onOpenConnections}
         />
+      )}
+      {terminalOpen && state.threadId && !room && code.worktree && (
+        <TerminalPanel key={state.threadId} bridge={bridge} threadId={state.threadId} onClose={() => setTerminalOpen(false)} />
       )}
       <BrowserPanel bridge={bridge} />
 
@@ -1387,9 +1482,12 @@ export function ChatView({
             )}
             {t('chatPromptHint')}
           </p>
-          <button type="button" className="btn btn-ghost" disabled={!bridge || editing !== null} onClick={() => void attachFiles()}>
-            {t('chatAttach')}
-          </button>
+          {/* A waiting message can't carry files, so while a bot works Attach leaves room for Steer and Queue. */}
+          {(!queueing || attached.length > 0) && (
+            <button type="button" className="btn btn-ghost" disabled={!bridge || editing !== null} onClick={() => void attachFiles()}>
+              {t('chatAttach')}
+            </button>
+          )}
           <MicButton
             bridge={bridge}
             disabled={!bridge}

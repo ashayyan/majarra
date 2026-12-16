@@ -14,9 +14,10 @@ import {
   undoSkill,
   SKILL_BODY_LIMIT,
   SKILL_DESCRIPTION_LIMIT,
-  type SkillProblem,
   type SkillView,
 } from './api';
+import { ClaudeImport } from './ClaudeImport';
+import { PROBLEM_TEXT } from './problem-text';
 import { recordedDraft, setRecordedDraft, useRecordedDraft } from './recorded-draft';
 
 type ListState = { state: 'loading' } | { state: 'error' } | { state: 'ready'; skills: SkillView[] };
@@ -25,16 +26,6 @@ type View =
   | { kind: 'write'; instructions: string }
   | { kind: 'edit'; isNew: boolean; name: string; description: string; body: string; recorded?: true }
   | { kind: 'confirm'; name: string };
-
-const PROBLEM_TEXT: Readonly<Record<SkillProblem, MessageKey>> = {
-  name: 'skillProblemName',
-  description: 'skillProblemDescription',
-  steps: 'skillProblemSteps',
-  too_long: 'skillProblemTooLong',
-  secret: 'skillProblemSecret',
-  too_many: 'skillProblemTooMany',
-  bot: 'skillProblemBot',
-};
 
 /**
  * Skills (P8-B3, P12-S3) inside the memory panel: shared skills on the "you" tab, one bot's on
@@ -291,6 +282,17 @@ export function SkillsSection({
             <button type="button" className="btn btn-ghost btn-small" disabled={busy} onClick={() => void record()}>
               {t('skillRecord')}
             </button>
+          )}
+          {bridge.channels.includes('skills.importPick') && (
+            <ClaudeImport
+              bridge={bridge}
+              botId={botId}
+              onDone={(done) => {
+                const line = fillTemplate(t('skillImportDone'), { skills: String(done.skills), facts: String(done.facts) });
+                setStatus(done.refused > 0 ? `${line} ${fillTemplate(t('skillImportRefused'), { count: String(done.refused) })}` : line);
+                setReload((n) => n + 1);
+              }}
+            />
           )}
           {archived.length > 0 && (
             <details className="skills-archived">

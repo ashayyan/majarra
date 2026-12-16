@@ -5,7 +5,7 @@
  * plain words. English and Arabic; copy is read from the catalogues.
  */
 import { describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { JobItemView, JobView, MajarraBridge, ThreadSummary } from '../src/bridge';
 import { ChatView } from '../src/chat/ChatView';
@@ -17,6 +17,7 @@ import { formatLatency } from '../src/chat/replyMeta';
 import { formatRate } from '../src/chat/speed';
 import { formatCount } from '../src/usage/format';
 import { createMockBridge, SAMPLE_THREADS, type MockBridge } from '../src/mockBridge';
+import { chatMenuItem, pickChatMenu } from './chatMenuPick';
 import ar from '../src/i18n/ar.json';
 import en from '../src/i18n/en.json';
 
@@ -243,7 +244,7 @@ describe('job api', () => {
 describe('job panel states', () => {
   it('shows nothing for a thread that never had a job, and offers to start one', async () => {
     open(mock());
-    expect(await screen.findByRole('button', { name: en.jobStartOpen })).toBeVisible();
+    expect(await chatMenuItem(userEvent.setup(), en.chatMore, en.jobStartOpen)).toBeVisible();
     expect(screen.queryByRole('region', { name: en.jobHeading })).toBeNull();
   });
 
@@ -256,7 +257,9 @@ describe('job panel states', () => {
     expect(card).not.toHaveTextContent(/Spent/);
     expect(within(card).getByRole('button', { name: en.jobStop })).toBeVisible();
     // An unfinished job: no second one can be started from the header.
-    expect(screen.queryByRole('button', { name: en.jobStartOpen })).toBeNull();
+    await userEvent.setup().click(screen.getByRole('button', { name: en.chatMore }));
+    expect(screen.getByRole('menu')).toBeVisible();
+    expect(screen.queryByText(en.jobStartOpen)).toBeNull();
   });
 
   it('running with a failed try: the step being retried, its failure and tries, and what proves each item', async () => {
@@ -289,32 +292,50 @@ describe('job panel states', () => {
     expect(steps()[0]).toHaveTextContent(fillTemplate(en.jobEvidenceSite, { value: 'https://acme.example/' }));
   });
 
-  it('blocked on a payment: the question, what the bot prepared, that the step is theirs; Continue answers', async () => {
-    const bridge = mock([
-      view({
-        status: 'blocked',
-        block: { kind: 'payment', question: 'Buy the domain example.com for $12?', prepared: 'Cart: example.com, 1 year, $12.00', position: 1 },
-      }),
-    ]);
+  it("blocked on a payment: the same card as a purchase, and I've paid answers in words only", async () => {
+    const block = { kind: 'payment' as const, question: 'Buy the domain example.com for $12?', prepared: 'Cart: example.com, 1 year, $12.00', position: 1 };
+    const bridge = mock([view({ status: 'blocked', block })]);
     open(bridge);
     const card = await panel();
     expect(card).toHaveTextContent(en.jobStatusBlocked);
-    const ask = within(card).getByRole('form', { name: en.jobQuestionHeading });
+    const ask = within(card).getByRole('region', { name: en.jobQuestionHeading });
+    expect(ask).toHaveClass('job-ask--pay');
+    expect(ask).toHaveTextContent(en.jobPayTag);
     expect(ask).toHaveTextContent('Buy the domain example.com for $12?');
-    expect(ask).toHaveTextContent(en.jobPrepared);
+    expect(ask).toHaveTextContent(en.jobPurchaseShown);
     expect(ask).toHaveTextContent('Cart: example.com, 1 year, $12.00');
     expect(ask).toHaveTextContent(en.jobBlockPayment);
     expect(steps()[1]).toHaveTextContent(en.jobItemWaiting);
     // No card or password field anywhere: the payment is the person's, in their own browser.
-    expect(within(ask).queryByRole('spinbutton')).toBeNull();
+    expect(within(ask).queryByRole('textbox')).toBeNull();
     expect(card.querySelector('input[type="password"]')).toBeNull();
-    const box = within(ask).getByRole('textbox', { name: en.jobAnswerOptionalLabel });
-    expect(box).toHaveAccessibleDescription(/Buy the domain example\.com/);
+    const user = userEvent.setup();
+    await user.click(within(ask).getByRole('button', { name: en.jobPurchaseRefuse }));
+    await waitFor(() => expect(bridge.jobAnswers).toEqual([{ jobId: 'job-1', text: en.jobPaidRefuseText }]));
 
-    await userEvent.setup().click(within(ask).getByRole('button', { name: en.jobContinue }));
-    await waitFor(() => expect(bridge.jobAnswers).toEqual([{ jobId: 'job-1', text: en.jobAnswerDefault }]));
-    await waitFor(() => expect(card).toHaveTextContent(fillTemplate(en.jobStatusRunning, { n: '2', total: '3' })));
-    expect(within(card).queryByRole('form')).toBeNull();
+    act(() => bridge.setJob(view({ status: 'blocked', updatedAt: LATER, block })));
+    await user.click(await within(card).findByRole('button', { name: en.jobPaidAllow }));
+    await waitFor(() => expect(bridge.jobAnswers.at(-1)).toEqual({ jobId: 'job-1', text: en.jobPaidAllowText }));
+  });
+
+  it('a purchase and a payment share one look: tag, frame, what it would buy and Not now', async () => {
+    const prepared = 'Cart: example.com, 1 year, $12.00';
+    const look = async (kind: 'payment' | 'purchase') => {
+      const bridge = mock([view({ status: 'blocked', block: { kind, question: 'Pay?', prepared, position: 1 } })]);
+      open(bridge);
+      const ask = within(await panel()).getByRole('region', { name: en.jobQuestionHeading });
+      const shape = {
+        className: ask.className,
+        tag: ask.querySelector('.job-pay-tag')?.textContent,
+        shown: within(ask).getByText(en.jobPurchaseShown).tagName,
+        text: within(ask).getByText(prepared).tagName,
+        buttons: within(ask).getAllByRole('button').map((b) => b.className),
+        refuse: within(ask).getAllByRole('button')[1]?.textContent,
+      };
+      cleanup();
+      return shape;
+    };
+    expect(await look('payment')).toEqual(await look('purchase'));
   });
 
   it('blocked on a decision: the answer is required and goes as typed', async () => {
@@ -471,7 +492,7 @@ describe('job panel states', () => {
     expect(steps().every((li) => li.textContent?.includes(en.jobItemDone))).toBe(true);
     expect(steps()[2]).toHaveTextContent(fillTemplate(en.jobProof, { value: 'proof 2' }));
     expect(within(card).queryByRole('button', { name: en.jobStop })).toBeNull();
-    expect(screen.getByRole('button', { name: en.jobStartOpen })).toBeVisible();
+    expect(await chatMenuItem(userEvent.setup(), en.chatMore, en.jobStartOpen)).toBeVisible();
   });
 
   it('cancelled: said in words, open steps read as not done', async () => {
@@ -504,7 +525,7 @@ describe('job actions', () => {
     const { bridge, invoke } = watched(mock());
     open(bridge, 'en', { initialDraft: 'Ship the landing page' });
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: en.jobStartOpen }));
+    await pickChatMenu(user, en.chatMore, en.jobStartOpen);
     const form = screen.getByRole('form', { name: en.jobStartTitle });
     const goal = within(form).getByRole('textbox', { name: en.jobGoalLabel });
     expect(goal).toHaveValue('Ship the landing page');
@@ -524,7 +545,7 @@ describe('job actions', () => {
     const { bridge, invoke } = watched(mock());
     open(bridge);
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: en.jobStartOpen }));
+    await pickChatMenu(user, en.chatMore, en.jobStartOpen);
     const form = screen.getByRole('form', { name: en.jobStartTitle });
     await user.click(within(form).getByRole('button', { name: en.jobStart }));
     expect(form).toHaveTextContent(en.jobGoalEmpty);
@@ -539,7 +560,7 @@ describe('job actions', () => {
   ])('says %s in plain words', async (code, words) => {
     open(mock([], { fail: { 'job.start': code } }));
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: en.jobStartOpen }));
+    await pickChatMenu(user, en.chatMore, en.jobStartOpen);
     const form = screen.getByRole('form', { name: en.jobStartTitle });
     await user.type(within(form).getByRole('textbox', { name: en.jobGoalLabel }), 'Anything');
     await user.click(within(form).getByRole('button', { name: en.jobStart }));
@@ -713,7 +734,7 @@ describe('site warnings before a job starts (P12-D3)', () => {
     );
     open(bridge, 'en', { initialDraft: 'Post the job ad on LinkedIn' });
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: en.jobStartOpen }));
+    await pickChatMenu(user, en.chatMore, en.jobStartOpen);
     const form = screen.getByRole('form', { name: en.jobStartTitle });
     expect(await within(form).findByText(fillTemplate(en.jobSiteWarningKnown, { host: 'linkedin.com' }))).toBeVisible();
     expect(within(form).getByText(fillTemplate(en.jobSiteWarningLearned, { host: 'shop.example.com' }))).toBeVisible();
@@ -726,7 +747,7 @@ describe('site warnings before a job starts (P12-D3)', () => {
     const bridge = mock([], { siteWarnings: [{ host: 'linkedin.com', reason: 'guess' }] });
     open(bridge);
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: en.jobStartOpen }));
+    await pickChatMenu(user, en.chatMore, en.jobStartOpen);
     const form = screen.getByRole('form', { name: en.jobStartTitle });
     await user.type(within(form).getByRole('textbox', { name: en.jobGoalLabel }), 'Post on LinkedIn');
     await waitFor(() => expect(bridge.siteWarningGoals).toContain('Post on LinkedIn'));

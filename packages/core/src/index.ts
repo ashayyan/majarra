@@ -224,6 +224,14 @@ export {
   type GithubDeviceErrorCode,
 } from './mcp/github/github-device-flow.js';
 export {
+  SLACK_AUTH_SERVER,
+  SLACK_CONNECTION_NAME,
+  SLACK_SCOPES,
+  buildSlackAuthorizationUrl,
+  isSlackClientId,
+  signInWithOwnSlackApp,
+} from './mcp/slack/slack-own-app.js';
+export {
   ConnectionStore,
   ConnectionStoreError,
   type ConnectionInfo,
@@ -818,6 +826,8 @@ export type { ParsedSkill, Skill, SkillMeta, SkillOrigin, SkillProblemCode, Skil
 export { findSkills, SKILL_TOOL_PREFIX, SkillTools, SKILLS_FOUND_MAX, SKILLS_LISTED_MAX, withSkillTools } from './skills/skill-tools.js';
 export { SKILL_ARCHIVE_DAYS, SKILL_STALE_DAYS, SkillCurator, skillIdle, skillIdleSince } from './skills/skill-curator.js';
 export type { SkillCuratorOptions, SkillIdle } from './skills/skill-curator.js';
+export { CLAUDE_IMPORT_SKILLS_MAX, readClaudeCodeFolder, toSkillName } from './skills/claude-import.js';
+export type { ClaudeImportReading, ClaudeImportSkill } from './skills/claude-import.js';
 export type { SkillToolsOptions } from './skills/skill-tools.js';
 export { BRIDGE_TOOL_PREFIX, dryRunSkill, rememberListedTools, toolsNamedIn } from './skills/skill-replay.js';
 export type { ListedTools, SkillReplayProblem, SkillReplayResult } from './skills/skill-replay.js';
@@ -918,6 +928,23 @@ export {
   type RepoMapOptions,
   type RepoMapToolsOptions,
 } from './coding/repo-map.js';
+export { keepLine, trimCommandOutput, type CommandOutput, type TrimmedOutput } from './coding/output-trim.js';
+export {
+  defaultTerminalShell,
+  killPidTree,
+  TERMINAL_BUFFER_MAX,
+  TERMINAL_KILL_WAIT_MS,
+  TERMINAL_READ_WAIT_MS,
+  TerminalManager,
+  terminalEnv,
+  type PtyProcess,
+  type PtySpawn,
+  type PtySpawnOptions,
+  type TerminalEvent,
+  type TerminalManagerOptions,
+  type TerminalOpenResult,
+  type TerminalShell,
+} from './coding/terminal-manager.js';
 export {
   readTelegramMessage,
   TELEGRAM_ANSWER_MAX,
@@ -950,3 +977,16 @@ export {
 export type { TelegramPairAttempt, TelegramPairCode, TelegramPairingOptions } from './telegram/telegram-pairing.js';
 export { telegramChat } from './telegram/telegram-chat.js';
 export type { TelegramChatOptions, TelegramRouteTarget } from './telegram/telegram-chat.js';
+export {
+  OwnServerClientError,
+  createOwnServerClient,
+  formatPairingText,
+  generateDeviceKey,
+  pairWithOwnServer,
+  parsePairingText,
+  type DeviceKey,
+  type OwnServerAddress,
+  type OwnServerClient,
+  type OwnServerClientErrorCode,
+  type OwnServerDevice,
+} from './own-server/own-server-client.js';

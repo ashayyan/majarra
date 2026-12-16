@@ -21,6 +21,7 @@ import {
 } from 'electron';
 import { existsSync, mkdirSync, statSync } from 'node:fs';
 import { readFile, stat, writeFile } from 'node:fs/promises';
+import { hostname } from 'node:os';
 import path from 'node:path';
 import {
   VoiceModelStore,
@@ -32,6 +33,7 @@ import {
   LearnReview,
   rememberListedTools,
   type ListedTools,
+  TerminalManager,
   WorktreeManager,
   RepoMapTools,
   withRepoMapTools,
@@ -142,8 +144,10 @@ import { CHECKED_PACK_KEYS } from './bot-pack-keys.js';
 import { createConnectionService } from './connections.js';
 import { createGmailClient, type GmailClient } from './gmail-client.js';
 import { createGithubClient, type GithubClient } from './github-client.js';
+import { createSlackClient, type SlackClient } from './slack-connector.js';
 import { createCatalogueService } from './catalogue.js';
 import { createStopAll, registerKillSwitch } from './kill-switch.js';
+import { loadNodePty, terminalBase } from './terminals.js';
 import { AskBar, askBarBounds, askBarTitle, openAskBarSettings, sendAskBarDraft, sendAskBarOpen } from './ask-bar.js';
 import { DeepLinkInbox, findDeepLink } from './deep-links.js';
 import { createAuditSaver } from './audit-export.js';
@@ -155,12 +159,14 @@ import { createFairUseNotice } from './routine-fair-use.js';
 import { UpdateChecker, openUpdateSettings } from './updates.js';
 import { createLearnService, openLearnSettings } from './learning.js';
 import { createFolderPicker, createWorktreeService, githubFromConnections } from './worktrees.js';
+import { createClaudeFolderPicker } from './claude-import-dialog.js';
 import { createBotSessions } from './bot-sessions.js';
 import { createBotFileService } from './bot-files.js';
 import { createPageRecording } from './page-recording.js';
 import { PHONE_ANSWER_TEXT, createPhone, openPhoneSettings } from './phone.js';
 import { SLACK_APP_TOKEN_LABEL, SLACK_BOT_TOKEN_LABEL, createSlack, type Slack } from './slack.js';
 import { TELEGRAM_TOKEN_LABEL, createTelegram } from './telegram.js';
+import { createOwnServer } from './own-server.js';
 import { createLocalMcp } from './local-mcp.js';
 import { openFollowUpSeen, startFollowUps } from './follow-ups.js';
 import { calendarConnected, chatConnected, connectedOfferSources, notesConnected, openOfferSeen, startOffers } from './offers.js';
@@ -198,6 +204,7 @@ import { openAutoReviewSettings, openYesRulesSettings } from './yes-rules.js';
 import { openAllowRules } from './allow-rules.js';
 import { openBotToBotSettings } from './bot-to-bot.js';
 import { openTokenSavings } from './token-savings.js';
+import { outputTrimHook } from './output-trim-hook.js';
 import {
   loadSherpa,
   micPermissionCheck,
@@ -518,11 +525,13 @@ if (!app.requestSingleInstanceLock()) {
     let gmailClientRef: GmailClient | null = null;
     // P6-B3: GitHub signs in only from its own section, which shows GitHub's code.
     let githubClientRef: GithubClient | null = null;
+    // P6-B3: Slack's MCP server with the person's own Slack app; Sign in again on its row uses it.
+    let slackClientRef: SlackClient | null = null;
     const connections = createConnectionService({
       store: connectionStore,
       openExternal: (url) => shell.openExternal(url),
       onChanged: (id) => (id === null ? void connectorTools.close() : connectorTools.forget(id)),
-      signInFor: (serverUrl) => gmailClientRef?.signInFor(serverUrl) ?? githubClientRef?.signInFor(serverUrl) ?? null,
+      signInFor: (serverUrl) => gmailClientRef?.signInFor(serverUrl) ?? githubClientRef?.signInFor(serverUrl) ?? slackClientRef?.signInFor(serverUrl) ?? null,
     });
     // P6-B5: the client id in settings, its secret from the clipboard into the vault, the tokens in
     // the encrypted connection store. Its tools reach the bots like any connected app's. P6-B3: the
@@ -546,6 +555,15 @@ if (!app.requestSingleInstanceLock()) {
       audit: (kind, summary) => audit.record({ kind, summary }),
     });
     githubClientRef = githubClient;
+    // P6-B3: Slack with the person's own Slack app: client id in settings, PKCE sign-in in their
+    // browser, the tokens in the encrypted connection store. Not the Slack bots of P12-I1.
+    const slackClient = createSlackClient({
+      dataDir: app.getPath('userData'),
+      connections,
+      log: (entry) => log({ ...entry }),
+      audit: (kind, summary) => audit.record({ kind, summary }),
+    });
+    slackClientRef = slackClient;
     // P11-B3: the connector catalogue, kept on the device and refreshed from the official MCP registry.
     const catalogue = createCatalogueService({ db: store.db });
     // P4-B3: append-only audit log of tool calls, decisions, stops, secret and team changes.
@@ -709,6 +727,16 @@ if (!app.requestSingleInstanceLock()) {
     // P7-B4: a chat may work in its own git worktree, a copy of a folder the person picks, kept
     // under the bots' workspace (so Just do it treats it like the rest of the workspace).
     const worktrees = new WorktreeManager({ db: store.db, rootDir: path.join(app.getPath('userData'), 'workspace', 'worktrees') });
+    // P7-B6: the person's own terminal in a coding chat, in that chat's worktree. node-pty loads on
+    // the first open only; where it is missing the terminal says so and nothing else changes.
+    const terminals = new TerminalManager({
+      loadPty: () => loadNodePty(terminalBase(app.isPackaged, process.resourcesPath, app.getAppPath()), log),
+      cwdFor: (threadId) => worktrees.cwdFor(threadId),
+      onEvent: (e) => {
+        log({ event: e.kind === 'opened' ? 'terminal-opened' : 'terminal-ended' });
+        if (e.kind === 'opened') audit.record({ kind: 'tool_call', summary: `terminal opened (${e.shell})` });
+      },
+    });
     // P9-B5: a coding chat (one with its own worktree) may ask for a map of its folder: files and
     // top-level names under a token budget, only when the bot calls it, never put in a prompt.
     const repoMapTools = new RepoMapTools({ folderFor: (threadId) => worktrees.cwdFor(threadId) });
@@ -738,6 +766,8 @@ if (!app.requestSingleInstanceLock()) {
         bridge = await startMcpBridge({
           version: app.getVersion(),
           tools: bridgeTools,
+          // P9-B3: Claude's Bash results, trimmed before the model reads them while the switch is on.
+          onPostToolUse: (input) => Promise.resolve(outputTrimHook(input, tokenSavings.outputTrim())),
         });
       } catch {
         log({ event: 'mcp-bridge-failed' });
@@ -860,6 +890,9 @@ if (!app.requestSingleInstanceLock()) {
                 // Each thread gets its own key to the bridge, so a PC tool knows which bot calls it.
                 // Without the bridge Claude still runs, just with no MCP servers at all.
                 mcpConfig: openBridge ? (threadId) => openBridge.mcpConfigFor(threadId) : '{"mcpServers":{}}',
+                // P9-B3: output trimming ("Ways to save tokens"), off by default; no hooks at all while off.
+                hookSettings: (threadId) =>
+                  openBridge && tokenSavings.outputTrim() ? openBridge.hookSettingsFor(threadId) : undefined,
                 // P7-B4: a chat with its own worktree runs there; every other chat in the workspace.
                 cwd: (threadId) => worktrees.cwdFor(threadId) ?? workDir,
                 ...(otlp !== null && { telemetry: otlp }),
@@ -1363,6 +1396,21 @@ if (!app.requestSingleInstanceLock()) {
       audit: (kind, summary) => audit.record({ kind, summary }),
     });
     if (!__MAJARRA_E2E__) telegram.start();
+    // P10-B5: Majarra on the person's own Linux server. Pairing text from the clipboard; the device
+    // key stays in the vault and an API key goes there only when the person presses Send.
+    const ownServer = createOwnServer({
+      dataDir: app.getPath('userData'),
+      vault: () => secrets,
+      readClipboard: () => clipboard.readText(),
+      clearClipboard: () => clipboard.clear(),
+      routine: (id) => routines.get(id),
+      bot: (id) => store.bots.get(id),
+      skillNames: (botId) => skillStore.list(botId).map((skill) => skill.name),
+      defaultModel: (engine) => apiProviders.model(engine),
+      deviceName: () => hostname().replace(/[^\p{L}\p{N} ._-]/gu, ' ').trim().slice(0, 40) || 'Majarra PC',
+      log: (entry) => log({ ...entry }),
+      audit: (kind, summary) => audit.record({ kind, summary }),
+    });
     // P5-B3: the check for a newer published version. Off until turned on in Settings, and it never
     // downloads or installs anything: a newer version opens its release page in the person's browser.
     const updates = new UpdateChecker({
@@ -1392,9 +1440,12 @@ if (!app.requestSingleInstanceLock()) {
             // P8-B6: Telegram stops polling the same way.
             telegram.dispose();
             pcControl.killSwitch();
+            // P7-B6: every terminal and what it started; answers within one second.
+            const endedTerminals = terminals.killAll();
             // P12-C4: the kill switch forgets the page too, so nothing goes back to it.
             await browserHost.close({ forget: true });
             const result = await orchestrator.stopAll();
+            await endedTerminals;
             return { stopped: result.stopped + cancelledJobs };
           },
         },
@@ -1424,6 +1475,7 @@ if (!app.requestSingleInstanceLock()) {
       void browserHost.close();
       connections.abort();
       catalogue.abort();
+      void terminals.killAll();
       orchestrator.abortAll();
       void otlp?.close();
       store.close();
@@ -1454,6 +1506,7 @@ if (!app.requestSingleInstanceLock()) {
           learn,
           // P7-B4: the folder is picked in main's own dialog. Push and open-PR use the GitHub
           // connector's token (P6-B3) for that one step, only after the person's yes on its card.
+          terminals,
           worktrees: createWorktreeService({
             manager: worktrees,
             github: githubFromConnections(signIns, GITHUB_MCP_URL),
@@ -1486,6 +1539,14 @@ if (!app.requestSingleInstanceLock()) {
           skills: {
             store: skillStore,
             botExists: (botId) => store.bots.get(botId) !== null,
+            // P8-B7: a Claude Code folder, picked in main's own dialog over the main window.
+            pickClaudeFolder: createClaudeFolderPicker({
+              showOpenDialog: (options) => {
+                const win = getMainWindow();
+                return win && !win.isDestroyed() ? dialog.showOpenDialog(win, options) : dialog.showOpenDialog(options);
+              },
+              locale: () => uiLocale(locale),
+            }),
             // P8-B4: suggests archiving skills unused for 30 days; never one a routine names.
             curator: new SkillCurator({
               store: skillStore,
@@ -1582,10 +1643,13 @@ if (!app.requestSingleInstanceLock()) {
           slack,
           // P8-B6: Telegram gateway: settings, token from the clipboard, pairing a chat.
           telegram,
+          ownServer,
           // P6-B5: Gmail with the person's own Google client: client id, secret from the clipboard, sign in, revoke.
           gmailClient,
           // P6-B3: GitHub with the person's own OAuth app: client id, device-flow sign-in, cancel, revoke.
           githubClient,
+          // P6-B3: Slack with the person's own Slack app: client id, PKCE sign-in, revoke.
+          slackClient,
           // P6-B1 (stdio): local MCP servers, added and confirmed only by the person.
           localMcp,
           // P3-F1: model API keys from the clipboard, the model each runs, a health check.

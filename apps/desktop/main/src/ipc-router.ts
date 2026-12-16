@@ -17,8 +17,10 @@ import {
   type ApiProviderErrorCode,
   type SlackErrorCode,
   type TelegramErrorCode,
+  type OwnServerIpcError,
   type GmailClientErrorCode,
   type GithubClientErrorCode,
+  type SlackClientErrorCode,
   type LocalMcpErrorCode,
   type VoiceErrorCode,
   parseIpcRequest,
@@ -51,8 +53,10 @@ export type IpcResponseErrorCode =
   | PhoneErrorCode
   | SlackErrorCode
   | TelegramErrorCode
+  | OwnServerIpcError
   | GmailClientErrorCode
   | GithubClientErrorCode
+  | SlackClientErrorCode
   | LocalMcpErrorCode
   | ApiProviderErrorCode
   | VoiceErrorCode
@@ -235,6 +239,20 @@ export class GithubClientRuleError extends Error {
   }
 }
 
+/** Thrown by slackClient.* (P6-B3). Carries a code only, never Slack's own words. */
+export class SlackClientRuleError extends Error {
+  constructor(readonly code: SlackClientErrorCode) {
+    super(code);
+    this.name = 'SlackClientRuleError';
+  }
+}
+
+const SLACK_CLIENT_RULE_MESSAGES: Record<SlackClientErrorCode, string> = {
+  SLACK_NEEDS_CLIENT: 'Add the Slack client id first',
+  SLACK_BAD_CLIENT: 'Slack does not know this client id',
+  SLACK_PORT_BUSY: 'Another program holds the sign-in port',
+};
+
 const GITHUB_CLIENT_RULE_MESSAGES: Record<GithubClientErrorCode, string> = {
   GITHUB_NEEDS_CLIENT: 'Add the GitHub client id first',
   GITHUB_DEVICE_FLOW_OFF: 'Device flow is not enabled for this GitHub app',
@@ -320,6 +338,30 @@ const TELEGRAM_RULE_MESSAGES: Record<TelegramErrorCode, string> = {
   TELEGRAM_NEEDS_TOKEN: 'Paste the Telegram bot token first',
   TELEGRAM_NEEDS_ON: 'Turn Telegram on first',
   TELEGRAM_TARGET_GONE: 'That bot or room is gone',
+};
+
+/** Thrown by ownServer.* (P10-B5). Carries a code only, never the pairing text or a key. */
+export class OwnServerRuleError extends Error {
+  constructor(readonly code: OwnServerIpcError) {
+    super(code);
+    this.name = 'OwnServerRuleError';
+  }
+}
+
+const OWN_SERVER_RULE_MESSAGES: Record<OwnServerIpcError, string> = {
+  OWN_SERVER_CLIPBOARD_EMPTY: 'Nothing is copied',
+  OWN_SERVER_TEXT_SHAPE: 'What is copied is not a pairing text',
+  OWN_SERVER_PAIRED: 'A server is already paired; remove it first',
+  OWN_SERVER_NOT_PAIRED: 'No server is paired',
+  OWN_SERVER_UNREACHABLE: 'The server could not be reached',
+  OWN_SERVER_WRONG_SERVER: 'The server at that address is not the one that printed the text',
+  OWN_SERVER_PAIRING_REFUSED: 'The pairing text was refused; print a new one',
+  OWN_SERVER_DEVICE_GONE: 'The server no longer knows this PC',
+  OWN_SERVER_NO_KEY: 'This PC has no key for that provider',
+  OWN_SERVER_ENGINE: 'Only routines of a bot on a model API can run on your server',
+  OWN_SERVER_EVENT: 'A routine started by an event cannot run on your server',
+  OWN_SERVER_SKILL: 'A routine that uses a saved skill cannot run on your server; the skill stays on this PC',
+  OWN_SERVER_REFUSED: 'The server refused that',
 };
 
 const PHONE_RULE_MESSAGES: Record<PhoneErrorCode, string> = {
@@ -415,11 +457,17 @@ export function createIpcDispatcher(handlers: IpcHandlers, options: DispatcherOp
       if (error instanceof TelegramRuleError) {
         return { ok: false, error: { code: error.code, message: TELEGRAM_RULE_MESSAGES[error.code] } };
       }
+      if (error instanceof OwnServerRuleError) {
+        return { ok: false, error: { code: error.code, message: OWN_SERVER_RULE_MESSAGES[error.code] } };
+      }
       if (error instanceof GmailClientRuleError) {
         return { ok: false, error: { code: error.code, message: GMAIL_CLIENT_RULE_MESSAGES[error.code] } };
       }
       if (error instanceof GithubClientRuleError) {
         return { ok: false, error: { code: error.code, message: GITHUB_CLIENT_RULE_MESSAGES[error.code] } };
+      }
+      if (error instanceof SlackClientRuleError) {
+        return { ok: false, error: { code: error.code, message: SLACK_CLIENT_RULE_MESSAGES[error.code] } };
       }
       if (error instanceof VoiceRuleError) {
         return { ok: false, error: { code: error.code, message: VOICE_RULE_MESSAGES[error.code] } };

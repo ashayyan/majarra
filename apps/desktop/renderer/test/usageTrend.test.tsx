@@ -241,10 +241,25 @@ describe('the usage screen with the dashboard (P5-F1)', () => {
     const user = userEvent.setup();
     const { bridge, invoke } = spied();
     renderScreen(bridge);
+    await user.click(await screen.findByRole('tab', { name: 'Over time and by bot' }));
     expect(await screen.findByRole('heading', { name: 'Spend by bot, last 30 days' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '7 days' }));
     expect(await screen.findByRole('heading', { name: 'Spend by bot, last 7 days' })).toBeInTheDocument();
     await waitFor(() => expect(invoke).toHaveBeenCalledWith('usage.bots', { days: 7 }));
+  });
+
+  it('keeps today on top and the rest in three groups, one shown at a time', async () => {
+    const user = userEvent.setup();
+    renderScreen(bridgeOf());
+    await screen.findByRole('table', { name: 'Runs on Fri 11 Dec' });
+    expect(screen.getByRole('tablist', { name: 'Usage views' })).toBeInTheDocument();
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Day by day', 'Over time and by bot', 'Plans and savings']);
+    expect(screen.getByText('Spent today')).toBeVisible();
+    expect(screen.queryByRole('figure', { name: 'Cost per day, last 30 days' })).toBeNull();
+    await user.click(screen.getByRole('tab', { name: 'Plans and savings' }));
+    expect(screen.getByRole('tabpanel', { name: 'Plans and savings' })).toBeVisible();
+    expect(screen.queryByRole('table', { name: 'Runs on Fri 11 Dec' })).toBeNull();
+    expect(screen.getByText('Spent today')).toBeVisible();
   });
 
   it('writes its dates in Hijri when the toggle is on, keeps the choice, and goes back to Gregorian', async () => {
@@ -256,6 +271,7 @@ describe('the usage screen with the dashboard (P5-F1)', () => {
     await user.click(toggle);
     expect(toggle).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('table', { name: 'Runs on Fri 2 Raj.' })).toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: 'Over time and by bot' }));
     const trend = await screen.findByRole('figure', { name: 'Cost per day, last 30 days' });
     expect(within(trend).getAllByRole('rowheader').at(-1)).toHaveTextContent('Fri 2 Raj.');
     expect(window.localStorage.getItem(CALENDAR_KEY)).toBe('hijri');

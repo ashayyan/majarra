@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
 import { I18nProvider, type Locale, type MessageKey } from '../src/i18n';
 import { RoutineEditor } from '../src/routines/RoutineEditor';
 import { forecastText } from '../src/routines/RoutineForecastLine';
@@ -62,7 +61,6 @@ describe('forecastText (P5-B2)', () => {
 async function openEditor(locale: Locale, routine: RoutineSummary | null, forecasts: Record<string, RoutineForecastView> = {}) {
   const mock = createMockBridge({ routines: SAMPLE_ROUTINES, reply: 'manual', scheduleNow: () => NOW, routineForecasts: forecasts });
   const invoke = vi.fn(mock.invoke);
-  const user = userEvent.setup();
   render(
     <I18nProvider locale={locale}>
       <RoutineEditor
@@ -77,11 +75,10 @@ async function openEditor(locale: Locale, routine: RoutineSummary | null, foreca
     </I18nProvider>,
   );
   const dialog = screen.getByRole('dialog');
-  await user.click(within(dialog).getByRole('button', { name: locale === 'ar' ? 'متقدم' : 'Advanced' }));
   return { dialog, invoke };
 }
 
-describe('the routine editor shows the forecast under the cap (P5-B2)', () => {
+describe('the routine editor shows the forecast without opening Advanced (P5-B2)', () => {
   it('English: a stored routine reads routine.forecast once', async () => {
     const { dialog, invoke } = await openEditor('en', MORNING, { [MORNING.id]: over });
     expect(await within(dialog).findByTestId('routine-forecast')).toHaveTextContent('About 6 runs a day, about $0.40 each (last 30 days).');

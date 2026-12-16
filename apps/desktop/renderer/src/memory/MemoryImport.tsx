@@ -47,7 +47,7 @@ export function MemoryImport({ bridge, scope, onAdded }: MemoryImportProps) {
       return;
     }
     if (result.value.items.length === 0) {
-      setNote(result.value.instructions > 0 ? 'memoryImportOnlyInstructions' : 'memoryImportNothing');
+      setNote(result.value.secrets > 0 ? 'memoryImportOnlySecrets' : result.value.instructions > 0 ? 'memoryImportOnlyInstructions' : 'memoryImportNothing');
       return;
     }
     setPreview(result.value);
@@ -94,6 +94,7 @@ export function MemoryImport({ bridge, scope, onAdded }: MemoryImportProps) {
   const left: string[] = [];
   if (preview.instructions > 0) left.push(fillTemplate(t('memoryImportInstructions'), { count: String(preview.instructions) }));
   if (preview.tooLong > 0) left.push(fillTemplate(t('memoryImportTooLong'), { count: String(preview.tooLong) }));
+  if (preview.secrets > 0) left.push(fillTemplate(t('memoryImportSecrets'), { count: String(preview.secrets) }));
   if (preview.more > 0) left.push(fillTemplate(t('memoryImportMore'), { count: String(preview.more) }));
 
   return (

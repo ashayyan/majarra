@@ -23,6 +23,7 @@ describe('readMemoryExport (P12-M2)', () => {
       items: ['Lives in Riyadh', 'Works on marketing at a nonprofit', 'Has two cats'],
       instructions: 1,
       tooLong: 0,
+      secrets: 0,
       more: 0,
     });
   });
@@ -71,9 +72,16 @@ describe('readMemoryExport (P12-M2)', () => {
     expect(reading.tooLong).toBe(1);
   });
 
+  it('leaves out lines holding a key, token, card or bank number, and counts them', () => {
+    const text = ['Lives in Riyadh', 'My card is 4242 4242 4242 4242', 'GitHub token ghp_' + 'a'.repeat(36), 'Plays oud'].join('\n');
+    const reading = readMemoryExport('facts.txt', text);
+    expect(reading.items).toEqual(['Lives in Riyadh', 'Plays oud']);
+    expect(reading.secrets).toBe(2);
+  });
+
   it('never throws on a broken file and strips control characters', () => {
     expect(readMemoryExport('broken.json', '{"memories": [').items).toEqual(['{"memories": [']);
     expect(readMemoryExport('x.txt', 'Likes\u0007 tea‮').items).toEqual(['Likes tea']);
-    expect(readMemoryExport('empty.json', '{}')).toEqual({ origin: 'file', items: [], instructions: 0, tooLong: 0, more: 0 });
+    expect(readMemoryExport('empty.json', '{}')).toEqual({ origin: 'file', items: [], instructions: 0, tooLong: 0, secrets: 0, more: 0 });
   });
 });

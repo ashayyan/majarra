@@ -1,12 +1,15 @@
-import { useEffect, useId, useRef, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import type { MajarraBridge } from '../bridge';
-import { useT } from '../i18n';
+import { useT, type MessageKey } from '../i18n';
 import { PixelIcon } from '../sprites';
+import { GroupTabs } from '../states/GroupTabs';
 import { LanguageSwitch } from '../LanguageSwitch';
+import { useCalendarSetting } from '../usage/calendar';
 import { YesRulesSection } from '../approval/YesRulesSection';
 import { PhoneSection } from '../connections/PhoneSection';
 import { SlackSection } from '../connections/SlackSection';
 import { TelegramSection } from '../connections/TelegramSection';
+import { OwnServerSection } from '../connections/OwnServerSection';
 import { BriefSection } from '../brief/BriefSection';
 import { AskBarSection } from '../askbar/AskBarSection';
 import { BotToBotSection } from '../rooms/BotToBotSection';
@@ -18,16 +21,29 @@ import { ModelApisSection } from './ModelApisSection';
 import { UpdatesSection } from './UpdatesSection';
 import { LearnedSection } from './LearnedSection';
 
+export const SETTINGS_GROUPS = ['general', 'bots', 'reach', 'advanced'] as const;
+export type SettingsGroup = (typeof SETTINGS_GROUPS)[number];
+
+const GROUP_NAME: Readonly<Record<SettingsGroup, MessageKey>> = {
+  general: 'settingsGroupGeneral',
+  bots: 'settingsGroupBots',
+  reach: 'settingsGroupReach',
+  advanced: 'settingsGroupAdvanced',
+};
+
 /**
- * P12-F3: one place for how Majarra behaves: language, notifications, working in the background
- * (P5-B6), what needs a yes, the phone, the morning brief, the ask bar, bots talking to each
- * other, the sites the bots stay signed in to and checking for a new version. Each section saves on its own; Esc goes back to the
- * conversation.
+ * P12-F3: one place for how Majarra behaves, in four groups so personal and technical settings
+ * do not mix: General (language, notifications, background, brief, ask bar, voice), Bots and
+ * safety (what needs a yes, what they learned, bots talking to each other, sites they stay signed
+ * in to), Phone and chat apps (phone, Slack, Telegram) and Advanced (model APIs, updates). Each
+ * section saves on its own; Esc goes back to the conversation.
  */
 export function SettingsScreen({ bridge, onClose }: { bridge: MajarraBridge; onClose: () => void }) {
   const t = useT();
   const titleId = useId();
   const languageId = useId();
+  const hijriHintId = useId();
+  const [calendar, setCalendar] = useCalendarSetting();
   const heading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
@@ -38,6 +54,61 @@ export function SettingsScreen({ bridge, onClose }: { bridge: MajarraBridge; onC
     if (e.key !== 'Escape' || e.defaultPrevented) return;
     e.preventDefault();
     onClose();
+  };
+
+  const panels: Readonly<Record<SettingsGroup, ReactNode>> = {
+    general: (
+      <>
+        <section className="phone settings-language" aria-labelledby={languageId}>
+          <div className="catalogue-head">
+            <h3 id={languageId} className="catalogue-title">
+              {t('settingsLanguageDates')}
+            </h3>
+          </div>
+          <LanguageSwitch />
+          <label className="memory-check settings-hijri">
+            <input
+              type="checkbox"
+              role="switch"
+              checked={calendar === 'hijri'}
+              aria-describedby={hijriHintId}
+              onChange={(e) => setCalendar(e.target.checked ? 'hijri' : 'gregory')}
+            />
+            <span>{t('usageHijri')}</span>
+          </label>
+          <p id={hijriHintId} className="field-hint">
+            {t('settingsHijriHint')}
+          </p>
+        </section>
+        <NotificationsSection bridge={bridge} />
+        <BackgroundSection bridge={bridge} />
+        <BriefSection bridge={bridge} />
+        <AskBarSection bridge={bridge} />
+        <VoiceSection bridge={bridge} />
+      </>
+    ),
+    bots: (
+      <>
+        <YesRulesSection bridge={bridge} />
+        <LearnedSection bridge={bridge} />
+        <BotToBotSection bridge={bridge} />
+        <BotSessionsSection bridge={bridge} />
+      </>
+    ),
+    reach: (
+      <>
+        <PhoneSection bridge={bridge} />
+        <SlackSection bridge={bridge} />
+        <TelegramSection bridge={bridge} />
+      </>
+    ),
+    advanced: (
+      <>
+        <ModelApisSection bridge={bridge} />
+        <OwnServerSection bridge={bridge} />
+        <UpdatesSection bridge={bridge} />
+      </>
+    ),
   };
 
   return (
@@ -55,42 +126,7 @@ export function SettingsScreen({ bridge, onClose }: { bridge: MajarraBridge; onC
         </button>
       </header>
 
-      <section className="phone settings-language" aria-labelledby={languageId}>
-        <div className="catalogue-head">
-          <h3 id={languageId} className="catalogue-title">
-            {t('language')}
-          </h3>
-        </div>
-        <LanguageSwitch />
-      </section>
-
-      <NotificationsSection bridge={bridge} />
-
-      <BackgroundSection bridge={bridge} />
-
-      <LearnedSection bridge={bridge} />
-
-      <YesRulesSection bridge={bridge} />
-
-      <PhoneSection bridge={bridge} />
-
-      <SlackSection bridge={bridge} />
-
-      <TelegramSection bridge={bridge} />
-
-      <BriefSection bridge={bridge} />
-
-      <AskBarSection bridge={bridge} />
-
-      <VoiceSection bridge={bridge} />
-
-      <ModelApisSection bridge={bridge} />
-
-      <BotToBotSection bridge={bridge} />
-
-      <BotSessionsSection bridge={bridge} />
-
-      <UpdatesSection bridge={bridge} />
+      <GroupTabs groups={SETTINGS_GROUPS} names={GROUP_NAME} label={t('settingsGroups')} panels={panels} />
     </section>
   );
 }

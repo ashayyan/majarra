@@ -43,10 +43,16 @@ extraResources:
     to: voice
     filter:
       - '**/*'
+  # P7-B6: node-pty for the coding chat's terminal, native, so outside the asar. Staged by
+  # scripts/stage-terminal.mjs during `build` with this platform's Node-API prebuilds only.
+  - from: build-terminal
+    to: terminal
+    filter:
+      - '**/*'
 
 asar: true
-# Everything is bundled by esbuild; the one native part (the speech engine, above) ships prebuilt
-# for Node-API, so there is nothing to rebuild.
+# Everything is bundled by esbuild; the native parts (the speech engine and node-pty, above) ship
+# prebuilt for Node-API, so there is nothing to rebuild.
 npmRebuild: false
 nodeGypRebuild: false
 
