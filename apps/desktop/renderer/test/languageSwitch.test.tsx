@@ -5,6 +5,9 @@ import { App } from '../src/App';
 import { readLocale } from '../src/bridge';
 import { LocaleRoot } from '../src/i18n';
 import { createMockBridge, type MockBridge } from '../src/mockBridge';
+import { one } from './sprites/helpers';
+import ar from '../src/i18n/ar.json';
+import en from '../src/i18n/en.json';
 
 function renderApp(bridge: MockBridge | null, initialLocale: 'ar' | 'en' = 'ar') {
   return render(
@@ -15,12 +18,26 @@ function renderApp(bridge: MockBridge | null, initialLocale: 'ar' | 'en' = 'ar')
 }
 
 const html = () => document.documentElement;
+const header = () => one<HTMLElement>(document, 'header.topbar');
+
+/** Runs a palette command by its label, as a person would from the title bar's Commands button. */
+async function runCommand(user: ReturnType<typeof userEvent.setup>, label: string) {
+  await user.click(within(header()).getByRole('button', { name: /الأوامر|Commands/ }));
+  await user.keyboard(label);
+  await user.keyboard('{Enter}');
+}
+
+/** DESIGN.md F3: the language switch lives in Settings, General. */
+const openSettings = (user: ReturnType<typeof userEvent.setup>, locale: 'ar' | 'en' = 'ar') =>
+  runCommand(user, (locale === 'ar' ? ar : en).cmdSettings);
 
 describe('language switch (D21)', () => {
-  it('shows both languages in the header, the current one pressed', () => {
+  it('shows both languages in Settings, the current one pressed, and none in the title bar', async () => {
+    const user = userEvent.setup();
     renderApp(createMockBridge());
+    expect(within(header()).queryByRole('group', { name: 'اللغة' })).toBeNull();
+    await openSettings(user);
     const group = screen.getByRole('group', { name: 'اللغة' });
-    expect(group.closest('header.topbar')).not.toBeNull();
     expect(within(group).getByRole('button', { name: 'العربية' })).toHaveAttribute('aria-pressed', 'true');
     const english = within(group).getByRole('button', { name: 'English' });
     expect(english).toHaveAttribute('aria-pressed', 'false');
@@ -36,6 +53,7 @@ describe('language switch (D21)', () => {
     expect(html()).toHaveAttribute('dir', 'rtl');
     expect(html()).toHaveAttribute('lang', 'ar');
 
+    await openSettings(user);
     await user.click(screen.getByRole('button', { name: 'English' }));
 
     expect(html()).toHaveAttribute('dir', 'ltr');
@@ -52,6 +70,7 @@ describe('language switch (D21)', () => {
     renderApp(bridge, 'en');
     expect(html()).toHaveAttribute('dir', 'ltr');
 
+    await openSettings(user, 'en');
     screen.getByRole('button', { name: 'العربية' }).focus();
     await user.keyboard('{Enter}');
 
@@ -65,6 +84,7 @@ describe('language switch (D21)', () => {
     const user = userEvent.setup();
     const bridge = createMockBridge();
     const first = renderApp(bridge);
+    await openSettings(user);
     await user.click(screen.getByRole('button', { name: 'English' }));
     await waitFor(() => expect(bridge.locale()).toBe('en'));
     first.unmount();
@@ -76,13 +96,14 @@ describe('language switch (D21)', () => {
     expect(saved).toBe('en');
     renderApp(bridge, saved ?? 'ar');
     expect(html()).toHaveAttribute('dir', 'ltr');
+    await openSettings(user, 'en');
     expect(screen.getByRole('button', { name: 'English' })).toHaveAttribute('aria-pressed', 'true');
   });
 
-  it('still switches on a plain Vite page with no bridge', async () => {
+  it('still switches from the palette on a plain Vite page with no bridge', async () => {
     const user = userEvent.setup();
     renderApp(null);
-    await user.click(screen.getByRole('button', { name: 'English' }));
+    await runCommand(user, 'English');
     expect(html()).toHaveAttribute('dir', 'ltr');
   });
 
@@ -90,6 +111,7 @@ describe('language switch (D21)', () => {
     const user = userEvent.setup();
     const bridge = createMockBridge({ fail: { 'settings.setLocale': 'INTERNAL' } });
     renderApp(bridge);
+    await openSettings(user);
     await user.click(screen.getByRole('button', { name: 'English' }));
     expect(html()).toHaveAttribute('dir', 'ltr');
     expect(bridge.locale()).toBe('ar');

@@ -33,7 +33,7 @@
 
 .shell--wide {
   block-size: 100vh;
-  grid-template-columns: 304px minmax(0, 1fr) auto;
+  grid-template-columns: 264px minmax(0, 1fr) auto;
   grid-template-rows: auto minmax(0, 1fr);
   grid-template-areas:
     'top top top'
@@ -65,14 +65,11 @@
 
 .topbar {
   grid-area: top;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  grid-template-areas:
-    'brand kpi actions';
+  display: flex;
   align-items: center;
-  column-gap: var(--s-6);
-  row-gap: var(--s-3);
-  padding-block-start: var(--s-3);
+  gap: var(--s-4);
+  min-inline-size: 0;
+  padding-block: var(--s-2);
   padding-inline: var(--s-5);
 }
 
@@ -106,102 +103,48 @@
   letter-spacing: 0.12em;
 }
 
-/* Today tile: the one place the day's totals live. */
+/* Today's cost: one quiet chip; the usage screen holds the rest of the day's numbers. */
 .kpi-today {
-  grid-area: kpi;
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: var(--s-5);
-  padding-block: var(--s-2);
-  padding-inline: var(--s-4);
-  background: var(--surface);
-  border: var(--border-card) solid var(--raised);
-  box-shadow: none;
+  gap: var(--s-2);
   min-inline-size: 0;
-}
-
-.kpi-today-label {
-  font: 700 16px/1.2 var(--f-display);
-  color: var(--sand);
-  padding-inline-end: var(--s-4);
-  border-inline-end: 1px solid var(--line);
-  align-self: stretch;
-  display: flex;
-  align-items: center;
-}
-
-.kpi-stat {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.kpi-stat-label {
-  font-size: 14px;
-  line-height: 1.2;
-  color: var(--sand);
-}
-
-.kpi-stat .num-pixel {
-  color: var(--canopus);
-}
-
-.budget {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-1);
-}
-
-.budget--none {
-  font-size: 14px;
-  color: var(--muted);
-}
-
-.budget-bar {
-  display: flex;
-  gap: 2px;
-  padding: 2px;
-  background: var(--night);
-  border: 1px solid var(--line);
-  inline-size: max-content;
-}
-
-.budget-cell {
-  inline-size: 8px;
-  block-size: 12px;
+  min-block-size: var(--control-h);
+  margin-inline-start: auto;
+  padding-inline: var(--s-3);
   background: var(--raised);
-}
-
-.budget-cell[data-cell='on'] {
-  background: var(--gold);
-}
-
-.budget-bar[data-near-cap] .budget-cell[data-cell='on'] {
-  background: var(--ember);
-}
-
-.budget-caption {
-  font-size: 12px;
-  line-height: 1.2;
+  border-radius: var(--radius-m);
+  font: 400 14px/1.2 var(--f-body);
   color: var(--sand);
-  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
-.budget-bar[data-near-cap] + .budget-caption {
+.kpi-cost {
+  font-weight: 600;
+  color: var(--canopus);
+  font-variant-numeric: tabular-nums;
+}
+
+.kpi-cap {
+  font-size: 12px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kpi-today[data-near-cap] {
+  box-shadow: inset 0 0 0 1px var(--ember);
+}
+
+.kpi-today[data-near-cap] .kpi-cost,
+.kpi-today[data-near-cap] .kpi-cap {
   color: var(--ember);
 }
 
-/* Controls: settings first (the theme toggle is the first keyboard stop), then commands. */
+/* Controls: Commands, then Stop all. */
 .topbar-actions {
-  grid-area: actions;
   display: flex;
-  align-items: center;
-  gap: var(--s-3);
-}
-
-.topbar-settings {
-  display: flex;
+  flex: none;
   align-items: center;
   gap: var(--s-2);
 }
@@ -607,38 +550,167 @@
   margin-block-start: auto;
 }
 
+/* ---------- UX-9 rail head, folds and foot (DESIGN.md §4, F11) ---------- */
+
+.rail-top {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+}
+
+.rail-search,
+.rail-new-chat,
+.rail-place {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  inline-size: 100%;
+  min-block-size: var(--control-h);
+  padding-inline: var(--s-3);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-m);
+  font: 400 14px/1.2 var(--f-body);
+  color: var(--canopus);
+  text-align: start;
+  cursor: pointer;
+}
+
+.rail-search {
+  background: var(--raised);
+  color: var(--sand);
+}
+
+.rail-search-label {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rail-new-chat:hover,
+.rail-place:hover,
+.rail-search:hover {
+  background: var(--raised);
+}
+
+.rail-place[aria-current='page'] {
+  background: var(--raised);
+  box-shadow: inset 2px 0 0 var(--gold);
+}
+
+.rail-place[aria-current='page']:dir(rtl) {
+  box-shadow: inset -2px 0 0 var(--gold);
+}
+
+.rail-search:focus-visible,
+.rail-new-chat:focus-visible,
+.rail-place:focus-visible,
+.rail-fold:focus-visible {
+  outline: var(--focus-width) solid var(--gold);
+  outline-offset: 2px;
+}
+
+.rail-fold {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: 0;
+  background: none;
+  border: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.rail-fold-mark {
+  transform: rotate(90deg);
+  opacity: 0.7;
+}
+
+.rail-fold[aria-expanded='false'] .rail-fold-mark {
+  transform: none;
+}
+
+.rail-fold[aria-expanded='false'] .rail-fold-mark:dir(rtl) {
+  transform: scaleX(-1);
+}
+
+/* Folded (the wide rail and the drawer): the head and its polite line stay, the list goes. */
+.rail-section[data-folded] > :not(.rail-bots-head):not([role='status']) {
+  display: none;
+}
+
+.rail-places {
+  list-style: none;
+  margin: 0;
+  margin-block-start: auto;
+  padding: 0;
+  padding-block-start: var(--s-3);
+  border-block-start: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+}
+
+/* Wide: the rail's search replaces the title bar's Commands button. Compact and narrow keep the
+   button; the rail's head and foot come back there with the drawer. */
+.shell--wide .topbar .btn-palette,
+.shell--compact .rail-top,
+.shell--narrow .rail-top,
+.shell--compact .rail-places,
+.shell--narrow .rail-places {
+  display: none;
+}
+
+/* UX-9: below 720 px the full rail opens as a modal drawer from the inline start (RailDrawer). */
+.rail-drawer {
+  position: fixed;
+  inset-block: 0;
+  inset-inline-start: 0;
+  inset-inline-end: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-inline-end: 1px solid var(--line);
+  inline-size: min(264px, calc(100vw - 48px));
+  max-inline-size: none;
+  block-size: 100dvh;
+  max-block-size: none;
+  background: var(--night);
+  color: var(--canopus);
+  overflow: hidden;
+}
+
+.rail-drawer::backdrop {
+  background: rgb(0 0 0 / 0.5);
+}
+
+.rail-drawer > .rail {
+  block-size: 100%;
+  box-sizing: border-box;
+}
+
+.btn-menu {
+  flex: none;
+  inline-size: var(--control-h);
+  padding: 0;
+  justify-content: center;
+}
+
 /* ---------- Compact (< 1024): the rail shows planets only ---------- */
 
-/* Below 1280 the header row cannot hold brand, totals and controls: the totals take a second row. */
-.shell--compact .topbar {
-  grid-template-columns: auto minmax(0, 1fr);
-  grid-template-areas:
-    'brand actions'
-    'kpi kpi';
-}
-
+/* Below 1280 the chip drops the cap's words; it still turns ember near the cap. */
+/* Below 1280 px the cap sentence leaves the screen but stays in the chip's spoken text. */
 @media (max-width: 1279.98px) {
-  .shell--wide .topbar {
-    grid-template-columns: auto minmax(0, 1fr);
-    grid-template-areas:
-      'brand actions'
-      'kpi kpi';
-  }
-}
-
-.shell--wide .topbar-actions,
-.shell--compact .topbar-actions {
-  justify-self: end;
-}
-
-.shell--compact .kpi-today,
-.shell--wide .kpi-today {
-  justify-self: start;
-}
-
-@media (min-width: 1280px) {
-  .shell--wide .kpi-today {
-    justify-self: center;
+  .kpi-cap {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }
 
@@ -717,53 +789,24 @@
 
 /* ---------- Narrow (< 600): one column, a top strip of planets ---------- */
 
+/* Narrow: still one row. The name and the chip's label go first; Stop all always stays. */
 .shell--narrow .topbar {
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas:
-    'brand theme'
-    'kpi kpi'
-    'lang palette'
-    'stop stop';
-  column-gap: var(--s-3);
-  padding-inline: var(--s-4);
+  gap: var(--s-2);
+  padding-inline: var(--s-3);
 }
 
-/* Narrow: the controls take their own rows, in the same order as the keyboard reaches them. */
-.shell--narrow .topbar-actions,
-.shell--narrow .topbar-settings {
-  display: contents;
-}
-
-.shell--narrow .btn-icon {
-  grid-area: theme;
-}
-
-.shell--narrow .lang-switch {
-  grid-area: lang;
-}
-
-.shell--narrow .btn-palette {
-  grid-area: palette;
-}
-
-.shell--narrow .btn-stop {
-  grid-area: stop;
-  justify-content: center;
-}
-
-.shell--narrow .brand-ar {
-  font-size: 28px;
+.shell--narrow .brand-ar,
+.shell--narrow .kpi-today-label {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .shell--narrow .wordmark {
   display: none;
-}
-
-.shell--narrow .kpi-today {
-  justify-self: stretch;
-  flex-wrap: wrap;
-  row-gap: var(--s-2);
-  column-gap: var(--s-4);
 }
 
 .shell--narrow .rail-galaxy {

@@ -4,7 +4,7 @@ import path from 'node:path';
 import { SETTINGS_FILE_NAME, launchApp, type LaunchedApp } from '../launch-app.js';
 
 // P1.5-F3 (D21): the UI language follows Windows on first run, is saved in the profile, and
-// the header switch changes it. The window title stays 'مجرة' in both languages.
+// the switch in Settings changes it. The window title stays 'مجرة' in both languages.
 
 const APP_TITLE = 'مجرة';
 
@@ -49,10 +49,15 @@ test('first run follows the Windows display language and saves it', async () => 
   }
 });
 
-test('the header switch changes the language and saves it', async () => {
+test('the Settings switch changes the language and saves it', async () => {
   const launched = await launchApp({ locale: 'ar' });
   try {
     const { page } = launched;
+    // DESIGN.md F3: the language switch left the title bar for Settings, General.
+    await expect(page.getByRole('button', { name: /أوقف كل البوتات/ })).toBeVisible();
+    await page.keyboard.press('Control+KeyK');
+    await page.getByRole('combobox', { name: 'الأوامر' }).fill('افتح الإعدادات');
+    await page.keyboard.press('Enter');
     await page.getByRole('group', { name: 'اللغة' }).getByRole('button', { name: 'English' }).click();
     await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
@@ -60,6 +65,10 @@ test('the header switch changes the language and saves it', async () => {
 
     await page.reload();
     await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
+    await expect(page.getByRole('button', { name: /Stop all/ })).toBeVisible();
+    await page.keyboard.press('Control+KeyK');
+    await page.getByRole('combobox', { name: 'Commands' }).fill('Open settings');
+    await page.keyboard.press('Enter');
     await expect(page.getByRole('group', { name: 'Language' }).getByRole('button', { name: 'English' })).toHaveAttribute(
       'aria-pressed',
       'true',

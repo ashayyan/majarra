@@ -48,6 +48,19 @@ describe('P12-F3 settings screen', () => {
     });
   }
 
+  it('switches to light mode from General when the app passes its theme', async () => {
+    const onToggleTheme = vi.fn();
+    render(
+      <I18nProvider locale="en">
+        <SettingsScreen bridge={createMockBridge()} onClose={vi.fn()} theme="dark" onToggleTheme={onToggleTheme} />
+      </I18nProvider>,
+    );
+    const toggle = screen.getByRole('switch', { name: en.lightMode });
+    expect(toggle).not.toBeChecked();
+    await userEvent.setup().click(toggle);
+    expect(onToggleTheme).toHaveBeenCalledTimes(1);
+  });
+
   it('sets Hijri dates for the usage screen from General, kept on this device', async () => {
     const { user } = setup('ar');
     const hijri = screen.getByRole('switch', { name: ar.usageHijri });

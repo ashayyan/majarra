@@ -48,6 +48,7 @@ const ICONS = {
   // P2-F2: a speech bubble (new chat with a bot) and a plus (a new planet), drawn in currentColor.
   chat: fromRows(['#######', '#.....#', '#.#.#.#', '#.....#', '###.###', '..##...', '..#....'], { '#': 'var(--icon-ink)' }),
   plus: fromRows(['..#..', '..#..', '#####', '..#..', '..#..'], { '#': 'var(--icon-ink)' }),
+  menu: fromRows(['#######', '.......', '#######', '.......', '#######'], { '#': 'var(--icon-ink)' }),
   // P2-F2: the room lead's crown, in gold.
   // P2-F1: a pencil (edit a bot) and a return arrow (continue the last chat), drawn in currentColor.
   edit: fromRows(['.....##', '....###', '...###.', '..###..', '.###...', '##.....', '###....'], { '#': 'var(--icon-ink)' }),
@@ -78,6 +79,7 @@ const SIZE: Record<IconName, number> = {
   chevron: 5,
   chat: 7,
   plus: 5,
+  menu: 7,
   edit: 7,
   resume: 7,
   crown: 7,

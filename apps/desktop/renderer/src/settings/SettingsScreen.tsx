@@ -4,6 +4,7 @@ import { useT, type MessageKey } from '../i18n';
 import { PixelIcon } from '../sprites';
 import { GroupTabs } from '../states/GroupTabs';
 import { LanguageSwitch } from '../LanguageSwitch';
+import type { Theme } from '../theme';
 import { useCalendarSetting } from '../usage/calendar';
 import { YesRulesSection } from '../approval/YesRulesSection';
 import { PhoneSection } from '../connections/PhoneSection';
@@ -38,7 +39,18 @@ const GROUP_NAME: Readonly<Record<SettingsGroup, MessageKey>> = {
  * in to), Phone and chat apps (phone, Slack, Telegram) and Advanced (model APIs, updates). Each
  * section saves on its own; Esc goes back to the conversation.
  */
-export function SettingsScreen({ bridge, onClose }: { bridge: MajarraBridge; onClose: () => void }) {
+export function SettingsScreen({
+  bridge,
+  onClose,
+  theme,
+  onToggleTheme,
+}: {
+  bridge: MajarraBridge;
+  onClose: () => void;
+  /** The app's theme; without it (the screen on its own) the switch is left out. */
+  theme?: Theme;
+  onToggleTheme?: () => void;
+}) {
   const t = useT();
   const titleId = useId();
   const languageId = useId();
@@ -66,6 +78,12 @@ export function SettingsScreen({ bridge, onClose }: { bridge: MajarraBridge; onC
             </h3>
           </div>
           <LanguageSwitch />
+          {theme !== undefined && onToggleTheme && (
+            <label className="memory-check settings-theme">
+              <input type="checkbox" role="switch" checked={theme === 'light'} onChange={() => onToggleTheme()} />
+              <span>{t('lightMode')}</span>
+            </label>
+          )}
           <label className="memory-check settings-hijri">
             <input
               type="checkbox"

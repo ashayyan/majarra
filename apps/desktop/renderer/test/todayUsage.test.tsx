@@ -82,13 +82,13 @@ describe('header Today KPI in the app', () => {
       </I18nProvider>,
     );
     const kpi = screen.getByRole('group', { name: 'Today' });
-    expect(await within(kpi).findByText('12.4K')).toBeInTheDocument();
-    expect(within(kpi).getByText('$0.31')).toBeInTheDocument();
+    expect(await within(kpi).findByText('$0.31')).toBeInTheDocument();
     act(() => bridge.emitUsageUpdated({ tokens: 20_000, costUsd: 1.9, backgroundCostUsd: 0.02, capUsd: 2 }));
-    expect(within(kpi).getByText('20K')).toBeInTheDocument();
+    expect(within(kpi).getByText('$1.90')).toBeInTheDocument();
     expect(within(kpi).getByText(/near the cap/i)).toBeInTheDocument();
     act(() => bridge.emitUsageUpdated({ tokens: 20_000, costUsd: 1.9, backgroundCostUsd: 0.02, capUsd: null }));
-    expect(within(kpi).getByText('No daily cap')).toBeInTheDocument();
+    expect(within(kpi).queryByText(/near the cap/i)).toBeNull();
+    expect(kpi).not.toHaveAttribute('data-near-cap');
   });
 
   it('the dev mock answers the same numbers the sample galaxy shows', () => {

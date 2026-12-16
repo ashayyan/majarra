@@ -6,7 +6,8 @@ import type { BotSummary, JobView, MajarraBridge, RoomSummary, RoutineFired, Rou
 import { EMPTY_GALAXY, fillTemplate, type BotView, type GalaxyView, type RoomView } from './galaxy/model';
 import { GalaxyRail, type RoutineView } from './shell/GalaxyRail';
 import { Topbar } from './shell/Topbar';
-import { useShellLayout } from './shell/useShellLayout';
+import { useDrawerWidth, useShellLayout } from './shell/useShellLayout';
+import { RailDrawer } from './shell/RailDrawer';
 import { useTodayUsage } from './shell/useTodayUsage';
 import { ThreadList } from './ThreadList';
 import { ChatView } from './chat/ChatView';
@@ -110,6 +111,10 @@ export function App({
   const setLocale = useSetLocale();
   const [theme, toggleTheme] = useTheme();
   const layout = useShellLayout();
+  const drawerWidth = useDrawerWidth();
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  // Widening past the drawer breakpoint closes it, so narrowing again doesn't bring it back unasked.
+  if (drawerOpen && !drawerWidth) setDrawerOpen(false);
   const [chat, setChat] = useState<OpenChat>({ view: 0, threadId: null });
   const [reloadKey, setReloadKey] = useState(0);
   const refreshList = () => setReloadKey((n) => n + 1);
@@ -315,6 +320,14 @@ export function App({
   const [runPanel] = useState(createRunPanelStore);
   // P1-F3: the usage screen covers the chat without unmounting it, so a reply keeps streaming.
   const [view, setView] = useState<MainView>('chat');
+  // Opening a chat or an editor from outside the drawer (a Majarra link, Quick Ask, a notice) closes it too,
+  // so the modal never covers where the person was sent. Only a change closes it; nothing reopens it.
+  const navKey = [view, chat.view, chat.threadId, editor !== null, roomEditor !== null, routineEditor !== null, memoryOpen].join('|');
+  const [drawerNav, setDrawerNav] = useState(navKey);
+  if (drawerNav !== navKey) {
+    setDrawerNav(navKey);
+    if (drawerOpen) setDrawerOpen(false);
+  }
   const openUsage = bridge ? () => setView('usage') : undefined;
   // P4-F1: the logbook (audit log) covers the chat the same way; from the palette or the run panel.
   const openLogbook = bridge ? () => setView('logbook') : undefined;
@@ -505,30 +518,24 @@ export function App({
     }
   });
 
-  return (
-    <div className={`shell shell--${layout}`} data-view={view}>
-      <div className="sky" aria-hidden="true">
-        <Starfield scale={4} />
-      </div>
 
-      <Topbar
-        today={today}
-        theme={theme}
-        onToggleTheme={toggleTheme}
-        onStopAll={onStopAll}
-        paletteOpen={paletteOpen}
-        onOpenPalette={() => setPaletteOpen(true)}
-        {...(openUsage ? { onOpenUsage: openUsage } : {})}
-        usageOpen={view === 'usage'}
-      />
-
-      <PcBar bridge={bridge} />
-      <RecordingBar bridge={bridge} onDraft={() => setMemoryOpen(true)} />
-
+  const rail = (foldable: boolean) => (
       <GalaxyRail
+        foldable={foldable}
         bots={railBots}
         rooms={railRooms}
         memoryOpen={memoryOpen}
+        nav={{
+          onSearch: () => setPaletteOpen(true),
+          searchOpen: paletteOpen,
+          onNewChat: bridge ? newChat : undefined,
+          places: {
+            ...(openUsage ? { usage: openUsage } : {}),
+            ...(openConnections ? { connections: openConnections } : {}),
+            ...(openSettings ? { settings: openSettings } : {}),
+          },
+          current: view,
+        }}
         {...(openMemory ? { onOpenMemory: openMemory } : {})}
         {...(liveBots
           ? {
@@ -599,6 +606,32 @@ export function App({
           }
         />
       </GalaxyRail>
+  );
+
+  return (
+    <div className={`shell shell--${layout}`} data-view={view}>
+      <div className="sky" aria-hidden="true">
+        <Starfield scale={4} />
+      </div>
+
+      <Topbar
+        today={today}
+        onStopAll={onStopAll}
+        paletteOpen={paletteOpen}
+        onOpenPalette={() => setPaletteOpen(true)}
+        {...(openUsage ? { onOpenUsage: openUsage } : {})}
+        usageOpen={view === 'usage'}
+        onOpenMenu={drawerWidth ? () => setDrawerOpen(true) : undefined}
+        menuOpen={drawerOpen}
+      />
+
+      <PcBar bridge={bridge} />
+      <RecordingBar bridge={bridge} onDraft={() => setMemoryOpen(true)} />
+
+      {rail(layout === 'wide')}
+      <RailDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)}>
+        {rail(true)}
+      </RailDrawer>
 
       {/* Esc cancels a run only while the thread is on screen; on the usage screen or logbook it goes back. */}
       <main className="content" data-view={view} {...(view === 'chat' ? threadScope : {})}>
@@ -607,7 +640,9 @@ export function App({
           <LogbookScreen bridge={bridge} bots={liveBots} rooms={liveRooms} threads={threads} onClose={closeUsage} />
         )}
         {bridge && view === 'connections' && <ConnectionsScreen bridge={bridge} onClose={closeUsage} />}
-        {bridge && view === 'settings' && <SettingsScreen bridge={bridge} onClose={closeUsage} />}
+        {bridge && view === 'settings' && (
+          <SettingsScreen bridge={bridge} onClose={closeUsage} theme={theme} onToggleTheme={toggleTheme} />
+        )}
         {bridge && view === 'pipeline' && (
           <PipelineScreen bridge={bridge} bots={liveBots ?? []} onClose={closeUsage} onStarted={openPipelineChat} />
         )}

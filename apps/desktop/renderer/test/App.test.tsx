@@ -26,26 +26,22 @@ describe('App shell', () => {
   it('sets dark theme on the root by default', () => {
     render(<App />);
     expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
-    expect(screen.getByRole('button', { name: 'الوضع الفاتح' })).toHaveAttribute('aria-pressed', 'false');
+    // DESIGN.md F3: the theme lives in Settings and the palette, not the title bar.
+    expect(screen.queryByRole('button', { name: ar.lightMode })).toBeNull();
   });
 
-  it('switches to light theme and remembers it', async () => {
+  it('switches to light theme from the palette and remembers it, then back from the keyboard', async () => {
     const user = userEvent.setup();
     render(<App />);
-    await user.click(screen.getByRole('button', { name: 'الوضع الفاتح' }));
+    const run = async (label: string) => {
+      await user.click(screen.getByRole('button', { name: new RegExp(ar.paletteOpen) }));
+      await user.keyboard(label);
+      await user.keyboard('{Enter}');
+    };
+    await run(ar.cmdThemeLight);
     expect(document.documentElement).toHaveAttribute('data-theme', 'light');
-    expect(screen.getByRole('button', { name: 'الوضع الفاتح' })).toHaveAttribute('aria-pressed', 'true');
     expect(localStorage.getItem(THEME_KEY)).toBe('light');
-  });
-
-  it('theme toggle works from the keyboard', async () => {
-    const user = userEvent.setup();
-    render(<App />);
-    const toggle = screen.getByRole('button', { name: 'الوضع الفاتح' });
-    toggle.focus();
-    await user.keyboard('{Enter}');
-    expect(document.documentElement).toHaveAttribute('data-theme', 'light');
-    await user.keyboard(' ');
+    await run(ar.cmdThemeDark);
     expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
   });
 
@@ -55,10 +51,11 @@ describe('App shell', () => {
     expect(document.documentElement).toHaveAttribute('data-theme', 'light');
   });
 
-  it('shows today\'s usage in the header in the 24px pixel number style', () => {
+  it("shows today's cost in the header as one quiet chip, in the interface font", () => {
     render(<App />);
     const kpi = within(screen.getByRole('banner')).getByRole('group', { name: 'اليوم' });
-    expect(within(kpi).getByText('0')).toHaveClass('num-pixel', 'num-pixel--secondary');
+    expect(within(kpi).getByText('$0.00')).toHaveClass('kpi-cost');
+    expect(kpi.querySelector('.num-pixel')).toBeNull();
   });
 
   it('shows the thread list in the galaxy rail, read through the bridge', async () => {

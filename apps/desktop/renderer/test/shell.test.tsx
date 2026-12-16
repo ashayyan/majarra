@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App } from '../src/App';
@@ -68,39 +68,40 @@ describe('UX-1 shell structure (UX.md §2)', () => {
   });
 });
 
-describe('header KPI: today tokens and cost', () => {
-  it('shows tokens and cost in Jersey 10 at 24px with a pixel budget bar', () => {
+describe("title bar: today's cost (DESIGN.md F3)", () => {
+  it("shows today's cost as one chip, with the cap's share in words and no tokens or bar", () => {
     renderShell({ galaxy: { ...EMPTY_GALAXY, today: { tokens: 12_400, costUsd: 0.31, capUsd: 2 } } });
     const kpi = screen.getByRole('group', { name: 'اليوم' });
-    const tokens = within(kpi).getByText('12.4K');
     const cost = within(kpi).getByText('$0.31');
-    for (const n of [tokens, cost]) {
-      expect(n).toHaveClass('num-pixel', 'num-pixel--secondary');
-      expect(n).toHaveAttribute('dir', 'ltr');
-    }
-    expect(tokens).toHaveAttribute('value', '12400');
-    const bar = within(kpi).getByRole('meter', { name: ar.budgetLabel });
-    expect(bar).toHaveAttribute('aria-valuenow', '16');
-    expect(bar.getAttribute('aria-valuetext')).toContain('$2.00');
-    expect(bar.querySelectorAll('[data-cell="on"]')).toHaveLength(2);
-    expect(bar).not.toHaveAttribute('data-near-cap');
+    expect(cost).toHaveClass('kpi-cost');
+    expect(cost).not.toHaveClass('num-pixel');
+    expect(cost).toHaveAttribute('dir', 'ltr');
+    expect(within(kpi).queryByText('12.4K')).toBeNull();
+    expect(within(kpi).queryByRole('meter')).toBeNull();
+    expect(within(kpi).getByText(ar.budgetUsed.replace('{percent}', '16').replace('{cap}', '$2.00'))).toBeInTheDocument();
+    expect(kpi).not.toHaveAttribute('data-near-cap');
   });
 
-  it('turns the bar ember near the cap and says so in words', () => {
+  it('turns ember near the cap and says so in words', () => {
     renderShell({ galaxy: { ...EMPTY_GALAXY, today: { tokens: 90_000, costUsd: 1.8, capUsd: 2 } } }, 'en');
     const kpi = screen.getByRole('group', { name: 'Today' });
-    const bar = within(kpi).getByRole('meter', { name: 'Daily cap' });
-    expect(bar).toHaveAttribute('data-near-cap', 'true');
+    expect(kpi).toHaveAttribute('data-near-cap', 'true');
     expect(within(kpi).getByText(/near the cap/i)).toBeInTheDocument();
   });
 
-  it('with no cap set, says so instead of showing an empty bar', () => {
+  it('with no cap set, shows only the cost', () => {
     renderShell({}, 'en');
     const kpi = screen.getByRole('group', { name: 'Today' });
-    expect(within(kpi).getByText('0')).toHaveClass('num-pixel--secondary');
     expect(within(kpi).getByText('$0.00')).toBeInTheDocument();
-    expect(within(kpi).queryByRole('meter')).toBeNull();
-    expect(within(kpi).getByText('No daily cap')).toBeInTheDocument();
+    expect(within(kpi).queryByText('No daily cap')).toBeNull();
+  });
+
+  it('keeps theme and language out of the title bar (Settings and the palette hold them)', () => {
+    renderShell();
+    const header = one<HTMLElement>(document, 'header.topbar');
+    expect(within(header).queryByRole('group', { name: ar.language })).toBeNull();
+    expect(within(header).queryByRole('button', { name: ar.lightMode })).toBeNull();
+    expect(within(header).getByRole('button', { name: ar.stopAll })).toBeInTheDocument();
   });
 });
 
@@ -203,15 +204,9 @@ describe('Stop all bots (kill switch, UX.md §1.5)', () => {
     expect(screen.getByRole('button', { name: 'Stop all bots' })).toBeInTheDocument();
   });
 
-  it('is reachable by keyboard right after the header settings, theme toggle still first', async () => {
+  it("is reachable by keyboard right after Commands, the title bar's first stop", async () => {
     const user = userEvent.setup();
     renderShell();
-    await user.tab();
-    expect(screen.getByRole('button', { name: 'الوضع الفاتح' })).toHaveFocus();
-    await user.tab();
-    expect(screen.getByRole('button', { name: 'العربية' })).toHaveFocus();
-    await user.tab();
-    expect(screen.getByRole('button', { name: 'English' })).toHaveFocus();
     await user.tab();
     expect(screen.getByRole('button', { name: /الأوامر/ })).toHaveFocus();
     await user.tab();
@@ -325,5 +320,45 @@ describe('responsive layout classes', () => {
     renderShell({ galaxy: SAMPLE_GALAXY }, 'en');
     const list = within(rail('Galaxy')).getByRole('list', { name: 'Bots' });
     for (const bot of SAMPLE_GALAXY.bots) expect(within(list).getByText(bot.name)).toBeInTheDocument();
+  });
+});
+
+describe('UX-9 rail head, folds and foot (DESIGN.md §4, F11)', () => {
+  beforeEach(() => window.localStorage.clear());
+
+  it('starts with search, which opens the palette, and New chat', async () => {
+    const user = userEvent.setup();
+    renderShell({ galaxy: SAMPLE_GALAXY, bridge: createMockBridge({ threads: SAMPLE_THREADS }) });
+    const search = within(rail()).getByRole('button', { name: ar.railSearch });
+    expect(search).toHaveAttribute('aria-expanded', 'false');
+    await user.click(search);
+    expect(screen.getByRole('dialog', { name: ar.paletteTitle })).toBeInTheDocument();
+    expect(within(rail()).getByRole('button', { name: ar.chatNew })).toBeInTheDocument();
+  });
+
+  it('ends with Usage, Connected apps and Settings; the open one is marked', async () => {
+    const user = userEvent.setup();
+    renderShell({ galaxy: SAMPLE_GALAXY, bridge: createMockBridge({ threads: SAMPLE_THREADS }) });
+    const places = within(rail()).getByRole('list', { name: ar.railPlacesNav });
+    expect(within(places).getAllByRole('button').map((b) => b.textContent)).toEqual([
+      ar.usageTitle,
+      ar.connTitle,
+      ar.settingsTitle,
+    ]);
+    await user.click(within(places).getByRole('button', { name: ar.settingsTitle }));
+    expect(within(places).getByRole('button', { name: ar.settingsTitle })).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('folds a section from its title and remembers it on this device', async () => {
+    const user = userEvent.setup();
+    const { unmount } = renderShell({ galaxy: SAMPLE_GALAXY, bridge: createMockBridge({ threads: SAMPLE_THREADS }) });
+    const fold = within(rail()).getByRole('button', { name: ar.botsNav });
+    expect(fold).toHaveAttribute('aria-expanded', 'true');
+    await user.click(fold);
+    expect(fold).toHaveAttribute('aria-expanded', 'false');
+    expect(fold.closest('section')).toHaveAttribute('data-folded', 'true');
+    unmount();
+    renderShell({ galaxy: SAMPLE_GALAXY, bridge: createMockBridge({ threads: SAMPLE_THREADS }) });
+    expect(within(rail()).getByRole('button', { name: ar.botsNav })).toHaveAttribute('aria-expanded', 'false');
   });
 });

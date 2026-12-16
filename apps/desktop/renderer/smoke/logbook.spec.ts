@@ -1,5 +1,14 @@
 import { expect, test, type Page } from '@playwright/test';
 
+/** DESIGN.md F3: the language switch left the title bar; the palette (or Settings) switches it. */
+async function toEnglish(page: Page) {
+  await expect(page.getByRole('button', { name: 'أوقف كل البوتات' })).toBeVisible();
+  await page.keyboard.press('Control+KeyK');
+  await page.getByRole('combobox', { name: 'الأوامر' }).fill('English');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
+}
+
 // P4-F1: the logbook against the real renderer build, the preload stubbed at the window.majarra
 // boundary (as galaxy.spec.ts does): three bots, a recorded audit log over four days answered by
 // audit.list with its filters and paging, audit.export counted, and hooks to push audit.appended
@@ -155,7 +164,7 @@ for (const theme of ['dark', 'light'] as const) {
       await page.setViewportSize({ width: 1280, height: 860 });
       await page.addInitScript((t) => localStorage.setItem('majarra.theme', t), theme);
       await page.goto('/');
-      if (en) await page.getByRole('group', { name: 'اللغة' }).getByRole('button', { name: 'English' }).click();
+      if (en) await toEnglish(page);
       await expect(page.getByRole('navigation').getByRole('button', { name: /^General/ })).toBeVisible();
       await openFromPalette(page, en ? 'Logbook' : 'السجل');
       await expect(page.getByRole('heading', { level: 2, name: en ? 'Logbook' : 'السجل' })).toBeFocused();
@@ -190,7 +199,7 @@ for (const theme of ['dark', 'light'] as const) {
       await page.setViewportSize({ width: 360, height: 780 });
       await page.addInitScript((t) => localStorage.setItem('majarra.theme', t), theme);
       await page.goto('/');
-      if (en) await page.getByRole('group', { name: 'اللغة' }).getByRole('button', { name: 'English' }).click();
+      if (en) await toEnglish(page);
       await expect(page.getByRole('textbox')).toBeVisible();
       await openFromPalette(page, 'audit');
       await expect(page.getByRole('heading', { level: 2, name: en ? 'Logbook' : 'السجل' })).toBeVisible();
