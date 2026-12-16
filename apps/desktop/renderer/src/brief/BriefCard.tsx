@@ -1,10 +1,30 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { BriefFirstView, BriefView, MajarraBridge } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
 import { useLocale, useT, type Locale, type MessageKey } from '../i18n';
 import { SuhailNote } from '../states/SuhailNote';
 import { formatRunTime } from '../usage/format';
 import { getBrief, onBriefMade } from './api';
+
+/** The madeAt of the brief the person folded; a new brief opens unfolded. */
+const FOLDED_KEY = 'majarra.brief.folded';
+
+function readFolded(): string | null {
+  try {
+    return window.localStorage.getItem(FOLDED_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function writeFolded(madeAt: string | null) {
+  try {
+    if (madeAt) window.localStorage.setItem(FOLDED_KEY, madeAt);
+    else window.localStorage.removeItem(FOLDED_KEY);
+  } catch {
+    // Unavailable storage: the fold still holds while the window is open.
+  }
+}
 
 /** How often the window reads today's brief again. */
 export const BRIEF_READ_EVERY_MS = 5 * 60_000;
@@ -45,20 +65,49 @@ interface BriefCardProps {
   bridge: MajarraBridge;
   /** Put the draft in a new chat and show it. */
   onPlan: (draft: string) => void;
+  /** Unfold the card and move the focus to it, once (Show today's brief, or its notification). */
+  reveal?: boolean;
+  onRevealed?: () => void;
 }
 
 /**
- * P12-G4: today's morning brief in the corner once it is made: meetings still to come, mail that
+ * P12-G4: today's morning brief, the first card on Home (UX-10, DESIGN F2), once it is made: meetings still to come, mail that
  * names a deadline, and jobs waiting on the person. P12-G5 adds what to look at first, Slack
  * messages to the person and Notion pages with action items. "Plan my day" puts a draft in a new chat;
- * Dismiss hides it until tomorrow's brief.
+ * Fold leaves one line until tomorrow's brief, and Show opens it again.
  */
-export function BriefCard({ bridge, onPlan }: BriefCardProps) {
+export function BriefCard({ bridge, onPlan, reveal = false, onRevealed }: BriefCardProps) {
   const t = useT();
   const locale = useLocale();
   const headingId = useId();
   const [brief, setBrief] = useState<BriefView | null>(null);
-  const [dismissed, setDismissed] = useState<string | null>(null);
+  const [folded, setFolded] = useState<string | null>(readFolded);
+  // Fold and Show replace each other: focus moves to the new button, so the keyboard keeps its place.
+  const toggle = useRef<HTMLButtonElement>(null);
+  const toggled = useRef(false);
+  const fold = (madeAt: string | null) => {
+    writeFolded(madeAt);
+    setFolded(madeAt);
+    toggled.current = true;
+  };
+  useLayoutEffect(() => {
+    if (!toggled.current) return;
+    toggled.current = false;
+    toggle.current?.focus();
+  }, [folded]);
+
+  // A reveal unfolds the card first (set while rendering, so it lands before the focus moves).
+  if (reveal && brief && folded !== null) {
+    writeFolded(null);
+    setFolded(null);
+  }
+  const card = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (!reveal || !brief || folded !== null) return;
+    card.current?.scrollIntoView?.({ block: 'nearest' });
+    card.current?.focus();
+    onRevealed?.();
+  }, [reveal, brief, folded, onRevealed]);
 
   useEffect(() => {
     let live = true;
@@ -69,7 +118,6 @@ export function BriefCard({ bridge, onPlan }: BriefCardProps) {
     read();
     const timer = setInterval(read, BRIEF_READ_EVERY_MS);
     const stop = onBriefMade((made) => {
-      setDismissed(null);
       setBrief(made);
     });
     return () => {
@@ -79,10 +127,22 @@ export function BriefCard({ bridge, onPlan }: BriefCardProps) {
     };
   }, [bridge]);
 
-  if (!brief || dismissed === brief.madeAt) return null;
+  if (!brief) return null;
+  if (folded === brief.madeAt) {
+    return (
+      <section className="brief-card brief-card-folded" aria-labelledby={headingId}>
+        <h3 id={headingId} className="brief-title">
+          {t('briefCardTitle')}
+        </h3>
+        <button ref={toggle} type="button" className="btn btn-ghost btn-small" aria-expanded={false} onClick={() => fold(null)}>
+          {t('briefShow')}
+        </button>
+      </section>
+    );
+  }
   const nothing = !brief.calendar && !brief.mail && !brief.chat && !brief.notebook;
   return (
-    <section className="brief-card" aria-labelledby={headingId}>
+    <section ref={card} tabIndex={-1} className="brief-card" aria-labelledby={headingId}>
       <SuhailNote
         tone="notice"
         action={
@@ -90,8 +150,8 @@ export function BriefCard({ bridge, onPlan }: BriefCardProps) {
             <button type="button" className="btn btn-primary btn-small" onClick={() => onPlan(briefDraft(brief, t, locale))}>
               {t('briefPlan')}
             </button>
-            <button type="button" className="btn btn-ghost btn-small" onClick={() => setDismissed(brief.madeAt)}>
-              {t('briefDismiss')}
+            <button ref={toggle} type="button" className="btn btn-ghost btn-small" aria-expanded onClick={() => fold(brief.madeAt)}>
+              {t('briefFold')}
             </button>
           </span>
         }

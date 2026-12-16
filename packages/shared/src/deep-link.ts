@@ -36,6 +36,13 @@ export const deepLinkSchema = z.discriminatedUnion('kind', [
 export type DeepLink = z.output<typeof deepLinkSchema>;
 
 /**
+ * What main pushes to Majarra's own window on DEEP_LINK_CHANNEL: a link, or (UX-10) main's own
+ * "show the brief" when the person clicks the morning brief's notification. No address reads as that.
+ */
+export const deepLinkPayloadSchema = z.union([deepLinkSchema, z.strictObject({ kind: z.literal('brief') })]);
+export type DeepLinkPayload = z.output<typeof deepLinkPayloadSchema>;
+
+/**
  * The window asks once, after it can listen, for a link that arrived while it was still loading
  * (the link that launched Majarra, most often). Main hands it over once and forgets it.
  */
@@ -43,12 +50,8 @@ export const deepLinkRequestSchemas = {
   'deepLink.take': z.strictObject({}),
 } as const;
 export const deepLinkResponseSchemas = {
-  'deepLink.take': z.strictObject({ link: deepLinkSchema.nullable() }),
+  'deepLink.take': z.strictObject({ link: deepLinkPayloadSchema.nullable() }),
 } as const;
-
-/** What main pushes to Majarra's own window on DEEP_LINK_CHANNEL. */
-export const deepLinkPayloadSchema = deepLinkSchema;
-export type DeepLinkPayload = DeepLink;
 
 function uuidOrNull(value: string): string | null {
   return UUID.test(value) ? value.toLowerCase() : null;

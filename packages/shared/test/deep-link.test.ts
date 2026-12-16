@@ -77,6 +77,12 @@ describe('deep links (P12-I5)', () => {
     }
   });
 
+  it("main's brief push is a payload no link reads as (UX-10)", () => {
+    expect(deepLinkPayloadSchema.safeParse({ kind: 'brief' }).success).toBe(true);
+    expect(deepLinkPayloadSchema.safeParse({ kind: 'brief', send: true }).success).toBe(false);
+    expect(parseDeepLink('majarra://brief')).toBeNull();
+  });
+
   it('formats a link the parser reads back', () => {
     for (const link of [
       { kind: 'bot', botId: BOT },

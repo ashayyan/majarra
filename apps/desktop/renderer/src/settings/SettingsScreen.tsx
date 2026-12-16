@@ -44,12 +44,15 @@ export function SettingsScreen({
   onClose,
   theme,
   onToggleTheme,
+  onShowBrief,
 }: {
   bridge: MajarraBridge;
   onClose: () => void;
   /** The app's theme; without it (the screen on its own) the switch is left out. */
   theme?: Theme;
   onToggleTheme?: () => void;
+  /** Open Home with today's brief once "Show today's brief" made it. */
+  onShowBrief?: () => void;
 }) {
   const t = useT();
   const titleId = useId();
@@ -100,7 +103,7 @@ export function SettingsScreen({
         </section>
         <NotificationsSection bridge={bridge} />
         <BackgroundSection bridge={bridge} />
-        <BriefSection bridge={bridge} />
+        <BriefSection bridge={bridge} {...(onShowBrief ? { onShown: onShowBrief } : {})} />
         <AskBarSection bridge={bridge} />
         <VoiceSection bridge={bridge} />
       </>

@@ -53,10 +53,36 @@ describe('P12-G4 morning brief card', () => {
     expect(invoke.mock.calls.some(([channel]) => channel === 'thread.send' || channel === 'thread.create')).toBe(false);
   });
 
-  it('Dismiss hides it', async () => {
+  it('Fold leaves one line until Show, and stays folded for the same brief', async () => {
+    window.localStorage.clear();
     const { user } = setup();
-    await user.click(await screen.findByRole('button', { name: en.briefDismiss }));
-    expect(screen.queryByRole('region', { name: en.briefCardTitle })).toBeNull();
+    await user.click(await screen.findByRole('button', { name: en.briefFold }));
+    const card = screen.getByRole('region', { name: en.briefCardTitle });
+    expect(within(card).queryByRole('button', { name: en.briefPlan })).toBeNull();
+    expect(window.localStorage.getItem('majarra.brief.folded')).toBe(BRIEF.madeAt);
+    // The button that replaced the pressed one takes the focus, so the keyboard keeps its place.
+    expect(within(card).getByRole('button', { name: en.briefShow })).toHaveFocus();
+    await user.click(within(card).getByRole('button', { name: en.briefShow }));
+    expect(within(card).getByRole('button', { name: en.briefPlan })).toBeInTheDocument();
+    expect(within(card).getByRole('button', { name: en.briefFold })).toHaveFocus();
+    expect(window.localStorage.getItem('majarra.brief.folded')).toBeNull();
+  });
+
+  it("a reveal (Show today's brief, its notification) unfolds the card and moves the focus to it, once", async () => {
+    window.localStorage.setItem('majarra.brief.folded', BRIEF.madeAt);
+    const mock = createMockBridge({ brief: { today: BRIEF } });
+    const onRevealed = vi.fn();
+    render(
+      <I18nProvider locale="en">
+        <BriefCard bridge={mock} onPlan={vi.fn()} reveal onRevealed={onRevealed} />
+      </I18nProvider>,
+    );
+    const plan = await screen.findByRole('button', { name: en.briefPlan });
+    expect(plan).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: en.briefCardTitle })).toHaveFocus();
+    expect(window.localStorage.getItem('majarra.brief.folded')).toBeNull();
+    expect(onRevealed).toHaveBeenCalledTimes(1);
+    window.localStorage.clear();
   });
 
   it('shows nothing before a brief is made', async () => {
@@ -126,6 +152,19 @@ describe('P12-G4 morning brief settings', () => {
 });
 
 describe('P12-G4 brief reading', () => {
+  it("Show today's brief hands over to Home once the brief is made (UX-10)", async () => {
+    const mock = createMockBridge({ brief: { today: null } });
+    const onShown = vi.fn();
+    render(
+      <I18nProvider locale="en">
+        <BriefSection bridge={mock} onShown={onShown} />
+      </I18nProvider>,
+    );
+    await userEvent.setup().click(await screen.findByRole('button', { name: en.briefNow }));
+    await waitFor(() => expect(onShown).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText(en.briefMade)).toBeNull();
+  });
+
   it('reads settings and briefs strictly', () => {
     expect(readBriefSettings({ enabled: true, time: '07:30' })).toEqual({ enabled: true, time: '07:30' });
     expect(readBriefSettings({ enabled: true, time: '7:30' })).toBeNull();

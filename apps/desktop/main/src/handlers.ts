@@ -132,7 +132,7 @@ import {
   type AskBarItem,
   type AskBarState,
   type PhoneSettings,
-  type DeepLink,
+  type DeepLinkPayload,
   type SiteWarning,
   OFFERS_OPEN_MAX,
   type BriefView,
@@ -421,7 +421,7 @@ export interface HandlerContext {
   /** The ask bar (P12-B1). Without it, askBar.* answer NOT_IMPLEMENTED. */
   askBar?: AskBarForIpc;
   /** Deep links (P12-I5): hands over a link that arrived before the window listened. */
-  deepLinks?: { take(): DeepLink | null };
+  deepLinks?: { take(): DeepLinkPayload | null };
   /** Sites in a job's goal that often stop automated browsers (P12-D3). */
   siteWarnings?: { warningsFor(goal: string): SiteWarning[] };
 }
