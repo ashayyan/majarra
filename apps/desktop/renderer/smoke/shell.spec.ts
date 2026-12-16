@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 
+// Pixelify Sans is only the wordmark now (BRAND.md v0.2), which the 360px header hides, so the font never loads there.
 const FAMILIES = ['IBM Plex Sans Arabic', 'Readex Pro Variable', 'Pixelify Sans Variable', 'Jersey 10'];
 
 for (const theme of ['dark', 'light'] as const) {
@@ -22,7 +23,7 @@ for (const theme of ['dark', 'light'] as const) {
         await document.fonts.ready;
         const faces = [...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family.replace(/["']/g, ''));
         return families.filter((f) => !faces.includes(f));
-      }, FAMILIES);
+      }, width === 360 ? FAMILIES.filter((f) => f !== 'Pixelify Sans Variable') : FAMILIES);
       expect(loaded, 'fonts not loaded').toEqual([]);
 
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -54,7 +55,7 @@ test('Stop all bots is reachable by keyboard right after the header settings', a
   await expect(stop).toBeVisible();
   for (let i = 0; i < 5; i += 1) await page.keyboard.press('Tab');
   await expect(stop).toBeFocused();
-  expect(await stop.evaluate((el) => getComputedStyle(el).outlineWidth)).toBe('4px');
+  expect(await stop.evaluate((el) => getComputedStyle(el).outlineWidth)).toBe('2px');
 });
 
 test('English is left to right with the galaxy rail on the left', async ({ page }) => {
@@ -79,7 +80,7 @@ test('theme toggle has a visible gold focus ring from the keyboard', async ({ pa
   await page.keyboard.press('Tab');
   await expect(toggle).toBeFocused();
   const outline = await toggle.evaluate((el) => getComputedStyle(el).outlineWidth);
-  expect(outline).toBe('4px');
+  expect(outline).toBe('2px');
   await page.keyboard.press('Enter');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
 });

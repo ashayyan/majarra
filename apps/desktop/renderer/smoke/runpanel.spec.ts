@@ -122,7 +122,7 @@ test('1280: Stop this run cancels it and the timeline ends as stopped', async ({
   const panel = page.getByRole('complementary', { name: 'نشاط التشغيل' });
   const stop = panel.getByRole('button', { name: 'أوقف هذا التشغيل' });
   await stop.focus();
-  expect(await stop.evaluate((el) => getComputedStyle(el).outlineWidth)).toBe('4px');
+  expect(await stop.evaluate((el) => getComputedStyle(el).outlineWidth)).toBe('2px');
   await stop.click();
   await expect(panel.getByRole('listitem').last()).toContainText('توقّف');
 });

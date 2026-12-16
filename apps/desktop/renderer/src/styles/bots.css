@@ -90,7 +90,7 @@
   text-align: start;
   background: transparent;
   border: 0;
-  border-radius: 0;
+  border-radius: var(--radius-s);
   cursor: pointer;
 }
 
@@ -116,8 +116,8 @@
   padding: 0;
   color: var(--sand);
   background: transparent;
-  border: 2px solid transparent;
-  border-radius: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-s);
   cursor: pointer;
 }
 
@@ -291,7 +291,7 @@
   padding-inline: var(--s-5);
   overflow: hidden;
   background: var(--night);
-  border: 2px solid var(--line);
+  border: 1px solid var(--line);
   box-shadow: inset 0 calc(-1 * var(--s-1)) 0 0 var(--raised);
 }
 
@@ -364,7 +364,6 @@
   white-space: nowrap;
   font: 700 28px/1.3 var(--f-display);
   color: var(--canopus);
-  text-shadow: 3px 3px 0 var(--raised);
 }
 
 .bot-hero-name[data-empty] {
@@ -422,8 +421,8 @@
   font: 400 16px/1.5 var(--f-body);
   color: var(--canopus);
   background: var(--night);
-  border: 2px solid var(--muted);
-  border-radius: 0;
+  border: 1px solid var(--control);
+  border-radius: var(--radius-s);
 }
 
 .bot-input--name {
@@ -530,7 +529,7 @@
   flex-direction: column;
   gap: var(--s-2);
   padding-block-start: var(--s-2);
-  border-block-start: 2px solid var(--line);
+  border-block-start: 1px solid var(--line);
 }
 
 .bot-pack-title {
@@ -631,8 +630,8 @@
   color: var(--sand);
   font: 600 13px/1.3 var(--f-display);
   background: transparent;
-  border: 2px solid transparent;
-  border-radius: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-s);
   cursor: pointer;
 }
 
@@ -682,7 +681,7 @@
   padding-inline: var(--s-3);
   color: var(--canopus);
   background: transparent;
-  border: 2px solid var(--line);
+  border: 1px solid var(--line);
   cursor: pointer;
 }
 
@@ -712,7 +711,7 @@
   block-size: 16px;
   margin: 0;
   background: var(--night);
-  border: 2px solid var(--muted);
+  border: 1px solid var(--control);
   border-radius: 0;
   cursor: pointer;
 }
@@ -777,7 +776,7 @@
   font-size: 15px;
   color: var(--canopus);
   background: var(--night);
-  border: 2px solid var(--ember);
+  border: 1px solid var(--ember);
   border-inline-start-width: var(--border-card);
 }
 
@@ -923,7 +922,7 @@
   gap: var(--s-3);
   padding: var(--s-2) var(--s-3);
   border: 1px solid var(--ember);
-  border-radius: 0;
+  border-radius: var(--radius-s);
   background: var(--surface);
   color: var(--canopus);
 }

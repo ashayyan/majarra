@@ -119,7 +119,7 @@ galaxy scene on Home.
 | Component | Spec |
 |---|---|
 | Primary button | `--gold` fill, `--on-gold` text, 500 weight, `--radius-s`, `--control-h`; one per view or dialog |
-| Secondary button | transparent, `--text` label, `--raised` on hover, no border |
+| Secondary button | `--raised` fill, `--text` label, no border; slightly lighter on hover |
 | Outline button | 1px `--control` border; only where a secondary must stand out next to a primary (dialog footers) |
 | Danger button | `--ember` text; filled `--ember` only inside a confirm step |
 | Icon button | 32 × 32, 16px icon, tooltip and `aria-label` with the same words |
