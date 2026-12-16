@@ -69,7 +69,8 @@ import { translate, useLocale } from '../i18n';
 import { LoadedClarify, LoadedTodo, type ClarifyState } from './ChatCards';
 import { isTodoTool, readTodos } from './todos';
 import { isClarifyTool } from './clarify';
-import { matchModel, readSlash, typingModel } from './slash';
+import { isSkillsSlash, matchModel, readSlash, typingModel, withSkillRef } from './slash';
+import { SkillsPopup } from '../skills/SkillsPopup';
 import { ModelSlash } from './ModelSlash';
 import { routeRoomMessage } from '../rooms/mentions';
 import { RoomOwner } from '../rooms/RoomOwner';
@@ -256,6 +257,9 @@ interface ChatViewProps {
   changesRequest?: number | undefined;
   /** P7-B4: opens Connected apps, offered when pushing to GitHub needs it connected. */
   onOpenConnections?: (() => void) | undefined;
+  /** Skills pop-up asked for from outside the chat (the palette); onSkillsClosed when it closes. */
+  skillsAsked?: boolean | undefined;
+  onSkillsClosed?: (() => void) | undefined;
 }
 
 /**
@@ -279,6 +283,8 @@ export function ChatView({
   codeRequest = 0,
   changesRequest = 0,
   onOpenConnections,
+  skillsAsked = false,
+  onSkillsClosed,
 }: ChatViewProps) {
   const t = useT();
   const locale = useLocale();
@@ -294,6 +300,8 @@ export function ChatView({
   const [headPicksOpen, setHeadPicksOpen] = useState(false);
   // The open thread when it is a bot's: App stops passing `bot` once a chat is saved.
   const [botThread, setBotThread] = useState<string | null>(null);
+  /** The open chat's bot, for the skills pop-up (its own skills show beside the shared ones). */
+  const [threadBot, setThreadBot] = useState<{ threadId: string; botId: string } | null>(null);
   const [notes, setNotes] = useState<readonly { id: string; threadId: string | null; after: string | null; text: string }[]>([]);
   const [slashNote, setSlashNote] = useState<string | null>(null);
   // P12-O3: files that go with the next message (ids and names only), and a line about the last pick.
@@ -421,6 +429,7 @@ export function ChatView({
         setThreadModelNow({ threadId, model: r.thread.model ?? '' });
         setThreadModeNow({ threadId, mode: r.thread.mode ?? null });
         setBotThread(r.thread.botId === undefined ? null : threadId);
+        setThreadBot(typeof r.thread.botId === 'string' ? { threadId, botId: r.thread.botId } : null);
         dispatch({
           type: 'loaded',
           messages: r.thread.messages,
@@ -496,6 +505,13 @@ export function ChatView({
   const [terminalOpen, setTerminalOpen] = useState(false);
   // A deleted copy closes it, so a new copy never starts a shell without a press.
   if (terminalOpen && !code.worktree) setTerminalOpen(false);
+  // Skills pop-up: the composer's Skills button or `/skills`, or the palette (skillsAsked).
+  const [skillsOwn, setSkillsOwn] = useState(false);
+  const skillsOpen = skillsOwn || skillsAsked;
+  const closeSkills = () => {
+    setSkillsOwn(false);
+    onSkillsClosed?.();
+  };
   const [codeAsked, setCodeAsked] = useState(codeRequest);
   if (codeRequest !== codeAsked) {
     setCodeAsked(codeRequest);
@@ -891,6 +907,11 @@ export function ChatView({
    */
   const submit = useCallback(async (override?: string) => {
     const own = override === undefined;
+    if (own && isSkillsSlash(draft)) {
+      setDraft('');
+      setSkillsOwn(true);
+      return;
+    }
     if (own && runSlash(draft)) return;
     if (own && editing) return forkFrom(editing);
     if (own && queueing) return void queueDraft();
@@ -1417,6 +1438,19 @@ export function ChatView({
           onKeyDown={onKeyDown}
         />
         {mentions.list}
+        {skillsOpen && bridge && (
+          <SkillsPopup
+            bridge={bridge}
+            botId={bot?.id ?? (threadBot && threadBot.threadId === state.threadId ? threadBot.botId : null)}
+            onUse={(name) => {
+              setDraft((now) => withSkillRef(now, name));
+              setSlashNote(null);
+              closeSkills();
+              boxRef.current?.focus();
+            }}
+            onClose={closeSkills}
+          />
+        )}
         {slashOpen && <ModelSlash current={currentModel} costs={engineUsage} onPick={(m) => void pickModel(m, draft)} />}
         {slashNote && (
           <p className="muted small chat-slash-note" role="status">
@@ -1482,6 +1516,9 @@ export function ChatView({
             )}
             {t('chatPromptHint')}
           </p>
+          <button type="button" className="btn btn-ghost" disabled={!bridge} aria-haspopup="dialog" onClick={() => setSkillsOwn(true)}>
+            {t('chatSkills')}
+          </button>
           {/* A waiting message can't carry files, so while a bot works Attach leaves room for Steer and Queue. */}
           {(!queueing || attached.length > 0) && (
             <button type="button" className="btn btn-ghost" disabled={!bridge || editing !== null} onClick={() => void attachFiles()}>

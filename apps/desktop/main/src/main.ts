@@ -159,7 +159,7 @@ import { createFairUseNotice } from './routine-fair-use.js';
 import { UpdateChecker, openUpdateSettings } from './updates.js';
 import { createLearnService, openLearnSettings } from './learning.js';
 import { createFolderPicker, createWorktreeService, githubFromConnections } from './worktrees.js';
-import { createClaudeFolderPicker } from './claude-import-dialog.js';
+import { createClaudeFolderPicker, createSkillSourcePicker } from './claude-import-dialog.js';
 import { createBotSessions } from './bot-sessions.js';
 import { createBotFileService } from './bot-files.js';
 import { createPageRecording } from './page-recording.js';
@@ -972,6 +972,8 @@ if (!app.requestSingleInstanceLock()) {
       // P2-B2: a room thread's message goes to the members it @mentions, else to the lead.
       roomFor: (threadId) => store.rooms.routing(threadId),
       botToBot: () => botToBot.on(),
+      // Skills pop-up: `/skill-name` at the start of a message asks the chat's bot to load that skill.
+      skillNames: (threadId) => skillStore.list(store.pcApps.botOfThread(threadId) ?? null).map((skill) => skill.name),
       // P2-B8: under Just do it, any path outside the bots' workspace (Claude's cwd) still asks.
       workspaceDirs: [workDir],
       // P4-B3: tool inputs stored and sent redacted; tool calls, decisions and stops audited.
@@ -1545,6 +1547,14 @@ if (!app.requestSingleInstanceLock()) {
             botExists: (botId) => store.bots.get(botId) !== null,
             // P8-B7: a Claude Code folder, picked in main's own dialog over the main window.
             pickClaudeFolder: createClaudeFolderPicker({
+              showOpenDialog: (options) => {
+                const win = getMainWindow();
+                return win && !win.isDestroyed() ? dialog.showOpenDialog(win, options) : dialog.showOpenDialog(options);
+              },
+              locale: () => uiLocale(locale),
+            }),
+            // Skills pop-up: one SKILL.md or a skill folder, picked in main's own dialog.
+            pickSkillSource: createSkillSourcePicker({
               showOpenDialog: (options) => {
                 const win = getMainWindow();
                 return win && !win.isDestroyed() ? dialog.showOpenDialog(win, options) : dialog.showOpenDialog(options);

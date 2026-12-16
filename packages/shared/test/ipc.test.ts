@@ -31,6 +31,7 @@ describe('IPC allowlist', () => {
         'skills.undo',
         'skills.importPick',
         'skills.importApply',
+        'skills.installPick',
         'audit.list',
         'audit.export',
         'approval.listPending',

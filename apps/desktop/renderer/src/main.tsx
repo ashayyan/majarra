@@ -10,6 +10,7 @@ import './styles/chat.css';
 import './styles/sprites.css';
 import './styles/shell.css';
 import './styles/palette.css';
+import './styles/skills.css';
 import './styles/states.css';
 import './styles/runpanel.css';
 import './styles/memory.css';

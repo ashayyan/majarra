@@ -66,6 +66,7 @@ function makeHandlers(): IpcHandlers {
     'skills.undo': vi.fn(async () => ({ skill: null })),
     'skills.importPick': vi.fn(async () => ({ preview: null })),
     'skills.importApply': vi.fn(async () => ({ skills: 0, facts: 0, refused: 0 })),
+    'skills.installPick': vi.fn(async () => ({ preview: null })),
     'settings.listAllowRules': vi.fn(async () => ({ rules: [] })),
     'settings.removeAllowRule': vi.fn(async () => ({ removed: false })),
     'settings.addAskRule': vi.fn(async () => ({ rule: null })),

@@ -23,6 +23,7 @@ import {
   MemoryNotFoundError,
   readMemoryExport,
   readClaudeCodeFolder,
+  readSkillPick,
   type ClaudeImportReading,
   SecretStoreError,
   ThreadBusyError,
@@ -309,6 +310,8 @@ export interface HandlerContext {
     curator?: SkillCurator;
     /** P8-B7: main's own folder dialog for a Claude Code folder; null when closed. */
     pickClaudeFolder?: () => Promise<string | null>;
+    /** Skills pop-up: main's own dialog for one SKILL.md file or a folder; null when closed. */
+    pickSkillSource?: (from: 'file' | 'folder') => Promise<string | null>;
   };
   /**
    * E2E builds only (P1.5-Q1): awaited before a first paint is recorded, to seed a slow paint
@@ -2394,6 +2397,37 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
           };
         }
       : notYet('skills.importPick');
+  // Skills pop-up: one SKILL.md or folder the person picks, shown in full. Its preview joins the
+  // Claude Code ones, so the person's yes goes through skills.importApply (with no facts).
+  const pickSource = skillsCtx?.pickSkillSource;
+  const installPick: IpcHandlers['skills.installPick'] =
+    skillsCtx && pickSource
+      ? async ({ botId, from }) => {
+          if (gone(botId)) throw new NotFoundError();
+          const picked = await pickSource(from);
+          if (picked === null) return { preview: null };
+          const reading = readSkillPick(picked);
+          const id = randomUUID();
+          claudePreviews.set(id, reading);
+          while (claudePreviews.size > 3) claudePreviews.delete(claudePreviews.keys().next().value as string);
+          return {
+            preview: {
+              id,
+              skills: reading.skills.map((s) => ({
+                name: s.name,
+                // A refused skill can't be kept, and its text may hold the secret it was refused for.
+                description: s.problem === null ? s.description : '',
+                body: s.problem === null ? s.body : '',
+                problem: s.problem,
+                taken: ownSkill(s.name, botId),
+                dropped: s.stripped.length,
+                files: s.files,
+              })),
+              moreSkills: reading.moreSkills,
+            },
+          };
+        }
+      : notYet('skills.installPick');
   const importApply: IpcHandlers['skills.importApply'] = skillsCtx
     ? async ({ previewId, skills, facts, botId }) => {
         const reading = claudePreviews.get(previewId);
@@ -2640,6 +2674,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       'skills.undo': undoSkill,
       'skills.importPick': importPick,
       'skills.importApply': importApply,
+      'skills.installPick': installPick,
       'run.reportPaint': notYet('run.reportPaint'),
       'engine.prewarm': notYet('engine.prewarm'),
       'approval.listPending': notYet('approval.listPending'),
@@ -2912,6 +2947,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     'skills.undo': undoSkill,
     'skills.importPick': importPick,
     'skills.importApply': importApply,
+    'skills.installPick': installPick,
     'run.reportPaint': reportPaint,
     'engine.prewarm': prewarm,
     'approval.listPending': listPending,

@@ -344,6 +344,8 @@ export function App({
   const [changesRequest, setChangesRequest] = useState(0);
   // P7-F3: the keyboard shortcuts sheet (Ctrl+/ or the palette).
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  // The skills pop-up asked for from the palette; the chat shows it over its composer.
+  const [skillsAsked, setSkillsAsked] = useState(false);
   const openMeetings = bridge ? () => setView('meetings') : undefined;
   // Back from the usage screen or logbook: the cursor goes to the message box once the chat shows again.
   const [usageClosed, setUsageClosed] = useState(0);
@@ -684,6 +686,8 @@ export function App({
             codeRequest={codeRequest}
             changesRequest={changesRequest}
             onOpenConnections={openConnections}
+            skillsAsked={skillsAsked}
+            onSkillsClosed={() => setSkillsAsked(false)}
             home={
               atHome
                 ? {
@@ -770,6 +774,14 @@ export function App({
             ...(bridge && view === 'chat' && chat.threadId && !openRoom ? { openCode: () => setCodeRequest((n) => n + 1) } : {}),
             ...(openMeetings ? { openMeetings } : {}),
             openShortcuts: () => setShortcutsOpen(true),
+            ...(bridge
+              ? {
+                  openSkills: () => {
+                    setView('chat');
+                    setSkillsAsked(true);
+                  },
+                }
+              : {}),
             ...(bridge ? { showWelcome: onboarding.reopen } : {}),
             ...(liveBots ? { bots: { list: liveBots, newBot: () => openEditor(null), edit: openEditor, chat: chatWithBot } } : {}),
             ...(liveRooms && liveBots

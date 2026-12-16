@@ -170,6 +170,7 @@ describe('UX-5 palette commands in the shell', () => {
       'Open connected apps',
       'Open settings',
       'Review documents',
+      'Open skills',
       'Meetings',
     ]);
     const actions = within(screen.getByRole('group', { name: 'Actions' })).getAllByRole('option');

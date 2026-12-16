@@ -484,6 +484,10 @@ export interface MockBridgeOptions {
     idle?: 'active' | 'stale' | 'due';
     archived?: boolean;
     previous?: readonly { description: string; body: string }[];
+    /** Skills pop-up: where it came from, how often it was used and when last. Default: the person's, unused. */
+    origin?: 'user' | 'learned' | 'imported';
+    uses?: number;
+    lastUsed?: string | null;
   }[];
   /**
    * P12-B3: voice input. `ready` starts with the chosen model downloaded and voice on; `engine`
@@ -649,6 +653,11 @@ export interface MockBridgeOptions {
     facts: readonly string[];
     instructions?: number;
   } | null;
+  /**
+   * Skills pop-up: the skills skills.installPick reads from a picked SKILL.md or folder
+   * (SAMPLE_SKILL_PICK unless given); null: the dialog was closed.
+   */
+  skillPick?: readonly { name: string; description: string; body: string; problem?: 'name' | 'description' | 'steps' | 'too_long' | 'secret'; dropped?: number; files?: number }[] | null;
   /** P12-G1: open offers for what is coming. None unless given (the dev page passes SAMPLE_OFFERS with ?offers=on). */
   offers?: readonly OfferView[];
   /** P12-G4: the morning brief: its settings (default off at 08:00) and today's brief (default none). */
@@ -763,6 +772,16 @@ export const SAMPLE_CLAUDE_FOLDER = Object.freeze({
   facts: ['I live in Riyadh.', 'My company sells dates.'],
   instructions: 1,
 });
+
+/** Skills pop-up: what a picked SKILL.md holds in the mock. */
+export const SAMPLE_SKILL_PICK = Object.freeze([
+  {
+    name: 'tidy-inbox',
+    description: 'Tidy my inbox every Sunday',
+    body: '1. List mail older than 30 days.\n2. Ask before archiving anything.',
+    dropped: 1,
+  },
+]);
 
 export const SAMPLE_MEMORY_EXPORT = Object.freeze({
   origin: 'chatgpt' as const,
@@ -1154,8 +1173,8 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     botId: string | null;
     version: number;
     uses: number;
-    origin: 'user' | 'imported';
-    lastUsed: null;
+    origin: 'user' | 'learned' | 'imported';
+    lastUsed: string | null;
     idle: 'active' | 'stale' | 'due';
     archived: boolean;
     previous: { description: string; body: string }[];
@@ -1166,9 +1185,9 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     body: k.body,
     botId: k.botId ?? null,
     version: (k.previous?.length ?? 0) + 1,
-    uses: 0,
-    origin: 'user' as const,
-    lastUsed: null,
+    uses: k.uses ?? 0,
+    origin: k.origin ?? ('user' as const),
+    lastUsed: k.lastUsed ?? null,
     idle: k.idle ?? 'active',
     archived: k.archived ?? false,
     previous: [...(k.previous ?? [])],
@@ -2192,6 +2211,36 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
               instructions: folder.instructions ?? 0,
               tooLong: 0,
               more: 0,
+            },
+          },
+        };
+      }
+      // Skills pop-up: as main, each skill in full (a refused one without its text), kept only by importApply.
+      case 'skills.installPick': {
+        const p = payload as Record<string, unknown>;
+        if (!hasKeys(payload, ['botId', 'from']) || (p.botId !== null && typeof p.botId !== 'string') || (p.from !== 'file' && p.from !== 'folder')) {
+          return badSecret(channel);
+        }
+        if (p.botId !== null && !bots.some((b) => b.id === p.botId)) return notFound;
+        const picked: MockBridgeOptions['skillPick'] = options.skillPick === undefined ? SAMPLE_SKILL_PICK : options.skillPick;
+        if (picked === null) return { ok: true, data: { preview: null } };
+        const id = crypto.randomUUID();
+        claudeImports.set(id, { skills: picked, facts: [] });
+        return {
+          ok: true,
+          data: {
+            preview: {
+              id,
+              skills: picked.map((k) => ({
+                name: k.name,
+                description: k.problem === undefined ? k.description : '',
+                body: k.problem === undefined ? k.body : '',
+                problem: k.problem ?? null,
+                taken: liveSkill(k.name, p.botId) !== undefined,
+                dropped: k.dropped ?? 0,
+                files: k.files ?? 0,
+              })),
+              moreSkills: 0,
             },
           },
         };

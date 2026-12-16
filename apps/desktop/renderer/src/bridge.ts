@@ -42,6 +42,7 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'skills.undo',
   'skills.importPick',
   'skills.importApply',
+  'skills.installPick',
   'settings.getLocale',
   'settings.setLocale',
   'settings.getOnboarding',
@@ -507,6 +508,7 @@ export interface BridgeRequests {
   /** P8-B7: main's folder dialog reads a Claude Code folder; a preview only. */
   'skills.importPick': { botId: string | null };
   'skills.importApply': { previewId: string; skills: string[]; facts: number[]; botId: string | null };
+  'skills.installPick': { botId: string | null; from: 'file' | 'folder' };
   'settings.addAskRule': { botId: string | null; scope: { kind: 'tool' | 'host' | 'command'; tool: string; value: string } };
   'settings.getLocale': Record<string, never>;
   'settings.setLocale': { locale: Locale };

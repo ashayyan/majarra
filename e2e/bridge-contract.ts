@@ -52,6 +52,7 @@ export const EXPECTED_CHANNELS: readonly string[] = [
   'skills.undo',
   'skills.importPick',
   'skills.importApply',
+  'skills.installPick',
   'settings.getLocale',
   'settings.setLocale',
   'settings.getOnboarding',

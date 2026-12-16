@@ -3,6 +3,7 @@
  * or discarding is only ever the person's press; the renderer sends an id and, at most, their own
  * words for the fact.
  */
+import type { MessageKey } from '../i18n';
 import {
   LEARN_KEEP_PROBLEMS,
   LEARN_TEXT_MAX,
@@ -115,3 +116,17 @@ export async function discardProposal(bridge: MajarraBridge, id: string): Promis
   const reply = await call(() => bridge.invoke('learn.discard', { id }));
   return reply.ok && isRecord(reply.data) && typeof reply.data.discarded === 'boolean';
 }
+
+/** Why a keep was refused, in the person's words. */
+export const LEARN_PROBLEM_WORDS: Readonly<Record<LearnKeepProblemView, MessageKey>> = {
+  gone: 'learnGone',
+  text: 'learnTextProblem',
+  secret: 'learnSkillSecret',
+  too_many: 'learnSkillTooMany',
+  name: 'learnSkillProblem',
+  description: 'learnSkillProblem',
+  steps: 'learnSkillProblem',
+  too_long: 'learnSkillProblem',
+  bot: 'learnSkillProblem',
+  replay: 'learnSkillReplayFailed',
+};

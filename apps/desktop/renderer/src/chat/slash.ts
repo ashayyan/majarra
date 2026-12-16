@@ -36,3 +36,19 @@ export function matchModel(arg: string, names: (model: ChatModel) => readonly st
   const starts = CHAT_MODELS.filter((m) => words(m).some((w) => w.startsWith(want)));
   return starts.length === 1 ? (starts[0] as ChatModel) : null;
 }
+
+/** Skills pop-up: the whole draft is `/skills`, which opens the pop-up and sends nothing. */
+export function isSkillsSlash(draft: string): boolean {
+  return /^\s*\/skills\s*$/i.test(draft);
+}
+
+const SKILL_REF = /^\s*\/[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?(?=\s|$)\s*/;
+
+/**
+ * "Use in this chat": the draft with `/name ` at its start, the way a routine names a skill. A
+ * skill reference already there is replaced, so the draft names one skill; the rest is kept.
+ */
+export function withSkillRef(draft: string, name: string): string {
+  const rest = /^\s*\/model\b/i.test(draft) ? draft.trimStart() : draft.replace(SKILL_REF, '').trimStart();
+  return rest === '' ? `/${name} ` : `/${name} ${rest}`;
+}
