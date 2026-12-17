@@ -1,19 +1,25 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { launchApp } from '../launch-app.js';
 
 // UX-12 (DESIGN.md §5-6, F9, F13) in the real app: Settings are rows with switches, words on the
 // start side and the switch on the end side, and switches still save through main. Connected apps
 // opens on the app list; adding by a server address is the last row, folded.
 
-const PLACES = 'الاستهلاك والتطبيقات والإعدادات';
+/** Press a place at the rail's foot as perf.spec does (the rail may be folded at the e2e size). */
+async function openPlace(page: Page, name: string): Promise<void> {
+  await expect(page.locator('.rail-place').filter({ hasText: name })).toHaveCount(1);
+  await page.evaluate((name) => {
+    [...document.querySelectorAll<HTMLButtonElement>('.rail-place')].find((b) => b.textContent?.trim() === name)?.click();
+  }, name);
+  await expect(page.getByRole('heading', { level: 2, name })).toBeVisible();
+}
 
 test('Settings: switch rows on every tab, and switches save', async () => {
   const launched = await launchApp({ locale: 'ar' });
   try {
     const { page } = launched;
     await expect(page.getByRole('button', { name: /أوقف كل البوتات/ })).toBeVisible();
-    await page.getByRole('list', { name: PLACES }).getByRole('button', { name: 'الإعدادات' }).click();
-    await expect(page.getByRole('heading', { level: 2, name: 'الإعدادات' })).toBeVisible();
+    await openPlace(page, 'الإعدادات');
 
     const tabs = page.locator('main [role="tablist"] [role="tab"]');
     const count = await tabs.count();
@@ -59,8 +65,7 @@ test('Connected apps: the list comes first; the address row is last and folded',
   try {
     const { page } = launched;
     await expect(page.getByRole('button', { name: /أوقف كل البوتات/ })).toBeVisible();
-    await page.getByRole('list', { name: PLACES }).getByRole('button', { name: 'التطبيقات المتصلة' }).click();
-    await expect(page.getByRole('heading', { level: 2, name: 'التطبيقات المتصلة' })).toBeVisible();
+    await openPlace(page, 'التطبيقات المتصلة');
     const address = page.getByLabel('عنوان خادم التطبيق');
     await expect(address).toBeHidden();
     const panel = page.locator('main [role="tabpanel"]:visible');
