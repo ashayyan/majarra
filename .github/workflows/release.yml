@@ -160,10 +160,13 @@ jobs:
           node ../../../.github/scripts/check-update-info.mjs release $env:VERSION win
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Install, launch, uninstall (per-user)
+      # The installed app itself is driven by Playwright in CI on the same commit (ci.yml).
+      - name: Install and uninstall (per-user)
         env:
           VERSION: ${{ needs.check.outputs.version }}
-        run: ./.github/scripts/install-smoke.ps1 -Installer "apps/desktop/main/release/Majarra-Setup-$env:VERSION.exe"
+        run: |
+          ./.github/scripts/install-smoke.ps1 -Action Install -Installer "apps/desktop/main/release/Majarra-Setup-$env:VERSION.exe"
+          ./.github/scripts/install-smoke.ps1 -Action Uninstall
 
       - name: Draft GitHub Release
         env:
