@@ -180,7 +180,7 @@ export function VoiceSection({ bridge }: { bridge: MajarraBridge }) {
             <p className="small">{fill(t('voiceDownloadAsk'), { name, size: voiceSize(model.bytes, locale) })}</p>
             <button
               type="button"
-              className="btn btn-primary"
+              className="btn btn-ghost"
               disabled={busy}
               onClick={() => {
                 setAsking(null);

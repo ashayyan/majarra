@@ -328,18 +328,6 @@
   margin-block-start: calc(-1 * var(--s-4));
 }
 
-.btn-small {
-  padding-inline: var(--s-3);
-  font-size: 14px;
-}
-
-.btn-ember {
-  color: var(--night);
-  background: var(--ember);
-  border: 0;
-  box-shadow: inset 4px -4px 0 0 rgb(0 0 0 / 0.22);
-}
-
 .btn[aria-disabled='true'] {
   opacity: 0.7;
 }
@@ -431,12 +419,9 @@
   margin-block-start: var(--s-1);
 }
 
-.fact .btn-ghost {
-  border-color: var(--line);
-}
-
-.fact .btn-ghost:hover {
-  border-color: var(--gold);
+/* UX-11: the fact row's foot is a list row; it keeps its own height. */
+.fact-foot.list-row {
+  min-block-size: var(--control-h);
 }
 
 .fact[data-mode='edit'] {

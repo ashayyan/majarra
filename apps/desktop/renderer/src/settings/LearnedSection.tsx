@@ -248,7 +248,7 @@ function LearnedCard({
             </details>
           )}
           <div className="fact-actions">
-            <button type="button" className="btn btn-primary btn-small" disabled={busy} aria-describedby={textId} onClick={() => onKeep()}>
+            <button type="button" className="btn btn-ghost btn-small" disabled={busy} aria-describedby={textId} onClick={() => onKeep()}>
               {t('learnKeep')}
             </button>
             {proposal.action !== 'archive' && (
@@ -333,7 +333,7 @@ function LearnedEditor({
         {t(blank ? 'learnTextProblem' : 'learnEditHint')}
       </p>
       <div className="fact-actions">
-        <button type="submit" className="btn btn-primary btn-small" disabled={busy}>
+        <button type="submit" className="btn btn-ghost btn-small" disabled={busy}>
           {t('learnKeepEdited')}
         </button>
         <button type="button" className="btn btn-ghost btn-small" onClick={onCancel}>

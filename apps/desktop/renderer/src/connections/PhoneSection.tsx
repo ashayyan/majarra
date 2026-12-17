@@ -246,7 +246,7 @@ export function PhoneSection({ bridge }: { bridge: MajarraBridge }) {
       </form>
 
       <div className="catalogue-sync">
-        <button type="button" className="btn btn-primary" data-phone="test" disabled={busy} onClick={() => void sendTest()}>
+        <button type="button" className="btn btn-ghost" data-phone="test" disabled={busy} onClick={() => void sendTest()}>
           {t('phoneTest')}
         </button>
       </div>

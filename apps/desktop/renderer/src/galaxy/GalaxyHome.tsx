@@ -526,7 +526,7 @@ export function GalaxyHome({
                   if (el) refs.current.set('add', el);
                   else refs.current.delete('add');
                 }}
-                className="btn btn-primary btn-small"
+                className="btn btn-ghost btn-small"
                 data-bot-add=""
                 tabIndex={active === 'add' ? 0 : -1}
                 aria-haspopup="dialog"

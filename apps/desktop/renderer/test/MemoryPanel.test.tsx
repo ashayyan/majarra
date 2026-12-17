@@ -228,10 +228,11 @@ describe('P2-F3 memory panel: forget', () => {
     expect(invoke).not.toHaveBeenCalledWith('memory.forget', expect.anything());
   });
 
-  it('a fact shows two buttons, Always read and Edit; Forget waits inside Edit', async () => {
+  it('a fact shows one text button, Edit, beside the Always read pin icon; Forget waits inside Edit (UX-11)', async () => {
     const { dialog } = await openPanel();
     const buttons = within(must(facts(dialog)[0])).getAllByRole('button');
-    expect(buttons.map((b) => b.textContent)).toEqual(['Always read', 'Edit']);
+    expect(buttons.map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['Always read', 'Edit']);
+    expect(buttons[0]?.textContent).toBe('');
   });
 });
 

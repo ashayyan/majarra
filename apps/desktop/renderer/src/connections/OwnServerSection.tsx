@@ -192,7 +192,7 @@ export function OwnServerSection({ bridge }: { bridge: MajarraBridge }) {
         </ol>
         <div className="connections-field" aria-describedby={ids.pasteHint}>
           <div className="catalogue-sync">
-            <button type="button" className="btn btn-primary" data-own-server="paste" disabled={busy} onClick={() => void run(() => pasteOwnServerPairing(bridge), 'ownServerPairedNotice')}>
+            <button type="button" className="btn btn-ghost" data-own-server="paste" disabled={busy} onClick={() => void run(() => pasteOwnServerPairing(bridge), 'ownServerPairedNotice')}>
               {t('ownServerPaste')}
             </button>
           </div>

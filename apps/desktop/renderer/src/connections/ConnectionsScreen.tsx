@@ -299,7 +299,7 @@ export function ConnectionsScreen({ bridge, onClose }: ConnectionsScreenProps) {
                   />
                 </div>
                 <div className="connections-add-row">
-                  <button type="submit" className="btn btn-primary" aria-disabled={busy || undefined} disabled={busy}>
+                  <button type="submit" className="btn btn-ghost" aria-disabled={busy || undefined} disabled={busy}>
                     {pending !== null && pending === url.trim() ? t('connConnecting') : t('connConnect')}
                   </button>
                   {formError && (
@@ -365,7 +365,7 @@ export function ConnectionsScreen({ bridge, onClose }: ConnectionsScreenProps) {
                             {needsSignIn && (
                               <button
                                 type="button"
-                                className="btn btn-primary"
+                                className="btn btn-ghost"
                                 disabled={busy}
                                 aria-disabled={busy || undefined}
                                 onClick={() => void signIn(c.serverUrl, c.name, c.id)}

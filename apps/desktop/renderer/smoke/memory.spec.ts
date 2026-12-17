@@ -255,3 +255,18 @@ test('360px: the sheet takes the window, no sideways scroll, Tab stays inside it
     expect(await dialog.evaluate((el) => el.contains(document.activeElement))).toBe(true);
   }
 });
+
+// UX-11 (DESIGN F14): one visible action per fact. Always read is a pin icon that shows on hover
+// or keyboard focus; Tab still reaches it, and it names itself.
+test('a fact row: Edit shows, the pin is reached by Tab and shows on focus', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('navigation').getByRole('button', { name: 'أنت: ما تتذكره مجرة عنك' }).click();
+  const first = facts(page, 'المحفوظ').first();
+  await expect(first.getByRole('button', { name: 'عدّل' })).toBeVisible();
+  const pin = first.locator('.btn-pin');
+  await expect(pin).toHaveAttribute('aria-label', /.+/);
+  await first.getByRole('button', { name: 'عدّل' }).focus();
+  await page.keyboard.press('Shift+Tab');
+  await expect(pin).toBeFocused();
+  await expect(pin).toHaveCSS('opacity', '1');
+});
