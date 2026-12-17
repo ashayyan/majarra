@@ -74,6 +74,9 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'usage.plans',
   'usage.series',
   'usage.threads',
+  'usage.planValue',
+  'usage.setPlanPrice',
+  'usage.refreshPrices',
   'voice.status',
   'voice.set',
   'voice.download',
@@ -582,6 +585,12 @@ export interface BridgeRequests {
   'usage.series': { days: number };
   /** P9-F1: tokens and cache share per thread over the last `days` local days (1..90). Resolves { threads }. */
   'usage.threads': { days: number };
+  /** Plan value: this month's usage per account and model at the API list prices. Resolves { month, from, to, source, accounts }. */
+  'usage.planValue': Record<string, never>;
+  /** Plan value: the plan's name and monthly price for one account; null clears. Resolves { ok: true }. */
+  'usage.setPlanPrice': { engine: string; planName: string | null; monthlyUsd: number | null };
+  /** Plan value: main fetches the latest list prices now (only on the person's press). Resolves what changed, or why not. */
+  'usage.refreshPrices': Record<string, never>;
   /**
    * Memory (P2-B3): one scope's facts, newest first; botId with scope 'bot' only.
    * includeSuperseded adds edited-away versions (audit). Resolves { facts: MemoryFact[] }.

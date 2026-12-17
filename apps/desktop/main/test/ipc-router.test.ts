@@ -130,6 +130,9 @@ function makeHandlers(): IpcHandlers {
     'usage.plans': vi.fn(async () => ({ plans: [] })),
     'usage.series': vi.fn(async () => ({ days: [] })),
     'usage.threads': vi.fn(async () => ({ threads: [] })),
+    'usage.planValue': vi.fn(async () => ({ month: '2026-12', from: '2026-12-01', to: '2026-12-17', source: { kind: 'pinned' as const, name: 'litellm', date: '2026-12-12' }, accounts: [] })),
+    'usage.setPlanPrice': vi.fn(async () => ({ ok: true as const })),
+    'usage.refreshPrices': vi.fn(async () => ({ ok: false as const, reason: 'network' as const })),
     'usage.week': vi.fn(async () => ({
       from: '2026-12-06',
       to: '2026-12-12',

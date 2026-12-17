@@ -1027,3 +1027,163 @@
   overflow-wrap: anywhere;
   padding-inline-start: calc(20px + var(--s-2));
 }
+
+/* Plan value (2026-12-17): plan usage at API list prices. Figures roll up in tabular digits so
+   nothing reflows; the refresh bar slides in pixel steps (transform only); all at rest under
+   reduced motion. */
+.plan-value {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  padding-block: var(--s-4);
+  border-block-start: 1px solid var(--line);
+}
+
+.plan-value p {
+  margin: 0;
+}
+
+.plan-value-honest,
+.plan-value-source {
+  max-inline-size: 70ch;
+  overflow-wrap: anywhere;
+}
+
+.plan-value-refresh {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+.plan-value-refresh > .plan-value-changes,
+.plan-value-refresh > .connections-error {
+  flex-basis: 100%;
+}
+
+.plan-value-progress {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+.plan-value-progress-track {
+  position: relative;
+  display: block;
+  inline-size: 120px;
+  block-size: 4px;
+  overflow: hidden;
+  background: var(--raised);
+}
+
+.plan-value-progress-bar {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  inline-size: 40%;
+  background: var(--gold);
+  animation: plan-value-slide 1.2s steps(12) infinite;
+}
+
+@keyframes plan-value-slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+
+@keyframes plan-value-slide-rtl {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(-250%);
+  }
+}
+
+[dir='rtl'] .plan-value-progress-bar {
+  animation-name: plan-value-slide-rtl;
+}
+
+.plan-value[data-motion='still'] .plan-value-progress-bar {
+  animation: none;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .plan-value-progress-bar {
+    animation: none;
+    transform: none;
+  }
+}
+
+.plan-value-change-list {
+  margin: 0;
+  padding-inline-start: var(--s-4);
+}
+
+.plan-value-account {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s-2);
+  padding-block-start: var(--s-3);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.plan-value-engine {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.plan-value-line,
+.plan-value-usd {
+  font-variant-numeric: tabular-nums;
+}
+
+.plan-value-line {
+  overflow-wrap: anywhere;
+}
+
+.plan-value-table td,
+.plan-value-table th[scope='row'] {
+  vertical-align: top;
+}
+
+.plan-value-tokens {
+  display: block;
+  font-variant-numeric: tabular-nums;
+}
+
+.plan-value-model {
+  overflow-wrap: anywhere;
+}
+
+.plan-value-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--s-2);
+}
+
+.plan-value-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  min-inline-size: 0;
+}
+
+.plan-value-field input {
+  inline-size: 14rem;
+  max-inline-size: 100%;
+}
+
+.plan-value-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}

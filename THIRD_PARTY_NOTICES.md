@@ -7,6 +7,7 @@ Add an entry before anything new is bundled (P5-B5).
 | --- | --- | --- | --- |
 | [croner](https://www.npmjs.com/package/croner) | 11.1.0 | Next run times for routines (`packages/core/src/routines/next-run.ts`), bundled into the app | MIT |
 | LiteLLM model price data (`model_prices_and_context_window_backup.json` from the `litellm` 1.113.3 package on PyPI) | 1.113.3 | A trimmed copy of the per-model prices, in `packages/core/src/ledger/price-table.ts`, made by `scripts/prices/trim-litellm-prices.mjs` | MIT (the file sits outside the package's `litellm/enterprise/` folder) |
+| [models.dev](https://github.com/anomalyco/models.dev) price data (`https://models.dev/api.json`) | as fetched | Not bundled: fetched only when the person presses Refresh prices on the usage screen; model names and four prices each are kept in the person's own database (`price_list`), read by `packages/core/src/ledger/models-dev.ts` | MIT |
 | [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (`sherpa-onnx-node` and its native package for the PC's chip) | 2.0.4 | Speech to text on the PC for voice input, in `resources/voice` next to the app (P12-B3) | Apache-2.0 |
 | [ONNX Runtime](https://github.com/microsoft/onnxruntime), inside sherpa-onnx's native package | as shipped by sherpa-onnx 2.0.4 | Runs the speech model | MIT |
 | [node-pty](https://github.com/microsoft/node-pty) (with its Node-API prebuilds and ConPTY files for the PC) | 1.1.0 | The coding chat's terminal, in `resources/terminal` next to the app (P7-B6) | MIT |
@@ -53,6 +54,36 @@ Portions of this software are licensed as follows:
 MIT License
 
 Copyright (c) 2023 Berri AI
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## models.dev price data
+
+Fetched at run time on the person's press, never shipped. The data is published under the MIT
+licence by the models.dev authors (github.com/anomalyco/models.dev; check the copyright line against
+the repository's LICENSE file before a release):
+
+```
+MIT License
+
+Copyright (c) the models.dev authors
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

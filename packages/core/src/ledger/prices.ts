@@ -30,6 +30,9 @@ export interface PricedTokens {
 
 export { PRICE_TABLE_SOURCE };
 
+/** The day the pinned list was taken (the price-table.ts commit), shown next to an estimate. */
+export const PRICE_TABLE_DATE = '2026-12-12';
+
 const PREFIX = /^(?:openai|anthropic|google|gemini|models|xai|deepseek|mistral)\//;
 /** A trailing note such as "[1m]" that names a mode, not a model. */
 const SUFFIX = /\[[^\]]*\]$/;
@@ -37,11 +40,34 @@ const DATED = /-(?:\d{8}|\d{4}-\d{2}-\d{2})$/;
 
 /** The model's list price, or null when the pinned list does not name it. */
 export function priceFor(model: string | null | undefined): ModelPrice | null {
+  return lookupPrice(PRICE_TABLE, model);
+}
+
+/**
+ * A model's price in `table` (lower-case names), found the same way as priceFor: case, a provider
+ * prefix, a mode note and a date suffix set aside, nothing else guessed. Plan value: also reads
+ * a refreshed list.
+ */
+export function lookupPrice(table: Readonly<Record<string, ModelPrice>>, model: string | null | undefined): ModelPrice | null {
   if (typeof model !== 'string') return null;
   const name = model.trim().toLowerCase().replace(SUFFIX, '').replace(PREFIX, '');
   if (name.length === 0 || name.length > 128) return null;
-  const own = (key: string): ModelPrice | null => (Object.hasOwn(PRICE_TABLE, key) ? (PRICE_TABLE[key] ?? null) : null);
+  const own = (key: string): ModelPrice | null => (Object.hasOwn(table, key) ? (table[key] ?? null) : null);
   return own(name) ?? own(name.replace(DATED, ''));
+}
+
+/** Each kind of token at `price`, in whole nano-dollars' worth of US dollars. */
+export function priceParts(
+  price: ModelPrice,
+  tokens: PricedTokens,
+): { input: number; output: number; cacheRead: number; cacheWrite: number } {
+  const usd = (count: number, perMillion: number): number => Math.round(((count * perMillion) / 1e6) * 1e9) / 1e9;
+  return {
+    input: usd(tokens.inputTokens, price.input),
+    output: usd(tokens.outputTokens, price.output),
+    cacheRead: usd(tokens.cacheReadTokens, price.cacheRead ?? price.input),
+    cacheWrite: usd(tokens.cacheWriteTokens, price.cacheWrite ?? price.input),
+  };
 }
 
 /** Tokens at the model's list price, in US dollars; null for a model the list does not name. */

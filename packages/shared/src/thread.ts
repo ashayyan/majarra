@@ -104,6 +104,9 @@ import type {
   UsagePlansResponse,
   UsageSeriesResponse,
   UsageThreadsResponse,
+  UsagePlanValueResponse,
+  UsageSetPlanPriceResponse,
+  UsageRefreshPricesResponse,
 } from './usage.js';
 import type { SiteWarningsResponse } from './site-warnings.js';
 import type { VoiceStatus, VoiceTranscript } from './voice.js';
@@ -263,6 +266,9 @@ export interface IpcResponses {
   'usage.plans': UsagePlansResponse;
   'usage.series': UsageSeriesResponse;
   'usage.threads': UsageThreadsResponse;
+  'usage.planValue': UsagePlanValueResponse;
+  'usage.setPlanPrice': UsageSetPlanPriceResponse;
+  'usage.refreshPrices': UsageRefreshPricesResponse;
   'voice.status': VoiceStatus;
   'voice.set': VoiceStatus;
   'voice.download': VoiceStatus;
