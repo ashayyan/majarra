@@ -44,22 +44,22 @@ import { setRecordedDraft } from './skills/recorded-draft';
 import { onAskBarDraft, onAskBarOpen } from './askbar/api';
 import { onDeepLink, takeDeepLink, type DeepLinkView } from './links/deepLinks';
 import type { Token } from './sprites/art';
-import { lazyScreen, preloadScreensWhenIdle } from './lazyScreen';
-
-// Speed pass (2026-12-17): screens, editors and panels that are not on screen at start load in
-// their own chunks, fetched in the background once the shell has painted (lazyScreen.tsx).
-const MemoryPanel = lazyScreen(() => import('./memory/MemoryPanel').then((m) => m.MemoryPanel));
-const UsageScreen = lazyScreen(() => import('./usage/UsageScreen').then((m) => m.UsageScreen));
-const LogbookScreen = lazyScreen(() => import('./logbook/LogbookScreen').then((m) => m.LogbookScreen));
-const ConnectionsScreen = lazyScreen(() => import('./connections/ConnectionsScreen').then((m) => m.ConnectionsScreen));
-const SettingsScreen = lazyScreen(() => import('./settings/SettingsScreen').then((m) => m.SettingsScreen));
-const PipelineScreen = lazyScreen(() => import('./pipeline/PipelineScreen').then((m) => m.PipelineScreen));
-const DocumentsScreen = lazyScreen(() => import('./documents/DocumentsScreen').then((m) => m.DocumentsScreen));
-const MeetingsScreen = lazyScreen(() => import('./meetings/MeetingsScreen').then((m) => m.MeetingsScreen));
-const BotEditor = lazyScreen(() => import('./bots/BotEditor').then((m) => m.BotEditor));
-const RoomEditor = lazyScreen(() => import('./rooms/RoomEditor').then((m) => m.RoomEditor));
-const RoutineEditor = lazyScreen(() => import('./routines/RoutineEditor').then((m) => m.RoutineEditor));
-const Onboarding = lazyScreen(() => import('./onboarding/Onboarding').then((m) => m.Onboarding));
+import { preloadScreensWhenIdle } from './lazyScreen';
+// Speed pass (2026-12-17): screens, editors and panels not on screen at start (screens.ts).
+import {
+  MemoryPanel,
+  UsageScreen,
+  LogbookScreen,
+  ConnectionsScreen,
+  SettingsScreen,
+  PipelineScreen,
+  DocumentsScreen,
+  MeetingsScreen,
+  BotEditor,
+  RoomEditor,
+  RoutineEditor,
+  Onboarding,
+} from './screens';
 
 interface OpenChat {
   /** Bumped when the person opens another thread or a new chat, so the view starts fresh. */
@@ -125,7 +125,7 @@ export function App({
   const [chat, setChat] = useState<OpenChat>({ view: 0, threadId: null });
   const [reloadKey, setReloadKey] = useState(0);
   const refreshList = () => setReloadKey((n) => n + 1);
-  // Speed pass: fetch the other screens' code once the shell is up and the window is idle.
+  // Speed pass: fetch the terminal's code (left out of the start) once the shell is up and the window is idle.
   useEffect(() => preloadScreensWhenIdle(), []);
   const [threads, setThreads] = useState<readonly ThreadSummary[]>([]);
   const [paletteOpen, setPaletteOpen] = useState(false);

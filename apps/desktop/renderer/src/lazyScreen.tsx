@@ -1,15 +1,25 @@
 import { Suspense, use, type ComponentType, type JSX } from 'react';
 
 // Speed pass (2026-12-17): screens and panels that are not on screen at start live in their own
-// chunks, so the window parses less before its first paint. Each one is fetched in the background
-// once the shell is up (preloadScreens), so opening it later usually shows it at once; if the person
-// is quicker, nothing shows for the moment the chunk takes (no spinner flash) and then the screen.
+// chunks, so the main window's entry and the ask bar's window parse less. The main window loads
+// them all (in parallel, after the App chunk) before its first render (loadStartScreens), so a
+// person who clicks or types right after start finds every screen there at once, as with a plain
+// import. Only a screen marked `whenIdle` (the terminal, the largest library in the app) waits for
+// an idle moment after the first paint (preloadScreensWhenIdle); opened before that, it shows a
+// moment later, with no spinner flash.
 //
 // Unlike React.lazy, a screen whose chunk is already in shows in the same render, with no Suspense
 // fallback first: the same tree as a plain import, so behaviour and tests stay as they were.
 
 interface Loader {
   readonly load: () => Promise<void>;
+  /** Left out of the start (loadStartScreens), fetched when the window is idle. */
+  readonly whenIdle: boolean;
+}
+
+export interface LazyScreenOptions {
+  /** Not needed in the first moments: fetched once the shell has painted and the window is idle. */
+  readonly whenIdle?: boolean;
 }
 
 const loaders: Loader[] = [];
@@ -17,6 +27,7 @@ const loaders: Loader[] = [];
 /** A component whose code is fetched on first use (or by preloadScreens), with the same props. */
 export function lazyScreen<P extends object>(
   importer: () => Promise<ComponentType<P>>,
+  options: LazyScreenOptions = {},
 ): ComponentType<P> & { preload: () => Promise<void> } {
   let loaded: ComponentType<P> | null = null;
   let pending: Promise<void> | null = null;
@@ -33,7 +44,7 @@ export function lazyScreen<P extends object>(
     );
     return pending;
   };
-  loaders.push({ load });
+  loaders.push({ load, whenIdle: options.whenIdle === true });
 
   function Loaded(props: P): JSX.Element {
     if (!loaded) use(load());
@@ -50,6 +61,15 @@ export function lazyScreen<P extends object>(
   }
   Screen.preload = load;
   return Screen;
+}
+
+/**
+ * Fetch, in parallel, every screen a person can open right after start (all but `whenIdle`). The
+ * main window awaits this before its first render. A failed fetch does not hold the start back:
+ * that screen tries again when opened.
+ */
+export function loadStartScreens(): Promise<void> {
+  return Promise.all(loaders.filter((l) => !l.whenIdle).map((l) => l.load().catch(() => undefined))).then(() => undefined);
 }
 
 /** Fetch every lazy screen's chunk now. Failures are left for the screen's own open to retry. */

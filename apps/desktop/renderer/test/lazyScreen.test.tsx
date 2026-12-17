@@ -1,7 +1,7 @@
 import { act, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { lazyScreen, preloadScreens } from '../src/lazyScreen';
+import { lazyScreen, loadStartScreens, preloadScreens } from '../src/lazyScreen';
 
 function Counter({ label }: { label: string }) {
   const [n, setN] = useState(0);
@@ -49,6 +49,32 @@ describe('lazyScreen (speed pass)', () => {
     expect(calls).toBe(2);
     render(<Lazy label="back" />);
     expect(screen.getByRole('button')).toHaveTextContent('back 0');
+  });
+});
+
+describe('loadStartScreens (speed pass)', () => {
+  it('loads every screen before the first paint except the ones kept for idle time, even if one fails', async () => {
+    const fetched: string[] = [];
+    const Screen = lazyScreen(() => {
+      fetched.push('screen');
+      return Promise.resolve(Counter);
+    });
+    lazyScreen(() => {
+      fetched.push('broken');
+      return Promise.reject(new Error('offline'));
+    });
+    lazyScreen(
+      () => {
+        fetched.push('terminal');
+        return Promise.resolve(Counter);
+      },
+      { whenIdle: true },
+    );
+    await loadStartScreens();
+    expect(fetched).toEqual(['screen', 'broken']);
+    // A person who opens it right after start gets the screen in the same pass, as with a plain import.
+    render(<Screen label="at once" />);
+    expect(screen.getByRole('button')).toHaveTextContent('at once 0');
   });
 });
 

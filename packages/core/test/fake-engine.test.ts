@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { COSTED_TURN_USD, FAKE_SCRIPTS, FakeEngine, fakeRecallText, fakeSteerText, type FakeScript } from '../src/engines/fake-engine.js';
 import { EngineInputError } from '../src/engines/types.js';
 import { collect } from './contract/engine-contract.js';
@@ -23,10 +23,21 @@ describe('FakeEngine', () => {
   });
 
   it('stream (P7-Q1): a long reply in many small pieces, markdown included, at a steady pace', async () => {
-    const engine = new FakeEngine({ scripts: { plain: FAKE_SCRIPTS.stream } });
-    const started = performance.now();
-    const events = await collect(engine, 'x', { threadId: 't' });
-    const elapsed = performance.now() - started;
+    // Fake timers: the pacing is checked on the script's own clock, so a slow runner (Windows timers
+    // tick every ~15 ms) neither times the test out nor makes it flaky.
+    vi.useFakeTimers();
+    let events: Awaited<ReturnType<typeof collect>>;
+    let elapsed: number;
+    try {
+      const engine = new FakeEngine({ scripts: { plain: FAKE_SCRIPTS.stream } });
+      const started = Date.now();
+      const pending = collect(engine, 'x', { threadId: 't' });
+      await vi.runAllTimersAsync();
+      events = await pending;
+      elapsed = Date.now() - started;
+    } finally {
+      vi.useRealTimers();
+    }
     const deltas = events.filter((e) => e.type === 'text_delta');
     expect(deltas.length).toBeGreaterThanOrEqual(200);
     const text = deltas.map((e) => (e.type === 'text_delta' ? e.text : '')).join('');

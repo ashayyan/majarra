@@ -105,7 +105,13 @@ scanned the table. The rest were tests' own checks, or reads that stop early (`O
   Pipeline, Documents, Meetings, Memory, the bot, room and routine editors, the welcome, and the
   terminal panel load in their own chunks. Unlike `React.lazy`, a screen whose chunk is in renders in
   the same pass with the same tree, so behaviour and tests are unchanged (the test setup preloads
-  them). After the shell paints, the chunks are fetched one idle moment at a time.
+  them). The main window fetches every screen chunk except the terminal in parallel with the App
+  chunk and renders only once they are in (`screens.ts`, `loadStartScreens`), so a click or a key
+  right after start never finds a screen missing (CI smoke caught this: a quick click on New routine
+  lost the typed name while the editor's chunk was still on its way). The ask bar window loads none
+  of them. The terminal (xterm, 450 kB) is fetched in an idle moment after the first paint; opened
+  sooner, it appears a moment later. This puts ~350 kB of screen code back before the first paint,
+  so the cold-start numbers below are slightly optimistic; the CI perf job measures the current build.
 - Each window loads only its own UI: `main.tsx` imports `App` or `AskBar` by window, in parallel with
   the bridge and language.
 - V8 code cache for the `app://` scheme (`codeCache: true` with `standard`), so every start after the
