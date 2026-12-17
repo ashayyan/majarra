@@ -69,6 +69,8 @@ export function ConnectionsScreen({ bridge, onClose }: ConnectionsScreenProps) {
   const [url, setUrl] = useState('');
   const [name, setName] = useState('');
   const [formError, setFormError] = useState<MessageKey | null>(null);
+  // UX-12: the add-by-address fold opens when asked for; kept here so it stays open across tabs.
+  const [addOpen, setAddOpen] = useState(false);
   /** The server a sign-in is open for (main allows one at a time). */
   const [pending, setPending] = useState<string | null>(null);
   /** A row's id, or 'all', waiting for the second press that removes it. */
@@ -256,60 +258,6 @@ export function ConnectionsScreen({ bridge, onClose }: ConnectionsScreenProps) {
                 }}
               />
 
-              <form className="connections-add" onSubmit={onSubmit} noValidate>
-                <div className="connections-field">
-                  <label className="field-label" htmlFor={ids.url}>
-                    {t('connUrlLabel')}
-                  </label>
-                  <input
-                    id={ids.url}
-                    className="connections-input"
-                    type="url"
-                    dir="ltr"
-                    inputMode="url"
-                    autoComplete="off"
-                    spellCheck={false}
-                    maxLength={CONNECTION_URL_MAX}
-                    placeholder={t('connUrlPlaceholder')}
-                    value={url}
-                    aria-invalid={formError === 'connErrAddress' || undefined}
-                    aria-describedby={formError ? `${ids.urlHint} ${ids.formError}` : ids.urlHint}
-                    onChange={(e) => {
-                      setUrl(e.target.value);
-                      if (formError === 'connErrAddress') setFormError(null);
-                    }}
-                  />
-                  <p id={ids.urlHint} className="field-hint">
-                    {t('connUrlHint')}
-                  </p>
-                </div>
-                <div className="connections-field">
-                  <label className="field-label" htmlFor={ids.name}>
-                    {t('connNameLabel')}
-                  </label>
-                  <input
-                    id={ids.name}
-                    className="connections-input"
-                    dir="auto"
-                    autoComplete="off"
-                    maxLength={CONNECTION_NAME_MAX}
-                    placeholder={defaultName(url.trim()) || t('connNamePlaceholder')}
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                  />
-                </div>
-                <div className="connections-add-row">
-                  <button type="submit" className="btn btn-primary" aria-disabled={busy || undefined} disabled={busy}>
-                    {pending !== null && pending === url.trim() ? t('connConnecting') : t('connConnect')}
-                  </button>
-                  {formError && (
-                    <p id={ids.formError} className="connections-error" role="alert">
-                      {t(formError)}
-                    </p>
-                  )}
-                </div>
-              </form>
-
               {list.status === 'loading' && (
                 <div className="connections-loading">
                   <p className="sr-only">{t('connLoading')}</p>
@@ -422,6 +370,65 @@ export function ConnectionsScreen({ bridge, onClose }: ConnectionsScreenProps) {
                   </div>
                 </>
               )}
+
+              {/* UX-12 (DESIGN F9): the app list and search come first; adding by a server address is
+                  the last row, folded until asked for. */}
+              <details className="connections-add-fold" open={addOpen} onToggle={(e) => setAddOpen(e.currentTarget.open)}>
+                <summary>{t('connAddByAddress')}</summary>
+                <form className="connections-add" onSubmit={onSubmit} noValidate>
+                  <div className="connections-field">
+                    <label className="field-label" htmlFor={ids.url}>
+                      {t('connUrlLabel')}
+                    </label>
+                    <input
+                      id={ids.url}
+                      className="connections-input"
+                      type="url"
+                      dir="ltr"
+                      inputMode="url"
+                      autoComplete="off"
+                      spellCheck={false}
+                      maxLength={CONNECTION_URL_MAX}
+                      placeholder={t('connUrlPlaceholder')}
+                      value={url}
+                      aria-invalid={formError === 'connErrAddress' || undefined}
+                      aria-describedby={formError ? `${ids.urlHint} ${ids.formError}` : ids.urlHint}
+                      onChange={(e) => {
+                        setUrl(e.target.value);
+                        if (formError === 'connErrAddress') setFormError(null);
+                      }}
+                    />
+                    <p id={ids.urlHint} className="field-hint">
+                      {t('connUrlHint')}
+                    </p>
+                  </div>
+                  <div className="connections-field">
+                    <label className="field-label" htmlFor={ids.name}>
+                      {t('connNameLabel')}
+                    </label>
+                    <input
+                      id={ids.name}
+                      className="connections-input"
+                      dir="auto"
+                      autoComplete="off"
+                      maxLength={CONNECTION_NAME_MAX}
+                      placeholder={defaultName(url.trim()) || t('connNamePlaceholder')}
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                    />
+                  </div>
+                  <div className="connections-add-row">
+                    <button type="submit" className="btn btn-primary" aria-disabled={busy || undefined} disabled={busy}>
+                      {pending !== null && pending === url.trim() ? t('connConnecting') : t('connConnect')}
+                    </button>
+                    {formError && (
+                      <p id={ids.formError} className="connections-error" role="alert">
+                        {t(formError)}
+                      </p>
+                    )}
+                  </div>
+                </form>
+              </details>
             </>
           ),
           own: (

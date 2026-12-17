@@ -31,7 +31,7 @@ describe('P5-B3 settings: updates', () => {
       const t = WORDS[locale];
       const { invoke } = setup({}, locale);
       const section = await screen.findByRole('region', { name: t.updatesTitle });
-      expect(within(section).getByRole('checkbox', { name: t.updatesCheck })).not.toBeChecked();
+      expect(within(section).getByRole('switch', { name: t.updatesCheck })).not.toBeChecked();
       expect(within(section).getByText(t.updatesVersion.replace('{version}', '0.1.0'))).toBeInTheDocument();
       expect(within(section).queryByRole('button', { name: t.updatesOpenPage })).toBeNull();
       expect(within(section).queryByTestId('update-state')).toBeNull();
@@ -43,10 +43,10 @@ describe('P5-B3 settings: updates', () => {
   it('turning it on checks once and says this is the newest', async () => {
     const { invoke, user } = setup();
     const section = await screen.findByRole('region', { name: en.updatesTitle });
-    await user.click(within(section).getByRole('checkbox', { name: en.updatesCheck }));
+    await user.click(within(section).getByRole('switch', { name: en.updatesCheck }));
     await waitFor(() => expect(within(section).getByTestId('update-state')).toHaveTextContent(en.updatesCurrent));
     expect(calls(invoke, 'updates.setCheck').at(-1)?.[1]).toEqual({ check: true });
-    expect(within(section).getByRole('checkbox', { name: en.updatesCheck })).toBeChecked();
+    expect(within(section).getByRole('switch', { name: en.updatesCheck })).toBeChecked();
   });
 
   it('shows a newer version and opens its page through main, sending no address', async () => {

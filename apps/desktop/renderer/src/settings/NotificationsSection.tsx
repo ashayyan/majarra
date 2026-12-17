@@ -103,6 +103,7 @@ export function NotificationsSection({ bridge }: { bridge: MajarraBridge }) {
         <label key={kind} className="phone-check">
           <input
             type="checkbox"
+            role="switch"
             checked={settings[kind]}
             disabled={busy}
             onChange={(e) => void save({ ...settings, [kind]: e.target.checked })}
@@ -113,6 +114,7 @@ export function NotificationsSection({ bridge }: { bridge: MajarraBridge }) {
       <label className="phone-check">
         <input
           type="checkbox"
+          role="switch"
           checked={settings.quiet !== null}
           disabled={busy}
           onChange={(e) => void save({ ...settings, quiet: e.target.checked ? DEFAULT_QUIET : null })}

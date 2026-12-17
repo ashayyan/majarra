@@ -85,7 +85,7 @@ export function BotToBotSection({ bridge }: { bridge: MajarraBridge }) {
         <p className="sand small">{t('botToBotIntro')}</p>
       </div>
       <label className="phone-check">
-        <input type="checkbox" checked={load.on} disabled={busy} onChange={(e) => void save(e.target.checked)} />
+        <input type="checkbox" role="switch" checked={load.on} disabled={busy} onChange={(e) => void save(e.target.checked)} />
         <span>{t('botToBotLabel')}</span>
       </label>
       <p className="field-hint">{t(load.on ? 'botToBotOnHint' : 'botToBotOffHint')}</p>

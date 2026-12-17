@@ -78,6 +78,14 @@ describe('connected apps in four groups', () => {
       const tabs = within(list).getAllByRole('tab');
       expect(tabs.map((tab) => tab.textContent)).toEqual([words.connGroupApps, words.connGroupOwn, words.connGroupLocal, words.connGroupCatalogue]);
       expect(tabs.filter((tab) => tab.tabIndex === 0)).toEqual([tabs[0]]);
+      // UX-12 (DESIGN F9): apps first; adding by server address is the last row, folded.
+      const fold = screen.getByText(words.connAddByAddress);
+      expect(screen.getByLabelText(words.connUrlLabel)).not.toBeVisible();
+      const panel = fold.closest('[role="tabpanel"]');
+      if (!panel) throw new Error('no tab panel');
+      const blocks = [...panel.querySelectorAll(':scope > *')];
+      expect(blocks.at(-1)).toBe(fold.closest('details'));
+      fireEvent.click(fold);
       expect(screen.getByLabelText(words.connUrlLabel)).toBeVisible();
       expect(screen.queryByRole('heading', { name: words.catTitle })).toBeNull();
 

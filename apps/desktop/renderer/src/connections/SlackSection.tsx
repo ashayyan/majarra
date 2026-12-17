@@ -212,6 +212,7 @@ export function SlackSection({ bridge }: { bridge: MajarraBridge }) {
       <label className="phone-check">
         <input
           type="checkbox"
+          role="switch"
           checked={view.enabled}
           disabled={busy}
           onChange={(e) => void run(() => setSlack(bridge, { enabled: e.target.checked, ownerId: view.ownerId, botId: view.botId }), 'slackSaved')}
