@@ -114,6 +114,18 @@ describe('connected apps in four groups', () => {
   });
 });
 
+describe('UX-12 add by address, folded', () => {
+  it('opens from its summary and still connects a custom address', async () => {
+    const user = userEvent.setup();
+    renderScreen(createMockBridge());
+    await user.click(screen.getByText(en.connAddByAddress));
+    await user.type(screen.getByLabelText(en.connUrlLabel), 'https://mcp.example.org/mcp');
+    await user.click(screen.getByRole('button', { name: en.connConnect }));
+    expect(await screen.findByText('https://mcp.example.org/mcp')).toBeInTheDocument();
+    expect(document.querySelector('[data-connection][data-status="connected"]')).not.toBeNull();
+  });
+});
+
 describe('P6-F1 connections reader', () => {
   it('accepts https and loopback http, and nothing with a user, a fragment or another scheme', () => {
     for (const u of ['https://mcp.notion.com/mcp', 'http://127.0.0.1:3000/mcp', 'http://localhost:8080', 'http://[::1]:9/x']) {
