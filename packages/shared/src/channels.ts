@@ -92,6 +92,8 @@ export const IPC_CHANNEL_NAMES = Object.freeze([
   'updates.setCheck',
   'updates.checkNow',
   'updates.openPage',
+  'updates.restart',
+  'updates.later',
   'learn.list',
   'learn.keep',
   'learn.discard',
@@ -333,6 +335,12 @@ export const ASK_BAR_DRAFT_CHANNEL = 'askBar.draft';
  */
 export const DEEP_LINK_CHANNEL = 'deepLink.open';
 
+/**
+ * Main pushes the update status here whenever it changes (P5-B3, automatic updates): checking,
+ * downloading, ready to restart. The preload exposes it as onUpdatesChanged.
+ */
+export const UPDATES_CHANGED_CHANNEL = 'updates.changed';
+
 /** Channels main pushes on. The renderer never invokes them. */
 export const IPC_PUSH_CHANNEL_NAMES = Object.freeze([
   RUN_EVENT_CHANNEL,
@@ -343,6 +351,7 @@ export const IPC_PUSH_CHANNEL_NAMES = Object.freeze([
   JOB_UPDATED_CHANNEL,
   ASK_BAR_DRAFT_CHANNEL,
   DEEP_LINK_CHANNEL,
+  UPDATES_CHANGED_CHANNEL,
 ] as const);
 
 export type IpcPushChannelName = (typeof IPC_PUSH_CHANNEL_NAMES)[number];

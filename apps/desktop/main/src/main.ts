@@ -169,7 +169,9 @@ import { createAttachmentPicker, createDropAttacher, createUrlAttacher, type Mak
 import { createJobAlerter, type JobAlert } from './job-alerts.js';
 import { inQuietHours, openNotificationSettings } from './notification-settings.js';
 import { createFairUseNotice } from './routine-fair-use.js';
-import { UpdateChecker, openUpdateSettings } from './updates.js';
+import { UpdateChecker, openUpdateSettings, type Updates } from './updates.js';
+import { AutoUpdateService, autoUpdateMode, updatesOnByDefault } from './auto-update.js';
+import { electronAutoUpdater } from './electron-updater-adapter.js';
 import { createPriceRefresher } from './price-refresh.js';
 import { createLearnService, openLearnSettings } from './learning.js';
 import { createFolderPicker, createWorktreeService, githubFromConnections } from './worktrees.js';
@@ -191,6 +193,7 @@ import { connectedMailWatch, mailConnected, openWaitQueues } from './wait-source
 import {
   createAuditAppendedSender,
   createJobUpdatedSender,
+  createUpdatesChangedSender,
   createRoutineFiredSender,
   createRunEventSender,
   createThreadUpdatedSender,
@@ -1643,19 +1646,36 @@ if (!app.requestSingleInstanceLock()) {
       log: (entry) => log({ ...entry }),
       audit: (kind, summary) => audit.record({ kind, summary }),
     });
-    // P5-B3: the check for a newer published version. Off until turned on in Settings, and it never
-    // downloads or installs anything: a newer version opens its release page in the person's browser.
-    const updates = new UpdateChecker({
-      settings: openUpdateSettings(app.getPath('userData')),
-      currentVersion: app.getVersion(),
-      fetch: (url, init) => fetch(url, init),
-      openExternal: (url) => shell.openExternal(url),
-      notify: (alert) => {
-        if (!inQuietHours(notifications.get().quiet, new Date())) showNote(alert, focusWindow);
-      },
-      locale: () => uiLocale(locale),
-      log: (entry) => log({ ...entry }),
-    });
+    // P5-B3: new versions. The installed Windows release build updates itself (electron-updater:
+    // download in the background, "restart to finish"); other builds only tell the person. On by
+    // default for a release build; Settings > Updates turns it off.
+    const build = { platform: process.platform, packaged: app.isPackaged, version: app.getVersion() };
+    const updateSettings = openUpdateSettings(app.getPath('userData'), updatesOnByDefault(build));
+    const updateNotify = (alert: JobAlert): void => {
+      if (!inQuietHours(notifications.get().quiet, new Date())) showNote(alert, focusWindow);
+    };
+    const updates: Updates =
+      autoUpdateMode(build) === 'auto'
+        ? new AutoUpdateService({
+            updater: electronAutoUpdater(),
+            settings: updateSettings,
+            currentVersion: app.getVersion(),
+            notify: updateNotify,
+            locale: () => uiLocale(locale),
+            log: (entry) => log({ ...entry }),
+            // Keep working in the background hides the window on close; an update must really quit.
+            beforeRestart: () => backgroundMode.markQuitting(),
+          })
+        : new UpdateChecker({
+            settings: updateSettings,
+            currentVersion: app.getVersion(),
+            fetch: (url, init) => fetch(url, init),
+            openExternal: (url) => shell.openExternal(url),
+            notify: updateNotify,
+            locale: () => uiLocale(locale),
+            log: (entry) => log({ ...entry }),
+          });
+    updates.onChange(createUpdatesChangedSender(windows, { onDrop: (issues) => log({ event: 'updates-changed-dropped', issues }) }));
     if (!__MAJARRA_E2E__) updates.start();
     // Kill switch (P1-B7): Ctrl+Shift+. stops every run and engine process even when no Majarra
     // window has focus. A chord another app holds is logged; the header button and keymap remain.

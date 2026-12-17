@@ -446,6 +446,69 @@
   gap: var(--s-2);
 }
 
+/* P5-B3, automatic updates: the download's progress, a thin gold line filling from the reading
+   side. The fill moves by transform only (motion.css eases it). */
+.update-progress {
+  block-size: 4px;
+  border-radius: 2px;
+  background: var(--raised);
+  overflow: hidden;
+  margin-block: var(--s-2);
+}
+
+.update-progress-fill {
+  display: block;
+  block-size: 100%;
+  inline-size: 100%;
+  background: var(--gold);
+  transform-origin: left center;
+}
+
+[dir='rtl'] .update-progress-fill {
+  transform-origin: right center;
+}
+
+/* "Update ready, restart to finish" in the corner stack (UpdateNotice): Suhail beside the words,
+   a gold edge that breathes in motion.css while it waits for the person. */
+.update-notice {
+  position: relative;
+  display: flex;
+  gap: var(--s-3);
+  align-items: flex-start;
+  padding: var(--s-3);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  border: var(--border-card) solid var(--line);
+}
+
+.update-notice-edge {
+  position: absolute;
+  inset: -1px;
+  border: var(--border-card) solid var(--gold);
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.update-notice-star {
+  flex: none;
+}
+
+.update-notice-body {
+  display: grid;
+  gap: var(--s-2);
+  min-inline-size: 0;
+}
+
+.update-notice-title {
+  margin: 0;
+  font: 500 14px/1.5 var(--f-body);
+  color: var(--canopus);
+}
+
+.update-notice .suhail-note-aside {
+  margin: 0;
+}
+
 .bot-sessions-list {
   list-style: none;
   margin: 0;

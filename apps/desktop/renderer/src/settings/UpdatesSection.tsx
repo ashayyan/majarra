@@ -3,23 +3,49 @@ import type { MajarraBridge, UpdateStatusView } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
 import { useT, type MessageKey } from '../i18n';
 import { Skeleton } from '../states/Skeleton';
-import { checkForUpdate, getUpdateStatus, openUpdatePage, setUpdateCheck, type UpdatesResult } from './updates';
+import {
+  checkForUpdate,
+  getUpdateStatus,
+  onUpdatesChanged,
+  openUpdatePage,
+  restartToUpdate,
+  setUpdateCheck,
+  type UpdatesResult,
+} from './updates';
 
 /**
- * P5-B3: checking for a newer Majarra. Off by default. Main asks GitHub once a day while it is
- * on; a newer version opens its release page in the person's browser, and they run the installer
- * themselves. Nothing is downloaded or installed from here.
+ * P5-B3: new versions. On by default for a release build. In auto mode (the Windows installer)
+ * main checks every 6 hours, downloads a newer version in the background and installs it on
+ * Restart now or when Majarra quits; in notify mode a newer version opens its release page in the
+ * person's browser. The renderer never names a version, a file or an address.
  */
 
 type Load = { status: 'loading' } | { status: 'error' } | { status: 'absent' } | { status: 'ready'; update: UpdateStatusView };
 
 const isAbsent = (code: string) => code === 'NOT_IMPLEMENTED' || code === 'NOT_HANDLED';
 
-const STATE_WORDS: Readonly<Record<Exclude<UpdateStatusView['state'], 'off' | 'available'>, MessageKey>> = {
+const STATE_WORDS: Readonly<Record<Exclude<UpdateStatusView['state'], 'off' | 'available' | 'downloading' | 'ready'>, MessageKey>> = {
   checking: 'updatesChecking',
   current: 'updatesCurrent',
   failed: 'updatesFailed',
 };
+
+/** The line under the switch for the state main reports, or null when there is nothing to say. */
+function stateLine(update: UpdateStatusView, t: (key: MessageKey) => string): string | null {
+  const version = update.latest ?? '';
+  switch (update.state) {
+    case 'off':
+      return null;
+    case 'available':
+      return update.latest === null ? null : fillTemplate(t('updatesAvailable'), { version });
+    case 'downloading':
+      return fillTemplate(t('updatesDownloading'), { version, percent: String(update.progress ?? 0) });
+    case 'ready':
+      return fillTemplate(t('updatesReady'), { version });
+    default:
+      return t(STATE_WORDS[update.state]);
+  }
+}
 
 export function UpdatesSection({ bridge }: { bridge: MajarraBridge }) {
   const t = useT();
@@ -39,8 +65,11 @@ export function UpdatesSection({ bridge }: { bridge: MajarraBridge }) {
     void getUpdateStatus(bridge).then((result) => {
       if (alive.current) show(result);
     });
+    // Main pushes each change (downloading, ready) while Settings is open.
+    const off = onUpdatesChanged(bridge, (update) => setLoad({ status: 'ready', update }));
     return () => {
       alive.current = false;
+      off();
     };
   }, [bridge]);
 
@@ -87,6 +116,13 @@ export function UpdatesSection({ bridge }: { bridge: MajarraBridge }) {
       setLoad({ status: 'ready', update });
     }
   };
+  const restart = async () => {
+    setBusy(true);
+    const restarting = await restartToUpdate(bridge);
+    if (!alive.current) return;
+    setBusy(false);
+    setFailed(restarting ? null : 'updatesRestartFailed');
+  };
   const openPage = async () => {
     setBusy(true);
     const opened = await openUpdatePage(bridge);
@@ -95,9 +131,8 @@ export function UpdatesSection({ bridge }: { bridge: MajarraBridge }) {
     setFailed(opened ? null : 'updatesOpenFailed');
   };
 
-  let line: string | null = null;
-  if (update.state === 'available' && update.latest !== null) line = fillTemplate(t('updatesAvailable'), { version: update.latest });
-  else if (update.state !== 'off' && update.state !== 'available') line = t(STATE_WORDS[update.state]);
+  const auto = update.mode === 'auto';
+  const line = stateLine(update, t);
 
   return (
     <section className="phone update-settings" aria-labelledby={titleId} aria-busy={busy}>
@@ -105,7 +140,7 @@ export function UpdatesSection({ bridge }: { bridge: MajarraBridge }) {
         <h3 id={titleId} className="catalogue-title">
           {t('updatesTitle')}
         </h3>
-        <p className="sand small">{t('updatesIntro')}</p>
+        <p className="sand small">{t(auto ? 'updatesIntroAuto' : 'updatesIntro')}</p>
       </div>
       <label className="phone-check">
         <input
@@ -118,27 +153,48 @@ export function UpdatesSection({ bridge }: { bridge: MajarraBridge }) {
             void act(() => setUpdateCheck(bridge, on));
           }}
         />
-        <span>{t('updatesCheck')}</span>
+        <span>{t(auto ? 'updatesCheckAuto' : 'updatesCheck')}</span>
       </label>
       <p className="field-hint">
         <bdi>{fillTemplate(t('updatesVersion'), { version: update.current })}</bdi>
       </p>
       {line !== null && (
         <p className="sand small" role="status" data-testid="update-state">
-          {line}
+          <bdi>{line}</bdi>
         </p>
       )}
+      {update.state === 'downloading' && (
+        <div
+          className="update-progress"
+          role="progressbar"
+          aria-label={t('updatesDownloadingLabel')}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={update.progress ?? 0}
+        >
+          {/* Travels by transform only (STYLE §5); still under reduced motion, at its value. */}
+          <span className="update-progress-fill" style={{ transform: `scaleX(${(update.progress ?? 0) / 100})` }} />
+        </div>
+      )}
       <div className="update-actions">
+        {update.state === 'ready' && (
+          <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void restart()}>
+            {t('updatesRestart')}
+          </button>
+        )}
         {update.state === 'available' && (
           <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void openPage()}>
             {t('updatesOpenPage')}
           </button>
         )}
-        <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void act(() => checkForUpdate(bridge))}>
-          {t('updatesCheckNow')}
-        </button>
+        {update.state !== 'ready' && update.state !== 'downloading' && (
+          <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void act(() => checkForUpdate(bridge))}>
+            {t('updatesCheckNow')}
+          </button>
+        )}
       </div>
       {update.state === 'available' && <p className="field-hint">{t('updatesHowTo')}</p>}
+      {update.state === 'ready' && update.check && <p className="field-hint">{t('updatesOnQuit')}</p>}
       {failed && (
         <p className="sand small" role="alert">
           {t(failed)}

@@ -180,7 +180,7 @@ import type { AutoReviewSettings, YesRulesSettings } from './yes-rules.js';
 import type { BotToBotSettings } from './bot-to-bot.js';
 import type { TokenSavingsSettings } from './token-savings.js';
 import type { NotificationSettingsStore } from './notification-settings.js';
-import type { UpdateChecker } from './updates.js';
+import type { Updates } from './updates.js';
 import type { LearnService } from './learning.js';
 import type { WorktreeService } from './worktrees.js';
 import type { BotSessions } from './bot-sessions.js';
@@ -282,8 +282,8 @@ export interface HandlerContext {
    * settings.*Background answer NOT_IMPLEMENTED.
    */
   background?: { get(): BackgroundSettingsView; set(next: BackgroundSettings): BackgroundSettingsView };
-  /** P5-B3: the check for a newer published version. Without it, updates.* answer NOT_IMPLEMENTED. */
-  updates?: Pick<UpdateChecker, 'status' | 'setCheck' | 'checkNow' | 'openPage'>;
+  /** P5-B3: updates (auto on the Windows installer, notify elsewhere). Without it, updates.* answer NOT_IMPLEMENTED. */
+  updates?: Pick<Updates, 'status' | 'setCheck' | 'checkNow' | 'openPage' | 'restart' | 'later'>;
   /** P8-B2: the learning loop's proposals and switch. Without it, learn.* answer NOT_IMPLEMENTED. */
   learn?: LearnService;
   /** P7-B4: a chat's own git worktree and its diff. Without it, worktree.* answer NOT_IMPLEMENTED. */
@@ -2409,18 +2409,26 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     : notYet('settings.setBackground');
   // P5-B3: only main's own checker answers; nothing from the renderer names a version or an address.
   const updatesOf = ctx.updates;
-  const updates: Pick<IpcHandlers, 'updates.status' | 'updates.setCheck' | 'updates.checkNow' | 'updates.openPage'> = updatesOf
+  const updates: Pick<
+    IpcHandlers,
+    'updates.status' | 'updates.setCheck' | 'updates.checkNow' | 'updates.openPage' | 'updates.restart' | 'updates.later'
+  > = updatesOf
     ? {
         'updates.status': async () => updatesOf.status(),
         'updates.setCheck': async ({ check }) => updatesOf.setCheck(check),
         'updates.checkNow': async () => updatesOf.checkNow({ automatic: false }),
         'updates.openPage': async () => updatesOf.openPage(),
+        // Restart now only acts on an update main itself downloaded and checked.
+        'updates.restart': async () => updatesOf.restart(),
+        'updates.later': async () => updatesOf.later(),
       }
     : {
         'updates.status': notYet('updates.status'),
         'updates.setCheck': notYet('updates.setCheck'),
         'updates.checkNow': notYet('updates.checkNow'),
         'updates.openPage': notYet('updates.openPage'),
+        'updates.restart': notYet('updates.restart'),
+        'updates.later': notYet('updates.later'),
       };
   // P8-B2: a proposal is kept or discarded only here, on the person's press.
   const learnOf = ctx.learn;

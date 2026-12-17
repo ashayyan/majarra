@@ -122,4 +122,18 @@ nsis:
   shortcutName: Majarra
   uninstallDisplayName: Majarra
 
-publish: null
+# P5-B3, automatic updates (2026-12-17). The scripts always pass `--publish never`: electron-builder
+# uploads nothing; the Release workflow attaches the files to a draft release. This block only makes
+# electron-builder write app-update.yml into the app (where electron-updater looks) and latest.yml
+# next to the installer (version, file name, size, sha512), which the release carries.
+# No publisherName: the builds are unsigned, so the updater relies on latest.yml's sha512 over
+# https. When a code-signing certificate is approved, set win.signtoolOptions.publisherName and the
+# updater will also check the installer's signature.
+publish:
+  provider: github
+  owner: ashayyan
+  repo: majarra
+  releaseType: draft
+# One update file, latest.yml, for releases and betas alike: a beta build reads it from a newer
+# beta release, a release build only ever sees published releases (GitHub's "latest").
+detectUpdateChannel: false

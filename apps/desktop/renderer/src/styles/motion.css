@@ -87,6 +87,20 @@
     position: relative;
   }
 
+  /* ---------- An update waits (P5-B3): the notice rises in, its gold edge breathes like an
+     approval's, and the download line eases toward its new value ---------- */
+  :root:not([data-motion='still']) .update-notice {
+    animation: motion-rise var(--dur-enter) var(--ease-out) both;
+  }
+
+  :root:not([data-motion='still']) .update-notice-edge {
+    animation: motion-wait 2.4s var(--ease-in-out) infinite;
+  }
+
+  :root:not([data-motion='still']) .update-progress-fill {
+    transition: transform 600ms var(--ease-out);
+  }
+
   :root:not([data-motion='still']) .approval-card:not([data-decision])::after {
     content: '';
     position: absolute;

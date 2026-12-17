@@ -37,6 +37,7 @@ import type { MessageKey } from './i18n';
 import type { RoutineEditorDone, RoutineStart } from './routines/RoutineEditor';
 import { RoutineNotices } from './routines/RoutineNotices';
 import { JobNotices } from './jobs/JobNotices';
+import { UpdateNotice } from './settings/UpdateNotice';
 import { OfferNotices } from './offers/OfferNotices';
 import { BriefCard } from './brief/BriefCard';
 import { useRoutines } from './routines/useRoutines';
@@ -913,6 +914,7 @@ export function App({
 
       {bridge && (
         <div className="app-notices">
+          <UpdateNotice bridge={bridge} />
           <RoutineNotices
             bridge={bridge}
             onOpen={openFired}

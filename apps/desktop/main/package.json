@@ -23,6 +23,7 @@
     "@majarra/uia": "workspace:*",
     "electron": "45.7.0",
     "electron-builder": "26.18.0",
+    "electron-updater": "6.8.11",
     "esbuild": "0.28.2",
     "node-pty": "1.1.0",
     "sherpa-onnx-node": "2.0.4"

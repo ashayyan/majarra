@@ -75,7 +75,7 @@ import type {
 } from './memory.js';
 import type { OffersCloseResponse, OffersListResponse } from './offers.js';
 import type { BriefGetResponse, BriefNowResponse, BriefSetResponse } from './brief.js';
-import type { UpdateOpenPageResponse, UpdateStatus } from './updates.js';
+import type { UpdateOpenPageResponse, UpdateRestartResponse, UpdateStatus } from './updates.js';
 import type { LearnDiscardResponse, LearnKeepResponse, LearnState } from './learn.js';
 import type { QueueAddResponse, QueueListResponse, QueueRemoveResponse, QueueSendNextResponse, QueueSteerResponse } from './queue.js';
 import type {
@@ -296,6 +296,8 @@ export interface IpcResponses extends ModelTeamResponses {
   'updates.setCheck': UpdateStatus;
   'updates.checkNow': UpdateStatus;
   'updates.openPage': UpdateOpenPageResponse;
+  'updates.restart': UpdateRestartResponse;
+  'updates.later': UpdateStatus;
   'learn.list': LearnState;
   'learn.keep': LearnKeepResponse;
   'learn.discard': LearnDiscardResponse;

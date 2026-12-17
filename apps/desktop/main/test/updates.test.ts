@@ -106,7 +106,7 @@ describe('P5-B3 update check: the checker', () => {
     const h = harness(async () => release('v0.2.0'));
     h.checker.start();
     expect(h.timers).toHaveLength(0);
-    expect(h.checker.status()).toEqual({ check: false, state: 'off', current: '0.1.0', latest: null, checkedAt: null });
+    expect(h.checker.status()).toEqual({ check: false, state: 'off', mode: 'notify', current: '0.1.0', latest: null, progress: null, notice: false, checkedAt: null });
     expect(h.fetch).not.toHaveBeenCalled();
   });
 
@@ -124,7 +124,7 @@ describe('P5-B3 update check: the checker', () => {
   it('finds a newer version, and opens only its release page built from the version', async () => {
     const h = harness(async () => release('v0.2.0', { html_url: 'https://evil.example/download' }));
     const status = await h.checker.checkNow();
-    expect(status).toEqual({ check: false, state: 'available', current: '0.1.0', latest: '0.2.0', checkedAt: 1_000 });
+    expect(status).toEqual({ check: false, state: 'available', mode: 'notify', current: '0.1.0', latest: '0.2.0', progress: null, notice: false, checkedAt: 1_000 });
     await expect(h.checker.openPage()).resolves.toEqual({ opened: true });
     expect(h.openExternal).toHaveBeenCalledWith('https://github.com/ashayyan/majarra/releases/tag/v0.2.0');
     // A check the person pressed shows in Settings; it is not also a notification.
@@ -184,7 +184,7 @@ describe('P5-B3 update check: the checker', () => {
     expect(h.fetch).toHaveBeenCalledTimes(1);
   });
 
-  it('turned on, checks now, then a minute after each start and once a day', async () => {
+  it('turned on, checks now, then a minute after each start and every 6 hours', async () => {
     const h = harness(async () => release('v0.1.0'));
     await h.checker.setCheck(true);
     expect(h.fetch).toHaveBeenCalledTimes(1);
@@ -197,7 +197,7 @@ describe('P5-B3 update check: the checker', () => {
     await vi.waitFor(() => expect(restarted.timers.map((t) => t.ms)).toEqual([UPDATE_CHECK_INTERVAL_MS]));
   });
 
-  it('turned off, stops the daily check', async () => {
+  it('turned off, stops the regular check', async () => {
     const h = harness(async () => release('v0.1.0'), { check: true });
     h.checker.start();
     await h.checker.setCheck(false);
@@ -228,14 +228,22 @@ describe('P5-B3 update check: the checker', () => {
 });
 
 describe('P5-B3 update check: saved setting', () => {
-  it('is off on a new profile, and keeps the choice and the version told', () => {
+  it('is on for a new profile of a release build, off for other builds, and keeps the person’s choice', () => {
+    expect(openUpdateSettings(tempDir(), true).check()).toBe(true);
+    expect(openUpdateSettings(tempDir(), false).check()).toBe(false);
     const dir = tempDir();
-    const first = openUpdateSettings(dir);
+    openUpdateSettings(dir, true).setCheck(false);
+    expect(openUpdateSettings(dir, true).check()).toBe(false);
+  });
+
+  it('keeps the choice and the version told', () => {
+    const dir = tempDir();
+    const first = openUpdateSettings(dir, false);
     expect(first.check()).toBe(false);
     expect(first.notified()).toBeNull();
     first.setCheck(true);
     first.setNotified('0.2.0');
-    const again = openUpdateSettings(dir);
+    const again = openUpdateSettings(dir, false);
     expect(again.check()).toBe(true);
     expect(again.notified()).toBe('0.2.0');
     expect(JSON.parse(readFileSync(path.join(dir, 'settings.json'), 'utf8')).updates).toEqual({ check: true, notified: '0.2.0' });
@@ -256,5 +264,16 @@ describe('P5-B3 update check: IPC', () => {
     await expect(handlers['updates.checkNow']({})).resolves.toMatchObject({ state: 'available', latest: '0.2.0' });
     await expect(handlers['updates.openPage']({})).resolves.toEqual({ opened: true });
     await expect(handlers['updates.setCheck']({ check: true })).resolves.toMatchObject({ check: true });
+    // Notify mode installs nothing itself: Restart now and Later do nothing.
+    await expect(handlers['updates.restart']({})).resolves.toEqual({ restarting: false });
+    await expect(handlers['updates.later']({})).resolves.toMatchObject({ mode: 'notify', notice: false });
+  });
+
+  it('tells the window each change of state', async () => {
+    const changes: string[] = [];
+    const h = harness(async () => release('v0.2.0'));
+    h.checker.onChange((status) => changes.push(status.state));
+    await h.checker.checkNow();
+    expect(changes).toEqual(['checking', 'available']);
   });
 });

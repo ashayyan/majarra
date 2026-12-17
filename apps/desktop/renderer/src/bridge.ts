@@ -100,6 +100,8 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'updates.setCheck',
   'updates.checkNow',
   'updates.openPage',
+  'updates.restart',
+  'updates.later',
   'learn.list',
   'learn.keep',
   'learn.discard',
@@ -315,14 +317,22 @@ export interface BackgroundSettingsView {
   loginItem: LoginItemKind;
 }
 
-/** P5-B3: the check for a newer published version (packages/shared/src/updates.ts). */
-export const UPDATE_STATES = ['off', 'checking', 'current', 'available', 'failed'] as const;
+/** P5-B3: new versions, updated automatically or told (packages/shared/src/updates.ts). */
+export const UPDATE_STATES = ['off', 'checking', 'current', 'available', 'downloading', 'ready', 'failed'] as const;
 export type UpdateStateView = (typeof UPDATE_STATES)[number];
+export const UPDATE_MODES = ['auto', 'notify'] as const;
+export type UpdateModeView = (typeof UPDATE_MODES)[number];
 export interface UpdateStatusView {
   check: boolean;
   state: UpdateStateView;
+  /** auto: this build downloads and installs updates itself; notify: it only tells. */
+  mode: UpdateModeView;
   current: string;
   latest: string | null;
+  /** Per cent downloaded while downloading, else null. */
+  progress: number | null;
+  /** An update is ready and the person has not said Later: show "restart to finish". */
+  notice: boolean;
   checkedAt: number | null;
 }
 
@@ -646,14 +656,18 @@ export interface BridgeRequests {
   'brief.set': BriefSettingsView;
   /** Make today's brief now. Resolves { today }. */
   'brief.now': Record<string, never>;
-  /** P5-B3: whether the check is on and what it last found. Resolves UpdateStatusView. */
+  /** P5-B3: whether updates are on and where they stand. Resolves UpdateStatusView. */
   'updates.status': Record<string, never>;
-  /** Turn the daily check on (also checks once now) or off. Resolves UpdateStatusView. */
+  /** Turn updates on (also checks once now) or off. Resolves UpdateStatusView. */
   'updates.setCheck': { check: boolean };
   /** Check now, on the person's press. Resolves UpdateStatusView. */
   'updates.checkNow': Record<string, never>;
   /** Main opens the newer version's release page in the browser. Resolves { opened }. */
   'updates.openPage': Record<string, never>;
+  /** Auto mode, an update ready: main quits, installs it and starts Majarra again. Resolves { restarting }. */
+  'updates.restart': Record<string, never>;
+  /** Auto mode, an update ready: hide the notice; it installs when Majarra quits. Resolves UpdateStatusView. */
+  'updates.later': Record<string, never>;
   /** P8-B2: the review switch and the proposals waiting. Resolves LearnStateView. */
   'learn.list': Record<string, never>;
   /** Keep a proposal, optionally in the person's own words. Resolves { kept, problem }. */
@@ -2102,6 +2116,12 @@ export interface MajarraBridge {
    * draft; nothing is sent. Optional so an older preload still loads the shell.
    */
   onDeepLink?(listener: (payload: unknown) => void): () => void;
+  /**
+   * Subscribe to the updates.changed push channel (UPDATES_CHANGED_CHANNEL in shared, P5-B3): the
+   * whole update status on every change, checked with readUpdateStatus. Optional so an older
+   * preload still loads the shell.
+   */
+  onUpdatesChanged?(listener: (payload: unknown) => void): () => void;
   /**
    * Optional preload hook to open an https vendor page in the default browser, resolving to the
    * usual { ok } envelope. Today's preload (P1-B6) has none: main's window-open handler sends

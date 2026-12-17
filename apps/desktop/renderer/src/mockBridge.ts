@@ -718,7 +718,11 @@ export interface MockBridgeOptions {
    * P5-B3: the update check. `latest` is what a check finds (default: this is the newest);
    * `current` is this build (default 0.1.0); `fails` makes every check fail.
    */
-  updates?: { check?: boolean; current?: string; latest?: string | null; fails?: boolean };
+  /**
+   * P5-B3: the update status. mode auto (default notify) makes a newer version ready to restart at
+   * once on a check; ready: true starts with one ready (version `latest`, default 0.2.0).
+   */
+  updates?: { check?: boolean; current?: string; latest?: string | null; fails?: boolean; mode?: 'auto' | 'notify'; ready?: boolean };
   /** P8-B2: the learning review: its switch (default on) and the proposals waiting (default none). */
   learn?: { review?: boolean; proposals?: readonly LearnProposalView[] };
   /** P12-O3: what attach.pick answers. Default: the person closed the dialog. */
@@ -1095,6 +1099,11 @@ export interface MockBridge extends MajarraBridge {
   onDeepLink(listener: (payload: unknown) => void): () => void;
   /** P12-I5: push one raw deepLink.open payload, as main would (no checks: tests send bad ones too). */
   emitDeepLink(payload: unknown): void;
+  onUpdatesChanged(listener: (payload: unknown) => void): () => void;
+  /** P5-B3: push one raw updates.changed payload, as main would (no checks: tests send bad ones too). */
+  emitUpdatesChanged(payload: unknown): void;
+  /** P5-B3: how many times updates.restart quit to install. */
+  updateRestarts(): number;
   /** P12-B4: chats askBar.ask started and their first message, oldest first. */
   askBarAsks(): { threadId: string; text: string; botId?: string; job?: true; factCheck?: true; attachments?: string[] }[];
   /** P12-O3b: the documents as they stand now, with any kept edits. */
@@ -1416,19 +1425,41 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   let notifications: NotificationSettingsView = options.notifications ?? { jobs: true, followUps: true, offers: true, brief: true, quiet: null };
   let background: BackgroundSettingsView = options.background ?? { keepWorking: false, startAtLogin: false, loginItem: 'windows' };
   const updateCurrent = options.updates?.current ?? '0.1.0';
-  let updateStatus: UpdateStatusView = {
-    check: options.updates?.check ?? false,
-    state: options.updates?.check ? 'current' : 'off',
-    current: updateCurrent,
-    latest: null,
-    checkedAt: null,
+  const updateMode = options.updates?.mode ?? 'notify';
+  const updateListeners = new Set<(payload: unknown) => void>();
+  let updateRestarts = 0;
+  let updateStatus: UpdateStatusView = options.updates?.ready
+    ? {
+        check: options.updates.check ?? true,
+        state: 'ready',
+        mode: 'auto',
+        current: updateCurrent,
+        latest: options.updates.latest ?? '0.2.0',
+        progress: null,
+        notice: true,
+        checkedAt: null,
+      }
+    : {
+        check: options.updates?.check ?? false,
+        state: options.updates?.check ? 'current' : 'off',
+        mode: updateMode,
+        current: updateCurrent,
+        latest: null,
+        progress: null,
+        notice: false,
+        checkedAt: null,
+      };
+  const pushUpdate = () => {
+    for (const listener of [...updateListeners]) listener({ ...updateStatus });
   };
   const runUpdateCheck = (): UpdateStatusView => {
+    if (updateStatus.state === 'ready' || updateStatus.state === 'downloading') return { ...updateStatus };
     const found = options.updates?.latest === undefined ? updateCurrent : options.updates.latest;
-    const newer = found !== null && found !== updateCurrent && !found.includes('-');
-    updateStatus = options.updates?.fails
-      ? { ...updateStatus, state: 'failed', checkedAt: Date.now() }
-      : { ...updateStatus, state: newer ? 'available' : 'current', latest: found, checkedAt: Date.now() };
+    const newer = found !== null && found !== updateCurrent && (updateMode === 'auto' || !found.includes('-'));
+    if (options.updates?.fails) updateStatus = { ...updateStatus, state: 'failed', checkedAt: Date.now() };
+    else if (newer && updateMode === 'auto') updateStatus = { ...updateStatus, state: 'ready', latest: found, notice: updateStatus.check, checkedAt: Date.now() };
+    else updateStatus = { ...updateStatus, state: newer ? 'available' : 'current', latest: found, checkedAt: Date.now() };
+    pushUpdate();
     return { ...updateStatus };
   };
   let botSessions: BotSessionSiteView[] = (options.botSessions ?? []).map((s) => ({ ...s }));
@@ -3190,14 +3221,28 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
       case 'updates.setCheck': {
         const p = (payload ?? {}) as { check?: unknown };
         if (!hasKeys(payload, ['check']) || typeof p.check !== 'boolean') return badSecret(channel);
-        updateStatus = { ...updateStatus, check: p.check };
+        updateStatus = { ...updateStatus, check: p.check, notice: p.check && updateStatus.notice };
         if (p.check) return { ok: true, data: runUpdateCheck() };
-        if (updateStatus.checkedAt === null) updateStatus = { ...updateStatus, state: 'off' };
+        if (updateStatus.checkedAt === null && updateStatus.state !== 'ready') updateStatus = { ...updateStatus, state: 'off' };
+        pushUpdate();
         return { ok: true, data: { ...updateStatus } };
       }
       case 'updates.openPage':
         if (!hasKeys(payload, [])) return badSecret(channel);
         return { ok: true, data: { opened: updateStatus.state === 'available' } };
+      case 'updates.restart': {
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        const restarting = updateStatus.state === 'ready';
+        if (restarting) updateRestarts += 1;
+        return { ok: true, data: { restarting } };
+      }
+      case 'updates.later':
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        if (updateStatus.state === 'ready' && updateStatus.notice) {
+          updateStatus = { ...updateStatus, notice: false };
+          pushUpdate();
+        }
+        return { ok: true, data: { ...updateStatus } };
       case 'learn.list':
         if (!hasKeys(payload, [])) return badSecret(channel);
         return { ok: true, data: learnState() };
@@ -5076,6 +5121,16 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     emitDeepLink(payload: unknown) {
       for (const listener of [...deepLinkListeners]) listener(payload);
     },
+    onUpdatesChanged(listener: (payload: unknown) => void) {
+      updateListeners.add(listener);
+      return () => {
+        updateListeners.delete(listener);
+      };
+    },
+    emitUpdatesChanged(payload: unknown) {
+      for (const listener of [...updateListeners]) listener(payload);
+    },
+    updateRestarts: () => updateRestarts,
     askBarAsks: () => askBarAsks.map((a) => ({ ...a })),
     documentsNow: () => structuredClone(documents),
     onJobUpdated(listener: (payload: unknown) => void) {

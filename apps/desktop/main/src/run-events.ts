@@ -5,12 +5,14 @@ import {
   RUN_EVENT_CHANNEL,
   THREAD_UPDATED_CHANNEL,
   USAGE_UPDATED_CHANNEL,
+  UPDATES_CHANGED_CHANNEL,
   parseAuditAppendedPayload,
   parseJobUpdatedPayload,
   parseRoutineFiredPayload,
   parseRunEventPayload,
   parseThreadUpdatedPayload,
   parseUsageUpdatedPayload,
+  parseUpdatesChangedPayload,
   type AuditEvent,
   type IpcIssue,
   type JobView,
@@ -18,6 +20,7 @@ import {
   type RunEventPayload,
   type ThreadUpdatedPayload,
   type UsageUpdatedPayload,
+  type UpdateStatus,
 } from '@majarra/shared';
 
 /** The slice of Electron's WebContents this module needs. */
@@ -136,6 +139,24 @@ export function createJobUpdatedSender(
       return;
     }
     pushToAll(getTargets(), JOB_UPDATED_CHANNEL, parsed.payload);
+  };
+}
+
+/**
+ * Tell every live window the update status changed (P5-B3, automatic updates), after the
+ * updates.changed schema check. The preload exposes it as onUpdatesChanged.
+ */
+export function createUpdatesChangedSender(
+  getTargets: () => readonly PushTarget[],
+  options: RunEventSenderOptions = {},
+): (payload: UpdateStatus) => void {
+  return (payload) => {
+    const parsed = parseUpdatesChangedPayload(payload);
+    if (!parsed.ok) {
+      options.onDrop?.(parsed.issues);
+      return;
+    }
+    pushToAll(getTargets(), UPDATES_CHANGED_CHANNEL, parsed.payload);
   };
 }
 
