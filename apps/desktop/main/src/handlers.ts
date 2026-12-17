@@ -54,6 +54,7 @@ import {
   type ThreadStore,
   type UsageLedger,
   type PlanHeadroom,
+  type PlanValue,
   JobBusyError,
   type Job,
   type JobRunner,
@@ -122,6 +123,8 @@ import {
   type UsageDay,
   type UsageSeriesDay,
   type UsageThread,
+  type UsageRefreshPricesResponse,
+  usageResponseSchemas,
   type UsageRun,
   type UsageToday,
   connectionViewSchema,
@@ -325,6 +328,15 @@ export interface HandlerContext {
   usage?: Pick<UsageLedger, 'today' | 'runs' | 'daily' | 'bots' | 'week' | 'engines' | 'series' | 'threads'>;
   /** P3-B12: each subscription plan's last known room. Without it, usage.plans answers NOT_IMPLEMENTED. */
   plans?: Pick<PlanHeadroom, 'list'>;
+  /**
+   * Plan value: this month's usage at the API list prices, the plan's own price, and Refresh
+   * prices (main fetches only when the person presses it). Without it the three answer NOT_IMPLEMENTED.
+   */
+  planValue?: {
+    month: PlanValue['month'];
+    setPlan: PlanValue['setPlan'];
+    refresh: () => Promise<UsageRefreshPricesResponse>;
+  };
   /** The memory store (P2-B3). Without it, memory.* answer NOT_IMPLEMENTED. */
   memory?: Pick<MemoryStore, 'list' | 'add' | 'supersede' | 'forget' | 'pinnedUsage' | 'setPinned'>;
   /**
@@ -557,6 +569,31 @@ function plansHandler(
 ): Pick<IpcHandlers, 'usage.plans'> {
   if (!plans) return { 'usage.plans': notYet('usage.plans') };
   return { 'usage.plans': async () => ({ plans: plans.list().flatMap((p) => safeUsagePlan(p)) }) };
+}
+
+/**
+ * Plan value: the month's figures are checked against the schema on the way out, so a row of the
+ * wrong shape never reaches the renderer; a refresh answers what changed or why it failed.
+ */
+function planValueHandlers(
+  planValue: HandlerContext['planValue'],
+  notYet: (channel: string) => () => Promise<never>,
+): Pick<IpcHandlers, 'usage.planValue' | 'usage.setPlanPrice' | 'usage.refreshPrices'> {
+  if (!planValue) {
+    return {
+      'usage.planValue': notYet('usage.planValue'),
+      'usage.setPlanPrice': notYet('usage.setPlanPrice'),
+      'usage.refreshPrices': notYet('usage.refreshPrices'),
+    };
+  }
+  return {
+    'usage.planValue': async () => usageResponseSchemas['usage.planValue'].parse(planValue.month()),
+    'usage.setPlanPrice': async ({ engine, planName, monthlyUsd }) => {
+      planValue.setPlan(engine, planName, monthlyUsd);
+      return { ok: true };
+    },
+    'usage.refreshPrices': async () => usageResponseSchemas['usage.refreshPrices'].parse(await planValue.refresh()),
+  };
 }
 
 function safeUsagePlan(p: UsagePlan): UsagePlan[] {
@@ -2508,7 +2545,11 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   });
 
   const secret = secretHandlers(ctx.secrets, ctx.audit, notYet);
-  const usage = { ...usageHandlers(ctx.usage, notYet), ...plansHandler(ctx.plans, notYet) };
+  const usage = {
+    ...usageHandlers(ctx.usage, notYet),
+    ...plansHandler(ctx.plans, notYet),
+    ...planValueHandlers(ctx.planValue, notYet),
+  };
   const memory = memoryHandlers(ctx.memory, notYet, ctx.pickMemoryExport, ctx.audit);
   // P12-G1: offers are read and closed only; taking one puts a draft in the renderer, nothing runs here.
   const offers: Pick<IpcHandlers, 'offers.list' | 'offers.close'> = {

@@ -82,6 +82,8 @@ import {
   pollPhoneAnswers,
   SqliteCodexState,
   PlanHeadroom,
+  PlanValue,
+  PriceBook,
   createCodexBotEngine,
   resolveClaudeCommand,
   startMcpBridge,
@@ -158,6 +160,7 @@ import { createJobAlerter, type JobAlert } from './job-alerts.js';
 import { inQuietHours, openNotificationSettings } from './notification-settings.js';
 import { createFairUseNotice } from './routine-fair-use.js';
 import { UpdateChecker, openUpdateSettings } from './updates.js';
+import { createPriceRefresher } from './price-refresh.js';
 import { createLearnService, openLearnSettings } from './learning.js';
 import { createFolderPicker, createWorktreeService, githubFromConnections } from './worktrees.js';
 import { createClaudeFolderPicker, createSkillSourcePicker } from './claude-import-dialog.js';
@@ -794,6 +797,15 @@ if (!app.requestSingleInstanceLock()) {
     const ledger = new UsageLedger({ db: store.db });
     // P3-B12: each subscription plan's last known room (what its tool reported, and limits hit).
     const plans = new PlanHeadroom(store.db);
+    // Plan value: usage at the API list prices. Refresh prices fetches only on the person's press.
+    const priceBook = new PriceBook(store.db);
+    const planValueReport = new PlanValue({ db: store.db, book: priceBook });
+    const planValue = {
+      month: () => planValueReport.month(),
+      setPlan: (engine: string, planName: string | null, monthlyUsd: number | null) =>
+        planValueReport.setPlan(engine, planName, monthlyUsd),
+      refresh: createPriceRefresher({ fetch: (url, init) => fetch(url, init), book: priceBook, log }),
+    };
     try {
       ledger.refreshOnStart();
     } catch {
@@ -1617,6 +1629,7 @@ if (!app.requestSingleInstanceLock()) {
           // P1-B5: today's totals, per-run usage and the day series, from the ledger.
           usage: ledger,
           plans,
+          planValue,
           // P2-B3: memory facts for the memory panel; prompts get them through P2-B4's budgeter.
           memory,
           // P2-B1: bot CRUD, limit 8.

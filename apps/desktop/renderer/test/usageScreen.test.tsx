@@ -286,6 +286,9 @@ describe('UsageScreen', () => {
       await screen.findByText(/no limit seen lately/);
       // P5-F1: so is the trend.
       await screen.findByRole('figure', { name: 'Cost per day, last 30 days', hidden: true });
+      // Plan value: wait for its figures to finish rolling up.
+      await screen.findByText("At API prices this month's usage would cost ≈$581.60.", undefined, { timeout: 3000 });
+      await screen.findByText('At API prices this month\'s usage would cost ≈$32.50.', undefined, { timeout: 3000 });
       for (const el of container.querySelectorAll('[datetime]')) el.removeAttribute('datetime');
       for (const attr of ['id', 'aria-labelledby', 'aria-describedby', 'aria-controls']) {
         for (const el of container.querySelectorAll(`[${attr}]`)) el.setAttribute(attr, 'x');

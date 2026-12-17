@@ -30,6 +30,7 @@ import {
 import { useUsage } from './useUsage';
 import { BotUsage } from './BotUsage';
 import { PlansBlock } from './PlansBlock';
+import { PlanValueBlock } from './PlanValueBlock';
 import { TokenSavingsBlock } from './TokenSavingsBlock';
 import { formatRate } from '../chat/speed';
 
@@ -185,6 +186,8 @@ function UsageReady({
       <>
         {/* Limit headroom: what each plan's tool last reported (P3-B12). */}
         <PlansBlock bridge={bridge} />
+        {/* Plan value: this month's plan usage at the API list prices, per account and model. */}
+        <PlanValueBlock bridge={bridge} />
         {/* P9-F1: one small switch group, off by default, next to the plans it would spare. */}
         <TokenSavingsBlock bridge={bridge} />
       </>
