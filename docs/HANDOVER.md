@@ -24,9 +24,11 @@ Last updated: 2026-12-17, 11 PM Riyadh (Claude, Majarra coding thread). This fil
 - Sends, payments, deletes and public posts wait for the person's yes in the app (except inside God mode, see 5, which the person turns on).
 - No release, no publishing, no change to `.github/workflows/release.yml` without Ahmed's OK. Voice model choice and masked secret fields (P12-L6) are parked for his call.
 
-## 4. Where it stands (main, Dec 17 evening)
+## 4. Where it stands (main, Dec 18 early)
 
-No open feature PRs except the automatic-updates PR (#270, merging once CI passes). CI green on main. Built on Dec 17: #244 skills pop-up, #245 connectors gallery, #246 slash menu and attachments, #247 speed pass, #248 Windows test steadiness, #249 this file, #259 (design v2 finish UX-11..14, UI tidy-ups, living motion with a Reduce motion switch, plan value at official prices with Refresh prices, Devin engine, PC control `open` tool and Windows Notepad test), #264 (accounts with limits and automatic HANDOVER.md switching, God mode, model teams), #268 (trophies and season pass, Grok updates: routines pause after 3 human-check stops, hidden bots), #269 app icon, #270 automatic updates. Migrations now run to v54.
+No open feature PRs. CI green on main. Built on Dec 17: #244 skills pop-up, #245 connectors gallery, #246 slash menu and attachments, #247 speed pass, #248 Windows test steadiness, #249 this file, #259 (design v2 finish UX-11..14, UI tidy-ups, living motion with a Reduce motion switch, plan value at official prices with Refresh prices, Devin engine, PC control `open` tool and Windows Notepad test), #264 (accounts with limits and automatic HANDOVER.md switching, God mode, model teams), #268 (trophies and season pass, Grok updates: routines pause after 3 human-check stops, hidden bots), #269 app icon, #270 automatic updates, #271 handover update, #272 and #274 steadier tests, #273 release workflow fix. Migrations now run to v54.
+
+Release 0.1.0-beta.1 (Windows, prerelease) is built as a draft on GitHub Releases with the installer, its blockmap, latest.yml and the own-server files. Publishing a release is not permitted from a Claude Code cloud session, so Ahmed publishes it (Releases > Edit > Publish release). Once published, installed copies update themselves from later published releases. The installer is not code-signed yet, so SmartScreen warns on first run.
 
 ## 5. Build list (Ahmed approved all on Dec 17)
 
@@ -40,7 +42,7 @@ No open feature PRs except the automatic-updates PR (#270, merging once CI passe
 | 6 | God mode (off by default, warning screen, typed phrase, time window, spending cap, floors kept) | done (#264); real payment wallet (P11-B4) not built |
 | 7 | Trophies and season pass | done (#268) |
 | 8 | Grok updates | done (#268); bigger GU rows in TASKS.md |
-| 9 | App icon, automatic updates, beta release 0.1.0-beta.1 | icon done (#269), updates #270, release next |
+| 9 | App icon, automatic updates, beta release 0.1.0-beta.1 | done: icon #269, updates #270, 0.1.0-beta.1 built as a draft release; Ahmed publishes it |
 | Later | Website, iPhone and Android apps, Startup mode | after the full app; Ahmed will discuss Startup mode in detail |
 
 Known follow-ups: closing the app on Windows CI sometimes takes up to 55 s; Settings now has 5 tabs; API keys appear in both Model APIs and Accounts; engine picker lists engines not installed; a "say yes in chat to approve" design (GU-4).
@@ -53,3 +55,4 @@ Most useful there: run the real Windows checks no CI can do: P4-Q1 (Computer ope
 
 - 2026-12-17: plans approved; build started (items 1-3 in parallel).
 - 2026-12-17 evening: items 1-8 merged; icon merged; automatic updates and beta release in progress.
+- 2026-12-18 early: release workflow fixed (#273), two flaky Windows tests steadied (#272, #274); 0.1.0-beta.1 draft built, waiting for Ahmed to publish.
