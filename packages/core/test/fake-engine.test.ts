@@ -4,7 +4,7 @@ import { EngineInputError } from '../src/engines/types.js';
 import { collect } from './contract/engine-contract.js';
 
 describe('FakeEngine', () => {
-  it('ships the twelve recorded scripts', () => {
+  it('ships the thirteen recorded scripts', () => {
     expect(Object.keys(FAKE_SCRIPTS).sort()).toEqual([
       'approval',
       'auth_expired',
@@ -15,10 +15,26 @@ describe('FakeEngine', () => {
       'recall',
       'slow',
       'steer',
+      'stream',
       'timed',
       'todo',
       'tool_call',
     ]);
+  });
+
+  it('stream (P7-Q1): a long reply in many small pieces, markdown included, at a steady pace', async () => {
+    const engine = new FakeEngine({ scripts: { plain: FAKE_SCRIPTS.stream } });
+    const started = performance.now();
+    const events = await collect(engine, 'x', { threadId: 't' });
+    const elapsed = performance.now() - started;
+    const deltas = events.filter((e) => e.type === 'text_delta');
+    expect(deltas.length).toBeGreaterThanOrEqual(200);
+    const text = deltas.map((e) => (e.type === 'text_delta' ? e.text : '')).join('');
+    expect(text).toContain('```');
+    expect(text).toContain('\n- ');
+    expect(events.at(-1)).toMatchObject({ type: 'result', status: 'completed' });
+    // Paced, not a burst: a few seconds of streaming for the frame budget to watch.
+    expect(elapsed).toBeGreaterThan(1_500);
   });
 
   it('recall (P3-Q1): a thread\'s session remembers its turns, starts from history, and over again on fresh or a new model', async () => {

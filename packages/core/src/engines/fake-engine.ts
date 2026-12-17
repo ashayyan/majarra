@@ -60,6 +60,25 @@ export function fakeSteerText(note: string): string {
   return `\n(قرأت ملاحظتك: «${note}»)\n`;
 }
 
+/**
+ * P7-Q1: the `stream` script's reply, cut into the small pieces a model streams (a few words, or a
+ * line break). Built once: six sections, each a heading, a paragraph, a list and a code block.
+ */
+const STREAM_PIECES: readonly string[] = (() => {
+  const words = 'هذه جملة من رد طويل يكتبه البوت على مهل حتى نقيس سلاسة الشاشة أثناء البث'.split(' ');
+  const pieces: string[] = [];
+  for (let section = 1; section <= 6; section += 1) {
+    pieces.push(`\n## القسم ${section}\n\n`);
+    for (let i = 0; i < 40; i += 1) pieces.push(`${words[i % words.length]} `);
+    pieces.push('\n');
+    for (let item = 1; item <= 5; item += 1) pieces.push(`\n- بند ${item} `, 'فيه شرح قصير', '.');
+    pieces.push('\n\n```ts\n');
+    for (let line = 1; line <= 8; line += 1) pieces.push(`const value${line} = ${line} * 2;`, '\n');
+    pieces.push('```\n');
+  }
+  return pieces;
+})();
+
 /** What one turn of the `costed` script costs, in USD. */
 export const COSTED_TURN_USD = 0.02;
 
@@ -154,6 +173,16 @@ export const FAKE_SCRIPTS = {
     done,
   ],
   slow: [...Array.from({ length: 20 }, () => [delay(50), emit({ type: 'text_delta', text: 'كلمة ' })]).flat(), done],
+  /**
+   * P7-Q1: a long reply as a fast model sends it, about 100 small pieces a second for 4.5 s, with
+   * headings, lists and a code block, so the UI performance budget can watch frames and typing
+   * while several chats stream at once.
+   */
+  stream: [
+    ...STREAM_PIECES.flatMap((text) => [delay(10), emit({ type: 'text_delta', text })]),
+    emit({ type: 'usage', inputTokens: 40, outputTokens: STREAM_PIECES.length }),
+    done,
+  ],
   /** P8-F2: a checklist kept with TodoWrite, as Claude Code sends it; the chat shows the latest list as one card. */
   todo: [
     emit({ type: 'text_delta', text: 'سأرتّب العمل في قائمة.' }),

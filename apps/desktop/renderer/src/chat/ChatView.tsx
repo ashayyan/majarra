@@ -80,7 +80,10 @@ import { JobPanel } from '../jobs/JobPanel';
 import { isJobActive } from '../jobs/api';
 import { CodePanel, useWorktree } from '../code/CodePanel';
 import { ChatMenu, type ChatMenuItem } from './ChatMenu';
-import { TerminalPanel } from '../code/TerminalPanel';
+import { lazyScreen } from '../lazyScreen';
+
+// Speed pass: the terminal (xterm, the largest library in the app) loads when first opened.
+const TerminalPanel = lazyScreen(() => import('../code/TerminalPanel').then((m) => m.TerminalPanel));
 import { AttachedFiles } from './AttachedFiles';
 import { useEngineUsage } from '../usage/RunCostLine';
 import { MicButton } from '../voice/MicButton';

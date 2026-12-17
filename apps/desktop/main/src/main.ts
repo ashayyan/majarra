@@ -217,12 +217,14 @@ import {
 } from './voice.js';
 import { openLearnedSites } from './site-blocks.js';
 import { startupStrings } from './startup-strings.js';
+import { createStartupMarks } from './startup-marks.js';
 import { createSafeStorageCipher } from './safe-storage-cipher.js';
 import { createStartupLogger, type Logger } from './log.js';
 import { openAppStore, seedStarterTeam, type AppStore } from './store.js';
 import {
   APP_ORIGIN,
   APP_SCHEME,
+  APP_SCHEME_PRIVILEGES,
   buildAskBarWindowOptions,
   buildWindowOptions,
   isAllowedNavigation,
@@ -235,7 +237,7 @@ import {
 declare const __MAJARRA_E2E__: boolean;
 
 protocol.registerSchemesAsPrivileged([
-  { scheme: APP_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } },
+  { scheme: APP_SCHEME, privileges: { ...APP_SCHEME_PRIVILEGES } },
 ]);
 
 function rendererDir(): string {
@@ -335,6 +337,9 @@ function registerDeepLinkScheme(log: Logger): void {
   }
 }
 
+/** Speed pass: when each cold-start step finished, logged once as `startup-timing`. */
+const startupMarks = createStartupMarks();
+
 async function createMainWindow(
   root: string,
   log: Logger,
@@ -343,6 +348,12 @@ async function createMainWindow(
 ): Promise<void> {
   const win = new BrowserWindow(buildWindowOptions(path.join(app.getAppPath(), 'dist', 'preload.cjs')));
   mainWindow = win;
+  startupMarks.mark('window');
+  win.webContents.once('did-finish-load', () => {
+    startupMarks.mark('loaded');
+    const timing = startupMarks.report();
+    if (timing) log(timing);
+  });
   // P5-B6: with keep working on, closing hides the window (the tray icon brings it back) until
   // Majarra is really quitting. Windows signing out or shutting down counts as quitting.
   options.background.attachWindow(win);
@@ -419,6 +430,7 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   void app.whenReady().then(async () => {
+    startupMarks.mark('ready');
     // P4-B3: one redactor for every place tool input, engine text or a log line is stored or
     // leaves main: token shapes, plus every value in the secret store once it is open.
     let secrets: SecretStore | null = null;
@@ -480,6 +492,7 @@ if (!app.requestSingleInstanceLock()) {
     // The OS cipher is async: decrypt every value once, before anything reads or masks with them.
     // No encryption means both stay closed, as before.
     await Promise.all([secrets.open(), connectionStore.open()]);
+    startupMarks.mark('store');
     // P11-B3: the connected apps' tools, offered to the bots through the MCP bridge. The token
     // stays in main; every call is judged by the PolicyEngine by the tool's own name.
     const signIns = connectionStore;
@@ -1696,6 +1709,7 @@ if (!app.requestSingleInstanceLock()) {
       argv: process.argv,
       openedAtLogin: () => app.getLoginItemSettings().wasOpenedAtLogin,
     });
+    startupMarks.mark('services');
     await createMainWindow(root, log, locale, { show: !startHidden, background: backgroundMode });
   });
 

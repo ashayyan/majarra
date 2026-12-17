@@ -1,11 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import {
+  APP_SCHEME_PRIVILEGES,
   APP_ORIGIN,
   CONTENT_SECURITY_POLICY,
   buildAskBarWindowOptions,
   buildWindowOptions,
   isAllowedNavigation,
 } from '../src/security.js';
+
+describe('APP_SCHEME_PRIVILEGES (speed pass)', () => {
+  it('keeps compiled renderer code between starts, on a standard secure scheme, and nothing more', () => {
+    expect(APP_SCHEME_PRIVILEGES).toEqual({ standard: true, secure: true, supportFetchAPI: true, codeCache: true });
+  });
+});
 
 describe('buildWindowOptions', () => {
   const opts = buildWindowOptions('/app/dist/preload.cjs');

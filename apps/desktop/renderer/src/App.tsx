@@ -18,30 +18,21 @@ import { ShortcutsSheet } from './keymap/ShortcutsSheet';
 import { CommandPalette } from './palette/CommandPalette';
 import { appCommands } from './palette/appCommands';
 import { createRunPanelStore, RunPanel } from './runpanel/RunPanel';
-import { MemoryPanel } from './memory/MemoryPanel';
-import { UsageScreen } from './usage/UsageScreen';
-import { LogbookScreen } from './logbook/LogbookScreen';
-import { ConnectionsScreen } from './connections/ConnectionsScreen';
-import { SettingsScreen } from './settings/SettingsScreen';
-import { PipelineScreen } from './pipeline/PipelineScreen';
-import { DocumentsScreen } from './documents/DocumentsScreen';
-import { MeetingsScreen } from './meetings/MeetingsScreen';
 
 /** What the main column shows: the conversation, or the usage screen (P1-F3) or logbook (P4-F1) over it. */
 type MainView = 'chat' | 'usage' | 'logbook' | 'connections' | 'settings' | 'pipeline' | 'documents' | 'meetings';
-import { BotEditor, type BotEditorDone } from './bots/BotEditor';
+import type { BotEditorDone } from './bots/BotEditor';
 import { useBots } from './bots/useBots';
-import { RoomEditor, type RoomEditorDone } from './rooms/RoomEditor';
+import type { RoomEditorDone } from './rooms/RoomEditor';
 import { useRooms } from './rooms/useRooms';
 import type { Speaker } from './rooms/RoomSky';
 import type { RoomChat } from './chat/ChatView';
-import { Onboarding } from './onboarding/Onboarding';
 import { useOnboarding } from './onboarding/useOnboarding';
 import { GalaxyHome } from './galaxy/GalaxyHome';
 import { useSkyLive } from './galaxy/useSkyLive';
 import { useBotSpend } from './galaxy/useBotSpend';
 import type { MessageKey } from './i18n';
-import { RoutineEditor, type RoutineEditorDone, type RoutineStart } from './routines/RoutineEditor';
+import type { RoutineEditorDone, RoutineStart } from './routines/RoutineEditor';
 import { RoutineNotices } from './routines/RoutineNotices';
 import { JobNotices } from './jobs/JobNotices';
 import { OfferNotices } from './offers/OfferNotices';
@@ -53,6 +44,22 @@ import { setRecordedDraft } from './skills/recorded-draft';
 import { onAskBarDraft, onAskBarOpen } from './askbar/api';
 import { onDeepLink, takeDeepLink, type DeepLinkView } from './links/deepLinks';
 import type { Token } from './sprites/art';
+import { lazyScreen, preloadScreensWhenIdle } from './lazyScreen';
+
+// Speed pass (2026-12-17): screens, editors and panels that are not on screen at start load in
+// their own chunks, fetched in the background once the shell has painted (lazyScreen.tsx).
+const MemoryPanel = lazyScreen(() => import('./memory/MemoryPanel').then((m) => m.MemoryPanel));
+const UsageScreen = lazyScreen(() => import('./usage/UsageScreen').then((m) => m.UsageScreen));
+const LogbookScreen = lazyScreen(() => import('./logbook/LogbookScreen').then((m) => m.LogbookScreen));
+const ConnectionsScreen = lazyScreen(() => import('./connections/ConnectionsScreen').then((m) => m.ConnectionsScreen));
+const SettingsScreen = lazyScreen(() => import('./settings/SettingsScreen').then((m) => m.SettingsScreen));
+const PipelineScreen = lazyScreen(() => import('./pipeline/PipelineScreen').then((m) => m.PipelineScreen));
+const DocumentsScreen = lazyScreen(() => import('./documents/DocumentsScreen').then((m) => m.DocumentsScreen));
+const MeetingsScreen = lazyScreen(() => import('./meetings/MeetingsScreen').then((m) => m.MeetingsScreen));
+const BotEditor = lazyScreen(() => import('./bots/BotEditor').then((m) => m.BotEditor));
+const RoomEditor = lazyScreen(() => import('./rooms/RoomEditor').then((m) => m.RoomEditor));
+const RoutineEditor = lazyScreen(() => import('./routines/RoutineEditor').then((m) => m.RoutineEditor));
+const Onboarding = lazyScreen(() => import('./onboarding/Onboarding').then((m) => m.Onboarding));
 
 interface OpenChat {
   /** Bumped when the person opens another thread or a new chat, so the view starts fresh. */
@@ -118,6 +125,8 @@ export function App({
   const [chat, setChat] = useState<OpenChat>({ view: 0, threadId: null });
   const [reloadKey, setReloadKey] = useState(0);
   const refreshList = () => setReloadKey((n) => n + 1);
+  // Speed pass: fetch the other screens' code once the shell is up and the window is idle.
+  useEffect(() => preloadScreensWhenIdle(), []);
   const [threads, setThreads] = useState<readonly ThreadSummary[]>([]);
   const [paletteOpen, setPaletteOpen] = useState(false);
   // P2-F3: what Majarra remembers. Needs the app bridge (memory lives in main).

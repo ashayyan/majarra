@@ -14,6 +14,10 @@ name: CI
 # P1.5-Q1: speed budget (e2e/tests/speed.spec.ts) runs inside the e2e step on both OSes and posts
 #          p50/p95/max to the job summary. To prove the guard, run this workflow by hand with
 #          slow_paint_ms (e.g. 300): E2E builds then sleep in main's paint path and the job must fail.
+# P7-Q1: UI performance budget (e2e/tests/perf.spec.ts) in the same e2e step on both OSes: cold start,
+#        thread switch on a 1,000-message chat, three chats streaming (frames and typing), Settings and
+#        Connected apps, posted to the job summary. To prove the guard, run by hand with perf_jank_ms
+#        (e.g. 120): the spec keeps every frame busy that long and the job must fail.
 on:
   push:
     branches: [main]
@@ -23,6 +27,10 @@ on:
     inputs:
       slow_paint_ms:
         description: 'P1.5-Q1 guard check: ms main sleeps before recording each first paint (E2E builds only; non-zero must fail the speed budget)'
+        required: false
+        default: ''
+      perf_jank_ms:
+        description: 'P7-Q1 guard check: ms the perf spec keeps each renderer frame busy (non-zero must fail the UI budget)'
         required: false
         default: ''
 
@@ -108,6 +116,7 @@ jobs:
       - name: Electron launch smoke (e2e)
         env:
           MAJARRA_E2E_SLOW_PAINT_MS: ${{ inputs.slow_paint_ms }}
+          MAJARRA_E2E_PERF_JANK_MS: ${{ inputs.perf_jank_ms }}
         run: pnpm --filter @majarra/e2e e2e
 
       # Prints the actual RTL snapshots as base64 so a deliberate baseline update can be taken from the
@@ -181,6 +190,7 @@ jobs:
       - name: Electron launch smoke (e2e, xvfb)
         env:
           MAJARRA_E2E_SLOW_PAINT_MS: ${{ inputs.slow_paint_ms }}
+          MAJARRA_E2E_PERF_JANK_MS: ${{ inputs.perf_jank_ms }}
         run: xvfb-run -a pnpm --filter @majarra/e2e e2e
 
       - name: Upload Playwright report
