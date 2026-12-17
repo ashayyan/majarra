@@ -958,6 +958,8 @@
   "routineFiredRoomEmpty": "لم يبقَ في غرفتها أي بوت يرد.",
   "routineFiredTargetGone": "حُذف بوتها أو غرفتها. اختر لها وجهة جديدة من الشريط.",
   "routineFiredEngine": "أداة بوتها لا تعمل حسب جدول بعد، لكن «شغّلها الآن» تعمل.",
+  "routineFiredPaused": "توقّفت «{name}».",
+  "routineFiredSiteBlocked": "أوقفها موقعٌ عند فحص التحقق البشري ثلاث مرات متتالية، فلن تواصل المحاولة. فعّلها من محررها متى شئت.",
   "routineFiredOpen": "افتحها",
   "routineFiredOpenLabel": "افتح محادثة {name}",
   "routineFiredDismiss": "إخفاء",

@@ -29,6 +29,11 @@ import { routineSkillName, routineSkillText } from '../skills/routine-skill.js';
  * - The PC must be on and awake with the app running: there is no OS task scheduler yet. Main
  *   holds a wake lock (Electron powerSaveBlocker, prevent-app-suspension) only while a routine's
  *   run is active, through `wakeLock`.
+ * - Site blocks (Grok Bot 1.11.3 parity): when the bots' browser meets a human check during a
+ *   routine's run (`siteBlocked`), that run counts as blocked. After ROUTINE_BLOCKED_PAUSE_AFTER
+ *   blocked runs in a row the routine is paused (disabled) and its settled firing carries the
+ *   code SITE_BLOCKED_PAUSED, so it stops knocking on a site that turns it away. A run that gets
+ *   through resets the count. The count lives in memory: a restart starts it again at zero.
  * - Kill switch: run.stopAll cancels a routine's active run like any other (status cancelled);
  *   the scheduler itself keeps going, so the next scheduled time still fires. Disable a routine
  *   to stop it for good.
@@ -99,6 +104,9 @@ export const ROUTINE_GRACE_MS = 2 * 60_000;
 export const ROUTINE_MAX_SLEEP_MS = 60_000;
 
 /** routine.runNow could not start the routine: why (the IPC error code). */
+/** Blocked runs in a row that pause a routine. */
+export const ROUTINE_BLOCKED_PAUSE_AFTER = 3;
+
 export class RoutineFireError extends Error {
   override readonly name = 'RoutineFireError';
   constructor(readonly code: string) {
@@ -126,6 +134,10 @@ export class RoutineScheduler {
   readonly #maxSleepMs: number;
   /** Routine id → its active firing's settle promise. */
   readonly #active = new Map<string, Promise<void>>();
+  /** Routine ids whose active run met a human check. */
+  readonly #blockedNow = new Set<string>();
+  /** Routine id → blocked runs in a row. */
+  readonly #blockedStreak = new Map<string, number>();
   #timer: unknown = null;
   #started = false;
 
@@ -220,6 +232,18 @@ export class RoutineScheduler {
    * and marked as outside data: the thread is untrusted from then on. A routine whose last run is
    * still going skips this event. Returns how many routines started. Never throws.
    */
+  /**
+   * The bots' browser met a human check or an automation block while this thread held it. When a
+   * routine is running in that thread, its run counts as blocked. True when it was a routine's.
+   */
+  siteBlocked(threadId: string | null): boolean {
+    if (threadId === null) return false;
+    const routineId = this.#runs.routineFor(threadId);
+    if (routineId === undefined || !this.#active.has(routineId)) return false;
+    this.#blockedNow.add(routineId);
+    return true;
+  }
+
   fireEvent(event: { readonly source: EventSource; readonly name: string; readonly text?: string }): number {
     let routines: Routine[];
     try {
@@ -302,7 +326,13 @@ export class RoutineScheduler {
       .then((outcome) => {
         this.#runs.unbind(threadId);
         this.#safe(() => this.#routines.recordOutcome(routine.id, outcome));
-        this.#report(routine, trigger, { status: outcome, threadId, runId: started.runId });
+        const paused = this.#afterBlocks(routine.id);
+        this.#report(routine, trigger, {
+          status: outcome,
+          threadId,
+          runId: started.runId,
+          ...(paused && { code: 'SITE_BLOCKED_PAUSED' }),
+        });
       })
       .finally(() => {
         this.#active.delete(routine.id);
@@ -310,6 +340,27 @@ export class RoutineScheduler {
       });
     this.#active.set(routine.id, settled);
     return { ok: true, threadId, runId: started.runId };
+  }
+
+  /** Count a settled run's block; pause the routine at the limit. True when it was paused now. */
+  #afterBlocks(routineId: string): boolean {
+    const blocked = this.#blockedNow.delete(routineId);
+    if (!blocked) {
+      this.#blockedStreak.delete(routineId);
+      return false;
+    }
+    const streak = (this.#blockedStreak.get(routineId) ?? 0) + 1;
+    if (streak < ROUTINE_BLOCKED_PAUSE_AFTER) {
+      this.#blockedStreak.set(routineId, streak);
+      return false;
+    }
+    this.#blockedStreak.delete(routineId);
+    let paused = false;
+    this.#safe(() => {
+      this.#routines.disable(routineId);
+      paused = true;
+    });
+    return paused;
   }
 
   /**

@@ -482,6 +482,24 @@ rules hold on every surface: paying, sending, deleting outside the project and p
 | P12-O4 | Frontend | Per-bot usage analytics and a weekly meter [110] | Vitest; numbers match the ledger | P5-F1, P9-F1 | review (2026-12-12): `UsageLedger.bots(days)` and `week()` read the same rollup as `daily()`, so the bot rows add up to the day bars; new channels `usage.bots` and `usage.week`; the usage screen shows spend by bot over 14 days (runs, tokens, cost, share) and this week against the week before, with seven days of the daily cap as a guide when one is set. Tests: `core/test/ledger/bot-usage.test.ts`, `shared/test/usage-bots.test.ts`, `main/test/usage.test.ts`, `renderer/test/botUsage.test.tsx` |
 | P12-W1 | Frontend | Referral program [12] on the web dashboard | Playwright | P11-F5, P10-B3 | todo |
 
+### Grok updates, Dec 1 to 17 (GU, research in docs/research/grok-updates-2026-12-17.md)
+
+| ID | Owner | Task | Test that proves it | Needs | Status |
+|---|---|---|---|---|---|
+| GU-1 | Backend+Frontend | Routines back off after site blocks (Grok Bot 1.11.3): three runs in a row stopped at a human check pause the routine and say why | Unit: 3 blocked runs pause, a clean run resets, a block outside a routine's run is ignored; Vitest: the notice shows in both languages even with notices off | P5-B1, P12-D3 | built (2026-12-17): `RoutineScheduler.siteBlocked(threadId)` marks the active routine run in the thread that holds the bots' browser (main's `onBlocked` passes `ScreenQueue.holder()`); after `ROUTINE_BLOCKED_PAUSE_AFTER` (3) blocked runs in a row the routine is turned off and its settled firing carries `SITE_BLOCKED_PAUSED`, which the routine notice says in words even for a quiet routine. Left: the count is kept in memory (a restart resets it); the rail shows the routine as Paused like any turned-off routine |
+| GU-2 | Frontend | Hidden bots (Grok Bot 1.10.0): tuck a bot away from the rail and bring it back; a hidden bot still works in rooms and routines | Vitest: hide, list of hidden bots, restore, both languages | P2-F1 | todo |
+| GU-3 | Backend+Frontend | Routine setup checks the apps it needs (Grok Bot 1.11.1, 1.6.0): an event trigger whose app is not connected (Gmail, Slack, GitHub) offers to connect it or switch to a schedule before saving | Unit per trigger source; Vitest for the offer | P12-S6, P12-K4 | todo |
+| GU-4 | Backend+Frontend | Say yes to approve (Grok Bot 1.11.2): a plain "yes" typed while exactly one approval card is open approves that card, never a payment, password or delete outside the project, never a queued message | Unit: one card only; spend and password cards still need the press; a queued "yes" is a message | P12-L2 | todo (design first: what counts as yes in Arabic and English, and when it is a message instead) |
+| GU-5 | Backend | Publish a small web app a bot built (Grok Bot 1.11.3), with its secrets in the vault; publishing asks | Integration on the cloud host | P10-B1, P12-O2 | todo (cloud tier) |
+| GU-6 | Backend | Outlook: new-mail routine trigger, download attachments, save a message as .eml; OneNote connector (Grok Bot 1.9.0 to 1.11.3) | Recorded-session tests | P12-I2, P12-K1 | todo (Microsoft connectors) |
+| GU-7 | Backend | Edit a named slide deck and take its style from another deck or PDF (Grok Bot 1.11.1) | Unit: changed slides only; style copied | P12-O1 | todo |
+| GU-8 | Backend | Standing instructions per bot for its own offers and follow-ups (Grok Bot 1.10.2) | Unit: instructions shape offers; never widen what the bot may do | P12-G1, P12-G2 | todo |
+| GU-9 | Frontend | Custom bot pictures that move (Grok Bot 1.10.0); first frame only with reduced motion | Vitest; reduced motion rests | P2-F1 | todo |
+| GU-10 | Frontend | What's new in the app menu (Grok Bot 1.9.0), from release notes | Vitest | P5-B5 | todo (after the first release) |
+| GU-11 | Frontend | Trusted certificates and network rules shown in Settings (Grok Bot 1.9.0) | Vitest | P12-E2 | todo |
+| GU-12 | Frontend | Chat touches from Grok Build Desktop 3.34: emoji reactions, pasted links as chips (pull requests with title and state), browser preview in a corner while a bot works elsewhere | Vitest per touch | P3-F1 | todo |
+| GU-13 | Frontend | About for support (version, OS, engines found) and "what this chat loaded" (AGENTS.md, skills, rules), from Grok Build 2.0.9 and 2.0.13 | Vitest | P12-F3 | todo |
+
 ---
 
 ## Ready queue (pick in order, top first)
