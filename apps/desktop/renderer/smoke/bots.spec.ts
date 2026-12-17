@@ -251,3 +251,26 @@ test('360px: the sheet takes the window, no sideways scroll, Tab stays inside it
     expect(await dialog.evaluate((el) => el.contains(document.activeElement))).toBe(true);
   }
 });
+
+// UX-13 (DESIGN.md §5): three groups, then one "More options" fold; nothing chosen inside it is
+// lost when it closes and opens again, and the bot is created with it.
+test('the editor: three groups, More options folded, a choice survives fold and unfold', async ({ page }) => {
+  await stubPreload(page);
+  await page.goto('/');
+  await botsRegion(page, 'البوتات').getByRole('button', { name: 'بوت جديد' }).click();
+  const dialog = page.getByRole('dialog', { name: 'سمِّ كوكبًا جديدًا' });
+  await expect(dialog.getByRole('heading', { level: 3 })).toHaveText(['الاسم والكوكب', 'ما يفعله', 'يعمل على']);
+  const tone = dialog.getByRole('radio', { name: 'خليجي' });
+  await expect(tone).toBeHidden();
+  const more = dialog.getByText('خيارات أكثر: الميزانية والبدائل والأسلوب');
+  await more.click();
+  await tone.check();
+  await more.click();
+  await expect(tone).toBeHidden();
+  await more.click();
+  await expect(tone).toBeChecked();
+  await dialog.getByRole('textbox', { name: 'الاسم' }).fill('الخليجي');
+  await dialog.getByRole('button', { name: 'أنشئ البوت' }).click();
+  await expect(dialog).toHaveCount(0);
+  expect((await stub(page)).bots.at(-1)).toMatchObject({ name: 'الخليجي', tone: 'khaleeji' });
+});
