@@ -1,6 +1,7 @@
 import { pixelCircle, pixelRing, planetArt, shift, type Pixel, type PlanetColor } from './art';
 import { motionStyle, useReducedMotion } from './motion';
 import { Pixels } from './Pixels';
+import { skinArt, type SkinArt } from './trophyArt';
 
 export type PlanetState = 'idle' | 'thinking' | 'waiting' | 'error';
 export type PlanetScale = 2 | 3 | 4;
@@ -12,6 +13,8 @@ interface PlanetBase {
   scale?: PlanetScale;
   reducedMotion?: boolean;
   className?: string;
+  /** A season reward worn by this bot (2026-12-17): drawn over the body, or as moons around it. */
+  skin?: SkinArt | undefined;
 }
 
 /** A planet showing a state must say it in words: the caller passes a translated label. */
@@ -46,12 +49,13 @@ function artFor(color: PlanetColor) {
   return art;
 }
 
-export function Planet({ color, state = 'idle', scale = 4, label, reducedMotion, className }: PlanetProps) {
+export function Planet({ color, state = 'idle', scale = 4, label, reducedMotion, className, skin }: PlanetProps) {
   const still = useReducedMotion(reducedMotion);
   const { body, ring } = artFor(color);
   const halo = state === 'idle' ? null : HALOS[state];
   const pulsing = state === 'thinking';
-  const classes = ['sprite', 'sprite-planet', `sprite-planet--${color}`, `sprite-planet--${state}`, className ?? '']
+  const worn = skin ? skinArt(skin) : null;
+  const classes = ['sprite', 'sprite-planet', `sprite-planet--${color}`, `sprite-planet--${state}`, skin ? 'sprite-planet--skinned' : '', className ?? '']
     .filter(Boolean)
     .join(' ');
 
@@ -79,10 +83,16 @@ export function Planet({ color, state = 'idle', scale = 4, label, reducedMotion,
       )}
       <g data-part="body">
         <Pixels pixels={body} />
+        {worn && !worn.orbits && <Pixels pixels={worn.pixels} />}
       </g>
       {ring && (
         <g data-part="ring">
           <Pixels pixels={ring} />
+        </g>
+      )}
+      {worn?.orbits && (
+        <g data-part="moons" data-skin={skin}>
+          <Pixels pixels={worn.pixels} />
         </g>
       )}
     </svg>

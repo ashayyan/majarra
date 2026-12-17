@@ -247,6 +247,9 @@ export const IPC_CHANNEL_NAMES = Object.freeze([
   'askBar.attach',
   'askBar.open',
   'deepLink.take',
+  'trophies.get',
+  'trophies.seen',
+  'trophies.equip',
 ] as const);
 
 export type IpcChannelName = (typeof IPC_CHANNEL_NAMES)[number];

@@ -20,7 +20,7 @@ import { appCommands } from './palette/appCommands';
 import { createRunPanelStore, RunPanel } from './runpanel/RunPanel';
 
 /** What the main column shows: the conversation, or the usage screen (P1-F3) or logbook (P4-F1) over it. */
-type MainView = 'chat' | 'usage' | 'logbook' | 'connections' | 'settings' | 'pipeline' | 'documents' | 'meetings';
+type MainView = 'chat' | 'usage' | 'logbook' | 'connections' | 'settings' | 'pipeline' | 'documents' | 'meetings' | 'trophies';
 import type { BotEditorDone } from './bots/BotEditor';
 import { useBots } from './bots/useBots';
 import type { RoomEditorDone } from './rooms/RoomEditor';
@@ -29,6 +29,8 @@ import type { Speaker } from './rooms/RoomSky';
 import type { RoomChat } from './chat/ChatView';
 import { useOnboarding } from './onboarding/useOnboarding';
 import { GalaxyHome } from './galaxy/GalaxyHome';
+import { TrophyUnlock } from './trophies/TrophyUnlock';
+import { useTrophies } from './trophies/useTrophies';
 import { useSkyLive } from './galaxy/useSkyLive';
 import { useBotSpend } from './galaxy/useBotSpend';
 import type { MessageKey } from './i18n';
@@ -50,6 +52,7 @@ import {
   MemoryPanel,
   UsageScreen,
   LogbookScreen,
+  TrophiesScreen,
   ConnectionsScreen,
   SettingsScreen,
   PipelineScreen,
@@ -361,6 +364,9 @@ export function App({
     setSkillsAsked(true);
   };
   const openMeetings = bridge ? () => setView('meetings') : undefined;
+  // Trophies and the season pass (2026-12-17): from the rail's foot, the palette, or a new star's notice.
+  const trophies = useTrophies(bridge);
+  const openTrophies = bridge ? () => setView('trophies') : undefined;
   // Back from the usage screen or logbook: the cursor goes to the message box once the chat shows again.
   const [usageClosed, setUsageClosed] = useState(0);
   const closeUsage = () => {
@@ -561,6 +567,7 @@ export function App({
           onNewChat: bridge ? newChat : undefined,
           places: {
             ...(openUsage ? { usage: openUsage } : {}),
+            ...(openTrophies ? { trophies: openTrophies } : {}),
             ...(openConnections ? { connections: openConnections } : {}),
             ...(openSettings ? { settings: openSettings } : {}),
           },
@@ -685,6 +692,8 @@ export function App({
         )}
         {bridge && view === 'documents' && <DocumentsScreen bridge={bridge} onClose={closeUsage} />}
         {bridge && view === 'meetings' && <MeetingsScreen bridge={bridge} onClose={closeUsage} />}
+        {bridge && view === 'trophies' && <TrophiesScreen trophies={trophies} bots={railBots} onClose={closeUsage} />}
+        {bridge && openTrophies && <TrophyUnlock trophies={trophies} paused={view === 'trophies'} onOpen={openTrophies} />}
         {bridge && <EngineGate bridge={bridge} />}
         {bridge ? (
           <ChatView
@@ -723,6 +732,7 @@ export function App({
                         rooms={railRooms}
                         threads={threads}
                         handoffs={sky.handoffs}
+                        {...(trophies.state ? { look: trophies.state.equipped } : {})}
                         spend={spend}
                         onOpenMemory={openMemory}
                         memoryOpen={memoryOpen}
@@ -795,6 +805,7 @@ export function App({
             ...(openDocuments ? { openDocuments } : {}),
             ...(bridge && view === 'chat' && chat.threadId && !openRoom ? { openCode: () => setCodeRequest((n) => n + 1) } : {}),
             ...(openMeetings ? { openMeetings } : {}),
+            ...(openTrophies ? { openTrophies } : {}),
             openShortcuts: () => setShortcutsOpen(true),
             ...(bridge
               ? {

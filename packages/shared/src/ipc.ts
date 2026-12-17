@@ -34,6 +34,7 @@ import { localMcpRequestSchemas } from './local-mcp.js';
 import { apiProviderRequestSchemas } from './api-providers.js';
 import { devinRequestSchemas } from './devin.js';
 import { meetingRequestSchemas } from './meetings.js';
+import { trophyRequestSchemas } from './trophies.js';
 import { browserRequestSchemas } from './browser.js';
 import { pcRequestSchemas } from './pc.js';
 import { askBarRequestSchemas } from './ask-bar.js';
@@ -237,6 +238,8 @@ export const ipcRequestSchemas = {
   ...skillsRequestSchemas,
   // Deep links (P12-I5): a link that arrived before the window could listen.
   ...deepLinkRequestSchemas,
+  // Trophies and the season pass (2026-12-17): read, mark seen, wear a cosmetic reward.
+  ...trophyRequestSchemas,
 } as const satisfies Record<IpcChannelName, z.ZodType>;
 
 // Fails to compile if a schema exists for a name that channels.ts does not list.

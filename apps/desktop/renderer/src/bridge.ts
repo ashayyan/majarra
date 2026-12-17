@@ -254,6 +254,9 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'askBar.attach',
   'askBar.open',
   'deepLink.take',
+  'trophies.get',
+  'trophies.seen',
+  'trophies.equip',
 ] as const);
 
 /** Mirrors THREAD_PAGE_MAX in packages/shared/src/tool.ts: most messages one thread.get page holds. */
@@ -1014,6 +1017,116 @@ export interface BridgeRequests {
   'askBar.open': { threadId: string };
   /** P12-I5: a `majarra://` link that arrived before the window could listen. Resolves { link | null }. */
   'deepLink.take': Record<string, never>;
+  /** Trophies and the season pass (2026-12-17): lights what was newly earned. Resolves TrophyStateView. */
+  'trophies.get': Record<string, never>;
+  /** The star-burst was shown for these trophies. Resolves { seen }. */
+  'trophies.seen': { ids: TrophyId[] };
+  /** Wear an owned reward, or take it off with null. Resolves { equipped }; NOT_FOUND if not owned. */
+  'trophies.equip': { kind: 'theme'; item: SeasonRewardId | null } | { kind: 'skin' | 'badge'; botId: string; item: SeasonRewardId | null };
+}
+
+/** Mirrors packages/shared/src/trophies.ts (2026-12-17). Earned by results kept on this PC. */
+export const TROPHY_SETS = ['caravan', 'pleiades', 'loom', 'well'] as const;
+export type TrophySet = (typeof TROPHY_SETS)[number];
+export type TrophyTier = 'bronze' | 'silver' | 'gold' | 'platinum';
+export const TROPHY_IDS = [
+  'caravan_first_job',
+  'caravan_under_budget_10',
+  'caravan_model_team',
+  'caravan_two_accounts',
+  'caravan_platinum',
+  'pleiades_first_on_time',
+  'pleiades_on_time_25',
+  'pleiades_clean_month',
+  'pleiades_platinum',
+  'loom_first_skill',
+  'loom_record_replay',
+  'loom_skills_used_50',
+  'loom_platinum',
+  'well_cache_100k',
+  'well_cache_1m',
+  'well_cache_10m',
+  'well_platinum',
+] as const;
+export type TrophyId = (typeof TROPHY_IDS)[number];
+export const SEASON_CHALLENGE_IDS = [
+  'job_done',
+  'job_arabic',
+  'jobs_done_5',
+  'job_under_budget',
+  'job_steps_20',
+  'skill_record_replay',
+  'skill_kept',
+  'skills_used_10',
+  'memory_kept',
+  'routine_made',
+  'routines_on_time_5',
+  'routine_event',
+  'routine_skill',
+  'room_two_models',
+  'handoff',
+  'delegate_done',
+  'cache_100k',
+  'two_engines',
+  'three_bots',
+  'meeting_notes',
+  'approvals_10',
+  'app_connected',
+] as const;
+export type SeasonChallengeId = (typeof SEASON_CHALLENGE_IDS)[number];
+export const SEASON_REWARD_IDS = [
+  'badge_comet',
+  'skin_dunes',
+  'theme_dawn',
+  'badge_palm',
+  'skin_sadu',
+  'theme_oasis',
+  'badge_lantern',
+  'skin_moons',
+  'theme_rose',
+  'badge_falcon',
+] as const;
+export type SeasonRewardId = (typeof SEASON_REWARD_IDS)[number];
+export type RewardKind = 'badge' | 'skin' | 'theme';
+export const rewardKind = (id: SeasonRewardId): RewardKind =>
+  id.startsWith('badge_') ? 'badge' : id.startsWith('skin_') ? 'skin' : 'theme';
+
+export interface TrophyProgressView {
+  done: number;
+  goal: number;
+}
+export interface TrophyView {
+  id: TrophyId;
+  set: TrophySet;
+  tier: TrophyTier;
+  earnedAt: string | null;
+  seen: boolean;
+  progress?: TrophyProgressView;
+}
+export interface SeasonChallengeView {
+  id: SeasonChallengeId;
+  points: number;
+  doneAt: string | null;
+  progress: TrophyProgressView;
+}
+export interface SeasonView {
+  number: number;
+  startsOn: string;
+  endsOn: string;
+  points: number;
+  challenges: SeasonChallengeView[];
+  track: { points: number; reward: SeasonRewardId }[];
+}
+export interface EquippedView {
+  theme: SeasonRewardId | null;
+  skins: Record<string, SeasonRewardId>;
+  badges: Record<string, SeasonRewardId>;
+}
+export interface TrophyStateView {
+  trophies: TrophyView[];
+  season: SeasonView;
+  owned: SeasonRewardId[];
+  equipped: EquippedView;
 }
 
 /** Mirrors packages/shared/src/ask-bar.ts (P12-B1). */

@@ -1008,3 +1008,8 @@ export {
   type OwnServerClientErrorCode,
   type OwnServerDevice,
 } from './own-server/own-server-client.js';
+// Trophies and the season pass (2026-12-17): earned by real results, kept on this PC.
+export { TROPHY_NOTES_MAX, TrophyError, TrophyStore } from './trophies/trophy-store.js';
+export type { RoutineFiringNote } from './trophies/trophy-store.js';
+export { CHALLENGES, seasonAt, TRACK, TROPHIES } from './trophies/catalog.js';
+export { arabicShare, CLEAN_MONTH_DAYS, CLEAN_MONTH_RUNS } from './trophies/evidence.js';

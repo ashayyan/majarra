@@ -69,6 +69,8 @@ import {
   DocumentNotFoundError,
   type DocumentTools,
   type MeetingStore,
+  TrophyError,
+  type TrophyStore,
   type UntrustedContext,
   draftSkillFromRecording,
   VoiceError,
@@ -438,6 +440,8 @@ export interface HandlerContext {
   devin?: DevinAccountForIpc;
   /** Meetings the bots recorded (P12-J3/J4), read and forgotten by the person. Without it, meetings.* answer NOT_IMPLEMENTED. */
   meetings?: MeetingsForIpc;
+  /** Trophies and the season pass (2026-12-17). Without it, trophies.* answer NOT_IMPLEMENTED. */
+  trophies?: TrophiesForIpc;
   /** Majarra's own browser (P11-B9). Without it, browser.* answer NOT_IMPLEMENTED. */
   browser?: BrowserForIpc;
   /** Control of the PC (P11-B10). Without it, pc.* answer NOT_IMPLEMENTED. */
@@ -1791,6 +1795,35 @@ function meetingHandlers(
   };
 }
 
+/** Core TrophyStore fits it. */
+export type TrophiesForIpc = Pick<TrophyStore, 'state' | 'markSeen' | 'equip'> & Partial<Pick<TrophyStore, 'noteRecordedSkillSaved'>>;
+
+/**
+ * Trophies and the season pass (2026-12-17): read (which lights what was newly earned), mark
+ * seen, and wear an owned cosmetic. A reward not owned, of another kind, or for a bot that is
+ * gone answers NOT_FOUND.
+ */
+function trophyHandlers(
+  trophies: TrophiesForIpc | undefined,
+  notYet: (channel: string) => () => Promise<never>,
+): Pick<IpcHandlers, 'trophies.get' | 'trophies.seen' | 'trophies.equip'> {
+  if (!trophies) {
+    return { 'trophies.get': notYet('trophies.get'), 'trophies.seen': notYet('trophies.seen'), 'trophies.equip': notYet('trophies.equip') };
+  }
+  return {
+    'trophies.get': async () => trophies.state(),
+    'trophies.seen': async ({ ids }) => ({ seen: trophies.markSeen(ids) }),
+    'trophies.equip': async (request) => {
+      try {
+        return { equipped: trophies.equip(request) };
+      } catch (error) {
+        if (error instanceof TrophyError) throw new NotFoundError();
+        throw error;
+      }
+    },
+  };
+}
+
 /** Messaging gateway v1: Telegram (P8-B6). No answer ever carries the token or a chat id. */
 function telegramHandlers(
   telegram: TelegramForIpc | undefined,
@@ -2343,6 +2376,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   const repickBotFile: IpcHandlers['botFiles.repick'] = files ? async ({ botId, id }) => botKnown(() => files.repick(botId, id)) : notYet('botFiles.repick');
   // P12-S2: a recording becomes a draft skill only; nothing is kept until skills.save.
   const recordingOf = ctx.recording;
+  let recordedSkillPending = false;
   const startRecording: IpcHandlers['recording.start'] = recordingOf
     ? async () => {
         recordingOf.start();
@@ -2352,6 +2386,8 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   const stopRecording: IpcHandlers['recording.stop'] = recordingOf
     ? async ({ title }) => {
         const recording = await recordingOf.stop();
+        // Trophies: the next skill saved is one the person recorded (half of "record and replay").
+        recordedSkillPending = recording.steps.length > 0;
         return {
           draft: draftSkillFromRecording(recording, title),
           steps: recording.steps.length,
@@ -2389,7 +2425,16 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     ? async ({ name, description, body, botId }) => {
         if (botId !== null && !skillsCtx.botExists(botId)) return { skill: null, problem: 'bot' };
         try {
-          return { skill: summary(skillsCtx.store.save({ name, description, body, botId, origin: 'user' })), problem: null };
+          const saved = summary(skillsCtx.store.save({ name, description, body, botId, origin: 'user' }));
+          if (recordedSkillPending) {
+            recordedSkillPending = false;
+            try {
+              ctx.trophies?.noteRecordedSkillSaved?.();
+            } catch {
+              // A trophy note never fails a save.
+            }
+          }
+          return { skill: saved, problem: null };
         } catch (error) {
           if (error instanceof SkillError) return { skill: null, problem: error.code };
           throw error;
@@ -2627,6 +2672,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   const apiProviders = apiProviderHandlers(ctx.apiProviders, notYet);
   const devinIpc = devinHandlers(ctx.devin, notYet);
   const meetingsIpc = meetingHandlers(ctx.meetings, notYet);
+  const trophiesIpc = trophyHandlers(ctx.trophies, notYet);
   const browser = browserHandlers(ctx.browser, notYet);
   const pcControl = pcHandlers(ctx.pc, ctx.audit, notYet);
   const askBar = askBarHandlers(ctx.askBar, notYet, ctx.attachments);
@@ -2675,6 +2721,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       ...apiProviders,
       ...devinIpc,
       ...meetingsIpc,
+      ...trophiesIpc,
       ...browser,
       ...pcControl,
       ...askBar,
@@ -2890,6 +2937,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     ...apiProviders,
     ...devinIpc,
     ...meetingsIpc,
+    ...trophiesIpc,
     ...browser,
     ...pcControl,
     ...askBar,

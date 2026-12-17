@@ -10,7 +10,8 @@ import {
 } from 'react';
 import { useLocale, useT, type Locale, type MessageKey } from '../i18n';
 import type { ThreadSummary } from '../bridge';
-import { Dunes, Planet, PixelIcon, Starfield, Suhail, useReducedMotion } from '../sprites';
+import { Badge, Dunes, Planet, PixelIcon, Starfield, Suhail, useReducedMotion, type BadgeArt, type SkinArt } from '../sprites';
+import type { EquippedView } from '../bridge';
 import { comet, type Pixel } from '../sprites/art';
 import { Pixels } from '../sprites/Pixels';
 import { fillTemplate, formatUsd, type BotState, type BotView, type RoomView } from './model';
@@ -91,6 +92,8 @@ export interface GalaxyHomeProps {
   onChatRoom: (roomId: string) => void;
   onAddBot?: (() => void) | undefined;
   reducedMotion?: boolean;
+  /** Season rewards worn (2026-12-17): the galaxy's theme, and a skin or a badge per bot. */
+  look?: EquippedView;
 }
 
 /** One line in Suhail's voice: who is waiting for you, who is working, who stopped. */
@@ -148,6 +151,7 @@ export function GalaxyHome({
   onChatRoom,
   onAddBot,
   reducedMotion,
+  look,
 }: GalaxyHomeProps) {
   const t = useT();
   const locale = useLocale();
@@ -382,7 +386,7 @@ export function GalaxyHome({
   })();
 
   return (
-    <div className="galaxy" data-turning={turning || undefined} data-still={still || undefined}>
+    <div className="galaxy" data-turning={turning || undefined} data-still={still || undefined} data-look={look?.theme ?? undefined}>
       <p className="galaxy-say" aria-live="polite">
         {greeting ? `${greeting} ${saying}` : saying}
       </p>
@@ -494,7 +498,9 @@ export function GalaxyHome({
                     scale={s}
                     reducedMotion={still}
                     className="galaxy-planet-art"
+                    skin={look?.skins[bot.id] as SkinArt | undefined}
                   />
+                  {look?.badges[bot.id] && <Badge id={look.badges[bot.id] as BadgeArt} scale={s} className="galaxy-badge" />}
                   {bot.state === 'waiting' && (
                     <svg
                       className="sprite galaxy-wait"

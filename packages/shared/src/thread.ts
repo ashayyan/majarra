@@ -30,6 +30,7 @@ import type { SlackClientView } from './slack-client.js';
 import type { LocalMcpListResponse, LocalMcpPreview, LocalMcpRemoveResponse, LocalMcpView } from './local-mcp.js';
 import type { ApiProviderHealth, ApiProvidersView } from './api-providers.js';
 import type { DevinHealthState, DevinView } from './devin.js';
+import type { TrophiesEquipResponse, TrophiesSeenResponse, TrophyState } from './trophies.js';
 import type { MeetingsGetResponse, MeetingsSeriesResponse, MeetingsSummaryResponse } from './meetings.js';
 import type { BrowserPlaceResponse, BrowserState } from './browser.js';
 import type { BotPcAppsView, PcState } from './pc.js';
@@ -447,4 +448,7 @@ export interface IpcResponses {
   'askBar.attach': AttachPickResponse;
   'askBar.open': { opened: true };
   'deepLink.take': { link: DeepLinkPayload | null };
+  'trophies.get': TrophyState;
+  'trophies.seen': TrophiesSeenResponse;
+  'trophies.equip': TrophiesEquipResponse;
 }

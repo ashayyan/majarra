@@ -171,6 +171,22 @@ its own rules, within §5's principles (`styles/gallery.css`,
 - Brand colours are art, not UI colour: they appear only as the hover tint of a logo, mixed 80% with
   `--canopus`, and never for text. Black and white marks stay in `--sand`.
 
+### 5b. Trophies and the season (P12-G9)
+
+The owner asked for trophies and a season pass with "nice designs, not AI slop" (2026-12-17). Within §5's principles
+(`styles/trophies.css`, `trophies/`, `sprites/trophyArt.ts`):
+
+- Art: hand-drawn pixel stars per tier (bronze, silver, gold, platinum with four sparkles), a hollow diamond for a star
+  not yet earned, 9 × 9 badges, planet skins drawn over the body (so they breathe and spin with it), 12 × 8 theme swatches.
+  `--art-*` colours only; the constellations sit on night in both themes so every tier reads.
+- Rest: lit stars twinkle on their own beat (4.2 s, opacity and a 6% scale); a constellation whose platinum is lit turns
+  its line gold and glows as one figure (6 s); the next reward on the track breathes; twin moons orbit (14 s); a worn
+  theme's haze drifts 6px (10 s).
+- Once: a trophy just earned plays one star-burst (rays open and fade, 900 ms) and its star springs in, in the notice and
+  on the Trophies screen, then calm. Bars grow to their value (700 ms).
+- Never: a countdown, a streak, a flashing call to act. Reduced motion (OS or in-app): everything rests at its first
+  frame, the burst stays hidden, every number shows at once.
+
 ## 6. Components
 
 | Component | Spec |

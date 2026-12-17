@@ -264,4 +264,7 @@ export const EXPECTED_CHANNELS: readonly string[] = [
   'askBar.attach',
   'askBar.open',
   'deepLink.take',
+  'trophies.get',
+  'trophies.seen',
+  'trophies.equip',
 ];
