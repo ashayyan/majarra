@@ -279,3 +279,38 @@ export function applyClaudeImport(
         : null,
   );
 }
+
+/** Skills pop-up: one skill read from a picked SKILL.md or folder, in full. */
+export interface InstallCandidate extends ClaudeSkillCandidate {
+  body: string;
+}
+export interface InstallPreview {
+  id: string;
+  skills: InstallCandidate[];
+  moreSkills: number;
+}
+
+/** Skills pop-up: main's dialog for a SKILL.md file or a folder. null when the person closed it. */
+export function pickSkillInstall(bridge: MajarraBridge, from: 'file' | 'folder'): Promise<Answer<InstallPreview | null>> {
+  if (!bridge.channels.includes('skills.installPick') || !bridge.channels.includes('skills.importApply')) return missing();
+  return call(
+    () => bridge.invoke('skills.installPick', { botId: null, from }),
+    (data) => {
+      if (!isRecord(data)) return null;
+      if (data.preview === null) return { value: null };
+      const p = data.preview;
+      if (!isRecord(p) || typeof p.id !== 'string' || !Array.isArray(p.skills) || !count(p.moreSkills)) return null;
+      const skills: InstallCandidate[] = [];
+      for (const raw of p.skills) {
+        const c = readCandidate(raw);
+        if (c === null || !isRecord(raw) || typeof raw.body !== 'string' || raw.body.length > SKILL_BODY_LIMIT) return null;
+        skills.push({ ...c, body: raw.body });
+      }
+      return { value: { id: p.id, skills, moreSkills: p.moreSkills } };
+    },
+  ).then((a) => (a.ok ? { ok: true, value: a.value.value } : a));
+}
+
+/** The person's yes on an install preview: these skills, shared by every bot. */
+export const applySkillInstall = (bridge: MajarraBridge, previewId: string, skills: string[]) =>
+  applyClaudeImport(bridge, { previewId, skills, facts: [], botId: null });

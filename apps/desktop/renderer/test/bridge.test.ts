@@ -119,6 +119,7 @@ describe('mock bridge', () => {
       'skills.undo',
       'skills.importPick',
       'skills.importApply',
+      'skills.installPick',
       'settings.getLocale',
       'settings.setLocale',
       'settings.getOnboarding',

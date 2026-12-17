@@ -21,7 +21,7 @@ describe.each(['ar', 'en'] as const)('slash command list in the message box (%s,
 
   async function open(extra: Partial<Parameters<typeof ChatView>[0]> = {}) {
     const bridge = createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual' });
-    const props = { onNewChat: vi.fn(), onOpenSkills: vi.fn(), onOpenHelp: vi.fn(), ...extra };
+    const props = { onNewChat: vi.fn(), onOpenHelp: vi.fn(), ...extra };
     inLocale(locale, <ChatView bridge={bridge} threadId={THREAD.id} {...props} />);
     const box = await screen.findByRole('textbox', { name: c.chatPromptLabel });
     return { bridge, props, box, user: userEvent.setup() };
@@ -84,7 +84,9 @@ describe.each(['ar', 'en'] as const)('slash command list in the message box (%s,
     await user.type(box, '/new {Enter}');
     expect(props.onNewChat).toHaveBeenCalledTimes(1);
     await user.type(box, '/مهارات {Enter}');
-    expect(props.onOpenSkills).toHaveBeenCalledTimes(1);
+    expect(await screen.findByRole('dialog', { name: c.skillsPopupTitle })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await user.type(box, '/clear {Enter}');
     expect(props.onNewChat).toHaveBeenCalledTimes(2);
     expect(bridge.sent).toEqual([]);
@@ -109,11 +111,11 @@ describe.each(['ar', 'en'] as const)('slash command list in the message box (%s,
   });
 
   it('a command whose screen is not here is not listed and says so', async () => {
-    const { box, user } = await open({ onOpenSkills: undefined });
+    const { box, user } = await open({ onOpenHelp: undefined });
     await user.type(box, '/');
-    expect(within(screen.getByRole('listbox')).queryByText('/skills')).toBeNull();
-    await user.type(box, 'skills x{Enter}');
-    expect(screen.getByText(c.slashNotHere.replace('{name}', '/skills'))).toBeInTheDocument();
+    expect(within(screen.getByRole('listbox')).queryByText('/help')).toBeNull();
+    await user.type(box, 'help x{Enter}');
+    expect(screen.getByText(c.slashNotHere.replace('{name}', '/help'))).toBeInTheDocument();
   });
 
   it('/mode sets an opened chat’s mode; Full access waits for its picker and warning', async () => {

@@ -60,6 +60,10 @@ export const skillsRequestSchemas = {
     facts: z.array(z.int().min(0).max(SKILL_IMPORT_FACTS_MAX - 1)).max(SKILL_IMPORT_FACTS_MAX),
     botId,
   }),
+  // Skills pop-up, Install tab: main opens its own dialog for one SKILL.md file or a folder (a skill's
+  // own folder, or one holding skill folders). The answer is a preview with each skill in full;
+  // nothing is kept until the person's yes, which goes through skills.importApply with no facts.
+  'skills.installPick': z.strictObject({ botId, from: z.enum(['file', 'folder']) }),
 } as const;
 
 /** P8-B4: unused 14 days is stale, 30 days is due for the archive. */
@@ -145,4 +149,18 @@ export interface SkillImportApplyResponse {
   facts: number;
   /** Ticked skills that could not be kept (taken meanwhile, too many, or refused). */
   refused: number;
+}
+/** Skills pop-up: one skill read from a picked SKILL.md or folder, shown in full before it is kept. */
+export interface SkillInstallCandidate extends SkillImportCandidate {
+  /** Its steps as read; empty when it is refused (a secret is never sent to the screen). */
+  body: string;
+}
+export interface SkillInstallPreview {
+  id: string;
+  skills: SkillInstallCandidate[];
+  moreSkills: number;
+}
+/** null when the person closed the dialog. */
+export interface SkillInstallPickResponse {
+  preview: SkillInstallPreview | null;
 }

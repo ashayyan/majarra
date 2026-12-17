@@ -69,8 +69,10 @@ import { translate, useLocale } from '../i18n';
 import { LoadedClarify, LoadedTodo, type ClarifyState } from './ChatCards';
 import { isTodoTool, readTodos } from './todos';
 import { isClarifyTool } from './clarify';
-import { matchMode, matchModel, readSlash, SLASH_COMMANDS, typingModel, unescapeSlash, type SlashCommand } from './slash';
+import { matchMode, matchModel, readSlash, SLASH_COMMANDS, typingModel, unescapeSlash, withSkillRef, type SlashCommand } from './slash';
 import { useSlashMenu } from './SlashMenu';
+import { SkillsPopup } from '../skills/SkillsPopup';
+import { listSkills } from '../skills/api';
 import { ModelSlash } from './ModelSlash';
 import { routeRoomMessage } from '../rooms/mentions';
 import { RoomOwner } from '../rooms/RoomOwner';
@@ -267,8 +269,9 @@ interface ChatViewProps {
   changesRequest?: number | undefined;
   /** P7-B4: opens Connected apps, offered when pushing to GitHub needs it connected. */
   onOpenConnections?: (() => void) | undefined;
-  /** Composer audit: /skills opens the skills, which live in the memory panel. Left out: no /skills. */
-  onOpenSkills?: (() => void) | undefined;
+  /** Skills pop-up asked for from outside the chat (the palette); onSkillsClosed when it closes. */
+  skillsAsked?: boolean | undefined;
+  onSkillsClosed?: (() => void) | undefined;
   /** Composer audit: /help opens the keyboard shortcuts sheet, which lists the commands too. Left out: no /help. */
   onOpenHelp?: (() => void) | undefined;
 }
@@ -294,7 +297,8 @@ export function ChatView({
   codeRequest = 0,
   changesRequest = 0,
   onOpenConnections,
-  onOpenSkills,
+  skillsAsked = false,
+  onSkillsClosed,
   onOpenHelp,
 }: ChatViewProps) {
   const t = useT();
@@ -311,6 +315,8 @@ export function ChatView({
   const [headPicksOpen, setHeadPicksOpen] = useState(false);
   // The open thread when it is a bot's: App stops passing `bot` once a chat is saved.
   const [botThread, setBotThread] = useState<string | null>(null);
+  /** The open chat's bot, for the skills pop-up (its own skills show beside the shared ones). */
+  const [threadBot, setThreadBot] = useState<{ threadId: string; botId: string } | null>(null);
   const [notes, setNotes] = useState<readonly { id: string; threadId: string | null; after: string | null; text: string }[]>([]);
   const [slashNote, setSlashNote] = useState<string | null>(null);
   // P12-O3: files that go with the next message (ids and names only), and a line about the last pick.
@@ -444,6 +450,7 @@ export function ChatView({
         setThreadModelNow({ threadId, model: r.thread.model ?? '' });
         setThreadModeNow({ threadId, mode: r.thread.mode ?? null });
         setBotThread(r.thread.botId === undefined ? null : threadId);
+        setThreadBot(typeof r.thread.botId === 'string' ? { threadId, botId: r.thread.botId } : null);
         dispatch({
           type: 'loaded',
           messages: r.thread.messages,
@@ -519,6 +526,27 @@ export function ChatView({
   const [terminalOpen, setTerminalOpen] = useState(false);
   // A deleted copy closes it, so a new copy never starts a shell without a press.
   if (terminalOpen && !code.worktree) setTerminalOpen(false);
+  // Skills pop-up: the composer's Skills button or `/skills`, or the palette (skillsAsked).
+  const [skillsOwn, setSkillsOwn] = useState(false);
+  const skillsOpen = skillsOwn || skillsAsked;
+  const closeSkills = () => {
+    setSkillsOwn(false);
+    onSkillsClosed?.();
+  };
+  const skillBotId = bot?.id ?? (threadBot && threadBot.threadId === state.threadId ? threadBot.botId : null);
+  // The skills this chat can name with `/name` (its bot's and shared), so the slash menu does not
+  // call them unknown. Read again each time the pop-up closes, since it can add or turn off skills.
+  const [skillNames, setSkillNames] = useState<ReadonlySet<string>>(() => new Set());
+  useEffect(() => {
+    if (!bridge || skillsOpen) return;
+    let live = true;
+    void listSkills(bridge, skillBotId).then((answer) => {
+      if (live && answer.ok) setSkillNames(new Set(answer.value.map((s) => s.name)));
+    });
+    return () => {
+      live = false;
+    };
+  }, [bridge, skillBotId, skillsOpen]);
   const [codeAsked, setCodeAsked] = useState(codeRequest);
   if (codeRequest !== codeAsked) {
     setCodeAsked(codeRequest);
@@ -943,7 +971,7 @@ export function ChatView({
     (c) =>
       (c.name !== 'new' || onNewChat !== undefined) &&
       (c.name !== 'attach' || bridge !== null) &&
-      (c.name !== 'skills' || onOpenSkills !== undefined) &&
+      (c.name !== 'skills' || bridge !== null) &&
       (c.name !== 'help' || onOpenHelp !== undefined),
   );
 
@@ -969,6 +997,8 @@ export function ChatView({
     const slash = readSlash(text);
     if (!slash) return false;
     if (slash.command === null) {
+      // "Use in this chat": `/name …` naming one of the person's skills is a message; main turns it into the skill.
+      if (skillNames.has(slash.typed)) return false;
       setSlashNote(fillTemplate(t('slashUnknown'), { name: `\u2068/${slash.typed.slice(0, 40)}\u2069` }));
       return true;
     }
@@ -994,7 +1024,7 @@ export function ChatView({
         return true;
       case 'skills':
         done();
-        onOpenSkills?.();
+        setSkillsOwn(true);
         return true;
       case 'help':
         done();
@@ -1587,6 +1617,20 @@ export function ChatView({
           onKeyDown={onKeyDown}
         />
         {mentions.list}
+        {skillsOpen && bridge && (
+          <SkillsPopup
+            bridge={bridge}
+            botId={skillBotId}
+            onUse={(name) => {
+              setSkillNames((now) => (now.has(name) ? now : new Set(now).add(name)));
+              setDraft((now) => withSkillRef(now, name));
+              setSlashNote(null);
+              closeSkills();
+              boxRef.current?.focus();
+            }}
+            onClose={closeSkills}
+          />
+        )}
         {slashMenu.list}
         {slashOpen && <ModelSlash current={currentModel} costs={engineUsage} onPick={(m) => void pickModel(m, draft)} />}
         {slashNote && (
@@ -1700,6 +1744,9 @@ export function ChatView({
             )}
             {t('chatPromptHint')}
           </p>
+          <button type="button" className="btn btn-ghost" disabled={!bridge} aria-haspopup="dialog" onClick={() => setSkillsOwn(true)}>
+            {t('chatSkills')}
+          </button>
           {/* A waiting message can't carry files, so while a bot works Attach leaves room for Steer and Queue. */}
           {(!queueing || attached.length > 0) && bridge && editing === null && (
             // Composer audit: one Attach menu (files, a folder, a link or GitHub repo) instead of three buttons.

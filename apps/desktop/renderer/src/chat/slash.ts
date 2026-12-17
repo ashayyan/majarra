@@ -112,3 +112,14 @@ function matchOne<T>(arg: string, all: readonly T[], words: (item: T) => readonl
   const starts = all.filter((m) => words(m).some((w) => fold(w).startsWith(want)));
   return starts.length === 1 ? (starts[0] as T) : null;
 }
+
+const SKILL_REF = /^\s*\/[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?(?=\s|$)\s*/;
+
+/**
+ * "Use in this chat": the draft with `/name ` at its start, the way a routine names a skill. A
+ * skill reference already there is replaced, so the draft names one skill; the rest is kept.
+ */
+export function withSkillRef(draft: string, name: string): string {
+  const rest = /^\s*\/model\b/i.test(draft) ? draft.trimStart() : draft.replace(SKILL_REF, '').trimStart();
+  return rest === '' ? `/${name} ` : `/${name} ${rest}`;
+}

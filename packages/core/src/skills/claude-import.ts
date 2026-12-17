@@ -105,19 +105,23 @@ export function toSkillName(raw: string): string {
     .replace(/-+$/, '');
 }
 
-function readSkill(folder: string, dirName: string): ClaudeImportSkill | null {
-  const text = readSmall(path.join(folder, SKILL_FILE));
+/** One skill file read as Majarra reads its own; `files` counts what sits beside it in `folder`. */
+function readSkillFile(file: string, fallbackName: string, folder: string | null): ClaudeImportSkill | null {
+  const text = readSmall(file);
   if (text === null) return null;
   const parsed = parseSkillFile(text);
   if (parsed === null) return null;
-  const name = toSkillName(parsed.fields['name'] ?? dirName);
+  const name = toSkillName(parsed.fields['name'] ?? fallbackName);
   const candidate = { name, description: (parsed.fields['description'] ?? '').trim(), body: parsed.body };
   const problem = isSpecSkillName(name) ? skillProblem(candidate) : 'name';
-  return { ...candidate, stripped: parsed.stripped, problem, files: countFiles(folder) };
+  return { ...candidate, stripped: parsed.stripped, problem, files: folder === null ? 0 : countFiles(folder) };
 }
 
-/** Reads a Claude Code folder into candidates. Never throws: what it cannot read is left out. */
-export function readClaudeCodeFolder(root: string): ClaudeImportReading {
+function readSkill(folder: string, dirName: string): ClaudeImportSkill | null {
+  return readSkillFile(path.join(folder, SKILL_FILE), dirName, folder);
+}
+
+function readSkillFolders(root: string): { skills: ClaudeImportSkill[]; moreSkills: number } {
   const skills: ClaudeImportSkill[] = [];
   const seen = new Set<string>();
   let moreSkills = 0;
@@ -133,6 +137,12 @@ export function readClaudeCodeFolder(root: string): ClaudeImportReading {
       else skills.push(skill);
     }
   }
+  return { skills, moreSkills };
+}
+
+/** Reads a Claude Code folder into candidates. Never throws: what it cannot read is left out. */
+export function readClaudeCodeFolder(root: string): ClaudeImportReading {
+  const { skills, moreSkills } = readSkillFolders(root);
   const raw = readSmall(path.join(root, MEMORY_FILE)) ?? '';
   // Some Windows editors start a file with a byte order mark; it would hide a fence on the first line.
   const memory = raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw;
@@ -153,4 +163,32 @@ export function readClaudeCodeFolder(root: string): ClaudeImportReading {
     .join('\n');
   const reading = readMemoryExport('CLAUDE.md', lines);
   return { skills, moreSkills, facts: reading.items, instructions: reading.instructions, tooLong: reading.tooLong, more: reading.more };
+}
+
+/**
+ * Skills pop-up, Install tab: what the person picked in main's dialog. A `.md` file is read as one
+ * skill (named by its frontmatter, else its folder for `SKILL.md`, else the file's name; nothing
+ * beside it is read or counted); a folder holding `SKILL.md` is that one skill; any other folder
+ * is read for skill folders as a Claude Code skills folder is. CLAUDE.md is never read here, and a
+ * link is never followed. Never throws: what it cannot read is left out.
+ */
+export function readSkillPick(picked: string): ClaudeImportReading {
+  const none = { facts: [], instructions: 0, tooLong: 0, more: 0 } as const;
+  let st;
+  try {
+    st = lstatSync(picked);
+  } catch {
+    return { skills: [], moreSkills: 0, ...none };
+  }
+  if (st.isFile()) {
+    if (path.extname(picked).toLowerCase() !== '.md') return { skills: [], moreSkills: 0, ...none };
+    const base = path.basename(picked);
+    const fallback = base === SKILL_FILE ? path.basename(path.dirname(picked)) : base.slice(0, -3);
+    const skill = readSkillFile(picked, fallback, null);
+    return { skills: skill === null ? [] : [skill], moreSkills: 0, ...none };
+  }
+  if (!st.isDirectory()) return { skills: [], moreSkills: 0, ...none };
+  const own = readSkill(picked, path.basename(picked));
+  if (own !== null) return { skills: [own], moreSkills: 0, ...none };
+  return { ...readSkillFolders(picked), ...none };
 }
