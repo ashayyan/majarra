@@ -307,6 +307,8 @@ export interface IpcResponses {
   'terminal.read': TerminalReadResponse;
   'terminal.kill': TerminalKillResponse;
   'attach.pick': AttachPickResponse;
+  'attach.url': AttachPickResponse;
+  'attach.drop': AttachPickResponse;
   'documents.list': DocumentsListResponse;
   'documents.get': DocumentsGetResponse;
   'documents.keep': DocumentsKeepResponse;

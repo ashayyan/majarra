@@ -137,6 +137,7 @@ import {
   OFFERS_OPEN_MAX,
   type BriefView,
   type AttachPickResponse,
+  type AttachDropEntry,
   type IpcRequest,
   type BackgroundSettings,
   type BackgroundSettingsView,
@@ -336,7 +337,12 @@ export interface HandlerContext {
    * sent. Without it attach.pick answers NOT_IMPLEMENTED and a message with attachments is refused.
    */
   attachments?: {
-    pick: () => Promise<AttachPickResponse>;
+    /** Composer audit: `{ folder: true }` asks for one folder instead of files. */
+    pick: (request?: { folder?: true }) => Promise<AttachPickResponse>;
+    /** Composer audit: a public https page or a GitHub repository, read by main. Without it attach.url is NOT_IMPLEMENTED. */
+    url?: (url: string) => Promise<AttachPickResponse>;
+    /** Composer audit: what the person dropped or pasted on the box, as bytes. Without it attach.drop is NOT_IMPLEMENTED. */
+    drop?: (entries: readonly AttachDropEntry[]) => Promise<AttachPickResponse>;
     read: (ids: readonly string[]) => UntrustedContext;
     forget: (ids: readonly string[]) => void;
   };
@@ -2525,7 +2531,11 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   const pcControl = pcHandlers(ctx.pc, ctx.audit, notYet);
   const askBar = askBarHandlers(ctx.askBar, notYet, ctx.attachments);
   const attachmentsOf = ctx.attachments;
-  const attachPick: IpcHandlers['attach.pick'] = attachmentsOf ? async () => attachmentsOf.pick() : notYet('attach.pick');
+  const attachPick: IpcHandlers['attach.pick'] = attachmentsOf ? async (request) => attachmentsOf.pick(request.folder ? { folder: true } : {}) : notYet('attach.pick');
+  const attachUrlOf = attachmentsOf?.url;
+  const attachUrl: IpcHandlers['attach.url'] = attachUrlOf ? async ({ url }) => attachUrlOf(url) : notYet('attach.url');
+  const attachDropOf = attachmentsOf?.drop;
+  const attachDrop: IpcHandlers['attach.drop'] = attachDropOf ? async ({ entries }) => attachDropOf(entries) : notYet('attach.drop');
   const deepLinks = ctx.deepLinks;
   const takeDeepLink: IpcHandlers['deepLink.take'] = deepLinks
     ? async () => ({ link: deepLinks.take() })
@@ -2544,6 +2554,8 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       ...offers,
       ...brief,
       'attach.pick': attachPick,
+      'attach.url': attachUrl,
+      'attach.drop': attachDrop,
       ...bot,
       ...botPack,
       ...room,
@@ -2755,6 +2767,8 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     ...offers,
     ...brief,
     'attach.pick': attachPick,
+    'attach.url': attachUrl,
+    'attach.drop': attachDrop,
     ...bot,
     ...botPack,
     ...room,

@@ -22,6 +22,8 @@ export interface SitePage {
   readonly text: string;
   /** Where the last redirect led. */
   readonly finalUrl: string;
+  /** The answer's content type, lower case, '' when it named none. */
+  readonly contentType?: string;
 }
 
 /** Why a site could not be read, in short English for the job view. */
@@ -36,6 +38,10 @@ export interface SiteFetchOptions {
   readonly fetch?: (url: string, init: RequestInit) => Promise<Response>;
   readonly maxRedirects?: number;
   readonly maxBytes?: number;
+  /** Sent as user-agent; default 'Majarra site check'. */
+  readonly userAgent?: string;
+  /** Sent as accept; default html first. */
+  readonly accept?: string;
 }
 
 const blocked = new BlockList();
@@ -139,7 +145,7 @@ export async function fetchPublicPage(raw: string, options: SiteFetchOptions = {
     const res = await fetcher(url.href, {
       method: 'GET',
       redirect: 'manual',
-      headers: { accept: 'text/html,*/*;q=0.8', 'user-agent': 'Majarra site check' },
+      headers: { accept: options.accept ?? 'text/html,*/*;q=0.8', 'user-agent': options.userAgent ?? 'Majarra site check' },
       ...(options.signal && { signal: options.signal }),
     });
     const location = res.headers.get('location');
@@ -153,7 +159,8 @@ export async function fetchPublicPage(raw: string, options: SiteFetchOptions = {
       }
       continue;
     }
-    return { status: res.status, text: await readText(res, options.maxBytes ?? SITE_BODY_MAX), finalUrl: url.href };
+    const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+    return { status: res.status, text: await readText(res, options.maxBytes ?? SITE_BODY_MAX), finalUrl: url.href, contentType };
   }
 }
 

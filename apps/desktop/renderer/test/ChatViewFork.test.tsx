@@ -75,7 +75,7 @@ describe('ChatView: edit from here (P7-B1)', () => {
 
     await editFirst(user);
     expect(screen.getByText(ar.chatEditing)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: ar.chatAttach })).toBeDisabled();
+    expect(screen.getByRole('button', { name: ar.chatAttachMenu })).toBeDisabled();
     await user.keyboard('{Enter}');
 
     await waitFor(() => expect(onThreadCreated).toHaveBeenCalledTimes(1));
