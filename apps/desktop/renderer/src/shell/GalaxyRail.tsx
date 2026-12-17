@@ -10,6 +10,7 @@ import { formatWhen } from '../routines/schedule';
 import { SHORTCUTS } from '../keymap/keymap';
 import { Keys } from '../palette/CommandPalette';
 import { useFolded } from './useFolded';
+import { useHiddenBots } from './hiddenBots';
 
 const STATE_WORD: Record<BotState, MessageKey> = {
   idle: 'botStateIdle',
@@ -263,6 +264,10 @@ function BotOrbit({ bots, actions }: { bots: readonly BotView[]; actions?: BotAc
   const fullId = useId();
   const full = bots.length >= MAX_BOTS;
   const count = { count: String(bots.length), max: String(MAX_BOTS) };
+  // GU-2: bots the person tucked away (only where the rail has actions: the app, not a fixture sky).
+  const { hidden } = useHiddenBots();
+  const shown = actions ? bots.filter((bot) => !hidden.has(bot.id)) : bots;
+  const tucked = actions ? bots.filter((bot) => hidden.has(bot.id)) : [];
   return (
     <section className="rail-section rail-bots" aria-labelledby={headingId} data-folded={folded || undefined}>
       <div className="rail-bots-head">
@@ -315,9 +320,9 @@ function BotOrbit({ bots, actions }: { bots: readonly BotView[]; actions?: BotAc
           )}
           <SaduBand scale={2} rows={1} />
         </div>
-      ) : (
+      ) : shown.length === 0 ? null : (
         <ul className="orbit-list" aria-labelledby={headingId}>
-          {bots.map((bot) => {
+          {shown.map((bot) => {
             const word = t(STATE_WORD[bot.state]);
             const planet = (
               // The row says the name and state in words; the planet repeats it in pictures.
@@ -386,12 +391,61 @@ function BotOrbit({ bots, actions }: { bots: readonly BotView[]; actions?: BotAc
           })}
         </ul>
       )}
+      {tucked.length > 0 && <HiddenBots bots={tucked} />}
       {actions && (
         <p role="status" className="rail-bots-status">
           {actions.status}
         </p>
       )}
     </section>
+  );
+}
+
+/** GU-2: the bots hidden from the rail, folded under one button; each comes back with Show. */
+function HiddenBots({ bots }: { bots: readonly BotView[] }) {
+  const t = useT();
+  const listId = useId();
+  const [open, setOpen] = useState(false);
+  const { show } = useHiddenBots();
+  return (
+    <div className="rail-hidden-bots">
+      <button
+        type="button"
+        className="btn btn-ghost btn-small rail-hidden-toggle"
+        aria-expanded={open}
+        aria-controls={listId}
+        onClick={() => setOpen((was) => !was)}
+      >
+        {fillTemplate(t('botsHiddenToggle'), { count: String(bots.length) })}
+      </button>
+      <div id={listId} className="rail-hidden-list" hidden={!open}>
+        {open && (
+          <>
+            <p className="rail-hidden-hint">{t('botsHiddenHint')}</p>
+            <ul className="rail-hidden-rows">
+              {bots.map((bot) => (
+                <li key={bot.id} className="rail-hidden-row">
+                  <span className="rail-hidden-planet" aria-hidden="true">
+                    <Planet color={bot.color} scale={2} />
+                  </span>
+                  <span className="bot-name" dir="auto">
+                    {bot.name}
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-small rail-hidden-show"
+                    aria-label={fillTemplate(t('botShowLabel'), { name: bot.name })}
+                    onClick={() => show(bot.id)}
+                  >
+                    {t('botShow')}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </div>
+    </div>
   );
 }
 

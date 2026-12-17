@@ -34,6 +34,7 @@ import { SuhailNote } from '../states/SuhailNote';
 import { createBot, deleteBot, draftBotFromWords, exportBotPack, updateBot } from './api';
 import { BotPackImport, packErrorKey } from './BotPackImport';
 import { BotTitle } from './BotTitle';
+import { useHiddenBots } from '../shell/hiddenBots';
 import {
   createPayload,
   draftFor,
@@ -175,6 +176,7 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpe
   const t = useT();
   const locale = useLocale();
   const still = useReducedMotion();
+  const { hide: hideBot } = useHiddenBots();
   const ids = {
     title: useId(),
     name: useId(),
@@ -1105,6 +1107,17 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpe
                         <BotTitle template={t('botChatWith')} name={bot.name} />
                       </button>
                     )}
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-small bot-hide"
+                      onClick={() => {
+                        // GU-2: a view choice on this PC; the row leaves the rail, so focus goes to New bot.
+                        close(true);
+                        hideBot(bot.id);
+                      }}
+                    >
+                      {t('botHide')}
+                    </button>
                     <button
                       type="button"
                       className="btn btn-ghost btn-small bot-share"
