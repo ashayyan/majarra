@@ -84,7 +84,8 @@ describe('header Today KPI in the app', () => {
     const kpi = screen.getByRole('group', { name: 'Today' });
     expect(await within(kpi).findByText('$0.31')).toBeInTheDocument();
     act(() => bridge.emitUsageUpdated({ tokens: 20_000, costUsd: 1.9, backgroundCostUsd: 0.02, capUsd: 2 }));
-    expect(within(kpi).getByText('$1.90')).toBeInTheDocument();
+    // STYLE.md §5: the figure rolls to the new total, then rests on it.
+    expect(await within(kpi).findByText('$1.90')).toBeInTheDocument();
     expect(within(kpi).getByText(/near the cap/i)).toBeInTheDocument();
     act(() => bridge.emitUsageUpdated({ tokens: 20_000, costUsd: 1.9, backgroundCostUsd: 0.02, capUsd: null }));
     expect(within(kpi).queryByText(/near the cap/i)).toBeNull();

@@ -26,12 +26,15 @@ import './styles/code.css';
 import './styles/connections.css';
 import './styles/gallery.css';
 import './styles/askbar.css';
+import './styles/motion.css';
 import { isAskBarWindow } from './askbar/api';
 import { loadStartScreens } from './lazyScreen';
 import './screens';
 import { LocaleRoot } from './i18n';
 import { getBridge, initialLocale, type MajarraBridge } from './bridge';
 import { loadStartFonts } from './startFonts';
+import { MotionRoot } from './motion/MotionRoot';
+import { applyMotionSetting } from './motion/motionSetting';
 import type { GalaxyView } from './galaxy/model';
 
 // Inside Electron the preload provides window.majarra. On the plain Vite dev server only,
@@ -145,11 +148,14 @@ void Promise.all([
 ]).then(([{ bridge, galaxy, locale }, show, fonts]) => {
   // Read by the visual baseline (e2e/tests/visual.spec.ts): 'late' means the guard ran out.
   document.documentElement.dataset['fonts'] = fonts;
+  applyMotionSetting();
   createRoot(mount).render(
     <StrictMode>
       <LocaleRoot initialLocale={locale} bridge={bridge}>
-        {show(bridge, galaxy)}
-        <PaintMark />
+        <MotionRoot>
+          {show(bridge, galaxy)}
+          <PaintMark />
+        </MotionRoot>
       </LocaleRoot>
     </StrictMode>,
   );

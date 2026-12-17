@@ -6,6 +6,7 @@ import { GroupTabs } from '../states/GroupTabs';
 import { LanguageSwitch } from '../LanguageSwitch';
 import type { Theme } from '../theme';
 import { useCalendarSetting } from '../usage/calendar';
+import { setMotionStill, useMotionStill } from '../motion/motionSetting';
 import { YesRulesSection } from '../approval/YesRulesSection';
 import { PhoneSection } from '../connections/PhoneSection';
 import { SlackSection } from '../connections/SlackSection';
@@ -61,6 +62,8 @@ export function SettingsScreen({
   const titleId = useId();
   const languageId = useId();
   const hijriHintId = useId();
+  const motionHintId = useId();
+  const motionStill = useMotionStill();
   const [calendar, setCalendar] = useCalendarSetting();
   const heading = useRef<HTMLHeadingElement>(null);
 
@@ -102,6 +105,20 @@ export function SettingsScreen({
           </label>
           <p id={hijriHintId} className="field-hint">
             {t('settingsHijriHint')}
+          </p>
+          {/* STYLE.md §5: the in-app way to hold every animation still, as the OS setting does. */}
+          <label className="memory-check settings-motion">
+            <input
+              type="checkbox"
+              role="switch"
+              checked={motionStill}
+              aria-describedby={motionHintId}
+              onChange={(e) => setMotionStill(e.target.checked)}
+            />
+            <span>{t('settingsReduceMotion')}</span>
+          </label>
+          <p id={motionHintId} className="field-hint">
+            {t('settingsReduceMotionHint')}
           </p>
         </section>
         <NotificationsSection bridge={bridge} />

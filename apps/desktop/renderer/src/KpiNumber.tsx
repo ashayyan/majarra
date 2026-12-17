@@ -1,3 +1,4 @@
+import { useCountUp } from './motion/useCountUp';
 import { useLocale, useT, type Locale } from './i18n';
 
 export type KpiSize = 'main' | 'secondary';
@@ -22,7 +23,8 @@ interface KpiNumberProps {
 export function KpiNumber({ label, value, size = 'main' }: KpiNumberProps) {
   const locale = useLocale();
   const t = useT();
-  const text = formatKpi(value, locale);
+  // STYLE.md §5: the number rolls to a new value; the data value is always the real one.
+  const text = formatKpi(useCountUp(value), locale);
 
   return (
     <div role="group" aria-label={label} className="card kpi">

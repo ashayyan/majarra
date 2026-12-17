@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useId, useMemo, useState, type CSSProperties, type FormEvent } from 'react';
 import { JOB_ANSWER_MAX, JOB_BUDGET_MAX_USD, JOB_GOAL_MAX, type JobBlock, type JobEvidence, type JobHelperStatus, type JobHelperView, type JobItemView, type JobView } from '../bridge';
 import { useLocale, useT, type Locale, type MessageKey } from '../i18n';
 import { fillTemplate, formatUsd } from '../galaxy/model';
@@ -549,6 +549,7 @@ export function JobPanel({ state, formOpen, onFormClose, draft }: JobPanelProps)
   return (
     <section className="job" aria-labelledby={`${id}-h`} data-status={job.status}>
       <div className="job-head">
+        {job.items.length > 0 && <JobOrbit done={job.items.filter((i) => i.status === 'done').length} total={job.items.length} />}
         <h3 id={`${id}-h`} className="job-title">
           {t('jobHeading')}
         </h3>
@@ -627,5 +628,20 @@ function JobUsageLine({ job }: { job: JobView }) {
     <p className="job-usage muted small">
       <bdi>{jobUsageText(job, t, locale)}</bdi>
     </p>
+  );
+}
+
+/**
+ * STYLE.md §5: the job's progress as a planet on its orbit, one step further round per checklist
+ * item done. Decorative: the status line says the same in words.
+ */
+function JobOrbit({ done, total }: { done: number; total: number }) {
+  const turn = total === 0 ? 0 : done / total;
+  return (
+    <span className="job-orbit" aria-hidden="true" data-done={done} data-total={total}>
+      <span className="job-orbit-arm" style={{ '--turn': `${turn}turn` } as CSSProperties}>
+        <span className="job-orbit-planet" />
+      </span>
+    </span>
   );
 }
