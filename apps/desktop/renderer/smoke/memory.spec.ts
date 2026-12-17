@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { expectNoAxeViolations } from './axe';
 
 // P2-F3: the memory panel against the real renderer build, with the preload stubbed at the
 // window.majarra boundary (as palette.spec.ts does). The stub keeps main's memory rules (P2-B3):
@@ -137,6 +138,8 @@ test('Arabic, keyboard only: open from the Sun, add, edit, see the earlier versi
   await expect(dialog.getByRole('tab', { name: 'أنت' })).toBeFocused();
   await expect(facts(page, 'المحفوظ')).toHaveCount(2);
   await expect(facts(page, 'المحفوظ').first().locator('.fact-text')).toHaveAttribute('dir', 'auto');
+  // UX-14: the memory panel.
+  await expectNoAxeViolations(page, 'memory panel');
 
   // Add: Tab past the Remembered tab to the box, type, Enter.
   await page.keyboard.press('Tab');

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { expectNoAxeViolations } from './axe';
 
 // UX-4: the run panel against the real renderer build, with the preload stubbed at the
 // window.majarra boundary (as palette.spec.ts does). thread.send plays the FakeEngine approval
@@ -109,6 +110,8 @@ test('1280: the side panel follows the run through the approval to the end', asy
   const p = await panel.boundingBox();
   const main = await page.locator('main').boundingBox();
   expect(p && main && p.x + p.width <= main.x + 1).toBe(true);
+  // UX-14: the chat with its run panel and an approval waiting.
+  await expectNoAxeViolations(page, 'chat with run panel and approval');
 
   await page.getByRole('button', { name: 'اسمح' }).click();
   await expect(steps.last()).toContainText('اكتمل التشغيل');

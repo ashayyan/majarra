@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { expectNoAxeViolations } from './axe';
 
 // P2-F2: the bot editor against the real renderer build, with the preload stubbed at the
 // window.majarra boundary (as memory.spec.ts does). The stub keeps main's bot rules (P2-B1): at
@@ -121,6 +122,8 @@ test('Arabic, keyboard only: create, name taken, edit, delete', async ({ page })
   await expect(dialog).toBeVisible();
   const name = dialog.getByRole('textbox', { name: 'الاسم' });
   await expect(name).toBeFocused();
+  // UX-14: the bot editor.
+  await expectNoAxeViolations(page, 'bot editor');
   await page.keyboard.type('المترجم');
   // Tab to the planet picker; in RTL ArrowLeft is the next planet (gold → ember).
   await page.keyboard.press('Tab');
