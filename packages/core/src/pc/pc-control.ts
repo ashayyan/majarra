@@ -28,7 +28,8 @@ export type PcAction =
   | { readonly kind: 'see' }
   | { readonly kind: 'click'; readonly x: number; readonly y: number }
   | { readonly kind: 'type'; readonly text: string }
-  | { readonly kind: 'key'; readonly key: string };
+  | { readonly kind: 'key'; readonly key: string }
+  | { readonly kind: 'open'; readonly exe: string };
 
 /**
  * Clicks and types on the PC (P4-B1's driver). Each action names the app the gate checked, and
@@ -55,6 +56,12 @@ export interface PcDriver {
    * driver that cannot take pictures.
    */
   capture?(app: PcApp, signal: AbortSignal): Promise<PcShot>;
+  /**
+   * P4-Q1: start an app by its program file (`notepad.exe`), as Windows' Run box would find it,
+   * and bring its window to the front. Answers the app then in front, or null when none is.
+   * Absent on a driver that cannot start apps.
+   */
+  open?(exe: string, signal: AbortSignal): Promise<PcApp | null>;
 }
 
 /**
@@ -79,6 +86,8 @@ export type PcRefusal =
   | { readonly reason: 'password-field'; readonly exe: string }
   | { readonly reason: 'look-first' }
   | { readonly reason: 'no-picture' }
+  | { readonly reason: 'no-open' }
+  | { readonly reason: 'not-opened'; readonly exe: string }
   | { readonly reason: 'sensitive-screen'; readonly exe: string; readonly why: SensitiveScreen | 'unchecked' }
   | { readonly reason: 'bad-action' };
 
@@ -115,6 +124,10 @@ function refusalWords(r: PcRefusal): string {
       return 'Look at the app first. A picture is only for a window whose controls Majarra cannot read, and only right after a look at that window.';
     case 'no-picture':
       return 'This computer cannot take pictures of apps.';
+    case 'no-open':
+      return 'This computer cannot open apps for a bot. Ask the person to open it and bring it to the front.';
+    case 'not-opened':
+      return `${r.exe} did not come to the front, so nothing more was done. Ask the person to bring it to the front, then look again.`;
     case 'sensitive-screen':
       return r.why === 'unchecked'
         ? 'Majarra could not check the window for a password field or a bank page, so no picture was kept. Stop here and tell the person: they do this step.'
@@ -128,6 +141,8 @@ function refusalWords(r: PcRefusal): string {
 export const PC_TYPE_MAX = 5_000;
 /** Longest key name, such as `Ctrl+S`. */
 export const PC_KEY_MAX = 32;
+/** A program file a bot may open: a bare file name, no folder, ending in .exe (as shared/pc.ts keeps them). */
+export const PC_EXE = /^[A-Za-z0-9][A-Za-z0-9._ -]{0,95}\.exe$/;
 /** Furthest a click may land, in pixels, on either axis. */
 export const PC_COORD_MAX = 100_000;
 
@@ -197,6 +212,8 @@ function actionOk(action: PcAction): boolean {
       return typeof action.text === 'string' && action.text.length <= PC_TYPE_MAX;
     case 'key':
       return typeof action.key === 'string' && action.key.length > 0 && action.key.length <= PC_KEY_MAX && /^[A-Za-z0-9+]+$/.test(action.key);
+    case 'open':
+      return typeof action.exe === 'string' && PC_EXE.test(action.exe);
     default:
       return false;
   }
@@ -242,7 +259,7 @@ export class PcControl {
    * for this bot, an app in front, that app not closed, that app allowed for this bot, and, before
    * typing or a key that is not only a move, that the focus is not a password field.
    */
-  async act(botId: string, action: Exclude<PcAction, { kind: 'see' }>): Promise<string | undefined> {
+  async act(botId: string, action: Exclude<PcAction, { kind: 'see' | 'open' }>): Promise<string | undefined> {
     const { app, exe, run } = await this.#gate(botId, action);
     if (action.kind === 'type' || (action.kind === 'key' && !isNavKey(action.key))) {
       // Fail closed: when the driver cannot tell, nothing is typed.
@@ -301,6 +318,33 @@ export class PcControl {
     if (byWords !== null) drop({ reason: 'sensitive-screen', exe, why: byWords });
     this.#log({ kind: 'act', botId, exe, action: 'see' });
     return { png: shot.png, width: shot.width, height: shot.height, windowWidth: shot.windowWidth, windowHeight: shot.windowHeight };
+  }
+
+  /**
+   * P4-Q1: open one of the apps the person allowed for this bot and bring it to the front. Checked
+   * before anything starts: the name's shape, control on for this bot, the app not closed (by its
+   * program file) and allowed for this bot. The app then in front must be that one, and not one
+   * that stays closed by its window's title.
+   */
+  async open(botId: string, exe: string): Promise<PcApp> {
+    const action: PcAction = { kind: 'open', exe };
+    if (!actionOk(action)) this.#refuse(botId, action, { reason: 'bad-action' });
+    const run = this.#running.get(botId);
+    if (!run) this.#refuse(botId, action, { reason: 'off' });
+    const name = base(exe);
+    const why = closedApp({ exe, title: '' });
+    if (why !== null) this.#refuse(botId, action, { reason: 'closed', exe: name, why });
+    if (!this.#allowed(botId).has(name)) this.#refuse(botId, action, { reason: 'not-allowed', exe: name });
+    const open = this.#driver.open?.bind(this.#driver);
+    if (!open) this.#refuse(botId, action, { reason: 'no-open' });
+    this.#log({ kind: 'act', botId, exe: name, action: 'open' });
+    const app = await open(`${name}.exe`, run.signal);
+    this.#stillOn(botId, run, action);
+    if (app === null || base(app.exe) !== name) this.#refuse(botId, action, { reason: 'not-opened', exe: name });
+    const closed = closedApp(app);
+    if (closed !== null) this.#refuse(botId, action, { reason: 'closed', exe: name, why: closed });
+    this.#thin.delete(botId);
+    return app;
   }
 
   /**

@@ -8,7 +8,7 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "test": "vitest run",
+    "test": "vitest run --no-file-parallelism",
     "lint": "eslint .",
     "typecheck": "tsc -p tsconfig.json"
   },

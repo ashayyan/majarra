@@ -417,3 +417,80 @@ describe('PcControl.see (screenshot fallback)', () => {
     expect(await refusal(s.pc.see('player'))).toBe('look-first');
   });
 });
+
+describe('PcControl.open (P4-Q1)', () => {
+  function withOpen(opens: (exe: string, signal: AbortSignal) => Promise<PcApp | null>, allowed: Record<string, string[]> = { writer: ['notepad.exe', 'keepass.exe'] }) {
+    const opened: string[] = [];
+    const driver: PcDriver = {
+      foreground: async () => null,
+      passwordFocused: async () => false,
+      look: async () => '',
+      click: async () => undefined,
+      type: async () => undefined,
+      key: async () => undefined,
+      open: async (exe, signal) => {
+        opened.push(exe);
+        return opens(exe, signal);
+      },
+    };
+    const log: PcLogEntry[] = [];
+    const pc = new PcControl({ driver, allowedFor: (id) => allowed[id] ?? [], log: (e) => log.push(e) });
+    return { pc, opened, log };
+  }
+  const notepad: PcApp = { id: '1:2', exe: 'Notepad.exe', title: 'Untitled - Notepad' };
+
+  it('opens an allowed app and answers the app in front', async () => {
+    const { pc, opened, log } = withOpen(async () => notepad);
+    pc.start('writer');
+    await expect(pc.open('writer', 'Notepad.exe')).resolves.toEqual(notepad);
+    expect(opened).toEqual(['notepad.exe']);
+    expect(log).toContainEqual({ kind: 'act', botId: 'writer', exe: 'notepad', action: 'open' });
+  });
+
+  it('opens nothing while off, for an app not allowed, a closed app, or a name with a folder', async () => {
+    const { pc, opened } = withOpen(async () => notepad);
+    expect(await refusal(pc.open('writer', 'notepad.exe'))).toBe('off');
+    pc.start('writer');
+    expect(await refusal(pc.open('writer', 'calc.exe'))).toBe('not-allowed');
+    expect(await refusal(pc.open('writer', 'keepass.exe'))).toBe('closed');
+    expect(await refusal(pc.open('writer', 'C:\\Windows\\notepad.exe'))).toBe('bad-action');
+    expect(await refusal(pc.open('writer', 'notepad'))).toBe('bad-action');
+    expect(opened).toEqual([]);
+  });
+
+  it('refuses when another app, or none, is in front after opening', async () => {
+    let front: PcApp | null = { id: '3:4', exe: 'explorer.exe', title: 'Files' };
+    const { pc } = withOpen(async () => front);
+    pc.start('writer');
+    expect(await refusal(pc.open('writer', 'notepad.exe'))).toBe('not-opened');
+    front = null;
+    expect(await refusal(pc.open('writer', 'notepad.exe'))).toBe('not-opened');
+  });
+
+  it('says so when this computer cannot open apps', async () => {
+    const driver: PcDriver = {
+      foreground: async () => null,
+      passwordFocused: async () => false,
+      look: async () => '',
+      click: async () => undefined,
+      type: async () => undefined,
+      key: async () => undefined,
+    };
+    const pc = new PcControl({ driver, allowedFor: () => ['notepad.exe'] });
+    pc.start('writer');
+    expect(await refusal(pc.open('writer', 'notepad.exe'))).toBe('no-open');
+  });
+
+  it('the kill switch while an app opens refuses it', async () => {
+    const { pc } = withOpen(
+      (_exe, signal) =>
+        new Promise((resolve) => {
+          signal.addEventListener('abort', () => resolve(notepad), { once: true });
+        }),
+    );
+    pc.start('writer');
+    const opening = pc.open('writer', 'notepad.exe');
+    pc.killSwitch();
+    expect(await refusal(opening)).toBe('stopped');
+  });
+});
