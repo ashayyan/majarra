@@ -246,6 +246,10 @@ test('perf (P7-Q1): start, thread switch, three streams, typing and screens stay
   const { page } = launched;
   const coldStartMs = await coldStart(launched);
   const marks = await mainMarks(launched);
+  // The same wide window on every runner: Windows' smaller screen opens the window under 1024 px,
+  // where the rail shows planets only (no New chat or chat list), and the numbers would not compare.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(page.locator('.shell.shell--wide')).toBeVisible();
 
   if (jankMs() > 0) await addJank(page, jankMs());
 
