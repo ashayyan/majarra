@@ -369,6 +369,26 @@ None of it starts before Phase 1 exits.
 Competitor gap study (2026-12-11): docs/COMPETITORS.md — dusk bot, OpenAI dots + ChatGPT desktop, Grok Bot, Meta Muse /
 nanoMuse, OpenClaw and clones, Hermes Agent 1.0, T3 Code; ROADMAP R7 maps each gap to a phase.
 
+### 11a. Trophies, the season pass and partner rewards (owner, 2026-12-17; TASKS P12-G9)
+
+Trophies are earned only by results the app already records (a job finished, a routine on time, a skill kept, tokens a
+cache saved); spending alone earns nothing. The season pass is a free track: 8-week seasons from 14 December 2026, fixed
+challenges, fixed cosmetic rewards (badges, planet skins, galaxy themes) that stay after the season. No streak is held
+against the person, no countdown is shown, nothing is random and nothing is for sale. All of it lives in the local
+database; there is no leaderboard and nothing is sent anywhere.
+
+**Partner rewards (reserved, not built).** The data model keeps an empty slot: table `partner_reward` (migration 51) and
+`partnerRewards` in `trophies.get`, which the schema holds at zero items, so nothing can appear by accident. When offers
+from AI companies (a credit, a trial) come, they follow these rules:
+
+1. Marked as the partner's own: the partner's name on the offer, never dressed as Majarra's reward.
+2. Opt-in per offer: `opted_in` starts false and only the person's own press sets it; no offer is pre-selected and a
+   declined offer is not shown again that season.
+3. Nothing about the person is shared: no name, mail, account, usage, trophies or progress goes to the partner. Majarra
+   shows the offer from a list it fetched, and any claim happens on the partner's own site, by the person.
+4. Never a trophy or a challenge: partner offers sit beside the track, never on it, and never change what earns points.
+5. The schema's zero-item limit, this note and the empty table change in one reviewed PR when the first offer lands.
+
 ---
 
 ## Appendix A. Repo layout and owners (disjoint files)

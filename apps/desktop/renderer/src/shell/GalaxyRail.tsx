@@ -46,7 +46,7 @@ interface GalaxyRailProps {
   foldable?: boolean;
 }
 
-export type RailPlace = 'usage' | 'connections' | 'settings';
+export type RailPlace = 'usage' | 'trophies' | 'connections' | 'settings';
 
 export interface RailNav {
   /** Opens the command palette, which is also the search. */
@@ -60,6 +60,7 @@ export interface RailNav {
 
 const PLACE_NAME: Readonly<Record<RailPlace, MessageKey>> = {
   usage: 'usageTitle',
+  trophies: 'trophiesTitle',
   connections: 'connTitle',
   settings: 'settingsTitle',
 };
@@ -205,7 +206,7 @@ function RailTop({ nav }: { nav: RailNav }) {
   );
 }
 
-/** The rail's foot: Usage, Connected apps and Settings, pinned under the lists. */
+/** The rail's foot: Usage, Trophies, Connected apps and Settings, pinned under the lists. */
 function RailPlaces({ nav, places }: { nav: RailNav; places: Partial<Record<RailPlace, () => void>> }) {
   const t = useT();
   const shown = (Object.keys(PLACE_NAME) as RailPlace[]).filter((p) => places[p]);

@@ -32,6 +32,7 @@ import type { LocalMcpListResponse, LocalMcpPreview, LocalMcpRemoveResponse, Loc
 import type { ApiProviderHealth, ApiProvidersView } from './api-providers.js';
 import type { DevinHealthState, DevinView } from './devin.js';
 import type { AccountSettings, AccountView, AccountsChatResponse, AccountsListResponse, AccountsSignInResponse } from './accounts.js';
+import type { TrophiesEquipResponse, TrophiesSeenResponse, TrophyState } from './trophies.js';
 import type { MeetingsGetResponse, MeetingsSeriesResponse, MeetingsSummaryResponse } from './meetings.js';
 import type { BrowserPlaceResponse, BrowserState } from './browser.js';
 import type { BotPcAppsView, PcState } from './pc.js';
@@ -463,4 +464,7 @@ export interface IpcResponses extends ModelTeamResponses {
   'askBar.attach': AttachPickResponse;
   'askBar.open': { opened: true };
   'deepLink.take': { link: DeepLinkPayload | null };
+  'trophies.get': TrophyState;
+  'trophies.seen': TrophiesSeenResponse;
+  'trophies.equip': TrophiesEquipResponse;
 }

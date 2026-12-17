@@ -110,6 +110,8 @@ import {
   isFigmaServer,
   withDesignTools,
   MeetingStore,
+  TrophyStore,
+  type RoutineFiring,
   MeetingTools,
   withDocumentTools,
   withMeetingTools,
@@ -784,6 +786,8 @@ if (!app.requestSingleInstanceLock()) {
   });
   // P12-J3/J4: meetings the bots record from the person's notes, and the decisions in force per series.
   const meetingStore = new MeetingStore(store.db);
+  // Trophies and the season pass (2026-12-17): earned from the records above, kept on this PC.
+  const trophyStore = new TrophyStore(store.db);
   const meetingTools = new MeetingTools(meetingStore);
     // P2-B3 / P8-B1: memory. Pinned facts (the profile, each bot's notes) are always read; the rest is searched.
     const memory = new MemoryStore(store.db);
@@ -1238,7 +1242,15 @@ if (!app.requestSingleInstanceLock()) {
       threads: store.threads,
       orchestrator,
       audit,
-      onFired: createRoutineFiredSender(windows, { onDrop: (issues) => log({ event: 'routine-fired-dropped', issues }) }),
+      onFired: ((send) => (firing: RoutineFiring) => {
+        // Trophies: a scheduled time missed or refused starts the next clean month.
+        try {
+          trophyStore.noteRoutineFiring(firing);
+        } catch {
+          // A trophy note never stops the scheduler.
+        }
+        send(firing);
+      })(createRoutineFiredSender(windows, { onDrop: (issues) => log({ event: 'routine-fired-dropped', issues }) })),
       wakeLock: createRoutineWakeLock(powerSaveBlocker, log),
       // P12-S4: a routine that starts with /name runs that saved skill (its bot's, or a shared one).
       skillsFor: (routine) => skillStore.list(routine.botId).map((skill) => skill.name),
@@ -1900,6 +1912,8 @@ if (!app.requestSingleInstanceLock()) {
           }),
           // P12-J3/J4: the person reads and forgets the meetings the bots recorded.
           meetings: meetingStore,
+          // Trophies and the season pass: read, mark seen, wear a cosmetic reward.
+          trophies: trophyStore,
           // P11-B9: watch Majarra's own browser, take and hand back control, close it.
           browser: browserHost,
           // P11-B10: the person allows apps per bot and starts or stops control; never a bot.

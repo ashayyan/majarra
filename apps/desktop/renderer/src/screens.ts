@@ -12,6 +12,7 @@ export const SettingsScreen = lazyScreen(() => import('./settings/SettingsScreen
 export const PipelineScreen = lazyScreen(() => import('./pipeline/PipelineScreen').then((m) => m.PipelineScreen));
 export const TeamScreen = lazyScreen(() => import('./teams/TeamScreen').then((m) => m.TeamScreen));
 export const DocumentsScreen = lazyScreen(() => import('./documents/DocumentsScreen').then((m) => m.DocumentsScreen));
+export const TrophiesScreen = lazyScreen(() => import('./trophies/TrophiesScreen').then((m) => m.TrophiesScreen));
 export const MeetingsScreen = lazyScreen(() => import('./meetings/MeetingsScreen').then((m) => m.MeetingsScreen));
 export const BotEditor = lazyScreen(() => import('./bots/BotEditor').then((m) => m.BotEditor));
 export const RoomEditor = lazyScreen(() => import('./rooms/RoomEditor').then((m) => m.RoomEditor));

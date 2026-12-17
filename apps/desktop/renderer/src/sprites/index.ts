@@ -10,3 +10,6 @@ export { Constellation, type ConstellationProps } from './Constellation';
 export { Moon, SunGlyph } from './Glyphs';
 export { PixelIcon, type IconName } from './Icons';
 export { Dunes } from './Dunes';
+// Trophies and the season pass (2026-12-17).
+export { Badge, RewardArt, TrophyStar, type RewardArtId, type TrophyStarProps } from './Trophy';
+export type { BadgeArt, SkinArt, StarTier, ThemeArt } from './trophyArt';
