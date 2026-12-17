@@ -707,6 +707,7 @@ export {
   PC_COORD_MAX,
   PC_KEY_MAX,
   PC_TYPE_MAX,
+  PC_EXE,
   PcControl,
   PcRefusedError,
   PcDriverError,
