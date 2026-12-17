@@ -320,7 +320,16 @@ function RunStateBadge({ view }: { view: ActivityView }) {
   const end = view.live ? null : view.steps.at(-1);
   return (
     <p className="run-state" data-state={end ? end.status : 'live'} data-testid="run-state">
-      <span className="run-state-mark" aria-hidden="true" />
+      {end ? (
+        <span className="run-state-mark" aria-hidden="true" />
+      ) : (
+        // STYLE.md §5: a live run shows a moving trail, never a spinner.
+        <span className="run-state-trail" aria-hidden="true">
+          <span />
+          <span />
+          <span />
+        </span>
+      )}
       {end ? t(STATUS_COPY[end.status]) : t('runStateLive')}
     </p>
   );

@@ -102,22 +102,61 @@ One family for the interface, one for headings, one pixel face for the brand.
 
 The 4px card borders and 8px hard drop shadows of v0.1 are removed everywhere.
 
-## 5. Motion
+## 5. Motion: a living app
 
-| Kind | Rule |
+Rewritten 2026-12-17 on the owner's word: "I don't like static things. I like things moved, rolling,
+like they have a life, not something static that only shows we are working." Majarra moves all the
+time, quietly, the way a night sky does: nothing waits frozen, and nothing shouts.
+
+### Principles
+
+1. **Alive at rest.** Something always moves a little: planets breathe, the galaxy turns, a waiting
+   card glows. Rest motion is slow (2–10 s loops), small (≤ 5% scale, ≤ 8px travel) and eased, never a blink.
+2. **Motion says what is happening.** Working spins, waiting pulses, progress travels, a new number
+   rolls. A state still has its word (WCAG 1.4.1); motion repeats it, never replaces it.
+3. **Everything arrives.** Screens and cards rise 8px and fade in over 240 ms, children 30 ms apart,
+   capped at the fourth, so a whole screen has landed inside 350 ms.
+4. **Touch answers.** Hover lifts a control 1px; press springs it to 96%, both with a spring curve.
+5. **Cheap and safe.** Opacity and transform only, so the compositor runs it at 60 fps and nothing lays
+   out again. No animation hides, moves away or disables a control, and none ever delays input.
+6. **Still means still.** Under `prefers-reduced-motion: reduce` or the in-app "Reduce motion" switch
+   (Settings, General; `<html data-motion="still">`), every part rests at its first frame and numbers
+   show their value at once. Nothing is hidden or skipped when still.
+
+### Tokens and where they live
+
+| Token | Value | Use |
+|---|---|---|
+| `--ease-out` | `cubic-bezier(.2, 0, 0, 1)` | entrances, UI changes |
+| `--ease-in-out` | `cubic-bezier(.45, 0, .55, 1)` | rest loops (breathe, glow, pulse) |
+| `--ease-spring` | `cubic-bezier(.34, 1.56, .64, 1)` | hover and press, a job's planet stepping |
+| `--dur-press` / `--dur-hover` / `--dur-enter` | 120 / 180 / 240 ms | press, hover, entrance |
+| `--stagger` | 30 ms | delay between children entering |
+
+All living motion is in `styles/motion.css`, inside `@media (prefers-reduced-motion: no-preference)` and
+under `:root:not([data-motion='still'])`; a test (`test/motionStyles.test.ts`) keeps it to opacity and
+transform. Numbers roll with `motion/useCountUp` (450 ms, ease-out; the first value shows at once).
+
+### What moves
+
+| Thing | Motion |
 |---|---|
-| UI (open, close, hover, select) | 120 ms, `cubic-bezier(.2, 0, 0, 1)`, opacity and transform only |
-| Pixel sprites (Suhail twinkle, planet pulse, comet, orbit) | stepped (`steps()`), as BRAND §5 |
-| Streaming caret | stepped blink, 1 s |
-| Reduced motion (OS or in-app) | everything rests at its first frame; nothing stays hidden |
+| Galaxy home | planets glide between orbit steps (900 ms linear), so the sky turns continuously |
+| A bot's planet, idle | breathes: scale 1 → 1.05 → 1 over 4.8 s |
+| A bot's planet, working | its body and ring spin once every 9 s; its halo glows softly (1.8 s) instead of blinking |
+| Job progress | a small orbit beside the job's title; its planet turns one step per checklist item done (700 ms spring) and breathes while the job runs |
+| Streaming reply | a living caret: fades and settles (opacity 1 → .35, scaleY 1 → .7) every 1.1 s |
+| Approval waiting for you | a gold edge breathes (opacity .25 → 1, 2.4 s) until you decide |
+| Screens, cards, notices | rise in with a short stagger (principle 3) |
+| Buttons and chips | 1px lift on hover, 96% on press (spring) |
+| Cost, tokens on Usage and the title bar | count up from the last value to the new one |
+| Activity panel, live run | a three-dot trail moving toward the reading direction, never a spinner |
+| Pixel sprites (Suhail twinkle, comet) | stepped, as BRAND §5 |
 
-No entrance animations on views, cards or list rows. At most one sprite animates per view, except the
-galaxy scene on Home.
+### 5a. The apps gallery (P11-F7)
 
-### 5a. Exception: the apps gallery (P11-F7)
-
-The owner asked for motion on the gallery of apps at the top of Connected apps (2026-12-17). This is
-the only place the no-entrance rule is lifted, and only within these limits (`styles/gallery.css`,
+The owner asked for motion on the gallery of apps at the top of Connected apps (2026-12-17). It keeps
+its own rules, within §5's principles (`styles/gallery.css`,
 `connections/gallery/GallerySection.tsx`):
 
 - First open only: tiles fade and rise 6px, 220 ms each, `cubic-bezier(.2, 0, 0, 1)`, each 12 ms after

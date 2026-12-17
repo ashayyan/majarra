@@ -329,9 +329,9 @@ describe('gallery motion (STYLE §5a)', () => {
 describe('gallery styles', () => {
   const css = read('src/styles/gallery.css').replace(/\/\*[\s\S]*?\*\//g, '');
 
-  it('is loaded by the app and documented as the one motion exception', () => {
+  it('is loaded by the app and documented with its own motion rules (STYLE §5a)', () => {
     expect(read('src/main.tsx')).toContain("import './styles/gallery.css'");
-    expect(read('../../../docs/STYLE.md')).toMatch(/### 5a\. Exception: the apps gallery \(P11-F7\)/);
+    expect(read('../../../docs/STYLE.md')).toMatch(/### 5a\. The apps gallery \(P11-F7\)/);
   });
 
   it('uses logical sides and tokens only', () => {
