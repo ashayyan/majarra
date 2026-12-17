@@ -73,6 +73,8 @@ for (const theme of ['dark', 'light'] as const) {
           const box = await card(page).boundingBox();
           const chat = await page.locator('main > .chat').boundingBox();
           expect(box && chat && Math.abs(box.x + box.width - (chat.x + chat.width)) < 2).toBe(true);
+          // Dec 17 tidy-up: not signed in is a slim banner, so a waiting card below stays in view.
+          if (state === 'signed_out') expect(box && box.height <= (width >= 1024 ? 64 : 112), `banner ${box?.height}px tall`).toBe(true);
         }
 
         await page.evaluate(async () => {

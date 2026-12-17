@@ -75,7 +75,12 @@ describe('ChatView: edit from here (P7-B1)', () => {
 
     await editFirst(user);
     expect(screen.getByText(ar.chatEditing)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: ar.chatAttachMenu })).toBeDisabled();
+    // Dec 17 tidy-up: Attach lives in the "+" menu, and an edit offers no files there.
+    await user.click(screen.getByRole('button', { name: ar.chatPlusMenu }));
+    expect(screen.queryByRole('menuitem', { name: ar.chatAttachFiles })).toBeNull();
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('textbox', { name: 'رسالتك' }));
+    await user.keyboard('{End}');
     await user.keyboard('{Enter}');
 
     await waitFor(() => expect(onThreadCreated).toHaveBeenCalledTimes(1));

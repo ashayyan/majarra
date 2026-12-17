@@ -41,15 +41,20 @@ describe.each(['ar', 'en'] as const)('attach more than files (%s, composer audit
 
   async function choose(user: ReturnType<typeof userEvent.setup>, item: string) {
     await screen.findByRole('textbox', { name: c.chatPromptLabel });
-    await user.click(screen.getByRole('button', { name: c.chatAttachMenu }));
+    await user.click(screen.getByRole('button', { name: c.chatPlusMenu }));
     await user.click(await screen.findByRole('menuitem', { name: item }));
   }
 
-  it('Attach is one menu: files, a folder, a link or repo', async () => {
+  it('one "+" menu: Skills, files, a folder, a link or repo, then mode and model (Dec 17 tidy-up)', async () => {
     const { user } = setup(locale);
     await screen.findByRole('textbox', { name: c.chatPromptLabel });
-    await user.click(screen.getByRole('button', { name: c.chatAttachMenu }));
-    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual([c.chatAttachFiles, c.chatAttachFolder, c.chatAttachLink]);
+    const plus = screen.getByRole('button', { name: c.chatPlusMenu });
+    expect(plus).toHaveTextContent('+');
+    await user.click(plus);
+    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual([c.chatSkills, c.chatAttachFiles, c.chatAttachFolder, c.chatAttachLink]);
+    expect(screen.getByRole('menuitemcheckbox', { name: c.chatPicksMenu })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: c.chatAttachMenu })).toBeNull();
+    expect(screen.queryByRole('button', { name: c.chatSkills })).toBeNull();
   });
 
   it('a folder comes from main’s dialog and says it is a folder', async () => {

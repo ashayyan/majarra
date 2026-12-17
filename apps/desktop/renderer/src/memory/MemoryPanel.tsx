@@ -43,6 +43,8 @@ interface MemoryPanelProps {
   onTry?: (draft: string) => void;
   /** P12-S7: open the routine editor with a tried recording's steps. */
   onRoutine?: (start: RoutineStart) => void;
+  /** Dec 17 tidy-up: open the Skills pop-up, where skills are listed; the Skills tab links there. */
+  onOpenSkills?: () => void;
 }
 
 const toScope = (key: ScopeKey): MemoryScope => (key === 'user' ? { scope: 'user' } : { scope: 'bot', botId: key });
@@ -62,7 +64,7 @@ const TABBABLE = 'button:not([disabled]), textarea:not([disabled]), input:not([d
 type MemoryView = 'facts' | 'skills';
 const VIEWS: readonly MemoryView[] = ['facts', 'skills'];
 
-export function MemoryPanel({ bridge, onClose, onRecord, onTry, onRoutine }: MemoryPanelProps) {
+export function MemoryPanel({ bridge, onClose, onRecord, onTry, onRoutine, onOpenSkills }: MemoryPanelProps) {
   const t = useT();
   const locale = useLocale();
   const still = useReducedMotion();
@@ -589,6 +591,7 @@ export function MemoryPanel({ bridge, onClose, onRecord, onTry, onRoutine }: Mem
             {...(onRecord ? { onRecord } : {})}
             {...(onTry ? { onTry } : {})}
             {...(onRoutine ? { onRoutine } : {})}
+            onOpenSkills={onOpenSkills}
           />
           </div>
         </div>

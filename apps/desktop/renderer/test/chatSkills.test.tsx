@@ -54,7 +54,8 @@ describe('the composer opens the skills pop-up', () => {
     const bridge = createMockBridge({ reply: 'manual' });
     const onSkillsClosed = vi.fn();
     const { rerender } = render(<ChatView bridge={bridge} threadId={null} />);
-    await user.click(screen.getByRole('button', { name: ar.chatSkills }));
+    await user.click(screen.getByRole('button', { name: ar.chatPlusMenu }));
+    await user.click(await screen.findByRole('menuitem', { name: ar.chatSkills }));
     expect(screen.getByRole('dialog', { name: ar.skillsPopupTitle })).toBeInTheDocument();
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).toBeNull();

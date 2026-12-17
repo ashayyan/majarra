@@ -13,6 +13,9 @@ export const GALLERY_STAGGER_MS = 12;
 export const GALLERY_STAGGER_CAP = 12;
 /** One tile's rise; with the longest wait the whole entrance ends inside 400 ms (STYLE §5a). */
 export const GALLERY_RISE_MS = 220;
+/** Kind chips shown before More (Dec 17 tidy-up: 17 chips were too many to scan). */
+export const GALLERY_CHIPS_SHOWN = 6;
+
 /** The quick fade the grid makes when the search or the category changes. */
 export const GALLERY_FILTER_MS = 160;
 
@@ -108,6 +111,11 @@ export function GallerySection({ bridge, connections, pending, onConnect, onOpen
   const groups = useMemo(() => filterApps(apps, query, category), [apps, query, category]);
   const shown = groups.reduce((n, g) => n + g.apps.length, 0);
   const present = useMemo(() => GALLERY_CATEGORIES.filter((c) => apps.some((a) => a.category === c)), [apps]);
+  // Dec 17 tidy-up: six kinds, then More. The picked kind always keeps its chip in view.
+  const [allChips, setAllChips] = useState(false);
+  const chips = allChips
+    ? present
+    : present.filter((c, i) => i < GALLERY_CHIPS_SHOWN || c === category);
 
   const connectRegistry = async (app: GalleryApp) => {
     if (app.connect.kind !== 'registry') return;
@@ -220,7 +228,7 @@ export function GallerySection({ bridge, connections, pending, onConnect, onOpen
       </div>
 
       <div className="gallery-chips" role="group" aria-label={t('galCategoriesLabel')}>
-        {(['all', ...present] as const).map((c) => (
+        {(['all', ...chips] as const).map((c) => (
           <button
             key={c}
             type="button"
@@ -232,6 +240,11 @@ export function GallerySection({ bridge, connections, pending, onConnect, onOpen
             {c === 'all' ? t('galAll') : t(CATEGORY_NAME[c])}
           </button>
         ))}
+        {present.length > GALLERY_CHIPS_SHOWN && (
+          <button type="button" className="gallery-chip gallery-chip-more" aria-expanded={allChips} onClick={() => setAllChips((o) => !o)}>
+            {t(allChips ? 'galFewerKinds' : 'galMoreKinds')}
+          </button>
+        )}
       </div>
 
       <p className="sand small" aria-live="polite" data-gallery-count="true">

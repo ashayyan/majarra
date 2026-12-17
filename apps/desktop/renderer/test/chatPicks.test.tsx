@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ChatView } from '../src/chat/ChatView';
 import { createThread } from '../src/chat/api';
@@ -23,9 +23,16 @@ async function send(text = PROMPT) {
   await user.keyboard('{Enter}');
 }
 
+/** Dec 17 tidy-up: a new chat's mode and model wait in the composer's "+" menu. */
+function openPicks() {
+  fireEvent.click(screen.getByRole('button', { name: ar.chatPlusMenu }));
+  fireEvent.click(screen.getByRole('menuitemcheckbox', { name: ar.chatPicksMenu }));
+}
+
 describe("a new chat's mode and model", () => {
   it('a plain chat starts asking for risky steps, with the default model', () => {
     render(<ChatView bridge={createMockBridge({ reply: 'manual' })} threadId={null} />);
+    openPicks();
     expect(screen.getByRole('combobox', { name: ar.chatModeLabel })).toHaveValue('ask_risky');
     expect(screen.getByRole('combobox', { name: ar.chatModelLabel })).toHaveValue('');
     expect(screen.queryByText(ar.chatModeFullHint)).toBeNull();
@@ -35,6 +42,7 @@ describe("a new chat's mode and model", () => {
     const bridge = createMockBridge({ reply: 'manual' });
     const onThreadCreated = vi.fn();
     render(<ChatView bridge={bridge} threadId={null} onThreadCreated={onThreadCreated} />);
+    openPicks();
     const user = userEvent.setup();
     await user.selectOptions(screen.getByRole('combobox', { name: ar.chatModeLabel }), 'full_access');
     await user.click(screen.getByRole('button', { name: ar.chatModeFullConfirm }));
@@ -53,6 +61,7 @@ describe("a new chat's mode and model", () => {
     const bridge = createMockBridge({ reply: 'manual' });
     const onThreadCreated = vi.fn();
     render(<ChatView bridge={bridge} threadId={null} onThreadCreated={onThreadCreated} />);
+    openPicks();
     const user = userEvent.setup();
     const mode = screen.getByRole('combobox', { name: ar.chatModeLabel });
     await user.selectOptions(mode, 'ask_always');
@@ -87,6 +96,7 @@ describe("a new chat's mode and model", () => {
       const bridge = createMockBridge({ reply: 'manual' });
       const onThreadCreated = vi.fn();
       const { unmount } = render(<ChatView bridge={bridge} threadId={null} onThreadCreated={onThreadCreated} />);
+      openPicks();
       const user = userEvent.setup();
       await user.selectOptions(screen.getByRole('combobox', { name: ar.chatModeLabel }), picked);
       expect(screen.queryByRole('group', { name: ar.chatModeFullWarning })).toBeNull();
@@ -102,6 +112,7 @@ describe("a new chat's mode and model", () => {
     const bot = SAMPLE_BOTS[0] as (typeof SAMPLE_BOTS)[number];
     const bridge = createMockBridge({ reply: 'manual', bots: SAMPLE_BOTS });
     render(<ChatView bridge={bridge} threadId={null} bot={{ id: bot.id, name: bot.name }} />);
+    openPicks();
     const user = userEvent.setup();
     const mode = screen.getByRole('combobox', { name: ar.chatModeLabel });
     await user.selectOptions(mode, 'full_access');
@@ -119,6 +130,7 @@ describe("a new chat's mode and model", () => {
     const botId = bot.id;
     const onThreadCreated = vi.fn();
     render(<ChatView bridge={bridge} threadId={null} bot={{ id: botId, name: bot.name }} onThreadCreated={onThreadCreated} />);
+    openPicks();
     expect(screen.getByRole('combobox', { name: ar.chatModeLabel })).toHaveValue('');
     expect(screen.getByRole('option', { name: ar.chatModeBot })).toBeInTheDocument();
     expect(screen.queryByRole('combobox', { name: ar.chatModelLabel })).toBeNull();
@@ -138,6 +150,7 @@ describe("a new chat's mode and model", () => {
     ];
     const bridge = createMockBridge({ reply: 'manual', usage: { runs: {}, daily: () => [], engines } });
     render(<ChatView bridge={bridge} threadId={null} />);
+    openPicks();
     const model = screen.getByRole('combobox', { name: ar.chatModelLabel });
     await waitFor(() => expect(model).toHaveAccessibleDescription('نحو $0.30 لكل تشغيل، وهو متوسط 4 تشغيلات في آخر 30 يومًا.'));
     const user = userEvent.setup();
@@ -153,6 +166,7 @@ describe("a new chat's mode and model", () => {
     const invoke = vi.fn((channel: Parameters<MajarraBridge['invoke']>[0], payload: unknown) => mock.invoke(channel, payload as never));
     const bridge: MajarraBridge = { ...mock, invoke: invoke as MajarraBridge['invoke'] };
     render(<ChatView bridge={bridge} threadId={null} bot={{ id: bot.id, name: bot.name }} />);
+    openPicks();
     await screen.findByRole('combobox', { name: ar.chatModeLabel });
     expect(invoke.mock.calls.some(([channel]) => channel === 'usage.engines')).toBe(false);
   });

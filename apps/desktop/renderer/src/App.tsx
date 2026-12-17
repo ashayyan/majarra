@@ -355,6 +355,11 @@ export function App({
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   // The skills pop-up asked for from the palette; the chat shows it over its composer.
   const [skillsAsked, setSkillsAsked] = useState(false);
+  /** The one place skills are listed (Dec 17 tidy-up): the pop-up over the chat. */
+  const openSkillsPopup = () => {
+    setView('chat');
+    setSkillsAsked(true);
+  };
   const openMeetings = bridge ? () => setView('meetings') : undefined;
   // Back from the usage screen or logbook: the cursor goes to the message box once the chat shows again.
   const [usageClosed, setUsageClosed] = useState(0);
@@ -666,7 +671,14 @@ export function App({
         )}
         {bridge && view === 'connections' && <ConnectionsScreen bridge={bridge} onClose={closeUsage} />}
         {bridge && view === 'settings' && (
-          <SettingsScreen bridge={bridge} onClose={closeUsage} theme={theme} onToggleTheme={toggleTheme} onShowBrief={showBrief} />
+          <SettingsScreen
+            bridge={bridge}
+            onClose={closeUsage}
+            theme={theme}
+            onToggleTheme={toggleTheme}
+            onShowBrief={showBrief}
+            onOpenSkills={openSkillsPopup}
+          />
         )}
         {bridge && view === 'pipeline' && (
           <PipelineScreen bridge={bridge} bots={liveBots ?? []} onClose={closeUsage} onStarted={openPipelineChat} />
@@ -786,10 +798,7 @@ export function App({
             openShortcuts: () => setShortcutsOpen(true),
             ...(bridge
               ? {
-                  openSkills: () => {
-                    setView('chat');
-                    setSkillsAsked(true);
-                  },
+                  openSkills: openSkillsPopup,
                 }
               : {}),
             ...(bridge ? { showWelcome: onboarding.reopen } : {}),
@@ -825,6 +834,10 @@ export function App({
           bridge={bridge}
           onClose={() => setMemoryOpen(false)}
           onRecord={() => setMemoryOpen(false)}
+          onOpenSkills={() => {
+            setMemoryOpen(false);
+            openSkillsPopup();
+          }}
           onTry={(draft) => {
             setMemoryOpen(false);
             startDraft(draft);
@@ -845,6 +858,7 @@ export function App({
           onDone={botDone}
           onClose={() => setEditor(null)}
           onNewChat={chatWithBot}
+          onOpenSkills={openSkillsPopup}
         />
       )}
 

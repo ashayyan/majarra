@@ -59,6 +59,7 @@ export function EngineGate({ bridge }: { bridge: MajarraBridge }) {
           engine={engine}
           status={status}
           onRecheck={check}
+          slim
           onOpenInstall={openInstallVia(bridge, engine)}
           // navigator.clipboard is denied in Electron, so Copy goes through the preload (PR #34).
           onCopy={typeof bridge.copyText === 'function' ? bridge.copyText.bind(bridge) : undefined}

@@ -1024,3 +1024,18 @@
   inset-inline-end: auto;
   inset-inline-start: 0;
 }
+
+/* Dec 17 tidy-up: the composer row is "+", the mic and Send (Steer and Queue while a bot works).
+   "+" is icon-sized, and on a narrow window the hint takes its own line, so Send never wraps. */
+.chat-actions .chat-menu > .btn {
+  min-inline-size: var(--control-h);
+  padding-inline: var(--s-2);
+  font-size: 18px;
+  line-height: 1;
+}
+
+@media (max-width: 600px) {
+  .chat-actions > p {
+    flex-basis: 100%;
+  }
+}

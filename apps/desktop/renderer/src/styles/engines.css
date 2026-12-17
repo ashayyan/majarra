@@ -122,3 +122,49 @@
   outline: var(--focus-width) solid var(--gold);
   outline-offset: 2px;
 }
+
+/* Dec 17 tidy-up: "installed, not signed in" on the main screen is a slim banner: name, the
+   state and Check again on one line; the steps fold under "How to sign in". It stays one or two
+   lines tall, so a waiting approval card below it stays in view at 800px. */
+.engine-connect[data-slim] {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-1) var(--s-3);
+  padding-block: var(--s-2);
+  padding-inline: var(--s-3);
+}
+
+.engine-connect[data-slim] .engine-name {
+  font: 600 14px/20px var(--f-body);
+}
+
+.engine-connect[data-slim] .engine-state {
+  flex: 1 1 12rem;
+  font-weight: 400;
+  color: var(--sand);
+}
+
+.engine-connect[data-slim] .btn {
+  min-block-size: 28px;
+}
+
+.engine-how {
+  flex-basis: 100%;
+}
+
+.engine-how > summary {
+  inline-size: fit-content;
+  color: var(--sky);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.engine-how > summary:focus-visible {
+  outline: var(--focus-width) solid var(--gold);
+  outline-offset: 2px;
+}
+
+.engine-how[open] > summary {
+  margin-block-end: var(--s-2);
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ChatView } from '../src/chat/ChatView';
 import type { ThreadSummary } from '../src/bridge';
@@ -56,16 +56,23 @@ describe('ChatView steering (P7-B1)', () => {
     const bridge = createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual' });
     render(<ChatView bridge={bridge} threadId={THREAD.id} />);
     await screen.findByText(ar.chatEmptyTitle);
-    expect(screen.getByRole('button', { name: ar.chatAttachMenu })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: ar.chatPlusMenu })).toBeInTheDocument();
     await type('سؤال', true);
     await waitFor(() => expect(bridge.sent).toHaveLength(1));
     act(() => emit(bridge, 'run-1', { type: 'text_delta', seq: 0, text: 'أكتب' }));
     await nextFrame();
     expect(screen.getByRole('button', { name: ar.chatQueue })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: ar.chatAttachMenu })).not.toBeInTheDocument();
+    // Dec 17 tidy-up: Attach lives in the "+" menu; while a bot works the menu offers no files.
+    const attachOffered = () => {
+      fireEvent.click(screen.getByRole('button', { name: ar.chatPlusMenu }));
+      const offered = screen.queryByRole('menuitem', { name: ar.chatAttachFiles }) !== null;
+      fireEvent.click(screen.getByRole('button', { name: ar.chatPlusMenu }));
+      return offered;
+    };
+    expect(attachOffered()).toBe(false);
     act(() => emit(bridge, 'run-1', { type: 'result', seq: 1, status: 'completed' }));
     await nextFrame();
-    expect(await screen.findByRole('button', { name: ar.chatAttachMenu })).toBeInTheDocument();
+    await waitFor(() => expect(attachOffered()).toBe(true));
   });
 
   it('hands the note to the live run: it shows under the reply as a note and stays after the reply ends', async () => {
