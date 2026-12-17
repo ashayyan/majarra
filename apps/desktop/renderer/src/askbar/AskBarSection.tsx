@@ -201,7 +201,7 @@ export function AskBarSection({ bridge }: { bridge: MajarraBridge }) {
             {offer !== null ? <WithChord template={t('askBarOffer')} chord={offer} /> : t('askBarNoOffer')}
           </p>
           {offer !== null && (
-            <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void save({ enabled: true, accelerator: offer })}>
+            <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void save({ enabled: true, accelerator: offer })}>
               <WithChord template={t('askBarUseOffer')} chord={offer} />
             </button>
           )}

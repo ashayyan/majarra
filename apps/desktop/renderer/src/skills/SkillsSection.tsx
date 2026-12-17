@@ -269,7 +269,7 @@ export function SkillsSection({
           )}
           <button
             type="button"
-            className="btn btn-primary btn-small"
+            className="btn btn-ghost btn-small"
             disabled={busy}
             onClick={() => {
               setProblem(null);

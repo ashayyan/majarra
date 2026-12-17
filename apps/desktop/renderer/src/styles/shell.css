@@ -149,11 +149,9 @@
   gap: var(--s-2);
 }
 
-.btn-icon {
-  display: inline-grid;
-  place-items: center;
+/* The title bar's icon buttons stay 40px wide next to the 40px Stop all (STYLE.md §6 base in app.css). */
+.topbar-actions .btn-icon {
   inline-size: 40px;
-  padding: 0;
 }
 
 .lang-switch {

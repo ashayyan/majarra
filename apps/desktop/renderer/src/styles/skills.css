@@ -264,12 +264,3 @@
   font-weight: 500;
 }
 
-.btn-danger {
-  color: var(--ember);
-}
-
-.btn-danger-fill {
-  background: var(--ember);
-  color: var(--night);
-  border: 0;
-}

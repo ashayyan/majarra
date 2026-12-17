@@ -225,7 +225,7 @@ export function LearnedSkills({ bridge, botId, onUse }: { bridge: MajarraBridge;
                   )}
                 </div>
                 <div className="skills-row-actions">
-                  <button type="button" className="btn btn-primary btn-small" disabled={busy} onClick={() => void approve(p)}>
+                  <button type="button" className="btn btn-ghost btn-small" disabled={busy} onClick={() => void approve(p)}>
                     {t('skillsApprove')}
                   </button>
                   <button type="button" className="btn btn-ghost btn-small" disabled={busy} onClick={() => void notNow(p)}>
@@ -289,7 +289,7 @@ export function LearnedSkills({ bridge, botId, onUse }: { bridge: MajarraBridge;
                         onChange={(e) => setEditing({ ...editing, body: e.target.value })}
                       />
                       <div className="skills-row-actions">
-                        <button type="submit" className="btn btn-primary btn-small" disabled={busy}>
+                        <button type="submit" className="btn btn-ghost btn-small" disabled={busy}>
                           {t('skillsEditSave')}
                         </button>
                         <button type="button" className="btn btn-ghost btn-small" onClick={() => setEditing(null)}>
