@@ -22,7 +22,10 @@ export function useCountUp(target: number, still: boolean): number {
     if (from === target) return;
     let start: number | null = null;
     let frame = 0;
+    // A frame queued before this effect was cleaned up must never move the figure.
+    let live = true;
     const step = (at: number) => {
+      if (!live) return;
       start ??= at;
       const progress = Math.min(1, (at - start) / COUNT_UP_MS);
       const value = progress >= 1 ? target : from + (target - from) * easeOut(progress);
@@ -31,7 +34,10 @@ export function useCountUp(target: number, still: boolean): number {
       if (progress < 1) frame = globalThis.requestAnimationFrame(step);
     };
     frame = globalThis.requestAnimationFrame(step);
-    return () => globalThis.cancelAnimationFrame(frame);
+    return () => {
+      live = false;
+      globalThis.cancelAnimationFrame(frame);
+    };
   }, [target, animate]);
 
   return animate ? shown : target;
