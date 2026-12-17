@@ -623,6 +623,8 @@ if (!app.requestSingleInstanceLock()) {
     // P11-B9: Majarra's own browser, shown in the window where the renderer places it.
     // P12-D3: sites learned from human checks, for warnings before a job starts.
     const learnedSites = openLearnedSites(app.getPath('userData'));
+    // Grok Bot 1.11.3 parity: a human check during a routine's run counts toward pausing it.
+    let routineSiteBlocked: (threadId: string | null) => void = () => undefined;
     const browserHost = new BrowserHost({
       createView: () => new WebContentsView({ webPreferences: { ...BOT_VIEW_PREFERENCES } }),
       attach: (view) => getMainWindow()?.contentView.addChildView(view as WebContentsView),
@@ -631,6 +633,7 @@ if (!app.requestSingleInstanceLock()) {
       // P12-D3: a human check teaches the site, so the next job naming it warns first.
       onBlocked: (url) => {
         if (learnedSites.learn(url)) log({ event: 'site-learned-blocking' });
+        routineSiteBlocked(screenQueue.holder());
       },
     });
     // P11-B9: the bots reach that browser as tools on the same bridge, for sites no app covers.
@@ -1247,6 +1250,9 @@ if (!app.requestSingleInstanceLock()) {
     });
     // After sleep, look at once: what came due while asleep is caught up (or skipped) now.
     powerMonitor.on('resume', () => scheduler.tick());
+    routineSiteBlocked = (threadId) => {
+      if (scheduler.siteBlocked(threadId)) log({ event: 'routine-run-site-blocked' });
+    };
     scheduler.start();
     // P11-B1: goal mode. A job works its thread one turn at a time through the orchestrator (so
     // approvals, budgets, caps and audit all apply) and checks each step's evidence itself: a file

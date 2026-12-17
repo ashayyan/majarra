@@ -523,3 +523,62 @@ describe('the routine_run table takes event runs (P12-S6 migration v32)', () => 
     expect(() => insert.run('r4', r.id, 'event', '2026-12-11T05:00:00.000Z')).toThrow();
   });
 });
+
+describe('routines back off after site blocks (Grok Bot 1.11.3 parity)', () => {
+  /** One firing of the routine in which the bots' browser met a human check (or not), then settled. */
+  async function fireOnce(blocked: boolean, outcome: RunOutcome = 'done'): Promise<void> {
+    clock.advance(DAY);
+    const threadId = orch.sent.at(-1)?.threadId ?? '';
+    if (blocked) expect(scheduler?.siteBlocked(threadId)).toBe(true);
+    orch.finish(outcome);
+    await settle();
+  }
+
+  it('three runs in a row stopped at a human check pause the routine and say why', async () => {
+    const r = routines.create({ name: 'Bookings', botId, prompt: 'x', schedule: daily9 });
+    start();
+    await fireOnce(true);
+    await fireOnce(true);
+    expect(routines.get(r.id)?.enabled).toBe(true);
+    await fireOnce(true);
+    expect(routines.get(r.id)).toMatchObject({ enabled: false, nextRunAt: null });
+    expect(fired.at(-1)).toMatchObject({ status: 'done', code: 'SITE_BLOCKED_PAUSED' });
+    // Paused: the next day fires nothing.
+    clock.advance(DAY);
+    expect(orch.sent).toHaveLength(3);
+  });
+
+  it('a run that gets through resets the count; a block seen twice in one run counts once', async () => {
+    const r = routines.create({ name: 'Prices', botId, prompt: 'x', schedule: daily9 });
+    start();
+    await fireOnce(true);
+    await fireOnce(true);
+    await fireOnce(false);
+    clock.advance(DAY);
+    const threadId = orch.sent.at(-1)?.threadId ?? '';
+    scheduler?.siteBlocked(threadId);
+    scheduler?.siteBlocked(threadId);
+    orch.finish();
+    await settle();
+    await fireOnce(true);
+    expect(routines.get(r.id)?.enabled).toBe(true);
+    expect(fired.every((f) => f.code !== 'SITE_BLOCKED_PAUSED')).toBe(true);
+  });
+
+  it("a block in a thread with no routine running is not a routine's", () => {
+    const r = routines.create({ name: 'Idle', botId, prompt: 'x', schedule: daily9 });
+    start();
+    expect(scheduler?.siteBlocked('no-such-thread')).toBe(false);
+    expect(scheduler?.siteBlocked(null)).toBe(false);
+    expect(routines.get(r.id)?.enabled).toBe(true);
+  });
+
+  it('a run stopped or failed after a block still counts as blocked', async () => {
+    const r = routines.create({ name: 'Tickets', botId, prompt: 'x', schedule: daily9 });
+    start();
+    await fireOnce(true, 'error');
+    await fireOnce(true, 'cancelled');
+    await fireOnce(true, 'done');
+    expect(routines.get(r.id)?.enabled).toBe(false);
+  });
+});

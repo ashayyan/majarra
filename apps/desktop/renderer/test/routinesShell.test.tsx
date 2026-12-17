@@ -182,6 +182,29 @@ describe('routine.fired notices (AC10)', () => {
     expect(document.querySelector('.routine-notice')).toHaveAttribute('data-status', 'cancelled');
   });
 
+  it('a routine paused after site blocks says so, even with its notices off, in both languages', async () => {
+    for (const locale of ['en', 'ar'] as const) {
+      const { rail, mock } = await renderShell({ locale });
+      await routinesRegion(rail);
+      act(() =>
+        mock.emitRoutineFired({
+          routineId: SERVERS.id,
+          name: SERVERS.name,
+          trigger: 'schedule',
+          status: 'done',
+          threadId: THREAD.id,
+          runId: 'run-1',
+          code: 'SITE_BLOCKED_PAUSED',
+          at: new Date().toISOString(),
+        }),
+      );
+      const notices = screen.getByRole('region', { name: locale === 'ar' ? 'تنبيهات المهام المجدولة' : 'Routine notices' });
+      expect(notices).toHaveTextContent(SERVERS.name);
+      expect(notices).toHaveTextContent(locale === 'ar' ? ar.routineFiredSiteBlocked : 'paused');
+      document.body.innerHTML = '';
+    }
+  });
+
   it('ignores malformed pushes', async () => {
     const { rail, mock } = await renderShell();
     await routinesRegion(rail);

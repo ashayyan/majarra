@@ -11,6 +11,9 @@ export const MAX_NOTICES = 3;
 /** What a routine with its notices off still says: a run that failed, was refused, or was stopped (a cap mid-run is reported as cancelled). */
 const SAID_WHEN_QUIET: ReadonlySet<RoutineFired['status']> = new Set(['error', 'refused', 'cancelled']);
 
+/** Main's code for a run that settled and paused its routine: a site turned it away three times in a row. */
+const SITE_BLOCKED_PAUSED = 'SITE_BLOCKED_PAUSED';
+
 /** Why a firing was refused or skipped, in words (main's codes). */
 const REASON: Readonly<Record<string, MessageKey>> = {
   ROUTINE_CAP_REACHED: 'routineFiredCap',
@@ -25,6 +28,7 @@ const REASON: Readonly<Record<string, MessageKey>> = {
 
 /** The notice's sentence ("{name}" is the routine's own name) and whether something went wrong. */
 export function firedText(fired: RoutineFired): { key: MessageKey; reason: MessageKey | null; tone: 'notice' | 'error' } {
+  if (fired.code === SITE_BLOCKED_PAUSED) return { key: 'routineFiredPaused', reason: 'routineFiredSiteBlocked', tone: 'notice' };
   const catchUp = fired.trigger === 'catch_up';
   switch (fired.status) {
     case 'running':
@@ -50,7 +54,7 @@ interface RoutineNoticesProps {
   onOpen: (fired: RoutineFired) => void;
   /** Every push, so the rail re-reads the routine's last run and next time. */
   onFired?: (fired: RoutineFired) => void;
-  /** True for a routine whose person turned its notices off: only a failed, refused or stopped run shows. */
+  /** True for a routine whose person turned its notices off: only a failed, refused or stopped run, or a pause, shows. */
   quiet?: (routineId: string) => boolean;
 }
 
@@ -73,7 +77,8 @@ export function RoutineNotices({ bridge, onOpen, onFired, quiet }: RoutineNotice
   useEffect(
     () =>
       onRoutineFired(bridge, (fired) => {
-        const told = !quietRef.current?.(fired.routineId) || SAID_WHEN_QUIET.has(fired.status);
+        const told =
+          !quietRef.current?.(fired.routineId) || SAID_WHEN_QUIET.has(fired.status) || fired.code === SITE_BLOCKED_PAUSED;
         setNotices((list) => {
           const others = list.filter((n) => n.routineId !== fired.routineId);
           return told ? [...others, fired].slice(-MAX_NOTICES) : others;

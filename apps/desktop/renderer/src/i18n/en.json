@@ -958,6 +958,8 @@
   "routineFiredRoomEmpty": "Its room has no bots left to answer.",
   "routineFiredTargetGone": "Its bot or room is gone. Pick a new one from the rail.",
   "routineFiredEngine": "Its bot's tool can't run on a schedule yet. Run now still works.",
+  "routineFiredPaused": "{name} is paused.",
+  "routineFiredSiteBlocked": "A site stopped it at a human check three runs in a row, so it won't keep trying. Turn it back on in its editor when you're ready.",
   "routineFiredOpen": "Open",
   "routineFiredOpenLabel": "Open {name}",
   "routineFiredDismiss": "Dismiss",
