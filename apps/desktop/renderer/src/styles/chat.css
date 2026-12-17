@@ -1024,3 +1024,9 @@
   inset-inline-end: auto;
   inset-inline-start: 0;
 }
+
+/* UX-14: the empty chat can take focus to be scrolled by keyboard; it shows a gold ring inside it. */
+.chat-empty:focus-visible {
+  outline: var(--focus-width) solid var(--gold);
+  outline-offset: calc(-1 * var(--focus-width));
+}

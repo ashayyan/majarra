@@ -14,6 +14,13 @@ export async function expectNoAxeViolations(page: Page, view: string): Promise<v
   // Let entrances and fonts settle, so contrast is read on the resting colours.
   await page.evaluate(async () => {
     await document.fonts.ready;
+    // Finite animations (the gallery's fade-in, a sheet sliding open) end first; loops keep going.
+    await Promise.all(
+      document
+        .getAnimations()
+        .filter((a) => Number.isFinite(Number(a.effect?.getComputedTiming().endTime)))
+        .map((a) => a.finished.catch(() => undefined)),
+    );
   });
   if (!(await page.evaluate(() => 'axe' in window))) await page.addScriptTag({ content: source });
   const result = await page.evaluate(
