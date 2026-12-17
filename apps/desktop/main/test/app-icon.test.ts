@@ -132,8 +132,11 @@ describe('app icon files', () => {
   });
 });
 
+// Windows checkouts may turn line ends into CRLF.
+const readYml = () => readFileSync(path.join(__dirname, '..', 'electron-builder.yml'), 'utf8').replace(/\r\n/g, '\n');
+
 describe('electron-builder.yml wires the icon everywhere', () => {
-  const yml = readFileSync(path.join(__dirname, '..', 'electron-builder.yml'), 'utf8');
+  const yml = readYml();
   it.each([
     ['win', /^win:\n(?: .*\n)*? {2}icon: build\/icon\.ico$/m],
     ['mac', /^mac:\n(?: .*\n)*? {2}icon: build\/icon\.icns$/m],
@@ -156,7 +159,7 @@ describe('window icon and taskbar identity', () => {
   });
 
   it('uses the same app id as the installer shortcut', () => {
-    const yml = readFileSync(path.join(__dirname, '..', 'electron-builder.yml'), 'utf8');
+    const yml = readYml();
     expect(yml).toMatch(new RegExp(`^appId: ${APP_USER_MODEL_ID.replace(/\./g, '\\.')}$`, 'm'));
   });
 });
