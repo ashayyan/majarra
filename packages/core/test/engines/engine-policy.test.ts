@@ -17,6 +17,10 @@ describe('engine policy (P3-B9)', () => {
     expect(enginePolicy('codex')).toMatchObject({ acpAgentId: null, termsChecked: true, allowUnattended: false });
     expect(checkEngineUse('codex', { model: 'gpt-5.1-codex' })).toBeNull();
     expect(checkEngineUse('codex', { unattended: true })).toBe('ENGINE_NOT_UNATTENDED');
+    // Devin through its API: chat only, since unattended runs would spend ACUs with nobody there.
+    expect(enginePolicy('devin')).toMatchObject({ acpAgentId: null, termsChecked: true, allowUnattended: false });
+    expect(checkEngineUse('devin', {})).toBeNull();
+    expect(checkEngineUse('devin', { unattended: true })).toBe('ENGINE_NOT_UNATTENDED');
     expect(checkEngineUse('grok', {})).toBe('ENGINE_UNKNOWN');
   });
 

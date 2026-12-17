@@ -81,6 +81,7 @@ import {
   API_ENGINE_IDS,
   BOT_ENGINE_CHOICES,
   type ApiProviderHealth,
+  type DevinHealth,
   type ApiProviderView,
   readBotFallbacks,
   type MeetingActionView,
@@ -533,6 +534,10 @@ export interface MockBridgeOptions {
   apiProviders?: ApiProviderView[];
   apiClipboard?: string;
   apiHealth?: ApiProviderHealth;
+  /** Devin (owner, 2026-12-17): a token already saved, what the clipboard holds for devin.pasteKey, and what a check finds. */
+  devinHasKey?: boolean;
+  devinClipboard?: string;
+  devinHealth?: DevinHealth;
   /** Slack settings to start from (P12-I1), and what the mock's clipboard holds for slack.pasteToken. */
   slack?: SlackView;
   slackClipboard?: string;
@@ -1772,6 +1777,8 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     options.apiProviders ?? API_ENGINE_IDS.map((id) => ({ id, place: id === 'ollama' || id === 'lmstudio' ? 'local' : 'cloud', hasKey: false, model: '' }) as ApiProviderView)
   ).map((p) => ({ ...p }));
   let apiClipboard = options.apiClipboard ?? '';
+  let devinHasKey = options.devinHasKey ?? false;
+  let devinClipboard = options.devinClipboard ?? '';
   let meetings: MockMeeting[] = [...(options.meetings ?? [])];
   const seriesKey = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase();
   const inSeries = (s: string) => meetings.filter((m) => seriesKey(m.series) === seriesKey(s)).sort((a, b) => b.heldOn.localeCompare(a.heldOn));
@@ -3739,6 +3746,22 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         apiClipboard = '';
         provider.hasKey = true;
         return { ok: true, data: { providers: apiProviders.map((p) => ({ ...p })) } };
+      }
+      case 'devin.get':
+      case 'devin.forget':
+      case 'devin.check':
+      case 'devin.pasteKey': {
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        if (channel === 'devin.check') return { ok: true, data: { health: devinHasKey ? (options.devinHealth ?? 'ready') : 'no_key' } };
+        if (channel === 'devin.forget') devinHasKey = false;
+        if (channel === 'devin.pasteKey') {
+          const text = devinClipboard.trim();
+          if (text === '') return { ok: false, error: { code: 'API_PROVIDER_CLIPBOARD_EMPTY', message: 'Nothing is copied' } };
+          if (!/^cog_[A-Za-z0-9_-]{20,300}$/.test(text)) return { ok: false, error: { code: 'API_PROVIDER_KEY_SHAPE', message: 'What is copied is not a key for that model API' } };
+          devinClipboard = '';
+          devinHasKey = true;
+        }
+        return { ok: true, data: { hasKey: devinHasKey } };
       }
       case 'apiProviders.setModel': {
         if (!hasKeys(payload, ['id', 'model'])) return badSecret(channel);

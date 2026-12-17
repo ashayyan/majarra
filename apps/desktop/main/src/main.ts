@@ -129,6 +129,7 @@ import {
   type OtlpReceiver,
   BOT_PARTITION,
   createApiBotEngine,
+  DevinEngine,
   type ApiEngine,
 } from '@majarra/core';
 import { UiaDriver } from '@majarra/uia';
@@ -141,6 +142,7 @@ import { createE2eEngine, createE2ePaintDelay } from './fake-script.js';
 import { createE2ePointer, createE2eShortcuts } from './e2e-hooks.js';
 import { createDefaultHandlers, toJobView } from './handlers.js';
 import { createApiProviders } from './api-providers.js';
+import { createDevinAccount } from './devin-account.js';
 import { CHECKED_PACK_KEYS } from './bot-pack-keys.js';
 import { createConnectionService } from './connections.js';
 import { createGmailClient, type GmailClient } from './gmail-client.js';
@@ -882,6 +884,18 @@ if (!app.requestSingleInstanceLock()) {
       log: (entry) => log({ ...entry }),
       audit: (kind, summary) => audit.record({ kind, summary }),
     });
+    // Devin (owner, 2026-12-17): Devin in Cognition's cloud through its API v3, with the person's
+    // own token from the clipboard into the vault. One engine, built here; it starts nothing until
+    // a bot on Devin takes a turn.
+    const devinEngine = new DevinEngine({ apiKey: async () => devinAccount.key() });
+    const devinAccount = createDevinAccount({
+      vault: () => secrets,
+      readClipboard: () => clipboard.readText(),
+      clearClipboard: () => clipboard.clear(),
+      check: () => devinEngine.check(),
+      log: (entry) => log({ ...entry }),
+      audit: (kind, summary) => audit.record({ kind, summary }),
+    });
     // P5-B1: routines, and which runs a routine started (its daily cap, scope 'routine').
     const routines = new RoutineStore(store.db);
     const routineRuns = new RoutineRuns({ db: store.db });
@@ -944,6 +958,9 @@ if (!app.requestSingleInstanceLock()) {
                   cwd: workDir,
                   log: (entry) => log({ ...entry, event: `acp-${entry.event}`, engine: 'opencode' }),
                 }),
+              // Devin works in its own machine on Cognition's servers: no Majarra tools reach it, and
+              // its messages come back as text only.
+              devin: () => devinEngine,
               // P3-F1: the model APIs, each with only Majarra's own bridge tools (no shell, no files).
               ...Object.fromEntries(API_ENGINES.map((id) => [id, () => apiEngineFor(id)])),
             },
@@ -1695,6 +1712,7 @@ if (!app.requestSingleInstanceLock()) {
           localMcp,
           // P3-F1: model API keys from the clipboard, the model each runs, a health check.
           apiProviders,
+          devin: devinAccount,
           // P12-J3/J4: the person reads and forgets the meetings the bots recorded.
           meetings: meetingStore,
           // P11-B9: watch Majarra's own browser, take and hand back control, close it.

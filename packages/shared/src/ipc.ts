@@ -32,6 +32,7 @@ import { githubClientRequestSchemas } from './github-client.js';
 import { slackClientRequestSchemas } from './slack-client.js';
 import { localMcpRequestSchemas } from './local-mcp.js';
 import { apiProviderRequestSchemas } from './api-providers.js';
+import { devinRequestSchemas } from './devin.js';
 import { meetingRequestSchemas } from './meetings.js';
 import { browserRequestSchemas } from './browser.js';
 import { pcRequestSchemas } from './pc.js';
@@ -220,6 +221,8 @@ export const ipcRequestSchemas = {
   ...localMcpRequestSchemas,
   // Model APIs (P3-F1): keys from the clipboard into the vault, the model each runs, a health check.
   ...apiProviderRequestSchemas,
+  // Devin (owner, 2026-12-17): the person's Devin token from the clipboard into the vault, and a check.
+  ...devinRequestSchemas,
   ...meetingRequestSchemas,
   // Majarra's own browser (P11-B9): watch it, take and hand back control, close it, place the view.
   ...browserRequestSchemas,

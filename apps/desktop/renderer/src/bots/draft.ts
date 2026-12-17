@@ -30,10 +30,11 @@ const BOT_MODEL_MAX = 100;
 export const MODEL_CHOICES = Object.freeze(['default', 'opus', 'sonnet', 'haiku', 'other'] as const);
 export type ModelChoice = (typeof MODEL_CHOICES)[number];
 /** P3-B6: engines that always run on the model set in the tool itself; a backup on one has no model. */
-export const ENGINE_OWN_MODEL: readonly BotEngineChoice[] = ['opencode'];
+export const ENGINE_OWN_MODEL: readonly BotEngineChoice[] = ['opencode', 'devin'];
 /**
  * The aliases are Claude's; on another engine only its default or a typed id make sense. P3-B6:
- * OpenCode runs on the model picked in OpenCode itself (Majarra does not pass it one yet).
+ * OpenCode runs on the model picked in OpenCode itself (Majarra does not pass it one yet); Devin
+ * picks its own model in Cognition's cloud.
  */
 export function modelChoicesFor(engine: BotEngineChoice): readonly ModelChoice[] {
   if (engine === 'claude') return MODEL_CHOICES;

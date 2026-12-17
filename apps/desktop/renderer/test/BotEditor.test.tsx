@@ -200,6 +200,20 @@ describe('P2-F2 bot editor: create', () => {
     expect(names('Model APIs, with your own key')).toContain('Anthropic API');
     expect(names('Model APIs, with your own key')).not.toContain('Ollama');
     expect(names('Models on this PC')).toEqual(['Ollama', 'LM Studio']);
+    expect(names('Coding agents in the cloud')).toEqual(['Devin']);
+  });
+
+  it('a bot can run on Devin, which picks its own model, and says where Devin runs and who bills it', async () => {
+    const { user, dialog, invoke } = await openEditor();
+    await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Shipper');
+    const engines = within(dialog).getByRole('group', { name: 'Runs on' });
+    expect(within(dialog).queryByText(/Devin runs on Cognition's servers/)).toBeNull();
+    await user.click(within(engines).getByRole('radio', { name: 'Devin' }));
+    expect(within(dialog).getByText(/Devin runs on Cognition's servers, not on this PC, and is billed by Devin in ACUs/)).toBeInTheDocument();
+    expect(within(dialog).getByRole('radio', { name: "Devin's choice" })).toBeChecked();
+    expect(within(dialog).queryByRole('radio', { name: 'Another model' })).toBeNull();
+    await user.click(within(dialog).getByRole('button', { name: 'Create bot' }));
+    expect(calls(invoke, 'bot.create')[0]).toMatchObject({ engine: 'devin', model: null });
   });
 
   it('a bot can run on an installed OpenCode, on the model set in OpenCode (P3-B6)', async () => {

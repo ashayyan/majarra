@@ -180,6 +180,7 @@ import { githubFailure, type GithubClientForIpc } from './github-client.js';
 import type { SlackClientForIpc } from './slack-connector.js';
 import type { LocalMcpForIpc } from './local-mcp.js';
 import type { ApiProvidersForIpc } from './api-providers.js';
+import type { DevinAccountForIpc } from './devin-account.js';
 
 export {
   BotRuleError,
@@ -421,6 +422,8 @@ export interface HandlerContext {
   localMcp?: LocalMcpForIpc;
   /** Model APIs (P3-F1). Without it, apiProviders.* answer NOT_IMPLEMENTED. */
   apiProviders?: ApiProvidersForIpc;
+  /** Devin's token (owner, 2026-12-17). Without it, devin.* answer NOT_IMPLEMENTED. */
+  devin?: DevinAccountForIpc;
   /** Meetings the bots recorded (P12-J3/J4), read and forgotten by the person. Without it, meetings.* answer NOT_IMPLEMENTED. */
   meetings?: MeetingsForIpc;
   /** Majarra's own browser (P11-B9). Without it, browser.* answer NOT_IMPLEMENTED. */
@@ -1514,6 +1517,27 @@ function phoneHandlers(
   };
 }
 
+/** Devin (owner, 2026-12-17): main's DevinAccount fits it. No answer ever carries the token. */
+function devinHandlers(
+  devin: DevinAccountForIpc | undefined,
+  notYet: (channel: string) => () => Promise<never>,
+): Pick<IpcHandlers, 'devin.get' | 'devin.pasteKey' | 'devin.forget' | 'devin.check'> {
+  if (!devin) {
+    return {
+      'devin.get': notYet('devin.get'),
+      'devin.pasteKey': notYet('devin.pasteKey'),
+      'devin.forget': notYet('devin.forget'),
+      'devin.check': notYet('devin.check'),
+    };
+  }
+  return {
+    'devin.get': async () => devin.get(),
+    'devin.pasteKey': async () => devin.pasteKey(),
+    'devin.forget': async () => devin.forget(),
+    'devin.check': async () => devin.check(),
+  };
+}
+
 /** Model APIs (P3-F1): main's ApiProviders fits it. No answer ever carries a key. */
 function apiProviderHandlers(
   providers: ApiProvidersForIpc | undefined,
@@ -2560,6 +2584,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   const slackClient = slackClientHandlers(ctx.slackClient, notYet);
   const localMcp = localMcpHandlers(ctx.localMcp, notYet);
   const apiProviders = apiProviderHandlers(ctx.apiProviders, notYet);
+  const devinIpc = devinHandlers(ctx.devin, notYet);
   const meetingsIpc = meetingHandlers(ctx.meetings, notYet);
   const browser = browserHandlers(ctx.browser, notYet);
   const pcControl = pcHandlers(ctx.pc, ctx.audit, notYet);
@@ -2607,6 +2632,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     ...slackClient,
       ...localMcp,
       ...apiProviders,
+      ...devinIpc,
       ...meetingsIpc,
       ...browser,
       ...pcControl,
@@ -2821,6 +2847,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     ...slackClient,
     ...localMcp,
     ...apiProviders,
+    ...devinIpc,
     ...meetingsIpc,
     ...browser,
     ...pcControl,
