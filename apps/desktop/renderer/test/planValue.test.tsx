@@ -153,16 +153,22 @@ describe('PlanValueBlock', () => {
   });
 
   it('rolls the figures up from zero, and shows them at once under reduced motion', async () => {
-    let frames: FrameRequestCallback[] = [];
+    // Frames queue like the browser's: a cancelled frame never runs, so a render that restarts the
+    // roll (the figures arriving in two steps on a slow machine) can't leave an old frame behind.
+    let frames = new Map<number, FrameRequestCallback>();
+    let next = 0;
     vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((cb) => {
-      frames.push(cb);
-      return frames.length;
+      next += 1;
+      frames.set(next, cb);
+      return next;
     });
-    vi.spyOn(globalThis, 'cancelAnimationFrame').mockImplementation(() => undefined);
+    vi.spyOn(globalThis, 'cancelAnimationFrame').mockImplementation((id) => {
+      frames.delete(id);
+    });
     const run = (at: number) =>
       act(() => {
-        const now = frames;
-        frames = [];
+        const now = [...frames.values()];
+        frames = new Map();
         for (const f of now) f(at);
       });
     renderBlock(mock(), { reduced: false });
