@@ -114,6 +114,24 @@ The 4px card borders and 8px hard drop shadows of v0.1 are removed everywhere.
 No entrance animations on views, cards or list rows. At most one sprite animates per view, except the
 galaxy scene on Home.
 
+### 5a. Exception: the apps gallery (P11-F7)
+
+The owner asked for motion on the gallery of apps at the top of Connected apps (2026-12-17). This is
+the only place the no-entrance rule is lifted, and only within these limits (`styles/gallery.css`,
+`connections/gallery/GallerySection.tsx`):
+
+- First open only: tiles fade and rise 6px, 220 ms each, `cubic-bezier(.2, 0, 0, 1)`, each 12 ms after
+  the one before, capped at the 12th, so the whole entrance ends inside 400 ms. It never replays when
+  the filter changes or a tile reappears.
+- Hover or keyboard focus inside a tile: a 2px lift and the logo tinting to its brand colour, 120 ms.
+- A search or category change: the grid fades from 40% to full in 160 ms. Tiles are never animated
+  in or out one by one, so nothing jumps.
+- Opacity and transform only; no layout property animates.
+- Reduced motion (OS or the in-app setting): no entrance, no lift, no fade; every tile is visible at
+  its final place from the first frame.
+- Brand colours are art, not UI colour: they appear only as the hover tint of a logo, mixed 80% with
+  `--canopus`, and never for text. Black and white marks stay in `--sand`.
+
 ## 6. Components
 
 | Component | Spec |

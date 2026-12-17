@@ -1,0 +1,215 @@
+/* P11-F7: the gallery of apps on the Connected apps screen. Tokens only, logical sides only.
+   Motion is the one exception STYLE §5a allows: tiles fade and rise in a short stagger on first
+   open (under 400 ms in all), a hover lift with a logo tint, and a fade when the filter changes.
+   Opacity and transform only; under reduced motion (OS or in-app) nothing moves and nothing hides.
+   The brand colour comes from the tile itself (--brand), never from this file. */
+
+.gallery {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+
+.gallery-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+
+.gallery-chip {
+  min-block-size: var(--control-h);
+  padding-block: 0;
+  padding-inline: var(--s-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: transparent;
+  color: var(--sand);
+  font: 400 13px/1 var(--f-body);
+  cursor: pointer;
+}
+
+.gallery-chip:hover {
+  background: var(--raised);
+}
+
+.gallery-chip[aria-pressed='true'] {
+  border-color: var(--control);
+  background: var(--raised);
+  color: var(--canopus);
+  font-weight: 500;
+}
+
+.gallery-chip:focus-visible {
+  outline: var(--focus-width) solid var(--gold);
+  outline-offset: 2px;
+}
+
+.gallery-groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-5);
+}
+
+.gallery-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+
+.gallery-group-title {
+  margin: 0;
+  font: 600 15px/22px var(--f-display);
+  color: var(--canopus);
+}
+
+.gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(216px, 1fr));
+  gap: var(--s-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gallery-tile {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  min-block-size: 132px;
+  padding: var(--s-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+}
+
+/* Not available yet: a dashed edge as well as the words, so the state is never colour alone. */
+.gallery-tile[data-state='unavailable'] {
+  border-style: dashed;
+  background: transparent;
+}
+
+.gallery-logo {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: 32px;
+  block-size: 32px;
+  border-radius: var(--radius-s);
+  background: var(--raised);
+  color: var(--sand);
+}
+
+.gallery-logo svg {
+  inline-size: 18px;
+  block-size: 18px;
+  fill: currentColor;
+}
+
+.gallery-logo-tint {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  color: color-mix(in oklab, var(--brand) 80%, var(--canopus));
+  opacity: 0;
+}
+
+.gallery-letter {
+  font: 600 13px/1 var(--f-display);
+  color: var(--sand);
+}
+
+.gallery-words {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  min-inline-size: 0;
+}
+
+.gallery-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+  font: 500 14px/20px var(--f-body);
+  color: var(--canopus);
+}
+
+.gallery-checked {
+  padding-inline: var(--s-1);
+  border-radius: var(--radius-s);
+  background: var(--raised);
+  color: var(--sand);
+  font: 400 12px/16px var(--f-body);
+}
+
+.gallery-purpose {
+  font: 400 13px/18px var(--f-body);
+  color: var(--sand);
+}
+
+.gallery-action {
+  display: flex;
+  align-items: center;
+  margin-block-start: auto;
+}
+
+.gallery-unavailable {
+  font: 400 12px/16px var(--f-body);
+  color: var(--muted);
+}
+
+.gallery-error {
+  margin: 0;
+}
+
+/* Motion (STYLE §5a). */
+.gallery[data-motion='move'] .gallery-tile {
+  transition: transform 120ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.gallery[data-motion='move'] .gallery-logo-tint {
+  transition: opacity 120ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.gallery[data-motion='move'] .gallery-tile:hover,
+.gallery[data-motion='move'] .gallery-tile:focus-within {
+  transform: translateY(-2px);
+}
+
+.gallery-tile:hover .gallery-logo-tint,
+.gallery-tile:focus-within .gallery-logo-tint {
+  opacity: 1;
+}
+
+.gallery[data-motion='move'] .gallery-groups[data-intro='true'] .gallery-tile {
+  animation: gallery-rise 220ms cubic-bezier(0.2, 0, 0, 1) both;
+  animation-delay: calc(var(--i, 0) * 12ms);
+}
+
+@keyframes gallery-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.gallery[data-motion='still'] .gallery-tile,
+.gallery[data-motion='still'] .gallery-logo-tint {
+  animation: none;
+  transition: none;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gallery-tile,
+  .gallery-logo-tint {
+    animation: none;
+    transition: none;
+    transform: none;
+  }
+}
