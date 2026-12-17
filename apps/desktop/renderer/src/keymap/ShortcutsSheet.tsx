@@ -4,6 +4,7 @@ import { useT } from '../i18n';
 import { Keys } from '../palette/CommandPalette';
 import { SaduBand } from '../sprites';
 import { isSheetToggle, SHEET } from './keymap';
+import { SLASH_COMMANDS } from '../chat/slash';
 
 /**
  * P7-F3: the keyboard shortcuts sheet (Ctrl+/). A modal dialog that only reads: one list per group,
@@ -71,6 +72,22 @@ export function ShortcutsSheet({ onClose }: { onClose: () => void }) {
                 </ul>
               </section>
             ))}
+            {/* Composer audit: the slash commands, which /help opens this sheet for. */}
+            <section className="shortcuts-group">
+              <h3 className="palette-group-title" aria-hidden="true">
+                {t('slashSheetTitle')}
+              </h3>
+              <ul aria-label={t('slashSheetTitle')} className="shortcuts-list">
+                {SLASH_COMMANDS.map((c) => (
+                  <li key={c.name} className="shortcuts-row">
+                    <span className="shortcuts-label">{t(c.label)}</span>
+                    <code className="shortcuts-slash" dir="ltr">
+                      /{c.name}
+                    </code>
+                  </li>
+                ))}
+              </ul>
+            </section>
             <p className="shortcuts-note">{t('shortcutsSafe')}</p>
             <p className="shortcuts-note">{t('shortcutsLayout')}</p>
           </div>

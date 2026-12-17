@@ -5,6 +5,7 @@ import {
   ATTACH_TEXT_MAX,
   documentFormatOf,
   type AttachedFile,
+  type AttachKind,
   type AttachRefusal,
 } from '@majarra/shared';
 import { inspectDocument } from '../documents/inspect.js';
@@ -52,7 +53,7 @@ export function attachmentName(name: string): string {
 }
 
 /** The words in a file, or why it cannot be read as text. */
-export function readAttachmentText(name: string, bytes: Uint8Array): { ok: true; text: string } | { ok: false; reason: AttachRefusal['reason'] } {
+export function readAttachmentText(name: string, bytes: Uint8Array): { ok: true; text: string } | { ok: false; reason: 'too_large' | 'not_text' | 'unreadable' } {
   if (bytes.byteLength > ATTACH_FILE_BYTES_MAX) return { ok: false, reason: 'too_large' };
   const format = documentFormatOf(name);
   if (format) {
@@ -70,10 +71,53 @@ export function readAttachmentText(name: string, bytes: Uint8Array): { ok: true;
   }
 }
 
+const IMAGE_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp']);
+
+/** True for a file name an image would have. */
+export const isImageName = (name: string): boolean => IMAGE_EXTENSIONS.has(extensionOf(name));
+
+/** The image format its first bytes show, or null when they are not an image's. */
+export function imageFormatOf(bytes: Uint8Array): 'PNG' | 'JPEG' | 'GIF' | 'WebP' | null {
+  const at = (i: number) => bytes[i] ?? -1;
+  const ascii = (from: number, to: number) => String.fromCharCode(...bytes.subarray(from, to));
+  if (at(0) === 0x89 && ascii(1, 4) === 'PNG') return 'PNG';
+  if (at(0) === 0xff && at(1) === 0xd8 && at(2) === 0xff) return 'JPEG';
+  if (ascii(0, 4) === 'GIF8') return 'GIF';
+  if (ascii(0, 4) === 'RIFF' && ascii(8, 12) === 'WEBP') return 'WebP';
+  return null;
+}
+
+/** A size in plain units: 12 B, 2 KB, 4.8 MB. */
+export function sizeWords(bytes: number): string {
+  const one = (n: number) => String(Math.round(n * 10) / 10);
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${one(bytes / 1024)} KB`;
+  return `${one(bytes / (1024 * 1024))} MB`;
+}
+
+/** One entry of an attached folder: its path from the folder's parent, size, and bytes when read. */
+export interface FolderEntry {
+  readonly path: string;
+  readonly size: number;
+  readonly bytes?: Uint8Array | undefined;
+}
+
+/** Entries listed by name; past it the list says how many more. */
+export const FOLDER_LIST_MAX = 300;
+
+const KIND_WORDS: Readonly<Record<AttachKind, { label: string; one: string }>> = Object.freeze({
+  file: { label: 'File', one: 'a file' },
+  folder: { label: 'Folder', one: 'a folder' },
+  page: { label: 'Page', one: 'a page' },
+  repo: { label: 'Repository', one: 'a repository' },
+  image: { label: 'Image', one: 'an image' },
+});
+
 interface Kept {
   readonly name: string;
   readonly text: string;
   readonly at: number;
+  readonly kind: AttachKind;
 }
 
 export class AttachmentStore {
@@ -84,11 +128,58 @@ export class AttachmentStore {
     this.#now = options.now ?? Date.now;
   }
 
-  /** Keep one file's text; answers its id and name, or why it was refused. */
-  add(rawName: string, bytes: Uint8Array): { file: AttachedFile } | { refused: AttachRefusal } {
+  /**
+   * Keep one file's text; answers its id and name, or why it was refused. An image is kept as its
+   * name and details only (`size` is its pixels, when main could read them): engines here are not
+   * given images, so the bot is told what it is and that it cannot see it.
+   */
+  add(rawName: string, bytes: Uint8Array, size?: { width: number; height: number }): { file: AttachedFile } | { refused: AttachRefusal } {
     const name = attachmentName(rawName);
+    if (isImageName(name)) {
+      if (bytes.byteLength > ATTACH_FILE_BYTES_MAX) return { refused: { name, reason: 'too_large' } };
+      const format = imageFormatOf(bytes);
+      if (!format) return { refused: { name, reason: 'unreadable' } };
+      const pixels = size && size.width > 0 && size.height > 0 ? `, ${size.width}×${size.height} pixels` : '';
+      const text = `[${format}, ${sizeWords(bytes.byteLength)}${pixels}. The person attached this image; only its name and these details reach you here, so ask what it shows if that matters.]`;
+      return this.#keep(name, text, 'image');
+    }
     const read = readAttachmentText(name, bytes);
     if (!read.ok) return { refused: { name, reason: read.reason } };
+    return this.#keep(name, read.text, 'file');
+  }
+
+  /**
+   * Keep a folder as one item: every entry listed (up to FOLDER_LIST_MAX) with its size, then the
+   * text of the entries that came with bytes and read as text, within ATTACH_TEXT_MAX. A folder
+   * holding `.git` is a repository; what is inside `.git` is never listed or read.
+   */
+  addFolder(rawName: string, entries: readonly FolderEntry[]): { file: AttachedFile } | { refused: AttachRefusal } {
+    const name = attachmentName(rawName);
+    const isGit = (path: string) => path.split('/').includes('.git');
+    const repo = entries.some((e) => isGit(e.path));
+    const shown = entries.filter((e) => !isGit(e.path));
+    if (shown.length === 0) return { refused: { name, reason: 'empty' } };
+    const kind: AttachKind = repo ? 'repo' : 'folder';
+    const lines = shown.slice(0, FOLDER_LIST_MAX).map((e) => `- ${e.path} (${sizeWords(e.size)})`);
+    if (shown.length > FOLDER_LIST_MAX) lines.push(`- …and ${shown.length - FOLDER_LIST_MAX} more`);
+    let text = `${shown.length} files:\n${lines.join('\n')}`;
+    for (const entry of shown) {
+      if (text.length > ATTACH_TEXT_MAX) break;
+      if (!entry.bytes || isImageName(entry.path)) continue;
+      const read = readAttachmentText(entry.path, entry.bytes);
+      if (read.ok) text += `\n\nFile: ${entry.path}\n${read.text}`;
+    }
+    return this.#keep(name, text, kind);
+  }
+
+  /** Keep a page or a repository main read from an address, already as text. */
+  addPage(rawName: string, text: string, kind: 'page' | 'repo'): { file: AttachedFile } | { refused: AttachRefusal } {
+    // An address keeps its slashes: only control characters go.
+    const name = [...rawName].map((ch) => ((ch.codePointAt(0) ?? 0) < 0x20 || ch === '\u007f' ? ' ' : ch)).join('').trim().slice(0, ATTACH_NAME_MAX);
+    return this.#keep(name || 'page', text, kind);
+  }
+
+  #keep(name: string, text: string, kind: AttachKind): { file: AttachedFile } {
     this.#sweep();
     while (this.#kept.size >= ATTACH_KEEP_MAX) {
       const oldest = this.#kept.keys().next().value;
@@ -96,9 +187,9 @@ export class AttachmentStore {
       this.#kept.delete(oldest);
     }
     const id = randomUUID();
-    const cut = read.text.length > ATTACH_TEXT_MAX;
-    this.#kept.set(id, { name, text: cut ? read.text.slice(0, ATTACH_TEXT_MAX) : read.text, at: this.#now() });
-    return { file: { id, name, ...(cut && { cut: true as const }) } };
+    const cut = text.length > ATTACH_TEXT_MAX;
+    this.#kept.set(id, { name, text: cut ? text.slice(0, ATTACH_TEXT_MAX) : text, at: this.#now(), kind });
+    return { file: { id, name, ...(cut && { cut: true as const }), ...(kind !== 'file' && { kind }) } };
   }
 
   /** The note that a file over the size limit was refused before it was read. */
@@ -116,14 +207,17 @@ export class AttachmentStore {
     const files = [...new Set(ids)].map((id) => this.#kept.get(id));
     if (files.length === 0 || files.some((f) => f === undefined)) throw new AttachmentNotFoundError();
     const share = Math.floor(ATTACH_TEXT_MAX / files.length);
-    const parts = (files as Kept[]).map((f) => {
+    const kept = files as Kept[];
+    const parts = kept.map((f) => {
       const text = f.text.length > share ? `${f.text.slice(0, share)}…` : f.text;
-      return `File: ${f.name}\n${text}`;
+      return `${KIND_WORDS[f.kind].label}: ${f.name}\n${text}`;
     });
-    return {
-      source: files.length === 1 ? 'a file the person attached' : `${files.length} files the person attached`,
-      text: parts.join('\n\n'),
-    };
+    const first = kept[0] as Kept;
+    const source =
+      kept.length === 1
+        ? `${KIND_WORDS[first.kind].one} the person attached`
+        : `${kept.length} ${kept.every((f) => f.kind === 'file') ? 'files' : 'items'} the person attached`;
+    return { source, text: parts.join('\n\n') };
   }
 
   /** Forget files once the message that carries them is sent. */

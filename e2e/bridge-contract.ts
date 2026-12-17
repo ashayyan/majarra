@@ -129,6 +129,8 @@ export const EXPECTED_CHANNELS: readonly string[] = [
   'terminal.read',
   'terminal.kill',
   'attach.pick',
+  'attach.url',
+  'attach.drop',
   'documents.list',
   'documents.get',
   'documents.keep',

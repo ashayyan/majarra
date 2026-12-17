@@ -693,6 +693,8 @@ export function App({
             codeRequest={codeRequest}
             changesRequest={changesRequest}
             onOpenConnections={openConnections}
+            onOpenSkills={openMemory}
+            onOpenHelp={() => setShortcutsOpen(true)}
             home={
               atHome
                 ? {

@@ -947,3 +947,80 @@
 .clarify-state {
   margin: 0;
 }
+
+/* Composer audit: the slash command list, over the box like the @mention list. */
+.slash-pop {
+  position: absolute;
+  z-index: 5;
+  inset-block-end: calc(100% - 28px);
+  inset-inline-start: var(--s-3);
+  inline-size: min(26rem, calc(100% - 2 * var(--s-3)));
+  background: var(--night);
+  border: 1px solid var(--gold);
+}
+
+.slash-option {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+
+.slash-name {
+  font-family: var(--f-mono, monospace);
+}
+
+.shortcuts-slash {
+  font-family: var(--f-mono, monospace);
+  color: var(--gold);
+}
+
+/* Composer audit: an image's thumbnail and the kind of what is attached. */
+.chat-attached-thumb {
+  inline-size: 32px;
+  block-size: 32px;
+  object-fit: cover;
+  image-rendering: auto;
+  border: 1px solid var(--line);
+}
+
+/* Composer audit: something is dragged over the composer. */
+.chat-composer[data-drop] {
+  outline: 2px dashed var(--gold);
+  outline-offset: 4px;
+}
+
+.chat-drop-hint {
+  margin: 0;
+  color: var(--gold);
+  font: 600 16px/1.3 var(--f-display);
+}
+
+/* Composer audit: the address Attach > A link opens. */
+.chat-attach-link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+.chat-attach-link label,
+.chat-attach-link p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.chat-attach-link-input {
+  flex: 1 1 16rem;
+  min-block-size: 40px;
+}
+
+/* Composer audit: the Attach menu sits in the composer's row and opens upward, inside the window. */
+.chat-actions .chat-menu {
+  margin-inline-start: 0;
+}
+
+.chat-actions .chat-menu-items {
+  inset-block-start: auto;
+  inset-block-end: calc(100% + var(--s-1));
+  inset-inline-end: auto;
+  inset-inline-start: 0;
+}

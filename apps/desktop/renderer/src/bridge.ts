@@ -119,6 +119,8 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'terminal.read',
   'terminal.kill',
   'attach.pick',
+  'attach.url',
+  'attach.drop',
   'documents.list',
   'documents.get',
   'documents.keep',
@@ -674,7 +676,17 @@ export interface BridgeRequests {
    * P12-O3: main's own dialog for files to attach. Resolves { files: { id, name, cut? }[], refused:
    * { name, reason }[] }; never a path.
    */
-  'attach.pick': Record<string, never>;
+  'attach.pick': { folder?: true };
+  /**
+   * Composer audit: a public https page or a GitHub repository, read by main as outside text.
+   * Resolves like attach.pick; a refused address comes back as a refusal (not_public, unreachable, not_text).
+   */
+  'attach.url': { url: string };
+  /**
+   * Composer audit: what the person dropped or pasted on the box: each entry's path as dropped (a
+   * folder's files as `folder/inner/file`), size, and bytes when read. Resolves like attach.pick.
+   */
+  'attach.drop': { entries: { path: string; size: number; bytes?: Uint8Array }[] };
   /** P12-O3b: documents the bots delivered this session, newest first. Resolves { documents }. */
   'documents.list': Record<string, never>;
   /** P12-O3b: one delivered document's words. Resolves { document, words }. */

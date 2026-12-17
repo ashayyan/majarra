@@ -43,7 +43,7 @@ describe('fetchPublicPage', () => {
   it('reads a public https page', async () => {
     const w = web({ 'https://site.example/': [200, '<h1>Hi</h1>'] });
     const page = await fetchPublicPage('https://site.example/', { fetch: w.fetch, lookup: dns({ 'site.example': [PUBLIC] }) });
-    expect(page).toEqual({ status: 200, text: '<h1>Hi</h1>', finalUrl: 'https://site.example/' });
+    expect(page).toEqual({ status: 200, text: '<h1>Hi</h1>', contentType: 'text/plain;charset=utf-8', finalUrl: 'https://site.example/' });
   });
 
   it('refuses http, a user name, local names and private addresses before sending anything', async () => {
