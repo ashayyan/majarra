@@ -86,6 +86,12 @@ export interface EngineRunRequest {
    * (or `recoveryPrompt`) as for a new session. A session that has seen nothing yet is kept.
    */
   readonly fresh?: boolean;
+  /**
+   * Accounts (owner, 2026-12-17): the account this turn runs on. With `profileDir`, EngineRouter
+   * runs the turn on that profile's own engine: the same CLI started with its own config folder.
+   * Read only by EngineRouter; a single adapter ignores it. Never a key or token.
+   */
+  readonly account?: { readonly id: string; readonly profileDir?: string };
   /** Called by EngineRouter when a backup takes the turn over, before any of its events. Core-only. */
   readonly onEngineSwitch?: (engine: string, model: string | undefined, reason: EngineErrorCode) => void;
   /**

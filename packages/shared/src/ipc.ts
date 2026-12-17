@@ -33,6 +33,7 @@ import { slackClientRequestSchemas } from './slack-client.js';
 import { localMcpRequestSchemas } from './local-mcp.js';
 import { apiProviderRequestSchemas } from './api-providers.js';
 import { devinRequestSchemas } from './devin.js';
+import { accountRequestSchemas } from './accounts.js';
 import { meetingRequestSchemas } from './meetings.js';
 import { browserRequestSchemas } from './browser.js';
 import { pcRequestSchemas } from './pc.js';
@@ -223,6 +224,8 @@ export const ipcRequestSchemas = {
   ...apiProviderRequestSchemas,
   // Devin (owner, 2026-12-17): the person's Devin token from the clipboard into the vault, and a check.
   ...devinRequestSchemas,
+  // Accounts and handover (owner, 2026-12-17): accounts in order, limits, switches with HANDOVER.md.
+  ...accountRequestSchemas,
   ...meetingRequestSchemas,
   // Majarra's own browser (P11-B9): watch it, take and hand back control, close it, place the view.
   ...browserRequestSchemas,

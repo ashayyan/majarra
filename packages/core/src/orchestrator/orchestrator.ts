@@ -30,6 +30,8 @@ import { EngineInputError, type EngineAdapter, type EngineFallback, type EngineT
 import { checkEngineUse } from '../engines/engine-policy.js';
 import { routeTurn, type LightRouteReason } from '../engines/light-router.js';
 import type { PlanRoomSource } from '../engines/plan-headroom.js';
+import type { AccountPick, AccountRouting } from '../accounts/account-switch.js';
+import { handoverPrompt } from '../accounts/handover.js';
 import { BotBudgetReachedError, type BotBudgetSource } from '../ledger/bot-budget.js';
 import { SpendingCapReachedError, type SpendingCapSource } from '../ledger/spending-caps.js';
 import { resolveApprovalLevel, resolveChatMode } from '../policy/approval-policy.js';
@@ -177,6 +179,13 @@ export interface OrchestratorOptions {
    */
   plans?: PlanRoomSource;
   /**
+   * Accounts and handover (owner, 2026-12-17): the account each turn runs on, and the switch to
+   * the next one, with HANDOVER.md, between runs once an account reaches its limit. A switch only
+   * changes the engine (and profile) a turn runs on: the bot, its approval level, budget and caps
+   * stay the run's own. Absent, or when it picks nothing: the run goes as configured.
+   */
+  accounts?: AccountRouting;
+  /**
    * Context budgeter (P2-B4): builds a new engine process's first message (memory facts,
    * running summary, newest turns, under a token cap). The engine calls it only when it starts a
    * process, so warm turns carry nothing extra. Absent: the engine quotes `history` itself.
@@ -291,6 +300,10 @@ interface ThreadRunConfig {
   readonly skipFullPlan?: true;
   /** P3-B12: set on a run's own config when a backup took the turn before it started, and why. */
   readonly planSkip?: RunFallback;
+  /** Accounts (owner, 2026-12-17): the account this run's turn runs on, set per run by #onAccount. */
+  readonly account?: { readonly id: string; readonly profileDir?: string };
+  /** The chat just switched accounts: the engine starts over from the history and the handover. */
+  readonly fresh?: true;
 }
 
 /** P3-B7 / P9-B8: the bot's light model, when its engine may still run it. Spread into a config. */
@@ -454,6 +467,7 @@ export class Orchestrator {
   readonly #onRunStarted: OrchestratorOptions['onRunStarted'];
   readonly #onLightRoute: OrchestratorOptions['onLightRoute'];
   readonly #plans: PlanRoomSource | undefined;
+  readonly #accounts: AccountRouting | undefined;
   readonly #context: RecoveryContextSource | undefined;
   readonly #budget: BotBudgetSource | undefined;
   readonly #caps: SpendingCapSource | undefined;
@@ -482,6 +496,7 @@ export class Orchestrator {
     this.#onRunStarted = options.onRunStarted;
     this.#onLightRoute = options.onLightRoute;
     this.#plans = options.plans;
+    this.#accounts = options.accounts;
     this.#queue = options.queue;
     this.#onQueueSent = options.onQueueSent;
     this.#context = options.context;
@@ -772,7 +787,10 @@ export class Orchestrator {
     const routed: ThreadRunConfig =
       route.light === null || route.model === undefined ? chosen : { ...chosen, model: route.model, runModel: route.model };
     // P3-B12: a bot whose own plan is out of room may hand the turn to a backup with room now.
-    const config = this.#spreadPlans(input, routed) ?? routed;
+    const planned = this.#spreadPlans(input, routed) ?? routed;
+    // Accounts (owner, 2026-12-17): the chat's account, and its handover after a switch.
+    const pick = this.#pickAccount(input, planned);
+    const config = pick === null ? planned : this.#onAccount(planned, pick);
     // Its own controller, so a budget stop ends this member only; the chain still stops it.
     const controller = new AbortController();
     const onChainAbort = (): void => controller.abort();
@@ -782,9 +800,9 @@ export class Orchestrator {
     const startedAt = this.#monotonicNow();
     this.#db
       .prepare(
-        "INSERT INTO run (id, thread_id, bot_id, engine, model, status, started_at) VALUES (?, ?, ?, ?, ?, 'running', ?)",
+        "INSERT INTO run (id, thread_id, bot_id, engine, model, status, started_at, account_id) VALUES (?, ?, ?, ?, ?, 'running', ?, ?)",
       )
-      .run(runId, threadId, config.botId, this.#engineIdOf(config), config.runModel, this.#stamp());
+      .run(runId, threadId, config.botId, this.#engineIdOf(config), config.runModel, this.#stamp(), pick?.accountId ?? null);
     try {
       this.#onRunStarted?.({ threadId, runId, botId: config.botId });
     } catch {
@@ -804,9 +822,12 @@ export class Orchestrator {
       if (oldest !== undefined) this.#runStarts.delete(oldest);
     }
 
-    const turn = config.member
+    const baseTurn = config.member
       ? this.#memberTurn(threadId, message.id, input.text, config.member.botId)
       : this.#plainTurn(threadId, message.id, input.text, input.goal === true);
+    // The next account reads the handover ahead of the person's message, once.
+    const turn = pick?.handover !== undefined ? { ...baseTurn, prompt: handoverPrompt(pick.handover, baseTurn.prompt) } : baseTurn;
+    if (pick?.handover !== undefined) this.#accounts?.started(threadId, pick.accountId);
     // P2-B8: the approval level is read now, for this run only, from the bot row; a change in the
     // editor applies to the next run. The thread's earlier untrusted reads carry over (P4-B2).
     const level = this.#levelFor(threadId, config);
@@ -837,6 +858,7 @@ export class Orchestrator {
         this.#policy.endRun(runId);
       })
       .then((outcome) => {
+        if (pick !== null) this.#accountEnded(threadId, runId, config, input.unattended === true);
         this.#afterRun(releaseForeground, threadId, runId, outcome, config.member?.botId);
         return outcome;
       });
@@ -1343,6 +1365,50 @@ export class Orchestrator {
     return next;
   }
 
+  /** Accounts (owner, 2026-12-17): the account the chat's turn runs on, or null to run as configured. */
+  #pickAccount(input: { threadId: string; unattended?: boolean }, config: ThreadRunConfig): AccountPick | null {
+    if (this.#accounts === undefined) return null;
+    try {
+      return this.#accounts.pick({
+        threadId: input.threadId,
+        botId: config.member?.botId ?? config.botId,
+        engine: this.#engineIdOf(config),
+        unattended: input.unattended === true,
+        pinned: config.pinned === true,
+      });
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * The run's config on the picked account. Same engine: only the account (and its profile) is
+   * added. Another engine: that engine's default model, no light model; the backups stay. Nothing
+   * that decides access changes: the bot, its level, budget and caps are not part of the pick.
+   */
+  #onAccount(config: ThreadRunConfig, pick: AccountPick): ThreadRunConfig {
+    const account = { id: pick.accountId, ...(pick.profileDir !== undefined && { profileDir: pick.profileDir }) };
+    const next: { -readonly [K in keyof ThreadRunConfig]: ThreadRunConfig[K] } = { ...config, account };
+    if (pick.handover !== undefined) next.fresh = true;
+    if (pick.engine !== this.#engineIdOf(config)) {
+      next.engine = pick.engine;
+      next.runModel = null;
+      delete next.model;
+      delete next.lightModel;
+      delete next.planSkip;
+    }
+    return next;
+  }
+
+  /** Tell the accounts what a run on one of them did; never affects the run. */
+  #accountEnded(threadId: string, runId: string, config: ThreadRunConfig, unattended: boolean): void {
+    try {
+      this.#accounts?.runEnded({ threadId, runId, botId: config.member?.botId ?? config.botId, accountId: config.account?.id ?? null, unattended });
+    } catch {
+      // Switching must never affect the reply.
+    }
+  }
+
   /** P3-B12: tell the plan source what an engine answered; never affects the run. */
   #planNote(engine: string, what: 'limit' | 'answered'): void {
     try {
@@ -1537,6 +1603,8 @@ export class Orchestrator {
       // ask_always (P2-B8): the engine routes every tool call to us, reads included.
       ...(level === 'ask_always' && { askEveryTool: true }),
       ...(engine !== undefined && { engine }),
+      ...(config.account !== undefined && { account: config.account }),
+      ...(config.fresh === true && { fresh: true }),
       ...(fallbacks !== undefined && { fallbacks, onEngineSwitch }),
       ...(turn.goal !== undefined && { goal: turn.goal }),
     };

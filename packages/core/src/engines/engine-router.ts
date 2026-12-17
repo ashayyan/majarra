@@ -11,6 +11,12 @@ export interface EngineRouterOptions {
   readonly engines: Readonly<Record<string, EngineSource>>;
   /** P3-B7: a backup took a turn over, and why (an error code; never the message). */
   readonly onFallback?: (switched: { readonly from: string; readonly to: string; readonly code: EngineErrorCode }) => void;
+  /**
+   * Accounts (owner, 2026-12-17): the engine for a second plan of the same CLI, started with its
+   * own config folder (`profileDir`, made by Majarra). Built on the first turn that needs it, kept
+   * per engine and folder; undefined when that engine has no profiles.
+   */
+  readonly profileEngine?: (engine: string, profileDir: string) => EngineAdapter | undefined;
 }
 
 /**
@@ -27,6 +33,9 @@ export class EngineRouter implements EngineAdapter {
   /** Live runs, so send() reaches the engine that started each. */
   readonly #runs = new Map<string, EngineAdapter>();
   readonly #onFallback: EngineRouterOptions['onFallback'];
+  readonly #profileEngine: EngineRouterOptions['profileEngine'];
+  /** Profile engines built so far, by engine and folder. */
+  readonly #profiles = new Map<string, EngineAdapter>();
 
   constructor(options: EngineRouterOptions) {
     this.#sources = new Map(Object.entries(options.engines));
@@ -35,6 +44,7 @@ export class EngineRouter implements EngineAdapter {
     }
     this.id = options.defaultEngine;
     this.#onFallback = options.onFallback;
+    this.#profileEngine = options.profileEngine;
     // An engine given ready-made may already hold processes, so the kill switch must reach it.
     for (const [id, source] of this.#sources) if (typeof source !== 'function') this.#built.set(id, source);
   }
@@ -52,6 +62,16 @@ export class EngineRouter implements EngineAdapter {
     if (source === undefined) return undefined;
     const engine = typeof source === 'function' ? source() : source;
     this.#built.set(id, engine);
+    return engine;
+  }
+
+  /** A profile's engine (its own config folder), built on first use; undefined when it has none. */
+  #profile(id: string, dir: string): EngineAdapter | undefined {
+    const key = `${id}\u0000${dir}`;
+    const built = this.#profiles.get(key);
+    if (built) return built;
+    const engine = this.#profileEngine?.(id, dir);
+    if (engine) this.#profiles.set(key, engine);
     return engine;
   }
 
@@ -88,7 +108,9 @@ export class EngineRouter implements EngineAdapter {
       let engine: EngineAdapter | undefined;
       let failure: { code: EngineErrorCode; message: string } | undefined;
       try {
-        engine = this.#engine(id);
+        // The account's own profile runs the turn's first engine; backups run on their own sign-in.
+        const dir = i === 0 ? request.account?.profileDir : undefined;
+        engine = dir !== undefined ? this.#profile(id, dir) : this.#engine(id);
         if (!engine) failure = { code: 'UNKNOWN', message: `Engine ${id} is not available` };
       } catch (err) {
         failure = { code: 'ENGINE_CRASHED', message: `Engine ${id} could not start: ${String((err as Error)?.message ?? err)}` };
@@ -151,7 +173,7 @@ export class EngineRouter implements EngineAdapter {
   }
 
   async closeAll(): Promise<void> {
-    const results = await Promise.allSettled([...this.#built.values()].map((e) => e.closeAll?.()));
+    const results = await Promise.allSettled([...this.#built.values(), ...this.#profiles.values()].map((e) => e.closeAll?.()));
     const failed = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
     if (failed) throw failed.reason;
   }

@@ -1008,3 +1008,14 @@ export {
   type OwnServerClientErrorCode,
   type OwnServerDevice,
 } from './own-server/own-server-client.js';
+// Accounts and handover (owner, 2026-12-17).
+export { AccountStore, AccountStoreError, type AccountRecord, type AccountStoreErrorCode, type PlanStateReader } from './accounts/account-store.js';
+export {
+  AccountSwitcher,
+  type AccountPick,
+  type AccountPickInput,
+  type AccountRouting,
+  type AccountSwitcherOptions,
+} from './accounts/account-switch.js';
+export { buildHandover, handoverPrompt, scrub, HANDOVER_MAX_CHARS, type HandoverGit, type HandoverInput } from './accounts/handover.js';
+export { PROFILE_ENV, profileEnv } from './accounts/profiles.js';
