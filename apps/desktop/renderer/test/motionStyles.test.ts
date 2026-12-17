@@ -67,6 +67,8 @@ describe('living motion styles', () => {
       '.connections',
       '.account-meter-fill',
       '.account-card[data-near] .account-meter-fill',
+      '.update-notice-edge',
+      '.update-progress-fill',
     ]) {
       expect(css, part).toContain(part);
     }

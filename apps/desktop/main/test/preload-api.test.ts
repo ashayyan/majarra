@@ -21,7 +21,7 @@ describe('createRendererApi', () => {
     expect(invoke).not.toHaveBeenCalled();
   });
 
-  it('exposes only invoke, the eight push listeners, copyText and a frozen channel list', () => {
+  it('exposes only invoke, the nine push listeners, copyText and a frozen channel list', () => {
     const api = createRendererApi(vi.fn(), noSubscribe);
     expect(Object.keys(api).sort()).toEqual([
       'channels',
@@ -34,10 +34,27 @@ describe('createRendererApi', () => {
       'onRoutineFired',
       'onRunEvent',
       'onThreadUpdated',
+      'onUpdatesChanged',
       'onUsageUpdated',
     ]);
     expect(Object.isFrozen(api)).toBe(true);
     expect(Object.isFrozen(api.channels)).toBe(true);
+  });
+});
+
+describe('onUpdatesChanged (P5-B3)', () => {
+  it('subscribes on updates.changed only and hands the listener just the payload', () => {
+    let handler: ((payload: unknown) => void) | undefined;
+    const subscribe = vi.fn((_channel: string, h: (payload: unknown) => void) => {
+      handler = h;
+      return () => undefined;
+    });
+    const api = createRendererApi(vi.fn(), subscribe);
+    const listener = vi.fn();
+    api.onUpdatesChanged(listener);
+    expect(subscribe).toHaveBeenCalledWith('updates.changed', expect.any(Function));
+    handler?.({ state: 'ready' });
+    expect(listener).toHaveBeenCalledWith({ state: 'ready' });
   });
 });
 

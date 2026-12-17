@@ -15,6 +15,7 @@ export const EXPECTED_BRIDGE_KEYS: readonly string[] = [
   'onRoutineFired',
   'onRunEvent',
   'onThreadUpdated',
+  'onUpdatesChanged',
   'onUsageUpdated',
 ];
 
@@ -109,6 +110,8 @@ export const EXPECTED_CHANNELS: readonly string[] = [
   'updates.setCheck',
   'updates.checkNow',
   'updates.openPage',
+  'updates.restart',
+  'updates.later',
   'learn.list',
   'learn.keep',
   'learn.discard',

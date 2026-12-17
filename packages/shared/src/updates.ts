@@ -1,18 +1,24 @@
 import { z } from 'zod';
 
 /**
- * P5-B3: checking for a new Majarra version. Off by default. Main asks GitHub for the newest
- * published release of Majarra's own repository and compares it with this build's version. It
- * never downloads or installs anything: when a newer version is out, the person opens its page in
- * their own browser and runs the installer themselves, while the builds are not code-signed.
- * Drafts and pre-releases are never offered, so nothing shows until a release is published.
+ * P5-B3: new Majarra versions. On by default for installed release builds (2026-12-17, the owner:
+ * "I don't want to install the app by hand every time"); the person can turn it off in Settings.
+ *
+ * Two modes, chosen by main for the build it runs in:
+ * - `auto` (the Windows installer): electron-updater checks Majarra's own GitHub releases, downloads
+ *   a newer version in the background, checks its sha512 against the release's latest.yml, and
+ *   installs it when the person restarts (Restart now) or quits (Later). A beta build follows newer
+ *   betas and releases; a release build follows releases only.
+ * - `notify` (macOS, Linux, builds that cannot update themselves): main asks GitHub for the newest
+ *   published release and only tells the person, who opens its page in their own browser.
+ * Drafts are never offered, so nothing shows until a release is published.
  */
 
 /** Majarra's own repository. Main builds every address it opens from this, never from a reply. */
 export const UPDATE_REPOSITORY = 'ashayyan/majarra';
 
 /** How often the check runs on its own while it is on. */
-export const UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
+export const UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
 
 /** A released version: three numbers, no pre-release part. */
 export const RELEASE_VERSION_PATTERN = /^(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})$/;
@@ -27,24 +33,47 @@ export const updateSettingsSchema = z.strictObject({ check: z.boolean() });
 
 export type UpdateSettings = z.output<typeof updateSettingsSchema>;
 
-export const DEFAULT_UPDATE_SETTINGS: UpdateSettings = Object.freeze({ check: false });
+export const DEFAULT_UPDATE_SETTINGS: UpdateSettings = Object.freeze({ check: true });
 
 /**
- * `off`: the check is off and has not run. `checking`: a check is under way. `current`: this is
- * the newest published version (also when nothing is published yet). `available`: `latest` is
- * newer. `failed`: the last check could not reach GitHub or read its answer.
+ * `off`: updates are off and nothing has run. `checking`: a check is under way. `current`: this is
+ * the newest published version (also when nothing is published yet). `available` (notify mode):
+ * `latest` is newer; its page can be opened. `downloading` (auto mode): `latest` is coming down in
+ * the background, `progress` per cent. `ready` (auto mode): `latest` is downloaded and checked;
+ * it installs on Restart now or when Majarra quits. `failed`: the last check or download failed.
  */
-export const UPDATE_STATES = ['off', 'checking', 'current', 'available', 'failed'] as const;
+export const UPDATE_STATES = ['off', 'checking', 'current', 'available', 'downloading', 'ready', 'failed'] as const;
 export type UpdateState = (typeof UPDATE_STATES)[number];
+
+export const UPDATE_MODES = ['auto', 'notify'] as const;
+export type UpdateMode = (typeof UPDATE_MODES)[number];
 
 export const updateStatusSchema = z.strictObject({
   check: z.boolean(),
   state: z.enum(UPDATE_STATES),
+  mode: z.enum(UPDATE_MODES),
   current: buildVersion,
-  latest: z.string().regex(RELEASE_VERSION_PATTERN).nullable(),
+  latest: buildVersion.nullable(),
+  /** Per cent downloaded while `downloading`, else null. */
+  progress: z.number().int().min(0).max(100).nullable(),
+  /** True while a downloaded update waits and the person has not said Later to it. */
+  notice: z.boolean(),
   /** When the last check finished, ms since the epoch. */
   checkedAt: z.number().int().nonnegative().nullable(),
 });
+
+/** Main pushes the whole status on UPDATES_CHANGED_CHANNEL whenever it changes. */
+export const updatesChangedSchema = updateStatusSchema;
+
+export type UpdatesChangedParseResult =
+  | { ok: true; payload: UpdateStatus }
+  | { ok: false; issues: Array<{ path: string; code: string }> };
+
+export function parseUpdatesChangedPayload(payload: unknown): UpdatesChangedParseResult {
+  const result = updatesChangedSchema.safeParse(payload);
+  if (result.success) return { ok: true, payload: result.data };
+  return { ok: false, issues: result.error.issues.map((i) => ({ path: i.path.join('.'), code: i.code })) };
+}
 
 export type UpdateStatus = z.output<typeof updateStatusSchema>;
 
@@ -56,6 +85,10 @@ export const updateRequestSchemas = {
   'updates.checkNow': z.strictObject({}),
   // Open the newer version's release page in the default browser. Main builds the address.
   'updates.openPage': z.strictObject({}),
+  // Auto mode, an update ready: quit and install it now, then start Majarra again.
+  'updates.restart': z.strictObject({}),
+  // Auto mode, an update ready: hide the notice; it installs when Majarra quits.
+  'updates.later': z.strictObject({}),
 } as const;
 
 export const updateResponseSchemas = {
@@ -63,12 +96,15 @@ export const updateResponseSchemas = {
   'updates.setCheck': updateStatusSchema,
   'updates.checkNow': updateStatusSchema,
   'updates.openPage': z.strictObject({ opened: z.boolean() }),
+  'updates.restart': z.strictObject({ restarting: z.boolean() }),
+  'updates.later': updateStatusSchema,
 } as const;
 
 export type UpdateChannel = keyof typeof updateRequestSchemas;
 export const UPDATE_CHANNELS: readonly UpdateChannel[] = Object.freeze(Object.keys(updateRequestSchemas) as UpdateChannel[]);
 
 export type UpdateOpenPageResponse = z.output<(typeof updateResponseSchemas)['updates.openPage']>;
+export type UpdateRestartResponse = z.output<(typeof updateResponseSchemas)['updates.restart']>;
 
 /** The release page for a released version, on Majarra's own repository. */
 export function releasePageUrl(version: string): string | null {

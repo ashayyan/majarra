@@ -1,7 +1,12 @@
 name: Release
 
 # P0-B8: builds the unsigned per-user NSIS installer and attaches it to a DRAFT GitHub Release.
-# Nothing is published until someone presses Publish on the draft. The version comes from the tag
+# Nothing is published until someone presses Publish on the draft.
+# P5-B3 (2026-12-17): the draft also carries latest.yml and the installer's .blockmap. Installed
+# Windows builds read latest.yml from the newest published release (a beta build: the newest
+# release or pre-release) and update themselves, so publishing the draft is what ships an update.
+# A version with a pre-release part (0.1.0-beta.1) becomes a GitHub pre-release: beta builds take
+# it, release builds never see it. The version comes from the tag
 # or the input, so package.json stays at 0.0.0 on main. Two ways to start it:
 #   - push a tag like v0.1.0: builds that commit;
 #   - Actions > Release > Run workflow on main, with a version like 0.1.0: builds main's head; the
@@ -147,6 +152,14 @@ jobs:
         working-directory: apps/desktop/main
         run: node ../../../.github/scripts/check-fuses.cjs release/win-unpacked/Majarra.exe
 
+      - name: Update files for electron-updater (latest.yml, sha512, app-update.yml)
+        working-directory: apps/desktop/main
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          node ../../../.github/scripts/check-update-info.mjs release $env:VERSION win
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Install, launch, uninstall (per-user)
         env:
           VERSION: ${{ needs.check.outputs.version }}
@@ -163,10 +176,14 @@ jobs:
           Majarra $env:VERSION for Windows 10/11 (x64). Per-user install, no admin rights needed.
 
           This installer is not code-signed yet, so Windows SmartScreen shows "Windows protected your PC" on first run: choose More info, then Run anyway.
+
+          From this version on, Majarra updates itself: it downloads newer published versions in the background and finishes when you restart it (Settings > Updates turns this off).
           "@
           $flags = @('--draft', '--title', "Majarra $env:VERSION", '--notes', $notes)
           # A pushed tag must exist; a manual run targets the commit it built, and GitHub creates the tag on publish.
           if ($env:EVENT -eq 'workflow_dispatch') { $flags += @('--target', $env:GITHUB_SHA) } else { $flags += '--verify-tag' }
           if ($env:VERSION.Contains('-')) { $flags += '--prerelease' }
-          gh release create $env:TAG "apps/desktop/main/release/Majarra-Setup-$env:VERSION.exe" server-release/majarra-server.tar.gz server-release/majarra-server.tar.gz.sha256 server-release/install-server.sh @flags
+          $installer = "apps/desktop/main/release/Majarra-Setup-$env:VERSION.exe"
+          # latest.yml names the installer by its file name; GitHub keeps asset names as uploaded.
+          gh release create $env:TAG $installer "$installer.blockmap" apps/desktop/main/release/latest.yml server-release/majarra-server.tar.gz server-release/majarra-server.tar.gz.sha256 server-release/install-server.sh @flags
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

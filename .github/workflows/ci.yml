@@ -341,6 +341,13 @@ jobs:
         working-directory: apps/desktop/main
         run: node ../../../.github/scripts/check-fuses.cjs release/win-unpacked/Majarra.exe
 
+      # P5-B3: what the installed app's updater reads from a release must match the installer.
+      - name: Update files for electron-updater (latest.yml, sha512, app-update.yml)
+        working-directory: apps/desktop/main
+        run: |
+          node ../../../.github/scripts/check-update-info.mjs release (node -p "require('./package.json').version") win
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       # The taskbar, Start menu and title bar take the exe's icon; the installer shows its own.
       - name: App and installer carry Majarra's icon
         working-directory: apps/desktop/main
@@ -454,6 +461,10 @@ jobs:
       - name: Fuses, asar contents and renderer location
         working-directory: apps/desktop/main
         run: node ../../../.github/scripts/check-fuses.cjs release/linux-unpacked/majarra
+
+      - name: Update files for electron-updater (latest-linux.yml, sha512, app-update.yml)
+        working-directory: apps/desktop/main
+        run: node ../../../.github/scripts/check-update-info.mjs release "$(node -p "require('./package.json').version")" linux
 
       - name: Upload AppImage
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

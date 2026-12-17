@@ -13,16 +13,17 @@ import type { JobAlert } from './job-alerts.js';
 import { SETTINGS_FILE_NAME, readSettingsFile, writeSettingsKey } from './locale.js';
 
 /**
- * P5-B3: checking for a newer Majarra. Off until the person turns it on in Settings. Then, a
- * little after start and once a day, main asks GitHub's public API for the newest *published*
- * release of Majarra's own repository (drafts and pre-releases never show there) and compares its
- * version with this build's. A newer one is told once, by one desktop notification, and shown in
- * Settings with a button that opens its release page in the person's own browser.
+ * P5-B3: checking for a newer Majarra, notify mode (macOS, Linux, and any build that cannot update
+ * itself; the Windows installer updates itself, see auto-update.ts). On by default for a release
+ * build; the person can turn it off in Settings. A little after start and every 6 hours, main asks
+ * GitHub's public API for the newest *published* release of Majarra's own repository (drafts and
+ * pre-releases never show there) and compares its version with this build's. A newer one is told
+ * once, by one desktop notification, and shown in Settings with a button that opens its release
+ * page in the person's own browser.
  *
- * Nothing is downloaded or installed here. While the builds are not code-signed, the person runs
- * the installer from the release page themselves, the same way they installed Majarra. Only the
- * tag name of GitHub's answer is read: the release's notes and file links are never used, and
- * every address opened is built from the checked version number.
+ * Nothing is downloaded or installed here: the person runs the download from the release page
+ * themselves. Only the tag name of GitHub's answer is read: the release's notes and file links are
+ * never used, and every address opened is built from the checked version number.
  */
 
 const KEY = 'updates';
@@ -43,11 +44,15 @@ export interface UpdateSettingsFile {
   setNotified(version: string): void;
 }
 
-export function openUpdateSettings(dataDir: string): UpdateSettingsFile {
+/**
+ * `defaultOn`: whether updates are on when the person never chose (2026-12-17: on for a release
+ * build). A choice they made, on or off, is kept.
+ */
+export function openUpdateSettings(dataDir: string, defaultOn: boolean): UpdateSettingsFile {
   const file = path.join(dataDir, SETTINGS_FILE_NAME);
   const saved = readSettingsFile(file)?.[KEY];
   const record = typeof saved === 'object' && saved !== null ? (saved as Record<string, unknown>) : {};
-  let check = record.check === true;
+  let check = typeof record.check === 'boolean' ? record.check : defaultOn;
   let notified = typeof record.notified === 'string' && RELEASE_VERSION_PATTERN.test(record.notified) ? record.notified : null;
   const write = () => writeSettingsKey(dataDir, file, KEY, { check, notified });
   return {
@@ -79,10 +84,31 @@ export function releaseVersionOf(answer: unknown): string | null {
 }
 
 export type UpdateLogEvent =
-  | { event: 'update-check'; outcome: 'current' | 'available' | 'none-published' }
-  | { event: 'update-check-failed'; reason: 'network' | 'status' | 'answer' };
+  | { event: 'update-check'; outcome: 'current' | 'available' | 'none-published' | 'downloading' | 'ready' }
+  | { event: 'update-check-failed'; reason: 'network' | 'status' | 'answer' | 'download' };
 
-export interface UpdateCheckerDeps {
+/** What main and the IPC handlers need from either mode. */
+export interface Updates {
+  status(): UpdateStatus;
+  start(): void;
+  stop(): void;
+  setCheck(on: boolean): Promise<UpdateStatus>;
+  checkNow(options?: { automatic: boolean }): Promise<UpdateStatus>;
+  openPage(): Promise<{ opened: boolean }>;
+  restart(): { restarting: boolean };
+  later(): UpdateStatus;
+  /** Called with the whole status on every change, for the window's updates.changed push. */
+  onChange(listener: (status: UpdateStatus) => void): void;
+}
+
+/** Shared timer plumbing for both modes. */
+export interface UpdateTimers {
+  now?: () => number;
+  setTimer?: (fn: () => void, ms: number) => unknown;
+  clearTimer?: (handle: unknown) => void;
+}
+
+export interface UpdateCheckerDeps extends UpdateTimers {
   settings: UpdateSettingsFile;
   /** This build's version (app.getVersion()). */
   currentVersion: string;
@@ -93,9 +119,6 @@ export interface UpdateCheckerDeps {
   notify: (alert: JobAlert) => void;
   locale: () => Locale;
   log: (event: UpdateLogEvent) => void;
-  now?: () => number;
-  setTimer?: (fn: () => void, ms: number) => unknown;
-  clearTimer?: (handle: unknown) => void;
 }
 
 const WORDS: Readonly<Record<Locale, { title: string; body: (v: string) => string }>> = {
@@ -109,13 +132,14 @@ const WORDS: Readonly<Record<Locale, { title: string; body: (v: string) => strin
   },
 };
 
-export class UpdateChecker {
+export class UpdateChecker implements Updates {
   private state: UpdateState;
   private latest: string | null = null;
   private checkedAt: number | null = null;
   private inFlight: Promise<UpdateStatus> | null = null;
   private timer: unknown = null;
   private stopped = false;
+  private listener: ((status: UpdateStatus) => void) | null = null;
   private readonly now: () => number;
   private readonly setTimer: (fn: () => void, ms: number) => unknown;
   private readonly clearTimer: (handle: unknown) => void;
@@ -131,13 +155,33 @@ export class UpdateChecker {
     return {
       check: this.deps.settings.check(),
       state: this.state,
+      mode: 'notify',
       current: this.deps.currentVersion,
       latest: this.latest,
+      progress: null,
+      notice: false,
       checkedAt: this.checkedAt,
     };
   }
 
-  /** Starts the daily check if it is on; the first one runs a minute after start. */
+  onChange(listener: (status: UpdateStatus) => void): void {
+    this.listener = listener;
+  }
+
+  /** Notify mode installs nothing itself. */
+  restart(): { restarting: boolean } {
+    return { restarting: false };
+  }
+
+  later(): UpdateStatus {
+    return this.status();
+  }
+
+  private changed(): void {
+    this.listener?.(this.status());
+  }
+
+  /** Starts the regular check if it is on; the first one runs a minute after start. */
   start(): void {
     this.schedule(FIRST_CHECK_DELAY_MS);
   }
@@ -152,6 +196,7 @@ export class UpdateChecker {
     if (!on) {
       this.cancelTimer();
       if (this.state !== 'checking' && this.checkedAt === null) this.state = 'off';
+      this.changed();
       return this.status();
     }
     return this.checkNow({ automatic: false });
@@ -161,7 +206,9 @@ export class UpdateChecker {
   checkNow({ automatic }: { automatic: boolean } = { automatic: false }): Promise<UpdateStatus> {
     if (this.inFlight) return this.inFlight;
     this.state = 'checking';
+    this.changed();
     const run = this.runCheck(automatic).finally(() => {
+      this.changed();
       this.inFlight = null;
       if (this.deps.settings.check()) this.schedule(UPDATE_CHECK_INTERVAL_MS);
     });

@@ -176,6 +176,8 @@ describe('mock bridge', () => {
       'updates.setCheck',
       'updates.checkNow',
       'updates.openPage',
+      'updates.restart',
+      'updates.later',
       'learn.list',
       'learn.keep',
       'learn.discard',
