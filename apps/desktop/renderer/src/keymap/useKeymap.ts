@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent } from 'react';
+import { useEffectEvent, useLayoutEffect } from 'react';
 import { contextFor, resolveKey, THREAD_SCOPE, THREAD_SCOPE_ATTR, type KeyAction } from './keymap';
 
 /** Any open modal dialog (today the palette) takes the keyboard; only the kill switch gets past it. */
@@ -7,10 +7,12 @@ const modalOpen = () => document.querySelector('[role="dialog"][aria-modal="true
 /**
  * Binds the keymap to the window. `onAction` returns false when it could not act (Ctrl+7 with
  * three threads), so the key keeps its default.
+ * Bound in the commit, before the first paint (speed pass): the UI can show moments after the
+ * page's load, and a shortcut pressed the moment it shows must not be lost.
  */
 export function useKeymap(onAction: (action: KeyAction) => boolean): void {
   const act = useEffectEvent(onAction);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return;
       const action = resolveKey(e, contextFor(e.target, modalOpen()));

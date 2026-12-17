@@ -306,7 +306,7 @@ export class ThreadStore {
       .get(threadId) as { id: string; status: string; error_code: string | null } | undefined;
     if (last?.status !== 'error') return null;
     const known = (ENGINE_ERROR_CODES as readonly string[]).includes(last.error_code ?? '');
-    // By thread first, so the lookup stays on the message_thread index (run_id has none).
+    // Indexed either way: message_thread, or message_run (migration 49).
     const kept =
       this.db
         .prepare("SELECT 1 AS k FROM message WHERE thread_id = ? AND run_id = ? AND role = 'assistant' AND text != '' LIMIT 1")

@@ -54,6 +54,16 @@ export interface LaunchOptions {
   readonly fakePoint?: { readonly pointer?: unknown; readonly focus?: unknown };
   /** P12-Q1: more keys for main's settings file, such as `askBar`. */
   readonly settings?: Readonly<Record<string, unknown>>;
+  /**
+   * P7-Q1: run on this profile instead of a fresh one, e.g. one a first launch made and the spec
+   * then filled with history. The caller owns it: close() leaves it in place.
+   */
+  readonly profileDir?: string;
+}
+
+/** Remove a profile a spec made or kept (Windows may hold the WAL files for a moment). */
+export function removeProfileDir(dir: string): void {
+  removeProfile(dir);
 }
 
 export function assertBuilt(): void {
@@ -82,7 +92,8 @@ export async function launchApp(options: LaunchOptions = {}): Promise<LaunchedAp
   if (options.fakeScript !== undefined) env[FAKE_SCRIPT_ENV] = options.fakeScript;
   if (options.fakePoint !== undefined) env[FAKE_POINT_ENV] = JSON.stringify(options.fakePoint);
 
-  const profileDir = mkdtempSync(path.join(os.tmpdir(), 'majarra-e2e-'));
+  const ownProfile = options.profileDir === undefined;
+  const profileDir = options.profileDir ?? mkdtempSync(path.join(os.tmpdir(), 'majarra-e2e-'));
   const locale = options.locale ?? 'ar';
   const settings: Record<string, unknown> = {};
   if (locale !== 'system') settings.locale = locale;
@@ -106,12 +117,12 @@ export async function launchApp(options: LaunchOptions = {}): Promise<LaunchedAp
       profileDir,
       close: async () => {
         await launched.close().catch(() => undefined);
-        removeProfile(profileDir);
+        if (ownProfile) removeProfile(profileDir);
       },
     };
   } catch (error) {
     await app?.close().catch(() => undefined);
-    removeProfile(profileDir);
+    if (ownProfile) removeProfile(profileDir);
     throw error;
   }
 }

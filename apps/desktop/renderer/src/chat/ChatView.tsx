@@ -83,7 +83,8 @@ import { JobPanel } from '../jobs/JobPanel';
 import { isJobActive } from '../jobs/api';
 import { CodePanel, useWorktree } from '../code/CodePanel';
 import { ChatMenu, type ChatMenuItem } from './ChatMenu';
-import { TerminalPanel } from '../code/TerminalPanel';
+// Speed pass: the terminal loads apart from the start (screens.ts).
+import { TerminalPanel } from '../screens';
 import { AttachedFiles } from './AttachedFiles';
 import { useEngineUsage } from '../usage/RunCostLine';
 import { MicButton } from '../voice/MicButton';

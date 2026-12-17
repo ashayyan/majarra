@@ -1,4 +1,4 @@
-import { StrictMode } from 'react';
+import { StrictMode, useEffect, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './fonts';
 import './styles/tokens.css';
@@ -26,9 +26,9 @@ import './styles/code.css';
 import './styles/connections.css';
 import './styles/gallery.css';
 import './styles/askbar.css';
-import { App } from './App';
-import { AskBar } from './askbar/AskBar';
 import { isAskBarWindow } from './askbar/api';
+import { loadStartScreens } from './lazyScreen';
+import './screens';
 import { LocaleRoot } from './i18n';
 import { getBridge, initialLocale, type MajarraBridge } from './bridge';
 import type { GalaxyView } from './galaxy/model';
@@ -108,18 +108,43 @@ const root = document.getElementById('root');
 if (!root) throw new Error('missing #root');
 const mount = root;
 
-void resolveBridge().then(async ({ bridge, galaxy }) => {
+/** What this window shows, given the bridge and (dev page only) the sample galaxy. */
+type View = (bridge: MajarraBridge | null, galaxy: GalaxyView | undefined) => ReactNode;
+
+// Speed pass: each window fetches only its own UI, at the same time as the bridge and language.
+// P12-B1: main loads the same page as #ask-bar in the hotkey's small window, which never needs the app.
+const view: Promise<View> = isAskBarWindow(window.location.hash)
+  ? import('./askbar/AskBar').then(({ AskBar }) => (bridge) => <AskBar bridge={bridge} />)
+  : // Every screen a person can open right after start is fetched with the App chunk, in parallel,
+    // and is in before the first render, so a quick click or keystroke never lands on a screen
+    // that is not there yet (screens.ts, lazyScreen.tsx).
+    Promise.all([import('./App'), loadStartScreens()]).then(
+      ([{ App }]) =>
+        (bridge, galaxy) => <App bridge={bridge} {...(galaxy ? { galaxy } : {})} />,
+    );
+
+/** Speed pass: marks the first paint of the window's UI (`majarra-shell-painted`) for the perf budget (P7-Q1). */
+function PaintMark() {
+  useEffect(() => {
+    requestAnimationFrame(() =>
+      setTimeout(() => {
+        if (performance.getEntriesByName('majarra-shell-painted').length === 0) performance.mark('majarra-shell-painted');
+      }, 0),
+    );
+  }, []);
+  return null;
+}
+
+void Promise.all([
   // D21: ask main for the UI language before the first paint, so it never flips after load.
-  const locale = await initialLocale(bridge);
+  resolveBridge().then(async (resolved) => ({ ...resolved, locale: await initialLocale(resolved.bridge) })),
+  view,
+]).then(([{ bridge, galaxy, locale }, show]) => {
   createRoot(mount).render(
     <StrictMode>
       <LocaleRoot initialLocale={locale} bridge={bridge}>
-        {/* P12-B1: main loads the same page as #ask-bar in the hotkey's small window. */}
-        {isAskBarWindow(window.location.hash) ? (
-          <AskBar bridge={bridge} />
-        ) : (
-          <App bridge={bridge} {...(galaxy ? { galaxy } : {})} />
-        )}
+        {show(bridge, galaxy)}
+        <PaintMark />
       </LocaleRoot>
     </StrictMode>,
   );

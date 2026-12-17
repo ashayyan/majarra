@@ -243,6 +243,8 @@ test('360px, reduced motion: the editor takes the window, holds still, Tab stays
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto('/');
+  // The app starts after the page's load event: wait for the shell, as the other tests here do.
+  await expect(page.getByRole('button', { name: 'أوقف كل البوتات' })).toBeVisible();
   await palette(page, 'مهمة مجدولة جديدة');
   const dialog = page.getByRole('dialog', { name: 'أطلق مذنّبًا جديدًا' });
   await expect(dialog).toBeVisible();
