@@ -116,6 +116,8 @@ describe('local servers on the bridge', () => {
   it('a slow start does not hold the list: the others are offered now, its tools once it answers', async () => {
     let release: (() => void) | undefined;
     const gate = new Promise<void>((r) => (release = r));
+    let listed: (() => void) | undefined;
+    const answered = new Promise<void>((r) => (listed = r));
     const t = make(
       () => [
         {
@@ -127,12 +129,59 @@ describe('local servers on the bridge', () => {
           },
         },
       ],
-      { listTimeoutMs: 50 },
+      // Waits on the event, not on the clock: a slow machine only makes it later.
+      { listTimeoutMs: 50, onListed: (id) => void (id === ID && listed?.()) },
     );
     expect((await t.tools.list()).map((v) => v.name)).toEqual(['notion__search']);
     expect(t.problems).toEqual([]);
     release?.();
-    await expect.poll(async () => (await t.tools.list()).map((v) => v.name), { timeout: 5000 }).toContain('slow__echo');
+    await answered;
+    expect((await t.tools.list()).map((v) => v.name)).toContain('slow__echo');
+    expect(t.problems).toEqual([]);
+  });
+
+  it('a server slow to answer its first list after starting is still offered: the list’s short wait is not its limit', async () => {
+    let listed: (() => void) | undefined;
+    const answered = new Promise<void>((r) => (listed = r));
+    const problems: string[] = [];
+    const echo: McpTool = { name: 'echo', description: 'echo', inputSchema: { type: 'object' }, hints: {} };
+    // Answers its list later than the list waits (as a cold Windows machine can), and honours the signal.
+    const slowList = (signal?: AbortSignal) =>
+      new Promise<McpTool[]>((resolve, reject) => {
+        const timer = setTimeout(() => resolve([echo]), 200);
+        signal?.addEventListener('abort', () => {
+          clearTimeout(timer);
+          reject(new McpError('TIMEOUT', 'late'));
+        });
+      });
+    const t = make(
+      () => [
+        {
+          id: ID,
+          name: 'Cold',
+          open: () =>
+            Promise.resolve({
+              closed: false,
+              listTools: slowList,
+              callTool: () => Promise.resolve({ isError: false, content: [], text: '', truncated: false }),
+              close: () => Promise.resolve(),
+            } as unknown as McpClient),
+        },
+      ],
+      {
+        listTimeoutMs: 20,
+        onListed: (id) => void (id === ID && listed?.()),
+        // A failure ends the wait too, so the test says what went wrong instead of timing out.
+        onProblem: (p) => {
+          problems.push(p.code ?? p.kind);
+          listed?.();
+        },
+      },
+    );
+    expect((await t.tools.list()).map((v) => v.name)).toEqual(['notion__search']);
+    await answered;
+    expect(problems).toEqual([]);
+    expect((await t.tools.list()).map((v) => v.name)).toContain('cold__echo');
   });
 
   it('probe starts it again now, even after a failure, and says what came of it', async () => {

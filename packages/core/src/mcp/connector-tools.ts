@@ -370,8 +370,12 @@ export class ConnectorTools {
 
   async #startLocal(source: Source, read: Promise<LocalProbe>): Promise<LocalProbe> {
     try {
-      const client = await this.#client(source, AbortSignal.timeout(this.#options.localStartTimeoutMs ?? LOCAL_START_TIMEOUT_MS));
-      const tools = await client.listTools(AbortSignal.timeout(this.#options.listTimeoutMs ?? LIST_TIMEOUT_MS));
+      // One budget for the start and its first list: a server that just started (npx, a slow or
+      // busy machine) may be slow to answer its first list too, and this runs behind the list,
+      // never holding it, so the list's short wait does not apply here.
+      const deadline = AbortSignal.timeout(this.#options.localStartTimeoutMs ?? LOCAL_START_TIMEOUT_MS);
+      const client = await this.#client(source, deadline);
+      const tools = await client.listTools(deadline);
       if (this.#localReads.get(source.id) === read) {
         this.#lists.set(source.id, { at: this.#now(), tools });
         this.#localFailedAt.delete(source.id);

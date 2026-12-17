@@ -31,6 +31,7 @@ import { loadStartScreens } from './lazyScreen';
 import './screens';
 import { LocaleRoot } from './i18n';
 import { getBridge, initialLocale, type MajarraBridge } from './bridge';
+import { loadStartFonts } from './startFonts';
 import type { GalaxyView } from './galaxy/model';
 
 // Inside Electron the preload provides window.majarra. On the plain Vite dev server only,
@@ -139,7 +140,11 @@ void Promise.all([
   // D21: ask main for the UI language before the first paint, so it never flips after load.
   resolveBridge().then(async (resolved) => ({ ...resolved, locale: await initialLocale(resolved.bridge) })),
   view,
-]).then(([{ bridge, galaxy, locale }, show]) => {
+  // The brand fonts too, so no text is laid out in a fallback font first (startFonts.ts).
+  loadStartFonts(typeof document.fonts === 'undefined' ? undefined : document.fonts),
+]).then(([{ bridge, galaxy, locale }, show, fonts]) => {
+  // Read by the visual baseline (e2e/tests/visual.spec.ts): 'late' means the guard ran out.
+  document.documentElement.dataset['fonts'] = fonts;
   createRoot(mount).render(
     <StrictMode>
       <LocaleRoot initialLocale={locale} bridge={bridge}>
