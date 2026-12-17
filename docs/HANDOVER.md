@@ -1,6 +1,6 @@
 # Majarra (مجرة): HANDOVER.md
 
-Last updated: 2026-12-17 (Claude, Majarra coding thread). This file lets any agent (Claude, Devin, Codex) pick up the work where it stopped. The same file lives in the repo at `docs/HANDOVER.md`.
+Last updated: 2026-12-17, 11 PM Riyadh (Claude, Majarra coding thread). This file lets any agent (Claude, Devin, Codex) pick up the work where it stopped. The same file lives in the repo at `docs/HANDOVER.md`.
 
 ## 1. The project
 
@@ -24,23 +24,26 @@ Last updated: 2026-12-17 (Claude, Majarra coding thread). This file lets any age
 - Sends, payments, deletes and public posts wait for the person's yes in the app (except inside God mode, see 5, which the person turns on).
 - No release, no publishing, no change to `.github/workflows/release.yml` without Ahmed's OK. Voice model choice and masked secret fields (P12-L6) are parked for his call.
 
-## 4. Where it stands (main, Dec 17)
+## 4. Where it stands (main, Dec 17 evening)
 
-All 248 pull requests merged; no open PRs; CI green. Recent: #214-#243 (Devin's batch: terminal panel, own server, Slack MCP, UI tidy-ups, design v2), #244 skills pop-up, #245 connectors gallery (131 apps, 91 connect), #246 slash menu and attachments, #247 speed pass, #248 Windows test steadiness. Full built and not-built lists are in the plans doc and `docs/TASKS.md`.
+No open feature PRs except the automatic-updates PR (#270, merging once CI passes). CI green on main. Built on Dec 17: #244 skills pop-up, #245 connectors gallery, #246 slash menu and attachments, #247 speed pass, #248 Windows test steadiness, #249 this file, #259 (design v2 finish UX-11..14, UI tidy-ups, living motion with a Reduce motion switch, plan value at official prices with Refresh prices, Devin engine, PC control `open` tool and Windows Notepad test), #264 (accounts with limits and automatic HANDOVER.md switching, God mode, model teams), #268 (trophies and season pass, Grok updates: routines pause after 3 human-check stops, hidden bots), #269 app icon, #270 automatic updates. Migrations now run to v54.
 
-## 5. What is being built now (Ahmed approved all on Dec 17, in this order)
+## 5. Build list (Ahmed approved all on Dec 17)
 
 | # | Item | Status |
 | --- | --- | --- |
-| 1 | Design v2 finish (UX-11 to UX-14), UI tidy-ups (skills in one place, composer "+" menu, slim Claude Code banner, fewer gallery chips), and a living-motion pass: the app should feel alive, not static | in progress |
-| 2 | Official-price value of plan usage, with a Refresh prices button (models.dev, genai-prices; LiteLLM file already pinned) | in progress |
-| 3 | Devin as an engine (connect Devin like Claude or Codex); verify PC control end to end on Windows (P4-Q1 AC15, P4-Q2) | in progress |
-| 4 | Many AI accounts with a usage limit (default 90%) and an automatic HANDOVER.md to the next account (Claude, Codex, Antigravity, API); same-company rotation only where the terms allow | next |
-| 5 | Your own team of models per role (planner, builder, reviewer...), effort per role, cost estimate before the run | next |
-| 6 | God mode: off by default; a full-screen warning to turn on; the bot may then buy, order, install, move and delete apps on its own PC without asking each step; kill switch, caps and logs stay | next |
-| 7 | Trophies (bronze to platinum, constellations), a season pass with challenges, partner offers later | next |
-| 8 | Check Grok's newest features and build what fits | next |
-| Later | Website (landing + account dashboard), iPhone and Android apps, Startup mode (validate an idea, research competitors, build the product, connect payments, buy a domain and business email after the person confirms) | after the full app |
+| 1 | Design v2 finish, UI tidy-ups, living motion | done (#259) |
+| 2 | Official-price value of plan usage, Refresh prices | done (#259) |
+| 3 | Devin engine; PC control check on Windows CI | done (#259); real-PC checklist docs/trials/P4-win11.md waits for a run |
+| 4 | Many accounts, limit, automatic handover | done (#264); Gemini CLI and Antigravity engines not yet |
+| 5 | Model teams per role with estimates | done (#264) |
+| 6 | God mode (off by default, warning screen, typed phrase, time window, spending cap, floors kept) | done (#264); real payment wallet (P11-B4) not built |
+| 7 | Trophies and season pass | done (#268) |
+| 8 | Grok updates | done (#268); bigger GU rows in TASKS.md |
+| 9 | App icon, automatic updates, beta release 0.1.0-beta.1 | icon done (#269), updates #270, release next |
+| Later | Website, iPhone and Android apps, Startup mode | after the full app; Ahmed will discuss Startup mode in detail |
+
+Known follow-ups: closing the app on Windows CI sometimes takes up to 55 s; Settings now has 5 tabs; API keys appear in both Model APIs and Accounts; engine picker lists engines not installed; a "say yes in chat to approve" design (GU-4).
 
 ## 6. For Devin on Ahmed's Windows sandbox
 
@@ -49,3 +52,4 @@ Most useful there: run the real Windows checks no CI can do: P4-Q1 (Computer ope
 ## 7. Log
 
 - 2026-12-17: plans approved; build started (items 1-3 in parallel).
+- 2026-12-17 evening: items 1-8 merged; icon merged; automatic updates and beta release in progress.
