@@ -84,6 +84,7 @@ import {
   PlanHeadroom,
   PlanValue,
   PriceBook,
+  ModelTeams,
   createCodexBotEngine,
   resolveClaudeCommand,
   startMcpBridge,
@@ -292,6 +293,12 @@ function isTrustedSender(event: IpcMainInvokeEvent): boolean {
 }
 
 /** The UI language for words main shows itself (dialogs, the error page); Arabic if it cannot tell. */
+/** Model teams: each named role in the UI language, for its chat's title. */
+const TEAM_ROLE_NAMES = {
+  ar: { planner: 'المخطِّط', builder: 'المنفِّذ', reviewer: 'المراجِع', researcher: 'الباحث' },
+  en: { planner: 'Planner', builder: 'Builder', reviewer: 'Reviewer', researcher: 'Researcher' },
+} as const;
+
 function uiLocale(locale: LocaleSettings): 'ar' | 'en' {
   try {
     return locale.get();
@@ -802,6 +809,30 @@ if (!app.requestSingleInstanceLock()) {
     // Plan value: usage at the API list prices. Refresh prices fetches only on the person's press.
     const priceBook = new PriceBook(store.db);
     const planValueReport = new PlanValue({ db: store.db, book: priceBook });
+    // Model teams: roles with their own engine, model, effort and cap, run as a pipeline (above).
+    const modelTeams = new ModelTeams({
+      db: store.db,
+      bots: store.bots,
+      pipeline,
+      book: priceBook,
+      // Chat titles name each role in the person's language.
+      roleName: (kind) => TEAM_ROLE_NAMES[uiLocale(locale)][kind],
+    });
+    const teams = {
+      list: () => modelTeams.list(),
+      save: (input: Parameters<ModelTeams['save']>[0]) => modelTeams.save(input),
+      delete: (id: string) => modelTeams.delete(id),
+      estimate: (roles: Parameters<ModelTeams['estimate']>[0]) => modelTeams.estimate(roles),
+      run: (teamId: string, goal: string) => {
+        const started = modelTeams.run(teamId, goal);
+        // Only counts and the end state are logged: never the goal, a name or an answer.
+        void started.done.then((run) => log({ event: 'team-run-ended', status: run.status, roles: run.roles.length, sentBack: run.sentBack }));
+        return { runId: started.runId, threadIds: started.threadIds };
+      },
+      runs: (teamId: string) => modelTeams.runs(teamId),
+      exportPack: (teamId: string) => modelTeams.exportPack(teamId),
+      importPack: (text: string, botId: string) => modelTeams.importPack(text, botId),
+    };
     const planValue = {
       month: () => planValueReport.month(),
       setPlan: (engine: string, planName: string | null, monthlyUsd: number | null) =>
@@ -1583,6 +1614,7 @@ if (!app.requestSingleInstanceLock()) {
           voice,
           botSessions: createBotSessions(session.fromPartition(BOT_PARTITION)),
           pipelines,
+          teams,
           // P12-O3b: what the bots delivered, for the person to review, edit, keep or discard.
           documents: documentTools,
           // P12-M1b: files a bot remembers, picked in main's own dialog over the main window.

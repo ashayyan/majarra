@@ -9,6 +9,12 @@ const valueOf = (args: readonly string[], flag: string): string | undefined => {
 };
 
 describe('buildClaudeArgs', () => {
+  it('passes a model team role effort as --effort and refuses anything else', () => {
+    expect(valueOf(buildClaudeArgs({ ...base, effort: 'max' }), '--effort')).toBe('max');
+    expect(buildClaudeArgs(base)).not.toContain('--effort');
+    expect(() => buildClaudeArgs({ ...base, effort: '--danger' })).toThrow();
+  });
+
   it('runs headless with stream-json in and out, verbose', () => {
     const args = buildClaudeArgs(base);
     expect(args[0]).toBe('-p');

@@ -8,6 +8,7 @@
  */
 import type { Locale } from './i18n/locales';
 import { PLAN_UNIT_NAMES, type EnginePlanUnitsView, type PlanUnitName } from './galaxy/model';
+import type { TeamRoleView } from './teams/model';
 
 export const BRIDGE_CHANNELS = Object.freeze([
   'app.ping',
@@ -139,6 +140,14 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'recording.start',
   'recording.stop',
   'pipeline.start',
+  'team.list',
+  'team.save',
+  'team.delete',
+  'team.estimate',
+  'team.run',
+  'team.runs',
+  'team.exportPack',
+  'team.importPack',
   'bot.list',
   'bot.get',
   'bot.create',
@@ -730,6 +739,21 @@ export interface BridgeRequests {
    * steps' chats in order; NOT_FOUND when a bot is gone.
    */
   'pipeline.start': { title: string; goal: string; botIds: string[] };
+  /** Model teams: saved teams, newest change first. Resolves { teams }, checked with teams/model.ts readTeam. */
+  'team.list': Record<string, never>;
+  /** Make a team, or change one by id. Resolves the team; NOT_FOUND when the bot is gone. */
+  'team.save': { id?: string; name: string; botId: string; roles: TeamRoleView[] };
+  'team.delete': { id: string };
+  /** Per role and total, from the person's own runs in 30 days. Resolves a TeamEstimateView. */
+  'team.estimate': { roles: TeamRoleView[] };
+  /** Runs a saved team as a pipeline. Resolves { runId, threadIds }. */
+  'team.run': { teamId: string; goal: string };
+  /** The team's last runs with estimate and real cost per role. Resolves { runs }. */
+  'team.runs': { teamId: string };
+  /** The team as a pack: name and roles, never its bot or a key. Resolves { text }. */
+  'team.exportPack': { teamId: string };
+  /** A pack's text saved as a new team for the bot picked. PACK_INVALID or PACK_SECRET when refused. */
+  'team.importPack': { text: string; botId: string };
   /** Live bots, oldest first (P2-B1). Resolves { bots: BotSummary[] }, checked with listBots. */
   'bot.list': Record<string, never>;
   /** One live bot, or null. */

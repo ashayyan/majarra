@@ -108,6 +108,18 @@ describe('readUsage and wireToolNames', () => {
 });
 
 describe('OpenAiCompatEngine', () => {
+  it('sends a team role effort as reasoning_effort where the provider has it, and nothing elsewhere', async () => {
+    const log: FakeFetchLog[] = [];
+    await collect(engine('openai', { log }), 'plain', { effort: 'high' });
+    expect(log[0]?.body).toMatchObject({ reasoning_effort: 'high' });
+    const plain: FakeFetchLog[] = [];
+    await collect(engine('openai', { log: plain }), 'plain');
+    expect(plain[0]?.body).not.toHaveProperty('reasoning_effort');
+    const local: FakeFetchLog[] = [];
+    await collect(engine('ollama', { log: local }), 'plain', { effort: 'high' });
+    expect(local[0]?.body).not.toHaveProperty('reasoning_effort');
+  });
+
   it('sends the key only as a bearer header to the provider, with no redirects, and streams usage', async () => {
     const log: FakeFetchLog[] = [];
     const events = await collect(engine('openai', { log }), 'plain');

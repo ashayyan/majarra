@@ -169,6 +169,8 @@ export interface TurnStartParams {
   input: TextUserInput[];
   approvalPolicy?: AskForApproval | null;
   model?: string | null;
+  /** Reasoning effort for this turn and the ones after it: minimal, low, medium, high or xhigh. */
+  effort?: string | null;
 }
 
 export type TurnStatus = 'completed' | 'interrupted' | 'failed' | 'inProgress';
