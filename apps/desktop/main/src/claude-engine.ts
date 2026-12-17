@@ -32,6 +32,11 @@ export interface ClaudeEngineOptions {
   readonly onPlanReading?: (reading: ClaudePlanReading) => void;
   /** P9-B3: each thread's Claude Code hooks (output trimming), or undefined for none. */
   readonly hookSettings?: (threadId: string) => Readonly<Record<string, unknown>> | undefined;
+  /**
+   * Accounts (owner, 2026-12-17): extra environment for the CLI, only a profile's own config
+   * folder (CLAUDE_CONFIG_DIR) for a second plan. Never a token.
+   */
+  readonly env?: Readonly<Record<string, string>>;
 }
 
 /**
@@ -59,6 +64,7 @@ export function createClaudeEngine(options: ClaudeEngineOptions): EngineAdapter 
           ...(options.telemetry !== undefined && { telemetry: options.telemetry }),
           ...(options.onPlanReading !== undefined && { onPlanReading: options.onPlanReading }),
           ...(options.hookSettings !== undefined && { hookSettings: options.hookSettings }),
+          ...(options.env !== undefined && { env: options.env }),
         }),
       };
       made.add(cached.adapter);

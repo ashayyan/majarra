@@ -8,6 +8,7 @@
  */
 import type { Locale } from './i18n/locales';
 import { PLAN_UNIT_NAMES, type EnginePlanUnitsView, type PlanUnitName } from './galaxy/model';
+import type { TeamRoleView } from './teams/model';
 
 export const BRIDGE_CHANNELS = Object.freeze([
   'app.ping',
@@ -139,6 +140,14 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'recording.start',
   'recording.stop',
   'pipeline.start',
+  'team.list',
+  'team.save',
+  'team.delete',
+  'team.estimate',
+  'team.run',
+  'team.runs',
+  'team.exportPack',
+  'team.importPack',
   'bot.list',
   'bot.get',
   'bot.create',
@@ -230,6 +239,16 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'devin.pasteKey',
   'devin.forget',
   'devin.check',
+  'accounts.list',
+  'accounts.add',
+  'accounts.update',
+  'accounts.remove',
+  'accounts.reorder',
+  'accounts.setSettings',
+  'accounts.signIn',
+  'accounts.chat',
+  'accounts.answerSwitch',
+  'accounts.openHandover',
   'meetings.series',
   'meetings.get',
   'meetings.summary',
@@ -245,6 +264,9 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'pc.setApps',
   'pc.start',
   'pc.stop',
+  'godMode.get',
+  'godMode.enable',
+  'godMode.stop',
   'askBar.get',
   'askBar.set',
   'askBar.item',
@@ -730,6 +752,21 @@ export interface BridgeRequests {
    * steps' chats in order; NOT_FOUND when a bot is gone.
    */
   'pipeline.start': { title: string; goal: string; botIds: string[] };
+  /** Model teams: saved teams, newest change first. Resolves { teams }, checked with teams/model.ts readTeam. */
+  'team.list': Record<string, never>;
+  /** Make a team, or change one by id. Resolves the team; NOT_FOUND when the bot is gone. */
+  'team.save': { id?: string; name: string; botId: string; roles: TeamRoleView[] };
+  'team.delete': { id: string };
+  /** Per role and total, from the person's own runs in 30 days. Resolves a TeamEstimateView. */
+  'team.estimate': { roles: TeamRoleView[] };
+  /** Runs a saved team as a pipeline. Resolves { runId, threadIds }. */
+  'team.run': { teamId: string; goal: string };
+  /** The team's last runs with estimate and real cost per role. Resolves { runs }. */
+  'team.runs': { teamId: string };
+  /** The team as a pack: name and roles, never its bot or a key. Resolves { text }. */
+  'team.exportPack': { teamId: string };
+  /** A pack's text saved as a new team for the bot picked. PACK_INVALID or PACK_SECRET when refused. */
+  'team.importPack': { text: string; botId: string };
   /** Live bots, oldest first (P2-B1). Resolves { bots: BotSummary[] }, checked with listBots. */
   'bot.list': Record<string, never>;
   /** One live bot, or null. */
@@ -966,6 +1003,29 @@ export interface BridgeRequests {
   'devin.forget': Record<string, never>;
   /** Ask Devin who the token is, starting no session. Resolves { health }. */
   'devin.check': Record<string, never>;
+  /** Accounts and handover (owner, 2026-12-17). Resolves { accounts, ownOrder, settings }; no botId: the global order. */
+  'accounts.list': { botId?: string };
+  /** Resolves { account }. ownProfile: a second plan of the same CLI with its own config folder. */
+  'accounts.add': { kind: AccountKind; engine: string; label: string; planName?: string; ownProfile?: boolean };
+  /** At least one field. Resolves { account }; NOT_FOUND. */
+  'accounts.update': {
+    accountId: string;
+    label?: string;
+    planName?: string | null;
+    limitPercent?: number;
+    capUsd?: number | null;
+    capTokens?: number | null;
+  };
+  'accounts.remove': { accountId: string };
+  /** Every account once; with botId that bot's own order ([] puts it back on the global one). */
+  'accounts.reorder': { accountIds: string[]; botId?: string };
+  'accounts.setSettings': { askBeforeSwitch?: boolean; sameCompany?: boolean };
+  /** Opens a terminal running the CLI's own login. Resolves { opened, problem }. */
+  'accounts.signIn': { accountId: string };
+  /** Resolves { account, switches, ask } for the chat. */
+  'accounts.chat': { threadId: string };
+  'accounts.answerSwitch': { threadId: string; switchNow: boolean };
+  'accounts.openHandover': { threadId: string };
   /** Meeting series the bots recorded (P12-J3/J4). Resolves { series: MeetingSeriesView[] }. */
   'meetings.series': Record<string, never>;
   /** One series: decisions in force, open actions and its meetings. Resolves MeetingsView. */
@@ -996,6 +1056,19 @@ export interface BridgeRequests {
   'pc.start': { botId: string };
   /** Stop one bot, or all when none is named. Resolves PcView. */
   'pc.stop': { botId?: string };
+  /** God mode (2026-12-17): what is on now. Resolves GodModeView. */
+  'godMode.get': Record<string, never>;
+  /** Turn it on for a chat or a bot, after the warning, with the typed phrase. Resolves GodModeView. */
+  'godMode.enable': {
+    scope: GodModeScope;
+    minutes: GodModeWindow;
+    untilJobEnd: boolean;
+    cap: number;
+    currency: GodModeCurrency;
+    phrase: string;
+  };
+  /** Turn one session off, or all when none is named. Resolves GodModeView. */
+  'godMode.stop': { id?: string };
   /** The ask bar (P12-B1). Resolves AskBarView. */
   'askBar.get': Record<string, never>;
   /** Turn the hotkey on or off and choose its chord. Resolves AskBarView. */
@@ -1052,6 +1125,30 @@ export const ASK_BAR_ACCELERATOR_MAX = 60;
 /** Mirrors packages/shared/src/pc.ts (P11-B10). */
 export const PC_APPS_MAX = 32;
 export const PC_APP_INPUT_MAX = 260;
+
+/** God mode (2026-12-17); mirrors packages/shared/src/god-mode.ts. */
+export const GOD_MODE_WINDOWS = [15, 60, 240] as const;
+export type GodModeWindow = (typeof GOD_MODE_WINDOWS)[number];
+export const GOD_MODE_CURRENCIES = ['SAR', 'USD', 'EUR', 'GBP', 'AED'] as const;
+export type GodModeCurrency = (typeof GOD_MODE_CURRENCIES)[number];
+export const GOD_MODE_CAP_MAX = 10_000;
+export type GodModeScope = { kind: 'chat'; threadId: string } | { kind: 'bot'; botId: string };
+export interface GodModeSession {
+  id: string;
+  scope: GodModeScope;
+  startedAt: string;
+  /** When it turns itself off. */
+  endsAt: string;
+  untilJobEnd: boolean;
+  cap: number;
+  currency: GodModeCurrency;
+  spent: number;
+}
+export interface GodModeView {
+  sessions: GodModeSession[];
+  /** A connected app that can pay is there. */
+  paymentReady: boolean;
+}
 
 export interface PcView {
   /** False while the PC cannot be controlled on this computer yet. */
@@ -1169,6 +1266,57 @@ export const API_ENGINE_IDS = Object.freeze(['anthropic', 'openai', 'gemini', 'd
 export type ApiEngineId = (typeof API_ENGINE_IDS)[number];
 export const API_PROVIDER_HEALTH = Object.freeze(['ready', 'no_key', 'key_refused', 'not_running', 'unreachable'] as const);
 export type ApiProviderHealth = (typeof API_PROVIDER_HEALTH)[number];
+
+/** Mirrors packages/shared/src/accounts.ts (owner, 2026-12-17). */
+export const ACCOUNT_KINDS = Object.freeze(['claude_plan', 'codex_plan', 'copilot', 'devin', 'api_key', 'local'] as const);
+export type AccountKind = (typeof ACCOUNT_KINDS)[number];
+export const ACCOUNT_LOCAL_ENGINES = Object.freeze(['ollama', 'lmstudio'] as const);
+export const ACCOUNT_KEY_ENGINES = Object.freeze(['anthropic', 'openai', 'gemini', 'deepseek', 'xai', 'mistral', 'groq', 'openrouter'] as const);
+export const ACCOUNT_PROFILE_KINDS: readonly AccountKind[] = Object.freeze(['claude_plan', 'codex_plan']);
+export const ACCOUNTS_MAX = 20;
+export const ACCOUNT_LIMIT_MIN = 50;
+export const ACCOUNT_LIMIT_MAX = 100;
+export const ACCOUNT_LIMIT_DEFAULT = 90;
+export const ACCOUNT_LABEL_MAX = 40;
+export const ACCOUNT_USAGE_SOURCES = Object.freeze(['reported', 'spend', 'tokens', 'none'] as const);
+export const ACCOUNT_SIGN_IN_PROBLEMS = Object.freeze(['not_a_profile', 'no_terminal', 'failed'] as const);
+export interface AccountView {
+  accountId: string;
+  kind: AccountKind;
+  engine: string;
+  company: string;
+  label: string;
+  planName: string | null;
+  limitPercent: number;
+  capUsd: number | null;
+  capTokens: number | null;
+  ownProfile: boolean;
+  needsSignIn: boolean;
+  usage: {
+    percent: number | null;
+    source: (typeof ACCOUNT_USAGE_SOURCES)[number];
+    resetsAt: number | null;
+    monthUsd: number;
+    monthTokens: number;
+  };
+}
+export interface AccountSettingsView {
+  askBeforeSwitch: boolean;
+  sameCompany: boolean;
+}
+export interface AccountSwitchView {
+  switchId: string;
+  fromLabel: string;
+  toLabel: string;
+  percent: number;
+  handover: boolean;
+  at: string;
+}
+export interface AccountChatView {
+  account: { label: string; kind: AccountKind } | null;
+  switches: AccountSwitchView[];
+  ask: { fromLabel: string; toLabel: string; percent: number } | null;
+}
 
 /** Mirrors packages/shared/src/devin.ts (owner, 2026-12-17). */
 export const DEVIN_HEALTH = Object.freeze(['ready', 'no_key', 'key_refused', 'no_org', 'unreachable'] as const);
@@ -1655,6 +1803,7 @@ export const AUDIT_KINDS = Object.freeze([
   'routine_change',
   'routine_run',
   'job_change',
+  'god_mode',
 ] as const);
 export type AuditKind = (typeof AUDIT_KINDS)[number];
 

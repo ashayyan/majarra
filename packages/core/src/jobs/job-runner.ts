@@ -27,6 +27,8 @@ export interface JobRunnerOptions {
    * answered, done, failed, cancelled). Recording never stops the job.
    */
   readonly audit?: { record(entry: AuditRecord): boolean };
+  /** God mode (2026-12-17): a purchase within its cap goes through with no yes. Absent: never. */
+  readonly godMode?: { purchase(threadId: string, botId: string | null, total: { readonly amount: number; readonly currency: string }): GodPurchase };
   /** Every change of a job's state, for the job view (P11-F1). Errors are swallowed. */
   readonly onChange?: (job: Job) => void;
   /**
@@ -45,6 +47,23 @@ export interface JobRunnerOptions {
 }
 
 /** P12-D1: a step whose evidence is something that has to arrive. */
+/** God mode's answer to a purchase (core policy/god-mode.ts GodMode.purchase). */
+export type GodPurchase = 'ok' | 'off' | 'no_payment' | 'currency' | 'over_cap';
+
+/** What the purchase block says when God mode was on but left the purchase to the person. */
+const GOD_PURCHASE_WORDS: Record<Exclude<GodPurchase, 'ok' | 'off'>, string> = {
+  no_payment: 'God mode is on, but no payment method is connected, so this purchase waits for you.',
+  currency: 'God mode is on, but this total is not in the cap\'s currency, so this purchase waits for you.',
+  over_cap: 'God mode is on, but this total is more than what is left of its spending cap, so this purchase waits for you.',
+};
+
+/** A bot's block as the job keeps it: the total is only for God mode. */
+function withoutTotal(block: BotBlock): Omit<BotBlock, 'total'> {
+  const copy: Partial<BotBlock> = { ...block };
+  delete copy.total;
+  return copy as Omit<BotBlock, 'total'>;
+}
+
 type WaitEvidence = Extract<Evidence, { readonly kind: 'mail' | 'queue' }>;
 const isWait = (e: Evidence): e is WaitEvidence => e.kind === 'mail' || e.kind === 'queue';
 const HOUR_MS = 3_600_000;
@@ -90,6 +109,7 @@ export class JobRunner {
   readonly #sleep: (ms: number) => Promise<void>;
   readonly #onChange: JobRunnerOptions['onChange'];
   readonly #audit: JobRunnerOptions['audit'];
+  readonly #godMode: JobRunnerOptions['godMode'];
   readonly #loops = new Map<string, Promise<void>>();
   /** The running evidence check per job, stopped when the job is cancelled or the app quits. */
   readonly #checks = new Map<string, AbortController>();
@@ -137,6 +157,7 @@ export class JobRunner {
     this.#sleep = options.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
     this.#onChange = options.onChange;
     this.#audit = options.audit;
+    this.#godMode = options.godMode;
     this.#apps = options.apps ?? (() => []);
     this.#waitPollMs = options.waitPollMs ?? 60_000;
     this.#now = options.now ?? Date.now;
@@ -155,6 +176,11 @@ export class JobRunner {
     this.#changed(job.id);
     this.#kick(job.id);
     return job;
+  }
+
+  /** God mode (2026-12-17): a goal job is planning, running or waiting on the person in this chat. */
+  activeOn(threadId: string): boolean {
+    return this.#store.openFor(threadId) !== null;
   }
 
   /** Carries on every job that was planning or running (call once the app has started). */
@@ -415,13 +441,23 @@ export class JobRunner {
       if (next.outcome === 'cancelled') return this.#stopped(job);
       const signal = next.outcome === 'done' ? readSignal(next.reply) : null;
       if (item.pays && signal?.kind === 'blocked' && signal.block.kind === 'payment') {
-        return this.#askToPay(job, item, signal.block.question, signal.block.prepared);
+        // God mode (2026-12-17): a purchase within its cap goes through with no yes, once.
+        const god = signal.block.total === undefined ? null : (this.#godMode?.purchase(job.threadId, null, signal.block.total) ?? null);
+        if (god === 'ok') {
+          const yes = this.#payApproved.get(job.id) ?? new Set<number>();
+          yes.add(item.position);
+          this.#payApproved.set(job.id, yes);
+          this.#record(job, `step ${item.position + 1} purchase let through by God mode`);
+          this.#changed(job.id);
+          return;
+        }
+        return this.#askToPay(job, item, signal.block.question, signal.block.prepared, god);
       }
       // P11-B2: the person is never asked the same thing twice; a repeat is a failed try instead.
       if (signal?.kind === 'blocked' && this.#askedBefore(job.id, next.runId, item.position, signal.block)) {
         return this.#failed(job, item, repeatedBlock(signal.block, 'at this step'));
       }
-      if (signal?.kind === 'blocked') return this.#block(job, { ...signal.block, position: item.position });
+      if (signal?.kind === 'blocked') return this.#block(job, { ...withoutTotal(signal.block), position: item.position });
       if (item.pays && !approved) {
         // Nothing to say yes to: the bot did not stop at checkout with what it would buy.
         return this.#failed(job, item, 'a step that books or buys must stop before paying and end with a payment block that shows what, from whom and the exact total');
@@ -560,8 +596,10 @@ export class JobRunner {
   }
 
   /** P11-B8: the purchase the bot got ready, put to the person; nothing is paid until they say yes. */
-  #askToPay(job: Job, item: JobItem, question: string, prepared: string | undefined): void {
-    const shown = [question, prepared].filter((t): t is string => t !== undefined && t.trim().length > 0).join('\n\n');
+  #askToPay(job: Job, item: JobItem, question: string, prepared: string | undefined, god: GodPurchase | null = null): void {
+    // God mode was on but could not let it through: the job says why, and the person decides.
+    const why = god === null || god === 'off' || god === 'ok' ? undefined : GOD_PURCHASE_WORDS[god];
+    const shown = [why, question, prepared].filter((t): t is string => t !== undefined && t.trim().length > 0).join('\n\n');
     this.#block(job, {
       kind: 'purchase',
       question: `Step ${item.position + 1} ("${item.title.slice(0, 120)}") books or buys something. Should it go through as shown?`,

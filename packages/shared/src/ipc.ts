@@ -15,6 +15,7 @@ import { botFileRequestSchemas } from './bot-files.js';
 import { recordingRequestSchemas } from './recording.js';
 import { botSessionRequestSchemas } from './bot-sessions.js';
 import { pipelineRequestSchemas } from './pipeline.js';
+import { modelTeamRequestSchemas } from './model-team.js';
 import { botRequestSchemas, CHAT_MODES, isBotModelId } from './bot.js';
 import { botPackRequestSchemas } from './bot-pack.js';
 import { roomRequestSchemas } from './room.js';
@@ -33,9 +34,11 @@ import { slackClientRequestSchemas } from './slack-client.js';
 import { localMcpRequestSchemas } from './local-mcp.js';
 import { apiProviderRequestSchemas } from './api-providers.js';
 import { devinRequestSchemas } from './devin.js';
+import { accountRequestSchemas } from './accounts.js';
 import { meetingRequestSchemas } from './meetings.js';
 import { browserRequestSchemas } from './browser.js';
 import { pcRequestSchemas } from './pc.js';
+import { godModeRequestSchemas } from './god-mode.js';
 import { askBarRequestSchemas } from './ask-bar.js';
 import { yesRulesRequestSchemas } from './yes-rules.js';
 import { alwaysAllowRequestSchemas } from './always-allow.js';
@@ -185,6 +188,8 @@ export const ipcRequestSchemas = {
   ...recordingRequestSchemas,
   // Pipelines (P12-H4): bots in order, each step in a chat of its own.
   ...pipelineRequestSchemas,
+  // Model teams (2026-12-17): roles with their own engine, model, effort and cap, run as a pipeline.
+  ...modelTeamRequestSchemas,
   // Bots (P2-B1): list, get, create, update and delete (archive when the bot has history).
   ...botRequestSchemas,
   // Bot packs (P12-B13): export chosen bots, read a pack before importing, import at Ask every time.
@@ -223,11 +228,15 @@ export const ipcRequestSchemas = {
   ...apiProviderRequestSchemas,
   // Devin (owner, 2026-12-17): the person's Devin token from the clipboard into the vault, and a check.
   ...devinRequestSchemas,
+  // Accounts and handover (owner, 2026-12-17): accounts in order, limits, switches with HANDOVER.md.
+  ...accountRequestSchemas,
   ...meetingRequestSchemas,
   // Majarra's own browser (P11-B9): watch it, take and hand back control, close it, place the view.
   ...browserRequestSchemas,
   // Control of the PC (P11-B10): allowed apps per bot, start and stop. Only the person sets these.
   ...pcRequestSchemas,
+  // God mode (2026-12-17): turned on only by the person, behind a warning and a typed phrase.
+  ...godModeRequestSchemas,
   // The ask bar (P12-B1): its hotkey setting, and close / submit from the bar itself.
   ...askBarRequestSchemas,
   // Which actions need a yes (P12-L1). Spend and passwords always ask.

@@ -39,6 +39,24 @@
     transition-duration: var(--dur-press);
   }
 
+  /* ---------- God mode: the warning arrives calmly, its three parts one after another; the bar's
+     dot pulses slowly while it is on (the bar says it in words too) ---------- */
+  :root:not([data-motion='still']) :is(.god-screen-body, .god-bar) {
+    animation: motion-rise var(--dur-enter) var(--ease-out) both;
+  }
+
+  :root:not([data-motion='still']) .god-section:nth-child(2) {
+    animation: motion-rise var(--dur-enter) var(--ease-out) calc(2 * var(--stagger)) both;
+  }
+
+  :root:not([data-motion='still']) .god-section:nth-child(3) {
+    animation: motion-rise var(--dur-enter) var(--ease-out) calc(4 * var(--stagger)) both;
+  }
+
+  :root:not([data-motion='still']) .god-bar-dot {
+    animation: motion-wait 2.4s var(--ease-in-out) infinite;
+  }
+
   /* ---------- Screens and cards rise in, a little staggered ---------- */
   :root:not([data-motion='still']) :is(.connections, .approval-card, .offer-notice, .job, .brief-card, .engine-connect) {
     animation: motion-rise var(--dur-enter) var(--ease-out) both;
@@ -114,6 +132,24 @@
     animation: motion-breathe 2.4s var(--ease-in-out) infinite;
   }
 
+  /* ---------- Model team: each role a planet on its own orbit, at its own pace ---------- */
+  :root:not([data-motion='still']) .team-orbit-arm {
+    animation: team-orbit-turn var(--period, 12s) linear infinite;
+  }
+
+  :root:not([data-motion='still']) .team-orbit-planet {
+    animation: motion-breathe 4.8s var(--ease-in-out) infinite;
+  }
+
+  /* It turns with the reading direction. */
+  :root:not([data-motion='still']) [dir='rtl'] .team-orbit-arm {
+    animation-direction: reverse;
+  }
+
+  :root:not([data-motion='still']) .team-orbit[data-busy] .team-orbit-arm {
+    animation-duration: calc(var(--period, 12s) / 3);
+  }
+
   /* ---------- Streaming: a living caret ---------- */
   :root:not([data-motion='still']) .msg-caret[data-motion='blink'] {
     transform-origin: bottom;
@@ -135,6 +171,39 @@
 
   :root:not([data-motion='still']) .run-state[data-state='live'] .run-state-trail > span:nth-child(3) {
     animation-delay: 240ms;
+  }
+
+  /* ---------- Accounts (owner, 2026-12-17): meters fill, cards glide into their new order ---------- */
+  /* Fill mode backwards: once in, the card's own transform (a glide, a lift) is free to move. */
+  :root:not([data-motion='still']) .account-card {
+    animation: motion-rise var(--dur-enter) var(--ease-out) backwards;
+    transition:
+      transform 280ms var(--ease-spring),
+      opacity var(--dur-hover) var(--ease-out);
+  }
+
+  :root:not([data-motion='still']) .account-card:nth-child(2) {
+    animation-delay: calc(1 * var(--stagger));
+  }
+
+  :root:not([data-motion='still']) .account-card:nth-child(n + 3) {
+    animation-delay: calc(2 * var(--stagger));
+  }
+
+  :root:not([data-motion='still']) .account-card[data-dragging] {
+    transform: scale(1.02);
+  }
+
+  :root:not([data-motion='still']) .account-meter-fill {
+    animation: account-fill 700ms var(--ease-out) backwards;
+    transition: transform 450ms var(--ease-out);
+  }
+
+  /* A card at its limit: its meter breathes, so the switch to come is felt, not only read. */
+  :root:not([data-motion='still']) .account-card[data-near] .account-meter-fill {
+    animation:
+      account-fill 700ms var(--ease-out) backwards,
+      account-near 2.4s var(--ease-in-out) 700ms infinite;
   }
 }
 
@@ -189,6 +258,27 @@
   block-size: 8px;
   border-radius: 50%;
   background: var(--gold);
+}
+
+@keyframes account-fill {
+  from {
+    transform: scaleX(0);
+  }
+
+  to {
+    transform: scaleX(var(--fill));
+  }
+}
+
+@keyframes account-near {
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.6;
+  }
 }
 
 @keyframes motion-rise {
@@ -269,4 +359,13 @@
 
 .run-state:dir(rtl) {
   --trail-dir: -1;
+}
+
+@keyframes team-orbit-turn {
+  from {
+    transform: rotate(var(--start));
+  }
+  to {
+    transform: rotate(calc(var(--start) + 360deg));
+  }
 }

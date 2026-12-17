@@ -1,4 +1,4 @@
-import type { EngineDetectResult, EngineErrorCode, EngineEvent, EngineInput } from '@majarra/shared';
+import type { EngineDetectResult, EngineErrorCode, EngineEvent, EngineInput, TeamEffort } from '@majarra/shared';
 
 /** Every adapter must end a run within this long after its AbortSignal fires. */
 export const CANCEL_DEADLINE_MS = 1_000;
@@ -59,6 +59,12 @@ export interface EngineRunRequest {
    */
   readonly model?: string;
   /**
+   * Model teams: how hard the model thinks, in Majarra's levels; each adapter maps it to its own
+   * setting (shared ENGINE_EFFORT) and ignores it when it has none. Part of the config fingerprint
+   * like model. Absent: the engine's default.
+   */
+  readonly effort?: TeamEffort;
+  /**
    * The bot asks for every step (approval level ask_always, P2-B8): the engine must route every
    * tool call to the permission handler, including the reads it would otherwise run unasked.
    * Part of the config fingerprint like model. Absent or false: the engine's default prompting.
@@ -86,6 +92,12 @@ export interface EngineRunRequest {
    * (or `recoveryPrompt`) as for a new session. A session that has seen nothing yet is kept.
    */
   readonly fresh?: boolean;
+  /**
+   * Accounts (owner, 2026-12-17): the account this turn runs on. With `profileDir`, EngineRouter
+   * runs the turn on that profile's own engine: the same CLI started with its own config folder.
+   * Read only by EngineRouter; a single adapter ignores it. Never a key or token.
+   */
+  readonly account?: { readonly id: string; readonly profileDir?: string };
   /** Called by EngineRouter when a backup takes the turn over, before any of its events. Core-only. */
   readonly onEngineSwitch?: (engine: string, model: string | undefined, reason: EngineErrorCode) => void;
   /**
@@ -119,6 +131,8 @@ export interface EngineWarmRequest {
   readonly instructions?: string;
   /** Same meaning as EngineRunRequest.model. */
   readonly model?: string;
+  /** Same meaning as EngineRunRequest.effort. */
+  readonly effort?: TeamEffort;
   /** Same meaning as EngineRunRequest.askEveryTool. */
   readonly askEveryTool?: boolean;
   /** Same meaning as EngineRunRequest.engine. */

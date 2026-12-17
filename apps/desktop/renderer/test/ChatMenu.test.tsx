@@ -33,7 +33,7 @@ describe('chat header menu', () => {
     await user.click(more);
     const menu = screen.getByRole('menu', { name: words.chatMore });
     expect(more).toHaveAttribute('aria-expanded', 'true');
-    expect([...menu.querySelectorAll('[role^="menuitem"]')].map((el) => el.textContent)).toEqual([words.jobStartOpen, words.cmdCode, words.chatNew]);
+    expect([...menu.querySelectorAll('[role^="menuitem"]')].map((el) => el.textContent)).toEqual([words.jobStartOpen, words.cmdCode, words.godOpen, words.chatNew]);
     expect(screen.getByText(words.jobStartOpen)).toHaveFocus();
 
     await user.keyboard('{End}');
@@ -43,6 +43,17 @@ describe('chat header menu', () => {
     await user.keyboard('{ArrowUp}{Enter}');
     expect(onNewChat).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  it('God mode… opens its full-screen warning, and Keep it off closes it (2026-12-17)', async () => {
+    const { words, user } = open('en');
+    await screen.findByText(words.chatEmptyTitle);
+    await user.click(screen.getByRole('button', { name: words.chatMore }));
+    await user.click(screen.getByText(words.godOpen));
+    expect(screen.getByRole('dialog', { name: words.godTitle })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: words.godOn })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: words.godKeepOff }));
+    expect(screen.queryByRole('dialog', { name: words.godTitle })).toBeNull();
   });
 
   it('Escape and a click outside close it; Escape gives focus back to the button', async () => {

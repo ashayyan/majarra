@@ -148,6 +148,21 @@ none either, but needs an account, routes OAuth through its own domain and sends
 - Prompt injection: web, file and screen content is tagged untrusted; any risky tool call in
   a turn that read untrusted content is forced to "ask".
 - Kill switch aborts every run, kills CLI child processes and stops UIA actions.
+- God mode (owner, 2026-12-17; TASKS P12-L10): off by default and in memory only, so a restart
+  turns it off. The person turns it on per chat or per bot from a full-screen warning (ar, en) by
+  typing a phrase, with a time window (15 min, 1 h by default, 4 h) and a spending cap; it ends at
+  the window's end, at the job's end (unless the person keeps the whole window), at Stop on its red
+  bar and at the kill switch. While on, a step runs with no yes: any app on the PC, installs
+  (winget, choco, scoop), file moves, deletes to the Recycle Bin, app settings, the browser, an
+  app's reads, writes and sends inside the job, and purchases with a readable amount within the cap
+  and a connected payment method. Floors that stay, as hard checks (core `policy/god-mode.ts`,
+  tested): the kill switch; the cap; every step and every refusal in the audit log; never turning
+  off antivirus, the firewall, Windows security or updates; never password managers, banking apps
+  or security settings; never a password or a card number typed; never the engines' token files
+  (~/.claude, ~/.codex); no trades or crypto. What God mode cannot judge still asks: a permanent
+  delete, other system changes, the engines' config, an input not seen, an app's delete or public
+  post, an unnamed app tool, an unreadable purchase, a browser pay button no counted purchase
+  opened. The person's own Ask first rules and steps only they can approve still win.
 - Redaction filter on logs, audit and telemetry.
 
 ---

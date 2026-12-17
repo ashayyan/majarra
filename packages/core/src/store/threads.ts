@@ -7,6 +7,7 @@ import {
   type ChatMode,
   type EngineErrorCode,
   type MessageRole,
+  type TeamEffort,
   type ThreadDetail,
   type ThreadMessage,
   type ThreadSummary,
@@ -48,6 +49,14 @@ export interface ThreadStoreOptions {
    * before P4-B3 (the migration could only mask token shapes). Default: token shapes only.
    */
   redactor?: Redactor;
+}
+
+/** A chat's own picks (P11-F6 mode, P8-F2 model, a model team role's engine and effort). */
+export interface ThreadChoice {
+  readonly mode?: ChatMode;
+  readonly model?: string;
+  readonly engine?: string;
+  readonly effort?: TeamEffort;
 }
 
 export interface ThreadRow {
@@ -156,12 +165,15 @@ export class ThreadStore {
     roomId?: string | undefined;
     mode?: ChatMode | undefined;
     model?: string | undefined;
+    /** Model teams: a role's own engine and effort for this chat; absent keeps the bot's engine. */
+    engine?: string | undefined;
+    effort?: TeamEffort | undefined;
   }): ThreadSummary {
     const botId = input.botId ?? null;
     const roomId = input.roomId ?? null;
     if (botId !== null && roomId !== null) throw new RoomStoreError('ROOM_INVALID');
     // A room's members keep their own levels and models; a chat's own pick is for a chat.
-    if (roomId !== null && (input.mode !== undefined || input.model !== undefined)) throw new RoomStoreError('ROOM_INVALID');
+    if (roomId !== null && (input.mode !== undefined || input.model !== undefined || input.engine !== undefined || input.effort !== undefined)) throw new RoomStoreError('ROOM_INVALID');
     if (botId !== null && this.db.prepare('SELECT 1 FROM bot WHERE id = ? AND archived_at IS NULL').get(botId) === undefined) {
       throw new BotStoreError('BOT_NOT_FOUND');
     }
@@ -180,8 +192,8 @@ export class ThreadStore {
       updated_at: at,
     };
     this.db
-      .prepare('INSERT INTO thread (id, title, bot_id, room_id, mode, model, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(row.id, row.title, row.bot_id, row.room_id, row.mode, row.model, row.created_at, row.updated_at);
+      .prepare('INSERT INTO thread (id, title, bot_id, room_id, mode, model, engine, effort, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(row.id, row.title, row.bot_id, row.room_id, row.mode, row.model, input.engine ?? null, input.effort ?? null, row.created_at, row.updated_at);
     return toSummary(row);
   }
 
@@ -194,13 +206,17 @@ export class ThreadStore {
     return row !== undefined && row.bot_id === null && row.room_id === null;
   }
 
-  /** The chat's own mode and model, picked when it started; absent ones keep the bot's or the default. */
-  choice(id: string): { readonly mode?: ChatMode; readonly model?: string } | undefined {
-    const row = this.db.prepare('SELECT mode, model FROM thread WHERE id = ?').get(id) as Pick<ThreadRow, 'mode' | 'model'> | undefined;
+  /** The chat's own mode, model, engine and effort, picked when it started; absent ones keep the bot's or the default. */
+  choice(id: string): ThreadChoice | undefined {
+    const row = this.db.prepare('SELECT mode, model, engine, effort FROM thread WHERE id = ?').get(id) as
+      | (Pick<ThreadRow, 'mode' | 'model'> & { engine: string | null; effort: TeamEffort | null })
+      | undefined;
     if (!row) return undefined;
     return {
       ...(row.mode !== null && { mode: row.mode }),
       ...(row.model !== null && { model: row.model }),
+      ...(row.engine !== null && { engine: row.engine }),
+      ...(row.effort !== null && { effort: row.effort }),
     };
   }
 

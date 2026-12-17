@@ -73,6 +73,7 @@ import {
   draftSkillFromRecording,
   VoiceError,
   type VoiceService,
+  ModelTeamError,
 } from '@majarra/core';
 import {
   type SkillSummary,
@@ -113,6 +114,10 @@ import {
   AUDIT_EXPORT_MAX,
   type AuditEvent,
   type Bot,
+  type ModelTeam,
+  type TeamEstimate,
+  type TeamRole,
+  type TeamRun,
   type Room,
   type Routine,
   type Schedule,
@@ -133,6 +138,7 @@ import {
   type CatalogueEntryView,
   type BrowserState,
   type PcState,
+  type GodModeState,
   type AskBarItem,
   type AskBarState,
   type PhoneSettings,
@@ -161,6 +167,7 @@ import {
   RoomRuleError,
   RoutineRuleError,
   SecretUnavailableError,
+  TeamRuleError,
   VoiceRuleError,
   type IpcHandlers,
 } from './ipc-router.js';
@@ -184,6 +191,7 @@ import type { SlackClientForIpc } from './slack-connector.js';
 import type { LocalMcpForIpc } from './local-mcp.js';
 import type { ApiProvidersForIpc } from './api-providers.js';
 import type { DevinAccountForIpc } from './devin-account.js';
+import { AccountNotFound, type AccountsForIpc } from './accounts.js';
 
 export {
   BotRuleError,
@@ -290,6 +298,12 @@ export interface HandlerContext {
    * NotFoundError for a bot that is gone. Without it, pipeline.start answers NOT_IMPLEMENTED.
    */
   pipelines?: { start: (input: { title: string; goal: string; botIds: readonly string[] }) => { threadIds: string[] } };
+  /**
+   * Model teams: saved teams of roles, estimates from the person's own runs, runs as a pipeline,
+   * packs. Core's ModelTeams fits it, run wrapped to start in the background. Without it, team.*
+   * answer NOT_IMPLEMENTED.
+   */
+  teams?: TeamService;
   /**
    * Documents a bot delivered (P12-O3b), reviewed and edited before keeping; core DocumentTools fits
    * it. Edits change the file only and never reach the bot. Throws DocumentNotFoundError for an id it
@@ -436,12 +450,16 @@ export interface HandlerContext {
   apiProviders?: ApiProvidersForIpc;
   /** Devin's token (owner, 2026-12-17). Without it, devin.* answer NOT_IMPLEMENTED. */
   devin?: DevinAccountForIpc;
+  /** Accounts and handover (owner, 2026-12-17). Without it, accounts.* answer NOT_IMPLEMENTED. */
+  accounts?: AccountsForIpc;
   /** Meetings the bots recorded (P12-J3/J4), read and forgotten by the person. Without it, meetings.* answer NOT_IMPLEMENTED. */
   meetings?: MeetingsForIpc;
   /** Majarra's own browser (P11-B9). Without it, browser.* answer NOT_IMPLEMENTED. */
   browser?: BrowserForIpc;
   /** Control of the PC (P11-B10). Without it, pc.* answer NOT_IMPLEMENTED. */
   pc?: PcForIpc;
+  /** God mode (2026-12-17). Without it, godMode.* answer NOT_IMPLEMENTED. */
+  godMode?: GodModeForIpc;
   /** The ask bar (P12-B1). Without it, askBar.* answer NOT_IMPLEMENTED. */
   askBar?: AskBarForIpc;
   /** Deep links (P12-I5): hands over a link that arrived before the window listened. */
@@ -477,6 +495,53 @@ function redactSecretError(error: unknown): Error {
     return new SecretUnavailableError();
   }
   return new Error(`Secret store failed: ${error instanceof SecretStoreError ? error.code : 'UNEXPECTED'}`);
+}
+
+/** What main's team.* handlers need; core ModelTeams fits it (run returns once the first step starts). */
+export interface TeamService {
+  list(): ModelTeam[];
+  save(input: { id?: string | undefined; name: string; botId: string; roles: readonly TeamRole[] }): ModelTeam;
+  delete(id: string): boolean;
+  estimate(roles: readonly TeamRole[]): TeamEstimate;
+  run(teamId: string, goal: string): { runId: string; threadIds: readonly string[] };
+  runs(teamId: string): TeamRun[];
+  exportPack(teamId: string): string;
+  importPack(text: string, botId: string): ModelTeam;
+}
+
+type TeamChannel = 'team.list' | 'team.save' | 'team.delete' | 'team.estimate' | 'team.run' | 'team.runs' | 'team.exportPack' | 'team.importPack';
+
+/** A gone team or bot reads as NOT_FOUND; the other refusals carry their code only. */
+function teamCall<T>(call: () => T): T {
+  try {
+    return call();
+  } catch (error) {
+    if (error instanceof ModelTeamError) {
+      if (error.code === 'NOT_FOUND' || error.code === 'BOT_GONE') throw new NotFoundError();
+      throw new TeamRuleError(error.code);
+    }
+    throw error;
+  }
+}
+
+export function teamHandlers(teams: TeamService | undefined, notYet: (channel: string) => () => Promise<never>): Pick<IpcHandlers, TeamChannel> {
+  if (!teams) {
+    const channels: TeamChannel[] = ['team.list', 'team.save', 'team.delete', 'team.estimate', 'team.run', 'team.runs', 'team.exportPack', 'team.importPack'];
+    return Object.fromEntries(channels.map((c) => [c, notYet(c)])) as unknown as Pick<IpcHandlers, TeamChannel>;
+  }
+  return {
+    'team.list': async () => ({ teams: teams.list() }),
+    'team.save': async (input) => teamCall(() => teams.save(input)),
+    'team.delete': async ({ id }) => ({ deleted: teams.delete(id) }),
+    'team.estimate': async ({ roles }) => teams.estimate(roles),
+    'team.run': async ({ teamId, goal }) => {
+      const started = teamCall(() => teams.run(teamId, goal));
+      return { runId: started.runId, threadIds: [...started.threadIds] };
+    },
+    'team.runs': async ({ teamId }) => ({ runs: teams.runs(teamId) }),
+    'team.exportPack': async ({ teamId }) => ({ text: teamCall(() => teams.exportPack(teamId)) }),
+    'team.importPack': async ({ text, botId }) => teamCall(() => teams.importPack(text, botId)),
+  };
 }
 
 function secretHandlers(
@@ -1555,6 +1620,75 @@ function phoneHandlers(
 }
 
 /** Devin (owner, 2026-12-17): main's DevinAccount fits it. No answer ever carries the token. */
+type AccountChannels =
+  | 'accounts.list'
+  | 'accounts.add'
+  | 'accounts.update'
+  | 'accounts.remove'
+  | 'accounts.reorder'
+  | 'accounts.setSettings'
+  | 'accounts.signIn'
+  | 'accounts.chat'
+  | 'accounts.answerSwitch'
+  | 'accounts.openHandover';
+
+/** Accounts and handover (owner, 2026-12-17). An unknown account or bot is NOT_FOUND. */
+function accountHandlers(
+  accounts: AccountsForIpc | undefined,
+  notYet: (channel: string) => () => Promise<never>,
+): Pick<IpcHandlers, AccountChannels> {
+  if (!accounts) {
+    return {
+      'accounts.list': notYet('accounts.list'),
+      'accounts.add': notYet('accounts.add'),
+      'accounts.update': notYet('accounts.update'),
+      'accounts.remove': notYet('accounts.remove'),
+      'accounts.reorder': notYet('accounts.reorder'),
+      'accounts.setSettings': notYet('accounts.setSettings'),
+      'accounts.signIn': notYet('accounts.signIn'),
+      'accounts.chat': notYet('accounts.chat'),
+      'accounts.answerSwitch': notYet('accounts.answerSwitch'),
+      'accounts.openHandover': notYet('accounts.openHandover'),
+    };
+  }
+  const found = async <T>(fn: () => T | Promise<T>): Promise<T> => {
+    try {
+      return await fn();
+    } catch (error) {
+      if (error instanceof AccountNotFound) throw new NotFoundError();
+      throw error;
+    }
+  };
+  return {
+    'accounts.list': ({ botId }) => found(() => accounts.list(botId)),
+    'accounts.add': ({ kind, engine, label, planName, ownProfile }) =>
+      found(() => accounts.add({ kind, engine, label, ...(planName !== undefined && { planName }), ...(ownProfile !== undefined && { ownProfile }) })),
+    'accounts.update': ({ accountId, label, planName, limitPercent, capUsd, capTokens }) =>
+      found(() =>
+        accounts.update({
+          accountId,
+          ...(label !== undefined && { label }),
+          ...(planName !== undefined && { planName }),
+          ...(limitPercent !== undefined && { limitPercent }),
+          ...(capUsd !== undefined && { capUsd }),
+          ...(capTokens !== undefined && { capTokens }),
+        }),
+      ),
+    'accounts.remove': ({ accountId }) => found(() => accounts.remove(accountId)),
+    'accounts.reorder': ({ accountIds, botId }) =>
+      found(() => {
+        accounts.reorder(accountIds, botId);
+        return { ok: true as const };
+      }),
+    'accounts.setSettings': ({ askBeforeSwitch, sameCompany }) =>
+      found(() => accounts.setSettings({ ...(askBeforeSwitch !== undefined && { askBeforeSwitch }), ...(sameCompany !== undefined && { sameCompany }) })),
+    'accounts.signIn': ({ accountId }) => found(() => accounts.signIn(accountId)),
+    'accounts.chat': ({ threadId }) => found(() => accounts.chat(threadId)),
+    'accounts.answerSwitch': ({ threadId, switchNow }) => found(() => accounts.answerSwitch(threadId, switchNow)),
+    'accounts.openHandover': ({ threadId }) => found(() => accounts.openHandover(threadId)),
+  };
+}
+
 function devinHandlers(
   devin: DevinAccountForIpc | undefined,
   notYet: (channel: string) => () => Promise<never>,
@@ -2034,6 +2168,30 @@ function pcHandlers(
       }
       return pc.state();
     },
+  };
+}
+
+/**
+ * God mode for the window (2026-12-17): core's GodMode behind it. Only the person turns it on,
+ * from the warning screen with the typed phrase (the request schema checks it too); nothing here
+ * is on the MCP bridge. Turning on and off is written to the logbook by GodMode itself.
+ */
+export interface GodModeForIpc {
+  state(): GodModeState;
+  /** Throws NotFoundError for a chat or bot that is not there. */
+  enable(input: IpcRequest<'godMode.enable'>): GodModeState;
+  stop(id?: string): GodModeState;
+}
+
+function godModeHandlers(
+  god: GodModeForIpc | undefined,
+  notYet: (channel: string) => () => Promise<never>,
+): Pick<IpcHandlers, 'godMode.get' | 'godMode.enable' | 'godMode.stop'> {
+  if (!god) return { 'godMode.get': notYet('godMode.get'), 'godMode.enable': notYet('godMode.enable'), 'godMode.stop': notYet('godMode.stop') };
+  return {
+    'godMode.get': async () => god.state(),
+    'godMode.enable': async (input) => god.enable(input),
+    'godMode.stop': async ({ id }) => god.stop(id),
   };
 }
 
@@ -2626,9 +2784,11 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   const localMcp = localMcpHandlers(ctx.localMcp, notYet);
   const apiProviders = apiProviderHandlers(ctx.apiProviders, notYet);
   const devinIpc = devinHandlers(ctx.devin, notYet);
+  const accountsIpc = accountHandlers(ctx.accounts, notYet);
   const meetingsIpc = meetingHandlers(ctx.meetings, notYet);
   const browser = browserHandlers(ctx.browser, notYet);
   const pcControl = pcHandlers(ctx.pc, ctx.audit, notYet);
+  const godModeIpc = godModeHandlers(ctx.godMode, notYet);
   const askBar = askBarHandlers(ctx.askBar, notYet, ctx.attachments);
   const attachmentsOf = ctx.attachments;
   const attachPick: IpcHandlers['attach.pick'] = attachmentsOf ? async (request) => attachmentsOf.pick(request.folder ? { folder: true } : {}) : notYet('attach.pick');
@@ -2674,9 +2834,11 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       ...localMcp,
       ...apiProviders,
       ...devinIpc,
+      ...accountsIpc,
       ...meetingsIpc,
       ...browser,
       ...pcControl,
+      ...godModeIpc,
       ...askBar,
       'deepLink.take': takeDeepLink,
       'job.siteWarnings': jobSiteWarnings,
@@ -2721,6 +2883,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       'botSessions.signOut': signOutBotSession,
       'botSessions.signOutAll': signOutAllBotSessions,
       'pipeline.start': startPipeline,
+      ...teamHandlers(ctx.teams, notYet),
       'documents.list': listDocuments,
       'documents.get': getDocument,
       'documents.keep': keepDocument,
@@ -2889,9 +3052,11 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     ...localMcp,
     ...apiProviders,
     ...devinIpc,
+    ...accountsIpc,
     ...meetingsIpc,
     ...browser,
     ...pcControl,
+    ...godModeIpc,
     ...askBar,
     'deepLink.take': takeDeepLink,
     'job.siteWarnings': jobSiteWarnings,
@@ -2932,6 +3097,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     'botSessions.signOut': signOutBotSession,
     'botSessions.signOutAll': signOutAllBotSessions,
     'pipeline.start': startPipeline,
+    ...teamHandlers(ctx.teams, notYet),
     'documents.list': listDocuments,
     'documents.get': getDocument,
     'documents.keep': keepDocument,

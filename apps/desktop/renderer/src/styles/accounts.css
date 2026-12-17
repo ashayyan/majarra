@@ -1,0 +1,208 @@
+/* Accounts and handover (owner, 2026-12-17): the cards in order, their meters and limits.
+   Layout only; the living motion (meters filling, cards gliding, a near-limit glow) is in motion.css. */
+
+.accounts-scope {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+}
+
+.accounts-scope .field {
+  min-inline-size: 12rem;
+}
+
+.accounts-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.account-card {
+  display: grid;
+  grid-template-columns: auto auto auto 1fr;
+  align-items: start;
+  gap: var(--s-3);
+  padding: var(--s-3) var(--s-4);
+  border: var(--border-card) solid var(--line);
+  border-radius: var(--radius-l);
+  background: var(--raised);
+}
+
+.account-card[data-over] {
+  border-color: var(--gold);
+}
+
+.account-card[data-dragging] {
+  opacity: 0.6;
+}
+
+.account-grip {
+  align-self: center;
+  color: var(--muted);
+  cursor: grab;
+  letter-spacing: -0.2em;
+  user-select: none;
+}
+
+.account-place {
+  align-self: center;
+  min-inline-size: 1.5ch;
+  color: var(--muted);
+  font-family: var(--f-num);
+  font-size: 1.25rem;
+  text-align: center;
+}
+
+.account-logo {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 36px;
+  block-size: 36px;
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  color: var(--sand);
+}
+
+.account-logo svg {
+  inline-size: 20px;
+  block-size: 20px;
+  fill: currentColor;
+}
+
+.account-logo--letters {
+  font-family: var(--f-pixel);
+  font-size: 0.875rem;
+}
+
+.account-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  min-inline-size: 0;
+}
+
+.account-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s-1) var(--s-3);
+}
+
+.account-name {
+  color: var(--canopus);
+}
+
+.account-tag {
+  padding: 0 var(--s-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  color: var(--sand);
+}
+
+.account-tag--warn {
+  border-color: var(--ember);
+  color: var(--ember);
+}
+
+.account-meter {
+  position: relative;
+  block-size: 8px;
+  overflow: hidden;
+  border-radius: var(--radius-s);
+  background: var(--surface);
+}
+
+.account-meter-fill {
+  position: absolute;
+  inset: 0;
+  background: var(--oasis);
+  transform: scaleX(var(--fill));
+}
+
+/* transform-origin has no logical keyword: the fill grows from the reading side. */
+.account-meter-fill {
+  transform-origin: 0 50%;
+}
+
+[dir='rtl'] .account-meter-fill {
+  transform-origin: 100% 50%;
+}
+
+.account-card[data-near] .account-meter-fill {
+  background: var(--gold);
+}
+
+.account-meter-limit {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: calc(var(--limit) * 100%);
+  inline-size: 2px;
+  background: var(--canopus);
+}
+
+.account-usage {
+  margin: 0;
+  color: var(--sand);
+}
+
+.account-limit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-3);
+}
+
+.account-limit input[type='range'] {
+  flex: 1 1 10rem;
+  accent-color: var(--gold);
+}
+
+.account-cap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+}
+
+.account-cap .field {
+  inline-size: 9rem;
+}
+
+.account-actions,
+.account-switch-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+
+.accounts-add > summary {
+  inline-size: fit-content;
+  list-style: none;
+}
+
+.accounts-add > summary::-webkit-details-marker {
+  display: none;
+}
+
+.accounts-add-form {
+  display: grid;
+  gap: var(--s-2);
+  max-inline-size: 28rem;
+  padding-block-start: var(--s-3);
+}
+
+.accounts-settings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  padding-block-start: var(--s-3);
+  border-block-start: 1px solid var(--line);
+}
+
+.accounts-warning {
+  color: var(--ember);
+}

@@ -5,6 +5,7 @@ import type { BotFilesAddResponse, BotFilesListResponse, BotFilesRepickResponse 
 import type { RecordingStartResponse, RecordingStopResponse } from './recording.js';
 import type { BotSessionsListResponse, BotSessionsSignOutResponse } from './bot-sessions.js';
 import type { PipelineStartResponse } from './pipeline.js';
+import type { ModelTeamResponses } from './model-team.js';
 import type { AuditExportResponse, AuditListResponse } from './audit.js';
 import type {
   ParseScheduleResponse,
@@ -30,9 +31,11 @@ import type { SlackClientView } from './slack-client.js';
 import type { LocalMcpListResponse, LocalMcpPreview, LocalMcpRemoveResponse, LocalMcpView } from './local-mcp.js';
 import type { ApiProviderHealth, ApiProvidersView } from './api-providers.js';
 import type { DevinHealthState, DevinView } from './devin.js';
+import type { AccountSettings, AccountView, AccountsChatResponse, AccountsListResponse, AccountsSignInResponse } from './accounts.js';
 import type { MeetingsGetResponse, MeetingsSeriesResponse, MeetingsSummaryResponse } from './meetings.js';
 import type { BrowserPlaceResponse, BrowserState } from './browser.js';
 import type { BotPcAppsView, PcState } from './pc.js';
+import type { GodModeState } from './god-mode.js';
 import type { DeepLinkPayload } from './deep-link.js';
 import type { ApprovalListPendingResponse } from './approval.js';
 import type {
@@ -202,7 +205,7 @@ export interface ThreadForkResponse {
 }
 
 /** What each channel's handler resolves to, so main and renderer agree on response shapes. */
-export interface IpcResponses {
+export interface IpcResponses extends ModelTeamResponses {
   'app.ping': AppPingResponse;
   'engine.detect': EngineDetectResult;
   'engine.installed': EngineInstalledResponse;
@@ -423,6 +426,16 @@ export interface IpcResponses {
   'devin.pasteKey': DevinView;
   'devin.forget': DevinView;
   'devin.check': { health: DevinHealthState };
+  'accounts.list': AccountsListResponse;
+  'accounts.add': { account: AccountView };
+  'accounts.update': { account: AccountView };
+  'accounts.remove': { removed: boolean };
+  'accounts.reorder': { ok: true };
+  'accounts.setSettings': AccountSettings;
+  'accounts.signIn': AccountsSignInResponse;
+  'accounts.chat': AccountsChatResponse;
+  'accounts.answerSwitch': { switched: boolean };
+  'accounts.openHandover': { opened: boolean };
   'meetings.series': MeetingsSeriesResponse;
   'meetings.get': MeetingsGetResponse;
   'meetings.summary': MeetingsSummaryResponse;
@@ -438,6 +451,9 @@ export interface IpcResponses {
   'pc.setApps': BotPcAppsView;
   'pc.start': PcState;
   'pc.stop': PcState;
+  'godMode.get': GodModeState;
+  'godMode.enable': GodModeState;
+  'godMode.stop': GodModeState;
   'askBar.get': AskBarState;
   'askBar.set': AskBarState;
   'askBar.item': { item: AskBarItem | null };

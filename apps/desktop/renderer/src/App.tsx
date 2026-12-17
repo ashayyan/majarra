@@ -20,7 +20,7 @@ import { appCommands } from './palette/appCommands';
 import { createRunPanelStore, RunPanel } from './runpanel/RunPanel';
 
 /** What the main column shows: the conversation, or the usage screen (P1-F3) or logbook (P4-F1) over it. */
-type MainView = 'chat' | 'usage' | 'logbook' | 'connections' | 'settings' | 'pipeline' | 'documents' | 'meetings';
+type MainView = 'chat' | 'usage' | 'logbook' | 'connections' | 'settings' | 'pipeline' | 'team' | 'documents' | 'meetings';
 import type { BotEditorDone } from './bots/BotEditor';
 import { useBots } from './bots/useBots';
 import type { RoomEditorDone } from './rooms/RoomEditor';
@@ -39,6 +39,7 @@ import { OfferNotices } from './offers/OfferNotices';
 import { BriefCard } from './brief/BriefCard';
 import { useRoutines } from './routines/useRoutines';
 import { PcBar } from './pc/PcBar';
+import { GodModeBar } from './godmode/GodModeBar';
 import { RecordingBar } from './skills/RecordingBar';
 import { setRecordedDraft } from './skills/recorded-draft';
 import { onAskBarDraft, onAskBarOpen } from './askbar/api';
@@ -53,6 +54,7 @@ import {
   ConnectionsScreen,
   SettingsScreen,
   PipelineScreen,
+  TeamScreen,
   DocumentsScreen,
   MeetingsScreen,
   BotEditor,
@@ -345,6 +347,8 @@ export function App({
   // P12-F3: settings cover the chat the same way; from the palette.
   const openSettings = bridge ? () => setView('settings') : undefined;
   const openPipeline = bridge ? () => setView('pipeline') : undefined;
+  // Model teams: roles with their own engine, model, effort and cap; from the palette.
+  const openTeam = bridge ? () => setView('team') : undefined;
   // P12-O3b: what the bots delivered, to review before keeping; from the palette.
   const openDocuments = bridge ? () => setView('documents') : undefined;
   // P7-F1: each request opens the open chat's git copy panel (a saved chat outside a room only).
@@ -656,6 +660,7 @@ export function App({
       />
 
       <PcBar bridge={bridge} />
+      <GodModeBar bridge={bridge} />
       <RecordingBar bridge={bridge} onDraft={() => setMemoryOpen(true)} />
 
       {rail(layout === 'wide')}
@@ -683,6 +688,7 @@ export function App({
         {bridge && view === 'pipeline' && (
           <PipelineScreen bridge={bridge} bots={liveBots ?? []} onClose={closeUsage} onStarted={openPipelineChat} />
         )}
+        {bridge && view === 'team' && <TeamScreen bridge={bridge} bots={liveBots ?? []} onClose={closeUsage} onStarted={openPipelineChat} />}
         {bridge && view === 'documents' && <DocumentsScreen bridge={bridge} onClose={closeUsage} />}
         {bridge && view === 'meetings' && <MeetingsScreen bridge={bridge} onClose={closeUsage} />}
         {bridge && <EngineGate bridge={bridge} />}
@@ -792,6 +798,7 @@ export function App({
             ...(openConnections ? { openConnections } : {}),
             ...(openSettings ? { openSettings } : {}),
             ...(openPipeline && liveBots ? { openPipeline } : {}),
+            ...(openTeam && liveBots ? { openTeam } : {}),
             ...(openDocuments ? { openDocuments } : {}),
             ...(bridge && view === 'chat' && chat.threadId && !openRoom ? { openCode: () => setCodeRequest((n) => n + 1) } : {}),
             ...(openMeetings ? { openMeetings } : {}),

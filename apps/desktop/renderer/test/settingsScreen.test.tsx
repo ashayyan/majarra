@@ -78,7 +78,7 @@ describe('P12-F3 settings screen', () => {
     const { user } = setup('ar');
     const tabs = screen.getAllByRole('tab');
     expect(screen.getByRole('tablist', { name: ar.settingsGroups })).toBeInTheDocument();
-    expect(tabs.map((tab) => tab.textContent)).toEqual([ar.settingsGroupGeneral, ar.settingsGroupBots, ar.settingsGroupReach, ar.settingsGroupAdvanced]);
+    expect(tabs.map((tab) => tab.textContent)).toEqual([ar.settingsGroupGeneral, ar.settingsGroupBots, ar.settingsGroupAccounts, ar.settingsGroupReach, ar.settingsGroupAdvanced]);
     expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('tabpanel', { name: ar.settingsGroupGeneral })).toBeInTheDocument();
     tabs[0]?.focus();

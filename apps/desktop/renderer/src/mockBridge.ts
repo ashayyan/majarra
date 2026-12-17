@@ -1,4 +1,5 @@
 import { hasFigures } from './askbar/figures';
+import { readRole, type TeamRoleView } from './teams/model';
 import {
   ASK_BAR_TEXT_MAX,
   BOT_FILES_MAX,
@@ -122,8 +123,22 @@ import {
   type DeliveredDocumentView,
   type DocumentWordsView,
   type ChatMode,
+  ACCOUNT_LABEL_MAX,
+  ACCOUNT_LIMIT_DEFAULT,
+  ACCOUNT_LIMIT_MAX,
+  ACCOUNT_LIMIT_MIN,
+  ACCOUNTS_MAX,
+  ACCOUNT_KINDS,
+  ACCOUNT_KEY_ENGINES,
+  ACCOUNT_LOCAL_ENGINES,
+  type AccountChatView,
+  type AccountKind,
+  type AccountSettingsView,
+  type AccountView,
 } from './bridge';
 import { pcAppName } from './pc/api';
+import { GOD_MODE_CAP_MAX, GOD_MODE_CURRENCIES, GOD_MODE_WINDOWS, godPhraseMatches } from './godmode/api';
+import type { GodModeSession } from './bridge';
 import type { DiffFile, Worktree } from './code/api';
 import type { EngineDetectResult } from './engines/detect';
 import type { EngineErrorCode } from './chat/chatState';
@@ -175,6 +190,20 @@ export const SAMPLE_THREADS: readonly ThreadSummary[] = Object.freeze([
  * The dev galaxy's bots (P2-B1), as bot.list answers them: the starter team (P2-B6) with mixed
  * Arabic and English names, in brand planet order. SAMPLE_GALAXY draws the same bots.
  */
+/**
+ * Model teams: a made-up history for the dev page and tests. Claude Code at high effort has plan
+ * runs, OpenAI has priced runs, everything else has none yet.
+ */
+export function mockTeamEstimate(roles: readonly TeamRoleView[]) {
+  const each = roles.map((r) => {
+    if (r.engine === 'claude' && r.effort === 'high') return { runs: 12, plan: true, lowUsd: null, highUsd: null, listLowUsd: 0.42, listHighUsd: 1.1, seconds: 380 };
+    if (r.engine === 'openai') return { runs: 7, plan: false, lowUsd: 0.05, highUsd: 0.18, listLowUsd: null, listHighUsd: null, seconds: 95 };
+    return { runs: 0, plan: r.engine === 'claude' || r.engine === 'codex' || r.engine === 'copilot', lowUsd: null, highUsd: null, listLowUsd: null, listHighUsd: null, seconds: null };
+  });
+  const sum = (k: 'lowUsd' | 'highUsd' | 'listLowUsd' | 'listHighUsd' | 'seconds') => each.reduce((n, e) => n + (e[k] ?? 0), 0);
+  return { roles: each, lowUsd: sum('lowUsd'), highUsd: sum('highUsd'), listLowUsd: sum('listLowUsd'), listHighUsd: sum('listHighUsd'), seconds: sum('seconds'), unknownRoles: each.filter((e) => e.runs === 0).length };
+}
+
 export const SAMPLE_BOTS: readonly BotSummary[] = Object.freeze([
   {
     id: '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1a01',
@@ -538,6 +567,11 @@ export interface MockBridgeOptions {
   devinHasKey?: boolean;
   devinClipboard?: string;
   devinHealth?: DevinHealth;
+  /** Accounts and handover (owner, 2026-12-17): the accounts to start from (SAMPLE_ACCOUNTS unless given), the two switches, each chat's account view, and what a sign-in answers. */
+  accounts?: readonly AccountView[];
+  accountSettings?: AccountSettingsView;
+  accountChats?: Readonly<Record<string, AccountChatView>>;
+  accountSignInProblem?: 'not_a_profile' | 'no_terminal' | 'failed';
   /** Slack settings to start from (P12-I1), and what the mock's clipboard holds for slack.pasteToken. */
   slack?: SlackView;
   slackClipboard?: string;
@@ -573,6 +607,9 @@ export interface MockBridgeOptions {
   pcApps?: Readonly<Record<string, readonly string[]>>;
   pcActive?: readonly string[];
   pcReady?: boolean;
+  /** God mode (2026-12-17): sessions already on, and whether a payment method is connected. Default none, false. */
+  godSessions?: readonly GodModeSession[];
+  godPaymentReady?: boolean;
   threads?: readonly ThreadSummary[];
   /** Stored messages per thread id, oldest first. */
   messages?: Readonly<
@@ -887,6 +924,52 @@ export interface MockUsageToday {
  * Vite page runs the same path as Electron (P1-B5). SAMPLE_GALAXY.today shows the same numbers.
  */
 /** Plan value: two accounts this month, Claude Code on Opus and Codex with one model no list prices. */
+/** Accounts for the dev page and smoke tests (owner, 2026-12-17). */
+export const SAMPLE_ACCOUNTS: readonly AccountView[] = Object.freeze([
+  {
+    accountId: 'a0000000-0000-4000-8000-000000000001',
+    kind: 'claude_plan',
+    engine: 'claude',
+    company: 'anthropic',
+    label: 'Claude Max',
+    planName: 'Max 20x',
+    limitPercent: 90,
+    capUsd: null,
+    capTokens: null,
+    ownProfile: false,
+    needsSignIn: false,
+    usage: { percent: 62, source: 'reported', resetsAt: null, monthUsd: 0, monthTokens: 1_240_000 },
+  },
+  {
+    accountId: 'a0000000-0000-4000-8000-000000000002',
+    kind: 'codex_plan',
+    engine: 'codex',
+    company: 'openai',
+    label: 'Codex Pro',
+    planName: 'Pro',
+    limitPercent: 90,
+    capUsd: null,
+    capTokens: null,
+    ownProfile: false,
+    needsSignIn: false,
+    usage: { percent: 18, source: 'reported', resetsAt: null, monthUsd: 0, monthTokens: 310_000 },
+  },
+  {
+    accountId: 'a0000000-0000-4000-8000-000000000003',
+    kind: 'api_key',
+    engine: 'openai',
+    company: 'openai',
+    label: 'OpenAI key',
+    planName: null,
+    limitPercent: 90,
+    capUsd: 50,
+    capTokens: null,
+    ownProfile: false,
+    needsSignIn: false,
+    usage: { percent: 40, source: 'spend', resetsAt: null, monthUsd: 20, monthTokens: 900_000 },
+  },
+]);
+
 export const SAMPLE_PLAN_VALUE_ACCOUNTS: readonly Record<string, unknown>[] = Object.freeze([
   {
     engine: 'claude',
@@ -1218,6 +1301,9 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   // Own copies: a rename or a new reply must never change the caller's (shared, sample) objects.
   const threads: ThreadSummary[] = (options.threads ?? []).map((t) => ({ ...t }));
   const bots: BotSummary[] = (options.bots ?? SAMPLE_BOTS).map((b) => ({ ...b }));
+  // Model teams (team.*): saved teams and their runs, in memory.
+  let modelTeams: { id: string; name: string; botId: string; roles: TeamRoleView[]; createdAt: string; updatedAt: string }[] = [];
+  let modelTeamRuns: { id: string; teamId: string; [key: string]: unknown }[] = [];
   const rooms: RoomSummary[] = (options.rooms ?? SAMPLE_ROOMS).map((r) => ({ ...r, memberIds: [...r.memberIds] }));
   const stored = new Map<string, StoredMessage[]>();
   for (const [threadId, list] of Object.entries(options.messages ?? {})) {
@@ -1866,6 +1952,23 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   let apiClipboard = options.apiClipboard ?? '';
   let devinHasKey = options.devinHasKey ?? false;
   let devinClipboard = options.devinClipboard ?? '';
+  // Accounts and handover (owner, 2026-12-17): the same rules main keeps.
+  let accounts: AccountView[] = (options.accounts ?? SAMPLE_ACCOUNTS).map((a) => ({ ...a, usage: { ...a.usage } }));
+  const accountOrders = new Map<string, string[]>();
+  let accountSettings: AccountSettingsView = { ...(options.accountSettings ?? { askBeforeSwitch: false, sameCompany: false }) };
+  const accountChats = new Map<string, AccountChatView>(Object.entries(options.accountChats ?? {}).map(([k, v]) => [k, { ...v, switches: [...v.switches] }]));
+  const accountCompany = (kind: AccountKind, engine: string): string =>
+    kind === 'claude_plan' ? 'anthropic' : kind === 'codex_plan' ? 'openai' : kind === 'copilot' ? 'github' : kind === 'devin' ? 'cognition' : kind === 'local' ? 'local' : engine === 'gemini' ? 'google' : engine;
+  const accountEngineOk = (kind: AccountKind, engine: string): boolean =>
+    kind === 'claude_plan' ? engine === 'claude' : kind === 'codex_plan' ? engine === 'codex' : kind === 'copilot' ? engine === 'copilot' : kind === 'devin' ? engine === 'devin' : kind === 'local' ? (ACCOUNT_LOCAL_ENGINES as readonly string[]).includes(engine) : (ACCOUNT_KEY_ENGINES as readonly string[]).includes(engine);
+  const accountLabelOk = (v: unknown): v is string => typeof v === 'string' && v.trim().length > 0 && v.trim().length <= ACCOUNT_LABEL_MAX;
+  const accountsFor = (botId: string | undefined): { list: AccountView[]; own: boolean } => {
+    const order = botId === undefined ? undefined : accountOrders.get(botId);
+    if (!order) return { list: accounts, own: false };
+    const listed = order.map((id) => accounts.find((a) => a.accountId === id)).filter((a): a is AccountView => a !== undefined);
+    return { list: [...listed, ...accounts.filter((a) => !order.includes(a.accountId))], own: true };
+  };
+  const accountNotFound = { ok: false, error: { code: 'NOT_FOUND', message: 'Not found' } };
   let meetings: MockMeeting[] = [...(options.meetings ?? [])];
   const seriesKey = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase();
   const inSeries = (s: string) => meetings.filter((m) => seriesKey(m.series) === seriesKey(s)).sort((a, b) => b.heldOn.localeCompare(a.heldOn));
@@ -1879,6 +1982,14 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   let pcActive: string[] = [...(options.pcActive ?? [])];
   const pcReady = options.pcReady ?? false;
   const pcView = () => ({ ready: pcReady, active: [...pcActive] });
+  // God mode (2026-12-17), in memory as main keeps it: one session per chat or bot.
+  let godSessions: GodModeSession[] = (options.godSessions ?? []).map((g) => ({ ...g, scope: { ...g.scope } }));
+  let godIds = 0;
+  const godView = () => {
+    const now = Date.now();
+    godSessions = godSessions.filter((g) => Date.parse(g.endsAt) > now);
+    return { sessions: godSessions.map((g) => ({ ...g, scope: { ...g.scope } })), paymentReady: options.godPaymentReady ?? false };
+  };
   const pcBot = (payload: unknown, keys: string[]): Record<string, unknown> | null => {
     if (typeof payload !== 'object' || payload === null) return null;
     const p = payload as Record<string, unknown>;
@@ -2627,8 +2738,9 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
           return { ok: false, error: { code: 'INVALID_PAYLOAD', message: 'Invalid payload for run.stopAll' } };
         }
         stops += 1;
-        // P11-B10: the kill switch also ends every bot's control of the PC.
+        // P11-B10: the kill switch also ends every bot's control of the PC, and God mode.
         pcActive = [];
+        godSessions = [];
         const runIds = [...live.keys()];
         for (const runId of runIds) cancelRun(runId);
         return { ok: true, data: { stopped: runIds.length } };
@@ -2923,6 +3035,90 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
           return thread.id;
         });
         return { ok: true, data: { threadIds: made } };
+      }
+      // Model teams: kept in memory; estimates from a small made-up history so the screen has figures.
+      case 'team.list':
+        return { ok: true, data: { teams: modelTeams.map((t) => ({ ...t, roles: t.roles.map((r) => ({ ...r })) })) } };
+      case 'team.save': {
+        const p = (payload ?? {}) as { id?: unknown; name?: unknown; botId?: unknown; roles?: unknown };
+        const roles = Array.isArray(p.roles) ? p.roles.map(readRole) : [];
+        const name = typeof p.name === 'string' ? p.name.trim() : '';
+        if (name.length < 1 || name.length > 60 || roles.length < 2 || roles.length > 5 || roles.some((r) => r === null)) return badSecret(channel);
+        if (!bots.some((b) => b.id === p.botId)) return botError('NOT_FOUND');
+        const at = now();
+        const existing = typeof p.id === 'string' ? modelTeams.find((t) => t.id === p.id) : undefined;
+        if (typeof p.id === 'string' && existing === undefined) return botError('NOT_FOUND');
+        const team = { id: existing?.id ?? crypto.randomUUID(), name, botId: p.botId as string, roles: roles as TeamRoleView[], createdAt: existing?.createdAt ?? at, updatedAt: at };
+        modelTeams = [team, ...modelTeams.filter((t) => t.id !== team.id)];
+        return { ok: true, data: team };
+      }
+      case 'team.delete': {
+        const p = (payload ?? {}) as { id?: unknown };
+        const before = modelTeams.length;
+        modelTeams = modelTeams.filter((t) => t.id !== p.id);
+        return { ok: true, data: { deleted: modelTeams.length < before } };
+      }
+      case 'team.estimate': {
+        const p = (payload ?? {}) as { roles?: unknown };
+        const roles = Array.isArray(p.roles) ? p.roles.map(readRole) : [];
+        if (roles.length < 2 || roles.some((r) => r === null)) return badSecret(channel);
+        return { ok: true, data: mockTeamEstimate(roles as TeamRoleView[]) };
+      }
+      case 'team.run': {
+        const p = (payload ?? {}) as { teamId?: unknown; goal?: unknown };
+        const team = modelTeams.find((t) => t.id === p.teamId);
+        if (team === undefined) return botError('NOT_FOUND');
+        if (typeof p.goal !== 'string' || p.goal.trim() === '') return badSecret(channel);
+        const at = now();
+        const estimate = mockTeamEstimate(team.roles);
+        const threadIds = team.roles.map((r, i) => {
+          const thread = { id: crypto.randomUUID(), title: `${team.name} (${String(i + 1)}/${String(team.roles.length)})`, createdAt: at, updatedAt: at, botId: team.botId };
+          threads.push(thread);
+          return thread.id;
+        });
+        const run = {
+          id: crypto.randomUUID(),
+          teamId: team.id,
+          status: 'done',
+          startedAt: at,
+          endedAt: at,
+          sentBack: 0,
+          roles: team.roles.map((r, i) => {
+            const e = estimate.roles[i];
+            const plan = e?.plan ?? false;
+            return { ...r, threadId: threadIds[i] ?? '', status: 'done', estimate: e, costUsd: plan ? null : (e?.highUsd ?? 0.02), listUsd: plan ? (e?.listHighUsd ?? 0.3) : null, seconds: e?.seconds ?? 60, turns: 1 };
+          }),
+        };
+        modelTeamRuns = [run, ...modelTeamRuns];
+        return { ok: true, data: { runId: run.id, threadIds } };
+      }
+      case 'team.runs': {
+        const p = (payload ?? {}) as { teamId?: unknown };
+        return { ok: true, data: { runs: modelTeamRuns.filter((r) => r.teamId === p.teamId).slice(0, 10) } };
+      }
+      case 'team.exportPack': {
+        const p = (payload ?? {}) as { teamId?: unknown };
+        const team = modelTeams.find((t) => t.id === p.teamId);
+        if (team === undefined) return botError('NOT_FOUND');
+        return { ok: true, data: { text: JSON.stringify({ format: 'majarra.team-pack', version: 1, name: team.name, roles: team.roles }, null, 2) } };
+      }
+      case 'team.importPack': {
+        const p = (payload ?? {}) as { text?: unknown; botId?: unknown };
+        let pack: unknown;
+        try {
+          pack = JSON.parse(typeof p.text === 'string' ? p.text : '');
+        } catch {
+          return botError('PACK_INVALID');
+        }
+        const rec = (pack ?? {}) as { format?: unknown; name?: unknown; roles?: unknown };
+        const roles = Array.isArray(rec.roles) ? rec.roles.map(readRole) : [];
+        if (rec.format !== 'majarra.team-pack' || typeof rec.name !== 'string' || roles.length < 2 || roles.some((r) => r === null)) return botError('PACK_INVALID');
+        if (/sk-[A-Za-z0-9_-]{16,}/.test(p.text as string)) return botError('PACK_SECRET');
+        if (!bots.some((b) => b.id === p.botId)) return botError('NOT_FOUND');
+        const at = now();
+        const team = { id: crypto.randomUUID(), name: rec.name, botId: p.botId as string, roles: roles as TeamRoleView[], createdAt: at, updatedAt: at };
+        modelTeams = [team, ...modelTeams];
+        return { ok: true, data: team };
       }
       case 'botFiles.list':
       case 'botFiles.add':
@@ -3875,6 +4071,119 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         provider.hasKey = true;
         return { ok: true, data: { providers: apiProviders.map((p) => ({ ...p })) } };
       }
+      case 'accounts.list': {
+        const p = (payload ?? {}) as { botId?: unknown };
+        if (p.botId !== undefined && typeof p.botId !== 'string') return badSecret(channel);
+        const { list, own } = accountsFor(p.botId as string | undefined);
+        return { ok: true, data: { accounts: list.map((a) => ({ ...a, usage: { ...a.usage } })), ownOrder: own, settings: { ...accountSettings } } };
+      }
+      case 'accounts.add': {
+        const p = (payload ?? {}) as { kind?: unknown; engine?: unknown; label?: unknown; planName?: unknown; ownProfile?: unknown };
+        if (!(ACCOUNT_KINDS as readonly unknown[]).includes(p.kind) || typeof p.engine !== 'string' || !accountLabelOk(p.label)) return badSecret(channel);
+        const kind = p.kind as AccountKind;
+        if (!accountEngineOk(kind, p.engine)) return badSecret(channel);
+        if (p.ownProfile === true && kind !== 'claude_plan' && kind !== 'codex_plan') return badSecret(channel);
+        if (accounts.length >= ACCOUNTS_MAX) return { ok: false, error: { code: 'INTERNAL', message: 'Too many accounts' } };
+        const account: AccountView = {
+          accountId: crypto.randomUUID(),
+          kind,
+          engine: p.engine,
+          company: accountCompany(kind, p.engine),
+          label: p.label.trim(),
+          planName: typeof p.planName === 'string' && p.planName.trim() !== '' ? p.planName.trim() : null,
+          limitPercent: ACCOUNT_LIMIT_DEFAULT,
+          capUsd: null,
+          capTokens: null,
+          ownProfile: p.ownProfile === true,
+          needsSignIn: false,
+          usage: { percent: null, source: 'none', resetsAt: null, monthUsd: 0, monthTokens: 0 },
+        };
+        accounts = [...accounts, account];
+        return { ok: true, data: { account: { ...account } } };
+      }
+      case 'accounts.update': {
+        const p = (payload ?? {}) as Record<string, unknown>;
+        const at = accounts.findIndex((a) => a.accountId === p.accountId);
+        if (Object.keys(p).length < 2) return badSecret(channel);
+        if (at < 0) return accountNotFound;
+        const cur = accounts[at] as AccountView;
+        if (p.label !== undefined && !accountLabelOk(p.label)) return badSecret(channel);
+        const limit = p.limitPercent;
+        if (limit !== undefined && (typeof limit !== 'number' || !Number.isInteger(limit) || limit < ACCOUNT_LIMIT_MIN || limit > ACCOUNT_LIMIT_MAX)) return badSecret(channel);
+        const next: AccountView = {
+          ...cur,
+          ...(typeof p.label === 'string' && { label: p.label.trim() }),
+          ...(p.planName !== undefined && { planName: typeof p.planName === 'string' ? p.planName.trim() : null }),
+          ...(typeof limit === 'number' && { limitPercent: limit }),
+          ...(p.capUsd !== undefined && { capUsd: typeof p.capUsd === 'number' ? p.capUsd : null }),
+          ...(p.capTokens !== undefined && { capTokens: typeof p.capTokens === 'number' ? p.capTokens : null }),
+        };
+        accounts = accounts.map((a, i) => (i === at ? next : a));
+        return { ok: true, data: { account: { ...next } } };
+      }
+      case 'accounts.remove': {
+        const p = (payload ?? {}) as { accountId?: unknown };
+        const before = accounts.length;
+        accounts = accounts.filter((a) => a.accountId !== p.accountId);
+        return { ok: true, data: { removed: accounts.length < before } };
+      }
+      case 'accounts.reorder': {
+        const p = (payload ?? {}) as { accountIds?: unknown; botId?: unknown };
+        if (!Array.isArray(p.accountIds) || p.accountIds.some((x) => typeof x !== 'string')) return badSecret(channel);
+        const ids = p.accountIds as string[];
+        const known = new Set(accounts.map((a) => a.accountId));
+        if (new Set(ids).size !== ids.length || ids.some((x) => !known.has(x))) return badSecret(channel);
+        if (typeof p.botId === 'string') {
+          if (ids.length === 0) accountOrders.delete(p.botId);
+          else accountOrders.set(p.botId, ids);
+        } else {
+          if (ids.length !== accounts.length) return badSecret(channel);
+          accounts = ids.map((id) => accounts.find((a) => a.accountId === id) as AccountView);
+        }
+        return { ok: true, data: { ok: true } };
+      }
+      case 'accounts.setSettings': {
+        const p = (payload ?? {}) as { askBeforeSwitch?: unknown; sameCompany?: unknown };
+        if (typeof p.askBeforeSwitch === 'boolean') accountSettings = { ...accountSettings, askBeforeSwitch: p.askBeforeSwitch };
+        if (typeof p.sameCompany === 'boolean') accountSettings = { ...accountSettings, sameCompany: p.sameCompany };
+        return { ok: true, data: { ...accountSettings } };
+      }
+      case 'accounts.signIn': {
+        const p = (payload ?? {}) as { accountId?: unknown };
+        const account = accounts.find((a) => a.accountId === p.accountId);
+        if (!account) return accountNotFound;
+        if (account.kind !== 'claude_plan' && account.kind !== 'codex_plan') return { ok: true, data: { opened: false, problem: 'not_a_profile' } };
+        const problem = options.accountSignInProblem ?? null;
+        if (problem === null) accounts = accounts.map((a) => (a.accountId === account.accountId ? { ...a, needsSignIn: false } : a));
+        return { ok: true, data: { opened: problem === null, problem } };
+      }
+      case 'accounts.chat': {
+        const p = (payload ?? {}) as { threadId?: unknown };
+        const view = typeof p.threadId === 'string' ? accountChats.get(p.threadId) : undefined;
+        return { ok: true, data: view ? { ...view, switches: [...view.switches] } : { account: null, switches: [], ask: null } };
+      }
+      case 'accounts.answerSwitch': {
+        const p = (payload ?? {}) as { threadId?: unknown; switchNow?: unknown };
+        const view = typeof p.threadId === 'string' ? accountChats.get(p.threadId) : undefined;
+        if (!view?.ask || typeof p.threadId !== 'string') return { ok: true, data: { switched: false } };
+        const ask = view.ask;
+        if (p.switchNow !== true) {
+          accountChats.set(p.threadId, { ...view, ask: null });
+          return { ok: true, data: { switched: false } };
+        }
+        const kind = accounts.find((a) => a.label === ask.toLabel)?.kind ?? 'claude_plan';
+        accountChats.set(p.threadId, {
+          account: { label: ask.toLabel, kind },
+          ask: null,
+          switches: [{ switchId: crypto.randomUUID(), fromLabel: ask.fromLabel, toLabel: ask.toLabel, percent: ask.percent, handover: true, at: now() }, ...view.switches],
+        });
+        return { ok: true, data: { switched: true } };
+      }
+      case 'accounts.openHandover': {
+        const p = (payload ?? {}) as { threadId?: unknown };
+        const view = typeof p.threadId === 'string' ? accountChats.get(p.threadId) : undefined;
+        return { ok: true, data: { opened: view?.switches.some((x) => x.handover) === true } };
+      }
       case 'devin.get':
       case 'devin.forget':
       case 'devin.check':
@@ -4408,6 +4717,51 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         if (!bots.some((b) => b.id === p.botId)) return botError('NOT_FOUND');
         if ((pcApps.get(p.botId) ?? []).length > 0 && !pcActive.includes(p.botId)) pcActive.push(p.botId);
         return { ok: true, data: pcView() };
+      }
+      case 'godMode.get':
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        return { ok: true, data: godView() };
+      case 'godMode.enable': {
+        if (!hasKeys(payload, ['scope', 'minutes', 'untilJobEnd', 'cap', 'currency', 'phrase'])) return badSecret(channel);
+        const p = payload as Record<string, unknown>;
+        const scope = p.scope as Record<string, unknown> | null;
+        const scopeOk =
+          typeof scope === 'object' && scope !== null && ((scope.kind === 'chat' && typeof scope.threadId === 'string') || (scope.kind === 'bot' && typeof scope.botId === 'string'));
+        if (
+          !scopeOk ||
+          !(GOD_MODE_WINDOWS as readonly unknown[]).includes(p.minutes) ||
+          typeof p.untilJobEnd !== 'boolean' ||
+          typeof p.cap !== 'number' ||
+          p.cap < 0 ||
+          p.cap > GOD_MODE_CAP_MAX ||
+          !(GOD_MODE_CURRENCIES as readonly unknown[]).includes(p.currency) ||
+          typeof p.phrase !== 'string' ||
+          !godPhraseMatches(p.phrase)
+        ) {
+          return badSecret(channel);
+        }
+        const s = scope as { kind: 'chat'; threadId: string } | { kind: 'bot'; botId: string };
+        const same = (g: GodModeSession) => (g.scope.kind === 'chat' && s.kind === 'chat' ? g.scope.threadId === s.threadId : g.scope.kind === 'bot' && s.kind === 'bot' && g.scope.botId === s.botId);
+        godSessions = godSessions.filter((g) => !same(g));
+        const now = Date.now();
+        godSessions.push({
+          id: `god-${++godIds}`,
+          scope: s.kind === 'chat' ? { kind: 'chat', threadId: s.threadId } : { kind: 'bot', botId: s.botId },
+          startedAt: new Date(now).toISOString(),
+          endsAt: new Date(now + (p.minutes as number) * 60_000).toISOString(),
+          untilJobEnd: p.untilJobEnd,
+          cap: p.cap,
+          currency: p.currency as GodModeSession['currency'],
+          spent: 0,
+        });
+        audit('god_mode', `on: ${String(p.minutes)} min, cap ${String(p.cap)} ${String(p.currency)}`);
+        return { ok: true, data: godView() };
+      }
+      case 'godMode.stop': {
+        const p = pcBot(payload, ['id']);
+        if (!p || (p.id !== undefined && typeof p.id !== 'string')) return badSecret(channel);
+        godSessions = p.id === undefined ? [] : godSessions.filter((g) => g.id !== p.id);
+        return { ok: true, data: godView() };
       }
       case 'pc.stop': {
         const p = pcBot(payload, ['botId']);

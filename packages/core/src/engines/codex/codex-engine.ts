@@ -7,6 +7,7 @@ import {
   type EngineEvent,
   type EngineEventBody,
   type EngineInput,
+  engineEffort,
 } from '@majarra/shared';
 import { splitText } from '../acp/acp-mapper.js';
 import { JsonRpcClosedError, JsonRpcError } from '../acp/json-rpc.js';
@@ -813,6 +814,7 @@ export class CodexEngine implements EngineAdapter {
       run.thread = thread;
       const model = request.model ?? this.#options.model ?? thread.model;
       const approval = request.askEveryTool === true ? ASK_ALWAYS_APPROVAL : DEFAULT_APPROVAL;
+      const effort = engineEffort('codex', request.effort);
       // A goal (P11-B1): Codex takes its own turns with the overrides of our last turn/start, so
       // only on a thread that already ran a turn with this run's approval policy and model.
       const objective = request.goal?.objective.trim() ?? '';
@@ -851,6 +853,8 @@ export class CodexEngine implements EngineAdapter {
             input: textInput(content),
             approvalPolicy: approval,
             ...(model !== null && { model }),
+            // Model teams: Codex's reasoning effort for this turn (shared ENGINE_EFFORT.codex).
+            ...(effort !== null && { effort }),
           })
           .then(
             (result) => {

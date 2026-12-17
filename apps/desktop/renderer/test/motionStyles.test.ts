@@ -65,6 +65,8 @@ describe('living motion styles', () => {
       '.job-orbit-arm',
       '.galaxy[data-turning] .galaxy-at.galaxy-planet',
       '.connections',
+      '.account-meter-fill',
+      '.account-card[data-near] .account-meter-fill',
     ]) {
       expect(css, part).toContain(part);
     }

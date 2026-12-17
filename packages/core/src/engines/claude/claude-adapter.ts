@@ -7,6 +7,8 @@ import {
   type EngineEvent,
   type EngineEventBody,
   type EngineInput,
+  engineEffort,
+  type TeamEffort,
 } from '@majarra/shared';
 import {
   CANCEL_DEADLINE_MS,
@@ -321,7 +323,7 @@ export class ClaudeAdapter implements EngineAdapter {
   async prewarm(request: EngineWarmRequest): Promise<boolean> {
     if (isShellShim(this.#options.command)) return false;
     const { threadId } = request;
-    const argv = this.#argv(request.threadId, request.instructions, request.model, request.askEveryTool === true);
+    const argv = this.#argv(request.threadId, request.instructions, request.model, request.askEveryTool === true, request.effort);
     const cwd = this.#cwdOf(threadId);
     const fingerprint = JSON.stringify([argv, cwd ?? null]);
     let session = this.#sessions.get(threadId);
@@ -361,8 +363,15 @@ export class ClaudeAdapter implements EngineAdapter {
   }
 
   /** A turn's own model (a bot's, P2-B1) wins over the adapter default. */
-  #argv(threadId: string | undefined, instructions: string | undefined, turnModel: string | undefined, askEveryTool: boolean): string[] {
+  #argv(
+    threadId: string | undefined,
+    instructions: string | undefined,
+    turnModel: string | undefined,
+    askEveryTool: boolean,
+    turnEffort?: TeamEffort,
+  ): string[] {
     const { tools, maxBudgetUsd } = this.#options;
+    const effort = engineEffort('claude', turnEffort);
     const model = turnModel ?? this.#options.model;
     const given = this.#options.mcpConfig;
     // With no thread (the check at construction) a per-thread config has nothing to name yet.
@@ -376,6 +385,7 @@ export class ClaudeAdapter implements EngineAdapter {
       // TodoWrite and AskUserQuestion stay out (P8-F2): neither is a step to approve.
       ...(askEveryTool && { askTools: tools.filter((t) => !NEVER_ASK_TOOLS.has(t)) }),
       ...(model !== undefined && { model }),
+      ...(effort !== null && { effort }),
       ...(maxBudgetUsd !== undefined && { maxBudgetUsd }),
       ...(instructions !== undefined && { appendSystemPrompt: instructions }),
     });
@@ -568,7 +578,7 @@ export class ClaudeAdapter implements EngineAdapter {
       return;
     }
 
-    const argv = this.#argv(request.threadId, request.instructions, request.model, request.askEveryTool === true);
+    const argv = this.#argv(request.threadId, request.instructions, request.model, request.askEveryTool === true, request.effort);
     const cwd = this.#cwdOf(threadId);
     const fingerprint = JSON.stringify([argv, cwd ?? null]);
     // P3-Q1: a fresh turn (another engine answered since) never reuses a process that saw turns.
