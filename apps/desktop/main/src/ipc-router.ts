@@ -28,6 +28,7 @@ import {
   type IpcIssue,
   type IpcRequest,
   type IpcResponseData,
+  type TeamErrorCode,
 } from '@majarra/shared';
 
 export type IpcHandlers = {
@@ -59,6 +60,7 @@ export type IpcResponseErrorCode =
   | SlackClientErrorCode
   | LocalMcpErrorCode
   | ApiProviderErrorCode
+  | TeamErrorCode
   | VoiceErrorCode
   | 'INTERNAL';
 
@@ -309,6 +311,21 @@ const LOCAL_MCP_RULE_MESSAGES: Record<LocalMcpErrorCode, string> = {
   LOCAL_MCP_VAULT_CLOSED: 'Secure storage is not available on this device',
 };
 
+/** Thrown by the team.* handlers (model teams). Carries a code only, never a goal or a pack's text. */
+export class TeamRuleError extends Error {
+  constructor(readonly code: TeamErrorCode) {
+    super(code);
+    this.name = 'TeamRuleError';
+  }
+}
+
+const TEAM_RULE_MESSAGES: Record<TeamErrorCode, string> = {
+  TEAMS_FULL: 'There are as many teams as Majarra keeps',
+  ENGINE_NOT_ALLOWED: 'One of the roles uses an engine or model Majarra may not run',
+  PACK_INVALID: 'Not a team pack Majarra can read',
+  PACK_SECRET: 'The pack holds something shaped like a secret',
+};
+
 /** Thrown by the voice.* handlers (P12-B3). Carries a code only, never what was said. */
 export class VoiceRuleError extends Error {
   constructor(readonly code: VoiceErrorCode) {
@@ -468,6 +485,9 @@ export function createIpcDispatcher(handlers: IpcHandlers, options: DispatcherOp
       }
       if (error instanceof SlackClientRuleError) {
         return { ok: false, error: { code: error.code, message: SLACK_CLIENT_RULE_MESSAGES[error.code] } };
+      }
+      if (error instanceof TeamRuleError) {
+        return { ok: false, error: { code: error.code, message: TEAM_RULE_MESSAGES[error.code] } };
       }
       if (error instanceof VoiceRuleError) {
         return { ok: false, error: { code: error.code, message: VOICE_RULE_MESSAGES[error.code] } };

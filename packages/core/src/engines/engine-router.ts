@@ -207,6 +207,8 @@ function backupRequest(request: EngineRunRequest, step: { engine: string; model?
   delete turn.fallbacks;
   delete turn.onEngineSwitch;
   delete turn.model;
+  // Model teams: effort is the role's pick for its own engine; a backup runs at its default.
+  delete turn.effort;
   if (step.model !== undefined) turn.model = step.model;
   return turn;
 }

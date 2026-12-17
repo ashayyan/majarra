@@ -28,6 +28,7 @@ import './styles/gallery.css';
 import './styles/askbar.css';
 import './styles/accounts.css';
 import './styles/godmode.css';
+import './styles/team.css';
 import './styles/motion.css';
 import { isAskBarWindow } from './askbar/api';
 import { loadStartScreens } from './lazyScreen';

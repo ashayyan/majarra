@@ -831,11 +831,13 @@ export {
   type PipelineErrorCode,
   type PipelineOptions,
   type PipelineResult,
+  type PipelineRole,
   type PipelineStatus,
   type PipelineStepOutcome,
   type PipelineStepStatus,
   type StartedPipeline,
 } from './team/pipeline.js';
+export { ModelTeamError, ModelTeams, TEAM_RUNS_LISTED, spread, type ModelTeamErrorCode, type ModelTeamsOptions } from './team/model-teams.js';
 export {
   parseSkillFile,
   renderSkillFile,

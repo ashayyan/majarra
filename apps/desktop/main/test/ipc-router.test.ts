@@ -112,6 +112,18 @@ function makeHandlers(): IpcHandlers {
     'botSessions.signOut': vi.fn(async () => ({ removed: 0 })),
     'botSessions.signOutAll': vi.fn(async () => ({ removed: 0 })),
     'pipeline.start': vi.fn(async () => ({ threadIds: [] })),
+    'team.list': vi.fn(async () => ({ teams: [] })),
+    'team.save': vi.fn(async () => {
+      throw new Error('not in this test');
+    }),
+    'team.delete': vi.fn(async () => ({ deleted: false })),
+    'team.estimate': vi.fn(async () => ({ roles: [], lowUsd: 0, highUsd: 0, listLowUsd: 0, listHighUsd: 0, seconds: 0, unknownRoles: 0 })),
+    'team.run': vi.fn(async () => ({ runId: '00000000-0000-4000-8000-000000000001', threadIds: [] })),
+    'team.runs': vi.fn(async () => ({ runs: [] })),
+    'team.exportPack': vi.fn(async () => ({ text: '' })),
+    'team.importPack': vi.fn(async () => {
+      throw new Error('not in this test');
+    }),
     'run.reportPaint': vi.fn(async () => ({ recorded: true })),
     'engine.prewarm': vi.fn(async () => ({ warmed: true })),
     'approval.listPending': vi.fn(async () => ({ approvals: [] })),

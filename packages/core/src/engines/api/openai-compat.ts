@@ -89,6 +89,7 @@ export const OPENAI_CHAT_DIALECT: ApiDialect = {
     messages: messages(request.system, request.turns),
     stream: true,
     stream_options: { include_usage: true },
+    ...(request.reasoningEffort !== undefined && { reasoning_effort: request.reasoningEffort }),
     ...(request.tools.length > 0 && {
       tools: request.tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.inputSchema } })),
     }),

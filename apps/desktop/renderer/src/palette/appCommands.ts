@@ -32,6 +32,8 @@ export interface AppCommandInput {
   openSettings?: () => void;
   /** P12-H4: start a pipeline of bots. Left out without the app bridge and its bots. */
   openPipeline?: () => void;
+  /** Model teams: roles with their own engine, model, effort and cap. Left out without the app bridge and its bots. */
+  openTeam?: () => void;
   /** P12-O3b: review the documents the bots delivered. Left out without the app bridge. */
   openDocuments?: () => void;
   /** P7-F1: open the open chat's git copy panel. Only for a saved chat outside a room. */
@@ -169,6 +171,17 @@ export function appCommands(input: AppCommandInput): PaletteCommand[] {
       label: translate(locale, 'cmdPipeline'),
       alt: [translate(other, 'cmdPipeline'), translate(locale, 'cmdPipelineAlt'), translate(other, 'cmdPipelineAlt')],
       run: input.openPipeline,
+    });
+  }
+  if (input.openTeam) {
+    // Found as "Model team" / «فريق النماذج», and by orchestrator, planner, effort or cost in either language.
+    commands.push({
+      id: 'model-team',
+      group: 'create',
+      icon: 'new',
+      label: translate(locale, 'cmdTeam'),
+      alt: [translate(other, 'cmdTeam'), translate(locale, 'cmdTeamAlt'), translate(other, 'cmdTeamAlt')],
+      run: input.openTeam,
     });
   }
   if (input.openDocuments) {

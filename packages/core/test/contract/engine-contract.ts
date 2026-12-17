@@ -2,7 +2,7 @@
  * Shared engine contract (P1-B1). Every adapter runs this suite against its own
  * recorded streams: FakeEngine now, Claude (P1-B2), Codex and API adapters later.
  */
-import { isTerminalEvent, parseEngineEvent, type EngineEvent } from '@majarra/shared';
+import { isTerminalEvent, parseEngineEvent, type EngineEvent, type TeamEffort } from '@majarra/shared';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   CANCEL_DEADLINE_MS,
@@ -33,6 +33,8 @@ export interface CollectOptions {
   history?: readonly HistoryTurn[];
   instructions?: string;
   model?: string;
+  /** EngineRunRequest.effort (model teams). */
+  effort?: TeamEffort;
   askEveryTool?: boolean;
   /** EngineRunRequest.fresh (P3-Q1): another engine answered on the thread since this one did. */
   fresh?: boolean;
@@ -53,6 +55,7 @@ export async function collect(engine: EngineAdapter, prompt: string, opts: Colle
     ...(opts.history !== undefined && { history: opts.history }),
     ...(opts.instructions !== undefined && { instructions: opts.instructions }),
     ...(opts.model !== undefined && { model: opts.model }),
+    ...(opts.effort !== undefined && { effort: opts.effort }),
     ...(opts.askEveryTool !== undefined && { askEveryTool: opts.askEveryTool }),
     ...(opts.fresh === true && { fresh: true }),
     ...(opts.goal === true && { goal: { objective: prompt } }),

@@ -73,6 +73,7 @@ import {
   draftSkillFromRecording,
   VoiceError,
   type VoiceService,
+  ModelTeamError,
 } from '@majarra/core';
 import {
   type SkillSummary,
@@ -113,6 +114,10 @@ import {
   AUDIT_EXPORT_MAX,
   type AuditEvent,
   type Bot,
+  type ModelTeam,
+  type TeamEstimate,
+  type TeamRole,
+  type TeamRun,
   type Room,
   type Routine,
   type Schedule,
@@ -162,6 +167,7 @@ import {
   RoomRuleError,
   RoutineRuleError,
   SecretUnavailableError,
+  TeamRuleError,
   VoiceRuleError,
   type IpcHandlers,
 } from './ipc-router.js';
@@ -292,6 +298,12 @@ export interface HandlerContext {
    * NotFoundError for a bot that is gone. Without it, pipeline.start answers NOT_IMPLEMENTED.
    */
   pipelines?: { start: (input: { title: string; goal: string; botIds: readonly string[] }) => { threadIds: string[] } };
+  /**
+   * Model teams: saved teams of roles, estimates from the person's own runs, runs as a pipeline,
+   * packs. Core's ModelTeams fits it, run wrapped to start in the background. Without it, team.*
+   * answer NOT_IMPLEMENTED.
+   */
+  teams?: TeamService;
   /**
    * Documents a bot delivered (P12-O3b), reviewed and edited before keeping; core DocumentTools fits
    * it. Edits change the file only and never reach the bot. Throws DocumentNotFoundError for an id it
@@ -483,6 +495,53 @@ function redactSecretError(error: unknown): Error {
     return new SecretUnavailableError();
   }
   return new Error(`Secret store failed: ${error instanceof SecretStoreError ? error.code : 'UNEXPECTED'}`);
+}
+
+/** What main's team.* handlers need; core ModelTeams fits it (run returns once the first step starts). */
+export interface TeamService {
+  list(): ModelTeam[];
+  save(input: { id?: string | undefined; name: string; botId: string; roles: readonly TeamRole[] }): ModelTeam;
+  delete(id: string): boolean;
+  estimate(roles: readonly TeamRole[]): TeamEstimate;
+  run(teamId: string, goal: string): { runId: string; threadIds: readonly string[] };
+  runs(teamId: string): TeamRun[];
+  exportPack(teamId: string): string;
+  importPack(text: string, botId: string): ModelTeam;
+}
+
+type TeamChannel = 'team.list' | 'team.save' | 'team.delete' | 'team.estimate' | 'team.run' | 'team.runs' | 'team.exportPack' | 'team.importPack';
+
+/** A gone team or bot reads as NOT_FOUND; the other refusals carry their code only. */
+function teamCall<T>(call: () => T): T {
+  try {
+    return call();
+  } catch (error) {
+    if (error instanceof ModelTeamError) {
+      if (error.code === 'NOT_FOUND' || error.code === 'BOT_GONE') throw new NotFoundError();
+      throw new TeamRuleError(error.code);
+    }
+    throw error;
+  }
+}
+
+export function teamHandlers(teams: TeamService | undefined, notYet: (channel: string) => () => Promise<never>): Pick<IpcHandlers, TeamChannel> {
+  if (!teams) {
+    const channels: TeamChannel[] = ['team.list', 'team.save', 'team.delete', 'team.estimate', 'team.run', 'team.runs', 'team.exportPack', 'team.importPack'];
+    return Object.fromEntries(channels.map((c) => [c, notYet(c)])) as unknown as Pick<IpcHandlers, TeamChannel>;
+  }
+  return {
+    'team.list': async () => ({ teams: teams.list() }),
+    'team.save': async (input) => teamCall(() => teams.save(input)),
+    'team.delete': async ({ id }) => ({ deleted: teams.delete(id) }),
+    'team.estimate': async ({ roles }) => teams.estimate(roles),
+    'team.run': async ({ teamId, goal }) => {
+      const started = teamCall(() => teams.run(teamId, goal));
+      return { runId: started.runId, threadIds: [...started.threadIds] };
+    },
+    'team.runs': async ({ teamId }) => ({ runs: teams.runs(teamId) }),
+    'team.exportPack': async ({ teamId }) => ({ text: teamCall(() => teams.exportPack(teamId)) }),
+    'team.importPack': async ({ text, botId }) => teamCall(() => teams.importPack(text, botId)),
+  };
 }
 
 function secretHandlers(
@@ -2824,6 +2883,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       'botSessions.signOut': signOutBotSession,
       'botSessions.signOutAll': signOutAllBotSessions,
       'pipeline.start': startPipeline,
+      ...teamHandlers(ctx.teams, notYet),
       'documents.list': listDocuments,
       'documents.get': getDocument,
       'documents.keep': keepDocument,
@@ -3037,6 +3097,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     'botSessions.signOut': signOutBotSession,
     'botSessions.signOutAll': signOutAllBotSessions,
     'pipeline.start': startPipeline,
+    ...teamHandlers(ctx.teams, notYet),
     'documents.list': listDocuments,
     'documents.get': getDocument,
     'documents.keep': keepDocument,

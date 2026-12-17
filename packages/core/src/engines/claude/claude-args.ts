@@ -4,6 +4,8 @@ export interface ClaudeArgsOptions {
   /** Built-in tools the run may use. Empty means none. */
   readonly tools: readonly string[];
   readonly model?: string;
+  /** Model teams: Claude Code's own `--effort` value (shared ENGINE_EFFORT.claude). */
+  readonly effort?: string;
   readonly maxBudgetUsd?: number;
   /** Role/system text added to Claude Code's own system prompt; fixed per warm session (ADR 0001). */
   readonly appendSystemPrompt?: string;
@@ -22,6 +24,8 @@ export interface ClaudeArgsOptions {
 }
 
 const TOOL_NAME = /^[A-Za-z0-9_]+$/;
+/** The values `claude --effort` takes. */
+const CLAUDE_EFFORTS: ReadonlySet<string> = new Set(['low', 'medium', 'high', 'xhigh', 'max']);
 const MODEL_NAME = /^[A-Za-z0-9][A-Za-z0-9._:\-[\]]*$/;
 
 /**
@@ -59,6 +63,10 @@ export function buildClaudeArgs(options: ClaudeArgsOptions): string[] {
   if (options.model !== undefined) {
     if (!MODEL_NAME.test(options.model)) throw new Error(`Invalid Claude model name: ${JSON.stringify(options.model)}`);
     args.push('--model', options.model);
+  }
+  if (options.effort !== undefined) {
+    if (!CLAUDE_EFFORTS.has(options.effort)) throw new Error(`Invalid Claude effort: ${JSON.stringify(options.effort)}`);
+    args.push('--effort', options.effort);
   }
   if (options.maxBudgetUsd !== undefined) {
     if (!Number.isFinite(options.maxBudgetUsd) || options.maxBudgetUsd <= 0) {

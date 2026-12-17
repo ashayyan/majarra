@@ -175,6 +175,14 @@ describe('P9-B2: injected prefix hash identical across 3 turns, per engine path'
     expect(inputs.slice(1)).toEqual(['echo two', 'echo three']);
   });
 
+  it('Codex: a team role effort goes on turn/start as Codex reasoning effort (max is xhigh)', async () => {
+    const fake = fakeCodex();
+    const events = await collect(fake.engine, 'plain', { threadId: 'thread-effort', effort: 'max' });
+    expect(events.at(-1)).toMatchObject({ type: 'result', status: 'completed' });
+    const start = fake.received().find((r) => r.msg.method === 'turn/start')?.msg.params as { effort?: string } | undefined;
+    expect(start?.effort).toBe('xhigh');
+  });
+
   it('Codex: thread/start (developer instructions) once, its first input fixed, later turns only the text', async () => {
     const fake = fakeCodex();
     const hashes: string[] = [];

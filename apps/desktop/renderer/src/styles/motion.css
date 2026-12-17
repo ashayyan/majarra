@@ -132,6 +132,24 @@
     animation: motion-breathe 2.4s var(--ease-in-out) infinite;
   }
 
+  /* ---------- Model team: each role a planet on its own orbit, at its own pace ---------- */
+  :root:not([data-motion='still']) .team-orbit-arm {
+    animation: team-orbit-turn var(--period, 12s) linear infinite;
+  }
+
+  :root:not([data-motion='still']) .team-orbit-planet {
+    animation: motion-breathe 4.8s var(--ease-in-out) infinite;
+  }
+
+  /* It turns with the reading direction. */
+  :root:not([data-motion='still']) [dir='rtl'] .team-orbit-arm {
+    animation-direction: reverse;
+  }
+
+  :root:not([data-motion='still']) .team-orbit[data-busy] .team-orbit-arm {
+    animation-duration: calc(var(--period, 12s) / 3);
+  }
+
   /* ---------- Streaming: a living caret ---------- */
   :root:not([data-motion='still']) .msg-caret[data-motion='blink'] {
     transform-origin: bottom;
@@ -341,4 +359,13 @@
 
 .run-state:dir(rtl) {
   --trail-dir: -1;
+}
+
+@keyframes team-orbit-turn {
+  from {
+    transform: rotate(var(--start));
+  }
+  to {
+    transform: rotate(calc(var(--start) + 360deg));
+  }
 }

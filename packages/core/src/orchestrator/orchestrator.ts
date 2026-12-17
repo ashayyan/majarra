@@ -8,6 +8,7 @@ import {
   type PrivateDataKind,
   type BotFallback,
   type ChatMode,
+  type TeamEffort,
   type EngineErrorCode,
   type EngineEvent,
   type EngineInput,
@@ -152,7 +153,7 @@ export interface OrchestratorOptions {
    * the bot's level, the model over the bot's model. Room threads have none. Asked like
    * threadConfigFor: the model once per thread, the mode at every run start, uncached.
    */
-  threadChoiceFor?: (threadId: string) => { readonly mode?: ChatMode; readonly model?: string } | undefined;
+  threadChoiceFor?: (threadId: string) => { readonly mode?: ChatMode; readonly model?: string; readonly engine?: string; readonly effort?: TeamEffort } | undefined;
   /**
    * Small-model jobs off the critical path (P1.5-B6). Told when each reply starts and ends, so
    * jobs wait while one is in flight, and of each run that ended with `result: completed`.
@@ -306,6 +307,8 @@ interface ThreadRunConfig {
   readonly account?: { readonly id: string; readonly profileDir?: string };
   /** The chat just switched accounts: the engine starts over from the history and the handover. */
   readonly fresh?: true;
+  /** Model teams: how hard the turn thinks (the chat's own pick); absent: the engine's default. */
+  readonly effort?: TeamEffort;
 }
 
 /** P3-B7 / P9-B8: the bot's light model, when its engine may still run it. Spread into a config. */
@@ -803,9 +806,9 @@ export class Orchestrator {
     const startedAt = this.#monotonicNow();
     this.#db
       .prepare(
-        "INSERT INTO run (id, thread_id, bot_id, engine, model, status, started_at, account_id) VALUES (?, ?, ?, ?, ?, 'running', ?, ?)",
+        "INSERT INTO run (id, thread_id, bot_id, engine, model, effort, status, started_at, account_id) VALUES (?, ?, ?, ?, ?, ?, 'running', ?, ?)",
       )
-      .run(runId, threadId, config.botId, this.#engineIdOf(config), config.runModel, this.#stamp(), pick?.accountId ?? null);
+      .run(runId, threadId, config.botId, this.#engineIdOf(config), config.runModel, config.effort ?? null, this.#stamp(), pick?.accountId ?? null);
     try {
       this.#onRunStarted?.({ threadId, runId, botId: config.botId });
     } catch {
@@ -1026,13 +1029,14 @@ export class Orchestrator {
     } catch {
       return false;
     }
-    const { instructions, model, engine: engineId } = config;
+    const { instructions, model, engine: engineId, effort } = config;
     const askEveryTool = this.#levelFor(threadId, config) === 'ask_always';
     try {
       return await engine.prewarm({
         threadId: config.engineThreadId,
         ...(instructions !== undefined && { instructions }),
         ...(model !== undefined && { model }),
+        ...(effort !== undefined && { effort }),
         ...(askEveryTool && { askEveryTool }),
         ...(engineId !== undefined && { engine: engineId }),
       });
@@ -1260,13 +1264,19 @@ export class Orchestrator {
     if (cached) return cached;
     const bot = this.#threadConfigFor?.(threadId);
     const instructions = bot?.instructions ?? this.#instructionsFor?.(threadId);
-    let chosenModel: string | undefined;
+    let choice: { readonly model?: string; readonly engine?: string; readonly effort?: TeamEffort } | undefined;
     try {
-      chosenModel = this.#threadChoiceFor?.(threadId)?.model;
+      choice = this.#threadChoiceFor?.(threadId);
     } catch {
-      chosenModel = undefined;
+      choice = undefined;
     }
-    const model = chosenModel ?? bot?.model;
+    const chosenModel = choice?.model;
+    // Model teams: a role's chat may run on another engine than its bot. The bot's backups and
+    // light model belong to the bot's own engine, so such a chat keeps neither; its access is the
+    // bot's (same bot id, so the same level and tools).
+    const ownEngine = choice?.engine !== undefined && choice.engine !== bot?.engine ? choice.engine : undefined;
+    const model = chosenModel ?? (ownEngine === undefined ? bot?.model : undefined);
+    const engineId = ownEngine ?? bot?.engine;
     const config: ThreadRunConfig = {
       threadId,
       engineThreadId: threadId,
@@ -1274,11 +1284,12 @@ export class Orchestrator {
       ...(instructions !== undefined && { instructions }),
       ...(model !== undefined && { model }),
       runModel: model ?? this.#model,
-      ...(bot?.engine !== undefined && { engine: bot.engine }),
-      ...usableFallbacks(bot?.fallbacks),
-      ...usableLightModel(bot?.engine, bot?.lightModel),
-      ...(bot?.skipFullPlan === true && { skipFullPlan: true as const }),
-      ...(chosenModel !== undefined && { pinned: true }),
+      ...(engineId !== undefined && { engine: engineId }),
+      ...(ownEngine === undefined && usableFallbacks(bot?.fallbacks)),
+      ...(ownEngine === undefined && usableLightModel(bot?.engine, bot?.lightModel)),
+      ...(bot?.skipFullPlan === true && ownEngine === undefined && { skipFullPlan: true as const }),
+      ...((chosenModel !== undefined || ownEngine !== undefined) && { pinned: true }),
+      ...(choice?.effort !== undefined && { effort: choice.effort }),
     };
     this.#configs.set(threadId, config);
     return config;
@@ -1569,7 +1580,7 @@ export class Orchestrator {
       }
     };
     const onTiming = (mark: EngineTimingMark): void => speed.mark(mark);
-    const { instructions, model, engine, fallbacks } = config;
+    const { instructions, model, engine, fallbacks, effort } = config;
     // P3-B7: what the run and usage rows record; a backup that takes over the turn changes both.
     const ran: { engine: string; model: string | null; fallback?: RunFallback } = {
       engine: this.#engineIdOf(config),
@@ -1603,6 +1614,7 @@ export class Orchestrator {
       onTiming,
       ...(instructions !== undefined && { instructions }),
       ...(model !== undefined && { model }),
+      ...(effort !== undefined && { effort }),
       ...(recoveryPrompt !== undefined && { recoveryPrompt }),
       // ask_always (P2-B8): the engine routes every tool call to us, reads included.
       ...(level === 'ask_always' && { askEveryTool: true }),

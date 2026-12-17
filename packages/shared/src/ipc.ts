@@ -15,6 +15,7 @@ import { botFileRequestSchemas } from './bot-files.js';
 import { recordingRequestSchemas } from './recording.js';
 import { botSessionRequestSchemas } from './bot-sessions.js';
 import { pipelineRequestSchemas } from './pipeline.js';
+import { modelTeamRequestSchemas } from './model-team.js';
 import { botRequestSchemas, CHAT_MODES, isBotModelId } from './bot.js';
 import { botPackRequestSchemas } from './bot-pack.js';
 import { roomRequestSchemas } from './room.js';
@@ -187,6 +188,8 @@ export const ipcRequestSchemas = {
   ...recordingRequestSchemas,
   // Pipelines (P12-H4): bots in order, each step in a chat of its own.
   ...pipelineRequestSchemas,
+  // Model teams (2026-12-17): roles with their own engine, model, effort and cap, run as a pipeline.
+  ...modelTeamRequestSchemas,
   // Bots (P2-B1): list, get, create, update and delete (archive when the bot has history).
   ...botRequestSchemas,
   // Bot packs (P12-B13): export chosen bots, read a pack before importing, import at Ask every time.

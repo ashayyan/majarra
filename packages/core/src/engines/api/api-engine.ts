@@ -5,6 +5,7 @@ import {
   type EngineEvent,
   type EngineEventBody,
   type EngineInput,
+  engineEffort,
 } from '@majarra/shared';
 import { listPriceUsd } from '../../ledger/prices.js';
 import { MCP_SERVER_NAME, type BridgeTools } from '../../mcp/mcp-bridge.js';
@@ -110,6 +111,8 @@ export interface DialectRequest {
   readonly provider: ApiProvider;
   readonly key: string | null;
   readonly model: string;
+  /** Model teams: the API's own `reasoning_effort` value; absent: the provider's default. */
+  readonly reasoningEffort?: string;
   readonly system: string | undefined;
   readonly turns: readonly Turn[];
   readonly tools: readonly WireTool[];
@@ -346,6 +349,7 @@ export class ApiEngine implements EngineAdapter {
     try {
       const provider = this.#provider;
       const model = request.model ?? provider.defaultModel;
+      const reasoningEffort = engineEffort(provider.id, request.effort);
       const fail = (code: EngineErrorCode, message: string, retryable: boolean): EngineEvent =>
         stamp({ type: 'error', code, message, retryable });
 
@@ -411,7 +415,7 @@ export class ApiEngine implements EngineAdapter {
           return;
         }
         let end: RoundEnd | null = null;
-        for await (const item of this.#round({ provider, key, model, system, turns, tools }, controller.signal)) {
+        for await (const item of this.#round({ provider, key, model, system, turns, tools, ...(reasoningEffort !== null && { reasoningEffort }) }, controller.signal)) {
           if ('kind' in item) end = item;
           else yield stamp(item);
         }
