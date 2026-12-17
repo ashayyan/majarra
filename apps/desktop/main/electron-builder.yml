@@ -78,7 +78,10 @@ protocols:
     schemes:
       - majarra
 
+# App icon (2026-12-17): the brand mark drawn by src/app-icon.ts, written by scripts/make-icons.mjs.
+# Pixel art, so each size is its own crisp drawing; nothing here resizes it.
 win:
+  icon: build/icon.ico
   target:
     - target: nsis
       arch: [x64]
@@ -87,6 +90,7 @@ win:
 # P12-P2: Linux. An AppImage runs on most distributions without installing or root; the CI job
 # extracts it and drives the app inside with the installed-app smoke (P0-Q4's spec).
 linux:
+  icon: build/icons
   target:
     - target: AppImage
       arch: [x64]
@@ -98,6 +102,7 @@ linux:
 # certificate: Gatekeeper asks on first open (right-click, Open). One build per chip; the CI job drives
 # the Apple silicon app with the installed-app smoke.
 mac:
+  icon: build/icon.icns
   target:
     - target: dmg
       arch: [arm64, x64]
@@ -119,6 +124,10 @@ nsis:
   # build/installer.nsh's question, or a silent uninstall passes --delete-app-data.
   deleteAppDataOnUninstall: false
   include: build/installer.nsh
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
+  # One-click installers show this one above the progress bar.
+  installerHeaderIcon: build/icon.ico
   shortcutName: Majarra
   uninstallDisplayName: Majarra
 
