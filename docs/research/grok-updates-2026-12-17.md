@@ -27,7 +27,7 @@ Later = worth doing, too big for this pass or waiting on something; a TASKS row 
 | Date, release | Grok added | Majarra has it? | Verdict |
 | --- | --- | --- | --- |
 | Dec 14, Bot 1.11.3 | Routines back off after website blocks | No: a routine kept firing into a site that stopped it every time | **Build now** (GU-1): three runs in a row stopped at a human check pause the routine and say why |
-| Dec 9, Bot 1.10.0 | Hidden Bots: drag a bot onto Hidden Bots to tuck it away, drag back to restore | No | **Build now** (GU-2) if small; see the row |
+| Dec 9, Bot 1.10.0 | Hidden Bots: drag a bot onto Hidden Bots to tuck it away, drag back to restore | No | **Build now** (GU-2) |
 | Dec 11, Bot 1.11.1; Dec 1, Bot 1.6.0 | Routine setup checks the apps it needs before saving; a Gmail-trigger routine with no mail access asks to connect or switch to a schedule | Partly: connect from the question (P12-K4) works when a job runs, not when a routine is saved | Later (GU-3) |
 | Dec 14, Bot 1.11.2 | Say yes in chat to approve the single open approval card | No: approvals are pressed on the card | Later (GU-4): only for one open card that is not a payment, password or delete, and never from a queued message; needs a careful design |
 | Dec 14, Bot 1.11.3 | Meeting chat commands `/bot list`, `/bot help`, `/bot kick`; bots in one meeting share one tile | No (meeting chat answers are P12-J2, todo) | Later with P12-J2 |
@@ -72,3 +72,6 @@ Later = worth doing, too big for this pass or waiting on something; a TASKS row 
   person had turned it off) and the notice says why, even for a routine whose notices are off. A run that gets
   through resets the count. The count lives in memory, so a restart starts it again at zero. Nothing is loosened:
   a paused routine only does less.
+- **GU-2, hidden bots.** "Hide from the galaxy" in a bot's editor takes its planet out of the rail; a quiet
+  "Hidden bots (N)" button under the list unfolds them, each with Show. It is a view choice kept on this PC: the bot
+  still answers in its rooms, runs its routines and shows in the palette, and nothing about it changes in main.

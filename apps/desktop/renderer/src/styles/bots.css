@@ -64,6 +64,69 @@
   display: none;
 }
 
+/* GU-2: bots hidden from the rail, folded under one quiet button. */
+.rail-hidden-bots {
+  display: grid;
+  gap: var(--s-2);
+  justify-items: start;
+}
+
+.rail-hidden-toggle {
+  color: var(--sand);
+}
+
+.rail-hidden-list {
+  display: grid;
+  gap: var(--s-2);
+  inline-size: 100%;
+}
+
+.rail-hidden-list[hidden] {
+  display: none;
+}
+
+.rail-hidden-hint {
+  margin: 0;
+  font-size: 13px;
+  color: var(--sand);
+}
+
+.rail-hidden-rows {
+  display: grid;
+  gap: var(--s-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rail-hidden-row {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+.rail-hidden-row .bot-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Rows rise in one after another, in whole pixel steps; reduced motion (OS or in-app) keeps them still. */
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion='still']) .rail-hidden-row {
+    animation: motion-rise var(--dur-enter) steps(3, end) both;
+  }
+
+  :root:not([data-motion='still']) .rail-hidden-row:nth-child(2) {
+    animation-delay: var(--stagger);
+  }
+
+  :root:not([data-motion='still']) .rail-hidden-row:nth-child(n + 3) {
+    animation-delay: calc(2 * var(--stagger));
+  }
+}
+
 .galaxy-empty-add {
   grid-column: 1 / -1;
   justify-self: start;
@@ -178,6 +241,7 @@
 
 .shell--compact .orbit-chat,
 .shell--narrow .orbit-chat,
+.shell--compact .rail-hidden-bots,
 .shell--compact .rail-bots-full,
 .shell--narrow .rail-bots-full {
   display: none;
