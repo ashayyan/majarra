@@ -348,6 +348,16 @@ jobs:
           node ../../../.github/scripts/check-update-info.mjs release (node -p "require('./package.json').version") win
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      # The taskbar, Start menu and title bar take the exe's icon; the installer shows its own.
+      - name: App and installer carry Majarra's icon
+        working-directory: apps/desktop/main
+        run: |
+          node ../../../.github/scripts/check-exe-icon.cjs release/win-unpacked/Majarra.exe build/icon.ico
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $installer = @(Get-ChildItem release -Filter 'Majarra-Setup-*.exe')[0].FullName
+          node ../../../.github/scripts/check-exe-icon.cjs $installer build/icon.ico
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       # Before the install checks, so a failing run still leaves the installer to try by hand.
       - name: Upload installer
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

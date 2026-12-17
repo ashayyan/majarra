@@ -18,6 +18,7 @@ import {
   Tray,
   WebContentsView,
   type IpcMainInvokeEvent,
+  type NativeImage,
 } from 'electron';
 import { existsSync, mkdirSync, statSync } from 'node:fs';
 import { readFile, stat, writeFile } from 'node:fs/promises';
@@ -205,6 +206,7 @@ import { openBackgroundSettings } from './background-settings.js';
 import { createDueWakeKeeper } from './due-wake.js';
 import { openRoutinePause } from './routine-pause.js';
 import { suhailPng } from './tray-icon.js';
+import { APP_USER_MODEL_ID, appIconPng, windowIconSource } from './app-icon.js';
 import {
   ProfileCodexState,
   accountIdOfProfileDir,
@@ -373,13 +375,24 @@ function registerDeepLinkScheme(log: Logger): void {
 /** Speed pass: when each cold-start step finished, logged once as `startup-timing`. */
 const startupMarks = createStartupMarks();
 
+/** The window's icon where the platform does not take it from the app itself (see windowIconSource). */
+function windowIcon(): { icon?: NativeImage } {
+  const source = windowIconSource(process.platform, app.isPackaged);
+  if (source === 'png') return { icon: nativeImage.createFromBuffer(appIconPng(256)) };
+  if (source === 'ico-file') return { icon: nativeImage.createFromPath(path.join(app.getAppPath(), 'build', 'icon.ico')) };
+  return {};
+}
+
 async function createMainWindow(
   root: string,
   log: Logger,
   locale: LocaleSettings,
   options: { show: boolean; background: BackgroundMode },
 ): Promise<void> {
-  const win = new BrowserWindow(buildWindowOptions(path.join(app.getAppPath(), 'dist', 'preload.cjs')));
+  const win = new BrowserWindow({
+    ...buildWindowOptions(path.join(app.getAppPath(), 'dist', 'preload.cjs')),
+    ...windowIcon(),
+  });
   mainWindow = win;
   startupMarks.mark('window');
   win.webContents.once('did-finish-load', () => {
@@ -436,6 +449,9 @@ async function createMainWindow(
     // Already handled by did-fail-load above.
   }
 }
+
+// The taskbar and pinned icon follow the installer shortcut, which carries the same id.
+if (process.platform === 'win32') app.setAppUserModelId(APP_USER_MODEL_ID);
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
