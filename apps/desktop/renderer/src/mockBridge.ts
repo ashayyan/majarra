@@ -136,6 +136,8 @@ import {
   type AccountSettingsView,
   type AccountView,
 } from './bridge';
+import { SEASON_REWARD_IDS, TROPHY_IDS, rewardKind, type SeasonRewardId, type TrophyStateView } from './bridge';
+import { sampleTrophyState } from './trophies/sample';
 import { pcAppName } from './pc/api';
 import { GOD_MODE_CAP_MAX, GOD_MODE_CURRENCIES, GOD_MODE_WINDOWS, godPhraseMatches } from './godmode/api';
 import type { GodModeSession } from './bridge';
@@ -601,6 +603,8 @@ export interface MockBridgeOptions {
   localCheck?: 'ready' | 'start_failed';
   /** Meetings the bots recorded (P12-J3/J4). The decisions listed are the ones in force. Default none. */
   meetings?: readonly MockMeeting[];
+  /** Trophies and the season pass (2026-12-17). Default: a sample with a few lit, one not yet seen. */
+  trophies?: TrophyStateView;
   /** Majarra's own browser as the mock starts it (P11-B9). Default: closed. */
   browser?: BrowserView;
   /** Control of the PC (P11-B10): apps per bot id, bots holding control, driver ready. Default none, none, not ready. */
@@ -2063,6 +2067,8 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   const voiceError = (code: string, message: string) => ({ ok: false, error: { code, message } });
   const deepLinkListeners = new Set<(payload: unknown) => void>();
   let waitingDeepLink: unknown = options.deepLink ?? null;
+  // Trophies: the mock keeps one state; get returns it, seen and equip change it.
+  const trophyState: TrophyStateView = structuredClone(options.trophies ?? sampleTrophyState(bots.map((b) => b.id)));
   const askBarDrafts: string[] = [];
   const askBarAsks: { threadId: string; text: string; botId?: string; job?: true; factCheck?: true; attachments?: string[] }[] = [];
   function emitAskBarDraft(payload: unknown) {
@@ -4675,6 +4681,42 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         if (!voiceStatus().ready) return voiceError('VOICE_NOT_READY', 'Voice input is not ready');
         voiceTranscribes.push(pcm.length);
         return { ok: true, data: { text: voiceOptions.transcript ?? 'Book a table for two tonight' } };
+      }
+      case 'trophies.get':
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        return { ok: true, data: structuredClone(trophyState) };
+      case 'trophies.seen': {
+        const p = payload as Record<string, unknown>;
+        if (!hasKeys(payload, ['ids']) || !Array.isArray(p.ids) || p.ids.length === 0) return badSecret(channel);
+        if (!p.ids.every((id) => (TROPHY_IDS as readonly unknown[]).includes(id))) return badSecret(channel);
+        let seen = 0;
+        for (const t of trophyState.trophies) {
+          if (t.earnedAt !== null && !t.seen && p.ids.includes(t.id)) {
+            t.seen = true;
+            seen += 1;
+          }
+        }
+        return { ok: true, data: { seen } };
+      }
+      case 'trophies.equip': {
+        const p = payload as Record<string, unknown>;
+        const kind = p.kind;
+        const withBot = kind === 'skin' || kind === 'badge';
+        if (!hasKeys(payload, withBot ? ['kind', 'botId', 'item'] : ['kind', 'item']) || (kind !== 'theme' && !withBot)) return badSecret(channel);
+        const item = p.item;
+        if (item !== null && !(SEASON_REWARD_IDS as readonly unknown[]).includes(item)) return badSecret(channel);
+        const notFound = { ok: false as const, error: { code: 'NOT_FOUND', message: 'Not found' } };
+        if (withBot && !bots.some((b) => b.id === p.botId)) return notFound;
+        if (item !== null && (!trophyState.owned.includes(item as SeasonRewardId) || rewardKind(item as SeasonRewardId) !== kind)) return notFound;
+        const e = trophyState.equipped;
+        if (kind === 'theme') e.theme = item as SeasonRewardId | null;
+        else {
+          const slot = Object.fromEntries(Object.entries(kind === 'skin' ? e.skins : e.badges).filter(([bot]) => bot !== p.botId));
+          if (item !== null) slot[p.botId as string] = item as SeasonRewardId;
+          if (kind === 'skin') e.skins = slot;
+          else e.badges = slot;
+        }
+        return { ok: true, data: { equipped: structuredClone(e) } };
       }
       case 'deepLink.take': {
         if (!hasKeys(payload, [])) return badSecret(channel);

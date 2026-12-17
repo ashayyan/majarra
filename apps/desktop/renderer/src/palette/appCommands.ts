@@ -40,6 +40,8 @@ export interface AppCommandInput {
   openCode?: () => void;
   /** P12-J3/J4: read and forget the meetings the bots recorded. Left out without the app bridge. */
   openMeetings?: () => void;
+  /** Trophies and the season pass (2026-12-17). Left out without the app bridge. */
+  openTrophies?: () => void;
   /** The skills pop-up (learned and installed skills) over the chat. Left out without the app bridge. */
   openSkills?: () => void;
   /** P7-F3: show the keyboard shortcuts sheet (Ctrl+/). */
@@ -226,6 +228,17 @@ export function appCommands(input: AppCommandInput): PaletteCommand[] {
       label: translate(locale, 'cmdMeetings'),
       alt: [translate(other, 'cmdMeetings'), translate(locale, 'cmdMeetingsAlt'), translate(other, 'cmdMeetingsAlt')],
       run: input.openMeetings,
+    });
+  }
+  if (input.openTrophies) {
+    // Found as "Trophies" / «الإنجازات», and by season, challenges or rewards in either language.
+    commands.push({
+      id: 'trophies',
+      group: 'go',
+      icon: 'constellation',
+      label: translate(locale, 'cmdTrophies'),
+      alt: [translate(other, 'cmdTrophies'), translate(locale, 'cmdTrophiesAlt'), translate(other, 'cmdTrophiesAlt')],
+      run: input.openTrophies,
     });
   }
 

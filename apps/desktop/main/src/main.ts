@@ -110,6 +110,8 @@ import {
   isFigmaServer,
   withDesignTools,
   MeetingStore,
+  TrophyStore,
+  type RoutineFiring,
   MeetingTools,
   withDocumentTools,
   withMeetingTools,
@@ -623,6 +625,8 @@ if (!app.requestSingleInstanceLock()) {
     // P11-B9: Majarra's own browser, shown in the window where the renderer places it.
     // P12-D3: sites learned from human checks, for warnings before a job starts.
     const learnedSites = openLearnedSites(app.getPath('userData'));
+    // Grok Bot 1.11.3 parity: a human check during a routine's run counts toward pausing it.
+    let routineSiteBlocked: (threadId: string | null) => void = () => undefined;
     const browserHost = new BrowserHost({
       createView: () => new WebContentsView({ webPreferences: { ...BOT_VIEW_PREFERENCES } }),
       attach: (view) => getMainWindow()?.contentView.addChildView(view as WebContentsView),
@@ -631,6 +635,7 @@ if (!app.requestSingleInstanceLock()) {
       // P12-D3: a human check teaches the site, so the next job naming it warns first.
       onBlocked: (url) => {
         if (learnedSites.learn(url)) log({ event: 'site-learned-blocking' });
+        routineSiteBlocked(screenQueue.holder());
       },
     });
     // P11-B9: the bots reach that browser as tools on the same bridge, for sites no app covers.
@@ -781,6 +786,8 @@ if (!app.requestSingleInstanceLock()) {
   });
   // P12-J3/J4: meetings the bots record from the person's notes, and the decisions in force per series.
   const meetingStore = new MeetingStore(store.db);
+  // Trophies and the season pass (2026-12-17): earned from the records above, kept on this PC.
+  const trophyStore = new TrophyStore(store.db);
   const meetingTools = new MeetingTools(meetingStore);
     // P2-B3 / P8-B1: memory. Pinned facts (the profile, each bot's notes) are always read; the rest is searched.
     const memory = new MemoryStore(store.db);
@@ -1235,7 +1242,15 @@ if (!app.requestSingleInstanceLock()) {
       threads: store.threads,
       orchestrator,
       audit,
-      onFired: createRoutineFiredSender(windows, { onDrop: (issues) => log({ event: 'routine-fired-dropped', issues }) }),
+      onFired: ((send) => (firing: RoutineFiring) => {
+        // Trophies: a scheduled time missed or refused starts the next clean month.
+        try {
+          trophyStore.noteRoutineFiring(firing);
+        } catch {
+          // A trophy note never stops the scheduler.
+        }
+        send(firing);
+      })(createRoutineFiredSender(windows, { onDrop: (issues) => log({ event: 'routine-fired-dropped', issues }) })),
       wakeLock: createRoutineWakeLock(powerSaveBlocker, log),
       // P12-S4: a routine that starts with /name runs that saved skill (its bot's, or a shared one).
       skillsFor: (routine) => skillStore.list(routine.botId).map((skill) => skill.name),
@@ -1247,6 +1262,9 @@ if (!app.requestSingleInstanceLock()) {
     });
     // After sleep, look at once: what came due while asleep is caught up (or skipped) now.
     powerMonitor.on('resume', () => scheduler.tick());
+    routineSiteBlocked = (threadId) => {
+      if (scheduler.siteBlocked(threadId)) log({ event: 'routine-run-site-blocked' });
+    };
     scheduler.start();
     // P11-B1: goal mode. A job works its thread one turn at a time through the orchestrator (so
     // approvals, budgets, caps and audit all apply) and checks each step's evidence itself: a file
@@ -1894,6 +1912,8 @@ if (!app.requestSingleInstanceLock()) {
           }),
           // P12-J3/J4: the person reads and forgets the meetings the bots recorded.
           meetings: meetingStore,
+          // Trophies and the season pass: read, mark seen, wear a cosmetic reward.
+          trophies: trophyStore,
           // P11-B9: watch Majarra's own browser, take and hand back control, close it.
           browser: browserHost,
           // P11-B10: the person allows apps per bot and starts or stops control; never a bot.

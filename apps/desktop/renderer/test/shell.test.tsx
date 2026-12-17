@@ -336,12 +336,13 @@ describe('UX-9 rail head, folds and foot (DESIGN.md §4, F11)', () => {
     expect(within(rail()).getByRole('button', { name: ar.chatNew })).toBeInTheDocument();
   });
 
-  it('ends with Usage, Connected apps and Settings; the open one is marked', async () => {
+  it('ends with Usage, Trophies, Connected apps and Settings; the open one is marked', async () => {
     const user = userEvent.setup();
     renderShell({ galaxy: SAMPLE_GALAXY, bridge: createMockBridge({ threads: SAMPLE_THREADS }) });
     const places = within(rail()).getByRole('list', { name: ar.railPlacesNav });
     expect(within(places).getAllByRole('button').map((b) => b.textContent)).toEqual([
       ar.usageTitle,
+      ar.trophiesTitle,
       ar.connTitle,
       ar.settingsTitle,
     ]);

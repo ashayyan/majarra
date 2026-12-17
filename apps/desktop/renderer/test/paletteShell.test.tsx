@@ -172,6 +172,7 @@ describe('UX-5 palette commands in the shell', () => {
       'Review documents',
       'Open skills',
       'Meetings',
+      'Trophies and season',
     ]);
     const actions = within(screen.getByRole('group', { name: 'Actions' })).getAllByRole('option');
     expect(actions.map((o) => o.querySelector('.palette-label')?.textContent)).toEqual([

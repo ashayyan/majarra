@@ -1037,3 +1037,8 @@ export {
 } from './accounts/account-switch.js';
 export { buildHandover, handoverPrompt, scrub, HANDOVER_MAX_CHARS, type HandoverGit, type HandoverInput } from './accounts/handover.js';
 export { PROFILE_ENV, profileEnv } from './accounts/profiles.js';
+// Trophies and the season pass (2026-12-17): earned by real results, kept on this PC.
+export { TROPHY_NOTES_MAX, TrophyError, TrophyStore } from './trophies/trophy-store.js';
+export type { RoutineFiringNote } from './trophies/trophy-store.js';
+export { CHALLENGES, seasonAt, TRACK, TROPHIES } from './trophies/catalog.js';
+export { arabicShare, CLEAN_MONTH_DAYS, CLEAN_MONTH_RUNS } from './trophies/evidence.js';

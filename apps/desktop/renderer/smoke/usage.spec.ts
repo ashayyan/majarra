@@ -201,11 +201,11 @@ test('reduced motion: the bars stand still', async ({ page }) => {
   for (const n of names) expect(n).toBe('none');
 });
 
-// UX-9 (DESIGN.md §4): the wide rail ends with Usage, Connected apps and Settings; the open one is marked.
+// UX-9 (DESIGN.md §4): the wide rail ends with Usage, Trophies, Connected apps and Settings; the open one is marked.
 test('the rail foot opens Usage and Settings and marks the open one', async ({ page }) => {
   await page.goto('/');
-  const places = page.getByRole('list', { name: 'الاستهلاك والتطبيقات والإعدادات' });
-  await expect(places.getByRole('button')).toHaveText(['الاستهلاك', 'التطبيقات المتصلة', 'الإعدادات']);
+  const places = page.getByRole('list', { name: 'الاستهلاك والجوائز والتطبيقات والإعدادات' });
+  await expect(places.getByRole('button')).toHaveText(['الاستهلاك', 'الجوائز', 'التطبيقات المتصلة', 'الإعدادات']);
   await places.getByRole('button', { name: 'الاستهلاك' }).click();
   await expect(page.getByRole('heading', { level: 2, name: 'الاستهلاك' })).toBeVisible();
   await expect(places.getByRole('button', { name: 'الاستهلاك' })).toHaveAttribute('aria-current', 'page');
@@ -215,13 +215,13 @@ test('the rail foot opens Usage and Settings and marks the open one', async ({ p
   expect(await overflow(page)).toBeLessThanOrEqual(0);
 });
 
-// UX-14 (DESIGN.md §7): axe on Home, Usage, every Settings tab and every Connected apps tab.
+// UX-14 (DESIGN.md §7): axe on Home, Usage, both Trophies tabs, every Settings tab and every Connected apps tab.
 test('axe: Home, Usage, Settings and Connected apps have no WCAG A or AA violations', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('button', { name: 'أوقف كل البوتات' })).toBeVisible();
   await expectNoAxeViolations(page, 'home');
-  const places = page.getByRole('list', { name: 'الاستهلاك والتطبيقات والإعدادات' });
-  for (const name of ['الاستهلاك', 'الإعدادات', 'التطبيقات المتصلة']) {
+  const places = page.getByRole('list', { name: 'الاستهلاك والجوائز والتطبيقات والإعدادات' });
+  for (const name of ['الاستهلاك', 'الجوائز', 'الإعدادات', 'التطبيقات المتصلة']) {
     await places.getByRole('button', { name }).click();
     await expect(page.getByRole('heading', { level: 2, name })).toBeVisible();
     const tabs = page.locator('main [role="tablist"] [role="tab"]');

@@ -326,7 +326,8 @@ export type RoutineErrorCode = (typeof ROUTINE_ERROR_CODES)[number];
 /**
  * routine.fired push payload (AC10: the in-app notification that a routine ran unattended). Sent
  * when a firing starts (running, or refused / skipped / missed) and again when its run settles
- * (done / error / cancelled). `code` says why for refused and skipped. The name is the routine's
+ * (done / error / cancelled). `code` says why for refused and skipped, and a settled firing that
+ * paused its routine after three runs in a row stopped at a site's human check carries SITE_BLOCKED_PAUSED. The name is the routine's
  * own (user data).
  */
 export const routineFiredPayloadSchema = z.strictObject({
