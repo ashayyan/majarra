@@ -48,6 +48,7 @@ export { OPENAI_CHAT_DIALECT, OpenAiCompatEngine, type OpenAiCompatEngineOptions
 export { ANTHROPIC_MESSAGES_DIALECT, AnthropicApiEngine, type AnthropicEngineOptions } from './engines/api/anthropic-messages.js';
 export { PROVIDER_PRESETS, isProviderKey, providerPreset, type ProviderPreset } from './engines/api/providers.js';
 export { createApiBotEngine, type ApiBotEngineOptions } from './engines/api/create.js';
+export { DEVIN_API_BASE, DevinEngine, devinSessionUrl, isDevinKey, type DevinEngineOptions, type DevinHealth } from './engines/devin/devin-engine.js';
 export { providerEndpoint, providerUrlProblem, type ProviderPlace } from './engines/api/provider-url.js';
 export {
   ACP_BOT_ENGINES,

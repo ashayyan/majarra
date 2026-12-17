@@ -206,6 +206,10 @@ describe('IPC allowlist', () => {
         'apiProviders.forget',
         'apiProviders.setModel',
         'apiProviders.check',
+        'devin.get',
+        'devin.pasteKey',
+        'devin.forget',
+        'devin.check',
         'meetings.series',
         'meetings.get',
         'meetings.summary',
@@ -452,4 +456,18 @@ describe('approval.listPending request (P1-B9)', () => {
       });
     },
   );
+});
+
+describe('devin.* channels (owner, 2026-12-17)', () => {
+  it('take no arguments at all, so no token can ride along', async () => {
+    const { devinRequestSchemas, devinResponseSchemas } = await import('../src/index.js');
+    for (const channel of ['devin.get', 'devin.pasteKey', 'devin.forget', 'devin.check'] as const) {
+      expect(devinRequestSchemas[channel].safeParse({}).success).toBe(true);
+      expect(devinRequestSchemas[channel].safeParse({ key: 'cog_x' }).success).toBe(false);
+    }
+    expect(devinResponseSchemas['devin.get'].safeParse({ hasKey: true }).success).toBe(true);
+    expect(devinResponseSchemas['devin.get'].safeParse({ hasKey: true, key: 'cog_x' }).success).toBe(false);
+    expect(devinResponseSchemas['devin.check'].safeParse({ health: 'no_org' }).success).toBe(true);
+    expect(devinResponseSchemas['devin.check'].safeParse({ health: 'fine' }).success).toBe(false);
+  });
 });

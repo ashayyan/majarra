@@ -663,6 +663,8 @@ export {
   apiProvidersViewSchema,
 } from './api-providers.js';
 export type { ApiProviderChannel, ApiProviderErrorCode, ApiProviderHealth, ApiProviderView, ApiProvidersView } from './api-providers.js';
+export { DEVIN_HEALTH, devinRequestSchemas, devinResponseSchemas, devinViewSchema } from './devin.js';
+export type { DevinChannel, DevinHealthState, DevinView } from './devin.js';
 export {
   SLACK_ERROR_CODES,
   SLACK_FAILURES,

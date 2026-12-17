@@ -120,6 +120,39 @@ Majarra starts the installed CLI with `--acp` and never downloads it or reads it
 still works) until unattended use by a signed-in person is confirmed in writing. Re-check
 this row each release (P3-B10).
 
+### 1.4c Devin (Cognition) — allowed through its API with the person's own token (terms row, P3-B10)
+
+Sources, read 2026-12-17: Devin API v3 reference
+(<https://docs.devin.ai/api-reference/v3/sessions/post-organizations-sessions>, get session,
+list session messages, send message, terminate session, `GET /v3/self`), "Personal access
+tokens" (<https://docs.devin.ai/api-reference/personal-access-tokens>), the ACP endpoint page
+(<https://docs.devin.ai/api-reference/acp>), the Devin CLI commands page
+(<https://docs.devin.ai/cli/reference/commands>) and Cognition's Platform Terms of Service
+(<https://cognition.com/legal/platform-terms-of-service>, last updated 2026-11-16).
+
+- Personal access tokens (`cog_…`) are made by the person in Devin (Settings > Devin API >
+  PATs) "for programmatic API access as yourself"; listed uses include "Personal scripts and
+  tooling" and "Local development". "Anything you can do in the web app, you can do with your
+  PAT, and nothing more." Cognition asks that PATs be kept in a secret manager, never in
+  source code; Majarra keeps it only in the vault.
+- API v1 (`apk_` keys) is deprecated; v3 is the current API. Sessions are created, messaged,
+  read and terminated under `/v3/organizations/{org_id}/sessions`; `GET /v3/self` gives the
+  token's organization. A session reports `acus_consumed` (Devin's billing unit) and a status.
+- The terms have no clause against using the service through a customer's own integration;
+  integrations are the customer's responsibility (2.8), and fees are charged to the customer's
+  plan (5.2). Nothing is stated about third-party desktop apps.
+- Other surfaces: a WebSocket ACP endpoint (`wss://api.devin.ai/acp/live`, "unstable and may
+  change at any time"), and the Devin CLI's `devin acp` (stdio ACP, runs locally, the CLI's own
+  sign-in). The REST API is the stable, documented way to run cloud Devin sessions.
+
+Decision (2026-12-17): `devin` is a bot engine (`engines/devin/devin-engine.ts`) on the REST
+API v3 with the person's own PAT, pasted from the clipboard into the vault. Devin runs on
+Cognition's servers and bills the person's Devin plan in ACUs, which the app reports per turn and
+never turns into dollars. Devin gets none of Majarra's tools; its messages are outside text.
+`allowUnattended` stays **false**: a routine would start sessions billed in ACUs with nobody
+there. The Devin CLI over ACP (`devin acp`) stays unchecked in `acp/agents.ts` until a terms row
+covers the CLI's own sign-in. Re-check this row each release (P3-B10).
+
 ### 1.5 Integration matrix (v1 decision)
 
 | Provider | What we drive | Auth owner | Legal risk |

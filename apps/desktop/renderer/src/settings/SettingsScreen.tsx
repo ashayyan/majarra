@@ -20,6 +20,7 @@ import { BackgroundSection } from './BackgroundSection';
 import { BotSessionsSection } from './BotSessionsSection';
 import { VoiceSection } from './VoiceSection';
 import { ModelApisSection } from './ModelApisSection';
+import { DevinSection } from './DevinSection';
 import { UpdatesSection } from './UpdatesSection';
 import { LearnedSection } from './LearnedSection';
 
@@ -146,6 +147,7 @@ export function SettingsScreen({
     advanced: (
       <>
         <ModelApisSection bridge={bridge} />
+        <DevinSection bridge={bridge} />
         <OwnServerSection bridge={bridge} />
         <UpdatesSection bridge={bridge} />
       </>

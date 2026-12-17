@@ -69,10 +69,13 @@ function apiEngineKeys(cloud: MessageKey, local: MessageKey): Record<ApiEngineId
 }
 
 const isApiEngine = (e: BotEngineChoice): e is ApiEngineId => (API_ENGINE_IDS as readonly string[]).includes(e);
+/** Coding agents that work in their own machine in the cloud, not on this PC (Devin). */
+const CLOUD_AGENTS: readonly BotEngineChoice[] = ['devin'];
 
-/** The engine pickers in three kinds, so 14 engines never sit in one row. */
+/** The engine pickers in four kinds, so 15 engines never sit in one row. */
 const ENGINE_GROUPS: readonly { key: string; label: MessageKey; has: (e: BotEngineChoice) => boolean }[] = [
-  { key: 'tools', label: 'botEngineGroupTools', has: (e) => !isApiEngine(e) },
+  { key: 'tools', label: 'botEngineGroupTools', has: (e) => !isApiEngine(e) && !CLOUD_AGENTS.includes(e) },
+  { key: 'cloud', label: 'botEngineGroupCloud', has: (e) => CLOUD_AGENTS.includes(e) },
   { key: 'apis', label: 'botEngineGroupApis', has: (e) => isApiEngine(e) && !LOCAL_API_ENGINES.includes(e) },
   { key: 'local', label: 'botEngineGroupLocal', has: (e) => isApiEngine(e) && LOCAL_API_ENGINES.includes(e) },
 ];
@@ -84,6 +87,7 @@ const MODEL_HINT: Readonly<Record<BotEngineChoice, MessageKey>> = {
   codex: 'botModelHintCodex',
   copilot: 'botModelHintCopilot',
   opencode: 'botModelHintOpenCode',
+  devin: 'botModelHintDevin',
   ...apiEngineKeys('botModelHintApi', 'botModelHintLocal'),
 };
 const ENGINE_DEFAULT_MODEL: Readonly<Record<BotEngineChoice, MessageKey>> = {
@@ -91,6 +95,7 @@ const ENGINE_DEFAULT_MODEL: Readonly<Record<BotEngineChoice, MessageKey>> = {
   codex: 'modelDefaultCodex',
   copilot: 'modelDefaultCopilot',
   opencode: 'modelDefaultOpenCode',
+  devin: 'modelDefaultDevin',
   ...apiEngineKeys('modelDefaultApi', 'modelDefaultApi'),
 };
 
@@ -277,7 +282,9 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpe
     );
   const addFallback = () => {
     if (draft.fallbacks.length >= BOT_FALLBACKS_MAX) return;
-    const engine = offered.find((e) => e !== draft.engine && !draft.fallbacks.some((f) => f.engine === e)) ?? draft.engine;
+    // A cloud agent (Devin) bills per session on its own servers, so it is never picked for the person.
+    const engine =
+      offered.find((e) => e !== draft.engine && !CLOUD_AGENTS.includes(e) && !draft.fallbacks.some((f) => f.engine === e)) ?? draft.engine;
     focusNext.current = `fallback-${draft.fallbacks.length}`;
     set('fallbacks', [...draft.fallbacks, { engine, model: '' }]);
   };
@@ -762,6 +769,12 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpe
                     </div>
                   );
                 })}
+                {/* Devin works on Cognition's servers and bills in ACUs: said where the engine is picked. */}
+                {draft.engine === 'devin' && (
+                  <p className="field-hint" data-engine-note="devin">
+                    {t('botEngineDevinNote')}
+                  </p>
+                )}
               </fieldset>
 
               <fieldset className="bot-field bot-choices">
