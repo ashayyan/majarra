@@ -23,22 +23,25 @@ import { ModelApisSection } from './ModelApisSection';
 import { DevinSection } from './DevinSection';
 import { UpdatesSection } from './UpdatesSection';
 import { LearnedSection } from './LearnedSection';
+import { AccountsSection } from '../accounts/AccountsSection';
 
-export const SETTINGS_GROUPS = ['general', 'bots', 'reach', 'advanced'] as const;
+export const SETTINGS_GROUPS = ['general', 'bots', 'accounts', 'reach', 'advanced'] as const;
 export type SettingsGroup = (typeof SETTINGS_GROUPS)[number];
 
 const GROUP_NAME: Readonly<Record<SettingsGroup, MessageKey>> = {
   general: 'settingsGroupGeneral',
   bots: 'settingsGroupBots',
+  accounts: 'settingsGroupAccounts',
   reach: 'settingsGroupReach',
   advanced: 'settingsGroupAdvanced',
 };
 
 /**
- * P12-F3: one place for how Majarra behaves, in four groups so personal and technical settings
+ * P12-F3: one place for how Majarra behaves, in five groups so personal and technical settings
  * do not mix: General (language, notifications, background, brief, ask bar, voice), Bots and
  * safety (what needs a yes, what they learned, bots talking to each other, sites they stay signed
- * in to), Phone and chat apps (phone, Slack, Telegram) and Advanced (model APIs, updates). Each
+ * in to), Accounts (the AI accounts in order, their limits and switching), Phone and chat apps
+ * (phone, Slack, Telegram) and Advanced (model APIs, updates). Each
  * section saves on its own; Esc goes back to the conversation.
  */
 export function SettingsScreen({
@@ -137,6 +140,8 @@ export function SettingsScreen({
         <BotSessionsSection bridge={bridge} />
       </>
     ),
+    // Accounts and handover (owner, 2026-12-17): the order, limits and switches.
+    accounts: <AccountsSection bridge={bridge} />,
     reach: (
       <>
         <PhoneSection bridge={bridge} />

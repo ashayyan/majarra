@@ -57,6 +57,7 @@ import { fillTemplate, formatUsd } from '../galaxy/model';
 import { Suhail } from '../sprites';
 import { Skeleton } from '../states/Skeleton';
 import { SuhailNote } from '../states/SuhailNote';
+import { AccountSwitchNotice } from '../accounts/AccountSwitchNotice';
 import { ChatEmpty } from './ChatEmpty';
 import { BotTitle } from '../bots/BotTitle';
 import { ReplyChips } from './ReplyChips';
@@ -1567,6 +1568,11 @@ export function ChatView({
                 })}
           </p>
         </SuhailNote>
+      )}
+
+      {bridge && state.threadId && (
+        // Accounts (owner, 2026-12-17): the chat moved to another account, or asks first.
+        <AccountSwitchNotice bridge={bridge} threadId={state.threadId} running={running} />
       )}
 
       {state.sendError === 'ROOM_EMPTY' && (
