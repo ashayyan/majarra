@@ -54,6 +54,7 @@ import {
   type ThreadStore,
   type UsageLedger,
   type PlanHeadroom,
+  type PlanValue,
   JobBusyError,
   type Job,
   type JobRunner,
@@ -122,6 +123,8 @@ import {
   type UsageDay,
   type UsageSeriesDay,
   type UsageThread,
+  type UsageRefreshPricesResponse,
+  usageResponseSchemas,
   type UsageRun,
   type UsageToday,
   connectionViewSchema,
@@ -180,6 +183,7 @@ import { githubFailure, type GithubClientForIpc } from './github-client.js';
 import type { SlackClientForIpc } from './slack-connector.js';
 import type { LocalMcpForIpc } from './local-mcp.js';
 import type { ApiProvidersForIpc } from './api-providers.js';
+import type { DevinAccountForIpc } from './devin-account.js';
 
 export {
   BotRuleError,
@@ -325,6 +329,15 @@ export interface HandlerContext {
   usage?: Pick<UsageLedger, 'today' | 'runs' | 'daily' | 'bots' | 'week' | 'engines' | 'series' | 'threads'>;
   /** P3-B12: each subscription plan's last known room. Without it, usage.plans answers NOT_IMPLEMENTED. */
   plans?: Pick<PlanHeadroom, 'list'>;
+  /**
+   * Plan value: this month's usage at the API list prices, the plan's own price, and Refresh
+   * prices (main fetches only when the person presses it). Without it the three answer NOT_IMPLEMENTED.
+   */
+  planValue?: {
+    month: PlanValue['month'];
+    setPlan: PlanValue['setPlan'];
+    refresh: () => Promise<UsageRefreshPricesResponse>;
+  };
   /** The memory store (P2-B3). Without it, memory.* answer NOT_IMPLEMENTED. */
   memory?: Pick<MemoryStore, 'list' | 'add' | 'supersede' | 'forget' | 'pinnedUsage' | 'setPinned'>;
   /**
@@ -421,6 +434,8 @@ export interface HandlerContext {
   localMcp?: LocalMcpForIpc;
   /** Model APIs (P3-F1). Without it, apiProviders.* answer NOT_IMPLEMENTED. */
   apiProviders?: ApiProvidersForIpc;
+  /** Devin's token (owner, 2026-12-17). Without it, devin.* answer NOT_IMPLEMENTED. */
+  devin?: DevinAccountForIpc;
   /** Meetings the bots recorded (P12-J3/J4), read and forgotten by the person. Without it, meetings.* answer NOT_IMPLEMENTED. */
   meetings?: MeetingsForIpc;
   /** Majarra's own browser (P11-B9). Without it, browser.* answer NOT_IMPLEMENTED. */
@@ -557,6 +572,31 @@ function plansHandler(
 ): Pick<IpcHandlers, 'usage.plans'> {
   if (!plans) return { 'usage.plans': notYet('usage.plans') };
   return { 'usage.plans': async () => ({ plans: plans.list().flatMap((p) => safeUsagePlan(p)) }) };
+}
+
+/**
+ * Plan value: the month's figures are checked against the schema on the way out, so a row of the
+ * wrong shape never reaches the renderer; a refresh answers what changed or why it failed.
+ */
+function planValueHandlers(
+  planValue: HandlerContext['planValue'],
+  notYet: (channel: string) => () => Promise<never>,
+): Pick<IpcHandlers, 'usage.planValue' | 'usage.setPlanPrice' | 'usage.refreshPrices'> {
+  if (!planValue) {
+    return {
+      'usage.planValue': notYet('usage.planValue'),
+      'usage.setPlanPrice': notYet('usage.setPlanPrice'),
+      'usage.refreshPrices': notYet('usage.refreshPrices'),
+    };
+  }
+  return {
+    'usage.planValue': async () => usageResponseSchemas['usage.planValue'].parse(planValue.month()),
+    'usage.setPlanPrice': async ({ engine, planName, monthlyUsd }) => {
+      planValue.setPlan(engine, planName, monthlyUsd);
+      return { ok: true };
+    },
+    'usage.refreshPrices': async () => usageResponseSchemas['usage.refreshPrices'].parse(await planValue.refresh()),
+  };
 }
 
 function safeUsagePlan(p: UsagePlan): UsagePlan[] {
@@ -1511,6 +1551,27 @@ function phoneHandlers(
       }
       return { sent: true as const };
     },
+  };
+}
+
+/** Devin (owner, 2026-12-17): main's DevinAccount fits it. No answer ever carries the token. */
+function devinHandlers(
+  devin: DevinAccountForIpc | undefined,
+  notYet: (channel: string) => () => Promise<never>,
+): Pick<IpcHandlers, 'devin.get' | 'devin.pasteKey' | 'devin.forget' | 'devin.check'> {
+  if (!devin) {
+    return {
+      'devin.get': notYet('devin.get'),
+      'devin.pasteKey': notYet('devin.pasteKey'),
+      'devin.forget': notYet('devin.forget'),
+      'devin.check': notYet('devin.check'),
+    };
+  }
+  return {
+    'devin.get': async () => devin.get(),
+    'devin.pasteKey': async () => devin.pasteKey(),
+    'devin.forget': async () => devin.forget(),
+    'devin.check': async () => devin.check(),
   };
 }
 
@@ -2508,7 +2569,11 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   });
 
   const secret = secretHandlers(ctx.secrets, ctx.audit, notYet);
-  const usage = { ...usageHandlers(ctx.usage, notYet), ...plansHandler(ctx.plans, notYet) };
+  const usage = {
+    ...usageHandlers(ctx.usage, notYet),
+    ...plansHandler(ctx.plans, notYet),
+    ...planValueHandlers(ctx.planValue, notYet),
+  };
   const memory = memoryHandlers(ctx.memory, notYet, ctx.pickMemoryExport, ctx.audit);
   // P12-G1: offers are read and closed only; taking one puts a draft in the renderer, nothing runs here.
   const offers: Pick<IpcHandlers, 'offers.list' | 'offers.close'> = {
@@ -2560,6 +2625,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   const slackClient = slackClientHandlers(ctx.slackClient, notYet);
   const localMcp = localMcpHandlers(ctx.localMcp, notYet);
   const apiProviders = apiProviderHandlers(ctx.apiProviders, notYet);
+  const devinIpc = devinHandlers(ctx.devin, notYet);
   const meetingsIpc = meetingHandlers(ctx.meetings, notYet);
   const browser = browserHandlers(ctx.browser, notYet);
   const pcControl = pcHandlers(ctx.pc, ctx.audit, notYet);
@@ -2607,6 +2673,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     ...slackClient,
       ...localMcp,
       ...apiProviders,
+      ...devinIpc,
       ...meetingsIpc,
       ...browser,
       ...pcControl,
@@ -2821,6 +2888,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     ...slackClient,
     ...localMcp,
     ...apiProviders,
+    ...devinIpc,
     ...meetingsIpc,
     ...browser,
     ...pcControl,

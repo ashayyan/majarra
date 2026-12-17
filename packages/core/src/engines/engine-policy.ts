@@ -27,6 +27,9 @@ const NATIVE: Readonly<Record<string, EnginePolicy>> = Object.freeze({
   // local apps, never in a hosted or commercial service, so the desktop app may drive it and a
   // hosted runtime must use API keys. Chat only until that is confirmed for scheduled runs.
   codex: { engine: 'codex', acpAgentId: null, termsChecked: true, allowUnattended: false, allowedModels: null },
+  // Devin in Cognition's cloud through its API v3 with the person's own token (RESEARCH 1.4c,
+  // 2026-12-17). Chat only: a routine would start Devin sessions, billed in ACUs, with nobody there.
+  devin: { engine: 'devin', acpAgentId: null, termsChecked: true, allowUnattended: false, allowedModels: null },
   // P3-F1: a model's own API with the person's own key, paid per token under the provider's API
   // terms, which allow automated use; or a model server on this PC. Spend counts toward budgets.
   ...Object.fromEntries(

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { expectNoAxeViolations } from './axe';
 
 // P2-F2: the bot editor against the real renderer build, with the preload stubbed at the
 // window.majarra boundary (as memory.spec.ts does). The stub keeps main's bot rules (P2-B1): at
@@ -121,6 +122,8 @@ test('Arabic, keyboard only: create, name taken, edit, delete', async ({ page })
   await expect(dialog).toBeVisible();
   const name = dialog.getByRole('textbox', { name: 'الاسم' });
   await expect(name).toBeFocused();
+  // UX-14: the bot editor.
+  await expectNoAxeViolations(page, 'bot editor');
   await page.keyboard.type('المترجم');
   // Tab to the planet picker; in RTL ArrowLeft is the next planet (gold → ember).
   await page.keyboard.press('Tab');
@@ -250,4 +253,27 @@ test('360px: the sheet takes the window, no sideways scroll, Tab stays inside it
     await page.keyboard.press('Tab');
     expect(await dialog.evaluate((el) => el.contains(document.activeElement))).toBe(true);
   }
+});
+
+// UX-13 (DESIGN.md §5): three groups, then one "More options" fold; nothing chosen inside it is
+// lost when it closes and opens again, and the bot is created with it.
+test('the editor: three groups, More options folded, a choice survives fold and unfold', async ({ page }) => {
+  await stubPreload(page);
+  await page.goto('/');
+  await botsRegion(page, 'البوتات').getByRole('button', { name: 'بوت جديد' }).click();
+  const dialog = page.getByRole('dialog', { name: 'سمِّ كوكبًا جديدًا' });
+  await expect(dialog.getByRole('heading', { level: 3 })).toHaveText(['الاسم والكوكب', 'ما يفعله', 'يعمل على']);
+  const tone = dialog.getByRole('radio', { name: 'خليجي' });
+  await expect(tone).toBeHidden();
+  const more = dialog.getByText('خيارات أكثر: الميزانية والبدائل والأسلوب');
+  await more.click();
+  await tone.check();
+  await more.click();
+  await expect(tone).toBeHidden();
+  await more.click();
+  await expect(tone).toBeChecked();
+  await dialog.getByRole('textbox', { name: 'الاسم' }).fill('الخليجي');
+  await dialog.getByRole('button', { name: 'أنشئ البوت' }).click();
+  await expect(dialog).toHaveCount(0);
+  expect((await stub(page)).bots.at(-1)).toMatchObject({ name: 'الخليجي', tone: 'khaleeji' });
 });

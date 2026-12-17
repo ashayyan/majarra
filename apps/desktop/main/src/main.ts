@@ -82,6 +82,8 @@ import {
   pollPhoneAnswers,
   SqliteCodexState,
   PlanHeadroom,
+  PlanValue,
+  PriceBook,
   createCodexBotEngine,
   resolveClaudeCommand,
   startMcpBridge,
@@ -129,6 +131,7 @@ import {
   type OtlpReceiver,
   BOT_PARTITION,
   createApiBotEngine,
+  DevinEngine,
   type ApiEngine,
 } from '@majarra/core';
 import { UiaDriver } from '@majarra/uia';
@@ -141,6 +144,7 @@ import { createE2eEngine, createE2ePaintDelay } from './fake-script.js';
 import { createE2ePointer, createE2eShortcuts } from './e2e-hooks.js';
 import { createDefaultHandlers, toJobView } from './handlers.js';
 import { createApiProviders } from './api-providers.js';
+import { createDevinAccount } from './devin-account.js';
 import { CHECKED_PACK_KEYS } from './bot-pack-keys.js';
 import { createConnectionService } from './connections.js';
 import { createGmailClient, type GmailClient } from './gmail-client.js';
@@ -158,6 +162,7 @@ import { createJobAlerter, type JobAlert } from './job-alerts.js';
 import { inQuietHours, openNotificationSettings } from './notification-settings.js';
 import { createFairUseNotice } from './routine-fair-use.js';
 import { UpdateChecker, openUpdateSettings } from './updates.js';
+import { createPriceRefresher } from './price-refresh.js';
 import { createLearnService, openLearnSettings } from './learning.js';
 import { createFolderPicker, createWorktreeService, githubFromConnections } from './worktrees.js';
 import { createClaudeFolderPicker, createSkillSourcePicker } from './claude-import-dialog.js';
@@ -794,6 +799,15 @@ if (!app.requestSingleInstanceLock()) {
     const ledger = new UsageLedger({ db: store.db });
     // P3-B12: each subscription plan's last known room (what its tool reported, and limits hit).
     const plans = new PlanHeadroom(store.db);
+    // Plan value: usage at the API list prices. Refresh prices fetches only on the person's press.
+    const priceBook = new PriceBook(store.db);
+    const planValueReport = new PlanValue({ db: store.db, book: priceBook });
+    const planValue = {
+      month: () => planValueReport.month(),
+      setPlan: (engine: string, planName: string | null, monthlyUsd: number | null) =>
+        planValueReport.setPlan(engine, planName, monthlyUsd),
+      refresh: createPriceRefresher({ fetch: (url, init) => fetch(url, init), book: priceBook, log }),
+    };
     try {
       ledger.refreshOnStart();
     } catch {
@@ -882,6 +896,18 @@ if (!app.requestSingleInstanceLock()) {
       log: (entry) => log({ ...entry }),
       audit: (kind, summary) => audit.record({ kind, summary }),
     });
+    // Devin (owner, 2026-12-17): Devin in Cognition's cloud through its API v3, with the person's
+    // own token from the clipboard into the vault. One engine, built here; it starts nothing until
+    // a bot on Devin takes a turn.
+    const devinEngine = new DevinEngine({ apiKey: async () => devinAccount.key() });
+    const devinAccount = createDevinAccount({
+      vault: () => secrets,
+      readClipboard: () => clipboard.readText(),
+      clearClipboard: () => clipboard.clear(),
+      check: () => devinEngine.check(),
+      log: (entry) => log({ ...entry }),
+      audit: (kind, summary) => audit.record({ kind, summary }),
+    });
     // P5-B1: routines, and which runs a routine started (its daily cap, scope 'routine').
     const routines = new RoutineStore(store.db);
     const routineRuns = new RoutineRuns({ db: store.db });
@@ -944,6 +970,9 @@ if (!app.requestSingleInstanceLock()) {
                   cwd: workDir,
                   log: (entry) => log({ ...entry, event: `acp-${entry.event}`, engine: 'opencode' }),
                 }),
+              // Devin works in its own machine on Cognition's servers: no Majarra tools reach it, and
+              // its messages come back as text only.
+              devin: () => devinEngine,
               // P3-F1: the model APIs, each with only Majarra's own bridge tools (no shell, no files).
               ...Object.fromEntries(API_ENGINES.map((id) => [id, () => apiEngineFor(id)])),
             },
@@ -1617,6 +1646,7 @@ if (!app.requestSingleInstanceLock()) {
           // P1-B5: today's totals, per-run usage and the day series, from the ledger.
           usage: ledger,
           plans,
+          planValue,
           // P2-B3: memory facts for the memory panel; prompts get them through P2-B4's budgeter.
           memory,
           // P2-B1: bot CRUD, limit 8.
@@ -1695,6 +1725,7 @@ if (!app.requestSingleInstanceLock()) {
           localMcp,
           // P3-F1: model API keys from the clipboard, the model each runs, a health check.
           apiProviders,
+          devin: devinAccount,
           // P12-J3/J4: the person reads and forgets the meetings the bots recorded.
           meetings: meetingStore,
           // P11-B9: watch Majarra's own browser, take and hand back control, close it.

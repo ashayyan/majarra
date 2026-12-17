@@ -943,3 +943,43 @@
   inset-block-end: calc(var(--s-4) + 3rem);
   border-color: var(--line);
 }
+
+/* ---------- UX-13: three groups and one fold (DESIGN.md §5) ---------- */
+
+.bot-group,
+.bot-more-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-5);
+}
+
+.bot-group + .bot-group,
+.bot-more {
+  border-block-start: var(--border-card) solid var(--line);
+  padding-block-start: var(--s-4);
+}
+
+.bot-group-title {
+  margin: 0;
+  font: 600 15px/22px var(--f-display);
+  color: var(--canopus);
+}
+
+.bot-more-summary {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--control-h);
+  font: 600 15px/22px var(--f-display);
+  color: var(--sand);
+  cursor: pointer;
+}
+
+.bot-more[open] > .bot-more-summary {
+  color: var(--canopus);
+  margin-block-end: var(--s-4);
+}
+
+.bot-more-summary:focus-visible {
+  outline: var(--focus-width) solid var(--gold);
+  outline-offset: 2px;
+}

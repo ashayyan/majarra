@@ -263,7 +263,7 @@ export function CatalogueSection({ bridge, connected, pending, onConnect, error,
                     ) : (
                       <button
                         type="button"
-                        className="btn btn-primary"
+                        className="btn btn-ghost"
                         disabled={pending !== null}
                         aria-disabled={pending !== null || undefined}
                         aria-label={fillTemplate(t('catConnectName'), { name: entry.title })}

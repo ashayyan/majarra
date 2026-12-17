@@ -81,6 +81,7 @@ import {
   API_ENGINE_IDS,
   BOT_ENGINE_CHOICES,
   type ApiProviderHealth,
+  type DevinHealth,
   type ApiProviderView,
   readBotFallbacks,
   type MeetingActionView,
@@ -533,6 +534,10 @@ export interface MockBridgeOptions {
   apiProviders?: ApiProviderView[];
   apiClipboard?: string;
   apiHealth?: ApiProviderHealth;
+  /** Devin (owner, 2026-12-17): a token already saved, what the clipboard holds for devin.pasteKey, and what a check finds. */
+  devinHasKey?: boolean;
+  devinClipboard?: string;
+  devinHealth?: DevinHealth;
   /** Slack settings to start from (P12-I1), and what the mock's clipboard holds for slack.pasteToken. */
   slack?: SlackView;
   slackClipboard?: string;
@@ -641,6 +646,12 @@ export interface MockBridgeOptions {
    * (sampleUsage), usage.today answers the sample's last day too, unless usageToday is given.
    */
   usage?: SampleUsage;
+  /**
+   * Plan value: the accounts usage.planValue answers (SAMPLE_PLAN_VALUE_ACCOUNTS unless given) and
+   * what usage.refreshPrices answers (a small success unless given). Plan prices typed through
+   * usage.setPlanPrice are kept for the session.
+   */
+  planValue?: { accounts?: readonly Record<string, unknown>[]; refresh?: Record<string, unknown> };
   /**
    * P12-M2: what memory.importPick answers, as if the person picked an export: lines of an export
    * file, read the way main reads one (instruction lines left out). null: the dialog was closed.
@@ -875,6 +886,84 @@ export interface MockUsageToday {
  * What the dev page's header shows today (UX-1 sample), now answered by usage.today so the plain
  * Vite page runs the same path as Electron (P1-B5). SAMPLE_GALAXY.today shows the same numbers.
  */
+/** Plan value: two accounts this month, Claude Code on Opus and Codex with one model no list prices. */
+export const SAMPLE_PLAN_VALUE_ACCOUNTS: readonly Record<string, unknown>[] = Object.freeze([
+  {
+    engine: 'claude',
+    planName: null,
+    monthlyUsd: null,
+    runs: 214,
+    costUsd: 0,
+    listUsd: 581.6,
+    unpricedTokens: 0,
+    models: [
+      {
+        model: 'claude-opus-5-5',
+        inputTokens: 18_400_000,
+        outputTokens: 6_200_000,
+        cacheReadTokens: 1_010_000_000,
+        cacheWriteTokens: 34_000_000,
+        inputUsd: 73.6,
+        outputUsd: 124,
+        cacheReadUsd: 202,
+        cacheWriteUsd: 170,
+        listUsd: 569.6,
+        priceSource: 'pinned',
+      },
+      {
+        model: 'claude-haiku-5-5',
+        inputTokens: 40_000_000,
+        outputTokens: 8_000_000,
+        cacheReadTokens: 300_000_000,
+        cacheWriteTokens: 8_000_000,
+        inputUsd: 4,
+        outputUsd: 4,
+        cacheReadUsd: 3,
+        cacheWriteUsd: 1,
+        listUsd: 12,
+        priceSource: 'pinned',
+      },
+    ],
+  },
+  {
+    engine: 'codex',
+    planName: null,
+    monthlyUsd: null,
+    runs: 31,
+    costUsd: 0,
+    listUsd: 32.5,
+    unpricedTokens: 120_000,
+    models: [
+      {
+        model: 'gpt-5.1-codex',
+        inputTokens: 9_000_000,
+        outputTokens: 1_500_000,
+        cacheReadTokens: 50_000_000,
+        cacheWriteTokens: 0,
+        inputUsd: 11.25,
+        outputUsd: 15,
+        cacheReadUsd: 6.25,
+        cacheWriteUsd: 0,
+        listUsd: 32.5,
+        priceSource: 'pinned',
+      },
+      {
+        model: 'codex-mini-preview',
+        inputTokens: 100_000,
+        outputTokens: 20_000,
+        cacheReadTokens: 0,
+        cacheWriteTokens: 0,
+        inputUsd: null,
+        outputUsd: null,
+        cacheReadUsd: null,
+        cacheWriteUsd: null,
+        listUsd: null,
+        priceSource: null,
+      },
+    ],
+  },
+]);
+
 export const SAMPLE_USAGE_TODAY: MockUsageToday = Object.freeze({
   tokens: 12_400,
   costUsd: 0.31,
@@ -1227,6 +1316,9 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     password: 'ask',
   };
   let botToBot = options.botToBot ?? true;
+  // Plan value: typed plan prices and whether a refresh has run, for this session.
+  const planPrices = new Map<string, { planName: string | null; monthlyUsd: number | null }>();
+  let pricesRefreshed = false;
   let tokenSavings = {
     toolOutputStore: options.tokenSavings?.toolOutputStore ?? false,
     outputTrim: options.tokenSavings?.outputTrim ?? false,
@@ -1772,6 +1864,8 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     options.apiProviders ?? API_ENGINE_IDS.map((id) => ({ id, place: id === 'ollama' || id === 'lmstudio' ? 'local' : 'cloud', hasKey: false, model: '' }) as ApiProviderView)
   ).map((p) => ({ ...p }));
   let apiClipboard = options.apiClipboard ?? '';
+  let devinHasKey = options.devinHasKey ?? false;
+  let devinClipboard = options.devinClipboard ?? '';
   let meetings: MockMeeting[] = [...(options.meetings ?? [])];
   const seriesKey = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase();
   const inSeries = (s: string) => meetings.filter((m) => seriesKey(m.series) === seriesKey(s)).sort((a, b) => b.heldOn.localeCompare(a.heldOn));
@@ -2436,6 +2530,47 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         }
         botToBot = p.on;
         return { ok: true, data: { on: botToBot } };
+      }
+      case 'usage.planValue': {
+        if (!hasKeys(payload, [])) return badUsage(channel);
+        const today = new Date();
+        const pad = (n: number) => String(n).padStart(2, '0');
+        const month = `${today.getFullYear()}-${pad(today.getMonth() + 1)}`;
+        const day = `${month}-${pad(today.getDate())}`;
+        const base = options.planValue?.accounts ?? SAMPLE_PLAN_VALUE_ACCOUNTS;
+        const accounts: Record<string, unknown>[] = base.map((a) => ({ ...a, ...(planPrices.get(a.engine as string) ?? {}) }));
+        for (const [engine, plan] of planPrices) {
+          if (!accounts.some((a) => a.engine === engine)) {
+            accounts.push({ engine, ...plan, runs: 0, costUsd: 0, listUsd: 0, unpricedTokens: 0, models: [] });
+          }
+        }
+        const source = pricesRefreshed
+          ? { kind: 'fetched', name: 'models.dev', date: day }
+          : { kind: 'pinned', name: 'litellm 1.113.3', date: '2026-12-12' };
+        return { ok: true, data: { month, from: `${month}-01`, to: day, source, accounts } };
+      }
+      case 'usage.setPlanPrice': {
+        const p = payload as Record<string, unknown> | null;
+        if (!hasKeys(payload, ['engine', 'planName', 'monthlyUsd']) || typeof p?.engine !== 'string') return badUsage(channel);
+        const planName = p.planName === null ? null : typeof p.planName === 'string' ? p.planName.trim() : undefined;
+        const monthlyUsd = p.monthlyUsd === null ? null : typeof p.monthlyUsd === 'number' && p.monthlyUsd >= 0 && p.monthlyUsd <= 100_000 ? p.monthlyUsd : undefined;
+        if (planName === undefined || monthlyUsd === undefined || planName === '') return badUsage(channel);
+        if (planName === null && monthlyUsd === null) planPrices.delete(p.engine);
+        else planPrices.set(p.engine, { planName, monthlyUsd });
+        return { ok: true, data: { ok: true } };
+      }
+      case 'usage.refreshPrices': {
+        if (!hasKeys(payload, [])) return badUsage(channel);
+        const answer = options.planValue?.refresh ?? {
+          ok: true,
+          source: { kind: 'fetched', name: 'models.dev', date: '2026-12-17' },
+          changes: [{ model: 'claude-opus-5-5', before: { input: 4, output: 20 }, after: { input: 3, output: 15 } }],
+          changedCount: 1,
+          addedCount: 4,
+          modelCount: 412,
+        };
+        if (answer.ok === true) pricesRefreshed = true;
+        return { ok: true, data: answer };
       }
       case 'settings.getTokenSavings':
         if (!hasKeys(payload, [])) return { ok: false, error: { code: 'INVALID_PAYLOAD', message: `Invalid payload for ${channel}` } };
@@ -3739,6 +3874,22 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         apiClipboard = '';
         provider.hasKey = true;
         return { ok: true, data: { providers: apiProviders.map((p) => ({ ...p })) } };
+      }
+      case 'devin.get':
+      case 'devin.forget':
+      case 'devin.check':
+      case 'devin.pasteKey': {
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        if (channel === 'devin.check') return { ok: true, data: { health: devinHasKey ? (options.devinHealth ?? 'ready') : 'no_key' } };
+        if (channel === 'devin.forget') devinHasKey = false;
+        if (channel === 'devin.pasteKey') {
+          const text = devinClipboard.trim();
+          if (text === '') return { ok: false, error: { code: 'API_PROVIDER_CLIPBOARD_EMPTY', message: 'Nothing is copied' } };
+          if (!/^cog_[A-Za-z0-9_-]{20,300}$/.test(text)) return { ok: false, error: { code: 'API_PROVIDER_KEY_SHAPE', message: 'What is copied is not a key for that model API' } };
+          devinClipboard = '';
+          devinHasKey = true;
+        }
+        return { ok: true, data: { hasKey: devinHasKey } };
       }
       case 'apiProviders.setModel': {
         if (!hasKeys(payload, ['id', 'model'])) return badSecret(channel);

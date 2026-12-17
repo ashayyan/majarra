@@ -1,6 +1,7 @@
 import { useId, useState, type KeyboardEvent } from 'react';
 import { MEMORY_TEXT_MAX, type MemoryFact } from '../bridge';
 import { useLocale, useT, type Locale } from '../i18n';
+import { LineIcon } from '../icons/LineIcon';
 import { PixelIcon } from '../sprites';
 import type { FactEntry } from './api';
 
@@ -79,13 +80,18 @@ export function FactItem({ entry, mode, showEarlier, busy, onEdit, onAskForget, 
           <p id={textId} className="fact-text" dir="auto">
             {fact.text}
           </p>
-          <div className="fact-foot">
+          {/* UX-11 (DESIGN F14): one visible action, Edit. Always read is a pin icon that shows on
+              hover or focus, and stays shown while it is on. */}
+          <div className="fact-foot list-row">
             <FactMeta fact={fact} />
-            <div className="fact-actions">
+            <div className="fact-actions row-actions">
               <button
                 type="button"
-                className="btn btn-ghost btn-small btn-pin"
+                className="btn btn-icon btn-pin"
+                data-row-hover
                 data-focus={`pin:${fact.id}`}
+                aria-label={t('memoryPin')}
+                title={t('memoryPin')}
                 aria-pressed={fact.pinned}
                 aria-describedby={textId}
                 aria-disabled={busy || undefined}
@@ -93,7 +99,7 @@ export function FactItem({ entry, mode, showEarlier, busy, onEdit, onAskForget, 
                   if (!busy) onPin();
                 }}
               >
-                {t('memoryPin')}
+                <LineIcon name="pin" filled={fact.pinned} />
               </button>
               <button
                 type="button"

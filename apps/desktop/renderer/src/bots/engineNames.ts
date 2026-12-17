@@ -7,6 +7,7 @@ export const ENGINE_NAME: Readonly<Record<BotEngineChoice, string>> = {
   codex: 'Codex',
   copilot: 'GitHub Copilot',
   opencode: 'OpenCode',
+  devin: 'Devin',
   ...API_ENGINE_NAME,
 };
 

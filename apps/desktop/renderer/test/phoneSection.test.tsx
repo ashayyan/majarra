@@ -57,7 +57,7 @@ describe('P11-B2 your phone section', () => {
     expect(topic).toHaveValue(SETTINGS.topic);
     expect(topic).toHaveAttribute('readonly');
 
-    await user.click(screen.getByRole('checkbox', { name: 'Send job news to my phone' }));
+    await user.click(screen.getByRole('switch', { name: 'Send job news to my phone' }));
     await waitFor(() => expect(bridge.phoneSettings().enabled).toBe(true));
     expect(bridge.phoneSettings().showGoal).toBe(false);
     expect(await screen.findByText('Saved.')).toBeInTheDocument();

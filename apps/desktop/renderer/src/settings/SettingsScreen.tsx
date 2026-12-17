@@ -6,6 +6,7 @@ import { GroupTabs } from '../states/GroupTabs';
 import { LanguageSwitch } from '../LanguageSwitch';
 import type { Theme } from '../theme';
 import { useCalendarSetting } from '../usage/calendar';
+import { setMotionStill, useMotionStill } from '../motion/motionSetting';
 import { YesRulesSection } from '../approval/YesRulesSection';
 import { PhoneSection } from '../connections/PhoneSection';
 import { SlackSection } from '../connections/SlackSection';
@@ -19,6 +20,7 @@ import { BackgroundSection } from './BackgroundSection';
 import { BotSessionsSection } from './BotSessionsSection';
 import { VoiceSection } from './VoiceSection';
 import { ModelApisSection } from './ModelApisSection';
+import { DevinSection } from './DevinSection';
 import { UpdatesSection } from './UpdatesSection';
 import { LearnedSection } from './LearnedSection';
 
@@ -45,6 +47,7 @@ export function SettingsScreen({
   theme,
   onToggleTheme,
   onShowBrief,
+  onOpenSkills,
 }: {
   bridge: MajarraBridge;
   onClose: () => void;
@@ -53,11 +56,15 @@ export function SettingsScreen({
   onToggleTheme?: () => void;
   /** Open Home with today's brief once "Show today's brief" made it. */
   onShowBrief?: () => void;
+  /** Dec 17 tidy-up: skills are listed in the Skills pop-up; What Majarra learned links there. */
+  onOpenSkills?: () => void;
 }) {
   const t = useT();
   const titleId = useId();
   const languageId = useId();
   const hijriHintId = useId();
+  const motionHintId = useId();
+  const motionStill = useMotionStill();
   const [calendar, setCalendar] = useCalendarSetting();
   const heading = useRef<HTMLHeadingElement>(null);
 
@@ -100,6 +107,20 @@ export function SettingsScreen({
           <p id={hijriHintId} className="field-hint">
             {t('settingsHijriHint')}
           </p>
+          {/* STYLE.md §5: the in-app way to hold every animation still, as the OS setting does. */}
+          <label className="memory-check settings-motion">
+            <input
+              type="checkbox"
+              role="switch"
+              checked={motionStill}
+              aria-describedby={motionHintId}
+              onChange={(e) => setMotionStill(e.target.checked)}
+            />
+            <span>{t('settingsReduceMotion')}</span>
+          </label>
+          <p id={motionHintId} className="field-hint">
+            {t('settingsReduceMotionHint')}
+          </p>
         </section>
         <NotificationsSection bridge={bridge} />
         <BackgroundSection bridge={bridge} />
@@ -111,7 +132,7 @@ export function SettingsScreen({
     bots: (
       <>
         <YesRulesSection bridge={bridge} />
-        <LearnedSection bridge={bridge} />
+        <LearnedSection bridge={bridge} {...(onOpenSkills ? { onOpenSkills } : {})} />
         <BotToBotSection bridge={bridge} />
         <BotSessionsSection bridge={bridge} />
       </>
@@ -126,6 +147,7 @@ export function SettingsScreen({
     advanced: (
       <>
         <ModelApisSection bridge={bridge} />
+        <DevinSection bridge={bridge} />
         <OwnServerSection bridge={bridge} />
         <UpdatesSection bridge={bridge} />
       </>

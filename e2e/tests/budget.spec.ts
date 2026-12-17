@@ -27,6 +27,8 @@ async function setDailyBudget(page: Page, locale: Locale, name: string): Promise
   const bots = rail(page, locale, 'botsNav');
   await bots.getByRole('button', { name: new RegExp(`^${name}${locale === 'ar' ? '،' : ','} `) }).click();
   const editor = page.getByRole('dialog', { name: say(locale, 'botEditorEdit', { name }) });
+  // UX-13: the budget waits under the editor's one "More options" fold.
+  await editor.getByText(say(locale, 'botMoreOptions')).click();
   const budget = editor.getByRole('group', { name: say(locale, 'botBudgetLabel') });
   await expect(budget.getByRole('radio', { name: say(locale, 'botBudgetNoCap') })).toBeChecked();
   await budget.getByRole('radio', { name: say(locale, 'botBudgetCap') }).check();

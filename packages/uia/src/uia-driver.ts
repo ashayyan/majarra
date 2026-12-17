@@ -317,6 +317,15 @@ export class UiaDriver implements PcDriver, PcPointer {
     await this.#request('key', [UiaDriver.#target(app), codes.join(',')], signal);
   }
 
+  /**
+   * P4-Q1: start an app by its bare program file and bring its window to the front; answers the
+   * app then in front. The gate checked the name against the bot's allowed apps first.
+   */
+  async open(exe: string, signal: AbortSignal): Promise<PcApp | null> {
+    if (!/^[A-Za-z0-9][A-Za-z0-9._ -]{0,95}\.exe$/.test(exe)) throw new PcDriverError('Only a program file name, such as notepad.exe, can be opened.');
+    return parseForeground(await this.#request('open', [exe], signal, 20_000));
+  }
+
   /** Ends the helper, as when Majarra quits. */
   close(): void {
     this.#helper?.kill(new PcDriverError('Control of the PC stopped.'));

@@ -19,9 +19,10 @@ const LOCAL_ENGINES: readonly string[] = ['ollama', 'lmstudio'];
 const KEYED_ENGINES: readonly string[] = ['anthropic', 'openai', 'gemini', 'deepseek', 'xai', 'mistral', 'groq', 'openrouter'];
 /**
  * P3-B6: OpenCode may run on a key billed per run or on a plan sign-in, and Majarra can't tell
- * which, so runs with no cost have no price to show, never "your plan covers it".
+ * which, so runs with no cost have no price to show, never "your plan covers it". Devin bills in
+ * its own units (ACUs), never dollars here, so the same holds for it.
  */
-const MIXED_ENGINES: readonly string[] = ['opencode'];
+const MIXED_ENGINES: readonly string[] = ['opencode', 'devin'];
 /** Claude Code's own names, which point at the newest model of each line. */
 const CLAUDE_ALIASES: readonly string[] = ['opus', 'sonnet', 'haiku'];
 

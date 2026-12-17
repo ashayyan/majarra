@@ -181,15 +181,18 @@ function RailTop({ nav }: { nav: RailNav }) {
       <button
         type="button"
         className="rail-search"
-        aria-label={t('railSearch')}
         aria-haspopup="dialog"
         aria-expanded={nav.searchOpen ?? false}
         aria-keyshortcuts={SHORTCUTS.palette.aria}
         onClick={nav.onSearch}
       >
         <PixelIcon name="search" scale={2} />
+        {/* UX-14 (axe label-content-name-mismatch): the name is the visible words; the keycaps are
+            said once, by aria-keyshortcuts, so they stay out of the name. */}
         <span className="rail-search-label">{t('railSearch')}</span>
-        <Keys keys={SHORTCUTS.palette.keys} />
+        <span aria-hidden="true">
+          <Keys keys={SHORTCUTS.palette.keys} />
+        </span>
       </button>
       {nav.onNewChat && (
         <button type="button" className="rail-new-chat" onClick={nav.onNewChat}>

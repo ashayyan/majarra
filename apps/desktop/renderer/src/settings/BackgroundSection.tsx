@@ -96,6 +96,7 @@ export function BackgroundSection({ bridge }: { bridge: MajarraBridge }) {
       <label className="phone-check">
         <input
           type="checkbox"
+          role="switch"
           checked={settings.keepWorking}
           disabled={busy}
           onChange={(e) => void save({ keepWorking: e.target.checked, startAtLogin: settings.startAtLogin })}
@@ -105,6 +106,7 @@ export function BackgroundSection({ bridge }: { bridge: MajarraBridge }) {
       <label className="phone-check">
         <input
           type="checkbox"
+          role="switch"
           checked={settings.startAtLogin}
           disabled={busy || !canStart || !settings.keepWorking}
           aria-describedby={startHint ? startHintId : undefined}

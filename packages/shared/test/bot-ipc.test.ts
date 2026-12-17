@@ -60,6 +60,7 @@ describe('bot.* channels (P2-B1)', () => {
       'codex',
       'copilot',
       'opencode',
+      'devin',
       'anthropic',
       'openai',
       'gemini',
@@ -129,6 +130,7 @@ describe('bot.* channels (P2-B1)', () => {
     expect(ok('bot.create', { ...base, avatar: 'moon' })).toBe(false);
     expect(ok('bot.create', { ...base, engine: 'copilot' })).toBe(true);
     expect(ok('bot.create', { ...base, engine: 'opencode' })).toBe(true);
+    expect(ok('bot.create', { ...base, engine: 'devin' })).toBe(true);
     expect(ok('bot.create', { ...base, engine: 'codex', model: 'gpt-5.1-codex' })).toBe(true);
     expect(ok('bot.create', { ...base, engine: 'gpt' })).toBe(false);
     expect(ok('bot.create', { ...base, model: '--bare' })).toBe(false);
@@ -245,7 +247,7 @@ describe('bot.draft (P12-B10)', () => {
     expect(botResponseSchemas['bot.draft'].safeParse(draft).success).toBe(true);
     expect(botDraftSchema.safeParse({ ...draft, id: 'x' }).success).toBe(false);
     expect(botDraftSchema.safeParse({ ...draft, source: 'other' }).success).toBe(false);
-    expect(botDraftSchema.safeParse({ ...draft, engine: 'devin' }).success).toBe(false);
+    expect(botDraftSchema.safeParse({ ...draft, engine: 'windsurf' }).success).toBe(false);
   });
 });
 
@@ -257,6 +259,7 @@ describe('light model (P3-B7, P9-B8)', () => {
     expect(isApiEngine('codex')).toBe(false);
     expect(isApiEngine('copilot')).toBe(false);
     expect(isApiEngine('opencode')).toBe(false);
+    expect(isApiEngine('devin')).toBe(false);
     expect(lightModelProblem({ engine: 'openai', model: 'gpt-5', lightModel: null })).toBeNull();
     expect(lightModelProblem({ engine: 'openai', model: 'gpt-5', lightModel: 'gpt-5-mini' })).toBeNull();
     expect(lightModelProblem({ engine: 'openai', model: null, lightModel: 'gpt-5-mini' })).toBeNull();

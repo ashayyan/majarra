@@ -21,7 +21,8 @@ type Load =
 const isAbsent = (code: string) => code === 'NOT_IMPLEMENTED' || code === 'NOT_HANDLED';
 
 
-export function LearnedSection({ bridge }: { bridge: MajarraBridge }) {
+/** onOpenSkills (Dec 17 tidy-up): suggested skills wait in the Skills pop-up, not here; a line links there. */
+export function LearnedSection({ bridge, onOpenSkills }: { bridge: MajarraBridge; onOpenSkills?: () => void }) {
   const t = useT();
   const titleId = useId();
   const [load, setLoad] = useState<Load>({ status: 'loading' });
@@ -127,6 +128,9 @@ export function LearnedSection({ bridge }: { bridge: MajarraBridge }) {
     drop(proposal.id);
   };
 
+  const shownProposals = onOpenSkills ? ready.proposals.filter((p) => p.kind !== 'skill') : ready.proposals;
+  const skillsElsewhere = ready.proposals.length - shownProposals.length;
+
   return (
     <section className="phone learned-settings" aria-labelledby={titleId} aria-busy={busy !== null}>
       <div className="catalogue-head">
@@ -138,6 +142,7 @@ export function LearnedSection({ bridge }: { bridge: MajarraBridge }) {
       <label className="phone-check">
         <input
           type="checkbox"
+          role="switch"
           checked={ready.review}
           disabled={busy !== null}
           onChange={(e) => {
@@ -147,13 +152,21 @@ export function LearnedSection({ bridge }: { bridge: MajarraBridge }) {
         />
         <span>{t('learnReview')}</span>
       </label>
-      {ready.proposals.length === 0 ? (
-        curatorCount === 0 && <p className="field-hint" data-testid="learn-empty">
+      {skillsElsewhere > 0 && onOpenSkills && (
+        <p className="field-hint learned-skills-elsewhere">
+          {fillTemplate(t('learnSkillsElsewhere'), { count: String(skillsElsewhere) })}{' '}
+          <button type="button" className="btn btn-ghost btn-small" onClick={onOpenSkills}>
+            {t('skillsOpenPopup')}
+          </button>
+        </p>
+      )}
+      {shownProposals.length === 0 ? (
+        curatorCount === 0 && skillsElsewhere === 0 && <p className="field-hint" data-testid="learn-empty">
           {t('learnEmpty')}
         </p>
       ) : (
         <ul className="learned-list" aria-label={t('learnListLabel')}>
-          {ready.proposals.map((p) => (
+          {shownProposals.map((p) => (
             <LearnedCard
               key={p.id}
               proposal={p}
@@ -248,7 +261,7 @@ function LearnedCard({
             </details>
           )}
           <div className="fact-actions">
-            <button type="button" className="btn btn-primary btn-small" disabled={busy} aria-describedby={textId} onClick={() => onKeep()}>
+            <button type="button" className="btn btn-ghost btn-small" disabled={busy} aria-describedby={textId} onClick={() => onKeep()}>
               {t('learnKeep')}
             </button>
             {proposal.action !== 'archive' && (
@@ -333,7 +346,7 @@ function LearnedEditor({
         {t(blank ? 'learnTextProblem' : 'learnEditHint')}
       </p>
       <div className="fact-actions">
-        <button type="submit" className="btn btn-primary btn-small" disabled={busy}>
+        <button type="submit" className="btn btn-ghost btn-small" disabled={busy}>
           {t('learnKeepEdited')}
         </button>
         <button type="button" className="btn btn-ghost btn-small" onClick={onCancel}>

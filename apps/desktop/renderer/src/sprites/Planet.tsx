@@ -59,6 +59,7 @@ export function Planet({ color, state = 'idle', scale = 4, label, reducedMotion,
     <svg
       className={classes}
       data-state={state}
+      data-still={still || undefined}
       width={FRAME * scale}
       height={FRAME * scale}
       viewBox={`0 0 ${FRAME} ${FRAME}`}

@@ -11,6 +11,30 @@ import { closeOffer, listOffers } from './api';
 export const OFFERS_READ_EVERY_MS = 5 * 60_000;
 /** At most this many cards at once. */
 export const OFFERS_SHOWN = 3;
+/** Later sets an offer aside for this long; then it comes back, if it is still open. */
+export const OFFER_LATER_MS = 2 * 60 * 60_000;
+const LATER_KEY = 'majarra.offers.later';
+
+/** The offers set aside with Later, by key, with when each comes back (this window's storage). */
+export function readLater(now: number = Date.now()): Record<string, number> {
+  try {
+    const raw: unknown = JSON.parse(localStorage.getItem(LATER_KEY) ?? '{}');
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+    const kept: Record<string, number> = {};
+    for (const [key, until] of Object.entries(raw)) if (typeof until === 'number' && until > now) kept[key] = until;
+    return kept;
+  } catch {
+    return {};
+  }
+}
+
+function setLater(key: string, until: number): void {
+  try {
+    localStorage.setItem(LATER_KEY, JSON.stringify({ ...readLater(), [key]: until }));
+  } catch {
+    // Storage full or blocked: the offer simply comes back at the next read.
+  }
+}
 
 /** The card's sentence: "{name}" is the offer's title. */
 export function offerLine(offer: OfferView, locale: Locale, now: Date = new Date()): { key: MessageKey; time: string } {
@@ -34,7 +58,8 @@ interface OfferNoticesProps {
 /**
  * P12-G1: what is coming that Majarra offers to take, said by Suhail beside the other notices.
  * Take it puts a draft in a new chat for the person to read, change and send; Not now sets it
- * aside. Neither runs anything, and an offer closed either way is not offered again.
+ * aside for good, and Later (Dec 17 tidy-up) for two hours, after which it is offered again while it
+ * is still open. None runs anything; Take it and Not now close it, so it is not offered again.
  */
 export function OfferNotices({ bridge, onTake }: OfferNoticesProps) {
   const t = useT();
@@ -45,7 +70,8 @@ export function OfferNotices({ bridge, onTake }: OfferNoticesProps) {
     let live = true;
     const read = () =>
       void listOffers(bridge).then((list) => {
-        if (live) setOffers(list);
+        const aside = readLater();
+        if (live) setOffers(list.filter((o) => aside[o.key] === undefined));
       });
     read();
     const timer = setInterval(read, OFFERS_READ_EVERY_MS);
@@ -54,6 +80,12 @@ export function OfferNotices({ bridge, onTake }: OfferNoticesProps) {
       clearInterval(timer);
     };
   }, [bridge]);
+
+  /** Later: set aside for two hours, nothing sent to main; it comes back while it is still open. */
+  const later = (offer: OfferView) => {
+    setLater(offer.key, Date.now() + OFFER_LATER_MS);
+    setOffers((list) => list.filter((o) => o.key !== offer.key));
+  };
 
   const close = (offer: OfferView, taken: boolean) => {
     setOffers((list) => list.filter((o) => o.key !== offer.key));
@@ -86,6 +118,14 @@ export function OfferNotices({ bridge, onTake }: OfferNoticesProps) {
                     onClick={() => close(offer, false)}
                   >
                     {t('offerNotNow')}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-small"
+                    aria-label={fillTemplate(t('offerLaterLabel'), { name: offer.title })}
+                    onClick={() => later(offer)}
+                  >
+                    {t('offerLater')}
                   </button>
                 </span>
               }

@@ -29,6 +29,7 @@ import type { GithubClientView } from './github-client.js';
 import type { SlackClientView } from './slack-client.js';
 import type { LocalMcpListResponse, LocalMcpPreview, LocalMcpRemoveResponse, LocalMcpView } from './local-mcp.js';
 import type { ApiProviderHealth, ApiProvidersView } from './api-providers.js';
+import type { DevinHealthState, DevinView } from './devin.js';
 import type { MeetingsGetResponse, MeetingsSeriesResponse, MeetingsSummaryResponse } from './meetings.js';
 import type { BrowserPlaceResponse, BrowserState } from './browser.js';
 import type { BotPcAppsView, PcState } from './pc.js';
@@ -104,6 +105,9 @@ import type {
   UsagePlansResponse,
   UsageSeriesResponse,
   UsageThreadsResponse,
+  UsagePlanValueResponse,
+  UsageSetPlanPriceResponse,
+  UsageRefreshPricesResponse,
 } from './usage.js';
 import type { SiteWarningsResponse } from './site-warnings.js';
 import type { VoiceStatus, VoiceTranscript } from './voice.js';
@@ -263,6 +267,9 @@ export interface IpcResponses {
   'usage.plans': UsagePlansResponse;
   'usage.series': UsageSeriesResponse;
   'usage.threads': UsageThreadsResponse;
+  'usage.planValue': UsagePlanValueResponse;
+  'usage.setPlanPrice': UsageSetPlanPriceResponse;
+  'usage.refreshPrices': UsageRefreshPricesResponse;
   'voice.status': VoiceStatus;
   'voice.set': VoiceStatus;
   'voice.download': VoiceStatus;
@@ -412,6 +419,10 @@ export interface IpcResponses {
   'apiProviders.forget': ApiProvidersView;
   'apiProviders.setModel': ApiProvidersView;
   'apiProviders.check': { id: ApiEngineId; health: ApiProviderHealth };
+  'devin.get': DevinView;
+  'devin.pasteKey': DevinView;
+  'devin.forget': DevinView;
+  'devin.check': { health: DevinHealthState };
   'meetings.series': MeetingsSeriesResponse;
   'meetings.get': MeetingsGetResponse;
   'meetings.summary': MeetingsSummaryResponse;

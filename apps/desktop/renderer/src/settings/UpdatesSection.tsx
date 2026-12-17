@@ -110,6 +110,7 @@ export function UpdatesSection({ bridge }: { bridge: MajarraBridge }) {
       <label className="phone-check">
         <input
           type="checkbox"
+          role="switch"
           checked={update.check}
           disabled={busy}
           onChange={(e) => {

@@ -1,6 +1,7 @@
 import { useId } from 'react';
 import { useT } from '../i18n';
 import { budgetUse, fillTemplate, formatUsd, type TodayUsage } from '../galaxy/model';
+import { useCountUp } from '../motion/useCountUp';
 import { markEstimate } from '../usage/format';
 
 /**
@@ -11,6 +12,8 @@ export function TodayKpi({ today, onOpen, open = false }: { today: TodayUsage; o
   const t = useT();
   const labelId = useId();
   const use = budgetUse(today);
+  // STYLE.md §5: the figure rolls to a new total; the data value is always the real one.
+  const rolling = useCountUp(today.costUsd);
   const cap =
     use && today.capUsd !== null
       ? fillTemplate(t(use.nearCap ? 'budgetNear' : 'budgetUsed'), { percent: String(use.percent), cap: formatUsd(today.capUsd) })
@@ -34,7 +37,7 @@ export function TodayKpi({ today, onOpen, open = false }: { today: TodayUsage; o
         title={today.costEstimated ? t('usageTodayEstimated') : undefined}
         data-cost-estimated={today.costEstimated ? 'true' : undefined}
       >
-        {markEstimate(formatUsd(today.costUsd), today.costEstimated === true)}
+        {markEstimate(formatUsd(rolling), today.costEstimated === true)}
       </data>
       {today.costEstimated && <span className="sr-only">{t('usageTodayEstimated')}</span>}
       {cap !== null && <span className="kpi-cap">{cap}</span>}

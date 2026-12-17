@@ -134,12 +134,12 @@ describe('P12-G4 morning brief card', () => {
 describe('P12-G4 morning brief settings', () => {
   it('is off by default; turning it on and setting a time saves both', async () => {
     const { invoke, user } = setup(null, 'en', true);
-    const box = await screen.findByRole('checkbox', { name: en.briefOn });
+    const box = await screen.findByRole('switch', { name: en.briefOn });
     expect(box).not.toBeChecked();
     await user.click(box);
     await waitFor(() => expect(invoke).toHaveBeenCalledWith('brief.set', { enabled: true, time: '08:00' }));
     expect(await screen.findByText(en.briefSaved)).toBeInTheDocument();
-    expect(screen.getByRole('checkbox', { name: en.briefOn })).toBeChecked();
+    expect(screen.getByRole('switch', { name: en.briefOn })).toBeChecked();
   });
 
   it("Show today's brief makes it now and the card appears", async () => {

@@ -99,7 +99,7 @@ describe('Which actions need a yes (P12-L1)', () => {
 describe('auto review toggle (P12-L3)', () => {
   it('starts off, turns on, and says it can only make a step ask', async () => {
     const { invoke, user } = setup();
-    const box = await screen.findByRole('checkbox', { name: en.autoReviewLabel });
+    const box = await screen.findByRole('switch', { name: en.autoReviewLabel });
     expect(box).not.toBeChecked();
     expect(box).toHaveAccessibleDescription(en.autoReviewHint);
     await user.click(box);
@@ -109,12 +109,12 @@ describe('auto review toggle (P12-L3)', () => {
 
   it('shows the saved state in Arabic, and is hidden when main has no such setting', async () => {
     setup({ autoReview: true }, 'ar');
-    expect(await screen.findByRole('checkbox', { name: ar.autoReviewLabel })).toBeChecked();
+    expect(await screen.findByRole('switch', { name: ar.autoReviewLabel })).toBeChecked();
   });
 
   it('is hidden on an older main', async () => {
     setup({ yesRulesAvailable: false });
-    await waitFor(() => expect(screen.queryByRole('checkbox')).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('switch')).toBeNull());
   });
 });
 
@@ -148,7 +148,7 @@ describe('Always allow list (P12-L2)', () => {
 
   it('hides when the answer is off-shape', async () => {
     setup({ allowRules: [rule(1, null, { kind: 'tool', tool: 'Write', value: 'not empty' })] });
-    await screen.findByRole('checkbox', { name: en.autoReviewLabel });
+    await screen.findByRole('switch', { name: en.autoReviewLabel });
     expect(screen.queryByRole('region', { name: en.allowRulesTitle })).toBeNull();
   });
 });

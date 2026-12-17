@@ -670,3 +670,98 @@
 .setup-steps[open] > .phone-steps {
   margin-block-start: var(--s-2);
 }
+
+/* UX-12 (DESIGN.md §5-6, F13; STYLE.md §6 Toggle): in Settings an on/off setting is a row, its
+   words on the start side and a switch on the end side. The switch is the native checkbox with
+   role="switch", drawn as a track and a thumb; it keeps the native keyboard (Space) and name. */
+.settings-screen :is(.phone-check, .memory-check):has(> input[role='switch']) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  min-block-size: 40px;
+  max-inline-size: 640px;
+  color: var(--canopus);
+}
+
+.settings-screen :is(.phone-check, .memory-check) > input[role='switch'] {
+  order: 2;
+  appearance: none;
+  position: relative;
+  flex: none;
+  inline-size: 36px;
+  block-size: 20px;
+  margin: 0;
+  background: var(--raised);
+  border: var(--border-card) solid var(--control);
+  border-radius: 10px;
+  box-shadow: none;
+  cursor: pointer;
+}
+
+.settings-screen :is(.phone-check, .memory-check) > input[role='switch']::before {
+  content: '';
+  position: absolute;
+  inset-block-start: 2px;
+  inset-inline-start: 2px;
+  inline-size: 14px;
+  block-size: 14px;
+  border-radius: 50%;
+  background: var(--sand);
+}
+
+.settings-screen :is(.phone-check, .memory-check) > input[role='switch']:checked {
+  background: var(--gold);
+  border-color: var(--gold);
+  box-shadow: none;
+}
+
+.settings-screen :is(.phone-check, .memory-check) > input[role='switch']:checked::before {
+  background: var(--on-gold);
+  transform: translateX(calc(16px * var(--switch-dir, 1)));
+}
+
+.settings-screen:dir(rtl) {
+  --switch-dir: -1;
+}
+
+.settings-screen :is(.phone-check, .memory-check) > input[role='switch']:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.settings-screen :is(.phone-check, .memory-check) > input[role='switch']:focus-visible {
+  outline: var(--focus-width) solid var(--gold);
+  outline-offset: 2px;
+}
+
+/* A row's hint sits right under its words, never under the switch. */
+.settings-screen :is(.phone-check, .memory-check):has(> input[role='switch']) + .field-hint {
+  margin-block-start: calc(-1 * var(--s-2));
+  max-inline-size: 560px;
+}
+
+/* UX-12 (F9): adding an app by its server address is the last row, folded. */
+.connections-add-fold {
+  border-block-start: var(--border-card) solid var(--line);
+  padding-block-start: var(--s-3);
+}
+
+.connections-add-fold > summary {
+  min-block-size: var(--control-h);
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  color: var(--sand);
+  cursor: pointer;
+}
+
+.connections-add-fold > summary:focus-visible {
+  outline: var(--focus-width) solid var(--gold);
+  outline-offset: 2px;
+}
+
+.connections-add-fold[open] > summary {
+  color: var(--canopus);
+  margin-block-end: var(--s-3);
+}

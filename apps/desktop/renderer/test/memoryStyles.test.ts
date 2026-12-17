@@ -45,7 +45,9 @@ describe('P2-F3 memory panel styles (BRAND.md §5-§7)', () => {
   it('marks the chosen scope in gold and keeps ember for the forget question', () => {
     expect(rule(".scope-tab[aria-selected='true']")).toMatch(/var\(--gold\)/);
     expect(rule('.fact-forget')).toMatch(/var\(--ember\)/);
-    expect(rule('.btn-ember')).toMatch(/background:\s*var\(--ember\)/);
+    // UX-11: the filled ember kind lives with the other button kinds in app.css.
+    const app = read('src/styles/app.css');
+    expect(app.slice(app.indexOf('.btn-ember {'))).toMatch(/^[^}]*background:\s*var\(--ember\)/);
   });
 
   it('has square pixel corners and no smooth blur', () => {

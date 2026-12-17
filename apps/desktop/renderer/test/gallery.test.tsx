@@ -6,7 +6,7 @@ import { GOOGLE_MCP_URLS, OWN_SECTION_URLS, type BridgeChannel, type ConnectionV
 import { ConnectionsScreen } from '../src/connections/ConnectionsScreen';
 import { GALLERY_APPS, GALLERY_CATEGORIES, type GalleryApp } from '../src/connections/gallery/galleryApps';
 import { filterApps, fold, lettermark, tileState, tileUrl, tintable, statusByUrl } from '../src/connections/gallery/galleryModel';
-import { GallerySection } from '../src/connections/gallery/GallerySection';
+import { GALLERY_CHIPS_SHOWN, GallerySection } from '../src/connections/gallery/GallerySection';
 import { GALLERY_LOGOS } from '../src/connections/gallery/logos';
 import { I18nProvider, type Locale } from '../src/i18n';
 import { ReducedMotionProvider } from '../src/sprites/motion';
@@ -193,7 +193,16 @@ describe('the gallery on screen', () => {
       const chips = within(screen.getByRole('group', { name: words.galCategoriesLabel })).getAllByRole('button');
       expect(chips[0]).toHaveTextContent(words.galAll);
       expect(chips[0]).toHaveAttribute('aria-pressed', 'true');
-      expect(chips.length).toBe(GALLERY_CATEGORIES.length + 1);
+      // Dec 17 tidy-up: All, six kinds, then More; More shows every kind and says Fewer.
+      expect(chips.length).toBe(GALLERY_CHIPS_SHOWN + 2);
+      const more = chips.at(-1);
+      expect(more).toHaveTextContent(words.galMoreKinds);
+      expect(more).toHaveAttribute('aria-expanded', 'false');
+      fireEvent.click(more as HTMLElement);
+      const all = within(screen.getByRole('group', { name: words.galCategoriesLabel })).getAllByRole('button');
+      expect(all.length).toBe(GALLERY_CATEGORIES.length + 2);
+      expect(all.at(-1)).toHaveTextContent(words.galFewerKinds);
+      fireEvent.click(all.at(-1) as HTMLElement);
       expect(tiles().length).toBe(GALLERY_APPS.length);
       expect(screen.getByRole('list', { name: words.galCatCode })).toBeInTheDocument();
       expect(within(tile('notion')).getByText(words.galAppNotion)).toBeInTheDocument();
@@ -222,6 +231,14 @@ describe('the gallery on screen', () => {
     expect(new Set(tiles().map((t) => byId(t.dataset.app ?? '').category))).toEqual(new Set(['design']));
     fireEvent.click(screen.getByRole('button', { name: en.galAll }));
     expect(tiles().length).toBe(GALLERY_APPS.length);
+  });
+
+  it('keeps a kind picked from More in view once the chips fold again', () => {
+    renderGallery();
+    fireEvent.click(screen.getByRole('button', { name: en.galMoreKinds }));
+    fireEvent.click(screen.getByRole('button', { name: en.galCatResearch }));
+    fireEvent.click(screen.getByRole('button', { name: en.galFewerKinds }));
+    expect(screen.getByRole('button', { name: en.galCatResearch })).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('marks connected apps Connected and an ended sign-in with Sign in again', () => {
@@ -329,9 +346,9 @@ describe('gallery motion (STYLE §5a)', () => {
 describe('gallery styles', () => {
   const css = read('src/styles/gallery.css').replace(/\/\*[\s\S]*?\*\//g, '');
 
-  it('is loaded by the app and documented as the one motion exception', () => {
+  it('is loaded by the app and documented with its own motion rules (STYLE §5a)', () => {
     expect(read('src/main.tsx')).toContain("import './styles/gallery.css'");
-    expect(read('../../../docs/STYLE.md')).toMatch(/### 5a\. Exception: the apps gallery \(P11-F7\)/);
+    expect(read('../../../docs/STYLE.md')).toMatch(/### 5a\. The apps gallery \(P11-F7\)/);
   });
 
   it('uses logical sides and tokens only', () => {

@@ -411,7 +411,7 @@ export function LocalServersSection({ bridge }: { bridge: MajarraBridge }) {
             </p>
           </div>
           <div className="connections-add-row">
-            <button type="submit" className="btn btn-primary" disabled={busy === 'form'}>
+            <button type="submit" className="btn btn-ghost" disabled={busy === 'form'}>
               {t('localReview')}
             </button>
             <button
@@ -452,7 +452,7 @@ export function LocalServersSection({ bridge }: { bridge: MajarraBridge }) {
             </p>
           )}
           <div className="connections-add-row">
-            <button type="button" className="btn btn-primary" disabled={busy === 'form'} onClick={() => void confirm()}>
+            <button type="button" className="btn btn-ghost" disabled={busy === 'form'} onClick={() => void confirm()}>
               {t('localConfirmSave')}
             </button>
             <button type="button" className="btn btn-ghost" onClick={() => setPreview(null)}>

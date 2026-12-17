@@ -130,6 +130,9 @@ function makeHandlers(): IpcHandlers {
     'usage.plans': vi.fn(async () => ({ plans: [] })),
     'usage.series': vi.fn(async () => ({ days: [] })),
     'usage.threads': vi.fn(async () => ({ threads: [] })),
+    'usage.planValue': vi.fn(async () => ({ month: '2026-12', from: '2026-12-01', to: '2026-12-17', source: { kind: 'pinned' as const, name: 'litellm', date: '2026-12-12' }, accounts: [] })),
+    'usage.setPlanPrice': vi.fn(async () => ({ ok: true as const })),
+    'usage.refreshPrices': vi.fn(async () => ({ ok: false as const, reason: 'network' as const })),
     'usage.week': vi.fn(async () => ({
       from: '2026-12-06',
       to: '2026-12-12',
@@ -311,6 +314,12 @@ function makeHandlers(): IpcHandlers {
     'apiProviders.forget': vi.fn(async () => ({ providers: [] })),
     'apiProviders.setModel': vi.fn(async () => ({ providers: [] })),
     'apiProviders.check': vi.fn(async () => ({ id: 'ollama' as const, health: 'ready' as const })),
+    'devin.get': vi.fn(async () => ({ hasKey: false })),
+    'devin.pasteKey': vi.fn(async () => {
+      throw new ApiProviderRuleError('API_PROVIDER_KEY_SHAPE');
+    }),
+    'devin.forget': vi.fn(async () => ({ hasKey: false })),
+    'devin.check': vi.fn(async () => ({ health: 'no_key' as const })),
     'meetings.series': vi.fn(async () => ({ series: [] })),
     'meetings.get': vi.fn(async () => ({ series: 'Board', decisions: [], openActions: [], meetings: [] })),
     'meetings.summary': vi.fn(async () => {
@@ -399,6 +408,16 @@ describe('createIpcDispatcher', () => {
     const bad = await dispatch('phone.set', { enabled: true, server: 'https://ntfy.sh', showGoal: false, topic: PHONE.topic });
     expect(bad.ok).toBe(false);
     expect(handlers['phone.set']).not.toHaveBeenCalled();
+  });
+
+  it('answers a copied text that is not a Devin token with its code, and never takes a token in a payload', async () => {
+    const handlers = makeHandlers();
+    const dispatch = createIpcDispatcher(handlers);
+    await expect(dispatch('devin.pasteKey', {})).resolves.toMatchObject({ ok: false, error: { code: 'API_PROVIDER_KEY_SHAPE' } });
+    const bad = await dispatch('devin.pasteKey', { key: 'cog_x' });
+    expect(bad.ok).toBe(false);
+    expect(handlers['devin.pasteKey']).toHaveBeenCalledTimes(1);
+    await expect(dispatch('devin.check', {})).resolves.toEqual({ ok: true, data: { health: 'no_key' } });
   });
 
   it('answers a wrong model API key with its code, and never takes a key in a payload (P3-F1)', async () => {

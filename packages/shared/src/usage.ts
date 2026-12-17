@@ -8,6 +8,13 @@ import type { IpcIssue } from './ipc.js';
  * cross-check per run and never added to the result numbers. Days are the person's local days.
  */
 
+/** Plan value: an engine (account) name as the ledger keeps it. */
+export const PLAN_VALUE_ENGINE = /^[a-z0-9][a-z0-9._-]{0,63}$/;
+/** Plan value: longest plan name the person can type. */
+export const PLAN_NAME_MAX = 60;
+/** Plan value: highest monthly plan price accepted, in US dollars. */
+export const PLAN_MONTHLY_USD_MAX = 100_000;
+
 /** Longest series usage.daily returns. */
 export const USAGE_DAILY_MAX_DAYS = 90;
 
@@ -56,6 +63,16 @@ export const usageRequestSchemas = {
   'usage.series': z.strictObject({ days: z.number().int().min(1).max(USAGE_DAILY_MAX_DAYS) }),
   // P9-F1: cache share per thread over the last `days` local days, today included, most tokens first.
   'usage.threads': z.strictObject({ days: z.number().int().min(1).max(USAGE_DAILY_MAX_DAYS) }),
+  // Plan value: this month's usage per account and model at the API list prices. No arguments.
+  'usage.planValue': z.strictObject({}),
+  // Plan value: the plan's name and monthly price for one account, typed once; null clears.
+  'usage.setPlanPrice': z.strictObject({
+    engine: z.string().regex(PLAN_VALUE_ENGINE),
+    planName: z.string().trim().min(1).max(PLAN_NAME_MAX).nullable(),
+    monthlyUsd: z.number().min(0).max(PLAN_MONTHLY_USD_MAX).finite().nullable(),
+  }),
+  // Plan value: fetch the latest list prices now, only when the person presses Refresh prices.
+  'usage.refreshPrices': z.strictObject({}),
 } as const;
 
 /** Most bots one usage.bots answer lists. */
@@ -254,6 +271,79 @@ export const usageThreadSchema = z.strictObject({
   cacheShare: z.number().min(0).max(1).nullable(),
 });
 
+/**
+ * Plan value: where a list price came from. `pinned`: the LiteLLM copy shipped with Majarra
+ * (P5-B5). `fetched`: the models.dev list the person last refreshed by hand. `date` is the day
+ * the list was taken.
+ */
+export const PRICE_SOURCE_KINDS = ['pinned', 'fetched'] as const;
+export type PriceSourceKind = (typeof PRICE_SOURCE_KINDS)[number];
+const localDayString = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+export const priceSourceSchema = z.strictObject({
+  kind: z.enum(PRICE_SOURCE_KINDS),
+  name: z.string().min(1).max(64),
+  date: localDayString,
+});
+
+/** Plan value: one model's list price, US dollars per million tokens. */
+export const listPriceSchema = z.strictObject({
+  input: usd,
+  output: usd,
+  cacheRead: usd.optional(),
+  cacheWrite: usd.optional(),
+});
+
+/** Most models one account lists in usage.planValue (most expensive first). */
+export const PLAN_VALUE_MODELS_MAX = 50;
+/** Most accounts one usage.planValue answer lists. */
+export const PLAN_VALUE_ACCOUNTS_MAX = 16;
+
+/**
+ * Plan value: one model's tokens this month, each kind at its list price. The dollar figures are
+ * null together when no list names the model (never shown as $0). An estimate, never a bill.
+ */
+export const planValueModelSchema = z.strictObject({
+  model: z.string().max(128),
+  inputTokens: tokens,
+  outputTokens: tokens,
+  cacheReadTokens: tokens,
+  cacheWriteTokens: tokens,
+  inputUsd: usd.nullable(),
+  outputUsd: usd.nullable(),
+  cacheReadUsd: usd.nullable(),
+  cacheWriteUsd: usd.nullable(),
+  listUsd: usd.nullable(),
+  priceSource: z.enum(PRICE_SOURCE_KINDS).nullable(),
+});
+
+/**
+ * Plan value: one account (an engine: Claude Code, Codex, an API key...) this month. costUsd is
+ * what the runs themselves reported (a subscription reports little or nothing); listUsd sums the
+ * priced models; unpricedTokens counts tokens of models no list names. The plan's name and
+ * monthly price are the person's own, null until typed.
+ */
+export const planValueAccountSchema = z.strictObject({
+  engine: z.string().regex(PLAN_VALUE_ENGINE),
+  planName: z.string().min(1).max(PLAN_NAME_MAX).nullable(),
+  monthlyUsd: z.number().min(0).max(PLAN_MONTHLY_USD_MAX).finite().nullable(),
+  runs: tokens,
+  costUsd: usd,
+  listUsd: usd,
+  unpricedTokens: tokens,
+  models: z.array(planValueModelSchema).max(PLAN_VALUE_MODELS_MAX),
+});
+
+/** Most changed prices one usage.refreshPrices answer lists; the count says how many in all. */
+export const PRICE_CHANGES_MAX = 50;
+export const PRICE_REFRESH_FAILURES = ['network', 'status', 'tooLarge', 'invalid'] as const;
+export type PriceRefreshFailure = (typeof PRICE_REFRESH_FAILURES)[number];
+
+export const priceChangeSchema = z.strictObject({
+  model: z.string().min(1).max(128),
+  before: listPriceSchema,
+  after: listPriceSchema,
+});
+
 export const usageResponseSchemas = {
   'usage.today': usageTodaySchema,
   'usage.runs': z.strictObject({ runs: z.array(usageRunSchema) }),
@@ -264,6 +354,27 @@ export const usageResponseSchemas = {
   'usage.plans': z.strictObject({ plans: z.array(usagePlanSchema).max(USAGE_PLANS_MAX) }),
   'usage.series': z.strictObject({ days: z.array(usageSeriesDaySchema).max(USAGE_DAILY_MAX_DAYS) }),
   'usage.threads': z.strictObject({ threads: z.array(usageThreadSchema).max(USAGE_THREADS_MAX) }),
+  'usage.planValue': z.strictObject({
+    month: z.string().regex(/^\d{4}-\d{2}$/),
+    from: localDayString,
+    to: localDayString,
+    source: priceSourceSchema,
+    accounts: z.array(planValueAccountSchema).max(PLAN_VALUE_ACCOUNTS_MAX),
+  }),
+  'usage.setPlanPrice': z.strictObject({ ok: z.literal(true) }),
+  // The old list stays whenever a refresh fails; `changes` lists prices that moved for models
+  // priced before, `added` counts models priced now that had no price before.
+  'usage.refreshPrices': z.discriminatedUnion('ok', [
+    z.strictObject({
+      ok: z.literal(true),
+      source: priceSourceSchema,
+      changes: z.array(priceChangeSchema).max(PRICE_CHANGES_MAX),
+      changedCount: tokens,
+      addedCount: tokens,
+      modelCount: tokens,
+    }),
+    z.strictObject({ ok: z.literal(false), reason: z.enum(PRICE_REFRESH_FAILURES) }),
+  ]),
 } as const;
 
 export type UsageChannel = keyof typeof usageRequestSchemas;
@@ -290,6 +401,15 @@ export type UsageSeriesDay = z.output<typeof usageSeriesDaySchema>;
 export type UsageSeriesResponse = z.output<(typeof usageResponseSchemas)['usage.series']>;
 export type UsageThread = z.output<typeof usageThreadSchema>;
 export type UsageThreadsResponse = z.output<(typeof usageResponseSchemas)['usage.threads']>;
+export type PriceSource = z.output<typeof priceSourceSchema>;
+export type ListPrice = z.output<typeof listPriceSchema>;
+export type PriceChange = z.output<typeof priceChangeSchema>;
+export type PlanValueModel = z.output<typeof planValueModelSchema>;
+export type PlanValueAccount = z.output<typeof planValueAccountSchema>;
+export type UsagePlanValueResponse = z.output<(typeof usageResponseSchemas)['usage.planValue']>;
+export type UsageSetPlanPriceRequest = z.output<(typeof usageRequestSchemas)['usage.setPlanPrice']>;
+export type UsageSetPlanPriceResponse = z.output<(typeof usageResponseSchemas)['usage.setPlanPrice']>;
+export type UsageRefreshPricesResponse = z.output<(typeof usageResponseSchemas)['usage.refreshPrices']>;
 
 /** Payload of the `usage.updated` push channel: today's totals after a rollup, as usage.today answers. */
 export type UsageUpdatedPayload = UsageToday;

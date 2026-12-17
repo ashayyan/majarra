@@ -36,6 +36,8 @@ describe('P3-F1 per-run cost', () => {
     expect(runCostFor([row], 'opencode', null)).toEqual({ kind: 'unpriced' });
     expect(runCostFor([{ ...row, costedRuns: 2, costUsd: 0.04 }], 'opencode', null)).toEqual({ kind: 'average', usd: 0.02, runs: 2, estimated: false });
     expect(runCostFor([], 'opencode', null)).toEqual({ kind: 'none', api: false });
+    // Devin bills in ACUs, never dollars here: no price to show, never "your plan covers it".
+    expect(runCostFor([{ ...row, engine: 'devin' }], 'devin', null)).toEqual({ kind: 'unpriced' });
   });
 
   it('shows nothing for any other engine until main answers', () => {

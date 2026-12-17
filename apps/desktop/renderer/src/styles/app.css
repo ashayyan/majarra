@@ -185,6 +185,98 @@ body {
   border: 0;
 }
 
+/* UX-11, STYLE.md §6: the four button kinds plus icon buttons. Kinds live here only;
+   component stylesheets place buttons, they do not restyle them. */
+.btn-outline {
+  background: transparent;
+  color: var(--canopus);
+  border: var(--border-card) solid var(--control);
+}
+
+/* Danger: ember words on no fill. Filled ember only inside the confirm step (btn-danger-fill). */
+.btn-danger {
+  background: transparent;
+  color: var(--ember);
+  border: 0;
+}
+
+.btn-danger-fill,
+.btn-ember {
+  background: var(--ember);
+  color: var(--night);
+  border: 0;
+}
+
+.btn-small {
+  padding-inline: var(--s-3);
+  font-size: 14px;
+}
+
+/* Icon only: 32 × 32 with a 16px icon; the label is aria-label and the tooltip (title). */
+.btn-icon {
+  display: inline-grid;
+  place-items: center;
+  inline-size: var(--control-h);
+  min-inline-size: var(--control-h);
+  padding: 0;
+  background: transparent;
+  color: var(--sand);
+  border: 0;
+}
+
+.btn-icon:hover {
+  background: var(--raised);
+  color: var(--canopus);
+}
+
+.btn-icon[aria-pressed='true'] {
+  box-shadow: none;
+  color: var(--canopus);
+}
+
+.line-icon {
+  inline-size: 16px;
+  block-size: 16px;
+  flex: none;
+}
+
+/* UX-11, STYLE.md §6 list row: title, one muted meta line, actions that appear on hover or
+   keyboard focus. Hidden actions use opacity only, so Tab still reaches them and the row never
+   changes size when they show. Touch has no hover, so there they always show. */
+.list-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+  min-block-size: 40px;
+}
+
+.row-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--s-1);
+  margin-inline-start: auto;
+}
+
+.row-actions [data-row-hover] {
+  opacity: 0;
+  transition: opacity 120ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.list-row:hover .row-actions [data-row-hover],
+.list-row:focus-within .row-actions [data-row-hover],
+.row-actions [data-row-hover]:focus-visible,
+.row-actions [data-row-hover][aria-pressed='true'] {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .row-actions [data-row-hover] {
+    opacity: 1;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

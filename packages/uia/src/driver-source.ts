@@ -15,6 +15,10 @@
  *   in front, and sends it back over the pipe; it is never written to disk. Windows' own text
  *   recognition (Windows.Media.Ocr, set up by the script) reads its words for the gate's check;
  *   when it cannot, the words come back as `-` and the gate keeps no picture.
+ * - `open` (P4-Q1) starts a program by its bare file name, as Windows' Run box finds it (App Paths,
+ *   the Windows folders, PATH), in the Documents folder, and brings its window to the front; a
+ *   name with a folder, or anything but a plain `.exe` file name, is refused. The gate checked the
+ *   name against the bot's allowed apps before this runs.
  * - `pwshown` (P4-B4) looks for a password field anywhere in the window, and says it cannot tell
  *   when UI Automation fails.
  *
@@ -156,6 +160,11 @@ public static class Driver {
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hWnd);
   delegate bool EnumChildProc(IntPtr hWnd, IntPtr lParam);
   [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent, EnumChildProc callback, IntPtr lParam);
+  [DllImport("user32.dll")] static extern bool EnumWindows(EnumChildProc callback, IntPtr lParam);
+  [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr hWnd, uint cmd);
+  [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hWnd);
+  [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr hWnd, int cmd);
+  [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hWnd);
   [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
   [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
   [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool QueryFullProcessImageName(IntPtr h, int flags, StringBuilder name, ref int size);
@@ -185,6 +194,7 @@ public static class Driver {
         case "click": Need(f, 5); Click(D(f[2]), int.Parse(D(f[3])), int.Parse(D(f[4]))); result = ""; break;
         case "type": Need(f, 4); TypeText(D(f[2]), D(f[3])); result = ""; break;
         case "key": Need(f, 4); Key(D(f[2]), D(f[3])); result = ""; break;
+        case "open": Need(f, 3); result = Open(D(f[2])); break;
         default: throw new PcFail("bad request");
       }
       return id + " ok " + E(result);
@@ -624,6 +634,66 @@ public static class Driver {
     // SendInput only queues the keys; give the app a moment to take them, so a look right after
     // sees the text. Waiting longer than this would only slow every step down.
     System.Threading.Thread.Sleep(Math.Min(100 + 2 * text.Length, 1000));
+  }
+
+  static readonly System.Text.RegularExpressions.Regex ExeName = new System.Text.RegularExpressions.Regex(@"^[A-Za-z0-9][A-Za-z0-9._ -]{0,95}\.exe$");
+
+  /** Visible top-level windows with a title whose program file is this one. */
+  static List<IntPtr> WindowsOf(string exe) {
+    List<IntPtr> found = new List<IntPtr>();
+    Dictionary<uint, bool> match = new Dictionary<uint, bool>();
+    EnumWindows(delegate (IntPtr h, IntPtr l) {
+      if (!IsWindowVisible(h) || GetWindow(h, 4) != IntPtr.Zero) return true;
+      StringBuilder t = new StringBuilder(4);
+      if (GetWindowText(h, t, t.Capacity) == 0) return true;
+      uint pid;
+      GetWindowThreadProcessId(h, out pid);
+      bool same;
+      if (!match.TryGetValue(pid, out same)) {
+        string e = ExeOf(pid);
+        same = e != null && string.Equals(e, exe, StringComparison.OrdinalIgnoreCase);
+        match[pid] = same;
+      }
+      if (same) found.Add(h);
+      return true;
+    }, IntPtr.Zero);
+    return found;
+  }
+
+  /** P4-Q1: start a program by its bare file name and bring its window to the front. */
+  static string Open(string exe) {
+    if (!ExeName.IsMatch(exe)) throw new PcFail("bad request");
+    HashSet<long> before = new HashSet<long>();
+    foreach (IntPtr h in WindowsOf(exe)) before.Add(h.ToInt64());
+    try {
+      System.Diagnostics.ProcessStartInfo info = new System.Diagnostics.ProcessStartInfo(exe);
+      info.UseShellExecute = true;
+      info.WorkingDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+      System.Diagnostics.Process started = System.Diagnostics.Process.Start(info);
+      if (started != null) started.Dispose();
+    } catch (Exception) {
+      throw new PcFail(exe + " could not be opened on this PC.");
+    }
+    // A new window first; an app that keeps one window (or opens a tab in it) shows the old one.
+    IntPtr target = IntPtr.Zero;
+    DateTime fresh = DateTime.UtcNow.AddSeconds(6), until = DateTime.UtcNow.AddSeconds(15);
+    while (target == IntPtr.Zero && DateTime.UtcNow < until) {
+      List<IntPtr> now = WindowsOf(exe);
+      foreach (IntPtr h in now) if (!before.Contains(h.ToInt64())) { target = h; break; }
+      if (target == IntPtr.Zero && now.Count > 0 && DateTime.UtcNow > fresh) target = now[0];
+      if (target == IntPtr.Zero) System.Threading.Thread.Sleep(150);
+    }
+    if (target == IntPtr.Zero) return Foreground();
+    for (int n = 0; n < 15 && GetForegroundWindow() != target; n++) {
+      if (IsIconic(target)) ShowWindow(target, 9);
+      if (!SetForegroundWindow(target)) {
+        // Windows lets a process that just sent input move the focus: a bare Alt press and release.
+        Send(new INPUT[] { Key(0x12, 0, 0), Key(0x12, 0, 2) });
+        SetForegroundWindow(target);
+      }
+      System.Threading.Thread.Sleep(200);
+    }
+    return Foreground();
   }
 
   static bool Extended(int vk) { return (vk >= 0x21 && vk <= 0x28) || vk == 0x2D || vk == 0x2E; }

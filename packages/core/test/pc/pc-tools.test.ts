@@ -39,9 +39,9 @@ function setup(front: PcApp | null = { exe: 'spotify.exe', title: 'Spotify' }, d
 const name = (tool: string): string => `${PC_TOOL_PREFIX}${tool}`;
 
 describe('PcTools', () => {
-  it('lists look, see, click, type and key only on a bot’s own thread', async () => {
+  it('lists open, look, see, click, type and key only on a bot’s own thread', async () => {
     const { tools } = setup();
-    expect((await tools.list({ threadId: BOT_THREAD })).map((t) => t.name)).toEqual(['look', 'see', 'click', 'type', 'key'].map(name));
+    expect((await tools.list({ threadId: BOT_THREAD })).map((t) => t.name)).toEqual(['open', 'look', 'see', 'click', 'type', 'key'].map(name));
     expect(await tools.list({ threadId: PLAIN_THREAD })).toEqual([]);
     expect(await tools.list({})).toEqual([]);
     expect(await tools.list()).toEqual([]);
@@ -189,7 +189,7 @@ describe('withPcTools', () => {
     };
     const served = withPcTools(rest, tools);
     const listed = await served.list({ threadId: BOT_THREAD });
-    expect(listed.map((t) => t.name)).toEqual([...['look', 'see', 'click', 'type', 'key'].map(name), 'web_browser__open']);
+    expect(listed.map((t) => t.name)).toEqual([...['open', 'look', 'see', 'click', 'type', 'key'].map(name), 'web_browser__open']);
     expect(listed.find((t) => t.name === name('look'))?.description).not.toBe('imposter');
     expect(await served.call('web_browser__open', {}, signal, { threadId: BOT_THREAD })).toEqual({ text: 'rest', isError: false });
     expect(seen).toEqual([BOT_THREAD, `web_browser__open ${BOT_THREAD}`]);
@@ -198,7 +198,7 @@ describe('withPcTools', () => {
   it('still offers the PC when the rest fails to list', async () => {
     const { tools } = setup();
     const rest: ServedTools = { list: () => Promise.reject(new Error('x')), call: () => Promise.reject(new Error('x')) };
-    expect(await withPcTools(rest, tools).list({ threadId: BOT_THREAD })).toHaveLength(5);
+    expect(await withPcTools(rest, tools).list({ threadId: BOT_THREAD })).toHaveLength(6);
   });
 });
 
@@ -298,5 +298,34 @@ describe('PcTools: tree first, then a picture', () => {
   it('hints see as a read Majarra vouches for', () => {
     const { tools } = setup();
     expect(tools.hints('mcp__majarra__pc_control__see')).toEqual({ hints: { readOnly: true }, trusted: true });
+  });
+});
+
+describe('PcTools open (P4-Q1)', () => {
+  it('opens an allowed app through the gate, and refuses the rest', async () => {
+    const opened: string[] = [];
+    const driver: PcDriver = {
+      foreground: () => Promise.resolve({ exe: 'spotify.exe', title: 'Spotify' }),
+      passwordFocused: () => Promise.resolve(false),
+      look: () => Promise.resolve(''),
+      click: () => Promise.resolve(),
+      type: () => Promise.resolve(),
+      key: () => Promise.resolve(),
+      open: (exe) => {
+        opened.push(exe);
+        return Promise.resolve({ id: '1:2', exe: 'Spotify.exe', title: 'Spotify' });
+      },
+    };
+    const { control, tools } = setup(null, driver);
+    const ctx = { threadId: BOT_THREAD };
+    expect((await tools.call(name('open'), { app: 'spotify.exe' }, signal, ctx)).isError).toBe(true);
+    control.start('dj');
+    expect(await tools.call(name('open'), { app: 'spotify.exe' }, signal, ctx)).toEqual({ text: 'Opened Spotify.exe. It is in front now: call look to see it.', isError: false });
+    const refused = await tools.call(name('open'), { app: 'cmd.exe' }, signal, ctx);
+    expect(refused.isError).toBe(true);
+    expect(refused.text).toContain('not one of the apps');
+    expect((await tools.call(name('open'), { app: 7 }, signal, ctx)).isError).toBe(true);
+    expect(opened).toEqual(['spotify.exe']);
+    expect(tools.hints('mcp__majarra__pc_control__open')).toEqual({ hints: { readOnly: false }, trusted: true });
   });
 });

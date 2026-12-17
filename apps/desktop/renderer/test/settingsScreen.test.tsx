@@ -39,9 +39,9 @@ describe('P12-F3 settings screen', () => {
       expect(screen.getByRole('group', { name: t.language })).toBeInTheDocument();
       const notify = await screen.findByRole('region', { name: t.notifyTitle });
       for (const key of ['notifyJobs', 'notifyFollowUps', 'notifyOffers', 'notifyBrief'] as const) {
-        expect(within(notify).getByRole('checkbox', { name: t[key] })).toBeChecked();
+        expect(within(notify).getByRole('switch', { name: t[key] })).toBeChecked();
       }
-      expect(within(notify).getByRole('checkbox', { name: t.notifyQuiet })).not.toBeChecked();
+      expect(within(notify).getByRole('switch', { name: t.notifyQuiet })).not.toBeChecked();
       expect(screen.queryByRole('region', { name: t.botToBotTitle })).toBeNull();
       fireEvent.click(screen.getByRole('tab', { name: t.settingsGroupBots }));
       expect(await screen.findByRole('region', { name: t.botToBotTitle })).toBeInTheDocument();
@@ -128,15 +128,15 @@ describe('P12-F3 settings screen', () => {
   it('turns one kind off and saves at once', async () => {
     const { invoke, user } = setup();
     const notify = await screen.findByRole('region', { name: en.notifyTitle });
-    await user.click(within(notify).getByRole('checkbox', { name: en.notifyOffers }));
+    await user.click(within(notify).getByRole('switch', { name: en.notifyOffers }));
     await waitFor(() => expect(lastSaved(invoke)).toEqual({ jobs: true, followUps: true, offers: false, brief: true, quiet: null }));
-    expect(within(notify).getByRole('checkbox', { name: en.notifyOffers })).not.toBeChecked();
+    expect(within(notify).getByRole('switch', { name: en.notifyOffers })).not.toBeChecked();
   });
 
   it('sets quiet hours from 22:00 to 07:00 and changes them', async () => {
     const { invoke, user } = setup();
     const notify = await screen.findByRole('region', { name: en.notifyTitle });
-    await user.click(within(notify).getByRole('checkbox', { name: en.notifyQuiet }));
+    await user.click(within(notify).getByRole('switch', { name: en.notifyQuiet }));
     await waitFor(() => expect(lastSaved(invoke)?.quiet).toEqual({ from: '22:00', to: '07:00' }));
     fireEvent.change(await within(notify).findByLabelText(en.notifyQuietFrom), { target: { value: '23:30' } });
     await waitFor(() => expect(lastSaved(invoke)?.quiet).toEqual({ from: '23:30', to: '07:00' }));

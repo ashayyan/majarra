@@ -141,6 +141,7 @@ export function AskBarSection({ bridge }: { bridge: MajarraBridge }) {
       <label className="phone-check">
         <input
           type="checkbox"
+          role="switch"
           checked={view.enabled}
           disabled={busy}
           onChange={(e) => void save({ enabled: e.target.checked, accelerator: view.accelerator })}
@@ -201,7 +202,7 @@ export function AskBarSection({ bridge }: { bridge: MajarraBridge }) {
             {offer !== null ? <WithChord template={t('askBarOffer')} chord={offer} /> : t('askBarNoOffer')}
           </p>
           {offer !== null && (
-            <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void save({ enabled: true, accelerator: offer })}>
+            <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void save({ enabled: true, accelerator: offer })}>
               <WithChord template={t('askBarUseOffer')} chord={offer} />
             </button>
           )}
@@ -211,6 +212,7 @@ export function AskBarSection({ bridge }: { bridge: MajarraBridge }) {
       <label className="phone-check">
         <input
           type="checkbox"
+          role="switch"
           checked={view.point}
           disabled={busy}
           aria-describedby={ids.pointHint}

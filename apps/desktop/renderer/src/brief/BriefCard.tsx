@@ -147,7 +147,7 @@ export function BriefCard({ bridge, onPlan, reveal = false, onRevealed }: BriefC
         tone="notice"
         action={
           <span className="offer-notice-actions">
-            <button type="button" className="btn btn-primary btn-small" onClick={() => onPlan(briefDraft(brief, t, locale))}>
+            <button type="button" className="btn btn-ghost btn-small" onClick={() => onPlan(briefDraft(brief, t, locale))}>
               {t('briefPlan')}
             </button>
             <button ref={toggle} type="button" className="btn btn-ghost btn-small" aria-expanded onClick={() => fold(brief.madeAt)}>

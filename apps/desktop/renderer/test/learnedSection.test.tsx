@@ -66,7 +66,7 @@ describe('P8-F1 settings: what Majarra learned', () => {
       const t = WORDS[locale];
       setup(undefined, locale);
       const section = await screen.findByRole('region', { name: t.learnTitle });
-      expect(within(section).getByRole('checkbox', { name: t.learnReview })).toBeChecked();
+      expect(within(section).getByRole('switch', { name: t.learnReview })).toBeChecked();
       const cards = within(section).getAllByTestId('learned-card');
       expect(cards).toHaveLength(3);
       expect(cards[0]).toHaveTextContent(t.learnAboutYou);
@@ -122,8 +122,8 @@ describe('P8-F1 settings: what Majarra learned', () => {
     const { invoke, user } = setup({ proposals: [] });
     const section = await screen.findByRole('region', { name: en.learnTitle });
     expect(within(section).getByTestId('learn-empty')).toHaveTextContent(en.learnEmpty);
-    await user.click(within(section).getByRole('checkbox', { name: en.learnReview }));
-    await waitFor(() => expect(within(section).getByRole('checkbox', { name: en.learnReview })).not.toBeChecked());
+    await user.click(within(section).getByRole('switch', { name: en.learnReview }));
+    await waitFor(() => expect(within(section).getByRole('switch', { name: en.learnReview })).not.toBeChecked());
     expect(calls(invoke, 'learn.setReview')[0]?.[1]).toEqual({ review: false });
   });
 

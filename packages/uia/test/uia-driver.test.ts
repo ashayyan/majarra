@@ -142,6 +142,16 @@ describe('UiaDriver', () => {
     ]);
   });
 
+  it('opens an app by its bare program file and answers the app then in front (P4-Q1)', async () => {
+    const { driver, spawned } = await setup((op) => ({ ok: true, text: op === 'open' ? '9:8\tnotepad.exe\tUntitled - Notepad' : '' }));
+    expect(await driver.open('notepad.exe', signal())).toEqual({ id: '9:8', exe: 'notepad.exe', title: 'Untitled - Notepad' });
+    await expect(driver.open('C:\\Windows\\notepad.exe', signal())).rejects.toThrow('program file name');
+    await expect(driver.open('notepad', signal())).rejects.toThrow('program file name');
+    expect(spawned[0]?.helper.requests).toEqual([{ op: 'open', args: ['notepad.exe'] }]);
+    expect(CSHARP_SOURCE).toContain('case "open"');
+    expect(CSHARP_SOURCE).toContain('UseShellExecute = true');
+  });
+
   it('turns the helper’s refusal into a driver error with its words', async () => {
     const { driver } = await setup(() => ({ ok: false, text: 'Another window came to the front, so nothing was done. Look again first.' }));
     await expect(driver.click(NOTEPAD, 1, 1, signal())).rejects.toThrow(new PcDriverError('Another window came to the front, so nothing was done. Look again first.'));

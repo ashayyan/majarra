@@ -48,6 +48,7 @@ export { OPENAI_CHAT_DIALECT, OpenAiCompatEngine, type OpenAiCompatEngineOptions
 export { ANTHROPIC_MESSAGES_DIALECT, AnthropicApiEngine, type AnthropicEngineOptions } from './engines/api/anthropic-messages.js';
 export { PROVIDER_PRESETS, isProviderKey, providerPreset, type ProviderPreset } from './engines/api/providers.js';
 export { createApiBotEngine, type ApiBotEngineOptions } from './engines/api/create.js';
+export { DEVIN_API_BASE, DevinEngine, devinSessionUrl, isDevinKey, type DevinEngineOptions, type DevinHealth } from './engines/devin/devin-engine.js';
 export { providerEndpoint, providerUrlProblem, type ProviderPlace } from './engines/api/provider-url.js';
 export {
   ACP_BOT_ENGINES,
@@ -482,6 +483,16 @@ export {
   type UsageLedgerOptions,
   type UsageTotals,
 } from './ledger/usage-ledger.js';
+export { PlanValue, type PlanValueOptions } from './ledger/plan-value.js';
+export { PriceBook, type PriceChanges } from './ledger/price-book.js';
+export {
+  MODELS_DEV_SOURCE,
+  MODELS_DEV_URL,
+  OFFICIAL_PROVIDERS,
+  PRICE_LIST_MAX_BYTES,
+  parseModelsDev,
+  type PriceList,
+} from './ledger/models-dev.js';
 export {
   BotBudget,
   BotBudgetReachedError,
@@ -707,6 +718,7 @@ export {
   PC_COORD_MAX,
   PC_KEY_MAX,
   PC_TYPE_MAX,
+  PC_EXE,
   PcControl,
   PcRefusedError,
   PcDriverError,

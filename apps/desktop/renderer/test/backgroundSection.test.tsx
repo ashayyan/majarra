@@ -38,8 +38,8 @@ describe('P5-B6 background section', () => {
       const t = WORDS[locale];
       setup(locale);
       const region = await screen.findByRole('region', { name: t.backgroundTitle });
-      expect(within(region).getByRole('checkbox', { name: t.backgroundKeepWorking })).not.toBeChecked();
-      const start = within(region).getByRole('checkbox', { name: t.backgroundStartWindows });
+      expect(within(region).getByRole('switch', { name: t.backgroundKeepWorking })).not.toBeChecked();
+      const start = within(region).getByRole('switch', { name: t.backgroundStartWindows });
       expect(start).not.toBeChecked();
       expect(start).toBeDisabled();
       expect(within(region).getByText(t.backgroundStartNeedsKeep)).toBeInTheDocument();
@@ -51,10 +51,10 @@ describe('P5-B6 background section', () => {
       const t = WORDS[locale];
       const { invoke, user } = setup(locale);
       const region = await screen.findByRole('region', { name: t.backgroundTitle });
-      await user.click(within(region).getByRole('checkbox', { name: t.backgroundKeepWorking }));
-      const start = within(region).getByRole('checkbox', { name: t.backgroundStartWindows });
+      await user.click(within(region).getByRole('switch', { name: t.backgroundKeepWorking }));
+      const start = within(region).getByRole('switch', { name: t.backgroundStartWindows });
       await waitFor(() => expect(start).toBeEnabled());
-      expect(within(region).getByRole('checkbox', { name: t.backgroundKeepWorking })).toBeChecked();
+      expect(within(region).getByRole('switch', { name: t.backgroundKeepWorking })).toBeChecked();
       await user.click(start);
       await waitFor(() => expect(start).toBeChecked());
       expect(saved(invoke)).toEqual([
@@ -67,16 +67,16 @@ describe('P5-B6 background section', () => {
   it('turning keeping working off takes starting with the computer with it', async () => {
     const { invoke, user } = setup('en', { keepWorking: true, startAtLogin: true, loginItem: 'windows' });
     const region = await screen.findByRole('region', { name: en.backgroundTitle });
-    expect(within(region).getByRole('checkbox', { name: en.backgroundStartWindows })).toBeChecked();
-    await user.click(within(region).getByRole('checkbox', { name: en.backgroundKeepWorking }));
-    await waitFor(() => expect(within(region).getByRole('checkbox', { name: en.backgroundStartWindows })).not.toBeChecked());
+    expect(within(region).getByRole('switch', { name: en.backgroundStartWindows })).toBeChecked();
+    await user.click(within(region).getByRole('switch', { name: en.backgroundKeepWorking }));
+    await waitFor(() => expect(within(region).getByRole('switch', { name: en.backgroundStartWindows })).not.toBeChecked());
     expect(saved(invoke).at(-1)).toEqual({ keepWorking: false, startAtLogin: false });
   });
 
   it('names the Mac on a Mac', async () => {
     setup('ar', { keepWorking: true, startAtLogin: false, loginItem: 'mac' });
     const region = await screen.findByRole('region', { name: ar.backgroundTitle });
-    expect(within(region).getByRole('checkbox', { name: ar.backgroundStartMac })).toBeEnabled();
+    expect(within(region).getByRole('switch', { name: ar.backgroundStartMac })).toBeEnabled();
   });
 
   it('says plainly where this computer cannot start Majarra by itself', async () => {
@@ -84,7 +84,7 @@ describe('P5-B6 background section', () => {
       const t = WORDS[locale];
       const view = setup(locale, { keepWorking: true, startAtLogin: false, loginItem: 'none' });
       const region = await screen.findByRole('region', { name: t.backgroundTitle });
-      expect(within(region).getByRole('checkbox', { name: t.backgroundStartOther })).toBeDisabled();
+      expect(within(region).getByRole('switch', { name: t.backgroundStartOther })).toBeDisabled();
       expect(within(region).getByText(t.backgroundStartUnavailable)).toBeInTheDocument();
       expect(within(region).queryByText(t.backgroundStartNeedsKeep)).toBeNull();
       expect(view.invoke).not.toHaveBeenCalledWith('settings.setBackground', expect.anything());
@@ -95,9 +95,9 @@ describe('P5-B6 background section', () => {
   it('says when a change could not be saved', async () => {
     const { user } = setup('en', undefined, true);
     const region = await screen.findByRole('region', { name: en.backgroundTitle });
-    await user.click(within(region).getByRole('checkbox', { name: en.backgroundKeepWorking }));
+    await user.click(within(region).getByRole('switch', { name: en.backgroundKeepWorking }));
     expect(await within(region).findByRole('alert')).toHaveTextContent(en.backgroundSaveFailed);
-    expect(within(region).getByRole('checkbox', { name: en.backgroundKeepWorking })).not.toBeChecked();
+    expect(within(region).getByRole('switch', { name: en.backgroundKeepWorking })).not.toBeChecked();
   });
 
   it('is part of the settings screen', async () => {

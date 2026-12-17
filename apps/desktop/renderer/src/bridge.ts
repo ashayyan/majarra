@@ -74,6 +74,9 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'usage.plans',
   'usage.series',
   'usage.threads',
+  'usage.planValue',
+  'usage.setPlanPrice',
+  'usage.refreshPrices',
   'voice.status',
   'voice.set',
   'voice.download',
@@ -223,6 +226,10 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'apiProviders.forget',
   'apiProviders.setModel',
   'apiProviders.check',
+  'devin.get',
+  'devin.pasteKey',
+  'devin.forget',
+  'devin.check',
   'meetings.series',
   'meetings.get',
   'meetings.summary',
@@ -582,6 +589,12 @@ export interface BridgeRequests {
   'usage.series': { days: number };
   /** P9-F1: tokens and cache share per thread over the last `days` local days (1..90). Resolves { threads }. */
   'usage.threads': { days: number };
+  /** Plan value: this month's usage per account and model at the API list prices. Resolves { month, from, to, source, accounts }. */
+  'usage.planValue': Record<string, never>;
+  /** Plan value: the plan's name and monthly price for one account; null clears. Resolves { ok: true }. */
+  'usage.setPlanPrice': { engine: string; planName: string | null; monthlyUsd: number | null };
+  /** Plan value: main fetches the latest list prices now (only on the person's press). Resolves what changed, or why not. */
+  'usage.refreshPrices': Record<string, never>;
   /**
    * Memory (P2-B3): one scope's facts, newest first; botId with scope 'bot' only.
    * includeSuperseded adds edited-away versions (audit). Resolves { facts: MemoryFact[] }.
@@ -945,6 +958,14 @@ export interface BridgeRequests {
   'apiProviders.setModel': { id: ApiEngineId; model: string };
   /** List the provider's models with the saved key, sending no prompt. Resolves { id, health }. */
   'apiProviders.check': { id: ApiEngineId };
+  /** Devin (owner, 2026-12-17). Resolves DevinView; no answer ever carries the token. */
+  'devin.get': Record<string, never>;
+  /** Main reads the clipboard once and keeps it if it is a Devin token (cog_…). */
+  'devin.pasteKey': Record<string, never>;
+  /** Delete the Devin token. Resolves DevinView. */
+  'devin.forget': Record<string, never>;
+  /** Ask Devin who the token is, starting no session. Resolves { health }. */
+  'devin.check': Record<string, never>;
   /** Meeting series the bots recorded (P12-J3/J4). Resolves { series: MeetingSeriesView[] }. */
   'meetings.series': Record<string, never>;
   /** One series: decisions in force, open actions and its meetings. Resolves MeetingsView. */
@@ -1148,6 +1169,14 @@ export const API_ENGINE_IDS = Object.freeze(['anthropic', 'openai', 'gemini', 'd
 export type ApiEngineId = (typeof API_ENGINE_IDS)[number];
 export const API_PROVIDER_HEALTH = Object.freeze(['ready', 'no_key', 'key_refused', 'not_running', 'unreachable'] as const);
 export type ApiProviderHealth = (typeof API_PROVIDER_HEALTH)[number];
+
+/** Mirrors packages/shared/src/devin.ts (owner, 2026-12-17). */
+export const DEVIN_HEALTH = Object.freeze(['ready', 'no_key', 'key_refused', 'no_org', 'unreachable'] as const);
+export type DevinHealth = (typeof DEVIN_HEALTH)[number];
+export interface DevinView {
+  /** Whether a Devin token is in the vault. Never the token. */
+  hasKey: boolean;
+}
 
 export interface ApiProviderView {
   id: ApiEngineId;
@@ -1677,7 +1706,7 @@ export const CHAT_MODES = Object.freeze(['ask_always', 'ask_risky', 'full_access
 export type ChatMode = (typeof CHAT_MODES)[number];
 export type BotTone = (typeof BOT_TONES)[number];
 /** Engines a bot can be set to, in picker order (AVAILABLE_BOT_ENGINES in shared, D26). */
-export const BOT_ENGINE_CHOICES = Object.freeze(['claude', 'codex', 'copilot', 'opencode', ...API_ENGINE_IDS] as const);
+export const BOT_ENGINE_CHOICES = Object.freeze(['claude', 'codex', 'copilot', 'opencode', 'devin', ...API_ENGINE_IDS] as const);
 export type BotEngineChoice = (typeof BOT_ENGINE_CHOICES)[number];
 /**
  * P3-B6: engines the picker offers only once main finds them installed (engine.installed), or

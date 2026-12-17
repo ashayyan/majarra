@@ -12,9 +12,12 @@ const STARTERS: readonly MessageKey[] = ['chatStarter1', 'chatStarter2', 'chatSt
 export function ChatEmpty({ onPick }: { onPick: (text: string) => void }) {
   const t = useT();
   const labelId = useId();
+  const titleId = useId();
   const still = useReducedMotion();
   return (
-    <div className="chat-empty">
+    // UX-14 (axe scrollable-region-focusable): on a short window this box scrolls on its own and its
+    // starters may be folded away, so the box itself takes focus to be scrolled by keyboard.
+    <div className="chat-empty" role="region" aria-labelledby={titleId} tabIndex={0}>
       <div className="chat-empty-sky" aria-hidden="true">
         <Starfield scale={4} className="chat-empty-stars" />
         <div className="chat-empty-star" style={motionStyle(still)}>
@@ -23,7 +26,7 @@ export function ChatEmpty({ onPick }: { onPick: (text: string) => void }) {
         <Dunes scale={4} className="chat-empty-dunes" />
       </div>
       <div className="chat-empty-words">
-        <h3 className="chat-empty-title">{t('chatEmptyTitle')}</h3>
+        <h3 id={titleId} className="chat-empty-title">{t('chatEmptyTitle')}</h3>
         <p className="sand chat-empty-hint">{t('chatEmptyHint')}</p>
         <div role="group" aria-labelledby={labelId} className="starters">
           <p id={labelId} className="starters-label">
