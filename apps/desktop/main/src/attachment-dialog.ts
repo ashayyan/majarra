@@ -79,10 +79,10 @@ const WORDS: Readonly<Record<Locale, { title: string; folder: string; button: st
  * The files under `root`, breadth first, at most FOLDER_WALK_MAX, FOLDER_DEPTH_MAX levels down.
  * Links are not followed. `.git` is listed as one entry (its mark) and never walked.
  */
-export async function walkFolder(root: string): Promise<WalkedEntry[]> {
+export async function walkFolder(root: string, max: number = FOLDER_WALK_MAX): Promise<WalkedEntry[]> {
   const out: WalkedEntry[] = [];
   const queue: { dir: string; rel: string; depth: number }[] = [{ dir: root, rel: '', depth: 0 }];
-  for (let next = queue.shift(); next && out.length < FOLDER_WALK_MAX; next = queue.shift()) {
+  for (let next = queue.shift(); next && out.length < max; next = queue.shift()) {
     const { dir, rel, depth } = next;
     let items;
     try {
@@ -92,7 +92,7 @@ export async function walkFolder(root: string): Promise<WalkedEntry[]> {
     }
     items.sort((a, b) => a.name.localeCompare(b.name));
     for (const item of items) {
-      if (out.length >= FOLDER_WALK_MAX) break;
+      if (out.length >= max) break;
       const abs = path.join(dir, item.name);
       const itemRel = rel === '' ? item.name : `${rel}/${item.name}`;
       if (item.name === '.git') {

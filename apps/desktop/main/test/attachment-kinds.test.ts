@@ -57,9 +57,11 @@ describe('walkFolder (composer audit)', () => {
   });
 
   it('stops at the limit', async () => {
-    const files = Object.fromEntries(Array.from({ length: FOLDER_WALK_MAX + 5 }, (_, i) => [`f${i}.txt`, 'x']));
+    // A small limit keeps the folder small: writing hundreds of files is slow on Windows runners.
+    const files = Object.fromEntries(Array.from({ length: 15 }, (_, i) => [`f${i}.txt`, 'x']));
     const root = await folder(files);
-    expect(await walkFolder(root)).toHaveLength(FOLDER_WALK_MAX);
+    expect(await walkFolder(root, 10)).toHaveLength(10);
+    expect(FOLDER_WALK_MAX).toBe(500);
   });
 });
 
