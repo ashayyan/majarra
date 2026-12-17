@@ -302,3 +302,66 @@ describe('migration 22: what each step needs', () => {
     expect(db.prepare('SELECT pays FROM goal_item').get()).toEqual({ pays: 0 });
   });
 });
+
+describe('goal mode purchases in God mode (2026-12-17)', () => {
+  const plan = [{ title: 'Order lunch', evidence: { kind: 'file', path: 'lunch.md' }, pays: true }];
+  const bot = (total: unknown) =>
+    new ScriptEngine((prompt) => {
+      if (stepOf(prompt) === null) return fence('plan', plan);
+      if (paying(prompt) === 'approved') {
+        writeFileSync(at('lunch.md'), 'Ordered');
+        return DONE;
+      }
+      return fence('blocked', { kind: 'payment', question: 'Order?', prepared: 'Falafel wrap, 9 SAR', ...(total !== undefined && { total }) });
+    });
+  function withGod(engine: ScriptEngine, answer: 'ok' | 'over_cap' | 'no_payment') {
+    const seen: unknown[] = [];
+    const orchestrator = new Orchestrator({ db, threads, engine, onEvent: () => undefined });
+    const runner = new JobRunner({
+      db,
+      orchestrator,
+      checker: new EvidenceChecker({ workspaceDirs: [work], fetch: () => Promise.resolve({ status: 200 }) }),
+      busyWaitMs: 1,
+      apps: () => [],
+      godMode: {
+        purchase: (_t, _b, total) => {
+          seen.push(total);
+          return answer;
+        },
+      },
+    });
+    return { runner, seen };
+  }
+
+  it('a total within the cap goes through with no yes, once', async () => {
+    const { runner, seen } = withGod(bot({ amount: 9, currency: 'SAR' }), 'ok');
+    const job = runner.start({ threadId, goal: 'Order me lunch' });
+    await runner.idle();
+    expect(seen).toEqual([{ amount: 9, currency: 'SAR' }]);
+    expect(runner.store.get(job.id)?.status).toBe('done');
+    expect(existsSync(at('lunch.md'))).toBe(true);
+  });
+
+  it('over the cap, or with no payment method, the job says so and waits for the person', async () => {
+    const over = withGod(bot({ amount: 900, currency: 'SAR' }), 'over_cap');
+    const a = over.runner.start({ threadId, goal: 'Order me lunch' });
+    await over.runner.idle();
+    expect(over.runner.store.get(a.id)?.block).toMatchObject({ kind: 'purchase' });
+    expect(over.runner.store.get(a.id)?.block?.prepared).toContain('more than what is left of its spending cap');
+
+    const t2 = threads.create({ title: 'job 2' }).id;
+    const none = withGod(bot({ amount: 9, currency: 'SAR' }), 'no_payment');
+    const b = none.runner.start({ threadId: t2, goal: 'Order me lunch' });
+    await none.runner.idle();
+    expect(none.runner.store.get(b.id)?.block?.prepared).toContain('no payment method is connected');
+    expect(existsSync(at('lunch.md'))).toBe(false);
+  });
+
+  it('a payment block with no total is never let through', async () => {
+    const { runner, seen } = withGod(bot(undefined), 'ok');
+    const job = runner.start({ threadId, goal: 'Order me lunch' });
+    await runner.idle();
+    expect(seen).toEqual([]);
+    expect(runner.store.get(job.id)?.block?.kind).toBe('purchase');
+  });
+});

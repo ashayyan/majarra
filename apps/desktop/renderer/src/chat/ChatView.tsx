@@ -84,6 +84,7 @@ import { JobPanel } from '../jobs/JobPanel';
 import { isJobActive } from '../jobs/api';
 import { CodePanel, useWorktree } from '../code/CodePanel';
 import { ChatMenu, type ChatMenuItem } from './ChatMenu';
+import { GodModeScreen } from '../godmode/GodModeScreen';
 // Speed pass: the terminal loads apart from the start (screens.ts).
 import { TerminalPanel } from '../screens';
 import { AttachedFiles } from './AttachedFiles';
@@ -527,6 +528,7 @@ export function ChatView({
   const [codeOpen, setCodeOpen] = useState(false);
   // P7-B6: the person's own terminal in the chat's git copy; closing it ends the shell.
   const [terminalOpen, setTerminalOpen] = useState(false);
+  const [godOpen, setGodOpen] = useState(false);
   // A deleted copy closes it, so a new copy never starts a shell without a press.
   if (terminalOpen && !code.worktree) setTerminalOpen(false);
   // Skills pop-up: the composer's Skills button or `/skills`, or the palette (skillsAsked).
@@ -1343,6 +1345,8 @@ export function ChatView({
   if (bridge && state.threadId && !room && code.worktree) {
     menuItems.push({ id: 'terminal', label: t('terminalOpen'), open: terminalOpen, run: () => setTerminalOpen((o) => !o) });
   }
+  // God mode (2026-12-17): its full-screen warning, for this chat or its bot.
+  if (bridge && state.threadId && !room) menuItems.push({ id: 'god', label: t('godOpen'), run: () => setGodOpen(true) });
   if (threadId && onNewChat) menuItems.push({ id: 'new', label: t('chatNew'), run: onNewChat });
 
   /** The composer's "+" menu (Dec 17 tidy-up): Skills, the three ways to attach, and mode and model. */
@@ -1445,6 +1449,14 @@ export function ChatView({
           onWorktree={code.setWorktree}
           onClose={() => setCodeOpen(false)}
           onOpenConnections={onOpenConnections}
+        />
+      )}
+      {godOpen && bridge && state.threadId && !room && (
+        <GodModeScreen
+          bridge={bridge}
+          threadId={state.threadId}
+          botId={threadBot && threadBot.threadId === state.threadId ? threadBot.botId : null}
+          onClose={() => setGodOpen(false)}
         />
       )}
       {terminalOpen && state.threadId && !room && code.worktree && (

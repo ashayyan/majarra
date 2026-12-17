@@ -224,12 +224,18 @@ export interface PcControlOptions {
   /** The program files the person allowed for this bot (off by default: none). */
   readonly allowedFor: (botId: string) => readonly string[];
   readonly log?: (entry: PcLogEntry) => void;
+  /**
+   * God mode (2026-12-17): while it covers the bot, every app is allowed, not only the list.
+   * Password managers, banking apps and security settings stay closed whatever this says.
+   */
+  readonly everyApp?: (botId: string) => boolean;
 }
 
 export class PcControl {
   readonly #driver: PcDriver;
   readonly #allowedFor: (botId: string) => readonly string[];
   readonly #log: (entry: PcLogEntry) => void;
+  readonly #everyApp: (botId: string) => boolean;
   /** The bots the person started, each with the signal its actions run under. */
   readonly #running = new Map<string, AbortController>();
   /** P4-B4: per bot, the window whose last look was thin, the only one it may take a picture of. */
@@ -239,6 +245,7 @@ export class PcControl {
     this.#driver = options.driver;
     this.#allowedFor = options.allowedFor;
     this.#log = options.log ?? (() => undefined);
+    this.#everyApp = options.everyApp ?? (() => false);
   }
 
   /** The bots that hold control now, for the visible bar. */
@@ -246,10 +253,10 @@ export class PcControl {
     return [...this.#running.keys()];
   }
 
-  /** The person starts control for a bot. Refused when no app is allowed for it. */
+  /** The person starts control for a bot. Refused when no app is allowed for it (God mode allows every app). */
   start(botId: string): void {
     if (this.#running.has(botId)) return;
-    if (this.#allowed(botId).size === 0) throw new PcRefusedError({ reason: 'off' });
+    if (this.#allowed(botId).size === 0 && !this.#everyApp(botId)) throw new PcRefusedError({ reason: 'off' });
     this.#running.set(botId, new AbortController());
     this.#log({ kind: 'start', botId });
   }
@@ -334,7 +341,7 @@ export class PcControl {
     const name = base(exe);
     const why = closedApp({ exe, title: '' });
     if (why !== null) this.#refuse(botId, action, { reason: 'closed', exe: name, why });
-    if (!this.#allowed(botId).has(name)) this.#refuse(botId, action, { reason: 'not-allowed', exe: name });
+    if (!this.#mayUse(botId, name)) this.#refuse(botId, action, { reason: 'not-allowed', exe: name });
     const open = this.#driver.open?.bind(this.#driver);
     if (!open) this.#refuse(botId, action, { reason: 'no-open' });
     this.#log({ kind: 'act', botId, exe: name, action: 'open' });
@@ -361,7 +368,7 @@ export class PcControl {
     const exe = base(app.exe);
     const why = closedApp(app);
     if (why !== null) this.#refuse(botId, action, { reason: 'closed', exe, why });
-    if (!this.#allowed(botId).has(exe)) this.#refuse(botId, action, { reason: 'not-allowed', exe });
+    if (!this.#mayUse(botId, exe)) this.#refuse(botId, action, { reason: 'not-allowed', exe });
     return { app, exe, run };
   }
 
@@ -388,6 +395,11 @@ export class PcControl {
       this.#thin.delete(id);
     }
     this.#log({ kind: 'stop', by });
+  }
+
+  /** The app is on the bot's list, or God mode covers the bot. Closed apps are checked before this. */
+  #mayUse(botId: string, exe: string): boolean {
+    return this.#everyApp(botId) || this.#allowed(botId).has(exe);
   }
 
   #allowed(botId: string): Set<string> {

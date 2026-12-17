@@ -171,7 +171,7 @@ const WRITTEN_TEXT_KEYS = new Set(['content', 'newstring', 'oldstring', 'newsour
 const PATH_KEY = /path|file|dir|folder|cwd|target|dest|source|src|location|root/i;
 const COMMAND_KEY = /^(command|cmd|script|code|args|argv|shell|exec|powershell|program|executable|commandline)$/i;
 
-interface Scanned {
+export interface Scanned {
   readonly key: string;
   readonly value: string;
 }
@@ -291,6 +291,23 @@ function commandPaths(command: string): string[] {
 }
 
 const AGENT_CONFIG = /(^|\/)(\.(claude|codex|git|vscode|cursor|mcp\.json)|claude\.md|agents\.md|\.mcp\.json)(\/|$)/;
+
+/**
+ * God mode (2026-12-17, god-mode.ts) reads a call with the same scan as the floors above: every
+ * string of the input with its key, whether the tool is a shell or a file writer, and whether a
+ * string touches the OS the way SYSTEM_PATTERNS means.
+ */
+export const godScan = Object.freeze({
+  strings: (input: unknown): readonly Scanned[] => collectStrings(input, false),
+  isShell: (tool: string): boolean => isShellTool(tool),
+  isWrite: (tool: string): boolean => isWriteTool(tool),
+  isCommandKey: (key: string): boolean => COMMAND_KEY.test(key),
+  isPathKey: (key: string): boolean => PATH_KEY.test(key) && !COMMAND_KEY.test(key),
+  looksAbsolute: (value: string): boolean => looksAbsolute(value),
+  system: (value: string): boolean => SYSTEM_PATTERNS.some((re) => re.test(flat(value))),
+  agentConfig: (value: string): boolean => AGENT_CONFIG.test(flat(value)),
+  flat: (value: string): string => flat(value),
+});
 
 /** The first floor this call hits, or null. */
 export function floorFor(call: ApprovalCall, workspaceDirs: readonly string[]): FloorReason | null {

@@ -115,6 +115,8 @@ import {
   AttachmentStore,
   readAttachUrl,
   PcControl,
+  GodMode,
+  actionClassFor,
   BotStoreError,
   PcTools,
   UNAVAILABLE_PC_DRIVER,
@@ -638,12 +640,58 @@ if (!app.requestSingleInstanceLock()) {
     // P12-Q1: E2E builds hold chords in memory, pressed from the spec, never through the OS.
     const shortcuts = __MAJARRA_E2E__ ? createE2eShortcuts() : globalShortcut;
     const pcDriver = process.platform === 'win32' && !__MAJARRA_E2E__ ? new UiaDriver({ scriptDir: path.join(app.getPath('userData'), 'pc') }) : null;
+    // God mode (2026-12-17): off by default, in memory only (a restart turns it off), turned on by
+    // the person from the warning screen. Each on, off, purchase and refusal goes in the logbook.
+    let godPaymentReady = false;
+    const godStartedPc = new Set<string>();
+    let syncGodPc = (): void => undefined;
+    const godMode = new GodMode({
+      audit: (e) => {
+        audit.record({ kind: 'god_mode', summary: e.summary, threadId: e.threadId ?? null, botId: e.botId ?? null });
+      },
+      paymentReady: () => godPaymentReady,
+      botOf: (threadId) => store.pcApps.botOfThread(threadId),
+      onChange: () => syncGodPc(),
+    });
     const pcControl = new PcControl({
       driver: pcDriver ?? UNAVAILABLE_PC_DRIVER,
       allowedFor: (botId) => store.pcApps.list(botId),
+      // God mode lets a bot it covers use every app; closed apps stay closed.
+      everyApp: (botId) => godMode.coversBot(botId),
       log: (entry) => log({ event: 'pc-control', kind: entry.kind, ...(entry.kind === 'refused' && { reason: entry.reason }) }),
     });
     const pcTools = new PcTools({ control: pcControl, botOf: (threadId) => store.pcApps.botOfThread(threadId) });
+    // God mode starts PC control for the bots it covers, and stops only what it started.
+    syncGodPc = () => {
+      const covered = new Set(godMode.coveredBots());
+      for (const botId of covered) {
+        if (pcControl.active.includes(botId)) continue;
+        try {
+          pcControl.start(botId);
+          godStartedPc.add(botId);
+        } catch {
+          // Control cannot start for this bot; its steps say so.
+        }
+      }
+      for (const botId of [...godStartedPc]) {
+        if (covered.has(botId)) continue;
+        godStartedPc.delete(botId);
+        pcControl.stop(botId);
+      }
+    };
+    // A purchase needs a connected app that can pay; read again when turned on, and at most once a
+    // minute while the bar asks (listing the apps opens their connections).
+    let godPaymentReadAt = Number.NEGATIVE_INFINITY;
+    const refreshGodPayment = (force = false): void => {
+      if (!force && Date.now() - godPaymentReadAt < 60_000) return;
+      godPaymentReadAt = Date.now();
+      void connectorTools
+        .list()
+        .then((tools) => {
+          godPaymentReady = tools.some((t) => actionClassFor({ tool: t.name.startsWith('mcp__') ? t.name : `mcp__majarra__${t.name}`, engineRisk: 'high', input: {} }, null)?.cls === 'spend');
+        })
+        .catch(() => undefined);
+    };
     // P8-B3: saved skills, in userData/skills. Only names and descriptions reach a bot until it loads one.
     const skillStore = new SkillStore({
       root: path.join(app.getPath('userData'), 'skills'),
@@ -838,6 +886,8 @@ if (!app.requestSingleInstanceLock()) {
     });
     // Claude Code's OTel cost and token counters land in usage_event as source 'otel' (P0-B6).
     let orchestratorRef: Orchestrator | null = null;
+    // Set once the job runner exists; God mode asks it whether a chat has a goal job going.
+    let jobsRef: JobRunner | null = null;
     // P12-B5: built further down; runs can end (resumed jobs) before it exists.
     let askBarRef: AskBar | null = null;
     // P12-I1: built after the ask bar; a run Slack started posts its answer when it ends.
@@ -1044,6 +1094,8 @@ if (!app.requestSingleInstanceLock()) {
       background,
       context,
       onRunEnded: ({ threadId, runId }) => {
+        // God mode: a reply with no goal job behind it is the job; a goal job ends in jobs' onChange.
+        if (!jobsRef?.activeOn(threadId)) godMode.jobEnded(threadId);
         // P7-B4: what this turn changed in the chat's worktree, if it has one.
         void worktrees.turnEnded(threadId, runId);
         usageChanged(runId);
@@ -1051,7 +1103,10 @@ if (!app.requestSingleInstanceLock()) {
         slackRef?.runEnded(runId);
       },
       // P5-B1: a routine's runs are linked to it as they start, for its cap and the ledger.
-      onRunStarted: (run) => routineRuns.runStarted(run),
+      onRunStarted: (run) => {
+        routineRuns.runStarted(run);
+        godMode.runStarted(run.threadId);
+      },
       // P7-B1: the person's messages written during a run go out one by one after it ends done.
       queue: new QueuedMessages(store.db),
       onQueueSent: () => log({ event: 'queue-sent' }),
@@ -1089,6 +1144,7 @@ if (!app.requestSingleInstanceLock()) {
       yesRules: () => yesRules.get(),
       autoReview: () => (autoReview.get().enabled ? (request) => background.ask(request) : null),
       allowRules,
+      godMode,
     });
     orchestratorRef = orchestrator;
     teamOrchestrator = orchestrator;
@@ -1282,7 +1338,10 @@ if (!app.requestSingleInstanceLock()) {
       }),
       // P11-B8: the apps signed in now; a plan that needs any other asks to connect it first.
       apps: () => signIns.list().filter((c) => c.status === 'connected').map((c) => c.name),
+      // God mode: a purchase within its cap goes through with no yes.
+      godMode,
       onChange: (job) => {
+        if (job.status === 'done' || job.status === 'failed' || job.status === 'cancelled') godMode.jobEnded(job.threadId);
         const view = toJobView(job);
         if (view) {
           jobUpdated(view);
@@ -1291,6 +1350,9 @@ if (!app.requestSingleInstanceLock()) {
         log({ event: 'job-change', status: job.status, items: job.items.length });
       },
     });
+    jobsRef = jobs;
+    // God mode turns itself off at the end of its window even when nothing asks.
+    loopInterval(() => godMode.sweep(), 5_000).unref();
     const resumedJobs = jobs.resume();
     if (resumedJobs > 0) log({ event: 'jobs-resumed', count: resumedJobs });
     // P12-G2: once an hour, a job waiting on the person for a day or a chat whose reply stopped a
@@ -1561,6 +1623,9 @@ if (!app.requestSingleInstanceLock()) {
             // P8-B6: Telegram stops polling the same way.
             telegram.dispose();
             pcControl.killSwitch();
+            // God mode ends with the kill switch.
+            godMode.stop(undefined, 'kill_switch');
+            godStartedPc.clear();
             // P7-B6: every terminal and what it started; answers within one second.
             const endedTerminals = terminals.killAll();
             // P12-C4: the kill switch forgets the page too, so nothing goes back to it.
@@ -1814,6 +1879,23 @@ if (!app.requestSingleInstanceLock()) {
               return true;
             },
             stop: (botId) => pcControl.stop(botId),
+          },
+          // God mode (2026-12-17): only the person turns it on, from the warning screen.
+          godMode: {
+            state: () => {
+              refreshGodPayment();
+              return godMode.state();
+            },
+            enable: (input) => {
+              if (input.scope.kind === 'chat' ? store.threads.get(input.scope.threadId, { limit: 1 }) === null : store.bots.get(input.scope.botId) === null) throw new NotFoundError();
+              godMode.enable(input);
+              refreshGodPayment(true);
+              return godMode.state();
+            },
+            stop: (id) => {
+              godMode.stop(id, 'person');
+              return godMode.state();
+            },
           },
           // P12-B1: the ask bar's hotkey setting, and close and submit from the bar itself.
           askBar,

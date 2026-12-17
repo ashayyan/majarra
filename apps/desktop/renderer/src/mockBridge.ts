@@ -136,6 +136,8 @@ import {
   type AccountView,
 } from './bridge';
 import { pcAppName } from './pc/api';
+import { GOD_MODE_CAP_MAX, GOD_MODE_CURRENCIES, GOD_MODE_WINDOWS, godPhraseMatches } from './godmode/api';
+import type { GodModeSession } from './bridge';
 import type { DiffFile, Worktree } from './code/api';
 import type { EngineDetectResult } from './engines/detect';
 import type { EngineErrorCode } from './chat/chatState';
@@ -590,6 +592,9 @@ export interface MockBridgeOptions {
   pcApps?: Readonly<Record<string, readonly string[]>>;
   pcActive?: readonly string[];
   pcReady?: boolean;
+  /** God mode (2026-12-17): sessions already on, and whether a payment method is connected. Default none, false. */
+  godSessions?: readonly GodModeSession[];
+  godPaymentReady?: boolean;
   threads?: readonly ThreadSummary[];
   /** Stored messages per thread id, oldest first. */
   messages?: Readonly<
@@ -1959,6 +1964,14 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   let pcActive: string[] = [...(options.pcActive ?? [])];
   const pcReady = options.pcReady ?? false;
   const pcView = () => ({ ready: pcReady, active: [...pcActive] });
+  // God mode (2026-12-17), in memory as main keeps it: one session per chat or bot.
+  let godSessions: GodModeSession[] = (options.godSessions ?? []).map((g) => ({ ...g, scope: { ...g.scope } }));
+  let godIds = 0;
+  const godView = () => {
+    const now = Date.now();
+    godSessions = godSessions.filter((g) => Date.parse(g.endsAt) > now);
+    return { sessions: godSessions.map((g) => ({ ...g, scope: { ...g.scope } })), paymentReady: options.godPaymentReady ?? false };
+  };
   const pcBot = (payload: unknown, keys: string[]): Record<string, unknown> | null => {
     if (typeof payload !== 'object' || payload === null) return null;
     const p = payload as Record<string, unknown>;
@@ -2707,8 +2720,9 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
           return { ok: false, error: { code: 'INVALID_PAYLOAD', message: 'Invalid payload for run.stopAll' } };
         }
         stops += 1;
-        // P11-B10: the kill switch also ends every bot's control of the PC.
+        // P11-B10: the kill switch also ends every bot's control of the PC, and God mode.
         pcActive = [];
+        godSessions = [];
         const runIds = [...live.keys()];
         for (const runId of runIds) cancelRun(runId);
         return { ok: true, data: { stopped: runIds.length } };
@@ -4601,6 +4615,51 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         if (!bots.some((b) => b.id === p.botId)) return botError('NOT_FOUND');
         if ((pcApps.get(p.botId) ?? []).length > 0 && !pcActive.includes(p.botId)) pcActive.push(p.botId);
         return { ok: true, data: pcView() };
+      }
+      case 'godMode.get':
+        if (!hasKeys(payload, [])) return badSecret(channel);
+        return { ok: true, data: godView() };
+      case 'godMode.enable': {
+        if (!hasKeys(payload, ['scope', 'minutes', 'untilJobEnd', 'cap', 'currency', 'phrase'])) return badSecret(channel);
+        const p = payload as Record<string, unknown>;
+        const scope = p.scope as Record<string, unknown> | null;
+        const scopeOk =
+          typeof scope === 'object' && scope !== null && ((scope.kind === 'chat' && typeof scope.threadId === 'string') || (scope.kind === 'bot' && typeof scope.botId === 'string'));
+        if (
+          !scopeOk ||
+          !(GOD_MODE_WINDOWS as readonly unknown[]).includes(p.minutes) ||
+          typeof p.untilJobEnd !== 'boolean' ||
+          typeof p.cap !== 'number' ||
+          p.cap < 0 ||
+          p.cap > GOD_MODE_CAP_MAX ||
+          !(GOD_MODE_CURRENCIES as readonly unknown[]).includes(p.currency) ||
+          typeof p.phrase !== 'string' ||
+          !godPhraseMatches(p.phrase)
+        ) {
+          return badSecret(channel);
+        }
+        const s = scope as { kind: 'chat'; threadId: string } | { kind: 'bot'; botId: string };
+        const same = (g: GodModeSession) => (g.scope.kind === 'chat' && s.kind === 'chat' ? g.scope.threadId === s.threadId : g.scope.kind === 'bot' && s.kind === 'bot' && g.scope.botId === s.botId);
+        godSessions = godSessions.filter((g) => !same(g));
+        const now = Date.now();
+        godSessions.push({
+          id: `god-${++godIds}`,
+          scope: s.kind === 'chat' ? { kind: 'chat', threadId: s.threadId } : { kind: 'bot', botId: s.botId },
+          startedAt: new Date(now).toISOString(),
+          endsAt: new Date(now + (p.minutes as number) * 60_000).toISOString(),
+          untilJobEnd: p.untilJobEnd,
+          cap: p.cap,
+          currency: p.currency as GodModeSession['currency'],
+          spent: 0,
+        });
+        audit('god_mode', `on: ${String(p.minutes)} min, cap ${String(p.cap)} ${String(p.currency)}`);
+        return { ok: true, data: godView() };
+      }
+      case 'godMode.stop': {
+        const p = pcBot(payload, ['id']);
+        if (!p || (p.id !== undefined && typeof p.id !== 'string')) return badSecret(channel);
+        godSessions = p.id === undefined ? [] : godSessions.filter((g) => g.id !== p.id);
+        return { ok: true, data: godView() };
       }
       case 'pc.stop': {
         const p = pcBot(payload, ['botId']);

@@ -255,6 +255,9 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'pc.setApps',
   'pc.start',
   'pc.stop',
+  'godMode.get',
+  'godMode.enable',
+  'godMode.stop',
   'askBar.get',
   'askBar.set',
   'askBar.item',
@@ -1029,6 +1032,19 @@ export interface BridgeRequests {
   'pc.start': { botId: string };
   /** Stop one bot, or all when none is named. Resolves PcView. */
   'pc.stop': { botId?: string };
+  /** God mode (2026-12-17): what is on now. Resolves GodModeView. */
+  'godMode.get': Record<string, never>;
+  /** Turn it on for a chat or a bot, after the warning, with the typed phrase. Resolves GodModeView. */
+  'godMode.enable': {
+    scope: GodModeScope;
+    minutes: GodModeWindow;
+    untilJobEnd: boolean;
+    cap: number;
+    currency: GodModeCurrency;
+    phrase: string;
+  };
+  /** Turn one session off, or all when none is named. Resolves GodModeView. */
+  'godMode.stop': { id?: string };
   /** The ask bar (P12-B1). Resolves AskBarView. */
   'askBar.get': Record<string, never>;
   /** Turn the hotkey on or off and choose its chord. Resolves AskBarView. */
@@ -1085,6 +1101,30 @@ export const ASK_BAR_ACCELERATOR_MAX = 60;
 /** Mirrors packages/shared/src/pc.ts (P11-B10). */
 export const PC_APPS_MAX = 32;
 export const PC_APP_INPUT_MAX = 260;
+
+/** God mode (2026-12-17); mirrors packages/shared/src/god-mode.ts. */
+export const GOD_MODE_WINDOWS = [15, 60, 240] as const;
+export type GodModeWindow = (typeof GOD_MODE_WINDOWS)[number];
+export const GOD_MODE_CURRENCIES = ['SAR', 'USD', 'EUR', 'GBP', 'AED'] as const;
+export type GodModeCurrency = (typeof GOD_MODE_CURRENCIES)[number];
+export const GOD_MODE_CAP_MAX = 10_000;
+export type GodModeScope = { kind: 'chat'; threadId: string } | { kind: 'bot'; botId: string };
+export interface GodModeSession {
+  id: string;
+  scope: GodModeScope;
+  startedAt: string;
+  /** When it turns itself off. */
+  endsAt: string;
+  untilJobEnd: boolean;
+  cap: number;
+  currency: GodModeCurrency;
+  spent: number;
+}
+export interface GodModeView {
+  sessions: GodModeSession[];
+  /** A connected app that can pay is there. */
+  paymentReady: boolean;
+}
 
 export interface PcView {
   /** False while the PC cannot be controlled on this computer yet. */
@@ -1739,6 +1779,7 @@ export const AUDIT_KINDS = Object.freeze([
   'routine_change',
   'routine_run',
   'job_change',
+  'god_mode',
 ] as const);
 export type AuditKind = (typeof AUDIT_KINDS)[number];
 
