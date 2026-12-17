@@ -24,5 +24,6 @@ export async function expectNoAxeViolations(page: Page, view: string): Promise<v
       })) as AxeResult,
   );
   const found = result.violations.map((v) => `${v.id} (${v.impact ?? 'n/a'}): ${v.help} at ${v.nodes.map((n) => JSON.stringify(n.target)).slice(0, 5).join(' ')}`);
-  expect(found, `axe on ${view}`).toEqual([]);
+  // Soft, so one run lists the violations of every view the test passes through.
+  expect.soft(found, `axe on ${view}`).toEqual([]);
 }
