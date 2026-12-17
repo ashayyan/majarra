@@ -670,7 +670,19 @@ export interface MockBridgeOptions {
   /** P8-B2: the learning review: its switch (default on) and the proposals waiting (default none). */
   learn?: { review?: boolean; proposals?: readonly LearnProposalView[] };
   /** P12-O3: what attach.pick answers. Default: the person closed the dialog. */
-  attachPick?: { files: { id: string; name: string; cut?: true }[]; refused: { name: string; reason: string }[] };
+  attachPick?: { files: { id: string; name: string; cut?: true; kind?: string; thumb?: string }[]; refused: { name: string; reason: string }[] };
+  /** Composer audit: what attach.pick with folder: true answers. Default: the person closed the dialog. */
+  attachFolder?: { files: { id: string; name: string; cut?: true; kind?: string }[]; refused: { name: string; reason: string }[] };
+  /**
+   * Composer audit: what attach.url answers. Default: an https address is kept as a page (a
+   * github.com/owner/repo one as a repo) named by its host and path; anything else is not_public.
+   */
+  attachUrl?: (url: string) => { files: { id: string; name: string; kind?: string }[]; refused: { name: string; reason: string }[] };
+  /** Composer audit: what attach.drop answers. Default: each dropped file or folder kept by name (a .png as an image). */
+  attachDrop?: (entries: { path: string; size: number; bytes?: Uint8Array }[]) => {
+    files: { id: string; name: string; kind?: string; thumb?: string }[];
+    refused: { name: string; reason: string }[];
+  };
   /** Sites the bots' browser is signed in to (P12-M1). */
   botSessions?: BotSessionSiteView[];
   /** P12-M1b: files each bot remembers, by bot id. Default none. */
@@ -2709,8 +2721,37 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         return { ok: true, data: picked };
       }
       case 'attach.pick': {
-        if (!hasKeys(payload, [])) return badSecret(channel);
-        return { ok: true, data: options.attachPick ?? { files: [], refused: [] } };
+        const folder = hasKeys(payload, ['folder']) && (payload as { folder?: unknown }).folder === true;
+        if (!folder && !hasKeys(payload, [])) return badSecret(channel);
+        return { ok: true, data: (folder ? options.attachFolder : options.attachPick) ?? { files: [], refused: [] } };
+      }
+      case 'attach.url': {
+        const url = (payload as { url?: unknown } | null)?.url;
+        if (!hasKeys(payload, ['url']) || typeof url !== 'string' || url.length === 0 || url.length > 2048) return badSecret(channel);
+        if (options.attachUrl) return { ok: true, data: options.attachUrl(url) };
+        let parsed: URL | null;
+        try {
+          parsed = new URL(url);
+        } catch {
+          parsed = null;
+        }
+        if (!parsed || parsed.protocol !== 'https:') return { ok: true, data: { files: [], refused: [{ name: url.slice(0, 255), reason: 'not_public' }] } };
+        const repo = parsed.hostname === 'github.com' && parsed.pathname.split('/').filter(Boolean).length >= 2;
+        const name = `${parsed.host}${parsed.pathname.replace(/\/+$/, '')}`;
+        return { ok: true, data: { files: [{ id: crypto.randomUUID(), name, kind: repo ? 'repo' : 'page' }], refused: [] } };
+      }
+      case 'attach.drop': {
+        const entries = (payload as { entries?: unknown } | null)?.entries;
+        if (!hasKeys(payload, ['entries']) || !Array.isArray(entries) || entries.length === 0) return badSecret(channel);
+        const list = entries as { path: string; size: number; bytes?: Uint8Array }[];
+        if (options.attachDrop) return { ok: true, data: options.attachDrop(list) };
+        const tops = [...new Set(list.map((e) => e.path.split('/')[0] ?? e.path))];
+        const files = tops.slice(0, 5).map((top) => {
+          const folder = list.some((e) => e.path.startsWith(`${top}/`));
+          const kind = folder ? 'folder' : /\.(png|jpe?g|gif|webp)$/i.test(top) ? 'image' : undefined;
+          return { id: crypto.randomUUID(), name: top, ...(kind && { kind }) };
+        });
+        return { ok: true, data: { files, refused: [] } };
       }
       case 'botSessions.list':
         if (!hasKeys(payload, [])) return badSecret(channel);

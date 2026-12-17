@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ChatView } from '../src/chat/ChatView';
-import { isSkillsSlash, withSkillRef } from '../src/chat/slash';
+import { withSkillRef } from '../src/chat/slash';
 import { createMockBridge } from '../src/mockBridge';
 import { appCommands, type AppCommandInput } from '../src/palette/appCommands';
 import ar from '../src/i18n/ar.json';
@@ -12,13 +12,6 @@ import en from '../src/i18n/en.json';
 const fill = (s: string, v: Record<string, string>) => Object.entries(v).reduce((out, [k, x]) => out.replace(`{${k}}`, x), s);
 
 describe('skills slash helpers', () => {
-  it('reads only a whole /skills draft as the command', () => {
-    expect(isSkillsSlash('/skills')).toBe(true);
-    expect(isSkillsSlash('  /Skills  ')).toBe(true);
-    expect(isSkillsSlash('/skills now')).toBe(false);
-    expect(isSkillsSlash('use /skills')).toBe(false);
-  });
-
   it('puts /name at the start of the draft, replacing a skill already named there', () => {
     expect(withSkillRef('', 'greet')).toBe('/greet ');
     expect(withSkillRef('for Sara', 'greet')).toBe('/greet for Sara');
@@ -41,6 +34,19 @@ describe('the composer opens the skills pop-up', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(box).toHaveValue('/greet ');
     expect(box).toHaveFocus();
+  });
+
+  it('a /name that is one of the skills goes as a message; another /word is still unknown', async () => {
+    const user = userEvent.setup();
+    const bridge = createMockBridge({ reply: 'manual', skills: [{ name: 'greet', description: 'Greet a client', body: 'Say hello.' }] });
+    render(<ChatView bridge={bridge} threadId={null} />);
+    const box = screen.getByRole('textbox', { name: ar.chatPromptLabel });
+    await user.type(box, '/nosuch for Sara{Enter}');
+    expect(document.querySelector('.chat-slash-note')).toHaveTextContent('/nosuch');
+    expect(box).toHaveValue('/nosuch for Sara');
+    await user.clear(box);
+    await user.type(box, '/greet for Sara{Enter}');
+    await waitFor(() => expect(bridge.sent.at(-1)?.text).toBe('/greet for Sara'));
   });
 
   it('opens from the Skills button, and from the palette while asked', async () => {

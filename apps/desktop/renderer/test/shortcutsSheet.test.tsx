@@ -96,7 +96,9 @@ describe('P7-F3 shortcuts sheet', () => {
         <ShortcutsSheet onClose={() => undefined} />
       </I18nProvider>,
     );
-    expect(screen.getAllByRole('list')).toHaveLength(SHEET.length);
+    // Every key group, and the slash commands (composer audit).
+    expect(screen.getAllByRole('list')).toHaveLength(SHEET.length + 1);
+    expect(screen.getByRole('list', { name: en.slashSheetTitle })).toHaveTextContent('/help');
   });
 });
 

@@ -111,6 +111,7 @@ import {
   withDocumentTools,
   withMeetingTools,
   AttachmentStore,
+  readAttachUrl,
   PcControl,
   BotStoreError,
   PcTools,
@@ -152,7 +153,7 @@ import { AskBar, askBarBounds, askBarTitle, openAskBarSettings, sendAskBarDraft,
 import { DeepLinkInbox, findDeepLink } from './deep-links.js';
 import { createAuditSaver } from './audit-export.js';
 import { createMemoryExportPicker } from './memory-import-dialog.js';
-import { createAttachmentPicker } from './attachment-dialog.js';
+import { createAttachmentPicker, createDropAttacher, createUrlAttacher, type MakeThumbnail } from './attachment-dialog.js';
 import { createJobAlerter, type JobAlert } from './job-alerts.js';
 import { inQuietHours, openNotificationSettings } from './notification-settings.js';
 import { createFairUseNotice } from './routine-fair-use.js';
@@ -1252,8 +1253,19 @@ if (!app.requestSingleInstanceLock()) {
     // the person sends it there. Esc, a click elsewhere and the kill switch hide it.
     const preloadPath = path.join(app.getAppPath(), 'dist', 'preload.cjs');
     // P12-O3: main's own dialog for attached files, over the window that asked; only ids and names go back.
+    // Composer audit: an image's thumbnail, at most 128 px wide, made by Electron itself; only it reaches the renderer.
+    const attachThumbnail: MakeThumbnail = (bytes) => {
+      const image = nativeImage.createFromBuffer(Buffer.from(bytes));
+      if (image.isEmpty()) return null;
+      const size = image.getSize();
+      const small = size.width > 128 ? image.resize({ width: 128, quality: 'good' }) : image;
+      return { dataUrl: small.toDataURL(), width: size.width, height: size.height };
+    };
+    const attachDrop = createDropAttacher({ store: attachmentStore, thumbnail: attachThumbnail });
+    const attachUrl = createUrlAttacher({ store: attachmentStore, read: (url) => readAttachUrl(url, { signal: AbortSignal.timeout(20_000) }) });
     const attachPicker = (parent: () => BrowserWindow | null) =>
       createAttachmentPicker({
+        thumbnail: attachThumbnail,
         showOpenDialog: (options) => {
           const win = parent();
           return win && !win.isDestroyed() ? dialog.showOpenDialog(win, options) : dialog.showOpenDialog(options);
@@ -1631,6 +1643,8 @@ if (!app.requestSingleInstanceLock()) {
           // P12-O3: files attached to a message, through main's own open dialog; only text is kept.
           attachments: {
             pick: attachPicker(() => getMainWindow()),
+            url: attachUrl,
+            drop: attachDrop,
             read: (ids) => attachmentStore.read(ids),
             forget: (ids) => attachmentStore.forget(ids),
           },

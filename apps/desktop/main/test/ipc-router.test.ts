@@ -161,6 +161,8 @@ function makeHandlers(): IpcHandlers {
       throw new Error('not used');
     }),
     'attach.pick': vi.fn(async () => ({ files: [], refused: [] })),
+    'attach.url': vi.fn(async () => ({ files: [], refused: [] })),
+    'attach.drop': vi.fn(async () => ({ files: [], refused: [] })),
     'bot.list': vi.fn(async () => ({ bots: [] })),
     'bot.get': vi.fn(async () => null),
     'bot.create': vi.fn(async () => {

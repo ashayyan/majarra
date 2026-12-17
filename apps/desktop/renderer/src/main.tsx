@@ -24,6 +24,7 @@ import './styles/logbook.css';
 import './styles/jobs.css';
 import './styles/code.css';
 import './styles/connections.css';
+import './styles/gallery.css';
 import './styles/askbar.css';
 import { App } from './App';
 import { AskBar } from './askbar/AskBar';

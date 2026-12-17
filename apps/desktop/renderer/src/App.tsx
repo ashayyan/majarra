@@ -688,6 +688,7 @@ export function App({
             onOpenConnections={openConnections}
             skillsAsked={skillsAsked}
             onSkillsClosed={() => setSkillsAsked(false)}
+            onOpenHelp={() => setShortcutsOpen(true)}
             home={
               atHome
                 ? {

@@ -925,8 +925,16 @@ export {
   attachmentRequestSchemas,
   attachmentResponseSchemas,
   attachRefusalSchema,
+  ATTACH_KINDS,
+  ATTACH_THUMB_MAX,
+  ATTACH_THUMB_PATTERN,
+  ATTACH_URL_MAX,
+  ATTACH_DROP_ENTRIES_MAX,
+  ATTACH_DROP_PATH_MAX,
+  ATTACH_DROP_BYTES_MAX,
+  attachDropEntrySchema,
 } from './attachments.js';
-export type { AttachedFile, AttachmentChannel, AttachPickResponse, AttachRefusal } from './attachments.js';
+export type { AttachedFile, AttachmentChannel, AttachPickResponse, AttachRefusal, AttachKind, AttachDropEntry } from './attachments.js';
 export {
   MEETING_ITEMS_MAX,
   MEETING_ITEM_TEXT_MAX,
