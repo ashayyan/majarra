@@ -97,7 +97,14 @@ describe('node-pty (P7-B6, real shell where it loads)', () => {
   const spawn = loadNodePty(terminalBase(false, '', path.resolve(import.meta.dirname, '..')), () => undefined);
   let dir = '';
   afterEach(() => {
-    if (dir) rmSync(dir, { recursive: true, force: true });
+    // Windows can hold the folder for a moment after the shell ends; a leftover temp folder is harmless.
+    if (dir) {
+      try {
+        rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+      } catch {
+        // left for the OS to clean
+      }
+    }
   });
 
   it.skipIf(spawn === null)('runs a shell in the worktree and the kill switch ends it within one second', async () => {
@@ -109,7 +116,9 @@ describe('node-pty (P7-B6, real shell where it loads)', () => {
     terminals.write(id, 'echo majarra-pty-ok\r');
     let out = '';
     let cursor = 0;
-    for (let i = 0; i < 50 && !out.includes('majarra-pty-ok'); i++) {
+    // ConPTY can drop keys typed before the shell is ready, so type the line again every few seconds.
+    for (let i = 0; i < 100 && !out.includes('majarra-pty-ok'); i++) {
+      if (i > 0 && i % 15 === 0) terminals.write(id, 'echo majarra-pty-ok\r');
       const r = await terminals.read(id, cursor);
       out += r.data;
       cursor = r.cursor;
@@ -118,5 +127,5 @@ describe('node-pty (P7-B6, real shell where it loads)', () => {
     const started = Date.now();
     expect(await terminals.killAll()).toBe(1);
     expect(Date.now() - started).toBeLessThan(1_100);
-  }, 30_000);
+  }, 40_000);
 });

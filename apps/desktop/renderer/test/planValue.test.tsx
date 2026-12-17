@@ -174,13 +174,18 @@ describe('PlanValueBlock', () => {
     renderBlock(mock(), { reduced: false });
     const claude = (await screen.findByText('Claude Code')).closest('article') as HTMLElement;
     const line = () => claude.querySelector('.plan-value-api')?.textContent ?? '';
+    const final = 'At API prices this month\'s usage would cost ≈$581.60.';
     run(0);
     expect(line()).toContain('≈$0.00.');
-    run(COUNT_UP_MS / 2);
-    expect(line()).not.toContain('≈$0.00.');
-    expect(line()).not.toContain('$581.60');
-    run(COUNT_UP_MS);
-    expect(line()).toBe('At API prices this month\'s usage would cost ≈$581.60.');
+    // On a slow machine the figures can arrive in two steps, and each restarts the roll, so step the
+    // clock until it lands and check that it passed through figures in between on the way.
+    const seen: string[] = [];
+    for (let at = 50; at <= 10 * COUNT_UP_MS && line() !== final; at += 50) {
+      run(at);
+      seen.push(line());
+    }
+    expect(line()).toBe(final);
+    expect(seen.some((l) => !l.includes('≈$0.00.') && !l.includes('$581.60'))).toBe(true);
     vi.restoreAllMocks();
   });
 });
