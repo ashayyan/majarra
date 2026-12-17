@@ -19,6 +19,8 @@ export const AUDIT_KINDS = [
   'routine_run',
   // P11-B1: goal-mode jobs: started, planned, each step passed or failed, blocked, answered, ended.
   'job_change',
+  // God mode (2026-12-17): turned on, turned off (and why), each purchase counted against its cap.
+  'god_mode',
 ] as const;
 export type AuditKind = (typeof AUDIT_KINDS)[number];
 

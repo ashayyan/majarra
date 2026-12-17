@@ -36,6 +36,7 @@ import { devinRequestSchemas } from './devin.js';
 import { meetingRequestSchemas } from './meetings.js';
 import { browserRequestSchemas } from './browser.js';
 import { pcRequestSchemas } from './pc.js';
+import { godModeRequestSchemas } from './god-mode.js';
 import { askBarRequestSchemas } from './ask-bar.js';
 import { yesRulesRequestSchemas } from './yes-rules.js';
 import { alwaysAllowRequestSchemas } from './always-allow.js';
@@ -228,6 +229,8 @@ export const ipcRequestSchemas = {
   ...browserRequestSchemas,
   // Control of the PC (P11-B10): allowed apps per bot, start and stop. Only the person sets these.
   ...pcRequestSchemas,
+  // God mode (2026-12-17): turned on only by the person, behind a warning and a typed phrase.
+  ...godModeRequestSchemas,
   // The ask bar (P12-B1): its hotkey setting, and close / submit from the bar itself.
   ...askBarRequestSchemas,
   // Which actions need a yes (P12-L1). Spend and passwords always ask.

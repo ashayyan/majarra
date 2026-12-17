@@ -130,6 +130,8 @@ export interface OrchestratorOptions {
   autoReview?: PolicyEngineOptions['autoReview'];
   /** Always allow rules (P12-L2), passed to the PolicyEngine. */
   allowRules?: PolicyEngineOptions['allowRules'];
+  /** God mode (2026-12-17): steps it allows run with no yes, steps at its floors are refused. */
+  godMode?: PolicyEngineOptions['godMode'];
   /**
    * The role/system text for a thread (P1.5-B4) that has no bot, or whose bot has no role
    * prompt. Asked once per thread, like threadConfigFor. Undefined sends none.
@@ -504,6 +506,7 @@ export class Orchestrator {
       ...(options.yesRules !== undefined && { yesRules: options.yesRules }),
       ...(options.autoReview !== undefined && { autoReview: options.autoReview }),
       ...(options.allowRules !== undefined && { allowRules: options.allowRules }),
+      ...(options.godMode !== undefined && { godMode: options.godMode }),
     });
   }
 
@@ -822,6 +825,7 @@ export class Orchestrator {
       tainted,
       workspaceDirs: this.#workspaceDirs,
       job: threadId,
+      threadId,
       request: input.text,
       botId: config.member?.botId ?? null,
       // P12-S8: a routine's run sends nothing without the person's press.
@@ -1629,7 +1633,8 @@ export class Orchestrator {
             // redacted (P4-B3). An allow (just_do_it only) is recorded, audited and already sent
             // to the engine: no card.
             const review = await this.#policy.review(runId, event);
-            if (review.verdict.action === 'allow') continue;
+            // God mode (2026-12-17) settles a step it allows or refuses at a floor: no card either way.
+            if (review.verdict.action === 'allow' || review.godRefused !== undefined) continue;
             event = { ...event, approvalId: review.approvalId, summary: this.#policy.redactSummary(event.summary) };
             break;
           }

@@ -133,6 +133,7 @@ import {
   type CatalogueEntryView,
   type BrowserState,
   type PcState,
+  type GodModeState,
   type AskBarItem,
   type AskBarState,
   type PhoneSettings,
@@ -442,6 +443,8 @@ export interface HandlerContext {
   browser?: BrowserForIpc;
   /** Control of the PC (P11-B10). Without it, pc.* answer NOT_IMPLEMENTED. */
   pc?: PcForIpc;
+  /** God mode (2026-12-17). Without it, godMode.* answer NOT_IMPLEMENTED. */
+  godMode?: GodModeForIpc;
   /** The ask bar (P12-B1). Without it, askBar.* answer NOT_IMPLEMENTED. */
   askBar?: AskBarForIpc;
   /** Deep links (P12-I5): hands over a link that arrived before the window listened. */
@@ -2037,6 +2040,30 @@ function pcHandlers(
   };
 }
 
+/**
+ * God mode for the window (2026-12-17): core's GodMode behind it. Only the person turns it on,
+ * from the warning screen with the typed phrase (the request schema checks it too); nothing here
+ * is on the MCP bridge. Turning on and off is written to the logbook by GodMode itself.
+ */
+export interface GodModeForIpc {
+  state(): GodModeState;
+  /** Throws NotFoundError for a chat or bot that is not there. */
+  enable(input: IpcRequest<'godMode.enable'>): GodModeState;
+  stop(id?: string): GodModeState;
+}
+
+function godModeHandlers(
+  god: GodModeForIpc | undefined,
+  notYet: (channel: string) => () => Promise<never>,
+): Pick<IpcHandlers, 'godMode.get' | 'godMode.enable' | 'godMode.stop'> {
+  if (!god) return { 'godMode.get': notYet('godMode.get'), 'godMode.enable': notYet('godMode.enable'), 'godMode.stop': notYet('godMode.stop') };
+  return {
+    'godMode.get': async () => god.state(),
+    'godMode.enable': async (input) => god.enable(input),
+    'godMode.stop': async ({ id }) => god.stop(id),
+  };
+}
+
 const statusView = (s: CatalogueStatusForIpc) => ({ count: s.count, syncedAt: s.syncedAt, fullAt: s.fullAt });
 
 function catalogueHandlers(
@@ -2629,6 +2656,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   const meetingsIpc = meetingHandlers(ctx.meetings, notYet);
   const browser = browserHandlers(ctx.browser, notYet);
   const pcControl = pcHandlers(ctx.pc, ctx.audit, notYet);
+  const godModeIpc = godModeHandlers(ctx.godMode, notYet);
   const askBar = askBarHandlers(ctx.askBar, notYet, ctx.attachments);
   const attachmentsOf = ctx.attachments;
   const attachPick: IpcHandlers['attach.pick'] = attachmentsOf ? async (request) => attachmentsOf.pick(request.folder ? { folder: true } : {}) : notYet('attach.pick');
@@ -2677,6 +2705,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       ...meetingsIpc,
       ...browser,
       ...pcControl,
+      ...godModeIpc,
       ...askBar,
       'deepLink.take': takeDeepLink,
       'job.siteWarnings': jobSiteWarnings,
@@ -2892,6 +2921,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     ...meetingsIpc,
     ...browser,
     ...pcControl,
+    ...godModeIpc,
     ...askBar,
     'deepLink.take': takeDeepLink,
     'job.siteWarnings': jobSiteWarnings,

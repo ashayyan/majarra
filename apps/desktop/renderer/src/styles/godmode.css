@@ -1,0 +1,178 @@
+/* God mode (2026-12-17): the full-screen warning, calm and serious, and the red bar while it is on.
+   Motion lives in motion.css (a calm rise in; the bar's dot pulses), resting under reduced motion. */
+
+.god-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  overflow: auto;
+  background: var(--night);
+  color: var(--canopus);
+}
+
+.god-screen-body {
+  max-inline-size: 960px;
+  margin-inline: auto;
+  padding: var(--s-7) var(--s-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-5);
+}
+
+.god-title {
+  margin: 0;
+  font-family: var(--f-display);
+  font-size: 1.75rem;
+  font-weight: 500;
+  color: var(--ember);
+}
+
+.god-title:focus {
+  outline: none;
+}
+
+.god-lead {
+  margin: 0;
+  max-inline-size: 60ch;
+  color: var(--sand);
+  line-height: 1.6;
+}
+
+.god-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: var(--s-4);
+}
+
+.god-section {
+  padding: var(--s-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+}
+
+.god-section h2 {
+  margin: 0 0 var(--s-2);
+  font-size: 1rem;
+  font-weight: 500;
+}
+
+.god-section ul {
+  margin: 0;
+  padding-inline-start: var(--s-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  line-height: 1.5;
+}
+
+.god-risks {
+  border-color: var(--ember);
+}
+
+.god-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+
+.god-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-4);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.god-field legend,
+.god-field > label > span {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--sand);
+}
+
+.god-field legend {
+  margin-block-end: var(--s-2);
+}
+
+.god-field label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+.god-money label,
+.god-phrase {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.god-field input[type='number'],
+.god-field input[type='text'],
+.god-field select {
+  block-size: var(--control-h);
+  padding-inline: var(--s-2);
+  border: 1px solid var(--control);
+  border-radius: var(--radius-s);
+  background: var(--surface);
+  color: var(--canopus);
+}
+
+.god-phrase input {
+  inline-size: min(100%, 360px);
+}
+
+.god-check {
+  flex-basis: 100%;
+}
+
+.god-hint,
+.god-note {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.god-failed {
+  margin: 0;
+  color: var(--ember);
+}
+
+.god-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-3);
+}
+
+/* The bar while God mode is on: across the top, ember, with the time left and Stop. */
+.god-bar {
+  position: fixed;
+  inset-block-start: 0;
+  inset-inline: 0;
+  z-index: 150;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-3);
+  padding: var(--s-2) var(--s-4);
+  background: color-mix(in srgb, var(--ember) 22%, var(--night));
+  border-block-end: 2px solid var(--ember);
+  color: var(--canopus);
+}
+
+.god-bar-dot {
+  inline-size: 0.6rem;
+  block-size: 0.6rem;
+  border-radius: 50%;
+  background: var(--ember);
+}
+
+.god-bar-time,
+.god-bar-spent {
+  font-variant-numeric: tabular-nums;
+  color: var(--sand);
+}

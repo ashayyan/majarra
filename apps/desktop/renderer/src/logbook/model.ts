@@ -20,7 +20,7 @@ export const LOG_PAGE = 50;
 
 // ---------- Filters ----------
 
-export type LogKindFilter = 'all' | 'tools' | 'approvals' | 'stops' | 'team' | 'keys' | 'routines' | 'jobs';
+export type LogKindFilter = 'all' | 'tools' | 'approvals' | 'stops' | 'team' | 'keys' | 'routines' | 'jobs' | 'god';
 
 export const KIND_FILTERS: readonly { id: LogKindFilter; label: MessageKey; kinds: readonly AuditKind[] | null }[] = [
   { id: 'all', label: 'logKindAll', kinds: null },
@@ -31,6 +31,7 @@ export const KIND_FILTERS: readonly { id: LogKindFilter; label: MessageKey; kind
   { id: 'keys', label: 'logKindKeys', kinds: ['secret_put', 'secret_delete'] },
   { id: 'routines', label: 'logKindRoutines', kinds: ['routine_change', 'routine_run'] },
   { id: 'jobs', label: 'logKindJobs', kinds: ['job_change'] },
+  { id: 'god', label: 'logKindGod', kinds: ['god_mode'] },
 ];
 
 export interface LogFilter {
@@ -131,6 +132,7 @@ const TAG: Readonly<Record<AuditKind, MessageKey>> = {
   routine_change: 'logTagRoutine',
   routine_run: 'logTagRoutine',
   job_change: 'logTagJob',
+  god_mode: 'logTagGod',
 };
 
 const ICON: Readonly<Record<AuditKind, IconName>> = {
@@ -144,6 +146,7 @@ const ICON: Readonly<Record<AuditKind, IconName>> = {
   routine_change: 'time',
   routine_run: 'time',
   job_change: 'resume',
+  god_mode: 'gate',
 };
 
 /** Field names main lists after an update ("updated: Rawi (name, rolePrompt)"), in words. */
@@ -346,6 +349,9 @@ export function describeEntry(entry: AuditEntry, locale: Locale): EntryWords {
     }
     case 'job_change':
       return jobEntry(entry, tag, icon, locale);
+    // God mode (2026-12-17): on, off and why, each purchase and refusal, as main wrote it.
+    case 'god_mode':
+      return raw(entry, tag, icon);
   }
 }
 

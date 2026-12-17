@@ -138,7 +138,7 @@ const BLOCKED_HELP = `If you cannot go on without the person (a sign-in, a payme
 \`\`\`
 Never type a password, card number or one-time code yourself. A sign-in, a payment and a human check (a captcha) are the person's to do: prepare everything around them and ask; never solve a captcha or get around one, and never pay without the person's yes. Never ask the person the same thing twice: once they answered, go on with what they said.`;
 
-const PAY_PREPARE = `This step books or buys something, so it needs the person's yes first. Get everything ready up to the last button that pays, books or orders, and do not press it. Then end with a majarra-blocked block of kind "payment" whose "prepared" says what it is, from whom, the exact total with tax and fees, and the date or delivery if there is one. If an earlier attempt already went through, say so instead of buying again.`;
+const PAY_PREPARE = `This step books or buys something, so it needs the person's yes first. Get everything ready up to the last button that pays, books or orders, and do not press it. Then end with a majarra-blocked block of kind "payment" whose "prepared" says what it is, from whom, the exact total with tax and fees, and the date or delivery if there is one, and add "total": {"amount": 0.00, "currency": "SAR"} with that exact total and its three-letter currency. If an earlier attempt already went through, say so instead of buying again.`;
 
 /**
  * P11-B9: where no connected app covers a step, Majarra's own browser can, and the person can

@@ -39,6 +39,7 @@ import { OfferNotices } from './offers/OfferNotices';
 import { BriefCard } from './brief/BriefCard';
 import { useRoutines } from './routines/useRoutines';
 import { PcBar } from './pc/PcBar';
+import { GodModeBar } from './godmode/GodModeBar';
 import { RecordingBar } from './skills/RecordingBar';
 import { setRecordedDraft } from './skills/recorded-draft';
 import { onAskBarDraft, onAskBarOpen } from './askbar/api';
@@ -656,6 +657,7 @@ export function App({
       />
 
       <PcBar bridge={bridge} />
+      <GodModeBar bridge={bridge} />
       <RecordingBar bridge={bridge} onDraft={() => setMemoryOpen(true)} />
 
       {rail(layout === 'wide')}

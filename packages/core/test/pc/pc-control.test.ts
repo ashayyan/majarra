@@ -494,3 +494,50 @@ describe('PcControl.open (P4-Q1)', () => {
     expect(await refusal(opening)).toBe('stopped');
   });
 });
+
+describe('PcControl in God mode (2026-12-17)', () => {
+  function godSetup() {
+    let god = true;
+    const front: PcApp = { exe: 'C:\\Apps\\spotify.exe', title: 'Spotify' };
+    let inFront: PcApp = front;
+    const driver: PcDriver = {
+      foreground: async () => inFront,
+      passwordFocused: async () => false,
+      look: async () => 'tree',
+      click: async () => undefined,
+      type: async () => undefined,
+      key: async () => undefined,
+      open: async (exe) => ({ exe, title: exe === 'bitwarden.exe' ? 'Bitwarden' : 'App' }),
+    };
+    const pc = new PcControl({ driver, allowedFor: () => [], everyApp: () => god });
+    return { pc, setGod: (on: boolean) => (god = on), setFront: (a: PcApp) => (inFront = a) };
+  }
+
+  it('starts with no app allowed, and reaches an app that is not on the allow list', async () => {
+    const { pc } = godSetup();
+    pc.start('bot');
+    await expect(pc.act('bot', { kind: 'look' })).resolves.toBe('tree');
+    await expect(pc.open('bot', 'spotify.exe')).resolves.toMatchObject({ exe: 'spotify.exe' });
+  });
+
+  it('still keeps password managers, banking apps and security settings closed', async () => {
+    const { pc, setFront } = godSetup();
+    pc.start('bot');
+    expect(await refusal(pc.open('bot', 'bitwarden.exe'))).toBe('closed');
+    setFront({ exe: 'alrajhi.exe', title: 'Al Rajhi' });
+    expect(await refusal(pc.act('bot', { kind: 'look' }))).toBe('closed');
+    setFront({ exe: 'SecHealthUI.exe', title: 'Windows Security' });
+    expect(await refusal(pc.act('bot', { kind: 'click', x: 1, y: 1 })))
+      .toBe('closed');
+  });
+
+  it('once God mode ends, an app not on the list is refused again, and the kill switch ends control', async () => {
+    const { pc, setGod } = godSetup();
+    pc.start('bot');
+    setGod(false);
+    expect(await refusal(pc.act('bot', { kind: 'look' }))).toBe('not-allowed');
+    setGod(true);
+    pc.killSwitch();
+    expect(await refusal(pc.act('bot', { kind: 'look' }))).toBe('off');
+  });
+});

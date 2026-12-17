@@ -39,6 +39,24 @@
     transition-duration: var(--dur-press);
   }
 
+  /* ---------- God mode: the warning arrives calmly, its three parts one after another; the bar's
+     dot pulses slowly while it is on (the bar says it in words too) ---------- */
+  :root:not([data-motion='still']) :is(.god-screen-body, .god-bar) {
+    animation: motion-rise var(--dur-enter) var(--ease-out) both;
+  }
+
+  :root:not([data-motion='still']) .god-section:nth-child(2) {
+    animation: motion-rise var(--dur-enter) var(--ease-out) calc(2 * var(--stagger)) both;
+  }
+
+  :root:not([data-motion='still']) .god-section:nth-child(3) {
+    animation: motion-rise var(--dur-enter) var(--ease-out) calc(4 * var(--stagger)) both;
+  }
+
+  :root:not([data-motion='still']) .god-bar-dot {
+    animation: motion-wait 2.4s var(--ease-in-out) infinite;
+  }
+
   /* ---------- Screens and cards rise in, a little staggered ---------- */
   :root:not([data-motion='still']) :is(.connections, .approval-card, .offer-notice, .job, .brief-card, .engine-connect) {
     animation: motion-rise var(--dur-enter) var(--ease-out) both;

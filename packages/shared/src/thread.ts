@@ -33,6 +33,7 @@ import type { DevinHealthState, DevinView } from './devin.js';
 import type { MeetingsGetResponse, MeetingsSeriesResponse, MeetingsSummaryResponse } from './meetings.js';
 import type { BrowserPlaceResponse, BrowserState } from './browser.js';
 import type { BotPcAppsView, PcState } from './pc.js';
+import type { GodModeState } from './god-mode.js';
 import type { DeepLinkPayload } from './deep-link.js';
 import type { ApprovalListPendingResponse } from './approval.js';
 import type {
@@ -438,6 +439,9 @@ export interface IpcResponses {
   'pc.setApps': BotPcAppsView;
   'pc.start': PcState;
   'pc.stop': PcState;
+  'godMode.get': GodModeState;
+  'godMode.enable': GodModeState;
+  'godMode.stop': GodModeState;
   'askBar.get': AskBarState;
   'askBar.set': AskBarState;
   'askBar.item': { item: AskBarItem | null };

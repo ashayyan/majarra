@@ -141,6 +141,11 @@ export const botBlockSchema = z.strictObject({
   question: z.string().trim().min(1).max(BLOCK_QUESTION_MAX),
   /** The work already done for the person: a draft, a filled form described, a chosen option. */
   prepared: z.string().max(BLOCK_PREPARED_MAX).optional(),
+  /**
+   * God mode (2026-12-17): a payment block's exact total, so God mode can count it against its cap
+   * and let it through. Without it the purchase waits for the person's yes as before.
+   */
+  total: z.strictObject({ amount: z.number().finite().min(0).max(1_000_000), currency: z.string().regex(/^[A-Za-z]{3}$/) }).optional(),
 });
 export type BotBlock = z.infer<typeof botBlockSchema>;
 

@@ -20,6 +20,7 @@ import { callFingerprint, EarlierYes, EARLIER_YES_MS } from './earlier-yes.js';
 import { AUTO_REVIEW_TIMEOUT_MS, runAutoReview, type AutoReviewModel } from './auto-review.js';
 import { allowScopeFor, ANY, askRuleMatches, sameScope, type AllowRuleStore } from './always-allow.js';
 import { publicPostFindings } from './public-check.js';
+import type { GodJudgement, GodRefusal } from './god-mode.js';
 
 /** How long a pending approval waits for the user before it is denied. */
 export const APPROVAL_TIMEOUT_MS = 5 * 60_000;
@@ -42,8 +43,9 @@ export type ApprovalOutcome = 'approved' | 'denied';
  * or the chat's mode let the call run without asking (P2-B8 just_do_it, or Full access).
  * 'earlier_yes': the person already said yes to this exact call in the same job (P12-L5).
  * 'always_allow': a rule the person saved with Always allow covers the step (P12-L2).
+ * 'god_mode': God mode (2026-12-17) let the step run, or refused it at one of its floors.
  */
-export type ApprovalDecider = 'user' | 'timeout' | 'run_ended' | 'policy' | 'earlier_yes' | 'always_allow';
+export type ApprovalDecider = 'user' | 'timeout' | 'run_ended' | 'policy' | 'earlier_yes' | 'always_allow' | 'god_mode';
 
 /** What one run's approvals are judged by (P2-B8). Fixed when the run starts. */
 export interface RunPolicy {
@@ -65,6 +67,8 @@ export interface RunPolicy {
    * then waits on its card for the person's press, whatever the level, an earlier yes or a rule.
    */
   readonly unattended?: boolean;
+  /** The chat this run belongs to, for God mode (2026-12-17). Absent: God mode never covers the run. */
+  readonly threadId?: string;
 }
 
 /** A run that never got a RunPolicy is judged as ask_risky: every routed call asks. */
@@ -84,6 +88,15 @@ export interface ReviewResult {
   readonly privateData?: readonly PrivateDataKind[];
   /** A routine's message waits on its card for the person's Send (P12-S8). */
   readonly routineSend?: true;
+  /** God mode refused the step at one of its floors; it was denied with no card (2026-12-17). */
+  readonly godRefused?: GodRefusal;
+  /** God mode let the step run with no yes (2026-12-17). */
+  readonly godAllowed?: true;
+}
+
+/** What PolicyEngine asks God mode (core policy/god-mode.ts GodMode). */
+export interface GodModeGate {
+  judge(threadId: string, botId: string | null, call: ApprovalCall): GodJudgement;
 }
 
 interface RunState {
@@ -140,6 +153,11 @@ export interface PolicyEngineOptions {
   autoReviewTimeoutMs?: number;
   /** Always allow rules (P12-L2). Absent: never offered, never applied. */
   allowRules?: AllowRuleStore;
+  /**
+   * God mode (2026-12-17): asked after the person's own stricter rules (a step only they can say
+   * yes to, Ask first, a public post with private data, a routine's send). Absent: never on.
+   */
+  godMode?: GodModeGate;
 }
 
 export interface ToolCallRecord {
@@ -251,6 +269,7 @@ export class PolicyEngine {
   readonly #autoReview: PolicyEngineOptions['autoReview'];
   readonly #autoReviewTimeoutMs: number;
   readonly #allowRules: AllowRuleStore | undefined;
+  readonly #godMode: GodModeGate | undefined;
 
   constructor(options: PolicyEngineOptions) {
     this.#db = options.db;
@@ -266,6 +285,7 @@ export class PolicyEngine {
     this.#autoReview = options.autoReview;
     this.#autoReviewTimeoutMs = options.autoReviewTimeoutMs ?? AUTO_REVIEW_TIMEOUT_MS;
     this.#allowRules = options.allowRules;
+    this.#godMode = options.godMode;
   }
 
   /** Forget the remembered yeses of one job, or of all (P12-L5): the kill switch, a reset. */
@@ -452,6 +472,19 @@ export class PolicyEngine {
     if (state.policy.unattended === true && sendsAMessage(call, verdict.floor)) {
       const held = this.requestApproval(runId, request, undefined, undefined, undefined, Math.max(this.#timeoutMs, ROUTINE_SEND_WAIT_MS));
       return { approvalId: held, verdict: { ...verdict, action: 'ask' }, routineSend: true };
+    }
+    // God mode (2026-12-17): within its window and cap, a step runs with no yes; a floor refuses it
+    // with no card; anything it cannot judge goes on to the ordinary policy below, which asks.
+    const god = state.policy.threadId === undefined ? undefined : this.#godMode?.judge(state.policy.threadId, state.policy.botId ?? null, call);
+    if (god?.action === 'allow') {
+      const held = this.requestApproval(runId, request);
+      const outcome = (await this.#settle(held, 'approve', 'god_mode')) ?? 'denied';
+      return { approvalId: held, verdict: { ...verdict, action: 'allow' }, outcome, godAllowed: true };
+    }
+    if (god?.action === 'refuse') {
+      const held = this.requestApproval(runId, request);
+      const outcome = (await this.#settle(held, 'deny', 'god_mode')) ?? 'denied';
+      return { approvalId: held, verdict: { ...verdict, action: 'ask' }, outcome, godRefused: god.floor };
     }
     const remember = this.#rememberable(job, state.policy, call, seen !== undefined && seen.name === request.tool, verdict, yesRules, reads);
     const offer = this.#alwaysOfferFor(state.policy, call, seen !== undefined && seen.name === request.tool, verdict, yesRules, tainted);
