@@ -7,6 +7,9 @@ interface GroupTabsProps<G extends string> {
   /** The tab list's accessible name. */
   label: string;
   panels: Readonly<Record<G, ReactNode>>;
+  /** The group shown, when the screen chooses it (a tile that opens another group); else kept here. */
+  selected?: G;
+  onSelect?: (group: G) => void;
 }
 
 /**
@@ -14,12 +17,17 @@ interface GroupTabsProps<G extends string> {
  * the left arrow goes to the next group), Home and End jump to the ends. Every group stays mounted,
  * so a draft in one survives a visit to another.
  */
-export function GroupTabs<G extends string>({ groups, names, label, panels }: GroupTabsProps<G>) {
+export function GroupTabs<G extends string>({ groups, names, label, panels, selected, onSelect }: GroupTabsProps<G>) {
   const t = useT();
   const locale = useLocale();
   const id = useId();
   const tabs = useRef(new Map<G, HTMLButtonElement>());
-  const [group, setGroup] = useState<G | undefined>(groups[0]);
+  const [own, setOwn] = useState<G | undefined>(groups[0]);
+  const group = selected ?? own;
+  const setGroup = (next: G) => {
+    setOwn(next);
+    onSelect?.(next);
+  };
 
   const onTabKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (group === undefined) return;
