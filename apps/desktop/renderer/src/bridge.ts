@@ -230,6 +230,16 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'devin.pasteKey',
   'devin.forget',
   'devin.check',
+  'accounts.list',
+  'accounts.add',
+  'accounts.update',
+  'accounts.remove',
+  'accounts.reorder',
+  'accounts.setSettings',
+  'accounts.signIn',
+  'accounts.chat',
+  'accounts.answerSwitch',
+  'accounts.openHandover',
   'meetings.series',
   'meetings.get',
   'meetings.summary',
@@ -966,6 +976,29 @@ export interface BridgeRequests {
   'devin.forget': Record<string, never>;
   /** Ask Devin who the token is, starting no session. Resolves { health }. */
   'devin.check': Record<string, never>;
+  /** Accounts and handover (owner, 2026-12-17). Resolves { accounts, ownOrder, settings }; no botId: the global order. */
+  'accounts.list': { botId?: string };
+  /** Resolves { account }. ownProfile: a second plan of the same CLI with its own config folder. */
+  'accounts.add': { kind: AccountKind; engine: string; label: string; planName?: string; ownProfile?: boolean };
+  /** At least one field. Resolves { account }; NOT_FOUND. */
+  'accounts.update': {
+    accountId: string;
+    label?: string;
+    planName?: string | null;
+    limitPercent?: number;
+    capUsd?: number | null;
+    capTokens?: number | null;
+  };
+  'accounts.remove': { accountId: string };
+  /** Every account once; with botId that bot's own order ([] puts it back on the global one). */
+  'accounts.reorder': { accountIds: string[]; botId?: string };
+  'accounts.setSettings': { askBeforeSwitch?: boolean; sameCompany?: boolean };
+  /** Opens a terminal running the CLI's own login. Resolves { opened, problem }. */
+  'accounts.signIn': { accountId: string };
+  /** Resolves { account, switches, ask } for the chat. */
+  'accounts.chat': { threadId: string };
+  'accounts.answerSwitch': { threadId: string; switchNow: boolean };
+  'accounts.openHandover': { threadId: string };
   /** Meeting series the bots recorded (P12-J3/J4). Resolves { series: MeetingSeriesView[] }. */
   'meetings.series': Record<string, never>;
   /** One series: decisions in force, open actions and its meetings. Resolves MeetingsView. */
@@ -1169,6 +1202,57 @@ export const API_ENGINE_IDS = Object.freeze(['anthropic', 'openai', 'gemini', 'd
 export type ApiEngineId = (typeof API_ENGINE_IDS)[number];
 export const API_PROVIDER_HEALTH = Object.freeze(['ready', 'no_key', 'key_refused', 'not_running', 'unreachable'] as const);
 export type ApiProviderHealth = (typeof API_PROVIDER_HEALTH)[number];
+
+/** Mirrors packages/shared/src/accounts.ts (owner, 2026-12-17). */
+export const ACCOUNT_KINDS = Object.freeze(['claude_plan', 'codex_plan', 'copilot', 'devin', 'api_key', 'local'] as const);
+export type AccountKind = (typeof ACCOUNT_KINDS)[number];
+export const ACCOUNT_LOCAL_ENGINES = Object.freeze(['ollama', 'lmstudio'] as const);
+export const ACCOUNT_KEY_ENGINES = Object.freeze(['anthropic', 'openai', 'gemini', 'deepseek', 'xai', 'mistral', 'groq', 'openrouter'] as const);
+export const ACCOUNT_PROFILE_KINDS: readonly AccountKind[] = Object.freeze(['claude_plan', 'codex_plan']);
+export const ACCOUNTS_MAX = 20;
+export const ACCOUNT_LIMIT_MIN = 50;
+export const ACCOUNT_LIMIT_MAX = 100;
+export const ACCOUNT_LIMIT_DEFAULT = 90;
+export const ACCOUNT_LABEL_MAX = 40;
+export const ACCOUNT_USAGE_SOURCES = Object.freeze(['reported', 'spend', 'tokens', 'none'] as const);
+export const ACCOUNT_SIGN_IN_PROBLEMS = Object.freeze(['not_a_profile', 'no_terminal', 'failed'] as const);
+export interface AccountView {
+  accountId: string;
+  kind: AccountKind;
+  engine: string;
+  company: string;
+  label: string;
+  planName: string | null;
+  limitPercent: number;
+  capUsd: number | null;
+  capTokens: number | null;
+  ownProfile: boolean;
+  needsSignIn: boolean;
+  usage: {
+    percent: number | null;
+    source: (typeof ACCOUNT_USAGE_SOURCES)[number];
+    resetsAt: number | null;
+    monthUsd: number;
+    monthTokens: number;
+  };
+}
+export interface AccountSettingsView {
+  askBeforeSwitch: boolean;
+  sameCompany: boolean;
+}
+export interface AccountSwitchView {
+  switchId: string;
+  fromLabel: string;
+  toLabel: string;
+  percent: number;
+  handover: boolean;
+  at: string;
+}
+export interface AccountChatView {
+  account: { label: string; kind: AccountKind } | null;
+  switches: AccountSwitchView[];
+  ask: { fromLabel: string; toLabel: string; percent: number } | null;
+}
 
 /** Mirrors packages/shared/src/devin.ts (owner, 2026-12-17). */
 export const DEVIN_HEALTH = Object.freeze(['ready', 'no_key', 'key_refused', 'no_org', 'unreachable'] as const);

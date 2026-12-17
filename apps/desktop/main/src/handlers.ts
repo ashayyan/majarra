@@ -184,6 +184,7 @@ import type { SlackClientForIpc } from './slack-connector.js';
 import type { LocalMcpForIpc } from './local-mcp.js';
 import type { ApiProvidersForIpc } from './api-providers.js';
 import type { DevinAccountForIpc } from './devin-account.js';
+import { AccountNotFound, type AccountsForIpc } from './accounts.js';
 
 export {
   BotRuleError,
@@ -436,6 +437,8 @@ export interface HandlerContext {
   apiProviders?: ApiProvidersForIpc;
   /** Devin's token (owner, 2026-12-17). Without it, devin.* answer NOT_IMPLEMENTED. */
   devin?: DevinAccountForIpc;
+  /** Accounts and handover (owner, 2026-12-17). Without it, accounts.* answer NOT_IMPLEMENTED. */
+  accounts?: AccountsForIpc;
   /** Meetings the bots recorded (P12-J3/J4), read and forgotten by the person. Without it, meetings.* answer NOT_IMPLEMENTED. */
   meetings?: MeetingsForIpc;
   /** Majarra's own browser (P11-B9). Without it, browser.* answer NOT_IMPLEMENTED. */
@@ -1555,6 +1558,75 @@ function phoneHandlers(
 }
 
 /** Devin (owner, 2026-12-17): main's DevinAccount fits it. No answer ever carries the token. */
+type AccountChannels =
+  | 'accounts.list'
+  | 'accounts.add'
+  | 'accounts.update'
+  | 'accounts.remove'
+  | 'accounts.reorder'
+  | 'accounts.setSettings'
+  | 'accounts.signIn'
+  | 'accounts.chat'
+  | 'accounts.answerSwitch'
+  | 'accounts.openHandover';
+
+/** Accounts and handover (owner, 2026-12-17). An unknown account or bot is NOT_FOUND. */
+function accountHandlers(
+  accounts: AccountsForIpc | undefined,
+  notYet: (channel: string) => () => Promise<never>,
+): Pick<IpcHandlers, AccountChannels> {
+  if (!accounts) {
+    return {
+      'accounts.list': notYet('accounts.list'),
+      'accounts.add': notYet('accounts.add'),
+      'accounts.update': notYet('accounts.update'),
+      'accounts.remove': notYet('accounts.remove'),
+      'accounts.reorder': notYet('accounts.reorder'),
+      'accounts.setSettings': notYet('accounts.setSettings'),
+      'accounts.signIn': notYet('accounts.signIn'),
+      'accounts.chat': notYet('accounts.chat'),
+      'accounts.answerSwitch': notYet('accounts.answerSwitch'),
+      'accounts.openHandover': notYet('accounts.openHandover'),
+    };
+  }
+  const found = async <T>(fn: () => T | Promise<T>): Promise<T> => {
+    try {
+      return await fn();
+    } catch (error) {
+      if (error instanceof AccountNotFound) throw new NotFoundError();
+      throw error;
+    }
+  };
+  return {
+    'accounts.list': ({ botId }) => found(() => accounts.list(botId)),
+    'accounts.add': ({ kind, engine, label, planName, ownProfile }) =>
+      found(() => accounts.add({ kind, engine, label, ...(planName !== undefined && { planName }), ...(ownProfile !== undefined && { ownProfile }) })),
+    'accounts.update': ({ accountId, label, planName, limitPercent, capUsd, capTokens }) =>
+      found(() =>
+        accounts.update({
+          accountId,
+          ...(label !== undefined && { label }),
+          ...(planName !== undefined && { planName }),
+          ...(limitPercent !== undefined && { limitPercent }),
+          ...(capUsd !== undefined && { capUsd }),
+          ...(capTokens !== undefined && { capTokens }),
+        }),
+      ),
+    'accounts.remove': ({ accountId }) => found(() => accounts.remove(accountId)),
+    'accounts.reorder': ({ accountIds, botId }) =>
+      found(() => {
+        accounts.reorder(accountIds, botId);
+        return { ok: true as const };
+      }),
+    'accounts.setSettings': ({ askBeforeSwitch, sameCompany }) =>
+      found(() => accounts.setSettings({ ...(askBeforeSwitch !== undefined && { askBeforeSwitch }), ...(sameCompany !== undefined && { sameCompany }) })),
+    'accounts.signIn': ({ accountId }) => found(() => accounts.signIn(accountId)),
+    'accounts.chat': ({ threadId }) => found(() => accounts.chat(threadId)),
+    'accounts.answerSwitch': ({ threadId, switchNow }) => found(() => accounts.answerSwitch(threadId, switchNow)),
+    'accounts.openHandover': ({ threadId }) => found(() => accounts.openHandover(threadId)),
+  };
+}
+
 function devinHandlers(
   devin: DevinAccountForIpc | undefined,
   notYet: (channel: string) => () => Promise<never>,
@@ -2626,6 +2698,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   const localMcp = localMcpHandlers(ctx.localMcp, notYet);
   const apiProviders = apiProviderHandlers(ctx.apiProviders, notYet);
   const devinIpc = devinHandlers(ctx.devin, notYet);
+  const accountsIpc = accountHandlers(ctx.accounts, notYet);
   const meetingsIpc = meetingHandlers(ctx.meetings, notYet);
   const browser = browserHandlers(ctx.browser, notYet);
   const pcControl = pcHandlers(ctx.pc, ctx.audit, notYet);
@@ -2674,6 +2747,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       ...localMcp,
       ...apiProviders,
       ...devinIpc,
+      ...accountsIpc,
       ...meetingsIpc,
       ...browser,
       ...pcControl,
@@ -2889,6 +2963,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     ...localMcp,
     ...apiProviders,
     ...devinIpc,
+    ...accountsIpc,
     ...meetingsIpc,
     ...browser,
     ...pcControl,

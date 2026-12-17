@@ -210,6 +210,16 @@ describe('IPC allowlist', () => {
         'devin.pasteKey',
         'devin.forget',
         'devin.check',
+        'accounts.list',
+        'accounts.add',
+        'accounts.update',
+        'accounts.remove',
+        'accounts.reorder',
+        'accounts.setSettings',
+        'accounts.signIn',
+        'accounts.chat',
+        'accounts.answerSwitch',
+        'accounts.openHandover',
         'meetings.series',
         'meetings.get',
         'meetings.summary',
@@ -469,5 +479,27 @@ describe('devin.* channels (owner, 2026-12-17)', () => {
     expect(devinResponseSchemas['devin.get'].safeParse({ hasKey: true, key: 'cog_x' }).success).toBe(false);
     expect(devinResponseSchemas['devin.check'].safeParse({ health: 'no_org' }).success).toBe(true);
     expect(devinResponseSchemas['devin.check'].safeParse({ health: 'fine' }).success).toBe(false);
+  });
+});
+
+describe('accounts.* channels (owner, 2026-12-17)', () => {
+  it('check the kind and engine pair, the limit range and that an update changes something', async () => {
+    const { accountRequestSchemas, accountResponseSchemas, accountCompany } = await import('../src/index.js');
+    const add = accountRequestSchemas['accounts.add'];
+    expect(add.safeParse({ kind: 'claude_plan', engine: 'claude', label: 'Claude Max', ownProfile: true }).success).toBe(true);
+    expect(add.safeParse({ kind: 'claude_plan', engine: 'codex', label: 'x' }).success).toBe(false);
+    expect(add.safeParse({ kind: 'api_key', engine: 'ollama', label: 'x' }).success).toBe(false);
+    expect(add.safeParse({ kind: 'local', engine: 'ollama', label: 'x' }).success).toBe(true);
+    expect(add.safeParse({ kind: 'copilot', engine: 'copilot', label: 'x', ownProfile: true }).success).toBe(false);
+    expect(add.safeParse({ kind: 'api_key', engine: 'openai', label: 'x', key: 'sk-1' }).success).toBe(false);
+    expect(add.safeParse({ kind: 'api_key', engine: 'openai', label: 'a\u202eb' }).success).toBe(false);
+    const update = accountRequestSchemas['accounts.update'];
+    const id = '11111111-1111-4111-8111-111111111111';
+    expect(update.safeParse({ accountId: id }).success).toBe(false);
+    expect(update.safeParse({ accountId: id, limitPercent: 49 }).success).toBe(false);
+    expect(update.safeParse({ accountId: id, limitPercent: 100 }).success).toBe(true);
+    expect(accountResponseSchemas['accounts.setSettings'].safeParse({ askBeforeSwitch: true, sameCompany: false }).success).toBe(true);
+    expect(accountCompany('api_key', 'gemini')).toBe('google');
+    expect(accountCompany('codex_plan', 'codex')).toBe('openai');
   });
 });

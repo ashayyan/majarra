@@ -122,6 +122,18 @@ import {
   type DeliveredDocumentView,
   type DocumentWordsView,
   type ChatMode,
+  ACCOUNT_LABEL_MAX,
+  ACCOUNT_LIMIT_DEFAULT,
+  ACCOUNT_LIMIT_MAX,
+  ACCOUNT_LIMIT_MIN,
+  ACCOUNTS_MAX,
+  ACCOUNT_KINDS,
+  ACCOUNT_KEY_ENGINES,
+  ACCOUNT_LOCAL_ENGINES,
+  type AccountChatView,
+  type AccountKind,
+  type AccountSettingsView,
+  type AccountView,
 } from './bridge';
 import { pcAppName } from './pc/api';
 import type { DiffFile, Worktree } from './code/api';
@@ -538,6 +550,11 @@ export interface MockBridgeOptions {
   devinHasKey?: boolean;
   devinClipboard?: string;
   devinHealth?: DevinHealth;
+  /** Accounts and handover (owner, 2026-12-17): the accounts to start from (SAMPLE_ACCOUNTS unless given), the two switches, each chat's account view, and what a sign-in answers. */
+  accounts?: readonly AccountView[];
+  accountSettings?: AccountSettingsView;
+  accountChats?: Readonly<Record<string, AccountChatView>>;
+  accountSignInProblem?: 'not_a_profile' | 'no_terminal' | 'failed';
   /** Slack settings to start from (P12-I1), and what the mock's clipboard holds for slack.pasteToken. */
   slack?: SlackView;
   slackClipboard?: string;
@@ -887,6 +904,52 @@ export interface MockUsageToday {
  * Vite page runs the same path as Electron (P1-B5). SAMPLE_GALAXY.today shows the same numbers.
  */
 /** Plan value: two accounts this month, Claude Code on Opus and Codex with one model no list prices. */
+/** Accounts for the dev page and smoke tests (owner, 2026-12-17). */
+export const SAMPLE_ACCOUNTS: readonly AccountView[] = Object.freeze([
+  {
+    accountId: 'a0000000-0000-4000-8000-000000000001',
+    kind: 'claude_plan',
+    engine: 'claude',
+    company: 'anthropic',
+    label: 'Claude Max',
+    planName: 'Max 20x',
+    limitPercent: 90,
+    capUsd: null,
+    capTokens: null,
+    ownProfile: false,
+    needsSignIn: false,
+    usage: { percent: 62, source: 'reported', resetsAt: null, monthUsd: 0, monthTokens: 1_240_000 },
+  },
+  {
+    accountId: 'a0000000-0000-4000-8000-000000000002',
+    kind: 'codex_plan',
+    engine: 'codex',
+    company: 'openai',
+    label: 'Codex Pro',
+    planName: 'Pro',
+    limitPercent: 90,
+    capUsd: null,
+    capTokens: null,
+    ownProfile: false,
+    needsSignIn: false,
+    usage: { percent: 18, source: 'reported', resetsAt: null, monthUsd: 0, monthTokens: 310_000 },
+  },
+  {
+    accountId: 'a0000000-0000-4000-8000-000000000003',
+    kind: 'api_key',
+    engine: 'openai',
+    company: 'openai',
+    label: 'OpenAI key',
+    planName: null,
+    limitPercent: 90,
+    capUsd: 50,
+    capTokens: null,
+    ownProfile: false,
+    needsSignIn: false,
+    usage: { percent: 40, source: 'spend', resetsAt: null, monthUsd: 20, monthTokens: 900_000 },
+  },
+]);
+
 export const SAMPLE_PLAN_VALUE_ACCOUNTS: readonly Record<string, unknown>[] = Object.freeze([
   {
     engine: 'claude',
@@ -1866,6 +1929,23 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   let apiClipboard = options.apiClipboard ?? '';
   let devinHasKey = options.devinHasKey ?? false;
   let devinClipboard = options.devinClipboard ?? '';
+  // Accounts and handover (owner, 2026-12-17): the same rules main keeps.
+  let accounts: AccountView[] = (options.accounts ?? SAMPLE_ACCOUNTS).map((a) => ({ ...a, usage: { ...a.usage } }));
+  const accountOrders = new Map<string, string[]>();
+  let accountSettings: AccountSettingsView = { ...(options.accountSettings ?? { askBeforeSwitch: false, sameCompany: false }) };
+  const accountChats = new Map<string, AccountChatView>(Object.entries(options.accountChats ?? {}).map(([k, v]) => [k, { ...v, switches: [...v.switches] }]));
+  const accountCompany = (kind: AccountKind, engine: string): string =>
+    kind === 'claude_plan' ? 'anthropic' : kind === 'codex_plan' ? 'openai' : kind === 'copilot' ? 'github' : kind === 'devin' ? 'cognition' : kind === 'local' ? 'local' : engine === 'gemini' ? 'google' : engine;
+  const accountEngineOk = (kind: AccountKind, engine: string): boolean =>
+    kind === 'claude_plan' ? engine === 'claude' : kind === 'codex_plan' ? engine === 'codex' : kind === 'copilot' ? engine === 'copilot' : kind === 'devin' ? engine === 'devin' : kind === 'local' ? (ACCOUNT_LOCAL_ENGINES as readonly string[]).includes(engine) : (ACCOUNT_KEY_ENGINES as readonly string[]).includes(engine);
+  const accountLabelOk = (v: unknown): v is string => typeof v === 'string' && v.trim().length > 0 && v.trim().length <= ACCOUNT_LABEL_MAX;
+  const accountsFor = (botId: string | undefined): { list: AccountView[]; own: boolean } => {
+    const order = botId === undefined ? undefined : accountOrders.get(botId);
+    if (!order) return { list: accounts, own: false };
+    const listed = order.map((id) => accounts.find((a) => a.accountId === id)).filter((a): a is AccountView => a !== undefined);
+    return { list: [...listed, ...accounts.filter((a) => !order.includes(a.accountId))], own: true };
+  };
+  const accountNotFound = { ok: false, error: { code: 'NOT_FOUND', message: 'Not found' } };
   let meetings: MockMeeting[] = [...(options.meetings ?? [])];
   const seriesKey = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase();
   const inSeries = (s: string) => meetings.filter((m) => seriesKey(m.series) === seriesKey(s)).sort((a, b) => b.heldOn.localeCompare(a.heldOn));
@@ -3874,6 +3954,119 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         apiClipboard = '';
         provider.hasKey = true;
         return { ok: true, data: { providers: apiProviders.map((p) => ({ ...p })) } };
+      }
+      case 'accounts.list': {
+        const p = (payload ?? {}) as { botId?: unknown };
+        if (p.botId !== undefined && typeof p.botId !== 'string') return badSecret(channel);
+        const { list, own } = accountsFor(p.botId as string | undefined);
+        return { ok: true, data: { accounts: list.map((a) => ({ ...a, usage: { ...a.usage } })), ownOrder: own, settings: { ...accountSettings } } };
+      }
+      case 'accounts.add': {
+        const p = (payload ?? {}) as { kind?: unknown; engine?: unknown; label?: unknown; planName?: unknown; ownProfile?: unknown };
+        if (!(ACCOUNT_KINDS as readonly unknown[]).includes(p.kind) || typeof p.engine !== 'string' || !accountLabelOk(p.label)) return badSecret(channel);
+        const kind = p.kind as AccountKind;
+        if (!accountEngineOk(kind, p.engine)) return badSecret(channel);
+        if (p.ownProfile === true && kind !== 'claude_plan' && kind !== 'codex_plan') return badSecret(channel);
+        if (accounts.length >= ACCOUNTS_MAX) return { ok: false, error: { code: 'INTERNAL', message: 'Too many accounts' } };
+        const account: AccountView = {
+          accountId: crypto.randomUUID(),
+          kind,
+          engine: p.engine,
+          company: accountCompany(kind, p.engine),
+          label: p.label.trim(),
+          planName: typeof p.planName === 'string' && p.planName.trim() !== '' ? p.planName.trim() : null,
+          limitPercent: ACCOUNT_LIMIT_DEFAULT,
+          capUsd: null,
+          capTokens: null,
+          ownProfile: p.ownProfile === true,
+          needsSignIn: false,
+          usage: { percent: null, source: 'none', resetsAt: null, monthUsd: 0, monthTokens: 0 },
+        };
+        accounts = [...accounts, account];
+        return { ok: true, data: { account: { ...account } } };
+      }
+      case 'accounts.update': {
+        const p = (payload ?? {}) as Record<string, unknown>;
+        const at = accounts.findIndex((a) => a.accountId === p.accountId);
+        if (Object.keys(p).length < 2) return badSecret(channel);
+        if (at < 0) return accountNotFound;
+        const cur = accounts[at] as AccountView;
+        if (p.label !== undefined && !accountLabelOk(p.label)) return badSecret(channel);
+        const limit = p.limitPercent;
+        if (limit !== undefined && (typeof limit !== 'number' || !Number.isInteger(limit) || limit < ACCOUNT_LIMIT_MIN || limit > ACCOUNT_LIMIT_MAX)) return badSecret(channel);
+        const next: AccountView = {
+          ...cur,
+          ...(typeof p.label === 'string' && { label: p.label.trim() }),
+          ...(p.planName !== undefined && { planName: typeof p.planName === 'string' ? p.planName.trim() : null }),
+          ...(typeof limit === 'number' && { limitPercent: limit }),
+          ...(p.capUsd !== undefined && { capUsd: typeof p.capUsd === 'number' ? p.capUsd : null }),
+          ...(p.capTokens !== undefined && { capTokens: typeof p.capTokens === 'number' ? p.capTokens : null }),
+        };
+        accounts = accounts.map((a, i) => (i === at ? next : a));
+        return { ok: true, data: { account: { ...next } } };
+      }
+      case 'accounts.remove': {
+        const p = (payload ?? {}) as { accountId?: unknown };
+        const before = accounts.length;
+        accounts = accounts.filter((a) => a.accountId !== p.accountId);
+        return { ok: true, data: { removed: accounts.length < before } };
+      }
+      case 'accounts.reorder': {
+        const p = (payload ?? {}) as { accountIds?: unknown; botId?: unknown };
+        if (!Array.isArray(p.accountIds) || p.accountIds.some((x) => typeof x !== 'string')) return badSecret(channel);
+        const ids = p.accountIds as string[];
+        const known = new Set(accounts.map((a) => a.accountId));
+        if (new Set(ids).size !== ids.length || ids.some((x) => !known.has(x))) return badSecret(channel);
+        if (typeof p.botId === 'string') {
+          if (ids.length === 0) accountOrders.delete(p.botId);
+          else accountOrders.set(p.botId, ids);
+        } else {
+          if (ids.length !== accounts.length) return badSecret(channel);
+          accounts = ids.map((id) => accounts.find((a) => a.accountId === id) as AccountView);
+        }
+        return { ok: true, data: { ok: true } };
+      }
+      case 'accounts.setSettings': {
+        const p = (payload ?? {}) as { askBeforeSwitch?: unknown; sameCompany?: unknown };
+        if (typeof p.askBeforeSwitch === 'boolean') accountSettings = { ...accountSettings, askBeforeSwitch: p.askBeforeSwitch };
+        if (typeof p.sameCompany === 'boolean') accountSettings = { ...accountSettings, sameCompany: p.sameCompany };
+        return { ok: true, data: { ...accountSettings } };
+      }
+      case 'accounts.signIn': {
+        const p = (payload ?? {}) as { accountId?: unknown };
+        const account = accounts.find((a) => a.accountId === p.accountId);
+        if (!account) return accountNotFound;
+        if (account.kind !== 'claude_plan' && account.kind !== 'codex_plan') return { ok: true, data: { opened: false, problem: 'not_a_profile' } };
+        const problem = options.accountSignInProblem ?? null;
+        if (problem === null) accounts = accounts.map((a) => (a.accountId === account.accountId ? { ...a, needsSignIn: false } : a));
+        return { ok: true, data: { opened: problem === null, problem } };
+      }
+      case 'accounts.chat': {
+        const p = (payload ?? {}) as { threadId?: unknown };
+        const view = typeof p.threadId === 'string' ? accountChats.get(p.threadId) : undefined;
+        return { ok: true, data: view ? { ...view, switches: [...view.switches] } : { account: null, switches: [], ask: null } };
+      }
+      case 'accounts.answerSwitch': {
+        const p = (payload ?? {}) as { threadId?: unknown; switchNow?: unknown };
+        const view = typeof p.threadId === 'string' ? accountChats.get(p.threadId) : undefined;
+        if (!view?.ask || typeof p.threadId !== 'string') return { ok: true, data: { switched: false } };
+        const ask = view.ask;
+        if (p.switchNow !== true) {
+          accountChats.set(p.threadId, { ...view, ask: null });
+          return { ok: true, data: { switched: false } };
+        }
+        const kind = accounts.find((a) => a.label === ask.toLabel)?.kind ?? 'claude_plan';
+        accountChats.set(p.threadId, {
+          account: { label: ask.toLabel, kind },
+          ask: null,
+          switches: [{ switchId: crypto.randomUUID(), fromLabel: ask.fromLabel, toLabel: ask.toLabel, percent: ask.percent, handover: true, at: now() }, ...view.switches],
+        });
+        return { ok: true, data: { switched: true } };
+      }
+      case 'accounts.openHandover': {
+        const p = (payload ?? {}) as { threadId?: unknown };
+        const view = typeof p.threadId === 'string' ? accountChats.get(p.threadId) : undefined;
+        return { ok: true, data: { opened: view?.switches.some((x) => x.handover) === true } };
       }
       case 'devin.get':
       case 'devin.forget':
