@@ -1,10 +1,10 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
-import { LEARN_TEXT_MAX, type LearnKeepProblemView, type LearnProposalView, type MajarraBridge } from '../bridge';
+import { LEARN_TEXT_MAX, type LearnProposalView, type MajarraBridge } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
 import { useT, type MessageKey } from '../i18n';
 import { Skeleton } from '../states/Skeleton';
 import { CuratorCards } from './CuratorCards';
-import { discardProposal, getLearnState, keepProposal, setLearnReview, type LearnResult } from './learn';
+import { discardProposal, getLearnState, keepProposal, LEARN_PROBLEM_WORDS, setLearnReview, type LearnResult } from './learn';
 
 /**
  * P8-F1: what Majarra learned. After a chat, the background review may suggest a fact to remember
@@ -20,18 +20,6 @@ type Load =
 
 const isAbsent = (code: string) => code === 'NOT_IMPLEMENTED' || code === 'NOT_HANDLED';
 
-const PROBLEM_WORDS: Readonly<Record<LearnKeepProblemView, MessageKey>> = {
-  gone: 'learnGone',
-  text: 'learnTextProblem',
-  secret: 'learnSkillSecret',
-  too_many: 'learnSkillTooMany',
-  name: 'learnSkillProblem',
-  description: 'learnSkillProblem',
-  steps: 'learnSkillProblem',
-  too_long: 'learnSkillProblem',
-  bot: 'learnSkillProblem',
-  replay: 'learnSkillReplayFailed',
-};
 
 export function LearnedSection({ bridge }: { bridge: MajarraBridge }) {
   const t = useT();
@@ -120,7 +108,7 @@ export function LearnedSection({ bridge }: { bridge: MajarraBridge }) {
       drop(proposal.id);
       return;
     }
-    setNote({ words: PROBLEM_WORDS[result.problem], alert: true });
+    setNote({ words: LEARN_PROBLEM_WORDS[result.problem], alert: true });
     // Gone, or dropped because its steps no longer fit the bot's tools (P8-B3).
     if (result.problem === 'gone' || result.problem === 'replay') drop(proposal.id);
   };

@@ -38,6 +38,8 @@ export interface AppCommandInput {
   openCode?: () => void;
   /** P12-J3/J4: read and forget the meetings the bots recorded. Left out without the app bridge. */
   openMeetings?: () => void;
+  /** The skills pop-up (learned and installed skills) over the chat. Left out without the app bridge. */
+  openSkills?: () => void;
   /** P7-F3: show the keyboard shortcuts sheet (Ctrl+/). */
   openShortcuts?: () => void;
   /** P5-F2: open the first-run welcome again, at step 1. Left out without the app bridge. */
@@ -189,6 +191,17 @@ export function appCommands(input: AppCommandInput): PaletteCommand[] {
       label: translate(locale, 'cmdCode'),
       alt: [translate(other, 'cmdCode'), translate(locale, 'cmdCodeAlt'), translate(other, 'cmdCodeAlt')],
       run: input.openCode,
+    });
+  }
+  if (input.openSkills) {
+    // Found as "Skills" / «المهارات», and by learned, install or SKILL.md in either language.
+    commands.push({
+      id: 'skills',
+      group: 'go',
+      icon: 'memory',
+      label: translate(locale, 'cmdSkills'),
+      alt: [translate(other, 'cmdSkills'), translate(locale, 'cmdSkillsAlt'), translate(other, 'cmdSkillsAlt')],
+      run: input.openSkills,
     });
   }
   if (input.openMeetings) {

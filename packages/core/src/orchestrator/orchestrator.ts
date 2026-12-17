@@ -1,3 +1,4 @@
+import { routineSkillName, routineSkillText } from '../skills/routine-skill.js';
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import {
@@ -212,6 +213,12 @@ export interface OrchestratorOptions {
    * pick who answers.
    */
   botToBot?: () => boolean;
+  /**
+   * Skills pop-up: the names of the skills a thread's bot can load (its own and shared). A message
+   * that starts with `/` and one of them asks the bot to load that skill first, as a routine's
+   * prompt does (P12-S4). Absent or failing: every message goes as written.
+   */
+  skillNames?: (threadId: string) => readonly string[];
   /**
    * Folders a bot may work in (P2-B8; main: the app's workspace, the engine's cwd). Under
    * just_do_it a call naming any path outside them always asks. Absent: every path is outside.
@@ -437,6 +444,7 @@ export class Orchestrator {
   readonly #threadConfigFor: OrchestratorOptions['threadConfigFor'];
   readonly #threadChoiceFor: OrchestratorOptions['threadChoiceFor'];
   readonly #botToBot: OrchestratorOptions['botToBot'];
+  readonly #skillNames: OrchestratorOptions['skillNames'];
   /** Thread id (or thread + member) → what its turns run with, fixed at first use until forgotten. */
   readonly #configs = new Map<string, ThreadRunConfig>();
   readonly #roomFor: OrchestratorOptions['roomFor'];
@@ -468,6 +476,7 @@ export class Orchestrator {
     this.#threadConfigFor = options.threadConfigFor;
     this.#threadChoiceFor = options.threadChoiceFor;
     this.#botToBot = options.botToBot;
+    this.#skillNames = options.skillNames;
     this.#background = options.background;
     this.#onRunEnded = options.onRunEnded;
     this.#onRunStarted = options.onRunStarted;
@@ -496,6 +505,16 @@ export class Orchestrator {
       ...(options.autoReview !== undefined && { autoReview: options.autoReview }),
       ...(options.allowRules !== undefined && { allowRules: options.allowRules }),
     });
+  }
+
+  /** A message that names one of the bot's saved skills (`/name …`) asks it to load that skill first. */
+  #withSkill(threadId: string, text: string): string {
+    if (!this.#skillNames || routineSkillName(text) === null) return text;
+    try {
+      return routineSkillText(text, this.#skillNames(threadId));
+    } catch {
+      return text;
+    }
   }
 
   /**
@@ -532,8 +551,8 @@ export class Orchestrator {
     const [firstGuard] = configs.map((c) => this.#guard(threadId, c.botId));
     // P12-B4: outside text (what the ask bar read) goes under the person's words, quoted and
     // marked as data, and the thread is untrusted from this message on: its runs start tainted.
-    const { context, ...plain } = input;
-    const turnInput = context ? { ...plain, text: withUntrustedContext(input.text, context), attached: true } : plain;
+    const { context, ...plain } = { ...input, text: this.#withSkill(threadId, input.text) };
+    const turnInput = context ? { ...plain, text: withUntrustedContext(plain.text, context), attached: true } : plain;
     const message = this.#threads.send({ threadId, text: turnInput.text, ...(context && { untrusted: true }) });
     const controller = new AbortController();
     const [firstConfig, ...rest] = configs as [ThreadRunConfig, ...ThreadRunConfig[]];
