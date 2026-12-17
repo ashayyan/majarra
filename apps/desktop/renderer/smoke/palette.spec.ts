@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { expectNoAxeViolations } from './axe';
 
 // UX-5: Ctrl+K palette and Ctrl+digit jumps against the real renderer build, with the preload
 // stubbed at the window.majarra boundary (as engine.spec.ts does): three threads, newest first.
@@ -61,6 +62,8 @@ test('Ctrl+K, type, Enter jumps to the thread and gives the composer focus', asy
   await expect(dialog).toBeVisible();
   const combo = page.getByRole('combobox', { name: /^(الأوامر|Commands)$/ });
   await expect(combo).toBeFocused();
+  // UX-14: the palette, open over the app.
+  await expectNoAxeViolations(page, 'palette');
   await combo.fill('windows');
   await expect(page.getByRole('listbox').getByRole('option')).toHaveCount(1);
   await page.keyboard.press('Enter');

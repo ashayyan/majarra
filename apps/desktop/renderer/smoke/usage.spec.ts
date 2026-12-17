@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { expectNoAxeViolations } from './axe';
 
 /** DESIGN.md F3: the language switch left the title bar; the palette (or Settings) switches it. */
 async function toEnglish(page: Page) {
@@ -212,4 +213,23 @@ test('the rail foot opens Usage and Settings and marks the open one', async ({ p
   await expect(page.getByRole('heading', { level: 2, name: 'الإعدادات' })).toBeVisible();
   await expect(places.getByRole('button', { name: 'الإعدادات' })).toHaveAttribute('aria-current', 'page');
   expect(await overflow(page)).toBeLessThanOrEqual(0);
+});
+
+// UX-14 (DESIGN.md §7): axe on Home, Usage, every Settings tab and every Connected apps tab.
+test('axe: Home, Usage, Settings and Connected apps have no WCAG A or AA violations', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'أوقف كل البوتات' })).toBeVisible();
+  await expectNoAxeViolations(page, 'home');
+  const places = page.getByRole('list', { name: 'الاستهلاك والتطبيقات والإعدادات' });
+  for (const name of ['الاستهلاك', 'الإعدادات', 'التطبيقات المتصلة']) {
+    await places.getByRole('button', { name }).click();
+    await expect(page.getByRole('heading', { level: 2, name })).toBeVisible();
+    const tabs = page.locator('main [role="tablist"] [role="tab"]');
+    const count = await tabs.count();
+    if (count === 0) await expectNoAxeViolations(page, name);
+    for (let i = 0; i < count; i++) {
+      await tabs.nth(i).click();
+      await expectNoAxeViolations(page, `${name} / ${(await tabs.nth(i).textContent())?.trim()}`);
+    }
+  }
 });
