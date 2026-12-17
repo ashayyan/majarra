@@ -14,7 +14,8 @@ export interface ChatMenuItem {
  * ghost buttons. Menu button pattern: arrows, Home and End move, Escape closes back to the button.
  */
 /** `label`: the button's words; the header's menu says More. */
-export function ChatMenu({ items, label }: { items: readonly ChatMenuItem[]; label?: string }) {
+/** `name`: the button's accessible name and tooltip when its words are a sign, as the composer's "+". */
+export function ChatMenu({ items, label, name }: { items: readonly ChatMenuItem[]; label?: string; name?: string }) {
   const t = useT();
   const id = useId();
   const [open, setOpen] = useState(false);
@@ -75,6 +76,8 @@ export function ChatMenu({ items, label }: { items: readonly ChatMenuItem[]; lab
         type="button"
         className="btn btn-ghost"
         aria-haspopup="menu"
+        aria-label={name}
+        title={name}
         aria-expanded={open}
         aria-controls={open ? `${id}-list` : undefined}
         onClick={() => setOpen((o) => !o)}

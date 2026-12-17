@@ -40,7 +40,7 @@ function failing(bridge: MajarraBridge, channel: string, code: string): MajarraB
 
 /** Attach > Files…, the composer's own menu (composer audit). */
 async function attachFilesVia(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(screen.getByRole('button', { name: ar.chatAttachMenu }));
+  await user.click(screen.getByRole('button', { name: ar.chatPlusMenu }));
   await user.click(await screen.findByRole('menuitem', { name: ar.chatAttachFiles }));
 }
 

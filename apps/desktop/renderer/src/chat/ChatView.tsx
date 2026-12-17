@@ -313,6 +313,8 @@ export function ChatView({
   /** An opened chat's own mode (null: the bot's level), and whether its picks are open under the header. */
   const [threadMode, setThreadModeNow] = useState<{ threadId: string; mode: ChatMode | null } | null>(null);
   const [headPicksOpen, setHeadPicksOpen] = useState(false);
+  /** Dec 17 tidy-up: a new chat's mode and model show when picked from the composer's "+" menu. */
+  const [picksOpen, setPicksOpen] = useState(false);
   // The open thread when it is a bot's: App stops passing `bot` once a chat is saved.
   const [botThread, setBotThread] = useState<string | null>(null);
   /** The open chat's bot, for the skills pop-up (its own skills show beside the shared ones). */
@@ -858,6 +860,7 @@ export function ChatView({
       if (!bridge) return;
       if (!id) {
         setPicks((now) => ({ ...now, model }));
+        setPicksOpen(true);
         setSlashNote(fillTemplate(t('slashModelPicked'), { model: name }));
         return;
       }
@@ -986,6 +989,7 @@ export function ChatView({
     setDraft('');
     if (!state.threadId) {
       setPicks((now) => ({ ...now, mode }));
+      setPicksOpen(true);
       setSlashNote(fillTemplate(t('slashModePicked'), { mode: modeName(mode) }));
       return;
     }
@@ -1340,6 +1344,31 @@ export function ChatView({
   }
   if (threadId && onNewChat) menuItems.push({ id: 'new', label: t('chatNew'), run: onNewChat });
 
+  /** The composer's "+" menu (Dec 17 tidy-up): Skills, the three ways to attach, and mode and model. */
+  const canAttach = (!queueing || attached.length > 0) && bridge !== null && bridge !== undefined && editing === null;
+  const newChatPicks = !room && !state.threadId && !createdId;
+  const plusItems: ChatMenuItem[] = [
+    ...(bridge ? [{ id: 'skills', label: t('chatSkills'), run: () => setSkillsOwn(true) }] : []),
+    ...(canAttach
+      ? [
+          { id: 'files', label: t('chatAttachFiles'), run: () => void attachFiles() },
+          { id: 'folder', label: t('chatAttachFolder'), run: () => void attachFiles('folder') },
+          {
+            id: 'link',
+            label: t('chatAttachLink'),
+            run: () => {
+              setLinkOpen(true);
+              requestAnimationFrame(() => linkRef.current?.focus());
+            },
+          },
+        ]
+      : []),
+    ...(newChatPicks
+      ? [{ id: 'picks', label: t('chatPicksMenu'), open: picksOpen, run: () => setPicksOpen((o) => !o) }]
+      : !room && state.threadId
+        ? [{ id: 'picks', label: t('chatPicksMenu'), open: headPicksOpen, run: () => setHeadPicksOpen((o) => !o) }]
+        : []),
+  ];
   return (
     <section className="card chat" aria-labelledby={headingId} aria-busy={state.load === 'loading' || running}>
       <header className="chat-head">
@@ -1691,7 +1720,7 @@ export function ChatView({
             {attachNote}
           </p>
         )}
-        {!room && !state.threadId && !createdId && (
+        {!room && !state.threadId && !createdId && picksOpen && (
           <ChatPicks value={picks} onChange={setPicks} forBot={bot !== undefined} costs={engineUsage} />
         )}
         {queueNote && (
@@ -1744,33 +1773,9 @@ export function ChatView({
             )}
             {t('chatPromptHint')}
           </p>
-          <button type="button" className="btn btn-ghost" disabled={!bridge} aria-haspopup="dialog" onClick={() => setSkillsOwn(true)}>
-            {t('chatSkills')}
-          </button>
-          {/* A waiting message can't carry files, so while a bot works Attach leaves room for Steer and Queue. */}
-          {(!queueing || attached.length > 0) && bridge && editing === null && (
-            // Composer audit: one Attach menu (files, a folder, a link or GitHub repo) instead of three buttons.
-            <ChatMenu
-              label={t('chatAttachMenu')}
-              items={[
-                { id: 'files', label: t('chatAttachFiles'), run: () => void attachFiles() },
-                { id: 'folder', label: t('chatAttachFolder'), run: () => void attachFiles('folder') },
-                {
-                  id: 'link',
-                  label: t('chatAttachLink'),
-                  run: () => {
-                    setLinkOpen(true);
-                    requestAnimationFrame(() => linkRef.current?.focus());
-                  },
-                },
-              ]}
-            />
-          )}
-          {(!queueing || attached.length > 0) && (!bridge || editing !== null) && (
-            <button type="button" className="btn btn-ghost" disabled>
-              {t('chatAttachMenu')}
-            </button>
-          )}
+          {/* Dec 17 tidy-up: Skills, Attach and the mode and model picks fold into one "+" menu, so
+              the row is +, the mic and Send, and Send never wraps at 360px. */}
+          <ChatMenu label="+" name={t('chatPlusMenu')} items={plusItems} />
           <MicButton
             bridge={bridge}
             disabled={!bridge}

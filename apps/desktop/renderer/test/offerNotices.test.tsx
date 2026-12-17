@@ -7,7 +7,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { BridgeChannel, MajarraBridge, OfferView } from '../src/bridge';
 import { I18nProvider, type Locale } from '../src/i18n';
-import { OfferNotices, offerDraft, offerLine, OFFERS_SHOWN } from '../src/offers/OfferNotices';
+import { OFFER_LATER_MS, OfferNotices, offerDraft, offerLine, OFFERS_SHOWN, readLater } from '../src/offers/OfferNotices';
 import { readOffer } from '../src/offers/api';
 import { createMockBridge, sampleOffers } from '../src/mockBridge';
 import ar from '../src/i18n/ar.json';
@@ -57,6 +57,19 @@ describe('P12-G1 offer notices', () => {
     expect(onTake).not.toHaveBeenCalled();
     expect(invoke).toHaveBeenCalledWith('offers.close', { key: expect.stringMatching(/^calendar:sample-sync@/), taken: false });
     await waitFor(() => expect(screen.queryByText('Weekly marketing sync')).toBeNull());
+  });
+
+  it('Later sets it aside without closing it, and it comes back two hours on (Dec 17 tidy-up)', async () => {
+    const { invoke, onTake, user } = setup();
+    await user.click(await screen.findByRole('button', { name: 'Remind me about Weekly marketing sync later' }));
+    expect(onTake).not.toHaveBeenCalled();
+    expect(invoke).not.toHaveBeenCalledWith('offers.close', expect.anything());
+    await waitFor(() => expect(screen.queryByText('Weekly marketing sync')).toBeNull());
+    const aside = readLater();
+    const until = Object.values(aside)[0] ?? 0;
+    expect(Object.keys(aside)).toEqual([expect.stringMatching(/^calendar:sample-sync@/)]);
+    expect(until - Date.now()).toBeGreaterThan(OFFER_LATER_MS - 5_000);
+    expect(readLater(until + 1)).toEqual({});
   });
 
   it('shows nothing with no offers', async () => {

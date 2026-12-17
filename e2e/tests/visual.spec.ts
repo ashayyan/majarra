@@ -67,9 +67,9 @@ async function settle(theme: (typeof THEMES)[number], width: number, dir: 'rtl' 
   // model drop-down's closed value included, was laid out in a fallback font first and left a
   // pixel off. 'late' would mean the start guard ran out, which the baseline must not hide.
   await expect(page.locator('html')).toHaveAttribute('data-fonts', 'ready');
-  // The composer's cost line under the model drop-down sets that column's width and height; it
-  // comes from a separate IPC read, so shoot only once it is in.
-  await expect(page.getByTestId('run-cost')).toHaveCount(1);
+  // Dec 17 tidy-up: the new chat's mode and model (with their cost line) wait in the composer's
+  // "+" menu, so the composer row is "+", the mic and Send.
+  await expect(page.getByTestId('run-cost')).toHaveCount(0);
   // The window opens under wherever the runner's real pointer is, which can hover a rail row.
   // Park the pointer on the title bar's top edge, where nothing reacts to it.
   await page.mouse.move(Math.round(width / 2), 1);

@@ -57,6 +57,8 @@ test('the Copy button on the sign-in card copies the command and says so', async
   await seedClipboard(SENTINEL);
 
   const card = page.getByTestId('engine-gate');
+  // Dec 17 tidy-up: on the main screen the steps fold under "How to sign in".
+  await card.getByText('كيف أسجّل الدخول').click();
   await expect(card.locator('code', { hasText: SIGN_IN_COMMAND }).first()).toBeVisible();
   await card.getByRole('button', { name: 'انسخ الأمر' }).click();
 

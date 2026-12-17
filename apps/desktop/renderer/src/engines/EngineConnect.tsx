@@ -23,13 +23,18 @@ interface EngineConnectProps {
    * session denies it. Without the hook, Copy shows the copy-by-hand line.
    */
   onCopy?: ((text: string) => Promise<boolean>) | undefined;
+  /**
+   * Dec 17 tidy-up: on the main screen, "installed but not signed in" is a slim one-line banner
+   * with the steps folded, so it never pushes a waiting approval card out of view.
+   */
+  slim?: boolean | undefined;
 }
 
 /**
  * Connect screen card for one engine (P1-F4a). Sign-in always happens in the vendor's own CLI:
  * this card shows the command to type and never has a password or token field.
  */
-export function EngineConnect({ engine, status, onRecheck, onOpenInstall, onCopy }: EngineConnectProps) {
+export function EngineConnect({ engine, status, onRecheck, onOpenInstall, onCopy, slim }: EngineConnectProps) {
   const titleId = useId();
   const tone =
     status.kind === 'detected'
@@ -43,18 +48,23 @@ export function EngineConnect({ engine, status, onRecheck, onOpenInstall, onCopy
         : 'idle';
 
   return (
-    <section className="card engine-connect" data-tone={tone} aria-labelledby={titleId}>
+    <section
+      className="card engine-connect"
+      data-tone={tone}
+      data-slim={(slim && status.kind === 'detected' && status.result.state === 'signed_out') || undefined}
+      aria-labelledby={titleId}
+    >
       <h3 id={titleId} className="engine-name">
         <span lang="en" dir="ltr">
           {engine.name}
         </span>
       </h3>
-      <EngineBody engine={engine} status={status} onRecheck={onRecheck} onOpenInstall={onOpenInstall} onCopy={onCopy} />
+      <EngineBody engine={engine} status={status} onRecheck={onRecheck} onOpenInstall={onOpenInstall} onCopy={onCopy} slim={slim} />
     </section>
   );
 }
 
-function EngineBody({ engine, status, onRecheck, onOpenInstall, onCopy }: EngineConnectProps) {
+function EngineBody({ engine, status, onRecheck, onOpenInstall, onCopy, slim }: EngineConnectProps) {
   const t = useT();
   const [openFailed, setOpenFailed] = useState(false);
   const onInstallClick = onOpenInstall
@@ -123,6 +133,26 @@ function EngineBody({ engine, status, onRecheck, onOpenInstall, onCopy }: Engine
         </>
       );
     case 'signed_out':
+      if (slim) {
+        return (
+          <>
+            <p className="engine-state">{t('engineSignedOut')}</p>
+            {recheck}
+            <details className="engine-how">
+              <summary>{t('engineHowSignIn')}</summary>
+              <ol className="engine-steps">
+                <li>{t('engineStepOpenTerminal')}</li>
+                <li>
+                  {t('engineStepRunCommand')}
+                  <CopyCommand command={engine.signInCommand} onCopy={onCopy} />
+                </li>
+                <li>{t('engineStepSignIn')}</li>
+              </ol>
+              <p className="muted small">{t('engineNoPassword')}</p>
+            </details>
+          </>
+        );
+      }
       return (
         <>
           <p className="engine-state">{t('engineSignedOut')}</p>

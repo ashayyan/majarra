@@ -45,6 +45,7 @@ export function SettingsScreen({
   theme,
   onToggleTheme,
   onShowBrief,
+  onOpenSkills,
 }: {
   bridge: MajarraBridge;
   onClose: () => void;
@@ -53,6 +54,8 @@ export function SettingsScreen({
   onToggleTheme?: () => void;
   /** Open Home with today's brief once "Show today's brief" made it. */
   onShowBrief?: () => void;
+  /** Dec 17 tidy-up: skills are listed in the Skills pop-up; What Majarra learned links there. */
+  onOpenSkills?: () => void;
 }) {
   const t = useT();
   const titleId = useId();
@@ -111,7 +114,7 @@ export function SettingsScreen({
     bots: (
       <>
         <YesRulesSection bridge={bridge} />
-        <LearnedSection bridge={bridge} />
+        <LearnedSection bridge={bridge} {...(onOpenSkills ? { onOpenSkills } : {})} />
         <BotToBotSection bridge={bridge} />
         <BotSessionsSection bridge={bridge} />
       </>

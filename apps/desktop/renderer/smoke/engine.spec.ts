@@ -73,6 +73,8 @@ for (const theme of ['dark', 'light'] as const) {
           const box = await card(page).boundingBox();
           const chat = await page.locator('main > .chat').boundingBox();
           expect(box && chat && Math.abs(box.x + box.width - (chat.x + chat.width)) < 2).toBe(true);
+          // Dec 17 tidy-up: not signed in is a slim banner, so a waiting card below stays in view.
+          if (state === 'signed_out') expect(box && box.height <= (width >= 1024 ? 80 : 128), `banner ${box?.height}px tall`).toBe(true);
         }
 
         await page.evaluate(async () => {
@@ -153,3 +155,25 @@ test('check again asks main a second time and clears the card once ready', async
   await page.getByRole('button', { name: 'تحقّق مرة أخرى' }).click();
   await expect(card(page)).toHaveCount(0);
 });
+
+// Dec 17 tidy-up: Skills, Attach and the mode and model picks fold into one "+" menu, so the
+// composer's row stays "+", the mic and Send, and Send never wraps onto a line of its own.
+for (const width of [360, 1280]) {
+  test(`composer ${width}px: "+" and Send share one row`, async ({ page }) => {
+    await stubPreload(page, { state: 'ready', version: '2.1.0' });
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto('/');
+    const send = page.locator('.chat-actions button[type="submit"]');
+    const plus = page.locator('.chat-actions .chat-menu > button');
+    await expect(send).toBeVisible();
+    await expect(plus).toHaveText('+');
+    await expect(plus).toHaveAttribute('aria-label', /.+/);
+    const [a, b] = await Promise.all([send.boundingBox(), plus.boundingBox()]);
+    expect(a && b && Math.abs(a.y - b.y) < 4, `send at ${a?.y}, + at ${b?.y}`).toBe(true);
+    // The picks for a new chat wait in the menu.
+    await expect(page.locator('.chat-picks')).toHaveCount(0);
+    await plus.click();
+    await page.getByRole('menuitemcheckbox', { name: 'الوضع والنموذج' }).click();
+    await expect(page.locator('.chat-picks')).toBeVisible();
+  });
+}

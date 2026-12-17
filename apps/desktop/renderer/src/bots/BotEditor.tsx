@@ -156,6 +156,8 @@ interface BotEditorProps {
   onClose: () => void;
   /** Edit mode: start a new chat with this bot (the sheet closes first). */
   onNewChat?: (bot: BotSummary) => void;
+  /** Dec 17 tidy-up: skills are listed in the Skills pop-up only; the editor links there. */
+  onOpenSkills?: () => void;
 }
 
 /**
@@ -164,7 +166,7 @@ interface BotEditorProps {
  * (a bot with chats is archived: they stay, it leaves its rooms). Mount it only while open: it
  * remembers what had focus and gives it back on close.
  */
-export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat }: BotEditorProps) {
+export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpenSkills }: BotEditorProps) {
   const t = useT();
   const locale = useLocale();
   const still = useReducedMotion();
@@ -1007,6 +1009,25 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat }: Bot
                 {bot && <BotFilesSection bridge={bridge} botId={bot.id} />}
               </div>
             </details>
+
+            {bot && onOpenSkills && (
+              <div className="bot-field bot-skills-link">
+                <span className="field-label">{t('skillsTitle')}</span>
+                <p className="field-hint">
+                  {t('skillsLiveInPopup')}{' '}
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-small"
+                    onClick={() => {
+                      close();
+                      onOpenSkills();
+                    }}
+                  >
+                    {t('skillsOpenPopup')}
+                  </button>
+                </p>
+              </div>
+            )}
 
             {note && (
               <SuhailNote tone={note === 'botPackCopied' ? 'notice' : 'error'}>
