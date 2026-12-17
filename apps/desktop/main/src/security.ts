@@ -7,6 +7,13 @@ export const APP_HOST = 'majarra';
 export const APP_ORIGIN = `${APP_SCHEME}://${APP_HOST}`;
 
 /**
+ * The app scheme's privileges, registered before ready. Speed pass (2026-12-17): `codeCache` lets
+ * Chromium keep the renderer's compiled scripts between starts (it needs `standard`), so every start
+ * after the first skips compiling them again. It changes nothing about what the page may load.
+ */
+export const APP_SCHEME_PRIVILEGES = Object.freeze({ standard: true, secure: true, supportFetchAPI: true, codeCache: true });
+
+/**
  * Strict CSP for every renderer response. Everything is bundled locally
  * (fonts included, per BRAND.md), so nothing needs a remote origin.
  */
