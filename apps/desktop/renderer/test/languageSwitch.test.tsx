@@ -20,16 +20,28 @@ function renderApp(bridge: MockBridge | null, initialLocale: 'ar' | 'en' = 'ar')
 const html = () => document.documentElement;
 const header = () => one<HTMLElement>(document, 'header.topbar');
 
-/** Runs a palette command by its label, as a person would from the title bar's Commands button. */
+/**
+ * Runs a palette command by its label, as a person would from the title bar's Commands button.
+ * The label goes in as one paste, not key by key: typing a long Arabic label one key at a time
+ * re-filtered the palette per key and took seconds on Windows runners, past the test's limit, and
+ * the typing went on into the next test. Enter waits until the command is the active option.
+ */
 async function runCommand(user: ReturnType<typeof userEvent.setup>, label: string) {
   await user.click(within(header()).getByRole('button', { name: /الأوامر|Commands/ }));
-  await user.keyboard(label);
+  const palette = await screen.findByRole('dialog', { name: new RegExp(`^(${ar.paletteTitle}|${en.paletteTitle})$`) });
+  const box = within(palette).getByRole('combobox');
+  await user.paste(label);
+  expect(box).toHaveValue(label);
+  // The active option is the one Enter runs.
+  await waitFor(() => expect(document.getElementById(box.getAttribute('aria-activedescendant') ?? '')).toHaveTextContent(label));
   await user.keyboard('{Enter}');
 }
 
-/** DESIGN.md F3: the language switch lives in Settings, General. */
-const openSettings = (user: ReturnType<typeof userEvent.setup>, locale: 'ar' | 'en' = 'ar') =>
-  runCommand(user, (locale === 'ar' ? ar : en).cmdSettings);
+/** DESIGN.md F3: the language switch lives in Settings, General. Resolves once it is shown. */
+async function openSettings(user: ReturnType<typeof userEvent.setup>, locale: 'ar' | 'en' = 'ar') {
+  await runCommand(user, (locale === 'ar' ? ar : en).cmdSettings);
+  await screen.findByRole('group', { name: locale === 'ar' ? 'اللغة' : 'Language' });
+}
 
 describe('language switch (D21)', () => {
   it('shows both languages in Settings, the current one pressed, and none in the title bar', async () => {
