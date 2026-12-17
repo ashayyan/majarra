@@ -766,7 +766,7 @@ describe('Ask bar settings', () => {
 
   it('shows the keys and that the bar is ready', async () => {
     renderSection();
-    expect(await screen.findByRole('checkbox', { name: en.askBarEnabled })).toBeChecked();
+    expect(await screen.findByRole('switch', { name: en.askBarEnabled })).toBeChecked();
     expect(screen.getByRole('textbox', { name: en.askBarChordLabel })).toHaveValue('Ctrl+Alt+Space');
     expect(screen.getByText(/in any app to open the bar/)).toHaveTextContent('Press Ctrl+Alt+Space in any app to open the bar.');
   });
@@ -807,9 +807,9 @@ describe('Ask bar settings', () => {
 
   it('turns the hotkey off', async () => {
     const { user, invoke } = renderSection();
-    await user.click(await screen.findByRole('checkbox', { name: en.askBarEnabled }));
+    await user.click(await screen.findByRole('switch', { name: en.askBarEnabled }));
     expect(invoke).toHaveBeenCalledWith('askBar.set', { enabled: false, accelerator: 'Control+Alt+Space' });
-    await waitFor(() => expect(screen.getByRole('checkbox', { name: en.askBarEnabled })).not.toBeChecked());
+    await waitFor(() => expect(screen.getByRole('switch', { name: en.askBarEnabled })).not.toBeChecked());
   });
 
   it('says plainly when main refuses the keys', async () => {
@@ -822,7 +822,7 @@ describe('Ask bar settings', () => {
 
   it('speaks Arabic and keeps the keys left to right', async () => {
     renderSection({}, 'ar');
-    expect(await screen.findByRole('checkbox', { name: ar.askBarEnabled })).toBeChecked();
+    expect(await screen.findByRole('switch', { name: ar.askBarEnabled })).toBeChecked();
     expect(document.querySelector('bdi[dir="ltr"]')).toHaveTextContent('Ctrl+Alt+Space');
   });
 });
@@ -840,14 +840,14 @@ describe('Ask bar pointing settings (P12-F1)', () => {
 
   it('is off by default and says what is never read', async () => {
     renderSection();
-    expect(await screen.findByRole('checkbox', { name: en.askBarPointEnabled })).not.toBeChecked();
+    expect(await screen.findByRole('switch', { name: en.askBarPointEnabled })).not.toBeChecked();
     expect(screen.getByText(en.askBarPointHint)).toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: en.askBarPointAppsLabel })).not.toBeInTheDocument();
   });
 
   it('turning it on asks for apps first', async () => {
     const { user, invoke } = renderSection();
-    await user.click(await screen.findByRole('checkbox', { name: en.askBarPointEnabled }));
+    await user.click(await screen.findByRole('switch', { name: en.askBarPointEnabled }));
     expect(invoke).toHaveBeenCalledWith('askBar.set', { enabled: true, accelerator: 'Control+Alt+Space', point: true });
     expect(await screen.findByRole('textbox', { name: en.askBarPointAppsLabel })).toHaveValue('');
     expect(screen.getByText(en.askBarPointNoApps)).toBeInTheDocument();
@@ -876,7 +876,7 @@ describe('Ask bar pointing settings (P12-F1)', () => {
 
   it('speaks Arabic', async () => {
     renderSection({ askBarPointApps: ['notepad.exe'] }, 'ar');
-    expect(await screen.findByRole('checkbox', { name: ar.askBarPointEnabled })).toBeChecked();
+    expect(await screen.findByRole('switch', { name: ar.askBarPointEnabled })).toBeChecked();
     expect(screen.getByRole('textbox', { name: ar.askBarPointAppsLabel })).toHaveAttribute('dir', 'ltr');
   });
 });
@@ -912,7 +912,7 @@ describe('Ask bar settings without the ask bar', () => {
     );
     expect(await screen.findByText(en.askBarSettingsLoadFailed)).toBeInTheDocument();
     await userEvent.setup().click(screen.getByRole('button', { name: en.connRetry }));
-    expect(await screen.findByRole('checkbox', { name: en.askBarEnabled })).toBeChecked();
+    expect(await screen.findByRole('switch', { name: en.askBarEnabled })).toBeChecked();
   });
 });
 

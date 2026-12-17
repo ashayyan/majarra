@@ -209,6 +209,7 @@ export function TelegramSection({ bridge }: { bridge: MajarraBridge }) {
       <label className="phone-check">
         <input
           type="checkbox"
+          role="switch"
           checked={view.enabled}
           disabled={busy}
           onChange={(e) => void run(() => setTelegram(bridge, { enabled: e.target.checked, route: view.route }), 'telegramSaved')}

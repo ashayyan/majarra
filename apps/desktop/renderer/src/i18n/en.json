@@ -1141,6 +1141,7 @@
   "connGroupCatalogue": "Find an app",
   "connOwnElsewhere": "Google, GitHub and Slack sign-ins are under their own tab.",
   "connBack": "Back to the chat",
+  "connAddByAddress": "Add an app by its server address",
   "connUrlLabel": "App's server address",
   "connUrlPlaceholder": "https://mcp.example.com/mcp",
   "connUrlHint": "It starts with https://. The app's help pages give it, often under MCP.",

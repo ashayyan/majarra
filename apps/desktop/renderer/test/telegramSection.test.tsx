@@ -70,7 +70,7 @@ describe('P8-B6 telegram section', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('What you copied is not a bot token');
 
     // Turning on without the token is refused.
-    await user.click(screen.getByRole('checkbox', { name: 'Answer my Telegram messages' }));
+    await user.click(screen.getByRole('switch', { name: 'Answer my Telegram messages' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Paste the bot token first.');
 
     bridge.setTelegramClipboard(TOKEN);
@@ -84,7 +84,7 @@ describe('P8-B6 telegram section', () => {
     await waitFor(() => expect(bridge.telegramView().route).toEqual({ kind: 'room', roomId: room.id }));
 
     expect(screen.getByRole('button', { name: 'Pair my Telegram' })).toBeDisabled();
-    await user.click(screen.getByRole('checkbox', { name: 'Answer my Telegram messages' }));
+    await user.click(screen.getByRole('switch', { name: 'Answer my Telegram messages' }));
     expect(await screen.findByText('Listening to your Telegram bot.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Pair my Telegram' }));
     const code = bridge.telegramView().pairing?.code ?? '';

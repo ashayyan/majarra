@@ -141,6 +141,7 @@ export function AskBarSection({ bridge }: { bridge: MajarraBridge }) {
       <label className="phone-check">
         <input
           type="checkbox"
+          role="switch"
           checked={view.enabled}
           disabled={busy}
           onChange={(e) => void save({ enabled: e.target.checked, accelerator: view.accelerator })}
@@ -211,6 +212,7 @@ export function AskBarSection({ bridge }: { bridge: MajarraBridge }) {
       <label className="phone-check">
         <input
           type="checkbox"
+          role="switch"
           checked={view.point}
           disabled={busy}
           aria-describedby={ids.pointHint}

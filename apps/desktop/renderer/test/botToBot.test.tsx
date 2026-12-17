@@ -28,7 +28,7 @@ describe('P12-H5 bots talking to each other', () => {
 
   it('is on by default, and turning it off saves and says what changes', async () => {
     const { mock, user } = renderSection();
-    const box = await screen.findByRole('checkbox', { name: en.botToBotLabel });
+    const box = await screen.findByRole('switch', { name: en.botToBotLabel });
     expect(box).toBeChecked();
     expect(screen.getByText(en.botToBotOnHint)).toBeInTheDocument();
     await user.click(box);
@@ -39,13 +39,13 @@ describe('P12-H5 bots talking to each other', () => {
 
   it('shows in Arabic', async () => {
     renderSection({ botToBot: false }, 'ar');
-    expect(await screen.findByRole('checkbox', { name: ar.botToBotLabel })).not.toBeChecked();
+    expect(await screen.findByRole('switch', { name: ar.botToBotLabel })).not.toBeChecked();
     expect(screen.getByRole('heading', { name: ar.botToBotTitle })).toBeInTheDocument();
   });
 
   it('says so when a save fails, and keeps the old value', async () => {
     const { user } = renderSection({ fail: { 'settings.setBotToBot': 'INTERNAL' } });
-    const box = await screen.findByRole('checkbox', { name: en.botToBotLabel });
+    const box = await screen.findByRole('switch', { name: en.botToBotLabel });
     await user.click(box);
     expect(await screen.findByRole('alert')).toHaveTextContent(en.botToBotSaveFailed);
     expect(box).toBeChecked();

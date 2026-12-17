@@ -138,6 +138,7 @@ export function LearnedSection({ bridge }: { bridge: MajarraBridge }) {
       <label className="phone-check">
         <input
           type="checkbox"
+          role="switch"
           checked={ready.review}
           disabled={busy !== null}
           onChange={(e) => {

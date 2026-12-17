@@ -184,6 +184,7 @@ function AutoReviewToggle({ bridge }: { bridge: MajarraBridge }) {
       <label className="phone-check">
         <input
           type="checkbox"
+          role="switch"
           checked={enabled}
           disabled={busy}
           aria-describedby={hintId}

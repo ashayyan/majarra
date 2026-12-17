@@ -80,6 +80,7 @@ export function BriefSection({ bridge, onShown }: { bridge: MajarraBridge; /** S
       <label className="phone-check">
         <input
           type="checkbox"
+          role="switch"
           checked={settings.enabled}
           disabled={busy}
           onChange={(e) => void save({ enabled: e.target.checked, time: settings.time })}

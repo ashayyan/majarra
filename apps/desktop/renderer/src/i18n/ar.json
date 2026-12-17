@@ -1141,6 +1141,7 @@
   "connGroupCatalogue": "ابحث عن تطبيق",
   "connOwnElsewhere": "تجد تسجيلات الدخول إلى Google وGitHub وSlack في تبويبها الخاص.",
   "connBack": "عد إلى المحادثة",
+  "connAddByAddress": "أضف تطبيقًا بعنوان خادمه",
   "connUrlLabel": "عنوان خادم التطبيق",
   "connUrlPlaceholder": "https://mcp.example.com/mcp",
   "connUrlHint": "يبدأ بـ https://. تجده في صفحات مساعدة التطبيق، غالبًا تحت MCP.",

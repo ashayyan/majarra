@@ -222,6 +222,7 @@ export function VoiceSection({ bridge }: { bridge: MajarraBridge }) {
           <label className="phone-check">
             <input
               type="checkbox"
+              role="switch"
               checked={setting.on}
               disabled={busy}
               onChange={(e) => void act(() => setVoice(bridge, { ...setting, on: e.target.checked }), 'voiceSaveFailed')}

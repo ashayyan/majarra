@@ -78,6 +78,14 @@ describe('connected apps in four groups', () => {
       const tabs = within(list).getAllByRole('tab');
       expect(tabs.map((tab) => tab.textContent)).toEqual([words.connGroupApps, words.connGroupOwn, words.connGroupLocal, words.connGroupCatalogue]);
       expect(tabs.filter((tab) => tab.tabIndex === 0)).toEqual([tabs[0]]);
+      // UX-12 (DESIGN F9): apps first; adding by server address is the last row, folded.
+      const fold = screen.getByText(words.connAddByAddress);
+      expect(screen.getByLabelText(words.connUrlLabel)).not.toBeVisible();
+      const panel = fold.closest('[role="tabpanel"]');
+      if (!panel) throw new Error('no tab panel');
+      const blocks = [...panel.querySelectorAll(':scope > *')];
+      expect(blocks.at(-1)).toBe(fold.closest('details'));
+      fireEvent.click(fold);
       expect(screen.getByLabelText(words.connUrlLabel)).toBeVisible();
       expect(screen.queryByRole('heading', { name: words.catTitle })).toBeNull();
 
@@ -103,6 +111,18 @@ describe('connected apps in four groups', () => {
     await user.click(screen.getByRole('tab', { name: en.connGroupCatalogue }));
     await user.click(screen.getByRole('tab', { name: en.connGroupApps }));
     expect(screen.getByLabelText(en.connUrlLabel)).toHaveValue('https://half.example');
+  });
+});
+
+describe('UX-12 add by address, folded', () => {
+  it('opens from its summary and still connects a custom address', async () => {
+    const user = userEvent.setup();
+    renderScreen(createMockBridge());
+    await user.click(screen.getByText(en.connAddByAddress));
+    await user.type(screen.getByLabelText(en.connUrlLabel), 'https://mcp.example.org/mcp');
+    await user.click(screen.getByRole('button', { name: en.connConnect }));
+    expect(await screen.findByText('https://mcp.example.org/mcp')).toBeInTheDocument();
+    expect(document.querySelector('[data-connection][data-status="connected"]')).not.toBeNull();
   });
 });
 

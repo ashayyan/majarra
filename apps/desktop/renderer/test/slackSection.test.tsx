@@ -56,7 +56,7 @@ describe('P12-I1 slack section', () => {
     await user.type(screen.getByRole('textbox', { name: 'Your Slack member ID' }), 'u012abcdef');
     await user.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(bridge.slackView().ownerId).toBe('U012ABCDEF'));
-    await user.click(screen.getByRole('checkbox', { name: 'Answer my Slack messages' }));
+    await user.click(screen.getByRole('switch', { name: 'Answer my Slack messages' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Paste both Slack tokens first.');
     expect(bridge.slackView().enabled).toBe(false);
   });
@@ -65,7 +65,7 @@ describe('P12-I1 slack section', () => {
     const user = userEvent.setup();
     const bridge = createMockBridge({ slack: { ...VIEW, ownerId: 'U012ABCDEF', appToken: true, botToken: true } });
     renderSlack(bridge);
-    await user.click(await screen.findByRole('checkbox', { name: 'Answer my Slack messages' }));
+    await user.click(await screen.findByRole('switch', { name: 'Answer my Slack messages' }));
     expect(await screen.findByText('Listening to your Slack direct messages.')).toBeInTheDocument();
     expect(bridge.slackView().enabled).toBe(true);
     await user.click(screen.getByRole('button', { name: 'Remove Slack tokens' }));

@@ -213,7 +213,7 @@ const renderSection = (opts: MockBridgeOptions = {}, locale: 'en' | 'ar' = 'en')
 describe('P12-B3 voice settings', () => {
   it('asks with the size before it downloads, and is ready after', async () => {
     const { mock, user } = renderSection();
-    await user.click(await screen.findByRole('checkbox', { name: en.voiceLabel }));
+    await user.click(await screen.findByRole('switch', { name: en.voiceLabel }));
     expect(screen.getByText(en.voiceNeedsModelHint)).toBeInTheDocument();
     const downloads = screen.getAllByRole('button', { name: en.voiceDownload });
     await user.click(downloads[0] as HTMLElement);
@@ -239,7 +239,7 @@ describe('P12-B3 voice settings', () => {
 
   it('asks for the language only for the model that needs it', async () => {
     const { user } = renderSection();
-    await screen.findByRole('checkbox', { name: en.voiceLabel });
+    await screen.findByRole('switch', { name: en.voiceLabel });
     expect(screen.queryByRole('combobox', { name: en.voiceLanguageLabel })).toBeNull();
     await user.click(screen.getByRole('radio', { name: new RegExp(en.voiceModelCohere) }));
     expect(await screen.findByRole('combobox', { name: en.voiceLanguageLabel })).toBeInTheDocument();
@@ -252,7 +252,7 @@ describe('P12-B3 voice settings', () => {
 
   it('shows in Arabic, with Western digits', async () => {
     renderSection({}, 'ar');
-    expect(await screen.findByRole('checkbox', { name: ar.voiceLabel })).toBeInTheDocument();
+    expect(await screen.findByRole('switch', { name: ar.voiceLabel })).toBeInTheDocument();
     expect(voiceSize(1_040_000_000, 'ar')).toMatch(/[0-9]/);
     expect(voiceSize(1_040_000_000, 'ar')).not.toMatch(/[٠-٩]/);
   });
@@ -260,6 +260,6 @@ describe('P12-B3 voice settings', () => {
   it('stays out of the way when main has no voice', async () => {
     const { channels } = renderSection({ fail: { 'voice.status': 'NOT_IMPLEMENTED' } });
     await waitFor(() => expect(channels()).toContain('voice.status'));
-    expect(screen.queryByRole('checkbox', { name: en.voiceLabel })).toBeNull();
+    expect(screen.queryByRole('switch', { name: en.voiceLabel })).toBeNull();
   });
 });
