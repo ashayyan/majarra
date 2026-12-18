@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import ar from '../src/i18n/ar.json' with { type: 'json' };
 
 // P2-F1: the galaxy home against the real renderer build, the preload stubbed at the window.majarra
 // boundary (as bots.spec.ts and rooms.spec.ts do). Three bots, one room, a bot thread with an
@@ -110,17 +111,17 @@ test('Arabic home: a list of planets with their states; arrows in reading order;
   await page.goto('/');
   const list = sky(page);
   await expect(page.getByRole('main').getByRole('heading', { level: 2 })).toHaveText('سماؤك');
-  // The approval left waiting before the app opened shows as a gold ring, said in words.
+  // The approval left waiting before the app opened is identified by the planet and its label.
   await expect(list.getByRole('button', { name: 'Computer operator، ينتظرك' })).toBeVisible();
   await expect(page.getByRole('main').getByText('Computer operator ينتظر موافقتك.')).toBeVisible();
 
   // Live: a room member's run lights its planet, the next member's run flies a comet.
   await emit(page, run(BOTS[0]?.id ?? '', 'r1', 'text_delta', 0));
-  await expect(list.getByRole('button', { name: 'General، يعمل' })).toBeVisible();
+  await expect(list.getByRole('button', { name: `General، ${ar.botStateWriting}` })).toBeVisible();
   await emit(page, { ...run(BOTS[0]?.id ?? '', 'r1', 'result', 1), event: { type: 'result', status: 'completed', runId: 'r1', seq: 1 } });
   await emit(page, run(BOTS[1]?.id ?? '', 'r2', 'text_delta', 0));
   await expect(page.locator('.galaxy-comet')).toHaveCount(1);
-  await expect(list.getByRole('button', { name: 'الباحث، يعمل' })).toBeVisible();
+  await expect(list.getByRole('button', { name: `الباحث، ${ar.botStateWriting}` })).toBeVisible();
   await expect(page.locator('.galaxy-comet')).toHaveCount(0, { timeout: 5_000 });
 
   // One tab stop: Tab from the hold button's neighbour lands on the Sun; arrows go forward with ArrowLeft in Arabic.
@@ -128,7 +129,7 @@ test('Arabic home: a list of planets with their states; arrows in reading order;
   await page.keyboard.press('ArrowLeft');
   await expect(list.getByRole('button', { name: 'General، ساكن' })).toBeFocused();
   await page.keyboard.press('ArrowLeft');
-  await expect(list.getByRole('button', { name: 'الباحث، يعمل' })).toBeFocused();
+  await expect(list.getByRole('button', { name: `الباحث، ${ar.botStateWriting}` })).toBeFocused();
   await page.keyboard.press('ArrowRight');
   await expect(list.getByRole('button', { name: 'General، ساكن' })).toBeFocused();
   await expect(list.locator('button[tabindex="0"]')).toHaveCount(1);
@@ -189,7 +190,7 @@ test('reduced motion: nothing animates, the orbits hold, a hand-off is a still m
   await emit(page, run(BOTS[0]?.id ?? '', 'r1', 'text_delta', 0));
   await emit(page, { ...run(BOTS[0]?.id ?? '', 'r1', 'result', 1), event: { type: 'result', status: 'completed', runId: 'r1', seq: 1 } });
   await emit(page, run(BOTS[1]?.id ?? '', 'r2', 'text_delta', 0));
-  await expect(list.getByRole('button', { name: 'الباحث، يعمل' })).toBeVisible();
+  await expect(list.getByRole('button', { name: `الباحث، ${ar.botStateWriting}` })).toBeVisible();
   await expect(page.locator('.galaxy-comet[data-still]')).toHaveCount(1);
   const where = () => page.locator('.galaxy-planet').evaluateAll((els) => els.map((e) => (e as HTMLElement).style.cssText).join('|'));
   const before = await where();
@@ -230,7 +231,8 @@ test('360 px: the usage chip does not extend into the header actions', async ({ 
   const actions = header.locator('.topbar-actions');
   const usageBox = await usage.boundingBox();
   const actionsBox = await actions.boundingBox();
-  expect(usageBox!.x).toBeGreaterThanOrEqual(actionsBox!.x + actionsBox!.width);
+  if (!usageBox || !actionsBox) throw new Error('Expected visible usage and action controls');
+  expect(usageBox.x).toBeGreaterThanOrEqual(actionsBox.x + actionsBox.width);
   await header.getByRole('button', { name: 'أوقف كل البوتات' }).click();
   await expect.poll(() => page.evaluate(() =>
     (window as unknown as { galaxyStub: { calls: { channel: string }[] } }).galaxyStub.calls.filter((c) => c.channel === 'run.stopAll').length,

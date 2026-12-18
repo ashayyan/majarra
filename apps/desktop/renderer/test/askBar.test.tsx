@@ -581,7 +581,7 @@ describe('approvals in the bar (P12-B5)', () => {
     const { card } = await waiting();
     expect(within(card).getByText('shell')).toHaveAttribute('dir', 'ltr');
     expect(within(card).getByRole('region', { name: en.approvalCommand })).toHaveTextContent('dir');
-    expect(within(card).getByRole('button', { name: en.approvalDeny })).toHaveFocus();
+    await waitFor(() => expect(within(card).getByRole('button', { name: en.approvalDeny })).toHaveFocus());
     expect(screen.getByRole('status')).toHaveTextContent(en.askBarStateApproval);
   });
 
