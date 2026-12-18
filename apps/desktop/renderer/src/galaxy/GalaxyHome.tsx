@@ -31,7 +31,7 @@ const LISTS: Record<Locale, Intl.ListFormat> = {
 };
 
 /** Until the sky is measured (and in jsdom, which has no layout): a 1280x800 window's sky. */
-const FALLBACK = { width: 760, height: 440 };
+const FALLBACK = { width: 760, height: 440, roomInset: 0 };
 const HOLD_KEY = 'majarra.galaxy.hold';
 /** About how tall a planet's menu is (three items), to place it under or over the planet. */
 const MENU_HEIGHT = 170;
@@ -124,28 +124,35 @@ export function GalaxyHome({
   const prefersStill = useReducedMotion(reducedMotion);
   const listId = useId();
   const skyRef = useRef<HTMLDivElement>(null);
+  const roomsRef = useRef<HTMLLIElement>(null);
+  const hasRooms = rooms.length > 0;
   const [size, setSize] = useState(FALLBACK);
-  const g = useMemo(() => skyGeometry(size.width, size.height, bots.length), [size, bots.length]);
+  const g = useMemo(() => skyGeometry(size.width, size.height, bots.length, size.roomInset), [size, bots.length]);
   const stars = useMemo(() => skyStars(g), [g]);
 
   useLayoutEffect(() => {
     const el = skyRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
+    const roomList = roomsRef.current;
     const read = () => {
-      const { width, height } = el.getBoundingClientRect();
+      const bounds = el.getBoundingClientRect();
+      const width = Math.round(bounds.width);
+      const height = Math.round(bounds.height);
+      const roomInset = roomList ? Math.ceil(roomList.getBoundingClientRect().bottom - bounds.top) : 0;
       if (width > 0 && height > 0) {
         setSize((old) =>
-          Math.round(old.width) === Math.round(width) && Math.round(old.height) === Math.round(height)
+          old.width === width && old.height === height && old.roomInset === roomInset
             ? old
-            : { width: Math.round(width), height: Math.round(height) },
+            : { width, height, roomInset },
         );
       }
     };
     read();
     const ro = new ResizeObserver(read);
     ro.observe(el);
+    if (roomList) ro.observe(roomList);
     return () => ro.disconnect();
-  }, []);
+  }, [hasRooms]);
 
   // --- Holding still ---------------------------------------------------------------------------
   const [hold, setHold] = useState(() => {
@@ -451,8 +458,8 @@ export function GalaxyHome({
             </li>
           )}
 
-          {rooms.length > 0 && (
-            <li className="galaxy-rooms">
+          {hasRooms && (
+            <li ref={roomsRef} className="galaxy-rooms">
               <ul className="galaxy-rooms-list" aria-label={t('roomsNav')}>
                 {rooms.map((room, i) => {
                   const key = `room:${room.id}`;

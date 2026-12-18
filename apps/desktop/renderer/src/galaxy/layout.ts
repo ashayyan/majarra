@@ -35,16 +35,16 @@ export function skyScale(width: number, height: number): 2 | 3 {
   return width >= 620 && height >= 400 ? 3 : 2;
 }
 
-export function skyGeometry(width: number, height: number, count: number): SkyGeometry {
+export function skyGeometry(width: number, height: number, count: number, roomInset = 0): SkyGeometry {
   const w = Math.max(240, width);
   const h = Math.max(240, height);
   const s = skyScale(w, h);
   const half = (PLANET_FRAME / 2) * s;
-  const top = half + 4;
+  const top = roomInset + half + 4;
   const bottom = h - Math.round(DUNE_ART * (s + 1) * 0.55) - half - LABEL;
   const cx = snap(w / 2, s);
   const cy = snap((top + bottom) / 2, s);
-  const ryMax = Math.max(40, (bottom - top) / 2);
+  const ryMax = Math.max(0, (bottom - top) / 2);
   const rxMax = Math.max(60, w / 2 - half - (w < 480 ? 6 : 34));
   // Seen from just above the plane: flat when the sky is wide, rounder when it is tall.
   const ry = Math.min(ryMax, rxMax * (h > w ? 1 : 0.9));

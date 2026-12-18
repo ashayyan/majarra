@@ -236,3 +236,15 @@ test('360 px: the usage chip does not extend into the header actions', async ({ 
     (window as unknown as { galaxyStub: { calls: { channel: string }[] } }).galaxyStub.calls.filter((c) => c.channel === 'run.stopAll').length,
   )).toBe(1);
 });
+
+test('360 px: a long room list cannot cover any planet', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await stubPreload(page, { roomCount: 6 });
+  await page.goto('/');
+  const list = sky(page);
+  await expect(list.locator('.galaxy-room')).toHaveCount(6);
+  for (const bot of BOTS) {
+    const planet = list.locator(`button[data-bot="${bot.id}"]`);
+    await planet.click({ trial: true, timeout: 3_000 });
+  }
+});

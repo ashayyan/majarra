@@ -248,6 +248,9 @@
   position: absolute;
   inset-block-start: var(--s-3);
   inset-inline-end: var(--s-3);
+  max-inline-size: calc(100% - 2 * var(--s-3));
+  max-block-size: 20%;
+  overflow: auto;
   z-index: 20000;
 }
 
@@ -277,6 +280,10 @@
 .galaxy-room:hover {
   border-color: var(--line);
   color: var(--canopus);
+}
+
+.galaxy-room:focus-visible {
+  outline-offset: -2px;
 }
 
 /* The room's dot rhythm as a sample: the same colour as its line. */
@@ -431,5 +438,12 @@
 
 .shell--narrow .galaxy-rooms {
   inset-block-start: var(--s-2);
-  inset-inline-end: var(--s-2);
+  inset-inline: var(--s-2);
+  max-inline-size: none;
+}
+
+.shell--narrow .galaxy-rooms-list {
+  flex-direction: row;
+  inline-size: max-content;
+  margin-inline-start: auto;
 }
