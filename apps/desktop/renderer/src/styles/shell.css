@@ -166,6 +166,9 @@
 }
 
 .kpi-cost {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-weight: 600;
   color: var(--canopus);
   font-variant-numeric: tabular-nums;
@@ -877,6 +880,10 @@
 .shell--narrow .topbar-readout {
   flex-direction: column-reverse;
   gap: 0;
+}
+
+.shell--narrow :is(.kpi-activity, .kpi-today) {
+  max-inline-size: 100%;
 }
 
 .shell--narrow .kpi-activity {

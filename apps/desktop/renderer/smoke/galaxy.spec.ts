@@ -11,9 +11,9 @@ const BOTS = [
 ];
 const OPERATOR_THREAD = '3a1d2c4b-5e6f-4a7b-8c9d-0e1f2a3b4c5d';
 
-async function stubPreload(page: Page): Promise<void> {
+async function stubPreload(page: Page, { roomCount = 1, costUsd = 0 } = {}): Promise<void> {
   await page.addInitScript(
-    ({ seed, operatorThread }) => {
+    ({ seed, operatorThread, roomCount, costUsd }) => {
       const at = '2026-12-10T08:00:00.000Z';
       const bots = seed.map((b) => ({
         ...b,
@@ -27,9 +27,15 @@ async function stubPreload(page: Page): Promise<void> {
         createdAt: at,
         updatedAt: at,
       }));
-      const rooms = [
-        { id: 'room-1', name: 'فريق البداية', memberIds: [seed[0]?.id, seed[1]?.id], leadBotId: seed[0]?.id, capDaily: null, createdAt: at, updatedAt: at },
-      ];
+      const rooms = Array.from({ length: roomCount }, (_, i) => ({
+        id: `room-${i + 1}`,
+        name: i === 0 ? 'فريق البداية' : `Room for a longer project name ${i + 1}`,
+        memberIds: [seed[0]?.id, seed[1]?.id],
+        leadBotId: seed[0]?.id,
+        capDaily: null,
+        createdAt: at,
+        updatedAt: at,
+      }));
       const threads: Record<string, unknown>[] = [
         { id: operatorThread, title: 'Clean the build folder', createdAt: at, updatedAt: at, botId: seed[2]?.id },
       ];
@@ -49,6 +55,10 @@ async function stubPreload(page: Page): Promise<void> {
               return { ok: true, data: { bots } };
             case 'room.list':
               return { ok: true, data: { rooms } };
+            case 'usage.today':
+              return { ok: true, data: { costUsd, backgroundCostUsd: 0, tokens: 0, capUsd: null } };
+            case 'run.stopAll':
+              return { ok: true, data: { stopped: 0 } };
             case 'approval.listPending':
               return {
                 ok: true,
@@ -78,7 +88,7 @@ async function stubPreload(page: Page): Promise<void> {
       const emit = (p: unknown) => listeners.forEach((l) => l(p));
       Object.assign(window, { majarra: Object.freeze(api), galaxyStub: { calls, emit } });
     },
-    { seed: BOTS, operatorThread: OPERATOR_THREAD },
+    { seed: BOTS, operatorThread: OPERATOR_THREAD, roomCount, costUsd },
   );
 }
 
@@ -205,4 +215,24 @@ test('360 px: the sky fits the column, no sideways scroll, every planet reachabl
     const b = await list.getByRole('button', { name }).boundingBox();
     expect(b && box && b.x >= box.x && b.x + b.width <= box.x + box.width, name).toBe(true);
   }
+});
+
+test('360 px: the usage chip does not extend into the header actions', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await stubPreload(page, { costUsd: 1e18 });
+  await page.goto('/');
+  const header = page.locator('.topbar');
+  await expect(header.locator('[data-signal="waiting"]')).toBeVisible();
+  await emit(page, run(BOTS[0]?.id ?? '', 'active', 'text_delta', 0));
+  await expect(header.locator('[data-signal="running"]')).toBeVisible();
+  await expect(header.locator('.kpi-cost')).toHaveText('$1,000,000,000,000,000,000.00');
+  const usage = header.getByRole('button', { name: 'افتح الاستهلاك' });
+  const actions = header.locator('.topbar-actions');
+  const usageBox = await usage.boundingBox();
+  const actionsBox = await actions.boundingBox();
+  expect(usageBox!.x).toBeGreaterThanOrEqual(actionsBox!.x + actionsBox!.width);
+  await header.getByRole('button', { name: 'أوقف كل البوتات' }).click();
+  await expect.poll(() => page.evaluate(() =>
+    (window as unknown as { galaxyStub: { calls: { channel: string }[] } }).galaxyStub.calls.filter((c) => c.channel === 'run.stopAll').length,
+  )).toBe(1);
 });
