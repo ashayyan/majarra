@@ -232,6 +232,10 @@
   color: var(--sand);
 }
 
+.btn-palette-icon {
+  display: none;
+}
+
 .keys {
   display: inline-flex;
   gap: var(--s-1);
@@ -862,8 +866,12 @@
 /* Narrow: still one row. The name and the chip's label go first; Stop all always stays. */
 .shell--narrow .topbar {
   min-block-size: 60px;
-  gap: var(--s-2);
-  padding-inline: var(--s-3);
+  gap: var(--s-1);
+  padding-inline: var(--s-2);
+}
+
+.shell--narrow .brand {
+  gap: 0;
 }
 
 .shell--narrow .brand-ar,
@@ -880,6 +888,20 @@
 .shell--narrow .topbar-readout {
   flex-direction: column-reverse;
   gap: 0;
+}
+
+.shell--narrow .btn-palette {
+  inline-size: var(--control-h);
+  justify-content: center;
+  padding-inline: 0;
+}
+
+.shell--narrow .btn-palette .keys {
+  display: none;
+}
+
+.shell--narrow .btn-palette-icon {
+  display: inline-flex;
 }
 
 .shell--narrow :is(.kpi-activity, .kpi-today) {

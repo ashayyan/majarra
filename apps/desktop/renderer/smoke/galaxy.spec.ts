@@ -239,6 +239,15 @@ test('360 px: the usage chip does not extend into the header actions', async ({ 
   )).toBe(1);
 });
 
+test('360 px: an ordinary total fits in the usage chip', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await stubPreload(page, { costUsd: 3.24 });
+  await page.goto('/');
+  const cost = page.locator('.topbar .kpi-cost');
+  await expect(cost).toHaveText('$3.24');
+  expect(await cost.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+});
+
 test('360 px: a long room list cannot cover any planet', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   await stubPreload(page, { roomCount: 6 });

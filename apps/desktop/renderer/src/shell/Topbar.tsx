@@ -94,12 +94,14 @@ function PaletteButton({ open, onOpen }: { open: boolean; onOpen: () => void }) 
     <button
       type="button"
       className="btn btn-ghost btn-palette"
+      title={t('paletteOpen')}
       aria-haspopup="dialog"
       aria-expanded={open}
       aria-keyshortcuts={SHORTCUTS.palette.aria}
       onClick={onOpen}
     >
       <span className="btn-palette-label">{t('paletteOpen')}</span>
+      <span className="btn-palette-icon"><PixelIcon name="search" scale={2} /></span>
       <Keys keys={SHORTCUTS.palette.keys} />
     </button>
   );
