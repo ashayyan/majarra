@@ -2631,13 +2631,14 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
               <rect
                 class="usage-trend-bar"
                 data-day="2026-12-06"
+                data-estimated="true"
                 height="132.3408"
                 width="19.200000000000003"
                 x="578.4"
                 y="27.6592"
               >
                 <title>
-                  Sun 6 Dec: $0.165
+                  Sun 6 Dec: ≈$0.165 estimate
                 </title>
               </rect>
               <rect
@@ -2667,13 +2668,14 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
               <rect
                 class="usage-trend-bar"
                 data-day="2026-12-09"
+                data-estimated="true"
                 height="132.60639999999998"
                 width="19.200000000000003"
                 x="650.4"
                 y="27.39360000000002"
               >
                 <title>
-                  Wed 9 Dec: $0.166
+                  Wed 9 Dec: ≈$0.166 estimate
                 </title>
               </rect>
               <rect
@@ -2988,7 +2990,7 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                   Sun 6 Dec
                 </th>
                 <td>
-                  $0.165
+                  ≈$0.165 estimate
                 </td>
               </tr>
               <tr>
@@ -3018,7 +3020,7 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                   Wed 9 Dec
                 </th>
                 <td>
-                  $0.166
+                  ≈$0.166 estimate
                 </td>
               </tr>
               <tr>
@@ -7559,13 +7561,14 @@ exports[`UsageScreen > matches the snapshot (light) 1`] = `
               <rect
                 class="usage-trend-bar"
                 data-day="2026-12-06"
+                data-estimated="true"
                 height="132.3408"
                 width="19.200000000000003"
                 x="578.4"
                 y="27.6592"
               >
                 <title>
-                  Sun 6 Dec: $0.165
+                  Sun 6 Dec: ≈$0.165 estimate
                 </title>
               </rect>
               <rect
@@ -7595,13 +7598,14 @@ exports[`UsageScreen > matches the snapshot (light) 1`] = `
               <rect
                 class="usage-trend-bar"
                 data-day="2026-12-09"
+                data-estimated="true"
                 height="132.60639999999998"
                 width="19.200000000000003"
                 x="650.4"
                 y="27.39360000000002"
               >
                 <title>
-                  Wed 9 Dec: $0.166
+                  Wed 9 Dec: ≈$0.166 estimate
                 </title>
               </rect>
               <rect
@@ -7916,7 +7920,7 @@ exports[`UsageScreen > matches the snapshot (light) 1`] = `
                   Sun 6 Dec
                 </th>
                 <td>
-                  $0.165
+                  ≈$0.165 estimate
                 </td>
               </tr>
               <tr>
@@ -7946,7 +7950,7 @@ exports[`UsageScreen > matches the snapshot (light) 1`] = `
                   Wed 9 Dec
                 </th>
                 <td>
-                  $0.166
+                  ≈$0.166 estimate
                 </td>
               </tr>
               <tr>

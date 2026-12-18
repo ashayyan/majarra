@@ -31,6 +31,8 @@ describe('P5-F2 onboarding: shown once, resumable, skippable', () => {
     await renderApp();
     const dialog = await welcome();
     expect(dialog).toHaveAttribute('aria-modal', 'true');
+    expect(dialog.querySelector('.onb-bar .majarra-mark')).toHaveAttribute('aria-hidden', 'true');
+    expect(dialog.querySelector('.onb-sky .sprite-suhail')).toBeInTheDocument();
     const heading = within(dialog).getByRole('heading', { level: 2, name: 'Suhail will guide you' });
     await waitFor(() => expect(heading).toHaveFocus());
     expect(within(dialog).getByText('Step 1 of 4')).toBeInTheDocument();

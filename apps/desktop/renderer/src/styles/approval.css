@@ -39,9 +39,10 @@
   display: inline-block;
   padding-block: 2px;
   padding-inline: var(--s-2);
-  color: var(--ember);
+  color: var(--danger);
   background: var(--surface);
-  border: 1px solid var(--ember);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-s);
   font-weight: 600;
 }
 
@@ -90,7 +91,7 @@
 
 /* P12-L9: a public post that looks like it holds private data says what was found. */
 .approval-private {
-  border-inline-start: 3px solid var(--ember);
+  border-inline-start: 3px solid var(--accent);
   padding-inline-start: var(--s-3);
   color: var(--ember);
 }

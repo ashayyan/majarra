@@ -7,6 +7,7 @@
  * a bot's thread (thread.botId, P2-B1). Runs of a plain chat belong to nobody and are ignored.
  */
 import type { BotState } from './model';
+import type { RunEvent } from '../chat/chatState';
 
 /** A member's run that starts this soon after another member's run ended in the same thread is a hand-off. */
 export const HANDOFF_MS = 20_000;
@@ -18,7 +19,7 @@ const ENDED_KEEP = 200;
 export interface LiveRun {
   botId: string;
   threadId: string;
-  state: 'thinking' | 'waiting';
+  state: Exclude<BotState, 'idle' | 'error'>;
 }
 
 export interface Handoff {
@@ -49,7 +50,7 @@ export const EMPTY_SKY: SkyLive = {
 };
 
 export type SkyAction =
-  | { type: 'event'; threadId: string; botId: string | null; runId: string; kind: string; at: number }
+  | { type: 'event'; threadId: string; botId: string | null; runId: string; kind: RunEvent['type']; at: number }
   /** Approvals still waiting on the person when the app opened (approval.listPending per bot thread). */
   | { type: 'pending'; items: readonly { runId: string; threadId: string; botId: string }[] }
   | { type: 'handoffDone'; id: string };
@@ -90,9 +91,11 @@ function onEvent(state: SkyLive, a: Extract<SkyAction, { type: 'event' }>): SkyL
     return { ...state, runs, errored, lastEnded, ended: [...state.ended, a.runId].slice(-ENDED_KEEP) };
   }
 
-  const next: LiveRun['state'] = a.kind === 'approval_request' ? 'waiting' : 'thinking';
-  // A usage line while the card waits does not mean the person answered.
-  const runState = known?.state === 'waiting' && a.kind === 'usage' ? 'waiting' : next;
+  const runState: LiveRun['state'] =
+    a.kind === 'approval_request' ? 'waiting' :
+    a.kind === 'text_delta' ? 'writing' :
+    a.kind === 'tool_call' ? 'tool' :
+    known?.state ?? 'thinking';
   if (known && known.state === runState) return state;
   runs.set(a.runId, { botId, threadId: a.threadId, state: runState });
 
@@ -112,13 +115,14 @@ function onEvent(state: SkyLive, a: Extract<SkyAction, { type: 'event' }>): SkyL
   return { ...state, runs, errored, handoffs };
 }
 
-/** Each bot's state: waiting for you beats working, which beats a stop on an error. */
+const PRIORITY: Record<BotState, number> = { idle: 0, error: 1, thinking: 2, writing: 3, tool: 4, waiting: 5 };
+
+/** A pending approval beats any concurrent activity, which beats a stopped run. */
 export function botStates(live: SkyLive): Map<string, BotState> {
   const out = new Map<string, BotState>();
   for (const id of live.errored) out.set(id, 'error');
   for (const run of live.runs.values()) {
-    if (run.state === 'waiting') out.set(run.botId, 'waiting');
-    else if (out.get(run.botId) !== 'waiting') out.set(run.botId, 'thinking');
+    if (PRIORITY[run.state] > PRIORITY[out.get(run.botId) ?? 'idle']) out.set(run.botId, run.state);
   }
   return out;
 }

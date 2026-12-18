@@ -164,8 +164,9 @@ body {
 }
 
 .btn:focus-visible {
-  outline: var(--focus-width) solid var(--gold);
+  outline: var(--focus-outline);
   outline-offset: 2px;
+  box-shadow: var(--focus-halo);
 }
 
 .btn:hover {
@@ -178,7 +179,11 @@ body {
   border: 0;
 }
 
-/* Secondary: a quiet fill, no border, so the one gold button leads (STYLE.md §6). */
+.btn-primary:hover:not(:disabled, [aria-disabled='true']) {
+  background: var(--primary-hover);
+  filter: none;
+}
+
 .btn-ghost {
   background: var(--raised);
   color: var(--canopus);
@@ -225,7 +230,7 @@ body {
 }
 
 .btn-icon:hover {
-  background: var(--raised);
+  background: var(--surface-hover);
   color: var(--canopus);
 }
 

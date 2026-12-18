@@ -1,4 +1,4 @@
-/* Majarra design tokens v2. Source of truth: docs/STYLE.md (§1 colour, §2 type, §3 shape, §4 elevation). */
+/* Majarra Abyss tokens. Brand and color roles: design-redesign/brand/identity.md. */
 :root {
   --f-body: 'IBM Plex Sans Arabic', system-ui, sans-serif;
   --f-display: 'Readex Pro Variable', 'Readex Pro', 'IBM Plex Sans Arabic', system-ui, sans-serif;
@@ -14,6 +14,12 @@
   --s-7: 48px;
 
   --focus-width: 2px;
+  --dur-instant: 100ms;
+  --dur-fast: 180ms;
+  --dur-base: 280ms;
+  --dur-slow: 480ms;
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   --border-card: 1px;
   /* v2 drops the hard drop shadow; kept as a token so old rules render none. */
   --shadow-card: 0px;
@@ -28,6 +34,8 @@
    a planet keeps its colour in both themes so a bot is always recognisable (BRAND.md §3).
    Halos, orbit rings, comet tails, Sadu and stars use the theme tokens below instead. */
 :root {
+  --mark-sweep: #22C7EE;
+  --mark-core: #FF8A78;
   --art-canopus: #FFF4D6;
   --art-sand: #D9CBB0;
   --art-gold: #E8B04B;
@@ -50,46 +58,90 @@
 :root,
 [data-theme='dark'] {
   color-scheme: dark;
-  --night: #0D0E14;
-  --surface: #14161F;
-  --raised: #1D202C;
-  --line: #2B2F3E;
-  --canopus: #F3EEE2;
-  --sand: #C9C2B3;
-  --muted: #9A9384;
-  --gold: #E8B04B;
-  --control: #70758A;
+  --background: #06111B;
+  --surface: #0E1D2B;
+  --surface-raised: #14273A;
+  --surface-hover: #1A3248;
+  --primary: #22C7EE;
+  --primary-hover: #4CD5F5;
+  --primary-soft: rgba(34, 199, 238, 0.14);
+  --primary-ink: var(--primary);
+  --on-primary: var(--background);
+  --accent: #FF8A78;
+  --accent-soft: rgba(255, 138, 120, 0.14);
+  --text: #E7F7FB;
+  --text-secondary: #B5D2DF;
+  --text-muted: #8BA8BA;
+  --text-subtle: #5A7A8F;
+  --border-subtle: rgba(231, 247, 251, 0.08);
+  --border-active: rgba(34, 199, 238, 0.28);
+  --border-control: var(--text-subtle);
+  --success: #34D399;
+  --warning: #FBBF24;
+  --danger: #FF6B6B;
+  --info: var(--primary);
+  --chart-1: #22C7EE;
+  --chart-2: #FF8A78;
+  --chart-3: #6EE7B7;
+  --chart-4: #A78BFA;
+  --chart-5: #FCD34D;
+  --chart-6: #60A5FA;
   --elev-1: 0 8px 24px rgb(0 0 0 / 0.35);
-  --on-gold: #0D0E14;
-  --oasis: #4FB89A;
-  --ember: #EE7A5F;
-  --sky: #79B2E6;
-  --rose: #D58AB0;
-  --comet-head: #FFF4D6;
-  /* Near dune of the empty-state horizon (UX-6): a night silhouette. */
-  --dune-near: #14161F;
+  --dune-near: var(--surface);
 }
 
 [data-theme='light'] {
   color-scheme: light;
-  --night: #F8F5EE;
+  --background: #F3F8FB;
   --surface: #FFFFFF;
-  --raised: #F0ECE2;
-  --line: #E3DDD0;
-  --canopus: #1B1A22;
-  --sand: #4A4752;
-  --muted: #68645C;
-  --gold: #8A5A00;
-  --control: #7A756B;
-  --elev-1: 0 8px 24px rgb(27 26 34 / 0.12);
-  --on-gold: #FFFFFF;
-  --oasis: #1F6B55;
-  --ember: #B23A22;
-  --sky: #2A5F95;
-  --rose: #8E3D66;
-  --comet-head: #8A5A00;
-  /* Near dune by day: warm sand, a step darker than the sky. */
-  --dune-near: #F0ECE2;
+  --surface-raised: #E8F1F6;
+  --surface-hover: #DCE9F1;
+  --primary: #0284A8;
+  --primary-hover: #005B75;
+  --primary-soft: rgba(2, 132, 168, 0.10);
+  --primary-ink: #006885;
+  --on-primary: var(--surface);
+  --accent: #D9533F;
+  --accent-soft: rgba(217, 83, 63, 0.10);
+  --text: #071624;
+  --text-secondary: #3E5C70;
+  --text-muted: #3E5C70;
+  --text-subtle: #688496;
+  --border-subtle: rgba(7, 22, 36, 0.09);
+  --border-active: rgba(2, 132, 168, 0.30);
+  --border-control: var(--text-subtle);
+  --success: #17704F;
+  --warning: #825500;
+  --danger: #B23638;
+  --info: var(--primary-ink);
+  --chart-1: #0284A8;
+  --chart-2: #D9533F;
+  --chart-3: #17704F;
+  --chart-4: #6C49A8;
+  --chart-5: #825500;
+  --chart-6: #285E9D;
+  --elev-1: 0 8px 24px rgb(7 22 36 / 0.12);
+  --dune-near: var(--surface-raised);
+}
+
+:root,
+[data-theme] {
+  --focus-outline: var(--focus-width) solid var(--primary);
+  --focus-halo: 0 0 0 5px var(--primary-soft);
+  --night: var(--background);
+  --raised: var(--surface-raised);
+  --line: var(--border-subtle);
+  --canopus: var(--text);
+  --sand: var(--text-secondary);
+  --muted: var(--text-muted);
+  --gold: var(--primary-ink);
+  --on-gold: var(--on-primary);
+  --control: var(--border-control);
+  --oasis: var(--success);
+  --ember: var(--danger);
+  --sky: var(--info);
+  --rose: var(--chart-4);
+  --comet-head: var(--accent);
 }
 
 /* Touch or a narrow window: controls grow to 40px (STYLE.md §3). */

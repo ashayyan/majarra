@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { botStates, EMPTY_SKY, HANDOFF_MS, skyReducer, type SkyAction, type SkyLive } from '../src/galaxy/live';
 
-const ev = (runId: string, kind: string, at: number, botId: string | null = 'b1', threadId = 't1'): SkyAction => ({
+const ev = (runId: string, kind: Extract<SkyAction, { type: 'event' }>['kind'], at: number, botId: string | null = 'b1', threadId = 't1'): SkyAction => ({
   type: 'event',
   threadId,
   botId,
@@ -13,9 +13,13 @@ const play = (...actions: SkyAction[]): SkyLive => actions.reduce(skyReducer, EM
 
 describe('P2-F1 galaxy live state', () => {
   it('a run makes its bot work; the result makes it idle again', () => {
-    let sky = play(ev('r1', 'text_delta', 0));
+    let sky = play(ev('r1', 'usage', 0));
     expect(botStates(sky).get('b1')).toBe('thinking');
-    sky = skyReducer(sky, ev('r1', 'result', 10));
+    sky = skyReducer(sky, ev('r1', 'text_delta', 10));
+    expect(botStates(sky).get('b1')).toBe('writing');
+    sky = skyReducer(sky, ev('r1', 'usage', 11));
+    expect(botStates(sky).get('b1')).toBe('writing');
+    sky = skyReducer(sky, ev('r1', 'result', 12));
     expect(botStates(sky).get('b1')).toBeUndefined();
   });
 
@@ -29,7 +33,7 @@ describe('P2-F1 galaxy live state', () => {
     sky = skyReducer(sky, ev('r1', 'usage', 2));
     expect(botStates(sky).get('b1')).toBe('waiting');
     sky = skyReducer(sky, ev('r1', 'tool_call', 3));
-    expect(botStates(sky).get('b1')).toBe('thinking');
+    expect(botStates(sky).get('b1')).toBe('tool');
   });
 
   it('waiting beats working when one bot has two runs', () => {
@@ -41,7 +45,7 @@ describe('P2-F1 galaxy live state', () => {
     let sky = play(ev('r1', 'text_delta', 0), ev('r1', 'error', 1));
     expect(botStates(sky).get('b1')).toBe('error');
     sky = skyReducer(sky, ev('r2', 'text_delta', 2));
-    expect(botStates(sky).get('b1')).toBe('thinking');
+    expect(botStates(sky).get('b1')).toBe('writing');
   });
 
   it('a late event of a finished run never wakes it', () => {
@@ -66,6 +70,6 @@ describe('P2-F1 galaxy live state', () => {
     let sky = play({ type: 'pending', items: [{ runId: 'r9', threadId: 't1', botId: 'b1' }] });
     expect(botStates(sky).get('b1')).toBe('waiting');
     sky = skyReducer(sky, ev('r9', 'text_delta', 5, null));
-    expect(botStates(sky).get('b1')).toBe('thinking');
+    expect(botStates(sky).get('b1')).toBe('writing');
   });
 });

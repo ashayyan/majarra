@@ -55,7 +55,9 @@ describe('Planet sprite (BRAND.md §3, §5; UX.md §2)', () => {
   it.each([
     ['idle', null, null],
     ['thinking', 'pulse', 'var(--gold)'],
-    ['waiting', null, 'var(--gold)'],
+    ['writing', null, 'var(--gold)'],
+    ['tool', null, 'var(--gold)'],
+    ['waiting', null, 'var(--accent)'],
     ['error', null, 'var(--ember)'],
   ] as const)('state %s: class, motion and halo colour', (state, motion, halo) => {
     const { container } = render(<Planet color="sky" state={state} label="x" />);
@@ -66,6 +68,19 @@ describe('Planet sprite (BRAND.md §3, §5; UX.md §2)', () => {
     if (halo === null) expect(haloEl).toBeNull();
     else expect(haloEl?.querySelector('rect')).toHaveAttribute('fill', halo);
     expect(animated(container).map((el) => el.getAttribute('data-motion'))).toEqual(motion ? [motion] : []);
+  });
+
+  it('retains each distinct gaze and aura without motion', () => {
+    const paths = new Set<string | null>();
+    for (const state of ['idle', 'thinking', 'writing', 'tool', 'waiting', 'error'] as const) {
+      const { container, unmount } = render(<Planet color="sky" state={state} label={state} reducedMotion />);
+      const svg = screen.getByRole('img', { name: state });
+      expect(svg).toHaveAttribute('data-still', 'true');
+      expect(one(svg, '[data-part="aura"]')).toBeInTheDocument();
+      paths.add(one(container, '[data-part="gaze"]').getAttribute('d'));
+      unmount();
+    }
+    expect(paths.size).toBe(6);
   });
 
   it('waiting is a solid ring, thinking a dotted one (shape, not only colour)', () => {

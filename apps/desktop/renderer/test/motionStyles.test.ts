@@ -63,7 +63,9 @@ describe('living motion styles', () => {
       ".msg-caret[data-motion='blink']",
       '.run-state-trail',
       '.job-orbit-arm',
-      '.galaxy[data-turning] .galaxy-at.galaxy-planet',
+      '.sprite-planet--waiting',
+      '.sprite-planet--error',
+      '.galaxy-comet:not([data-still]) .galaxy-comet-flight',
       '.connections',
       '.account-meter-fill',
       '.account-card[data-near] .account-meter-fill',
@@ -72,5 +74,6 @@ describe('living motion styles', () => {
     ]) {
       expect(css, part).toContain(part);
     }
+    expect(css).not.toMatch(/\.galaxy-(at|planet-button)\b/);
   });
 });

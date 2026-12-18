@@ -1,6 +1,6 @@
 import { render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { Comet, Orbit, Planet, PLANET_COLORS, SaduBand, Starfield, Suhail } from '../../src/sprites';
+import { Comet, MajarraMark, Orbit, Planet, PLANET_COLORS, SaduBand, Starfield, Suhail } from '../../src/sprites';
 
 import { listSrc, readSrc } from './helpers';
 
@@ -15,6 +15,7 @@ const LITERAL_COLOUR = /#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|oklch|lab|lch)\(/i;
 function everything() {
   return render(
     <>
+      <MajarraMark />
       <Suhail />
       <Suhail state="thinking" />
       {PLANET_COLORS.map((c) => (

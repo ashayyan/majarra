@@ -16,7 +16,7 @@ export interface SkyLiveView {
 /**
  * Live bot states for the galaxy (P2-F1) and the rail, from run.event. One subscription for the
  * app's life, whatever is on screen. On the first thread list it asks main once which bot threads
- * still have an approval waiting, so a card left open before a reload still shows the gold ring.
+ * still have an approval waiting, so a card left open before a reload still shows the waiting ring.
  */
 export function useSkyLive(bridge: MajarraBridge | null, threads: readonly ThreadSummary[]): SkyLiveView {
   const [live, dispatch] = useReducer(skyReducer, EMPTY_SKY);

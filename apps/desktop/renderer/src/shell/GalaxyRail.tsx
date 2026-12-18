@@ -1,9 +1,9 @@
 import { createContext, useContext, useEffect, useId, useState, type ReactNode } from 'react';
 import { useLocale, useT, type Locale, type MessageKey } from '../i18n';
 import { MAX_BOTS } from '../bridge';
-import { Constellation, Orbit, PixelIcon, Planet, SaduBand, Suhail } from '../sprites';
+import { Constellation, MajarraMark, Orbit, PixelIcon, Planet, SaduBand, Suhail } from '../sprites';
 import type { Token } from '../sprites/art';
-import { fillTemplate, roomMembers, type BotState, type BotView, type RoomView } from '../galaxy/model';
+import { BOT_STATE_WORD, fillTemplate, roomMembers, type BotView, type RoomView } from '../galaxy/model';
 import type { RoutineRunStatus } from '../bridge';
 import { RoutineMark, type RoutineTarget } from '../routines/RoutineMark';
 import { formatWhen } from '../routines/schedule';
@@ -11,13 +11,6 @@ import { SHORTCUTS } from '../keymap/keymap';
 import { Keys } from '../palette/CommandPalette';
 import { useFolded } from './useFolded';
 import { useHiddenBots } from './hiddenBots';
-
-const STATE_WORD: Record<BotState, MessageKey> = {
-  idle: 'botStateIdle',
-  thinking: 'botStateThinking',
-  waiting: 'botStateWaiting',
-  error: 'botStateError',
-};
 
 const LIST_FORMAT: Record<Locale, Intl.ListFormat> = {
   ar: new Intl.ListFormat('ar', { type: 'conjunction', style: 'long' }),
@@ -180,6 +173,10 @@ function RailTop({ nav }: { nav: RailNav }) {
   const t = useT();
   return (
     <div className="rail-top">
+      <div className="rail-brand">
+        <MajarraMark size={20} />
+        <span>{t('appName')}</span>
+      </div>
       <button
         type="button"
         className="rail-search"
@@ -324,7 +321,7 @@ function BotOrbit({ bots, actions }: { bots: readonly BotView[]; actions?: BotAc
       ) : shown.length === 0 ? null : (
         <ul className="orbit-list" aria-labelledby={headingId}>
           {shown.map((bot) => {
-            const word = t(STATE_WORD[bot.state]);
+            const word = t(BOT_STATE_WORD[bot.state]);
             const planet = (
               // The row says the name and state in words; the planet repeats it in pictures.
               <span className="orbit-planet" aria-hidden="true">

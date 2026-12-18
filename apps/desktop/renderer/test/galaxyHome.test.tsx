@@ -64,11 +64,12 @@ describe('P2-F1 galaxy home', () => {
     );
   });
 
-  it('marks states: a pulsing halo while working, a gold ring and a "your turn" mark while waiting', () => {
+  it('marks states: a pulsing halo while working, a coral ring and a "your turn" mark while waiting', () => {
     const { container } = renderHome();
     const planet = (id: string) => container.querySelector(`[data-bot="${id}"]`);
     expect(planet('b2')?.querySelector('[data-motion="pulse"]')).not.toBeNull();
     expect(planet('b3')?.querySelector('.sprite-planet--waiting')).not.toBeNull();
+    expect(planet('b3')?.querySelector('[data-part="halo"] rect')).toHaveAttribute('fill', 'var(--accent)');
     expect(planet('b3')?.querySelector('.galaxy-wait')).not.toBeNull();
     expect(planet('b1')?.querySelector('.galaxy-wait')).toBeNull();
   });
@@ -154,16 +155,16 @@ describe('P2-F1 galaxy home', () => {
     expect(link).toHaveAttribute('data-lit', 'true');
   });
 
-  it('turns in steps with one timeout, holds while focus is in the sky or when the person holds it', () => {
+  it('keeps targets fixed without a clock and holds decorative motion on request', () => {
     vi.useFakeTimers();
     const { container } = renderHome('en');
-    const at = () => (container.querySelector('[data-bot="b1"]')?.closest('li') as HTMLElement).style.getPropertyValue('--x');
+    const at = () => container.querySelector('[data-bot="b1"]')?.closest('li')?.getAttribute('style');
     const start = at();
     act(() => {
       vi.advanceTimersByTime(4_000);
     });
-    expect(at()).not.toBe(start);
-    // Focus in the sky: the targets hold still.
+    expect(at()).toBe(start);
+    expect(vi.getTimerCount()).toBe(0);
     act(() => {
       fireEvent.focus(screen.getByRole('button', { name: 'General, Idle' }));
     });
@@ -178,6 +179,7 @@ describe('P2-F1 galaxy home', () => {
     });
     expect(screen.getByRole('button', { name: 'Hold the sky' })).toHaveAttribute('aria-pressed', 'true');
     expect(localStorage.getItem('majarra.galaxy.hold')).toBe('1');
+    expect(container.querySelector('.sprite-planet--thinking')).toHaveAttribute('data-still', 'true');
     act(() => {
       vi.advanceTimersByTime(10_000);
     });
@@ -201,26 +203,27 @@ describe('P2-F1 galaxy home', () => {
     expect(container.querySelector('.galaxy-comet')).toHaveAttribute('data-still', 'true');
   });
 
-  it('a comet flies between the two members in 12 steps, then leaves', () => {
+  it('supplies a CSS flight between the two members without starting a React clock', () => {
     vi.useFakeTimers();
     const handoffs = [{ id: 'h1', from: 'b2', to: 'b3', threadId: 't', at: Date.now() }];
     const { container } = renderHome('en', { handoffs });
     const comet = () => container.querySelector<HTMLElement>('.galaxy-comet');
-    const first = comet()?.style.getPropertyValue('--x');
+    const style = comet()?.style;
+    expect(comet()?.querySelector('.galaxy-comet-flight')).not.toBeNull();
+    expect(style?.getPropertyValue('--comet-from-x')).not.toBe(style?.getPropertyValue('--comet-to-x'));
+    const position = comet()?.getAttribute('style');
     act(() => {
       vi.advanceTimersByTime(1_000);
     });
-    expect(comet()?.style.getPropertyValue('--x')).not.toBe(first);
-    act(() => {
-      vi.advanceTimersByTime(2_500);
-    });
-    expect(comet()).toBeNull();
+    expect(comet()?.getAttribute('style')).toBe(position);
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it('with no bots the Sun is alone and offers the first bot', async () => {
     const user = userEvent.setup();
     const onAddBot = vi.fn();
-    renderHome('en', { bots: [], rooms: [], onAddBot });
+    const { container } = renderHome('en', { bots: [], rooms: [], onAddBot });
+    expect(container.querySelector('.galaxy')).toHaveAttribute('data-activity', 'quiet');
     expect(screen.getByText('Your sky is empty. Add your first bot and it becomes the first planet around you.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Add your first bot' }));
     expect(onAddBot).toHaveBeenCalled();
@@ -254,6 +257,9 @@ describe('P2-F1 galaxy home in the shell', () => {
     if (!bot) throw new Error('no sample bot');
     const main = screen.getByRole('main');
     await within(main).findByRole('button', { name: `${bot.name}, Idle` });
+    const activity = document.querySelector('.topbar .kpi-activity');
+    expect(activity).toHaveAttribute('aria-live', 'polite');
+    expect(activity).toBeEmptyDOMElement();
     act(() => {
       emit({
         threadId: '00000000-0000-4000-8000-000000000001',
@@ -261,7 +267,9 @@ describe('P2-F1 galaxy home in the shell', () => {
         event: { type: 'text_delta', text: 'hi', runId: 'run-1', seq: 0 },
       });
     });
-    expect(within(main).getByRole('button', { name: `${bot.name}, Working` })).toBeInTheDocument();
+    expect(within(main).getByRole('button', { name: `${bot.name}, Writing` })).toBeInTheDocument();
+    expect(main.querySelector('.galaxy')).toHaveAttribute('data-activity', 'working');
+    expect(activity).toHaveTextContent('Running: 1');
     act(() => {
       emit({
         threadId: '00000000-0000-4000-8000-000000000001',
@@ -270,6 +278,9 @@ describe('P2-F1 galaxy home in the shell', () => {
       });
     });
     expect(within(main).getByRole('button', { name: `${bot.name}, Waiting for you` })).toBeInTheDocument();
+    expect(main.querySelector('.galaxy')).toHaveAttribute('data-activity', 'waiting');
+    expect(activity).toHaveTextContent('Waiting: 1');
+    expect(activity).not.toHaveTextContent('Running: 1');
     // The rail reads the same live state.
     expect(within(screen.getByRole('navigation')).getByText('Waiting for you')).toBeInTheDocument();
   });

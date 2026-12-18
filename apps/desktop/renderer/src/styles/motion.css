@@ -7,9 +7,8 @@
 :root {
   --ease-out: cubic-bezier(0.2, 0, 0, 1);
   --ease-in-out: cubic-bezier(0.45, 0, 0.55, 1);
-  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   --dur-press: 120ms;
-  --dur-hover: 180ms;
+  --dur-hover: var(--dur-fast);
   --dur-enter: 240ms;
   --stagger: 30ms;
 }
@@ -23,6 +22,10 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion='still']) .majarra-mark[data-animated] {
+    animation: majarra-mark-arrive var(--dur-slow) var(--ease-out-expo) both;
+  }
+
   /* ---------- Hover and press: a small spring ---------- */
   :root:not([data-motion='still']) :is(.btn, .gallery-chip, .chat-menu-item) {
     transition:
@@ -111,30 +114,38 @@
     animation: motion-wait 2.4s var(--ease-in-out) infinite;
   }
 
-  /* ---------- Planets: breathe while idle, spin while working ---------- */
-  :root:not([data-motion='still']) .sprite-planet:not([data-still]) :is([data-part='body'], [data-part='ring']) {
-    transform-box: fill-box;
-    transform-origin: center;
-  }
-
-  :root:not([data-motion='still']) .sprite-planet--idle:not([data-still]) [data-part='body'] {
+  :root:not([data-motion='still']) .sprite-planet--idle:not([data-still]) [data-part='aura'] {
     animation: motion-breathe 4.8s var(--ease-in-out) infinite;
   }
 
-  :root:not([data-motion='still']) .sprite-planet--thinking:not([data-still]) :is([data-part='body'], [data-part='ring']) {
-    animation: motion-spin 9s linear infinite;
+  :root:not([data-motion='still']) .sprite-planet--thinking:not([data-still]) [data-part='gaze'] {
+    animation: planet-scan 2.2s var(--ease-in-out) infinite;
   }
 
-  /* The working bot's halo glows softly instead of blinking. */
-  :root:not([data-motion='still']) .sprite-planet--thinking:not([data-still]) .sprite-halo--pulse {
+  :root:not([data-motion='still']) .sprite-planet:is(.sprite-planet--thinking, .sprite-planet--writing, .sprite-planet--tool):not([data-still]) [data-part='halo'] {
     transform-box: fill-box;
     transform-origin: center;
     animation: motion-glow 1.8s var(--ease-in-out) infinite;
   }
 
-  /* ---------- The galaxy turns: planets glide between orbit steps ---------- */
-  :root:not([data-motion='still']) .galaxy[data-turning] .galaxy-at.galaxy-planet {
-    transition: transform 900ms linear;
+  :root:not([data-motion='still']) .sprite-planet--writing:not([data-still]) [data-part='gaze'] {
+    animation: planet-light 1.4s var(--ease-in-out) infinite;
+  }
+
+  :root:not([data-motion='still']) .sprite-planet--tool:not([data-still]) [data-part='halo'] {
+    animation-duration: 2.6s;
+  }
+
+  :root:not([data-motion='still']) .sprite-planet--waiting:not([data-still]) [data-part='halo'] {
+    animation: planet-light 3.6s var(--ease-in-out) infinite;
+  }
+
+  :root:not([data-motion='still']) .sprite-planet--error:not([data-still]) [data-part='gaze'] {
+    animation: planet-light var(--dur-slow) var(--ease-in-out) 1;
+  }
+
+  :root:not([data-motion='still']) .galaxy-comet:not([data-still]) .galaxy-comet-flight {
+    animation: galaxy-handoff var(--comet-duration) steps(12) both;
   }
 
   /* ---------- Job progress: the planet walks its orbit, one step per checklist item ---------- */
@@ -219,6 +230,11 @@
       account-fill 700ms var(--ease-out) backwards,
       account-near 2.4s var(--ease-in-out) 700ms infinite;
   }
+}
+
+@keyframes majarra-mark-arrive {
+  from { transform: translateY(2px) rotate(-8deg); }
+  to { transform: none; }
 }
 
 /* The orbit sits before the job's title; the title keeps the space up to Stop. */
@@ -344,6 +360,35 @@
   50% {
     opacity: 0.45;
     transform: scale(1.06);
+  }
+}
+
+@keyframes planet-scan {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(2px);
+  }
+}
+
+@keyframes planet-light {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.65;
+  }
+}
+
+@keyframes galaxy-handoff {
+  from {
+    transform: translate(calc(var(--flip) * var(--comet-from-x)), var(--comet-from-y));
+  }
+  to {
+    transform: translate(calc(var(--flip) * var(--comet-to-x)), var(--comet-to-y));
   }
 }
 

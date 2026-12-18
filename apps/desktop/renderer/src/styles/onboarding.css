@@ -28,7 +28,7 @@
   gap: var(--s-3);
   padding-block: var(--s-3);
   padding-inline: var(--s-5);
-  border-block-end: var(--border-card) solid var(--raised);
+  border-block-end: 1px solid var(--border-subtle);
 }
 
 .onb-hello {
@@ -50,8 +50,8 @@
   gap: var(--s-3) var(--s-5);
   padding-block: var(--s-3);
   padding-inline: var(--s-5);
-  background: var(--raised);
-  border-block-end: var(--border-card) solid var(--gold);
+  background: var(--primary-soft);
+  border-block-end: 1px solid var(--border-active);
 }
 
 .onb-ask p {
@@ -318,7 +318,7 @@
   gap: var(--s-2);
   padding-block: var(--s-3);
   padding-inline: var(--s-4);
-  border-inline-start: var(--border-card) solid var(--gold);
+  border-inline-start: 2px solid var(--border-active);
   background: var(--surface);
 }
 

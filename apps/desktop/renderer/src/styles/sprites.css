@@ -19,6 +19,45 @@ svg.sprite,
   overflow: visible;
 }
 
+.sprite-planet {
+  --planet-light: var(--planet-color);
+  --planet-aura: 0.16;
+}
+
+.sprite-planet:is(.sprite-planet--thinking, .sprite-planet--writing, .sprite-planet--tool) {
+  --planet-light: var(--primary);
+  --planet-aura: 0.32;
+}
+
+.sprite-planet--waiting {
+  --planet-light: var(--accent);
+  --planet-aura: 0.36;
+}
+
+.sprite-planet--error {
+  --planet-light: var(--danger);
+  --planet-aura: 0.24;
+}
+
+.sprite-planet [data-part='aura'] {
+  fill: var(--planet-light);
+  opacity: var(--planet-aura);
+  shape-rendering: geometricPrecision;
+  transform-origin: center;
+}
+
+.sprite-planet [data-part='aura'] circle:first-child {
+  opacity: 0.45;
+}
+
+.sprite-planet [data-part='gaze'] {
+  stroke: color-mix(in srgb, var(--planet-light) 60%, var(--art-canopus));
+  stroke-width: 1.1;
+  stroke-linecap: round;
+  shape-rendering: geometricPrecision;
+  filter: drop-shadow(0 0 0.65px var(--background));
+}
+
 /* Suhail idle: 2-frame twinkle, 2.4 s. */
 .sprite-suhail--idle {
   animation: sprite-twinkle 2.4s steps(1) infinite;
@@ -37,7 +76,7 @@ svg.sprite,
 }
 
 /* Thinking: halo opacity pulse, 4 frames in 1.2 s. */
-.sprite-halo--pulse {
+.sprite-suhail .sprite-halo--pulse {
   animation: sprite-pulse 1.2s steps(1) infinite;
 }
 

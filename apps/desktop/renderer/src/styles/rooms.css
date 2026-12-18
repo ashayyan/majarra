@@ -417,7 +417,7 @@
   gap: var(--s-2) var(--s-4);
   flex-basis: 100%;
   padding-block: var(--s-1) var(--s-2);
-  border-block-end: 2px dashed var(--line);
+  border-block-end: 1px solid var(--border-subtle);
 }
 
 .chat-room .room-sky {

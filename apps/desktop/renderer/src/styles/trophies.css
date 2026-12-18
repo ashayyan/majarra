@@ -433,36 +433,15 @@
 }
 
 .galaxy[data-look='theme_dawn'] .galaxy-sky {
-  background: linear-gradient(
-    to top,
-    color-mix(in srgb, var(--ember) 22%, var(--night)) 0 calc(14 * var(--s)),
-    color-mix(in srgb, var(--gold) 16%, var(--night)) calc(14 * var(--s)) calc(26 * var(--s)),
-    color-mix(in srgb, var(--gold) 8%, var(--night)) calc(26 * var(--s)) calc(40 * var(--s)),
-    color-mix(in srgb, var(--gold) 3%, var(--night)) calc(40 * var(--s)) calc(56 * var(--s)),
-    var(--night) calc(56 * var(--s))
-  );
+  --sky-look: color-mix(in srgb, var(--art-gold-hi) 19%, transparent);
 }
 
 .galaxy[data-look='theme_oasis'] .galaxy-sky {
-  background: linear-gradient(
-    to top,
-    color-mix(in srgb, var(--oasis) 16%, var(--night)) 0 calc(14 * var(--s)),
-    color-mix(in srgb, var(--oasis) 9%, var(--night)) calc(14 * var(--s)) calc(26 * var(--s)),
-    color-mix(in srgb, var(--sky) 6%, var(--night)) calc(26 * var(--s)) calc(40 * var(--s)),
-    color-mix(in srgb, var(--sky) 3%, var(--night)) calc(40 * var(--s)) calc(56 * var(--s)),
-    var(--night) calc(56 * var(--s))
-  );
+  --sky-look: color-mix(in srgb, var(--oasis) 18%, transparent);
 }
 
 .galaxy[data-look='theme_rose'] .galaxy-sky {
-  background: linear-gradient(
-    to top,
-    color-mix(in srgb, var(--rose) 20%, var(--night)) 0 calc(14 * var(--s)),
-    color-mix(in srgb, var(--rose) 12%, var(--night)) calc(14 * var(--s)) calc(26 * var(--s)),
-    color-mix(in srgb, var(--rose) 6%, var(--night)) calc(26 * var(--s)) calc(40 * var(--s)),
-    color-mix(in srgb, var(--sky) 3%, var(--night)) calc(40 * var(--s)) calc(56 * var(--s)),
-    var(--night) calc(56 * var(--s))
-  );
+  --sky-look: color-mix(in srgb, var(--rose) 20%, transparent);
 }
 
 .galaxy[data-look='theme_dawn'] .galaxy-haze {
@@ -543,7 +522,7 @@
     animation: motion-spin 14s linear infinite;
   }
 
-  :root:not([data-motion='still']) .galaxy[data-look] .galaxy-haze {
+  :root:not([data-motion='still']) .galaxy[data-look]:not([data-still]) .galaxy-haze {
     animation: trophy-drift 10s var(--ease-in-out) infinite;
   }
 }

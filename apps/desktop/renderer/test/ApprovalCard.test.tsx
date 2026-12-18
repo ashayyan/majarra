@@ -292,8 +292,21 @@ describe('ApprovalCard layout at 360px', () => {
 });
 
 describe('ApprovalCard colours in both themes', () => {
-  const theme = (name: string) => tokens.slice(tokens.indexOf(`[data-theme='${name}']`));
-  const token = (block: string, name: string) => new RegExp(`--${name}:\\s*(#[0-9a-f]{6})`, 'i').exec(block)?.[1] ?? '';
+  const theme = (name: string) => {
+    const themed = new RegExp(`\\[data-theme='${name}'\\]\\s*\\{([^}]*)\\}`).exec(tokens)?.[1] ?? '';
+    const aliases = /\[data-theme\]\s*\{([^}]*)\}/.exec(tokens)?.[1] ?? '';
+    return new Map([...themed.concat(aliases).matchAll(/--([\w-]+):\s*([^;]+);/g)].map(([, key, value]) => [key, value]));
+  };
+  const token = (block: ReturnType<typeof theme>, name: string) => {
+    const seen = new Set<string>();
+    while (!seen.has(name)) {
+      seen.add(name);
+      const value = block.get(name)?.trim() ?? '';
+      if (/^#[0-9a-f]{6}$/i.test(value)) return value;
+      name = /^var\(--([\w-]+)\)$/.exec(value)?.[1] ?? '';
+    }
+    throw new Error(`Expected a hex color for ${[...seen].join(' → ')}`);
+  };
   const luminance = (hex: string) => {
     const [r, g, b] = [1, 3, 5].map((i) => {
       const c = parseInt(hex.slice(i, i + 2), 16) / 255;

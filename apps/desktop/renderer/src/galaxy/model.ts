@@ -7,8 +7,22 @@
  * from mockBridge. When the backend lands, a bridge reader fills the same shape.
  */
 import { PLANET_COLORS, type PlanetColor } from '../sprites/art';
+import type { PlanetState } from '../sprites/Planet';
+import type { MessageKey } from '../i18n';
 
-export type BotState = 'idle' | 'thinking' | 'waiting' | 'error';
+export type BotState = PlanetState;
+
+export const BOT_STATE_WORD: Record<BotState, MessageKey> = {
+  idle: 'botStateIdle',
+  thinking: 'botStateThinking',
+  writing: 'botStateWriting',
+  tool: 'botStateTool',
+  waiting: 'botStateWaiting',
+  error: 'botStateError',
+};
+
+export const isWorkingBot = (state: BotState): boolean =>
+  state === 'thinking' || state === 'writing' || state === 'tool';
 
 export interface BotView {
   id: string;

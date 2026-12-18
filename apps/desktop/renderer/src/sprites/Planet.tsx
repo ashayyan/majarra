@@ -1,9 +1,10 @@
+import type { CSSProperties } from 'react';
 import { pixelCircle, pixelRing, planetArt, shift, type Pixel, type PlanetColor } from './art';
 import { motionStyle, useReducedMotion } from './motion';
 import { Pixels } from './Pixels';
 import { skinArt, type SkinArt } from './trophyArt';
 
-export type PlanetState = 'idle' | 'thinking' | 'waiting' | 'error';
+export type PlanetState = 'idle' | 'thinking' | 'writing' | 'tool' | 'waiting' | 'error';
 export type PlanetScale = 2 | 3 | 4;
 
 interface PlanetBase {
@@ -30,12 +31,20 @@ const INSET = 4;
 const C = (FRAME - 1) / 2;
 
 const HALOS: Record<Exclude<PlanetState, 'idle'>, Pixel[]> = {
-  // Thinking: dotted gold halo that pulses (board's thinkdemo).
   thinking: pixelCircle(C, C, 11, 'var(--gold)', 12),
-  // Waiting for you: a solid gold ring (UX.md §2), still.
-  waiting: pixelRing(C, 11, 'var(--gold)'),
-  // Error: a solid ember ring, still.
+  writing: pixelCircle(C, C, 11, 'var(--gold)', 18),
+  tool: pixelCircle(C, C, 11, 'var(--gold)', 8),
+  waiting: pixelRing(C, 11, 'var(--accent)'),
   error: pixelRing(C, 11, 'var(--ember)'),
+};
+
+const GAZE: Record<PlanetState, string> = {
+  idle: 'M9 11.5h2m2 0h2',
+  thinking: 'M8 11h8',
+  writing: 'M8.5 11h2m1 0h2m1 0h1',
+  tool: 'M9 12v-2h6v2',
+  waiting: 'M9 11h1m4 0h1',
+  error: 'M9 10.5l2 1m2 0l2-1',
 };
 
 const ART = new Map<PlanetColor, { body: Pixel[]; ring: Pixel[] | null }>();
@@ -69,8 +78,13 @@ export function Planet({ color, state = 'idle', scale = 4, label, reducedMotion,
       viewBox={`0 0 ${FRAME} ${FRAME}`}
       shapeRendering="crispEdges"
       focusable="false"
+      style={{ '--planet-color': `var(--art-${color})` } as CSSProperties}
       {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })}
     >
+      <g data-part="aura">
+        <circle cx="12" cy="12" r="11" />
+        <circle cx="12" cy="12" r="9" />
+      </g>
       {halo && (
         <g
           data-part="halo"
@@ -95,6 +109,7 @@ export function Planet({ color, state = 'idle', scale = 4, label, reducedMotion,
           <Pixels pixels={worn.pixels} />
         </g>
       )}
+      <path data-part="gaze" d={GAZE[state]} fill="none" />
     </svg>
   );
 }

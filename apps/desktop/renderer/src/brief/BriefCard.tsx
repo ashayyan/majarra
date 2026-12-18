@@ -165,7 +165,7 @@ export function BriefCard({ bridge, onPlan, reveal = false, onRevealed }: BriefC
             <p className="brief-label">{t('briefFirst')}</p>
             <ol className="brief-list">
               {brief.first.map((f) => (
-                <li key={`${f.kind}-${f.title ?? ''}`}>
+                <li key={`${f.kind}-${f.title ?? ''}`} data-brief-priority={f.kind}>
                   {firstLabel(f, brief, t, locale)}
                   {f.title !== null && (
                     <>
@@ -250,7 +250,7 @@ export function BriefCard({ bridge, onPlan, reveal = false, onRevealed }: BriefC
             )}
           </>
         )}
-        {brief.waiting > 0 && <p className="suhail-note-text">{fillTemplate(t('briefWaiting'), { count: String(brief.waiting) })}</p>}
+        {brief.waiting > 0 && <p className="suhail-note-text brief-waiting">{fillTemplate(t('briefWaiting'), { count: String(brief.waiting) })}</p>}
       </SuhailNote>
     </section>
   );

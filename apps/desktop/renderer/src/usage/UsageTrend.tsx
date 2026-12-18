@@ -130,6 +130,12 @@ function TrendChart({ days, measure }: { days: readonly UsageSeriesDayView[]; me
   });
   const first = days[0];
   const last = days.at(-1);
+  const dayValue = (d: UsageSeriesDayView) => {
+    const formatted = formatMeasure(measureOf(d, measure), measure, locale);
+    if (measure !== 'cost') return formatted;
+    if (d.runs > 0 && d.uncostedRuns === d.runs) return t('usageNotReported');
+    return [markEstimate(formatted, d.costEstimated), d.costEstimated && t('costEstimatedWord')].filter(Boolean).join(' ');
+  };
 
   return (
     <figure className="usage-trend-figure" aria-label={name} aria-describedby={takeawayId} data-measure={measure}>
@@ -163,12 +169,13 @@ function TrendChart({ days, measure }: { days: readonly UsageSeriesDayView[]; me
                 className="usage-trend-bar"
                 data-day={d.day}
                 data-today={d.day === today ? 'true' : undefined}
+                data-estimated={measure === 'cost' && d.costEstimated ? 'true' : undefined}
                 x={column.x}
                 y={TREND_HEIGHT - h}
                 width={column.width}
                 height={h}
               >
-                <title>{`${formatDayLong(d.day, locale, calendar)}: ${formatMeasure(value, measure, locale)}`}</title>
+                <title>{`${formatDayLong(d.day, locale, calendar)}: ${dayValue(d)}`}</title>
               </rect>
             );
           })}
@@ -196,7 +203,7 @@ function TrendChart({ days, measure }: { days: readonly UsageSeriesDayView[]; me
           {days.map((d) => (
             <tr key={d.day}>
               <th scope="row">{formatDayLong(d.day, locale, calendar)}</th>
-              <td>{formatMeasure(measureOf(d, measure), measure, locale)}</td>
+              <td>{dayValue(d)}</td>
             </tr>
           ))}
         </tbody>
@@ -252,7 +259,9 @@ function DayRows({ days }: { days: readonly UsageSeriesDayView[] }) {
                   {d.cacheShare === null ? noValue : formatShare(d.cacheShare)}
                 </td>
                 <td className="num" dir="ltr">
-                  {markEstimate(formatDayCost(d.costUsd), d.costEstimated)}
+                  {d.runs > 0 && d.uncostedRuns === d.runs
+                    ? t('usageNotReported')
+                    : markEstimate(formatDayCost(d.costUsd), d.costEstimated)}
                 </td>
               </tr>
             ))}

@@ -3,7 +3,7 @@ import { useLocale, useSetLocale, useT } from './i18n';
 import { Starfield, Suhail } from './sprites';
 import { useTheme } from './theme';
 import type { BotSummary, JobView, MajarraBridge, RoomSummary, RoutineFired, RoutineSummary, ThreadSummary } from './bridge';
-import { EMPTY_GALAXY, fillTemplate, type BotView, type GalaxyView, type RoomView } from './galaxy/model';
+import { EMPTY_GALAXY, fillTemplate, isWorkingBot, type BotView, type GalaxyView, type RoomView } from './galaxy/model';
 import { GalaxyRail, type RoutineView } from './shell/GalaxyRail';
 import { Topbar } from './shell/Topbar';
 import { useDrawerWidth, useShellLayout } from './shell/useShellLayout';
@@ -331,6 +331,9 @@ export function App({
 
   // P1-B5: today's ledger totals from main, live; the galaxy's numbers until main answers.
   const today = useTodayUsage(bridge, galaxy.today);
+  const agentStates = [...sky.states.values()];
+  const runningAgents = agentStates.filter(isWorkingBot).length;
+  const waitingAgents = agentStates.filter((state) => state === 'waiting').length;
   // UX-4: the open thread's run, as ChatView derived it. One store for the app's life.
   const [runPanel] = useState(createRunPanelStore);
   // P1-F3: the usage screen covers the chat without unmounting it, so a reply keeps streaming.
@@ -658,6 +661,8 @@ export function App({
 
       <Topbar
         today={today}
+        runningAgents={runningAgents}
+        waitingAgents={waitingAgents}
         onStopAll={onStopAll}
         paletteOpen={paletteOpen}
         onOpenPalette={() => setPaletteOpen(true)}
@@ -758,6 +763,7 @@ export function App({
                         }}
                         onAddBot={liveBots ? () => openEditor(null) : undefined}
                       />
+                      <CompletedScheduledWork routines={liveRoutines ?? []} />
                       </>
                     ),
                   }
@@ -930,4 +936,11 @@ export function App({
       )}
     </div>
   );
+}
+
+function CompletedScheduledWork({ routines }: { routines: readonly RoutineSummary[] }) {
+  const t = useT();
+  const count = routines.filter((r) => r.lastStatus === 'done').length;
+  if (count === 0) return null;
+  return <p className="home-completed">{fillTemplate(t('homeScheduledCompleted'), { count: String(count) })}</p>;
 }

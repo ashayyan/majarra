@@ -62,6 +62,7 @@ describe('UX-1 shell structure (UX.md §2)', () => {
 
   it('shows the brand mark and wordmark in the header', () => {
     renderShell();
+    expect(screen.getByRole('banner').querySelector('.brand-mark.majarra-mark')).toHaveAttribute('aria-hidden', 'true');
     const h1 = screen.getByRole('heading', { level: 1 });
     expect(h1).toHaveTextContent('مجرة');
     expect(within(h1).getByText('MAJARRA')).toHaveAttribute('lang', 'en');
@@ -109,6 +110,7 @@ describe('galaxy rail', () => {
   it('puts the user as the Sun at the top, then bots as planets with name and state', () => {
     renderShell({ galaxy: SAMPLE_GALAXY });
     const nav = rail();
+    expect(nav.querySelector('.rail-brand .majarra-mark')).toHaveAttribute('aria-hidden', 'true');
     const sun = within(nav).getByText('أنت');
     expect(sun.closest('.rail-sun')?.querySelector('.sprite-suhail')).not.toBeNull();
 

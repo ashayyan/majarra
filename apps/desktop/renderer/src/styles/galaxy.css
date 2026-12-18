@@ -1,7 +1,4 @@
-/* P2-F1 galaxy home: a night sky over the dunes with you as the Sun. Geometry comes from
-   src/galaxy/layout.ts in inline coordinates; --flip mirrors it for Arabic, so nothing here names
-   a physical side. Art is crisp on the --s grid (BRAND.md §5); motion is stepped and driven by one
-   timeout in GalaxyHome, never by a CSS loop, except the thinking pulse from the Planet sprite. */
+/* The sky's geometry uses inline coordinates; --flip mirrors it for Arabic. */
 
 .galaxy {
   --flip: 1;
@@ -22,9 +19,9 @@
   text-wrap: pretty;
 }
 
-/* The sky: night that warms in three hard bands toward the horizon, as the desert does after
-   sunset. Bands, not a gradient: pixel art has no smooth ramps. */
 .galaxy-sky {
+  --sky-cyan: 10%;
+  --sky-coral: 7%;
   position: relative;
   flex: 1 1 auto;
   min-block-size: 210px;
@@ -32,24 +29,20 @@
   /* Above the composer, so a planet's menu hanging past the sky stays on top. */
   z-index: 1;
   border: 1px solid var(--line);
-  background: linear-gradient(
-    to top,
-    color-mix(in srgb, var(--ember) 14%, var(--night)) 0 calc(14 * var(--s)),
-    color-mix(in srgb, var(--rose) 9%, var(--night)) calc(14 * var(--s)) calc(26 * var(--s)),
-    color-mix(in srgb, var(--rose) 5%, var(--night)) calc(26 * var(--s)) calc(40 * var(--s)),
-    color-mix(in srgb, var(--sky) 3%, var(--night)) calc(40 * var(--s)) calc(56 * var(--s)),
-    var(--night) calc(56 * var(--s))
-  );
+  background:
+    radial-gradient(ellipse 30% 42% at 50% var(--sun-y), color-mix(in srgb, var(--accent) var(--sky-coral), transparent), transparent),
+    radial-gradient(ellipse 64% 70% at 50% 60%, color-mix(in srgb, var(--primary) var(--sky-cyan), transparent), transparent),
+    radial-gradient(ellipse 70% 65% at 50% 100%, var(--sky-look, transparent), transparent),
+    var(--background);
 }
 
-[data-theme='light'] .galaxy-sky {
-  background: linear-gradient(
-    to top,
-    color-mix(in srgb, var(--ember) 16%, var(--night)) 0 calc(14 * var(--s)),
-    color-mix(in srgb, var(--gold) 12%, var(--night)) calc(14 * var(--s)) calc(26 * var(--s)),
-    color-mix(in srgb, var(--gold) 6%, var(--night)) calc(26 * var(--s)) calc(40 * var(--s)),
-    var(--night) calc(40 * var(--s))
-  );
+.galaxy[data-activity='working'] .galaxy-sky {
+  --sky-cyan: 19%;
+}
+
+.galaxy[data-activity='waiting'] .galaxy-sky {
+  --sky-coral: 17%;
+  --sky-cyan: 13%;
 }
 
 .galaxy-backdrop {
@@ -90,14 +83,6 @@
 
 [data-theme='light'] .galaxy-dust {
   opacity: 0.28;
-}
-
-.galaxy-orbit--far {
-  fill: var(--line);
-}
-
-.galaxy-orbit--near {
-  fill: color-mix(in srgb, var(--muted) 70%, var(--line));
 }
 
 /* A room's constellation: dotted sand lines, three dot rhythms so two rooms never read as one.
@@ -171,6 +156,10 @@
   block-size: calc(24 * var(--s));
 }
 
+.galaxy-planet-art {
+  pointer-events: none;
+}
+
 /* Names hang under the body without moving its centre off the orbit. */
 .galaxy-sun-name,
 .galaxy-planet-name,
@@ -208,8 +197,8 @@
   color: var(--sand);
 }
 
-.galaxy-planet[data-state='thinking'] .galaxy-planet-state {
-  color: var(--oasis);
+.galaxy-planet:is([data-state='thinking'], [data-state='writing'], [data-state='tool']) .galaxy-planet-state {
+  color: var(--gold);
 }
 
 .galaxy-planet[data-state='waiting'] .galaxy-planet-state {
@@ -323,6 +312,10 @@
 .galaxy-comet-art {
   display: block;
   transform: scaleX(calc(var(--flip) * var(--toward) * -1));
+}
+
+.galaxy-comet-flight {
+  display: block;
 }
 
 /* Reduced motion: the hand-off is a still comet halfway along, half lit. */

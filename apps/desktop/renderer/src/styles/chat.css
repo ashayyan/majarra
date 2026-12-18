@@ -32,8 +32,9 @@
   min-inline-size: 14rem;
   padding: var(--s-2);
   background: var(--surface);
-  border: var(--border-card) solid var(--raised);
-  box-shadow: none;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-m);
+  box-shadow: var(--elev-1);
 }
 
 .chat-menu-item {

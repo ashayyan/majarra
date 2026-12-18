@@ -1019,7 +1019,6 @@
 
 .bot-group + .bot-group,
 .bot-more {
-  border-block-start: var(--border-card) solid var(--line);
   padding-block-start: var(--s-4);
 }
 

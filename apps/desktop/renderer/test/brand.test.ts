@@ -26,13 +26,18 @@ describe('brand and RTL rules (STYLE.md §1–§3)', () => {
     expect(fonts).toContain('@fontsource/jersey-10');
   });
 
-  it('defines both themes with the STYLE.md v2 palette', () => {
-    expect(tokens).toMatch(/\[data-theme='dark'\][^}]*--night:\s*#0D0E14/i);
-    expect(tokens).toMatch(/\[data-theme='light'\][^}]*--night:\s*#F8F5EE/i);
-    expect(tokens).toMatch(/\[data-theme='dark'\][^}]*--control:\s*#70758A/i);
-    expect(tokens).toMatch(/\[data-theme='light'\][^}]*--control:\s*#7A756B/i);
-    expect(tokens).toMatch(/--gold:\s*#E8B04B/i);
-    expect(tokens).toMatch(/--gold:\s*#8A5A00/i);
+  it('defines both Abyss themes and keeps the legacy background, control and primary aliases', () => {
+    expect(tokens).toMatch(/\[data-theme='dark'\][^}]*--background:\s*#06111B/i);
+    expect(tokens).toMatch(/\[data-theme='light'\][^}]*--background:\s*#F3F8FB/i);
+    expect(tokens).toMatch(/\[data-theme='dark'\][^}]*--border-control:\s*var\(--text-subtle\)/);
+    expect(tokens).toMatch(/\[data-theme='light'\][^}]*--border-control:\s*var\(--text-subtle\)/);
+    expect(tokens).toMatch(/\[data-theme='dark'\][^}]*--primary:\s*#22C7EE/i);
+    expect(tokens).toMatch(/\[data-theme='light'\][^}]*--primary:\s*#0284A8/i);
+    expect(tokens).toMatch(/--night:\s*var\(--background\)/);
+    expect(tokens).toMatch(/--control:\s*var\(--border-control\)/);
+    expect(tokens).toMatch(/--gold:\s*var\(--primary-ink\)/);
+    expect(tokens).toMatch(/--mark-sweep:\s*#22C7EE/i);
+    expect(tokens).toMatch(/--mark-core:\s*#FF8A78/i);
   });
 
   it('uses only logical properties for direction-sensitive layout', () => {

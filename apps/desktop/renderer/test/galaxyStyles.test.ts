@@ -18,8 +18,9 @@ describe('P2-F1 galaxy styles (BRAND.md §5-§7)', () => {
     expect(css).toMatch(/\.galaxy:dir\(rtl\)\s*{\s*--flip:\s*-1/);
   });
 
-  it('runs no CSS loop or transition of its own: the orbit and comet step from one timeout', () => {
+  it('leaves decorative animations to the motion sheet', () => {
     expect(css).not.toMatch(/animation:|@keyframes|transition:/);
+    expect(css).toMatch(/\.galaxy-planet-art\s*{\s*pointer-events: none;/);
   });
 
   it('gives every control in the sky the 4px gold focus ring', () => {
@@ -31,10 +32,10 @@ describe('P2-F1 galaxy styles (BRAND.md §5-§7)', () => {
     expect(block).toMatch(/outline:\s*var\(--focus-width\) solid var\(--gold\)/);
   });
 
-  it('has no smooth gradient: the horizon is hard bands', () => {
-    for (const g of css.matchAll(/linear-gradient\(([^;]+)\);/g)) {
-      // Every colour stop after the first names where it starts, so each band ends hard.
-      expect(g[1]).toMatch(/calc\(/);
-    }
+  it('uses cyan and coral radial atmosphere over the selected Abyss theme', () => {
+    expect(css).toMatch(/radial-gradient\([^\n]+\bvar\(--accent\)/);
+    expect(css).toMatch(/radial-gradient\([^\n]+\bvar\(--primary\)/);
+    expect(css).toContain('var(--background)');
+    expect(css).not.toContain('.galaxy-orbit');
   });
 });

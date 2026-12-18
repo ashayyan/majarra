@@ -6,6 +6,7 @@ import { I18nProvider, type Locale } from '../src/i18n';
 import { createMockBridge, SAMPLE_ROUTINES, SAMPLE_THREADS, type MockBridgeOptions } from '../src/mockBridge';
 import type { BridgeChannel, MajarraBridge } from '../src/bridge';
 import ar from '../src/i18n/ar.json';
+import en from '../src/i18n/en.json';
 
 /** P5-F4: routines wired into the shell: rail comets, the editor, the palette, the fired notices. */
 
@@ -34,6 +35,15 @@ const [MORNING, WEEKLY, SERVERS] = SAMPLE_ROUTINES as [
 const THREAD = SAMPLE_THREADS[0] as (typeof SAMPLE_THREADS)[number];
 
 describe('routines in the rail', () => {
+  it('Home counts only scheduled tasks whose latest run completed', async () => {
+    await renderShell({ mock: { routines: [
+      { ...MORNING, lastStatus: 'done' },
+      { ...WEEKLY, lastStatus: 'error' },
+      { ...SERVERS, lastStatus: 'running' },
+    ] } });
+    expect(await screen.findByText(en.homeScheduledCompleted.replace('{count}', '1'))).toBeInTheDocument();
+  });
+
   it('lists routine.list routines as comets with target, next run, paused and failed markers', async () => {
     const { rail } = await renderShell();
     const region = await routinesRegion(rail);
@@ -57,6 +67,7 @@ describe('routines in the rail', () => {
     const region = await routinesRegion(rail);
     expect(region).toHaveTextContent('لا مهام مجدولة بعد.');
     expect(within(region).getByRole('button', { name: ar.routineNew })).toBeInTheDocument();
+    expect(screen.getByRole('main').querySelector('.home-completed')).toBeNull();
   });
 
   it('a row opens its editor', async () => {

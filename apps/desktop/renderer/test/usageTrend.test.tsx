@@ -155,6 +155,27 @@ describe('UsageTrend', () => {
     expect(last).toHaveAttribute('data-today', 'true');
   });
 
+  it('marks estimated spend and distinguishes uncosted days from zero spend', async () => {
+    const usage = sample();
+    renderTrend(createMockBridge({
+      usage: {
+        ...usage,
+        series: (n) => (usage.series?.(n) ?? []).map((day, i) => {
+          if (i === 0) return { ...day, runs: 1, costUsd: 1, costEstimated: true, uncostedRuns: 0 };
+          if (i === 1) return { ...day, runs: 1, costUsd: 0, costEstimated: false, uncostedRuns: 1 };
+          if (i === 2) return { ...day, runs: 0, costUsd: 0, costEstimated: false, uncostedRuns: 0 };
+          return day;
+        }),
+      },
+    }));
+    const figure = await screen.findByRole('figure', { name: 'Cost per day, last 30 days' });
+    const cells = within(figure).getAllByRole('cell');
+    expect(barsOf(figure)[0]).toHaveAttribute('data-estimated', 'true');
+    expect(cells[0]).toHaveTextContent('$1.00 estimate');
+    expect(cells[1]).toHaveTextContent('Not reported');
+    expect(cells[2]).not.toHaveTextContent('Not reported');
+  });
+
   it('draws time right to left in Arabic, with Arabic words and Latin digits', async () => {
     renderTrend(bridgeOf(), 'ar');
     const figure = await screen.findByRole('figure', { name: 'التكلفة لكل يوم، آخر 30 يومًا' });

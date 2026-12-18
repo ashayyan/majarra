@@ -1,5 +1,5 @@
 import { useT } from '../i18n';
-import { Moon, Orbit, Suhail } from '../sprites';
+import { MajarraMark } from '../sprites';
 import type { TodayUsage } from '../galaxy/model';
 import { SHORTCUTS } from '../keymap/keymap';
 import { Keys } from '../palette/CommandPalette';
@@ -8,6 +8,8 @@ import { PixelIcon } from '../sprites/Icons';
 
 interface TopbarProps {
   today: TodayUsage;
+  runningAgents?: number;
+  waitingAgents?: number;
   onStopAll: () => void;
   paletteOpen: boolean;
   onOpenPalette: () => void;
@@ -25,6 +27,8 @@ interface TopbarProps {
  */
 export function Topbar({
   today,
+  runningAgents = 0,
+  waitingAgents = 0,
   onStopAll,
   paletteOpen,
   onOpenPalette,
@@ -37,7 +41,13 @@ export function Topbar({
     <header className="topbar">
       {onOpenMenu && <MenuButton open={menuOpen} onOpen={onOpenMenu} />}
       <BrandMark />
-      <TodayKpi today={today} {...(onOpenUsage ? { onOpen: onOpenUsage } : {})} open={usageOpen} />
+      <TodayKpi
+        today={today}
+        runningAgents={runningAgents}
+        waitingAgents={waitingAgents}
+        {...(onOpenUsage ? { onOpen: onOpenUsage } : {})}
+        open={usageOpen}
+      />
       <div className="topbar-actions">
         <PaletteButton open={paletteOpen} onOpen={onOpenPalette} />
         <StopAllButton onStopAll={onStopAll} />
@@ -50,10 +60,7 @@ function BrandMark() {
   const t = useT();
   return (
     <div className="brand">
-      {/* The logo mark: Suhail as the sun, a dotted orbit, one sky moon. The one turning orbit on screen. */}
-      <Orbit className="brand-mark" radius={10} scale={1} reach={6} startAngle={-30} center={<Suhail scale={1} />}>
-        <Moon scale={1} />
-      </Orbit>
+      <MajarraMark size={32} className="brand-mark" animated />
       <h1 className="brand-name">
         <span className="brand-ar">{t('appName')}</span>
         <span className="wordmark" lang="en" dir="ltr">

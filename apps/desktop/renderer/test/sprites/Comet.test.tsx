@@ -19,11 +19,11 @@ describe('Comet sprite (BRAND.md §5, §6; UX.md §1.6)', () => {
     const { container } = render(<Comet />);
     const rects = Array.from(container.querySelectorAll('svg rect'));
     const head = rects.find((r) => r.getAttribute('x') === '3' && r.getAttribute('y') === '2');
-    // Canopus white on night; darkened in the light theme so it never vanishes on sand.
     expect(head).toHaveAttribute('fill', 'var(--comet-head)');
     const tokens = readSrc('src/styles/tokens.css');
-    expect(tokens).toMatch(/\[data-theme='dark'\][^}]*--comet-head:\s*#FFF4D6/);
-    expect(tokens).toMatch(/\[data-theme='light'\][^}]*--comet-head:\s*#8A5A00/);
+    expect(tokens).toMatch(/--comet-head:\s*var\(--accent\)/);
+    expect(tokens).toMatch(/\[data-theme='dark'\][^}]*--accent:\s*#FF8A78/);
+    expect(tokens).toMatch(/\[data-theme='light'\][^}]*--accent:\s*#D9533F/);
     const tailOpacities = new Set(
       rects.filter((r) => r.getAttribute('fill') === 'var(--gold)').map((r) => r.getAttribute('fill-opacity')),
     );

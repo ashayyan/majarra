@@ -71,6 +71,7 @@
   min-inline-size: 0;
   padding-block: var(--s-2);
   padding-inline: var(--s-5);
+  background: var(--surface);
 }
 
 .brand {
@@ -80,8 +81,8 @@
   gap: var(--s-2);
 }
 
-.brand-mark {
-  margin-inline-start: calc(-1 * var(--s-2));
+.majarra-mark {
+  flex: none;
 }
 
 .brand-name {
@@ -103,14 +104,59 @@
   letter-spacing: 0.12em;
 }
 
-/* Today's cost: one quiet chip; the usage screen holds the rest of the day's numbers. */
+.topbar-readout {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-inline-size: 0;
+  margin-inline-start: auto;
+}
+
+.kpi-activity {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  white-space: nowrap;
+  font: 600 12px/1.2 var(--f-body);
+  font-variant-numeric: tabular-nums;
+}
+
+.kpi-activity:empty {
+  position: absolute;
+}
+
+.kpi-signal {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  color: var(--primary-ink);
+}
+
+.kpi-signal::before {
+  content: '';
+  inline-size: 6px;
+  block-size: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--primary);
+}
+
+.kpi-signal[data-signal='waiting'] {
+  color: var(--text);
+}
+
+.kpi-signal[data-signal='waiting']::before {
+  border-radius: 0;
+  transform: rotate(45deg);
+  background: var(--accent);
+}
+
 .kpi-today {
   display: inline-flex;
   align-items: center;
   gap: var(--s-2);
   min-inline-size: 0;
   min-block-size: var(--control-h);
-  margin-inline-start: auto;
   padding-inline: var(--s-3);
   background: var(--raised);
   border-radius: var(--radius-m);
@@ -203,7 +249,7 @@
   gap: var(--s-2);
   background: transparent;
   color: var(--ember);
-  border: 1px solid var(--ember);
+  border: 1px solid transparent;
   white-space: nowrap;
 }
 
@@ -345,16 +391,16 @@
   background: var(--muted);
 }
 
-[data-state='thinking'] .state-dot {
+:is([data-state='thinking'], [data-state='writing'], [data-state='tool']) .state-dot {
   background: var(--oasis);
 }
 
 [data-state='waiting'] .state-dot {
-  background: var(--gold);
+  background: var(--accent);
 }
 
 [data-state='waiting'] .bot-state {
-  color: var(--gold);
+  font-weight: 600;
 }
 
 [data-state='error'] .state-dot {
@@ -436,7 +482,6 @@
   box-shadow: none;
   padding: 0;
   padding-block-start: var(--s-4);
-  border-block-start: 2px dashed var(--line);
 }
 
 .rail .threads .section-title {
@@ -463,6 +508,7 @@
 .rail .thread-pick {
   padding-block: var(--s-2);
   padding-inline: var(--s-3);
+  border-inline-start: 0;
 }
 
 /* ---------- Thread and run slot ---------- */
@@ -556,6 +602,19 @@
   gap: var(--s-1);
 }
 
+.rail-brand {
+  display: none;
+}
+
+.rail-drawer .rail-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding-inline: var(--s-3);
+  font: 600 14px/1.4 var(--f-display);
+  color: var(--sand);
+}
+
 .rail-search,
 .rail-new-chat,
 .rail-place {
@@ -590,24 +649,36 @@
 .rail-new-chat:hover,
 .rail-place:hover,
 .rail-search:hover {
-  background: var(--raised);
+  background: var(--surface-hover);
 }
 
-.rail-place[aria-current='page'] {
-  background: var(--raised);
-  box-shadow: inset 2px 0 0 var(--gold);
+.rail-place[aria-current='page'],
+.rail .thread-pick[aria-current='true'] {
+  position: relative;
+  background: var(--primary-soft);
+  color: var(--primary-ink);
+  border-radius: var(--radius-m);
 }
 
-.rail-place[aria-current='page']:dir(rtl) {
-  box-shadow: inset -2px 0 0 var(--gold);
+.rail-place[aria-current='page']::before,
+.rail .thread-pick[aria-current='true']::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block: 25%;
+  inline-size: 3px;
+  border-radius: var(--radius-s);
+  background: var(--primary-ink);
+  pointer-events: none;
 }
 
 .rail-search:focus-visible,
 .rail-new-chat:focus-visible,
 .rail-place:focus-visible,
 .rail-fold:focus-visible {
-  outline: var(--focus-width) solid var(--gold);
+  outline: var(--focus-outline);
   outline-offset: 2px;
+  box-shadow: var(--focus-halo);
 }
 
 .rail-fold {
@@ -646,7 +717,6 @@
   margin-block-start: auto;
   padding: 0;
   padding-block-start: var(--s-3);
-  border-block-start: 1px solid var(--line);
   display: flex;
   flex-direction: column;
   gap: var(--s-1);
@@ -771,7 +841,6 @@
 
 .shell--compact .room-list {
   padding-block-start: var(--s-3);
-  border-block-start: 2px dashed var(--line);
 }
 
 .shell--compact .galaxy-empty .sprite-sadu {
@@ -789,18 +858,37 @@
 
 /* Narrow: still one row. The name and the chip's label go first; Stop all always stays. */
 .shell--narrow .topbar {
+  min-block-size: 60px;
   gap: var(--s-2);
   padding-inline: var(--s-3);
 }
 
 .shell--narrow .brand-ar,
-.shell--narrow .kpi-today-label {
+.shell--narrow .kpi-today-label,
+.shell--narrow .kpi-signal-label {
   position: absolute;
   inline-size: 1px;
   block-size: 1px;
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+.shell--narrow .topbar-readout {
+  flex-direction: column-reverse;
+  gap: 0;
+}
+
+.shell--narrow .kpi-activity {
+  flex-wrap: wrap;
+}
+
+.shell--narrow .kpi-today {
+  padding-inline: var(--s-2);
+}
+
+.shell--narrow .kpi-activity:not(:empty) {
+  margin-block-end: var(--s-1);
 }
 
 .shell--narrow .wordmark {
