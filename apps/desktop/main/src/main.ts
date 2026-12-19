@@ -52,6 +52,9 @@ import {
   MemoryStore,
   Orchestrator,
   plainChatInstructionsFor,
+  ChatToolChoices,
+  VISUALS_NOTE,
+  withChatToolChoices,
   QueuedMessages,
   SecretStore,
   SlackBridge,
@@ -254,6 +257,7 @@ import { openLearnedSites } from './site-blocks.js';
 import { startupStrings } from './startup-strings.js';
 import { createStartupMarks } from './startup-marks.js';
 import { createSafeStorageCipher } from './safe-storage-cipher.js';
+import { createChatTools, FileViewService, FrameStore } from './composer.js';
 import { createStartupLogger, type Logger } from './log.js';
 import { openAppStore, seedStarterTeam, type AppStore } from './store.js';
 import {
@@ -281,8 +285,11 @@ function rendererDir(): string {
     : path.resolve(app.getAppPath(), '..', 'renderer', 'dist');
 }
 
+/** The composer's frames (2026-12-19): a bot's sandboxed HTML visual and the viewer's PDFs. */
+const frames = new FrameStore();
+
 function serveRenderer(root: string, log: Logger, locale: LocaleSettings): void {
-  protocol.handle(APP_SCHEME, (request) => rendererResponse(root, request.url, { log, locale: () => uiLocale(locale) }));
+  protocol.handle(APP_SCHEME, (request) => frames.response(request.url) ?? rendererResponse(root, request.url, { log, locale: () => uiLocale(locale) }));
 }
 
 /** The sessions of the bots' browsers, the shared one and each bot's own. */
@@ -323,6 +330,10 @@ function lockDownSessions(network: NetworkSettings, log: Logger, mic: MicRule): 
       if (!isAllowedNavigation(url)) event.preventDefault();
     });
     contents.on('will-attach-webview', (event) => event.preventDefault());
+    // The composer's frames never leave for the web or the disk (a bot's HTML visual included).
+    contents.on('will-frame-navigate', (event) => {
+      if (!event.isMainFrame && /^(?:https?|file|wss?|ftp):/i.test(event.url)) event.preventDefault();
+    });
     // target=_blank links: allowlisted https pages open in the system browser, nothing opens in-app.
     contents.setWindowOpenHandler(createWindowOpenHandler((url) => shell.openExternal(url)));
   });
@@ -886,12 +897,15 @@ if (!app.requestSingleInstanceLock()) {
     const repoMapTools = new RepoMapTools({ folderFor: (threadId) => worktrees.cwdFor(threadId) });
     // Every tool Majarra's own bridge offers: Claude reaches it over MCP, the API engines call it directly.
     // The repo map sits outside the tool-output store: it is already cut to its budget.
+    // The composer (2026-12-19): an app a chat turned off is neither listed nor called for that chat.
+    const chatToolChoices = new ChatToolChoices();
+    const chatConnectorTools = withChatToolChoices(connectorTools, chatToolChoices, (name) => connectorTools.connectionOf(name));
     const allBridgeTools = withRepoMapTools(withToolOutputStore(withMemoryTools(
       withDesignTools(
         withMeetingTools(
           withDocumentTools(
             withSkillTools(
-              withDelegateTools(withPcTools(withBrowserTools(withApiPluginTools(connectorTools, apiTools), browserTools), pcTools), delegateTools),
+              withDelegateTools(withPcTools(withBrowserTools(withApiPluginTools(chatConnectorTools, apiTools), browserTools), pcTools), delegateTools),
               skillTools,
             ),
             documentTools,
@@ -1231,6 +1245,8 @@ if (!app.requestSingleInstanceLock()) {
       // A plain chat (no bot, no room) runs with Majarra's fixed plain-chat instructions, sent
       // byte-identical on every turn like a bot's role prompt; a bot's chat and a room are unchanged.
       instructionsFor: plainChatInstructionsFor(store.threads),
+      // The composer: every bot knows the fenced blocks the chat draws as interactive visuals.
+      instructionsNote: VISUALS_NOTE,
       // A chat's own mode and model, picked when it started.
       threadChoiceFor: (threadId) => store.threads.choice(threadId),
       // P2-B5: a bot at its daily budget is refused before a run, and stopped mid-run past it.
@@ -1547,7 +1563,23 @@ if (!app.requestSingleInstanceLock()) {
       const small = size.width > 128 ? image.resize({ width: 128, quality: 'good' }) : image;
       return { dataUrl: small.toDataURL(), width: size.width, height: size.height };
     };
-    const attachDrop = createDropAttacher({ store: attachmentStore, thumbnail: attachThumbnail });
+    // The composer's file viewer: main keeps the paths; a chip, a path a reply named or the dialog opens a file.
+    const fileView = new FileViewService({
+      frames,
+      folderFor: (threadId) => worktrees.cwdFor(threadId) ?? workDir,
+      showOpenDialog: (options) => {
+        const win = getMainWindow();
+        return win && !win.isDestroyed() ? dialog.showOpenDialog(win, options) : dialog.showOpenDialog(options);
+      },
+      showSaveDialog: (options) => {
+        const win = getMainWindow();
+        return win && !win.isDestroyed() ? dialog.showSaveDialog(win, options) : dialog.showSaveDialog(options);
+      },
+      defaultDir: () => app.getPath('documents'),
+      locale: () => uiLocale(locale),
+    });
+    const remember = (id: string, source: { path: string } | { name: string; bytes: Uint8Array }) => fileView.remember(id, source);
+    const attachDrop = createDropAttacher({ store: attachmentStore, thumbnail: attachThumbnail, remember });
     const attachUrl = createUrlAttacher({ store: attachmentStore, read: (url) => readAttachUrl(url, { signal: AbortSignal.timeout(20_000) }) });
     const attachPicker = (parent: () => BrowserWindow | null) =>
       createAttachmentPicker({
@@ -1561,6 +1593,7 @@ if (!app.requestSingleInstanceLock()) {
         store: attachmentStore,
         locale: () => uiLocale(locale),
         defaultDir: () => app.getPath('documents'),
+        remember,
       });
     let askBarWindow: BrowserWindow | null = null;
     const askBar: AskBar = new AskBar({
@@ -2013,6 +2046,12 @@ if (!app.requestSingleInstanceLock()) {
           trophies: trophyStore,
           // P11-B9: watch Majarra's own browser, take and hand back control, close it.
           browser: browserHost,
+          // The composer (2026-12-19): a chat's apps, the file viewer, a bot's sandboxed HTML visual.
+          composer: {
+            chatTools: createChatTools(() => connectorTools.sources(), chatToolChoices),
+            fileView,
+            frame: (html) => frames.put({ kind: 'html', html }),
+          },
           // P11-B10: the person allows apps per bot and starts or stops control; never a bot.
           pc: {
             state: () => ({ ready: pcDriver !== null, active: [...pcControl.active] }),

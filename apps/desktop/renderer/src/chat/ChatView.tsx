@@ -70,7 +70,18 @@ import { translate, useLocale } from '../i18n';
 import { LoadedClarify, LoadedTodo, type ClarifyState } from './ChatCards';
 import { isTodoTool, readTodos } from './todos';
 import { isClarifyTool } from './clarify';
-import { matchMode, matchModel, readSlash, SLASH_COMMANDS, typingModel, unescapeSlash, withSkillRef, type SlashCommand } from './slash';
+import {
+  hasSkillRef,
+  matchMode,
+  matchModel,
+  readSlash,
+  SLASH_COMMANDS,
+  typingModel,
+  unescapeSlash,
+  withoutSkillRef,
+  withSkillRef,
+  type SlashCommand,
+} from './slash';
 import { useSlashMenu } from './SlashMenu';
 import { SkillsPopup } from '../skills/SkillsPopup';
 import { listSkills } from '../skills/api';
@@ -84,6 +95,11 @@ import { JobPanel } from '../jobs/JobPanel';
 import { isJobActive } from '../jobs/api';
 import { CodePanel, useWorktree } from '../code/CodePanel';
 import { ChatMenu, type ChatMenuItem } from './ChatMenu';
+import { PlusMenu, type PlusSection } from './PlusMenu';
+import { getChatTools, setChatTools, toggled, type ChatToolView } from './chatTools';
+import { FileViewer } from '../fileview/FileViewer';
+import type { FileViewRequest } from '../fileview/api';
+import { MessageToolsContext, type MessageTools } from '../messages/messageTools';
 import { GodModeScreen } from '../godmode/GodModeScreen';
 // Speed pass: the terminal loads apart from the start (screens.ts).
 import { TerminalPanel } from '../screens';
@@ -332,6 +348,12 @@ export function ChatView({
   const [linkBusy, setLinkBusy] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const linkRef = useRef<HTMLInputElement>(null);
+  // Composer (2026-12-19): the image picker the "+" menu opens, the file in the viewer, and the
+  // connected apps this chat uses (a new chat keeps its choice here until it has an id).
+  const imageRef = useRef<HTMLInputElement>(null);
+  const [viewing, setViewing] = useState<FileViewRequest | null>(null);
+  const [chatTools, setChatToolsView] = useState<ChatToolView[]>([]);
+  const [pendingOff, setPendingOff] = useState<string[]>([]);
   const [loadedTitle, setLoadedTitle] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const boxRef = useRef<HTMLTextAreaElement>(null);
@@ -1125,6 +1147,11 @@ export function ChatView({
       threadRef.current = id;
       createdHere.current = id;
       setCreatedId(id);
+      // Composer: the apps the person turned off before the first message, set before it runs.
+      if (!room && pendingOff.length > 0) {
+        await setChatTools(bridge, id, pendingOff);
+        setPendingOff([]);
+      }
       dispatch({ type: 'created', threadId: id });
       onThreadCreated?.(id);
     }
@@ -1349,32 +1376,128 @@ export function ChatView({
   if (bridge && state.threadId && !room) menuItems.push({ id: 'god', label: t('godOpen'), run: () => setGodOpen(true) });
   if (threadId && onNewChat) menuItems.push({ id: 'new', label: t('chatNew'), run: onNewChat });
 
-  /** The composer's "+" menu (Dec 17 tidy-up): Skills, the three ways to attach, and mode and model. */
+  /**
+   * The composer's "+" menu (composer, 2026-12-19): sections with icons for what goes with the
+   * message, where the chat works, the skills and connected apps it uses, and its mode and model.
+   */
   const canAttach = (!queueing || attached.length > 0) && bridge !== null && bridge !== undefined && editing === null;
   const newChatPicks = !room && !state.threadId && !createdId;
-  const plusItems: ChatMenuItem[] = [
-    ...(bridge ? [{ id: 'skills', label: t('chatSkills'), run: () => setSkillsOwn(true) }] : []),
-    ...(canAttach
+  const openLinkBox = () => {
+    setLinkOpen(true);
+    requestAnimationFrame(() => linkRef.current?.focus());
+  };
+  const refreshTools = () => {
+    if (!bridge || room) return;
+    void getChatTools(bridge, state.threadId).then((tools) => {
+      if (!tools) return;
+      // A new chat keeps the apps the person turned off before its first message.
+      setChatToolsView(state.threadId ? tools : tools.map((tool) => ({ ...tool, on: !pendingOff.includes(tool.id) })));
+    });
+  };
+  const toggleTool = (id: string) => {
+    const next = toggled(chatTools, id);
+    setChatToolsView(next.tools);
+    if (!bridge) return;
+    if (state.threadId) {
+      void setChatTools(bridge, state.threadId, next.off).then((tools) => {
+        if (tools) setChatToolsView(tools);
+      });
+    } else setPendingOff(next.off);
+  };
+  const skillList = [...skillNames].sort((a, b) => a.localeCompare(b)).slice(0, 6);
+  const plusSections: PlusSection[] = [
+    {
+      id: 'attach',
+      label: t('composerSecAttach'),
+      entries: canAttach
+        ? [
+            { id: 'files', icon: 'file', label: t('chatAttachFiles'), run: () => void attachFiles() },
+            { id: 'images', icon: 'image', label: t('composerImages'), hint: t('composerImagesHint'), run: () => imageRef.current?.click() },
+            { id: 'folder', icon: 'folder', label: t('chatAttachFolder'), run: () => void attachFiles('folder') },
+            { id: 'link', icon: 'link', label: t('chatAttachLink'), run: openLinkBox },
+          ]
+        : [],
+    },
+    {
+      id: 'work',
+      label: t('composerSecWork'),
+      entries: [
+        ...(canAttach
+          ? [
+              { id: 'repo', icon: 'repo' as const, label: t('composerRepoLocal'), hint: t('composerRepoLocalHint'), run: () => void attachFiles('folder') },
+              { id: 'repo-link', icon: 'repo' as const, label: t('composerRepoGithub'), run: openLinkBox },
+            ]
+          : []),
+        ...(bridge && state.threadId && !room
+          ? [{ id: 'code', icon: 'code' as const, label: code.worktree ? t('codeOpen') : t('cmdCode'), run: () => setCodeOpen(true) }]
+          : []),
+        ...(bridge ? [{ id: 'open-file', icon: 'open' as const, label: t('composerOpenFile'), run: () => setViewing({ pick: true }) }] : []),
+      ],
+    },
+    {
+      id: 'skills',
+      label: t('composerSecSkills'),
+      entries: bridge
+        ? [
+            ...skillList.map((name) => ({
+              id: `skill:${name}`,
+              icon: 'skill' as const,
+              label: `/${name}`,
+              checked: hasSkillRef(draft, name),
+              keepOpen: true,
+              run: () => {
+                setDraft((now) => (hasSkillRef(now, name) ? withoutSkillRef(now) : withSkillRef(now, name)));
+                setSlashNote(null);
+              },
+            })),
+            { id: 'skills', icon: 'skill' as const, label: t('chatSkills'), run: () => setSkillsOwn(true) },
+          ]
+        : [],
+    },
+    ...(bridge && !room
       ? [
-          { id: 'files', label: t('chatAttachFiles'), run: () => void attachFiles() },
-          { id: 'folder', label: t('chatAttachFolder'), run: () => void attachFiles('folder') },
           {
-            id: 'link',
-            label: t('chatAttachLink'),
-            run: () => {
-              setLinkOpen(true);
-              requestAnimationFrame(() => linkRef.current?.focus());
-            },
+            id: 'apps',
+            label: t('composerSecApps'),
+            entries: chatTools.map((tool) => ({
+              id: `app:${tool.id}`,
+              icon: 'app' as const,
+              label: tool.name,
+              hint: tool.local ? t('composerAppLocal') : undefined,
+              checked: tool.on,
+              keepOpen: true,
+              run: () => toggleTool(tool.id),
+            })),
+            note: t('composerAppsNone'),
           },
         ]
       : []),
-    ...(newChatPicks
-      ? [{ id: 'picks', label: t('chatPicksMenu'), open: picksOpen, run: () => setPicksOpen((o) => !o) }]
-      : !room && state.threadId
-        ? [{ id: 'picks', label: t('chatPicksMenu'), open: headPicksOpen, run: () => setHeadPicksOpen((o) => !o) }]
-        : []),
+    {
+      id: 'picks',
+      label: t('composerSecPicks'),
+      entries: newChatPicks
+        ? [{ id: 'picks', icon: 'picks', label: t('chatPicksMenu'), checked: picksOpen, run: () => setPicksOpen((o) => !o) }]
+        : !room && state.threadId
+          ? [{ id: 'picks', icon: 'picks', label: t('chatPicksMenu'), checked: headPicksOpen, run: () => setHeadPicksOpen((o) => !o) }]
+          : [],
+    },
   ];
+  // What a reply's visuals and file links may ask of this chat.
+  const messageTools: MessageTools = {
+    ...(bridge && state.threadId && !room && { openFile: (path: string) => setViewing({ threadId: state.threadId as string, path }) }),
+    ...(bridge && {
+      frame: async (html: string) => {
+        try {
+          const answer = (await bridge.invoke('viz.frame', { html })) as { ok?: unknown; data?: { url?: unknown } } | null;
+          return answer?.ok === true && typeof answer.data?.url === 'string' ? answer.data.url : null;
+        } catch {
+          return null;
+        }
+      },
+    }),
+  };
   return (
+    <MessageToolsContext.Provider value={messageTools}>
     <section className="card chat" aria-labelledby={headingId} aria-busy={state.load === 'loading' || running}>
       <header className="chat-head">
         <h2 id={headingId} className="title chat-title">
@@ -1732,7 +1855,11 @@ export function ChatView({
             </button>
           </div>
         )}
-        <AttachedFiles files={attached} onRemove={(id) => setAttached((kept) => kept.filter((f) => f.id !== id))} />
+        <AttachedFiles
+          files={attached}
+          onRemove={(id) => setAttached((kept) => kept.filter((f) => f.id !== id))}
+          onOpen={bridge ? (f) => setViewing({ attachmentId: f.id }) : undefined}
+        />
         {attachNote && (
           <p className="muted small chat-attach-note" role="status">
             {attachNote}
@@ -1793,7 +1920,20 @@ export function ChatView({
           </p>
           {/* Dec 17 tidy-up: Skills, Attach and the mode and model picks fold into one "+" menu, so
               the row is +, the mic and Send, and Send never wraps at 360px. */}
-          <ChatMenu label="+" name={t('chatPlusMenu')} items={plusItems} />
+          <PlusMenu name={t('chatPlusMenu')} sections={plusSections} onOpen={refreshTools} />
+          <input
+            ref={imageRef}
+            type="file"
+            accept="image/png,image/jpeg,image/gif,image/webp"
+            multiple
+            hidden
+            tabIndex={-1}
+            onChange={(e) => {
+              const files = e.currentTarget.files;
+              if (files && files.length > 0) void attachData({ files });
+              e.currentTarget.value = '';
+            }}
+          />
           <MicButton
             bridge={bridge}
             disabled={!bridge}
@@ -1813,7 +1953,9 @@ export function ChatView({
           </button>
         </div>
       </form>
+      {viewing && bridge && <FileViewer bridge={bridge} request={viewing} onClose={() => setViewing(null)} />}
     </section>
+    </MessageToolsContext.Provider>
   );
 }
 

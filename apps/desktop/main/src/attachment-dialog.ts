@@ -68,6 +68,8 @@ export interface AttachmentPickerDeps {
   defaultDir: () => string;
   /** Electron's nativeImage in the app. Without it an image has no thumbnail. */
   thumbnail?: MakeThumbnail;
+  /** The composer's file viewer: where a kept file came from, so its chip can open it. */
+  remember?: (attachmentId: string, source: { path: string } | { name: string; bytes: Uint8Array }) => void;
 }
 
 const WORDS: Readonly<Record<Locale, { title: string; folder: string; button: string }>> = Object.freeze({
@@ -186,6 +188,7 @@ export function createAttachmentPicker(deps: AttachmentPickerDeps): (request?: {
         // A file gone or locked since the dialog: named, with nothing read.
         kept = { refused: { ...deps.store.tooLarge(filePath).refused, reason: 'unreadable' as const } };
       }
+      if ('file' in kept && kept.file.kind !== 'image') deps.remember?.(kept.file.id, { path: filePath });
       if ('file' in kept) result.files.push(kept.file);
       else result.refused.push(kept.refused);
     }
@@ -198,7 +201,11 @@ export function createAttachmentPicker(deps: AttachmentPickerDeps): (request?: {
  * dropped folder named by its first part, kept as one item; others are files kept one by one. Bytes
  * past ATTACH_DROP_BYTES_MAX in all are not used: those entries are only listed by name.
  */
-export function createDropAttacher(deps: { store: Pick<AttachmentStore, 'add' | 'addFolder'>; thumbnail?: MakeThumbnail }) {
+export function createDropAttacher(deps: {
+  store: Pick<AttachmentStore, 'add' | 'addFolder'>;
+  thumbnail?: MakeThumbnail;
+  remember?: AttachmentPickerDeps['remember'];
+}) {
   return async (entries: readonly AttachDropEntry[]): Promise<AttachPickResponse> => {
     let total = 0;
     const groups = new Map<string, FolderEntry[]>();
@@ -221,6 +228,7 @@ export function createDropAttacher(deps: { store: Pick<AttachmentStore, 'add' | 
         kept = one.bytes
           ? keepOne(deps.store, one.path, one.bytes, deps.thumbnail)
           : { refused: { name: cleanName(one.path), reason: one.size > ATTACH_FILE_BYTES_MAX ? 'too_large' : 'unreadable' } };
+        if ('file' in kept && kept.file.kind !== 'image' && one.bytes) deps.remember?.(kept.file.id, { name: one.path, bytes: one.bytes });
       } else {
         kept = deps.store.addFolder(key, group);
       }

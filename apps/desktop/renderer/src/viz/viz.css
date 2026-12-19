@@ -1,0 +1,355 @@
+/* Interactive visuals in a reply (composer, 2026-12-19): charts, dashboards, tables, HTML frames. */
+.viz-chart {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  padding: var(--s-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  min-inline-size: 0;
+}
+
+.viz-title,
+.viz-dash-title {
+  margin: 0;
+  font: 600 14px/1.4 var(--f-body);
+  color: var(--canopus);
+}
+
+.viz-plot {
+  position: relative;
+  border-radius: var(--radius-s);
+}
+
+.viz-plot:focus-visible {
+  outline: var(--focus-width) solid var(--gold);
+  outline-offset: 2px;
+}
+
+.viz-svg {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+  touch-action: none;
+  user-select: none;
+}
+
+.viz-svg[data-zoomable] {
+  cursor: crosshair;
+}
+
+.viz-grid {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+
+.viz-axis {
+  stroke: var(--muted);
+  stroke-width: 1;
+}
+
+.viz-cursor {
+  stroke: var(--muted);
+  stroke-dasharray: 3 3;
+}
+
+.viz-brush {
+  fill: var(--gold);
+  fill-opacity: 0.15;
+  stroke: var(--gold);
+}
+
+.viz-tick,
+.viz-axis-label {
+  fill: var(--muted);
+  font: 400 11px/1 var(--f-num, var(--f-body));
+}
+
+.viz-axis-label {
+  font-weight: 600;
+}
+
+.viz-tip {
+  position: absolute;
+  inset-block-start: var(--s-2);
+  inline-size: 160px;
+  padding: var(--s-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--raised);
+  pointer-events: none;
+  font: 400 12px/1.4 var(--f-body);
+  color: var(--canopus);
+}
+
+.viz-tip p {
+  margin: 0;
+}
+
+.viz-tip-title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.viz-tip-line {
+  display: flex;
+  align-items: center;
+  gap: var(--s-1);
+}
+
+.viz-tip-value {
+  margin-inline-start: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.viz-swatch {
+  flex: none;
+  inline-size: 10px;
+  block-size: 10px;
+  border-radius: 2px;
+}
+
+.viz-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-1);
+}
+
+.viz-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  min-block-size: 28px;
+  padding-inline: var(--s-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: none;
+  color: var(--canopus);
+  font: 400 12px/1.4 var(--f-body);
+  cursor: pointer;
+}
+
+.viz-legend-item[aria-pressed='false'] {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.viz-legend-item[aria-pressed='false'] .viz-swatch {
+  opacity: 0.3;
+}
+
+.viz-legend-item:focus-visible,
+.viz-sort:focus-visible {
+  outline: var(--focus-width) solid var(--gold);
+  outline-offset: 2px;
+}
+
+.viz-help {
+  margin: 0;
+}
+
+.viz-data summary {
+  cursor: pointer;
+  font: 400 12px/1.4 var(--f-body);
+  color: var(--muted);
+}
+
+.viz-table-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s-2);
+  max-inline-size: 100%;
+  overflow-x: auto;
+}
+
+.viz-table {
+  border-collapse: collapse;
+  font: 400 13px/1.5 var(--f-body);
+  color: var(--canopus);
+}
+
+.viz-table-caption {
+  text-align: start;
+  font-weight: 600;
+  padding-block-end: var(--s-1);
+}
+
+.viz-table th,
+.viz-table td {
+  padding-block: var(--s-1);
+  padding-inline: var(--s-2);
+  border-block-end: 1px solid var(--line);
+  text-align: start;
+  vertical-align: top;
+}
+
+.viz-table [data-align='end'] {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.viz-table [data-align='center'] {
+  text-align: center;
+}
+
+.viz-table thead th {
+  position: sticky;
+  inset-block-start: 0;
+  background: var(--surface);
+}
+
+.viz-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: 600 13px/1.5 var(--f-body);
+  cursor: pointer;
+}
+
+.viz-sort-mark {
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.viz-dash {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  padding: var(--s-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+}
+
+.viz-kpis {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: var(--s-2);
+}
+
+.viz-kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--surface);
+}
+
+.viz-kpi-label {
+  font: 400 12px/1.4 var(--f-body);
+  color: var(--muted);
+}
+
+.viz-kpi-value {
+  font: 600 20px/1.2 var(--f-num, var(--f-body));
+  color: var(--canopus);
+}
+
+.viz-kpi-change {
+  font: 600 12px/1.4 var(--f-body);
+  color: var(--muted);
+  align-self: flex-start;
+}
+
+.viz-kpi-change[data-tone='up'] {
+  color: var(--oasis);
+}
+
+.viz-kpi-change[data-tone='down'] {
+  color: var(--rose);
+}
+
+.viz-dash-charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: var(--s-2);
+}
+
+.viz-html {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+}
+
+.viz-html-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  flex-wrap: wrap;
+}
+
+.viz-html-bar > span {
+  margin-inline-end: auto;
+}
+
+.viz-frame {
+  inline-size: 100%;
+  block-size: 420px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  /* A bot's page expects a light page under it, as a browser gives it. */
+  background: white;
+}
+
+.viz-html-code,
+.viz-fallback pre {
+  margin: 0;
+  max-block-size: 240px;
+  overflow: auto;
+  font: 400 12px/1.5 var(--f-mono, monospace);
+}
+
+.viz-html p,
+.viz-fallback p {
+  margin: 0;
+}
+
+.viz-fallback {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .viz-legend-item {
+    transition: color var(--dur-hover, 120ms) ease;
+  }
+}
+
+/* In a reply: a visual, a table and a link to a file the viewer opens. */
+.msg-viz,
+.msg-table {
+  margin-block: var(--s-2);
+  min-inline-size: 0;
+}
+
+.msg-file-link {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--link);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.msg-file-link:focus-visible {
+  outline: var(--focus-width) solid var(--gold);
+  outline-offset: 2px;
+}

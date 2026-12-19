@@ -11,6 +11,7 @@ import { FakeEngine } from '../../src/engines/fake-engine.js';
 import type { EngineAdapter, EngineRunRequest, EngineWarmRequest } from '../../src/engines/types.js';
 import { Orchestrator, type OrchestratorOptions } from '../../src/orchestrator/orchestrator.js';
 import { PLAIN_CHAT_INSTRUCTIONS, plainChatInstructionsFor } from '../../src/orchestrator/plain-chat.js';
+import { VISUALS_NOTE } from '../../src/orchestrator/visuals-note.js';
 import { BotStore, RoomStore, ThreadStore, botInstructions, openDatabase, runMigrations } from '../../src/store/index.js';
 
 let db: DatabaseSync;
@@ -136,5 +137,22 @@ describe('plain-chat instructions', () => {
     expect(threads.isPlain(threads.create({ title: 'b', botId: bot.id }).id)).toBe(false);
     expect(threads.isPlain(threads.create({ title: 'r', roomId }).id)).toBe(false);
     expect(threads.isPlain('missing')).toBe(false);
+  });
+
+  it('the visuals note follows a plain chat and a bot role, the same on every turn', async () => {
+    const plain = threads.create({ title: 'plain' }).id;
+    const bot = bots.create({ name: 'R', avatar: 'oasis', rolePrompt: 'You research.' });
+    const ofBot = threads.create({ title: 'bot', botId: bot.id }).id;
+    const engine = new RecordingEngine();
+    const orch = make(engine, { instructionsNote: VISUALS_NOTE });
+    await orch.send({ threadId: plain, text: 'one' }).done;
+    await orch.send({ threadId: plain, text: 'two' }).done;
+    await orch.send({ threadId: ofBot, text: 'three' }).done;
+    expect(engine.runs[0]?.instructions).toBe(`${PLAIN_CHAT_INSTRUCTIONS}\n\n${VISUALS_NOTE}`);
+    expect(engine.runs[1]?.instructions).toBe(engine.runs[0]?.instructions);
+    expect(engine.runs[2]?.instructions).toMatch(/^You research\./);
+    expect(engine.runs[2]?.instructions?.endsWith(VISUALS_NOTE)).toBe(true);
+    expect(VISUALS_NOTE).toContain('majarra-chart');
+    expect(VISUALS_NOTE).toContain('majarra-dashboard');
   });
 });

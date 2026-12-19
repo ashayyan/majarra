@@ -23,6 +23,8 @@ export interface AttachedFileView {
   kind?: Exclude<AttachKindView, 'file'>;
   /** An image's thumbnail main made: a small png or jpeg data address, never the image. */
   thumb?: string;
+  /** Its size in bytes, when main said. */
+  size?: number;
 }
 
 export interface AttachRefusalView {
@@ -40,7 +42,8 @@ function readFile(v: unknown): AttachedFileView[] {
   if (!isRecord(v) || typeof v.id !== 'string' || !UUID.test(v.id) || !isName(v.name)) return [];
   const kind = KINDS.find((k) => k === v.kind && k !== 'file') as AttachedFileView['kind'];
   const thumb = kind === 'image' && typeof v.thumb === 'string' && v.thumb.length <= THUMB_MAX && THUMB.test(v.thumb) ? v.thumb : undefined;
-  return [{ id: v.id, name: v.name, ...(v.cut === true && { cut: true as const }), ...(kind && { kind }), ...(thumb && { thumb }) }];
+  const size = typeof v.size === 'number' && Number.isInteger(v.size) && v.size >= 0 ? v.size : undefined;
+  return [{ id: v.id, name: v.name, ...(v.cut === true && { cut: true as const }), ...(kind && { kind }), ...(thumb && { thumb }), ...(size !== undefined && { size }) }];
 }
 
 function readRefusal(v: unknown): AttachRefusalView[] {

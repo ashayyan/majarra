@@ -743,6 +743,12 @@ export interface MockBridgeOptions {
     files: { id: string; name: string; kind?: string; thumb?: string }[];
     refused: { name: string; reason: string }[];
   };
+  /** Composer (2026-12-19): the connected apps chatTools.get lists. Default none. */
+  chatTools?: { id: string; name: string; local: boolean }[];
+  /** Composer: what fileView.open answers. Default: a small CSV for an attachment, closed for the dialog. */
+  fileView?: (request: Record<string, unknown>) => unknown;
+  /** Composer: what fileView.save answers. Default: saved. */
+  fileViewSave?: (token: string, text: string) => unknown;
   /** Sites the bots' browser is signed in to (P12-M1). */
   botSessions?: BotSessionSiteView[];
   /** P12-M1b: files each bot remembers, by bot id. Default none. */
@@ -2014,6 +2020,11 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   const closedBrowser: BrowserView = { open: false, url: '', control: 'stopped', step: null, botId: null, title: '', tabs: [], canGoBack: false, canGoForward: false };
   const startTabs = (b: Partial<BrowserView>) => b.tabs ?? (b.open ? [{ id: 1, url: b.url ?? '', title: b.title ?? '', active: true }] : []);
   let browserState: BrowserView = { ...closedBrowser, ...options.browser, tabs: startTabs(options.browser ?? {}) };
+  // Composer: the apps each chat turned off.
+  const chatOff = new Map<string, string[]>();
+  const chatToolsOf = (threadId: string | null) => ({
+    tools: (options.chatTools ?? []).map((tool) => ({ ...tool, on: !(threadId !== null && (chatOff.get(threadId) ?? []).includes(tool.id)) })),
+  });
   // One browser stands in for every bot's; a call may name the bot (or null for the shared one).
   const browserKeys = (payload: unknown, keys: readonly string[]) => {
     const p = payload as Record<string, unknown> | null;
@@ -4609,6 +4620,37 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
           browserState = { ...browserState, url: on.url, title: on.title, tabs: left.map((t) => ({ ...t, active: t.id === on.id })) };
         }
         return answer(null);
+      }
+      case 'chatTools.get': {
+        const threadId = (payload as { threadId?: unknown } | null)?.threadId;
+        if (!hasKeys(payload, ['threadId']) || (threadId !== null && typeof threadId !== 'string')) return badSecret(channel);
+        return { ok: true, data: chatToolsOf(threadId) };
+      }
+      case 'chatTools.set': {
+        const p = payload as { threadId?: unknown; off?: unknown } | null;
+        if (!hasKeys(payload, ['threadId', 'off']) || typeof p?.threadId !== 'string' || !Array.isArray(p.off)) return badSecret(channel);
+        chatOff.set(p.threadId, p.off.filter((id): id is string => typeof id === 'string'));
+        return { ok: true, data: chatToolsOf(p.threadId) };
+      }
+      case 'fileView.open': {
+        const p = (payload ?? {}) as Record<string, unknown>;
+        if (options.fileView) return { ok: true, data: options.fileView(p) };
+        if (p.pick === true) return { ok: true, data: { ok: false, problem: 'canceled' } };
+        const text = 'city,people\nRiyadh,7700000\nJeddah,3700000\n';
+        return {
+          ok: true,
+          data: { ok: true, file: { token: crypto.randomUUID(), name: 'cities.csv', format: 'csv', bytes: text.length, text, canSave: true, savesAs: false } },
+        };
+      }
+      case 'fileView.save': {
+        const p = payload as { token?: unknown; text?: unknown } | null;
+        if (!hasKeys(payload, ['token', 'text']) || typeof p?.token !== 'string' || typeof p.text !== 'string') return badSecret(channel);
+        return { ok: true, data: options.fileViewSave ? options.fileViewSave(p.token, p.text) : { ok: true, bytes: p.text.length } };
+      }
+      case 'viz.frame': {
+        const html = (payload as { html?: unknown } | null)?.html;
+        if (!hasKeys(payload, ['html']) || typeof html !== 'string' || html === '') return badSecret(channel);
+        return { ok: true, data: { url: `app://majarra/frames/${crypto.randomUUID()}` } };
       }
       case 'browser.clear':
         if (!browserKeys(payload, [])) return badSecret(channel);

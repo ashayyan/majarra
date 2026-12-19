@@ -1,0 +1,265 @@
+/* The composer's "+" menu (composer, 2026-12-19): opens upward from the composer row, sections
+   with quiet headings, an icon beside every entry and a check for what is on. Logical sides only. */
+.plus-menu {
+  position: relative;
+}
+
+.plus-pop {
+  position: absolute;
+  inset-block-end: calc(100% + var(--s-1));
+  inset-inline-end: 0;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  inline-size: min(20rem, 86vw);
+  max-block-size: min(28rem, 64vh);
+  padding: var(--s-1);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  box-shadow: var(--elev-1);
+}
+
+.plus-search {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  margin-block-end: var(--s-1);
+  padding-inline: var(--s-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  color: var(--muted);
+}
+
+.plus-search:focus-within {
+  border-color: var(--gold);
+}
+
+.plus-search-input {
+  flex: 1;
+  min-inline-size: 0;
+  min-block-size: 32px;
+  border: 0;
+  background: none;
+  color: var(--canopus);
+  font: inherit;
+  outline: none;
+}
+
+.plus-list {
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.plus-section {
+  display: flex;
+  flex-direction: column;
+}
+
+.plus-section-label {
+  padding: var(--s-2) var(--s-2) var(--s-1);
+  font: 600 11px/1.4 var(--f-body);
+  letter-spacing: 0.02em;
+  color: var(--muted);
+}
+
+.plus-sep {
+  block-size: 1px;
+  margin-block: var(--s-1);
+  background: var(--line);
+}
+
+.plus-item {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-block-size: 36px;
+  padding-block: var(--s-1);
+  padding-inline: var(--s-2);
+  border: 0;
+  border-radius: var(--radius-s);
+  background: none;
+  color: var(--canopus);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.plus-item:hover,
+.plus-item:focus-visible {
+  background: var(--raised);
+}
+
+.plus-item:focus-visible {
+  outline: var(--focus-width) solid var(--gold);
+  outline-offset: -2px;
+}
+
+.plus-icon {
+  flex: none;
+  color: var(--muted);
+}
+
+.plus-item:hover .plus-icon,
+.plus-item:focus-visible .plus-icon {
+  color: var(--gold);
+}
+
+.plus-item-text {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.plus-item-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.plus-item-hint {
+  font: 400 11px/1.4 var(--f-body);
+  color: var(--muted);
+}
+
+/* An on/off entry: a small switch, filled when on. */
+.plus-check {
+  flex: none;
+  inline-size: 26px;
+  block-size: 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  position: relative;
+}
+
+.plus-check::after {
+  content: '';
+  position: absolute;
+  inset-block-start: 2px;
+  inset-inline-start: 2px;
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.plus-check[data-on] {
+  border-color: var(--oasis);
+  background: var(--oasis);
+}
+
+.plus-check[data-on]::after {
+  inset-inline-start: auto;
+  inset-inline-end: 2px;
+  background: var(--surface);
+}
+
+.plus-note {
+  padding: var(--s-1) var(--s-2) var(--s-2);
+  font: 400 12px/1.4 var(--f-body);
+  color: var(--muted);
+}
+
+/* Attached items above the message box: a chip each, with a preview and its size. */
+.att-chips {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+
+.att-chip {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  max-inline-size: 18rem;
+  padding: var(--s-1);
+  padding-inline-end: var(--s-1);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+}
+
+.att-preview {
+  flex: none;
+  display: grid;
+  place-items: center;
+  inline-size: 40px;
+  block-size: 40px;
+  border-radius: var(--radius-s);
+  background: var(--raised);
+  color: var(--muted);
+  overflow: hidden;
+}
+
+.att-preview img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+
+.att-text {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  flex: 1;
+}
+
+.att-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 400 13px/1.4 var(--f-body);
+  color: var(--canopus);
+}
+
+.att-meta {
+  font: 400 11px/1.4 var(--f-body);
+  color: var(--muted);
+}
+
+.att-open {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  min-inline-size: 0;
+}
+
+.att-open:hover .att-name {
+  text-decoration: underline;
+}
+
+.att-open:focus-visible,
+.att-remove:focus-visible {
+  outline: var(--focus-width) solid var(--gold);
+  outline-offset: 2px;
+}
+
+.att-remove {
+  flex: none;
+  display: grid;
+  place-items: center;
+  inline-size: 24px;
+  block-size: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--muted);
+  font: 600 14px/1 var(--f-body);
+  cursor: pointer;
+}
+
+.att-remove:hover {
+  background: var(--raised);
+  color: var(--canopus);
+}

@@ -33,6 +33,8 @@ describe('buildWindowOptions', () => {
     expect(web.experimentalFeatures).toBe(false);
     expect(web.navigateOnDragDrop).toBe(false);
     expect(web.spellcheck).toBe(false);
+    // Only for Chromium's own PDF viewer in the file viewer.
+    expect(web.plugins).toBe(true);
   });
 
   it('uses the given preload path and hides the window until ready', () => {
@@ -92,6 +94,10 @@ describe('CONTENT_SECURITY_POLICY', () => {
     expect(directives.get('frame-ancestors')).toEqual(["'none'"]);
     expect(directives.get('base-uri')).toEqual(["'none'"]);
     expect(directives.get('form-action')).toEqual(["'none'"]);
+  });
+
+  it('frames only the app itself (the composer\'s sandboxed visuals and PDFs)', () => {
+    expect(directives.get('frame-src')).toEqual(["'self'"]);
   });
 });
 

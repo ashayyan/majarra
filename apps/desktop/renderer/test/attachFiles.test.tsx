@@ -57,8 +57,8 @@ describe('attach files in the chat box (P12-O3)', () => {
     const list = await screen.findByRole('list', { name: ar.chatAttachedLabel });
     const items = within(list).getAllByRole('listitem');
     expect(items.map((i) => i.textContent)).toEqual([
-      `plan.md${ar.chatAttachRemoveShort}`,
-      `long.txt${ar.chatAttachCut}${ar.chatAttachRemoveShort}`,
+      'plan.mdMD×',
+      `long.txtTXT · ${ar.chatAttachCut}×`,
     ]);
     expect(screen.getByText(ar.chatAttachNote)).toBeInTheDocument();
     expect(screen.getByText(fill(ar.chatAttachRefused, { names: '\u2068song.mp3\u2069' }))).toBeInTheDocument();

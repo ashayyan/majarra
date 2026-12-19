@@ -4,6 +4,9 @@ import { useReducedMotion } from '../sprites/motion';
 import { segmentLine, strongDirection, type Dir } from './bidi';
 import { createBlockStream } from './blockStream';
 import { parseInline, type Block, type Inline } from './markdown';
+import { useMessageTools } from './messageTools';
+import { isVizLang, VizBlock } from '../viz/VizBlock';
+import { DataTable } from '../viz/DataTable';
 
 export type MessageRole = 'user' | 'assistant';
 
@@ -39,9 +42,23 @@ function slice(p: Placed, from: number, to: number, key: string): ReactNode {
           {text}
         </a>
       );
+    case 'file':
+      return <FileLink key={key} path={p.piece.path} text={text} />;
     default:
       return text;
   }
+}
+
+/** A file a reply named: opens in the file viewer where the chat offers one, else plain text. */
+function FileLink({ path, text }: { path: string; text: string }) {
+  const t = useT();
+  const { openFile } = useMessageTools();
+  if (!openFile) return text;
+  return (
+    <button type="button" className="msg-file-link" title={t('fileViewOpenLink')} onClick={() => openFile(path)}>
+      {text}
+    </button>
+  );
 }
 
 /** A line's inline pieces placed on its visible text, and its inline code ranges. */
@@ -103,6 +120,13 @@ function Line({ text }: { text: string }) {
 const BlockView = memo(function BlockView({ block, index }: { block: Block; index: number }) {
   switch (block.kind) {
     case 'code':
+      // A finished visual fence draws as a chart, a dashboard or a sandboxed HTML view.
+      if (!block.open && isVizLang(block.lang))
+        return (
+          <div className="msg-viz" data-block={index}>
+            <VizBlock lang={block.lang} code={block.code} />
+          </div>
+        );
       return (
         <div className="msg-code" data-block={index}>
           {block.lang && (
@@ -113,6 +137,12 @@ const BlockView = memo(function BlockView({ block, index }: { block: Block; inde
           <pre dir="ltr" data-open={block.open ? 'true' : 'false'} tabIndex={0}>
             <code>{block.code}</code>
           </pre>
+        </div>
+      );
+    case 'table':
+      return (
+        <div className="msg-table" data-block={index} dir={blockDir(block.headers)}>
+          <DataTable columns={block.headers} rows={block.rows} align={block.align} renderCell={(cell) => <Line text={cell} />} />
         </div>
       );
     case 'heading': {

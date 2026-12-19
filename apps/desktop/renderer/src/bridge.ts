@@ -264,6 +264,11 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'browser.place',
   'browser.act',
   'browser.clear',
+  'chatTools.get',
+  'chatTools.set',
+  'fileView.open',
+  'fileView.save',
+  'viz.frame',
   'pc.get',
   'pc.apps',
   'pc.setApps',
@@ -1072,6 +1077,16 @@ export interface BridgeRequests {
   'browser.act': BrowserRef & { action: BrowserAction; url?: string; tabId?: number };
   /** Close that bot's pages and forget its cookies and sign-ins. Resolves BrowserView. */
   'browser.clear': BrowserRef;
+  /** The composer: the connected apps and whether this chat (null: a new one) may use each. Resolves { tools }. */
+  'chatTools.get': { threadId: string | null };
+  /** The ids this chat turns off. Resolves { tools }. */
+  'chatTools.set': { threadId: string; off: string[] };
+  /** The file viewer: an attachment, a path a reply named (main judges it), or main's own dialog. */
+  'fileView.open': { attachmentId: string } | { threadId: string; path: string } | { pick: true };
+  /** Write the edited text back; main checks the file again. Resolves { ok, bytes } or { ok: false, problem }. */
+  'fileView.save': { token: string; text: string };
+  /** A bot's HTML visual: main serves it in a sandboxed frame. Resolves { url }. */
+  'viz.frame': { html: string };
   /** Control of the PC (P11-B10). Resolves PcView. */
   'pc.get': Record<string, never>;
   /** The apps one bot may use. Resolves BotPcApps. */

@@ -115,6 +115,17 @@ function matchOne<T>(arg: string, all: readonly T[], words: (item: T) => readonl
 
 const SKILL_REF = /^\s*\/[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?(?=\s|$)\s*/;
 
+/** True when the draft starts with this skill's `/name`. */
+export function hasSkillRef(draft: string, name: string): boolean {
+  const m = SKILL_REF.exec(draft);
+  return m !== null && m[0].trim() === `/${name}`;
+}
+
+/** The draft without the skill reference at its start (the composer's skill switch turned off). */
+export function withoutSkillRef(draft: string): string {
+  return /^\s*\/model\b/i.test(draft) ? draft : draft.replace(SKILL_REF, '');
+}
+
 /**
  * "Use in this chat": the draft with `/name ` at its start, the way a routine names a skill. A
  * skill reference already there is replaced, so the draft names one skill; the rest is kept.

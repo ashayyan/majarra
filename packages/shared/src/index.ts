@@ -1342,3 +1342,29 @@ export type {
   TrophyTier,
   TrophyView,
 } from './trophies.js';
+export {
+  CHAT_TOOL_ID_MAX,
+  CHAT_TOOLS_MAX,
+  FILE_VIEW_BYTES_MAX,
+  FILE_VIEW_FORMATS,
+  FILE_VIEW_FRAME_PREFIX,
+  FILE_VIEW_PATH_MAX,
+  FILE_VIEW_PROBLEMS,
+  FILE_VIEW_TEXT_MAX,
+  VIZ_FRAME_HTML_MAX,
+  chatToolSchema,
+  composerRequestSchemas,
+  composerResponseSchemas,
+  fileViewSchema,
+} from './composer.js';
+export type {
+  ChatToolView,
+  ChatToolsResponse,
+  ComposerChannel,
+  FileView,
+  FileViewFormat,
+  FileViewOpenResponse,
+  FileViewProblem,
+  FileViewSaveResponse,
+  VizFrameResponse,
+} from './composer.js';
