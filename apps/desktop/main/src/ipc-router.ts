@@ -29,6 +29,7 @@ import {
   type IpcRequest,
   type IpcResponseData,
   type TeamErrorCode,
+  type MachineErrorCode,
 } from '@majarra/shared';
 
 export type IpcHandlers = {
@@ -62,6 +63,7 @@ export type IpcResponseErrorCode =
   | ApiProviderErrorCode
   | TeamErrorCode
   | VoiceErrorCode
+  | MachineErrorCode
   | 'INTERNAL';
 
 export type IpcResponse =
@@ -387,6 +389,19 @@ const PHONE_RULE_MESSAGES: Record<PhoneErrorCode, string> = {
   PHONE_TIMEOUT: 'The push server took too long',
 };
 
+/** Thrown by machine.* (2026-12-19). Carries a code only, never a path or a host. */
+export class MachineRuleError extends Error {
+  constructor(readonly code: MachineErrorCode) {
+    super(code);
+    this.name = 'MachineRuleError';
+  }
+}
+
+const MACHINE_RULE_MESSAGES: Record<MachineErrorCode, string> = {
+  MACHINE_LIMIT: 'There are as many machines as Majarra keeps',
+  MACHINE_KEY_FILE: 'There is no file at that key path',
+};
+
 /** Thrown by stub handlers whose feature has not landed yet. */
 export class NotImplementedError extends Error {
   constructor(channel: string) {
@@ -485,6 +500,9 @@ export function createIpcDispatcher(handlers: IpcHandlers, options: DispatcherOp
       }
       if (error instanceof SlackClientRuleError) {
         return { ok: false, error: { code: error.code, message: SLACK_CLIENT_RULE_MESSAGES[error.code] } };
+      }
+      if (error instanceof MachineRuleError) {
+        return { ok: false, error: { code: error.code, message: MACHINE_RULE_MESSAGES[error.code] } };
       }
       if (error instanceof TeamRuleError) {
         return { ok: false, error: { code: error.code, message: TEAM_RULE_MESSAGES[error.code] } };

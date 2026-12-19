@@ -6,6 +6,7 @@ import {
   type ClaudePlanReading,
   type EngineAdapter,
   type EngineRunRequest,
+  type EngineLauncher,
   type EngineWarmRequest,
   type TelemetrySink,
 } from '@majarra/core';
@@ -37,7 +38,15 @@ export interface ClaudeEngineOptions {
    * folder (CLAUDE_CONFIG_DIR) for a second plan. Never a token.
    */
   readonly env?: Readonly<Record<string, string>>;
+  /**
+   * Machines (2026-12-19): run `claude` on another machine (WSL, a server, a container), where the
+   * person installed and signed in to it; it is then not looked for on this PC.
+   */
+  readonly launcher?: EngineLauncher;
 }
+
+/** On another machine the CLI is found there, by its plain name. */
+const THERE: ClaudeCommand = { command: 'claude', prefixArgs: [] };
 
 /**
  * The real engine for shipped builds (P1-B6b): the user's own signed-in Claude Code CLI,
@@ -65,6 +74,7 @@ export function createClaudeEngine(options: ClaudeEngineOptions): EngineAdapter 
           ...(options.onPlanReading !== undefined && { onPlanReading: options.onPlanReading }),
           ...(options.hookSettings !== undefined && { hookSettings: options.hookSettings }),
           ...(options.env !== undefined && { env: options.env }),
+          ...(options.launcher !== undefined && { launcher: options.launcher }),
         }),
       };
       made.add(cached.adapter);
@@ -72,8 +82,10 @@ export function createClaudeEngine(options: ClaudeEngineOptions): EngineAdapter 
     return cached.adapter;
   };
 
+  const resolve = (): ClaudeCommand | null => (options.launcher ? THERE : options.resolve());
+
   async function* run(request: EngineRunRequest, signal: AbortSignal): AsyncGenerator<EngineEvent> {
-    const cmd = options.resolve();
+    const cmd = resolve();
     if (cmd === null) {
       yield {
         type: 'error',
@@ -105,7 +117,7 @@ export function createClaudeEngine(options: ClaudeEngineOptions): EngineAdapter 
     },
     // Starts the thread's CLI ahead of its next message (P1.5-B4); no CLI installed: nothing to warm.
     async prewarm(request: EngineWarmRequest): Promise<boolean> {
-      const cmd = options.resolve();
+      const cmd = resolve();
       return cmd === null ? false : adapterFor(cmd).prewarm(request);
     },
     // Kill switch / app quit: every warm Claude process ends, with its process tree (ADR 0001).

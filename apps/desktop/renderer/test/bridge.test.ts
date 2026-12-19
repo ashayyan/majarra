@@ -362,6 +362,15 @@ describe('mock bridge', () => {
       'trophies.get',
       'trophies.seen',
       'trophies.equip',
+      'machine.list',
+      'machine.add',
+      'machine.remove',
+      'machine.check',
+      'machine.wslDistros',
+      'machine.ofBot',
+      'machine.setForBot',
+      'machine.ofThread',
+      'machine.setForThread',
     ]);
   });
 

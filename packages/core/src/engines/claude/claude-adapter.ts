@@ -24,6 +24,7 @@ import { buildClaudeArgs } from './claude-args.js';
 import { claudeTelemetryEnv } from './claude-telemetry.js';
 import { detectClaudeCli } from './detect-claude.js';
 import { ClaudeStreamMapper, NEVER_ASK_TOOLS, type ClaudePlanReading, type PendingApproval } from './stream-mapper.js';
+import type { EngineLauncher } from '../../machines/machine-engines.js';
 
 /** Timer source for idle close and LRU order; tests inject a manual clock. */
 export interface SessionClock {
@@ -79,6 +80,12 @@ export interface ClaudeAdapterOptions {
    * the thread's next turn.
    */
   readonly hookSettings?: (threadId: string) => Readonly<Record<string, unknown>> | undefined;
+  /**
+   * Machines (2026-12-19): start `claude` on another machine (WSL, a server, a container) instead
+   * of `command`; the CLI there must be installed and signed in by the person. Its environment
+   * (telemetry, a profile's config folder) stays on this PC.
+   */
+  readonly launcher?: EngineLauncher;
 }
 
 /** A warm session with no turn for this long is closed (ADR 0001 §5). */
@@ -402,14 +409,17 @@ export class ClaudeAdapter implements EngineAdapter {
     const lease = telemetry?.lease() ?? null;
     let child: ChildProcessWithoutNullStreams;
     try {
-      child = spawn(command, [...commandPrefixArgs, ...argv], {
+      const { launcher } = this.#options;
+      const spec = launcher ? launcher.launch('claude', argv, cwd) : { command, args: [...commandPrefixArgs, ...argv] };
+      child = spawn(spec.command, [...spec.args], {
         stdio: ['pipe', 'pipe', 'pipe'],
         shell: false,
         windowsHide: true,
         // Own process group on POSIX so cancel can kill the whole tree; Windows uses taskkill /T.
         detached: process.platform !== 'win32',
         env: lease ? { ...this.#env(), ...claudeTelemetryEnv(lease) } : this.#env(),
-        ...(cwd !== undefined && { cwd }),
+        // On another machine the folder is named in the launch; this PC's may not exist there.
+        ...(cwd !== undefined && launcher === undefined && { cwd }),
       });
     } catch (error) {
       lease?.revoke();

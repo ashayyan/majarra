@@ -156,6 +156,7 @@ import { routeRoomMessage } from './rooms/mentions';
 import { describeSchedule, nextRuns, parseCron } from './mock/scheduleMirror';
 import { isIntervalMinutes, isTimeZone, systemTimeZone } from './routines/schedule';
 import type { RoutineForecastView } from './routines/api';
+import { createMachineMock } from './settings/mockMachines';
 
 /** P12-B6: the mock's stand-in for the figure list main adds to a fact-check question. */
 /** Google's Gmail MCP server, as main names the connection made with the person's own client (P6-B5). */
@@ -2137,6 +2138,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   }
 
   const painted = new Set<string>();
+  const machineMock = createMachineMock();
   const invoke = async (channel: BridgeChannel, payload: unknown) => {
     if (!(BRIDGE_CHANNELS as readonly string[]).includes(channel)) {
       return { ok: false, error: { code: 'UNKNOWN_CHANNEL', message: 'Channel is not allowlisted' } };
@@ -2146,6 +2148,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     const failure = options.fail?.[channel];
     if (typeof failure === 'string') return { ok: false, error: { code: failure, message: 'Request failed' } };
     if (failure) return { ok: false, error: { ...failure, message: 'Request failed' } };
+    if (channel.startsWith('machine.')) return machineMock(channel, payload);
     switch (channel) {
       case 'app.ping': {
         const nonce = (payload as { nonce?: string } | undefined)?.nonce ?? null;

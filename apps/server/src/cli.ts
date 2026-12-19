@@ -1,12 +1,12 @@
 import { mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
-import { OWN_SERVER_PORT } from '@majarra/shared';
+import { OWN_SERVER_ENGINES, OWN_SERVER_PORT } from '@majarra/shared';
 import { formatPairingText } from '@majarra/core';
 import { openPairing } from './devices.js';
 import { createOwnServer, type ServerLog } from './http-server.js';
 import { createKeyFileCipher, ensureKeyFile } from './key-cipher.js';
-import { openServerRuntime } from './runtime.js';
+import { SERVER_CLI_ENGINES, openServerRuntime } from './runtime.js';
 import { ensureCertificate, readCertificate, tlsFiles } from './tls.js';
 
 declare const __MAJARRA_SERVER_VERSION__: string | undefined;
@@ -16,6 +16,10 @@ const USAGE = `majarra-server ${VERSION}
   init  --data DIR                 make the key, certificate and store (once)
   run   --data DIR [--port N]      serve and run the routines
   pair  --data DIR --host HOST     print a one-time pairing text for the desktop
+  phone --data DIR --host HOST     print the address and a one-time code for your phone's browser
+  bot   --data DIR --name NAME --engine ENGINE [--model MODEL]
+                                   add a bot for chats from the phone (claude, codex or a model API)
+  bots  --data DIR                 list the bots
   version`;
 
 export function parseArgs(argv: readonly string[]): { command: string; flags: Map<string, string> } {
@@ -35,7 +39,12 @@ export function parseArgs(argv: readonly string[]): { command: string; flags: Ma
 const paths = (dataDir: string) => ({
   key: path.join(dataDir, 'vault.key'),
   db: path.join(dataDir, 'majarra.db'),
+  // Where the server's Claude Code and Codex work (2026-12-19).
+  workspace: path.join(dataDir, 'workspace'),
 });
+
+/** Engines a bot made on the server may use: its own signed-in CLIs, or a model API. */
+export const SERVER_BOT_ENGINES: readonly string[] = [...SERVER_CLI_ENGINES, ...OWN_SERVER_ENGINES];
 
 const port = (flags: Map<string, string>): number => {
   const value = Number(flags.get('port') ?? OWN_SERVER_PORT);
@@ -74,10 +83,51 @@ async function main(argv: readonly string[]): Promise<number> {
       process.stdout.write(`${text}\n`);
       return 0;
     }
+    case 'phone': {
+      const host = flags.get('host');
+      if (host === undefined) throw new Error('--host is needed: the address your phone reaches this server at');
+      const { fingerprint } = readCertificate(tlsFiles(dataDir));
+      const code = openPairing(dataDir);
+      const where = host.includes(':') ? `[${host}]` : host;
+      process.stdout.write(
+        [
+          `Open https://${where}:${String(port(flags))}/ on your phone.`,
+          'Your browser warns that the certificate is not trusted: it is this server\'s own. Before you go on,',
+          `check that its SHA-256 fingerprint is ${fingerprint}`,
+          `Then type this one-time code (10 minutes): ${code}`,
+        ].join('\n') + '\n',
+      );
+      return 0;
+    }
+    case 'bot':
+    case 'bots': {
+      const runtime = await openServerRuntime({ dbFile: paths(dataDir).db, cipher: createKeyFileCipher(paths(dataDir).key), schedule: false });
+      try {
+        if (command === 'bot') {
+          const name = flags.get('name');
+          const engine = flags.get('engine');
+          if (name === undefined || engine === undefined) throw new Error('--name and --engine are needed');
+          if (!SERVER_BOT_ENGINES.includes(engine)) throw new Error(`--engine is one of: ${SERVER_BOT_ENGINES.join(', ')}`);
+          const model = flags.get('model');
+          const bot = runtime.addBot({ name, engine, ...(model !== undefined && { model }) });
+          process.stdout.write(`${bot.id} ${bot.name} (${bot.engine})\n`);
+        } else {
+          for (const bot of runtime.bots()) process.stdout.write(`${bot.id} ${bot.name} (${bot.engine})\n`);
+        }
+      } finally {
+        runtime.close();
+      }
+      return 0;
+    }
     case 'run': {
       const tls = readCertificate(tlsFiles(dataDir));
       readFileSync(paths(dataDir).key);
-      const runtime = await openServerRuntime({ dbFile: paths(dataDir).db, cipher: createKeyFileCipher(paths(dataDir).key) });
+      const runtime = await openServerRuntime({
+        dbFile: paths(dataDir).db,
+        cipher: createKeyFileCipher(paths(dataDir).key),
+        // Claude Code and Codex run here only as the person installed and signed in to them on this server.
+        cliWorkDir: paths(dataDir).workspace,
+      });
       const server = createOwnServer({ runtime, dataDir, version: VERSION, tls, log: stdoutLog });
       await new Promise<void>((resolve, reject) => {
         server.once('error', reject);

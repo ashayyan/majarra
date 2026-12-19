@@ -55,9 +55,10 @@ export function createAcpBotEngine(engine: string, options: AcpBotEngineOptions)
   const agent = findAcpAgent(policy.acpAgentId);
   if (!agent) throw new Error(`No ACP agent ${policy.acpAgentId}`);
   const { resolveDeps, ...rest } = options;
-  const launch =
-    resolveAcpLaunch(agent, resolveDeps) ??
-    acpLaunchCandidates(agent, resolveDeps.platform as AcpPlatform).find((l) => l.via === 'installed');
+  // On another machine (2026-12-19) the agent is a Linux install there, by its plain name.
+  const launch = options.launcher
+    ? acpLaunchCandidates(agent, 'linux').find((l) => l.via === 'installed')
+    : (resolveAcpLaunch(agent, resolveDeps) ?? acpLaunchCandidates(agent, resolveDeps.platform as AcpPlatform).find((l) => l.via === 'installed'));
   if (!launch) throw new Error(`No launch for ACP agent ${agent.id}`);
   return new AcpEngine({ ...rest, id: engine, command: launch.command, args: launch.args });
 }

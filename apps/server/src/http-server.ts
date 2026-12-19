@@ -6,12 +6,15 @@ import {
   keyPutSchema,
   ownServerEngineSchema,
   pairRequestSchema,
+  phoneSendSchema,
+  phoneStartSchema,
   routinePushSchema,
   type OwnServerError,
 } from '@majarra/shared';
 import { ThreadBusyError } from '@majarra/core';
 import { DeviceRegistry, NonceCache, checkSignedRequest, usePairingCode } from './devices.js';
 import type { ServerRuntime } from './runtime.js';
+import { PHONE_CSP, PHONE_CSS, PHONE_HTML, PHONE_JS } from './phone-page.js';
 
 /**
  * The server's only door (P10-B5): HTTPS on its own certificate, TLS 1.3. Pairing is the one
@@ -84,6 +87,14 @@ const parseJson = (body: Buffer): unknown => {
 };
 
 const ROUTINE = /^\/v1\/routines\/([0-9a-f-]{36})(\/run|\/runs)?$/;
+const CHAT = /^\/v1\/chats\/([0-9a-f-]{36})(\/messages)?$/;
+
+/** The phone page's files (2026-12-19): no data in them, so they need no signature. */
+const STATIC: Readonly<Record<string, { type: string; body: string }>> = {
+  '/': { type: 'text/html; charset=utf-8', body: PHONE_HTML },
+  '/phone.js': { type: 'text/javascript; charset=utf-8', body: PHONE_JS },
+  '/phone.css': { type: 'text/css; charset=utf-8', body: PHONE_CSS },
+};
 const KEY = /^\/v1\/keys\/([a-z]{2,20})$/;
 
 export function createOwnServer(options: OwnServerOptions): https.Server {
@@ -108,6 +119,37 @@ export function createOwnServer(options: OwnServerOptions): https.Server {
     if (!signed.ok) throw new Refusal(signed.error);
 
     if (method === 'GET' && path === '/v1/status') return { status: 200, body: runtime.status(options.version) };
+    // Phone chats (2026-12-19): signed by the phone's own key, like every request after pairing.
+    if (method === 'GET' && path === '/v1/bots') return { status: 200, body: { bots: runtime.bots() } };
+    if (method === 'GET' && path === '/v1/chats') return { status: 200, body: { chats: runtime.chats() } };
+    if (method === 'POST' && path === '/v1/chats') {
+      const parsed = phoneStartSchema.safeParse(parseJson(body));
+      if (!parsed.success) throw new Refusal('BAD_REQUEST');
+      const started = runtime.startChat(parsed.data.botId, parsed.data.text);
+      if (started === null) throw new Refusal('NOT_FOUND');
+      return { status: 201, body: started };
+    }
+    const chat = CHAT.exec(path);
+    if (chat) {
+      const id = chat[1] ?? '';
+      if (method === 'GET' && chat[2] === undefined) {
+        const found = runtime.chat(id);
+        if (found === null) throw new Refusal('NOT_FOUND');
+        return { status: 200, body: found };
+      }
+      if (method === 'POST' && chat[2] === '/messages') {
+        const parsed = phoneSendSchema.safeParse(parseJson(body));
+        if (!parsed.success) throw new Refusal('BAD_REQUEST');
+        let sent: { runId: string } | null;
+        try {
+          sent = runtime.sendChat(id, parsed.data.text);
+        } catch (error) {
+          throw new Refusal(error instanceof ThreadBusyError ? 'BUSY' : 'REFUSED');
+        }
+        if (sent === null) throw new Refusal('NOT_FOUND');
+        return { status: 202, body: sent };
+      }
+    }
     if (method === 'DELETE' && path === '/v1/devices/self') {
       registry.remove(signed.device.id);
       log({ event: 'device-unpaired', device: signed.device.id });
@@ -180,6 +222,25 @@ export function createOwnServer(options: OwnServerOptions): https.Server {
   const server = https.createServer({ key: options.tls.key, cert: options.tls.cert, minVersion: 'TLSv1.3' }, (req, res) => {
     const method = req.method ?? 'GET';
     const path = req.url ?? '/';
+    const page = method === 'GET' ? STATIC[path] : undefined;
+    if (page !== undefined) {
+      res.writeHead(200, {
+        'content-type': page.type,
+        'content-length': Buffer.byteLength(page.body),
+        'cache-control': 'no-store',
+        'content-security-policy': PHONE_CSP,
+        'x-content-type-options': 'nosniff',
+        'x-frame-options': 'DENY',
+        'referrer-policy': 'no-referrer',
+        'cross-origin-opener-policy': 'same-origin',
+        'cross-origin-resource-policy': 'same-origin',
+        'permissions-policy': 'camera=(), microphone=(), geolocation=()',
+      });
+      res.end(page.body);
+      req.resume();
+      log({ event: 'request', method, route: path, status: 200 });
+      return;
+    }
     void (async () => {
       let status: number;
       try {
