@@ -1,32 +1,51 @@
 import type { Migration } from './migrations.js';
 
 /**
- * Agents (owner, 2026-12-19): helpers without the fixed cap, plans as trees, and Goal mode.
- *
- * - `thread.helpers_per_task` / `helpers_parallel`: how many helpers one delegate call of this chat
- *   may start and how many run at once. Null: the defaults (16 and 3).
- * - `goal_item.parent`: the position of the task a step is a subtask of; null for a top-level task.
- *   A task proved by its subtasks keeps `evidence_json` as `null`.
- * - `goal_item.by_who`: planned for the bot itself (`self`) or for its helpers (`helpers`).
- * - `goal_job.persist`: started with the composer's Goal mode, so a failing step keeps getting new
- *   tries instead of asking the person.
- *
- * Self-contained so it can be renumbered at merge. `down` drops every column.
+ * Subscriptions (owner, 2026-12-19): three more account kinds for the person's own plans signed in
+ * with the vendor's CLI: `google_plan` (Google Antigravity), `grok_plan` (Grok Build) and
+ * `cursor_plan` (Cursor). A CHECK cannot be altered in place, so `account` is rebuilt with every
+ * row and id kept. Its children (`account_order`, `account_reading`) reference it with ON DELETE
+ * CASCADE and foreign keys are on, so dropping the old table empties them: their rows are kept
+ * aside first and put back once the new table has the old name.
+ * Self-contained so it can be renumbered at merge. `down` drops the accounts of the new kinds.
  */
-const up = `
-ALTER TABLE thread ADD COLUMN helpers_per_task INTEGER CHECK (helpers_per_task IS NULL OR helpers_per_task BETWEEN 1 AND 50);
-ALTER TABLE thread ADD COLUMN helpers_parallel INTEGER CHECK (helpers_parallel IS NULL OR helpers_parallel BETWEEN 1 AND 8);
-ALTER TABLE goal_item ADD COLUMN parent INTEGER CHECK (parent IS NULL OR parent >= 0);
-ALTER TABLE goal_item ADD COLUMN by_who TEXT CHECK (by_who IS NULL OR by_who IN ('self', 'helpers'));
-ALTER TABLE goal_job ADD COLUMN persist INTEGER NOT NULL DEFAULT 0 CHECK (persist IN (0, 1));
+const accountTable = (name: string, kinds: string): string => `
+CREATE TABLE ${name} (
+  id TEXT PRIMARY KEY,
+  kind TEXT NOT NULL CHECK (kind IN (${kinds})),
+  engine TEXT NOT NULL CHECK (length(engine) BETWEEN 1 AND 64),
+  label TEXT NOT NULL CHECK (length(label) BETWEEN 1 AND 40),
+  plan_name TEXT CHECK (plan_name IS NULL OR length(plan_name) BETWEEN 1 AND 40),
+  limit_percent INTEGER NOT NULL DEFAULT 90 CHECK (limit_percent BETWEEN 50 AND 100),
+  cap_usd REAL CHECK (cap_usd IS NULL OR (cap_usd >= 0 AND cap_usd <= 100000)),
+  cap_tokens INTEGER CHECK (cap_tokens IS NULL OR cap_tokens >= 0),
+  own_profile INTEGER NOT NULL DEFAULT 0 CHECK (own_profile IN (0, 1)),
+  needs_sign_in INTEGER NOT NULL DEFAULT 0 CHECK (needs_sign_in IN (0, 1)),
+  position INTEGER NOT NULL,
+  created_at TEXT NOT NULL
+) STRICT;`;
+
+const OLD_KINDS = `'claude_plan', 'codex_plan', 'copilot', 'devin', 'api_key', 'local'`;
+const NEW_KINDS = `${OLD_KINDS}, 'google_plan', 'grok_plan', 'cursor_plan'`;
+const COLUMNS = 'id, kind, engine, label, plan_name, limit_percent, cap_usd, cap_tokens, own_profile, needs_sign_in, position, created_at';
+
+const rebuild = (name: string, kinds: string, where: string): string => `
+${accountTable(name, kinds)}
+INSERT INTO ${name} (${COLUMNS}) SELECT ${COLUMNS} FROM account ${where};
+CREATE TABLE account_order_keep AS SELECT scope, account_id, position FROM account_order
+  WHERE account_id IN (SELECT id FROM ${name});
+CREATE TABLE account_reading_keep AS SELECT account_id, used_percent, resets_at, limited, reported_at FROM account_reading
+  WHERE account_id IN (SELECT id FROM ${name});
+DROP TABLE account;
+ALTER TABLE ${name} RENAME TO account;
+INSERT INTO account_order (scope, account_id, position) SELECT scope, account_id, position FROM account_order_keep;
+INSERT INTO account_reading (account_id, used_percent, resets_at, limited, reported_at)
+  SELECT account_id, used_percent, resets_at, limited, reported_at FROM account_reading_keep;
+DROP TABLE account_order_keep;
+DROP TABLE account_reading_keep;
 `;
 
-const down = `
-ALTER TABLE goal_job DROP COLUMN persist;
-ALTER TABLE goal_item DROP COLUMN by_who;
-ALTER TABLE goal_item DROP COLUMN parent;
-ALTER TABLE thread DROP COLUMN helpers_parallel;
-ALTER TABLE thread DROP COLUMN helpers_per_task;
-`;
+const up = rebuild('account_v55', NEW_KINDS, '');
+const down = rebuild('account_v54', OLD_KINDS, `WHERE kind IN (${OLD_KINDS})`);
 
-export const SCHEMA_V55: Migration = { version: 55, name: 'agents-tasks', up, down };
+export const SCHEMA_V55: Migration = { version: 55, name: 'subscription-accounts', up, down };

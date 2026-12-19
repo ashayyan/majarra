@@ -81,7 +81,7 @@ describe('engine.installed (P3-B6)', () => {
   it('answers the engine ids found installed, and passes on nothing but known bot engines', async () => {
     const handlers = createDefaultHandlers({
       appVersion: '0.0.0',
-      installedEngines: () => ['opencode', '/home/huda/.opencode/bin/opencode', 'grok', 'copilot', 'opencode'],
+      installedEngines: () => ['opencode', '/home/huda/.opencode/bin/opencode', 'qwen', 'copilot', 'opencode'],
     });
     await expect(handlers['engine.installed']({})).resolves.toEqual({ engines: ['opencode', 'copilot'] });
   });

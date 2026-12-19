@@ -14,7 +14,8 @@ import type { AcpCommand } from './spawn-spec.js';
  * Rules:
  * - `termsChecked` stays false until a terms row in docs/RESEARCH.md says the vendor lets a
  *   third-party app drive it (D24); flip it in the same change that adds that row. Checked so
- *   far: GitHub Copilot CLI (2026-12-11), OpenCode (2026-12-12).
+ *   far: GitHub Copilot CLI (2026-12-11), OpenCode (2026-12-12), Google Antigravity, Grok Build and
+ *   Cursor (2026-12-19, RESEARCH 1.4d, chat only).
  * - Nothing is enabled by default.
  * - Sign-in stays inside each agent (AC5): Majarra never reads, stores or passes vendor tokens.
  *   It can only trigger an auth method the agent itself advertises (`AcpEngine.authenticate`).
@@ -138,10 +139,16 @@ export const ACP_AGENTS: readonly AcpAgentSpec[] = [
     // ships a standalone `agy_acp_server` binary instead, our second candidate. Unverified: that
     // the registry's Linux `--uid=` argument is needed when started by hand.
     launch: nativeCandidates(nativeCli('agy', ['acp']), nativeCli('agy_acp_server', [])),
-    auth: { how: `${AGENT_AUTH} (Google sign-in inside \`agy\`)`, verified: false },
-    ...UNCHECKED,
-    // Research A.2 (forum, unverified as current): third-party ACP clients get Gemini models
-    // only, and unattended background automation is not allowed. Chat only.
+    // Google's install page (read 2026-12-19): `agy login` opens the browser sign-in and
+    // `agy login --status` exits 0 when signed in, 1 when not; the ACP page: `agy acp` reuses
+    // the cached sign-in (or `agy acp --login`).
+    auth: { how: `${AGENT_AUTH} (Google sign-in with \`agy login\`)`, verified: false },
+    // Terms row: docs/RESEARCH.md 1.4d (2026-12-19). Google's ACP page names "other ACP clients";
+    // research A.2 (forum, unverified as current): third-party ACP clients get Gemini models
+    // only, and unattended background automation is not allowed. Chat only, Gemini only.
+    termsChecked: true,
+    termsCheckedOn: '2026-12-19',
+    allowUnattended: false,
     allowedModels: ['gemini-*'],
   },
   {
@@ -153,8 +160,16 @@ export const ACP_AGENTS: readonly AcpAgentSpec[] = [
     // Registry: npx @xai-official/grok@1.0.111 agent stdio; npm bin `grok`. Unverified: that a
     // global install's `grok agent stdio` behaves like the npx launch.
     launch: npmCli('grok', '@xai-official/grok@1.0.111', ['agent', 'stdio']),
-    auth: { how: `${AGENT_AUTH} (xAI account sign-in; method names unverified)`, verified: false },
-    ...UNCHECKED,
+    // xAI's CLI reference (read 2026-12-19): `grok login` signs in (`--device-auth` for remote
+    // machines); no status command is documented, so Majarra asks the agent (session/new).
+    auth: { how: `${AGENT_AUTH} (xAI account sign-in with \`grok login\`)`, verified: false },
+    // Terms row: docs/RESEARCH.md 1.4d (2026-12-19). xAI's overview says Grok Build can be used
+    // "through the Agent Client Protocol (ACP) in other apps". No clause on unattended use by a
+    // signed-in person was found, so chat only.
+    termsChecked: true,
+    termsCheckedOn: '2026-12-19',
+    allowUnattended: false,
+    allowedModels: null,
   },
   {
     id: 'cursor',
@@ -166,8 +181,15 @@ export const ACP_AGENTS: readonly AcpAgentSpec[] = [
     // it as `cursor-agent acp` (`cursor-agent.cmd` on Windows). Both, registry name first.
     // Unverified: the Windows file name of the renamed `agent` command.
     launch: nativeCandidates(nativeCli('cursor-agent', ['acp'], 'cursor-agent.cmd'), nativeCli('agent', ['acp'], 'agent.cmd')),
-    auth: { how: `${AGENT_AUTH} (Cursor account sign-in, \`agent login\`; team admins may block it)`, verified: false },
-    ...UNCHECKED,
+    // Sign-in: `cursor-agent login` (Cursor's forum, 2026-12-19: the short `agent` name can be
+    // taken by Grok Build's own `agent`, so the long name is the safe one).
+    auth: { how: `${AGENT_AUTH} (Cursor account sign-in, \`cursor-agent login\`; team admins may block it)`, verified: false },
+    // Terms row: docs/RESEARCH.md 1.4d (2026-12-19). Cursor documents `agent acp` for ACP
+    // editors and its staff say ACP use is billed like normal Cursor use. Chat only.
+    termsChecked: true,
+    termsCheckedOn: '2026-12-19',
+    allowUnattended: false,
+    allowedModels: null,
   },
   {
     id: 'devin',

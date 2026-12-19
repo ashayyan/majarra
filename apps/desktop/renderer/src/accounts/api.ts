@@ -7,6 +7,8 @@
 import {
   ACCOUNT_KINDS,
   ACCOUNT_SIGN_IN_PROBLEMS,
+  ACCOUNT_SIGN_IN_STATES,
+  type AccountSignInState,
   ACCOUNT_USAGE_SOURCES,
   type AccountChatView,
   type AccountKind,
@@ -126,6 +128,26 @@ export async function signInAccount(
   const v = a.value;
   if (!isRecord(v) || typeof v.opened !== 'boolean' || !(v.problem === null || oneOf(ACCOUNT_SIGN_IN_PROBLEMS, v.problem))) return { ok: false, code: 'BAD_RESPONSE' };
   return { ok: true, value: { opened: v.opened, problem: v.problem } };
+}
+
+/**
+ * Subscriptions (owner, 2026-12-19): ask main whether each subscription account's CLI is signed in
+ * (one account, or all without an id). Main asks the CLI itself; nothing here reads a credential.
+ */
+export async function checkSignIn(
+  bridge: MajarraBridge,
+  accountId?: string,
+): Promise<AccountsResult<{ accountId: string; state: AccountSignInState }[]>> {
+  const a = await answerOf(() => bridge.invoke('accounts.checkSignIn', accountId === undefined ? {} : { accountId }));
+  if (!a.ok) return a;
+  const v = a.value;
+  if (!isRecord(v) || !Array.isArray(v.results)) return { ok: false, code: 'BAD_RESPONSE' };
+  const results: { accountId: string; state: AccountSignInState }[] = [];
+  for (const r of v.results) {
+    if (!isRecord(r) || !isStr(r.accountId) || !oneOf(ACCOUNT_SIGN_IN_STATES, r.state)) return { ok: false, code: 'BAD_RESPONSE' };
+    results.push({ accountId: r.accountId, state: r.state });
+  }
+  return { ok: true, value: results };
 }
 
 function readSwitch(raw: unknown): AccountSwitchView | null {

@@ -1678,6 +1678,7 @@ type AccountChannels =
   | 'accounts.reorder'
   | 'accounts.setSettings'
   | 'accounts.signIn'
+  | 'accounts.checkSignIn'
   | 'accounts.chat'
   | 'accounts.answerSwitch'
   | 'accounts.openHandover';
@@ -1696,6 +1697,7 @@ function accountHandlers(
       'accounts.reorder': notYet('accounts.reorder'),
       'accounts.setSettings': notYet('accounts.setSettings'),
       'accounts.signIn': notYet('accounts.signIn'),
+      'accounts.checkSignIn': notYet('accounts.checkSignIn'),
       'accounts.chat': notYet('accounts.chat'),
       'accounts.answerSwitch': notYet('accounts.answerSwitch'),
       'accounts.openHandover': notYet('accounts.openHandover'),
@@ -1733,6 +1735,7 @@ function accountHandlers(
     'accounts.setSettings': ({ askBeforeSwitch, sameCompany }) =>
       found(() => accounts.setSettings({ ...(askBeforeSwitch !== undefined && { askBeforeSwitch }), ...(sameCompany !== undefined && { sameCompany }) })),
     'accounts.signIn': ({ accountId }) => found(() => accounts.signIn(accountId)),
+    'accounts.checkSignIn': ({ accountId }) => found(() => accounts.checkSignIn(accountId)),
     'accounts.chat': ({ threadId }) => found(() => accounts.chat(threadId)),
     'accounts.answerSwitch': ({ threadId, switchNow }) => found(() => accounts.answerSwitch(threadId, switchNow)),
     'accounts.openHandover': ({ threadId }) => found(() => accounts.openHandover(threadId)),

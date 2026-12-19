@@ -28,7 +28,7 @@ describe('bot channels on the bridge', () => {
       { engine: 'openai', model: 'gpt-5-mini' },
       { engine: 'codex', model: null },
     ]);
-    expect(readBot({ ...bot, fallbacks: [{ engine: 'cursor', model: null }] })).toBeNull();
+    expect(readBot({ ...bot, fallbacks: [{ engine: 'qwen', model: null }] })).toBeNull();
     expect(readBot({ ...bot, fallbacks: [{ engine: 'codex', model: '--yolo' }] })).toBeNull();
     expect(readBot({ ...bot, fallbacks: [{ engine: 'codex', model: null, key: 'x' }] })).toBeNull();
     expect(readBot({ ...bot, fallbacks: [1, 2, 3] })).toBeNull();

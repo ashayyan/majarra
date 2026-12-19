@@ -34,10 +34,10 @@ beforeEach(() => {
   budget = new BotBudget({ db, now: () => NOW });
 });
 
-function run(id: string, botId: string | null, startedAt = '2026-12-11T08:00:00.000Z'): string {
+function run(id: string, botId: string | null, startedAt = '2026-12-11T08:00:00.000Z', engine = 'anthropic'): string {
   db.prepare(
-    "INSERT INTO run (id, thread_id, bot_id, engine, status, started_at) VALUES (?, ?, ?, 'claude', 'done', ?)",
-  ).run(id, THREAD, botId, startedAt);
+    "INSERT INTO run (id, thread_id, bot_id, engine, status, started_at) VALUES (?, ?, ?, ?, 'done', ?)",
+  ).run(id, THREAD, botId, engine, startedAt);
   return id;
 }
 
@@ -52,7 +52,7 @@ function usage(row: {
   n += 1;
   db.prepare(
     `INSERT INTO usage_event (id, run_id, bot_id, engine, source, cost_usd, created_at, purpose)
-     VALUES (?, ?, ?, 'claude', ?, ?, ?, ?)`,
+     VALUES (?, ?, ?, 'anthropic', ?, ?, ?, ?)`,
   ).run(
     `u${n}`,
     row.runId ?? null,
@@ -85,6 +85,16 @@ describe('BotBudget (P2-B5)', () => {
     expect(budget.check(other.id)).toEqual({ botId: other.id, capUsd: 1, spentUsd: 0.5 });
   });
 
+  it('subscriptions (owner, 2026-12-19): runs on the person\'s own plan spend limits, never the money budget', () => {
+    const bot = bots.create({ name: 'A', avatar: 'sky', budgetDaily: 0.05 });
+    usage({ runId: run('r1', bot.id), botId: bot.id, cost: 0.01 });
+    // Claude Code and Antigravity report a value in USD, but no money changes hands.
+    usage({ runId: run('r2', bot.id, '2026-12-11T08:00:00.000Z', 'claude'), botId: bot.id, cost: 3 });
+    usage({ runId: run('r3', bot.id, '2026-12-11T08:00:00.000Z', 'antigravity'), botId: bot.id, cost: 1 });
+    ledger.refreshOnStart();
+    expect(budget.check(bot.id)).toEqual({ botId: bot.id, capUsd: 0.05, spentUsd: 0.01 });
+  });
+
   it('a run that started just after local midnight counts today', () => {
     const bot = bots.create({ name: 'A', avatar: 'sky', budgetDaily: 0.05 });
     usage({ runId: run('r1', bot.id, '2026-12-10T21:00:00.000Z'), botId: bot.id, cost: 0.02 });
@@ -107,7 +117,7 @@ describe('BotBudget (P2-B5)', () => {
   it('the checks use indexes and take well under 1 ms on a year of rollups', () => {
     const bot = bots.create({ name: 'A', avatar: 'sky', budgetDaily: 5 });
     const insert = db.prepare(
-      "INSERT INTO usage_daily (day, bot_id, engine, model, purpose, cost_usd) VALUES (?, ?, 'claude', ?, 'foreground', 0.01)",
+      "INSERT INTO usage_daily (day, bot_id, engine, model, purpose, cost_usd) VALUES (?, ?, 'anthropic', ?, 'foreground', 0.01)",
     );
     db.exec('BEGIN');
     for (let d = 0; d < 365; d += 1) {

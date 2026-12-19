@@ -153,6 +153,41 @@ never turns into dollars. Devin gets none of Majarra's tools; its messages are o
 there. The Devin CLI over ACP (`devin acp`) stays unchecked in `acp/agents.ts` until a terms row
 covers the CLI's own sign-in. Re-check this row each release (P3-B10).
 
+### 1.4d Google Antigravity, Grok Build and Cursor — the person's own plans over ACP, chat only (terms row, 2026-12-19)
+
+Owner, 2026-12-19: "sign in to use your own subscription, not an API pay-as-you-go". Sources read
+2026-12-19 (vendor pages directly where the fetch worked, else search results; re-read before release):
+
+- **Google Antigravity** (`agy`): Google's ACP page (<https://antigravity.google/docs/cli/acp>)
+  documents `agy acp` for "JetBrains IDEs, Android Studio, Zed, and other ACP clients"; `agy acp`
+  reuses the cached Google sign-in. The install page
+  (<https://antigravity.google/docs/cli/installation>) documents `agy login` (browser sign-in)
+  and `agy login --status` (exits 0 when signed in, 1 when not). Research A.2 (InfoWorld
+  2026-12-02; Google forum staff, unverified as current): wrapping the unmodified harness over ACP
+  is allowed; third-party ACP clients get **Gemini models only**; no unattended background
+  automation; no reuse of OAuth tokens outside the runtime.
+- **Grok Build** (`grok`): xAI's overview (<https://docs.x.ai/build/overview>, now served from
+  docs.grok.com) says it can be used "through the Agent Client Protocol (ACP) in other apps" and
+  signs in with an xAI account or an API key; the CLI reference documents `grok login`
+  (`--device-auth` for remote machines) and `grok agent stdio` (ACP). No status command and no
+  clause on third-party unattended use were found.
+- **Cursor** (`cursor-agent`): Cursor documents `agent acp` for ACP editors
+  (<https://cursor.com/docs/cli/acp>); staff say ACP use is "billed the same way as normal Cursor
+  usage"; team admins can block the CLI. Cursor's forum
+  (<https://forum.cursor.com/t/cli-agent-binary-name-collision-with-grok-cli-login-goes-to-wrong-oauth-provider/166249>)
+  recommends `cursor-agent login` because Grok Build also installs an `agent` command. The
+  authentication reference page redirected away during this check, so `cursor-agent status`
+  exit codes are unverified.
+
+Decision (2026-12-19): the `antigravity`, `grok-build` and `cursor` ACP agents are
+`termsChecked: true` and are the `antigravity`, `grok` and `cursor` bot engines, each with its
+account kind (`google_plan`, `grok_plan`, `cursor_plan`). Majarra starts only the installed CLI,
+signs in only through the CLI's own login (or the agent's own advertised ACP auth method), and
+checks sign-in by asking the CLI (`agy login --status`, else ACP `session/new`), never by reading
+its files. `allowUnattended` stays **false** for all three (Antigravity by Google's own rule; Grok
+Build and Cursor until unattended use is confirmed in writing), and Antigravity keeps
+`allowedModels: ['gemini-*']`. Re-check this row each release (P3-B10).
+
 ### 1.5 Integration matrix (v1 decision)
 
 | Provider | What we drive | Auth owner | Legal risk |
@@ -163,6 +198,9 @@ covers the CLI's own sign-in. Re-check this row each release (P3-B10).
 | DeepSeek / MiniMax / others | API key (user's own) | user key in OS keychain | Low |
 | OpenCode | `opencode` CLI over ACP (`opencode acp`), only when installed | user, in CLI | inherits 1.1/1.2; chat only, no routines (1.4) |
 | GitHub | official `copilot` CLI over ACP (`--acp`) | user, in CLI | Low for chat (1.4b); no routines yet |
+| Google (plan) | official `agy` over ACP (`agy acp`) | user, in CLI (`agy login`) | Chat only, Gemini models only (1.4d) |
+| xAI (plan) | official `grok` over ACP (`grok agent stdio`) | user, in CLI (`grok login`) | Chat only (1.4d) |
+| Cursor (plan) | official `cursor-agent` over ACP (`cursor-agent acp`) | user, in CLI (`cursor-agent login`) | Gray; chat only; team admins may block (1.4d) |
 
 Rule that keeps us safe: **Majarra orchestrates official binaries; it never becomes the
 credential holder for subscription auth.** Keys (API-key providers) live in the OS

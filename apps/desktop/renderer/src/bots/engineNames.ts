@@ -8,6 +8,9 @@ export const ENGINE_NAME: Readonly<Record<BotEngineChoice, string>> = {
   copilot: 'GitHub Copilot',
   opencode: 'OpenCode',
   devin: 'Devin',
+  antigravity: 'Google Antigravity',
+  grok: 'Grok Build',
+  cursor: 'Cursor',
   ...API_ENGINE_NAME,
 };
 

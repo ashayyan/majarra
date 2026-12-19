@@ -24,6 +24,9 @@ export const BOT_AVATARS = Object.freeze(['sky', 'oasis', 'rose', 'gold', 'ember
  * CLI over ACP (`opencode acp`, P3-B6), offered only once it is found installed; `codex` is the
  * person's Codex CLI driven as `codex app-server` (P3-B1); `devin` is Devin in Cognition's cloud,
  * driven through Devin's API v3 with the person's own token (owner, 2026-12-17).
+ * Subscriptions (owner, 2026-12-19): `antigravity` is Google Antigravity (`agy acp`, the person's
+ * Google sign-in, chat only, Gemini models only), `grok` is xAI's Grok Build (`grok agent stdio`)
+ * and `cursor` is the Cursor CLI (`cursor-agent acp`), each over ACP with the CLI's own sign-in.
  */
 export const BOT_ENGINES = Object.freeze([
   'claude',
@@ -31,6 +34,9 @@ export const BOT_ENGINES = Object.freeze([
   'copilot',
   'opencode',
   'devin',
+  'antigravity',
+  'grok',
+  'cursor',
   'anthropic',
   'openai',
   'gemini',

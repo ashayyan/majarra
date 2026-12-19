@@ -1,5 +1,6 @@
 import type { DatabaseSync, StatementSync } from 'node:sqlite';
 import { BOT_BUDGET_REACHED, type BotBudgetFigures } from '@majarra/shared';
+import { subscriptionEngines } from '../engines/engine-policy.js';
 import { localDay } from './usage-ledger.js';
 
 /**
@@ -42,8 +43,17 @@ export interface BotBudgetOptions {
 }
 
 const CAP_SQL = 'SELECT budget_daily AS cap FROM bot WHERE id = ?';
+/** Engine ids are `[a-z][a-z0-9-]*` (shared bot.ts), so they are safe to write into the SQL. */
+const SUBSCRIPTIONS = subscriptionEngines()
+  .filter((e) => /^[a-z][a-z0-9-]*$/.test(e))
+  .map((e) => `'${e}'`)
+  .join(', ');
+/**
+ * Subscriptions (owner, 2026-12-19): runs on the person's own plan spend limits, not money, so
+ * they never count toward the bot's daily money budget.
+ */
 const SPENT_SQL = `SELECT COALESCE(SUM(cost_usd), 0) AS spent FROM usage_daily
-  WHERE day = ? AND bot_id = ? AND purpose = 'foreground'`;
+  WHERE day = ? AND bot_id = ? AND purpose = 'foreground' AND engine NOT IN (${SUBSCRIPTIONS})`;
 export const RUN_COST_SQL = `SELECT CASE source WHEN 'otel' THEN 'otel' ELSE 'result' END AS kind,
     COUNT(cost_usd) AS priced, COALESCE(SUM(cost_usd), 0) AS cost
   FROM usage_event WHERE run_id = ? GROUP BY kind`;
