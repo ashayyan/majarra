@@ -15,8 +15,8 @@ export interface JobState {
   /** A start, answer or stop is on its way to main. */
   busy: boolean;
   problem: JobProblem | null;
-  /** Start a job on the thread; resolves true when main took it. */
-  start: (goal: string, budgetUsd?: number) => Promise<boolean>;
+  /** Start a job on the thread; resolves true when main took it. `persist`: started with Goal mode on. */
+  start: (goal: string, budgetUsd?: number, persist?: boolean) => Promise<boolean>;
   /**
    * Answer the job's one question; budgetUsd answers a `cap` block (null: no budget) and approve a
    * `run_check` block. Resolves true when main took it.
@@ -80,11 +80,11 @@ export function useJob(bridge: MajarraBridge | null, threadId: string | null): J
   }, [bridge, threadId, take]);
 
   const start = useCallback(
-    async (goal: string, budgetUsd?: number) => {
+    async (goal: string, budgetUsd?: number, persist?: boolean) => {
       if (!bridge || !threadId) return false;
       setBusy(true);
       setProblem(null);
-      const r = await startJob(bridge, { threadId, goal, ...(budgetUsd !== undefined && { budgetUsd }) });
+      const r = await startJob(bridge, { threadId, goal, ...(budgetUsd !== undefined && { budgetUsd }), ...(persist === true && { persist }) });
       setBusy(false);
       if (!r.ok) {
         setProblem({ action: 'start', code: r.code });

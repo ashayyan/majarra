@@ -8,6 +8,7 @@ import path from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { EngineEvent, EngineEventBody } from '@majarra/shared';
+import { JOB_ITEMS_MAX } from '@majarra/shared';
 import type { EngineAdapter, EngineRunRequest } from '../../src/engines/types.js';
 import { AuditLog } from '../../src/audit/audit-log.js';
 import { EvidenceChecker, type NamedCheck } from '../../src/jobs/evidence.js';
@@ -623,7 +624,7 @@ describe('goal-mode protocol', () => {
     expect(readSignal('```majarra-plan\nnot json\n```')).toEqual({ kind: 'none' });
     expect(readSignal(fence('plan', [{ title: 'x', evidence: { kind: 'url', url: 'javascript:alert(1)' } }]))).toEqual({ kind: 'none' });
     expect(readSignal(fence('plan', [{ title: 'x', evidence: { kind: 'check', name: 'rm -rf /' } }]))).toEqual({ kind: 'none' });
-    expect(readSignal(fence('plan', Array.from({ length: 21 }, () => ({ title: 'x', evidence: { kind: 'file', path: 'a' } }))))).toEqual({ kind: 'none' });
+    expect(readSignal(fence('plan', Array.from({ length: JOB_ITEMS_MAX + 1 }, () => ({ title: 'x', evidence: { kind: 'file', path: 'a' } }))))).toEqual({ kind: 'none' });
     // The bot cannot claim the runner's own kinds.
     expect(readSignal(fence('blocked', { kind: 'cap', question: 'q' }))).toEqual({ kind: 'none' });
     expect(readSignal(fence('blocked', { kind: 'payment', question: 'Buy it?', extra: 1 }))).toEqual({ kind: 'none' });
@@ -723,7 +724,7 @@ describe('goal-mode protocol', () => {
     expect(readSignal('```majarra-plan\nnot json\n```')).toEqual({ kind: 'none' });
     expect(readSignal(fence('plan', [{ title: 'x', evidence: { kind: 'url', url: 'javascript:alert(1)' } }]))).toEqual({ kind: 'none' });
     expect(readSignal(fence('plan', [{ title: 'x', evidence: { kind: 'check', name: 'rm -rf /' } }]))).toEqual({ kind: 'none' });
-    expect(readSignal(fence('plan', Array.from({ length: 21 }, () => ({ title: 'x', evidence: { kind: 'file', path: 'a' } }))))).toEqual({ kind: 'none' });
+    expect(readSignal(fence('plan', Array.from({ length: JOB_ITEMS_MAX + 1 }, () => ({ title: 'x', evidence: { kind: 'file', path: 'a' } }))))).toEqual({ kind: 'none' });
     // The bot cannot claim the runner's own kinds.
     expect(readSignal(fence('blocked', { kind: 'cap', question: 'q' }))).toEqual({ kind: 'none' });
     expect(readSignal(fence('blocked', { kind: 'payment', question: 'Buy it?', extra: 1 }))).toEqual({ kind: 'none' });

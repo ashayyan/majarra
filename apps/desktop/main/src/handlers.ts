@@ -76,6 +76,7 @@ import {
   VoiceError,
   type VoiceService,
   ModelTeamError,
+  DelegateError,
 } from '@majarra/core';
 import {
   type SkillSummary,
@@ -153,6 +154,7 @@ import {
   type IpcRequest,
   type BackgroundSettings,
   type BackgroundSettingsView,
+  type HelperLimits,
 } from '@majarra/shared';
 import {
   BotRuleError,
@@ -234,6 +236,13 @@ export interface JobsForIpc {
   /** The kill switch stops every unfinished job too, so none starts another turn. */
   cancelAll: JobRunner['cancelAll'];
   latestFor(threadId: string): Job | null;
+}
+
+/** Agents (2026-12-19): what thread.helpers / thread.setHelpers may use (core's Delegator). */
+export interface HelpersForIpc {
+  limits(threadId: string): HelperLimits;
+  setLimits(threadId: string, limits: HelperLimits | null): HelperLimits;
+  check(threadId: string): string | null;
 }
 
 /** What the audit log handlers may use (P4-B3): append and read; nothing edits or deletes. */
@@ -428,6 +437,8 @@ export interface HandlerContext {
   scheduleClock?: { now: () => Date; timeZone: () => string };
   /** Goal mode (P11-F1). Without it, job.* answer NOT_IMPLEMENTED. */
   jobs?: JobsForIpc;
+  /** Agents (2026-12-19): a chat's helper limits. Without it, thread.helpers / setHelpers answer NOT_IMPLEMENTED. */
+  helpers?: HelpersForIpc;
   /** Connector sign-ins (P6-B2). Without it, connection.* answer NOT_IMPLEMENTED. */
   connections?: ConnectionsForIpc;
   /** The connector catalogue (P11-B3). Without it, catalogue.* answer NOT_IMPLEMENTED. */
@@ -1431,11 +1442,21 @@ export function toJobView(job: Job): JobView | null {
       needs: [...i.needs],
       pays: i.pays,
       ...(i.waitSince !== null && i.status === 'open' && { waiting: true as const }),
+      ...(i.parent !== null && { parent: i.parent }),
+      ...(i.by !== null && { by: i.by }),
     })),
     spentUsd: job.spentUsd,
     spentEstimated: job.spentEstimated,
     usage: { ...job.usage },
-    helpers: job.helpers.map((h) => ({ title: h.title, status: h.status, threadId: h.threadId, costUsd: h.costUsd })),
+    helpers: job.helpers.map((h) => ({
+      title: h.title,
+      status: h.status,
+      threadId: h.threadId,
+      costUsd: h.costUsd,
+      ...(h.step !== null && { step: h.step }),
+      depth: h.depth,
+    })),
+    ...(job.persist && { persist: true }),
     createdAt: job.createdAt,
     updatedAt: job.updatedAt,
   });
@@ -1462,9 +1483,9 @@ function jobHandlers(
     };
   }
   return {
-    'job.start': async ({ threadId, goal, budgetUsd }) => {
+    'job.start': async ({ threadId, goal, budgetUsd, persist }) => {
       try {
-        return oneJob(jobs.start({ threadId, goal, budgetUsd: budgetUsd ?? null }));
+        return oneJob(jobs.start({ threadId, goal, budgetUsd: budgetUsd ?? null, ...(persist === true && { persist }) }));
       } catch (error) {
         if (error instanceof JobBusyError) throw new JobRuleError('JOB_OPEN');
         if (error instanceof ThreadNotFoundError) throw new NotFoundError();
@@ -1482,6 +1503,31 @@ function jobHandlers(
       }),
     }),
     'job.cancel': async ({ jobId }) => ({ cancelled: jobs.cancel(jobId) }),
+  };
+}
+
+/**
+ * Agents (2026-12-19): a chat's helper limits. A missing chat, a room's chat or a helper's chat
+ * (whose limits are its top chat's) cannot be set.
+ */
+function helpersHandlers(
+  helpers: HelpersForIpc | undefined,
+  notYet: (channel: string) => () => Promise<never>,
+): Pick<IpcHandlers, 'thread.helpers' | 'thread.setHelpers'> {
+  if (!helpers) return { 'thread.helpers': notYet('thread.helpers'), 'thread.setHelpers': notYet('thread.setHelpers') };
+  return {
+    'thread.helpers': async ({ threadId }) => {
+      if (helpers.check(threadId) === 'NO_THREAD') throw new NotFoundError();
+      return { ...helpers.limits(threadId) };
+    },
+    'thread.setHelpers': async ({ threadId, limits }) => {
+      try {
+        return { ...helpers.setLimits(threadId, limits) };
+      } catch (error) {
+        if (error instanceof DelegateError) throw new NotFoundError();
+        throw error;
+      }
+    },
   };
 }
 
@@ -2825,6 +2871,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   const audit = auditHandlers(ctx.audit, ctx.saveAuditCopy, ctx.now ?? (() => new Date()), notYet);
   const routine = routineHandlers(ctx, notYet);
   const job = jobHandlers(ctx.jobs, notYet);
+  const helperLimits = helpersHandlers(ctx.helpers, notYet);
   const connection = connectionHandlers(ctx.connections, ctx.audit, notYet);
   const catalogue = catalogueHandlers(ctx.catalogue, notYet);
   const phone = phoneHandlers(ctx.phone, notYet);
@@ -2876,6 +2923,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       ...audit,
       ...routine,
       ...job,
+      ...helperLimits,
       ...connection,
       ...catalogue,
       ...phone,
@@ -3095,6 +3143,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     ...audit,
     ...routine,
     ...job,
+    ...helperLimits,
     ...connection,
     ...catalogue,
     ...phone,

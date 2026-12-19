@@ -2,6 +2,7 @@ import {
   CLARIFY_QUESTIONS_MAX,
   CLARIFY_QUESTION_MAX,
   JOB_ITEMS_MAX,
+  JOB_TREE_DEPTH_MAX,
   WAIT_HOURS_DEFAULT,
   WAIT_HOURS_MAX,
   appKey,
@@ -98,6 +99,12 @@ const waitHelp = (mail: boolean, queues: readonly string[]): string[] => {
   ];
 };
 
+/**
+ * Agents (2026-12-19): a goal with several parts is planned as a task with subtasks, and a task
+ * can be planned for helpers. Subtasks are worked before the task they make up.
+ */
+const TREE_HELP = `When the goal has several parts (for example "do 1, 2, 3 … 8"), plan one task for the whole and a subtask for each part, in order after it: give each subtask "parent", the index (from 0) of its task in this list. A subtask may have subtasks of its own, ${JOB_TREE_DEPTH_MAX} levels at most. A task with subtasks may leave out "evidence": it is done once every subtask passes its own check. Set "by": "helpers" on a task or subtask you will hand to helpers working at the same time with your team__delegate tool, and "by": "self" on one you will do yourself.`;
+
 const SITE_HELP =
   'When the goal puts something on the web, a later step deploys it with the deploy tools of the apps the person connected (Vercel, Netlify, Cloudflare), and that step\'s evidence is the site check on the live address, with "contains" set to text from the page you built, so a parked or old page does not count.';
 
@@ -145,6 +152,14 @@ const PAY_PREPARE = `This step books or buys something, so it needs the person's
  * watch it. Said in every step, since a bot without the tools simply does not have them.
  */
 export const BROWSER_HELP = `If no connected app can do this step and you have Majarra's browser tools (web_browser__open and the rest), use them; the person can watch the page. A password, card number or one-time code is never yours to type: call web_browser__ask_person for that step and wait until they hand back.`;
+
+/** Agents (2026-12-19): a step planned for helpers. */
+const HELPERS_STEP =
+  'You planned this step for helpers: if you have the team__delegate tool, split it into parts that do not depend on each other and hand each to a helper (as many as the parts need; name another bot for a part when it suits that bot better). Check their answers, put the results together, and do any part that failed yourself. Without the tool, do it all yourself.';
+
+/** Agents (2026-12-19): the person turned on Goal mode. */
+const GOAL_MODE_NOTE =
+  'Goal mode is on: keep working until the check passes. Do not stop to report progress or ask whether to go on; stop only with a majarra-blocked block for something only the person can do.';
 
 const PAY_APPROVED = `The person said yes to the purchase shown to them. Complete exactly that purchase once. If the item, seller or total is not what they saw, do not pay: end with a new majarra-blocked block of kind "payment" that shows what changed.`;
 
@@ -214,6 +229,7 @@ export function planPrompt(
     `Goal: ${goal}`,
     '',
     `Work this goal to the end. First, break it into at most ${JOB_ITEMS_MAX} steps in order. Each step needs evidence I can check myself: {"kind": "file", "path": a file in the workspace}, {"kind": "url", "url": a page that must load}, {"kind": "site", "url": a live https address, "contains": text the page must show}, {"kind": "document", "path": a .docx, .pptx or .pdf in the workspace, "contains": text it must hold}${named}. Write documents and slide decks with the documents__write tool.`,
+    TREE_HELP,
     ...checksHelp(checks),
     ...waitHelp(options.mail === true, options.queues ?? []),
     SITE_HELP,
@@ -221,7 +237,7 @@ export function planPrompt(
     ...designHelp(options.apps ?? []),
     'Reply with the plan only, ending with the block below. If you cannot plan without the person, use the majarra-blocked block instead.',
     '```majarra-plan',
-    '[{"title": "…", "evidence": {…}, "needs": ["app"], "pays": false}]',
+    '[{"title": "…", "evidence": {…}, "needs": ["app"], "pays": false}, {"title": "…", "by": "helpers"}, {"title": "…", "evidence": {…}, "parent": 1}]',
     '```',
     ...(options.answer ? ['', `The person answered your question: ${options.answer}`] : []),
     ...(options.missing && options.missing.length > 0
@@ -266,13 +282,22 @@ export function itemPrompt(input: {
   readonly pays?: 'prepare' | 'approved';
   /** P11-B8: apps the step needs that the person did not connect. */
   readonly missing?: readonly string[];
+  /** Agents (2026-12-19): the title of the task this step is a subtask of. */
+  readonly task?: string;
+  /** Agents (2026-12-19): planned for the bot itself or for helpers. */
+  readonly by?: 'self' | 'helpers';
+  /** Agents (2026-12-19): Goal mode is on: keep going with a new approach rather than giving up. */
+  readonly persist?: boolean;
 }): string {
   return [
     `Goal: ${input.goal}`,
     `Step ${input.position + 1} of ${input.total}: ${input.title}`,
+    ...(input.task !== undefined ? [`It is a subtask of: ${input.task}`] : []),
     `It counts as done when ${describeEvidence(input.evidence)}; I check that myself.`,
+    ...(input.by === 'helpers' ? ['', HELPERS_STEP] : []),
     ...(input.answer ? ['', `The person answered your question: ${input.answer}`] : []),
     ...(input.failure ? ['', `The last attempt did not pass: ${input.failure}. Try a different approach this time.`] : []),
+    ...(input.persist ? ['', GOAL_MODE_NOTE] : []),
     ...(input.missing && input.missing.length > 0
       ? ['', `The person has not connected ${input.missing.map((k) => `"${k}"`).join(', ')}. Do the step another way if you can; if not, ask with a login block that names the app.`]
       : []),

@@ -735,6 +735,7 @@ if (!app.requestSingleInstanceLock()) {
     const delegator = new Delegator({
       db: store.db,
       threads: store.threads,
+      bots: store.bots,
       orchestrator: {
         send: (input) => {
           if (teamOrchestrator === null) throw new Error('not ready');
@@ -1908,6 +1909,8 @@ if (!app.requestSingleInstanceLock()) {
           scheduler,
           // P5-B2: the fair-use line under a routine's cap.
           forecaster: routineForecaster,
+          // Agents (2026-12-19): each chat's helper limits.
+          helpers: delegator,
           // P11-F1: goal mode; a job's question is answered and its runs stopped from the job view.
           jobs: {
             start: (input) => jobs.start(input),

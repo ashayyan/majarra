@@ -1670,6 +1670,8 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     return true;
   }
 
+  /** Agents (2026-12-19): each chat's helper limits, when set. */
+  const helperLimits = new Map<string, { perTask: number; parallel: number }>();
   /** Same strict shape as main's zod schemas: exactly these keys. */
   const hasKeys = (payload: unknown, keys: readonly string[]) =>
     payload !== null &&
@@ -2206,6 +2208,25 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         else Object.assign(thread, { model });
         modelSets.push({ threadId: thread.id, model });
         return { ok: true, data: { ...thread } };
+      }
+      case 'thread.helpers':
+      case 'thread.setHelpers': {
+        // Agents (2026-12-19): like main: a saved chat but a room's; limits in range, or null for the defaults.
+        const setting = channel === 'thread.setHelpers';
+        if (!hasKeys(payload, setting ? ['threadId', 'limits'] : ['threadId'])) return badSecret(channel);
+        const { threadId, limits } = payload as { threadId: unknown; limits?: unknown };
+        const thread = threads.find((t) => t.id === threadId);
+        if (!thread || (setting && thread.roomId !== undefined)) return botError('NOT_FOUND');
+        if (setting) {
+          const l = limits as { perTask?: unknown; parallel?: unknown } | null;
+          const whole = (v: unknown, max: number) => typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= max;
+          if (l !== null && (typeof l !== 'object' || !hasKeys(l, ['perTask', 'parallel']) || !whole(l.perTask, 50) || !whole(l.parallel, 8))) {
+            return badSecret(channel);
+          }
+          if (l === null) helperLimits.delete(thread.id);
+          else helperLimits.set(thread.id, { perTask: l.perTask as number, parallel: l.parallel as number });
+        }
+        return { ok: true, data: { ...(helperLimits.get(thread.id) ?? { perTask: 16, parallel: 3 }) } };
       }
       case 'thread.setMode': {
         // Like main: any chat but a room's; a chat mode, or null for the bot's level or the default.
@@ -3810,7 +3831,8 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         if (
           !p ||
           typeof p !== 'object' ||
-          !Object.keys(p).every((k) => k === 'threadId' || k === 'goal' || k === 'budgetUsd') ||
+          !Object.keys(p).every((k) => k === 'threadId' || k === 'goal' || k === 'budgetUsd' || k === 'persist') ||
+          (p.persist !== undefined && typeof p.persist !== 'boolean') ||
           !isUuid(p.threadId) ||
           typeof p.goal !== 'string' ||
           p.goal.trim() === '' ||
@@ -3835,6 +3857,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
           spentEstimated: false,
           usage: { inputTokens: 0, outputTokens: 0, workMs: 0, runs: 0 },
           helpers: [],
+          ...(p.persist === true && { persist: true }),
           createdAt: at,
           updatedAt: at,
         };

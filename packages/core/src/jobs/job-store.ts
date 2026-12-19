@@ -10,7 +10,8 @@ export type JobItemStatus = 'open' | 'done' | 'failed';
 export interface JobItem {
   readonly position: number;
   readonly title: string;
-  readonly evidence: Evidence;
+  /** Null for a task proved by its subtasks (agents, 2026-12-19). */
+  readonly evidence: Evidence | null;
   readonly status: JobItemStatus;
   readonly attempts: number;
   readonly lastFailure: string | null;
@@ -22,6 +23,10 @@ export interface JobItem {
   readonly pays: boolean;
   /** P12-D1: when the step started waiting for mail or a queue, or null when it is not waiting. */
   readonly waitSince: string | null;
+  /** Agents (2026-12-19): the task this step is a subtask of, by position; null for a top-level task. */
+  readonly parent: number | null;
+  /** Agents (2026-12-19): planned for the bot itself or for helpers; null when the plan did not say. */
+  readonly by: 'self' | 'helpers' | null;
 }
 
 export interface Job {
@@ -33,6 +38,8 @@ export interface Job {
   readonly planAttempts: number;
   /** P12-B11: the job already asked its questions before planning; it never asks them again. */
   readonly clarified: boolean;
+  /** Agents (2026-12-19): Goal mode: a failing step keeps getting new tries instead of asking. */
+  readonly persist: boolean;
   readonly block: JobBlock | null;
   readonly answer: string | null;
   readonly items: readonly JobItem[];
@@ -55,10 +62,19 @@ export interface JobHelper {
   /** The helper's own chat. */
   readonly threadId: string;
   readonly costUsd: number;
+  /** Agents (2026-12-19): the step whose turn started it (a helper's helper: its helper's step); null for planning. */
+  readonly step: number | null;
+  /** Agents (2026-12-19): 1 for the job's bot's helper, 2 for a helper's own helper. */
+  readonly depth: number;
 }
 
-const JOB_HELPERS_SQL = `SELECT d.title, d.status, d.child_thread_id, d.run_id FROM delegate_task d
-  WHERE d.parent_run_id IN (SELECT run_id FROM goal_run WHERE job_id = ?)
+/** P11-B11, agents (2026-12-19): the job's helpers and their own helpers, each with the step that started it. */
+const JOB_HELPERS_SQL = `WITH RECURSIVE h(id, child, step, depth) AS (
+    SELECT d.id, d.child_thread_id, g.position, 1 FROM delegate_task d JOIN goal_run g ON g.run_id = d.parent_run_id WHERE g.job_id = ?
+    UNION ALL
+    SELECT d.id, d.child_thread_id, h.step, h.depth + 1 FROM delegate_task d JOIN h ON d.parent_thread_id = h.child WHERE h.depth < 2
+  )
+  SELECT d.title, d.status, d.child_thread_id, d.run_id, h.step, h.depth FROM h JOIN delegate_task d ON d.id = h.id
   ORDER BY d.created_at, d.rowid`;
 
 /** P11-F4: what a job's runs used, each run counted once. */
@@ -90,6 +106,7 @@ interface JobRow {
   budget_usd: number | null;
   plan_attempts: number;
   clarified: number;
+  persist: number;
   block_json: string | null;
   answer: string | null;
   created_at: string;
@@ -107,6 +124,8 @@ interface ItemRow {
   needs_json: string;
   pays: number;
   wait_since: string | null;
+  parent: number | null;
+  by_who: 'self' | 'helpers' | null;
 }
 
 /** A stored needs list, kept only when every entry is still an app key. */
@@ -141,16 +160,16 @@ export class JobStore {
     return this.#now().toISOString();
   }
 
-  create(input: { readonly threadId: string; readonly goal: string; readonly budgetUsd?: number | null }): Job {
+  create(input: { readonly threadId: string; readonly goal: string; readonly budgetUsd?: number | null; readonly persist?: boolean }): Job {
     const id = this.#newId();
     const at = this.#stamp();
     try {
       this.#db
         .prepare(
-          `INSERT INTO goal_job (id, thread_id, goal, status, budget_usd, created_at, updated_at)
-           VALUES (?, ?, ?, 'planning', ?, ?, ?)`,
+          `INSERT INTO goal_job (id, thread_id, goal, status, budget_usd, persist, created_at, updated_at)
+           VALUES (?, ?, ?, 'planning', ?, ?, ?, ?)`,
         )
-        .run(id, input.threadId, input.goal, input.budgetUsd ?? null, at, at);
+        .run(id, input.threadId, input.goal, input.budgetUsd ?? null, input.persist === true ? 1 : 0, at, at);
     } catch (error) {
       if (error instanceof Error && /UNIQUE constraint failed: goal_job\.thread_id/.test(error.message)) throw new JobBusyError();
       if (error instanceof Error && /FOREIGN KEY constraint failed/.test(error.message)) throw new ThreadNotFoundError();
@@ -202,10 +221,21 @@ export class JobStore {
     try {
       this.#db.prepare('DELETE FROM goal_item WHERE job_id = ?').run(id);
       const insert = this.#db.prepare(
-        `INSERT INTO goal_item (job_id, position, title, evidence_json, needs_json, pays, status, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'open', ?)`,
+        `INSERT INTO goal_item (job_id, position, title, evidence_json, needs_json, pays, parent, by_who, status, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', ?)`,
       );
       plan.forEach((item, position) =>
-        insert.run(id, position, item.title, JSON.stringify(item.evidence), JSON.stringify([...new Set(item.needs ?? [])]), item.pays === true ? 1 : 0, at),
+        insert.run(
+          id,
+          position,
+          item.title,
+          // A task proved by its subtasks keeps no evidence of its own.
+          JSON.stringify(item.evidence ?? null),
+          JSON.stringify([...new Set(item.needs ?? [])]),
+          item.pays === true ? 1 : 0,
+          item.parent ?? null,
+          item.by ?? null,
+          at,
+        ),
       );
       this.#db.prepare("UPDATE goal_job SET status = 'running', updated_at = ? WHERE id = ?").run(at, id);
       this.#db.exec('COMMIT');
@@ -337,10 +367,13 @@ export class JobStore {
   #toJob(row: JobRow): Job {
     const items = (
       this.#db
-        .prepare('SELECT position, title, evidence_json, status, attempts, last_failure, proof_json, needs_json, pays, wait_since FROM goal_item WHERE job_id = ? ORDER BY position')
+        .prepare(
+          'SELECT position, title, evidence_json, status, attempts, last_failure, proof_json, needs_json, pays, wait_since, parent, by_who FROM goal_item WHERE job_id = ? ORDER BY position',
+        )
         .all(row.id) as unknown as ItemRow[]
     ).flatMap((r): JobItem[] => {
-      const evidence = evidenceSchema.safeParse(parseJson(r.evidence_json));
+      const stored = parseJson(r.evidence_json);
+      const evidence = stored === null ? ({ success: true, data: null } as const) : evidenceSchema.safeParse(stored);
       if (!evidence.success) return [];
       const proof = r.proof_json === null ? null : (parseJson(r.proof_json) as { detail?: unknown } | null);
       return [
@@ -355,6 +388,8 @@ export class JobStore {
           needs: readNeeds(r.needs_json),
           pays: r.pays === 1,
           waitSince: r.wait_since,
+          parent: r.parent,
+          by: r.by_who,
         },
       ];
     });
@@ -368,12 +403,16 @@ export class JobStore {
       status: JobHelper['status'];
       child_thread_id: string;
       run_id: string | null;
+      step: number | null;
+      depth: number;
     }[];
     const helpers: JobHelper[] = helperRows.map((h) => ({
       title: h.title,
       status: h.status,
       threadId: h.child_thread_id,
       costUsd: h.run_id === null ? 0 : runCostDetail(runCost, h.run_id).cost,
+      step: h.step,
+      depth: h.depth,
     }));
     const runIds = [...ownRuns, ...helperRows.flatMap((h) => (h.run_id === null ? [] : [{ run_id: h.run_id }]))];
     const spent = { usd: 0, estimated: false };
@@ -391,6 +430,7 @@ export class JobStore {
       budgetUsd: row.budget_usd,
       planAttempts: row.plan_attempts,
       clarified: row.clarified === 1,
+      persist: row.persist === 1,
       block: block?.success ? block.data : null,
       answer: row.answer,
       items,

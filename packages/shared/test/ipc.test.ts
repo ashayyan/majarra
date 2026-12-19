@@ -100,6 +100,8 @@ describe('IPC allowlist', () => {
         'thread.list',
         'thread.send',
         'thread.setMode',
+        'thread.helpers',
+        'thread.setHelpers',
         'thread.setModel',
         'tool.get',
         'trophies.equip',
