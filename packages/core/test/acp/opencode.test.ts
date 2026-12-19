@@ -103,7 +103,8 @@ describe('P3-B6 finding OpenCode', () => {
   it('looks only at PATH entries: never runs the CLI or opens its files', () => {
     const isFile = vi.fn((f: string) => f === '/usr/bin/opencode');
     installedAcpEngines({ ...deps('linux', '/usr/bin', []), isFile });
-    for (const [file] of isFile.mock.calls) expect(file.endsWith('/opencode') || file.endsWith('/copilot')).toBe(true);
+    const bins = ['/opencode', '/copilot', '/agy', '/agy_acp_server', '/grok', '/cursor-agent', '/agent'];
+    for (const [file] of isFile.mock.calls) expect(bins.some((b) => file.endsWith(b)), file).toBe(true);
   });
 
   it('builds the engine with id opencode', () => {

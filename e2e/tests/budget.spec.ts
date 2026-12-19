@@ -3,7 +3,9 @@ import { isE2eBuild, launchApp, type LaunchedApp } from '../launch-app.js';
 import { chat, useWideLayout, COSTED_TURN_USD, mention, rail, readRuns, runLine, say, speakers, STARTER, type Locale } from '../team.js';
 
 // P2-Q1, AC16 (P2-B5): a bot's daily budget, set by the person in the bot editor, stops that bot
-// and says so in the UI language; another bot still works. Real main process, orchestrator,
+// and says so in the UI language; another bot still works. Money caps apply to pay-as-you-go API
+// runs only (owner, 2026-12-19: a subscription spends plan limits, not money), so the capped bot is
+// moved to the Anthropic API engine first. Real main process, orchestrator,
 // ledger and SQLite store; only the engine is scripted (MAJARRA_FAKE_SCRIPT=costed, every turn
 // costs COSTED_TURN_USD = $0.02). With a $0.03 cap: turn 1 ($0.02) fits, turn 2 crosses the cap
 // and is stopped mid-run, turn 3 is refused before it starts.
@@ -22,11 +24,13 @@ test.afterEach(async () => {
   launched = undefined;
 });
 
-/** Open the bot editor from the bot's rail row and give it a daily cap of CAP dollars. */
+/** Open the bot editor from the bot's rail row, put it on a pay-as-you-go API engine and give it a daily cap of CAP dollars. */
 async function setDailyBudget(page: Page, locale: Locale, name: string): Promise<void> {
   const bots = rail(page, locale, 'botsNav');
   await bots.getByRole('button', { name: new RegExp(`^${name}${locale === 'ar' ? '،' : ','} `) }).click();
   const editor = page.getByRole('dialog', { name: say(locale, 'botEditorEdit', { name }) });
+  // A money cap only governs API-key runs; a subscription CLI is judged by its plan limits instead.
+  await editor.getByRole('radio', { name: 'Anthropic API', exact: true }).check();
   // UX-13: the budget waits under the editor's one "More options" fold.
   await editor.getByText(say(locale, 'botMoreOptions')).click();
   const budget = editor.getByRole('group', { name: say(locale, 'botBudgetLabel') });

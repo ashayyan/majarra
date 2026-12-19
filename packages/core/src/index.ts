@@ -54,6 +54,8 @@ export {
   ACP_BOT_ENGINES,
   checkEngineUse,
   enginePolicy,
+  isSubscriptionEngine,
+  subscriptionEngines,
   modelAllowed,
   type EnginePolicy,
   type EngineUseRefusal,

@@ -240,6 +240,7 @@ export const IPC_CHANNEL_NAMES = Object.freeze([
   'accounts.reorder',
   'accounts.setSettings',
   'accounts.signIn',
+  'accounts.checkSignIn',
   'accounts.chat',
   'accounts.answerSwitch',
   'accounts.openHandover',

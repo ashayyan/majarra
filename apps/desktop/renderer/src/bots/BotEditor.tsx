@@ -89,6 +89,9 @@ const MODEL_HINT: Readonly<Record<BotEngineChoice, MessageKey>> = {
   copilot: 'botModelHintCopilot',
   opencode: 'botModelHintOpenCode',
   devin: 'botModelHintDevin',
+  antigravity: 'botModelHintAntigravity',
+  grok: 'botModelHintAgent',
+  cursor: 'botModelHintAgent',
   ...apiEngineKeys('botModelHintApi', 'botModelHintLocal'),
 };
 const ENGINE_DEFAULT_MODEL: Readonly<Record<BotEngineChoice, MessageKey>> = {
@@ -97,6 +100,9 @@ const ENGINE_DEFAULT_MODEL: Readonly<Record<BotEngineChoice, MessageKey>> = {
   copilot: 'modelDefaultCopilot',
   opencode: 'modelDefaultOpenCode',
   devin: 'modelDefaultDevin',
+  antigravity: 'modelDefaultAgent',
+  grok: 'modelDefaultAgent',
+  cursor: 'modelDefaultAgent',
   ...apiEngineKeys('modelDefaultApi', 'modelDefaultApi'),
 };
 

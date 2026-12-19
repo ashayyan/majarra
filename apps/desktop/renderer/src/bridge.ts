@@ -248,6 +248,7 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'accounts.reorder',
   'accounts.setSettings',
   'accounts.signIn',
+  'accounts.checkSignIn',
   'accounts.chat',
   'accounts.answerSwitch',
   'accounts.openHandover',
@@ -1041,6 +1042,8 @@ export interface BridgeRequests {
   'accounts.setSettings': { askBeforeSwitch?: boolean; sameCompany?: boolean };
   /** Opens a terminal running the CLI's own login. Resolves { opened, problem }. */
   'accounts.signIn': { accountId: string };
+  /** Asks each subscription account's CLI whether it is signed in (all without an id). Resolves { results }. */
+  'accounts.checkSignIn': { accountId?: string };
   /** Resolves { account, switches, ask } for the chat. */
   'accounts.chat': { threadId: string };
   'accounts.answerSwitch': { threadId: string; switchNow: boolean };
@@ -1431,7 +1434,17 @@ export const API_PROVIDER_HEALTH = Object.freeze(['ready', 'no_key', 'key_refuse
 export type ApiProviderHealth = (typeof API_PROVIDER_HEALTH)[number];
 
 /** Mirrors packages/shared/src/accounts.ts (owner, 2026-12-17). */
-export const ACCOUNT_KINDS = Object.freeze(['claude_plan', 'codex_plan', 'copilot', 'devin', 'api_key', 'local'] as const);
+export const ACCOUNT_KINDS = Object.freeze([
+  'claude_plan',
+  'codex_plan',
+  'copilot',
+  'devin',
+  'api_key',
+  'local',
+  'google_plan',
+  'grok_plan',
+  'cursor_plan',
+] as const);
 export type AccountKind = (typeof ACCOUNT_KINDS)[number];
 export const ACCOUNT_LOCAL_ENGINES = Object.freeze(['ollama', 'lmstudio'] as const);
 export const ACCOUNT_KEY_ENGINES = Object.freeze(['anthropic', 'openai', 'gemini', 'deepseek', 'xai', 'mistral', 'groq', 'openrouter'] as const);
@@ -1443,6 +1456,10 @@ export const ACCOUNT_LIMIT_DEFAULT = 90;
 export const ACCOUNT_LABEL_MAX = 40;
 export const ACCOUNT_USAGE_SOURCES = Object.freeze(['reported', 'spend', 'tokens', 'none'] as const);
 export const ACCOUNT_SIGN_IN_PROBLEMS = Object.freeze(['not_a_profile', 'no_terminal', 'failed'] as const);
+/** Subscriptions signed in with the vendor's own CLI (SIGN_IN_KINDS in shared, owner 2026-12-19). */
+export const ACCOUNT_SIGN_IN_KINDS: readonly AccountKind[] = Object.freeze(['claude_plan', 'codex_plan', 'copilot', 'google_plan', 'grok_plan', 'cursor_plan']);
+export const ACCOUNT_SIGN_IN_STATES = Object.freeze(['signed_in', 'signed_out', 'not_installed', 'unknown'] as const);
+export type AccountSignInState = (typeof ACCOUNT_SIGN_IN_STATES)[number];
 export interface AccountView {
   accountId: string;
   kind: AccountKind;
@@ -2018,13 +2035,13 @@ export const CHAT_MODES = Object.freeze(['ask_always', 'ask_risky', 'full_access
 export type ChatMode = (typeof CHAT_MODES)[number];
 export type BotTone = (typeof BOT_TONES)[number];
 /** Engines a bot can be set to, in picker order (AVAILABLE_BOT_ENGINES in shared, D26). */
-export const BOT_ENGINE_CHOICES = Object.freeze(['claude', 'codex', 'copilot', 'opencode', 'devin', ...API_ENGINE_IDS] as const);
+export const BOT_ENGINE_CHOICES = Object.freeze(['claude', 'codex', 'copilot', 'opencode', 'devin', 'antigravity', 'grok', 'cursor', ...API_ENGINE_IDS] as const);
 export type BotEngineChoice = (typeof BOT_ENGINE_CHOICES)[number];
 /**
  * P3-B6: engines the picker offers only once main finds them installed (engine.installed), or
  * when the bot already uses one. Majarra never installs them.
  */
-export const INSTALLED_ONLY_ENGINES: readonly BotEngineChoice[] = Object.freeze(['copilot', 'opencode']);
+export const INSTALLED_ONLY_ENGINES: readonly BotEngineChoice[] = Object.freeze(['copilot', 'opencode', 'antigravity', 'grok', 'cursor']);
 
 /** The optional fields of bot.create and bot.update. */
 export interface BotFields {

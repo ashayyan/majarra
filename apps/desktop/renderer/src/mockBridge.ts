@@ -131,6 +131,7 @@ import {
   ACCOUNT_LIMIT_MAX,
   ACCOUNT_LIMIT_MIN,
   ACCOUNTS_MAX,
+  ACCOUNT_SIGN_IN_KINDS,
   ACCOUNT_KINDS,
   ACCOUNT_KEY_ENGINES,
   ACCOUNT_LOCAL_ENGINES,
@@ -1996,9 +1997,9 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   let accountSettings: AccountSettingsView = { ...(options.accountSettings ?? { askBeforeSwitch: false, sameCompany: false }) };
   const accountChats = new Map<string, AccountChatView>(Object.entries(options.accountChats ?? {}).map(([k, v]) => [k, { ...v, switches: [...v.switches] }]));
   const accountCompany = (kind: AccountKind, engine: string): string =>
-    kind === 'claude_plan' ? 'anthropic' : kind === 'codex_plan' ? 'openai' : kind === 'copilot' ? 'github' : kind === 'devin' ? 'cognition' : kind === 'local' ? 'local' : engine === 'gemini' ? 'google' : engine;
+    kind === 'claude_plan' ? 'anthropic' : kind === 'codex_plan' ? 'openai' : kind === 'copilot' ? 'github' : kind === 'devin' ? 'cognition' : kind === 'local' ? 'local' : kind === 'google_plan' ? 'google' : kind === 'grok_plan' ? 'xai' : kind === 'cursor_plan' ? 'cursor' : engine === 'gemini' ? 'google' : engine;
   const accountEngineOk = (kind: AccountKind, engine: string): boolean =>
-    kind === 'claude_plan' ? engine === 'claude' : kind === 'codex_plan' ? engine === 'codex' : kind === 'copilot' ? engine === 'copilot' : kind === 'devin' ? engine === 'devin' : kind === 'local' ? (ACCOUNT_LOCAL_ENGINES as readonly string[]).includes(engine) : (ACCOUNT_KEY_ENGINES as readonly string[]).includes(engine);
+    kind === 'claude_plan' ? engine === 'claude' : kind === 'codex_plan' ? engine === 'codex' : kind === 'copilot' ? engine === 'copilot' : kind === 'devin' ? engine === 'devin' : kind === 'google_plan' ? engine === 'antigravity' : kind === 'grok_plan' ? engine === 'grok' : kind === 'cursor_plan' ? engine === 'cursor' : kind === 'local' ? (ACCOUNT_LOCAL_ENGINES as readonly string[]).includes(engine) : (ACCOUNT_KEY_ENGINES as readonly string[]).includes(engine);
   const accountLabelOk = (v: unknown): v is string => typeof v === 'string' && v.trim().length > 0 && v.trim().length <= ACCOUNT_LABEL_MAX;
   const accountsFor = (botId: string | undefined): { list: AccountView[]; own: boolean } => {
     const order = botId === undefined ? undefined : accountOrders.get(botId);
@@ -4214,10 +4215,16 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         const p = (payload ?? {}) as { accountId?: unknown };
         const account = accounts.find((a) => a.accountId === p.accountId);
         if (!account) return accountNotFound;
-        if (account.kind !== 'claude_plan' && account.kind !== 'codex_plan') return { ok: true, data: { opened: false, problem: 'not_a_profile' } };
+        if (!ACCOUNT_SIGN_IN_KINDS.includes(account.kind)) return { ok: true, data: { opened: false, problem: 'not_a_profile' } };
         const problem = options.accountSignInProblem ?? null;
         if (problem === null) accounts = accounts.map((a) => (a.accountId === account.accountId ? { ...a, needsSignIn: false } : a));
         return { ok: true, data: { opened: problem === null, problem } };
+      }
+      case 'accounts.checkSignIn': {
+        const p = (payload ?? {}) as { accountId?: unknown };
+        const checked = accounts.filter((a) => ACCOUNT_SIGN_IN_KINDS.includes(a.kind) && (p.accountId === undefined || a.accountId === p.accountId));
+        if (p.accountId !== undefined && checked.length === 0) return accountNotFound;
+        return { ok: true, data: { results: checked.map((a) => ({ accountId: a.accountId, state: a.needsSignIn ? 'signed_out' : 'signed_in' })) } };
       }
       case 'accounts.chat': {
         const p = (payload ?? {}) as { threadId?: unknown };

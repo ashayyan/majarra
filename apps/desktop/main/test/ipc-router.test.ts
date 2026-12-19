@@ -341,6 +341,7 @@ function makeHandlers(): IpcHandlers {
     'accounts.reorder': vi.fn(async () => ({ ok: true as const })),
     'accounts.setSettings': vi.fn(async () => ({ askBeforeSwitch: false, sameCompany: false })),
     'accounts.signIn': vi.fn(async () => ({ opened: false, problem: 'not_a_profile' as const })),
+    'accounts.checkSignIn': vi.fn(async () => ({ results: [] })),
     'accounts.chat': vi.fn(async () => ({ account: null, switches: [], ask: null })),
     'accounts.answerSwitch': vi.fn(async () => ({ switched: false })),
     'accounts.openHandover': vi.fn(async () => ({ opened: false })),
@@ -561,7 +562,7 @@ describe('createIpcDispatcher', () => {
     });
     for (const [channel, payload] of [
       ['bot.create', { name: 'x', avatar: 'moon' }],
-      ['bot.create', { name: 'x', avatar: 'sky', engine: 'grok' }],
+      ['bot.create', { name: 'x', avatar: 'sky', engine: 'qwen' }],
       ['bot.update', { botId: THREAD }],
       ['bot.get', { botId: 'bot-general' }],
       ['bot.delete', { botId: THREAD, force: true }],

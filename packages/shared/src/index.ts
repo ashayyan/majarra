@@ -724,6 +724,10 @@ export {
   LOCAL_ENGINES,
   PLAN_KINDS,
   PROFILE_KINDS,
+  SIGN_IN_KINDS,
+  ACCOUNT_SIGN_IN_STATES,
+  ACCOUNT_SIGN_IN_CHECKS_MAX,
+  isPlanKind,
   accountCompany,
   accountEngineValid,
   accountRequestSchemas,
@@ -739,6 +743,8 @@ export type {
   AccountKind,
   AccountSettings,
   AccountSignInProblem,
+  AccountSignInState,
+  SignInKind,
   AccountSwitch,
   AccountSwitchAsk,
   AccountUsage,
@@ -747,6 +753,7 @@ export type {
   AccountsChatResponse,
   AccountsListResponse,
   AccountsSignInResponse,
+  AccountsCheckSignInResponse,
 } from './accounts.js';
 export {
   SLACK_ERROR_CODES,

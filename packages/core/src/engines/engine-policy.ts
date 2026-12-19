@@ -17,8 +17,17 @@ export interface EnginePolicy {
   readonly allowedModels: readonly string[] | null;
 }
 
-/** Bot engine id → ACP agent id (BOT_ENGINES in shared/bot.ts). P3-B6: `opencode` is OpenCode's `opencode acp`. */
-export const ACP_BOT_ENGINES: Readonly<Record<string, string>> = Object.freeze({ copilot: 'github-copilot-cli', opencode: 'opencode' });
+/**
+ * Bot engine id → ACP agent id (BOT_ENGINES in shared/bot.ts). P3-B6: `opencode` is OpenCode's
+ * `opencode acp`. Subscriptions (owner, 2026-12-19): Google Antigravity, Grok Build and Cursor.
+ */
+export const ACP_BOT_ENGINES: Readonly<Record<string, string>> = Object.freeze({
+  copilot: 'github-copilot-cli',
+  opencode: 'opencode',
+  antigravity: 'antigravity',
+  grok: 'grok-build',
+  cursor: 'cursor',
+});
 
 const NATIVE: Readonly<Record<string, EnginePolicy>> = Object.freeze({
   // The engine Majarra was built on: chat and routines. D28 still asks Anthropic before release.
@@ -50,6 +59,22 @@ export function enginePolicy(engine: string): EnginePolicy | undefined {
     allowUnattended: agent.allowUnattended,
     allowedModels: agent.allowedModels,
   };
+}
+
+/**
+ * Whether a run on this engine spends a subscription's limits rather than money (owner,
+ * 2026-12-19: "by subscription it's only limits you consume, not real money"). Every known
+ * engine that is not a model API with the person's key: the person's own signed-in CLI (Claude
+ * Code, Codex, Copilot, OpenCode, Antigravity, Grok Build, Cursor) or Devin's plan. Such runs are
+ * held to the account's limit percent and the plan's headroom, never to the daily money caps.
+ */
+export function isSubscriptionEngine(engine: string): boolean {
+  return enginePolicy(engine) !== undefined && !(API_ENGINES as readonly string[]).includes(engine);
+}
+
+/** Every subscription engine id, for SQL that leaves their runs out of money caps. */
+export function subscriptionEngines(): string[] {
+  return [...Object.keys(NATIVE), ...Object.keys(ACP_BOT_ENGINES)].filter(isSubscriptionEngine);
 }
 
 /** True when `model` matches one of the patterns (`*` = any run of characters), or there is no list. */

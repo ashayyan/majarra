@@ -340,3 +340,36 @@ describe('the hot-path check', () => {
     expect((performance.now() - t0) / rounds).toBeLessThan(1);
   });
 });
+
+/** The person's own subscription CLI (Claude Code): the run's engine id is `claude`. */
+class SubscriptionEngine extends FakeEngine {
+  engineIdFor(): string {
+    return 'claude';
+  }
+}
+
+describe('subscriptions (owner, 2026-12-19): no money cap or bot budget stops a plan run', () => {
+  it('a room cap and a bot budget leave runs on a subscription alone; their cost counts toward neither', async () => {
+    const { roomId, threadId, ids } = team(0.05, 'Alpha', 'Beta', 'Gamma');
+    for (const id of ids) bots.update(id, { budgetDaily: 0.01 });
+    const orch = make({ engine: new SubscriptionEngine({ scripts: SCRIPTS }) });
+    expect(await orch.send({ threadId, text: '@Alpha @Beta @Gamma go' }).done).toBe('done');
+    expect(runs().map((r) => [r.status, r.stopped_by])).toEqual([
+      ['done', null],
+      ['done', null],
+      ['done', null],
+    ]);
+    // The next message is not refused either: plan runs never fill the room's money cap.
+    expect(db.prepare("SELECT engine FROM run LIMIT 1").get()).toEqual({ engine: 'claude' });
+    expect(new RoomCaps({ db }).capsFor({ threadId, botId: null })).toEqual([{ scope: 'room', scopeId: roomId, capUsd: 0.05, spentUsd: 0 }]);
+    expect(new BotBudget({ db }).check(ids[0] ?? '')?.spentUsd).toBe(0);
+    expect(await orch.send({ threadId, text: '@Alpha again' }).done).toBe('done');
+  });
+
+  it('the same room on any engine that is not a subscription is still held to its cap', async () => {
+    const { threadId } = team(0.05, 'Alpha', 'Beta');
+    const orch = make();
+    expect(await orch.send({ threadId, text: '@Alpha @Beta go' }).done).toBe('cancelled');
+    expect(() => orch.send({ threadId, text: '@Alpha again' })).toThrow(SpendingCapReachedError);
+  });
+});
