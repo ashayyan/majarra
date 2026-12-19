@@ -70,10 +70,10 @@ exports[`CodePanel (P7-F1) > matches the dark theme snapshot 1`] = `
       class="code-turns-bars"
     >
       <button
-        aria-label="الرد عند 12:05 م (الملفات: 2)"
+        aria-label="الرد عند 9:05 ص (الملفات: 2)"
         aria-pressed="false"
         class="code-turn"
-        title="الرد عند 12:05 م (الملفات: 2)"
+        title="الرد عند 9:05 ص (الملفات: 2)"
         type="button"
       >
         <span
@@ -104,7 +104,7 @@ exports[`CodePanel (P7-F1) > matches the dark theme snapshot 1`] = `
         <option
           value="mock-worktree-run-1"
         >
-          الرد عند 12:05 م (الملفات: 2)
+          الرد عند 9:05 ص (الملفات: 2)
         </option>
       </select>
     </label>
@@ -539,10 +539,10 @@ exports[`CodePanel (P7-F1) > matches the light theme snapshot 1`] = `
       class="code-turns-bars"
     >
       <button
-        aria-label="الرد عند 12:05 م (الملفات: 2)"
+        aria-label="الرد عند 9:05 ص (الملفات: 2)"
         aria-pressed="false"
         class="code-turn"
-        title="الرد عند 12:05 م (الملفات: 2)"
+        title="الرد عند 9:05 ص (الملفات: 2)"
         type="button"
       >
         <span
@@ -573,7 +573,7 @@ exports[`CodePanel (P7-F1) > matches the light theme snapshot 1`] = `
         <option
           value="mock-worktree-run-1"
         >
-          الرد عند 12:05 م (الملفات: 2)
+          الرد عند 9:05 ص (الملفات: 2)
         </option>
       </select>
     </label>
