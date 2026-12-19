@@ -121,7 +121,8 @@ describe('ClaudeAdapter with a launcher', () => {
     expect(events.at(-1)?.type).toBe('result');
     expect(calls).toEqual([{ program: 'claude', cwd: join(dir, 'here') }]);
     const spawned = readFileSync(argvLog, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as { cwd: string });
-    expect(spawned.map((s) => s.cwd)).toEqual([there]);
+    // Windows runners name the temp folder by its 8.3 short name; compare the real long paths.
+    expect(spawned.map((s) => realpathSync.native(s.cwd))).toEqual([realpathSync.native(there)]);
   });
 
   it('launcherFor builds the machine command', () => {

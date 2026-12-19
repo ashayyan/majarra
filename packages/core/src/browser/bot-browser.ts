@@ -1,3 +1,4 @@
+import { BROWSER_TABS_MAX } from '@majarra/shared';
 import { botAddressProblem } from './address-policy.js';
 import { guardedField, type FieldInfo, type GuardedField } from './field-guard.js';
 import { keepableText, resumableUrl, RESUME_FIELDS_MAX, type PageResume } from './page-resume.js';
@@ -12,6 +13,8 @@ import { looksBlocked } from './site-warnings.js';
  * - the person can take control for one step; while they hold it, every bot action is refused,
  *   and handing back resumes the bot where it was;
  * - stop ends it for good (the kill switch calls this);
+ * - a bot keeps at most BROWSER_TABS_MAX tabs, and opens a new one only at an allowed address;
+ * - handing back tells the bot, once, what the person changed (the page and its title);
  * - every action is written to the log, never with what was typed.
  */
 
@@ -28,7 +31,32 @@ export interface BrowserDriver {
   /** Leave the page for a blank one (used when a click or redirect lands somewhere not allowed). */
   leave(): Promise<void>;
   close(): Promise<void>;
+  /** The open page's title, when the driver knows it. */
+  title?(): string;
+  /** The driver's tabs, when it has more than one page. */
+  readonly tabs?: BrowserTabsDriver;
 }
+
+/** One tab as the bot sees it. */
+export interface BrowserTab {
+  readonly id: number;
+  readonly url: string;
+  readonly title: string;
+  readonly active: boolean;
+}
+
+/** Tabs over a driver: the driver's other calls always act on the active tab. */
+export interface BrowserTabsDriver {
+  list(): readonly BrowserTab[];
+  /** Open a new tab at this address and make it the active one. */
+  open(url: string): Promise<void>;
+  /** Make this tab the active one; false when there is no such tab. */
+  activate(id: number): boolean;
+  /** Close this tab; false when there is no such tab. */
+  close(id: number): Promise<boolean>;
+}
+
+export { BROWSER_TABS_MAX };
 
 export type BrowserControl = 'bot' | 'person' | 'stopped';
 
@@ -37,6 +65,9 @@ export type BrowserLogEntry =
   | { readonly kind: 'click'; readonly target: string }
   | { readonly kind: 'type'; readonly target: string; readonly chars: number }
   | { readonly kind: 'read'; readonly chars: number }
+  | { readonly kind: 'new-tab'; readonly url: string }
+  | { readonly kind: 'switch-tab' }
+  | { readonly kind: 'close-tab' }
   | { readonly kind: 'refused'; readonly action: string; readonly reason: string }
   | { readonly kind: 'take-control'; readonly step: string }
   | { readonly kind: 'hand-back' }
@@ -46,6 +77,8 @@ export type BrowserRefusal =
   | { readonly reason: 'address'; readonly detail: string }
   | { readonly reason: 'guarded-field'; readonly field: GuardedField }
   | { readonly reason: 'unknown-field' }
+  | { readonly reason: 'tab-limit' }
+  | { readonly reason: 'unknown-tab' }
   | { readonly reason: 'person-in-control' }
   | { readonly reason: 'stopped' };
 
@@ -66,8 +99,12 @@ function refusalWords(r: BrowserRefusal): string {
       return `That is a ${r.field.replace(/-/g, ' ')} field. The person enters it: ask them to take control for this step.`;
     case 'unknown-field':
       return 'No field found there to type into.';
+    case 'tab-limit':
+      return `Your browser already has ${BROWSER_TABS_MAX} tabs open. Close one first.`;
+    case 'unknown-tab':
+      return 'There is no tab with that number. Call tabs to see them.';
     case 'person-in-control':
-      return 'The person has control of the browser right now. Wait until they hand it back.';
+      return 'The person has control of your browser right now, so nothing was done. Wait until they hand it back, then check where you are.';
     case 'stopped':
       return 'The browser was stopped.';
   }
@@ -97,6 +134,10 @@ export class BotBrowser {
   #step: string | null = null;
   /** P12-C4: plain fields the bot typed into on the page open now, for going back after a pause. */
   readonly #typed = new Map<string, string>();
+  /** The page when the person took control, to tell the bot what changed when they hand back. */
+  #before: { readonly url: string; readonly title: string } | null = null;
+  /** What changed while the person had control, told to the bot once. */
+  #handBackNote: string | null = null;
 
   constructor(options: BotBrowserOptions) {
     this.#driver = options.driver;
@@ -111,6 +152,11 @@ export class BotBrowser {
   /** The address open now (about:blank before anything opens). */
   get url(): string {
     return this.#driver.url();
+  }
+
+  /** The open page's title ('' when the driver does not know it). */
+  get title(): string {
+    return this.#title();
   }
 
   /** The step the person was asked to do, while they hold control. */
@@ -193,6 +239,53 @@ export class BotBrowser {
     return { filled, skipped };
   }
 
+  /** The bot's tabs. A driver with no tabs has one: the page open now. */
+  tabs(): readonly BrowserTab[] {
+    this.#ready('tabs');
+    const tabs = this.#driver.tabs;
+    if (tabs !== undefined) return tabs.list();
+    return [{ id: 1, url: this.#driver.url(), title: this.#title(), active: true }];
+  }
+
+  /** Open an address in a new tab, which becomes the one the bot acts on. */
+  async newTab(url: string): Promise<void> {
+    this.#ready('new-tab');
+    const tabs = this.#driver.tabs;
+    if (tabs === undefined) return this.open(url);
+    const problem = botAddressProblem(url);
+    if (problem !== null) this.#refuse('new-tab', { reason: 'address', detail: problem });
+    if (tabs.list().length >= BROWSER_TABS_MAX) this.#refuse('new-tab', { reason: 'tab-limit' });
+    this.#log({ kind: 'new-tab', url: new URL(url).href });
+    this.#typed.clear();
+    await tabs.open(url);
+    this.#checkWhereWeLanded('new-tab');
+  }
+
+  /** Act on another tab from now on. */
+  switchTab(id: number): void {
+    this.#ready('switch-tab');
+    if (this.#driver.tabs?.activate(id) !== true) this.#refuse('switch-tab', { reason: 'unknown-tab' });
+    this.#log({ kind: 'switch-tab' });
+    this.#typed.clear();
+  }
+
+  /** Close one tab; another becomes the active one. */
+  async closeTab(id: number): Promise<void> {
+    this.#ready('close-tab');
+    const tabs = this.#driver.tabs;
+    if (tabs === undefined || !tabs.list().some((t) => t.id === id)) this.#refuse('close-tab', { reason: 'unknown-tab' });
+    this.#log({ kind: 'close-tab' });
+    if (tabs.list().find((t) => t.id === id)?.active === true) this.#typed.clear();
+    await tabs.close(id);
+  }
+
+  /** What the person changed while they had control, handed over once after they hand back. */
+  takeHandBackNote(): string | null {
+    const note = this.#handBackNote;
+    this.#handBackNote = null;
+    return note;
+  }
+
   async read(): Promise<string> {
     this.#ready('read');
     const text = (await this.#driver.read()).slice(0, BROWSER_READ_MAX);
@@ -210,6 +303,10 @@ export class BotBrowser {
   /** The person takes control for one step; the bot waits until they hand back. */
   takeControl(step: string): void {
     if (this.#control === 'stopped') throw new BrowserRefusedError({ reason: 'stopped' });
+    if (this.#control === 'bot') {
+      this.#before = this.#here();
+      this.#handBackNote = null;
+    }
     this.#control = 'person';
     this.#step = step;
     this.#log({ kind: 'take-control', step });
@@ -220,7 +317,40 @@ export class BotBrowser {
     if (this.#control !== 'person') return;
     this.#control = 'bot';
     this.#step = null;
+    this.#handBackNote = this.#changes(this.#before, this.#here());
+    this.#before = null;
+    // The person may have typed anything: what the bot typed is no longer what the page holds.
+    this.#typed.clear();
     this.#log({ kind: 'hand-back' });
+  }
+
+  #title(): string {
+    try {
+      return this.#driver.title?.() ?? '';
+    } catch {
+      return '';
+    }
+  }
+
+  #here(): { readonly url: string; readonly title: string } {
+    let url = BLANK;
+    try {
+      url = this.#driver.url();
+    } catch {
+      // A closed page reads as blank.
+    }
+    return { url, title: this.#title().slice(0, 300) };
+  }
+
+  /** The words the bot gets after a hand-back. */
+  #changes(before: { readonly url: string; readonly title: string } | null, now: { readonly url: string; readonly title: string }): string {
+    const titled = now.title === '' ? '' : ` (titled "${now.title}")`;
+    const where = now.url === BLANK ? 'No page is open now.' : `The page open now is ${now.url}${titled}.`;
+    if (before !== null && before.url === now.url && before.title === now.title) {
+      return `The person handed control back on the same page. ${where} They may have typed or clicked on it, so read it again before you go on.`;
+    }
+    const from = before === null || before.url === BLANK ? '' : ` from ${before.url}`;
+    return `The person handed control back. While they had it the page changed${from}. ${where} Read it again before you go on.`;
   }
 
   /** Ends the browser for good. Safe to call more than once. */

@@ -65,7 +65,27 @@ function withoutTotal(block: BotBlock): Omit<BotBlock, 'total'> {
 }
 
 type WaitEvidence = Extract<Evidence, { readonly kind: 'mail' | 'queue' }>;
-const isWait = (e: Evidence): e is WaitEvidence => e.kind === 'mail' || e.kind === 'queue';
+const isWait = (e: Evidence | null): e is WaitEvidence => e !== null && (e.kind === 'mail' || e.kind === 'queue');
+
+/** A step with a check of its own: every step a turn works on. */
+type CheckedItem = JobItem & { readonly evidence: Evidence };
+
+/**
+ * Agents (2026-12-19): Goal mode keeps a failing step going with a new approach each try. It still
+ * asks the person after this many tries on one step, so a check that can never pass does not use
+ * up a whole plan's limit.
+ */
+export const GOAL_MODE_ATTEMPTS = 10;
+/** Agents (2026-12-19): planning turns in Goal mode before it asks what done looks like. */
+export const GOAL_MODE_PLAN_ATTEMPTS = 4;
+
+/**
+ * Agents (2026-12-19): the step to work next: the first open one whose subtasks are all done, so
+ * subtasks come before the task they make up. Undefined when none can go on.
+ */
+export function nextItem(items: readonly JobItem[]): JobItem | undefined {
+  return items.find((i) => i.status === 'open' && items.every((c) => c.parent !== i.position || c.status === 'done'));
+}
 const HOUR_MS = 3_600_000;
 
 export class JobGoalError extends Error {
@@ -168,10 +188,10 @@ export class JobRunner {
   }
 
   /** Starts a job on a thread (one unfinished job per thread: JobBusyError). */
-  start(input: { readonly threadId: string; readonly goal: string; readonly budgetUsd?: number | null }): Job {
+  start(input: { readonly threadId: string; readonly goal: string; readonly budgetUsd?: number | null; readonly persist?: boolean }): Job {
     const goal = input.goal.trim();
     if (goal.length === 0 || goal.length > JOB_GOAL_MAX) throw new JobGoalError();
-    const job = this.#store.create({ threadId: input.threadId, goal, budgetUsd: input.budgetUsd ?? null });
+    const job = this.#store.create({ threadId: input.threadId, goal, budgetUsd: input.budgetUsd ?? null, persist: input.persist === true });
     this.#record(job, 'started');
     this.#changed(job.id);
     this.#kick(job.id);
@@ -280,7 +300,7 @@ export class JobRunner {
       if (this.#suspended) return;
       const job = this.#store.get(jobId);
       if (!job || (job.status !== 'planning' && job.status !== 'running')) return;
-      const item = job.status === 'running' ? job.items.find((i) => i.status === 'open') : undefined;
+      const item = job.status === 'running' ? nextItem(job.items) : undefined;
       if (job.status === 'running' && !item) {
         const end = job.items.every((i) => i.status === 'done') ? 'done' : 'failed';
         this.#store.finish(jobId, end);
@@ -288,6 +308,14 @@ export class JobRunner {
         this.#record(job, end);
         this.#changed(jobId);
         return;
+      }
+      // Agents (2026-12-19): a task proved by its subtasks is done once they all passed; no turn.
+      if (item && item.evidence === null) {
+        const subtasks = job.items.filter((i) => i.parent === item.position).length;
+        this.#store.itemPassed(job.id, item.position, `all ${subtasks} ${subtasks === 1 ? 'subtask' : 'subtasks'} passed`);
+        this.#record(job, `step ${item.position + 1} passed`);
+        this.#changed(job.id);
+        continue;
       }
       // The budget gates paid bot turns, not a check the person just allowed, which costs nothing.
       // A failed check still comes back here, so it cannot lead to a paid retry past the cap.
@@ -324,7 +352,7 @@ export class JobRunner {
         await this.#plan(job);
         continue;
       }
-      await this.#work(job, item, missing);
+      await this.#work(job, item as CheckedItem, missing);
     }
   }
 
@@ -406,12 +434,13 @@ export class JobRunner {
       this.#changed(job.id);
       return;
     }
-    if (this.#store.countPlanAttempt(job.id) >= this.#maxPlanAttempts) {
+    const planTries = job.persist ? Math.max(this.#maxPlanAttempts, GOAL_MODE_PLAN_ATTEMPTS) : this.#maxPlanAttempts;
+    if (this.#store.countPlanAttempt(job.id) >= planTries) {
       this.#block(job, { kind: 'stuck', question: 'I could not turn this goal into steps I can check. What does done look like?' });
     }
   }
 
-  async #work(job: Job, item: JobItem, missing: readonly string[] = []): Promise<void> {
+  async #work(job: Job, item: CheckedItem, missing: readonly string[] = []): Promise<void> {
     // The person just allowed the step's script: check now, without another bot turn first.
     // P12-D1: a step already waiting goes back to waiting, after a restart too: its work is done.
     const resumeWait = isWait(item.evidence) && item.waitSince !== null;
@@ -424,12 +453,16 @@ export class JobRunner {
     if (checkOnly) {
       if (job.answer !== null) this.#store.clearAnswer(job.id);
     } else {
+      const task = item.parent === null ? undefined : job.items.find((i) => i.position === item.parent);
       const prompt = itemPrompt({
         goal: job.goal,
         title: item.title,
         evidence: item.evidence,
         position: item.position,
         total: job.items.length,
+        ...(task && { task: task.title }),
+        ...(item.by !== null && { by: item.by }),
+        ...(job.persist && { persist: true }),
         failure: item.lastFailure,
         answer: job.answer,
         ...(item.pays && { pays: approved ? 'approved' : 'prepare' }),
@@ -525,7 +558,7 @@ export class JobRunner {
    */
   async #wait(
     job: Job,
-    item: JobItem,
+    item: CheckedItem,
     evidence: WaitEvidence,
     since: string,
     resumed: boolean,
@@ -610,13 +643,15 @@ export class JobRunner {
 
   /** One failed try at the item; after the last one the job asks the person. */
   #failed(job: Job, item: JobItem, failure: string): void {
-    const final = item.attempts + 1 >= this.#maxAttempts;
+    // Agents (2026-12-19): Goal mode keeps trying new approaches much longer before it asks.
+    const tries = job.persist ? Math.max(this.#maxAttempts, GOAL_MODE_ATTEMPTS) : this.#maxAttempts;
+    const final = item.attempts + 1 >= tries;
     this.#store.itemFailed(job.id, item.position, failure, final);
     this.#record(job, `step ${item.position + 1} failed`);
     if (final) {
       this.#block(job, {
         kind: 'stuck',
-        question: `Step ${item.position + 1} ("${item.title.slice(0, 120)}") did not pass after ${this.#maxAttempts} tries: ${failure.slice(0, 200)}. How should I go on?`,
+        question: `Step ${item.position + 1} ("${item.title.slice(0, 120)}") did not pass after ${tries} tries: ${failure.slice(0, 200)}. How should I go on?`,
         position: item.position,
       });
       return;

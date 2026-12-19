@@ -1,5 +1,5 @@
 import type { WebPreferences } from 'electron';
-import { BLANK, BOT_PARTITION, botAddressProblem, type BrowserDriver, type FieldInfo } from '@majarra/core';
+import { BLANK, BOT_PARTITION, botAddressProblem, isBotPartition, type BrowserDriver, type FieldInfo } from '@majarra/core';
 
 /**
  * The desktop side of Majarra's own browser (P11-B9). Pages the bots open live in their own
@@ -9,7 +9,10 @@ import { BLANK, BOT_PARTITION, botAddressProblem, type BrowserDriver, type Field
  * driver below, which runs its reads in an isolated world.
  */
 
-/** A page for the bots: no preload, no Node, sandboxed, in the bots' partition. */
+/**
+ * A page for the bots: no preload, no Node, sandboxed, in the shared bots' partition. A bot's own
+ * browser takes these with its own partition (botViewPreferences).
+ */
 export const BOT_VIEW_PREFERENCES: Readonly<WebPreferences> = Object.freeze({
   partition: BOT_PARTITION,
   sandbox: true,
@@ -27,6 +30,12 @@ export const BOT_VIEW_PREFERENCES: Readonly<WebPreferences> = Object.freeze({
   disableDialogs: true,
   autoplayPolicy: 'document-user-activation-required',
 });
+
+/** The same rules in one bot's own partition (botPartition in core); nothing else changes. */
+export function botViewPreferences(partition: string): WebPreferences {
+  if (!isBotPartition(partition)) throw new Error('Not a bot partition.');
+  return { ...BOT_VIEW_PREFERENCES, partition };
+}
 
 /** Schemes a page may load without leaving the machine. */
 const LOCAL_SCHEMES: ReadonlySet<string> = new Set(['data:', 'blob:', 'about:']);
@@ -83,6 +92,13 @@ export interface BotContentsLike {
   insertText(text: string): Promise<void>;
   close(): void;
   isDestroyed(): boolean;
+  /** The page's title, for the tab strip and the hand-back note. */
+  getTitle?(): string;
+  /** Back and forward, for the person while they hold control. */
+  readonly navigationHistory?: { canGoBack(): boolean; canGoForward(): boolean; goBack(): void; goForward(): void };
+  reload?(): void;
+  /** Paste the person's clipboard where the page's focus is, as Ctrl+V would. */
+  paste?(): void;
 }
 
 /** Navigation rules for a bot page: only allowed addresses, no new windows. */

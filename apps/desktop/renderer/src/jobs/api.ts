@@ -21,10 +21,14 @@ import {
   JOB_HELPER_STATUSES,
   JOB_HELPER_TITLE_MAX,
   JOB_ITEMS_MAX,
+  JOB_ITEM_BY,
   JOB_ITEM_STATUSES,
   JOB_ITEM_TITLE_MAX,
   JOB_STATUSES,
+  HELPERS_PARALLEL_MAX,
+  HELPERS_PER_TASK_MAX,
   type BridgeChannel,
+  type HelperLimitsView,
   type BridgeRequests,
   type JobBlock,
   type JobEvidence,
@@ -109,19 +113,37 @@ function readBlock(raw: unknown): JobBlock | null {
 }
 
 function readItem(raw: unknown): JobItemView | null {
-  if (!isRecord(raw) || !hasOnly(raw, ['position', 'title', 'evidence', 'status', 'attempts', 'lastFailure', 'proof', 'needs', 'pays', 'waiting'])) return null;
-  const { position, title, status, attempts, lastFailure, proof } = raw;
-  const evidence = readEvidence(raw.evidence);
-  if (!evidence || !isCount(position) || position > JOB_ITEMS_MAX || !isText(title, JOB_ITEM_TITLE_MAX, 1)) return null;
+  if (!isRecord(raw) || !hasOnly(raw, ['position', 'title', 'evidence', 'status', 'attempts', 'lastFailure', 'proof', 'needs', 'pays', 'waiting', 'parent', 'by'])) return null;
+  const { position, title, status, attempts, lastFailure, proof, parent, by } = raw;
+  // Agents (2026-12-19): a task its subtasks prove has no evidence of its own.
+  const evidence = raw.evidence === null ? null : readEvidence(raw.evidence);
+  if ((raw.evidence !== null && !evidence) || !isCount(position) || position > JOB_ITEMS_MAX || !isText(title, JOB_ITEM_TITLE_MAX, 1)) return null;
   if (!oneOf(JOB_ITEM_STATUSES, status) || !isCount(attempts)) return null;
   if (!(lastFailure === null || isText(lastFailure, JOB_DETAIL_MAX)) || !(proof === null || isText(proof, JOB_DETAIL_MAX))) return null;
   const needs = readApps(raw.needs, JOB_STEP_APPS_MAX, 0);
   if (needs === null || typeof raw.pays !== 'boolean') return null;
   if (raw.waiting !== undefined && raw.waiting !== true) return null;
-  return { position, title, evidence, status, attempts, lastFailure, proof, needs, pays: raw.pays, ...(raw.waiting === true && { waiting: true as const }) };
+  if (parent !== undefined && (!isCount(parent) || parent > JOB_ITEMS_MAX)) return null;
+  if (by !== undefined && !oneOf(JOB_ITEM_BY, by)) return null;
+  return {
+    position,
+    title,
+    evidence,
+    status,
+    attempts,
+    lastFailure,
+    proof,
+    needs,
+    pays: raw.pays,
+    ...(raw.waiting === true && { waiting: true as const }),
+    ...(parent !== undefined && { parent }),
+    ...(by !== undefined && { by }),
+  };
 }
 
 const JOB_KEYS = ['id', 'threadId', 'goal', 'status', 'budgetUsd', 'block', 'items', 'spentUsd', 'spentEstimated', 'usage', 'helpers', 'createdAt', 'updatedAt'];
+/** Keys a job may leave out (agents, 2026-12-19). */
+const JOB_OPTIONAL_KEYS = ['persist'];
 const USAGE_KEYS = ['inputTokens', 'outputTokens', 'workMs', 'runs'];
 
 /** P11-F4: the job's tokens and working time, whole non-negative numbers and nothing more. */
@@ -130,20 +152,23 @@ function readUsage(raw: unknown): JobUsageView | null {
   return { inputTokens: raw.inputTokens as number, outputTokens: raw.outputTokens as number, workMs: raw.workMs as number, runs: raw.runs as number };
 }
 
-const HELPER_KEYS = ['title', 'status', 'threadId', 'costUsd'];
+const HELPER_KEYS = ['title', 'status', 'threadId', 'costUsd', 'step', 'depth'];
 
-/** P11-B11: one helper, its title, state, chat and cost, and nothing more. */
+/** P11-B11: one helper, its title, state, chat and cost, the step that started it and how deep it is, and nothing more. */
 function readHelper(raw: unknown): JobHelperView | null {
   if (!isRecord(raw) || !hasOnly(raw, HELPER_KEYS)) return null;
-  const { title, status, threadId, costUsd } = raw;
+  const { title, status, threadId, costUsd, step, depth } = raw;
   if (!isText(title, JOB_HELPER_TITLE_MAX, 1) || !oneOf(JOB_HELPER_STATUSES, status) || !isRef(threadId)) return null;
   if (typeof costUsd !== 'number' || !Number.isFinite(costUsd) || costUsd < 0) return null;
-  return { title, status, threadId, costUsd };
+  if (step !== undefined && (!isCount(step) || step > JOB_ITEMS_MAX)) return null;
+  if (depth !== undefined && depth !== 1 && depth !== 2) return null;
+  return { title, status, threadId, costUsd, ...(step !== undefined && { step }), ...(depth !== undefined && { depth }) };
 }
 
 /** One job as jobViewSchema in shared describes it, or null when the answer is off-shape. */
 export function readJobView(raw: unknown): JobView | null {
-  if (!isRecord(raw) || !hasOnly(raw, JOB_KEYS) || !JOB_KEYS.every((k) => k in raw)) return null;
+  if (!isRecord(raw) || !hasOnly(raw, [...JOB_KEYS, ...JOB_OPTIONAL_KEYS]) || !JOB_KEYS.every((k) => k in raw)) return null;
+  if (raw.persist !== undefined && typeof raw.persist !== 'boolean') return null;
   const { id, threadId, goal, status, budgetUsd, spentUsd, spentEstimated, createdAt, updatedAt } = raw;
   if (!isRef(id) || !isRef(threadId) || !isText(goal, JOB_GOAL_MAX, 1) || !oneOf(JOB_STATUSES, status)) return null;
   const budgetOk = budgetUsd === null || (typeof budgetUsd === 'number' && Number.isFinite(budgetUsd) && budgetUsd >= 0 && budgetUsd <= JOB_BUDGET_MAX_USD);
@@ -172,6 +197,7 @@ export function readJobView(raw: unknown): JobView | null {
     spentEstimated,
     usage,
     helpers: helpers as JobHelperView[],
+    ...(raw.persist === true && { persist: true }),
     createdAt,
     updatedAt,
   };
@@ -197,6 +223,19 @@ async function call<C extends BridgeChannel, T>(
   const value = read(answer.data);
   return value === null ? { ok: false, code: 'BAD_RESPONSE' } : { ok: true, value };
 }
+
+/** Agents (2026-12-19): a chat's helper limits, whole numbers in range and nothing more. */
+export function readHelperLimits(raw: unknown): HelperLimitsView | null {
+  if (!isRecord(raw) || !hasOnly(raw, ['perTask', 'parallel'])) return null;
+  const { perTask, parallel } = raw;
+  if (!isCount(perTask) || perTask < 1 || perTask > HELPERS_PER_TASK_MAX) return null;
+  if (!isCount(parallel) || parallel < 1 || parallel > HELPERS_PARALLEL_MAX) return null;
+  return { perTask, parallel };
+}
+
+export const getHelperLimits = (bridge: MajarraBridge, threadId: string) => call(bridge, 'thread.helpers', { threadId }, readHelperLimits);
+export const setHelperLimits = (bridge: MajarraBridge, threadId: string, limits: HelperLimitsView | null) =>
+  call(bridge, 'thread.setHelpers', { threadId, limits }, readHelperLimits);
 
 export const startJob = (bridge: MajarraBridge, input: BridgeRequests['job.start']) => call(bridge, 'job.start', input, readJobView);
 

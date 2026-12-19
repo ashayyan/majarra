@@ -75,13 +75,44 @@ describe('job helpers (P11-B11)', () => {
 
     const got = store.get(job.id);
     expect(got?.helpers).toEqual([
-      { title: 'Compare flights', status: 'done', threadId: a, costUsd: 0.02 },
-      { title: 'Find hotels', status: 'running', threadId: b, costUsd: 0.01 },
-      { title: 'Check visas', status: 'budget', threadId: c, costUsd: 0 },
+      { title: 'Compare flights', status: 'done', threadId: a, costUsd: 0.02, step: null, depth: 1 },
+      { title: 'Find hotels', status: 'running', threadId: b, costUsd: 0.01, step: null, depth: 1 },
+      { title: 'Check visas', status: 'budget', threadId: c, costUsd: 0, step: null, depth: 1 },
     ]);
     // The job's own run plus the two helpers that ran; one of them only an estimate so far.
     expect(got).toMatchObject({ spentUsd: 0.13, spentEstimated: true });
     expect(got?.usage).toMatchObject({ outputTokens: 120, runs: 3, workMs: 8000 });
+  });
+
+  it("ties each helper to the step whose turn started it, and lists a helper's own helpers too (agents)", () => {
+    const job = store.create({ threadId, goal: 'Do 1 to 3' });
+    const planning = addRun(threadId, '2026-12-11T09:00:00.000Z', '2026-12-11T09:00:01.000Z');
+    store.linkRun(job.id, planning, null);
+    const step2 = addRun(threadId, '2026-12-11T09:01:00.000Z', '2026-12-11T09:01:01.000Z');
+    store.linkRun(job.id, step2, 2);
+    const early = addHelper(planning, 'Look around', 'done');
+    const part = addHelper(step2, 'Part one', 'done', { cost: 0.02 });
+    // The helper split its part once more: its own helper belongs to the same step, one level down.
+    const nestedRun = addRun(part, '2026-12-11T09:02:00.000Z', '2026-12-11T09:02:01.000Z');
+    addCost(nestedRun, 'result', 0.03);
+    const grandchild = threads.create({ title: 'Part one, half (helper)' }).id;
+    db.prepare(
+      `INSERT INTO delegate_task (id, parent_thread_id, child_thread_id, run_id, parent_run_id, title, status, created_at, updated_at)
+       VALUES ('nested', ?, ?, ?, NULL, 'Half of part one', 'done', '2026-12-11T09:02:00.000Z', ?)`,
+    ).run(part, grandchild, nestedRun, AT);
+
+    const got = store.get(job.id);
+    expect(got?.helpers.map((h) => [h.title, h.step, h.depth])).toEqual(
+      expect.arrayContaining([
+        ['Look around', null, 1],
+        ['Part one', 2, 1],
+        ['Half of part one', 2, 2],
+      ]),
+    );
+    expect(got?.helpers).toHaveLength(3);
+    expect(got?.helpers.find((h) => h.title === 'Look around')?.threadId).toBe(early);
+    // The nested helper's spend counts in the job's.
+    expect(got?.spentUsd).toBe(0.05);
   });
 
   it('adds the migration that ties a helper to the run that asked, and takes it back', () => {

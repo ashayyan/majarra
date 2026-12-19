@@ -19,6 +19,7 @@ import {
   WebContentsView,
   type IpcMainInvokeEvent,
   type NativeImage,
+  type Session,
 } from 'electron';
 import { existsSync, mkdirSync, statSync } from 'node:fs';
 import { readFile, stat, writeFile } from 'node:fs/promises';
@@ -136,6 +137,8 @@ import {
   type McpBridge,
   type OtlpReceiver,
   BOT_PARTITION,
+  botPartition,
+  isBotIdForPartition,
   createApiBotEngine,
   DevinEngine,
   type ApiEngine,
@@ -145,8 +148,8 @@ import {
 } from '@majarra/core';
 import { MachineEngines, MachineStore, type EngineLauncher } from '@majarra/core';
 import { UiaDriver } from '@majarra/uia';
-import { BrowserHost } from './bot-browser-host.js';
-import { BOT_VIEW_PREFERENCES, guardBotContents, hardenBotSession } from './bot-browser-view.js';
+import { BotBrowsers } from './bot-browser-host.js';
+import { botViewPreferences, guardBotContents, hardenBotSession } from './bot-browser-view.js';
 import { BACKGROUND_CLAUDE_MODEL, createBackgroundClaudeEngine, createClaudeEngine } from './claude-engine.js';
 import { registerClipboardHandler } from './clipboard.js';
 import { createWindowOpenHandler } from './external-links.js';
@@ -179,7 +182,7 @@ import { createPriceRefresher } from './price-refresh.js';
 import { createLearnService, openLearnSettings } from './learning.js';
 import { createFolderPicker, createWorktreeService, githubFromConnections } from './worktrees.js';
 import { createClaudeFolderPicker, createSkillSourcePicker } from './claude-import-dialog.js';
-import { createBotSessions } from './bot-sessions.js';
+import { combinedSessionTarget, createBotSessions } from './bot-sessions.js';
 import { createBotFileService } from './bot-files.js';
 import { createPageRecording } from './page-recording.js';
 import { PHONE_ANSWER_TEXT, createPhone, openPhoneSettings } from './phone.js';
@@ -284,20 +287,33 @@ function serveRenderer(root: string, log: Logger, locale: LocaleSettings): void 
   protocol.handle(APP_SCHEME, (request) => rendererResponse(root, request.url, { log, locale: () => uiLocale(locale) }));
 }
 
+/** The sessions of the bots' browsers, the shared one and each bot's own. */
+const botBrowserSessions = new WeakSet<Session>();
+/** Harden a bot partition's session before its first page; set by lockDownSessions. */
+let prepareBotPartition: (partition: string) => void = () => {
+  throw new Error('Sessions are not locked down yet.');
+};
+
 function lockDownSessions(network: NetworkSettings, log: Logger, mic: MicRule): void {
   // Every permission is refused, except the microphone alone for Majarra's own two windows while
   // voice input is on and a speech model is ready (P12-B3).
   session.defaultSession.setPermissionRequestHandler(micPermissionRequest(mic));
   session.defaultSession.setPermissionCheckHandler(micPermissionCheck(mic));
 
-  // Majarra's own browser (P11-B9): the bots' partition gets its own, stricter rules.
-  const botSession = session.fromPartition(BOT_PARTITION);
-  hardenBotSession(botSession);
-  // P12-E2: the bots' proxy and any company authority, from network-rules.json.
-  applyNetworkSettings(botSession, network).catch(() => log({ event: 'network-settings-failed' }));
+  // Majarra's own browser (P11-B9): every bot's partition, and the shared one, gets its own,
+  // stricter rules before its first page.
+  prepareBotPartition = (partition) => {
+    const botSession = session.fromPartition(partition);
+    if (botBrowserSessions.has(botSession)) return;
+    botBrowserSessions.add(botSession);
+    hardenBotSession(botSession);
+    // P12-E2: the bots' proxy and any company authority, from network-rules.json.
+    applyNetworkSettings(botSession, network).catch(() => log({ event: 'network-settings-failed' }));
+  };
+  prepareBotPartition(BOT_PARTITION);
 
   app.on('web-contents-created', (_event, contents) => {
-    if (contents.session === botSession) {
+    if (botBrowserSessions.has(contents.session)) {
       guardBotContents(contents);
       contents.on('will-attach-webview', (event) => event.preventDefault());
       return;
@@ -651,8 +667,15 @@ if (!app.requestSingleInstanceLock()) {
     const learnedSites = openLearnedSites(app.getPath('userData'));
     // Grok Bot 1.11.3 parity: a human check during a routine's run counts toward pausing it.
     let routineSiteBlocked: (threadId: string | null) => void = () => undefined;
-    const browserHost = new BrowserHost({
-      createView: () => new WebContentsView({ webPreferences: { ...BOT_VIEW_PREFERENCES } }),
+    // Every bot has a browser of its own: its own partition, tabs and sign-ins.
+    const browserHost = new BotBrowsers({
+      createView: (partition) => new WebContentsView({ webPreferences: botViewPreferences(partition) }),
+      prepare: (partition) => prepareBotPartition(partition),
+      clearData: async (partition) => {
+        const s = session.fromPartition(partition);
+        await s.clearStorageData();
+        await s.clearCache();
+      },
       attach: (view) => getMainWindow()?.contentView.addChildView(view as WebContentsView),
       detach: (view) => getMainWindow()?.contentView.removeChildView(view as WebContentsView),
       log: (entry) => log({ event: 'bot-browser', kind: entry.kind }),
@@ -670,7 +693,12 @@ if (!app.requestSingleInstanceLock()) {
     const pageRecording = createPageRecording({ contents: () => browserHost.contents(), recorder: new WorkflowRecorder(), log });
     // P12-C2: one chat at a time on the browser; another chat's step waits its turn.
     const screenQueue = new ScreenQueue();
-    const browserTools = new BrowserTools({ browser: () => browserHost.browser(), lastPage: () => browserHost.takeLastPage(), screen: screenQueue });
+    const browserTools = new BrowserTools({
+      browser: (botId) => browserHost.browser(botId),
+      lastPage: (botId) => browserHost.takeLastPage(botId),
+      botOf: (threadId) => store.bots.threadConfig(threadId)?.botId ?? null,
+      screen: screenQueue,
+    });
     // P11-B10: control of the PC, off by default and per bot. On Windows the UIA driver (P4-B1)
     // clicks and types; elsewhere, and in the e2e build, every action says it is not ready.
     // P12-Q1: E2E builds hold chords in memory, pressed from the spec, never through the OS.
@@ -740,6 +768,7 @@ if (!app.requestSingleInstanceLock()) {
     const delegator = new Delegator({
       db: store.db,
       threads: store.threads,
+      bots: store.bots,
       orchestrator: {
         send: (input) => {
           if (teamOrchestrator === null) throw new Error('not ready');
@@ -1761,7 +1790,7 @@ if (!app.requestSingleInstanceLock()) {
             // P7-B6: every terminal and what it started; answers within one second.
             const endedTerminals = terminals.killAll();
             // P12-C4: the kill switch forgets the page too, so nothing goes back to it.
-            await browserHost.close({ forget: true });
+            await browserHost.closeAll({ forget: true });
             const result = await orchestrator.stopAll();
             await endedTerminals;
             return { stopped: result.stopped + cancelledJobs };
@@ -1790,7 +1819,7 @@ if (!app.requestSingleInstanceLock()) {
       void waitQueues.receiver?.close();
       pcControl.killSwitch();
       pcDriver?.close();
-      void browserHost.close();
+      void browserHost.closeAll();
       connections.abort();
       catalogue.abort();
       void terminals.killAll();
@@ -1839,7 +1868,11 @@ if (!app.requestSingleInstanceLock()) {
             log: (entry) => log({ ...entry }),
           }),
           voice,
-          botSessions: createBotSessions(session.fromPartition(BOT_PARTITION)),
+          botSessions: createBotSessions(
+            combinedSessionTarget(() =>
+              [null, ...store.bots.list().map((b) => b.id).filter(isBotIdForPartition)].map((id) => session.fromPartition(botPartition(id))),
+            ),
+          ),
           pipelines,
           teams,
           // P12-O3b: what the bots delivered, for the person to review, edit, keep or discard.
@@ -1887,13 +1920,13 @@ if (!app.requestSingleInstanceLock()) {
           // P12-S1, P12-S2: the person does a task once in Majarra's browser, holding control.
           recording: {
             start: () => {
-              const browser = browserHost.browser();
+              const browser = browserHost.browser(browserHost.shownBot());
               if (browser.control !== 'person') browser.takeControl('Recording your steps');
               pageRecording.start();
             },
             stop: async () => {
               const recording = await pageRecording.stop();
-              const browser = browserHost.contents() ? browserHost.browser() : null;
+              const browser = browserHost.contents() ? browserHost.browser(browserHost.shownBot()) : null;
               if (browser?.control === 'person') browser.handBack();
               return recording;
             },
@@ -1955,6 +1988,8 @@ if (!app.requestSingleInstanceLock()) {
           scheduler,
           // P5-B2: the fair-use line under a routine's cap.
           forecaster: routineForecaster,
+          // Agents (2026-12-19): each chat's helper limits.
+          helpers: delegator,
           // P11-F1: goal mode; a job's question is answered and its runs stopped from the job view.
           jobs: {
             start: (input) => jobs.start(input),

@@ -19,6 +19,7 @@ import type {
 } from './routine.js';
 import type { EngineDetectResult, EngineErrorCode, EngineInstalledResponse } from './engine.js';
 import type { JobAnswerResponse, JobCancelResponse, JobView } from './job.js';
+import type { HelperLimits } from './agents.js';
 import type { ConnectionListResponse, ConnectionRevokeAllResponse, ConnectionRevokeResponse, ConnectionView } from './connection.js';
 import type { CatalogueRefreshResponse, CatalogueSearchResponse } from './catalogue.js';
 import type { AskBarItem, AskBarState } from './ask-bar.js';
@@ -35,7 +36,7 @@ import type { DevinHealthState, DevinView } from './devin.js';
 import type { AccountSettings, AccountView, AccountsChatResponse, AccountsListResponse, AccountsSignInResponse, AccountsCheckSignInResponse } from './accounts.js';
 import type { TrophiesEquipResponse, TrophiesSeenResponse, TrophyState } from './trophies.js';
 import type { MeetingsGetResponse, MeetingsSeriesResponse, MeetingsSummaryResponse } from './meetings.js';
-import type { BrowserPlaceResponse, BrowserState } from './browser.js';
+import type { BrowserActResponse, BrowserPlaceResponse, BrowserState } from './browser.js';
 import type { BotPcAppsView, PcState } from './pc.js';
 import type { GodModeState } from './god-mode.js';
 import type { DeepLinkPayload } from './deep-link.js';
@@ -372,6 +373,8 @@ export interface IpcResponses extends ModelTeamResponses, MachineResponses {
   'job.answer': JobAnswerResponse;
   'job.cancel': JobCancelResponse;
   'job.siteWarnings': SiteWarningsResponse;
+  'thread.helpers': HelperLimits;
+  'thread.setHelpers': HelperLimits;
   'connection.list': ConnectionListResponse;
   'connection.connect': ConnectionView;
   'connection.revoke': ConnectionRevokeResponse;
@@ -451,6 +454,8 @@ export interface IpcResponses extends ModelTeamResponses, MachineResponses {
   'browser.handBack': BrowserState;
   'browser.close': BrowserState;
   'browser.place': BrowserPlaceResponse;
+  'browser.act': BrowserActResponse;
+  'browser.clear': BrowserState;
   'pc.get': PcState;
   'pc.apps': BotPcAppsView;
   'pc.setApps': BotPcAppsView;

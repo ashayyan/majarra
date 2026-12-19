@@ -81,6 +81,8 @@ import { RoomSky, SpeakerTag, type Speaker } from '../rooms/RoomSky';
 import { useMentions } from '../rooms/useMentions';
 import { useJob } from '../jobs/useJob';
 import { JobPanel } from '../jobs/JobPanel';
+import { GoalToggle } from './GoalToggle';
+import { HelperLimits } from './HelperLimits';
 import { isJobActive } from '../jobs/api';
 import { CodePanel, useWorktree } from '../code/CodePanel';
 import { ChatMenu, type ChatMenuItem } from './ChatMenu';
@@ -276,6 +278,8 @@ interface ChatViewProps {
   onSkillsClosed?: (() => void) | undefined;
   /** Composer audit: /help opens the keyboard shortcuts sheet, which lists the commands too. Left out: no /help. */
   onOpenHelp?: (() => void) | undefined;
+  /** Agents (2026-12-19): open another chat by id (a helper's, from the job's steps). */
+  onOpenThread?: ((threadId: string) => void) | undefined;
 }
 
 /**
@@ -302,6 +306,7 @@ export function ChatView({
   skillsAsked = false,
   onSkillsClosed,
   onOpenHelp,
+  onOpenThread,
 }: ChatViewProps) {
   const t = useT();
   const locale = useLocale();
@@ -377,6 +382,11 @@ export function ChatView({
   // P11-F1: goal mode on a saved thread; the panel sits between the header and the log.
   const job = useJob(bridge, state.threadId);
   const [jobForm, setJobForm] = useState(false);
+  // Agents (2026-12-19): the composer's Goal mode, and the header's helper limits.
+  const [goalOn, setGoalOn] = useState(false);
+  const [helpersOpen, setHelpersOpen] = useState(false);
+  // Goal mode is offered on a saved chat with no goal in progress (a room's chat has no single bot).
+  const goalShown = Boolean(bridge && state.threadId && !room && !(job.job && isJobActive(job.job)));
   const closeJobForm = useCallback(() => setJobForm(false), []);
 
   // P1.5-F1: deltas wait outside React state and are committed at most once per animation
@@ -1079,9 +1089,21 @@ export function ChatView({
    * Send the box's words, or `override` (P8-F2: a clarify card's answer, sent as the person's next
    * message; the box and its files stay as they are).
    */
+  /** Agents (2026-12-19): with Goal mode on, Send starts a goal from the message instead. */
+  const startGoal = async () => {
+    const goal = draft.trim();
+    if (goal === '' || job.busy) return;
+    setSlashNote(null);
+    if (await job.start(goal, undefined, true)) {
+      setDraft((now) => (now.trim() === goal ? '' : now));
+      setGoalOn(false);
+    } else setSlashNote(t('agentsGoalFailed'));
+  };
+
   const submit = async (override?: string) => {
     const own = override === undefined;
     if (own && runSlash(draft)) return;
+    if (own && goalShown && goalOn && !editing) return void startGoal();
     if (own && editing) return forkFrom(editing);
     if (own && queueing) return void queueDraft();
     if (!bridge || (own ? !canSend : !canSendNow || override.trim() === '')) return;
@@ -1347,6 +1369,10 @@ export function ChatView({
   }
   // God mode (2026-12-17): its full-screen warning, for this chat or its bot.
   if (bridge && state.threadId && !room) menuItems.push({ id: 'god', label: t('godOpen'), run: () => setGodOpen(true) });
+  // Agents (2026-12-19): how many helpers this chat's bot may start, and how many at once.
+  if (bridge && state.threadId && !room) {
+    menuItems.push({ id: 'helpers', label: t('agentsHelpersOpen'), open: helpersOpen, run: () => setHelpersOpen((o) => !o) });
+  }
   if (threadId && onNewChat) menuItems.push({ id: 'new', label: t('chatNew'), run: onNewChat });
 
   /** The composer's "+" menu (Dec 17 tidy-up): Skills, the three ways to attach, and mode and model. */
@@ -1440,7 +1466,10 @@ export function ChatView({
           />
         </div>
       )}
-      <JobPanel state={job} formOpen={jobForm} onFormClose={closeJobForm} draft={draft} />
+      {helpersOpen && bridge && state.threadId && !room && (
+        <HelperLimits bridge={bridge} threadId={state.threadId} onClose={() => setHelpersOpen(false)} />
+      )}
+      <JobPanel state={job} formOpen={jobForm} onFormClose={closeJobForm} draft={draft} onOpenThread={onOpenThread} />
       {codeOpen && state.threadId && !room && (
         <CodePanel
           bridge={bridge}
@@ -1462,7 +1491,7 @@ export function ChatView({
       {terminalOpen && state.threadId && !room && code.worktree && (
         <TerminalPanel key={state.threadId} bridge={bridge} threadId={state.threadId} onClose={() => setTerminalOpen(false)} />
       )}
-      <BrowserPanel bridge={bridge} />
+      <BrowserPanel bridge={bridge} botId={room ? null : skillBotId} />
 
       {state.load === 'error' && (
         <SuhailNote
@@ -1778,6 +1807,11 @@ export function ChatView({
             )}
           </section>
         )}
+        {goalShown && goalOn && editing === null && (
+          <p className="muted small chat-goal-note" role="status">
+            {t('agentsGoalModeOn')}
+          </p>
+        )}
         <div className="chat-actions">
           <p id={hintId} className="muted small">
             {room && leadId && (
@@ -1794,6 +1828,7 @@ export function ChatView({
           {/* Dec 17 tidy-up: Skills, Attach and the mode and model picks fold into one "+" menu, so
               the row is +, the mic and Send, and Send never wraps at 360px. */}
           <ChatMenu label="+" name={t('chatPlusMenu')} items={plusItems} />
+          {goalShown && <GoalToggle on={goalOn} onChange={setGoalOn} disabled={job.busy} />}
           <MicButton
             bridge={bridge}
             disabled={!bridge}
@@ -1808,9 +1843,15 @@ export function ChatView({
               {t('chatSteer')}
             </button>
           )}
-          <button type="submit" className="btn btn-primary" aria-disabled={queueing ? !canQueue : !canSend}>
-            {queueing ? t('chatQueue') : t('chatSend')}
-          </button>
+          {goalShown && goalOn && editing === null ? (
+            <button type="submit" className="btn btn-primary" aria-disabled={draft.trim() === '' || job.busy}>
+              {t('agentsGoalSend')}
+            </button>
+          ) : (
+            <button type="submit" className="btn btn-primary" aria-disabled={queueing ? !canQueue : !canSend}>
+              {queueing ? t('chatQueue') : t('chatSend')}
+            </button>
+          )}
         </div>
       </form>
     </section>

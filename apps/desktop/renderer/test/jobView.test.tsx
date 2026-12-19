@@ -195,7 +195,7 @@ describe('readJobView', () => {
     ['a site with empty text to show', view({ items: [item(0, { evidence: { kind: 'site', url: 'https://example.com/', contains: '' } })] })],
     ['a check name that is a command', view({ items: [item(0, { evidence: { kind: 'check', name: 'rm -rf /' } })] })],
     ['an unknown item status', view({ items: [item(0, { status: 'skipped' as never })] })],
-    ['too many items', view({ items: Array.from({ length: 21 }, (_, i) => item(i % 20)) })],
+    ['too many items', view({ items: Array.from({ length: 61 }, (_, i) => item(i % 60)) })],
     ['a title too long', view({ items: [item(0, { title: 'x'.repeat(301) })] })],
   ])('rejects %s', (_name, raw) => {
     expect(readJobView(raw)).toBeNull();
