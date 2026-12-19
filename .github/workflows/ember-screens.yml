@@ -1,0 +1,45 @@
+# Temporary: screenshot capture for the Ember review. This branch is deleted after the review.
+name: ember-screens
+on:
+  push:
+    branches: [review/ember-screens]
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Install (frozen lockfile)
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+        run: pnpm install --frozen-lockfile
+      - name: Drop the runner's Microsoft apt source
+        run: sudo grep -rlZ packages.microsoft.com /etc/apt/sources.list.d | xargs -0r sudo rm -f
+      - name: Install Chromium for Playwright
+        working-directory: apps/desktop/renderer
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Start the dev page on 5199
+        working-directory: apps/desktop/renderer
+        run: |
+          nohup pnpm dev --host 127.0.0.1 --port 5199 --strictPort > /tmp/vite.log 2>&1 &
+          for i in $(seq 1 60); do curl -sf http://127.0.0.1:5199/ > /dev/null && break; sleep 2; done
+          curl -sf http://127.0.0.1:5199/ > /dev/null
+      - name: Capture
+        working-directory: apps/desktop/renderer
+        run: node .ember-capture/capture.mjs "$RUNNER_TEMP/shots"
+      - name: Vite log
+        if: always()
+        run: tail -50 /tmp/vite.log
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: ember-screens
+          path: ${{ runner.temp }}/shots
+          retention-days: 1
